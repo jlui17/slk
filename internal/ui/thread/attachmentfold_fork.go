@@ -12,10 +12,10 @@ func (m *Model) redraw() {
 	}
 }
 
-// ToggleAttachmentFold expands or collapses every attachment card of
-// the selected reply, or of the parent when it is selected. It reports
-// false, and does nothing, when that message has no card long enough
-// to fold.
+// ToggleAttachmentFold expands or collapses every attachment card and
+// plan of the selected reply, or of the parent when it is selected. It
+// reports false, and does nothing, when that message has no card long
+// enough to fold and no plan.
 func (m *Model) ToggleAttachmentFold() bool {
 	m.redraw()
 	msg := m.SelectedReply()
@@ -43,8 +43,8 @@ func (m *Model) ToggleAttachmentFold() bool {
 }
 
 // ToggleAttachmentFoldAt handles a click at pane-local row y, the frame
-// ClickAt takes: on a card's fold row it selects that message and
-// toggles its cards.
+// ClickAt takes: on a card's fold row or a plan's header it selects that
+// message and toggles its cards and plans.
 func (m *Model) ToggleAttachmentFoldAt(y int) bool {
 	if y < m.chromeHeight {
 		return false

@@ -103,6 +103,34 @@ there and resolve them knowing what the fork wants:
   (`blocks_fork.go`: a button's action_id, value, url and block_id), which
   one-line hooks in `parseSection` and `parseActions` fill
   (`parse_fork.go`).
+- `internal/ui/messages/blockkit/parse.go`, `render.go`,
+  `internal/ui/messages/render_message.go`, `internal/ui/keys.go` —
+  `plan` and `task_card` blocks (types in `blocks_fork.go`, parser and
+  renderer in `plan_fork.go`; before, both drew
+  `[unsupported block: ...]`). Hooks: two arms in `parseOne`
+  (`case *slack.PlanBlock: return parsePlan(v)`, `case *slack.TaskCardBlock:
+  return parseTaskCard(v)`), two arms in `appendBlock` (`appendPlan`, and
+  `appendTask` with a blank lead for a lone `task_card`), a
+  `PlanBlock, TaskCardBlock` case in `RendersBody` that returns true, which
+  keeps the `msg.Text` fallback from drawing beside the rows, and in
+  `render_message.go` the block branch sets `AttachmentFoldRows` from the
+  blocks' `FoldRows` (the legacy branch appends to it instead of
+  overwriting). The look is Slack's: no box, a collapsed header (status
+  mark, title, `▸`) that opens onto one row per task on a `│` connector.
+  The fold is the attachment cards' own: `z` and a click on any header row
+  go through `ToggleAttachmentFold(At)` and `expandedAttachments`, and the
+  renderer reads `ctx.Card.Expanded`, so a message with a card and a plan
+  folds both together. A task's details, output and sources draw under its
+  title when the plan is open, and their links reach the link picker
+  (`taskCardLinks` in `messages/links_fork.go`). The `z` help text in
+  `keys.go` names plans, so `golden/dialog_help.ansi` is re-blessed (that
+  row only) and `wiki/Keybindings.md` says it too. `hide_title` and `icon`
+  are not read: slack-go v0.29.0's `TaskCardBlock` has no fields for them,
+  so a task always draws its title. A plan nested inside a legacy
+  attachment's blocks draws its header and chevron, but folds only
+  together with a card long enough to fold (`appendCard` ignores the inner
+  `FoldRows`); Slack lists the plan block for messages only, so this was
+  left unbuilt.
 - `internal/ui/boundary_test.go` — the slack-go import check consults
   `tuiForkExempt` (`boundary_fork_test.go`), whose one entry is
   `blockkittest.go` → slack-go. The fork's other outside-world code lives in

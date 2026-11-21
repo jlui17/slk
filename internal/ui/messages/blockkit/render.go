@@ -64,6 +64,8 @@ func RendersBody(blocks []Block) bool {
 			if len(v.Elements) > 0 {
 				return true
 			}
+		case PlanBlock, TaskCardBlock:
+			return true // fork: plan_fork.go
 		}
 	}
 	return false
@@ -90,6 +92,10 @@ func appendBlock(out *RenderResult, b Block, ctx Context, width int) {
 		appendRichText(out, v, ctx, width)
 	case TableBlock:
 		appendTable(out, v, ctx, width)
+	case PlanBlock:
+		appendPlan(out, v, ctx, width) // fork: plan_fork.go
+	case TaskCardBlock:
+		appendTask(out, v, ctx, width, " ") // fork: plan_fork.go
 	case UnknownBlock:
 		out.Lines = append(out.Lines, renderUnsupported(v.Type, width))
 	default:

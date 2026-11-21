@@ -6,6 +6,12 @@ import "github.com/gammons/slk/internal/core/blocks"
 // implements; the interface's method is unexported.
 type TableBlock = blocks.TableBlock
 
+type (
+	PlanBlock      = blocks.PlanBlock
+	TaskCardBlock  = blocks.TaskCardBlock
+	TaskCardSource = blocks.TaskCardSource
+)
+
 type ButtonFields = blocks.ButtonFields
 
 func (ctx Context) renderText(s string, width int) string {

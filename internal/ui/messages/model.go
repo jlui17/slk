@@ -66,7 +66,7 @@ type EntryPayload struct {
 	CodeBlockCopyLabels []CodeBlockCopyLabel
 
 	// AttachmentFoldRows are the rows of Lines that hold a card's fold
-	// row. See attachmentfold_fork.go.
+	// row or a plan's header. See attachmentfold_fork.go.
 	AttachmentFoldRows []int
 
 	// coldEmoji reports that an emoji in the entry was drawn as the

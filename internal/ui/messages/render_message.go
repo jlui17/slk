@@ -424,6 +424,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 			// visible as text instead of vanishing.
 			blockkit.SpliceSixelFallbacks(res.Lines, res.SixelRows)
 		}
+		out.AttachmentFoldRows = OffsetAttachmentFoldRows(res.FoldRows, preAttachmentRows+startInBk) // fork: a plan's header
 		bkLines = append(bkLines, res.Lines...)
 		out.BlockFlushes = append(out.BlockFlushes, res.Flushes...)
 		if opt.SixelRows {
@@ -478,7 +479,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 			// paint sixel placements.
 			blockkit.SpliceSixelFallbacks(res.Lines, res.SixelRows)
 		}
-		out.AttachmentFoldRows = OffsetAttachmentFoldRows(res.FoldRows, preAttachmentRows+startInBk) // fork
+		out.AttachmentFoldRows = append(out.AttachmentFoldRows, OffsetAttachmentFoldRows(res.FoldRows, preAttachmentRows+startInBk)...) // fork
 		bkLines = append(bkLines, res.Lines...)
 		out.BlockFlushes = append(out.BlockFlushes, res.Flushes...)
 		if opt.SixelRows {

@@ -204,7 +204,7 @@ func DefaultKeyMap() KeyMap {
 		// so ctrl+e must reach the textarea's LineEnd.
 		OpenInEditor: key.NewBinding(key.WithKeys("ctrl+x"), key.WithHelp("ctrl+x", "edit message in $EDITOR")),
 		// fork: attachment_fold.go
-		ToggleAttachmentFold: key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "expand or collapse long cards")),
+		ToggleAttachmentFold: key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "expand or collapse long cards and plans")),
 		// fork: appshortcuts.go
 		MessageActions: key.NewBinding(key.WithKeys("."), key.WithHelp(".", "run an app's shortcut on message")),
 		// fork: apphome.go

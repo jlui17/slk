@@ -1,0 +1,40 @@
+{
+  "blocks": [
+    {
+      "type": "plan",
+      "block_id": "cc_plan_checklist",
+      "title": "Judging Justin's annotation on Claude's 12:25 PM PT, Nov 18 reply (the workflow acting as the claude-tag service account) (1 of 3 done)",
+      "tasks": [
+        {
+          "task_id": "t01",
+          "title": "Record gathered as of that reply: the work thread, the repo at commit 7ca12e1931, the Google project's IAM (two reads of who may act as a service account were refused by the proxy), and earlier Slack threads on the bake routine.",
+          "status": "complete",
+          "type": "task_card"
+        },
+        {
+          "task_id": "t02",
+          "title": "A fresh agent is forming the blind verdict from that record and Justin's words; a second one then argues the opposite.",
+          "status": "in_progress",
+          "type": "task_card"
+        },
+        {
+          "task_id": "t03",
+          "title": "Post the verdict here with a question for Justin.",
+          "status": "pending",
+          "type": "task_card"
+        }
+      ]
+    },
+    {
+      "type": "context",
+      "block_id": "cc_session_date_footer",
+      "elements": [
+        {
+          "type": "mrkdwn",
+          "text": "_todos as of <!date^1795035034^{time} ({ago})|20:50 UTC>_",
+          "verbatim": false
+        }
+      ]
+    }
+  ]
+}

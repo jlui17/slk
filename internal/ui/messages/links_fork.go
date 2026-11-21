@@ -87,6 +87,12 @@ func blockLinks(blocks []blockkit.Block) (body, below []Link) {
 			for _, e := range v.Elements {
 				below = append(below, ExtractLinks(e.Text)...)
 			}
+		case blockkit.PlanBlock:
+			for _, t := range v.Tasks {
+				below = append(below, taskCardLinks(t)...)
+			}
+		case blockkit.TaskCardBlock:
+			below = append(below, taskCardLinks(v)...)
 		case blockkit.TableBlock:
 			for _, row := range v.Rows {
 				for c, cell := range row {
@@ -101,6 +107,21 @@ func blockLinks(blocks []blockkit.Block) (body, below []Link) {
 		}
 	}
 	return body, below
+}
+
+// taskCardLinks returns the links of a task's details, then its output,
+// then its sources.
+func taskCardLinks(t blockkit.TaskCardBlock) []Link {
+	var links []Link
+	for _, rt := range []blockkit.RichTextBlock{t.Details, t.Output} {
+		for _, l := range blockkit.RichTextLinks(rt) {
+			links = append(links, Link{URL: l.URL, Label: l.Text, Context: l.ListItem})
+		}
+	}
+	for _, s := range t.Sources {
+		links = append(links, Link{URL: s.URL, Label: s.Text})
+	}
+	return links
 }
 
 // InteractHint is the line drawn under a message's interactive Block

@@ -61,7 +61,7 @@ type RenderResult struct {
 	Height      int                     // == len(Lines); cached for caller's row math
 	Hits        []HitRect               // clickable image footprints
 	Interactive bool                    // any interactive element rendered
-	FoldRows    []int                   // rows of Lines that hold a card's fold row (attachments_fork.go)
+	FoldRows    []int                   // rows of Lines that hold a card's fold row (attachments_fork.go) or a plan's header
 }
 
 // SixelEntry is one sixel image's pre-encoded bytes plus its

@@ -48,6 +48,10 @@ func parseOne(b slack.Block) Block {
 		return RichTextBlock{Elements: v.Elements}
 	case *slack.TableBlock:
 		return parseTable(v)
+	case *slack.PlanBlock:
+		return parsePlan(v) // fork: plan_fork.go
+	case *slack.TaskCardBlock:
+		return parseTaskCard(v) // fork: plan_fork.go
 	default:
 		return UnknownBlock{Type: string(b.BlockType())}
 	}
