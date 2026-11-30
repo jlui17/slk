@@ -600,6 +600,34 @@ func TestAppHome_EditorAndLoadImagesDontReachTheDM(t *testing.T) {
 	}
 }
 
+// b (button picker), F (forward), K (author's profile) and x (remove a
+// link preview) act on a selected message, which the Home tab has none
+// of: from the messages pane, the sidebar and the workspace rail they
+// open nothing and toast nothing about the DM hidden under the Home.
+func TestAppHome_MessageKeysDontReachTheDM(t *testing.T) {
+	focus := map[string]func(a *App){
+		"messages": func(a *App) {},
+		"sidebar":  func(a *App) { homeKey(a, "esc") },
+		"rail": func(a *App) {
+			a.SetWorkspaces([]workspace.WorkspaceItem{{ID: "T1", Name: "Example", Initials: "EX"}, {ID: "T2", Name: "Other", Initials: "OT"}})
+			homeKey(a, "esc")
+			homeKey(a, "h")
+		},
+	}
+	for focusName, setFocus := range focus {
+		for _, k := range []string{"b", "F", "K", "x"} {
+			a, _, _ := appHomeApp(t)
+			selectColony(a)
+			setFocus(a)
+			panel, seq := a.focusedPanel, a.statusbar.ToastSeq()
+			toasts := homeKey(a, k)
+			if a.mode != ModeNormal || a.focusedPanel != panel || a.view != ViewAppHome || len(toasts) != 0 || a.statusbar.ToastSeq() != seq {
+				t.Errorf("%s focus, %s: mode %v, focus %v, view %v, toasts %q, toast seq %d to %d", focusName, k, a.mode, a.focusedPanel, a.view, toasts, seq, a.statusbar.ToastSeq())
+			}
+		}
+	}
+}
+
 // A permalink on the Home into the app's own DM shows the Messages tab
 // with the message selected; for a Home-only app it routes as any
 // permalink does, with the Home kept.
