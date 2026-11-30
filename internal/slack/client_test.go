@@ -62,7 +62,7 @@ func TestSendMessage_BuildsRichTextBlock(t *testing.T) {
 	defer closeFn()
 	c := &Client{api: api}
 
-	ts, sentMrkdwn, err := c.SendMessage(context.Background(), "C1", "**hello** world")
+	ts, sentMrkdwn, _, err := c.SendMessage(context.Background(), "C1", "**hello** world")
 	if err != nil {
 		t.Fatalf("SendMessage: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestSendMessage_PlainTextSendsBothTextAndBlocks(t *testing.T) {
 	defer closeFn()
 	c := &Client{api: api}
 
-	_, mr, err := c.SendMessage(context.Background(), "C1", "hello")
+	_, mr, _, err := c.SendMessage(context.Background(), "C1", "hello")
 	if err != nil {
 		t.Fatalf("SendMessage: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestSendMessage_EmptyTextSendsNoBlocks(t *testing.T) {
 	defer closeFn()
 	c := &Client{api: api}
 
-	_, mr, _ := c.SendMessage(context.Background(), "C1", "")
+	_, mr, _, _ := c.SendMessage(context.Background(), "C1", "")
 	if mr != "" {
 		t.Errorf("mrkdwn = %q, want empty", mr)
 	}
@@ -1854,7 +1854,7 @@ func TestSendReply_BuildsRichTextBlock(t *testing.T) {
 	defer closeFn()
 	c := &Client{api: api}
 
-	ts, sentMrkdwn, err := c.SendReply(context.Background(), "C1", "1700000000.000100", "see [docs](https://x.com)", false)
+	ts, sentMrkdwn, _, err := c.SendReply(context.Background(), "C1", "1700000000.000100", "see [docs](https://x.com)", false)
 	if err != nil {
 		t.Fatalf("SendReply: %v", err)
 	}
@@ -1887,7 +1887,7 @@ func TestSendReply_BroadcastSetsReplyBroadcast(t *testing.T) {
 	defer closeFn()
 	c := &Client{api: api}
 
-	_, _, err := c.SendReply(context.Background(), "C1", "1700000000.000100", "heads up", true)
+	_, _, _, err := c.SendReply(context.Background(), "C1", "1700000000.000100", "heads up", true)
 	if err != nil {
 		t.Fatalf("SendReply(broadcast): %v", err)
 	}

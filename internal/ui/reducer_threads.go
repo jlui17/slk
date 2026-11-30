@@ -68,7 +68,6 @@ import (
 
 	"github.com/gammons/slk/internal/debuglog"
 	"github.com/gammons/slk/internal/ids"
-	"github.com/gammons/slk/internal/slack/mrkdwn"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/statusbar"
 )
@@ -294,13 +293,14 @@ var reduceThreads reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		// the LocalTS / swap-or-remove contract and the
 		// mrkdwn.Convert rationale.
 		localTS := a.selfSend.NextLocalTS()
-		optimisticText, _ := mrkdwn.Convert(m.Text)
+		optimisticText, optimisticBlocks := convertForPlaceholder(m.Text)
 		if a.threadVisible && m.ThreadTS == a.threadPanel.ThreadTS() && m.ChannelID == a.threadPanel.ChannelID() {
 			a.threadPanel.AddReply(messages.MessageItem{
 				TS:        localTS,
 				UserID:    a.currentUserID,
 				UserName:  a.userNameFor(a.currentUserID),
 				Text:      optimisticText,
+				Blocks:    optimisticBlocks,
 				Timestamp: a.nowFormatted(),
 				ThreadTS:  m.ThreadTS,
 			})
@@ -318,6 +318,7 @@ var reduceThreads reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 					UserID:    a.currentUserID,
 					UserName:  a.userNameFor(a.currentUserID),
 					Text:      optimisticText,
+					Blocks:    optimisticBlocks,
 					Timestamp: a.nowFormatted(),
 					ThreadTS:  m.ThreadTS,
 					Subtype:   "thread_broadcast",

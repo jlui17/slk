@@ -247,6 +247,22 @@ there and resolve them knowing what the fork wants:
   `Group` member `starsListItem` gains), so a starred DM, app, private
   channel or group DM sits in Starred as in Slack; upstream keeps channel
   stars only, and its parse test now expects the DM.
+- `internal/slack/client.go`, `link_chips.go` (+ `client_test.go`,
+  `link_chips_test.go` call sites), `cmd/slk/main.go`,
+  `internal/ui/reducer_send.go`, `reducer_threads.go` — a message slk
+  sends draws from the rich_text block it sent, which is the block Slack
+  stores: `SendMessage`, `SendReply`, `postMessage` and `sendWithChips`
+  also return the block posted (the chip-applied one when chips went
+  out), the sent copy in `main.go`'s `Send` and `SendReply` carries it
+  (`blockkit.ParseSent`, `sent_fork.go`), and the placeholders take the
+  block from the same conversion (`convertForPlaceholder`,
+  `selfsent_blocks_fork.go`). Upstream draws its own messages from the
+  mrkdwn fallback until a reload, and that text differs from the blocks:
+  paragraphs gain blank rows, a nested bullet draws `•` where Slack draws
+  `◦`, and a paragraph after a nested list runs onto its last item. Taking
+  Slack's copy from the WS echo instead was rejected: the self-send dedup
+  drops the echo on purpose, and Slack does not always echo a thread reply
+  slk posted.
 - `internal/slack/auth.go` — atomic token save.
 - `internal/slack/connection.go` — reconnect/backoff rework in `Run`:
   the backoff resets only after a socket that proved healthy, and waits

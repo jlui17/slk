@@ -1026,21 +1026,22 @@ func (c *Client) ListCustomEmoji(ctx context.Context) (map[string]string, error)
 // the timestamp and the converted mrkdwn text actually sent (callers
 // use this for optimistic display so it matches what other Slack
 // clients will render). Links an app publishes a Work Object for go out
-// as chips; see link_chips.go.
-func (c *Client) SendMessage(ctx context.Context, channelID, text string) (string, string, error) {
-	ts, mr, err := c.postMessage(ctx, channelID, "", text, false)
+// as chips; see link_chips.go. It also returns the rich_text block sent
+// (nil for an empty message), which the sender's copy draws from.
+func (c *Client) SendMessage(ctx context.Context, channelID, text string) (string, string, *slack.RichTextBlock, error) {
+	ts, mr, block, err := c.postMessage(ctx, channelID, "", text, false)
 	if err != nil {
-		return "", "", fmt.Errorf("sending message: %w", err)
+		return "", "", nil, fmt.Errorf("sending message: %w", err)
 	}
-	return ts, mr, nil
+	return ts, mr, block, nil
 }
 
 // postMessage is SendMessage and SendReply: chat.postMessage with the
 // text converted to mrkdwn and a rich_text block, chips first.
-func (c *Client) postMessage(ctx context.Context, channelID, threadTS, text string, broadcast bool) (string, string, error) {
+func (c *Client) postMessage(ctx context.Context, channelID, threadTS, text string, broadcast bool) (string, string, *slack.RichTextBlock, error) {
 	mr, block := mrkdwn.Convert(text)
-	if ts, sentMr, sent, err := c.sendWithChips(ctx, channelID, threadTS, text, broadcast, block); sent {
-		return ts, sentMr, err
+	if ts, sentMr, sentBlock, sent, err := c.sendWithChips(ctx, channelID, threadTS, text, broadcast, block); sent {
+		return ts, sentMr, sentBlock, err
 	}
 	opts := []slack.MsgOption{slack.MsgOptionText(mr, false)}
 	if threadTS != "" {
@@ -1054,9 +1055,9 @@ func (c *Client) postMessage(ctx context.Context, channelID, threadTS, text stri
 	}
 	_, ts, err := c.api.PostMessage(channelID, opts...)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
-	return ts, mr, nil
+	return ts, mr, block, nil
 }
 
 // OpenConversation opens (or returns) a direct message channel (1 user)
@@ -1299,13 +1300,13 @@ func sumActivityV2(m map[string]int) int {
 // feed (chat.postMessage reply_broadcast=true, Slack's "Also send to
 // #channel" checkbox); Slack surfaces such replies with the
 // thread_broadcast subtype. Returns the timestamp and the converted
-// mrkdwn text actually sent.
-func (c *Client) SendReply(ctx context.Context, channelID, threadTS, text string, broadcast bool) (string, string, error) {
-	ts, mr, err := c.postMessage(ctx, channelID, threadTS, text, broadcast)
+// mrkdwn text actually sent, and the rich_text block sent.
+func (c *Client) SendReply(ctx context.Context, channelID, threadTS, text string, broadcast bool) (string, string, *slack.RichTextBlock, error) {
+	ts, mr, block, err := c.postMessage(ctx, channelID, threadTS, text, broadcast)
 	if err != nil {
-		return "", "", fmt.Errorf("sending reply: %w", err)
+		return "", "", nil, fmt.Errorf("sending reply: %w", err)
 	}
-	return ts, mr, nil
+	return ts, mr, block, nil
 }
 
 // GetReplies retrieves all replies in a thread.

@@ -41,6 +41,7 @@ import (
 	"github.com/gammons/slk/internal/ui"
 	"github.com/gammons/slk/internal/ui/imgrender"
 	"github.com/gammons/slk/internal/ui/messages"
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gammons/slk/internal/ui/presencemenu"
 	"github.com/gammons/slk/internal/ui/statusbar"
 	"github.com/gammons/slk/internal/ui/styles"
@@ -1005,7 +1006,7 @@ func run(startupLink *slackurl.Permalink) error {
 				client := wctx.Client
 				userNames := wctx.UserNames
 				ctx := context.Background()
-				ts, sentMrkdwn, err := client.SendMessage(ctx, chIDStr, text)
+				ts, sentMrkdwn, sentBlock, err := client.SendMessage(ctx, chIDStr, text)
 				if err != nil {
 					log.Printf("Warning: failed to send message: %v", err)
 					return ui.MessageSendFailedMsg{ChannelID: chIDStr, Reason: err.Error()}
@@ -1021,6 +1022,7 @@ func run(startupLink *slackurl.Permalink) error {
 						UserID:    client.UserID(),
 						UserName:  userName,
 						Text:      sentMrkdwn,
+						Blocks:    blockkit.ParseSent(sentBlock),
 						Timestamp: formatTimestamp(ts, tsFormat),
 					},
 				}
@@ -1251,7 +1253,7 @@ func run(startupLink *slackurl.Permalink) error {
 				client := wctx.Client
 				userNames := wctx.UserNames
 				ctx := context.Background()
-				ts, sentMrkdwn, err := client.SendReply(ctx, chIDStr, threadTSStr, text, broadcast)
+				ts, sentMrkdwn, sentBlock, err := client.SendReply(ctx, chIDStr, threadTSStr, text, broadcast)
 				if err != nil {
 					log.Printf("Warning: failed to send thread reply: %v", err)
 					return ui.ThreadReplySendFailedMsg{ChannelID: chIDStr, ThreadTS: threadTSStr, Reason: err.Error()}
@@ -1277,6 +1279,7 @@ func run(startupLink *slackurl.Permalink) error {
 						UserID:    client.UserID(),
 						UserName:  userName,
 						Text:      sentMrkdwn,
+						Blocks:    blockkit.ParseSent(sentBlock),
 						Timestamp: formatTimestamp(ts, tsFormat),
 						ThreadTS:  threadTSStr,
 						Subtype:   subtype,

@@ -439,15 +439,16 @@ func (c *Client) postChips(ctx context.Context, form url.Values) (string, error)
 }
 
 // sendWithChips sends text with every link that has a Work Object as a
-// chip; block is text's conversion, read for the links and left alone.
+// chip; block is text's conversion, read for the links and left alone,
+// and sentBlock is the chip-applied block it posted.
 // sent is false when no link got a chip, and the caller sends block the
 // ordinary way; also when Slack refused the chips as invalid_blocks, in
 // which case nothing was posted.
-func (c *Client) sendWithChips(ctx context.Context, channelID, threadTS, text string, broadcast bool, block *slack.RichTextBlock) (ts, mr string, sent bool, err error) {
+func (c *Client) sendWithChips(ctx context.Context, channelID, threadTS, text string, broadcast bool, block *slack.RichTextBlock) (ts, mr string, sentBlock *slack.RichTextBlock, sent bool, err error) {
 	urls := chipCandidates(block)
 	chips := c.lookupLinkChips(ctx, channelID, urls)
 	if len(chips) == 0 {
-		return "", "", false, nil
+		return "", "", nil, false, nil
 	}
 	mr, block = mrkdwn.Convert(text)
 	applyChips(block, chips)
@@ -460,13 +461,13 @@ func (c *Client) sendWithChips(ctx context.Context, channelID, threadTS, text st
 	}
 	form, err := chipPostForm(channelID, threadTS, broadcast, mr, block, chipURLs, newClientMsgID())
 	if err != nil {
-		return "", "", true, err
+		return "", "", nil, true, err
 	}
 	ts, err = c.postChips(ctx, form)
 	var refusal slack.SlackErrorResponse
 	if errors.As(err, &refusal) && refusal.Err == "invalid_blocks" {
 		debuglog.General("chat.postMessage: chips refused (invalid_blocks), sending plain links")
-		return "", "", false, nil
+		return "", "", nil, false, nil
 	}
-	return ts, mr, true, err
+	return ts, mr, block, true, err
 }

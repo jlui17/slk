@@ -373,7 +373,7 @@ const pendingReply = `{"ok":true,"attachments":{"` + chipURL + `":{"is_preview_p
 
 func TestSendMessage_SendsAChipWhenTheAppPublishesAWorkObject(t *testing.T) {
 	c, s := newChipServer(t, pendingReply, true)
-	ts, mr, err := c.SendMessage(context.Background(), "D0EXAMPLE01", "see "+chipURL)
+	ts, mr, _, err := c.SendMessage(context.Background(), "D0EXAMPLE01", "see "+chipURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func TestSendMessage_SendsAChipWhenTheAppPublishesAWorkObject(t *testing.T) {
 func TestSendMessage_URLLabelledWithItselfShowsTheTitle(t *testing.T) {
 	for _, text := range []string{"[" + chipURL + "](" + chipURL + ")", "<" + chipURL + "|" + chipURL + ">"} {
 		c, s := newChipServer(t, pendingReply, true)
-		_, mr, err := c.SendMessage(context.Background(), "C1", text)
+		_, mr, _, err := c.SendMessage(context.Background(), "C1", text)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -420,7 +420,7 @@ func TestSendMessage_URLLabelledWithItselfShowsTheTitle(t *testing.T) {
 
 func TestSendReply_SendsAChipInTheThread(t *testing.T) {
 	c, s := newChipServer(t, pendingReply, true)
-	if _, _, err := c.SendReply(context.Background(), "C1", "1700000000.000100", chipURL, true); err != nil {
+	if _, _, _, err := c.SendReply(context.Background(), "C1", "1700000000.000100", chipURL, true); err != nil {
 		t.Fatal(err)
 	}
 	reqs := s.recorded()
@@ -452,7 +452,7 @@ func TestSendMessage_PlainLinkWhenThereIsNoChip(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c, s := newChipServer(t, tc.reply, tc.sendPreview)
 			c.wsLive.Store(tc.live)
-			_, mr, err := c.SendMessage(context.Background(), "D0EXAMPLE01", chipURL)
+			_, mr, _, err := c.SendMessage(context.Background(), "D0EXAMPLE01", chipURL)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -483,7 +483,7 @@ func assertPlainPost(t *testing.T, reqs []recordedRequest, lookups int) {
 
 func TestSendMessage_NoLookupWithoutLinks(t *testing.T) {
 	c, s := newChipServer(t, pendingReply, true)
-	if _, _, err := c.SendMessage(context.Background(), "C1", "hello"); err != nil {
+	if _, _, _, err := c.SendMessage(context.Background(), "C1", "hello"); err != nil {
 		t.Fatal(err)
 	}
 	if reqs := s.recorded(); len(reqs) != 1 || reqs[0].path != "/api/chat.postMessage" {
@@ -495,7 +495,7 @@ func TestSendMessage_NoLookupWithoutLinks(t *testing.T) {
 // message goes again as a plain link.
 func TestSendMessage_InvalidBlocksResendsPlain(t *testing.T) {
 	c, s := newChipServer(t, pendingReply, true, `{"ok":false,"error":"invalid_blocks"}`)
-	_, mr, err := c.SendMessage(context.Background(), "C1", chipURL)
+	_, mr, _, err := c.SendMessage(context.Background(), "C1", chipURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -515,7 +515,7 @@ func TestSendMessage_InvalidBlocksResendsPlain(t *testing.T) {
 // Any other refusal is the send's error, and is not retried.
 func TestSendMessage_OtherRefusalIsTheError(t *testing.T) {
 	c, s := newChipServer(t, pendingReply, true, `{"ok":false,"error":"restricted_action_read_only_channel"}`)
-	_, _, err := c.SendMessage(context.Background(), "C1", chipURL)
+	_, _, _, err := c.SendMessage(context.Background(), "C1", chipURL)
 	if err == nil || !strings.Contains(err.Error(), "restricted_action_read_only_channel") {
 		t.Fatalf("err = %v", err)
 	}
