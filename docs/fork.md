@@ -264,6 +264,13 @@ there and resolve them knowing what the fork wants:
   drops the echo on purpose, and Slack does not always echo a thread reply
   slk posted.
 - `internal/slack/auth.go` — atomic token save.
+- `internal/slack/mrkdwn/walk.go` — `walkBlock` writes a blank line after a
+  top-level list that has a block after it, so the mrkdwn text slk sends as
+  the message's `text` does not glue that block onto the list's last item
+  (`TestConvertBlockAfterListKeepsItsLine`, `convert_fork_test.go`). It is
+  upstream's own hunk from adcafc2c, taken before the fork merges past it;
+  upstream later replaced this package (d0152e28), so take upstream's side
+  of walk.go there.
 - `internal/slack/connection.go` — reconnect/backoff rework in `Run`:
   the backoff resets only after a socket that proved healthy, and waits
   are jittered and floored at Slack's `retry_after` ("One socket per
