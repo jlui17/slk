@@ -159,6 +159,7 @@ var reduceActivity reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	case ActivityViewActivatedMsg:
 		a.view = ViewActivity
 		a.sidebar.SetActivityActive()
+		a.threadFullscreen = false // fork: lift the thread zoom (threadzoom.go), which covers the feed
 		if !m.KeepFocus {
 			a.focusedPanel = PanelMessages
 		}

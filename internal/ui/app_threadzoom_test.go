@@ -314,6 +314,19 @@ func TestZoomLiftsOnDraftsViewActivation(t *testing.T) {
 	}
 }
 
+// The Activity feed renders in the region a zoomed thread covers, so
+// opening it from its sidebar row or its key lifts the zoom, as the
+// Threads and Drafts views do, and the feed it opens has focus.
+func TestZoomLiftsOnActivityViewActivation(t *testing.T) {
+	a := zoomedFocusApp(t)
+
+	a.Update(ActivityViewActivatedMsg{})
+
+	if a.threadFullscreen || a.view != ViewActivity || a.focusedPanel != PanelMessages {
+		t.Errorf("zoomed %v, view %v, focus %v; want the zoom lifted and the Activity feed focused", a.threadFullscreen, a.view, a.focusedPanel)
+	}
+}
+
 // In ViewThreads the region the zoom covers holds the threads LIST,
 // not a channel pane. Pinning that needs both halves in one test: what
 // occupies the region unzoomed, and that the zoomed thread then takes

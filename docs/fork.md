@@ -518,6 +518,9 @@ there and resolve them knowing what the fork wants:
   (`threadFullscreen = false`), as the Threads view's opening does
   (`reducer_threads.go`); a zoomed thread otherwise covered upstream's
   Drafts list (`TestZoomLiftsOnDraftsViewActivation`).
+- `internal/ui/reducer_activity.go` — the `ActivityViewActivatedMsg` arm lifts
+  the thread zoom the same way, since a zoomed thread otherwise covered the
+  Activity feed (`TestZoomLiftsOnActivityViewActivation`).
 - `internal/bubbles/linkpicker/model.go` (moved from
   `internal/ui/linkpicker`) — `Item` gains `Display`, `Side`,
   `FilterText` and the fork's marking and window state; `Open` and
