@@ -21,9 +21,10 @@ max_image_rows = 20       # cap inline image height in terminal rows
 colored_usernames = false # color each user's name by ID hash (Slack-style)
 message_width = 120       # wrap message text at this many cells, or the pane's
                           # width when narrower; 0 = no cap. The new-messages
-                          # line and the thread reply box follow it; a code
+                          # line and the compose boxes follow it; a code
                           # block is at least this wide and grows to the pane
-                          # to fit its longest line.
+                          # to fit its longest line. In a pane wider than
+                          # that, the messages sit in a column centred in it.
 
 [animations]
 enabled = true

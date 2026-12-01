@@ -99,37 +99,32 @@ func (m *Model) renderParentRow(width int, parentIsSelected bool) (entrylist.Ent
 		AttachmentFoldRows:  parentRendered.AttachmentFoldRows,
 	}
 	parentPlain := messages.PlainLines(parentContent)
-	// Selection border for the parent row mirrors the per-reply
-	// cache-build treatment (borderSelect / borderInvis below): thick
-	// left border + tint when the cursor sits on the parent, invisible
-	// border otherwise so the parent's width matches the reply rows.
+	// The parent's rows are a reply's: the selected variant draws the
+	// thick border and the tint over the column (SelectedVariant), the
+	// unselected one an invisible border so the parent's text lines up
+	// with the replies', in the reading column, padded to the pane width
+	// with the theme background.
+	var lines []string
 	if parentIsSelected {
 		// After the plain mirror, so it keeps the short form. Skipped
 		// while a text selection exists; see selectedLines.
 		if !m.list.HasSelection() {
 			parentContent = messages.SelectedContent(named, parentRendered)
 		}
-		parentContent = lipgloss.NewStyle().BorderStyle(thickLeftBorder).BorderLeft(true).
-			BorderForeground(styles.SelectionBorderColor(m.focused)).
-			BorderBackground(styles.SelectionTintColor(m.focused)).
-			Background(styles.SelectionTintColor(m.focused)).
-			Render(parentContent)
+		lines = messages.NewWrapStyles(m.focused).SelectedVariant(parentContent, width)
 	} else {
 		parentContent = lipgloss.NewStyle().BorderStyle(thickLeftBorder).BorderLeft(true).
 			BorderForeground(styles.Background).BorderBackground(styles.Background).
 			Render(parentContent)
+		parentContent = strings.Join(messages.ShiftToColumn(strings.Split(parentContent, "\n"), width), "\n")
+		lines = strings.Split(lipgloss.NewStyle().Width(width).Background(styles.Background).Render(parentContent), "\n")
 	}
-	// Pad every parent row to the pane width with the theme background.
-	// The outer wrapper used to do this (the parent, unlike a reply, is
-	// not width-filled when rendered); this is the same per-row padding,
-	// applied where it is needed.
-	parentContent = lipgloss.NewStyle().Width(width).Background(styles.Background).Render(parentContent)
 	parent := entrylist.Entry{
 		ID:         m.parent.TS,
 		Ref:        parentSelected,
 		Selectable: true,
-		Lines:      strings.Split(parentContent, "\n"),
-		ColOffset:  1,
+		Lines:      lines,
+		ColOffset:  1 + messages.ColumnMargin(width),
 	}
 	if m.parent.TS != "" {
 		// A parent without a ts cannot be clicked or text-selected.

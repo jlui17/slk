@@ -1426,7 +1426,7 @@ func (m *Model) buildCacheStyles(width int) cacheStyles {
 	// full width -- so the app-layer border-assembly width invariant
 	// (ui.borderedTopPane) still holds. Padding here would be truncated by
 	// the scrollbar pass and break TestSelection_HighlightDoesNotCorrupt...
-	m.cacheMoreBelow = hintStyle.Render("  -- more below --")
+	m.cacheMoreBelow = hintStyle.Render(onTextColumn("-- more below --", width)) // fork: column_fork.go
 	return cacheStyles{
 		wrap:        NewWrapStyles(m.focused).DeferSelected(), // fork: lazyselected_fork.go
 		spacerLines: []string{m.cacheSpacer},
@@ -1446,7 +1446,7 @@ func (m *Model) renderLoadingOlderHint(width int) string {
 	// the app-layer border assembly relies on (ui.borderedTopPane).
 	hintStyle := lipgloss.NewStyle().Background(styles.Background).Foreground(styles.TextMuted).Width(width)
 	frame := styles.SpinnerChars[m.spinnerFrame%len(styles.SpinnerChars)]
-	return hintStyle.Render("  " + string(frame) + " Loading older messages...")
+	return hintStyle.Render(onTextColumn(string(frame)+" Loading older messages...", width)) // fork: column_fork.go
 }
 
 // entryPerfStats accumulates per-sub-step timing across a single
@@ -1586,7 +1586,7 @@ func (m *Model) renderMessageEntry(i int, width int, cs cacheStyles, stats *entr
 		Lines:      linesN,
 		Selected:   linesS,
 		Plain:      linesP,
-		ColOffset:  1, // thick left border ▌ occupies column 0 of Lines
+		ColOffset:  1 + ColumnMargin(width), // thick left border ▌ occupies column 0 of Lines; fork: column_fork.go
 		Trail:      trail,
 		Hits:       r.Hits,
 	}
@@ -1672,8 +1672,9 @@ func (m *Model) buildCache(width int, keepPosition bool) {
 			Ref:      -1,
 			Lines:    lines,
 			Selected: lines,
-			Plain:    plainLines(rendered),
+			Plain:    separatorPlain(rendered, width), // fork: column_fork.go
 		})
+		entries[len(entries)-1].ColOffset = ColumnMargin(width) // fork: column_fork.go
 		m.cache = append(m.cache, EntryPayload{})
 	}
 
@@ -2058,6 +2059,7 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 		empty := lipgloss.NewStyle().
 			Width(width).
 			Height(msgAreaHeight).
+			PaddingLeft(TextInset(width)). // fork: column_fork.go
 			Foreground(styles.TextMuted).
 			Background(styles.Background).
 			Render(text)

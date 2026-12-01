@@ -1,6 +1,6 @@
       ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  
       ┃ # general                                                                                ┃  
-      ┃  ⠋ Loading older messages...                                                             ┃  
+      ┃       ⠋ Loading older messages...                                                        ┃  
       ┃                                                                                          ┃  
       ┃▌      alice  10:00 AM                                                                    ┃  
       ┃▌      deploy went out clean                                                              ┃  
@@ -22,7 +22,7 @@
       ┃                                                                                          ┃  
       ┃                                                                                          ┃  
       ┃▌                                                                                         ┃  
-      ┃▌ Message #general... (i to insert)                                                       ┃  
+      ┃▌      Message #general... (i to insert)                                                  ┃  
       ┃▌                                                                                         ┃  
       ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  
         NORMAL    #general                        ? for keybindings                  ● Connecting   

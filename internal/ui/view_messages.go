@@ -37,9 +37,6 @@
 //   - a.messagepane.SetFocused(msgFocused) -- must run BEFORE
 //     the cache hit-check (SetFocused bumps Version on a flip
 //     and the cache key includes Version).
-//   - a.compose.SetWidth(msgWidth - 2) -- affects future compose
-//     renders regardless of whether messages is visible right
-//     now (preview overlay can close at any time).
 //
 // renderMessagesRegion returns "" when preview is active (the
 // caller substitutes the preview overlay panel instead). The
@@ -89,7 +86,6 @@ func (a *App) renderMessagesRegion(frame panelLayoutFrame, themeVer int64, previ
 		themeVer<<3 |
 		boolToInt(a.view == ViewThreads)<<2 |
 		boolToInt(msgFocused)<<1
-	a.compose.SetWidth(msgWidth - 2)
 
 	if previewActive {
 		// Preview owns the messages+thread region. Side effects
@@ -201,26 +197,28 @@ func (a *App) renderActivityViewPanel(msgWidth, msgBorder, contentHeight int, ms
 // .BorderTop(true).BorderLeft(true).BorderRight(true). Without
 // these the entire panel renders without any border at all.
 func (a *App) renderChannelMessagesPanel(msgWidth, msgBorder, contentHeight int, msgFocused, composeFocused bool, msgLayoutKey int64) string {
+	boxWidth, boxIndent, textCol := columnCompose(&a.compose, msgWidth-2) // fork: view_column_fork.go
 	var composeView string
 	if a.composeDisabled && !a.editing.IsActive() {
 		composeView = lipgloss.NewStyle().
 			Background(styles.Background).Foreground(styles.TextMuted).Italic(true).
-			Width(msgWidth - 2).
+			Width(boxWidth).PaddingLeft(textCol). // fork: view_column_fork.go
 			Render(a.composeBlockedText() + ".")
 	} else {
-		composeView = a.compose.View(msgWidth-2, composeFocused)
+		composeView = a.compose.View(boxWidth, composeFocused)
 		// Inline pickers stack above the compose box. They're
 		// mutually exclusive in compose.Update; emoji wins if
 		// somehow both are.
-		if pickerView := a.compose.EmojiPickerView(msgWidth - 2); pickerView != "" {
+		if pickerView := a.compose.EmojiPickerView(boxWidth); pickerView != "" {
 			composeView = pickerView + "\n" + composeView
-		} else if mentionView := a.compose.MentionPickerView(msgWidth - 2); mentionView != "" {
+		} else if mentionView := a.compose.MentionPickerView(boxWidth); mentionView != "" {
 			composeView = mentionView + "\n" + composeView
-		} else if channelView := a.compose.ChannelPickerView(msgWidth - 2); channelView != "" {
+		} else if channelView := a.compose.ChannelPickerView(boxWidth); channelView != "" {
 			composeView = channelView + "\n" + composeView
 		}
 	}
-	composeView = a.withPastePreview(&a.compose, composeView, msgWidth-2, contentHeight)
+	composeView = a.withPastePreview(&a.compose, composeView, boxWidth, contentHeight)
+	composeView = indentRows(composeView, boxIndent, msgWidth-2) // fork
 	// Background-colored spacer line above the compose box
 	// (replaces MarginTop which produced unstyled/black margin
 	// cells).
@@ -233,7 +231,7 @@ func (a *App) renderChannelMessagesPanel(msgWidth, msgBorder, contentHeight int,
 	// height stays constant -- otherwise a transient typing line
 	// would shrink the messages area by one row, producing a
 	// spurious "more below" indicator and a visible scroll jump.
-	typingLine := a.renderTypingLine()
+	typingLine := indentRows(a.renderTypingLine(), boxIndent, msgWidth-2) // fork: view_column_fork.go
 	if typingLine == "" {
 		typingLine = lipgloss.NewStyle().
 			Background(styles.Background).

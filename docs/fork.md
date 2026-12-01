@@ -477,7 +477,16 @@ there and resolve them knowing what the fork wants:
   is only those.
 - The reading layout (see "Reading layout") — one-line hooks in
   `messages/render_message.go`, `model.go`, `wrap_rows.go`,
-  `thread/model.go` and `view_thread.go`; the theme roles in
+  `thread/model.go`, `view_thread.go` and `view_messages.go` (the
+  reading column: the entry's `ColOffset` and plain rows, the fill
+  width, the indicator rows and empty-pane text on the text column,
+  the compose box, pickers, paste preview and typing line at
+  `columnBox`; `view_messages.go` sizes the channel compose box in
+  `renderChannelMessagesPanel`, where upstream sets its width in
+  `renderMessagesRegion` before the preview check), and
+  `compose/model.go` (five lines: the `column` field, the text inset
+  and wrap width in `SetWidth` and `View`, the chip row and the cut
+  placeholder, from `compose/model_fork.go`); the theme roles in
   `styles/styles.go` (`FocusedBorder` in `FocusBorderColor`,
   `MessageText` in `TextBody`, `PresenceOnline` and `Username` read
   their roles, `applyRoles` hooked into `Apply`), `messages/render.go`
@@ -1045,12 +1054,61 @@ Both content panes lay messages out for reading, in every theme:
 - **A line cap.** Message text wraps at `min(message_width, what the
   pane leaves)` (`messages.TextWidth`; `message_width` defaults to 120,
   0 turns it off). The new-messages line, the thread's replies line
-  and its reply box share that width. A code block is at least that
-  wide and grows, up to all the pane leaves, to fit its longest line
-  (`CodeWidth`): code wraps only where the pane is too narrow, since a
-  split identifier or path is worse than a long block. To leave blocks
-  whole, prose is wrapped while the blocks are still held out
+  and both compose boxes share that width. A code block is at least
+  that wide and grows, up to all the pane leaves, to fit its longest
+  line (`CodeWidth`): code wraps only where the pane is too narrow,
+  since a split identifier or path is worse than a long block. Where
+  it must wrap, a line breaks at the last space that fits and the next
+  row starts at the next word; a run with no space that fits breaks at
+  the block's edge, and a line's own indentation stays
+  (`wrapCodeLine`). The copy label copies the source line. To leave
+  blocks whole, prose is wrapped while the blocks are still held out
   (`wrapProse`).
+- **A centred column.** In a pane wider than the text at the cap
+  needs, the messages sit in a column of `ColumnWidth` cells (the
+  selection bar, the gutter, the capped text and the three cells right
+  of it) centred in the pane: `ColumnMargin(width)` cells of pane
+  background on either side, the column taking an odd cell. A margin
+  under `minColumnMargin` (4) is 0: a column a few cells off the edge
+  reads as misplaced, not centred. Everything a message draws moves
+  with it: the bar, the gutter, the body, reactions, cards, images,
+  the new-messages and replies lines, the thread's parent.
+  "-- more below --", "Loading older messages...", "No messages yet",
+  "Loading messages..." and "No replies yet" start on the text column
+  (`TextInset`), in a pane with a margin and in one without.
+  - **The tint covers the column, not the pane.** A code block still
+    grows to the right past the column, to four cells short of the
+    pane's edge (`CodeWidth`); a selected message holding one stays
+    one rectangle, every row tinted to three cells past the block's
+    right edge, the three the column keeps right of its text, which
+    leaves the pane's last column to the scrollbar (`tintCells`). The
+    thread's parent is tinted the same way. A drag highlight stops at
+    the column's right edge too, or at the end of a wider code row
+    (`columnPlain`).
+  - **The pane's header rows and its scrollbar stay at the pane's
+    edges.** The day divider, centred on the pane, is centred on the
+    column too.
+  - **Both compose boxes cover the column's cells**, the bar under the
+    messages' selection bar and the text in their text column,
+    wrapping at their text width (`columnCompose`, a text inset hooked
+    into `compose.Model`); the placeholder is cut with "…" to one row,
+    as the Slack app cuts it, and the attachment chips and the "can't
+    post here" line start on the text column too. A pane too narrow
+    for the inset draws the box as upstream does. In a pane with no
+    margin the column is the pane, so the box spans it. The pickers,
+    the paste preview, the typing line and the thread's status line
+    span the column (`columnBox`).
+  - **Every pane centres on its own.** The margin is computed from the
+    width each pane is drawn at: a window split, the thread beside the
+    channel, the thread in full view. With no margin a pane does not
+    centre, but the rules that do not need a margin hold at every
+    width: the compose box, the code wrap, the parent's tint.
+  - **Every pane builds its entries for its whole width with the margin
+    in them** (`ShiftToColumn` in `WrapRows`; `RenderMessage` puts its
+    hits, copy labels and image columns past it; the entry's
+    `ColOffset` counts it), so each click and drag test still takes
+    pane columns, and the caches, which key on the pane width, need
+    nothing new.
 - **A gutter** of 6 columns left of the text (`GutterCols`): the avatar
   in the channel pane (blank with `show_avatars = false`), the time
   right-aligned in the thread pane, which has no avatars.
@@ -1066,7 +1124,10 @@ Both content panes lay messages out for reading, in every theme:
 
 Why: slk was tiring to read. Text ran to 113 characters a line, every
 reply carried a rule and a full name row, and one colour sat on names,
-links and borders alike.
+links and borders alike. With the cap, a wide pane (a thread in full
+view on a large terminal) put all the text in its left two thirds and
+left the right third empty; the column puts the text in the middle of
+the pane, where the eye lands.
 
 The cache rule ("Render caches") still holds with entries that depend
 on their neighbours: a channel entry records whether it was drawn as a
@@ -1099,6 +1160,14 @@ Rejected:
 - **A cap as a share of the pane.** Reading comfort depends on
   characters per line, not on how much of the window the text fills; a
   percentage gives 50 characters in a narrow pane and 150 in a wide one.
+- **Threading a column offset through the row renderer** instead of
+  building each entry for the pane's width with the margin in it. Every
+  place that turns a mouse column into a link, a pill, a copy label or
+  a selection anchor, and the sixel painter, would have had to subtract
+  the offset; building it into the entry leaves them all as they were.
+- **Tinting the whole pane width** on the selected row, as before:
+  with the column centred, a tint out to both pane edges reads as a
+  band across the screen rather than the selected message.
 - **Layout per theme.** Other people use this fork; the layout applies
   to every theme, and only colours vary.
 - **New roles that replace existing keys.** Every role is optional with

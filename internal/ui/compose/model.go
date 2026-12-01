@@ -47,7 +47,8 @@ func (d draft) isEmpty() bool {
 type Model struct {
 	input       textarea.Model
 	channelName string
-	width       int // display width, set by SetWidth
+	width       int        // display width, set by SetWidth
+	column      textColumn // fork: model_fork.go
 
 	// Mention picker state
 	mentionPicker   mentionpicker.Model
@@ -448,7 +449,7 @@ func (m Model) visualLineCount() int {
 // padding. Without the 2-col margin, the right edge of the textarea
 // shows the outer panel's background through.
 func (m *Model) SetWidth(width int) {
-	innerWidth := width - 5 // textarea wrap, intentionally 2 cols narrower than the visible content area
+	innerWidth := m.column.wrapWidth(width) // textarea wrap, intentionally 2 cols narrower than the visible content area; fork: model_fork.go
 	if innerWidth < 10 {
 		innerWidth = 10
 	}
@@ -1583,7 +1584,7 @@ func (m Model) renderBroadcastHint(width int, innerBG color.Color) string {
 }
 
 func (m Model) View(width int, focused bool) string {
-	chips := m.renderChips(width)
+	chips := m.columnChips(width) // fork: model_fork.go
 
 	// ComposeBox has BorderLeft(1) + Padding(1,1,1,1) = 3 chars overhead.
 	// lipgloss Width includes padding but excludes border.
@@ -1597,6 +1598,7 @@ func (m Model) View(width int, focused bool) string {
 	if focused {
 		style = styles.ComposeInsert.Width(width - 1)
 	}
+	style, innerWidth = m.column.box(style, width, innerWidth) // fork: model_fork.go
 
 	// Pick the inner background to match the outer style: ComposeInsertBG
 	// when focused, SurfaceDark when not. Without this, the textarea's
@@ -1615,7 +1617,7 @@ func (m Model) View(width int, focused bool) string {
 			Foreground(styles.TextMuted).
 			Background(innerBG).
 			Width(innerWidth).
-			Render(m.input.Placeholder)
+			Render(m.column.placeholder(m.input.Placeholder, innerWidth)) // fork: model_fork.go
 	} else {
 		// Wrap textarea output with full-width tinted background.
 		// The textarea's internal styles use Inline(true) which only covers text,

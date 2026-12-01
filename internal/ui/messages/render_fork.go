@@ -163,7 +163,7 @@ func renderCodeBlock(inner string, opts RenderSlackMarkdownOpts, hl searchHighli
 	limit := blockWidth - style.GetHorizontalFrameSize()
 	var rows []string
 	for _, line := range strings.Split(code, "\n") {
-		rows = append(rows, strings.Split(ansi.Hardwrap(line, limit, true), "\n")...)
+		rows = append(rows, wrapCodeLine(line, limit)...)
 	}
 	rowWidth := limit
 	if limit > 0 {

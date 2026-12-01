@@ -52,8 +52,12 @@ func assertWrapRowsMatchLipgloss(t *testing.T, name string, msg MessageItem, r R
 }
 
 // Every message shape the channel and thread panes render wraps to the
-// same bytes as the lipgloss passes, at every width and focus.
+// same bytes as the lipgloss passes, at every width and focus. With the
+// message_width cap off, so no width puts the rows in a reading column
+// (column_fork_test.go tests that).
 func TestWrapRows_MatchesLipglossOnRenderedMessages(t *testing.T) {
+	SetMessageWidth(0)
+	t.Cleanup(func() { SetMessageWidth(120) })
 	msgs := benchRichMessages(t, 20)
 	msgs = append(msgs,
 		MessageItem{TS: "1700000100.000100", UserName: "eve", UserID: "U5", Timestamp: "10:30 AM", Text: "", IsEdited: true},

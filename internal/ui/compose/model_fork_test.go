@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/gammons/slk/internal/core"
 )
 
@@ -53,5 +55,30 @@ func TestRemoveAttachmentAt(t *testing.T) {
 	}
 	if m.Version() == before {
 		t.Fatal("removing an attachment must bump the version so the box redraws")
+	}
+}
+
+// The placeholder is one row, cut with an ellipsis where it does not
+// fit, in a box with the text inset and in one without.
+func TestPlaceholderIsOneRow(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		inset, text  int
+		width, limit int
+	}{
+		{"text column", 6, 20, 30, 20},
+		{"upstream box", 0, 0, 24, 20},
+	} {
+		m := New("a-long-channel-name")
+		m.SetTextColumn(c.inset, c.text)
+		m.SetWidth(c.width)
+		rows := strings.Split(ansi.Strip(m.View(c.width, false)), "\n")
+		if len(rows) != 3 {
+			t.Fatalf("%s: box is %d rows, want the placeholder's one and the padding: %q", c.name, len(rows), rows)
+		}
+		text := strings.TrimRight(strings.TrimLeft(rows[1], "▌ "), " ")
+		if !strings.HasSuffix(text, "…") || ansi.StringWidth(text) > c.limit {
+			t.Errorf("%s: placeholder row %q, want it cut with … to %d cells", c.name, text, c.limit)
+		}
 	}
 }

@@ -44,24 +44,24 @@ func (a *App) renderThreadRegion(frame panelLayoutFrame, themeVer int64) string 
 	a.threadPanel.SetFocused(threadFocused)
 	threadComposeFocused := a.mode == ModeInsert && a.focusedPanel == PanelThread
 	threadLayoutKey := themeVer<<2 | boolToInt(threadFocused)<<1 | boolToInt(threadComposeFocused)
-	boxWidth, boxIndent := threadReplyBox(threadWidth - 2) // fork: view_thread_fork.go
-	a.threadCompose.SetWidth(boxWidth)
+	boxWidth, boxIndent, _ := columnCompose(&a.threadCompose, threadWidth-2) // fork: view_column_fork.go
 
-	threadComposeView := indentRows(a.threadCompose.View(boxWidth, threadComposeFocused), boxIndent, threadWidth-2)
-	if pickerView := a.threadCompose.EmojiPickerView(threadWidth - 2); pickerView != "" {
+	threadComposeView := a.threadCompose.View(boxWidth, threadComposeFocused)
+	if pickerView := a.threadCompose.EmojiPickerView(boxWidth); pickerView != "" {
 		threadComposeView = pickerView + "\n" + threadComposeView
-	} else if mentionView := a.threadCompose.MentionPickerView(threadWidth - 2); mentionView != "" {
+	} else if mentionView := a.threadCompose.MentionPickerView(boxWidth); mentionView != "" {
 		threadComposeView = mentionView + "\n" + threadComposeView
-	} else if channelView := a.threadCompose.ChannelPickerView(threadWidth - 2); channelView != "" {
+	} else if channelView := a.threadCompose.ChannelPickerView(boxWidth); channelView != "" {
 		threadComposeView = channelView + "\n" + threadComposeView
 	}
-	threadComposeView = a.withPastePreview(&a.threadCompose, threadComposeView, threadWidth-2, contentHeight)
+	threadComposeView = a.withPastePreview(&a.threadCompose, threadComposeView, boxWidth, contentHeight)
+	threadComposeView = indentRows(threadComposeView, boxIndent, threadWidth-2) // fork
 	threadComposeSpacer := lipgloss.NewStyle().Background(styles.Background).Width(threadWidth - 2).Render("")
 	threadComposeView = threadComposeSpacer + "\n" + threadComposeView
 	// Unlike the channel pane's typing row, no row is reserved for
 	// this: it appears only while an app is working on this thread.
-	if statusLine := a.renderThreadBotStatusLine(threadWidth - 2); statusLine != "" {
-		threadComposeView = statusLine + "\n" + threadComposeView
+	if statusLine := a.renderThreadBotStatusLine(boxWidth); statusLine != "" {
+		threadComposeView = indentRows(statusLine, boxIndent, threadWidth-2) + "\n" + threadComposeView
 	}
 	threadComposeHeight := lipgloss.Height(threadComposeView)
 	threadContentHeight := contentHeight - 2 - threadComposeHeight

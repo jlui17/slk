@@ -1112,6 +1112,7 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 		empty := lipgloss.NewStyle().
 			Width(width).
 			Height(emptyHeight).
+			PaddingLeft(messages.TextInset(width)). // fork: column_fork.go
 			Background(styles.Background).
 			Foreground(styles.TextMuted).
 			Render("No replies yet")

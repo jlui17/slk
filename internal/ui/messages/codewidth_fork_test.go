@@ -19,7 +19,7 @@ func TestCodeBlockGrowsPastTheTextWidth(t *testing.T) {
 		t.Errorf("the long code line wrapped: %q", rows[codeRow])
 	}
 	for _, r := range rows {
-		if strings.Contains(r, "word") && ansi.StringWidth(strings.TrimRight(r, " "))-TextCol > TextWidth(200) {
+		if strings.Contains(r, "word") && ansi.StringWidth(strings.TrimRight(r, " "))-ColumnMargin(200)-TextCol > TextWidth(200) {
 			t.Errorf("prose ran past the text width: %q", r)
 		}
 	}
@@ -30,7 +30,7 @@ func TestCodeBlockGrowsPastTheTextWidth(t *testing.T) {
 		}
 	}
 	block := len(long) + 2 // the line and the block's padding
-	if want := TextCol + block - len(copyLabelText); x != want {
+	if want := ColumnMargin(200) + TextCol + block - len(copyLabelText); x != want {
 		t.Errorf("copy label at column %d, want %d (the end of a %d-cell block)", x, want, block)
 	}
 	if got, ok := m.CodeBlockAt(y, x+1); !ok || !strings.HasSuffix(got, long) {

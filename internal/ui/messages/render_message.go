@@ -394,7 +394,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 	// pass it down so the per-image hit rects come back in absolute
 	// linesNormal columns, ready for direct viewport translation in
 	// View() without any further offset arithmetic.
-	contentColBase := TextCol                                                                                  // fork: layout_fork.go
+	contentColBase := TextCol + ColumnMargin(width)                                                            // fork: layout_fork.go, column_fork.go
 	out.CodeBlockCopyLabels = OffsetCodeBlockCopyLabels(out.CodeBlockCopyLabels, copyLabelRow, contentColBase) // fork
 
 	var attachLineSlices [][]string

@@ -50,15 +50,28 @@ func TextWidth(width int) int {
 	if messageWidth > 0 {
 		w = min(w, messageWidth)
 	}
-	return max(w, 20)
+	return max(w, minTextWidth)
 }
 
+// minTextWidth is the narrowest TextWidth wraps at, however narrow the
+// pane or the cap.
+const minTextWidth = 20
+
 // CodeWidth is the widest a code block grows in an entry width cells
-// wide: all the pane leaves right of the gutter, and never less than
-// the text width. A block is the text width wide unless its longest
-// line needs more (codeBlockWidth); code wraps only past this.
+// wide: all the pane leaves right of the gutter, past the reading
+// column (ColumnMargin) too, and never less than the text width. A
+// block is the text width wide unless its longest line needs more
+// (codeBlockWidth); code wraps only past this. In a pane with a margin
+// a block stops four cells short of the pane's edge rather than three,
+// so a selected one keeps the three tinted cells every selected block
+// has right of it, and the pane's last column stays the scrollbar's
+// (tintCells).
 func CodeWidth(width int) int {
-	return max(width-4-GutterCols, TextWidth(width))
+	room := width - ColumnMargin(width) - 4 - GutterCols
+	if ColumnMargin(width) > 0 {
+		room--
+	}
+	return max(room, TextWidth(width))
 }
 
 // codeBlockWidth is the width of the block holding code: opts.Width,
@@ -390,10 +403,11 @@ func RepliesLine(width, count int) string {
 	return padRow(line, width)
 }
 
-// padRow puts line at the text column of a row width cells wide.
+// padRow puts line at the text column of a row width cells wide, in
+// the reading column.
 func padRow(line string, width int) string {
 	bg := lipgloss.NewStyle().Background(styles.Background)
-	row := bg.Render(strings.Repeat(" ", TextCol)) + line
+	row := bg.Render(strings.Repeat(" ", ColumnMargin(width)+TextCol)) + line
 	if w := ansi.StringWidth(row); w > width {
 		return ansi.Truncate(row, width, "")
 	} else if w < width {

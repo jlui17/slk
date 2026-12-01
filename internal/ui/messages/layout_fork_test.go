@@ -73,7 +73,7 @@ func TestMessageWidthWrapsTheBody(t *testing.T) {
 		w := 0
 		for _, row := range strings.Split(ansi.Strip(m.View(40, 200)), "\n") {
 			if strings.Contains(row, "word") {
-				w = max(w, len(strings.TrimRight(row, " "))-len("▌")+1-TextCol)
+				w = max(w, len(strings.TrimRight(row, " "))-len("▌")+1-ColumnMargin(200)-TextCol)
 			}
 		}
 		return w
@@ -265,7 +265,7 @@ func TestCodeBlockAt_CappedBlockInAWidePane(t *testing.T) {
 	if y < 0 {
 		t.Fatalf("no copy label on screen:\n%s", ansi.Strip(view))
 	}
-	if want := TextCol + TextWidth(200) - len(copyLabelText); x != want {
+	if want := ColumnMargin(200) + TextCol + TextWidth(200) - len(copyLabelText); x != want {
 		t.Errorf("copy label at column %d, want %d (the right end of an 80-cell block)", x, want)
 	}
 	if got, ok := m.CodeBlockAt(y, x+1); !ok || got != "capped" {

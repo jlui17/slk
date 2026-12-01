@@ -63,8 +63,7 @@ func NewWrapStyles(focused bool) WrapStyles {
 // selection border. Split on "\n".
 func (s WrapStyles) SelectedVariant(content string, width int) []string {
 	tinted := ReapplyBgAfterResets(RepaintBgToSelectionTint(content, s.focused), SelectionTintBgANSI(s.focused)) // fork
-	rows := s.fillRows(tinted, width-1, s.tint, s.tintRow)
-	return s.selectedRow.around(rows)
+	return s.selectedInColumn(tinted, width)                                                                     // fork: column_fork.go
 }
 
 // WrappedRows are the rows of one message, bordered and filled, ready
@@ -109,9 +108,9 @@ func WrapRows(msg MessageItem, r RenderedMessage, width int, s WrapStyles) Wrapp
 	if s.stats != nil {
 		bwT0 = time.Now()
 	}
-	filledNormal := s.fillRows(rendered, width-1, s.fill, s.fillRow)
-	normal := s.invisRow.around(filledNormal)
-	selected, lazy := s.selectedOrDeferred(renderedSel, width) // fork: lazyselected_fork.go
+	filledNormal := s.fillRows(rendered, width-1-ColumnMargin(width), s.fill, s.fillRow) // fork: column_fork.go
+	normal := ShiftToColumn(s.invisRow.around(filledNormal), width)                      // fork
+	selected, lazy := s.selectedOrDeferred(renderedSel, width)                           // fork: lazyselected_fork.go
 	var shortSrc string
 	if renderedSel != rendered {
 		shortSrc = rendered
@@ -124,7 +123,7 @@ func WrapRows(msg MessageItem, r RenderedMessage, width int, s WrapStyles) Wrapp
 	if s.stats != nil {
 		plT0 = time.Now()
 	}
-	plain := entrylist.PlainLines(strings.Join(filledNormal, "\n"))
+	plain := columnPlain(entrylist.PlainLines(strings.Join(filledNormal, "\n")), 1+ColumnMargin(width), width) // fork: column_fork.go
 	if s.stats != nil {
 		s.stats.plainLinesTotal += time.Since(plT0)
 	}

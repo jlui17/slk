@@ -339,7 +339,7 @@ func TestWordWrap_TabsCountAsPainted(t *testing.T) {
 
 func TestCodeBlock_RowsAreNotListItems(t *testing.T) {
 	out := RenderSlackMarkdownWith("```\n• "+strings.Repeat("x", 40)+"\n```", RenderSlackMarkdownOpts{Width: 30})
-	requireCodeRows(t, "continuation row", out, "• "+strings.Repeat("x", 26), strings.Repeat("x", 14))
+	requireCodeRows(t, "continuation row", out, "•", strings.Repeat("x", 28), strings.Repeat("x", 12))
 }
 
 func TestCodeBlock_DecodesEntitiesBeforeWrapping(t *testing.T) {
@@ -347,7 +347,7 @@ func TestCodeBlock_DecodesEntitiesBeforeWrapping(t *testing.T) {
 	out := RenderSlackMarkdownWith("```\n"+strings.Repeat("x", 27)+"&gt; b\n```", RenderSlackMarkdownOpts{Width: width})
 	rows := nonBlankRows(out)
 	code := codeRows(out)
-	if len(code) != 2 || code[0]+code[1] != strings.Repeat("x", 27)+"> b" {
+	if len(code) != 2 || code[0]+" "+code[1] != strings.Repeat("x", 27)+"> b" {
 		t.Fatalf("expected the entity to be decoded before the break, got %q", rows)
 	}
 	for _, r := range rows {
@@ -697,7 +697,7 @@ func TestCodeBlock_OneBlankRowFromNeighbours(t *testing.T) {
 func TestCodeBlock_TaggedRowsAreNotNumbered(t *testing.T) {
 	code := "a := 1\nb := \"" + strings.Repeat("x", 40) + "\"\nc := 3"
 	out := RenderSlackMarkdownWith("```<go>\n"+code+"\n```", RenderSlackMarkdownOpts{Width: 30})
-	requireCodeRows(t, "tagged code", out, "Go", "a := 1", "b := \""+strings.Repeat("x", 22), strings.Repeat("x", 18)+"\"", "c := 3")
+	requireCodeRows(t, "tagged code", out, "Go", "a := 1", "b :=", "\""+strings.Repeat("x", 27), strings.Repeat("x", 13)+"\"", "c := 3")
 }
 
 func TestCodeBlock_SearchTermsHighlightTheCodeOnce(t *testing.T) {

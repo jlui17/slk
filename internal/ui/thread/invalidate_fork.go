@@ -229,7 +229,7 @@ func (m *Model) renderReplyEntry(i int, reply messages.MessageItem, width int, w
 			Lines:      w.Lines,
 			Selected:   w.Selected,
 			Plain:      w.Plain,
-			ColOffset:  1,
+			ColOffset:  1 + messages.ColumnMargin(width),
 			Hits:       r.Hits,
 		}, messages.EntryPayload{ShortSrc: w.ShortSrc, Flushes: flushes,
 			CodeBlockCopyLabels: r.CodeBlockCopyLabels, // fork: codeblocks_fork.go
