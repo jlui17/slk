@@ -374,8 +374,8 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 		labelRows += styles.Timestamp.Render("\u21b3 replied to a thread") + "\n"
 		preAttachmentRows++ // the broadcast label occupies its own row
 	}
-	preAttachmentRows += headerRows(line, editedMark) // username + ts row; fork: layout_fork.go
-	copyLabelRow := preAttachmentRows                 // fork: codeblocks_fork.go
+	preAttachmentRows += headerRows(labelRows, line+editedMark, msg, opt, width) // username + ts rows; fork: layout_fork.go
+	copyLabelRow := preAttachmentRows                                            // fork: codeblocks_fork.go
 	if hasBody {
 		preAttachmentRows += lipgloss.Height(text) // wrapped body text
 	}

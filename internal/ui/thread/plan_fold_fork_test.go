@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gammons/slk/internal/ui/messages"
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gammons/slk/internal/ui/messages/blockkit/blockkittest"
 )
 
@@ -57,6 +59,41 @@ func TestClickOnAPlanHeaderInAReplyToggles(t *testing.T) {
 	}
 	if m.ToggleAttachmentFoldAt(row(plain, "Fresh blind verdict")) {
 		t.Error("a click on a task row must not toggle")
+	}
+}
+
+// At every width, for author lines that wrap at the narrow ones, a
+// plan's fold row in the parent and in a reply is the row its header
+// is drawn on.
+func TestPlanFoldRowsFollowAWrappedAuthorLine(t *testing.T) {
+	plan := func(title string) []blockkit.Block {
+		return blockkittest.FromJSON(`[{"type":"plan","title":"` + title + `","tasks":[{"type":"task_card","task_id":"t1","title":"Reproduce","status":"in_progress"}]}]`)
+	}
+	row := func(plain, needle string) int {
+		for y, l := range strings.Split(plain, "\n") {
+			if strings.Contains(l, needle) {
+				return y
+			}
+		}
+		t.Fatalf("%q not in view:\n%s", needle, plain)
+		return -1
+	}
+	for _, name := range []string{"Deploy Notifier Bot", "Daily Deploy Notifier Bot"} {
+		for width := 24; width <= 120; width++ {
+			for _, header := range []string{"◐ Parent plan", "◐ Reply plan"} {
+				m := New()
+				parent := messages.MessageItem{TS: "1736093400.000100", UserName: name, Timestamp: "4:10 PM", Text: "x", Blocks: plan("Parent plan")}
+				replies := []messages.MessageItem{{TS: "1736093500.000100", UserName: name, Timestamp: "4:11 PM", Text: "x", Blocks: plan("Reply plan")}}
+				m.SetThread(parent, replies, "C1", parent.TS)
+				plain := ansi.Strip(m.View(40, width))
+				y := row(plain, header)
+				if m.ToggleAttachmentFoldAt(y - 1) {
+					t.Errorf("%q at width %d: a click on the row above %q toggled it:\n%s", name, width, header, plain)
+				} else if !m.ToggleAttachmentFoldAt(y) {
+					t.Errorf("%q at width %d: a click on %q (row %d) did not toggle:\n%s", name, width, header, y, plain)
+				}
+			}
+		}
 	}
 }
 

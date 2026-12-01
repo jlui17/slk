@@ -140,3 +140,63 @@ func TestEditedPlanKeepsItsFoldAndDrawsTheNewMarks(t *testing.T) {
 		}
 	}
 }
+
+// A message whose author line is too wide for a narrow pane, with a
+// short plan under it and one reaction ("42", a count nothing else
+// draws).
+func wrappedHeaderPlanMessage(name string) MessageItem {
+	plan := blockkittest.FromJSON(`[{"type":"plan","title":"Fix it","tasks":[{"type":"task_card","task_id":"t1","title":"Reproduce","status":"in_progress"}]}]`)
+	msg := planMessage("1736093400.000100", plan)
+	msg.UserName = name
+	msg.Reactions = []ReactionItem{{Emoji: "thumbsup", Count: 42}}
+	return msg
+}
+
+// The author line wraps onto a second row at width 40; the plan's
+// header, drawn under it, is the row a click toggles, not the row above.
+func TestClickOnAPlanHeaderUnderAWrappedAuthorLineToggles(t *testing.T) {
+	const width = 40
+	msg := wrappedHeaderPlanMessage("GitHub Actions Deploy Notifier Bot")
+	m := newCardModel(msg)
+	plain := viewPlain(m, 30, width)
+	if rowContaining(t, plain, "GitHub") == rowContaining(t, plain, "4:10 PM") {
+		t.Fatalf("the author line must wrap at width %d for this test:\n%s", width, plain)
+	}
+	header := rowContaining(t, plain, "◐ Fix it")
+	if !m.ToggleAttachmentFoldAt(header) {
+		t.Fatalf("a click on the plan header (row %d) did not toggle:\n%s", header, plain)
+	}
+	if plain := viewPlain(m, 30, width); !strings.Contains(plain, "Reproduce") {
+		t.Fatalf("the click did not open the plan:\n%s", plain)
+	}
+	m = newCardModel(msg)
+	viewPlain(m, 30, width)
+	if m.ToggleAttachmentFoldAt(header - 1) {
+		t.Errorf("a click on the author line (row %d) toggled the plan:\n%s", header-1, plain)
+	}
+}
+
+// At every width, for author lines that wrap at the narrow ones, the
+// plan's fold row is the row its header is drawn on, and the reaction
+// pill is hit on the row it is drawn on.
+func TestPlanFoldAndReactionRowsFollowAWrappedAuthorLine(t *testing.T) {
+	for _, name := range []string{"Deploy Notifier Bot", "Daily Deploy Notifier Bot"} {
+		for width := 24; width <= 120; width++ {
+			m := newCardModel(wrappedHeaderPlanMessage(name))
+			plain := viewPlain(m, 30, width)
+			header, pill := rowContaining(t, plain, "◐ Fix it"), rowContaining(t, plain, "42")
+			hit := false
+			for col := 0; col < width && !hit; col++ {
+				_, _, hit = m.HitTestReaction(pill-m.chromeHeight, col)
+			}
+			if !hit {
+				t.Errorf("%q at width %d: no reaction hit on the pill's row %d:\n%s", name, width, pill, plain)
+			}
+			if m.ToggleAttachmentFoldAt(header - 1) {
+				t.Errorf("%q at width %d: a click on the row above the plan header toggled it:\n%s", name, width, plain)
+			} else if !m.ToggleAttachmentFoldAt(header) {
+				t.Errorf("%q at width %d: a click on the plan header (row %d) did not toggle:\n%s", name, width, header, plain)
+			}
+		}
+	}
+}

@@ -225,13 +225,21 @@ func groupHeader(line, editedMark string, hasBody bool, opt RenderOptions) (stri
 	return "", strings.TrimPrefix(editedMark, " ")
 }
 
-// headerRows is how many rows the header takes: none for a
-// continuation that shows no "(edited)" of its own.
-func headerRows(line, editedMark string) int {
-	if line+editedMark == "" {
+// headerRows is how many rows the header takes as the pane draws it:
+// none for a continuation that shows no "(edited)" of its own, and
+// more than one when the header, beside its gutter, is wider than the
+// row and fillRows wraps it. labelRows are the rows above the header,
+// which pick the gutter beside it.
+func headerRows(labelRows, header string, msg MessageItem, opt RenderOptions, width int) int {
+	if header == "" {
 		return 0
 	}
-	return 1
+	n := strings.Count(labelRows, "\n")
+	row := strings.Split(placeGutter(labelRows+header, msg, opt, n), "\n")[n]
+	if ansi.StringWidth(row) <= width-1 {
+		return 1
+	}
+	return lipgloss.Height(lipgloss.NewStyle().Width(width - 1).Render(row))
 }
 
 // editedAfterBody appends a continuation's "(edited)" to its wrapped
