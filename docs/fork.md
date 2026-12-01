@@ -738,7 +738,9 @@ there and resolve them knowing what the fork wants:
   notice's wrap width, its rows' cut, its row width, its reactions'
   column, the sixel avatar's column and the body's drawn rows
   (`bodyRows`, counted after the label rows, where upstream adds
-  `lipgloss.Height(text)` before them) in `render_message.go`, the selected and mention rows' tint
+  `lipgloss.Height(text)` before them) and the Block Kit and legacy
+  attachment lines' drawn rows (`placeBlockRows`, where upstream adds
+  `len(bkLines)`) in `render_message.go`, the selected and mention rows' tint
   (`inColumn`) in `wrap_rows.go`, and `compose/model.go` (the `column`
   and `draftColumn` fields and `draftViewEntry`'s `column`, the text
   inset and wrap width in `SetWidth`, `View` and `DraftView`, the chip
@@ -1628,7 +1630,11 @@ Both content panes lay messages out for reading, in every theme:
   counts its rows, and a body row too wide beside the gutter (the text
   width's 20-cell floor in a pane under 27 cells) counts as the rows it
   wraps to (`bodyRows` / `drawnRows`, counted once the label rows above
-  it are known); the fast path relies on every gutter being 6 columns.
+  it are known), as does a Block Kit or legacy attachment line, which
+  the same floor lays out 20 cells wide (`placeBlockRows`: a fold row
+  covers every row its line wraps to, and a spin row, block image or
+  button starts on its line's first); the fast path relies on every
+  gutter being 6 columns.
 - **Grouping as Slack groups.** A message from the same author (user ID
   and display name, so a bot posting under two task names is two
   speakers) on the same day, under 5 minutes after the one above, with

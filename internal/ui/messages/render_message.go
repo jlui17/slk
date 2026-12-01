@@ -646,7 +646,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 		bkLines = append(bkLines, hint)
 	}
 	out.MentionsSelf = msg.UserID != rc.Self.UserID && mentionsSelf
-	preAttachmentRows += len(bkLines)
+	preAttachmentRows = placeBlockRows(&out, allSixel, buttonHits, bkLines, preAttachmentRows, labelRows, header, bodyRow, msg, opt, width) // fork: layout_fork.go
 
 	bkBlock := ""
 	if len(bkLines) > 0 {

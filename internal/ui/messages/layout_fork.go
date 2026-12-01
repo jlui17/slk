@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/gammons/slk/internal/bubbles/entrylist"
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/ui/styles"
 )
@@ -243,13 +244,28 @@ func bodyRows(labelRows, header, text string, msg MessageItem, opt RenderOptions
 }
 
 // drawnRows is how many rows part takes as the pane draws it under
-// labelRows and header ("" for none), which pick the gutter beside it:
-// one per row, and the rows lipgloss wraps a row to at the row's width
-// (the pane's less its border and the reading column's margin,
-// ColumnMargin), the same wrap fillLines draws it with, when the row
-// beside its gutter is wider. When every row fits beside a gutter
-// GutterCols wide, as every gutter is, the gutter is not placed.
+// labelRows and header ("" for none), which pick the gutter beside it
+// (wrappedRows).
 func drawnRows(labelRows, header, part string, msg MessageItem, opt RenderOptions, width int) int {
+	each := wrappedRows(labelRows, header, part, msg, opt, width)
+	if each == nil {
+		return strings.Count(part, "\n") + 1
+	}
+	n := 0
+	for _, rows := range each {
+		n += rows
+	}
+	return n
+}
+
+// wrappedRows is how many rows the pane draws each row of part as, under
+// labelRows and header ("" for none), which pick the gutter beside it:
+// one, or the rows lipgloss wraps it to at the row's width (the pane's
+// less its border and the reading column's margin, ColumnMargin), the
+// same wrap fillLines draws it with, when the row beside its gutter is
+// wider. It is nil, and places no gutter, when every row fits beside a
+// gutter GutterCols wide, as every gutter is.
+func wrappedRows(labelRows, header, part string, msg MessageItem, opt RenderOptions, width int) []int {
 	fill := width - 1 - ColumnMargin(width)
 	fits := true
 	for rest, more := part, true; more && fits; {
@@ -257,24 +273,69 @@ func drawnRows(labelRows, header, part string, msg MessageItem, opt RenderOption
 		row, rest, more = strings.Cut(rest, "\n")
 		fits = ansi.StringWidth(row) <= fill-GutterCols
 	}
-	rows := strings.Count(part, "\n") + 1
 	if fits {
-		return rows
+		return nil
 	}
+	rows := strings.Count(part, "\n") + 1
 	above := labelRows + joinHeader(header, "\n")
 	content := placeGutter(above+part, msg, opt, strings.Count(labelRows, "\n"))
 	first := strings.Count(above, "\n")
-	n := 0
+	each := make([]int, rows)
 	// placeGutter pads content to the avatar's height: only part's own
 	// rows count.
-	for _, row := range strings.Split(content, "\n")[first : first+rows] {
-		if ansi.StringWidth(row) <= fill {
-			n++
-		} else {
-			n += lipgloss.Height(lipgloss.NewStyle().Width(fill).Render(row))
+	for i, row := range strings.Split(content, "\n")[first : first+rows] {
+		each[i] = 1
+		if ansi.StringWidth(row) > fill {
+			each[i] = lipgloss.Height(lipgloss.NewStyle().Width(fill).Render(row))
 		}
 	}
-	return n
+	return each
+}
+
+// placeBlockRows moves what RenderMessage recorded on the Block Kit and
+// legacy attachment lines (fold rows, spin rows, block image rows,
+// button hits), which counted a line as a row, onto the rows the pane
+// draws the lines on under labelRows, the header and bodyRow (the body
+// as RenderMessage joins it under the header), the first at entry row
+// base. A line can take more than one row: the text width's 20-cell
+// floor leaves a line, beside its gutter, wider than a narrow pane. A
+// fold row covers every row its line takes; a spin row, image or button
+// starts on its line's first. It returns the entry row after the lines.
+func placeBlockRows(out *RenderedMessage, sixel []SixelImage, buttons []entrylist.Hit, lines []string, base int, labelRows, header, bodyRow string, msg MessageItem, opt RenderOptions, width int) int {
+	fill := width - 1 - ColumnMargin(width)
+	fits := true
+	for _, l := range lines {
+		fits = fits && ansi.StringWidth(l) <= fill-GutterCols
+	}
+	if fits {
+		return base + len(lines) // without joining the lines
+	}
+	each := wrappedRows(labelRows, joinHeader(header, bodyRow), strings.Join(lines, "\n"), msg, opt, width)
+	// start[i] is the entry row line i is drawn from; start[len(lines)]
+	// the row after the last.
+	start := make([]int, len(each)+1)
+	start[0] = base
+	for i, rows := range each {
+		start[i+1] = start[i] + rows
+	}
+	at := func(row int) int { return start[row-base] }
+	var fold []int
+	for _, r := range out.AttachmentFoldRows {
+		for y := at(r); y < at(r+1); y++ {
+			fold = append(fold, y)
+		}
+	}
+	out.AttachmentFoldRows = fold
+	for i, r := range out.PlanSpinRows {
+		out.PlanSpinRows[i] = at(r)
+	}
+	for i := range sixel {
+		sixel[i].row = at(sixel[i].row)
+	}
+	for i := range buttons {
+		buttons[i].RowStart, buttons[i].RowEnd = at(buttons[i].RowStart), at(buttons[i].RowEnd)
+	}
+	return start[len(lines)]
 }
 
 // editedAfterBody appends a continuation's "(edited)" to its wrapped

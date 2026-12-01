@@ -1,6 +1,8 @@
 package messages
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -243,5 +245,186 @@ func checkPlanFoldAndReactionRows(t *testing.T, msg MessageItem, avatar string, 
 		t.Errorf("%q (avatar %t) at width %d: a click on the row above the plan header toggled it:\n%s", msg.UserName, avatar != "", width, plain)
 	} else if !m.ToggleAttachmentFoldAt(header) {
 		t.Errorf("%q (avatar %t) at width %d: a click on the plan header (row %d) did not toggle:\n%s", msg.UserName, avatar != "", width, header, plain)
+	}
+}
+
+// shipButton is an actions block of one button, which an app's message
+// lets slk press.
+const shipButton = `[{"type":"actions","block_id":"ship","elements":[{"type":"button","action_id":"ship","text":{"type":"plain_text","text":"Ship"}}]}]`
+
+// longWordSection is a section whose first word is wider than the 20
+// cells the text never wraps narrower than.
+const longWordSection = `[{"type":"section","text":{"type":"mrkdwn","text":"Pneumonoultramicroscopic silicosis struck"}}]`
+
+// blockRowsMessage is an app's message holding blocks (a running plan
+// among them, with a Ship button under it) and one reaction, 42.
+func blockRowsMessage(blocks ...[]blockkit.Block) MessageItem {
+	msg := MessageItem{TS: "1736093400.000100", UserID: "B1", UserName: "bot", BotID: "B01", Timestamp: "4:10 PM", Text: "Fixing it",
+		Reactions: []ReactionItem{{Emoji: "thumbsup", Count: 42}}}
+	for _, b := range blocks {
+		msg.Blocks = append(msg.Blocks, b...)
+	}
+	return msg
+}
+
+// blockRowCases are the blocks the Block Kit row tests draw: a plan
+// whose header and task rows are wider than a narrow pane, and a long
+// word above it that is too.
+var blockRowCases = []struct {
+	name   string
+	blocks [][]blockkit.Block
+}{
+	{"plan", [][]blockkit.Block{blockkittest.RunningPlan(), blockkittest.FromJSON(shipButton)}},
+	{"long word above plan", [][]blockkit.Block{blockkittest.FromJSON(longWordSection), blockkittest.RunningPlan(), blockkittest.FromJSON(shipButton)}},
+}
+
+// blockRowWidths are the narrow widths, where a Block Kit row beside its
+// gutter can be wider than the pane, and wide ones, where the messages
+// sit in the centred column.
+func blockRowWidths() []int {
+	var out []int
+	for w := 24; w <= 40; w++ {
+		out = append(out, w)
+	}
+	return append(out, 140, 200, 260)
+}
+
+// rowsContaining are the rows of plain that hold any of needles.
+func rowsContaining(plain string, needles ...string) []int {
+	var out []int
+	for y, l := range strings.Split(plain, "\n") {
+		for _, n := range needles {
+			if strings.Contains(l, n) {
+				out = append(out, y)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// rowSpan is rows from to through, inclusive.
+func rowSpan(from, through int) []int {
+	var out []int
+	for y := from; y <= through; y++ {
+		out = append(out, y)
+	}
+	return out
+}
+
+// TestBlockKitRowsFollowTheRowsTheyAreDrawnOnInANarrowPane draws a
+// running plan with a button under it, alone and under a long word, at
+// widths where its rows beside the gutter are wider than the pane and
+// wrap again, and in the centred column; with and without an avatar,
+// folded and open, it checks that the rows a click toggles the plan on
+// are its header's drawn rows, that the rows whose mark turns are the
+// rows that draw one, and that the button and the reaction pill are hit
+// on the rows they are drawn on.
+func TestBlockKitRowsFollowTheRowsTheyAreDrawnOnInANarrowPane(t *testing.T) {
+	for _, c := range blockRowCases {
+		for _, avatar := range []string{"", testAvatar} {
+			for _, width := range blockRowWidths() {
+				label := fmt.Sprintf("%s (avatar %t) at width %d", c.name, avatar != "", width)
+				m := newCardModel(blockRowsMessage(c.blocks...))
+				if avatar != "" {
+					m.SetAvatarFunc(func(string) string { return avatar })
+				}
+				checkBlockRows(t, label, m, width)
+			}
+		}
+	}
+}
+
+func checkBlockRows(t *testing.T, label string, m *Model, width int) {
+	t.Helper()
+	const height = 80
+	for _, open := range []bool{false, true} {
+		label := fmt.Sprintf("%s, open %t", label, open)
+		plain := viewPlain(m, height, width)
+		chevron := "▸"
+		if open {
+			chevron = "▾"
+		}
+		header := rowSpan(rowContaining(t, plain, "◐ Fixing"), rowContaining(t, plain, chevron))
+		rows := len(strings.Split(plain, "\n"))
+		var fold, button, pill []int
+		for y := 0; y < rows; y++ {
+			if m.ToggleAttachmentFoldAt(y) {
+				fold = append(fold, y)
+				m.ToggleAttachmentFold()
+				viewPlain(m, height, width)
+			}
+			for col := 0; col < width; col++ {
+				if _, _, ok := m.HitTestButton(y-m.chromeHeight, col); ok {
+					button = append(button, y)
+					break
+				}
+			}
+			for col := 0; col < width; col++ {
+				if _, _, ok := m.HitTestReaction(y-m.chromeHeight, col); ok {
+					pill = append(pill, y)
+					break
+				}
+			}
+		}
+		if !slices.Equal(fold, header) {
+			t.Errorf("%s: the plan's header is drawn on rows %v, a click toggles it on rows %v:\n%s", label, header, fold, plain)
+		}
+		if want := rowsContaining(plain, "Ship"); !slices.Equal(button, want) {
+			t.Errorf("%s: the button is drawn on rows %v, hit on rows %v:\n%s", label, want, button, plain)
+		}
+		if want := rowsContaining(plain, "42"); !slices.Equal(pill, want) {
+			t.Errorf("%s: the reaction is drawn on rows %v, hit on rows %v:\n%s", label, want, pill, plain)
+		}
+		m.SetPlanSpinFrame(1)
+		turned := viewPlain(m, height, width)
+		_, spin := m.SetPlanSpinFrame(0)
+		if want := rowsContaining(turned, blockkit.PlanSpinFrames[1]); len(want) != map[bool]int{false: 1, true: 2}[open] || !slices.Equal(spin, want) {
+			t.Errorf("%s: turning marks are drawn on rows %v, the renderer turns rows %v:\n%s", label, want, spin, turned)
+		}
+		if !open {
+			m.ToggleAttachmentFold()
+		}
+	}
+}
+
+// Every other kind of block above the plan, and a legacy attachment
+// card under them, each with rows that can be wider than a narrow pane:
+// the plan, the button and the reaction are still clicked and turned on
+// the rows they are drawn on.
+func TestBlockKitRowsFollowEveryBlockKindAboveThemInANarrowPane(t *testing.T) {
+	const long = "Pneumonoultramicroscopic silicosis struck"
+	richText := func(element string) []blockkit.Block {
+		return blockkittest.FromJSON(`[{"type":"rich_text","elements":[` + element + `]}]`)
+	}
+	kinds := []struct {
+		name   string
+		blocks []blockkit.Block
+		cards  []blockkit.LegacyAttachment
+	}{
+		{"header", []blockkit.Block{blockkit.HeaderBlock{Text: long}}, nil},
+		{"context", []blockkit.Block{blockkit.ContextBlock{Elements: []blockkit.ContextElement{{Text: long}}}}, nil},
+		{"divider", []blockkit.Block{blockkit.DividerBlock{}}, nil},
+		{"table", []blockkit.Block{blockkit.TableBlock{Rows: [][]string{{"Service", "Pneumonoultramicroscopic"}, {"deploy", "silicosis struck again"}}}}, nil},
+		{"image", []blockkit.Block{blockkit.ImageBlock{URL: "https://example.com/" + strings.Repeat("a", 40) + ".png", Title: long, Alt: long}}, nil},
+		{"rich_text list", richText(`{"type":"rich_text_list","style":"bullet","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"` + long + `"}]}]}`), nil},
+		{"rich_text code", richText(`{"type":"rich_text_preformatted","elements":[{"type":"text","text":"go test ./internal/ui/messages/... -run Pneumonoultramicroscopic"}]}`), nil},
+		{"rich_text quote", richText(`{"type":"rich_text_quote","elements":[{"type":"text","text":"` + long + `"}]}`), nil},
+		{"section with fields", blockkittest.FromJSON(`[{"type":"section","fields":[{"type":"mrkdwn","text":"*Pneumonoultramicroscopic*"},{"type":"mrkdwn","text":"silicosis struck"}]}]`), nil},
+		// Too short to fold: its own fold row is not the plan's.
+		{"legacy card", nil, []blockkit.LegacyAttachment{{Color: "warning", Title: long, Text: "Pneumonoultramicroscopic"}}},
+	}
+	for _, k := range kinds {
+		for _, avatar := range []string{"", testAvatar} {
+			for _, width := range blockRowWidths() {
+				msg := blockRowsMessage(k.blocks, blockkittest.RunningPlan(), blockkittest.FromJSON(shipButton))
+				msg.LegacyAttachments = k.cards
+				m := newCardModel(msg)
+				if avatar != "" {
+					m.SetAvatarFunc(func(string) string { return avatar })
+				}
+				checkBlockRows(t, fmt.Sprintf("%s (avatar %t) at width %d", k.name, avatar != "", width), m, width)
+			}
+		}
 	}
 }
