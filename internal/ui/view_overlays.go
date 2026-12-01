@@ -53,6 +53,9 @@ func (a *App) applyOverlays(screen string) string {
 	screen = a.appShortcutsOverlay(screen) // fork: under the confirm prompt (ctrl+c)
 	screen = a.appHomeOverlay(screen)      // fork: apphome.go
 	screen = a.profileCardOverlay(screen)  // fork: profilecard.go
+	if a.mode == ModeAppView || a.appViewBehind {
+		screen = a.appViewOverlay(screen)
+	}
 	if a.confirmPrompt.IsVisible() {
 		screen = a.confirmPromptOverlay(screen)
 	}
@@ -72,7 +75,7 @@ func (a *App) applyOverlays(screen string) string {
 		screen = a.reactionsView.ViewOverlay(a.width, a.height, screen)
 	}
 	if a.linkPicker.IsVisible() {
-		screen = a.linkPicker.ViewOverlay(a.width, a.height, screen)
+		screen = a.linkPickerOverlay(screen) // fork: link_picker_fork.go
 	}
 	if a.userProfile.IsVisible() {
 		screen = a.userProfile.ViewOverlay(a.width, a.height, screen, a.userProfileLive())
@@ -81,8 +84,20 @@ func (a *App) applyOverlays(screen string) string {
 		screen = a.marksOverlay.ViewOverlay(a.width, a.height, screen)
 	}
 	screen = a.pinsBookmarksOverlay(screen) // fork: pinsbookmarks.go
+	if a.draftList.IsVisible() {
+		screen = a.draftList.ViewOverlay(a.width, a.height, screen)
+	}
+	if a.suppressList.IsVisible() {
+		screen = a.suppressList.ViewOverlay(a.width, a.height, screen)
+	}
 	if a.mode == ModePresenceCustomSnooze {
 		screen = presencemenu.CustomSnoozeView(a.width, a.height, screen, a.presence.SnoozeBuf())
+	}
+	if a.mode == ModeOpenSlackLink {
+		screen = openSlackLinkView(a.width, a.height, screen, a.slackLinkInput, a.slackLinkError)
+	}
+	if a.mode == ModeStatusDialog {
+		screen = a.statusDialog.ViewOverlay(a.width, a.height, screen)
 	}
 	if a.bootstrap.IsLoading() {
 		screen = a.bootstrap.Render(a.width, a.height, a.spinnerGlyph())
@@ -111,7 +126,13 @@ func (a *App) overlayActive() bool {
 		a.userProfile.IsVisible() ||
 		a.marksOverlay.IsVisible() ||
 		a.pinsBookmarks.model.IsVisible() ||
+		a.draftList.IsVisible() ||
+		a.suppressList.IsVisible() ||
 		a.mode == ModePresenceCustomSnooze ||
+		a.mode == ModeOpenSlackLink ||
+		a.mode == ModeStatusDialog ||
+		a.mode == ModeAppView ||
+		a.appViewBehind ||
 		a.bootstrap.IsLoading()
 }
 
@@ -126,12 +147,21 @@ func (a *App) userProfileLive() userprofile.Live {
 	if a.avatarFn != nil {
 		avatar = a.avatarFn(userID)
 	}
+	var sxKey string
+	var sxBytes []byte
+	// Read only after Avatar has started any load it needed, so this is
+	// a lookup: both come from the same preload.
+	if avatar != "" && a.sixelAvatarFn != nil {
+		sxKey, sxBytes, _ = a.sixelAvatarFn(userID)
+	}
 	presence, _ := a.sidebar.PresenceByUser(userID)
 	return userprofile.Live{
-		Avatar:   avatar,
-		Presence: presence,
-		Status:   a.presence.peers[userID],
-		Now:      a.now(),
+		Avatar:         avatar,
+		AvatarSixelKey: sxKey,
+		AvatarSixel:    sxBytes,
+		Presence:       presence,
+		Status:         a.presence.peers[userID],
+		Now:            a.now(),
 	}
 }
 

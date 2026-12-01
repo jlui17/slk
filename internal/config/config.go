@@ -37,6 +37,11 @@ type Compose struct {
 	// typed in a row without pressing `i` before each one. Default off:
 	// sending drops back to normal mode, the vim convention.
 	StayInInsertAfterSend bool `toml:"stay_in_insert_after_send"`
+	// SyncDrafts makes the composer's unsent text Slack's own draft for
+	// the conversation (saved while typing, restored on open, marked
+	// sent on send), and enables :drafts. A *bool so unset (nil) is
+	// told from an explicit false; see EffectiveSyncDrafts. Default on.
+	SyncDrafts *bool `toml:"sync_drafts"`
 }
 
 // SectionDef defines a sidebar section with channel name patterns.
@@ -51,9 +56,25 @@ type Compose struct {
 // The ":N" syntax is only honored when use_slack_sections = false
 // (or as a fallback when Slack's section endpoint is unreachable);
 // in Slack-native mode, channels sort alphabetically within Slack's sections.
+//
+// An entry named after a built-in section ("Channels", "Direct Messages",
+// "Apps") needs no Channels: its Order places the built-in among the custom
+// sections, which otherwise all come before it. A custom section without
+// an Order sorts as 0. Collapsed sets whether a section starts collapsed,
+// overriding [sidebar] start_collapsed and the built-in default (Channels
+// and Apps collapsed). Both are only honored when use_slack_sections = false.
 type SectionDef struct {
-	Channels []string `toml:"channels"`
-	Order    int      `toml:"order"` // lower = higher in sidebar
+	Channels  []string `toml:"channels"`
+	Order     *int     `toml:"order"` // lower = higher in sidebar
+	Collapsed *bool    `toml:"collapsed"`
+}
+
+// OrderOrZero is the section's Order, or 0 when it has none.
+func (d SectionDef) OrderOrZero() int {
+	if d.Order == nil {
+		return 0
+	}
+	return *d.Order
 }
 
 // parseChannelPattern splits a "<pattern>:<N>" config entry into its
@@ -87,15 +108,62 @@ type General struct {
 	// is expanded against the user's home directory at load time;
 	// other paths (absolute or relative) are used as-is.
 	DownloadDir string `toml:"download_dir"`
+	// HideDeactivatedUsers hides deactivated people from the sidebar's DM
+	// rows, the channel finder, the new-message picker and the @ and #
+	// autocompletes, as the Slack desktop client does. A plain bool:
+	// Load decodes over Default(), which sets it to true, so an explicit
+	// false reads back correctly.
+	HideDeactivatedUsers bool `toml:"hide_deactivated_users"`
+	// WorkspacePickerVimKeys opens the :ws picker in navigation mode:
+	// j/k move the highlight and / starts the name filter, as in the
+	// help overlay. Default off: typing filters straight away.
+	WorkspacePickerVimKeys bool `toml:"workspace_picker_vim_keys"`
+	// ImageLoading decides which message images (file thumbnails, Block
+	// Kit images, link-preview images) load without asking:
+	//   "trusted" (default) images Slack serves (files.slack.com,
+	//             *.slack-edge.com) and trusted_image_hosts load; any
+	//             other host shows a "not loaded" line until allowed
+	//             with I
+	//   "confirm" every message image waits for I
+	//   "off"     no message image loads; each stays a link
+	// Avatars and custom emoji are not affected (Slack assigns their
+	// URLs). An unrecognised value is treated as "confirm".
+	ImageLoading string `toml:"image_loading"`
+	// TrustedImageHosts are extra hosts whose images load in "trusted"
+	// mode, each also covering its subdomains (e.g. "githubassets.com").
+	// Only https URLs load without asking.
+	TrustedImageHosts []string `toml:"trusted_image_hosts"`
 }
 
 type Appearance struct {
-	Theme           string `toml:"theme"`
-	TimestampFormat string `toml:"timestamp_format"`
-	ShowAvatars     bool   `toml:"show_avatars"`
+	Theme string `toml:"theme"`
+	// TransparentBackground drops the background colour of the base
+	// surfaces (panes, sidebar, rail, status bar, startup splash), so the
+	// terminal's own background, and its opacity and blur, show through.
+	// Selection, badges, the composer and dialogs keep their colours.
+	// Default off.
+	TransparentBackground bool   `toml:"transparent_background"`
+	TimestampFormat       string `toml:"timestamp_format"`
+	ShowAvatars           bool   `toml:"show_avatars"`
+	// ThreadAvatars also draws avatars in the thread pane (needs
+	// ShowAvatars). Default on.
+	ThreadAvatars bool `toml:"thread_avatars"`
+	// ShowWorkspaceRail draws the workspace rail on the left. false hides
+	// it at startup (ctrl+g toggles it), and the status bar then shows the
+	// active workspace's initials. With one workspace the rail is never
+	// drawn. Default on.
+	ShowWorkspaceRail bool `toml:"show_workspace_rail"`
 	// ImageProtocol controls how inline images are rendered.
 	// One of: "auto", "kitty", "sixel", "halfblock", "off".
 	ImageProtocol string `toml:"image_protocol"`
+	// KittyPlacement says who turns kitty image placeholders into
+	// pixels when the protocol is kitty: "native" (the terminal, as on
+	// kitty and Ghostty), "emulated" (slk paints direct placements, for
+	// terminals with kitty graphics but no unicode placeholders, such
+	// as WezTerm), or "auto" (default: emulated on WezTerm, native
+	// elsewhere). Always native under tmux or zellij. Clamped to those
+	// three at load time.
+	KittyPlacement string `toml:"kitty_placement"`
 	// MaxImageRows caps the height of inline images in terminal rows.
 	MaxImageRows int `toml:"max_image_rows"`
 	// MaxImageCols caps the width of inline images in terminal columns.
@@ -106,6 +174,11 @@ type Appearance struct {
 	// mouse-wheel notch. Higher = faster scroll. Defaults to 3 (typical
 	// terminal behavior). Clamped to >= 1 at load time.
 	MouseWheelLines int `toml:"mouse_wheel_lines"`
+	// ClickOpensThread makes a plain click on a message open its
+	// thread, like Enter. Off: a click only selects the message, for
+	// people who read with the cursor (#197). Default on; Load decodes
+	// over Default(), so an explicit false reads back.
+	ClickOpensThread bool `toml:"click_opens_thread"`
 	// EmojiImages controls whether emoji are rendered as PNG images
 	// (from Slack's CDN) via the kitty graphics protocol. One of:
 	// "on" (default) or "off". On non-kitty terminals this is silently
@@ -122,6 +195,14 @@ type Appearance struct {
 	ColoredUsernames bool `toml:"colored_usernames"`
 	// MessageWidth caps the cells message text wraps at (0 = no cap).
 	MessageWidth int `toml:"message_width"`
+	// ReplyAvatars draws the reply row under a thread parent as Slack
+	// does: the repliers' avatars (kitty graphics only), then "N
+	// replies". Needs ShowAvatars. Default off.
+	ReplyAvatars bool `toml:"reply_avatars"`
+	// Compact makes everything more compact: hides avatars, renders
+	// user name on the same line as the message, disables extra space
+	// between messages, and reduces padding wherever possible.
+	Compact bool `toml:"compact"`
 }
 
 type Animations struct {
@@ -133,11 +214,13 @@ type Animations struct {
 }
 
 type Notifications struct {
-	Enabled    bool     `toml:"enabled"`
-	OnMention  bool     `toml:"on_mention"`
-	OnDM       bool     `toml:"on_dm"`
-	OnKeyword  []string `toml:"on_keyword"`
-	QuietHours string   `toml:"quiet_hours"`
+	Enabled         bool     `toml:"enabled"`
+	OnMention       bool     `toml:"on_mention"`
+	OnDM            bool     `toml:"on_dm"`
+	OnKeyword       []string `toml:"on_keyword"`
+	OnThreadReply   bool     `toml:"on_thread_reply"`
+	OnActiveChannel bool     `toml:"on_active_channel"`
+	QuietHours      string   `toml:"quiet_hours"`
 	// NotifyCommand, when set, runs instead of the built-in OS notification.
 	// It is executed via `sh -c` with the notification's title and body exposed
 	// as $SLK_TITLE and $SLK_BODY. Example:
@@ -149,6 +232,9 @@ type Notifications struct {
 	// with these variables set:
 	//   $SLK_UNREAD        unread channels in the active workspace (mute-filtered)
 	//   $SLK_OTHER_UNREAD  unread count across other workspaces
+	//   $SLK_MENTIONS      mentions, @here/@channel and unread DM messages
+	//                      in the active workspace (the sidebar's mention
+	//                      badges added up, muted channels included)
 	//   $SLK_WORKSPACE     active workspace name
 	//   $SLK_TITLE         the window-title string, e.g. "slk SW (3) +1"
 	StatusCommand string `toml:"status_command"`
@@ -159,18 +245,58 @@ type CacheConfig struct {
 	MaxDBSizeMB          int `toml:"max_db_size_mb"`
 	// MaxImageCacheMB caps the on-disk/in-memory image cache size in MB.
 	MaxImageCacheMB int64 `toml:"max_image_cache_mb"`
+	// IdentityTTLDays is how long a resolved user or bot identity (name
+	// and avatar) is trusted before the next sighting refetches it, so
+	// renames and new avatars show up. 0 never refreshes.
+	IdentityTTLDays int `toml:"identity_ttl_days"`
 }
 
 // Sidebar holds preferences governing what appears in the channel
 // sidebar.
 type Sidebar struct {
+	// MentionPills floats Slack's "Unread mentions" pills on the
+	// sidebar's top/bottom row while a channel with an unread mention
+	// is scrolled out of view. Default off.
+	MentionPills bool `toml:"mention_pills"`
 	// HideInactiveAfterDays auto-hides channels (of any type) whose
 	// last_read_ts is older than this many days. Set to 0 to disable.
 	// Channels matching a custom [sections.*] glob, channels with
 	// unread messages, and the currently-selected channel are never
 	// hidden regardless of this setting.
 	HideInactiveAfterDays int `toml:"hide_inactive_after_days"`
-	Width                 int `toml:"width"`
+	// SortDMsByRecency orders DMs and group DMs by recent activity
+	// (unread first) instead of by name, as Slack does. Default on.
+	SortDMsByRecency bool `toml:"sort_dms_by_recency"`
+	// RightAlignBadges puts mention badges, and the Threads and Activity
+	// counts drawn as badges, at the right end of their rows, as Slack
+	// does. Default off.
+	RightAlignBadges bool `toml:"right_align_badges"`
+	Width            int  `toml:"width"`
+	// ChannelIndent indents the rows under each section header by this
+	// many cells, as Slack does (0-6). Default 0.
+	ChannelIndent int `toml:"channel_indent"`
+	// SlackStyle draws the sidebar as Slack does: no "▾" on expanded
+	// headers, regular-weight headers, no unread dot, and names sorted
+	// ignoring punctuation. Default off.
+	SlackStyle bool `toml:"slack_style"`
+	// PrivateGlyph replaces "◆" before private channels (e.g. a lock).
+	PrivateGlyph string `toml:"private_glyph"`
+	// ActiveOnly hides conversations with no activity in 30 days, in
+	// every section, like Slack's "Active only" filter. Default off.
+	ActiveOnly bool `toml:"active_only"`
+	// MouseResize lets a drag of the sidebar's right border resize it.
+	// Default off.
+	MouseResize bool `toml:"mouse_resize"`
+	// StartCollapsed starts every sidebar section collapsed. Default off.
+	StartCollapsed bool `toml:"start_collapsed"`
+	// ShowUnreadInCollapsed keeps a collapsed section's unread channels
+	// (and the open channel) visible under its header. Default off.
+	ShowUnreadInCollapsed bool `toml:"show_unread_in_collapsed"`
+	// EnterKeepsFocus leaves focus where it is when Enter opens a
+	// conversation, the Threads or Activity row, or (in the workspace
+	// rail) a workspace, so j/k and Enter can skim them; l moves on.
+	// Default off: focus moves to the messages pane.
+	EnterKeepsFocus bool `toml:"enter_keeps_focus"`
 }
 
 // Marks holds preferences for vim-style marks.
@@ -204,6 +330,11 @@ type Marks struct {
 type Workspace struct {
 	TeamID string `toml:"team_id"`
 	Theme  string `toml:"theme"`
+	// PermalinkDomains are additional Slack workspace subdomains whose
+	// archive permalinks belong to this workspace. This is needed on
+	// Enterprise Grid, where a permalink can use a different domain from
+	// auth.test's workspace URL.
+	PermalinkDomains []string `toml:"permalink_domains"`
 	// Order controls the workspace's position in the rail and the
 	// digit-key mapping (1-9). Positive values are explicit positions
 	// ascending; 0 or unset means "unordered" (sorts after ordered
@@ -214,12 +345,45 @@ type Workspace struct {
 	// workspace. Nil means "fall through to global".
 	UseSlackSections *bool                 `toml:"use_slack_sections"`
 	Sections         map[string]SectionDef `toml:"sections"`
+	// DefaultChannel names the channel opened the first time this
+	// workspace is shown in a session (at startup, or on the first
+	// switch to it), e.g. "general" or "#general", matched by
+	// core.ChannelNameMatcher. It wins over the persisted last-visited
+	// channel; later switches back to the workspace restore the channel
+	// last viewed in the session, or the default when that one is gone.
+	// Empty, or a name that matches no sidebar channel, keeps the
+	// default behavior.
+	DefaultChannel string `toml:"default_channel"`
 	// VersionTS caches the Slack build timestamp last reported by
 	// client.shouldReload, sent as _x_version_ts on every workspace-API
 	// request. Empty means "use the compiled-in fallback and refresh on
 	// boot". Persisted so the second and later runs start with a
 	// current value rather than a stale compiled-in one.
 	VersionTS string `toml:"version_ts"`
+	// Suppress hides authors' messages in this workspace, from
+	// [[workspaces.<key>.suppress]] blocks. slk appends and removes
+	// these blocks itself (the :suppress and :suppressed commands).
+	Suppress []SuppressRule `toml:"suppress"`
+}
+
+// SuppressRule is one [[workspaces.<key>.suppress]] block: hide
+// Author's messages in Channel, or in the whole workspace when Channel
+// is empty. Both are Slack IDs (an author is a user ID, or a bot ID
+// for a bot that posts without a user). Note is free text for people
+// reading the file.
+type SuppressRule struct {
+	Author  string `toml:"author"`
+	Channel string `toml:"channel"`
+	Note    string `toml:"note"`
+}
+
+// SuppressRules converts w's rules to the set the app matches against.
+func (w Workspace) SuppressRules() *core.Suppression {
+	rules := make([]core.SuppressRule, 0, len(w.Suppress))
+	for _, r := range w.Suppress {
+		rules = append(rules, core.SuppressRule{AuthorID: r.Author, ChannelID: r.Channel, Note: r.Note})
+	}
+	return core.NewSuppression(rules)
 }
 
 // Theme is defined in internal/core, which the TUI shares.
@@ -228,19 +392,26 @@ type Theme = core.Theme
 func Default() Config {
 	return Config{
 		General: General{
-			DownloadDir: "~/Downloads",
+			DownloadDir:          "~/Downloads",
+			HideDeactivatedUsers: true,
+			ImageLoading:         "trusted",
 		},
 		Appearance: Appearance{
-			Theme:           "nord",
-			TimestampFormat: "3:04 PM",
-			ShowAvatars:     true,
-			ImageProtocol:   "auto",
-			MaxImageRows:    20,
-			MaxImageCols:    60,
-			MouseWheelLines: 3,
-			EmojiImages:     "on",
-			EmojiCells:      2,
-			MessageWidth:    120,
+			Theme:            "nord",
+			TimestampFormat:  "3:04 PM",
+			ShowAvatars:      true,
+			ThreadAvatars:    true,
+			ImageProtocol:    "auto",
+			KittyPlacement:   "auto",
+			MaxImageRows:     20,
+			MaxImageCols:     60,
+			MouseWheelLines:  3,
+			ClickOpensThread: true,
+			EmojiImages:      "on",
+			EmojiCells:       2,
+			MessageWidth:     120,
+			// Hidden with one workspace regardless (#216).
+			ShowWorkspaceRail: true,
 		},
 		Animations: Animations{
 			Enabled:          true,
@@ -258,9 +429,11 @@ func Default() Config {
 			MessageRetentionDays: 30,
 			MaxDBSizeMB:          500,
 			MaxImageCacheMB:      200,
+			IdentityTTLDays:      7,
 		},
 		Sidebar: Sidebar{
 			HideInactiveAfterDays: 30,
+			SortDMsByRecency:      true,
 		},
 	}
 }
@@ -285,6 +458,13 @@ func Load(path string) (Config, error) {
 		return cfg, err
 	}
 	cfg.Workspaces = resolved
+	for key, w := range cfg.Workspaces {
+		for i, r := range w.Suppress {
+			if strings.TrimSpace(r.Author) == "" {
+				return cfg, fmt.Errorf("workspace %q: suppress rule %d has no author", key, i+1)
+			}
+		}
+	}
 
 	// Clamp MouseWheelLines: 0 (unset, after a user supplied a partial
 	// [appearance] block without this key) and negative values both fall
@@ -303,6 +483,28 @@ func Load(path string) (Config, error) {
 	// (unset) and any unrecognized value fall back to "on".
 	if cfg.Appearance.EmojiImages != "on" && cfg.Appearance.EmojiImages != "off" {
 		cfg.Appearance.EmojiImages = "on"
+	}
+
+	// Clamp KittyPlacement to {"auto", "native", "emulated"}, ignoring
+	// case and spaces. Empty (unset) and any unrecognized value fall
+	// back to "auto".
+	switch p := strings.ToLower(strings.TrimSpace(cfg.Appearance.KittyPlacement)); p {
+	case "auto", "native", "emulated":
+		cfg.Appearance.KittyPlacement = p
+	default:
+		cfg.Appearance.KittyPlacement = "auto"
+	}
+
+	// Normalise ImageLoading. Unset means the default; an unknown value
+	// (a typo of "off", say) takes the strict side, so a mistake shows
+	// prompts instead of silently loading images.
+	switch il := strings.ToLower(strings.TrimSpace(cfg.General.ImageLoading)); il {
+	case "":
+		cfg.General.ImageLoading = "trusted"
+	case "trusted", "confirm", "off":
+		cfg.General.ImageLoading = il
+	default:
+		cfg.General.ImageLoading = "confirm"
 	}
 
 	// Expand a leading "~" in download_dir against the real home
@@ -357,6 +559,10 @@ func (c Config) WorkspaceByTeamID(teamID string) (Workspace, bool) {
 // or a legacy team-ID-shaped key. Returns ("", nil) if default_workspace
 // is unset, and an error if it is set but does not match any
 // configured workspace.
+//
+// A team-id key that load folded into its slug is no longer a map key.
+// When default_workspace still names that key, the team id itself
+// identifies the workspace that survived.
 func (c Config) TeamIDForDefaultWorkspace() (string, error) {
 	key := c.General.DefaultWorkspace
 	if key == "" {
@@ -364,6 +570,11 @@ func (c Config) TeamIDForDefaultWorkspace() (string, error) {
 	}
 	if ws, ok := c.Workspaces[key]; ok {
 		return ws.TeamID, nil
+	}
+	if isTeamIDKey(key) {
+		if ws, ok := c.WorkspaceByTeamID(key); ok {
+			return ws.TeamID, nil
+		}
 	}
 	return "", fmt.Errorf("default_workspace %q not found in [workspaces.*]", key)
 }
@@ -384,25 +595,27 @@ func (c Config) MatchSection(teamID, channelName string) string {
 // and (sectionName, 0) when the matching pattern has no explicit
 // order suffix.
 func (c Config) MatchSectionAndOrder(teamID, channelName string) (string, int) {
-	sections := c.Sections
-	if ws, ok := c.WorkspaceByTeamID(teamID); ok && len(ws.Sections) > 0 {
-		sections = ws.Sections
-	}
-	return matchSectionAndOrderIn(sections, channelName)
+	return matchSectionAndOrderIn(c.SectionsFor(teamID), channelName)
 }
 
 // SectionOrder returns the Order field for the named section,
 // resolved through the same workspace-vs-global precedence as
 // MatchSection. Returns 0 if the section is not defined.
 func (c Config) SectionOrder(teamID, sectionName string) int {
-	sections := c.Sections
-	if ws, ok := c.WorkspaceByTeamID(teamID); ok && len(ws.Sections) > 0 {
-		sections = ws.Sections
-	}
-	if def, ok := sections[sectionName]; ok {
-		return def.Order
+	if def, ok := c.SectionsFor(teamID)[sectionName]; ok {
+		return def.OrderOrZero()
 	}
 	return 0
+}
+
+// SectionsFor returns the [sections] entries that apply to a workspace:
+// its own when it defines any, else the global ones. Callers must not
+// write the returned map.
+func (c Config) SectionsFor(teamID string) map[string]SectionDef {
+	if ws, ok := c.WorkspaceByTeamID(teamID); ok && len(ws.Sections) > 0 {
+		return ws.Sections
+	}
+	return c.Sections
 }
 
 // matchSectionAndOrderIn walks sections in Order-ascending order and
@@ -418,7 +631,7 @@ func matchSectionAndOrderIn(sections map[string]SectionDef, channelName string) 
 	}
 	var entries []entry
 	for name, def := range sections {
-		entries = append(entries, entry{name: name, order: def.Order, patterns: def.Channels})
+		entries = append(entries, entry{name: name, order: def.OrderOrZero(), patterns: def.Channels})
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		return entries[i].order < entries[j].order
@@ -459,6 +672,25 @@ func (c Config) EffectiveShowJumpOverlay() bool {
 	return true
 }
 
+// EffectiveSyncDrafts reports [compose] sync_drafts: an explicit value
+// wins, unset is on.
+func (c Config) EffectiveSyncDrafts() bool {
+	if c.Compose.SyncDrafts != nil {
+		return *c.Compose.SyncDrafts
+	}
+	return true
+}
+
+// PermalinkDomains returns a caller-owned list of additional Slack
+// subdomains whose archive permalinks should route to teamID.
+func (c Config) PermalinkDomains(teamID string) []string {
+	ws, ok := c.WorkspaceByTeamID(teamID)
+	if !ok {
+		return nil
+	}
+	return append([]string(nil), ws.PermalinkDomains...)
+}
+
 // ResolveWidth returns the sidebar width to use for the given workspace,
 // falling back to the global Sidebar.Width when no per-workspace width
 // is set, and to 30 when no global width is set either.
@@ -470,6 +702,16 @@ func (c Config) ResolveWidth(teamID string) int {
 		return c.Sidebar.Width
 	}
 	return 30
+}
+
+// ResolveDefaultChannel returns the workspace's configured
+// default_channel, trimmed of surrounding spaces, or "" when none is set.
+// A leading "#" is left for core.ChannelNameMatcher to ignore.
+func (c Config) ResolveDefaultChannel(teamID string) string {
+	if ws, ok := c.WorkspaceByTeamID(teamID); ok {
+		return strings.TrimSpace(ws.DefaultChannel)
+	}
+	return ""
 }
 
 // ResolveTheme returns the theme name to use for the given workspace,

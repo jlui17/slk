@@ -22,6 +22,8 @@ import (
 // the recording mode behind the hidden --demo flag: no config, tokens,
 // cache, network or config writes. See
 // docs/superpowers/specs/2026-09-27-demo-mode-design.md.
+// SLK_DEMO_TRANSPARENT=1 turns on the transparent background, which a
+// user sets as [appearance] transparent_background.
 func runDemo(scenario string) error {
 	d, err := demo.New(scenario, time.Now())
 	if err != nil {
@@ -31,6 +33,7 @@ func runDemo(scenario string) error {
 	if err != nil {
 		return err
 	}
+	styles.SetTransparentBackground(os.Getenv("SLK_DEMO_TRANSPARENT") == "1")
 	styles.Apply(d.InitialTheme(), core.Theme{})
 	emojiwidth.SetImageMode(false, 2)
 
@@ -39,7 +42,7 @@ func runDemo(scenario string) error {
 	if proto == imgpkg.ProtoSixel {
 		// Sixel is sized in pixels. ttyd (under VHS) reports no pixel
 		// size, so the tapes pass COLORTERM_CELL_WIDTH/HEIGHT.
-		pxW, pxH, _ := imgpkg.CellPixels(int(os.Stdout.Fd()))
+		pxW, pxH := imgpkg.CellPixels(int(os.Stdout.Fd()))
 		imgpkg.SetCellPixels(pxW, pxH)
 		d.UseImageProtocol(proto, image.Pt(pxW, pxH))
 		// The same frame-correlated writer run() uses: sixel is painted
@@ -91,10 +94,12 @@ func demoImageProtocol(value string) (imgpkg.Protocol, error) {
 func newDemoApp(d *demo.Demo) *ui.App {
 	app := ui.NewApp()
 	applyUISettings(app, uiSettings{
-		TimestampFormat:  demo.TimestampFormat,
-		TypingIndicators: true,
-		MouseWheelLines:  3,
-		ColoredUsernames: true,
+		TimestampFormat:      demo.TimestampFormat,
+		TypingIndicators:     true,
+		HideDeactivatedUsers: true,
+		MouseWheelLines:      3,
+		ColoredUsernames:     true,
+		ClickOpensThread:     true,
 	})
 	d.Install(app)
 	return app

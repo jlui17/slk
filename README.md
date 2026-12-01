@@ -21,7 +21,7 @@
 ## Highlights
 
 - Real-time messages, edits, deletes, reactions, typing indicators, apps' "working" status
-- Inline images (kitty graphics / sixel / half-block fallback) with full-screen preview
+- Inline images (kitty graphics / sixel / half-block fallback) with full-screen preview. Several images in one message sit side by side and wrap to the next row when the pane is too narrow
 - Threads side panel + a workspace-wide threads view
 - Activity feed: mentions, thread replies, reactions, and DMs in one list, like Slack's Activity tab
 - Smart paste: clipboard images, file paths, or text — multiple attachments + caption in one send
@@ -154,3 +154,13 @@ slk talks to Slack via the same internal browser protocol the official web clien
 ## License
 
 [MIT](LICENSE) © Grant Ammons
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=gammons%2Fslk&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=gammons/slk&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=gammons/slk&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=gammons/slk&type=date&legend=top-left" />
+ </picture>
+</a>

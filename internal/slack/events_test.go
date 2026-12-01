@@ -1,10 +1,12 @@
 package slackclient
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +56,9 @@ type mockEventHandler struct {
 
 	prefChanges []prefChangeRecord
 
+	emojiChanges []emojiChangeRecord
+	starChanges  []starChangeRecord
+
 	memberJoined []memberEventRecord
 	memberLeft   []memberEventRecord
 
@@ -72,6 +77,17 @@ type userDNDRecord struct {
 	userID  string
 	enabled bool
 	endUnix int64
+}
+
+type emojiChangeRecord struct {
+	subtype, name string
+	names         []string
+	value         string
+}
+
+type starChangeRecord struct {
+	change  StarChange
+	starred bool
 }
 
 type prefChangeRecord struct {
@@ -182,6 +198,14 @@ func (m *mockEventHandler) OnChannelSectionChannelsRemoved(sectionID string, cha
 }
 func (m *mockEventHandler) OnPrefChange(name, value string) {
 	m.prefChanges = append(m.prefChanges, prefChangeRecord{name, value})
+}
+
+func (m *mockEventHandler) OnEmojiChanged(subtype, name string, names []string, value string) {
+	m.emojiChanges = append(m.emojiChanges, emojiChangeRecord{subtype, name, names, value})
+}
+
+func (m *mockEventHandler) OnStarChanged(change StarChange, starred bool) {
+	m.starChanges = append(m.starChanges, starChangeRecord{change, starred})
 }
 
 func (m *mockEventHandler) OnMemberJoined(channelID, userID string) {
@@ -371,6 +395,53 @@ func TestDispatchWebSocketThreadBroadcastEvent(t *testing.T) {
 	}
 	if handler.subtypes[0] != "thread_broadcast" {
 		t.Errorf("expected subtype 'thread_broadcast', got %q", handler.subtypes[0])
+	}
+}
+
+// channel_join/channel_leave (public channels) and group_join/
+// group_leave (private channels/mpims) must forward like any other
+// message, not get dropped by the subtype switch.
+func TestDispatchWebSocketChannelJoinLeaveEvents(t *testing.T) {
+	for _, subtype := range []string{"channel_join", "channel_leave", "group_join", "group_leave"} {
+		handler := &mockEventHandler{}
+
+		data := []byte(`{"type":"message","subtype":"` + subtype + `","channel":"C1","user":"U1","text":"<@U1> has joined the channel","ts":"200.0"}`)
+		dispatchWebSocketEvent(data, handler)
+
+		if len(handler.messages) != 1 {
+			t.Fatalf("subtype %q: expected 1 message, got %d", subtype, len(handler.messages))
+		}
+		if handler.subtypes[0] != subtype {
+			t.Errorf("subtype %q: expected subtype preserved, got %q", subtype, handler.subtypes[0])
+		}
+	}
+}
+
+// A huddle starting and a canvas update arrive as top-level messages from
+// the system bot with empty text; they must reach OnMessage with the
+// subtype, and a message_changed edit of one must keep it.
+func TestDispatchWebSocketHuddleAndCanvasEvents(t *testing.T) {
+	for _, subtype := range []string{"huddle_thread", "tabbed_canvas_updated"} {
+		handler := &mockEventHandler{}
+		data := []byte(`{"type":"message","subtype":"` + subtype + `","channel":"C000","user":"USLACKBOT","text":"","ts":"200.0"}`)
+		dispatchWebSocketEvent(data, handler)
+		if len(handler.messages) != 1 || handler.subtypes[0] != subtype {
+			t.Fatalf("subtype %q: messages=%d subtypes=%v, want one delivery with the subtype", subtype, len(handler.messages), handler.subtypes)
+		}
+
+		handler = &mockEventHandler{}
+		data = []byte(`{"type":"message","subtype":"message_changed","channel":"C000","message":{"subtype":"` + subtype + `","user":"USLACKBOT","text":"","ts":"200.0"}}`)
+		dispatchWebSocketEvent(data, handler)
+		if len(handler.messages) != 1 || handler.subtypes[0] != subtype {
+			t.Errorf("subtype %q edit: subtypes=%v, want the subtype kept", subtype, handler.subtypes)
+		}
+	}
+
+	// An ordinary edit still reports no subtype.
+	handler := &mockEventHandler{}
+	dispatchWebSocketEvent([]byte(`{"type":"message","subtype":"message_changed","channel":"C000","message":{"subtype":"thread_broadcast","user":"U000","text":"x","ts":"1.0"}}`), handler)
+	if len(handler.subtypes) != 1 || handler.subtypes[0] != "" {
+		t.Errorf("ordinary edit subtypes = %v, want [\"\"]", handler.subtypes)
 	}
 }
 
@@ -907,6 +978,43 @@ func TestDispatch_PrefChange_EmptyValue(t *testing.T) {
 	}
 }
 
+func TestDispatch_EmojiChanged(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want emojiChangeRecord
+	}{
+		{
+			"add",
+			`{"type":"emoji_changed","subtype":"add","name":"parrot","value":"https://example.test/p.gif","event_ts":"1.2"}`,
+			emojiChangeRecord{subtype: "add", name: "parrot", value: "https://example.test/p.gif"},
+		},
+		{
+			"remove",
+			`{"type":"emoji_changed","subtype":"remove","names":["a","b"],"event_ts":"1.2"}`,
+			emojiChangeRecord{subtype: "remove", names: []string{"a", "b"}},
+		},
+		{
+			"unknown subtype still reaches the handler",
+			`{"type":"emoji_changed","subtype":"rename","old_name":"a","new_name":"b","value":"https://example.test/b.png"}`,
+			emojiChangeRecord{subtype: "rename", value: "https://example.test/b.png"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := &mockEventHandler{}
+			dispatchWebSocketEvent([]byte(tt.data), h)
+			if len(h.emojiChanges) != 1 {
+				t.Fatalf("emojiChanges len = %d, want 1", len(h.emojiChanges))
+			}
+			got := h.emojiChanges[0]
+			if got.subtype != tt.want.subtype || got.name != tt.want.name || got.value != tt.want.value || !slices.Equal(got.names, tt.want.names) {
+				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestDispatchMemberJoinedChannel(t *testing.T) {
 	handler := &mockEventHandler{}
 	data := []byte(`{"type":"member_joined_channel","channel":"C1","user":"U_NEW","team":"T1"}`)
@@ -1057,5 +1165,106 @@ func TestDispatchMeMessage_CapturedFrame(t *testing.T) {
 	dispatchWebSocketEvent(data, h)
 	if len(h.messages) != 1 || h.messages[0] != "waves" || h.subtypes[0] != "me_message" {
 		t.Fatalf("messages = %v subtypes = %v, want [waves] [me_message]", h.messages, h.subtypes)
+	}
+}
+func TestMessageFrameDrivesOnMessage_MatchesDispatcher(t *testing.T) {
+	// The lockstep guard AGENTS.md asks for: the predicate and the
+	// message arm of dispatchWebSocketEvent must agree on which frames
+	// reach OnMessage. Each case builds a frame, runs it through the
+	// dispatcher with a recording handler, and checks OnMessage fired
+	// exactly when the predicate says it should.
+	cases := []struct {
+		name          string
+		frame         string
+		wantOnMessage bool
+	}{
+		{"plain", `{"type":"message","channel":"C1","ts":"1.1","text":"hi"}`, true},
+		{"bot_message", `{"type":"message","subtype":"bot_message","channel":"C1","ts":"1.1"}`, true},
+		{"thread_broadcast", `{"type":"message","subtype":"thread_broadcast","channel":"C1","ts":"1.1"}`, true},
+		{"file_share", `{"type":"message","subtype":"file_share","channel":"C1","ts":"1.1"}`, true},
+		{"me_message", `{"type":"message","subtype":"me_message","channel":"C1","ts":"1.1"}`, true},
+		{"ephemeral plain", `{"type":"message","channel":"C1","ts":"1.1","is_ephemeral":true}`, false},
+		{"ephemeral bot", `{"type":"message","subtype":"bot_message","channel":"C1","ts":"1.1","is_ephemeral":true}`, false},
+		{"changed", `{"type":"message","subtype":"message_changed","channel":"C1","message":{"ts":"1.0","text":"new"}}`, true},
+		{"changed no embedded", `{"type":"message","subtype":"message_changed","channel":"C1"}`, false},
+		{"changed frame ephemeral", `{"type":"message","subtype":"message_changed","channel":"C1","is_ephemeral":true,"message":{"ts":"1.0"}}`, false},
+		{"changed embedded ephemeral", `{"type":"message","subtype":"message_changed","channel":"C1","message":{"ts":"1.0","is_ephemeral":true}}`, false},
+		{"deleted", `{"type":"message","subtype":"message_deleted","channel":"C1","deleted_ts":"1.0"}`, false},
+		{"system notice subtype", `{"type":"message","subtype":"channel_join","channel":"C1"}`, true},
+		{"unknown subtype", `{"type":"message","subtype":"channel_leave_forever","channel":"C1"}`, false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := &mockEventHandler{}
+			dispatchWebSocketEvent([]byte(tc.frame), handler)
+			got := len(handler.messages) > 0
+			var evt struct {
+				Type        string `json:"type"`
+				SubType     string `json:"subtype"`
+				IsEphemeral bool   `json:"is_ephemeral"`
+				Message     *struct {
+					IsEphemeral bool `json:"is_ephemeral"`
+				} `json:"message"`
+			}
+			if err := json.Unmarshal([]byte(tc.frame), &evt); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			want := MessageFrameDrivesOnMessage(evt.SubType, evt.IsEphemeral,
+				evt.Message != nil, evt.Message != nil && evt.Message.IsEphemeral)
+			if got != tc.wantOnMessage {
+				t.Errorf("OnMessage fired = %v; the case expects %v", got, tc.wantOnMessage)
+			}
+			if got != want {
+				t.Errorf("OnMessage fired = %v; predicate says %v", got, want)
+			}
+		})
+	}
+}
+
+// TestDispatch_StarChanged covers the star_added / star_removed echo
+// (observed on a live grid; Slack sends it to every client of the
+// user). Every item kind is forwarded; the handler decides which ones
+// it acts on.
+func TestDispatch_StarChanged(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want starChangeRecord
+	}{
+		{
+			"star_added im",
+			`{"type":"star_added","user":"U1","item":{"type":"im","channel":"D1","date_create":1},"event_ts":"1.2"}`,
+			starChangeRecord{change: StarChange{ItemType: "im", Channel: "D1"}, starred: true},
+		},
+		{
+			"star_added channel",
+			`{"type":"star_added","user":"U1","item":{"type":"channel","channel":"C1","date_create":1},"event_ts":"1.2"}`,
+			starChangeRecord{change: StarChange{ItemType: "channel", Channel: "C1"}, starred: true},
+		},
+		{
+			"star_removed group",
+			`{"type":"star_removed","user":"U1","item":{"type":"group","channel":"G1","date_create":1},"event_ts":"1.2"}`,
+			starChangeRecord{change: StarChange{ItemType: "group", Channel: "G1"}, starred: false},
+		},
+		{
+			"message star forwards its item",
+			`{"type":"star_added","user":"U1","item":{"type":"message","channel":"C1","message":{"ts":"1.1"}}}`,
+			starChangeRecord{change: StarChange{ItemType: "message", Channel: "C1"}, starred: true},
+		},
+		{
+			"file star forwards its item",
+			`{"type":"star_added","user":"U1","item":{"type":"file","file":"F1"}}`,
+			starChangeRecord{change: StarChange{ItemType: "file"}, starred: true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := &mockEventHandler{}
+			dispatchWebSocketEvent([]byte(tt.data), h)
+			if len(h.starChanges) != 1 || h.starChanges[0] != tt.want {
+				t.Fatalf("starChanges = %+v, want [%+v]", h.starChanges, tt.want)
+			}
+		})
 	}
 }

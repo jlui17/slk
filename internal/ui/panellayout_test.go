@@ -40,7 +40,7 @@ func TestPanelLayoutCompute(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			l := newPanelLayout()
-			f := l.Compute(tt.width, 30, testRailW, testSidebarW, tt.sidebar, tt.thread, tt.threadFront, false)
+			f := l.Compute(tt.width, 30, testRailW, testSidebarW, tt.sidebar, tt.thread, tt.threadFront, false, false)
 			got := want{f.MsgWidth, f.MsgBorder, f.ThreadWidth, f.ThreadBorder}
 			if got != tt.want {
 				t.Fatalf("widths = %+v, want %+v", got, tt.want)
@@ -60,6 +60,42 @@ func TestPanelLayoutCompute(t *testing.T) {
 	}
 }
 
+func TestPanelLayoutComputeFullscreen(t *testing.T) {
+	type frame struct{ rail, sbW, sbB, msgW, msgB, thrW, thrB int }
+	type bands struct{ rail, sidebarEnd, msgEnd, threadEnd int }
+	tests := []struct {
+		pane      Panel
+		compact   bool
+		wantFrame frame
+		wantBands bands
+	}{
+		{PanelSidebar, false, frame{0, 118, 2, 0, 0, 0, 0}, bands{0, 120, 120, 120}},
+		{PanelMessages, false, frame{0, 0, 0, 118, 2, 0, 0}, bands{0, 0, 120, 120}},
+		{PanelThread, false, frame{0, 0, 0, 0, 0, 118, 2}, bands{0, 0, 0, 120}},
+		// Compact panes have no 2-column border allowance (as in
+		// Compute), so the pane itself takes the whole width.
+		{PanelSidebar, true, frame{0, 120, 0, 0, 0, 0, 0}, bands{0, 120, 120, 120}},
+		{PanelMessages, true, frame{0, 0, 0, 120, 0, 0, 0}, bands{0, 0, 120, 120}},
+		{PanelThread, true, frame{0, 0, 0, 0, 0, 120, 0}, bands{0, 0, 0, 120}},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%v compact=%v", tt.pane, tt.compact), func(t *testing.T) {
+			l := newPanelLayout()
+			f := l.ComputeFullscreen(120, 30, tt.pane, tt.compact)
+			got := frame{f.RailWidth, f.SidebarWidth, f.SidebarBorder, f.MsgWidth, f.MsgBorder, f.ThreadWidth, f.ThreadBorder}
+			if got != tt.wantFrame {
+				t.Errorf("frame = %+v, want %+v", got, tt.wantFrame)
+			}
+			if b := (bands{l.railWidth, l.sidebarEnd, l.msgEnd, l.threadEnd}); b != tt.wantBands {
+				t.Errorf("bands = %+v, want %+v", b, tt.wantBands)
+			}
+			if f.ContentHeight != 29 {
+				t.Errorf("ContentHeight = %d, want 29", f.ContentHeight)
+			}
+		})
+	}
+}
+
 func TestPanelLayoutCompute_Sweep(t *testing.T) {
 	const floorPaneW = 10
 	for width := 20; width <= 300; width++ {
@@ -67,7 +103,7 @@ func TestPanelLayoutCompute_Sweep(t *testing.T) {
 			for _, thread := range []bool{true, false} {
 				for _, front := range []bool{true, false} {
 					l := newPanelLayout()
-					f := l.Compute(width, 30, testRailW, testSidebarW, sidebar, thread, front, false)
+					f := l.Compute(width, 30, testRailW, testSidebarW, sidebar, thread, front, false, false)
 					area := width - testRailW
 					if sidebar {
 						area -= testSidebarW + 2

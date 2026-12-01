@@ -10,6 +10,9 @@ import (
 )
 
 var (
+	// Vertical padding for the ComposeBox
+	ComposePadding = 1
+
 	// Colors
 	Primary     color.Color = lipgloss.Color("#4A9EFF")
 	Secondary   color.Color = lipgloss.Color("#666666")
@@ -30,6 +33,17 @@ var (
 	SidebarTextMuted  color.Color = lipgloss.Color("#888888")
 	RailBackground    color.Color = lipgloss.Color("#0F0F23")
 
+	// StatusBarBackground fills the status bar. It is SurfaceDark, or
+	// lipgloss.NoColor{} with the transparent background on. Use it for
+	// the status bar instead of SurfaceDark, which also fills the
+	// composer, popups and image frames, and those stay solid.
+	StatusBarBackground color.Color = lipgloss.Color("#0F0F23")
+
+	// SplashBackground fills the screen around the startup "Connecting
+	// to ..." box. Like StatusBarBackground it is SurfaceDark, or
+	// lipgloss.NoColor{} with the transparent background on.
+	SplashBackground color.Color = lipgloss.Color("#0F0F23")
+
 	// Selection highlight. Apply() either copies the theme's values or
 	// derives a sensible default (Primary as bg, Background as fg) so
 	// SelectionStyle() always produces visible highlight on any theme.
@@ -41,6 +55,17 @@ var (
 	// SearchHighlightStyle() is always visible on any theme.
 	SearchHighlightBg color.Color
 	SearchHighlightFg color.Color
+
+	// UsernameColor is Primary unless the theme sets username.
+	UsernameColor color.Color = lipgloss.Color("#4A9EFF")
+	// SidebarSelectedBg is nil unless the theme sets sidebar_selected_bg;
+	// nil keeps the "▌" cursor marker.
+	SidebarSelectedBg color.Color
+	SidebarSelectedFg color.Color
+	// MentionBadgeBg/Fg are nil unless the theme sets mention_badge_*;
+	// the badge then uses the selection pair.
+	MentionBadgeBg color.Color
+	MentionBadgeFg color.Color
 
 	// Panel styles
 	FocusedBorder = lipgloss.NewStyle().
@@ -193,7 +218,7 @@ var (
 			BorderBackground(SurfaceDark).
 			Background(SurfaceDark).
 			Foreground(TextPrimary).
-			Padding(1, 1, 1, 1)
+			Padding(ComposePadding, 1, ComposePadding, 1)
 
 	ComposeFocused = lipgloss.NewStyle().
 			BorderStyle(thickLeftBorder).
@@ -202,8 +227,10 @@ var (
 			BorderBackground(SurfaceDark).
 			Background(SurfaceDark).
 			Foreground(TextPrimary).
-			Padding(1, 1, 1, 1)
+			Padding(ComposePadding, 1, ComposePadding, 1)
 
+	// ComposeInsert is the insert-mode box: Accent ▌ and a tinted fill,
+	// so the whole compose area reads as highlighted.
 	ComposeInsert = lipgloss.NewStyle().
 			BorderStyle(thickLeftBorder).
 			BorderLeft(true).
@@ -211,7 +238,7 @@ var (
 			BorderBackground(ComposeInsertBG).
 			Background(ComposeInsertBG).
 			Foreground(TextPrimary).
-			Padding(1, 1, 1, 1)
+			Padding(ComposePadding, 1, ComposePadding, 1)
 
 	// Presence indicators. Foreground only — the background is inherited
 	// from the surrounding context (sidebar row, workspace tile, etc.) so
@@ -370,6 +397,27 @@ func Apply(themeName string, overrides core.Theme) {
 		SelectionForeground = Background
 	}
 
+	if colors.Username != "" {
+		UsernameColor = lipgloss.Color(colors.Username)
+	} else {
+		UsernameColor = Primary
+	}
+	SidebarSelectedBg, SidebarSelectedFg = nil, nil
+	MentionBadgeBg, MentionBadgeFg = nil, nil
+	if colors.MentionBadgeBg != "" {
+		MentionBadgeBg = lipgloss.Color(colors.MentionBadgeBg)
+	}
+	if colors.MentionBadgeFg != "" {
+		MentionBadgeFg = lipgloss.Color(colors.MentionBadgeFg)
+	}
+	if colors.SidebarSelectedBg != "" {
+		SidebarSelectedBg = lipgloss.Color(colors.SidebarSelectedBg)
+		SidebarSelectedFg = SidebarText
+		if colors.SidebarSelectedFg != "" {
+			SidebarSelectedFg = lipgloss.Color(colors.SidebarSelectedFg)
+		}
+	}
+
 	if colors.SearchHighlightBg != "" {
 		SearchHighlightBg = lipgloss.Color(colors.SearchHighlightBg)
 	} else {
@@ -383,9 +431,11 @@ func Apply(themeName string, overrides core.Theme) {
 		SearchHighlightFg = Background
 	}
 
-	// Compose-insert background: explicit theme override wins, otherwise
-	// derive from Accent + Background at defaultTintAlpha.
-	if colors.ComposeInsertBG != "" {
+	// Compose-insert background: an explicit theme color is kept for
+	// InsertFill. Otherwise ComposeInsertBG stays the derived Accent mix
+	// and InsertFill uses the selected-message gray.
+	composeInsertBGExplicit = colors.ComposeInsertBG != ""
+	if composeInsertBGExplicit {
 		ComposeInsertBG = lipgloss.Color(colors.ComposeInsertBG)
 	} else {
 		ComposeInsertBG = mixColors(Accent, Background, defaultTintAlpha)
@@ -401,17 +451,42 @@ func Apply(themeName string, overrides core.Theme) {
 	if colors.SelectionBgUnfocused != "" {
 		selectionBgUnfocused = lipgloss.Color(colors.SelectionBgUnfocused)
 	}
+	for _, c := range []struct {
+		dst *color.Color
+		val string
+	}{
+		{&selfMentionBg, colors.SelfMentionBg},
+		{&selfMentionFg, colors.SelfMentionFg},
+		{&mentionHighlightBg, colors.MentionHighlightBg},
+		{&mentionHighlightBar, colors.MentionHighlightBar},
+	} {
+		if c.val != "" {
+			*c.dst = lipgloss.Color(c.val)
+		}
+	}
 
 	applyRoles(colors.ThemeRoles, overrides.ThemeRoles) // fork: roles_fork.go
+	applyTransparency()
+	buildStyles()
+}
+
+// Set whether the style should be compact or not.
+// Currently this only impacts the compose box padding.
+// All other changes are handled elsewhere.
+func ApplyCompact(compact bool) {
+	if compact {
+		ComposePadding = 0
+	} else {
+		ComposePadding = 1
+	}
 	buildStyles()
 }
 
 // SelectionBorderColor returns the foreground color used for the cursor /
 // selected-row marker (the thick left "▌") in the sidebar, messages pane,
-// and thread panel. When the panel has focus we use the bright Accent
-// color; when it doesn't we dim to TextMuted so the cursor is still visible
-// (so the user can see where they were when they switch back) but no longer
-// competes with the focused panel for attention.
+// and thread panel. When the panel has focus we use Accent; when it
+// doesn't we dim to TextMuted. The row fill is the quieter shadow in
+// both states (see SelectionTintColor).
 func SelectionBorderColor(focused bool) color.Color {
 	if focused {
 		return Accent
@@ -476,7 +551,7 @@ func buildStyles() {
 	ThreadIndicator = lipgloss.NewStyle().
 		Background(Background).Foreground(Primary).Italic(true)
 	StatusBar = lipgloss.NewStyle().
-		Background(SurfaceDark).Foreground(TextPrimary).Padding(0, 1)
+		Background(StatusBarBackground).Foreground(TextPrimary).Padding(0, 1)
 	StatusMode = lipgloss.NewStyle().
 		Background(Primary).Foreground(textOn(Primary)).Bold(true).Padding(0, 1) // fork: contrast_fork.go
 	StatusModeInsert = lipgloss.NewStyle().
@@ -484,16 +559,16 @@ func buildStyles() {
 	StatusModeCommand = lipgloss.NewStyle().
 		Background(Warning).Foreground(lipgloss.Color("#000000")).Bold(true).Padding(0, 1)
 	StatusbarSyncing = lipgloss.NewStyle().
-		Background(SurfaceDark).Foreground(TextMuted)
+		Background(StatusBarBackground).Foreground(TextMuted)
 	ComposeBox = lipgloss.NewStyle().
 		BorderStyle(thickLeftBorder).BorderLeft(true).BorderForeground(Border).BorderBackground(SurfaceDark).
-		Background(SurfaceDark).Foreground(TextPrimary).Padding(1, 1, 1, 1)
+		Background(SurfaceDark).Foreground(TextPrimary).Padding(ComposePadding, 1, ComposePadding, 1)
 	ComposeFocused = lipgloss.NewStyle().
 		BorderStyle(thickLeftBorder).BorderLeft(true).BorderForeground(Primary).BorderBackground(SurfaceDark).
-		Background(SurfaceDark).Foreground(TextPrimary).Padding(1, 1, 1, 1)
+		Background(SurfaceDark).Foreground(TextPrimary).Padding(ComposePadding, 1, ComposePadding, 1)
 	ComposeInsert = lipgloss.NewStyle().
 		BorderStyle(thickLeftBorder).BorderLeft(true).BorderForeground(Accent).BorderBackground(ComposeInsertBG).
-		Background(ComposeInsertBG).Foreground(TextPrimary).Padding(1, 1, 1, 1)
+		Background(ComposeInsertBG).Foreground(TextPrimary).Padding(ComposePadding, 1, ComposePadding, 1)
 	PresenceOnline = lipgloss.NewStyle().Foreground(Online)
 	PresenceAway = lipgloss.NewStyle().Foreground(TextMuted)
 	ReactionPillOwn = lipgloss.NewStyle().
@@ -537,10 +612,24 @@ func SelectionStyle() lipgloss.Style {
 // to the status bar. See
 // docs/superpowers/specs/2026-09-09-mention-badges-design.md.
 func MentionBadgeStyle() lipgloss.Style {
+	bg, fg := mentionBadgeColors()
 	return lipgloss.NewStyle().
-		Background(SelectionBackground).
-		Foreground(SelectionForeground).
+		Background(bg).
+		Foreground(fg).
 		Padding(0, 1)
+}
+
+// mentionBadgeColors is the theme's mention_badge_bg/fg, each falling
+// back to its selection counterpart.
+func mentionBadgeColors() (bg, fg color.Color) {
+	bg, fg = SelectionBackground, SelectionForeground
+	if MentionBadgeBg != nil {
+		bg = MentionBadgeBg
+	}
+	if MentionBadgeFg != nil {
+		fg = MentionBadgeFg
+	}
+	return bg, fg
 }
 
 // mutedMentionBadgeAlpha is how much of the normal badge's background
@@ -572,9 +661,9 @@ func MutedMentionBadgeStyle() lipgloss.Style {
 	// the state at process start before a theme is loaded. Degrade to
 	// the undimmed background rather than panicking; there is nothing
 	// to mix toward yet.
-	bg := SelectionBackground
-	if bg != nil && SidebarBackground != nil {
-		bg = mixColors(bg, SidebarBackground, mutedMentionBadgeAlpha)
+	bg, _ := mentionBadgeColors()
+	if sb := ThemeSidebarBackground(); bg != nil && sb != nil {
+		bg = mixColors(bg, sb, mutedMentionBadgeAlpha)
 	}
 	return lipgloss.NewStyle().
 		Background(bg).

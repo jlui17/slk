@@ -1,13 +1,13 @@
       ╭─────────────╭──────────────────────────────────────────────────────────╮━━━━━━━━━━━━━━━━━┓  
-      │  ⚑ Threads  │                                                          │                 ┃  
-      │  ◉ Activity │ Keybindings                                              │                 ┃  
-      │             │ Press / to search                                        │                 ┃  
-      │  ▾ Direct Me│                                                          │                 ┃  
-      │  ○ alice    │ ▌u                  Activity: toggle unread-only       █ │                 ┃  
-      │             │  r                  add reaction                       █ │                 ┃  
-      │  ▾ Channels │  ctrl+o / alt+enter also send reply to channel         █ │                 ┃  
-      │ ▌# general  │  m                  app's Home or Messages tab         │ │                 ┃  
-      │  # incidents│  esc                back                               │ │                 ┃  
+      │  ⚑ Threads  │                                                          │               ☆ ┃  
+      │  ✎ Drafts   │ Keybindings                                              │                 ┃  
+      │  ◉ Activity │ Press / to search                                        │                 ┃  
+      │             │                                                          │                 ┃  
+      │  ▾ Direct Me│ ▌u                  Activity: toggle unread-only       █ │                 ┃  
+      │  ○ alice    │  r                  add reaction                       █ │                 ┃  
+      │             │  ctrl+o / alt+enter also send reply to channel         █ │                 ┃  
+      │  ▸ Channels │  m                  app's Home or Messages tab         │ │                 ┃  
+      │ ▌# general  │  esc                back                               │ │                 ┃  
       │             │  ''                 back-jump to where you jumped from │ │                 ┃  
       │             │  G                  bottom                             │ │                 ┃  
       │             │  B / :bookmarks     channel's bookmarks                │ │                 ┃  

@@ -75,9 +75,9 @@ func shortcutApp(t *testing.T) (*App, *fakeShortcutService, *[]time.Duration) {
 	return a, svc, &waits
 }
 
-// send runs msg through Update and then every command it returns,
+// sendAll runs msg through Update and then every command it returns,
 // feeding each resulting message back in, and returns the toasts.
-func send(a *App, msg tea.Msg) []string {
+func sendAll(a *App, msg tea.Msg) []string {
 	var toasts []string
 	queue := []tea.Msg{msg}
 	for len(queue) > 0 {
@@ -109,9 +109,9 @@ func shortcutKey(k string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 }
 
-func typeAppKeys(a *App, s string) {
+func typeShortcutKeys(a *App, s string) {
 	for _, r := range s {
-		send(a, tea.KeyPressMsg{Code: r, Text: string(r)})
+		sendAll(a, tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 }
 
@@ -137,17 +137,17 @@ func overlayText(a *App) string { return ansi.Strip(a.appShortcutsOverlay("")) }
 func TestAppShortcuts_MenuLoadsOnceAndRuns(t *testing.T) {
 	a, svc, waits := shortcutApp(t)
 
-	send(a, shortcutKey("."))
+	sendAll(a, shortcutKey("."))
 	if a.mode != ModeAppShortcuts || !strings.Contains(overlayText(a), "Annotate") || !strings.Contains(overlayText(a), "Colony") {
 		t.Fatalf("mode %v, overlay:\n%s", a.mode, overlayText(a))
 	}
-	send(a, shortcutKey("esc"))
-	send(a, shortcutKey("."))
+	sendAll(a, shortcutKey("esc"))
+	sendAll(a, shortcutKey("."))
 	if svc.lists != 1 {
 		t.Errorf("apps.actions.list called %d times, want once per workspace", svc.lists)
 	}
 
-	send(a, shortcutKey("enter"))
+	sendAll(a, shortcutKey("enter"))
 	want := fakeShortcutRun{"T1", "C1", "1700000000.000100", "web-1700000000000", colonyAnnotate}
 	if len(svc.runs) != 1 || svc.runs[0] != want {
 		t.Fatalf("runs = %+v, want %+v", svc.runs, want)
@@ -160,11 +160,11 @@ func TestAppShortcuts_MenuLoadsOnceAndRuns(t *testing.T) {
 	}
 
 	// Another run's modal is not this one.
-	send(a, capturedViewOpened(t, "web-1"))
+	sendAll(a, capturedViewOpened(t, "web-1"))
 	if a.appShortcuts.model.Form() != nil {
 		t.Fatal("a view_opened with another client token opened the form")
 	}
-	send(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 	if a.appShortcuts.model.Form() == nil || !strings.Contains(overlayText(a), "Annotate Claude's work") {
 		t.Fatalf("form not open:\n%s", overlayText(a))
 	}
@@ -179,7 +179,7 @@ func TestAppShortcuts_LoadingAndEmpty(t *testing.T) {
 	if !strings.Contains(overlayText(a), "Loading shortcuts…") {
 		t.Errorf("overlay:\n%s", overlayText(a))
 	}
-	send(a, appShortcutsListedMsg{teamID: "T1"})
+	sendAll(a, appShortcutsListedMsg{teamID: "T1"})
 	if !strings.Contains(overlayText(a), "No app shortcuts in this workspace") {
 		t.Errorf("overlay:\n%s", overlayText(a))
 	}
@@ -192,8 +192,8 @@ func TestAppShortcuts_ThreadReply(t *testing.T) {
 	a.threadPanel.SetThread(parent, []messages.MessageItem{reply}, "C9", parent.TS)
 	a.threadVisible = true
 	a.focusedPanel = PanelThread
-	send(a, shortcutKey("."))
-	send(a, shortcutKey("enter"))
+	sendAll(a, shortcutKey("."))
+	sendAll(a, shortcutKey("enter"))
 	if len(svc.runs) != 1 || svc.runs[0].channelID != "C9" || svc.runs[0].messageTS != a.threadPanel.SelectedReply().TS {
 		t.Errorf("runs = %+v, want the selected reply in C9", svc.runs)
 	}
@@ -206,9 +206,9 @@ func TestAppShortcuts_Timeout(t *testing.T) {
 		fire = func() tea.Msg { return fn(time.Time{}) }
 		return nil
 	}
-	send(a, shortcutKey("."))
-	send(a, shortcutKey("enter"))
-	toasts := send(a, fire())
+	sendAll(a, shortcutKey("."))
+	sendAll(a, shortcutKey("enter"))
+	toasts := sendAll(a, fire())
 	if a.appShortcuts.model.IsVisible() || a.mode != ModeNormal {
 		t.Errorf("overlay still open after the wait, mode %v", a.mode)
 	}
@@ -216,7 +216,7 @@ func TestAppShortcuts_Timeout(t *testing.T) {
 		t.Errorf("toasts = %q", toasts)
 	}
 	// The modal arriving late opens nothing.
-	send(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 	if a.appShortcuts.model.IsVisible() {
 		t.Error("a late view_opened reopened the overlay")
 	}
@@ -224,10 +224,10 @@ func TestAppShortcuts_Timeout(t *testing.T) {
 
 func TestAppShortcuts_TimeoutAfterFormIsNoop(t *testing.T) {
 	a, _, _ := shortcutApp(t)
-	send(a, shortcutKey("."))
-	send(a, shortcutKey("enter"))
-	send(a, capturedViewOpened(t, "web-1700000000000"))
-	send(a, appShortcutTimeoutMsg{token: "web-1700000000000"})
+	sendAll(a, shortcutKey("."))
+	sendAll(a, shortcutKey("enter"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, appShortcutTimeoutMsg{token: "web-1700000000000"})
 	if a.appShortcuts.model.Form() == nil {
 		t.Error("the stale timeout closed the open form")
 	}
@@ -236,8 +236,8 @@ func TestAppShortcuts_TimeoutAfterFormIsNoop(t *testing.T) {
 func TestAppShortcuts_RunFails(t *testing.T) {
 	a, svc, _ := shortcutApp(t)
 	svc.runErr = errString("not_in_channel")
-	send(a, shortcutKey("."))
-	toasts := send(a, shortcutKey("enter"))
+	sendAll(a, shortcutKey("."))
+	toasts := sendAll(a, shortcutKey("enter"))
 	if a.appShortcuts.model.IsVisible() || len(toasts) != 1 || toasts[0] != "Annotate failed: not_in_channel" {
 		t.Errorf("visible %v toasts %q", a.appShortcuts.model.IsVisible(), toasts)
 	}
@@ -250,26 +250,26 @@ func (e errString) Error() string { return string(e) }
 // openAnnotateForm brings up the captured form.
 func openAnnotateForm(t *testing.T) (*App, *fakeShortcutService) {
 	a, svc, _ := shortcutApp(t)
-	send(a, shortcutKey("."))
-	send(a, shortcutKey("enter"))
-	send(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, shortcutKey("."))
+	sendAll(a, shortcutKey("enter"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 	return a, svc
 }
 
 func TestAppShortcuts_FormKeysStayInForm(t *testing.T) {
 	a, svc := openAnnotateForm(t)
 	// Keys that mean something to slk elsewhere: q, j, i, ., :, ?
-	typeAppKeys(a, "qji.:?")
-	send(a, shortcutKey("enter"))
-	typeAppKeys(a, "ok")
+	typeShortcutKeys(a, "qji.:?")
+	sendAll(a, shortcutKey("enter"))
+	typeShortcutKeys(a, "ok")
 	if a.mode != ModeAppShortcuts || a.threadVisible {
 		t.Fatalf("mode %v", a.mode)
 	}
-	send(a, shortcutKey("tab"))
-	send(a, shortcutKey("j"))
-	send(a, shortcutKey("space"))
+	sendAll(a, shortcutKey("tab"))
+	sendAll(a, shortcutKey("j"))
+	sendAll(a, shortcutKey("space"))
 	a.SetNowFunc(func() time.Time { return time.UnixMilli(1700000005000) })
-	toasts := send(a, shortcutKey("ctrl+s"))
+	toasts := sendAll(a, shortcutKey("ctrl+s"))
 
 	if len(svc.submits) != 1 {
 		t.Fatalf("submits = %v", svc.submits)
@@ -288,15 +288,15 @@ func TestAppShortcuts_FormKeysStayInForm(t *testing.T) {
 func TestAppShortcuts_SubmitRefusedKeepsForm(t *testing.T) {
 	a, svc := openAnnotateForm(t)
 	svc.submitRes = appshortcuts.SubmitResult{FieldErrors: map[string]string{"note": "Say more"}}
-	typeAppKeys(a, "x")
-	send(a, shortcutKey("tab"))
-	send(a, shortcutKey("space"))
-	send(a, shortcutKey("ctrl+s"))
+	typeShortcutKeys(a, "x")
+	sendAll(a, shortcutKey("tab"))
+	sendAll(a, shortcutKey("space"))
+	sendAll(a, shortcutKey("ctrl+s"))
 	if a.appShortcuts.model.Form() == nil || !strings.Contains(overlayText(a), "! Say more") {
 		t.Fatalf("overlay:\n%s", overlayText(a))
 	}
 	svc.submitRes = appshortcuts.SubmitResult{Error: "view_not_found"}
-	send(a, shortcutKey("ctrl+s"))
+	sendAll(a, shortcutKey("ctrl+s"))
 	if !strings.Contains(overlayText(a), "! view_not_found") {
 		t.Errorf("overlay:\n%s", overlayText(a))
 	}
@@ -304,7 +304,7 @@ func TestAppShortcuts_SubmitRefusedKeepsForm(t *testing.T) {
 
 func TestAppShortcuts_InvalidFormSendsNothing(t *testing.T) {
 	a, svc := openAnnotateForm(t)
-	send(a, shortcutKey("ctrl+s"))
+	sendAll(a, shortcutKey("ctrl+s"))
 	if len(svc.submits) != 0 || strings.Count(overlayText(a), "! Required") != 2 {
 		t.Errorf("submits %v overlay:\n%s", svc.submits, overlayText(a))
 	}
@@ -313,7 +313,7 @@ func TestAppShortcuts_InvalidFormSendsNothing(t *testing.T) {
 func TestAppShortcuts_EscClosesView(t *testing.T) {
 	a, svc := openAnnotateForm(t)
 	a.SetNowFunc(func() time.Time { return time.UnixMilli(1700000009000) })
-	send(a, shortcutKey("esc"))
+	sendAll(a, shortcutKey("esc"))
 	want := [4]string{"T1", "V00000VIEW1", "V00000VIEW1", "web-1700000009000"}
 	if len(svc.closes) != 1 || svc.closes[0] != want {
 		t.Errorf("closes = %v, want %v", svc.closes, want)
@@ -325,11 +325,11 @@ func TestAppShortcuts_EscClosesView(t *testing.T) {
 
 func TestAppShortcuts_ViewUpdatedReplacesForm(t *testing.T) {
 	a, _ := openAnnotateForm(t)
-	send(a, AppViewMsg{TeamID: "T1", Updated: true, View: []byte(`{"id":"V00000VIEW1","title":{"type":"plain_text","text":"Thanks"},"blocks":[]}`)})
+	sendAll(a, AppViewMsg{TeamID: "T1", Updated: true, View: []byte(`{"id":"V00000VIEW1","title":{"type":"plain_text","text":"Thanks"},"blocks":[]}`)})
 	if !strings.Contains(overlayText(a), "Thanks") {
 		t.Errorf("overlay:\n%s", overlayText(a))
 	}
-	send(a, AppViewMsg{TeamID: "T1", Updated: true, View: []byte(`{"id":"V-other","title":{"type":"plain_text","text":"Other"},"blocks":[]}`)})
+	sendAll(a, AppViewMsg{TeamID: "T1", Updated: true, View: []byte(`{"id":"V-other","title":{"type":"plain_text","text":"Other"},"blocks":[]}`)})
 	if strings.Contains(overlayText(a), "Other") {
 		t.Error("another view's update replaced the form")
 	}
@@ -337,8 +337,8 @@ func TestAppShortcuts_ViewUpdatedReplacesForm(t *testing.T) {
 
 func TestAppShortcuts_MouseAndPasteStayInOverlay(t *testing.T) {
 	a, _ := openAnnotateForm(t)
-	send(a, tea.MouseClickMsg{X: 1, Y: 1, Button: tea.MouseLeft})
-	send(a, tea.PasteMsg{Content: "pasted"})
+	sendAll(a, tea.MouseClickMsg{X: 1, Y: 1, Button: tea.MouseLeft})
+	sendAll(a, tea.PasteMsg{Content: "pasted"})
 	if a.appShortcuts.model.Form() == nil || !strings.Contains(a.appShortcuts.model.Form().State(), `"value":"pasted"`) {
 		t.Errorf("state %s", a.appShortcuts.model.Form().State())
 	}
@@ -347,12 +347,12 @@ func TestAppShortcuts_MouseAndPasteStayInOverlay(t *testing.T) {
 // ctrl+c's quit prompt over the form, cancelled, hands the keys back.
 func TestAppShortcuts_QuitPromptCancelReturnsToForm(t *testing.T) {
 	a, _ := openAnnotateForm(t)
-	send(a, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	sendAll(a, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if a.mode != ModeConfirm {
 		t.Fatalf("mode %v, want the quit prompt", a.mode)
 	}
-	send(a, shortcutKey("esc"))
-	typeAppKeys(a, "q")
+	sendAll(a, shortcutKey("esc"))
+	typeShortcutKeys(a, "q")
 	if a.mode != ModeAppShortcuts || !strings.Contains(a.appShortcuts.model.Form().State(), `"value":"q"`) {
 		t.Errorf("mode %v state %s", a.mode, a.appShortcuts.model.Form().State())
 	}
@@ -363,14 +363,14 @@ func TestAppShortcuts_QuitPromptCancelReturnsToForm(t *testing.T) {
 // mode.
 func TestAppShortcuts_CloseUnderQuitPrompt(t *testing.T) {
 	a, _, _ := shortcutApp(t)
-	send(a, shortcutKey("."))
-	send(a, shortcutKey("enter"))
-	send(a, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-	send(a, appShortcutTimeoutMsg{token: "web-1700000000000"})
+	sendAll(a, shortcutKey("."))
+	sendAll(a, shortcutKey("enter"))
+	sendAll(a, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	sendAll(a, appShortcutTimeoutMsg{token: "web-1700000000000"})
 	if a.appShortcuts.model.IsVisible() || a.mode != ModeConfirm {
 		t.Fatalf("visible %v mode %v, want the quit prompt alone", a.appShortcuts.model.IsVisible(), a.mode)
 	}
-	send(a, shortcutKey("esc"))
+	sendAll(a, shortcutKey("esc"))
 	if a.mode != ModeNormal {
 		t.Errorf("mode %v after cancel, want normal", a.mode)
 	}
@@ -383,15 +383,15 @@ func TestAppShortcuts_AbandonedRunsAreCapped(t *testing.T) {
 	token := func(i int) string { return fmt.Sprintf("web-%d", 1700000000000+i) }
 	for i := range maxAbandoned + 1 {
 		a.SetNowFunc(func() time.Time { return time.UnixMilli(1700000000000 + int64(i)) })
-		send(a, shortcutKey("."))
-		send(a, shortcutKey("enter"))
-		send(a, shortcutKey("esc"))
+		sendAll(a, shortcutKey("."))
+		sendAll(a, shortcutKey("enter"))
+		sendAll(a, shortcutKey("esc"))
 	}
-	send(a, capturedViewOpened(t, token(0)))
+	sendAll(a, capturedViewOpened(t, token(0)))
 	if len(svc.closes) != 0 {
 		t.Errorf("closes = %v, want the oldest run forgotten", svc.closes)
 	}
-	send(a, capturedViewOpened(t, token(maxAbandoned)))
+	sendAll(a, capturedViewOpened(t, token(maxAbandoned)))
 	if len(svc.closes) != 1 {
 		t.Errorf("closes = %v, want the latest run's modal closed", svc.closes)
 	}
@@ -400,8 +400,8 @@ func TestAppShortcuts_AbandonedRunsAreCapped(t *testing.T) {
 // A paste under ctrl+c's quit prompt does not reach the form below it.
 func TestAppShortcuts_PasteUnderQuitPromptSkipsForm(t *testing.T) {
 	a, _ := openAnnotateForm(t)
-	send(a, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-	send(a, tea.PasteMsg{Content: "pasted"})
+	sendAll(a, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	sendAll(a, tea.PasteMsg{Content: "pasted"})
 	if strings.Contains(a.appShortcuts.model.Form().State(), "pasted") {
 		t.Errorf("the paste reached the form: %s", a.appShortcuts.model.Form().State())
 	}
@@ -412,8 +412,8 @@ func TestAppShortcuts_PasteUnderQuitPromptSkipsForm(t *testing.T) {
 func TestAppShortcuts_ListSuccessAfterFailure(t *testing.T) {
 	a, _, _ := shortcutApp(t)
 	a.Update(shortcutKey("."))
-	send(a, appShortcutsListedMsg{teamID: "T1", err: errString("ratelimited")})
-	send(a, appShortcutsListedMsg{teamID: "T1", shortcuts: []appshortcuts.Shortcut{colonyAnnotate}})
+	sendAll(a, appShortcutsListedMsg{teamID: "T1", err: errString("ratelimited")})
+	sendAll(a, appShortcutsListedMsg{teamID: "T1", shortcuts: []appshortcuts.Shortcut{colonyAnnotate}})
 	if !a.appShortcuts.model.InMenu() || !strings.Contains(overlayText(a), "Annotate") {
 		t.Errorf("overlay:\n%s", overlayText(a))
 	}
@@ -423,16 +423,16 @@ func TestAppShortcuts_ListSuccessAfterFailure(t *testing.T) {
 // Slack, not left open there.
 func TestAppShortcuts_LateViewIsClosed(t *testing.T) {
 	for name, giveUp := range map[string]func(a *App){
-		"timeout": func(a *App) { send(a, appShortcutTimeoutMsg{token: "web-1700000000000"}) },
-		"esc":     func(a *App) { send(a, shortcutKey("esc")) },
+		"timeout": func(a *App) { sendAll(a, appShortcutTimeoutMsg{token: "web-1700000000000"}) },
+		"esc":     func(a *App) { sendAll(a, shortcutKey("esc")) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, svc, _ := shortcutApp(t)
-			send(a, shortcutKey("."))
-			send(a, shortcutKey("enter"))
+			sendAll(a, shortcutKey("."))
+			sendAll(a, shortcutKey("enter"))
 			giveUp(a)
 			a.SetNowFunc(func() time.Time { return time.UnixMilli(1700000003000) })
-			send(a, capturedViewOpened(t, "web-1700000000000"))
+			sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 			want := [4]string{"T1", "V00000VIEW1", "V00000VIEW1", "web-1700000003000"}
 			if len(svc.closes) != 1 || svc.closes[0] != want {
 				t.Errorf("closes = %v, want %v", svc.closes, want)
@@ -441,7 +441,7 @@ func TestAppShortcuts_LateViewIsClosed(t *testing.T) {
 				t.Error("the late modal opened the overlay")
 			}
 			// Only once.
-			send(a, capturedViewOpened(t, "web-1700000000000"))
+			sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 			if len(svc.closes) != 1 {
 				t.Errorf("closes = %v", svc.closes)
 			}
@@ -453,13 +453,13 @@ func TestAppShortcuts_LateViewIsClosed(t *testing.T) {
 // ctrl+s again: one submit, and the typed note survives the update.
 func TestAppShortcuts_ViewUpdatedDuringSubmit(t *testing.T) {
 	a, svc := openAnnotateForm(t)
-	typeAppKeys(a, "note")
-	send(a, shortcutKey("tab"))
-	send(a, shortcutKey("space"))
+	typeShortcutKeys(a, "note")
+	sendAll(a, shortcutKey("tab"))
+	sendAll(a, shortcutKey("space"))
 	_, submit := a.Update(shortcutKey("ctrl+s"))
 	upd := capturedViewOpened(t, "")
 	upd.Updated = true
-	send(a, upd)
+	sendAll(a, upd)
 	if f := a.appShortcuts.model.Form(); f == nil || !strings.Contains(f.State(), `"value":"note"`) {
 		t.Fatal("the update dropped the typed note")
 	}
@@ -478,14 +478,14 @@ func TestAppShortcuts_ViewUpdatedDuringSubmit(t *testing.T) {
 // modal, and the next key acts in the new workspace.
 func TestAppShortcuts_WorkspaceSwitchClosesForm(t *testing.T) {
 	a, svc := openAnnotateForm(t)
-	send(a, WorkspaceSwitchedMsg{TeamID: "T2"})
+	sendAll(a, WorkspaceSwitchedMsg{TeamID: "T2"})
 	if a.appShortcuts.model.IsVisible() || a.mode != ModeNormal {
 		t.Fatalf("visible %v mode %v", a.appShortcuts.model.IsVisible(), a.mode)
 	}
 	if len(svc.closes) != 1 || svc.closes[0][0] != "T1" || svc.closes[0][1] != "V00000VIEW1" {
 		t.Errorf("closes = %v", svc.closes)
 	}
-	send(a, shortcutKey("j"))
+	sendAll(a, shortcutKey("j"))
 	if a.mode != ModeNormal {
 		t.Errorf("mode %v after j, want normal", a.mode)
 	}
@@ -497,7 +497,7 @@ func TestAppShortcuts_WorkspaceSwitchClosesForm(t *testing.T) {
 // (TestAppShortcuts_MenuLoadsOnceAndRuns).
 func TestAppShortcuts_UnaskedModalToasts(t *testing.T) {
 	a, _, _ := shortcutApp(t)
-	got := send(a, capturedViewOpened(t, "web-unasked"))
+	got := sendAll(a, capturedViewOpened(t, "web-unasked"))
 	if want := "Annotate Claude's work opened a dialog slk can't show yet"; len(got) != 1 || got[0] != want {
 		t.Errorf("toasts = %q, want [%q]", got, want)
 	}
@@ -506,7 +506,7 @@ func TestAppShortcuts_UnaskedModalToasts(t *testing.T) {
 	}
 	other := capturedViewOpened(t, "web-unasked")
 	other.TeamID = "T2"
-	if got := send(a, other); len(got) != 0 {
+	if got := sendAll(a, other); len(got) != 0 {
 		t.Errorf("toasts for a background workspace = %q, want none", got)
 	}
 }
@@ -518,7 +518,7 @@ func TestAppShortcuts_UnaskedModalToasts(t *testing.T) {
 func TestOpenMessageInBrowserReadsNoAppStateOffTheUIGoroutine(t *testing.T) {
 	a := NewApp()
 	release := make(chan struct{})
-	a.setPermalinkFetcherForTest(func(context.Context, ids.ChannelID, ids.MessageTS) (string, error) {
+	a.setPermalinkFetcherForTest(func(context.Context, ids.ChannelID, ids.MessageTS, ids.ThreadTS) (string, error) {
 		<-release
 		return "https://example.slack.com/archives/C1/p1", nil
 	})

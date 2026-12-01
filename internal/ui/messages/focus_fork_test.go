@@ -7,10 +7,9 @@ import (
 
 // After the pane's focus changes at the same width, every message the
 // cursor reaches draws the selection colours of the new focus, as a
-// full rebuild would, and only the messages drawn selected render again.
-// The view is compared, not the entries: an entry's selected rows are
-// brought to the new focus when it is drawn selected, so an entry the
-// cursor never reached keeps rows that are never drawn.
+// full rebuild would, and only the message selected at the change
+// renders again: the cursor's rows are built from SelSrc when drawn, in
+// the focus of that moment (EntryPayload.SelectedLines).
 func TestSetFocused_CursorMovedLaterDrawsTheNewFocus(t *testing.T) {
 	for _, focused := range []bool{true, false} {
 		msgs := prMessages(7)
@@ -24,7 +23,7 @@ func TestSetFocused_CursorMovedLaterDrawsTheNewFocus(t *testing.T) {
 		m.MoveUp()
 		got := m.View(prH, prW)
 
-		if r, want := rerendered(before, m.list.Entries()), []string{msgs[5].TS, msgs[6].TS}; !slices.Equal(r, want) {
+		if r, want := rerendered(before, m.list.Entries()), []string{msgs[6].TS}; !slices.Equal(r, want) {
 			t.Errorf("focused=%v: rendered %v again, want %v", focused, r, want)
 		}
 		assertViewMatchesFullRebuild(t, m, got)

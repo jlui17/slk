@@ -79,7 +79,7 @@ func fetchThreadsPage(ctx context.Context, client threadsViewer, db *cache.DB, t
 			Unread: root.LatestReply > root.LastRead,
 		}
 		if s.ParentUserID == "" {
-			s.ParentUserID = root.BotID
+			s.ParentUserID = core.BotAuthorID(root.BotID, root.Username)
 		}
 		if ch, err := db.GetChannel(root.Channel); err == nil {
 			s.ChannelName, s.ChannelType = ch.Name, ch.Type

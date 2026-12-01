@@ -16,11 +16,11 @@ import (
 // that should.
 
 func wireStatusSetter(a *App, fn func(action core.PresenceAction, mins int)) {
-	a.SetPresenceService(core.NewPresenceService(fn, nil))
+	a.SetPresenceService(core.NewPresenceService(fn, nil, nil, nil))
 }
 
 func wireTypingSender(a *App, fn func(channelID string)) {
-	a.SetPresenceService(core.NewPresenceService(nil, fn))
+	a.SetPresenceService(core.NewPresenceService(nil, fn, nil, nil))
 }
 
 func wireThemeSaver(a *App, fn func(teamID, name string, scope core.ThemeScope)) {
@@ -45,12 +45,12 @@ func wireUnreadReaders(a *App, channels func() map[string]cache.ReadState, works
 	a.SetUnreadService(core.NewUnreadService(channels, workspaces))
 }
 
-func wireStatusReporter(a *App, fn func(unread, otherUnread int, workspace, title string)) {
+func wireStatusReporter(a *App, fn func(unread, otherUnread, mentions int, workspace, title string)) {
 	a.setDesktopForTest(func(d *core.DesktopServiceFuncs) { d.ReportStatus = fn })
 }
 
 func wireAvatars(a *App, fn func(userID string) string) {
-	a.SetAvatarService(core.NewAvatarService(fn))
+	a.SetAvatarService(core.NewAvatarService(fn, nil))
 }
 
 // wireClipboard makes the clipboard hold text and/or PNG bytes.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/gammons/slk/internal/ui/appshortcuts"
 )
@@ -52,4 +53,13 @@ func (s appShortcutService) Submit(ctx context.Context, teamID, viewID, clientTo
 		return appshortcuts.SubmitResult{}, err
 	}
 	return appshortcuts.SubmitResult{Error: res.Error, FieldErrors: res.Errors}, nil
+}
+
+// viewFetcherFor is the rtmEventHandler's fetchView: views.get, which
+// is org-served on a Grid member workspace, as in the AppViewService's
+// Fetch.
+func viewFetcherFor(router *workspaceRouter, wctx *WorkspaceContext) func(ctx context.Context, viewID string) (json.RawMessage, error) {
+	return func(ctx context.Context, viewID string) (json.RawMessage, error) {
+		return orgOrOwnClient(router, wctx).GetViewRaw(ctx, viewID)
+	}
 }

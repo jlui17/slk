@@ -82,7 +82,9 @@ func (l *cacheFirstLoader) cachedWorkspaceMsg(teamID, teamName string, paneResto
 		}
 		name := ch.Name
 		if ch.Type == "group_dm" {
-			name = slackfmt.FormatMPDMName(name, func(h string) string { return handleNames[h] })
+			// No self handle before auth.test: the provisional paint
+			// keeps the user in group DM names until the real list lands.
+			name = slackfmt.FormatMPDMName(name, "", func(h string) string { return handleNames[h] })
 		}
 		// DM rows cache no display name (it lives on the peer's user
 		// record, which the channel row doesn't reference); they join
@@ -121,7 +123,7 @@ func (l *cacheFirstLoader) cachedWorkspaceMsg(teamID, teamName string, paneResto
 		SidebarWidth:  l.cfg.ResolveWidth(teamID),
 		Channels:      items,
 		FinderItems:   finderItems,
-		LastChannelID: restoredChannelFor(paneRestore, teamID, visits),
+		LastChannelID: bootChannelFor(paneRestore, l.db, teamID, l.cfg.ResolveDefaultChannel(teamID), visits),
 	}, true
 }
 

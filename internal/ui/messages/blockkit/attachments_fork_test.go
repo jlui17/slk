@@ -256,6 +256,7 @@ func (f cachedFetcher) Prerendered(string, image.Point, imgpkg.Protocol) (imgpkg
 }
 func (f cachedFetcher) ConfigurePrerender(imgpkg.Protocol)            {}
 func (f cachedFetcher) ConfigurePrerenderKitty(*imgpkg.KittyRenderer) {}
+func (f cachedFetcher) InvalidatePrerender()                          {}
 
 func cardImageCtx(proto imgpkg.Protocol) Context {
 	ctx := makeCtx()

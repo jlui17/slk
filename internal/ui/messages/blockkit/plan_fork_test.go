@@ -357,10 +357,10 @@ func TestParsePlanKeepsDetailsOutputAndSources(t *testing.T) {
 	if task.Title != "Read the runbook" || task.Status != "complete" {
 		t.Errorf("task = %+v", task)
 	}
-	if got := RichTextToMrkdwn(task.Details); got != "checked <https://example.test/details|the details>" {
+	if got := RichTextToDrawnMrkdwn(task.Details); got != "checked <https://example.test/details|the details>" {
 		t.Errorf("Details = %q", got)
 	}
-	if got := RichTextToMrkdwn(task.Output); got != "found <https://example.test/output|the output>" {
+	if got := RichTextToDrawnMrkdwn(task.Output); got != "found <https://example.test/output|the output>" {
 		t.Errorf("Output = %q", got)
 	}
 	wantSources := []TaskCardSource{{URL: "https://example.test/source-a", Text: "Source A"}, {URL: "https://example.test/source-b", Text: "Source B"}}

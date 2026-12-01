@@ -180,10 +180,8 @@ func TestSectionStore_SectionForChannel_StarsClaimed(t *testing.T) {
 	}
 }
 
-// Slack's users.channelSections.list returns the stars section with an
-// empty channel_ids array. PopulateStars fills it from stars.list, the
-// authoritative source for starred channels. Without this call, a
-// bootstrapped stars section stays empty and includeInSidebar hides it.
+// The section-list endpoint leaves stars membership empty. PopulateStars fills
+// it with the conversation IDs supplied by client.userBoot.
 func TestSectionStore_PopulateStars_FillsEmptyStarsSection(t *testing.T) {
 	sections := []slk.SidebarSection{
 		{ID: "ST", Type: "stars", Name: "", Next: "U", LastUpdate: 1},
@@ -258,15 +256,8 @@ func TestSectionStore_PopulateStars_ReplacesPreviousStarList(t *testing.T) {
 	}
 }
 
-// TestBootstrap_PopulatesStars regresses a bug where the Starred header
-// disappeared after a WebSocket reconnect. Bootstrap atomically replaces
-// store state; channelSections.list returns the stars section with an
-// empty channel_ids array (built-in types aren't populated). Without
-// Bootstrap also fetching stars.list, a reconnect-triggered re-bootstrap
-// wiped the star list that PopulateStars had filled at startup and
-// includeInSidebar hid the header. Bootstrap now fetches stars.list
-// itself, so a single Bootstrap leaves stars populated — and any future
-// Bootstrap call site is automatically covered.
+// TestBootstrap_PopulatesStars guards against losing the Starred header after
+// reconnect: every section bootstrap also restores its boot-snapshot membership.
 func TestBootstrap_PopulatesStars(t *testing.T) {
 	c := &fakeSectionsClient{
 		sections: []slk.SidebarSection{
@@ -292,7 +283,7 @@ func TestBootstrap_PopulatesStars(t *testing.T) {
 	}
 }
 
-// TestBootstrap_StarsFetchErrorIsBestEffort verifies that a stars.list
+// TestBootstrap_StarsFetchErrorIsBestEffort verifies that a membership lookup
 // failure does not fail Bootstrap itself — sections still load and the
 // store becomes Ready; the stars section just stays hidden until the
 // next successful bootstrap.
@@ -305,7 +296,7 @@ func TestBootstrap_StarsFetchErrorIsBestEffort(t *testing.T) {
 	}
 	store := NewSectionStore()
 	if err := store.Bootstrap(context.Background(), c); err != nil {
-		t.Fatalf("Bootstrap should succeed despite stars.list error: %v", err)
+		t.Fatalf("Bootstrap should succeed despite starred lookup error: %v", err)
 	}
 	if !store.Ready() {
 		t.Fatalf("Ready=false; sections should still be loaded")
@@ -524,5 +515,68 @@ func TestSectionForChannel_HidesRedactedSections(t *testing.T) {
 	}
 	if id, ok := store.SectionForChannel("C_REDACTED"); ok {
 		t.Errorf("C_REDACTED → (%q, %v), want ('', false) for redacted section", id, ok)
+	}
+}
+
+// SetChannelStarred applies the star echo's delta: starring claims the
+// channel for the stars section - synthesizing one at the head of the
+// list when the workspace has none yet (Slack serves the section only
+// once non-empty, so a first star must not wait for the next
+// bootstrap) - and un-starring releases it back to no section.
+func TestSectionStore_SetChannelStarred(t *testing.T) {
+	sections := []slk.SidebarSection{
+		{ID: "U", Type: "standard", Name: "Mine", Next: "", LastUpdate: 1},
+	}
+	c := &fakeSectionsClient{sections: sections}
+	store := NewSectionStore()
+	if err := store.Bootstrap(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+
+	// First star: the stars section appears at the head, ahead of U.
+	store.SetChannelStarred("C1", true)
+	got := store.OrderedSections()
+	if len(got) != 2 || got[0].Type != "stars" || got[1].ID != "U" {
+		t.Fatalf("after first star: OrderedSections = %+v, want [stars, U]", got)
+	}
+	if id, ok := store.SectionForChannel("C1"); !ok || id != "stars" {
+		t.Fatalf("SectionForChannel(C1) = (%q,%v), want (stars,true)", id, ok)
+	}
+
+	// Second star joins the same section; a repeat is a no-op.
+	store.SetChannelStarred("D2", true)
+	store.SetChannelStarred("C1", true)
+	if ids := store.StarredConversationIDs(); len(ids) != 2 {
+		t.Fatalf("starred IDs = %v, want C1 and D2 once each", ids)
+	}
+
+	// Un-star: membership released, empty stars section hidden again.
+	store.SetChannelStarred("C1", false)
+	store.SetChannelStarred("D2", false)
+	if ids := store.StarredConversationIDs(); len(ids) != 0 {
+		t.Fatalf("starred IDs = %v, want empty", ids)
+	}
+	if _, ok := store.SectionForChannel("C1"); ok {
+		t.Fatal("SectionForChannel(C1) ok=true after un-star, want false")
+	}
+	got = store.OrderedSections()
+	if len(got) != 1 || got[0].ID != "U" {
+		t.Fatalf("after un-star: OrderedSections = %+v, want just [U]", got)
+	}
+
+	// Un-starring with no stars section is a no-op, not a synthesis.
+	store.SetChannelStarred("C9", false)
+	if got := store.OrderedSections(); len(got) != 1 {
+		t.Fatalf("un-star without a stars section: OrderedSections = %+v, want just [U]", got)
+	}
+}
+
+// SetChannelStarred is a no-op before Bootstrap: an unready store has
+// no list to splice a synthesized section into.
+func TestSectionStore_SetChannelStarred_UnreadyNoOp(t *testing.T) {
+	store := NewSectionStore()
+	store.SetChannelStarred("C1", true)
+	if got := store.OrderedSections(); got != nil {
+		t.Fatalf("unready OrderedSections = %+v, want nil", got)
 	}
 }

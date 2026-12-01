@@ -21,14 +21,17 @@ type ForwardResult struct {
 
 // MessageItem is one message as the TUI displays it.
 type MessageItem struct {
-	TS          string
-	UserName    string
-	UserID      string
-	Text        string
-	Timestamp   string // formatted display time (e.g. "3:04 PM")
-	DateStr     string // date string for grouping (e.g. "2026-04-23")
-	ThreadTS    string
-	ReplyCount  int
+	TS         string
+	UserName   string
+	UserID     string
+	Text       string
+	Timestamp  string // formatted display time (e.g. "3:04 PM")
+	DateStr    string // date string for grouping (e.g. "2026-04-23")
+	ThreadTS   string
+	ReplyCount int
+	// ReplyUsers are the thread's repliers (Slack's reply_users), drawn
+	// as small avatars on the channel pane's reply row.
+	ReplyUsers  []string
 	Reactions   []ReactionItem
 	Attachments []Attachment
 	IsEdited    bool
@@ -52,9 +55,15 @@ type MessageItem struct {
 	// read-marking target; Slack does not return it from history.
 	Ephemeral bool
 
-	// BotID is the Slack bot_id of the app that posted the message. Set for
-	// ephemerals; sent as service_id when one of their buttons is pressed.
+	// BotID is the Slack bot_id of the app that posted the message, empty
+	// for a person's message. Sent as service_id when one of its buttons
+	// is pressed.
 	BotID string
+
+	// HuddleRoom is the room object of a huddle_thread message (nil
+	// for every other message, and for a huddle message whose room was
+	// never captured).
+	HuddleRoom *HuddleRoom
 }
 
 // ApplyChange takes the content fields of c, a message_changed echo of
@@ -123,6 +132,9 @@ type ChannelFinderItem struct {
 	Type     string // channel, dm, group_dm, private, threads
 	Presence string // for DMs: active, away
 	Joined   bool   // true if the user is already a member; false for browseable public channels
+	// DMUserID is the peer's user ID for a one-to-one DM or app DM, empty
+	// for everything else. Hiding deactivated users matches on it.
+	DMUserID string
 	// LastVisited is the unix timestamp (seconds) of the user's most
 	// recent visit to this channel; 0 means never visited. Drives the
 	// recency-based sort used by filter(): empty-query order is by
@@ -168,6 +180,8 @@ const (
 	PresenceSetWFH      // custom status preset: "Working from home"
 	PresenceSetVacation // custom status preset: "On vacation"
 	PresenceClearStatus // clears the profile status text/emoji; leaves presence/DND alone
+	PresenceSetCustom   // opens the status dialog; the status itself goes through SetCustomStatus
+	PresenceSetRecent   // re-applies a recent status from Slack's list; goes through SetCustomStatus
 )
 
 // ThemeScope identifies whether a theme selection should be saved to
@@ -185,6 +199,11 @@ const (
 type ReadState struct {
 	LastReadTS string
 	HasUnread  bool
+	// LatestTS is the newest message timestamp the cache recorded for
+	// the conversation (channels.latest_synced_ts), or empty when none
+	// is known. DM ordering uses it before LastReadTS so a recent
+	// message outranks an older read mark.
+	LatestTS string
 	// MentionCount is the number of unread direct mentions: an explicit
 	// @user or an @here/@channel/@everyone broadcast. For DMs and group
 	// DMs (Slack's ims and mpims), client.counts is believed to report
@@ -308,4 +327,22 @@ type Theme struct {
 	Border      string `toml:"border"`
 
 	ThemeRoles // fork: theme_roles_fork.go
+}
+
+// RecentStatus is one entry of the user's recent statuses, as Slack's
+// own clients list them (users.customStatus.list). Emoji is ":name:" or
+// "". Created and Expire are Unix seconds; Expire is 0 when the status
+// never cleared.
+type RecentStatus struct {
+	Text, Emoji     string
+	Created, Expire int64
+}
+
+// Expiry is when this status clears if set again at now: the same
+// length as the first time, or 0 when it had none.
+func (r RecentStatus) Expiry(now time.Time) int64 {
+	if r.Created <= 0 || r.Expire <= r.Created {
+		return 0
+	}
+	return now.Unix() + r.Expire - r.Created
 }

@@ -1,46 +1,102 @@
 package messages
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
 )
 
 // The channel pane's targeted invalidations: each event re-renders only
-// the entries whose rows it changes, through markEntryStale (partial
+// the entries whose rows it changes, through markStale (partial
 // rebuild) or markRelayout (the entry list rebuilt around kept
-// entries). invalidate_oracle_fork_test.go holds every one of them to a
-// full rebuild, byte for byte.
+// entries). Upstream's stale.go has the name, status and emoji URL
+// cases; this file has the rest. invalidate_oracle_fork_test.go holds
+// every one of them to a full rebuild, byte for byte.
 
-// markUserStale marks the entries a change of userID's name changes:
-// the messages they wrote, and every message whose text, blocks or
-// attachments carry their ID (a mention).
-func (m *Model) markUserStale(userID string) {
-	for i := range m.messages {
-		if msg := &m.messages[i]; msg.UserID == userID || RefersTo(msg, userID) {
-			m.markMessageStale(msg.TS)
+// ShowsUser reports whether msg's rows draw userID's name: upstream's
+// messageShowsUser (author, huddle starter and participants, mentions in
+// the text it walks) widened by RefersTo, so a mention anywhere in a
+// block is caught too. Both panes use it to find the rows a name change
+// redraws.
+func ShowsUser(msg MessageItem, userID string) bool {
+	return messageShowsUser(msg, userID) || RefersTo(&msg, userID)
+}
+
+// walkForkBlock is walkBlocks for the block kinds the fork draws: the
+// text of each table cell and of each task's details, output and
+// sources. Titles are drawn as literal text, with no emoji image or
+// mention to resolve, so they are left out.
+func walkForkBlock(b blockkit.Block, fn func(string)) {
+	switch v := b.(type) {
+	case blockkit.TableBlock:
+		for _, row := range v.Rows {
+			for _, cell := range row {
+				if cell != "" {
+					fn(cell)
+				}
+			}
+		}
+	case blockkit.PlanBlock:
+		for _, t := range v.Tasks {
+			walkTaskCard(t, fn)
+		}
+	case blockkit.TaskCardBlock:
+		walkTaskCard(v, fn)
+	}
+}
+
+func walkTaskCard(t blockkit.TaskCardBlock, fn func(string)) {
+	for _, rt := range []blockkit.RichTextBlock{t.Details, t.Output} {
+		if s := blockkit.RichTextToDrawnMrkdwn(rt); s != "" {
+			fn(s)
+		}
+	}
+	for _, src := range t.Sources {
+		if src.Text != "" {
+			fn(src.Text)
 		}
 	}
 }
 
-// markAuthorStale marks the entries of the messages userID wrote, whose
-// headers carry their status.
-func (m *Model) markAuthorStale(userID string) {
-	for i := range m.messages {
-		if m.messages[i].UserID == userID {
-			m.markMessageStale(m.messages[i].TS)
-		}
+// seeName records that the rows are current with userID's name, and
+// with nothing else in the shared store: a name another writer put
+// there since the last SetUserNames still reaches the next one as a
+// change.
+func (m *Model) seeName(userID, name string) {
+	seen := maps.Clone(m.namesSeen)
+	if seen == nil {
+		seen = map[string]string{}
 	}
+	seen[userID] = name
+	m.namesSeen = seen
 }
 
-// markMessageStale is markEntryStale for a message that may have no ts,
+// markColdEmojiStale marks the entries that drew an emoji as a cold
+// reservation (EntryPayload.coldEmoji): a debounced batch of emoji
+// images landed, and only those entries can change.
+func (m *Model) markColdEmojiStale() bool {
+	marked := false
+	entries := m.list.Entries()
+	for i, p := range m.cache {
+		if p.coldEmoji {
+			m.markStale(entries[i].ID)
+			marked = true
+		}
+	}
+	return marked
+}
+
+// markMessageStale is markStale for a message that may have no ts,
 // whose entry cannot be found: the cache is dropped.
 func (m *Model) markMessageStale(ts string) {
 	if ts == "" {
-		m.dropCache()
+		m.dropCache("markMessageStale")
 		return
 	}
-	m.markEntryStale(ts)
+	m.markStale(ts)
 }
 
 // RefersTo reports whether userID appears in msg's text, blocks, legacy
@@ -124,12 +180,12 @@ func (m *Model) markChangedStale(msgs []MessageItem) {
 		old[m.messages[i].TS] = &m.messages[i]
 	}
 	if _, ok := old[""]; ok || slices.ContainsFunc(msgs, func(msg MessageItem) bool { return msg.TS == "" }) {
-		m.dropCache()
+		m.dropCache("SetMessages")
 		return
 	}
 	for i := range msgs {
 		if prev, ok := old[msgs[i].TS]; ok && !reflect.DeepEqual(*prev, msgs[i]) {
-			m.markEntryStale(msgs[i].TS)
+			m.markStale(msgs[i].TS)
 		}
 	}
 	m.markRelayout()

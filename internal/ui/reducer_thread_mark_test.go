@@ -28,6 +28,10 @@ func markCaptureOpenThread(t *testing.T) (*App, *[]string) {
 	a, calls := markCapture(t)
 	a.activeChannelID = "C9"
 	openThreadPanel(a, "C1", "100.0")
+	// Wide enough that the thread is drawn beside the channel: a mark
+	// for a thread not on screen is dropped (dropMarksForHiddenPanes),
+	// as openThreadOnScreen sizes upstream's fixtures.
+	a.width, a.height = 200, 30
 	return a, calls
 }
 

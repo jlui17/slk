@@ -153,6 +153,15 @@ func Place(ctx PlaceContext, url string, cells int) (string, func(io.Writer) err
 		}
 	}
 
+	// Sixel and plain terminals cannot draw kitty placeholders. Their
+	// prerender carries the half-block fallback, which is a real
+	// thumbnail the selector can put inline in a text row.
+	if r, ok := ctx.Fetcher.Prerendered(key, target, imgpkg.ProtoSixel); ok {
+		if len(r.Fallback) > 0 && r.Fallback[0] != "" {
+			return r.Fallback[0], nil, true
+		}
+	}
+
 	// Cold path: kick off an async fetch (deduplicated per-URL across
 	// all concurrent Place calls), return a cells-wide space
 	// reservation. Width math reports the same value (cells) for both
@@ -160,6 +169,25 @@ func Place(ctx PlaceContext, url string, cells int) (string, func(io.Writer) err
 	// layout.
 	spawnEmojiFetch(ctx, key, url, target)
 	return strings.Repeat(" ", cells), nil, true
+}
+
+// PlaceShortcode places the emoji a Slack shortcode names (no colons,
+// e.g. "orange_book", a workspace custom emoji, an alias, a skin-toned
+// name) as an image: URLForShortcode, then Place. It returns what Place
+// returns.
+//
+// ok is false when image mode is off, ctx has no fetcher, the name has
+// no URL, or Place declines (including a URL whose fetch failed
+// before), so the caller falls back to its glyph or text form.
+func PlaceShortcode(ctx PlaceContext, name string, customs map[string]string, cells int) (string, func(io.Writer) error, bool) {
+	if !ImageModeActive() || ctx.Fetcher == nil || name == "" {
+		return "", nil, false
+	}
+	url, ok := URLForShortcode(name, customs)
+	if !ok {
+		return "", nil, false
+	}
+	return Place(ctx, url, cells)
 }
 
 // spawnEmojiFetch starts (at most) one fetch goroutine per URL. On

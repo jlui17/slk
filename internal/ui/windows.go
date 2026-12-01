@@ -48,11 +48,16 @@ func (a *App) handleWindowChord(msg tea.KeyMsg) tea.Cmd {
 // subdivides. Windows are only drawn when the channel is in front, so
 // the rectangle is always the channel-in-front layout, even while a
 // stacked thread is in front. A scratch layout keeps the bands View
-// stored for mouse hit-testing intact.
+// stored for mouse hit-testing intact. In full screen the windows fill
+// the whole terminal whenever the channel is the pane shown.
 func (a *App) windowBounds() wintree.Rect {
 	var scratch panelLayout
-	frame := scratch.Compute(a.width, a.height, a.workspaceRail.Width(), a.sidebar.Width(),
-		a.sidebarVisible, a.threadVisible, false, false)
+	if a.fullscreen {
+		frame := scratch.ComputeFullscreen(a.width, a.height, PanelMessages, a.compact)
+		return wintree.Rect{X: 0, Y: 0, W: frame.MsgWidth + frame.MsgBorder, H: frame.ContentHeight}
+	}
+	frame := scratch.Compute(a.width, a.height, a.railWidth(), a.sidebar.Width(),
+		a.sidebarVisible, a.threadVisible, false, false, a.compact)
 	return wintree.Rect{X: 0, Y: 0, W: frame.MsgWidth + frame.MsgBorder, H: frame.ContentHeight}
 }
 
@@ -71,7 +76,7 @@ func (a *App) splitWindow(dir wintree.Dir) tea.Cmd {
 		return toastWithClear(a, "Not enough room", 2*time.Second)
 	}
 	m := a.newWindowModel(srcCh.Name)
-	m.SetChannel(srcCh.Name, a.presence.dmTopicFor(a, srcCh.ID))
+	a.presence.setChannelHeader(a, m, srcCh.Name, srcCh.ID)
 	m.SetChannelType(srcCh.Type)
 	if src != nil {
 		// Messages() exposes the source's internal slice; the seed
@@ -154,10 +159,34 @@ func (a *App) focusWindow(id wintree.LeafID) tea.Cmd {
 	if a.threadVisible {
 		a.CloseThread() // spec §7: thread follows focused window
 	}
-	if ch, ok := a.wins.Channel(id); ok && ch.ID != "" && ch.ID != a.activeChannelID {
-		return tea.Batch(a.retargetActiveChannel(ch.ID, ch.Name, ch.Type), a.pinsChannelOpened(false)) // fork: pinsbookmarks.go
+	ch, ok := a.wins.Channel(id)
+	if !ok || ch.ID == "" {
+		// A window with no conversation yet must not keep drawing the
+		// previous one's Home tab.
+		a.closeAppHome() // fork: apphome.go
+		return nil
 	}
-	return nil
+	if ch.ID == a.activeChannelID {
+		return nil
+	}
+	a.closeAppHome() // fork: apphome.go
+
+	// The cursor follows focus only when it was pointing at the channel
+	// being left; anywhere else, the user put it there on purpose.
+	cursorFollows := a.activeChannelID != "" && a.sidebar.SelectedID() == a.activeChannelID
+	cmd := a.retargetActiveChannel(ch.ID, ch.Name, ch.Type)
+	if cursorFollows {
+		a.sidebar.SelectByID(ch.ID)
+	}
+
+	cmd = tea.Batch(cmd, a.pinsChannelOpened(false)) // fork: pinsbookmarks.go
+
+	if ch.Type != "app" {
+		return cmd
+	}
+	// The focused window's conversation may publish a Home tab of its
+	// own; load it as a channel switch would.
+	return tea.Batch(cmd, a.appHomeChannelSelected(ChannelSelectedMsg{ID: ch.ID, Name: ch.Name, Type: ch.Type})) // fork: apphome.go
 }
 
 // setFocusedWindowChannel records the applied channel selection on

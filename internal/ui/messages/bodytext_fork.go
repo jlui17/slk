@@ -100,3 +100,15 @@ func bodyTextAffixesFor(st lipgloss.Style, italic bool) bodyTextAffixes {
 	c.byItalic[i] = a
 	return *a
 }
+
+// rowAffix is what a style draws before and after a one-row line.
+type rowAffix struct{ pre, suf string }
+
+// rowAffixOf splits st.Render(" ") around its space. For a style that
+// sets colours and no width, padding or margins, rendering a row is the
+// row between pre and suf.
+func rowAffixOf(st lipgloss.Style) rowAffix {
+	r := st.Render(" ")
+	i := strings.Index(r, " ")
+	return rowAffix{pre: r[:i], suf: r[i+1:]}
+}

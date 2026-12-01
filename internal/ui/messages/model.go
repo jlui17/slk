@@ -5,17 +5,20 @@ import (
 	"fmt"
 	goimage "image"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	bubblesansi "github.com/gammons/slk/internal/bubbles/ansi"
 	"github.com/gammons/slk/internal/bubbles/entrylist"
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
 	emojiutil "github.com/gammons/slk/internal/emoji"
 	imgpkg "github.com/gammons/slk/internal/image"
+	"github.com/gammons/slk/internal/slackurl"
 	"github.com/gammons/slk/internal/ui/imgrender"
 	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gammons/slk/internal/ui/peerstatus"
@@ -31,34 +34,49 @@ type (
 	Attachment   = core.Attachment
 	ThumbSpec    = core.ThumbSpec
 	ReactionItem = core.ReactionItem
+	HuddleRoom   = core.HuddleRoom
 )
 
 // AvatarFunc returns the rendered half-block avatar for a user ID, or empty string.
 type AvatarFunc func(userID string) string
+
+// SixelAvatarFunc returns a user's avatar as sixel bytes and the key
+// that identifies them to the painter, or ok false when there is none:
+// not on a sixel terminal, or not loaded yet. The pane still draws the
+// AvatarFunc avatar wherever the sixel one cannot be painted.
+type SixelAvatarFunc func(userID string) (key string, bytes []byte, ok bool)
 
 // EntryPayload is a content pane's payload for one entry of its list,
 // index-aligned with the list's entries: the parts the substrate does
 // not need. A nil cache of payloads means the render cache was discarded
 // and the next View rebuilds it. Both panes use it.
 type EntryPayload struct {
-	// ShortSrc is the selected row's content with the short timestamp,
-	// set only when the selected variant carries a long one;
-	// SelectedShort is built from it on demand (SelectedLines) and
-	// shown while a text selection exists, because the drag overlay
-	// splices the short-form plain text into the row by column.
+	// SelSrc is the content the selected row is built from. Selected
+	// (and SelectedShort, while a text selection exists) are built on
+	// demand by SelectedLines, because only the cursor row is drawn
+	// that way. ShortSrc is the short-timestamp form of SelSrc, set
+	// only when they differ: the drag overlay splices the short-form
+	// plain text into the row by column.
+	SelSrc        string
 	ShortSrc      string
 	SelectedShort []string
-	Lazy          LazySelected // fork: lazyselected_fork.go
+	selected      []string
+	selectedFocus bool
+	shortFocus    bool
 
 	// Flushes are per-frame kitty image uploads, invoked once per frame
 	// for visible entries. nil when the entry has no inline images.
 	Flushes []func(io.Writer) error
 
-	// sixelRows maps a row within the entry to the sixel image whose
-	// top-left cell is on it. View paints an image out-of-band when it
-	// is fully visible and substitutes its halfblock fallback otherwise.
-	// Only the channel pane fills it.
-	sixelRows map[int]sixelEntry
+	// SixelRows are the sixel images in this entry. Several can share a
+	// row (a message's images sit side by side), so this is not keyed
+	// by the row. PlaceSixel paints an image out-of-band when it is
+	// fully visible and substitutes its halfblock fallback otherwise.
+	// Both panes fill it from RenderedMessage.SixelRows.
+	SixelRows []SixelImage
+	// MentionsSelf is whether this message mentions the user, so its
+	// row (and the avatar gutter beside it) carries the mention tint.
+	MentionsSelf bool
 
 	// CodeBlockCopyLabels locates the copy label of each fenced block in
 	// the body, in Lines cells (the frame the reaction hits use).
@@ -76,8 +94,6 @@ type EntryPayload struct {
 	// change when an emoji image lands. Only the channel pane fills it.
 	coldEmoji bool
 
-	focused bool // fork: focus_fork.go
-
 	// Continuation records that the entry was drawn as the continuation
 	// of the message above it (grouping_fork.go).
 	Continuation bool
@@ -85,33 +101,66 @@ type EntryPayload struct {
 
 // SelectedLines returns the rows to draw for a cursor entry e: its
 // selected variant, or (while a text selection exists) the short-
-// timestamp variant built once from ShortSrc by build. Rows past the
-// short variant (the channel pane's spacer) are shared by every variant.
-func (p *EntryPayload) SelectedLines(e *entrylist.Entry, hasSelection bool, build func(src string) []string) []string {
-	selected := p.selectedRows(e) // fork: lazyselected_fork.go
-	if !hasSelection || p.ShortSrc == "" {
-		return selected
+// timestamp variant built once from ShortSrc by build. focused is part
+// of the memo, so a focus change repaints the cursor row in the new
+// colour without rebuilding the rest of the pane. Rows past the
+// message (the channel pane's spacer) are the unselected row's own
+// tail, shared by every variant.
+func (p *EntryPayload) SelectedLines(e *entrylist.Entry, hasSelection, focused bool, build func(src string) []string) []string {
+	short := hasSelection && p.ShortSrc != ""
+	src := p.SelSrc
+	if short {
+		src = p.ShortSrc
 	}
-	if p.SelectedShort == nil {
-		short := build(p.ShortSrc)
-		if len(short) > len(selected) {
-			return selected // unreachable: variants share a height
+	if src == "" {
+		if len(e.Selected) > 0 {
+			return e.Selected
 		}
-		p.SelectedShort = append(short, selected[len(short):]...)
+		return e.Lines
 	}
-	return p.SelectedShort
+	if short {
+		if p.SelectedShort != nil && p.shortFocus == focused {
+			return p.SelectedShort
+		}
+		p.SelectedShort = withTrail(build(src), e)
+		p.shortFocus = focused
+		return p.SelectedShort
+	}
+	if p.selected != nil && p.selectedFocus == focused {
+		return p.selected
+	}
+	p.selected = withTrail(build(src), e)
+	p.selectedFocus = focused
+	return p.selected
 }
 
-// sixelEntry holds the pre-computed sixel bytes for one inline image,
-// plus the halfblock fallback used when the image is only partially
-// visible (Phase 6 cannot emit a half-image with sixel).
-type sixelEntry struct {
+// withTrail appends the entry's trailing spacer rows (the channel
+// pane's blank line) so the selected variant stays the same height as
+// Lines. The spacer is not restyled.
+func withTrail(rows []string, e *entrylist.Entry) []string {
+	if e == nil || e.Trail <= 0 || len(rows) >= len(e.Lines) || len(e.Lines) < e.Trail {
+		return rows
+	}
+	tail := e.Lines[len(e.Lines)-e.Trail:]
+	out := make([]string, 0, len(rows)+len(tail))
+	out = append(out, rows...)
+	return append(out, tail...)
+}
+
+// SixelImage holds the pre-computed sixel bytes for one inline image
+// (or avatar), plus the halfblock fallback used when the image is only
+// partially visible (sixel cannot emit a half-image). RenderMessage
+// fills it; a pane carries it opaque in EntryPayload and hands it to
+// PlaceSixel.
+type SixelImage struct {
 	key      string // stable image cache key; empty -> payload-hash identity
 	bytes    []byte
 	fallback []string // halfblock-equivalent text for partial-visibility frames
 	height   int      // image height in rows
 	width    int      // image width in cells; the erase footprint
+	row      int      // entry row of the image's top-left cell
 	col      int      // display column within the entry's rows where the image starts
+	margin   bool     // avatar: the cell right of and below the image is blank gutter
 }
 
 // OpenImagePreviewMsg requests opening the full-screen preview overlay
@@ -126,6 +175,15 @@ type OpenImagePreviewMsg struct {
 }
 
 type Model struct {
+	// hide drops a suppressed author's messages as they arrive (SetHide).
+	hide func(MessageItem) bool
+	// hiddenOldest is the oldest TS among hidden messages older than
+	// the buffer, so OldestTS (the older-history cursor) moves past a
+	// page that was all hidden instead of fetching it forever.
+	hiddenOldest string
+	// hiddenNewest is the newest TS among hidden messages, so NewestTS
+	// covers the range the pane has loaded.
+	hiddenNewest string
 	// sixelPaints is the placement set produced by the last View, consumed
 	// by the App's out-of-band painter. See imgpkg.SixelPaint.
 	sixelPaints []imgpkg.SixelPaint
@@ -134,14 +192,25 @@ type Model struct {
 	selected     int
 	channelName  string
 	channelTopic string
-	channelType  string // "channel", "private", "dm", "group_dm" -- drives header glyph
-	loading      bool
-	spinnerFrame int                          // braille-spinner frame index for "Loading messages..." animation
-	avatarFn     AvatarFunc                   // optional: returns half-block avatar for a userID
-	userNames    *usernames.Store             // user ID -> display name for mention resolution
-	userStatuses map[string]peerstatus.Status // user ID -> custom status shown after author names
-	channelNames map[string]string            // channel ID -> name for bare <#CID> resolution
-	userGroups   map[string]string            // usergroup ID -> handle for bare subteam resolution
+	// dmTopic is the DM peer status channelTopic was built from
+	// (SetDMTopic), so the header can draw its emoji as images. Its
+	// zero value means channelTopic is plain text.
+	dmTopic       dmTopic
+	channelType   string // "channel", "private", "dm", "group_dm" -- drives header glyph
+	loading       bool
+	spinnerFrame  int                          // braille-spinner frame index for "Loading messages..." animation
+	avatarFn      AvatarFunc                   // optional: returns half-block avatar for a userID
+	sixelAvatarFn SixelAvatarFunc              // optional: the avatar as sixel, on a sixel terminal
+	replyAvatarFn AvatarFunc                   // optional: small avatar for the reply row
+	userNames     *usernames.Store             // user ID -> display name for mention resolution
+	userStatuses  map[string]peerstatus.Status // user ID -> custom status shown after author names
+	channelNames  map[string]string            // channel ID -> name for bare <#CID> resolution
+	userGroups    map[string]string            // usergroup ID -> handle for bare subteam resolution
+
+	// namesSeen is the userNames map the rendered rows are current with:
+	// the store is shared, so SetUserNames diffs against this to find
+	// the names that changed (fork: invalidate_fork.go).
+	namesSeen map[string]string
 
 	workspaceDomain string // fork: profilelink_fork.go
 
@@ -152,10 +221,12 @@ type Model struct {
 	// Render cache -- invalidated when messages or width change.
 	// Each entry holds pre-bordered variants so selection movement does not
 	// re-invoke lipgloss per keypress.
-	cache          []EntryPayload
-	cacheWidth     int
-	cacheMsgLen    int
-	cacheFocused   bool   // m.focused when the cache was last fully built
+	cache       []EntryPayload
+	cacheWidth  int
+	cacheMsgLen int
+	// dropReason names the last dropCache caller, so a cache-nil rebuild
+	// in the perf log says why the cache was discarded.
+	dropReason     string
 	cacheSpacer    string // pre-rendered blank spacer line (1 row, full width, themed background)
 	cacheMoreBelow string // pre-rendered "-- more below --" line
 
@@ -177,9 +248,15 @@ type Model struct {
 	chromeWidth       int
 	chromeChannel     string
 	chromeTopic       string
+	chromeDMTopic     dmTopic
 	chromeChannelType string
 	headerRows        [headerSlots]func(width int) string // fork: apphome_fork.go
 	chromeCacheValid  bool
+	// channelStarred is the active channel's star state, drawn as the
+	// glyph at the header line's right end and clickable to toggle
+	// (star-conversations design §Mouse). Pushed by the App whenever
+	// the active channel or its star changes.
+	channelStarred bool
 
 	nav ReactionNav
 
@@ -187,6 +264,9 @@ type Model struct {
 	// set ReactionItem.HasReacted only for the current user's own
 	// reactions (not other users'). Empty until SetCurrentUser is called.
 	currentUserID string
+	// selfGroups are the usergroup IDs the current user belongs to; a
+	// mention of one highlights the message like a direct mention.
+	selfGroups map[string]bool
 
 	lastReadTS string
 
@@ -244,11 +324,28 @@ type Model struct {
 	// SetFocused must invalidate the cache.
 	focused bool
 
+	// hideCursor drops the selected-row tint and bar from what View
+	// draws. The cursor index is untouched, so clearing the flag paints
+	// the same message again. Insert mode sets it.
+	hideCursor bool
+
+	// lastYOffset and scrollDirty detect an actual scroll between
+	// renders. Sixel pixels move with the terminal text, so the App
+	// must force one full erase/repaint after a scroll; comparing line
+	// shifts instead also fires on unrelated animations.
+	lastYOffset int
+	scrollDirty bool
+
 	// coloredUsernames enables deterministic per-user coloring of the
 	// username in each message row. Set from config via
 	// SetColoredUsernames; invalidates the render cache so existing rows
 	// pick up the new coloring.
 	coloredUsernames bool
+
+	// Compresses the vertical space as much as possible: remove avatars,
+	// put the username on the same line as the message, remove vertical
+	// separation between messages.
+	compact bool
 }
 
 // SetFocused records whether the messages pane currently holds user focus
@@ -289,47 +386,51 @@ func (m *Model) SetFocused(focused bool) {
 		focused, len(m.messages))
 }
 
-// HandleEmojiImageReady is invoked by the host (App.Update) when an
-// emoji.EmojiImageReadyMsg lands (debounced: url is "" for a batch).
-// An entry can change only if one of its emoji was drawn as a cold
-// reservation (EntryPayload.coldEmoji): a warm emoji is already the
-// image, and an entry without image emoji has nothing to swap. Those
-// entries are marked stale and re-rendered by partialRebuild; every
-// other entry is kept.
-func (m *Model) HandleEmojiImageReady(url string) {
-	var marked int
-	entries := m.list.Entries()
-	for i, p := range m.cache {
-		if p.coldEmoji {
-			m.markEntryStale(entries[i].ID)
-			marked++
-		}
+// SetCursorHighlight shows or hides the selected-row tint and bar.
+// Hiding does not move the cursor. A change bumps Version so the
+// App's pane cache does not keep the previous frame.
+func (m *Model) SetCursorHighlight(on bool) {
+	hide := !on
+	if m.hideCursor == hide {
+		return
 	}
-	debuglog.ImgFetch("messages.HandleEmojiImageReady: url=%s cold_entries=%d", url, marked)
+	m.hideCursor = hide
 	m.dirty()
 }
 
-// markEntryStale has the next View re-render the entry of the message
-// with ts (partialRebuild), keeping every other entry. With no cache
-// there is nothing to mark: the next View builds it whole.
-//
-// Every entry's selected rows carry the focus colours of the build
-// that rendered it, and SetFocused re-renders only the selected one.
-// While the focus differs from the last full build's, the cache is
-// dropped instead, as it was before entries were marked one by one:
-// otherwise a selection moved later would draw the old colours.
-func (m *Model) markEntryStale(ts string) {
+// TakeScrollDirty reports whether the pane scrolled since the last call
+// and clears the flag. The App uses it to force one sixel repaint.
+func (m *Model) TakeScrollDirty() bool {
+	d := m.scrollDirty
+	m.scrollDirty = false
+	return d
+}
+
+// HandleEmojiImageReady is invoked by the host (App.Update) when an
+// emoji image fetch lands. Only messages that draw that URL are
+// rebuilt; an emoji that belongs to another surface (the sidebar, the
+// picker, a different channel) must not drop this pane's cache. An
+// empty URL is a debounced batch: the entries that drew an emoji as a
+// cold reservation are rebuilt (fork: markColdEmojiStale). A DM header
+// may show the emoji as its topic, so that chrome is always dropped.
+func (m *Model) HandleEmojiImageReady(url string) {
+	debuglog.ImgFetch("messages.HandleEmojiImageReady: url=%s", url)
+	m.dropDMTopicChrome()
 	if m.cache == nil {
+		m.dirty()
 		return
 	}
-	if m.focused != m.cacheFocused {
-		m.dropCache()
-		return
+	var marked bool
+	if url == "" {
+		marked = m.markColdEmojiStale() // fork: invalidate_fork.go
+	} else {
+		marked = m.markWhere("HandleEmojiImageReady", func(msg MessageItem) bool {
+			return messageUsesEmojiURL(msg, m.userStatuses, m.emojiCtx.Customs, url)
+		})
 	}
-	if m.staleEntries == nil {
-		m.staleEntries = make(map[string]struct{})
+	if marked || m.dmTopic != (dmTopic{}) {
+		m.dirty()
 	}
-	m.staleEntries[ts] = struct{}{}
 }
 
 // HandleImageReady is invoked by the host (App.Update) when an
@@ -365,7 +466,7 @@ func (m *Model) HandleImageReady(channel, ts, key string) {
 		// back to the wholesale invalidation that the new fast path
 		// is meant to avoid. Used by tests that drive transitions
 		// synchronously without a real fetch key.
-		m.dropCache()
+		m.dropCache("HandleImageReady")
 		if m.imgRenderer != nil {
 			m.imgRenderer.ResetFailed()
 		}
@@ -385,7 +486,7 @@ func (m *Model) HandleImageReady(channel, ts, key string) {
 	} else {
 		// No TS to target (or no cache to mutate): fall back to a
 		// full rebuild on the next View().
-		m.dropCache()
+		m.dropCache("HandleImageReady")
 	}
 	m.dirty()
 }
@@ -422,7 +523,9 @@ func (m *Model) HandleAvatarReady(userID string) {
 	}
 	var marked bool
 	for _, msg := range m.messages {
-		if msg.UserID != userID {
+		// A huddle with replies is drawn as its starter's message, so the
+		// starter's avatar is the one it asks for, not the stored author's.
+		if msg.UserID != userID && !slices.Contains(msg.ReplyUsers, userID) && !(msg.Subtype == core.SubtypeHuddleThread && HuddleStarter(msg) == userID) {
 			continue
 		}
 		if m.staleEntries == nil {
@@ -477,7 +580,7 @@ func (m *Model) Version() int64 { return m.version + m.list.Version() }
 func MessageTextSource(msg MessageItem) string {
 	for _, b := range msg.Blocks {
 		if rt, ok := b.(blockkit.RichTextBlock); ok {
-			if reconstructed := blockkit.RichTextToMrkdwn(rt); reconstructed != "" {
+			if reconstructed := blockkit.RichTextToDrawnMrkdwn(rt); reconstructed != "" {
 				return reconstructed
 			}
 		}
@@ -485,14 +588,73 @@ func MessageTextSource(msg MessageItem) string {
 	return msg.Text
 }
 
+// MessageCopyText is MessageTextSource with one more fallback: a
+// forwarded message carries its shared content in a legacy
+// attachment, with an empty top-level Text and no rich_text block --
+// exactly what renderMessagePlain's LegacyAttachments branch draws on
+// screen. Callers that report a message's text to the user (copy,
+// export, link extraction) need this fallback so a forwarded message
+// isn't reported as textless; the render path doesn't, since it
+// renders LegacyAttachments itself, separately from the body row.
+//
+// Multiple attachments (e.g. forwarding several messages at once, or a
+// forward alongside an unrelated link unfurl) return the first one
+// with any extractable text -- there's no field distinguishing "the
+// forward" from "an unfurl" to prefer one over the other, and no
+// signal for what "combine them" should even mean here.
+//
+// A forward sent with a comment has both: the comment is the top-level
+// text and the shared message an attachment whose FromURL is a Slack
+// permalink (the same test MessageLinks uses). The shared text is then
+// appended after the comment; ordinary link unfurls are never appended
+// to typed text.
+func MessageCopyText(msg MessageItem) string {
+	if text := MessageTextSource(msg); text != "" {
+		for _, la := range msg.LegacyAttachments {
+			if _, ok := slackurl.Parse(la.FromURL); !ok {
+				continue
+			}
+			if shared := legacyAttachmentText(la); shared != "" {
+				text += "\n\n" + shared
+			}
+		}
+		return text
+	}
+	for _, la := range msg.LegacyAttachments {
+		if text := legacyAttachmentText(la); text != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+// legacyAttachmentText extracts the best available text from one
+// legacy attachment: Text (the classic shape -- a forwarded message),
+// then a rich_text block (Slack's newer link-unfurl shape, where
+// Title/Text/Fields are empty and the content lives in Blocks; see
+// LegacyAttachment's doc comment), then Title as a last resort.
+func legacyAttachmentText(la blockkit.LegacyAttachment) string {
+	if la.Text != "" {
+		return la.Text
+	}
+	for _, b := range la.Blocks {
+		if rt, ok := b.(blockkit.RichTextBlock); ok {
+			if reconstructed := blockkit.RichTextToDrawnMrkdwn(rt); reconstructed != "" {
+				return reconstructed
+			}
+		}
+	}
+	return la.Title
+}
+
 // BlocksCarryBody reports whether msg's blocks already render its body,
 // in which case the host adds no row for msg.Text. A non-empty rich_text
 // block is the exception: it renders through MessageTextSource and must
 // retain the host body row. This decision affects rendering only;
-// copying still uses msg.Text.
+// copying uses MessageCopyText.
 func BlocksCarryBody(msg MessageItem) bool {
 	for _, b := range msg.Blocks {
-		if rt, ok := b.(blockkit.RichTextBlock); ok && blockkit.RichTextToMrkdwn(rt) != "" {
+		if rt, ok := b.(blockkit.RichTextBlock); ok && blockkit.RichTextToDrawnMrkdwn(rt) != "" {
 			return false
 		}
 	}
@@ -504,10 +666,31 @@ func (m *Model) dirty() { m.version++ }
 
 // dropCache discards the render cache; the next View rebuilds it. Until
 // then the entries on screen are no longer current, so clicks and
-// selections find none (the scroll extent is kept).
-func (m *Model) dropCache() {
+// selections find none (the scroll extent is kept). reason is the
+// caller, recorded for the perf log (messages.dropCache / buildCache's
+// cache-nil line). The first reason wins until that rebuild runs.
+func (m *Model) dropCache(reason string) {
+	had := m.cache != nil
 	m.cache = nil
 	m.list.KeepLookups(0)
+	if m.dropReason == "" {
+		m.dropReason = reason
+	}
+	if had {
+		debuglog.Perf("messages.dropCache reason=%s msgs=%d", reason, len(m.messages))
+	}
+}
+
+// markStale queues one message for partialRebuild. A nil cache has
+// nothing to patch; the next full build reads the current message.
+func (m *Model) markStale(ts string) {
+	if ts == "" || m.cache == nil {
+		return
+	}
+	if m.staleEntries == nil {
+		m.staleEntries = make(map[string]struct{})
+	}
+	m.staleEntries[ts] = struct{}{}
 }
 
 // markRelayout has the next View rebuild the entry list after messages
@@ -552,7 +735,7 @@ func New(msgs []MessageItem, channelName string) *Model {
 // InvalidateCache forces the render cache to be rebuilt on next View().
 // Call this after theme changes or style updates.
 func (m *Model) InvalidateCache() {
-	m.dropCache()
+	m.dropCache("InvalidateCache")
 	m.chromeCacheValid = false
 	m.dirty()
 }
@@ -568,19 +751,126 @@ func (m *Model) SetChannel(name, topic string) {
 			m.imgRenderer.ResetFailed()
 		}
 	}
+	if m.dmTopic != (dmTopic{}) {
+		m.dmTopic = dmTopic{}
+		m.chromeCacheValid = false
+		m.dirty()
+	}
 	m.channelName = name
 	m.channelTopic = topic
+}
+
+// SetChannelStarred records the active channel's star state for the
+// header glyph (filled when starred, hollow when not) and redraws the
+// chrome when it flips.
+func (m *Model) SetChannelStarred(starred bool) {
+	if m.channelStarred == starred {
+		return
+	}
+	m.channelStarred = starred
+	m.chromeCacheValid = false
+	m.dirty()
+}
+
+// HitTestHeaderStar reports whether pane-local (px, py) is the header's
+// star glyph: the first chrome line, at the glyph's column (with its
+// padding cell, so a click on the glyph's right edge still counts).
+// The upper bound matters for split windows: a click on ANOTHER
+// window's header translates to a px past this chrome's width, and
+// without it that click would toggle this window's star. The caller
+// owns what a hit does (toggle the star).
+func (m *Model) HitTestHeaderStar(px, py int) bool {
+	return py == 0 && m.chromeWidth >= 2 && px >= m.chromeWidth-2 && px < m.chromeWidth
 }
 
 // SetChannelTopic replaces the header's second line without changing
 // the channel. A DM uses it for the peer's status and DND.
 func (m *Model) SetChannelTopic(topic string) {
-	if m.channelTopic == topic {
+	if m.channelTopic == topic && m.dmTopic == (dmTopic{}) {
 		return
 	}
 	m.channelTopic = topic
+	m.dmTopic = dmTopic{}
 	m.chromeCacheValid = false
 	m.dirty()
+}
+
+// dmTopic is a DM header's topic source: the peer's status and the
+// time and layout its Summary was taken with.
+type dmTopic struct {
+	status peerstatus.Status
+	now    time.Time
+	layout string
+}
+
+// SetDMTopic sets the header's second line to the DM peer's status,
+// st.Summary(now, layout), as SetChannelTopic would. It also keeps st,
+// so in image mode the header draws its huddle and status emoji as
+// images (custom emoji included). SetChannel and SetChannelTopic drop
+// it.
+func (m *Model) SetDMTopic(st peerstatus.Status, now time.Time, layout string) {
+	topic := st.Summary(now, layout)
+	dt := dmTopic{status: st, now: now, layout: layout}
+	if m.channelTopic == topic && m.dmTopic == dt {
+		return
+	}
+	m.channelTopic = topic
+	m.dmTopic = dt
+	m.chromeCacheValid = false
+	m.dirty()
+}
+
+// topicWithImages is the DM header topic with its huddle and status
+// emoji drawn as images, and the uploads they need. ok is false when
+// there is no DM status or none of its emoji could be placed: the
+// caller then draws channelTopic.
+//
+// The topic holds a stand-in for each image (see imageSlot), and
+// images holds what replaces them, in order, once the topic is wrapped.
+//
+// Each placement ends by resetting the foreground ("\x1b[39m"), and
+// the status text after it is drawn in the topic's styles.Timestamp,
+// so its foreground is re-asserted after every placement.
+func (m *Model) topicWithImages() (topic string, images []string, flushes []func(io.Writer) error, ok bool) {
+	if m.dmTopic == (dmTopic{}) || m.channelTopic == "" {
+		return "", nil, nil, false
+	}
+	restore := bubblesansi.ForegroundSGR(styles.Timestamp.GetForeground())
+	slot := imageSlot(m.emojiCtx.ImageCells())
+	topic = m.dmTopic.status.SummaryWith(m.dmTopic.now, m.dmTopic.layout, func(shortcode, glyph string) string {
+		p, flush, ok := m.emojiCtx.PlaceShortcode(shortcode)
+		if !ok {
+			return glyph
+		}
+		images = append(images, p+restore)
+		if flush != nil {
+			flushes = append(flushes, flush)
+		}
+		return slot
+	})
+	if len(images) == 0 {
+		return "", nil, nil, false
+	}
+	return topic, images, flushes, true
+}
+
+// imageSlot stands in for an emoji image `cells` wide while text around
+// it wraps. A cold image is blank cells, which WordWrap would fold into
+// the spaces around it (and the line would move when the image lands);
+// the stand-in is one word as wide as the image. Its rune is from the
+// same private plane as the kitty placeholder, so measures like it, and
+// is not one Slack text carries.
+func imageSlot(cells int) string {
+	return strings.Repeat("\U0010EEED", cells)
+}
+
+// fillImageSlots replaces each imageSlot in s with the next of images.
+func fillImageSlots(s string, cells int, images []string) string {
+	slot := imageSlot(cells)
+	for _, img := range images {
+		s = strings.Replace(s, slot, img, 1)
+	}
+	return s
 }
 
 // SetChannelType sets the channel type used to pick the header glyph
@@ -632,6 +922,7 @@ func (m *Model) SetMessages(msgs []MessageItem) {
 		debuglog.Cache("messages.Model.SetMessages: channel=%q before=[%s] after=[%s]",
 			m.channelName, oldSummary, newSummary)
 	}
+	msgs, m.hiddenOldest, m.hiddenNewest = Visible(m.hide, msgs)
 	m.markChangedStale(msgs) // fork: invalidate_fork.go
 	m.messages = msgs
 	m.ClearSelection()
@@ -650,6 +941,10 @@ func (m *Model) SetMessages(msgs []MessageItem) {
 }
 
 func (m *Model) AppendMessage(msg MessageItem) {
+	if m.hide != nil && m.hide(msg) {
+		m.keepNewerHidden(msg.TS)
+		return
+	}
 	// Idempotent on TS. Self-sent messages take an optimistic path
 	// (MessageSentMsg from the chat.postMessage HTTP response) AND
 	// arrive again as a WebSocket echo (NewMessageMsg). The order of
@@ -666,7 +961,7 @@ func (m *Model) AppendMessage(msg MessageItem) {
 		}
 	}
 	m.messages = append(m.messages, msg)
-	m.markRelayout()
+	m.markRelayout() // fork: only the new entry is rendered
 	m.dirty()
 
 	// Always scroll to the newest message. Advancing `selected` to the
@@ -754,8 +1049,8 @@ func (m *Model) UpsertSelfSent(msg MessageItem) {
 		for i := len(m.messages) - 1; i >= 0; i-- {
 			if m.messages[i].TS == msg.TS {
 				m.messages[i] = msg
-				m.markEntryStale(msg.TS) // fork
-				m.markRelayout()         // fork
+				m.markStale(msg.TS) // fork
+				m.markRelayout()    // fork
 				m.dirty()
 				// Force the next View() to re-snap yOffset to the
 				// updated selected entry's range, even when m.selected
@@ -828,6 +1123,19 @@ func (m *Model) ChromeHeight() int {
 	return m.chromeHeight
 }
 
+// ChromeWidth is the inner width the chrome was last rendered at (the
+// pane's content width, inside the borders). Set during View(); the
+// mouse handler uses it with HitTestHeaderStar to place the star
+// glyph's column.
+func (m *Model) ChromeWidth() int {
+	return m.chromeWidth
+}
+
+// HeaderStarred reports the star state the header glyph last drew.
+func (m *Model) HeaderStarred() bool {
+	return m.channelStarred
+}
+
 // HitRect is a public, immutable snapshot of one inline-image hit
 // rect, used exclusively by tests in other packages (the app-level
 // mouse-click integration test) that need to query the post-View()
@@ -847,9 +1155,16 @@ type HitRect struct {
 // must use HitTest. Returns a freshly-allocated slice so callers
 // cannot mutate the internal cache.
 func (m *Model) LastHitsForTest() []HitRect {
+	return m.LastHitsForKindForTest(entrylist.HitImage)
+}
+
+// LastHitsForKindForTest is LastHitsForTest for one hit kind; Key
+// carries the URL for links and the file's URL for file lines.
+// Test-only; production code must use HitTest.
+func (m *Model) LastHitsForKindForTest(kind entrylist.HitKind) []HitRect {
 	out := []HitRect{}
 	for _, h := range m.list.Hits() {
-		if h.Kind != entrylist.HitImage {
+		if h.Kind != kind {
 			continue
 		}
 		out = append(out, HitRect{
@@ -921,7 +1236,7 @@ func (m *Model) GoToBottom() {
 }
 
 func (m *Model) AtTop() bool {
-	return m.selected == 0 && len(m.messages) > 0
+	return (m.selected == 0 && len(m.messages) > 0) || m.onlyHidden()
 }
 
 // ViewportAtTop reports whether the viewport is scrolled to the very top of
@@ -929,7 +1244,7 @@ func (m *Model) AtTop() bool {
 // on a wheel-up / PageUp gesture that scrolls the viewport without moving
 // selection (selection-based backfill goes through AtTop()).
 func (m *Model) ViewportAtTop() bool {
-	return m.list.YOffset() == 0 && len(m.messages) > 0
+	return (m.list.YOffset() == 0 && len(m.messages) > 0) || m.onlyHidden()
 }
 
 // YOffset returns the current viewport scroll offset (first visible line
@@ -963,6 +1278,12 @@ func (m *Model) PrependMessages(msgs []MessageItem) {
 			return
 		}
 		msgs = kept
+	}
+	msgs, hiddenOldest, hiddenNewest := Visible(m.hide, msgs)
+	m.keepOlderHidden(hiddenOldest)
+	m.keepNewerHidden(hiddenNewest)
+	if len(msgs) == 0 {
+		return
 	}
 	count := len(msgs)
 	if debuglog.Enabled() {
@@ -1037,12 +1358,13 @@ func (m *Model) ClampReactionNav() {
 	m.dirty()
 }
 
-// IncrementReplyCount finds a message by TS and increments its ReplyCount.
+// IncrementReplyCount finds a message by TS, increments its ReplyCount and
+// adds userID to its ReplyUsers.
 // Idempotent on (parentTS, replyTS): the optimistic ThreadReplySentMsg path
 // and the WS echo NewMessageMsg path can both fire for the same reply --
 // pass the reply's own TS to dedup. An empty replyTS skips dedup (legacy
 // callers that don't yet pass it).
-func (m *Model) IncrementReplyCount(parentTS, replyTS string) {
+func (m *Model) IncrementReplyCount(parentTS, replyTS, userID string) {
 	if replyTS != "" {
 		if m.countedReplies == nil {
 			m.countedReplies = make(map[string]map[string]struct{})
@@ -1064,7 +1386,10 @@ func (m *Model) IncrementReplyCount(parentTS, replyTS string) {
 			// the bottom of the pane under the fold.
 			m.list.HoldBottom()
 			m.messages[i].ReplyCount++
-			m.markEntryStale(parentTS)
+			if userID != "" && !slices.Contains(msg.ReplyUsers, userID) {
+				m.messages[i].ReplyUsers = append(slices.Clip(msg.ReplyUsers), userID)
+			}
+			m.markStale(parentTS) // fork: only its entry
 			m.dirty()
 			return
 		}
@@ -1082,7 +1407,22 @@ func (m *Model) UpdateMessageInPlace(item MessageItem) bool {
 		if msg.TS == item.TS {
 			m.list.HoldBottom()
 			m.messages[i].ApplyChange(item)
-			m.markEntryStale(item.TS)
+			m.markStale(item.TS) // fork: only its entry
+			m.dirty()
+			return true
+		}
+	}
+	return false
+}
+
+// SetHuddleRoom replaces the huddle room of the message with the given
+// TS (a message_changed that carries a newer room, e.g. the huddle
+// ended). The room is treated as immutable. Returns true if found.
+func (m *Model) SetHuddleRoom(ts string, room *HuddleRoom) bool {
+	for i, msg := range m.messages {
+		if msg.TS == ts {
+			m.messages[i].HuddleRoom = room
+			m.dropCache("SetHuddleRoom")
 			m.dirty()
 			return true
 		}
@@ -1128,7 +1468,7 @@ func (m *Model) UpdateReaction(messageTS, emojiName, userID string, remove bool)
 			// reacted-to message anchored to the bottom of the pane.
 			m.list.HoldBottom()
 			ApplyReaction(&m.messages[i], emojiName, userID, m.currentUserID, remove)
-			m.markEntryStale(messageTS)
+			m.markStale(messageTS) // fork: only its entry
 			m.dirty()
 			if m.nav.Active {
 				m.ClampReactionNav()
@@ -1164,6 +1504,21 @@ func (m *Model) SetAvatarFunc(fn AvatarFunc) {
 	m.avatarFn = fn
 }
 
+// SetSixelAvatarFunc draws avatars as sixel images where fn has one;
+// nil keeps them half-block. The half-block avatar stays the fallback.
+func (m *Model) SetSixelAvatarFunc(fn SixelAvatarFunc) {
+	m.sixelAvatarFn = fn
+	m.dropCache("SetSixelAvatarFunc")
+}
+
+// SetReplyAvatarFunc switches the reply row to Slack's look (repliers'
+// avatars, then "N replies"); nil keeps "[N replies ->]".
+func (m *Model) SetReplyAvatarFunc(fn AvatarFunc) {
+	m.replyAvatarFn = fn
+	m.dropCache("SetReplyAvatarFunc")
+	m.dirty()
+}
+
 // ResolveUserName returns the display name for a user ID, or empty string if unknown.
 func (m *Model) ResolveUserName(userID string) string {
 	name, _ := m.userNames.Get(userID)
@@ -1171,11 +1526,36 @@ func (m *Model) ResolveUserName(userID string) string {
 }
 
 // SetUserNames sets the user-name store used to resolve @mentions.
+// The same names again (user-external flags republish them) do not
+// rebuild. A few changed ids re-render the messages that show them; a
+// wholesale replacement rebuilds the pane. The store is shared and
+// written in place, so the change is taken against namesSeen, the
+// names the rows were last brought up to date with.
 func (m *Model) SetUserNames(names *usernames.Store) {
+	next := names.Current()
 	m.userNames = names
-	// Drop the cache so mentions re-render with the new names.
-	m.dropCache()
+	if m.namesSeen != nil && maps.Equal(m.namesSeen, next) {
+		return
+	}
+	changed := changedStringKeys(m.namesSeen, next)
+	m.namesSeen = next
+	// Always bump Version. The draft preview reads this map and is not a
+	// message row, so a name nobody in the channel has posted still has
+	// to redraw. The message cache itself is only rebuilt for rows that
+	// show one of the changed ids.
 	m.dirty()
+	if m.cache == nil || len(changed) > partialNameLimit {
+		m.dropCache("SetUserNames")
+		return
+	}
+	m.markWhere("SetUserNames", func(msg MessageItem) bool {
+		for _, id := range changed {
+			if ShowsUser(msg, id) { // fork: invalidate_fork.go
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // SetColoredUsernames enables or disables deterministic per-user coloring
@@ -1183,14 +1563,37 @@ func (m *Model) SetUserNames(names *usernames.Store) {
 // with the new coloring.
 func (m *Model) SetColoredUsernames(enabled bool) {
 	m.coloredUsernames = enabled
-	m.dropCache()
+	m.dropCache("SetColoredUsernames")
+	m.dirty()
+}
+
+// SetCompact enables or disables the compact message view.
+func (m *Model) SetCompact(enabled bool) {
+	m.compact = enabled
+	m.dropCache("SetCompact")
 	m.dirty()
 }
 
 // SetCurrentUser records the authenticated user ID so UpdateReaction can
 // flag the current user's own reactions (HasReacted) correctly.
 func (m *Model) SetCurrentUser(userID string) {
+	if m.currentUserID == userID {
+		return
+	}
 	m.currentUserID = userID
+	// Rendering reads it too: mentions of the user are highlighted.
+	m.dropCache("SetCurrentUser")
+	m.dirty()
+}
+
+// SetSelfUserGroups sets the usergroups the current user belongs to.
+func (m *Model) SetSelfUserGroups(groups map[string]bool) {
+	if maps.Equal(m.selfGroups, groups) {
+		return
+	}
+	m.selfGroups = maps.Clone(groups)
+	m.dropCache("SetSelfUserGroups")
+	m.dirty()
 }
 
 // PatchUserName updates the user-name store (used for @mention
@@ -1203,10 +1606,11 @@ func (m *Model) SetCurrentUser(userID string) {
 // resolution returns asynchronously, the App calls PatchUserName to
 // replace the placeholders live without re-fetching history.
 //
-// Always applies: the map is normally the App's, shared by every pane
-// and already holding the name by the time this pane is patched, so
-// "already in the map" says nothing about this pane's rows or cache.
-// The App drops resolutions that change nothing.
+// Always applies the name: the map is normally the App's, shared by
+// every pane and already holding the name by the time this pane is
+// patched, so "already in the map" says nothing about this pane's rows.
+// The App drops resolutions that change nothing. Only rows that display
+// the user are rebuilt.
 func (m *Model) PatchUserName(userID, displayName string) {
 	if userID == "" {
 		return
@@ -1215,15 +1619,26 @@ func (m *Model) PatchUserName(userID, displayName string) {
 		m.userNames = usernames.NewStore()
 	}
 	m.userNames.Set(userID, displayName)
-	// The render cache stores rows with their mentions already resolved
-	// (RenderSlackMarkdown consults userNames at render time), so any
-	// cached row that mentioned <@userID> is now stale. Mirror
-	// SetUserNames's behavior: invalidate unconditionally on map change.
-	m.markUserStale(userID) // fork: only the rows that author or mention them
+	m.seeName(userID, displayName) // fork: invalidate_fork.go
+	// Rows store the name as it rendered. Rebuild the ones that show
+	// this user — the author line, a huddle they are in, or an <@id>
+	// mention — and leave every other row alone. A resolution for
+	// someone this channel does not display must not drop the cache.
+	// The draft preview reads this map and caches its body on Version,
+	// so the version still bumps when no row shows the user.
 	for i := range m.messages {
 		if m.messages[i].UserID == userID && m.messages[i].UserName != displayName {
 			m.messages[i].UserName = displayName
 		}
+		if !ShowsUser(m.messages[i], userID) { // fork: invalidate_fork.go
+			continue
+		}
+		if m.messages[i].TS == "" {
+			// No TS to address. Finish the name updates, then rebuild.
+			m.dropCache("PatchUserName")
+			continue
+		}
+		m.markStale(m.messages[i].TS)
 	}
 	m.dirty()
 }
@@ -1232,12 +1647,23 @@ func (m *Model) PatchUserName(userID, displayName string) {
 // follows author names. The map is copied; later changes go through
 // PatchUserStatus.
 func (m *Model) SetUserStatuses(statuses map[string]peerstatus.Status) {
-	m.userStatuses = make(map[string]peerstatus.Status, len(statuses))
-	for id, st := range statuses {
-		m.userStatuses[id] = st
+	if maps.Equal(m.userStatuses, statuses) {
+		return
 	}
-	m.dropCache()
-	m.dirty()
+	next := make(map[string]peerstatus.Status, len(statuses))
+	for id, st := range statuses {
+		next[id] = st
+	}
+	changed := changedStatusKeys(m.userStatuses, next)
+	m.userStatuses = next
+	if m.cache == nil || len(changed) > partialNameLimit {
+		m.dropCache("SetUserStatuses")
+		m.dirty()
+		return
+	}
+	if m.markAuthors("SetUserStatuses", changed) {
+		m.dirty()
+	}
 }
 
 // PatchUserStatus records one user's status, invalidating the render
@@ -1251,8 +1677,7 @@ func (m *Model) PatchUserStatus(userID string, st peerstatus.Status) {
 		m.userStatuses = map[string]peerstatus.Status{}
 	}
 	m.userStatuses[userID] = st
-	if m.hasAuthor(userID) {
-		m.markAuthorStale(userID) // fork: invalidate_fork.go
+	if m.markAuthors("PatchUserStatus", []string{userID}) {
 		m.dirty()
 	}
 }
@@ -1260,25 +1685,31 @@ func (m *Model) PatchUserStatus(userID string, st peerstatus.Status) {
 // ExpireStatuses drops statuses whose deadline has passed and reports
 // whether an author name rendered in this pane changed.
 func (m *Model) ExpireStatuses(now time.Time) bool {
-	changed := false
+	var authors []string
 	for uid, st := range m.userStatuses {
-		if st.Expired(now) {
-			m.userStatuses[uid] = st.Clear(now)
-			if m.hasAuthor(uid) {
-				m.markAuthorStale(uid) // fork: invalidate_fork.go
-				changed = true
-			}
+		if !st.Expired(now) {
+			continue
+		}
+		m.userStatuses[uid] = st.Clear(now)
+		if m.hasAuthor(uid) {
+			authors = append(authors, uid)
 		}
 	}
-	if changed {
-		m.dirty()
+	if len(authors) == 0 {
+		return false
 	}
-	return changed
+	if m.cache == nil || len(authors) > partialNameLimit {
+		m.dropCache("ExpireStatuses")
+	} else {
+		m.markAuthors("ExpireStatuses", authors)
+	}
+	m.dirty()
+	return true
 }
 
 func (m *Model) hasAuthor(userID string) bool {
 	for i := range m.messages {
-		if m.messages[i].UserID == userID {
+		if displayedAuthor(m.messages[i], m.userNames.Current()) == userID {
 			return true
 		}
 	}
@@ -1288,21 +1719,69 @@ func (m *Model) hasAuthor(userID string) bool {
 // AuthorStatusSuffix is what follows an author's name in a message
 // header: a space and their status emoji on the pane background, or ""
 // when they have no live custom status. Shared with the thread pane.
-func AuthorStatusSuffix(statuses map[string]peerstatus.Status, userID string, now time.Time) string {
-	g := statuses[userID].Glyph(now)
+// Emoji images use the same placement options and upload collector as the body.
+// Nil opts keeps glyph rendering, even when image mode is enabled.
+func AuthorStatusSuffix(statuses map[string]peerstatus.Status, userID string, now time.Time, opts *RenderSlackMarkdownOpts) string {
+	g, _ := authorStatusEmoji(statuses, userID, now, opts)
 	if g == "" {
 		return ""
 	}
 	return lipgloss.NewStyle().Background(styles.Background).Render(" " + g)
 }
 
+// authorStatusEmoji is AuthorStatusSuffix's emoji alone, and whether it
+// is an image (warm, or the cells a cold one reserves) rather than the
+// glyph. RenderMessage wraps an image as its own unit.
+func authorStatusEmoji(statuses map[string]peerstatus.Status, userID string, now time.Time, opts *RenderSlackMarkdownOpts) (string, bool) {
+	status := statuses[userID]
+	g := status.Glyph(now)
+	if g == "" {
+		return "", false
+	}
+	if opts != nil && emojiutil.ImageModeActive() && opts.PlaceCtx.Fetcher != nil {
+		var tokens []emojiutil.Token
+		if !status.InHuddle(now) && status.Emoji != "" {
+			tokens = emojiutil.ResolveEmojiToTokens(status.Emoji, opts.Customs)
+		}
+		if len(tokens) != 1 || tokens[0].Kind != emojiutil.TokenEmoji {
+			// Keep the shared huddle, expiry and unknown-status policy,
+			// while drawing its fallback glyph through the image path too.
+			tokens = emojiutil.ResolveEmojiToTokens(g, opts.Customs)
+		} else {
+			// Preserve the status policy's glyph when its image cannot be placed.
+			tokens[0].Text = g
+		}
+		if placed := renderEmojiTokensInline(tokens, opts.PlaceCtx, opts.EmojiCells, opts.EmojiFlushes); placed != g {
+			return placed, true
+		}
+	}
+	return g, false
+}
+
 // SetChannelNames sets the channel ID -> name map used to resolve bare
 // <#CHANNELID> mentions (Slack-side messages from clients that emit
 // channel mentions without the embedded |name).
 func (m *Model) SetChannelNames(names map[string]string) {
+	if maps.Equal(m.channelNames, names) {
+		return
+	}
+	changed := changedStringKeys(m.channelNames, names)
 	m.channelNames = names
-	m.dropCache()
+	// Same as SetUserNames: the draft preview resolves channel mentions
+	// from this map, so the version bumps even when no row shows the id.
 	m.dirty()
+	if m.cache == nil || len(changed) > partialNameLimit {
+		m.dropCache("SetChannelNames")
+		return
+	}
+	m.markWhere("SetChannelNames", func(msg MessageItem) bool {
+		for _, id := range changed {
+			if messageMentionsChannel(msg, id) {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // SetUserGroups sets the workspace-scoped usergroup ID -> handle map used
@@ -1314,7 +1793,7 @@ func (m *Model) SetUserGroups(groups map[string]string) {
 		return
 	}
 	m.userGroups = usergroups.Copy(groups)
-	m.dropCache()
+	m.dropCache("SetUserGroups")
 	m.dirty()
 }
 
@@ -1327,6 +1806,23 @@ type EmojiContext struct {
 	Customs  map[string]string // workspace custom emoji map; nil = empty
 }
 
+// ImageCells is how many cells an emoji image takes: Cells when it is
+// 1 or 2, else 2.
+func (c EmojiContext) ImageCells() int {
+	if c.Cells == 1 {
+		return 1
+	}
+	return 2
+}
+
+// PlaceShortcode is emojiutil.PlaceShortcode with c's place context,
+// custom emoji and ImageCells. ok is false when the shortcode can't be
+// placed (image mode off, no fetcher, empty or unknown name, failed
+// fetch), so the caller draws its glyph instead.
+func (c EmojiContext) PlaceShortcode(name string) (string, func(io.Writer) error, bool) {
+	return emojiutil.PlaceShortcode(c.PlaceCtx, name, c.Customs, c.ImageCells())
+}
+
 // SetEmojiContext configures the emoji-image rendering path. Should
 // be called once at startup (from cmd/slk/main.go) after the
 // PlaceContext, Customs map, and EmojiCells are known. Subsequent
@@ -1337,8 +1833,18 @@ func (m *Model) SetEmojiContext(ctx EmojiContext) {
 		ctx.Cells = 2
 	}
 	m.emojiCtx = ctx
-	m.dropCache()
+	m.dropCache("SetEmojiContext")
+	m.dropDMTopicChrome()
 	m.dirty()
+}
+
+// dropDMTopicChrome rebuilds the header on the next View when it shows
+// a DM status, whose emoji may be images: an emoji change can change
+// how it draws. A plain topic keeps its cached header.
+func (m *Model) dropDMTopicChrome() {
+	if m.dmTopic != (dmTopic{}) {
+		m.chromeCacheValid = false
+	}
 }
 
 // SetEmojiCustoms updates only the customs map on the active emoji
@@ -1349,7 +1855,8 @@ func (m *Model) SetEmojiContext(ctx EmojiContext) {
 // from the workspace bootstrap.
 func (m *Model) SetEmojiCustoms(customs map[string]string) {
 	m.emojiCtx.Customs = customs
-	m.dropCache()
+	m.dropCache("SetEmojiCustoms")
+	m.dropDMTopicChrome()
 	m.dirty()
 }
 
@@ -1371,7 +1878,7 @@ func (m *Model) SetImageContext(ctx imgrender.ImageContext) {
 			ctx.Fetcher.ConfigurePrerenderKitty(nil)
 		}
 	}
-	m.dropCache()
+	m.dropCache("SetImageContext")
 	m.dirty()
 }
 
@@ -1381,7 +1888,15 @@ func (m *Model) SetLastReadTS(ts string) {
 	if m.lastReadTS == ts {
 		return
 	}
+	prev := m.lastReadTS
 	m.lastReadTS = ts
+	// The only thing lastRead changes on screen is where the "── new ──"
+	// row sits. A mark that stays in the same gap (or still draws no
+	// row) must not rebuild every message. That is the channel_marked
+	// echo of a channel the user is already caught up on.
+	if m.cache != nil && unreadLandmarkAt(m.messages, prev) == unreadLandmarkAt(m.messages, ts) {
+		return
+	}
 	m.markRelayout() // fork: only the "── new ──" divider moves
 	m.dirty()
 }
@@ -1392,11 +1907,14 @@ func (m *Model) LastReadTS() string {
 	return m.lastReadTS
 }
 
+// OldestTS is the cursor for fetching older history: the oldest message
+// the pane holds, or a hidden one it was given that is older still.
 func (m *Model) OldestTS() string {
-	if len(m.messages) == 0 {
-		return ""
+	oldest := oldestNonEphemeralTS(m.messages) // fork: ephemeral_fork.go
+	if m.hiddenOldest != "" && (oldest == "" || m.hiddenOldest < oldest) {
+		return m.hiddenOldest
 	}
-	return oldestNonEphemeralTS(m.messages) // fork: ephemeral_fork.go
+	return oldest
 }
 
 // cacheStyles bundles the lipgloss styles and pre-rendered strings that
@@ -1432,7 +1950,7 @@ func (m *Model) buildCacheStyles(width int) cacheStyles {
 	// the scrollbar pass and break TestSelection_HighlightDoesNotCorrupt...
 	m.cacheMoreBelow = hintStyle.Render(onTextColumn("-- more below --", width)) // fork: column_fork.go
 	return cacheStyles{
-		wrap:        NewWrapStyles(m.focused).DeferSelected(), // fork: lazyselected_fork.go
+		wrap:        NewWrapStyles(m.focused, m.compact),
 		spacerLines: []string{m.cacheSpacer},
 	}
 }
@@ -1512,19 +2030,47 @@ func (m *Model) renderContext() *RenderContext {
 	}
 	return &RenderContext{
 		ColoredUsernames: m.coloredUsernames,
+		Compact:          m.compact,
 		UserStatuses:     m.userStatuses,
 		UserNames:        m.userNames.Current(),
 		ChannelNames:     m.channelNames,
 		UserGroups:       m.userGroups,
+		Self:             SelfMentions{UserID: m.currentUserID, Groups: m.selfGroups},
 		Emoji:            m.emojiCtx,
 		Images:           m.imgRenderer,
 		ImageChannel:     m.channelName,
 		SearchTerms:      m.searchTerms,
 		Nav:              m.nav,
+		ReplyAvatar:      m.replyAvatarFn,
 
 		WorkspaceDomain:     m.workspaceDomain,
 		ExpandedAttachments: m.expandedAttachments,
 	}
+}
+
+// DraftRenderContext is the render context for the draft preview: the
+// pane's names, theme options and emoji glyphs, with no emoji image
+// placement (the compose region is outside the image pipeline), no
+// search highlighting, reaction cursor or reply avatar.
+func (m *Model) DraftRenderContext() *RenderContext {
+	rc := m.renderContext()
+	rc.Emoji.PlaceCtx = emojiutil.PlaceContext{}
+	rc.SearchTerms = nil
+	rc.Nav = ReactionNav{}
+	rc.ReplyAvatar = nil
+	return rc
+}
+
+// DraftRenderOptions are the draft preview's render options: the body
+// alone, with the avatar this pane would draw beside userID's message
+// (only its width counts), so the preview wraps where the sent message
+// will.
+func (m *Model) DraftRenderOptions(userID string) RenderOptions {
+	opt := RenderOptions{BodyOnly: true}
+	if !m.compact && m.avatarFn != nil {
+		opt.Avatar = m.avatarFn(userID)
+	}
+	return opt
 }
 
 // renderMessageEntry builds a single entry and its EntryPayload for m.messages[i] using
@@ -1546,7 +2092,9 @@ func (m *Model) renderContext() *RenderContext {
 // renderMessageEntry does that itself so the count always matches the
 // number of entries produced.
 func (m *Model) renderMessageEntry(i int, width int, cs cacheStyles, stats *entryPerfStats) (entrylist.Entry, EntryPayload) {
-	msg := m.messages[i]
+	// The render copy: a huddle with replies is drawn as its starter's
+	// message. The stored item (m.messages[i]) is never changed.
+	msg := HuddleView(m.messages[i], m.userNames.Current())
 	opt := RenderOptions{
 		IsSelected:      i == m.selected,
 		ReplyAffordance: true,
@@ -1557,8 +2105,9 @@ func (m *Model) renderMessageEntry(i int, width int, cs cacheStyles, stats *entr
 		stats:           stats,
 		Continuation:    m.continues(i), // fork: grouping_fork.go
 	}
-	if m.avatarFn != nil && !opt.Continuation {
+	if !m.compact && m.avatarFn != nil && !opt.Continuation {
 		opt.Avatar = m.avatarFn(msg.UserID)
+		opt.AvatarSixelKey, opt.AvatarSixel = SixelAvatar(m.sixelAvatarFn, msg.UserID)
 	}
 	m.noteNavDrawn(msg.TS, opt.IsSelected) // fork: invalidate_fork.go
 	rc := m.renderContext()
@@ -1573,34 +2122,31 @@ func (m *Model) renderMessageEntry(i int, width int, cs cacheStyles, stats *entr
 	flushes := slices.Concat(r.BlockFlushes, r.AttachmentFlushes, r.BodyFlushes, r.ReactionFlushes)
 	cs.wrap.stats = stats
 	w := WrapRows(msg, r, width, cs.wrap)
-	linesN, linesS, linesP := w.Lines, w.Selected, w.Plain
+	linesN, linesP := w.Lines, w.Plain
 	if stats != nil {
 		stats.count++
 	}
 	// Append the trailing spacer rows after every message except the last.
-	// Both variants share the same spacer (it has no border styling).
-	// The plain mirror of the spacer is the empty string -- selection
-	// extraction trims trailing whitespace, and no real content lives
-	// in the spacer row.
+	// The selected variant reuses this tail (withTrail): it has no
+	// border styling. The plain mirror of the spacer is the empty
+	// string -- selection extraction trims trailing whitespace, and no
+	// real content lives in the spacer row.
 	linesN, linesP, trail := m.appendTrail(i, linesN, linesP, cs) // fork: grouping_fork.go
 	entry := entrylist.Entry{
 		ID:         msg.TS,
 		Ref:        i,
 		Selectable: true,
 		Lines:      linesN,
-		Selected:   linesS,
 		Plain:      linesP,
 		ColOffset:  1 + ColumnMargin(width), // thick left border ▌ occupies column 0 of Lines; fork: column_fork.go
 		Trail:      trail,
-		Hits:       r.Hits,
+		Hits:       append(r.Hits, w.LinkHits...),
 	}
-	return entry, EntryPayload{ShortSrc: w.ShortSrc, Flushes: flushes, sixelRows: r.SixelRows,
-		focused:             cs.wrap.focused,       // fork: focus_fork.go
+	return entry, EntryPayload{SelSrc: w.SelSrc, ShortSrc: w.ShortSrc, Flushes: flushes, SixelRows: r.SixelRows, MentionsSelf: r.MentionsSelf,
 		CodeBlockCopyLabels: r.CodeBlockCopyLabels, // fork: codeblocks_fork.go
 		AttachmentFoldRows:  r.AttachmentFoldRows,  // fork: attachmentfold_fork.go
 		PlanSpinRows:        r.PlanSpinRows,        // fork: planspin_fork.go
 		coldEmoji:           probe != nil && probe.cold,
-		Lazy:                w.Lazy,           // fork: lazyselected_fork.go
 		Continuation:        opt.Continuation, // fork: grouping_fork.go
 	}
 }
@@ -1632,15 +2178,13 @@ func (p *coldEmojiProbe) Prerendered(key string, cellTarget goimage.Point, proto
 // every message that is not stale and renders only the rest: an entry
 // depends on its neighbours only through the dividers before it, which
 // are rebuilt here, and its trailing spacer (none on the last message).
-// Not while reaction nav is active (the selected entry draws it) or the
-// focus differs from the build that rendered the entries (see
-// markEntryStale).
+// Not while reaction nav is active (the selected entry draws it).
 func (m *Model) buildCache(width int, keepPosition bool) {
+	m.dropReason = ""
 	if m.swapWidth(width, keepPosition) { // fork: widthcache_fork.go
 		return
 	}
-	reuse := m.relayout && m.cache != nil && m.cacheWidth == width &&
-		m.cacheFocused == m.focused && !m.nav.Active
+	reuse := m.relayout && m.cache != nil && m.cacheWidth == width && !m.nav.Active
 	oldEntries, oldCache := m.list.Entries(), m.cache
 	m.relayout = false
 	if reuse {
@@ -1650,7 +2194,6 @@ func (m *Model) buildCache(width int, keepPosition bool) {
 	}
 	m.cacheWidth = width
 	m.cacheMsgLen = len(m.messages)
-	m.cacheFocused = m.focused
 
 	cs := m.buildCacheStyles(width)
 
@@ -1836,15 +2379,18 @@ func placeAvatarBeside(avatar, content string) string {
 }
 
 // convertSixelMap translates imgrender.SixelEntry values into the
-// messages-pane's private sixelEntry type, preserving the row keys.
-// Returns nil for an empty/nil input so callers don't have to nil-check.
-func convertSixelMap(in map[int]imgrender.SixelEntry) map[int]sixelEntry {
+// messages-pane's private SixelImage type. The map key is the entry
+// row of the image's top line. Returns nil for an empty input.
+func convertSixelMap(in map[int]imgrender.SixelEntry) []SixelImage {
 	if len(in) == 0 {
 		return nil
 	}
-	out := make(map[int]sixelEntry, len(in))
+	out := make([]SixelImage, 0, len(in))
 	for k, v := range in {
-		out[k] = sixelEntry{key: v.Key, bytes: v.Bytes, fallback: v.Fallback, height: v.Height, width: v.Width}
+		out = append(out, SixelImage{
+			row: k, key: v.Key, bytes: v.Bytes, fallback: v.Fallback,
+			height: v.Height, width: v.Width,
+		})
 	}
 	return out
 }
@@ -1918,6 +2464,28 @@ func (m *Model) HitTestFile(row, col int) (ts string, attIdx int, ok bool) {
 	return m.messages[h.Ref].TS, h.Aux, true
 }
 
+// HitTestLink returns the URL of the hyperlink at (row, col) within the
+// messages-pane content area, or ok=false when no link span covers that
+// cell. Coordinate frame mirrors HitTest.
+func (m *Model) HitTestLink(row, col int) (url string, ok bool) {
+	h, ok := m.list.HitTest(entrylist.HitLink, row, col)
+	if !ok || h.Key == "" {
+		return "", false
+	}
+	return h.Key, true
+}
+
+// HitTestButton returns the message and the index in its ButtonActions
+// of the Block Kit button at (row, col) within the messages-pane content
+// area, or ok=false. Coordinate frame mirrors HitTest.
+func (m *Model) HitTestButton(row, col int) (msg MessageItem, idx int, ok bool) {
+	h, ok := m.list.HitTest(entrylist.HitButton, row, col)
+	if !ok || h.Ref < 0 || h.Ref >= len(m.messages) {
+		return MessageItem{}, 0, false
+	}
+	return m.messages[h.Ref], h.Aux, true
+}
+
 // HitTestReaction returns the (message index, reaction emoji name) at
 // (row, col) within the messages-pane content area, or ok=false when
 // no reaction pill covers that cell. Coordinate frame mirrors HitTest.
@@ -1976,11 +2544,21 @@ func (m *Model) ScrollHintForDrag(viewportY int) int {
 // into the displayed row by column; the long header would come out
 // garbled. The short variant is memoised in m.cache[i].
 func (m *Model) selectedLines(i int) []string {
-	m.refocusEntry(i) // fork: focus_fork.go
 	e := &m.list.Entries()[i]
-	return m.cache[i].SelectedLines(e, m.list.HasSelection(), func(src string) []string {
-		return NewWrapStyles(m.focused).SelectedVariant(src, m.cacheWidth)
+	rows := m.cache[i].SelectedLines(e, m.list.HasSelection(), m.focused, func(src string) []string {
+		return NewWrapStyles(m.focused, m.compact).SelectedVariant(src, m.cacheWidth)
 	})
+	e.Selected = rows
+	return rows
+}
+
+// cursorLines is what Layout draws for the cursor entry: the selected
+// variant, or the plain row while the highlight is hidden.
+func (m *Model) cursorLines(i int) []string {
+	if m.hideCursor {
+		return m.list.Entries()[i].Lines
+	}
+	return m.selectedLines(i)
 }
 
 // composeFallbackRow grafts a halfblock fallback row onto the
@@ -2010,7 +2588,7 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 	// Chrome (header + separator) is cached; only rebuilt on width / channel
 	// name / topic change. This avoids per-keypress strings.Repeat + lipgloss
 	// renders that don't depend on the selection.
-	if !m.chromeCacheValid || m.chromeWidth != width || m.chromeChannel != m.channelName || m.chromeTopic != m.channelTopic || m.chromeChannelType != m.channelType {
+	if !m.chromeCacheValid || m.chromeWidth != width || m.chromeChannel != m.channelName || m.chromeTopic != m.channelTopic || m.chromeDMTopic != m.dmTopic || m.chromeChannelType != m.channelType {
 		// Channel title sits in the message pane, immediately inside the
 		// panel's top border. Bold + TextPrimary on Background matches
 		// the surrounding messages. The panel border itself provides
@@ -2020,13 +2598,35 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 		// looking line below it" effect that visually separated the
 		// header from the messages and made the title look like it sat
 		// outside the panel.
+		// The title renders to width-2 cells per line (Width pads every
+		// wrapped line), so the star glyph plus one cell of padding
+		// fills the FIRST line's right end: the active channel's star
+		// state, clickable to toggle it (see HitTestHeaderStar for the
+		// column range - the first line, always). A long name wraps to
+		// further lines, which get plain padding so every chrome line
+		// stays exactly `width` cells. The glyph is one display cell by
+		// the same measurement the other chrome glyphs (⚑ ◉ ◆) rely on.
 		headerStyle := lipgloss.NewStyle().
-			Width(width).
+			Width(width-2).
 			Background(styles.Background).
 			Foreground(styles.TextPrimary).
 			Bold(true).
 			Padding(0, 1)
-		header := headerStyle.Render(fmt.Sprintf("%s %s", ChannelGlyph(m.channelType), m.channelName))
+		title := headerStyle.Render(fmt.Sprintf("%s %s", ChannelGlyph(m.channelType), m.channelName))
+		starGlyph := "☆"
+		if m.channelStarred {
+			starGlyph = "★"
+		}
+		starCell := lipgloss.NewStyle().
+			Background(styles.Background).
+			Foreground(styles.TextMuted).
+			Render(starGlyph)
+		titleLines := strings.Split(title, "\n")
+		titleLines[0] += starCell + " "
+		for i := 1; i < len(titleLines); i++ {
+			titleLines[i] += "  "
+		}
+		header := strings.Join(titleLines, "\n")
 		header += m.headerRowLine(width) // fork: apphome_fork.go
 		if m.channelTopic != "" {
 			// Width(width) pads every wrapped topic line to the full pane
@@ -2035,13 +2635,30 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 			// assemble the pane border by concatenation (no per-frame
 			// grapheme re-measurement). See ui.borderedTopPane.
 			topicStyle := styles.Timestamp.Width(width).Background(styles.Background)
-			header += "\n" + topicStyle.Render(WordWrap(m.channelTopic, width))
+			topic := m.channelTopic
+			// A DM's emoji as images; their uploads fire with this
+			// build, which a fetch landing or custom emoji arriving
+			// redoes (HandleEmojiImageReady, SetEmojiCustoms). The
+			// images go in after the wrap.
+			withImages, images, flushes, ok := m.topicWithImages()
+			if ok {
+				topic = withImages
+				for _, fl := range flushes {
+					_ = fl(imgpkg.KittyOutput)
+				}
+			}
+			rendered := topicStyle.Render(WordWrap(topic, width))
+			if ok {
+				rendered = fillImageSlots(rendered, m.emojiCtx.ImageCells(), images)
+			}
+			header += "\n" + rendered
 		}
 		m.chromeCache = header
 		m.chromeHeight = lipgloss.Height(m.chromeCache)
 		m.chromeWidth = width
 		m.chromeChannel = m.channelName
 		m.chromeTopic = m.channelTopic
+		m.chromeDMTopic = m.dmTopic
 		m.chromeChannelType = m.channelType
 		m.chromeCacheValid = true
 	}
@@ -2090,6 +2707,9 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 			switch {
 			case m.cache == nil:
 				reason = "cache-nil"
+				if m.dropReason != "" {
+					reason = "cache-nil:" + m.dropReason
+				}
 			case m.cacheWidth != width:
 				reason = fmt.Sprintf("width-changed %d->%d", m.cacheWidth, width)
 			case m.relayout:
@@ -2112,8 +2732,12 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 
 	// Snap to the selection if it moved, clamp, let the cursor follow the
 	// scroll (WithCursorFollowsScroll), and slice the visible rows.
-	frame := m.list.Layout(m.selected, m.selectedLines)
+	frame := m.list.Layout(m.selected, m.cursorLines)
 	m.selected = frame.Cursor
+	if off := m.list.YOffset(); off != m.lastYOffset {
+		m.lastYOffset = off
+		m.scrollDirty = true
+	}
 
 	// Per-frame image side effects:
 	//   * Kitty image uploads (entry.flushes) are collected from every
@@ -2129,69 +2753,35 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 	// lipgloss / bubbletea v2's renderer is known to mangle APC sequences
 	// embedded in line content.
 	var kittyFlushBuf bytes.Buffer
-	var sixelFallback map[int]string
-	// Placements for this frame, pane-local. Reset every render: the App
-	// reconciles the full set against what is currently on screen, so a
-	// stale entry here would keep a vanished image alive.
-	pendingSixel := make([]imgpkg.SixelPaint, 0, 2)
-	yOffset := m.list.YOffset()
-	offsets := m.list.Offsets()
 	for _, v := range frame.Visible {
-		p := &m.cache[v.Index]
-		for _, fl := range p.Flushes {
+		for _, fl := range m.cache[v.Index].Flushes {
 			if fl != nil {
 				_ = fl(&kittyFlushBuf)
 			}
 		}
-		entryStart := offsets[v.Index]
-		for startRowInEntry, sx := range p.sixelRows {
-			absStart := entryStart + startRowInEntry
-			absEnd := absStart + sx.height
-			fullyVisible := absStart >= yOffset && absEnd <= yOffset+msgAreaHeight
-			windowRow := v.Row + (startRowInEntry - v.From)
-			// Indicator rows replace window row 0 (loading hint) and
-			// row msgAreaHeight-1 (more below). An image whose footprint
-			// includes either is not fully paintable: the indicator is
-			// authoritative and must stay visible, so the image takes
-			// the partial-visibility fallback path instead.
-			intersectsLoading := m.loading && windowRow <= 0 && windowRow+sx.height > 0
-			intersectsMoreBelow := frame.MoreBelow && windowRow <= msgAreaHeight-1 && windowRow+sx.height > msgAreaHeight-1
-			if fullyVisible && !intersectsLoading && !intersectsMoreBelow {
-				if windowRow >= 0 && windowRow < len(frame.Rows) {
-					// Record the placement instead of appending the bytes
-					// to the line; the App paints these out-of-band after
-					// the frame is flushed. See SixelPlacements.
-					pendingSixel = append(pendingSixel, imgpkg.SixelPaint{
-						Key:   imgpkg.PlacementKey(sx.key, sx.bytes, sx.width, sx.height),
-						Row:   windowRow,
-						Col:   sx.col,
-						Rows:  sx.height,
-						Cols:  sx.width,
-						Bytes: sx.bytes,
-					})
-				}
-				continue
-			}
-			for k := 0; k < sx.height; k++ {
-				abs := absStart + k
-				if abs < yOffset || abs >= yOffset+msgAreaHeight {
-					continue
-				}
-				row := abs - yOffset
-				if row >= 0 && row < len(frame.Rows) && k < len(sx.fallback) {
-					if sixelFallback == nil {
-						sixelFallback = make(map[int]string)
-					}
-					sixelFallback[row] = composeFallbackRow(frame.Rows[row], sx.fallback[k], sx.col)
-				}
-			}
-		}
 	}
-	for row, fb := range sixelFallback {
-		if fb != "" {
-			frame.Rows[row] = fb
-		}
-	}
+	// Placements for this frame, pane-local. Reset every render: the App
+	// reconciles the full set against what is currently on screen, so a
+	// stale entry here would keep a vanished image alive.
+	//
+	// Indicator rows replace window row 0 (loading hint) and row
+	// msgAreaHeight-1 (more below). An image whose footprint includes
+	// either is not fully paintable: the indicator is authoritative and
+	// must stay visible, so the image takes the fallback path instead.
+	pendingSixel := PlaceSixel(frame, m.list.Offsets(), m.list.YOffset(), msgAreaHeight,
+		func(i int) []SixelImage { return m.cache[i].SixelRows },
+		func(windowRow, rows int) bool {
+			intersectsLoading := m.loading && windowRow <= 0 && windowRow+rows > 0
+			intersectsMoreBelow := frame.MoreBelow && windowRow <= msgAreaHeight-1 && windowRow+rows > msgAreaHeight-1
+			return intersectsLoading || intersectsMoreBelow
+		},
+		func(i int) string {
+			ref := -1
+			if entries := m.list.Entries(); i >= 0 && i < len(entries) {
+				ref = entries[i].Ref
+			}
+			return MarginBgANSI(ref == m.selected && !m.hideCursor, m.focused, m.cache[i].MentionsSelf)
+		})
 	m.turnPlanMarks(frame) // fork: planspin_fork.go
 	if kittyFlushBuf.Len() > 0 {
 		_, _ = imgpkg.KittyOutput.Write(kittyFlushBuf.Bytes())
@@ -2303,6 +2893,28 @@ func FormatShortDate(dateStr string) string {
 		return d.Format("Jan 2")
 	}
 	return d.Format("Jan 2, 2006")
+}
+
+// DividerStyle is the style of a day-divider row: muted, bold, centred in
+// width columns on the theme background. System notices use it too, so
+// they read like the date separators. Build it per draw (it reads the
+// current theme).
+func DividerStyle(width int) lipgloss.Style {
+	return dividerBaseStyle().Width(width).Align(lipgloss.Center)
+}
+
+// dividerBaseStyle is DividerStyle without its layout (Width, Align): the
+// attributes a divider or notice is drawn with. noticeRestoreSGR derives
+// from it, so the style and what is re-asserted after a highlight cannot
+// drift apart.
+func dividerBaseStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Background(styles.Background).Foreground(styles.TextMuted).Bold(true)
+}
+
+// noticeRestoreSGR is the opening SGR sequence of dividerBaseStyle, found by
+// rendering a sentinel and taking what precedes it.
+func noticeRestoreSGR() string {
+	return strings.SplitN(dividerBaseStyle().Render("\x00"), "\x00", 2)[0]
 }
 
 // FormatDateSeparator turns a "2006-01-02" date string into the

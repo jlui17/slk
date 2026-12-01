@@ -141,15 +141,23 @@ func TestClickBesideMentionOpensThreadAsBefore(t *testing.T) {
 	}
 }
 
-func TestClickOnChannelMentionOpensThreadAsBefore(t *testing.T) {
+// A #channel mention is a link to the channel (upstream draws it as a
+// slack://channel hyperlink, as Slack does), so a click on it opens the
+// channel inside slk: no profile card, no browser, and not the message's
+// thread, which is what a click on it did while it was plain text.
+func TestClickOnChannelMentionOpensTheChannel(t *testing.T) {
 	f := profileCardApp(t)
 	x, y := screenPos(t, f.a, "#general")
-	clickAt(f.a, x+2, y)
+	_, _ = f.a.Update(tea.MouseClickMsg{X: x + 2, Y: y, Button: tea.MouseLeft})
+	if link := f.a.drag.link; !strings.HasPrefix(link, "slack://channel") {
+		t.Fatalf("link under the press = %q, want the slack://channel link", link)
+	}
+	release(f.a, x+2, y)
 	if f.a.mode == ModeProfileCard || len(f.opened) != 0 {
 		t.Errorf("a click on #general: mode %v, opened %v", f.a.mode, f.opened)
 	}
-	if !reflect.DeepEqual(f.threads, []string{"1.0"}) {
-		t.Errorf("a click on #general fetched threads %v, want [1.0]", f.threads)
+	if len(f.threads) != 0 {
+		t.Errorf("a click on #general fetched threads %v, want none", f.threads)
 	}
 }
 

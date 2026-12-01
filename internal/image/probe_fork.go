@@ -4,59 +4,10 @@ import (
 	"bytes"
 	"io"
 	"os"
-	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/gammons/slk/internal/debuglog"
 )
-
-// ProbeCellPixels asks the terminal for its cell size in pixels via
-// the XTWINOPS query CSI 16t; the reply is CSI 6 ; height ; width t.
-//
-// This exists because TIOCGWINSZ pixel fields don't survive every pty:
-// docker's -it pty and some multiplexers propagate rows/cols but leave
-// ws_xpixel/ws_ypixel at zero, so CellPixels falls back to 8x16 and
-// the pixel-addressed renderers encode a raster far smaller than a
-// hidpi cell box — the terminal stretches it back up and images render
-// soft. The escape query rides through those layers like the protocol
-// probes do.
-//
-// Inputs match ProbeKittyGraphics: w is the terminal writer, r the
-// terminal reader in raw mode, timeout the reply deadline. Must run
-// before bubbletea takes over stdin. ok is false on timeout (the
-// terminal doesn't implement 16t, or a mux swallowed it) and on a
-// malformed or zero-valued reply.
-func ProbeCellPixels(w io.Writer, r io.Reader, timeout time.Duration) (pxW, pxH int, ok bool) {
-	if _, err := io.WriteString(w, "\x1b[16t"); err != nil {
-		return 0, 0, false
-	}
-
-	start := time.Now()
-	// atomics: the test-only goroutine fallback runs scan on another
-	// goroutine that can outlive a timeout return.
-	var gotW, gotH atomic.Int32
-	scan := func(buf []byte) (matched, ok bool) {
-		matched, cw, ch := scanForCellSize(buf)
-		if !matched {
-			return false, false
-		}
-		gotW.Store(int32(cw))
-		gotH.Store(int32(ch))
-		return true, cw > 0 && ch > 0
-	}
-
-	if f, isFile := r.(*os.File); isFile {
-		replied, collected, reason := pollProbe(int(f.Fd()), timeout, scan)
-		debuglog.ImgRender("cellpx probe: ok=%v reason=%s elapsed_ms=%d cell=%dx%d reply=%q",
-			replied, reason, time.Since(start).Milliseconds(), gotW.Load(), gotH.Load(), collected)
-		return int(gotW.Load()), int(gotH.Load()), replied
-	}
-
-	// Test fallback for non-*os.File readers.
-	replied := probeViaGoroutineScan(r, timeout, scan)
-	return int(gotW.Load()), int(gotH.Load()), replied
-}
 
 // ProbeTerminalVersion sends the XTVERSION query (CSI > 0 q) and
 // returns the terminal's name/version reply (DCS > | text ST) verbatim,
@@ -118,21 +69,21 @@ func scanForXTVersion(buf []byte) (matched bool, text string) {
 	return true, string(tail[:j])
 }
 
-// scanForCellSize returns (matched, pxW, pxH). matched is true once a
-// complete XTWINOPS cell-size report (CSI 6 ; height ; width t) is
-// present in buf; pxW/pxH are zero when the report's values are (the
-// terminal's way of saying it doesn't know). The anchor "\x1b[6;" is
-// not unique to the report — a modified-PageDown keystroke encodes as
-// \x1b[6;2~ and can land in the raw-mode probe window — so an anchor
-// whose body isn't digits-and-semicolons ending in 't' is skipped and
-// the scan continues, rather than poisoning a genuine reply sitting
-// behind the noise. A late DA1 reply from the sixel probe cannot
-// anchor at all — it starts "\x1b[?".
-func scanForCellSize(buf []byte) (matched bool, pxW, pxH int) {
+// findCellReport returns the "H;W" of the first well-formed XTWINOPS
+// cell-size report (CSI 6 ; H ; W t) in buf. The anchor "\x1b[6;" is
+// not unique to the report: a modified-PageDown keystroke encodes as
+// \x1b[6;2~ and can land in the raw-mode probe window. So an anchor
+// whose body isn't two semicolon-separated numbers ending in 't' is
+// skipped and the scan goes on, rather than ending the probe on the
+// keystroke with a genuine reply sitting behind it. A body still
+// arriving (digits and semicolons, no terminator yet) keeps waiting.
+// A late DA1 reply from the sixel probe cannot anchor at all: it starts
+// "\x1b[?".
+func findCellReport(buf []byte) (body []byte, found bool) {
 	for {
 		i := bytes.Index(buf, []byte("\x1b[6;"))
 		if i < 0 {
-			return false, 0, 0
+			return nil, false
 		}
 		tail := buf[i+4:]
 		j := 0
@@ -140,29 +91,13 @@ func scanForCellSize(buf []byte) (matched bool, pxW, pxH int) {
 			j++
 		}
 		if j == len(tail) {
-			// Body still valid but unterminated: the reply may be
-			// arriving byte by byte, keep waiting.
-			return false, 0, 0
+			return nil, false
 		}
-		if tail[j] != 't' {
-			buf = tail[j:] // not the report (e.g. \x1b[6;2~): skip anchor
+		if tail[j] != 't' || bytes.Count(tail[:j], []byte(";")) != 1 {
+			buf = tail[j:]
 			continue
 		}
-		parts := bytes.Split(tail[:j], []byte(";"))
-		if len(parts) != 2 {
-			buf = tail[j+1:]
-			continue
-		}
-		h, errH := strconv.Atoi(string(parts[0]))
-		w, errW := strconv.Atoi(string(parts[1]))
-		if errH != nil || errW != nil {
-			buf = tail[j+1:]
-			continue
-		}
-		if w <= 0 || h <= 0 {
-			return true, 0, 0
-		}
-		return true, w, h
+		return tail[:j], true
 	}
 }
 

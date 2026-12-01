@@ -48,7 +48,7 @@ func normalMessages() []messages.MessageItem {
 	}
 	msgs[4].Attachments = []messages.Attachment{
 		{Kind: "file", Name: "report.pdf", DownloadURL: "https://files/report.pdf", Size: 2048},
-		{Kind: "image", Name: "pic.png", FileID: "F1"},
+		{Kind: "image", Name: "pic.png", FileID: "F1", Thumbs: []messages.ThumbSpec{{URL: "https://files/pic-720.png", W: 720, H: 720}}},
 	}
 	return msgs
 }
@@ -101,6 +101,19 @@ func unreadOpts() []testOpt {
 		withActiveChannel("C1"),
 		withRender(),
 	}
+}
+
+// seedMentions makes C2 plain unread and gives C3 and C4 a mention
+// badge, so z/Z have a plain unread to skip on the way forward.
+func seedMentions(t *testing.T, a *App) {
+	t.Helper()
+	a.setReadStateReaderForTest(func() map[string]cache.ReadState {
+		return map[string]cache.ReadState{
+			"C2": {HasUnread: true},
+			"C3": {HasUnread: true, MentionCount: 1},
+			"C4": {HasUnread: true, MentionCount: 1},
+		}
+	})
 }
 
 // seedUnreads marks C2 and C4 (the active channel's forward and
@@ -891,6 +904,7 @@ func TestNormalModeKeys(t *testing.T) {
 			name: "j moves the sidebar cursor down",
 			opts: normalOpts(),
 			setup: func(t *testing.T, a *App) {
+				a.sidebar.ToggleCollapse("Channels") // expand: rows below C1
 				a.sidebar.SelectByID("C1")
 				if got := a.sidebar.SelectedID(); got != "C1" {
 					t.Fatalf("precondition: sidebar SelectedID = %q, want %q", got, "C1")
@@ -1960,6 +1974,22 @@ func TestNormalModeKeys(t *testing.T) {
 			},
 		},
 		{
+			name:     "Z opens the previous channel with mentions",
+			opts:     unreadOpts(),
+			setup:    seedMentions,
+			key:      keyPress('Z'),
+			wantMode: ModeNormal,
+			assert: func(t *testing.T, a *App, cmd tea.Cmd) {
+				if cmd == nil {
+					t.Fatal("cmd = nil, want a ChannelSelectedMsg cmd")
+				}
+				want := ChannelSelectedMsg{ID: "C3", Name: "design", Type: "channel"}
+				if msg := cmd(); msg != want {
+					t.Errorf("cmd() = %+v, want %+v", msg, want)
+				}
+			},
+		},
+		{
 			name: "a with nothing unread toasts",
 			opts: normalOpts(),
 			setup: func(t *testing.T, a *App) {
@@ -2276,7 +2306,7 @@ func TestNormalModeKeys(t *testing.T) {
 			name:     "an unbound printable key is inert",
 			opts:     normalOpts(),
 			setup:    focusMessages,
-			key:      keyPress('z'),
+			key:      keyPress('X'),
 			wantMode: ModeNormal,
 			assert: func(t *testing.T, a *App, cmd tea.Cmd) {
 				if got := a.messagepane.SelectedIndex(); got != 4 {
@@ -2468,4 +2498,73 @@ func seedNavHistory(t *testing.T, a *App) {
 		t.Fatalf("precondition: nav stack = %v cursor=%d, want [C1 C2] cursor=1",
 			stack.entries, stack.cursor)
 	}
+}
+
+// TestChord_GGActivityViewJumpsToTop pins the Activity-view arm of the
+// `gg` chord (https://github.com/gammons/slk/issues/421): handleGoToBottom
+// routed G at the activity view, but handleGoToTop had no ViewActivity
+// case, so gg — which works everywhere else — was inert in the Activity
+// feed and the only way back to the newest row was scrolling by hand.
+func TestChord_GGActivityViewJumpsToTop(t *testing.T) {
+	a := newTestApp(t, withSize(120, 30), withActiveTeam("T1"), withView(ViewActivity))
+	a.Update(ActivityViewActivatedMsg{})
+	a.Update(ActivityListLoadedMsg{TeamID: "T1", Items: []core.ActivityItem{
+		{Key: "k1", Type: "message_reaction", ChannelID: "C1", TS: "1.1"},
+		{Key: "k2", Type: "message_reaction", ChannelID: "C1", TS: "2.2"},
+		{Key: "k3", Type: "message_reaction", ChannelID: "C1", TS: "3.3"},
+	}})
+
+	// G lands on the last (oldest) row — the working half of the pair.
+	_ = dispatchModeKey(a, keyPress('G'))
+	if got := a.activityView.SelectedIndex(); got != 2 {
+		t.Fatalf("selected index after G = %d, want 2: precondition failed, G did not reach the activity view", got)
+	}
+
+	// gg must mirror it back to the first (newest) row.
+	_ = dispatchModeKey(a, keyPress('g'))
+	_ = dispatchModeKey(a, keyPress('g'))
+	if a.pendingTop {
+		t.Error("pendingTop still armed after the chord completed")
+	}
+	if got := a.activityView.SelectedIndex(); got != 0 {
+		t.Errorf("selected index after gg = %d, want 0", got)
+	}
+}
+
+// TestJumpToMentionNext holds upstream's two `z` rows of
+// TestNormalModeKeys. In the fork z folds cards and plans
+// (ToggleAttachmentFold), so NextMention has no key until one is chosen;
+// these call the action itself.
+func TestJumpToMentionNext(t *testing.T) {
+	t.Run("opens the next channel with mentions, skipping plain unreads", func(t *testing.T) {
+		// The walk is alphabetical: design (C3), general (C1), ops (C2),
+		// random (C4). C2 is plain unread, so it must be skipped for C4.
+		a := newTestApp(t, append([]testOpt{withSize(120, 30)}, unreadOpts()...)...)
+		seedMentions(t, a)
+		cmd := a.jumpToMention(1)
+		if cmd == nil {
+			t.Fatal("cmd = nil, want a ChannelSelectedMsg cmd")
+		}
+		want := ChannelSelectedMsg{ID: "C4", Name: "random", Type: "channel"}
+		if msg := cmd(); msg != want {
+			t.Errorf("cmd() = %+v, want %+v", msg, want)
+		}
+		if got := a.sidebar.SelectedID(); got != "C4" {
+			t.Errorf("sidebar SelectedID = %q, want %q", got, "C4")
+		}
+	})
+	t.Run("with no mentions toasts", func(t *testing.T) {
+		a := newTestApp(t, append([]testOpt{withSize(120, 30)}, unreadOpts()...)...)
+		seedUnreads(t, a)
+		cmd := a.jumpToMention(1)
+		if got := statusbarText(a); !strings.Contains(got, "No other channels with mentions") {
+			t.Errorf("statusbar = %q, want the no-mentions toast", got)
+		}
+		if cmd == nil {
+			t.Error("cmd = nil, want the toast-clear tick")
+		}
+		if got := a.sidebar.SelectedID(); got == "C2" || got == "C4" {
+			t.Errorf("sidebar moved to %q, want no jump without mentions", got)
+		}
+	})
 }

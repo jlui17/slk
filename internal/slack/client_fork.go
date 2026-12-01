@@ -12,7 +12,7 @@ import (
 // to conversations.history; fetch those via GetReplies with the
 // thread's parent ts.
 func (c *Client) GetMessageAt(ctx context.Context, channelID, ts string) (*slack.Message, error) {
-	resp, err := c.api.GetConversationHistory(&slack.GetConversationHistoryParameters{
+	resp, err := c.api.GetConversationHistoryContext(ctx, &slack.GetConversationHistoryParameters{
 		ChannelID: channelID,
 		Latest:    ts,
 		Inclusive: true,
@@ -34,7 +34,7 @@ func (c *Client) GetMessageAt(ctx context.Context, channelID, ts string) (*slack
 // requested page; the scan makes the result independent of whether it
 // does.
 func (c *Client) GetReplyAt(ctx context.Context, channelID, threadTS, ts string) (*slack.Message, error) {
-	msgs, _, _, err := c.api.GetConversationReplies(&slack.GetConversationRepliesParameters{
+	msgs, _, _, err := c.api.GetConversationRepliesContext(ctx, &slack.GetConversationRepliesParameters{
 		ChannelID: channelID,
 		Timestamp: threadTS,
 		Latest:    ts,
@@ -50,20 +50,4 @@ func (c *Client) GetReplyAt(ctx context.Context, channelID, threadTS, ts string)
 		}
 	}
 	return nil, nil
-}
-
-// starredConversationID is the id of a stars.list item that is a
-// starred conversation: a channel or a DM (im), under "channel", or a
-// private channel or group DM (group), under "group". Slack lists all
-// three in its Starred section, so GetStarredChannels returns them all,
-// not only the channel stars its doc names; message and file stars are
-// not sidebar rows.
-func starredConversationID(it starsListItem) (string, bool) {
-	switch it.Type {
-	case "channel", "im":
-		return it.Channel, it.Channel != ""
-	case "group":
-		return it.Group, it.Group != ""
-	}
-	return "", false
 }

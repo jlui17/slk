@@ -48,7 +48,7 @@ func TestMessageLinks_LinkButton(t *testing.T) {
 // is not.
 func TestMessageLinks_AccessoryLinkButton(t *testing.T) {
 	msg := MessageItem{Blocks: []blockkit.Block{
-		blockkit.SectionBlock{Text: "Build failed", Accessory: blockkit.LabelAccessory{Kind: "button", Label: "View logs", ButtonFields: blockkit.ButtonFields{URL: "https://ci.example/42"}}},
+		blockkit.SectionBlock{Text: "Build failed", Accessory: blockkit.LabelAccessory{Kind: "button", Label: "View logs", URL: "https://ci.example/42"}},
 		blockkit.ActionsBlock{Elements: []blockkit.ActionElement{{Kind: "button", Label: "Retry"}}},
 	}}
 	want := []Link{{URL: "https://ci.example/42", Label: "View logs"}}
@@ -58,7 +58,7 @@ func TestMessageLinks_AccessoryLinkButton(t *testing.T) {
 }
 
 func TestInteractHint(t *testing.T) {
-	link := blockkit.ButtonFields{URL: "https://x.example"}
+	const link = "https://x.example"
 	actions := func(els ...blockkit.ActionElement) []blockkit.Block {
 		return []blockkit.Block{blockkit.ActionsBlock{Elements: els}}
 	}
@@ -69,18 +69,24 @@ func TestInteractHint(t *testing.T) {
 	}{
 		{"every control a link button", colonyEphemeral(), "o to open"},
 		{"a button without a URL", MessageItem{Blocks: actions(
-			blockkit.ActionElement{Kind: "button", Label: "Open", ButtonFields: link},
+			blockkit.ActionElement{Kind: "button", Label: "Open", URL: link},
 			blockkit.ActionElement{Kind: "button", Label: "Approve"},
 		)}, "↗ open in Slack to interact"},
 		{"a select beside a link button", MessageItem{Blocks: actions(
-			blockkit.ActionElement{Kind: "button", Label: "Open", ButtonFields: link},
+			blockkit.ActionElement{Kind: "button", Label: "Open", URL: link},
 			blockkit.ActionElement{Kind: "static_select", Label: "Pick"},
 		)}, "↗ open in Slack to interact"},
 		{"a non-link accessory", MessageItem{Blocks: []blockkit.Block{
 			blockkit.SectionBlock{Text: "x", Accessory: blockkit.LabelAccessory{Kind: "overflow"}},
 		}}, "↗ open in Slack to interact"},
+		{"a bot's link buttons, which upstream's b also presses", MessageItem{BotID: "B1", Blocks: actions(
+			blockkit.ActionElement{Kind: "button", Label: "Open", URL: link},
+		)}, "o to open"},
+		{"a bot's button without a URL", MessageItem{BotID: "B1", Blocks: actions(
+			blockkit.ActionElement{Kind: "button", Label: "Approve"},
+		)}, "b to respond"},
 		{"a link button in a card, which o does not read", MessageItem{LegacyAttachments: []blockkit.LegacyAttachment{
-			{Blocks: actions(blockkit.ActionElement{Kind: "button", Label: "Open", ButtonFields: link})},
+			{Blocks: actions(blockkit.ActionElement{Kind: "button", Label: "Open", URL: link})},
 		}}, "↗ open in Slack to interact"},
 	}
 	for _, c := range cases {

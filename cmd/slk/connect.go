@@ -11,6 +11,7 @@ import (
 	"github.com/gammons/slk/internal/avatar"
 	"github.com/gammons/slk/internal/cache"
 	"github.com/gammons/slk/internal/config"
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
 	"github.com/gammons/slk/internal/service"
 	"github.com/gammons/slk/internal/sharedmap"
@@ -91,10 +92,14 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 		TeamID:               client.TeamID(),
 		TeamName:             token.TeamName,
 		UserID:               client.UserID(),
+		UserHandle:           client.UserName(),
 		UserNames:            usernames.NewStore(),
 		AvatarURLs:           &sync.Map{},
 		UserNamesByHandle:    make(map[string]string),
 		LastVisitedByChannel: sharedmap.New[string, int64](),
+	}
+	if cfg.EffectiveSyncDrafts() {
+		wctx.Drafts = newDraftEngine(client, client.TeamID())
 	}
 
 	// Seed user names + bot flags from cache (fast, local). The bot
@@ -153,6 +158,18 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 		},
 		wctx.Edge, wctx.EdgeHealth.Degraded,
 	)
+	wctx.UserResolver.identityTTL = time.Duration(cfg.Cache.IdentityTTLDays) * 24 * time.Hour
+
+	wctx.Subteams = newSubteamResolver(ctx, client.GetUserGroupInfo, wctx.UserGroups, wctx.MergeUserGroups,
+		func(map[string]string) {
+			if p != nil {
+				wctx.PublishUserGroups(p.Send)
+			}
+		}, log.Printf)
+
+	// Channel names include cached unjoined public channels, but resolving a
+	// mention only updates this store and metadata, never workspace rows.
+	wctx.ChannelResolver = newChannelResolver(wctx.TeamID, db, client.GetConversationInfo)
 
 	// Refetches other users' custom status and DND on the socket's
 	// ID-only user_invalidated / dnd_invalidated events. known reads the
@@ -208,12 +225,12 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 	// cache against edgeapi. See internal/bootstrap.
 	//
 	// This runs AFTER the channel-visits load because
-	// restoredChannelFor reads wctx.LastVisitedByChannel,
-	// which that load fills. It is the same expression the UI is
-	// handed as WorkspaceReadyMsg.LastChannelID, so the channel
-	// bootstrap opens is the channel the sidebar restores rather than
-	// a second, differently-chosen one. Empty is legal and means "open
-	// nothing" — a fresh profile with no recorded visits.
+	// bootChannelFor reads wctx.LastVisitedByChannel, which that load
+	// fills. It makes the same choice the UI makes from
+	// WorkspaceReadyMsg's DefaultChannel and LastChannelID, so the
+	// channel bootstrap opens is the channel the sidebar restores rather
+	// than a second, differently-chosen one. Empty is legal and means
+	// "open nothing" — a fresh profile with no recorded visits.
 	//
 	// The old enumeration paths below (GetChannels, GetUnreadCounts,
 	// and the reconnect backfill) still run. That is
@@ -221,11 +238,19 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 	// the tasks that follow, each next to the call that replaces it,
 	// so no intermediate commit leaves slk unable to boot. Until then
 	// slk does both, and the request tally goes UP.
+	// Revalidation inside bootstrap.Run can change users.deleted; the diff
+	// is announced after it.
+	deactivatedBefore, _ := db.DeactivatedUsers()
 	boot := runBootChains(ctx, client, newBootstrapDeps(client, db, token.AccessToken,
-		restoredChannelFor(paneRestore, token.TeamID, wctx.LastVisitedByChannel.Current()), wctx.EdgeHealth), cfg.EffectiveUseSlackSections(client.TeamID()))
+		bootChannelFor(paneRestore, db, client.TeamID(), cfg.ResolveDefaultChannel(client.TeamID()),
+			wctx.LastVisitedByChannel.Current()), wctx.EdgeHealth), cfg.EffectiveUseSlackSections(client.TeamID()))
 	res, err := boot.res, boot.err
 	if err != nil {
 		return nil, fmt.Errorf("bootstrapping %s: %w", token.TeamName, err)
+	}
+	deactivatedAfter, _ := db.DeactivatedUsers()
+	if p != nil {
+		announceRevalidated(func(msg tea.Msg) { p.Send(msg) }, deactivatedBefore, deactivatedAfter)
 	}
 	// Order matters between these two: applyBootUsers fills
 	// the synchronized bot classification, which buildChannelItem reads to bucket app DMs,
@@ -239,14 +264,16 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 	// channel other than the restored one rendering its custom emoji as
 	// literal `:name:`.
 	//
-	// So it is published as a head start, not an answer: the first
-	// channel's emoji resolve without waiting on a round trip, and the
-	// emoji.list fetch in run() replaces this with the full set as soon
-	// as it lands. Empty on the conversations.history fallback and when
-	// no channel was opened; emoji.list covers those the same way.
-	if len(res.Emojis) > 0 {
-		wctx.SetCustomEmoji(res.Emojis)
+	// So it is published as a head start, not an answer: it goes on top
+	// of the persisted set, and unless that set is fresh the emoji.list
+	// fetch in run() replaces the result as soon as it lands. Empty on
+	// the conversations.history fallback and when no channel was
+	// opened; emoji.list covers those the same way.
+	emojis, freshFor := bootCustomEmoji(db, client.TeamID(), res.Emojis, time.Now())
+	if len(emojis) > 0 {
+		wctx.SetCustomEmoji(emojis)
 	}
+	wctx.customEmojiFreshFor = freshFor
 	hydrateFirstSight(db, client.TeamID(), res)
 	persistBootstrapHistory(db, client.TeamID(), res)
 
@@ -260,11 +287,8 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 		if err := boot.sectionStoreErr; err != nil {
 			log.Printf("section store bootstrap for %s failed: %v (falling back to config sections)", token.TeamName, err)
 		} else {
-			// Bootstrap repopulates the stars section from stars.list
-			// itself (channelSections.list returns built-in section
-			// types with empty channel_ids), so the Starred header is
-			// live at first render and survives reconnect-triggered
-			// re-bootstraps without caller help.
+			// The section list omits built-in stars membership. Reuse the
+			// authoritative IDs from the boot response without another RPC.
 			wctx.SectionStore = store
 			// One-time info log when the user has both Slack sections
 			// active AND a non-empty [sections.*] config — the latter
@@ -356,12 +380,21 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 	// userBoot's is_open. bootConversations already applies this, so
 	// the call is redundant on the fallback path and harmless there.
 	channels = dropClosedMPIMs(channels, res.IsOpen)
-	// Section membership alone cannot create a row. Recover accessible starred
-	// IMs omitted by either source before the shared item/cache/name flow below.
+	// users.conversations also leaves out some open DMs that userBoot has,
+	// such as one with a deactivated person. Add them before the starred
+	// recovery, so neither adds a DM twice. On the fallback path every one
+	// is already there.
 	known := make([]string, 0, len(channels))
 	for _, ch := range channels {
 		known = append(known, ch.ID)
 	}
+	recovered := missingOpenIMs(known, res)
+	for _, ch := range recovered {
+		known = append(known, ch.ID)
+	}
+	channels = append(channels, recovered...)
+	// Section membership alone cannot create a row. Recover accessible starred
+	// IMs omitted by either source before the shared item/cache/name flow below.
 	if wctx.SectionStore != nil {
 		starCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		channels = append(channels, missingStarredConversations(starCtx, known,
@@ -372,9 +405,15 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 		log.Printf("workspace %s: no conversations from either users.conversations or client.userBoot; the sidebar will be empty", token.TeamName)
 	}
 
+	wctx.SectionDefaults = sectionDefaults(cfg, client.TeamID())
 	for _, ch := range channels {
 		item, finderItem := buildChannelItem(ch, wctx, cfg, client.TeamID())
 		upsertChannelInDB(db, ch, item.Type, client.TeamID())
+		// No UI message: the ready message carries the workspace's set.
+		recordDeactivatedPeer(ch, db)
+		if (item.Type == "channel" || item.Type == "private") && item.Name != "" {
+			wctx.ChannelResolver.nameStore().Set(item.ID, item.Name)
+		}
 
 		if ch.IsIM {
 			if _, ok := wctx.UserNames.Get(ch.User); !ok {
@@ -386,8 +425,18 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 			seedDMFromCache(db, ch.User, &item, &finderItem)
 		}
 		wctx.Channels = append(wctx.Channels, item)
+		wctx.MarkConversation(item.ID)
 		finderItem.LastVisited, _ = wctx.LastVisitedByChannel.Get(ch.ID)
 		wctx.FinderItems = append(wctx.FinderItems, finderItem)
+	}
+
+	// Stars for workspaces without a usable section store (config-glob
+	// sections, or a failed sections bootstrap): userBoot's starred
+	// list is the same authority the store's stars section is built
+	// from, so seed the rows from it directly - otherwise existing
+	// stars render hollow and a click on the glyph would re-star.
+	if wctx.SectionStore == nil || !wctx.SectionStore.Ready() {
+		applyBootStars(wctx.Channels, res.Starred)
 	}
 
 	// Unread counts come from the boot response rather than a second
@@ -494,17 +543,18 @@ func (h *rtmEventHandler) OnConnect() {
 	firstConnect := !h.connected
 	h.connected = true
 	h.program.Send(ui.ConnectionStateMsg{TeamID: h.workspaceID, State: int(statusbar.StateConnected)})
+	h.askForDrafts()
 	// Refresh Slack-native section state and reconcile starred rows on connect.
 	// The whole block is debounced to once per 30s so a rapid flap doesn't
 	// repeat missing-row lookups even when MaybeRebootstrap skips its fetch.
 	// A real long-disconnect-then-reconnect refreshes missed section state.
 	//
-	// Run synchronously on the event owner. This briefly blocks
-	// inbound event delivery during the bootstrap HTTP call, but that
-	// cost is bounded — at most one call per 30s per workspace — and
-	// avoids racing wsCtx.Channels mutations against the same loop's
-	// next event (which could be an OnConversationOpened that also
-	// touches wsCtx.Channels).
+	// Run synchronously on the event owner, blocking inbound event delivery
+	// while sections and starred membership refresh. Membership now needs a
+	// full client.userBoot response rather than the smaller stars.list result;
+	// the cost is bounded by one refresh pass per 30s per workspace and the
+	// deadline below. Keeping it here avoids racing wsCtx.Channels mutations
+	// against the same loop's next event (such as OnConversationOpened).
 	if h.wsCtx != nil && h.wsCtx.SectionStore != nil && h.wsCtx.Client != nil &&
 		(h.sectionRefreshAt.IsZero() || time.Since(h.sectionRefreshAt) >= 30*time.Second) {
 		h.sectionRefreshAt = time.Now()
@@ -541,6 +591,16 @@ func (h *rtmEventHandler) OnConnect() {
 		debuglog.Backfill("team=%s first connect: skipping catch-up, bootstrap.Run already covered it", h.workspaceID)
 	} else {
 		h.syncOnReconnect("reconnect")
+		// emoji_changed events sent while the socket was down are lost;
+		// mark the cache stale so the next launch fetches the list, and
+		// bump emojiSeq so a fetch begun before the drop can't save its
+		// list as fresh.
+		if h.wsCtx != nil && h.db != nil {
+			h.wsCtx.emojiMu.Lock()
+			h.wsCtx.emojiSeq++
+			h.staleCustomEmoji()
+			h.wsCtx.emojiMu.Unlock()
+		}
 	}
 
 	// Force-stale the active channel's membership cache and re-fetch.
@@ -614,6 +674,41 @@ func (h *rtmEventHandler) syncOnReconnect(trigger string) bool {
 	return true
 }
 
+// askForDrafts asks the App to reload the workspace's drafts: on the
+// first connect that is the first list, after a reconnect it catches
+// drafts changed on other devices meanwhile.
+func (h *rtmEventHandler) askForDrafts() {
+	if h.wsCtx == nil || h.wsCtx.Drafts == nil {
+		return
+	}
+	h.program.Send(ui.DraftsStaleMsg{TeamID: h.workspaceID})
+}
+
 func (h *rtmEventHandler) OnDisconnect() {
 	h.program.Send(ui.ConnectionStateMsg{TeamID: h.workspaceID, State: int(statusbar.StateDisconnected)})
+}
+
+// startupChannelID is the channel bootstrap opens for a workspace: the
+// configured default_channel when the cache holds a joined channel by
+// that name (core.ChannelNameMatcher, as the UI matches it), else the
+// most recently visited one. The UI makes the same choice from
+// WorkspaceReadyMsg, against the fresh conversation list; the cache is
+// the previous session's, so a channel left or renamed elsewhere since
+// can make the two differ. That costs only a cold first paint of the
+// channel the UI opens. On a first run the cache is empty and the
+// default is matched by the UI alone.
+func startupChannelID(db *cache.DB, teamID, defaultName string, visits map[string]int64) string {
+	if defaultName != "" && db != nil {
+		matches := core.ChannelNameMatcher(defaultName)
+		channels, err := db.ListChannels(teamID, true)
+		if err != nil {
+			log.Printf("warning: resolving default_channel %q for %s: %v", defaultName, teamID, err)
+		}
+		for _, ch := range channels {
+			if matches(ch.Type, ch.Name) {
+				return ch.ID
+			}
+		}
+	}
+	return mostRecentlyVisitedChannel(visits)
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/emoji"
 	imgpkg "github.com/gammons/slk/internal/image"
+	"github.com/gammons/slk/internal/ui/compose"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gammons/slk/internal/ui/sidebar"
@@ -342,6 +343,18 @@ func goldenClock() time.Time {
 	return time.Date(2026, 3, 15, 12, 0, 0, 0, time.Local)
 }
 
+// pinRenderGlobals pins the package-level render globals (dark theme, emoji
+// images off, fixed day-divider clock) and registers their revert on tb. It
+// takes a testing.TB so benchmarks share it with newGoldenApp.
+func pinRenderGlobals(tb testing.TB) {
+	tb.Helper()
+	styles.SetTransparentBackground(false)
+	styles.Apply("dark", config.Theme{})
+	emoji.SetImageMode(false, 2)
+	messages.SetNowFunc(goldenClock)
+	tb.Cleanup(resetRenderGlobals)
+}
+
 // newGoldenApp is newTestApp plus every global the render path reads,
 // pinned and reverted. A golden is only meaningful if these are fixed;
 // anything not pinned here shows up later as golden flakiness.
@@ -371,10 +384,7 @@ func newGoldenApp(t *testing.T, opts ...testOpt) *App {
 
 	// Package-level globals, pinned before construction so that any
 	// render triggered during construction already sees them.
-	styles.Apply("dark", config.Theme{})
-	emoji.SetImageMode(false, 2)
-	messages.SetNowFunc(goldenClock)
-	t.Cleanup(resetRenderGlobals)
+	pinRenderGlobals(t)
 
 	// withRender() renders inside buildTestApp, i.e. BEFORE the per-App
 	// pins below get a chance to run. Options only record intent into a
@@ -638,9 +648,10 @@ func goldenMessages() []messages.MessageItem {
 //   - Row text, section grouping, section ordering and the DM presence
 //     glyphs (● active / ○ away) are pinned.
 //
-//   - IsStarred changes nothing. sidebar.ChannelItem.IsStarred is a
-//     carrier field: nothing in internal/ui reads it at all (only
-//     internal/cache does).
+//   - IsStarred is read by the channel header's star glyph (C2 carries
+//     it true, so the window_split golden pins a filled ★ on the
+//     engineering pane). The sidebar row itself still renders the
+//     same either way: grouping comes from Section.
 //
 //   - IsMuted IS live, but only in combination with goldenReadState.
 //     It selects styles.ChannelMuted over styles.ChannelNormal
@@ -654,10 +665,9 @@ func goldenMessages() []messages.MessageItem {
 //     row the read state marks unread — hence goldenReadState marks C2
 //     (unmuted) and C3 (muted) unread, giving one row of each kind.
 //
-// IsStarred is kept (production data carries it) and pinned as inert by
-// TestNewGoldenApp_SidebarRendersEveryFixtureRow's subtest, so wiring it
-// up later surfaces as a test failure and a golden diff instead of a
-// silent change in what the goldens mean.
+// IsStarred is kept (production data carries it); the header glyph now
+// reads it (see the bullet above), and the sidebar-row subtest still
+// pins that the row itself does not.
 //
 // Every item carries an explicit Section, which as a side effect exempts
 // all of them from the sidebar's staleness filter
@@ -747,6 +757,7 @@ func goldenFixtureOpts() []testOpt {
 // "restore" means "re-apply dark" and not "restore the pristine
 // zero value".
 func resetRenderGlobals() {
+	styles.SetTransparentBackground(false)
 	styles.Apply("dark", config.Theme{})
 	emoji.SetImageMode(false, 2)
 	messages.SetNowFunc(nil)
@@ -1438,6 +1449,17 @@ func goldenThreadScenario(t *testing.T, w, h int) *App {
 	return a
 }
 
+// goldenDraftPreview puts a in insert mode in panel's box c, typing
+// richDraft (draft_preview_test.go) with the draft preview on.
+func goldenDraftPreview(a *App, c *compose.Model, panel Panel) {
+	a.focusedPanel = panel
+	a.SetMode(ModeInsert)
+	_ = c.Focus()
+	c.SetValue(richDraft)
+	*c, _ = c.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
+	c.SetPreview(true)
+}
+
 func goldenScenarios() []goldenScenario {
 	return []goldenScenario{
 		{
@@ -1481,6 +1503,18 @@ func goldenScenarios() []goldenScenario {
 			build: func(t *testing.T) *App { return goldenThreadScenario(t, 200, 50) },
 		},
 		{
+			// wide's geometry, thread focused and `f` pressed: the
+			// thread alone across the whole terminal, no rail.
+			name: "thread_fullscreen", w: 200, h: 50, layout: goldenStackedThread,
+			build: func(t *testing.T) *App {
+				a := goldenThreadApp(t, 200, 50)
+				a.focusedPanel = PanelThread
+				a.Update(keyPress('f'))
+				_ = a.View()
+				return a
+			},
+		},
+		{
 			// 80x24 with the thread focused: a 40-column stacked
 			// thread, narrow enough that the breadcrumb drops its
 			// author and hint.
@@ -1488,6 +1522,27 @@ func goldenScenarios() []goldenScenario {
 			build: func(t *testing.T) *App {
 				a := goldenThreadApp(t, 80, 24)
 				a.focusedPanel = PanelThread
+				_ = a.View()
+				return a
+			},
+		},
+		{
+			// The draft preview (ctrl+r) over the channel box: base,
+			// typing a formatted draft with the preview on.
+			name: "draft_preview", w: goldenBaseW, h: goldenBaseH,
+			build: func(t *testing.T) *App {
+				a := newGoldenApp(t, goldenFixtureOpts()...)
+				goldenDraftPreview(a, &a.compose, PanelMessages)
+				_ = a.View()
+				return a
+			},
+		},
+		{
+			// The same draft previewed over the thread's reply box.
+			name: "draft_preview_thread", w: 120, h: 30, layout: goldenStackedThread,
+			build: func(t *testing.T) *App {
+				a := goldenThreadApp(t, 120, 30)
+				goldenDraftPreview(a, &a.threadCompose, PanelThread)
 				_ = a.View()
 				return a
 			},
@@ -1583,6 +1638,18 @@ func goldenScenarios() []goldenScenario {
 			name: "window_split", w: 160, h: 40,
 			build: func(t *testing.T) *App {
 				return goldenWindowSplitScenario(t, 160, 40)
+			},
+		},
+		{
+			// The unfocused window draws its channel's stored draft in a
+			// disabled compose box, at the height it has once focused.
+			name: "window_split_draft", w: 160, h: 40,
+			build: func(t *testing.T) *App {
+				a := goldenWindowSplitScenario(t, 160, 40)
+				if !a.compose.OfferDraft(a.activeTeamID, "C1", "", "first line\nsecond line\nthird line") {
+					t.Fatal("the draft for #general was refused")
+				}
+				return a
 			},
 		},
 	}

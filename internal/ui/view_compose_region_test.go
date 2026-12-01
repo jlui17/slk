@@ -20,7 +20,7 @@ func freshFrame(a *App) string {
 
 // TestComposeRegionCache_MatchesFreshRender walks the inputs of the
 // channel and thread panes' bottom regions (compose text, cursor
-// blink, focus, typing row, app status row, width, theme) and checks
+// position, focus, typing row, app status row, width, theme) and checks
 // that after each change the cached frame is byte-identical to a
 // fresh render, and that the change reached the screen at all.
 func TestComposeRegionCache_MatchesFreshRender(t *testing.T) {
@@ -41,10 +41,12 @@ func TestComposeRegionCache_MatchesFreshRender(t *testing.T) {
 			}
 		}
 	}
-	// Focus's command is the textarea cursor's first blink; feeding it
-	// back to the composer toggles the cursor.
-	blink := func(focus func() tea.Cmd, update func(tea.Msg)) func() {
-		return func() { update(focus()()) }
+	// The cursor's state reaches the frame through its position: a
+	// focused composer draws a steady cursor. App.Update routes no
+	// cursor.BlinkMsg to the composers, and compose.View re-applies the
+	// textarea styles on every render, which resets the blink.
+	cursorLeft := func(update func(tea.Msg)) func() {
+		return func() { update(tea.KeyPressMsg{Code: tea.KeyLeft}) }
 	}
 
 	steps := []struct {
@@ -53,7 +55,7 @@ func TestComposeRegionCache_MatchesFreshRender(t *testing.T) {
 	}{
 		{"insert mode", func() { a.SetMode(ModeInsert); a.focusedPanel = PanelMessages; a.compose.Focus() }},
 		{"type in compose", typeInto("hello")},
-		{"cursor blink", blink(a.compose.Focus, func(m tea.Msg) { a.compose, _ = a.compose.Update(m) })},
+		{"cursor move", cursorLeft(func(m tea.Msg) { a.compose, _ = a.compose.Update(m) })},
 		{"typing row", func() { a.typing.SetEnabled(true); a.typing.Add("C1", "U2") }},
 		{"normal mode", func() { a.SetMode(ModeNormal) }},
 		// Only the border color changes: the composer is unfocused
@@ -67,7 +69,7 @@ func TestComposeRegionCache_MatchesFreshRender(t *testing.T) {
 		}},
 		{"thread insert", func() { a.SetMode(ModeInsert); a.focusedPanel = PanelThread; a.threadCompose.Focus() }},
 		{"type in thread compose", typeInto("reply")},
-		{"thread cursor blink", blink(a.threadCompose.Focus, func(m tea.Msg) { a.threadCompose, _ = a.threadCompose.Update(m) })},
+		{"thread cursor move", cursorLeft(func(m tea.Msg) { a.threadCompose, _ = a.threadCompose.Update(m) })},
 		{"thread app status", func() { a.typing.SetBotStatus("C1", msgs[0].TS, "B1", "is thinking") }},
 	}
 

@@ -13,11 +13,13 @@
 package ui
 
 import (
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gammons/slk/internal/core"
+	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/peerstatus"
 	"github.com/gammons/slk/internal/ui/presencemenu"
 	"github.com/gammons/slk/internal/ui/statusbar"
@@ -29,9 +31,6 @@ import (
 type peerStatusTickMsg struct{}
 
 const peerStatusTickInterval = time.Minute
-
-// dmTopicLayout formats a DND end time in the DM header.
-const dmTopicLayout = "15:04"
 
 func peerStatusTick() tea.Cmd {
 	return tea.Tick(peerStatusTickInterval, func(time.Time) tea.Msg {
@@ -109,6 +108,16 @@ func (p *presenceController) CustomStatus(userID string) (text, emoji string) {
 		return "", ""
 	}
 	return st.Text, st.StatusGlyph(now)
+}
+
+// CustomStatusEmojiName is userID's live status emoji name without
+// colons ("" for none), unlike CustomStatus's display glyph.
+func (p *presenceController) CustomStatusEmojiName(userID string) string {
+	st, ok := p.peers[userID]
+	if !ok || !st.HasStatus(time.Now()) {
+		return ""
+	}
+	return strings.Trim(st.Emoji, ":")
 }
 
 // Set records the presence/DND status for teamID and returns the
@@ -366,22 +375,25 @@ func (p *presenceController) pushDMStatus(a *App, userID string, now time.Time) 
 			continue
 		}
 		a.channelFinder.SetStatus(item.ID, item.Status)
-		topic := item.Status.Summary(now, dmTopicLayout)
 		for _, mp := range a.modelsForChannel(item.ID) {
-			mp.SetChannelTopic(topic)
+			mp.SetDMTopic(item.Status, now, messages.TimestampLayout())
 		}
 	}
 }
 
-// dmTopicFor is the header topic for channelID: its DM peer's status
-// summary, or "" for a channel that is not a DM.
-func (p *presenceController) dmTopicFor(a *App, channelID string) string {
+// setChannelHeader names mp's header for channelID. A DM's header
+// also carries its peer's status (SetDMTopic: the summary, with its
+// emoji as images in image mode); any other channel's has no topic.
+func (p *presenceController) setChannelHeader(a *App, mp *messages.Model, name, channelID string) {
 	for _, item := range a.sidebar.Items() {
 		if item.ID == channelID && item.DMUserID != "" {
-			return item.Status.Summary(time.Now(), dmTopicLayout)
+			now := time.Now()
+			mp.SetChannel(name, item.Status.Summary(now, messages.TimestampLayout()))
+			mp.SetDMTopic(item.Status, now, messages.TimestampLayout())
+			return
 		}
 	}
-	return ""
+	mp.SetChannel(name, "")
 }
 
 // expirePeers is the peerStatusTickMsg arm: it clears every status and

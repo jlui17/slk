@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/gammons/slk/internal/debuglog"
@@ -32,21 +33,28 @@ func withRawTerminal(probeName string, fn func()) bool {
 
 // probeKittySupport interrogates the real terminal for working kitty
 // graphics. probed is false when raw mode couldn't be entered and
-// nothing was learned; ok is meaningful only when probed. Must run
-// before bubbletea takes over stdin.
-func probeKittySupport() (ok, probed bool) {
+// nothing was learned; ok is meaningful only when probed. Emulated
+// placement probes with a query: WezTerm does not answer the upload
+// ProbeKittyGraphics sends. Must run before bubbletea takes over stdin.
+func probeKittySupport(placement imgpkg.KittyPlacement) (ok, probed bool) {
+	probe := imgpkg.ProbeKittyGraphics
+	if placement == imgpkg.KittyEmulated {
+		probe = imgpkg.ProbeKittyQuery
+	}
 	probed = withRawTerminal("kitty probe", func() {
-		ok = imgpkg.ProbeKittyGraphics(os.Stdout, os.Stdin, 200*time.Millisecond)
+		ok = probe(os.Stdout, os.Stdin, 200*time.Millisecond)
 	})
 	return ok, probed
 }
 
-// resolveImageCapabilities settles the image rendering protocol and the
-// cell pixel metrics by combining env detection with the interactive
-// escape probes below. cfgProto is the configured image_protocol value.
+// resolveImageCapabilities settles the image rendering protocol, the
+// kitty placement mode and the cell pixel metrics by combining env
+// detection with the interactive escape probes below. cfgProto and
+// cfgPlacement are the configured image_protocol and kitty_placement.
 // Must run before bubbletea takes over the terminal.
-func resolveImageCapabilities(cfgProto string) (proto imgpkg.Protocol, pxW, pxH int) {
-	proto = imgpkg.Detect(imgpkg.CaptureEnv(), cfgProto)
+func resolveImageCapabilities(cfgProto, cfgPlacement string) (proto imgpkg.Protocol, placement imgpkg.KittyPlacement, pxW, pxH int) {
+	termEnv := imgpkg.CaptureEnv()
+	proto = imgpkg.Detect(termEnv, cfgProto)
 	debuglog.ImgRender("image protocol detect: cfg=%q result=%s", cfgProto, proto)
 
 	// noMuxTTY gates every optional escape probe below: never inside
@@ -62,6 +70,32 @@ func resolveImageCapabilities(cfgProto string) (proto imgpkg.Protocol, pxW, pxH 
 	// probeable terminal.
 	upgradeProbeAllowed := imgpkg.IsAutoProtocol(cfgProto) && noMuxTTY
 
+	// Kitty placement: who turns placeholder cells into pixels. On a
+	// terminal with kitty graphics but no unicode placeholders (WezTerm)
+	// slk paints direct placements itself, which needs a cell size the
+	// terminal knows: WezTerm refuses images without one, and its last
+	// stable release can crash. So the cell size is measured here,
+	// before the kitty probe, and kept for image encoding below. Without
+	// one, fall back to the protocol such a terminal had before
+	// emulation existed (sixel in auto mode).
+	placement = imgpkg.KittyNative
+	if proto == imgpkg.ProtoKitty {
+		placement = imgpkg.ChooseKittyPlacement(termEnv, cfgPlacement)
+		if placement == imgpkg.KittyEmulated {
+			var measured bool
+			pxW, pxH, measured = startupCellPixels(proto)
+			usable := measured && emulationAllowed(runtime.GOOS, cfgPlacement)
+			proto, placement = emulatedPlacementIfMeasured(usable, imgpkg.IsAutoProtocol(cfgProto))
+			switch {
+			case !measured:
+				debuglog.ImgRender("kitty emulated placement needs a measured cell size; using %s", proto)
+			case !usable:
+				debuglog.ImgRender("kitty emulated placement is not tried on %s unless set; using %s", runtime.GOOS, proto)
+			}
+		}
+		debuglog.ImgRender("kitty placement: cfg=%q result=%s", cfgPlacement, placement)
+	}
+
 	// Optional: run kitty version probe if detected as kitty AND stdin is a TTY.
 	// Must happen BEFORE bubbletea takes over the terminal.
 	// kittyProbed records that the terminal already answered (or timed
@@ -72,7 +106,7 @@ func resolveImageCapabilities(cfgProto string) (proto imgpkg.Protocol, pxW, pxH 
 	// misread.
 	kittyProbed := false
 	if proto == imgpkg.ProtoKitty && term.IsTerminal(int(os.Stdin.Fd())) {
-		ok, probed := probeKittySupport()
+		ok, probed := probeKittySupport(placement)
 		kittyProbed = probed
 		if probed && !ok {
 			debuglog.ImgRender("kitty probe failed, downgrading to halfblock")
@@ -90,9 +124,10 @@ func resolveImageCapabilities(cfgProto string) (proto imgpkg.Protocol, pxW, pxH 
 	// sixel probe because kitty is the preferred protocol (sharper
 	// scaling, and emoji-as-images requires it). A terminal with no
 	// kitty support ignores the probe, costing the 200ms timeout once
-	// at startup.
+	// at startup. The upgrade keeps native placement: a terminal
+	// without unicode placeholders is vetoed below.
 	if proto == imgpkg.ProtoHalfBlock && upgradeProbeAllowed && !kittyProbed {
-		if ok, probed := probeKittySupport(); probed && ok {
+		if ok, probed := probeKittySupport(imgpkg.KittyNative); probed && ok {
 			// A transmit ack alone doesn't prove the unicode-placeholder
 			// placement the renderer depends on: WezTerm and iTerm2 ack
 			// uploads but print the placeholder codepoints as literal
@@ -110,6 +145,7 @@ func resolveImageCapabilities(cfgProto string) (proto imgpkg.Protocol, pxW, pxH 
 			} else {
 				debuglog.ImgRender("kitty upgrade probe succeeded, upgrading halfblock to kitty")
 				proto = imgpkg.ProtoKitty
+				placement = imgpkg.KittyNative
 			}
 		}
 	}
@@ -133,27 +169,14 @@ func resolveImageCapabilities(cfgProto string) (proto imgpkg.Protocol, pxW, pxH 
 	}
 	debuglog.ImgRender("image protocol: %s", proto)
 
-	// Cell pixel metrics for sizing decisions.
-	var measured bool
-	pxW, pxH, measured = imgpkg.CellPixels(int(os.Stdout.Fd()))
-	// A pty that strips TIOCGWINSZ pixel fields (docker -it, some muxes)
-	// leaves the 8x16 fallback, and kitty/sixel then encode a raster
-	// 2-4x smaller than a hidpi cell box — the terminal stretches it
-	// back up and images render soft. Ask the terminal itself via
-	// XTWINOPS (CSI 16t) before settling; halfblock needs no pixel
-	// metrics, so don't spend the probe there, and noMuxTTY keeps it
-	// out of tmux/zellij like every other escape probe (older tmux
-	// ignores 16t, so the probe would stall its full timeout on every
-	// startup and a late reply would leak into bubbletea as keys).
-	if !measured && (proto == imgpkg.ProtoKitty || proto == imgpkg.ProtoSixel) &&
-		noMuxTTY {
-		withRawTerminal("cellpx probe", func() {
-			if w, h, ok := imgpkg.ProbeCellPixels(os.Stdout, os.Stdin, 200*time.Millisecond); ok {
-				pxW, pxH = w, h
-			}
-		})
+	// Cell pixel metrics for sizing decisions: the pty's TIOCGWINSZ
+	// pixel fields, else the terminal's own CSI 16t answer, else the
+	// 8x16 fallback (startupCellPixels). Emulated kitty placement
+	// measured them already, above.
+	if pxW == 0 {
+		pxW, pxH, _ = startupCellPixels(proto)
 	}
 	debuglog.ImgRender("cell pixels: %dx%d", pxW, pxH)
 
-	return proto, pxW, pxH
+	return proto, placement, pxW, pxH
 }

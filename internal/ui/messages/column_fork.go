@@ -80,20 +80,60 @@ func ShiftToColumn(rows []string, width int) []string {
 	return out
 }
 
-// selectedInColumn is SelectedVariant's rows from content already
-// tinted: the tint over tintCells cells right of the selection bar,
-// then the pane background out to the pane's edge, then the bar, in
-// the column.
-func (s WrapStyles) selectedInColumn(tinted string, width int) []string {
-	m := ColumnMargin(width)
-	fill := width - 1 - m
-	rows := s.fillRows(tinted, fill, s.tint, s.tintRow)
-	if end := tintCells(tinted, width); end < fill {
+// inColumn puts rows, a message's bordered rows painted with a tint
+// (the selection's, or a mention's) width-ColumnMargin(width) cells
+// wide, in the reading column of a pane width cells wide: the tint over
+// tintCells cells right of the bar, then the pane background out to the
+// pane's edge, and the margin left of the bar.
+func (s WrapStyles) inColumn(rows []string, content string, width int) []string {
+	fill := width - 1 - ColumnMargin(width)
+	if end := tintCells(content, width); end < fill {
+		pad := styledSpan(strings.Repeat(" ", fill-end), nil, s.fillBG)
 		for i, r := range rows {
-			rows[i] = ansi.Truncate(r, end, "") + s.fillRow.pre + strings.Repeat(" ", fill-end) + s.fillRow.suf
+			rows[i] = ansi.Truncate(r, 1+end, "") + pad
 		}
 	}
-	return ShiftToColumn(s.selectedRow.around(rows), width)
+	return ShiftToColumn(rows, width)
+}
+
+// MentionVariant is content drawn as WrapRows draws a message that
+// mentions the user, for rows built outside WrapRows (the thread's
+// parent): the mention tint over the column, the mention bar, in the
+// reading column of a pane width cells wide.
+func (s WrapStyles) MentionVariant(content string, width int) []string {
+	content = repaintBg(content, s.mentionTint)
+	lines, _ := s.paint(content, width-ColumnMargin(width), s.mentionBG, "▌", s.mentionFG, s.mentionBG)
+	return s.inColumn(lines, content, width)
+}
+
+// noticeWrapWidth is the width a system notice's text wraps at in a
+// pane width cells wide: upstream's, the pane less four cells, or, in a
+// pane with a margin, what leaves the notice, centred in the column,
+// clear of the three cells the column keeps right of its text, so a
+// selected notice is tinted across the column and no further
+// (tintCells, noticeInColumn).
+func noticeWrapWidth(width int) int {
+	if m := ColumnMargin(width); m > 0 {
+		return width - 2*m - 6 // a row of width-1-2m cells, less five
+	}
+	return width - 4
+}
+
+// noticeInColumn cuts a system notice's rows, centred in the column's
+// width-1-2*margin cells, to end three cells short of the column's
+// right edge: past the text (noticeWrapWidth) they hold only padding,
+// and tintCells reads a row reaching those cells as a code block that
+// widens the tint. WrapRows pads them back with the pane background.
+func noticeInColumn(content string, width int) string {
+	m := ColumnMargin(width)
+	if m == 0 {
+		return content
+	}
+	rows := strings.Split(content, "\n")
+	for i, r := range rows {
+		rows[i] = ansi.Truncate(r, width-1-2*m-3, "")
+	}
+	return strings.Join(rows, "\n")
 }
 
 // tintCells is how many cells right of its selection bar a selected

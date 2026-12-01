@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gammons/slk/internal/ui/messages/blockkit/blockkittest"
 )
@@ -315,4 +317,69 @@ func TestPlanSpinRowsFollowAWrappedAuthorLine(t *testing.T) {
 	if !wrapped {
 		t.Fatalf("%q must wrap the author line at some width from 24 to 40 for this test", name)
 	}
+}
+
+// A turn of the plan spinner leaves the pane exactly as a full rebuild
+// draws it at the same frame, and renders no entry: with the plan on the
+// cursor row and off it, open (its task rows turn too) and folded, and
+// after the pane was drawn at a width on the other side of the reading
+// column's threshold, either way (the other width's kept entries).
+func TestPlanSpinTurnMatchesFullRebuild(t *testing.T) {
+	const centred, plain = 200, 100
+	for _, c := range []struct {
+		name     string
+		selected bool
+		open     bool
+		from, to int
+	}{
+		{"on the cursor row", true, false, centred, centred},
+		{"off the cursor row", false, false, centred, centred},
+		{"open", true, true, centred, centred},
+		{"open, off the cursor row", false, true, plain, plain},
+		{"back to the centred width", true, false, plain, centred},
+		{"back to the plain width", false, true, centred, plain},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			msgs := append(plainMessages(3), planMessage("1736099999.000100", blockkittest.RunningPlan()))
+			m := newCardModel(append(msgs, plainMessages(5)[4])...)
+			if c.selected {
+				m.SelectByTS("1736099999.000100")
+			}
+			_ = m.View(prH, c.to)
+			if c.open {
+				m.SelectByTS("1736099999.000100")
+				m.ToggleAttachmentFold()
+				if !c.selected {
+					m.SelectByTS(plainMessages(5)[4].TS)
+				}
+			}
+			_ = m.View(prH, c.from)
+			before := lineData(m)
+			for f := 1; f <= 3; f++ {
+				m.SetPlanSpinFrame(f)
+				got := m.View(prH, c.to)
+				if c.from == c.to && !slicesEqualPtr(before, lineData(m)) {
+					t.Fatalf("turn %d rendered an entry", f)
+				}
+				if mark := markBefore(t, ansi.Strip(got), runningPlanTitle); mark != blockkit.PlanSpinFrames[f] {
+					t.Errorf("turn %d: mark %q, want %q", f, mark, blockkit.PlanSpinFrames[f])
+				}
+				assertMatchesFullRebuildAt(t, m, c.to)
+				_ = m.View(prH, c.to)
+				before = lineData(m)
+			}
+		})
+	}
+}
+
+func slicesEqualPtr(a, b []*string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

@@ -14,10 +14,9 @@ import (
 // Defined as an interface so tests can pass fakes.
 type SectionsClient interface {
 	GetChannelSections(ctx context.Context) ([]slk.SidebarSection, error)
-	// GetStarredConversations backs the stars section membership.
-	// channelSections.list returns built-in section types (stars,
-	// recent_apps) with an empty channel_ids array; stars.list is the
-	// authoritative source Bootstrap uses to fill them.
+	// GetStarredConversations backs the built-in stars section membership.
+	// Initial bootstrap reuses client.userBoot's ID list; reconnect refreshes
+	// fetch a fresh boot snapshot rather than the restricted stars.list API.
 	GetStarredConversations(ctx context.Context) ([]string, error)
 }
 
@@ -91,32 +90,23 @@ func (s *SectionStore) Bootstrap(ctx context.Context, client SectionsClient) err
 	s.lastBootstrap = time.Now()
 	s.mu.Unlock()
 
-	// Slack's users.channelSections.list returns the stars section with
-	// an empty channel_ids array (it doesn't populate built-in section
-	// types). stars.list is the authoritative source for starred
-	// conversations; fetch and inject here so EVERY Bootstrap — including
-	// reconnect-triggered re-bootstraps via MaybeRebootstrap — leaves
-	// the Starred header populated. Without this, a reconnect Bootstrap
-	// atomically replaced the store state and wiped the ChannelIDs that
-	// PopulateStars had filled, making includeInSidebar hide the header.
-	// Best-effort: on error the stars section stays empty and
-	// includeInSidebar hides it until the next bootstrap.
-	//
-	// PopulateStars re-locks internally; safe to call after unlock now
-	// that ready==true.
+	// Slack's section-list endpoint leaves built-in membership empty.
+	// The client's boot snapshot supplies starred conversation IDs, including
+	// on Enterprise Grid where stars.list is restricted. Initial bootstrap
+	// reuses its already-fetched snapshot; reconnect fetches a fresh one.
+	// PopulateStars re-locks internally now that ready==true.
+	// Lookup errors are best-effort; the next bootstrap can retry.
 	if stars, sErr := client.GetStarredConversations(ctx); sErr != nil {
-		log.Printf("section store: stars.list failed: %v (starred conversations hidden until next bootstrap)", sErr)
+		log.Printf("section store: starred membership lookup failed: %v (starred conversations hidden until next bootstrap)", sErr)
 	} else if len(stars) > 0 {
 		s.PopulateStars(stars)
 	}
 	return nil
 }
 
-// PopulateStars fills the stars section's ChannelIDs from stars.list,
-// the authoritative source for starred conversations (channels and IMs). Slack's
-// users.channelSections.list returns the stars section with an empty
-// channel_ids array (it doesn't populate built-in section types); without
-// this call the stars section stays empty and includeInSidebar hides it.
+// PopulateStars fills the stars section's ChannelIDs from client.userBoot's
+// starred conversation IDs (channels and IMs). The section-list endpoint
+// leaves built-in membership empty; without this call stars stays hidden.
 //
 // Safe to call repeatedly — each call replaces the previous star list
 // and remaps the channelToSection index accordingly. No-op when the
@@ -149,6 +139,80 @@ func (s *SectionStore) PopulateStars(channelIDs []string) {
 	stars.ChannelsCount = len(channelIDs)
 	for _, cid := range channelIDs {
 		s.channelToSection[cid] = starsSectionID
+	}
+}
+
+// SetChannelStarred applies one star change to the stars section's
+// membership. Starring creates the stars section when the workspace
+// does not have one yet: Slack serves the section only once it is
+// non-empty, so a workspace's first star would otherwise wait for the
+// next bootstrap to re-section. The synthesized row is spliced in at
+// the head of the linked list (where Slack renders Starred) and is
+// replaced wholesale by the next Bootstrap. Un-starring removes the
+// membership, dropping the channel back to its type-default section on
+// the caller's refresh. No-op on an unready store.
+func (s *SectionStore) SetChannelStarred(channelID string, starred bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.ready {
+		return
+	}
+	var stars *slk.SidebarSection
+	for _, sec := range s.sectionsByID {
+		if sec.Type == "stars" {
+			stars = sec
+			break
+		}
+	}
+	if stars == nil {
+		if !starred {
+			return
+		}
+		// Find the current list head (the section nothing points at)
+		// and splice the stars section in ahead of it.
+		pointedAt := map[string]bool{}
+		for _, sec := range s.sectionsByID {
+			if sec.Next != "" {
+				pointedAt[sec.Next] = true
+			}
+		}
+		headID := ""
+		for id := range s.sectionsByID {
+			if !pointedAt[id] {
+				headID = id
+				break
+			}
+		}
+		if _, taken := s.sectionsByID["stars"]; taken {
+			// A non-stars section already owns the "stars" ID (Slack's
+			// section IDs are opaque); leave the list alone rather
+			// than clobbering it. The next bootstrap sorts it out.
+			return
+		}
+		stars = &slk.SidebarSection{ID: "stars", Type: "stars", Next: headID, LastUpdate: time.Now().Unix()}
+		s.sectionsByID[stars.ID] = stars
+	}
+	if starred {
+		for _, cid := range stars.ChannelIDs {
+			if cid == channelID {
+				return
+			}
+		}
+		stars.ChannelIDs = append(stars.ChannelIDs, channelID)
+		stars.ChannelsCount = len(stars.ChannelIDs)
+		s.channelToSection[channelID] = stars.ID
+		return
+	}
+	kept := stars.ChannelIDs[:0]
+	for _, cid := range stars.ChannelIDs {
+		if cid != channelID {
+			kept = append(kept, cid)
+		}
+	}
+	stars.ChannelIDs = kept
+	stars.ChannelsCount = len(kept)
+	if s.channelToSection[channelID] == stars.ID {
+		delete(s.channelToSection, channelID)
 	}
 }
 
@@ -196,6 +260,24 @@ func (s *SectionStore) SectionForChannel(channelID string) (string, bool) {
 		return "", false
 	}
 	return id, true
+}
+
+// IsStarred reports whether channelID's claimed section is the stars
+// section - the authoritative star state, since membership there is
+// what the star calls maintain. Unready stores and unclaimed channels
+// report false.
+func (s *SectionStore) IsStarred(channelID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if !s.ready {
+		return false
+	}
+	id, ok := s.channelToSection[channelID]
+	if !ok {
+		return false
+	}
+	sec, secOK := s.sectionsByID[id]
+	return secOK && sec.Type == "stars"
 }
 
 // OrderedSections walks the linked-list (head-first) and returns the

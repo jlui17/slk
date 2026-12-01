@@ -16,7 +16,7 @@ func (s appHomeService) Load(ctx context.Context, teamID, channelID string) (app
 	if err != nil {
 		return apphome.Home{}, err
 	}
-	h, err := c.GetAppHome(ctx, channelID)
+	h, err := c.GetAppHomeTab(ctx, channelID)
 	if err != nil {
 		return apphome.Home{}, err
 	}

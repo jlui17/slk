@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gammons/slk/internal/bubbles/entrylist"
+	"github.com/gammons/slk/internal/core"
 	emojiutil "github.com/gammons/slk/internal/emoji"
 	"github.com/gammons/slk/internal/ui/imgrender"
 	"github.com/gammons/slk/internal/ui/messages/blockkit"
@@ -16,19 +18,44 @@ import (
 	"github.com/gammons/slk/internal/ui/styles"
 )
 
+// CanOpenThread reports whether msg may be opened as a thread (and so
+// replied to). A system notice with no replies cannot: there is nothing
+// to reply to. A notice that already has replies (a huddle whose notes
+// live in its thread) stays openable. Every path that opens the thread
+// panel on a message goes through this.
+func CanOpenThread(msg MessageItem) bool {
+	return !core.IsSystemNoticeSubtype(msg.Subtype) || msg.ReplyCount > 0
+}
+
+// noticeFallbackText is the notice body for a system message whose text
+// and blocks yield nothing readable. Only fixed labels: who started a
+// huddle, or for how long, is not on this data path.
+func noticeFallbackText(subtype string) string {
+	switch subtype {
+	case core.SubtypeHuddleThread:
+		return "A huddle started"
+	case "tabbed_canvas_updated":
+		return "A canvas was updated"
+	}
+	return ""
+}
+
 // RenderContext is what rendering a message reads besides the message.
 // Each pane builds one from its own fields when it rebuilds its cache.
 type RenderContext struct {
 	ColoredUsernames bool
+	Compact          bool
 	UserStatuses     map[string]peerstatus.Status
 	UserNames        map[string]string
 	ChannelNames     map[string]string
 	UserGroups       map[string]string
+	Self             SelfMentions // messages mentioning the user are highlighted
 	Emoji            EmojiContext
 	Images           *imgrender.Renderer // non-nil; the pane creates it
 	ImageChannel     string              // the key image fetches and ImageReadyMsg use (P3)
 	SearchTerms      []string
 	Nav              ReactionNav // drawn only when RenderOptions.IsSelected
+	ReplyAvatar      AvatarFunc  // Slack-style reply row when non-nil
 
 	// Fork: a mention links to the user's profile in this workspace
 	// (profilelink_fork.go); the TS of each message whose cards show in
@@ -40,14 +67,26 @@ type RenderContext struct {
 // RenderOptions are the per-pane differences in how a message renders:
 // spec §5.1 items 9, 10 and 15, and plan decision P3.
 type RenderOptions struct {
-	Avatar          string // the author's avatar block; "" for none (always, in thread)
-	IsSelected      bool   // the cursor is on this message (reaction-nav highlight)
-	ReplyAffordance bool   // "[N replies ->]" under a parent (channel pane)
-	EditedMark      bool   // "(edited)" after the timestamp (channel pane)
-	BroadcastLabel  bool   // "↳ replied to a thread" label (channel pane)
-	ImageHits       bool   // record image and file hit rects (both panes)
-	SixelRows       bool   // record sixel rows (channel pane)
+	Avatar string // the author's avatar block; "" for none
+	// AvatarSixel is the avatar as a sixel image, with its placement
+	// key AvatarSixelKey (SixelAvatar). With SixelRows and an Avatar,
+	// the avatar is recorded as a sixel image at its cells and Avatar
+	// becomes its halfblock fallback.
+	AvatarSixel     []byte
+	AvatarSixelKey  string
+	IsSelected      bool // the cursor is on this message (reaction-nav highlight)
+	ReplyAffordance bool // "[N replies ->]" under a parent (channel pane)
+	EditedMark      bool // "(edited)" after the timestamp (channel pane)
+	BroadcastLabel  bool // "↳ replied to a thread" label (channel pane)
+	ImageHits       bool // record image and file hit rects (both panes)
+	SixelRows       bool // record sixel rows (both panes)
 	stats           *entryPerfStats
+
+	// BodyOnly draws only the message body (the draft preview): no
+	// labels, header, reply line, blocks, attachments or reactions;
+	// the header never joins the body, even in compact mode. Avatar is
+	// not drawn, but still narrows the body as it would beside one.
+	BodyOnly bool
 
 	// Fork: grouping and the time margin (layout_fork.go). Continuation
 	// draws no header and no avatar; TimeMargin puts the time in the
@@ -61,11 +100,13 @@ type RenderOptions struct {
 // RenderedMessage is one message, rendered, before the pane's border and fill.
 type RenderedMessage struct {
 	Content      string
-	Header       string // the author line (with "(edited)"), for SelectedHeader
+	Header       string // the wrapped author header (with "(edited)"), for SelectedHeader
 	HeaderBudget int
-	Hits         []entrylist.Hit // image and file hits (when ImageHits), then reaction pills
-	SixelRows    map[int]sixelEntry
+	MentionsSelf bool            // someone else's message that mentions the user; WrapRows highlights it
+	Hits         []entrylist.Hit // image and file hits (when ImageHits), Block Kit buttons, then reaction pills
+	SixelRows    []SixelImage
 	// Kitty uploads by source: each pane keeps its own upload order.
+	// BodyFlushes also carries the author-status emoji's upload.
 	BodyFlushes, BlockFlushes, ReactionFlushes, AttachmentFlushes []func(io.Writer) error
 
 	// Fork: where each fenced block's copy label and each card's fold
@@ -86,10 +127,20 @@ type RenderedMessage struct {
 // from the pane's image context, theme, and per-message identity.
 // Built per message rather than once so it picks up runtime changes to
 // the image context (e.g., when image_protocol is reconfigured).
-func BlockkitContext(msg MessageItem, rc *RenderContext) blockkit.Context {
+// Warm-path emoji uploads in block text are appended to emojiFlushes.
+func BlockkitContext(msg MessageItem, rc *RenderContext, emojiFlushes *[]func(io.Writer) error) blockkit.Context {
 	imgCtx := rc.Images.Context()
 	send := imgCtx.SendMsg
-	channelNames := rc.ChannelNames
+	textOpts := RenderSlackMarkdownOpts{
+		UserNames:    rc.UserNames,
+		ChannelNames: rc.ChannelNames,
+		UserGroups:   rc.UserGroups,
+		Self:         rc.Self,
+		PlaceCtx:     rc.Emoji.PlaceCtx,
+		EmojiCells:   rc.Emoji.Cells,
+		Customs:      rc.Emoji.Customs,
+		EmojiFlushes: emojiFlushes,
+	}
 	return blockkit.Context{
 		Protocol:    imgCtx.Protocol,
 		Fetcher:     imgCtx.Fetcher,
@@ -97,31 +148,19 @@ func BlockkitContext(msg MessageItem, rc *RenderContext) blockkit.Context {
 		CellPixels:  imgCtx.CellPixels,
 		MaxRows:     imgCtx.MaxRows,
 		MaxCols:     imgCtx.MaxCols,
+		Policy:      imgCtx.Policy,
 		UserNames:   rc.UserNames,
 		MessageTS:   msg.TS,
 		Channel:     rc.ImageChannel,
-		// Capture channelNames in a closure so blockkit's two-arg
-		// RenderText signature stays stable; channel-name resolution
-		// is a host concern.
-		//
-		// blockkit's RenderText is called from inside block rendering
-		// where the per-call flush accumulator isn't accessible. Pass
-		// the emoji opts but no flush collector: warm-path emoji
-		// flushes inside rich-text blocks are best-effort in v1
-		// (they'll be re-collected on the next render when the
-		// per-message buildCache walks the entry again). Worst case:
-		// one extra frame of cold-cache spacing for a block-kit
-		// emoji on first reveal. Acceptable.
+		// Mention resolution belongs to the host; plain control labels
+		// share its emoji rendering without interpreting mrkdwn.
 		RenderText: func(s string, un map[string]string) string {
-			return RenderSlackMarkdownWith(s, RenderSlackMarkdownOpts{
-				UserNames:    un,
-				ChannelNames: channelNames,
-				UserGroups:   rc.UserGroups,
-				PlaceCtx:     rc.Emoji.PlaceCtx,
-				EmojiCells:   rc.Emoji.Cells,
-				Customs:      rc.Emoji.Customs,
-				EmojiFlushes: nil,
-			})
+			opts := textOpts
+			opts.UserNames = un
+			return RenderSlackMarkdownWith(s, opts)
+		},
+		RenderPlainText: func(s string) string {
+			return renderEmojiWith(s, textOpts)
 		},
 		WrapText: WordWrap,
 		SendMsg: func(v any) {
@@ -149,237 +188,94 @@ func BlockkitContext(msg MessageItem, rc *RenderContext) blockkit.Context {
 // columns.
 func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOptions) RenderedMessage {
 	var out RenderedMessage
-	stats := opt.stats
-	contentWidth := TextWidth(width)                                                  // fork: layout_fork.go
-	line, lineSelected := headerLines(msg, rc, opt, min(contentWidth, width-TextCol)) // fork: layout_fork.go
-
-	var bodyT0 time.Time
-	if stats != nil {
-		bodyT0 = time.Now()
-	}
-	// Emoji-image opts pass through the active EmojiContext; when
-	// image mode is off (or PlaceCtx.Fetcher is nil) RenderSlackMarkdownWith
-	// falls through to the legacy glyph/shortcode-text path. Warm-path
-	// emoji flushes land in out.BodyFlushes.
-	bodyOpts := RenderSlackMarkdownOpts{
-		UserNames:    rc.UserNames,
-		ChannelNames: rc.ChannelNames,
-		UserGroups:   rc.UserGroups,
-		PlaceCtx:     rc.Emoji.PlaceCtx,
-		EmojiCells:   rc.Emoji.Cells,
-		Customs:      rc.Emoji.Customs,
-		EmojiFlushes: &out.BodyFlushes,
-		Width:        contentWidth,
-		SearchTerms:  rc.SearchTerms,
-		CodeWidth:    CodeWidth(width), // fork: layout_fork.go
-
-		CodeBlockCopyLabels: &out.CodeBlockCopyLabels,
-		PermalinkChips:      PermalinkChipsOf(msg, rc.ChannelNames),
-		WorkspaceDomain:     rc.WorkspaceDomain,
-	}
-	// Blocks that render the body suppress Slack's notification-fallback
-	// text and its row. See BlocksCarryBody.
-	hasBody := !BlocksCarryBody(msg)
-	bodySrc := MessageTextSource(msg)
-	if !hasBody {
-		bodySrc = ""
-	}
-	// Search terms are highlighted inside the renderer (fork:
-	// bodyOpts.SearchTerms), across styled spans.
-	rendered := RenderSlackMarkdownWith(bodySrc, bodyOpts)
-	text := bodyText(msg, rendered, opt, contentWidth, bodyOpts.CodeWidth, &out) // fork: layout_fork.go
-	if stats != nil {
-		stats.bodyTotal += time.Since(bodyT0)
-	}
-
-	var threadLine string
-	if opt.ReplyAffordance && msg.ReplyCount > 0 {
-		word := "replies"
-		if msg.ReplyCount == 1 {
-			word = "reply"
-		}
-		threadLine = "\n" + styles.ThreadIndicator.Render(
-			fmt.Sprintf("[%d %s ->]", msg.ReplyCount, word))
-	}
-
-	var reactionLine string
-	// reactionLineCount is the number of rendered reaction rows below
-	// the body / attachments. Used downstream (after the row layout is
-	// known) to translate per-pill specs into absolute row indices.
-	reactionLineCount := 0
-	// pillSpecs captures one entry per real (non-"+") reaction pill in
-	// rendering order, with line index and column extents relative to
-	// the reaction-line block. Converted into absolute entrylist.Hit
-	// rects below (once we know the row offset of the reaction block).
-	type pillSpec struct {
-		lineIdx  int
-		colStart int
-		colEnd   int
-		emoji    string
-	}
-	var pillSpecs []pillSpec
-	var reactT0 time.Time
-	if stats != nil && len(msg.Reactions) > 0 {
-		reactT0 = time.Now()
-	}
-	if len(msg.Reactions) > 0 {
-		var pills []string
-		// pillEmojis parallels pills; empty string marks the trailing
-		// "+" pill that appears only in reaction nav mode (no toggle
-		// target). Tracked separately because the index in pills can
-		// exceed len(msg.Reactions).
-		var pillEmojis []string
-		// Image-aware emoji-as-image path is active only when the
-		// process-global ImageMode is on AND a fetcher has been
-		// installed via SetEmojiContext. Otherwise the legacy
-		// glyph/shortcode-text branch renders.
-		imageOK := emojiutil.ImageModeActive() && rc.Emoji.PlaceCtx.Fetcher != nil
-		pillCells := rc.Emoji.Cells
-		if pillCells <= 0 {
-			pillCells = 2
-		}
-		for i, r := range msg.Reactions {
-			// Image path: pass r.Emoji directly (including any skin-tone
-			// suffix) — URLForShortcode composes the per-tone CDN URL
-			// natively. Stripping skin tone was a workaround for
-			// glyph-rendering width inconsistencies that no longer apply
-			// at the kitty-image cell footprint.
-			//
-			// Legacy path: still strip the suffix because the glyph
-			// renderer suffers the original width-inconsistency problem
-			// (multi-codepoint ZWJ / skin-tone sequences render at
-			// terminal-dependent widths and break border alignment).
-			// See internal/emoji/shouldrender.go for the rule.
-			var emojiStr string
-			var placedFlush func(io.Writer) error
-			if imageOK {
-				if url, ok := emojiutil.URLForShortcode(r.Emoji, rc.Emoji.Customs); ok {
-					if placement, flush, ok := emojiutil.Place(rc.Emoji.PlaceCtx, url, pillCells); ok {
-						emojiStr = placement
-						placedFlush = flush
-					}
-				}
-			}
-			if emojiStr == "" {
-				// Legacy fallback path (image mode off, no URL, or
-				// Place returned false). Strip skin tone here only —
-				// the glyph renderer still needs the workaround.
-				legacyName := emojiutil.StripSkinTone(r.Emoji)
-				resolved := emojiutil.Sprint(":" + legacyName + ":")
-				if emojiutil.ShouldRenderUnicode(resolved) {
-					emojiStr = resolved
-				} else {
-					emojiStr = ":" + legacyName + ":"
-				}
-			}
-			var style lipgloss.Style
-			if opt.IsSelected && rc.Nav.Active && i == rc.Nav.Index {
-				style = styles.ReactionPillSelected
-			} else if r.HasReacted {
-				style = styles.ReactionPillOwn
-			} else {
-				style = styles.ReactionPillOther
-			}
-			pillText := ReactionPillText(emojiStr, r.Count, style, placedFlush != nil)
-			pills = append(pills, style.Render(pillText))
-			pillEmojis = append(pillEmojis, r.Emoji)
-			// Image emoji in reaction pills upload once per visible
-			// frame, like body text and inline image attachments.
-			if placedFlush != nil {
-				out.ReactionFlushes = append(out.ReactionFlushes, placedFlush)
-			}
-		}
-		if opt.IsSelected && rc.Nav.Active {
-			plusStyle := styles.ReactionPillPlus
-			if rc.Nav.Index >= len(msg.Reactions) {
-				plusStyle = styles.ReactionPillSelected
-			}
-			pills = append(pills, plusStyle.Render("+"))
-			pillEmojis = append(pillEmojis, "")
-		}
-		// Join pills with wrapping. emojiutil.Width() consults the
-		// terminal-probed width cache so wrapping decisions match what
-		// the user's terminal will actually render.
-		bgSpace := lipgloss.NewStyle().Background(styles.Background).Render(" ")
-		var reactionLines []string
-		currentLine := ""
-		lineIdx := 0
-		for i, pill := range pills {
-			candidate := currentLine
-			sepWidth := 0
-			if i > 0 {
-				candidate += bgSpace
-				sepWidth = 1
-			}
-			candidate += pill
-			pillW := emojiutil.Width(pill)
-			if emojiutil.Width(candidate) > contentWidth && currentLine != "" {
-				reactionLines = append(reactionLines, currentLine)
-				lineIdx++
-				currentLine = pill
-				// After wrap the pill starts at col 0 of the new line.
-				if pillEmojis[i] != "" {
-					pillSpecs = append(pillSpecs, pillSpec{
-						lineIdx:  lineIdx,
-						colStart: 0,
-						colEnd:   pillW,
-						emoji:    pillEmojis[i],
-					})
-				}
-			} else {
-				colStart := emojiutil.Width(currentLine) + sepWidth
-				if pillEmojis[i] != "" {
-					pillSpecs = append(pillSpecs, pillSpec{
-						lineIdx:  lineIdx,
-						colStart: colStart,
-						colEnd:   colStart + pillW,
-						emoji:    pillEmojis[i],
-					})
-				}
-				currentLine = candidate
-			}
-		}
-		if currentLine != "" {
-			reactionLines = append(reactionLines, currentLine)
-		}
-		reactionLine = "\n" + strings.Join(reactionLines, "\n")
-		reactionLineCount = len(reactionLines)
-	}
-	if stats != nil && len(msg.Reactions) > 0 {
-		stats.reactionsTotal += time.Since(reactT0)
-		stats.reactionsCount++
-	}
-
-	var editedMark string
-	if opt.EditedMark && msg.IsEdited {
-		editedMark = " " + styles.Timestamp.Render("(edited)")
-	}
-	line, editedMark = groupHeader(line, editedMark, hasBody, opt) // fork: layout_fork.go
-
-	// Pre-attachment row count, so attachment rows can compute their
-	// absolute row index (used as the sixelRows key).
-	//
-	//   rows 0..: label rows (ephemeral, then thread_broadcast), each optional
-	//   next row: username line + editedMark
-	//   row N: wrapped body text (bodyRows: the rows the pane draws it as);
-	//          absent when BlocksCarryBody
-	//
-	// Attachments begin immediately after the body text.
-	var labelRows string
 	preAttachmentRows := 0
-	if msg.Ephemeral {
-		labelRows += EphemeralLabel() + "\n"
-		preAttachmentRows++ // the ephemeral label occupies its own row
+	// Render as a muted system notice, not a chat bubble -- Slack's
+	// author for these is a system bot, indistinguishable otherwise.
+	// Both panes go through here, so the thread pane matches.
+	if core.IsSystemNoticeSubtype(msg.Subtype) {
+		noticeWidth := noticeWrapWidth(width) // fork: column_fork.go
+		if noticeWidth < 20 {
+			noticeWidth = 20
+		}
+		body := RenderSlackMarkdownWith(MessageTextSource(msg), RenderSlackMarkdownOpts{
+			UserNames:    rc.UserNames,
+			ChannelNames: rc.ChannelNames,
+			UserGroups:   rc.UserGroups,
+			Width:        noticeWidth,
+		})
+		// Stripped to plain text before styling: RenderSlackMarkdownWith
+		// re-applies TextPrimary after a mention/link span, and every
+		// join/leave message starts with one -- left unstripped, only
+		// the timestamp would actually render muted.
+		// The body's own wrap is undone so the line wraps once, with the
+		// timestamp, instead of breaking twice.
+		// Hyperlinks (OSC 8) are kept: WrapRows reads the notice's mouse
+		// link rectangles off the rendered lines.
+		plain := strings.Join(strings.Fields(stripKeepingLinks(body)), " ")
+		if text := huddleNoticeText(msg, rc.UserNames); text != "" {
+			plain = text
+		}
+		if plain == "" {
+			plain = noticeFallbackText(msg.Subtype)
+		}
+		// Channel search still matches a notice's text, so highlight it
+		// the way a message body is (the timestamp is left alone).
+		if len(rc.SearchTerms) > 0 {
+			// The close re-asserts the notice's own style (bold, muted,
+			// background), not the body's.
+			if hlStart, hlEnd, ok := searchHighlightSGRRestoring(noticeRestoreSGR()); ok {
+				plain = HighlightSearchTerms(plain, rc.SearchTerms, hlStart, hlEnd)
+			}
+		}
+		// Centred and bold like a day divider (DividerStyle). The row is
+		// width-1 wide: WrapRows adds the one-column border after it.
+		rowWidth := width - 1 - 2*ColumnMargin(width) // fork: centred in the reading column, column_fork.go
+		out.Content = DividerStyle(rowWidth).Render(WordWrap(msg.Timestamp+"  "+plain, noticeWidth))
+		// A huddle message is a thread parent: keep the reply count line
+		// (the channel pane's affordance) so the thread stays reachable.
+		if opt.ReplyAffordance && msg.ReplyCount > 0 {
+			word := "replies"
+			if msg.ReplyCount == 1 {
+				word = "reply"
+			}
+			out.Content += "\n" + lipgloss.NewStyle().Background(styles.Background).
+				Width(rowWidth).Align(lipgloss.Center).Render(styles.ThreadIndicator.Render(
+				fmt.Sprintf("[%d %s ->]", msg.ReplyCount, word)))
+		}
+		out.Content = noticeInColumn(out.Content, width) // fork: column_fork.go
+		// Reactions on a notice (people do react to "joined the channel"):
+		// the same pills and hit rects as a chat message, left-aligned
+		// under the notice, whose rows start at column 1 (after the border).
+		if block, n, specs := renderReactionPills(msg, rc, opt, noticeWidth, &out); n > 0 {
+			rowBase := lipgloss.Height(out.Content)
+			out.Content += block
+			out.Hits = reactionHits(specs, rowBase, 1+ColumnMargin(width)) // fork: column_fork.go
+		}
+		return out
 	}
-	if opt.BroadcastLabel && msg.Subtype == "thread_broadcast" {
-		labelRows += styles.Timestamp.Render("\u21b3 replied to a thread") + "\n"
-		preAttachmentRows++ // the broadcast label occupies its own row
+	avatarStr := opt.Avatar
+	stats := opt.stats
+	// A sixel avatar: blank cells in the text, where the painter draws
+	// the image, and the halfblock avatar as the fallback for a frame
+	// that cuts it. Recorded with the other images, below.
+	var avatarImg *SixelImage
+	if opt.SixelRows && avatarStr != "" && len(opt.AvatarSixel) > 0 {
+		fallback := strings.Split(avatarStr, "\n")
+		cols := lipgloss.Width(fallback[0])
+		blank := lipgloss.NewStyle().Background(styles.Background).Render(strings.Repeat(" ", cols))
+		rows := make([]string, len(fallback))
+		for i := range rows {
+			rows[i] = blank
+		}
+		avatarStr = strings.Join(rows, "\n")
+		// Row 0 and column 1: placeAvatarBeside puts the avatar beside
+		// the first content row, right of the pane's border (col 0).
+		avatarImg = &SixelImage{key: opt.AvatarSixelKey, bytes: opt.AvatarSixel, fallback: fallback,
+			height: len(fallback), width: cols, row: 0, col: 1 + ColumnMargin(width), margin: true} // fork: column_fork.go
 	}
-	preAttachmentRows += headerRows(labelRows, line+editedMark, msg, opt, width) // username + ts rows; fork: layout_fork.go
-	copyLabelRow := preAttachmentRows                                            // fork: codeblocks_fork.go
-	if hasBody {
-		preAttachmentRows += bodyRows(labelRows, line+editedMark, text, msg, opt, width) // wrapped body text; fork: layout_fork.go
-	}
+	opt.Avatar = avatarStr // fork: placeGutter draws it
+
+	contentWidth := TextWidth(width) // fork: layout_fork.go
 
 	// contentColBase is the display column at which message content
 	// begins inside the cached entry's linesNormal. buildCache wraps
@@ -395,15 +291,249 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 	// pass it down so the per-image hit rects come back in absolute
 	// linesNormal columns, ready for direct viewport translation in
 	// View() without any further offset arithmetic.
-	contentColBase := TextCol + ColumnMargin(width)                                                            // fork: layout_fork.go, column_fork.go
-	out.CodeBlockCopyLabels = OffsetCodeBlockCopyLabels(out.CodeBlockCopyLabels, copyLabelRow, contentColBase) // fork
+	contentColBase := TextCol + ColumnMargin(width) // fork: layout_fork.go, column_fork.go
+
+	// Inline emoji as sixel images: the body text carries markers that
+	// this render resolves into SixelRows at the end. Only the body
+	// uses the sink; the header status emoji keeps the glyph/kitty
+	// path, so its marker cannot end up in the selected-header copy.
+	var inlineSixel *emojiutil.InlineSixel
+	if opt.SixelRows && !opt.BodyOnly && rc.Images != nil {
+		inlineSixel = emojiutil.NewInlineSixel(rc.Emoji.PlaceCtx, rc.Emoji.Cells, rc.Images.Context().Protocol)
+	}
+
+	// Emoji-image opts pass through the active EmojiContext; when
+	// image mode is off (or PlaceCtx.Fetcher is nil) RenderSlackMarkdownWith
+	// falls through to the legacy glyph/shortcode-text path. Warm-path
+	// emoji flushes land in out.BodyFlushes.
+	bodyOpts := RenderSlackMarkdownOpts{
+		UserNames:    rc.UserNames,
+		ChannelNames: rc.ChannelNames,
+		UserGroups:   rc.UserGroups,
+		Self:         rc.Self,
+		PlaceCtx:     rc.Emoji.PlaceCtx,
+		EmojiCells:   rc.Emoji.Cells,
+		Customs:      rc.Emoji.Customs,
+		EmojiFlushes: &out.BodyFlushes,
+		InlineSixel:  inlineSixel,
+		Width:        contentWidth,
+		SearchTerms:  rc.SearchTerms,
+		CodeWidth:    CodeWidth(width), // fork: layout_fork.go
+
+		CodeBlockCopyLabels: &out.CodeBlockCopyLabels,
+		PermalinkChips:      PermalinkChipsOf(msg, rc.ChannelNames),
+		WorkspaceDomain:     rc.WorkspaceDomain,
+	}
+	headerTimestamp := styles.Timestamp.Render(msg.Timestamp)
+	headerBudget := max(1, min(contentWidth, width-contentColBase))
+	headerGapText := "  "
+	if rc.Compact {
+		headerGapText = " "
+	}
+	headerGap := lipgloss.NewStyle().Background(styles.Background).Render(headerGapText)
+
+	// The status image's upload joins the body's (bodyOpts.EmojiFlushes):
+	// both panes fire BodyFlushes for visible entries.
+	headerBg := lipgloss.NewStyle().Background(styles.Background)
+	statusOpts := bodyOpts
+	statusOpts.InlineSixel = nil
+	statusEmoji, statusImage := authorStatusEmoji(rc.UserStatuses, msg.UserID, time.Now(), &statusOpts)
+	statusSuffix := ""
+	if statusEmoji != "" {
+		statusSuffix = headerBg.Render(" " + statusEmoji)
+	}
+	authorName := renderAuthor(msg, rc) // fork: layout_fork.go
+	author := authorName + statusSuffix
+	var lineSelected string
+	headerTimestamp, lineSelected = marginHeader(msg, opt, author, headerGap, headerTimestamp, headerBudget) // fork: layout_fork.go
+
+	line := author + headerGap + headerTimestamp
+	if rc.Compact {
+		line = headerTimestamp + headerGap + author
+	}
+	if headerTimestamp == "" {
+		line = author // fork: the time is in the margin
+	}
+
+	var editedMark string
+	if opt.EditedMark && msg.IsEdited {
+		editedMark = " " + styles.Timestamp.Render("(edited)")
+	}
+	// Blocks that render the body suppress Slack's notification-fallback
+	// text and its row. See BlocksCarryBody.
+	hasBody := !BlocksCarryBody(msg)
+	bodySrc := MessageTextSource(msg)
+	if !hasBody {
+		bodySrc = ""
+	}
+	line, editedMark = groupHeader(line, editedMark, hasBody, opt) // fork: layout_fork.go
+	// Wrap before adding the avatar's fixed two-row gutter. Each wrapped
+	// line must restore its own styles after that gutter resets the pen.
+	header := line + editedMark
+	startsWithBlockQuote := strings.HasPrefix(bodySrc, "> ")
+	headerOnSeparateLine := opt.BodyOnly || !rc.Compact || startsWithBlockQuote || !hasBody || header == "" // fork: a continuation has no header to join
+
+	if headerOnSeparateLine && line != "" && lipgloss.Width(header) > headerBudget {
+		var wrapped strings.Builder
+		lastWidth := 0
+		// A status glyph reflows with the name. A status image is its
+		// own unit, like the timestamp: reflowing it with the name would
+		// drop the spaces a cold image reserves, and the header would
+		// change shape when the image lands.
+		statusPart := ""
+		if statusImage {
+			author = authorName
+			statusPart = headerBg.Render(statusEmoji)
+		}
+		headerOrder := [4]struct{ text, gap string }{
+			{author, ""},
+			{statusPart, headerBg.Render(" ")},
+			{headerTimestamp, headerGap},
+			{strings.TrimPrefix(editedMark, " "), " "},
+		}
+		if rc.Compact {
+			headerOrder = [4]struct{ text, gap string }{
+				{headerTimestamp, ""},
+				{author, headerGap},
+				{statusPart, headerBg.Render(" ")},
+				{strings.TrimPrefix(editedMark, " "), " "},
+			}
+		}
+
+		// Timestamp spaces belong to one metadata unit, not the name's prose.
+		// Wrap within a unit only when it cannot fit on a header line by itself.
+		for _, part := range headerOrder {
+			if part.text == "" {
+				continue
+			}
+			partWidth, gapWidth := lipgloss.Width(part.text), lipgloss.Width(part.gap)
+			if wrapped.Len() > 0 && lastWidth+gapWidth+partWidth <= headerBudget {
+				wrapped.WriteString(part.gap)
+				wrapped.WriteString(part.text)
+				lastWidth += gapWidth + partWidth
+				continue
+			}
+			if wrapped.Len() > 0 {
+				wrapped.WriteByte('\n')
+			}
+			if partWidth > headerBudget {
+				part.text = WordWrap(part.text, headerBudget)
+				partWidth = lipgloss.Width(part.text[strings.LastIndexByte(part.text, '\n')+1:])
+			}
+			wrapped.WriteString(part.text)
+			lastWidth = partWidth
+		}
+		var buf strings.Builder
+		writer := lipgloss.NewWrapWriter(&buf)
+		_, _ = io.WriteString(writer, wrapped.String())
+		_ = writer.Close()
+		header = buf.String()
+	}
+
+	preAttachmentRows += headerRows(header) // fork: a continuation has none
+
+	var bodyT0 time.Time
+	if stats != nil {
+		bodyT0 = time.Now()
+	}
+	// Search terms are highlighted inside the renderer (fork:
+	// bodyOpts.SearchTerms), across styled spans.
+	rendered := RenderSlackMarkdownWith(bodySrc, bodyOpts)
+	bodyStyle := styles.MessageText
+	if msg.Subtype == "me_message" {
+		// A /me line, italic as in Slack's own clients.
+		bodyStyle = bodyStyle.Italic(true)
+	}
+
+	bodyRow := ""
+
+	if !headerOnSeparateLine {
+		// The header is prepended to the text here because they need to be word-wrapped together.
+		rendered = bodyStyle.Render(header) + bodyStyle.Render(": ") + bodyStyle.Render(rendered)
+		// We reset the header row to empty to avoid duplication
+		preAttachmentRows -= headerRows(header)
+		header = ""
+	}
+
+	bodyStartRow := preAttachmentRows                                            // fork: codeblocks_fork.go
+	text := bodyText(msg, rendered, opt, contentWidth, bodyOpts.CodeWidth, &out) // fork: layout_fork.go
+	if opt.BodyOnly {
+		out.Content = text
+		return out
+	}
+
+	if hasBody {
+		if headerOnSeparateLine {
+			bodyRow = "\n"
+		}
+		bodyRow = bodyRow + text
+	}
+
+	if stats != nil {
+		stats.bodyTotal += time.Since(bodyT0)
+	}
+
+	var threadLine string
+	if opt.ReplyAffordance && msg.ReplyCount > 0 {
+		word := "replies"
+		if msg.ReplyCount == 1 {
+			word = "reply"
+		}
+		if rc.ReplyAvatar != nil {
+			label := styles.ThreadIndicator.Italic(false).Bold(true).Render(fmt.Sprintf("%d %s", msg.ReplyCount, word))
+			threadLine = "\n" + replyAvatars(msg.ReplyUsers, rc.ReplyAvatar, contentWidth-lipgloss.Width(label)) + label
+		} else {
+			threadLine = "\n" + styles.ThreadIndicator.Render(
+				fmt.Sprintf("[%d %s ->]", msg.ReplyCount, word))
+		}
+	}
+
+	// reactionLineCount is the number of rendered reaction rows below the
+	// body / attachments; pillSpecs become absolute hit rects below once
+	// the row layout is known.
+	reactionLine, reactionLineCount, pillSpecs := renderReactionPills(msg, rc, opt, contentWidth, &out)
+
+	// Pre-attachment row count, so attachment rows can compute their
+	// absolute row index (the sixel entry's row).
+	//
+	//   rows 0..: label rows (ephemeral, then thread_broadcast), each optional
+	//   next rows: wrapped author header + editedMark
+	//   row N: wrapped body text (bodyRows: the rows the pane draws it as);
+	//          absent when BlocksCarryBody
+	//
+	// Attachments begin immediately after the body text.
+	var labelRows string
+	if msg.Ephemeral {
+		labelRows += EphemeralLabel() + "\n"
+		preAttachmentRows++ // the ephemeral label occupies its own row
+	}
+	if opt.BroadcastLabel && msg.Subtype == "thread_broadcast" {
+		labelRows += styles.Timestamp.Render("\u21b3 replied to a thread") + "\n"
+		preAttachmentRows++ // the broadcast label occupies its own row
+	}
+
+	if hasBody {
+		preAttachmentRows += bodyRows(labelRows, header, text, msg, opt, width) // wrapped body text, under the label rows; fork: layout_fork.go
+	}
+	labelCount := strings.Count(labelRows, "\n")
+	out.CodeBlockCopyLabels = OffsetCodeBlockCopyLabels(out.CodeBlockCopyLabels, labelCount+bodyStartRow, contentColBase) // fork
 
 	var attachLineSlices [][]string
-	var imageHits []entrylist.Hit
-	allSixel := map[int]sixelEntry{}
+	var imageHits, buttonHits []entrylist.Hit
+	var allSixel []SixelImage
 
 	// Block Kit blocks render between the body text and file attachments.
 	bkCtx := BlockkitContextFork(msg, rc, &out.BlockFlushes) // fork: render_message_fork.go
+	// Block and legacy-attachment text all passes through RenderText,
+	// so checking each string there keeps the row highlight in step
+	// with the mention styling wherever the mention sits.
+	mentionsSelf := rc.Self.InText(MessageTextSource(msg))
+	renderText := bkCtx.RenderText
+	bkCtx.RenderText = func(s string, un map[string]string) string {
+		mentionsSelf = mentionsSelf || rc.Self.InText(s)
+		return renderText(s, un)
+	}
+	trackSelfMentions(&bkCtx, rc, &mentionsSelf) // fork: the fork's width-aware text renderers
 	var bkLines []string
 	bkInteractive := false
 	if len(msg.Blocks) > 0 {
@@ -431,9 +561,23 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 		out.BlockFlushes = append(out.BlockFlushes, res.Flushes...)
 		if opt.SixelRows {
 			rowOffset := preAttachmentRows + startInBk
-			for k, v := range res.SixelRows {
-				allSixel[rowOffset+k] = sixelEntry{key: v.Key, bytes: v.Bytes, fallback: v.Fallback, height: v.Height, width: v.Width, col: v.Col}
+			allSixel = appendBlockSixel(allSixel, res.SixelRows, rowOffset)
+		}
+		// Only a button slk can press is clickable: one on a message
+		// without the app's bot ID, or a select, stays a drawing. Aux
+		// is the index the press reads back from ButtonActions.
+		for _, ah := range res.ActionHits {
+			idx := ButtonIndex(msg, ah.BlockID, ah.ActionID)
+			if idx < 0 {
+				continue
 			}
+			buttonHits = append(buttonHits, entrylist.Hit{
+				RowStart: preAttachmentRows + startInBk + ah.RowStart,
+				RowEnd:   preAttachmentRows + startInBk + ah.RowEnd,
+				ColStart: contentColBase + ah.ColStart,
+				ColEnd:   contentColBase + ah.ColEnd,
+				Kind:     entrylist.HitButton, Aux: idx,
+			})
 		}
 		// Note: res.Hits is intentionally NOT appended to out.Hits in
 		// v1. App-level click routing (app.go) currently uses image
@@ -486,9 +630,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 		out.BlockFlushes = append(out.BlockFlushes, res.Flushes...)
 		if opt.SixelRows {
 			rowOffset := preAttachmentRows + startInBk
-			for k, v := range res.SixelRows {
-				allSixel[rowOffset+k] = sixelEntry{key: v.Key, bytes: v.Bytes, fallback: v.Fallback, height: v.Height, width: v.Width, col: v.Col}
-			}
+			allSixel = appendBlockSixel(allSixel, res.SixelRows, rowOffset)
 		}
 		// Note: res.Hits is intentionally NOT appended to out.Hits in
 		// v1. App-level click routing (app.go) currently uses image
@@ -503,6 +645,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 		hint := styles.Timestamp.Render(InteractHint(msg)) // fork: links_fork.go
 		bkLines = append(bkLines, hint)
 	}
+	out.MentionsSelf = msg.UserID != rc.Self.UserID && mentionsSelf
 	preAttachmentRows += len(bkLines)
 
 	bkBlock := ""
@@ -531,7 +674,13 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 		// avatar gutter that placeAvatarBeside prepends to every line
 		// afterwards, so the run at the start of the content has no
 		// preceding reset here to attach a background to.
-		bkBlock = "\n" + WithBackground(bkLines, BgANSI())
+		// The gutter's reset clears the text colour too; an image sets its own.
+		fg := FgANSI()
+		lines := make([]string, len(bkLines))
+		for i, l := range bkLines {
+			lines[i] = fg + l
+		}
+		bkBlock = "\n" + WithBackground(lines, BgANSI())
 	}
 
 	if len(msg.Attachments) > 0 {
@@ -540,18 +689,62 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 			attT0 = time.Now()
 		}
 		rowCursor := preAttachmentRows
-		for attIdx, att := range msg.Attachments {
-			imgThumbs := make([]imgrender.ThumbSpec, len(att.Thumbs))
-			for i, t := range att.Thumbs {
-				imgThumbs[i] = imgrender.ThumbSpec{URL: t.URL, W: t.W, H: t.H}
+		for attIdx := 0; attIdx < len(msg.Attachments); {
+			// inlineRun builds each block once. A run longer than one
+			// image reuses that slice; a single image reuses its one
+			// block on the RenderBlock path below.
+			blocks := inlineRun(rc.Images, msg.Attachments, attIdx, contentWidth)
+			if len(blocks) > 1 {
+				run := rc.Images.RenderImageRun(blocks, rc.ImageChannel, msg.TS, contentWidth, attIdx)
+				// joinImageLines returns its own slice, so splicing the
+				// half-block fallback here does not rewrite a cached render.
+				lines := run.Lines
+				if !opt.SixelRows {
+					for _, sx := range run.Sixels {
+						blockkit.SpliceSixelFallbacks(lines, map[int]blockkit.SixelEntry{
+							sx.Row: {
+								Key: sx.Key, Bytes: sx.Bytes, Fallback: sx.Fallback,
+								Height: sx.Height, Width: sx.Width, Col: sx.Col,
+							},
+						})
+					}
+				}
+				attachLineSlices = append(attachLineSlices, lines)
+				out.AttachmentFlushes = append(out.AttachmentFlushes, run.Flushes...)
+				if opt.SixelRows {
+					for _, sx := range run.Sixels {
+						allSixel = append(allSixel, SixelImage{
+							row: rowCursor + sx.Row, col: sx.Col,
+							key: sx.Key, bytes: sx.Bytes, fallback: sx.Fallback,
+							height: sx.Height, width: sx.Width,
+						})
+					}
+				}
+				if opt.ImageHits {
+					for _, h := range run.Hits {
+						if h.RowEndInEntry <= h.RowStartInEntry {
+							continue
+						}
+						imageHits = append(imageHits, entrylist.Hit{
+							RowStart: rowCursor + h.RowStartInEntry,
+							RowEnd:   rowCursor + h.RowEndInEntry,
+							ColStart: contentColBase + h.ColStart,
+							ColEnd:   contentColBase + h.ColEnd,
+							Kind:     entrylist.HitImage, Key: h.FileID, Aux: h.AttIdx,
+						})
+					}
+				}
+				rowCursor += run.Height
+				attIdx += len(blocks)
+				continue
 			}
-			res := rc.Images.RenderBlock(imgrender.Block{
-				Kind:   att.Kind,
-				FileID: att.FileID,
-				Name:   att.Name,
-				URL:    att.URL,
-				Thumbs: imgThumbs,
-			}, rc.ImageChannel, msg.TS, contentWidth, rowCursor, attIdx, contentColBase)
+			var block imgrender.Block
+			if len(blocks) == 1 {
+				block = blocks[0]
+			} else {
+				block = attachmentBlock(msg.Attachments[attIdx])
+			}
+			res := rc.Images.RenderBlock(block, rc.ImageChannel, msg.TS, contentWidth, rowCursor, attIdx, contentColBase)
 			if !opt.SixelRows {
 				// Same treatment as the block branches above: a pane
 				// without the sixel pipeline keeps the image visible
@@ -579,33 +772,27 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 			attachLineSlices = append(attachLineSlices, res.Lines)
 			out.AttachmentFlushes = append(out.AttachmentFlushes, res.Flushes...)
 			if opt.SixelRows {
-				for k, v := range convertSixelMap(res.SixelRows) {
-					allSixel[k] = v
-				}
+				allSixel = append(allSixel, convertSixelMap(res.SixelRows)...)
 			}
 			if opt.ImageHits {
 				// Only record hits for actual image-block renders (the
 				// fallback-to-link path returns a zero Hit, which we
-				// skip — clicking a single-line "[Image] <url>" doesn't
-				// open the preview overlay; that's a hyperlink.).
+				// skip for images — clicking a single-line "[Image]
+				// <url>" doesn't open the preview overlay; that's a
+				// hyperlink.). File lines are not registered here:
+				// their rows can still wrap in WrapRows, so their hit
+				// rects are classified from the final rows there, by
+				// URL, via HitsFromSpans.
 				if h := res.Hit; h.RowEndInEntry > h.RowStartInEntry {
 					imageHits = append(imageHits, entrylist.Hit{
 						RowStart: h.RowStartInEntry, RowEnd: h.RowEndInEntry,
 						ColStart: h.ColStart, ColEnd: h.ColEnd,
 						Kind: entrylist.HitImage, Key: h.FileID, Aux: h.AttIdx,
 					})
-				} else if att.Kind == "file" && att.DownloadURL != "" && len(res.Lines) > 0 {
-					// A "[File] <name>" line: clicking it downloads
-					// the file, like `d`.
-					imageHits = append(imageHits, entrylist.Hit{
-						RowStart: rowCursor, RowEnd: rowCursor + res.Height,
-						ColStart: contentColBase,
-						ColEnd:   contentColBase + lipgloss.Width(res.Lines[0]),
-						Kind:     entrylist.HitFile, Aux: attIdx,
-					})
 				}
 			}
 			rowCursor += res.Height
+			attIdx++
 		}
 		if stats != nil {
 			stats.attachmentsTotal += time.Since(attT0)
@@ -623,11 +810,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 		attachmentLineCount = len(flat)
 	}
 
-	bodyRow := ""
-	if hasBody {
-		bodyRow = "\n" + text
-	}
-	msgContent := labelRows + joinHeader(line+editedMark, bodyRow+bkBlock+attachmentLines+threadLine+reactionLine) // fork: layout_fork.go
+	msgContent := labelRows + joinHeader(header, bodyRow+bkBlock+attachmentLines+threadLine+reactionLine) // fork: layout_fork.go
 
 	// Translate per-pill specs into entry-relative reaction hit rects.
 	// reactionRowBase is the row index (within linesNormal) where the
@@ -637,27 +820,26 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 	//   + attachmentLineCount (each attachment line is 1 row)
 	//   + 1 if threadLine is present
 	// (placeAvatarBeside does not change row counts.)
-	out.Hits = make([]entrylist.Hit, 0, len(imageHits)+len(pillSpecs))
+	out.Hits = make([]entrylist.Hit, 0, len(imageHits)+len(buttonHits)+len(pillSpecs))
 	out.Hits = append(out.Hits, imageHits...)
+	out.Hits = append(out.Hits, buttonHits...)
 	if len(pillSpecs) > 0 && reactionLineCount > 0 {
 		reactionRowBase := preAttachmentRows + attachmentLineCount
 		if threadLine != "" {
 			reactionRowBase++
 		}
-		for _, ps := range pillSpecs {
-			row := reactionRowBase + ps.lineIdx
-			out.Hits = append(out.Hits, entrylist.Hit{
-				RowStart: row, RowEnd: row + 1,
-				ColStart: contentColBase + ps.colStart,
-				ColEnd:   contentColBase + ps.colEnd,
-				Kind:     entrylist.HitReaction, Key: ps.emoji,
-			})
-		}
+		out.Hits = append(out.Hits, reactionHits(pillSpecs, reactionRowBase, contentColBase)...)
+	}
+
+	// Resolve inline emoji while the content is still avatar-free: the
+	// cols are content-relative and the loop below adds contentColBase.
+	if inlineSixel != nil {
+		msgContent, allSixel = resolveInlineEmojiSixel(msgContent, inlineSixel, allSixel)
 	}
 
 	// Place avatar next to message content (avatar is side-by-side, no
 	// extra rows; row indices for sixelRows remain valid).
-	msgContent = placeGutter(msgContent, msg, opt, strings.Count(labelRows, "\n")) // fork: layout_fork.go
+	msgContent = placeGutter(msgContent, msg, opt, labelCount) // fork: layout_fork.go
 
 	if len(allSixel) == 0 {
 		allSixel = nil
@@ -671,21 +853,122 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 		// this the painter would place the image at the pane's
 		// content-left edge (col 0) instead of its placeholder,
 		// shifting it left under the avatar / border.
-		for k, v := range allSixel {
-			v.col = contentColBase + v.col
-			allSixel[k] = v
+		for i := range allSixel {
+			allSixel[i].col += contentColBase
 		}
 	}
-	// The header row is the only row SelectedHeader may lengthen. It
-	// must fit both the width the body wraps to and the columns the row
-	// really has: contentWidth is floored at 20, which at narrow widths
-	// exceeds width-1 (the fill) minus the avatar gutter.
+	if avatarImg != nil {
+		allSixel = append(allSixel, *avatarImg)
+	}
+	// Timestamp substitution may lengthen a header line, but must not
+	// introduce another row after the avatar and hit rects are composed.
 	out.Content = msgContent
-	out.Header = line + editedMark
+	out.Header = header
 	if lineSelected != "" {
 		out.HeaderSelected = lineSelected + editedMark // fork: layout_fork.go
 	}
-	out.HeaderBudget = min(contentWidth, width-1-(contentColBase-1))
+	out.HeaderBudget = headerBudget
 	out.SixelRows = allSixel
 	return out
+}
+
+// attachmentBlock is the imgrender view of one file attachment.
+func attachmentBlock(att Attachment) imgrender.Block {
+	thumbs := make([]imgrender.ThumbSpec, len(att.Thumbs))
+	for i, t := range att.Thumbs {
+		thumbs[i] = imgrender.ThumbSpec{URL: t.URL, W: t.W, H: t.H}
+	}
+	return imgrender.Block{
+		Kind: att.Kind, FileID: att.FileID, Name: att.Name, URL: att.URL, Thumbs: thumbs,
+	}
+}
+
+// inlineRun is the consecutive inline images starting at i, each
+// converted once. Nil when atts[i] is not an inline image: the caller
+// renders that attachment with RenderBlock. A slice of one is also
+// rendered with RenderBlock, so a single image keeps its current size.
+// A longer slice shares rows.
+func inlineRun(r *imgrender.Renderer, atts []Attachment, i, width int) []imgrender.Block {
+	if r == nil || i >= len(atts) {
+		return nil
+	}
+	first := attachmentBlock(atts[i])
+	if !r.Inline(first, width) {
+		return nil
+	}
+	blocks := []imgrender.Block{first}
+	for j := i + 1; j < len(atts); j++ {
+		next := attachmentBlock(atts[j])
+		if !r.Inline(next, width) {
+			break
+		}
+		blocks = append(blocks, next)
+	}
+	return blocks
+}
+
+// appendBlockSixel records block-kit sixel placements. rowOffset is the
+// entry row of Lines[0]; each entry's key is a row within those lines
+// and Col is its column within the line.
+func appendBlockSixel(dst []SixelImage, rows map[int]blockkit.SixelEntry, rowOffset int) []SixelImage {
+	for k, v := range rows {
+		dst = append(dst, SixelImage{
+			row: rowOffset + k, col: v.Col,
+			key: v.Key, bytes: v.Bytes, fallback: v.Fallback,
+			height: v.Height, width: v.Width,
+		})
+	}
+	return dst
+}
+
+// maxReplyAvatars caps the repliers drawn on a reply row.
+const maxReplyAvatars = 5
+
+// replyAvatars draws up to maxReplyAvatars repliers' small avatars, each
+// followed by a space, as Slack does before "N replies", as many as fit
+// in room cells: the reply row must stay one row. Repliers whose avatar
+// isn't ready are skipped.
+func replyAvatars(userIDs []string, avatar AvatarFunc, room int) string {
+	if avatar == nil {
+		return ""
+	}
+	gap := lipgloss.NewStyle().Background(styles.Background).Render(" ")
+	var b strings.Builder
+	drawn, used := 0, 0
+	for _, id := range userIDs {
+		if drawn == maxReplyAvatars {
+			break
+		}
+		av := avatar(id)
+		if av == "" || strings.Contains(av, "\n") {
+			continue
+		}
+		w := lipgloss.Width(av) + 1
+		if used+w > room {
+			break
+		}
+		b.WriteString(av + gap)
+		used += w
+		drawn++
+	}
+	return b.String()
+}
+
+// stripKeepingLinks is ansi.Strip that leaves OSC 8 hyperlink markers in
+// place, so a link in a stripped body stays a clickable span.
+func stripKeepingLinks(s string) string {
+	parts := strings.Split(s, osc8Open)
+	var b strings.Builder
+	b.WriteString(ansi.Strip(parts[0]))
+	for _, p := range parts[1:] {
+		st := strings.Index(p, "\x1b\\")
+		if st < 0 {
+			// Malformed marker: drop it, as ansi.Strip would.
+			b.WriteString(ansi.Strip(p))
+			continue
+		}
+		b.WriteString(osc8Open + p[:st+2])
+		b.WriteString(ansi.Strip(p[st+2:]))
+	}
+	return b.String()
 }

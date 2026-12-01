@@ -15,9 +15,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/gammons/slk/internal/cache"
+	"github.com/gammons/slk/internal/config"
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/ids"
 	imgpkg "github.com/gammons/slk/internal/image"
+	"github.com/gammons/slk/internal/ui/mentionpicker"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/sidebar"
 	"github.com/gammons/slk/internal/ui/statusbar"
@@ -47,6 +49,182 @@ func TestAppFocusCycle(t *testing.T) {
 	app.FocusPrev()
 	if app.focusedPanel != PanelMessages {
 		t.Errorf("expected focus on messages after prev, got %d", app.focusedPanel)
+	}
+}
+
+// TestRailFocusKeys: h from the sidebar enters the workspace rail and stops
+// there, and j/k move its cursor (clamped). Enter is refused during an
+// upload (focus stays in the rail); otherwise it switches to the cursor's
+// workspace, after which focus is in the messages pane. l leaves the rail,
+// shift+tab from it wraps to the messages pane, and f with the sidebar
+// hidden goes full-screen on the messages pane.
+func TestRailFocusKeys(t *testing.T) {
+	a := newTestApp(t, withWorkspaces(
+		workspace.WorkspaceItem{ID: "T1", Name: "alpha", Initials: "AL"},
+		workspace.WorkspaceItem{ID: "T2", Name: "beta", Initials: "BE"},
+		workspace.WorkspaceItem{ID: "T3", Name: "gamma", Initials: "GA"},
+	))
+	a.setWorkspaceSwitcherForTest(func(teamID string) tea.Msg { return switchedTeamMsg{teamID: teamID} })
+	railShowsCursor := func() bool {
+		return strings.Contains(stripANSI(a.renderRail(6, 20, styles.Version())), "\u25c2")
+	}
+	press := func(k tea.KeyMsg) tea.Cmd { return dispatchModeKey(a, k) }
+
+	if a.focusedPanel != PanelSidebar {
+		t.Fatalf("precondition: focus = %v, want sidebar", a.focusedPanel)
+	}
+	press(keyPress('h'))
+	press(keyPress('h'))
+	if a.focusedPanel != PanelWorkspace || a.workspaceRail.CursorID() != "T1" {
+		t.Fatalf("after h h: focus = %v, cursor = %q; want rail on T1", a.focusedPanel, a.workspaceRail.CursorID())
+	}
+	if !railShowsCursor() {
+		t.Error("focused rail draws no cursor marker")
+	}
+	for _, r := range "jjjk" {
+		press(keyPress(r))
+	}
+	if got := a.workspaceRail.CursorID(); got != "T2" {
+		t.Fatalf("after j j j k: cursor = %q, want T2 (clamped at T3, then up)", got)
+	}
+	// An upload in progress refuses the switch and keeps focus in the rail.
+	a.compose.SetUploading(true)
+	press(keyCode(tea.KeyEnter))
+	if a.focusedPanel != PanelWorkspace || a.workspaceRail.SelectedID() != "T1" {
+		t.Errorf("enter during an upload: focus = %v, selected = %q; want the rail, still on T1", a.focusedPanel, a.workspaceRail.SelectedID())
+	}
+	if got := statusbarText(a); !strings.Contains(got, "Upload in progress") {
+		t.Errorf("status bar = %q, want the upload toast", got)
+	}
+	a.compose.SetUploading(false)
+
+	cmd := press(keyCode(tea.KeyEnter))
+	if cmd == nil {
+		t.Fatal("enter on another workspace returned no switch cmd")
+	}
+	sw, ok := cmd().(switchedTeamMsg)
+	if !ok || sw.teamID != "T2" {
+		t.Fatalf("enter switched to %#v, want T2", sw)
+	}
+	// Complete the switch: it restores the workspace's last channel, and
+	// focus ends in the messages pane, as after any other switch.
+	_, swCmd := a.Update(WorkspaceSwitchedMsg{TeamID: "T2", Channels: []sidebar.ChannelItem{{ID: "C9", Name: "ops", Type: "channel"}}})
+	for _, msg := range drainSkippingTimers(swCmd) {
+		if sel, ok := msg.(ChannelSelectedMsg); ok {
+			a.Update(sel)
+		}
+	}
+	if a.activeChannelID != "C9" || a.focusedPanel != PanelMessages {
+		t.Errorf("after the switch: channel = %q, focus = %v; want C9 with focus in messages", a.activeChannelID, a.focusedPanel)
+	}
+	if railShowsCursor() {
+		t.Error("rail still draws its cursor after focus left it")
+	}
+
+	press(keyPress('h'))
+	press(keyPress('h'))
+	press(keyPress('l'))
+	if a.focusedPanel != PanelSidebar {
+		t.Errorf("after h h l from messages: focus = %v, want sidebar", a.focusedPanel)
+	}
+	press(keyPress('h'))
+	press(keyMod(tea.KeyTab, tea.ModShift))
+	if a.focusedPanel != PanelMessages {
+		t.Errorf("shift+tab from the rail: focus = %v, want it to wrap to the messages pane", a.focusedPanel)
+	}
+
+	// Full-screen from the rail with the sidebar hidden lands on the
+	// messages pane, not the hidden sidebar.
+	press(keyPress('h'))
+	press(keyPress('h'))
+	press(keyMod('b', tea.ModCtrl))
+	if a.focusedPanel != PanelWorkspace || a.sidebarVisible {
+		t.Fatalf("precondition: focus = %v, sidebar visible = %v; want the rail with the sidebar hidden", a.focusedPanel, a.sidebarVisible)
+	}
+	press(keyPress('f'))
+	if !a.fullscreen || a.focusedPanel != PanelMessages {
+		t.Errorf("f from the rail with the sidebar hidden: fullscreen = %v, focus = %v; want full-screen messages", a.fullscreen, a.focusedPanel)
+	}
+}
+
+// TestEnterKeepsFocus: Enter on a sidebar conversation or the Threads
+// row opens it; focus moves to the messages pane by default and stays in
+// the sidebar with [sidebar] enter_keeps_focus. With the option, Enter in
+// the workspace rail also stays there through the completed switch.
+func TestEnterKeepsFocus(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		a := newTestApp(t, withChannels(
+			sidebar.ChannelItem{ID: "C1", Name: "general", Type: "channel"},
+			sidebar.ChannelItem{ID: "C2", Name: "random", Type: "channel"},
+		))
+		a.SetEnterKeepsFocus(keep)
+		want := PanelMessages
+		if keep {
+			want = PanelSidebar
+		}
+		enter := func() {
+			for _, msg := range drainSkippingTimers(dispatchModeKey(a, keyCode(tea.KeyEnter))) {
+				a.Update(msg)
+			}
+		}
+		a.sidebar.SelectByID("C2")
+		enter()
+		if a.activeChannelID != "C2" || a.focusedPanel != want {
+			t.Errorf("keep=%v, enter on #random: channel = %q, focus = %v; want C2, %v", keep, a.activeChannelID, a.focusedPanel, want)
+		}
+		a.focusedPanel = PanelSidebar
+		a.sidebar.SelectThreadsRow()
+		enter()
+		if a.view != ViewThreads || a.focusedPanel != want {
+			t.Errorf("keep=%v, enter on Threads: view = %v, focus = %v; want the threads view, %v", keep, a.view, a.focusedPanel, want)
+		}
+	}
+
+	a := newTestApp(t, withWorkspaces(
+		workspace.WorkspaceItem{ID: "T1", Name: "alpha", Initials: "AL"},
+		workspace.WorkspaceItem{ID: "T2", Name: "beta", Initials: "BE"},
+	))
+	a.SetEnterKeepsFocus(true)
+	// A switch to T<n> restores channel C<n>.
+	a.setWorkspaceSwitcherForTest(func(teamID string) tea.Msg {
+		id := "C" + teamID[1:]
+		return WorkspaceSwitchedMsg{TeamID: teamID, Channels: []sidebar.ChannelItem{{ID: id, Name: id, Type: "channel"}}}
+	})
+	// finish delivers each switch result, then the channel restore it asks for.
+	finish := func(cmds ...tea.Cmd) {
+		for _, c := range cmds {
+			_, swCmd := a.Update(c())
+			for _, msg := range drainSkippingTimers(swCmd) {
+				if sel, ok := msg.(ChannelSelectedMsg); ok {
+					a.Update(sel)
+				}
+			}
+		}
+	}
+	for _, k := range []tea.KeyMsg{keyPress('h'), keyPress('j')} {
+		_ = dispatchModeKey(a, k)
+	}
+	// Enter twice before the first switch completes starts two switches;
+	// both restores keep focus in the rail.
+	first := dispatchModeKey(a, keyCode(tea.KeyEnter))
+	second := dispatchModeKey(a, keyCode(tea.KeyEnter))
+	if first == nil || second == nil {
+		t.Fatal("enter in the rail returned no switch cmd")
+	}
+	finish(first, second)
+	if a.activeChannelID != "C2" || a.focusedPanel != PanelWorkspace {
+		t.Errorf("rail enter (twice) with the option: channel = %q, focus = %v; want C2 with focus still in the rail", a.activeChannelID, a.focusedPanel)
+	}
+
+	// Any other switch made while the rail has focus (here a digit) still
+	// moves focus to the messages pane.
+	digit := dispatchModeKey(a, keyPress('1'))
+	if digit == nil {
+		t.Fatal("1 in the rail returned no switch cmd")
+	}
+	finish(digit)
+	if a.activeChannelID != "C1" || a.focusedPanel != PanelMessages {
+		t.Errorf("digit switch from the rail: channel = %q, focus = %v; want C1 with focus in messages", a.activeChannelID, a.focusedPanel)
 	}
 }
 
@@ -456,7 +634,7 @@ func TestCopyPermalink_FromMessagesPane(t *testing.T) {
 	})
 
 	var gotCh, gotTS string
-	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS) (string, error) {
+	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS, _ ids.ThreadTS) (string, error) {
 		gotCh = string(channelID)
 		gotTS = string(ts)
 		return "https://example.slack.com/archives/C123/p1700000001000200", nil
@@ -512,9 +690,11 @@ func TestCopyPermalink_FromThreadPane(t *testing.T) {
 	}
 
 	var gotCh, gotTS string
-	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS) (string, error) {
+	var gotThread ids.ThreadTS
+	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS, threadTS ids.ThreadTS) (string, error) {
 		gotCh = string(channelID)
 		gotTS = string(ts)
+		gotThread = threadTS
 		return "https://example.slack.com/archives/C999/p1700000050000400?thread_ts=1700000000.000100&cid=C999", nil
 	})
 
@@ -534,6 +714,11 @@ func TestCopyPermalink_FromThreadPane(t *testing.T) {
 	if gotTS != "1700000050.000400" {
 		t.Errorf("ts = %q, want reply ts 1700000050.000400", gotTS)
 	}
+	// The reply's thread, so a link built without chat.getPermalink
+	// (Enterprise Grid) still opens the thread.
+	if gotThread != "1700000000.000100" {
+		t.Errorf("threadTS = %q, want the parent 1700000000.000100", gotThread)
+	}
 }
 
 func TestCopyPermalink_NothingSelectedNoop(t *testing.T) {
@@ -541,7 +726,7 @@ func TestCopyPermalink_NothingSelectedNoop(t *testing.T) {
 	app.activeChannelID = "C123"
 	app.focusedPanel = PanelMessages
 	// No messages set.
-	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS) (string, error) {
+	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS, _ ids.ThreadTS) (string, error) {
 		t.Fatal("fetcher must not be called when nothing is selected")
 		return "", nil
 	})
@@ -559,7 +744,7 @@ func TestCopyPermalink_FetcherErrorEmitsFailedMsg(t *testing.T) {
 	app.messagepane.SetMessages([]messages.MessageItem{
 		{TS: "1.0", UserName: "alice", Text: "hi"},
 	})
-	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS) (string, error) {
+	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS, _ ids.ThreadTS) (string, error) {
 		return "", errors.New("boom")
 	})
 
@@ -623,7 +808,7 @@ func TestCopyPermalink_ShiftYTriggersCopy(t *testing.T) {
 
 	called := 0
 	var gotCh, gotTS string
-	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS) (string, error) {
+	app.setPermalinkFetcherForTest(func(ctx context.Context, channelID ids.ChannelID, ts ids.MessageTS, _ ids.ThreadTS) (string, error) {
 		called++
 		gotCh = string(channelID)
 		gotTS = string(ts)
@@ -1295,6 +1480,7 @@ func TestApp_MessageSentOptimisticallyAppendsToMessagepane(t *testing.T) {
 }
 
 func TestApp_WorkspaceReadyAppliesPerWorkspaceTheme(t *testing.T) {
+	t.Cleanup(func() { styles.Apply("default", config.Theme{}) })
 	app := NewApp()
 	// Theme application should fire when a per-workspace theme is set
 	// for the initial active workspace. The test only asserts that the
@@ -1423,7 +1609,7 @@ func TestApp_SidebarHalfPageScrollMovesCursorWithViewport(t *testing.T) {
 	const height = 10
 	app.layout.SetSidebarHeight(height)
 	_ = app.sidebar.View(height, 30)
-	for range 5 { // Threads → Activity → header → C01 → C02 → C03
+	for range 6 { // Threads → Drafts → Activity → header → C01 → C02 → C03
 		app.handleDown()
 	}
 	_ = app.sidebar.View(height, 30)
@@ -3466,31 +3652,6 @@ func TestSendMessage_InstantDisplay(t *testing.T) {
 	}
 }
 
-// TestSendMessage_InstantDisplayConvertsCommonMarkToSlackMrkdwn locks
-// in the bug fix where the optimistic placeholder was storing the
-// user's raw CommonMark text. The slk renderer expects Slack mrkdwn
-// (single-asterisk bold, single-underscore italic, single-backtick
-// code), so without conversion the placeholder rendered "**bold**"
-// literally and then re-rendered with proper styling once the HTTP
-// response brought back the converted text. We now convert in the
-// App before storing.
-func TestSendMessage_InstantDisplayConvertsCommonMarkToSlackMrkdwn(t *testing.T) {
-	app := NewApp()
-	app.SetCurrentUserID("USELF")
-	app.activeChannelID = "C1"
-
-	app.Update(SendMessageMsg{ChannelID: "C1", Text: "**bold** and _italic_"})
-
-	msgs := app.messagepane.Messages()
-	if len(msgs) != 1 {
-		t.Fatalf("expected 1 placeholder, got %d", len(msgs))
-	}
-	// mrkdwn.Convert("**bold** and _italic_") => "*bold* and _italic_"
-	if got, want := msgs[0].Text, "*bold* and _italic_"; got != want {
-		t.Errorf("placeholder Text = %q, want %q (CommonMark should be converted to Slack mrkdwn)", got, want)
-	}
-}
-
 // TestSendMessage_FailureRollsBackPlaceholder asserts that when
 // MessageSendFailedMsg arrives, the optimistic placeholder is removed
 // so the user can see the send did not go through.
@@ -4204,6 +4365,62 @@ func TestUserResolvedMsg_PatchesActiveWorkspace(t *testing.T) {
 	}
 }
 
+// A name resolved after the workspace snapshot must reach the @
+// picker. The picker held a copy built at SetUserNames time, so a
+// message author whose name the engine met later could be seen in the
+// pane but never mentioned: typing the name found nobody.
+func TestUserResolvedMsg_RefreshesMentionPicker(t *testing.T) {
+	app := NewApp()
+	app.activeTeamID = "T1"
+	app.userNames = usernames.NewStore()
+
+	app.Update(UserResolvedMsg{
+		TeamID:      "T1",
+		UserID:      "U1",
+		DisplayName: "Alice",
+		Username:    "alice",
+	})
+
+	for name, users := range map[string][]mentionpicker.User{
+		"channel composer": app.compose.MentionUsers(),
+		"thread composer":  app.threadCompose.MentionUsers(),
+	} {
+		found := false
+		for _, u := range users {
+			if u.ID == "U1" && u.DisplayName == "Alice" && u.Username == "alice" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s mention picker did not learn the late-resolved name and handle", name)
+		}
+	}
+}
+
+// The workspace snapshot's handle map reaches the picker, so a user
+// whose display name differs from their Slack handle is still found by
+// either one.
+func TestSetUserNames_CarriesHandles(t *testing.T) {
+	app := NewApp()
+	app.userHandles = map[string]string{"U1": "alice"}
+	app.SetUserNames(usernames.FromMap(map[string]string{"U1": "Alice"}))
+
+	for name, users := range map[string][]mentionpicker.User{
+		"channel composer": app.compose.MentionUsers(),
+		"thread composer":  app.threadCompose.MentionUsers(),
+	} {
+		found := false
+		for _, u := range users {
+			if u.ID == "U1" && u.DisplayName == "Alice" && u.Username == "alice" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s mention picker lacks the handle from the workspace snapshot", name)
+		}
+	}
+}
+
 func TestUserResolvedMsg_DropsForOtherWorkspace(t *testing.T) {
 	app := NewApp()
 	app.activeTeamID = "T1"
@@ -4251,6 +4468,34 @@ func TestUserGroupsLoadedMsgPatchesActiveWorkspace(t *testing.T) {
 	}
 	if app.threadPanel.Version() == threadVersion {
 		t.Error("thread panel version did not change after active usergroups loaded")
+	}
+}
+
+// The user's own groups re-render both panes even when the handle map
+// is unchanged: a mention of one of them is now highlighted.
+func TestUserGroupsLoadedMsgPassesSelfGroups(t *testing.T) {
+	app := NewApp()
+	app.activeTeamID = "T1"
+	groups := map[string]string{"S0TESTGRP01": "platform-team"}
+	app.SetUserGroups(groups)
+	app.SetCurrentUserID("U9")
+	messageVersion := app.messagepane.Version()
+	threadVersion := app.threadPanel.Version()
+
+	app.Update(UserGroupsLoadedMsg{
+		TeamID:         "T1",
+		UserGroups:     groups,
+		SelfUserGroups: map[string]bool{"S0TESTGRP01": true},
+	})
+
+	if !app.selfGroups["S0TESTGRP01"] {
+		t.Errorf("selfGroups = %v, want S0TESTGRP01", app.selfGroups)
+	}
+	if app.messagepane.Version() == messageVersion {
+		t.Error("message pane did not re-render for the user's groups")
+	}
+	if app.threadPanel.Version() == threadVersion {
+		t.Error("thread panel did not re-render for the user's groups")
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/gammons/slk/internal/cache"
@@ -45,12 +46,44 @@ type rtmEventHandler struct {
 	workspaceName   string
 	activeChannelID func() string
 
+	// suppressed reports whether a message by authorID (messageAuthor's
+	// answer: the user, else the bot ID) in channelID is hidden by one
+	// of this workspace's rules (suppressStore.Hides). A hidden message
+	// is cached but neither notifies nor marks its channel unread. nil
+	// hides nothing.
+	suppressed func(channelID, authorID string) bool
+
 	// cfg is the loaded user config; used by OnConversationOpened to
 	// resolve sidebar section + section order via buildChannelItem.
 	cfg config.Config
 
 	// Back-reference for self-presence/DND state mutation.
 	wsCtx *WorkspaceContext
+
+	// emojiLister refetches emoji.list for an emoji_changed event that
+	// can't be applied as a delta.
+	emojiLister customEmojiLister
+	// gridSiblings returns the workspace IDs of every session on this
+	// handler's Enterprise Grid, its own included; empty off a grid.
+	// OnMessage consults it only to tell whether this session is on a
+	// grid with another one: the rail refresh it sends is a single
+	// ReadStateChangedMsg whose receiver refreshes every workspace's
+	// dot, so the sibling list itself is never fanned out over.
+	gridSiblings func() []string
+
+	// starWake is the shared pending-events wake channel: the star
+	// queue below and the user resolver's resolved-peer queue both
+	// signal it, and PendingEvents hands it to the client's dispatcher
+	// so OnPendingEvents drains both on the serialized event owner.
+	// Nil in tests constructed without wiring, which disables the wake
+	// (the dispatcher treats a nil channel as no pending handler).
+	// starMu guards starApplies, the queued star-state changes a
+	// successful stars.add / stars.remove hands over from the command
+	// goroutine: the rows it updates (wsCtx.Channels) belong to this
+	// handler's event owner.
+	starWake    chan struct{}
+	starMu      sync.Mutex
+	starApplies []starApply
 
 	// backfillGate enforces a 30 s minimum between reconnect-driven
 	// catch-up passes. Per-handler so each workspace has its own gate.
@@ -69,10 +102,45 @@ type rtmEventHandler struct {
 	// resolveConversation is conversations.info, for discoverConversation.
 	// nil in tests that construct a handler for unrelated events.
 	resolveConversation func(ctx context.Context, channelID string) (*slack.Channel, error)
+	// fetchView is views.get's raw view object, for a view event Slack
+	// sent without its view (OnView, rtm_handler_fork.go). nil in tests
+	// that construct a handler for unrelated events.
+	fetchView func(ctx context.Context, viewID string) (json.RawMessage, error)
+	// followedThreads answers on_thread_reply for a thread with no
+	// thread_subscriptions row (followed_threads_fork.go).
+	followedThreads followedThreadLookup
 	// lookupRetryAt holds when a refused or rate-limited discovery
 	// lookup may run again. WebSocket goroutine only.
 	lookupRetryAt map[string]time.Time
+
+	// pendingRooms holds the `room` object of a message frame between
+	// OnMessageRoom (called just before OnMessage by the dispatcher) and
+	// the OnMessage that consumes it, keyed by channel/ts. WebSocket
+	// goroutine only.
+	pendingRooms map[string]json.RawMessage
 }
+
+// maxPendingRooms bounds pendingRooms against frames whose OnMessage never
+// follows (a message_changed dropped as ephemeral, say).
+const maxPendingRooms = 32
+
+// OnMessageRoom implements slackclient.RoomObserver.
+func (h *rtmEventHandler) OnMessageRoom(channelID, ts string, room json.RawMessage) {
+	if h.pendingRooms == nil || len(h.pendingRooms) >= maxPendingRooms {
+		h.pendingRooms = map[string]json.RawMessage{}
+	}
+	h.pendingRooms[channelID+"/"+ts] = room
+}
+
+// takeRoom returns and forgets the room OnMessageRoom stored for a message.
+func (h *rtmEventHandler) takeRoom(channelID, ts string) json.RawMessage {
+	k := channelID + "/" + ts
+	room := h.pendingRooms[k]
+	delete(h.pendingRooms, k)
+	return room
+}
+
+var _ slackclient.RoomObserver = (*rtmEventHandler)(nil)
 
 const discoveryRetryAfter = time.Minute
 
@@ -125,14 +193,37 @@ func (h *rtmEventHandler) discoverConversation(channelID string) (sidebar.Channe
 	return h.addConversation(*ch)
 }
 
+// discoverAndPublish runs the message-start discovery block for
+// channelID: learn a conversation this session has never seen - a
+// group DM another user created mid-session arrives only as messages,
+// never as a conversation-opened event - and publish it to the sidebar
+// and finder when it is new. OnMessage runs the same two steps inline
+// (discovery early, the publish late, after the read-state write); the
+// grid event gate calls this for a message frame it dropped, so the
+// session that lost the delivery race still learns the conversation.
+// The gate runs on the same serialized event-owner goroutine as every
+// other handler callback, and the shared unread state the publish
+// wants was already written by whichever session won the race.
+func (h *rtmEventHandler) discoverAndPublish(channelID string) {
+	discovered, discoveredFinder, isNew := h.discoverConversation(channelID)
+	if isNew {
+		h.publishConversation(discovered, discoveredFinder)
+	}
+}
+
 func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subtype string, changed, edited bool, files []slack.File, blocks slack.Blocks, attachments []slack.Attachment, botID, username string) {
 	// Bot messages (bot_message) carry no user, only a bot_id + username.
-	// Key the row on the bot_id and resolve its avatar/name via bots.info,
+	// Key the row on core.BotAuthorID and resolve its avatar/name via bots.info,
 	// mirroring the fetch path's messageAuthor (cmd/slk/users.go).
 	authorID := h.messageAuthor(userID, botID, username)
+	if h.wsCtx != nil {
+		h.wsCtx.Subteams.Request(subteamIDsInMessage(text, blocks, attachments))
+	}
+	room := h.takeRoom(channelID, ts)
 	// Synchronous, so the channel's row and type exist before the writes
 	// below. The UI hears of it only after the unread write.
 	discovered, discoveredFinder, isNew := h.discoverConversation(channelID)
+	hidden := h.suppressed != nil && h.suppressed(channelID, authorID)
 	// Cache every message to SQLite, regardless of active workspace.
 	// Guard against nil db so handlers constructed in tests (without
 	// real persistence) don't panic.
@@ -144,7 +235,7 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 		// stale would make it look fresh, and the next open would
 		// skip the fetch of what was missed.
 		if changed {
-			h.cacheChange(channelID, ts, text, threadTS, files, blocks, attachments)
+			h.cacheChange(channelID, ts, text, threadTS, files, blocks, attachments, room)
 		} else {
 			synthetic := slack.Message{Msg: slack.Msg{
 				Type:            "message",
@@ -160,6 +251,7 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 				Attachments:     attachments,
 			}}
 			rawBytes, _ := json.Marshal(synthetic)
+			rawBytes = slackclient.MergeRoom(rawBytes, room)
 			h.db.UpsertMessage(cache.Message{
 				TS:          ts,
 				ChannelID:   channelID,
@@ -187,12 +279,25 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 		}
 	}
 
+	isThreadReply := threadTS != "" && threadTS != ts
+
 	// Check if this message should trigger a desktop notification.
 	// Do this before the active workspace check so inactive workspaces
 	// can still trigger notifications. A change echo (an edit, an unfurl
 	// arriving, a preview removed) re-delivers a message that already
-	// had its chance to notify, so it never does.
-	if !changed && h.notifier != nil && h.notifyCfg.Enabled {
+	// had its chance to notify, so it never does. A join/leave notice is
+	// never notification-worthy either -- Slack doesn't notify on them,
+	// and an invitation join's text mentions the inviter, which would
+	// otherwise false-positive OnMention for whoever did the inviting.
+	//
+	// Not unit-tested here: *notify.Notifier is a concrete type whose only
+	// effect is an OS notification or a shell command, and OnMessage needs a
+	// full handler (db, caches, program), so faking the gate is
+	// disproportionate. The subtype list itself is pinned by the notice
+	// tests in messages and slackclient.
+	//
+	// A suppressed author's message never notifies, mention or not.
+	if !changed && !hidden && h.notifier != nil && h.notifyCfg.Enabled && !core.IsSystemNoticeSubtype(subtype) {
 		isActiveWS := h.isActive != nil && h.isActive()
 		activeChID := ""
 		if h.activeChannelID != nil {
@@ -203,22 +308,30 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 			st := h.wsCtx.selfStatus.Snapshot()
 			isDND = st.DNDEnabled && (st.DNDEndTS.IsZero() || time.Now().Before(st.DNDEndTS))
 		}
+
+		// Fork: shouldNotify (followed_threads_fork.go) looks the thread
+		// up only when it alone decides.
+		inSubscribedThread := false
+
 		ctx := notify.NotifyContext{
-			CurrentUserID:   h.currentUserID,
-			ActiveChannelID: activeChID,
-			IsActiveWS:      isActiveWS,
-			OnMention:       h.notifyCfg.OnMention,
-			OnDM:            h.notifyCfg.OnDM,
-			OnKeyword:       h.notifyCfg.OnKeyword,
-			IsDND:           isDND,
-			IsMuted:         h.wsCtx != nil && h.wsCtx.MuteStore != nil && h.wsCtx.MuteStore.IsMuted(channelID),
+			CurrentUserID:      h.currentUserID,
+			ActiveChannelID:    activeChID,
+			IsActiveWS:         isActiveWS,
+			OnMention:          h.notifyCfg.OnMention,
+			OnDM:               h.notifyCfg.OnDM,
+			OnKeyword:          h.notifyCfg.OnKeyword,
+			OnThreadReply:      h.notifyCfg.OnThreadReply,
+			OnActiveChannel:    h.notifyCfg.OnActiveChannel,
+			IsDND:              isDND,
+			IsMuted:            h.wsCtx != nil && h.wsCtx.MuteStore != nil && h.wsCtx.MuteStore.IsMuted(channelID),
+			InSubscribedThread: inSubscribedThread,
 		}
 		chType := h.channelTypes[channelID]
 		// Pass the raw userID (not authorID): ShouldNotify's self-message
 		// suppression keys on the human sender, and a bot message
 		// (userID == "", authorID == botID) can never be "you" — so the
 		// empty userID is intentional, not a bug to "fix" later.
-		if notify.ShouldNotify(ctx, channelID, userID, text, chType) {
+		if h.shouldNotify(ctx, isThreadReply, channelID, threadTS, userID, text, chType) {
 			senderName := authorID
 			if resolved, ok := h.userNames.Get(authorID); ok {
 				senderName = resolved
@@ -235,11 +348,18 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 				groupNames = h.wsCtx.UserGroups()
 			}
 			body := senderName + ": " + notify.StripSlackMarkupWithUserGroups(text, h.userNames.Current(), groupNames)
-			go func() {
-				if err := h.notifier.Notify(title, body); err != nil {
-					debuglog.Notify("notification failed: %v", err)
-				}
-			}()
+			// One notification per message. On a grid an inactive
+			// sibling's copy of the frame can reach this path first,
+			// and the active socket's copy (never gated) reaches it
+			// again; notifyOnce keeps the second one silent. Keyed by
+			// (channel, ts), unique per message.
+			if notifyOnce(channelID, ts) {
+				go func() {
+					if err := h.notifier.Notify(title, body); err != nil {
+						debuglog.Notify("notification failed: %v", err)
+					}
+				}()
+			}
 		}
 	}
 
@@ -260,7 +380,6 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 	// This write runs for BOTH active and inactive workspaces; the
 	// active/inactive split below only governs the UI dispatch path,
 	// not durable read state.
-	isThreadReply := threadTS != "" && threadTS != ts
 	isBroadcast := subtype == "thread_broadcast"
 	channelEligible := !isThreadReply || isBroadcast
 	// Self-sends and change echoes are excluded because reduceNewMessage
@@ -298,7 +417,14 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 	// Editing it, or an unfurl landing on it, does not make the channel
 	// unread on Slack. It is not `edited`: an unfurl is a change nobody
 	// edited, and would otherwise mark the channel unread again.
-	shouldMarkChannel := channelEligible && !isSelfMessage && !changed
+	//
+	// A join/leave notice doesn't make the channel unread on Slack
+	// either -- excluded here so the mention-badge check below (nested
+	// in this same gate) inherits it for free, same as isSelfMessage.
+	//
+	// Nor does a suppressed author's message: the user asked not to
+	// see it, so it must not draw them to the channel either.
+	shouldMarkChannel := channelEligible && !isSelfMessage && !changed && !hidden && !core.IsSystemNoticeSubtype(subtype)
 	if h.db != nil && shouldMarkChannel {
 		if err := h.db.UpdateChannelReadState(channelID, "", true); err != nil {
 			log.Printf("Warning: failed to set has_unread for %s: %v", channelID, err)
@@ -372,6 +498,10 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 			debuglog.Cache("OnMessage: team=%s channel=%s ts=%s subtype=%q thread_ts=%s decision=skipped_self_or_change_inactive",
 				h.workspaceID, channelID, ts, subtype, threadTS)
 		}
+		// One message, not one per grid sibling: the receiver ignores
+		// WorkspaceID and refreshes every rail dot each time, so a
+		// per-sibling fan-out from whichever session survived the
+		// dedupe would just repeat the same refresh N times.
 		if h.program != nil {
 			h.program.Send(ui.ReadStateChangedMsg{
 				WorkspaceID: h.workspaceID,
@@ -379,16 +509,35 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 			})
 		}
 		if isThreadReply {
-			h.dispatchBackgroundThreadReply(channelID, authorID, userID, username, ts, text, threadTS, subtype, edited, files, blocks, attachments) // fork: rtm_handler_fork.go
+			h.dispatchBackgroundThreadReply(channelID, authorID, userID, botID, username, ts, text, threadTS, subtype, edited, files, blocks, attachments, room) // fork: rtm_handler_fork.go
 		}
 		return
 	}
 
 	item := h.messageItemFromEvent(authorID, userID, username, ts, text, threadTS, subtype, edited, files, blocks, attachments)
+	item.BotID = botID
+	var request func(string)
+	if h.wsCtx != nil && h.wsCtx.UserResolver != nil {
+		request = h.wsCtx.UserResolver.Request
+	}
+	fill := newUserNameFill(h.userNames) // fork: users_fork.go
+	item.HuddleRoom = resolveHuddleUsers(core.ParseHuddleRoom(room), fill, h.db, request)
+	fill.apply()
 	debuglog.Cache("OnMessage: team=%s channel=%s ts=%s subtype=%q thread_ts=%s decision=dispatched_to_app",
 		h.workspaceID, channelID, ts, subtype, threadTS)
 	if h.program != nil {
 		h.program.Send(ui.NewMessageMsg{TeamID: h.workspaceID, ChannelID: channelID, Message: item, Changed: changed})
+		// Off a grid the active arm sends no ReadStateChangedMsg of
+		// its own (the NewMessageMsg path owns the visible update), but
+		// on a grid this may be the only handler whose copy of the
+		// frame survived the dedupe, so the rail dots refresh from
+		// here - once, for the same reason as the inactive arm above.
+		if onGrid := h.gridSiblings != nil && len(h.gridSiblings()) > 1; onGrid {
+			h.program.Send(ui.ReadStateChangedMsg{
+				WorkspaceID: h.workspaceID,
+				ChannelID:   channelID,
+			})
+		}
 	}
 }
 
@@ -402,8 +551,8 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 //
 // A change for a message the cache does not hold is not written: the
 // next fetch that reaches it caches the whole message.
-func (h *rtmEventHandler) cacheChange(channelID, ts, text, threadTS string, files []slack.File, blocks slack.Blocks, attachments []slack.Attachment) {
-	change := cache.MessageChange{Text: text, ThreadTS: threadTS}
+func (h *rtmEventHandler) cacheChange(channelID, ts, text, threadTS string, files []slack.File, blocks slack.Blocks, attachments []slack.Attachment, room json.RawMessage) {
+	change := cache.MessageChange{Text: text, ThreadTS: threadTS, Room: room}
 	if len(files) > 0 {
 		change.Files, _ = json.Marshal(files)
 	}
@@ -424,7 +573,7 @@ func (h *rtmEventHandler) cacheChange(channelID, ts, text, threadTS string, file
 
 // messageAuthor returns the ID a WebSocket message is attributed to. A
 // bot message carries no user, only a bot_id and username: it is keyed
-// on the bot_id and its avatar/name resolved via bots.info, mirroring
+// on core.BotAuthorID and its avatar/name resolved via bots.info, mirroring
 // the fetch-path messageAuthor helper.
 func (h *rtmEventHandler) messageAuthor(userID, botID, username string) string {
 	if userID != "" || botID == "" {
@@ -433,7 +582,7 @@ func (h *rtmEventHandler) messageAuthor(userID, botID, username string) string {
 	if h.wsCtx != nil && h.wsCtx.UserResolver != nil {
 		h.wsCtx.UserResolver.RequestBot(botID, username)
 	}
-	return botID
+	return core.BotAuthorID(botID, username)
 }
 
 // messageItemFromEvent builds the UI's MessageItem for a message that
@@ -452,9 +601,10 @@ func (h *rtmEventHandler) messageItemFromEvent(authorID, userID, username, ts, t
 		} else if username != "" {
 			userName = username
 		}
+	} else if userID != "" && h.wsCtx != nil && h.wsCtx.UserResolver != nil {
+		h.wsCtx.UserResolver.CheckFresh(userID)
 	}
-	userName = authorName(userID, username, userName) // fork: users_fork.go
-	return messages.MessageItem{
+	item := messages.MessageItem{
 		TS:                ts,
 		UserID:            authorID,
 		UserName:          userName,
@@ -467,6 +617,16 @@ func (h *rtmEventHandler) messageItemFromEvent(authorID, userID, username, ts, t
 		Blocks:            extractBlocks(blocks),
 		LegacyAttachments: extractLegacyAttachments(attachments),
 	}
+	var resolver *userResolver
+	var channels *channelResolver
+	if h.wsCtx != nil {
+		resolver = h.wsCtx.UserResolver
+		channels = h.wsCtx.ChannelResolver
+	}
+	fill := newUserNameFill(h.userNames) // fork: users_fork.go
+	resolveMessageMentions(item, fill, h.db, resolver, channels)
+	fill.apply()
+	return item
 }
 
 // OnEphemeralMessage handles a message only the current user can see:

@@ -1,6 +1,7 @@
 package channelfinder
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/gammons/slk/internal/bubbles/chrome"
 	"github.com/gammons/slk/internal/core"
+	imgpkg "github.com/gammons/slk/internal/image"
 	"github.com/gammons/slk/internal/text"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/overlay"
@@ -17,6 +19,9 @@ import (
 	"github.com/gammons/slk/internal/ui/styles"
 	"github.com/muesli/reflow/truncate"
 )
+
+// deactivatedTag follows the name of a DM with a deactivated user.
+const deactivatedTag = "deactivated"
 
 // nonJoinedColor is a hard-coded dim grey used for channels the user is not a
 // member of, so the dim treatment is unmistakable across all themes and does
@@ -50,6 +55,66 @@ type Model struct {
 	// channel ID (see SetStatus). Pruned to the current item set on
 	// every SetItems.
 	statuses map[string]peerstatus.Status
+
+	// emojiCtx draws a DM peer's status emoji as an image when image
+	// mode is on (SetEmojiContext, SetEmojiCustoms).
+	emojiCtx messages.EmojiContext
+
+	// deactivated is the set of user IDs whose DMs the finder offers
+	// only to a search, marked and below every other match, and never
+	// for forwarding. The App owns it: it is published whole and never
+	// written here, and nil treats everyone the same (the option is off).
+	deactivated map[string]bool
+	// unsendable is every deactivated user, whatever the option says:
+	// their DMs are never a forwarding destination, as Slack takes no
+	// messages there. Owned by the App, like deactivated.
+	unsendable map[string]bool
+	// unread is the set of channel IDs the sidebar shows as unread;
+	// they lead the empty-query list. Owned by the App (SetUnread).
+	unread map[string]bool
+}
+
+// SetUnread sets the channel IDs listed before other joined
+// conversations when no query is typed. The map is kept, not copied.
+// An open overlay is refiltered.
+func (m *Model) SetUnread(ids map[string]bool) {
+	m.unread = ids
+	if m.visible {
+		m.filter()
+	}
+}
+
+// SetDeactivatedUsers sets the user IDs whose DMs are offered only to a
+// search; nil offers everyone the same way. The map is kept, not copied,
+// so the caller must not write it afterwards. An open overlay is
+// refiltered.
+func (m *Model) SetDeactivatedUsers(users map[string]bool) {
+	m.deactivated = users
+	if m.visible {
+		m.filter()
+	}
+}
+
+// SetEmojiContext configures drawing DM status emoji as images. The
+// finder caches no rows, so the next View uses it.
+func (m *Model) SetEmojiContext(ctx messages.EmojiContext) {
+	m.emojiCtx = ctx
+}
+
+// SetEmojiCustoms replaces only the workspace custom emoji map, so a
+// custom status emoji that arrives after startup shows its artwork.
+func (m *Model) SetEmojiCustoms(customs map[string]string) {
+	m.emojiCtx.Customs = customs
+}
+
+// SetUnsendableUsers sets the user IDs whose DMs forwarding never offers:
+// every deactivated user, also with the option off. The map is kept, not
+// copied, like SetDeactivatedUsers'. An open overlay is refiltered.
+func (m *Model) SetUnsendableUsers(users map[string]bool) {
+	m.unsendable = users
+	if m.visible {
+		m.filter()
+	}
 }
 
 var _ interface {
@@ -244,9 +309,35 @@ func (m *Model) BoxSize(termWidth, termHeight int) (int, int) {
 	if nRows < 1 {
 		nRows = 1 // empty list still renders one (message/placeholder) row
 	}
+	if m.unreadSeparator(start, end) >= 0 {
+		nRows++
+	}
 	// height = top border + top padding + title + input + blank + rows +
 	// bottom padding + bottom border = nRows + 7.
 	return boxWidth(termWidth), nRows + 7
+}
+
+// unreadSeparator returns the index into m.filtered of the first read
+// row after the unread ones, when a line separates them inside the
+// window [start, end); -1 otherwise. Only the empty-query list groups
+// unread rows, so only it has the line.
+func (m *Model) unreadSeparator(start, end int) int {
+	if m.query != "" || m.forwarding {
+		return -1
+	}
+	seen := false
+	for i, idx := range m.filtered {
+		u := m.unread[m.items[idx].ID]
+		if u {
+			seen = true
+		} else if seen {
+			if i > start && i < end {
+				return i
+			}
+			return -1
+		}
+	}
+	return -1
 }
 
 // ClickRow maps a box-local row (localY, 0 = box top border) to a result
@@ -259,6 +350,14 @@ func (m *Model) ClickRow(termWidth, termHeight, localY int) bool {
 		return false
 	}
 	start, end := chrome.Window(m.selected, len(m.filtered), maxVisibleRows)
+	if sep := m.unreadSeparator(start, end); sep >= 0 {
+		switch {
+		case row == sep-start:
+			return false
+		case row > sep-start:
+			row--
+		}
+	}
 	if row >= end-start {
 		return false
 	}
@@ -352,10 +451,13 @@ func (m *Model) HandleKey(keyStr string) *ChannelResult {
 // filter rebuilds the filtered list based on the current query.
 //
 // Ranking precedence (most significant first):
+//  0. A DM with a deactivated user is left out under empty-query and, with
+//     a query, comes after every other match.
 //  1. Synthetic destinations (e.g. Threads view) under empty-query — pinned
 //     to the top so non-channel views are always discoverable. With a query,
 //     synthetic items rank by name match like everything else.
-//  2. Joined (members of the channel/DM come before non-members)
+//  2. Joined (members of the channel/DM come before non-members), then,
+//     under empty-query only, unread (SetUnread) before read
 //  3. Match tier: prefix > substring > subsequence (only when querying)
 //  4. LastVisited DESC (recency of user's last visit)
 //  5. Subsequence score DESC (only relevant in the subsequence tier)
@@ -380,6 +482,15 @@ func (m *Model) filter() {
 	idxs := make([]int, 0, len(m.items))
 	for i, item := range m.items {
 		if m.forwarding && (!item.Joined || item.Synthetic) {
+			continue
+		}
+		// A deactivated DM is found only by searching for it, and is
+		// never a forwarding destination: Slack takes no messages there,
+		// whether or not the option hides it.
+		if strings.TrimSpace(q) == "" && m.isDeactivated(item) {
+			continue
+		}
+		if m.forwarding && core.IsHiddenPeerConversation(item.Type, item.DMUserID, m.unsendable) {
 			continue
 		}
 		idxs = append(idxs, i)
@@ -417,6 +528,10 @@ func (m *Model) filter() {
 	sort.SliceStable(matches, func(i, j int) bool {
 		ai, bi := matches[i].idx, matches[j].idx
 		a, b := m.items[ai], m.items[bi]
+		// 0. A deactivated DM after every other match.
+		if ad, bd := m.isDeactivated(a), m.isDeactivated(b); ad != bd {
+			return bd
+		}
 		// 1. Joined first.
 		if a.Joined != b.Joined {
 			return a.Joined
@@ -445,6 +560,11 @@ func (m *Model) filter() {
 	for i, mm := range matches {
 		m.filtered[i] = mm.idx
 	}
+}
+
+// isDeactivated reports whether item is a DM with a deactivated user.
+func (m *Model) isDeactivated(item core.ChannelFinderItem) bool {
+	return core.IsHiddenPeerConversation(item.Type, item.DMUserID, m.deactivated)
 }
 
 // typeRank returns a sort key for an item: lower comes first. 1:1 DMs
@@ -513,7 +633,7 @@ func isSeparator(r rune) bool {
 
 // lessNoQuery reports whether item a should sort before item b when no
 // search query is active. Order: Synthetic DESC (pinned top), Joined DESC,
-// LastVisited DESC, typeRank ASC, Name ASC (case-insensitive).
+// unread DESC (not when forwarding), LastVisited DESC, typeRank ASC, Name ASC (case-insensitive).
 func (m *Model) lessNoQuery(ai, bi int) bool {
 	a, b := m.items[ai], m.items[bi]
 	if a.Synthetic != b.Synthetic {
@@ -521,6 +641,9 @@ func (m *Model) lessNoQuery(ai, bi int) bool {
 	}
 	if a.Joined != b.Joined {
 		return a.Joined
+	}
+	if au, bu := m.unread[a.ID], m.unread[b.ID]; au != bu && !m.forwarding {
+		return au
 	}
 	if a.LastVisited != b.LastVisited {
 		return a.LastVisited > b.LastVisited
@@ -560,7 +683,7 @@ func (m Model) renderBox(termWidth int) string {
 
 	// All inner spans share the modal bg so the dimmed app behind the
 	// overlay doesn't bleed through where individual styled fragments end.
-	bg := styles.Background
+	bg := styles.ThemeBackground()
 
 	titleText := "Switch Channel"
 	if m.forwarding {
@@ -584,7 +707,24 @@ func (m Model) renderBox(termWidth int) string {
 		// ANSI reset (\x1b[0m) would drop the outer foreground / faint
 		// attributes for everything after it, defeating the dim treatment.
 		var prefix, name string
-		if item.Joined {
+		// image is the status emoji placement, imageStyle the name's
+		// style it is drawn in (for the row background under it).
+		var image string
+		var imageStyle lipgloss.Style
+		switch {
+		case m.isDeactivated(item):
+			// Dim like a non-joined channel, with no presence or
+			// status, and a tag after the name. The tag is charged to
+			// the name's budget so a long name truncates first.
+			dim := lipgloss.NewStyle().Background(bg).Foreground(nonJoinedColor)
+			prefix = dim.Render("○")
+			label := item.Name
+			nameBudget := max(contentWidth-lipgloss.Width(prefix)-1-len(deactivatedTag)-1, 1)
+			if lipgloss.Width(label) > nameBudget {
+				label = truncate.StringWithTail(label, uint(nameBudget), "…")
+			}
+			name = dim.Render(label) + dim.Render(" ") + dim.Italic(true).Render(deactivatedTag)
+		case item.Joined:
 			prefix = channelPrefix(item, st)
 			nameStyle := lipgloss.NewStyle().Background(bg).Foreground(styles.TextPrimary)
 			if isSelected {
@@ -593,11 +733,22 @@ func (m Model) renderBox(termWidth int) string {
 			// Charge the status glyph to the name's own truncation
 			// budget (like the sidebar's buildCache) so a long name
 			// truncates before the glyph is lost.
+			// In image mode the emoji is drawn as an image, charged its
+			// cell footprint and appended after every truncation below,
+			// so truncation never cuts it. Its upload fires here: the
+			// finder renders every frame and caches nothing.
 			label := item.Name
 			glyph := st.Glyph(time.Now())
 			glyphCells := 0
 			if glyph != "" {
 				glyphCells = 1 + st.GlyphWidth(time.Now())
+				if placed, flush, ok := m.emojiCtx.PlaceShortcode(st.GlyphShortcode(time.Now())); ok {
+					image = placed
+					glyphCells = 1 + m.emojiCtx.ImageCells()
+					if flush != nil {
+						_ = flush(imgpkg.KittyOutput)
+					}
+				}
 			}
 			nameBudget := contentWidth - lipgloss.Width(prefix) - 1 - glyphCells
 			if nameBudget < 1 {
@@ -606,11 +757,12 @@ func (m Model) renderBox(termWidth int) string {
 			if lipgloss.Width(label) > nameBudget {
 				label = truncate.StringWithTail(label, uint(nameBudget), "…")
 			}
-			if glyph != "" {
+			if glyph != "" && image == "" {
 				label += " " + glyph
 			}
 			name = nameStyle.Render(label)
-		} else {
+			imageStyle = nameStyle
+		default:
 			// Non-joined: dim grey for everything, including the prefix.
 			dim := lipgloss.NewStyle().Background(bg).Foreground(nonJoinedColor)
 			prefix = dim.Render("#")
@@ -619,9 +771,17 @@ func (m Model) renderBox(termWidth int) string {
 
 		line := prefix + " " + name
 		// Backstop for the non-joined branch; the joined branch above
-		// already budgets to fit.
-		if lipgloss.Width(line) > contentWidth {
-			line = truncate.StringWithTail(line, uint(contentWidth), "…")
+		// already budgets to fit. An image is appended after it, in
+		// the room left for it.
+		lineWidth := contentWidth
+		if image != "" {
+			lineWidth = max(contentWidth-1-m.emojiCtx.ImageCells(), 0)
+		}
+		if lipgloss.Width(line) > lineWidth {
+			line = truncate.StringWithTail(line, uint(lineWidth), "…")
+		}
+		if image != "" {
+			line += imageStyle.Render(" " + image)
 		}
 		// Right-pad with spaces to fill the row.
 		if pad := contentWidth - lipgloss.Width(line); pad > 0 {
@@ -631,10 +791,16 @@ func (m Model) renderBox(termWidth int) string {
 		rows = append(rows, line)
 	}
 
+	body := list.Rows(s, m.selected, rows)
+	if sep := m.unreadSeparator(start, end); sep >= 0 {
+		line := " " + lipgloss.NewStyle().Background(bg).Foreground(styles.Border).
+			Render(strings.Repeat("─", contentWidth)) + list.Gutter(s, sep)
+		body = slices.Insert(body, sep-start, line)
+	}
 	f := chrome.Frame{
 		Title: titleText,
 		Input: chrome.FilterInput(s, m.query, "Type to filter..."),
-		Body:  list.Rows(s, m.selected, rows),
+		Body:  body,
 	}
 	if m.query != "" {
 		f.Empty = "No matching channels"

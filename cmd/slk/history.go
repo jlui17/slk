@@ -10,6 +10,7 @@ import (
 
 	"github.com/gammons/slk/internal/avatar"
 	"github.com/gammons/slk/internal/cache"
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
 	slackclient "github.com/gammons/slk/internal/slack"
 	"github.com/gammons/slk/internal/ui/messages"
@@ -71,11 +72,17 @@ func convertAndCacheHistory(client *slackclient.Client, channelID string, histor
 	var msgItems []messages.MessageItem
 	fill := newUserNameFill(userNames)
 	batch := make([]cache.Message, 0, len(history))
+	latestTS := ""
+	resolver := messageUserResolver(router, client.TeamID())
+	channels := messageChannelResolver(router, client.TeamID())
 	for _, m := range history {
-		rawBytes, _ := json.Marshal(m)
+		if m.Timestamp > latestTS {
+			latestTS = m.Timestamp
+		}
+		rawBytes, huddleRoom := marshalWithRoom(client, channelID, m)
 		debuglog.Cache("convertAndCacheHistory: upsert channel=%s ts=%s subtype=%q reply_count=%d files=%d",
 			channelID, m.Timestamp, m.SubType, m.ReplyCount, len(m.Files))
-		authorID, userName := messageAuthor(m, fill, db, router)
+		authorID, userName := messageAuthor(m, fill, db, resolver)
 		batch = append(batch, cache.Message{
 			TS:          m.Timestamp,
 			ChannelID:   channelID,
@@ -108,7 +115,7 @@ func convertAndCacheHistory(client *slackclient.Client, channelID string, histor
 			_ = db.UpsertReaction(m.Timestamp, channelID, r.Name, r.Users, r.Count)
 		}
 
-		msgItems = append(msgItems, messages.MessageItem{
+		item := messages.MessageItem{
 			TS:                m.Timestamp,
 			UserID:            authorID,
 			UserName:          userName,
@@ -116,12 +123,17 @@ func convertAndCacheHistory(client *slackclient.Client, channelID string, histor
 			Timestamp:         formatTimestamp(m.Timestamp, tsFormat),
 			ThreadTS:          m.ThreadTimestamp,
 			ReplyCount:        m.ReplyCount,
+			ReplyUsers:        m.ReplyUsers,
 			Subtype:           m.SubType,
 			Reactions:         reactions,
 			Attachments:       extractAttachments(m.Files),
 			Blocks:            extractBlocks(m.Blocks),
 			LegacyAttachments: extractLegacyAttachments(m.Attachments),
-		})
+			BotID:             m.BotID,
+			HuddleRoom:        resolveHuddleUsers(huddleRoom, fill, db, userRequesterFor(router, client.TeamID())),
+		}
+		resolveMessageMentions(item, fill, db, resolver, channels)
+		msgItems = append(msgItems, item)
 	}
 	db.UpsertMessages(batch)
 
@@ -131,8 +143,22 @@ func convertAndCacheHistory(client *slackclient.Client, channelID string, histor
 	for i, j := 0, len(msgItems)-1; i < j; i, j = i+1, j-1 {
 		msgItems[i], msgItems[j] = msgItems[j], msgItems[i]
 	}
+	noteFetchedLatest(db, channelID, latestTS)
 
 	return msgItems
+}
+
+// noteFetchedLatest advances channels.latest_synced_ts from a history
+// fetch. OnMessage does this for live messages; a DM that received
+// messages while slk was closed otherwise keeps an older timestamp and
+// sorts below conversations it is newer than.
+func noteFetchedLatest(db *cache.DB, channelID, latest string) {
+	if db == nil || latest == "" {
+		return
+	}
+	if _, err := db.AdvanceChannelLatestSyncedTS(channelID, latest); err != nil {
+		debuglog.Cache("noteFetchedLatest: channel=%s ts=%s: %v", channelID, latest, err)
+	}
 }
 
 // summarizeMessages collapses a slice of messages.MessageItem into a
@@ -166,12 +192,13 @@ func summarizeCachedRows(rows []cache.Message) string {
 // Returns nil on cache miss (no rows for the channel) or any DB error;
 // callers treat nil as "fall through to the network fetch path".
 //
-// selfUserID is used to compute ReactionItem.HasReacted; it is NOT used
-// to drive any network call. Cache reads must remain offline-capable —
-// unknown user IDs render with their userID as a fallback rather than
-// triggering a fresh GetUserProfile RPC. Resolving them on-demand would
-// defeat the cache-first goal (and is what fetchChannelMessages already
-// does on the network path, populating the name store for next time).
+// selfUserID is used only to compute ReactionItem.HasReacted. Names are
+// hydrated locally; unknown authors and visible mentions may queue background
+// resolution when a resolver is available. Cache display never waits for a
+// profile RPC, and a nil router keeps the read local-only.
+//
+// Visible channel mentions may queue metadata resolution through the source
+// workspace's channel resolver. The cache read never waits for that network work.
 //
 // raw_json unmarshal failures on a single row degrade gracefully: that
 // row renders as text-only (no attachments / blocks / legacy
@@ -247,6 +274,36 @@ func loadCachedMessages(
 	return out
 }
 
+// loadCachedMessagesRange is loadCachedMessages for the cached
+// main-feed messages with oldestTS <= ts <= newestTS (empty newestTS:
+// no upper bound) rather than the newest page: reloading a pane after a
+// suppression rule is removed covers exactly the history it has loaded.
+func loadCachedMessagesRange(
+	db *cache.DB,
+	selfUserID string,
+	channelID string,
+	oldestTS, newestTS string,
+	userNames *usernames.Store,
+	tsFormat string,
+	router *workspaceRouter,
+) []messages.MessageItem {
+	if db == nil || oldestTS == "" {
+		return nil
+	}
+	rows, err := db.GetMessagesBetween(channelID, oldestTS, newestTS)
+	if err != nil {
+		debuglog.Cache("loadCachedMessagesRange: GetMessagesBetween %s: %v", channelID, err)
+		return nil
+	}
+	fill := newUserNameFill(userNames)
+	out := make([]messages.MessageItem, 0, len(rows))
+	for _, m := range rows {
+		out = append(out, enrichCachedRow(db, selfUserID, channelID, m, fill, tsFormat, "loadCachedMessagesRange", router, nil))
+	}
+	fill.apply()
+	return out
+}
+
 // enrichCachedRow reconstructs a single messages.MessageItem from a
 // cache.Message row using the same fidelity as the network fetchers:
 // 3-tier username fallback, per-row reactions, and raw_json
@@ -255,6 +312,8 @@ func loadCachedMessages(
 // fill may wrap a nil store — username resolution still works via the
 // cached users table or the userID fallback; the memoized batch then
 // applies to nowhere.
+// With a resolver available, unknown authors and visible mentions may queue
+// background network lookups; enrichment never waits for those lookups.
 //
 // raw_json unmarshal failures degrade the row to text-only without
 // failing the caller. logPrefix tags the per-row log lines so callers
@@ -271,27 +330,36 @@ func enrichCachedRow(
 	router *workspaceRouter,
 	stats *enrichPerfStats,
 ) messages.MessageItem {
-	// Bot rows cached before the bot-identity fix have an empty UserID but
-	// carry bot_id + username in raw_json. Re-key them on the bot_id and
-	// resolve the avatar/name via bots.info so cached bot messages render
-	// like freshly-fetched ones (without this they stay blank until a
-	// live re-fetch, which never reaches messages older than the latest 50).
+	// Bot rows cached before the bot-identity fix have an empty UserID, and
+	// rows cached before senders were told apart have the bare bot_id. Both
+	// carry bot_id + username in raw_json. Re-key them on
+	// core.BotAuthorID and resolve the avatar/name via bots.info so cached
+	// bot messages render like freshly-fetched ones (without this they stay
+	// blank, or under another sender's name, until a live re-fetch, which
+	// never reaches messages older than the latest 50).
 	effUserID := m.UserID
 	botUsername := ""
-	if effUserID == "" && m.RawJSON != "" {
+	if m.RawJSON != "" && (effUserID == "" || isBareBotID(effUserID)) {
 		var rawBot struct {
 			BotID    string `json:"bot_id"`
 			Username string `json:"username"`
 		}
-		if json.Unmarshal([]byte(m.RawJSON), &rawBot) == nil && rawBot.BotID != "" {
-			effUserID = rawBot.BotID
+		if json.Unmarshal([]byte(m.RawJSON), &rawBot) == nil && rawBot.BotID != "" &&
+			(effUserID == "" || effUserID == rawBot.BotID) {
+			effUserID = core.BotAuthorID(rawBot.BotID, rawBot.Username)
 			botUsername = rawBot.Username
 			if router != nil {
-				if wctx := router.Active(); wctx != nil && wctx.UserResolver != nil {
+				if wctx := router.ByID(m.WorkspaceID); wctx != nil && wctx.UserResolver != nil {
 					wctx.UserResolver.RequestBot(rawBot.BotID, rawBot.Username)
 				}
 			}
 		}
+	}
+	// A row cached under a core.BotAuthorID carries the sender's name after
+	// the slash, for when bots.info has not answered yet.
+	cachedBotID := ""
+	if botID, username, ok := strings.Cut(effUserID, "/"); ok && botUsername == "" {
+		cachedBotID, botUsername = botID, username
 	}
 
 	// Resolve username from the store (and this pass's fills) first;
@@ -325,6 +393,13 @@ func enrichCachedRow(
 	if userName == "" {
 		if botUsername != "" {
 			userName = botUsername
+			// No users row for this sender: bots.info failed when the row
+			// was cached, so ask again.
+			if router != nil && cachedBotID != "" {
+				if wctx := router.ByID(m.WorkspaceID); wctx != nil && wctx.UserResolver != nil {
+					wctx.UserResolver.RequestBot(cachedBotID, botUsername)
+				}
+			}
 		} else {
 			userName = effUserID
 			// Cache had no entry for this user. Enqueue an async resolver
@@ -333,9 +408,20 @@ func enrichCachedRow(
 			// m.UserID (the original) so bot rows — already handled via
 			// RequestBot above — don't hit the users.info path.
 			if router != nil && m.UserID != "" {
-				if wctx := router.Active(); wctx != nil && wctx.UserResolver != nil {
+				if wctx := router.ByID(m.WorkspaceID); wctx != nil && wctx.UserResolver != nil {
 					wctx.UserResolver.Request(m.UserID)
 				}
+			}
+		}
+	} else if router != nil {
+		// A known author: refetch an identity cached past its TTL, while
+		// the cached name shows. A raw_json bot row was asked about above.
+		if wctx := router.ByID(m.WorkspaceID); wctx != nil && wctx.UserResolver != nil {
+			switch {
+			case cachedBotID != "":
+				wctx.UserResolver.RequestBot(cachedBotID, botUsername)
+			case m.UserID != "" && !isBareBotID(m.UserID):
+				wctx.UserResolver.CheckFresh(m.UserID)
 			}
 		}
 	}
@@ -380,6 +466,8 @@ func enrichCachedRow(
 	var attachments []messages.Attachment
 	var blocks []blockkit.Block
 	var legacy []blockkit.LegacyAttachment
+	var replyUsers []string
+	var botID string
 	if m.RawJSON != "" {
 		var raw slack.Message
 		var unmarshalT0 time.Time
@@ -398,11 +486,12 @@ func enrichCachedRow(
 			attachments = extractAttachments(raw.Files)
 			blocks = extractBlocks(raw.Blocks)
 			legacy = extractLegacyAttachments(raw.Attachments)
-			userName = authorName(raw.User, raw.Username, userName) // fork: users_fork.go
+			replyUsers = raw.ReplyUsers
+			botID = raw.BotID
 		}
 	}
 
-	return messages.MessageItem{
+	item := messages.MessageItem{
 		TS:                m.TS,
 		UserID:            effUserID,
 		UserName:          userName,
@@ -410,17 +499,62 @@ func enrichCachedRow(
 		Timestamp:         formatTimestamp(m.TS, tsFormat),
 		ThreadTS:          m.ThreadTS,
 		ReplyCount:        m.ReplyCount,
+		ReplyUsers:        replyUsers,
 		Subtype:           m.Subtype,
 		Reactions:         reactions,
 		Attachments:       attachments,
 		Blocks:            blocks,
 		LegacyAttachments: legacy,
+		BotID:             botID,
+		HuddleRoom:        resolveHuddleUsers(roomFromRawJSON(m.RawJSON), fill, db, userRequesterFor(router, m.WorkspaceID)),
 	}
+	resolveMessageMentions(item, fill, db, messageUserResolver(router, m.WorkspaceID), messageChannelResolver(router, m.WorkspaceID))
+	return item
+}
+
+// marshalWithRoom is json.Marshal(m) for the cache's raw_json, plus the
+// `room` object slack-go dropped from a huddle_thread message, as captured
+// from the response by the client's tap. The decoded room is returned for
+// the MessageItem. Without a captured room the raw JSON is just m's, and
+// UpsertMessage keeps any room already stored.
+func marshalWithRoom(client *slackclient.Client, channelID string, m slack.Message) ([]byte, *core.HuddleRoom) {
+	raw, _ := json.Marshal(m)
+	if m.SubType != core.SubtypeHuddleThread {
+		return raw, nil
+	}
+	room := client.HuddleRoom(channelID, m.Timestamp)
+	if room == nil {
+		return raw, nil
+	}
+	return slackclient.MergeRoom(raw, room), core.ParseHuddleRoom(room)
+}
+
+// isBareBotID reports whether a cached row's UserID is a bot_id without
+// the sender's username (rows cached before core.BotAuthorID). User IDs
+// start with U or W, bot IDs with B.
+func isBareBotID(id string) bool {
+	return strings.HasPrefix(id, "B") && !strings.Contains(id, "/")
+}
+
+// roomFromRawJSON reads the `room` object back out of a cached raw_json.
+func roomFromRawJSON(raw string) *core.HuddleRoom {
+	if !strings.Contains(raw, `"room"`) {
+		return nil
+	}
+	var r struct {
+		Room json.RawMessage `json:"room"`
+	}
+	if json.Unmarshal([]byte(raw), &r) != nil {
+		return nil
+	}
+	return core.ParseHuddleRoom(r.Room)
 }
 
 // loadCachedThreadReplies reads cached parent + replies for a thread
 // from SQLite and reconstructs []messages.MessageItem with the same
-// fidelity as fetchThreadReplies. Offline-pure (no network).
+// fidelity as fetchThreadReplies. Displays local data immediately and may queue
+// background user and channel name resolution when source-workspace resolvers
+// are available.
 //
 // The returned slice includes the parent message at index 0 followed
 // by replies in chronological order, matching db.GetThreadReplies'
@@ -487,11 +621,17 @@ func fetchChannelMessages(client *slackclient.Client, channelID string, db *cach
 	fill := newUserNameFill(userNames)
 	msgItems := make([]messages.MessageItem, 0, len(history))
 	batch := make([]cache.Message, 0, len(history))
+	latestTS := ""
+	resolver := messageUserResolver(router, client.TeamID())
+	channels := messageChannelResolver(router, client.TeamID())
 	for _, m := range history {
-		rawBytes, _ := json.Marshal(m)
+		if m.Timestamp > latestTS {
+			latestTS = m.Timestamp
+		}
+		rawBytes, huddleRoom := marshalWithRoom(client, channelID, m)
 		debuglog.Cache("fetchChannelMessages: upsert channel=%s ts=%s subtype=%q reply_count=%d files=%d",
 			channelID, m.Timestamp, m.SubType, m.ReplyCount, len(m.Files))
-		authorID, userName := messageAuthor(m, fill, db, router)
+		authorID, userName := messageAuthor(m, fill, db, resolver)
 		batch = append(batch, cache.Message{
 			TS:          m.Timestamp,
 			ChannelID:   channelID,
@@ -524,7 +664,7 @@ func fetchChannelMessages(client *slackclient.Client, channelID string, db *cach
 			_ = db.UpsertReaction(m.Timestamp, channelID, r.Name, r.Users, r.Count)
 		}
 
-		msgItems = append(msgItems, messages.MessageItem{
+		item := messages.MessageItem{
 			TS:                m.Timestamp,
 			UserID:            authorID,
 			UserName:          userName,
@@ -532,12 +672,17 @@ func fetchChannelMessages(client *slackclient.Client, channelID string, db *cach
 			Timestamp:         formatTimestamp(m.Timestamp, tsFormat),
 			ThreadTS:          m.ThreadTimestamp,
 			ReplyCount:        m.ReplyCount,
+			ReplyUsers:        m.ReplyUsers,
 			Subtype:           m.SubType,
 			Reactions:         reactions,
 			Attachments:       extractAttachments(m.Files),
 			Blocks:            extractBlocks(m.Blocks),
 			LegacyAttachments: extractLegacyAttachments(m.Attachments),
-		})
+			BotID:             m.BotID,
+			HuddleRoom:        resolveHuddleUsers(huddleRoom, fill, db, userRequesterFor(router, client.TeamID())),
+		}
+		resolveMessageMentions(item, fill, db, resolver, channels)
+		msgItems = append(msgItems, item)
 	}
 	db.UpsertMessages(batch)
 
@@ -553,6 +698,7 @@ func fetchChannelMessages(client *slackclient.Client, channelID string, db *cach
 	if err := db.SetChannelSyncedAt(channelID, time.Now().Unix()); err != nil {
 		debuglog.Cache("fetchChannelMessages: SetChannelSyncedAt %s: %v", channelID, err)
 	}
+	noteFetchedLatest(db, channelID, latestTS)
 	return msgItems
 }
 
@@ -596,11 +742,17 @@ func fetchThreadReplies(client *slackclient.Client, channelID, threadTS string, 
 	fill := newUserNameFill(userNames)
 	msgItems := make([]messages.MessageItem, 0, len(history))
 	batch := make([]cache.Message, 0, len(history))
+	latestTS := ""
+	resolver := messageUserResolver(router, client.TeamID())
+	channels := messageChannelResolver(router, client.TeamID())
 	for _, m := range history {
-		rawBytes, _ := json.Marshal(m)
+		if m.Timestamp > latestTS {
+			latestTS = m.Timestamp
+		}
+		rawBytes, huddleRoom := marshalWithRoom(client, channelID, m)
 		debuglog.Cache("fetchThreadReplies: upsert channel=%s ts=%s subtype=%q reply_count=%d files=%d",
 			channelID, m.Timestamp, m.SubType, m.ReplyCount, len(m.Files))
-		authorID, userName := messageAuthor(m, fill, db, router)
+		authorID, userName := messageAuthor(m, fill, db, resolver)
 		batch = append(batch, cache.Message{
 			TS:          m.Timestamp,
 			ChannelID:   channelID,
@@ -633,7 +785,7 @@ func fetchThreadReplies(client *slackclient.Client, channelID, threadTS string, 
 			_ = db.UpsertReaction(m.Timestamp, channelID, r.Name, r.Users, r.Count)
 		}
 
-		msgItems = append(msgItems, messages.MessageItem{
+		item := messages.MessageItem{
 			TS:                m.Timestamp,
 			UserID:            authorID,
 			UserName:          userName,
@@ -641,12 +793,17 @@ func fetchThreadReplies(client *slackclient.Client, channelID, threadTS string, 
 			Timestamp:         formatTimestamp(m.Timestamp, tsFormat),
 			ThreadTS:          m.ThreadTimestamp,
 			ReplyCount:        m.ReplyCount,
+			ReplyUsers:        m.ReplyUsers,
 			Subtype:           m.SubType,
 			Reactions:         reactions,
 			Attachments:       extractAttachments(m.Files),
 			Blocks:            extractBlocks(m.Blocks),
 			LegacyAttachments: extractLegacyAttachments(m.Attachments),
-		})
+			BotID:             m.BotID,
+			HuddleRoom:        resolveHuddleUsers(huddleRoom, fill, db, userRequesterFor(router, client.TeamID())),
+		}
+		resolveMessageMentions(item, fill, db, resolver, channels)
+		msgItems = append(msgItems, item)
 	}
 	db.UpsertMessages(batch)
 
@@ -663,6 +820,7 @@ func fetchThreadReplies(client *slackclient.Client, channelID, threadTS string, 
 	}
 	debuglog.Cache("fetchThreadReplies: channel=%s thread_ts=%s result %s dur_ms=%d (authoritative replace)",
 		channelID, threadTS, summarizeMessages(out), time.Since(start).Milliseconds())
+	noteFetchedLatest(db, channelID, latestTS)
 	return out
 }
 

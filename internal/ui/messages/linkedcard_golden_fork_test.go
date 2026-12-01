@@ -40,6 +40,7 @@ func (f cardImageFetcher) Prerendered(string, image.Point, imgpkg.Protocol) (img
 	return imgpkg.Render{}, false
 }
 func (f cardImageFetcher) ConfigurePrerender(imgpkg.Protocol)            {}
+func (f cardImageFetcher) InvalidatePrerender()                          {}
 func (f cardImageFetcher) ConfigurePrerenderKitty(*imgpkg.KittyRenderer) {}
 
 func cardRenderCases() []cardRenderCase {

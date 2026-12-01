@@ -2,6 +2,7 @@ package thread
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -9,6 +10,8 @@ import (
 	"github.com/gammons/slk/internal/debuglog"
 
 	"github.com/gammons/slk/internal/bubbles/entrylist"
+	emojiutil "github.com/gammons/slk/internal/emoji"
+	imgpkg "github.com/gammons/slk/internal/image"
 	"github.com/gammons/slk/internal/ui/imgrender"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/peerstatus"
@@ -26,6 +29,9 @@ var thickLeftBorder = lipgloss.Border{Left: "▌"}
 const parentSelected = -1
 
 type Model struct {
+	// hide drops a suppressed author's replies as they arrive
+	// (SetHide). The parent is never hidden: the user opened it.
+	hide      func(messages.MessageItem) bool
 	parent    messages.MessageItem
 	replies   []messages.MessageItem
 	channelID string
@@ -39,8 +45,14 @@ type Model struct {
 	// in select.go.
 	pendingSelectTS  string
 	focused          bool
+	hideCursor       bool // selected-row tint and bar hidden; the cursor index stays
+	lastYOffset      int  // scroll detection for sixel repaint
+	scrollDirty      bool
 	coloredUsernames bool
+	compact          bool
+	showAvatars      bool
 	avatarFn         messages.AvatarFunc
+	sixelAvatarFn    messages.SixelAvatarFunc
 	userNames        *usernames.Store
 	userStatuses     map[string]peerstatus.Status
 	channelNames     map[string]string
@@ -48,12 +60,15 @@ type Model struct {
 	// currentUserID is the authenticated user; UpdateReaction uses it to
 	// set HasReacted only for the current user's own reactions.
 	currentUserID string
+	// selfGroups are the usergroup IDs the current user belongs to; a
+	// mention of one highlights the message like a direct mention.
+	selfGroups map[string]bool
 
 	// Reply cache: the payload and the list entry of every reply,
 	// index-aligned with m.replies, rebuilt when the replies or the width
 	// change. nil means the cache was discarded and the next View
-	// rebuilds it. The thread pane captures no sixel rows (v1 scope:
-	// sixel renders its placeholder only).
+	// rebuilds it. Each payload carries its reply's sixel images, which
+	// View places with messages.PlaceSixel as the channel pane does.
 	cache         []messages.EntryPayload
 	replyEntries  []entrylist.Entry
 	cacheWidth    int
@@ -131,11 +146,14 @@ type Model struct {
 	version int64
 
 	// imgRenderer is the inline-image rendering pipeline. Configured at
-	// startup via Model.SetImageContext (mirrors messages.Model). v1
-	// renders images inline (kitty + halfblock fully supported; sixel
-	// renders placeholder-only) but does not support click-to-preview
-	// from a thread reply.
+	// startup via Model.SetImageContext (mirrors messages.Model). Images
+	// render inline under every protocol; sixel images are painted
+	// out-of-band from the placements View records (SixelPlacements).
 	imgRenderer *imgrender.Renderer
+
+	// sixelPaints is the placement set produced by the last View, in
+	// pane-local coordinates; see SixelPlacements.
+	sixelPaints []imgpkg.SixelPaint
 
 	// emojiCtx bundles the emoji-image rendering dependencies. Threaded
 	// through RenderSlackMarkdownWith for reply body text and consulted
@@ -187,7 +205,7 @@ func (m *Model) SetImageContext(ctx imgrender.ImageContext) {
 	m.InvalidateCache()
 }
 
-// SetEmojiContext configures emoji-image rendering for thread replies.
+// SetEmojiContext configures emoji-image rendering for the parent and replies.
 // Should be called once at startup (cmd/slk/main.go) and again after
 // CustomEmojisLoadedMsg arrives (via SetEmojiCustoms). Mirrors
 // messages.Model.SetEmojiContext.
@@ -262,15 +280,20 @@ func (m *Model) HandleAvatarReady(userID string) {
 // scroll where they were — see restoreSelection in select.go.
 func (m *Model) SetThread(parent messages.MessageItem, replies []messages.MessageItem, channelID, threadTS string) {
 	prev := m.snapshotSelection(channelID, threadTS)
-	m.reconcileReplies(parent, replies, channelID, threadTS) // fork: invalidate_fork.go
-	if channelID != m.channelID || threadTS != m.threadTS {
+	sameThread := channelID == m.channelID && threadTS == m.threadTS
+	if !sameThread {
 		m.unreadBoundaryTS = ""
 	}
 	m.ClearSelection()
-	m.parent = parent
-	m.replies = replies
+	// channelID first: the App's hide predicate reads the pane's channel.
 	m.channelID = channelID
 	m.threadTS = threadTS
+	replies, _, _ = messages.Visible(m.hide, replies)
+	// fork: invalidate_fork.go keeps the render of every reply that is
+	// unchanged, which covers the refetch that returns the same replies.
+	m.reconcileReplies(parent, replies, sameThread)
+	m.parent = parent
+	m.replies = replies
 	// Per the doc comment, the cursor starts at the bottom (newest reply)
 	// so a long thread opens scrolled to the latest activity rather than
 	// jammed up at the parent message. A reply-less thread selects the
@@ -287,6 +310,12 @@ func (m *Model) SetThread(parent messages.MessageItem, replies []messages.Messag
 	m.list.ResetSnap()
 	m.restoreSelection(prev)
 	m.invalidateLayout() // fork: the replies were reconciled above
+}
+
+// SetHide sets the predicate for replies the pane must not show (a
+// suppressed author's). It applies to replies given from now on.
+func (m *Model) SetHide(hide func(messages.MessageItem) bool) {
+	m.hide = hide
 }
 
 // SetLastReadTS sets the timestamp the user has already read up to in
@@ -317,8 +346,9 @@ func (m *Model) SetBreadcrumb(channelName, channelType string) {
 // breadcrumbAuthor is the parent's display name: the parent's own
 // UserName, else the userNames entry for its UserID.
 func (m *Model) breadcrumbAuthor() string {
-	if m.parent.UserName != "" {
-		return m.parent.UserName
+	// A huddle with replies is its starter's message (messages.HuddleView).
+	if p := m.huddleView(m.parent); p.UserName != "" {
+		return p.UserName
 	}
 	name, _ := m.userNames.Get(m.parent.UserID)
 	return name
@@ -335,6 +365,9 @@ func (m *Model) LastReadTS() string {
 // We always advance `selected` to the new last index so the incoming
 // reply is visible regardless of where the user had scrolled.
 func (m *Model) AddReply(msg messages.MessageItem) {
+	if m.hide != nil && m.hide(msg) {
+		return
+	}
 	// Idempotent on TS -- same race-defense rationale as
 	// messages.Model.AppendMessage: optimistic add (HTTP response) and
 	// WS echo can arrive in either order, and a caller-side dedup map
@@ -522,6 +555,26 @@ func (m *Model) UpdateMessageInPlace(item messages.MessageItem) bool {
 	return false
 }
 
+// SetHuddleRoom replaces the huddle room of the reply or parent with the
+// given TS. The room is treated as immutable. Returns true if found.
+func (m *Model) SetHuddleRoom(ts string, room *messages.HuddleRoom) bool {
+	found := false
+	for i := range m.replies {
+		if m.replies[i].TS == ts {
+			m.replies[i].HuddleRoom = room
+			found = true
+		}
+	}
+	if m.parent.TS == ts {
+		m.parent.HuddleRoom = room
+		found = true
+	}
+	if found {
+		m.InvalidateCache()
+	}
+	return found
+}
+
 // RemoveMessageByTS removes a reply by TS, adjusting the selected
 // index so it remains valid. Returns true if found.
 func (m *Model) RemoveMessageByTS(ts string) bool {
@@ -559,18 +612,38 @@ func (m *Model) UpdateParentInPlace(item messages.MessageItem) bool {
 	return true
 }
 
-// SetFocused sets whether the thread panel has focus. When the value flips
-// the layout is invalidated so the selected reply's "▌" border
-// re-renders with the appropriate color (Accent when focused, TextMuted when
-// not — see styles.SelectionBorderColor).
+// SetFocused sets whether the thread panel has focus. The selected
+// reply's bar is baked into the reply cache, so a flip drops that cache.
+// Otherwise an unfocused thread keeps the color from when it last had
+// focus, and never shows the shadow the channel pane shows.
 func (m *Model) SetFocused(focused bool) {
-	if m.focused != focused {
-		m.focused = focused
-		m.layoutValid = false
-		m.dirty()
-		debuglog.Perf("thread.SetFocused flip focused=%v replies=%d layout=invalidated",
-			focused, len(m.replies))
+	if m.focused == focused {
+		return
 	}
+	m.focused = focused
+	m.InvalidateCache()
+	debuglog.Perf("thread.SetFocused flip focused=%v replies=%d cache=dropped",
+		focused, len(m.replies))
+}
+
+// SetCursorHighlight shows or hides the selected-row tint and bar.
+// Hiding does not move the cursor. A change bumps Version so the
+// App's pane cache does not keep the previous frame.
+func (m *Model) SetCursorHighlight(on bool) {
+	hide := !on
+	if m.hideCursor == hide {
+		return
+	}
+	m.hideCursor = hide
+	m.dirty()
+}
+
+// TakeScrollDirty reports whether the pane scrolled since the last call
+// and clears the flag. The App uses it to force one sixel repaint.
+func (m *Model) TakeScrollDirty() bool {
+	d := m.scrollDirty
+	m.scrollDirty = false
+	return d
 }
 
 // Focused returns whether the thread panel has focus.
@@ -581,6 +654,13 @@ func (m *Model) Focused() bool {
 // SetAvatarFunc sets the avatar rendering function.
 func (m *Model) SetAvatarFunc(fn messages.AvatarFunc) {
 	m.avatarFn = fn
+}
+
+// SetSixelAvatarFunc draws avatars as sixel images where fn has one;
+// nil keeps them half-block. See messages.(*Model).SetSixelAvatarFunc.
+func (m *Model) SetSixelAvatarFunc(fn messages.SixelAvatarFunc) {
+	m.sixelAvatarFn = fn
+	m.InvalidateCache()
 }
 
 // SetUserNames sets the user-name store for mention resolution.
@@ -600,6 +680,19 @@ func (m *Model) SetColoredUsernames(enabled bool) {
 	m.InvalidateCache()
 }
 
+// SetCompact enables or disables the compact message view.
+func (m *Model) SetCompact(enabled bool) {
+	m.compact = enabled
+	m.InvalidateCache()
+}
+
+// SetShowAvatars draws the avatar from SetAvatarFunc beside each message
+// ([appearance] thread_avatars). Invalidates the render cache.
+func (m *Model) SetShowAvatars(enabled bool) {
+	m.showAvatars = enabled
+	m.InvalidateCache()
+}
+
 // SetUserGroups sets the workspace-scoped usergroup ID -> handle map used
 // to resolve bare <!subteam^SID> mentions in the parent and replies.
 // No-op when the new map matches the current one -- App.SetUserGroups
@@ -616,7 +709,21 @@ func (m *Model) SetUserGroups(groups map[string]string) {
 // SetCurrentUser records the authenticated user ID so UpdateReaction can
 // flag the current user's own reactions (HasReacted) correctly.
 func (m *Model) SetCurrentUser(userID string) {
+	if m.currentUserID == userID {
+		return
+	}
 	m.currentUserID = userID
+	// Rendering reads it too: mentions of the user are highlighted.
+	m.InvalidateCache()
+}
+
+// SetSelfUserGroups sets the usergroups the current user belongs to.
+func (m *Model) SetSelfUserGroups(groups map[string]bool) {
+	if maps.Equal(m.selfGroups, groups) {
+		return
+	}
+	m.selfGroups = maps.Clone(groups)
+	m.InvalidateCache()
 }
 
 // SetUserStatuses replaces the user ID -> custom status map; see
@@ -663,7 +770,7 @@ func (m *Model) ExpireStatuses(now time.Time) bool {
 }
 
 func (m *Model) hasAuthor(userID string) bool {
-	if m.parent.UserID == userID {
+	if m.parentDrawnBy(userID) { // fork: invalidate_fork.go
 		return true
 	}
 	for i := range m.replies {
@@ -816,6 +923,14 @@ func (m *Model) MoveDown() {
 
 func (m *Model) IsAtBottom() bool {
 	return m.selected >= len(m.replies)-1
+}
+
+// SelectParent moves the selection to the thread's parent message.
+func (m *Model) SelectParent() {
+	if m.selected != parentSelected {
+		m.selected = parentSelected
+		m.InvalidateCache()
+	}
 }
 
 // GoToTop moves the selection to the parent, the topmost row.
@@ -998,9 +1113,22 @@ func (m *Model) selectedLines(i int) []string {
 	if e.Ref < 0 || e.Ref >= len(m.cache) {
 		return e.Lines
 	}
-	return m.cache[e.Ref].SelectedLines(e, m.list.HasSelection(), func(src string) []string {
-		return messages.NewWrapStyles(m.focused).SelectedVariant(src, m.cacheWidth)
+	rows := m.cache[e.Ref].SelectedLines(e, m.list.HasSelection(), m.focused, func(src string) []string {
+		return messages.NewWrapStyles(m.focused, m.compact).SelectedVariant(src, m.cacheWidth)
 	})
+	e.Selected = rows
+	return rows
+}
+
+// cursorLines is what Layout draws for the cursor entry: the selected
+// variant, or the plain row while the highlight is hidden. The parent
+// row is already rendered for the current flag, so its Lines are used
+// either way (see selectedLines).
+func (m *Model) cursorLines(i int) []string {
+	if m.hideCursor {
+		return m.list.Entries()[i].Lines
+	}
+	return m.selectedLines(i)
 }
 
 // ScrollHintForDrag returns -1 if the cursor is within 1 row of the top
@@ -1028,6 +1156,9 @@ func (m *Model) ApplySelectionToBordered(bordered string, topBorderRows, leftBor
 
 func (m *Model) viewInternal(height, width int, applySelection bool) string {
 	m.planSpin.BeginDraw() // fork: planspin_fork.go
+	// Placements are this frame's alone; every path below either sets
+	// them or leaves none, so a vanished image is never kept alive.
+	m.sixelPaints = nil
 	if m.IsEmpty() {
 		return lipgloss.NewStyle().
 			Width(width).
@@ -1108,8 +1239,9 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 	if len(m.replies) == 0 {
 		// "No replies yet" under the parent. It goes through the list so
 		// a parent taller than the pane still scrolls; the scrollbar
-		// reflects the parent's own height. No snap and no selection
-		// overlay, as before (plan decision P1 for the totals); the
+		// reflects the parent's own height. No snap; the selection
+		// overlay follows applySelection like every other path, so a
+		// drag over the parent highlights while the mouse is held. The
 		// parent's image hits are translated so its image is clickable.
 		emptyHeight := max(replyAreaHeight-len(parent.Lines), 1)
 		empty := lipgloss.NewStyle().
@@ -1121,9 +1253,19 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 			Render("No replies yet")
 		m.list.SetEntries([]entrylist.Entry{parent, {Ref: -1, Lines: strings.Split(empty, "\n")}}, width, false)
 		frame := m.list.Static()
-		m.flushVisible(frame)  // fork: kittyflush_fork.go
+		m.flushVisible(frame) // fork: kittyflush_fork.go
+		m.sixelPaints = messages.PlaceSixel(frame, m.list.Offsets(), m.list.YOffset(), replyAreaHeight,
+			func(i int) []messages.SixelImage {
+				if i == 0 {
+					return m.parentEntry.SixelRows
+				}
+				return nil
+			}, nil,
+			func(i int) string {
+				return messages.MarginBgANSI(m.selected == parentSelected && !m.hideCursor, m.focused, m.parentEntry.MentionsSelf)
+			})
 		m.turnPlanMarks(frame) // fork: planspin_fork.go
-		rows := m.list.Compose(frame, "", "", false)
+		rows := m.list.Compose(frame, "", "", applySelection)
 		return fitHeight(chrome+"\n"+strings.Join(rows, "\n"), height)
 	}
 
@@ -1143,7 +1285,7 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 	// MUST call InvalidateCache() on its mutation path. EnterReactionNav /
 	// ExitReactionNav / ReactionNavLeft / ReactionNavRight all do;
 	// MoveUp/MoveDown call ExitReactionNav before mutating selected.
-	// (SetFocused does not: plan decision P2, a known stale-border bug.)
+	// SetFocused does too, so an unfocused thread picks up the shadow.
 	if m.cache == nil || m.cacheWidth != width || m.cacheReplyLen != len(m.replies) {
 		var perfReason string
 		var perfStart time.Time
@@ -1170,7 +1312,7 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 		// thick left border ▌ is applied at cache-build time so View()
 		// picks a slice (normal vs selected) instead of running lipgloss
 		// for every visible reply on every j/k.
-		wrap := messages.NewWrapStyles(m.focused)
+		wrap := messages.NewWrapStyles(m.focused, m.compact)
 		for i, reply := range m.replies {
 			e, p := m.renderReplyEntry(i, reply, width, wrap) // fork: invalidate_fork.go
 			m.replyEntries = append(m.replyEntries, e)
@@ -1190,8 +1332,14 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 	// Snap to the cursor if it moved, slice the window, translate the
 	// reply hits (content-relative), overlay the selection, draw the
 	// scrollbar.
-	frame := m.list.Layout(m.selected, m.selectedLines)
-	m.flushVisible(frame)  // fork: kittyflush_fork.go
+	frame := m.list.Layout(m.selected, m.cursorLines)
+	m.flushVisible(frame) // fork: kittyflush_fork.go
+	if off := m.list.YOffset(); off != m.lastYOffset {
+		m.lastYOffset = off
+		m.scrollDirty = true
+	}
+	m.sixelPaints = messages.PlaceSixel(frame, m.list.Offsets(), m.list.YOffset(), replyAreaHeight,
+		m.entrySixel, nil, m.entryMargin) // fork: viewmemo_fork.go
 	m.turnPlanMarks(frame) // fork: planspin_fork.go
 	rows := m.list.Compose(frame, "", "", applySelection)
 	m.layoutValid = true
@@ -1219,6 +1367,17 @@ func (m *Model) HitTestReaction(row, col int) (replyIdx int, emoji string, ok bo
 		return 0, "", false
 	}
 	return h.Ref, h.Key, true
+}
+
+// HitTestLink returns the URL of the hyperlink at (row, col) within
+// the thread's content area, or ok=false when no link span covers that
+// cell. Coordinate frame mirrors HitTestReaction.
+func (m *Model) HitTestLink(row, col int) (url string, ok bool) {
+	h, ok := m.list.HitTest(entrylist.HitLink, row, col)
+	if !ok || h.Key == "" {
+		return "", false
+	}
+	return h.Key, true
 }
 
 // HitTestImage returns the ts of the message (the parent or a reply)
@@ -1256,6 +1415,23 @@ func (m *Model) HitTestFile(row, col int) (ts string, attIdx int, ok bool) {
 	return "", 0, false
 }
 
+// HitTestButton returns the message (the parent or a reply) and the
+// index in its ButtonActions of the Block Kit button at (row, col), or
+// ok=false. Coordinate frame mirrors HitTestReaction.
+func (m *Model) HitTestButton(row, col int) (msg messages.MessageItem, idx int, ok bool) {
+	h, ok := m.list.HitTest(entrylist.HitButton, row, col)
+	if !ok {
+		return messages.MessageItem{}, 0, false
+	}
+	switch {
+	case h.Ref == parentSelected && m.parent.TS != "":
+		return m.parent, h.Aux, true
+	case h.Ref >= 0 && h.Ref < len(m.replies):
+		return m.replies[h.Ref], h.Aux, true
+	}
+	return messages.MessageItem{}, 0, false
+}
+
 // fitHeight keeps the first height rows of s, as the old outer
 // MaxHeight(height) did when a floored reply area (height < chrome + 1)
 // made the pane one row too tall.
@@ -1278,10 +1454,12 @@ func (m *Model) renderContext() *messages.RenderContext {
 	}
 	return &messages.RenderContext{
 		ColoredUsernames: m.coloredUsernames,
+		Compact:          m.compact,
 		UserStatuses:     m.userStatuses,
 		UserNames:        m.userNames.Current(),
 		ChannelNames:     m.channelNames,
 		UserGroups:       m.userGroups,
+		Self:             messages.SelfMentions{UserID: m.currentUserID, Groups: m.selfGroups},
 		Emoji:            m.emojiCtx,
 		Images:           m.imgRenderer,
 		ImageChannel:     m.channelID,
@@ -1292,10 +1470,44 @@ func (m *Model) renderContext() *messages.RenderContext {
 	}
 }
 
-// renderMessage renders msg with the thread pane's options: no avatar
-// (even with SetAvatarFunc), no "(edited)", no broadcast label, no reply
-// affordance and no sixel rows (plan decision P3). Image hits are
-// recorded so a click opens the preview, as in the channel pane.
-func (m *Model) renderMessage(msg messages.MessageItem, width int, isSelected bool) messages.RenderedMessage {
-	return messages.RenderMessage(msg, width, m.renderContext(), threadOptions(isSelected)) // fork: grouping_fork.go
+// DraftRenderContext is the render context for the draft preview; see
+// messages.(*Model).DraftRenderContext.
+func (m *Model) DraftRenderContext() *messages.RenderContext {
+	rc := m.renderContext()
+	rc.Emoji.PlaceCtx = emojiutil.PlaceContext{}
+	rc.SearchTerms = nil
+	rc.Nav = messages.ReactionNav{}
+	rc.ReplyAvatar = nil
+	return rc
 }
+
+// DraftRenderOptions are the draft preview's render options; see
+// messages.(*Model).DraftRenderOptions. The thread pane draws no
+// avatars (fork: the gutter holds the time), so none narrows it.
+func (m *Model) DraftRenderOptions(userID string) messages.RenderOptions {
+	return messages.RenderOptions{BodyOnly: true}
+}
+
+// renderMessage renders msg with the thread pane's options
+// (threadOptions): the time in the gutter and no avatar, even with
+// SetShowAvatars (fork: the reading layout), no "(edited)", no
+// broadcast label and no reply affordance.
+func (m *Model) renderMessage(msg messages.MessageItem, width int, isSelected bool) messages.RenderedMessage {
+	return messages.RenderMessage(m.huddleView(msg), width, m.renderContext(), threadOptions(isSelected)) // fork: grouping_fork.go
+}
+
+// huddleView is the render copy of a huddle announcement: a message by
+// its starter when the thread has replies (the parent's own ReplyCount may
+// lag behind the loaded replies), else unchanged. See messages.HuddleView.
+func (m *Model) huddleView(msg messages.MessageItem) messages.MessageItem {
+	if msg.TS == m.parent.TS && len(m.replies) > msg.ReplyCount {
+		msg.ReplyCount = len(m.replies)
+	}
+	return messages.HuddleView(msg, m.userNames.Current())
+}
+
+// SixelPlacements returns the placements the most recent View wants
+// painted, in the pane's local frame (row 0 is the first row under the
+// chrome; see imgpkg.SixelPaint), as messages.(*Model).SixelPlacements
+// does for the channel pane. Valid until the next View call.
+func (m *Model) SixelPlacements() []imgpkg.SixelPaint { return m.sixelPaints }

@@ -13,6 +13,7 @@
 package activityview
 
 import (
+	"io"
 	"maps"
 	"slices"
 	"strconv"
@@ -20,10 +21,10 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/styles"
-	"github.com/muesli/reflow/truncate"
 )
 
 // Each activity row is a two-line card (line 1: author + context + time;
@@ -65,7 +66,7 @@ var thickLeftBorder = lipgloss.Border{Left: "▌"}
 
 func borderInvisStyle() lipgloss.Style {
 	return lipgloss.NewStyle().
-		BorderStyle(thickLeftBorder).BorderLeft(true).
+		BorderStyle(styles.InvisibleLeftBorder()).BorderLeft(true).
 		BorderForeground(styles.Background).
 		BorderBackground(styles.Background)
 }
@@ -89,6 +90,8 @@ type Model struct {
 	channelNames map[string]string
 	channelTypes map[string]string
 	selfUserID   string
+	emoji        messages.EmojiContext
+	flushes      []func(io.Writer) error
 
 	// bodies holds hydrated message text/author for each item ref,
 	// keyed by core.ActivityMsgKey(channelID, ts). Filled by SetBodies
@@ -110,7 +113,20 @@ type Model struct {
 	snappedSelection int
 	hasSnapped       bool
 
+	// linkHits are the OSC 8 links of the card lines last rendered:
+	// absolute flat line, display columns and URL. Clicks on a card
+	// first ask for a link, then select/open the card.
+	linkHits []activityLinkHit
+
 	version int64
+}
+
+// activityLinkHit is one link's footprint in the Activity list's flat
+// line coordinates (the row the click math already uses).
+type activityLinkHit struct {
+	line             int
+	colStart, colEnd int
+	url              string
 }
 
 // New creates an empty Model. userNames resolves actor IDs to display names;
@@ -162,6 +178,35 @@ func (m *Model) SetUserNames(names map[string]string) {
 	m.userNames = names
 	m.dirty()
 }
+
+// SetEmojiContext gives the cards the workspace's custom emoji map and
+// image placement context, so a body shortcode renders as the same
+// glyph or image it does in the message pane. The image fetches land
+// later and are collected as EmojiFlushes for the App to upload.
+func (m *Model) SetEmojiContext(ctx messages.EmojiContext) {
+	m.emoji = ctx
+	m.flushes = nil
+	m.dirty()
+}
+
+// SetEmojiCustoms updates only the workspace custom emoji map, the same
+// partial update the panes take when emoji.list lands after the initial
+// context.
+func (m *Model) SetEmojiCustoms(customs map[string]string) {
+	m.emoji.Customs = customs
+	m.dirty()
+}
+
+// HandleEmojiImageReady invalidates the rendered cards when an emoji
+// image fetch settles, so the next View places the warm image. The
+// emoji context itself is unchanged: replacing it with the App's saved
+// context here would drop the workspace customs map that arrived after
+// that context was captured.
+func (m *Model) HandleEmojiImageReady(string) { m.dirty() }
+
+// Flushes returns the kitty uploads for the images the last View
+// placed. The App writes them, like the message pane's flushes.
+func (m *Model) Flushes() []func(io.Writer) error { return m.flushes }
 
 // PatchUserName records a display name resolved after SetUserNames and
 // bumps the version when a card shows that user (as actor, hydrated
@@ -402,6 +447,35 @@ func (m *Model) ClickAt(rowY int) bool {
 	return true
 }
 
+// HitTestLink returns the URL of the hyperlink at (rowY, col) in the
+// last View's coordinates. The column is display-based, matching the
+// frame's cells.
+func (m *Model) HitTestLink(rowY, col int) (string, bool) {
+	if rowY < 0 {
+		return "", false
+	}
+	absLine := m.yOffset + rowY
+	for _, h := range m.linkHits {
+		if h.line == absLine && col >= h.colStart && col < h.colEnd {
+			return h.url, true
+		}
+	}
+	return "", false
+}
+
+// SelectedBody returns the hydrated body of the selected item, when its
+// messages.list fetch has landed. The Activity panel's copy and link
+// keys use it; the App's content panes cannot, they are showing another
+// conversation behind this view.
+func (m *Model) SelectedBody() (core.ActivityMessage, bool) {
+	it, ok := m.SelectedItem()
+	if !ok {
+		return core.ActivityMessage{}, false
+	}
+	body, ok := m.bodies[core.ActivityMsgKey(it.ChannelID, it.TS)]
+	return body, ok
+}
+
 // UnreadCount returns the number of items currently flagged unread.
 func (m *Model) UnreadCount() int {
 	n := 0
@@ -445,6 +519,11 @@ func (m *Model) clampSelection() {
 // View renders the activity list to `height` lines, each `width` columns
 // wide. Argument order matches sidebar.View / thread.View (height first).
 func (m *Model) View(height, width int) string {
+	// Link footprints are per frame: only what this View draws can be
+	// clicked. Clear before the empty-list return too, or a refresh that
+	// empties the feed leaves the previous cards' links live.
+	m.linkHits = m.linkHits[:0]
+	m.flushes = m.flushes[:0]
 	if width < 1 {
 		width = 1
 	}
@@ -536,6 +615,11 @@ func (m *Model) renderLines(start, end, width int) []string {
 		for j, line := range [cardContentLines]string{l1, l2} {
 			if abs := base + j; abs >= start && abs < end {
 				out = append(out, line)
+				for _, sp := range messages.ScanOsc8Spans([]string{line}) {
+					m.linkHits = append(m.linkHits, activityLinkHit{
+						line: abs, colStart: sp.ColStart, colEnd: sp.ColEnd, url: sp.URL,
+					})
+				}
 			}
 		}
 		if sep := base + cardContentLines; i < len(m.items)-1 && sep >= start && sep < end {
@@ -613,7 +697,14 @@ func (m *Model) renderCard(it core.ActivityItem, width int, selected bool) (stri
 	// Render the body the way the Threads view and message pane do, then
 	// fold it onto one line: a card has exactly cardContentLines lines,
 	// so a newline in the message would desync the windowing/click math.
-	opts := messages.RenderSlackMarkdownOpts{UserNames: m.userNames, ChannelNames: m.channelNames}
+	opts := messages.RenderSlackMarkdownOpts{
+		UserNames:    m.userNames,
+		ChannelNames: m.channelNames,
+		PlaceCtx:     m.emoji.PlaceCtx,
+		EmojiCells:   m.emoji.Cells,
+		Customs:      m.emoji.Customs,
+		EmojiFlushes: &m.flushes,
+	}
 	preview := ""
 	if body.Text != "" {
 		preview = messages.RenderSlackMarkdownWith(body.Text, opts)
@@ -847,8 +938,9 @@ func formatRelTime(ts string) string {
 	}
 }
 
-// clipToWidth truncates an already-styled string to at most `width` display
-// columns (trailing ellipsis) without padding short strings.
+// clipToWidth cuts s to width display columns. ansi.Truncate keeps
+// escape sequences (SGR and OSC 8) whole, so a clipped card keeps its
+// link styling and hyperlink instead of a half-written sequence.
 func clipToWidth(s string, width int) string {
 	if width <= 0 {
 		return ""
@@ -856,5 +948,5 @@ func clipToWidth(s string, width int) string {
 	if lipgloss.Width(s) <= width {
 		return s
 	}
-	return truncate.StringWithTail(s, uint(width), "…")
+	return ansi.Truncate(s, width, "…")
 }

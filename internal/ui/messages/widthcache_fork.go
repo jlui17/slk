@@ -21,7 +21,6 @@ type widthSlot struct {
 	width   int
 	entries []entrylist.Entry
 	cache   []EntryPayload
-	focused bool // cacheFocused of the build that rendered it
 
 	stale map[string]struct{}
 }
@@ -49,7 +48,7 @@ func (m *Model) swapWidth(width int, keepPosition bool) bool {
 		m.alt = widthSlot{} // the messages changed: no width's entries are theirs
 		return false
 	}
-	cur := widthSlot{ok: true, width: m.cacheWidth, entries: m.list.Entries(), cache: m.cache, focused: m.cacheFocused}
+	cur := widthSlot{ok: true, width: m.cacheWidth, entries: m.list.Entries(), cache: m.cache}
 	cur.note(m.staleEntries)
 	m.alt.note(m.staleEntries)
 	alt := m.alt
@@ -58,7 +57,7 @@ func (m *Model) swapWidth(width int, keepPosition bool) bool {
 		m.cache = nil // the build must not reuse cur.cache's array
 		return false
 	}
-	m.cache, m.cacheWidth, m.cacheFocused = alt.cache, width, alt.focused
+	m.cache, m.cacheWidth = alt.cache, width
 	m.list.SetEntries(alt.entries, width, keepPosition) // the same messages as cur's
 	m.buildCacheStyles(width)                           // the spacer and "more below" rows of this width
 	m.staleEntries = alt.stale

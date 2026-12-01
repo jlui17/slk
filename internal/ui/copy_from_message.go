@@ -11,12 +11,13 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gammons/slk/internal/bubbles/linkpicker"
 	"github.com/gammons/slk/internal/slackurl"
-	"github.com/gammons/slk/internal/ui/linkpicker"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/statusbar"
 )
@@ -62,7 +63,7 @@ func (a *App) copyFromSelectedMessage() tea.Cmd {
 		}
 		a.pickerKind = "copy"
 		a.pickerCopyables = copyables
-		a.linkPicker.Open("Copy from message", items)
+		a.openLinkPicker("Copy from message", items)
 		a.SetMode(ModeLinkPicker)
 		return a.startLinkPreviews()
 	}
@@ -89,6 +90,11 @@ func codeBlockPickerItem(b messages.CodeBlock) linkpicker.Item {
 // linkPickerItems is the links' rows in the `o`, `O` and `c` pickers,
 // laid out together by linkPickerLabels.
 func (a *App) linkPickerItems(links []messages.Link) []linkpicker.Item {
+	links = slices.Clone(links)
+	for i, l := range links {
+		// A bare slack:// link reads as the person or channel it names.
+		links[i].Label = a.internalLinkLabel(l.URL, l.Label)
+	}
 	labels, whole := linkPickerLabels(links, a.plainMrkdwn)
 	items := make([]linkpicker.Item, len(links))
 	for i, l := range links {

@@ -72,3 +72,27 @@ func TestNewestActivityQuerySeeksTheThread(t *testing.T) {
 		t.Errorf("threadNewestActivityQuery reads every cached message in the channel:\n%s", strings.Join(plan, "\n"))
 	}
 }
+
+func TestThreadSubscriptionState(t *testing.T) {
+	db := setupDBWithWorkspace(t)
+	defer db.Close()
+	if err := db.UpsertThreadSubscription("T1", "C1", "100.000", "", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpsertThreadSubscription("T1", "C1", "200.000", "", false); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		threadTS          string
+		wantActive, known bool
+	}{
+		{"100.000", true, true},
+		{"200.000", false, true},
+		{"300.000", false, false},
+	} {
+		active, known, err := db.ThreadSubscriptionState("T1", "C1", tc.threadTS)
+		if err != nil || active != tc.wantActive || known != tc.known {
+			t.Errorf("%s: active=%v known=%v err=%v, want active=%v known=%v", tc.threadTS, active, known, err, tc.wantActive, tc.known)
+		}
+	}
+}

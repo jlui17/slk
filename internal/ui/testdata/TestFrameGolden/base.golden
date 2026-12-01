@@ -1,13 +1,13 @@
       ╭────────────────────────────╮  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  
-      │  ⚑ Threads                 │  ┃ # general                                                ┃  
-      │  ◉ Activity                │  ┃       ⠋ Loading older messages...                        ┃  
+      │  ⚑ Threads                 │  ┃ # general                                              ☆ ┃  
+      │  ✎ Drafts                  │  ┃       ⠋ Loading older messages...                        ┃  
+      │  ◉ Activity                │  ┃                                                          ┃  
+      │                            │  ┃▌      alice  10:00 AM                                    ┃  
+      │  ▾ Direct Messages     A-Z │  ┃▌      deploy went out clean                              ┃  
+      │  ○ alice                   │  ┃                                                          ┃  
       │                            │  ┃                                                          ┃  
-      │  ▾ Direct Messages         │  ┃▌      alice  10:00 AM                                    ┃  
-      │  ○ alice                   │  ┃▌      deploy went out clean                              ┃  
-      │                            │  ┃                                                          ┃  
-      │  ▾ Channels                │  ┃                                                          ┃  
-      │ ▌# general                 │  ┃▌      bob  11:00 AM                                      ┃  
-      │  # incidents               │  ┃▌      confirming, dashboards look flat                   ┃  
+      │  ▸ Channels                │  ┃▌      bob  11:00 AM                                      ┃  
+      │ ▌# general                 │  ┃▌      confirming, dashboards look flat                   ┃  
       │                            │  ┃                                                          ┃  
       │                            │  ┃                       ── Today ──                        ┃  
       │                            │  ┃                                                          ┃  

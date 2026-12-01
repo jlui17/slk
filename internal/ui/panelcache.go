@@ -133,11 +133,15 @@ type panelRenderCache struct {
 	// the two views' independent Version() counters can't collide on a
 	// (version, dims, layoutKey) key when the user switches between them.
 	activityPanel panelCache
-	msgTop        panelCache
-	msgBottom     composeRegionCache
-	thread        panelCache
-	threadBottom  composeRegionCache
-	status        panelCache
+	// draftsPanel backs the bordered messages region in the Drafts
+	// view (no compose). Its own slot, like activityPanel, so a view
+	// switch cannot serve the previous view's frame.
+	draftsPanel  panelCache
+	msgTop       panelCache
+	msgBottom    composeRegionCache
+	thread       panelCache
+	threadBottom composeRegionCache
+	status       panelCache
 
 	// sidebarView is the sidebar.View output the cached sidebar
 	// panel was rendered from, so a version bump that changes no row

@@ -15,9 +15,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
+	"github.com/gammons/slk/internal/ids"
+	"github.com/gammons/slk/internal/slack/boot"
 	"github.com/gammons/slk/internal/slack/mrkdwn"
 	"github.com/gammons/slk/internal/slackhttp"
+	"github.com/gammons/slk/internal/slackurl"
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gorilla/websocket"
 	"github.com/slack-go/slack"
 )
@@ -28,6 +33,8 @@ type SlackAPI interface {
 	GetConversationsForUserContext(ctx context.Context, params *slack.GetConversationsForUserParameters) ([]slack.Channel, string, error)
 	GetConversationHistory(params *slack.GetConversationHistoryParameters) (*slack.GetConversationHistoryResponse, error)
 	GetConversationReplies(params *slack.GetConversationRepliesParameters) ([]slack.Message, bool, string, error)
+	GetConversationHistoryContext(ctx context.Context, params *slack.GetConversationHistoryParameters) (*slack.GetConversationHistoryResponse, error) // fork: GetMessageAt, PinCount
+	GetConversationRepliesContext(ctx context.Context, params *slack.GetConversationRepliesParameters) ([]slack.Message, bool, string, error)         // fork: GetReplyAt
 	SearchMessagesContext(ctx context.Context, query string, params slack.SearchParameters) (*slack.SearchMessages, error)
 	// Deliberately absent: GetConversations (conversations.list) and
 	// GetUsersContext (users.list), which enumerate the whole workspace.
@@ -59,10 +66,11 @@ type SlackAPI interface {
 	// GetDNDTeamInfoContext is dnd.teamInfo. It is asked only about the
 	// users slk renders a DND marker for, never the whole team.
 	GetDNDTeamInfoContext(ctx context.Context, users []string, options ...slack.ParamOption) (map[string]slack.DNDStatus, error)
-	UploadFileContext(ctx context.Context, params slack.UploadFileParameters) (*slack.FileSummary, error)
-	GetUploadURLExternalContext(ctx context.Context, params slack.GetUploadURLExternalParameters) (*slack.GetUploadURLExternalResponse, error)       // fork: upload_fork.go
-	UploadToURL(ctx context.Context, params slack.UploadToURLParameters) error                                                                       // fork: upload_fork.go
-	CompleteUploadExternalContext(ctx context.Context, params slack.CompleteUploadExternalParameters) (*slack.CompleteUploadExternalResponse, error) // fork: upload_fork.go
+	// V2 external upload. Get a URL and upload the bytes for each file,
+	// then complete every file ID in one call so Slack posts one message.
+	GetUploadURLExternalContext(ctx context.Context, params slack.GetUploadURLExternalParameters) (*slack.GetUploadURLExternalResponse, error)
+	UploadToURL(ctx context.Context, params slack.UploadToURLParameters) error
+	CompleteUploadExternalContext(ctx context.Context, params slack.CompleteUploadExternalParameters) (*slack.CompleteUploadExternalResponse, error)
 	OpenConversationContext(ctx context.Context, params *slack.OpenConversationParameters) (*slack.Channel, bool, bool, error)
 	GetConversationInfoContext(ctx context.Context, input *slack.GetConversationInfoInput) (*slack.Channel, error)
 }
@@ -89,8 +97,23 @@ type Client struct {
 	wsDone chan struct{}
 	teamID string
 	userID string
-	token  string
-	cookie string
+	// userName is the authenticated user's handle (the Slack `name`
+	// field, without an @), from auth.test.
+	userName string
+	// enterpriseID is the Enterprise Grid id auth.test reported, ""
+	// off a grid. See IsGridMember for why it is kept.
+	enterpriseID string
+	token        string
+	cookie       string
+
+	// wsEventGate, when non-nil, is consulted with every raw WebSocket
+	// frame before it is parsed and dispatched; returning false drops
+	// the frame. Installed by cmd/slk on the sessions of one Enterprise
+	// Grid so a frame a sibling session already delivered is processed
+	// once instead of once per socket. Must be set before StartWebSocket
+	// (the dispatch goroutine reads it without a lock; every setter
+	// call after the socket is live is a race).
+	wsEventGate func([]byte) bool
 
 	// apiBaseURL is the workspace-specific Web API root, e.g.
 	// "https://slack.com/api/" for non-grid workspaces or
@@ -156,6 +179,16 @@ type Client struct {
 	unfurls unfurlWaiters
 
 	wsOutcome *wsOutcome // fork: the current socket's hello and retry_after, websocket_fork.go
+
+	// rooms holds the `room` of huddle_thread messages seen in history and
+	// replies responses (see roomTap). Nil for clients built directly in
+	// tests; HuddleRoom treats nil as "none captured".
+	rooms *roomStore
+
+	// botIcons holds the icons of bot messages seen in history, replies
+	// and WebSocket messages (see BotIcon). Nil for clients built directly
+	// in tests. BotIcon treats nil as "none seen".
+	botIcons *botIconStore
 }
 
 // NewClient creates a new Slack client using browser cookie auth.
@@ -164,6 +197,13 @@ type Client struct {
 func NewClient(xoxcToken, dCookie string) *Client {
 	env := slackhttp.NewEnvelope()
 	httpClient := newCookieHTTPClient(dCookie, env)
+	rooms := newRoomStore()
+	botIcons := newBotIconStore()
+	// The tap sits under BrowserTransport (as its Inner) so
+	// httpClient.Transport stays a *slackhttp.BrowserTransport.
+	if bt, ok := httpClient.Transport.(*slackhttp.BrowserTransport); ok {
+		bt.Inner = rooms.wrap(bt.Inner, botIcons)
+	}
 
 	api := slack.New(
 		xoxcToken,
@@ -178,6 +218,8 @@ func NewClient(xoxcToken, dCookie string) *Client {
 		wsBaseURL:  defaultWSBaseURL,
 		httpClient: httpClient,
 		envelope:   env,
+		rooms:      rooms,
+		botIcons:   botIcons,
 	}
 }
 
@@ -286,6 +328,16 @@ func (c *Client) PostForm(ctx context.Context, method string, form url.Values) (
 	return c.postForm(ctx, method, form)
 }
 
+// NewSessionClient returns a Client reporting the given session
+// identity without connecting. Wiring tests that route by session
+// identity (the Activity org-session fallback, the grid sibling gates)
+// need sessions that IsGridMember / EnterpriseID / UserID classify; a
+// zero Client reports none of them, and those fields are otherwise
+// written only by Connect. The client it returns can make no calls.
+func NewSessionClient(teamID, enterpriseID, userID string) *Client {
+	return &Client{teamID: teamID, enterpriseID: enterpriseID, userID: userID}
+}
+
 // Envelope returns the client's Slack telemetry envelope, or nil for a
 // Client constructed directly (tests). Callers use it to read or update
 // session-scoped values such as the build timestamp; the same pointer is
@@ -294,10 +346,47 @@ func (c *Client) Envelope() *slackhttp.Envelope {
 	return c.envelope
 }
 
+// SetWSEventGate installs a predicate every raw WebSocket frame is
+// offered to before dispatch; a false return drops the frame. See the
+// wsEventGate field for why it exists and the before-StartWebSocket
+// ordering requirement.
+func (c *Client) SetWSEventGate(gate func([]byte) bool) {
+	c.wsEventGate = gate
+}
+
 // TeamID returns the authenticated workspace's team ID.
 // Empty before Connect is called.
 func (c *Client) TeamID() string {
 	return c.teamID
+}
+
+// EnterpriseID returns the Enterprise Grid id auth.test reported, ""
+// off a grid. Empty before Connect is called.
+func (c *Client) EnterpriseID() string {
+	return c.enterpriseID
+}
+
+// IsGridMember reports whether this session belongs to a member
+// workspace of an Enterprise Grid: auth.test returned an enterprise_id
+// that differs from the team_id. The org-level session, where the two
+// match, is the grid itself and is NOT a member workspace.
+//
+// The org-level half of the rule - that the org-level session's
+// auth.test answers team_id == enterprise_id - is an observation of a
+// live grid (Red Hat's), not documented behavior. If some grid answered
+// a T… team id for its org-level token this would report true there
+// too, which costs nothing while userBoot succeeds for that token and
+// only downgrades a simultaneous userBoot outage.
+//
+// The distinction matters because Slack serves the two sessions
+// different methods: the grid token may call client.userBoot and
+// client.counts but not users.conversations, while a member-workspace
+// token may call users.conversations and users.prefs.get but neither
+// boot method (client.userBoot fails with internal_error, and
+// client.counts / conversations.view / users.channelSections.list with
+// team_is_restricted).
+func (c *Client) IsGridMember() bool {
+	return c.enterpriseID != "" && c.enterpriseID != c.teamID
 }
 
 // TeamName returns the authenticated workspace's display name.
@@ -310,6 +399,12 @@ func (c *Client) TeamName() string {
 // Empty before Connect is called.
 func (c *Client) UserID() string {
 	return c.userID
+}
+
+// UserName returns the authenticated user's handle (the Slack `name`
+// field, without an @). Empty before Connect is called.
+func (c *Client) UserName() string {
+	return c.userName
 }
 
 // WsDone returns a channel closed after the WebSocket event owner exits,
@@ -338,6 +433,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		return fmt.Errorf("auth test failed: %w", err)
 	}
 	c.teamID = resp.TeamID
+	c.enterpriseID = resp.EnterpriseID
 	// Moves the envelope into its post-boot phase: from here on every
 	// request carries _x_csid and slack_route, as the official client's
 	// do once it knows the workspace. Nil for Clients built directly in
@@ -346,6 +442,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		c.envelope.SetTeamID(c.teamID)
 	}
 	c.userID = resp.UserID
+	c.userName = resp.User
 	c.apiBaseURL = deriveAPIBaseURL(resp.URL)
 	c.teamURL = resp.URL
 	c.teamName = resp.Team
@@ -530,6 +627,15 @@ func (c *Client) StartWebSocket(handler EventHandler) error {
 				if !ok {
 					return
 				}
+				// The unfurl chip waiters run before the grid event
+				// gate: unfurl_preview_updated is a shared frame under
+				// the gate, so a sibling socket may claim it - but the
+				// chip waiter is keyed by client_msg_id and lives only
+				// on the client that sent the message, and that client
+				// still needs the frame even when a sibling delivered
+				// it first. With the gate first, the sending session
+				// would drop its copy and its waiter would time out,
+				// degrading the link chip to a plain link.
 				if c.unfurls.deliver(message) {
 					continue
 				}
@@ -537,6 +643,10 @@ func (c *Client) StartWebSocket(handler EventHandler) error {
 					continue
 				}
 				c.wsOutcome.observe(message) // fork: websocket_fork.go
+				if c.wsEventGate != nil && !c.wsEventGate(message) {
+					continue
+				}
+				c.botIcons.recordFrame(message)
 				dispatchWebSocketEvent(message, handler)
 			case <-pending:
 				pendingHandler.OnPendingEvents()
@@ -584,6 +694,23 @@ func (c *Client) SubscribePresence(userIDs []string) error {
 	}
 	msg := map[string]interface{}{
 		"type": "presence_sub",
+		"ids":  userIDs,
+	}
+	return c.wsConn.WriteJSON(msg)
+}
+
+// QueryPresence asks Slack for the current presence of the given user
+// IDs; the answers arrive as ordinary presence_change events. The socket
+// is opened with no_query_on_subscribe=1, so presence_sub alone reports
+// only later transitions and a peer who stays online is never reported.
+func (c *Client) QueryPresence(userIDs []string) error {
+	c.wsMu.Lock()
+	defer c.wsMu.Unlock()
+	if c.wsConn == nil {
+		return fmt.Errorf("websocket not connected")
+	}
+	msg := map[string]interface{}{
+		"type": "presence_query",
 		"ids":  userIDs,
 	}
 	return c.wsConn.WriteJSON(msg)
@@ -994,9 +1121,10 @@ func (c *Client) GetHistorySince(ctx context.Context, channelID, oldest string, 
 }
 
 // GetUserGroups retrieves the workspace's usergroups (the @team
-// handles behind <!subteam^S…> mentions) via usergroups.list.
+// handles behind <!subteam^S…> mentions) via usergroups.list, with
+// their members, so the UI can tell which groups the user is in.
 func (c *Client) GetUserGroups(ctx context.Context) ([]slack.UserGroup, error) {
-	groups, err := c.api.GetUserGroupsContext(ctx)
+	groups, err := c.api.GetUserGroupsContext(ctx, slack.GetUserGroupsOptionIncludeUsers(true))
 	if err != nil {
 		return nil, fmt.Errorf("getting usergroups: %w", err)
 	}
@@ -1029,27 +1157,44 @@ func (c *Client) ListCustomEmoji(ctx context.Context) (map[string]string, error)
 // as chips; see link_chips.go. It also returns the rich_text block sent
 // (nil for an empty message), which the sender's copy draws from.
 func (c *Client) SendMessage(ctx context.Context, channelID, text string) (string, string, *slack.RichTextBlock, error) {
-	ts, mr, block, err := c.postMessage(ctx, channelID, "", text, false)
+	ts, mr, block, err := c.postMessage(ctx, channelID, "", text, false, nil)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("sending message: %w", err)
 	}
 	return ts, mr, block, nil
 }
 
-// postMessage is SendMessage and SendReply: chat.postMessage with the
-// text converted to mrkdwn and a rich_text block, chips first.
-func (c *Client) postMessage(ctx context.Context, channelID, threadTS, text string, broadcast bool) (string, string, *slack.RichTextBlock, error) {
-	mr, block := mrkdwn.Convert(text)
-	if ts, sentMr, sentBlock, sent, err := c.sendWithChips(ctx, channelID, threadTS, text, broadcast, block); sent {
+// postMessage is SendMessage, SendReply and SendDraft: chat.postMessage
+// with the text converted to mrkdwn and a rich_text block, chips first.
+// ref, when not nil, names the draft the message is sent from; slack-go
+// has no option for the draft fields, so a draft's post skips slack-go
+// and goes out as the hand-rolled form the chips path already sends.
+func (c *Client) postMessage(ctx context.Context, channelID, threadTS, text string, broadcast bool, ref *DraftRef) (string, string, *slack.RichTextBlock, error) {
+	block := mrkdwn.Convert(text)
+	if block == nil {
+		return "", "", nil, fmt.Errorf("could not convert mrkdwn to block")
+	}
+	mr := blockkit.RichTextToMrkdwn(blockkit.RichTextBlock{Elements: block.Elements})
+	extra := ref.fields()
+	if ts, sentMr, sentBlock, sent, err := c.sendWithChips(ctx, channelID, threadTS, text, broadcast, block, extra); sent {
 		return ts, sentMr, sentBlock, err
+	}
+	if ref != nil {
+		form, err := plainPostForm(channelID, threadTS, broadcast, mr, block, newClientMsgID())
+		if err != nil {
+			return "", "", nil, err
+		}
+		for k, v := range extra {
+			form[k] = v
+		}
+		ts, err := c.postChips(ctx, form)
+		return ts, mr, block, err
 	}
 	opts := []slack.MsgOption{slack.MsgOptionText(mr, false)}
 	if threadTS != "" {
 		opts = append(opts, slack.MsgOptionTS(threadTS))
 	}
-	if block != nil {
-		opts = append(opts, slack.MsgOptionBlocks(block))
-	}
+	opts = append(opts, slack.MsgOptionBlocks(block))
 	if broadcast {
 		opts = append(opts, slack.MsgOptionBroadcast())
 	}
@@ -1084,16 +1229,10 @@ func (c *Client) OpenConversation(ctx context.Context, userIDs []string) (string
 	return ch.ID, alreadyOpen, nil
 }
 
-// UploadFile uploads a single file to a channel (and optional thread)
-// using Slack's V2 external-upload flow. The slack-go library's
-// UploadFileContext (named for the underlying file.upload.v2 API)
-// handles the three internal steps:
-// getUploadURLExternal -> PUT -> completeUploadExternal.
-//
-// caption, when non-empty, is attached as the file's initial_comment.
-// For multi-file batches the caller should set caption on the LAST
-// file only (Slack groups files completed in one share into one
-// message; sequential single-file uploads can't be grouped).
+// UploadFile uploads one file and shares it as a Slack message. It is
+// the single-file case of UploadFiles: one files.completeUploadExternal
+// carrying that file's ID, the channel, threadTS when this is a reply,
+// and caption as initial_comment.
 //
 // size is int64 (matching os.FileInfo.Size()) and is narrowed to int
 // for slack-go. Callers must enforce a reasonable upper bound; this
@@ -1105,23 +1244,19 @@ func (c *Client) UploadFile(
 	size int64,
 	caption string,
 ) (*slack.FileSummary, error) {
-	params := slack.UploadFileParameters{
+	files, err := c.shareFiles(ctx, channelID, threadTS, caption, []FileUpload{{
 		Filename: filename,
 		Reader:   r,
-		FileSize: int(size),
-		Channel:  channelID,
-	}
-	if threadTS != "" {
-		params.ThreadTimestamp = threadTS
-	}
-	if caption != "" {
-		params.InitialComment = caption
-	}
-	f, err := c.api.UploadFileContext(ctx, params)
+		Size:     size,
+	}}, nil)
 	if err != nil {
-		return nil, fmt.Errorf("uploading file %q: %w", filename, err)
+		return nil, err
 	}
-	return f, nil
+	if len(files) == 0 {
+		return &slack.FileSummary{}, nil
+	}
+	out := files[0]
+	return &out, nil
 }
 
 // UnreadInfo holds the unread state for a single channel.
@@ -1302,7 +1437,7 @@ func sumActivityV2(m map[string]int) int {
 // thread_broadcast subtype. Returns the timestamp and the converted
 // mrkdwn text actually sent, and the rich_text block sent.
 func (c *Client) SendReply(ctx context.Context, channelID, threadTS, text string, broadcast bool) (string, string, *slack.RichTextBlock, error) {
-	ts, mr, block, err := c.postMessage(ctx, channelID, threadTS, text, broadcast)
+	ts, mr, block, err := c.postMessage(ctx, channelID, threadTS, text, broadcast, nil)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("sending reply: %w", err)
 	}
@@ -1339,11 +1474,13 @@ func (c *Client) GetReplies(ctx context.Context, channelID, threadTS string) ([]
 // optimistic display, but the message-changed WS echo is the
 // authoritative source of truth for the displayed body).
 func (c *Client) EditMessage(ctx context.Context, channelID, ts, text string) (string, error) {
-	mr, block := mrkdwn.Convert(text)
-	opts := []slack.MsgOption{slack.MsgOptionText(mr, false)}
-	if block != nil {
-		opts = append(opts, slack.MsgOptionBlocks(block))
+	block := mrkdwn.Convert(text)
+	if block == nil {
+		return "", fmt.Errorf("could not convert mrkdwn to block")
 	}
+	mr := blockkit.RichTextToMrkdwn(blockkit.RichTextBlock{Elements: block.Elements})
+	opts := []slack.MsgOption{slack.MsgOptionText(mr, false)}
+	opts = append(opts, slack.MsgOptionBlocks(block))
 	_, _, _, err := c.api.UpdateMessage(channelID, ts, opts...)
 	if err != nil {
 		return "", fmt.Errorf("editing message: %w", err)
@@ -1449,18 +1586,40 @@ func (c *Client) GetDNDTeamInfo(ctx context.Context, userIDs []string) (map[stri
 	return st, nil
 }
 
-// GetPermalink returns the Slack permalink for a message. For a thread reply,
-// pass the reply's ts; Slack returns a thread-aware URL with thread_ts and cid
-// query parameters.
-func (c *Client) GetPermalink(ctx context.Context, channelID, ts string) (string, error) {
+// GetPermalink returns the Slack permalink for a message. For a thread
+// reply, pass the reply's ts and its thread's threadTS (empty for a
+// channel message); Slack returns a thread-aware URL with thread_ts and
+// cid query parameters.
+//
+// Enterprise Grid can refuse chat.getPermalink with
+// enterprise_is_restricted, while Slack's own client, which builds the
+// link from the workspace URL without asking, copies it fine. On that
+// refusal the link is built the same way (slackurl.Build, from
+// auth.test's URL), and threadTS is what makes a reply's link open its
+// thread.
+func (c *Client) GetPermalink(ctx context.Context, channelID, ts, threadTS string) (string, error) {
 	url, err := c.api.GetPermalinkContext(ctx, &slack.PermalinkParameters{
 		Channel: channelID,
 		Ts:      ts,
 	})
 	if err != nil {
+		if isEnterpriseRestricted(err) {
+			if link, ok := slackurl.Build(c.teamURL, ids.ChannelID(channelID), ids.MessageTS(ts), ids.ThreadTS(threadTS)); ok {
+				debuglog.General("permalink: chat.getPermalink is restricted here; built %s/%s locally", channelID, ts)
+				return link, nil
+			}
+		}
 		return "", fmt.Errorf("getting permalink: %w", err)
 	}
 	return url, nil
+}
+
+// isEnterpriseRestricted reports whether err is Slack refusing a method
+// with enterprise_is_restricted, which Grid answers for a method its
+// policy keeps from a session token.
+func isEnterpriseRestricted(err error) bool {
+	var se slack.SlackErrorResponse
+	return errors.As(err, &se) && se.Err == "enterprise_is_restricted"
 }
 
 // parseOKResponse checks a Slack Web API response envelope. Slack
@@ -1832,65 +1991,20 @@ func (c *Client) GetChannelSectionsRaw(ctx context.Context) ([]byte, error) {
 	return c.callChannelSectionsList(ctx, "")
 }
 
-// starsListResponse is the JSON shape returned by stars.list. Channel and
-// IM entries identify sidebar conversations; message/file/comment stars do not.
-type starsListResponse struct {
-	OK     bool            `json:"ok"`
-	Error  string          `json:"error"`
-	Items  []starsListItem `json:"items"`
-	Paging starsListPaging `json:"paging"`
-}
-
-type starsListItem struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"` // populated when Type == "channel" or "im"
-	Group   string `json:"group"`   // fork: populated when Type == "group"
-}
-
-type starsListPaging struct {
-	Count int `json:"count"`
-	Total int `json:"total"`
-}
-
-// GetStarredConversations calls stars.list and returns unique conversation
-// IDs in first-seen order. Both channel and IM stars carry conversation IDs
-// (not user IDs); other star types are ignored even when they carry a channel.
-// Slack's channelSections.list leaves built-in membership empty, so this is
-// the authoritative source for the Starred sidebar section.
-//
-// Errors propagate to the caller, which may treat stars as best-effort. The
-// existing limit=1000 request is not paginated; large-list support is separate.
+// GetStarredConversations returns the current starred conversation IDs from
+// client.userBoot. On Enterprise Grid, stars.list can be restricted or return
+// an empty list even when the boot snapshot contains stars.
+// Initial bootstrap reuses its existing userBoot result; this fetch is for
+// section rebootstrap after reconnect.
 func (c *Client) GetStarredConversations(ctx context.Context) ([]string, error) {
-	form := url.Values{"token": {c.token}, "limit": {"1000"}}
-	body := strings.NewReader(form.Encode())
-	endpoint := c.apiBaseURL + "stars.list"
-	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, body)
+	result, err := boot.UserBoot(ctx, c.PostForm)
 	if err != nil {
-		return nil, fmt.Errorf("creating request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	resp, err := c.apiHTTPClient().Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("calling stars.list: %w", err)
-	}
-	defer resp.Body.Close()
-
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("reading stars.list response: %w", err)
-	}
-	var slr starsListResponse
-	if err := json.Unmarshal(raw, &slr); err != nil {
-		return nil, fmt.Errorf("parsing stars.list response: %w", err)
-	}
-	if !slr.OK {
-		return nil, fmt.Errorf("stars.list API error: %s", slr.Error)
+		return nil, err
 	}
 	var ids []string
-	seen := make(map[string]bool)
-	for _, it := range slr.Items {
-		if id, ok := starredConversationID(it); ok && !seen[id] { // fork: client_fork.go
+	seen := make(map[string]bool, len(result.Starred))
+	for _, id := range result.Starred {
+		if id != "" && !seen[id] {
 			seen[id] = true
 			ids = append(ids, id)
 		}
@@ -2039,7 +2153,7 @@ func parseThreadsView(body []byte, cursor string) (ThreadsViewPage, error) {
 				newest = r.Timestamp
 				it.LastReplyBy = r.User
 				if it.LastReplyBy == "" {
-					it.LastReplyBy = r.BotID
+					it.LastReplyBy = core.BotAuthorID(r.BotID, r.Username)
 				}
 			}
 		}

@@ -40,23 +40,38 @@ func (m *Model) SetTextColumn(inset, width int) {
 	}
 }
 
+// SetDraftTextColumn is SetTextColumn for the next DraftView, which
+// draws a box for another window than the one View draws.
+func (m *Model) SetDraftTextColumn(inset, width int) {
+	m.draftColumn = textColumn{inset, width}
+}
+
 // wrapWidth is the width the text area wraps at in a box width cells
 // wide.
 func (c textColumn) wrapWidth(width int) int {
 	if c.width > 0 {
-		return c.width
+		return max(c.width, 10)
 	}
-	return width - 5
+	return textareaWidth(width)
 }
 
-// box is View's style and content width for a box width cells wide:
-// the style as wide as the box with the text inset, and the content as
-// wide as the text and the two cells the text area keeps past it.
-func (c textColumn) box(style lipgloss.Style, width, innerWidth int) (lipgloss.Style, int) {
+// box is the box's style with the text inset, and its content width:
+// the text and the two cells the text area keeps past it.
+func (c textColumn) box(style lipgloss.Style, innerWidth int) (lipgloss.Style, int) {
 	if c.width <= 0 {
 		return style, innerWidth
 	}
-	return style.Width(width).PaddingLeft(c.inset), c.width + 2
+	return style.PaddingLeft(c.inset), c.width + 2
+}
+
+// frame is composeFrame for a box width cells wide. With the text
+// column set the box is that wide; upstream's comes out one cell
+// narrower (lipgloss's Width counts the border).
+func (c textColumn) frame(style lipgloss.Style, width int, body, chips string) string {
+	if c.width > 0 {
+		width++
+	}
+	return composeFrame(style, width, body, chips)
 }
 
 // placeholder is text cut with an ellipsis to one row of the box: the
@@ -72,14 +87,15 @@ func (c textColumn) placeholder(text string, innerWidth int) string {
 	return ansi.Truncate(text, limit, "…")
 }
 
-// columnChips is the pending attachments' chip row of a box width cells
-// wide, starting on the text column.
-func (m Model) columnChips(width int) string {
+// chips is the pending attachments' chip row of a box width cells wide,
+// drawn by render for the width it is given, starting on the text
+// column.
+func (c textColumn) chips(width int, render func(width int) string) string {
 	lead := 0
-	if m.column.width > 0 {
-		lead = m.column.inset + 1
+	if c.width > 0 {
+		lead = c.inset + 1
 	}
-	chips := m.renderChips(width - lead)
+	chips := render(width - lead)
 	if chips == "" || lead == 0 {
 		return chips
 	}

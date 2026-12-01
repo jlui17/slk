@@ -36,7 +36,7 @@ func applyRoles(theme, overrides ThemeRoles) {
 		}
 		return fallback
 	}
-	NameColor = pick(overrides.Name, theme.Name, Primary)
+	NameColor = pick(overrides.Name, theme.Name, UsernameColor) // upstream's username role, else Primary
 	TextBody = pick(overrides.TextBody, theme.TextBody, TextPrimary)
 	CodeText = pick(overrides.Code, theme.Code, Warning)
 	CodeBackground = pick(overrides.CodeBackground, theme.CodeBackground, Surface)

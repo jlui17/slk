@@ -138,7 +138,13 @@ func fetchedMessagePreview(c *previewCache, fetch func() (*slack.Message, error)
 // bot can post under several, then the name known for the user or bot
 // id, then the id. "" when the message names no one.
 func previewSender(m slack.Message, names *usernames.Store, db *cache.DB, router *workspaceRouter) string {
-	_, name := messageAuthor(m, newUserNameFill(names), db, router)
+	var resolver *userResolver
+	if router != nil {
+		if wctx := router.Active(); wctx != nil {
+			resolver = wctx.UserResolver
+		}
+	}
+	_, name := messageAuthor(m, newUserNameFill(names), db, resolver)
 	return name
 }
 

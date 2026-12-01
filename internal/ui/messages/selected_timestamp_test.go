@@ -43,9 +43,13 @@ func selectedEntry(t *testing.T, m *Model) entrylist.Entry {
 func assertHeightsMatch(t *testing.T, m *Model) {
 	t.Helper()
 	for i, e := range m.list.Entries() {
-		if selected := entrySelectedRows(m, i); len(selected) != len(e.Lines) {
+		if e.Selectable {
+			if rows := m.selectedLines(i); len(rows) != len(e.Lines) {
+				t.Errorf("entry %d: selected height %d != lines %d", i, len(rows), len(e.Lines))
+			}
+		} else if len(e.Selected) != len(e.Lines) {
 			t.Errorf("entry %d: len(linesSelected)=%d != len(linesNormal)=%d",
-				i, len(selected), len(e.Lines))
+				i, len(e.Selected), len(e.Lines))
 		}
 		if p := m.cache[i]; p.SelectedShort != nil && len(p.SelectedShort) != len(e.Lines) {
 			t.Errorf("entry %d: len(SelectedShort)=%d != len(linesNormal)=%d",
@@ -94,7 +98,9 @@ func TestSelectedTimestamp_NarrowFallsBackToShort(t *testing.T) {
 	// 24-col name: short header 33 cols fits in contentWidth 36; long
 	// header 45 does not, and would wrap inside the width-1 fill.
 	items[2].UserName = "a-quite-long-displayname"
-	m, view := longTSModel(t, items, 40)
+	// Fork: the gutter takes GutterCols, so this pane is that much wider
+	// for the same contentWidth.
+	m, view := longTSModel(t, items, 40+GutterCols)
 	if strings.Contains(view, "Sep 29") {
 		t.Fatalf("narrow pane shows long timestamp:\n%s", view)
 	}

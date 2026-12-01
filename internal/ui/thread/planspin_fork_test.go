@@ -1,6 +1,7 @@
 package thread
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -183,5 +184,59 @@ func TestPlanSpinRowsFollowAWrappedAuthorLine(t *testing.T) {
 		if !wrapped {
 			t.Fatalf("%s: %q must wrap the author line at some width from 24 to 40 for this test", tc.name, name)
 		}
+	}
+}
+
+// A turn of the plan spinner leaves the thread pane exactly as a full
+// rebuild draws it at the same frame: a running plan in the parent and
+// in a reply, the parent or the reply on the cursor, and after a resize
+// across the reading column's threshold, either way.
+func TestPlanSpinTurnMatchesFullRebuildInTheThread(t *testing.T) {
+	const centred, plain = 200, 80
+	for _, c := range []struct {
+		name     string
+		cursor   string // "parent" or "reply"
+		from, to int
+	}{
+		{"parent on the cursor", "parent", centred, centred},
+		{"reply on the cursor", "reply", centred, centred},
+		{"parent on the cursor, plain width", "parent", plain, plain},
+		{"resized to the centred width", "reply", plain, centred},
+		{"resized to the plain width", "parent", centred, plain},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := New()
+			parent := runningPlanMessage("1736093400.000100")
+			reply := runningPlanMessage("1736093500.000100")
+			reply.ThreadTS = parent.TS
+			reply.Blocks = blockkittest.Plan("Reply plan", "in_progress", "pending")
+			m.SetThread(parent, []messages.MessageItem{reply}, "C1", parent.TS)
+			m.SetFocused(true)
+			if c.cursor == "parent" {
+				m.SelectByTS(parent.TS)
+			}
+			_ = m.View(orH, c.from)
+			for f := 1; f <= 3; f++ {
+				m.SetPlanSpinFrame(f)
+				got := m.View(orH, c.to)
+				for _, title := range []string{runningPlanTitle, "Reply plan"} {
+					if mark := markBefore(t, ansi.Strip(got), title); mark != blockkit.PlanSpinFrames[f] {
+						t.Errorf("turn %d: mark beside %q is %q, want %q", f, title, mark, blockkit.PlanSpinFrames[f])
+					}
+				}
+				gotEntries := builtEntries(m)
+				gotSelected := allReplySelectedRows(m)
+				m.InvalidateCache()
+				if want := m.View(orH, c.to); got != want {
+					t.Errorf("turn %d: frame differs from a full rebuild\n got: %q\nwant: %q", f, got, want)
+				}
+				if !reflect.DeepEqual(gotEntries, builtEntries(m)) {
+					t.Errorf("turn %d: entries differ from a full rebuild", f)
+				}
+				if !reflect.DeepEqual(gotSelected, allReplySelectedRows(m)) {
+					t.Errorf("turn %d: selected rows differ from a full rebuild", f)
+				}
+			}
+		})
 	}
 }

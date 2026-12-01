@@ -41,16 +41,37 @@ import (
 // probe; that path may leak a goroutine on timeout but tests exit
 // immediately so it doesn't matter.
 func ProbeKittyGraphics(w io.Writer, r io.Reader, timeout time.Duration) bool {
-	// Minimal valid 1x1 PNG.
-	const tinyPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+P+/HgAFhAJ/wlseKgAAAABJRU5ErkJggg=="
-	const probeID = 9999
-	header := fmt.Sprintf("a=T,f=100,t=d,i=%d,q=0", probeID)
-	if err := writeKittySequence(w, fmt.Sprintf("\x1b_G%s;%s\x1b\\", header, tinyPNG)); err != nil {
+	header := fmt.Sprintf("a=T,f=100,t=d,i=%d,q=0", kittyProbeID)
+	return probeKitty(w, r, timeout, fmt.Sprintf("\x1b_G%s;%s\x1b\\", header, kittyProbePNG))
+}
+
+// ProbeKittyQuery is ProbeKittyGraphics with a query (a=q) instead of
+// an upload: the terminal checks the image and answers, but stores
+// and draws nothing. It is the probe for KittyEmulated. WezTerm
+// answers a query, while it stays silent on ProbeKittyGraphics' a=T:
+// it answers a transmit only when the transmit carries an image number
+// (I=), and never answers a successful placement.
+func ProbeKittyQuery(w io.Writer, r io.Reader, timeout time.Duration) bool {
+	header := fmt.Sprintf("a=q,f=100,t=d,i=%d", kittyProbeID)
+	return probeKitty(w, r, timeout, fmt.Sprintf("\x1b_G%s;%s\x1b\\", header, kittyProbePNG))
+}
+
+// kittyProbePNG is a minimal valid 1x1 PNG, base64-encoded.
+const kittyProbePNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+P+/HgAFhAJ/wlseKgAAAABJRU5ErkJggg=="
+
+// kittyProbeID is the image ID both probes use.
+const kittyProbeID = 9999
+
+// probeKitty writes seq and waits up to timeout for a kitty graphics
+// reply carrying OK. See ProbeKittyGraphics for why the poll path
+// exists.
+func probeKitty(w io.Writer, r io.Reader, timeout time.Duration, seq string) bool {
+	if err := writeKittySequence(w, seq); err != nil {
 		return false
 	}
 
 	start := time.Now()
-	scan := func(buf []byte) (bool, bool) { return scanForOK(buf, probeID) }
+	scan := func(buf []byte) (bool, bool) { return scanForOK(buf, kittyProbeID) }
 
 	if f, ok := r.(*os.File); ok {
 		ok, collected, reason := pollProbe(int(f.Fd()), timeout, scan)
@@ -97,6 +118,172 @@ func ProbeSixel(w io.Writer, r io.Reader, timeout time.Duration) bool {
 
 	// Test fallback for non-*os.File readers.
 	return probeViaGoroutineScan(r, timeout, scanForSixelDA)
+}
+
+// ProbeCellSize asks the terminal for its cell size in pixels with the
+// XTWINOPS query CSI 16 t, answered CSI 6 ; height ; width t. It is how
+// the cell size is learnt where TIOCGWINSZ reports none: on Windows,
+// which has no such call at all (Windows Terminal answers this query),
+// and on a unix terminal that leaves the pixel fields zero. A terminal
+// that does not support the query ignores it, so a timeout means "no
+// answer" and ok is false.
+//
+// Inputs and timing match ProbeSixel: run in raw mode before bubbletea
+// starts reading.
+func ProbeCellSize(w io.Writer, r io.Reader, timeout time.Duration) (pxW, pxH int, ok bool) {
+	if _, err := io.WriteString(w, "\x1b[16t"); err != nil {
+		return 0, 0, false
+	}
+	var got []byte
+	scan := func(buf []byte) (bool, bool) {
+		matched, ok := scanForCellSize(buf)
+		if matched {
+			got = append(got[:0], buf...)
+		}
+		return matched, ok
+	}
+
+	start := time.Now()
+	var replied bool
+	if f, isFile := r.(*os.File); isFile {
+		var collected []byte
+		var reason string
+		replied, collected, reason = pollProbe(int(f.Fd()), timeout, scan)
+		debuglog.ImgRender("cell size probe: ok=%v reason=%s elapsed_ms=%d reply=%q",
+			replied, reason, time.Since(start).Milliseconds(), collected)
+	} else {
+		// Test fallback for non-*os.File readers.
+		replied = probeViaGoroutineScan(r, timeout, scan)
+	}
+	if !replied {
+		return 0, 0, false
+	}
+	pxW, pxH, ok = parseCellSize(got)
+	return pxW, pxH, ok
+}
+
+// scanForCellSize returns (matched, ok): matched once a complete reply
+// to CSI 16 t (CSI 6 ; H ; W t) is in buf, ok when it carries a usable
+// size. Other replies the terminal sends meanwhile are skipped over.
+func scanForCellSize(buf []byte) (matched, ok bool) {
+	if _, found := findCellSize(buf); !found {
+		return false, false
+	}
+	_, _, ok = parseCellSize(buf)
+	return true, ok
+}
+
+// parseCellSize extracts (width, height) from the first complete
+// CSI 6 ; H ; W t in buf. ok is false when there is none or either value
+// is not a positive number of pixels.
+func parseCellSize(buf []byte) (pxW, pxH int, ok bool) {
+	body, found := findCellSize(buf)
+	if !found {
+		return 0, 0, false
+	}
+	parts := bytes.Split(body, []byte(";"))
+	if len(parts) != 2 {
+		return 0, 0, false
+	}
+	h, okH := atoi(string(parts[0]))
+	w, okW := atoi(string(parts[1]))
+	if !okH || !okW {
+		return 0, 0, false
+	}
+	return w, h, true
+}
+
+// findCellSize returns the "H;W" of the first well-formed
+// CSI 6 ; H ; W t in buf.
+func findCellSize(buf []byte) (body []byte, found bool) {
+	return findCellReport(buf) // fork: probe_fork.go
+}
+
+// ProbeDECRQM asks the terminal for a DEC private mode's current state
+// with DECRQM (CSI ? mode $ p) and returns the value its DECRPM
+// (CSI ? mode ; value $ y) reports: 0 not recognized, 1 set, 2 reset,
+// 3 permanently set, 4 permanently reset. ok is false when the terminal
+// stays silent (a multiplexer swallowed the query) or answers "not
+// recognized". Unlike bubbletea's own mode report, which the app also
+// synthesizes to force the renderer's width method, this is the
+// terminal's own answer.
+//
+// Inputs and timing match ProbeSixel: run in raw mode before bubbletea
+// starts reading.
+func ProbeDECRQM(w io.Writer, r io.Reader, mode int, timeout time.Duration) (value int, ok bool) {
+	if _, err := fmt.Fprintf(w, "\x1b[?%d$p", mode); err != nil {
+		return 0, false
+	}
+
+	var got []byte
+	scan := func(buf []byte) (bool, bool) {
+		found := scanForModeReport(buf, mode)
+		if found {
+			got = append(got[:0], buf...)
+		}
+		return found, found
+	}
+
+	start := time.Now()
+	var replied bool
+	if f, isFile := r.(*os.File); isFile {
+		var collected []byte
+		var reason string
+		replied, collected, reason = pollProbe(int(f.Fd()), timeout, scan)
+		debuglog.ImgRender("DECRQM %d probe: replied=%v reason=%s elapsed_ms=%d reply=%q",
+			mode, replied, reason, time.Since(start).Milliseconds(), collected)
+	} else {
+		// Test fallback for non-*os.File readers.
+		replied = probeViaGoroutineScan(r, timeout, scan)
+	}
+	if !replied {
+		return 0, false
+	}
+	return parseModeReport(got, mode)
+}
+
+// scanForModeReport reports whether a complete DECRPM answer for mode
+// (CSI ? mode ; value $ y) is in buf. Other replies the terminal sends
+// meanwhile are skipped over.
+func scanForModeReport(buf []byte, mode int) bool {
+	_, ok := findModeReport(buf, mode)
+	return ok
+}
+
+// parseModeReport extracts the value from the first complete DECRPM
+// answer for mode in buf. ok is false when there is none.
+func parseModeReport(buf []byte, mode int) (value int, ok bool) {
+	return findModeReport(buf, mode)
+}
+
+// findModeReport returns the value of the first complete DECRPM answer
+// for mode (CSI ? mode ; value $ y) in buf. ok is false when there is
+// none.
+func findModeReport(buf []byte, mode int) (value int, ok bool) {
+	prefix := fmt.Sprintf("\x1b[?%d;", mode)
+	i := bytes.Index(buf, []byte(prefix))
+	if i < 0 {
+		return 0, false
+	}
+	tail := buf[i+len(prefix):]
+	j := bytes.IndexByte(tail, '$')
+	if j < 0 || j+1 >= len(tail) || tail[j+1] != 'y' {
+		return 0, false
+	}
+	// A value of 0 (not recognized) is a real answer, unlike the
+	// size-oriented atoi, so parse the digits directly.
+	digits := tail[:j]
+	if len(digits) == 0 {
+		return 0, false
+	}
+	v := 0
+	for _, c := range digits {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		v = v*10 + int(c-'0')
+	}
+	return v, true
 }
 
 // probeViaGoroutineScan is the generic goroutine-based probe used for

@@ -25,6 +25,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/gammons/slk/internal/ui/compose"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/styles"
 )
@@ -36,23 +37,27 @@ func (a *App) renderThreadRegion(frame panelLayoutFrame, themeVer int64) string 
 	threadWidth := frame.ThreadWidth
 	threadBorder := frame.ThreadBorder
 
-	threadFocused := a.focusedPanel == PanelThread && a.mode != ModeInsert
+	// The pane keeps its focused border in insert mode. The cursor
+	// highlight is hidden separately, below.
+	threadFocused := a.focusedPanel == PanelThread
 	// Push focus into the thread panel so the selected-reply "▌"
 	// border dims when unfocused. MUST happen BEFORE the
 	// panelCache hit-check (the cache key includes Version, which
 	// SetFocused bumps via dirty()).
 	a.threadPanel.SetFocused(threadFocused)
+	// Insert mode hides the cursor highlight here too, whether or not
+	// this pane is the one being typed in. The index stays.
+	a.threadPanel.SetCursorHighlight(a.mode != ModeInsert)
 	threadComposeFocused := a.mode == ModeInsert && a.focusedPanel == PanelThread
 	threadLayoutKey := themeVer<<2 | boolToInt(threadFocused)<<1 | boolToInt(threadComposeFocused)
 	boxWidth, boxIndent, _ := columnCompose(&a.threadCompose, threadWidth-2) // fork: view_column_fork.go
+	a.layout.threadBox = boxSpan{boxIndent, boxWidth}                        // fork: panellayout_fork.go
 
 	threadComposeView := a.threadCompose.View(boxWidth, threadComposeFocused)
-	if pickerView := a.threadCompose.EmojiPickerView(boxWidth); pickerView != "" {
+	popupRows := 0
+	if pickerView := a.threadCompose.PopupView(boxWidth); pickerView != "" {
+		popupRows = lipgloss.Height(pickerView)
 		threadComposeView = pickerView + "\n" + threadComposeView
-	} else if mentionView := a.threadCompose.MentionPickerView(boxWidth); mentionView != "" {
-		threadComposeView = mentionView + "\n" + threadComposeView
-	} else if channelView := a.threadCompose.ChannelPickerView(boxWidth); channelView != "" {
-		threadComposeView = channelView + "\n" + threadComposeView
 	}
 	threadComposeView = a.withPastePreview(&a.threadCompose, threadComposeView, boxWidth, contentHeight)
 	threadComposeView = indentRows(threadComposeView, boxIndent, threadWidth-2) // fork
@@ -60,8 +65,26 @@ func (a *App) renderThreadRegion(frame panelLayoutFrame, themeVer int64) string 
 	threadComposeView = threadComposeSpacer + "\n" + threadComposeView
 	// Unlike the channel pane's typing row, no row is reserved for
 	// this: it appears only while an app is working on this thread.
-	if statusLine := a.renderThreadBotStatusLine(boxWidth); statusLine != "" {
-		threadComposeView = indentRows(statusLine, boxIndent, threadWidth-2) + "\n" + threadComposeView
+	statusLine := a.renderThreadBotStatusLine(boxWidth)
+	statusRows := 0
+	if statusLine != "" {
+		statusRows = lipgloss.Height(statusLine)
+	}
+	// The draft preview goes between the status line and the spacer,
+	// sized as in the channel pane (no typing row here).
+	inner := contentHeight - 2
+	room := inner - lipgloss.Height(threadComposeView) - 3
+	if statusLine != "" {
+		room -= lipgloss.Height(statusLine)
+	}
+	previewRows := 0
+	key := compose.RenderKey{Theme: themeVer, Pane: a.threadPanel.Version()}
+	if preview := columnDraftPreview(a.draftPreview(&a.threadCompose, a.threadPanel, PanelThread, threadWidth-2, draftPreviewRows(inner, room), key), threadWidth-2); preview != "" { // fork: view_column_fork.go
+		previewRows = lipgloss.Height(preview)
+		threadComposeView = preview + "\n" + threadComposeView
+	}
+	if statusLine != "" {
+		threadComposeView = indentRows(statusLine, boxIndent, threadWidth-2) + "\n" + threadComposeView // fork: view_column_fork.go
 	}
 	threadComposeHeight := lipgloss.Height(threadComposeView)
 	threadContentHeight := contentHeight - 2 - threadComposeHeight
@@ -76,6 +99,7 @@ func (a *App) renderThreadRegion(frame panelLayoutFrame, themeVer int64) string 
 	// (top border subtracted), mirroring the channel pane's compose
 	// top.
 	a.layout.SetThreadComposeTop(threadContentHeight)
+	a.layout.SetThreadPopup(threadContentHeight+statusRows+previewRows+1, popupRows)
 
 	// Cached top region.
 	threadTopVersion := a.threadPanel.Version()

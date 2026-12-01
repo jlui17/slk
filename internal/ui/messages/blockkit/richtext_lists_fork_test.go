@@ -11,7 +11,7 @@ import (
 // the text is made up.
 func TestRichTextToMrkdwn_OrderedListWithNestedBullets(t *testing.T) {
 	rt := Parse(loadFixture(t, "ordered_list_with_nested_bullets.json").Blocks)[0].(RichTextBlock)
-	got := RichTextToMrkdwn(rt)
+	got := RichTextToDrawnMrkdwn(rt)
 	_, buildOrder, _ := strings.Cut(got, "Build order, with a check per step:\n")
 	buildOrder, _, _ = strings.Cut(buildOrder, "\n\n")
 	want := strings.Join([]string{
@@ -93,7 +93,7 @@ func TestRichTextToMrkdwn_NestedMarkersCycleByIndent(t *testing.T) {
 		},
 	}
 	for name, tc := range cases {
-		got := RichTextToMrkdwn(richTextElementsFromJSON(t, tc.elements))
+		got := RichTextToDrawnMrkdwn(richTextElementsFromJSON(t, tc.elements))
 		if want := strings.Join(tc.want, "\n"); got != want {
 			t.Errorf("%s:\n got:\n%s\nwant:\n%s", name, got, want)
 		}

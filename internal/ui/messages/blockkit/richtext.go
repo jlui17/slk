@@ -8,6 +8,7 @@ import (
 	"github.com/slack-go/slack"
 
 	"github.com/gammons/slk/internal/emoji"
+	"github.com/gammons/slk/internal/slack/mrkdwn"
 )
 
 // RichTextToMrkdwn reconstructs Slack mrkdwn from a parsed rich_text
@@ -25,18 +26,18 @@ func RichTextToMrkdwn(rt RichTextBlock) string {
 	if len(rt.Elements) == 0 {
 		return ""
 	}
+	elems := mrkdwn.Merge(rt.Elements)
 	parts := make([]string, 0, len(rt.Elements))
-	heads := listHeads(rt.Elements) // fork: richtext_lists_fork.go
-	for _, e := range rt.Elements {
+	for _, e := range elems {
 		switch v := e.(type) {
 		case *slack.RichTextSection:
-			parts = append(parts, sectionToMrkdwn(v.Elements))
+			parts = append(parts, strings.TrimSuffix(sectionToMrkdwn(v.Elements), "\n"))
 		case *slack.RichTextList:
-			parts = append(parts, withQuoteBorder(listToMrkdwn(v, heads[v]), v.Border))
+			parts = append(parts, listToMrkdwn(v))
 		case *slack.RichTextPreformatted:
-			parts = append(parts, withFenceLanguage(preformattedToMrkdwn(v.Elements), v.Language))
+			parts = append(parts, preformattedToMrkdwn(*v))
 		case *slack.RichTextQuote:
-			parts = append(parts, quoteToMrkdwn(v.Elements))
+			parts = append(parts, quoteToMrkdwn(*v))
 			// RichTextUnknown is silently dropped — we can't render
 			// content we don't understand, but we don't want it to
 			// crash the conversion either.
@@ -49,7 +50,11 @@ func RichTextToMrkdwn(rt RichTextBlock) string {
 // and emits a single mrkdwn string preserving every standalone "\n"
 // text element as a literal newline.
 func sectionToMrkdwn(elements []slack.RichTextSectionElement) string {
-	return runsToMrkdwn(elements) // fork: richtext_runs_fork.go
+	var b strings.Builder
+	for _, e := range elements {
+		b.WriteString(inlineToMrkdwn(e))
+	}
+	return b.String()
 }
 
 // inlineToMrkdwn renders one rich_text_section element. Returns "" for
@@ -84,30 +89,42 @@ func inlineToMrkdwn(e slack.RichTextSectionElement) string {
 	case *slack.RichTextSectionColorElement:
 		return v.Value
 	case *slack.RichTextSectionUnknownElement:
-		if m, ok := attachmentMention(v); ok {
+		if m, ok := linkMention(v); ok {
+			// A message_mention's label is usually its own URL; compare
+			// before escaping, or a thread permalink's "&cid=" would
+			// stop matching and turn into a label.
+			if m.Text == m.URL {
+				return linkToMrkdwn(m.URL, "")
+			}
 			return linkToMrkdwn(m.URL, mrkdwnEscaper.Replace(m.Text))
 		}
-		return unknownInlineToMrkdwn(v)
 	}
 	return ""
 }
 
-// attachmentMentionElement is the part of a rich_text "attachment_mention"
-// element slk renders. Slack's web client writes one when a pasted link
-// turns into an app's chip (a Work Object, e.g. a Linear issue): url is
-// the link and text the title the chip shows. slack-go has no type for
-// it, so it arrives as a RichTextSectionUnknownElement with its raw JSON.
-type attachmentMentionElement struct {
+// linkMentionElement is the part of a rich_text link mention slk
+// renders: url is the link and text its label. Slack writes two kinds:
+//   - "attachment_mention", when a pasted link turns into an app's chip
+//     (a Work Object, e.g. a Linear issue); text is the chip's title.
+//   - "message_mention", when a message links to another Slack message;
+//     url is the permalink and text usually that same permalink.
+//
+// slack-go has no type for either, so they arrive as a
+// RichTextSectionUnknownElement with their raw JSON.
+type linkMentionElement struct {
 	URL  string `json:"url"`
 	Text string `json:"text"`
 }
 
-// attachmentMention decodes e when it is an attachment_mention with a
-// URL; anything else (another unknown kind, bad JSON, no URL) reports
-// false and is dropped like any other unknown element.
-func attachmentMention(e *slack.RichTextSectionUnknownElement) (attachmentMentionElement, bool) {
-	var m attachmentMentionElement
-	if e.Type != "attachment_mention" || json.Unmarshal([]byte(e.Raw), &m) != nil || m.URL == "" {
+// linkMention decodes e when it is a link mention with a URL; anything
+// else (another unknown kind, bad JSON, no URL) reports false and is
+// dropped like any other unknown element.
+func linkMention(e *slack.RichTextSectionUnknownElement) (linkMentionElement, bool) {
+	var m linkMentionElement
+	if e.Type != "attachment_mention" && e.Type != "message_mention" {
+		return m, false
+	}
+	if json.Unmarshal([]byte(e.Raw), &m) != nil || m.URL == "" {
 		return m, false
 	}
 	return m, true
@@ -128,7 +145,6 @@ func textToMrkdwn(text string, style *slack.RichTextSectionTextStyle) string {
 	if text == "" {
 		return ""
 	}
-	text = escapeLiteralText(text)
 	// Whitespace-only runs are also treated as plain text — wrapping
 	// "  " in *…* would mean Slack sees "* *" which it ignores.
 	if style == nil || strings.TrimSpace(text) == "" {
@@ -195,48 +211,72 @@ func emojiToMrkdwn(name string, skinTone int, unicode string) string {
 	return out
 }
 
-// listToMrkdwn emits a rich_text_list as one line per item, each behind
-// its head from listHeads.
-func listToMrkdwn(l *slack.RichTextList, heads []string) string {
+// listToMrkdwn emits a rich_text_list as one line per item. Bulleted
+// lists use "• ", ordered lists use "N. " starting from Offset+1.
+// Nested lists (encoded via the Indent field rather than nesting)
+// get two leading spaces per indent level.
+func listToMrkdwn(l *slack.RichTextList) string {
 	lines := make([]string, 0, len(l.Elements))
+	pad := strings.Repeat("  ", l.Indent)
 	for i, child := range l.Elements {
 		body := ""
 		if sec, ok := child.(*slack.RichTextSection); ok {
-			body = sectionToMrkdwn(sec.Elements)
+			// Remove trailing newlines
+			body = strings.Trim(sectionToMrkdwn(sec.Elements), "\n")
+			// Indent all non-first lines of body so they line up with the first one, e.g.
+			// • foo
+			//   bar
+			//   baz
+			body = strings.ReplaceAll(body, "\n", "\n  ")
 		}
-		lines = append(lines, heads[i]+body)
+		var marker string
+		if l.Style == slack.RTEListOrdered {
+			marker = strconv.Itoa(l.Offset+i+1) + ". "
+		} else {
+			marker = "- "
+		}
+		quoteMarker := ""
+		for range l.Border {
+			quoteMarker = "> " + quoteMarker
+		}
+		lines = append(lines, quoteMarker+pad+marker+body)
 	}
 	return strings.Join(lines, "\n")
+}
+
+func preformattedElementsToMrkdwn(elements []slack.RichTextSectionElement) string {
+	var b strings.Builder
+	for _, e := range elements {
+		switch v := e.(type) {
+		case *slack.RichTextSectionTextElement:
+			b.WriteString(v.Text)
+		case *slack.RichTextSectionLinkElement:
+			b.WriteString(v.URL)
+		case *slack.RichTextSectionUnknownElement:
+			if m, ok := linkMention(v); ok {
+				b.WriteString(m.URL)
+			}
+		}
+	}
+	return b.String()
 }
 
 // preformattedToMrkdwn wraps the section's inline elements in a
 // triple-backtick fence. Inline style flags on text elements inside
 // preformatted blocks are ignored (Slack ignores them on render too).
-func preformattedToMrkdwn(elements []slack.RichTextSectionElement) string {
-	var b strings.Builder
-	for _, e := range elements {
-		switch v := e.(type) {
-		case *slack.RichTextSectionTextElement:
-			b.WriteString(escapeLiteralText(v.Text))
-		case *slack.RichTextSectionLinkElement:
-			b.WriteString(v.URL)
-		case *slack.RichTextSectionUnknownElement:
-			if m, ok := attachmentMention(v); ok {
-				b.WriteString(m.URL)
-			}
-		}
-	}
-	return "```\n" + b.String() + "\n```"
+func preformattedToMrkdwn(preformatted slack.RichTextPreformatted) string {
+	return strings.Repeat("> ", preformatted.Border) + "```\n" + preformattedElementsToMrkdwn(preformatted.Elements) + "\n```"
 }
 
 // quoteToMrkdwn emits a rich_text_quote as one or more "> " lines.
 // Each "\n" inside the section becomes a line boundary that gets
 // its own "> " prefix.
-func quoteToMrkdwn(elements []slack.RichTextSectionElement) string {
-	body := sectionToMrkdwn(elements)
+func quoteToMrkdwn(quote slack.RichTextQuote) string {
+	body := sectionToMrkdwn(quote.Elements)
 	lines := strings.Split(body, "\n")
+	marker := strings.Repeat("> ", quote.Border+1)
 	for i, l := range lines {
-		lines[i] = "> " + l
+		lines[i] = marker + l
 	}
 	return strings.Join(lines, "\n")
 }

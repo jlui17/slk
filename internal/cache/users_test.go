@@ -87,3 +87,66 @@ func TestUpdatePresence(t *testing.T) {
 		t.Errorf("expected 'away', got %q", got.Presence)
 	}
 }
+
+// A profile refresh (a message from the user, an avatar fetch) re-upserts
+// the row with the "away" placeholder. It must not overwrite the presence
+// the WebSocket recorded: the sidebar reseeds DM dots from this column on
+// every workspace switch.
+func TestUpsertUserPreservesPresence(t *testing.T) {
+	db := setupDBWithWorkspace(t)
+	defer db.Close()
+
+	if err := db.UpsertUser(User{ID: "U1", WorkspaceID: "T1", Name: "alice", Presence: "away"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpdatePresence("U1", "active"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpsertUser(User{ID: "U1", WorkspaceID: "T1", Name: "alice", DisplayName: "Alice", Presence: "away"}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := db.GetUser("U1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Presence != "active" {
+		t.Errorf("presence = %q; want the live \"active\" kept", got.Presence)
+	}
+	if got.DisplayName != "Alice" {
+		t.Errorf("display_name = %q; profile columns should still update", got.DisplayName)
+	}
+}
+
+// A user's row is stored under the workspace that first cached it, but
+// their handle is the same in every workspace: the @ picker has to match
+// it in whichever workspace the user is typing.
+func TestUserIDHandlesAcrossWorkspaces(t *testing.T) {
+	db := setupDBWithWorkspace(t)
+	defer db.Close()
+	db.UpsertWorkspace(Workspace{ID: "T2", Name: "Other", Domain: "other"})
+
+	for _, u := range []User{
+		{ID: "U1", WorkspaceID: "T1", Name: "alice", DisplayName: "Alice"},
+		{ID: "U2", WorkspaceID: "T2", Name: "bob", DisplayName: "Bob"},
+		{ID: "U3", WorkspaceID: "T1", DisplayName: "no-handle"},
+	} {
+		if err := db.UpsertUser(u); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := db.UserIDHandles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"U1": "alice", "U2": "bob"}
+	if len(got) != len(want) {
+		t.Errorf("UserIDHandles() = %v, want %v", got, want)
+	}
+	for id, handle := range want {
+		if got[id] != handle {
+			t.Errorf("UserIDHandles()[%q] = %q, want %q", id, got[id], handle)
+		}
+	}
+}

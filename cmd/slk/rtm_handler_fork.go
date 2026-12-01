@@ -1,6 +1,12 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"slices"
+	"time"
+
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
 	slackclient "github.com/gammons/slk/internal/slack"
 	"github.com/gammons/slk/internal/ui"
@@ -16,16 +22,21 @@ import (
 // cycle per message the user can't see. The name is a store lookup with
 // the raw ID as fallback — resolveUserCached would SELECT on misses
 // that can never be repaired here (the resolver fill is active-only) —
-// so it does not go through messageItemFromEvent.
-func (h *rtmEventHandler) dispatchBackgroundThreadReply(channelID, authorID, userID, username, ts, text, threadTS, subtype string, edited bool, files []slack.File, blocks slack.Blocks, attachments []slack.Attachment) {
+// so it does not go through messageItemFromEvent, and the huddle room's
+// participants are not looked up either (resolveHuddleUsers).
+func (h *rtmEventHandler) dispatchBackgroundThreadReply(channelID, authorID, userID, botID, username, ts, text, threadTS, subtype string, edited bool, files []slack.File, blocks slack.Blocks, attachments []slack.Attachment, room json.RawMessage) {
 	if h.program == nil {
 		return
 	}
 	userName := authorID
 	if resolved, ok := h.userNames.Get(authorID); ok {
 		userName = resolved
+	} else if userID == "" && username != "" {
+		// A bot message's author ID carries its username
+		// (core.BotAuthorID); until bots.info answers, the message's
+		// own username names it, as messageItemFromEvent does.
+		userName = username
 	}
-	userName = authorName(userID, username, userName)
 	debuglog.Cache("OnMessage: team=%s channel=%s ts=%s subtype=%q thread_ts=%s decision=dispatched_background_thread_reply",
 		h.workspaceID, channelID, ts, subtype, threadTS)
 	h.program.Send(ui.NewMessageMsg{
@@ -43,6 +54,8 @@ func (h *rtmEventHandler) dispatchBackgroundThreadReply(channelID, authorID, use
 			Attachments:       extractAttachments(files),
 			Blocks:            extractBlocks(blocks),
 			LegacyAttachments: extractLegacyAttachments(attachments),
+			BotID:             botID,
+			HuddleRoom:        core.ParseHuddleRoom(room),
 		},
 	})
 }
@@ -51,12 +64,44 @@ func (h *rtmEventHandler) OnView(evt slackclient.ViewEvent) {
 	if h.program == nil {
 		return
 	}
+	view := evt.View
+	if view == nil {
+		view = h.fetchViewFor(evt.ViewID)
+		if view == nil {
+			return
+		}
+	}
 	h.program.Send(ui.AppViewMsg{
 		TeamID:      h.workspaceID,
 		ClientToken: evt.ClientToken,
 		Updated:     evt.Updated,
-		View:        evt.View,
+		View:        view,
 	})
+}
+
+// eventFetchTimeout caps a Slack call made on a workspace's WebSocket
+// event goroutine (fetchViewFor, inFollowedThread). The API client has
+// no timeout of its own, and until the call returns that workspace
+// handles no other event. A var so tests can shorten it.
+var eventFetchTimeout = 10 * time.Second
+
+// fetchViewFor loads a view Slack announced without sending it (a
+// view_updated with "view":null), as upstream's AppViewNeedsRefreshMsg
+// did. It runs on the event goroutine, so the fetched view cannot land
+// after a later event's inline one. nil when it cannot be fetched: the
+// open form then stays as it is.
+func (h *rtmEventHandler) fetchViewFor(viewID string) json.RawMessage {
+	if viewID == "" || h.fetchView == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), eventFetchTimeout)
+	defer cancel()
+	view, err := h.fetchView(ctx, viewID)
+	if err != nil {
+		debuglog.General("app view: fetch failed view=%s team=%s err=%q", viewID, h.workspaceID, err)
+		return nil
+	}
+	return view
 }
 
 func (h *rtmEventHandler) sendAssistantStatus(s slackclient.AssistantStatus) {
@@ -110,6 +155,15 @@ func (h *rtmEventHandler) cacheReaction(channelID, ts, userID, emoji string, rem
 			Count:   r.Count - (len(r.UserIDs) - len(users)),
 			UserIDs: users,
 		}}
+		// Slack truncates the user list of a busy reaction, so a remover
+		// it does not list may still hold the reaction, and the count
+		// comes off anyway. On a grid a sibling session's copy of the
+		// event may already have taken it off, and the two cannot be
+		// told apart, so there the unlisted removal is skipped; the count
+		// heals at the next history fetch (upstream's grid rule).
+		if remove && !slices.Contains(users, userID) && h.onGrid() {
+			return
+		}
 	}
 	messages.ApplyReaction(&msg, emoji, userID, "", remove)
 	if len(msg.Reactions) == 0 {
@@ -118,4 +172,11 @@ func (h *rtmEventHandler) cacheReaction(channelID, ts, userID, emoji string, rem
 	}
 	r := msg.Reactions[0]
 	_ = h.db.UpsertReaction(ts, channelID, emoji, r.UserIDs, r.Count)
+}
+
+// onGrid reports whether this workspace has grid siblings connected. The
+// test is the result, not the field: main.go wires gridSiblings onto
+// every handler, and off a grid it returns nil.
+func (h *rtmEventHandler) onGrid() bool {
+	return h.gridSiblings != nil && len(h.gridSiblings()) > 0
 }

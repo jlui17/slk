@@ -25,7 +25,7 @@ func markBold(inner string) string {
 // drawn, so the word reads and searches whole (inline code is still held
 // then, so a code span keeps its own), copied, and exported, where a
 // paste into a shell or a search box would break the word. Edit source
-// never has them: it reads the rich text through RichTextToMarkdown.
+// never has them: it reads the rich text through RichTextToMrkdwnUser.
 func DropZeroWidthSpaces(text string) string {
 	return strings.ReplaceAll(text, blockkit.ZeroWidthSpace, "")
 }

@@ -35,10 +35,3 @@ type TaskCardSource struct {
 	URL  string
 	Text string
 }
-
-// ButtonFields are what a button carries besides its label, filled for
-// Kind "button" only: the URL of a link button, which Slack opens instead
-// of calling the app.
-type ButtonFields struct {
-	URL string
-}

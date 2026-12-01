@@ -64,7 +64,7 @@ func markerMeetsWord(before, after string) bool {
 func runToMrkdwn(run []slack.RichTextSectionElement) string {
 	style, ok := markerStyle(run[0])
 	if !ok {
-		return inlineToMrkdwn(run[0])
+		return drawnInlineToMrkdwn(run[0])
 	}
 	var body strings.Builder
 	for _, e := range run {

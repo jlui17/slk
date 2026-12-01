@@ -120,3 +120,30 @@ func TestOnThreadMarkedInactiveWorkspaceDispatchesTagged(t *testing.T) {
 		t.Fatalf("ThreadMarkedRemoteMsg mis-tagged: %+v", m)
 	}
 }
+
+// A background thread reply carries what the active path's item does
+// besides the name: the bot_id, which pressing a Block Kit button on
+// the message needs, and the huddle room its frame carried.
+func TestOnMessageInactiveThreadReplyCarriesBotIDAndRoom(t *testing.T) {
+	sender := &captureSender{}
+	h := &rtmEventHandler{
+		program:     sender,
+		workspaceID: "T2",
+		userNames:   usernames.FromMap(nil),
+		isActive:    func() bool { return false },
+	}
+	h.OnMessageRoom("C1", "101.0", []byte(`{"id":"R1","created_by":"U9","participants":["U9"]}`))
+	h.OnMessage("C1", "", "101.0", "a bot reply", "100.0", "bot_message", false, false, nil, slack.Blocks{}, nil, "B1", "deploys")
+
+	msgs := sentOfType[ui.NewMessageMsg](sender)
+	if len(msgs) != 1 {
+		t.Fatalf("want 1 NewMessageMsg, got %d", len(msgs))
+	}
+	m := msgs[0].Message
+	if m.BotID != "B1" {
+		t.Errorf("BotID = %q, want B1", m.BotID)
+	}
+	if m.HuddleRoom == nil || m.HuddleRoom.CreatedBy != "U9" {
+		t.Errorf("HuddleRoom = %+v, want the frame's room", m.HuddleRoom)
+	}
+}

@@ -369,18 +369,21 @@ func (m *Model) ConfirmBox(termWidth int) string {
 	w := max(min(66, termWidth-8), 20)
 	inner := w - 4
 	c := m.confirm
-	title := lipgloss.NewStyle().Foreground(styles.Primary).Background(styles.Background).Bold(true).Render(c.TitleText())
-	content := title + "\n\n"
+	// A dialog stays solid with the transparent background on, where
+	// the pane under it is see-through: it fills with the theme's colour.
+	bg := styles.ThemeBackground()
+	on := lipgloss.NewStyle().Background(bg)
+	content := on.Foreground(styles.Primary).Bold(true).Render(c.TitleText()) + "\n\n"
 	if c.BodyText() != "" {
-		content += plain().Render(messages.WordWrap(c.BodyText(), inner)) + "\n\n"
+		content += on.Foreground(styles.TextPrimary).Render(messages.WordWrap(c.BodyText(), inner)) + "\n\n"
 	}
-	content += muted().Render("enter " + c.ConfirmText() + "  esc " + c.DenyText())
-	content = messages.ReapplyBgAfterResets(content, messages.BgANSI()+messages.FgANSI())
+	content += on.Foreground(styles.TextMuted).Render("enter " + c.ConfirmText() + "  esc " + c.DenyText())
+	content = messages.ReapplyBgAfterResets(content, messages.SolidBgANSI()+messages.FgANSI())
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(styles.Primary).
-		BorderBackground(styles.Background).
-		Background(styles.Background).
+		BorderBackground(bg).
+		Background(bg).
 		Padding(1, 1).
 		Width(w).
 		Render(content)

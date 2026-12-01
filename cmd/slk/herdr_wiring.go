@@ -7,12 +7,37 @@ import (
 
 	"github.com/gammons/slk/internal/cache"
 	"github.com/gammons/slk/internal/config"
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
 	"github.com/gammons/slk/internal/herdr"
 	slackclient "github.com/gammons/slk/internal/slack"
 	"github.com/gammons/slk/internal/slackurl"
 	"github.com/gammons/slk/internal/ui"
 )
+
+// agentUserInfo is agent-thread detection's user lookup. It goes
+// straight to the DB: detection needs IsBot, which the in-memory name map
+// doesn't carry. A bot message's author ID is core.BotAuthorID
+// ("B…/username"), and its users row exists only once bots.info has
+// answered for that sender, so an author ID with a username part is a bot
+// whatever the cache holds: named by its row, else by the bot_id's row,
+// else by the username it was posted under.
+func agentUserInfo(db *cache.DB) func(userID string) (string, bool, bool) {
+	return func(userID string) (string, bool, bool) {
+		if u, err := db.GetUser(userID); err == nil {
+			return u.BestName(), u.IsBot, true
+		}
+		botID := core.AuthorBotID(userID)
+		if botID == userID {
+			return "", false, false
+		}
+		if u, err := db.GetUser(botID); err == nil && u.BestName() != "" {
+			return u.BestName(), true, true
+		}
+		_, username, _ := strings.Cut(userID, "/")
+		return username, true, true
+	}
+}
 
 // wireHerdr connects app's agent-thread reporting, the O keybinding's
 // tab opener, alt+o's pane opener and the pane's resume command to the
@@ -33,15 +58,7 @@ func wireHerdr(app *ui.App, db *cache.DB, cfg config.Herdr, tokens []slackclient
 	report := func(agent, displayName, title string, state ui.AgentState, statusMessage string) {
 		hr.Report(agent, displayName, title, string(state), statusMessage)
 	}
-	app.SetAgentReporter(report, hr.ReportUnread, hr.NameTab, func(userID string) (string, bool, bool) {
-		// Straight to the DB: detection needs IsBot, which the
-		// in-memory name map doesn't carry.
-		u, err := db.GetUser(userID)
-		if err != nil {
-			return "", false, false
-		}
-		return u.BestName(), u.IsBot, true
-	})
+	app.SetAgentReporter(report, hr.ReportUnread, hr.NameTab, agentUserInfo(db))
 	app.SetAgentThreadMarks(db)
 	app.SetAgentTabForceNamer(hr.ForceNameTab)
 	openCommand := cfg.ResolveOpenCommand()

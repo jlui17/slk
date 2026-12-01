@@ -63,7 +63,7 @@ func startedByDraw(t *testing.T, a *App) bool {
 	return true
 }
 
-func tick(a *App) tea.Cmd {
+func spinTick(a *App) tea.Cmd {
 	_, cmd := a.Update(planSpinTickMsg{})
 	return cmd
 }
@@ -95,7 +95,7 @@ func TestPlanSpinStartsWhenARunningPlanArrives(t *testing.T) {
 	if !startedByDraw(t, a) {
 		t.Fatal("the draw that showed a running plan did not start the chain")
 	}
-	if tick(a) == nil {
+	if spinTick(a) == nil {
 		t.Fatal("a tick with the plan on screen scheduled no next tick")
 	}
 	if got := markBeside(t, screen(a), runningPlanTitle); got != "◓" {
@@ -113,14 +113,14 @@ func TestPlanSpinEndsWhenAnEditCompletesThePlan(t *testing.T) {
 	if !startedByDraw(t, a) {
 		t.Fatal("chain did not start")
 	}
-	tick(a)
+	spinTick(a)
 	screen(a)
 	a.Update(NewMessageMsg{ChannelID: "C1", Message: donePlanItem(ts), Changed: true}) // message_changed
 	s := screen(a)
 	if got := markBeside(t, s, "Fixing the flaky deploy test (5 of 5 done)"); got != "●" {
 		t.Errorf("after the edit: mark = %q, want ●", got)
 	}
-	if cmd := tick(a); cmd != nil || a.planSpin.running {
+	if cmd := spinTick(a); cmd != nil || a.planSpin.running {
 		t.Errorf("the tick after the plan completed must end the chain (cmd %v, running %v)", cmd != nil, a.planSpin.running)
 	}
 }
@@ -136,13 +136,13 @@ func TestPlanSpinEndsWhenThePlanScrollsAwayAndRestartsWhenItReturns(t *testing.T
 	if !startedByDraw(t, a) {
 		t.Fatal("scrolling the plan into the window did not start the chain")
 	}
-	if tick(a) == nil {
+	if spinTick(a) == nil {
 		t.Fatal("the plan is on screen: the tick must schedule the next")
 	}
 	a.messagepane.GoToBottom()
 	screen(a)
 	v0 := a.messagepane.Version()
-	if cmd := tick(a); cmd != nil || a.planSpin.running {
+	if cmd := spinTick(a); cmd != nil || a.planSpin.running {
 		t.Fatalf("the tick after the plan scrolled away must end the chain (cmd %v)", cmd != nil)
 	}
 	if a.messagepane.Version() != v0 {
@@ -161,7 +161,7 @@ func TestPlanSpinStopsWhenItsPaneIsNotDrawn(t *testing.T) {
 	startedByDraw(t, a)
 	a.view = ViewThreads // the threads list is drawn in the channel pane's place
 	screen(a)
-	if tick(a) != nil {
+	if spinTick(a) != nil {
 		t.Error("a tick with the plan's pane not drawn must end the chain")
 	}
 }
@@ -190,7 +190,7 @@ func TestPlanSpinStopsWhenItsWindowIsDrawnBlank(t *testing.T) {
 	if !other.PlanSpinShown() {
 		t.Fatal("the window's model must still remember its mark for this test")
 	}
-	if cmd := tick(a); cmd != nil || a.planSpin.running {
+	if cmd := spinTick(a); cmd != nil || a.planSpin.running {
 		t.Errorf("the tick with the plan's window drawn blank must end the chain (cmd %v)", cmd != nil)
 	}
 }
@@ -206,7 +206,7 @@ func TestPlanSpinStopsWhileTheTabIsParked(t *testing.T) {
 	}
 	a.Update(HerdrTabViewMsg{Viewed: false})
 	screen(a)
-	if cmd := tick(a); cmd != nil || a.planSpin.running {
+	if cmd := spinTick(a); cmd != nil || a.planSpin.running {
 		t.Fatalf("the tick while parked must end the chain (cmd %v, running %v)", cmd != nil, a.planSpin.running)
 	}
 	screen(a)
@@ -238,7 +238,7 @@ func TestPlanSpinTickTurnsOnlyTheKeptOutputOfPanesThatShowAMark(t *testing.T) {
 		withV, withoutV, withoutOut := with.version(), without.version(), *without.output
 		for f := 1; f <= 6; f++ {
 			before := *with.output
-			if tick(a) == nil {
+			if spinTick(a) == nil {
 				t.Fatalf("tick %d: no next tick", f)
 			}
 			if *with.output == before {

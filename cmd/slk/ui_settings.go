@@ -16,26 +16,75 @@ import (
 // config.
 type uiSettings struct {
 	TimestampFormat  string
+	MentionPills     bool
 	TypingIndicators bool
 	StaleAfter       time.Duration
+	RightAlignBadges bool
+	ChannelIndent    int
+	SidebarStyle     ui.SidebarStyle
 	MouseWheelLines  int
 	ColoredUsernames bool
+	Compact          bool
+	ThreadAvatars    bool
 	ThemeOverrides   core.Theme
+	// Theme is [appearance] theme, the theme startup applies.
+	Theme string
+	// HideDeactivatedUsers is [general] hide_deactivated_users (default
+	// on).
+	HideDeactivatedUsers bool
+	// StartCollapsed is [sidebar] start_collapsed.
+	StartCollapsed bool
+	// ShowUnreadInCollapsed is [sidebar] show_unread_in_collapsed.
+	ShowUnreadInCollapsed bool
 	// StayInInsertAfterSend is [compose] stay_in_insert_after_send
 	// (default off).
 	StayInInsertAfterSend bool
+	// ReplyAvatars is [appearance] reply_avatars (default off).
+	ReplyAvatars bool
+	// WorkspacePickerVimKeys is [general] workspace_picker_vim_keys
+	// (default off).
+	WorkspacePickerVimKeys bool
+	// EnterKeepsFocus is [sidebar] enter_keeps_focus (default off).
+	EnterKeepsFocus bool
+	// ClickOpensThread is [appearance] click_opens_thread (default on).
+	ClickOpensThread bool
+}
+
+// sidebarStyleFromConfig is the [sidebar] look and behaviour switches.
+func sidebarStyleFromConfig(s config.Sidebar) ui.SidebarStyle {
+	return ui.SidebarStyle{
+		Slack:            s.SlackStyle,
+		PrivateGlyph:     s.PrivateGlyph,
+		ActiveOnly:       s.ActiveOnly,
+		MouseResize:      s.MouseResize,
+		SortDMsByRecency: s.SortDMsByRecency,
+	}
 }
 
 // uiSettingsFromConfig is run()'s uiSettings, read from the loaded config.
 func uiSettingsFromConfig(cfg config.Config) uiSettings {
 	return uiSettings{
-		TimestampFormat:       cfg.Appearance.TimestampFormat,
-		TypingIndicators:      cfg.Animations.TypingIndicators,
-		StaleAfter:            time.Duration(cfg.Sidebar.HideInactiveAfterDays) * 24 * time.Hour,
-		MouseWheelLines:       cfg.Appearance.MouseWheelLines,
-		ColoredUsernames:      cfg.Appearance.ColoredUsernames,
-		ThemeOverrides:        cfg.Theme,
-		StayInInsertAfterSend: cfg.Compose.StayInInsertAfterSend,
+		TimestampFormat:        cfg.Appearance.TimestampFormat,
+		MentionPills:           cfg.Sidebar.MentionPills,
+		TypingIndicators:       cfg.Animations.TypingIndicators,
+		StaleAfter:             time.Duration(cfg.Sidebar.HideInactiveAfterDays) * 24 * time.Hour,
+		RightAlignBadges:       cfg.Sidebar.RightAlignBadges,
+		ChannelIndent:          cfg.Sidebar.ChannelIndent,
+		SidebarStyle:           sidebarStyleFromConfig(cfg.Sidebar),
+		StartCollapsed:         cfg.Sidebar.StartCollapsed,
+		ShowUnreadInCollapsed:  cfg.Sidebar.ShowUnreadInCollapsed,
+		MouseWheelLines:        cfg.Appearance.MouseWheelLines,
+		ColoredUsernames:       cfg.Appearance.ColoredUsernames,
+		Compact:                cfg.Appearance.Compact,
+		ThreadAvatars:          cfg.Appearance.ThreadAvatars,
+		ThemeOverrides:         cfg.Theme,
+		Theme:                  cfg.Appearance.Theme,
+		StayInInsertAfterSend:  cfg.Compose.StayInInsertAfterSend,
+		ReplyAvatars:           cfg.Appearance.ReplyAvatars,
+		HideDeactivatedUsers:   cfg.General.HideDeactivatedUsers,
+		WorkspacePickerVimKeys: cfg.General.WorkspacePickerVimKeys,
+		EnterKeepsFocus:        cfg.Sidebar.EnterKeepsFocus,
+		ClickOpensThread:       cfg.Appearance.ClickOpensThread,
 	}
 }
 
@@ -50,10 +99,24 @@ func applyUISettings(app *ui.App, s uiSettings) {
 		return time.Now().Format(s.TimestampFormat)
 	})
 	app.SetTypingEnabled(s.TypingIndicators)
+	app.SetRightAlignBadges(s.RightAlignBadges)
+	app.SetChannelIndent(s.ChannelIndent)
+	app.SetSidebarStyle(s.SidebarStyle)
 	app.SetSidebarStaleThreshold(s.StaleAfter)
+	app.SetMentionPills(s.MentionPills)
+	app.SetHideDeactivatedUsers(s.HideDeactivatedUsers)
+	app.SetSidebarStartCollapsed(s.StartCollapsed)
+	app.SetSidebarShowUnreadInCollapsed(s.ShowUnreadInCollapsed)
 	app.SetMouseWheelLines(s.MouseWheelLines)
 	app.SetColoredUsernames(s.ColoredUsernames)
+	app.SetCompact(s.Compact)
+	app.SetThreadAvatars(s.ThreadAvatars)
 	app.SetThemeItems(styles.ThemeNames())
 	app.SetThemeOverrides(s.ThemeOverrides)
+	app.SetThemeName(s.Theme)
 	app.SetStayInInsertAfterSend(s.StayInInsertAfterSend)
+	app.SetReplyAvatars(s.ReplyAvatars)
+	app.SetWorkspacePickerVimKeys(s.WorkspacePickerVimKeys)
+	app.SetEnterKeepsFocus(s.EnterKeepsFocus)
+	app.SetClickOpensThread(s.ClickOpensThread)
 }

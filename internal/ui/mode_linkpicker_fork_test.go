@@ -154,3 +154,31 @@ func TestLinkPickerMarks_EscClears(t *testing.T) {
 		t.Errorf("o picker after esc: MultiSelect=%v Marked=%v", app.linkPicker.MultiSelect(), app.linkPicker.Marked())
 	}
 }
+
+// o reads a bare slack:// link's row as the channel it names, as
+// upstream's openLinksOfSelected does (#572), and O leaves it out of
+// the herdr picker: it opens in this slk, never in a herdr tab.
+func TestLinkPicker_SlackSchemeLink(t *testing.T) {
+	app := markPickerApp(t, true)
+	app.channelNames = map[string]string{"C9": "ops"}
+	app.messagepane.SetMessages([]messages.MessageItem{{TS: "1.0",
+		Text: "<slack://channel?team=T1&amp;id=C9> <" + threePermalinks[0] + "> <" + threePermalinks[1] + ">"}})
+
+	pressO(app)
+	items := app.linkPicker.Items()
+	if len(items) != 3 || items[0].Label != "#ops" || !items[0].InApp {
+		t.Fatalf("o picker rows = %+v, want 3 with the slack:// row labeled #ops and badged in-app", items)
+	}
+	app.linkPicker.Close()
+	app.SetMode(ModeNormal)
+
+	app.handleKey(tea.KeyPressMsg{Code: 'O', Text: "O"})
+	for _, it := range app.linkPicker.Items() {
+		if isSlackSchemeLink(it.URL) {
+			t.Errorf("O picker offers %q, which cannot open in a herdr tab", it.URL)
+		}
+	}
+	if n := len(app.linkPicker.Items()); n != 2 {
+		t.Errorf("O picker has %d rows, want the 2 permalinks", n)
+	}
+}

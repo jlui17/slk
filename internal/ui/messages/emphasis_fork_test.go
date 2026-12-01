@@ -127,7 +127,7 @@ func TestEmphasis_RichTextStylesPartOfAWord(t *testing.T) {
 		rt := blockkit.RichTextBlock{Elements: []slack.RichTextElement{
 			&slack.RichTextSection{Type: slack.RTESection, Elements: tc.elements},
 		}}
-		out := RenderSlackMarkdown(blockkit.RichTextToMrkdwn(rt), nil, nil)
+		out := RenderSlackMarkdown(blockkit.RichTextToDrawnMrkdwn(rt), nil, nil)
 		if got := tc.styled(out); got != tc.want {
 			t.Errorf("%s: styled %q, want %q\nraw=%q", tc.name, got, tc.want, out)
 		}
@@ -145,9 +145,9 @@ func boldText(s string) string {
 }
 
 // Edit source reads the rich text through its own converter
-// (RichTextToMarkdown), which writes the composer's markdown and never
-// the zero-width space the mrkdwn converter adds; a partly bold word
-// seeds the composer as written.
+// (RichTextToMrkdwnUser), which writes the composer's Slack mrkdwn and
+// never the zero-width space the mrkdwn converter adds; a partly bold
+// word seeds the composer as written.
 func TestEditSource_PartlyBoldWord(t *testing.T) {
 	msg := MessageItem{Blocks: []blockkit.Block{blockkit.RichTextBlock{Elements: []slack.RichTextElement{
 		&slack.RichTextSection{Type: slack.RTESection, Elements: []slack.RichTextSectionElement{
@@ -155,7 +155,7 @@ func TestEditSource_PartlyBoldWord(t *testing.T) {
 			&slack.RichTextSectionTextElement{Type: slack.RTSEText, Text: "believable"},
 		}},
 	}}}}
-	if got, want := EditSource(msg), "**un**believable"; got != want {
+	if got, want := EditSource(msg), "*un*believable"; got != want {
 		t.Errorf("EditSource = %q, want %q", got, want)
 	}
 }
@@ -182,7 +182,7 @@ func TestEmphasis_RichTextRunHoldingItsMarker(t *testing.T) {
 				&slack.RichTextSectionTextElement{Type: slack.RTSEText, Text: tc.text, Style: &tc.style},
 			}},
 		}}
-		out := RenderSlackMarkdown(blockkit.RichTextToMrkdwn(rt), nil, nil)
+		out := RenderSlackMarkdown(blockkit.RichTextToDrawnMrkdwn(rt), nil, nil)
 		if got := tc.styled(out); got != tc.text {
 			t.Errorf("%q: styled %q, want all of it\nraw=%q", tc.text, got, out)
 		}

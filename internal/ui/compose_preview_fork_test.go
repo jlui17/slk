@@ -49,9 +49,9 @@ func pastedImage(b []byte) core.PendingAttachment {
 	return core.PendingAttachment{Filename: "paste.png", Bytes: b, Mime: "image/png", Size: int64(len(b))}
 }
 
-// previewRows returns the rows withPastePreview put above the plain
+// composePreviewRows returns the rows withPastePreview put above the plain
 // compose view, after checking the plain view is still the suffix.
-func previewRows(t *testing.T, app *App, contentHeight int) []string {
+func composePreviewRows(t *testing.T, app *App, contentHeight int) []string {
 	t.Helper()
 	plain := app.compose.View(pastePreviewTestWidth, true)
 	got := app.withPastePreview(&app.compose, plain, pastePreviewTestWidth, contentHeight)
@@ -68,7 +68,7 @@ func TestPastePreview_HalfBlockRowsAboveCompose(t *testing.T) {
 	app := newPastePreviewApp(t, imgpkg.ProtoHalfBlock)
 	app.compose.AddAttachment(pastedImage(pastePNG(t, 800, 600, color.RGBA{200, 30, 30, 255})))
 
-	rows := previewRows(t, app, pastePreviewTestHeight)
+	rows := composePreviewRows(t, app, pastePreviewTestHeight)
 	if len(rows) == 0 || len(rows) > 8 {
 		t.Fatalf("expected 1..8 preview rows, got %d", len(rows))
 	}
@@ -101,7 +101,7 @@ func TestPastePreview_NothingToPreview_ViewUnchanged(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			app := newPastePreviewApp(t, imgpkg.ProtoHalfBlock)
 			setup(app)
-			if rows := previewRows(t, app, pastePreviewTestHeight); rows != nil {
+			if rows := composePreviewRows(t, app, pastePreviewTestHeight); rows != nil {
 				t.Fatalf("expected the compose view unchanged, got %d preview rows", len(rows))
 			}
 		})
@@ -109,7 +109,7 @@ func TestPastePreview_NothingToPreview_ViewUnchanged(t *testing.T) {
 	t.Run("images off", func(t *testing.T) {
 		app := newPastePreviewApp(t, imgpkg.ProtoOff)
 		app.compose.AddAttachment(pastedImage(pastePNG(t, 80, 80, color.White)))
-		if rows := previewRows(t, app, pastePreviewTestHeight); rows != nil {
+		if rows := composePreviewRows(t, app, pastePreviewTestHeight); rows != nil {
 			t.Fatalf("expected the compose view unchanged, got %d preview rows", len(rows))
 		}
 	})
@@ -119,16 +119,16 @@ func TestPastePreview_GoneOnceTheAttachmentIs(t *testing.T) {
 	app := newPastePreviewApp(t, imgpkg.ProtoHalfBlock)
 	app.compose.AddAttachment(pastedImage(pastePNG(t, 80, 80, color.White)))
 	app.compose.AddAttachment(pastedImage(pastePNG(t, 80, 80, color.Black)))
-	if rows := previewRows(t, app, pastePreviewTestHeight); rows == nil {
+	if rows := composePreviewRows(t, app, pastePreviewTestHeight); rows == nil {
 		t.Fatal("expected preview rows with two pasted images")
 	}
 
 	app.compose.RemoveLastAttachment()
-	if rows := previewRows(t, app, pastePreviewTestHeight); rows == nil {
+	if rows := composePreviewRows(t, app, pastePreviewTestHeight); rows == nil {
 		t.Fatal("expected preview rows with one pasted image left")
 	}
 	app.compose.ClearAttachments()
-	if rows := previewRows(t, app, pastePreviewTestHeight); rows != nil {
+	if rows := composePreviewRows(t, app, pastePreviewTestHeight); rows != nil {
 		t.Fatalf("expected no preview rows after the clear, got %d", len(rows))
 	}
 	if len(app.pastePreviewMemo) != 0 {
@@ -142,7 +142,7 @@ func TestPastePreview_SideBySide_StopsAtWidth(t *testing.T) {
 	// thumbnail, a gap, and not a second.
 	app.compose.AddAttachment(pastedImage(pastePNG(t, 256, 128, color.White)))
 	app.compose.AddAttachment(pastedImage(pastePNG(t, 256, 128, color.Black)))
-	rows := previewRows(t, app, pastePreviewTestHeight)
+	rows := composePreviewRows(t, app, pastePreviewTestHeight)
 	if got := strings.Count(rows[0], "▀"); got != 32 {
 		t.Fatalf("expected one 32-column thumbnail in 60 columns, got %d cells", got)
 	}
@@ -161,7 +161,7 @@ func TestPastePreview_SideBySide_StopsAtWidth(t *testing.T) {
 func TestPastePreview_TinyImageIsNotUpscaled(t *testing.T) {
 	app := newPastePreviewApp(t, imgpkg.ProtoHalfBlock)
 	app.compose.AddAttachment(pastedImage(pastePNG(t, 16, 16, color.White)))
-	rows := previewRows(t, app, pastePreviewTestHeight)
+	rows := composePreviewRows(t, app, pastePreviewTestHeight)
 	if len(rows) != 1 || strings.Count(rows[0], "▀") != 2 {
 		t.Fatalf("a 16x16 image on an 8x16 cell is 2x1 cells, got %d rows: %q", len(rows), rows)
 	}
@@ -173,10 +173,10 @@ func TestPastePreview_ShortPane_FewerRowsThenNone(t *testing.T) {
 	composeHeight := lipgloss.Height(app.compose.View(pastePreviewTestWidth, true))
 
 	roomFor4 := composeHeight + pastePreviewPaneReserve + 4
-	if rows := previewRows(t, app, roomFor4); len(rows) != 4 {
+	if rows := composePreviewRows(t, app, roomFor4); len(rows) != 4 {
 		t.Fatalf("expected 4 preview rows when only 4 are spare, got %d", len(rows))
 	}
-	if rows := previewRows(t, app, roomFor4-3); rows != nil {
+	if rows := composePreviewRows(t, app, roomFor4-3); rows != nil {
 		t.Fatalf("expected no preview when only 1 row is spare, got %d", len(rows))
 	}
 }
@@ -192,7 +192,7 @@ func TestPastePreview_Kitty_SameSizeImagesGetTheirOwnID(t *testing.T) {
 	app.compose.AddAttachment(pastedImage(pastePNG(t, 128, 128, color.RGBA{10, 200, 10, 255})))
 	app.compose.AddAttachment(pastedImage(pastePNG(t, 128, 128, color.RGBA{10, 10, 200, 255})))
 
-	rows := previewRows(t, app, pastePreviewTestHeight)
+	rows := composePreviewRows(t, app, pastePreviewTestHeight)
 	if len(rows) == 0 || !strings.ContainsRune(rows[0], imgpkg.PlaceholderRune) {
 		t.Fatalf("expected kitty placeholder rows, got %q", rows)
 	}
@@ -214,7 +214,7 @@ func TestPastePreview_Kitty_SameSizeImagesGetTheirOwnID(t *testing.T) {
 	}
 
 	uploads.Reset()
-	previewRows(t, app, pastePreviewTestHeight)
+	composePreviewRows(t, app, pastePreviewTestHeight)
 	if uploads.Len() != 0 {
 		t.Fatal("a second frame must not upload again")
 	}
@@ -223,14 +223,14 @@ func TestPastePreview_Kitty_SameSizeImagesGetTheirOwnID(t *testing.T) {
 func TestPastePreview_SecondFrameComesFromTheMemo(t *testing.T) {
 	app := newPastePreviewApp(t, imgpkg.ProtoHalfBlock)
 	app.compose.AddAttachment(pastedImage(pastePNG(t, 80, 80, color.White)))
-	previewRows(t, app, pastePreviewTestHeight)
+	composePreviewRows(t, app, pastePreviewTestHeight)
 	if len(app.pastePreviewMemo) != 1 {
 		t.Fatalf("expected one memo entry, got %d", len(app.pastePreviewMemo))
 	}
 	for k := range app.pastePreviewMemo {
 		app.pastePreviewMemo[k] = pasteThumb{cols: 4, lines: []string{"MEMO"}}
 	}
-	rows := previewRows(t, app, pastePreviewTestHeight)
+	rows := composePreviewRows(t, app, pastePreviewTestHeight)
 	if len(rows) != 1 || !strings.Contains(rows[0], "MEMO") {
 		t.Fatalf("the second frame must reuse the memo, not decode again; got %q", rows)
 	}

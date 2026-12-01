@@ -77,19 +77,32 @@ func orRerendered(before, after []entrylist.Entry) []string {
 func assertMatchesFullRebuild(t *testing.T, m *Model) {
 	t.Helper()
 	got := m.View(orH, orW)
-	gotEntries := slices.Clone(m.list.Entries())
+	gotEntries := builtEntries(m)
 	gotSelected := allReplySelectedRows(m)
 	m.InvalidateCache()
 	want := m.View(orH, orW)
 	if got != want {
 		t.Errorf("frame differs from a full rebuild\n got: %q\nwant: %q", got, want)
 	}
-	if !reflect.DeepEqual(gotEntries, m.list.Entries()) {
+	if !reflect.DeepEqual(gotEntries, builtEntries(m)) {
 		t.Error("entries differ from a full rebuild")
 	}
 	if !reflect.DeepEqual(gotSelected, allReplySelectedRows(m)) {
 		t.Error("selected rows differ from a full rebuild")
 	}
+}
+
+// builtEntries is a copy of m's entries as a build leaves them: without
+// the selected rows the cursor's reply keeps once drawn (selectedLines
+// memoises them in Entry.Selected), which allReplySelectedRows compares.
+func builtEntries(m *Model) []entrylist.Entry {
+	out := slices.Clone(m.list.Entries())
+	for i := range out {
+		if out[i].Selectable {
+			out[i].Selected = nil
+		}
+	}
+	return out
 }
 
 // allReplySelectedRows returns the rows each reply of m draws as the
@@ -122,12 +135,80 @@ func TestThread_TargetedInvalidationMatchesFullRebuild(t *testing.T) {
 			m.SetThread(parent, replies, "C1", parent.TS)
 		}
 	}
+	// A huddle Slackbot announced: U5 started it, U6 joined.
+	huddle := messages.MessageItem{
+		TS: parent.TS, UserID: "USLACKBOT", UserName: "Slackbot", Timestamp: "10:00 AM",
+		Subtype: "huddle_thread", Text: "A huddle started",
+		HuddleRoom: &messages.HuddleRoom{CreatedBy: "U5", Participants: []string{"U5", "U6"}, DateStart: 1700000000},
+	}
+	huddleThread := func(replies []messages.MessageItem) func(m *Model) {
+		return func(m *Model) { m.SetThread(huddle, slices.Clone(replies), "C1", huddle.TS) }
+	}
+	firstReply := messages.MessageItem{TS: "1700000010.000100", UserID: "U2", UserName: "bob", Text: "new", Timestamp: "10:40 AM"}
 	cases := []struct {
 		name     string
 		setup    func(m *Model) // before the first View
 		event    func(m *Model)
 		rendered []string // parent and replies rendered again by the event's View
 	}{
+		{
+			name:     "a huddle starter's name",
+			setup:    huddleThread(base),
+			event:    func(m *Model) { m.PatchUserName("U5", "eve") },
+			rendered: []string{parent.TS},
+		},
+		{
+			name: "a huddle participant's name",
+			setup: func(m *Model) {
+				huddleThread(base)(m)
+				m.PatchUserName("U5", "eve")
+			},
+			event:    func(m *Model) { m.PatchUserName("U6", "finn") },
+			rendered: []string{parent.TS},
+		},
+		{
+			name: "a huddle starter's status",
+			setup: func(m *Model) {
+				huddleThread(base)(m)
+				m.PatchUserName("U5", "eve")
+			},
+			event:    func(m *Model) { m.PatchUserStatus("U5", peerstatus.Status{Emoji: ":calendar:"}) },
+			rendered: []string{parent.TS},
+		},
+		{
+			name: "a huddle's first reply arrives with the cursor highlight hidden",
+			setup: func(m *Model) {
+				huddleThread(nil)(m)
+				m.PatchUserName("U5", "eve")
+				m.SetCursorHighlight(false)
+			},
+			event:    func(m *Model) { m.AddReply(firstReply) },
+			rendered: []string{parent.TS, firstReply.TS},
+		},
+		{
+			name: "a huddle's first reply arrives",
+			setup: func(m *Model) {
+				huddleThread(nil)(m)
+				m.PatchUserName("U5", "eve")
+			},
+			event:    func(m *Model) { m.AddReply(firstReply) },
+			rendered: []string{parent.TS, firstReply.TS},
+		},
+		// The parent's memo key holds the highlight, so it draws again
+		// even when the cursor is on a reply.
+		{name: "the cursor highlight hides", event: func(m *Model) { m.SetCursorHighlight(false) }, rendered: []string{parent.TS}},
+		{
+			name:     "the cursor highlight hides on the parent",
+			setup:    func(m *Model) { m.GoToTop() },
+			event:    func(m *Model) { m.SetCursorHighlight(false) },
+			rendered: []string{parent.TS},
+		},
+		{
+			name:     "the cursor highlight comes back",
+			setup:    func(m *Model) { m.SetCursorHighlight(false) },
+			event:    func(m *Model) { m.SetCursorHighlight(true) },
+			rendered: []string{parent.TS},
+		},
 		{name: "the parent author's name", event: func(m *Model) { m.PatchUserName("U1", "alicia") }, rendered: []string{parent.TS}},
 		{name: "a reply author's name", event: func(m *Model) { m.PatchUserName("U3", "cara") }, rendered: []string{ts[1], ts[3]}},
 		{name: "a name mentioned in text", event: func(m *Model) { m.PatchUserName("U7", "gus") }, rendered: []string{ts[1]}},

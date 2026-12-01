@@ -210,3 +210,39 @@ func TestDispatchViewUpdated(t *testing.T) {
 		t.Fatalf("got %+v, want one updated view", handler.views)
 	}
 }
+
+// TestDispatchViewUpdated_NoInlineView is upstream's test of the same
+// name on the fork's OnView path: a view_updated with "view":null
+// reaches the handler with its view ID and no view, for it to fetch.
+func TestDispatchViewUpdated_NoInlineView(t *testing.T) {
+	handler := &viewRecorder{}
+	dispatchWebSocketEvent([]byte(`{"type":"view_updated","view_id":"V2","view":null}`), handler)
+	want := []ViewEvent{{Updated: true, ViewID: "V2"}}
+	if !reflect.DeepEqual(handler.views, want) {
+		t.Fatalf("views = %+v, want %+v", handler.views, want)
+	}
+}
+
+// A view event naming neither a view nor an ID has nothing to show or
+// fetch.
+func TestDispatchViewUpdated_NoViewAndNoID(t *testing.T) {
+	handler := &viewRecorder{}
+	dispatchWebSocketEvent([]byte(`{"type":"view_updated","view":null}`), handler)
+	if len(handler.views) != 0 {
+		t.Fatalf("views = %+v, want none", handler.views)
+	}
+}
+
+func TestGetViewRaw_ReturnsTheViewObject(t *testing.T) {
+	c, method, form := appActionsServer(t, `{"ok":true,"view":{"id":"V2","type":"modal"}}`)
+	got, err := c.GetViewRaw(context.Background(), "V2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *method != "/api/views.get" || form.Get("view_id") != "V2" {
+		t.Errorf("called %s with view_id %q, want views.get with V2", *method, form.Get("view_id"))
+	}
+	if string(got) != `{"id":"V2","type":"modal"}` {
+		t.Errorf("got %s, want the view object", got)
+	}
+}

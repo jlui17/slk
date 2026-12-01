@@ -95,7 +95,7 @@ func TestBlockquote_BorderedRichTextListsWearTheBar(t *testing.T) {
 	if err := json.Unmarshal(data, &payload); err != nil {
 		t.Fatal(err)
 	}
-	md := blockkit.RichTextToMrkdwn(blockkit.Parse(payload.Blocks)[0].(blockkit.RichTextBlock))
+	md := blockkit.RichTextToDrawnMrkdwn(blockkit.Parse(payload.Blocks)[0].(blockkit.RichTextBlock))
 	m := New(nil, "general")
 	out := BlockkitContextFork(MessageItem{TS: "1.0"}, m.renderContext(), nil).RenderTextForWidth(md, nil, 60)
 	rows := strippedRows(out)
@@ -316,7 +316,7 @@ func TestListItem_RichTextListWrapsUnderMarker(t *testing.T) {
 			}},
 		},
 	}
-	md := blockkit.RichTextToMrkdwn(blockkit.RichTextBlock{Elements: []slack.RichTextElement{list}})
+	md := blockkit.RichTextToDrawnMrkdwn(blockkit.RichTextBlock{Elements: []slack.RichTextElement{list}})
 	m := New(nil, "general")
 	out := BlockkitContextFork(MessageItem{TS: "1.0"}, m.renderContext(), nil).RenderTextForWidth(md, nil, 30)
 	requireHangingIndent(t, "rich_text list", strippedRows(out), "  a. ", "     ", 30)
@@ -467,6 +467,28 @@ func TestBlockquote_TailStaysMutedAfterSpan(t *testing.T) {
 	tail, _, _ = strings.Cut(tail, "after")
 	if !strings.Contains(tail, muted) || strings.LastIndex(tail, muted) < strings.LastIndex(tail, primary) {
 		t.Errorf("quote text after a span is not muted; escapes before %q: %q", "after", tail)
+	}
+}
+
+// A quote Slack sent escaped ("&gt; ") stays muted after an inline code
+// span, as a "> " quote does after a bold one.
+func TestBlockquote_EscapedQuoteTailStaysMutedAfterCodeSpan(t *testing.T) {
+	withDarkTheme(t)
+	muted, primary := fgANSIFor(blockquoteStyle().GetForeground()), FgANSI()
+	if muted == primary || muted == "" {
+		t.Fatalf("theme must distinguish muted %q from primary %q", muted, primary)
+	}
+	out := RenderSlackMarkdown("&gt; a `code` tail", nil, nil)
+	if !strings.HasPrefix(ansi.Strip(out), quoteBar) {
+		t.Fatalf("an escaped quote is not drawn as a quote: %q", ansi.Strip(out))
+	}
+	_, tail, ok := strings.Cut(out, "code")
+	if !ok {
+		t.Fatalf("no code span in %q", out)
+	}
+	tail, _, _ = strings.Cut(tail, "tail")
+	if !strings.Contains(tail, muted) || strings.LastIndex(tail, muted) < strings.LastIndex(tail, primary) {
+		t.Errorf("quote text after a code span is not muted; escapes before %q: %q", "tail", tail)
 	}
 }
 

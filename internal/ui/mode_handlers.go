@@ -69,6 +69,12 @@ var modeHandlers = map[Mode]modeHandler{
 	ModeUserProfile:          handleUserProfileMode,
 	ModeMarks:                handleMarksMode,
 	ModePinsBookmarks:        handlePinsBookmarksMode, // fork: mode_pinsbookmarks.go
+	ModeDrafts:               handleDraftsMode,
+	ModeSuppressed:           handleSuppressedMode,
+	ModeOpenSlackLink:        handleOpenSlackLinkMode,
+	ModeStatusDialog:         handleStatusDialogMode,
+	ModeAppView:              handleAppViewMode,
+	ModeSidebarFilter:        handleSidebarFilterMode,
 }
 
 // normalizeFinderKey maps a tea.KeyMsg to the plain-string form the

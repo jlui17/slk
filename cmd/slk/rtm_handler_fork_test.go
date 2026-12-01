@@ -1,10 +1,13 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/slack-go/slack"
 
@@ -219,5 +222,42 @@ func TestOnMessage_MentionCountsEachMessageOnce(t *testing.T) {
 	deliver(panes, second)
 	if got := mentionCount(t, db, dm); got != 1 {
 		t.Fatalf("after the next DM message: mention_count = %d, want 1", got)
+	}
+}
+
+// A view_updated with no view is fetched on the workspace's event
+// goroutine. A views.get that never answers must cost one
+// eventFetchTimeout: OnView returns, the open form is left as it is,
+// and the next event is handled.
+func TestOnView_HungFetchDoesNotStallTheEventLoop(t *testing.T) {
+	setEventFetchTimeout(t, 200*time.Millisecond)
+	release := make(chan struct{})
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+
+	sender := &captureSender{}
+	h := &rtmEventHandler{program: sender, workspaceID: "T1", fetchView: newTestClient(t, srv).GetViewRaw}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.OnView(slackclient.ViewEvent{Updated: true, ViewID: "V2"})
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("OnView still blocked 5s in, on a fetch capped at %s", eventFetchTimeout)
+	}
+	if len(sender.sent) != 0 {
+		t.Errorf("sent %#v for a fetch that failed, want nothing", sender.sent)
+	}
+	h.OnView(slackclient.ViewEvent{ClientToken: "web-1", View: []byte(`{"id":"V1"}`)})
+	if len(sender.sent) != 1 {
+		t.Errorf("the next view event sent %d messages, want 1", len(sender.sent))
 	}
 }

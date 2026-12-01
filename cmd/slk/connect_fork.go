@@ -34,9 +34,11 @@ type bootChains struct {
 func runBootChains(ctx context.Context, client *slackclient.Client, deps bootstrap.Deps, useSlackSections bool) bootChains {
 	var b bootChains
 	var wg sync.WaitGroup
+	resReady := make(chan struct{})
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
+		defer close(resReady)
 		b.res, b.err = bootstrap.Run(ctx, boundBootstrapDeps(deps, bootCallTimeout))
 	}()
 	go func() {
@@ -50,9 +52,36 @@ func runBootChains(ctx context.Context, client *slackclient.Client, deps bootstr
 			b.sectionStore = service.NewSectionStore()
 			sctx, scancel := bootCtx(ctx)
 			defer scancel()
-			b.sectionStoreErr = b.sectionStore.Bootstrap(sctx, client)
+			b.sectionStoreErr = b.sectionStore.Bootstrap(sctx, bootStarredClient{Client: client, boot: ctx, ready: resReady, chains: &b})
 		}()
 	}
 	wg.Wait()
 	return b
+}
+
+// bootStarredClient is upstream's bootSectionsClient for the overlapped
+// boot: the section store's starred IDs come from bootstrap.Run's
+// client.userBoot, which is still running when channelSections.list
+// goes out, so GetStarredConversations waits for it rather than asking
+// for a second userBoot. It waits under boot, the boot's own ctx, not
+// the ctx the section store passes: that one is bootCallTimeout for the
+// store's whole bootstrap, while bootstrap.Run is bounded per call and
+// can take longer in all, and runBootChains waits for it either way.
+type bootStarredClient struct {
+	*slackclient.Client
+	boot   context.Context
+	ready  <-chan struct{}
+	chains *bootChains
+}
+
+func (c bootStarredClient) GetStarredConversations(context.Context) ([]string, error) {
+	select {
+	case <-c.ready:
+	case <-c.boot.Done():
+		return nil, c.boot.Err()
+	}
+	if c.chains.err != nil {
+		return nil, c.chains.err
+	}
+	return c.chains.res.Starred, nil
 }

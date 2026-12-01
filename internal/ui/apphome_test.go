@@ -17,6 +17,7 @@ import (
 	"github.com/gammons/slk/internal/ui/apphome"
 	"github.com/gammons/slk/internal/ui/appshortcuts"
 	"github.com/gammons/slk/internal/ui/messages"
+	"github.com/gammons/slk/internal/ui/workspace"
 )
 
 type fakeAppHomeService struct {
@@ -84,10 +85,10 @@ func appHomeApp(t *testing.T) (*App, *fakeAppHomeService, *[]string) {
 }
 
 func selectColony(a *App) []string {
-	return send(a, ChannelSelectedMsg{ID: "D1", Name: "Colony", Type: "app"})
+	return sendAll(a, ChannelSelectedMsg{ID: "D1", Name: "Colony", Type: "app"})
 }
 
-func homeKey(a *App, k string) []string { return send(a, shortcutKey(k)) }
+func homeKey(a *App, k string) []string { return sendAll(a, shortcutKey(k)) }
 
 func TestAppHome_AppRowOpensItsHomeTab(t *testing.T) {
 	a, svc, _ := appHomeApp(t)
@@ -115,7 +116,7 @@ func TestAppHome_AppRowOpensItsHomeTab(t *testing.T) {
 	}
 
 	// Another channel closes App Home and its tab row.
-	send(a, ChannelSelectedMsg{ID: "C2", Name: "eng", Type: "channel"})
+	sendAll(a, ChannelSelectedMsg{ID: "C2", Name: "eng", Type: "channel"})
 	if a.view != ViewChannels || a.appHome.channelID != "" || strings.Contains(ansi.Strip(a.View().Content), "m home") {
 		t.Errorf("after leaving: view %v, open %q", a.view, a.appHome.channelID)
 	}
@@ -171,7 +172,7 @@ func TestAppHome_ONonLinkButtonOpensTheNewLinkInAHerdrTab(t *testing.T) {
 
 	newURL := "https://example.slack.com/archives/C0C6ZMJJT1U/p1791999999000001"
 	redraw := strings.Replace(string(colonyHomeView(t)), "https://example.slack.com/archives/C0C6ZMJJT1U/p1791343906925689", newURL, 1)
-	send(a, AppViewMsg{TeamID: "T1", Updated: true, View: []byte(redraw)})
+	sendAll(a, AppViewMsg{TeamID: "T1", Updated: true, View: []byte(redraw)})
 	if len(tabs) != 1 || tabs[0] != "annotation-review "+newURL || len(*opened) != 0 {
 		t.Errorf("tabs %v, browser %v", tabs, *opened)
 	}
@@ -269,7 +270,7 @@ func TestAppHome_EarlierVisitCantEndTheWait(t *testing.T) {
 	}
 	startWait()
 	old := a.appHome.visit
-	send(a, ChannelSelectedMsg{ID: "C2", Name: "eng", Type: "channel"})
+	sendAll(a, ChannelSelectedMsg{ID: "C2", Name: "eng", Type: "channel"})
 	startWait()
 	a.Update(appHomeWaitTimeoutMsg{visit: old, waitID: 1})
 	a.Update(appHomeClickFailedMsg{visit: old, waitID: 1, err: errors.New("boom")})
@@ -347,7 +348,7 @@ func TestAppHome_FirstPublishArrivesOnTheSocket(t *testing.T) {
 	if a.view != ViewAppHome || strings.Contains(out, "Annotations") || !strings.Contains(out, "m messages") || svc.opened != 1 {
 		t.Fatalf("empty Home: view %v, opened %d\n%s", a.view, svc.opened, out)
 	}
-	send(a, AppViewMsg{TeamID: "T1", View: colonyHomeView(t)})
+	sendAll(a, AppViewMsg{TeamID: "T1", View: colonyHomeView(t)})
 	if out := ansi.Strip(a.View().Content); !strings.Contains(out, "Annotations") || !strings.Contains(out, "[ Open review ]") {
 		t.Errorf("published view not shown:\n%s", out)
 	}
@@ -369,19 +370,19 @@ func TestAppHome_ModalFromAHomeClickOpensTheForm(t *testing.T) {
 		t.Fatalf("%d clicks", len(homeSvc.clicks))
 	}
 
-	send(a, capturedViewOpened(t, "web-1699999999999"))
+	sendAll(a, capturedViewOpened(t, "web-1699999999999"))
 	if a.appShortcuts.model.IsVisible() {
 		t.Fatal("a view_opened for no Home click opened a form")
 	}
 
-	send(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 	if a.mode != ModeAppShortcuts || a.appShortcuts.model.Form() == nil {
 		t.Fatalf("mode %v, overlay:\n%s", a.mode, overlayText(a))
 	}
-	typeAppKeys(a, "ok")
-	send(a, shortcutKey("tab"))
-	send(a, shortcutKey("space"))
-	toasts := send(a, shortcutKey("ctrl+s"))
+	typeShortcutKeys(a, "ok")
+	sendAll(a, shortcutKey("tab"))
+	sendAll(a, shortcutKey("space"))
+	toasts := sendAll(a, shortcutKey("ctrl+s"))
 	if len(formSvc.submits) != 1 || formSvc.submits[0][0] != "T1" || formSvc.submits[0][1] != "V00000VIEW1" {
 		t.Fatalf("submits = %v", formSvc.submits)
 	}
@@ -390,7 +391,7 @@ func TestAppHome_ModalFromAHomeClickOpensTheForm(t *testing.T) {
 	}
 
 	// The same token again is no second modal: each click opens one.
-	send(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 	if a.appShortcuts.model.IsVisible() {
 		t.Error("a second view_opened for the same click opened a form")
 	}
@@ -413,18 +414,18 @@ func TestAppHome_ModalFromAHomeClickEscAndNeedsSlack(t *testing.T) {
 	homeKey(a, "j")
 	homeKey(a, "j")
 	homeKey(a, "enter")
-	send(a, capturedViewOpened(t, "web-1700000000000"))
-	send(a, shortcutKey("esc"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, shortcutKey("esc"))
 	if len(formSvc.closes) != 1 || formSvc.closes[0][0] != "T1" || formSvc.closes[0][1] != "V00000VIEW1" || a.mode != ModeNormal {
 		t.Fatalf("closes %v, mode %v", formSvc.closes, a.mode)
 	}
 
 	homeKey(a, "enter")
-	send(a, AppViewMsg{TeamID: "T1", ClientToken: "web-1700000000000", View: []byte(`{"id":"V2","type":"modal","title":{"type":"plain_text","text":"Pick"},"blocks":[{"type":"input","block_id":"d","label":{"type":"plain_text","text":"When"},"element":{"type":"datepicker","action_id":"d"}}]}`)})
+	sendAll(a, AppViewMsg{TeamID: "T1", ClientToken: "web-1700000000000", View: []byte(`{"id":"V2","type":"modal","title":{"type":"plain_text","text":"Pick"},"blocks":[{"type":"input","block_id":"d","label":{"type":"plain_text","text":"When"},"element":{"type":"datepicker","action_id":"d"}}]}`)})
 	if !strings.Contains(overlayText(a), "This form needs Slack") {
 		t.Fatalf("overlay:\n%s", overlayText(a))
 	}
-	send(a, shortcutKey("o"))
+	sendAll(a, shortcutKey("o"))
 	if len(browser) != 1 || browser[0] != "https://app.slack.com/client/T1/D1" {
 		t.Errorf("browser = %v", browser)
 	}
@@ -495,7 +496,7 @@ func TestAppHome_LateModalIsClosedWhenSomethingElseIsOpen(t *testing.T) {
 	homeKey(a, "enter") // two clicks, both web-1700000000000
 
 	a.SetMode(ModeChannelFinder)
-	send(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 	if a.mode != ModeChannelFinder || a.appShortcuts.model.IsVisible() || len(formSvc.closes) != 1 || formSvc.closes[0][1] != "V00000VIEW1" {
 		t.Fatalf("under the finder: mode %v, visible %v, closes %v", a.mode, a.appShortcuts.model.IsVisible(), formSvc.closes)
 	}
@@ -504,7 +505,7 @@ func TestAppHome_LateModalIsClosedWhenSomethingElseIsOpen(t *testing.T) {
 	other := appshortcuts.NewForm(appshortcuts.View{ID: "V00000SHORT"})
 	a.appShortcuts.model.OpenForm(other)
 	a.SetMode(ModeAppShortcuts)
-	send(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 	if a.appShortcuts.model.Form() != other || len(formSvc.closes) != 2 || formSvc.closes[1][1] != "V00000VIEW1" {
 		t.Errorf("over a shortcut's form: form replaced %v, closes %v", a.appShortcuts.model.Form() != other, formSvc.closes)
 	}
@@ -519,7 +520,7 @@ func TestAppHome_ModalAnsweringOEndsTheWait(t *testing.T) {
 	homeKey(a, "j")
 	homeKey(a, "j")
 	homeKey(a, "o")
-	send(a, capturedViewOpened(t, "web-1700000000000"))
+	sendAll(a, capturedViewOpened(t, "web-1700000000000"))
 	if a.appShortcuts.model.Form() == nil {
 		t.Fatal("no form")
 	}
@@ -535,26 +536,66 @@ func TestAppHome_HomeOnlyAppPermalinkHasNoTabRow(t *testing.T) {
 	a, svc, _ := appHomeApp(t)
 	svc.home.MessagesTab = false
 	a.pendingLinkNav = &pendingLinkNav{Location: Location{ChannelID: "D1", MessageTS: "1700000000.000100"}}
-	send(a, ChannelSelectedMsg{ID: "D1", Name: "Colony", Type: "app"})
+	sendAll(a, ChannelSelectedMsg{ID: "D1", Name: "Colony", Type: "app"})
 	out := ansi.Strip(a.View().Content)
 	if a.view != ViewChannels || strings.Contains(out, "Home   Messages") || strings.Contains(out, "m home") {
 		t.Errorf("view %v:\n%s", a.view, out)
 	}
 }
 
-// With the sidebar focused beside the Home tab, i and / do nothing to
-// the DM under it: no compose box, no search over its messages.
+// With the sidebar focused beside the Home tab, i, n and N do nothing to
+// the DM under it: no compose box, no step through a search of its
+// messages. / filters the channel list, as it does with the sidebar
+// focused anywhere, and searches nothing in the DM.
 func TestAppHome_SidebarFocusKeysDontReachTheDM(t *testing.T) {
 	a, _, _ := appHomeApp(t)
 	selectColony(a)
+	a.search = &activeSearch{query: "annotation", matches: []string{"1700000000.000100"}} // left over from the Messages tab
 	homeKey(a, "esc")
 	if a.focusedPanel != PanelSidebar {
 		t.Fatalf("focus = %v", a.focusedPanel)
 	}
+	for _, k := range []string{"i", "n", "N"} {
+		toasts := homeKey(a, k)
+		if a.mode != ModeNormal || a.focusedPanel != PanelSidebar || a.view != ViewAppHome || len(toasts) != 0 || a.search.idx != 0 {
+			t.Errorf("%s: mode %v, focus %v, view %v, toasts %q, search at %d", k, a.mode, a.focusedPanel, a.view, toasts, a.search.idx)
+		}
+	}
+	homeKey(a, "/")
+	if a.mode != ModeSidebarFilter || a.focusedPanel != PanelSidebar || a.view != ViewAppHome {
+		t.Errorf("/: mode %v, focus %v, view %v", a.mode, a.focusedPanel, a.view)
+	}
+}
+
+// h from the sidebar beside the Home tab focuses the workspace rail;
+// from there i, like any key that acts on the hidden DM, does nothing,
+// and / starts no search over the DM's messages.
+func TestAppHome_RailFocusKeysDontReachTheDM(t *testing.T) {
+	a, _, _ := appHomeApp(t)
+	a.SetWorkspaces([]workspace.WorkspaceItem{{ID: "T1", Name: "Example", Initials: "EX"}, {ID: "T2", Name: "Other", Initials: "OT"}})
+	selectColony(a)
+	homeKey(a, "esc")
+	homeKey(a, "h")
+	if a.focusedPanel != PanelWorkspace {
+		t.Fatalf("after h: focus = %v", a.focusedPanel)
+	}
 	for _, k := range []string{"i", "/"} {
 		homeKey(a, k)
-		if a.mode != ModeNormal || a.focusedPanel != PanelSidebar || a.view != ViewAppHome {
+		if a.mode != ModeNormal || a.focusedPanel != PanelWorkspace || a.view != ViewAppHome {
 			t.Errorf("%s: mode %v, focus %v, view %v", k, a.mode, a.focusedPanel, a.view)
+		}
+	}
+}
+
+// ctrl+x (open the selected message in $EDITOR) and I (load its held
+// images) act on a selected message, which the Home tab has none of.
+func TestAppHome_EditorAndLoadImagesDontReachTheDM(t *testing.T) {
+	a, _, _ := appHomeApp(t)
+	selectColony(a)
+	for name, k := range map[string]tea.KeyPressMsg{"ctrl+x": {Code: 'x', Mod: tea.ModCtrl}, "I": shortcutKey("I")} {
+		seq := a.statusbar.ToastSeq()
+		if a.Update(k); a.statusbar.ToastSeq() != seq || a.mode != ModeNormal || a.view != ViewAppHome {
+			t.Errorf("%s: toasted (seq %d to %d), mode %v, view %v", name, seq, a.statusbar.ToastSeq(), a.mode, a.view)
 		}
 	}
 }
@@ -610,7 +651,7 @@ func TestAppHome_ResolvedNameRedrawsTheHome(t *testing.T) {
 	if out := ansi.Strip(a.View().Content); !strings.Contains(out, "Reviewer: @U0000ALICE") {
 		t.Fatalf("before the name resolves:\n%s", out)
 	}
-	send(a, UserResolvedMsg{TeamID: "T1", UserID: "U0000ALICE", DisplayName: "alice"})
+	sendAll(a, UserResolvedMsg{TeamID: "T1", UserID: "U0000ALICE", DisplayName: "alice"})
 	if out := ansi.Strip(a.View().Content); !strings.Contains(out, "Reviewer: @alice") {
 		t.Errorf("after the name resolved:\n%s", out)
 	}

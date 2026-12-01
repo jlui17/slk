@@ -63,6 +63,7 @@ import (
 
 	"github.com/gammons/slk/internal/debuglog"
 	"github.com/gammons/slk/internal/ids"
+	imgpkg "github.com/gammons/slk/internal/image"
 	"github.com/gammons/slk/internal/ui/sidebar"
 )
 
@@ -78,6 +79,16 @@ var reduceChannels reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		cmd = tea.Batch(cmd, a.appHomeChannelSelected(m)) // fork: apphome.go; before the link nav completes, which it reads
 		cmd = tea.Batch(cmd, a.closeOffscreenActionPrompt())
 		cmd = tea.Batch(cmd, a.pinsBookmarksChannelSelected(m, fetchFired)) // fork: pinsbookmarks.go
+		if a.imgProtocol == imgpkg.ProtoSixel && !a.sixelInitialClearScheduled {
+			// Sixel pixels belong to the old conversation. Clear them
+			// after the new frame has settled, or they stay as black
+			// blocks over the new one. Delay so the clear cannot land
+			// after the new images were painted.
+			a.sixelInitialClearScheduled = true
+			cmd = tea.Batch(cmd, tea.Tick(700*time.Millisecond, func(time.Time) tea.Msg {
+				return sixelInitialClearMsg{}
+			}))
+		}
 		if refused {
 			// reduceChannelSelected refused the switch, so a pending
 			// jump to this channel must not complete — not against
@@ -110,7 +121,7 @@ var reduceChannels reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		// it.
 		if m.ChannelID == a.activeChannelID {
 			// A read-only mark from a failed send outlives the probe.
-			a.setComposeDisabled(!m.CanSend || a.readOnlyChannels[m.ChannelID], "probe")
+			a.syncComposeDisabled("probe")
 			if cmd := a.dropInsertIfComposeDisabled(); cmd != nil {
 				return cmd, true
 			}
@@ -176,7 +187,17 @@ var reduceChannels reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		// (completePendingLinkNav selects in a.messagepane), so keep
 		// the legacy active-channel gate.
 		if m.ChannelID == a.activeChannelID {
-			return a.completePendingLinkNav(m.ChannelID, true), true
+			var cmds []tea.Cmd
+			if cmd := a.completePendingLinkNav(m.ChannelID, true); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+			if !a.sixelInitialClearScheduled {
+				a.sixelInitialClearScheduled = true
+				cmds = append(cmds, tea.Tick(700*time.Millisecond, func(time.Time) tea.Msg {
+					return sixelInitialClearMsg{}
+				}))
+			}
+			return tea.Batch(cmds...), true
 		}
 		return nil, true
 
@@ -306,9 +327,54 @@ var reduceChannels reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		}, true
 
 	case ChannelJoinFailedMsg:
-		// Nothing fancy yet -- could surface a status-bar toast
-		// in future.
 		log.Printf("warning: failed to join channel %s: %v", m.Name, m.Err)
+		// A join can be refused (a private channel the user cannot enter,
+		// one deleted since the mention was written). Say so: a click
+		// that ends in silence reads as a broken link.
+		name := m.Name
+		if name == "" {
+			name = m.ID
+		}
+		text := "Could not join #" + name
+		if m.Err != nil {
+			text += ": " + m.Err.Error()
+		}
+		return toastWithClear(a, text, 4*time.Second), true
+
+	case ChannelStarSetMsg:
+		key := m.TeamID + "\x00" + m.ChannelID
+		// A reply that no longer matches the channel's latest request
+		// was superseded by a newer one; its outcome is the newer
+		// request's business. (0 means the reply carries no number.)
+		if m.Seq != 0 && m.Seq != a.starSeqs[key] {
+			return nil, true
+		}
+		// The request ran in a workspace the user has since left: the
+		// sidebar on screen is another workspace's, and its rows are
+		// not this reply's to touch. The bookkeeping still settles, and
+		// the echo has already applied the engine-side state that
+		// workspace's next activation renders.
+		if m.TeamID != "" && m.TeamID != a.activeTeamID {
+			delete(a.starSnapshots, key)
+			return nil, true
+		}
+		if m.Err != nil {
+			// Slack refused: restore the row's pre-request state, not
+			// the opposite of the request (a /star on an already
+			// starred channel that fails must not read as un-starred).
+			// Slack holds no intermediate state, and the engine-side
+			// SectionStore and cache are only written on success, so
+			// the row is all there is to undo.
+			if snap, pending := a.starSnapshots[key]; pending {
+				a.sidebar.SetItemStarState(m.ChannelID, snap.starred, snap.section)
+				delete(a.starSnapshots, key)
+			} else {
+				a.sidebar.SetItemStarred(m.ChannelID, !m.Starred)
+			}
+			a.syncHeaderStar()
+			return toastWithClear(a, "Couldn't set star: "+m.Err.Error(), 3*time.Second), true
+		}
+		delete(a.starSnapshots, key)
 		return nil, true
 
 	case channelSearchDebounceMsg:
@@ -352,12 +418,17 @@ var reduceChannels reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 // the reducer.
 func (a *App) retargetActiveChannel(id, name, chType string) tea.Cmd {
 	a.activeChannelID = id
-	// Sendable unless a failed send marked this channel read-only or an
-	// earlier probe found it unsendable; the probe fired below
-	// overwrites the latter.
-	debuglog.General("compose: channel selected channel=%s chType=%s readOnlyMark=%v unsendable=%v",
-		id, chType, a.readOnlyChannels[id], a.unsendableChannels[id])
-	a.setComposeDisabled(a.readOnlyChannels[id] || a.unsendableChannels[id], "channel_switch")
+	a.sidebar.SetActiveChannelID(id)
+	// The header glyph shows the NEW channel's star; retarget is the
+	// shared path every focus change and channel switch goes through,
+	// so the sync lives here rather than at each call site.
+	a.syncHeaderStar()
+	// Sendable unless a failed send marked this channel read-only, its
+	// DM peer is deactivated or an earlier probe found it unsendable;
+	// the probe fired below overwrites the last.
+	debuglog.General("compose: channel selected channel=%s chType=%s readOnlyMark=%v deactivated=%v unsendable=%v",
+		id, chType, a.readOnlyChannels[id], a.peerDeactivated(id), a.unsendableChannels[id])
+	a.syncComposeDisabled("channel_switch")
 	// A caller may have entered insert mode first (reopening a DM); the
 	// hidden composer must not keep taking keys.
 	dropCmd := a.dropInsertIfComposeDisabled()
@@ -438,8 +509,7 @@ func reduceChannelSelected(a *App, m ChannelSelectedMsg) (tea.Cmd, bool) {
 	a.cancelEdit()
 	// Picking a channel always exits the Threads view.
 	a.view = ViewChannels
-	a.sidebar.SetThreadsActive(false)
-	a.sidebar.SetActivityActive(false)
+	a.sidebar.ClearActiveView()
 	a.lastOpenedChannelID = ""
 	a.lastOpenedThreadTS = ""
 	// Close thread panel when switching channels. A switch made from
@@ -456,7 +526,10 @@ func reduceChannelSelected(a *App, m ChannelSelectedMsg) (tea.Cmd, bool) {
 	// Move focus to the messages pane so the user can immediately
 	// j/k through messages, react, open threads, etc. without first
 	// having to Tab/h-l out of the sidebar after picking a channel.
-	a.focusedPanel = PanelMessages
+	// [sidebar] enter_keeps_focus keeps it in the list instead.
+	if !m.KeepFocus {
+		a.focusedPanel = PanelMessages
+	}
 	// Update local finder ordering immediately so the next Ctrl+T
 	// sees this channel at the top of the recents.
 	now := time.Now().Unix()
@@ -478,10 +551,7 @@ func reduceChannelSelected(a *App, m ChannelSelectedMsg) (tea.Cmd, bool) {
 			ChannelID: ids.ChannelID(m.ID),
 		})
 	}
-	// Tell the sidebar which channel is active so the staleness
-	// filter never hides it out from under the user.
-	a.sidebar.SetActiveChannelID(m.ID)
-	a.messagepane.SetChannel(m.Name, a.presence.dmTopicFor(a, m.ID))
+	a.presence.setChannelHeader(a, a.messagepane, m.Name, m.ID)
 	a.messagepane.SetChannelType(m.Type)
 
 	// Close any open mention picker before switching channels.

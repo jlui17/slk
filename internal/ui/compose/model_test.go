@@ -2,11 +2,14 @@
 package compose
 
 import (
+	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	lipgloss "charm.land/lipgloss/v2"
+	"github.com/gammons/slk/internal/bubbles/channelpicker"
 	"github.com/gammons/slk/internal/config"
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/emoji"
@@ -492,6 +495,38 @@ func TestEmojiTrigger_OpensAfterColonAndTwoChars(t *testing.T) {
 	}
 }
 
+func TestClickEmojiRowInserts(t *testing.T) {
+	m := New("general")
+	m.SetEmojiEntries(sampleEmojiEntries())
+	_ = m.Focus()
+	m = typeChars(t, m, ":ro")
+	if !m.IsEmojiActive() || m.EmojiPopupRows() == 0 {
+		t.Fatal("precondition: emoji popup open")
+	}
+	if !m.ClickEmojiRow(0) {
+		t.Fatal("ClickEmojiRow(0) = false")
+	}
+	if got := m.Value(); !strings.Contains(got, ":rock: ") {
+		t.Errorf("value = %q, want the clicked :rock:", got)
+	}
+	if m.IsEmojiActive() {
+		t.Error("picker stayed open after a click")
+	}
+}
+
+func TestScrollEmojiPopupMovesHighlight(t *testing.T) {
+	m := New("general")
+	m.SetEmojiEntries(sampleEmojiEntries())
+	_ = m.Focus()
+	m = typeChars(t, m, ":ro")
+	if !m.ScrollEmojiPopup(false) {
+		t.Fatal("ScrollEmojiPopup(false) = false")
+	}
+	if got := m.emojiPicker.Selected(); got != 1 {
+		t.Errorf("selected = %d, want 1 after one wheel notch", got)
+	}
+}
+
 func TestEmojiTrigger_RequiresWordBoundary(t *testing.T) {
 	m := New("general")
 	m.SetEmojiEntries(sampleEmojiEntries())
@@ -969,22 +1004,58 @@ func composeInsertBgRGB(t *testing.T) (uint8, uint8, uint8) {
 	return uint8(r >> 8), uint8(g >> 8), uint8(b >> 8)
 }
 
-// TestView_FocusedRendersComposeInsertBackground asserts that when
-// the compose box is focused, its rendered output contains the
-// ComposeInsertBG tint as an ANSI background code. Guards against
-// regressions where ComposeInsert loses its Background() call.
-func TestView_FocusedRendersComposeInsertBackground(t *testing.T) {
+// TestView_FocusedFillsTextAreaWithInsertBackground: insert mode paints
+// the text area with the selected-message shadow, not the green
+// ComposeInsertBG mix.
+func TestView_FocusedFillsTextAreaWithInsertBackground(t *testing.T) {
 	styles.Apply("dark", config.Theme{})
 	t.Cleanup(func() { styles.Apply("dark", config.Theme{}) })
 
 	m := New("general")
+	m.SetValue("hello")
 	out := m.View(60, true /* focused */)
 
-	r, g, b := composeInsertBgRGB(t)
-	expected := fmtRGBBg(r, g, b)
-	if !strings.Contains(out, expected) {
-		t.Fatalf("focused compose output missing tint bg %q\nraw=%q",
-			expected, out)
+	r, g, b, _ := styles.InsertFill().RGBA()
+	tint := fmtRGBBg(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	if !strings.Contains(out, tint) {
+		t.Fatalf("focused compose output missing selection tint %q\nraw=%q", tint, out)
+	}
+	gr, gg, gb := composeInsertBgRGB(t)
+	green := fmtRGBBg(gr, gg, gb)
+	if green != tint && strings.Contains(out, green) {
+		t.Fatalf("focused compose still uses the green insert tint %s", green)
+	}
+	sr, sg, sb, _ := styles.SurfaceDark.RGBA()
+	dark := fmtRGBBg(uint8(sr>>8), uint8(sg>>8), uint8(sb>>8))
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.Contains(line, "hello") {
+			continue
+		}
+		if strings.Contains(line, dark) {
+			t.Fatalf("typed text sits on the unfocused fill %s\n%q", dark, line)
+		}
+	}
+}
+
+// TestView_FocusedHonorsComposeInsertBGOverride: a theme that sets
+// colors.compose_insert_bg still paints that color. The gray default
+// is only for themes that leave it unset.
+func TestView_FocusedHonorsComposeInsertBGOverride(t *testing.T) {
+	styles.RegisterCustomTheme("compose-insert-override", styles.ThemeColors{
+		Primary: "#001122", Accent: "#334455", Warning: "#556677",
+		Error: "#778899", Background: "#1A1A2E", Surface: "#16162B",
+		SurfaceDark: "#0F0F23", Text: "#FFFFFF", TextMuted: "#888888",
+		Border:          "#222222",
+		ComposeInsertBG: "#ABCDEF",
+	})
+	styles.Apply("compose-insert-override", config.Theme{})
+	t.Cleanup(func() { styles.Apply("dark", config.Theme{}) })
+
+	m := New("general")
+	m.SetValue("hello")
+	out := m.View(60, true)
+	if !strings.Contains(out, "48;2;171;205;239") {
+		t.Fatalf("explicit compose_insert_bg #ABCDEF missing from focused box\n%q", out)
 	}
 }
 
@@ -1003,6 +1074,61 @@ func TestView_UnfocusedDoesNotUseComposeInsertBackground(t *testing.T) {
 	if strings.Contains(out, expected) {
 		t.Fatalf("unfocused compose output unexpectedly contains tint bg %q\nraw=%q",
 			expected, out)
+	}
+}
+
+// sgrChannel is the 38;2 / 48;2 fragment lipgloss emits for c.
+func sgrChannel(ground string, c color.Color) string {
+	r, g, b, _ := c.RGBA()
+	return ground + ";2;" + itoaU8(uint8(r>>8)) + ";" + itoaU8(uint8(g>>8)) + ";" + itoaU8(uint8(b>>8))
+}
+
+// borderHead is the rendered line through its left-border ▌, SGR included.
+func borderHead(line string) string {
+	i := strings.Index(line, "▌")
+	if i < 0 {
+		return ""
+	}
+	return line[:i+len("▌")]
+}
+
+// TestComposeInsertHighlightsTheWholeBox: insert mode turns the left ▌
+// Accent and fills the text area with the selected-message shadow.
+func TestComposeInsertHighlightsTheWholeBox(t *testing.T) {
+	styles.Apply("dark", config.Theme{})
+	t.Cleanup(func() { styles.Apply("dark", config.Theme{}) })
+
+	m := New("general")
+	m.SetValue("hello")
+	focused := m.View(40, true)
+	unfocused := m.View(40, false)
+
+	fLines := strings.Split(focused, "\n")
+	uLines := strings.Split(unfocused, "\n")
+	if len(fLines) != len(uLines) {
+		t.Fatalf("focused box is %d lines, unfocused is %d", len(fLines), len(uLines))
+	}
+	accent := sgrChannel("38", styles.Accent)
+	border := sgrChannel("38", styles.Border)
+	fill := sgrChannel("48", styles.SurfaceDark)
+	tint := sgrChannel("48", styles.InsertFill())
+	for i := range fLines {
+		fh, uh := borderHead(fLines[i]), borderHead(uLines[i])
+		if fh == "" || uh == "" {
+			t.Fatalf("line %d lost its ▌\nfocused: %q\nunfocused: %q", i, fLines[i], uLines[i])
+		}
+		if !strings.Contains(fh, accent) || !strings.Contains(fh, tint) {
+			t.Fatalf("line %d focused ▌ = %q, want accent %s on tint %s", i, fh, accent, tint)
+		}
+		if !strings.Contains(uh, border) || strings.Contains(uh, accent) || !strings.Contains(uh, fill) {
+			t.Fatalf("line %d unfocused ▌ = %q, want border %s on %s", i, uh, border, fill)
+		}
+	}
+	if !strings.Contains(focused, tint) {
+		t.Fatalf("focused compose text area missing tint %s", tint)
+	}
+	if strings.Contains(unfocused, tint) {
+		t.Fatalf("unfocused compose paints the insert tint %s", tint)
 	}
 }
 
@@ -1284,5 +1410,101 @@ func TestBroadcastHintWrapping(t *testing.T) {
 		if w != wantWidth {
 			t.Errorf("unfocused line %d visual width = %d, want %d", i, w, wantWidth)
 		}
+	}
+}
+
+// TestRefreshStylesBumpsVersion: a restyle changes what View renders,
+// so it must bump the render version like every other such mutation
+// (#192).
+func TestRefreshStylesBumpsVersion(t *testing.T) {
+	m := New("general")
+	v := m.Version()
+	m.RefreshStyles()
+	if m.Version() == v {
+		t.Errorf("Version() = %d after RefreshStyles, want it bumped", m.Version())
+	}
+}
+
+// A deactivated user is not suggested, but "@Name" typed by hand still
+// becomes a mention on send, as it did before the user was hidden.
+func TestDeactivatedUserIsNotSuggestedButStillTranslated(t *testing.T) {
+	m := New("general")
+	m.SetUsers([]mentionpicker.User{
+		{ID: "U1234", DisplayName: "Alice"},
+		{ID: "U9999", DisplayName: "Gone", Deactivated: true},
+	})
+	for _, u := range m.MentionUsers() {
+		if u.ID == "U9999" {
+			t.Errorf("deactivated user offered as a mention suggestion")
+		}
+	}
+	if got, want := m.TranslateMentionsForSend("ping @Gone"), "ping <@U9999>"; got != want {
+		t.Errorf("TranslateMentionsForSend = %q, want %q", got, want)
+	}
+}
+
+func TestComposeCursorUsesThemeText(t *testing.T) {
+	styles.Apply("light", config.Theme{})
+	defer styles.Apply("dark", config.Theme{})
+	m := New("general")
+	if got := m.input.Styles().Cursor.Color; got != styles.TextPrimary {
+		t.Fatalf("cursor colour = %v, want the theme text colour %v", got, styles.TextPrimary)
+	}
+	styles.Apply("dark", config.Theme{})
+	m.RefreshStyles()
+	if got := m.input.Styles().Cursor.Color; got != styles.TextPrimary {
+		t.Fatalf("after a theme switch cursor colour = %v, want %v", got, styles.TextPrimary)
+	}
+}
+
+// Every setter that feeds translation must reach the next send: the
+// mention list is cached, so this is the guard on its invalidation.
+func TestTranslateSeesMentionDataChanges(t *testing.T) {
+	m := New("general")
+	const draft = "hi @bob #ops @team"
+	if got := m.TranslateMentionsForSend(draft); got != draft {
+		t.Fatalf("no mention data: got %q, want it unchanged", got)
+	}
+	m.SetUsers([]mentionpicker.User{{ID: "U2", DisplayName: "bob"}})
+	if got, want := m.TranslateMentionsForSend(draft), "hi <@U2> #ops @team"; got != want {
+		t.Fatalf("after SetUsers: got %q, want %q", got, want)
+	}
+	m.SetChannels([]channelpicker.Channel{{ID: "C9", Name: "ops"}})
+	if got, want := m.TranslateMentionsForSend(draft), "hi <@U2> <#C9|ops> @team"; got != want {
+		t.Fatalf("after SetChannels: got %q, want %q", got, want)
+	}
+	m.SetUserGroups(map[string]string{"S1": "team"})
+	if got, want := m.TranslateMentionsForSend(draft), "hi <@U2> <#C9|ops> <!subteam^S1|@team>"; got != want {
+		t.Fatalf("after SetUserGroups: got %q, want %q", got, want)
+	}
+	m.SetUsers(nil)
+	if got, want := m.TranslateMentionsForSend(draft), "hi @bob <#C9|ops> <!subteam^S1|@team>"; got != want {
+		t.Fatalf("after SetUsers(nil): got %q, want %q", got, want)
+	}
+}
+
+func TestSendMentionsBuiltOncePerChange(t *testing.T) {
+	m := New("general")
+	m.SetUsers([]mentionpicker.User{{ID: "U2", DisplayName: "bob"}})
+	a, b := m.sendMentions(), m.sendMentions()
+	if &a[0] != &b[0] {
+		t.Fatal("sendMentions rebuilt the list with no change in mention data")
+	}
+	m.SetUsers([]mentionpicker.User{{ID: "U3", DisplayName: "carol"}})
+	if c := m.sendMentions(); &c[0] == &a[0] {
+		t.Fatal("sendMentions kept the old list after SetUsers")
+	}
+}
+
+func BenchmarkTranslateMentionsForSend(b *testing.B) {
+	m := New("general")
+	users := make([]mentionpicker.User, 20000)
+	for i := range users {
+		users[i] = mentionpicker.User{ID: fmt.Sprintf("U%05d", i), DisplayName: fmt.Sprintf("person.%d", i)}
+	}
+	m.SetUsers(users)
+	draft := strings.Repeat("- ship **v0.28** on Tuesday with @person.42 and [the notes](https://example.com/x)\n", 25)
+	for b.Loop() {
+		m.TranslateMentionsForSend(draft)
 	}
 }

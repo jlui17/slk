@@ -45,7 +45,7 @@ func (a *App) setWorkspaceDomain() {
 // panes.
 func (a *App) routeProfileLink(rawURL string, inHerdr HerdrTarget) (tea.Cmd, bool) {
 	sub, userID, ok := slackurl.ParseProfile(rawURL)
-	if !ok || inHerdr != HerdrNone || sub != a.activeWorkspaceDomain() {
+	if !ok || inHerdr != HerdrNone || !a.isActiveWorkspaceSubdomain(sub) {
 		return nil, false
 	}
 	return a.openProfileCard(userID), true

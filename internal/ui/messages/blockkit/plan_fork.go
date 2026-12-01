@@ -86,7 +86,7 @@ func appendTask(out *RenderResult, t TaskCardBlock, ctx Context, width int, lead
 	bodyW := max(width-taskIndent, 1)
 	rows := mutedRows(wrapLiteral(t.Title, ctx, bodyW))
 	for _, rt := range []RichTextBlock{t.Details, t.Output} {
-		if mrkdwn := RichTextToMrkdwn(rt); mrkdwn != "" {
+		if mrkdwn := RichTextToDrawnMrkdwn(rt); mrkdwn != "" {
 			for _, l := range renderTextLines(mrkdwn, ctx, bodyW) {
 				rows = append(rows, styles.MessageText.Render(l))
 			}

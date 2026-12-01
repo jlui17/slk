@@ -9,22 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gammons/slk/internal/core"
 	"github.com/slack-go/slack"
 )
-
-// The upload stubs only satisfy SlackAPI: upload_fork_test.go exercises
-// UploadFileUnshared and ShareFiles against slacktest, through slack-go.
-func (m *mockSlackAPI) GetUploadURLExternalContext(ctx context.Context, params slack.GetUploadURLExternalParameters) (*slack.GetUploadURLExternalResponse, error) {
-	return &slack.GetUploadURLExternalResponse{}, nil
-}
-
-func (m *mockSlackAPI) UploadToURL(ctx context.Context, params slack.UploadToURLParameters) error {
-	return nil
-}
-
-func (m *mockSlackAPI) CompleteUploadExternalContext(ctx context.Context, params slack.CompleteUploadExternalParameters) (*slack.CompleteUploadExternalResponse, error) {
-	return &slack.CompleteUploadExternalResponse{}, nil
-}
 
 func TestGetReplyAt(t *testing.T) {
 	mock := &mockSlackAPI{
@@ -69,6 +56,14 @@ func TestGetReplyAt_MissingTS(t *testing.T) {
 	if m != nil {
 		t.Fatalf("m = %+v, want nil for a ts not in the thread", m)
 	}
+}
+
+func (m *mockSlackAPI) GetConversationHistoryContext(_ context.Context, params *slack.GetConversationHistoryParameters) (*slack.GetConversationHistoryResponse, error) {
+	return m.GetConversationHistory(params)
+}
+
+func (m *mockSlackAPI) GetConversationRepliesContext(_ context.Context, params *slack.GetConversationRepliesParameters) ([]slack.Message, bool, string, error) {
+	return m.GetConversationReplies(params)
 }
 
 // blockingConvAPI never answers until the caller's ctx dies, standing
@@ -144,16 +139,16 @@ func TestGetUnreadCounts_HonorsContext(t *testing.T) {
 	}
 }
 
-// stars.list puts a starred private channel's or group DM's id under
-// "group": it is returned with the channel and DM stars, in order.
+// A starred private channel or group DM sits in Starred with the channel
+// and DM stars, in Slack's order, as in the Slack app. Stars now come from
+// client.userBoot's starred list, which holds every kind of conversation.
 func TestGetStarredChannels_ReadsGroupStars(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"ok":true,"items":[
-			{"type":"channel","channel":"C1"},
-			{"type":"group","group":"G1"},
-			{"type":"im","channel":"D1"},
-			{"type":"file","file":{"id":"F1"}}
-		]}`))
+		if r.URL.Path != "/api/client.userBoot" {
+			_, _ = w.Write([]byte(`{"ok":false,"error":"unknown_method"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"starred":["C1","G1","D1"]}`))
 	}))
 	defer srv.Close()
 	c := &Client{token: "xoxc-test", cookie: "d", apiBaseURL: srv.URL + "/api/"}
@@ -164,5 +159,85 @@ func TestGetStarredChannels_ReadsGroupStars(t *testing.T) {
 	}
 	if want := []string{"C1", "G1", "D1"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// GetReplyAt and GetViewRaw run on a workspace's WebSocket event
+// goroutine (the followed-thread lookup, a view_updated with no view),
+// and the API client has no timeout of its own: each must give up when
+// its ctx does, or a server that never answers stalls every later event
+// of the workspace. GetMessageAt (the link preview) and PinCount take a
+// ctx with a deadline too, which must bound them the same way.
+func TestSingleMessageAndViewReads_HonorContext(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() {
+		close(release)
+		srv.Close()
+	})
+	c := &Client{
+		api:        slack.New("xoxc-test", slack.OptionAPIURL(srv.URL+"/api/")),
+		token:      "xoxc-test",
+		apiBaseURL: srv.URL + "/api/",
+	}
+	reads := map[string]func(ctx context.Context) error{
+		"GetReplyAt": func(ctx context.Context) error {
+			_, err := c.GetReplyAt(ctx, "C1", "1.000", "1.000")
+			return err
+		},
+		"GetMessageAt": func(ctx context.Context) error {
+			_, err := c.GetMessageAt(ctx, "C1", "1.000")
+			return err
+		},
+		"PinCount": func(ctx context.Context) error {
+			_, err := c.PinCount(ctx, "C1")
+			return err
+		},
+		"GetViewRaw": func(ctx context.Context) error {
+			_, err := c.GetViewRaw(ctx, "V1")
+			return err
+		},
+	}
+	for name, read := range reads {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- read(ctx) }()
+			select {
+			case err := <-done:
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("err = %v, want the ctx deadline", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("still waiting on a server that never answers 5s after the ctx deadline")
+			}
+		})
+	}
+}
+
+// A bot's reply is named by the author ID its messages are keyed on
+// (core.BotAuthorID: bot_id and username), so the Threads view's "last
+// by" resolves to the same name as the reply itself, and two senders of
+// one webhook stay apart.
+func TestParseThreadsView_BotLastReplyByIsTheBotAuthorID(t *testing.T) {
+	page, err := parseThreadsView([]byte(`{"ok":true,"has_more":false,"threads":[
+		{"root_msg":{"user":"U1","channel":"C1","ts":"1.000000","thread_ts":"1.000000","latest_reply":"3.000000","subscribed":true},
+		 "latest_replies":[
+			{"bot_id":"B1","username":"deploys","ts":"2.000000","subtype":"bot_message"},
+			{"bot_id":"B1","username":"alerts","ts":"3.000000","subtype":"bot_message"}]}]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Threads) != 1 {
+		t.Fatalf("threads = %d, want 1", len(page.Threads))
+	}
+	if got, want := page.Threads[0].LastReplyBy, core.BotAuthorID("B1", "alerts"); got != want {
+		t.Errorf("LastReplyBy = %q, want %q", got, want)
 	}
 }

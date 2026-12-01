@@ -5,7 +5,8 @@ import "testing"
 // TestPageMovesCursorByNRowsWhenViewportCannot asserts tmux's half-page
 // contract at the edges of the list: the cursor moves n rows on every
 // press, whether or not the viewport can scroll with it. Rows are
-// Threads, Activity, a blank, the "Channels" header, then C01..C40.
+// Threads, Drafts, Activity, a blank, the "Channels" header, then
+// C01..C40.
 func TestPageMovesCursorByNRowsWhenViewportCannot(t *testing.T) {
 	t.Run("down in a list that fits the window", func(t *testing.T) {
 		const height = 60
@@ -15,8 +16,8 @@ func TestPageMovesCursorByNRowsWhenViewportCannot(t *testing.T) {
 		m.PageDown(5)
 		_ = m.View(height, 30)
 
-		if got := m.SelectedID(); got != "C02" {
-			t.Errorf("selected = %q, want C02 (five rows below the Threads row)", got)
+		if got := m.SelectedID(); got != "C01" {
+			t.Errorf("selected = %q, want C01 (five rows below the Threads row)", got)
 		}
 	})
 

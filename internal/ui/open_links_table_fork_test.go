@@ -176,7 +176,7 @@ func bigTableAppSized(t *testing.T, width, height int) (*App, tea.Cmd) {
 func pickerScreen(t *testing.T, app *App) string {
 	t.Helper()
 	blank := strings.TrimSuffix(strings.Repeat(strings.Repeat(" ", app.width)+"\n", app.height), "\n")
-	out := ansi.Strip(app.linkPicker.ViewOverlay(app.width, app.height, blank))
+	out := ansi.Strip(app.linkPickerOverlay(blank))
 	t.Logf("\n%s", out)
 	if n := strings.Count(out, "\n") + 1; n != app.height {
 		t.Errorf("screen is %d lines, want %d", n, app.height)
@@ -347,7 +347,8 @@ func TestLinkPicker_TableMessage_URLAsLinkTextPrintsOnce(t *testing.T) {
 		}}},
 	}})
 	pressO(app)
-	out := ansi.Strip(app.linkPicker.ViewOverlay(120, 24, ""))
+	app.width, app.height = 120, 24
+	out := ansi.Strip(app.linkPickerOverlay(""))
 	t.Logf("\n%s", out)
 	for _, url := range []string{"https://a.example/docs", "https://c.example/x"} {
 		if n := strings.Count(out, url); n != 1 {
@@ -376,8 +377,10 @@ func TestLinkPicker_BigTable_FilterIgnoresDateAndPreview(t *testing.T) {
 	for _, m := range drainCmd(cmd) {
 		app.Update(m)
 	}
-	if got := labels(); !slices.Equal(got, want) || app.linkPicker.Selected() != 26 {
-		t.Errorf("after previews landed: %q with row %d highlighted, want the same rows and row 26", got, app.linkPicker.Selected())
+	// Selected counts the rows the filter shows (upstream's picker): 1
+	// is the second match, where the down key put the highlight.
+	if got := labels(); !slices.Equal(got, want) || app.linkPicker.Selected() != 1 {
+		t.Errorf("after previews landed: %q with match %d highlighted, want the same rows and match 1", got, app.linkPicker.Selected())
 	}
 }
 

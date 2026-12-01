@@ -367,7 +367,7 @@ func (f *Form) SetSubmitError(code string, fieldErrors map[string]string) {
 }
 
 var (
-	bg      = func() lipgloss.Style { return lipgloss.NewStyle().Background(styles.Background) }
+	bg      = func() lipgloss.Style { return lipgloss.NewStyle().Background(styles.ThemeBackground()) }
 	plain   = func() lipgloss.Style { return bg().Foreground(styles.TextPrimary) }
 	muted   = func() lipgloss.Style { return bg().Foreground(styles.TextMuted) }
 	bold    = func() lipgloss.Style { return plain().Bold(true) }

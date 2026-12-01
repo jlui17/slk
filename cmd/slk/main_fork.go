@@ -42,7 +42,7 @@ func resolveStartupWorkspace(tokens []slackclient.Token, startupLink *slackurl.P
 	// permalink does. A recorded thread rides the permalink startup-nav
 	// path (channel select, thread panel, off-buffer backfill, missing
 	// channel degrading to a toast); a channel-only state flows through
-	// WorkspaceReadyMsg.LastChannelID via restoredChannelFor.
+	// WorkspaceReadyMsg.LastChannelID via readyChannelFor.
 	//
 	// paneForcedTeam remembers that the team came from auto-recorded
 	// state rather than the user's default_workspace config: if that

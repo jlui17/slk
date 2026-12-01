@@ -14,7 +14,7 @@ func TestRichTextToMrkdwn_LiteralMarkupCharsEscaped(t *testing.T) {
 		Text: "ping <@U1> & open <https://x.com|y>",
 	})
 	want := "ping &lt;@U1&gt; &amp; open &lt;https://x.com|y&gt;"
-	if got := RichTextToMrkdwn(rt); got != want {
+	if got := RichTextToDrawnMrkdwn(rt); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -25,7 +25,7 @@ func TestRichTextToMrkdwn_StyledLiteralEscapedInsideMarkers(t *testing.T) {
 		Text:  "a < b",
 		Style: &slack.RichTextSectionTextStyle{Bold: true},
 	})
-	if got, want := RichTextToMrkdwn(rt), "*a &lt; b*"; got != want {
+	if got, want := RichTextToDrawnMrkdwn(rt), "*a &lt; b*"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -36,7 +36,7 @@ func TestRichTextToMrkdwn_CodeLiteralEscaped(t *testing.T) {
 		Text:  "<@U1>",
 		Style: &slack.RichTextSectionTextStyle{Code: true},
 	})
-	if got, want := RichTextToMrkdwn(rt), "`&lt;@U1&gt;`"; got != want {
+	if got, want := RichTextToDrawnMrkdwn(rt), "`&lt;@U1&gt;`"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -51,7 +51,7 @@ func TestRichTextToMrkdwn_PreformattedLiteralEscaped(t *testing.T) {
 		},
 	}}
 	want := "```\nif a &lt; b &amp;&amp; c &gt; d\n```"
-	if got := RichTextToMrkdwn(rt); got != want {
+	if got := RichTextToDrawnMrkdwn(rt); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -64,7 +64,7 @@ func TestRichTextToMrkdwn_LiteralTextBesideRealMarkupElements(t *testing.T) {
 		&slack.RichTextSectionLinkElement{Type: slack.RTSELink, URL: "https://x.com", Text: "y"},
 	)
 	want := "&lt;not a mention&gt; <@U1> &amp; <https://x.com|y>"
-	if got := RichTextToMrkdwn(rt); got != want {
+	if got := RichTextToDrawnMrkdwn(rt); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -75,7 +75,7 @@ func TestRichTextToMrkdwn_QuoteTextLiteralEscaped(t *testing.T) {
 			&slack.RichTextSectionTextElement{Type: slack.RTSEText, Text: "see <@U1>"},
 		}},
 	}}
-	if got, want := RichTextToMrkdwn(rt), "> see &lt;@U1&gt;"; got != want {
+	if got, want := RichTextToDrawnMrkdwn(rt), "> see &lt;@U1&gt;"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -97,7 +97,7 @@ func TestRichTextToMrkdwn_PreformattedCarriesFenceSafeLanguages(t *testing.T) {
 		{"<go>", "```\nx := 1\n```"},
 	}
 	for _, c := range cases {
-		if got := RichTextToMrkdwn(rtPreformatted(c.language, "x := 1")); got != c.want {
+		if got := RichTextToDrawnMrkdwn(rtPreformatted(c.language, "x := 1")); got != c.want {
 			t.Errorf("language %q: got %q, want %q", c.language, got, c.want)
 		}
 	}
@@ -115,7 +115,7 @@ func TestRichTextToMrkdwn_MessageMentionIsABareLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := Parse(p.Blocks)[0].(RichTextBlock)
-	if got, want := RichTextToMrkdwn(rt), "<https://x.slack.com/archives/C1/p1788296622155919>"; got != want {
+	if got, want := RichTextToDrawnMrkdwn(rt), "<https://x.slack.com/archives/C1/p1788296622155919>"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -125,7 +125,7 @@ func TestRichTextToMrkdwn_MessageMentionIsABareLink(t *testing.T) {
 // Claude-in-Slack reply; the text is made up.
 func TestRichTextToMrkdwn_BorderedListsContinueTheQuote(t *testing.T) {
 	rt := Parse(loadFixture(t, "quote_then_bordered_lists.json").Blocks)[0].(RichTextBlock)
-	quoted, rest, _ := strings.Cut(RichTextToMrkdwn(rt), "\n\n")
+	quoted, rest, _ := strings.Cut(RichTextToDrawnMrkdwn(rt), "\n\n")
 	lines := strings.Split(quoted, "\n")
 	if len(lines) != 11 {
 		t.Fatalf("expected the quote and its 10 list items, got %d lines: %q", len(lines), lines)
@@ -146,7 +146,7 @@ func TestRichTextToMrkdwn_BorderedListsContinueTheQuote(t *testing.T) {
 func TestRichTextToMrkdwn_ListWithoutBorderIsNotQuoted(t *testing.T) {
 	rt := richTextElementsFromJSON(t, `[{"type":"rich_text_list","style":"bullet","indent":0,"border":0,
 		"elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"item"}]}]}]`)
-	if got, want := RichTextToMrkdwn(rt), "• item"; got != want {
+	if got, want := RichTextToDrawnMrkdwn(rt), "• item"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -170,7 +170,7 @@ func TestRichTextToMrkdwn_StyledPhraseWithCodeIsOneRun(t *testing.T) {
 		text("y", boldStrike),
 	)
 	want := "~keep `a&lt;b` as is.~ *~Bold x~*\n*~y~*"
-	if got := RichTextToMrkdwn(rt); got != want {
+	if got := RichTextToDrawnMrkdwn(rt); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -188,7 +188,7 @@ func TestRichTextToMrkdwn_StyledPhraseWithLinkIsOneRun(t *testing.T) {
 		&slack.RichTextSectionLinkElement{Type: slack.RTSELink, URL: "https://x.test/pulls/2", Style: strike},
 	)
 	want := "~Plan for <https://x.test/pulls/1|#1> a&lt;b~, see ~<https://x.test/pulls/2>~"
-	if got := RichTextToMrkdwn(rt); got != want {
+	if got := RichTextToDrawnMrkdwn(rt); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -204,7 +204,7 @@ func TestRichTextToMrkdwn_EdgeSpacesSitOutsideMarkers(t *testing.T) {
 		&slack.RichTextSectionTextElement{Type: slack.RTSEText, Text: " step 2", Style: &slack.RichTextSectionTextStyle{Italic: true, Strike: true}},
 	)
 	want := "*Rollout report.* Step 1 and _~step 2~_"
-	if got := RichTextToMrkdwn(rt); got != want {
+	if got := RichTextToDrawnMrkdwn(rt); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

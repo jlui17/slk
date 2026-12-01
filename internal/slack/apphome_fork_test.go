@@ -12,15 +12,15 @@ import (
 	"github.com/slack-go/slack"
 )
 
-func TestGetAppHome_CapturedResponse(t *testing.T) {
+func TestGetAppHomeTab_CapturedResponse(t *testing.T) {
 	body, err := os.ReadFile("testdata/conversations_info_app_home.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	c, method, form := appActionsServer(t, string(body))
-	got, err := c.GetAppHome(context.Background(), "D00000COLONY")
+	got, err := c.GetAppHomeTab(context.Background(), "D00000COLONY")
 	if err != nil {
-		t.Fatalf("GetAppHome: %v", err)
+		t.Fatalf("GetAppHomeTab: %v", err)
 	}
 	if *method != "/api/conversations.info" {
 		t.Errorf("method = %s", *method)
@@ -46,11 +46,11 @@ func TestGetAppHome_CapturedResponse(t *testing.T) {
 
 // The Claude app's Home before it has published one: enabled, with a
 // null home_view.
-func TestGetAppHome_NoViewPublished(t *testing.T) {
+func TestGetAppHomeTab_NoViewPublished(t *testing.T) {
 	c, _, _ := appActionsServer(t, `{"ok":true,"app_home":{"app_id":"A2","home_tab_enabled":true,"messages_tab_enabled":true,"home_view_id":null},"home_view":null,"channel":{"id":"D2"}}`)
-	got, err := c.GetAppHome(context.Background(), "D2")
+	got, err := c.GetAppHomeTab(context.Background(), "D2")
 	if err != nil {
-		t.Fatalf("GetAppHome: %v", err)
+		t.Fatalf("GetAppHomeTab: %v", err)
 	}
 	if !got.HomeTabEnabled || got.HomeView != nil {
 		t.Errorf("got %+v, want home enabled with no view", got)

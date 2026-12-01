@@ -1,28 +1,28 @@
-      ╭────────────────────────────╮  ╭──────────────────────────────────────────────────────────╮  
-      │  ⚑ Threads                 │  │ # general                                                │  
-      │  ◉ Activity                │  │       ⠋ Loading older messages...                        │  
-      │                            │  │                                                          │  
-      │  ▾ Direct Messages         │  │▌      alice  10:00 AM                                    │  
-      │  ○ alice                   │  │▌      deploy went out clean                              │  
-      │                            │  │                                                          │  
-      │  ▾ Channels                │  │                                                          │  
-      │ ▌# general                 │  │▌      bob  11:00 AM                                      │  
-      │  # incidents               │  │▌      confirming, dashboards look flat                   │  
-      │                            │  │                                                          │  
-      │                            │  │                       ── Today ──                        │  
-      │                            │  │                                                          │  
-      │                            │  │▌      alice  9:00 AM                                     │  
-      │                            │  │▌      retry queue is draining again                      │  
-      │                            │  │                                                          │  
-      │                            │  │                                                          │  
-      │                            │  │▌      bob  Fri Aug 28, 11:00 AM                          │  
-      │                            │  │▌      nice — closing the incident                        │  
-      │                            │  │                                                          │  
-      │                            │  │                                                          │  
-      │                            │  │                                                          │  
-      │                            │  │                                                          │  
-      │                            │  │▌                                                         │  
-      │                            │  │▌      drafting a reply                                   │  
-      │                            │  │▌                                                         │  
-      ╰────────────────────────────╯  ╰──────────────────────────────────────────────────────────╯  
+      ╭────────────────────────────╮  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  
+      │  ⚑ Threads                 │  ┃ # general                                              ☆ ┃  
+      │  ✎ Drafts                  │  ┃       ⠋ Loading older messages...                        ┃  
+      │  ◉ Activity                │  ┃                                                          ┃  
+      │                            │  ┃▌      alice  10:00 AM                                    ┃  
+      │  ▾ Direct Messages     A-Z │  ┃▌      deploy went out clean                              ┃  
+      │  ○ alice                   │  ┃                                                          ┃  
+      │                            │  ┃                                                          ┃  
+      │  ▸ Channels                │  ┃▌      bob  11:00 AM                                      ┃  
+      │ ▌# general                 │  ┃▌      confirming, dashboards look flat                   ┃  
+      │                            │  ┃                                                          ┃  
+      │                            │  ┃                       ── Today ──                        ┃  
+      │                            │  ┃                                                          ┃  
+      │                            │  ┃▌      alice  9:00 AM                                     ┃  
+      │                            │  ┃▌      retry queue is draining again                      ┃  
+      │                            │  ┃                                                          ┃  
+      │                            │  ┃                                                          ┃  
+      │                            │  ┃▌      bob  11:00 AM                                      ┃  
+      │                            │  ┃▌      nice — closing the incident                        ┃  
+      │                            │  ┃                                                          ┃  
+      │                            │  ┃                                                          ┃  
+      │                            │  ┃                                                          ┃  
+      │                            │  ┃                                                          ┃  
+      │                            │  ┃▌                                                         ┃  
+      │                            │  ┃▌      drafting a reply                                   ┃  
+      │                            │  ┃▌                                                         ┃  
+      ╰────────────────────────────╯  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  
         INSERT    #general                        ? for keybindings                  ● Connecting   

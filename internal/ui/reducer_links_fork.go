@@ -8,6 +8,7 @@ import (
 	"github.com/gammons/slk/internal/debuglog"
 	"github.com/gammons/slk/internal/ids"
 	"github.com/gammons/slk/internal/slackurl"
+	"github.com/gammons/slk/internal/ui/messages"
 )
 
 // SetStartupLink queues a permalink navigation for startup: once the
@@ -197,19 +198,18 @@ func (a *App) applyLinkPreview(m LinkPreviewMsg) {
 // a best-effort success) just re-selects, without tearing down whatever
 // the user opened since. CloseThread clears pane selections, so it runs
 // before completePendingLinkNav's SelectByTS.
-func (a *App) landPendingLinkNav(p *pendingLinkNav) (tea.Cmd, bool) {
+func (a *App) landPendingLinkNav(p *pendingLinkNav, authoritative bool) (tea.Cmd, bool) {
 	firstLanding := !p.delivered
 	if firstLanding {
 		if a.view != ViewAppHome {
 			a.view = ViewChannels
-			a.sidebar.SetThreadsActive(false)
+			a.sidebar.ClearActiveView()
 		}
 		a.lastOpenedChannelID = ""
 		a.lastOpenedThreadTS = ""
 	}
 	if p.ThreadTS != "" {
-		a.pendingLinkNav = nil
-		return a.openThreadForPermalink(string(p.ChannelID), string(p.ThreadTS), string(p.MessageTS)), true
+		return a.landPermalinkThread(p, authoritative), true
 	}
 	if firstLanding {
 		if a.threadVisible {
@@ -218,6 +218,34 @@ func (a *App) landPendingLinkNav(p *pendingLinkNav) (tea.Cmd, bool) {
 		a.focusedPanel = PanelMessages
 	}
 	return nil, false
+}
+
+// landPermalinkThread opens the thread of a nav that carries a
+// thread_ts, the cursor pinned to its target (openThreadForPermalink).
+// A cache-only pass can see a stale reply count (0 for a huddle), so
+// one whose parent the open gate would refuse stays armed, silently,
+// for the authoritative pass. That pass's refusal (a notice with no
+// replies, an upload in progress) keeps its own command, the toast,
+// and still lands the channel on the linked row.
+func (a *App) landPermalinkThread(p *pendingLinkNav, authoritative bool) tea.Cmd {
+	channelID, threadTS, selectTS := string(p.ChannelID), string(p.ThreadTS), string(p.MessageTS)
+	knownReply := selectTS != "" && selectTS != threadTS
+	if !authoritative && !messages.CanOpenThread(a.permalinkThreadParent(channelID, threadTS, knownReply)) {
+		return nil
+	}
+	cmd := a.openThreadForPermalink(channelID, threadTS, selectTS)
+	if a.threadVisible && a.threadPanel.ThreadTS() == threadTS {
+		a.pendingLinkNav = nil
+		return cmd
+	}
+	if !authoritative {
+		return cmd
+	}
+	a.pendingLinkNav = nil
+	if selectTS != "" {
+		a.messagepane.SelectByTS(selectTS)
+	}
+	return cmd
 }
 
 // deliverPendingLinkNav runs once completePendingLinkNav has selected

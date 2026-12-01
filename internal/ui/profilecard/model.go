@@ -162,7 +162,7 @@ var (
 )
 
 func presenceColor(presence string) lipgloss.Style {
-	s := lipgloss.NewStyle().Background(styles.Background)
+	s := lipgloss.NewStyle().Background(styles.ThemeBackground())
 	if presence == "active" {
 		return s.Foreground(activeBlue)
 	}
@@ -204,7 +204,7 @@ func (m *Model) box(termWidth int) string {
 	}
 	inner = max(min(inner, termWidth-4), 1)
 
-	bg := lipgloss.NewStyle().Background(styles.Background)
+	bg := lipgloss.NewStyle().Background(styles.ThemeBackground())
 	text := bg.Foreground(styles.TextPrimary)
 	var lines []string
 	for _, r := range rows {
@@ -215,12 +215,12 @@ func (m *Model) box(termWidth int) string {
 		lines = append(lines, presenceColor(m.p.Presence).Render(r.dot)+text.Render(" "+cellwidth.Cut(r.text, max(inner-2, 0))))
 	}
 	lines = append(lines, "", bg.Foreground(styles.TextMuted).Render(cellwidth.Cut(Footer, inner)))
-	content := messages.ReapplyBgAfterResets(strings.Join(lines, "\n"), messages.BgANSI()+messages.FgANSI())
+	content := messages.ReapplyBgAfterResets(strings.Join(lines, "\n"), messages.SolidBgANSI()+messages.FgANSI())
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(styles.Primary).
-		BorderBackground(styles.Background).
-		Background(styles.Background).
+		BorderBackground(styles.ThemeBackground()).
+		Background(styles.ThemeBackground()).
 		Padding(0, 1).
 		Width(inner + 4). // border and one column of padding on each side
 		Render(content)

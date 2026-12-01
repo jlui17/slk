@@ -27,8 +27,9 @@ type Message struct {
 	Subtype string
 }
 
-func (db *DB) UpsertMessage(m Message) error {
-	_, err := db.conn.Exec(`
+// upsertMessageSQL is shared by UpsertMessage and the fork's batched
+// UpsertMessages (messages_fork.go), so a rule added here reaches both.
+const upsertMessageSQL = `
 		INSERT INTO messages (ts, channel_id, workspace_id, user_id, text, thread_ts, reply_count, edited_at, is_deleted, raw_json, created_at, subtype)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(ts, channel_id) DO UPDATE SET
@@ -38,9 +39,23 @@ func (db *DB) UpsertMessage(m Message) error {
 			reply_count=excluded.reply_count,
 			edited_at=excluded.edited_at,
 			is_deleted=excluded.is_deleted,
-			raw_json=excluded.raw_json,
+			-- A typed (slack-go) write drops a huddle message's top-level
+			-- room object; keep the stored one rather than erase it.
+			-- Only huddle rows carry a room, so check the subtype first
+			-- and let ordinary writes skip the json_valid work.
+			raw_json=CASE
+				WHEN excluded.subtype = 'huddle_thread'
+					AND json_valid(excluded.raw_json) AND json_valid(messages.raw_json)
+					AND json_type(excluded.raw_json, '$.room') IS NULL
+					AND json_type(messages.raw_json, '$.room') = 'object'
+				THEN json_set(excluded.raw_json, '$.room', json(json_extract(messages.raw_json, '$.room')))
+				ELSE excluded.raw_json
+			END,
 			subtype=excluded.subtype
-	`, m.TS, m.ChannelID, m.WorkspaceID, m.UserID, m.Text, m.ThreadTS,
+	`
+
+func (db *DB) UpsertMessage(m Message) error {
+	_, err := db.conn.Exec(upsertMessageSQL, m.TS, m.ChannelID, m.WorkspaceID, m.UserID, m.Text, m.ThreadTS,
 		m.ReplyCount, m.EditedAt, boolToInt(m.IsDeleted), m.RawJSON, m.CreatedAt, m.Subtype)
 	if err != nil {
 		debuglog.Cache("UpsertMessage: channel=%s ts=%s ERR=%v", m.ChannelID, m.TS, err)
@@ -55,13 +70,16 @@ func (db *DB) UpsertMessage(m Message) error {
 // message's text and its files, blocks and legacy attachments, each a
 // JSON array as slack-go marshals it. An empty one (nil, `null` or
 // `[]`) means the message has none. ThreadTS is the echo's thread_ts,
-// used only to fill a row that has none.
+// used only to fill a row that has none. Room is a huddle's room object
+// as the echo carries it (an ended huddle's has date_end); empty keeps
+// the stored room.
 type MessageChange struct {
 	Text        string
 	ThreadTS    string
 	Files       json.RawMessage
 	Blocks      json.RawMessage
 	Attachments json.RawMessage
+	Room        json.RawMessage
 }
 
 // ApplyMessageChange replaces the content of a cached message (an edit,
@@ -76,7 +94,8 @@ type MessageChange struct {
 // so nothing written to the row between a read and a write can be
 // lost, as it could be with a merge in Go. The patch sets "text" and
 // sets "files", "blocks" and "attachments" to the change's arrays, or
-// removes them when it has none. A row without a valid raw_json (cached before the
+// removes them when it has none, and sets "room" only when the change
+// has one. A row without a valid raw_json (cached before the
 // column existed) gets one with just the patch.
 //
 // Reports whether a row was changed. A message that is not cached, or
@@ -84,12 +103,17 @@ type MessageChange struct {
 // the partial row this exists to avoid, and the next fetch that reaches
 // the message caches it whole.
 func (db *DB) ApplyMessageChange(channelID, ts string, c MessageChange) (bool, error) {
-	patch, err := json.Marshal(map[string]any{
+	fields := map[string]any{
 		"text":        c.Text,
 		"files":       contentOrNull(c.Files),
 		"blocks":      contentOrNull(c.Blocks),
 		"attachments": contentOrNull(c.Attachments),
-	})
+	}
+	// Only a room the echo carries: a null would delete the stored one.
+	if r := bytes.TrimSpace(c.Room); len(r) > 0 && string(r) != "null" {
+		fields["room"] = json.RawMessage(r)
+	}
+	patch, err := json.Marshal(fields)
 	if err != nil {
 		return false, fmt.Errorf("applying message change: %w", err)
 	}
@@ -188,6 +212,27 @@ func (db *DB) GetMessagesSince(channelID, sinceTS string) ([]Message, error) {
 		ORDER BY ts ASC`, channelID, sinceTS)
 }
 
+// GetMessagesBetween returns the cached main-feed messages with
+// fromTS <= ts <= toTS, oldest first; an empty toTS has no upper bound.
+// The row-shape filter matches GetMessages. Its caller reloads a pane
+// across exactly the range of history it has loaded.
+func (db *DB) GetMessagesBetween(channelID, fromTS, toTS string) ([]Message, error) {
+	if fromTS == "" {
+		return nil, nil
+	}
+	query := `
+		SELECT ts, channel_id, workspace_id, user_id, text, thread_ts, reply_count, edited_at, is_deleted, raw_json, created_at, subtype
+		FROM messages
+		WHERE channel_id = ? AND is_deleted = 0 AND ts >= ?
+		  AND (thread_ts = '' OR thread_ts = ts OR subtype = 'thread_broadcast')`
+	args := []any{channelID, fromTS}
+	if toTS != "" {
+		query += " AND ts <= ?"
+		args = append(args, toTS)
+	}
+	return db.queryMessages(query+" ORDER BY ts ASC", args...)
+}
+
 // GetMessage returns the message with the given (channel_id, ts) primary
 // key. Returns sql.ErrNoRows if no such message exists.
 func (db *DB) GetMessage(channelID, ts string) (Message, error) {
@@ -283,4 +328,26 @@ func (db *DB) queryMessages(query string, args ...any) ([]Message, error) {
 		messages = append(messages, m)
 	}
 	return messages, rows.Err()
+}
+
+// SubteamMentionTexts returns the text of the workspace's cached,
+// undeleted messages that mention a usergroup, so their handles can be
+// resolved before the messages are next shown.
+func (db *DB) SubteamMentionTexts(workspaceID string) ([]string, error) {
+	rows, err := db.conn.Query(`
+		SELECT text FROM messages
+		WHERE workspace_id = ? AND is_deleted = 0 AND text LIKE '%<!subteam^%'`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var texts []string
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, err
+		}
+		texts = append(texts, t)
+	}
+	return texts, rows.Err()
 }

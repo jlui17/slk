@@ -45,6 +45,18 @@ func stripQuotePrefix(line string) (string, bool) {
 	return body, body != line
 }
 
+// stripQuotePrefixes strips every quote marker from the front of line
+// and reports how many there were: a nested quote draws a bar per level.
+func stripQuotePrefixes(line string) (body string, level int) {
+	for {
+		rest, ok := stripQuotePrefix(line)
+		if !ok {
+			return line, level
+		}
+		line, level = rest, level+1
+	}
+}
+
 // Decode entities only after the markup regexes have consumed real <...>
 // tokens, so escaped user input (a literal "<@U1>") never becomes a mention.
 func renderInlineLine(text string, opts RenderSlackMarkdownOpts, hl searchHighlighter) string {
@@ -53,14 +65,18 @@ func renderInlineLine(text string, opts RenderSlackMarkdownOpts, hl searchHighli
 
 // A list item in a quote hangs its wrapped rows under its marker, inside
 // the bar.
-func renderQuoteLine(body string, opts RenderSlackMarkdownOpts, hl searchHighlighter) string {
+func renderQuoteLine(body string, level int, opts RenderSlackMarkdownOpts, hl searchHighlighter) string {
+	frame := blockquoteStyle().GetHorizontalFrameSize()
 	insideBar := opts
-	insideBar.Width -= blockquoteStyle().GetHorizontalFrameSize()
+	insideBar.Width -= level * frame
 	line, isItem := renderListItem(body, insideBar, hl)
 	if !isItem {
 		line = renderInlineLine(body, opts, hl)
 	}
-	return renderBlockquote(line, opts.Width)
+	for l := level; l > 0; l-- {
+		line = renderBlockquote(line, opts.Width-(l-1)*frame)
+	}
+	return line
 }
 
 func renderBlockquote(body string, width int) string {

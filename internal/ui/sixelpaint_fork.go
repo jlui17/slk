@@ -1,10 +1,7 @@
 package ui
 
 import (
-	"hash/fnv"
 	"slices"
-	"strconv"
-	"strings"
 
 	imgpkg "github.com/gammons/slk/internal/image"
 	"github.com/gammons/slk/internal/ui/messages"
@@ -48,8 +45,10 @@ func (m *sixelFrameMemo) remember(placements []imgpkg.SixelPlacement, eraseSGR, 
 	m.screen = screen
 }
 
-func (a *App) publishSixelFrame(screen string, placements []imgpkg.SixelPlacement) uint64 {
-	attachSixelGuards(screen, placements)
+func (a *App) publishSixelFrame(screen string, placements []imgpkg.SixelPlacement, emulated bool) uint64 {
+	if !emulated {
+		stampFrameGuards(screen, placements)
+	}
 	eraseSGR := messages.BgANSI()
 	if !a.forceSixelRepaint {
 		if id, ok := a.sixelMemo.reusableID(placements, eraseSGR, screen); ok {
@@ -57,31 +56,13 @@ func (a *App) publishSixelFrame(screen string, placements []imgpkg.SixelPlacemen
 		}
 	}
 	id := a.sixelFrames.Publish(imgpkg.SixelFrame{
-		Placements: placements,
-		EraseSGR:   eraseSGR,
-		Screen:     screen,
-		Force:      a.forceSixelRepaint,
+		Placements:      placements,
+		EraseSGR:        eraseSGR,
+		Screen:          screen,
+		Force:           a.forceSixelRepaint,
+		RepaintOnScroll: emulated,
 	})
 	a.forceSixelRepaint = false
 	a.sixelMemo.remember(placements, eraseSGR, screen, id)
 	return id
-}
-
-// attachSixelGuards is frameGuard's hash with the strings.Split hoisted
-// out of the per-placement loop; it supersedes upstream frameGuard
-// (sixelpaint.go), which is left in place unused to keep merges cheap.
-func attachSixelGuards(screen string, placements []imgpkg.SixelPlacement) {
-	if len(placements) == 0 || screen == "" {
-		return
-	}
-	lines := strings.Split(screen, "\n")
-	for i := range placements {
-		top := placements[i].Row - 1
-		h := fnv.New64a()
-		for r := top; r < top+placements[i].Rows && r < len(lines); r++ {
-			h.Write([]byte(lines[r]))
-			h.Write([]byte{0})
-		}
-		placements[i].Guard = strconv.FormatUint(h.Sum64(), 36)
-	}
 }

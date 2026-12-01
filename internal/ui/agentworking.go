@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/tablabel"
 	"github.com/gammons/slk/internal/ui/messages"
 )
@@ -72,7 +73,7 @@ func reactionsBy(reactions []messages.ReactionItem, by func(userID string) bool)
 // author already counts as the agent's side (agentAuthorIsHuman).
 func (a *App) isThreadAgent(userID string) bool {
 	botID := a.agentSidebar.thread.botUserID
-	if userID == botID {
+	if core.AuthorBotID(userID) == botID {
 		return true
 	}
 	if !strings.HasPrefix(botID, "B") || a.agentSidebar.userInfo == nil {
@@ -196,7 +197,7 @@ func (g *agentSidebar) statusFor(state AgentState) string {
 func (a *App) agentAuthorIsHuman(authorID string) bool {
 	// No author at all reads as the agent's side: a human classification
 	// would latch "working" with no reply ever able to clear it.
-	if authorID == "" || authorID == a.agentSidebar.thread.botUserID {
+	if authorID == "" || core.AuthorBotID(authorID) == a.agentSidebar.thread.botUserID {
 		return false
 	}
 	if a.agentSidebar.userInfo == nil {

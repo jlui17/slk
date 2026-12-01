@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/muesli/reflow/truncate"
 
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/slack/mrkdwn"
 	"github.com/gammons/slk/internal/ui/messages"
 )
@@ -266,6 +267,12 @@ func (a *App) trackAgentThread(parent messages.MessageItem, channelID, threadTS,
 	// them would read a late-resolving name as a thread switch and reset
 	// live state mid-turn.
 	if cur := a.agentSidebar.thread; next.sameThread(cur) {
+		if strings.HasPrefix(cur.botUserID, "B") {
+			// One bot posts under a username per message; the one it
+			// was first found under keeps naming it, so its sidebar
+			// entry (keyed by name) does not move between them.
+			next.agentName = cur.agentName
+		}
 		if next.agentName == cur.agentName && next.title == cur.title {
 			return
 		}
@@ -510,7 +517,9 @@ func (a *App) firstBotMention(text string) (userID, name string, ok bool) {
 }
 
 // botUser resolves userID to a bot or app user, echoing the ID back so both
-// detection paths (mention and root author) return the same shape.
+// detection paths (mention and root author) return the same shape. A bot
+// message's author ID (core.BotAuthorID, "B…/username") comes back as its
+// bare bot ID: one bot posting under several usernames is one agent.
 func (a *App) botUser(userID string) (string, string, bool) {
 	if userID == "" {
 		return "", "", false
@@ -519,7 +528,7 @@ func (a *App) botUser(userID string) (string, string, bool) {
 	if !ok || !isBot || name == "" {
 		return "", "", false
 	}
-	return userID, name, true
+	return core.AuthorBotID(userID), name, true
 }
 
 // flattenMrkdwn renders a message's mrkdwn to whitespace-collapsed

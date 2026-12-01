@@ -1,5 +1,6 @@
 // internal/ui/panellayout.go
 //
+
 // Per-frame layout geometry + mouse hit-testing.
 //
 // Phase 2j of the SOLID refactor of internal/ui/app.go: extracts the
@@ -27,7 +28,14 @@
 //
 // Zoom (threadFullscreen, the `t` toggle): the thread stacks in front
 // at any width, as if there were no room for both.
+//
+// Full screen: ComputeFullscreen draws one pane across the whole terminal, rail
+// included; App.fullscreenPanel picks which.
 package ui
+
+import (
+	"github.com/gammons/slk/internal/ui/wintree"
+)
 
 // panelLayout owns the per-frame layout state.
 type panelLayout struct {
@@ -54,19 +62,57 @@ type panelLayout struct {
 	// mode, the click equivalent of `i`.
 	msgComposeTop    int
 	threadComposeTop int
+	// Composer popup geometry for the frame, in the same pane rows:
+	// top is the popup's first border row, rows its rendered height.
+	// Zero rows means no popup.
+	msgPopupTop     int
+	msgPopupRows    int
+	threadPopupTop  int
+	threadPopupRows int
+	// focusedWinRect is the focused split window's rect this frame, in
+	// messages-region-local coordinates, set by the window renderer and
+	// reset with the compose regions. Zero (W == 0) when no split is
+	// open - the single-window path never records one.
+	focusedWinRect wintree.Rect
+
+	composeBoxes // fork: panellayout_fork.go
 }
 
-// ResetComposeRegions clears both compose-region tops. App.View calls
-// it before rendering so a pane that stops drawing its compose (the
-// threads view replaces the channel pane) leaves no stale region
-// behind.
+// ResetComposeRegions clears both compose-region tops and the focused
+// window's rect. App.View calls it before rendering so a pane that
+// stops drawing its compose (the threads view replaces the channel
+// pane) or a closed split leaves no stale region behind.
 func (l *panelLayout) ResetComposeRegions() {
 	l.msgComposeTop, l.threadComposeTop = 0, 0
+	l.msgPopupTop, l.msgPopupRows = 0, 0
+	l.threadPopupTop, l.threadPopupRows = 0, 0
+	l.focusedWinRect = wintree.Rect{}
 }
+
+// SetMsgPopup records the composer popup's first row and height for
+// the channel pane, in pane rows.
+func (l *panelLayout) SetMsgPopup(top, rows int) { l.msgPopupTop, l.msgPopupRows = top, rows }
+
+// SetThreadPopup records the composer popup's first row and height for
+// the thread pane.
+func (l *panelLayout) SetThreadPopup(top, rows int) { l.threadPopupTop, l.threadPopupRows = top, rows }
+
+// MsgPopup returns the channel composer popup's first row and height.
+func (l *panelLayout) MsgPopup() (top, rows int) { return l.msgPopupTop, l.msgPopupRows }
+
+// ThreadPopup returns the thread composer popup's first row and height.
+func (l *panelLayout) ThreadPopup() (top, rows int) { return l.threadPopupTop, l.threadPopupRows }
 
 // SetMsgComposeTop records where the channel pane's compose region
 // begins this frame. row is in pane rows, 1-based past the top border.
 func (l *panelLayout) SetMsgComposeTop(row int) { l.msgComposeTop = row }
+
+// SetFocusedWinRect records where the focused split window's rect
+// lands this frame, in messages-region-local coordinates (the same
+// frame the window renderer's Layout bounds use). The mouse router
+// translates clicks into it for hit tests that must not fire on a
+// placeholder window PanelAt maps onto the live pane.
+func (l *panelLayout) SetFocusedWinRect(r wintree.Rect) { l.focusedWinRect = r }
 
 // SetThreadComposeTop records where the thread pane's compose region
 // begins this frame, in the same frame as SetMsgComposeTop.
@@ -104,14 +150,17 @@ type panelLayoutFrame struct {
 //
 // Border bits are 2 cols on each non-rail pane (1 col left + 1 col
 // right rounded border).
-func (l *panelLayout) Compute(width, height, railWidth, sidebarWidth int, sidebarVisible, threadVisible, threadFront, threadFullscreen bool) panelLayoutFrame {
+func (l *panelLayout) Compute(width, height, railWidth, sidebarWidth int, sidebarVisible, threadVisible, threadFront, threadFullscreen, compact bool) panelLayoutFrame {
 	const (
 		statusHeight = 1
-		paneBorder   = 2 // left + right border cols
 		minMsgWidth  = 40
 		minThreadW   = 80
 		floorPaneW   = 10
 	)
+	paneBorder := 2
+	if compact {
+		paneBorder = 0
+	}
 	contentHeight := height - statusHeight
 
 	sbWidth := 0
@@ -122,24 +171,26 @@ func (l *panelLayout) Compute(width, height, railWidth, sidebarWidth int, sideba
 	}
 	msgAreaWidth := width - railWidth - sbWidth - sbBorder
 
+	var hasMsg, hasThread bool
 	var msgWidth, msgBorder, threadWidth, threadBorder int
 	switch {
 	case !threadVisible:
-		msgWidth, msgBorder = msgAreaWidth-paneBorder, paneBorder
+		msgWidth, msgBorder, hasMsg = msgAreaWidth-paneBorder, paneBorder, true
 	case !threadFullscreen && msgAreaWidth-2*paneBorder >= minMsgWidth+minThreadW:
 		threadWidth = max(msgAreaWidth*35/100, minThreadW)
 		threadWidth = min(threadWidth, msgAreaWidth-2*paneBorder-minMsgWidth)
 		threadBorder, msgBorder = paneBorder, paneBorder
+		hasThread, hasMsg = true, true
 		msgWidth = msgAreaWidth - msgBorder - threadWidth - threadBorder
 	case threadFront:
-		threadWidth, threadBorder = msgAreaWidth-paneBorder, paneBorder
+		threadWidth, threadBorder, hasThread = msgAreaWidth-paneBorder, paneBorder, true
 	default:
-		msgWidth, msgBorder = msgAreaWidth-paneBorder, paneBorder
+		msgWidth, msgBorder, hasMsg = msgAreaWidth-paneBorder, paneBorder, true
 	}
-	if msgBorder > 0 {
+	if hasMsg {
 		msgWidth = max(msgWidth, floorPaneW)
 	}
-	if threadBorder > 0 {
+	if hasThread {
 		threadWidth = max(threadWidth, floorPaneW)
 	}
 
@@ -160,6 +211,38 @@ func (l *panelLayout) Compute(width, height, railWidth, sidebarWidth int, sideba
 		ThreadBorder:  threadBorder,
 		ContentHeight: contentHeight,
 	}
+}
+
+// ComputeFullscreen is Compute for the full-screen layout (the `f` key):
+// pane (PanelSidebar, PanelMessages or PanelThread) is the only one
+// drawn, across the whole width, with no workspace rail. The other
+// bands collapse to zero width so PanelAt routes every click to pane.
+// compact drops the border allowance, as in Compute.
+func (l *panelLayout) ComputeFullscreen(width, height int, pane Panel, compact bool) panelLayoutFrame {
+	const (
+		statusHeight = 1
+		floorPaneW   = 10
+	)
+	paneBorder := 2
+	if compact {
+		paneBorder = 0
+	}
+	f := panelLayoutFrame{ContentHeight: height - statusHeight}
+	paneW := max(width-paneBorder, floorPaneW)
+	switch pane {
+	case PanelSidebar:
+		f.SidebarWidth, f.SidebarBorder = paneW, paneBorder
+	case PanelThread:
+		f.ThreadWidth, f.ThreadBorder = paneW, paneBorder
+	default:
+		f.MsgWidth, f.MsgBorder = paneW, paneBorder
+	}
+
+	l.railWidth = 0
+	l.sidebarEnd = f.SidebarWidth + f.SidebarBorder
+	l.msgEnd = l.sidebarEnd + f.MsgWidth + f.MsgBorder
+	l.threadEnd = l.msgEnd + f.ThreadWidth + f.ThreadBorder
+	return f
 }
 
 // PanelAt classifies the (x, y) coordinate into the panel under the

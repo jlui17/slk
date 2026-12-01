@@ -16,7 +16,7 @@ func TestExtractLinks(t *testing.T) {
 	}{
 		{
 			name: "no links",
-			text: "just some text with <@U123> and <#C123|general>",
+			text: "just some text with <@U123>",
 			want: nil,
 		},
 		{
@@ -52,6 +52,26 @@ func TestExtractLinks(t *testing.T) {
 			text: "<mailto:foo@example.com|foo@example.com>",
 			want: []Link{{URL: "mailto:foo@example.com", Label: "foo@example.com"}},
 		},
+		{name: "http", text: "<http://example.com/a>", want: []Link{{URL: "http://example.com/a"}}},
+		{name: "ftp labeled", text: "<ftp://example.com/f|files>", want: []Link{{URL: "ftp://example.com/f", Label: "files"}}},
+		{name: "file", text: "<file:///tmp/notes.txt>", want: []Link{{URL: "file:///tmp/notes.txt"}}},
+		{name: "tel", text: "<tel:+15550100|call>", want: []Link{{URL: "tel:+15550100", Label: "call"}}},
+		{name: "ssh", text: "<ssh://host.example>", want: []Link{{URL: "ssh://host.example"}}},
+		{name: "javascript refused", text: "<javascript:alert(1)|x> <javascript:alert(1)>", want: nil},
+		{name: "data refused", text: "<data:text/html;base64,AAAA>", want: nil},
+		{name: "vbscript refused", text: "<vbscript:msgbox(1)|x>", want: nil},
+		{name: "channel mention", text: "<#CFAKE0001|general>", want: []Link{
+			{URL: "slack://channel?id=CFAKE0001&name=general", Label: "#general"},
+		}},
+		{name: "bare channel mention", text: "see <#CFAKE0002>", want: []Link{
+			{URL: "slack://channel?id=CFAKE0002"},
+		}},
+		{name: "mention and link in order", text: "<https://a.example/1> then <#CFAKE0003|ops>", want: []Link{
+			{URL: "https://a.example/1"},
+			{URL: "slack://channel?id=CFAKE0003&name=ops", Label: "#ops"},
+		}},
+		{name: "user mention", text: "<@UFAKE0001>", want: nil},
+		{name: "broadcast", text: "<!here> <!subteam^SFAKE0001|@team>", want: nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1,8 +1,7 @@
 // internal/ui/messages/links.go
 //
-// ExtractLinks pulls http(s)/mailto links out of a message's mrkdwn
-// text using the same regexes the renderer uses (render.go), so the
-// "open link" keybinding sees exactly the links the user sees.
+// ExtractLinks pulls links out of a message's mrkdwn text with the
+// renderer's regexes (render.go), so `o` sees the links the user sees.
 package messages
 
 import (
@@ -37,6 +36,35 @@ func ExtractLinks(text string) []Link {
 			start: m[0],
 			link:  Link{URL: text[m[2]:m[3]], Label: slackEntityDecoder.Replace(text[m[4]:m[5]])},
 		})
+	}
+	// A #channel mention is a link too: the renderer makes it clickable
+	// with an internal slack:// address, and the "open link" picker
+	// must offer the same target for messages whose mention is the only
+	// link (or wraps too far for a click).
+	for _, m := range channelMentionRe.FindAllStringSubmatchIndex(text, -1) {
+		id := text[m[2]:m[3]]
+		name := ""
+		if m[4] >= 0 {
+			name = slackEntityDecoder.Replace(text[m[4]:m[5]])
+		}
+		label := ""
+		if name != "" {
+			label = "#" + name
+		}
+		found = append(found, posLink{
+			start: m[0],
+			link:  Link{URL: channelLinkURL(id, name), Label: label},
+		})
+	}
+	// A slack:// deep link is offered with the address its click opens
+	// (deepLinkTarget, shared with the renderer).
+	for _, m := range slackurl.DeepLinkTokenRe.FindAllStringSubmatchIndex(text, -1) {
+		label := ""
+		if m[4] >= 0 {
+			label = text[m[4]:m[5]]
+		}
+		dl := deepLinkTarget(text[m[2]:m[3]], label, nil, nil)
+		found = append(found, posLink{start: m[0], link: Link{URL: dl.url, Label: dl.label}})
 	}
 	for _, m := range linkBareRe.FindAllStringSubmatchIndex(text, -1) {
 		url := text[m[2]:m[3]]

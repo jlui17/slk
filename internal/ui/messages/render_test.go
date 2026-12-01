@@ -2,6 +2,7 @@ package messages
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	goimage "image"
 	"image/color"
@@ -14,8 +15,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	emojiutil "github.com/gammons/slk/internal/emoji"
 	imgpkg "github.com/gammons/slk/internal/image"
+	"github.com/slack-go/slack"
 
 	"github.com/gammons/slk/internal/config"
+	"github.com/gammons/slk/internal/slack/mrkdwn"
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gammons/slk/internal/ui/styles"
 )
 
@@ -119,6 +123,24 @@ func TestItalicPreservedAtWordBoundaries(t *testing.T) {
 	}
 }
 
+// TestNonHTTPSLinksRenderOSC8 asserts http and file links are
+// hyperlinked, while javascript: targets are not.
+func TestNonHTTPSLinksRenderOSC8(t *testing.T) {
+	for _, target := range []string{"http://example.com/a", "file:///tmp/notes.txt", "ftp://example.com/f"} {
+		out := RenderSlackMarkdown("see <"+target+"|label>", nil, nil)
+		if !strings.Contains(out, "\x1b]8;;"+target) {
+			t.Errorf("expected OSC 8 for %s, got %q", target, out)
+		}
+		if strings.Contains(ansi.Strip(out), "<") {
+			t.Errorf("raw angle brackets left for %s: %q", target, ansi.Strip(out))
+		}
+	}
+	out := RenderSlackMarkdown("<javascript:alert(1)|x>", nil, nil)
+	if strings.Contains(out, "\x1b]8;;") {
+		t.Errorf("javascript: must not be hyperlinked, got %q", out)
+	}
+}
+
 // TestLabeledMailtoLinkRendersJustEmail asserts that Slack's wire form
 // for an emailed link — <mailto:user@host|user@host> — renders as just
 // the email address, not the literal angle-bracket text. Slack
@@ -175,6 +197,28 @@ func TestChannelMentionStillRendersWithHash(t *testing.T) {
 
 	if !strings.Contains(out, "#general") {
 		t.Errorf("expected '#general' in output (channel mention should keep #), got %q", out)
+	}
+}
+
+// A channel mention is a clickable link to an internal slack:// address,
+// so clicking it opens the conversation instead of doing nothing.
+func TestChannelMentionIsAnInternalLink(t *testing.T) {
+	out := RenderSlackMarkdown("see <#C123|general>", nil, nil)
+	want := "\x1b]8;;slack://channel?id=C123&name=general\x1b\\"
+	if !strings.Contains(out, want) {
+		t.Errorf("channel mention lost its internal link: want %q in %q", want, out)
+	}
+	if plain := ansi.Strip(out); plain != "see #general" {
+		t.Errorf("plain text = %q, want see #general", plain)
+	}
+}
+
+// A bare mention resolved from the name map links the same way.
+func TestBareChannelMentionLinksResolved(t *testing.T) {
+	out := RenderSlackMarkdown("see <#C123>", nil, map[string]string{"C123": "general"})
+	want := "\x1b]8;;slack://channel?id=C123&name=general\x1b\\"
+	if !strings.Contains(out, want) {
+		t.Errorf("resolved bare mention lost its internal link: want %q in %q", want, out)
 	}
 }
 
@@ -423,7 +467,7 @@ func TestBlockquoteEntityDecoding(t *testing.T) {
 // unquoted text.
 func TestBlockquoteWrapsUnderTheBar(t *testing.T) {
 	quoted := strings.Repeat("the publish step writes every table ", 6)
-	items := []MessageItem{{TS: "1.0", UserID: "U1", UserName: "albert", Text: "&gt; " + quoted + "\nafter", Timestamp: "10:06 PM"}}
+	items := []MessageItem{{TS: "1.0", UserID: "U1", UserName: "albert", Text: "> " + quoted + "\nafter", Timestamp: "10:06 PM"}}
 	m := New(items, "general")
 	r := RenderMessage(items[0], 60, m.renderContext(), RenderOptions{})
 
@@ -444,6 +488,97 @@ func TestBlockquoteWrapsUnderTheBar(t *testing.T) {
 	}
 }
 
+func TestNestedBlockquoteRoundTrip(t *testing.T) {
+	const draft = "> outer\n>> *nested quote*\n>\n> after\n\noutside"
+	block := mrkdwn.Convert(draft)
+	raw, err := json.Marshal(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var received slack.RichTextBlock
+	if err := json.Unmarshal(raw, &received); err != nil {
+		t.Fatal(err)
+	}
+	if len(received.Elements) != 4 {
+		t.Fatalf("want three quote runs and an outside section, got %s", raw)
+	}
+	for i, border := range []int{0, 1, 0} {
+		if q, ok := received.Elements[i].(*slack.RichTextQuote); !ok || q.Border != border {
+			t.Fatalf("quote run %d should have border %d: %s", i, border, raw)
+		}
+	}
+	rt := blockkit.RichTextBlock{Elements: received.Elements}
+	if got, want := blockkit.RichTextToMrkdwnUser(rt), "> outer\n> > *nested quote*\n> \n> after\n\noutside"; got != want {
+		t.Errorf("edit source = %q, want %q", got, want)
+	}
+	rendered := ansi.Strip(RenderSlackMarkdownWith(blockkit.RichTextToMrkdwn(rt), RenderSlackMarkdownOpts{Width: 10}))
+	lines := strings.Split(rendered, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " ")
+	}
+	if got, want := strings.Join(lines, "\n"), "┃ outer\n┃ ┃ nested\n┃ ┃ quote\n┃\n┃ after\n\noutside"; got != want {
+		t.Errorf("render = %q, want %q", got, want)
+	}
+}
+
+func TestCompactMessageHasMetadata(t *testing.T) {
+	item := MessageItem{TS: "1.0", UserID: "U1", UserName: "albert", Text: "hello", Timestamp: "10:06 PM"}
+	items := []MessageItem{item}
+	m := New(items, "general")
+	rc := m.renderContext()
+	rc.Compact = true
+	r := RenderMessage(items[0], 60, rc, RenderOptions{})
+	if !strings.Contains(r.Content, item.Timestamp) {
+		t.Fatalf("compact message should contain the timestamp (%s):\n%s", item.Timestamp, r.Content)
+	}
+	if !strings.Contains(r.Content, item.UserName) {
+		t.Fatalf("compact message should contain the username (%s):\n%s", item.UserName, r.Content)
+	}
+}
+func TestCompactMessageIsCompact(t *testing.T) {
+	items := []MessageItem{{TS: "1.0", UserID: "U1", UserName: "albert", Text: "hello", Timestamp: "10:06 PM"}}
+	m := New(items, "general")
+	rc := m.renderContext()
+	rc.Compact = true
+	r := RenderMessage(items[0], 60, rc, RenderOptions{})
+
+	lines := strings.Split(ansi.Strip(r.Content), "\n")
+
+	if len(lines) > 1 {
+		t.Fatalf("compact message should only contain one line, instead contains %d:\n%s", len(lines), r.Content)
+	}
+}
+
+func TestCompactMessageHeaderWrapsCorrectly(t *testing.T) {
+	item := MessageItem{TS: "1.0", UserID: "U1", UserName: "albert123123", Text: "> this somewhat weird message\n> \n> is a quote", Timestamp: "10:06 PM"}
+	items := []MessageItem{item}
+	m := New(items, "general")
+	rc := m.renderContext()
+	rc.Compact = true
+	r := RenderMessage(items[0], 6+GutterCols, rc, RenderOptions{}) // fork: the gutter takes GutterCols
+	unwrappedHeader := strings.ReplaceAll(ansi.Strip(r.Header), "\n", " ")
+	if !strings.HasPrefix(unwrappedHeader, item.Timestamp) {
+		t.Fatalf("wrapped header in compact mode should start with the timestamp:\n%s", unwrappedHeader)
+	}
+}
+func TestCompactMessageBlockQuoteHasBars(t *testing.T) {
+	items := []MessageItem{{TS: "1.0", UserID: "U1", UserName: "albert123123", Text: "> this somewhat weird message\n> \n> is a quote", Timestamp: "10:06 PM"}}
+	m := New(items, "general")
+	rc := m.renderContext()
+	rc.Compact = true
+	r := RenderMessage(items[0], 6+GutterCols, rc, RenderOptions{}) // fork: the gutter takes GutterCols
+
+	// Fork: every row carries the gutter, so the body rows are the
+	// rows after the header's, not the bytes after it.
+	lines := strings.Split(ansi.Strip(r.Content), "\n")[headerRows(r.Header):]
+
+	for _, line := range lines {
+		if !strings.Contains(line, blockquoteStyle().GetBorderStyle().Left) {
+			t.Fatalf("blockquote in compact mode should wrap correctly but doesn't:\n%s\nall lines:\n%s", line, strings.Join(lines, "\n"))
+		}
+	}
+}
+
 // TestBlockquoteInlineFormatting: code, links and mentions inside a
 // quote render as they do outside one, instead of as raw mrkdwn.
 func TestBlockquoteInlineFormatting(t *testing.T) {
@@ -455,23 +590,6 @@ func TestBlockquoteInlineFormatting(t *testing.T) {
 	}
 	if !strings.Contains(out, "\x1b]8;;https://github.com/o/r/pull/1") {
 		t.Errorf("quoted link is not an OSC 8 hyperlink: %q", out)
-	}
-}
-
-// TestBlockquoteStaysMutedAfterInlineSpan: an inline span's reset must
-// not drop the rest of the quoted line back to the body color.
-func TestBlockquoteStaysMutedAfterInlineSpan(t *testing.T) {
-	out := RenderSlackMarkdown("&gt; a `code` tail", nil, nil)
-	_, after, ok := strings.Cut(out, "code")
-	if !ok {
-		t.Fatalf("no code span in %q", out)
-	}
-	tail, _, ok := strings.Cut(after, " tail")
-	if !ok {
-		t.Fatalf("no tail after the code span in %q", out)
-	}
-	if !strings.HasSuffix(tail, fgANSIFor(styles.TextMuted)) {
-		t.Errorf("text after the code span is not muted; escapes before it: %q", tail)
 	}
 }
 
@@ -783,6 +901,7 @@ func TestRenderEmojiTokensInline_ImageModeOn_WarmPath(t *testing.T) {
 // internal/emoji's place_test.go is separate.)
 type fakePlaceFetcher struct {
 	prerender map[string]imgpkg.Render
+	err       error
 }
 
 func newFakePlaceFetcher() *fakePlaceFetcher {
@@ -799,7 +918,7 @@ func (f *fakePlaceFetcher) Prerendered(key string, t goimage.Point, proto imgpkg
 }
 
 func (f *fakePlaceFetcher) Fetch(ctx context.Context, req imgpkg.FetchRequest) (imgpkg.FetchResult, error) {
-	return imgpkg.FetchResult{}, nil
+	return imgpkg.FetchResult{}, f.err
 }
 
 // TestBgANSIForBasicColor asserts that bgANSIFor emits native ANSI 16

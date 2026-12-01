@@ -8,16 +8,7 @@
           "elements": [
             {
               "type": "text",
-              "text": "here is some feedback from a friend:"
-            }
-          ]
-        },
-        {
-          "type": "rich_text_section",
-          "elements": [
-            {
-              "type": "text",
-              "text": "three notes on the garden:"
+              "text": "here is some feedback from a friend:\n\nthree notes on the garden:\n\n"
             }
           ]
         },
@@ -71,14 +62,14 @@
           "elements": [
             {
               "type": "text",
-              "text": "the second note is a bit unclear. explain it simply"
+              "text": "\nthe second note is a bit unclear. explain it simply"
             }
           ]
         }
       ]
     }
   ],
-  "text": "here is some feedback from a friend:  three notes on the garden:  • water the tomatoes every morning before it gets hot • move the bench under the oak so it gets shade in the afternoon. ideally near the path   • or we leave the bench where it is and plant a hedge beside it.the second note is a bit unclear. explain it simply",
+  "text": "here is some feedback from a friend:\n\nthree notes on the garden:\n\n- water the tomatoes every morning before it gets hot\n- move the bench under the oak so it gets shade in the afternoon. ideally near the path\n  - or we leave the bench where it is and plant a hedge beside it.\n\nthe second note is a bit unclear. explain it simply",
   "thread_ts": "1700000000.000100",
   "ts": "1700000500.000200",
   "type": "message",

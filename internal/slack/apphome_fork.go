@@ -17,8 +17,8 @@ import (
 // request shapes were captured from the web client and replayed from
 // slk.
 
-// AppHome is the Home tab of an app DM.
-type AppHome struct {
+// AppHomeTab is the Home tab of an app DM, its view as Slack sent it.
+type AppHomeTab struct {
 	AppID string
 	// TeamID is the team the app is installed in.
 	TeamID             string
@@ -29,17 +29,17 @@ type AppHome struct {
 	HomeView json.RawMessage
 }
 
-// GetAppHome reads the Home tab of the app DM channelID.
-func (c *Client) GetAppHome(ctx context.Context, channelID string) (AppHome, error) {
+// GetAppHomeTab reads the Home tab of the app DM channelID.
+func (c *Client) GetAppHomeTab(ctx context.Context, channelID string) (AppHomeTab, error) {
 	raw, err := c.postForm(ctx, "conversations.info", url.Values{
 		"channel":         {channelID},
 		"return_app_home": {"true"},
 	})
 	if err != nil {
-		return AppHome{}, err
+		return AppHomeTab{}, err
 	}
 	if err := parseOKResponse("conversations.info", raw); err != nil {
-		return AppHome{}, err
+		return AppHomeTab{}, err
 	}
 	var resp struct {
 		AppHome struct {
@@ -51,9 +51,9 @@ func (c *Client) GetAppHome(ctx context.Context, channelID string) (AppHome, err
 		HomeView json.RawMessage `json:"home_view"`
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil {
-		return AppHome{}, fmt.Errorf("parsing conversations.info: %w", err)
+		return AppHomeTab{}, fmt.Errorf("parsing conversations.info: %w", err)
 	}
-	home := AppHome{
+	home := AppHomeTab{
 		AppID:              resp.AppHome.AppID,
 		TeamID:             resp.AppHome.TeamID,
 		HomeTabEnabled:     resp.AppHome.HomeTabEnabled,

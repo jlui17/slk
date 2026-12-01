@@ -10,6 +10,9 @@ import (
 // the rich_text block that goes out with it. The placeholder draws from
 // the blocks, as the sent copy and a fresh load of the message do.
 func convertForPlaceholder(text string) (string, []blockkit.Block) {
-	mr, block := mrkdwn.Convert(text)
-	return mr, blockkit.ParseSent(block)
+	block := mrkdwn.Convert(text)
+	if block == nil {
+		return text, nil
+	}
+	return blockkit.RichTextToMrkdwn(blockkit.RichTextBlock{Elements: block.Elements}), blockkit.ParseSent(block)
 }

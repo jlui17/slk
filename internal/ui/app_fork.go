@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/gammons/slk/internal/core"
+	"github.com/gammons/slk/internal/slackurl"
 	"github.com/gammons/slk/internal/ui/messages"
 )
 
@@ -110,4 +111,20 @@ type appFork struct {
 	// sixelMemo lets an unchanged frame reuse its published frame ID
 	// (see sixelpaint_fork.go).
 	sixelMemo sixelFrameMemo
+}
+
+// activeWorkspaceDomain returns the slack.com subdomain of the active
+// workspace, or "" when unknown: the domain slk builds links with. A
+// link read back is the active workspace's under that domain or any
+// configured permalink alias (isActiveWorkspaceSubdomain).
+func (a *App) activeWorkspaceDomain() string {
+	return a.workspaceDomains[a.activeTeamID]
+}
+
+// isActiveWorkspaceSubdomain reports whether a link's slack.com
+// subdomain names the active workspace: its auth.test domain or one of
+// its permalink aliases, as permalinkBelongsToActiveWorkspace reads a
+// message link.
+func (a *App) isActiveWorkspaceSubdomain(sub string) bool {
+	return a.permalinkBelongsToActiveWorkspace(slackurl.Permalink{Subdomain: sub})
 }

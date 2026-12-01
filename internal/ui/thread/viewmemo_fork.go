@@ -37,7 +37,9 @@ type parentKey struct {
 	width             int
 	selected, focused bool
 	shortHeader       bool   // selected while a text selection exists
+	hideCursor        bool   // the selected-row tint and bar hidden
 	today             string // the day "Today" and its kin are relative to
+	hasReplies        bool   // a huddle parent is drawn as its starter's once it has replies (huddleView)
 }
 
 // listKey is what the list of entries depends on beyond the reply
@@ -54,13 +56,15 @@ type listKey struct {
 // when its key changed or the cache was dropped. Its image uploads go
 // out while it is on screen (flushVisible).
 func (m *Model) parentRow(width int) entrylist.Entry {
-	parentIsSelected := m.selected == parentSelected
+	parentIsSelected := !m.hideCursor && m.selected == parentSelected
 	key := parentKey{
+		hideCursor:  m.hideCursor,
 		width:       width,
 		selected:    parentIsSelected,
 		focused:     m.focused,
 		shortHeader: parentIsSelected && m.list.HasSelection(),
 		today:       messages.Today(),
+		hasReplies:  len(m.replies) > 0,
 	}
 	if !m.memo.parentOK || m.memo.parentAt != key {
 		m.memo.parent, m.memo.flushes = m.renderParentRow(width, parentIsSelected)
@@ -86,7 +90,7 @@ func (m *Model) renderParentRow(width int, parentIsSelected bool) (entrylist.Ent
 	}
 	// The header names the author: a parent built without a name (from
 	// a summary) takes the one the breadcrumb used to show.
-	named := m.parent
+	named := m.huddleView(m.parent)
 	named.UserName = m.breadcrumbAuthor()
 	parentRendered := messages.RenderMessage(named, width, m.renderContext(), opt)
 	if parentIsSelected && m.nav.Active {
@@ -97,14 +101,18 @@ func (m *Model) renderParentRow(width int, parentIsSelected bool) (entrylist.Ent
 	m.parentEntry = messages.EntryPayload{
 		CodeBlockCopyLabels: parentRendered.CodeBlockCopyLabels,
 		AttachmentFoldRows:  parentRendered.AttachmentFoldRows,
+		SixelRows:           parentRendered.SixelRows,
+		MentionsSelf:        parentRendered.MentionsSelf,
 		PlanSpinRows:        parentRendered.PlanSpinRows,
 	}
 	parentPlain := messages.PlainLines(parentContent)
 	// The parent's rows are a reply's: the selected variant draws the
-	// thick border and the tint over the column (SelectedVariant), the
-	// unselected one an invisible border so the parent's text lines up
-	// with the replies', in the reading column, padded to the pane width
-	// with the theme background.
+	// thick border and the tint over the column (SelectedVariant), a
+	// parent that mentions the user the mention highlight a reply's
+	// unselected row gets (MentionVariant), and any other the invisible
+	// border, so the parent's text lines up with the replies', in the
+	// reading column, padded to the pane width with the theme background.
+	wrap := messages.NewWrapStyles(m.focused, m.compact)
 	var lines []string
 	if parentIsSelected {
 		// After the plain mirror, so it keeps the short form. Skipped
@@ -112,9 +120,11 @@ func (m *Model) renderParentRow(width int, parentIsSelected bool) (entrylist.Ent
 		if !m.list.HasSelection() {
 			parentContent = messages.SelectedContent(named, parentRendered)
 		}
-		lines = messages.NewWrapStyles(m.focused).SelectedVariant(parentContent, width)
+		lines = wrap.SelectedVariant(parentContent, width)
+	} else if parentRendered.MentionsSelf {
+		lines = wrap.MentionVariant(parentContent, width)
 	} else {
-		parentContent = lipgloss.NewStyle().BorderStyle(thickLeftBorder).BorderLeft(true).
+		parentContent = lipgloss.NewStyle().BorderStyle(styles.InvisibleLeftBorder()).BorderLeft(true).
 			BorderForeground(styles.Background).BorderBackground(styles.Background).
 			Render(parentContent)
 		parentContent = strings.Join(messages.ShiftToColumn(strings.Split(parentContent, "\n"), width), "\n")
@@ -131,10 +141,16 @@ func (m *Model) renderParentRow(width int, parentIsSelected bool) (entrylist.Ent
 		// A parent without a ts cannot be clicked or text-selected.
 		parent.Plain = parentPlain
 		for _, h := range parentRendered.Hits {
-			if h.Kind == entrylist.HitImage || h.Kind == entrylist.HitFile {
+			if h.Kind == entrylist.HitImage || h.Kind == entrylist.HitFile || h.Kind == entrylist.HitButton {
 				parent.Hits = append(parent.Hits, h)
 			}
 		}
+		// The parent's lines are assembled here rather than through
+		// WrapRows, so its clickable spans are scanned from the final
+		// rendered rows directly; HitsFromSpans classifies its own
+		// file attachments against their URLs, as WrapRows does.
+		parent.Hits = append(parent.Hits,
+			messages.HitsFromSpans(messages.ScanOsc8Spans(parent.Lines), m.parent)...)
 	}
 	return parent, flushes
 }
@@ -199,4 +215,34 @@ func (m *Model) setReplyList(width int, keepPosition bool, parent entrylist.Entr
 // frames, so an image of the parent must invalidate as a reply's does.
 func (m *Model) ShowsMessage(ts string) bool {
 	return ts != "" && ts == m.parent.TS || m.HasReply(ts)
+}
+
+// entrySixel returns the sixel images of list entry i: the parent's or
+// a reply's, none for a decoration. View hands it to PlaceSixel.
+func (m *Model) entrySixel(i int) []messages.SixelImage {
+	e := m.list.Entries()[i]
+	switch {
+	case !e.Selectable:
+		return nil
+	case e.Ref == parentSelected:
+		return m.parentEntry.SixelRows
+	case e.Ref < len(m.cache):
+		return m.cache[e.Ref].SixelRows
+	}
+	return nil
+}
+
+// entryMargin is the background an avatar's sixel margin in list entry
+// i is repainted with, "" for a decoration.
+func (m *Model) entryMargin(i int) string {
+	e := m.list.Entries()[i]
+	switch {
+	case !e.Selectable:
+		return ""
+	case e.Ref == parentSelected:
+		return messages.MarginBgANSI(m.selected == parentSelected && !m.hideCursor, m.focused, m.parentEntry.MentionsSelf)
+	case e.Ref < len(m.cache):
+		return messages.MarginBgANSI(m.selected == e.Ref && !m.hideCursor, m.focused, m.cache[e.Ref].MentionsSelf)
+	}
+	return ""
 }

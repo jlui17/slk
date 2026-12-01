@@ -29,6 +29,21 @@ func seedDMFromCache(db *cache.DB, userID string, item *sidebar.ChannelItem, fin
 		WithHuddle(u.HuddleState, statusExpiry(u.HuddleExpiration))
 }
 
+// sectionDefaults turns the [sections] entries that apply to a workspace
+// into the sidebar's ordering and collapse defaults, keyed by section name.
+func sectionDefaults(cfg config.Config, teamID string) map[string]sidebar.SectionDefault {
+	sections := cfg.SectionsFor(teamID)
+	if len(sections) == 0 {
+		return nil
+	}
+
+	out := make(map[string]sidebar.SectionDefault, len(sections))
+	for name, def := range sections {
+		out[name] = sidebar.SectionDefault{Order: def.Order, Collapsed: def.Collapsed}
+	}
+	return out
+}
+
 // buildChannelItem converts a Slack conversation into the sidebar
 // ChannelItem + finder Item shape used everywhere in slk. Pure function:
 // reads from wctx for name/presence resolution, returns the constructed
@@ -70,16 +85,20 @@ func buildChannelItem(ch slack.Channel, wctx *WorkspaceContext, cfg config.Confi
 			displayName = ch.User
 		}
 	} else if ch.IsMpIM {
-		displayName = slackfmt.FormatMPDMName(ch.Name, func(h string) string {
+		displayName = slackfmt.FormatMPDMName(ch.Name, wctx.UserHandle, func(h string) string {
 			return wctx.UserNamesByHandle[h]
 		})
 	}
 
 	section := ""
+	starred := false
 	if wctx.SectionStore != nil && wctx.SectionStore.Ready() {
 		if id, ok := wctx.SectionStore.SectionForChannel(ch.ID); ok {
 			section = id
 		}
+		// The stars section's membership is the star state; the
+		// sidebar row and the header glyph read it off the item.
+		starred = wctx.SectionStore.IsStarred(ch.ID)
 	}
 	var sectionOrder int
 	var channelOrder int
@@ -105,6 +124,7 @@ func buildChannelItem(ch slack.Channel, wctx *WorkspaceContext, cfg config.Confi
 		SectionOrder: sectionOrder,
 		ChannelOrder: channelOrder,
 		IsMuted:      muted,
+		IsStarred:    starred,
 	}
 	if ch.IsIM {
 		item.DMUserID = ch.User
@@ -116,6 +136,7 @@ func buildChannelItem(ch slack.Channel, wctx *WorkspaceContext, cfg config.Confi
 		Type:     chType,
 		Presence: item.Presence,
 		Joined:   true,
+		DMUserID: item.DMUserID,
 	}
 	return item, finderItem
 }
@@ -135,4 +156,19 @@ func upsertChannelInDB(db *cache.DB, ch slack.Channel, chType string, teamID str
 		// field zeroes every row a boot touches.
 		IsMember: true,
 	})
+}
+
+// applyBootStars seeds the star flag on the boot-built rows from
+// userBoot's starred list, for workspaces whose section store is not
+// usable (config-glob sections, or a failed sections bootstrap). The
+// list is authoritative - the same source the store's stars section
+// bootstraps from - so an empty list means nothing starred.
+func applyBootStars(channels []sidebar.ChannelItem, starred []string) {
+	set := make(map[string]bool, len(starred))
+	for _, id := range starred {
+		set[id] = true
+	}
+	for i := range channels {
+		channels[i].IsStarred = set[channels[i].ID]
+	}
 }

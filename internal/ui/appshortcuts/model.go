@@ -145,12 +145,12 @@ func (m Model) box(termWidth, termHeight int) string {
 	} else {
 		lines = m.menuLines(inner, termHeight)
 	}
-	content := messages.ReapplyBgAfterResets(strings.Join(lines, "\n"), messages.BgANSI()+messages.FgANSI())
+	content := messages.ReapplyBgAfterResets(strings.Join(lines, "\n"), messages.SolidBgANSI()+messages.FgANSI())
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(styles.Primary).
-		BorderBackground(styles.Background).
-		Background(styles.Background).
+		BorderBackground(styles.ThemeBackground()).
+		Background(styles.ThemeBackground()).
 		Padding(0, 1).
 		Width(outer).
 		Render(content)

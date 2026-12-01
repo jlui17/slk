@@ -7,15 +7,20 @@ import (
 	"log"
 	"maps"
 	"mime"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/gammons/slk/internal/bubbles/channelpicker"
 	"github.com/gammons/slk/internal/bubbles/confirmprompt"
+	"github.com/gammons/slk/internal/bubbles/linkpicker"
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
 	"github.com/gammons/slk/internal/emoji"
@@ -23,13 +28,14 @@ import (
 	imgpkg "github.com/gammons/slk/internal/image"
 	"github.com/gammons/slk/internal/slackurl"
 	"github.com/gammons/slk/internal/ui/activityview"
+	"github.com/gammons/slk/internal/ui/appview"
 	"github.com/gammons/slk/internal/ui/channelfinder"
-	"github.com/gammons/slk/internal/ui/channelpicker"
 	"github.com/gammons/slk/internal/ui/compose"
+	"github.com/gammons/slk/internal/ui/draftlist"
+	"github.com/gammons/slk/internal/ui/draftsview"
 	"github.com/gammons/slk/internal/ui/emojipicker"
 	"github.com/gammons/slk/internal/ui/help"
 	"github.com/gammons/slk/internal/ui/imgrender"
-	"github.com/gammons/slk/internal/ui/linkpicker"
 	"github.com/gammons/slk/internal/ui/marks"
 	"github.com/gammons/slk/internal/ui/mentionpicker"
 	"github.com/gammons/slk/internal/ui/messages"
@@ -41,6 +47,7 @@ import (
 	"github.com/gammons/slk/internal/ui/sidebar"
 	"github.com/gammons/slk/internal/ui/statusbar"
 	"github.com/gammons/slk/internal/ui/styles"
+	"github.com/gammons/slk/internal/ui/suppresslist"
 	"github.com/gammons/slk/internal/ui/themeswitcher"
 	"github.com/gammons/slk/internal/ui/thread"
 	"github.com/gammons/slk/internal/ui/threadsview"
@@ -69,10 +76,15 @@ type View int
 const (
 	ViewChannels View = iota
 	ViewThreads
-	ViewAppHome // fork: apphome.go, an app DM's Home tab
+	// ViewDrafts swaps the pane's contents for the workspace's drafts.
+	ViewDrafts
 	// ViewActivity swaps the pane's contents for the Activity feed
 	// (mentions, thread replies, reactions to your messages, DMs).
 	ViewActivity
+	// ViewAppHome swaps the pane's contents for an app DM's Home tab.
+	// It is per conversation: picking another channel returns to
+	// ViewChannels.
+	ViewAppHome
 )
 
 const (
@@ -131,6 +143,7 @@ type App struct {
 	statusbar        statusbar.Model
 	channelFinder    channelfinder.Model
 	pendingForward   *forwardSource
+	forwardStandIns  []string // TSes of forward stand-ins awaiting their real echo; capped
 	searchResults    searchresults.Model
 	newMessagePicker newmessagepicker.Model
 	workspaceFinder  workspacefinder.Model
@@ -140,6 +153,7 @@ type App struct {
 	threadPanel      *thread.Model
 	threadCompose    compose.Model
 	threadsView      threadsview.Model
+	draftsView       draftsview.Model
 	activityView     activityview.Model
 
 	// State
@@ -147,13 +161,26 @@ type App struct {
 	focusedPanel   Panel
 	sidebarVisible bool
 	threadVisible  bool
+	// railHidden hides the workspace rail even with several workspaces
+	// (appearance.show_workspace_rail, ToggleWorkspaceRail); the status
+	// bar then names the active workspace (#89).
+	railHidden bool
 	// threadCloseAfterUpload records a close that CloseThread refused
 	// while an upload was in flight (the open thread's parent was
 	// deleted). The UploadResultMsg arm runs it once the upload ends.
 	threadCloseAfterUpload bool
+	// pendingDownloads tracks download names on the Update goroutine so one
+	// completion cannot clear another download's progress.
+	pendingDownloads []string
+	// pendingDownloadFailures holds failures until no downloads or uploads are
+	// active and the toast slot is available, then drains them as transient toasts.
+	pendingDownloadFailures []string
 	// stackFront is the content pane (PanelMessages or PanelThread)
 	// that last had focus. Recorded by Update, read by threadInFront.
 	stackFront Panel
+	// fullscreen draws one pane alone across the whole terminal (the
+	// `f` key); fullscreenPanel picks which, following focus.
+	fullscreen bool
 	view       View
 	width      int
 	height     int
@@ -303,6 +330,14 @@ type App struct {
 	// only.
 	activityReads map[string]*activityRead
 
+	// starSnapshots holds the sidebar row state (starred flag and
+	// section) from BEFORE a star request's optimistic move, keyed by
+	// channel; starSeqs is the per-channel request number the reply
+	// must match to still apply (a stale reply was superseded by a
+	// newer request). Update goroutine only.
+	starSnapshots map[string]starSnapshot
+	starSeqs      map[string]int
+
 	// activityBadgeTotals holds each workspace's total unread activity
 	// (from client.counts at boot and badge_counts_updated events
 	// after), keyed by team id. The sidebar's Activity badge shows the
@@ -431,17 +466,24 @@ type App struct {
 	// thread panel parent's UserName without round-tripping through any
 	// sub-component's API.
 	userNames *usernames.Store
+	// userHandles is the user-id -> Slack handle map from the active
+	// workspace, used by the @ picker's username matching.
+	userHandles map[string]string
 
 	// Per-window model config retention (Phase 3): the most recent
 	// values pushed through the App-level Set* forwarders, kept so
 	// newWindowModel can configure late-created window models
 	// identically to the root model. See internal/ui/winmodels.go.
-	avatarFn     messages.AvatarFunc
-	imageCtx     imgrender.ImageContext
-	emojiCtx     messages.EmojiContext
-	emojiCustoms map[string]string
-	channelNames map[string]string
-	userGroups   map[string]string
+	avatarFn      messages.AvatarFunc
+	sixelAvatarFn messages.SixelAvatarFunc // nil unless the service draws sixel avatars
+	replyAvatarFn messages.AvatarFunc
+	replyAvatars  bool
+	imageCtx      imgrender.ImageContext
+	emojiCtx      messages.EmojiContext
+	emojiCustoms  map[string]string
+	channelNames  map[string]string // UI-owned mention names, independent of sidebar membership
+	userGroups    map[string]string
+	selfGroups    map[string]bool // usergroups the current user is in
 
 	// buildInfo is the build identity :version shows: version and short
 	// commit (version.Short). Set once at startup by main.
@@ -452,6 +494,21 @@ type App struct {
 	// resolved. Read by SetUserNames when building the mention-picker User
 	// slice so IsExternal is set on each entry.
 	externalUsers map[string]bool
+	// deactivatedUsers is the one global set of deactivated user IDs, not
+	// one per workspace: an account is deactivated everywhere. It is
+	// replaced whole on every change and never written, so the sidebar and
+	// finder may keep the map they are handed (see deactivated.go).
+	deactivatedUsers map[string]bool
+	// deactivatedSeq is, per user, the Seq of the last UserDeactivatedMsg
+	// applied, so an older workspace snapshot cannot undo it. Only the App
+	// reads or writes it.
+	deactivatedSeq map[string]uint64
+	// hideDeactivatedUsers is general.hide_deactivated_users. With it off
+	// the set is kept but no surface is filtered by it.
+	hideDeactivatedUsers bool
+	// channelPickItems is the last channel list SetChannels saw, so the
+	// "#" autocomplete can be rebuilt when the deactivated set changes.
+	channelPickItems []sidebar.ChannelItem
 	// Last (channelID, threadTS) auto-opened from the threads view.
 	// openSelectedThreadCmd compares against these to dedup repeat calls
 	// (j/k keystrokes and ThreadsListLoadedMsg refreshes both fire
@@ -487,8 +544,11 @@ type App struct {
 	// (e.g., a fresh channel with 50+ cold-cache emoji whose fetches all
 	// complete in a burst). Coalesces every arrival within the debounce
 	// window into a single cache invalidation when the emojiInvalidateMsg
-	// tick fires. See reducer_io.go's EmojiImageReadyMsg arm.
+	// tick fires. emojiInvalidateURLs is the set of URLs in that window;
+	// the message panes rebuild only the rows that draw one of them.
+	// See reducer_io.go's EmojiImageReadyMsg arm.
 	emojiInvalidatePending bool
+	emojiInvalidateURLs    map[string]struct{}
 
 	// linkPicker is the open-link choice modal (issue #62).
 	linkPicker *linkpicker.Model
@@ -510,6 +570,22 @@ type App struct {
 	// (shownPromptThread: over the thread composer), so closing it puts
 	// the user back to typing.
 	shownPromptInsert, shownPromptThread bool
+	// appViewBehind records that a chooser is open over the app dialog:
+	// the dialog is drawn behind it, and returns when the chooser
+	// closes. keepAppView lets that mode change skip closeModal's
+	// clearing of the dialog.
+	appViewBehind bool
+	keepAppView   bool
+	// appView is the modal an app opened for the user (see
+	// internal/ui/appview); appViewSvc refreshes it and presses its
+	// buttons. appViewGen numbers the inline content installed, so a
+	// fetch started before a newer frame is discarded; the fetch fields
+	// order fetches among themselves.
+	appView          appview.Model
+	appViewSvc       core.AppViewService
+	appViewGen       uint64
+	appViewFetchSeq  uint64
+	appViewFetchDone uint64
 	// actionQueue holds ephemerals with buttons waiting for the action
 	// dialog, oldest first; promptToasted records which have shown the
 	// "press b" toast, so it appears once per message.
@@ -538,9 +614,14 @@ type App struct {
 	// reactions on Slack + load/record frecent emoji history). See
 	// internal/ui/services.go. Defaulted to a no-op adapter in NewApp
 	// so call sites can dispatch without nil-checks.
-	reactions     core.ReactionService
-	interactions  core.InteractionService
-	commandSvc    core.CommandService
+	reactions    core.ReactionService
+	interactions core.InteractionService
+	commandSvc   core.CommandService
+	// draftSvc is the App's DraftService collaborator (drafts.go). nil
+	// when draft sync is off: no draft calls are made, drafts stay in
+	// memory only, and :drafts refuses.
+	draftSvc      core.DraftService
+	drafts        *draftSync
 	currentUserID string
 
 	// editing tracks in-progress message edit state. See
@@ -572,15 +653,18 @@ type App struct {
 	// that switching back to a workspace returns to the same channel the
 	// user was last viewing there. Saved at the start of every workspace
 	// switch (the workspace being left), consulted when applying the
-	// switch (the workspace being entered). Falls back to the first
-	// channel in the sidebar when there is no saved entry or the saved
-	// channel is no longer in the list.
+	// switch (the workspace being entered). Falls back to the
+	// workspace's default_channel, then to the first channel in the
+	// sidebar, when there is no saved entry or the saved channel is no
+	// longer in the list.
 	lastChannelByTeam map[string]string
 
-	// workspaceDomains maps teamID -> slack.com subdomain, recorded
-	// from WorkspaceReadyMsg / WorkspaceSwitchedMsg. Read by the link
-	// router to match permalink hosts against the active workspace.
+	// workspaceDomains maps teamID -> auth.test's slack.com subdomain.
+	// permalinkDomains adds configured aliases for Enterprise Grid archive
+	// links. Both are recorded from WorkspaceReadyMsg / WorkspaceSwitchedMsg
+	// and read only on the Update goroutine.
 	workspaceDomains map[string]string
+	permalinkDomains map[string][]string
 
 	// pendingLinkNav tracks an in-flight permalink navigation: the
 	// channel was (or is being) opened and the message-select /
@@ -588,6 +672,34 @@ type App struct {
 	// reducer_links.go. Every in-app jump (permalinks, marks, history
 	// walks) records its target here via applyLocation.
 	pendingLinkNav *pendingLinkNav
+
+	// pendingFinderPermalink is an archive link chosen in the channel
+	// finder whose workspace is not the one on screen. Nil when
+	// nothing is waiting. takeFinderPermalink navigates once that
+	// workspace is active, and only when FinderPermalinkSeq on the
+	// switch matches the request's seq. A newer paste replaces the
+	// pointer. finderPermalinkSeq is the counter and outlives a
+	// cleared request; zero is never a live seq.
+	pendingFinderPermalink *pendingFinderPermalink
+	finderPermalinkSeq     uint64
+
+	// slackLinkInput is the Open Slack link dialog's single line.
+	// slackLinkError is the inline validation message; empty hides it.
+	slackLinkInput string
+	slackLinkError string
+
+	// statusDialog is the Ctrl+S "Set a status..." dialog.
+	// statusEmojiPick is set while the reaction picker is open on its
+	// behalf, so the pick goes back to the dialog instead of a message.
+	statusDialog    presencemenu.StatusDialog
+	statusEmojiPick bool
+	// recentStatuses is the last good recent-status list per team ID,
+	// shown at once when Ctrl+S opens while a fresh fetch runs.
+	recentStatuses map[string][]core.RecentStatus
+	// recentStatusSeq numbers recent-status fetches; replies to all
+	// but the latest are dropped.
+	recentStatusSeq int
+
 	// marks owns the vim-style mark storage: an in-memory per-workspace
 	// tier for lowercase marks plus the SQLite `marks` table, merged
 	// behind one set of accessors (see internal/ui/marks.go).
@@ -598,6 +710,13 @@ type App struct {
 	// by the ' chord and the :marks command.
 	marksOverlay marks.Model
 
+	// draftList is the :drafts dialog (internal/ui/draftlist/): one row
+	// per draft in the active workspace, newest first. draftListItems
+	// keeps the drafts in the order shown, so a key acts on the row it
+	// highlights.
+	draftList      draftlist.Model
+	draftListItems []core.Draft
+
 	// showJumpOverlay is the [marks] show_jump_overlay option: whether
 	// beginning a jump (' ) shows the marks list. Defaults to on; the
 	// option does not affect the :marks command, which always shows it.
@@ -607,6 +726,12 @@ type App struct {
 	// option: whether Enter leaves the composer focused in insert mode
 	// after a send. Set by main.go from config; off by default.
 	stayInInsertAfterSend bool
+	// enterKeepsFocus is the [sidebar] enter_keeps_focus option; see
+	// SetEnterKeepsFocus.
+	enterKeepsFocus bool
+	// clickOpensThread is the [appearance] click_opens_thread option;
+	// see SetClickOpensThread. On by default.
+	clickOpensThread bool
 
 	// search is the active in-channel search (nil = none).
 	// searchInput is the prompt buffer while in ModeSearch.
@@ -628,9 +753,25 @@ type App struct {
 	// stacks are session-only by design.
 	navHistory *navHistoryStore
 
+	// sidebarMouseResize enables dragging the sidebar's right border;
+	// sidebarResizeFrom is the width a drag started at, 0 when none is on.
+	sidebarMouseResize bool
+	sidebarResizeFrom  int
+
 	// settings persists the theme choice and sidebar width. Nil until wired.
-	settings       core.SettingsService
+	settings core.SettingsService
+	// suppression holds the rules hiding authors' messages (suppress.go).
+	suppression core.SuppressionService
+	// suppressReloadSeq names the latest cache reload after a rule was
+	// removed (reloadAfterRuleRemoval); older results are dropped.
+	suppressReloadSeq uint64
+	// suppressList is the :suppressed dialog.
+	suppressList   suppresslist.Model
 	themeOverrides core.Theme
+	// themeName is the name last passed to applyTheme, which may differ
+	// from styles.CurrentTheme: a custom theme whose file is missing
+	// resolves to Dark. A reload of the custom themes reapplies it.
+	themeName string
 	// pendingTheme is the theme a cycle (alt+y / alt+shift+y) applied
 	// but has not saved yet, with its workspace. themeSaveGen counts
 	// cycle presses, so a save tick from an earlier press can tell that
@@ -720,6 +861,21 @@ type App struct {
 	// publication.
 	forceSixelRepaint bool
 
+	// sixelInitialClearScheduled is set when the first active channel
+	// load schedules one delayed full redraw. The first layout can move
+	// avatars under already painted sixel pixels, leaving black blocks
+	// until something forces a repaint.
+	sixelInitialClearScheduled bool
+
+	// kittyFrame memoizes the last frame resolved for kitty emulated
+	// placement (kitty_emulated.go).
+	kittyFrame kittyFrameMemo
+
+	// graphemeWidth records that the terminal reported unicode core
+	// mode (2027), so bubbletea lays frames out with grapheme widths.
+	// Set by reduceTerminalModes; read when resolving kitty frames.
+	graphemeWidth bool
+
 	// Compositor memo (Stage A perf). bubbletea v2 calls View() after
 	// EVERY message -- every keystroke, key-repeat, mouse-motion, and
 	// tick -- synchronously in the event loop (tea.go render-on-update).
@@ -760,6 +916,9 @@ type App struct {
 	scrollPending        int
 	scrollPanel          Panel
 	scrollFlushScheduled bool
+
+	// Whether the app layout should be compact
+	compact bool
 }
 
 // pendingChannelMarkState is App.pendingChannelMark's slot: the newest
@@ -924,7 +1083,9 @@ func NewApp() *App {
 		threadPanel:           thread.New(),
 		threadCompose:         compose.New("thread"),
 		threadsView:           threadsview.New(nil, ""),
+		draftsView:            draftsview.New(),
 		activityView:          activityview.New(nil, ""),
+		appView:               appview.New(),
 		linkPicker:            linkpicker.New(),
 		reactionPicker:        reactionpicker.New(),
 		reactionsView:         reactionsview.New(),
@@ -946,6 +1107,8 @@ func NewApp() *App {
 		channelSearchDebounce: channelSearchDebounceDelay,
 		fetchingOlder:         map[string]bool{},
 		mouseWheelLines:       3,
+		clickOpensThread:      true,
+		hideDeactivatedUsers:  true, // config.Default()'s value
 		userNames:             usernames.NewStore(),
 		externalUsers:         map[string]bool{},
 		presence:              newPresenceController(),
@@ -956,6 +1119,7 @@ func NewApp() *App {
 		reactions:             noopReactionService,
 		interactions:          noopInteractionService,
 		commandSvc:            noopCommandService,
+		appViewSvc:            noopAppViewService,
 		threads:               noopThreadService,
 		activity:              noopActivityService,
 		messageSvc:            noopMessageService,
@@ -963,11 +1127,16 @@ func NewApp() *App {
 		searchSvc:             noopSearchService,
 		lastChannelByTeam:     map[string]string{},
 		workspaceDomains:      map[string]string{},
+		permalinkDomains:      map[string][]string{},
 		desktop:               noopDesktopService,
 		editor:                noopEditorService,
 		navHistory:            newNavHistoryStore(),
 		marks:                 newMarksStore(),
 		marksOverlay:          marks.New(),
+		draftList:             draftlist.New(),
+		drafts:                newDraftSync(),
+		suppression:           noopSuppressionService,
+		suppressList:          suppresslist.New(),
 		showJumpOverlay:       true,
 		clipboardWrite:        defaultClipboardWriter,
 		userProfile:           userprofile.New(),
@@ -981,6 +1150,8 @@ func NewApp() *App {
 	rootModel := messages.New(nil, "")
 	app.winModels = map[wintree.LeafID]*messages.Model{rootWin: rootModel}
 	app.messagepane = app.winModels[rootWin]
+	app.installChannelHide(rootModel)
+	app.installThreadHide()
 	app.editing = newEditController()
 	// typing tracker is referenced by typingOut so it must exist first;
 	// construct outside the literal because struct literals can't
@@ -992,6 +1163,7 @@ func NewApp() *App {
 	// before the first workspace finishes loading customs.
 	app.compose.SetEmojiEntries(emoji.BuildEntries(nil))
 	app.threadCompose.SetEmojiEntries(emoji.BuildEntries(nil))
+	app.wireSlashCompletion()
 	// Seed the channel finder with the "Threads" view shortcut so users
 	// can jump to the threads-list view from the same overlay they use
 	// to switch channels (ctrl+t / ctrl+p). Selecting this row dispatches
@@ -1018,19 +1190,38 @@ func (a *App) defaultHelpHint() string {
 	return ""
 }
 
+// declareGraphemeWidths asks bubbletea's renderer to measure cells with
+// grapheme widths.
+//
+// Every frame slk draws is composed with lipgloss v2, which measures and
+// pads with grapheme widths (ansi.GraphemeWidth). The renderer starts on
+// wcwidth and switches only when the terminal answers the DECRPM 2027
+// query; on a terminal that does not answer, a character whose two
+// widths differ (the status emoji U+1F5D3 U+FE0F is 1 by wcwidth and 2
+// by grapheme width) leaves the renderer's cell model one column
+// narrower than the row it is diffing. A partial row update then starts
+// a column early, which is visible as the right-hand pane overlapping
+// the border on exactly the rows holding that emoji. The mode report is
+// the renderer's own switch: sending it is the way to declare the width
+// method the frames were actually built with.
+func declareGraphemeWidths() tea.Msg {
+	return tea.ModeReportMsg{Mode: ansi.ModeUnicodeCore, Value: ansi.ModeSet}
+}
+
 func (a *App) Init() tea.Cmd {
+	cmds := []tea.Cmd{declareGraphemeWidths}
 	if a.bootstrap.IsLoading() {
-		return tea.Batch(
+		cmds = append(cmds,
 			tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg {
 				return SpinnerTickMsg{}
 			}),
 			tea.Tick(15*time.Second, func(time.Time) tea.Msg {
 				return LoadingTimeoutMsg{}
 			}),
-			a.listenPlanSpin(), // fork: planspin_fork.go
 		)
 	}
-	return a.listenPlanSpin() // fork: planspin_fork.go
+	cmds = append(cmds, a.listenPlanSpin()) // fork: planspin_fork.go
+	return tea.Batch(cmds...)
 }
 
 // Update is the bubbletea entry point: the reducer chain in update,
@@ -1080,17 +1271,65 @@ func (a *App) threadDrawnAlone() bool {
 		return false
 	}
 	var scratch panelLayout
-	frame := scratch.Compute(a.width, a.height, a.workspaceRail.Width(), a.sidebar.Width(),
-		a.sidebarVisible, a.threadVisible, a.threadInFront(), a.threadFullscreen)
+	frame := scratch.Compute(a.width, a.height, a.railWidth(), a.sidebar.Width(),
+		a.sidebarVisible, a.threadVisible, a.threadInFront(), a.threadFullscreen, a.compact)
 	return frame.MsgWidth == 0
+}
+
+// fullscreenPanel is the pane drawn while a.fullscreen is set: the
+// focused one. With focus on neither content pane, the one that would
+// be in front when stacked (threadInFront).
+func (a *App) fullscreenPanel() Panel {
+	switch {
+	case a.focusedPanel == PanelSidebar && a.sidebarVisible:
+		return PanelSidebar
+	case a.threadInFront():
+		return PanelThread
+	}
+	return PanelMessages
+}
+
+// railWidth is the workspace rail's width for layout: zero when exactly
+// one workspace is configured, since a single tile conveys nothing and
+// only costs columns (#216), or when the user hid it (#89). Before
+// SetWorkspaces runs (no items yet) the rail keeps its width, so
+// multi-workspace setups don't see it pop in once their workspaces load.
+func (a *App) railWidth() int {
+	if a.railHidden || len(a.workspaceItems) == 1 {
+		return 0
+	}
+	return a.workspaceRail.Width()
 }
 
 // computeFrame resolves this frame's layout from the App's state and
 // stores the hit-test bands. The one place View's layout inputs are
 // assembled; tests call it instead of repeating Compute's arguments.
 func (a *App) computeFrame() panelLayoutFrame {
-	return a.layout.Compute(a.width, a.height, a.workspaceRail.Width(), a.sidebar.Width(),
-		a.sidebarVisible, a.threadVisible, a.threadInFront(), a.threadFullscreen)
+	return a.frameInto(a.layout)
+}
+
+// frameInto resolves this frame's layout into l: a.layout for View, a
+// scratch layout for queries that must not disturb the stored bands.
+func (a *App) frameInto(l *panelLayout) panelLayoutFrame {
+	if a.fullscreen {
+		return l.ComputeFullscreen(a.width, a.height, a.fullscreenPanel(), a.compact)
+	}
+	return l.Compute(a.width, a.height, a.railWidth(), a.sidebar.Width(),
+		a.sidebarVisible, a.threadVisible, a.threadInFront(), a.threadFullscreen, a.compact)
+}
+
+// contentPanesDrawn reports whether this frame draws the channel pane
+// and the open thread. Full screen and the stacked layout can leave
+// either one open but off screen; a message arriving there is unseen,
+// so it must not be marked read (reduceNewMessage).
+func (a *App) contentPanesDrawn() (channel, thread bool) {
+	var scratch panelLayout
+	f := a.frameInto(&scratch)
+	// An app's Home tab fills the messages region: messages arriving in
+	// the conversation behind it are not on screen, so they must stay
+	// unread exactly as if the pane were hidden by a stacked layout.
+	channelDrawn := f.MsgWidth > 0 && a.view != ViewAppHome
+	return channelDrawn, a.threadVisible && f.ThreadWidth > 0
 }
 
 func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -1110,17 +1349,23 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		reduceAppShortcuts, // fork: first, to hold clicks and pastes while open; not an IsModalOverlay mode, whose click-outside esc would drop a half-filled form
 		a.presence,
 		a.preview,
+		reduceSidebarResize,
 		a.drag,
 		a.typing,
 		a.bootstrap,
 		reduceReactions,
 		reduceThreads,
 		reduceActivity,
+		reduceRecentStatuses,
+		reduceAppView,
 		reduceFocus,
 		reduceSend,
 		reduceRemovePreview,
+		reduceLoadImages,
+		reduceSuppress,
 		reduceActionPrompt,
 		reduceSlashCommand,
+		reduceDrafts,
 		reduceChannels,
 		reduceLinks,
 		reduceFiles,
@@ -1140,7 +1385,8 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		reducePinsBookmarks, // fork: pinsbookmarks.go
 		reduceOpenLinksInHerdr,
 		reduceProfileCard, // fork: profilecard.go
-		reducePlanSpin,    // fork: planspin_fork.go
+		reduceTerminalModes,
+		reducePlanSpin, // fork: planspin_fork.go
 	); handled {
 		if cmd != nil {
 			cmds = append(cmds, cmd)
@@ -1401,6 +1647,9 @@ func (a *App) openReactionsView() tea.Cmd {
 // nothing.
 const noProfileToast = "No profile for this message"
 
+// noProfileLinkToast refuses a slack://user link that names no person.
+const noProfileLinkToast = "This link names no person"
+
 // openUserProfile opens the read-only "who is this person?" modal for
 // the selected message's author (main pane) or selected reply's author
 // (thread pane), like openReactionsView. It rejects no selection, an
@@ -1412,8 +1661,37 @@ const noProfileToast = "No profile for this message"
 // full profile under a 10s timeout.
 func (a *App) openUserProfile() tea.Cmd {
 	_, _, _, userID, _, ok := a.selectedMessageContext()
-	if !ok || userID == "" || strings.HasPrefix(userID, "B") {
+	if ok {
+		// A huddle announcement is stored under Slackbot; the person to
+		// show is whoever started the huddle.
+		if p, _, focused := a.focusedContentPane(); focused {
+			if msg, sel := p.SelectedMessage(); sel {
+				if starter := messages.HuddleStarter(msg); starter != "" && msg.Subtype == core.SubtypeHuddleThread {
+					userID = starter
+				}
+			}
+		}
+	}
+	if !ok {
 		return toastWithClear(a, noProfileToast, 2*time.Second)
+	}
+	return a.openUserProfileFor(userID, noProfileToast)
+}
+
+// hasProfile reports whether userID names a person the profile dialog
+// can show: not empty, and not a bot ID ("B…", cmd/slk/history.go's
+// stand-in for a message with no human author).
+func hasProfile(userID string) bool {
+	return userID != "" && !strings.HasPrefix(userID, "B")
+}
+
+// openUserProfileFor opens the profile dialog for userID in the active
+// workspace: the body of openUserProfile once it has a person, shared
+// with a slack://user link. An empty id or a bot ID ("B…") opens
+// nothing and toasts refusal.
+func (a *App) openUserProfileFor(userID, refusal string) tea.Cmd {
+	if !hasProfile(userID) {
+		return toastWithClear(a, refusal, 2*time.Second)
 	}
 
 	teamID := a.activeTeamID
@@ -1505,6 +1783,14 @@ func (a *App) toggleReactionOnMessageItem(channelIDStr string, msg messages.Mess
 // copyMessageOfSelected copies the text of the currently-selected message or
 // thread reply to the system clipboard and emits a status-bar toast.
 func (a *App) copyMessageOfSelected() tea.Cmd {
+	if a.view == ViewActivity && a.focusedPanel == PanelMessages {
+		if body, ok := a.activityView.SelectedBody(); ok {
+			return a.copyMessageText(messages.MessageCopyText(messages.MessageItem{
+				Text: body.Text, UserID: body.UserID,
+			}))
+		}
+		return a.activityBodyNotLoadedCmd()
+	}
 	p, _, ok := a.focusedContentPane()
 	if !ok {
 		return nil
@@ -1513,8 +1799,24 @@ func (a *App) copyMessageOfSelected() tea.Cmd {
 	if !ok {
 		return nil
 	}
+	return a.copyMessageText(messages.MessageCopyText(msg))
+}
 
-	text := messages.DropZeroWidthSpaces(messages.MessageTextSource(msg)) // fork: emphasis_fork.go
+// activityBodyNotLoadedCmd answers y/o on an Activity card whose body has
+// not been fetched yet. The card is selected but there is nothing to copy
+// or open, so say so rather than doing nothing.
+func (a *App) activityBodyNotLoadedCmd() tea.Cmd {
+	if _, ok := a.activityView.SelectedItem(); ok {
+		return func() tea.Msg { return ToastMsg{Text: "Message not loaded yet"} }
+	}
+	return nil
+}
+
+// copyMessageText writes text to the clipboard and reports the count;
+// empty text is refused with a toast. Shared by the selected pane
+// message and the selected Activity card.
+func (a *App) copyMessageText(text string) tea.Cmd {
+	text = messages.DropZeroWidthSpaces(text) // fork: emphasis_fork.go
 	if text == "" {
 		return func() tea.Msg { return ToastMsg{Text: "Message has no text"} }
 	}
@@ -1544,12 +1846,13 @@ func (a *App) copyPermalinkOfSelected() tea.Cmd {
 	messageSvc := a.messageSvc
 	cID := ids.ChannelID(channelID)
 	mTS := ids.MessageTS(ts)
+	tTS := a.selectedThreadTS()
 
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		url, err := messageSvc.Permalink(ctx, cID, mTS)
+		url, err := messageSvc.Permalink(ctx, cID, mTS, tTS)
 		if err != nil {
 			log.Printf("copy permalink: %v", err)
 			return statusbar.PermalinkCopyFailedMsg{}
@@ -1573,6 +1876,12 @@ func (a *App) copyPermalinkOfSelected() tea.Cmd {
 // open the link picker modal. All opens converge on OpenLinkMsg,
 // the single routing point in reducer_links.go.
 func (a *App) openLinksOfSelected() tea.Cmd {
+	if a.view == ViewActivity && a.focusedPanel == PanelMessages {
+		if body, ok := a.activityView.SelectedBody(); ok {
+			return a.openLinkList(messages.ExtractLinks(body.Text))
+		}
+		return a.activityBodyNotLoadedCmd()
+	}
 	p, _, ok := a.focusedContentPane()
 	if !ok {
 		return nil
@@ -1581,7 +1890,12 @@ func (a *App) openLinksOfSelected() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	links := messages.MessageLinks(msg)
+	return a.openLinkList(messages.MessageLinks(msg))
+}
+
+// openLinkList shows the picked links: 0 -> toast, 1 -> open directly,
+// 2+ -> the link picker. All opens converge on OpenLinkMsg.
+func (a *App) openLinkList(links []messages.Link) tea.Cmd {
 	switch len(links) {
 	case 0:
 		return func() tea.Msg { return ToastMsg{Text: "No links in message"} }
@@ -1591,10 +1905,10 @@ func (a *App) openLinksOfSelected() tea.Cmd {
 	default:
 		items := make([]linkpicker.Item, len(links))
 		for i, l := range links {
-			items[i] = linkpicker.Item{URL: l.URL, Label: l.Label, InApp: a.linkOpensInApp(l.URL)}
+			items[i] = linkpicker.Item{URL: l.URL, Label: a.internalLinkLabel(l.URL, l.Label), InApp: a.linkOpensInApp(l.URL)}
 		}
 		a.pickerKind = "links"
-		a.linkPicker.Open("Open link", items)
+		a.openLinkPicker("Open link", items)
 		a.SetMode(ModeLinkPicker)
 		return nil
 	}
@@ -1639,7 +1953,7 @@ func (a *App) downloadFilesOfSelected() tea.Cmd {
 		}
 		a.pickerKind = "files"
 		a.pickerFiles = files
-		a.linkPicker.Open("Download file", items)
+		a.openLinkPicker("Download file", items)
 		a.SetMode(ModeLinkPicker)
 		return nil
 	}
@@ -1649,12 +1963,15 @@ func (a *App) downloadFilesOfSelected() tea.Cmd {
 // inside slk (used for the picker's "[slk]" badge). Mirrors the
 // guards at the top of routeLink.
 func (a *App) linkOpensInApp(rawURL string) bool {
-	pl, ok := slackurl.Parse(rawURL)
-	if !ok {
-		return false
+	// slk's own slack:// links are handled in-app (or refused with a
+	// toast); the picker must not label them as external. Recognize the
+	// scheme by prefix, like openInternalLink: a malformed slack: string
+	// must not be badged as an external link either.
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(rawURL)), "slack:") {
+		return true
 	}
-	domain := a.activeWorkspaceDomain()
-	if domain == "" || pl.Subdomain != domain {
+	pl, ok := slackurl.Parse(rawURL)
+	if !ok || !a.permalinkBelongsToActiveWorkspace(pl) {
 		return false
 	}
 	_, _, found := a.channels.Lookup(pl.ChannelID)
@@ -1713,6 +2030,8 @@ func scrollFlushTickCmd() tea.Cmd {
 
 func (a *App) handleDown() tea.Cmd {
 	switch a.focusedPanel {
+	case PanelWorkspace:
+		a.workspaceRail.MoveCursor(+1)
 	case PanelSidebar:
 		a.sidebar.MoveDown()
 	case PanelMessages:
@@ -1721,6 +2040,10 @@ func (a *App) handleDown() tea.Cmd {
 			// j: held-key burst — debounce the network fetch so we
 			// don't fire one conversations.replies call per row.
 			return tea.Batch(a.openSelectedThreadCmd(true), a.loadMoreThreadsCmd())
+		}
+		if a.view == ViewDrafts {
+			a.draftsView.MoveDown()
+			return nil
 		}
 		if a.view == ViewActivity {
 			a.activityView.MoveDown()
@@ -1735,6 +2058,8 @@ func (a *App) handleDown() tea.Cmd {
 
 func (a *App) handleUp() tea.Cmd {
 	switch a.focusedPanel {
+	case PanelWorkspace:
+		a.workspaceRail.MoveCursor(-1)
 	case PanelSidebar:
 		a.sidebar.MoveUp()
 	case PanelMessages:
@@ -1742,6 +2067,10 @@ func (a *App) handleUp() tea.Cmd {
 			a.threadsView.MoveUp()
 			// k: same debounce as j — see handleDown.
 			return a.openSelectedThreadCmd(true)
+		}
+		if a.view == ViewDrafts {
+			a.draftsView.MoveUp()
+			return nil
 		}
 		if a.view == ViewActivity {
 			a.activityView.MoveUp()
@@ -1855,6 +2184,8 @@ func (a *App) flushScrollCoalesce() tea.Cmd {
 // the channel one fetch at a time.
 func (a *App) handleGoToTop() tea.Cmd {
 	switch a.focusedPanel {
+	case PanelWorkspace:
+		a.workspaceRail.SetCursor(0)
 	case PanelSidebar:
 		a.sidebar.GoToTop()
 	case PanelMessages:
@@ -1862,6 +2193,14 @@ func (a *App) handleGoToTop() tea.Cmd {
 			a.threadsView.GoToTop()
 			// gg is a one-shot jump — fire the fetch immediately.
 			return a.openSelectedThreadCmd(false)
+		}
+		if a.view == ViewDrafts {
+			a.draftsView.GoToTop()
+			return nil
+		}
+		if a.view == ViewActivity {
+			a.activityView.GoToTop()
+			return nil
 		}
 		a.messagepane.GoToTop()
 		return a.maybeFetchOlderHistory(a.messagepane.AtTop())
@@ -1873,6 +2212,8 @@ func (a *App) handleGoToTop() tea.Cmd {
 
 func (a *App) handleGoToBottom() tea.Cmd {
 	switch a.focusedPanel {
+	case PanelWorkspace:
+		a.workspaceRail.SetCursor(len(a.workspaceItems) - 1)
 	case PanelSidebar:
 		a.sidebar.GoToBottom()
 	case PanelMessages:
@@ -1882,6 +2223,10 @@ func (a *App) handleGoToBottom() tea.Cmd {
 			// reaches the last loaded row, so it also loads the next
 			// page, as scrolling there does.
 			return tea.Batch(a.openSelectedThreadCmd(false), a.loadMoreThreadsCmd())
+		}
+		if a.view == ViewDrafts {
+			a.draftsView.GoToBottom()
+			return nil
 		}
 		if a.view == ViewActivity {
 			a.activityView.GoToBottom()
@@ -1957,6 +2302,12 @@ func (a *App) scrollFocusedPanel(delta int) tea.Cmd {
 				a.threadsView.ScrollDown(n)
 				return a.loadMoreThreadsCmd()
 			}
+		} else if a.view == ViewDrafts {
+			if delta < 0 {
+				a.draftsView.ScrollUp(n)
+			} else {
+				a.draftsView.ScrollDown(n)
+			}
 		} else if a.view == ViewActivity {
 			if delta < 0 {
 				a.activityView.ScrollUp(n)
@@ -2021,12 +2372,47 @@ func (a *App) openQuitConfirm() {
 }
 
 func (a *App) handleEnter() tea.Cmd {
+	if a.focusedPanel == PanelWorkspace {
+		// Switch to the workspace under the rail cursor. Focus goes to
+		// the messages pane, where every switch (1-9, :ws, a click)
+		// leaves it once the workspace's last channel opens, unless
+		// [sidebar] enter_keeps_focus keeps it in the rail. A refused
+		// switch (upload in progress) leaves focus in the rail.
+		if a.compose.Uploading() || a.threadCompose.Uploading() {
+			return toastWithClear(a, "Upload in progress", 2*time.Second)
+		}
+		if !a.enterKeepsFocus {
+			a.focusedPanel = PanelMessages
+		}
+		if id := a.workspaceRail.CursorID(); id != "" && a.workspaceSvc != nil && id != a.workspaceRail.SelectedID() {
+			cmd := a.switchWorkspace(id)
+			if !a.enterKeepsFocus {
+				return cmd
+			}
+			// Mark this switch's own result, so its last-channel restore
+			// (and no other switch's) keeps focus in the rail, however
+			// many switches are in flight.
+			return func() tea.Msg {
+				msg := cmd()
+				if sw, ok := msg.(WorkspaceSwitchedMsg); ok {
+					sw.KeepFocus = true
+					return sw
+				}
+				return msg
+			}
+		}
+		return nil
+	}
 	if a.focusedPanel == PanelSidebar {
+		keep := a.enterKeepsFocus
 		if a.sidebar.IsThreadsSelected() {
-			return func() tea.Msg { return ThreadsViewActivatedMsg{} }
+			return func() tea.Msg { return ThreadsViewActivatedMsg{KeepFocus: keep} }
+		}
+		if a.sidebar.IsDraftsSelected() {
+			return func() tea.Msg { return DraftsViewActivatedMsg{KeepFocus: keep} }
 		}
 		if a.sidebar.IsActivitySelected() {
-			return func() tea.Msg { return ActivityViewActivatedMsg{} }
+			return func() tea.Msg { return ActivityViewActivatedMsg{KeepFocus: keep} }
 		}
 		// A section header? Toggle its collapse state and stay in
 		// place. Section headers are also navigable via j/k so the
@@ -2038,7 +2424,7 @@ func (a *App) handleEnter() tea.Cmd {
 		item, ok := a.sidebar.SelectedItem()
 		if ok {
 			return func() tea.Msg {
-				return ChannelSelectedMsg{ID: item.ID, Name: item.Name, Type: item.Type}
+				return ChannelSelectedMsg{ID: item.ID, Name: item.Name, Type: item.Type, KeepFocus: keep}
 			}
 		}
 	}
@@ -2059,6 +2445,10 @@ func (a *App) handleEnter() tea.Cmd {
 	// messages-pane slot renders the activityView model, so route the
 	// selection explicitly rather than falling through to the channel
 	// message pane below.
+	if a.focusedPanel == PanelMessages && a.view == ViewDrafts {
+		return a.openSelectedDraft()
+	}
+
 	if a.focusedPanel == PanelMessages && a.view == ViewActivity {
 		it, ok := a.activityView.SelectedItem()
 		if !ok {
@@ -2104,6 +2494,9 @@ func (a *App) openThreadForSelectedMessage() tea.Cmd {
 	if cmd, blocked := ephemeralGuard(msg); blocked {
 		return cmd
 	}
+	if !messages.CanOpenThread(msg) {
+		return a.cantReplyToNotice()
+	}
 	// Use the message's own TS as the thread parent. If it's a thread
 	// reply (a thread_broadcast row in the channel feed), the selected
 	// row is NOT the parent: resolve the real parent from the pane
@@ -2113,6 +2506,12 @@ func (a *App) openThreadForSelectedMessage() tea.Cmd {
 		return a.openThreadForPermalink(a.activeChannelID, msg.ThreadTS, msg.TS)
 	}
 	return a.openThreadPanel(msg, a.activeChannelID, msg.TS)
+}
+
+// cantReplyToNotice is the toast for a refused thread-open on a
+// reply-less system notice.
+func (a *App) cantReplyToNotice() tea.Cmd {
+	return toastWithClear(a, "Can't reply to a system message", 2*time.Second)
 }
 
 // threadComposeChannelName resolves the display name for the thread's
@@ -2150,6 +2549,12 @@ func (a *App) applyThreadBreadcrumb(channelID, channelType string) {
 // by openThreadForSelectedMessage (parent taken from the pane buffer)
 // and openThreadForPermalink (parent reconstructed from cache/stub).
 func (a *App) openThreadPanel(parent messages.MessageItem, channelID, threadTS string) tea.Cmd {
+	// The one sink every opener (Enter, click, permalink, history, jump,
+	// search, notification) reaches: a reply-less system notice never
+	// gets a panel, and an open panel is left on its own thread.
+	if !messages.CanOpenThread(parent) {
+		return a.cantReplyToNotice()
+	}
 	if a.compose.Uploading() || a.threadCompose.Uploading() {
 		return toastWithClear(a, "Upload in progress", 2*time.Second)
 	}
@@ -2235,15 +2640,95 @@ func (a *App) SetMode(mode Mode) {
 	if a.mode == ModeCommand && mode != ModeCommand {
 		a.clearCmdline()
 	}
-	// Same for the marks list: a global intercept (ctrl+c) leaves
-	// ModeMarks without going through handleMarksMode, and the list
-	// would stay drawn over the screen, and over the quit prompt.
-	if a.mode == ModeMarks && mode != ModeMarks {
-		a.marksOverlay.Close()
+	// Same for the sidebar filter: leaving its mode by any path restores
+	// the full channel list.
+	if a.mode == ModeSidebarFilter && mode != ModeSidebarFilter {
+		a.endSidebarFilter()
 	}
-	a.leavePinsBookmarks(mode) // fork: pinsbookmarks.go
+	// Same for a modal: a global intercept (ctrl+c) leaves its mode
+	// without going through its key handler, and it would stay drawn
+	// over the screen, and over the quit prompt.
+	if a.mode != mode {
+		a.closeModal(a.mode)
+	}
+	if mode != ModeConfirm {
+		// Any mode but the confirm prompt ends a chooser that was
+		// open over the app dialog; afterConfirmPrompt is the one path
+		// that returns to the dialog and clears this itself.
+		a.appViewBehind = false
+	}
 	a.mode = mode
 	a.statusbar.SetMode(mode)
+}
+
+// closeModal closes the modal that mode owns, the way Esc does. A key handler
+// that needs a modal's state after leaving its mode reads it before SetMode.
+// TestQuitPromptClosesEveryModal fails on a modal mode missing here.
+func (a *App) closeModal(mode Mode) {
+	switch mode {
+	case ModeChannelFinder:
+		a.channelFinder.Close()
+	case ModeReactionPicker:
+		a.reactionPicker.Close()
+		// Still set means the picker is closing some other way than
+		// back into the status dialog (e.g. ctrl+c), so the dialog goes too.
+		if a.statusEmojiPick {
+			a.closeStatusDialog()
+		}
+	case ModeWorkspaceFinder:
+		a.workspaceFinder.Close()
+	case ModeThemeSwitcher:
+		a.themeSwitcher.Close()
+	case ModePresenceMenu:
+		a.presenceMenu.Close()
+	case ModeHelp:
+		a.help.Close()
+	case ModeNewMessage:
+		a.newMessagePicker.Close()
+		// Mark any in-flight submit as cancelled so its eventual
+		// result is dropped.
+		if a.newMessageInFlightID != 0 {
+			a.newMessageCancelled = true
+			a.abandonMsgPrefill()
+		}
+	case ModeReactionsView:
+		a.reactionsView.Close()
+	case ModeLinkPicker:
+		a.linkPicker.Close()
+		a.pickerKind, a.pickerFiles = "", nil
+		a.pickerCopyables, a.pickerInHerdr = nil, HerdrNone // fork: copy_from_message.go, mode_linkpicker_fork.go
+	case ModeWorkspaceSearch:
+		a.searchResults.Close()
+	case ModeUserProfile:
+		a.userProfile.Close()
+	case ModeMarks:
+		a.marksOverlay.Close()
+	case ModeDrafts:
+		a.draftList.Close()
+	case ModeSuppressed:
+		a.suppressList.Close()
+	case ModeOpenSlackLink:
+		a.slackLinkInput = ""
+		a.slackLinkError = ""
+	case ModeStatusDialog:
+		// Tab hands over to the emoji picker; the dialog waits behind it.
+		if !a.statusEmojiPick {
+			a.closeStatusDialog()
+		}
+	case ModeProfileCard: // fork: profilecard.go
+		// The card is drawn only in its mode: leaving it is closing it.
+	case ModePinsBookmarks: // fork: pinsbookmarks.go
+		a.pinsBookmarks.model.Close()
+	case ModeAppView:
+		// A button chooser changes mode while staying over the dialog;
+		// it asks for the content to be kept. Every other exit drops
+		// the dialog (a stale fetch is ignored once it is gone).
+		if a.keepAppView {
+			a.keepAppView = false
+		} else {
+			a.appView.Clear()
+		}
+	}
 }
 
 // exitInsertAfterSend drops the user back to ModeNormal after a send,
@@ -2263,8 +2748,9 @@ func (a *App) exitInsertAfterSend() {
 	a.exitInsert()
 }
 
-// exitInsert mirrors the Esc-from-insert handler: ModeNormal, both
-// composers blurred. This is the unconditioned exit that
+// exitInsert is the Esc-from-insert exit: ModeNormal, both composers
+// blurred, and their draft previews closed, since leaving the box puts
+// the preview away (SLK-908). This is the unconditioned exit that
 // exitInsertAfterSend applies when the option is off, and that the
 // upload branches of handleInsertMode apply whatever the option says,
 // since the composer is busy for the duration of an upload and must not
@@ -2273,6 +2759,8 @@ func (a *App) exitInsert() {
 	a.SetMode(ModeNormal)
 	a.compose.Blur()
 	a.threadCompose.Blur()
+	a.compose.SetPreview(false)
+	a.threadCompose.SetPreview(false)
 }
 
 // clearSelections drops any active mouse selection from every
@@ -2292,7 +2780,16 @@ func (a *App) FocusNext() {
 	a.cancelEdit()
 	a.clearSelections()
 	if a.threadFullscreen {
-		a.focusedPanel = a.focusPeerWhileZoomed()
+		a.focusedPanel = a.focusPeerWhileZoomed(true)
+		return
+	}
+	if a.focusedPanel == PanelWorkspace {
+		// Out of the rail: into the sidebar, or the messages pane when
+		// the sidebar was hidden while the rail had focus.
+		a.focusedPanel = PanelMessages
+		if a.sidebarVisible {
+			a.focusedPanel = PanelSidebar
+		}
 		return
 	}
 	if !a.sidebarVisible {
@@ -2323,7 +2820,16 @@ func (a *App) FocusPrev() {
 	a.cancelEdit()
 	a.clearSelections()
 	if a.threadFullscreen {
-		a.focusedPanel = a.focusPeerWhileZoomed()
+		a.focusedPanel = a.focusPeerWhileZoomed(false)
+		return
+	}
+	if a.focusedPanel == PanelWorkspace {
+		// Back from the rail wraps to the right-most pane, as it does
+		// from the sidebar.
+		a.focusedPanel = PanelMessages
+		if a.threadVisible {
+			a.focusedPanel = PanelThread
+		}
 		return
 	}
 	if !a.sidebarVisible {
@@ -2350,6 +2856,26 @@ func (a *App) FocusPrev() {
 	}
 }
 
+// FocusLeft is h: FocusPrev, except that the workspace rail is the left
+// edge. From the sidebar h moves into the rail (its cursor on the active
+// workspace) and stops there; l or Tab leaves it. Tab/shift+tab keep
+// cycling the panes without the rail.
+func (a *App) FocusLeft() {
+	switch {
+	case a.focusedPanel == PanelWorkspace:
+	case a.focusedPanel == PanelSidebar && a.sidebarVisible && !a.fullscreen && len(a.workspaceItems) > 0:
+		if a.railWidth() == 0 {
+			return // no rail drawn (hidden, or one workspace): the sidebar is the left edge
+		}
+		a.cancelEdit()
+		a.clearSelections()
+		a.workspaceRail.ResetCursor()
+		a.focusedPanel = PanelWorkspace
+	default:
+		a.FocusPrev()
+	}
+}
+
 func (a *App) ToggleSidebar() {
 	a.clearSelections()
 	// Must be read before the flip: threadDrawnAlone consults
@@ -2366,12 +2892,71 @@ func (a *App) ToggleSidebar() {
 	}
 }
 
+// SetShowWorkspaceRail applies appearance.show_workspace_rail.
+func (a *App) SetShowWorkspaceRail(show bool) {
+	a.railHidden = !show
+	a.syncStatusWorkspace()
+}
+
+// ToggleWorkspaceRail shows or hides the workspace rail. Hiding it
+// while it has focus moves focus to the sidebar, or to the messages
+// pane when the sidebar is hidden too.
+func (a *App) ToggleWorkspaceRail() {
+	a.clearSelections()
+	a.railHidden = !a.railHidden
+	if a.railHidden && a.focusedPanel == PanelWorkspace {
+		a.focusedPanel = PanelMessages
+		if a.sidebarVisible {
+			a.focusedPanel = PanelSidebar
+		}
+	}
+	a.syncStatusWorkspace()
+}
+
+// syncStatusWorkspace puts statusWorkspaceLabel in the status bar. Called
+// wherever its inputs change (rail shown/hidden, workspaces set, active
+// workspace changed) so View stays free of setters.
+func (a *App) syncStatusWorkspace() { a.statusbar.SetWorkspace(a.statusWorkspaceLabel()) }
+
+// statusWorkspaceLabel is what the status bar shows for the workspace:
+// the active workspace's initials while the user has hidden the rail
+// with several workspaces configured, so the bar says where they are;
+// otherwise nothing, since the rail already shows it.
+func (a *App) statusWorkspaceLabel() string {
+	if !a.railHidden || len(a.workspaceItems) < 2 {
+		return ""
+	}
+	active := a.workspaceRail.SelectedID()
+	for _, ws := range a.workspaceItems {
+		if ws.ID == active {
+			return ws.Initials
+		}
+	}
+	return ""
+}
+
 func (a *App) ToggleThread() {
 	a.clearSelections()
 	if a.threadVisible {
-		a.CloseThread()
+		a.closeThreadByUser()
 	}
 	// Don't open on toggle if no thread is loaded -- use Enter for that
+}
+
+// closeThreadByUser is CloseThread for the ways the user closes the
+// thread on purpose: Esc, q, ctrl+] and a click on the breadcrumb's
+// channel. Closed that way, a full-screen thread goes back to the
+// panes. Any other close (channel switch, jump, workspace switch,
+// deleted parent) keeps full screen, which follows focus to the
+// channel, as it does from a full-screen channel.
+func (a *App) closeThreadByUser() {
+	wasFullscreenThread := a.fullscreen && a.fullscreenPanel() == PanelThread
+	a.CloseThread()
+	// CloseThread refuses during an upload; then the thread stays, and
+	// so does full screen.
+	if wasFullscreenThread && !a.threadVisible {
+		a.fullscreen = false
+	}
 }
 
 func (a *App) CloseThread() {
@@ -2704,29 +3289,46 @@ func (a *App) SetWorkspaces(items []workspace.WorkspaceItem) {
 	a.workspaceRail.SetItems(items)
 	a.workspaceRail.RefreshUnreads()
 	a.workspaceItems = items
-	// Update workspace finder items
+	a.syncWorkspaceFinder()
+	a.syncStatusWorkspace()
+}
+
+// syncWorkspaceFinder rebuilds the workspace finder's items from the
+// rail, carrying its unread flags. Like the rail, the active workspace
+// never shows a dot: its unreads are already in the sidebar.
+func (a *App) syncWorkspaceFinder() {
+	active := a.workspaceRail.SelectedID()
 	var finderItems []workspacefinder.Item
-	for _, ws := range items {
+	for _, ws := range a.workspaceRail.Items() {
 		finderItems = append(finderItems, workspacefinder.Item{
-			ID:       ws.ID,
-			Name:     ws.Name,
-			Initials: ws.Initials,
+			ID:        ws.ID,
+			Name:      ws.Name,
+			Initials:  ws.Initials,
+			HasUnread: ws.HasUnread && ws.ID != active,
 		})
 	}
 	a.workspaceFinder.SetItems(finderItems)
 }
 
-// SetChannels updates the sidebar's channel list, pushes the same set
-// into both compose boxes for #-channel autocomplete, and seeds the
-// renderers' channel-id -> name map so inbound <#CHANNELID> mentions
-// resolve to the user-facing name. Centralizing these updates ensures
-// the picker's channel set, the sidebar, and the renderer's resolution
-// map never drift from each other (e.g., after a workspace switch, a
-// channel join, or a display-name resolution for a DM).
+// SetChannels updates sidebar membership and #-channel autocomplete.
+// Mention names also include learned non-member channels, which survive
+// membership refreshes; known sidebar names take precedence over them.
 func (a *App) SetChannels(items []sidebar.ChannelItem) {
+	a.setChannels(items, a.channelNames)
+}
+
+// setChannels merges membership into a copied mention snapshot. Workspace
+// activation supplies only the incoming snapshot, discarding outgoing names.
+func (a *App) setChannels(items []sidebar.ChannelItem, knownNames map[string]string) {
 	a.sidebar.SetItems(items)
-	picks := make([]channelpicker.Channel, 0, len(items))
-	names := make(map[string]string, len(items))
+	// Item swaps carry star state (a star echo's section refresh, a
+	// mute refresh); the header glyph follows the active channel.
+	a.syncHeaderStar()
+	a.channelPickItems = items
+	names := maps.Clone(knownNames)
+	if names == nil {
+		names = make(map[string]string, len(items))
+	}
 	types := make(map[string]string, len(items))
 	for _, ch := range items {
 		// Skip entries with empty names (defensive -- they'd never
@@ -2734,16 +3336,17 @@ func (a *App) SetChannels(items []sidebar.ChannelItem) {
 		if ch.Name == "" {
 			continue
 		}
-		picks = append(picks, channelpicker.Channel{
-			ID:   ch.ID,
-			Name: ch.Name,
-			Type: ch.Type,
-		})
 		names[ch.ID] = ch.Name
 		types[ch.ID] = ch.Type
 	}
-	a.compose.SetChannels(picks)
-	a.threadCompose.SetChannels(picks)
+	a.pushChannelPicks()
+	a.setChannelNames(names)
+	a.activityView.SetChannelTypes(types)
+}
+
+// setChannelNames fans out a UI-owned snapshot. Callers must not mutate a
+// previously published map: list setters compare contents to invalidate caches.
+func (a *App) setChannelNames(names map[string]string) {
 	a.channelNames = names
 	for _, m := range a.allWinModels() {
 		m.SetChannelNames(names)
@@ -2751,7 +3354,26 @@ func (a *App) SetChannels(items []sidebar.ChannelItem) {
 	a.threadPanel.SetChannelNames(names)
 	a.threadsView.SetChannelNames(names)
 	a.activityView.SetChannelNames(names)
-	a.activityView.SetChannelTypes(types)
+}
+
+// pushChannelPicks gives both composers the "#" autocomplete list built
+// from channelPickItems. Only the suggestions are filtered: the name map
+// the panes render with keeps every conversation.
+func (a *App) pushChannelPicks() {
+	hidden := a.hiddenUsers()
+	picks := make([]channelpicker.Channel, 0, len(a.channelPickItems))
+	for _, ch := range a.channelPickItems {
+		if ch.Name == "" || core.IsHiddenPeerConversation(ch.Type, ch.DMUserID, hidden) {
+			continue
+		}
+		picks = append(picks, channelpicker.Channel{
+			ID:   ch.ID,
+			Name: ch.Name,
+			Type: ch.Type,
+		})
+	}
+	a.compose.SetChannels(picks)
+	a.threadCompose.SetChannels(picks)
 }
 
 // SetChannelService wires the App's ChannelService collaborator
@@ -2822,6 +3444,26 @@ func (a *App) SetStayInInsertAfterSend(b bool) {
 	a.stayInInsertAfterSend = b
 }
 
+// SetEnterKeepsFocus sets the [sidebar] enter_keeps_focus option: Enter
+// in the sidebar or the workspace rail opens the row but leaves focus
+// there, instead of moving it to the messages pane.
+func (a *App) SetEnterKeepsFocus(b bool) {
+	a.enterKeepsFocus = b
+}
+
+// SetClickOpensThread sets the [appearance] click_opens_thread option:
+// when off, a plain click on a message selects it without opening its
+// thread.
+func (a *App) SetClickOpensThread(b bool) {
+	a.clickOpensThread = b
+}
+
+// SetWorkspacePickerVimKeys sets the [general] workspace_picker_vim_keys
+// option: the :ws picker opens navigating with j/k, and / filters.
+func (a *App) SetWorkspacePickerVimKeys(b bool) {
+	a.workspaceFinder.SetVimKeys(b)
+}
+
 // SetEditorService wires Ctrl+E's temp file and editor process. nil
 // restores the no-op.
 func (a *App) SetEditorService(s core.EditorService) {
@@ -2887,16 +3529,43 @@ func (a *App) SetChannelFinderItems(items []core.ChannelFinderItem) {
 }
 
 // SetAvatarService wires the rendered avatars shown beside messages.
+// A core.SixelAvatarService also draws them as sixel images.
 func (a *App) SetAvatarService(s core.AvatarService) {
-	var fn messages.AvatarFunc
+	var fn, replyFn messages.AvatarFunc
+	var sixelFn messages.SixelAvatarFunc
 	if s != nil {
-		fn = s.Avatar
+		fn, replyFn = s.Avatar, s.ReplyAvatar
+		if sx, ok := s.(core.SixelAvatarService); ok {
+			sixelFn = sx.SixelAvatar
+		}
 	}
-	a.avatarFn = fn
+	a.avatarFn, a.replyAvatarFn, a.sixelAvatarFn = fn, replyFn, sixelFn
 	for _, m := range a.allWinModels() {
 		m.SetAvatarFunc(fn)
+		m.SetSixelAvatarFunc(sixelFn)
+		m.SetReplyAvatarFunc(a.replyAvatarFunc())
 	}
 	a.threadPanel.SetAvatarFunc(fn)
+	a.threadPanel.SetSixelAvatarFunc(sixelFn)
+}
+
+// SetReplyAvatars switches the reply row under thread parents to Slack's
+// look: the repliers' avatars, then "N replies" ([appearance]
+// reply_avatars). Needs the avatar service.
+func (a *App) SetReplyAvatars(enabled bool) {
+	a.replyAvatars = enabled
+	for _, m := range a.allWinModels() {
+		m.SetReplyAvatarFunc(a.replyAvatarFunc())
+	}
+}
+
+// replyAvatarFunc is the reply-row avatar source, nil when reply_avatars
+// is off or there is no avatar service.
+func (a *App) replyAvatarFunc() messages.AvatarFunc {
+	if !a.replyAvatars {
+		return nil
+	}
+	return a.replyAvatarFn
 }
 
 // SetColoredUsernames enables or disables deterministic per-user coloring
@@ -2906,6 +3575,27 @@ func (a *App) SetColoredUsernames(enabled bool) {
 		m.SetColoredUsernames(enabled)
 	}
 	a.threadPanel.SetColoredUsernames(enabled)
+}
+
+// SetCompact enables or disables the compact view
+func (a *App) SetCompact(enabled bool) {
+	a.compact = enabled
+	styles.ApplyCompact(enabled)
+	for _, m := range a.allWinModels() {
+		m.SetCompact(enabled)
+	}
+	a.threadPanel.SetCompact(enabled)
+	a.invalidateAllWinModelCaches()
+	a.threadPanel.InvalidateCache()
+	a.sidebar.InvalidateCache()
+	a.compose.RefreshStyles()
+	a.threadCompose.RefreshStyles()
+}
+
+// SetThreadAvatars draws avatars in the thread panel too, when the avatar
+// service is set ([appearance] thread_avatars).
+func (a *App) SetThreadAvatars(enabled bool) {
+	a.threadPanel.SetShowAvatars(enabled)
 }
 
 // SetImageContext configures the inline-image rendering pipeline on the
@@ -2933,13 +3623,19 @@ func (a *App) SetSixelFrameStore(frames *imgpkg.SixelFrameStore) {
 // Subsequent CustomEmojisLoadedMsg dispatches update the customs map
 // via App.SetCustomEmoji which calls back into both panes' emojiCtx.
 //
-// Phase 8 extends this to the picker; Phase 9 to autocomplete.
+// Phase 8 extends this to the picker; Phase 9 to autocomplete. The
+// sidebar takes it for section header and DM status emoji, the channel
+// finder for DM status emoji.
 func (a *App) SetEmojiContext(ctx messages.EmojiContext) {
 	a.emojiCtx = ctx
 	for _, m := range a.allWinModels() {
 		m.SetEmojiContext(ctx)
 	}
 	a.threadPanel.SetEmojiContext(ctx)
+	a.sidebar.SetEmojiContext(ctx)
+	a.channelFinder.SetEmojiContext(ctx)
+	a.activityView.SetEmojiContext(ctx)
+	a.presenceMenu.SetEmojiContext(ctx)
 	a.reactionPicker.SetEmojiContext(reactionpicker.EmojiContext{
 		PlaceCtx: ctx.PlaceCtx,
 		Cells:    ctx.Cells,
@@ -3012,6 +3708,19 @@ func (a *App) cycleImagePreviewCmd(channel, ts string, currentIdx, delta int) te
 	}
 	pos = (pos + delta + len(imageIdxs)) % len(imageIdxs)
 	nextAttIdx := imageIdxs[pos]
+	// A sibling the load policy holds back is not fetched silently. The
+	// gated fetch would be refused, and previewErrorMsg only dismisses a
+	// *loading* overlay, so the image already on screen would stay up
+	// with no explanation. Ask instead, as the first open does
+	// (imagepreview.go), closing the preview first so the prompt is not
+	// drawn underneath it. Approving reopens it on this sibling, so the
+	// closing is invisible to a user who says yes.
+	if previewHeld(a.imageCtx.Policy, msgItem, nextAttIdx) {
+		a.preview.Close()
+		return a.promptLoadImagesForPreview(msgItem, messages.OpenImagePreviewMsg{
+			Channel: channel, TS: ts, AttIdx: nextAttIdx,
+		})
+	}
 	return a.previewFetchCmd(channel, ts, nextAttIdx, true)
 }
 
@@ -3179,18 +3888,18 @@ func (a *App) openURLCmd(url string) tea.Cmd {
 func (a *App) downloadFileCmd(att messages.Attachment) tea.Cmd {
 	return func() tea.Msg {
 		if a.files == nil {
-			return ToastMsg{Text: "File downloads unavailable"}
+			return downloadFileResultMsg{Name: att.Name, Text: "File downloads unavailable", Failed: true}
 		}
 		path, err := a.files.Download(context.Background(), att.DownloadURL, att.Name)
 		if err != nil {
 			log.Printf("file download failed: %v", err)
-			return ToastMsg{Text: "Download failed: " + att.Name}
+			return downloadFileResultMsg{Name: att.Name, Text: "Download failed: " + att.Name, Failed: true}
 		}
 		if err := a.desktop.Open(path); err != nil {
 			log.Printf("file open failed: %v", err)
-			return ToastMsg{Text: "Failed to open " + att.Name}
+			return downloadFileResultMsg{Name: att.Name, Text: "Failed to open " + att.Name, Failed: true}
 		}
-		return ToastMsg{Text: "Downloaded " + att.Name}
+		return downloadFileResultMsg{Name: att.Name, Text: "Downloaded " + att.Name}
 	}
 }
 
@@ -3204,15 +3913,32 @@ func (a *App) SetUserNames(names *usernames.Store) {
 	}
 	a.threadPanel.SetUserNames(names)
 
-	// Build user list for mention picker
-	current := names.Current()
+	a.publishMentionUsers()
+}
+
+// publishMentionUsers rebuilds the mention picker's candidate list from
+// the current name map and hands it to both composers.
+//
+// A name can be resolved after the workspace snapshot (a message author
+// the engine met later); the panes patch that name in place, but the
+// picker held a frozen copy until the next workspace switch, so typing
+// the name found nobody. Every path that changes the map must publish
+// again.
+//
+// Deactivated users are marked, not dropped: compose leaves them out of
+// the suggestions but still translates a hand-typed "@Name", and names
+// keeps them so old messages still render their authors.
+func (a *App) publishMentionUsers() {
+	hidden := a.hiddenUsers()
+	current := a.userNames.Current()
 	users := make([]mentionpicker.User, 0, len(current))
 	for id, displayName := range current {
 		users = append(users, mentionpicker.User{
 			ID:          id,
 			DisplayName: displayName,
-			Username:    "",
+			Username:    a.userHandles[id],
 			IsExternal:  a.externalUsers[id],
+			Deactivated: hidden[id],
 		})
 	}
 	a.compose.SetUsers(users)
@@ -3247,13 +3973,16 @@ func (a *App) SetUserGroups(groups map[string]string) {
 //   - Recency is left at 0 (alphabetical order; recency wiring is a
 //     follow-up that needs WorkspaceContext.LastVisitedByChannel
 //     plumbed in).
+//   - Deactivated users are excluded while the option is on. The picker
+//     is seeded on open, so it needs no live refilter.
 //   - Self (a.currentUserID) is excluded both at slice-build time
 //     and via SetCurrentUserID (belt-and-suspenders).
 func (a *App) seedNewMessagePicker() {
 	current := a.userNames.Current()
 	users := make([]newmessagepicker.User, 0, len(current))
+	hidden := a.hiddenUsers()
 	for id, name := range current {
-		if id == a.currentUserID {
+		if id == a.currentUserID || hidden[id] {
 			continue
 		}
 		users = append(users, newmessagepicker.User{
@@ -3307,6 +4036,10 @@ func (a *App) SetCustomEmoji(customs map[string]string) {
 		m.SetEmojiCustoms(customs)
 	}
 	a.threadPanel.SetEmojiCustoms(customs)
+	a.sidebar.SetEmojiCustoms(customs)
+	a.channelFinder.SetEmojiCustoms(customs)
+	a.activityView.SetEmojiCustoms(customs)
+	a.presenceMenu.SetEmojiCustoms(customs)
 	a.reactionPicker.SetEmojiCustoms(customs)
 	// Compose autocomplete dropdowns (main + thread) also need the
 	// customs map for View()-time URL resolution; without this, custom
@@ -3320,6 +4053,7 @@ func (a *App) SetCustomEmoji(customs map[string]string) {
 func (a *App) SetInitialChannel(channelID, channelName string, msgs []messages.MessageItem) {
 	a.activeChannelID = channelID
 	a.messagepane.SetChannel(channelName, "")
+	a.syncHeaderStar()
 	a.messagepane.SetMessages(msgs)
 	a.compose.SetChannel(channelName)
 	a.compose.SetActiveChannel(channelID)
@@ -3360,6 +4094,15 @@ func (a *App) SetCommandService(s core.CommandService) {
 	a.commandSvc = s
 }
 
+// SetAppViewService wires the service that refreshes an app modal and
+// presses its buttons. A nil s restores the no-op, which refuses both.
+func (a *App) SetAppViewService(s core.AppViewService) {
+	if s == nil {
+		s = noopAppViewService
+	}
+	a.appViewSvc = s
+}
+
 // SetProfileService wires the App's ProfileService collaborator, used
 // by the K-opened user-profile dialog. A nil s restores the no-op
 // default, so a caller can pass through cmd/slk's wiring unconditionally.
@@ -3374,8 +4117,20 @@ func (a *App) SetCurrentUserID(userID string) {
 	a.currentUserID = userID
 	a.threadsView.SetSelfUserID(userID)
 	a.activityView.SetSelfUserID(userID)
-	a.messagepane.SetCurrentUser(userID)
+	for _, m := range a.allWinModels() {
+		m.SetCurrentUser(userID)
+	}
 	a.threadPanel.SetCurrentUser(userID)
+}
+
+// SetSelfUserGroups passes the usergroups the current user belongs to
+// to the panes that highlight messages mentioning the user.
+func (a *App) SetSelfUserGroups(groups map[string]bool) {
+	a.selfGroups = maps.Clone(groups)
+	for _, m := range a.allWinModels() {
+		m.SetSelfUserGroups(a.selfGroups)
+	}
+	a.threadPanel.SetSelfUserGroups(a.selfGroups)
 }
 
 // SetNowTimestampFormatter wires the formatter used to render the
@@ -3418,6 +4173,13 @@ func (a *App) switchWorkspace(teamID string) tea.Cmd {
 	}
 }
 
+// SetThemeName records the theme startup applied with styles.Apply, so a
+// reload of the custom themes before any workspace is ready reapplies it.
+// It does not apply the theme.
+func (a *App) SetThemeName(name string) {
+	a.themeName = name
+}
+
 // SetThemeItems sets the available themes for the switcher.
 func (a *App) SetThemeItems(names []string) {
 	a.themeSwitcher.SetItems(names)
@@ -3441,11 +4203,27 @@ func (a *App) activeTeamName() string {
 	return "this workspace"
 }
 
-// activeWorkspaceDomain returns the slack.com subdomain of the active
-// workspace, or "" when unknown (link router then falls back to the
-// browser for all slack.com permalinks).
-func (a *App) activeWorkspaceDomain() string {
-	return a.workspaceDomains[a.activeTeamID]
+// permalinkBelongsToActiveWorkspace reports whether a parsed archive link
+// uses either the active workspace's auth.test domain or a configured alias.
+func (a *App) permalinkBelongsToActiveWorkspace(pl slackurl.Permalink) bool {
+	return a.permalinkBelongsToTeam(a.activeTeamID, pl)
+}
+
+// permalinkBelongsToTeam reports whether pl's subdomain is teamID's
+// auth.test domain or one of its configured aliases.
+func (a *App) permalinkBelongsToTeam(teamID string, pl slackurl.Permalink) bool {
+	if pl.Subdomain == "" || teamID == "" {
+		return false
+	}
+	if domain := a.workspaceDomains[teamID]; domain != "" && pl.Subdomain == domain {
+		return true
+	}
+	for _, domain := range a.permalinkDomains[teamID] {
+		if pl.Subdomain == domain {
+			return true
+		}
+	}
+	return false
 }
 
 // workspaceNameForActive returns the display name of the active workspace
@@ -3505,11 +4283,58 @@ func (a *App) SetMouseWheelLines(n int) {
 	a.mouseWheelLines = n
 }
 
+// SetMentionPills shows Slack's "Unread mentions" pills on the sidebar
+// edges ([sidebar] mention_pills).
+func (a *App) SetMentionPills(enabled bool) {
+	a.sidebar.SetMentionPills(enabled)
+}
+
 // SetSidebarStaleThreshold configures auto-hiding of inactive
 // channels in the sidebar. d is the maximum age (since LastReadTS)
 // before a channel is hidden; pass 0 to disable.
 func (a *App) SetSidebarStaleThreshold(d time.Duration) {
 	a.sidebar.SetStaleThreshold(d)
+}
+
+// SetRightAlignBadges puts the sidebar's mention badges at the right end
+// of their rows ([sidebar] right_align_badges).
+func (a *App) SetRightAlignBadges(enabled bool) {
+	a.sidebar.SetRightAlignBadges(enabled)
+}
+
+// SetChannelIndent indents the sidebar rows under each section header
+// ([sidebar] channel_indent).
+func (a *App) SetChannelIndent(n int) {
+	a.sidebar.SetChannelIndent(n)
+}
+
+// SidebarStyle is the [sidebar] look and behaviour switches.
+type SidebarStyle struct {
+	Slack            bool   // slack_style
+	PrivateGlyph     string // private_glyph
+	ActiveOnly       bool   // active_only
+	MouseResize      bool   // mouse_resize
+	SortDMsByRecency bool   // sort_dms_by_recency
+}
+
+// SetSidebarStyle applies the [sidebar] switches.
+func (a *App) SetSidebarStyle(s SidebarStyle) {
+	a.sidebar.SetSlackStyle(s.Slack)
+	a.sidebar.SetPrivateGlyph(s.PrivateGlyph)
+	a.sidebar.SetActiveOnly(s.ActiveOnly)
+	a.sidebar.SetSortDMsByRecency(s.SortDMsByRecency)
+	a.sidebarMouseResize = s.MouseResize
+}
+
+// SetSidebarStartCollapsed starts every sidebar section collapsed.
+func (a *App) SetSidebarStartCollapsed(on bool) {
+	a.sidebar.SetStartCollapsed(on)
+}
+
+// SetSidebarShowUnreadInCollapsed keeps unread channels of collapsed
+// sidebar sections visible.
+func (a *App) SetSidebarShowUnreadInCollapsed(on bool) {
+	a.sidebar.SetShowUnreadInCollapsed(on)
 }
 
 // renderTypingLine returns the styled typing indicator for the current
@@ -3581,9 +4406,14 @@ func (a *App) View() tea.View {
 	// still render normally so the user can see context.
 	previewActive := a.preview.Active()
 
+	// A full-screen frame (ComputeFullscreen) gives the rail and the
+	// sidebar zero width when they are not the pane shown. Gate on
+	// width, not border: compact panes have a zero border.
 	var panels []string
-	panels = append(panels, a.renderRail(frame.RailWidth, frame.ContentHeight, themeVer))
-	if a.sidebarVisible {
+	if frame.RailWidth > 0 {
+		panels = append(panels, a.renderRail(frame.RailWidth, frame.ContentHeight, themeVer))
+	}
+	if frame.SidebarWidth > 0 {
 		panels = append(panels, a.renderSidebar(frame.SidebarWidth, frame.SidebarBorder, frame.ContentHeight, themeVer))
 	}
 	if frame.MsgWidth > 0 {
@@ -3656,6 +4486,14 @@ func (a *App) View() tea.View {
 			int(a.focusedPanel), int(a.view), a.mode.String(),
 			a.threadVisible, a.sidebarVisible, previewActive)
 	}
+	for _, mp := range a.winModels {
+		if mp.TakeScrollDirty() {
+			a.forceSixelRepaint = true
+		}
+	}
+	if a.threadPanel.TakeScrollDirty() {
+		a.forceSixelRepaint = true
+	}
 	return a.rememberLastView(a.finalizeSixelView(v, a.collectSixelPlacements(frame)))
 }
 
@@ -3664,9 +4502,8 @@ func (a *App) View() tea.View {
 // regions entirely when active, so it takes priority; otherwise every
 // visible window leaf contributes its own placements, mapped through
 // its own rectangle (split windows sit at their own origins, not the
-// unsplit messages-pane origin). The thread pane still renders
-// halfblock, so a zoomed thread wants no placements at all: otherwise
-// the hidden windows' sixels stay painted over it.
+// unsplit messages-pane origin), and so does the thread pane wherever
+// it is drawn (threadSixelRect).
 func (a *App) collectSixelPlacements(frame panelLayoutFrame) []imgpkg.SixelPlacement {
 	if a.preview.Active() {
 		want := make([]imgpkg.SixelPlacement, 0, 1)
@@ -3680,38 +4517,78 @@ func (a *App) collectSixelPlacements(frame panelLayoutFrame) []imgpkg.SixelPlace
 		return want
 	}
 	// A modal is composited into the frame's text, but sixel is painted
-	// after the text, so any placement published now would land on top
-	// of the modal. Withhold them all: the painter erases the images, and
-	// repaints them once the modal closes and the text beneath changes
-	// back. Kitty images get the same treatment in overlay.DimmedOverlay,
-	// which blanks their placeholder cells (issue #18).
+	// after the text, so a placement published for the base screen would
+	// land on top of the modal. Withhold those: the painter erases the
+	// images, and repaints them once the modal closes and the text
+	// beneath changes back. Kitty images get the same treatment in
+	// overlay.DimmedOverlay, which blanks their placeholder cells
+	// (issue #18).
+	//
+	// The profile dialog is the exception: it owns its avatar's slot.
+	// Its text blanks the avatar cells (SixelPaint), the modal is the
+	// topmost thing composited there, and the image landing after the
+	// text is exactly right for it. It is read-only with no stacking
+	// modals (e/c copy and toast), so nothing can sit over the slot.
 	if a.overlayActive() {
-		return nil
-	}
-	if a.view != ViewChannels || frame.MsgWidth == 0 {
-		return nil
-	}
-	// The same bounds renderWindowsRegion uses, so leaf rectangles
-	// match the panes actually drawn.
-	bounds := wintree.Rect{
-		X: 0,
-		Y: 0,
-		W: frame.MsgWidth + frame.MsgBorder,
-		H: frame.ContentHeight,
-	}
-	rects := a.wins.ComputeRects(bounds)
-	out := make([]imgpkg.SixelPlacement, 0, 2)
-	for _, id := range a.wins.Leaves() {
-		rect, ok := rects[id]
-		model := a.winModels[id]
-		if !ok || model == nil || rect.W < 1 || rect.H < 1 {
-			continue
+		if a.userProfile.IsVisible() {
+			if p := a.userProfile.SixelPaint(); p != nil {
+				return []imgpkg.SixelPlacement{{
+					Key:   p.Key,
+					Row:   p.Row + 1, // CUP is 1-based
+					Col:   p.Col + 1,
+					Rows:  p.Rows,
+					Cols:  p.Cols,
+					Bytes: p.Bytes,
+				}}
+			}
 		}
+		return nil
+	}
+	var out []imgpkg.SixelPlacement
+	// The channel windows draw messages only in the channels view; the
+	// Threads, Drafts and Activity views put their lists there instead. The
+	// thread pane is drawn the same in every view, so it is not gated.
+	if a.view == ViewChannels && frame.MsgWidth > 0 {
+		// The same bounds renderWindowsRegion uses, so leaf rectangles
+		// match the panes actually drawn.
+		bounds := wintree.Rect{
+			X: 0,
+			Y: 0,
+			W: frame.MsgWidth + frame.MsgBorder,
+			H: frame.ContentHeight,
+		}
+		rects := a.wins.ComputeRects(bounds)
+		for _, id := range a.wins.Leaves() {
+			rect, ok := rects[id]
+			model := a.winModels[id]
+			if !ok || model == nil || rect.W < 1 || rect.H < 1 {
+				continue
+			}
+			out = append(out, absoluteWindowSixelPlacements(
+				model.SixelPlacements(), model.ChromeHeight(), rect, a.layout.SidebarEnd(),
+			)...)
+		}
+	}
+	// The thread pane, under the condition View draws it on: beside the
+	// messages pane, in front of it when the panes stack, or full screen.
+	if a.threadVisible && frame.ThreadWidth > 0 {
 		out = append(out, absoluteWindowSixelPlacements(
-			model.SixelPlacements(), model.ChromeHeight(), rect, a.layout.SidebarEnd(),
+			a.threadPanel.SixelPlacements(), a.threadPanel.ChromeHeight(),
+			a.threadSixelRect(frame), a.layout.MsgEnd(),
 		)...)
 	}
 	return out
+}
+
+// threadSixelRect is the thread pane's replies region as a rectangle in
+// absoluteWindowSixelPlacements' frame, with X relative to the pane's
+// left edge (a.layout.MsgEnd()): the top border on row 0, the replies
+// on rows 1 to the reply height, and the compose region from the row
+// after, which is the bottom an image must not reach. The height is
+// the one renderThreadRegion drew with, so it is read after it ran.
+func (a *App) threadSixelRect(frame panelLayoutFrame) wintree.Rect {
+	replies := max(a.layout.PageHeight(PanelThread), 3) // renderThreadRegion's clamp
+	return wintree.Rect{X: 0, Y: 0, W: frame.ThreadWidth + frame.ThreadBorder, H: replies + 2}
 }
 
 // finalizeSixelView is the single exit point for every App.View path,
@@ -3727,12 +4604,24 @@ func (a *App) collectSixelPlacements(frame panelLayoutFrame) []imgpkg.SixelPlace
 //
 // It never writes to the terminal; painting happens later in
 // FrameOutput after the text diff for the same frame.
+//
+// Under kitty emulated placement it also resolves the frame's kitty
+// placeholder cells (resolveKittyFrame): the content bubbletea gets has
+// spaces where the images go, and the published placements are kitty
+// direct placements. Those come from the finished frame itself, so
+// they are not gated on overlayActive like the sixel placements are:
+// DimmedOverlay already blanks the placeholders under a backdrop, and
+// the ones inside a modal (the reaction picker's emoji) must stay.
 func (a *App) finalizeSixelView(v tea.View, placements []imgpkg.SixelPlacement) tea.View {
-	if a.imgProtocol != imgpkg.ProtoSixel || a.sixelFrames == nil {
+	emulated := a.kittyEmulated()
+	if (a.imgProtocol != imgpkg.ProtoSixel && !emulated) || a.sixelFrames == nil {
 		v.WindowTitle = a.windowTitle
 		return v
 	}
-	v.WindowTitle = imgpkg.FrameTitle(a.windowTitle, a.publishSixelFrame(v.Content, placements))
+	if emulated {
+		v.Content, placements = a.resolveKittyFrame(v.Content)
+	}
+	v.WindowTitle = imgpkg.FrameTitle(a.windowTitle, a.publishSixelFrame(v.Content, placements, emulated))
 	return v
 }
 
@@ -3782,13 +4671,17 @@ func (a *App) cancelEdit() {
 		return
 	}
 	stashed := a.editing.StashedDraft()
+	// Saving or cancelling an edit puts back the stashed draft, a
+	// different draft from the one the preview was showing: close it.
 	switch a.editing.Panel() {
 	case PanelMessages:
 		a.compose.SetValue(stashed)
 		a.compose.SetPlaceholderOverride("")
+		a.compose.SetPreview(false)
 	case PanelThread:
 		a.threadCompose.SetValue(stashed)
 		a.threadCompose.SetPlaceholderOverride("")
+		a.threadCompose.SetPreview(false)
 	}
 	a.editing.Clear()
 	a.SetMode(ModeNormal)
@@ -3924,8 +4817,9 @@ func (a *App) tryAttachFromClipboard(target *compose.Model, pathCandidate string
 		)
 	}
 
-	// 2. File-path text.
-	if path, ok := resolveFilePath(pathCandidate); ok {
+	// 2. File-path text. The literal reading comes first, so a file whose
+	// name really contains a backslash or quotes still attaches.
+	for _, path := range filePathCandidates(pathCandidate) {
 		info, err := a.desktop.Stat(path)
 		if err == nil && info.Mode().IsRegular() {
 			if info.Size() > maxAttachmentSize {
@@ -3971,7 +4865,7 @@ func (a *App) beginEditOfSelected() tea.Cmd {
 		return nil
 	}
 
-	text := messages.EditSource(msg)
+	text := messages.EditBoxSource(msg)
 	var stashed string
 	switch panel {
 	case PanelMessages:
@@ -4004,11 +4898,12 @@ func (a *App) beginEditOfSelected() tea.Cmd {
 func (a *App) notifyReadStateChanged() {
 	a.sidebar.Invalidate()
 	a.workspaceRail.RefreshUnreads()
+	a.syncWorkspaceFinder()
 	active := a.sidebar.UnreadChannelCount()
 	other := a.workspaceRail.OtherUnreadCount(a.activeTeamID)
 	name := a.workspaceRail.NameByID(a.activeTeamID)
 	a.windowTitle = computeWindowTitle(a.activeTeamID, name, active, other)
-	a.desktop.ReportStatus(active, other, name, a.windowTitle)
+	a.desktop.ReportStatus(active, other, a.sidebar.MentionTotal(), name, a.windowTitle)
 }
 
 // applyChannelMark updates local state for a channel-level read-state
@@ -4295,9 +5190,11 @@ func (a *App) markUnreadOfSelected() tea.Cmd {
 }
 
 // openImagePreviewOfSelected dispatches OpenImagePreviewMsg for the
-// first image attachment on the currently-selected message in the
-// focused pane (messages or thread). Returns nil if no message is
-// selected or the selected message has no image attachment.
+// first previewable image attachment on the currently-selected message in
+// the focused pane (messages or thread). An image Slack made no thumbnail
+// for (SVG) has nothing to preview, so it is downloaded and opened in the
+// system viewer instead, through DownloadFileMsg. Returns nil if no message
+// is selected or the selected message has no image attachment.
 func (a *App) openImagePreviewOfSelected() tea.Cmd {
 	channelID, ts, _, _, _, ok := a.selectedMessageContext()
 	if !ok {
@@ -4307,21 +5204,44 @@ func (a *App) openImagePreviewOfSelected() tea.Cmd {
 	if !found {
 		return nil
 	}
+	fallback := -1
 	for i, att := range msgItem.Attachments {
-		if att.Kind == "image" && att.FileID != "" {
-			channel := channelID
-			messageTS := ts
-			idx := i
-			return func() tea.Msg {
-				return messages.OpenImagePreviewMsg{
-					Channel: channel,
-					TS:      messageTS,
-					AttIdx:  idx,
-				}
+		if att.Kind != "image" || att.FileID == "" {
+			continue
+		}
+		if !hasPreviewThumb(att) {
+			if fallback < 0 && att.DownloadURL != "" {
+				fallback = i
+			}
+			continue
+		}
+		channel := channelID
+		messageTS := ts
+		idx := i
+		return func() tea.Msg {
+			return messages.OpenImagePreviewMsg{
+				Channel: channel,
+				TS:      messageTS,
+				AttIdx:  idx,
 			}
 		}
 	}
+	if fallback >= 0 {
+		att := msgItem.Attachments[fallback]
+		return func() tea.Msg { return DownloadFileMsg{Attachment: att} }
+	}
 	return nil
+}
+
+// hasPreviewThumb reports whether att has a thumbnail previewFetchCmd can
+// load.
+func hasPreviewThumb(att messages.Attachment) bool {
+	for _, t := range att.Thumbs {
+		if t.URL != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // submitEdit emits an EditMessageMsg if the edit text is non-empty.
@@ -4366,17 +5286,34 @@ func humanSize(size int64) string {
 	}
 }
 
-// resolveFilePath inspects clipboard text and returns a cleaned,
-// absolute file path if it looks like a single-line existing-file
-// reference. Returns ok=false on multi-line input, oversized input,
-// non-absolute and non-./-relative paths, or paths that don't
-// expand. The caller is responsible for the os.Stat / IsRegular
-// check and the size check.
-func resolveFilePath(text string) (string, bool) {
+// filePathCandidates inspects clipboard text and returns the cleaned,
+// absolute file paths it could name, most literal first: the text as
+// it is, then with a terminal's shell quoting undone (unshellPath).
+// They differ only when the text carries quotes, backslashes or a
+// file:// URL. Returns nil on multi-line input, oversized input, or
+// text that is not an absolute, ./-relative or ~/ path either way.
+// The caller stats each in order and keeps the first regular file,
+// so a name that really contains a backslash is never rewritten into
+// another file's.
+func filePathCandidates(text string) []string {
 	s := strings.TrimSpace(text)
 	if s == "" || strings.ContainsAny(s, "\n\r") || len(s) > 4096 {
-		return "", false
+		return nil
 	}
+	var out []string
+	for _, c := range []string{s, unshellPath(s)} {
+		if p, ok := resolveFilePath(c); ok && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// resolveFilePath expands and cleans one path reading of clipboard
+// text. Returns ok=false on non-absolute and non-./-relative paths, or
+// paths that don't expand. The caller is responsible for the os.Stat /
+// IsRegular check and the size check.
+func resolveFilePath(s string) (string, bool) {
 	if strings.HasPrefix(s, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -4388,6 +5325,56 @@ func resolveFilePath(text string) (string, bool) {
 		return "", false
 	}
 	return filepath.Clean(s), true
+}
+
+// unshellPath undoes the quoting a terminal applies when it pastes or
+// drops a file, so the path reaches resolveFilePath as it is on disk.
+// Terminals make a dropped path safe to paste into a shell, each in
+// its own way: Ghostty and iTerm2 escape spaces with backslashes
+// (`/a/My\ File.pdf`), others wrap the path in single quotes
+// (`'/a/My File.pdf'`, an apostrophe inside closing, escaping and
+// reopening the quotes), and some
+// paste a file URL (`file:///a/My%20File.pdf`). Text that is none of
+// these comes back unchanged.
+func unshellPath(s string) string { return unshellPathSep(s, filepath.Separator) }
+
+// unshellPathSep is unshellPath for a given path separator, so tests
+// can cover Windows from any OS.
+func unshellPathSep(s string, sep byte) string {
+	if strings.HasPrefix(s, "file://") {
+		if u, err := url.Parse(s); err == nil && u.Path != "" && (u.Host == "" || u.Host == "localhost") {
+			return u.Path
+		}
+		return s
+	}
+	if len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\'' {
+		return strings.ReplaceAll(s[1:len(s)-1], `'\''`, "'")
+	}
+	// A backslash is a path separator on Windows, never an escape.
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		if sep != '/' {
+			return s[1 : len(s)-1]
+		}
+		return unescapeBackslashes(s[1 : len(s)-1])
+	}
+	if sep == '/' && strings.Contains(s, `\`) {
+		return unescapeBackslashes(s)
+	}
+	return s
+}
+
+// unescapeBackslashes drops the backslash in front of every escaped
+// character (`\ ` → ` `, `\\` → `\`). A trailing lone backslash stays.
+func unescapeBackslashes(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 // scheduleChannelSearch defers a channels/search for the finder's

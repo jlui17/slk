@@ -13,8 +13,10 @@ import (
 //   - kitty: a bounded square decode (kittyAvatarTarget), per URL, so
 //     the sized variant decodes native and an original fetched as the
 //     fallback stays bounded.
+//   - sixel: as kitty, since the sixel encoder scales to the cell size
+//     in pixels itself.
 func (c *Cache) decodeTarget(url string) image.Point {
-	if c.useKitty {
+	if c.useKitty || c.useSixel {
 		return kittyAvatarTarget(url)
 	}
 	return image.Pt(AvatarCols, AvatarRows*2)

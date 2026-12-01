@@ -36,19 +36,12 @@ func withQuoteBorder(mrkdwn string, border int) string {
 	if border == 0 {
 		return mrkdwn
 	}
-	return "> " + strings.ReplaceAll(mrkdwn, "\n", "\n> ")
+	marker := strings.Repeat("> ", border)
+	return marker + strings.ReplaceAll(mrkdwn, "\n", "\n"+marker)
 }
 
 // Slack links a message inline as a message_mention element, which
 // slack-go does not model, so it arrives with only its raw JSON.
-// Slack's own text fallback spells it as a bare <url>.
-func unknownInlineToMrkdwn(e *slack.RichTextSectionUnknownElement) string {
-	if url := messageMentionURL(e); url != "" {
-		return linkToMrkdwn(url, "")
-	}
-	return ""
-}
-
 func messageMentionURL(e *slack.RichTextSectionUnknownElement) string {
 	if e.Type != "message_mention" {
 		return ""
@@ -139,7 +132,7 @@ func listItemWithoutLinks(l *slack.RichTextList, head string, elements []slack.R
 			linkTaken = true
 			continue
 		}
-		part := inlineToMrkdwn(e)
+		part := drawnInlineToMrkdwn(e)
 		_, isText := e.(*slack.RichTextSectionTextElement)
 		if linkTaken && isText {
 			switch {

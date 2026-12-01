@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/ui/styles"
 )
 
@@ -100,12 +101,14 @@ func wrapProse(s string, opts RenderSlackMarkdownOpts) string {
 
 // Continues reports whether msg continues prev's group: the same
 // author, the same local day and within GroupGap. A message with a
-// label row (ephemeral, a broadcast reply) or a /me line, which reads
-// as the author's name and the action, always starts a group. The
+// label row (ephemeral, a broadcast reply), a /me line, which reads
+// as the author's name and the action, or a system notice, which is a
+// centred row of its own, always starts a group. The
 // caller also starts one after a divider between the two.
 func Continues(prev, msg MessageItem) bool {
 	if SpeakerChanges(prev, msg) || prev.Ephemeral || msg.Ephemeral ||
-		msg.Subtype == "thread_broadcast" || msg.Subtype == "me_message" {
+		msg.Subtype == "thread_broadcast" || msg.Subtype == "me_message" ||
+		core.IsSystemNoticeSubtype(prev.Subtype) || core.IsSystemNoticeSubtype(msg.Subtype) {
 		return false
 	}
 	if DateFromTS(prev.TS) != DateFromTS(msg.TS) {
@@ -164,29 +167,24 @@ func is24Hour(layout string) bool {
 	return strings.Contains(layout, "15") && !strings.Contains(layout, "PM") && !strings.Contains(layout, "pm")
 }
 
-// headerLines renders a group's first row: the author, their status
-// glyph, and in a pane with avatars the time. In a pane with the time
-// margin the time is in the gutter, so the row carries opt.HeaderDate
-// (the thread parent's date) when it fits in budget cells; selected is
-// that row as the cursor draws it, with the long date and time. A
-// continuation has no header row.
-func headerLines(msg MessageItem, rc *RenderContext, opt RenderOptions, budget int) (line, selected string) {
-	if opt.Continuation {
-		return "", ""
+// marginHeader settles the time on a group's first row. In a pane with
+// avatars it is ts, the time as the header shows it. In a pane with the
+// time margin the time is in the gutter, so the row carries
+// opt.HeaderDate (the thread parent's date) when author, gap and date
+// fit in budget cells, else nothing; selected is the row as the cursor
+// draws it, with the long date and time. A continuation has no header
+// row, so no selected one either.
+func marginHeader(msg MessageItem, opt RenderOptions, author, gap, ts string, budget int) (timestamp, selected string) {
+	if !opt.TimeMargin || opt.Continuation {
+		return ts, ""
 	}
-	author := renderAuthor(msg, rc) + AuthorStatusSuffix(rc.UserStatuses, msg.UserID, time.Now())
-	gap := lipgloss.NewStyle().Background(styles.Background).Render("  ")
-	if !opt.TimeMargin {
-		return author + gap + styles.Timestamp.Render(msg.Timestamp), ""
-	}
-	line = author
-	if dated := author + gap + styles.Timestamp.Render(opt.HeaderDate); opt.HeaderDate != "" && lipgloss.Width(dated) <= budget {
-		line = dated
+	if dated := styles.Timestamp.Render(opt.HeaderDate); opt.HeaderDate != "" && lipgloss.Width(author+gap+dated) <= budget {
+		timestamp = dated
 	}
 	if long := LongTimestamp(msg.TS, msg.Timestamp); long != "" {
 		selected = author + gap + styles.Timestamp.Render(long)
 	}
-	return line, selected
+	return timestamp, selected
 }
 
 // renderAuthor is the author's name in the Name role. A bracketed
@@ -225,38 +223,39 @@ func groupHeader(line, editedMark string, hasBody bool, opt RenderOptions) (stri
 	return "", strings.TrimPrefix(editedMark, " ")
 }
 
-// headerRows is how many rows the header takes as the pane draws it:
-// none for a continuation that shows no "(edited)" of its own, and
-// more than one when the header, beside its gutter, is wider than the
-// row and fillRows wraps it. labelRows are the rows above the header,
-// which pick the gutter beside it.
-func headerRows(labelRows, header string, msg MessageItem, opt RenderOptions, width int) int {
+// headerRows is how many rows the header takes: none for a
+// continuation that shows no "(edited)" of its own. RenderMessage has
+// wrapped the header to fit beside its gutter (headerBudget), so the
+// pane draws it on these rows.
+func headerRows(header string) int {
 	if header == "" {
 		return 0
 	}
-	return drawnRows(labelRows, "", header, msg, opt, width)
+	return lipgloss.Height(header)
 }
 
 // bodyRows is how many rows the body text takes as the pane draws it
 // under the label rows and the header: more than its own rows when the
 // text width's 20-cell floor leaves a row, beside its gutter, wider
-// than the row, and fillRows wraps it.
+// than the row, and fillLines wraps it.
 func bodyRows(labelRows, header, text string, msg MessageItem, opt RenderOptions, width int) int {
 	return drawnRows(labelRows, header, text, msg, opt, width)
 }
 
 // drawnRows is how many rows part takes as the pane draws it under
 // labelRows and header ("" for none), which pick the gutter beside it:
-// one per row, and the rows lipgloss wraps a row to at the row's width,
-// the same wrap fillRows draws it with, when the row beside its gutter
-// is wider. When every row fits beside a gutter GutterCols wide, as
-// every gutter is, the gutter is not placed.
+// one per row, and the rows lipgloss wraps a row to at the row's width
+// (the pane's less its border and the reading column's margin,
+// ColumnMargin), the same wrap fillLines draws it with, when the row
+// beside its gutter is wider. When every row fits beside a gutter
+// GutterCols wide, as every gutter is, the gutter is not placed.
 func drawnRows(labelRows, header, part string, msg MessageItem, opt RenderOptions, width int) int {
+	fill := width - 1 - ColumnMargin(width)
 	fits := true
 	for rest, more := part, true; more && fits; {
 		var row string
 		row, rest, more = strings.Cut(rest, "\n")
-		fits = ansi.StringWidth(row) <= width-1-GutterCols
+		fits = ansi.StringWidth(row) <= fill-GutterCols
 	}
 	rows := strings.Count(part, "\n") + 1
 	if fits {
@@ -269,10 +268,10 @@ func drawnRows(labelRows, header, part string, msg MessageItem, opt RenderOption
 	// placeGutter pads content to the avatar's height: only part's own
 	// rows count.
 	for _, row := range strings.Split(content, "\n")[first : first+rows] {
-		if ansi.StringWidth(row) <= width-1 {
+		if ansi.StringWidth(row) <= fill {
 			n++
 		} else {
-			n += lipgloss.Height(lipgloss.NewStyle().Width(width - 1).Render(row))
+			n += lipgloss.Height(lipgloss.NewStyle().Width(fill).Render(row))
 		}
 	}
 	return n
@@ -389,10 +388,15 @@ func gutterCellsFor() *gutterCells {
 // avatars swaps the header's time for the long one (SelectedHeader);
 // one with the time margin shows the long form after the name; a
 // continuation, which has no header, after its first body row, as
-// "(edited)" sits. Unchanged when it would not fit.
+// "(edited)" sits. Unchanged when it would not fit, and when there is
+// no header row to put it on: a continuation with no first row of text,
+// or a compact header that joined its text.
 func SelectedContent(msg MessageItem, r RenderedMessage) string {
-	if r.Header == "" && r.firstRowWidth > 0 {
-		return continuationSelected(msg, r)
+	if r.Header == "" {
+		if r.firstRowWidth > 0 {
+			return continuationSelected(msg, r)
+		}
+		return r.Content
 	}
 	if r.HeaderSelected == "" {
 		return SelectedHeader(r.Content, r.Header, msg.TS, msg.Timestamp, r.HeaderBudget)

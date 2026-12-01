@@ -97,12 +97,35 @@ func paneChannelFor(pane *cache.PaneState, teamID string) string {
 	return ""
 }
 
-// restoredChannelFor picks the channel a workspace restores at boot:
-// the pane state's channel for the pane's own workspace, the global
-// most-recently-visited channel everywhere else.
-func restoredChannelFor(pane *cache.PaneState, teamID string, visits map[string]int64) string {
+// readyChannelFor is the LastChannelID WorkspaceReadyMsg carries: the
+// pane state's channel for the pane's own workspace, else the most recent
+// visit among the workspace's own conversations
+// (mostRecentlyVisitedChannelAmong), as upstream does.
+func readyChannelFor(pane *cache.PaneState, wctx *WorkspaceContext) string {
+	if ch := paneChannelFor(pane, wctx.TeamID); ch != "" {
+		return ch
+	}
+	return mostRecentlyVisitedChannelAmong(wctx.LastVisitedByChannel.Current(), channelIDSet(wctx.Channels))
+}
+
+// bootChannelFor is the channel bootstrap opens, and the one the
+// cache-first paint selects: the pane state's channel for its own
+// workspace, else upstream's startupChannelID (the configured
+// default_channel, else the most recent visit).
+func bootChannelFor(pane *cache.PaneState, db *cache.DB, teamID, defaultName string, visits map[string]int64) string {
 	if ch := paneChannelFor(pane, teamID); ch != "" {
 		return ch
 	}
-	return mostRecentlyVisitedChannel(visits)
+	return startupChannelID(db, teamID, defaultName, visits)
+}
+
+// paneDefaultChannel is the default_channel WorkspaceReadyMsg carries.
+// The UI opens a configured default_channel over LastChannelID, so it is
+// left empty when the pane state restores a channel in this workspace:
+// a restored pane opens where it was.
+func paneDefaultChannel(pane *cache.PaneState, teamID, defaultName string) string {
+	if paneChannelFor(pane, teamID) != "" {
+		return ""
+	}
+	return defaultName
 }

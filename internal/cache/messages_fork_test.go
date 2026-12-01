@@ -8,9 +8,9 @@ import (
 )
 
 // TestUpsertMessages_MatchesIndividualUpserts pins UpsertMessages to
-// N-times-UpsertMessage semantics: the batch duplicates UpsertMessage's
-// SQL rather than sharing a const, so this test is what keeps the two
-// from drifting. Covers both the insert branch and the on-conflict
+// N-times-UpsertMessage semantics. The two share upsertMessageSQL; this
+// pins what the batch adds around it (one statement per row, in one
+// transaction). Covers both the insert branch and the on-conflict
 // update branch (including created_at surviving the update).
 func TestUpsertMessages_MatchesIndividualUpserts(t *testing.T) {
 	individual := setupDBWithWorkspace(t)
@@ -125,5 +125,65 @@ func BenchmarkUpsertMessages500Batched(b *testing.B) {
 		if err := db.UpsertMessages(msgs); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// TestUpsertMessages_KeepsStoredRoomWhenRewrittenWithoutOne is upstream's
+// TestUpsertMessage_KeepsStoredRoomWhenRewrittenWithoutOne through the
+// batch, which is the write path for history, thread replies and
+// bootstrap history: a typed rewrite of a huddle message keeps the room
+// it does not carry, a newer room replaces the stored one, and a row
+// without valid JSON still upserts. Each step's rows are also compared
+// with what UpsertMessage writes for the same rows.
+func TestUpsertMessages_KeepsStoredRoomWhenRewrittenWithoutOne(t *testing.T) {
+	individual := setupDBWithWorkspace(t)
+	defer individual.Close()
+	batched := setupDBWithWorkspace(t)
+	defer batched.Close()
+	write := func(msgs ...Message) {
+		t.Helper()
+		for _, m := range msgs {
+			if err := individual.UpsertMessage(m); err != nil {
+				t.Fatalf("UpsertMessage: %v", err)
+			}
+		}
+		if err := batched.UpsertMessages(msgs); err != nil {
+			t.Fatalf("UpsertMessages: %v", err)
+		}
+		const all = `
+			SELECT ts, channel_id, workspace_id, user_id, text, thread_ts, reply_count, edited_at, is_deleted, raw_json, created_at, subtype
+			FROM messages ORDER BY ts`
+		want, err := individual.queryMessages(all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := batched.queryMessages(all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("batched rows differ from individual upserts:\ngot:  %+v\nwant: %+v", got, want)
+		}
+	}
+	withRoom := `{"ts":"1.000000","subtype":"huddle_thread","room":{"created_by":"UFAKE0001","has_ended":false}}`
+	typed := `{"ts":"1.000000","subtype":"huddle_thread","text":"edited"}`
+	write(Message{TS: "1.000000", ChannelID: "C1", WorkspaceID: "T1", RawJSON: withRoom, Subtype: "huddle_thread"})
+	write(Message{TS: "1.000000", ChannelID: "C1", WorkspaceID: "T1", RawJSON: typed, Subtype: "huddle_thread"})
+	var n int
+	if err := batched.conn.QueryRow(`SELECT json_extract(raw_json,'$.room.created_by') = 'UFAKE0001' AND json_extract(raw_json,'$.text') = 'edited' FROM messages WHERE ts='1.000000'`).Scan(&n); err != nil || n != 1 {
+		got, _ := batched.GetMessage("C1", "1.000000")
+		t.Errorf("raw_json after typed rewrite = %s, want new text and the old room", got.RawJSON)
+	}
+
+	newer := `{"ts":"1.000000","room":{"created_by":"UFAKE0001","has_ended":true}}`
+	write(Message{TS: "1.000000", ChannelID: "C1", WorkspaceID: "T1", RawJSON: newer, Subtype: "huddle_thread"})
+	if err := batched.conn.QueryRow(`SELECT json_extract(raw_json,'$.room.has_ended') FROM messages WHERE ts='1.000000'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("newer room not stored (has_ended=%d, err=%v)", n, err)
+	}
+
+	write(Message{TS: "2.000000", ChannelID: "C1", WorkspaceID: "T1", RawJSON: ""})
+	write(Message{TS: "2.000000", ChannelID: "C1", WorkspaceID: "T1", RawJSON: "not json"})
+	if got, err := batched.GetMessage("C1", "2.000000"); err != nil || got.RawJSON != "not json" {
+		t.Errorf("upsert over empty raw_json: row %+v, err %v", got, err)
 	}
 }

@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	imgpkg "github.com/gammons/slk/internal/image"
+	"github.com/gammons/slk/internal/ui/styles"
 )
 
 // stripeGlyph is the leading character on every line inside the
@@ -167,7 +169,7 @@ func appendLegacyAttachment(out *RenderResult, a LegacyAttachment, ctx Context, 
 			t0 = time.Now()
 		}
 		if ctx.Fetcher == nil || ctx.Protocol == imgpkg.ProtoOff {
-			body = append(body, renderImageFallback(a.ImageURL))
+			body = append(body, renderImageFallback(a.ImageURL, contentW))
 		} else {
 			target := computeBlockImageTarget(ImageBlock{URL: a.ImageURL}, ctx, contentW)
 			if target.X > 0 && target.Y > 0 {
@@ -180,10 +182,10 @@ func appendLegacyAttachment(out *RenderResult, a LegacyAttachment, ctx Context, 
 					h := hit
 					imageHitInBody = &h
 				} else {
-					body = append(body, renderImageFallback(a.ImageURL))
+					body = append(body, imageFallback(ctx, a.ImageURL, contentW))
 				}
 			} else {
-				body = append(body, renderImageFallback(a.ImageURL))
+				body = append(body, renderImageFallback(a.ImageURL, contentW))
 			}
 		}
 		if perf != nil {
@@ -195,7 +197,7 @@ func appendLegacyAttachment(out *RenderResult, a LegacyAttachment, ctx Context, 
 	// kinds of button look the same.
 	if len(a.Actions) > 0 {
 		var acts RenderResult
-		appendActions(&acts, legacyActionsBlock(a.Actions), contentW)
+		appendActions(&acts, legacyActionsBlock(a.Actions), ctx, contentW, false)
 		body = append(body, acts.Lines...)
 		if acts.Interactive {
 			out.Interactive = true
@@ -230,7 +232,8 @@ func appendLegacyAttachment(out *RenderResult, a LegacyAttachment, ctx Context, 
 	if perf != nil {
 		stripeT0 = time.Now()
 	}
-	stripe := stripeStyle.Render(stripeGlyph) + " "
+	// The stripe's reset clears the text colour too: start the body in it.
+	stripe := stripeStyle.Render(stripeGlyph) + " " + ansi.Style{}.ForegroundColor(styles.TextPrimary).String()
 	startRow := len(out.Lines)
 	for _, line := range body {
 		out.Lines = append(out.Lines, stripe+line)

@@ -79,6 +79,39 @@ func TestRolesPrecedence(t *testing.T) {
 	}
 }
 
+// The name role and upstream's username key color the same names: name
+// wins where both are set, and username stands in for primary where only
+// it is (TestApply_UsernameAndSidebarSelectedFromTheme).
+func TestNameRoleBeatsUsername(t *testing.T) {
+	t.Cleanup(func() { Apply("dark", core.Theme{}) })
+	colors := builtinThemes["dark"].Colors
+	colors.Username = "#111111"
+	colors.ThemeRoles = ThemeRoles{Name: "#222222"}
+	RegisterCustomTheme("namevsusername", colors)
+	Apply("namevsusername", core.Theme{})
+	if !sameColor(Username("U1", false).GetForeground(), lipgloss.Color("#222222")) {
+		t.Errorf("names = %v, want the name role", Username("U1", false).GetForeground())
+	}
+}
+
+// A theme file names author colors with the fork's name key or with
+// upstream's username key, and either one colors the names.
+func TestNameAndUsernameKeysReadFromTOML(t *testing.T) {
+	t.Cleanup(func() { Apply("dark", core.Theme{}) })
+	for _, key := range []string{"name", "username"} {
+		dir := t.TempDir()
+		file := []byte("name = \"Names " + key + "\"\n\n[colors]\nprimary = \"#111111\"\n" + key + " = \"#444444\"\n")
+		if err := os.WriteFile(filepath.Join(dir, "names.toml"), file, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		LoadCustomThemes(os.DirFS(dir))
+		Apply("names "+key, core.Theme{})
+		if got := Username("U1", false).GetForeground(); !sameColor(got, lipgloss.Color("#444444")) {
+			t.Errorf("%s: names = %v, want #444444", key, got)
+		}
+	}
+}
+
 // The role keys read from a theme file's [colors] and from config's
 // [theme] table.
 func TestRolesReadFromTOML(t *testing.T) {

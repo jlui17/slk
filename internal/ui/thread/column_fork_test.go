@@ -1,6 +1,9 @@
 package thread
 
 import (
+	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -8,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/gammons/slk/internal/ui/messages"
+	"github.com/gammons/slk/internal/ui/messages/blockkit/blockkittest"
 )
 
 // columnThread is a thread over the shapes the column must carry: a
@@ -249,4 +253,167 @@ func TestThreadRowsSitOnTheTextColumn(t *testing.T) {
 			t.Errorf("%d wide: No replies yet at column %d, want %d", w, x, messages.TextInset(w))
 		}
 	}
+}
+
+// A parent that mentions the user carries a reply's mention highlight
+// across the column: the bar at the column's left edge, the tint to its
+// right edge, the margins on the pane background.
+func TestParentMentionTintCoversTheColumn(t *testing.T) {
+	for _, width := range []int{200, 80} {
+		m := New()
+		m.SetCurrentUser("UME")
+		m.SetThread(
+			messages.MessageItem{TS: "1700000000.000000", UserID: "U2", UserName: "bob", Text: "<@UME> can you check?", Timestamp: "10:00 AM"},
+			[]messages.MessageItem{{TS: "1700000001.000000", UserID: "UME", UserName: "me", Timestamp: "10:01 AM", Text: "on it"}},
+			"C1", "1700000000.000000")
+		margin := messages.ColumnMargin(width)
+		rows := strings.Split(m.View(40, width), "\n")
+		y, _ := rowWithText(t, rows, "can you check")
+		if from, to := tintSpan(rows[y], messages.MentionTintBgANSI()); from != margin || to != width-margin {
+			t.Errorf("%d wide: parent mention tint spans [%d,%d), want [%d,%d)", width, from, to, margin, width-margin)
+		}
+		if _, bar := rowWithText(t, rows[y:y+1], "▌"); bar != margin {
+			t.Errorf("%d wide: parent mention bar at column %d, want %d", width, bar, margin)
+		}
+	}
+}
+
+// Upstream's compact mode keeps the thread's column: a reply's joined
+// header and text start on the text column of a centred pane.
+func TestThreadCompactCentersTheColumn(t *testing.T) {
+	const width = 200
+	m := columnThread()
+	m.SetCompact(true)
+	rows := strings.Split(m.View(40, width), "\n")
+	y, _ := rowWithText(t, rows, "shipping it")
+	if !strings.Contains(ansi.Strip(rows[y]), "alice: shipping it") {
+		t.Fatalf("precondition: compact joins the header to the text: %q", ansi.Strip(rows[y]))
+	}
+	_, x := rowWithText(t, rows[y:y+1], "alice")
+	if want := messages.ColumnMargin(width) + messages.TextCol; x != want {
+		t.Errorf("compact reply %q starts at column %d, want %d", ansi.Strip(rows[y]), x, want)
+	}
+}
+
+// A resize across the width where the column starts, either way, leaves
+// exactly what a full rebuild draws at the new width, the selected
+// parent included, also after an event that arrived at the old width.
+func TestThreadResizeAcrossTheColumnMatchesFullRebuild(t *testing.T) {
+	const centred, plain = 200, 80
+	if messages.ColumnMargin(centred) == 0 || messages.ColumnMargin(plain) != 0 {
+		t.Fatalf("precondition: margins %d at %d and %d at %d", messages.ColumnMargin(centred), centred, messages.ColumnMargin(plain), plain)
+	}
+	parent, replies := orThread(t)
+	events := map[string]func(m *Model){
+		"nothing":           func(*Model) {},
+		"a reaction":        func(m *Model) { m.UpdateReaction(replies[4].TS, "tada", "U9", false) },
+		"a new name":        func(m *Model) { m.PatchUserName("U2", "bobby") },
+		"the parent chosen": func(m *Model) { m.SelectByTS(parent.TS) },
+		"a reply selected":  func(m *Model) { m.SelectByTS(replies[1].TS) },
+		"a reply that lands": func(m *Model) {
+			m.AddReply(messages.MessageItem{TS: "1700000099.000100", UserID: "U3", UserName: "carol", Text: "late", Timestamp: "11:00 AM", ThreadTS: parent.TS})
+		},
+	}
+	for _, dir := range []struct{ from, to int }{{plain, centred}, {centred, plain}} {
+		for name, event := range events {
+			t.Run(fmt.Sprintf("%d to %d, %s", dir.from, dir.to, name), func(t *testing.T) {
+				m := New()
+				m.SetThread(parent, slices.Clone(replies), "C1", parent.TS)
+				m.SetFocused(true)
+				_ = m.View(orH, dir.from)
+				event(m)
+				_ = m.View(orH, dir.from)
+				got := m.View(orH, dir.to)
+				gotEntries := builtEntries(m)
+				gotSelected := allReplySelectedRows(m)
+				m.InvalidateCache()
+				if want := m.View(orH, dir.to); got != want {
+					t.Errorf("frame differs from a full rebuild\n got: %q\nwant: %q", got, want)
+				}
+				if !reflect.DeepEqual(gotEntries, builtEntries(m)) {
+					t.Error("entries differ from a full rebuild")
+				}
+				if !reflect.DeepEqual(gotSelected, allReplySelectedRows(m)) {
+					t.Error("selected rows differ from a full rebuild")
+				}
+			})
+		}
+	}
+}
+
+// columnPlanItem is a bot's message under an author line too long for
+// the text column, with a running plan titled title, a pressable button
+// under it and one reaction ("42", a count nothing else draws).
+func columnPlanItem(ts, title string) messages.MessageItem {
+	return messages.MessageItem{
+		TS: ts, UserID: "UBOT", BotID: "B01", UserName: strings.Repeat("Deploy Notifier ", 9), Timestamp: "4:10 PM", Text: "fallback",
+		Reactions: []messages.ReactionItem{{Emoji: "thumbsup", Count: 42}},
+		Blocks: blockkittest.FromJSON(`[{"type":"plan","title":"` + title + `","tasks":[{"type":"task_card","task_id":"t1","title":"Reproduce","status":"in_progress"}]},` +
+			`{"type":"actions","block_id":"acts","elements":[{"type":"button","action_id":"verify","text":{"type":"plain_text","text":"Verify"}}]}]`),
+	}
+}
+
+// In a centred thread pane a plan's header toggles the plan on the row
+// it is drawn on, under an author line that wraps, in the parent and in
+// a reply, and a reply's reaction pill and both Block Kit buttons take a
+// click at the columns they are drawn at, not where they sat before the
+// column moved; in compact mode too.
+func TestThreadPlanHeaderReactionAndButtonClicksInTheColumn(t *testing.T) {
+	const width = 200
+	margin := messages.ColumnMargin(width)
+	for _, compact := range []bool{false, true} {
+		m := New()
+		m.SetCompact(compact)
+		parent := columnPlanItem("1736093400.000100", "Parent plan")
+		reply := columnPlanItem("1736093500.000100", "Reply plan")
+		reply.ThreadTS = parent.TS
+		reply.Reactions[0].Count = 43
+		m.SetThread(parent, []messages.MessageItem{reply}, "C1", parent.TS)
+		rows := strings.Split(m.View(80, width), "\n")
+		chrome := m.ChromeHeight()
+
+		py, px := rowWithText(t, rows, "43")
+		if i, e, ok := m.HitTestReaction(py-chrome, px); !ok || e != "thumbsup" || i != 0 {
+			t.Errorf("compact %v: reply reaction click at (%d,%d) = %d %q %v", compact, py, px, i, e, ok)
+		}
+		if _, _, ok := m.HitTestReaction(py-chrome, px-margin); ok {
+			t.Errorf("compact %v: reply reaction click at the old column %d hit", compact, px-margin)
+		}
+		for n, want := range []string{parent.TS, reply.TS} {
+			by, bx := nthRowWithText(t, rows, "Verify", n)
+			if msg, _, ok := m.HitTestButton(by-chrome, bx); !ok || msg.TS != want {
+				t.Errorf("compact %v: button %d click at (%d,%d) = %q, %v; want %s", compact, n, by, bx, msg.TS, ok, want)
+			}
+			if _, _, ok := m.HitTestButton(by-chrome, bx-margin); ok {
+				t.Errorf("compact %v: button %d click at the old column %d hit", compact, n, bx-margin)
+			}
+		}
+		for _, header := range []string{"◐ Parent plan", "◐ Reply plan"} {
+			y, x := rowWithText(t, strings.Split(m.View(80, width), "\n"), header)
+			if x < margin+messages.TextCol {
+				t.Errorf("compact %v: %q at column %d, left of the column's text", compact, header, x)
+			}
+			if m.ToggleAttachmentFoldAt(y - 1) {
+				t.Errorf("compact %v: a click on the row above %q toggled it", compact, header)
+			} else if !m.ToggleAttachmentFoldAt(y) {
+				t.Errorf("compact %v: a click on %q (row %d) did not toggle", compact, header, y)
+			}
+			m.ToggleAttachmentFoldAt(y) // fold it again, so the next header sits where it was drawn
+		}
+	}
+}
+
+// nthRowWithText is rowWithText for the n-th row (from 0) holding s.
+func nthRowWithText(t *testing.T, rows []string, s string, n int) (int, int) {
+	t.Helper()
+	for i, r := range rows {
+		if before, _, ok := strings.Cut(ansi.Strip(r), s); ok {
+			if n == 0 {
+				return i, ansi.StringWidth(before)
+			}
+			n--
+		}
+	}
+	t.Fatalf("no row %d holds %q", n, s)
+	return 0, 0
 }

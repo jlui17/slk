@@ -2,14 +2,20 @@ package messages
 
 import (
 	"encoding/json"
+	stdimage "image"
+	"maps"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/slack-go/slack"
 
+	emojiutil "github.com/gammons/slk/internal/emoji"
+	imgpkg "github.com/gammons/slk/internal/image"
 	"github.com/gammons/slk/internal/ui/messages/blockkit"
+	"github.com/gammons/slk/internal/ui/messages/blockkit/blockkittest"
 	"github.com/gammons/slk/internal/ui/peerstatus"
+	"github.com/gammons/slk/internal/usernames"
 )
 
 // richTextMention returns Block Kit whose only mention of userID is a
@@ -27,6 +33,71 @@ func richTextMention(t *testing.T, userID string) []blockkit.Block {
 	return blockkit.Parse(p.Blocks)
 }
 
+// thumbsUpURL is the image a :thumbsup: draws in emoji image mode.
+var thumbsUpURL = emojiutil.CDNBaseURL + "1f44d.png"
+
+// forkBlockRichText is a rich text that draws :thumbsup: and <#C9>.
+const forkBlockRichText = `{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[` +
+	`{"type":"emoji","name":"thumbsup"},{"type":"text","text":" done in "},{"type":"channel","channel_id":"C9"}]}]}`
+
+// forkBlocks are the block kinds the fork draws, each holding
+// :thumbsup: and <#C9> in a place it draws: a table cell, a plan
+// task's details, a plan task's output, a task card.
+var forkBlocks = map[string]func() []blockkit.Block{
+	"a table cell": func() []blockkit.Block {
+		return []blockkit.Block{blockkit.TableBlock{Rows: [][]string{{"Status"}, {":thumbsup: done in <#C9>"}}}}
+	},
+	"a plan task's details": func() []blockkit.Block {
+		return blockkittest.FromJSON(`[{"type":"plan","title":"Checklist","tasks":[{"type":"task_card","task_id":"t1",` +
+			`"title":"Look","status":"complete","details":` + forkBlockRichText + `}]}]`)
+	},
+	"a plan task's output": func() []blockkit.Block {
+		return blockkittest.FromJSON(`[{"type":"plan","title":"Checklist","tasks":[{"type":"task_card","task_id":"t1",` +
+			`"title":"Look","status":"complete","output":` + forkBlockRichText + `}]}]`)
+	},
+	"a task card": func() []blockkit.Block {
+		return blockkittest.FromJSON(`[{"type":"task_card","task_id":"t1","title":"Look","status":"complete","details":` +
+			forkBlockRichText + `}]`)
+	},
+}
+
+// withForkBlock is prMessages(7) with the last message drawn from
+// kind's block. The last message is the cursor's, so z opens a plan.
+func withForkBlock(kind string) func() []MessageItem {
+	return func() []MessageItem {
+		msgs := prMessages(7)
+		msgs[6].Text = "fallback"
+		msgs[6].Blocks = forkBlocks[kind]()
+		return msgs
+	}
+}
+
+// openPlan opens the cursor message's plan, as z does once the pane is
+// drawn.
+func openPlan(m *Model) {
+	_ = m.View(prH, prW)
+	m.ToggleAttachmentFold()
+}
+
+// emojiArrives is a setup that draws :thumbsup: cold in image mode and
+// opens a plan, and the event that lands its image.
+func emojiArrives() (setup, event func(m *Model)) {
+	ff := newFakePlaceFetcher()
+	setup = func(m *Model) {
+		emojiutil.SetImageMode(true, 2)
+		m.SetEmojiContext(EmojiContext{PlaceCtx: emojiutil.PlaceContext{Fetcher: ff}, Cells: 2})
+		openPlan(m)
+	}
+	event = func(m *Model) {
+		ff.setPrerendered(emojiutil.EmojiCacheKey(thumbsUpURL), stdimage.Pt(2, 1), imgpkg.Render{
+			Cells: stdimage.Pt(2, 1),
+			Lines: []string{"\U0010EEEE\U0010EEEE"},
+		})
+		m.HandleEmojiImageReady(thumbsUpURL)
+	}
+	return setup, event
+}
+
 // Every event the channel pane handles without a full rebuild leaves
 // the pane exactly as a full rebuild would (assertMatchesFullRebuild),
 // rendering only the entries it changed. A dependency an event misses
@@ -42,14 +113,70 @@ func TestModel_TargetedInvalidationMatchesFullRebuild(t *testing.T) {
 	odd := []string{ts[1], ts[3], ts[5]}
 	even := []string{ts[0], ts[2], ts[4], ts[6]}
 	later := time.Now().Add(time.Hour)
+	store := usernames.FromMap(map[string]string{"U7": "gus"})
+	avatars := map[string]string{}
 
-	cases := []struct {
+	type oracleCase struct {
 		name     string
 		msgs     func() []MessageItem // the starting messages; base when nil
 		setup    func(m *Model)       // before the first View
 		event    func(m *Model)
 		rendered []string // entries rendered again by the event's View
-	}{
+	}
+	var forkBlockCases []oracleCase
+	for _, kind := range slices.Sorted(maps.Keys(forkBlocks)) {
+		setup, event := emojiArrives()
+		forkBlockCases = append(forkBlockCases,
+			oracleCase{name: "an emoji image lands in " + kind, msgs: withForkBlock(kind), setup: setup, event: event, rendered: []string{ts[6]}},
+			oracleCase{
+				name: "a channel mentioned in " + kind + " is renamed",
+				msgs: withForkBlock(kind),
+				setup: func(m *Model) {
+					m.SetChannelNames(map[string]string{"C9": "old"})
+					openPlan(m)
+				},
+				event:    func(m *Model) { m.SetChannelNames(map[string]string{"C9": "renamed"}) },
+				rendered: []string{ts[6]},
+			})
+	}
+
+	cases := append(forkBlockCases, []oracleCase{
+		{
+			name:     "a mentioned name changes in the store",
+			setup:    func(m *Model) { m.SetUserNames(store) },
+			event:    func(m *Model) { store.Set("U7", "gustav"); m.SetUserNames(store) },
+			rendered: []string{ts[2]},
+		},
+		{
+			name:     "another name store",
+			setup:    func(m *Model) { m.SetUserNames(usernames.FromMap(map[string]string{"U7": "gus"})) },
+			event:    func(m *Model) { m.SetUserNames(usernames.FromMap(map[string]string{"U7": "gus", "U8": "hal"})) },
+			rendered: []string{ts[4]},
+		},
+		{
+			// A name written to the shared store with no message for
+			// this pane, then a resolve for someone else: the next
+			// SetUserNames still re-renders the first name's rows.
+			name:  "a store write, a resolve for another user, then SetUserNames",
+			setup: func(m *Model) { m.SetUserNames(usernames.FromMap(map[string]string{"U7": "gus"})) },
+			event: func(m *Model) {
+				m.userNames.Set("U7", "gustav")
+				m.PatchUserName("U8", "hal")
+				_ = m.View(prH, prW)
+				m.SetUserNames(m.userNames)
+			},
+			rendered: []string{ts[2], ts[4]},
+		},
+		{
+			name:  "an avatar lands",
+			setup: func(m *Model) { m.SetAvatarFunc(func(id string) string { return avatars[id] }) },
+			event: func(m *Model) {
+				avatars["U2"] = "▀▀▀▀\n▄▄▄▄"
+				m.HandleAvatarReady("U2")
+			},
+			rendered: odd,
+		},
+		{name: "an image lands", event: func(m *Model) { m.HandleImageReady("general", ts[3], "img-key") }, rendered: []string{ts[3]}},
 		{name: "an author's name", event: func(m *Model) { m.PatchUserName("U1", "alicia") }, rendered: even},
 		{name: "a name mentioned in text", event: func(m *Model) { m.PatchUserName("U7", "gus") }, rendered: []string{ts[2]}},
 		{name: "a name mentioned in a block", event: func(m *Model) { m.PatchUserName("U8", "hal") }, rendered: []string{ts[4]}},
@@ -166,16 +293,16 @@ func TestModel_TargetedInvalidationMatchesFullRebuild(t *testing.T) {
 			rendered: []string{ts[6], "1700400000.000100"},
 		},
 		{
-			// Every entry's selected rows carry the focus of the build
-			// that rendered it: an event under another focus renders
-			// them all, as a dropped cache did.
+			// Selected rows are built when drawn, in the focus of that
+			// moment: an event under another focus renders only the
+			// entries it changes, and SetFocused only the selected one.
 			name: "a name after a focus change",
 			event: func(m *Model) {
 				m.SetFocused(false)
 				_ = m.View(prH, prW)
 				m.PatchUserName("U7", "gus")
 			},
-			rendered: ts,
+			rendered: []string{ts[2], ts[6]},
 		},
 		{name: "the cursor moves up", event: func(m *Model) { m.MoveUp() }},
 		{name: "the cursor jumps", event: func(m *Model) { m.SelectByIndex(1) }},
@@ -201,9 +328,10 @@ func TestModel_TargetedInvalidationMatchesFullRebuild(t *testing.T) {
 			},
 			rendered: []string{ts[2]},
 		},
-	}
+	}...)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(func() { emojiutil.SetImageMode(false, 2) })
 			msgs := slices.Clone(base)
 			if tc.msgs != nil {
 				msgs = tc.msgs()

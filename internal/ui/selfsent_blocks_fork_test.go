@@ -9,15 +9,21 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/slack-go/slack"
 
-	"github.com/gammons/slk/internal/slack/mrkdwn"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/messages/blockkit"
 )
 
-// What the user typed for testdata/self_sent_reply.json, whose blocks
-// are what Slack stores for it. Its mrkdwn fallback differs from the
-// blocks: a blank row after each opening line, a nested bullet drawn •,
-// and the closing paragraph run onto the nested item.
+// What the user typed for testdata/self_sent_reply.json. The fixture's
+// block is the one upstream's mrkdwn.Convert builds for this text and
+// its text the mrkdwn slk sends with it (blockkit.RichTextToMrkdwn),
+// on the assumption that Slack stores the block unchanged; that is not
+// verified live. Before the merge the fixture held what Slack stored for
+// the old converter's block, two sections and no blank rows; the
+// draw-path half of that (neighbouring sections on rows of their own)
+// is pinned by blockkit's
+// TestRichTextToDrawnMrkdwn_NeighbouringElementsDrawOnTheirOwnRows. The
+// mrkdwn fallback differs from the block as drawn: its list items read
+// "- ", where the block draws • and ◦.
 const selfSentTyped = "here is some feedback from a friend:\n\nthree notes on the garden:\n\n" +
 	"- water the tomatoes every morning before it gets hot\n" +
 	"- move the bench under the oak so it gets shade in the afternoon. ideally near the path\n" +
@@ -47,8 +53,8 @@ func selfSentStored(t *testing.T) messages.MessageItem {
 // sentCopy is the message the send service hands back (cmd/slk's Send
 // and SendReply): the mrkdwn and the block client.postMessage sent.
 func sentCopy(ts, threadTS string) messages.MessageItem {
-	mr, block := mrkdwn.Convert(selfSentTyped)
-	return messages.MessageItem{TS: ts, UserID: "USELF", UserName: "you", Text: mr, Blocks: blockkit.ParseSent(block), ThreadTS: threadTS}
+	mr, blocks := convertForPlaceholder(selfSentTyped)
+	return messages.MessageItem{TS: ts, UserID: "USELF", UserName: "you", Text: mr, Blocks: blocks, ThreadTS: threadTS}
 }
 
 // bodyRows is the message's body as drawn, from its first line to its
@@ -133,4 +139,30 @@ func TestOwnChannelMessageDrawsLikeAFreshLoad(t *testing.T) {
 	check("sent copy")
 	app.Update(NewMessageMsg{ChannelID: "C1", Message: stored})
 	check("after echo")
+}
+
+// The placeholder's text is the mrkdwn slk sends (blockkit.RichTextToMrkdwn,
+// as client.postMessage builds it), not the drawn form: a style inside a
+// word carries no zero-width space and a nested bullet no ◦. Only the
+// placeholder's blocks are drawn.
+func TestPlaceholderTextIsTheSentMrkdwn(t *testing.T) {
+	const typed = "un**believ**able\n\n- first\n  - nested"
+	app := NewApp()
+	app.SetCurrentUserID("USELF")
+	app.activeChannelID = "C1"
+	app.Update(SendMessageMsg{ChannelID: "C1", Text: typed})
+	msgs := app.messagepane.Messages()
+	if len(msgs) != 1 {
+		t.Fatalf("messages = %d, want the placeholder", len(msgs))
+	}
+	text := msgs[0].Text
+	if strings.Contains(text, "\u200b") || strings.Contains(text, "◦") {
+		t.Errorf("placeholder text = %q, want no zero-width space and no ◦", text)
+	}
+	if !strings.Contains(text, "believ") || !strings.Contains(text, "nested") {
+		t.Errorf("placeholder text = %q, want the typed words", text)
+	}
+	if len(msgs[0].Blocks) == 0 {
+		t.Error("placeholder has no blocks to draw from")
+	}
 }

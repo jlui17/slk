@@ -167,7 +167,11 @@ type ViewEvent struct {
 	// ClientToken is, on view_opened, the token of the RunAppAction
 	// that asked for the modal.
 	ClientToken string
-	// View is the view object as Slack sent it.
+	// ViewID is the event's view_id.
+	ViewID string
+	// View is the view object as Slack sent it, nil when Slack sent
+	// none ("view":null on a view_updated): the handler then fetches
+	// it with GetViewRaw.
 	View json.RawMessage
 }
 
@@ -177,9 +181,15 @@ func dispatchViewEvent(data []byte, eventType string, handler EventHandler) {
 		ViewID      string          `json:"view_id"`
 		View        json.RawMessage `json:"view"`
 	}
-	if err := json.Unmarshal(data, &evt); err != nil || len(evt.View) == 0 {
+	if err := json.Unmarshal(data, &evt); err != nil {
 		return
 	}
-	debuglog.WS("%s: view=%s client_token=%s", eventType, evt.ViewID, evt.ClientToken)
-	handler.OnView(ViewEvent{Updated: eventType == "view_updated", ClientToken: evt.ClientToken, View: evt.View})
+	if string(evt.View) == "null" {
+		evt.View = nil
+	}
+	if len(evt.View) == 0 && evt.ViewID == "" {
+		return
+	}
+	debuglog.WS("%s: view=%s client_token=%s inline=%v", eventType, evt.ViewID, evt.ClientToken, evt.View != nil)
+	handler.OnView(ViewEvent{Updated: eventType == "view_updated", ClientToken: evt.ClientToken, ViewID: evt.ViewID, View: evt.View})
 }

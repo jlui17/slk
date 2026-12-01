@@ -12,6 +12,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/gammons/slk/internal/core"
+	"github.com/gammons/slk/internal/ui/workspace"
 )
 
 // zoomTestApp builds an App with a thread open, wide enough that the
@@ -271,6 +274,43 @@ func TestZoomLiftsOnThreadsViewActivation(t *testing.T) {
 	}
 	if a.view != ViewThreads {
 		t.Errorf("view = %v, want ViewThreads", a.view)
+	}
+}
+
+// The rail stays drawn while the thread is zoomed, so the rail keys
+// work as they do unzoomed: h from the sidebar enters the rail (Tab
+// never does), Tab leaves it into the sidebar, and shift+Tab wraps to
+// the right-most pane, the zoomed thread.
+func TestZoomedThreadRailFocus(t *testing.T) {
+	a := zoomedFocusApp(t)
+	a.SetWorkspaces([]workspace.WorkspaceItem{{ID: "T1", Name: "Acme", Initials: "AC"}, {ID: "T2", Name: "Beta", Initials: "BE"}})
+
+	a.FocusLeft()
+	if a.focusedPanel != PanelWorkspace {
+		t.Fatalf("h from the sidebar: focus %v, want the rail", a.focusedPanel)
+	}
+	a.FocusNext()
+	if a.focusedPanel != PanelSidebar {
+		t.Errorf("Tab from the rail: focus %v, want the sidebar", a.focusedPanel)
+	}
+	a.FocusLeft()
+	a.FocusPrev()
+	if a.focusedPanel != PanelThread {
+		t.Errorf("shift+Tab from the rail: focus %v, want the zoomed thread", a.focusedPanel)
+	}
+}
+
+// The Drafts list renders in the region a zoomed thread covers, so
+// opening it from its sidebar row lifts the zoom, as the Threads row
+// does, and the list it opens has focus.
+func TestZoomLiftsOnDraftsViewActivation(t *testing.T) {
+	a := zoomedFocusApp(t)
+	a.SetDraftService(core.NewDraftService(core.DraftServiceFuncs{}))
+
+	a.Update(DraftsViewActivatedMsg{})
+
+	if a.threadFullscreen || a.view != ViewDrafts || a.focusedPanel != PanelMessages {
+		t.Errorf("zoomed %v, view %v, focus %v; want the zoom lifted and the Drafts list focused", a.threadFullscreen, a.view, a.focusedPanel)
 	}
 }
 

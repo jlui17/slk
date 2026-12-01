@@ -25,15 +25,10 @@ import (
 // The one exception: rows marked in the herdr picker open as
 // OpenLinksInHerdrMsg.
 func (a *App) openLinksOfSelectedIn(inHerdr HerdrTarget) tea.Cmd {
-	p, _, ok := a.focusedContentPane()
+	links, cmd, ok := a.linksOfSelected()
 	if !ok {
-		return nil
+		return cmd
 	}
-	selected, ok := p.SelectedMessage()
-	if !ok {
-		return nil
-	}
-	links := messages.MessageLinks(selected)
 	hadLinks := len(links) > 0
 	// When O or alt+o will actually open a herdr tab or pane, offer only
 	// the links it can, and say so in the picker title: a browser
@@ -42,7 +37,7 @@ func (a *App) openLinksOfSelectedIn(inHerdr HerdrTarget) tea.Cmd {
 	if a.herdrOpener(inHerdr) != nil {
 		navigable := links[:0]
 		for _, l := range links {
-			if a.linkOpensInApp(l.URL) {
+			if a.linkOpensInApp(l.URL) && !isSlackSchemeLink(l.URL) {
 				navigable = append(navigable, l)
 			}
 		}
@@ -58,12 +53,43 @@ func (a *App) openLinksOfSelectedIn(inHerdr HerdrTarget) tea.Cmd {
 		url := links[0].URL
 		return func() tea.Msg { return OpenLinkMsg{URL: url, InHerdr: inHerdr} }
 	default:
-		return a.openLinkPicker(links, inHerdr)
+		return a.openLinkPickerForLinks(links, inHerdr)
 	}
 }
 
-// openLinkPicker is the arm of openLinksOfSelectedIn for two or more links.
-func (a *App) openLinkPicker(links []messages.Link, inHerdr HerdrTarget) tea.Cmd {
+// linksOfSelected is the links o, O and alt+o offer: those of the
+// selected message in the focused content pane, or of the selected card
+// in the Activity view (upstream's openLinksOfSelected reads the same).
+// ok is false when there is nothing to read them from; cmd then says why,
+// or is nil.
+func (a *App) linksOfSelected() (links []messages.Link, cmd tea.Cmd, ok bool) {
+	if a.view == ViewActivity && a.focusedPanel == PanelMessages {
+		if body, found := a.activityView.SelectedBody(); found {
+			return messages.ExtractLinks(body.Text), nil, true
+		}
+		return nil, a.activityBodyNotLoadedCmd(), false
+	}
+	p, _, found := a.focusedContentPane()
+	if !found {
+		return nil, nil, false
+	}
+	selected, found := p.SelectedMessage()
+	if !found {
+		return nil, nil, false
+	}
+	return messages.MessageLinks(selected), nil, true
+}
+
+// isSlackSchemeLink reports whether rawURL is one of slk's own slack://
+// links, which open in this slk (openInternalLink) and never in a herdr
+// tab or pane. By prefix, as openInternalLink recognizes them.
+func isSlackSchemeLink(rawURL string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(rawURL)), "slack:")
+}
+
+// openLinkPickerForLinks is the arm of openLinksOfSelectedIn for two or
+// more links.
+func (a *App) openLinkPickerForLinks(links []messages.Link, inHerdr HerdrTarget) tea.Cmd {
 	openerActive := a.herdrOpener(inHerdr) != nil
 	items := a.linkPickerItems(links)
 	title := "Open link"
@@ -72,7 +98,7 @@ func (a *App) openLinkPicker(links []messages.Link, inHerdr HerdrTarget) tea.Cmd
 	}
 	a.pickerKind = "links"
 	a.pickerInHerdr = inHerdr
-	a.linkPicker.Open(title, items)
+	a.openLinkPicker(title, items)
 	a.linkPicker.SetMultiSelect(openerActive)
 	a.SetMode(ModeLinkPicker)
 	return a.startLinkPreviews()
@@ -183,7 +209,7 @@ func (a *App) plainMrkdwn(mrkdwn string) string {
 // Everything else (enter with nothing marked included) reports
 // unhandled and takes handleLinkPickerMode's single-choice path.
 func (a *App) handleLinkPickerMarkKeys(msg tea.KeyMsg) (tea.Cmd, bool) {
-	if !a.linkPicker.MultiSelect() || a.linkPicker.Filtering() && msg.String() != "enter" {
+	if !a.linkPicker.MultiSelect() || a.linkPicker.IsFiltering() && msg.String() != "enter" {
 		return nil, false
 	}
 	switch msg.String() {

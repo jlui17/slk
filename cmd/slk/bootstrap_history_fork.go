@@ -6,6 +6,7 @@ import (
 
 	"github.com/gammons/slk/internal/bootstrap"
 	"github.com/gammons/slk/internal/cache"
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
 	"github.com/slack-go/slack"
 )
@@ -41,7 +42,7 @@ func persistBootstrapHistory(db *cache.DB, teamID string, res *bootstrap.Result)
 		}
 		authorID := m.User
 		if authorID == "" {
-			authorID = m.BotID
+			authorID = core.BotAuthorID(m.BotID, m.Username)
 		}
 		batch = append(batch, cache.Message{
 			TS:          m.Timestamp,

@@ -10,9 +10,9 @@ import (
 	"github.com/slack-go/slack"
 )
 
-// uploadTwoAndShare uploads two files with UploadFileUnshared and
-// shares them with ShareFiles against the fake backend, the way the
-// composer's uploader does, and returns the server for inspection.
+// uploadTwoAndShare uploads two files with UploadFiles against the
+// fake backend, the way the composer's uploader does, and returns the
+// server for inspection.
 func uploadTwoAndShare(t *testing.T, threadTS, caption string) *slacktest.Server {
 	t.Helper()
 	s := slacktest.New(t)
@@ -22,21 +22,12 @@ func uploadTwoAndShare(t *testing.T, threadTS, caption string) *slacktest.Server
 	s.Handle("/upload/v1/abc", "OK - 3")
 	s.Handle("/api/files.completeUploadExternal", `{"ok":true,"files":[{"id":"F0001"},{"id":"F0001"}]}`)
 	c := NewTestClient("xoxc-test", "d-test", WithInnerTransport(s.Transport()))
-	ctx := context.Background()
-
-	var files []slack.FileSummary
-	for _, name := range []string{"a.png", "b.png"} {
-		f, err := c.UploadFileUnshared(ctx, name, strings.NewReader("png"), 3)
-		if err != nil {
-			t.Fatalf("UploadFileUnshared(%s): %v", name, err)
-		}
-		if f.ID != "F0001" {
-			t.Fatalf("UploadFileUnshared(%s) id = %q; want F0001", name, f.ID)
-		}
-		files = append(files, f)
+	files := []FileUpload{
+		{Filename: "a.png", Reader: strings.NewReader("png"), Size: 3},
+		{Filename: "b.png", Reader: strings.NewReader("png"), Size: 3},
 	}
-	if err := c.ShareFiles(ctx, slacktest.ChannelID, threadTS, files, caption); err != nil {
-		t.Fatalf("ShareFiles: %v", err)
+	if err := c.UploadFiles(context.Background(), slacktest.ChannelID, threadTS, caption, files, nil); err != nil {
+		t.Fatalf("UploadFiles: %v", err)
 	}
 	return s
 }
@@ -87,11 +78,17 @@ func TestShareFiles_InThreadSendsThreadTS(t *testing.T) {
 
 func TestShareFiles_FewerSharedThanSentIsAnError(t *testing.T) {
 	s := slacktest.New(t)
+	s.Handle("/api/files.getUploadURLExternal", `{"ok":true,"upload_url":"https://files.slack.com/upload/v1/abc","file_id":"F0001"}`)
+	s.Handle("/upload/v1/abc", "OK - 3")
 	s.Handle("/api/files.completeUploadExternal", `{"ok":true,"files":[{"id":"F0001"}]}`)
 	c := NewTestClient("xoxc-test", "d-test", WithInnerTransport(s.Transport()))
 
-	err := c.ShareFiles(context.Background(), slacktest.ChannelID, "", []slack.FileSummary{{ID: "F0001"}, {ID: "F0002"}}, "")
+	files := []FileUpload{
+		{Filename: "a.png", Reader: strings.NewReader("png"), Size: 3},
+		{Filename: "b.png", Reader: strings.NewReader("png"), Size: 3},
+	}
+	err := c.UploadFiles(context.Background(), slacktest.ChannelID, "", "", files, nil)
 	if err == nil || !strings.Contains(err.Error(), "shared 1 of 2") {
-		t.Fatalf("ShareFiles err = %v; want one naming 1 of 2 shared", err)
+		t.Fatalf("UploadFiles err = %v; want one naming 1 of 2 shared", err)
 	}
 }

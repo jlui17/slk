@@ -468,14 +468,6 @@ func (a *App) pinsBookmarksKey(msg tea.KeyMsg) tea.Cmd {
 	return a.openPinsBookmarks(pinsbookmarks.Pins)
 }
 
-// leavePinsBookmarks closes the dialog when its mode gives way to
-// another, as a global intercept (ctrl+c) makes it.
-func (a *App) leavePinsBookmarks(mode Mode) {
-	if a.mode == ModePinsBookmarks && mode != ModePinsBookmarks {
-		a.pinsBookmarks.model.Close()
-	}
-}
-
 // closePinsBookmarks is a click outside the dialog: it closes, a filter
 // typed or not.
 func (a *App) closePinsBookmarks() tea.Cmd {

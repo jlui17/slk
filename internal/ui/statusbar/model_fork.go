@@ -27,7 +27,7 @@ func (m Model) syncPill() string {
 	}
 	return lipgloss.NewStyle().
 		Foreground(styles.TextMuted).
-		Background(styles.SurfaceDark).
+		Background(styles.StatusBarBackground).
 		Render("◌ cached · syncing")
 }
 

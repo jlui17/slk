@@ -122,7 +122,7 @@ func (m *Model) build(st chrome.Styles, inner int, lines [2][]line, rows [2]int)
 }
 
 func (m *Model) errorLines(st chrome.Styles, inner int, what, err string) []bodyLine {
-	warning := lipgloss.NewStyle().Background(styles.Background).Foreground(styles.Warning).Bold(true)
+	warning := lipgloss.NewStyle().Background(styles.ThemeBackground()).Foreground(styles.Warning).Bold(true)
 	out := []bodyLine{noPick(warning.Render(cellwidth.Cut("! Couldn't load "+what+" for "+m.title, inner)))}
 	for _, l := range strings.Split(messages.WordWrap(err, inner), "\n") {
 		out = append(out, noPick(st.Footer.Render(l)))

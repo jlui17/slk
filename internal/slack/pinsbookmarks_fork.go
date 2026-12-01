@@ -36,10 +36,8 @@ func (c *Client) notifyPinCount(channelID string, count int, started time.Time) 
 // PinCount reads how many pins channelID has, from a one-message
 // conversations.history read (Tier 3, where pins.list is Tier 2): for a
 // channel whose history slk does not read when it opens.
-// ctx bounds nothing yet: slk's SlackAPI reads history without one, as
-// GetHistory does.
-func (c *Client) PinCount(_ context.Context, channelID string) (int, error) {
-	resp, err := c.api.GetConversationHistory(&slack.GetConversationHistoryParameters{ChannelID: channelID, Limit: 1})
+func (c *Client) PinCount(ctx context.Context, channelID string) (int, error) {
+	resp, err := c.api.GetConversationHistoryContext(ctx, &slack.GetConversationHistoryParameters{ChannelID: channelID, Limit: 1})
 	if err != nil {
 		return 0, err
 	}

@@ -126,16 +126,17 @@ func taskCardLinks(t blockkit.TaskCardBlock) []Link {
 
 // InteractHint is the line drawn under a message's interactive Block
 // Kit elements. When every one of them is a link button, o opens them,
-// so the hint says that; a control in a card is never one o offers.
-// Otherwise it is upstream's InteractiveHint: b answers an ephemeral's
-// legacy buttons, anything else needs Slack.
+// so the hint says that, though upstream's b also presses them; a
+// control in a card is never one o offers. Otherwise it is upstream's
+// InteractiveHint: b presses a button (an ephemeral's legacy ones, or a
+// bot's Block Kit ones), anything else needs Slack.
 func InteractHint(msg MessageItem) string {
 	all, links := controls(msg.Blocks)
 	for _, a := range msg.LegacyAttachments {
 		n, _ := controls(a.Blocks)
 		all += n
 	}
-	if all > 0 && all == links && !HasButtonActions(msg) {
+	if all > 0 && all == links && !(msg.Ephemeral && HasButtonActions(msg)) {
 		return "o to open"
 	}
 	return InteractiveHint(msg)

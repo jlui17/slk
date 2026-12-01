@@ -25,6 +25,12 @@ const (
 	ModeUserProfile
 	ModeMarks
 	ModePinsBookmarks
+	ModeDrafts
+	ModeSuppressed
+	ModeOpenSlackLink
+	ModeAppView
+	ModeStatusDialog
+	ModeSidebarFilter
 	modeCount // must stay last: the number of modes
 )
 
@@ -53,7 +59,12 @@ func (m Mode) IsModalOverlay() bool {
 		ModeProfileCard,
 		ModeUserProfile,
 		ModeMarks,
-		ModePinsBookmarks:
+		ModePinsBookmarks,
+		ModeDrafts,
+		ModeSuppressed,
+		ModeOpenSlackLink,
+		ModeAppView,
+		ModeStatusDialog:
 		return true
 	default:
 		return false
@@ -102,6 +113,18 @@ func (m Mode) String() string {
 		return "MARKS"
 	case ModePinsBookmarks: // the status bar names the section: pinsbookmarks.Model.String
 		return "PINS"
+	case ModeDrafts:
+		return "DRAFTS"
+	case ModeSuppressed:
+		return "HIDDEN"
+	case ModeOpenSlackLink:
+		return "OPEN LINK"
+	case ModeAppView:
+		return "APP VIEW"
+	case ModeStatusDialog:
+		return "SET STATUS"
+	case ModeSidebarFilter:
+		return "FILTER"
 	default:
 		return "UNKNOWN"
 	}

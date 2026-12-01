@@ -1,6 +1,7 @@
 package thread
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	stdimage "image"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/gammons/slk/internal/bubbles/entrylist"
 	"github.com/gammons/slk/internal/config"
@@ -17,10 +19,35 @@ import (
 	imgpkg "github.com/gammons/slk/internal/image"
 	"github.com/gammons/slk/internal/ui/imgrender"
 	"github.com/gammons/slk/internal/ui/messages"
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gammons/slk/internal/ui/peerstatus"
 	"github.com/gammons/slk/internal/ui/styles"
 	"github.com/gammons/slk/internal/usernames"
+	"github.com/slack-go/slack"
 )
+
+// TestThreadAvatars_OptIn: the thread pane draws authors' avatars only
+// after SetShowAvatars(true) (#388).
+func TestThreadAvatars_OptIn(t *testing.T) {
+	m := New()
+	m.SetAvatarFunc(func(userID string) string { return "<" + userID + ">" })
+	parent := messages.MessageItem{TS: "1700000001.000000", UserID: "U1", UserName: "alice", Text: "parent message"}
+	replies := []messages.MessageItem{{TS: "1700000002.000000", UserID: "U2", UserName: "bob", Text: "reply 1"}}
+	m.SetThread(parent, replies, "C123", "1700000001.000000")
+
+	if out := ansi.Strip(m.View(30, 80)); strings.Contains(out, "<U1>") || strings.Contains(out, "<U2>") {
+		t.Fatalf("avatar drawn with thread avatars off:\n%s", out)
+	}
+	// Fork: the thread pane's gutter holds the time (the reading
+	// layout), so thread_avatars draws no avatar there either.
+	m.SetShowAvatars(true)
+	out := ansi.Strip(m.View(30, 80))
+	for _, unwanted := range []string{"<U1>", "<U2>"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("%s drawn with thread avatars on; the gutter holds the time:\n%s", unwanted, out)
+		}
+	}
+}
 
 func TestSetThread(t *testing.T) {
 	m := New()
@@ -66,6 +93,90 @@ func TestThreadViewUpdatesAuthorStatus(t *testing.T) {
 	if got := ansi.Strip(m.View(20, 60)); !strings.Contains(got, "bob "+peerstatus.HuddleGlyph) {
 		t.Fatalf("thread reply header does not replace the status with the huddle glyph:\n%s", got)
 	}
+}
+
+// A channel_join reply must render as a muted notice, matching the
+// main pane -- selecting one and pressing Enter opens it here.
+func TestThreadChannelJoinRendersAsSystemNotice(t *testing.T) {
+	m := New()
+	m.SetThread(
+		messages.MessageItem{TS: "1.0", UserID: "U1", UserName: "alice", Text: "parent"},
+		[]messages.MessageItem{{
+			TS: "2.0", UserID: "USLACKBOT", UserName: "Slackbot",
+			Text: "<@U3> has joined the channel", Timestamp: "10:30 AM", Subtype: "channel_join",
+		}},
+		"C1",
+		"1.0",
+	)
+	m.SetUserNames(usernames.FromMap(map[string]string{"U3": "carol"}))
+
+	got := ansi.Strip(m.View(20, 60))
+	if strings.Contains(got, "Slackbot") {
+		t.Errorf("channel_join reply shows the system bot's display name instead of a muted notice:\n%s", got)
+	}
+	if !strings.Contains(got, "carol") {
+		t.Errorf("channel_join reply text should still resolve the @mention to a display name:\n%s", got)
+	}
+}
+
+// A huddle message with empty text renders as a notice from its block
+// text in the thread pane too.
+func TestThreadHuddleRendersAsSystemNotice(t *testing.T) {
+	m := New()
+	m.SetThread(
+		messages.MessageItem{TS: "1.0", UserID: "U000", UserName: "alice", Text: "parent"},
+		[]messages.MessageItem{{
+			TS: "2.0", UserID: "USLACKBOT", UserName: "Slackbot", Timestamp: "10:30 AM",
+			Subtype: "huddle_thread",
+			Blocks: []blockkit.Block{blockkit.RichTextBlock{Elements: []slack.RichTextElement{
+				&slack.RichTextSection{
+					Type: slack.RTESection,
+					Elements: []slack.RichTextSectionElement{
+						&slack.RichTextSectionTextElement{Type: slack.RTSEText, Text: "A huddle started"},
+					},
+				},
+			}}},
+		}},
+		"C1",
+		"1.0",
+	)
+
+	got := ansi.Strip(m.View(20, 60))
+	if strings.Contains(got, "Slackbot") {
+		t.Errorf("huddle reply shows the system bot's name instead of a notice:\n%s", got)
+	}
+	if !strings.Contains(got, "A huddle started") {
+		t.Errorf("huddle notice text missing:\n%s", got)
+	}
+}
+
+// A notice in the thread pane is centred and bold like a date separator.
+func TestThreadNoticeCentredAndBold(t *testing.T) {
+	m := New()
+	m.SetThread(
+		messages.MessageItem{TS: "1.0", UserID: "U000", UserName: "alice", Text: "parent"},
+		[]messages.MessageItem{{
+			TS: "2.0", UserID: "USLACKBOT", UserName: "Slackbot", Timestamp: "10:30 AM",
+			Subtype: "channel_join", Text: "<@U2> has joined the channel",
+		}},
+		"C1",
+		"1.0",
+	)
+	for _, line := range strings.Split(m.View(20, 60), "\n") {
+		plain := ansi.Strip(line)
+		i := strings.Index(plain, "has joined the channel")
+		if i < 0 {
+			continue
+		}
+		if i < 15 {
+			t.Errorf("notice starts at column %d, want it centred: %q", i, plain)
+		}
+		if !strings.Contains(line, "\x1b[1;") {
+			t.Errorf("notice is not bold: %q", line)
+		}
+		return
+	}
+	t.Fatal("notice row not found")
 }
 
 func TestClear(t *testing.T) {
@@ -868,6 +979,89 @@ func TestThreadModel_RenderReplyWithImageEmoji_WarmCache(t *testing.T) {
 	}
 }
 
+func TestThreadView_ParentStatusImageUploads(t *testing.T) {
+	t.Setenv("TMUX", "")
+	emojiutil.SetImageMode(true, 2)
+	t.Cleanup(func() { emojiutil.SetImageMode(false, 2) })
+	for _, tc := range []struct {
+		name, replyUser string
+	}{
+		{"no replies", ""},
+		{"unrelated reply", "U_OTHER"},
+		{"same status in reply", "U_PARENT"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const imageURL = "https://example.test/parent-status.png"
+			key := emojiutil.EmojiCacheKey(imageURL)
+			kitty := imgpkg.NewKittyRenderer(imgpkg.NewRegistry())
+			kitty.SetSource(key, stdimage.NewRGBA(stdimage.Rect(0, 0, 2, 2)))
+			placed := kitty.RenderKey(key, stdimage.Pt(2, 1))
+			fetcher := newFakePlaceFetcher()
+			fetcher.setPrerendered(key, stdimage.Pt(2, 1), placed)
+			parent := messages.MessageItem{
+				TS: "1700000001.000000", UserID: "U_PARENT",
+				UserName: "parent-author", Text: "Parent body",
+			}
+			var replies []messages.MessageItem
+			if tc.replyUser != "" {
+				replies = []messages.MessageItem{{
+					TS: "1700000002.000000", UserID: tc.replyUser,
+					UserName: "reply-author", Text: "Plain reply",
+				}}
+			}
+			m := New()
+			m.SetThread(parent, replies, "C_FIXTURE", parent.TS)
+			m.SetUserStatuses(map[string]peerstatus.Status{
+				parent.UserID: {Emoji: ":pager:", Text: "On call"},
+			})
+			m.SetEmojiContext(messages.EmojiContext{
+				PlaceCtx: emojiutil.PlaceContext{Fetcher: fetcher}, Cells: 2,
+				Customs: map[string]string{"pager": imageURL},
+			})
+			var uploads bytes.Buffer
+			oldOutput := imgpkg.KittyOutput
+			imgpkg.KittyOutput = imgpkg.SerializeOutput(&uploads)
+			t.Cleanup(func() { imgpkg.KittyOutput = oldOutput })
+			const width, height = 80, 24
+			frame := m.View(height, width)
+			canvas := lipgloss.NewCanvas(width, height)
+			canvas.Compose(lipgloss.NewLayer(frame))
+			parentCells := 0
+			for y, line := range strings.Split(frame, "\n") {
+				if !strings.Contains(ansi.Strip(line), parent.UserName) {
+					continue
+				}
+				for x := range width {
+					cell := canvas.CellAt(x, y)
+					if cell == nil || !strings.HasPrefix(cell.Content, string(imgpkg.PlaceholderRune)) {
+						continue
+					}
+					parentCells++
+					if cell.Style.Fg == nil {
+						t.Fatal("parent status placement lost its image ID")
+					}
+					r, g, b, _ := cell.Style.Fg.RGBA()
+					if got := (r>>8)<<16 | (g>>8)<<8 | b>>8; got != placed.ID {
+						t.Fatalf("parent status references image %d, want %d", got, placed.ID)
+					}
+				}
+			}
+			if parentCells != 2 {
+				t.Fatalf("parent status has %d image cells, want both cells", parentCells)
+			}
+			marker := fmt.Sprintf("\x1b_Ga=T,f=100,t=d,i=%d,", placed.ID)
+			if count := strings.Count(uploads.String(), marker); count != 1 {
+				t.Errorf("parent status image %d uploaded %d times, want once before drawing", placed.ID, count)
+			}
+			uploads.Reset()
+			_ = m.View(height, width)
+			if uploads.Len() != 0 {
+				t.Errorf("unchanged frame retransmitted an already uploaded status: %q", uploads.String())
+			}
+		})
+	}
+}
+
 // fakePlaceFetcher is a test fake for emojiutil.PlaceFetcher. v1
 // duplicates the one in internal/ui/messages/render_test.go (rather
 // than factoring into a shared testutil) — see polish list for the
@@ -1110,4 +1304,67 @@ func reactionFrameHits(m *Model) []entrylist.FrameHit {
 		}
 	}
 	return out
+}
+
+// A refetch that returns the replies already on screen keeps their
+// rendered cache (#396). A changed reply, or another thread, rebuilds it.
+func TestSetThread_SameRepliesKeepRenderCache(t *testing.T) {
+	m := New()
+	parent := messages.MessageItem{TS: "1700000001.000000", UserName: "alice", Text: "parent message"}
+	replies := func() []messages.MessageItem {
+		return []messages.MessageItem{
+			{TS: "1700000002.000000", UserName: "bob", Text: "reply 1", Reactions: []messages.ReactionItem{{Emoji: "tada", Count: 1, UserIDs: []string{"U1"}}}},
+			{TS: "1700000003.000000", UserName: "charlie", Text: "reply 2"},
+		}
+	}
+	m.SetThread(parent, replies(), "C123", "1700000001.000000")
+	m.View(30, 80)
+	if m.cache == nil {
+		t.Fatal("View did not build the reply cache")
+	}
+
+	m.SetThread(parent, replies(), "C123", "1700000001.000000")
+	if m.cache == nil {
+		t.Error("same replies dropped the reply cache")
+	}
+	if got := m.View(30, 80); !strings.Contains(got, "reply 2") {
+		t.Errorf("view after a same-replies SetThread lost a reply:\n%s", got)
+	}
+
+	changed := replies()
+	changed[1].Text = "reply 2, edited"
+	m.SetThread(parent, changed, "C123", "1700000001.000000")
+	// Fork: the reload keeps the unchanged reply and renders the changed
+	// one again (reconcileReplies), where upstream drops the cache.
+	if _, stale := m.marks.stale[changed[1].TS]; m.cache != nil && !stale {
+		t.Error("a changed reply kept the stale reply cache")
+	}
+	if got := m.View(30, 80); !strings.Contains(got, "reply 2, edited") {
+		t.Errorf("view does not show the edited reply:\n%s", got)
+	}
+
+	m.SetThread(parent, changed, "C999", "1700000001.000000")
+	if m.cache != nil {
+		t.Error("another channel's thread kept the reply cache")
+	}
+
+	// Reaction navigation on an earlier reply is drawn in its cached
+	// rows, and the selection moves to the newest reply, so the cache
+	// is rebuilt.
+	m.SetThread(parent, replies(), "C123", "1700000001.000000")
+	m.MoveUp()
+	m.EnterReactionNav()
+	if !m.ReactionNavActive() {
+		t.Fatal("reaction navigation did not start on reply 1")
+	}
+	m.View(30, 80)
+	m.SetThread(parent, replies(), "C123", "1700000001.000000")
+	// Fork: the reply cache is brought up to date at the next View
+	// (refreshStaleReplies rebuilds it while reaction nav is active), so
+	// that View must be the one a full rebuild draws.
+	got := m.View(30, 80)
+	m.InvalidateCache()
+	if want := m.View(30, 80); got != want {
+		t.Errorf("same replies with reaction navigation on another reply drew stale rows:\n got: %q\nwant: %q", got, want)
+	}
 }

@@ -3,9 +3,12 @@ package ui
 // focusPeerWhileZoomed is the whole focus cycle while the thread is
 // zoomed: the messages pane isn't drawn, so it's Sidebar <-> Thread,
 // or Thread alone when the sidebar is hidden too. A two-stop cycle is
-// symmetric, so FocusNext and FocusPrev share it.
-func (a *App) focusPeerWhileZoomed() Panel {
-	if a.sidebarVisible && a.focusedPanel == PanelThread {
+// symmetric, so FocusNext (forward) and FocusPrev share it. The one
+// asymmetry is the workspace rail, which h enters and Tab never does:
+// Tab leaves it into the sidebar and shift+Tab wraps to the thread, as
+// they do unzoomed.
+func (a *App) focusPeerWhileZoomed(forward bool) Panel {
+	if a.sidebarVisible && (a.focusedPanel == PanelThread || forward && a.focusedPanel == PanelWorkspace) {
 		return PanelSidebar
 	}
 	return PanelThread

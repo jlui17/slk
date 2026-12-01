@@ -190,15 +190,18 @@ func (a *App) appHomeOpenedCmd() tea.Cmd {
 // appHomeKey handles a key for App Home: m between the tabs of an app
 // DM, and on the Home tab the keys that drive it. Keys that act on a
 // selected message or the compose box are swallowed while the Home tab
-// is shown, from the sidebar too, as the DM they would act on is hidden.
-// The thread panel keeps its keys: it is on screen.
+// is shown, from the sidebar and the workspace rail too, as the DM they
+// would act on is hidden; / with the sidebar focused filters the
+// channel list, as it does everywhere. The thread panel keeps its keys:
+// it is on screen.
 func (a *App) appHomeKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 	s := &a.appHome
 	if s.channelID == "" || s.channelID != a.activeChannelID {
 		return nil, false
 	}
-	if a.focusedPanel == PanelSidebar {
-		return nil, a.view == ViewAppHome && a.homeSwallows(msg)
+	if a.focusedPanel == PanelSidebar || a.focusedPanel == PanelWorkspace {
+		sidebarFilter := a.focusedPanel == PanelSidebar && a.sidebarVisible && key.Matches(msg, a.keys.SearchMode)
+		return nil, a.view == ViewAppHome && !sidebarFilter && a.homeSwallows(msg)
 	}
 	if a.focusedPanel != PanelMessages {
 		return nil, false
@@ -266,7 +269,8 @@ func (a *App) homeSwallows(msg tea.KeyMsg) bool {
 	k := a.keys
 	for _, b := range []key.Binding{k.InsertMode, k.Edit, k.Delete, k.CopyMessage, k.CopyPermalink, k.CopyFromMessage,
 		k.OpenPreview, k.OpenLink, k.OpenLinkTab, k.OpenLinkPane, k.DownloadFile, k.MarkUnread, k.Reaction, k.ReactionNav, k.ListReactions,
-		k.SaveThread, k.ToggleAttachmentFold, k.MessageActions, k.ZoomThread, k.SearchMode, k.SearchNext, k.SearchPrev} {
+		k.SaveThread, k.ToggleAttachmentFold, k.MessageActions, k.ZoomThread, k.SearchMode, k.SearchNext, k.SearchPrev,
+		k.OpenInEditor, k.LoadImages} {
 		if key.Matches(msg, b) {
 			return true
 		}
@@ -321,7 +325,7 @@ func (a *App) openAppHomeLink(url string, inTab bool) tea.Cmd {
 // message is selected, unless the app has none.
 func (a *App) routeHomeLink(url string) tea.Cmd {
 	pl, ok := slackurl.Parse(url)
-	if ok && string(pl.ChannelID) == a.appHome.channelID && pl.Subdomain == a.activeWorkspaceDomain() && !a.appHome.model.HomeOnly() {
+	if ok && string(pl.ChannelID) == a.appHome.channelID && a.permalinkBelongsToActiveWorkspace(pl) && !a.appHome.model.HomeOnly() {
 		a.showMessagesTab()
 	}
 	return a.routeLink(url, HerdrNone)

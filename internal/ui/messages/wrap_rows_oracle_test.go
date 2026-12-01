@@ -15,39 +15,49 @@ import (
 // wrapRowsLipgloss is WrapRows as it was before rows were assembled
 // directly: a lipgloss render for every fill and border pass. The tests
 // below hold WrapRows to it byte for byte.
-func wrapRowsLipgloss(msg MessageItem, r RenderedMessage, width int, s WrapStyles) WrappedRows {
+func wrapRowsLipgloss(msg MessageItem, r RenderedMessage, width int, focused bool) (WrappedRows, []string) {
 	rendered := r.Content
-	renderedSel := SelectedHeader(rendered, r.Header, msg.TS, msg.Timestamp, r.HeaderBudget)
-	filledNormal := s.fill.Width(width - 1).Render(rendered)
+	renderedSel := SelectedContent(msg, r)
+	fill := lipgloss.NewStyle().Background(styles.Background)
+	invis := lipgloss.NewStyle().BorderStyle(styles.InvisibleLeftBorder()).BorderLeft(true).
+		BorderForeground(styles.Background).BorderBackground(styles.Background)
+	filledNormal := fill.Width(width - 1).Render(rendered)
 	var shortSrc string
 	if renderedSel != rendered {
 		shortSrc = rendered
 	}
 	return WrappedRows{
-		Lines:    strings.Split(s.invis.Render(filledNormal), "\n"),
-		Selected: selectedVariantLipgloss(s, renderedSel, width),
+		Lines:    strings.Split(invis.Render(filledNormal), "\n"),
+		SelSrc:   renderedSel,
 		Plain:    entrylist.PlainLines(filledNormal),
 		ShortSrc: shortSrc,
-	}
+	}, selectedVariantLipgloss(focused, renderedSel, width)
 }
 
-func selectedVariantLipgloss(s WrapStyles, content string, width int) []string {
-	fill := lipgloss.NewStyle().Background(styles.SelectionTintColor(s.focused)).Width(width - 1)
-	tinted := ReapplyBgAfterResets(RepaintBgToSelectionTint(content, s.focused), SelectionTintBgANSI(s.focused)) // fork
-	return strings.Split(s.selected.Render(fill.Render(tinted)), "\n")
+func selectedVariantLipgloss(focused bool, content string, width int) []string {
+	selected := lipgloss.NewStyle().BorderStyle(thickLeftBorder).BorderLeft(true).
+		BorderForeground(styles.SelectionBorderColor(focused)).
+		BorderBackground(styles.SelectionTintColor(focused)).
+		Background(styles.SelectionTintColor(focused))
+	fill := lipgloss.NewStyle().Background(styles.SelectionTintColor(focused)).Width(width - 1)
+	tinted := ReapplyBgAfterResets(RepaintBgToSelectionTint(content, focused), SelectionTintBgANSI(focused)) // fork
+	return strings.Split(selected.Render(fill.Render(tinted)), "\n")
 }
 
-func assertWrapRowsMatchLipgloss(t *testing.T, name string, msg MessageItem, r RenderedMessage, width int, s WrapStyles) {
+func assertWrapRowsMatchLipgloss(t *testing.T, name string, msg MessageItem, r RenderedMessage, width int, focused bool) {
 	t.Helper()
-	got, want := WrapRows(msg, r, width, s), wrapRowsLipgloss(msg, r, width, s)
+	s := NewWrapStyles(focused, false)
+	got := WrapRows(msg, r, width, s)
+	want, wantSel := wrapRowsLipgloss(msg, r, width, focused)
+	got.LinkHits = nil // located from the rows, not a lipgloss pass
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%s width=%d focused=%v: WrapRows differs from the lipgloss passes\n got: %q\nwant: %q",
-			name, width, s.focused, got.Lines, want.Lines)
+			name, width, focused, got.Lines, want.Lines)
 		return
 	}
-	if gotS, wantS := s.SelectedVariant(r.Content, width), selectedVariantLipgloss(s, r.Content, width); !reflect.DeepEqual(gotS, wantS) {
+	if gotS := s.SelectedVariant(got.SelSrc, width); !reflect.DeepEqual(gotS, wantSel) {
 		t.Errorf("%s width=%d focused=%v: SelectedVariant differs from the lipgloss passes\n got: %q\nwant: %q",
-			name, width, s.focused, gotS, wantS)
+			name, width, focused, gotS, wantSel)
 	}
 }
 
@@ -66,14 +76,13 @@ func TestWrapRows_MatchesLipglossOnRenderedMessages(t *testing.T) {
 	)
 	for _, avatar := range []string{"", "AAAA\nAAAA"} {
 		for _, focused := range []bool{true, false} {
-			s := NewWrapStyles(focused)
 			for _, width := range []int{1, 2, 10, 24, 40, 80, 133, 160} {
 				m := New(nil, "general")
 				for i, msg := range msgs {
 					r := RenderMessage(msg, width, m.renderContext(), RenderOptions{
 						Avatar: avatar, ReplyAffordance: true, EditedMark: true, BroadcastLabel: true, ImageHits: true,
 					})
-					assertWrapRowsMatchLipgloss(t, fmt.Sprintf("msg %d avatar=%q", i, avatar), msg, r, width, s)
+					assertWrapRowsMatchLipgloss(t, fmt.Sprintf("msg %d avatar=%q", i, avatar), msg, r, width, focused)
 				}
 			}
 		}
@@ -121,11 +130,10 @@ func TestWrapRows_MatchesLipglossOnContentItCannotAssemble(t *testing.T) {
 		"width exactly the limit": strings.Repeat("y", 39),
 	}
 	for _, focused := range []bool{true, false} {
-		s := NewWrapStyles(focused)
 		for name, content := range cases {
 			for _, width := range []int{1, 2, 10, 40} {
 				msg := MessageItem{TS: "1700000000.000100", Timestamp: "10:30 AM"}
-				assertWrapRowsMatchLipgloss(t, name, msg, RenderedMessage{Content: content}, width, s)
+				assertWrapRowsMatchLipgloss(t, name, msg, RenderedMessage{Content: content}, width, focused)
 			}
 		}
 	}

@@ -2,35 +2,25 @@
 //
 // Normal-mode key handler (Phase 5k).
 //
-// The bulk of slk's keybinding surface lives here:
-//   - mode entry: i (insert), Ctrl-T (channel finder), : (command
-//     prompt), Ctrl-Y (theme switcher), ? (help),
-//     S (presence menu), R (reaction picker)
-//   - navigation: j/k (selection), Ctrl-D/U (half-page), C-f/b
-//     (page), G (bottom), Tab/h/l (focus next/prev), Ctrl-h/l
-//     (nav back/forward through visited channels; Ctrl-k is an
-//     alias for forward)
-//   - layout toggles: ctrl+b (sidebar), ctrl+] (thread), t (zoom thread over
-//     the messages region)
-//   - theme cycle: Alt-Y / Alt-Shift-Y apply the next / previous
-//     theme, wrapping around (saved per workspace, like Ctrl-Y)
-//   - message ops: y (copy message), Y/C (copy permalink), E (edit), D (delete),
-//     x (remove link preview), U (mark unread), m (set mark),
-//     ' (jump to mark), v (open image preview), o (open link), O (open
-//     link in new herdr tab), c (copy code block or link), z (expand or
-//     collapse long attachment cards)
-//   - reaction nav sub-state: r enters; arrows + Enter select
-//     (delegated to handleReactionNav, for either content pane)
-//   - window commands: Ctrl-W prefix arms a pending sub-state; the
-//     next key is a window chord (s/v split, h/j/k/l focus, w cycle,
-//     q/c close, o only — delegated to handleWindowChord)
-//   - workspace switch: 1-9 number keys (handled in default arm)
-//   - quit confirm: q (close thread if visible, else no-op),
-//     Q (quit confirm)
+// Most of slk's keybindings are dispatched here. Which key does what
+// lives in keys.go (DefaultKeyMap) and is shown to the user by the `?`
+// help overlay; it is not repeated here, where a copy drifts (#189).
 //
-// Reaction-nav sub-state is intercepted FIRST: while in it, only
-// a narrow set of keys (arrows / Enter / r / Esc) is handled,
-// everything else falls back to normal key handling.
+// Before the main switch, these sub-states claim the key, in order:
+//   - after ctrl+w (WindowPrefix): the key is a window chord
+//     (handleWindowChord)
+//   - after g (Top): a second g jumps to the top; esc cancels; any
+//     other key cancels the chord and is then handled normally
+//   - after m (MarkSet) / '/` (JumpMark): the key names the mark to set
+//     or jump to (handleMarkChord / handleJumpChord)
+//   - reaction nav, while the focused content pane has it active
+//     (entered with R, ReactionNav): handleReactionNav takes every
+//     key. Left/Right move, Enter toggles the reaction (or opens the
+//     picker on the "+" pill), r opens the picker, Esc exits, and any
+//     other key is ignored.
+//
+// Number keys 1-9 have no binding in keys.go; the default arm uses
+// them to switch workspaces.
 package ui
 
 import (
@@ -96,6 +86,9 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 
 	switch {
 	case key.Matches(msg, a.keys.InsertMode):
+		if a.view == ViewDrafts && a.focusedPanel == PanelMessages {
+			return toastWithClear(a, "Open a draft to edit it", 2*time.Second)
+		}
 		// In the Threads view there is no main compose box -- the
 		// only way to type is into the right-side thread panel's
 		// compose. Force focus there even when the threads list
@@ -126,7 +119,7 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 		a.SetMode(ModeNormal)
 		a.compose.Blur()
 		if a.threadVisible {
-			a.CloseThread()
+			a.closeThreadByUser()
 		}
 
 	case key.Matches(msg, a.keys.WindowPrefix):
@@ -135,6 +128,11 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 		return nil
 
 	case key.Matches(msg, a.keys.SearchMode):
+		// With the channel list focused, `/` filters it by name (#410).
+		if a.focusedPanel == PanelSidebar && a.sidebarVisible {
+			a.beginSidebarFilter()
+			return nil
+		}
 		// Spec scopes `/` to the channel message pane in v1: no-op
 		// while the thread panel has focus.
 		if a.focusedPanel == PanelThread {
@@ -165,7 +163,7 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 		// Activity. Mirrors :activity and clicking the sidebar row.
 		if a.view == ViewActivity {
 			a.view = ViewChannels
-			a.sidebar.SetActivityActive(false)
+			a.sidebar.ClearActiveView()
 			if a.activeChannelID != "" {
 				a.sidebar.SelectByID(a.activeChannelID)
 			}
@@ -184,6 +182,9 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 	case key.Matches(msg, a.keys.ToggleSidebar):
 		a.ToggleSidebar()
 
+	case key.Matches(msg, a.keys.ToggleWorkspaceRail):
+		a.ToggleWorkspaceRail()
+
 	case key.Matches(msg, a.keys.SidebarGrow):
 		a.sidebar.GrowWidth()
 		if a.settings != nil {
@@ -201,6 +202,17 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 
 	case key.Matches(msg, a.keys.ZoomThread):
 		a.ToggleThreadFullscreen()
+
+	case key.Matches(msg, a.keys.ToggleFullscreen):
+		a.fullscreen = !a.fullscreen
+		if a.fullscreen && a.focusedPanel == PanelWorkspace {
+			// The rail is not drawn full-screen: move to the sidebar,
+			// or the messages pane when the sidebar is hidden.
+			a.focusedPanel = PanelMessages
+			if a.sidebarVisible {
+				a.focusedPanel = PanelSidebar
+			}
+		}
 
 	case key.Matches(msg, a.keys.NavBack):
 		if cmd := a.navigateBack(); cmd != nil {
@@ -226,7 +238,7 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 		}
 
 	case key.Matches(msg, a.keys.Left):
-		a.FocusPrev()
+		a.FocusLeft()
 
 	case key.Matches(msg, a.keys.Right):
 		a.FocusNext()
@@ -295,10 +307,14 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 		pres, dndEnabled, dndEnd, _ := a.presence.Status(a.activeTeamID)
 		statusText, statusEmoji := a.presence.CustomStatus(a.currentUserID)
 		a.presenceMenu.SetCurrentCustomStatus(statusText, statusEmoji)
+		a.presenceMenu.SetCurrentStatusEmojiName(a.presence.CustomStatusEmojiName(a.currentUserID))
+		a.presenceMenu.SetRecent(a.recentStatuses[a.activeTeamID])
 		a.presenceMenu.OpenWith(header, pres, dndEnabled, dndEnd)
 		a.SetMode(ModePresenceMenu)
+		return a.fetchRecentStatuses()
 
 	case key.Matches(msg, a.keys.FuzzyFinder) || key.Matches(msg, a.keys.FuzzyFinderAlt):
+		a.channelFinder.SetUnread(a.sidebar.UnreadChannelIDs())
 		a.channelFinder.Open()
 		a.SetMode(ModeChannelFinder)
 
@@ -353,6 +369,9 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 	case key.Matches(msg, a.keys.OpenPreview):
 		return a.openImagePreviewOfSelected()
 
+	case key.Matches(msg, a.keys.LoadImages):
+		return a.loadImagesOfSelected()
+
 	case key.Matches(msg, a.keys.OpenLink):
 		return a.openLinksOfSelectedIn(HerdrNone)
 
@@ -371,8 +390,20 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 	case key.Matches(msg, a.keys.Pins, a.keys.Bookmarks):
 		return a.pinsBookmarksKey(msg) // fork: pinsbookmarks.go
 
+	case key.Matches(msg, a.keys.OpenSlackLink):
+		a.slackLinkInput = ""
+		a.slackLinkError = ""
+		a.SetMode(ModeOpenSlackLink)
+		return nil
+
 	case a.view == ViewActivity && key.Matches(msg, a.keys.ActivityUnread):
 		return func() tea.Msg { return ActivityToggleUnreadMsg{} }
+
+	case a.view == ViewDrafts && a.focusedPanel == PanelMessages && key.Matches(msg, a.keys.DownloadFile):
+		// d deletes the highlighted draft, as it does in :drafts. The
+		// channel pane's "download file" binding is the same key, and
+		// that pane is not on screen.
+		return a.deleteSelectedDraft()
 
 	case key.Matches(msg, a.keys.DownloadFile):
 		return a.downloadFilesOfSelected()
@@ -395,6 +426,9 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 		a.statusbar.SetHelpHint("m…")
 		return nil
 
+	case key.Matches(msg, a.keys.JumpToParent):
+		return a.jumpToThreadParent()
+
 	case key.Matches(msg, a.keys.JumpMark):
 		// With the jump overlay enabled (the default), ' opens the
 		// marks list; a letter then jumps immediately from there, so
@@ -414,19 +448,28 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 	case key.Matches(msg, a.keys.PrevUnread):
 		return a.jumpToUnread(-1)
 
+	case key.Matches(msg, a.keys.NextMention):
+		return a.jumpToMention(1)
+
+	case key.Matches(msg, a.keys.PrevMention):
+		return a.jumpToMention(-1)
+
 	case key.Matches(msg, a.keys.CloseThreadView):
 		// Lowercase q is "close thread view" when one is open; if
 		// no thread panel is visible it's a no-op (Q and Ctrl+C
 		// are the quit keys). The vim-style pairing: q closes the
 		// transient pane, Q closes the whole app.
 		if a.threadVisible {
-			a.CloseThread()
+			a.closeThreadByUser()
 		}
 		return nil
 
 	case key.Matches(msg, a.keys.QuitConfirm):
 		a.openQuitConfirm()
 		return nil
+
+	case key.Matches(msg, a.keys.OpenInEditor):
+		return a.openMessageInEditor()
 
 	default:
 		// Number keys 1-9 switch workspaces.
@@ -458,6 +501,22 @@ func (a *App) jumpToUnread(dir int) tea.Cmd {
 	if !ok {
 		return toastWithClear(a, "No other unread channels", 2*time.Second)
 	}
+	return a.openSidebarChannel(id, name, chType)
+}
+
+// jumpToMention is jumpToUnread for channels with a mention badge
+// (@-mentions, broadcasts and unread DMs), so z/Z skip ordinary unread
+// traffic.
+func (a *App) jumpToMention(dir int) tea.Cmd {
+	id, name, chType, ok := a.sidebar.NextMention(a.activeChannelID, dir)
+	if !ok {
+		return toastWithClear(a, "No other channels with mentions", 2*time.Second)
+	}
+	return a.openSidebarChannel(id, name, chType)
+}
+
+// openSidebarChannel selects id in the sidebar and opens it.
+func (a *App) openSidebarChannel(id, name, chType string) tea.Cmd {
 	a.sidebar.SelectByID(id)
 	return func() tea.Msg {
 		return ChannelSelectedMsg{ID: id, Name: name, Type: chType}

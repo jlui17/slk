@@ -58,6 +58,9 @@ type modalClickTarget struct {
 	point      pointClickable   // nil unless the modal has a point hot spot
 	onPoint    func() tea.Cmd   // set: a point hit calls this instead of synthesising activation
 	dismiss    func() tea.Cmd   // fork: set: a click outside the box calls this instead of synthesising Esc
+	// onInside runs for a left click inside the box that missed every
+	// point target: the app dialog starts a text selection there.
+	onInside func(localX, localY int) tea.Cmd
 }
 
 // activeModalClickTarget resolves the modal addressed by the current
@@ -77,12 +80,20 @@ func (a *App) activeModalClickTarget() (modalClickTarget, bool) {
 		return modalClickTarget{box: &a.themeSwitcher, click: &a.themeSwitcher, activation: enter}, true
 	case ModePresenceMenu:
 		return modalClickTarget{box: &a.presenceMenu, click: &a.presenceMenu, activation: enter}, true
+	case ModeStatusDialog:
+		// A click picks when the status clears; Enter still sets it.
+		return modalClickTarget{box: &a.statusDialog, click: &a.statusDialog, activation: nil}, true
 	case ModeReactionPicker:
 		return modalClickTarget{box: a.reactionPicker, click: a.reactionPicker, activation: enter}, true
 	case ModeNewMessage:
 		return modalClickTarget{box: &a.newMessagePicker, click: &a.newMessagePicker, activation: space}, true
 	case ModeMarks:
 		return modalClickTarget{box: &a.marksOverlay, click: &a.marksOverlay, activation: enter}, true
+	case ModeDrafts:
+		return modalClickTarget{box: &a.draftList, click: &a.draftList, activation: enter}, true
+	case ModeSuppressed:
+		// A click only moves the highlight: removing is a key.
+		return modalClickTarget{box: &a.suppressList, click: &a.suppressList, activation: nil}, true
 	case ModeHelp:
 		// Help has no activation: clicking a row only moves the highlight.
 		return modalClickTarget{box: &a.help, click: &a.help, activation: nil}, true
@@ -111,6 +122,21 @@ func (a *App) activeModalClickTarget() (modalClickTarget, bool) {
 				return copyProfileEmail(a)
 			},
 		}, true
+	case ModeAppView:
+		// A click on a button presses it directly; elsewhere in the
+		// body starts a text selection, which copies on release, and
+		// outside dismisses the dialog.
+		return modalClickTarget{
+			box:   &a.appView,
+			point: &a.appView,
+			onPoint: func() tea.Cmd {
+				return a.clickAppViewAction(a.appView.LastClickAction())
+			},
+			onInside: func(localX, localY int) tea.Cmd {
+				a.appView.BeginSelectionAt(localX, localY)
+				return nil
+			},
+		}, true
 	}
 	return modalClickTarget{}, false
 }
@@ -122,8 +148,15 @@ func reduceModalClick(a *App, m tea.MouseClickMsg) tea.Cmd {
 
 	target, ok := a.activeModalClickTarget()
 	if !ok {
-		// Modal mode with no resolvable box: any click dismisses.
-		return esc()
+		// Modal mode with no resolvable box: any click dismisses. The
+		// link/file picker's Esc while filtering only clears the filter,
+		// so a second Esc closes it, as for :ws below. Both go through
+		// the mode handler, which also rechecks waiting action dialogs.
+		cmd := esc()
+		if a.mode == ModeLinkPicker {
+			return esc()
+		}
+		return cmd
 	}
 
 	w, h := target.box.BoxSize(a.width, a.height)
@@ -138,7 +171,14 @@ func reduceModalClick(a *App, m tea.MouseClickMsg) tea.Cmd {
 
 	// Outside the box -> dismiss.
 	if m.X < startX || m.X >= startX+w || m.Y < startY || m.Y >= startY+h {
-		return target.dismissOr(esc) // fork: modal_click_fork.go
+		cmd := target.dismissOr(esc) // fork: modal_click_fork.go
+		// :ws with workspace_picker_vim_keys: Esc while filtering only
+		// leaves the filter, so a second Esc closes it. Both go through
+		// the mode handler, which also rechecks waiting action dialogs.
+		if a.mode == ModeWorkspaceFinder {
+			return esc()
+		}
+		return cmd
 	}
 
 	// Inside the box on a point hot spot -> its press, or its activation.
@@ -150,6 +190,9 @@ func reduceModalClick(a *App, m tea.MouseClickMsg) tea.Cmd {
 			if target.activation != nil {
 				return dispatchModeKey(a, target.activation)
 			}
+		}
+		if target.onInside != nil {
+			return target.onInside(m.X-startX, m.Y-startY)
 		}
 		return nil
 	}

@@ -56,6 +56,7 @@ func (s previewSource) fetch(ctx context.Context, fetcher core.ImageFetcher, fil
 		Key:       fileID + "-preview-" + s.suffix,
 		URL:       s.url,
 		FitWithin: s.budget,
+		Gated:     true,
 	})
 	if err != nil {
 		if s.url == s.originalURL && errors.Is(err, imgpkg.ErrUndecodable) {
@@ -66,6 +67,7 @@ func (s previewSource) fetch(ctx context.Context, fetcher core.ImageFetcher, fil
 				Key:       fileID + "-preview-" + s.fbSuffix,
 				URL:       s.fbURL,
 				FitWithin: s.budget,
+				Gated:     true,
 			})
 		}
 	}

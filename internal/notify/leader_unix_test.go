@@ -95,7 +95,7 @@ func TestStatusReporter_SkipsWhenAnotherInstanceLeads(t *testing.T) {
 
 	sr := NewStatusReporter("touch " + out)
 	sr.SetLeader(NewLeader(path))
-	if err := sr.Report(3, 1, "Acme", "slk (3)"); err != nil {
+	if err := sr.Report(3, 1, 0, "Acme", "slk (3)"); err != nil {
 		t.Fatalf("Report: %v", err)
 	}
 	if _, err := os.Stat(out); err == nil {

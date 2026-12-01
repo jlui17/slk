@@ -12,7 +12,7 @@ import (
 // workspace's that slk knows.
 func (a *App) channelLink(rawURL string) (ids.ChannelID, bool) {
 	sub, channelID, ok := slackurl.ParseChannel(rawURL)
-	if !ok || sub != a.activeWorkspaceDomain() {
+	if !ok || !a.isActiveWorkspaceSubdomain(sub) {
 		return "", false
 	}
 	_, _, found := a.channels.Lookup(channelID)

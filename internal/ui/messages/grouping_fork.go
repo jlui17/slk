@@ -28,10 +28,10 @@ func (m *Model) newLineBefore(i int) bool {
 }
 
 // trailRows is how many blank rows follow message i: none after the
-// last, one before a divider (the divider brings the one below it),
-// else SpacerRows.
+// last or in the compact view, one before a divider (the divider brings
+// the one below it), else SpacerRows.
 func (m *Model) trailRows(i int) int {
-	if i >= len(m.messages)-1 {
+	if m.compact || i >= len(m.messages)-1 {
 		return 0
 	}
 	next := m.messages[i+1]

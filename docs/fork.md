@@ -38,7 +38,23 @@ fork-only file would do isn't done.
    (fork feature branches are the opposite: squash-merged, per CLAUDE.md).
 3. Resolve conflicts. They should only appear in the intentionally-diverged
    files below; a conflict anywhere else means fork code leaked into an
-   upstream file — fix the layout, not just the conflict.
+   upstream file — fix the layout, not just the conflict. Git can also
+   auto-merge an upstream line right beside a conflict and drop a fork
+   hook with no marker and every test green, as happened to `OldestTS`'s
+   `oldestNonEphemeralTS` in the 2026-11-30 merge. Check every entry
+   below against the merged file, and give a hook that has no test in
+   the package that owns it one before the merge lands.
+   Then have someone who did not resolve the merge review the merged
+   tree against this list and against upstream's new features: in the
+   2026-11-30 merge that review found 15 losses every test passed over,
+   most where an upstream feature met fork code with no textual
+   conflict at all. Each update path it finds that no oracle covers
+   gets a case in the matching oracle test ("Render caches"). Check
+   upstream's new blocking calls against the fork's rule for the event
+   goroutine (a call there needs a context with a timeout, since the
+   API client has none) and upstream's new file writers against the
+   cross-process config lock (`lockConfig`); both broke silently in that
+   merge.
 4. `tools/go.sh vet ./...` and `tools/go.sh test ./...` (never bare `go`;
    see docs/developing-on-santa-hosts.md).
 5. `tools/go.sh fmt ./...`: CI's lint job fails on gofmt drift (see "Keep
@@ -72,17 +88,44 @@ there and resolve them knowing what the fork wants:
   race test is ported to `user_names_race_test.go`); `attachments.go` one
   line (`OriginalW/H`); `main.go` keeps `run()`'s fork wiring (permalink
   argument, `herdr` subcommand, pane restore, notify leader, the `Preview`
-  service func, the `$BROWSER` opener). The single biggest divergence;
-  irreducible.
+  service func, the `$BROWSER` opener). `channel_resolver.go` keeps
+  upstream's channel resolver on `channelNameStore`
+  (`channel_names_fork.go`), upstream's `userNameStore` cut down to
+  channel names, because upstream stores channel names in the type the
+  fork deletes. `connect.go` and `main.go` pick the startup channel
+  through the pane-state helpers (`bootChannelFor`, `readyChannelFor`,
+  `paneDefaultChannel` in `panestate_writer.go`): a link on the command
+  line, then the pane's restored channel, then upstream's
+  `default_channel`, then the last visit. The cache-first paint
+  (`cachefirst_fork.go`) picks with `bootChannelFor` too, or a warm start
+  would open the last visit and the UI would keep it
+  (`TestStartupChannelOrder`). `history.go`, `users.go`,
+  `message_mentions.go` and `rtm_handler.go` pass a `*userNameFill`
+  (`users_fork.go`) where upstream passes the name store, so a fetch or
+  load pass publishes its cached names in one copy instead of one per
+  author (`messageAuthor`, `enrichCachedRow`, `resolveMessageMentions`,
+  `resolveHuddleUsers`), and `history.go` writes a page through the
+  batched `UpsertMessages` (`messages_fork.go`). `main.go` also loads the
+  Threads view's pages through `threadsViewerFor`
+  (`threads_grid_fork.go`, which keeps the Enterprise Grid org-session
+  fallback upstream put inside its boot sweep) and hands `OnView` its
+  `views.get` fetcher (`viewFetcherFor`, `appshortcuts_wiring.go`).
+  The single biggest divergence; irreducible.
 - `cmd/slk/markread.go` — `OnThreadMarked` only: persistence is upstream's
   cursor-only writers; the fork derives `Read` (`threadMarkReadState` from
   `ThreadNewestActivity`) and dispatches `ThreadMarkedRemoteMsg`
   `TeamID`-tagged for every workspace, where upstream dispatches active-only.
-- `cmd/slk/rtm_handler.go`, `history.go` — a bot message shows its own
-  username over the bot's stored name, live and from the cache
-  (`authorName`, `users_fork.go`), and a WebSocket message is cached with
-  the event's `user`, `bot_id` and `username` in raw_json, as Slack sends
-  them, where upstream stores the author ID as `user`.
+- `cmd/slk/rtm_handler.go` — a WebSocket message is cached with the
+  event's `user`, `bot_id` and `username` in raw_json, as Slack sends
+  them, where upstream stores the author ID as `user`. A bot message's
+  author ID is upstream's `core.BotAuthorID` (`B…/username`); the fork's
+  `authorName` is gone, and the fork's agent-thread code compares bare
+  bot IDs (`core.AuthorBotID`), so a bot posting under two usernames is
+  one agent (`TestAgentThreadBotUnderTwoUsernamesIsOneAgent`). In
+  `internal/slack/client.go`, `parseThreadsView` sets a bot reply's
+  `LastReplyBy` to `core.BotAuthorID(bot_id, username)`, where upstream
+  left the bare bot_id. The background-workspace thread-reply hook in
+  `OnMessage` passes the bot_id and the huddle room as well.
 - `cmd/slk/rtm_handler.go` — `OnReactionAdded` and `OnReactionRemoved`
   write the cache through `cacheReaction` (`rtm_handler_fork.go`), which
   keeps one entry per user per emoji, where upstream appends the user and
@@ -98,11 +141,6 @@ there and resolve them knowing what the fork wants:
   `OriginalW/H`, `MessageService.Preview`, and
   the `Preview` member of `MessageServiceFuncs`; the adapter method and
   `TableBlock` live in `adapters_fork.go` and `blocks/blocks_fork.go`.
-- `internal/core/blocks/blocks.go`, `internal/ui/messages/blockkit/parse.go`
-  — `LabelAccessory` and `ActionElement` embed `ButtonFields`
-  (`blocks_fork.go`: a button's action_id, value, url and block_id), which
-  one-line hooks in `parseSection` and `parseActions` fill
-  (`parse_fork.go`).
 - `internal/ui/messages/blockkit/parse.go`, `render.go`,
   `internal/ui/messages/render_message.go`, `internal/ui/keys.go` —
   `plan` and `task_card` blocks (types in `blocks_fork.go`, parser and
@@ -157,21 +195,45 @@ there and resolve them knowing what the fork wants:
   App state), `TeamID` on message msgs, new key bindings and reducer
   switch arms; the usernames-store migration's mechanical call-site
   edits.
-- App Home (`apphome.go`, `internal/ui/apphome/`) — a `ViewAppHome` value
-  on `View`, and one-line hooks where upstream branches on `ViewThreads`:
-  `renderMessagesRegion`, the mouse wheel and click arms of
-  `reducer_mouse.go` (plus a click guard while its confirm box is up),
-  `handleNormalMode`, the `ChannelSelectedMsg` arm, `applyOverlays` and
-  `reduceWorkspaceSwitched`. `messages/model.go` draws a `headerRow` under
-  the channel name (`apphome_fork.go`, the app DM's tab row);
-  `statusbar/model.go` colors the toast through `toastColor`
-  (`model_fork.go`, the warning toast); `ChannelGlyph` and the status
-  bar's glyph gain an `app` arm (▣), where upstream draws `#`.
+- App Home (`apphome.go`, `internal/ui/apphome/`) — the fork's App Home
+  stays over upstream's (see "App Home: the fork's"). Upstream's
+  `internal/ui/apphome/model.go` and its test are replaced by the fork's
+  package, and upstream's App Home UI files are deleted (listed below).
+  Hooks: `reduceAppHome` in the reducer chain (`app.go`, ahead of
+  `reduceAppShortcuts`), `appHomeKey` at the top of `handleNormalMode`,
+  the `ViewAppHome` branch of `renderMessagesRegion` (`view_messages.go`),
+  the wheel and click arms of `reducer_mouse.go`, `appHomeChannelSelected`
+  in the `ChannelSelectedMsg` arm and in `windows.go` (focus moving to a
+  split window that shows an app), `closeAppHome` in
+  `reduceWorkspaceSwitched` and `windows.go`, and `appHomeOverlay` in
+  `applyOverlays`. `ViewAppHome` itself is upstream's value, and
+  `contentPanesDrawn` counts it as the channel not drawn. Upstream's App
+  Home code inside shared files is removed: the `appHome*` fields and
+  their inits in `app.go`, the `ViewAppHome` arms of the navigation
+  handlers, the `t`, `b` and Esc arms and the "Press t for the messages
+  tab" toast in `mode_normal.go`, the `appHomePanel` slot in
+  `panelcache.go`, `renderAppHomePanel`, and the Home fetch in
+  `reducer_channels.go`. `AppHomeLoadedMsg` (`msgs.go`) and
+  `noopAppHomeService` (`service_defaults.go`) still compile, unused.
+  `messages/model.go` draws a `headerRow` under the channel name
+  (`apphome_fork.go`, the app DM's tab row); `statusbar/model.go` colors
+  the toast through `toastColor` (`model_fork.go`, the warning toast);
+  `ChannelGlyph` and the status bar's glyph gain an `app` arm (▣), where
+  upstream draws `#`. The fork's App Home loads through
+  `GetAppHomeTab` (`internal/slack/apphome_fork.go`) on the app DM's own
+  workspace client; upstream's `GetAppHome` (`app_home.go`) and the
+  `core.AppHome*` services stay, uncalled.
 - `internal/ui/messages/model.go` — `PrependMessages` and `OldestTS` read
   past ephemerals (`ephemeral_fork.go`): paging anchors on the oldest
   message that is not one, the boundary guard compares against it, and the
   older page is merged by ts with the ephemerals ahead of it, the selection
-  kept on its message.
+  kept on its message. The hooks are `oldestNonEphemeralTS` in
+  `OldestTS` and in `PrependMessages`' boundary guard. In this merge git
+  auto-merged upstream's `oldest := m.messages[0].TS` above the conflict
+  and dropped the `OldestTS` hook with the messages package's tests
+  green;
+  `TestOldestTS_ReadsPastEphemerals` (`ephemeral_fork_test.go`) now
+  holds it in the package that owns it.
 - `internal/ui/messages/render_message.go` — `RenderMessage` carries the
   fork's render inputs and outputs: `RenderContext` gains
   `WorkspaceDomain` and `ExpandedAttachments`, `RenderedMessage`
@@ -181,10 +243,20 @@ there and resolve them knowing what the fork wants:
   rows. Blocks go through `RenderMessageBlocks` with
   `BlockkitContextFork` (`render_message_fork.go`), and the interact hint
   is `InteractHint` (`links_fork.go`), which names `o` for a button's
-  link, where upstream always says to open Slack. `wrap_rows.go`'s
+  link, where upstream always says to open Slack (an ephemeral with
+  pressable buttons still reads `b to respond`). `wrap_rows.go`'s
   `SelectedVariant` reasserts the selection tint after every reset
   (`ReapplyBgAfterResets`), so bare runs from block renderers take it;
   `wrap_rows_oracle_test.go`'s lipgloss oracle for it does the same.
+  `WrapRows` builds the selected header through `SelectedContent`
+  (`layout_fork.go`; a row with no header, such as a grouped reply, is
+  returned unchanged), and upstream's direct row fill (`fillLines`) asks
+  `lipglossFill` (`wrap_rows_fork.go`) right after its own width loop,
+  passing the overflow that loop found, which fills through
+  lipgloss for content the direct fill would not reproduce byte for
+  byte: a row wider than the pane, no width, invalid UTF-8, a tab, CR or
+  C1 control. The fork's own fill (`fillRows`) is gone; its oracle test
+  caught those cases in upstream's.
 - `internal/ui/messages/render.go` — a user mention is drawn inside an OSC 8
   link to the user's profile when `RenderSlackMarkdownOpts.WorkspaceDomain`
   is set (`profilelink_fork.go`), as the messages pane and thread panel set
@@ -209,11 +281,13 @@ there and resolve them knowing what the fork wants:
   held out of the bold, italic and strike passes (`heldInlineCode`), where
   upstream draws it first and lets them style what's inside it. Rich text
   that styles part of a word reaches the scanner with a zero-width space
-  between marker and letter (`runsToMrkdwn`, `richtext_runs_fork.go`), so
+  between marker and letter (`runsToMrkdwn`, `richtext_runs_fork.go`,
+  drawn through `RichTextToDrawnMrkdwn`; see "Drawn text and sent
+  text"), so
   "*un*" of "unbelievable" still draws bold; `DropZeroWidthSpaces` removes
   the space once the markers are paired, and `y` (`app.go`) and the export
   (`export/markdown.go`, `export/channel.go`) call it so a paste carries
-  none. Edit source reads `RichTextToMarkdown` and never has it. A styled
+  none. Edit source reads `RichTextToMrkdwnUser` and never has it. A styled
   run whose own text holds its marker (a bold "5 * 3 = 15", an italic
   "snake_case") gets the same space before each inner marker
   (`guardInnerMarkers`), and the scanners never close on a guarded marker
@@ -229,55 +303,70 @@ there and resolve them knowing what the fork wants:
   boundary (a colored token, an inline span) highlights as one run; upstream
   matches within one segment. Upstreaming candidate.
 - `internal/slack/events.go` — `OnView` on `EventHandler` in place of
-  upstream's `OnViewOpened` (its handler and tests, `rtm_view_opened_test.go`
-  among them, deleted): `view_opened` and `view_updated` go to
-  `dispatchViewEvent` (`appactions_fork.go`), and the UI says a modal it
-  didn't ask for can't be shown (`unshownViewToast` in `appshortcuts.go`),
-  as upstream's handler did. A `message_changed` on an ephemeral goes to
-  `dispatchChangedEphemeral` (`events_fork.go`), where upstream drops it.
+  upstream's `OnViewOpened` and `OnViewUpdated`: `view_opened` and
+  `view_updated` go to `dispatchViewEvent` (`appactions_fork.go`), which
+  carries the raw view and its `view_id`, and a `view_updated` with
+  `"view": null` is fetched with `views.get` by `(*rtmEventHandler).OnView`
+  (`rtm_handler_fork.go`) on the event goroutine, so a fetched view
+  cannot land after a later inline one. The UI opens a modal only when an
+  app shortcut or the App Home asked for it, and says it can't show any
+  other (`unshownViewToast` in `appshortcuts.go`), where upstream draws
+  every modal read-only. Upstream's handlers, its `View` decoding and
+  dialog are kept but unreachable (listed below). A `message_changed` on
+  an ephemeral goes to `dispatchChangedEphemeral` (`events_fork.go`),
+  where upstream drops it (`TestDispatchEphemeralMessageChanged_IsDropped`
+  deleted).
+- `internal/slack/view.go` — `GetView`'s body is `GetViewRaw`, which
+  returns the view object as Slack sent it, and `GetView` wraps it with
+  upstream's `parseView`: the fork's UI parses the view itself
+  (`ui.AppViewMsg` carries raw JSON).
 - `internal/slack/client.go` — boot-path calls made cancellable in
   place: SlackAPI's `AuthTest`/`GetConversationsForUser` swapped for
   their `Context` variants, `GetUnreadCounts` takes a ctx, and the
   inline 429 retry sleeps route through `rateLimitWait`
-  (ratelimit_fork.go); plus WebSocket conn-pointer locking under
-  `wsMu`, the test-injectable `wsDialer` field, and `GetUserInfoContext`
-  on `SlackAPI` for the profile card's bounded users.info
-  (`client_fork.go`); and `StartWebSocket`'s read loop closes its socket
+  (ratelimit_fork.go); `SlackAPI` gains
+  `GetConversationHistoryContext` and `GetConversationRepliesContext`,
+  so the fork's single-message reads (`GetMessageAt`, `GetReplyAt`,
+  `PinCount`) honor their timeout: the API client has none, and
+  `GetReplyAt` runs on the event goroutine for `on_thread_reply`, where a
+  hung response stopped the workspace's dispatch and its redial; plus
+  WebSocket conn-pointer locking under `wsMu` and the test-injectable
+  `wsDialer` field; and
+  `StartWebSocket`'s read loop closes its socket
   when it ends, and records the socket's hello, `retry_after` and read
   error in `wsOutcome` (`websocket_fork.go`); the read deadline comes from
   `wsReadTimeout`, the read loop runs `keepAlive`, and the event owner
   drops Slack's pongs before dispatch (`keepalive_fork.go`; "One socket
-  per workspace").
-- `internal/slack/client.go` (+ `client_test.go`) — `GetStarredChannels`
-  keeps every conversation star (`starredConversationID` in
-  `client_fork.go`: channel and im under `channel`, group under the
-  `Group` member `starsListItem` gains), so a starred DM, app, private
-  channel or group DM sits in Starred as in Slack; upstream keeps channel
-  stars only, and its parse test now expects the DM.
-- `internal/slack/client.go`, `link_chips.go` (+ `client_test.go`,
-  `link_chips_test.go` call sites), `cmd/slk/main.go`,
-  `internal/ui/reducer_send.go`, `reducer_threads.go` — a message slk
+  per workspace"). The fork's pong and outcome hooks run in the read
+  loop ahead of upstream's `wsEventGate` and `botIcons.recordFrame`.
+- `internal/slack/client.go`, `link_chips.go`, `drafts.go` (+
+  `client_test.go`, `link_chips_test.go` call sites), `cmd/slk/main.go`,
+  `drafts.go` (+ `drafts_test.go`), `internal/ui/reducer_send.go`,
+  `reducer_threads.go` — a message slk
   sends draws from the rich_text block it sent, which is the block Slack
-  stores: `SendMessage`, `SendReply`, `postMessage` and `sendWithChips`
-  also return the block posted (the chip-applied one when chips went
-  out), the sent copy in `main.go`'s `Send` and `SendReply` carries it
+  stores: `SendMessage`, `SendReply`, `postMessage`, `sendWithChips`
+  and upstream's `SendDraft` also return the block posted (the
+  chip-applied one when chips went out), `cmd/slk/drafts.go`'s
+  `draftSender` and `sendWithDraft` pass it on, the sent copy in
+  `main.go`'s `Send` and `SendReply` (both through `sendWithDraft`)
+  carries it
   (`blockkit.ParseSent`, `sent_fork.go`), and the placeholders take the
   block from the same conversion (`convertForPlaceholder`,
-  `selfsent_blocks_fork.go`). Upstream draws its own messages from the
+  `selfsent_blocks_fork.go`, whose text is upstream's
+  `RichTextToMrkdwn` of that block, the same text `postMessage` sends).
+  Upstream draws its own messages from the
   mrkdwn fallback until a reload, and that text differs from the blocks:
   paragraphs gain blank rows, a nested bullet draws `•` where Slack draws
   `◦`, and a paragraph after a nested list runs onto its last item. Taking
   Slack's copy from the WS echo instead was rejected: the self-send dedup
   drops the echo on purpose, and Slack does not always echo a thread reply
   slk posted.
+- `cmd/slk/app_view.go`, `internal/ui/app_view.go` — functions that
+  lived in upstream's deleted App Home files moved in unchanged:
+  `pressAppHomeAction` (upstream's modal press calls it) and
+  `appBlocksRenderContext`. `convertAppView` draws rich_text through
+  `RichTextToDrawnMrkdwn`.
 - `internal/slack/auth.go` — atomic token save.
-- `internal/slack/mrkdwn/walk.go` — `walkBlock` writes a blank line after a
-  top-level list that has a block after it, so the mrkdwn text slk sends as
-  the message's `text` does not glue that block onto the list's last item
-  (`TestConvertBlockAfterListKeepsItsLine`, `convert_fork_test.go`). It is
-  upstream's own hunk from adcafc2c, taken before the fork merges past it;
-  upstream later replaced this package (d0152e28), so take upstream's side
-  of walk.go there.
 - `internal/slack/connection.go` — reconnect/backoff rework in `Run`:
   the backoff resets only after a socket that proved healthy, and waits
   are jittered and floored at Slack's `retry_after` ("One socket per
@@ -285,8 +374,6 @@ there and resolve them knowing what the fork wants:
 - `internal/avatar/avatar.go` — `preloadInner` fetches at the fork's
   `decodeTarget` (`avatar_fork.go`), which bounds the kitty decode where
   upstream decodes the source at full size.
-- `internal/cache/users.go` — `UpsertUser` no longer updates `presence`
-  on conflict; `UpdatePresence` is the column's only writer.
 - `cmd/slk/reconnect_sync.go` (+ its test) — the shared-DB
   `MarkChannelsStale` call replaced by the per-instance watermark hook
   (`sendCacheWatermark`); the test pinning the old staling deleted.
@@ -304,35 +391,47 @@ there and resolve them knowing what the fork wants:
   stay-in-insert tests in `action_prompt_queue_test.go` that empty the
   composer with Ctrl+U focus it first, which the textarea needs.
 - `internal/ui/keys.go`, `internal/ui/mode_insert.go` (+ the key in
-  `editor_test.go` and `seams_test.go`'s `editDraft`) — the $EDITOR draft
-  binding moved from `ctrl+e` to `ctrl+x` so Ctrl+E (kitty's cmd+right)
-  reaches the textarea's LineEnd; pinned in `mode_insert_fork_test.go`.
-  Upstream comments still say Ctrl+E.
-- `internal/ui/sixelpaint_test.go` — one assertion updated for the
-  sixel frame memo (a post-force identical frame reuses its ID).
+  `editor_test.go` and `seams_test.go`'s `editDraft`) — the $EDITOR
+  binding is `ctrl+x`, not upstream's `ctrl+e`, so Ctrl+E (kitty's
+  cmd+right) reaches the textarea's LineEnd; pinned in
+  `mode_insert_fork_test.go`. It is one binding (`OpenInEditor`), so
+  upstream's normal-mode "show the selected message in $EDITOR" is
+  `ctrl+x` too, and Ctrl+E does nothing in normal mode. `editor.go`'s
+  comment says Ctrl+X; other upstream comments may still say Ctrl+E. Upstream's insert-mode Ctrl+R (draft
+  preview) and the fork's normal-mode Ctrl+R (reload) are split by mode
+  and both stay. See "Key collisions kept on the fork's side" for `z`,
+  `p` and `t`.
 - `internal/ui/messages/blockkit/render.go` (+ `render_test.go`) — the
   `rich_text` arm draws in place instead of returning, which also makes
   rich_text nested in legacy attachments visible (it was dropped before);
   the host's body-block
   skip lives in `RenderMessageBlocks` in `render_fork.go`, mirroring
   `messages.MessageTextSource` and pinned by the panes' "appears exactly
-  once" tests), a `table` arm, and the unsupported-block marker restyled as
+  once" tests), a `table` arm (parsed by a `*slack.TableBlock` arm in
+  `parse.go`), and the unsupported-block marker restyled as
   a warning badge; the zero-lines test retargeted to `RenderMessageBlocks`.
   Both panes' selected-variant builders reassert the selection tint after
   every reset (`ReapplyBgAfterResets`) so bare runs from block renderers
   take the tint.
-- `internal/ui/messages/blockkit/richtext.go` (+ `richtext_test.go`) —
-  `listToMrkdwn` draws each item behind the head `listHeads`
-  (`richtext_lists_fork.go`) gives it, as Slack draws nested lists: an
+- `internal/ui/messages/blockkit/richtext.go` — none: it is upstream's
+  byte for byte, because upstream now sends `RichTextToMrkdwn`'s output
+  as the message's fallback text. The fork's drawing rules live in
+  `RichTextToDrawnMrkdwn` (`richtext_draw_fork.go`, with
+  `richtext_lists_fork.go` and `richtext_runs_fork.go`): each list item
+  behind the head `listHeads` gives it, as Slack draws nested lists (an
   ordered list numbers on across the deeper lists between its parts,
-  markers cycle by indent (•, ◦, ▪ and 1., a., i.), and a nested list
-  starts where its parent item's text starts. `TestRichTextToMrkdwn_IndentedList`
-  now wants `▪` at indent 2.
-  `sectionToMrkdwn` puts one marker pair around neighbouring text and link
-  elements that share bold, italic and strike (`richtext_runs_fork.go`), so
-  a struck phrase with inline code or a link in it reads ``~keep `x` y~``
-  or `~for <url|#1> are~`; upstream wraps each text element in its own
-  pair, which the renderer cannot pair up, and drops a link's style.
+  markers cycle by indent through •, ◦, ▪ and 1., a., i., a nested list
+  starts where its parent item's text starts), one marker pair around
+  neighbouring text and link elements that share bold, italic and
+  strike (``~keep `x` y~``, where upstream wraps each element and drops a
+  link's style), lists in quotes, the fence language, and neighbouring
+  sections on their own rows (it does not call upstream's `mrkdwn.Merge`,
+  which joins them). The hooks that pick it in upstream files:
+  `MessageTextSource`, `legacyAttachmentText` and `BlocksCarryBody` in
+  `messages/model.go`,
+  the preview in `compose/preview.go`, and `convertAppView` in
+  `cmd/slk/app_view.go`; the rich_text arm, table cells and task cards
+  call it from fork files. See "Drawn text and sent text".
 - `internal/ui/messages/blockkit/attachments.go` (+ `attachments_test.go`,
   `integration_test.go`, `messages/blockkit_integration_test.go`) —
   `RenderLegacy` draws each attachment through `appendCard`
@@ -351,7 +450,10 @@ there and resolve them knowing what the fork wants:
   reply, activity and delete hooks run ahead of the background-workspace
   skip; a live reply to the open thread goes through the thread panel's
   `AddIncomingReply` (`thread/select.go`) where upstream calls `AddReply`:
-  the cursor follows only from the newest reply.
+  the cursor follows only from the newest reply. The Threads row of a
+  live reply is marked read only when upstream's `threadReplySeen` holds
+  (the thread pane is drawn) and the terminal is focused, the rule
+  upstream applies to the thread itself.
 - `internal/ui/reducer_links.go` — permalink navigation keeps the fork's
   mechanism inside upstream's `applyLocation`: `applyLinkNav` and a
   `pendingLinkNav` that embeds `Location` pin the target with
@@ -359,38 +461,132 @@ there and resolve them knowing what the fork wants:
   the reply to select), where upstream wraps thread loads in a
   `permalinkThreadResultMsg` envelope (dropped, with its four tests in
   `reducer_links_test.go`). `routeLink` takes the herdr target.
+- `internal/ui/reducer_mouse.go` — a link, a `[File]` row included,
+  opens on the release (`drag.link`, `dragState.openPressedLink` in
+  `clicklink_fork.go`), so a drag that starts on a link selects text;
+  a `[File]` row opens the file's Slack page in the browser, as Slack
+  opens its viewer, and `d` downloads. Upstream opens links and
+  downloads files on the press through `openLinkAt` and
+  `downloadFileAt`, which are kept unmodified and uncalled
+  (`//nolint:unused`) so an upstream change to them merges cleanly.
+  `slack://` links and `#channel` mentions open through the fork's hit
+  test the way upstream opens them. A plain click on a message row still
+  opens its thread (`click_opens_thread`, default on).
+- `internal/ui/reducer_workspace.go` — a pane restored to its saved
+  channel opens there: `cmd/slk` sends an empty `DefaultChannel` for the
+  restored workspace (`paneDefaultChannel`), because upstream's
+  `default_channel` wins over `LastChannelID` in `reduceWorkspaceReady`.
+  Only `reconcileProvisionalSelection` runs before both.
+- `internal/ui/editor.go` — upstream's normal-mode "show the message in
+  $EDITOR" fills the buffer from `messages.MessageEditorText`
+  (`editortext_fork.go`), the message's mrkdwn as it was sent (`- `
+  list items, no zero-width spaces or drawn list heads), where upstream
+  reads `MessageCopyText`, which carries the fork's drawing marks. The
+  draft's round trip strips the edit box's style edges on the way out
+  (`StripStyleEdges`) and puts back the ones whose neighbours came back
+  unchanged (`RestoreStyleEdges`); see "An edit keeps a mid-word style".
+- `internal/slack/mrkdwn/lexer.go`, `convert.go`, `internal/ui/app.go`
+  — the lexer counts `StyleEdge` (U+FEFF, `style_edge_fork.go`) as
+  punctuation, `Convert` drops every one from the block it built
+  (`dropStyleEdges`), and `beginEditOfSelected` seeds the edit box from
+  `messages.EditBoxSource` in place of `EditSource`. See "An edit keeps
+  a mid-word style".
+- `internal/cache/messages.go` — `UpsertMessage`'s statement is the
+  const `upsertMessageSQL`, which the fork's batched `UpsertMessages`
+  (`messages_fork.go`) runs too, so a rule upstream adds to it reaches
+  the batch: upstream's keeping of a huddle's stored room on a rewrite
+  without one was missing from the batch, which is how history, replies
+  and the boot write messages.
+- `cmd/slk/suppress.go` — upstream's config writers `appendSuppressRule`
+  and `removeSuppressRule` take the fork's cross-process `lockConfig`
+  (`config_lock.go`) in place of upstream's in-process `configWriteMu`,
+  as every other config writer does.
 - `internal/ui/panellayout.go`, `app.go` — upstream's stacked thread
-  layout, with `t` (`ZoomThread`) as `Compute`'s extra `threadFullscreen`
-  argument: the thread stacks in front at any width. The fork's own
-  cramped auto-zoom is gone.
-- `internal/ui/linkpicker/view.go` — `renderBox` lives in `view_fork.go`
-  and keeps the fork's frame, where upstream draws the picker in its
-  shared chrome frame. Provisional.
+  layout, with `t` (`ZoomThread`) as `Compute`'s `threadFullscreen` flag
+  beside upstream's `threadFront` and `compact`: the thread stacks in
+  front at any width and the channel is not drawn, so upstream's
+  `contentPanesDrawn` keeps an arrival there unread
+  (`TestArrivalWhileThreadZoomed`). Upstream's `f` full screen
+  (`ComputeFullscreen`) stays beside it; with both, the thread fills the
+  terminal. The fork's own cramped auto-zoom is gone. While zoomed,
+  `FocusNext` and `FocusPrev` (`app.go`) take the next pane from
+  `focusPeerWhileZoomed(forward)` (`threadzoom.go`): the channel is not
+  drawn, so focus moves between the sidebar and the thread, and from the
+  workspace rail Tab goes to the sidebar and Shift+Tab to the thread, as
+  they do unzoomed (`TestZoomedThreadRailFocus`).
+- `internal/ui/drafts_list.go` — `openDraftsView` lifts the thread zoom
+  (`threadFullscreen = false`), as the Threads view's opening does
+  (`reducer_threads.go`); a zoomed thread otherwise covered upstream's
+  Drafts list (`TestZoomLiftsOnDraftsViewActivation`).
+- `internal/bubbles/linkpicker/model.go` (moved from
+  `internal/ui/linkpicker`) — `Item` gains `Display`, `Side`,
+  `FilterText` and the fork's marking and window state; `Open` and
+  `Close` call `resetFork`, `HandleKey` asks `handleForkKey` first
+  (`model_fork.go`: ctrl+n/ctrl+p, Tab keeps the filter, Esc drops a kept
+  filter before a second Esc closes), and upstream's filter matches
+  `FilterText`, which `Open` fills with the label and URL when the opener
+  left it empty. Matching is upstream's: accent-insensitive through
+  `text.Fold`, and `Selected()` counts among the filtered rows. The App
+  draws the fork's frame, `Box()` (`view_fork.go`), through
+  `linkPickerOverlay` (`internal/ui/link_picker_fork.go`, one hook line in
+  `view_overlays.go`), where upstream composites `View()` in its shared
+  chrome frame; upstream's `View()` and its 10-row window are kept and
+  tested, not drawn. Provisional.
 - `internal/ui/presencemenu/model.go` — an injectable clock (`nowFn`) feeds
   the DND check and the snooze presets.
 - `internal/ui/mode_linkpicker.go` — a "copy" picker commits through
   `copyPickedCopyable` ahead of upstream's clear-on-commit.
 - `internal/ui/mode_normal.go` — `o`, `O` and `alt+o` call the fork's
-  `openLinksOfSelectedIn` (`mode_linkpicker_fork.go`); upstream's
-  `openLinksOfSelected` is kept as upstream wrote it, and only
-  `mode_linkpicker_test.go` still calls it.
+  `openLinksOfSelectedIn` (`mode_linkpicker_fork.go`), which reads an
+  Activity card through `linksOfSelected` and offers `slack://` labels to
+  `o` but not to the herdr pickers; upstream's `openLinksOfSelected`
+  (`app.go`) is kept as upstream wrote it, and only
+  `mode_linkpicker_test.go` still calls it. The fork's opener is
+  `openLinkPickerForLinks(links, inHerdr)`, renamed from
+  `openLinkPicker` to leave upstream's name to upstream's signature.
 - `internal/ui/thread/model.go` (+ `TestNavigation` in `model_test.go` and
   `TestMoveUpFromFirstReplySelectsParent`) — `GoToTop`, which `gg` calls,
   selects the parent row, the thread's topmost, where upstream selects the
   first reply; pinned in `keyrouting_fork_test.go`.
-- `internal/ui/thread/model.go`, `internal/ui/reducer_io.go` — the
-  thread's parent entry and its list of entries are kept between frames
-  (`parentRow`, `setReplyList` in `viewmemo_fork.go`), where upstream
-  renders the parent and hands the list new entries on every View. An
-  image landing for the parent invalidates the thread
-  (`ShowsMessage`), as one for a reply does.
-- `internal/ui/messages/model.go`, `internal/ui/thread/model.go` — a
-  name resolving, a status change, a mark from another client, a
+- `internal/ui/thread/model.go` — the thread's parent entry and its
+  list of entries are kept between frames (`parentRow`,
+  `renderParentRow`, `setReplyList` in `viewmemo_fork.go`), where upstream
+  renders the parent and hands the list new entries on every View.
+  Upstream's later parent-row changes (selected tint, mention tint and
+  pad, invisible border, button and link hits, hidden cursor, huddle
+  view, sixel images) are ported into `renderParentRow`. An image
+  landing for the parent invalidates the thread through upstream's
+  `threadShowsMessage` (`reducer_io.go`), which replaced the fork's
+  `ShowsMessage` check there.
+- `internal/ui/messages/model.go`, `stale.go`, `internal/ui/thread/model.go`
+  — a name resolving, a status change, a mark from another client, a
   reaction-nav step, a reload that brings back what is shown, older
   messages, a sent message's ts and (in the thread) a new reply, an edit
-  or a reaction re-render only the entries they change
-  (`invalidate_fork.go` in each package), where upstream drops the whole
-  render cache. The thread's reply render moved to `renderReplyEntry`.
+  or a reaction re-render only the entries they change. In the channel
+  pane this now runs on upstream's `markStale` / `partialRebuild` and
+  `stale.go`'s `markWhere` / `markAuthors`; the fork adds `markRelayout`
+  (inline in `model.go`), and `markNavStale`, `markChangedStale`,
+  `markColdEmojiStale` and `markMessageStale` (`invalidate_fork.go`),
+  hooked where upstream still drops the cache. Upstream's user match
+  `messageShowsUser` is widened by `RefersTo` through the exported
+  `ShowsUser` (hooked in `SetUserNames` and `PatchUserName`), so a
+  mention in a block upstream's text walk does not read (a task card) is
+  redrawn. `stale.go`'s `walkBlocks` hands every block it has no case
+  for to `walkForkBlock` (a one-line `default:`): table cells and a
+  task's title, details, output and sources, so an emoji image or a
+  channel rename inside a table, plan or task card reaches its row.
+  `stale.go` reads the name map through `usernames.Store.Current()`.
+  `PatchUserName` records only the patched user as seen (`seeName`),
+  where taking the whole store would hide names other code wrote from
+  the next `SetUserNames`. A
+  debounced batch of emoji images (`HandleEmojiImageReady("")`) marks only
+  the entries that drew a cold emoji, where upstream drops the cache. The
+  thread pane's are the fork's own (`thread/invalidate_fork.go`,
+  `renderReplyEntry`; `markUserStale` uses `messages.ShowsUser`), and
+  upstream's `hasAuthor` first asks `parentDrawnBy`, which also counts a
+  huddle parent's starter, so the parent redraws when the starter's name
+  or status lands. Its `reconcileReplies` replaces upstream's
+  cache-keeping thread reload (79e8bc7a), after upstream's hide filter.
   Every one is held to a full rebuild by `invalidate_oracle_fork_test.go`;
   the four upstream tests that asserted a nil cache after
   `PatchUserName` assert the re-resolved mention instead.
@@ -399,17 +595,6 @@ there and resolve them knowing what the fork wants:
   `widthcache_fork.go`), so a thread opening and closing switches
   between two cached widths, where upstream renders every message again
   at each width. `buildCache` and `partialRebuild` hook into it.
-- `internal/ui/messages/wrap_rows.go`, `model.go` — a pane's cache build
-  renders no selected variant: `WrapStyles.DeferSelected` has `WrapRows`
-  leave `Selected` nil and fill `Lazy`, and `EntryPayload.SelectedLines`
-  builds the cursor entry's rows on first use, byte for byte the ones
-  `WrapRows` builds (`lazyselected_fork.go`). Upstream's tests that read
-  `Entry.Selected` read the rows through the payload instead.
-- `internal/ui/messages/model.go` — each `EntryPayload` records the focus
-  its rows were built with, and `selectedLines` first calls
-  `refocusEntry` (`focus_fork.go`), which renders the entry again when it
-  is drawn selected under the other focus; upstream re-renders only the
-  entry selected when the focus changes.
 - `internal/ui/messages/render_message.go` — the body is styled by
   `renderBodyText` (`bodytext_fork.go`), which measures each line once and
   writes the bytes `styles.MessageText.Render` writes, where upstream
@@ -425,9 +610,20 @@ there and resolve them knowing what the fork wants:
   (`migrateFork`, `removeThreadSweepLocks`).
 - `internal/ui/reducer_threads.go` — a fetched thread is marked through
   `markFetchedThreadRead`.
-- `internal/image/probe.go`, `kitty.go`, `cellmetrics.go` — id-matched
-  probe replies logged verbatim, cell-size-keyed payload memo, measured
-  cell metrics.
+- `internal/image/probe.go`, `probe_unix.go`, `probe_windows.go`,
+  `probe_other.go`, `kitty.go` — the kitty probe sends an id
+  (`kittyProbeID`) and `scanForOK` (`probe_fork.go`) accepts only the
+  reply with it; `pollProbe` returns the bytes it read and every probe
+  logs its reply verbatim; upstream's `findCellSize` hooks into
+  `findCellReport` (`probe_fork.go`), which skips stray keystrokes
+  around the CSI 16 t reply, and two `cellsize_test.go` cases ("garbage",
+  "three fields") now expect `matched=false` with the same "no size"
+  result; the kitty payload memo is keyed by the cell size it was encoded
+  at (`payloadKey`), and a memo hit records the geometry it was sent with
+  (`uploadGeometry`, `kitty_fork.go`). Cell measuring at startup is
+  upstream's (`MeasureCellPixels`, `startupCellPixels`); the fork's
+  `ProbeCellPixels` and its startup probe are gone, and `cmd/slk/imgprobe.go`
+  keeps only the kitty upgrade probe and the XTVERSION veto.
 - `internal/image/registry.go`, `kitty.go` — a kitty image is sent again
   once more than `kittyStoreBudgetBytes` of uploads went out after it
   (`registry_fork.go`), where upstream sends each image once per process.
@@ -449,12 +645,30 @@ there and resolve them knowing what the fork wants:
   (`gone`), so the erase rewrites the cells it cleared from the frame
   (`appendFrameCells`, `sixelframe_fork.go`); upstream blanks them to
   the theme background, which Bubble Tea's diff then never repaints.
+  The erase is a hook after `Plan`, inside upstream's `haveFrame`
+  restructure. Upstream's `stampFrameGuards` replaced the fork's
+  `attachSixelGuards`.
 - `internal/bootstrap/*` — `Run`'s post-userBoot chain routed through the
   `overlapPhases` hook (`bootstrap_fork.go`); the `revalidate` entry point
   deleted, its nil-guards moved into the hook; the two serial-order tests
   in `bootstrap_test.go` relaxed or deleted. See "Overlapped boot" below.
-- `internal/notify/*` — leader gate on notifications.
-- `internal/config/config.go` — two fork struct fields (`Herdr`, `Restore`).
+- `internal/notify/*` — leader gate on notifications and the status
+  hook (`n.leader.IsLeader()` in `notifier.go` and `status.go`).
+- `cmd/slk/rtm_handler.go` — `OnMessage` asks `shouldNotify`
+  (`followed_threads_fork.go`) in place of `notify.ShouldNotify`, so
+  `on_thread_reply` knows followed threads without upstream's boot sweep
+  (see "Threads load on demand"); the handler gains `fetchView` and
+  `followedThreads` members, and its DND check reads `selfStatus`.
+  Upstream's `IsThreadSubscribed` is left uncalled. The notification body
+  strips markup with the whole name map (`usernames.Store.Current()`),
+  where upstream passes `MentionedNames`.
+- `internal/config/config.go` — three fork struct fields (`Herdr`,
+  `Restore`, `MessageWidth`), and `MessageWidth` defaults to 120 in
+  `Default`. Upstream's `ThreadAvatars` default (on) is kept but has no
+  effect in the fork's thread layout (see "Reading layout");
+  `ImageLoading` keeps upstream's `"trusted"` default, which holds back
+  images from hosts outside Slack until `I`, where slk used to load every
+  image.
 - Upstream tests the fork adjusts — `internal/cache/db_test.go`
   (`seedUsersTable` adds `display_name`, which `migrateFork` indexes);
   `cmd/slk/reconnect_sync_test.go`, `internal/slack/client_test.go` (ctx
@@ -466,7 +680,28 @@ there and resolve them knowing what the fork wants:
   entries for `:agent` and `:retitle`;
   `cmd/slk/on_message_mention_test.go`, `rail_unread_test.go`,
   `internal/ui/seams_test.go`, `threadsview/model_test.go` (fixtures built
-  on the stores); `internal/ui/mode_normal_keys_test.go` (`O` is
+  on the stores); `internal/ui/app_test.go`
+  (`TestApp_WorkspaceReadyAppliesPerWorkspaceTheme` restores the default
+  theme in a `t.Cleanup`, or a later test ran under dracula);
+  `cmd/slk/huddle_room_test.go` and `user_resolver_ttl_test.go` (call
+  sites take a `userNameFill`, and the TTL test reads the refetched name
+  from the `UserResolvedMsg`, since the fork's resolver does not write
+  the store); `cmd/slk/thread_subscriptions_test.go` (two sweep
+  tests removed, listed below); `internal/image/cellsize_test.go` (two
+  cases); `messages/thread` avatar tests (`TestThreadAvatars_OptIn`,
+  `TestDraftRenderOptionsWrapLikeAReply`,
+  `TestSetAvatarService_SixelAvatarsReachEveryPane`) ported to "no
+  thread avatar even when on"; `linkpicker`'s
+  `TestSelectionStaysOnFilteredRows` expects row 2 (the fork's highlight
+  stays on its row as the filter changes); the link and file click tests
+  (`app_linkclick_test.go`, `app_file_click_test.go`) ported to open on
+  release, and `TestClickOnChannelMentionOpensThreadAsBefore` ported as
+  `TestClickOnChannelMentionOpensTheChannel`;
+  `TestKeyRouting_SidebarJKMovesSelection` expands the Channels section
+  in its fixture, since upstream starts it collapsed in config mode;
+  `TestJumpToMentionNext` calls the jump directly (its key is gone);
+  `hidden_pane_marks_test.go` narrows one assertion (the fork's thread
+  dot comes from Slack); `internal/ui/mode_normal_keys_test.go` (`O` is
   OpenLinkTab here, image preview is `v` only); `modekeys_test.go` (the pinned
   mode list includes `ModeAppShortcuts` and `ModeProfileCard`); `mode_insert_keys_test.go`
   (no Ctrl+U intercept); `messages/codeblock_wrap_test.go` (the fork's
@@ -490,10 +725,25 @@ there and resolve them knowing what the fork wants:
   the compose box, pickers, paste preview and typing line at
   `columnBox`; `view_messages.go` sizes the channel compose box in
   `renderChannelMessagesPanel`, where upstream sets its width in
-  `renderMessagesRegion` before the preview check), and
-  `compose/model.go` (five lines: the `column` field, the text inset
-  and wrap width in `SetWidth` and `View`, the chip row and the cut
-  placeholder, from `compose/model_fork.go`); the theme roles in
+  `renderMessagesRegion` before the preview check; the draft preview
+  and an unfocused window's draft box and "can't post here" line in the
+  column, `view_thread.go` the thread's draft preview too, and each
+  records its box's columns), `reducer_mouse.go` (the popup, compose
+  region and middle-click checks require the box's columns, and the
+  split branch of `composerPopupRow` makes the pointer window-local for
+  them), `panellayout.go` (the `composeBoxes` member), the system
+  notice's wrap width, its rows' cut, its row width, its reactions'
+  column, the sixel avatar's column and the body's drawn rows
+  (`bodyRows`, counted after the label rows, where upstream adds
+  `lipgloss.Height(text)` before them) in `render_message.go`, the selected and mention rows' tint
+  (`inColumn`) in `wrap_rows.go`, and `compose/model.go` (the `column`
+  and `draftColumn` fields and `draftViewEntry`'s `column`, the text
+  inset and wrap width in `SetWidth`, `View` and `DraftView`, the chip
+  row, the cut placeholder and the box's width through
+  `textColumn.frame`, from `compose/model_fork.go`; upstream's
+  `TestDraftViewWrapsALongPlaceholder` in `compose/draft_view_test.go`
+  is ported to `TestDraftViewCutsALongPlaceholder`, as `View` cuts
+  the placeholder); the theme roles in
   `styles/styles.go` (`FocusedBorder` in `FocusBorderColor`,
   `MessageText` in `TextBody`, `PresenceOnline` and `Username` read
   their roles, `applyRoles` hooked into `Apply`), `messages/render.go`
@@ -517,7 +767,17 @@ there and resolve them knowing what the fork wants:
   `placeAvatarBeside` (`messages/model.go`; `placeGutter` draws the
   gutter now) and `renderBreadcrumb` (`thread/breadcrumb.go`;
   `renderThreadHeader` draws the header). Their upstream tests still
-  run against them.
+  run against them. Upstream's thread avatars are not drawn: the thread
+  gutter holds the time, so `SetShowAvatars` and `SetSixelAvatarFunc` on
+  the thread pane store their value and nothing reads it, and
+  `thread_avatars` (default on) does nothing. Upstream's `compact`
+  works inside the layout: no avatar (the gutter stays, blank), the
+  header joined to the body, no blank rows between messages; the time
+  stays in the thread gutter. Upstream's plain-text `- ` / `* ` bullets
+  are left out: the fork draws rich-text lists from its own heads. The
+  theme's `name` role falls back to upstream's `username` key, then to
+  primary (`applyRoles`, `roles_fork.go`), so a theme written for either
+  key colors names; `name` wins when both are set.
 - `internal/bubbles/entrylist/window.go` — a scroll that leaves only an
   entry's trailing spacer rows on screen moves the cursor past it
   (`followCursor` subtracts `Trail`). The fork's two-row spacers made
@@ -532,15 +792,92 @@ there and resolve them knowing what the fork wants:
   `TestPageUpPartialScrollMovesCursorByTheSameAmount` state upstream's
   rule and still pass, only because the n each one pages by reaches the
   end of the list; `page_fork_test.go` holds the fork's rule.
+- Small in-place changes older than this list, each self-explanatory
+  in its diff: `cmd/slk/save_theme.go`, `save_width.go`,
+  `save_version_ts.go`, `add_workspace_config.go`, `onboarding.go`
+  (a cross-process lock and atomic write around config.toml, and the
+  new workspace's slug chosen inside the lock); `internal/image/cache.go`
+  (atomic temp-file writes, stale temps swept, a file another slk
+  evicted dropped from the index); `internal/emoji/url.go` (the
+  `google-large` emoji set); `internal/slackurl/slackurl.go` (`&amp;` in
+  a permalink's query); `internal/ui/messages/datetoken.go` (the `{ago}`
+  token, unknown tokens fall back); `internal/ui/messages/blockkit/types.go`
+  (`FoldRows`, `RenderTextForWidth`, `RenderMutedText`, `Card`);
+  `internal/ui/messages/links.go` (`textAndBlockLinks`, a link's
+  `Context`); `cmd/slk/channelitem.go` (`IsMember: true`);
+  `cmd/slk/grid_dedupe.go` (`update_global_thread_state` applied by each
+  session for its own workspace); `internal/slack/upload.go`
+  (`checkAllShared`, `upload_fork.go`: a share Slack answers with fewer
+  files than sent fails); `Makefile` (go through `tools/go.sh`).
 - `go.mod` / `go.sum` — `github.com/slack-go/slack` bumped past upstream's
   pin to v0.29.0 for typed table cells (`TableRawTextCell` etc.; v0.23.0
   decoded every cell as rich_text and dropped raw_text content). On an
   upstream bump, keep whichever is newer.
 - `flake.nix` — `vendorHash` covers the fork's go.mod, not upstream's.
   Whenever go.mod changes (an upstream merge, a bump), the nix CI job
-  prints the new hash in its `got:` line; paste it in.
+  prints the new hash in its `got:` line; paste it in. It is stale
+  after the 2026-11-30 upstream merge until that job runs.
 - Docs (`README.md`, `wiki/*`, `docs/STATUS.md`, `docs/superpowers/*`) —
   fork features documented in place; markdown conflicts, resolve by hand.
+
+### Upstream files the fork deletes or leaves uncalled
+
+Each of these conflicts (modify/delete, or a hunk in dead code) whenever
+upstream touches it. Resolve by keeping the fork's side unless the
+reason below no longer holds.
+
+- **Upstream's App Home UI.** Deleted:
+  `internal/ui/app_home.go`, `app_home_test.go`, `reducer_app_home.go`,
+  `cmd/slk/app_home.go` and `app_home_test.go`; `internal/ui/apphome/model.go`
+  and `model_test.go` hold the fork's package instead. Both App Homes
+  define `apphome.Model`, so they cannot share the package. Uncalled:
+  `slackclient.GetAppHome` / `AppHome` / `parseAppHome`, `core.AppHome`,
+  `AppHomeAction`, `AppHomeConfirm`, `AppHomeService`,
+  `NewAppHomeService`, `AppHomeLoadedMsg`, `noopAppHomeService`. See
+  "App Home: the fork's".
+- **Upstream's modal event path.** `OnViewOpened` and `OnViewUpdated`
+  are out of `EventHandler` and their `rtm_handler.go` handlers deleted,
+  with `cmd/slk/rtm_view_opened_test.go` and the dispatcher tests
+  `TestDispatchViewOpened_*` and `TestDispatchViewUpdated_*` (except
+  `TestDispatchViewUpdated_NoInlineView`, ported). Compiled and never
+  reached: `slackclient.View`, `decodeView`, `parseViewOpened`,
+  `viewUpdatedEvent`, `GetView`, `convertAppView`, `core.AppView` /
+  `AppViewService` (still wired in `main.go`), and the `appview` dialog
+  with `ModeAppView`, `mode_app_view.go`, `reducer_app_view.go`,
+  `appViewOverlay` and its click target: nothing sends
+  `AppViewOpenedMsg`, so upstream's read-only display of a modal the
+  user did not ask for, and its text select and copy, never run. The
+  fork's single `OnView` path feeds the app-shortcut form and the App
+  Home instead.
+- **Upstream's `userNameStore`.** `cmd/slk/usernames.go`,
+  `usernames_test.go`, `usernames_handoff_test.go`,
+  `usernames_race_test.go`; `*usernames.Store` replaces it (first entry
+  above), and `channelNameStore` carries the channel-name half.
+  `MentionedNames` and `TestUserResolver_RecordsNamesInStore` go with it
+  (the `bots.info` case is ported as
+  `TestUserResolver_BotsInfoPerWebhookSender`).
+- **The thread-subscription sweep.** `cmd/slk/rail_threads_cache.go`,
+  `internal/cache/threads.go` and their tests,
+  `cache.ListActiveThreadSubscriptions` and
+  `ReconcileThreadSubscriptions`, and two tests removed from
+  `cmd/slk/thread_subscriptions_test.go`
+  (`TestOrgFallbackThreadLister_NoOrgSessionYet`,
+  `TestEnsureThreadSubscriptions_RecoveredSyncKeepsTheBurn`), which test
+  only the sweep's sync gate. Its Grid routing lives on in
+  `threads_grid_fork.go`. `(*cache.DB).IsThreadSubscribed` stays,
+  uncalled. See "Threads load on demand".
+- **Kept unmodified and uncalled**, so upstream's edits merge cleanly
+  (lint's `unused` check is silenced with a `//nolint:unused` line on
+  `viewUpdatedEvent` in `internal/slack/view.go`, `noopAppHomeService`
+  in `internal/ui/service_defaults.go`, and `openLinkAt` /
+  `downloadFileAt`):
+  `openLinkAt` and `downloadFileAt` (`reducer_mouse.go`, superseded by
+  the release-time open); `mentionBumpedOnce` (`notify_once.go`) and
+  `IncrementChannelMentionCount`, covered by `CountChannelMention`;
+  `placeAvatarBeside` and `renderBreadcrumb` (the reading layout);
+  `linkpicker.View()`; `jumpToThreadParent` and the next-mention arm,
+  whose bindings have no key (see "Key collisions kept on the fork's
+  side").
 
 ## Many slks, one cache
 
@@ -761,6 +1098,25 @@ dropping `thread_subscriptions` and taking every cursor from the root's
 `last_read`, which would also change `OnThreadMarked` and
 `markThreadRead`.
 
+**`on_thread_reply` without the sweep.** Upstream decides whether a
+reply is in a followed thread from that table, which its sweep fills.
+Here the table holds only the threads Slack told this session about,
+and a reply event carries no subscription field. So
+`inFollowedThread` (`cmd/slk/followed_threads_fork.go`) asks, in order:
+the table's row (`ThreadSubscriptionState`, which tells no row from an
+unfollowed one), the session's earlier answer for the thread, then one
+`conversations.replies` call for the root (limit 2), whose `subscribed`
+flag answers and is kept for the session; a followed thread's cursor
+goes into the table, as every replies root's does. `shouldNotify` asks
+only when the option is on and the answer alone decides, after the
+other triggers, the user's own message, DND, mute and the channel on
+screen, so a session pays at most one lookup per thread it might
+notify about. The lookup runs on the event goroutine with a 10s
+timeout; a failed one is logged and not remembered. Rejected:
+upstream's sweep (above), and leaving the option blind to threads the
+table lacks, which never notified for a followed thread slk had not
+heard about since it started.
+
 The same change, cut from `upstream/main`, is on
 `threads/on-demand-upstream` and not yet offered (see "Changes offered
 upstream").
@@ -779,9 +1135,11 @@ each entry with a pane rebuilt from scratch:
   case there.
 - `messages/widthcache_fork_test.go`: the restored width, and after each
   kind of list change, a pane that never opened a thread.
-- `messages/lazyselected_fork_test.go`: lazily built selected rows
-  against `WrapRows`.
+- `messages/lazyselected_fork_test.go`: selected rows built on demand
+  against the selected variant.
 - `thread/viewmemo_fork_test.go` and `messages/focus_fork_test.go`.
+- `messages/wrap_rows_oracle_test.go`: the direct row fill against
+  lipgloss.
 
 The pieces:
 
@@ -789,8 +1147,12 @@ The pieces:
   resolving, a status change, a mark from another client or slk, a
   reaction-nav key, a reload, an older page and a sent message's ts (and
   in the thread a new reply, an edit or a reaction) render only the
-  entries they change. Width, theme, emoji, channel names and user
-  groups still drop the whole cache.
+  entries they change. Width, theme, the emoji context and user groups
+  still drop the whole cache. Since the 2026-11-30 merge the channel pane runs on upstream's own
+  per-entry rebuild (`markStale`, `stale.go`, from upstream's aba31989),
+  which also marks only the rows a channel name or an arriving emoji
+  image changes, with the fork's calls added where upstream still drops
+  the cache.
 - **Two widths** (`widthcache_fork.go`). The channel pane keeps the
   cache of the width it was drawn at before, so opening and closing a
   thread restores rows instead of rendering them again. **Any change to
@@ -798,15 +1160,18 @@ The pieces:
   position and cursor over entry for entry, so its entries must be the
   messages on screen, one for one. A version that kept it across a list
   change moved the cursor to the wrong message.
-- **Lazy selected rows** (`lazyselected_fork.go`). A build renders no
-  selected variant; the cursor's entry builds its own when first drawn.
+- **Lazy selected rows.** A build renders no selected variant; the
+  cursor's entry builds its own when first drawn. Upstream now does this
+  itself (`WrappedRows.SelSrc`), and the fork's `lazyselected_fork.go`
+  is gone; its test holds upstream's.
 - **Thread parent memo** (`viewmemo_fork.go`). The parent's entry and the
   list are kept until the cache, the width, the cursor on the parent,
   the focus, a text selection, the unread boundary or the day changes.
-- **Focus recorded per row** (`focus_fork.go`). Each channel entry
-  records the focus its selected rows were built with and renders again
-  the first time it is drawn selected under the other focus. The thread
-  pane rebuilds its replies when the focus changes.
+- **Focus recorded per row.** A channel entry drawn selected under the
+  other focus renders again. Upstream's `SelectedLines` memo, keyed on
+  the focus, now does it, and the fork's `focus_fork.go` is gone; its
+  test holds upstream's. The thread pane rebuilds its replies when the
+  focus changes.
 
 Why: before, each of these events re-rendered the whole pane. Median of
 6, 200 messages in a 477×130 window, one View per event:
@@ -823,6 +1188,9 @@ Why: before, each of these events re-rendered the whole pane. Median of
 | Idle thread frame, 200 replies | 300µs | 17µs |
 
 A name change by the author of every message still renders them all.
+The numbers were measured with the fork's own lazy rows, focus records
+and row fill, before upstream's replaced them; they were not measured
+again after the merge.
 
 ## Images keep no decoded raster
 
@@ -982,8 +1350,8 @@ Rejected:
   changed, for a handler that runs after the draw. It costs an extra
   `Update` and `View` after every key press even with no plan loaded.
 
-Hooks in upstream files: in `app.go`, `listenPlanSpin()` in both returns
-of `Init`, `reducePlanSpin` in the reducer chain, and
+Hooks in upstream files: in `app.go`, `listenPlanSpin()` appended to
+`Init`'s commands, `reducePlanSpin` in the reducer chain, and
 `a.planSpin.beginFrame()` and `a.signalPlanSpin()` in `View`; one
 `a.planSpin.drew(...)` line each in `renderMessagesTop`
 (`view_messages.go`), `renderThreadTop` (`view_thread.go`) and
@@ -992,10 +1360,15 @@ of `Init`, `reducePlanSpin` in the reducer chain, and
 `renderMessageEntry`, and `planSpin.BeginDraw()` and
 `turnPlanMarks(frame)` in `viewInternal`; in `thread/model.go`,
 `Model.planSpin`, `BeginDraw()` and `turnPlanMarks(frame)` in both draw
-paths; in `render_message.go`, `RenderedMessage.PlanSpinRows` and its
+paths. Both panes turn the marks after upstream's `PlaceSixel` has
+grafted its fallback rows, and a tick never sets `forceSixelRepaint`, so
+a turn publishes a sixel frame with the same placements and no forced
+repaint. In `render_message.go`, `RenderedMessage.PlanSpinRows` and its
 offset line (`OffsetAttachmentFoldRows` is now `OffsetBlockRows`, since it
 offsets both kinds of row); in `blockkit/types.go`,
-`RenderResult.SpinRows`.
+`RenderResult.SpinRows`. Upstream's `TestInitDeclaresGraphemeWidths`
+drains `Init`'s commands in the test goroutine, where the listener would
+wait for a draw for ever: one line gives it the signal first.
 
 ## Caches that must stay
 
@@ -1178,8 +1551,15 @@ Both content panes lay messages out for reading, in every theme:
   background on either side, the column taking an odd cell. A margin
   under `minColumnMargin` (4) is 0: a column a few cells off the edge
   reads as misplaced, not centred. Everything a message draws moves
-  with it: the bar, the gutter, the body, reactions, cards, images,
-  the new-messages and replies lines, the thread's parent.
+  with it: the bar, the gutter, the body, reactions, cards, images and
+  the sixel avatar, Block Kit buttons, the new-messages and replies
+  lines, the thread's parent. A system notice (a join, a huddle) is
+  centred in the column, as the day divider is; in a pane with a
+  margin its text wraps two cells narrower than upstream's and its
+  rows stop three cells short of the column's edge
+  (`noticeWrapWidth`, `noticeInColumn`), so a selected notice is
+  tinted across the column and no further, where `tintCells` would
+  read the notice's padding as a code block and widen the tint.
   "-- more below --", "Loading older messages...", "No messages yet",
   "Loading messages..." and "No replies yet" start on the text column
   (`TextInset`), in a pane with a margin and in one without.
@@ -1189,7 +1569,10 @@ Both content panes lay messages out for reading, in every theme:
     one rectangle, every row tinted to three cells past the block's
     right edge, the three the column keeps right of its text, which
     leaves the pane's last column to the scrollbar (`tintCells`). The
-    thread's parent is tinted the same way. A drag highlight stops at
+    highlight of a message that mentions the user covers the same
+    cells (`inColumn` draws both, from `SelectedVariant` and
+    `WrapRows`), and the thread's parent is tinted the same way
+    (`SelectedVariant`, `MentionVariant`). A drag highlight stops at
     the column's right edge too, or at the end of a wider code row
     (`columnPlain`).
   - **The pane's header rows and its scrollbar stay at the pane's
@@ -1204,10 +1587,23 @@ Both content panes lay messages out for reading, in every theme:
     for the inset draws the box as upstream does. In a pane with no
     margin the column is the pane, so the box spans it. The pickers,
     the paste preview, the typing line and the thread's status line
-    span the column (`columnBox`).
+    span the column (`columnBox`). Upstream's draft preview is drawn
+    for the pane's width, so it wraps where the sent message will, a
+    code line included, and moved into the column: its title rule
+    spans the column, its body moves the margin right as the sent
+    message does (`columnDraftPreview`). A click, a middle click or a
+    wheel notch in the margin beside the box, its popup or the rows
+    around it does nothing (`composeBoxes` in `panellayout_fork.go`);
+    with no margin the box spans the pane and nothing changes. The
+    disabled box an unfocused split window draws its draft in
+    (`compose.DraftView`, its "can't post here" line too) sits in that
+    window's column the same way (`columnDraftView`,
+    `columnBlockedPane`), so the box does not move when the window
+    takes focus.
   - **Every pane centres on its own.** The margin is computed from the
     width each pane is drawn at: a window split, the thread beside the
-    channel, the thread in full view. With no margin a pane does not
+    channel, the thread zoomed (`t`), a pane in upstream's full screen
+    (`f`), in compact mode too. With no margin a pane does not
     centre, but the rules that do not need a margin hold at every
     width: the compose box, the code wrap, the parent's tint.
   - **Every pane builds its entries for its whole width with the margin
@@ -1216,13 +1612,20 @@ Both content panes lay messages out for reading, in every theme:
     `ColOffset` counts it), so each click and drag test still takes
     pane columns, and the caches, which key on the pane width, need
     nothing new.
+  - **Only message panes centre.** The Drafts and Activity views and
+    an app's Home tab draw lists and Block Kit of their own, at the
+    pane's width.
 - **A gutter** of 6 columns left of the text (`GutterCols`): the avatar
   in the channel pane (blank with `show_avatars = false`), the time
   right-aligned in the thread pane, which has no avatars. Row offsets
-  (fold rows, hits, sixel rows) count the rows `fillRows` really draws,
-  so a header or body row too wide beside the gutter counts as the rows
-  it wraps to (`headerRows` / `bodyRows` / `drawnRows`); their fast path
-  relies on every gutter being 6 columns.
+  (fold rows, spin rows, hits, sixel rows) count the rows `fillLines`
+  really draws, at the fill width (the pane less its border and the
+  reading column's margin): upstream's `RenderMessage` already wraps
+  the header to fit beside the gutter (`headerBudget`), so `headerRows`
+  counts its rows, and a body row too wide beside the gutter (the text
+  width's 20-cell floor in a pane under 27 cells) counts as the rows it
+  wraps to (`bodyRows` / `drawnRows`, counted once the label rows above
+  it are known); the fast path relies on every gutter being 6 columns.
 - **Grouping as Slack groups.** A message from the same author (user ID
   and display name, so a bot posting under two task names is two
   speakers) on the same day, under 5 minutes after the one above, with
@@ -1458,6 +1861,147 @@ Rejected:
   word is yours" as an open ask**: every wording that did also counted
   #2744's question that states its own default (open 9 of 10 at low).
 
+## An edit keeps a mid-word style
+
+The Slack app can style part of a word ("un**believ**able"), but
+upstream's converter, like Slack's own mrkdwn, opens a style only at
+the start of the text or after a character that is not part of a word,
+and closes one only before such a character. So editing a message that
+holds one (`E`) and saving it unchanged sent the markers back as text:
+`un*believ*able`.
+
+The edit box's seed (`messages.EditBoxSource`, through
+`blockkit.MarkStyleEdges`) writes an invisible character, `StyleEdge`,
+between a style marker and a word character it touches:
+"un<edge>*believ*<edge>able". The lexer reads `StyleEdge` as
+punctuation, so the marker beside it opens or closes, and `Convert`
+drops every `StyleEdge` from the block it built, so none reaches Slack.
+Only the edit box gets them; drawing, copying and new messages do not.
+The draft's `$EDITOR` round trip strips them on the way out and puts
+back each one whose neighbours came back side by side
+(`RestoreStyleEdges`).
+
+The character is U+FEFF (zero width no-break space). Before the merge
+the fork kept bold, strike and code mid-word across an edit, through its
+CommonMark seed (`un**believ**able`), and lost italic (goldmark's `_`
+needs a word boundary), measured on the pre-merge tree; so this restores
+three styles and adds the fourth.
+
+Rejected:
+
+- **U+200B (zero width space).** People type it on purpose, inside a
+  name or a link, to keep it from pinging or unfurling, so the
+  converter must leave it alone, as upstream does. Dropping it only next
+  to a marker was tried: a U+200B left behind after the user deleted a
+  marker then reached Slack, and a typed `x <U+200B>*b*` turned bold.
+- **U+2063 (invisible separator) and U+2060 (word joiner).**
+  go-runewidth v0.0.24 counts each as one cell, and the bubbles v2.1.0
+  textarea uses it for the cursor line and for wrapping, so the up arrow
+  lands one cell left for each edge on the line: measured at column 12
+  instead of 14 (`internal/ui/compose/style_edge_cursor_fork_test.go`).
+  U+FEFF and U+200B are zero width on every path.
+- **Accepting the loss**, as upstream does: an edit would silently
+  rewrite what the author wrote.
+
+Limits: typing between an edge and its marker, or deleting one marker of
+a pair, sends the markers as typed; a style typed mid-word by hand
+follows Slack's rule; a terminal selection of the edit box copies the
+edges. Not yet checked live: that no terminal draws U+FEFF in the edit
+box as a visible glyph.
+
+## Drawn text and sent text
+
+A rich_text block becomes mrkdwn on two paths, and they use two
+functions:
+
+- **Drawing** goes through `blockkit.RichTextToDrawnMrkdwn`
+  (`richtext_draw_fork.go`). It writes what the fork's renderer needs:
+  a zero-width space where a style starts or ends inside a word, so the
+  emphasis scanner can pair "*un*" in "unbelievable"; a guard before a
+  marker inside a styled run; Slack's nested list heads (•, ◦, ▪ and
+  1., a., i.); lists inside quotes; neighbouring sections on their own
+  rows.
+- **Sending** goes through upstream's `blockkit.RichTextToMrkdwn`,
+  unchanged. Upstream now sends its output as the message's fallback
+  `text` (`postMessage`, `sendWithChips`), which Slack shows in
+  notifications, search and clients that ignore blocks. The sent
+  placeholder (`selfsent_blocks_fork.go`) uses it too, so it matches
+  what went out.
+
+Why: before the merge the fork changed `RichTextToMrkdwn` itself for
+drawing, and slk sent the text `mrkdwn.Convert` returned. Once upstream sent
+that function's output, the zero-width spaces and the ◦ / ▪ heads would
+have reached other people's notifications and search.
+`TestRichTextToMrkdwn_SentTextHasNoDrawingMarks` pins the send side.
+
+Rejected:
+
+- **Keeping the drawing in `RichTextToMrkdwn` and stripping the marks
+  before sending.** Every send path (`client.go`, `link_chips.go`,
+  drafts) would need the strip, in upstream files, and one missed path
+  leaks the marks.
+- **A separate send function.** It would replace upstream's call in each
+  send path, the same hooks for no gain; the draw callers were fewer and
+  mostly in fork files already.
+
+## Key collisions kept on the fork's side
+
+Upstream bound keys the fork already used. Each collision keeps the
+fork's key, upstream's code stays in place, and no new key was made up
+for it:
+
+- **`z`** folds the selected message's cards and plan (fork). Upstream's
+  `z`, "next channel with mentions", has no key: `NextMention` is an
+  empty binding and its arm in `handleNormalMode` sits below the fold's.
+  Upstream's `Z` (previous channel with mentions) works. The fold takes
+  `z` only with a message pane focused, so the sidebar could give it to
+  the jump; not built.
+- **`p`** opens the conversation's pins (fork; `B` bookmarks). Upstream's
+  `p`, "go to the open thread's message in its channel", has no key
+  (`JumpToParent` is empty, `jumpToThreadParent` stays); its `''`
+  back-jump works.
+- **`t`** zooms the thread (fork). Upstream's `t` switched an app DM
+  between Home and Messages and went with upstream's App Home; the
+  fork's App Home uses `m`. Upstream's `f` full screen stays beside `t`.
+- **`ctrl+x`** opens $EDITOR (fork), in insert mode for the draft and
+  now in normal mode for upstream's "show the selected message";
+  upstream's Ctrl+E does nothing in normal mode.
+
+Why: these keys are in daily use in the fork, and its docs and help
+overlay already name them. Rejected for now: retiring `t` for upstream's
+`f` (they differ: `t` keeps the sidebar and works at any width), and
+moving the fork's keys to free upstream's, which changes keys people
+already press.
+
+## App Home: the fork's
+
+Upstream and the fork each built an app DM's Home tab, and both define
+`apphome.Model` in `internal/ui/apphome`, so one had to go. The merge
+kept the fork's and deleted upstream's UI side (listed under "Upstream
+files the fork deletes or leaves uncalled").
+
+The fork's: `m` switches Home and Messages, `j` / `k` move between the
+parts that can be pressed, `Enter` presses (after the button's confirm
+box), static selects open their options, `o` / `O` press and open the
+link the app's redraw adds, a form the app opens is filled and
+submitted through the app-shortcut form (`views.submit`), a modal that
+arrives after its run was given up on is closed with `views.close`, and
+one nothing asked for gets a toast saying slk can't show it. Upstream's has what the
+fork's lacks: `b` lists the Home's buttons and a click presses any of
+them, a press shows progress dots and refetches the Home 1.5s later
+(the fork waits for `view_updated` and says the app did not answer
+after 10s), and an Enterprise Grid member workspace fetches its Home
+through the org session, where the fork's uses the workspace's own
+client.
+
+Why the fork's: it fills and submits forms, as Slack does, and keeping
+it changes nothing for the fork's users. Alternatives not taken:
+upstream's App Home as the base with the fork's extras ported onto it;
+or upstream's files kept verbatim and the fork's package moved to a
+fork-only name, both reachable. Either would also bring upstream's
+read-only display of a modal no one asked for, its button clicks and
+its Grid routing, which the fork's lacks today.
+
 ## Changes offered upstream
 
 Upstream-file changes the fork carries ahead of upstream, each also on
@@ -1479,19 +2023,26 @@ upstream's and drop the fork's.
   `SetUserNames` where upstream's passes a map.
 - `internal/ui/view_sidebar.go`, `panelcache.go` — the bordered sidebar
   is kept when a read-state refresh leaves every row as it was (branch
-  `perf-sidebar-border`).
+  `perf-sidebar-border`). Since upstream's sidebar filter (#568) the
+  check compares the list at its shorter height plus the filter line,
+  or a keystroke that leaves the matches the same would keep the old
+  query on screen (`TestSidebarFilterLineFollowsTheQueryWhenMatchesStay`),
+  and the layout key `sbLayoutKey` carries the border width, which
+  upstream's `:compact` changes without touching a row
+  (`TestCompactToggleRedrawsTheSidebarAtItsNewBorderWidth`). The branch
+  has neither yet.
 - `internal/ui/view_helpers.go` — `joinPanelsHorizontal`,
   `stackContentStatus` and `borderedPaneCore` size their builders up
   front (branch `perf-frame-grow`).
-- `internal/ui/messages/model.go` — a reaction, edit, reply count, new or
-  deleted message, or emoji image landing re-renders only the entries it
-  changes (`markEntryStale`, `relayout`), where upstream renders the whole
-  channel again (branch `perf-messages-partial-rebuild`). The fork's
-  `freshenCache` and `CodeBlockAt` bring a pending relayout up to date
-  before they read the entries.
-- `internal/ui/messages/wrap_rows.go` — a message's rows are assembled
-  directly instead of through four lipgloss renders, byte for byte the
-  same (`fillRows`, `wrapRowBreak`; branch `perf-messages-wrap-rows`).
+
+Landed upstream in its own form, so the fork's version was dropped in the
+2026-11-30 merge: per-entry rebuilds in the channel pane (branch
+`perf-messages-partial-rebuild`; upstream's `markStale` and `stale.go`,
+aba31989, with the fork's remaining calls listed under "Where the fork
+intentionally diverges in place") and the direct row fill (branch
+`perf-messages-wrap-rows`; upstream's `fillLines` and `carryPen`, with the
+fork's `lipglossFill` fallback for what they don't reproduce).
+
 - `cmd/slk/thread_subscriptions.go`, `rail_unread.go`, `connect.go`,
   `reconnect_sync.go`, `internal/slack/client.go`, `events.go`,
   `internal/ui/reducer_threads.go`, `threadsview/model.go` and their

@@ -18,8 +18,9 @@ import (
 )
 
 // WorkspaceCachedMsg is the provisional, cache-only twin of
-// WorkspaceReadyMsg. LastChannelID must be the same value the real
-// path will carry (restoredChannelFor over the same db state), so the
+// WorkspaceReadyMsg. LastChannelID must be the channel the real path
+// will open (cmd/slk's bootChannelFor over the same db state: the pane's
+// channel, else default_channel, else the last visit), so the
 // provisional selection and the restored one cannot disagree.
 type WorkspaceCachedMsg struct {
 	TeamID        string

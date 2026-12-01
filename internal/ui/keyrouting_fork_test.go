@@ -100,7 +100,15 @@ func TestKeyRouting_SidebarJKMovesSelection(t *testing.T) {
 			sidebar.ChannelItem{ID: "C1", Name: "general", Type: "channel"},
 			sidebar.ChannelItem{ID: "C2", Name: "ops", Type: "channel"},
 		),
-		withApp(func(a *App) { a.sidebar.SelectByID("C1") }),
+		withApp(func(a *App) {
+			// Upstream (08752002) starts the config-mode Channels section
+			// collapsed, which hides C2; expand it as
+			// [sections."Channels"] collapsed = false does, so j and k
+			// have a row to move to.
+			expanded := false
+			a.sidebar.SetSectionDefaults(map[string]sidebar.SectionDefault{"Channels": {Collapsed: &expanded}})
+			a.sidebar.SelectByID("C1")
+		}),
 	)
 	pressKeys(a, keyRune('j'))
 	if got := a.sidebar.SelectedID(); got != "C2" {

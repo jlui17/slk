@@ -19,10 +19,12 @@ type KeyMap struct {
 	Tab                 key.Binding
 	ShiftTab            key.Binding
 	ToggleSidebar       key.Binding
+	ToggleWorkspaceRail key.Binding
 	SidebarGrow         key.Binding
 	SidebarShrink       key.Binding
 	ToggleThread        key.Binding
 	ZoomThread          key.Binding
+	ToggleFullscreen    key.Binding
 	FuzzyFinder         key.Binding
 	FuzzyFinderAlt      key.Binding
 	Top                 key.Binding
@@ -44,18 +46,24 @@ type KeyMap struct {
 	CopyFromMessage     key.Binding
 	ForwardMessage      key.Binding
 	OpenPreview         key.Binding
+	LoadImages          key.Binding
 	OpenLink            key.Binding
 	OpenLinkTab         key.Binding
 	OpenLinkPane        key.Binding
+	OpenSlackLink       key.Binding
 	DownloadFile        key.Binding
 	MarkUnread          key.Binding
 	MarkSet             key.Binding
 	JumpMark            key.Binding
+	JumpToParent        key.Binding
 	MarkBackJump        key.Binding
 	MarksList           key.Binding
 	MarksDelete         key.Binding
+	DraftsList          key.Binding
 	NextUnread          key.Binding
 	PrevUnread          key.Binding
+	NextMention         key.Binding
+	PrevMention         key.Binding
 	ActivityView        key.Binding
 	ActivityUnread      key.Binding
 	WorkspaceFinder     key.Binding
@@ -64,6 +72,7 @@ type KeyMap struct {
 	ThemeSwitcherGlobal key.Binding
 	ThemeNext           key.Binding
 	ThemePrev           key.Binding // alt+Y: tmux extended-keys; alt+shift+Y: xterm modifyOtherKeys
+	Compact             key.Binding
 	PresenceMenu        key.Binding
 	ToggleSection       key.Binding
 	NavBack             key.Binding
@@ -77,6 +86,8 @@ type KeyMap struct {
 	ListReactions       key.Binding
 	UserProfile         key.Binding
 	Huddle              key.Binding
+	Suppress            key.Binding
+	Suppressed          key.Binding
 	WindowPrefix        key.Binding
 	WinSplit            key.Binding
 	WinVSplit           key.Binding
@@ -86,6 +97,7 @@ type KeyMap struct {
 	WinOnly             key.Binding
 	ToggleBroadcast     key.Binding
 	OpenInEditor        key.Binding
+	DraftPreview        key.Binding
 
 	ToggleAttachmentFold key.Binding // fork: attachment_fold.go
 	MessageActions       key.Binding // fork: appshortcuts.go
@@ -106,7 +118,7 @@ func DefaultKeyMap() KeyMap {
 		Escape:          key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back")),
 		InsertMode:      key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "insert mode")),
 		CommandMode:     key.NewBinding(key.WithKeys(":"), key.WithHelp(":", "command mode")),
-		SearchMode:      key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
+		SearchMode:      key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search channel (filter list in sidebar)")),
 		SearchNext:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "next match")),
 		SearchPrev:      key.NewBinding(key.WithKeys("N"), key.WithHelp("N", "prev match")),
 		WorkspaceSearch: key.NewBinding(key.WithKeys("ctrl+f"), key.WithHelp("ctrl+f", "search workspace")),
@@ -138,13 +150,16 @@ func DefaultKeyMap() KeyMap {
 		CopyFromMessage: key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "copy code block or link in message")),
 		ForwardMessage:  key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "forward message")),
 		OpenPreview:     key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "open image preview")),
+		LoadImages:      key.NewBinding(key.WithKeys("I"), key.WithHelp("I", "load images the image_loading policy held back")),
 		OpenLink:        key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open link in message")),
 		OpenLinkTab:     key.NewBinding(key.WithKeys("O"), key.WithHelp("O", "open link in new herdr tab (inside herdr)")),
 		OpenLinkPane:    key.NewBinding(key.WithKeys("alt+o"), key.WithHelp("alt+o", "open link in herdr pane to the right (inside herdr)")),
+		OpenSlackLink:   key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "open a pasted Slack message link")),
 		DownloadFile:    key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "download file in message")),
 		MarkUnread:      key.NewBinding(key.WithKeys("U"), key.WithHelp("U", "mark unread")),
-		MarkSet:         key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "set mark")),
+		MarkSet:         key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "set mark (sidebar: conversation)")),
 		JumpMark:        key.NewBinding(key.WithKeys("'", "`"), key.WithHelp("'/`", "jump to mark")),
+		JumpToParent:    key.NewBinding(), // fork: p is Pins; upstream's p ("go to the open thread's message in its channel") waits for a key
 		// Keyless help-only entries (same trick as WorkspaceFinder
 		// below). The back-jump is the doubled apostrophe consumed
 		// inside the ' chord, and the two commands are dispatched from
@@ -153,8 +168,11 @@ func DefaultKeyMap() KeyMap {
 		MarkBackJump:   key.NewBinding(key.WithHelp("''", "back-jump to where you jumped from")),
 		MarksList:      key.NewBinding(key.WithHelp(":marks", "list marks")),
 		MarksDelete:    key.NewBinding(key.WithHelp(":delmarks", "delete marks by letter")),
+		DraftsList:     key.NewBinding(key.WithHelp(":drafts", "list Slack drafts")),
 		NextUnread:     key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "next unread channel")),
 		PrevUnread:     key.NewBinding(key.WithKeys("A"), key.WithHelp("A", "prev unread channel")),
+		NextMention:    key.NewBinding(), // fork: z is ToggleAttachmentFold; upstream's z ("next channel with mentions") waits for a key
+		PrevMention:    key.NewBinding(key.WithKeys("Z"), key.WithHelp("Z", "prev channel with mentions")),
 		ActivityView:   key.NewBinding(key.WithKeys("ctrl+a"), key.WithHelp("ctrl+a / :activity", "open activity")),
 		ActivityUnread: key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "Activity: toggle unread-only")),
 		// Keyless: ctrl+w is reserved as the window-command prefix
@@ -167,7 +185,9 @@ func DefaultKeyMap() KeyMap {
 		ThemeSwitcherGlobal: key.NewBinding(key.WithKeys("ctrl+shift+y"), key.WithHelp("ctrl+shift+y", "set default theme")),
 		ThemeNext:           key.NewBinding(key.WithKeys("alt+y"), key.WithHelp("alt+y", "next theme (per workspace)")),
 		ThemePrev:           key.NewBinding(key.WithKeys("alt+shift+y", "alt+Y", "alt+shift+Y"), key.WithHelp("alt+shift+y", "prev theme (per workspace)")),
+		Compact:             key.NewBinding(key.WithHelp(":compact", "Toggle compact (IRC-like) style")),
 		PresenceMenu:        key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "set status")),
+		ToggleWorkspaceRail: key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "toggle workspace rail")),
 		ToggleSection:       key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "toggle section")),
 		NavBack:             key.NewBinding(key.WithKeys("ctrl+h"), key.WithHelp("ctrl+h", "navigate back")),
 		// ctrl+k was the original forward key. It stays bound for
@@ -185,6 +205,9 @@ func DefaultKeyMap() KeyMap {
 		ListReactions:  key.NewBinding(key.WithKeys("L"), key.WithHelp("L", "list reactions")),
 		UserProfile:    key.NewBinding(key.WithKeys("K"), key.WithHelp("K", "show author's profile")),
 		Huddle:         key.NewBinding(key.WithKeys("H"), key.WithHelp("H / :huddle", "copy huddle link")),
+		// Keyless, like MarksList: dispatched from the command registry.
+		Suppress:   key.NewBinding(key.WithHelp(":suppress", "hide this author's messages")),
+		Suppressed: key.NewBinding(key.WithHelp(":suppressed", "list hidden authors")),
 		// Window commands (design §4). WindowPrefix is the only real
 		// binding; the Win* entries are keyless help-only bindings
 		// (same trick as WorkspaceFinder above) — actual dispatch of
@@ -202,7 +225,14 @@ func DefaultKeyMap() KeyMap {
 		ToggleBroadcast: key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o / alt+enter", "also send reply to channel")),
 		// fork: upstream binds ctrl+e, but kitty sends ctrl+e for cmd+right,
 		// so ctrl+e must reach the textarea's LineEnd.
-		OpenInEditor: key.NewBinding(key.WithKeys("ctrl+x"), key.WithHelp("ctrl+x", "edit message in $EDITOR")),
+		OpenInEditor: key.NewBinding(key.WithKeys("ctrl+x"), key.WithHelp("ctrl+x", "edit or show message in $EDITOR")),
+		// Insert mode, either compose box: shows or hides the draft
+		// preview above the box being typed in. Sending or leaving
+		// insert mode closes it.
+		DraftPreview: key.NewBinding(key.WithKeys("ctrl+r"), key.WithHelp("ctrl+r", "show / hide the draft preview")),
+		// Normal mode: the focused pane (sidebar, channel or thread)
+		// fills the terminal; f again returns to the panes.
+		ToggleFullscreen: key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "toggle fullscreen for focused pane")),
 		// fork: attachment_fold.go
 		ToggleAttachmentFold: key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "expand or collapse long cards and plans")),
 		// fork: appshortcuts.go

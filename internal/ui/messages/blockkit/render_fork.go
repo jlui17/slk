@@ -18,7 +18,7 @@ import (
 func MessageBodyBlock(blocks []Block) (i int, mrkdwn string) {
 	for i, b := range blocks {
 		if rt, ok := b.(RichTextBlock); ok {
-			if mrkdwn := RichTextToMrkdwn(rt); mrkdwn != "" {
+			if mrkdwn := RichTextToDrawnMrkdwn(rt); mrkdwn != "" {
 				return i, mrkdwn
 			}
 		}
@@ -36,7 +36,7 @@ func RenderMessageBlocks(blocks []Block, ctx Context, width int) RenderResult {
 }
 
 func appendRichText(out *RenderResult, rt RichTextBlock, ctx Context, width int) {
-	mrkdwn := RichTextToMrkdwn(rt)
+	mrkdwn := RichTextToDrawnMrkdwn(rt)
 	if mrkdwn == "" {
 		return
 	}
@@ -186,5 +186,5 @@ func unsupportedStyle() lipgloss.Style {
 // accessory or actions element of kind, for a host that styles it
 // itself (an App Home's focus and button styles).
 func ControlText(kind, label string) string {
-	return ansi.Strip(renderControlLabel(kind, label))
+	return ansi.Strip(renderControlLabel(kind, label, nil))
 }

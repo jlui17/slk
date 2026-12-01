@@ -33,7 +33,7 @@ func TestPaneStateWriterLastWriteWins(t *testing.T) {
 	}
 }
 
-func TestRestoredChannelFor(t *testing.T) {
+func TestBootChannelForWithoutDefaultChannel(t *testing.T) {
 	visits := map[string]int64{"CVISIT": 10}
 	pane := &cache.PaneState{WorkspaceID: "T1", ChannelID: "CPANE"}
 
@@ -49,7 +49,7 @@ func TestRestoredChannelFor(t *testing.T) {
 		{"pane row without channel", &cache.PaneState{WorkspaceID: "T1"}, "T1", "CVISIT"},
 	}
 	for _, tc := range cases {
-		if got := restoredChannelFor(tc.pane, tc.teamID, visits); got != tc.want {
+		if got := bootChannelFor(tc.pane, nil, tc.teamID, "", visits); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}

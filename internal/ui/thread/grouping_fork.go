@@ -8,11 +8,12 @@ import "github.com/gammons/slk/internal/ui/messages"
 // neighbours now give another answer.
 
 // threadOptions are how the thread pane renders a message: the time in
-// the margin (no avatars), no "(edited)", no broadcast label, no reply
-// affordance and no sixel rows (plan decision P3). Image hits are
-// recorded so a click opens the preview, as in the channel pane.
+// the margin (no avatars), no "(edited)", no broadcast label and no
+// reply affordance. Image hits are recorded so a click opens the
+// preview, and sixel rows so View paints sixel images, as in the
+// channel pane.
 func threadOptions(isSelected bool) messages.RenderOptions {
-	return messages.RenderOptions{IsSelected: isSelected, ImageHits: true, TimeMargin: true}
+	return messages.RenderOptions{IsSelected: isSelected, ImageHits: true, SixelRows: true, TimeMargin: true}
 }
 
 // continues reports whether reply i is drawn as a continuation of
@@ -52,7 +53,7 @@ func (m *Model) regroupReplies(width int) {
 			continue
 		}
 		if wrap == nil {
-			w := messages.NewWrapStyles(m.marks.builtFocused)
+			w := messages.NewWrapStyles(m.marks.builtFocused, m.compact)
 			wrap = &w
 		}
 		m.replyEntries[i], m.cache[i] = m.renderReplyEntry(i, m.replies[i], width, *wrap)

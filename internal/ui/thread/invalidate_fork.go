@@ -87,7 +87,7 @@ func (m *Model) invalidateNav() {
 // the messages they wrote render again.
 func (m *Model) invalidateAuthorsOf(userID string) {
 	m.userNamesV++
-	if m.parent.UserID == userID {
+	if m.parentDrawnBy(userID) {
 		m.markStale(m.parent.TS)
 	}
 	for i := range m.replies {
@@ -98,15 +98,23 @@ func (m *Model) invalidateAuthorsOf(userID string) {
 	m.layoutValid = false
 }
 
-// markUserStale marks the messages a change of userID's name changes:
-// those they wrote and those that mention them (messages.RefersTo).
+// parentDrawnBy reports whether the parent's header names userID: its
+// author, or the starter of a huddle with replies, which huddleView
+// draws as the starter's message.
+func (m *Model) parentDrawnBy(userID string) bool {
+	return m.parent.UserID == userID || m.huddleView(m.parent).UserID == userID
+}
+
+// markUserStale marks the messages a change of userID's name changes,
+// by the channel pane's rule (messages.ShowsUser): those they wrote,
+// the huddle they started or joined, and those that mention them.
 func (m *Model) markUserStale(userID string) {
-	if m.parent.UserID == userID || messages.RefersTo(&m.parent, userID) {
+	if messages.ShowsUser(m.parent, userID) {
 		m.markStale(m.parent.TS)
 	}
 	for i := range m.replies {
-		if r := &m.replies[i]; r.UserID == userID || messages.RefersTo(r, userID) {
-			m.markStale(r.TS)
+		if messages.ShowsUser(m.replies[i], userID) {
+			m.markStale(m.replies[i].TS)
 		}
 	}
 }
@@ -136,8 +144,8 @@ func (m *Model) markStale(ts string) {
 // cache: for a reload of the open thread, the entry of every reply that
 // comes back unchanged (same ts, same content), and the parent's when
 // it is unchanged. Any other thread drops the cache.
-func (m *Model) reconcileReplies(parent messages.MessageItem, replies []messages.MessageItem, channelID, threadTS string) {
-	if m.cache == nil || channelID != m.channelID || threadTS != m.threadTS {
+func (m *Model) reconcileReplies(parent messages.MessageItem, replies []messages.MessageItem, sameThread bool) {
+	if m.cache == nil || !sameThread {
 		m.dropCache()
 		return
 	}
@@ -178,7 +186,7 @@ func (m *Model) refreshStaleReplies(width int) {
 		m.dropCache()
 		return
 	}
-	wrap := messages.NewWrapStyles(m.focused)
+	wrap := messages.NewWrapStyles(m.focused, m.compact)
 	if marks.relayout {
 		entries := make([]entrylist.Entry, 0, len(m.replies))
 		cache := make([]messages.EntryPayload, 0, len(m.replies))
@@ -214,28 +222,26 @@ func (m *Model) renderReplyEntry(i int, reply messages.MessageItem, width int, w
 	// nav pill highlighting, so it MUST be i == m.selected.
 	opt := threadOptions(i == m.selected)
 	opt.Continuation = m.continues(i)
-	r := messages.RenderMessage(reply, width, m.renderContext(), opt)
+	r := messages.RenderMessage(m.huddleView(reply), width, m.renderContext(), opt)
 	if i == m.selected && m.nav.Active {
 		m.marks.navDrawn = append(m.marks.navDrawn, reply.TS)
 	}
 	// The thread pane's kitty upload order: body, blocks,
 	// reactions, then attachments.
 	flushes := slices.Concat(r.BodyFlushes, r.BlockFlushes, r.ReactionFlushes, r.AttachmentFlushes)
-	w := messages.WrapRows(reply, r, width, wrap.DeferSelected()) // selected rows built on demand
+	w := messages.WrapRows(reply, r, width, wrap) // selected rows built on demand, from SelSrc
 	return entrylist.Entry{
 			ID:         reply.TS,
 			Ref:        i,
 			Selectable: true,
 			Lines:      w.Lines,
-			Selected:   w.Selected,
 			Plain:      w.Plain,
 			ColOffset:  1 + messages.ColumnMargin(width),
-			Hits:       r.Hits,
-		}, messages.EntryPayload{ShortSrc: w.ShortSrc, Flushes: flushes,
+			Hits:       append(r.Hits, w.LinkHits...),
+		}, messages.EntryPayload{SelSrc: w.SelSrc, ShortSrc: w.ShortSrc, Flushes: flushes, SixelRows: r.SixelRows, MentionsSelf: r.MentionsSelf,
 			CodeBlockCopyLabels: r.CodeBlockCopyLabels, // fork: codeblocks_fork.go
 			AttachmentFoldRows:  r.AttachmentFoldRows,  // fork: attachmentfold_fork.go
 			PlanSpinRows:        r.PlanSpinRows,        // fork: planspin_fork.go
-			Lazy:                w.Lazy,
 			Continuation:        opt.Continuation,
 		}
 }

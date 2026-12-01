@@ -4,6 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/gammons/slk/internal/avatar"
 	"github.com/gammons/slk/internal/cache"
+	"github.com/gammons/slk/internal/core"
 	slackclient "github.com/gammons/slk/internal/slack"
 	"github.com/gammons/slk/internal/slack/edge"
 	"github.com/gammons/slk/internal/ui"
@@ -65,6 +66,7 @@ func resolveUser(client *slackclient.Client, userID string, userNames *usernames
 				isBot := u.IsBot || u.IsAppUser
 				isExternal := u.TeamID != "" && u.TeamID != client.TeamID()
 				avatarCache.Preload(userID, u.Profile.Image32)
+				wasDeleted := knownDeleted(db, userID)
 				db.UpsertUser(cache.User{
 					ID:          userID,
 					WorkspaceID: client.TeamID(),
@@ -74,8 +76,10 @@ func resolveUser(client *slackclient.Client, userID string, userNames *usernames
 					AvatarURL:   u.Profile.Image32,
 					Presence:    "away",
 					IsBot:       isBot,
+					Deleted:     u.Deleted,
 					IsExternal:  isExternal,
 				})
+				announceUserDeleted(send, userID, wasDeleted, u.Deleted)
 				// UpsertUser doesn't touch status on an existing row.
 				applyProfileStatus(client.TeamID(), userID, u, db, send)
 				return name, isBot
@@ -96,6 +100,7 @@ func resolveUser(client *slackclient.Client, userID string, userNames *usernames
 		isExternal := u.TeamID != "" && u.TeamID != client.TeamID()
 		userNames.Set(userID, name)
 		avatarCache.Preload(userID, u.Profile.Image32)
+		wasDeleted := knownDeleted(db, userID)
 		db.UpsertUser(cache.User{
 			ID:          userID,
 			WorkspaceID: client.TeamID(),
@@ -105,14 +110,17 @@ func resolveUser(client *slackclient.Client, userID string, userNames *usernames
 			AvatarURL:   u.Profile.Image32,
 			Presence:    "away",
 			IsBot:       isBot,
+			Deleted:     u.Deleted,
 			IsExternal:  isExternal,
 		})
+		announceUserDeleted(send, userID, wasDeleted, u.Deleted)
 		applyProfileStatus(client.TeamID(), userID, u, db, send)
 		if send != nil {
 			send(ui.UserResolvedMsg{
 				TeamID:      client.TeamID(),
 				UserID:      userID,
 				DisplayName: name,
+				Username:    u.Name,
 				IsBot:       isBot,
 			})
 		}
@@ -189,41 +197,86 @@ func resolveDMNames(wctx *WorkspaceContext, db *cache.DB, avatarCache *avatar.Ca
 	}
 }
 
+// resolveHuddleUsers makes the names of a huddle's starter and participants
+// reach the UI: nothing else asks for them (they are neither the message's
+// author nor a mention). Each is resolved from local sources into fill, which
+// the caller applies to the store for the UI; an unknown one is requested through request
+// (nil skips that). Returns room so it can wrap a struct field.
+func resolveHuddleUsers(room *core.HuddleRoom, fill *userNameFill, db *cache.DB, request func(userID string)) *core.HuddleRoom { // fork: a fill, see userNameFill
+	if room == nil {
+		return nil
+	}
+	for _, id := range append([]string{room.CreatedBy}, room.Participants...) {
+		if id == "" {
+			continue
+		}
+		if _, ok := fill.lookup(id, db); !ok && request != nil {
+			request(id)
+		}
+	}
+	return room
+}
+
+// userRequesterFor returns the lazy user lookup of the workspace teamID, or
+// nil when that workspace is not connected. A fetch belongs to one
+// workspace whichever is active when its result is converted, so a name
+// must be requested on that workspace's resolver, not the active one.
+func userRequesterFor(router *workspaceRouter, teamID string) func(string) {
+	if router == nil || teamID == "" {
+		return nil
+	}
+	if wctx := router.ByID(teamID); wctx != nil && wctx.UserResolver != nil {
+		return wctx.UserResolver.Request
+	}
+	return nil
+}
+
 // messageAuthor resolves the display identity for a fetched message.
 // Human messages carry a `user` ID, resolved (and lazily fetched) the
 // usual way. Bot messages (bot_message) have an empty `user` and only a
-// `bot_id` + `username`; those are keyed on the bot_id, use the message's
+// `bot_id` + `username`; those are keyed on core.BotAuthorID, use the message's
 // username for the name, and enqueue a bots.info lookup for the avatar
 // (and a name fallback). The returned userID is what both the cache row
 // and the MessageItem are keyed on so the avatar pipeline can attach.
-func messageAuthor(m slack.Message, fill *userNameFill, db *cache.DB, router *workspaceRouter) (userID, userName string) {
+// resolver is the workspace the message came from (messageUserResolver),
+// never the active one; nil skips the lookups.
+func messageAuthor(m slack.Message, fill *userNameFill, db *cache.DB, resolver *userResolver) (userID, userName string) {
 	if m.User != "" {
 		name, ok := fill.lookup(m.User, db)
 		if !ok {
 			name = m.User
-			if router != nil {
-				if wctx := router.Active(); wctx != nil && wctx.UserResolver != nil {
-					wctx.UserResolver.Request(m.User)
-				}
-			}
+			resolver.Request(m.User)
+		} else {
+			resolver.CheckFresh(m.User)
 		}
 		return m.User, name
 	}
 	if m.BotID != "" {
 		name := m.Username
 		if name == "" {
-			if cached, ok := fill.lookup(m.BotID, db); ok {
+			if cached, ok := fill.lookup(core.BotAuthorID(m.BotID, m.Username), db); ok {
 				name = cached
 			} else {
 				name = m.BotID
 			}
 		}
-		if router != nil {
-			if wctx := router.Active(); wctx != nil && wctx.UserResolver != nil {
-				wctx.UserResolver.RequestBot(m.BotID, m.Username)
-			}
-		}
-		return m.BotID, name
+		resolver.RequestBot(m.BotID, m.Username)
+		return core.BotAuthorID(m.BotID, m.Username), name
 	}
 	return m.User, m.User
+}
+
+// userIDHandles returns user ID -> Slack handle for every cached user,
+// across workspaces. The @ picker matches handles as well as display
+// names, and a Grid user's row is stored under the workspace that first
+// cached it, so a per-workspace query would miss members met elsewhere.
+func userIDHandles(db *cache.DB) map[string]string {
+	if db == nil {
+		return nil
+	}
+	handles, err := db.UserIDHandles()
+	if err != nil {
+		return nil
+	}
+	return handles
 }

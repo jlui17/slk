@@ -11,9 +11,10 @@ import (
 )
 
 // TestMouseClick_OnFileLineDispatchesDownload: clicking a
-// "[File] <name>" line downloads the file, like `d`, in the channel
-// pane and in the thread pane (parent and replies), instead of
-// falling through to click-to-select.
+// "[File] <name>" line opens the file's link, in the channel pane and in
+// the thread pane (parent and replies), instead of falling through to
+// click-to-select. The fork opens it on the release, as any link
+// (clicklink_fork.go); upstream downloads it on the press, like `d`.
 func TestMouseClick_OnFileLineDispatchesDownload(t *testing.T) {
 	file := func(name string) messages.Attachment {
 		return messages.Attachment{
@@ -92,16 +93,17 @@ func TestMouseClick_OnFileLineDispatchesDownload(t *testing.T) {
 				t.Fatalf("[File] %s not on screen", tc.target)
 			}
 
-			_, cmd := a.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+			_, _ = a.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+			_, cmd := a.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 			if cmd == nil {
 				t.Fatal("click on the file line returned no cmd")
 			}
-			dl, ok := cmd().(DownloadFileMsg)
+			open, ok := cmd().(OpenLinkMsg)
 			if !ok {
-				t.Fatalf("got %T, want DownloadFileMsg", cmd())
+				t.Fatalf("got %T, want OpenLinkMsg", cmd())
 			}
-			if want := file(tc.target).DownloadURL; dl.Attachment.DownloadURL != want {
-				t.Errorf("DownloadURL = %q, want %q", dl.Attachment.DownloadURL, want)
+			if want := file(tc.target).URL; open.URL != want {
+				t.Errorf("URL = %q, want %q", open.URL, want)
 			}
 		})
 	}

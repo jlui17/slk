@@ -2,6 +2,7 @@ package messages
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/gammons/slk/internal/config"
 	imgpkg "github.com/gammons/slk/internal/image"
+	"github.com/gammons/slk/internal/ui/messages/blockkit/blockkittest"
 	"github.com/gammons/slk/internal/ui/styles"
 )
 
@@ -567,6 +569,284 @@ func TestLoadingHintFitsANarrowPane(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%d wide: no row holds the whole hint:\n%s", width, strings.Join(rows[:3], "\n"))
+		}
+	}
+}
+
+// Upstream's compact mode keeps the column: the joined header and text
+// start on the text column of a centred pane, and the selected row's
+// tint covers the column only.
+func TestCompactPaneCentersTheColumn(t *testing.T) {
+	const width = 200
+	m := columnPane()
+	m.AppendMessage(MessageItem{TS: tsAt(9, 4, 0), UserID: "U1", UserName: "alice", Timestamp: "9:04 AM", Text: "merged"})
+	m.SetCompact(true)
+	margin := ColumnMargin(width)
+	rows := strings.Split(m.View(40, width), "\n")
+	y, _ := rowWithText(t, rows, "merged")
+	if _, start := rowWithText(t, rows[y:y+1], "9:04 AM"); start != margin+TextCol || !strings.Contains(ansi.Strip(rows[y]), "alice") {
+		t.Errorf("compact row %q starts at column %d, want the joined header at %d", ansi.Strip(rows[y]), start, margin+TextCol)
+	}
+	if from, to := span(rows[y], sgrParams(SelectionTintBgANSI(m.focused))); from != margin || to != width-margin {
+		t.Errorf("selected compact row's tint spans [%d,%d), want the column [%d,%d)", from, to, margin, width-margin)
+	}
+}
+
+// A message that mentions the user is highlighted across the column, as
+// the selection tint is: the mention bar at the column's left edge, the
+// tint to its right edge, and the margins on the pane background.
+func TestMentionTintCoversTheColumn(t *testing.T) {
+	for _, width := range []int{200, 120} {
+		m := New([]MessageItem{
+			{TS: tsAt(9, 0, 0), UserID: "U2", UserName: "bob", Timestamp: "9:00 AM", Text: "<@UME> can you check the pool cap?"},
+			{TS: tsAt(9, 1, 0), UserID: "U1", UserName: "alice", Timestamp: "9:01 AM", Text: "selected, below"},
+		}, "general")
+		m.SetCurrentUser("UME")
+		margin := ColumnMargin(width)
+		rows := strings.Split(m.View(40, width), "\n")
+		y, _ := rowWithText(t, rows, "can you check")
+		tint := sgrParams(bgANSIFor(styles.MentionHighlightBg()))
+		end := width - margin // in a pane with no margin, the pane's edge
+		if from, to := span(rows[y], tint); from != margin || to != end {
+			t.Errorf("%d wide: mention tint spans [%d,%d), want [%d,%d)", width, from, to, margin, end)
+		}
+		if _, bar := rowWithText(t, rows[y:y+1], "▌"); bar != margin {
+			t.Errorf("%d wide: mention bar at column %d, want %d", width, bar, margin)
+		}
+	}
+}
+
+// A system notice (a join) is centred in the column on one row, as a
+// day divider is, and stays inside it.
+func TestSystemNoticeCentresInTheColumn(t *testing.T) {
+	const width = 200
+	m := New([]MessageItem{
+		{TS: tsAt(9, 0, 0), UserID: "U2", UserName: "bob", Timestamp: "9:00 AM", Subtype: "channel_join", Text: "<@U2> has joined the channel"},
+		{TS: tsAt(9, 1, 0), UserID: "U1", UserName: "alice", Timestamp: "9:01 AM", Text: "welcome"},
+	}, "general")
+	margin := ColumnMargin(width)
+	rows := strings.Split(m.View(40, width), "\n")
+	y, x := rowWithText(t, rows, "9:00 AM")
+	text := strings.TrimRight(ansi.Strip(rows[y])[x:], " │█")
+	if !strings.Contains(text, "has joined the channel") {
+		t.Fatalf("the notice wrapped or lost its text: %q", text)
+	}
+	mid := x + ansi.StringWidth(text)/2
+	if colMid := margin + (width-2*margin)/2; mid-colMid > 1 || colMid-mid > 1 {
+		t.Errorf("notice centred at %d, want the column's middle %d", mid, colMid)
+	}
+	for i, r := range rows {
+		if w := ansi.StringWidth(r); w != width {
+			t.Errorf("row %d is %d cells wide", i, w)
+		}
+	}
+}
+
+// A sixel avatar is painted in the column's gutter, right of the
+// selection bar, and its halfblock fallback lands there too.
+func TestSixelAvatarSitsInTheColumn(t *testing.T) {
+	const width = 200
+	msg := MessageItem{TS: "1700000000.000000", UserName: "lola", UserID: "U1", Text: "hello there", Timestamp: "11:08 AM"}
+	m := New([]MessageItem{msg}, "general")
+	m.SetAvatarFunc(func(string) string { return "AVAV\nAVAV" })
+	m.SetSixelAvatarFunc(func(userID string) (string, []byte, bool) {
+		return "avatar-" + userID, []byte("\x1bPq#0~-\x1b\\"), true
+	})
+	_ = m.View(30, width)
+	got := m.SixelPlacements()
+	if len(got) != 1 {
+		t.Fatalf("SixelPlacements() = %+v, want the avatar's one", got)
+	}
+	if want := ColumnMargin(width) + 1; got[0].Col != want {
+		t.Errorf("avatar placement col %d, want %d (right of the column's bar)", got[0].Col, want)
+	}
+	// In a pane too short for the whole image, its fallback is drawn in
+	// its place.
+	drawn := false
+	for h := 1; h <= 4; h++ {
+		for y, r := range strings.Split(ansi.Strip(m.View(m.ChromeHeight()+h, width)), "\n") {
+			if x := strings.Index(r, "AVAV"); x >= 0 {
+				drawn = true
+				if x = ansi.StringWidth(r[:x]); x != ColumnMargin(width)+1 {
+					t.Errorf("%d rows: row %d: halfblock fallback at column %d, want %d", h, y, x, ColumnMargin(width)+1)
+				}
+			}
+		}
+	}
+	if !drawn {
+		t.Error("precondition: no pane height drew the fallback")
+	}
+}
+
+// A click on a card's fold row in a centred pane folds the card.
+func TestFoldRowClickInTheColumn(t *testing.T) {
+	const width = 200
+	m := newCardModel(
+		cardMessage("1736093400.000100", linkedMessageCard("", cardParagraphs(8))),
+		MessageItem{TS: "1736093500.000100", UserID: "U2", UserName: "bob", Timestamp: "4:12 PM", Text: "newest, selected"},
+	)
+	rows := strings.Split(viewPlain(m, 40, width), "\n")
+	y, x := rowWithText(t, rows, "z to expand")
+	if x < ColumnMargin(width)+TextCol {
+		t.Errorf("fold row text at column %d, left of the column's text %d", x, ColumnMargin(width)+TextCol)
+	}
+	if !m.ToggleAttachmentFoldAt(y) {
+		t.Fatal("a click on the fold row did not toggle")
+	}
+	if plain := viewPlain(m, 40, width); !strings.Contains(plain, "Step 8") {
+		t.Errorf("click did not expand:\n%s", plain)
+	}
+}
+
+// The pane's cache for another width, restored after a resize across the
+// width where the column starts (either way), leaves exactly what a full
+// rebuild draws at the restored width, also after events that arrived
+// while the pane was drawn at the other width.
+func TestOtherWidthCacheAcrossTheColumnMatchesFullRebuild(t *testing.T) {
+	const centred, plain = 200, 120
+	if ColumnMargin(centred) == 0 || ColumnMargin(plain) != 0 {
+		t.Fatalf("precondition: margins %d at %d and %d at %d", ColumnMargin(centred), centred, ColumnMargin(plain), plain)
+	}
+	base := prMessages(7)
+	base[3].Reactions = []ReactionItem{{Emoji: "eyes", Count: 1}}
+	ts := tsOf(base)
+	events := map[string]func(m *Model){
+		"nothing":     func(*Model) {},
+		"a reaction":  func(m *Model) { m.UpdateReaction(ts[3], "tada", "U9", false) },
+		"a new name":  func(m *Model) { m.PatchUserName("U2", "bobby") },
+		"a selection": func(m *Model) { m.SelectByTS(ts[2]) },
+		"a new message": func(m *Model) {
+			m.AppendMessage(MessageItem{TS: "1700400000.000100", UserID: "U3", UserName: "carol", Text: "new", Timestamp: "11:00 AM"})
+		},
+	}
+	for _, dir := range []struct{ from, to int }{{plain, centred}, {centred, plain}} {
+		for name, event := range events {
+			t.Run(fmt.Sprintf("%d to %d, %s", dir.from, dir.to, name), func(t *testing.T) {
+				m := New(slices.Clone(base), "general")
+				m.SetFocused(true)
+				_ = m.View(prH, dir.to)
+				_ = m.View(prH, dir.from)
+				event(m)
+				_ = m.View(prH, dir.from)
+				assertMatchesFullRebuildAt(t, m, dir.to)
+				assertMatchesFullRebuildAt(t, m, dir.from)
+			})
+		}
+	}
+}
+
+// A selected system notice is tinted across the column and no further,
+// as every other selected message is, whatever its length: a short one,
+// one whose text nearly fills the column, and one that wraps, and a
+// huddle notice with its replies row.
+func TestSelectedNoticeTintEndsAtTheColumnEdge(t *testing.T) {
+	const width = 200
+	margin := ColumnMargin(width)
+	for _, c := range []struct {
+		name, text string
+		replies    int
+	}{
+		{"short", "<@U2> has joined the channel", 0},
+		// The timestamp, two spaces and the x's: 124 cells, the widest
+		// row a notice keeps in a 129-cell column, and 126, the widest
+		// that fit on one row before.
+		{"nearly fills the column", strings.Repeat("x", width-2*margin-15), 0},
+		{"fills the column", strings.Repeat("x", width-2*margin-13), 0},
+		{"wraps", strings.Repeat("word ", 60), 0},
+		{"with replies", "<@U2> has joined the channel", 3},
+	} {
+		m := New([]MessageItem{
+			{TS: tsAt(9, 0, 0), UserID: "U1", UserName: "alice", Timestamp: "9:00 AM", Text: "before"},
+			{TS: tsAt(9, 1, 0), UserID: "U2", UserName: "bob", Timestamp: "9:01 AM", Subtype: "channel_join", Text: c.text, ReplyCount: c.replies},
+		}, "general")
+		tint := sgrParams(SelectionTintBgANSI(m.focused))
+		rows := strings.Split(m.View(40, width), "\n")
+		tinted := 0
+		for y, row := range rows {
+			from, to := span(row, tint)
+			if from < 0 {
+				continue
+			}
+			tinted++
+			if from != margin || to != width-margin {
+				t.Errorf("%s: row %d: tint spans [%d,%d), want the column [%d,%d)", c.name, y, from, to, margin, width-margin)
+			}
+		}
+		if want := map[string]int{"short": 1, "nearly fills the column": 1, "with replies": 2}[c.name]; want > 0 && tinted != want {
+			t.Errorf("%s: %d tinted rows, want %d", c.name, tinted, want)
+		}
+		if tinted == 0 {
+			t.Errorf("%s: precondition: no tinted row", c.name)
+		}
+		if plain := ansi.Strip(strings.Join(rows, "\n")); strings.Contains(c.text, "xxx") && !strings.Contains(plain, c.text) {
+			t.Errorf("%s: the notice lost text:\n%s", c.name, plain)
+		}
+	}
+}
+
+// columnPlanMessage is a bot's message under an author line too long for
+// the text column, with a running plan, a pressable button under it and
+// one reaction ("42", a count nothing else draws).
+func columnPlanMessage() MessageItem {
+	msg := wrappedHeaderPlanMessage(strings.Repeat("Deploy Notifier ", 9))
+	msg.BotID = "B01"
+	msg.Blocks = append(msg.Blocks, blockkittest.FromJSON(
+		`[{"type":"actions","block_id":"acts","elements":[{"type":"button","action_id":"verify","text":{"type":"plain_text","text":"Verify"}}]}]`)...)
+	return msg
+}
+
+// In a centred pane the plan's header toggles the plan on the row it is
+// drawn on, under an author line that wraps, and the reaction pill and
+// the Block Kit button under it take a click at the columns they are
+// drawn at, not where they sat before the column moved: beside an
+// avatar, without one, and in compact mode.
+func TestPlanHeaderReactionAndButtonClicksInTheColumn(t *testing.T) {
+	const width = 200
+	margin := ColumnMargin(width)
+	for _, c := range []struct {
+		name    string
+		avatar  string
+		compact bool
+	}{{"no avatar", "", false}, {"avatar", testAvatar, false}, {"compact", "", true}} {
+		m := newCardModel(columnPlanMessage())
+		if c.avatar != "" {
+			m.SetAvatarFunc(func(string) string { return c.avatar })
+		}
+		m.SetCompact(c.compact)
+		rows := strings.Split(m.View(60, width), "\n")
+		plain := ansi.Strip(strings.Join(rows, "\n"))
+		if named := 0; !c.compact {
+			for _, r := range strings.Split(plain, "\n") {
+				if strings.Contains(r, "Notifier") {
+					named++
+				}
+			}
+			if named < 2 {
+				t.Fatalf("%s: precondition: the author line must wrap:\n%s", c.name, plain)
+			}
+		}
+		py, px := rowWithText(t, rows, "42")
+		if _, e, ok := m.HitTestReaction(py-m.ChromeHeight(), px); !ok || e != "thumbsup" {
+			t.Errorf("%s: reaction click at (%d,%d) = %q, %v", c.name, py, px, e, ok)
+		}
+		if _, _, ok := m.HitTestReaction(py-m.ChromeHeight(), px-margin); ok {
+			t.Errorf("%s: reaction click at the old column %d hit", c.name, px-margin)
+		}
+		by, bx := rowWithText(t, rows, "Verify")
+		if _, _, ok := m.HitTestButton(by-m.ChromeHeight(), bx); !ok {
+			t.Errorf("%s: button click at (%d,%d) missed", c.name, by, bx)
+		}
+		if _, _, ok := m.HitTestButton(by-m.ChromeHeight(), bx-margin); ok {
+			t.Errorf("%s: button click at the old column %d hit", c.name, bx-margin)
+		}
+		header, hx := rowWithText(t, rows, "◐ Fix it")
+		if hx < margin+TextCol {
+			t.Errorf("%s: plan header at column %d, left of the column's text %d", c.name, hx, margin+TextCol)
+		}
+		if m.ToggleAttachmentFoldAt(header - 1) {
+			t.Errorf("%s: a click on the row above the plan header toggled it", c.name)
+		} else if !m.ToggleAttachmentFoldAt(header) {
+			t.Errorf("%s: a click on the plan header (row %d) did not toggle:\n%s", c.name, header, plain)
 		}
 	}
 }

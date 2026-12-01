@@ -114,38 +114,44 @@ func TestScanForCellSize(t *testing.T) {
 		wantMatched bool
 		wantW       int
 		wantH       int
+		wantOK      bool
 	}{
-		{"ghostty retina", "\x1b[6;38;18t", true, 18, 38},
-		{"zero values", "\x1b[6;0;0t", true, 0, 0},
+		{"ghostty retina", "\x1b[6;38;18t", true, 18, 38, true},
+		{"zero values", "\x1b[6;0;0t", true, 0, 0, false},
 		// Wrong shape at the anchor is skipped, not judged: keep
 		// waiting for a real report.
-		{"malformed: missing field", "\x1b[6;38t", false, 0, 0},
-		{"malformed: non-numeric", "\x1b[6;a;bt", false, 0, 0},
-		{"incomplete: no terminator", "\x1b[6;38;18", false, 0, 0},
-		{"empty", "", false, 0, 0},
+		{"malformed: missing field", "\x1b[6;38t", false, 0, 0, false},
+		{"malformed: non-numeric", "\x1b[6;a;bt", false, 0, 0, false},
+		{"incomplete: no terminator", "\x1b[6;38;18", false, 0, 0, false},
+		{"empty", "", false, 0, 0, false},
 		// A late DA1 reply from the sixel probe starts \x1b[? and must
 		// not anchor.
-		{"da1 reply ignored", "\x1b[?62;4;22c", false, 0, 0},
-		{"leading noise", "junk\x1b[6;38;18t", true, 18, 38},
+		{"da1 reply ignored", "\x1b[?62;4;22c", false, 0, 0, false},
+		{"leading noise", "junk\x1b[6;38;18t", true, 18, 38, true},
 		// A modified-PageDown keystroke (\x1b[6;2~) contains the anchor;
 		// it must not poison the genuine report behind it.
-		{"keystroke then report", "\x1b[6;2~\x1b[6;38;18t", true, 18, 38},
-		{"keystroke only", "\x1b[6;5~", false, 0, 0},
+		{"keystroke then report", "\x1b[6;2~\x1b[6;38;18t", true, 18, 38, true},
+		{"keystroke only", "\x1b[6;5~", false, 0, 0, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			matched, w, h := scanForCellSize([]byte(tc.buf))
-			if matched != tc.wantMatched || w != tc.wantW || h != tc.wantH {
-				t.Errorf("scanForCellSize(%q) = (%v, %d, %d), want (%v, %d, %d)",
-					tc.buf, matched, w, h, tc.wantMatched, tc.wantW, tc.wantH)
+			matched, ok := scanForCellSize([]byte(tc.buf))
+			if matched != tc.wantMatched || ok != tc.wantOK {
+				t.Errorf("scanForCellSize(%q) = (%v, %v), want (%v, %v)",
+					tc.buf, matched, ok, tc.wantMatched, tc.wantOK)
+			}
+			w, h, ok := parseCellSize([]byte(tc.buf))
+			if w != tc.wantW || h != tc.wantH || ok != tc.wantOK {
+				t.Errorf("parseCellSize(%q) = (%d, %d, %v), want (%d, %d, %v)",
+					tc.buf, w, h, ok, tc.wantW, tc.wantH, tc.wantOK)
 			}
 		})
 	}
 }
 
-func TestProbeCellPixels_SendsQueryAndFailsOnTimeout(t *testing.T) {
+func TestProbeCellSize_SendsQueryAndFailsOnTimeout(t *testing.T) {
 	var w bytes.Buffer
-	if _, _, ok := ProbeCellPixels(&w, blockingReader{}, 50*time.Millisecond); ok {
+	if _, _, ok := ProbeCellSize(&w, blockingReader{}, 50*time.Millisecond); ok {
 		t.Error("expected probe to fail on timeout")
 	}
 	if w.String() != "\x1b[16t" {
@@ -153,15 +159,15 @@ func TestProbeCellPixels_SendsQueryAndFailsOnTimeout(t *testing.T) {
 	}
 }
 
-func TestProbeCellPixels_ReadsReply(t *testing.T) {
+func TestProbeCellSize_ReadsRetinaReply(t *testing.T) {
 	var w bytes.Buffer
-	pxW, pxH, ok := ProbeCellPixels(&w, strings.NewReader("\x1b[6;38;18t"), time.Second)
+	pxW, pxH, ok := ProbeCellSize(&w, strings.NewReader("\x1b[6;38;18t"), time.Second)
 	if !ok || pxW != 18 || pxH != 38 {
-		t.Errorf("ProbeCellPixels = (%d, %d, %v), want (18, 38, true)", pxW, pxH, ok)
+		t.Errorf("ProbeCellSize = (%d, %d, %v), want (18, 38, true)", pxW, pxH, ok)
 	}
 }
 
-func TestProbeCellPixels_PollPathOnRealPipe(t *testing.T) {
+func TestProbeCellSize_RetinaReplyOnRealPipe(t *testing.T) {
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("os.Pipe: %v", err)
@@ -173,8 +179,8 @@ func TestProbeCellPixels_PollPathOnRealPipe(t *testing.T) {
 		t.Fatalf("pipe write: %v", err)
 	}
 	var w bytes.Buffer
-	pxW, pxH, ok := ProbeCellPixels(&w, pr, time.Second)
+	pxW, pxH, ok := ProbeCellSize(&w, pr, time.Second)
 	if !ok || pxW != 18 || pxH != 38 {
-		t.Fatalf("ProbeCellPixels = (%d, %d, %v), want (18, 38, true)", pxW, pxH, ok)
+		t.Fatalf("ProbeCellSize = (%d, %d, %v), want (18, 38, true)", pxW, pxH, ok)
 	}
 }

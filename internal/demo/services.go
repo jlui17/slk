@@ -10,6 +10,7 @@ import (
 	"github.com/gammons/slk/internal/slack/mrkdwn"
 	"github.com/gammons/slk/internal/text"
 	"github.com/gammons/slk/internal/ui"
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gammons/slk/internal/usernames"
 )
 
@@ -33,8 +34,12 @@ type services struct {
 // toMrkdwn converts what the user typed, as cmd/slk's real send does, so
 // the authoritative message matches the App's optimistic placeholder.
 func toMrkdwn(s string) string {
-	out, _ := mrkdwn.Convert(s)
-	return out
+	block := mrkdwn.Convert(s)
+	if block != nil {
+		return blockkit.RichTextToMrkdwn(blockkit.RichTextBlock{Elements: block.Elements})
+	} else {
+		return s
+	}
 }
 
 var frecentNames = []string{"thumbsup", "rocket", "tada", "eyes", "white_check_mark", "heart", "fire", "pray"}
@@ -118,7 +123,7 @@ func (d *Demo) services() services {
 				dir.observe(Event{Kind: EventMessageSent, TeamID: w.teamOf(ch), ChannelID: ch})
 				return ui.MessageSentMsg{ChannelID: ch, Message: m}
 			},
-			Forward: func(context.Context, string, ids.ChannelID, ids.MessageTS, ids.ChannelID) (core.ForwardResult, error) {
+			Forward: func(context.Context, string, ids.ChannelID, ids.MessageTS, ids.ThreadTS, ids.ChannelID) (core.ForwardResult, error) {
 				return core.ForwardResult{}, errUnavailable
 			},
 			Edit: func(channelID ids.ChannelID, ts ids.MessageTS, _ string) core.Msg {
@@ -137,7 +142,7 @@ func (d *Demo) services() services {
 				}
 				return ui.MessageMarkedUnreadMsg{ChannelID: string(channelID), ThreadTS: string(threadTS), BoundaryTS: string(boundaryTS), UnreadCount: unread}
 			},
-			Permalink: func(context.Context, ids.ChannelID, ids.MessageTS) (string, error) {
+			Permalink: func(context.Context, ids.ChannelID, ids.MessageTS, ids.ThreadTS) (string, error) {
 				return "", errUnavailable
 			},
 		}),
@@ -186,9 +191,9 @@ func (d *Demo) services() services {
 				UserStatuses: s.statuses, UserID: s.selfID,
 			}
 		}),
-		avatars:  core.NewAvatarService(func(userID string) string { return d.avatars[userID] }),
+		avatars:  core.NewAvatarService(func(userID string) string { return d.avatars[userID] }, nil),
 		settings: core.NewSettingsService(nil, nil),
-		presence: core.NewPresenceService(nil, nil),
+		presence: core.NewPresenceService(nil, nil, nil, nil),
 		profiles: core.NewProfileService(core.ProfileServiceFuncs{
 			Profile: func(ctx context.Context, teamID, userID string) (core.UserProfile, error) {
 				return w.profile(teamID, userID)

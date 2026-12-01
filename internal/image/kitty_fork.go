@@ -43,6 +43,16 @@ func kittyUploadBytes(target image.Point, cellPxW, cellPxH int) int {
 	return pxW * pxH * 4
 }
 
+// uploadGeometry is the ImageGeometry of the payload encoded for target
+// at the given cell pixel size. The payload memo is keyed by cell size
+// (payloadKey), so a memo hit re-sends a payload encoded at an earlier
+// size than the last encode; the geometry must follow the payload that
+// goes out, or KittyEmulated crops it by the wrong pixel size.
+func uploadGeometry(target image.Point, cellPxW, cellPxH int) ImageGeometry {
+	pxW, pxH := kittyUploadPixels(target, cellPxW, cellPxH)
+	return ImageGeometry{Cols: target.X, Rows: target.Y, PxW: pxW, PxH: pxH}
+}
+
 // RenderSource is SetSource then RenderKey, except the renderer lets go
 // of img once the render is built. RenderKey reads a source only to
 // encode a payload, and every caller sets the source just before, so

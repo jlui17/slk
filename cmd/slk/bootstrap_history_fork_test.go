@@ -94,3 +94,23 @@ func TestPersistBootstrapHistoryUnchangedOnlyStamps(t *testing.T) {
 		t.Error("unchanged-confirmed boot did not stamp synced_at; the UI would refetch a cache the server just vouched for")
 	}
 }
+
+// A bot message from the boot history is cached under core.BotAuthorID,
+// as the fetch paths cache it, so two senders of one bot_id stay apart.
+func TestPersistBootstrapHistoryKeysBotsOnTheirSender(t *testing.T) {
+	db := newCacheForTest(t)
+	seedBootChannel(t, db, "C1")
+	persistBootstrapHistory(db, "T1", &bootstrap.Result{
+		OpenedChannelID: "C1",
+		Messages: []json.RawMessage{
+			json.RawMessage(`{"type":"message","subtype":"bot_message","ts":"1700000001.000000","bot_id":"B1","username":"deploybot","text":"hi"}`),
+		},
+	})
+	rows, err := db.GetMessages("C1", 50, "")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("GetMessages = %v, %v; want one row", rows, err)
+	}
+	if rows[0].UserID != "B1/deploybot" {
+		t.Errorf("cached bot author = %q, want B1/deploybot", rows[0].UserID)
+	}
+}

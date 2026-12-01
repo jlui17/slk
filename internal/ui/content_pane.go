@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/gammons/slk/internal/ids"
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/thread"
 )
@@ -22,6 +23,8 @@ type contentPane interface {
 	HitTestReaction(row, col int) (idx int, emoji string, ok bool)
 	HitTestImage(row, col int) (ts string, attIdx int, ok bool)
 	HitTestFile(row, col int) (ts string, attIdx int, ok bool)
+	HitTestLink(row, col int) (url string, ok bool)
+	HitTestButton(row, col int) (msg messages.MessageItem, idx int, ok bool)
 	BeginSelectionAt(y, x int)
 	ExtendSelectionAt(y, x int)
 	EndSelection() (string, bool)
@@ -33,6 +36,12 @@ type contentPane interface {
 	// UpdateMessageInPlace applies a message_changed echo to the message
 	// with the item's TS; false when the pane does not hold it.
 	UpdateMessageInPlace(item messages.MessageItem) bool
+	// DraftRenderContext is the render context the draft preview above
+	// this pane's compose box draws with: the pane's names, no images.
+	DraftRenderContext() *messages.RenderContext
+	// DraftRenderOptions are the options it draws with: the body alone,
+	// wrapped as this pane wraps userID's messages (avatar or not).
+	DraftRenderOptions(userID string) messages.RenderOptions
 }
 
 var (
@@ -62,4 +71,26 @@ func (a *App) focusedContentPane() (contentPane, string, bool) {
 		return a.threadPanel, a.threadPanel.ChannelID(), true
 	}
 	return nil, "", false
+}
+
+// selectedThreadTS is the thread the selected message belongs to, for a
+// permalink: the thread pane's parent when that pane has focus, else the
+// channel message's own thread_ts (set on a parent, where it equals its
+// ts, and on a reply also sent to the channel). Empty when nothing is
+// selected or the message is in no thread.
+func (a *App) selectedThreadTS() ids.ThreadTS {
+	p, _, ok := a.focusedContentPane()
+	if !ok {
+		return ""
+	}
+	msg, ok := p.SelectedMessage()
+	if !ok {
+		return ""
+	}
+	if a.focusedPanel == PanelThread {
+		if ts := a.threadPanel.ThreadTS(); ts != "" {
+			return ids.ThreadTS(ts)
+		}
+	}
+	return ids.ThreadTS(msg.ThreadTS)
 }

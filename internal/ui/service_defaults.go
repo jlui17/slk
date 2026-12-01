@@ -16,6 +16,8 @@ var (
 	noopReactionService    = core.NewReactionService(nil, nil, nil, nil)
 	noopInteractionService = core.NewInteractionService(core.InteractionServiceFuncs{})
 	noopCommandService     = core.NewCommandService(core.CommandServiceFuncs{})
+	noopAppHomeService     = core.NewAppHomeService(core.AppHomeServiceFuncs{}) //nolint:unused // upstream's App Home UI is not wired; the fork's App Home (apphome.go) has its own service
+	noopAppViewService     = core.NewAppViewService(core.AppViewServiceFuncs{})
 	noopSearchService      = core.NewSearchService(core.SearchServiceFuncs{})
 	noopDesktopService     = core.NewDesktopService(core.DesktopServiceFuncs{})
 	noopEditorService      = core.NewEditorService(nil, nil, nil)

@@ -55,19 +55,32 @@ func rerendered(before, after []entrylist.Entry) []string {
 func assertMatchesFullRebuild(t *testing.T, m *Model) {
 	t.Helper()
 	got := m.View(prH, prW)
-	gotEntries := slices.Clone(m.list.Entries())
+	gotEntries := builtEntries(m)
 	gotSelected := allSelectedRows(m)
 	m.InvalidateCache()
 	want := m.View(prH, prW)
 	if got != want {
 		t.Errorf("view differs from a full rebuild\n got: %q\nwant: %q", got, want)
 	}
-	if !reflect.DeepEqual(gotEntries, m.list.Entries()) {
+	if !reflect.DeepEqual(gotEntries, builtEntries(m)) {
 		t.Error("entries differ from a full rebuild")
 	}
 	if !reflect.DeepEqual(gotSelected, allSelectedRows(m)) {
 		t.Error("selected rows differ from a full rebuild")
 	}
+}
+
+// builtEntries is a copy of m's entries as a build leaves them: without
+// the selected rows the cursor's entry keeps once drawn (selectedLines
+// memoises them in Entry.Selected), which allSelectedRows compares.
+func builtEntries(m *Model) []entrylist.Entry {
+	out := slices.Clone(m.list.Entries())
+	for i := range out {
+		if out[i].Selectable {
+			out[i].Selected = nil
+		}
+	}
+	return out
 }
 
 // allSelectedRows returns the rows each entry of m draws as the cursor's.
@@ -112,7 +125,7 @@ func TestModel_PartialRebuildMatchesFullRebuild(t *testing.T) {
 		},
 		{
 			name:     "first reply",
-			event:    func(m *Model) { m.IncrementReplyCount(msgs[4].TS, "1800000000.000001") },
+			event:    func(m *Model) { m.IncrementReplyCount(msgs[4].TS, "1800000000.000001", "") },
 			rendered: []string{msgs[4].TS},
 		},
 		{
@@ -176,10 +189,10 @@ func TestModel_PartialRebuildMatchesFullRebuild(t *testing.T) {
 			rendered: []string{msgs[1].TS, msgs[6].TS, "1700400000.000100"},
 		},
 		{
-			// The entries' selected rows carry the focus of the build
-			// that rendered them; SetFocused re-renders only the
-			// selected one. An event under the other focus rebuilds
-			// all of them, so a later cursor move draws the new focus.
+			// Selected rows are built when drawn, in the focus of that
+			// moment (EntryPayload.SelectedLines): SetFocused re-renders
+			// the selected entry and the reaction its own, and a later
+			// cursor move draws the new focus without rendering again.
 			name: "reaction after a focus change",
 			event: func(m *Model) {
 				m.SetFocused(false)
@@ -188,7 +201,7 @@ func TestModel_PartialRebuildMatchesFullRebuild(t *testing.T) {
 				_ = m.View(prH, prW)
 				m.MoveUp()
 			},
-			rendered: tsOf(msgs),
+			rendered: []string{msgs[3].TS, msgs[6].TS},
 		},
 		{
 			// The selected entry draws the reaction-nav highlight, and

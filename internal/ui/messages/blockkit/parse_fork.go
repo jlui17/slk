@@ -22,7 +22,7 @@ func parseTable(t *slack.TableBlock) TableBlock {
 func tableCellMrkdwn(cell slack.TableCell) string {
 	switch v := cell.(type) {
 	case *slack.TableRichTextCell:
-		return RichTextToMrkdwn(RichTextBlock{Elements: v.Elements})
+		return RichTextToDrawnMrkdwn(RichTextBlock{Elements: v.Elements})
 	case *slack.TableRawTextCell:
 		return v.Text
 	case *slack.TableRawNumberCell:
@@ -32,27 +32,6 @@ func tableCellMrkdwn(cell slack.TableCell) string {
 		return strconv.FormatFloat(v.Value, 'f', -1, 64)
 	}
 	return ""
-}
-
-// fillButtonFields gives each button of elems, parsed from a's elements
-// in order, its ButtonFields.
-func fillButtonFields(elems []ActionElement, a *slack.ActionBlock) {
-	for i, e := range a.Elements.ElementSet {
-		if b, ok := e.(*slack.ButtonBlockElement); ok {
-			elems[i].ButtonFields = ButtonFields{URL: b.URL}
-		}
-	}
-}
-
-// withAccessoryButtonFields returns acc, parsed from s's accessory, with
-// its ButtonFields when the accessory is a button.
-func withAccessoryButtonFields(acc AccessoryElement, s *slack.SectionBlock) AccessoryElement {
-	label, ok := acc.(LabelAccessory)
-	if !ok || s.Accessory.ButtonElement == nil {
-		return acc
-	}
-	label.ButtonFields = ButtonFields{URL: s.Accessory.ButtonElement.URL}
-	return label
 }
 
 // ParseJSON parses one block from its JSON, as a Home view carries it.

@@ -97,13 +97,13 @@ func TestModel_OtherWidthCacheMatchesFullRebuild(t *testing.T) {
 func assertMatchesFullRebuildAt(t *testing.T, m *Model, w int) {
 	t.Helper()
 	got := m.View(prH, w)
-	gotEntries := slices.Clone(m.list.Entries())
+	gotEntries := builtEntries(m)
 	gotSelected := allSelectedRows(m)
 	m.InvalidateCache()
 	if want := m.View(prH, w); got != want {
 		t.Errorf("view differs from a full rebuild\n got: %q\nwant: %q", got, want)
 	}
-	if !reflect.DeepEqual(gotEntries, m.list.Entries()) {
+	if !reflect.DeepEqual(gotEntries, builtEntries(m)) {
 		t.Error("entries differ from a full rebuild")
 	}
 	if !reflect.DeepEqual(gotSelected, allSelectedRows(m)) {
@@ -139,7 +139,7 @@ type paneState struct {
 func capturePane(m *Model, h, w int) paneState {
 	frame := m.View(h, w)
 	sel, _ := m.SelectedMessage()
-	return paneState{frame, m.YOffset(), sel.TS, slices.Clone(m.list.Entries()), allSelectedRows(m)}
+	return paneState{frame, m.YOffset(), sel.TS, builtEntries(m), allSelectedRows(m)}
 }
 
 // A thread opened and closed after the message list changed (another

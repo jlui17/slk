@@ -86,6 +86,7 @@ var reduceSend reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		// A concurrent compose send can suppress the forward's self-authored
 		// WS echo. Reconcile the HTTP result without touching drafts or
 		// placeholders. AppendMessage deduplicates echoes that arrived first.
+		a.noteForwardStandIn(m.message.TS)
 		for _, mm := range a.modelsForChannel(m.channelID) {
 			mm.AppendMessage(cloneMessageItem(m.message))
 		}
@@ -275,14 +276,22 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 		// An echo that no longer shows the preview being removed ends
 		// that removal.
 		a.previewRemovalEchoed(m.ChannelID, m.Message)
+		closed := a.closeChangedActionPrompt(m.ChannelID, m.Message)
 		for _, mm := range a.modelsForChannel(m.ChannelID) {
 			mm.UpdateMessageInPlace(m.Message)
+			// An edit that carries no room keeps the one already held.
+			if m.Message.HuddleRoom != nil {
+				mm.SetHuddleRoom(m.Message.TS, cloneHuddleRoom(m.Message.HuddleRoom))
+			}
 		}
 		if m.ChannelID == a.threadPanel.ChannelID() {
 			a.threadPanel.UpdateMessageInPlace(m.Message)
 			a.threadPanel.UpdateParentInPlace(m.Message)
+			if m.Message.HuddleRoom != nil {
+				a.threadPanel.SetHuddleRoom(m.Message.TS, cloneHuddleRoom(m.Message.HuddleRoom))
+			}
 		}
-		return nil
+		return closed
 	}
 	// Skip the WS echo of our own optimistic add. The corresponding
 	// MessageSentMsg / ThreadReplySentMsg already updated the UI
@@ -306,7 +315,10 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 	// Slack client while slk is open) do NOT update
 	// lastSelfSendByChannel, so they pass through this guard.
 	// An ephemeral is never an echo of chat.postMessage, so it is exempt.
-	if !m.Message.Ephemeral && m.Message.UserID != "" && m.Message.UserID == a.currentUserID && a.selfSend.InFlight(m.ChannelID) {
+	// A forward's echo is never an echo of a compose send, so it is exempt
+	// from the in-flight guard; it must reach the stand-in swap below.
+	standIn := a.takeForwardStandIn(m.Message.TS)
+	if !standIn && !m.Message.Ephemeral && m.Message.UserID != "" && m.Message.UserID == a.currentUserID && a.selfSend.InFlight(m.ChannelID) {
 		debuglog.Cache("NewMessageMsg: channel=%s ts=%s decision=skipped_self_send_in_flight",
 			m.ChannelID, m.Message.TS)
 		return nil
@@ -328,11 +340,15 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 		// sibling models would corrupt on the first in-place
 		// UpdateReaction — clone is the cheap insurance.
 		isBroadcast := m.Message.Subtype == "thread_broadcast"
-		if m.Message.ThreadTS == "" || m.Message.ThreadTS == m.Message.TS || isBroadcast {
+		if standIn {
+			// The real shared message replaces the forward's local
+			// stand-in (AppendMessage would keep the stand-in).
+			mm.UpsertSelfSent(cloneMessageItem(m.Message))
+		} else if m.Message.ThreadTS == "" || m.Message.ThreadTS == m.Message.TS || isBroadcast {
 			mm.AppendMessage(cloneMessageItem(m.Message))
 		}
 		if m.Message.ThreadTS != "" && m.Message.ThreadTS != m.Message.TS && !m.Message.Ephemeral {
-			mm.IncrementReplyCount(m.Message.ThreadTS, m.Message.TS)
+			mm.IncrementReplyCount(m.Message.ThreadTS, m.Message.TS, m.Message.UserID)
 		}
 	}
 	// Route thread replies to the open thread panel keyed on the
@@ -346,15 +362,21 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 	//
 	// Shared with the thread read-cursor gate below, which must not
 	// drift from this one: the message is staged for a read-cursor
-	// advance exactly when it is rendered into the open panel. Whether
-	// that advance is actually issued is decided later, at flush time,
-	// by terminal focus.
+	// advance exactly when it is rendered into the open panel AND that
+	// panel is drawn this frame (threadReplySeen). Whether that
+	// advance is actually issued is decided later, at flush time, by
+	// terminal focus.
 	inOpenThreadPanel := a.threadVisible &&
 		m.ChannelID == a.threadPanel.ChannelID() &&
 		m.Message.ThreadTS == a.threadPanel.ThreadTS()
 	if inOpenThreadPanel {
 		a.threadPanel.AddIncomingReply(m.Message)
 	}
+	// Full screen or the stacked layout can leave the channel or the
+	// open thread off screen; an arrival there is unseen and stays
+	// unread.
+	channelDrawn, threadDrawn := a.contentPanesDrawn()
+	threadReplySeen := inOpenThreadPanel && threadDrawn
 	if m.Message.Ephemeral {
 		// Only the current user can see it, and Slack does not know it
 		// as a message in the conversation: no read cursor may land on
@@ -381,7 +403,7 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 	// slk-internal focus". Terminal focus is NOT checked here; it
 	// gates the flush (scheduleMarkFlush), so a blurred reply stays
 	// staged until the FocusMsg catch-up.
-	if isThreadReply && inOpenThreadPanel {
+	if isThreadReply && threadReplySeen {
 		a.recordThreadMark(m.ChannelID, m.Message.ThreadTS, m.Message.TS)
 	}
 
@@ -394,6 +416,16 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 			// already happened in the WS handler; force the sidebar and
 			// workspace rail to re-read it.
 			debuglog.Cache("NewMessageMsg: channel=%s ts=%s decision=mark_unread",
+				m.ChannelID, m.Message.TS)
+			a.notifyReadStateChanged()
+		case !channelDrawn:
+			// Selected, but full screen or the stacked layout has
+			// another pane on screen. Unseen: stage nothing, so no
+			// later flush marks it read, and show the dot from the
+			// has_unread the WS handler just wrote. It is cleared by the
+			// next channel entry, or by a later arrival the user sees
+			// (a channel mark covers everything before it).
+			debuglog.Cache("NewMessageMsg: channel=%s ts=%s decision=active_hidden_stay_unread",
 				m.ChannelID, m.Message.TS)
 			a.notifyReadStateChanged()
 		case a.terminalFocused:
@@ -421,7 +453,7 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 			a.recordChannelMark(m.ChannelID, m.Message.TS)
 			a.notifyReadStateChanged()
 		}
-	} else if inOpenThreadPanel && a.terminalFocused {
+	} else if threadReplySeen && a.terminalFocused {
 		// On screen and visible: the thread mark staged above clears
 		// it before anything would repaint the dot, the same reason
 		// the channel arm skips the notification.
@@ -435,7 +467,7 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 			m.ChannelID, m.Message.TS)
 	}
 	if isThreadReply {
-		a.applyThreadsReply(m.ChannelID, m.Message, inOpenThreadPanel && a.terminalFocused)
+		a.applyThreadsReply(m.ChannelID, m.Message, threadReplySeen && a.terminalFocused)
 	}
 
 	return a.scheduleMarkFlush()

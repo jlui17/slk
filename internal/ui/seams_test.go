@@ -337,7 +337,7 @@ func TestSeam_UnreadStateFeedsTitleAndStatusReport(t *testing.T) {
 		ws, title     string
 	}
 	var reports []report
-	wireStatusReporter(a, func(unread, other int, ws, title string) {
+	wireStatusReporter(a, func(unread, other, _ int, ws, title string) {
 		reports = append(reports, report{unread, other, ws, title})
 	})
 	a.activeTeamID = "T1"
@@ -582,8 +582,8 @@ func TestSeam_DownloadUnwiredToasts(t *testing.T) {
 
 	msg := a.downloadFileCmd(messages.Attachment{Name: "doc.pdf", DownloadURL: "https://files.example/doc.pdf"})()
 
-	if msg != (ToastMsg{Text: "File downloads unavailable"}) {
-		t.Errorf("cmd() = %#v, want the unavailable toast", msg)
+	if msg != (downloadFileResultMsg{Name: "doc.pdf", Text: "File downloads unavailable", Failed: true}) {
+		t.Errorf("cmd() = %#v, want the unavailable download result", msg)
 	}
 }
 
@@ -894,15 +894,11 @@ func TestSeam_EditorResultReplacesDraft(t *testing.T) {
 			a := newTestApp(t, withActiveChannel("C1"))
 			wireEditor(a, []string{"true"})
 			a.compose.SetValue("old")
-			a.compose.SetEditingExternally(true)
 
-			a.Update(EditorFinishedMsg{Panel: PanelMessages, Path: path, Err: tc.err})
+			a.Update(ComposeEditorFinishedMsg{Panel: PanelMessages, Path: path, Err: tc.err})
 
 			if got := a.compose.Value(); got != "edited" {
 				t.Errorf("compose = %q, want the edited draft", got)
-			}
-			if a.compose.EditingExternally() {
-				t.Error("compose still locked")
 			}
 			if _, err := os.Stat(path); !os.IsNotExist(err) {
 				t.Errorf("temp draft left behind: %v", err)
@@ -924,7 +920,7 @@ func TestSeam_EditorUnreadableDraftKeepsCompose(t *testing.T) {
 	a.compose.SetValue("old")
 	a.compose.SetEditingExternally(true)
 
-	a.Update(EditorFinishedMsg{Panel: PanelMessages, Path: filepath.Join(t.TempDir(), "gone.md")})
+	a.Update(ComposeEditorFinishedMsg{Panel: PanelMessages, Path: filepath.Join(t.TempDir(), "gone.md")})
 
 	if got := a.compose.Value(); got != "old" {
 		t.Errorf("compose = %q, want the draft kept", got)

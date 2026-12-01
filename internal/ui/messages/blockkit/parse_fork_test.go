@@ -95,13 +95,13 @@ func TestParseButtonsCarryTheirURL(t *testing.T) {
 	got := Parse(in)
 
 	acc := got[0].(SectionBlock).Accessory.(LabelAccessory)
-	wantAcc := LabelAccessory{Kind: "button", Label: "View logs", ButtonFields: ButtonFields{URL: "https://ci.example/42"}}
+	wantAcc := LabelAccessory{Kind: "button", Label: "View logs", ActionID: "logs", URL: "https://ci.example/42"}
 	if !reflect.DeepEqual(acc, wantAcc) {
 		t.Errorf("accessory:\n got %+v\nwant %+v", acc, wantAcc)
 	}
 
 	want := []ActionElement{
-		{Kind: "button", Label: "Complete review", ButtonFields: ButtonFields{URL: "https://x.slack.com/archives/C1/p2"}},
+		{Kind: "button", Label: "Complete review", ActionID: "open_review", URL: "https://x.slack.com/archives/C1/p2", Style: "primary"},
 		{Kind: "static_select", Label: "Label"},
 	}
 	if els := got[1].(ActionsBlock).Elements; !reflect.DeepEqual(els, want) {

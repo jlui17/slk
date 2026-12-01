@@ -19,14 +19,14 @@ slk is intentionally not a 1:1 port of the desktop client. Some Slack features a
 ## Markdown caveats
 
 - Editing a message you originally formatted with markdown may flatten the rich_text formatting on Slack clients that prefer blocks. The mrkdwn fallback (`*bold*`, etc.) still renders correctly everywhere.
-- Headings (`# Title`) and blockquotes (`> quote`) are passed through verbatim — Slack has no heading construct and `>` is already valid mrkdwn.
+- Headings (`# Title`) are passed through verbatim — Slack has no heading construct — with any URL in them sent as a link. Blockquotes (`> quote`) go out as Slack quotes, keeping their formatting, line breaks and links.
 - Tables, footnotes, task lists, and reference-style links are not translated.
 
 ## Image rendering caveats
 
 - iTerm2 ≥ 3.5 implements kitty graphics but does not support unicode placeholders, so it falls back to half-block.
 - Animated GIFs render as a static first frame.
-- Threads side panel renders images inline using the same pipeline as the main messages pane, on terminals that use kitty graphics or the half-block fallback. Sixel terminals see a placeholder/sentinel block in the thread panel for v1; the actual sixel byte stream is only emitted in the main messages pane. Click-to-preview and `v` from a thread reply are messages-pane only.
+- Threads side panel renders images inline using the same pipeline as the main messages pane, sixel included. As in the messages pane, a sixel image the pane cuts at its top or bottom edge shows its half-block form until it is fully in view.
 - Link unfurl image previews are not yet rendered inline.
 
 ## Auth caveat
