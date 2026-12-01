@@ -1218,7 +1218,11 @@ Both content panes lay messages out for reading, in every theme:
     nothing new.
 - **A gutter** of 6 columns left of the text (`GutterCols`): the avatar
   in the channel pane (blank with `show_avatars = false`), the time
-  right-aligned in the thread pane, which has no avatars.
+  right-aligned in the thread pane, which has no avatars. Row offsets
+  (fold rows, hits, sixel rows) count the rows `fillRows` really draws,
+  so a header or body row too wide beside the gutter counts as the rows
+  it wraps to (`headerRows` / `bodyRows` / `drawnRows`); their fast path
+  relies on every gutter being 6 columns.
 - **Grouping as Slack groups.** A message from the same author (user ID
   and display name, so a bot posting under two task names is two
   speakers) on the same day, under 5 minutes after the one above, with

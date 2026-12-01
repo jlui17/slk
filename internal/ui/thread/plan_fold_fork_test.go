@@ -97,6 +97,42 @@ func TestPlanFoldRowsFollowAWrappedAuthorLine(t *testing.T) {
 	}
 }
 
+// The text width stops at 20 cells, so below width 27 a full body row
+// beside its gutter is wider than the pane and wraps again; at every
+// width a plan's fold row under a long body, in the parent and in a
+// reply, is the row its header is drawn on.
+func TestPlanFoldRowsFollowALongBodyInANarrowPane(t *testing.T) {
+	const body = "Deploying the build to staging now; the checks pass and the canary is healthy so far, so production goes out next."
+	plan := func(title string) []blockkit.Block {
+		return blockkittest.FromJSON(`[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"` + body + `"}]}]},` +
+			`{"type":"plan","title":"` + title + `","tasks":[{"type":"task_card","task_id":"t1","title":"Reproduce","status":"in_progress"}]}]`)
+	}
+	row := func(plain, needle string) int {
+		for y, l := range strings.Split(plain, "\n") {
+			if strings.Contains(l, needle) {
+				return y
+			}
+		}
+		t.Fatalf("%q not in view:\n%s", needle, plain)
+		return -1
+	}
+	for width := 24; width <= 120; width++ {
+		for _, header := range []string{"◐ Parent plan", "◐ Reply plan"} {
+			m := New()
+			parent := messages.MessageItem{TS: "1736093400.000100", UserName: "bot", Timestamp: "4:10 PM", Text: body, Blocks: plan("Parent plan")}
+			replies := []messages.MessageItem{{TS: "1736093500.000100", UserName: "bot", Timestamp: "4:11 PM", Text: body, Blocks: plan("Reply plan")}}
+			m.SetThread(parent, replies, "C1", parent.TS)
+			plain := ansi.Strip(m.View(60, width))
+			y := row(plain, header)
+			if m.ToggleAttachmentFoldAt(y - 1) {
+				t.Errorf("width %d: a click on the row above %q toggled it:\n%s", width, header, plain)
+			} else if !m.ToggleAttachmentFoldAt(y) {
+				t.Errorf("width %d: a click on %q (row %d) did not toggle:\n%s", width, header, y, plain)
+			}
+		}
+	}
+}
+
 func TestEditedPlanInAReplyKeepsItsFold(t *testing.T) {
 	m := planThread()
 	plainView(m, 30)

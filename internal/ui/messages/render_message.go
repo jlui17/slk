@@ -361,7 +361,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 	//
 	//   rows 0..: label rows (ephemeral, then thread_broadcast), each optional
 	//   next row: username line + editedMark
-	//   row N: wrapped body text (lipgloss.Height of styled `text`);
+	//   row N: wrapped body text (bodyRows: the rows the pane draws it as);
 	//          absent when BlocksCarryBody
 	//
 	// Attachments begin immediately after the body text.
@@ -378,7 +378,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 	preAttachmentRows += headerRows(labelRows, line+editedMark, msg, opt, width) // username + ts rows; fork: layout_fork.go
 	copyLabelRow := preAttachmentRows                                            // fork: codeblocks_fork.go
 	if hasBody {
-		preAttachmentRows += lipgloss.Height(text) // wrapped body text
+		preAttachmentRows += bodyRows(labelRows, line+editedMark, text, msg, opt, width) // wrapped body text; fork: layout_fork.go
 	}
 
 	// contentColBase is the display column at which message content

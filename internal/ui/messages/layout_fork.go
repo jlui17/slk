@@ -234,12 +234,48 @@ func headerRows(labelRows, header string, msg MessageItem, opt RenderOptions, wi
 	if header == "" {
 		return 0
 	}
-	n := strings.Count(labelRows, "\n")
-	row := strings.Split(placeGutter(labelRows+header, msg, opt, n), "\n")[n]
-	if ansi.StringWidth(row) <= width-1 {
-		return 1
+	return drawnRows(labelRows, "", header, msg, opt, width)
+}
+
+// bodyRows is how many rows the body text takes as the pane draws it
+// under the label rows and the header: more than its own rows when the
+// text width's 20-cell floor leaves a row, beside its gutter, wider
+// than the row, and fillRows wraps it.
+func bodyRows(labelRows, header, text string, msg MessageItem, opt RenderOptions, width int) int {
+	return drawnRows(labelRows, header, text, msg, opt, width)
+}
+
+// drawnRows is how many rows part takes as the pane draws it under
+// labelRows and header ("" for none), which pick the gutter beside it:
+// one per row, and the rows lipgloss wraps a row to at the row's width,
+// the same wrap fillRows draws it with, when the row beside its gutter
+// is wider. When every row fits beside a gutter GutterCols wide, as
+// every gutter is, the gutter is not placed.
+func drawnRows(labelRows, header, part string, msg MessageItem, opt RenderOptions, width int) int {
+	fits := true
+	for rest, more := part, true; more && fits; {
+		var row string
+		row, rest, more = strings.Cut(rest, "\n")
+		fits = ansi.StringWidth(row) <= width-1-GutterCols
 	}
-	return lipgloss.Height(lipgloss.NewStyle().Width(width - 1).Render(row))
+	rows := strings.Count(part, "\n") + 1
+	if fits {
+		return rows
+	}
+	above := labelRows + joinHeader(header, "\n")
+	content := placeGutter(above+part, msg, opt, strings.Count(labelRows, "\n"))
+	first := strings.Count(above, "\n")
+	n := 0
+	// placeGutter pads content to the avatar's height: only part's own
+	// rows count.
+	for _, row := range strings.Split(content, "\n")[first : first+rows] {
+		if ansi.StringWidth(row) <= width-1 {
+			n++
+		} else {
+			n += lipgloss.Height(lipgloss.NewStyle().Width(width - 1).Render(row))
+		}
+	}
+	return n
 }
 
 // editedAfterBody appends a continuation's "(edited)" to its wrapped

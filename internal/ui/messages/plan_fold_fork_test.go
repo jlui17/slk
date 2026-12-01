@@ -182,21 +182,66 @@ func TestClickOnAPlanHeaderUnderAWrappedAuthorLineToggles(t *testing.T) {
 func TestPlanFoldAndReactionRowsFollowAWrappedAuthorLine(t *testing.T) {
 	for _, name := range []string{"Deploy Notifier Bot", "Daily Deploy Notifier Bot"} {
 		for width := 24; width <= 120; width++ {
-			m := newCardModel(wrappedHeaderPlanMessage(name))
-			plain := viewPlain(m, 30, width)
-			header, pill := rowContaining(t, plain, "◐ Fix it"), rowContaining(t, plain, "42")
-			hit := false
-			for col := 0; col < width && !hit; col++ {
-				_, _, hit = m.HitTestReaction(pill-m.chromeHeight, col)
-			}
-			if !hit {
-				t.Errorf("%q at width %d: no reaction hit on the pill's row %d:\n%s", name, width, pill, plain)
-			}
-			if m.ToggleAttachmentFoldAt(header - 1) {
-				t.Errorf("%q at width %d: a click on the row above the plan header toggled it:\n%s", name, width, plain)
-			} else if !m.ToggleAttachmentFoldAt(header) {
-				t.Errorf("%q at width %d: a click on the plan header (row %d) did not toggle:\n%s", name, width, header, plain)
-			}
+			checkPlanFoldAndReactionRows(t, wrappedHeaderPlanMessage(name), "", width)
 		}
+	}
+}
+
+// testAvatar stands in for a loaded avatar: AvatarCols wide and
+// AvatarRows tall, as the avatar package draws one.
+const testAvatar = "▀▀▀▀\n▄▄▄▄"
+
+// The same, beside a loaded avatar, which is taller than one row.
+func TestPlanFoldAndReactionRowsFollowAWrappedAuthorLineBesideAnAvatar(t *testing.T) {
+	for _, name := range []string{"Deploy Notifier Bot", "Daily Deploy Notifier Bot"} {
+		for width := 24; width <= 120; width++ {
+			checkPlanFoldAndReactionRows(t, wrappedHeaderPlanMessage(name), testAvatar, width)
+		}
+	}
+}
+
+// longBodyPlan is a body in a rich_text block, long enough to fill the
+// 20 cells the text never wraps narrower than over several rows, and a
+// short plan under it, as Claude posts in a thread.
+const longBodyPlan = `[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"Deploying the build to staging now; the checks pass and the canary is healthy so far, so production goes out next."}]}]},` +
+	`{"type":"plan","title":"Fix it","tasks":[{"type":"task_card","task_id":"t1","title":"Reproduce","status":"in_progress"}]}]`
+
+// The text width stops at 20 cells, so below width 27 a full body row
+// beside its gutter is wider than the entry and wraps again; at every
+// width the plan's fold row and the reaction pill's hit row under a
+// long body are still the rows they are drawn on.
+func TestPlanFoldAndReactionRowsFollowALongBodyInANarrowPane(t *testing.T) {
+	msg := wrappedHeaderPlanMessage("bot")
+	msg.Blocks = blockkittest.FromJSON(longBodyPlan)
+	for _, avatar := range []string{"", testAvatar} {
+		for width := 24; width <= 120; width++ {
+			checkPlanFoldAndReactionRows(t, msg, avatar, width)
+		}
+	}
+}
+
+// checkPlanFoldAndReactionRows draws msg (a wrappedHeaderPlanMessage)
+// at width, beside avatar when it is not "", and checks that a click
+// toggles its plan on the header's row and not on the row above, and
+// that its reaction pill is hit on the row it is drawn on.
+func checkPlanFoldAndReactionRows(t *testing.T, msg MessageItem, avatar string, width int) {
+	t.Helper()
+	m := newCardModel(msg)
+	if avatar != "" {
+		m.SetAvatarFunc(func(string) string { return avatar })
+	}
+	plain := viewPlain(m, 40, width)
+	header, pill := rowContaining(t, plain, "◐ Fix it"), rowContaining(t, plain, "42")
+	hit := false
+	for col := 0; col < width && !hit; col++ {
+		_, _, hit = m.HitTestReaction(pill-m.chromeHeight, col)
+	}
+	if !hit {
+		t.Errorf("%q (avatar %t) at width %d: no reaction hit on the pill's row %d:\n%s", msg.UserName, avatar != "", width, pill, plain)
+	}
+	if m.ToggleAttachmentFoldAt(header - 1) {
+		t.Errorf("%q (avatar %t) at width %d: a click on the row above the plan header toggled it:\n%s", msg.UserName, avatar != "", width, plain)
+	} else if !m.ToggleAttachmentFoldAt(header) {
+		t.Errorf("%q (avatar %t) at width %d: a click on the plan header (row %d) did not toggle:\n%s", msg.UserName, avatar != "", width, header, plain)
 	}
 }
