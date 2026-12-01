@@ -106,6 +106,8 @@ type Model struct {
 	expandedAttachments map[string]bool
 	parentEntry         messages.EntryPayload
 
+	planSpin messages.PlanSpin // fork: planspin_fork.go
+
 	memo  viewMemo   // fork: viewmemo_fork.go
 	marks replyMarks // fork: invalidate_fork.go
 
@@ -1025,6 +1027,7 @@ func (m *Model) ApplySelectionToBordered(bordered string, topBorderRows, leftBor
 }
 
 func (m *Model) viewInternal(height, width int, applySelection bool) string {
+	m.planSpin.BeginDraw() // fork: planspin_fork.go
 	if m.IsEmpty() {
 		return lipgloss.NewStyle().
 			Width(width).
@@ -1118,7 +1121,8 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 			Render("No replies yet")
 		m.list.SetEntries([]entrylist.Entry{parent, {Ref: -1, Lines: strings.Split(empty, "\n")}}, width, false)
 		frame := m.list.Static()
-		m.flushVisible(frame) // fork: kittyflush_fork.go
+		m.flushVisible(frame)  // fork: kittyflush_fork.go
+		m.turnPlanMarks(frame) // fork: planspin_fork.go
 		rows := m.list.Compose(frame, "", "", false)
 		return fitHeight(chrome+"\n"+strings.Join(rows, "\n"), height)
 	}
@@ -1187,7 +1191,8 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 	// reply hits (content-relative), overlay the selection, draw the
 	// scrollbar.
 	frame := m.list.Layout(m.selected, m.selectedLines)
-	m.flushVisible(frame) // fork: kittyflush_fork.go
+	m.flushVisible(frame)  // fork: kittyflush_fork.go
+	m.turnPlanMarks(frame) // fork: planspin_fork.go
 	rows := m.list.Compose(frame, "", "", applySelection)
 	m.layoutValid = true
 	return fitHeight(chrome+"\n"+strings.Join(rows, "\n"), height)

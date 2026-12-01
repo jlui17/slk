@@ -117,7 +117,13 @@ there and resolve them knowing what the fork wants:
   blocks' `FoldRows` (the legacy branch appends to it instead of
   overwriting). The look is Slack's: no box, a collapsed header (status
   mark, title, `▸`) that opens onto one row per task on a `│` connector.
-  The fold is the attachment cards' own: `z` and a click on any header row
+  The header's mark follows Slack's rule (`planStatus`): in progress while
+  any task is in progress or pending, else error if any task failed, else
+  complete when the plan has tasks and every one is complete. A plan the
+  rule leaves open (no tasks, or a status slk does not know) draws `○`,
+  as such a task's own row does. An
+  in-progress mark turns while it is on screen; see "Plan marks turn only
+  while on screen". The fold is the attachment cards' own: `z` and a click on any header row
   go through `ToggleAttachmentFold(At)` and `expandedAttachments`, and the
   renderer reads `ctx.Card.Expanded`, so a message with a card and a plan
   folds both together. A task's details, output and sources draw under its
@@ -129,8 +135,9 @@ there and resolve them knowing what the fork wants:
   so a task always draws its title. A plan nested inside a legacy
   attachment's blocks draws its header and chevron, but folds only
   together with a card long enough to fold (`appendCard` ignores the inner
-  `FoldRows`); Slack lists the plan block for messages only, so this was
-  left unbuilt.
+  `FoldRows`), and its in-progress mark stays a still `◐` (the legacy
+  branch of `render_message.go` takes no `SpinRows`); Slack lists the plan
+  block for messages only, so both were left unbuilt.
 - `internal/ui/boundary_test.go` — the slack-go import check consults
   `tuiForkExempt` (`boundary_fork_test.go`), whose one entry is
   `blockkittest.go` → slack-go. The fork's other outside-world code lives in
@@ -889,6 +896,106 @@ Rejected:
   payload carries one flush list per entry, not per row, and the
   entry-level scope costs at most the images of the two entries the
   window's edges cut through, the same as the channel pane.
+
+## Plan marks turn only while on screen
+
+Slack draws a running plan's in-progress mark as a spinner. slk turns
+the same mark in place: `◐ ◓ ◑ ◒`, one step every 250ms, in the same
+blue. The header turns while any task is in progress or pending, and so
+does each in-progress task's own mark; pending `○`, complete `●` and
+error `✗` stay still. A render always draws frame 0 (`◐`), so the cached
+entries, a copied row and a complete plan read exactly as before.
+
+How a turn reaches the screen, with no message rendered:
+
+1. **The renderer records the rows.** `appendMarkedRows` adds each
+   in-progress mark's row to `RenderResult.SpinRows`, which reaches
+   `EntryPayload.PlanSpinRows` the way `FoldRows` does
+   (`RenderMessage`, `renderMessageEntry`, `renderReplyEntry`, the
+   thread parent's payload).
+2. **Each pane draw swaps the glyph.** `messages.PlanSpin` runs between
+   `Layout` and `Compose` in both panes (both of the thread pane's draw
+   paths), puts the current frame into the frame's rows, which are built
+   fresh each draw, and remembers which output rows hold a mark.
+3. **Each `View` records the panes it drew.** `View` clears the record
+   first (`planSpin.beginFrame`), and the three places that produce a
+   pane's bordered output (`renderMessagesTop`, `renderThreadTop`,
+   `renderUnfocusedWindow`) add their pane and its cache, on a cache hit
+   as on a miss. A window drawn as a blank block, a pane the threads view
+   or the preview replaces, and a closed thread are never in it.
+4. **A tick swaps it in the App's kept output.** `turnPlanSpin`
+   (`planspin_fork.go`) gives each recorded pane that showed a mark the
+   next frame, and `spliceRows` swaps the glyph in that pane's cached
+   bordered output. No pane version moves, so no pane is drawn again and
+   no entry is rendered.
+
+**The rule that keeps the tick honest: the chain lives only while a mark
+is on screen.** The first draw that shows a mark with no chain running
+sends on a one-slot channel (`signalPlanSpin`, called from `App.View`); a
+Cmd that `Init` starts turns that into `planSpinStartMsg`, which schedules
+the first `planSpinTickMsg`. A tick that finds no pane of the last `View`
+showing a mark schedules nothing, so a plan that completes, scrolls away,
+or whose pane closes or shrinks to a blank block costs nothing per
+second. "On screen" means the last `View` drew it, by construction. What
+this adds to every frame: an `Update` gets one more arm in the reducer
+chain's type switches; a `View` appends one record per drawn pane to a
+reused slice and, while no chain runs, checks the parked state and reads
+one bool per recorded pane (no allocations; `BenchmarkAppViewIdle`
+moved within noise). The chain does not pause on terminal blur or after a time limit, as
+Slack's does not in a visible window. A pane parked in a background herdr
+tab is not on screen (`PaneViewed`), so a tick there ends the chain and
+the first draw after the tab is shown again starts it.
+
+Measured with `BenchmarkPlanSpinTick` (`planspin_bench_fork_test.go`):
+200 messages, 100 channels, 200×50 (260×50 with the thread), one
+`Update(planSpinTickMsg)` and one `View` per op, median of 6:
+
+| Case | Per op | Allocs/op |
+|---|---|---|
+| Idle `View`, nothing changed (floor) | 130µs | 2,211 |
+| Idle `View` with the thread open (floor) | 182µs | 2,398 |
+| Tick, mark on screen | 163µs | 2,224 |
+| Tick, marks in the message and thread panes | 217µs | 2,414 |
+| Tick, plan loaded but scrolled away (chain ends) | 127µs | 2,211 |
+| Tick, no plan (chain ends) | 128µs | 2,211 |
+| Rejected: entry marked stale and rendered each tick | 296µs | 2,745 |
+
+So a tick costs about 35µs over an idle frame, with or without the
+thread pane; the shared benchmark machine moves these by ±20% between
+runs, and an earlier run of the same code gave 70µs and 85µs.
+`BenchmarkAppViewIdle` and `BenchmarkAppViewCompose` did not move with
+the `View` hooks (median 122µs/2.66ms on main, 88–104µs/2.63ms here).
+
+Rejected:
+
+- **Rendering the entry again each tick** (`markEntryStale`, the last
+  row above): it renders the message and recomposes the pane, 2–5× the
+  tick's cost over the floor across runs.
+- **Marking the pane dirty each tick and swapping at draw time only.**
+  The first build of this feature: 229µs a tick for the message pane, but
+  1.58ms with the thread open, because the thread pane's top region is
+  bordered by a lipgloss render and `exactSize`, which measure every
+  cell. Splicing the kept output skips that.
+- **Sharing `SpinnerTickMsg`.** That chain runs at 100ms and lives only
+  while something loads.
+- **Sending a probe message after every `Update`** whose visible state
+  changed, for a handler that runs after the draw. It costs an extra
+  `Update` and `View` after every key press even with no plan loaded.
+
+Hooks in upstream files: in `app.go`, `listenPlanSpin()` in both returns
+of `Init`, `reducePlanSpin` in the reducer chain, and
+`a.planSpin.beginFrame()` and `a.signalPlanSpin()` in `View`; one
+`a.planSpin.drew(...)` line each in `renderMessagesTop`
+(`view_messages.go`), `renderThreadTop` (`view_thread.go`) and
+`renderUnfocusedWindow` (`view_window_region.go`); in `messages/model.go`,
+`EntryPayload.PlanSpinRows`, `Model.planSpin`, its line in
+`renderMessageEntry`, and `planSpin.BeginDraw()` and
+`turnPlanMarks(frame)` in `viewInternal`; in `thread/model.go`,
+`Model.planSpin`, `BeginDraw()` and `turnPlanMarks(frame)` in both draw
+paths; in `render_message.go`, `RenderedMessage.PlanSpinRows` and its
+offset line (`OffsetAttachmentFoldRows` is now `OffsetBlockRows`, since it
+offsets both kinds of row); in `blockkit/types.go`,
+`RenderResult.SpinRows`.
 
 ## Caches that must stay
 

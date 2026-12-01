@@ -305,6 +305,7 @@ func (a *App) renderMessagesBottom(typingLine, composeView string, msgWidth, msg
 // composeHeight in so a compose-height flip invalidates correctly).
 func (a *App) renderMessagesTop(msgWidth, msgBorder, topHeight, msgContentHeight int, topPanelVersion, topLayoutKey int64, msgFocused bool) string {
 	c := &a.renderCache.msgTop
+	a.planSpin.drew(a.messagepane, c) // fork: planspin_fork.go
 	if c.hit(topPanelVersion, msgWidth, topHeight, topLayoutKey) {
 		return c.output
 	}

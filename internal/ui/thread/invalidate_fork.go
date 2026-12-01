@@ -234,6 +234,7 @@ func (m *Model) renderReplyEntry(i int, reply messages.MessageItem, width int, w
 		}, messages.EntryPayload{ShortSrc: w.ShortSrc, Flushes: flushes,
 			CodeBlockCopyLabels: r.CodeBlockCopyLabels, // fork: codeblocks_fork.go
 			AttachmentFoldRows:  r.AttachmentFoldRows,  // fork: attachmentfold_fork.go
+			PlanSpinRows:        r.PlanSpinRows,        // fork: planspin_fork.go
 			Lazy:                w.Lazy,
 			Continuation:        opt.Continuation,
 		}

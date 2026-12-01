@@ -62,6 +62,7 @@ type RenderResult struct {
 	Hits        []HitRect               // clickable image footprints
 	Interactive bool                    // any interactive element rendered
 	FoldRows    []int                   // rows of Lines that hold a card's fold row (attachments_fork.go) or a plan's header
+	SpinRows    []int                   // rows of Lines whose plan mark turns while on screen (plan_fork.go)
 }
 
 // SixelEntry is one sixel image's pre-encoded bytes plus its

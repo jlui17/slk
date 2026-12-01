@@ -144,6 +144,7 @@ func (a *App) renderThreadBotStatusLine(width int) string {
 // See lipgloss/v2 quirk note on the message-pane top region.
 func (a *App) renderThreadTop(threadWidth, threadBorder, threadTopHeight, threadContentHeight int, threadTopVersion, threadTopLayoutKey int64, threadFocused bool) string {
 	c := &a.renderCache.thread
+	a.planSpin.drew(a.threadPanel, c) // fork: planspin_fork.go
 	if c.hit(threadTopVersion, threadWidth, threadTopHeight, threadTopLayoutKey) {
 		return c.output
 	}

@@ -17,9 +17,9 @@ func CardContext(expanded bool, channelNames map[string]string) blockkit.CardCon
 	}
 }
 
-// OffsetAttachmentFoldRows moves blockkit's fold rows into the rows of
-// the entry whose attachments start `by` rows down.
-func OffsetAttachmentFoldRows(rows []int, by int) []int {
+// OffsetBlockRows moves blockkit's rows (fold rows, spin rows) into the
+// rows of the entry whose blocks or attachments start `by` rows down.
+func OffsetBlockRows(rows []int, by int) []int {
 	out := make([]int, len(rows))
 	for i, r := range rows {
 		out[i] = r + by

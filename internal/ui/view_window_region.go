@@ -101,6 +101,7 @@ func (a *App) renderUnfocusedWindow(n wintree.LayoutNode, themeVer int64) string
 	}
 	m.SetFocused(false) // before Version read; bumps only on flip
 	c := a.renderCache.getWinPane(n.ID)
+	a.planSpin.drew(m, c) // fork: planspin_fork.go
 	key := themeVer << 1
 	if c.hit(m.Version(), n.Rect.W, n.Rect.H, key) {
 		return c.output

@@ -97,6 +97,7 @@ func (m *Model) renderParentRow(width int, parentIsSelected bool) (entrylist.Ent
 	m.parentEntry = messages.EntryPayload{
 		CodeBlockCopyLabels: parentRendered.CodeBlockCopyLabels,
 		AttachmentFoldRows:  parentRendered.AttachmentFoldRows,
+		PlanSpinRows:        parentRendered.PlanSpinRows,
 	}
 	parentPlain := messages.PlainLines(parentContent)
 	// The parent's rows are a reply's: the selected variant draws the

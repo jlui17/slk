@@ -1027,9 +1027,10 @@ func (a *App) Init() tea.Cmd {
 			tea.Tick(15*time.Second, func(time.Time) tea.Msg {
 				return LoadingTimeoutMsg{}
 			}),
+			a.listenPlanSpin(), // fork: planspin_fork.go
 		)
 	}
-	return nil
+	return a.listenPlanSpin() // fork: planspin_fork.go
 }
 
 // Update is the bubbletea entry point: the reducer chain in update,
@@ -1139,6 +1140,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		reducePinsBookmarks, // fork: pinsbookmarks.go
 		reduceOpenLinksInHerdr,
 		reduceProfileCard, // fork: profilecard.go
+		reducePlanSpin,    // fork: planspin_fork.go
 	); handled {
 		if cmd != nil {
 			cmds = append(cmds, cmd)
@@ -3546,6 +3548,7 @@ func (a *App) View() tea.View {
 	// statement so the early-fallback path cannot leave a stale
 	// region behind either.
 	a.layout.ResetComposeRegions()
+	a.planSpin.beginFrame() // fork: planspin_fork.go; the pane renderers record what they draw
 
 	if v, handled := a.renderEarlyFallback(); handled {
 		return a.finalizeSixelView(v, nil)
@@ -3637,6 +3640,7 @@ func (a *App) View() tea.View {
 		}
 	}
 
+	a.signalPlanSpin() // fork: planspin_fork.go
 	v := tea.NewView(screen)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion

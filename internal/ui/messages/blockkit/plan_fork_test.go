@@ -131,15 +131,42 @@ func TestRenderPlanHeaderMark(t *testing.T) {
 		want  string
 	}{
 		"any in progress beats an error": {[]TaskCardBlock{task("complete"), task("error"), task("in_progress")}, "◐"},
-		"any error beats the rest":       {[]TaskCardBlock{task("complete"), task("pending"), task("error")}, "✗"},
+		"any pending beats an error":     {[]TaskCardBlock{task("complete"), task("pending"), task("error")}, "◐"},
+		"every task pending":             {[]TaskCardBlock{task("pending"), task("pending")}, "◐"},
+		"complete and pending":           {[]TaskCardBlock{task("complete"), task("pending")}, "◐"},
+		"an error beats complete":        {[]TaskCardBlock{task("complete"), task("error")}, "✗"},
 		"every task complete":            {[]TaskCardBlock{task("complete"), task("complete")}, "●"},
-		"complete and pending":           {[]TaskCardBlock{task("complete"), task("pending")}, "○"},
 		"unknown status":                 {[]TaskCardBlock{task("complete"), task("on_hold")}, "○"},
 	} {
-		_, lines := renderPlan(t, PlanBlock{Title: "P", Tasks: tc.tasks}, false, 40)
+		r, lines := renderPlan(t, PlanBlock{Title: "P", Tasks: tc.tasks}, false, 40)
 		if want := tc.want + " P ▸"; lines[0] != want {
 			t.Errorf("%s: header = %q, want %q", name, lines[0], want)
 		}
+		if turns := tc.want == "◐"; turns != slices.Equal(r.SpinRows, []int{0}) {
+			t.Errorf("%s: SpinRows = %v, want the header row only while its mark turns", name, r.SpinRows)
+		}
+	}
+}
+
+// A turning mark's row goes in SpinRows: the header's and each
+// in-progress task's first row, never a pending, complete or failed
+// task's, and never a wrapped row under a mark.
+func TestRenderPlanSpinRowsAreTheTurningMarks(t *testing.T) {
+	plan := PlanBlock{Title: "Fix the flaky test (0 of 3 done)", Tasks: []TaskCardBlock{
+		{Title: "Find the cause of the flake in the integration suite", Status: "in_progress"},
+		{Title: "Write the fix", Status: "pending"},
+		{Title: "Run it", Status: "error"},
+	}}
+	r, lines := renderPlan(t, plan, true, 30)
+	var marks []string
+	for _, row := range r.SpinRows {
+		marks = append(marks, lines[row])
+	}
+	if want := []string{"◐ Fix the flaky test (0 of 3", "◐ Find the cause of the flake"}; !slices.Equal(marks, want) {
+		t.Errorf("spin rows %v hold %q, want %q:\n%s", r.SpinRows, marks, want, strings.Join(lines, "\n"))
+	}
+	if r, _ := renderPlan(t, TaskCardBlock{Title: "Alone", Status: "in_progress"}, false, 40); !slices.Equal(r.SpinRows, []int{0}) {
+		t.Errorf("a lone in-progress task_card: SpinRows = %v, want its first row", r.SpinRows)
 	}
 }
 

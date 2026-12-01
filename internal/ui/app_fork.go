@@ -50,6 +50,8 @@ type appFork struct {
 	// clipboard reader; see paste_async_fork.go.
 	asyncPaste asyncPasteState
 
+	planSpin planSpinState // planspin_fork.go
+
 	pasteThumbFocus pasteThumbFocus    // compose_preview_focus_fork.go
 	appShortcuts    appShortcutsState  // appshortcuts.go
 	appHome         appHomeState       // apphome.go

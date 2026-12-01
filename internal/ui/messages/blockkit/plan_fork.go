@@ -61,7 +61,7 @@ func appendPlan(out *RenderResult, p PlanBlock, ctx Context, width int) {
 			out.FoldRows = append(out.FoldRows, len(out.Lines)+i)
 		}
 	}
-	appendMarkedRows(out, planMark(p.Tasks), mutedRows(header), " ")
+	appendMarkedRows(out, planStatus(p.Tasks), mutedRows(header), " ")
 	if chevron == "" || !ctx.Card.Expanded {
 		return
 	}
@@ -99,12 +99,18 @@ func appendTask(out *RenderResult, t TaskCardBlock, ctx Context, width int, lead
 		}
 		rows = append(rows, renderTextLinesMuted("Sources: "+strings.Join(links, ", "), ctx, bodyW)...)
 	}
-	appendMarkedRows(out, taskMark(t.Status), rows, lead)
+	appendMarkedRows(out, t.Status, rows, lead)
 }
 
-// appendMarkedRows draws rows beside mark: the mark and a space before
-// the first, lead and a space before each of the others.
-func appendMarkedRows(out *RenderResult, mark string, rows []string, lead string) {
+// appendMarkedRows draws rows beside the mark of status: the mark and a
+// space before the first, lead and a space before each of the others.
+// An in-progress mark turns while it is on screen, so its row goes in
+// SpinRows.
+func appendMarkedRows(out *RenderResult, status string, rows []string, lead string) {
+	if status == string(slack.TaskCardStatusInProgress) {
+		out.SpinRows = append(out.SpinRows, len(out.Lines))
+	}
+	mark := taskMark(status)
 	gap := mutedStyle().Render(" ")
 	for i, row := range rows {
 		prefix := mark
@@ -161,30 +167,36 @@ func cutLastWord(s string) (before, word string, found bool) {
 	return strings.TrimRight(s[:i], " "), s[i+1:], true
 }
 
-// planMark is the mark of a plan's header, from its tasks: working if
-// any task is, else failed if any task is, else done once every task is.
-func planMark(tasks []TaskCardBlock) string {
-	var inProgress, failed, complete int
+// planStatus is the status a plan's header shows, by Slack's rule: in
+// progress while any task is in progress or pending, else error if any
+// task failed, else complete once every task is. A plan the rule leaves
+// open (no tasks, or a status slk does not know) gets no status, which
+// draws as pending, like such a task's own row.
+func planStatus(tasks []TaskCardBlock) string {
+	failed, complete := false, 0
 	for _, t := range tasks {
 		switch t.Status {
-		case string(slack.TaskCardStatusInProgress):
-			inProgress++
+		case string(slack.TaskCardStatusInProgress), string(slack.TaskCardStatusPending):
+			return string(slack.TaskCardStatusInProgress)
 		case string(slack.TaskCardStatusError):
-			failed++
+			failed = true
 		case string(slack.TaskCardStatusComplete):
 			complete++
 		}
 	}
 	switch {
-	case inProgress > 0:
-		return taskMark(string(slack.TaskCardStatusInProgress))
-	case failed > 0:
-		return taskMark(string(slack.TaskCardStatusError))
+	case failed:
+		return string(slack.TaskCardStatusError)
 	case len(tasks) > 0 && complete == len(tasks):
-		return taskMark(string(slack.TaskCardStatusComplete))
+		return string(slack.TaskCardStatusComplete)
 	}
-	return taskMark("")
+	return ""
 }
+
+// PlanSpinFrames are the in-progress mark's frames, turning clockwise.
+// A render draws frame 0; the pane swaps in the others as it draws
+// (messages/planspin_fork.go).
+var PlanSpinFrames = [...]string{"◐", "◓", "◑", "◒"}
 
 // taskMark is a status's mark, styled. Slack draws a complete task and a
 // pending one as the same filled dot, told apart only by shade; here
@@ -194,7 +206,7 @@ func planMark(tasks []TaskCardBlock) string {
 func taskMark(status string) string {
 	switch status {
 	case string(slack.TaskCardStatusInProgress):
-		return lipgloss.NewStyle().Foreground(styles.Primary).Background(styles.Background).Render("◐")
+		return lipgloss.NewStyle().Foreground(styles.Primary).Background(styles.Background).Render(PlanSpinFrames[0])
 	case string(slack.TaskCardStatusComplete):
 		return styles.MessageText.Render("●")
 	case string(slack.TaskCardStatusError):

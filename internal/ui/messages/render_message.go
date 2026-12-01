@@ -73,6 +73,7 @@ type RenderedMessage struct {
 	// attachmentfold_fork.go).
 	CodeBlockCopyLabels []CodeBlockCopyLabel
 	AttachmentFoldRows  []int
+	PlanSpinRows        []int // fork: planspin_fork.go
 
 	// Fork: the header row as the cursor draws it, when the pane shows
 	// the time in the margin, and the width of a continuation's first
@@ -424,7 +425,8 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 			// visible as text instead of vanishing.
 			blockkit.SpliceSixelFallbacks(res.Lines, res.SixelRows)
 		}
-		out.AttachmentFoldRows = OffsetAttachmentFoldRows(res.FoldRows, preAttachmentRows+startInBk) // fork: a plan's header
+		out.AttachmentFoldRows = OffsetBlockRows(res.FoldRows, preAttachmentRows+startInBk) // fork: a plan's header
+		out.PlanSpinRows = OffsetBlockRows(res.SpinRows, preAttachmentRows+startInBk)       // fork: planspin_fork.go
 		bkLines = append(bkLines, res.Lines...)
 		out.BlockFlushes = append(out.BlockFlushes, res.Flushes...)
 		if opt.SixelRows {
@@ -479,7 +481,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 			// paint sixel placements.
 			blockkit.SpliceSixelFallbacks(res.Lines, res.SixelRows)
 		}
-		out.AttachmentFoldRows = append(out.AttachmentFoldRows, OffsetAttachmentFoldRows(res.FoldRows, preAttachmentRows+startInBk)...) // fork
+		out.AttachmentFoldRows = append(out.AttachmentFoldRows, OffsetBlockRows(res.FoldRows, preAttachmentRows+startInBk)...) // fork
 		bkLines = append(bkLines, res.Lines...)
 		out.BlockFlushes = append(out.BlockFlushes, res.Flushes...)
 		if opt.SixelRows {

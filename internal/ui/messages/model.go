@@ -69,6 +69,8 @@ type EntryPayload struct {
 	// row or a plan's header. See attachmentfold_fork.go.
 	AttachmentFoldRows []int
 
+	PlanSpinRows []int // rows of Lines whose plan mark turns (planspin_fork.go)
+
 	// coldEmoji reports that an emoji in the entry was drawn as the
 	// blank reservation of emoji.Place's cold path: only such entries
 	// change when an emoji image lands. Only the channel pane fills it.
@@ -165,6 +167,8 @@ type Model struct {
 	// expandedAttachments holds the TS of each message whose cards show
 	// in full; SetMessages leaves it alone. See attachmentfold_fork.go.
 	expandedAttachments map[string]bool
+
+	planSpin PlanSpin // fork: planspin_fork.go
 
 	// Chrome cache: header line(s). Depends on width, channelName, and
 	// channelTopic only -- never on selection or scroll position.
@@ -1594,6 +1598,7 @@ func (m *Model) renderMessageEntry(i int, width int, cs cacheStyles, stats *entr
 		focused:             cs.wrap.focused,       // fork: focus_fork.go
 		CodeBlockCopyLabels: r.CodeBlockCopyLabels, // fork: codeblocks_fork.go
 		AttachmentFoldRows:  r.AttachmentFoldRows,  // fork: attachmentfold_fork.go
+		PlanSpinRows:        r.PlanSpinRows,        // fork: planspin_fork.go
 		coldEmoji:           probe != nil && probe.cold,
 		Lazy:                w.Lazy,           // fork: lazyselected_fork.go
 		Continuation:        opt.Continuation, // fork: grouping_fork.go
@@ -2000,6 +2005,7 @@ func composeFallbackRow(placeholder, fb string, col int) string {
 // overlay is skipped so the App-layer cache can store a selection-free
 // bordered output and run ApplySelectionToBordered as a cheap post-pass.
 func (m *Model) viewInternal(height, width int, applySelection bool) string {
+	m.planSpin.BeginDraw() // fork: planspin_fork.go
 	m.list.SetStyles(themeListStyles())
 	// Chrome (header + separator) is cached; only rebuilt on width / channel
 	// name / topic change. This avoids per-keypress strings.Repeat + lipgloss
@@ -2186,6 +2192,7 @@ func (m *Model) viewInternal(height, width int, applySelection bool) string {
 			frame.Rows[row] = fb
 		}
 	}
+	m.turnPlanMarks(frame) // fork: planspin_fork.go
 	if kittyFlushBuf.Len() > 0 {
 		_, _ = imgpkg.KittyOutput.Write(kittyFlushBuf.Bytes())
 	}
