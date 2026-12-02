@@ -278,10 +278,10 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 		return a.scrollFocusedPanel(a.pageSize())
 
 	case key.Matches(msg, a.keys.HalfPageUp):
-		return a.scrollFocusedPanel(-a.halfPageSize())
+		return a.scrollFocusedPanel(-a.halfPageKeyStep())
 
 	case key.Matches(msg, a.keys.HalfPageDown):
-		return a.scrollFocusedPanel(a.halfPageSize())
+		return a.scrollFocusedPanel(a.halfPageKeyStep())
 
 	case key.Matches(msg, a.keys.Help):
 		a.openHelpOverlay()

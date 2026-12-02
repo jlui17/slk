@@ -797,6 +797,10 @@ there and resolve them knowing what the fork wants:
   `TestPageUpPartialScrollMovesCursorByTheSameAmount` state upstream's
   rule and still pass, only because the n each one pages by reaches the
   end of the list; `page_fork_test.go` holds the fork's rule.
+- `internal/ui/mode_normal.go` — ctrl+u and ctrl+d take their distance
+  from `halfPageKeyStep` (`halfpage_fork.go`): in the channel list they
+  move at most 6 rows, where upstream moves half the sidebar's height.
+  The messages pane, a thread and the App Home still move half a page.
 - Small in-place changes older than this list, each self-explanatory
   in its diff: `cmd/slk/save_theme.go`, `save_width.go`,
   `save_version_ts.go`, `add_workspace_config.go`, `onboarding.go`
