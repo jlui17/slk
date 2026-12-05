@@ -29,11 +29,6 @@ const GutterCols = 6
 // border, then the gutter.
 const TextCol = 1 + GutterCols
 
-// GroupGap is how soon after a message the same author's next one
-// continues it. Slack does not document its own gap; five minutes is
-// an assumption.
-const GroupGap = 5 * time.Minute
-
 // messageWidth is the most cells a message's text wraps at; 0 is no
 // cap. Set once at startup from the message_width setting, before
 // anything renders (the same contract as nowFunc).
@@ -100,35 +95,16 @@ func wrapProse(s string, opts RenderSlackMarkdownOpts) string {
 	return WordWrap(s, opts.Width)
 }
 
-// Continues reports whether msg continues prev's group: the same
-// author, the same local day and within GroupGap. A message with a
-// label row (ephemeral, a broadcast reply), a /me line, which reads
-// as the author's name and the action, or a system notice, which is a
-// centred row of its own, always starts a group. The
-// caller also starts one after a divider between the two.
+// Continues reports whether msg continues prev's group, by the rule
+// the thread page shares (core.Continues), on the local clock.
 func Continues(prev, msg MessageItem) bool {
-	if SpeakerChanges(prev, msg) || prev.Ephemeral || msg.Ephemeral ||
-		msg.Subtype == "thread_broadcast" || msg.Subtype == "me_message" ||
-		core.IsSystemNoticeSubtype(prev.Subtype) || core.IsSystemNoticeSubtype(msg.Subtype) {
-		return false
-	}
-	if DateFromTS(prev.TS) != DateFromTS(msg.TS) {
-		return false
-	}
-	pt, ok1 := timeFromTS(prev.TS)
-	mt, ok2 := timeFromTS(msg.TS)
-	if !ok1 || !ok2 {
-		return false
-	}
-	d := mt.Sub(pt)
-	return d >= 0 && d < GroupGap
+	return core.Continues(prev, msg, time.Local)
 }
 
-// SpeakerChanges reports whether msg is by someone other than prev: a
-// bot posting under another name counts as another speaker, as Slack
-// shows it.
+// SpeakerChanges reports whether msg is by someone other than prev
+// (core.SpeakerChanges).
 func SpeakerChanges(prev, msg MessageItem) bool {
-	return prev.UserID != msg.UserID || prev.UserName != msg.UserName
+	return core.SpeakerChanges(prev, msg)
 }
 
 // SpacerRows is how many blank rows sit between two messages: one

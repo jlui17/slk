@@ -31,6 +31,15 @@ func TestResolveOpenCommand(t *testing.T) {
 	}
 }
 
+func TestResolveBrowserCommand(t *testing.T) {
+	if got := (Herdr{}).ResolveBrowserCommand(); got != "terminal-browser open" {
+		t.Errorf("unset: ResolveBrowserCommand = %q, want terminal-browser open", got)
+	}
+	if got := (Herdr{BrowserCommand: "/opt/tb open --transparent"}).ResolveBrowserCommand(); got != "/opt/tb open --transparent" {
+		t.Errorf("set: ResolveBrowserCommand = %q", got)
+	}
+}
+
 func TestResolveTabNameEffort(t *testing.T) {
 	if got := (Herdr{}).ResolveTabNameEffort(); got != "low" {
 		t.Errorf("unset: ResolveTabNameEffort = %q, want low", got)

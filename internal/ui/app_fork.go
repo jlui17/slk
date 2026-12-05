@@ -111,6 +111,8 @@ type appFork struct {
 	// sixelMemo lets an unchanged frame reuse its published frame ID
 	// (see sixelpaint_fork.go).
 	sixelMemo sixelFrameMemo
+
+	threadPage threadPage // threadpage_fork.go
 }
 
 // activeWorkspaceDomain returns the slack.com subdomain of the active

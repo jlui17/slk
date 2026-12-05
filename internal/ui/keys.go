@@ -106,6 +106,7 @@ type KeyMap struct {
 	Retitle              key.Binding
 	Pins                 key.Binding // fork: pinsbookmarks.go
 	Bookmarks            key.Binding
+	ThreadPage           key.Binding // fork: threadpage_fork.go
 }
 
 func DefaultKeyMap() KeyMap {
@@ -246,5 +247,7 @@ func DefaultKeyMap() KeyMap {
 		// fork: pinsbookmarks.go
 		Pins:      key.NewBinding(key.WithKeys("p"), key.WithHelp("p / :pins", "channel's pins")),
 		Bookmarks: key.NewBinding(key.WithKeys("B"), key.WithHelp("B / :bookmarks", "channel's bookmarks")),
+		// fork: threadpage_fork.go
+		ThreadPage: key.NewBinding(key.WithKeys("w"), key.WithHelp("w", "open thread as a web page in herdr pane to the right (inside herdr)")),
 	}
 }

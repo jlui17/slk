@@ -1,0 +1,257 @@
+/* The thread page's look. Colour rule: blue against amber, never red
+   against green, and every colour that means something sits beside a
+   shape or a label. */
+
+/* ---------- Tokens ---------- */
+:root {
+  /* Two families: Avenir Next for every word, Menlo for code. No rule
+     names a family directly except through these. 17px/27.5px was
+     measured for Avenir Next; another face needs its own. */
+  --body-face: "Avenir Next", Avenir, "Helvetica Neue", sans-serif;   /* message text */
+  --label-face: "Avenir Next", Avenir, "Helvetica Neue", sans-serif;  /* names, times, every label */
+  --code-face: Menlo, Monaco, monospace;
+  --body-size: 17px;
+  --body-lh: 27.5px;
+
+  --time-col: 68px;         /* the left column that holds only times */
+  --time-size: 12.5px;
+  --measure: 560px;         /* the text column */
+  --pad: 24px;              /* page padding, left and right */
+  --gap-msg: 32px;          /* between messages */
+  --gap-run: 8px;           /* between lines of a run by one person */
+  --gap-block: 12px;        /* between blocks inside one message */
+
+  color-scheme: dark;
+  --ground: #2f2824;        /* the page */
+  --well: #251f1b;          /* code blocks only: darker than the page */
+  --raised: #3d342e;        /* inline code and the file chip: lighter than the page */
+  --line: #4b4039;          /* hairlines and quiet box edges */
+  --line-strong: #65574d;   /* quote bar, button outline, dashed "cannot draw" edge */
+
+  --ink-bold: #fff6ea;      /* bold inside body text, and nothing else */
+  --ink-name: #e8ddd0;      /* names: person, channel, file */
+  --ink: #d5c9ba;           /* body text */
+  --ink-quote: #c4b8a9;     /* quoted text */
+  --ink-muted: #ab9c8e;     /* times, captions, small print */
+
+  --blue: #93bbf0;          /* link, mention */
+  --blue-wash: rgba(147, 187, 240, 0.15);
+  --amber: #eab562;         /* yours */
+  --amber-wash: rgba(234, 160, 90, 0.16);
+}
+@media (max-width: 660px) {
+  :root { --time-col: 60px; --time-size: 12px; --pad: 16px; }
+}
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ground); }
+body {
+  color: var(--ink);
+  font: 400 var(--body-size)/var(--body-lh) var(--body-face);
+  -webkit-font-smoothing: antialiased;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+}
+.page {
+  max-width: calc(var(--time-col) + var(--measure) + 2 * var(--pad));
+  margin: 0 auto;
+  padding: 0 var(--pad) 48px;
+}
+.empty { margin: 40px 0; text-align: center; color: var(--ink-muted); font: 400 15px/22px var(--label-face); }
+
+/* ---------- Page header ---------- */
+.top {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  padding: 20px 0 14px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--label-face);
+}
+.top .where { font-size: 14px; color: var(--ink-muted); }
+.top .chan { font-size: 17px; font-weight: 600; color: var(--ink-name); letter-spacing: -0.01em; margin-left: 2px; }
+.top .count { font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
+
+/* ---------- Date divider ---------- */
+.day {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: var(--gap-msg);
+  font: 500 13px/18px var(--label-face); color: var(--ink);
+}
+.day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.top + .day { margin-top: 24px; }
+
+/* ---------- Message ---------- */
+.msg {
+  display: grid;
+  grid-template-columns: var(--time-col) minmax(0, 1fr);
+  align-items: first baseline;
+  margin-top: var(--gap-msg);
+}
+.day + .msg { margin-top: 20px; }
+.msg.cont { margin-top: var(--gap-run); }   /* the same person again: no name */
+
+.time {
+  font: 400 var(--time-size)/1 var(--label-face);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.time .ampm { font-size: 0.84em; letter-spacing: 0.03em; margin-left: 2px; }
+.who { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin-bottom: 2px; font-family: var(--label-face); line-height: 22px; }
+.name { font-size: 15px; font-weight: 600; color: var(--ink-name); }
+.tag { font-size: 10.5px; font-weight: 500; letter-spacing: 0.07em; color: var(--ink-muted); }
+
+.body { overflow-wrap: break-word; }
+.body > * { margin: 0; }
+.body > * + * { margin-top: var(--gap-block); }
+.body.me > p { font-style: italic; }
+
+/* ---------- Inline marks ---------- */
+strong, b { font-weight: 700; color: var(--ink-bold); }
+em { font-style: italic; }
+del {
+  color: var(--ink-muted);
+  text-decoration: line-through 1px color-mix(in srgb, var(--ink-muted) 75%, transparent);
+}
+a {
+  color: var(--blue);
+  text-decoration: underline 1px color-mix(in srgb, var(--blue) 50%, transparent);
+  text-underline-offset: 3px;
+}
+.bare-url { overflow-wrap: anywhere; }
+code {
+  font: 400 0.8em/1 var(--code-face);
+  color: var(--ink-name);
+  background: var(--raised);
+  border-radius: 4px;
+  padding: 2px 5px;
+  overflow-wrap: anywhere;
+}
+.mention {
+  font: 500 0.88em/1 var(--label-face);
+  color: var(--blue); background: var(--blue-wash);
+  border-radius: 4px; padding: 1px 5px; white-space: nowrap;
+}
+.edited { font: 400 12.5px/1 var(--label-face); color: var(--ink-muted); margin-left: 4px; }
+img.emoji { width: 1.25em; height: 1.25em; vertical-align: -0.25em; }
+
+/* ---------- Lists ---------- */
+.body ul, .body ol { padding-left: 26px; }
+.bk ul, .bk ol, .att ul, .att ol, .task ul, .task ol, li ul, li ol { margin: 0; }
+.body li { padding-left: 2px; }
+.body li + li { margin-top: 8px; }
+.body li > p { margin: 0; }
+.body ul > li::marker { color: var(--ink-muted); font-family: var(--label-face); }
+.body ol > li::marker {
+  color: var(--ink-muted);
+  font: 600 13px var(--label-face);
+  font-variant-numeric: tabular-nums;
+}
+.body .indent1 { margin-left: 26px; } .body .indent2 { margin-left: 52px; } .body .indent3 { margin-left: 78px; }
+.body .indent4 { margin-left: 104px; } .body .indent5 { margin-left: 130px; } .body .indent6 { margin-left: 156px; }
+
+/* ---------- Block quote ---------- */
+blockquote {
+  margin: 0;
+  border-left: 3px solid var(--line-strong);
+  padding-left: 16px;
+  color: var(--ink-quote);
+}
+.body > blockquote:first-child { margin-top: 5px; }   /* under a name, the bar needs a little air */
+
+/* ---------- Code block ---------- */
+.code {
+  background: var(--well);
+  border: 1px solid var(--line); border-radius: 10px;
+  overflow: hidden;
+  font: 400 13px/21px var(--code-face);
+  color: var(--ink);
+  font-variant-ligatures: none;
+}
+.code pre { margin: 0; padding: 12px 16px; font: inherit; }
+.code .l {
+  display: block;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  padding-left: 2ch; text-indent: -2ch;   /* a wrapped line hangs, so it never reads as a new line */
+}
+
+/* ---------- Image ---------- */
+figure { margin: 0; }
+.shot {
+  display: inline-block; vertical-align: top; max-width: 100%;
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+}
+.shot img { display: block; max-width: 100%; height: auto; }
+figcaption { margin-top: 6px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+img.thumb { max-width: 96px; max-height: 96px; border-radius: 4px; }
+img.inline { width: 16px; height: 16px; vertical-align: -3px; border-radius: 3px; }
+
+/* ---------- File chip ---------- */
+.file {
+  display: inline-flex; align-items: center; gap: 12px; max-width: 100%;
+  padding: 10px 16px 10px 12px;
+  background: var(--raised); border-radius: 10px;
+  font-family: var(--label-face);
+}
+.file svg { flex: none; color: var(--ink-muted); }
+.file .fname { display: block; font-size: 14px; font-weight: 600; line-height: 19px; color: var(--ink-name); overflow-wrap: anywhere; }
+.file .fname a { color: inherit; text-decoration: none; }
+.file .fmeta { display: block; font-size: 12.5px; line-height: 17px; color: var(--ink-muted); }
+
+/* ---------- Reactions ---------- */
+.reacts { display: flex; flex-wrap: wrap; gap: 8px; }
+.react {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 11px 0 9px;
+  border: 1px solid var(--line); border-radius: 14px;
+  font: 500 13px/1 var(--label-face); color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.react .emoji { font-size: 15px; }
+.react.mine { border-color: var(--amber); background: var(--amber-wash); color: var(--ink-name); }
+.react.mine .you {
+  color: var(--amber);
+  padding-left: 7px; margin-left: 1px;
+  border-left: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+}
+
+/* ---------- Buttons: drawn, not pressable ---------- */
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn {
+  padding: 6px 13px;
+  border: 1px solid var(--line-strong); border-radius: 6px;
+  font: 500 13.5px/18px var(--label-face); color: var(--ink);
+  cursor: default;
+}
+
+/* ---------- Context line ---------- */
+.context {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  font: 400 12.5px/18px var(--label-face); color: var(--ink-muted);
+}
+.context p { margin: 0; }
+
+/* ---------- A block the page cannot draw ---------- */
+.nodraw {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px;
+  border: 1px dashed var(--line-strong); border-radius: 10px;
+  font: 400 13.5px/19px var(--label-face); color: var(--ink-muted);
+}
+.nodraw svg { flex: none; }
+
+/* ---------- Block Kit and legacy attachments (not in the design: drawn
+   with its tokens) ---------- */
+.bk, .att, .plan { display: flex; flex-direction: column; gap: var(--gap-block); }
+.bk > *, .att > *, .plan > * { margin: 0; }
+.task p { margin: 0; }
+.att, .plan { padding-left: 16px; border-left: 1px solid var(--line); }
+h3 { margin: 0; font: 600 17px/24px var(--label-face); color: var(--ink-name); }
+hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; }
+.fields p { margin: 0; }
+.caption { font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+table { border-collapse: collapse; font-size: 15px; line-height: 22px; }
+th, td { padding: 4px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--ink-name); }
+td p, th p { margin: 0; }
+.input { padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink-muted); }

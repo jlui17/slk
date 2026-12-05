@@ -17,6 +17,10 @@ func TimestampFormat() string {
 	return timestampFormat
 }
 
+// Clock24 reports whether the configured format writes a 24-hour clock,
+// the clock MarginTime falls back to.
+func Clock24() bool { return is24Hour(TimestampFormat()) }
+
 // Today is the local date, as DateFromTS formats one, that the day
 // labels ("Today", "Yesterday", a weekday) are relative to now. A cache
 // of rendered labels keys on it.

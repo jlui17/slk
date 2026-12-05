@@ -13,6 +13,10 @@ type Herdr struct {
 	// even when slk itself runs in a container, so this must be the
 	// host-side launch command. Empty means "slk".
 	OpenCommand string `toml:"open_command"`
+	// BrowserCommand shows the thread page (the w keybinding) in a new
+	// herdr pane: its shell runs `<browser_command> '<page url>'`, a
+	// host shell as for OpenCommand. Empty means "terminal-browser open".
+	BrowserCommand string `toml:"browser_command"`
 	// TabNameModel enables model-generated tab labels: the Anthropic
 	// model (e.g. "claude-sonnet-5-5") asked to name the tab after the
 	// open agent thread at open, and after any open thread on :retitle,
@@ -63,6 +67,15 @@ func (h Herdr) ResolveOpenCommand() string {
 		return h.OpenCommand
 	}
 	return "slk"
+}
+
+// ResolveBrowserCommand is the command the w keybinding opens the thread
+// page with: herdr.browser_command, or "terminal-browser open" when unset.
+func (h Herdr) ResolveBrowserCommand() string {
+	if h.BrowserCommand != "" {
+		return h.BrowserCommand
+	}
+	return "terminal-browser open"
 }
 
 // ResolveTabNameEffort is the effort the tab-label calls run at:

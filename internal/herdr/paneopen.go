@@ -47,3 +47,25 @@ func (r *Client) OpenPane(splitPaneID, openCommand, rawURL string, focus bool) (
 	}
 	return paneID, nil
 }
+
+// RevealPane returns nil when paneID is still open, after moving herdr's
+// focus to it when focus is set; an error says the pane is gone or herdr
+// did not answer.
+func (r *Client) RevealPane(paneID string, focus bool) error {
+	method := "pane.get"
+	if focus {
+		method = "pane.focus"
+	}
+	if err := r.call(method, paneGetParams{PaneID: paneID}, openTabTimeout, nil); err != nil {
+		return fmt.Errorf("%s: %w", method, err)
+	}
+	return nil
+}
+
+// ClosePane closes paneID and whatever runs in it.
+func (r *Client) ClosePane(paneID string) error {
+	if err := r.call("pane.close", paneCloseParams{PaneID: paneID}, openTabTimeout, nil); err != nil {
+		return fmt.Errorf("pane.close: %w", err)
+	}
+	return nil
+}

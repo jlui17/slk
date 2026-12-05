@@ -190,4 +190,5 @@ herdr pane run <new_pane_id> "$HOME/src/personal/slk/tools/run-docker.sh '<perma
 ```
 
 Inside slk, `O` on a message opens its link in a new herdr tab running
-slk, and `alt+o` opens it in a new pane split beside slk.
+slk, and `alt+o` opens it in a new pane split beside slk. `w` opens the
+open thread as slk's own web page in a terminal-browser pane beside slk.

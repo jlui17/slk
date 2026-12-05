@@ -280,6 +280,11 @@ tab_name_hints = []   # e.g. ["task ids look like colony-123 or #1170"]
 # `slk herdr reboot` runs the same command in every pane with a saved state.
 open_command = "slk"   # default
 
+# The w keybinding opens the open thread as slk's own web page in a new
+# herdr pane beside slk. Its shell runs `<browser_command> '<page url>'`, a
+# host shell as for open_command.
+browser_command = "terminal-browser open"   # default
+
 # Relaunching slk reopens the workspace, channel, and thread that were open
 # when it last ran (state is saved as you navigate, so a hard kill loses
 # nothing). Inside herdr the state is kept per pane, so each pane restores

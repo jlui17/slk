@@ -184,10 +184,14 @@ cmd=(sh -c '"$0" || true; exec "$@"' "$repo/tools/sync-host-config.sh" "${cmd[@]
 # trades brief GC pressure during those bursts for a bounded footprint
 # when many instances run at once. Wrong if a legitimately live heap
 # approaches it (sustained GC thrash) — raise it then.
+# SLK_THREAD_PAGE_HOST: the host the browser on the Mac reaches the thread
+# page (the w key) at, OrbStack's name for the backend; no port is
+# published. Other docker hosts give the Mac no such name.
 echo "container: $backend" >&2
 echo "exec: $exec_id" >&2
 exec_args=(-w "$workdir" \
   -e SLK_EXEC_ID="$exec_id" \
+  -e SLK_THREAD_PAGE_HOST="$backend.orb.local" \
   -e SLK_SPOOL_DIR="$spool" \
   -e BROWSER="$repo/tools/spool-open" \
   -e SLK_HOST_LAUNCHER="$repo/tools/run-docker.sh" \

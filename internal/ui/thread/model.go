@@ -192,6 +192,7 @@ func (m *Model) dropCache() {
 	m.replyEntries = nil
 	m.list.KeepLookups(1)
 	m.memo = viewMemo{} // fork: viewmemo_fork.go
+	m.marks.content++   // fork: contentversion_fork.go
 }
 
 // SetImageContext configures the inline-image rendering pipeline for

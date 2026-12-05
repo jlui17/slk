@@ -31,6 +31,9 @@ type replyMarks struct {
 	// while reaction nav was active: it carries the highlight until it
 	// is rendered again.
 	navDrawn []string
+	// content counts the times what the thread shows may have changed
+	// (ContentVersion).
+	content int64
 }
 
 // begin resets the marks for a full build under focused. navDrawn
@@ -43,6 +46,7 @@ func (r *replyMarks) begin(focused bool) {
 // invalidateLayout is InvalidateCache without dropping the reply cache:
 // the layout and the chrome are built again.
 func (m *Model) invalidateLayout() {
+	m.marks.content++
 	m.layoutValid = false
 	m.chromeCacheValid = false
 	m.dirty()
@@ -123,6 +127,7 @@ func (m *Model) markUserStale(userID string) {
 // parent (its entry is kept in m.memo) or a reply. With no reply cache,
 // or no ts to find the entry by, the next View builds it whole.
 func (m *Model) markStale(ts string) {
+	m.marks.content++
 	if ts == "" { // no entry to find
 		m.dropCache()
 		return

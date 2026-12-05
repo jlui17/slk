@@ -801,6 +801,15 @@ there and resolve them knowing what the fork wants:
   from `halfPageKeyStep` (`halfpage_fork.go`): in the channel list they
   move at most 6 rows, where upstream moves half the sidebar's height.
   The messages pane, a thread and the App Home still move half a page.
+- `internal/ui/app.go`, `keys.go`, `mode_normal.go` — the thread page
+  (`threadpage_fork.go`, "The thread page" below): `Update` calls
+  `followThreadPage` after every message, the reducer chain gains
+  `reduceThreadPage`,
+  `KeyMap` gains `ThreadPage` (`w`), and normal mode's `w` arm calls
+  `openThreadPage`.
+- `internal/ui/thread/model.go` — one line in `dropCache` bumps
+  `replyMarks.content` (`contentversion_fork.go`): the thread page's
+  signal that what the thread shows may have changed.
 - Small in-place changes older than this list, each self-explanatory
   in its diff: `cmd/slk/save_theme.go`, `save_width.go`,
   `save_version_ts.go`, `add_workspace_config.go`, `onboarding.go`
@@ -1643,8 +1652,8 @@ Both content panes lay messages out for reading, in every theme:
   and display name, so a bot posting under two task names is two
   speakers) on the same day, under 5 minutes after the one above, with
   no divider between, continues it: no name row, no avatar, its time in
-  the gutter on its first row (`Continues`). Slack documents no gap; 5
-  minutes is an assumption.
+  the gutter on its first row (`core.Continues`, which the thread page
+  shares). Slack documents no gap; 5 minutes is an assumption.
 - **Spacing instead of rules**: one blank row between one person's
   messages, two when the speaker changes, one above and below each day
   divider and the new-messages line.
@@ -2014,6 +2023,191 @@ or upstream's files kept verbatim and the fork's package moved to a
 fork-only name, both reachable. Either would also bring upstream's
 read-only display of a modal no one asked for, its button clicks and
 its Grid routing, which the fork's lacks today.
+
+## The thread page: a thread as slk's own web page
+
+`w` in normal mode shows the thread open in slk's thread panel as a web
+page of slk's own, in a terminal-browser pane split beside slk, so the
+thread reads in proportional type. The page is read-only and follows
+slk: a reply, an edit, a delete or a reaction updates it, and opening
+another thread in slk switches it. slk keeps running in its own pane.
+
+How it looks (`internal/gui/assets/page.css`):
+
+- One text column, 560px at most, with each message's clock time in a
+  column of its own at its left and the author's name over the body: no
+  avatars and no rules between messages. The header says "Thread in
+  #channel" and the reply count. A divider names each day, the thread's
+  first message's too, so a time is only ever a clock time. The clock
+  follows `timestamp_format` as the terminal's margin does: a 24-hour
+  format shows "14:07" with no AM or PM.
+- A run of messages by one author shows the name and AM or PM once. The
+  page groups by `core.Continues`, the rule the terminal's panes group
+  by (the same author, the same day, under five minutes apart); as in
+  the thread pane, the parent and the first reply never form a run.
+- Avenir Next sets every word and Menlo the code, through the
+  `--body-face`, `--label-face` and `--code-face` properties. The theme
+  is dark and does not follow the system's. Bold is brighter and
+  heavier than body text; a name is smaller and on a line of its own,
+  so the two never read alike.
+- Colours: blue against amber, never red against green, and every
+  colour that means something sits beside a shape or a label. A mention
+  is a filled blue chip, a link is underlined blue, and the reader's own
+  reaction is amber with the word "you".
+- Not drawn: a diff's added and removed lines and a code block's file
+  path (Slack's code blocks carry neither, and the page guesses
+  neither), a mention of the reader, and an attached file's kind (slk's
+  attachments carry its size, not its type).
+
+How it runs:
+
+- **`internal/gui` holds the page and knows nothing of the terminal
+  interface** (it imports no `internal/ui`, bubbletea or lipgloss).
+  `Thread` is one thread's messages and the name and emoji lookups they
+  need; `Store` renders a `Thread` to HTML and wakes its listeners when
+  the HTML changed; `Server` serves it. A program with no terminal
+  interface could feed the same `Store`.
+- **One hook feeds it, and only for a reader.** `App.Update` calls
+  `followThreadPage` after every message. Until the first `w`, and
+  whenever no page holds the event stream open (`Store.Reading`), it
+  returns at once and renders nothing. With a page reading, it compares
+  the thread panel's channel, thread and `ContentVersion()` (and the
+  day, for "Today") with what it last fed, and calls `Store.Set` on a
+  difference. `ContentVersion` (`thread/contentversion_fork.go`) moves
+  on every path that has the terminal pane draw a message again
+  (`dropCache`, `invalidateLayout`, `markStale`) and not on a cursor
+  move or a scroll, which move only `Version()`. A focus change,
+  turning reaction navigation on or off, a theme change and an arriving
+  image move it too, so each renders the thread for a reader (3.9 ms at
+  1,000 replies); `Set` wakes the page only when the HTML differs. A page that starts
+  reading has the store signal the App's channel
+  (`Store.NotifyReaders`); the first `w` starts a command that waits on
+  it (`listenThreadPageReader`), so nothing runs before, and
+  `reduceThreadPage` waits again. The Update the signal brings feeds
+  the reader the thread as it is, even when it is the thread last fed,
+  since a reload finds the store emptied. Until then the page is empty: the store
+  starts empty, drops its page when the last reader leaves and keeps
+  none that `Set` was rendering as it left, so a page that connects
+  never shows a thread from before. `Set` renders
+  before it returns and keeps only the HTML, so the panel's live maps
+  are read on the UI goroutine and nothing is copied. Measured on a
+  1000-reply thread: a cursor move with the page open cost 4.2 ms when
+  every move rendered the thread, and costs about 1.3 µs now (3000
+  replies: 11.7 ms, now 1.8 µs); `BenchmarkThreadPageCursorMove`
+  keeps it.
+- **The server starts on the first `w`**, on a free port of `127.0.0.1`,
+  or of every interface when `SLK_THREAD_PAGE_HOST` names a container
+  host (see the URL host below), with every path
+  under a random 128-bit token, and stops when slk exits. The page
+  fetches `thread` (the rendered fragment) on each event from `events`
+  (server-sent events carrying the store's version). It swaps in only
+  the messages that differ, so loaded images stay, keeps the reader's
+  place, and stays at the newest message only when the reader was
+  already there.
+- **Images come through slk.** `img/<id>` serves an image the current
+  page shows, by its image cache key, from the image fetcher, which
+  holds the Slack token and `d` cookie: `Fetch`, then `Bytes`. `Fetch`
+  comes first even for an image on disk, because it is where
+  `image_loading` refuses a gated image (a disk hit makes no request),
+  so the page follows the policy as the panes do. The fetch runs on a
+  context the page's request cannot cancel: the fetcher shares one fetch
+  of a key among its callers, and a page dropping its `<img>` must not
+  fail a pane's fetch of the same thumbnail. The page never holds a
+  Slack file URL or a credential. An id that is not on the page gets a
+  404, so the path fetches nothing else.
+- **Message text stays text.** Every message string is HTML-escaped,
+  links are made only for `linkscheme`'s schemes, a
+  Content-Security-Policy allows only the page's own script, style,
+  images and requests, and `no-referrer` keeps the token out of linked
+  sites' logs. Rendering costs time in proportion to the text: the quote,
+  emphasis and `<...>` passes never scan a line again for each marker,
+  so a bot's message cannot stall slk, which renders on its UI
+  goroutine (`TestMrkdwnWorstCasesRenderFast`).
+- **A panic in rendering stays on the page.** `Store.Set` is the one
+  call from the terminal interface into the page's rendering, and it
+  runs on the UI goroutine, so it recovers: the page says it could not
+  draw the thread and slk goes on. It is the only `recover` in the
+  package; the server's handlers run under `net/http`'s own.
+- **The pane** opens through alt+o's split (`OpenPane`), running
+  `[herdr] browser_command` (default `terminal-browser open`, in
+  terminal-browser's default presenter) on the page URL. slk remembers
+  the pane: a second `w` finds it (`pane.get`, or `pane.focus`) instead
+  of opening another. `w` and a clean quit let go of the pane by one
+  rule (`slkOwns`), from what `pane.process_info` says it runs in front
+  of its shell: slk closes it only when it still runs the browser on
+  the page or is a bare shell (the browser was quit); any other pane is
+  the user's, and slk leaves it and forgets it. The quit waits on herdr
+  for a second at most (`threadPageCloseWait`) and past it leaves the
+  pane open, so a herdr that does not answer cannot hold the quit for
+  the 5 s of each call's timeout. `w` reveals a pane still
+  on the page, and otherwise opens the page in a new one. **The pane takes focus only when slk's tab is viewed**
+  (`PaneViewed`): a focused `pane.split` in a hidden tab made that tab
+  herdr's focused one when measured, so a `w` an agent sends to a
+  hidden slk would pull the user's view away.
+- **The URL host.** In docker the browser runs on the Mac and no port is
+  published. `tools/run-docker.sh` passes
+  `SLK_THREAD_PAGE_HOST=<backend>.orb.local`, OrbStack's name for the
+  container; without it the URL uses `127.0.0.1`. Measured: a listener
+  in the agent backend answered curl from the Mac at
+  `slk-agent-backend.orb.local:<port>` and at the container's bridge IP,
+  and held an event stream open for 65 seconds.
+
+Why:
+
+- **Every herdr integration stays where it is.** The tab title, the
+  agent row and the resume command start from the thread panel
+  (`setThreadPanel`), and slk still owns the thread panel.
+- **slk knows which thread the page shows**, because the page shows the
+  thread panel.
+
+Rejected:
+
+- **A native app**: Santa SIGKILLs locally built binaries.
+- **Herdr.app**: Santa blocks it, and it has no web pane.
+- **Slack's web client in terminal-browser**: it works, but slk cannot
+  see which thread it shows, so the tab title and agent row would drift
+  from it.
+- **A separate GUI program**: a second websocket per workspace, and the
+  integrations would have to move out of the thread panel they start
+  from.
+- **terminal-browser's patched presenter mode**: it lags and glitches
+  under herdr 0.9.5.
+- **A full-window browser pane**: it passes herdr's 30 MiB image cap and
+  the middle of the pane goes dark. The split keeps the pane at about
+  half the window.
+
+Limits:
+
+- **Read-only.** No replies, button presses or reactions from the page;
+  buttons draw as labels.
+- **A shell with a suspended or background job looks bare.**
+  `pane.process_info` lists only the foreground process group, and
+  measured in herdr a shell holding a `^Z`-suspended `sleep` and a
+  `sleep &` reported only the shell, the same as an idle one. If the
+  user does that in the page's pane after quitting the browser, `w` or
+  a quit closes the pane and its jobs.
+- **After a herdr restart** the browser pane comes back as a bare shell;
+  slk does not reopen it, or follow it when it moves. A crash leaves it
+  open.
+- **The page lives as long as its slk.** A new slk has a new port and
+  token, so its `w` opens a new pane.
+- **OrbStack or a native slk only.** Other docker hosts give the Mac no
+  name for the container.
+- Legacy attachment bars are one neutral colour.
+- **Quotes differ from the terminal's.** The page draws them as Slack
+  does: one level, with the rest of the line as text (`>> nested`
+  quotes `> nested`, and `> > nested` quotes `> nested` too), `>quoted`
+  with no space as a quote, and `>>>` quoting the rest of the message.
+  The terminal quotes only `> ` with a space, nests `> > nested`, and
+  draws `>quoted`, `>> nested` and `>>>` as text.
+- **Day dividers are worded as Slack words them**: "Today",
+  "Yesterday", then "Thursday, November 19th", with the year only for
+  another year. The terminal writes its own form: a weekday alone
+  within the week, then "Thursday, November 19, 2026".
+- **A `context_actions` block draws nothing on the page**, where the
+  terminal draws `[unsupported block: context_actions]`: it holds only
+  feedback controls, which the read-only page has no use for. Every
+  other block the page cannot draw keeps its "open in Slack" line.
 
 ## Changes offered upstream
 

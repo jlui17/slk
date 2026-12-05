@@ -133,3 +133,25 @@ func TestOpenPane_SendInputTransportFailure_KeepsPane(t *testing.T) {
 		}
 	}
 }
+
+// The thread page's pane: found with pane.get, or brought forward with
+// pane.focus when the press may move focus, and closed by id.
+func TestRevealAndClosePane(t *testing.T) {
+	r, rec := tabOpenReporter(t)
+	for _, step := range []func() error{
+		func() error { return r.RevealPane("w1:p10", false) },
+		func() error { return r.RevealPane("w1:p10", true) },
+		func() error { return r.ClosePane("w1:p10") },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines := waitLines(t, rec, 3)
+	for i, want := range []string{"pane.get", "pane.focus", "pane.close"} {
+		method, params := decode(t, lines[i])
+		if method != want || params["pane_id"] != "w1:p10" {
+			t.Errorf("request %d = %s %v, want %s of w1:p10", i, method, params, want)
+		}
+	}
+}

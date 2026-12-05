@@ -1232,6 +1232,7 @@ func (a *App) Init() tea.Cmd {
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m, cmd := a.update(msg)
 	a.keepFocusOffHiddenMessages()
+	a.followThreadPage(msg) // fork: threadpage_fork.go
 	if a.focusedPanel == PanelMessages || a.focusedPanel == PanelThread {
 		a.stackFront = a.focusedPanel
 	}
@@ -1386,7 +1387,8 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		reduceOpenLinksInHerdr,
 		reduceProfileCard, // fork: profilecard.go
 		reduceTerminalModes,
-		reducePlanSpin, // fork: planspin_fork.go
+		reducePlanSpin,   // fork: planspin_fork.go
+		reduceThreadPage, // fork: threadpage_fork.go
 	); handled {
 		if cmd != nil {
 			cmds = append(cmds, cmd)
