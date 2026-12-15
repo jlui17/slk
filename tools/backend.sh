@@ -41,6 +41,35 @@ main=$(cd "$repo" && cd "$(git rev-parse --git-common-dir)/.." && pwd -P)
 backend=slk-${role}-backend${SLK_STATE_VOL:+-$SLK_STATE_VOL}
 launches=$stamp_dir/$backend
 
+docker_start_wait_secs=60
+
+docker_answers() {
+  docker version -f '{{.Server.Version}}' >/dev/null 2>&1
+}
+
+# Returns once docker answers, starting OrbStack first when docker is
+# stopped: herdr types a pane's resume command seconds after a Mac logs
+# in, before anything has started docker (docs/fork.md, "herdr brings slk
+# back after a restart"). Every pane herdr restores runs this at once, so
+# a start that loses to another pane's may fail: the wait decides, not the
+# start's exit status. A host without OrbStack is left to the error of the
+# caller's first docker command.
+ensure_docker() {
+  local deadline
+  docker_answers && return
+  command -v orbctl >/dev/null || return 0
+  echo "slk: docker is not running, starting OrbStack..." >&2
+  orbctl start >&2 || true
+  deadline=$((SECONDS + docker_start_wait_secs))
+  until docker_answers; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "slk: docker did not answer within ${docker_start_wait_secs}s of starting OrbStack" >&2
+      exit 1
+    fi
+    sleep 0.5
+  done
+}
+
 # Creates the backend, or starts it when stopped. The slk.config label
 # fingerprints everything it was created with but the image, whose ID is
 # compared directly: a run that finds it stale recreates it while nothing

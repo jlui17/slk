@@ -1744,6 +1744,15 @@ comes back on its thread, with no `slk herdr reboot`.
 - **Quit.** A clean quit releases the pane, which clears the command, so
   a pane the user quit is not resumed. A pane killed by the restart
   never releases, so its last command survives in `session.json`.
+- **Docker may be stopped.** After a Mac restart herdr types the command
+  seconds after login, before anything has started docker, so
+  `run-docker.sh` first makes sure docker answers (`ensure_docker`,
+  `tools/backend.sh`): when it does not, it runs `orbctl start` and waits
+  up to 60 seconds. Without this every pane failed with "failed to
+  connect to the docker API" and stayed a bare shell. The check is one
+  `docker version` per launch, about 30 ms. Not tried against a stopped
+  OrbStack with many panes starting it at once: `tools/backend-test.sh`
+  covers the logic with a fake `docker` and `orbctl`.
 
 Rejected:
 
@@ -1760,6 +1769,9 @@ Rejected:
 - **`slk` as the first word.** On this machine `slk` is a shell function
   in `~/.zshrc.local`, not a program on `PATH`, and it always runs the
   main checkout's user role.
+- **OrbStack's start at login, with no wait in the launcher.** herdr's
+  launch agent starts with the login too, and it typed the commands 7
+  seconds after its server started, sooner than docker is ready.
 
 ## Agent thread status: layer rules, then a model judge
 

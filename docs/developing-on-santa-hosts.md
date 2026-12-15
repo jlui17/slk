@@ -86,6 +86,12 @@ so auth just works.
 Run it in two panes and both instances share the volume, so cross-process
 file locking behaves exactly as it does natively.
 
+When docker does not answer and the host has OrbStack, the script starts
+it (`orbctl start`) and waits up to 60 seconds for docker, so a launch
+does not need docker running first. On a host without OrbStack a stopped
+docker fails the launch with docker's own error. Test:
+`tools/backend-test.sh`.
+
 **Reset a sandbox only while its backend runs nothing.** The idle backend
 holds the role's volume, so it goes first, and with it every session in
 that role: `slk-agent-backend` also serves other agents' sessions. Check

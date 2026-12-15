@@ -23,6 +23,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 . "$repo/tools/backend.sh"
+ensure_docker
 
 # The seeder container costs ~0.5-1s per launch on Docker Desktop, so a host-side
 # stamp keyed by the volume's CreatedAt skips it once seeded. Removing the
