@@ -152,3 +152,34 @@ func applyBootstrappedStatus(wctx *WorkspaceContext, program teaSender, tok boot
 		})
 	}
 }
+
+// reportStatusChangeFailure is the status menu's answer to a failed
+// presence, DND or custom status call: a toast, and the status Slack
+// still holds. The UI shows a presence or DND change before Slack
+// answers, and Slack sends no event for a change it refused, so this
+// resend is what takes the refused change off the screen. The store
+// holds only what Slack's events and fetches said, never that guess.
+func reportStatusChangeFailure(program teaSender, wctx *WorkspaceContext, err error) {
+	program.Send(ui.ToastMsg{Text: "Status change failed: " + err.Error()})
+	st := wctx.selfStatus.Snapshot()
+	program.Send(ui.StatusChangeMsg{
+		TeamID:     wctx.TeamID,
+		Presence:   st.Presence,
+		DNDEnabled: st.DNDEnabled,
+		DNDEndTS:   st.DNDEndTS,
+	})
+}
+
+// endDNDError is the End snooze / DND row's result from its two calls.
+// dnd.endSnooze ends a snooze and dnd.endDnd a scheduled session, and
+// the user is in one or the other, so the row failed only when both
+// calls did: the other call's refusal says only that it had nothing to
+// end (not_in_dnd from dnd.endDnd once the snooze ended, by Slack's
+// documentation; Slack's real answers were not checked). When both
+// fail, endDnd's error is reported, as upstream does.
+func endDNDError(snoozeErr, dndErr error) error {
+	if snoozeErr == nil || dndErr == nil {
+		return nil
+	}
+	return dndErr
+}

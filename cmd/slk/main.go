@@ -803,14 +803,10 @@ func run(startupLink *slackurl.Permalink) error {
 				// schedule (if any) re-engages on its next window.
 				_, snoozeErr := wctx.Client.EndSnooze(ctx)
 				dndErr := wctx.Client.EndDND(ctx)
-				if dndErr != nil {
-					err = dndErr
-				} else {
-					err = snoozeErr
-				}
+				err = endDNDError(snoozeErr, dndErr)
 			}
 			if err != nil && p != nil {
-				p.Send(ui.ToastMsg{Text: "Status change failed: " + err.Error()})
+				reportStatusChangeFailure(p, wctx, err)
 			}
 		}()
 	}

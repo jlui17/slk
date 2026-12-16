@@ -840,6 +840,13 @@ there and resolve them knowing what the fork wants:
   they arrive, so such a thread opened with its newest replies above a
   second parent and its bottom row on the oldest page's last reply.
   Upstreaming candidate.
+- `cmd/slk/main.go` — `setStatus`'s failure path calls
+  `reportStatusChangeFailure` (`selfstatus.go`), which toasts as upstream
+  does and then sends the self status Slack still holds, so a refused
+  presence or DND change does not stay on screen; its End snooze / DND
+  arm takes its result from `endDNDError`, which fails only when both
+  `dnd.endSnooze` and `dnd.endDnd` failed, where upstream reported either
+  call's refusal (`TestFailedStatusChangeShowsWhatSlackHolds`).
 - Small in-place changes older than this list, each self-explanatory
   in its diff: `cmd/slk/save_theme.go`, `save_width.go`,
   `save_version_ts.go`, `add_workspace_config.go`, `onboarding.go`
