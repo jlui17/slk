@@ -71,12 +71,12 @@ func tokenS(s string) parserString {
 
 // Parse the exact word given in the string
 func word(s string) parserString {
-	return parsec.Cast(tokens.Exact(lexer, kindWord, lexeme(s)), toString)
+	return cachedWord(s) // fork: lexer_fork.go
 }
 
 // Parse any word
 func anyWord() parserString {
-	return parsec.Cast(tokens.OfKind(lexer, kindWord), toString)
+	return anyWordParser // fork: lexer_fork.go
 }
 
 // Parse any whitespace
@@ -90,12 +90,12 @@ var newline = parsec.Cast(tokens.OfKind(lexer, kindNewline), toString)
 
 // Parse a single given punctuation symbol
 func punct(r rune) parserRune {
-	return parsec.Cast(tokens.Exact(lexer, kindPunctuation, lexeme(string(r))), toRune)
+	return cachedPunct(r) // fork: lexer_fork.go
 }
 
 // Parse a single given punctuation symbol, returning it as string
 func punctS(r rune) parserString {
-	return parsec.Cast(tokens.Exact(lexer, kindPunctuation, lexeme(string(r))), toString)
+	return cachedPunctS(r) // fork: lexer_fork.go
 }
 
 // Parse anything that's not a word (i.e. whitespace or punctuation)
@@ -160,4 +160,4 @@ func lex() tokens.Lexer[kind, lexeme, *mdState] {
 	}
 }
 
-var lexer = lex()
+var lexer = memoLexer(lex()) // fork: parser_fork.go

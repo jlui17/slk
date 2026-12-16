@@ -19,6 +19,7 @@ type mdState struct {
 	style         *slack.RichTextSectionTextStyle
 	prevTokenKind *kind
 	parseAngled   bool
+	memo          *parseMemo // fork: parser_fork.go
 }
 
 type parserToken = parsec.Combinator[rune, pstrings.Position, mdToken, *mdState]
@@ -71,6 +72,9 @@ func tilRightDelim(parser parserInline, delim rune) parserInline {
 		// Do not allow the same delimiter to be exist inside this one
 		// This ensures that *foo *bar* goo* => *foo <b>bar</b> goo* (the outer asterisks are not parsed as bold)
 		// And *hello*world* stays verbatim
+		if state.memo != nil { // fork: parser_fork.go
+			return tilRightDelimLoop(parser, delim)(state, buf)
+		}
 		unexpected := notFollowedBy(punct(delim), "unexpected delim")
 		md := try(parsec.And(parsec.Skip(unexpected, parser), tilRightDelim(parser, delim), concatSlices))
 		result, err := parsec.Choice("expected mrkdwn or right delim", rfd, md)(state, buf)
@@ -119,7 +123,7 @@ func setStyle(delim styleDelim, style slack.RichTextSectionTextStyle) slack.Rich
 // Instances of the same delimiter inside the run will fail the parser, e.g. *foo*bar* will not parse.
 // Failed parse does not consume any tokens (for convenience in [styled])
 func styledWith(delim styleDelim) parserInline {
-	return func(state *mdState, buf buffer) ([]slack.RichTextSectionElement, mdErr) {
+	return memoStyled(delim, func(state *mdState, buf buffer) ([]slack.RichTextSectionElement, mdErr) { // fork: parser_fork.go
 		parser := parsec.Skip(leftFlankingDelim(rune(delim)), styleInternalParser(delim))
 
 		prev := state.style
@@ -134,7 +138,7 @@ func styledWith(delim styleDelim) parserInline {
 
 		state.style = prev
 		return content, err
-	}
+	})
 }
 
 func styled() parserInline {
@@ -152,7 +156,7 @@ func link(state *mdState, buf buffer) (slack.RichTextSectionElement, mdErr) {
 	textPart := tokens.Satisfy(lexer, "expected word part", func(t mdToken) bool {
 		return t.Kind != kindNewline && t.Lexeme != lexeme("]")
 	})
-	text := parsec.Cast(parsec.Between(punct('['), parsec.Some(0, "link text", try(textPart)), punct(']')), toStrings)
+	text := parsec.Cast(parsec.Between(punct('['), memoSome("link text", "link text", try(textPart), asToken), punct(']')), toStrings)
 	url := parsec.Between(punct('('), urlPartHandleMatchingBkts("", "", ")"), punct(')'))
 	parser := parsec.And(text, url, func(text string, url string) slack.RichTextSectionElement {
 		return slack.NewRichTextSectionLinkElement(url, text, copy(state.style))
@@ -184,20 +188,21 @@ func urlPartHandleMatchingBkts(never string, sometimes string, brackets string) 
 		withSqBrkt := castConcatStrings(parsec.Sequence(0, punctS('['), maybeEmptyUP, punctS(']')))
 		withCurly := castConcatStrings(parsec.Sequence(0, punctS('{'), maybeEmptyUP, punctS('}')))
 		return castConcatStrings(
-			parsec.Some(0, "expected url parts",
+			memoSome("url part "+never+" "+sometimes+" "+brackets, "expected url parts",
 				parsec.Choice("expected url part",
 					try(withParens),
 					try(withSqBrkt),
 					try(withCurly),
 					try(nonTrailedToken(never+"`<>"+brackets, sometimes)),
 				),
+				asString,
 			),
 		)(state, buf)
 	}
 }
 
 // Parse a URL host part (intended to be separated by periods)
-var urlHostPart = castConcatStrings(parsec.Some(0, "expected url host part", parsec.Choice("expected url host part", try(anyWord()), try(punctS('-')))))
+var urlHostPart = castConcatStrings(memoSome("url host part", "expected url host part", parsec.Choice("expected url host part", try(anyWord()), try(punctS('-'))), asString))
 
 // Parse a URL host part (without the port)
 //
@@ -205,12 +210,12 @@ var urlHostPart = castConcatStrings(parsec.Some(0, "expected url host part", par
 var urlHost = castConcatStrings(
 	parsec.Concat(0,
 		castSingleton(try(urlHostPart)),
-		parsec.Many(0, try(castConcatStrings(parsec.Sequence(0, punctS('.'), urlHostPart)))),
+		memoMany("url host", try(castConcatStrings(parsec.Sequence(0, punctS('.'), urlHostPart))), asString),
 	),
 )
 
 // Parse a URL username (e.g. in email or for HTTP authentication)
-var urlUsername = castConcatStrings(parsec.Some(0, "expected user name", try(tokenNoneOf("@:[]()<>:;,\"\\´"))))
+var urlUsername = castConcatStrings(memoSome("url user name", "expected user name", try(tokenNoneOf("@:[]()<>:;,\"\\´")), asString))
 
 // Parse a "bare"/"autlinked" URL
 // The rules are a bit complicated, but basically:
@@ -239,6 +244,9 @@ func bareLinkURL(state *mdState, buf buffer) (slack.RichTextSectionElement, mdEr
 	host, hostErr := urlHost(state, buf)
 	if hostErr != nil {
 		return null, hostErr
+	}
+	if protoErr != nil && !bareHostMayLink(state, buf, host) { // fork: parser_fork.go
+		return null, protoErr
 	}
 	url += host
 	port, portErr := try(parsec.Skip(punct(':'), integer))(state, buf)
@@ -398,7 +406,7 @@ func angledToken(state *mdState, buf buffer) (slack.RichTextSectionElement, mdEr
 	textPart := tokens.Satisfy(lexer, "expected token text part", func(t mdToken) bool {
 		return t.Kind != kindNewline && t.Lexeme != lexeme(">")
 	})
-	text := parsec.Skip(punct('|'), parsec.Cast(parsec.Some(0, "expected token text", try(textPart)), toStrings))
+	text := parsec.Skip(punct('|'), parsec.Cast(memoSome("token text", "expected token text", try(textPart), asToken), toStrings))
 	// N.B. the provided text is simply discarded for all tokens except links
 	tokenUser := parsec.Cast(
 		parsec.Skip(punct('@'), parsec.SkipAfter(parsec.Optional(try(text), ""), anyWord())),
@@ -440,7 +448,7 @@ func angledToken(state *mdState, buf buffer) (slack.RichTextSectionElement, mdEr
 	tokenLink := parsec.And(
 		castConcatStrings(parsec.Concat(0,
 			castSingleton(validLinkScheme),
-			parsec.Some(0, "", try(urlPart))),
+			memoSome("token url", "", try(urlPart), asString)),
 		),
 
 		parsec.Optional(try(text), ""),
@@ -482,7 +490,7 @@ var section = parsec.Cast(
 		for _, sec := range sections {
 			elements = append(elements, sec...)
 		}
-		return slack.NewRichTextSection(mergeSectionElements(elements...)...), nil
+		return slack.NewRichTextSection(mergeSectionElementsLinear(elements...)...), nil // fork: util_fork.go
 	},
 )
 
@@ -606,7 +614,7 @@ var elementOrNewline = parsec.Choice(
 var block = parsec.Cast(
 	parsec.Some(0, "expected mrkdwn block", elementOrNewline),
 	func(elems []slack.RichTextElement) (*slack.RichTextBlock, error) {
-		return slack.NewRichTextBlock("", Merge(fixListIndentsOffsets(elems))...), nil
+		return slack.NewRichTextBlock("", mergeLinear(fixListIndentsOffsets(elems))...), nil // fork: util_fork.go
 	},
 )
 
@@ -615,6 +623,6 @@ var block = parsec.Cast(
 // parseAngled determines whether angled tokens (e.g. <@U12345> or <!here>) will be parsed.
 func parseBlock(src string, parseAngled bool) *slack.RichTextBlock {
 	buf := pstrings.Buffer([]rune(src))
-	blk, _ := block(&mdState{parseAngled: parseAngled}, buf)
+	blk, _ := block(&mdState{parseAngled: parseAngled, memo: newParseMemo(src)}, buf)
 	return blk
 }

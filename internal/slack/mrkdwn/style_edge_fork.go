@@ -104,5 +104,5 @@ func dropStyleEdgesInline(elements []slack.RichTextSectionElement) []slack.RichT
 	if !found {
 		return elements
 	}
-	return mergeSectionElements(out...)
+	return mergeSectionElementsLinear(out...)
 }

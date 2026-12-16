@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/slack-go/slack"
@@ -164,5 +165,39 @@ func TestPlaceholderTextIsTheSentMrkdwn(t *testing.T) {
 	}
 	if len(msgs[0].Blocks) == 0 {
 		t.Error("placeholder has no blocks to draw from")
+	}
+}
+
+// A send converts the typed text into its placeholder inside App.Update,
+// so the conversion's time is time the terminal cannot redraw or read a
+// key. "~_*" sixteen times held Update for over three minutes before
+// mrkdwn's parseMemo; each send must now return at once.
+func TestSendOfUnclosedMarkersReturnsAtOnce(t *testing.T) {
+	text := strings.Repeat("~_*", 16)
+	for _, c := range []struct {
+		name string
+		msg  any
+	}{
+		{"channel send", SendMessageMsg{ChannelID: "C1", Text: text}},
+		{"thread send", SendThreadReplyMsg{ChannelID: "C1", ThreadTS: "1700000000.000100", Text: text}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			app := newThreadBroadcastApp(t)
+			done := make(chan time.Duration, 1)
+			go func() {
+				start := time.Now()
+				app.Update(c.msg)
+				done <- time.Since(start)
+			}()
+			select {
+			case took := <-done:
+				t.Logf("Update returned after %v", took)
+				if took > 200*time.Millisecond {
+					t.Errorf("Update took %v, want at most 200ms", took)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("Update has not returned after 2s")
+			}
+		})
 	}
 }
