@@ -521,6 +521,14 @@ there and resolve them knowing what the fork wants:
 - `internal/ui/reducer_activity.go` — the `ActivityViewActivatedMsg` arm lifts
   the thread zoom the same way, since a zoomed thread otherwise covered the
   Activity feed (`TestZoomLiftsOnActivityViewActivation`).
+- `internal/ui/mode_normal.go` — `viewSwallows` (`hiddenpane_fork.go`) runs
+  right after `appHomeKey`: with the Threads, Drafts or Activity view over
+  the messages slot, the keys that act on the hidden channel pane's selected
+  message (`messageActingKeys`, shared with App Home's `homeSwallows`) do
+  nothing, from the messages pane, the sidebar and the rail, except the keys
+  the view reads itself (`viewOwnsKey`) and `/` in the sidebar
+  (`TestViewsHidingTheMessagePane_MessageKeysDontReachIt`,
+  `TestViewsHidingTheMessagePane_TheirOwnKeysStillWork`).
 - `internal/bubbles/linkpicker/model.go` (moved from
   `internal/ui/linkpicker`) — `Item` gains `Display`, `Side`,
   `FilterText` and the fork's marking and window state; `Open` and

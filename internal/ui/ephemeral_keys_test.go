@@ -125,8 +125,8 @@ func TestGuardIgnoresHiddenChannelPane(t *testing.T) {
 			if got := toastText(pressKey(t, a, keyCode(tea.KeyEnter))); strings.HasPrefix(got, "Only visible to you") {
 				t.Errorf("Enter must not be guarded; toast = %q", got)
 			}
-			if got := toastText(pressKey(t, a, keyPress('b'))); got != "No buttons on this message" {
-				t.Errorf("b toast = %q", got)
+			if got := toastText(pressKey(t, a, keyPress('b'))); got != "" {
+				t.Errorf("b toast = %q, want none: the list has no message to respond to", got)
 			}
 			if a.confirmPrompt.IsVisible() {
 				t.Error("b must not open a dialog for a message that is not on screen")

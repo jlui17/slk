@@ -267,15 +267,7 @@ func (a *App) appHomePage(msg tea.KeyMsg) bool {
 // of which the Home tab has.
 func (a *App) homeSwallows(msg tea.KeyMsg) bool {
 	k := a.keys
-	for _, b := range []key.Binding{k.InsertMode, k.Edit, k.Delete, k.CopyMessage, k.CopyPermalink, k.CopyFromMessage,
-		k.OpenPreview, k.OpenLink, k.OpenLinkTab, k.OpenLinkPane, k.DownloadFile, k.MarkUnread, k.Reaction, k.ReactionNav, k.ListReactions,
-		k.SaveThread, k.ToggleAttachmentFold, k.MessageActions, k.ZoomThread, k.SearchMode, k.SearchNext, k.SearchPrev,
-		k.OpenInEditor, k.LoadImages, k.RespondButtons, k.ForwardMessage, k.UserProfile, k.RemovePreview} {
-		if key.Matches(msg, b) {
-			return true
-		}
-	}
-	return false
+	return key.Matches(msg, messageActingKeys(k)...) || key.Matches(msg, k.SaveThread, k.ZoomThread)
 }
 
 func (a *App) focusSidebar() {

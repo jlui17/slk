@@ -77,6 +77,9 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 	if cmd, ok := a.appHomeKey(msg); ok { // fork: apphome.go
 		return cmd
 	}
+	if a.viewSwallows(msg) { // fork: hiddenpane_fork.go
+		return nil
+	}
 
 	if a.isMessageOpKey(msg) {
 		if cmd, blocked := a.ephemeralSelectionGuard(); blocked {
