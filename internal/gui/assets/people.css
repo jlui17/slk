@@ -1,0 +1,82 @@
+/* People (people.js): a person's card and the New message picker, each
+   Jump's panel (jump.css) over a shade of the page. The card: the name
+   and presence (a filled dot and "Active", a ring and "Away"), the
+   handle line, the title, the status rows, the details as label and
+   value, then its buttons. The picker: the people picked as chips over
+   Jump's field, Jump's rows with a tick on each one picked, and the Open
+   button naming them. */
+.people-shade { position: fixed; inset: 0; z-index: 20; background: color-mix(in srgb, var(--ground) 70%, transparent); }
+.people-shade[hidden] { display: none; }
+.people-shade .jump-panel { outline: 0; }
+.card-shade .jump-panel { width: min(420px, calc(100% - 32px)); overflow-y: auto; }
+
+.pc-body { padding: 18px 20px 4px; font: 400 14px/20px var(--label-face); color: var(--ink); overflow-wrap: anywhere; }
+.pc-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.pc-name { margin: 0; font: 600 19px/26px var(--label-face); color: var(--ink-name); }
+.pc-pres { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-muted); }
+.pc-pres svg.i { width: 14px; height: 14px; align-self: center; }
+.pc-pres svg.i .fill { fill: currentColor; stroke: none; }
+.pc-body p { margin: 2px 0 0; }
+.pc-sub, .pc-wait { color: var(--ink-muted); }
+.pc-title { color: var(--ink-name); }
+.pc-status { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pc-body .pc-wait { margin-top: 12px; }
+.pc-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.pc-details:empty { display: none; }
+.pc-details dt { color: var(--ink-muted); }
+.pc-details dd { margin: 0; color: var(--ink-name); }
+.pc-do { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 20px 16px; }
+.pc-do [hidden] { display: none; }
+/* The Open in Slack link has the buttons' look (page.css button.btn). */
+.pc-do a.btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px;
+  border: 1px solid var(--line-strong); border-radius: 6px;
+  font: 500 13px/1 var(--label-face); color: var(--ink-name); white-space: nowrap; text-decoration: none; cursor: pointer;
+}
+.pc-do a.btn:hover { border-color: var(--ink-muted); }
+.pc-do a.btn kbd { color: inherit; border-color: currentColor; opacity: 0.8; }
+.pc-do a.btn:focus-visible { outline: 2px solid var(--ink-name); outline-offset: 2px; }
+.pc-note { margin: 0; padding: 0 20px 14px; }
+.pc-note[data-kind="done"]::before { content: "\2713"; }
+
+/* An @person mention and an author's name open the card. */
+.stream-in .mention[data-user] { cursor: pointer; }
+.stream-in .mention[data-user]:hover { text-decoration: underline; text-underline-offset: 3px; }
+.stream-in .mention[data-user]:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.stream-in .msg > .main > .who .name { cursor: pointer; }
+.stream-in .msg > .main > .who .name:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* The picker. */
+.pick-shade .pk-what { flex: none; padding: 12px 16px 0; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
+.pk-picks { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
+.pk-picks[hidden], .pk-foot[hidden] { display: none; }
+.pk-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 6px 0 10px;
+  border: 1px solid var(--line-strong); border-radius: 13px; background: var(--raised);
+  font: 500 13px/1 var(--label-face); color: var(--ink-name);
+}
+.pk-chip .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-chip svg.i { width: 12px; height: 12px; color: var(--ink-muted); }
+.pk-chip:hover { border-color: var(--ink-muted); }
+/* A long name keeps the room before a long handle: the handle is cut first. */
+.pk-row .nm { flex: none; max-width: 75%; }
+.pk-row .sec { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pk-row .pk-tick { flex: none; display: none; margin-left: auto; color: var(--ink-name); }
+.pk-row .why + .pk-tick { margin-left: 8px; }
+.pk-row[aria-selected="true"] .pk-tick { display: inline-flex; }
+.pk-row[aria-selected="true"] .nm { font-weight: 600; }
+.pk-foot { flex: none; display: flex; padding: 10px 16px 12px; border-top: 1px solid var(--line); }
+.pk-foot .pk-open { max-width: 100%; height: auto; min-height: 28px; padding: 5px 10px; white-space: normal; text-align: left; line-height: 18px; }
+.pk-note { padding-top: 0; }
+
+/* New message: a pencil at the right of the list's header. */
+.ls .ws:has(> .new-msg) { padding-right: 48px; }
+.ls .ws > .new-msg {
+  position: absolute; right: 10px; top: 14px; width: 28px; height: 28px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: 7px; color: var(--ink-muted);
+}
+.ls .ws > .new-msg:hover { border-color: var(--line-strong); color: var(--ink-name); }
+
+/* A person's name can be longer than the column: it breaks there. */
+.mention[data-user] { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; }

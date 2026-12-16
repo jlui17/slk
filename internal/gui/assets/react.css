@@ -1,0 +1,45 @@
+/* Reactions and the emoji picker (react.js). */
+
+/* A reaction is a button: a click adds the reader's or takes it off. */
+.react:hover { border-color: var(--line-strong); color: var(--ink-name); }
+.react.mine:hover { border-color: var(--amber); }
+.react:focus-visible { outline: 1.5px solid var(--ink-name); outline-offset: 2px; }
+
+/* The emoji picker opens over the page under its message, right-aligned,
+   and scrolls with the messages. */
+.stream { position: relative; }
+#emoji-picker {
+  position: absolute; z-index: 15; width: 322px;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  font-family: var(--label-face); overflow: hidden;
+  /* Under a max-height (slk.placeLayer) the emoji give way and scroll; the
+     field and the picked line stay. */
+  display: flex; flex-direction: column;
+}
+#emoji-picker[hidden] { display: none; }
+#emoji-picker .field {
+  flex: none; display: flex; align-items: center; gap: 8px; margin: 10px 10px 2px; height: 34px; padding: 0 10px;
+  background: var(--sunk); border: 1px solid var(--ink-muted); border-radius: 8px; color: var(--ink-muted);
+}
+#emoji-picker .field input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 0;
+  font: 400 15px/20px var(--label-face); color: var(--ink-name); caret-color: var(--amber);
+}
+#emoji-picker .field input::placeholder { color: var(--ink-muted); }
+#emoji-picker .found { max-height: 268px; min-height: 0; overflow-y: auto; }
+#emoji-picker .lab { padding: 10px 14px 4px; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
+#emoji-picker .grid { display: grid; grid-template-columns: repeat(8, 36px); gap: 2px; padding: 2px 10px 10px; }
+#emoji-picker .grid button { width: 36px; height: 36px; border-radius: 8px; font-size: 21px; line-height: 36px; text-align: center; }
+#emoji-picker .grid button:hover { background: var(--hover); }
+/* The keyboard's emoji: the selection's fill and an outline. */
+#emoji-picker .grid button.at { background: var(--sel); box-shadow: inset 0 0 0 1.5px var(--ink-name); }
+#emoji-picker .grid img.emoji { width: 24px; height: 24px; vertical-align: -4px; }
+#emoji-picker .none { margin: 0; padding: 14px; font-size: 13.5px; line-height: 20px; color: var(--ink-muted); }
+#emoji-picker .picked {
+  display: flex; align-items: center; gap: 10px; padding: 8px 14px; min-height: 37px;
+  border-top: 1px solid var(--line); font: 400 13px/20px var(--code-face); color: var(--ink);
+}
+#emoji-picker .picked:empty { display: none; }
+#emoji-picker .picked .e { font-size: 20px; font-family: var(--label-face); }
+#emoji-picker .picked img.emoji { width: 22px; height: 22px; vertical-align: -4px; }

@@ -23,6 +23,12 @@ func testThread() Thread {
 	}
 }
 
+// threadPart is the messages part's HTML and version.
+func threadPart(s *Store) (string, uint64) {
+	html, version, _ := s.Part(partThread)
+	return html, version
+}
+
 func changedNow(ch <-chan struct{}) bool {
 	select {
 	case <-ch:
@@ -56,13 +62,13 @@ func TestStoreTellsListenersOnlyWhenTheContentChanges(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := NewStore()
 			s.join()
-			s.Set(testThread())
-			_, before := s.Page()
+			s.SetThread(testThread())
+			_, before := threadPart(s)
 			changed := s.Changed()
 			next := testThread()
 			c.change(&next)
-			s.Set(next)
-			_, after := s.Page()
+			s.SetThread(next)
+			_, after := threadPart(s)
 			if got := changedNow(changed); got != c.notify {
 				t.Errorf("listener woken = %v, want %v", got, c.notify)
 			}
@@ -82,13 +88,13 @@ func TestStoreTellsListenersOnlyWhenTheContentChanges(t *testing.T) {
 func TestStoreStartsEmpty(t *testing.T) {
 	s := NewStore()
 	s.join()
-	html, version := s.Page()
+	html, version := threadPart(s)
 	if version != 0 || html != "" {
 		t.Fatalf("new store: version %d, html %q", version, html)
 	}
 	changed := s.Changed()
-	s.Set(Thread{})
-	if html, _ := s.Page(); !changedNow(changed) || !strings.Contains(html, "No thread is open") {
+	s.SetThread(Thread{})
+	if html, _ := threadPart(s); !changedNow(changed) || !strings.Contains(html, "No thread is open") {
 		t.Errorf("setting no thread: woken %v, page %q", changedNow(changed), html)
 	}
 }
@@ -100,13 +106,13 @@ func TestStoreSurvivesARenderPanic(t *testing.T) {
 	s.join()
 	th := testThread()
 	th.Replies[0].Text = "hi \x007\x00"
-	s.Set(th)
-	if html, _ := s.Page(); !strings.Contains(html, "hi 7") {
+	s.SetThread(th)
+	if html, _ := threadPart(s); !strings.Contains(html, "hi 7") {
 		t.Errorf("NUL text: %s", html)
 	}
 	th.Replies[0].Blocks = []blocks.Block{blocks.RichTextBlock{Elements: []slack.RichTextElement{(*slack.RichTextSection)(nil)}}}
-	s.Set(th)
-	if html, _ := s.Page(); !strings.Contains(html, "slk could not draw this thread") {
+	s.SetThread(th)
+	if html, _ := threadPart(s); !strings.Contains(html, "slk could not draw this thread") {
 		t.Errorf("after a render panic: %s", html)
 	}
 }
@@ -117,15 +123,15 @@ func TestStoreSurvivesARenderPanic(t *testing.T) {
 func TestStoreDropsThePageWhenTheLastReaderLeaves(t *testing.T) {
 	s := NewStore()
 	s.join()
-	s.Set(testThread())
+	s.SetThread(testThread())
 	s.join()
 	s.leave()
-	if html, _ := s.Page(); !strings.Contains(html, "the total is wrong") {
+	if html, _ := threadPart(s); !strings.Contains(html, "the total is wrong") {
 		t.Fatalf("a reader still reads, and the page is gone: %q", html)
 	}
-	_, before := s.Page()
+	_, before := threadPart(s)
 	s.leave()
-	html, after := s.Page()
+	html, after := threadPart(s)
 	if html != "" || after <= before {
 		t.Errorf("after the last reader left: version %d -> %d, page %q; want an empty page at a new version", before, after, html)
 	}
@@ -150,8 +156,8 @@ func TestStoreKeepsNoPageRenderedAsTheLastReaderLeft(t *testing.T) {
 	s.join()
 	th := testThread()
 	th.Parent.Blocks = []blocks.Block{blocks.RichTextBlock{Elements: []slack.RichTextElement{leavesWhileDrawn{s}}}}
-	s.Set(th)
-	if html, _ := s.Page(); html != "" {
+	s.SetThread(th)
+	if html, _ := threadPart(s); html != "" {
 		t.Errorf("the store kept a page nobody read: %.80q", html)
 	}
 }
@@ -162,8 +168,46 @@ func TestStoreKeepsNoPageWithNoReader(t *testing.T) {
 	s := NewStore()
 	s.join()
 	s.leave()
-	s.Set(testThread())
-	if html, _ := s.Page(); html != "" {
+	s.SetThread(testThread())
+	if html, _ := threadPart(s); html != "" {
 		t.Errorf("the store kept a page with no reader: %.80q", html)
+	}
+}
+
+// Each part keeps its own version: a change to one leaves the others as
+// they were, so the page fetches only what changed.
+func TestStorePartsChangeApart(t *testing.T) {
+	s := NewStore()
+	s.join()
+	s.SetThread(testThread())
+	s.SetBox(Box{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.0", Channel: "checkout-web"})
+	before := s.Versions()
+	s.SetBox(Box{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.0", Channel: "checkout-web", Draft: "half"})
+	after := s.Versions()
+	if after[partBox] != before[partBox]+1 || after[partThread] != before[partThread] || after[partHead] != before[partHead] {
+		t.Errorf("a new draft: versions %v -> %v; want only the box's to move", before, after)
+	}
+	th := testThread()
+	th.Replies[0].Text = "looking now"
+	s.SetThread(th)
+	if now := s.Versions(); now[partThread] != after[partThread]+1 || now[partHead] != after[partHead] || now[partBox] != after[partBox] {
+		t.Errorf("an edit: versions %v -> %v; want only the messages' to move", after, now)
+	}
+}
+
+// When the last reader leaves, every part empties under a new version,
+// so a page that connects next fetches each and shows nothing from
+// before.
+func TestStoreEmptiesEveryPartWhenTheLastReaderLeaves(t *testing.T) {
+	s := NewStore()
+	s.join()
+	s.SetThread(testThread())
+	s.SetBox(Box{ChannelID: "C1", ThreadTS: "1.0"})
+	before := s.Versions()
+	s.leave()
+	for name, v := range s.Versions() {
+		if html, _, _ := s.Part(name); html != "" || v != before[name]+1 {
+			t.Errorf("%s after the last reader left: version %d -> %d, %q", name, before[name], v, html)
+		}
 	}
 }

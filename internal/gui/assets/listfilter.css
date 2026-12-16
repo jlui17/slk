@@ -1,0 +1,18 @@
+/* The channel list's filter (listfilter.js): a field at the list's foot,
+   where slk's sidebar draws its filter line, and the rows it leaves out. */
+.lfilter {
+  position: sticky; bottom: 0; z-index: 1;
+  display: flex; align-items: center; gap: 8px;
+  margin: 8px 6px 0; padding: 0 10px; height: 34px;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--sunk);
+  color: var(--ink-muted); font: 400 14px/20px var(--label-face);
+}
+.lfilter input {
+  flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; background: none;
+  font: inherit; color: var(--ink);
+}
+.lfilter input::placeholder { color: var(--ink-muted); }
+.lfilter kbd { flex: none; }
+#list.filtering .lrow.out, #list.filtering .lsec.none { display: none; }
+/* A match in a folded section shows, as in slk's filter. */
+#list.filtering .lsec.folded > .lrow:not(.out) { display: flex; }

@@ -1,0 +1,23 @@
+/* The marks list (marks.js): Jump's panel (jump.css), with a title line
+   in place of the field and two-line rows: the mark's letter as a key
+   cap, where it is over who wrote what, and a delete button at the right
+   end. The keyboard's row is Jump's. */
+.marks-head {
+  flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px 16px 10px; border-bottom: 1px solid var(--line);
+}
+.marks-head h2 { margin: 0; font: 600 15px/20px var(--label-face); color: var(--ink-name); }
+.marks-kept { font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.jump-row.marks-row { height: auto; min-height: 50px; padding-top: 6px; padding-bottom: 6px; cursor: pointer; }
+.marks-row kbd { flex: none; min-width: 22px; text-align: center; }
+.marks-row .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.marks-row .sub {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 400 13px/18px var(--label-face); color: var(--ink-muted);
+}
+.marks-row .del {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: 6px; color: var(--ink-muted);
+}
+.marks-row .del:hover { background: var(--hover); color: var(--ink-name); }
+.marks-row .del:focus-visible { outline: 2px solid var(--ink-name); outline-offset: 1px; }

@@ -98,6 +98,7 @@ type appHomePanelKey struct {
 type homeClick struct {
 	token, teamID, channelID, appName string
 	visit, waitID                     int
+	pageID                            string // the web page's request that sent it, if one did (threadpage_apphome_fork.go)
 }
 
 // maxHomeClicks is how many clicks are remembered; the oldest goes
@@ -330,7 +331,7 @@ func (a *App) appHomeClickCmd(in apphome.Intent) tea.Cmd {
 		ViewID: v.ID, BotID: v.BotID, AppID: v.AppID, TeamID: v.TeamID,
 		Action: in.Action, State: in.State, ClientToken: a.clientToken(),
 	}
-	s.clicks = append(s.clicks, homeClick{click.ClientToken, s.teamID, s.channelID, s.model.AppName(), s.visit, in.WaitID})
+	s.clicks = append(s.clicks, homeClick{token: click.ClientToken, teamID: s.teamID, channelID: s.channelID, appName: s.model.AppName(), visit: s.visit, waitID: in.WaitID})
 	s.clicks = slices.Delete(s.clicks, 0, max(len(s.clicks)-maxHomeClicks, 0))
 	svc, teamID, visit, waitID := s.svc, s.teamID, s.visit, in.WaitID
 	return func() tea.Msg {
@@ -548,6 +549,9 @@ func (a *App) openHomeModal(m AppViewMsg) (tea.Cmd, bool) {
 	if err != nil {
 		debuglog.General("view_opened from %s's Home: %v", c.appName, err)
 		return func() tea.Msg { return ToastMsg{Text: "Could not read the form from " + c.appName} }, true
+	}
+	if c.pageID != "" {
+		return a.pageFormHomeClick(m, c, v), true // it opens on the page (threadpage_forms_fork.go)
 	}
 	sc := &a.appShortcuts
 	if sc.model.IsVisible() || a.mode != ModeNormal {

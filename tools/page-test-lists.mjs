@@ -1,0 +1,220 @@
+// Prints a change's three lists of page checks: run, known to fail, and
+// not run, so that no check of tools/pagetest is in none of them. The
+// checks are what tools/page-test.sh runs: every tools/pagetest/*.mjs in
+// the directory but lib.mjs, in git or not. A check that reaches a file
+// the change touches must be in run, and the script fails naming it: a
+// check reaches a file when it, or a module it imports (directly or
+// through a helper, by import … from or by await import), imports it,
+// names its path to read it (as fixture('inbox', 'list.html'),
+// path.join(here, 'layers', 'setup.mjs') or its name, for a file outside
+// tools/pagetest), or lists the folder it is in (fs.readdirSync, the
+// folder read whole). A page asset
+// (internal/gui/assets) is reached by every check: the script says so,
+// and counts the checks not run as owed to the full pass after the
+// commit.
+//
+//   node tools/page-test-lists.mjs RUN KNOWN [BASE]
+//   node tools/page-test-lists.mjs --reaches PATH
+//
+// RUN has a line per check run on the change's bytes: its name, then its
+// tally, passed/failed ("hold-gate 6/0 rt38"). A check whose tally fails,
+// or that has none, must be in KNOWN. KNOWN has a line per check known
+// to fail: its name, a colon, why. BASE is the commit the change is on
+// (HEAD by default): the files it touches are git diff BASE's, working
+// tree and untracked files included.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+// --reaches PATH prints, a line each, the checks that reach PATH (a
+// repository path), with no git and no lists: the question asked by hand,
+// and by static.mjs.
+const asked = process.argv[2] === '--reaches' ? process.argv[3] : null;
+const [runFile, knownFile, base = 'HEAD'] = asked === null ? process.argv.slice(2) : [];
+if (asked === null ? !runFile || !knownFile : !asked) {
+  console.error('usage: node tools/page-test-lists.mjs RUN KNOWN [BASE]\n       node tools/page-test-lists.mjs --reaches PATH');
+  process.exit(2);
+}
+const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+const dir = path.join(repo, 'tools/pagetest');
+const checks = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs').map((f) => path.basename(f, '.mjs')).sort();
+const name = (s) => path.basename(s.trim(), '.mjs');
+const lines = (f) => fs.readFileSync(f, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+const run = new Map(asked === null ? lines(runFile).map((l) => [name(l.split(/\s+/)[0]), l.split(/\s+/).slice(1).join(' ')]) : []);
+const known = new Map(asked === null ? lines(knownFile).map((l) => [name(l.split(':')[0]), l.slice(l.indexOf(':') + 1).trim()]) : []);
+let bad = false;
+for (const n of [...run.keys(), ...known.keys()]) {
+  if (checks.includes(n)) continue;
+  console.log(`FAIL not a check: ${n}`);
+  bad = true;
+}
+
+// The modules each check reaches through its relative imports, static
+// (import … from './x.mjs') or dynamic (await import('./x.mjs')).
+const importsOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/^import[^'"]*['"](\.{1,2}\/[^'"]+)['"]|\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/gm)].map((m) => path.resolve(path.dirname(file), m[1] || m[2]));
+const reach = (file, seen = new Set()) => {
+  for (const m of importsOf(file)) if (!seen.has(m) && fs.existsSync(m)) reach(m, seen.add(m));
+  return seen;
+};
+
+// The folders a module lists (fs.readdirSync), each read whole. A folder
+// is placed when the module builds it with path.join or path.resolve from
+// strings, its own folder (import.meta) and the consts it defines or
+// imports from a relative module (lib.mjs's here and assets); a
+// process.env override is read as its default. Any other is in
+// placedByHand, by its module and the listing's argument: the folder it
+// lists (tree: with every folder below it), or none with the reason it
+// is no folder of the repository. One the script cannot place fails it.
+const placedByHand = {
+  'tools/pagetest/static.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
+  'tools/pagetest/files.mjs downloads': { why: "the browser's downloads, in the check's own temp folder" },
+  'tools/pagetest/press-late-click-merge.mjs dir': { why: "the shards' results, named on its command line" },
+  "tools/pagetest/picker.mjs fixture('picker')": { at: 'tools/pagetest/fixture/picker', tree: true, why: "the picker's fixture folder" },
+  "tools/pagetest/threadstate.mjs fixture('threadstate')": { at: 'tools/pagetest/fixture/threadstate', tree: true, why: "the thread state's fixture folder, one folder of parts per state" },
+};
+const rel = (f) => path.relative(repo, f);
+// args splits a call's arguments at its top-level commas.
+const args = (s) => {
+  const out = [''];
+  let depth = 0;
+  for (const c of s) {
+    if (c === ',' && depth === 0) out.push('');
+    else {
+      if (c === '(') depth++;
+      if (c === ')') depth--;
+      out[out.length - 1] += c;
+    }
+  }
+  return out.map((a) => a.trim());
+};
+// callArgs is the text inside the parentheses that open at i.
+const callArgs = (s, i) => {
+  let depth = 0;
+  for (let j = i; j < s.length; j++) {
+    if (s[j] === '(') depth++;
+    if (s[j] === ')' && --depth === 0) return s.slice(i + 1, j);
+  }
+  return null;
+};
+// valueOf is expression e of file as a path or a string, or null.
+const valueOf = (file, e, consts) => {
+  e = e.trim().replace(/^process\.env\.\w+\s*\|\|\s*/, '');
+  if (/^(['"])[^'"]*\1$/.test(e)) return e.slice(1, -1);
+  if (e === 'import.meta.dirname' || e === 'path.dirname(new URL(import.meta.url).pathname)') return path.dirname(file);
+  if (consts.has(e)) return consts.get(e);
+  const call = e.match(/^path\.(join|resolve)\(/);
+  if (!call || callArgs(e, call[0].length - 1)?.length !== e.length - call[0].length - 1) return null;
+  const parts = args(callArgs(e, call[0].length - 1)).map((a) => valueOf(file, a, consts));
+  return parts.includes(null) ? null : path[call[1]](...parts);
+};
+const foldersSeen = new Map();
+// consts is a module's consts that hold a path, its own and those it
+// imports.
+const consts = (file) => {
+  if (foldersSeen.has(file)) return foldersSeen.get(file);
+  const out = new Map();
+  foldersSeen.set(file, out);
+  const src = fs.readFileSync(file, 'utf8');
+  for (const m of src.matchAll(/^import\s*\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+    const from = consts(path.resolve(path.dirname(file), m[2]));
+    for (const [n, as = n] of m[1].split(',').map((x) => x.trim().split(/\s+as\s+/))) if (from.has(n)) out.set(as, from.get(n));
+  }
+  for (const m of src.matchAll(/^\s*(?:export\s+)?const (\w+) = ([^;\n]+);$/gm)) {
+    const v = valueOf(file, m[2], out);
+    if (v !== null && path.isAbsolute(v)) out.set(m[1], v);
+  }
+  return out;
+};
+const foldersRead = new Map();
+const handUsed = new Set();
+const foldersOf = (file) => {
+  if (foldersRead.has(file)) return foldersRead.get(file);
+  const src = fs.readFileSync(file, 'utf8');
+  const out = [];
+  foldersRead.set(file, out);
+  for (const m of src.matchAll(/\bfs\.readdirSync\(/g)) {
+    const a = callArgs(src, m.index + m[0].length - 1);
+    const at = a === null ? null : valueOf(file, a, consts(file));
+    const hand = placedByHand[`${rel(file)} ${a}`];
+    if (hand) handUsed.add(`${rel(file)} ${a}`);
+    if (at !== null && path.isAbsolute(at)) out.push({ at, tree: false });
+    else if (hand?.at) out.push({ at: path.join(repo, hand.at), tree: !!hand.tree });
+    else if (!hand) {
+      console.log(`FAIL ${rel(file)} lists a folder the script cannot place: fs.readdirSync(${a}); place it or add it to placedByHand`);
+      bad = true;
+    }
+  }
+  return out;
+};
+// lists says whether one of folders holds repository file f.
+const lists = (folders, f) => folders.some(({ at, tree }) => (tree ? path.join(repo, f).startsWith(at + path.sep) : path.dirname(path.join(repo, f)) === at));
+const touched = asked !== null ? [asked] : [...new Set([
+  ...git('diff', '--name-only', base).split('\n'),
+  ...git('ls-files', '--others', '--exclude-standard').split('\n'),
+].filter(Boolean))];
+const isAsset = (f) => f.startsWith('internal/gui/assets/');
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const q = (s) => `['"\`]${esc(s)}['"\`]`;
+// names says whether source src names repo file f by its path: the path
+// below tools/pagetest (or below its fixture folder) in a string, or its
+// folders and name as the arguments of fixture() or a path join (its
+// folders alone with the name a variable, the name a string elsewhere;
+// or a folder of it alone, read whole); a file outside tools/pagetest by
+// its name in a string.
+const names = (src, f) => {
+  if (!f.startsWith('tools/pagetest/')) return new RegExp(q(path.basename(f))).test(src);
+  const rel = f.slice('tools/pagetest/'.length);
+  const segsOf = [rel.split('/'), ...(rel.startsWith('fixture/') ? [rel.split('/').slice(1)] : [])];
+  return segsOf.some((segs) => {
+    if (new RegExp(`(?:^|['"\`/])${esc(segs.join('/'))}['"\`]`, 'm').test(src)) return true;
+    const call = (k) => `(?:fixture|join)\\((?:\\s*[\\w.]+\\s*,)?\\s*${segs.slice(0, k).map(q).join('\\s*,\\s*')}`;
+    for (let k = 1; k <= segs.length; k++) if (new RegExp(`${call(k)}\\s*\\)`).test(src)) return true;
+    return segs.length > 1 && new RegExp(`${call(segs.length - 1)}\\s*,\\s*[\\w.]+\\s*\\)`).test(src) && new RegExp(q(segs.at(-1))).test(src);
+  });
+};
+const reaches = new Map(checks.map((n) => {
+  const file = path.join(dir, `${n}.mjs`);
+  const files = [file, ...reach(file)];
+  const srcs = files.map((m) => fs.readFileSync(m, 'utf8'));
+  const folders = files.flatMap((m) => foldersOf(m));
+  const by = touched.filter((f) => !isAsset(f) && (files.includes(path.join(repo, f)) || srcs.some((s) => names(s, f)) || lists(folders, f)));
+  return [n, by];
+}));
+for (const k of Object.keys(placedByHand).filter((k) => !handUsed.has(k))) {
+  console.log(`FAIL placedByHand names a listing no check makes: ${k}`);
+  bad = true;
+}
+const mustRun = checks.filter((n) => reaches.get(n).length);
+if (asked !== null) {
+  for (const n of isAsset(asked) ? checks : mustRun) console.log(n);
+  process.exit(bad ? 1 : 0);
+}
+const assets = touched.filter(isAsset);
+
+const notRun = checks.filter((n) => !run.has(n));
+const tally = (t) => t.match(/\b(\d+)\/(\d+)\b/);
+const failing = (t) => !tally(t) || +tally(t)[2] > 0;
+console.log(`run (${run.size}):`);
+for (const [n, t] of run) console.log(`  ${n} ${t}${known.has(n) ? ` (known to fail: ${known.get(n)})` : ''}`);
+console.log(`known to fail (${known.size}):`);
+for (const [n, why] of known) console.log(`  ${n}: ${why}${run.has(n) ? '' : ' (not run)'}`);
+console.log(`not run (${notRun.length}):`);
+for (const n of notRun) console.log(`  ${n}`);
+if (run.size + notRun.length !== checks.length) {
+  console.log(`FAIL ${run.size} run and ${notRun.length} not run are not the ${checks.length} checks`);
+  bad = true;
+}
+const unknown = [...run].filter(([n, t]) => failing(t) && !known.has(n));
+if (unknown.length) {
+  console.log(`FAIL these failed (or have no passed/failed tally) and are not in known to fail with a reason: ${unknown.map(([n, t]) => `${n} ${t}`).join('; ')}`);
+  bad = true;
+}
+const missed = mustRun.filter((n) => !run.has(n));
+if (missed.length) {
+  console.log(`FAIL these reach a file the change touches, and did not run: ${missed.map((n) => `${n} (${reaches.get(n).join(', ')})`).join('; ')}`);
+  bad = true;
+}
+if (assets.length) console.log(`${checks.length} checks; all ${checks.length} reach the page assets the change touches (since ${base}: ${assets.join(', ')}); ${mustRun.length} reach another file it touches by import or by path and must run before the commit; ${notRun.length} not run, owed to the full pass after the commit`);
+else console.log(`${checks.length} checks; ${mustRun.length} reach a file the change touches by import or by path (since ${base})`);
+process.exit(bad ? 1 : 0);

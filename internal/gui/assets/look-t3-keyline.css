@@ -1,0 +1,30 @@
+/* What the key line holds besides its hints, in the "t3" look
+   (look-t3.css): slk's ":" command line and its matches (their card is
+   look-t3-panels.css'), slk's toasts, and the switch to slk's terminal.
+   The same markup as the slk look; every rule sits under
+   [data-look="t3"]. The key line stays the quietest thing on the page:
+   a toast is the line's one brighter word. */
+
+[data-look="t3"] {
+  .keyline .cmdline { gap: 5px; color: var(--ink); }
+  .keyline .cmdline b { font: 600 13px/1 var(--code-face); }
+  .keyline .cmdline input {
+    height: 22px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--card);
+    font: 400 12.5px/1 var(--code-face); color: var(--ink-name); caret-color: var(--ink-name);
+  }
+  .keyline .cmdline input:focus { border-color: color-mix(in srgb, var(--blue) 60%, transparent); box-shadow: 0 0 0 2px var(--blue-wash); }
+  .keyline .cmdline .cands { gap: 2px 4px; padding: 6px; }
+  .keyline .cmdline .cands span { padding: 3px 6px; border-radius: 6px; font: 400 12.5px/18px var(--code-face); color: var(--ink); }
+  .keyline .cmdline .cands span.at { background: var(--sel); color: var(--ink-name); box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+  .keyline .toast { color: var(--ink-name); }
+  /* The line sets type at line-height 1, and the toast clips its words:
+     room for the descenders. */
+  .keyline .toast > span { line-height: 16px; }
+  .keyline .toast::before { width: 13px; height: 13px; margin-right: 6px; border-width: 1.5px; font: 700 9px/10px var(--label-face); }
+  .keyline .toast[data-kind="refused"], .keyline .toast[data-kind="failed"] { color: var(--amber); }
+
+  /* 16px from All keys, as in the slk look: the line's gap here is 5px. */
+  .keyline .right .switch { margin-right: 11px; }
+
+}

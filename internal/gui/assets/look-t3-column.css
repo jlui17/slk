@@ -1,0 +1,95 @@
+/* What sits in a column, in the "t3" look (look-t3.css): the pins and
+   bookmarks view, search in the conversation (the scope in the search
+   bar, the bar under the header, the words it found), the full screen
+   thread's button, an app's Home with its tabs, the fold on a long card
+   or plan, the draft preview over a box and the files in a box. The
+   same markup as the slk look; every rule sits under [data-look="t3"].
+
+   The pins view reads as the Threads and Activity views do here (a row
+   is where and when, then who, then the text), and an App Home's
+   buttons are the page's buttons, its main one blue. */
+
+[data-look="t3"] {
+  /* ---------- Pins and bookmarks ---------- */
+  /* search.css's .searchbar lets the filter grow, and the header here
+     spans the whole column, so the filter keeps a width of its own. */
+  .head-in .pins-filter { flex: 0 1 260px; }
+  .plist { margin-top: 16px; }
+  .plist + .plist { margin-top: 28px; }
+  .phead { margin-bottom: 2px; font: 600 13px/20px var(--label-face); letter-spacing: 0; text-transform: none; color: var(--ink-name); }
+  .phead .pcount { margin-left: 6px; font: 500 12px/1 var(--label-face); color: var(--ink-muted); }
+  .pempty { font: 400 13.5px/20px var(--label-face); }
+  .prow { padding: 12px 0 13px; border-bottom-color: var(--line); }
+  .prow::before { inset: 2px -10px; border-radius: 10px; }
+  .prow.at::after { left: -10px; top: 9px; bottom: 9px; width: 2px; border-radius: 1px; }
+  .prow .where { font: 400 12px/18px var(--label-face); }
+  .prow .where .tag { top: 0; padding: 0 5px; border-color: var(--line-strong); border-radius: 4px; font: 600 10px/16px var(--label-face); letter-spacing: 0.04em; }
+  .prow .who { margin-top: 2px; font: 600 14px/22px var(--label-face); }
+  .prow .body { margin-top: 1px; font: 400 14px/22px var(--body-face); }
+
+  /* ---------- Search in the conversation ---------- */
+  .sh-scope { gap: 2px; padding: 2px; border-radius: 9px; background: var(--hover); }
+  .sh-scope button { height: 28px; padding: 0 10px; border-radius: 7px; font: 500 12.5px/26px var(--label-face); }
+  .sh-scope button[aria-pressed="true"] { border-color: var(--line); background: var(--card); box-shadow: var(--composer-shadow); color: var(--ink-name); }
+  .sh-bar { gap: 8px; padding-top: 5px; padding-bottom: 5px; border-bottom-color: var(--line); font: 400 12.5px/20px var(--label-face); }
+  .sh-bar .sh-q { font-weight: 600; }
+  .sh-bar .sh-btn { border-radius: 8px; color: var(--ink-muted); }
+  .sh-bar .sh-btn:hover { background: var(--hover); color: var(--ink-name); }
+  /* A word it found: the amber wash with an amber line under it, so the
+     mark is a shape as well as a colour. */
+  ::highlight(slk-search-here) {
+    background-color: var(--amber-wash); color: var(--amber-on-wash);
+    text-decoration: underline 1.5px var(--amber-dot); text-underline-offset: 3px;
+  }
+
+  /* ---------- The full screen thread, and its button ---------- */
+  /* Zoomed, the thread is the page's one column: it gives up the right
+     panel's width (look-t3.css) and keeps its reading width. */
+  .frame.wide.has-channel.has-thread.thread-zoom #col-main { flex: 1 1 0; }
+  .head .zoom { padding: 5px; border-radius: 8px; }
+  .head .cmd-btn { padding: 5px; border-radius: 8px; }
+  .head .cmd-btn:focus-visible { outline-color: var(--blue); }
+
+  /* ---------- An app's Home ---------- */
+  .vw.home .hblock { font: 400 14px/22px var(--body-face); }
+  .vrow.hrow { gap: 10px; padding: 8px 0 10px; }
+  .vrow.hrow::before { inset: 2px -10px; border-radius: 10px; }
+  .frame.view-keys .vrow.hrow.at::after { left: -10px; top: 9px; bottom: 9px; }
+  .hrow .hbtn {
+    height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card);
+    font: 500 12.5px/1 var(--label-face); color: var(--ink-name);
+  }
+  .hrow .hbtn:hover { background: var(--hover); }
+  .hrow .hbtn.main { border-color: transparent; background: var(--primary); color: var(--on-primary); box-shadow: inset 0 1px rgba(255, 255, 255, 0.16); }
+  .hrow .hbtn.warn { border-color: var(--amber-edge); color: var(--amber); }
+  .hrow .hbtn[aria-disabled="true"] { background: none; color: var(--ink-muted); }
+  .hrow .hnote { font: 400 12px/16px var(--label-face); }
+  .hrow .hsel { padding: 3px 8px; border-color: var(--line-strong); border-radius: 8px; background: var(--card); font: 500 12.5px/20px var(--label-face); }
+  .hrow .hsel:focus { outline: 0; border-color: color-mix(in srgb, var(--blue) 60%, transparent); box-shadow: 0 0 0 3px var(--blue-wash); }
+  .apptabs { gap: 2px; }
+  .apptab { padding: 3px 10px; border-radius: 8px; font: 500 12.5px/20px var(--label-face); }
+  .apptab:hover { background: var(--hover); }
+  /* The tab shown is a filled pill, as a list row in view is. */
+  .apptab[aria-current="page"] { background: var(--sel); box-shadow: none; color: var(--ink-name); }
+  .apptabs-slot .apptabs { padding: 4px 0 6px; border-bottom-color: var(--line); }
+
+  /* ---------- The fold on a long card or a plan ---------- */
+  .fold-row { margin: 4px 0 0 14px; font: 500 12.5px/20px var(--label-face); color: var(--ink-muted); }
+  .fold-row:hover { color: var(--ink-name); }
+
+  /* ---------- The draft preview, over its box ---------- */
+  .dpreview { margin: 0 0 8px; padding: 10px 16px 12px; border: 1px dashed var(--line-strong); border-radius: 16px; background: var(--soft); }
+  .dpreview .dp-title { font: 500 12px/18px var(--label-face); }
+  .dpreview .dp-note { font: 400 13px/20px var(--label-face); }
+  .box .dp-tool.on { background: var(--blue-wash); color: var(--blue); }
+
+  /* ---------- Files in the box ---------- */
+  /* Words stay at full strength: "Sending to Slack" says the state, and
+     "(not with files)" says why the box is off. The muted ink reads
+     4.47:1 on a chip, so a chip's size is in the body's ink. */
+  .fchip .fmeta { color: var(--ink); }
+  .fchip.adding, .fchip.sending { opacity: 1; }
+  .fchip.adding > svg.i, .fchip.sending > svg.i { opacity: 0.5; }
+  .also.no-files { opacity: 1; }
+  .also.no-files .chk { opacity: 0.5; }
+}

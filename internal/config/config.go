@@ -22,6 +22,7 @@ type Config struct {
 	Sidebar       Sidebar               `toml:"sidebar"`
 	Compose       Compose               `toml:"compose"`
 	Herdr         Herdr                 `toml:"herdr"`
+	ClaudeCode    ClaudeCode            `toml:"claude_code"`
 	Restore       Restore               `toml:"restore"`
 	Marks         Marks                 `toml:"marks"`
 	Sections      map[string]SectionDef `toml:"sections"`

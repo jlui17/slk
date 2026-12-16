@@ -260,6 +260,11 @@ returns its text).
 docker exec slk-user-backend sh -c 'addr=$(cat /proc/[0-9]*/environ | tr "\0" "\n" | sed -n "s/^SLK_CLIPBOARD_ADDR=//p" | head -1); curl -s -o /dev/null -w "%{http_code}\n" "http://$addr/image"'
 ```
 
+The thread page (`w`) works through a third: slk serves it inside the
+backend, and the bridge relays `localhost:<port>` on the Mac to that port
+at `<backend>.orb.local`, passing `SLK_THREAD_PAGE_ADDR=localhost:<port>`
+in, so the page opens at `localhost` (docs/fork.md, "The URL host").
+
 **Caveat:** the docker pty reports no pixel dimensions, so the TIOCGWINSZ
 path for cell metrics always fails. slk recovers by querying the terminal
 directly (XTWINOPS `CSI 16t`), which rides through the docker pty; only a

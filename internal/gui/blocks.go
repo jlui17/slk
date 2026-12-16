@@ -25,7 +25,8 @@ func blocksCarryBody(bs []blocks.Block) bool {
 	return false
 }
 
-// blocks renders Block Kit blocks. Buttons and menus draw as inert labels;
+// blocks renders Block Kit blocks. Buttons slk can press draw as buttons
+// (press.go), and other buttons and menus as inert labels;
 // a block kind with no arm draws its kind's name, and the message's Text
 // is drawn above it (blocksCarryBody).
 func (r *renderer) blocks(bs []blocks.Block) string {
@@ -74,11 +75,7 @@ func (r *renderer) blocks(bs []blocks.Block) string {
 				b.WriteString(shot(img, esc(v.Title)))
 			}
 		case blocks.ActionsBlock:
-			b.WriteString(`<div class="buttons">`)
-			for _, e := range v.Elements {
-				b.WriteString(button(r.plainText(e.Label)))
-			}
-			b.WriteString(`</div>`)
+			b.WriteString(r.actionsRow(v))
 		case blocks.TableBlock:
 			b.WriteString(`<table>`)
 			for i, row := range v.Rows {
@@ -157,6 +154,9 @@ func (r *renderer) blockImage(url, alt, class string) string {
 	if url == "" {
 		return ""
 	}
+	if held := r.held(url, alt, class); held != "" { // filesrender.go
+		return held
+	}
 	id := r.image(imageRef{Key: urlKey(url), URL: url, Gated: true})
 	if class != "" {
 		class = ` class="` + class + `"`
@@ -193,11 +193,7 @@ func (r *renderer) legacyAttachment(la blocks.LegacyAttachment) string {
 	}
 	b.WriteString(r.blocks(la.Blocks))
 	if len(la.Actions) > 0 {
-		b.WriteString(`<div class="buttons">`)
-		for _, a := range la.Actions {
-			b.WriteString(button(r.plainText(a.Text)))
-		}
-		b.WriteString(`</div>`)
+		b.WriteString(r.legacyRow(la))
 	}
 	if la.Footer != "" {
 		b.WriteString(`<div class="caption">` + r.mrkdwn(la.Footer) + `</div>`)

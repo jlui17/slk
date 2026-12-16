@@ -1,0 +1,12 @@
+/* The thread at full screen (zoom.js): the channel column and the third
+   column go, so the thread's column fills the page and its content keeps
+   its usual width, centred. Its header names the channel, which the
+   channel column named beside it. The button sits before the header's
+   menu and ✕. */
+.frame.thread-zoom.has-thread #col-chan, .frame.thread-zoom.has-thread #col-side { display: none; }
+.frame.wide.has-channel.has-thread.thread-zoom #col-chan + #col-main { border-left: 0; }
+.frame.wide.thread-zoom.has-channel .head .where { display: inline; }
+.head .zoom { align-self: center; flex: none; display: inline-flex; padding: 4px; border-radius: 6px; color: var(--ink-muted); }
+.head .zoom:hover { background: var(--hover); color: var(--ink-name); }
+.head .zoom[aria-pressed="true"] { color: var(--ink-name); }
+.head .zoom + .cmd-more, .head .zoom + .x { margin-left: -6px; }

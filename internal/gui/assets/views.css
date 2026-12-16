@@ -1,0 +1,109 @@
+/* The views slk shows in place of a conversation (views.js): Threads,
+   Activity and Drafts in the channel column, and their rows at the top
+   of the list; the page's own search takes the same place. A row reads
+   as a message does (a name over its text) with a small grey line above
+   it saying where; what is unread is amber beside a dot and a word. */
+
+/* The view takes the conversation's place: its header, its rows, no box. */
+.vhead, .vnote, .vstream { display: none; }
+.frame.has-view .vhead, .frame.has-view .vstream { display: block; }
+.frame.has-view .vnote { display: block; }
+.frame.has-view #chan-head, .frame.has-view #chan-stream, .frame.has-view #col-chan .dock { display: none; }
+.vnote:empty { display: none !important; }
+
+/* The page's own view (search) covers the column: the list marks no row
+   current, since the column shows none of them. */
+.frame.covered .lrow[aria-current] { background: none; }
+.frame.covered .lrow[aria-current]:not(.unread) { color: var(--ink); }
+.frame.covered .lrow[aria-current]:not(.unread) .g { color: var(--ink-muted); }
+.frame.covered .lrow[aria-current]:hover { background: var(--hover); }
+.frame.covered.list-keys .lrow[aria-current].kb { background: var(--sel); }
+/* The top padding holds the first row's buttons, which stand 18px above
+   their row (.vacts). */
+.vin { max-width: var(--content); margin: 0 auto; padding: 18px var(--pad) 28px; }
+.vin .vnote, .vin .note.vnote { margin: 14px 0 0; }
+
+/* ---------- A row ---------- */
+.vrow {
+  position: relative; isolation: isolate; cursor: pointer;
+  padding: 16px 0 18px; border-bottom: 1px solid var(--line);
+}
+.vrow:last-child { border-bottom: 0; }
+.vrow::before { content: ""; position: absolute; z-index: -1; inset: 6px calc(6px - var(--pad)); border-radius: 8px; }
+.vrow:hover::before { background: var(--hover); }
+.vrow.at::before { background: var(--sel); }
+.frame.view-keys .vrow.at::after {
+  content: ""; position: absolute; left: calc(6px - var(--pad)); top: 6px; bottom: 6px; width: 3px; border-radius: 2px;
+  background: var(--ink-name);
+}
+
+/* Where it is, and when: small and grey, the conversation brighter. */
+.vrow .where {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  font: 400 12.5px/18px var(--label-face); color: var(--ink-muted);
+}
+.vrow .where .conv { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--ink-name); font-weight: 500; }
+.vrow .where .cn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vrow .where .g { flex: none; display: inline-flex; color: var(--ink-muted); }
+.vrow .where svg.i { width: 13px; height: 13px; }
+.vrow .where .g svg.i .fill { fill: currentColor; stroke: none; }
+.vrow .where .when { margin-left: auto; flex: none; white-space: nowrap; }
+.vrow .where .tag {
+  flex: none; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px;
+  font-size: 11.5px; line-height: 16px; color: var(--ink-muted);
+}
+
+/* The message it points to, in the message look, at most three lines. */
+.vrow .who { margin-top: 6px; font: 600 15px/22px var(--label-face); color: var(--ink-name); }
+.vrow .body {
+  margin-top: 4px; max-width: var(--measure); color: var(--ink);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+.vrow .body p { margin: 0; display: inline; }
+.vrow .body p + p::before { content: " "; }
+.vrow .body pre, .vrow .body blockquote { display: inline; margin: 0; padding: 0; border: 0; background: none; }
+.vrow .body .quiet { color: var(--ink-muted); font: 400 14px/22px var(--label-face); }
+.vrow .body .you { color: var(--ink-muted); }
+.vrow .body .reacted { margin-right: 6px; font-size: 18px; }
+.vrow .body .reacted img.emoji { width: 20px; height: 20px; vertical-align: -4px; }
+
+/* The replies line of a thread, as under a thread's parent in the
+   channel (channel.css): it does not open on its own, the row does. */
+.vrow > .replies {
+  margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px;
+  font: 500 13.5px/22px var(--label-face); color: var(--ink-name);
+}
+
+/* Activity: who in the name's weight, what in grey, unread in amber. */
+.arow .where .name { flex: none; font-weight: 600; font-size: 14px; color: var(--ink-name); }
+.arow .where .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arow .where .g { width: 16px; justify-content: center; font-weight: 600; }
+.arow .body { margin-top: 6px; }
+.vrow .where .fresh { flex: none; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--amber); }
+.vrow .where .fresh::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+
+/* Drafts: the conversation, its age and kind, over the text. */
+.drow .body { margin-top: 6px; }
+.drow.deleting .body { color: var(--ink-muted); }
+
+/* A row's buttons, at its top right on the selected row, as a message's
+   bar: on the line between rows, in the gap between the text above and
+   the row's own where line, so they cover no text. */
+.vacts {
+  position: absolute; top: -18px; right: 0; z-index: 1; display: none; gap: 2px; padding: 3px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--float);
+}
+.vrow:hover > .vacts, .vrow.at > .vacts { display: flex; }
+.vrow.asking > .vacts { display: none; }
+.vact { display: inline-flex; padding: 5px; border-radius: 6px; color: var(--ink-muted); }
+.vact:hover { background: var(--hover); color: var(--ink-name); }
+.vask { margin-top: 12px; cursor: default; }
+
+/* ---------- The views' rows at the top of the list ----------
+   Threads: the count of threads with new replies, bright. Drafts: how
+   many drafts, grey. Activity: unread items addressed to the reader, the
+   amber pill. */
+.lviews { margin-top: 2px; }
+.lview .g svg.i { width: 16px; height: 16px; }
+.ls .num { flex: none; margin-left: auto; padding-right: 4px; font: 600 12.5px/1 var(--label-face); color: var(--ink-name); font-variant-numeric: tabular-nums; }
+.ls .num.quiet { font-weight: 400; color: var(--ink-muted); }

@@ -1,0 +1,17 @@
+/* slk's toast in the key line: plain, with the info mark, one line. */
+.keyline .toast {
+  /* A long toast leaves the hints at least 440px (a question's keys fit)
+     of the line's width (page.js sets --line-w). */
+  flex: 0 1 auto; display: inline-flex; align-items: center; min-width: 0; max-width: min(var(--line-w, 100vw) * 0.6, var(--line-w, 100vw) - 440px);
+  color: var(--ink); overflow: hidden;
+}
+.keyline .toast > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.keyline .toast[hidden] { display: none; }
+.keyline .toast::before {
+  content: "i"; flex: none; width: 13px; height: 13px; margin-right: 7px;
+  border: 1.5px solid currentColor; border-radius: 50%; box-sizing: border-box;
+  font: 700 9px/10px var(--label-face); text-align: center;
+}
+.keyline .right:has(> .toast:not([hidden])) { flex: 0 1 auto; min-width: 0; }
+.keyline .toast[data-kind="refused"], .keyline .toast[data-kind="failed"] { color: var(--amber); }
+.keyline .toast[data-kind="refused"]::before, .keyline .toast[data-kind="failed"]::before { content: "!"; }

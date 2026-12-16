@@ -1,0 +1,27 @@
+/* Editing your own message (edit.js). The edit box takes the body's place:
+   an amber EDITING tag beside the name, the text in a box at body size,
+   Save (amber: the button that does the thing) and Cancel under it. */
+.msg.editing > .main > .body { display: none; }
+/* The keyboard is in the message's own box, so its bar stays. */
+.msg.sel.editing::after { content: ""; position: absolute; left: calc(6px - var(--pad)); top: -7px; bottom: -7px; width: 3px; border-radius: 2px; background: var(--ink-name); }
+.who .tag.editing { font-weight: 600; color: var(--amber); text-transform: uppercase; }
+/* "Saving" beside the name, grey, until Slack's echo brings the text. */
+.who .tag.busy { text-transform: uppercase; }
+.msg.saving .body { color: var(--ink-muted); }
+.editor { margin-top: 4px; scroll-margin: 16px 0 40px; }
+.editor textarea {
+  display: block; width: 100%; margin: 0; padding: 12px 16px; resize: none; outline: 0;
+  background: var(--sunk); border: 1px solid var(--ink-muted); border-radius: 10px;
+  font: 400 var(--body-size)/var(--body-lh) var(--body-face); color: var(--ink); caret-color: var(--amber);
+  max-height: 320px; overflow-y: auto;
+}
+.editor textarea:read-only { color: var(--ink-muted); }
+.editor-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* The box and its own buttons stand for the bar's while it is open. */
+.msg.editing > .acts { display: none; }
+
+/* Edit and Delete sit after a divider in a message's bar. */
+.acts [data-action="edit"], .acts :not([data-action="edit"]) + [data-action="delete"] { position: relative; margin-left: 5px; }
+.acts [data-action="edit"]::before, .acts :not([data-action="edit"]) + [data-action="delete"]::before {
+  content: ""; position: absolute; left: -3px; top: 5px; bottom: 5px; width: 1px; background: var(--line-strong);
+}

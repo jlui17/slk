@@ -1,0 +1,535 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/gammons/slk/internal/debuglog"
+	"github.com/gammons/slk/internal/gui"
+	"github.com/gammons/slk/internal/pinned"
+)
+
+// The user's moves on pinned threads (pin, unpin, settle, un-settle,
+// snooze, wake), their Undo, and every write to the store, which go out
+// one at a time in the order slk made them (pinnedWriter).
+
+// pinnedMovesKept is how many moves Undo can still take back.
+const pinnedMovesKept = 20
+
+// pinnedWriter runs the store's reads and writes off the update loop,
+// one at a time, in the order slk queued them: a move and its Undo, or
+// a wake and the read of the version it moved, can never land swapped,
+// as two tea.Cmds can.
+type pinnedWriter struct {
+	mu      sync.Mutex
+	queue   []func()
+	running bool
+	// own is each store version this slk's writes alone moved to, so
+	// their echo (PinnedVersionMsg) reads nothing (pinnedVersionMoved).
+	own map[int64]bool
+}
+
+// wrote records that a write of this slk alone moved the store's
+// version from before to after.
+func (w *pinnedWriter) wrote(before, after int64) {
+	if after != before+1 {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.own == nil {
+		w.own = map[int64]bool{}
+	}
+	w.own[after] = true
+}
+
+// echoes says every version after from, up to to, is one this slk's own
+// writes moved to. Either way it forgets those up to to: slk has seen
+// the store at to.
+func (w *pinnedWriter) echoes(from, to int64) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	own := to > from
+	for v := from + 1; v <= to && own; v++ {
+		own = w.own[v]
+	}
+	for v := range w.own {
+		if v <= to {
+			delete(w.own, v)
+		}
+	}
+	return own
+}
+
+// writes is p's writer, made on first use.
+func (p *pinnedThreads) writes() *pinnedWriter {
+	if p.writer == nil {
+		p.writer = &pinnedWriter{}
+	}
+	return p.writer
+}
+
+// enqueue queues job now, in order, and answers a tea.Cmd that waits for
+// it and returns its message.
+func (w *pinnedWriter) enqueue(job func() tea.Msg) tea.Cmd {
+	done := make(chan tea.Msg, 1)
+	w.mu.Lock()
+	w.queue = append(w.queue, func() { done <- job() })
+	start := !w.running
+	w.running = true
+	w.mu.Unlock()
+	if start {
+		go w.drain()
+	}
+	return func() tea.Msg { return <-done }
+}
+
+func (w *pinnedWriter) drain() {
+	for {
+		w.mu.Lock()
+		if len(w.queue) == 0 {
+			w.running = false
+			w.mu.Unlock()
+			return
+		}
+		job := w.queue[0]
+		w.queue = w.queue[1:]
+		w.mu.Unlock()
+		job()
+	}
+}
+
+// pinnedWriteFailedMsg says a write to the store failed: slk tells the
+// user and reads the pins again, so what it shows is what is stored.
+type pinnedWriteFailedMsg struct{ err error }
+
+// pinnedWrite queues a write to the store and answers the Cmd that
+// reports its failure. The version around it tells this slk's own
+// writes from another slk's: a write that alone moved it by one is
+// this slk's echo.
+func (a *App) pinnedWrite(write func(PinnedThreadService) error) tea.Cmd {
+	svc, w := a.pinnedThreads.svc, a.pinnedThreads.writes()
+	return w.enqueue(func() tea.Msg {
+		before, berr := svc.Version()
+		if err := write(svc); err != nil {
+			debuglog.General("pinned threads: write: %v", err)
+			return pinnedWriteFailedMsg{err}
+		}
+		if after, aerr := svc.Version(); berr == nil && aerr == nil {
+			w.wrote(before, after)
+		}
+		return nil
+	})
+}
+
+// savePinned makes pin e's pin and queues its write. A change slk makes
+// on its own (a wake, an auto-settle, a verdict) has no Cmd to answer
+// with: a failure is logged, and the next version read puts right what
+// slk shows.
+func (a *App) savePinned(e *pinnedEntry, pin pinned.Pin) tea.Cmd {
+	p := &a.pinnedThreads
+	pin = pinnedWholeSeconds(pin)
+	e.pin = pin
+	a.notePinnedEdit(pin.Key)
+	cmd := a.pinnedWrite(func(s PinnedThreadService) error { return s.SavePin(pin) })
+	p.changed()
+	return cmd
+}
+
+// pinnedWholeSeconds is pin with its times in whole seconds, as the
+// store keeps them, so a pin slk wrote equals the pin it reads back.
+func pinnedWholeSeconds(pin pinned.Pin) pinned.Pin {
+	for _, t := range []*time.Time{&pin.PinnedAt, &pin.SettledAt, &pin.UnsettledAt, &pin.SnoozeUntil, &pin.WokeAt} {
+		*t = t.Truncate(time.Second)
+	}
+	return pin
+}
+
+// samePin says a and b are the same pin, their times compared as
+// instants (the store's come back in another location).
+func samePin(a, b pinned.Pin) bool {
+	at := []time.Time{a.PinnedAt, a.SettledAt, a.UnsettledAt, a.SnoozeUntil, a.WokeAt}
+	bt := []time.Time{b.PinnedAt, b.SettledAt, b.UnsettledAt, b.SnoozeUntil, b.WokeAt}
+	for i := range at {
+		if !at[i].Equal(bt[i]) {
+			return false
+		}
+	}
+	a.PinnedAt, a.SettledAt, a.UnsettledAt, a.SnoozeUntil, a.WokeAt = b.PinnedAt, b.SettledAt, b.UnsettledAt, b.SnoozeUntil, b.WokeAt
+	return a == b
+}
+
+// notePinnedEdit records that this slk changed k, so a read of the store
+// queued before the change does not undo it (pinnedReloaded).
+func (a *App) notePinnedEdit(k pinned.Key) {
+	p := &a.pinnedThreads
+	p.edits++
+	if p.editedAt == nil {
+		p.editedAt = map[pinned.Key]uint64{}
+	}
+	p.editedAt[k] = p.edits
+}
+
+// pinnedMoveRecord is a move Undo can take back: the thread as it was
+// before and as the move left it.
+type pinnedMoveRecord struct {
+	id     int
+	move   pinned.Move
+	key    pinned.Key
+	before *pinnedEntry // nil: not pinned before (a pin)
+	after  pinned.Pin   // zero: not pinned after (an unpin)
+}
+
+var (
+	errPinnedNoService   = errors.New("slk has no store for pinned threads")
+	errPinnedOtherTeam   = errors.New("that thread is not in the active workspace")
+	errPinnedNotPinned   = errors.New("that thread is not pinned")
+	errPinnedPinned      = errors.New("that thread is pinned already")
+	errPinnedNotSnoozed  = errors.New("that thread is not snoozed")
+	errPinnedNotSettled  = errors.New("that thread is not settled")
+	errPinnedSettled     = errors.New("that thread is settled already")
+	errPinnedSnoozeWhen  = errors.New("slk does not know that snooze")
+	errPinnedMoveUnknown = errors.New("slk does not know that move")
+	errPinnedUndoGone    = errors.New("that move can no longer be undone")
+	errPinnedUndoMoved   = errors.New("that thread changed since, so the move was not undone")
+)
+
+// pinnedMove makes the user's move m on k (choice is the snooze menu's item,
+// for MoveSnooze only), stores it through the service, and answers with
+// the notice that confirms it. The notice's ID names the move for
+// undoPinnedMove. A move puts the thread in its new place at once, even
+// while it is open or rows hold still.
+func (a *App) pinnedMove(m pinned.Move, k pinned.Key, choice pinned.SnoozeChoice) (gui.PinnedNotice, tea.Cmd, error) {
+	p := &a.pinnedThreads
+	switch {
+	case p.svc == nil:
+		return gui.PinnedNotice{}, nil, errPinnedNoService
+	case k.Team != a.activeTeamID || !a.pinnedActive():
+		return gui.PinnedNotice{}, nil, errPinnedOtherTeam
+	}
+	now := a.now()
+	e, pinnedNow := p.entries[k]
+	var (
+		cmds   []tea.Cmd
+		before *pinnedEntry
+		after  pinned.Pin
+		notice pinned.Thread
+	)
+	if pinnedNow {
+		copied := *e
+		before = &copied
+	}
+	switch m {
+	case pinned.MovePin:
+		if pinnedNow {
+			return gui.PinnedNotice{}, nil, errPinnedPinned
+		}
+		e = &pinnedEntry{pin: pinned.Pin{Key: k, PinnedAt: now}}
+		p.entries[k] = e
+		a.seedFromScreen(e)
+		cmds = append(cmds, a.savePinned(e, e.pin), a.readNewPin(k))
+	case pinned.MoveUnpin:
+		if !pinnedNow {
+			return gui.PinnedNotice{}, nil, errPinnedNotPinned
+		}
+		notice = a.pinnedThreadOf(e)
+		delete(p.entries, k)
+		a.notePinnedEdit(k)
+		cmds = append(cmds, a.pinnedWrite(func(s PinnedThreadService) error { return s.Unpin(k) }))
+		cmds = append(cmds, a.stopFollowOnUnpin(k)) // threadpage_session_fork.go
+		p.changed()
+	default:
+		if !pinnedNow {
+			return gui.PinnedNotice{}, nil, errPinnedNotPinned
+		}
+		pin, err := pinnedMoved(e.pin, m, choice, now)
+		if err != nil {
+			return gui.PinnedNotice{}, nil, err
+		}
+		cmds = append(cmds, a.savePinned(e, pin))
+	}
+	if m != pinned.MoveUnpin {
+		after = e.pin
+		notice = a.pinnedThreadOf(e)
+	}
+	a.placeMoved(k, now)
+	a.lastMoveRecord(pinnedMoveRecord{move: m, key: k, before: before, after: after})
+	what, title := pinned.Notice(m, notice, pinned.GroupOf(notice, now), now)
+	a.publishPinnedHerdr()
+	cmds = append(cmds, a.armPinnedTimer(), a.pinnedWantedUsers())
+	return gui.PinnedNotice{ID: p.lastMove, What: what, Title: title, Ring: gui.PinnedKey(k), Undo: true}, tea.Batch(cmds...), nil
+}
+
+// pinnedMoved is pin after move m.
+func pinnedMoved(pin pinned.Pin, m pinned.Move, choice pinned.SnoozeChoice, now time.Time) (pinned.Pin, error) {
+	snoozed := pin.UntilWoken || !pin.SnoozeUntil.IsZero()
+	switch m {
+	case pinned.MoveSettle:
+		if !pin.SettledAt.IsZero() && !snoozed {
+			return pin, errPinnedSettled
+		}
+		pin.SettledAt, pin.AutoSettled = now, false
+		pin.SnoozeUntil, pin.UntilWoken = time.Time{}, false
+	case pinned.MoveUnsettle:
+		if pin.SettledAt.IsZero() {
+			return pin, errPinnedNotSettled
+		}
+		pin.SettledAt, pin.AutoSettled, pin.UnsettledAt = time.Time{}, false, now
+	case pinned.MoveSnooze:
+		until, woken := pinned.SnoozeUntil(choice, now)
+		if until.IsZero() && !woken {
+			return pin, errPinnedSnoozeWhen
+		}
+		pin.SnoozeUntil, pin.UntilWoken, pin.WokeAt = until, woken, time.Time{}
+		pin.SettledAt, pin.AutoSettled = time.Time{}, false
+	case pinned.MoveWake:
+		if !snoozed {
+			return pin, errPinnedNotSnoozed
+		}
+		pin.SnoozeUntil, pin.UntilWoken, pin.WokeAt = time.Time{}, false, now
+	default:
+		return pin, errPinnedMoveUnknown
+	}
+	return pin, nil
+}
+
+// placeMoved puts k, which the user just moved, in its real place: out
+// of the open thread's hold, and in a frozen order where the live order
+// puts it.
+func (a *App) placeMoved(k pinned.Key, now time.Time) {
+	p := &a.pinnedThreads
+	if p.held != nil && p.held.Key == k {
+		p.held = nil
+		if _, ok := p.entries[k]; ok && a.pinnedOpenKey() == k {
+			_, list := a.pinnedThreadList()
+			p.held = pinned.HoldAt(pinned.Order(list, nil, now, a.pinnedOptions()), k)
+		}
+	}
+	a.placeInFrozen(k, now)
+	p.changed()
+}
+
+// lastMoveRecord keeps r for Undo under the next move id.
+func (a *App) lastMoveRecord(r pinnedMoveRecord) {
+	p := &a.pinnedThreads
+	p.lastMove++
+	r.id = p.lastMove
+	p.moves = append(p.moves, r)
+	if len(p.moves) > pinnedMovesKept {
+		p.moves = p.moves[len(p.moves)-pinnedMovesKept:]
+	}
+}
+
+// undoPinnedMove takes back the move whose notice had id, when its row
+// is still as the move left it: the thread is as it was before, in the
+// slot it had (an unpinned thread comes back with what slk knew of it).
+func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
+	p := &a.pinnedThreads
+	i := -1
+	for j, r := range p.moves {
+		if r.id == id {
+			i = j
+		}
+	}
+	if i < 0 || !a.pinnedActive() || p.moves[i].key.Team != p.team {
+		return nil, errPinnedUndoGone
+	}
+	r := p.moves[i]
+	e, ok := p.entries[r.key]
+	if ok != (r.after != pinned.Pin{}) || ok && !samePin(e.pin, r.after) {
+		return nil, errPinnedUndoMoved
+	}
+	p.moves = append(p.moves[:i], p.moves[i+1:]...)
+	now := a.now()
+	var cmd tea.Cmd
+	switch {
+	case r.before == nil:
+		delete(p.entries, r.key)
+		a.notePinnedEdit(r.key)
+		cmd = a.pinnedWrite(func(s PinnedThreadService) error { return s.Unpin(r.key) })
+		p.changed()
+	case !ok:
+		restored := *r.before
+		p.entries[r.key] = &restored
+		cmd = a.savePinned(&restored, restored.pin)
+	default:
+		cmd = a.savePinned(e, r.before.pin)
+	}
+	a.placeMoved(r.key, now)
+	a.publishPinnedHerdr()
+	return tea.Batch(cmd, a.armPinnedTimer(), a.pinnedWantedUsers()), nil
+}
+
+// seedFromScreen fills a thread just pinned from what slk shows of it:
+// the thread panel's read of it, or its root in the conversation, so the
+// notice and the row have its title at once.
+func (a *App) seedFromScreen(e *pinnedEntry) {
+	k := e.pin.Key
+	if a.threadPanel.ChannelID() == k.Channel && a.threadPanel.ThreadTS() == k.Thread {
+		a.seedPinnedMessages(e, a.threadPanel.ParentMsg(), a.threadPanel.Replies())
+		return
+	}
+	if a.activeChannelID != k.Channel {
+		return
+	}
+	for _, m := range a.messagepane.Messages() {
+		if m.TS == k.Thread {
+			a.seedPinnedMessages(e, m, nil)
+			return
+		}
+	}
+}
+
+// readNewPin reads a thread just pinned, from the cache and then from
+// Slack, so its row has its replies and stops reading "Checking".
+func (a *App) readNewPin(k pinned.Key) tea.Cmd {
+	svc := a.pinnedThreads.svc
+	return func() tea.Msg {
+		th, err := svc.ReadThread(context.Background(), k)
+		if err != nil {
+			if cached, cerr := svc.CachedThread(k); cerr == nil {
+				return pinnedSeededMsg{key: k, thread: cached}
+			}
+		}
+		return PinnedThreadReadMsg{Key: k, Thread: th, Err: err}
+	}
+}
+
+// pinnedSeededMsg is a thread just pinned as slk's cache has it, when
+// Slack could not be read.
+type pinnedSeededMsg struct {
+	key    pinned.Key
+	thread CachedThread
+}
+
+// pinnedVersionMoved reads the pins again when another slk sharing the
+// cache, or this one, wrote one (v < 0: whatever the version). One read
+// runs at a time; a version that moves during it reads once more after.
+func (a *App) pinnedVersionMoved(v int64) tea.Cmd {
+	p := &a.pinnedThreads
+	if !a.pinnedActive() || v >= 0 && v == p.version {
+		return nil
+	}
+	if v >= 0 && p.writes().echoes(p.version, v) {
+		p.version = v
+		return nil
+	}
+	if v >= 0 {
+		p.version = v
+	}
+	if p.reloading {
+		p.reloadDue = true
+		return nil
+	}
+	p.reloading = true
+	svc, team, stamp := p.svc, p.team, p.edits
+	known := make(map[pinned.Key]bool, len(p.entries))
+	for k := range p.entries {
+		known[k] = true
+	}
+	return p.writes().enqueue(func() tea.Msg {
+		pins, err := svc.Pins(team)
+		m := pinnedReloadedMsg{team: team, stamp: stamp, pins: pins, err: err, threads: map[pinned.Key]CachedThread{}}
+		for _, pin := range pins {
+			if !known[pin.Key] {
+				if th, err := svc.CachedThread(pin.Key); err == nil {
+					m.threads[pin.Key] = th
+				}
+			}
+		}
+		return m
+	})
+}
+
+// pinnedReloadedMsg is the pins as the store has them, read after the
+// change numbered stamp.
+type pinnedReloadedMsg struct {
+	team    string
+	stamp   uint64
+	pins    []pinned.Pin
+	threads map[pinned.Key]CachedThread
+	err     error
+}
+
+// pinnedReloaded takes the store's pins: a thread another slk pinned
+// joins, one it unpinned leaves, and one it changed takes the change;
+// a thread this slk changed after the read was queued keeps its own.
+func (a *App) pinnedReloaded(m pinnedReloadedMsg) tea.Cmd {
+	p := &a.pinnedThreads
+	threads := make([]CachedThread, 0, len(m.threads))
+	for _, th := range m.threads {
+		threads = append(threads, th)
+	}
+	if wait := a.waitForPinnedUsers(m, threads...); wait != nil {
+		return wait
+	}
+	p.reloading = false
+	if m.team != p.team || !a.pinnedActive() {
+		return nil
+	}
+	var cmds []tea.Cmd
+	if m.err != nil {
+		debuglog.General("pinned threads: reload %s: %v", m.team, m.err)
+	} else {
+		now := a.now()
+		stored := make(map[pinned.Key]pinned.Pin, len(m.pins))
+		for _, pin := range m.pins {
+			if pin.Team == p.team {
+				stored[pin.Key] = pin
+			}
+		}
+		for k := range p.entries {
+			if _, ok := stored[k]; !ok && p.editedAt[k] <= m.stamp {
+				delete(p.entries, k)
+				a.placeInFrozen(k, now)
+				p.changed()
+			}
+		}
+		for k, pin := range stored {
+			if p.editedAt[k] > m.stamp {
+				continue
+			}
+			e, ok := p.entries[k]
+			switch {
+			case !ok:
+				e = &pinnedEntry{pin: pin}
+				p.entries[k] = e
+				if th, ok := m.threads[k]; ok {
+					a.seedPinned(e, th, false)
+				}
+				cmds = append(cmds, a.readNewPin(k))
+			case !samePin(e.pin, pin):
+				e.pin = pin
+			default:
+				continue
+			}
+			a.placeInFrozen(k, now)
+			p.changed()
+		}
+		a.publishPinnedHerdr()
+	}
+	if p.reloadDue {
+		p.reloadDue = false
+		cmds = append(cmds, a.pinnedVersionMoved(-1))
+	}
+	return tea.Batch(append(cmds, a.armPinnedTimer())...)
+}
+
+// pinnedSeeded lands a just-pinned thread's cached read.
+func (a *App) pinnedSeeded(m pinnedSeededMsg) tea.Cmd {
+	e := a.pinnedEntryFor(m.key.Team, m.key.Channel, m.key.Thread)
+	if e == nil {
+		return nil
+	}
+	if wait := a.waitForPinnedUsers(m, m.thread); wait != nil {
+		return wait
+	}
+	a.seedPinned(e, m.thread, false)
+	a.pinnedThreads.changed()
+	a.publishPinnedHerdr()
+	return a.armPinnedTimer()
+}

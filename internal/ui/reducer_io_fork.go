@@ -70,7 +70,7 @@ func (a *App) applyActiveConnState() tea.Cmd {
 	if !ok {
 		st = connectionState{state: statusbar.StateConnecting}
 	}
-	return a.applyConnState(st)
+	return tea.Batch(a.applyConnState(st), a.pinnedWorkspaceActive()) // pinnedthreads_fork.go
 }
 
 // SetReloader sets the callback that forces every workspace's
@@ -118,12 +118,13 @@ func (a *App) refetchOpenThreadCmd() tea.Cmd {
 // path fetches on its own — and only the active workspace qualifies,
 // since the thread panel shows a thread of the active workspace.
 func (a *App) threadRefetchOnReconnect(teamID string, newState statusbar.ConnectionState) tea.Cmd {
+	pinnedReads := a.notePinnedConnection(teamID, newState) // pinnedthreads_fork.go
 	if newState != statusbar.StateConnected || teamID == "" || teamID != a.activeTeamID {
-		return nil
+		return pinnedReads
 	}
 	prev, ok := a.connStates[teamID]
 	if !ok || prev.state == statusbar.StateConnected {
-		return nil
+		return pinnedReads
 	}
-	return a.refetchOpenThreadCmd()
+	return tea.Batch(pinnedReads, a.refetchOpenThreadCmd())
 }

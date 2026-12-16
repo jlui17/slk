@@ -129,6 +129,36 @@ trap 'signalled=1; exit 129' HUP
 trap 'signalled=1; exit 130' INT
 trap 'signalled=1; exit 143' TERM
 
+# The thread page's theme files (docs/fork.md, "Theme files"): the backend
+# mounts no host config folder, so the launch copies the host's
+# page-themes folder (SLK_PAGE_THEMES overrides it) into its own directory,
+# and slk reads the copy. A file added or changed later shows once slk
+# starts again. Only the first 33 *.json entries are taken: slk reads 32
+# and names the next as skipped. A link is copied as a link, never
+# followed, and slk skips it; a file is copied up to one byte past slk's
+# cap (616,384 bytes, maxThemeBytes in internal/gui/pagethemes.go: keep
+# the two together), so slk names it as too large; anything else is
+# left out. A missing folder is no error: the page then offers Light
+# and Dark alone.
+themes_env=()
+if [ -n "$tui" ]; then
+  themes_from=${SLK_PAGE_THEMES:-$HOME/.config/slk/page-themes}
+  mkdir "$spool/page-themes"
+  n=0
+  for f in "$themes_from"/*.json; do
+    [ "$n" -lt 33 ] || break
+    if [ -L "$f" ]; then
+      cp -P "$f" "$spool/page-themes/" || true
+    elif [ -f "$f" ]; then
+      head -c 616385 "$f" >"$spool/page-themes/${f##*/}" || true
+    else
+      continue
+    fi
+    n=$((n + 1))
+  done
+  themes_env=(-e SLK_PAGE_THEMES="$spool/page-themes")
+fi
+
 # One host-side Python process per launch, tools/host-bridge.py, runs slk
 # in the backend over the Docker Engine API with this terminal attached,
 # stops it there once this shell is gone, and serves what the container
@@ -141,6 +171,10 @@ trap 'signalled=1; exit 143' TERM
 #  - anthropic-token: with no key configured, the model calls use the
 #    host's ant login, whose access token the bridge serves over HTTP.
 #  - spool: it opens each URL slk drops in the spool.
+#  - page: the thread page (the w key) is served in the backend, and the
+#    browser on the Mac reaches it at localhost:<port>, which the bridge
+#    relays to the same port at OrbStack's name for the backend: a secure
+#    context, where <backend>.orb.local is not. No port is published.
 bridges=()
 if [ -n "$herdr_bridge" ] && [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_SOCKET_PATH:-}" ] && [ -n "${HERDR_PANE_ID:-}" ]; then
   bridges+=("herdr=$HERDR_SOCKET_PATH")
@@ -148,7 +182,25 @@ fi
 if [ -n "$tui" ] && [ "$(uname)" = Darwin ]; then
   bridges+=(clipboard)
 fi
-[ -n "$tui" ] && bridges+=(anthropic-token spool)
+[ -n "$tui" ] && bridges+=(anthropic-token spool "page=$backend.orb.local")
+#  - claude-host: the thread page's session panel runs Claude Code on this
+#    Mac. The user role starts the claude found on PATH (a script sees no
+#    shell alias); the agent role starts tools/claude-host/fake_claude.py,
+#    which makes no model call, unless the launch sets
+#    SLK_AGENT_REAL_CLAUDE=1, which only a person, or a session starting
+#    a try-it tab for a person's own press, sets. No test or script does.
+#    A try launch names the session's folder, command and first message
+#    with SLK_CLAUDE_CODE_FOLDER, SLK_CLAUDE_CODE_COMMAND and
+#    SLK_CLAUDE_CODE_FIRST_MESSAGE, passed in below only when set; slk
+#    reads them only when config.toml sets no [claude_code] key.
+if [ -n "$tui" ]; then
+  if [ "$role" = user ] || [ "${SLK_AGENT_REAL_CLAUDE:-}" = 1 ]; then
+    claude_exe=$(command -v claude || true)
+  else
+    claude_exe=$repo/tools/claude-host/fake_claude.py
+  fi
+  case "$claude_exe" in /*) bridges+=("claude-host=$claude_exe") ;; esac
+fi
 
 # Terminal identity rides into the container so graphics-protocol detection
 # sees the real terminal; the kitty probe's reply comes back over the pty.
@@ -185,14 +237,10 @@ cmd=(sh -c '"$0" || true; exec "$@"' "$repo/tools/sync-host-config.sh" "${cmd[@]
 # trades brief GC pressure during those bursts for a bounded footprint
 # when many instances run at once. Wrong if a legitimately live heap
 # approaches it (sustained GC thrash) — raise it then.
-# SLK_THREAD_PAGE_HOST: the host the browser on the Mac reaches the thread
-# page (the w key) at, OrbStack's name for the backend; no port is
-# published. Other docker hosts give the Mac no such name.
 echo "container: $backend" >&2
 echo "exec: $exec_id" >&2
 exec_args=(-w "$workdir" \
   -e SLK_EXEC_ID="$exec_id" \
-  -e SLK_THREAD_PAGE_HOST="$backend.orb.local" \
   -e SLK_SPOOL_DIR="$spool" \
   -e BROWSER="$repo/tools/spool-open" \
   -e SLK_HOST_LAUNCHER="$repo/tools/run-docker.sh" \
@@ -200,8 +248,12 @@ exec_args=(-w "$workdir" \
   ${tz:+-e TZ="$tz"} \
   ${SLK_DEBUG:+-e SLK_DEBUG="$SLK_DEBUG"} \
   ${ANTHROPIC_API_KEY:+-e ANTHROPIC_API_KEY} \
+  ${SLK_CLAUDE_CODE_FOLDER:+-e SLK_CLAUDE_CODE_FOLDER} \
+  ${SLK_CLAUDE_CODE_COMMAND:+-e SLK_CLAUDE_CODE_COMMAND} \
+  ${SLK_CLAUDE_CODE_FIRST_MESSAGE:+-e SLK_CLAUDE_CODE_FIRST_MESSAGE} \
   -e SLK_HOST_CONFIG_KEYS \
   ${config_env[@]+"${config_env[@]}"} \
+  ${themes_env[@]+"${themes_env[@]}"} \
   -e GOMEMLIMIT=400MiB \
   -e XDG_CONFIG_HOME=/state/xdg/config \
   -e XDG_DATA_HOME=/state/xdg/data \

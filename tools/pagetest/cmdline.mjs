@@ -1,0 +1,203 @@
+// slk's ":" command line (cmdline.js): ":" opens a field in the key
+// line, Tab completes a command's name as slk's prompt does, Enter runs
+// the line: a command the page has an action for runs that action, any
+// other goes to slk, and what slk says shows in the key line. The stub
+// plays slk's table and answers. Run on lib.mjs's stub and headless
+// Chrome; every name is invented.
+//
+//   node tools/pagetest/cmdline.mjs   (tools/page-test.sh runs every check)
+import { stub, browser, check, done, sleep, movers } from './lib.mjs';
+
+// slk's table, as threadpage_cmdline_fork.go renders it (sorted).
+const table = { activity: 'route', agent: 'route', bookmarks: 'route', compact: 'refuse', delmarks: 'run', drafts: 'route', help: 'route', huddle: 'route', marks: 'route', on: 'refuse', only: 'refuse', pins: 'route', q: 'refuse', reload: 'route', retitle: 'route', sp: 'refuse', suppress: 'route', suppressed: 'route', version: 'run', vsp: 'refuse', ws: 'route' };
+const outcomes = [];
+const THREAD = 'C1/1.0';
+const parts = {
+  head: () => '<div class="head-in" data-title="Thread in #kiosk-app"><span class="where">#kiosk-app</span><span class="chan">Thread from Ines Okafor</span></div>',
+  thread: () => `<div class="msgs" data-team="T1" data-thread="${THREAD}"><article class="msg" id="m-1.0"><time class="time">9:41<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Ines Okafor</span></div><div class="body"><p>The kiosk build is up.</p></div></div></article></div>`,
+  box: () => `<div data-team="T1" data-thread="${THREAD}" data-draft="" data-hold="" data-acks="" data-blocked="" data-also="Also send to #kiosk-app"></div>`,
+  commands: () => `<div data-workspace="Tidewater Bikes"><i data-col="thread" data-place="T1 ${THREAD}" data-where="in #kiosk-app"></i></div>`,
+  outcomes: () => '<div>' + outcomes.map(([id, st, why]) => `<i data-id="${id}" data-state="${st}">${why}</i>`).join('') + '</div>',
+  channel: () => '<div class="msgs" data-team="T1" data-thread="C1/"></div>',
+  pins: () => '<div class="pins" data-team="T1" data-channel="C1">'
+    + '<section class="plist" data-list="pins" data-state="ready"><div class="prows"><div class="prow" data-i="0" data-key="1.0" data-fold="kiosk"><div class="who">A pin</div></div></div></section>'
+    + '<section class="plist" data-list="bookmarks" data-state="ready"><div class="prows"><div class="prow" data-i="0" data-key="https://wiki.example/k" data-href="https://wiki.example/k" data-fold="wiki"><div class="who">A bookmark</div></div></div></section></div>',
+  'command-line': () => '<div>' + Object.entries(table).map(([n, k]) => `<i data-name="${n}" data-kind="${k}"></i>`).join('') + '</div>',
+};
+const s = await stub({
+  part: (n) => parts[n]?.(),
+  parts: Object.keys(parts),
+  action(b, res) {
+    res.statusCode = 202;
+    res.end();
+    if (b.type === 'command-line') {
+      const name = b.line.trim().split(/\s+/)[0];
+      if (name === 'delmarks') outcomes.push([b.id, 'done', '']);
+      else if (table[name] === 'run') outcomes.push([b.id, 'done', 'slk 1.4.0 (abc1234).']);
+      else if (!table[name]) outcomes.push([b.id, 'refused', `Unknown command: ${name}.`]);
+      else outcomes.push([b.id, 'refused', "slk's windows split and close in the terminal; the page shows its own columns."]);
+    } else if (b.type === 'pins-list') {
+      outcomes.push([b.id, 'done', '']);
+      return s.push('pins', 'outcomes');
+    } else outcomes.push([b.id, movers.includes(b.type) ? 'done' : 'pending', '']); // slk settles a move in the update that handles it
+    s.push('outcomes');
+  },
+});
+const page = await browser({ width: 1440, height: 900 });
+const { js } = page;
+await page.open(s.url);
+await sleep(600);
+
+const C = () => js(`(() => {
+  const f = document.querySelector('#keyline .cmdline input');
+  return { open: !!f, focused: document.activeElement === f, value: f?.value ?? null,
+    cands: [...document.querySelectorAll('#keyline .cmdline .cands span')].map((x) => (x.className === 'at' ? '[' + x.textContent + ']' : x.textContent)),
+    toast: document.querySelector('#keyline .toast:not([hidden])')?.title || '', kind: document.querySelector('#keyline .toast')?.dataset.kind || '' };
+})()`);
+const hints = () => js("[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))");
+const lines = () => s.posts.filter((p) => p.type === 'command-line').map((p) => p.line);
+const typeIn = async (t) => {
+  await page.type(t);
+  await sleep(50);
+};
+
+check('the key line names : Commands', (await hints()).includes(': Commands'), await hints());
+await page.key(':');
+await sleep(100);
+let c = await C();
+check(': opens the command line in the key line with the cursor in it', c.open && c.focused && c.value === '', c);
+check('its key line says Tab Complete, Enter Run and Esc Cancel', JSON.stringify(await hints()) === JSON.stringify(['Tab Complete', '↵ Run', 'Esc Cancel']), await hints());
+await page.key('Tab');
+c = await C();
+check('Tab on an empty line puts slk\'s first command, every name listed in slk\'s order', c.value === 'activity' && c.cands.length === Object.keys(table).length && c.cands[0] === '[activity]', c);
+await page.key('Tab', { shift: true });
+check('Shift+Tab goes back round to the last', (await C()).value === 'ws');
+await js("document.querySelector('#keyline .cmdline input').select()");
+await typeIn('s');
+await page.key('Tab');
+c = await C();
+check('Tab completes the names that start with what is typed, sorted', c.value === 'sp' && JSON.stringify(c.cands) === '["[sp]","suppress","suppressed"]', c);
+await page.key('Tab');
+await page.key('Tab');
+check('Tab again takes the next, and the list marks it', JSON.stringify((await C()).cands) === '["sp","suppress","[suppressed]"]', await C());
+await page.key('Tab');
+check('... and wraps round', (await C()).value === 'sp');
+await typeIn('x');
+c = await C();
+check('typing ends the cycle and its list', c.value === 'spx' && !c.cands.length, c);
+await page.key('Tab');
+check('Tab with no match changes nothing', (await C()).value === 'spx');
+await page.key('Backspace');
+await page.key('Backspace');
+await page.key('Backspace');
+await page.key('Backspace');
+check('Backspace on an empty line closes it, as slk\'s prompt does', !(await C()).open, await C());
+
+await page.key(':');
+await typeIn('ver');
+await page.key('Tab');
+await page.key('Enter');
+await sleep(300);
+c = await C();
+check('Enter sends a command slk runs to slk, and closes the line', JSON.stringify(lines()) === '["version"]' && !c.open, { lines: lines(), c });
+check('what slk says shows in the key line', c.toast === 'slk 1.4.0 (abc1234).' && c.kind === '', c);
+await page.shot('cmdline-toast-1440.png');
+
+await page.key(':');
+await typeIn('sp');
+await page.key('Enter');
+await sleep(300);
+c = await C();
+check('a command slk refuses says why, marked as a refusal', c.toast.startsWith("slk's windows") && c.kind === 'refused', c);
+await page.key(':');
+await typeIn('frob now');
+await page.key('Enter');
+await sleep(300);
+c = await C();
+check('an unknown command goes to slk too, which says so in its prompt\'s words', lines().at(-1) === 'frob now' && c.toast === 'Unknown command: frob.', { lines: lines(), c });
+
+const before = s.posts.length;
+await page.key(':');
+await typeIn('help');
+await page.key('Enter');
+await sleep(150);
+check(':help opens All keys, as ? does, and sends slk nothing', (await js("!!slk.layers.find((l) => l.name === 'all-keys')?.open()")) && s.posts.length === before);
+await page.key('Escape');
+await sleep(100);
+await page.key(':');
+await typeIn('huddle');
+await page.key('Enter');
+await sleep(200);
+const huddle = s.posts.slice(before).filter((p) => p.type === 'command');
+check(':huddle runs the header menu\'s Copy the huddle link for the column', huddle.length === 1 && huddle[0].name === 'huddle' && huddle[0].thread === '1.0', s.posts.slice(before));
+await page.key(':');
+await typeIn('suppress');
+await page.key('Enter');
+await sleep(200);
+c = await C();
+check(':suppress with no message selected says what the menu says', c.toast === 'Select a message to hide its author.' && c.kind === 'refused', c);
+await page.key(':');
+await typeIn('drafts');
+await page.key('Enter');
+await sleep(200);
+check(':drafts opens slk\'s Drafts view', s.posts.some((p) => p.type === 'open-view' && p.view === 'drafts'), s.posts.slice(-2));
+
+await page.key(':');
+await typeIn('version');
+await page.click('#thread .msg');
+await sleep(150);
+check('the line closes when the cursor leaves it, and runs nothing', !(await C()).open && lines().length === 3, lines());
+await page.key('h');
+await page.key(':');
+await sleep(50);
+check(': in the channel list opens it too', (await C()).open);
+await page.key('Escape');
+check('Esc closes it', !(await C()).open);
+
+// Every name Tab matched shows whole, on top, inside the window: none is
+// cut by the key line's edge or the window's.
+const candsShown = () => js("(() => { const c = document.querySelector('#keyline .cands'); const all = [...c.children]; return { n: all.length, whole: all.every((s) => { const r = s.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && s.contains(document.elementFromPoint(r.left + 1, r.top + r.height / 2)) && s.contains(document.elementFromPoint(r.right - 1, r.top + r.height / 2)); }), at: c.querySelector('.at')?.textContent, field: document.querySelector('#keyline .cmdline input').value }; })()");
+await page.key(':');
+for (let i = 0; i < 14; i++) await page.key('Tab');
+await page.shot('cmdline-1440.png');
+const at1440 = await candsShown();
+check('at 1440 px every name Tab matched shows whole in the window, the one taken marked', at1440.n > 10 && at1440.whole && at1440.at === at1440.field, at1440);
+await page.size(760, 900);
+await sleep(200);
+await page.key('Tab');
+await page.shot('cmdline-760.png');
+const at760 = await candsShown();
+check('at 760 px every name Tab matched shows whole in the window, the one taken marked', at760.n > 10 && at760.whole && at760.at === at760.field, at760);
+check('at 760 px the field stays in the key line', await js("(() => { const f = document.querySelector('#keyline .cmdline input').getBoundingClientRect(), k = document.getElementById('keyline').getBoundingClientRect(); return f.left >= k.left && f.right <= k.right && f.top >= k.top; })()"));
+// The commands of round 4's marks and pins run the page's own: :marks
+// opens the marks list as ' does, :pins and :bookmarks the view p and B
+// open, each on its own list; :delmarks goes to slk, which deletes.
+await page.size(1440, 900);
+if ((await C()).open) await page.key('Escape');
+const run = async (line) => {
+  await page.asReader('slk.focusColumn(document.getElementById("channel"))');
+  await page.key(':');
+  await typeIn(line);
+  await page.key('Enter');
+  await sleep(150);
+};
+const sentBefore = lines().length;
+await run('marks');
+check(':marks opens the marks list and sends slk only its ask for the marks', (await js("!!slk.layers.find((l) => l.name === 'marks-list')?.open()"))
+  && lines().length === sentBefore && s.posts.at(-1).type === 'marks-list', s.posts.slice(-2));
+await page.key('Escape');
+const keyboardList = () => js("document.querySelector('.pins-in .prow.at')?.closest('.plist')?.dataset.list || ''");
+await run('pins');
+check(':pins opens the pins view on the pins, and sends slk only its ask for the lists', (await js("!!document.querySelector('.pins-in')?.isConnected")) && (await keyboardList()) === 'pins'
+  && lines().length === sentBefore && s.posts.at(-1).type === 'pins-list', { list: await keyboardList(), last: s.posts.at(-1) });
+await page.asReader('slk.cover(null)'); // in the view : is the view's, as in slk's pins dialog
+await run('bookmarks');
+check(':bookmarks puts the view on the bookmarks', (await js("!!document.querySelector('.pins-in')?.isConnected")) && (await keyboardList()) === 'bookmarks' && lines().length === sentBefore, await keyboardList());
+await page.asReader('slk.cover(null)');
+await sleep(4200); // an earlier check's toast has gone
+await run('delmarks ab');
+c = await C();
+check(':delmarks goes to slk, which deletes and says nothing, as in the terminal', lines().at(-1) === 'delmarks ab' && c.toast === '', { l: lines().at(-1), c });
+
+check('no script errors', !page.scriptErrors().length, page.scriptErrors());
+done();

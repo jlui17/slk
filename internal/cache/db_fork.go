@@ -43,6 +43,15 @@ func (db *DB) migrateFork() error {
 		PRIMARY KEY (channel_id, ts)
 	);
 
+	CREATE TABLE IF NOT EXISTS inbox_done (
+		workspace_id TEXT NOT NULL,
+		channel_id TEXT NOT NULL,
+		thread_ts TEXT NOT NULL DEFAULT '',
+		ask_ts TEXT NOT NULL,
+		done_at INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (workspace_id, channel_id, thread_ts)
+	);
+
 	CREATE INDEX IF NOT EXISTS idx_users_workspace_name
 		ON users(workspace_id, display_name, name);
 
@@ -60,6 +69,9 @@ func (db *DB) migrateFork() error {
 	// The cross-instance claim on the boot getView sweep, which no
 	// longer runs.
 	if err := db.runOnce("drop-thread-sweep-claims", `DROP TABLE IF EXISTS thread_sweep_claims`); err != nil {
+		return err
+	}
+	if err := db.migratePinnedThreads(); err != nil { // pinnedthreads_fork.go
 		return err
 	}
 	// Rows cached by a binary on slack-go v0.23.0 carry table cells decoded

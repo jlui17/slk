@@ -1,0 +1,227 @@
+package cache
+
+import (
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/gammons/slk/internal/pinned"
+)
+
+// Pinned threads are rows of agent_thread_marks, the table :agent writes
+// (docs/fork.md, "Pinned threads"): every slk on the Mac shares this
+// file, so the table keeps its name and its four old columns, and an
+// older binary's four-column INSERT OR IGNORE still works because each
+// new column has a default. Times are Unix seconds, 0 for none.
+//
+// pinned_at is 0 on a row an older binary wrote after this migration
+// ran; a reader takes marked_at for it.
+//
+// agent_thread_marks_version holds one row whose version moves with
+// every write of this binary's, so each slk sees another's change by
+// reading one integer. An older binary's writes do not move it.
+func (db *DB) migratePinnedThreads() error {
+	for _, col := range []string{
+		`pinned_at INTEGER NOT NULL DEFAULT 0`,
+		`settled_at INTEGER NOT NULL DEFAULT 0`,
+		`auto_settled INTEGER NOT NULL DEFAULT 0`,
+		`unsettled_at INTEGER NOT NULL DEFAULT 0`,
+		`snooze_until INTEGER NOT NULL DEFAULT 0`,
+		`until_woken INTEGER NOT NULL DEFAULT 0`,
+		`woke_at INTEGER NOT NULL DEFAULT 0`,
+		`verdict_key TEXT NOT NULL DEFAULT ''`,
+		`verdict_state TEXT NOT NULL DEFAULT ''`,
+	} {
+		if err := db.addColumn(`ALTER TABLE agent_thread_marks ADD COLUMN ` + col); err != nil {
+			return err
+		}
+	}
+	if _, err := db.conn.Exec(`
+		CREATE TABLE IF NOT EXISTS agent_thread_marks_version (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			version INTEGER NOT NULL
+		);
+		INSERT OR IGNORE INTO agent_thread_marks_version (id, version) VALUES (1, 0);`); err != nil {
+		return err
+	}
+	return db.runOnce("pinned-at-from-marked-at",
+		`UPDATE agent_thread_marks SET pinned_at = marked_at WHERE pinned_at = 0`)
+}
+
+// PinnedThreads is the pinned threads of workspaceID's workspace, every
+// column of each, oldest pin first. A row whose pinned_at is 0, an older
+// binary's :agent mark, reads as pinned at its marked_at.
+func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
+	rows, err := db.conn.Query(`
+		SELECT channel_id, thread_ts,
+		       CASE WHEN pinned_at = 0 THEN marked_at ELSE pinned_at END AS pinned,
+		       settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
+		       verdict_key, verdict_state
+		FROM agent_thread_marks
+		WHERE workspace_id = ?
+		ORDER BY pinned, channel_id, thread_ts`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("listing pinned threads: %w", err)
+	}
+	defer rows.Close()
+	var out []pinned.Pin
+	for rows.Next() {
+		p := pinned.Pin{Key: pinned.Key{Team: workspaceID}}
+		var pinnedAt, settled, unsettled, snooze, woke int64
+		var verdict string
+		if err := rows.Scan(&p.Channel, &p.Thread, &pinnedAt, &settled, &p.AutoSettled, &unsettled,
+			&snooze, &p.UntilWoken, &woke, &p.VerdictKey, &verdict); err != nil {
+			return nil, fmt.Errorf("scanning pinned thread: %w", err)
+		}
+		p.PinnedAt, p.SettledAt, p.UnsettledAt = pinTime(pinnedAt), pinTime(settled), pinTime(unsettled)
+		p.SnoozeUntil, p.WokeAt = pinTime(snooze), pinTime(woke)
+		p.VerdictState = pinned.AgentState(verdict)
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// SavePinnedThread writes every column of p's row, inserting it when
+// the thread is not pinned, and moves the version. A new row's
+// marked_at is its pinned_at, which an older binary reads as the time
+// of an :agent mark.
+func (db *DB) SavePinnedThread(p pinned.Pin) error {
+	if p.Team == "" || p.Channel == "" || p.Thread == "" {
+		return fmt.Errorf("saving pinned thread: workspace, channel and thread required, got %+v", p.Key)
+	}
+	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
+		_, err := tx.Exec(`
+			INSERT INTO agent_thread_marks (workspace_id, channel_id, thread_ts, marked_at,
+				pinned_at, settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
+				verdict_key, verdict_state)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (workspace_id, channel_id, thread_ts) DO UPDATE SET
+				pinned_at = excluded.pinned_at,
+				settled_at = excluded.settled_at,
+				auto_settled = excluded.auto_settled,
+				unsettled_at = excluded.unsettled_at,
+				snooze_until = excluded.snooze_until,
+				until_woken = excluded.until_woken,
+				woke_at = excluded.woke_at,
+				verdict_key = excluded.verdict_key,
+				verdict_state = excluded.verdict_state`,
+			p.Team, p.Channel, p.Thread, pinUnix(p.PinnedAt),
+			pinUnix(p.PinnedAt), pinUnix(p.SettledAt), p.AutoSettled, pinUnix(p.UnsettledAt),
+			pinUnix(p.SnoozeUntil), p.UntilWoken, pinUnix(p.WokeAt),
+			p.VerdictKey, string(p.VerdictState))
+		return true, err
+	})
+	if err != nil {
+		return fmt.Errorf("saving pinned thread: %w", err)
+	}
+	return nil
+}
+
+// UnpinThread deletes the thread's row, which is also its :agent mark,
+// and moves the version when there was one.
+func (db *DB) UnpinThread(workspaceID, channelID, threadTS string) error {
+	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
+		res, err := tx.Exec(`
+			DELETE FROM agent_thread_marks
+			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
+			workspaceID, channelID, threadTS)
+		if err != nil {
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		return n > 0, err
+	})
+	if err != nil {
+		return fmt.Errorf("unpinning thread: %w", err)
+	}
+	return nil
+}
+
+// markPinnedThread is :agent's mark (MarkAgentThread): it pins a thread
+// that is not pinned, at at, and moves the version; a pinned thread
+// keeps its row as it is.
+func (db *DB) markPinnedThread(workspaceID, channelID, threadTS string, at time.Time) error {
+	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
+		res, err := tx.Exec(`
+			INSERT OR IGNORE INTO agent_thread_marks (workspace_id, channel_id, thread_ts, marked_at, pinned_at)
+			VALUES (?, ?, ?, ?, ?)`,
+			workspaceID, channelID, threadTS, at.Unix(), at.Unix())
+		if err != nil {
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		return n > 0, err
+	})
+}
+
+// PinnedThreadsVersion is the number that moves with every write of
+// pinned threads by any slk of this binary sharing the cache.
+func (db *DB) PinnedThreadsVersion() (int64, error) {
+	var v int64
+	if err := db.conn.QueryRow(`SELECT version FROM agent_thread_marks_version WHERE id = 1`).Scan(&v); err != nil {
+		return 0, fmt.Errorf("reading pinned threads version: %w", err)
+	}
+	return v, nil
+}
+
+// writePinnedThreads runs write in one transaction and moves the version
+// in it when write reports a change, so a slk that reads the new version
+// also reads the change.
+func (db *DB) writePinnedThreads(write func(*sql.Tx) (changed bool, err error)) error {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	changed, err := write(tx)
+	if err != nil {
+		return err
+	}
+	if changed {
+		if _, err := tx.Exec(`UPDATE agent_thread_marks_version SET version = version + 1 WHERE id = 1`); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// UpdateThreadLastReadUnlessChangedSince is UpdateThreadLastRead for a
+// cursor Slack reported in its answer to a request sent at since (Unix
+// seconds). A row written at or after since keeps its cursor: that write
+// (a mark slk made while the request was out, or a thread_marked event)
+// is newer than the answer. A write earlier in the same second also
+// wins, which costs nothing: the next mark or event carries the cursor.
+func (db *DB) UpdateThreadLastReadUnlessChangedSince(workspaceID, channelID, threadTS, lastRead string, since int64) error {
+	if workspaceID == "" || channelID == "" || threadTS == "" {
+		return fmt.Errorf("UpdateThreadLastReadUnlessChangedSince: workspace/channel/thread_ts required")
+	}
+	_, err := db.conn.Exec(`
+		INSERT INTO thread_subscriptions
+			(workspace_id, channel_id, thread_ts, last_read, active, updated_at)
+		VALUES (?, ?, ?, ?, 1, ?)
+		ON CONFLICT(workspace_id, channel_id, thread_ts) DO UPDATE SET
+			last_read  = excluded.last_read,
+			updated_at = excluded.updated_at
+		WHERE thread_subscriptions.updated_at < ?`,
+		workspaceID, channelID, threadTS, lastRead, time.Now().Unix(), since)
+	if err != nil {
+		return fmt.Errorf("updating thread last_read: %w", err)
+	}
+	return nil
+}
+
+// pinUnix is t as the table stores it: Unix seconds, 0 for none.
+func pinUnix(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.Unix()
+}
+
+// pinTime is pinUnix's inverse.
+func pinTime(s int64) time.Time {
+	if s == 0 {
+		return time.Time{}
+	}
+	return time.Unix(s, 0)
+}

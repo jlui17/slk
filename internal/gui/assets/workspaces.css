@@ -1,0 +1,43 @@
+/* The workspace switcher (workspaces.js). The workspace's name stays the
+   header's one thing; with more than one workspace it is a button with a
+   small chevron, and a dot when another workspace has unread messages.
+   The menu opens under it over the list: a row per workspace with its
+   initials, its name, a check on the current one, its unread dot and its
+   number. */
+.ls .ws .ws-pick {
+  display: flex; align-items: center; gap: 6px; max-width: 100%;
+  font: inherit; color: inherit; text-align: left;
+}
+.ws-pick .ws-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-pick svg.i { flex: none; width: 13px; height: 13px; color: var(--ink-muted); transition: transform 0.12s; }
+.ws-pick[aria-expanded="true"] svg.i { transform: rotate(180deg); }
+.ws-pick .dot { display: none; }
+.ws-pick.unread .dot { display: inline-block; flex: none; }
+.ws-pick:hover .ws-nm { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+
+.ws-menu {
+  position: fixed; z-index: 15; padding: 6px 0;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 10px;
+  font-family: var(--label-face);
+}
+.ws-menu[hidden] { display: none; }
+.wsrow {
+  position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 12px;
+  font: 400 14.5px/20px var(--label-face); color: var(--ink); text-align: left;
+}
+.wsrow .ini {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border: 1px solid var(--line-strong); border-radius: 6px; font: 600 10.5px/1 var(--label-face); color: var(--ink-muted);
+}
+.wsrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsrow.unread { font-weight: 600; color: var(--ink-name); }
+.wsrow .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-name); }
+.wsrow .cur { flex: none; display: inline-flex; color: var(--ink-name); }
+.wsrow .cur svg.i { width: 14px; height: 14px; }
+.wsrow kbd { flex: none; }
+.wsrow[aria-current] { color: var(--ink-name); }
+.wsrow[aria-current] .ini { border-color: var(--ink-name); color: var(--ink-name); }
+.wsrow:hover { background: var(--hover); }
+.wsrow.at { background: var(--sel); }
+.wsrow.at::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--ink-name); }
+.ws-note { margin: 4px 12px 4px; }

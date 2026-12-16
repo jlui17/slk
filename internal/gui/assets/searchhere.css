@@ -1,0 +1,35 @@
+/* Search in the conversation (searchhere.js). In the search view's
+   header, the scope: two words side by side, the one in use outlined and
+   lighter. Under the conversation's header, while slk holds a search,
+   a thin bar: the query, which match of how many, then the arrows and
+   the ✕ at the right. The query's words in the conversation take the
+   amber wash Slack's search results use. */
+.sh-scope { flex: none; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--sunk); }
+.sh-scope button {
+  max-width: 180px; height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px;
+  font: 500 13px/28px var(--label-face); color: var(--ink-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sh-scope button[hidden] { display: none; }
+.sh-scope button:hover { color: var(--ink-name); }
+.sh-scope button[aria-pressed="true"] { border-color: var(--line-strong); background: var(--raised); color: var(--ink-name); }
+.search-head.here .count, .search-in.here .search-hits, .search-in.here .search-hint:not(.sh-hint), .search-in:not(.here) .sh-hint { display: none; }
+
+.sh-bar {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 6px max(var(--pad), calc((100% - var(--content)) / 2 + var(--pad)));
+  border-bottom: 1px solid var(--line); font: 400 13.5px/20px var(--label-face); color: var(--ink-muted);
+}
+.sh-bar[hidden], .frame.has-view .sh-bar { display: none; }
+.sh-bar > svg.i { flex: none; width: 14px; height: 14px; }
+.sh-bar .sh-q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-name); font-weight: 500; }
+.sh-bar .sh-at { flex: none; white-space: nowrap; }
+.sh-bar .sh-note { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-bar .sh-btn {
+  flex: none; width: 28px; height: 26px; border-radius: 6px; color: var(--ink);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.sh-bar .sh-btn:first-of-type { margin-left: auto; }
+.sh-bar .sh-btn[hidden] { display: none; }
+.sh-bar .sh-btn:hover { background: var(--hover); color: var(--ink-name); }
+::highlight(slk-search-here) { background-color: var(--amber-wash); color: var(--ink-name); }

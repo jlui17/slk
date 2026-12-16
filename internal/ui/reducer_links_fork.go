@@ -215,7 +215,9 @@ func (a *App) landPendingLinkNav(p *pendingLinkNav, authoritative bool) (tea.Cmd
 		if a.threadVisible {
 			a.CloseThread()
 		}
-		a.focusedPanel = PanelMessages
+		if a.threadPage.linkNav != p {
+			a.focusedPanel = PanelMessages
+		}
 	}
 	return nil, false
 }
@@ -233,7 +235,7 @@ func (a *App) landPermalinkThread(p *pendingLinkNav, authoritative bool) tea.Cmd
 	if !authoritative && !messages.CanOpenThread(a.permalinkThreadParent(channelID, threadTS, knownReply)) {
 		return nil
 	}
-	cmd := a.openThreadForPermalink(channelID, threadTS, selectTS)
+	cmd := a.openNavThread(p, channelID, threadTS, selectTS)
 	if a.threadVisible && a.threadPanel.ThreadTS() == threadTS {
 		a.pendingLinkNav = nil
 		return cmd
@@ -285,7 +287,19 @@ func (a *App) deliverPendingLinkNav(p *pendingLinkNav, authoritative bool) (tea.
 		if m.ThreadTS != "" {
 			threadTS = m.ThreadTS
 		}
-		return a.openThreadForPermalink(string(p.ChannelID), threadTS, string(p.MessageTS)), true
+		return a.openNavThread(p, string(p.ChannelID), threadTS, string(p.MessageTS)), true
 	}
 	return nil, false
+}
+
+// openNavThread is openThreadForPermalink for nav p, which leaves slk's
+// focus where it was when p is a link the thread page opened
+// (threadPage.linkNav).
+func (a *App) openNavThread(p *pendingLinkNav, channelID, threadTS, selectTS string) tea.Cmd {
+	focus := a.focusedPanel
+	cmd := a.openThreadForPermalink(channelID, threadTS, selectTS)
+	if a.threadPage.linkNav == p {
+		a.focusedPanel = focus
+	}
+	return cmd
 }

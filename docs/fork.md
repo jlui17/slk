@@ -688,8 +688,8 @@ there and resolve them knowing what the fork wants:
   Upstream's `IsThreadSubscribed` is left uncalled. The notification body
   strips markup with the whole name map (`usernames.Store.Current()`),
   where upstream passes `MentionedNames`.
-- `internal/config/config.go` — three fork struct fields (`Herdr`,
-  `Restore`, `MessageWidth`), and `MessageWidth` defaults to 120 in
+- `internal/config/config.go` — four fork struct fields (`Herdr`,
+  `ClaudeCode`, `Restore`, `MessageWidth`), and `MessageWidth` defaults to 120 in
   `Default`. Upstream's `ThreadAvatars` default (on) is kept but has no
   effect in the fork's thread layout (see "Reading layout");
   `ImageLoading` keeps upstream's `"trusted"` default, which holds back
@@ -825,11 +825,25 @@ there and resolve them knowing what the fork wants:
   move at most 6 rows, where upstream moves half the sidebar's height.
   The messages pane, a thread and the App Home still move half a page.
 - `internal/ui/app.go`, `keys.go`, `mode_normal.go` — the thread page
-  (`threadpage_fork.go`, "The thread page" below): `Update` calls
-  `followThreadPage` after every message, the reducer chain gains
+  (`threadpage_fork.go`, "The thread page" below): `Update` stamps
+  slk's clock before the reducers run (`threadPage.updateAt`, a terminal
+  key's time), calls `followThreadPage` after every message and, while a
+  page reads, holds
+  the answers of a terminal key as the key's and runs a thread close an
+  upload put off as its own update (`pageAnswers`,
+  `threadpage_closelater_fork.go`), the reducer chain gains
   `reduceThreadPage`,
-  `KeyMap` gains `ThreadPage` (`w`), and normal mode's `w` arm calls
-  `openThreadPage`.
+  `KeyMap` gains `ThreadPage` (`W`) and `ThreadPageInBrowser` (`w`),
+  and normal mode's `W` arm calls `openThreadPage` and its `w` arm
+  `openThreadPageInBrowser` (`threadpage_browser_fork.go`). `handleKey` hands every key to `paneSwitchKeyHook`
+  ahead of the modes (alt+w, `threadpage_paneswitch_fork.go`).
+  `notifyReadStateChanged` moves `threadPage.readStateGen`, the channel
+  list's signal that read state changed (`threadpage_list_fork.go`).
+- `internal/ui/reducer_io.go` — the two `CloseThread` calls the upload's
+  answer makes for `threadCloseAfterUpload` go through
+  `closeThreadAfterUpload` (`threadpage_closelater_fork.go`), which
+  closes at once with no page and in an update of no one's while a page
+  reads.
 - `internal/ui/thread/model.go` — one line in `dropCache` bumps
   `replyMarks.content` (`contentversion_fork.go`): the thread page's
   signal that what the thread shows may have changed.
@@ -2101,6 +2115,15 @@ for it:
 - **`ctrl+x`** opens $EDITOR (fork), in insert mode for the draft and
   now in normal mode for upstream's "show the selected message";
   upstream's Ctrl+E does nothing in normal mode.
+- **`n`, `f`, `w`, `[` and `]` on the page's pinned threads** (t3 look,
+  "Pinned threads" below) mean New thread, pin or unpin, snooze or
+  wake, and the previous and next pinned thread, where slk's terminal
+  binds them to the next search match, full screen of the focused pane,
+  opening the page, and narrowing and widening the sidebar. This breaks
+  the page's rule that a key means what the terminal's means, and is
+  provisional: each is one line of `slk.pinned.keys`
+  (`look-t3-pinned.js`), and the terminal's keys are unchanged. `n`
+  keeps "Older match" while the search in the conversation is open.
 
 Why: these keys are in daily use in the fork, and its docs and help
 overlay already name them. Rejected for now: retiring `t` for upstream's
@@ -2137,20 +2160,26 @@ fork-only name, both reachable. Either would also bring upstream's
 read-only display of a modal no one asked for, its button clicks and
 its Grid routing, which the fork's lacks today.
 
-## The thread page: a thread as slk's own web page
+## The thread page: slk as a web page of its own
 
-`w` in normal mode shows the thread open in slk's thread panel as a web
-page of slk's own, in a terminal-browser pane split beside slk, so the
-thread reads in proportional type. The page is read-only and follows
-slk: a reply, an edit, a delete or a reaction updates it, and opening
-another thread in slk switches it. slk keeps running in its own pane.
+`W` in normal mode shows slk as a web page of its own, in a
+terminal-browser pane split beside slk (`w` opens the same page in the
+reader's own browser, the road the reader uses; see below), so messages read in proportional
+type: slk's channel list, the conversation in its messages pane, and the
+thread open in its thread panel. The page follows slk: a new message, an
+edit, a delete or a reaction updates it, and moving slk to another
+conversation or thread switches it. From the page one can open a
+conversation or a thread, reply and send, and act on any message it
+shows: react, edit, delete, press a button, open a link, mark unread.
+Each action runs slk's own path for it, and slk keeps running in its own
+pane. Reading on the page counts as reading in slk.
 
 How it looks (`internal/gui/assets/page.css`):
 
 - One text column, 560px at most, with each message's clock time in a
   column of its own at its left and the author's name over the body: no
-  avatars and no rules between messages. The header says "Thread in
-  #channel" and the reply count. A divider names each day, the thread's
+  avatars and no rules between messages. The header says "#channel",
+  "Thread from <author>" and the reply count. A divider names each day, the thread's
   first message's too, so a time is only ever a clock time. The clock
   follows `timestamp_format` as the terminal's margin does: a 24-hour
   format shows "14:07" with no AM or PM.
@@ -2158,11 +2187,49 @@ How it looks (`internal/gui/assets/page.css`):
   page groups by `core.Continues`, the rule the terminal's panes group
   by (the same author, the same day, under five minutes apart); as in
   the thread pane, the parent and the first reply never form a run.
-- Avenir Next sets every word and Menlo the code, through the
-  `--body-face`, `--label-face` and `--code-face` properties. The theme
-  is dark and does not follow the system's. Bold is brighter and
-  heavier than body text; a name is smaller and on a line of its own,
-  so the two never read alike.
+- Two looks, named by the root's `data-look` (`look-t3.js`). **t3**,
+  the default (`look-t3.css`, `look-t3-inbox.css`), is drawn after T3
+  Code's design: the system's face (San Francisco on a Mac) for words
+  and its monospace for code, T3's palette, radii and row sizes, a name
+  and its time on one line over the body, and light and dark: it
+  follows the system's setting until Ctrl+Y picks another theme: light,
+  dark, or a theme file ("Theme files for the thread page"). **slk** is
+  the page's first look, `page.css` and the feature files alone: Avenir
+  Next for every word and Menlo for code, through the `--body-face`,
+  `--label-face` and `--code-face` properties, dark unless a theme file
+  colours it. Ctrl+E switches looks; both
+  choices are kept in a cookie when the browser allows one, and the
+  page works the same without it. A cookie because the browser keeps
+  localStorage per port and slk's page server takes a free port each
+  time slk starts, so a stored choice was lost at every start; a cookie
+  is per host, works over plain http, holds only the two words, and the
+  server never reads it. Every t3 rule sits under
+  `[data-look="t3"]` and changes no markup, so the slk look is what it
+  was. `look-t3.css` draws the page's frame, messages and box; the
+  parts added after it have t3 files of their own, by where they sit:
+  `look-t3-panels.css` what opens over the page (shades, menus, panels,
+  the image viewer, every question), `look-t3-list.css` the channel
+  list's own controls (New message, the Direct messages' order, the
+  filter, status and presence), `look-t3-column.css` what sits in a
+  column (pins and bookmarks, search in the conversation, full screen,
+  an App Home, the fold, the draft preview, files in a box),
+  `look-t3-keyline.css` the command line and toasts, and
+  `look-t3-inbox.css` the Inbox and the agents strip. One shape per
+  kind: a menu is a 12px card of 32px rows with the keyboard's row
+  filled, a panel is Jump's 16px card, a question is a notice with the
+  amber edge and its one main answer blue. The `look-t3-*` files load
+  before `look-t3.css` (the page loads its files in name order), so a
+  rule in them that must win over `look-t3.css` names its element more
+  closely. In both looks bold is brighter and heavier than body text,
+  and every text is 4.5:1 or more against what is under it in t3's
+  light and dark (`look-t3.mjs`, `look-t3-inbox.mjs` measure each in
+  the browser, and `PAGE_TEST_CONTRAST=1` measures every text in every
+  t3 screenshot a check takes). `tools/page-test.sh` runs every check
+  in the default look; `PAGE_TEST_LOOK=slk` and `PAGE_TEST_THEME=dark`
+  run them in the other look or theme, and a check whose sizes are a
+  look's own expects each look's. Known in the slk look and left as it
+  is: a toast in the key line clips the tails of g, p and y (its box is
+  as tall as its type); the t3 look gives it room.
 - Colours: blue against amber, never red against green, and every
   colour that means something sits beside a shape or a label. A mention
   is a filled blue chip, a link is underlined blue, and the reader's own
@@ -2177,46 +2244,242 @@ How it runs:
 - **`internal/gui` holds the page and knows nothing of the terminal
   interface** (it imports no `internal/ui`, bubbletea or lipgloss).
   `Thread` is one thread's messages and the name and emoji lookups they
-  need; `Store` renders a `Thread` to HTML and wakes its listeners when
-  the HTML changed; `Server` serves it. A program with no terminal
-  interface could feed the same `Store`.
+  need, `Box` what the reply box needs, `Outcome` where an action the
+  page sent stands; `Store` renders each to the HTML of a named part
+  and wakes its listeners when a part's HTML changed; `Server` serves
+  them. A program with no terminal interface could feed the same
+  `Store`.
+- **The store holds named parts, each with its own version**: `head`
+  (the column header), `thread` (the messages), `box` (the thread a
+  reply goes to, slk's draft, why the box is off) and `outcomes` (where
+  the page's actions stand); the list, the channel view and the actions
+  on messages add `list`, `channel-head`, `channel`, `channel-box`,
+  `links`, `emoji`, `edit`, `gone`, `more` and `forward`, each
+  described below. A part's
+  version moves only when its HTML differs from the one held, so a
+  refused send moves `outcomes` and re-renders nothing else. Each part
+  has one `Set` call in `internal/gui` and one feeder in `internal/ui`
+  (`pagePart`, listed in `threadPageParts`) that compares a small key of
+  what it last fed, so a cursor move feeds nothing.
 - **One hook feeds it, and only for a reader.** `App.Update` calls
-  `followThreadPage` after every message. Until the first `w`, and
+  `followThreadPage` after every message. Until the first `w` or `W`, and
   whenever no page holds the event stream open (`Store.Reading`), it
-  returns at once and renders nothing. With a page reading, it compares
-  the thread panel's channel, thread and `ContentVersion()` (and the
-  day, for "Today") with what it last fed, and calls `Store.Set` on a
-  difference. `ContentVersion` (`thread/contentversion_fork.go`) moves
+  returns at once and renders nothing. With a page reading, each part's
+  feeder compares its key with what it last fed; the thread's is the
+  thread panel's channel, thread and `ContentVersion()` (and the day,
+  for "Today"), and it calls `Store.SetThread` on a difference. `ContentVersion` (`thread/contentversion_fork.go`) moves
   on every path that has the terminal pane draw a message again
   (`dropCache`, `invalidateLayout`, `markStale`) and not on a cursor
   move or a scroll, which move only `Version()`. A focus change,
   turning reaction navigation on or off, a theme change and an arriving
   image move it too, so each renders the thread for a reader (3.9 ms at
-  1,000 replies); `Set` wakes the page only when the HTML differs. A page that starts
+  1,000 replies); the store wakes the page only when a part's HTML differs. A page that starts
   reading has the store signal the App's channel
-  (`Store.NotifyReaders`); the first `w` starts a command that waits on
-  it (`listenThreadPageReader`), so nothing runs before, and
+  (`Store.NotifyReaders`); the first `w` or `W` starts a command that waits on
+  it (`listenThreadPage`), so nothing runs before, and
   `reduceThreadPage` waits again. The Update the signal brings feeds
-  the reader the thread as it is, even when it is the thread last fed,
-  since a reload finds the store emptied. Until then the page is empty: the store
-  starts empty, drops its page when the last reader leaves and keeps
-  none that `Set` was rendering as it left, so a page that connects
-  never shows a thread from before. `Set` renders
+  the reader every part as it is, even when it is what was last fed,
+  since a reload finds the store emptied, and then says so
+  (`Store.Fed`). The store starts empty, empties every part (and moves
+  its version) when the last reader leaves and keeps none that a `Set`
+  was rendering as it left, so a page that connects never shows a
+  thread from before. A page that connects after that (a reload, a
+  reconnect) is told the versions only once fed, or after a second
+  (`feedWait`) if slk is too busy to feed: told them at once, it read
+  every part empty, dropped its selection and its place, and opened
+  again at the newest message when the feed came. A `Set` renders
   before it returns and keeps only the HTML, so the panel's live maps
   are read on the UI goroutine and nothing is copied. Measured on a
   1000-reply thread: a cursor move with the page open cost 4.2 ms when
-  every move rendered the thread, and costs about 1.3 µs now (3000
-  replies: 11.7 ms, now 1.8 µs); `BenchmarkThreadPageCursorMove`
-  keeps it.
-- **The server starts on the first `w`**, on a free port of `127.0.0.1`,
-  or of every interface when `SLK_THREAD_PAGE_HOST` names a container
-  host (see the URL host below), with every path
-  under a random 128-bit token, and stops when slk exits. The page
-  fetches `thread` (the rendered fragment) on each event from `events`
-  (server-sent events carrying the store's version). It swaps in only
-  the messages that differ, so loaded images stay, keeps the reader's
-  place, and stays at the newest message only when the reader was
-  already there.
+  every move rendered the thread (3000 replies: 11.7 ms), and costs
+  0.64 µs now, 0.50 µs with the page closed;
+  `BenchmarkThreadPageCursorMove` keeps it.
+- **The server starts on the first `w` or `W`**, on a free port of `127.0.0.1`,
+  or on every interface at the port of `SLK_THREAD_PAGE_ADDR` when a
+  relay names one (see the URL host below), with every path
+  under a random 128-bit token, and stops when slk exits. slk sends
+  what changed as commits: each is one update of slk's, with every
+  part it changed, slk's place counter, and who made it (`by`: the id
+  of a request of the page's, `terminal`, or nothing). The event
+  stream (`events`, server-sent events) names the last commit
+  (`event: commit`, `{"version":12}`); the page fetches every commit
+  after the last it applied in one request (`commits?since=N`) and
+  applies each in its own `slk.watchTyping`, in order, so one update's
+  parts are never split across applies and no part rendered before a
+  change lands after it. A page further behind than slk's log (16
+  commits), or one that comes back after the last page stopped
+  reading, gets a snapshot: every part, by no one. Before this, the
+  page fetched each part on its own (`part/<name>`) as the stream named
+  its version, so one switch of slk's woke the stream ten times and
+  the page could apply its request's outcome in one batch and the new
+  conversation in the next, which held the keys after his own switch
+  (`chosen.mjs`, Enter in the list) or blessed a stranger's change. It swaps
+  in only the messages that differ, so loaded images stay, keeps the
+  reader's place, and stays at the newest message only when the reader
+  was already there.
+- **One update is one commit, and each commit names its author**
+  (`internal/gui/commits.go`, `threadpage_commit_fork.go`). The page
+  decides whether a key acts by asking whether the reader made the last
+  change of what his keys act on, so it must see each change of slk's
+  whole, and who made it. The store is batched from the first `w` or `W`:
+  a `Set` holds its part until `followThreadPage` commits at the end of
+  the Update, which moves the store's version once, keeps the commit
+  (its version, its author, slk's place counter before and after it, the
+  HTML of each part it changed) and wakes the stream once. The counter
+  is a pair, `{"process","n"}`: a random id slk draws at start and a
+  number that starts at 0, so a counter from before a restart of slk
+  never matches one after it, even at the same number. The author is the id of the
+  page's request the Update handled, or whose commands answered with
+  its message (`pageCausedMsg`), `terminal` for a key or mouse message
+  of slk's terminal, and nobody for anything else. slk's place
+  (`pagePlace`: workspace, conversation, open thread, view and the
+  app of a Home, the page's form and its step, the page's edit, and
+  every move slk keeps to make later: a thread close an upload put off,
+  a permalink's pending navigation, a startup link's and the finder's,
+  and a conversation slk asked Slack to open, which it switches to when
+  Slack answers)
+  moves a counter in the commit that changed it. A deferred move is in
+  the place because the page must hold from the moment slk takes it on,
+  not only when it lands; `TestDeferredMovesArePartOfThePlace` walks
+  `App` and the ui structs it holds, and fails on a field whose name or
+  type says it holds something for later (pending, later, after,
+  deferred, queued, scheduled, inflight) that is neither in `pagePlace`
+  nor on its list of fields that are not moves, each with its reason. It
+  skips the place itself (`threadPage.place`, the copy as of the last
+  commit). A field named otherwise escapes it. The stream's event `commit`
+  says the last version; `commits?since=N` answers every commit after N,
+  in order, from a log of the last 16 that exists only while a page
+  reads, or one snapshot of every part with no author when the log does
+  not reach back (a reconnect after the last reader left moves the
+  version past the log). Measured in the parity world: a conversation
+  switch from the page was 10 wakes and 11 part fetches over six
+  updates, and is now 2 commits; the largest part, a channel of 1,000
+  messages, is 114 KB at the page's window of 200 and 568 KB scrolled
+  through all of them, so the log holds at most about 9 MB more than
+  the store. Rejected: per-part versions with `X-Versions` (the page
+  applied halves of one update apart, and mixed two in one apply), and
+  one merged set of parts with one author over the span the page
+  missed (two authors in the span made it say nobody, and it could not
+  tell the page which change was whose). No hook opens the batch: every
+  `Set` runs inside an Update on slk's loop, so committing at its end
+  is enough. Each row of `pageActions` that may move the place, in its
+  own update or a later one, is marked `moves`, served to the page as
+  `<meta name="moves">` beside `posted-alone`;
+  `TestPageActionsNotMarkedMovesLeaveThePlace` does every parity row on
+  the page and posts every action bare, and fails when an unmarked
+  action moves the place. An action whose switch lands a step later (a
+  link, back and forward, a row of Activity or Drafts, a pin, a pasted
+  link, a Jump that joins first) stays pending until it lands
+  (`landsLater`, `threadpage_lands_fork.go`): its commands' answers go
+  through `landing`, which turns the switch into `pageSwitchMsg` carrying
+  the outcome it settles, and settles with the last answer when no
+  switch comes, a timer not waited for. So the outcome and the move are
+  one commit, by the request. A form a run or a press of the page's
+  opens comes from Slack's socket, not from the request's commands; slk
+  ties it by its client token or its ask, and that commit names the
+  request (`threadPage.tiedTo`); a press on an app's Home keeps its
+  request's id on the click (`homeClick.pageID`) for the same tie.
+  Measured before: each of these settled `done` one commit before its
+  move. The redraw of a form the page submitted, with slk's own
+  errors or the app's, names the submit, in its own update or a later
+  one; a view update the app sends on its own names nobody. A view the
+  app pushes or updates to after a submit it took comes over the socket
+  like any other, so slk cannot tell it is the submit's answer, and
+  names nobody. A terminal key's switch most often lands a step later
+  too (Enter in the sidebar, ctrl+p, a workspace's number): while a page
+  reads, `terminalCaused` (`threadpage_terminalcause_fork.go`, one hook
+  in `App.Update`) holds the answers of an update that handled a key or
+  click as `terminalCausedMsg`, down the chain for 10 s as the page's
+  own chain, so their commits name `terminal`, with `age`, the
+  milliseconds on slk's clock from the key to the moment the server
+  writes the commit to the page (reckoned in the handler, not kept in
+  the log, and the answer is `no-store`, so a commit read late or from
+  a cache never looks fresh). The key's time is slk's clock when
+  `App.Update` takes the key, before any reducer runs (one hook line,
+  `threadPage.updateAt`), the same for the key's own commit and its
+  chain, so the time slk spends on the key never makes it look newer.
+  Known limit: slk stamps a key when its Update takes it, not when it
+  is pressed, so a key that waits behind
+  a stalled loop for more than the page's second, with a page action
+  sent in between, looks newer than it is. A lower bound slk could
+  prove instead, not built: read the terminal through a reader
+  (`tea.WithInput`) that stamps each `Read`'s return; a key's bytes
+  arrived after the previous `Read` returned, when that one did not
+  fill its buffer. bubbletea does not say which `Read` a key came from,
+  so the bound is exact only while one `Read` is outstanding. A timer,
+  Slack's socket and a page request never start one, and the chain ends
+  at bubbletea's own messages and at a timer, as a text cursor's blink
+  would carry it on. Measured before: of the terminal's moves only
+  opening and closing a thread and leaving Activity named the terminal;
+  every switch came with no author. Rejected: naming the terminal for
+  any update within a time of its key (a Slack message landing then
+  would have been the terminal's). The page's own chain ends at a timer
+  too: nothing the reader waits on comes through one (the presence wait
+  and the mark flush settle by what their message names, and a toast's
+  clear is no one's). **A move of slk's place is a request's only when
+  the request was sent as one that may move it.** `commitThreadPage`
+  sends a commit that moves the place under a page request's id only
+  when the request is marked `moves`, or is a send or a reply whose text
+  is a slash command (`pageActionMoves`, by `pageSlashCommand`, the
+  test `pageCompose` runs the text with), or slk tied the commit to it;
+  any other move in a request's update is no one's, and the page holds.
+  The page enforces the same rule at its end, so one side's mistake
+  falls on the other's hold. It came from gate 4: Slack's delete of a
+  thread's parent while the reader's file uploads put the close off to
+  the upload's answer, the reply's own update, which named the reader as
+  the author of Slack's move (from the terminal, `terminal`). That close
+  now runs as its own update outside every chain
+  (`threadpage_closelater_fork.go`), and the flag that puts it off stays
+  set until that update, so the place does not move in the upload's
+  answer. The other places slk keeps a move
+  to make later: `pendingLinkNav` (a permalink's message or thread, made
+  when the conversation's messages land) is made in an answer of
+  whoever opened the link: a mover's request (a press of a link button
+  on an app's Home from the page is one), a terminal key, or no one
+  for `slk open` and a startup link; `pendingFinderPermalink`
+  is made in an answer of the finder's Enter, the terminal's; the debounced
+  thread open of a cursor move comes after a timer, so no one's (the page
+  holds).
+  **A mover settles in the commit of its last move.** A link that names
+  a message or a thread switches the conversation, then opens the thread
+  when the messages land: the outcome waits for the navigation
+  (`pageNavLanding`) and settles `done` in the update that ends it when
+  slk shows what the link names (the message selected or the thread
+  open); it fails with "slk went to another conversation before the link
+  opened." when something else replaced it, and with "slk could not open
+  the linked message." when slk dropped it unfound, where the terminal
+  toasts. A press on an app's Home settles when its answers do, the same
+  as a link, and a link it opens into another workspace goes to the
+  browser, as Enter's does, and moves nothing. A form slk ties to a
+  request settles in the commit that opens it.
+  **Every page action names the place it was sent from** (`place`, the
+  same pair as a commit's; an upload names it in its query), and slk
+  refuses one that names another, with "slk moved; nothing was sent.",
+  at the one entry of page actions, after it drops an unknown type and a
+  resend of an id it took, and before any other check (`refuseOldCounter`).
+  Without it a reply typed into one thread could land in another that
+  slk switched to while it was in flight. The rows exempt carry
+  `anyCounter` and its reason: the draft, its preview and the
+  completion list write to the box of the conversation they name,
+  wherever slk is, and showing slk's pane is herdr's, not slk's place.
+  `TestEveryPageActionNamesSlksCounter` posts every row with six wrong
+  counters and fails on a row that is neither refused nor marked.
+  **A form with no client token** (a shortcut's or a slash command's
+  form, which Slack opens with none) is tied to the page's ask only
+  while that request is still pending; once it has settled, a form
+  that comes is no one's. **Leave, hide and delete of the open thread's
+  parent never move under their id.** `/leave`, `/close` and `/part`
+  are slash commands slk refuses, so they move nothing. Hiding an
+  author leaves the thread open. Deleting the parent from the page asks
+  Slack, and the thread closes when Slack's echo of the delete comes,
+  the same path as someone else's delete, so that close is no one's and
+  the page holds once. Rejected: tying the echo to the delete by its ts,
+  which needs a mover rule that depends on the message, shared with the
+  page, to save one hold. `TestPageWireFixture` keeps
+  `tools/pagetest/fixture/wire/scene.json`, the bytes the server sends
+  for one scene of each kind, the same as the server, and the cases of
+  the slash command rule (`wireSlashCases`), which the page checks its
+  own rule against.
 - **Images come through slk.** `img/<id>` serves an image the current
   page shows, by its image cache key, from the image fetcher, which
   holds the Slack token and `d` cookie: `Fetch`, then `Bytes`. `Fetch`
@@ -2231,39 +2494,5127 @@ How it runs:
 - **Message text stays text.** Every message string is HTML-escaped,
   links are made only for `linkscheme`'s schemes, a
   Content-Security-Policy allows only the page's own script, style,
-  images and requests, and `no-referrer` keeps the token out of linked
+  images and requests and lets no page frame it (`frame-ancestors
+  'none'`: the page only ever opens top-level), and `no-referrer` keeps the token out of linked
   sites' logs. Rendering costs time in proportion to the text: the quote,
   emphasis and `<...>` passes never scan a line again for each marker,
   so a bot's message cannot stall slk, which renders on its UI
   goroutine (`TestMrkdwnWorstCasesRenderFast`).
-- **A panic in rendering stays on the page.** `Store.Set` is the one
-  call from the terminal interface into the page's rendering, and it
-  runs on the UI goroutine, so it recovers: the page says it could not
-  draw the thread and slk goes on. It is the only `recover` in the
-  package; the server's handlers run under `net/http`'s own.
+- **A panic in rendering stays on the page.** Every part renders
+  through `Store.render`, on the UI goroutine, and it recovers: the
+  part says slk could not draw it and slk goes on. The only other
+  `recover` in the package is `MentionedChannel`'s, which renders one
+  message to check an action; the server's handlers run under
+  `net/http`'s own.
 - **The pane** opens through alt+o's split (`OpenPane`), running
   `[herdr] browser_command` (default `terminal-browser open`, in
   terminal-browser's default presenter) on the page URL. slk remembers
-  the pane: a second `w` finds it (`pane.get`, or `pane.focus`) instead
-  of opening another. `w` and a clean quit let go of the pane by one
+  the pane: a second `W` finds it (`pane.get`, or `pane.focus`) instead
+  of opening another. `W` and a clean quit let go of the pane by one
   rule (`slkOwns`), from what `pane.process_info` says it runs in front
   of its shell: slk closes it only when it still runs the browser on
   the page or is a bare shell (the browser was quit); any other pane is
   the user's, and slk leaves it and forgets it. The quit waits on herdr
   for a second at most (`threadPageCloseWait`) and past it leaves the
   pane open, so a herdr that does not answer cannot hold the quit for
-  the 5 s of each call's timeout. `w` reveals a pane still
+  the 5 s of each call's timeout. `W` reveals a pane still
   on the page, and otherwise opens the page in a new one. **The pane takes focus only when slk's tab is viewed**
   (`PaneViewed`): a focused `pane.split` in a hidden tab made that tab
-  herdr's focused one when measured, so a `w` an agent sends to a
+  herdr's focused one when measured, so a `W` an agent sends to a
   hidden slk would pull the user's view away.
-- **The URL host.** In docker the browser runs on the Mac and no port is
-  published. `tools/run-docker.sh` passes
-  `SLK_THREAD_PAGE_HOST=<backend>.orb.local`, OrbStack's name for the
-  container; without it the URL uses `127.0.0.1`. Measured: a listener
-  in the agent backend answered curl from the Mac at
-  `slk-agent-backend.orb.local:<port>` and at the container's bridge IP,
-  and held an event stream open for 65 seconds.
+- **`w` opens the page in the reader's own browser** (on the Mac,
+  Chrome, its default for http): `openThreadPageInBrowser` starts the
+  server `W` starts (`startThreadPage`) and hands its URL, token and
+  all, to the opener links use (`openURLCmd`: `$BROWSER`, in docker
+  `tools/spool-open`, which the bridge opens on the Mac with `open`).
+  It needs no herdr, and each `w` opens one more tab on the same
+  address. Alt+W (show slk's terminal full size) and closing the page
+  on quit belong to the pane road (`W`) only: in a browser window
+  Alt+W zooms slk's herdr pane, not the window, and a quit leaves the
+  tab open on a page that no longer answers.
+- **The URL host is `localhost`.** It is the one name where Chrome on
+  the Mac turns everything on: a secure context (the clipboard API), and
+  WebAssembly, which a managed policy allows at `http://localhost` only.
+  `127.0.0.1` is a secure context but has WebAssembly off, and
+  `<backend>.orb.local` is neither. A native slk listens on a free port
+  of `127.0.0.1` and names it `localhost`. In docker no port is
+  published: each launch's bridge (`tools/host-bridge.py`, `page=`)
+  listens on the Mac at a port free on both `127.0.0.1` and `::1` (so
+  the browser's IPv6 try meets the relay and nothing else), passes
+  `SLK_THREAD_PAGE_ADDR=localhost:<port>` into the exec, and relays
+  each connection, bytes unchanged, to that port at
+  `<backend>.orb.local`, where slk listens on every interface. The
+  relay ends with the bridge, so with the launch. The URL, and the Host
+  and Origin every write must carry, are the public address; a write
+  that names `127.0.0.1`, another port or the container's name is
+  refused (`TestWriteChecksFollowTheAddress`). Measured with slk's page
+  server in a throwaway container behind a bridge: a page GET took 5 ms
+  through the relay, an event stream held 30 s with its keep-alive
+  arriving on time, and headless Chrome at `localhost` saw
+  `isSecureContext` true, `navigator.clipboard` and WebAssembly, and its
+  write was taken, while the same page at `127.0.0.1` had no
+  WebAssembly and its write got "Wrong host.".
+  Limits: a non-slk listener in the backend that holds the bridge's
+  port makes `w` or `W` fail ("Failed to start the thread page"; a
+  second press
+  tries again on the same port); terminal-browser at `localhost` is
+  untested.
+  Rejected:
+  - **`<backend>.orb.local` as the URL** (the page's first address):
+    not a secure context, so no clipboard API or WebAssembly.
+  - **Publishing ports on the backend.** The shared backend would have
+    to be recreated, with every session in it stopped, and the range
+    caps the number of pages.
+  - **A standalone proxy on the Mac.** One more process to start and
+    stop, where the per-launch bridge already runs.
+  - **The page at `localhost` writing cross-origin to slk.** A second
+    allowed Origin and CORS answers: a weaker check.
+
+The frame (`index.html`, `page.css`, `page.js`):
+
+- **Slots, empty until a part fills them.** A channel list (`#list`), a
+  column (`#col-main`: the header, the messages, the box), a second
+  column (`#col-side`) and the key line at the bottom. An empty slot
+  takes no space (`:empty`), so the list and the second column cost
+  nothing until a part draws them.
+- **Width rules.** Inside a column the type and the time column follow
+  the column's own width (container queries at 660px and 420px). The
+  three layout choices are one line each: `slk.layout.besideFrom`
+  (1280: a thread sits beside its channel from there, and takes its
+  place under it) and `slk.layout.listNarrowUnder` (1000: the list
+  narrows under it) set the frame's `wide` and `narrow` classes; the box
+  is fixed at the column's bottom (`.dock`, a flex row that never
+  scrolls); Ctrl+B hides the list when there is one.
+- **The key line** names the keys that work now, read from the
+  registries: the active mode's hints (writing in a box: Send, New
+  line, Stop writing; in the list: the list's keys), else Move first
+  and then the actions that apply, in their `order`: the selected
+  message's, Close thread, and `h` and `l` named for where each goes.
+  An action whose place on the line is not its place on the bar says
+  so with `line`: More's is right after Reply. The order is the same in
+  every column. A hint with an action is a button too.
+- **A hint's place is its rank.** A narrow line drops hints from its
+  end until the rest fit, so the order puts first what has no other way
+  in: a mode's Esc before the box's Mention and Emoji, which the box has
+  buttons for, and More before the actions its menu lists (Mark unread,
+  the files' keys, Copy link). At 760 px wide, with the list shown, the
+  line holds four or five hints (`scenes.mjs` checks it with a
+  message selected and in a box).
+- **Layers take the keys.** A question under a message (a Block Kit
+  button's confirmation too), a menu, a
+  picker, Jump, All keys and the image viewer each register with
+  `slk.layer({name, rank, open(), mode})`. While one is open, the keys
+  go to the open layer of the highest rank (`slk.top()`: viewer, then
+  All keys, then Jump and the forward picker, then the menus and the
+  emoji picker, then the questions) and to nothing under it: each
+  layer's keydown listener starts with `slk.top() !== layer`, and the
+  page's own keys, the list's, a view's and search's do nothing while
+  any layer is open. A menu closes on a key it does not use and the
+  key does nothing else; a picker or panel whose field lost the cursor
+  takes it back on any key, and Esc closes it (`slk.keepField`). The
+  top layer's `mode` is the key line. A key with Cmd (Meta) is the
+  browser's in every layer, so Cmd+C copies. While a field has the
+  cursor no page key acts. A menu or the emoji picker follows its message or
+  button when the window's size changes, and closes when the new width
+  hides it (a column the frame drops under 1280 px); before, the More
+  menu stayed open, unseen, and Enter copied from a message nobody could
+  see. `tools/pagetest/layers-keys.mjs` opens every layer and
+  presses every page key over it, then does the same in every field
+  (the `layers-*.mjs` checks share `layers/setup.mjs`: the stub, every
+  layer and how it opens, every field; each runs alone in under 90 s).
+  Before this, a click on an image opened the viewer over a delete
+  question and Enter on the viewer's Close deleted the message, and
+  the workspace menu switched workspace on a digit typed in the box.
+- **One key, one meaning where the keyboard is, and it is the
+  terminal's.** A key may mean different things in different places,
+  as slk's do, but never two things in one, and the key line names the
+  one it has there. `/` filters the list in the list, searches the
+  conversation in the conversation's column ("/ Search here"), does
+  nothing in the thread's column (slk's `/` searches only its messages
+  pane), filters the pins view in it, and lists slash commands at the
+  start of an empty box. Ctrl+R previews the draft in a box and reloads
+  elsewhere, as Insert and Normal mode split it in slk. `m` marks,
+  except over an app's messages or Home, where it switches the app's
+  tabs, as in slk. Where a page key met a terminal key of another
+  meaning, the terminal's wins.
+- **A question never outlives what it asks about, by construction.**
+  The page runs signed in to a real Slack, so "Delete this message?"
+  left open after its message left the screen deletes a message nobody
+  can see. Three rounds fixed this one hiding event at a time (a
+  resize; then a click elsewhere and Enter off the buttons; then a
+  thread slk opens, a scroll, a second question), and each round's
+  checker found another event of the same class. So every question
+  (delete, remove a preview, load held images and Trust, hide an author,
+  join a mentioned channel, the Block Kit confirmation, the Drafts
+  view's delete, an App Home button that asks first, the forward
+  picker's question) goes through one
+  primitive, `slk.ask` (`ask.js`), and keeps no state, key handling or
+  key line of its own. A script declares its kind once
+  (`slk.ask.kind(name)`, which registers its layer) and asks with the
+  question's element, the message it asks about (or, for a view's row,
+  a `selected()` test), where the question goes (`put`), and its
+  answers as one table: key, label, button, the action it sends, what
+  it does. `slk.ask` then holds these rules for every question:
+  - **One at a time**: asking ends the open question.
+  - **The check at answer time.** Every way to answer (a click, Enter
+    or Space on its focused button, its letter) first checks, at that
+    moment, that the question is in the page inside what it belongs
+    to, at least half of it on screen inside every box that clips it,
+    the window and, under a pinch zoom, the part of the page the window
+    shows (`visualViewport`), its message still the page's selected
+    message and drawn, and the question the top layer. If not, the question ends
+    and nothing is sent. This is what holds the rule for a hiding event
+    nobody thought of.
+  - **Ending early**, so the screen never shows a question that cannot
+    be answered: a MutationObserver on the whole page while a question
+    is open (a part's refresh, the frame's column classes, the
+    selection, a layer or a cover opening) and an IntersectionObserver
+    on the question (a scroll, a resize) run the same check, and the
+    question ends when it fails. A refresh takes the question off and
+    puts it back; the stream keeps its place with it off, so one at the
+    bottom of its stream would come back below the fold and end: one
+    that was on screen is scrolled back into view instead.
+  - **Late answers.** A question that opens on slk's answer (`x` asks
+    slk about the message's previews first, a join asks first) opens
+    only if the reader did nothing since asking (no key, no press, no
+    layer or other question open, no cursor in a field; the ask's token,
+    below)
+    and its message is still selected and some of it on screen when the
+    answer comes; then it scrolls into view. So it never takes a key
+    meant for something else, ends another question, closes a menu or
+    leaves a field. When it cannot open, nothing is asked and a quiet
+    note under the message says to press the key again.
+  - **One answer at a time per target.** While an answer slk took is
+    still pending (no outcome yet, or `pending`), the same question on
+    the same target does not open again, and a quiet note says why:
+    asked again after a refresh, hide, load images, remove a preview,
+    forward and the Drafts delete each sent twice. The target is the
+    kind and its message, or what the question names (`target`: a
+    Drafts row, a forward's destination, a Block Kit button, a mentioned
+    channel). The answer's run posts at once, so `slk.ask` records the
+    action id `slk.post` sends while it runs. slk refuses the same forward
+    to the same conversation while Slack answers the first, too.
+  - **Keys and the key line from the one table**: a letter answers
+    from anywhere on the page while the question is the top layer and
+    no field has the cursor; Enter and Space answer only for the
+    focused button, and with Ctrl, Alt or Shift they do nothing; a
+    letter answers only in the case the terminal binds (`Y` is not
+    `y`); Tab and the arrows move between its buttons and stay in it;
+    Esc and any other key dismiss it. The key line shows ↵ exactly for
+    the focused button's answer, each other answer's letter, and Tab
+    named for the button it goes to when an answer has no letter (Join,
+    a Block Kit OK); each button's own key cap says the same, and a
+    click on a hint does what its key does (a hint keeps the focus where
+    it is on a press, since the line redraws on every focus change; under
+    the forward picker's shade the line is dimmed and the shade takes the
+    click). A focused answer button
+    shows its focus ring however the focus got there, a click included.
+  A question opens only on the selected message, so a click that asks
+  (a message's bar, a Block Kit button, a mention, a Load button)
+  selects its message first, as a click on the message does. The
+  forward picker's question ranks just above the picker it sits in
+  (`slk.ask.kind(name, { over })`), and the picker selects its message
+  again when it comes back to the page after leaving it. `questions-answers.mjs`,
+  `questions-lost.mjs` and `questions-late.mjs` walk `slk.ask.kinds`, so
+  a question added later is walked as soon as it has an opener in
+  `tools/pagetest/questions/stub.mjs` (until then they fail and name
+  it, as they do for an opener whose question does not ask through
+  `slk.ask`): each answer each way with the target in view, the key line for
+  the focus on each button and off them, every way to lose the target
+  (a resize to 760 and back, a thread slk opens at 1100 and at 760, slk
+  switching the conversation, a part update removing it, a click on
+  another message, `k` (which moves the selection while slk's answer
+  is on its way, and dismisses an open question), a wheel or a script scrolling it away,
+  another question on another message or the same one, the workspace
+  menu opened by a click, a cover, the image viewer, the column's bottom
+  edge cutting off three quarters of it or all of it with its message on
+  screen, a pinch zoom, and for Load images the held image changing), the target lost and the answer in the same task, letters typed
+  into the channel box, Enter and Space with Ctrl, Alt or Shift, a held
+  key whose repeats come after the question opens, a second answer
+  while the first is pending, and
+  each loss while slk's answer is on its way. An answer way that asks
+  afresh (Enter on a Block Kit button that has the keyboard again
+  presses it) opens a new question on screen; the walk closes it before
+  the next way, which would answer it and not the lost one. Every
+  action POST of the walk is kept in `<shots>/questions-*-posts.jsonl`. Not covered: once a
+  question has ended, its letter is a page key again (`y` copies the
+  selected message's text, `1` switches workspace), as any key is with
+  no layer open; and a question does not open on a selected message
+  scrolled out of view: the key does nothing until it is back on
+  screen.
+- **One rule per class, not per case.** Round 4's two reviews found
+  cases the earlier rounds had fixed one at a time; each was one case
+  of a class, and fixing the listed cases left the next one open. So
+  each class has one piece of code every case goes through, and one
+  check that walks every case from the page's own registry, so a case
+  added later is walked, or fails and names itself, without an edit:
+  - **The target of a message action** (`target.js`).
+    `slk.target.message()` is the message every key, menu row, button
+    and panel acting on "the selected message" gets: the keyboard
+    column's selected message while it is on screen by `slk.ask`'s rule,
+    else nothing. A view or a cover hides the column's messages, so
+    under the Home, Drafts, Activity, Threads, search or pins a message
+    key finds none and does what the terminal does there. A layer
+    opened for a message declares it (`target()`), and the layer system
+    ends it as soon as that message is not the target (after any change,
+    scroll or resize; a key or a press that comes first ends it and
+    does nothing else). The shortcuts and forward panels, which cover
+    the message, name it (author and an excerpt). Why: on the Home `U`
+    marked a hidden message unread in Slack and `.` then Enter ran a
+    shortcut on it. `targets.mjs` presses every key the page has and
+    every key the terminal's `messageActingKeys` names under every view
+    and cover, and walks every layer that declares a target through
+    every loss `questions-lost.mjs` walks; the terminal's list and the
+    keys each view keeps come from
+    `tools/pagetest/fixture/keys/hidden-pane.json`, which
+    `TestPageHiddenPaneKeysFixture` writes from the terminal's code and
+    fails on when stale, and the parity table has a row for each
+    message key under each view. Not covered: the page has no Activity
+    `y`/`o`/`O`/`Alt+O`, Home `o`/`O` or Drafts `i` of its own (the
+    terminal's views keep them; under the page's views they do
+    nothing); `t` zooms the page's own thread under a view, where the
+    terminal swallows it; the image viewer declares no target (it
+    sends slk nothing). slk does not refuse a page action for a resize
+    or a scroll: what slk shows has not changed (see the look report
+    above).
+  - **A field with results** (`slk.results`, `page.js`). Every field
+    that shows what slk found for its text (the emoji pickers, New
+    message, the list filter, Jump, the forward picker, the box's
+    completion, search) numbers its queries, shows only the newest
+    answer, and acts on Enter or a click on a row only while the rows
+    shown are for the text in the field; while a query is on its way
+    the field carries `aria-busy` and says "Searching…" after 150 ms.
+    Why: Set a status posted the emoji of the search before the last
+    letter, New message opened a DM with the previous match, the list
+    filter opened the previous match. `results.mjs` walks
+    `slk.results.fields` with a slow stub. Not covered: the pins
+    filter and the command line's completion filter what the page
+    holds, with nothing on its way, so neither registers; a click on a
+    search result whose query the field no longer holds still opens
+    it, as the result is labelled with its own query.
+  - **A list that redraws** (`slk.rows`, `page.js`). Every menu and
+    list keeps the keyboard's row by what the row is; once that row is
+    gone the keyboard is on none until the next move, and Enter does
+    nothing. A field's list keeps its row through another answer for
+    the same text, and starts at the first row for new text. Why: the
+    status menu redrew and Enter posted the row that took the old
+    one's place. `rows.mjs` walks `slk.rows.lists`, redrawing each
+    with its rows reordered, a row added above, and its row gone. Not
+    covered: More draws once per open and per view, so nothing redraws
+    it while open; the channel list keeps its own row by key (it falls
+    back to a section's header, as slk's sidebar does) and does not
+    register; a file pinned with no link is kept by its place.
+  - **A held key** (`page.js`, Keys). The browser repeats a held key's
+    keydown; one listener ahead of every other drops each repeat but
+    for the keys that move: the arrows, PgUp, PgDn, Home, End, Ctrl+N
+    and Ctrl+P, `j` and `k` with no layer open, the keys the open layer
+    names in its `repeats` (`j`/`k` in the menus, Space in All keys,
+    `h`/`l` in the viewer), and typing in a field the hold began in. No
+    handler keeps its own `e.repeat` test. Why: a held Enter posted 16
+    status changes, 16 jumps to a mark, 16 pins and 16 App Home
+    presses, each found and guarded one at a time before. `layers-held.mjs`
+    holds every layer's own keys, Enter, Space, Esc and Backspace over
+    it, and every page key with a message selected, and expects one
+    action at most, no second layer and no typed text (a held `i`
+    opens the box once); it holds `j` in the thread, ↓ in More and a
+    letter and Backspace in the box and expects them to go on;
+    `apps.mjs`, `pins.mjs` and `presence.mjs` hold Enter on a Home
+    button, a pin and the status form and snooze field. Not covered:
+    the arrows go on in every layer, so a held ↓ in a question goes on
+    moving between its buttons (it answers nothing).
+  - **Every layer alike** (`page.js`). A layer declares `el()`, what it
+    draws. One trap keeps Tab and Shift+Tab in the open layer's `el`
+    (after a layer that takes Tab itself), stopping only where the
+    browser's own order would (a row with tabindex -1, which the
+    keyboard's row moves through, is no stop: a redraw of the list took
+    the cursor off it, to the page); a layer of rank menu closes
+    on a press outside its `el`, and that press and its click reach
+    nothing (`slk.endBy`, which the target guard uses too), but for the
+    list filter and the command line (`inPlace`), where a click
+    elsewhere is the reader's next act; Enter or Space with Ctrl, Alt
+    or Shift is no press of a row, a button or an answer, and Enter
+    with a modifier does not act in a one-line field; the key line
+    draws above every shade, and All keys, the one sheet tall enough to
+    reach it, ends above it at every window size (`layers-review.mjs`).
+    Why: Tab left eleven layers (from the
+    profile card it scrolled the thread and posted `older`), a click
+    outside a menu pressed the button under it, Shift+Enter answered a
+    question and ran a shortcut, and the key line read at 1.41:1 to
+    1.99:1 under the shades. `layers-alike.mjs` walks every registered layer
+    for Tab, every menu for a click outside, and the key line and the
+    layer's text for 4.5:1 (`lib.mjs` `unreadable`), and `rows.mjs` each
+    list's keyboard row. Not covered: whether Slack's own menus swallow
+    the first click outside them (the review inferred they do; the page
+    follows that); text drawn by `::after` (the "Searching…" mark) is not
+    measured.
+  - **A layer for a message never scrolls its message away**
+    (`slk.placeLayer`, `target.js`). Every layer that declares a
+    `target()` is put on screen by this one function: the stream keeps
+    the message's last line (or all of a shorter message) in view, and
+    the layer takes at most the room left under it, with its own scroll
+    inside when it is taller (its list scrolls the keyboard's row into
+    view). More and the emoji picker hang under the message, a
+    question under the message's text, the mark wait scrolls the message
+    into view; the forward, profile and shortcuts panels stay centred
+    over their shade, sized by their stylesheet, and only record the
+    message. Why: in a window too short for a layer and its message,
+    showing the layer whole scrolled its message off screen, and the
+    target rule above closed it as it opened (at 420 tall the emoji
+    picker never opened, More showed two thirds of itself). The rule
+    that a layer whose message is gone closes stays as it is.
+    `placement-420.mjs`, `-560` and `-900` (`placement/walk.mjs`) take
+    the layers for a message from the registry, fail on one they do not
+    open, and open each on the newest, the oldest shown and a middle
+    message at 760 and 1440 wide: it stays open, its message shows, it
+    shows whole, `slk.placeLayer` placed it for that message, the keys
+    reach every item and the keyboard's item shows, and Esc gives the
+    cursor back. A walk rather than a static rule: placing is what the
+    page does at run time, and no reading of the scripts tells a
+    layer's own scroll from a list scrolling its row into view. Not
+    covered: the edit box is not a layer and keeps its own scroll; a
+    resize while a layer is open is not walked.
+  - **Only the reader's act moves the cursor, the selection or the
+    keys; slk's answers move them only with the token of their ask.**
+    Each of these is one function every script goes through, and
+    `tools/pagetest/static.mjs` reads the scripts and fails on any
+    script that goes around it:
+    - *The act* (`page.js`, "The reader's input, ahead of everything").
+      An act is one input of the reader's and everything the browser
+      does for it: a key, with its typing, its paste and the click Enter
+      or Space makes on a button; a press, with its mouse events and
+      clicks, and the presses of one multi-click; a drop; a move of the
+      pointer (Chrome sends mouse events under a pointer at rest too, and
+      those are none). `trusted(e)` is the one test that an event is his
+      (`static.mjs`: nothing else reads `isTrusted`). `gate`, the first
+      listener the page adds, on window in capture for every act's
+      event, opens the act an event starts, asks whether it may act
+      (`admit`, below), and stops every event of an act it may not;
+      keyup, input and the wheel alone start none. Every listener the
+      page adds for an act's event or a focus event runs wrapped, and
+      after the last one of each dispatch `actEnded` notes whether the
+      act's end event has come. An act is judged at its two ends and
+      never in its middle (addendum 3, after gate 9): at its first event
+      the gate admits or refuses it against the place then; at its end
+      `judgeEnd` lands his keys, once, and holds if they are where he
+      did not put them. The end is an event, never a timer: a press's
+      release (its click comes in the same task; a press released off
+      its control gets no click and ends there), a key's keydown with
+      the text it types in the same task (Space on a control: the click
+      its keyup makes), a drop's, a composition step's or text's input,
+      a select's change (an act of its own; a refused change puts the
+      old value back). `judgeEnd` runs in a task queued then on a
+      `MessageChannel`, which a hidden page does not throttle as it does
+      a timer, after the browser's own steps for the input (Tab's focus
+      move, a press's focus, the menu its click opens). A place in the
+      middle (a field blurred before a layer opens, the cursor at
+      mousedown) is never judged: at gate 9 such places landed his keys
+      in slk's column or held his own click as "slk moved on its own".
+      slk's data that comes while his button is down leaves the press
+      his: what his pointerdown did is his move, and the data is judged
+      as one that comes after an act of his. The rest of the press, to
+      its release, is the same press (`restOf` makes its act from the
+      press's own, `{ ...mid }`, so the layer its click closes, the layer
+      it began over, its pointer and its aim all stay), let act when the
+      data moved neither slk's place (its counter) nor a part the press
+      is in (where his keys were, where they are, the part he pressed),
+      and held on otherwise, with that part's cause (`heldFor`). Data in
+      another part (another person's message in the thread while he
+      presses in the channel, someone typing, a count on another list
+      row) leaves the press doing what it does with no data. What
+      decides the click itself is where it lands: on what the press
+      aimed at, it acts; on something else, it is refused (below, "A
+      click acts only on what the reader aimed at"). Before, on
+      fe30793e, the rest was a new act that lost the press's fields:
+      under a question, a press outside it while a count changed sent
+      nothing and the question stayed; a link outside it opened its tab
+      and the question stayed; a list row asked to open its
+      conversation and the filter stayed; and under the list filter a
+      press on a box, a link or text held with "slk moved on its own"
+      while the button was still down (the checker's matrix, run 247).
+      Before that, on the gate 9 tree, the rest was judged against the
+      body his mousedown left the cursor on, held naming slk's keyboard
+      column, and his next write went there.
+      A press that starts with his keys on a selected message (the
+      cursor on the body) is held on against that message, not against
+      the box his own mousedown put the cursor in: before, his press on
+      a box while slk drew that column again held as "slk moved on its
+      own ... in the message box" (`pressedFrom` gave nothing for the
+      body, and the rest was judged where the cursor had gone).
+      The safety rests on a flush, not on the task's timing: an end that
+      is due is judged first when the next act starts and when slk's
+      data is applied, so neither is ever measured before it. Anything
+      else that ends the act (its backstop, a mover outside it, a
+      refused click) judges nothing, and an end whose window changed
+      size or zoom before its task judges nothing: the next act is
+      judged against what that moved. Once judged, an act takes no more
+      events (a move of the pointer after a click is a hover of its
+      own) but the next click of a multi-click. The act ends at the
+      first of: the next act, slk's data applied (`slk.watchTyping`), a
+      mover called outside it (`slk.may`), and 100 ms (a press's,
+      counted from its release; one that began with no button down, the
+      second click of a double click whose first was refused or the
+      context menu key, is released at its start, else it would stay
+      open and bless every later change as his). `slk.inAct()` is true
+      while it is open. A token `{ at, acted() }` is taken only inside an
+      act; `acted()` turns true at the reader's next key or press, the
+      gate's stopped ones too, but for those stopped while the keys wait
+      for his request. `slk.may(since)` is the one test: with a token,
+      only while it has not acted; without, only inside an act. No other
+      script names the token's maker or the reader's last act.
+    - *The cursor* (`slk.cursor(el, since)`): the only call of `focus()`,
+      `select()` or `setSelectionRange()` in the page (`slk.caret` moves
+      the caret in the field that has the cursor). What the page takes
+      off and draws again keeps the cursor (`slk.keep`, the marks), but
+      only to where the reader had it, and not once the page moved it
+      since. A layer gives the cursor back on close with the token of
+      the reader's last act in it, to where the cursor left to go into
+      it: the cursor coming back into it from nowhere or from the
+      hold's banner (a hold that stood while it was open) keeps that, so
+      a form slk opened over his box gives the cursor back to his box.
+      A layer with nowhere to give the cursor back to (opened with the
+      cursor nowhere, or its opener hidden by now, as the channel
+      header's commands button under a view) takes it out of what it
+      drew as it closes: the cursor is nowhere, as after his Enter on the
+      same row, and his keys land as they do after that Enter. Before,
+      his press on the row left the cursor on the hidden row, which reads
+      as the ground column it sits in, and the press held "slk moved on
+      its own." with nothing changed (`layers-key-opener-press.mjs`, the
+      checker's 501-504; `hold-gate-layer-acts.mjs`, the channel header's
+      menu under a view, 4 cells).
+      A press on a control that is no field (a button, a summary) takes
+      the cursor at its click, through `slk.cursor`, where the browser
+      would take it at mousedown: what the cursor leaving a field redraws
+      (the key line, the selection bar) cannot move under the pointer
+      while the button is down, so his own press is never refused as
+      "The page moved", and a press he releases off the control leaves
+      the cursor where it was. The other way, the page's redraws waiting
+      for the act's end, would have to reach every script that redraws
+      on a focus change. `static.mjs` also fails an opener that blurs a
+      field before it opens its layer. What slk's apply takes from under his
+      keys lets go of them inside the apply (`letGo`), not in an
+      observer's later microtask or at the browser's next frame: a layer
+      whose message is no longer the target closes, and a field the
+      apply hid (the reply box when the thread closes, the message box
+      under a view) gives up the cursor, so a writer takes the place his
+      keys are in, not one they are about to leave. Something that
+      cannot take the cursor opens without it and says how to take it:
+      the edit box ("Press E to go on editing.", also when slk draws an
+      edit again after a reconnect took it away), a form slk opens of
+      its own accord ("A form from <app> is open. Your next key goes to
+      it; Esc closes it."), a form that came after the reader went on
+      (it waits for Ctrl+O, which stays).
+    - *The selection and the keyboard's column* (`select.js`: `select`,
+      `slk.focusColumn`; `slk.col` is written nowhere else) and *a list's
+      keyboard row* (`slk.rows`' `set`): moved inside an act or with a
+      live token. The keyboard leaves a column the frame stops showing
+      all the same (the column, not its messages: a view or a cover hides
+      the conversation's messages while the keyboard is in it), and a
+      list's row is let go when its row goes. A
+      thread slk opens of its own accord at 1440 leaves the keyboard in
+      the channel; one the reader asked for (Enter, a Threads row, an
+      Inbox row) takes it, with the ask's token. The sidebar and search's hits keep a row
+      of their own that only their keys and clicks move.
+    - *A token per request* (`slk.post`, `slk.late`): every request gets
+      its own token, handed to the late arrivals that answer that type
+      (`slk.late(name, { asks })`: the form, a landing, a jump to a mark,
+      More's answers, the edit text, the join question, a thread, a
+      picker's results). There is no global "last ask". A query a
+      results field sends after a pause in typing carries the token of
+      the reader's last change to its text. `late.mjs` walks the
+      registry against a reader who did nothing, typed, pressed a
+      posting key, clicked another message or opened Jump, and fails on
+      an arrival it does not walk. It walks each one again against a
+      reader who went on in every place that hides the conversation's
+      column (each of `slk.viewDefs`, each script that calls
+      `slk.cover`), and presses Enter in every view against a reader who
+      did nothing, moved in the view or opened Jump, expecting what the
+      arrivals answering its action bring; a view or cover it does not
+      walk fails. Round 5 walked every arrival from the conversation
+      only, and the keyboard's "column no longer shows" exception asked
+      about the messages, which a view hides: a thread slk opened late
+      for a Threads row took the keyboard after the reader pressed j.
+    - *An action runs on what is the target when it acts*
+      (`slk.runAction`): `slk.action` keeps an action's run apart, so a
+      key line hint, a bar button or More's row cannot run it on the
+      message it was drawn for; it runs on the target as the click lands
+      (selected, on screen, uncovered), or on none. The target moves only
+      in the reader's acts or on a live token, the key line is drawn
+      again with it, and More closes when its message stops being the
+      target, so what a hint was drawn for is the target at its click.
+      Round 5 also compared the two (`drawnFor`); taken out, no check
+      failed (the gate's mutation run, `hints` 0), and this round removed
+      it rather than keep a rule nothing holds. A view's hint
+      acts on its row only while that row is still the keyboard's and on
+      screen. A focused control inside a message that is lost is blurred
+      (`target.js`), and Enter on a Block Kit button acts only on screen.
+      `hints.mjs` clicks every hint and presses Enter and Space on every
+      control of each kind of message after losing it by a wheel scroll,
+      a script scroll, a pinch zoom and a cover.
+    - *What a letter acts on is part of the place* (`page.js`,
+      `lettersOf` and `samePlace`). A control's identity leaves its key
+      cap (`<kbd>`) out of its label: the page turns a question's caps
+      to ↵ as the cursor moves through its buttons, and a press on
+      "Join" would otherwise change the button between its press and
+      its click. What the caps say still counts: the place carries the
+      top layer's letters, each cap with the identity of the shown
+      control that carries it, and the keys are where the reader chose
+      only when the same letters act on controls with the same
+      identities. So a question drawn again with the same words but
+      other answers, or its letters on other answers, holds the next
+      key, and so does a letter that arrives at a question or a menu:
+      any key those do not name closes them, so the new letter would
+      turn a key he knew into another act. A layer that says
+      `lettersArriveLater` compares one way: every letter he had must act on
+      the same control, and a letter that arrives later holds nothing.
+      The profile card says it, because it shows Copy email, Copy
+      huddle link and Open in Slack only once slk has the profile, and
+      comparing both ways held every card the reader opened. That is
+      safe only because such a layer swallows every key it does not
+      claim, so the new letter takes a key that did nothing before;
+      `layers-keys.mjs` presses every letter and digit such a layer does
+      not claim and fails if any sends, closes the layer or moves the
+      keys.
+    - *Keys go where the reader chose* (`page.js`, "The keys go where
+      the reader chose"). Where a key goes is one description,
+      `keyboardAt`: in a field, which field it is (its id, or its
+      place in the page and the layer that owns it), what it writes to
+      (`slk.writesTo`: a box's thread or conversation; a form's field,
+      its view, its block and the step as the reader reads it,
+      `slk.reading`: the step's words and its controls by identity, not
+      what he typed or picked, since Submit acts on the whole step, so a
+      step changed anywhere is another place and the same step drawn again
+      with a new gen is the same; Submit names the step too, in its
+      identity), whether it
+      shows, and a layer over it; otherwise the layer on top, the view
+      or cover over the conversation's column, the column the keyboard
+      is in, the conversation the page shows (with its workspace) and
+      the thread the thread column shows.
+      *The reader's choice names slk's place counter* (design v3).
+      slk counts every change of its place (`pagePlace`: the workspace,
+      the conversation, the thread, the view, the Home, the open form,
+      the edit, and any move it has set up for later) with a counter
+      that is a pair, a random id per slk process and a number, and
+      each commit carries the counter before it and after it (wire.md).
+      `chosen` is `{ place, gen }`: where his own last input left the
+      keys, and the counter that choice refers to. It lives in one
+      closure (`choice`) with the counter of the last commit applied,
+      frozen through (what `choice.chosen()`, `slk.chosen()` and
+      `slk.placeChosen()` hand out cannot be written through), and only
+      its writers write it (`static.mjs` fails on any other, and on a
+      write through what they hand out):
+      W1, his act the gate let act ends, where it left the keys, the
+      counter unchanged; W2, a commit by a moving request of his last
+      act (waited on or sent, every commit of it, not only the one that
+      settles it), when its counter before is his choice's and the gate
+      would have let an input act just before it; W3, a commit of a key
+      in slk's terminal, on the same two conditions and when the key is
+      proven later than his last act in the page; W4, he ends the hold,
+      at the place and counter its banner named; W5, his request refused
+      or failed, slk settling it where W2 could not take it, or his Esc
+      on "Opening…": the place his act left, the counter unchanged; W6,
+      a commit by a request of his last act that is no mover (Star turns
+      Unstar) which moved nothing of slk's; W8, his press refused where
+      slk drew what he pressed again, slk unmoved since he chose (its
+      place counter, and its count of moves of his keys, `mayTake`):
+      the place the page gave the cursor back to, when he approved it
+      (for a key, unless the page changed its control in place: the
+      same element with another identity, `keptAim`), keeping what his last act sent and waits for
+      (`givenBack`); where slk's data during the press moved his keys
+      and left them off what he chose (his selected message or his
+      Space's control taken out), the press ends in the hold instead
+      (`owesHold`); W7, his window's width moved
+      his keys to the column that shows while they were in a layer that
+      stays open and slk had not moved since he chose (`mayTake`, as
+      W8): the place now, approving no part. A layer the width closes
+      (the emoji picker or the More menu over a message it hides), or a
+      move with no layer,
+      leaves the choice as it was, and his next key holds with "The
+      page's size changed.": he did not close the layer, and the keys he
+      types next would act somewhere else. A commit by no one and a
+      snapshot write nothing. Each writer calls `write` once, and
+      nothing else calls it (`static.mjs` names each; a new caller fails
+      until it is named there). Why the place each writes is his:
+      - `firstPaint`: the page he opened, or the tab he reloaded, as it
+        kept it.
+      - `actEnds` (W1): his act, which the gate let act.
+      - `actSent` (W1): a request his last act sent; the place is kept.
+      - `moverCommit` (W2): slk's answer to a moving request of his last act.
+      - `terminalCommit` (W3): his own key in slk's terminal.
+      - `holdEnds` (W4): his Esc or Go on, at the place the banner named.
+      - `stayPut` (W5): his request refused or failed, or his Esc on
+        "Opening…"; the place his act left is kept.
+      - `ownCommit` (W6): slk's answer to a request of his last act that
+        moved nothing of slk's.
+      - `givenBack` (W8): his own press, refused; the cursor the page gave
+        back, only where slk moved nothing since he chose (`mayTake`).
+      - `windowMoves` (W7): his own window's width, only where slk moved
+        nothing since he chose (`mayTake`).
+      `chosen` notes slk's count of moves of his keys (`keysMovedBySlk`,
+      below) when its place is taken; a write that keeps the place (W5,
+      `actSent`) keeps the note. The first paint after slk's store is fed
+      sets it once, and a reload takes the counter kept for the tab
+      (`sessionStorage`), with what the place showed (its workspace and
+      conversation, its thread, a view over it), so a reload after slk
+      moved opens held and its banner names where the keys are.
+      The gate lets an act act only when the counter of the last commit
+      applied is `chosen.gen` and the keys are where he chose
+      (`samePlace`): the counter covers what slk moves, the identity
+      covers what moves without it (the layout, a menu's letters, rows
+      redrawn, an app's Home redrawn, a message updated in place). An
+      input stamped before the first paint after an apply that changed
+      the counter or the place holds (it was aimed at what the page
+      showed before), and so does one within 400 ms of the first paint,
+      a reload's, or a terminal move's paint. The one exception is the
+      answer to his own request (`paintGuardOf`, the only place that
+      decides): a commit by a request of his last act that changed only
+      what his act declared lets his next key act before its paint, in
+      the landing it declared, as type-ahead acts in slk's terminal. What
+      a request may change is declared in `groundMoves`, a row for every
+      type whose landing is a ground part (static fails on a missing
+      row), each part with one rule: `named` (the conversation or thread
+      the request names, or closed when it names no thread), `closed`,
+      `same`, or `slk picks` (the request cannot name it before slk
+      answers: the next unread, history, a link, a mark, a direct
+      message Slack finds, a command; each row says why). A reply or a
+      send of text declares both `same`, since his next words go to the
+      same box; only one whose text is a slash command (`slashMoves`)
+      is `slk picks`. The Threads view's open and the Jump list's
+      Threads row declare the thread `slk picks` (`threadsViewMoves`:
+      slk opens the view's selected thread), a direct message closes the
+      thread, and Activity or back keeps it. A spared key writes only
+      to a target his request named, and only with text he put there:
+      an answer that leaves in the field his keys are in any text he did
+      not type there (a saved draft; empty after his own send is his)
+      keeps the guard whatever the row, and the banner shows the
+      draft's first words (in a box editing a message, "the message's
+      text"); a field whose text slk's answer set is marked
+      (`unseenDrafts`) until the page painted it, so a send, a reply or
+      an edit from it by an act begun before that paint holds wherever
+      his spared keys reached it (i, then Enter, from the message list),
+      judged by the field whose text it sends, which `box.js` and
+      `edit.js` name to `slk.post`, and not by where the cursor is: Tab
+      from the box editing a message reaches its Save;
+      where slk picked a part's target, a spared key that posts anything
+      but a move or an open (`onlyMoves`, which `slk.post` alone tests)
+      holds instead, and the banner names where his request took him,
+      while a key that only moves or opens acts, as type-ahead does in
+      the terminal. Every type slk takes is on `onlyMoves` or on
+      `writes`, never both, and `static.mjs` checks the lists against
+      slk's handlers (a type on `onlyMoves` settles nothing and answers
+      no Pending), so a new type cannot pass by default. Only the answer
+      to his newest request whose row declares a part (`newestFor`)
+      spares. On 53e4758a, /open #launches and Enter in the channel's
+      box, answered with #launches and its saved draft, let a second
+      Enter before the paint send that draft to #launches; on 07e337a0,
+      i and Enter from the message list after a jump sent the shown
+      conversation's saved draft, and j and U after the Activity view
+      opened sent activity-read. In the Threads view, whose landing is
+      the view, i then Enter before the paint holds at the key, before
+      the reply box's draft is read; in another view i opens no box, and
+      i then Enter posts nothing (`hold-paint-own.mjs`). The layers his
+      act opened are declared while they are about the message they
+      were opened for, the layer his act was in may close, and a layer
+      that `returns` gives his keys back to the ground part he put them
+      in, which must keep its target. A layer that slk's answer to his
+      request opened (x's question, the pieces of c, L's list, O's and
+      Alt+O's link lists) is declared too, closed or about the message
+      his request named, and is never his landing: his key or press
+      before its paint holds with "The page had not shown slk's answer to
+      your request yet.", so a y typed ahead never answers a question he
+      has not seen, and once the hold ends the layer has the cursor; a
+      layer about another message is beyond the declaration. "slk moved
+      on its own." stays for a change no request of his made
+      (`hold-answer-layer.mjs`). Only a key is spared, never a
+      press. A part changed beyond the declaration, or one that missed
+      its target, keeps the guard, and the banner says so ("Your request
+      also changed the thread.", or what the part shows now and that
+      the request named another); his keys arriving there later say the
+      same, and so does a hold that starts before the paint, before his
+      key: what the answer changed beyond his act, or the saved draft it
+      put under his keys (`paintCause`). Rejected: sparing the conversation and its thread with any
+      target for every ground landing. W2 already approves whatever his
+      own request's commit changed, so the guard is the one check left
+      between a target he did not ask for and his next key, which can
+      be a write; the target has to be exact here. Assumed, not tested:
+      a commit by no request keeps the guard, though the gate's counter
+      and place checks hold that key first with the same cause (a
+      mutant that spares it passes every cell). Every act's first event
+      marks the time of his last act (`markActed`): a key and each of
+      its repeats, a press, a paste, a drop, a composition, text put in
+      with no key. Each step of a composition (an IME's text, which
+      comes with no keydown) is gated as a key is, so one that began in
+      place and ends after slk moved holds. A terminal key is proven later only when `t0 - age -
+      1 - 1000 > actedAt`, with `t0` taken right before each fetch,
+      `age` reckoned by slk as it writes the answer, 1 ms for Go's
+      truncation and a second for slk to read a key when its loop is
+      busy; a slow answer counts against the key. Known limit: slk
+      stamps the key when it handles it, not when he pressed it, so a
+      stall of more than a second between the two (a paused VM, a very
+      long render), with an act of his in the page in between and then
+      a second of quiet, lets the terminal commit pass; the 400 ms
+      after its paint still apply. Every request the page sends names
+      `chosen.gen` as `place` (an upload as `place.process` and
+      `place.n` in its query), and slk refuses one whose counter is not
+      its own, before any other check, with "slk moved; nothing was
+      sent."; the page holds on that refusal. The counter is taken at
+      his act and carried with the action, however long it waits (a
+      reply waits for its draft write). A request posted with no act
+      behind it (a read, a save, a look: postedAlone) is about what the
+      page shows, so it names the counter of the last commit the page
+      applied: a hold does not stop older messages loading or the look
+      marking read. A draft, the completion lists, a draft's preview
+      and the pane's show are exempt (slk's table marks them). An upload slk refuses that way keeps its bytes
+      and offers Retry, a new act with the counter of that act, to the
+      box it was added for. The click guard checks the control's
+      identity at the click against the one at its press or key,
+      whether or not that act is still open, however long the press.
+      When the gate refuses, the act does nothing and the keys are held;
+      an apply that leaves them elsewhere starts the hold at once, so
+      its banner shows before his next key; when his key came first (the
+      browser runs input before the apply's timer), his act is judged at
+      its own end instead, as a check in its middle would hold on a part
+      his act was about to approve.
+      *The place and what he approved* (design v4). The place is one
+      value of one shape for every focus (`keyboardAt`): its parts, by
+      ids only (the channel list; the channel column's conversation or
+      slk's view; the page's own cover over it, a part of its own, so a
+      cover he opens is approved without approving what shows when it
+      closes; the thread; each open layer, bottom to top, by what it is
+      about and its own identity), and the focus, what his next key acts
+      on (a field, what it writes to, whether it shows and a picker's
+      row; or the column and the row selected). The focus comes from the
+      state of what has the keys, never from what the DOM holds or shows
+      (`selectedEl`, which `static.mjs` keeps from looking): the open top
+      layer's own `row()`, the list's stop, the row of the cover or view
+      over the conversation (`slk.overRow`), else the selected message.
+      A closed layer gives nothing, and under a view no message of the
+      conversation is the focus. (At gate 8 a closed More menu's kept row
+      stood as the focus for the life of the page, and a view's banner
+      named a message the view hid.) `samePlace` compares all
+      of it; the place's key is built in `keyboardAt` and nowhere else
+      (`static.mjs`). The gate also asks that every part's target is one
+      he approved (`approved`, in `choice`, beside `chosen`): the first
+      paint approves every part it shows; W1 approves only the parts his
+      own act made or changed (a layer he opened), never the part his
+      keys end in, and when his act leaves his keys in a part whose
+      target he has not approved, nothing is written and the page holds
+      at once; W2, W3 and W6 approve only the parts their commit changed
+      (`changedParts`, the place before the apply against the place
+      after), and W2 also the parts his request lands him in when it
+      names where it goes (`namesPlace`, one table for every type with a
+      `groundMoves` row: a row, a link, a mark, a workspace or a tab he
+      picked; not a send or a reply, which land where he is, nor the next
+      unread, slk's history or a command, which go where slk works out):
+      each part its row names that holds what he named, and each open
+      part whose target slk picks (`namedLanding`). So his own jump to
+      where slk had already moved under the Jump box, the marks list or
+      the workspace menu holds nothing (`own-jump-cause.mjs`; before, 6
+      of 6 held "slk moved on its own."), and a jump that slk's answer
+      leaves elsewhere than he named still holds; W4 approves only the part his keys are in, as the banner
+      painted it; W5 approves nothing. What he approved of a layer that
+      closes is forgotten (`choice.closed`, after each apply), so a
+      layer that opens again is a new one; a ground part keeps it, so
+      the thread slk closes and opens again under a form over his box is
+      the one he approved, and closing the form by his Esc holds nothing
+      (gate 9 (b), the checker's formmove cells: before, it held as "a
+      new thread"). A reload keeps what he
+      approved for the tab (`sessionStorage`, `slk.place`: the place
+      with its layers and its focus, and the hold if one stood); under
+      another slk process nothing is approved and the page opens held.
+      So a part slk changed without him stays unapproved until his keys
+      go there, and the page stops then and names it: a second stop for
+      each such part, which is accepted.
+      *Where his keys land* (addendum 1, after gate 8). An act that only
+      closes something (Esc on a menu, a form's Submit) puts his keys
+      back on what is under it, which he did not choose: at gate 8 slk
+      closed the thread under a form, and after the form his "on it" went
+      to the channel. So `approved.keysIn` keeps the ground focus he put
+      his keys in (the list, the conversation's column or the thread's;
+      that part's target; and the field with what it writes to, the
+      selected message or the list's stop), and a fourth clause of the
+      gate asks, whenever no layer takes his next key, that the ground
+      focus is that one; if not, the page holds at once, and when a layer
+      of his just closed, by his act or by slk's answer to his request
+      (a form's Esc, which slk closes), the cause names the layer ("What
+      was under the form changed while it was open.", "… under the list
+      of all keys …", from the one table of layer nouns, `layerKinds`)
+      (or "The page's size changed." when
+      his window's width moved his keys and slk changed nothing of the
+      part they are in) and the banner compares with the ground he put
+      his keys in, with every other part he has not approved read as he
+      approved it, so it says they are now in another part and names the
+      part that closed: "The thread you were in closed." when it is the
+      part he had put his keys in. Only `land` writes it (`static.mjs`), from a
+      declaration, never from where the keys ended: each act's own (a
+      cursor his act put in a column's field names that column, from
+      the ground or from a layer, as what the field writes to must be
+      approved anyway; `select`, `slk.focusColumn`, `slk.cursor`, the
+      list, its moves and its filter declare their column; at the act's
+      end, a cursor in a field or on a control of the ground names its
+      column, also under a layer that did not take it (a menu his press
+      on that control opened), as that is where the cursor comes back
+      to; a cursor left on the body names nothing, but for three acts
+      that name the keyboard's column: his key that lets go of a ground
+      field and opens nothing (Esc in a box, Enter on an App Home
+      select, or his press on its hint in the key line), his press on
+      empty ground outside the columns from the body, and his Tab off
+      the page's last control (the browser's own bar has the cursor
+      then); and his press anywhere in the thread or the channel that
+      leaves the cursor on the body (the browser lets go of his box at
+      mousedown: the title, the empty ground, a message's text dragged
+      over to copy it or released off the message) names the column he
+      pressed in, as a click that selects a message does
+      (`keysToColumn`, the page's own column move, the one `h` and `l`
+      make). His keys go to the column he pressed in or stay where they
+      were, never to a third column: before, a press on a column's
+      title or empty ground named slk's keyboard column, which could be
+      the other one. A press on empty ground outside the columns and
+      every open layer (the page's margin, the list's empty space, the
+      key line's empty space) takes the cursor nowhere: his box keeps
+      it. Nor does a press of any button on the key line (its hints,
+      All keys, the bare line): each is its key, and a key leaves the
+      cursor where it is. Before, a middle or right press on the bare
+      line was left to the browser, which took the cursor out of the
+      command line's or the list filter's field and so closed it.
+      Before, All keys took the cursor at its click, and his Esc that
+      closed the list put his keys back on that button, outside the
+      box he pressed from, and held with "What was under the list of
+      all keys changed while it was open" (fc05d122 and before). His keys are never left in a column the page hides: at 760 the
+      page shows the thread alone, and an act that leaves the cursor on
+      the body with slk's keyboard on the channel (one that selects a
+      channel message, as a jump would) puts them in the thread. In a
+      part slk changed and he has not approved (he ended that hold
+      elsewhere: "The page stops again when your keys go there"), his
+      first press holds before anything is posted or opened, whatever
+      it is on: a message, its author, a button of its bar, a link, the
+      title, a box, or an item of a layer opened on that part; and so
+      does a drop there. The gate checks it for every press and drop,
+      before any listener of the page runs
+      (`holdUnapprovedPress`, with `pressedPart`: the column, list or
+      cover the press is in, or for a press in a layer the part the
+      layer was opened on, its message's or where the cursor came from,
+      `originOf`); `static.mjs` fails on any exemption by what the
+      press is on. In the ground his keys go to that column, or to
+      slk's view or the page's cover over the channel's column, as his
+      key into that column takes them, and the banner names it and why
+      it changed; in a layer they stay, and the banner says what was
+      under it changed while it was open. Ending the hold approves the
+      part, so his next press there acts. Before, `keysToColumn` took
+      nothing for a column a view covers, so his press into a view slk
+      showed held at every try with his keys left where they were, and
+      he got in only by a key (`press-into-view.mjs`; every part, target
+      and pointer beside his key into the part: `pressinto/walk.mjs`).
+      The
+      gate used to ask only about the part his keys are in, which held
+      such a press while a pressed control took the cursor at mousedown
+      (the judge at its end saw his keys in the changed part); once a
+      control took it only at its click (fad6ac8a), the gate at the
+      press's start saw his keys still in his approved box. From then to
+      940ca779, More then Mark unread, React then an emoji, More then
+      Forward…, Close thread, Copy link and Open thread asked slk first
+      and held after, with a false cause ("What was under the More menu
+      changed while it was open"), and the author's profile card and
+      Message shortcuts… opened with no hold. The time, Reply, Full
+      screen, the title, the ground, a message's text and the boxes held
+      first. No walk pressed in a part he had not approved, which is why
+      none saw it; `hold-gate-unapproved.mjs` does now. The same change
+      took away the last guard's catch on this path: `slk.post` refuses
+      a write with no admitted act of his behind it, and while an act
+      was judged in its middle, the cursor going to the emoji picker's
+      button at mousedown held the act before its click posted, so the
+      reaction was refused; judged only at its end, the act is still
+      admitted when its click posts. The guard never knew a part, and
+      every write a press's own listener sends in its act went the same
+      way; keys were not affected, as a key's place is where his keys
+      already are. The gate's check at the press's start is what closes
+      it, and `hold-gate-unapproved.mjs` keeps a cell for the guard
+      itself (a write from a timer, with no act of his, is refused and
+      slk never hears of it). A layer open before
+      slk's change is closed by that change when its message goes (the
+      thread swapped, the channel moved), and the next act holds as
+      what was under it changed (`closedOver`): every layer the walk
+      opens from the changed column before the change (React, More, the
+      profile card, and the rest) is closed by it, so no item of a layer
+      over an unapproved part is left to press. The origin check
+      (`originOf`) stays for a layer that would outlive such a change. A
+      layer's origin is recorded once, as a part's name, as it opens
+      (`originAt`, in `giveFocusBack`), so no redraw can empty it, and it
+      is never empty: the part the layer declares (`origin`: the
+      commands menu's is the column whose header opened it), else its
+      message's part, else where the cursor came from, else what opened
+      it (the element a script's click was on, his press's target, the
+      cursor, or slk's keyboard column, the first in a ground part).
+      Before, a layer a script opened (the thread's commands menu by a
+      script's click) had none, and the check passed its items for
+      nothing. One the page still cannot place is `*`, every ground
+      part: an item in it acts only when he approved them all.
+      `hold-walk-openers.mjs` checks the origin of every layer opened by
+      his key, his click and a script's click on the same buttons.
+      `hold-gate-origin.mjs` opens a layer from his approved column while
+      slk has changed the other, and its item acts with no hold; and it
+      has slk change each layer's origin part. Most layers close with
+      it; the ones that stay (the key list, the image viewer, the marks
+      list, Jump, New message, the command line, an app's form) hold at
+      once, and that hold's banner says "The thread changed too. The
+      page stops again when your keys go there.": ending it approves the
+      layer his keys are in, so a press on the layer's item, or on its
+      field when it has none, holds again and sends nothing.
+      An act of his in a layer, by key or by press, is judged at its
+      start, before any listener runs, against the ground parts the
+      layer is over (`layerActs`, the one table of it). Each row comes
+      from slk's handler for what that layer posts: a layer is over a
+      part when the handler reads slk's channel, thread or selection
+      there, or the request names a place there. A message's menu,
+      picker or question (More, React, Forward, delete, remove-preview,
+      hide, load-images, a button's confirm, a channel's join,
+      shortcuts), the commands menu, the list filter and the marks (the
+      jump names the selection it leaves) are over their origin; a
+      Drafts or App Home question is over the channel, because slk
+      refuses `drafts-delete` and `apphome-press` unless it still shows
+      that view; the command line is over every ground part, because
+      its routes run the item of the column under it. A form slk opened
+      (`form-submit` names the view id and the fields, and slk checks
+      only that the form is still that view), Jump and New message (the
+      conversation or people picked), the profile card, the workspaces
+      and presence menus, the image viewer and the key list (they post
+      nothing) are over no ground part: they are judged only against
+      the layer's own identity, as every key and press in a layer is,
+      so a form's Send after the thread or the channel changed posts
+      with no hold, and an app's change to the form still holds. A kind
+      with no row is over every ground part, and `static.mjs` lists the
+      kinds that rest on that default (none today). When a part the
+      layer is over changed since he approved it, the act holds and
+      posts nothing; his keys, the layer and what he typed stay; the
+      banner names each such part as it is now ("The thread under it
+      is now ..."); ending the hold approves those parts and the ground
+      under the layer, so his next Enter acts. Keys that only move in
+      the layer or edit its field, and Esc, are not held. He sees two
+      holds for one change here, one at the change and one at his act:
+      they are kept apart. Before (fad6ac8a to 399a5f63), the command
+      line's Enter after slk changed the thread posted the command, and
+      the page held only afterwards: fad6ac8a stopped judging an act in
+      its middle, and the middle was where the old code held such a key
+      (the focus events of the layer closing, before its listener
+      posted). `hold-gate-layer-acts.mjs` reads what each layer is over
+      from the table itself and walks every layer, from its own start,
+      a channel message, the message box and the reply box, under each
+      change (the thread changes, it closes, the channel changes, a
+      view over the channel), by Enter and by a press on its first
+      item; a More menu whose origin the page could not place holds
+      over any change. A press the page holds at its down while a
+      layer is open leaves nothing behind: his keys stay in the layer,
+      the cursor where it was (the gate prevents the mousedown's focus
+      step), the banner names the part he pressed as it is now, and
+      ending the hold approves it. Before (fc05d122 to 324a3edf), that
+      press moved his keys to its column and left the cursor on the
+      body with the command line still open, where Esc, `j` and `:` did
+      nothing and only Tab got back into it. One rule holds for the
+      cursor and the layers: with a layer open, the cursor is inside the
+      top one at the end of every act of his and when a hold ends
+      (`cursorToTop`, `holdTarget`), where it last was in that layer,
+      else its field, else the layer itself. A layer slk opens and
+      closes of its own accord gives the cursor back where it was before
+      the layer opened: the Esc that ends a hold into the layer counts as
+      his last act there, and a layer opened while a hold has the cursor
+      on its banner takes where the cursor was before that hold
+      (`layers-given-back.mjs`). Before, the commands, the
+      workspaces and the presence menus kept the cursor on their opener
+      or the body, a held press over them left it on the body after the
+      hold's Esc, and a press in the reply box under a question left the
+      question open with the cursor in the box, where Esc only left the
+      box and the next one held as if what was under the question had
+      changed. Esc with a layer on top and the cursor outside it still
+      closes that layer (one rule by the layer stack, not each layer's
+      listener on its own element). Every walk checks the rule after
+      each key, press and hold end it sends (lib's `layerRule`, on in
+      `layers/setup.mjs`), and every reset checks that one Esc closes
+      the top layer, or the cell fails naming the open layers. An action on a message
+      never reaches slk naming a message the page does not show:
+      `slk.post` sends each type in `onAMessage` only when its `message`
+      is the id of a message the page shows in the conversation or
+      thread the action names (`shownMessage`), so an empty name, one of
+      spaces or a zero-width space, another conversation's or one it
+      does not show is refused before anything is sent,
+      and `static.mjs` reads that list from slk's own handlers (each row
+      of `pageActions` whose handler looks its message up), so a new one
+      cannot be left out. A press outside the layer on top (the key
+      line, its keys and the banner are not outside) has one outcome per
+      kind of layer, declared in `outsidePress` and done by one
+      pointerdown listener, whichever the button (left, middle, right)
+      and the pointer (a mouse, a pen, a touch): it closes the layer and
+      does nothing else (the
+      menus, the panels, the image viewer, the wait for a mark letter:
+      its pointerdown's default is prevented, so no mousedown moves the
+      cursor, its click, auxclick or contextmenu is swallowed (no tab from
+      a middle press on a link), and his keys and slk's
+      keyboard column stay as they were); or it closes the layer and
+      acts where it lands (every question, as any key but its own
+      answers it, and the command line and the list filter, fields he
+      clicks out of), closing it at the press's click, after what he
+      pressed has acted on what he saw (the click, a middle or right
+      press's auxclick, a touch's click, which comes in a task after its
+      pointerup; the list filter's matches and
+      the rows under a question move once it goes), with the cursor left
+      where his press put it (a click into the channel box under a
+      confirm question leaves it in the box, not on the confirm's
+      button); or it does nothing and the layer keeps the cursor
+      (an app's form, which only slk closes). The layer staying while
+      the cursor leaves is no outcome. The key line is no outside: a
+      press there closes no layer and takes no cursor, and a click on a
+      hint is its key. A layer that draws nothing but its key line (the
+      wait for a mark letter) says so (`drawsNothing`, the one kind
+      today): its cursor stays where it was when it opened and its key
+      line shows its prompt, through a hold too; `placeIn` and the
+      checks' layer rule pass over a layer with no element only when it
+      says so, and `static.mjs` fails a layer with neither. `static.mjs`
+      checks the table names every kind once, and `layers-outside.mjs`
+      presses each kind of target outside every layer (a channel
+      message, a link, the thread's title, both boxes, the key line and
+      its Esc hint, the channel list) with the left button and, taking
+      turns, the middle, the right, a pen and a touch, checks a press
+      that acts against the same press with no layer open, and sizes the
+      window to 760 and back, with and without slk moving the channel
+      first. A width that closes the layer (a question about a channel
+      message, which the page at 760 no longer shows, or one about a
+      thread message that no longer fits on screen at the new size) holds,
+      at the latest at his next key, with "The page's size changed and
+      closed the question.", and once the hold ends his keys are in the
+      part the banner names; before, the banner said only that the size
+      changed, or, for the question about a thread message, that slk
+      moved on its own. A question keeps the window's size at its last
+      check that passed; when its check ends it at another size, the
+      width closed it (`ask.js` calls `slk.windowMoved`), as when the
+      column it was in no longer shows. A layer his keys were in that
+      the width closes while a hold stands (slk moved the channel first)
+      is named when he ends that hold: the page holds again with the
+      same sentence, his keys in the part it names
+      (`layers-resize-held.mjs`, both orders, four kinds of question).
+      Only the layer his keys were in when the hold began counts
+      (`heldLayer`): a question the size closed before the hold began is
+      that hold's own business, its banner says so, and one Esc ends it
+      (order C: 1440x250 closes the question, his key holds, the width
+      goes to 760 and back; before, ending it started a second hold with
+      the same banner, 2 of 2).
+      Each cell starts with no message selected, so a press that selects
+      one is seen to select it.
+      Each press is aimed at least 12 px clear of the layer's box: Chrome
+      moves a touch nearer than that onto a control (touch adjustment),
+      and a touch 4 px left of the all keys panel landed in the panel.
+      Each target is pressed where its column's stream shows it, and a
+      channel message is not the first one, whose selection also asks
+      slk for older messages: a layer opened on a message selects it and
+      scrolls the stream, and the first message's point then lay under
+      the channel's header. `layers-outside-rests.mjs` presses outside
+      the More menu, the remove-preview question and the delete question
+      on seven targets, with nothing changed, released after 0 to 700 ms
+      or with his y or j during the press, once the page painted what he
+      sees: it never holds, does what its outsidePress row says every
+      time (a key during the press is dropped with "Finish the click
+      first."), and his next key holds nothing; pressed at once after
+      the layer opened, the same, or held with the true cause and the
+      layer keeping the cursor once the hold ends. A press that held does
+      nothing once the hold ends, and one
+      the page refuses ("The page moved. Click again.") closes no layer
+      and leaves the cursor in the top one. When slk changed what is
+      under the layer while it was open, a press outside that only
+      closes it needs no approval and never holds (his next act, from
+      where his keys come back to, is judged as any other); one that
+      closes it and acts is judged by the part it lands in: when that
+      part changed since he approved it, the press holds naming the part
+      as it is now (never what was under the layer), the layer stays and
+      nothing is sent, and once the hold ends the same press closes the
+      layer and acts. Ending a hold with his keys in a layer approves the
+      parts the layer acts on (the command line: every part), so no
+      second hold comes for a change he has seen; "What was under the …
+      changed" is only for an act inside a layer that sends. The end of a
+      hold approves exactly what its banner named: ending it lands his
+      keys under the layer (`landUnder`) only when they come back to the
+      column he approved, so when slk closed the thread under the marks
+      list or the command line, closing the layer holds again and names
+      the channel his keys are now in. Before (032fddb3 to 6972deff),
+      ending the hold put his keys in the channel, which no banner named,
+      and his next press, send or reaction went there. When the workspace
+      of his place changes under a layer, the banner names the workspace
+      with the channel (`okTeam` in `nameOfPart`); before, "The channel
+      under it is now #launches." named none, and after the hold `j`
+      selected in the other workspace. When his outside press closes a
+      layer, his keys go where that press put them, never back to the
+      opener (`giveFocusBack`, `outsideOf`); before (fad6ac8a to
+      6972deff), the layer gave the focus back to its opener while the
+      press's act was open, the selection followed it, and his next
+      Enter acted on the message he had pressed away from. A layer whose
+      letters slk drew on other rows (a workspace renamed under the
+      workspace menu) holds his next key with "slk changed the
+      workspaces menu your keys are in."; before, the cause read "The
+      page's size changed." though the window had not changed. Before, a
+      middle press outside a menu opened the link's tab, a touch outside
+      it acted under it, and a middle, right or touch press outside a
+      question left it open. Before that, only a
+      menu's outside press swallowed its click, and its release still
+      landed: the emoji picker closed by a press on the thread's text put
+      slk's keyboard in the thread, and the mark wait let its click
+      select the message under it. `hold-walk-layers.mjs` closes every
+      layer by a press on each kind of place outside it. A cursor in a layer
+      names nothing, the layer keeps `keysIn`; his act that opens or
+      closes a cover names the channel column, where covers draw
+      (`slk.cover`, the commands menu's Bookmarks too); an act that
+      closes a layer lands where the cursor comes back to, by the same
+      rules. slk's keyboard follows the cursor his act put in a field or
+      on a control of a column, at the act's end event or as Tab moves
+      it (`followCursor`, addendum 3 M8): a click into the reply box, i,
+      Tab into a box, a drop into a box and a layer that gives the
+      cursor back to a box all leave the box and slk's keyboard column
+      in agreement, so his Esc then leaves his keys in the box's column
+      and the column a banner names is the one his next key goes to.
+      Before, a click into the reply box with a channel message selected
+      left slk's keyboard on the channel, and Esc took his keys there.
+      The other way holds too: his act that moves the keys to a column
+      (`h` to the list, a key or press that picks a message) lets go of
+      a cursor left on a control of another column (`letGoOutside`), and
+      his press on a column's control that opens a layer (the list's
+      Jump to…) lands his keys in that column under the layer
+      (`declaredBy`). Before, from fc05d122, `h` with the cursor on a
+      search bar's button put the keys in the list and the act's end
+      took them back to the search bar (`searchhere.mjs`), and from
+      fad6ac8a Jump opened from the list held "What was under the jump
+      box changed" when it closed (`jump.mjs`).
+      This is slk's own way: its compose box belongs to the pane that
+      has the focus. A cursor put in a box by what is no act of his
+      (slk's apply, a redraw) moves nothing; the next key is judged as
+      before, and the Esc that ends the hold it meets is no act that
+      acts (a held act only ends the hold), so slk's keyboard stays where
+      it was until his next act. A press follows at its click, after
+      what it pressed acted: his press on the key line's Esc from the
+      reply box leaves the box first, then lands. A key while his button
+      is down (not a modifier, not a repeat), in a press that began
+      with no layer open, ends the press's landing,
+      as its release would (`keyEndsPress`): where its mousedown left
+      the cursor (the other box), or the message the click would select
+      (by the click's own rule, `slk.pressSelects` in select.js, which
+      both call), or else the column it pressed in (a title, empty
+      ground), is judged then, and the key is his next act there; the
+      release lands nothing more. His x while pressing on a channel
+      message's text from the reply box acts on that message, as a
+      click there and then x would; a letter while pressing on the other
+      box goes into that box. In a press that began with a layer open
+      (`overLayer`, the gate) the key is dropped instead, with its keyup,
+      and the toast says "Finish the click first.": the press lands
+      exactly as its release does, by the layer's `outsidePress` row
+      outside it and by the layer inside it, and the key answers no
+      question, acts nowhere and holds nothing. On 53e4758a, y while
+      pressing outside a question answered yes and the click acted as well, the
+      same y outside More, React or the commands held with "slk moved on
+      its own", and on a box under a question it did nothing.
+      Before, the key was judged against the
+      place before the press and held with "slk moved on its own"
+      though slk sent nothing (fad6ac8a to 940ca779), on dea17520 it
+      acted in the column he left, and on fc05d122 it landed the column
+      but not the message, so the key acted on the column's old
+      selection: with the channel's selection on his own message with a
+      link preview, a press on another message's text with x asked
+      "Remove preview?" for the selected one, Enter opened its thread
+      and D asked to delete it. `hold-gate-press-key.mjs` presses each
+      key that acts on a message with the other column's selection where
+      the start leaves it, on another message, and on none. A
+      press whose mousedown the page prevents (a button, empty ground
+      outside the columns) moved nothing: the key is its own act where
+      his keys are, and the press goes on, its click running at the
+      release (a hold since stops it). A press lasts from its
+      pointerdown to its end (`pressDown`): the click, auxclick or
+      contextmenu after its pointerup; with none of those, its own end
+      a moment after the pointerup: in the next task for a mouse or a
+      pen, whose click comes in the pointerup's own task, and at the
+      act's backstop (100 ms) for a touch, whose click comes in an input
+      event of its own, 1 to 4 tasks after the touchend in Chrome (under
+      1 ms headless), so a task count cannot wait for it. Presses with no
+      click: a drag from a message onto the delete question's Yes (the
+      question is gone before the click would come), a press whose
+      message slk removes while the button is down, two fingers at once.
+      A move of his mouse or pen with no button down while the press is
+      on ends it as the window's blur does: its release came over a
+      frame or outside the window. The page has no frame of its own
+      today; the rule is for one a later change adds, and
+      `press-ends.mjs` puts one in to try it. A pointercancel (a touch
+      that turns into a scroll) ends it the same way, and with it the
+      act and a key dropped in it: before, under the More menu and the
+      delete question, his next key long after a scrolling touch was
+      dropped with "Finish the click first.". One press at a time: another pointer's pointerdown during it
+      (a second finger, a touch while the mouse is down) ends it, and is
+      swallowed with every event of its own to its click, with "Finish
+      the click first."; the same pointer's pointerdown with no pointerup
+      between (one the page never got) ends it and starts a new one. A
+      press that ends that way, by a move with no button down, a
+      pointercancel, the blur or the page hidden, lands
+      where its down left the cursor, judged then and inside its act: a
+      layer it would have closed at its click stays, and with a layer
+      open the cursor is in the top one; its release and its click, if
+      they come, land nothing. What a press's focus or blur would redraw
+      (a box taking its focused shape) waits for its end
+      (`slk.afterPress`), so nothing he pressed moves under the pointer
+      before its click: a right press on a box was refused ("The page
+      moved. Click again."), the box having grown under it at its focus,
+      under every layer kind and with none (`layers-outside.mjs` presses
+      both boxes and the key line every way under every kind).
+      A drag's click goes to what holds both ends, which
+      is no control here, so it acts on nothing and says nothing. Before
+      (on 935e6202 with D, R1, S and E), under the More menu, the delete
+      question and the command line, a touch while the mouse was held,
+      or a press on the key line after a pointerup the page never got,
+      held with "slk moved on its own.", and so did two touches at once
+      under the More menu; a second finger reached the page's listeners
+      under each layer and with none; and a window blur during a press
+      left the delete question open with the cursor on the body
+      (`layers-press-pointers.mjs`, `press-under-blur.mjs`). A tap's
+      click belongs to the press whose pointerup it follows (the same
+      pointer, no pointerdown between), however late it comes, and does
+      what it does when it comes at once: no clock decides what it
+      means. The backstop (`backstopPress`) judges the press's end where his
+      keys are and closes its act: what slk does after it is slk's own,
+      and a two-finger tap, which gets no click, ends there. The press's
+      click, coming after it, opens the same act again
+      (`pressClickAgain`: its pointer's click, or a touch's mousedown and
+      mouseup before it, with no other act, no pointerdown and no hold
+      since), so it runs the same code with the same state as a click
+      at once: refused, swallowed (`swallowClick` keeps the press's
+      pointerId), closing the layer the press closes at its click, or
+      acting; its end is judged again there. Nothing is handed from the
+      backstop to the click (`static.mjs` pins `backstopPress`'s body).
+      The act is admitted again at the click where his keys are then: a
+      move of slk's after the backstop (the channel moved, the thread
+      closed) holds with its cause, and the click sends nothing; any
+      other change leaves the click doing what it does with no change.
+      A key between the touchend and the late click is an act of its
+      own, and the click after it is one too. The touch's own mouse
+      events (its mouseover and mousemove, before its click) do not stop
+      the act from taking its click again; his real mouse moving after
+      the pointerdown does, and the click is then an act of its own. Rejected: handing each
+      piece the click needs to it (the layer it closes, the refusal), one
+      at a time; the third such piece was found by the check below. Also
+      rejected: reopening the act without admitting it again (a move of
+      slk's after the backstop then went unheld, and the click acted where
+      his keys no longer were).
+      Before, on 9ba668fa, a tap outside the More menu whose click came
+      more than 100 ms after the finger lifted (a busy page) closed the
+      menu and then held with "slk moved on its own."; under the delete
+      question a tap on a link whose click came 150 or 400 ms late opened
+      the link and left the question open; and under the remove-preview
+      and join questions a refused tap on a link ("The page moved. Click
+      again.") opened the link when its click came late
+      (`press-late-click.mjs`: under no layer and every layer kind, a tap
+      on a message, on a link and on a link whose address changes under
+      the finger, with its click at once, 150 and 400 ms late and under a
+      40 times slower CPU, each compared with the click at once; a key
+      right after the touchend; a second tap after it; and slk's change
+      (a channel move, the thread closed, the tapped message removed, a
+      thread message removed, the answer to his star) right after the
+      backstop, before the late click; and his mouse moving or not
+      between the pointerdown and the late click). Only his own
+      events end a press: the pointercancel, window blur and page hidden
+      listeners ask `trusted(e)` first, as the gate does, so a script's
+      blur or visibilitychange changes nothing (`static.mjs` lists every
+      listener that ends a press). `press-gone.mjs` ends a press each way
+      (another tab in front, a pointercancel, a move with no button down,
+      another pointer's pointerdown) on each kind of target under no layer
+      and each layer kind, with and without a key while the button is
+      down. The checks blur his window one way (`windowAway` in
+      `tools/pagetest/lib.mjs`): a second tab is activated and then the
+      page's again, which blurs the window with the cursor where it was,
+      and the helper fails unless the page heard a trusted blur before
+      the hide. Rejected: a frame of the check's that takes the focus
+      blurs the window but moves the document's focus too, and with no
+      press at all his next key then held with "slk moved on its own."
+      (6 of 6 runs); a new tab brought to the front sometimes hides the
+      page with no blur; a new window or a popup blurs nothing in headless
+      Chrome. Every way a press ends goes through one end (`endPress`):
+      its click or release, its backstop, gone (`pressGone`), and his key
+      while the button is down (`keyEndsPress`); `static.mjs` fails on an
+      end written elsewhere. A press that ends with no click (gone, or a
+      key) leaves his keys where its down put the cursor: a layer it would
+      have closed at its click stays and the cursor goes inside the top
+      one; with no layer open, a link, a button, a reaction or a box of
+      the ground the cursor is on takes his keys to its column
+      (`followCursor`, which `keyEndsPress` already called). Before, on
+      1acf92a9, with the list filter open a press on a link or in the
+      reply box that ended with no click held with "What was under the
+      list filter changed while it was open.": the filter closed at the
+      pointerdown and gave his keys back to slk's keyboard column, then
+      the mousedown put the cursor on the link or in the box, and
+      `pressGone` ended the press where the filter had declared. A press
+      on a message's text leaves the cursor on the body, so it did not
+      hold. A press a key let go on (a button's, whose down moves no
+      cursor) is ended by `pressGone` too: before, after his key and
+      another tab in front, its release still sent the reaction or the
+      button's press (`press-gone.mjs`: under no layer and every layer
+      kind, a press on a message, a link, a reaction, a Block Kit button,
+      the thread's title, the reply box, the key line and the list's empty
+      space, ended each way, with and without a key). A
+      modifier alone (Cmd, Shift,
+      Ctrl, Alt, Caps Lock, Fn, AltGr, and every other modifier key of
+      the UI Events list: Num Lock, Scroll Lock, Fn Lock, Hyper, Super,
+      Symbol, Symbol Lock and OS) is no act, in a press or not: its
+      keydown and keyup start none and end none, and the key it
+      modifies is the act. The gate stops them before any listener
+      (`modifierAlone`, the one test of it), so no layer or field keeps
+      a list of modifier names of its own; before, those lists lacked Fn
+      and AltGr (one also Caps Lock, the Block Kit buttons all but
+      Shift), and a lone Fn or AltGr closed 13 layers and took the
+      cursor off a message's buttons. Before, Cmd going down during a press was a
+      key act of its own that ended the press with no landing, so the
+      press into the other box then held with "slk moved on its own",
+      and a press on the thread's text did not land. A modifier held over
+      the whole press (a Cmd+click, a Shift+click) or let go after its
+      release lands the press as a plain one does, and a click on a link
+      is left to the browser alike. On a Mac the browser takes a click
+      with Ctrl down at its release as the secondary click (the context
+      menu's, as in Slack's app), so that one is no press to compare:
+      it sends nothing and holds nothing. The page tests' reader key, which ran a script inside an act of
+      his, was a Shift alone; it is Cmd+F24 now (`BLANK`, lib.mjs). A
+      key he held since before the press repeats while the button is
+      down: a repeat ends nothing and cuts nothing, and the press lands
+      at its release. Before, the first repeat ended the press with no
+      landing, and a click into the other box left slk's keyboard in
+      the column he left. A move of the pointer
+      puts the cursor nowhere and moves nothing), each request's in `landings` for W2 (every type the page
+      can send has one, `static.mjs`: a ground part; `channel|thread` where
+      slk picks, as Slack does, for a next unread, a jump, a mark, an
+      Inbox row, a link, another workspace, or his own command (a slash
+      command, the command line, the commands menu, a message shortcut),
+      from a box or a layer; `here`, the column he sent it from;
+      `returns`; `opens a layer`; or `stays`, for a request that
+      moves no keys), the terminal's ground after a W3 key (under any
+      layer his keys are in, where the cursor goes back to when the
+      layer closes, a box too, as that ground is now: before, with his
+      keys in the reply box, a terminal key that changed the thread and
+      opened a form in one commit landed nothing there, and his Esc
+      closing that form held, saying what was under the form changed
+      while it was open; an element inside a closed layer is no ground
+      either, `groundBack`: the emoji picker's search field stays on
+      the page once the picker closes, and when a form opened next
+      over it, ending the hold that named the thread under the form
+      took that field for the place, and closing the form held a
+      second time, "What was under the form changed while it was
+      open"), and a banner
+      that named a ground part (W4). W2 also takes the requests whose
+      answer the page itself lands his keys on (`slk.pageLands`: a pin
+      opened, a search match and its next, a saved edit closing its
+      box, his deleted message going) when slk's place does not move,
+      though slk does not mark them as moving: his search in the
+      conversation closes its view and selects the match, and W6, which
+      never writes `keysIn`, would hold his next key. W5 and W6 never
+      write it. In a column, what his next key acts on is the selected
+      message or the list's stop whatever
+      control has the cursor, so a button whose menu gives the cursor
+      back to none (the header's ⋯, the status button) leaves his keys
+      on what they were on. A choke point's declaration that names a
+      ground part lands at once, so an act that selects a message and
+      opens a question on it leaves his keys on that message under the
+      question; and the page does not judge the moment the cursor passes
+      from one element to another (a blur with somewhere to go). When
+      his window's width hides the column his keys are in, the column
+      that shows takes them, under any layer, and when he had approved
+      its target that is where he put them (`slk.windowMoved`, W7). A layer
+      that takes his next key is the focus even while a ground field has
+      the cursor (a form slk opens takes any key; its line now says so).
+      A part that closed is named in the banner's last line ("The thread
+      closed too."), once: a part under his layer that closed has its own
+      line ("The thread under it closed.") and is not named again. A reload keeps `keysIn` and puts his keys back in
+      that part when it still shows the same target; when the target
+      changed the page holds once, which is accepted.
+      *The banner.* While held, everything but the key line and the
+      banner is inert and the cursor is on the banner, so typing, a
+      paste, a composition or a drop has nowhere to go. The banner is
+      its own element (`#held`) over the bottom of the column his keys
+      are in (the thread's or the conversation's; for a layer or the
+      list, the first reading column that shows), the whole width of
+      that column so nothing of its box shows beside it, above every
+      layer, and takes no room from the reading area, so nothing moves
+      under the pointer; it wraps, with the name's wrapped lines under
+      the name, not the triangle, and has no short form and no title. `render` makes its text, a pure function of the
+      place it compares with (the place he chose; the kept place after a
+      reload; where his keys were before his key in slk's terminal; none
+      on a page that has just opened), the place now with its names, why
+      the keys are held, and what he approved. First "Keys held" with a
+      pause shape at an amber edge, and the cause, one sentence from a
+      fixed table and never one that is false ("slk moved on its own.",
+      "You moved slk in the terminal.", "The app changed this form.",
+      "The page loaded again.", "The page loaded again, and slk had
+      restarted.", "slk restarted.", "The page's size changed.", "The
+      page's size changed and closed the question.", "Your
+      scroll closed what was open for a message.", "The message your
+      keys were on is gone.", "slk moved while the page was opening.",
+      "The page has just opened.", "Your earlier request finished after
+      you stopped waiting.", slk's reason for refusing his request, "The
+      page had not shown slk's answer to your request yet.", or "More
+      than one thing moved slk."). Then the headline ("Your keys
+      are now in a different thread:", "a new form:", "Your keys are
+      still in the form, which the app changed:", "Your keys are now in
+      the channel:", "Your keys are where they were:" when the part's
+      target and the focus are the base's, "Your keys are in:" with no
+      base, or that the part they were in is closed); the part by its
+      real name in bold, beside a blue triangle (a conversation by its
+      #name or every one of its people; a view, Drafts or a search by
+      its name, a search's by its query and scope too; a thread by its
+      conversation, its first message's author and time and its first
+      words; a layer by its kind, its title and what it is about; each
+      with more, from the record of names below, when another place
+      reads the same; one slk has not named yet by its id), its quoted
+      words untrusted, stripped of newlines and direction controls,
+      cut at a word's end to 40 characters at most, never bold; where in it the keys are (in the reply box, on a
+      message, on a row, in a field, a row in a message with that
+      message when another reads like it); and, when other parts are still
+      unapproved, one line naming them and saying the page stops again
+      when his keys go there. The key line shows only `Esc` Go on. The
+      banner is drawn again at any frame where its text would change (a
+      name that came later, a layer that closed by itself, a move during
+      the hold), and the 400 ms start again. *Two places never read
+      the same.* The page keeps a record of names (`nameRecord` in
+      page.js): one per page, in sessionStorage (`slk.names`) so a
+      reload keeps it, and in memory, so a page whose sessionStorage
+      throws keeps it for as long as it stays open. It holds
+      conversations, threads, views and forms, each with the parts its
+      name is built from (title, workspace, id; a thread's conversation,
+      author, time stamp and words; a form's app, title and open time),
+      and the one target each name line it has shown stands for. A place
+      goes in when a banner names it, when he approves it, and when it
+      is met as a rival. A name is a function of the place's parts and
+      the record, and nothing else: it takes the rungs of its ladder,
+      readable first and an id last, only as far as it must to read
+      unlike its rivals, the record's places of its kind and, for a
+      conversation, the channel-list rows that read the same; for a
+      thread, every thread root loaded on the page (the channel column,
+      Threads, Activity, the inbox). A thread's rungs: its workspace
+      when a rival is in another one, then the day, the date, the time
+      with seconds, more of its words up to about 120 characters, then
+      the seconds with the Slack time stamp's fraction, which no two
+      messages of a conversation share. A conversation's: its workspace,
+      then its id in brackets ("Ana Ruiz (D04QX7K2LM)"); the person's
+      handle would read better, but the page has no handle until
+      gui.Channel carries one. A view's and a search's: the workspace
+      (a search is keyed by its query and scope, so another search is
+      another place). A form's: the time it opened, with seconds, then
+      its view id. A name can change when a rival enters the record;
+      two places never share one. A form is one place by its view, the
+      same form when the app draws it again. The backstop: `nameOfPart`,
+      the one function that finishes a part's name line, climbs again
+      when the line is already the record's for another place, and so
+      when the pair of it and the focus line is another focus's (what
+      the focus names: a field by its id, not the words its layer
+      shows, and nothing of the column under a layer, which no line
+      draws; a message the focus names then takes every rung of its
+      time); static.mjs fails if a name reaches the banner any other
+      way, or the focus line is keyed without its part's name line. From
+      1e6b9cc5 to this change the focus key of a form's own focus held
+      the column under it, so the same form over the thread after a
+      reload climbed to "(opened 1:03:13 PM)" against itself over the
+      channel before; the gate's one cell that saw it
+      (`a form field|another conversation|reload same slk`) sat past the
+      900 s `hold-gate.mjs` never finished in. Conversations stay in
+      the record until the page closes; threads and forms are capped at
+      500, the least recently used going first, but never one he
+      approved or one the banner compares with. Limits: the record is
+      one page's at one address. slk serves its page under a new token
+      at each start, on a free port unless `SLK_THREAD_PAGE_ADDR` fixes
+      it (as in docker), so a restarted slk's page starts a new record;
+      a reload of the same address keeps it. A thread root met only as a
+      row (Threads, Activity, the inbox) has no clock, so it is taken to
+      tie at a time rung unless its time stamp tells the two apart in
+      every time zone (the minute, a day or more apart, the seconds, the
+      fraction). No position ("the 2nd of
+      3"): it changes as messages load. `hold-gate-names.mjs` generates
+      sittings of A, then M, then B (and A again), M made by slk, by his
+      click, by his key and by his key in slk's terminal and A reached
+      by his own act: threads at each rung and in two workspaces, direct
+      messages with people of one display name (one of them only in the
+      channel list), groups, Drafts in two workspaces, searches, a file,
+      forms of one title (two opened in one second, and one over B),
+      a conversation he opened himself that then left the channel list,
+      a thread root shown only as a row of Threads, a message in the
+      channel column that reads as the root of the thread slk opens
+      (never entered), ids shaped like
+      Slack's, a reload in the middle, a sitting whose sessionStorage
+      throws, one with the cap at 3 and one with the cap at 2 over three
+      forms drawn in one hold, and asserts over the whole sitting that no
+      name line stands for two targets or reads as the plain name of
+      another place he was put in, the channel list or a row shows, and
+      that no thread's name line reads as the plain name of another
+      message the page shows (any column, a Threads, Activity or Inbox
+      row). The
+      gate's own look-alike cells (five thread twins, one per ladder
+      step; two direct messages with people of one name; two groups
+      with the same first three people; Drafts in another workspace;
+      another form of one title; a file link in a message that reads
+      like another) assert the same per cell. Esc is refused when the
+      text painted is not the text now, and when the keydown is a
+      repeat. The hold ends only with an Esc at least 400 ms after the
+      banner painted, or a press on Go on, while the counter and the
+      place it named still hold; while slk keeps moving it cannot end,
+      which is accepted. Rejected at gate 7: notes built from what moved
+      (`whatMoved`, `groundMoved`, with a short form for a narrow line);
+      in three rounds the page checker found a note that left out
+      something that moved, so the banner names only the part the next
+      key acts on, and every other part waits for its own stop.
+      `hold-gate.mjs`, `hold-gate-pairs.mjs`, `hold-gate-random.mjs`,
+      `hold-gate-random-2.mjs`, `hold-gate-terminal.mjs`,
+      `hold-gate-terminal-pairs.mjs`, `hold-gate-under.mjs` and
+      `hold-gate-width.mjs` (on `holdwalk/gate.mjs`) ask the gate's question with the check's own
+      record as the oracle: his keys in seven places (the reply box,
+      the message box, a message in each column, a form's field, his
+      emoji picker, a Drafts row) crossed with slk's moves (another
+      thread, one that reads alike, one in another conversation, one
+      whose first message has no text, the thread closed, another
+      conversation, workspace, direct message or group, Drafts opened or
+      closed, a form opened, drawn again or closed, his message gone),
+      alone, with slk's counter pinned, two and three in one commit or
+      one after another in each order, away and back, after a reload
+      under the same slk and under a new one, and 200 seeded random
+      pairs; the thread closing under a form with every other move; the
+      moves made by his key in slk's terminal, with its time proof,
+      alone, with a key of his in its quiet, from a key before his last
+      act, and in pairs with moves by no one, the hold ended between and
+      not; a name that changes with no commit while a banner stands,
+      which the banner must read at the end of its quiet and at his Esc;
+      and the part under a layer of his (every kind in the page's table,
+      `layerKinds`, opened as `layers/setup.mjs` opens it; a kind with
+      no opener fails, and `hold-walk-layers.mjs` fails on a kind that
+      is neither a layer's row nor a field's) changing or closing while
+      it is open, then the layer closing by his Esc or by slk, where the
+      banner after his Esc must say what was under it changed and name
+      the thread that closed, and one after slk's close that slk moved;
+      the form and the More menu again with text that comes with no key
+      as the first input after the close (a hold stands then, or no
+      field has the cursor: it holds and nothing is sent); an app's form
+      slk opens over his reply box or message box, where the close gives
+      the cursor back to his box: a move under it that left his own part
+      as it was holds nothing, his text goes into his box, and the part
+      the move changed holds when his keys go there, naming it;
+      and his window going to 760 from a channel message or the message
+      box, under a layer he opened there (All keys, the jump box, a form,
+      the emoji picker, the More menu) or none, alone or with slk
+      changing the thread or the conversation before or after: under a
+      layer that stays open nothing holds, a layer the width closes, no
+      layer, or a box the width hid holds once for the page's size, and
+      with slk's change a hold gives slk's cause; after the hold for the
+      size, his i or his Enter, then text that comes with no key (an IME
+      or dictation, which the page lets in when nothing but where his
+      cursor is in a part he approved moved since he chose, and only in
+      the part and target he last put his keys in, with no layer of his
+      closed over a ground that changed: `admitsText`; no state the stub
+      reaches puts the cursor in a field with the last two failing and
+      no hold standing, so `static.mjs` pins them; and a text input
+      event, never a file picked, starts an act of its own), then Enter,
+      holds nothing and writes only to the thread his keys are in; and
+      the width closing his emoji picker or More menu, or hiding his
+      box, then text with no key first: it holds for the size and
+      nothing is sent. Text the gate refuses is not kept: the reply box
+      stays empty and slk gets no draft of it (a real IME's composition
+      text, which the browser does not let the page cancel, is not
+      checked). `hold-walk-openers.mjs` presses every key of the page
+      from a message in each column and from the channel list, its Ctrl
+      keys and Tab and Shift+Tab from each box, and clicks every button
+      that opens a layer from each box: where a layer opened, the
+      ground he last put his keys in (`slk.keysIn()`, read only) is as
+      it was, or the ground place of the control he pressed when its
+      menu left the cursor on it; with none, it moved only to where his keys are when the
+      act is over; his keys off the ground are in a layer; his own Tab
+      inside his part holds nothing; and a banner puts a control in the
+      part it is in. `hold-walk-middle-{1440,760,zoomed}.mjs`
+      (`holdwalk/middle.mjs`) start from his box with slk's keyboard in
+      the other column (the reply box with the channel's, the message
+      box with the thread's) and from the two agreed starts, at 1440, at
+      760 and zoomed, and act every key a box takes (each Ctrl+letter,
+      Tab, Shift+Tab, Esc, Enter, the arrows), typed text, a drop, and
+      a click on every control and patch of ground the start shows,
+      each press quick, held 150 ms and held 400 ms, with slk refusing
+      every request: after each act `keysIn` is as it was or the ground
+      place his keys are in, a mixed start ends as its agreed start
+      does or holds, no hold stands and no "The page moved" shows; then
+      slk closes the thread or covers the channel with Drafts, he ends
+      each hold and writes, a hold names slk's move or a layer's ground
+      that changed; right after the act the box with the cursor, or
+      slk's keyboard column with the cursor on the body, is where the
+      walk's own model says he put his keys (the box he started in, the
+      column of what he clicked, or the keyboard's column after his key
+      let go of the box), and his write after slk's change goes there,
+      or, when the change took that column away, only where a hold he
+      ended named (the channel on a banner line of its own, as the
+      thread's name holds the channel's too); his keys are never in a
+      column the page hides; and when his cursor is in a ground box at
+      an act's end, slk's keyboard column is that box's column (the
+      openers walk and every table walk check it too). His click into
+      the box now agrees the two, so each mixed start's setup by his
+      click is checked to end agreed, and the walk forces the mixed
+      start by a focus that is no act of his and ends the hold that
+      follows. `static.mjs` pins the starts and the
+      sizes. `hold-walk-middle-cells.mjs` holds the cases between an
+      act's two ends: slk's commit between his button going down and
+      its click, inside a composition, after his key and before its end
+      task (the page kept busy 400 ms), a drop into a part that changed,
+      a press released off its control (nothing happens at all), two
+      keys in one frame, Esc in a box then text with no key from each
+      start, a click on a thread message's text from the reply box
+      with slk's keyboard on the channel, which selects that message,
+      slk's data while his button is down on a thread message's text or
+      the thread's title from the reply box with slk's keyboard on the
+      channel (the thread drawn again holds nothing and his write goes
+      to the thread; another thread put there holds naming it, and his
+      write goes to it), a press on a column's title or empty ground
+      from the other column's box (his write goes to the column he
+      pressed in), a press on the list's empty ground (the box keeps
+      the cursor), and at 760, after a channel message is selected,
+      slk's keyboard in the thread and a press on the thread's title or
+      empty ground and his Esc keeping it there, and the acts that end
+      in a box: a click into either box with the other column's message
+      selected (slk's keyboard goes to the box's column, and Esc leaves
+      his keys there), a drop into the reply box, and Ctrl+S's menu
+      opened from the reply box and closed by Esc; and, in each column,
+      slk changing it while his keys are in the other column's box: his
+      first press on a message's author there holds, naming the column,
+      and asks for no profile, and after he ends it the next opens the
+      card and its Esc holds nothing; i while his button is down on a
+      channel message's text; and a form slk opens over each box with
+      nothing else changed, closed by his Esc with no hold and the
+      cursor back in the box. `hold-gate-press-key.mjs` presses down on
+      the other column (its box, a message's text, its title) from each
+      box, presses j, i, a letter or Enter with text in his box, and
+      lets go (24 cells: no hold, nothing he typed sent, his keys in the
+      column he pressed in, the key acting there, the release landing
+      nothing more), and presses down on a button of the other column
+      and types a letter (it goes into his box, and the button's click
+      runs at the release). `hold-gate-unapproved.mjs` makes
+      that sitting at 1440 from each box, and presses once each kind of
+      control of the changed column (each button and link by its
+      words, a time, a select, an author, a message's text, the title
+      and the box, and what each message's bar shows under the
+      pointer), and every item of each layer a press there opens,
+      opened before slk's change: no request leaves the page before a
+      hold that names the changed part with a true cause. At 760 one
+      column shows, so neither start has the other column on screen;
+      the walk lists them. It presses no link to find layers: a link
+      opens nothing over the page, and one the browser opens in a tab
+      of its own hides the page. The cells that need the mixed
+      state make it by a focus that is no act of his.
+      `hold-walk-letgo.mjs` presses a terminal key that covers or closes
+      the box his cursor is in more than a second after he typed
+      (Drafts or Threads over the channel, the thread closed), then
+      text with no key, x and Enter: nothing holds and nothing is sent.
+      Then he goes on as he would: he ends each hold, writes where his
+      keys are, by key and by click, each write slk's table of page
+      actions has there (reply, send, react, edit, delete, a Block Kit
+      button, Mark unread and Copy text from the More menu, a form's
+      submit, a Drafts row's delete), closes the form, goes to the other
+      column and writes there. `stepTable` holds the walk's writes, and
+      the table's other writes on a message, a box or a conversation
+      with the reason each is left out, to `pageActions`; `stepsDone`
+      fails when one was not done by key and by click in each column it
+      fits. Every write must name what the record says he approved for
+      its part, and his one-key write (U) right after Esc must act on
+      the message the banner said his next key acts on, and on none
+      where it named none (after a reload or his message gone no message is
+      selected, and U and E do nothing); each banner must name his keys' part as slk shows it, by
+      the name the record gives it, with the headline the record's own
+      comparison gives, list the other unapproved parts and no more,
+      show whole, and read unlike any other place's; Esc must leave his
+      keys in the part it named; a repeated Esc and an Esc at a stale
+      banner end nothing. `HOLD_GATE=quick` walks a slice.
+      `hold-notes.mjs` walks every way into a hold (refused, failed, no
+      202, no answer, not said, Esc on "Opening…", an app form's box,
+      the terminal, a snapshot, a reload) with every kind of move and
+      fails on a banner that does not name where the keys are or gives
+      the wrong cause.
+      The text stays in
+      its box for its old target, as a draft. The terminal is less
+      careful: `openThreadPanel` keeps the old thread's text as its
+      draft (`SetDraftContext`) and stays in Insert mode, so the next
+      keys type into the new thread's box; the page holds them instead.
+      *His own request.* slk marks the action types that move the keys
+      in `<meta name="moves">`, beside `postedAlone`; a send or a reply
+      whose text is a slash command is a mover too (`slk.movesPlace`,
+      the test of slk's `parseSlashCommand`, checked against the wire
+      fixture's cases by `wire.mjs`). An act that sends a mover leaves
+      `chosen` waiting for it: every input until slk answers does
+      nothing, and the key line says a quiet "Opening…" ("Sending…" for
+      a form's Submit and a slash command); Esc stops waiting, which is
+      an act (W5); a move nobody asked for while he waited holds at that
+      Esc. Refused or failed, or answered with no 202, or let go of
+      before the page saw how it ended: in place (slk's counter his
+      choice's, the keys where he chose) nothing holds, its sender says
+      slk's reason (the key line says one slk let go of), and his next
+      key acts. Where the keys can no longer act where he was, the hold
+      starts, its banner giving slk's reason as its cause,
+      unless that apply opened a question on the request's own token
+      (the join question, `slk.askedOn`), which is its answer. A form
+      slk opens after he stopped waiting does not open on the page (the
+      toast offers it), but it moved slk's place, so the keys hold until
+      he goes on.
+      Rejected: v2 wrote "the place now" in the writers and trusted a
+      `moved` flag; the page checker's seven probes (a stranger's move
+      approved by a terminal commit in the same fetch, a late terminal
+      commit, Esc on "Opening…", a stale note, a non-mover's commit that
+      moved the box, the first act of a new page, a slash command) each
+      sent a reply to a thread he never chose. A counter-only gate was
+      rejected too: the layout, a menu's letters and rows redrawn change
+      where a key acts without moving slk's counter.
+      The stub the checks run on (`tools/pagetest/lib.mjs`) is never
+      kinder than slk by default: it ignores a type with no row and an
+      id taken, then refuses an old counter (uploads too), reads its
+      exempt and quiet types from slk's table, moves its counter by
+      itself when its place parts change (`s.moved` for a move they do
+      not show: the app, an edit, a move set up for later), and settles
+      a mover in the commit of its move; slk's split order, the move
+      after the settle, is a named option (`splitSettle`), and the
+      move without the name throws. A check that stands in for a
+      feature's action gives it a row (`rows`). `wire.mjs`
+      holds its counter rule and its order to slk's, and counts the
+      table's anyCounter and quiet fields a second way, so the stub's
+      reader of the table misses no row.
+      `choice.mjs` checks each writer, each clause of the gate, the
+      probes and the paper attacks' sequences (the More menu's letters
+      approved by a terminal key, a key queued before the paint, a
+      narrowing during a hold, text put in without a key, slk
+      restarting, a terminal move before a reload, a first paint of an
+      empty store, one conversation id under two workspaces, a stale
+      request refused). `chosen-commits.mjs` checks commits pushed
+      together, which the page fetches together; `chosen-movers.mjs`
+      walks every non-mover type; `chosen.mjs` checks the wait, the
+      hold's ending (an Esc sooner than 400 ms after the banner painted
+      does nothing), the race of a key with an apply, and the plain
+      flows that must not hold: typing while messages arrive, his own
+      switch and then typing (it waits, then lands), a click into a box
+      and typing, layers opened and closed fast, a wheel scroll and a
+      click, a double click (Tab through a form is `apps.mjs`'s).
+      The walk (`hold-walk-box.mjs`, `-fields`, `-keys`, `-layers`, on
+      `holdwalk/table.mjs`) is a table: each way in (the channel box by
+      a click and by `i`, the thread box, an edit, the field of each
+      layer that has one, the pins' filter and the search field, the
+      channel list, a message in each column, the Inbox, an app's Home,
+      the Drafts view, each layer without a field) by the reader's last
+      act there (a typed character, an arrow, Home and End, Cmd+A, a
+      paste, a click in the field, none) by what slk changes (each view,
+      the conversation, the workspace, a thread at 1100 and at 760,
+      another thread in the thread column, the thread closing,
+      the window narrowing to 760, the message the place is about gone,
+      every part drawn again unchanged); then " jj fine" and Enter. The
+      boxes are crossed with every last act and every change that takes
+      a box away; the other rows take every last act with the first
+      change that moves them and every change after one act, and one of
+      the four views, which are one mechanism to the hold. Each row
+      says what it hangs on and each change what it affects; where they
+      meet the first key is held, the hold's line shows and nothing is
+      posted, and elsewhere nothing is held, and a field whose target
+      stayed sends nothing to the new conversation. It reads
+      `slk.layers`, the server's view parts and the scripts that call
+      `slk.cover`, and fails on one it has no row or change for.
+      `hold.mjs` keeps its
+      walk of every part the server lists and of the line at each
+      width.
+    Why: four rounds closed the late arrivals and stale targets their
+    checkers found one caller at a time (`slk.since` at each place, a
+    `focusMoved` test, a global `slk.asked`), and each next checker found
+    a caller that forgot: the edit box took the cursor after the reader
+    went on, a view over the box turned "Thanks jj" into a Home button
+    press, a landing moved the selection, a hint drawn for a message
+    acted after it scrolled away. Round 6 compared the place at every
+    key but decided whose change it was from tokens (the newest request
+    of a kind, live until the next key) and from queued callbacks, and
+    the third deep check wrote through each: a late answer to an older
+    request of the same kind, a timer's move taken for his act. Now
+    nothing decides by timing. Round 5's hold started only when the
+    reader's last act was a typed character in the field, so a click
+    into the box, `i`, an arrow, Cmd+A or a paste followed by a view
+    over the box let " jj fine" press a Home button, and a picker that
+    closed because its message went let the next keys act on the page.
+    Rejected: a hold that starts on any blur of a field (it fired on the
+    page's own blurs and on a script blur in a check); the gate's try
+    of holding when a field had the cursor and none does at the key
+    (`inField()` then and now): the edit box closes as its own save or
+    cancel lands, so it held the edit's Enter and Esc, and it cannot
+    see a place that changes with no field in it (a menu that closes
+    under the keys, a view over the list's keys); comparing places by
+    the focused element rather than its identity: a field the page
+    draws again is a new element in the same place, so a redraw held
+    the keys (an app form's box when slk draws the form again
+    unchanged: `hold-walk-fields.mjs` fails seven cells on it); and
+    form answers kept
+    in the tab's storage (they are in memory only); a grace window after
+    each act in which slk's changes count as his (any delay of slk's
+    breaks it, and any change inside it passes).
+    Not covered: `moves` is the page tests' list until slk serves it
+    with each update's author (the commits of one update applied as one,
+    each saying which request made it): until then an apply that
+    settles his request and carries a change slk made on its own in the
+    same update takes that change as his; a request whose outcome the
+    page never saw and slk still holds waits until Esc; a form an app
+    opens on his press holds unless slk ties it to the request; what the browser does with keys during a pinch zoom
+    in terminal-browser; how late slk's answers come in practice; a
+    thread slk opens while the page's own cover (Inbox, pins, search)
+    is up at 1100 or 760 does not show until the cover closes, so the
+    keys stay in the cover, which is where they were.
+  - **A click acts only on what the reader aimed at** (`page.js`, "A
+    click on what the reader aimed at"). A press acts only on a control
+    that has lain under that point, unmoved, for 400 ms from the frame
+    that showed it there, whoever moved it; the click must land on the
+    control its press (or, for Enter and Space on a button, its key)
+    began on, the same element with the
+    identity it had then; the second press of a multi-click acts only on
+    the control the first one hit. Otherwise the rest of the act does
+    nothing and the toast says "The page moved. Click again." ("Press
+    again." for a key).
+    *When a change showed* (`page.js`, `whenShown`) is the time every
+    still, hold and "has he seen it" rule reads: when a control moved,
+    when the hold's banner, the first paint or a draft painted. It is
+    the presentationTime element timing gives for the frame that
+    painted the change, plus `shownSlack`, 17 ms. A move has no text of
+    its own to time, so `whenShown` puts a marker in the page in the
+    same script run (`.shown-mark` in `page.css`): one dot of 1px type
+    at 1% ink, fixed in the window's top-left corner above everything,
+    under no pointer, inert, hidden from the accessibility tree, outside
+    the body. It paints in the frame that paints the change or a later
+    one; its 'element' entry gives that frame's time, and the marker
+    goes. Only painted text gets an entry: a marker with transparent
+    ink, opacity 0 or at the window's bottom edge got none, so the 1%
+    ink is load-bearing, and static pins the rule as it is. A marker
+    serves the calls of the script run that put it in (it ends with that
+    run's microtasks, so no frame can come between); a hidden page draws
+    no frames, so there one marker serves every call until the first
+    frame after it shows. The page so holds one marker for each script
+    run that asked while entries were still to come (12 to 16 in a
+    burst of 40 changes at about four a frame), and one while hidden. A
+    marker shared across a frame that could paint it would give a stamp
+    up to a frame early, inside the slack, so the checks hold each stamp
+    less the slack to the change's own presentationTime within Chrome's
+    4 ms grain, not merely to "not before". A marker whose entry does
+    not come (one taken out before it painted) takes the time of a
+    newer marker's entry: the newer marker's frame began after both
+    went in, so it showed the older change too; if the older one had
+    already shown, the later time is the safe side. An entry whose time
+    is not after its marker went in (none, or 0) stands for no frame of
+    it, and the time the entry came stands in. The page takes
+    `performance.now()`, an event's timeStamp and an entry's times as
+    one clock, as a browser gives them; a check that moves time moves
+    all of them (`read.mjs`, held to it by static). Until its entry
+    comes a stamp is pending: the change counts as just made, so a
+    press then is refused. Chrome gives the time in whole 4 ms; it
+    looks rounded up (in
+    a run of 200 no entry's presentationTime was below its paintTime),
+    not proven, and the slack covers it either way, as it covers the
+    step from Chromium's frame to the terminal's screen, which the page
+    cannot see. Measured in the checks' headless Chrome (`still-clock`,
+    `still-shown`): the stamp less the slack fell on the change's own
+    presentationTime in every change compared (372, among them 56 whose
+    frame repainted 160 blurred boxes and took about 0.9 s to paint, 56
+    second moves across one such slow frame, and 28 made in a press's
+    own task; and 400 more in a probe before); an entry reached the page
+    0.6 to 166.1 ms after its presentation. Measured in
+    terminal-browser (0.19.0, Chrome 156), the pane the thread page
+    opens in, by a probe page with `.shown-mark` as built: 240 of 240
+    entries came (light changes, 160 blurred boxes and long text, on a
+    dark and on a white background), each presentationTime non-zero,
+    after its marker went in, equal to renderTime, in the same 4 ms
+    grain and never below paintTime (0.6 to 27.1 ms after it); an entry
+    came 0.2 to 22.6 ms after its presentation, one marker at most was
+    live and none was left. An earlier probe there, with a 7px opaque
+    marker, found 120 of 120 at about 120 frames a second.
+    The rule before: `performance.now()` three frames deep (three
+    nested `requestAnimationFrame` callbacks) plus the slack. It held
+    under busy work on this machine (never early in 1,761 changes quiet
+    and 1,742 under 16 to 36 busy threads or processes), but a slow paint
+    beat it: with those 160 boxes repainted in the task of the move its
+    stamp came before the presentation in 40 of 40 changes, by 622 to
+    1,107 ms; the page checker found it early in 9 of 40 with a lighter
+    layer. It stays only where the browser has no 'element' entries,
+    decided once at load (`still-shown` loads the page with none): there
+    a marker's stamp would never come. A frame's own time, which the
+    page read before that, came before the change itself in 12 of 20
+    tries; no asset script reads one (static).
+    The first cost is the over-hold. A correct click on a control that moved
+    waits past the 400 ms until its stamp comes: 17 to 151 ms past it
+    in 40 tries (the checks accept 240); after the answer to his own
+    switch a press on a control that did not move is first taken 17 to
+    133.2 ms after the paint in 130 switches (the checks accept 220; 20
+    to 266 under the rule before). In terminal-browser the entries come
+    within 22.6 ms, so there the wait is about the slack and that; this
+    is reasoning from the probe's delivery times, not clicks measured
+    there. Keys in fast use wait for nothing.
+    A second cost: when a message moved under his resting pointer and
+    then changes in place without moving under the point, it keeps its
+    still box only once 400 ms have passed from the first move's stamp
+    to the second move's measure. The measure runs in a frame's
+    callback, before that frame is shown. So the still box comes later
+    than the two stamps would grant it, by that frame's lag to the
+    screen plus the slack. A press in that time is refused with the
+    toast, where the rule before let it act. It never lets a press act
+    early.
+    Known: on a visible page in a browser that has 'element' entries,
+    if none came at all, every stamp would stay pending: a click on what
+    moved is refused ("The page moved. Click again."), and after slk
+    moved his place his keys and clicks hold ("Keys held · slk moved on
+    its own.", or after his own request "The page had not shown slk's
+    answer to your request yet.") until an entry comes. No case of it
+    was found. The bound on markers holds only while frames come: on a
+    page the browser calls visible that draws no frame, each script run
+    that asks puts in a marker of its own, and so does each run of
+    microtasks in one task after the last one's ended; they would add
+    up. No such state was found. A key in the 17 ms between the first
+    paint's presentation and its stamp is held, as it should be, but
+    the banner says "slk moved on its own." where the page has just
+    opened, and the same after a move in slk's terminal: admit asks the
+    paint guard before the quiet, and both hold then. Time the page
+    spends behind another tab counts as still time: a control that
+    moved less than 400 ms before the page went behind another tab can
+    be pressed at once when it comes back. The page before this change
+    did the same; the next change fixes it.
+    What acts is one test, `slk.acting`: a link, a button, a field, or
+    what the stylesheet gives the pointer cursor; a control is named by
+    `slk.identity`, the same names the keys' place uses: what it belongs
+    to, what its handler reads, its pressed or current state and its
+    label, so for the keys' place and the still time one the page draws
+    again in its place is the same, and one slk drew again with another
+    meaning is not; a click needs the element itself. Each control in
+    view keeps its box, when it last moved, and the box it had when last
+    still for 400 ms, measured at most once a frame and only after a
+    change: the DOM, an image or a font that loaded, a transition that
+    ended, a resize, a scroll the reader did not make. What his own act
+    draws or moves is dated like any other move, at the frame that shows
+    it: the menu his click opens, the action bar his pointer shows, the
+    question his key opens and what his key scrolls each wait 400 ms
+    under the pointer. Before, a measure while an act of his was open
+    (a 1 px move of the pointer opens one for 100 ms) took every move
+    it saw as his and still at once, whatever made it: a control a
+    script moved under the resting pointer right after that 1 px move
+    acted at once, 10 of 10 (`still-bless.mjs`), and so did one an
+    image, loading in that act, pushed there (`still-real.mjs`). A
+    layer that closes uncovers what lay under its box, which is then
+    new under any pointer (the message it was opened for stays, as a
+    press on its text). His own scroll, his wheel, a scroll key of his
+    (see "His scroll keys", below) or a drag
+    of a scroll bar while his press is down, moves the boxes with the
+    content; a script's scroll moves
+    them. A scroll is his drag only if
+    its event came after his press went down, and the press is gone at
+    whatever ends it (the window's blur, the page hidden, a move with no
+    button down, a pointercancel, another pointer), so a release the
+    page never got leaves no scroll his (`still-held.mjs`). His drag's
+    last scroll can reach the page after his release: the browser sends
+    the pointerup at once and the scroll's event with the next frame.
+    So a scroll whose event's time (when the scroll was made) is after
+    his press went down and before his pointerup is his too
+    (`heldScroll`). A scroll made after the pointerup has a later time
+    and is not his. Of the window's four rules, two have a cell and a
+    mutant that fails it (`still-scrollown.mjs`). Only a release the
+    page saw opens it: a press that ends otherwise opens none
+    (drag-late-gone, his press ended by a move with no button down).
+    His window's blur and the page hidden end the press (`pressGone`)
+    and close the window, so a scroll whose event comes after he left
+    the window is not his (drag-late-then-gone: his release, then his
+    window's blur, then the scroll's event). Two only limit how long the window lives, and no check fails
+    without them: the first frame after the pointerup closes it (that
+    frame's scroll events come before its animation callbacks, the
+    first of which is the close), and his next pointerdown closes it.
+    Chrome sends a scroll's event in the first frame after the scroll,
+    and a scroll made after his next pointerdown is that press's, so no
+    case is known where either changes a result; they can only take a
+    scroll from him. Before, the press's end was read when the scroll's event came, so
+    his drag's last step before his release was not his: a click on
+    what it brought under the pointer was refused (`still-scrollown.mjs`,
+    his-drag-late). A key's
+    scroll was a move for a while (still rule A dropped the scroll keys
+    because the page's own scroll in a key's act counted as his); with
+    the page's part taken out, his End that brings a message under the
+    pointer acts again. Of a scroll,
+    only what the page did not make itself can be his: every scroll the
+    page makes (`scrollIntoView`, a `scrollTop` it sets, a focus that
+    scrolls) goes through `slk.ownScroll`, which notes how far it moved
+    each scroller, and the scroll event (`scrolledBy`) takes that part
+    out first, then the browser's pull back into range when what the
+    scroller holds got shorter; only what is left, with his wheel, his
+    key or his held press there for it, moves the boxes with the
+    content, and the rest is a move. Before, a scroll was his by the
+    time alone: any scroll within 1 s of his wheel, inside an act of
+    his, or while his press was down, slk's own included: in
+    `still-scrollown.mjs` a click 150 ms after the stream's own
+    keepScroll brought the mention under the resting pointer, 100 to 900
+    ms after his wheel, acted 24 or 25 of 25 per delay, after the
+    browser's pull back into range 22 to 25 of 25, and after slk's
+    scroll while his button was down 25 of 25; now each is refused,
+    and a click after his own End or drag acts. A scroll's owner is
+    known by who made it, not by the time it came: any window of time
+    left slk's scroll inside it his.
+    A scroll of his moves every box the scroller holds, but those in a
+    sticky or fixed box inside it, which the scroll leaves where they
+    stand (the list's header with the workspace picker and the
+    new-message button, its filter, its presence foot): the measure
+    notes that box when it makes a record (`pin`, `pinOf`), so a scroll
+    reads no style. While a measure is due (something changed since the
+    last one), a scroll is his only if every other box it holds now
+    stands where the scroll moved it (`movedWithScroll`); else it is the
+    browser's scroll anchoring (on in every scroller but a stream), which
+    keeps the rows in view in place when slk changes what is above them,
+    and it is measured. Before, that anchoring scroll inside his wheel's
+    second was his: in `still-anchor.mjs` a click 150 ms after slk swapped
+    a row above the list's view, so the row above his came under the
+    pointer, acted 25 of 25 at 100, 300 and 600 ms after his wheel, and
+    one on the row his wheel brought under the pointer, after slk added
+    rows above, was refused 25 of 25. Without the pin the check took
+    every scroll of the list as not his while a measure was due, for its
+    sticky header stood (208 of 208 in a probe): a click on the row his
+    wheel brought under the pointer waited 232 to 248 ms (25 of 25), and
+    the picker's record, carried along by his scroll though the picker
+    stood, made a click on it wait 400 ms after a tick of 2 scroll events
+    (25 of 25; 3 of 10 in a probe of ticks of 1 or 2). A sticky box that
+    is not stuck does move with the scroll. Its record, left in place,
+    then differs from the control at a press, which measures it and
+    refuses the press: slk's own case is the filter's field above the
+    presence foot, which moves with the list's last 66 px of scroll
+    (refused with the pin and without it), and the cost is a sticky box
+    that is not stuck and goes with the whole scroll, whose click waits
+    400 ms where the scroll used to carry its record along (a box of the
+    test's own: acted 25 of 25 without the pin, refused 25 of 25 with it;
+    slk draws no such control). A cost the anchoring commit's message
+    did not name: when slk's change to the list lands in the same frame
+    as his wheel's scroll, a click on a row that moved only with his
+    scroll waits, for `scrolledBy` takes the whole scroll as not his when
+    any box moved otherwise, so the measure counts that row's move as
+    slk's. In the checker's cell slk moves a row from above the view to
+    just above the row his wheel brings under the pointer, which stays
+    where it was: a click sent right after his wheel was refused 3 of 3
+    (clickWaits 242 to 245 ms; on ff497ebe it acted 3 of 3), and one sent
+    100 or 300 ms later acts 6 of 6. A rule per box (a box that moved
+    exactly by his scroll stays his) would remove it; it is not built, as
+    the cost is one wait of about 245 ms when a change to the list and
+    his wheel share a frame. The cost of the check, under 20 to 22
+    page tests at once: one pass is under 0.1 ms at the median and 0.2
+    ms at most on the stream with 1,040 messages (67 boxes measured, 31
+    in the stream), about 12 µs in a timed loop, and the scroll event's
+    whole time with and without it differs within the noise. In the
+    stream a measure is due at every scroll of his wheel while the
+    pointer rests on messages (the action bar follows the pointer), so
+    the pass runs at each scroll event there; in the list with nothing
+    changing it never runs. The pin reads take at most 0.1 ms in a
+    measure, 37 µs for all 65 records read anew.
+    `static.mjs` fails a scroll call in the assets that goes around
+    `slk.ownScroll`, and a focus outside it that does not say
+    `preventScroll: true`, in every script of the assets folder: a write
+    of `scrollTop` or `scrollLeft` (`=`, `+=`, `-=`), `scrollIntoView`
+    and `scrollIntoViewIfNeeded`, and `scroll`, `scrollTo` and
+    `scrollBy` on an element, on `window` or bare (the scripts are
+    classic, so a bare call is the window's; the one bare call is
+    ownScroll's own of the scroll it is given, named by its text); and
+    it fails a write of `location.hash` or of a location with a `#`.
+    This rule carries the lent second of his scroll keys and his wheel
+    (under "His scroll keys"): a scroll the page made and did not mark
+    is the one kind that could use it. Not held by it: a scroll through
+    a computed name (`el[k] = 0`, `el[name]()`); `select()` and
+    `setSelectionRange`, which the focus rule holds to the caret's
+    choke points and which scroll no pane (the checker's figures under
+    "His scroll keys"). The cost: everything his own act draws or
+    moves under the pointer waits 400 ms (the hover bar's React, the
+    Delete his d opens, a row the page scrolls under the pointer for
+    his j), and so does a control his own click changes in place: a
+    second click on a section header (the section folds) and the
+    viewer's Next after his step acted 3 to 20 ms after the first on
+    b64afe4d and wait 404 to 420 ms since 6a035705, whose message named
+    them only through its general sentence. His scroll's
+    delta is taken from where each scroller stood at the last measure,
+    which records every scroller's position again (`scrollers`): a
+    scroll put back within one frame sends no scroll event (slk takes
+    the last message away and puts it back in one pull, and keepPlace
+    returns the stream to its bottom), and the position the last event
+    left was then stale by that message's height, 56 px in one scene and
+    103 px in `still-wheel-keep.mjs`'s, standing at his wheel in about
+    13 of 36 loads. With it stale, a button his plain wheel brought
+    under the pointer was refused for longer than 400 ms (13 of 13
+    clicks at 60, 150 and 300 ms, by mouse and pen; it acted at 450 ms,
+    4 of 4), and a real move in his wheel's frame within about 12 px of
+    the stale amount was let through: a 28 px button moved 44 to 68 px
+    against a stale 56 acted, and moved 41 or 71 px was refused. Within
+    0.5 px the page saw no move; further off it saw the move, but the
+    still box (the box before his wheel shifted by his scroll and the
+    stale amount) sat where the button arrived, so the press counted as
+    aimed at where it had stood still. `still-wheel-keep.mjs` checks
+    the click 150 ms after his wheel (it acts) and a block coming in
+    above the control in his wheel's frame, moving it by that message's
+    height or by a third of the control's height more (both refused;
+    before, both acted, and the plain wheel's click was refused, 30 of
+    30 cells each in five runs). A press is judged by what is on screen
+    at the press. A scroll shows in the frame that makes it, and its
+    event reaches the page only with a later frame: when slk's note
+    under the box made the channel's stream shorter, the stream's own
+    keepScroll, run inside the frame's update, brought the mention under
+    a resting pointer, and a press 1 to 11 ms after that scroll, its
+    event still 30 to 152 ms away, was judged by the boxes from before
+    it and acted. So at each pointerdown, first in the gate, the page
+    takes in every scroll whose event has not come, through the scroll
+    listener's own code (`scrollsSeen`, `scrolledBy`): his own wheel
+    still moves the boxes with the content, and a scroll of the page's
+    is a move. And a press on a control whose box differs from its
+    record (the layout changed with no event the page listens for, or
+    the control is new since the last measure) measures first
+    (`stillLeft`). `slk.clickWaits` does both. A picture whose size
+    arrives before its body moves what lies below it with no such event
+    (its load waits for the body). `still-unseen.mjs` presses in both
+    windows by construction: before, the press acted, 25 of 25 cells
+    each in five runs; now it does nothing and says why, and his own
+    wheel's press acts as before. Not covered: a change that leaves a
+    control's box where it was but changes what is drawn over it with
+    no DOM change, and a control the measure does not take, which
+    `stillLeft` takes as unmoved. A control still
+    on screen for 400 ms is never refused, whatever moved elsewhere:
+    `layers-still-controls.mjs` opens every layer kind in each column at
+    1440 and 760, waits, and right-presses each of its controls and the
+    links and reactions beside it. A
+    click on no control acts as before (a field that grew as the press
+    gave it the cursor leaves its click on the column), and so do a
+    label's click on its control, Enter's on its form's submit button
+    and an arrow's on the next radio of its group. Whether the pointer
+    rested or moved is not used. 400 ms is the
+    gate's figure, about the time a reader takes to see a move and aim
+    again; nothing measured here pins it closer (the walk clicks at
+    0 ms and after 600 ms). The gate's cases moved Delete 31 px and the
+    emoji picker 66 to 196 px under a pointer at rest. `pointer.mjs`
+    walks every acting control in the stream (read with `slk.acting`,
+    so a new kind of control is walked with no edit) by construction:
+    a dry run drops a message above or below and learns where each
+    control lands, and the real run rests the pointer on that spot
+    before the message goes, so every control that moves comes under
+    the pointer (21 of 21 tries), and the click at once does nothing.
+    It also clicks the gate's Drafts question at 0 ms and after 600 ms,
+    and checks the emoji picker's full grid from the gate, a click on a
+    question a key opened, and a double click on a list row.
+    It also clicks after a 1 px move before the press, on two controls
+    with the same name in one message, on a control changed in place
+    between press and release, after an image load shifts the list,
+    after a script scroll (nothing), after the reader's wheel scroll
+    (acts) and after a key of his in the frame slk moved the control
+    (nothing), and the Drafts question at 1100 and 760 wide too. Its cost (`pointer.mjs` prints
+    it): with nothing changing it measures nothing; on a stream of
+    1,000 messages with ten arriving it measures at most once an
+    arrival, 3 to 6 ms each on average and 7.5 ms at the slowest seen,
+    as it walks only the controls outside messages and in the messages
+    in view; a fast wheel scroll of 30 turns measures at most once a
+    frame, each measure asked by his scroll or by the action bar
+    following the message under the pointer: 30 or 31 measures, the
+    31st when the bar moves in a frame after the scroll's, 3 to 6 ms
+    each on average and 11.1 ms at the slowest seen. Those are headless
+    Chrome's figures on the development Mac, with 1 to 5 other checks
+    running beside it; `pointer.mjs` bounds the mean of each at 8 ms,
+    the slowest measure of each under 3 times its gesture's median and
+    under that median + 8 ms (the gesture tried up to 4 times, as a
+    stall of the machine's lands on one), and each measure of the
+    wheel's to a cause the check heard an event for since the measure
+    before (a scroll, the pointer onto another message, a mutation, a
+    page event), and prints every measure. Where the bounds stand (the
+    checker's runs on the page before the held-Space change, page.js md5
+    cead8812, with the machine under load 2.5 to 3.9 throughout): one
+    measure about 8 ms or more above its gesture's median fails; a
+    12 ms spike added to one measure failed both cells on 24 of 24
+    tries; a 9 ms spike passed the arrivals cell (3 of 3 runs) and
+    failed the wheel cell (12 of 12 tries); a 7 ms spike passed both
+    (3 of 3 runs). The 3 times bound decides only when the median is
+    under 4 ms (above it, 3 times the median is more than the median +
+    8 ms); loaded runs have had medians of 3.15 to 3.6 ms. A spike the
+    cells let through kept every measure at 13.5 ms or less, below one frame
+    (16.7 ms); the 12 ms spike they catch put the slowest measure at
+    15.3 to 18.7 ms, past a frame in 14 of 24 tries. Nobody has compared
+    a quiet machine with a loaded one cleanly: those runs were never
+    quiet, and the least loaded had the slowest measure. Rejected: measuring only
+    where parts and late arrivals are applied; telling a move from the
+    pointer resting (the old guard's test: a page that moved under a
+    pointer the reader had just moved there went through). It misses what moves with no part: the emoji picker's grid
+    the page fetches itself, a layer `slk.placeLayer` moves with its
+    message on a scroll or a resize, an image that loads and pushes the
+    rows under it, and a note fading. What his scroll brings into view
+    is still only when nothing else can have brought it: see "What his
+    scroll brings into view", below. The action
+    bar that follows the pointer is new under it, so a click on its
+    buttons within 400 ms of the bar arriving asks for a second one.
+    The same rule holds for a press on a message: selecting is an act,
+    so a press acts only on what it would act on (`pressOn`: the control
+    under it, else the stream message it lies in, its text, image or
+    replies line), judged against the still time at the pointerdown by
+    one code path (`stillUnder`), which the checks' own wait
+    (`slk.clickWaits`) asks too. A check sleeps its answer and asks
+    again until it says 0 (`untilClickActs`, `lib.mjs`): Node's sleep
+    clock is not the clock of the event's timeStamp, and a press after
+    sleeping exactly 69.1 ms came 1 ms early and was refused.
+    `static.mjs` fails a check that sleeps one answer, or that waits out
+    the still time with a sleep of its own before a press, except the
+    sleeps its `stillSleeps` table lists, each with its reason. A message is recorded by its name, so a
+    reaction or an edit in it, or slk drawing it again, keeps its
+    record: a press where it lay still acts, and one on what it grew
+    into is refused. Before, the rule took only controls, and a press on
+    a message's text that slk moved under a resting pointer selected
+    the message that came under it. A press's click is then checked
+    against its aim, the control under the pointerdown and the message
+    it lay in, with the identity it had: a click in another message is
+    refused, whatever it lands on, and a layer opened for a message
+    outside it (the delete question, More, React, Forward, the profile
+    card, the shortcuts) names that message in its controls' identity
+    (`data-of`, `slk.layerOf`), so the same Yes for another message is
+    another control. A late click (a busy page delays a tap's) is
+    checked against its aim the same way before it is admitted again,
+    so what slk changed after the press's backstop has nothing to hold
+    for: before, a tap on a link whose message slk removed was refused
+    and held. A late click of a press that only closed a layer lands
+    nothing, as its click at once does. Chrome sends no click when the
+    release lands on another element than the press, so the page judges
+    the release itself: a mouse let go within 4 px of where it pressed,
+    off its control or message (`releasedOffAim`), is refused at its
+    mouseup; a finger is refused at its pointerup, judged by what lies
+    where it lifted (a touch's pointerup goes to its pointerdown's
+    element wherever that is now), before its mousedown, mouseup and
+    click come on what lies there and move the cursor. Chrome moves a
+    tap near a control onto it (its touch adjustment), so the
+    pointerdown also notes what lies at its point (`aim.under`), and the
+    same element there at the pointerup is the press's own target
+    (`liftedOn`): judged by the point alone, a tap Chrome had moved onto
+    a message's author name was refused with nothing moved. At a zero
+    contact radius Chrome puts only the pointerdown on the control beside
+    the point (within about 8 px) and the mousedown, mouseup and click on
+    the element at the point: that click is a press on that text, never
+    the control's, and selects its message when the message there was
+    still at the pointerdown (the still rule) and the element was never
+    taken out since; before, 21 of 30 such taps beside a link, a name, a
+    reaction or a Block Kit button said "The page moved." with nothing
+    moving (the checker's run 297). The check comes before the one for
+    another message: the point is his aim for a press on text. In the
+    page a message below another starts 10 px or more under the other's
+    lowest control, and at radius 0 Chrome put no pointerdown across that
+    gap (`press-still.mjs`, nine taps).
+    `press-late-click.mjs` has slk remove the tapped message after the
+    tap's pointerup and before its click, under no layer and the delete
+    question: the click, on the text of the message that came down into
+    its place, selects nothing and is refused; and the same with no data
+    of slk's: "Copied the text" under his selection goes on its own timer
+    there, the message below moves up under the finger, and the click,
+    on another message, is refused too. `press-still.mjs` moves
+    what a resting pointer is over (a message at the end, a photo above,
+    a message removed above, an edit below) and presses 0, 100 and 300 ms
+    after and after the still time, with the mouse and with a finger,
+    and presses what did not move while another part changed.
+    Between the pointerdown and the click, the rule is the one in the
+    act paragraph above: the same element still under the point acts,
+    however far it moved; another element there, or the pressed one
+    gone or drawn again in its place, even with the same identity,
+    refuses the click ("The page moved. Click again."), sends
+    nothing and selects nothing. Chrome also sends no click for a mouse
+    press whose element left the page while the button was down, even
+    if it was put back, so such a press (`detached` on its aim, noted
+    by a MutationObserver) is refused at its mouseup too. A finger on
+    such an element is refused at its pointerup: Chrome would send its
+    click to what was put back, but slk took what he pressed out from
+    under him, as with the mouse. What his button is down on stays in
+    the page through slk's redraw: a commit takes out only the messages
+    and rows it changed (`slk.keyed`, below), and an open question stays
+    where it is while its message does (`ask.js`). Before,
+    a press on a reaction, a button or a link in the channel, held while
+    slk applied anything to the channel, and Delete pressed with the
+    mouse while anything came (someone typing, a count on another list
+    row, a message out of view), got no click and said nothing. What is
+    still taken out (a message slk drew anew, such as the one under a
+    question when his own request added a reaction to it) is refused at
+    the release: a redraw of the message
+    under a press refuses that press once, mouse or finger, and he
+    clicks again: a finger's click, which comes after its pointerup on
+    what lies there then, is refused when what it pressed was taken out
+    at any time before it (`detached` is watched until the next press)
+    or the click lands on another element than the one pressed (`isAim`
+    takes no control drawn again in its place), where Chrome would send
+    it; before, a tap on a reaction or a Block Kit button whose message
+    slk drew again between the pointerup and the click sent it, and a
+    tap on the text selected the message. `press-still.mjs` replaces the
+    pressed message while the mouse or the finger is down, and for a
+    finger after its pointerup. The page putting the cursor back in the
+    top layer after a refusal (`cursorToTop`) keeps where the layer
+    gives the cursor back on close: before, a refused press on a link
+    under the delete question left the question giving his keys to that
+    link's column when it closed. A question open in the channel moved
+    the channel 20 to 70 px on every commit while it was taken off and
+    put back around slk's redraw; it now stays in the page (below).
+    Escape while his button is down cuts the press (`escapeCutsPress`): its release and
+    click land nothing and send nothing (a finger's mousedown too, which
+    comes after its pointerup: before, it started an act of its own,
+    which held while the form Escape closed was not yet shown), what its
+    pointerdown already did stays, and Escape then acts as Escape (it
+    closes the top layer, as Slack's dialog does); any other key during
+    a press that began over a layer is dropped until the press's click
+    or its end, also after its pointerup ("Finish the click first.").
+    `press-commit.mjs` is the matrix: every layer kind and none, a press
+    with the mouse and with a finger on each kind of target (each box, a
+    channel link, a message's text, a reaction, a Block Kit button, a
+    list row, the top layer's own first control), and slk's commit 120
+    ms into it, of each kind (another person's message in the thread, in
+    the channel out of view, at the channel's end with the stream at its
+    bottom; someone typing; a mention count on another list row; a
+    reaction count and an edit in the thread; the answer to his own
+    request; slk switching the channel or closing the thread; the
+    press's target removed), each against the same press with no commit,
+    and a refused press under a layer that stays open against the same
+    commit with no press. Under each layer over a list or a stream (the
+    workspaces, the status menu, More, the picker, the delete and the
+    Drafts questions) a press on the layer's own control meets a commit
+    to another row of that list, which must give what no commit gives,
+    and one to the row or message the layer was opened for, which must
+    hold with its cause or refuse.
+    Every press ends in one result: it acts, or one toast, or one hold
+    with its cause (`refuse` is the one place a refused press says so).
+    The second press of a double click is a press like any other: the
+    end its first click had due is judged before it (`judgeDue`), and a
+    message that came under the resting pointer inside the still time
+    refuses it once, whatever the first click's end did. Before, the
+    second pointerdown dropped the first click's due end, so a link's
+    focus was never judged and slk's next commit held "moved". A press
+    his keys' wait stops (a Block Kit button's press waits for slk's
+    answer, "Opening…") is judged all the same (`waited`): `aimed`
+    judges its pointerdown, and `waitedEnd` its release and click, also
+    when slk's commit cut it in two (`restOf`) or closed it. Before, the
+    second press of a double click on a Block Kit button had no still
+    check while the wait stood, and once slk's answer closed its act its
+    click started a press of its own on the button of the message that
+    came under it (3 of 6 such double clicks on 7d641633), or, with the
+    message landing between its mousedown and mouseup, ended in silence.
+    A Space on a control stays his press until its keyup (`spaceDue`):
+    a control drawn again or changed since the keydown refuses it there
+    ("The page moved. Press again."), and a message slk drew again gives
+    the cursor back to the control with the same identity (`slk.keep`).
+    A Space whose keydown acted already (a question's answer or its
+    dismissal, which take their own button out) has no click left, and
+    its keyup refuses nothing, whatever it sent (`spaceActed`: the
+    keydown's default was prevented, so the browser clicks nothing at
+    the keyup). Before, only an act that sent was spared: Space on a
+    question's dismissing answer closed it and, in 25 of 35 (every
+    question), toasted "The page moved. Press again." at its keyup
+    (`questions-space-dismiss.mjs`). A refused Space whose control slk
+    drew again, the cursor given back to a control of the same
+    identity, his place unmoved, ends in the toast alone: the place the
+    page gives the cursor back to is his choice (W8). Before,
+    slk's next commit held "moved" after the toast. One whose control
+    slk drew again with a new address, so that no control of its
+    identity came back and the cursor left it, ends in the hold
+    (`owesHold`, below): his keys are no longer where he chose, as the
+    same commit with no Space in flight holds them at once
+    (`press-key-commit.mjs`, the Block Kit button and the reaction,
+    2 of its 6 changes, where they ended in the toast). A Space whose control
+    the page changed in place under it (the same button, Archive turned
+    Delete) is no such give-back: the toast, and his next key holds
+    (`pointer.mjs`). slk's swap replaces a message whole when anything
+    of it changed, so a control slk changed is always a new element,
+    and only the page's own code changes one in place. The cost: an edit
+    of a message's words between a Space's keydown and its keyup
+    replaces its buttons too, and a Space on a button nothing changed is
+    refused with the same toast (`press-key-commit.mjs`, another
+    person's edit of the message's words).
+    That Space is one act that ends at its click, whatever event comes
+    between its keydown and its keyup (`actEnded` marks it,
+    `endsAtClick`, by `spaceClicks`: a button, a summary, a check box, a
+    radio button or an input of a button's type, where the browser
+    clicks at the keyup; a link scrolls on Space, so it is not one). Its
+    keyup and its click are the act's own, so a change of the control
+    before the click refuses it at the keyup with the key's words, in
+    every order. Before, the exception skipped only the keydown: the
+    keypress that comes with it ended the act a task later, and a keyup
+    that found the act judged but not closed was refused by no one, so
+    its click started a press of its own, which held with no toast when
+    the control changed after the judging, and said "The page moved.
+    Click again." when it changed before (`pointer.mjs`, 3 of 55 logs,
+    and every forced order). A check box and a radio button are inputs,
+    which the keyup's refusal (`aimed`, `spaceOff`) left out as fields
+    where Space types: a changed one said the click's words ("Click
+    again.") in most orders. Both now ask `spaceClicks`; the act's end
+    at its click needs them to, for with it alone a changed radio
+    button was checked. Naming the keypress beside the keydown was
+    rejected: a repeat or another event between would open the hole
+    again, where the mark holds for the act whatever comes. When no
+    click comes (the control went or was disabled), the act's 100 ms
+    backstop closes it, as before, and nothing is said: Space pressed
+    nothing. A Space held past the backstop is closed by it before the
+    keyup, and the keyup refuses a changed control (`spaceDue`), as
+    before. A held Space is one key: its repeats keep the aim of the
+    last keydown the page saw that was no repeat (`keyDown`), its own
+    first keydown whenever the page saw it, and leave its click due at
+    the keyup to that keydown's act (`aimed`), so a control changed
+    before or between the repeats is judged at the keyup against the
+    control the key went down on. The repeat's key is not compared with
+    that keydown's: a repeat whose first keydown the page never saw
+    takes the aim of the last other key. A check box or a radio button
+    changed in place, and a reaction pill slk drew again for a new
+    count, end in "The page moved. Press again." once, nothing checked
+    or sent. A Block Kit button changed in place, with a repeat after
+    the change, ends in the hold ("Keys held · slk moved on
+    its own."), nothing sent: the gate names a focused button by its
+    identity, so the first repeat after the change is not let in, where
+    a check box and a radio button are fields to it
+    (`press-key-held.mjs`). Before, each repeat took its aim from the
+    control as it was then: the check box and the radio button were
+    checked at the keyup with nothing said, and the pill ended in
+    silence (that check with the repeats' own aim back: 6 of 6).
+    A change after his last repeat comes when no act of his is open:
+    by slk's commit (the star its starred commit turns, a Block Kit
+    button slk draws again changed) it ends in the hold, and by a
+    script of the page in place in "The page moved. Press again." once,
+    nothing sent either way (`press-key-held.mjs`; on the page before
+    the owed hold below, slk's commit there gave the toast too).
+    A script's change in place inside an act of his that is still open
+    (between its click and its end) is approved by that act's end as
+    his, by the act rule, a script-only order: his next Space presses
+    the changed control. A write of the page's own in a POST's
+    continuation is outside the commit path: a track callback, when
+    slk's outcome reaches the page before the 202 (by reading slk writes
+    the 202 right after it queues the action, so this is a race the 202
+    should usually win; not measured), and the box's handling of an
+    answer that is not 202. On the page before this change a second
+    reader staged each such write (Send's words after a failed or a
+    settled send, the presence pick, the thread header's back link,
+    the workspace pick), each forced inside another act's gap and
+    outside one, and every mouse press on the changed control inside
+    the still time was refused ("Click again." once, nothing sent) or
+    held; they were not run on this page. Enter in the box right after
+    a failed send's answer sends the draft again, by design: the key's
+    aim did not change, at most one message goes out, and the Slack app
+    does the same.
+    Enter needs neither rule: the browser clicks a control in
+    the task of Enter's keydown (with its keypress), before the act's
+    end task runs, and a held Enter's repeats are dropped (Keys) and
+    click nothing.
+    slk's data that comes while a press of his is in flight, moves his
+    keys and leaves them where he did not choose (his selected message
+    taken out, or the control his Space was on) owes the hold that the
+    same data with no press in flight raises at once; `holdIfMoved`
+    leaves it to the act's end, and the act's end raises it, whatever
+    that end is (`owesHold`, in `refuse` and at a Space's keyup). A
+    refused press ends in the hold alone, no toast and nothing sent, and
+    his next key is held under it. The test is whether slk's change
+    moved his keys (below) and they are not where he chose
+    (`choice.admits`), not slk's place counter alone, which his selected
+    message taken out does not move. Before, such a press ended in "The
+    page moved. Press again." or "Click again.", and his next key acted
+    from the place the page gave the cursor back to (W8): with c-990
+    selected and taken out under a Space on its button, j selected
+    c-991. That give-back now stays for a control slk drew again with
+    the cursor given back to it (a Space on a button whose message slk
+    drew again: one toast, then j acts) and no longer applies to a
+    control slk took out. A press that acted owes no hold: his act put
+    his keys where he pressed, off what slk took out (a mouse press on
+    the presence button opens its dialog, and Esc gives the cursor back
+    to the button; a mouse press on a channel message's button with his
+    selected thread reply taken out sends its press, and j selects in
+    the channel). Nor does a press with his keys elsewhere: a mouse or
+    held press on the taken-out message's button with another message
+    selected ends in "Click again." once, and j acts. The star and each
+    header's commands button (⋯) are taken out and put back at every
+    commit of any part (`header.js`), and the cursor comes back by
+    itself; a Space or a mouse press on one of them at the moment a
+    commit lands gets no click (for Space, Chrome clicks nothing at the
+    keyup once the control has left the page, even if put back:
+    `detached`, `spaceOff`) and says "Press again." or "Click again."
+    once. The press must overlap the commit: with a message every 10
+    seconds and a press of about 100 ms, that is about 1 press in 100.
+    A mouse press that ends anywhere still gets a click, on the element
+    its press and its release share, so it has no end with no click:
+    released outside the window, below the page, on the list and on the
+    key line, each was clicked. `press-removed-held.mjs` has a cell for
+    each end (refused, acted, no click; the toasts with his keys
+    elsewhere, drawn again and a message landing), each followed by j.
+    A Space whose keyup refuses nothing raises the hold its act owes at
+    that keyup all the same (`raiseOwedHold`): one whose keydown acted
+    (Ship on a button's confirm question sends the press once, then the
+    hold), and one whose act his window's blur ended (the hold at the
+    blur, nothing sent). Before, both left the hold to his next key,
+    which it held, so nothing acted either way.
+    Whether slk's change moved his keys is counted in the commit path,
+    in one place (`keysMovedBySlk`, in `watchTyping`): after slk's apply
+    and before any writer takes the commit, his keys' place with its
+    letters, or the ground his next key acts from (`groundOf`: the
+    selection, when his keys are on a control), is not what it was
+    before the apply. No writer moves his keys, so the count is the same
+    on either side of them; counted first, a writer that takes this
+    commit as his (`write`) notes a count with this commit's move in it,
+    and `mayTake` does not read that move as one of slk's after he chose.
+    Counted after the writers, his own 👀's answer (its pill drawn again
+    under his keys, taken by `ownCommit`) left chosen noting the count
+    before that move; his next press, on a link while a message landed,
+    was refused with nothing of slk's moving his keys, `mayTake` said
+    slk had moved since, the refusal gave nothing back, and his j held
+    ("slk moved on its own.", 2 of 2), where it now selects the message
+    below (`hold-wait-moved.mjs`).
+    The place and the ground are what `choice.admits` asks of the place
+    he chose, by the same functions
+    (`samePlace`, `groundOf`); the count does not call `admits` itself,
+    which asks the ground of the place he approved (`groundOk`), and a
+    before and an after are no approved place. slk's place counter is
+    not asked: a commit that moves it holds at once (`holdIfMoved`), or
+    at the answer his keys wait for. An act notes the count when it
+    begins, and the press a commit leaves in flight keeps that note
+    (`restOf`); `owesHold` asks whether the count moved since, and
+    whether his keys are not where he chose. What his own press does to
+    his keys, before or after slk's change, owes nothing and is never
+    counted: a mousedown that takes the cursor (a link, a form's text
+    field or radio), or closes the layer his keys were in (the command
+    line and the list filter close when the cursor leaves their field),
+    and the release that puts his keys in the column he pressed. Three
+    earlier forms of this change, never committed, judged a press by the
+    place his own press made, taken at its focusin, at the field's
+    focusout, then at a listener on the field's blur; each missed a move
+    of his own (the layer's blur takes its field out of the page before
+    the focusout reaches the document; the release moves his keys to the
+    pressed column after any place taken at the mousedown) and held
+    where only his press had moved his keys: a press on a message's text
+    while another person's message landed, with his keys in the command
+    line, the list filter or the reply box, or on a link or a Block Kit
+    button. The selection is in the count for the star: a Space on it
+    with his selected message taken out leaves his keys on the star and
+    nothing selected; without the selection, "Press again." once and j
+    selected c-991. Without slk's place counter, the 24 cells of
+    `press-commit.mjs` where slk switches the channel or closes the
+    thread under the view question or the App Home question hold as on
+    the page before this change, and a press on a workspace row while
+    slk shows another channel inside his switch's wait holds with or
+    without it. 382 commits with no press, under every layer and with his
+    keys in nine places, count a move only where his keys moved: the
+    channel switched or the thread closed (but under the view question
+    and the App Home question, whose place the switch leaves), his own
+    reaction's answer drawing its pill again under his keys, the current
+    workspace renamed in the workspaces menu, and slk setting him away
+    in the status menu; an app form's rows count none.
+    `press-removed-held.mjs`: a press on c-990's link while a message
+    lands, or while c-990 is drawn again, with the link's words as they
+    were or changed, moves nothing of his keys by slk's change: one
+    toast, no hold, and j selects c-991. An earlier form of this change
+    held for the link's words changed. With his keys in the command line
+    before that press, the hold "slk moved on its own.": slk's change
+    moved the link his press put the cursor on, and his keys are not
+    where he chose. c-990 taken out, or slk showing another channel on
+    its own: the hold. The app form's text field and radio: the form
+    drawn again holds ("The app changed this form."; every update of a
+    form moves slk's place counter, wire.md); a message landing under
+    the form changes nothing he pressed, and his click acts, no toast.
+    `press-commit.mjs`: a mouse press on a channel link from the command
+    line or the list filter, which the press closes, with the link's
+    message taken out, ends in the hold "slk moved on its own. Your keys
+    are now in the channel" (before, "Click again." once); a finger's
+    press there, which leaves the cursor in the field until its click,
+    and the same press with no layer open, end in "Click again." once,
+    his keys where he chose.
+    A multi-click's next press is the same act and keeps the note of the
+    count its first press made: what slk's change did to his keys
+    between the clicks is still owed at the second press's refusal.
+    `press-double.mjs`: T4 landing above T2 in the workspace menu during
+    the second press takes its number key 2 and T2 becomes 3: the hold
+    "slk moved on its own." alone, his keys on T2's row with its new key
+    (before, "Click again." once and no hold); C9 landing above C3 in the
+    channel list during the second press, whose rows have no number
+    keys: "Click again." once, no hold.
+    The same T4 landing between the two clicks says "Click again." once
+    with no hold, nothing sent beyond the first click: T4 lands while his
+    keys wait for slk's answer to the first click's switch, and no hold
+    comes inside his own request's wait. That answer then holds: failed,
+    refused as slk took it, or an HTTP 400, in slk's reason's words
+    ("Keys held · slk did not take your request: …"), and his 2 sends
+    nothing; done, slk shows T2, his switch, and holds ("slk moved on
+    its own.", his keys in the channel list), and his 2 sends nothing.
+    On the page before this change the same double click ended with no
+    hold at that answer, and his 2 sent switch-workspace to T4. The
+    check draws T4 as slk numbers the menu, by place (T4 takes 2, T2
+    becomes 3); an earlier form drew T4 as a copy of T2's row, two rows
+    with key 2, and the answer held there on the page before too.
+    A press refused inside his own request's wait, and his window's
+    width moved there, take where his keys are now (W8, W7) only where
+    slk moved nothing since he chose, his keys included (`mayTake`).
+    Before, they asked slk's place counter and the cursor alone: the
+    changed menu became his place, slk's answer raised no hold, and his
+    next key acted there. `hold-wait-moved.mjs`: in the workspaces menu
+    (T4 taking key 2) and in the pins cover (pin A unpinned under his
+    keys and his pointer), each cell ended each of the four ways, a
+    press refused 120 ms after slk's change, the same press then Esc,
+    and in the menu the width moved from 1440 to 1200: each ends as the
+    same wait with nothing of his in it (the same hold, the same words)
+    or, after Esc, in the hold "slk moved on its own." at once, and his
+    next key sends nothing. On the page before this change each of the
+    20 ended with no hold, and in the menu his 2 sent switch-workspace
+    to T4 (after done, Esc's hold came at slk's answer, "Your earlier
+    request finished after you stopped waiting."). Twins, slk's change
+    leaving his keys where he chose: pin C pinned between his keys on
+    pin A and his pointer, Lee Park added between his keys and his
+    pointer in New message, and the width moved with no change of
+    slk's: one toast at the press, no hold, and his next key sends what
+    his first act sent. slk's change that moves his keys and moves them
+    back inside the wait counts as a move all the same: a press refused
+    or a width moved after it is not taken, and where that leaves his
+    keys off the place he chose his next key holds (the safe side; the
+    count does not ask whether his keys came back). No width from 600 to
+    1200 moved his keys' place in the workspaces menu, the pins cover or
+    New message, so there W7's write changes only what slk changed.
+    Known over-hold, not fixed: T3 renamed below T2 in the open
+    workspaces menu, his keys on T1, changes the menu's letters (each
+    row's label is in its identity), so the count moves and his 2 holds
+    ("slk changed the workspaces menu your keys are in.") where T2 still
+    has key 2 (4 of 4; with nothing changed his 2 switches to T2).
+    Known over-hold with words that blame slk, not fixed: his own switch
+    done after slk changed the menu inside his wait holds with "slk
+    moved on its own.", where the menu closed and his keys are in the
+    channel list his own switch put them in. With nothing of his in the
+    wait the page before this change held so too; a refused press or
+    the width in the wait ended there with no hold, and now holds as
+    that row does (Esc after the press held there only at slk's answer,
+    "Your earlier request finished after you stopped waiting.", and now
+    holds at Esc and says at the answer "More than one thing moved
+    slk.").
+    Some controls the page keeps while slk shows another place under
+    them: each header's ⋯ (slk's commands) and the channel header's
+    star; each box's Send and its emoji, mention, attach and preview
+    tools; the thread box's #broadcast; and the list's presence button.
+    They are the same element after slk's switch, their identity does
+    not name the place, and the box's text becomes the new place's
+    draft (`box.js`, show), so neither the still rule nor the identity
+    check refuses a press on one. Two guards stand before it. The hold
+    that slk's switch by no request of his raises at once
+    (`holdIfMoved`) tells him where slk moved before he acts, the
+    banner naming the new place, and closes the layers opened over the
+    place it left. The gate at his press refuses the press itself, his
+    keys' place not the one he chose, and raises the hold then, after
+    his click where the first raised it before. `press-kept-switch.mjs`
+    presses Send with a draft in each place and the star: with no
+    switch, each acts on the first place; after slk's switch the hold
+    stands before his click, and nothing is sent or starred; with
+    `holdIfMoved` off, the gate refuses the press, the same banner
+    naming the new place, and nothing is sent or starred. Without the
+    first guard, other checks fail: `hold-gate-unapproved` (a press
+    held at the press with words that do not name slk's move) and
+    `hold-gate-origin` (layers left open over the place slk left).
+    A question's key caps are all as wide as Esc, and a button with no
+    key keeps an empty one (`ask.css`), so ↵ moving with the cursor
+    moves no button: at 760 the hide question's Cancel took ↵ at a
+    press's focus step, fitted on the first row and left the pointer,
+    and every first press on it was refused. A pointer's click acts
+    only if its own pointerdown was judged and let through (`ownDown`,
+    against `downJudged`, which the gate records for every pointerdown
+    it decides); a pointerdown a gate stops (his keys' wait, a hold,
+    the paint guard) is judged and refused, so its click is too. Before,
+    a second pointerdown stopped by the wait sent no mousedown, and its
+    click, once slk's answer had ended the wait, opened the row that
+    landed under it (C9 over C3, 3 of 10 double clicks on 316aa1cd);
+    `static.mjs` pins the rule, and that no return in the gate before
+    its decision is one a pointer's press can take. A pointerdown inside
+    the multi-click time and place of the last press is that press's
+    next click even when slk's answer to the first click already ended
+    its act (`nextClickOf`): it acts only on the control and in the
+    message the first one hit, and only if what the first one pressed
+    never left the page (`detached`), else it is refused once with the
+    toast; a link it lands on is not followed. Before, what the
+    first click's own answer moved under the resting pointer counted as
+    his: a double click on the Drafts question's Delete opened the draft
+    that came under it. The workspace menu draws its rows keyed by team
+    (`slk.keyed`), so a row landing in the menu takes no other row out
+    of the page. A redraw of the message a layer was opened for (an
+    edit, someone's reaction, a reply count) is no change for the layer,
+    which acts on the message by its name, as Slack's menu and picker
+    do; a question lives inside its message, so a press on it is refused
+    once when slk draws the message anew under it. Its known cost: he
+    may confirm a question about a message whose words changed after he
+    opened it. Rejected: naming the drawing in the layer's part, which
+    held his keys at once on every such redraw, with no act of his and
+    a false cause ("a different emoji picker"). `press-double.mjs`
+    double clicks a message's text, a link, a reaction, a Block Kit
+    button, a replies line, a list row, a row of the workspace menu, a
+    Threads view row and a Jump to result, with a message or row landing
+    between the clicks or between the second press and its release, and
+    a neighbour's count changing between the clicks; and each question's
+    first answer, slk's answer to the first click coming before, during
+    or after the second press, which must end in exactly one result;
+    `press-key-commit.mjs` presses Space and Enter on a Block
+    Kit button and a reaction while slk commits nothing, another
+    message, the target itself (its address, its words, its count), the
+    thread closed, or both. Not covered: a Space refused for a redraw
+    that also took the cursor out of the page ends in the hold with
+    slk's place unmoved, a false cause on the safe side.
+    Open: a press 80 ms after his key answered a question acts on what
+    came under the pointer when the page took the question out, as the
+    still rule counts what moved during his own key's act as his
+    (`press-after-answer.mjs`, failing until that rule changes).
+    `press-escape.mjs` presses Escape during each kind of press under
+    each layer kind and none; `press-late-click.mjs` sends a key 200 ms
+    into a busy touchend under every layer kind. Rejected: taking a
+    control drawn again in its place with the same identity as the one
+    pressed (Chrome clicks it for a finger, but not for a mouse, and the
+    press would rest on the identity naming everything that matters);
+    refusing every press whose element moved at all between its
+    pointerdown and its click (a message slid by a commit elsewhere is
+    still what he pressed, and the browser clicks it); making the rest
+    of the press a new act that copies the press's fields (it lost five:
+    the layer its click closes, the layer outside which it began, the
+    layer it began over, its pointer and its number).
+
+    What his scroll brings into view. A control the measure draws with
+    no record (in view now, not drawn since the last measure) is still
+    where it is, as his scroll brought it, only when all of these hold;
+    otherwise it moved now and waits the 400 ms. Each row's mutant takes
+    out that part alone and fails the cells named, 3 of 3
+    (`still-scrollown.mjs`):
+
+    | it needs | how the page knows | fails without it alone |
+    |---|---|---|
+    | his scroll taken in before the measure judges | `scrollsSeen` at the measure's start | measure-takes-own |
+    | a place his first scroll of a scroller counts from | `scrollersHeld`: a scroller is taken in the first time a measure draws a control it holds | first-wheel-450, first-wheel-at-once |
+    | nothing the page heard of since the last measure | `measureSoon` marks every cause (`changedSince`) but his own two: the bar following his pointer (`his-hover`) and his scroll (`his-scroll`); slk's changes and the page's own timers (marks.js, more.js and forward.js clearing their notes) come in through the DOM's mutation observer | wheel-timer-same-frame |
+    | no stream's box or content changed size since the last measure | `paneSizesSeen` at the measure: each stream's client width and height and its content's offset width and height | wheel-far-picture-same-frame |
+    | the measure is the one in the frame after his scroll | `measureSoon('his-scroll')`: his scroll's mark (`hisScroll`) ends there | wheel-far-then-move-300 |
+    | it stood out of view before the scrolls since the last measure | `cameFrom`: its box moved back by how far each scroller holding it scrolled since the last measure (`measuredAt`), whoever scrolled it | hover-same-frame, hover-after-wheel |
+    | no sticky or fixed box holds it still in a scroller that scrolled | `pinned` in `cameFrom`, from the record's `pin` (`pinOf`): such a scroller's scroll is left out of the move-back, so the box stands where it was drawn, in view | pinned-after-wheel, picker-sticky |
+
+    Most cells are stopped by two of these, so one taken out fails only
+    the cells where it stands alone. The move-back also stops
+    wheel-then-move-300 and wheel-picture-same-frame: the box moved back
+    by his 300 px wheel lies in the window. So each has a far twin whose
+    600 px wheel leaves the moved-back box above the window. The
+    stream's size also stops wheel-change-same-frame and
+    wheel-then-shrink-*. The mark and the measure after his scroll each stop
+    wheel-then-timer and wheel-then-copy-note (a note the page's timer
+    clears 395 ms after his wheel): with both taken out, those act, 3 of
+    3. A control the browser shows on hover after his wheel (a Drafts
+    row's Delete) is caught by the move-back: moved back by his scroll it
+    stood in the window, in place all along (without the move-back both
+    hover cells act, the measure after his scroll in place). On the page before this
+    change every one of these cells acted, 5 of 5, and a click 450 ms
+    or 2 s after his first wheel in a view just opened was refused
+    (first-wheel-450, first-wheel-at-once: clickWaits 400); now that
+    click and one his wheel alone brings under the pointer
+    (wheel-brings-unseen) act at once.
+
+    What comes back. A control the measure saw in view and a later one
+    out of view or hidden (display, the hidden attribute, a look whose
+    rules make it no control) has left (`left`), and the box it stood
+    still in goes with it. When it is in view again, wherever it stands,
+    it came now and waits the 400 ms, unless his scroll brought it back
+    by the rules above. Before, the measure kept its record from when it
+    was last in view, so a control back in that very box counted as
+    still, though another stood there meanwhile: the Claude Code panel
+    shown and hidden again under the thread, g g then G, a thread taking
+    the conversation's column and q (session.mjs, pinflow.mjs; a message
+    selected and a reaction pill's react posted 40 to 360 ms after). One
+    exception: a measure that sees a control out of view while its
+    stream's keep is due (`slk.keepDue`: the content changed height and
+    `keepPlace` has not run yet) does not count it, and the next measure
+    judges it again. The frame's measure runs before the ResizeObserver
+    that keeps the place, so it can see a message out of view that the
+    reader never sees out: press-still's "a photo above every note
+    loading, X in the middle", where X stays in place. In view means in
+    the window and in what the control's stream shows: one in the window
+    but clipped by its stream (`unseen`) has left too, by the same rules
+    and the same exception. At 500 px the state line's "Waits for you"
+    takes three rows, the thread's top edge goes down 42 px and the
+    messages there stay where they stood, clipped; when the ask ends a
+    reaction pill comes back in its box, and a press on it 40 to 350 ms
+    after posted a react (session.mjs, "what the state line uncovered").
+    What a layer covered comes the same way when the layer closes, and so
+    does what the hold banner or the completion list covered: they are no
+    layers, drawn over the page and taking no room. Before, the banner
+    held over a reaction pill of a thread slk showed on its own, and
+    Escape uncovered it in a box it never left: a press 60 to 370 ms
+    after posted a react (session.mjs, "what the hold banner uncovered").
+
+    A pin counts only between the control and the scroller that scrolled
+    (`pinned`): a box that is fixed or sticky outside it, or the scroller
+    itself fixed (the presence menu), moves with nothing and says nothing
+    of that scroller's scroll. At first every pin above the control
+    counted, so in every scroller that sits in a fixed box (Jump, the
+    forward, marks and New message pickers, the shortcuts menu, the
+    profile card, the form, the presence menu) a control his wheel alone
+    brought up was refused (clickWaits about 390 ms), where in a pane it
+    acted. `still-scrollers.mjs` has a cell for each scrolling element of
+    the page, from a table of every stylesheet rule that lets a box
+    scroll (`scrollers/table.mjs`, checked against the stylesheets by
+    `static.mjs`): his wheel alone brings a control with no record (wholly
+    past the window before it) under his resting pointer, and a click at
+    once acts. The measure's view is the window, not the scroller's clip:
+    a control the clip hides inside the window has a record, which his
+    scroll moves as before. Where slk's own content cannot reach past the
+    window the cell adds copies of the scroller's last control (the
+    presence menu, the form, the draft preview). The More menu and the
+    emoji picker have no cell: no fixed or sticky box holds them or
+    anything above them (`static.mjs` checks the chain), so the pin never
+    counted there, and slk's own content in them never reaches past the
+    window, so no control with no record can be brought up in them; they
+    are not covered until the measure's view is the scroller's box. Two
+    cells of the test's own: a scroller inside a sticky box in a stream
+    (nested-inner) acts, for the sticky box holds its controls still for
+    the stream's scroll, not for the inner one's; a sticky box at the
+    foot of Jump's rows (picker-sticky) is still refused, as it stands
+    still inside the scroller that scrolled.
+
+    Why the size is read at the measure and not heard from the streams'
+    ResizeObservers: an observer's callback runs after the frame's
+    animation callbacks, so it marks after the measure of the frame it
+    reports, and with it (and no size read) wheel-picture-same-frame
+    acted. The size read cannot see a change that keeps all four sizes
+    (a transform, a style that only moves). Such a change after his
+    scroll's frame is caught by the measure in that frame, which ended
+    his scroll's mark: what it brings is a move.
+
+    Why the move-back refuses nothing his scroll brought: a no-record
+    control that only scrolled was outside the window at the last
+    measure, since the measure records every control whose box meets
+    the window, and its box moved back by the scrolls since then is that
+    box. The move-back adds up every scroller holding the control, his
+    scroll and the page's (a script's scroll is refused by
+    `scrolledByScript` anyway). The action bar that follows his pointer
+    is drawn anew on each hover, so it never reaches this branch.
+
+    Not covered: a change heard of by nothing, keeping every stream's
+    size, in the very frame of his scroll, that brings in a control
+    which stood out of view before (a transform moving a control in from
+    outside the window). slk's assets have none: slk's changes go
+    through the DOM, and the only CSS motion is two chevrons turning for
+    0.12 s and the hints' 150 ms show, each started by a change the page
+    hears. A scroller that holds no control in view is taken in at its
+    first scroll event, with no delta: a control his first scroll of it
+    brings under the pointer waits once (`.dpreview`, the draft preview,
+    whose visible part may have no link). A code block is no scroller:
+    `.code` hides its overflow and wraps every line (page.css), so it
+    holds nothing his scroll could bring in.
+
+    Every caller of `measureSoon`, and whether it marks:
+
+    | caller | what it hears | marks |
+    |---|---|---|
+    | `changed`, from the DOM's mutation observer | slk's changes, the page's own (its timers' notes among them), his act's | yes |
+    | `slkApplies`, before and after slk's apply | slk's changes | yes |
+    | `slk.hisHover` (select.js) | the bar following his pointer | no (`his-hover`) |
+    | the document's `load`, `transitionend`, `animationend`, `resize`, the fonts' `loadingdone` | a picture, a motion that ended, the window, a font | yes |
+    | `scrolledBy`: slk's own apply's scroll, a scroll not his, one in his act that is no wheel or key of his, the page's or the browser's part of his, an anchoring scroll | a scroll that is not his | yes |
+    | `scrolledBy`: his scroll | his wheel, scroll key or drag | no (`his-scroll`) |
+
+    `paneSizesSeen` marks at the measure itself.
+
+    The costs: a control a change brought into view in the frame of his
+    scroll waits the 400 ms, as do the controls in the older messages
+    slk loads when his wheel reaches the top; a pinned control that
+    shows after his scroll waits (slk's two sticky boxes, the list's
+    header and foot, are always in view, so none does today). Pictures
+    with no size loading while he scrolls make some controls wait, and
+    this change adds nothing to that wait. slk gives no size to a Block Kit image block and to a legacy
+    attachment's image (an unfurl, a bot card, a forwarded message); a
+    file's picture has its size, and the small images of a context block
+    or a section are sized by the style sheet. How common the unsized
+    ones are in his channels is not known. Measured in probes (not
+    checks): his wheel steps a channel 100 px up every 350 ms, 50 steps,
+    and at 80 and 300 ms after each step the controls in view whose
+    click would wait are counted, summed over the steps. With the
+    pictures in ordinary messages, whose place keepPlace holds as they
+    load, the page waits as the one before this change did: 27 of 396
+    controls at 300 ms on both, 30 of 390 at 80 ms against 74 of 393.
+    A second probe samples clicks after each 100 px wheel step, at 3
+    points across and a row every 23 px, so a control under all three
+    points counts three times; these figures are of the page before the
+    held Space kept its first keydown's aim. With no pictures, 0 of 681
+    to 804 sampled clicks on a control his scroll brought would wait, at
+    click delays of 80, 300 and 600 ms. With pictures (9 load in a
+    pass), the page makes 7 to 9 scrolls of its own in a pass, and 30 of
+    345, 18 of 399 and 3 of 396 sampled clicks on a control his scroll
+    brought would wait at 80, 300 and 600 ms; each figure is one pass,
+    and the 80 ms figure moved between 42 of 288 and 59 of 300 on one
+    earlier commit. Where loading pictures push the
+    view (one message of 300 linked lines with a 480 px picture after
+    every 6th, which no place-keeping holds), about 88 to 107 of 355
+    wait at 300 ms against 53 to 61 before, and the difference is no
+    cost: it is clicks on controls a loading picture had just pushed
+    into view, which the page before let act (the fault this change
+    closes), and controls that moved with his scroll alone counted at
+    two readings when the measure of the picture's move landed late,
+    260 to 303 ms after the step, so one move was still inside its 400
+    ms at the next reading. The measure after his scroll costs one
+    measure in each frame he scrolls, where with his pointer on no
+    message (no hover bar asking) there was none: 20 wheel ticks of 40 px made 20 measures,
+    14.5 to 15.2 ms in all, where they made 0 before (with his pointer
+    on the messages, 20 against 19). A measure of 61 controls takes 0.29 to 0.30
+    ms at the median here, 0.25 to 0.29 ms before (5 batches of 100).
+    Rejected: marking from the streams' ResizeObservers (above); keeping
+    his scroll's mark until the next measure, however late (before this
+    change a change of slk's seconds after his wheel gave what it
+    brought under the pointer as his).
+
+    His scroll keys. A key opens his scroll second when
+    `scrollKeyScrolls` says so, asked once at the top of `actEnded`,
+    when the key's event is done; nothing else tests a key against the
+    scroll keys (`static.mjs`). It asks that the key is PageUp,
+    PageDown, Home, End or Space; that its default is not prevented
+    (neither the page nor a layer took it); that it is held with no
+    modifier but Shift on Space; that it is not in a field (an input, a
+    text area, a select, editable text); and, for Space, that it is on
+    the page, on a link or on an element that takes no focus of its own
+    (a button presses on Space and keeps it). The page does not test
+    that a pane really scrolled: a scroll key on a control outside
+    every pane, or before his first press, opens the second and scrolls
+    nothing; and his wheel opens the second (the window's wheel
+    listener) for every pane, not only the one under the pointer. The
+    checker's figures on 360163df, the test's own scroll of the channel
+    300 ms after the key: Space or PageDown on a link of the channel's
+    header, and PageDown or End on the header's star, each scrolled
+    nothing, and the click on what the test's scroll brought acted, 2 of
+    2 each, where with no key it was refused 2 of 2; his wheel over the
+    header (nothing scrolled), over the list (the list scrolled) or over
+    the channel, then the test's scroll of another pane 300 ms later:
+    acted 2 of 2 each, refused 2 of 2 with no wheel. It is left so: only
+    a scroll that neither he nor the page made, and that the page did
+    not mark, can use the lent second, and none is known. The static
+    rule holds every scroll the page makes to the mark (`slk.ownScroll`,
+    above), `scrolledBy` takes the browser's pull back into range out,
+    and the browser's scroll anchoring moves nothing under the pointer;
+    the checker found no unmarked scroll, fragment link, smooth scroll
+    or `reportValidity`. Its figures on 360163df, not rerun here: the
+    page's `select()` and `setSelectionRange` (the caret's moves in
+    page.js) scroll no pane (the field partly below the view, and its
+    end with the field's top 300 px under the view's bottom, 2 of 2
+    each); the only pane move there is the focus inside
+    `slk.ownScroll` (1572 px, all of it marked), and a click on what it
+    brought acted 0 of 8, with his wheel over the header and without.
+    The window growing taller with the channel near its end (pulled
+    back 100 px), wider from 1100 to 1440 px with no thread open, or
+    taller with the list at its end (pulled back 200 px): the click on
+    what came under the pointer was refused 12 of 12, 2 of 2 in each
+    case with his wheel over the header inside his second and 2 of 2
+    without. Tightening it would lose real scrolls of his: his
+    PageDown, End and Space on a pane have the body as their target,
+    and Chrome scrolls the pane of his last press. Not verified: a real
+    trackpad gesture that runs on after the pointer leaves the pane. By
+    where his cursor is, with the `still-scrollown.mjs` cell for each:
+
+    | where his cursor is | PageUp, PageDown, Home, End | Space | Shift+Space | an arrow | with Ctrl, Alt or Cmd |
+    |---|---|---|---|---|---|
+    | the page or a pane | his: the pane scrolls (his-end, his-pagedown) | his (his-space) | the page takes it (shift-space-on-pane) | the page takes it, j and k (down-on-pane) | not his |
+    | a link his Tab focused | his: the pane holding it scrolls | his (his-space-on-link) | the page takes it | the page takes it | not his |
+    | a button | his: the pane holding it scrolls (his-pagedown-on-button) | the button presses (space-on-star) | the page takes it | the page takes it | not his |
+    | a text box (the message box) | the box's caret or text (pageup-, pagedown-, home-, end-in-box) | types (space-in-box) | types (shift-space-in-box) | the caret (up-, down-, left-, right-, shift-down-in-box) | the box (cmd-down-, alt-up-in-box) |
+    | a one-line field (the emoji picker's search; Jump's, the forward and New message pickers', search's) | Home and End move the caret; PageUp and PageDown are not the field's: the pane holding it scrolls, not his, so what it brings waits | types | types | the caret or the picker's rows (down-in-jump) | not his |
+
+    The one-line field's PageUp is the checker's on 360163df: in the
+    emoji picker's search it scrolled the stream that holds the picker,
+    and the page counted it not his (a field takes every key, for
+    `scrollKeyScrolls`). A named cost: what that scroll brings waits
+    400 ms. Its PageDown, Home and End, and the other one-line fields,
+    are from reading: the same kind of input; which pane each scrolls,
+    if any, is not measured.
+
+    Shift+Space outside a field is the page's wherever his cursor is:
+    the page's listener for Enter or Space with Ctrl, Alt or Shift (in
+    the keys section, after the held keys) stops it outside a field,
+    and on a select, and does nothing else, so it scrolls nothing and
+    opens nothing, and its default is prevented before `actEnded` asks.
+    The Shift that `scrollKeyScrolls` lets by on Space is therefore met
+    only where the page has stopped the key already. No cell covers
+    Shift+Space on a link.
+
+    The arrows are not scroll keys: wherever the page lets one by, a
+    listener takes it (select.js's j and k on the streams and the page,
+    the list's rows, the pickers' rows, the menus) or a field does.
+    With a modifier an arrow can scroll a pane natively: Alt with an
+    arrow, and on a Mac Cmd+Up and Cmd+Down, which the page lets by and
+    Chrome turns into a scroll to the pane's top or end. A key with a
+    modifier is never his: a hold on the safe side, where what that
+    scroll brings waits 400 ms. A link takes no key of these, so Space
+    on a link scrolls its pane; a button takes Space alone. Each
+    not-his cell is refused 5 of 5 (361 to 378 ms) and each gain cell
+    acts 5 of 5, clickWaits 0; on ff497ebe every not-his cell acted, 5
+    of 5. Taken out, 3 reps each: the target test (every scroll key his
+    wherever it lands) fails the box's PageUp, PageDown, Home, End,
+    Space and Shift+Space and Space on the star; the link allowance
+    fails his-space-on-link; a button taking every key fails
+    his-pagedown-on-button.
+  - **A commit takes out only what it changed** (`slk.keyed`, page.js).
+    Every list a commit of slk's draws again goes through one keyed
+    update: the channel's and the thread's messages (`slk.swap`), the
+    Threads, Activity and Drafts views with their header (`views.js`),
+    the Inbox, the channel list's sections and rows (`list.js`), the
+    presence menu's rows and the message shortcuts. Each element of the
+    new drawing is matched by the name it has in slk's data (a message's
+    id, a view row's `data-key`, a list row's `data-id`, a presence row's
+    kind and label, a shortcut's app and action; one with no name by its
+    tag and its place among its kind). An element whose drawing did not
+    change stays the same element in the page, moved by `insertBefore`
+    only where the order changed; one that changed is replaced; a part
+    named as holding rows (a view's group, a list section, a presence
+    group) stays and is brought up to date in place, its attributes set
+    and its children matched in turn, and what the page put in it (the
+    Jump to button at the list's top) stays where it is. A drawing is
+    compared with the copy
+    the page drew (`drawn`), so the page's own marks on an element (the
+    selection, a question, a row's wait mark) are no change; what the
+    page puts on an element it now takes off itself, where the list
+    drawn whole took it off before (the workspace button in the list's
+    name goes when slk is signed in to one workspace). A view row's
+    buttons (`mark`) are built once and kept while the keys that apply to
+    the row stay the same. Chrome sends no click for a press whose
+    element left the page, and the page refuses such a press, so an
+    element slk did not change must never leave: before, the views, the
+    Inbox, the channel list, the presence menu and the shortcuts were
+    drawn whole on each commit of their part, and a press on a row or a
+    row's button while anything came (someone typing, a count on another
+    list row, a message in the other column) was refused, with nothing
+    of what he pressed changed. The channel's and the thread's messages
+    were kept already (`slk.swap`, 7d641633); they now go
+    through the same update. An open question lives inside its message
+    (`ask.js`): it stays while its message does, and goes back under the
+    new element when slk drew the message anew (where it ends if what it
+    asks about changed). It was taken off and put back on every commit:
+    that took out what his button was on, and while it was off the
+    content was shorter, so the browser pulled a stream near its bottom
+    up, which the page gave back with a write of its own beside the keep
+    (`keepPlace`), a second writer of the stream's scroll in one frame.
+    The keep is again the one writer of a stream's place in a commit.
+    The other marks slk's redraw clears and applies on the messages
+    bring themselves up to date in place too, where they took off and
+    put back: a passing note stays while it is current (`noteMark`,
+    page.js), a long card's fold row stays while the card's fold and
+    the column's width are the same (plans.js), and the Deleting,
+    Editing and Saving words beside a name are set by `slk.retag`,
+    which adds or removes only the word that changed (delete.js,
+    edit.js). More's menu and the reaction picker were never taken off;
+    they are placed again in apply. What a mark's `clear()` still
+    removes is named in `static.mjs` with its reason (none of it is in
+    a stream: the agents' pills inline in a replies line, a Block Kit
+    button's Sending word, a deleted thread's gone state, the column
+    headers' controls).
+    `commit-keeps.mjs` marks every element of each message or row in the
+    nine lists, gives one commit (its own list's: a message or a row
+    landing, another edited or removed, a count, a presence;
+    and another part's: the typing line, a list count, a message in the
+    other column) and fails for any element of a message or row the
+    commit did not change that leaves the page, even if put back; and
+    presses a message's text, link, reaction and Block Kit button, a view
+    row and its button, a list row and the Jump to button, a presence row
+    and a shortcut while
+    each commit lands: one whose element stayed under the pointer does
+    what it does with no commit, and one the commit changed is refused.
+    `question-stays.mjs` opens the confirm question at the stream's end
+    and in its middle, and with nothing open, and gives a message above
+    edited longer, the asked message deleted, and both in one commit:
+    what he reads stays within 1 px, a stream at its newest stays there,
+    the question's element never leaves the page while its message
+    stays, and no write of the stream's scroll comes from `ask.js`; with
+    a long card's fold row, a passing note and the question open on
+    messages near the end, a message landing or an edit above takes
+    none of them out.
+    `static.mjs` holds every `replaceChildren`, `replaceWith`,
+    `innerHTML` and removing loop on a list of messages or rows to
+    `slk.keyed` or to a named list with its reason, and names every
+    element the page puts in a list `slk.keyed` merges in place (the
+    Jump to button), so a new one is not forgotten. Known fault: the
+    pins and bookmarks list is still drawn whole when slk reads it again,
+    for each row carries its index (`data-i`, pins.go) in its drawing, so
+    a pin added above changes every row below; keying it needs the Go
+    side to leave the index out. Rejected: a morph that patches every
+    element in place (an element whose meaning changed would stay the
+    same element, and a press on a reaction whose label changed would act
+    on the new label; the page refuses a press whose element is not the
+    one pressed); holding slk's commits while his button is down (a long
+    press would hold slk's data, and a commit in a press is judged by
+    his keys' rules already); matching by name and comparing text only
+    (an attribute such as `aria-current` would not count as a change).
+  - **A request goes to slk only for the reader** (`slk.post`). Every
+    action type is refused when no act of the reader's is behind it,
+    unless the request answers one of his whose token is still live
+    (`since`), or holds the ticket of the act that opened what sends it
+    (`slk.ticket(el)`: a native select's change comes from the
+    browser's own list, after the act; the ticket has acted once the
+    reader acts again or the select is no longer the control it was;
+    a file the browser's file dialog gives back holds the ticket of the
+    click on Attach, taken over where the box writes, so if slk moved
+    the box meanwhile nothing is attached and the box says to attach
+    it again),
+    or slk lists the type as one the page posts alone:
+    `postedAlone` in `internal/gui/actions.go`, beside `actionArgs`,
+    each with its reason, served to the page in its template. The list
+    is what the page may send with no act of the reader's: reads; the
+    page's own saves (`draft` writes slk's box for that conversation,
+    which slk's draft sync then saves to Slack, as the terminal's box
+    does); and what the reader sees (`look` marks read what the page
+    shows, as the terminal's focus does).
+    `TestPostedAloneOnlyReadsSavesOrReportsWhatTheReaderSees`
+    (`internal/ui`) posts each listed type with real arguments and fails
+    on what its kind may not do: a read that calls Slack to write, sends
+    a read mark, or changes the terminal but for rows added to a list; a
+    draft that changes more than its target's box and draft; a look that
+    marks more than what the page saw. A new action is guarded with
+    no one remembering to list it. A refusal reaches no slk and logs a
+    fault, so a check fails on it. `postguard.mjs` posts every action
+    type in `actionArgs` from a script and inside a key of the reader's,
+    and checks the token each request gets: its own, spent by his next
+    act; and, posted alone, one that has always acted. `static.mjs`
+    fails on any other `fetch` of the action endpoint, and on a listener
+    for an event that is neither an act's nor on its short list of
+    passive ones, each with its reason. Every write asks one test,
+    `slk.mayWrite`: `slk.post` for an action, and `files.js` before it
+    queues a file's upload, which goes by its own request (for its
+    progress) and wrote with no test before, so a file picked while
+    slk switched went into the new conversation's box.
+    `static.mjs` names every place the page POSTs (the action, a
+    file's upload, and two searches, which read) and fails on another.
+    `chosen-races.mjs` picks a file while slk switches, and pastes and
+    drops one from a script. Why: the gate
+    posted `form-submit` from the form part with no act behind it, and
+    nothing refused it. A scroll event comes after the wheel's act is
+    over, so a list that loads more as the reader scrolls posts alone:
+    `scroll-more.mjs` scrolls every list on the page with the wheel
+    alone and checks that each whose part carries `data-more` loads its
+    next rows and that nothing is refused. Its rows are the page's: the
+    views in `slk.viewDefs`, the scripts that call `slk.cover`, the Go
+    files that render `data-more`, and the element of every scroll,
+    wheel and intersection listener the scripts add (noted before they
+    run); one with no row fails. The Threads view's `threads-more` was
+    refused that way and no check scrolled it. Rejected: listing the
+    writing actions in the script (a second list that a new write would
+    miss).
+- **A note never sits in the key line.** What slk says about an action
+  shows where the user acted, each kind in its own place: under the
+  message (`notes`, and the questions before a join, a
+  preview's removal or a load), under the box (the box's own note, and
+  the files' note after it), under a column's header (Close thread's,
+  then the commands', then the moves', each in its own line), and just
+  above the box the typing line, which sits over the messages and moves
+  nothing. Only slk's own toasts sit there (slk's toasts, below), as
+  slk's status bar shows them. A note under a message comes through one
+  function (`note`, page.js; `static.mjs` fails on any other write),
+  which scrolls it into view when its message is on screen, once what
+  drew it is done: the edit's "Press E to go on editing." at the foot
+  of a column was drawn under the box below the fold, and nothing
+  showed it; it stops above the fade the box lays over the messages'
+  foot (`.note`'s scroll margin, page.css), where it read washed out
+  (`late.mjs` checks it seen, under nothing and above the fade, at
+  1440x900, 1440x560 and 760x560).
+- **The stream keeps its bottom edge** when its height changes (the box
+  growing with its text): the messages at the bottom stay and the ones
+  at the top give way. A stream at its newest message stays there when
+  the page's width changes and rewraps it, as Slack's does; one the
+  reader scrolled up keeps its place. When the stream grows, the
+  browser holds its scroll in range during layout, before the observer
+  runs; that clamp is not the reader's place. The observer keeps the
+  scroll top that the reader's last scroll at the old height left
+  (scroll events at another height are skipped), and reads a scroll top
+  at the end of the range and short of that one as the clamp. A scroll
+  the page made in the same layout (keepPlace) stands. Before, the clamp
+  read as "at its newest", so hiding the Claude Code panel under the
+  thread (below 1100 px) from 120 px above the newest message took the
+  thread to its newest message, and it stayed there when the panel
+  showed again. Rejected: reading `top` in every case. That undid the
+  scroll keepPlace makes in the same layout as a look switch rewraps a
+  stream, and in the slk look at 1100 px Enter then opened no thread
+  (pinflow, 2 of 2 runs).
+- **What he reads stays where it is** when a stream's content grows or
+  shrinks by anything but his scroll: a photo or an emoji image loading,
+  a message edited, deleted or put in, older history coming in at the
+  top, a link preview or a reaction row coming in, a question opening,
+  the lines wrapping again at another width. One helper keeps it
+  (`keepPlace`, page.js). It runs from a ResizeObserver on each stream's
+  content, from each swap, and once more in the frame after a swap. It
+  notes, in the content's own coordinates (y from the top of what
+  scrolls), where each message in view sits, and which one is the
+  anchor: the message of a layer of his open in the stream, else the
+  selected message, known by its name (select.js's `slk.pickedIn`) and
+  not by its `.sel` class, which a swap takes off while it keeps the
+  place, else the first message fully in view. When the
+  content changes it scrolls the stream by just what the anchor's place
+  in the content moved, through `keepScroll`, so a change below the
+  anchor writes nothing. A stream at its newest message stays at its
+  newest message, the bottom of all the stream shows, a layer hung in it
+  included. When slk takes the anchor away, the nearest message
+  above it stays where it was, so the gap closes from below, as a list
+  closes one; with none above, the one below. A layer hung in the stream (More's menu, the
+  reactions picker) is placed again by its own `place` after such a
+  scroll, so it stays with its message. The scroll this makes is not
+  counted as his: it goes through `slk.ownScroll`, and his scroll's
+  delta leaves it out. His
+  own scrolls note the place again, but only while the content is the
+  size the last keep saw, so a wheel tick in the frame something grows
+  keeps both. At a scroll in that frame only whether the stream is at
+  its newest message is noted, so his first scroll away from its bottom
+  ends that whatever the content's size: before, a tick and a growth in
+  one frame left the stream marked at its newest, and the next keep took
+  him back to the bottom. A tick's scroll also lands before its scroll
+  event, so the keep can run in that frame before the listener notes it:
+  the keep judges "at its newest" from where the stream is when it runs,
+  its view's bottom at the bottom of the content as noted (it grew below
+  that), or, the content having shrunk, at its bottom now and noted
+  there. Before, with the delete question open, one tick up from the
+  bottom and a photo in the newest message in that frame took him back
+  to the bottom, and his tick was lost. A stream that is not shown (a
+  thread taking its column) notes no place: the one from before it hid
+  is kept, so the scroll `columns.js` gives back when it shows again
+  holds. Before, the place noted at no height read as at its newest, and
+  closing the thread with q took the conversation to its newest message
+  (760 and 800 px in the t3 look, under 1280 px in the slk look). The keep in the frame after a swap is there because the
+  swap measures at once: an image it put in can take its size before
+  the browser draws and leave the content the size the observer last
+  saw, so that no observer runs, and without that keep the next one
+  would move the stream by the image's height. A check of whether a
+  message is on screen (`slk.ask.onScreen`, which ends a layer whose
+  message is no longer shown) first keeps the place if the content
+  changed size since it was noted (`keepPending`): a change's microtask
+  runs before the observer, and a photo that loaded above in that task
+  put More's message below the stream for that check alone, which
+  closed the menu over a message that never left the screen. Rejected
+  (measured): a keep at every check, which acted on a place noted
+  before a scroll the scroll listener left unnoted, and took More's
+  message off screen as it opened.
+  The browser's scroll anchoring is off in every stream (`.stream`,
+  page.css), so the helper is the only keeper. `stream-still.mjs`
+  checks it in three states (the first load, after a reload, after a
+  reload and one wheel scroll), in the channel at 1440 and the thread
+  at 1440 and 760, with nothing, More, delete, a confirm question or the
+  viewer open, with the anchor the newest shown, the oldest shown or in
+  the middle, each cell twice: the anchor's text moves under 1 px in
+  every painted frame, the page writes the change above the anchor in
+  one write and nothing for a change below it, the element under a
+  resting pointer does not change, a layer open on his message stays
+  open, and More's menu keeps its place by its message under 1 px. Its other cells: his wheel ticks across a
+  photo's load, and a tick in the frame something grows, end at the
+  wheel's sum; older history put in after his wheel asked for it is
+  written once (the swap and the observer do not add) and asks for
+  nothing more; a swap whose image takes its size before the next
+  frame moves nothing; his D on a message above the one he reads leaves
+  the question's message where it is; a width change keeps the top of
+  the message he reads, or the newest message; the anchor deleted leaves
+  the message above it under 1 px and brings the one below up by the
+  gap it left (from its top to the next one's, margins included); a
+  stream at its newest message stays there as a photo loads in its last
+  message; More's row still acts after a photo above loads. Each
+  change with nothing open is also made after his selection, by a click
+  and by j or k, the place noted before he selected: with the anchor
+  read from the `.sel` class the swap took off, the keep fell back to
+  the first message in view and moved the one he selected. The cells
+  that selected before placing did not catch it, because placing is a
+  scroll, which noted the place with the selection. His eight wheel
+  ticks up from the bottom, down to it and down from the top, a photo
+  loading after 0 to 8 of them, with nothing open and with the delete
+  question, move the first message fully in view at the start (what he
+  reads) by what the ticks alone move it, within 1 px, plus the photo's
+  height when the stream was at its newest as it came; the delete
+  question closes when its message leaves the screen at the stream's
+  top, so those cells are listed as not run; j and k four times with
+  a photo above loading after the first end on the same message at the
+  same place as with no photo; PageUp, PageDown, Space and End after his
+  click on a message, six times from the bottom and from the middle, a
+  photo in the last message loading after 0, 1 or 4 of them, end where
+  his steps put the stream, the photo's height kept at the bottom only
+  when he was there as it came (his scroll is never undone: before, two
+  PageUps from the newest with the photo after the first ended back at
+  the bottom). A stream at its newest message keeps the bottom of all
+  it shows: the layers hung in it are placed again before the keep
+  scrolls to the bottom, so the reactions picker or More's menu open on
+  the newest message is whole in view after a photo loads in it or
+  above; before, with the picker open, a photo in the newest message
+  left the stream 78 px above its bottom and the picker cut by 77 px.
+  It also
+  opens nine layers at 1440 and 760 with his pointer resting on a link
+  or a reaction of the stream, on the walks' message, on it as the
+  newest message near the bottom of its stream, and on both after his
+  column's box had the cursor: no stream scroll is the browser's while
+  it opens and after his Esc closes it, and nothing under his pointer
+  moves after either paint.
+  `static.mjs` names every writer of a stream's `scrollTop` and every
+  caller of `keepScroll`, and fails on a rule or a script that turns
+  anchoring on. Not covered: a real trackpad with momentum in
+  terminal-browser while the helper writes (the checks use headless
+  wheel events only), and a drag of the scroll bar, which the headless
+  page does not draw (its scroll bars are overlays). The page cannot keep
+  an image's room before it loads where slk gives no size: a file's
+  image has its size and is drawn with it; a Block Kit image block has
+  none (slack-go drops Slack's `image_width` and `image_height`), and a
+  legacy attachment's image has one in slk's data that the page does not
+  pass yet. The helper keeps his place as such an image loads, but what
+  is below the image moves down.
+
+  Why one keeper: the browser's anchoring cannot be relied on, and two
+  keepers cannot share a change. In headless Chrome a photo loading above
+  his view moved his text by its whole height (346.6 px in the channel,
+  267.5 px in the thread) in 5 of 6 cells after a reload or a
+  navigation, and in 0 of 6 once one wheel scroll had passed over the
+  stream: until then the browser anchors nothing, and a reader who only
+  uses keys (j, k, selecting) never sends that wheel scroll. With the
+  browser's anchoring on beside a helper that corrects only what is left
+  over, his wheel tick and a growth in one frame leave the layout the
+  browser's correction would also leave, so the helper cannot tell his
+  scroll from the browser's correction, and either undoes his tick or
+  doubles the growth.
+
+  Rejected: the browser's anchoring for reading, switched off only while
+  a layer of his is placed in a stream (measured first): a photo above
+  moved an open question's message by the photo's whole height (346.6 px
+  in the channel, 267.5 and 291.2 px in the thread), and a reader after a
+  reload moved by it with no layer open. Rejected: the helper correcting
+  only the browser's leftover with anchoring on (measured): the same
+  frame's wheel tick and growth cannot be told apart, as above, and the
+  browser keeps the anchor node it chose earlier: after his box took 39
+  px of the stream and gave them back, that node sat under a question's
+  place and moved the stream 39 px at a layout no script asked for.
+
+Rejected for questions:
+
+- **One more event per fix.** Three rounds closed the cases their
+  checkers had found (a resize, a click elsewhere, Enter off the
+  buttons) with a call at each place (`dropQuestions` on resize and on
+  a selection), and each next checker found a hiding event with no call
+  (a thread slk opens under 1280 px, a second question, a scroll). The
+  check at answer time holds for events nobody listed.
+- **slk refusing a channel message's action while the page's look
+  report says the channel is hidden.** The look report lists a column
+  only while someone looks at it and it shows its newest message, so a
+  reader scrolled up, or a page whose window lost focus, would have an
+  honest delete refused; two pages report apart, and a report can be
+  seconds old. The page's own check is exact and immediate; slk's
+  check stays what slk can know (the message is in the pane it shows,
+  the draft shows what the page showed).
+- **Checking on every animation frame** while a question is open: it
+  would hold too, at a layout each frame; the two observers fire only
+  on a change.
+
+The selection (`select.js`):
+
+- **The selected message is the page's own**, one in each column.
+  `j`/`k` (or the arrows), `g g`, `G` and a click move it; slk's cursor
+  in its thread panel stays where it is, and the page never moves slk's
+  mode or focus. An action names its target (and its message, when it
+  acts on one) instead, and slk checks it. Keys follow slk's: `g` then
+  any other key cancels the chord and the key acts alone. A hold drops
+  a waiting `g` as it begins, in every place that has the chord (the
+  columns, the Inbox, the pins, a view: each registers it in
+  `slk.chordDrops`), so the key that ends the hold and the next start
+  afresh in the place the hold showed (`chord-hold.mjs`; before, a
+  single `g` after Esc went to the top of the new place). With nothing
+  selected, `j` or `k` starts at the newest.
+- **It survives a swap of any part**, by message ts, and is let go when
+  its message leaves its column. Marks (the selection, the bars, notes
+  under a message) come off before a thread swap, so a message compares
+  as slk drew it, and go back after every batch.
+- **Looks**: the selected message has a fill, a bar at its left while
+  the keyboard is on the messages (no field has the cursor), and the
+  buttons of the actions that apply at its top right. One message has
+  the buttons at a time: while a menu of a message is open (More, the
+  emoji picker), that message; else the message under the mouse; else
+  the selected one in the keyboard's column. Before, the selected and
+  the hovered message both showed theirs. A message slk is still
+  sending has none.
+
+Keys across the columns (`columns.js`, `list.js`):
+
+- **The keyboard is in one place at a time**: the channel list, the
+  channel or the thread, left to right as the frame shows them. `h` (or
+  ←) and `l` (or →) move it as slk's `h` and `l` move between its panes:
+  `l` goes right, and from the last place round to the first; `h` goes
+  left and stops at the list, as slk's stops at the sidebar. With no
+  list, both go round, as slk's do with its sidebar hidden. A column the
+  frame does not show (the channel, while a thread takes its place under
+  `besideFrom`) is not a stop. A click in a place moves the keyboard
+  there, and the cursor going into a field takes it out.
+- **The key line names them as one pair** (`hl Columns`; All keys
+  says `h l Move between columns`) and leaves out a key with nowhere to
+  go. Naming where each goes read `h List`, `l List` whenever both went
+  to the list.
+- **In a column**, `j`/`k` move that column's selection, Enter opens the
+  selected message's thread, `i` writes in that column's box, and `q`
+  closes the thread. A thread that opens takes the keyboard; one that
+  closes gives it back to the channel, whose place and selection were
+  kept. A thread opened by a link in a message (`open-link`) does not:
+  slk keeps its focus for a link the page opened (`threadPage.linkNav`),
+  so the keyboard stays in the conversation while both columns show. A
+  link button on an app's Home (`apphome-press`) opens its thread with
+  slk's focus on it, and the keyboard goes there too
+  (`tools/pagetest/split-moves.mjs`).
+- **In the list**, `j`/`k`, the arrows, `g g` and `G` move its row (which
+  it keeps, as slk's sidebar keeps its cursor), Enter opens the row's
+  conversation, Ctrl+B hides the list, and the key line names the list's
+  keys; the selected message keeps its fill and loses its bar. The list
+  takes its keys ahead of the page (a capture listener), so `j` never
+  moves a message selection while the keyboard is in the list. Tab is
+  left to the browser, where slk's Tab cycles panels.
+
+Actions and their targets (`threadpage_actions_fork.go`, `internal/gui/actions.go`):
+
+- **One table on each side.** `actionArgs` in `internal/gui` is the
+  allowlist of action types and the shape of their arguments;
+  `pageActions` in `internal/ui` has a row for each with what slk does
+  (`do`), how a Pending outcome ends (`settle`), and where its target
+  may be (`targets`): the thread slk's panel shows (`threadTargets`, the
+  default: reply, close-thread), the conversation slk shows, with no
+  thread (`channelTargets`: send, open-thread, older), either
+  (`threadOrChannelTargets`: every action on a message), any
+  conversation in the active workspace's sidebar (`conversationTargets`:
+  open-conversation), the active workspace (`workspaceTargets`: Jump,
+  search results and the views, whose `do` checks the conversation or
+  view it names), or any box (`draftTargets`: a draft and a box's
+  completion lists go to that box wherever slk is).
+- **One target check.** `reducePageAction` runs `refusePageTarget`
+  before `do`, for every action, the quiet ones too: the workspace must
+  be the active one, a thread target the thread slk's panel shows, a
+  conversation target the one slk's focused messages pane shows (and not
+  a view slk shows in its place), and a named message must be in that
+  pane. Each action then makes its own checks in `do`: the reader's own
+  message for an edit, a button slk holds for a press, and so on. A look
+  report is not in the table: `reducePageAction` hands it to `pageLook`
+  first.
+- **One message lookup.** `pageMessage` finds a message where its
+  target says the page shows it: the thread panel's parent or replies
+  for a thread target, the focused messages pane for a conversation
+  target. Every action on a message goes through it, so each works the
+  same in both columns (`TestPageMessageActionsWorkInBothColumns`) and
+  refuses a message that is no longer in its column ("That message is
+  no longer in the conversation, so nothing was sent.",
+  `TestPageMessageActionsRefuseAMessageNotInTheirColumn`).
+- **One wording for a busy terminal** (`pageTerminalBusy`). Opening a
+  conversation or a link to Slack, or opening or closing a thread, is
+  refused while slk is busy in the terminal: "slk is uploading a file.
+  Try again when it finishes.", "slk is editing a message. Finish or
+  cancel the edit there first.", "slk has a prompt or picker open. Close
+  it there first.", and
+  "slk is writing a message in the terminal. Send it or press Esc there
+  first." (for a thread, only while the writing is in slk's thread box,
+  whose text would move to another thread's draft).
+- **An action carries what the page drew.** The page shows what slk
+  held when it drew, and slk may have changed it before the action
+  arrives. An action that acts on something drawn carries enough of it
+  for slk to see the change, and slk refuses it with a sentence when it
+  no longer matches, as the terminal's Enter cannot press what its
+  redraw replaced:
+
+  | Action | Carries | slk compares |
+  |---|---|---|
+  | press (a message's button) | `drawn`: `gui.ButtonsDrawn` of the message | the message's buttons now |
+  | apphome-press | `drawn`: block id and the control's JSON, hashed (`apphome.Model.drawn`) | the control at that block and action id now |
+  | pins-open | index and key of the row (a pin's ts, a bookmark's link) | the row at that index |
+  | delete-mark | the place the mark held | the mark's place now |
+  | form-submit | the form's version (`gen`) and its fields | the form slk holds |
+  | presence | kind, label, minutes of the row | the rows slk's menu offers now |
+  | open-direct-message | ids and slk's names for them | slk's names now; an id slk has no user for is refused |
+  | profile, copy-profile | the person and the message | the person wrote or is named in it |
+
+  Actions that name a conversation, a letter or a query (open-conversation,
+  jump-to-mark, search-step, set-status) act on what slk holds under
+  that name now, as the terminal's key does. A page question asked
+  about a drawn control ends when slk redraws it in other words: the
+  control carries `data-drawn`, and `ask.js` ends the question when it
+  changes (`TestPageAppHomePress_CarriesWhatThePageDrew`, the Home
+  redraw rows of `TestPageDoesWhatTheKeyDoes`, `apps.mjs`).
+- **A switch checks the busy rule where it lands.** An action that
+  switches conversation in a later message (a link, a bookmark, a
+  walk, a direct message Slack opened, a slash command's switch) hands
+  the switch to `landPageSwitch` (`threadpage_switchlands_fork.go`),
+  which checks `pageTerminalBusy` again: if the terminal started
+  writing meanwhile, slk stays, drops the link's pending navigation, and
+  says "slk did not switch to #x. slk is writing a message in the
+  terminal. ..." in the action's outcome or a toast
+  (`TestPageSwitchLandingChecksTheBusyRuleAgain`). A workspace switch is
+  the exception: slk's client has moved to the other workspace before
+  the switch lands, so slk lands it and the conversation it opens there
+  (`landingWithWorkspace`), as the terminal's switch does. A refusal
+  reaches the page while the action's answers count as its own
+  (`pageCauseLasts`, 10 s); after that only the terminal says it.
+- **The same change once.** An action identical to one still Pending
+  (same type, target and arguments, `pageChange`) is refused in
+  `reducePageAction` before `do` runs: "slk already sent that and is
+  waiting for the answer, so it was not sent again." So a held key, a
+  double click or a request sent twice calls Slack once, for every row
+  of `pageActions` (`TestEveryPageActionMakesTheSameChangeOnce` walks
+  the table; `TestPageSameChangeOnce` posts a press, a confirmed press,
+  a delete, an edit, a herdr tab, a join and a Jump twice through HTTP,
+  and `TestPageShortcutRunOnce` a shortcut run). An action is Pending
+  only until Slack answers it, so the same action after the answer
+  goes; mark unread and star are Pending until Slack answers too, so a
+  second one while the first waits is refused.
+  Four rows are marked `again`, where the second is what the reader
+  meant: reply and send (the same text twice; their boxes already
+  refuse a send whose text changed), attach (a file twice), and react,
+  which toggles: posted twice it adds the reaction and takes it off,
+  as the terminal's key does pressed twice, so refusing the second
+  would make the page differ from the key. Presence names its own
+  change, with the minutes only for Snooze custom, the one row that
+  reads them. Forward and remove-preview keep their own checks, which
+  also catch the same message from the other column.
+  Slack's failure toast for a status change does not say which change
+  failed, so slk lays a failure at a change only once it can tell: when
+  no more of the page's changes are pending than failures came
+  (`blameStatusFailures`, `TestPageStatusFailureIsLaidAtTheChangeThatFailed`).
+  A failure of the terminal's own change while one of the page's is
+  pending can still be laid at the page's.
+- **No path or token in what slk says.** An outcome's reason and a toast
+  kept for the page pass through `pageSafeText`, which puts "(a file on
+  this machine)" for a path of two parts or more and "(a Slack token)"
+  for a token, whatever error slk passes on; a failure slk words itself
+  says the os error's cause only (`couldNot`: "slk could not hide Pilot
+  (permission denied)."). Slack's ids stay: the page's data holds them
+  already (`TestPageSaysNoPathOrToken`).
+- **On the page**, `slk.message(el)` reads a message element into
+  `{id, ts, own, place, col, ...}`, `slk.target(msg)` builds its target
+  from the column it is in, and `slk.find(msg)` finds it again after a
+  swap. A thread's parent can show in both columns (`c-<ts>` in the
+  channel, `m-<ts>` in the thread), so a script keeps that object, not a
+  ts, and listens on every column (`.stream-in`).
+
+Replying from the page (`threadpage_reply_fork.go`, `internal/gui/reply.go`, `box.js`):
+
+- **The box.** It sits outside every part, so a swap of any part never
+  touches it or its caret, at the bottom of the text
+  column. Enter sends, Shift+Enter starts a new line, a click on Send
+  sends too, and "Also send to #channel" ("Also send as direct
+  message" in a direct message, as Slack words it) is the broadcast
+  flag. `i`
+  puts the cursor in it when no field has it; Esc takes it out. Its
+  look follows the design spec's box: resting with the `i` key cap,
+  resting with a draft (its first line in the quote colour and an amber
+  DRAFT tag) while it holds text and another place has the keyboard,
+  writing with the checkbox and Send (amber once there is text) only
+  while it has the keyboard, an
+  amber caret, 220px at most, the messages fading over the 20px above
+  it.
+- **The page sends actions, never keys.** `POST <token>/action` takes a
+  JSON action naming its target: the team, channel and thread the page
+  shows, the text and the broadcast flag. The handler reads nothing of slk's state: it queues the action
+  on a buffered channel the `Server` owns (`Actions`) and answers 202,
+  or 503 when the queue is full. `listenThreadPage`, the command that
+  already waits for a page to start reading, waits on that channel too,
+  so actions arrive in order through one command at a time and no
+  upstream line was added; `reduceThreadPage` takes them.
+- **slk checks each action against its own state** (`pageReply`): the
+  team must be the active one and the thread the one the thread panel
+  shows, or nothing is posted. Then the Enter key's own checks run in
+  its order: an upload in flight, an edit in progress in the thread,
+  `sendBlockedReason`, the terminal's test for a slash command
+  (`parseSlashCommand`; a command runs as the Enter key runs it, see
+  "One composer" below, and is never posted as text), then mention translation, the thread box emptied and its
+  draft marked sent (`noteDraftSent`), and the same
+  `SendThreadReplyMsg` into the same reducer. It leaves out
+  `exitInsertAfterSend` and `tryOpenActionPrompt`, which move the
+  terminal's mode and open dialogs in it: **a page send leaves slk's
+  mode and focus alone, and selects the new reply in slk's thread panel
+  as slk's own send does** (the page and slk share one thread panel).
+  `TestPageReplyMatchesTheEnterKey` sends one reply each way through
+  `App.Update`, the Enter key in insert mode and the page's action
+  through `reducePageAction`, and checks they leave the same post
+  (channel, thread, translated text, broadcast flag), placeholder, slk
+  box and its broadcast toggle, draft bookkeeping and selected reply.
+- **Drafts stay one thing.** The page's box and slk's box are one text
+  ("One composer" below). The page writes its last change into slk's
+  box before it sends, and slk sends only when its box holds exactly
+  the text the page sent: a draft slk sent is never sent again.
+- **Where a send stands reaches the page as the thread does.** slk keeps
+  the outcomes of the page's last 16 actions (id, state, reason) in the
+  `outcomes` part, and when a 17th comes the oldest that is no longer
+  Pending goes first, so a reply waiting on Slack keeps its place while
+  actions that settle at once come and go; the placeholder slk shows
+  while it posts
+  says "Sending" where its time will be. The page's box keeps the text
+  and takes no typing until slk answers: it empties when the reply shows
+  as sending, so a double Enter sends once; a refused or failed send
+  puts the text back and says why under the box, in amber beside a mark.
+  slk ignores an action id it already took, among the last 256 ids it
+  remembers apart from the outcomes (`took`):
+  when the page's POST gets no answer, slk may have queued it, so the
+  page says to check the thread, and the same text sent again goes
+  under the same id.
+  A conversation slk takes no messages in turns the box off and says
+  why, read when the thread renders; slk refuses in any case.
+- **Every write passes four checks** (`refuseWrite`), on top of the
+  token in the path: POST only (405), `Content-Type: application/json`
+  only (415; another page can send a form or plain text without a
+  preflight, but not JSON, and the server answers no preflight),
+  `Origin` equal to the page's own, or with no `Origin`,
+  `Sec-Fetch-Site: same-origin` (403; keeps out other pages in the same
+  browser, which terminal-browser shares across panes, even with the
+  URL), and `Host` equal to the page URL's host and port (403; DNS
+  rebinding). Only the action types on the allowlist (`actionArgs`)
+  are queued, with arguments of their shape (400).
+  No cookie: any local process that can read the URL can already type
+  into slk's pane through herdr.
+- **Every read is held to the Host too** (the server's handler, 403
+  "Wrong host."), behind the token: a page that rebinds its own name
+  to this machine and somehow learns the token still reads nothing
+  (`TestReadsCheckTheHost`).
+
+Rejected for replying:
+
+- **Forwarding keys to slk.** A key acts on the terminal's mode, focus
+  and selection, which the page cannot see: a forwarded `r` types into
+  a message being written in slk, `D` deletes whatever slk selected, and
+  every follow-up (pickers, confirms) opens in the terminal. Keys sent
+  one request each can arrive out of order, and one endpoint that can do
+  anything a keyboard can would make a leaked URL full control of slk.
+- **A synthetic Enter into `handleInsertMode`.** The literal key path,
+  but it needs slk's mode and focus moved to the thread box first.
+- **Moving the Enter branch out of `mode_insert.go` into a shared
+  helper.** The truest single path, but about 40 upstream lines moved;
+  the parity test holds the two together instead.
+- **`p.Send` handed to the App from `cmd/slk/main.go`.** A new upstream
+  line and an App field holding the program; the channel the server
+  owns needs neither.
+
+The channel view (`threadpage_channel_fork.go`, `threadpage_send_fork.go`,
+`threadpage_threadnav_fork.go`, `internal/gui/channel.go`, `channel.js`,
+`columns.js`):
+
+The page shows the conversation of slk's messages pane in a column of
+its own (`#col-chan`), and `w` opens the page with no thread open. With
+no thread the channel shows alone; with one, the thread sits beside it
+from `slk.layout.besideFrom` (1280px, with a close button) and takes
+its place under it (with "‹ #channel" to go back). The page shows what
+slk shows: it never keeps a thread open that slk closed, or the other
+way round.
+
+- **Parts.** `channel-head` (the name and topic; a direct message has
+  no `#`), `channel` (the messages) and `channel-box` (the conversation
+  a message goes to, slk's draft for it, why slk takes none). The
+  messages render through the thread's renderer, grouped by
+  `core.Continues` with a divider for each day, with ids of their own
+  (`c-<ts>`, `cd-<ts>`), since a thread's parent can show in both
+  columns. Under a thread's parent: its reply count, "new replies" when
+  slk knows of unread ones, and the time of its last reply when slk
+  knows it. A "New" line stands before the first unread message, where
+  the terminal draws its own (`NewLineTS`, from `unreadLandmarkAt`).
+- **What feeds it.** The feeder compares the active team and channel,
+  the focused pane, its `ContentVersion` (`messages/contentversion_fork.go`:
+  moved by `dropCache`, `markStale`, `markRelayout`, `markChangedStale`
+  and `ReplaceEphemeral`, never by a cursor move, a scroll or a focus
+  change), the name and topic, the window, the Threads view's version,
+  the open thread's newest reply and the day. A cursor move feeds
+  nothing: `BenchmarkChannelPageCursorMove` measured 568-582 ns with the
+  page closed and 710-719 ns open (`BenchmarkThreadPageCursorMove` in
+  the same run: 500-504 and 643-646), with every part fed. Each
+  message slk takes runs every action's `settle`, from a slice built
+  once (`pageSettles`): ranging over the `pageActions` map cost a
+  cursor move about 70 ns.
+- **A window, not every loaded message.** The page renders the newest
+  200 messages slk holds (`channelWindow`), on slk's update loop.
+  Rendering every one costs, measured (`BenchmarkRenderChannel`): 100
+  messages 1.0 ms, 1,000 7.8 ms, 5,000 29.4 ms; the window keeps a
+  change at 0.8-1.6 ms however many are loaded
+  (`BenchmarkChannelPageChange`). The reader scrolling up near the top
+  asks for more (`older`): the window takes 200 more, and once it holds
+  every loaded message slk loads older ones by its own scroll-up path
+  (`maybeFetchOlderHistory`). Only a scroll up asks, so a message
+  arriving at the bottom of a short channel loads nothing; nor does a
+  scroll up that ends at the bottom, which is the browser keeping the
+  scroll in range as the column shrinks (a question closing under the
+  last message of a short channel did ask). While the
+  window is wider the root says so (`data-wide`), and the reader back at
+  the bottom asks for the newest again (`newest`): the window is the
+  newest 200 once more, so a change costs what it did before the reader
+  scrolled up. A window left wide grew a change's cost with it: a
+  reaction with 5,000 loaded, measured, cost 1.8 ms with the window at
+  200, 5.5 ms at 1,000, 9.9 ms at 2,000 and 21.7 ms at 5,000.
+- **Splits.** The page shows the focused pane (`a.messagepane`, whose
+  channel is `activeChannelID`): it is the one slk's keys, its message
+  box and its checks act on, so what the page sends goes where the page
+  shows. Focusing another split switches the page.
+- **What slk shows instead.** Threads, Drafts and Activity take the
+  conversation's place in the column (the views, below). An app's Home
+  tab and search results put one line there naming the view ("slk is
+  showing search results, which this page can't show yet.") and hide
+  the box; in every case an action naming the conversation is refused.
+- **Sending** (`pageSend`) runs the Enter key's channel send
+  (`mode_insert.go`) through the reply's own checks (`pageCompose`, the
+  reply's code, not a copy): an upload, an edit in the messages pane, a
+  read-only or archived conversation (`composeDisabled`), slk's box not
+  on the conversation, holding other text or a file, nothing to send, a
+  slash command (which runs as in "One composer" below); then mention translation, the box emptied, the draft
+  marked sent, and the same `SendMessageMsg` into the same reducer.
+  Pending and failed reach the page as a reply's do, by the
+  placeholder's ts. `TestPageSendMatchesTheEnterKey` sends one message
+  each way through `App.Update`. A send names the conversation it was
+  written for, and slk refuses it when its focused pane shows another.
+- **Opening and closing a thread** (`open-thread`, `close-thread`) run
+  slk's own paths: `openThreadPanel` (`openThreadForPermalink` for a
+  reply shown in the channel) and `closeThreadByUser`, as Enter and `q`
+  do. slk's focus stays where it was. Both are refused while slk is
+  busy in the terminal (above), since each would undo something there.
+
+Rejected for the channel view:
+
+- **A last-reply time on `core.MessageItem`** (Slack's `latest_reply`):
+  it would change upstream's history parsing and types. The page uses
+  what slk already knows instead: the Threads view's rows and the open
+  thread.
+- **Rendering every loaded message**: 29 ms at 5,000 on slk's update
+  loop.
+- **Asking for older messages whenever the column sits near its top**:
+  each new message in a short channel loaded older history from Slack.
+
+One composer: the page's boxes are slk's boxes
+(`threadpage_draft_fork.go`, `compose/pagebox_fork.go`,
+`threadpage_complete_fork.go`, `compose/complete_fork.go`,
+`internal/gui/complete.go`, `threadpage_slash_fork.go`, `box.js`,
+`complete.js`):
+
+- **One text per thread and conversation.** The page's box and slk's
+  box hold slk's slot for it (`compose.Slots`), which the draft tick
+  saves to Slack as it saves the terminal's typing. The page writes the
+  slot with `draft` actions, at once for the first change and then at
+  most every 300 ms while it types, chained so slk takes them in order,
+  and never waits on the answer. The box part says what the slot holds
+  (`data-draft`) and where each page's writes stand
+  (`data-acks="page:taken:applied"`).
+- **The rule that keeps both writers' text.** A write carries its page,
+  a sequence number per box, the write it follows (`after`), the slot
+  text it was made from (`base`) and the new text. slk takes each
+  sequence number once. It applies the write directly when the slot
+  still holds `base`; when the terminal or another page changed the
+  slot meanwhile, it merges the two changes (`compose.MergeText`):
+  changes to different parts both apply, and changes to the same part
+  leave both texts, one under the other. An emptied box wins: when slk's
+  box is empty and `base` was not (the text was sent or cleared), only
+  what the write typed after the end of `base` stays. A write that follows one slk
+  did not apply is not applied either, and the page writes its text
+  again from what it last knew. While slk's box is sending a file or is
+  open in an external editor (both write the box back over anything
+  written meanwhile), slk applies no write and the page says why
+  under the box (`data-hold`). The page keeps what is typed and writes
+  it when the hold ends; a page that goes away meanwhile (a reload)
+  hands its text to slk (`gone`), which writes it in when the hold ends
+  (`applyHeldDrafts`, merged as any write is). A write while the terminal edits a
+  message in that box goes into the draft the edit put aside.
+- **An input method's text is written once it ends**
+  (`compositionend`), and slk's text waits until then: writing a
+  half-made word, or changing the box's text under it, would break the
+  composition.
+- **The page follows slk's box only once slk took everything typed
+  there**, so a part rendered before its last write landed never
+  replaces what was typed since. The caret moves as slk moves its own
+  cursor (`movedCaret`, `compose.movedOffset`). A write made for one
+  conversation lands there even when slk has switched since. A reload or
+  a closed pane writes what slk has not taken on a `keepalive` request.
+- **A send goes only when slk's box holds exactly the text sent**
+  (`pageCompose`): the page writes its last change and sends after it.
+- **Completion uses slk's own lists.** `@`, `#` and `:` (two letters
+  after `:`, or none from the button) open a list over the box, as do
+  the box's emoji and mention buttons. Opening one posts
+  `complete-list`, which takes `compose.Completer()` on the update loop
+  (slk's mention list rebuilt for the box's conversation, then copies of
+  its people, groups, channels, emoji and frecency) and hands it to the
+  store. Each letter after that asks `GET complete?box=&list=&q=`,
+  which ranks on the server's goroutine with fresh `mentionpicker`,
+  `channelpicker` and `emojipicker` models, so the rows and their order
+  are slk's own. A pick inserts what slk's Tab inserts (`@Name `,
+  `#name `, `:name: `). ↑ ↓ (and Ctrl+P, Ctrl+N) move, Enter or Tab
+  picks, Esc closes. `TestPageComplete_MatchesSlksOwnLists` compares
+  row k of each page list with Down k times then Tab in slk's box. The
+  caret leaving the end of the word typed (a click, a selection) closes
+  the list, as a key that moves slk's cursor does, and a pick made with
+  the caret elsewhere puts nothing in, so a pick never replaces text
+  that is not the name being typed (`complete-guards.mjs`).
+- **Slash commands run as the Enter key runs them** (`pageSlash`):
+  `trySlashCommand` from slk's box, which holds the page's text, with
+  the same built-ins, the same remote run and the same text given back
+  with slk's reason when it does not run. Around the call the page sets
+  `stayInInsertAfterSend` and empties `actionQueue`, so the terminal
+  keeps its mode and opens no queued dialog. The commands that follow
+  come back as `pageCommandMsg`: a switch of conversation keeps focus
+  (`KeepFocus`), and a join, lookup or remote run settles the page's
+  outcome. `/open`, `/join`, `/msg` and `/dm` follow the busy rule
+  above; `/msg` and `/dm` open the conversation as the people section
+  below says, their text going to its box as slk's prefill.
+- **Typing tells Slack**, as a key in slk's box does: a write slk
+  applies calls `typingOut.MaybeSend` for its conversation, under the
+  terminal's own three-second throttle and setting, shared by both
+  boxes. Only a write of what the user typed (`typed`) that changed the
+  text tells it, and only for a conversation of the active workspace,
+  whose connection sends it: the write a box makes as the page moves to
+  another box or reloads, and text a failed send gives back, are not
+  typing.
+- **What goes out while the page types, and its cost to slk**: one
+  `draft` POST per 300 ms at most (about 1.4 µs on the update loop for
+  a write into a 1000-reply thread, `BenchmarkPageDraftWrite`); one
+  `complete-list` per list opened (about 140 µs with 2,000 people); one
+  `GET complete` per letter while a list is open (ranked off the update
+  loop, about 2 ms with the round trip); one "typing" to Slack per 3 s.
+  A cursor move costs the same as before the composer (thread 0.52 µs
+  with the page closed and 0.67 µs open, channel 0.59 and 0.73).
+
+Rejected for the composer:
+
+- **The page keeping its own text**, given to slk only while slk's box
+  was empty or unchanged: text typed on one side was hidden from, or
+  dropped by, the other.
+- **The last write wins**: a write made before the page saw the
+  terminal's typing would remove it.
+- **One sequence number per page** for all its boxes: a write into one
+  box stood in for a write into another, so a late write could apply.
+- **A request per key that the next key waits on**: typing would wait on
+  slk's update loop.
+- **Ranking on the update loop**, or the lists sent in a part: every
+  letter would cost slk's loop, and the part would carry every person
+  and emoji while nobody completes.
+- **Forwarding keys** to slk's box (above).
+
+The channel list (`threadpage_list_fork.go`, `sidebar/pagelist_fork.go`, `internal/gui/list.go`, `list.js`, `list.css`):
+
+- **What it shows is slk's sidebar** for the active workspace: its
+  sections in its order (custom sections and Slack's included), and in
+  each the conversations the sidebar lists, under its hidden
+  (deactivated, stale, `active_only`), name filter and muted rules. A row
+  has a shape for its kind (`#`, a lock, presence as a filled dot, a
+  ring or a ring with a slash, a box with a group's size, a rounded
+  square for an app), unread as weight and a dot, the mention badge as
+  an amber pill with the number (99+ past 99, quiet on a muted row, which
+  slk badges too), and muted as grey with a crossed bell. The
+  conversation slk shows is filled and follows slk.
+  `TestPageListMatchesTheSidebar` holds the list to the sidebar's own
+  `nav` in config mode and with Slack's sections. "Jump to…" sits under
+  the workspace's name, and Threads, Drafts and Activity head the list
+  (the views, below); the footer holds your status ("Your status and
+  presence", below).
+- **Folding is the page's own.** Each section starts folded as slk
+  collapses it, and a click on its name, or Enter or Space on it, folds
+  or opens it on the page only. A folded section keeps the rows slk keeps
+  in a collapsed one (the active conversation, and with
+  `show_unread_in_collapsed` the unread ones) and its header carries the
+  amber count, else a dot and the number of unread conversations.
+- **`/` filters the list in place, as `/` in slk's sidebar does**
+  (`listfilter.js`, `internal/gui/listfilter.go`). With the keyboard in
+  the list, `/` opens a field at the list's foot, where the terminal
+  draws its filter line, and every letter narrows the list: each section
+  shows its matches, a folded one too, a section with none goes, and the
+  keyboard goes to the first match. ↑ ↓ (or Ctrl+N, Ctrl+P) move over
+  the rows and the headers that show, as the sidebar's cursor does;
+  Enter opens the row (on a header or with no match it only closes), Esc
+  clears, and either puts the whole list back with the keyboard in it.
+  The field goes when the keyboard leaves the list. The match is slk's:
+  `GET <token>/list-filter?q=` answers with the conversations of the list
+  the store rendered last whose names hold the query, case and accents
+  not counted (`text.Fold`, the sidebar's rule), on the server's
+  goroutine; `TestPageFilterMatchesTheSidebarFilter` types the same
+  queries into slk's sidebar filter and the page's and compares what each
+  keeps. It moves nothing in slk and calls nobody, so it is a GET. The
+  three ways to find a conversation each have one key, named in the key
+  line: `/` narrows the list, `Ctrl+P` (Jump) asks slk's finder, `Ctrl+F`
+  searches messages.
+- **Opening a conversation is the sidebar's Enter**
+  (`pageOpenConversation`): slk's sidebar cursor goes to the row
+  (`SelectByID`, as the finder does) and the same `ChannelSelectedMsg`
+  goes into `reduceChannels`, its only reducer, in the step that checks
+  the terminal is not busy, with `KeepFocus` as under
+  `enter_keeps_focus`, so the terminal, herdr's tab title and the page
+  move together, and an open thread closes as it does from the sidebar.
+  A click on a row, or Enter on it, sends it, and the page follows slk
+  to the conversation: its row filled, its header, its messages and its
+  box. Its target is any conversation in the active workspace's sidebar
+  (`conversationTargets`). It is refused while slk is busy in the
+  terminal (above): a switch while writing there would carry the
+  writing to the other conversation, and a picker or prompt belongs to
+  the conversation it opened in.
+  `TestPageOpenConversationMatchesTheEnterKey` holds it to Enter.
+- **Cost: a cursor move in slk's sidebar renders nothing and reads no
+  database.** The sidebar's `Version()` moves on every cursor move, and
+  its read state is a sqlite read (175 µs for 300 conversations,
+  measured on a file database). The feeder's key has two steps: while
+  `Version()`, `readStateGen` (moved by `notifyReadStateChanged`, the
+  one hook every read state change goes through), the workspace and its
+  name are what it last fed, it returns at once; when only `Version()`
+  moved, it takes the sidebar's rows without read state
+  (`sidebar.PageList`, one read of the sections provider) and returns if
+  they are the rows it last fed. Read state is read and the list
+  rendered only when the rows or the read state changed. Measured with
+  300 conversations (`BenchmarkThreadPageListSidebarMove`): one `j` or
+  `k` in the sidebar costs 0.50 µs with the page closed and 13 µs with it
+  open, in config mode and with Slack's sections; rendering the list
+  (`BenchmarkThreadPageListRender`) costs 0.23 ms plus the sqlite read,
+  and happens only on a change. A thread cursor move is unchanged
+  (`BenchmarkThreadPageCursorMove`: 0.50 µs closed, 0.64 µs open).
+
+Rejected for the channel list:
+
+- **Keying the list on `Version()` alone.** Every cursor move would read
+  sqlite and render the list (about 0.4 ms for 300 conversations, the
+  sum of the two measured above); the
+  store's compare would stop the page waking, not the work.
+- **A content version on the sidebar**, as the thread has: the sidebar
+  marks itself dirty in 53 places, cursor moves among them, so
+  it would take a hook in each.
+- **Calling `sectionFor` per row**: with Slack's sections each call asks
+  the provider, which locks the section store and rebuilds its ordered
+  list; `pageSections` asks once per feed.
+
+Reacting from the page (`threadpage_react_fork.go`, `internal/gui/react.go`,
+`internal/gui/emoji.go`, `react.js`, `react.css`):
+
+- **A reaction is a button.** A click sends `react` with the emoji's
+  name and the message. slk finds the message where the page shows it
+  (`pageMessage`, in either
+  column), refuses a placeholder still
+  being sent, a message only the reader sees (the terminal's
+  `ephemeralGuard`), an empty name, and a name slk knows no emoji by
+  (`emoji.Known`: a standard name, a custom of the workspace's, either
+  with a skin tone) unless that reaction is already on the message,
+  which a shared channel's other workspace may have put there; then runs
+  `toggleReactionOnMessageItem`, what a click on a reaction in slk runs:
+  the same add-or-remove choice, emoji history, optimistic update, and
+  rollback in `reduceReactions` when Slack refuses. The page shows both
+  because the thread renders again. The outcome is Pending until
+  `ReactionSentMsg`, and a failure says Slack's reason under the
+  message. The toggle reads `a.reactions` in its command, off the UI
+  goroutine; `SetReactionService` runs once in `main.go` before the
+  program starts, so that read is safe.
+- **The picker is the page's own.** `r` on the selected message, or
+  React in its bar, opens it under the message, right-aligned, with the
+  cursor in "Search emoji". It sits in the stream outside every part,
+  follows its message through every swap, and closes when the message
+  leaves its column. The arrows move (up and down by the rows as drawn,
+  since "Often used" can end in a short row), `Ctrl+N` and `Ctrl+P` one
+  emoji as in slk's list, Enter or a click reacts, Esc or a press
+  elsewhere closes. A message being sent or only the reader sees has no
+  React.
+- **slk searches for it, with the terminal's function.** Each open sends
+  `emoji-list`; the emoji part's feeder then reads the emoji history
+  (`LoadFrecent`, as the terminal's picker does on each open) and gives
+  the store the workspace's custom emoji map, shared rather than copied
+  since slk publishes a new map for every change. `GET <token>/emoji?q=`
+  answers from `emoji.Match` with the reaction picker's options over
+  `emoji.BuildEntries`, built on the first search off the UI goroutine
+  and kept per map, 400 at most. Each emoji carries the name it reacts
+  under (`CanonicalSlackName`, as the terminal's Enter sends) and its
+  HTML drawn as a reaction's is; a custom emoji's image joins the emoji
+  part's images, so `img/<id>` serves only what the last two searches
+  showed (two typed fast may be answered out of order). Nothing is read
+  or built before the first open, and the list and its entries go with
+  the last reader; once a picker opened, a page that joins later is fed
+  the list at once, so a second page joining never stops the feed of
+  the first one's picker. `TestPageReactMatchesTheTerminalPicker` types
+  the same letters into both pickers and checks the same call reaches
+  Slack and the same reactions show.
+- **`settleOutcome` settles the oldest Pending outcome for its key.** A
+  reaction's key (channel, message, emoji, add or remove) comes again
+  when the same emoji goes on a second time.
+
+Rejected for reacting:
+
+- **Ranking in the page's script.** `Match` folds accents and ranks
+  aliases through `CanonicalSlackName`'s tables; a copy in JavaScript
+  would drift from the terminal.
+- **A search action per letter, answered through a part.** Every letter
+  would take one of the 16 outcomes kept and run `Match` on the update
+  loop.
+- **Feeding the list with the thread.** `BuildEntries` over tens of
+  thousands of custom emoji on the UI goroutine, for pages that never
+  open the picker.
+
+Editing and deleting your own message (`threadpage_edit_fork.go`,
+`threadpage_delete_fork.go`, `internal/gui/edit.go` and `delete.go`,
+`edit.js`, `delete.js`):
+
+- **In place, as in the Slack app.** `E` on the page's selected message,
+  or Edit in its bar, turns the message into a box with an amber EDITING
+  tag; Enter saves, Shift+Enter starts a new line, Esc cancels, and text
+  saved unchanged sends nothing. `D`, or Delete in the bar, asks under
+  the message ("Delete this message? It goes away for everyone and
+  cannot be brought back.") with Delete focused, as slk's prompt
+  highlights its yes: Enter or `y` deletes, Esc, `n` or any other key
+  keeps, Tab moves to Keep. Only messages slk marks as the reader's own
+  (`own`) have the two buttons. One edit at a time; the reply box keeps
+  its text throughout.
+- **slk serves the edit's text when the edit starts.** The page sends
+  `begin-edit`; slk checks the message and answers in the `edit` part
+  with `MentionsForEdit(EditBoxSource(msg))`, the text its own edit box
+  starts with, mentions as names and its invisible style edges kept,
+  under the action's id so only the page that asked opens it. No
+  message's source rides on the thread part.
+- **The terminal's paths, without the terminal's state.** `pageEdit`
+  runs `submitEdit`'s rule (a text of only spaces is refused), the
+  `TranslateMentionsForSend` of the box for the message's column, and
+  sends `EditMessageMsg` into `reduceSend`; `pageDelete` sends
+  `DeleteMessageMsg` there, which slk's prompt would. Neither touches
+  `editing`, a compose box, a draft, the mode or the focus, and slk's
+  prompt never opens. `TestPageEditMatchesTheEKey` and
+  `TestPageDeleteMatchesTheDKey` hold each to its key: the same starting
+  text and the same call to Slack. `pageOwnMessage` refuses one that is
+  not the reader's (`isOwnMessage`), is still being sent, or is the one
+  slk is editing in the terminal: the two saves would overwrite each
+  other, and a delete would cancel the terminal's edit. Slack's answer
+  to a save from the page never reaches `MessageEditedMsg`'s arm, which
+  ends a terminal edit of the same message, so an edit the terminal
+  begins while the page's save is on its way keeps its text; a failure
+  still toasts in the terminal (`EditFailedMsg`), as for its own save.
+  An edit while slk uploads a file is refused, as the terminal's Enter
+  is.
+- **Where it stands.** A save stays Pending until Slack answers that
+  save (`chat.update`): `pageEdit` hands the answer to the page as
+  `pageEditedMsg` under the action's id, and not to slk's reducer
+  (above), so two saves of one message settle apart and no other change
+  to the message (a link preview, say) settles one. The new text
+  shows when Slack's echo arrives, as in the terminal. A delete stays
+  Pending until Slack's echo of it (`WSMessageDeletedMsg`), under its
+  own key (`messageAwaits`: kind, message, id). The page says "Saving"
+  or "Deleting" beside the name and greys the text meanwhile. A refusal
+  or failure shows under the message, and a save that fails puts the
+  box back with the text typed.
+- **A deleted first message.** Slack deletes the whole thread with it
+  and slk closes the thread panel. The `gone` part remembers that the
+  thread the page showed went that way, and the page shows "This thread
+  was deleted." in place of "No thread is open" until slk opens another.
+
+Rejected for editing and deleting:
+
+- **slk's `editing` state and compose box**, the terminal's own edit:
+  the page would take over the terminal's thread box and stash its
+  draft, and an edit begun in one view would trap the other.
+- **The message's source on every message of the thread part**: each
+  render would carry every message twice, and a page only ever needs
+  one.
+- **A GET endpoint for the source**: the server reads nothing of slk's
+  state off the UI goroutine, so it would have to wait on the update
+  loop for an answer; the action and a part already cross it.
+
+Buttons, links and plans on the page (`internal/gui/press.go`,
+`links.go`, `threadpage_press_fork.go`, `threadpage_links_fork.go`,
+`press.js`, `links.js`, `plans.js`):
+
+- **The buttons slk's terminal presses are buttons on the page**, and
+  no others: an app's Block Kit buttons in the message's own actions
+  blocks, and the legacy buttons of a message only the user can see.
+  `gui.Buttons` mirrors `messages.ButtonActions`, which the renderer
+  cannot import; `TestPageButtonsMatchTheTerminal` renders a set of
+  messages and checks the page draws the terminal's buttons in its
+  order, by its ids, with its confirmation words (`gui.ConfirmWords`
+  mirrors `actionConfirmChoice`'s defaults). A menu, a section's button
+  and a button in an attachment's card stay labels.
+- **A press is an action naming the button as drawn**: the message, the
+  button's place among the message's buttons, its block and action ids
+  (a legacy button: no block, its id or else its name), and a digest of
+  the message's buttons (`gui.ButtonsDrawn`). `pagePress` refuses unless
+  all of them match a button slk holds for the message at that moment,
+  so a press on a message the app edited since is refused, as the
+  terminal closes its dialog when the buttons change. It then runs
+  `buttonAction`, the step a click in the terminal runs
+  (`pressButtonAt`), so Slack gets the same `blocks.actions` or
+  `chat.attachmentAction` call and slk's terminal toasts as for a click
+  (`TestPagePressMatchesAClickInTheTerminal`).
+- **A confirmation is the page's own**: the design's notice under the
+  buttons, with Slack's title, text and button words, the OK on Enter
+  and the dismiss on Esc. The page's script sets `confirmed` on the
+  press once the question was answered, and slk refuses a press of a
+  button that asks first unless the request says so, so a script that
+  skips the question gets nothing pressed. Nothing proves a person saw
+  the question: `confirmed` is a flag in the request, and whoever can
+  send the page's requests can set it. A delete carries no such flag:
+  the page asks first (above), and slk deletes on any delete it is
+  sent. slk never opens its dialog for a press from the page.
+- **Where a press stands**: the button says "Sending" until slk's
+  outcome is done, failed or refused; a failure or refusal shows its
+  reason under the message. An app that answers with a form opens it on
+  the page (Apps on the page, below). `press.js` reads the outcomes part
+  on every batch instead of `slk.track`.
+- **`b`** puts the keyboard on the selected message's buttons: Tab or
+  the arrows move between them, Enter presses, Esc leaves, and any
+  other key leaves them and does what it does.
+- **A button that is a link** opens like a link on the page (below),
+  after its confirmation; slk refuses a press of one. A link button
+  whose target the page would not draw as a link stays a label.
+- **Links to Slack.** A plain click on a link to a conversation or a
+  message (`slackurl.ParseChannel`, `slackurl.Parse`) on one of the
+  active workspace's subdomains, which the `links` part names, is an
+  `open-link` action; slk hands `reduceLinks` the same `OpenLinkMsg` a
+  click in the terminal sends (`openPressedLink`), in the step that
+  checks the terminal is not busy, which moves slk there, or opens the
+  browser for a conversation slk does not know, and the page follows
+  slk. slk's focus stays where it was, as for the page's other opens:
+  the move is `threadPage.linkNav` while it lands, and the conversation
+  switch it sends carries `KeepFocus`; only a focus in a thread the
+  move closed goes to the messages pane. Any other link, and a click
+  with a modifier, opens in a new tab as before.
+- **Long cards and plans fold on the page as in the terminal**
+  (`plans.js`): a plan starts folded to its title with a chevron, and a
+  card whose text runs to 6 lines or more (images not counted) shows its
+  first 3, up to its first image, with a fold row under it ("▸ 4 more
+  lines · z to expand"). `z` on the selected message, a click on a
+  plan's title or on a fold row opens or folds every card and plan of
+  that message at once, and the click selects the message, as the
+  terminal's z and its clicks do. The two numbers are blockkit's
+  (`PageCardFold`; `TestPageCardFoldIsTheTerminals` holds the script to
+  them). The page counts lines as its own column wraps them, so a card
+  can fold on the page and not in a narrow terminal, or the other way.
+  The fold is the page's own and starts folded on every page load; slk
+  is told nothing.
+
+Rejected for buttons and links:
+
+- **`pressButtonAt` itself.** For a button that asks first it opens
+  slk's dialog in the terminal; the page asks on its own and runs the
+  step after the dialog.
+- **The page deciding alone which links slk opens.** It cannot tell
+  whether slk knows the conversation; slk decides, and for one it does
+  not know it opens the browser as from the terminal.
+
+Jump and search (`threadpage_jump_fork.go`, `threadpage_search_fork.go`,
+`channelfinder/pagerank_fork.go`, `internal/gui/jump.go` and `search.go`,
+`jump.js`, `search.js`):
+
+- **Both are the page's own.** Neither opens slk's finder or search in
+  the terminal, and neither moves slk's mode or focus.
+- **Jump opens with `Ctrl+P` or "Jump to…"** at the top of the list.
+  `Ctrl+P` is slk's other key for its finder, and the one the page names
+  (the key line, the button, All keys): terminal-browser keeps `Ctrl+T`
+  for a new tab. `Ctrl+T` works where the browser passes it, unnamed.
+  The arrows or `Ctrl+N` / `Ctrl+P` move, Enter or a click opens, and
+  Esc or a press beside the panel closes.
+- **slk ranks Jump with its finder's own filter.** Each open sends
+  `jump-list`. The jump part's feeder then copies the finder's rows
+  (`PageCopy`, with the sidebar's unread set as `Ctrl+T` takes it) and
+  each conversation's look from the list. `GET <token>/jump?q=` ranks
+  that copy with the finder's `filter` (`Rank`) on the server's
+  goroutine, 500 rows at most.
+- **Jump asks Slack as the finder does.** Once typing pauses for the
+  finder's debounce (the jump part carries it), the page asks again with
+  a `POST <token>/jump?q=`, which passes the four write checks, and slk
+  calls `SearchRemote` for the query. A GET only ranks slk's copy and
+  calls nobody. The newest answer stays for
+  later queries, as `SetBrowseable` keeps it, and an older answer that
+  comes late changes nothing. Rows found this way are kept for Enter
+  and never join slk's finder.
+- **Enter is the finder's Enter** (`pageJump`). Threads shows slk's
+  Threads view. A conversation the user is in goes through
+  `openChannel`'s switch in the same step. A channel the user is not in
+  goes through `openChannel`'s join and stays Pending until Slack
+  answers, and a failure says Slack's reason.
+  `TestPageJumpMatchesTheTerminalFinder` types the same letters into
+  both finders and compares the lists, and
+  `TestPageJumpMatchesTheFindersEnter` compares what Enter changes in
+  slk.
+- **Search opens with `Ctrl+F`** in the conversation's column, where
+  Threads, Activity and Drafts show, by the same mechanism
+  (`slk.cover`, below): it never moves what slk shows, and Esc goes back
+  to it. Under 1280px it takes the column back from an open thread, as
+  a view does. While it shows and the keyboard is in its column, the
+  key line is search's even with the cursor out of the field, and those
+  keys work there; `?` and the Jump key work over it.
+- **Each Enter runs one search.** `POST <token>/search` takes the query
+  as typed and runs `SearchWorkspace` on the server's goroutine, so
+  every modifier Slack's search takes (`from:`, `in:`, `before:`) works
+  as in the terminal. Nothing searches while the user types, and no
+  second search starts while one is running, as in slk. An Enter on
+  another query meanwhile is not lost: the page says it is next and
+  runs it once the first is answered. Results never stand under a query
+  they are not for: with the field changed since, the count names their
+  query. The answer goes only to the page that asked.
+- **Results show as messages.** Each sits under a line that says where
+  and when it was, with the words the terminal's search lights up
+  marked (`workspaceHighlightTerms`, `HighlightSearchTerms`).
+- **Enter or a click on a result is the search's Enter**
+  (`pageOpenSearchResult`). In the conversation slk shows, the message
+  is selected through `completePendingLinkNav`. In another conversation
+  slk knows, the message waits in `pendingLinkNav` while slk switches
+  there. A channel the user is not in is refused, where the terminal
+  shows a toast.
+- **Both are refused while the terminal is busy** (`pageTerminalBusy`).
+  The refusal uses the same words as opening a conversation from the
+  list.
+- **Cost.** One Jump open copies the finder and the list's looks once
+  on the update loop: 0.24 ms at 300 conversations
+  (`BenchmarkPageJumpOpen`). Each search after that runs off the loop
+  (0.11 ms, `BenchmarkPageJumpSearch`). Until Jump first opens, neither
+  part does anything but compare a counter or a team.
+
+Rejected for Jump and search:
+
+- **Ranking in the page's script.** The finder's tiers, last-visited
+  order and rules for deactivated DMs would drift in a copy.
+- **Opening slk's own finder or search.** Both move slk's mode and take
+  over the terminal.
+- **Search, or Jump's ask of Slack, as a GET.** Each spends a Slack
+  request under the user's account. Any page in the browser can make a
+  GET, so both are POSTs under the write checks. The origin checks alone
+  on a GET would not do: a same-origin GET carries no `Origin`, and
+  Chrome sends `Sec-Fetch-Site` only to a trustworthy origin, which
+  `http://<backend>.orb.local`, the page's address in docker before it
+  moved to `localhost`, was not.
+- **Results through a part.** Every page would get them, and the store
+  would hold them.
+
+Moving between conversations and workspaces (`threadpage_moves_fork.go`,
+`threadpage_channelmention_fork.go`, `threadpage_workspaces_fork.go`,
+`internal/gui/moves.go`, `channelmention.go`, `workspaces.go`,
+`moves.js`, `channelmention.js`, `workspaces.js`, `moves.css`,
+`workspaces.css`):
+
+- **slk's keys, through slk's code.** `a` and `A` (`walk-unread`), `Z`
+  (`walk-mentions`), Ctrl+H and Ctrl+L (`walk-history`) and Ctrl+A
+  (`toggle-activity`) are actions that run the code of the terminal's
+  key: `NextUnread`/`NextMention` and `openSidebarChannel`, `walkNavCmd`,
+  and ctrl+a's own steps. slk works out where to go, marks read by its
+  own rules, and the page follows slk there. Each names only the
+  workspace, which must be slk's active one; a step other than 1 or -1
+  is refused. When slk has nowhere to go the page says what the key
+  would leave unsaid ("No other unread channels.") under the header of
+  the keyboard's column.
+- **slk's focus stays.** Every move runs with `KeepFocus` on the
+  channel it opens (`keepingFocusAll`) and `pageMove` puts the focused
+  panel back afterwards, unless that was a thread the move closed; a
+  link landing keeps focus through `threadPage.linkNav`, as Jump's
+  does.
+- **The busy rule.** Every move is refused while
+  `pageTerminalBusy(true)`: text typed in slk's box, an edit, an upload,
+  or a prompt or picker open. Each would leave the terminal on another
+  conversation with that text or prompt behind it.
+- **A pasted Slack link** goes through Jump: P opens it asking for a
+  link, and while its field holds a link to a Slack message its rows
+  give way to one row that opens it (`open-slack-link`), and Jump asks
+  slk and Slack nothing: its search returns at once while the panel
+  holds a link (one line in `jump.js`), so neither its wait before
+  asking Slack nor a list slk sends meanwhile sends the link. slk checks the link with `slackurl.Parse` and opens it
+  with `openFinderPermalink`, the code of slk's Open Slack link dialog,
+  so a link to another workspace switches there first, as in slk.
+- **A `#channel` mention is a button** (`channelMention` in
+  `mrkdwn.go`; rich text channel elements render through the same
+  token), so Tab reaches it and Enter or a click opens it
+  (`open-mentioned-channel`). The action names the message the mention
+  is in (its Target, the conversation under `channel`) and the
+  mentioned channel under its own key, `mentioned`: no action field
+  shares a key with the Target or another field
+  (`TestActionKeysAreDistinct`), since the page sends them as one JSON
+  object and a shared key would carry one value for both. slk renders that message again (`gui.MentionedChannel`) to
+  check the mention is there, so a page cannot open a channel no
+  message names. slk then runs `openChannelLink`, the terminal's click
+  on a `slack://channel` link. A channel slk's finder lists as joined
+  opens at once. Any other would be joined, so the page asks first,
+  here more careful than the terminal's click, which joins without
+  asking: a join shows to everyone in the channel, a stray click is
+  likelier on a page, and the Slack app previews such a channel rather
+  than join it. The action carries `join`, and slk refuses one without
+  it with `gui.MentionJoinAsk`, so a page that never asked (an old one)
+  joins nothing. The page asks on that refusal, matched word for word
+  (`TestMentionJoinAskIsWhatThePageWaitsFor` holds the two together): a
+  notice under the message, "You are not in #name. Join it and open
+  it?", with Cancel focused; Enter answers with the focused button, Esc
+  or any other key cancels, and only Join sends the action again with
+  `join`. The question names the channel by slk's own name, which the
+  button carries as `data-name`, never by the mention's label: the
+  label is the author's text, and `<#C7|announcements>` can point at
+  any channel. With no name of slk's the question says slk does not
+  know it. The join carries the name the user said yes to, and slk
+  refuses it ("That mention calls the channel #a, but slk knows it as
+  #b. Nothing was joined.") unless that is still its own name for the
+  channel, taken in `openChannelLink`'s order: the finder's, the
+  workspace's, the resolved name. A join asked with no name, for a
+  channel slk has learned the name of since it drew the mention, is
+  refused with "slk now knows this channel as #b. Ask again."
+  (`gui.MentionNowKnown`); the page reads the name back from it, so its
+  next question names the channel. A label of `unknown` counts as no
+  name, as in `openChannelLink`. A channel slk knows only by name, or
+  by `Lookup` outside the finder, is asked about too, though the user
+  may be in it. A mention
+  outside the two columns (a search result, a view's row) draws the
+  same but does nothing. `MentionedChannel` recovers from a panic in
+  rendering, as `Store.render` does: a message it cannot render names
+  no channel.
+- **The workspace switcher** draws only with more than one workspace:
+  the `workspaces` part lists slk's rail in its order, and with one
+  workspace it is empty and nothing on the page changes. The
+  workspace's name at the top of the list stays the header's one
+  thing; it becomes a button with a chevron, and a dot beside it when
+  another workspace has unread messages. Its menu lists each
+  workspace with its initials, a check on the current one, a dot for
+  unread and its number. 1 to 9 switch from anywhere, as slk's number
+  keys do, but never while a field has the cursor or a layer is open;
+  the menu takes ↑ ↓ (j k), Enter, the digits and Esc, and any other
+  key closes it.
+  `switch-workspace` runs `switchWorkspace` and reduces its
+  `WorkspaceSwitchedMsg` through `pageMove`, which keeps slk's focus;
+  the outcome waits for it,
+  and a switch that leaves slk where it was fails with slk's toast.
+  Every part then follows slk to the other workspace, so no box text,
+  selection or cover carries across (each is keyed to its
+  workspace). The feeder keys on the rail's `Version()` and the
+  active team, so a cursor move costs a comparison.
+
+Rejected for moving:
+
+- **A dialog of the page's own for P.** It would be a second Jump;
+  Jump already takes a typed name, and a pasted link is a row in it.
+- **Joining from a mention without asking**, as slk's terminal click
+  does: see the mention above.
+- **Marking membership in the message's markup**, so the page could
+  ask without a round trip. Membership is not the renderer's input, and
+  every cached message would go stale on a join or leave.
+- **A key to open the workspace menu.** slk has none (`:ws` is a
+  command); 1 to 9 switch directly, and the menu is for the mouse.
+- **The switcher as a rail beside the list.** It would take width from
+  the list on every page for a choice made rarely; with one workspace,
+  the common case, it would be empty.
+
+People (`threadpage_people_fork.go`, `internal/gui/people.go`,
+`userprofile/page_fork.go`, `newmessagepicker/pagerank_fork.go`,
+`people.js`, `people.css`):
+
+- **A person's card is slk's K card.** An `@person` mention is a
+  button (`personMention`, for mrkdwn and rich text alike). A click on
+  it, Enter on it, a click on an author's name, or `K` on the selected
+  message sends `profile` naming the message and, for a mention, the
+  person; slk checks the person is the message's author (with K's rule
+  for a huddle's starter) or a mention the page draws in it
+  (`gui.MentionedPerson` renders the message again), so a page cannot
+  ask for anyone else. slk fills the card from its own `userprofile`
+  model (`Model.Page`), cached profile first, Slack's answer after,
+  with the sidebar's presence and the huddle slk knows: the rows of
+  the terminal's K dialog, in words. The `profile` part holds one card,
+  keyed to the action's id, so only the page that asked opens it; a
+  workspace switch empties it and the card closes.
+- **Its buttons.** Message (`m`) opens the direct message as below.
+  Open in Slack (`o`) is a link to `slackurl.ProfileURL` in a new tab:
+  slk's browser opener runs inside docker, where no browser is.
+  Copy email (`e`) and Copy huddle link (`c`) are `copy-profile`, which
+  copies through slk's clipboard path and toasts as the K dialog's e
+  and c do; slk copies only from the card it holds. The email reaches
+  the page on the card and nowhere else: no log line, no outcome text.
+- **New message is slk's Ctrl+N picker.** Ctrl+N, or the pencil at the
+  right of the list's header, opens the page's picker. `people-list`
+  has slk seed its picker's list as Ctrl+N does (unless the terminal's
+  picker is open) and copy it; `GET <token>/people?q=` ranks that copy
+  with the picker's own filter (`newmessagepicker.Rank`), 200 rows at
+  most. Enter opens the direct message with the keyboard's row, as in
+  slk. Tab or a click picks a row for a group, with a tick and a chip;
+  with two or more picked Enter only moves to the Open button, whose
+  words name everyone by slk's own names, and only that button opens a
+  group. Eight people at most, as slk's picker.
+- **Opening runs `openConversation`** (`open-direct-message`), with
+  slk's checks first: the names the page showed must still be slk's
+  names for those people, nobody twice, not the user in a group, eight
+  at most, and the busy rule. Its answer is reduced by
+  `pageConversationOpened`, the page's form of the picker's
+  `NewMessageOpenedMsg` arm: the same hydrate and switch, with
+  `KeepFocus`, and no insert mode. A conversation that lands while the
+  terminal is busy is opened but not switched to, and the page says so;
+  a `/msg`'s text then goes back to the box it was typed in
+  (`abandonMsgPrefill`). A later open makes an earlier answer stale, as in the picker.
+
+Rejected for people:
+
+- **Reducing through `reduceNewMessagePicker`.** Its arm enters insert
+  mode, which clears the terminal's selections; no undo afterwards
+  puts them back. The page's arm repeats its steps without that, and
+  `TestPageOpenDirectMessageMatchesTheTerminal` holds the two to one
+  result.
+- **The mention card (`profilecard`) as the page's card.** It has no
+  email, phone or huddle; K's model has every row.
+- **Opening a group from Enter alone.** A group message is new to
+  everyone in it, so the page names them first.
+- **A letter key for New message.** Ctrl+N is slk's; where a browser
+  keeps it, the pencil opens the picker.
+
+Threads, Activity and Drafts on the page (`threadpage_views_fork.go`,
+`threadpage_threadsview_fork.go`, `threadpage_activityview_fork.go`,
+`threadpage_draftsview_fork.go`, the views' `page_fork.go` files,
+`internal/gui/views.go`, `threadsview.go`, `activityview.go`,
+`draftsview.go`, `views.js`, `views-*.js`, `views.css`):
+
+- **One state: the page shows the view slk shows.** While slk's
+  messages pane shows Threads, Activity or Drafts, the view's part
+  (`view-threads`, `view-activity`, `view-drafts`) takes the
+  conversation's place in the channel column, with its header and no
+  box; every other view part is empty. `pageViews` is the table: a
+  later view (an app's Home) is a row there, a feeder in
+  `threadPageParts` and a part in `internal/gui`, and `views.js` takes
+  its script from `slk.viewDefs`. slk's own search in the terminal
+  covers any view (`shownPageView`), and the page then says so in the
+  column, as for an app's Home.
+- **One place, one way back.** The column shows one thing: the
+  conversation, slk's view, or the page's own search, which
+  `slk.cover({head, body, closed})` puts over whatever slk shows. The
+  page's search goes on Esc (`slk.cover(null)`), and when slk moves
+  (another conversation, view or thread), so the column always comes
+  back to what slk shows, scrolled where it was and with its selected
+  row. slk's views have no Esc in slk, so on the page
+  too they are left by opening something else. A thread opened from a
+  view under 1280px names the view in its back link ("‹ Threads"), and
+  `q` goes back to it.
+- **The list marks what the column shows**: the conversation's row, the
+  view's row, or no row while the page's search covers the column.
+- **The list's top rows are the sidebar's**: Threads with the count of
+  threads with new replies, bright; Drafts with how many drafts, grey;
+  Activity with the unread items addressed to the reader in the amber
+  pill. The row of the view slk shows is filled. A click or Enter on one
+  sends `open-view`, which runs Enter on the sidebar row
+  (`pageOpenView`): the sidebar's cursor goes to the row and the view's
+  own `…ViewActivatedMsg` goes into its reducer, keeping slk's focus.
+  Threads' activation opens its selected thread, as in the terminal.
+  Refused while slk is busy in the terminal (`pageTerminalBusy`), and
+  Drafts with draft sync off, as the sidebar refuses it.
+- **Each view's feeder keys on little and returns early.** A view's
+  `Version()` moves on every cursor move in slk's view too, so when only
+  it moved the feeder compares the rows it last fed with the view's
+  (`slices.Equal` on the summaries, `PageRows`, the drafts' rows and
+  ids) and returns: a cursor move renders nothing. Threads shows a
+  window of `threadsWindow` (50) rows, widened by 50 as the reader nears
+  its end, and once it holds every loaded row, slk asks Slack for its
+  next page by the call its own view makes (`threads-more`,
+  `RequestNextPage`, `ListFetch`). The page asks once per row count:
+  again only after slk gave more rows, or refused or failed the ask.
+  Activity holds at most 50 items and
+  Drafts a few, so they show all of theirs.
+- **Rows say what slk's rows say.** Threads: where, when it started,
+  who started it and its first message, and the replies line as the
+  channel draws it ("new replies" in amber beside a dot). Activity: the
+  card's author and its "what, where" (`PageRows`, held to the card's
+  own words by `TestPageRowsHeadItemsAsTheCardsDo`), when, "unread" in
+  amber, the message. Drafts: the destination, age and marker slk's row
+  shows, over the text. `TestPageViews_RowsAreSlksRows` holds the rows,
+  their order and their unread marks to the views'.
+- **Enter or a click on a row is the view's Enter**, for the row the
+  page names, with the view's cursor moved to it: `threads-open` runs
+  `openSelectedThreadCmd` past its dedup (`handleEnter`),
+  `activity-open` the same `ActivitySelectedMsg`, `drafts-open`
+  `jumpToDraft`. slk's focus stays where it was. Each is refused while
+  slk is busy in the terminal. The `*MatchesThe…Enter` tests run both
+  ways through `App.Update` and compare what slk shows.
+- **The views' other keys** are actions where slk has them: in
+  Activity `U` (`activity-read`, toward the state the page asks for,
+  Pending until Slack answers, put back on its refusal) and `u`
+  (`activity-unread-only`); in Drafts `d` asks under the draft on the
+  page, then `drafts-delete` runs the step after slk's prompt
+  (`reduceDraftDeleteConfirmed`), Pending until Slack answers. slk's
+  prompt never opens. A delete empties slk's box for the draft, so it is
+  refused while slk is busy in the terminal, as an open is. It names
+  what the row showed (`shown`, a hash of the row's conversation, kind
+  and text, not its age) and slk refuses it when the draft no longer
+  shows so: edited on another device after the page asked, the question
+  was about other words. The Threads
+  view has no other keys in slk.
+- **Cost**: a `j` / `k` in the Activity view with a full feed costs
+  0.5 µs with no page and 8 to 11 µs with one reading (`PageRows`
+  rebuilt and compared, all of it); in the Threads view a move also
+  opens the thread under the cursor, in slk (40 to 60 µs) and on the
+  page (about 100 µs, the thread part).
+
+Rejected for the views:
+
+- **Keying on `Version()` alone.** Every cursor move in a view would
+  render it.
+- **A content version on each view**: each marks itself dirty from
+  every setter, cursor moves among them; splitting them takes a hook in
+  each upstream setter.
+- **The search results in the same part.** Search has its own worker
+  and answers only the page that asked; it only covers the column.
+- **Search over the columns, as a layer of its own** (how the search
+  branch first drew it): from 1280px Threads opens a thread beside it,
+  and the layer covered that thread, and its Esc and the views' way back
+  differed. One place (`slk.cover`) gives every view one way back.
+
+The Inbox, and the agent's state on a thread (`threadpage_inbox_fork.go`,
+`threadpage_agents_fork.go`, `internal/cache/inbox_fork.go`,
+`internal/gui/inbox.go` and `agents.go`, `inbox.js`, `agents.js`,
+`inbox.css`, `agents.css`):
+
+- **A view of the page's own.** slk has no Inbox, so the page has its
+  own, as it has search: the list's first row opens it over the
+  conversation's column (`slk.cover`, reached from the list through
+  `slk.ownViews`), and Esc, or slk moving elsewhere, goes back. The row's
+  amber pill counts the rows that wait. The Inbox shows the workspace slk
+  shows, in four groups, each conversation or thread in one group only:
+  Waiting for you, Agents working, New in Slack, Earlier today. A row
+  says where, why (a word beside its own shape: amber for what waits,
+  blue for an agent at work, the ink's colours for the rest), when, and
+  who wrote what.
+- **Where each reason comes from.**
+  - *Mentioned you*: the cache's `counted_mentions` (the mentions slk
+    counted as they arrived, joined with the message for its author and
+    text), and the Activity feed's mentions (`at_user`, `at_user_group`,
+    `at_channel`, `at_everyone`) for mentions in threads, which
+    `counted_mentions` leaves out unless broadcast; only those from the
+    last 24 hours, as the cache's asks, since the reader's answers are
+    read back only that far.
+  - *Direct message*: `counted_mentions` too, which holds every message
+    from others in a DM or group DM. A DM with an app is not an ask.
+  - *Agent waits for you*: the tracked agent thread is blocked
+    (`agentSidebar`, `effectiveState`).
+  - *Agent finished*: the tracked thread is idle with replies the reader
+    has not read. The Inbox keeps it from then on, in memory, so reading
+    does not close it.
+  - *Working*: the tracked thread while it works, and every thread an
+    assistant says it composes in (`AssistantStatusMsg`), until it says
+    it stopped or says nothing for 10 minutes.
+  - *New in Slack*: every other conversation the list shows unread,
+    with its newest cached message.
+  - *Earlier today*: where the reader wrote, or marked a row done, since
+    local midnight, with nothing waiting or working there now.
+  - What an author hidden in slk (`:suppress`) wrote is left out, as the
+    terminal's panes leave it out: their ask does not wait or count, and
+    no row shows their words (`TestInbox_LeavesOutHiddenAuthors`).
+- **The leaving rule.** A row stays while one of its reasons is open. A
+  reason closes when the reader answers it: a message of theirs after the
+  ask where it was asked (the conversation, the thread, or the thread a
+  conversation's ask starts), or their reaction on the asking message.
+  Reading closes nothing. `e` marks a row done (`inbox-done`): the
+  cache's `inbox_done` keeps the newest ask the row held, so a newer ask
+  brings the row back; marks go after 7 days. A row shows its strongest
+  open reason (agent waits, mention, direct message, agent finished), and
+  Waiting is sorted by it, then newest first.
+- **Keys.** `j`/`k`, `g g`, `G` move; Enter or a click opens the row
+  (`inbox-open`) by the path a search result's Enter takes, at its
+  message in its conversation or thread, or by the list's Enter for a
+  conversation slk knows no message of; it is refused while slk is busy
+  in the terminal, and the Inbox goes once slk has opened the row,
+  unless the reader went on since.
+  Opening is opening in slk: slk's usual read marks follow, as after
+  Enter in the list or on a search result, so the conversation reads as
+  read in Slack once slk's rule marks it (a row that waits stays: the
+  Inbox does not close a row for being read). `e`
+  marks the selected row done (not refused while busy: it moves nothing
+  in the terminal). A key that names a row no longer fed, or another
+  conversation or thread than the row's, is refused. All keys has an
+  Inbox group. `a` and `A` are the terminal's here too, the next and
+  previous unread conversation; the Inbox's keys stand aside while any
+  layer is open, as the pins' and search's do.
+- **Done marks only what the reader sees.** `e` acts at once, with no
+  question, so it holds the rule a question holds (`slk.ask`): the page
+  sends it, from the key or its key line hint, only for the selected
+  row with at least half of it on screen and no layer open; and it names
+  the newest ask the row showed (`data-ask`), so slk refuses a done on a
+  row that holds a newer ask by then ("That row changed since the page
+  showed it"), and an ask the page had not drawn is never marked.
+- **The page's rules, as a view's.** The Inbox goes through the choke
+  points every script does (page.js "The reader's act"): its keyboard
+  row is a `slk.rows` list named `view inbox`, so the checks that walk
+  the views walk it (held keys and modifiers in `layers.mjs`, redraws in
+  `rows.mjs`); its key line hints act on the row as the click lands, and
+  only while it is the selected row, on screen, with the keyboard in the
+  Inbox (`hints.mjs`); and slk's answer to its Enter is a late arrival
+  (`slk.late('inbox open')`, walked by `late.mjs`): the Inbox closes on
+  it, and the thread slk opens takes the keyboard (columns.js's thread
+  answers `inbox-open`), only while the reader did nothing since. A
+  thread or a new row arriving while the reader types beside the Inbox
+  is in `hold.mjs`. The agents strip's Reply puts the cursor in the box
+  through `slk.cursor`.
+- **The Activity feed is read only when asked.** The page sends
+  `inbox-fetch` (quiet) when the Inbox opens and when the workspace's
+  activity count moves while it shows, and slk reads the feed by the
+  calls its Activity view makes (`activity.Fetch`, then the messages).
+  Nothing on the update loop calls Slack. The read feeds the Inbox only:
+  slk's Activity view keeps its list and the keyboard's place, so a read
+  by the page never moves what the next key in the terminal acts on
+  (`TestPageActionsPostedBareLeaveTheTerminalAlone` posts every action
+  of the table bare and checks the terminal shows what it showed, but
+  for the actions listed as moving it). One read is out at a time; a
+  post while it is out reads once more when it lands.
+- **Four ranks in the t3 look.** Waiting for you is a card with the
+  amber edge, its name amber beside an amber count and its text in the
+  full ink; Agents working is a plain group under a name in the full
+  ink; New in Slack's name is lighter and its text muted; Earlier today
+  is quiet, its rows one line each in the muted ink. With nothing
+  waiting the card stays, says "Nothing waits for you." and drops the
+  amber. A row's first line is where it is and its note (the agent's
+  task, "2 new", how long an agent has worked), with why and when at
+  the right, as T3 sets a thread's state. In the slk look the Inbox is
+  drawn as slk's views are, each group under a rule.
+- **The agent's state on a thread.** The `agents` part names each thread
+  slk knows an agent in, with its state. The page puts a pill (the
+  state's word and shape, and the task's title) on the replies line
+  under the thread's first message in the channel, and a strip over the
+  open thread: the state, the agent, the title, and Reply, which puts the
+  keyboard in the thread's box. There is no Approve or Deny: slk cannot
+  answer an agent's prompt.
+- **Cost.** The Inbox's feeder keys on counters: messages that arrived
+  or went in the active workspace and the reader's own reactions
+  (`msgGen`), the read state (`readStateGen`), done marks, and the day.
+  Only when one of them moves does it read the cache (four queries) and
+  the read state. A move of the Activity view's version, which a cursor
+  move there makes too, has it compare the feed's mentions and return
+  when they are the same. The agent's state, the composing threads and
+  the minute ("working 3 min", the window's edge) are in memory. Every
+  page feeder reads the clock once per update (`threadPage.now` and
+  `day`, set in `followThreadPage`): a clock read costs about what a
+  feeder's early return does, and the two new feeders' reads would have
+  slowed a cursor move with a page open by 0.12 µs. A cursor move costs
+  what it did before the Inbox (0.69 µs in a thread, 0.76 µs in a
+  channel, with a page open: `BenchmarkThreadPageCursorMove`,
+  `BenchmarkChannelPageCursorMove`). After a message, the four queries
+  take 1.2 ms on a busy cache (200 channels, 60,000 messages:
+  `BenchmarkInboxQueries`), on the update loop, and the Inbox's rebuild
+  and render 0.16 ms (`BenchmarkInboxBuild`).
+
+Gaps, and what stands in for each:
+
+- **Before the cache, slk knows no asks.** `counted_mentions` keeps 24
+  hours and starts when slk does. A mention or direct message from
+  before shows from the read state alone (a mention badge): the row is
+  the conversation, with its newest message for a DM and none for a
+  channel, and it closes when the reader reads the conversation, the one
+  row reading closes, since slk has no message to see an answer to.
+- **Answers slk did not see**: a reply or reaction made while slk was
+  not running, and not in the cache since. The row stays until the
+  cache has it, or until the reader marks it done.
+- **A mention in a thread older than 24 hours is not in the Inbox**,
+  even while Slack still calls it unread: an answer from before the
+  window would not close it.
+- **Mentions in threads wait for the feed.** Until the Inbox first opens,
+  slk has not read the Activity feed, so a mention in a thread is not in
+  the list's count.
+- **Agent finished lives in memory**: it is lost when slk restarts, and
+  it is noted only while a page reads.
+- **Only the tracked thread has every state.** Another agent shows only
+  while it says it composes (Working), and only if slk was running when
+  it said so. Tracking an agent's thread needs herdr.
+- **A thread's row says "Thread"**, not who started it: the cache's ask
+  names only the thread's ts.
+- **A rename or a mute in the list** reaches the Inbox at its next
+  rebuild.
+- **The 10 minutes after which a quiet assistant leaves Working is a
+  guess.**
+- **The threads where an agent works drop stale entries only while a
+  page is open**: the 10-minute expiry runs in the Inbox's feeder, so
+  with no page an entry stays in memory until the next page reads.
+- **Marking a row done writes the cache on slk's update loop**, so if
+  another slk holds the cache's write lock, `e` can hold slk's screen
+  for up to the cache's 5-second busy timeout.
+- **The t3 Inbox is not the concept mock's.** The mock's rows carry the
+  agent's task and what it is doing in a chip under the message; here
+  the task is the row's note on its first line and what the agent says
+  is its text. The mock's strip has Approve and Deny, the agent's branch
+  and its diff, and Show beside; slk has none of them, so the strip has
+  the state, the agent, the task, what it says, and Reply. The mock's
+  list ends in the agents that need the reader; the page's list does
+  not, and Working is a still dot where the mock spins.
+
+Rejected for the Inbox:
+
+- **An Inbox in slk's terminal, fed to the page as one of slk's views**:
+  slk has no such view, and the page's own changes nothing in the
+  terminal.
+- **Closing a row when it is read**: reading is not answering, and a row
+  that waits would go the moment the reader glanced at it.
+- **Reading the cache on every update**: a cursor move would run four
+  queries. The counters move only with what the queries answer for.
+- **Fetching the feed from the feeder**: a feeder cannot return a
+  command, and fetching on every badge change while nobody looks would
+  spend Slack calls for nothing.
+- **Done marks in memory**: they would be lost on a restart, and the
+  rows would come back.
+- **`a` as "next row that waits"** (the Inbox's first key): everywhere
+  else `a` is the next unread conversation, on the page and in the
+  terminal, and every row that waits is in Waiting, the first group, so
+  `g g` and `j` reach them.
+- **A question before done**: a row marked done comes back with its
+  next ask, and Slack marks Activity items done without asking; the
+  check at the key holds what a question would.
+- **The t3 look's Inbox rules inside `inbox.css` and `agents.css`**,
+  each behind the look's attribute: the slk look's files would carry
+  both looks. `look-t3-inbox.css` keeps them apart, as `look-t3.css`
+  does for the rest of the page.
+
+Files on the page (`internal/gui/files.go`, `filesrender.go`,
+`threadpage_files_fork.go`, `internal/filedl/open_fork.go`, `files.js`,
+`viewer.js`):
+
+- **A file goes into slk's own message box.** Attach (a file picker), a
+  paste that carries files and a file dropped on a column each send the
+  file to slk, which adds it to the box for that thread or conversation
+  as a pasted file goes in (`AddAttachment`). The terminal's box shows
+  it, the box part names slk's files back to the page, and a send from
+  either box uploads them. Each way is offered only where the browser
+  has it: Attach where a file input works, drop where drag events
+  carry files; a paste attaches only when it carries files. A pasted
+  image is named as slk names one (`slk-paste-<time>.png`). The page
+  checks size first (10 MB, slk's `maxAttachmentSize`; empty files are
+  refused, as `smartPaste` refuses them) and slk checks again.
+- **The bytes travel on their own request**: `POST <token>/upload`, the
+  file as an `application/octet-stream` body and the action's id,
+  target and file name in the query. The four write checks hold as for
+  an action: POST only; the body type, which no other page can send
+  without a CORS preflight that the server never answers (a form,
+  `multipart/form-data` and `text/plain` are refused); the page's own
+  Origin, or `Sec-Fetch-Site: same-origin`; and the Host. The request
+  builds only an `attach` action, and `actionArgs` has no row for one,
+  so no JSON action can carry bytes. slk reads two uploads at once at
+  most (one more is told slk is busy, and its chip keeps the file and
+  offers Retry) and gives each body two minutes
+  to arrive, on the upload alone: a server-wide read timeout would end
+  the event stream. The name is cut to its last path
+  element, control characters become `_`, and it is escaped wherever it
+  shows. slk then checks the target, whether the box is free (not
+  uploading, not editing in that panel, not in an external editor),
+  whether the conversation takes messages, and the 10-file cap.
+- **The page takes a file out** (`detach`) only when it is still in the
+  place the page showed it, and not while the terminal has one of the
+  box's pasted images selected: the terminal's selection is a place in
+  its row of thumbnails, so a file taken out before it would move the
+  selection to another image or off the row, and the terminal's next ⌫
+  would remove another image, or its Enter, meant to view the image,
+  would send the message. The page says to press Esc there first.
+- **Send names the files it sends.** The box part lists slk's files;
+  Send reads "Send with 2 files" or "Send 2 files" before Enter, and a
+  send carries the names and sizes the page showed. slk sends only when
+  they are the files its box holds, in order (`pageFilesDiffer`), so a
+  file the terminal added or removed meanwhile is never uploaded by
+  surprise. Then it runs the Enter key's checks in the key's order
+  (busy, editing, blocked, slash command, files) and uploads through
+  `submitWithAttachments`, the key's own path, with the text as the
+  caption (`TestPageSendFiles_MatchesTheEnterKey`). The send stays
+  Pending until `UploadResultMsg`: the box keeps text and chips, muted,
+  with "Sending to Slack: 1 of 2 files done" from `UploadProgressMsg`;
+  on success slk empties its box, and on failure the files and text
+  stay, with Slack's reason (web addresses removed: an upload address
+  lets anyone send to it). While slk uploads, every page action that
+  would change the box or move slk is refused, as the terminal's keys
+  are.
+- **Files go to the thread only.** slk's upload has no broadcast flag:
+  with files in the box the "Also send to" tick greys and says "(not
+  with files)", the key line drops Alt+↵, and Alt+Enter sends them to
+  the thread, as the terminal's Alt+Enter does.
+- **Downloads go through slk.** A message's file links to
+  `file/<id>` under the token; the id is one the rendered part holds,
+  so the path serves nothing else. slk fetches the file with
+  `filedl.Downloader.Open`, the `d` key's credentials in the same order,
+  with Slack's HTML sign-in page counted as a failure, and the bytes go
+  out as `application/octet-stream` with `Content-Disposition:
+  attachment`, never as a page of the origin. A request another site
+  starts is refused where the browser sends `Sec-Fetch-Site`. `d` on the
+  selected message downloads its file, or with several puts the keyboard
+  on them (Tab, Enter, Esc), as slk's picker lets you pick one. An
+  inline image counts as a file: its caption is its download link, so
+  `d` and the More menu's Download reach it, as slk's `d` does.
+- **The viewer.** `v`, or a click on an image, shows it at full size
+  over the page: the image slk's preview would pick
+  (`PickPreviewSource` for a 2880x1800 screen, under the preview's own
+  cache key), falling back to the inline image when that does not
+  load. `h`/`l` (or the arrows) step and wrap, `d` downloads, Esc or `q`
+  closes; every other key waits, as the terminal's preview takes every
+  key. Opened from a selected message (the cursor on the body), its
+  close lets go of the cursor on its Close button inside his act:
+  before, the browser moved it off the hidden button only at its next
+  frame, after his act was judged, and his next key after a click on
+  the key line's Esc hint held, saying "slk moved on its own."
+- **Images slk holds back** under `image_loading` show as a line with
+  the image's name, its host and Load, never as an address the page
+  fetches. `I` on the message, or Load, asks under the message in the
+  words of slk's `I` prompt (with the warning for a host Slack does not
+  run); Load or `y` loads these images and `a` trusts their hosts for
+  the session. The answer is a `load-images` action naming the images
+  the question showed (each by `gui.ImageKey` of its URL, so no Slack
+  URL reaches the page) and their hosts, as slk's prompt binds them when
+  it opens (`loadImagesChoice`). slk refuses it when what it holds back
+  on the message no longer matches (another host, a named image no
+  longer held), and otherwise runs the prompt's reducer
+  (`reduceLoadImages`) on the named images, each with every held size,
+  or their hosts, so the panes and the page draw them; the terminal's
+  prompt never opens. The question ends as soon as the held images
+  under it change. With images off the line
+  says so and offers no Load.
+- **The `/` list.** `/` typed into an empty box lists slash commands, the
+  workspace's and slk's own, ranked by slk's `commandpicker` from the
+  same source as the box's picker; Tab or Enter puts in `/name `, and a
+  space closes the list (`TestPageComplete_CommandsMatchSlksOwnList`).
+- **Cost.** Nothing renders until a page reads. The box parts' feed key
+  gains the upload's count; the box's version already moves with its
+  attachments. A cursor move with the page open costs
+  what it did before: `BenchmarkThreadPageCursorMove` 706-710 ns
+  (before 707-711), `BenchmarkChannelPageCursorMove` 768-828 ns (before
+  777-782), 64 B and 3 allocations each.
+
+The draft preview (`threadpage_draftpreview_fork.go`, `internal/gui/draftpreview.go`, `draftpreview.js`):
+
+- **Ctrl+R in a box, or its Preview button (an eye), shows above the
+  box what its text will look like once sent**, as slk's Ctrl+R does,
+  and hides it again; while it shows it follows the text. All keys
+  lists it under Write. The box keeps Ctrl+R from the browser, whose
+  own Ctrl+R reloads the page; outside a box Ctrl+R is still Reload
+  connections.
+- **slk draws it.** The page sends the box's text (`draft-preview`, an
+  action with no outcome); slk converts it as a send does (the box's
+  mentions, `mrkdwn.Convert`, `convertForPlaceholder`) and draws it with
+  the renderer that draws every message, into the `draft-preview`
+  part. A test holds it to the message the page shows while that text
+  is being sent. A slash command, a caption sent with files and an
+  empty box get the terminal's note instead (`pageDraftPreviewNote`,
+  held to `draftPreviewNote` by a test). Each ask carries a count, and
+  the page shows only the answer to its newest.
+- **Each box's own.** It never turns on the terminal's preview, which
+  stays as Ctrl+R there left it.
+- **Off the update loop, bounded.** The page asks on every typing
+  pause with any text it likes. Before the parser's linear fix, `~_*`
+  16 times took it 3 minutes; with it, 40,000 characters of the worst
+  patterns still take 170 to 430 ms, too long for the loop at every
+  pause. So the conversion runs in its own
+  goroutine, one at a time; a text over 40,000 characters (the most
+  Slack takes in a message) is not converted, and one that takes more
+  than a second gets "No preview: slk took more than a second to lay
+  this text out." while it runs on. Asks that come meanwhile wait, and
+  only the newest converts once it ends ("No preview yet: slk is still
+  laying out an earlier text."). `TestPageDraftPreviewNeverHoldsSlk`
+  runs the review's texts through App.Update, shaped as
+  `TestSendOfUnclosedMarkersReturnsAtOnce`: it returns in under 40 µs
+  and each answers within the wait.
+
+Rejected for the draft preview:
+
+- **Drawing it in the page's script**: a second renderer, which would
+  drift from what slk sends.
+- **Previewing slk's box text instead of the page's**: the page writes
+  its text a few times a second, so the preview would lag what shows.
+
+Rejected for files:
+
+- **Base64 inside the JSON action**: a third larger, held whole in the
+  1 MiB action body (which would have to grow for every action), and
+  no upload progress. A separate octet-stream request keeps its own cap
+  and the browser's progress events.
+- **`multipart/form-data`**: any page can send it without a preflight.
+- **Files kept by the page and handed over on send**: slk's box would
+  not show them, and the terminal's Enter could send the box without
+  them; one box with one set of files keeps the two in step.
+- **Broadcasting files** by posting a link after the upload: slk's
+  terminal does not, and an upload cannot be taken back.
+
+Reading on the page, and mark unread (`threadpage_look_fork.go`,
+`threadpage_unread_fork.go`, `internal/gui/look.go` and `unread.go`,
+`look.js`, `unread.js`):
+
+- **Reading on the page counts as reading.** slk marks read what arrives
+  in the conversation and the thread it shows while someone can see
+  them: an arrival is staged (`recordChannelMark`, `recordThreadMark`)
+  and sent after the 5 s debounce while the terminal has focus and the
+  herdr tab is viewed, else when focus comes back. With the keyboard in
+  the page's pane the terminal has no focus, so the page reports what
+  someone is looking at (`look`): which of its columns shows its newest
+  message, by the column's place (`C1/`, `C1/1.0`). slk takes a page's
+  look where it takes the terminal's focus: `scheduleMarkFlush`, where it
+  arms no tick of its own, arms the page's (`schedulePageMarkFlush`), and
+  the page's tick sends through `flushPendingMarks` only the staged marks
+  a looked-at page shows (`flushPageSeenMarks`); the others stay staged.
+  The arrival's own check (`reduceNewMessage`) takes the look too, so a
+  looked-at arrival draws no unread dot, as a focused one draws none.
+  A thread opened from the page while the terminal has no focus is
+  staged (`markFetchedThreadRead`) and sent the same way. The list's dot
+  and count go with the mark's echo (`ChannelMarkedReadMsg`, then
+  `notifyReadStateChanged`), and the "New" line stays where it was, as
+  the terminal's divider does after a focused arrival.
+- **What "looked at" means.** On the page: visible, and the reader's
+  key, click, wheel or mouse within the last minute (`lookIdle`), with no
+  blur since; after a blur only a focus, a click or a key counts again,
+  since a mouse or wheel passing over the page on the way to another app
+  is not a reader. A column counts while it is shown, its newest
+  message's bottom on screen, and not under a shade (Jump, All keys),
+  whatever is typed in the shade. The end of the scroll was the test
+  until a message's bar, drawn half below or under the newest message,
+  was found to make room to scroll past it: with the mouse on the newest
+  message the column stopped counting. terminal-browser's focus and visibility events were not
+  measured, so the page trusts none of them to start a look
+  (`document.hasFocus()` is not read): input proves a reader, and a blur
+  or a hidden page, if they come, end the look at once. In slk: the
+  report is renewed within `pageLookLasts` (35 s; the page sends it on
+  every change and every 15 s while it sees anything), a page still
+  holds the event stream open (`Store.Reading`), the report names the
+  active workspace, and slk's herdr tab is viewed (`PaneViewed`): the
+  page's pane is split beside slk's, so a hidden tab hides it whatever
+  the browser says. A look counts for the conversation only while slk
+  shows it: not while slk shows Threads, Activity, Drafts, an app's
+  Home or its search in its place (`TestPagePairs_ALookInAViewMarksNothing`).
+  Typing in either box is input, so it counts. No report means nobody is looking, and with no page,
+  or none looked at, slk does what it did before
+  (`TestPageLook_NoLookWaitsForFocus`; the focus tests in
+  `reducer_focus_test.go` are unchanged).
+- **The page marks nothing itself.** No scroll, selection or timer of the
+  page marks anything: a look only lets slk send marks its own rule
+  staged, for messages that arrived in the conversation and thread slk
+  shows while its layout draws them. A crafted report (anyone with the
+  page's URL and its origin) can at worst do what the terminal's focus
+  does: mark read the messages that arrive in the conversation and the
+  thread slk shows, while slk's tab is viewed. It cannot reach another
+  conversation, move a read cursor past the newest arrival, or mark
+  anything slk did not stage (`TestPageLook_MarksNothingSlkDidNotStage`).
+- **A report is not an action the page waits on.** It goes through the
+  same POST and its four checks, but `reducePageAction` hands it to
+  `pageLook` before the table: it keeps no outcome and no id, so a
+  heartbeat never pushes an action's outcome out of the 16 kept. Each
+  page names itself (one name per load), so two pages report apart and
+  either one looked at counts; slk keeps 8 pages' reports at most. A
+  report costs the update loop 0.43 µs (`BenchmarkPageLookReport`), and
+  arrives on a change and every 15 s while someone looks; a page that
+  goes away says so (`pagehide`).
+- **Mark unread** (`U`, `mark-unread`) sends the `MarkUnreadMsg` that U
+  on the same message sends (`markUnreadOfSelected`'s boundary: the
+  message before it in its pane, the reply before it in the thread) into
+  the same reducer, so Slack gets the same call and slk moves its unread
+  line, sidebar and the page's "New" line as for the key
+  (`TestPageMarkUnreadMatchesTheUKey`). The outcome stays Pending until
+  `MessageMarkedUnreadMsg`; a failure shows Slack's reason under the
+  message. A thread's first message has none in the thread, where slk
+  cannot select it. It undoes nothing in the terminal, so it is not
+  refused while the terminal is busy. It is in the key line, All
+  keys and the More menu, not on the bar. slk has no "mark all read" key, so the page
+  has none.
+
+What is happening now, and slk's own commands, on the two headers
+(`threadpage_live_fork.go`, `threadpage_status_fork.go`,
+`threadpage_commands_fork.go`; `internal/gui` `live.go`, `status.go`,
+`commands.go`; `live.js`, `header.js`):
+
+- **Who is typing and what apps are doing** shows in one grey line just
+  above each column's box, the words slk's terminal draws there
+  (`renderTypingLine`, and `ThreadBotStatuses` joined with " · " in the
+  thread). The line lies over the fade the messages already have, so
+  it comes and goes without moving anything. The thread's line has only
+  apps' statuses: slk records typing per conversation, not per thread
+  (`events.go` drops Slack's `thread_ts`), and so does the terminal. Off
+  when slk's typing is off. The feeder reads the tracker only when its
+  maps for the conversation are non-empty.
+- **A person's status** (huddle headphones, else their status emoji)
+  follows their name in both columns and on a direct message's row in
+  the list, its words as the mark's label (`peerstatus.PageWords`);
+  slk's expiry tick drops it on the page as in the panes.
+- **The headers' commands.** A star after the conversation's name (an
+  outline, filled amber once starred, and labelled) and a ⋯ menu at
+  each header's right; `H`, `S` and `Ctrl+R` work as in slk, and so
+  does slk's `:` line (below). Each item is one action naming its
+  thread or conversation, checked by `refusePageTarget` against the
+  command's own targets, and runs slk's own code, which says the
+  outcome in slk's toast words (`toastOf`):
+
+  | Page | slk's code | Writes to |
+  |---|---|---|
+  | Mark / Unmark agent thread | `cmdAgent` | slk's marks (its database), herdr's row and tab |
+  | Name the tab from this thread | `cmdRetitle` | herdr's tab name, through the tab-name model |
+  | Save the thread as a file (`S`) | `saveThreadToFile` | a file in slk's export folder; the page downloads it from `saved/<id>` |
+  | Copy the huddle link (`H`) | `cmdHuddle` | nothing: slk's copy (OSC 52) |
+  | Reload connections (`Ctrl+R`) | `reloadConnections` | nothing: reconnects and refetches |
+  | Star / Unstar | `setStarredChannel` | Slack (stars.add, stars.remove) |
+  | Hide an author, Show again | `addSuppression`, `:suppressed`'s removal | slk's rules (config.toml) |
+
+  `H` and `S` read slk's focus to find their target; the page sets the
+  focus to the column it names for that one call and puts it back
+  (`withFocus`). Hiding asks `:suppress`'s question under the message
+  (only here, or everywhere in the workspace); the rule and its note are
+  the ones that answer makes. None of these undoes anything typed in the
+  terminal, so none is refused while it is busy. `saved/<id>` serves
+  only the 8 newest files slk saved for the page, under random ids, so
+  it names no path of the machine; a failed save says only the os
+  error's cause ("permission denied"), never the file or folder it names. The commands part is keyed on what
+  slk shows, the header's star, a counter every command moves and one
+  every `:agent` moves (`marksGen`), so a terminal `:agent` redraws the
+  menu; the agent mark (a database read) is read only when that key
+  moves, and the hidden people only after a page asks for them. `:agent`
+  is a toggle, so the page's run carries the mark its menu showed
+  (`marked`), and slk refuses it when the mark is not that one (another
+  slk sharing the marks database can move it unseen): "This thread's
+  agent mark changed in slk. The menu shows it now."
+  An open menu is not drawn again, so the star and `:agent` rows send
+  the state their words promised, read from the entry the menu was
+  drawn from (`items`, then `star` and `command` read `shown`): Unstar
+  asks for the conversation unstarred, Unmark sends `marked: true`.
+  When slk moved the star or the mark while the menu was open, slk
+  refuses the stale `:agent` in the words above, and sets the star the
+  row promised. Enter closes the menu before slk answers, so the
+  refusal's "The menu shows it now" holds when he opens it again.
+  Before, both rows read slk's entry at the press and could send the
+  opposite of their words (`header.mjs`, each beside the same with
+  nothing changed; `static.mjs` pins the rows). The header's star, the
+  Activity view's `u` and a file chip's × also read slk's state at the
+  press, and are safe: slk draws each again in the commit that changes
+  it (`header.mjs`, `views.mjs`, `files.mjs`).
+  A ⋯ menu is for the place it opened on: when slk shows another thread
+  or conversation in its column, or a view over it, the menu closes,
+  as More and the reaction picker close with their message. Before,
+  slk sending the commands for the new place left the menu open, and
+  its rows acted on the place that came in under it, after a banner
+  that had named the change (`header-menu-place.mjs`, both menus by
+  each change, by slk and by his press; `hold-gate-under.mjs`).
+
+slk's `:` line (`threadpage_cmdline_fork.go`, `internal/gui/cmdline.go`, `cmdline.js`):
+
+- **`:` opens a field at the start of the key line**, where slk's
+  prompt is, in a column or in the list. Tab completes a command's name
+  as slk's prompt does: the names that start with what is typed, sorted
+  (`matchingCommands`), Tab again for the next, Shift+Tab for the one
+  before; a line with a space completes nothing. The names matched
+  show in a box over the key line from the field, wrapping onto more
+  rows, so every one shows whole at any width (in the key line itself
+  they were cut, at 760 and at 1440 alike). Enter runs the line, Esc or Backspace on an empty
+  line cancels, and the line closes when the cursor leaves it.
+- **slk decides every command** (`pageCommandRules`, one row per name
+  in slk's `commands`; a test fails when a name has none). The
+  `command-line` part gives the page each name and its decision, fed
+  once a page reads. What each does from the page:
+
+  | Command | From the page |
+  |---|---|
+  | `version` | runs: `cmdVersion`, its toast the outcome's words |
+  | `ws` | the workspace menu (said when slk has one workspace) |
+  | `activity`, `drafts` | the view, as its row in the list opens it |
+  | `help` | All keys, as `?` |
+  | `huddle`, `reload`, `agent`, `retitle`, `suppress`, `suppressed` | the ⋯ menu's item of the keyboard's column, with its own refusal |
+  | `sp`, `vsp`, `q`, `only`, `on` | refused: slk's windows are the terminal's |
+  | `compact` | refused: it changes the terminal's look |
+  | `marks`, `pins`, `bookmarks` | the page's marks list and pins view, as the ⋯ menu's Marks…, `p` and `B` open them |
+  | `delmarks` | runs: `cmdDelMarks`, its toast the refusal's words |
+
+  A line the page does not route goes to slk as `command-line`, on the
+  workspace slk shows (`workspaceTargets`); slk refuses a name it does
+  not have in its prompt's words ("Unknown command: frob."), naming at
+  most 32 characters of it with control characters escaped
+  (`shownCommandName`; the terminal's prompt shows the name as typed,
+  but only what one can type there). `:version`
+  moves nothing, so no busy terminal refuses it. What slk says shows in
+  the key line (`slk.toast`), a refusal amber with "!".
+
+Rejected for the headers:
+
+- **The `:` key opening the ⋯ menu**: slk's `:` opens its command line,
+  and the page's does too now (below); the menu opens by its button.
+- **Sending every line to slk**: slk's handlers for the routed commands
+  open the terminal's overlays (`:help`, `:ws`) or read the terminal's
+  focus (`:huddle`, `:suppress`); the page's own actions for them
+  already run slk's code with the target the page names.
+- **The page's own clipboard** for the huddle link: the page has no
+  clipboard API in terminal-browser; slk's copy is the one that works.
+- **A field for `:retitle`**: slk's command takes no text; the model
+  names the tab.
+
+slk's toasts (`threadpage_toasts_fork.go`, `internal/gui/toasts.go`, `toasts.js`):
+
+- **What slk says because of the page reaches the page.** A toast slk
+  sets in its status bar while it takes a page's action, or a message
+  that action's commands answered with, shows at the right of the key
+  line: one line, the newest only, with the info mark, gone after 4 s,
+  cut at a word's end when the line is narrower than its words (its
+  title keeps them whole).
+  "Marked unread" from the page's mark unread arrives a step after
+  Slack's answer settled the outcome, so the rule follows answers, not
+  steps.
+- **How slk knows a step is the page's.** `reducePageAction` hands the
+  action's command back wrapped (`causedBy`): what it answers with
+  arrives as a `pageCausedMsg`, which `reduceThreadPage` unwraps and
+  takes through `App.update` as any message, wrapping what that answers
+  with in turn. The chain ends at bubbletea's own messages (a sequence,
+  exec) and after 10 s (`pageCauseLasts`), so a loop an action starts
+  (reload's connections) stops counting. A step whose message is a key,
+  a click or anything from Slack is the terminal's, and its toast stays
+  in the terminal.
+- **Never twice.** No toast reaches the page for an action that was
+  refused or failed (its reason shows where the user acted), for one
+  whose outcome already says slk's toast (the commands' `toastOf`), or
+  for the actions whose script shows what they did (`pageSaysDone`:
+  reply, send, copy, open in herdr, forward, remove preview, save, the
+  profile card's copy, a search step's "Search wrapped"). slk
+  keeps the last 4 with an id each, and the page shows only ids it has
+  not seen; the first toasts part a page reads only fills that set, so
+  a reload says nothing again.
+- **Cost**: `notePageToast` compares the status bar's toast counter on
+  every step while the page's server runs and returns when it has not
+  moved; the toasts part renders only when a toast is kept.
+
+Rejected for toasts:
+
+- **The same step only**: missed "Marked unread" and every toast that
+  answers Slack (a history load, a join), which come a step or more
+  after the action.
+- **Every toast while the page is open**: the terminal's own toasts
+  would show on the page too.
+- **A pill over the columns**: it covers a header or the box; the key
+  line is where slk's status bar is.
+
+Rejected for reading on the page:
+
+- **Treating the page as terminal focus** (setting `terminalFocused`, or
+  sending a `FocusMsg`): focus covers the whole screen, while a page
+  shows a column at its newest message or not, and the terminal's own
+  focus events would overwrite it.
+- **Trusting `document.hasFocus()` and visibility alone**: in a browser
+  drawn into a terminal pane they may stay true while the reader is in
+  another pane or app, and every arrival would be marked.
+- **Marking from the page's scroll or a timer of its own**: slk's rule
+  decides; the page only says someone is looking.
+- **One hook instead of two.** Only `scheduleMarkFlush`'s hook is needed
+  for marks; without the arrival's, each looked-at arrival drew the
+  unread dot for the 5 s debounce in the list, the sidebar and herdr's
+  tab title.
 
 Why:
 
@@ -2273,7 +7624,503 @@ Why:
 - **slk knows which thread the page shows**, because the page shows the
   thread panel.
 
-Rejected:
+Switching between the terminal and the page
+(`threadpage_paneswitch_fork.go`, `internal/herdr/panezoom.go`,
+`internal/gui/paneswitch.go`, `switch.js`, `switch.css`):
+
+- **One key, alt+w, on both sides.** In slk it fills herdr's tab with
+  the page, with the cursor in it, opening the page first when it is
+  not open (as `w` opens it). On the page, Alt+W or the "Alt+W
+  Terminal" button at the key line's right fills the tab with slk's
+  terminal. `w` puts the two side by side again. Both panes stay open
+  and slk keeps running in its own, so the tab title, the agent row and
+  every other herdr integration stay where they are: only what herdr
+  shows changes.
+- **What herdr offers** (0.9.5, from `herdr --help`, the bundled API
+  schema and its socket API page): `pane.zoom` with a pane and a mode
+  (`on`, `off`, `toggle`). Zoom belongs to the tab, the zoomed tab
+  shows its focused pane, and zooming a pane focuses it (the answer's
+  `changed` covers "either zoom state or focus"). `pane.focus` takes a
+  pane id; `pane.swap` swaps two panes' places; `pane.layout` reads
+  `zoomed` and `focused_pane_id`. Nothing hides a pane but zoom.
+- **The requests.** alt+w in slk: what `w` sends to find or open the
+  page's pane (`pane.process_info`, then `pane.focus`, or a new
+  `pane.split` when the browser is gone), then `pane.zoom <page> on`.
+  The page's switch: `pane.zoom <slk> on`. `w` in the tab on screen:
+  its own requests, then `pane.zoom <page> off`.
+  `TestPaneSwitch_HerdrRequests` holds the exact list for every start
+  state.
+- **The key.** alt+w is free in slk's every mode and on the page, pairs
+  with `w` as alt+o pairs with o, and is kept by neither Chrome nor a
+  terminal. On a Mac, Option+W types "∑", so the page knows it by its
+  key's place (`code`) too. In slk it works in every mode, insert
+  included: it changes nothing of slk's, so the text being typed, a
+  prompt or a picker is there when the terminal comes back. On the page
+  it is the one key that acts while a layer is open or a field has the
+  cursor (`layers-mods.mjs` checks it as the exception): page.js hands it to
+  `slk.switchKey` from a listener registered ahead of every layer's,
+  and it leaves the layer, the cursor and the typed text as they were.
+- **The page's action** (`show-pane`, with `pane: "terminal"`) names
+  the side it asks for, never "toggle", so a late press cannot switch
+  back. It takes no target (`herdrTargets`) and is not refused while
+  the terminal is busy: it changes nothing of slk's. Pending until
+  herdr answers; a failure or refusal shows under the header.
+- **Only in the tab on screen.** herdr focuses the pane it zooms, and
+  a focused `pane.split` in a hidden tab made that tab herdr's focused
+  one when the page's pane was measured (`PaneViewed`), so alt+w sent to a
+  hidden slk and the page's switch from a browser elsewhere are
+  refused, with the reason, and ask herdr nothing.
+- **The button shows while slk runs in herdr and the page has a pane
+  there** (the `pane-switch` part). Outside herdr there is no page at
+  all; alt+w in slk says slk must run inside herdr.
+- **Cost**: the part's feeder compares two booleans. A cursor move with
+  a page reading costs 0.79 µs on the thread and 0.86 µs on the channel,
+  against 0.77 and 0.84 µs without the part, measured side by side.
+
+Rejected for the switch:
+
+- **Moving the cursor between the two panes, both shown**: it leaves
+  the page at half the window, which the switch is for getting past;
+  herdr's zoom fills the tab.
+- **`pane.swap`**: it swaps the two panes' places, and the one shown
+  is still half the window.
+- **Focus, then zoom**: herdr's API page says zooming focuses the pane,
+  so a `pane.focus` first is one request more. If a real tab shows the
+  zoomed pane without the cursor in it, that request comes back.
+- **One toggle action**: a press that arrives after another would
+  switch back.
+
+Limits of the switch:
+
+- **Not tried in herdr.** The requests are held by tests against a
+  fake; nobody has run them in a real tab. A full-window browser pane
+  was rejected above because it passed herdr's 30 MiB image cap and
+  went dark in the middle; a zoomed page is nearly that size, so the
+  same may happen.
+- **A browser elsewhere at the page's address** (plain Chrome) shows
+  the button too while the page's pane is open, and its switch changes
+  what herdr shows in slk's tab, when that tab is on screen.
+- **Whether terminal-browser hands Alt+W to the page** was not
+  measured; the button is there for when it does not.
+
+The message's More menu (`threadpage_more_fork.go`, `threadpage_copy_fork.go`,
+`threadpage_openin_fork.go`, `threadpage_forward_fork.go`,
+`threadpage_preview_fork.go`, `channelfinder/pageforward_fork.go`,
+`internal/gui/more.go`, `copy.go`, `openin.go`, `forward.go`,
+`preview.go`, `more.js`, `forward.js`, `more.css`):
+
+- **One list under the message.** More on the bar, or `M` (a key slk
+  does not use), opens it: Copy text `y`, Copy link `Y`, a code block or
+  URL `c`, open a Slack link in a new herdr tab `O` or a pane to the
+  right `Alt+O`, Who reacted `L`, the files' View image `v`, Download
+  `d` and Load images `I`, Mark unread `U`, and under "Cannot be
+  undone" Forward `F` and Remove link preview `x`. Each key works on the
+  selected message without the menu too; `C` copies the link as in slk.
+  Copy link is also on the bar. The rows that cannot be undone come
+  last, so the keyboard never starts on one.
+- **slk says what the menu offers** (`message-more`): the `more` part
+  carries, for the page that asked, the pieces `c` lists
+  (`messages.Copyables`, labelled as `c`'s picker labels them), the
+  links `O` opens (`linkOpensInApp`, less `slack://`), each named by
+  the conversation slk knows for it, who reacted (`buildReactionGroups`,
+  as `L`), and on your own message the previews `x` removes
+  (`RemovablePreviews`). A copy of a piece names the list it chose from
+  by a digest, and slk refuses it when the message changed since.
+- **Copy goes through slk's copy** (`copy`): the page's origin is plain
+  http, where the browser has no clipboard. Text is `y`'s
+  (`copyMessageText`), the link `Y`'s (Slack's permalink, then the
+  write), a piece `c`'s (`copyCopyable`). The outcome is Pending until
+  the write ran (`tea.Sequence`), so the page says "Copied" only then
+  (`TestPageCopySaysDoneOnlyAfterTheWrite`).
+- **Open in herdr** (`open-link-in`) runs `O`'s and `alt+o`'s path
+  (`reduceLinks` with `OpenLinkMsg.InHerdr`), for a link slk itself
+  found in the message. Outside herdr it is refused, and the menu has
+  no such row; the terminal's keys open the link as `o` does there.
+- **Forward** (`forward-list`, `GET forward?q=`, `forward`): the page has
+  its own picker, in Jump's look. Each open has slk copy its finder's
+  list, and the GET ranks it with the finder's forwarding filter
+  (joined, not a hidden conversation), never asking Slack. Choosing a
+  row asks "Forward to <name>? It posts there at once and cannot be
+  undone."; Enter or a click forwards. slk checks the destination
+  against the same filter and forwards through `F`'s call
+  (`chat.shareMessage`, `forwardSource`); its finder never opens and
+  `pendingForward` is not touched. Pending until Slack answers; the same
+  message to the same conversation is refused until then
+  (`forwardedKey`), since Slack would post it twice. If the
+  message leaves the page while the picker is open, the picker says so
+  and forwards nothing until it comes back.
+- **Remove link preview** (`remove-preview`) asks under the message,
+  naming the preview, as `x`'s prompt does, then runs `removePreview`
+  with the same checks (your own message, the preview still there, the
+  copies agreeing, one removal at a time). Pending until Slack answers.
+- **None undoes anything in the terminal**, so none is refused while it
+  is busy (`TestPageMoreActionsWorkWhileTheTerminalWrites`).
+- **Cost**: nothing renders until a page asks; each feeder compares a
+  counter. A cursor move costs what it did before the menu: 0.70 µs on
+  the thread and 0.76 µs on the channel with a page reading, 0.53 and
+  0.58 µs with none (`BenchmarkThreadPageCursorMove`,
+  `BenchmarkChannelPageCursorMove`).
+
+Rejected for the More menu:
+
+- **The browser clipboard** (`navigator.clipboard`): it exists only on a
+  secure origin, which the page's `http://<host>:<port>` is not.
+- **Opening slk's finder for Forward**: it moves slk's mode, and the
+  terminal's own forward (`pendingForward`) would be overwritten.
+- **Falling back to `o` outside herdr**, as the terminal does: the row
+  would promise a tab and open the browser.
+- **A copy button on each code block**: nothing ties a block the page
+  draws to one of `Copyables`, so a button could copy the wrong block;
+  the menu lists slk's own pieces instead.
+
+slk's marks (`threadpage_marks_fork.go`, `internal/gui/marks.go`,
+`marks.js`, `marks.css`):
+
+- **slk's keys and slk's store.** `m` then a letter marks the page's
+  selected message, or the list's row while the keyboard is in the list
+  (`set-mark`, `set-channel-mark`); `'` (or `` ` ``) then a letter jumps
+  (`jump-to-mark`) and `''` goes back (`back-jump`). The marks are slk's
+  one store (`marksStore`): a mark set on the page is one the terminal's
+  `'` finds, and the other way. A lowercase mark lasts until slk quits
+  (unless `[marks] persist_all`), an uppercase one is kept in slk's
+  database; marks belong to a workspace, not to a conversation. No
+  Slack call.
+- **By target.** `setMark` reads the terminal's selection; the page
+  names its own, and `pageMessageMark` builds the mark `setMark` builds
+  for that message selected: the same location (the thread's channel,
+  message and thread; the conversation and message) and the same
+  snapshot (`TestPageSetMarkMatchesTheMKey`, a reply, a thread's first
+  message, a conversation's message, a list row). The target passes
+  `refusePageTarget` first; a list row must be in slk's sidebar.
+- **A jump runs `jumpToMark` (or `takeBackJump`) itself**, after the
+  page's own checks found it would jump, so a refusal ("Mark q is not
+  set.") shows on the page and puts no toast in the terminal. It runs
+  through `pageMove`, so slk's focus stays, and **lands in the step that
+  checked slk is not busy**: a jump to another conversation is a
+  `ChannelSelectedMsg` the jump makes at once, which goes into its
+  reducer there and then (`TestPageJumpLandsInTheStepItIsChecked`). It
+  is refused while slk is busy in the terminal (`pageTerminalBusy`). As
+  in slk, a jump stays in the active workspace: marks are listed per
+  workspace and slk refuses a mark of another.
+- **The back-jump returns to the page's selected message**, which the
+  jump sends (`from`) and slk checks as a target, not to the terminal's
+  cursor, which the page never moves; with none it is slk's own
+  `departurePosition`. The marks part says where the page's last jump
+  went (`data-landed`), and the page selects that message once it shows
+  (for 10 s, until the reader's own key or click).
+- **The wait is a layer** (`marks-wait`), not a question (it asks
+  nothing yes or no), but it holds its target as `slk.ask` does: the
+  key line says what it waits for, Esc or any key that is not a letter
+  ends it and does nothing else, a click or a field taking the cursor
+  ends it, and **m's wait ends, setting no mark, once what it marks is
+  no longer the page's selected message (or, in the list, the
+  keyboard's conversation with the keyboard still there) or none of it
+  is on screen**: any change to the page, a scroll or a resize checks
+  it, and the letter checks it again before it sends. m scrolls the
+  message (or the list's row) into view as it starts. It never starts in a field. With `show_jump_overlay` on (slk's default) `'` opens the marks
+  list, as in slk; off, it waits for the letter alone.
+- **slk moving under the wait or the marks list holds** as under any
+  layer. The banner says his keys are where they were (the column under
+  a layer is no place of his keys; its under line says what became of
+  it), and m on a list row names the conversation it marks ("Prompt
+  for a mark letter for #kiosk-app"). After he ends the hold, a mark's
+  letter jumps from the wait as from the list: a request of his act
+  that names where it goes (`namesPlace`) lands his keys as its type
+  declares when the act ends (`choice.actEnds`), and the jump's own
+  landing puts them at the mark, so nothing holds again
+  (`mark-prompts.mjs`; before, the wait's jump held a second time:
+  "What was under the prompt for a mark letter changed while it was
+  open.").
+- **The marks list** (`marks-list`, a panel in Jump's look; also
+  "Marks…" in the ⋯ menu, slk's `:marks`): each mark's letter, where,
+  who and how the message began, from slk's snapshot (`marksRows`'s
+  words). A letter or Enter jumps, `'` goes back, Backspace or a row's ×
+  deletes (`delete-mark`), as slk's list does, without asking. The delete names the
+  place the row showed and slk refuses it when the letter now names
+  another (the terminal set it again since). j and k are letters there,
+  as in slk: ↑ ↓ move.
+- **The marks part reads slk's store only when asked**: when the list
+  opens, after a change the page made, and once listed when the
+  terminal's mode or its pending `m` changes (the terminal sets and
+  deletes marks only through those). A cursor move compares a small key
+  and reads nothing: 0.75 µs on the thread with the list read, as
+  without the part (`BenchmarkThreadPageCursorMoveWithMarksListed`).
+
+Rejected for marks:
+
+- **A mark drawn on the marked message.** slk draws none; the list is
+  where marks show.
+- **Cross-workspace jumps.** slk refuses them, and its marks list shows
+  only the active workspace's.
+- **Landing in the next step.** The switch a jump makes would reach its
+  reducer after whatever the terminal did meanwhile, text typed among it.
+
+Your status and presence (`threadpage_presence_fork.go`,
+`presencemenu/page_fork.go`, `internal/gui/presence.go`, `presence.js`,
+`presence.css`):
+
+- **One control in the list's footer**, as slk's status bar shows it:
+  Active, Away or Do not disturb with its end, each as the list's shape
+  for it (filled, a ring, a ring with a slash) beside its word, and your
+  status's emoji and text under it, cut with an ellipsis. A click, or
+  Ctrl+S as in slk (in a message box too, as in slk's Insert mode: the
+  box keeps its text and gets the cursor back when the menu closes),
+  opens slk's status menu above it, over the list;
+  the opening (`presence-open`) has slk fetch the recent statuses again,
+  as Ctrl+S does.
+- **The menu is slk's Ctrl+S menu.** Its rows come from the menu's own
+  `buildItems` (`presencemenu.PageRows`), in its order, grouped under
+  Presence, Status, Recent and Do not disturb, the state in force
+  checked and labelled "current". ↑ ↓ (or j k, Ctrl+N Ctrl+P) and Enter,
+  or a click, choose; Esc or any other key closes. Each row is one
+  `presence` action naming its kind and slk's label for it; slk builds
+  its rows again and acts only when it still offers that row, as its
+  menu keeps the selection across a rebuild (`sameRow`). So End snooze
+  after do not disturb ended, Clear status after the status went, or a
+  recent status Slack dropped is refused, and Active and Away carry the
+  state they ask for. What runs is what Enter runs in the terminal:
+  `applyPresenceAction` for presence, the snoozes, ending one and the
+  presets; `SetCustomStatus` with the recent status's own expiry for a
+  recent row (`fetchRecentStatuses` runs on each open, as Ctrl+S runs
+  it). `TestPagePresenceMatchesTheCtrlSMenu` presses every row of the
+  terminal's menu, in two states that show them all, and sends the same
+  row from the page: the same call reaches the service and slk's
+  presence and do not disturb end the same.
+- **"Set a status…" is slk's dialog in the menu**: an emoji (Tab, or its
+  button, opens the page's emoji picker, `slk.pickEmoji`, fed by
+  `status-emoji-list` with the workspace as its target), the text (100
+  characters), ↑ ↓ for when it clears (slk's choices, Today first), and
+  Enter or Save sets it (`set-status`). slk runs it through its own `StatusDialog`
+  (`Insert`, `MoveClearAfter`, `Submit`: the same cleaning, the same
+  "A status needs text or an emoji", the same expiry), never touching the
+  terminal's dialog, and records the emoji in the history.
+  "Snooze for a number of minutes…" asks for them in the menu: digits
+  only, six at most, as slk's field.
+- **Done only after Slack.** slk's setters run off its UI goroutine and
+  say nothing when they work, so each change is Pending until Slack's
+  echo (`StatusChangeMsg` with the presence or do not disturb asked
+  for, `UserStatusChangeMsg` for your status), failed by slk's toast
+  ("Status change failed: …", its reason shown in the menu, or under the
+  control when the menu was closed). No timer reports success: when
+  12 s pass with neither (`pagePresenceWait`; each setter gives up
+  after 10 s and toasts), the menu says "slk did not confirm this.
+  Check your status." and the control keeps showing what slk holds.
+  The menu closes when the last change is done.
+- **Not refused while the terminal is busy**: a status change undoes
+  nothing typed there, and the terminal's own menu, dialog and snooze
+  field keep their state (`TestPagePresenceWorksWhileTheTerminalIsBusy`).
+- **It follows slk.** The `presence` part's feeder compares the
+  workspace, your presence and do not disturb, your own status in the
+  store the panes draw from, the recent list and the custom emoji map,
+  so a change from the terminal or from Slack shows, and a cursor move
+  renders nothing: with a page reading, `BenchmarkThreadPageCursorMove`
+  measured 767-791 ns with the part and 819-918 ns without it, and
+  `BenchmarkChannelPageCursorMove` 840-895 ns and 843-850 ns, the same
+  within the noise of a shared machine. Times are a clock
+  time, a weekday and a time, or a date, never "tomorrow", so they stay
+  true without a redraw.
+
+Rejected for status and presence:
+
+- **The page's own menu rows.** The rows and their labels would drift
+  from `buildItems`; slk names them and checks them.
+- **Done at once for presence**, which slk shows at once: the page would
+  say a change took that Slack then refused.
+- **Done when the wait passes with no failure**: a change that never
+  reached Slack, or that Slack dropped, would show as made.
+- **The page sending the minutes of "Snooze until tomorrow morning"**:
+  slk works them out again when it acts, so a menu left open overnight
+  snoozes to the right morning.
+
+Limits of status and presence:
+
+- **A refused presence change stays shown.** slk shows Active, Away and
+  do not disturb before Slack answers and does not take them back when
+  it refuses (the terminal's status bar keeps them too); the page says
+  Slack's reason and shows what slk shows.
+- **The menu has no type-to-filter**, which slk's has; any letter
+  closes it, as the page's other menus do. Its rows fit on screen.
+- **The emoji is recorded as used when the status is saved**, where the
+  terminal records it when picked.
+- **A change Slack does not echo says slk did not confirm it**, even
+  when it took: choosing the presence you already have may bring no
+  echo, as Slack may announce no change (not checked against Slack). A change slk
+  could not send at all (no workspace connected) says the same, where
+  the terminal shows nothing.
+
+Pins and bookmarks, the direct messages' order, search in the
+conversation, Ctrl+] and the thread at full screen
+(`threadpage_pins_fork.go`,
+`threadpage_landing_fork.go`, `threadpage_dmorder_fork.go`,
+`threadpage_searchhere_fork.go`, `internal/gui/pins.go`, `landing.go`,
+`listsort.go`, `searchhere.go`, `pins.js`, `landing.js`, `listsort.js`,
+`searchhere.js`, `threadkey.js`, `zoom.js`):
+
+- **Pins and bookmarks are a view of the page's own** (`slk.cover`), opened
+  by `p` and `B` or two rows in the conversation header's ⋯ menu, with
+  the dialog's keys (`j`/`k` across both lists, Tab, `g g`, `G`, `/` to
+  filter, `r` to read a failed list again, Enter, `O`, Alt+O, Esc, `q`).
+  `pins-list` reads both lists as the dialog does on every open
+  (`readPinsBookmarks`, shared with it); the dialog never opens.
+  `pins-open` names its row by list, index and key, refused when the
+  row changed, and runs the dialog's Enter: `openPin` with its
+  `pinOpensAsLink` and `pinLocation`, so a reply opens its thread; a
+  bookmark to this workspace through `reduceLinks`. A bookmark slk
+  would hand to the browser, and a pinned file, open from the page in a
+  new tab: through slk they would ask the terminal to confirm. slk
+  cannot pin or unpin, so neither can the page.
+- **A landing** (`landing` part): a message a page action moved slk to,
+  which the page selects once it shows it, in the column it shows in.
+  The page's selection is its own, so slk's moving there is not enough.
+  When the message is older than the page's window of the conversation,
+  `landingPart` widens the window to hold it.
+- **The direct messages' order** is the sidebar's own state
+  (`SetSortDMsByRecency`): `sidebar.PageSection.Sort` carries it, the
+  list draws it beside the section's name ("Recent" or "A–Z"), and
+  `dm-order` sets the order the page asks for, not a flip, so a click
+  that crosses a change made in the terminal lands where the reader
+  meant. The terminal's control focuses the sidebar; the page's moves
+  nothing.
+- **Search in the conversation is slk's `/`.** The search view's scope
+  (All of Slack, or the conversation; Tab switches it, and `/` in the
+  conversation's column opens it there) sends `search-here`, which does
+  what Enter in slk's search prompt does, generation and status line
+  included, and brings the answer back through
+  `reduceChannelSearchResults`. `search-step` is `n` and `N`
+  (`searchStep`), naming the query and the match the page shows, so it
+  is refused once slk's search moved on. The `search-here` part is slk's
+  search, whichever view started it; the page draws it as a bar under
+  the conversation's header, marks its terms (CSS highlights, folded as
+  `text.Fold` folds), and selects each match by a landing. Esc there
+  ends the search, as Esc on it does in slk. Both wait while the
+  terminal has a prompt open.
+- **Ctrl+] closes the thread**, as `q` does: in slk it never opens one
+  again either.
+- **`t` puts the thread at full screen** (`zoom.js`), as slk's `t`
+  zooms its thread, and so does the button before the ⋯ menu in the
+  thread's header: the channel list and the channel column go, the thread keeps
+  its reading width and its box, and its header names the channel. `t`
+  again, the button, or the thread closing goes back, and a list hidden
+  with Ctrl+B before stays hidden. The zoom is the page's own: it does
+  not zoom slk's terminal, and slk's `t` does not zoom the page. A
+  hidden column takes no space, so the look report (`look.js`) does not
+  count it seen, and `h` and `l` skip it.
+
+Rejected for these:
+
+- **A flip action for the order**: two clicks crossing a terminal toggle
+  would undo each other.
+- **The page asking Slack for a conversation's search** (`in:#channel`
+  in the workspace search): it asks Slack, not slk's cache, and has no
+  next or previous match.
+- **Letting slk's move select the message on the page**: a page reading
+  `pendingLinkNav` alone does not select it, and a pin or a match
+  outside the page's window would not be drawn.
+
+Apps on the page (`internal/gui/form.go`, `threadpage_forms_fork.go`,
+`appshortcuts/page_fork.go`, `forms.js`):
+
+- **An app's form opens on the page** when the app answers something
+  the page did: a press of a message's button, a slash command, a
+  message shortcut, a press on an app's Home. A form the terminal asked
+  for stays in the terminal. The page's form is slk's own form model
+  (`appshortcuts.Form`), so it holds the same fields, checks and state
+  as the terminal's `.` form; the page draws the same field kinds
+  (one-line and several-line text, radio buttons, a static select) and
+  a form with anything else says "This form needs Slack" with Open in
+  Slack (`form-open-in-slack`), as the terminal's does.
+- **Which form is the page's**: a run the page asked for (a shortcut)
+  by the client token its form echoes, as the terminal's run; a press or
+  a slash command, whose call makes its own token, by its window: a
+  form arriving within 10 s of the page's last ask whose token was made
+  from 1 s before the ask to 2 s after it (`pageFormTokenLag`: the
+  call goes out as the ask's command runs), or that carries none, and
+  that no one else claimed (`pageFormAsked`, taken where the terminal
+  would have toasted that it cannot show it). The Slack app makes the
+  same kind of token, so a form opened there in those 3 s could still
+  open on the page, if Slack sends its view_opened to slk too, which
+  was not checked; passing the press's own token from the Slack call
+  back to the page would close that, at a few lines in upstream files.
+- **One state, two views**: slk holds the form; the page holds what is
+  typed in it until Submit, across every update of the form part, in
+  the page's memory only: nothing typed in a form goes to the browser's
+  storage, and a reload starts the form empty (a half-written form is
+  lost; that is the price of keeping answers out of the browser). Submit (`form-submit`) names the team,
+  the view and the Gen the page drew it at, and carries every field as
+  shown. slk refuses a form no longer open or replaced, a Gen that moved
+  (the app updated it since the page drew it, so values for fields the
+  page did not show are never sent), a field set that differs from the
+  form's or a choice the form does not offer, and a form being sent.
+  Then the terminal form's own checks run (`ctrl+s`), and slk submits
+  the form's state through the same `views.submit` as the terminal
+  (`TestPageFormSubmitMatchesCtrlSInTheTerminal`). The app's errors
+  show under their fields; the form closes when Slack took it. Cancel
+  and Esc close it in Slack too (`form-close`, `views.close`), as Esc in
+  the terminal.
+- **Only Submit submits**: a click on it, or Enter or Space on it. Enter
+  in a one-line field does nothing, as in the terminal's form; in a box
+  of several lines it is a new line. The panel is a layer over
+  everything: Tab stays in it, and a key while the keyboard is outside
+  it goes back to where it was in the form.
+- **Message shortcuts** (`shortcut-list`, `shortcut-run`,
+  `threadpage_shortcuts_fork.go`, `shortcuts.js`): `.` on a message, or
+  Message shortcuts in its More menu, opens a panel listing the
+  workspace's message shortcuts with their apps, from the list the
+  terminal's `.` loads once per workspace (whichever asks first loads
+  it). A pick names the shortcut by app and action id; slk finds it in
+  that list and runs it through `.`'s call (`apps.actions.run`, a fresh
+  client token, the 10 s wait), so the form it opens is claimed by its
+  token and opens on the page
+  (`TestPageShortcutRunMatchesTheDotKey`). The panel says "Waiting for
+  <app>…" until then, and a failure or a run with no form says what the
+  terminal's toast says. Esc closes the panel; a form that comes after
+  still opens, as in Slack.
+- **An app's Home** (`apphome-tab`, `apphome-press`,
+  `threadpage_apphome_fork.go`, `apphome/page_fork.go`,
+  `views-apphome.js`): while slk shows an app DM's Home tab, the page
+  shows it in the channel column as a view (a `pageViews` row), its
+  blocks drawn as a message's, each button or select a row `j` and `k`
+  move between, with the Home and Messages tabs under the header (over
+  the DM's messages, the `apptabs` part). A tab click, or `m` with the
+  keyboard in the channel column, is slk's `m` (`showHomeTab`,
+  `showMessagesTab`), refused while the terminal is busy or its Home
+  question is open; there `m` sets no mark, as in slk. A press names the Home's view id and
+  the control's block and action ids; `Model.PageIntent` finds that
+  stop by its exact ids and builds Enter's intent on it without moving
+  the terminal's focus, and slk sends it through `appHomeClickCmd`
+  (`TestPageAppHomePressMatchesEnterInTheTerminal`). A button with a
+  confirm asks under its row in the app's words, and slk refuses one
+  the page did not ask. A select's arrows move its choice on the page
+  and Enter sends it; the same choice again sends nothing, as in the
+  terminal. A link button opens through `openAppHomeLink`, as Enter.
+  A form the app opens in answer opens on the page (`homeClick.page`,
+  the one hook in `openHomeModal`).
+- **Cost**: the form and shortcuts parts render only when their counters
+  move; nothing loads before a page asks. The Home renders when the
+  Home model's version moves, while slk shows it. A cursor move with a
+  page reading costs 0.77 µs on the thread and 0.85 µs on the channel,
+  against 0.75 and 0.84 µs before these feeders
+  (`BenchmarkThreadPageCursorMove`, `BenchmarkChannelPageCursorMove`).
+
+Rejected for apps:
+
+- **The press's "answer it there" note**: the form now opens on the
+  page.
+- **Matching a press's form by its client token**: `blocks.actions`
+  and `chat.command` make their own token, which the page never sees;
+  passing the page's token through would change upstream's calls.
+- **The Home's `o` and `O`** (press, then open the link the app's
+  redraw adds): the page has no second link-opening path to wait on;
+  Enter on a link button opens its link.
+- **Matching a Home control by its action id alone**, as the terminal's
+  focus does across a redraw with new block ids: the page then refuses,
+  and shows the redraw.
+- **Sending each keystroke to slk's form**: the terminal's form and the
+  page's would fight over one cursor, and a key lost in flight would
+  lose text. The page sends the values once, at Submit, against the
+  Gen it drew.
+
+Rejected for the page itself:
 
 - **A native app**: Santa SIGKILLs locally built binaries.
 - **Herdr.app**: Santa blocks it, and it has no web pane.
@@ -2291,8 +8138,103 @@ Rejected:
 
 Limits:
 
-- **Read-only.** No replies, button presses or reactions from the page;
-  buttons draw as labels.
+- **Reading counts only after input.** A page left on screen with no
+  key, click or mouse for a minute stops counting, and a look starts
+  only at the reader's first input after `w`; what arrived meanwhile is
+  marked at that input. A message arriving where slk's terminal layout does not
+  draw it (full screen, stacked panes) is not marked even when the page
+  shows it.
+- **"new replies" has no count**, and the last-reply time shows only
+  for threads in the Threads view (once it has loaded) and the open
+  thread: slk keeps no more than that.
+- **The page's selection is its own**: Enter opens the thread of the
+  page's selected message, not of slk's cursor.
+- **Jump and search differ from the terminal in small ways.** Jump's
+  field takes a space, which the terminal's finder cannot type. A
+  search result's line says "in a thread" for a reply but gives no
+  reply count, because slk's results carry none. Each matched word is
+  marked on its own, as slk's highlighter marks it, rather than the
+  whole phrase.
+- **No "threads you follow" column** beside the Threads view on a wide
+  page, and no slk's terminal search results in the channel column: the
+  column says slk shows them.
+- **A draft being deleted is greyed** only until the view draws again;
+  the row stays until slk drops it.
+- **Slack's "Save for later" is not on the page**, nor in slk: the
+  page's save is slk's `S`, a Markdown file.
+- **A group's size is counted from its name**, which slk writes as the
+  others' names joined with ", " (`slackfmt.FormatMPDMName`); a name with
+  ", " in it counts one too many.
+- **Do not disturb ending** shows at the sidebar's next change, as in the
+  terminal, which draws it from its own cache.
+- **The list's fold lasts until a reload.**
+- **An echo that never comes leaves "Deleting"** on the message until
+  the page reloads. The terminal then shows the message too.
+- **A deleted first message** is told on the page only for the thread;
+  in the channel the message goes as any delete does.
+- **The emoji picker** shows 400 emoji at most for a search, with no
+  categories and no skin-tone choice; who reacted is in the More menu
+  (`L`). It opens under its message and scrolls the messages to show
+  itself; it never opens above.
+- **Not on the page**: a menu and a Block Kit button on an ephemeral
+  (slk's terminal does not press one either).
+- **A link to a Slack profile in message text opens in a new tab**;
+  the terminal shows its card. A mention and an author's name open the
+  page's card. A usergroup mention opens nothing.
+- **Ctrl+N is the browser's on Linux and Windows Chrome** (a new
+  window); there the list header's pencil opens New message.
+- **Files: a failed batch is kept whole.** When Slack refuses a
+  batch part-way, every file stays in the box, as in the terminal, so a
+  second send uploads again the ones that went. A box takes 10 files at
+  most, the Slack app's limit; the terminal's box has none.
+- **slk's mode stays as it is** when the page sends files; the
+  terminal's Enter with files leaves insert mode.
+- **Forward sends no note.** slk's forward sends an empty `text`, the
+  recorded `chat.shareMessage` call has none to copy, and nothing shows
+  which field Slack would take one in, so the page offers none.
+- **The pins view reads its lists when it opens**, and `r` reads a
+  failed one again; a pin made while it is open shows at the next open.
+- **A match slk's own `n` or `N` moves to** shows in the bar, but the
+  page selects only the matches its own search and steps land on.
+- **Ctrl+H, Ctrl+L, Ctrl+A, Ctrl+] and the box's Ctrl+R were checked in
+  headless Chrome only.** Whether terminal-browser hands those keys to
+  the page, and whether its Chrome reloads on Ctrl+R before the page
+  can keep it, was not measured.
+- **A toast slk says more than 10 s after the page's action** (a slow
+  answer from Slack) stays in the terminal (`pageCauseLasts`).
+- **A workspace switch can land on a busy terminal.** The page's switch
+  is refused while the terminal is busy, but that is checked when the
+  page asks: cmd/slk's `router.Set` has switched before slk's reducer
+  sees the answer, so the reducer cannot hold it back. Text started in
+  the terminal in that moment goes to its conversation's draft, and the
+  switch leaves insert mode and cancels an edit or a prompt, as the
+  terminal's own switch does. A join from Jump or a mention that lands
+  while the terminal is busy joins but does not switch: the channel
+  joins the sidebar, and the page says slk did not open it.
+- **A `#channel` mention outside the columns does nothing**: in the
+  page's search results and slk's views it is drawn as in a message.
+- **A link to a workspace slk is not signed in to** goes where slk's
+  Open Slack link dialog sends it: slk's browser opener.
+- **The lists differ from the design spec**: emoji come as slk's list
+  (five rows, ↑ and ↓), not a grid; mentions show slk's seven rows, not
+  six; no presence shapes beside people.
+- **A command Slack answers with an app's form** opens it on the page,
+  as a button's form does.
+- **The "Also send to" tick is the page's own**, kept per thread until
+  a reload; slk's box has its own.
+- **slk keeps where the last 16 boxes' page writes stand.** A page that
+  comes back to a box past that has its next write there not applied
+  once, and writes it again; nothing typed is lost.
+- **A send and a new letter in one write gap bring the old text
+  back.** If slk's box sends and types again within about 300 ms while
+  a page edit in the middle of the sent text is on its way, the box is
+  not empty, so the merge keeps both texts: `ship it` sent, then `x`
+  typed, against the page's `ship that`, leaves `x` with `ship that`
+  under it (pinned in `TestMergeText`). Nothing is sent.
+- **A failed reply is not kept as a message.** slk removes the
+  placeholder of a post Slack refused, so the page puts the text back
+  in the box with the reason, where the design spec shows a "Not sent"
+  message with Try again, Edit and Discard.
 - **A shell with a suspended or background job looks bare.**
   `pane.process_info` lists only the foreground process group, and
   measured in herdr a shell holding a `^Z`-suspended `sleep` and a
@@ -2319,8 +8261,1366 @@ Limits:
   within the week, then "Thursday, November 19, 2026".
 - **A `context_actions` block draws nothing on the page**, where the
   terminal draws `[unsupported block: context_actions]`: it holds only
-  feedback controls, which the read-only page has no use for. Every
+  feedback controls, which the page cannot press. Every
   other block the page cannot draw keeps its "open in Slack" line.
+
+Adding an action:
+
+- **Go.** One file `internal/gui/<action>.go`: `const Action<X>`, its
+  argument struct, and a row in `actionArgs`. One file
+  `internal/ui/threadpage_<action>_fork.go`: `do(a, act)` returning a
+  command and a `pageOutcome` (`Done`, `refused(why)`, `Failed`, or
+  `Pending` with an `awaits` key that `settle` later passes to
+  `settleOutcome`), and a row in `pageActions` with its `targets`
+  (`quiet` for one that takes no outcome and no id, as `draft` and
+  `complete-list` do: a page typing for minutes would wear them out).
+  `reducePageAction` runs `refusePageTarget` first, notes the outcome
+  and ignores an id it already took. An action on a message takes
+  `threadOrChannelTargets` and finds the message with `a.pageMessage`,
+  so it works in both columns; add it to the cases of
+  `TestPageMessageActionsWorkInBothColumns` and its refusal test.
+- **Page.** One script `internal/gui/assets/<action>.js` (listed by the
+  server on its own) calling `slk.action({name, label, key, icon,
+  order, applies(msg), run(msg)})`; `run` usually calls
+  `slk.act(action, msg, fields)`, which posts the action with
+  `slk.target(msg)` and shows a refusal or failure under that message.
+  The bar and the key line read the registry, after Move, by `order`
+  (the key line by `line` when an action sets one). An action with no
+  icon has no button on the bar; one that acts on a message belongs in
+  the More menu too (`more.js` lists them by name).
+  Keep the `msg` object (find it again with `slk.find(msg)`) and listen
+  on every `.stream-in`, so the action works in both columns.
+
+Adding a question: declare its kind once, `const ask =
+slk.ask.kind('<name>')`, and ask with `ask({ el, msg, put, answers,
+dismiss, focus })`, plus `since` and `missed` for one that opens on
+slk's answer and `target` for one whose target is more than its
+message (the contract is at the top of `ask.js`); its answer names
+everything the question showed that slk could see change, and slk
+compares it. The
+question's own script keeps no state of it and handles none of its
+keys. A click that asks selects its message first. Add an opener for it
+to `tools/pagetest/questions/stub.mjs`: the questions checks fail until
+it has one, then walk it through every row of their matrix.
+
+Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
+
+- **One command, by hand.** `tools/page-test.sh` runs every check in
+  `tools/pagetest/`, one after another; `tools/page-test.sh edit list`
+  runs those two. `still-clock` measures on a quiet machine and times
+  its presses to a few ms, so a run that splits the checks into
+  streams runs it alone, never beside another check. Each check serves
+  the page's real assets from `internal/gui/assets` through a stub
+  that plays slk (`lib.mjs`: the parts, their versions on the event
+  stream, every action POST recorded and answered, never sent
+  on, and the page's look reports kept apart from them), drives
+  headless Chrome over the DevTools protocol with real key and mouse
+  events, and prints PASS or FAIL per expectation. The script
+  exits non-zero on any failure. Screenshots go to a temporary folder it
+  removes at the end (`PAGE_TEST_KEEP=1` keeps it and names it), or to
+  `PAGE_TEST_SHOTS`, which it keeps.
+- **It needs Node.js 22 or newer and Chrome**, and nothing of slk's: no
+  build, no docker, no Slack. Without either it says which is missing
+  and stops; `CHROME` names another Chrome or Chromium binary. Chrome
+  resolves no host but 127.0.0.1, runs in a process group of its own on
+  a temporary profile, and both go when the check ends, however it
+  ends: done, a thrown step, a signal, or the 4-minute deadline.
+- **The content is invented.** Most checks build their parts in the
+  file; `fixture/` holds parts internal/gui rendered from invented
+  content when the checks were written (`scenes`, `merged`, `button`,
+  `list`). A change to how internal/gui renders a part does not reach
+  those files: a check of such a change writes the new HTML into its
+  stub.
+- **What a change ran**: `node tools/page-test-lists.mjs RUN KNOWN`
+  prints its checks in three lists, run, known to fail and not run,
+  from a file of the checks run with their tallies and a file of the
+  ones known to fail. It fails when a check that reaches a file the
+  change touches did not run (it, or a module it imports by `import …
+  from` or `await import`, imports the file, names its path to read it
+  (`holdwalk/gate.mjs`, `fixture('inbox', 'list.html')`), or lists the
+  folder it is in with `fs.readdirSync`: lib.mjs lists internal/gui, so
+  a change to a Go file there reaches every check that imports lib.mjs;
+  a listing the script cannot place from the code is placed by hand in
+  its `placedByHand`, or fails it), and when a check failed and is not
+  in the known list. Every check reaches a page asset: it says so, and
+  counts the checks not run as owed to the full pass after the commit.
+  The checks are the directory's, in git or not. `node
+  tools/page-test-lists.mjs --reaches PATH` names the checks that reach
+  one file; static.mjs asks it about one file for each way above that a
+  plain import does not show.
+- **Openers**: a check opens a layer the way a reader can, by a press
+  on its opener or his key; a script's click inside his key
+  (`clickJS`, `page.asReader`) only where a cell names it as its made
+  case. The stub's headers' commands follow its place and come again
+  with every column change, as slk sends them. A press into a view slk
+  showed under his keys holds once, with his keys put in the view: the
+  openers of the Drafts question and the App Home confirm end that
+  hold and press again.
+- **A hold never comes back by itself**: with `PAGE_TEST_HOLD_REPEAT=1`,
+  `lib.mjs` notes the act of his (a key, a press, or a key run as his,
+  `asReader`) that raised each hold, and after `endHold` does that act
+  again with nothing changed since; a hold with the same cause and the
+  same named parts fails the run (a loop: he could end it for ever and
+  never get in). A walk whose holds only slk's changes raise says so.
+  Each hold walk
+  (`hold-gate*.mjs`, `hold-walk*.mjs`) has a twin `hold-repeat-*.mjs`
+  that runs it that way, its own checks as INFO (an act done again can
+  leave the page elsewhere than the walk's next press expects, so a
+  press the page then refuses at its start is listed, not thrown), and
+  `static.mjs` fails on a walk with no twin.
+- **Adding a check**: a file in `tools/pagetest/` that calls `stub()`
+  and `browser()` from `lib.mjs`, then `check(name, ok, detail)` for
+  each expectation, and ends with `done()`.
+- **Each look and theme is a run of its own**: `tools/page-test.sh`,
+  then `PAGE_TEST_THEME=dark`, then `PAGE_TEST_LOOK=slk`, with
+  `PAGE_TEST_CONTRAST=1` on the t3 runs to measure every screenshot's
+  text (`<shots>/contrast.jsonl` keeps each lowest ratio).
+  `PAGE_TEST_ASSETS` serves another folder of assets, as an older
+  commit's, to compare screenshots of two versions.
+
+Adding a part:
+
+- **Go.** A type and `Set<X>` in its own file in `internal/gui`, which
+  calls `s.keep(emptied, s.render("<name>", ...))`; a feeder in its own
+  `internal/ui` fork file with `feed(a)` (compare a small key, return
+  when it matches; the clock is `a.threadPage.now` and `day`, never
+  `time.Now()`) and `forget()`, and a line in `threadPageParts`
+  (`partOf[*<feeder>]` finds it there for an action that needs it).
+- **Page.** A slot in `index.html` if it needs one, and
+  `slk.part('<name>', (html) => ...)` in its own script. A part that
+  draws on messages registers in `slk.marks` with `clear()` and
+  `apply()`, and finds messages in both columns.
+
+Adding a view:
+
+- **A view slk shows** (an app's Home, pins). Go: a row in `pageViews`
+  (the `View`, the page's name, its title, `open` as Enter on its
+  sidebar row with `KeepFocus`, and `off` when slk may refuse it); a row
+  in `pageListViews` and its shape in `gui.viewIcons` if the list
+  carries it; its part `view-<name>` as "Adding a part" says, whose
+  feeder feeds only while `shownPageView` is its row and compares its
+  rows before it renders; and an action for each of the view's keys
+  with `workspaceTargets`, whose `do` starts with `refuseView`. Page:
+  `views-<name>.js` pushing `{name, open, keys, more}` onto
+  `slk.viewDefs` (the shape is in `views.js`'s header); `views.js` draws
+  it, moves its selection, names its keys in the key line (those that
+  apply to the selected row) and in All keys (every key of every view,
+  from the mode's `all()`), and marks its row in the list.
+- **A view of the page's own** (as search is): a script that builds a
+  header and a body and calls `slk.cover({head, body, closed})` to show
+  them in the conversation's column and `slk.cover(null)` to go back;
+  `closed` runs when anything else takes the column. Its keys work only
+  while the keyboard is in that column (`slk.col === channel`) and no
+  layer is open (`slk.top()`), and a key the terminal gives a meaning
+  keeps it there (`a` and `A` pass through the Inbox). With a
+  row in the list (as the Inbox has): a `gui.ListView` from `listPart`,
+  `slk.ownViews[name] = show` so the row's click and Enter open it, and
+  its group in `allkeys.js`'s list.
+
+## Pinned threads
+
+A prototype in the page's t3 look: a sidebar of the Slack threads the
+user pinned, ordered by what needs them, as T3 Code lists its agent
+threads.
+The slk look draws none of it. Built in packages; today the frame and
+the rules exist, and every action on a pinned thread is refused.
+
+- **The rules are one pure package, `internal/pinned`.** It reads no
+  clock, cache or Slack: slk hands it what it knows (`pinned.Thread`:
+  the stored `Pin`, the live `Facts`, the `Session`) and draws what it
+  answers (`Order`, `WordOf`, `SentenceOf`, `ThirdLineOf`, `Notice`,
+  `TabTitle`, `HerdrEntry`, `NextDue`).
+- **A pin is a row of `agent_thread_marks`**, the table `:agent`
+  writes, with nine more columns (`pinned_at`, `settled_at`,
+  `auto_settled`, `unsettled_at`, `snooze_until`, `until_woken`,
+  `woke_at`, `verdict_key`, `verdict_state`; times in Unix seconds, 0
+  for none), so a thread marked with `:agent` is pinned and unpinning
+  removes the mark. The migration copies `marked_at` into `pinned_at`
+  once. `agent_thread_marks_version` holds one integer that moves with
+  each write, so every slk sharing the cache sees another's change by
+  reading it. Rejected: renaming the table (an older slk still running
+  on the same `cache.db` would fail on it) and a table of its own (a
+  thread would have two stored states, `:agent`'s and the pin's, that
+  could disagree).
+- **An older binary still works against the new table**: its
+  four-column `INSERT OR IGNORE` fills the new columns with their
+  defaults. Its rows have `pinned_at` 0, which a reader takes as
+  `marked_at`, and its writes do not move the version, so other slks see
+  them at their next load.
+- **The code says "pinned thread"**, never "pin" alone: pins are
+  Slack's pinned messages in slk (`p`, `PinsBookmarksService`).
+- **The frame** (`index.html`, `look-t3-pinned.css`,
+  `look-t3-pinned.js`): the `#pinned` slot sits left of the channel
+  list and takes no room while empty, and always in the slk look. The
+  frame's `data-view` is the view, one of `slk.pinned.views`: `thread`
+  (the pinned sidebar and the open thread), `slack` (plain Slack: the
+  list, the conversation and its thread) or `pick` (the picker). The
+  frame is born in `slack` (its markup in `index.html`, before any
+  script runs), so the sidebar shows from the first paint; that first
+  state moves no keyboard, cursor or selection (`pinned.mjs` checks
+  them against the build before it, in both looks and after Ctrl+E).
+  After that `slk.pinned.view(v, since)` is the one way to change it;
+  with none the frame is what it was before pinned threads. A view
+  hides the columns the keyboard and the cursor may be in, so it
+  changes as the selection does: inside the reader's act, or with the token of the
+  request whose answer asks for it while the reader did nothing since
+  (`slk.may`); otherwise it changes nothing and says so (`false`).
+  `static.mjs` fails on any other write of a `data-view`, a script's
+  first write at load among them. `late.mjs` walks every arrival under
+  each frame view that hides the conversation's column (the thread
+  view, the reader going on in its sidebar), found by showing each of
+  `slk.pinned.views`, and fails on one it has no walk for. `h` and `l`
+  (`columns.js` `places`) skip a slot the view hides, judged by its
+  column, so a cover of the page's own inside the conversation's column
+  (search, pins, the Inbox) leaves the column a place.
+  `slk.pinned.keys` holds the design's keys, one line each.
+  `tools/pagetest/pinnedframe.mjs` checks the frame in both looks, and
+  the view against a script, a stale token and a live one.
+
+Each package below owns its files: another package changes one only
+after telling its owner. Every package calls `internal/pinned` for
+every order, word and time, and keeps `docs/fork.md` to its own heading.
+
+### Rules (P1.1, built)
+
+Owns `internal/pinned`. Imports only the standard library.
+
+### Tracking in slk (P1.2)
+
+Owns `internal/ui/pinnedthreads_fork.go` (the state, the view, the
+order's holds, the loads and the timer), `pinnedthreads_events_fork.go`
+(the events and herdr), `pinnedthreads_moves_fork.go` (the moves, Undo
+and the store's writes), `pinnedthreads_users_fork.go` (user lookups)
+and `agenttrack_fork.go`, and the hooks it adds
+to the agent thread's fork files. Fills, keeping their signatures:
+`pinnedView`, whose third value moves with every change to the order or
+a thread; `pinnedThread`; `pinnedOptions`; `pinnedOffline`;
+`pinnedMove`, whose notice's ID names the move for `undoPinnedMove`;
+`undoPinnedMove`; and `reducePinnedThreads`' arms.
+
+- **One `agentTrack` per thread.** What slk follows of an agent thread
+  (the assistant's turn, the newest message and the five before it, the
+  judge's state, the unread set) is an `agentTrack`; `agentSidebar`
+  embeds the tracked thread's, and each pinned thread has its own, read
+  by the same rules (`derivedState`, `effectiveState`). Who speaks for
+  the agent is an `agentSide`: the bot and a user lookup. A pinned
+  thread's lookup is the service's `UserInfo`, so pinned threads work
+  outside herdr. `UserInfo` reads slk's cache, so it runs in a
+  `tea.Cmd`: a load or a read of a thread waits for the users it names
+  before slk takes it, and a user first met in a live event reads as an
+  unknown person, by id, until the next Cmd pinned threads answer with
+  looks them up. With no thread pinned slk sends herdr and the judge
+  exactly what it sent before (`TestAgentThreadReportsWithNoPinsAreUnchanged`
+  holds 39 calls recorded before the change).
+- **Fed by the tracked thread's own hooks.** Each hook that feeds the
+  tracked agent thread (a message, a deletion, a read or unread mark, a
+  reaction, a user resolving, an assistant's turn, a socket change, a
+  verdict, the thread panel) first calls the pinned thread's. Unread is
+  each reply after Slack's `last_read` that is not the user's, or that
+  is a post of the user's Claude Code (the "*Sent using*" footer); a
+  thread with no read state counts as read. A mention of the user in
+  an unread reply is its mention.
+- **One verdict per message, wherever it is tracked.** A thread that is
+  both the tracked thread and pinned asks the judge once
+  (`requestVerdictOnce`): a track takes a sibling's answer, or waits on
+  its request, and the verdict lands on both. The verdict is written to
+  the pin (`verdict_key`, `verdict_state`), so a restart asks nothing it
+  already asked. While a post waits for its verdict it reads "1 new"
+  and keeps its group; when the verdict lands, an ask brings a parked
+  thread back (`pinned.Returns`).
+- **What holds a row still.** The open thread keeps its slot
+  (`pinned.HoldAt`, set when the thread panel shows it, let go when the
+  panel shows another or closes). After a load, and after a socket gap,
+  the order the cache gives is held until each pinned thread with an
+  agent is read again or 120 s pass; while the socket is down the
+  order is frozen. The load and the socket's return each start the
+  store package's round of reads (`readPinnedThreads`). A read that
+  fails, a 429 after the round's tries included, ends "Checking" all
+  the same: the row shows what the cache and the events since say,
+  where "Checking" would stay until the next round, hours away. A move the user makes puts its thread in its real
+  place at once, held or not.
+- **One timer.** A single `tea.Tick`, armed at the soonest snooze wake,
+  auto-settle or hold's end and at most an hour away, does what the
+  clock makes due; nothing else moves with the clock.
+- **herdr.** While a pinned thread needs the user, herdr's one row
+  reports the most urgent (`pinned.HerdrEntry`), keeping the tracked
+  thread's agent and title when there is one; once none does, the
+  tracked thread's report comes back. herdr reads the blocked to idle
+  step as a finished turn and may light its done dot once. The tab is
+  named as before.
+- **Writes in order.** Every read and write of the store runs on one
+  queue off the update loop (`pinnedWriter`), in the order slk made
+  them: two `tea.Cmd`s may run in either order, so a move and its Undo
+  could land swapped. A read of the pins after the version moved keeps
+  any change this slk made after the read was queued. The version is
+  read around each write: one that only this slk's write moved is that
+  write's echo, and its `PinnedVersionMsg` reads nothing. Pins keep
+  whole seconds in memory as the store does, so a pin read back equals
+  the pin written and Undo still finds the row as its move left it.
+- **Limits.** A mark-unread counts its boundary reply as unread, as the
+  tracked thread does. A thread found by a reply's bot mention has no
+  earlier messages for the judge until it is read again. The 120 s
+  hold after a socket gap ends early only when the store package reads
+  each thread again after a reconnect. A user first met in a live event
+  waits for the next pinned message (a read, a version, a move, the
+  timer) to be looked up: until then a mention by them shows their id
+  and a post of theirs reads as a person's; a bot first met that way
+  becomes a thread's agent only when the thread is read again.
+
+### Store and Slack reads (P1.3)
+
+Owns `internal/cache/pinnedthreads_fork.go` (the migration is there),
+`internal/ui/pinnedthreads_service_fork.go` (`PinnedThreadService`,
+`CachedThread`, the three messages into the loop, `loadPinnedThreads`)
+and `cmd/slk/pinnedthreads_wiring.go` (`pinnedThreadService`). Fills
+the service's methods and `loadPinnedThreads`, and starts the paced
+reads and the version poll, which sends `PinnedVersionMsg` only when the
+version moved. A change to the interface goes to P1.2 first.
+
+- **The store.** `PinnedThreads`, `SavePinnedThread`, `UnpinThread`
+  and `PinnedThreadsVersion` in the cache. Each write and its version
+  move commit in one transaction, so a slk that reads the new version
+  reads the write; a write that changes nothing (unpinning a thread
+  that is not pinned, `:agent` on a pinned one) leaves the version.
+  `:agent` and its unmark go through the same writes (one hook each in
+  `agentthreadmarks.go`), so the page and every other slk see a
+  terminal toggle. Times round to the second.
+- **Reading again from Slack.** `readPinnedThreads` (App) reads the
+  active workspace's pins in the order open, needs, list, working,
+  snoozed, settled, one `PinnedThreadReadMsg` each. Tracking calls it
+  after the seed and after a reconnect. A new round stops the one in
+  progress (`appFork.pinnedReads`). The pace lives in the service:
+  every `ReadThread`, a round's or a picker's preview, waits its turn,
+  one at a time and 1.5 s from the end of one to the start of the
+  next. A 429 doubles the gap for the rest of the run, and the next
+  read also waits out Slack's `Retry-After`. A round reads a thread
+  Slack limited again, three tries in all. The only request is
+  `conversations.replies`. Name lookups for authors the cache lacks go
+  through the workspace's resolver (`users.info`, `bots.info`), as any
+  thread load does. Rejected: the pace in the round, which would let a
+  preview and a round, or two rounds, read at once.
+- **What a read writes** is what the thread panel's fetch writes
+  (`fetchThreadReplies`): the rows, their reactions, the prune of
+  replies Slack no longer has, and the channel's newest message time
+  (`latest_synced_ts`), which a live reply moves too. The one
+  difference is the read cursor. Slack's cursor on the root is written
+  only when nothing wrote the thread's cursor while the request was out
+  (`UpdateThreadLastReadUnlessChangedSince`). Otherwise a mark slk made
+  in that window, or a `thread_marked` event, would be undone by the
+  older answer, and the thread would read unread again. The channel's
+  last read, unread dot and mention count are untouched.
+- **The version poll** is a goroutine started in `run` once the
+  program exists (one line in `main.go`). It reads the version every
+  2 s, sends only a change, and `run`'s defer stops it and waits for it.
+  Rejected: a `tea.Cmd` that re-arms from the reducer. It cannot be
+  stopped when slk quits, and it would make tracking re-arm it.
+- **Off the update loop.** The load and every read run inside a
+  `tea.Cmd`, and the poll on its own goroutine. `Member` reads memory
+  only (the workspace's conversation set). `UserInfo` reads one cached
+  users row, as the tracked agent thread's lookup does.
+- **Limits.** A message edited or deleted while a read is out can be
+  written back as Slack answered it until the next event or fetch, as
+  with the thread panel's fetch. `Member` says yes for a channel left
+  during the run until the next connect, as the sidebar keeps it.
+
+### What a pinned page package must use
+
+`pinned.js`, `picker.js` and `threadstate.js` hold the page's rules as
+every script does ("One rule per class, not per case" in the page's
+section): each move below has one function, and
+`tools/pagetest/static.mjs` fails on a script that goes around it.
+
+- Change the frame's view: `slk.pinned.view(v, since)`
+  (`look-t3-pinned.js`); it answers `false` when it may not.
+- The design's keys: `slk.pinned.keys` (`look-t3-pinned.js`),
+  registered with `slk.key(keys, fn, help)` or `slk.action({...})`
+  (`page.js`).
+- Show a part: `slk.part(name, apply)` (`page.js`). Every part applies
+  inside `slk.watchTyping`; a field that writes to a target names it
+  with `slk.writesTo(field, target)` (`page.js`).
+- Move the cursor: `slk.cursor(el, since)`, and the caret in the field
+  that has it, `slk.caret(el, start, end, dir)` (`page.js`).
+- Select a message: `select(el, since)`; move the keyboard's column:
+  `slk.focusColumn(col, since)` (`select.js`).
+- Own a keyboard list (the sidebar's rows, the picker's lists, a
+  menu): `slk.rows(name, rows, key, { wrap, mark })` and its
+  `kb.set(el, since)`, `kb.move(d)`, `kb.mark()` (`page.js`).
+- Whether the page may move anything now: `slk.may(since)` (`page.js`).
+- Post with a token: `slk.post(action)` (`page.js`), which takes the
+  request's own token; `slk.act(a, msg, fields)` for an action that
+  needs only its message; `slk.track(id, settle)` for where it stands.
+- Register a late arrival (an answer that opens, selects or moves):
+  `slk.late(name, { asks })` (`page.js`), then its `since()`, `of(id)`,
+  or `ask()` for an ask that is no post.
+- Run an action: `slk.runAction(a, drawnFor)` (`page.js`); the message
+  an action acts on now: `slk.target.message()` (`target.js`).
+- A field that shows what slk found for its text (the picker's
+  search): `slk.results(el, text)` (`page.js`).
+- Open a layer for a row: `slk.layer({ name, rank, open, el, mode,
+  target, close, inPlace, repeats })`, ranks in `slk.rank`,
+  `slk.keepField(layer, panel, field, close)` and `slk.endBy(e, layer)`
+  (`page.js`); its placement by the message it targets,
+  `slk.placeLayer(layer, { hang, right, scroll })` (`target.js`).
+- Ask a question: `slk.ask.kind(name, { over })` once as the script
+  loads, then `ask({...})` (`ask.js`).
+- Say something: `slk.toast(text, kind)` (`toasts.js`).
+
+The checks that walk a package's new things by themselves:
+`static.mjs` (every script in `internal/gui/assets`), `hold.mjs` (every
+part the server names, `partX = "name"` in `internal/gui`, swapped for
+nothing under the reader's typing), `targets.mjs` (every key in
+`slk.keys` and `slk.actions` under every view and cover) and
+`hints.mjs` (every key line hint of each kind of message the stub
+shows). The checks that walk a registry but fail until the package adds
+its case by hand: `late.mjs` (`things`, one per `slk.late`),
+`rows.mjs` (`cases`, or `once` with the reason, one per `slk.rows`),
+`results.mjs` (`cases`, one per `slk.results`), `layers/setup.mjs`
+(`layers`: an opener and the layer's own keys, which `layers-keys`,
+`layers-alike`, `layers-review`, `layers-mods` and `layers-held` walk), `targets.mjs`
+(`openers`, one per layer with a `target`), and
+`questions-answers.mjs`, `questions-lost.mjs` and `questions-late.mjs`
+(`openers` in `questions/stub.mjs`, one per `slk.ask.kind`). For slk to
+draw a new part with something in it under the typing, `hold.mjs`
+needs its HTML in `slkDraws`. `lib.mjs`'s stub serves
+`fixture/pinned/day.html` as the `pinned` part unless a check serves its
+own (`''` for none), so every check runs with the sidebar on the page in
+the t3 look; a check that measures a column or the key line takes the
+sidebar's width from `#pinned`.
+
+### The sidebar on the page (P1.4)
+
+Owns `internal/gui/pinned.go` (the view types, `SetPinned`,
+`renderPinned`, the seven actions on a pinned thread),
+`internal/ui/threadpage_pinned_fork.go` (`pagePinned`, `pinnedPart`,
+`buildPinned`, `refusePinnedTarget`, `showPinnedNotice` and the seven
+`do` funcs), `pinned.js`, `pinned.css`, `tools/pagetest/pinned.mjs` and
+the fixtures in `tools/pagetest/fixture/pinned/`, which
+`TestPinnedSidebarFixtures` writes from slk's own rules
+(`-args -write-fixtures`) and fails on when they drift.
+
+slk decides, the script draws. Go orders the rows (`pinned.Order`),
+words them (`WordOf`, `ThirdLineOf`), ranks them (`data-rank`: needs,
+news, quiet, shelf), groups the shelves, cuts Settled into chunks of 10
+then 25, names the snooze menu's items and their times, the tab titles
+and the notice. The script keeps only what is the reader's: which shelf
+is open (one at a time), how much of Settled shows, where the keyboard
+is, and the menus. A rank reads without colour: a needs row is bold on
+a ground of its own with a shape beside its word, news is bold, quiet
+is regular, a shelf's row is smaller and grey.
+
+The part is fed only while a page reads, keyed on `pinnedView`'s third
+value, the minute, the team, the open thread, the notice, the inbox
+count and whether slk is offline: a cursor move in slk sends nothing (`TestPinnedSidebar_APinnedReplyFeedsThePartACursorMoveDoesNot`).
+`BenchmarkPinnedSidebarFeed` builds and renders 50 pins.
+
+Safety. `pinnedTargets` refuses a thread of another workspace or one
+not pinned before a `do` runs; `open-pinned-thread` is refused while
+the terminal is busy where the open would undo something
+(`pageThreadBusy`) and keeps slk's focus; `undo-thread-move` acts only
+for the thread its notice named and only while the row is as the move
+left it (`undoPinnedMove`). The page never sends a time: a snooze names
+the menu's item (`1h`, `3h`, ...) and slk turns it into a time.
+
+Keys and the frame. The frame is born in the Slack view, so the sidebar
+shows from the first paint, with the keyboard where it was before
+(`pinned-at-load-<width>.png`). `h` at the channel list's left edge
+(`columns.js`) stops at the sidebar and puts the keyboard on the open
+thread's row. Under 900 px the sidebar shows beside one column, the
+keyboard's (P1.5, which replaced this package's rule that gave the
+sidebar's room to the channel list there). A
+thread zoomed full screen hides the sidebar. The tab's title follows
+`pinned.TabTitle` for the view at any width. A column's own keys
+(the Inbox, search, pins, a view, the App Home tabs) are off while the
+keyboard is in the sidebar, as while it is in the channel list. In the
+sidebar: `g g`, `j`/`k`,
+`G`, Enter (open, or fold a shelf), `e` settle, `w` snooze (its menu)
+or wake, `f` unpin, `[`/`]` previous and next thread, Esc back to the
+thread. `[` and `]` are also actions in the thread view. `e` is free in
+slk's terminal; the other keys are under "Key collisions kept on the
+fork's side".
+
+The menus (Snooze until, a row's "…") are `slk.layer`s of rank menu
+drawn in `body`, placed by `placePinnedMenu(el, anchor)` in
+`pinned.js`. `slk.placeLayer` does not fit them: it places a layer by
+its `target()` message inside that message's stream and returns at
+once without one, and a pinned menu is about a sidebar row, fixed in
+`body`. The notice shows in the sidebar's foot, over no row, for 6 s
+from its first showing, rings its row (or the folded shelf's header)
+for 2.4 s, and one there when the page loads does not show. It is two
+lines, the same for every move (`pinned.Notice`): what happened, ending
+where the thread is now, in the strong ink ("Back in your list",
+"Snoozed until Tomorrow", "Unpinned"), over the thread's title, muted
+and cut past two lines.
+
+The list scrolls only to bring a row into view, by the smallest move
+(`reveal`), so a row that shows never moves it; slk drawing the part
+again keeps the reader's scroll. Scrolled from its top, the list draws
+a hairline under the "Pinned" label, over the row it cuts.
+
+For P1.5 and P1.6: `slk.pinnedList.enter(key, since)` puts the
+keyboard on the row "C/ts" (no key: the open row, which is how Esc in
+the open thread comes back to it), `leave()`, `active()` and
+`shown()`; `slk.pinnedList.snooze(key, anchor)` opens the snooze menu
+for the row "C/ts" placed under `anchor`, an element outside the
+sidebar (the open thread's header, P1.6), and the menu snoozes that
+row's thread whatever slk opens meanwhile; the open row is slk's (`data-open` on `.pn`, `aria-current`
+on the row; Go sets it from the thread panel); a notice goes through
+`showPinnedNotice(gui.PinnedNotice)`, its `What` and `Title` from
+`pinned.Notice`, and draws in `.pn-foot > .pn-notice`; a new frame
+view goes in `slk.pinned.views`, and one that hides the conversation's
+column needs its walk in `late.mjs`'s `frameViews`; the nav row New thread calls `slk.pinned.newThread()`
+when P1.5 defines it; `.pn-sessions[data-slot=sessions]` is empty for
+the sessions shelf.
+
+Rejected: sorting or grouping in the script (two orders could
+disagree; `pinned.mjs` fails a script that reorders); a time from the
+page for a snooze (the page's clock and slk's could differ); a notice
+over the list (it covered the row it was about); the frame's first
+view set by a script at load (a write outside the one way to change
+it; the markup sets it before any script runs); a fade under the label
+for a scrolled list (with the smallest move, it faded the top of the
+row the keyboard was just brought to).
+
+Limits: the row menu opens from "…" only, not a key; the snoozed and
+settled moves from the open thread's own keys, and "the same key
+undoes", are P1.6's; a move refused because the thread is not pinned
+is refused twice over (`refusePinnedTarget`, then `pinnedMove`), so
+switching off the first leaves the moves refused by the second.
+
+### The picker and plain Slack (P1.5)
+
+Owns `internal/gui/threadpreview.go` (the `thread-preview` part, the
+two actions, the replies line's and the Inbox's pinned words),
+`internal/gui/jumppinned.go` (Jump's "Pinned threads"),
+`internal/ui/threadpage_picker_fork.go` (`threadPreviewPart`,
+`pagePreviewThread`, `pagePinThread`, `refusePin`, the Slack row's
+count), `picker.js`, `picker.css`, `tools/pagetest/picker.mjs` and the
+fixtures in `tools/pagetest/fixture/picker/`, which
+`TestPickerFixtures` (internal/gui) and `TestPickerJumpFixtures`
+(internal/ui) write from slk's renderers (`-args -write-fixtures`) and
+fail on when they drift.
+
+New thread (`n`, or the sidebar's row) sets the frame's view to `pick`:
+a blue-washed bar over the columns ("Pick the Slack thread to pin. ↵
+pins it and opens it. Esc pins nothing."), Slack's list, the
+conversation or a view in the middle, and in `#col-side` a preview of
+the thread under the middle list's cursor. The sidebar gets a dashed
+draft row, "New thread · Picking", titled from the preview. Enter pins
+the thread and opens it (Open, if it is pinned); `f` pins it and stays
+(Unpin, if it is pinned); Esc pins nothing and goes back to the view it
+came from; Undo in the pin's notice unpins it and brings the picker
+back on the same row. The plain Slack view is the same columns without
+the bar, where Enter opens a thread as Slack does and `f` pins the
+message's thread. The keyboard in the thread column is P1.6's, `f`
+there too, and so is every control in `#head`.
+
+slk decides, the script draws. The preview is rendered in Go with the
+thread renderer (`gui.ThreadPreview`, `renderThreadPreview`), with its
+one main button ("Pin and open ↵" or "Open ↵"), the refusal's words for
+a channel the user has not joined, and "Reading here does not mark it
+read." The replies line of a pinned thread ("3 replies · Last reply
+9:58 AM · Waits for you · Pinned") is `pinnedRepliesWords` over
+`ThreadNote.Pinned` and `ThreadNote.Word`, the sidebar row's word. The
+Inbox renders both counts, `count all` and `count out`, and every
+pinned row with `data-pinned`: the t3 look shows the count without the
+pinned threads and hides their rows, with the line "Threads you pinned
+are in your sidebar, so they are not repeated here."; the slk look
+shows the Inbox as before. The Slack row's grey count is
+`PinnedSidebar.SlackCount`, the Inbox's count without pinned threads.
+
+- **The preview reads only slk's cache, and marks nothing.**
+  `preview-thread` (quiet: no outcome) is sent 150 ms after the cursor
+  rests on a row, and slk answers it off the update loop with
+  `CachedThread`. Only when the cache holds none of the replies of a
+  root that has some does slk start one `ReadThread`, and never a second
+  while one is in flight; a read for a row the cursor left draws
+  nothing. Nothing writes a read mark: `last_read`, the unread dot and
+  the mark endpoints stay as they were
+  (`TestPickerPreview_ReadsAndMarksNothing`). Not verified (V1):
+  whether Slack's own `conversations.replies`, which `ReadThread`
+  calls, marks anything read on Slack's side.
+- **A cursor move never opens slk's thread panel.** The preview is a
+  part of its own (`#col-side`), never slk's panel or a look column,
+  and the only thing a cursor move sends is the preview's ask
+  (`picker.mjs`, `TestPickerPreview_ReadsAndMarksNothing`).
+- **`pin-thread`**, JSON the `Target` plus `{"open": bool}`, takes
+  `workspaceTargets`; `do` (`pagePinThread`) refuses a channel the user
+  has not joined (`Member`, decision 6) and a root slk neither shows
+  (the focused pane, the thread panel, an Inbox row) nor holds from the
+  preview's read (`refusePin`), then pins through `pinnedMove`, which
+  refuses another workspace a second time; with `open` it opens through
+  P1.4's `open-pinned-thread` path. The page never sends a time or an
+  order.
+- **The keyboard after slk answers.** Enter's pin, and Undo of it, move
+  the keyboard only when slk has answered and the reader did nothing
+  since (`slk.late('picker pin')`, `slk.late('picker undo')`, walked by
+  `late.mjs`); the preview takes nothing at all (`picker preview`, which
+  `late.mjs` checks is drawn with every reader and leaves the cursor,
+  the text and the selection). A message slk adds keeps the cursor on
+  its message, and nothing takes the cursor from a box.
+- **The columns by width (spec 8)**, in the Slack and pick views: from
+  1180 px all three; from 900 to 1179 px two, Slack's list and the
+  middle while the keyboard is in the list or nothing is at the right,
+  else the middle and the right; under 900 px the 200 px sidebar and
+  one column, the keyboard's, with a back button to the column at its
+  left ("‹ Slack", "‹ List"). `picker.js` sets `data-room` on the
+  frame, and `columns.js` steps `h` and `l` through the preview. This
+  replaces P1.4's rule under 900 px, where the sidebar gave its room to
+  the channel list, so the sidebar shows at every width. A thread slk
+  opens takes the one column, as it takes the channel's place in the slk
+  look; a column that comes back has the scroll place it had, or its
+  newest message (`keepPlaces`, `columns.js`), since a hidden column
+  loses its scroll; and a change of column tells slk what is seen at
+  once (`look.js`). Esc in the conversation moves the keyboard to the
+  sidebar only when nothing on the page took it (Esc ends a search in
+  the conversation first).
+- **Slack's list** is the channel list, 13rem (208 px) as in the mock
+  (under 900 px it fills the one column), headed "Slack", with the New
+  message pencil at its right, and its filter field ("Channel or person /", which
+  opens `listfilter.js`'s filter) above Inbox, Threads, the channels and
+  the direct messages; the sidebar holds the workspace's name and Jump,
+  so the list hides its own. With more than one workspace it keeps its
+  workspace menu, the one way to switch.
+- **Jump's two groups.** Outside the picker, beside the sidebar, Jump
+  asks `jump?q=…&pinned=1`, and slk answers the pinned threads whose
+  titles match by the channel list filter's rule (`listMatches`), in
+  the sidebar's order, four with nothing typed and six for typed text,
+  each with its row's word, above "Slack". Enter on one opens it as its
+  row does (`slk.openPinned`, `open-pinned-thread`). In the picker Jump
+  lists channels and people only. The store keeps the pinned part it
+  rendered last (`keepJumpPins`), and a pinned row of another
+  workspace is never listed.
+
+Measured: `BenchmarkThreadPreviewFeed` builds and renders the preview
+of a 1,000-reply thread in about 3.4 ms and skips an unchanged feed in
+about 2.7 ns; `BenchmarkThreadPageCursorMove` is 817 ns with the page
+open and 512 ns closed, against 824 and 539 at this package's base.
+
+Rejected: previewing through slk's thread panel (it marks a thread read
+and moves slk's focus); reading Slack for every preview (the cache
+answers most, and a read per key would spend Slack's rate); an ask on
+every key, with no rest (j j j would read three threads to show one);
+Jump's pinned rows matched in the script (a second rule beside slk's);
+keeping P1.4's rule under 900 px (decision 1, spec 8: the sidebar shows
+at every width).
+
+Limits: the picker draws no action bar on a message, as the mock, so
+there the mouse pins and opens (the preview's button, a double click)
+but only `f` pins and stays; Slack's list has no Search row (Ctrl+F and `/` search, as
+before); Jump's empty text is slk's "Nothing matches…", not the mock's
+"Nothing has "…"."; Jump in the picker still offers the Threads view,
+which is a place in Slack; with more than one workspace the name shows
+twice (the sidebar's, and the list's menu); the picker does not open by
+itself on a first run.
+
+### The open thread (P1.6)
+
+Owns a new `internal/gui/threadstate.go`,
+`internal/ui/threadpage_threadstate_fork.go` (`threadStatePart`),
+`threadstate.js`, `threadstate.css` and `tools/pagetest/threadstate.mjs`.
+Reads the open thread through `pinnedThread` and words it with
+`pinned.SentenceOf(t, now, a.pinnedOptions())`; Wake, Un-settle and
+Unpin send P1.4's actions, and Pin sends P1.5's `pin-thread`.
+Also owns `internal/ui/thread/newline_fork.go` (`NewLineTS`), the
+fixtures in `tools/pagetest/fixture/threadstate/`, which
+`TestThreadStateFixtures` writes from slk's own renderers
+(`-args -write-fixtures`) and fails on when they drift, and one hook
+each in `agents.js` and `agents.css`.
+
+slk decides, the script draws. The part (`gui.ThreadState`,
+`SetThreadState`, `partThreadState = "thread-state"`) holds four slots
+the script places: the title and the controls in the thread's header,
+the sentence under it, and the line above the box; with no thread open,
+the "No thread is open" text. The sentence and the sidebar row's word
+come from one `pinned.Thread`, so they cannot disagree:
+`TestThreadState_TheSentenceAndTheRowSayOneState` walks 6,144 states
+(snooze, settled, checked, agent, verdict, mention, unread, woke,
+session) and finds the sentence's word the row's word in every one (a
+row that shows its time has a sentence with no word; a settled row
+shows its age, its sentence "Settled"). The New line is the thread
+pane's own landmark (`thread.Model.NewLineTS`, the rule
+`newLineBefore` draws "── new ──" by), so the page and the terminal
+mark the same reply; a read mark does not move it.
+
+The part is fed only while a page reads, keyed on `pinnedView`'s
+generation, the minute, the team, the open thread, its
+`ContentVersion` and the pane's unread boundary (`LastReadTS`, which
+`ContentVersion` does not count): a cursor move sends nothing
+(`TestThreadState_FollowsTheOpenThreadAndNotACursorMove`). With no
+pinned threads service the part is empty and the page draws nothing.
+
+Acting on the drawn thread. The part's root names its thread
+(`data-thread="C/ts"`), and the script draws it only while the thread
+part names the same one (`drawn()`), so when slk opens another thread
+and the parts come apart nothing of the old state is drawn over the new
+thread. Every control carries the thread it was drawn for (`data-for`);
+a click acts only while that thread is the open one, a key acts on the
+control drawn now. `slk.runAction(a, drawnFor)` is the page's rule for
+an action on a message; these act on a thread, so `data-for` is their
+`drawnFor`. The snooze menu is P1.4's, opened through
+`slk.pinnedList.snooze(key, anchor)` under the header's Snooze; it
+snoozes the thread it was opened for whatever slk opens meanwhile.
+
+Keys and the keyboard. In the thread view, with the keyboard in the
+thread and no field or layer holding it: `e` Settle or Un-settle, `w`
+Snooze (the menu) or Wake, `f` Unpin or Pin, Esc to the sidebar on the
+open thread's row (`slk.pinnedList.enter()`); in the Slack view `f`
+alone. They are `slk.action`s and one `slk.key`, so the page's
+dispatcher keeps them from a box and from a layer: Esc closes a menu
+or a question, lets go of the box, then leaves the thread, one level a
+press. The key line names it ("Esc Sidebar") just before "? All keys",
+as a sibling of `#keyline-right`, which stays page.js's and the
+toasts' (scenes.mjs reads it whole, in every look). No move moves the
+keyboard, the cursor or the selection, when it is sent or when slk
+answers, early or late; a refusal says slk's reason in a toast. While
+the snooze menu the header's Snooze opened is open, the Snooze shows
+open (`aria-expanded`, the pressed look).
+
+The keyboard stays where he can see it. A view of the pinned frame
+hides columns: the thread view the channel list and the channel's
+column, the Slack view the thread's column while no thread is open.
+The keyboard used to stay in a hidden one when the view changed under
+it or the window crossed besideFrom, so in the thread view with no
+thread open the key line named the hidden channel's "j k Move",
+"i Write" and "/ Search here", and `/` sent `search-here` for a channel
+nobody could see. One rule now, in `threadstate.js`
+(`keyboardShows`), run before the key line names the keys that work,
+which every change of view, size and part ends with: in the thread view
+a keyboard in the hidden channel list leaves it and one in the hidden
+channel goes to the thread's column; in the Slack view, while no
+thread is open, one in the hidden thread column goes to the channel
+(with a thread open the Slack view's columns are P1.5's rooms; see
+"The picker and the open thread together") (select.js already lets a
+column that stopped showing give the keyboard up). Only what the views
+hide: a column the full-screen zoom hides is zoom.js's, which moves the
+keyboard itself, and layers-held.mjs's Inbox with a zoomed thread over
+it keeps its keys as before. With no thread open that is the
+thread's column with "No thread is open": the key line names `[ ]`,
+`:` and Esc to the sidebar, and no key reaches the channel. Rejected: a
+list of keys to switch off (the next key added would leak), and moving
+the keyboard into the sidebar by itself (only the reader's act may
+move it there).
+
+The look. Messages first. The header reads the thread's title (15 px,
+the one strong line) and its conversation; the controls are quiet 16 px
+icons, their words in a tooltip and in the key line; Pin, on a thread
+that is not pinned, is the one labelled control. The sentence is one
+13 px line in the muted ink, its word in the row's colour and shape;
+louder (amber, a chip for halted) only when the thread needs the user.
+In the Slack view the thread keeps slk's header and gains one labelled
+"Pin f" or "Unpin f", and no sentence. The New line is in the ink, not
+amber. In the thread view the open thread takes the pane: its header,
+sentence, messages and reply box share one centred measure (the
+messages' `--content`, 696 px of text at most), so the title, the
+sentence and the text start on one edge and the last control ends on
+the other; a session panel beside it (stage 2) will take its own room.
+Rejected: the Slack view's thread panel width (520 px, 44%) at the
+left of an empty pane, which read as a mistake. In the thread view with
+no thread open the thread's column shows with its text, where the
+Slack view gives the channel the room. In the
+t3 look a pinned thread's agent pill and strip are not drawn
+(`agents.js` marks them `data-pinned`, `agents.css` hides them): the
+row's word and the sentence say its state.
+
+For stage 2: `.ts-session[data-slot="session"]` is the first child of
+the header's controls, hidden while empty, where the Follow button and
+the session chip go (a rule after it is drawn once it holds
+something); `.ts-line[data-slot="line"]` in `.ts-linerow`, just above
+the reply box, takes no room while empty ("Follow with Claude Code,
+the page" fills both). Both are rendered
+by `renderThreadState` and copied by `threadstate.js` with the other
+slots.
+
+Rejected: a sentence worded in the script (two wordings could
+disagree); the New line from the read mark (it moves when the thread is
+read, and the terminal's does not); the snooze menu copied into the
+header (two menus, two sets of times); a header control that acts on
+whatever thread is open when it is clicked (slk may have opened another
+since it was drawn).
+
+Limits: the sentences for session states render, but stage 1 starts no
+session; `LastReadTS`, which this package reads to key the feed, says
+in upstream's comment that only tests call it.
+
+### The picker and the open thread together
+
+P1.5 and P1.6 were built on one base and joined in one branch. The
+header's "Pin f" sends P1.5's `pin-thread` with `{open: false}`, which
+now pins the open thread, and the part then offers Unpin; Enter in the
+picker lands in P1.6's thread view, with the header and sentence of the
+thread just pinned and the keyboard in its column
+(`tools/pagetest/pinflow.mjs`; in Go,
+`TestPinFlow_TheHeadersPinPinsTheOpenThread` and
+`TestPinFlow_EnterOpensTheThreadsStateAndUndoUnpinsIt`).
+
+One owner for where the keyboard may be, per view:
+
+- **The thread view**: P1.6's `keyboardShows` (out of the hidden
+  channel list and channel, to the thread's column), and `columns.js`'s
+  rule under besideFrom (a thread takes the channel's place).
+- **The Slack and pick views**: P1.5's rooms (`picker.js`, `data-room`),
+  which show the keyboard's column at every width. `columns.js` no
+  longer sends the keyboard to the thread there under besideFrom
+  (`keyboardColumn`), and `keyboardShows` acts there only while no
+  thread is open, the case it was written for. Joined, the two old
+  rules took the keyboard from where the reader put it: at 1100 and 760
+  in plain Slack with a thread open, `n` then Esc left it in the thread
+  instead of the conversation (P1.5's branch alone does the same), and
+  at 760 `l` from the conversation did nothing, as `keyboardShows`
+  judged the thread's column hidden before the room had followed the
+  keyboard (the join's fault). `pinflow.mjs` walks every view at 1440,
+  1100 and 760 with the keyboard in each column the view draws and
+  presses h, l, Esc, q, n and Enter: the keyboard is in a drawn column
+  before and after each key, and never goes back to a column it left.
+  Narrowing the window moves no keyboard there either: in plain Slack at
+  760 with a thread open and the keyboard in the conversation, the
+  conversation stays (on P1.5's branch the keyboard went to the thread,
+  through the same rule under besideFrom), with a menu, a question or
+  text in a box on it as they were, and widening shows both columns
+  with the keyboard where it was. The thread is `l` away, and while it
+  is hidden that way leads the key line ("h l Columns" after Move),
+  where the selected message's keys would cut it at 760. A thread the
+  reader opens under 900 px (Enter, a click) still takes the one column
+  with the keyboard, and `q` brings the conversation back where it was
+  scrolled.
+- **Esc to the sidebar** is one key, `threadstate.js`'s `slk.key`: from
+  the open thread in the thread view (P1.6) and from plain Slack's
+  conversation (P1.5, `slk.picker.escToSidebar`). The page's key handler
+  takes every Esc that no action and no layer took, even when the key
+  does nothing, so P1.5's own listener after it never heard one.
+
+Under 900 px the picker's bar sentence breaks in balanced lines
+(`text-wrap: balance`), so no sentence leaves its last word ("it.")
+alone at the start of the next line.
+
+### Follow with Claude Code, slk's side (P2)
+
+Stage 2 opened a herdr pane beside the page's pane running `cd
+'<folder>' && <command> '<first_message>'`, read the session's state
+from what herdr saw in that pane (a 5 s poll of `agent.get`), and found
+its panes again after a restart by a herdr pane token. The session
+panel ("The Claude Code session panel (P3)" below) replaced all of it:
+the pane, the poll, the pane tokens and `show-session`'s focus move.
+What stage 2 settled and P3 keeps: `[claude_code]`
+(`internal/config/config_claudecode_fork.go`) gives the command, the
+folder and the first message; a start asks Slack for the thread's link
+as `Y` does and goes on only if the link names the same channel and
+thread; nothing the page sends reaches what runs; the session is the
+pinned thread's `Session`, so `internal/pinned`'s rules give its row
+cause 2 only for Waits for you, and herdr's row reports it while it
+does. The page reads the session through:
+
+```go
+func (a *App) followConfigured() bool                   // a claude host, [claude_code] set
+func (a *App) followSession(k pinned.Key) pinned.Session // State "" with no session; also in pinnedThread(k).Session
+func (a *App) followSessions() []followRow               // every session, the one that needs the reader most first
+func (a *App) followGen() uint64                         // moves with every change to them
+type followRow struct{ Key pinned.Key; Session pinned.Session } // State, Since, Folder, StartedAt
+```
+
+Rejected in stage 2 and still: matching the thread's link in every
+herdr pane's command line, which reads other panes' command lines; and
+storing pane ids in slk's cache, a store change.
+
+### Follow with Claude Code, the page (P2)
+
+Owns `internal/ui/threadpage_followpage_fork.go` (`followControlOf`,
+`pinnedSessionsFrom`), `internal/pinned/sessions.go` (`SessionsLine`,
+`SessionStarted`) and `tools/pagetest/followpage.mjs` with
+`fixture/follow`. Hooks: a line each in `buildThreadState` and
+`buildPinned`; the `Follow`, `Session` and `Line` fields of
+`gui.ThreadState` and the `Sessions` field of `gui.PinnedSidebar`,
+which `renderThreadState` and `renderPinned` draw into the slots P1.4
+and P1.6 left; `s` in `slk.pinned.keys`; one action in
+`threadstate.js`'s key table and the line's slot copied like the
+sentence; the sessions menu as a third menu of `pinned.js`'s.
+
+- **The header's control**, on a pinned thread in the thread view
+  only: with no claude host none (no session can start); with no session
+  "Follow with Claude Code `s`", "Follow `s`" under 900 px; with
+  `[claude_code]` not set a button with no key that reads "Set
+  [claude_code] in config.toml to follow threads" and does nothing (a
+  dashed edge); once a session follows the thread, a chip: the mark,
+  "Claude Code" (dropped under 900 px), a rule, the session's word with
+  its shape, and `s`. On a stopped session the chip starts a new
+  session (`start-session`); on any other it shows or hides the
+  session's panel (P3: "panel", the page's own move, which sends slk
+  nothing). An unpinned thread shows Pin only.
+- **One word per state, the same everywhere** (`pinned.SessionWord`):
+  Following, a grey ring; Working, a blue open arc that turns; Waits
+  for you, amber pause bars, and the chip takes an amber edge; Stopped,
+  a grey square. Stage 2 never shows Halted. Blue against amber only,
+  each colour beside its shape and word.
+- **A session that waits for him**: the row is cause 2 with line three
+  the session's question ("Session: May it run Bash: make build?"; in
+  stage 2, when herdr said only that Claude Code was blocked, "asks you
+  something in its pane."), the sentence says "Your Claude Code session
+  asked you a question at <time>.", and the line above the box says
+  "Your session asks: May it run Bash: make build?" with Answer `s`,
+  which shows the panel. The line shows in the thread view only, while
+  the panel is hidden, and wraps rather than cuts.
+- **The sessions line** at the sidebar's foot, only while a session
+  exists: how many run ("1 session", "3 sessions"; stopped ones are
+  counted only when none runs, "1 stopped session") and the word of the
+  one that needs him most. Enter or a click opens the sessions list, a
+  menu above it (`slk.layer` rank menu, rows `pinned sessions`): one
+  row per session, the one that needs him most first, with its
+  thread's title, its word and shape, its folder and "started 25 min
+  ago"). Enter or a click on a row opens that thread with its panel
+  showing (P3; stage 2 showed the herdr pane). A follow whose thread was
+  unpinned is not listed. In the sidebar, `s` on a row with a session
+  opens it the same way; the sidebar starts none.
+- **Only his own act starts a session.** `threadstate.js` sends
+  `start-session` only inside the reader's act (`slk.inAct()`), so no
+  load, reload, redraw, hover or click the page made itself starts
+  one. It sends the `Target` and nothing else and moves no slk place;
+  slk reads no other field of it.
+- **The notice wraps**: what happened is slk's own words and wraps
+  whole; the thread's title takes two lines at most, cut only past the
+  second; Undo stays on their right. At 760 the 200 px sidebar cut
+  both to one line before.
+- **Unpinning stops the session**, and its notice says so:
+  "Unpinned. Its Claude Code session stopped." while the thread's
+  session is Following, Working or Waits for you; plain "Unpinned"
+  with a stopped session or none (P3).
+
+Rejected: a sessions list of its own script and layer code (the
+sidebar's menus already place, key and hold a menu); drawing the line
+above the box in the Slack view, where `s` does not reach it; a start
+from the sidebar's `s`, which would need the config's state in every
+row.
+
+### The Claude Code session panel (P3)
+
+Beside a pinned thread, the page shows one Claude Code session that
+follows it: its transcript as it streams, a box to send it a prompt,
+its state, and keys to interrupt and stop it. The session runs on the
+Mac, where it can act on this computer; slk runs in docker. This
+replaces stage 2's herdr pane.
+
+```
+page (Chrome) --POST actions, SSE parts--> slk (docker)
+slk --TCP, NDJSON--> host-bridge.py relay (Mac, 127.0.0.1)
+relay --unix socket--> claude host (Mac) --stdin/stdout stream-json--> claude
+```
+
+**A session ends when slk quits.** The claude host
+(`tools/claude-host/host.py`) is a child of the launch's
+`host-bridge.py` and lives as long as the launch: the bridge stops it
+when slk ends, and it stops every session it runs (an interrupt, its
+input closed, SIGTERM to the session's process group at 5 s, SIGKILL
+at 10 s). A host whose bridge died without stopping it sees its parent
+change within a second and does the same. No session in auto mode runs
+on the Mac with no slk attached. Sessions that outlive slk would be a
+later change, with `claude --resume`.
+
+**Which claude.** `tools/run-docker.sh` adds the bridge role
+`claude-host=<executable>` to every TUI launch. The user role passes
+the `claude` found on PATH (a script sees no shell alias); with none
+found, no host starts and the panel says so. The agent role passes
+`tools/claude-host/fake_claude.py`, which makes no model call, unless
+the launch sets `SLK_AGENT_REAL_CLAUDE=1`. Only a person sets it, or a
+session that starts a try-it tab where the person's own press starts
+the session; no test, check or script of this repo sets it.
+
+**A try launch** names the session's folder, command and first message
+in the launch's environment, `SLK_CLAUDE_CODE_FOLDER`,
+`SLK_CLAUDE_CODE_COMMAND` and `SLK_CLAUDE_CODE_FIRST_MESSAGE`, which
+`tools/run-docker.sh` passes in only when set. slk reads them only when
+config.toml sets none of `[claude_code]`'s keys: a config value always
+wins, and a config that sets some keys and not others is not configured
+whatever the environment says (`TestClaudeCodeOrTry`). They are for a
+launch that tries the panel on a scratch folder without editing a
+config.toml (the agent role's state volume is shared). The page reaches
+none of them: a `start-session` carrying their names, or a
+`claude_code` object, starts what a plain one starts
+(`TestStartSession_FieldsOfItsOwnReachNothingItRuns`).
+
+**The host starts only claude.** The executable is fixed when the host
+starts (`--claude <path>`). A start names the thread's key, the argv,
+an existing absolute folder and the first message; the host refuses an
+argv whose first word is not `claude` (it then execs its own path in
+that word's place), and any argument that would change the permission
+mode, let tools through that auto mode would ask about, or change the
+protocol: `--dangerously-skip-permissions`,
+`--allow-dangerously-skip-permissions`, `--permission-mode`,
+`--permission-prompts`, `--permission-prompt-tool`, `--settings` (its
+JSON can carry permission rules), `--allowedTools` and
+`--allowed-tools`, `--input-format`, `--output-format`, `-p`, `--print`,
+each also in its `=value` form, and any short-flag cluster that holds
+`p` (`-cp`, `-pc`). Only config.toml or `SLK_CLAUDE_CODE_COMMAND` can
+name these, never the page, but the host holds the line by itself. Its
+own flags, `-p --input-format stream-json --output-format stream-json
+--verbose --permission-mode auto --permission-prompts host
+--permission-prompt-tool stdio`, come first and the configured words
+after them, so a configured flag that takes a value, last in its words
+(`--model` alone), has none of the host's flags to take; claude then
+fails on the missing value. The host execs with no shell, so a shell
+alias of `claude` never applies. The first message goes in as the first
+user line on stdin, not in argv. The child gets the host's environment
+without `CLAUDECODE` (so a host started from an agent's launch does not
+make claude think it is nested) and without the host's secret.
+
+**The secret.** The bridge makes a 256-bit token per launch and hands
+it to the host and to slk in their environments
+(`SLK_CLAUDE_HOST_TOKEN`), never in argv or a file; the host drops it
+from its own environment as it starts. The socket (mode 0600) sits in
+the launch's own folder. A connection's first line must be `{"token":
+...}`, compared in constant time; anything else closes it. Any process
+on the Mac or container can reach the relay's port, and gets nothing
+without the token.
+
+**The protocol** (newline-delimited JSON, all in `host.py`'s header):
+requests `start`, `send`, `interrupt`, `answer {request_id, allow,
+text}`, `stop`, each answered `{reply, ok, error}`; events `started`,
+`line` (one object claude wrote, unchanged), `text` (a line that is
+not a JSON object), `exit {code, signal, by_stop, reason, stderr}`.
+The host reads claude's lines only to answer what it must: a permission
+ask (`control_request` `can_use_tool`) stays open until the reader
+answers it or claude withdraws it (`control_cancel_request`), and an
+answer to an ask that is not open is refused; any other control request
+gets an error answer so claude never hangs on it. A line the host does
+not know goes on to slk as it is, and no line ends the host. When
+claude exits, the event carries its last 8 stderr lines (300
+characters each) for the page to show. An allow answers with the ask's
+own input (`updatedInput`), a deny with the reader's words, which
+claude reads as the tool's answer, so a question is answered in words.
+
+The shapes are the Agent SDK's own (its `sdk.d.ts`, 0.3.263, the newest
+copy on the development Mac): `control_request` / `control_response`
+with `subtype` `initialize`, `interrupt` and `can_use_tool`,
+`PermissionResult` `{behavior: allow, updatedInput}` or `{behavior:
+deny, message}`, user lines `{type: user, message: {role, content},
+parent_tool_use_id}`. `--permission-prompt-tool` is a hidden option of
+the installed CLI (2.1.347; `--permission-prompts`' help names it);
+the SDK passes `--permission-prompt-tool stdio` for its `canUseTool`.
+Not verified against a real session: that the CLI needs nothing more
+than these lines to start, ask and stop, and what a follow skill's
+background watch does between turns in `-p` mode. The first real
+session is the reader's own.
+
+**No session without slk.** When slk's last connection to the host
+closes, the host stops every session, so a slk that lost its connection
+leaves nothing running unseen.
+
+**slk's side** is `internal/claudesession`. `Client` speaks the
+protocol over one connection (`Dial`, then `Start`, `Send`,
+`Interrupt`, `Answer`, `Stop`, each waiting for the host's reply and
+returning `RefusedError` with the host's words; `Events` in order,
+closed when the connection ends; its reader blocks while `Events` is
+full, so whoever reads `Events` must make no request). `Transcript` is
+what slk keeps of one session, built only from the host's events and
+slk's own acts (`Prompted`, `Answered`): the reader's prompts, the
+assistant's text, one line per tool call (its name and the one input
+field that says what it acts on: a command's first line, a file, a
+pattern, a URL; `mcp__server__tool` reads "server tool"), marked failed
+when its result is an error, the reader's answers to asks, a line per
+turn's end ("Turn ended, 42 s", "Interrupted, 3 s", or "Turn failed
+after 1 s:" with claude's errors), an assistant line's `error` field,
+and any line that is not a JSON object. Thinking and lines of other
+types are not shown. Its state: Working while a turn runs, Waits for
+you (`asks`) while a permission ask is open (the oldest open one is
+the one the reader answers), Following between turns, Stopped once
+claude exited; nothing changes it after that. It keeps 1,500 items at
+most, dropping the oldest 100 at a time. `Session()` gives the pinned
+thread's session, with the open ask as its question ("May it run Bash:
+make build?").
+
+**slk's actions** (`internal/ui/threadpage_session_fork.go`, the names
+in `internal/gui/session.go`, the wiring in
+`cmd/slk/claudehost_wiring.go`). slk has a claude host only when the
+launch's environment names one (`SLK_CLAUDE_HOST_ADDR` and
+`SLK_CLAUDE_HOST_TOKEN`, which the bridge sets); it connects on the
+first request, not at start, and again on the next request after a
+loss. Every action's target must be a thread pinned in the active
+workspace. Hooks: a line in `main.go` (`wireClaudeHost`), one in the
+unpin move, `reduceThreadPage`'s last line, and the action rows.
+
+- `start-session` (the `Target` only) is refused with no host, with
+  `[claude_code]` unset, and while a session starts or runs on the
+  thread; then slk asks Slack for the thread's link as `Y` does, goes
+  on only if it names the same channel and thread, checks the
+  workspace, the pin and the session again, and sends the host the
+  config's words, folder and first message with `{link}` replaced.
+  Nothing the page sends reaches the host. A host's refusal stops the
+  session with the host's words.
+- `send-to-session` (`{text}`, 20,000 characters at most, not empty),
+  `interrupt-session` and `stop-session` act on a session that runs;
+  slk adds the prompt to the transcript as it sends it.
+- `answer-session` (`{request, allow, text}`) answers only the open
+  ask: an answer whose `request` is not the oldest open ask's id is
+  refused by slk ("That question is no longer open") and, if the ask
+  closed on the way, by the host.
+- Stage 2's `show-session` is gone: the session shows in its panel,
+  the page's own (below).
+- Unpinning a thread stops its session. When slk's connection to the
+  host ends, every running session reads Stopped, "slk lost its
+  connection to the claude host", since the host stops them then.
+- The session's state is the pinned thread's `Session`, so Waits for
+  you gives the thread cause 2 and herdr's row reports it blocked
+  (`TestSession_HostEventsMoveTheThreadAndHerdrsRow`).
+
+Rejected: keeping stage 2's herdr pane beside the panel, two places
+for one session.
+
+Checks: `internal/claudesession`'s tests replay what the host sent in
+six scenarios the fake played (`testdata/*.jsonl`, written by
+`python3 -I tools/claude-host/record_fixtures.py
+internal/claudesession/testdata`, with the folder replaced) and check
+every item and every change of state; the client's run against a fake
+host on a pipe. `python3 -I -m unittest discover -s tools/claude-host -p
+'test_*.py'` runs the bridge's role (`test_bridge.py`: slk reaches the
+host through the relay with the token and not without it, the token is
+not in the host's argv, the launch's end ends a session that ignores
+SIGTERM) and the host against `tools/claude-host/fake_claude.py`,
+which makes no model call and runs nothing: the flags, folder and
+environment a session gets, every refusal, a permission ask answered
+and an answer to another or a withdrawn ask refused, interrupt, a crash
+with its stderr, unknown lines, stop, a session that ignores SIGTERM
+killed at 10 s, the host's end and its parent's death ending every
+session, a claude that cannot start.
+
+### Claude Code beside the thread (P3, the page)
+
+Owns `internal/gui/sessionpanel.go` (the `session` part,
+`gui.SessionPanel`), `internal/ui/threadpage_sessionpanel_fork.go`
+(`sessionPanelOf`, the feeder), `internal/gui/assets/session.js` and
+`session.css`, and `tools/pagetest/session.mjs` with
+`fixture/session`, written by `TestSessionPageFixtures` from the
+scenarios the fake claude played. Hooks: one row in `threadpage_fork.go`'s
+parts list; `slk.keyStill` in `page.js` (the still rule for a key that
+names a control); `session` after the thread in `columns.js`'s places;
+the "panel" move in `threadstate.js`; `pinned.js`'s `s` and sessions list
+opening the thread with its panel.
+
+- **Where it sits.** In the thread's column (`#col-main`), so the gate
+  counts its box and buttons as the thread's: beside the thread from
+  1100 px, 44% of the column, half of it from 1500 px; under 1100 px
+  under the thread at 47% of the column's height. It shows in the t3
+  look's thread view only, while the part is drawn for the thread the
+  page shows, a session follows it and the reader has not hidden it. The
+  line above the thread's box gives way to it, since it says the same. While it shows, the thread's chip drops "Claude Code" (the
+  panel names it), and under 1500 px the thread's header drops the
+  channel's name (the open row in the sidebar has it), so the title
+  keeps room in the narrower column.
+- **What it shows**, all slk's words, every string escaped: the mark,
+  "Claude Code", the state word with its shape (Working a blue turning
+  arc, Waits for you amber pause bars, Following a grey ring, Stopped a
+  grey square), Stop while it runs, Hide; the last 200 items of the
+  transcript ("N earlier lines not shown." above them): the reader's
+  prompts as bubbles at the right, the assistant's text as paragraphs
+  (fenced and inline code, nothing else), one muted line per tool call
+  with "failed" beside an amber triangle, turn ends, errors, lines that
+  were not JSON; "Working" with the arc while a turn runs. Over the box,
+  the ask's card ("Waits for you", "May it run **Bash** `make
+  build`?", Deny `n`, Allow `y`, and that Enter in the box denies in his
+  words) or the stopped card (why, in slk's words: "Stopped by you.",
+  "Claude Code exited with code 3.", "Claude Code was killed by signal
+  9.", or slk's own reason; "`s` starts a new session."; claude's last stderr lines; Start a new session). The foot
+  names the folder and when it started. The box is the page's own and
+  keeps its text across slk's redraws.
+- **Keys**, while the keyboard is in the panel (`l` from the thread, a
+  click in it; `h` or Esc back): `j` `k` scroll, `i` or Enter the box,
+  Enter sends (`send-to-session`) or, with an ask open, denies it with
+  the text (`answer-session`), `x` interrupts a turn, `X` stops the
+  session, `y` and `n` answer the ask, `s` hides the panel or, once the
+  session stopped, starts a new one. `n` in the panel is Deny only,
+  never New thread. On the thread, `s` and the chip show or hide it.
+- **The gates.** `y`, `n` and `X` act only on a control that has been
+  still for the still time a click needs (`slk.keyStill`, the press
+  judge's `stillLeft` with no point): a key pressed as the card appears,
+  as a second card replaces the first, or as the panel shows, does
+  nothing and a toast says to look first. An answer names its ask's
+  request, which slk and the host check against the open ask. A control
+  hidden and shown again in place, by `s` or by a look switch, counts as
+  new when it shows (the press judge's own rule), so the panel keeps
+  its elements across a hide. Only the reader's own
+  key or click starts a session (`slk.inAct`), and only on a start that
+  has been still: `s` hides the panel while the session runs and starts
+  one once it stopped, so an `s` that came as it stopped or crashed
+  meant hide. The panel's start button is new when the session stops,
+  and the thread's chip changes its move from `panel` to
+  `start-session`; a key or click on either inside the still time
+  starts nothing and says so. Enter in the box denies an open ask and
+  otherwise sends a prompt: the Send button's word follows (Send, Deny),
+  and an Enter inside the still time of that change sends nothing and
+  keeps the text. `x` has no such gate: it does nothing outside a turn,
+  so the only thing it is ever pressed for is an interrupt.
+- **A stop cannot be undone**: `X` and Stop stop the session at once,
+  with no question, and a new session starts fresh, with no memory of
+  the one before (no `claude --resume`).
+- A hidden panel stays hidden for that thread until a session starts
+  on it again; which threads are hidden is the page's own and is
+  forgotten on a reload.
+
+Rejected: the panel as a layer over the page (the gate's layer rules
+would take every key the reader types into the box as a layer's); a
+question before Stop (asked of main and declined: the gate on a still
+Stop is the guard, and a second key costs every stop); a panel of its
+own column beside `#col-main` (its box would be in no ground part, and
+the gate would hold every key typed into it).
+
+Checks: `session.mjs` shoots every state at 1600, 1200 and 800 px in
+light and dark, checks where the panel sits and that nothing of it is
+cut, its words, stderr shown as text, and every key and gate above;
+`followpage.mjs` checks that the chip and the line's Answer send slk
+nothing.
+
+## Theme files for the thread page
+
+A reader adds a theme to the page by dropping a T3 Code theme file into
+slk's `page-themes` folder; a file written for T3 Code works unchanged.
+Ctrl+Y steps through Light, Dark, then the files in name order, and the
+key line names the theme it lands on. The colours apply in both looks;
+the t3 and slk looks keep their own faces, sizes and shapes.
+
+**The folder.** `SLK_PAGE_THEMES`, else `page-themes` in slk's config
+folder (`$XDG_CONFIG_HOME/slk`, else `~/.config/slk`). `themes` in that
+folder is the terminal's own theme folder, hence the other name. slk
+reads the folder each time the page asks (`GET <token>/themes`,
+`pagethemes.go`), so a new or changed file shows after a page reload,
+with no restart. A missing folder is no error.
+
+In docker (`tools/run-docker.sh`) the backend mounts no host config
+folder, and a new mount would recreate the backends. So each launch
+copies the host's folder (`$HOME/.config/slk/page-themes`, or
+`SLK_PAGE_THEMES` on the host) into its own directory under the launch
+folder the backend already mounts, and passes `SLK_PAGE_THEMES` pointing
+at the copy. The cost: in docker a file added or changed shows only once
+slk starts again. The copy takes the first 33 `*.json` entries, copies a
+link as a link (never following it, so slk skips it), copies a file up
+to one byte past slk's cap (so slk names it as too large), and leaves
+anything else out.
+
+**The file.** T3 Code's format (`EnvironmentThemeFile` at
+pingdotgg/t3code 90b91e17), both forms:
+
+- the full form: `version` (optional, 1), `name`, `appearance`
+  (`"light"` or `"dark"`) and `colors`, a role name to a colour for
+  each role it sets;
+- the short form: `canvas` and `accent` seeds (`#rgb` or `#rrggbb`)
+  with or without a few `colors`.
+
+The id is the file name without `.json`, `[a-z0-9][a-z0-9-]{0,47}`, and
+none of T3 Code's own ids (`light`, `dark`, `system`, its built-ins).
+Keys match exactly; a key neither T3 Code nor slk knows is ignored.
+T3 Code's caps hold: 32 files examined, 616,384 bytes a file, 2 MiB in
+all, a name of 1 to 48 characters once trimmed, 64 characters a colour,
+100,000 a `css` field. A link, a folder or a device is skipped, and an
+empty file is skipped without a word.
+
+**Untrusted.** Every string in a file is untrusted. A colour reaches the
+page only when it matches `colourPattern`: hex (`#rgb`, `#rgba`,
+`#rrggbb`, `#rrggbbaa`) or `rgb()`, `rgba()`, `hsl()`, `hsla()` and
+`oklch()` of plain numbers, with `%` or `deg`, in ASCII only: the
+function name in lower case and plain spaces as the only blank. Nothing that matches can
+end a declaration or load anything. The page sets each value with the
+CSSOM (`style.setProperty`), never as style text, and only after
+`CSS.supports` takes it; the page's CSP still allows no inline style
+element. The name shows as text (the key line's `textContent`).
+
+**A broken file.** One file that breaks a rule is skipped, and the
+others load. The page names every skipped file and why in the key line,
+once each load ("Theme file skipped. broken.json: Its JSON does not
+parse."): the first three, each name cut to 40 characters, then "And N
+more.". slk answers with the 32 files it reads and one line for the
+files past them, so neither the answer nor the line grows with the
+folder. T3 Code only logs a warning; a reader of the page has no log
+to read.
+
+**Roles to the page.** `themeVars` in `pagethemes.go` maps T3 Code's
+roles onto the page's colour variables (`page.css`, `look-t3.css`,
+`pinned.css`). Each variable takes the first role of its list that the
+file gives; the seeds count as `canvas` and `accent`:
+
+| Variable | Roles |
+|---|---|
+| `--ground` | canvas |
+| `--sunk` | sidebar, canvas |
+| `--card` | surface, canvas |
+| `--float` | surfaceOverlay, surface |
+| `--well` | codeBackground, surface |
+| `--raised` | accentSurface, secondary, muted |
+| `--soft` | muted, secondary |
+| `--line`, `--composer-edge` | border |
+| `--line-strong` | input, border |
+| `--ink-bold`, `--ink-name` | text |
+| `--ink` | text at 88% over canvas |
+| `--ink-quote`, `--ink-muted` | textMuted, mutedForeground |
+| `--blue` | accent |
+| `--blue-wash` | accent at 12% |
+| `--primary` | messageAction, accent |
+| `--on-primary` | messageActionForeground, accentForeground |
+| `--amber`, `--amber-on-wash`, `--pn-amber` | warningForeground, warning |
+| `--amber-dot` | warning |
+| `--amber-wash`, `--pn-amber-wash` | warningSurface |
+| `--amber-edge`, `--pn-amber-edge` | warning at 45%, 50% |
+| `--pn-amber-row` | warningSurface at 60% over sidebar (else canvas) |
+| `--sel` | accentSurface, sidebarRowHover |
+| `--hover` | toolbarControlHover, sidebarRowHover |
+| `--sb-hover` | sidebarRowHover |
+| `--sb-open`, `--pn-open` | sidebarRowSelected, sidebarRowActive |
+| `--kbd` | toolbarControl, secondary |
+| `--kbd-edge` | toolbarBorder, border |
+| `--inline-code` | text at 10% |
+
+Ignored: chrome, toolbar, toolbarForeground, toolbarControlForeground,
+surfaceRaised, focus, secondaryForeground, placeholder, secondaryLabel,
+iconMuted, the error, update and searchMatch roles,
+accentSurfaceForeground, messageSurface, messageForeground,
+messageActionHover, codeForeground, sidebarForeground,
+sidebarMutedForeground, sidebarControlSurface, sidebarBorder and the
+terminal roles. The page has no place that would show them.
+
+**Gaps.** A variable no role of the file gives takes the t3 look's
+built-in value for the file's appearance, in either look (`themes.js`
+reads it from a hidden element the t3 tokens apply to). So a light file
+over the slk look, whose own palette is dark, leaves no dark gap. The
+root's `data-theme` is the file's appearance, and `color-scheme` with it.
+
+**Choosing.** The choice is kept by id in the `slk.page.theme` cookie,
+as the look is (a cookie because slk's port changes at every start); a
+built-in equal to the system's setting is stored as no choice, so the
+page follows the system. An id no file has any more shows the system's
+built-in, and the cookie stays, so the file shows again if it comes
+back. Without a cookie the choice holds for the visit.
+
+**Limits.**
+
+- The `css` field is read and checked but not applied: it styles T3
+  Code's own page, not this one.
+- `variants` (a palette for the other appearance) is ignored: a file is
+  one theme of one appearance.
+- A named colour (`red`), and any function but the five above, drops its
+  role.
+- A short-form file's gaps come from the page's built-in, not T3 Code's
+  generator (`createVividThemeColors`, about 150 lines of oklch maths
+  that tints every surface from the seeds), so a short-form file looks
+  plainer here than in T3 Code. A file that lists its colours looks the
+  same.
+- A theme's colours are the file author's, including the ones that
+  carry meaning. The page keeps every shape and word beside them.
+- The page reads the folder on load, not live: a reload shows a new file.
+- A process that swaps a theme file for a FIFO between the reader's
+  Lstat and its Open can hang that one `GET themes` request: it needs a
+  live process racing inside the reader's own theme folder. A FIFO that
+  lies still is skipped.
+
+**Rejected.** A docker mount of the host folder (it changes the
+backend's arguments, which recreates the backends other sessions share);
+the host bridge serving the folder (a second server and secret for a
+read the copy does); porting T3 Code's generator (a large piece of colour
+maths to keep in step, for short-form files only); applying `css` (it
+is written for another page's markup, and it is a whole stylesheet of
+untrusted text); a picker or any other new control (Ctrl+Y and the key
+line's name do it).
+
+Checks: `pagethemes_test.go` (both forms, a bad colour, a too-large file,
+a name with markup, broken JSON, a missing folder, T3 Code's caps, the
+route reading the folder each time); `themes.mjs` (in both looks: Ctrl+Y
+reaches each file, the computed colours are the file's, the name shows,
+the choice survives a reload, a file taken away falls back, a skipped
+file is named).
 
 ## Changes offered upstream
 

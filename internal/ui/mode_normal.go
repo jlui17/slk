@@ -387,6 +387,9 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 	case key.Matches(msg, a.keys.ThreadPage):
 		return a.openThreadPage()
 
+	case key.Matches(msg, a.keys.ThreadPageInBrowser):
+		return a.openThreadPageInBrowser()
+
 	case key.Matches(msg, a.keys.ToggleAttachmentFold):
 		a.toggleAttachmentFoldOfSelected()
 

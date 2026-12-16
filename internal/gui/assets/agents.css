@@ -1,0 +1,48 @@
+/* The agent's state on a thread (agents.js): a pill on the replies line
+   in the channel, a strip over the open thread. Working is blue beside a
+   dot, waits for you amber beside a pause, finished the ink's colour
+   beside a tick: each a word with its own shape. */
+
+.agent-state { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; white-space: nowrap; color: var(--ink-name); }
+.agent-state svg.i { width: 13px; height: 13px; }
+.agent-state svg.i .fill { fill: currentColor; stroke: none; }
+.agent-state[data-state="working"] { color: var(--blue); }
+.agent-state[data-state="waits"] { color: var(--amber); }
+
+/* The pill, at the end of the replies line, which keeps to the message's
+   width so a long task is cut there, not drawn past it. */
+.body > .replies:has(.agent-pill) { max-width: 100%; box-sizing: border-box; }
+.replies .agent-pill {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+  padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 12px;
+  font: 500 12.5px/22px var(--label-face); color: var(--ink-name);
+}
+/* Its shape takes the state's colour, not the replies line's grey. */
+.replies .agent-pill svg { color: inherit; }
+.replies .agent-pill .agent-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The strip, between the thread's header and its messages, with room
+   under it so the thread's first line never reads as part of it. One
+   line: the agent's name and task give way with an ellipsis, the state
+   and Reply never do. */
+.agent-strip { flex: none; max-width: var(--content); width: 100%; margin: 10px auto 12px; padding: 0 var(--pad); box-sizing: border-box; }
+.agent-strip[hidden] { display: none; }
+.agent-box {
+  display: flex; align-items: center; gap: 4px 12px; padding: 8px 10px 8px 14px;
+  border: 1px solid var(--line-strong); border-radius: 10px; background: var(--sunk);
+  font: 400 13.5px/22px var(--label-face); color: var(--ink-muted);
+}
+.agent-box[data-state="waits"] { border-color: var(--amber); }
+.agent-box[data-state="working"] { border-color: var(--blue); }
+.agent-box > * { flex: none; }
+.agent-box .agent-name, .agent-box .agent-title, .agent-box .agent-status {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.agent-box .agent-name { max-width: 40%; font-weight: 600; color: var(--ink-name); }
+.agent-box .agent-title { color: var(--ink); }
+.agent-box .agent-reply { margin-left: auto; }
+
+/* In the t3 look a pinned thread's state is its sidebar row's word and
+   the sentence under its header (threadstate.css): one state in one
+   place, so its pill and strip are not drawn. */
+[data-look="t3"] .agent-pill[data-pinned], [data-look="t3"] .agent-strip[data-pinned] { display: none; }

@@ -1,0 +1,169 @@
+/* The open thread's state (threadstate.js; docs/fork.md, "Pinned
+   threads", P1.6), in the t3 look only. In the thread view the header
+   reads the thread's title and its conversation, with the controls at
+   the right: quiet icons (Snooze, Settle, Unpin) with their words on
+   hover and in the key line, or one labelled Pin. Under the header one
+   calm line, the sentence: the row's word with its shape, then the
+   cause in grey; it is louder only when the thread needs the user, and
+   then never louder than the messages' names. In the Slack view only
+   the Pin or Unpin control shows. Colour rule: blue against amber,
+   never red against green, and every colour that means something sits
+   beside a shape and a word. */
+
+.ts-title, .ts-controls, .ts-row, .ts-linerow, .ts-nonerow, .ts-esc { display: none; }
+
+[data-look="t3"] {
+  #head .ts-controls { display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; }
+  #head .ts-controls ~ .cmd-more { margin-left: 6px; }
+  .ts-session:empty { display: none; }
+  .ts-ctl {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 28px; min-width: 28px; padding: 0 6px; box-sizing: border-box;
+    border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer;
+    font: 500 13px/1 var(--label-face); color: var(--ink-muted);
+  }
+  .ts-ctl:hover { background: var(--hover); color: var(--ink-name); }
+  .ts-ctl:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .ts-ctl > kbd, .ts-ctl:not(.ts-main) > .nm { display: none; }
+  .ts-ctl svg.i, .ts-row svg.i, .ts-title svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .ts-row svg.i .fill { fill: currentColor; stroke: none; }
+  /* A parked thread's control shows its state: pressed, in the ink. */
+  /* Snooze, while the menu it opened is open, shows the same. */
+  .ts-ctl[aria-pressed="true"], .ts-ctl[aria-expanded="true"] { color: var(--ink-name); background: var(--hover); }
+  /* Pin, when the thread is not pinned: the one labelled control. */
+  .ts-ctl.ts-main { padding: 0 6px 0 10px; border-color: var(--line-strong); background: var(--card); color: var(--ink-name); }
+  .ts-ctl.ts-main > kbd { display: inline-flex; }
+  .ts-ctl.ts-main:hover { background: var(--hover); }
+  /* Outside the thread view (plain Slack) the header has Pin or Unpin
+     only, labelled, as the Slack view's thread does in the design. */
+  .frame:not([data-view="thread"]) #head .ts-ctl:not([data-key="pin"]), .frame:not([data-view="thread"]) #head .ts-session { display: none; }
+  .frame:not([data-view="thread"]) #head .head-in:has(> .ts-controls) {
+    > .chan, > .where + .chan { flex-shrink: 1; }
+    > .count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  }
+  .frame:not([data-view="thread"]) #head .ts-ctl[data-key="pin"] {
+    padding: 0 6px 0 10px; border-color: var(--line-strong); background: var(--card); color: var(--ink-name);
+    > .nm, > kbd { display: inline-flex; }
+  }
+
+  /* ---------- The thread view: one centred measure ---------- */
+  /* The open thread takes the pane, with no channel beside it: its
+     header, sentence, messages and box share the messages' measure
+     (--content, centred), so the title, the sentence and the text start
+     on one edge and the controls end on the other. A session panel
+     beside it (stage 2) will take its own room. */
+  .frame.wide.has-channel.has-thread[data-view="thread"] #col-main { flex: 1 1 0; }
+  .frame[data-view="thread"] #head .head-in { max-width: var(--content); margin: 0 auto; }
+
+  /* ---------- The thread view: the header ---------- */
+  .frame[data-view="thread"] {
+    #head .head-in > .where, #head .head-in > .chan, #head .head-in > .count, #head .head-in > .x { display: none; }
+    #head .ts-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 0 1 auto; }
+    #head .ts-title .tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 15px/20px var(--label-face); color: var(--ink-bold); }
+    #head .ts-title .tw { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 14em; font: 400 13px/20px var(--label-face); color: var(--ink-muted); white-space: nowrap; }
+    #head .ts-title .tw > span { overflow: hidden; text-overflow: ellipsis; }
+    #head .ts-title .tw svg.i { width: 13px; height: 13px; position: relative; top: 2px; }
+    /* A rule between the session's slot (stage 2) and the icons. */
+    #head .ts-session:not(:empty) { display: flex; padding-right: 8px; margin-right: 6px; border-right: 1px solid var(--line); }
+  }
+
+  /* ---------- The thread view: Claude Code's control (stage 2) ---------- */
+  /* Follow is the labelled button Pin is; "with Claude Code" goes under
+     900 px. The button for [claude_code] not set reads its sentence and
+     does nothing: grey, a dashed edge, no key. The chip is the session's
+     mark, "Claude Code", a rule and the session's word with its shape:
+     an amber edge while it waits for him. Under 900 px it drops "Claude
+     Code". */
+  .ts-ctl.ts-follow .i { width: 14px; height: 14px; }
+  .ts-ctl.ts-unset { cursor: default; border: 1px dashed var(--line-strong); padding: 0 10px; color: var(--ink-muted); white-space: nowrap; }
+  .ts-ctl.ts-unset > .nm { display: inline; font-weight: 400; }
+  .ts-ctl.ts-unset:hover { background: none; color: var(--ink-muted); }
+  .ts-ctl.ts-unset .i { width: 14px; height: 14px; }
+  .ts-chip {
+    flex: none; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 9px; box-sizing: border-box;
+    border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); cursor: pointer;
+    font: 500 12.5px/1 var(--label-face); color: var(--ink-bold); white-space: nowrap;
+  }
+  .ts-chip:hover { background: var(--hover); }
+  .ts-chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .ts-chip svg.i { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .ts-chip > .cc { color: var(--ink-muted); }
+  .ts-chip .st { display: inline-flex; align-items: center; gap: 5px; padding-left: 8px; border-left: 1px solid var(--line); font-weight: 600; }
+  .ts-chip .st[data-tone="amber"] { color: var(--pn-amber); }
+  .ts-chip .st[data-tone="blue"] { color: var(--blue); }
+  .ts-chip .st[data-tone="grey"] { color: var(--ink-muted); font-weight: 500; }
+  .ts-chip .st .spin { animation: ts-spin 1.2s linear infinite; transform-origin: 50% 50%; }
+  .ts-chip[data-s="session-waits"] { border-color: var(--pn-amber-edge); }
+  .ts-chip > kbd { min-width: 16px; height: 16px; font-size: 10px; }
+
+  /* ---------- The thread view: the sentence ---------- */
+  .frame[data-view="thread"] .ts-row:not(:empty) {
+    display: block; flex: none; max-width: var(--content); width: 100%; margin: 0 auto; padding: 0 var(--pad); box-sizing: border-box;
+  }
+  .ts-sentence {
+    display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 4px;
+    margin: 0; padding: 2px 0 11px; border-bottom: 1px solid var(--line);
+    font: 400 13px/19px var(--label-face); color: var(--ink-muted);
+  }
+  .ts-sentence .w { display: inline-flex; align-items: center; gap: 5px; flex: none; color: var(--ink-name); font-weight: 600; white-space: nowrap; }
+  .ts-sentence .w svg.i { width: 13px; height: 13px; position: relative; top: 1px; }
+  .ts-sentence .w[data-tone="amber"] { color: var(--pn-amber); }
+  .ts-sentence .w[data-tone="blue"] { color: var(--blue); }
+  .ts-sentence .w[data-tone="grey"] { color: var(--ink-muted); font-weight: 500; }
+  .ts-sentence .w[data-chip] { padding: 0 7px; border: 1px solid var(--pn-amber-edge); border-radius: 6px; background: var(--pn-amber-wash); font-weight: 650; }
+  .ts-sentence .w .spin { animation: ts-spin 1.2s linear infinite; transform-origin: 50% 50%; }
+  .ts-sentence .tx { flex: 1 1 16em; min-width: 0; }
+  /* Wake or Un-settle: a small button at the line's end. */
+  .ts-act {
+    flex: none; margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 6px;
+    height: 24px; padding: 0 4px 0 9px; border: 1px solid var(--line-strong); border-radius: 7px;
+    background: var(--card); cursor: pointer; font: 500 12.5px/1 var(--label-face); color: var(--ink-name);
+  }
+  .ts-act:hover { background: var(--hover); }
+  .ts-act:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .ts-act > kbd { min-width: 16px; height: 16px; font-size: 10px; }
+
+  /* ---------- The New line: ink, not amber ---------- */
+  /* Its word first, then the rule, as the day's divider reads. */
+  .newline.ts-new { color: var(--ink-name); }
+  .newline.ts-new::before { display: none; }
+  .newline.ts-new::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
+
+  /* ---------- No thread is open ---------- */
+  /* The thread view shows the thread's column, with its text, where the
+     Slack view gives the channel the room. */
+  .frame[data-view="thread"].has-channel:not(.has-thread) #col-main { display: block; }
+  .frame[data-view="thread"] #thread .msgs[data-thread=""] > .empty { display: none; }
+  .frame[data-view="thread"] .ts-nonerow:not(:empty) { display: block; max-width: var(--content); margin: 0 auto; padding: 24px var(--pad); box-sizing: border-box; }
+  .ts-none { margin: 0; font: 400 13.5px/21px var(--label-face); color: var(--ink-muted); }
+
+  /* ---------- The key line: Esc, at the right before All keys ---------- */
+  .frame[data-view="thread"] .ts-esc:not([hidden]) {
+    display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 0; border: 0; background: none; cursor: pointer;
+    font: inherit; color: inherit; white-space: nowrap;
+  }
+  .keyline.cmd-open .ts-esc { display: none; }
+}
+
+/* The line above the box (stage 2's): in the thread view, whose s works
+   its Show; no room while empty. It is never cut: in a narrow pane it
+   wraps. */
+[data-look="t3"] .frame[data-view="thread"] .ts-linerow:has(.ts-line:not(:empty)) { display: block; }
+[data-look="t3"] .ts-sline {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 6px 6px 10px;
+  border: 1px solid var(--pn-amber-edge); border-radius: 10px; background: var(--card);
+  font: 400 13px/20px var(--label-face); color: var(--ink);
+  > svg.i { width: 13px; height: 13px; flex: none; fill: none; stroke: var(--pn-amber); stroke-width: 1.75; stroke-linecap: round; }
+  .t { flex: 1; min-width: 0; }
+  .t b { font-weight: 600; color: var(--ink-bold); }
+  .ts-act { margin-left: 0; }
+}
+
+@media (max-width: 899px) {
+  [data-look="t3"] .ts-session .long, [data-look="t3"] .ts-chip .lbl { display: none; }
+}
+
+@keyframes ts-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-look="t3"] .ts-sentence .spin, [data-look="t3"] .ts-chip .spin { animation: none; }
+}

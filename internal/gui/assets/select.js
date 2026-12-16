@@ -1,0 +1,221 @@
+// The selected message, one in each column: the thread's, and the
+// channel's when the page shows one. The selection belongs to the page:
+// j and k (or the arrows), g g and G move it in the column the keyboard
+// is in (slk.col), a click moves it and the keyboard to the clicked
+// message's column, and slk's own cursor stays where it is. The selected
+// message has the selection's fill and, in the keyboard's column while
+// no field has the cursor, the bar at its left and its buttons; the
+// message under the mouse has the buttons too. A selection outlives a
+// swap of any part, and is let go when its message leaves its column.
+//
+// Only the reader's own act moves the selection or the keyboard's column
+// (slk.may): select and slk.focusColumn are the only places that do, and
+// what an answer of slk's moves, it moves with that request's token
+// (slk.late), while the reader has done nothing since. A column the frame
+// stops showing gives the keyboard up all the same: it cannot stay where
+// nothing shows (tools/pagetest/static.mjs).
+const picked = new Map(); // column (a .stream-in) -> its selected message's element id
+// showing says whether col's column shows: the keyboard cannot stay in
+// one that does not. The column, not its messages: a view in the
+// channel's column (views.js, the Inbox) hides the messages, and the
+// keyboard is in the view.
+const showing = (col) => !!col?.isConnected && col.closest('.col').getClientRects().length > 0;
+
+function messageEls() {
+  return [...slk.col.querySelectorAll('article.msg')];
+}
+
+slk.selected = () => slk.message(picked.has(slk.col) && document.getElementById(picked.get(slk.col)));
+// pickedIn is the id of col's selected message, kept through a swap,
+// which takes the .sel class off for a moment (slk.marksOff).
+slk.pickedIn = (col) => picked.get(col) || '';
+
+function redrawSelection() {
+  selection.clear();
+  selection.apply();
+}
+
+// select selects el, and moves the keyboard to its column, inside the
+// reader's act or with since (slk.may); it says whether it did.
+function select(el, since = null) {
+  if (!el || !slk.may(since)) return false;
+  // d's file link on another message lets go, or Enter would download
+  // the old message's file.
+  const on = document.activeElement;
+  if (on?.matches('a.dl') && !el.contains(on)) on.blur();
+  slk.col = el.closest('.stream-in');
+  picked.set(slk.col, el.id);
+  slk.lands(slk.col.closest('#col-main') ? 'thread' : 'channel');
+  redrawSelection();
+  slk.ownScroll(el, (e) => e.scrollIntoView({ block: 'nearest' }));
+  return true;
+}
+
+// focusColumn moves the keyboard to col (a .stream-in), where its
+// selection, if any, gets the bar back: inside the reader's act or with
+// since (slk.may), or when the keyboard's column no longer shows.
+slk.focusColumn = (col, since = null) => {
+  if (col === slk.col || !(slk.may(since) || !showing(slk.col))) return false;
+  slk.col = col;
+  slk.lands(col.closest('#col-main') ? 'thread' : 'channel');
+  slk.letGoOutside(col.closest('#col-main') ? 'thread' : 'channel');
+  redrawSelection();
+  return true;
+};
+
+// move steps the selection by d messages, to the ends with ±Infinity.
+// With none selected it starts at the newest, where the page opens.
+function move(d) {
+  const all = messageEls();
+  if (!all.length) return;
+  let i = all.findIndex((el) => el.id === picked.get(slk.col));
+  if (d === Infinity || i < 0) i = all.length - 1;
+  else if (d === -Infinity) i = 0;
+  else i = Math.max(0, Math.min(all.length - 1, i + d));
+  select(all[i]);
+}
+
+slk.key(['j', 'ArrowDown'], () => move(1), { label: 'Down', group: 'Move' });
+slk.key(['k', 'ArrowUp'], () => move(-1), { label: 'Up', group: 'Move' });
+slk.key('g g', () => move(-Infinity), { label: 'First', group: 'Move' });
+slk.key('G', () => move(Infinity), { label: 'Newest', group: 'Move' });
+
+// bar is the buttons of the actions that apply to a message: none on a
+// message slk is still sending.
+function bar(el) {
+  const msg = slk.message(el);
+  const acts = msg.pending ? [] : slk.actions.filter((a) => a.icon && a.applies(msg));
+  if (!acts.length) return null;
+  const b = document.createElement('div');
+  b.className = 'acts';
+  for (const a of acts) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.action = a.name;
+    btn.title = `${a.label}   ${a.keyLabel || a.key}`;
+    btn.setAttribute('aria-label', a.label);
+    btn.innerHTML = `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${a.icon}</svg>`;
+    // A click on a message's button selects the message first, as a
+    // click on the message does: what the button asks about is selected.
+    btn.addEventListener('click', () => {
+      if (select(el)) slk.runAction(a);
+      slk.keyline();
+    });
+    b.append(btn);
+  }
+  return b;
+}
+
+// selection draws the selections and the bars. One message has a bar at
+// a time: while a layer of a message is on top, that message; else the
+// message under the mouse; else the selected message (the stylesheet
+// shows only the keyboard's column's). A bar that has not changed stays
+// where it is through a redraw, so a click on it finds the button it was
+// pressed on.
+let hovered = null;
+const selection = {
+  clear() {
+    for (const el of document.querySelectorAll('.msg.sel')) el.classList.remove('sel', 'act');
+  },
+  apply() {
+    const bars = new Map(); // message -> its bar
+    for (const [col, id] of picked) {
+      const el = document.getElementById(id);
+      if (!el || !col.contains(el)) {
+        picked.delete(col);
+        continue;
+      }
+      el.classList.add('sel');
+      el.classList.toggle('act', col === slk.col && !inField());
+    }
+    const t = slk.top()?.target?.();
+    const one = (t ? slk.find(t)?.el : null) || (hovered?.isConnected ? hovered : null);
+    if (one) bars.set(one, bar(one));
+    else for (const id of picked.values()) bars.set(document.getElementById(id), bar(document.getElementById(id)));
+    for (const old of document.querySelectorAll('.msg > .acts')) {
+      const b = bars.get(old.parentElement);
+      if (b && old.isEqualNode(b) && old === old.parentElement.lastElementChild) bars.delete(old.parentElement);
+      else old.remove();
+    }
+    for (const [el, b] of bars) if (b) el.append(b);
+    for (const el of bars.keys()) placeBar(el);
+  },
+};
+
+// placeBar puts a message's bar where it covers no text of the message
+// or of the line above it, and moves nothing: on the message's top right
+// corner, half above it, as Slack draws it; else on its bottom right
+// corner, half below; else just under it, over the gap and the top of
+// the next message. The place is the message's data-bar, so the bar
+// itself stays as drawn (selection keeps an unchanged bar).
+function placeBar(el) {
+  const b = el.querySelector(':scope > .acts');
+  if (!b) return;
+  const text = [...textRects(el), ...textRects(el.previousElementSibling)];
+  for (const at of ['top', 'bottom', 'under']) {
+    el.dataset.bar = at;
+    const r = b.getBoundingClientRect();
+    if (!r.width || !text.some((t) => t.right > r.left && t.left < r.right && t.bottom > r.top && t.top < r.bottom)) return;
+  }
+}
+
+// textRects is the boxes of node's text, line by line, and of its
+// images (an emoji, a picture): what a bar must not cover.
+function textRects(node) {
+  if (!node) return [];
+  const out = [];
+  const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.data.trim() || n.parentElement.closest('.acts')) continue;
+    range.selectNodeContents(n);
+    out.push(...range.getClientRects());
+  }
+  for (const img of node.querySelectorAll('img')) out.push(img.getBoundingClientRect());
+  return out;
+}
+addEventListener('resize', () => {
+  for (const el of document.querySelectorAll('.msg > .acts')) placeBar(el.parentElement);
+});
+slk.marks.push(selection);
+
+// pressSelects is the message a press on target selects when it lands: a
+// click on a message selects it; a click on a link, a button or an
+// image's link does what it does, and dragging over text to copy it
+// selects nothing. A click lands it here, and a key while the button is
+// still down lands it first (page.js, keyEndsPress), so the two select
+// the same message.
+slk.pressSelects = (target) => {
+  if (!target?.closest || target.closest('a, button, input, textarea, label, .acts')) return null;
+  if (getSelection().toString()) return null;
+  return target.closest('.stream-in article.msg');
+};
+for (const col of document.querySelectorAll('.stream-in')) {
+  col.addEventListener('click', (e) => {
+    const el = slk.pressSelects(e.target);
+    if (el) {
+      select(el);
+      slk.keyline();
+    }
+  });
+  // The mouse's message gets the buttons as it comes in.
+  col.addEventListener('mouseover', (e) => {
+    const el = e.target.closest('article.msg');
+    if (el === hovered) return;
+    hovered = el;
+    slk.hisHover(redrawSelection);
+  });
+  col.addEventListener('mouseleave', () => {
+    hovered = null;
+    slk.hisHover(redrawSelection);
+  });
+}
+
+// The bar at the selection's left shows where the keyboard is: on the
+// messages of its column, not in a box. Only the class moves: a click on
+// a message's button must find the button still there.
+for (const type of ['focusin', 'focusout']) {
+  document.addEventListener(type, () => queueMicrotask(() => {
+    for (const el of document.querySelectorAll('.msg.sel')) el.classList.toggle('act', !inField() && el.closest('.stream-in') === slk.col);
+  }));
+}

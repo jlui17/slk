@@ -50,6 +50,7 @@ func cmdAgent(a *App, _ commandArgs) tea.Cmd {
 		if err := a.agentSidebar.marks.UnmarkAgentThread(a.activeTeamID, channelID, threadTS); err != nil {
 			return toastWithClear(a, "Unmarking failed: "+err.Error(), 2*time.Second)
 		}
+		a.agentSidebar.marksGen++
 		return toastWithClear(a, "Unmarked agent thread", 2*time.Second)
 	}
 	parent := a.threadPanel.ParentMsg()
@@ -61,6 +62,7 @@ func cmdAgent(a *App, _ commandArgs) tea.Cmd {
 	if err := a.agentSidebar.marks.MarkAgentThread(a.activeTeamID, channelID, threadTS); err != nil {
 		return toastWithClear(a, "Marking failed: "+err.Error(), 2*time.Second)
 	}
+	a.agentSidebar.marksGen++
 	// The open path's agent steps, with the bot already found.
 	a.trackAgentThread(parent, channelID, threadTS, botUserID, name)
 	a.snapshotAgentThreadLast(parent, replies, channelID, threadTS)
@@ -87,16 +89,5 @@ func (a *App) agentThreadMarked(channelID, threadTS string) bool {
 // skipped: the thread panel holds them, but detection's reloads and a
 // restart don't, so a bot found in one would change the thread's agent.
 func (a *App) threadBot(parent messages.MessageItem, replies []messages.MessageItem) (userID, name string, ok bool) {
-	for _, m := range append([]messages.MessageItem{parent}, replies...) {
-		if m.Ephemeral {
-			continue
-		}
-		if userID, name, ok = a.firstBotMention(m.Text); ok {
-			return userID, name, true
-		}
-		if userID, name, ok = a.botUser(m.UserID); ok {
-			return userID, name, true
-		}
-	}
-	return "", "", false
+	return threadBotWith(a.agentSidebar.userInfo, parent, replies)
 }

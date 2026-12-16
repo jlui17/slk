@@ -1,0 +1,6 @@
+/* The message a panel acts on, named where the panel covers it
+   (target.js): its author and an excerpt, on one line. */
+.target-of { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/18px var(--label-face); color: var(--ink-muted); }
+.target-of:empty { display: none; }
+.sc-panel .target-of { padding: 0 20px 12px; border-bottom: 1px solid var(--line); }
+.forward-shade .target-of { padding: 0 16px 8px; }

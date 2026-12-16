@@ -1,0 +1,37 @@
+/* slk's commands on the headers (header.js): the star after the
+   conversation's name and the ⋯ menu at the right, both grey and small
+   so the title stays the header's one bright thing. A star is an outline
+   until starred, then filled amber: its shape says it, and its label. */
+.head .cmd-btn { align-self: center; display: inline-flex; padding: 4px; border-radius: 6px; color: var(--ink-muted); }
+.head .cmd-btn:hover { background: var(--hover); color: var(--ink-name); }
+.head .cmd-btn:focus-visible { outline: 2px solid var(--ink-name); outline-offset: 1px; }
+.head .cmd-star { margin-left: -8px; }
+.head .cmd-star[aria-pressed="true"] { color: var(--amber); }
+.head .cmd-star[aria-pressed="true"] svg { fill: currentColor; }
+.head .cmd-more { margin-left: auto; }
+.head .count + .cmd-more, .head .topic ~ .cmd-more { margin-left: 0; }
+.head .cmd-more + .x { margin-left: -8px; }
+.cmd-more svg circle { fill: currentColor; stroke: none; }
+.cmd-note a { color: var(--blue); }
+
+/* The menu opens under its button, over the page. */
+.cmd-menu {
+  position: fixed; z-index: 16; min-width: 260px; max-width: min(380px, calc(100vw - 16px)); padding: 4px;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  font: 400 14px/20px var(--label-face); color: var(--ink);
+}
+.cmd-menu[hidden] { display: none; }
+.cmd-item {
+  display: flex; align-items: center; gap: 16px; width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 6px;
+  text-align: left; color: var(--ink-name); text-decoration: none;
+}
+.cmd-item > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-item:hover, .cmd-item.at { background: var(--sel); }
+.cmd-item:disabled { color: var(--ink-muted); background: none; cursor: default; }
+.cmd-item .said { font: 400 12px/1 var(--code-face); color: var(--ink-muted); }
+.cmd-rule .btn { flex: none; }
+.cmd-title { margin: 6px 10px 4px; font-size: 12.5px; font-weight: 500; color: var(--ink-muted); }
+.cmd-empty { margin: 4px 10px 8px; color: var(--ink-muted); }
+
+/* :suppress's question under the message, as Delete asks. */
+.notice.ask-hide { margin-top: var(--gap-block); }

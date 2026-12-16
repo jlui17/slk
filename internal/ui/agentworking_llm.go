@@ -101,35 +101,45 @@ func (a *App) SetAgentWorkingJudge(gen AgentWorkingJudgeFunc) {
 	a.agentSidebar.requestVerdict = gen
 }
 
-// judgeMessage is the text the judge is asked about when l is the newest
-// message, or "" when l never goes to the judge: none installed, a state
-// content already decides (decidedWorking), or nothing to read.
+// judgeMessage is the text the judge is asked about when l is the tracked
+// thread's newest message, or "" when l never goes to the judge
+// (judgeText) or no thread is tracked.
 func (a *App) judgeMessage(l agentLastMsg) string {
-	g := &a.agentSidebar
-	if g.requestVerdict == nil || !g.thread.active || l.ts == "" {
+	if !a.agentSidebar.thread.active {
+		return ""
+	}
+	return a.judgeText(a.trackedAgentSide(), l)
+}
+
+// judgeText is the text the judge is asked about when l is a thread's
+// newest message and side its agent, or "" when l never goes to the
+// judge: none installed, a state content already decides
+// (decidedWorking), or nothing to read.
+func (a *App) judgeText(side agentSide, l agentLastMsg) string {
+	if a.agentSidebar.requestVerdict == nil || l.ts == "" {
 		return ""
 	}
 	if l.decidedWorking() {
 		return ""
 	}
-	return a.flattenMrkdwn(l.text)
+	return a.flattenWith(side.userInfo, l.text)
 }
 
-// judgeEarlier is the messages before the newest one as the judge reads
-// them: flattened like judgeMessage, and marked with the author of each as
+// judgeEarlier is the messages before t's newest one as the judge reads
+// them: flattened like judgeText, and marked with the author of each as
 // the user cache knows it now. None go with a user's newest message:
 // whether it asks the agent for anything is a question about that message.
-func (a *App) judgeEarlier() []string {
-	if a.agentSidebar.lastMsg.author() == tablabel.AuthorUser {
+func (a *App) judgeEarlier(t *agentTrack, side agentSide) []string {
+	if t.lastMsg.author() == tablabel.AuthorUser {
 		return nil
 	}
 	var earlier []string
-	for _, m := range a.agentSidebar.earlierMsgs {
-		text := a.flattenMrkdwn(m.text)
+	for _, m := range t.earlierMsgs {
+		text := a.flattenWith(side.userInfo, m.text)
 		if text == "" {
 			continue
 		}
-		author := messageAuthor(a.agentAuthorIsHuman(m.authorID), m.text)
+		author := messageAuthor(side.authorIsHuman(m.authorID), m.text)
 		earlier = append(earlier, string(author)+": "+text)
 	}
 	return earlier
@@ -154,20 +164,71 @@ func (a *App) replyAwaitsVerdict(msg messages.MessageItem) bool {
 // the thread read before for an edit or a panel snapshot, which are not
 // news in themselves and must not publish an edge of their own.
 func (a *App) maybeJudgeAgentWorking(inFlight AgentState) {
-	g := &a.agentSidebar
-	t := g.thread
-	l := g.lastMsg
-	message := a.judgeMessage(l)
+	t := a.agentSidebar.thread
+	if !t.active {
+		return
+	}
+	a.judgeTrack(&a.agentSidebar.agentTrack, a.trackedAgentSide(), t.teamID, t.channelID, t.threadTS, inFlight)
+}
+
+// judgeTrack is maybeJudgeAgentWorking for any tracked thread: t, whose
+// agent is side, in thread threadTS of channelID in teamID.
+func (a *App) judgeTrack(t *agentTrack, side agentSide, teamID, channelID, threadTS string, inFlight AgentState) {
+	l := t.lastMsg
+	message := a.judgeText(side, l)
 	if message == "" {
 		return
 	}
 	key := workingJudgeKey(l)
-	if key == g.workingJudge.requestedKey || key == g.workingJudge.judgedKey {
+	if key == t.workingJudge.requestedKey || key == t.workingJudge.judgedKey {
 		return
 	}
-	g.workingJudge.requestedKey = key
-	g.workingJudge.inFlightState = inFlight
-	g.requestVerdict(t.teamID, t.channelID, t.threadTS, key, message, a.judgeEarlier(), l.author(), a.flattenMrkdwn(g.usersClaudeCodePost.text))
+	t.workingJudge.requestedKey = key
+	t.workingJudge.inFlightState = inFlight
+	a.requestVerdictOnce(t, verdictAsk{teamID, channelID, threadTS, key}, func() {
+		a.agentSidebar.requestVerdict(teamID, channelID, threadTS, key, message, a.judgeEarlier(t, side), l.author(), a.flattenWith(side.userInfo, t.usersClaudeCodePost.text))
+	})
+}
+
+// verdictAsk names one question to the judge: a thread and the key of
+// its newest message.
+type verdictAsk struct{ team, channel, thread, key string }
+
+// requestVerdictOnce sends ask for t unless another track of the same
+// thread has its answer, which t takes, or asked it and waits: the
+// tracked agent thread and a pinned thread can be one thread, and its
+// one verdict lands on both (reduceAgentWorkingVerdict). A request
+// that just failed is nobody's until one track asks it again.
+func (a *App) requestVerdictOnce(t *agentTrack, ask verdictAsk, send func()) {
+	p := &a.pinnedThreads
+	for _, o := range a.tracksOfThread(ask.team, ask.channel, ask.thread) {
+		j := o.workingJudge
+		switch {
+		case o == t:
+		case j.judgedKey == ask.key:
+			t.workingJudge.judgedKey, t.workingJudge.state = ask.key, j.state
+			return
+		case j.requestedKey == ask.key && p.failedAsk != ask:
+			return
+		}
+	}
+	if p.failedAsk == ask {
+		p.failedAsk = verdictAsk{}
+	}
+	send()
+}
+
+// tracksOfThread is every track of one thread: the tracked agent
+// thread's and a pinned thread's.
+func (a *App) tracksOfThread(teamID, channelID, threadTS string) []*agentTrack {
+	var out []*agentTrack
+	if g := &a.agentSidebar; g.thread.active && g.thread.teamID == teamID && g.thread.channelID == channelID && g.thread.threadTS == threadTS {
+		out = append(out, &g.agentTrack)
+	}
+	if e := a.pinnedEntryFor(teamID, channelID, threadTS); e != nil {
+		out = append(out, &e.track)
+	}
+	return out
 }
 
 // reduceAgentWorkingVerdict lands a working judgment on the derived state,
@@ -183,21 +244,15 @@ var reduceAgentWorkingVerdict reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, 
 	if !ok {
 		return nil, false
 	}
+	a.notePinnedVerdict(m) // pinnedthreads_events_fork.go
 	t := a.agentSidebar.thread
 	if !t.active || m.TeamID != t.teamID || m.ChannelID != t.channelID ||
 		m.ThreadTS != t.threadTS || m.Key != workingJudgeKey(a.agentSidebar.lastMsg) {
 		return nil, true
 	}
 	prev := a.agentSidebar.effectiveState()
-	j := &a.agentSidebar.workingJudge
-	switch {
-	case m.Failed && j.retriedKey != m.Key:
-		j.retriedKey, j.requestedKey = m.Key, ""
-		a.maybeJudgeAgentWorking(j.inFlightState)
-	case m.Failed:
-		*j = workingJudgeState{}
-	default:
-		j.judgedKey, j.state = m.Key, m.State
+	if a.agentSidebar.landVerdict(m) {
+		a.maybeJudgeAgentWorking(a.agentSidebar.workingJudge.inFlightState)
 	}
 	a.publishAgentThreadDerived(prev)
 	return nil, true

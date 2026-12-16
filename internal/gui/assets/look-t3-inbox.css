@@ -1,0 +1,114 @@
+/* The Inbox (inbox.css) and the agent's state on a thread (agents.css)
+   in the "t3" look (look-t3.css): the same markup, drawn with the look's
+   tokens. Every rule sits under [data-look="t3"], so the slk look keeps
+   inbox.css and agents.css alone.
+
+   The four groups read as four ranks. Waiting for you is a card with the
+   amber edge, its name amber beside an amber count and its text in the
+   full ink; Agents working is a plain group under a name in the full
+   ink; New in Slack's name is lighter and its text muted; Earlier today
+   is quiet, its name and its rows in the muted ink, one line of text
+   each. With nothing waiting, the Waiting card loses its amber.
+   Colour still never speaks alone: each reason is a word beside its
+   shape, waits amber and working blue. */
+
+[data-look="t3"] {
+  /* ---------- The Inbox's row in the list, while the Inbox shows ---------- */
+  .frame.covered .lrow[data-view="inbox"][data-shown] { background: var(--sb-open); border-color: var(--sb-open-edge); color: var(--ink-name); }
+
+  /* ---------- Groups ---------- */
+  .ibox .empty { margin: 6px 0 0; font: 400 14px/22px var(--label-face); color: var(--ink-muted); }
+  .ibox .igroup { margin-top: 20px; }
+  .ibox .igroup:first-of-type { margin-top: 2px; }
+  .ibox .ihead {
+    align-items: center; gap: 8px; padding: 0 0 4px; border-bottom: 0;
+    font: 600 13px/20px var(--label-face); color: var(--ink-name);
+  }
+  .ibox .ihead .n { font: 500 12px/1 var(--label-face); color: var(--ink-muted); }
+  .ibox .ihead .rule { font: 400 12px/18px var(--label-face); color: var(--ink-muted); }
+
+  /* Waiting for you: the card. */
+  .ibox .igroup[data-group="waiting"] {
+    padding: 12px 14px 6px; border: 1px solid var(--amber-edge); border-radius: 14px;
+    background: var(--card); box-shadow: var(--composer-shadow);
+  }
+  .ibox .igroup[data-group="waiting"] .ihead { padding-bottom: 2px; font-size: 14px; }
+  .ibox .igroup[data-group="waiting"] .ihead .iname { color: var(--amber); }
+  .ibox .igroup[data-group="waiting"] .ihead .n {
+    min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border: 1px solid var(--amber-edge); border-radius: 9px;
+    background: var(--amber-wash); font: 600 11px/16px var(--label-face); text-align: center; color: var(--amber-on-wash);
+  }
+  /* Nothing waits: the card stays, calm, and says so. */
+  .ibox .igroup[data-group="waiting"]:has(.ilone) { padding-bottom: 12px; border-color: var(--line); box-shadow: none; }
+  .ibox .igroup[data-group="waiting"]:has(.ilone) .ihead .iname { color: var(--ink-name); }
+  .ibox .ilone { display: flex; align-items: center; gap: 7px; margin: 6px 0 0; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
+  .ibox .ilone::before {
+    content: ""; flex: none; width: 9px; height: 5px; margin: -3px 1px 0 2px;
+    border: solid currentColor; border-width: 0 0 1.75px 1.75px; transform: rotate(-45deg);
+  }
+
+  /* New in Slack a step below Agents working; Earlier today quiet. */
+  .ibox .igroup[data-group="new"] .ihead { font-weight: 500; color: var(--ink); }
+  .ibox .igroup[data-group="earlier"] .ihead { font-weight: 500; color: var(--ink-muted); }
+
+  /* ---------- A row ---------- */
+  .irow { padding: 10px 0 11px; border-bottom: 0; }
+  .irow::before { inset: 2px -10px; border-radius: 10px; }
+  .irow.at::before { background: var(--sel); }
+  .frame.inbox-keys .irow.at::after { left: -10px; top: 9px; bottom: 9px; width: 2px; background: var(--ink-name); }
+
+  /* Where, and why at the right beside when, as T3 sets a thread's
+     state: the row's own note (the agent's task, "2 new", how long it
+     has worked) follows where. */
+  .irow .where { gap: 8px; font: 400 12.5px/20px var(--label-face); color: var(--ink-muted); }
+  .irow .where .conv { gap: 6px; font: 600 14px/20px var(--label-face); color: var(--ink-name); }
+  .irow .where .g svg.i { width: 14px; height: 14px; }
+  .irow .where .tag { order: 1; top: 0; padding: 0 5px; font: 600 10px/16px var(--label-face); letter-spacing: 0.04em; }
+  .irow .inote { order: 2; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-muted); }
+  .irow .why { order: 3; margin-left: auto; padding-left: 4px; gap: 5px; font: 600 12.5px/20px var(--label-face); }
+  .irow .why svg.i { width: 12px; height: 12px; }
+  .irow .why .at { font: 700 12.5px/1 var(--label-face); }
+  .irow .where .when { order: 4; margin-left: 0; min-width: 58px; text-align: right; font: 400 12px/20px var(--label-face); font-variant-numeric: tabular-nums; }
+  .irow .why[data-reason="new"] { color: var(--ink-name); }
+  .irow .why[data-reason="replied"], .irow .why[data-reason="done"] { font-weight: 500; color: var(--ink-muted); }
+
+  .irow .body { margin-top: 3px; padding-left: 20px; font: 400 13.5px/21px var(--body-face); color: var(--ink-muted); -webkit-line-clamp: 2; }
+  .irow .body .by { font: 500 13.5px/21px var(--label-face); color: var(--ink); }
+  .irow .body strong, .irow .body b { color: var(--ink-name); }
+  /* What waits reads in the full ink, what an agent says in the body's. */
+  .igroup[data-group="working"] .irow .body { color: var(--ink); }
+  .igroup[data-group="waiting"] .irow .body { font-size: 14px; color: var(--ink); }
+  .igroup[data-group="waiting"] .irow .body .by { font-size: 14px; font-weight: 600; color: var(--ink-name); }
+  /* Earlier today: one line, muted. */
+  .igroup[data-group="earlier"] .irow { padding: 6px 0 7px; }
+  .igroup[data-group="earlier"] .irow .where .conv { font-weight: 500; color: var(--ink); }
+  .igroup[data-group="earlier"] .irow .body { margin-top: 1px; -webkit-line-clamp: 1; font-size: 13px; }
+  .igroup[data-group="earlier"] .irow .body .by { font-size: 13px; color: var(--ink-muted); }
+
+  /* ---------- The agent's state: a word beside its shape ---------- */
+  .agent-state { gap: 5px; font: 600 12px/1 var(--label-face); }
+  .agent-state svg.i { width: 12px; height: 12px; }
+  .agent-state[data-state="finished"] { color: var(--ink-muted); font-weight: 500; }
+
+  /* The pill on the replies line: T3's quiet chip. */
+  .replies .agent-pill {
+    height: 22px; box-sizing: border-box; gap: 7px; padding: 0 9px 0 8px;
+    border: 1px solid var(--line); border-radius: 11px; background: var(--card);
+    font: 500 12px/20px var(--label-face); color: var(--ink);
+  }
+  .replies .agent-pill .agent-title { color: var(--ink-name); }
+
+  /* The strip over the open thread: T3's card, its edge in the state's
+     colour. */
+  .agent-strip { margin-top: 2px; }
+  .agent-box {
+    gap: 4px 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--card); box-shadow: var(--composer-shadow);
+    font: 400 13px/20px var(--label-face); color: var(--ink-muted);
+  }
+  .agent-box[data-state="waits"] { border-color: var(--amber-edge); }
+  .agent-box[data-state="working"] { border-color: color-mix(in srgb, var(--blue) 45%, transparent); }
+  .agent-box .agent-name { font-weight: 600; color: var(--ink-name); }
+  .agent-box .agent-title { font-weight: 500; color: var(--ink); }
+  .agent-box .agent-reply { height: 26px; }
+}

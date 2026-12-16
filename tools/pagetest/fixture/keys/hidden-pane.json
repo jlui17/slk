@@ -1,0 +1,51 @@
+{
+  "messageActing": [
+    "i",
+    "E",
+    "D",
+    "y",
+    "Y",
+    "C",
+    "c",
+    "v",
+    "o",
+    "O",
+    "Alt+O",
+    "d",
+    "U",
+    "r",
+    "R",
+    "L",
+    "z",
+    ".",
+    "/",
+    "n",
+    "N",
+    "Ctrl+X",
+    "I",
+    "b",
+    "F",
+    "K",
+    "x"
+  ],
+  "keeps": {
+    "activity": [
+      "y",
+      "o",
+      "O",
+      "Alt+O",
+      "U"
+    ],
+    "apphome": [
+      "o",
+      "O"
+    ],
+    "drafts": [
+      "i",
+      "d"
+    ],
+    "threads": [
+      "i"
+    ]
+  }
+}

@@ -330,6 +330,9 @@ var reduceAppShortcuts reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 // applyAppView opens the modal the waiting run asked for, matched by
 // its client token, or refreshes the open form when its app updates it.
 func (a *App) applyAppView(m AppViewMsg) tea.Cmd {
+	if cmd, ok := a.pageFormView(m); ok { // the page's form (threadpage_forms_fork.go)
+		return cmd
+	}
 	s := &a.appShortcuts
 	v, err := appshortcuts.ParseView(m.View)
 	if m.Updated {
@@ -349,6 +352,9 @@ func (a *App) applyAppView(m AppViewMsg) tea.Cmd {
 		return a.closeAppViewCmd(m.TeamID, v.ID, v.RootViewID)
 	}
 	if !s.model.Waiting() || m.ClientToken != s.token || m.TeamID != s.teamID {
+		if cmd, ok := a.pageFormAsked(m); ok { // a press or command from the page (threadpage_forms_fork.go)
+			return cmd
+		}
 		return a.unshownViewToast(m.TeamID, v.Title)
 	}
 	if err != nil {

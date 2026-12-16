@@ -1,0 +1,512 @@
+// The message's More menu (more.js) and the forward picker (forward.js):
+// the menu from the bar and from M, its rows and their keys, each key on
+// the selected message without the menu, "Copied" only once slk says it
+// copied, the forward picker and its question, and the question before a
+// link preview goes. slk's answers are the stub's. Run on lib.mjs's stub
+// and headless Chrome; every person and message is invented.
+//
+//   node tools/pagetest/more.mjs   (tools/page-test.sh runs every check)
+import { lookOf, stub, browser, check, done, sleep, esc } from './lib.mjs';
+
+// ---------- the stub slk ----------
+const SELF = 'U2';
+const state = {
+  team: 'T1', channel: 'C1', ts: '1.0', chan: 'release-desk',
+  msgs: [
+    { ts: '1.0', uid: 'U1', who: 'Nadia Brook', t: '9:41', ap: 'AM', body: '<p>The build is green again. Details are in #launches, and the fix was:</p><pre><code>retry_limit = 3</code></pre>', reacts: [['eyes', '👀', 3], ['tada', '🎉', 1]] },
+    { ts: '2.0', uid: SELF, who: 'Rafa Linde', t: '9:58', ap: 'AM', body: '<p>Notes from the run: example.com/run and example.org/log</p>', reacts: [] },
+    { ts: '3.0', uid: 'U3', who: 'Owen Pike', t: '10:12', ap: 'AM', body: '<p>Same issue as last week in #launches.</p>', reacts: [] },
+  ],
+  outcomes: [], // [id, state, reason]
+  more: null, // slk's last answer to message-more
+  forwardGen: 0, // 0: slk has fed no forward list
+};
+// What slk's message-more answers for each message, as the Go side
+// builds it.
+const MORE = {
+  '1.0': {
+    pieces: [{ code: true, label: 'Code block 1', text: 'retry_limit = 3', detail: '1 line' }, { code: false, label: 'URL', text: 'https://acme.slack.com/archives/C2/p100' }],
+    digest: 'aa11', own: false,
+    links: [{ url: 'https://acme.slack.com/archives/C2/p100', where: '#launches' }],
+    reacted: [{ emoji: 'eyes', count: 3, names: ['Owen Pike', 'Ines Kato'] }, { emoji: 'tada', count: 1, names: ['Rafa Linde'] }],
+    previews: [],
+  },
+  '2.0': {
+    pieces: [{ code: false, label: 'URL', text: 'https://example.com/run' }],
+    digest: 'bb22', own: true, links: [], reacted: [],
+    previews: [{ id: 1, url: 'https://example.com/run', label: 'Run 418 summary' }, { id: 2, url: 'https://example.org/log', label: 'https://example.org/log' }],
+  },
+  '3.0': {
+    pieces: [], digest: '', own: false, reacted: [], previews: [],
+    links: [{ url: 'https://acme.slack.com/archives/C2/p200', where: '#launches' }],
+  },
+};
+const HASH = '<span class="g" aria-hidden="true">#</span>';
+const DM = '<span class="g" role="img" aria-label="active"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.5" class="fill"/></svg></span>';
+// The conversations F offers: [id, glyph, name, the name its question uses].
+const DESTS = [['C2', HASH, 'launches', '#launches'], ['C4', HASH, 'field-ops', '#field-ops'], ['D2', DM, 'Lauren Okafor', 'Lauren Okafor']];
+const underline = (name, q) => {
+  const i = name.toLowerCase().indexOf(q.toLowerCase());
+  if (!q || i < 0) return esc(name);
+  return esc(name.slice(0, i)) + '<u>' + esc(name.slice(i, i + q.length)) + '</u>' + esc(name.slice(i + q.length));
+};
+
+const versions = {};
+const gets = {};
+const posts = []; // { type: content type, body }
+const forwardGets = [];
+// How slk settles the next write: 'ok' (done), 'fail' (failed with a
+// reason). A copy waits for release() when hold is set.
+let mode = 'ok';
+let hold = false;
+let release = () => {};
+
+function msgHTML(m, cont) {
+  const cls = ['msg', cont && 'cont', m.uid === SELF && 'own'].filter(Boolean).join(' ');
+  const reacts = m.reacts.length ? `<div class="reacts">${m.reacts.map(([n, g, c]) => `<button type="button" class="react" data-emoji="${esc(n)}" title=":${esc(n)}:" aria-pressed="false"><span class="emoji">${g}</span>${c}</button>`).join('')}</div>` : '';
+  return `<article class="${cls}" id="m-${esc(m.ts)}"><time class="time" title="Today at ${m.t} ${m.ap}">${m.t}${cont ? '' : `<span class="ampm">${m.ap}</span>`}</time><div class="main">${cont ? '' : `<div class="who"><span class="name">${esc(m.who)}</span></div>`}<div class="body">${m.body}</div>${reacts}</div></article>`;
+}
+function moreHTML() {
+  const a = state.more;
+  if (!a) return '';
+  const m = MORE[a.ts];
+  return `<div data-id="${esc(a.id)}" data-message="${esc(a.ts)}" data-pieces="${esc(m.digest)}" data-tab="true" data-pane="true" data-own="${m.own}">`
+    + '<ul class="pieces">' + m.pieces.map((p) => `<li data-kind="${p.code ? 'code' : 'link'}" data-text="${esc(p.text)}" data-detail="${esc(p.detail || '')}">${esc(p.label)}</li>`).join('')
+    + '</ul><ul class="links">' + m.links.map((l) => `<li data-url="${esc(l.url)}">${esc(l.where)}</li>`).join('')
+    + '</ul><ul class="reacted">' + m.reacted.map((r) => `<li data-emoji="${esc(r.emoji)}" data-count="${r.count}">${r.names.map((n) => `<i>${esc(n)}</i>`).join('')}</li>`).join('')
+    + '</ul><ul class="previews">' + m.previews.map((p) => `<li data-preview="${p.id}" data-url="${esc(p.url)}">${esc(p.label)}</li>`).join('')
+    + '</ul></div>';
+}
+const parts = {
+  head: () => `<div class="head-in" data-title="Thread in #${esc(state.chan)}"><span class="where">#${esc(state.chan)}</span><span class="chan">Thread from ${esc(state.msgs[0].who)}</span><span class="count">${state.msgs.length - 1} replies</span></div>`,
+  thread: () => `<div class="msgs" data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}"><div class="day" id="d-1.0">Today</div>` + state.msgs.map((m) => msgHTML(m, false)).join('') + '</div>',
+  box: () => `<div data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}" data-draft="" data-blocked="" data-also="Also send to #${esc(state.chan)}"></div>`,
+  outcomes: () => '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>',
+  more: moreHTML,
+  forward: () => (state.forwardGen ? `<i data-team="T1" data-gen="${state.forwardGen}"></i>` : ''),
+};
+function push(...names) {
+  slk.push(...names);
+}
+const served = ['head', 'thread', 'box', 'outcomes'];
+
+const REASON = {
+  copy: 'slk could not write to the clipboard (no clipboard tool found).',
+  forward: 'Slack did not forward it (restricted_action).',
+  'remove-preview': 'Slack did not remove the preview (cant_update_message).',
+  'open-link-in': 'herdr did not open the tab.',
+};
+function settle(id, type) {
+  const o = state.outcomes.find((x) => x[0] === id);
+  if (mode === 'fail') {
+    o[1] = 'failed';
+    o[2] = REASON[type];
+  } else o[1] = 'done';
+  push('outcomes');
+}
+function slkTakes(b) {
+  if (b.type === 'message-more') {
+    state.more = { id: b.id, ts: b.message };
+    state.outcomes.push([b.id, 'done']);
+    push('more', 'outcomes');
+    return;
+  }
+  if (b.type === 'forward-list') {
+    state.forwardGen++;
+    state.outcomes.push([b.id, 'done']);
+    push('forward', 'outcomes');
+    return;
+  }
+  if (!['copy', 'open-link-in', 'forward', 'remove-preview'].includes(b.type)) return;
+  state.outcomes.push([b.id, 'pending']);
+  push('outcomes');
+  if (b.type === 'copy' && hold) {
+    release = () => settle(b.id, b.type);
+    return;
+  }
+  setTimeout(() => settle(b.id, b.type), 150);
+}
+
+const slk = await stub({
+  part: (n) => parts[n]?.(),
+  versions, parts: served, gets,
+  other: (name, req, res) => {
+    const u = new URL(name, 'http://x/');
+    if (req.method !== 'GET' || u.pathname !== '/forward') return false;
+    const q = u.searchParams.get('q') || '';
+    forwardGets.push(q);
+    if (!state.forwardGen) {
+      res.statusCode = 404;
+      res.end('404 page not found');
+      return true;
+    }
+    const rows = DESTS.filter(([, , n]) => n.toLowerCase().includes(q.toLowerCase()))
+      .map(([id, g, n, shownAs]) => ({ id, group: 'rest', unread: false, html: `${g}<span class="nm">${underline(n, q)}</span>`, name: shownAs }));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ rows }));
+    return true;
+  },
+  action: (b, res, req) => {
+    posts.push({ type: req.headers['content-type'], body: b });
+    res.statusCode = 202;
+    res.end();
+    setTimeout(() => slkTakes(b), 20);
+  },
+});
+
+// ---------- the page ----------
+const tab = await browser({ width: 760, height: 900 });
+const { cdp, js, shot, size } = tab;
+const key = tab.key;
+const click = (sel) => tab.click(sel);
+const wait = (ms = 300) => sleep(ms);
+const q = (ts) => `#m-${ts.replace('.', '\\\\.')}`;
+const pick = async (ts) => {
+  await click(`${q(ts).replace(/\\\\/g, '\\')} .body p`);
+  await wait();
+};
+// altO presses Alt+O, as a Mac keyboard sends it.
+const altO = async () => {
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ø', code: 'KeyO', windowsVirtualKeyCode: 79, text: 'ø', modifiers: 1 });
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ø', code: 'KeyO', windowsVirtualKeyCode: 79, modifiers: 1 });
+};
+const menu = () => js(`(() => { const p = document.getElementById('more-menu');
+  return { open: !p.hidden, none: p.querySelector('.none')?.textContent || '', back: p.querySelector('.more-back')?.textContent || '',
+    rows: [...p.querySelectorAll('.more-row')].map((b) => [b.querySelector('.lab').textContent, b.querySelector('kbd')?.textContent || '', b.classList.contains('apart') ? 'apart' : '', b.querySelector('.sub')?.textContent || '']),
+    at: p.querySelector('.more-row.at .lab')?.textContent || '',
+    apart: p.querySelector('.more-apart')?.textContent || '',
+    order: [...p.children].map((e) => e.className.split(' ')[0]),
+    reacted: [...p.querySelectorAll('.more-reacted')].map((r) => r.querySelector('.emoji').textContent + ' ' + r.querySelector('.who-reacted').textContent) }; })()`);
+const noteOf = (ts) => js(`document.querySelector('${q(ts)} .note')?.textContent || ''`);
+const bar = (ts) => js(`[...document.querySelectorAll('${q(ts)} > .acts button')].map((b) => b.dataset.action)`);
+const fwd = () => js(`(() => { const s = document.querySelector('.forward-shade'); const a = s.querySelector('.forward-ask');
+  return { open: !s.hidden, what: s.querySelector('.forward-what').textContent, of: s.querySelector('.target-of').textContent, focused: document.activeElement === s.querySelector('input'),
+    rows: [...s.querySelectorAll('.jump-row')].map((b) => b.textContent), at: s.querySelector('.jump-row.at')?.textContent || '',
+    asking: !!a, ask: a?.querySelector('.txt').textContent || '', yesFocused: !!a && document.activeElement === a.querySelector('.yes') }; })()`);
+const asking = () => js(`(() => { const a = document.querySelector('.notice.ask-preview'); return a ? { under: a.closest('.msg')?.id, text: a.querySelector('.txt').textContent } : null; })()`);
+const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
+const sent = (type) => posts.filter((p) => p.body.type === type);
+const last = (type) => sent(type).at(-1)?.body;
+const target = (b, ts) => b && b.team === 'T1' && b.channel === 'C1' && b.thread === '1.0' && b.message === ts;
+
+await size(760, 900);
+await cdp('Page.navigate', { url: slk.url });
+await sleep(1000);
+
+// ---------- the bar ----------
+await pick('1.0');
+const b1 = await bar('1.0');
+check('the selected message\'s bar holds Copy link and More', b1.includes('copy') && b1.includes('more'), b1);
+check('nothing asks slk before the menu opens', posts.length === 0, posts);
+
+// ---------- the menu: from the bar ----------
+await click(`#m-1\\.0 > .acts button[data-action="more"]`);
+await wait(400);
+let m = await menu();
+check('More on the bar asks slk what the menu offers, naming the message', sent('message-more').length === 1 && target(last('message-more'), '1.0'), posts);
+check('the menu lists every row of the message with its key (a thread\'s first message has no Mark unread, as in slk)', JSON.stringify(m.rows.map((r) => r[0] + ' ' + r[1])) === JSON.stringify([
+  'Copy text y', 'Copy link Y', 'Copy a code block or URL… c', 'Open #launches in a new herdr tab O', 'Open #launches in a herdr pane to the right Alt+O',
+  'Who reacted L', 'Message shortcuts… .', 'Forward… F']), m.rows);
+const cover = await js(`(() => { const p = document.getElementById('more-menu').getBoundingClientRect().top; const el = document.getElementById('m-1.0'); return { menu: Math.round(p), bar: Math.round(el.querySelector(':scope > .acts').getBoundingClientRect().bottom), name: Math.round(el.querySelector('.who').getBoundingClientRect().bottom) }; })()`);
+check('the menu opens under the bar and the author\'s name, covering neither', cover.menu >= cover.bar && cover.menu >= cover.name, cover);
+check('the herdr rows say what opens: a second slk', m.rows[3][3] === 'Starts a second slk there', m.rows[3]);
+const caps = await js(`[...document.querySelectorAll('#more-menu kbd')].map((k) => [k.textContent, getComputedStyle(k).fontFamily.startsWith('Menlo') ? 'menlo' : 'label'])`);
+// The slk look sets caps in Menlo, but O in the label face, where it
+// reads as no zero; the t3 look sets every cap in the system face, as
+// T3 does, where O and 0 differ already.
+if ((await lookOf(tab)).look === 'slk') check('a cap with the letter O is in the label face, so it reads as no zero; the rest in Menlo', caps.every(([k, f]) => (k.includes('O') ? f === 'label' : f === 'menlo')) && caps.some(([k]) => k === 'O'), caps);
+else check('every cap is in the system face', caps.length > 0 && caps.every(([, f]) => f === 'label'), caps);
+check('Forward sits apart, under "Cannot be undone", last', m.apart === 'Cannot be undone' && m.rows.at(-1)[2] === 'apart' && m.rows.slice(0, -1).every((r) => !r[2]) && m.order.indexOf('more-apart') === m.order.length - 2, m);
+check('the keyboard starts on Copy text, never on a row that cannot be undone', m.at === 'Copy text', m.at);
+check('the key line: Move, Choose, Close', JSON.stringify(await keyline()) === JSON.stringify(['↑↓ Move', '↵ Choose', 'Esc Close']), await keyline());
+const geo = await js(`(() => { const p = document.getElementById('more-menu').getBoundingClientRect(); const m = document.getElementById('m-1.0').getBoundingClientRect(); return { top: Math.round(p.top - m.top), right: Math.round(m.right - p.right) }; })()`);
+check('it opens at the message\'s right edge', geo.right === 0, geo);
+await shot('760-more-menu.png');
+await key('Escape');
+await wait();
+check('Esc closes it and sends nothing more', !(await menu()).open && posts.length === 1, posts);
+
+// ---------- the menu: M ----------
+await key('M');
+await wait(400);
+check('M opens it on the selected message', (await menu()).open && sent('message-more').length === 2, await menu());
+await key('j');
+await key('ArrowDown');
+check('j and ↓ move down a row', (await menu()).at === 'Copy a code block or URL…', await menu());
+await key('k');
+check('k moves up', (await menu()).at === 'Copy link', await menu());
+await key('M');
+await wait();
+check('M again closes it', !(await menu()).open, await menu());
+
+// ---------- copy ----------
+// y: the text, said only once slk has written it.
+hold = true;
+await key('y');
+await wait(300);
+let p = last('copy');
+check('y has slk copy the message\'s text, naming the message', p?.what === 'text' && target(p, '1.0'), p);
+check('... while slk has not written it, the page does not say Copied', !(await noteOf('1.0')).includes('Copied'), await noteOf('1.0'));
+release();
+hold = false;
+await wait(300);
+check('... once slk says it wrote it: "Copied the text"', (await noteOf('1.0')) === 'Copied the text', await noteOf('1.0'));
+mode = 'fail';
+await key('y');
+await wait(500);
+check('a copy slk could not make shows its reason, never Copied', (await noteOf('1.0')) === REASON.copy, await noteOf('1.0'));
+mode = 'ok';
+// Y and C: the link, from the menu's key and without it.
+await key('M');
+await wait(400);
+await key('Y');
+await wait(50);
+check('Y in the menu closes it and says it asks Slack for the link', !(await menu()).open && (await noteOf('1.0')) === 'Getting the link from Slack…', await noteOf('1.0'));
+await wait(400);
+p = last('copy');
+check('... has slk copy the link to the message, and says so once done', p?.what === 'link' && target(p, '1.0') && (await noteOf('1.0')) === 'Copied the link to this message', { p, note: await noteOf('1.0') });
+const links = sent('copy').filter((x) => x.body.what === 'link').length;
+await key('C');
+await wait(400);
+check('C copies the link without the menu, as in slk', sent('copy').filter((x) => x.body.what === 'link').length === links + 1, sent('copy'));
+await click(`#m-1\\.0 > .acts button[data-action="copy"]`);
+await wait(400);
+check('Copy link on the bar does the same', sent('copy').filter((x) => x.body.what === 'link').length === links + 2, sent('copy'));
+// c: several pieces are listed; one is copied at once.
+await key('c');
+await wait(400);
+m = await menu();
+check('c on a message with a code block and a URL lists both, numbered', m.open && m.back === 'Copy from this message' && JSON.stringify(m.rows.map((r) => r[0] + ' ' + r[1])) === JSON.stringify(['Code block 1 · 1 line 1', 'URL 2']), m);
+await key('1');
+await wait(400);
+p = last('copy');
+check('... 1 copies the code block, naming the list it chose from', p?.what === 'piece' && p.piece === 0 && p.pieces === 'aa11' && target(p, '1.0') && (await noteOf('1.0')) === 'Copied the code block', { p, note: await noteOf('1.0') });
+await pick('2.0');
+await key('c');
+await wait(400);
+p = last('copy');
+check('c on a message with one URL copies it at once', p?.what === 'piece' && p.piece === 0 && p.pieces === 'bb22' && target(p, '2.0') && !(await menu()).open && (await noteOf('2.0')) === 'Copied the URL', { p, note: await noteOf('2.0') });
+
+// ---------- open in herdr ----------
+await pick('3.0');
+await key('O');
+await wait(400);
+p = last('open-link-in');
+check('O opens the message\'s one Slack link in a new herdr tab', p?.in === 'tab' && p.url === 'https://acme.slack.com/archives/C2/p200' && target(p, '3.0'), p);
+check('... and says where', (await noteOf('3.0')) === 'Opened #launches in a new herdr tab', await noteOf('3.0'));
+await altO();
+await wait(400);
+p = last('open-link-in');
+check('Alt+O opens it in a herdr pane to the right', p?.in === 'pane' && target(p, '3.0') && (await noteOf('3.0')) === 'Opened #launches in a new herdr pane to the right', { p, note: await noteOf('3.0') });
+await pick('2.0');
+const opens = sent('open-link-in').length;
+await key('O');
+await wait(400);
+check('O on a message with no Slack link opens nothing and says why', sent('open-link-in').length === opens && (await noteOf('2.0')) === 'No link in this message opens in slk.', await noteOf('2.0'));
+
+// ---------- who reacted ----------
+await pick('1.0');
+await key('L');
+await wait(400);
+m = await menu();
+check('L lists who reacted with each emoji, the emoji as the message draws it', m.open && m.back === 'Who reacted' && JSON.stringify(m.reacted) === JSON.stringify(['👀 Owen Pike, Ines Kato, and 1 more', '🎉 Rafa Linde']), m);
+check('... and its key line offers nothing to choose: the arrows scroll', JSON.stringify(await keyline()) === JSON.stringify(['↑↓ Scroll', 'Esc Back']), await keyline());
+await shot('760-more-reacted.png');
+// A list taller than the menu: ↓ and j scroll it, ↑ and k back.
+{
+  const short = MORE['1.0'].reacted;
+  MORE['1.0'].reacted = Array.from({ length: 30 }, (_, i) => ({ emoji: ['eyes', 'tada', 'white_check_mark'][i % 3], count: 3, names: ['Owen Pike', 'Ines Kato', 'Rafa Linde'] }));
+  await key('Escape');
+  await key('Escape');
+  await wait();
+  await key('L');
+  await wait(400);
+  const top = () => js("document.getElementById('more-menu').scrollTop");
+  const tall = await js("(() => { const m = document.getElementById('more-menu'); return m.scrollHeight > m.clientHeight; })()");
+  const steps = [];
+  for (const k of ['ArrowDown', 'ArrowDown', 'j', 'k']) {
+    await key(k);
+    await wait(30);
+    steps.push(await top());
+  }
+  check('... and a long one scrolls by ↓ and j, back by k', tall && (await menu()).open && steps[0] > 0 && steps[1] > steps[0] && steps[2] > steps[1] && steps[3] < steps[2], { tall, steps });
+  // An emoji the message does not draw shows by its name, which is long:
+  // the names start after it, never under it.
+  const overlap = await js(`[...document.querySelectorAll('#more-menu .more-reacted')].map((r) => { const g = document.createRange(); g.selectNodeContents(r.querySelector('.emoji')); const e = Math.max(...[...g.getClientRects()].map((x) => x.right)); return [r.querySelector('.emoji').textContent, Math.round(e - r.querySelector('.who-reacted').getBoundingClientRect().left), Math.round(e - r.getBoundingClientRect().right)]; }).filter(([, o, out]) => o > 0 || out > 0)`);
+  check('... and an emoji shown by its name, :white_check_mark:, sits beside the names, not over them', !overlap.length, overlap);
+  await shot('760-more-reacted-long.png');
+  MORE['1.0'].reacted = short;
+}
+await key('Escape');
+await wait();
+check('Esc in a list goes back to the menu', (await menu()).open && (await menu()).at === 'Copy text', await menu());
+await key('Escape');
+await wait();
+
+// ---------- forward ----------
+const writes = posts.length;
+await key('F');
+await wait(500);
+let f = await fwd();
+check('F opens the forward picker, its field focused, naming the message it forwards', f.open && f.focused && f.what === 'Forward this message' && f.of.startsWith('Nadia Brook: “The build is green again.'), f);
+check('... asks slk for its finder\'s list and shows what it offers', last('forward-list') && target(last('forward-list'), '1.0') && JSON.stringify(f.rows) === '["#launches","#field-ops","Lauren Okafor"]', f);
+await tab.type('launch');
+await wait(400);
+f = await fwd();
+check('typing searches slk\'s list, never Slack', forwardGets.at(-1) === 'launch' && JSON.stringify(f.rows) === '["#launches"]', { forwardGets, f });
+await key('Enter');
+await wait();
+f = await fwd();
+check('Enter asks first, naming the destination, with Forward focused', f.asking && f.ask === 'Forward to #launches? It posts there at once and cannot be undone.' && f.yesFocused, f);
+check('... and nothing is forwarded yet', !sent('forward').length, sent('forward'));
+await shot('760-forward-ask.png');
+await key('Escape');
+await wait();
+f = await fwd();
+check('Esc goes back to the list, nothing forwarded', f.open && !f.asking && f.focused && !sent('forward').length, f);
+await key('Enter');
+await wait();
+await key('Enter');
+await wait(50);
+check('Enter on the question forwards, and the picker closes', !(await fwd()).open && (await noteOf('1.0')) === 'Forwarding to #launches…', await noteOf('1.0'));
+await wait(400);
+p = last('forward');
+check('... slk forwards the message to the one chosen', p?.to === 'C2' && target(p, '1.0') && sent('forward').length === 1, p);
+check('... and says so once Slack took it', (await noteOf('1.0')) === 'Forwarded to #launches', await noteOf('1.0'));
+mode = 'fail';
+await key('F');
+await wait(500);
+await key('ArrowDown');
+await key('Enter');
+await wait();
+check('the question names the row the keyboard is on', (await fwd()).ask.startsWith('Forward to #field-ops?'), await fwd());
+await key('Enter');
+await wait(500);
+check('a forward Slack refused shows its reason', (await noteOf('1.0')) === REASON.forward && last('forward').to === 'C4', await noteOf('1.0'));
+mode = 'ok';
+
+// The message leaves the page while the picker asks: the picker ends,
+// as every layer whose message is no longer the target (target.js), and
+// forwards nothing; once the message is back, F forwards it again.
+await key('F');
+await wait(500);
+await key('Enter');
+await wait();
+const asked = (await fwd()).asking;
+const kept = state.msgs;
+state.msgs = state.msgs.filter((m) => m.ts !== '1.0');
+push('thread');
+await wait(300);
+const forwards = sent('forward').length;
+await key('Enter');
+await key('Enter');
+await wait(300);
+f = await fwd();
+check('when its message leaves, the picker ends and Enter forwards nothing', asked && !f.open && !f.asking && sent('forward').length === forwards, { asked, f, sent: sent('forward').length - forwards });
+// slk took his place away: the keys hold until he says go on.
+check('... and the keys hold, as slk moved them', await js('slk.holding()'), await keyline());
+await tab.endHold();
+state.msgs = kept;
+push('thread');
+await wait(300);
+await pick('1.0'); // the selection went with the message
+await key('F');
+await wait(500);
+await key('Enter');
+await wait();
+check('... and once it is back, F and Enter ask again', (await fwd()).asking, await fwd());
+await key('Escape');
+await key('Escape');
+await wait();
+check('every write went as JSON', posts.slice(writes).every((x) => x.type === 'application/json'), posts.slice(writes).map((x) => x.type));
+
+// ---------- remove a link preview ----------
+await key('x');
+await wait(400);
+check('x on someone else\'s message removes nothing and says why', (await noteOf('1.0')) === 'You can only remove previews from your own messages.' && !sent('remove-preview').length, await noteOf('1.0'));
+await pick('2.0');
+await key('M');
+await wait(400);
+m = await menu();
+check('a reply\'s menu offers Mark unread, through its own action', m.rows.some((r) => r[0] === 'Mark unread' && r[1] === 'U'), m.rows);
+check('on your own message with previews the menu offers removing one, apart and last', JSON.stringify(m.rows.slice(-2).map((r) => r[0] + ' ' + r[1] + ' ' + r[2])) === JSON.stringify(['Forward… F apart', 'Remove a link preview… x apart']), m.rows);
+await key('x');
+await wait(300);
+m = await menu();
+check('x lists the previews, numbered', m.back === 'Remove which preview?' && JSON.stringify(m.rows.map((r) => r[0] + ' ' + r[1] + ' ' + r[3])) === JSON.stringify(['Run 418 summary 1 https://example.com/run', 'https://example.org/log 2 ']), m.rows);
+await key('1');
+await wait(300);
+let a = await asking();
+check('choosing one asks under the message, naming it', !(await menu()).open && a?.under === 'm-2.0' && a.text === 'Remove the preview of “Run 418 summary”? It goes for everyone and cannot be brought back.', a);
+check('... with Remove focused and its key line', (await js(`document.activeElement?.classList.contains('yes')`)) && JSON.stringify(await keyline()) === JSON.stringify(['↵ Remove', 'Esc Keep']), await keyline());
+await shot('760-preview-ask.png');
+await key('Escape');
+await wait();
+check('Esc keeps it: the question goes and nothing is sent', !(await asking()) && !sent('remove-preview').length, await asking());
+await key('x');
+await wait(400);
+await key('2');
+await wait(300);
+await key('Enter');
+await wait(50);
+check('Enter removes it and says so while Slack answers', (await noteOf('2.0')) === 'Removing the preview…', await noteOf('2.0'));
+await wait(400);
+p = last('remove-preview');
+check('... slk removes the one chosen, by its id and URL', p?.preview === 2 && p.url === 'https://example.org/log' && target(p, '2.0') && sent('remove-preview').length === 1, p);
+check('... and says when it is done', (await noteOf('2.0')) === 'Preview removed. It goes once Slack sends the message again.', await noteOf('2.0'));
+
+// ---------- All keys ----------
+await key('?');
+await wait(300);
+const sheet = await js(`[...document.querySelectorAll('.allkeys')].map((e) => e.textContent).join(' ')`);
+check('All keys lists the message\'s keys', ['More', 'Copy text', 'Copy link', 'Copy a code block or URL', 'Open a link in a new herdr tab', 'Open a link in a herdr pane to the right', 'Who reacted', 'Forward', 'Remove a link preview'].every((l) => sheet.includes(l)), sheet);
+await key('Escape');
+await wait();
+
+// ---------- a message's files, in the menu ----------
+// The files' actions (files.js, viewer.js) have no button on the bar:
+// the menu lists them, with their keys, as it lists Mark unread.
+state.msgs[2].body += '<figure><div class="shot"><img src="img/F1-360" width="360" height="240" alt="pier-map.png" data-full="F1-orig" data-file="file-F1"></div></figure>'
+  + '<div class="file"><span class="fname"><a class="dl" href="file/file-F2" download="pier-notes.csv">pier-notes.csv</a></span></div>';
+push('thread');
+await wait();
+await pick('3.0');
+await key('M');
+await wait(400);
+m = await menu();
+check('on a message with files the menu lists View image and Download with their keys', ['View image v', 'Download d'].every((r) => m.rows.some((x) => x[0] + ' ' + x[1] === r)), m.rows);
+await key('v');
+await wait(300);
+check('... and v there opens the viewer, closing the menu', !(await menu()).open && (await js(`!document.querySelector('.viewer').hidden`)), await menu());
+await key('Escape');
+await wait();
+
+// ---------- 1440 ----------
+await size(1440, 900);
+await pick('1.0');
+await key('M');
+await wait(400);
+await shot('1440-more-menu.png');
+await key('L');
+await wait(300);
+await shot('1440-more-reacted.png');
+await key('Escape');
+await key('Escape');
+await key('F');
+await wait(500);
+await key('Enter');
+await wait();
+await shot('1440-forward-ask.png');
+await key('Escape');
+await key('Escape');
+await wait();
+await pick('2.0');
+await key('x');
+await wait(400);
+await key('1');
+await wait(300);
+await shot('1440-preview-ask.png');
+await key('Escape');
+
+check('no script errors', tab.scriptErrors().length === 0, tab.scriptErrors());
+done();

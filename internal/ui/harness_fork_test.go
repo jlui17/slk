@@ -77,8 +77,30 @@ func newHarnessApp(t *testing.T, opts ...harnessOption) *App {
 
 // drainCmds executes cmd and every command nested inside tea.Batch /
 // tea.Sequence trees, returning the collected leaf messages: upstream's
-// drainBatch with nil messages dropped.
+// drainBatch with nil messages dropped, and an answer to a page's action
+// or the terminal's key as slk's reducers see it (pageCausedInner,
+// terminalCausedInner). drainCaused keeps the cause, for a test of the
+// toasts or the author it decides.
 func drainCmds(cmd tea.Cmd) []tea.Msg {
+	var out []tea.Msg
+	for _, msg := range drainCaused(cmd) {
+		out = append(out, terminalCausedInner(pageCausedInner(msg)))
+	}
+	return out
+}
+
+// keyAnswers is msgs, what pressKey returns, as slk's reducers see them:
+// while a page reads, a key's answers come back held as the key's
+// (terminalCausedMsg).
+func keyAnswers(msgs []tea.Msg) []tea.Msg {
+	out := make([]tea.Msg, len(msgs))
+	for i, m := range msgs {
+		out[i] = terminalCausedInner(m)
+	}
+	return out
+}
+
+func drainCaused(cmd tea.Cmd) []tea.Msg {
 	var out []tea.Msg
 	for _, msg := range drainBatch(cmd) {
 		if msg != nil {

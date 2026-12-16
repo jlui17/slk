@@ -1,0 +1,63 @@
+/* Jump (jump.js): a panel 520px wide at most, 64px from the top, over a
+   shade. A field, then the rows slk found: 38px each, with the list's
+   shapes, dot and amber count. The keyboard's row has the selection's
+   fill and the 3px bar. */
+.jump-shade, .marks-shade { position: fixed; inset: 0; z-index: 20; background: rgba(22, 17, 14, 0.6); }
+.jump-shade[hidden], .marks-shade[hidden] { display: none; }
+.jump-panel {
+  position: absolute; top: 64px; left: 50%; transform: translateX(-50%);
+  width: min(520px, calc(100% - 32px)); max-height: calc(100% - 96px);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  font-family: var(--label-face);
+}
+.jump-panel .field { flex: none; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--ink-muted); }
+.jump-panel .field input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: none;
+  font: 400 17px/24px var(--label-face); color: var(--ink-name); caret-color: var(--amber);
+}
+.jump-panel .field input::placeholder { color: var(--ink-muted); opacity: 1; }
+.jump-rows { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0 8px; }
+.jump-rows .lab { padding: 10px 16px 2px; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
+.jump-rows .rule { height: 1px; margin: 8px 16px 0; background: var(--line); }
+.jump-rows .none { margin: 0; padding: 14px 16px; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
+.jump-row {
+  position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 16px; text-align: left;
+  font: 500 15px/20px var(--label-face); color: var(--ink-name);
+}
+.jump-row.unread { font-weight: 600; }
+.jump-row.other, .jump-row.other .g { color: var(--ink-muted); }
+.jump-row .g { flex: none; width: 16px; display: inline-flex; justify-content: center; color: var(--ink-muted); font-weight: 400; }
+.jump-row .g svg.i .fill { fill: currentColor; stroke: none; }
+.jump-row .grp {
+  display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px;
+  border: 1px solid currentColor; border-radius: 4px; font: 500 10px/1 var(--label-face);
+}
+.jump-row .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump-row .nm u { text-decoration: underline 1.5px var(--ink-muted); text-underline-offset: 3px; }
+.jump-row .sec { flex: none; font-weight: 400; font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
+.jump-row .why { margin-left: auto; flex: none; font-weight: 400; font-size: 13px; color: var(--ink-muted); }
+.jump-row .pill {
+  flex: none; min-width: 22px; height: 20px; padding: 0 6px; margin-left: auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--amber); border-radius: 10px; background: var(--amber-wash);
+  font: 600 11.5px/1 var(--label-face); color: var(--amber); font-variant-numeric: tabular-nums;
+}
+.jump-row .pill.quiet { border-color: var(--line-strong); background: none; color: var(--ink-muted); }
+.jump-row .dot { flex: none; width: 7px; height: 7px; margin: 0 6px 0 auto; border-radius: 50%; background: var(--ink-name); }
+.jump-row .end { flex: none; margin-left: auto; display: inline-flex; color: var(--ink-muted); }
+.jump-row:hover { background: var(--hover); }
+.jump-row.at { background: var(--sel); }
+.jump-row.at::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ink-name); }
+.jump-row.at .g, .jump-row.at .sec { color: var(--ink); }
+.jump-note { margin: 0; padding: 0 16px 10px; }
+
+/* "Jump to…" at the top of the channel list: a quiet outlined button
+   with its key. */
+.jump-to {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: calc(100% - 20px); margin: 0 10px 8px; height: 32px; padding: 0 6px 0 10px;
+  border: 1px solid var(--line); border-radius: 8px;
+  font: 400 13.5px/1 var(--label-face); color: var(--ink-muted);
+}
+.jump-to:hover { border-color: var(--line-strong); color: var(--ink); }

@@ -1,0 +1,221 @@
+package ui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gammons/slk/internal/claudesession"
+	"github.com/gammons/slk/internal/gui"
+	"github.com/gammons/slk/internal/pinned"
+)
+
+// replayed is a transcript of thread k with the first n events of the
+// scenario name (all with n < 0), from fixNow on.
+func replayed(t *testing.T, name string, k pinned.Key, n int) *claudesession.Transcript {
+	t.Helper()
+	tr := claudesession.NewTranscript(sessionKey(k), "/work/project", "/follow-slack-thread "+followLinkOf(k), fixAgo(25*time.Minute))
+	evs := hostEvents(t, name, k)
+	if n >= 0 {
+		evs = evs[:n]
+	}
+	for _, e := range evs {
+		tr.Apply(e, fixAgo(time.Minute))
+	}
+	return tr
+}
+
+// The part says what the transcript holds: its state, its items, the
+// open ask with its request, and why it stopped with claude's stderr.
+func TestSessionPanelOf(t *testing.T) {
+	k := pinned.Key{Team: "T1", Channel: "C1", Thread: "1700000000.000100"}
+	base := gui.SessionPanel{TeamID: "T1", ChannelID: k.Channel, ThreadTS: k.Thread}
+
+	v := sessionPanelOf(base, replayed(t, "plain", k, 10), fixNow)
+	var kinds []string
+	for _, it := range v.Items {
+		kinds = append(kinds, string(it.Kind))
+	}
+	if v.Word.Text != "Following" || !v.Running || v.Ask != nil || v.Stopped != nil || strings.Join(kinds, " ") != "you text tool tool text turn" || v.Started != "started 25 min ago" {
+		t.Errorf("after a turn: %q running %v ask %v stopped %v items %v %q", v.Word.Text, v.Running, v.Ask, v.Stopped, kinds, v.Started)
+	}
+
+	v = sessionPanelOf(base, replayed(t, "replaced", k, 9), fixNow)
+	if v.Word.Text != "Waits for you" || v.Ask == nil || v.Ask.Tool != "Bash" || v.Ask.Detail != "make test" || v.Ask.Request == "" || v.Placeholder != "Write why to deny it, or press y or n" {
+		t.Errorf("a second ask: %q %+v %q", v.Word.Text, v.Ask, v.Placeholder)
+	}
+
+	v = sessionPanelOf(base, replayed(t, "crash", k, -1), fixNow)
+	if v.Running || v.Stopped == nil || v.Stopped.Why != "Claude Code exited with code 3." || strings.Join(v.Stopped.Stderr, "|") != "fake: something broke <here>|fake: second line" {
+		t.Errorf("a crash: running %v stopped %+v", v.Running, v.Stopped)
+	}
+	if v := sessionPanelOf(base, replayed(t, "plain", k, -1), fixNow); v.Stopped == nil || v.Stopped.Why != "Stopped by you." {
+		t.Errorf("a stop: %+v", v.Stopped)
+	}
+}
+
+// A long transcript draws its last sessionPanelItems items and counts
+// the rest, those the transcript dropped among them.
+func TestSessionPanelOf_DrawsTheLastItems(t *testing.T) {
+	k := pinned.Key{Team: "T1", Channel: "C1", Thread: "1700000000.000100"}
+	tr := claudesession.NewTranscript(sessionKey(k), "/work/project", "go", fixNow)
+	evs := hostEvents(t, "plain", k)
+	for range 300 {
+		for _, e := range evs[10:17] {
+			tr.Apply(e, fixNow)
+		}
+	}
+	v := sessionPanelOf(gui.SessionPanel{TeamID: "T1", ChannelID: k.Channel, ThreadTS: k.Thread}, tr, fixNow)
+	if len(v.Items) != sessionPanelItems || v.Earlier != tr.Dropped+len(tr.Items)-sessionPanelItems || tr.Dropped == 0 {
+		t.Errorf("%d items, %d earlier; the transcript has %d and dropped %d", len(v.Items), v.Earlier, len(tr.Items), tr.Dropped)
+	}
+}
+
+// slk's App feeds the part for the open pinned thread's session, and a
+// session's event feeds it again; nothing else does.
+func TestSessionPanel_TheAppFeedsTheOpenThreadsSession(t *testing.T) {
+	app, _, k, now := followStarted(t)
+	key := sessionPanelFed{team: k.Team, ch: k.Channel, ts: k.Thread, gen: app.followGen(), minute: now.Unix() / 60}
+	v := app.buildSessionPanel(key, *now)
+	if v.Word.Text != "Working" || len(v.Items) != 1 || v.Items[0].Kind != gui.SessionItemYou {
+		t.Errorf("after the start: %q %+v", v.Word.Text, v.Items)
+	}
+	other := key
+	other.ts = "1.000100"
+	if v := app.buildSessionPanel(other, *now); v.Word.Text != "" || v.ThreadTS != "1.000100" {
+		t.Errorf("a thread with no session: %+v", v)
+	}
+	gen := app.followGen()
+	for _, e := range hostEvents(t, "allow", k)[:5] {
+		app.Update(ClaudeEventMsg{Event: e})
+	}
+	if app.followGen() == gen {
+		t.Error("the host's events did not move the sessions' generation, which keys the part")
+	}
+}
+
+// ---------- Fixtures for tools/pagetest/session.mjs ----------
+
+// sessionPageFixture is one state session.mjs draws: the sidebar, the
+// thread-state part and the session part. The thread's header, messages
+// and box are threadstate's "quiet" fixture's.
+type sessionPageFixture struct {
+	pinned, state, session string
+}
+
+// sessionPageFixtures is every state session.mjs draws, by folder: the
+// open thread is followpage's, with its session at a point of a scenario
+// the fake claude played (internal/claudesession/testdata).
+func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
+	t.Helper()
+	a, _, _ := pageApp(t, nil)
+	store := a.threadPage.store
+	o := pinned.DefaultOptions()
+	part := func(name string) string {
+		commitParts(a)
+		html, _, _ := store.Part(name)
+		return html
+	}
+	open := fixDay()[6].Key
+	open.Thread = fixOpenTS
+	build := func(tr *claudesession.Transcript) sessionPageFixture {
+		day := fixDay()
+		day[6].Key = open
+		day[6].Session = tr.Session()
+		threads := map[pinned.Key]pinned.Thread{}
+		for _, th := range day {
+			threads[th.Key] = th
+		}
+		th := day[6]
+		v := fixSidebar(day, gui.PinnedKey(th.Key), nil, o)
+		v.Sessions = pinnedSessionsFrom([]followRow{{Key: open, Session: th.Session}}, threads, fixNow)
+		store.SetPinned(v)
+		st := gui.ThreadState{
+			TeamID: "T1", ChannelID: th.Key.Channel, ThreadTS: th.Key.Thread, Title: th.Facts.Title,
+			Where: th.Facts.ChannelName, Glyph: pinnedGlyph(th.Facts.ChannelKind), Pinned: true,
+			Sentence: pinned.SentenceOf(th, fixNow, o), Snoozed: pinned.GroupOf(th, fixNow) == pinned.Snoozed,
+			Settled: !th.SettledAt.IsZero(), Line: pinned.SessionLineOf(th, fixNow),
+		}
+		st.Follow, st.Session = followControlOf(true, true, th.Session, fixNow)
+		store.SetThreadState(st)
+		store.SetSessionPanel(sessionPanelOf(gui.SessionPanel{TeamID: "T1", ChannelID: open.Channel, ThreadTS: open.Thread}, tr, fixNow))
+		return sessionPageFixture{pinned: part("pinned"), state: part("thread-state"), session: part("session")}
+	}
+	long := replayed(t, "plain", open, 10)
+	for range 12 {
+		for _, e := range hostEvents(t, "plain", open)[10:17] {
+			long.Apply(e, fixAgo(time.Minute))
+		}
+	}
+	return map[string]sessionPageFixture{
+		"working":   build(replayed(t, "plain", open, 6)),
+		"following": build(replayed(t, "plain", open, 10)),
+		"long":      build(long),
+		"asks":      build(replayed(t, "replaced", open, 5)),
+		"replaced":  build(replayed(t, "replaced", open, 9)),
+		"crashed":   build(replayed(t, "crash", open, -1)),
+		"stopped":   build(replayed(t, "plain", open, -1)),
+	}
+}
+
+// TestSessionPageFixtures holds tools/pagetest/fixture/session to what
+// slk renders for each state above; write them again with
+//
+//	tools/go.sh test ./internal/ui -run TestSessionPageFixtures -args -write-fixtures
+func TestSessionPageFixtures(t *testing.T) {
+	dir := filepath.Join("..", "..", "tools", "pagetest", "fixture", "session")
+	for name, fx := range sessionPageFixtures(t) {
+		for file, html := range map[string]string{"pinned.html": fx.pinned, "thread-state.html": fx.state, "session.html": fx.session} {
+			path := filepath.Join(dir, name, file)
+			if *writeFixtures {
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(html), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != html {
+				t.Errorf("%s/%s is not what slk renders (err %v); write it again with -write-fixtures", name, file, err)
+			}
+		}
+	}
+}
+
+// The fixtures are in the states they are named for, and the two asks
+// are different requests.
+func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
+	all := sessionPageFixtures(t)
+	for name, want := range map[string][]string{
+		"working":   {`data-state="session-working"`, `class="sp-working"`, `data-action="stop-session"`},
+		"following": {`data-state="following"`, "Turn ended, 0 s"},
+		"long":      {`data-state="following"`},
+		"asks":      {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
+		"replaced":  {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
+		"crashed":   {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;"},
+		"stopped":   {`data-state="stopped"`, "<b>Stopped by you.</b> <kbd>s</kbd> starts a new session."},
+	} {
+		for _, w := range want {
+			if !strings.Contains(all[name].session, w) {
+				t.Errorf("%s: no %s", name, w)
+			}
+		}
+	}
+	req := func(s string) string { return between(s, `class="sp-ask" data-request="`, `"`) }
+	if a, b := req(all["asks"].session), req(all["replaced"].session); a == "" || a == b {
+		t.Errorf("the asks' requests %q and %q", a, b)
+	}
+}
+
+// between is the text of s after the first from, up to the next to.
+func between(s, from, to string) string {
+	_, rest, ok := strings.Cut(s, from)
+	if !ok {
+		return ""
+	}
+	got, _, _ := strings.Cut(rest, to)
+	return got
+}

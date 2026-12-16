@@ -1,0 +1,11 @@
+/* The draft preview, above its box: the message as it will look, under a
+   quiet title, in the box's width. */
+.dpreview {
+  margin: 0 0 8px; padding: 8px 14px 10px; max-height: 40vh; overflow-y: auto;
+  border: 1px dashed var(--line-strong); border-radius: 10px;
+}
+.dpreview .dp-title { margin: 0 0 4px; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
+.dpreview .dp-title kbd { margin-left: 6px; }
+.dpreview .dp-note { margin: 0; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
+.dpreview .body > :first-child { margin-top: 0; }
+.box .dp-tool.on { color: var(--ink-name); background: var(--blue-wash); }

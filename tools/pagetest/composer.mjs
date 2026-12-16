@@ -1,0 +1,250 @@
+// The reply box as slk's own box: what is typed in the page is written
+// into slk's box for the thread, what slk's box holds shows in the page,
+// and neither side's typing is lost to the other. The stub plays slk's
+// side as threadpage_draft_fork.go does: a slot per thread, where each
+// page's writes stand, writes it takes and does not apply. How slk
+// merges two writers' text is held by Go tests (compose.MergeText); here
+// the stub keeps both texts, one under the other. Run on lib.mjs's stub
+// and headless Chrome; every person and message is invented.
+//
+//   node tools/pagetest/composer.mjs   (tools/page-test.sh runs every check)
+import { stub, browser, check, done, sleep, esc } from './lib.mjs';
+
+// ---------- the stub slk ----------
+const state = {
+  team: 'T1', channel: 'C1', ts: '1.0', chan: 'design-review', self: 'U2', hold: '',
+  msgs: [
+    ['1.0', 'U1', 'Nadia Brook', '9:41', 'AM', '<p>The receipts screen still shows last week\'s totals. Can someone look?</p>'],
+    ['2.0', 'U3', 'Owen Pike', '9:58', 'AM', '<p>I can take it after the standup.</p>'],
+  ],
+  outcomes: [],
+};
+// slots is slk's box text per thread, acks where each page's writes into
+// each stand ({ taken, applied } by page, by thread).
+const slots = { 'C1/1.0': '', 'C1/7.0': 'a reply I started earlier' };
+const acks = {};
+// What slk does with a write: take it now ('apply'), keep it for later
+// ('late'), or take it without applying it ('refuse').
+let drafts = 'apply';
+let late = [];
+// The answer to a draft POST; the next one only. draftDelay is how long
+// slk takes to queue a write, which it answers once queued.
+let draftAnswer = 202;
+let draftDelay = 0;
+// slotAtSend is what slk's box held as each reply arrived: slk sends
+// only what its box holds.
+const slotAtSend = [];
+
+function takeDraft(b) {
+  const key = `${b.channel}/${b.thread}`;
+  const a = ((acks[key] ||= {})[b.page] ||= { taken: 0, applied: 0 });
+  if (b.seq <= a.taken) return;
+  a.taken = b.seq;
+  if ((b.after && b.after !== a.applied) || state.hold || drafts === 'refuse') return;
+  const now = slots[key] ?? '';
+  slots[key] = now === b.base || now === b.text ? b.text : `${now}\n${b.text}`;
+  a.applied = b.seq;
+}
+
+function msgHTML([ts, uid, who, t, ap, body], cont) {
+  const pending = ts.startsWith('local:');
+  const cls = ['msg', cont && 'cont', uid === state.self && 'own', pending && 'pending'].filter(Boolean).join(' ');
+  const when = pending ? '<span class="time sending">Sending</span>' : `<time class="time" title="Today at ${t} ${ap}">${t}<span class="ampm">${ap}</span></time>`;
+  return `<article class="${cls}" id="m-${esc(ts)}">${when}<div class="main"><div class="who"><span class="name">${esc(who)}</span></div><div class="body">${body}</div></div></article>`;
+}
+const key = () => `${state.channel}/${state.ts}`;
+const parts = {
+  head: () => `<div class="head-in" data-title="Thread in #${esc(state.chan)}"><span class="where">#${esc(state.chan)}</span><span class="chan">Thread from ${esc(state.msgs[0][2])}</span><span class="count">1 reply</span></div>`,
+  thread: () => `<div class="msgs" data-team="${state.team}" data-thread="${esc(key())}"><div class="day" id="d-1.0">Today</div>` + state.msgs.map((m) => msgHTML(m, false)).join('') + '</div>',
+  box() {
+    const ack = Object.entries(acks[key()] || {}).map(([p, a]) => `${p}:${a.taken}:${a.applied}`).join(' ');
+    return `<div data-team="${state.team}" data-thread="${esc(key())}" data-draft="${esc(slots[key()] ?? '')}" data-hold="${esc(state.hold)}" data-acks="${esc(ack)}" data-blocked="" data-also="Also send to #${esc(state.chan)}"></div>`;
+  },
+  outcomes: () => '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>',
+};
+
+const slk = await stub({
+  part: (n) => parts[n]?.(),
+  parts: ['head', 'thread', 'box', 'outcomes'],
+  action: (b, res) => {
+    if (b.type === 'draft') {
+      const status = draftAnswer;
+      draftAnswer = 202;
+      setTimeout(() => {
+        if (status === 202) {
+          if (drafts === 'late') late.push(b);
+          else takeDraft(b);
+        }
+        res.statusCode = status;
+        res.end();
+        if (status === 202 && drafts !== 'late') slk.push('box');
+      }, draftDelay);
+      return;
+    }
+    if (b.type === 'reply') slotAtSend.push(slots[`${b.channel}/${b.thread}`]);
+    res.statusCode = 202;
+    res.end();
+  },
+});
+const push = slk.push;
+const posts = slk.posts;
+const writes = (from = 0) => posts.slice(from).filter((p) => p.type === 'draft');
+const sends = (from = 0) => posts.slice(from).filter((p) => p.type !== 'draft');
+
+// ---------- headless Chrome over the DevTools protocol ----------
+const tab = await browser({ width: 760, height: 900 });
+const { cdp, js, type, shot, size, consoleLines } = tab;
+const boxState = () => js('({ value: box.value, focused: document.activeElement === box, start: box.selectionStart, note: document.getElementById("box-note").textContent, kind: document.getElementById("box-note").dataset.kind })');
+// typeSlowly types text a key at a time, gap ms apart, as a person does.
+async function typeSlowly(text, gap) {
+  for (const ch of text) {
+    await type(ch);
+    await sleep(gap);
+  }
+}
+
+await size(760, 900);
+await cdp('Page.navigate', { url: slk.url });
+await sleep(1000);
+
+// ---------- typing in the page reaches slk's box ----------
+await tab.key('i');
+let mark = posts.length;
+await type('on it');
+await sleep(400);
+let w = writes(mark);
+check('what is typed is written into slk\'s box for the thread, at once', w.length === 1 && w[0].team === 'T1' && w[0].channel === 'C1' && w[0].thread === '1.0' && w[0].text === 'on it' && w[0].base === '' && w[0].seq === 1 && w[0].after === 0 && slots['C1/1.0'] === 'on it', w);
+check('... and a write takes no outcome and sends nothing', sends(mark).length === 0, sends(mark));
+
+mark = posts.length;
+const t0 = Date.now();
+await typeSlowly(', checking the totals', 25);
+const took = Date.now() - t0;
+await sleep(400);
+w = writes(mark);
+const most = Math.ceil(took / 300) + 1;
+check(`typing ${', checking the totals'.length} keys over ${took} ms writes at most every 300 ms (${w.length} writes, at most ${most})`, w.length >= 2 && w.length <= most, w.map((x) => x.text));
+check('... each write built on the last, and slk\'s box ends holding all of it', w.every((x, i) => i === 0 || (x.base === w[i - 1].text && (x.after === 0 || x.after === w[i - 1].seq))) && slots['C1/1.0'] === 'on it, checking the totals', { w, slot: slots['C1/1.0'] });
+
+// ---------- typing in the terminal shows in the page ----------
+await js('box.setSelectionRange(5, 5)'); // after "on it"
+slots['C1/1.0'] = 'Yes, on it, checking the totals';
+push('box');
+await sleep(250);
+let b = await boxState();
+check('text typed in slk\'s box shows in the page\'s box', b.value === 'Yes, on it, checking the totals', b);
+check('... and the caret stays by the text it was at', b.start === 'Yes, on it'.length, b);
+
+// ---------- a part from before the page's write never takes its text ----------
+drafts = 'late';
+mark = posts.length;
+await js('box.setSelectionRange(box.value.length, box.value.length)');
+await type(' now');
+await sleep(400);
+push('box'); // slk's box as it stood before the write landed
+await sleep(250);
+b = await boxState();
+check('a part rendered before slk took the page\'s write leaves what was typed', b.value === 'Yes, on it, checking the totals now' && writes(mark).length === 1, { b, w: writes(mark) });
+// The terminal types meanwhile; then slk takes the page's write.
+slots['C1/1.0'] = 'Yes, on it, checking the totals!';
+drafts = 'apply';
+for (const x of late.splice(0)) takeDraft(x);
+push('box');
+await sleep(250);
+b = await boxState();
+check('typed in both at once: the page shows what slk made of both, losing neither', b.value === 'Yes, on it, checking the totals!\nYes, on it, checking the totals now' && b.value === slots['C1/1.0'], { b, slot: slots['C1/1.0'] });
+
+// ---------- slk holds writes while its box is busy ----------
+await js('box.value = ""; box.dispatchEvent(new Event("input"))');
+await sleep(400);
+state.hold = 'slk is sending a file from this box. What you type here goes in when it is done.';
+push('box');
+await sleep(250);
+mark = posts.length;
+await type('the file is up');
+await sleep(500);
+b = await boxState();
+check('while slk holds its box, the page says why under the box and writes nothing', writes(mark).length === 0 && b.note === state.hold && b.kind === 'blocked', { b, w: writes(mark) });
+state.hold = '';
+slots['C1/1.0'] = '';
+push('box');
+await sleep(500);
+w = writes(mark);
+check('once slk takes writes again, the page writes what was typed meanwhile', w.length === 1 && w[0].text === 'the file is up' && slots['C1/1.0'] === 'the file is up' && (await boxState()).note === '', { w, slot: slots['C1/1.0'] });
+
+// ---------- a write slk did not apply is written again ----------
+drafts = 'refuse';
+mark = posts.length;
+await type('!');
+await sleep(400);
+drafts = 'apply';
+await sleep(1500);
+w = writes(mark);
+check('a write slk took and did not apply is written again from slk\'s box as the part showed it', w.length >= 2 && w.at(-1).after === 0 && w.at(-1).base === 'the file is up' && slots['C1/1.0'] === 'the file is up!', { w, slot: slots['C1/1.0'] });
+draftAnswer = 500;
+mark = posts.length;
+await type('!');
+await sleep(1800);
+w = writes(mark);
+check('a write that never reached slk\'s queue is written again', w.length >= 2 && w.at(-1).after === 0 && slots['C1/1.0'] === 'the file is up!!', { w, slot: slots['C1/1.0'] });
+
+// ---------- a send writes slk's box first ----------
+await js('box.value = ""; box.dispatchEvent(new Event("input"))');
+await sleep(400);
+mark = posts.length;
+draftDelay = 150;
+await type('Fixed, the totals are right now.');
+await tab.key('Enter');
+await sleep(400);
+draftDelay = 0;
+const sent = posts.slice(mark);
+const r = sent.find((x) => x.type === 'reply');
+check('Enter right after typing writes the text into slk\'s box, and the reply goes once slk queued it', r && r.text === 'Fixed, the totals are right now.' && !('draft' in r) && slotAtSend.at(-1) === r.text, { sent, slotAtSend });
+// slk sent it: its box is empty, and the reply shows as sending.
+slots['C1/1.0'] = '';
+state.outcomes.push([r.id, 'pending']);
+push('box', 'outcomes');
+await sleep(300);
+check('slk took the send: the box empties, and writes nothing back', (await boxState()).value === '' && writes(posts.indexOf(r)).length === 0, { b: await boxState(), w: writes(posts.indexOf(r)) });
+
+// ---------- a switch in the middle of typing ----------
+mark = posts.length;
+await type('half a thought');
+await sleep(50);
+state.ts = '7.0';
+push('head', 'thread', 'box');
+await sleep(300);
+w = writes(mark);
+b = await boxState();
+check('slk switched threads mid-typing: what was typed is written into the thread it was typed for', slots['C1/1.0'] === 'half a thought' && w.every((x) => x.thread === '1.0'), { slot: slots['C1/1.0'], w });
+check('... and the box shows the new thread\'s box', b.value === 'a reply I started earlier', b);
+state.ts = '1.0';
+push('head', 'thread', 'box');
+await sleep(300);
+check('back in the first thread, its text is there', (await boxState()).value === 'half a thought', await boxState());
+// slk moved the box under his typing: the keys hold until he goes on.
+check('... and slk moving the box he typed in holds his keys', await js('slk.holding()'), await js('slk.holding()'));
+await tab.endHold();
+
+// ---------- a reload ----------
+mark = posts.length;
+await type(', and more');
+await cdp('Page.reload');
+await sleep(1200);
+w = writes(mark);
+check('a reload right after typing writes what slk had not taken, as the page goes', slots['C1/1.0'] === 'half a thought, and more' && w.length >= 1, { slot: slots['C1/1.0'], w });
+check('... and the reloaded page shows it', (await boxState()).value === 'half a thought, and more', await boxState());
+
+// ---------- another page writes ----------
+// Another page's write reaches this page as the terminal's does: as what
+// slk's box holds. This page's own acks are told apart by its name.
+const other = { page: 'page-b', seq: 1, after: 0, base: slots['C1/1.0'], text: 'half a thought, and more. From the other page.', channel: 'C1', thread: '1.0' };
+takeDraft(other);
+push('box');
+await sleep(250);
+check('another page\'s write shows in this page\'s box', (await boxState()).value === other.text, await boxState());
+
+await shot('760-composer.png');
+const errors = tab.scriptErrors();
+check('no script errors', errors.length === 0, errors);
+done();

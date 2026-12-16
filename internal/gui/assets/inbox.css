@@ -1,0 +1,53 @@
+/* The Inbox (inbox.js): what waits for the reader, in the conversation's
+   column, as slk's views are drawn (views.css): a row reads as a view's
+   row does, a grey line saying where over who wrote what. Each reason is
+   a word beside its own shape: amber for what waits for the reader,
+   blue for an agent at work, the ink's colours for the rest. */
+
+.ibody .inote-top:empty { display: none; }
+.ibody .inote-top { max-width: var(--content); margin: 12px auto 0; padding: 0 var(--pad); box-sizing: border-box; }
+.ibox .empty { margin: 8px 0 0; color: var(--ink-muted); font: 400 15px/24px var(--label-face); }
+
+/* ---------- A group ---------- */
+.ibox .igroup { margin-top: 18px; }
+.ibox .igroup:first-of-type { margin-top: 4px; }
+.ibox .ihead {
+  display: flex; align-items: baseline; gap: 8px; margin: 0; padding-bottom: 6px;
+  border-bottom: 1px solid var(--line); font: 600 13.5px/22px var(--label-face); color: var(--ink-name);
+}
+.ibox .ihead .n { font-weight: 500; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.ibox .igroup[data-group="waiting"] .ihead .iname { color: var(--amber); }
+.ibox .igroup[data-group="waiting"] .ihead .n {
+  padding: 0 6px; border: 1px solid var(--amber); border-radius: 9px; font-weight: 600; font-size: 12px; line-height: 16px; color: var(--amber);
+}
+.ibox .ihead .rule { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: 12.5px; color: var(--ink-muted); }
+.ibox .ilone { margin: 12px 0 0; color: var(--ink-muted); font: 400 14px/22px var(--label-face); }
+
+/* ---------- A row ---------- */
+.irow { padding: 14px 0 15px; }
+.irow .why {
+  flex: none; margin-left: 6px; display: inline-flex; align-items: center; gap: 5px;
+  font-weight: 600; color: var(--ink-name); white-space: nowrap;
+}
+.irow .why .ig { display: inline-flex; }
+.irow .why svg.i { width: 13px; height: 13px; }
+.irow .why svg.i .fill { fill: currentColor; stroke: none; }
+.irow .why .at { font: 700 13px/1 var(--label-face); }
+.irow .why[data-reason="agent-waits"], .irow .why[data-reason="mention"],
+.irow .why[data-reason="dm"], .irow .why[data-reason="agent-finished"] { color: var(--amber); }
+.irow .why[data-reason="working"] { color: var(--blue); }
+.irow .why[data-reason="replied"], .irow .why[data-reason="done"] { font-weight: 500; color: var(--ink-muted); }
+.irow .inote { flex: none; color: var(--ink-muted); white-space: nowrap; }
+.irow .body { margin-top: 5px; -webkit-line-clamp: 2; }
+.irow .body .by { font: 600 15px/22px var(--label-face); color: var(--ink-name); }
+
+/* The selected row: its fill, and the bar while the keyboard is here. */
+.irow.at::before { background: var(--sel); }
+.frame.inbox-keys .irow.at::after {
+  content: ""; position: absolute; left: calc(6px - var(--pad)); top: 6px; bottom: 6px; width: 3px; border-radius: 2px;
+  background: var(--ink-name);
+}
+
+/* The list's Inbox row is the open one while the Inbox shows. */
+.frame.covered .lrow[data-view="inbox"][data-shown] { background: rgba(255, 246, 234, 0.09); color: var(--ink-name); }
+.frame.covered .lrow[data-view="inbox"][data-shown] .g { color: var(--ink-name); }

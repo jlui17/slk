@@ -1,0 +1,33 @@
+/* The image viewer (viewer.js): one image at full size over the whole
+   page on the darkest ground, its name and place at the top with its
+   buttons, and the steps at its sides when the message has more. */
+.viewer {
+  position: fixed; inset: 0; z-index: 30;
+  display: flex; flex-direction: column;
+  background: var(--well);
+}
+.viewer[hidden] { display: none; }
+.vbar {
+  flex: none; display: flex; align-items: center; gap: 12px; min-width: 0;
+  padding: 12px 24px; /* --pad is a column's, and the viewer sits over every column */
+  font: 400 13.5px/20px var(--label-face); color: var(--ink-muted);
+}
+.vbar .vname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink-name); }
+.vbar .vcount { flex: none; }
+.vbar .vdl { margin-left: auto; }
+.vbar .vdl[hidden] { display: none; }
+.vbar .vdl[hidden] + .vclose { margin-left: auto; }
+.vstage {
+  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 0 12px 24px;
+}
+.vstage img { min-width: 0; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.vstep {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+  padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--float);
+  color: var(--ink-name); cursor: pointer;
+}
+.vstep svg.i { width: 18px; height: 18px; }
+.vstep:hover { border-color: var(--ink-muted); }
+.vstep:focus-visible { outline: 2px solid var(--ink-name); outline-offset: 2px; }
+.viewer.one .vstep { visibility: hidden; }

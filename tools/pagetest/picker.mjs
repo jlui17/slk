@@ -1,0 +1,672 @@
+// New thread, the picker, and plain Slack (picker.js, picker.css), drawn
+// from the parts slk renders (fixture/picker, written by internal/gui's
+// TestPickerFixtures): n opens the picker on the conversation with the
+// keyboard in it; the preview follows the cursor after 150 ms of rest,
+// is drawn only for the row the cursor is on, and takes no keyboard;
+// Enter pins and opens, f pins and stays or unpins, Esc pins nothing and
+// goes back; Undo of a pin that opened a thread brings the picker back
+// on the same row; the Inbox leaves pinned threads out; Slack's list
+// filters; the columns follow the keyboard at 1440, 1100 and 760; the
+// page never sends a time or an order; a box keeps the cursor. Every
+// state is shot at 1440, 1100 and 760. The slk look draws none of it.
+// Run on lib.mjs's stub and headless Chrome; every name is invented.
+//
+//   node tools/pagetest/picker.mjs   (tools/page-test.sh runs every check)
+import fs from 'node:fs';
+import path from 'node:path';
+import { lookOf, stub, browser, check, done, sleep, esc, fixture } from './lib.mjs';
+
+const base = (n) => fs.readFileSync(path.join(fixture('merged', 'thread'), `${n}.html`), 'utf8');
+const fx = (n) => fs.readFileSync(fixture('picker', n), 'utf8');
+const day = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
+const tss = [...fx('channel.html').matchAll(/id="c-([0-9.]+)"/g)].map((m) => m[1]);
+const key = (i) => `C1/${tss[i]}`;
+// previews is every preview slk renders here, by the thread it shows.
+const previews = new Map();
+for (const f of fs.readdirSync(fixture('picker')).filter((f) => f.startsWith('preview-') && f !== 'preview-loading.html')) {
+  const html = fx(f);
+  previews.set(html.match(/data-key="([^"]*)"/)[1], html);
+}
+
+// The notice of a pin of thread k, as slk draws it into the sidebar.
+const noticeOf = (k, id) => {
+  const [ch, ts] = k.split('/');
+  return `<div class="pn-notice" role="status" data-id="${id}" data-ring="${esc(k)}" data-channel="${ch}" data-thread="${ts}"><span class="t"><b>Pinned. It is in your list</b><span class="tt">The thread just pinned</span></span><button type="button" class="pn-undo" tabindex="-1">Undo</button></div>`;
+};
+
+const state = {
+  pinned: day, preview: fx('preview-none.html'), channel: fx('channel.html'), thread: base('thread'), head: base('head'),
+  outcomes: [], answer: {}, delay: {}, loading: new Set(),
+};
+const parts = {
+  box: () => base('box'),
+  'channel-box': () => base('channel-box'),
+  head: () => state.head,
+  thread: () => state.thread,
+  list: () => fx('list.html'),
+  'channel-head': () => fx('channel-head.html'),
+  channel: () => state.channel,
+  inbox: () => fx('inbox.html'),
+  'thread-preview': () => state.preview,
+  pinned: () => state.pinned,
+  // Jump's list, as slk's jump part names it.
+  jump: () => '<i data-team="T1" data-gen="1" data-wait="300"></i>',
+  outcomes: () => '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>',
+};
+let notices = 40;
+const s = await stub({
+  part: (n) => parts[n]?.(),
+  parts: Object.keys(parts),
+  // A pin given a delay is answered late, by the outcomes part alone.
+  answersMovers: () => !!state.delay['pin-thread'],
+  action(b, res) {
+    res.statusCode = 202;
+    res.end();
+    if (b.type === 'preview-thread') {
+      // A quiet read: the part, after the read's time, and no outcome.
+      const k = b.thread ? `${b.channel}/${b.thread}` : '';
+      setTimeout(() => {
+        state.preview = state.loading.has(k) ? fx('preview-loading.html') : previews.get(k) || fx('preview-none.html');
+        s.push('thread-preview');
+      }, state.delay[k] ?? 20);
+      return;
+    }
+    const [st, why] = state.answer[b.type] || ['done', ''];
+    if (b.type === 'pin-thread' && st === 'done') {
+      state.pinned = day.replace('<div class="pn-foot">', `<div class="pn-foot">${noticeOf(`${b.channel}/${b.thread}`, ++notices)}`);
+      s.push('pinned');
+    }
+    if (b.type === 'undo-thread-move' && st === 'done') {
+      state.pinned = day;
+      s.push('pinned');
+    }
+    setTimeout(() => {
+      state.outcomes.push([b.id, st, why]);
+      s.push('outcomes');
+    }, state.delay[b.type] ?? 0);
+  },
+  // Jump's rows, as slk's server answers them (TestPickerJumpFixtures):
+  // with pinned=1 the pinned threads first.
+  other(name, req, res) {
+    // Slack's list filter (listfilter.js), by the sidebar's rule.
+    if (name.startsWith('list-filter?')) {
+      const q = new URLSearchParams(name.slice(12)).get('q').toLowerCase();
+      const names = [...fx('list.html').matchAll(/data-id="([^"@]+)"[^>]*>.*?class="nm">([^<]*)</g)].map((m) => [m[1], m[2]]);
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ team: 'T1', ids: names.filter(([, n]) => n.toLowerCase().includes(q)).map(([id]) => id) }));
+      return true;
+    }
+    if (!name.startsWith('jump?')) return false;
+    const q = new URLSearchParams(name.slice(5));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(fx(q.get('pinned') !== '1' ? 'jump-slack.json' : q.get('q') ? 'jump-pinned-kiosk.json' : 'jump-pinned.json'));
+    return true;
+  },
+});
+
+const page = await browser({ width: 1440, height: 900 });
+await page.open(s.url);
+const { js } = page;
+const { look } = await lookOf(page);
+const until = async (fn, ms = 3000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
+  return false;
+};
+const posted = (from, type) => s.posts.slice(from).filter((p) => !type || p.type === type);
+const where = () => js(`(() => { const a = document.activeElement; return {
+  view: frameEl.dataset.view ?? null, room: frameEl.dataset.room ?? null, col: slk.col.id, list: slk.list.active(), pinned: slk.pinnedList.active(), preview: slk.picker.active(),
+  sel: document.querySelector('#channel article.msg.sel')?.id.slice(2) || '', row: document.querySelector('#col-chan .vrow.at')?.dataset.key || '',
+  cursor: a === document.body ? 'body' : a.tagName + (a.id ? '#' + a.id : ''),
+  pv: document.querySelector('#col-side > .pv')?.dataset.key ?? null, stale: !!document.querySelector('#col-side > .pv.stale'),
+  draft: document.querySelector('#pinned .pn-draft .pn-dttl')?.textContent ?? null,
+  hints: [...document.querySelectorAll('#hints > *')].map((h) => h.textContent.trim()),
+}; })()`);
+const shown = () => js(`(() => { const v = (sel) => { const e = document.querySelector(sel); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none'; };
+  // text: each shown column's first message, its text's width and the column's.
+  const text = ['#channel', '#col-side .pv', '#thread'].flatMap((sel) => { const m = [...document.querySelectorAll(sel + ' .msg .body')].find((e) => e.getClientRects().length); return m ? [{ sel, body: m.offsetWidth, col: m.closest('.col, #col-side').clientWidth }] : []; });
+  return { pinned: v('#pinned'), list: v('#list'), chan: v('#col-chan'), main: v('#col-main'), side: v('#col-side'), bar: v('.pickbar'), text }; })()`);
+const selectMsg = (i) => page.asReader(`select(document.getElementById('c-${tss[i]}'))`);
+const reset = async () => {
+  for (let i = 0; i < 3; i++) await page.key('Escape');
+  await page.asReader("(slk.pinnedList.leave(), slk.list.leave(), slk.pinned.view('slack'), slk.focusColumn(channel), document.activeElement?.blur?.(), true)");
+  state.pinned = day;
+  s.push('pinned');
+  await sleep(250);
+};
+const shotAll = async (name, widths = [1440, 1100, 760]) => {
+  if (look !== 't3') return;
+  for (const w of widths) {
+    await page.size(w, 900);
+    await sleep(200);
+    await page.shot(`picker-${name}-${w}.png`);
+  }
+  await page.size(1440, 900);
+  await sleep(150);
+};
+await until(() => js("!!document.querySelector('#channel article.msg') && !!document.querySelector('#pinned .pn-row')"));
+await sleep(200);
+
+if (look !== 't3') {
+  // ---------- The slk look draws none of it ----------
+  const before = s.posts.length;
+  await selectMsg(4);
+  await page.key('n');
+  await sleep(400);
+  const w = await where();
+  const sh = await shown();
+  check('slk look: n opens no picker and asks for no preview', w.view === 'slack' && !sh.bar && posted(before, 'preview-thread').length === 0, { w, sh, posts: posted(before) });
+  const drawn = await js(`({
+    pinmark: [...document.querySelectorAll('#channel .pinmark, #channel .pw')].some((e) => e.getClientRects().length),
+    slack: [...document.querySelectorAll('.sl-head, .sl-find, .sl-back, .pn-draft')].some((e) => e.getClientRects().length),
+    none: [...document.querySelectorAll('#channel .replies[data-none]')].some((e) => e.getClientRects().length),
+    ws: !!document.querySelector('#list .ls > .ws')?.getClientRects().length,
+  })`);
+  check('slk look: no pinned words, no Slack list heading, no draft row', !drawn.pinmark && !drawn.slack && !drawn.none && drawn.ws, drawn);
+  await page.asReader("(slk.list.enter(), true)");
+  await page.click('#list .lrow[data-view="inbox"]');
+  await sleep(400);
+  const inbox = await js(`({ pinnedRow: !!document.querySelector('#col-chan .irow[data-pinned]')?.getClientRects().length,
+    note: [...document.querySelectorAll('.inote-pinned')].some((e) => e.getClientRects().length),
+    count: [...document.querySelectorAll('#list .lrow[data-view="inbox"] .pill')].filter((e) => e.getClientRects().length).map((e) => e.textContent),
+    head: [...document.querySelectorAll('#col-chan .head-in .count')].filter((e) => e.getClientRects().length).map((e) => e.textContent) })`);
+  check('slk look: the Inbox keeps the pinned thread, with its whole count in the list and the header, and no note', inbox.pinnedRow && !inbox.note && JSON.stringify(inbox.count) === '["4"]' && inbox.head.length === 1 && inbox.head[0].startsWith('4 wait for you'), inbox);
+  check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
+  done();
+}
+
+// ---------- Plain Slack, at load ----------
+const loaded = await where();
+// The workspace row stays, folded to no height, for the New message
+// pencil it holds, which sits at the right of "Slack" (picker.css).
+check('the Slack list is headed "Slack" with its filter field, and repeats no workspace name or Jump',
+  await js(`(() => { const v = (e) => !!e && e.getClientRects().length > 0; const ws = document.querySelector('#list .ls > .ws'); return v(document.querySelector('.sl-head')) && document.querySelector('.sl-head').textContent === 'Slack' && v(document.querySelector('.sl-find')) && !(v(ws) && ws.getBoundingClientRect().height > 0) && !v(document.querySelector('#list .jump-to')); })()`), loaded);
+const words = await js(`[...document.querySelectorAll('#channel .replies')].map((r) => [...r.children].filter((c) => c.getClientRects().length).map((c) => c.textContent.trim()).filter(Boolean).join(' · '))`);
+check('the replies line of a pinned thread says its word and "Pinned"', words[4]?.endsWith('Waits for you · Pinned') && words[5]?.endsWith('Working · Pinned') && words[6] === 'No replies yet · Pinned' && !words[2].includes('Pinned'), words);
+await selectMsg(4);
+await shotAll('slack-replies-pinned');
+await page.click('#list .lrow[data-view="inbox"]');
+await sleep(400);
+await page.key('l');
+const inbox = await js(`({ pinnedRow: !!document.querySelector('#col-chan .irow[data-pinned]')?.getClientRects().length,
+  note: [...document.querySelectorAll('.inote-pinned')].filter((e) => e.getClientRects().length).map((e) => e.textContent),
+  count: [...document.querySelectorAll('#list .lrow[data-view="inbox"] .pill')].filter((e) => e.getClientRects().length).map((e) => e.textContent),
+  group: [...document.querySelectorAll('#col-chan .igroup[data-group="waiting"] .ihead .n')].filter((e) => e.getClientRects().length).map((e) => e.textContent) })`);
+check('the Inbox leaves the pinned thread out, says so, and counts without it', !inbox.pinnedRow && inbox.note[0] === 'Threads you pinned are in your sidebar, so they are not repeated here.' && JSON.stringify(inbox.count) === '["3"]' && JSON.stringify(inbox.group) === '["3"]', inbox);
+// The header says the counts without the pinned thread, once, and at
+// 1100 they stay inside the Inbox's column.
+await page.size(1100, 900);
+await sleep(200);
+const ihead = await js(`(() => { const c = document.getElementById('col-chan').getBoundingClientRect(); const cs = [...document.querySelectorAll('#col-chan .head-in .count')].filter((e) => e.getClientRects().length); return { counts: cs.map((e) => e.textContent), inside: cs.every((e) => e.getBoundingClientRect().right <= c.right + 0.5) }; })()`);
+await page.size(1440, 900);
+await sleep(150);
+check('the Inbox header gives one count, without the pinned thread, inside its column at 1100', ihead.counts.length === 1 && ihead.counts[0].startsWith('3 wait for you') && ihead.inside, ihead);
+await page.key('j');
+await page.key('j');
+const walked = await where();
+check('j and k in the Inbox skip the pinned row', walked.row && walked.row !== key(4), walked);
+await shotAll('slack-inbox-note');
+await reset();
+await page.asReader('(slk.cover(null), true)');
+await sleep(150);
+
+// ---------- n opens the picker ----------
+await selectMsg(4);
+let from = s.posts.length;
+await page.key('n');
+await sleep(60);
+let w = await where();
+check('n opens the picker with the keyboard on the message it was on', w.view === 'pick' && w.col === 'channel' && w.sel === tss[4] && !w.list && !w.pinned, w);
+check('the key line names the picker\'s keys', ['↵ Open', 'f Unpin', 'Esc Cancel'].every((t) => w.hints.join(' | ').includes(t)), w.hints);
+check('no preview is asked for before the cursor rests 150 ms', posted(from, 'preview-thread').length === 0, posted(from));
+await until(async () => (await where()).pv === key(4));
+w = await where();
+check('after 150 ms the preview shows the thread under the cursor, and its draft row its title', w.pv === key(4) && w.draft?.startsWith('Already pinned:') && posted(from, 'preview-thread').length === 1, { w, posts: posted(from, 'preview-thread') });
+check('the preview takes no keyboard and no cursor', w.col === 'channel' && !w.preview && w.cursor === 'body', w);
+await shotAll('pick-already-pinned');
+
+// The preview rests: j j j fast asks once, for where the cursor stops.
+from = s.posts.length;
+await page.key('k');
+await page.key('k');
+await page.key('k');
+await sleep(400);
+w = await where();
+const asked = posted(from, 'preview-thread').map((p) => `${p.channel}/${p.thread}`);
+check('a run of moves asks once, for the row the cursor stops on', asked.length === 1 && asked[0] === key(1) && w.pv === key(1), { asked, w });
+// A cursor move never has slk open a thread: the preview is the only ask.
+check('the moves sent slk nothing but the preview: no thread opens in slk', posted(from).every((p) => p.type === 'preview-thread'), posted(from));
+
+// A preview that comes late, for a row the cursor has left, is not drawn.
+state.delay[key(3)] = 900;
+await page.key('j');
+await page.key('j');
+await sleep(300); // key(3) asked, slow
+await page.key('j');
+await until(async () => (await where()).pv === key(4), 1500); // key(4) asked, fast
+w = await where();
+check('the preview of the row the cursor is on shows', w.pv === key(4) && w.sel === tss[4], w);
+await sleep(1000); // key(3)'s answer has arrived
+w = await where();
+check('a late preview of a row the cursor left replaces nothing and takes nothing', w.pv === key(4) && !w.stale && w.col === 'channel' && w.sel === tss[4] && w.cursor === 'body', w);
+delete state.delay[key(3)];
+
+// The preview loading, and a thread with no replies.
+state.loading.add(key(2));
+await page.key('k');
+await page.key('k');
+await until(async () => (await where()).pv === key(2));
+check('a preview slk is still reading says so', await js("document.querySelector('#col-side .pv')?.dataset.state === 'loading' && !!document.querySelector('#col-side .pv-loading')"), await where());
+await shotAll('pick-loading');
+state.loading.delete(key(2));
+await selectMsg(2);
+await sleep(50);
+await selectMsg(3);
+await until(async () => (await where()).pv === key(3));
+await selectMsg(2);
+await until(async () => (await where()).pv === key(2));
+check('the preview of a thread not pinned offers "Pin and open"', await js("document.querySelector('#col-side .pv-go')?.textContent.startsWith('Pin and open')"), await where());
+await shotAll('pick-channel');
+await selectMsg(6);
+await until(async () => (await where()).pv === key(6));
+await shotAll('pick-no-replies');
+
+// A message that arrives keeps the cursor on its message.
+await selectMsg(4);
+await until(async () => (await where()).pv === key(4));
+from = s.posts.length;
+state.channel = fx('channel.html').replace('</div></div>', `<article class="msg" id="c-1796291800.000100"><div class="main"><div class="who"><span class="name">Dario Whitlock</span></div><div class="body"><p>Keys are in the drawer.</p></div></div></article></div></div>`);
+s.push('channel');
+await sleep(500);
+w = await where();
+check('a message that arrives leaves the cursor and the preview on the same message', w.sel === tss[4] && w.pv === key(4) && posted(from, 'preview-thread').length === 0, { w, posts: posted(from) });
+state.channel = fx('channel.html');
+s.push('channel');
+await sleep(300);
+
+// ---------- f, Enter, Undo, Esc ----------
+await selectMsg(2);
+await until(async () => (await where()).pv === key(2));
+from = s.posts.length;
+await page.key('f');
+await sleep(300);
+let pins = posted(from, 'pin-thread');
+w = await where();
+check('f pins the thread under the cursor and stays in the picker', pins.length === 1 && pins[0].thread === tss[2] && pins[0].open === false && w.view === 'pick' && w.col === 'channel' && w.sel === tss[2], { pins, w });
+await shotAll('pick-pinned-stay');
+await selectMsg(4);
+from = s.posts.length;
+await page.key('f');
+await sleep(200);
+check('f on a pinned thread unpins it', posted(from, 'unpin-thread').length === 1 && posted(from, 'pin-thread').length === 0, posted(from));
+
+await selectMsg(2);
+await until(async () => (await where()).pv === key(2));
+from = s.posts.length;
+await page.key('Enter');
+await until(async () => (await where()).view === 'thread');
+pins = posted(from, 'pin-thread');
+w = await where();
+check('Enter pins the thread and opens it: the thread view, the keyboard in the thread', pins.length === 1 && pins[0].open === true && pins[0].thread === tss[2] && w.view === 'thread' && w.col === 'thread', { pins, w });
+check('nothing sent names a time or an order', s.posts.filter((p) => ['pin-thread', 'preview-thread'].includes(p.type)).every((p) => Object.keys(p).every((k) => ['type', 'id', 'team', 'channel', 'thread', 'message', 'open', 'place'].includes(k))), s.posts.filter((p) => ['pin-thread', 'preview-thread'].includes(p.type)));
+await until(() => js("!!document.querySelector('#pinned .pn-undo')?.getClientRects().length"));
+from = s.posts.length;
+await page.click('#pinned .pn-undo');
+await until(async () => (await where()).view === 'pick');
+w = await where();
+check('Undo of Pin and open unpins and puts the picker back on the same row', posted(from, 'undo-thread-move').length === 1 && w.view === 'pick' && w.sel === tss[2] && w.col === 'channel', { w, posts: posted(from) });
+
+from = s.posts.length;
+await page.key('Escape');
+await sleep(200);
+w = await where();
+check('Esc pins nothing and goes back to the view the picker opened from', w.view === 'slack' && posted(from, 'pin-thread').length === 0, w);
+
+// Pinned and opened, for the shots: the notice shows for 6 s.
+await page.key('n');
+await selectMsg(3);
+await until(async () => (await where()).pv === key(3));
+await page.key('Enter');
+await until(async () => (await where()).view === 'thread');
+await shotAll('pinned-and-opened');
+await reset();
+
+// Opened from the thread view, Esc goes back to the thread.
+await page.asReader("(slk.pinned.view('thread'), slk.focusColumn(thread), true)");
+await sleep(150);
+await page.key('n');
+await sleep(150);
+w = await where();
+check('n from the thread view opens the picker on the conversation', w.view === 'pick' && w.col === 'channel', w);
+await page.key('Escape');
+await sleep(150);
+w = await where();
+check('Esc goes back to the thread view, with the keyboard in the thread', w.view === 'thread' && w.col === 'thread', w);
+await reset();
+
+// A late answer to a pin: the reader stopped waiting for it (Esc, as
+// for every request that opens something, page.js) and went on, so the
+// frame stays.
+await page.key('n');
+await selectMsg(3);
+state.delay['pin-thread'] = 700;
+from = s.posts.length;
+await page.key('Enter');
+await sleep(150);
+await page.key('Escape');
+await page.key('k');
+await sleep(800);
+w = await where();
+check('a pin answered after the reader stopped waiting and moved on opens no view and takes no keyboard', w.view === 'pick' && w.col === 'channel' && w.sel === tss[2], w);
+delete state.delay['pin-thread'];
+await reset();
+
+// ---------- The mouse ----------
+await page.key('n');
+await selectMsg(2);
+await until(async () => (await where()).pv === key(2));
+from = s.posts.length;
+await page.click('#col-side .pv-go');
+await until(async () => (await where()).view === 'thread');
+check('the preview\'s main button pins and opens', posted(from, 'pin-thread')[0]?.open === true, posted(from));
+await reset();
+const textAt = () => js(`(() => { const r = document.getElementById('c-${tss[3]}').querySelector('.body').getBoundingClientRect(); return [r.left + 20, r.top + 8]; })()`);
+const pinShown = () => js(`!!document.getElementById('c-${tss[3]}').querySelector('.acts button[data-action="pin-here"]')?.getClientRects().length`);
+// The picker draws no action bar on a message (the mock): Enter and f
+// pin, and the preview's button pins and opens.
+await page.key('n');
+await sleep(100);
+let at = await textAt();
+await page.mouse(at[0], at[1], false);
+await sleep(150);
+check('in the picker the message under the pointer shows no action bar', !(await js(`!!document.getElementById('c-${tss[3]}').querySelector(':scope > .acts')?.getClientRects().length`)), await where());
+// Plain Slack keeps the bar, with Pin.
+await reset();
+at = await textAt();
+await page.mouse(at[0], at[1], false);
+await sleep(150);
+check('in plain Slack the message under the pointer has a Pin button', await pinShown(), await where());
+from = s.posts.length;
+await page.click(`[id="c-${tss[3]}"] .acts button[data-action="pin-here"]`);
+await sleep(300);
+check('its Pin button pins and stays', posted(from, 'pin-thread')[0]?.open === false && (await where()).view === 'slack', posted(from));
+await page.key('n');
+await sleep(100);
+from = s.posts.length;
+// Where the message's text is now, once the preview beside it has come
+// and the column has its width: the pin's notice may have moved it.
+await until(async () => (await where()).pv === key(3));
+await sleep(150);
+at = await textAt();
+await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 1 });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 1 });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 2 });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 2 });
+await until(async () => (await where()).view === 'thread');
+check('a double click pins and opens', posted(from, 'pin-thread').some((p) => p.open === true && p.thread === tss[3]), posted(from));
+await reset();
+// A double click pins what it was on, never the cursor's thread: with
+// the cursor on another message (A), a double click on B's text, its
+// second click 80 ms after the first and 650 ms after it (past the
+// page's multi-click window), pins B or nothing.
+for (const gap of [80, 650]) {
+  await page.key('n');
+  await sleep(100);
+  await selectMsg(2);
+  await until(async () => (await where()).pv === key(2));
+  await sleep(150);
+  from = s.posts.length;
+  at = await textAt();
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 1 });
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 1 });
+  await sleep(gap);
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 2 });
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 2 });
+  await sleep(400);
+  const pins = posted(from, 'pin-thread');
+  check(`a double click on B with the cursor on A, ${gap} ms between its clicks: it pins B or nothing, never A`, pins.every((p) => p.thread === tss[3]), { pins, where: await where() });
+  await reset();
+}
+
+// ---------- The Inbox and the filter, in the picker ----------
+await page.key('n');
+await sleep(100);
+await page.key('h');
+await sleep(100);
+w = await where();
+check('h from the middle list goes to Slack\'s list', w.list && w.view === 'pick', w);
+await page.asReader("(slk.list.at(document.querySelector('#list .lrow[data-view=\"inbox\"]')), true)");
+await page.key('Enter');
+await sleep(400);
+await page.key('l');
+await sleep(100);
+await page.key('j');
+await until(async () => !!(await where()).pv);
+w = await where();
+check('the picker on the Inbox: the keyboard on a row, its preview beside it', w.row && w.row !== key(4) && w.col === 'channel' && !w.list, w);
+// The row in the channel not joined.
+await page.asReader("(slk.rows.lists.find((l) => l.name === 'view inbox').set([...document.querySelectorAll('#col-chan .irow')].find((r) => r.dataset.channel === 'C7')), true)");
+await until(async () => (await where()).pv?.startsWith('C7/'));
+check('a thread in a channel not joined says so, and offers no pin', await js("document.querySelector('#col-side .pv-why')?.textContent.startsWith('Join #rentals-archive first.') && !document.querySelector('#col-side .pv-go')"), await where());
+await shotAll('pick-not-joined');
+await page.key('k');
+await until(async () => (await where()).pv === '');
+await page.key('j');
+await sleep(400);
+await shotAll('pick-inbox');
+from = s.posts.length;
+w = await where();
+await page.key('Enter');
+await sleep(300);
+const inboxPin = posted(from, 'pin-thread')[0];
+check('Enter on an Inbox row pins its thread', !!inboxPin && `${inboxPin.channel}/${inboxPin.thread}` === w.row && inboxPin.open === true, { inboxPin, w });
+await reset();
+await page.asReader('(slk.cover(null), true)');
+await sleep(150);
+
+await page.key('n');
+await page.key('h');
+await sleep(100);
+await page.key('/');
+await sleep(100);
+await page.type('ops');
+await sleep(400);
+w = await where();
+check('/ in Slack\'s list opens its filter at the top, with the cursor in it', w.cursor === 'INPUT' && await js("document.activeElement.closest('.lfilter') && document.activeElement.getBoundingClientRect().top < 120"), w);
+await shotAll('pick-filter');
+await page.key('Escape');
+await reset();
+
+// ---------- Columns at each width ----------
+const cols = {};
+await page.key('n');
+await selectMsg(4);
+await until(async () => (await where()).pv === key(4));
+for (const width of [1440, 1100, 760]) {
+  await page.size(width, 900);
+  await sleep(200);
+  cols[`pick mid ${width}`] = await shown();
+}
+await page.key('l');
+await sleep(100);
+for (const width of [1100, 760]) {
+  await page.size(width, 900);
+  await sleep(200);
+  cols[`pick preview ${width}`] = await shown();
+}
+await shotAll('pick-preview-keys', [760]);
+await page.key('h');
+await page.key('h');
+await sleep(100);
+for (const width of [1100, 760]) {
+  await page.size(width, 900);
+  await sleep(200);
+  cols[`pick list ${width}`] = await shown();
+}
+await shotAll('pick-list-keys', [760]);
+await page.size(1440, 900);
+await reset();
+const one = (c, want) => Object.entries(want).every(([k, v]) => c[k] === v);
+check('1440: the picker shows Slack\'s list, the middle and the preview', one(cols['pick mid 1440'], { pinned: true, list: true, chan: true, side: true, main: false, bar: true }), cols['pick mid 1440']);
+check('1100: the middle and the preview while the keyboard is in the middle', one(cols['pick mid 1100'], { pinned: true, list: false, chan: true, side: true }), cols['pick mid 1100']);
+check('1100: Slack\'s list and the middle while the keyboard is in the list', one(cols['pick list 1100'], { pinned: true, list: true, chan: true, side: false }), cols['pick list 1100']);
+check('760: the sidebar and the middle alone', one(cols['pick mid 760'], { pinned: true, list: false, chan: true, side: false }), cols['pick mid 760']);
+check('760: the sidebar and the preview alone, with the keyboard in it', one(cols['pick preview 760'], { pinned: true, list: false, chan: false, side: true }), cols['pick preview 760']);
+check('760: the sidebar and Slack\'s list alone', one(cols['pick list 760'], { pinned: true, list: true, chan: false, side: false }), cols['pick list 760']);
+
+// Plain Slack with a thread open.
+await selectMsg(4);
+await page.asReader("(slk.pinned.view('slack'), slk.focusColumn(thread), true)");
+await sleep(150);
+const slackCols = {};
+for (const width of [1440, 1100, 760]) {
+  await page.size(width, 900);
+  await sleep(200);
+  slackCols[width] = await shown();
+}
+await page.size(1440, 900);
+check('1440: plain Slack shows its list, the conversation and the thread', one(slackCols[1440], { pinned: true, list: true, chan: true, main: true, bar: false }), slackCols[1440]);
+check('1100: the conversation and the thread', one(slackCols[1100], { pinned: true, list: false, chan: true, main: true }), slackCols[1100]);
+check('760: the sidebar and the thread alone', one(slackCols[760], { pinned: true, list: false, chan: false, main: true }), slackCols[760]);
+// The 696 px measure: no column's text is wider, and a column with the
+// room for it gives its text all 696 px.
+const measured = [...Object.entries(cols), ...Object.entries(slackCols)].flatMap(([at, c]) => c.text.map((t) => ({ at, ...t })));
+check('every column keeps the 696 px measure', measured.length >= 8 && measured.every((t) => t.body <= 696 && (t.col < 760 || t.body === 696)), measured);
+await shotAll('slack-thread-open');
+await reset();
+
+// ---------- Plain Slack's keys ----------
+await selectMsg(2);
+from = s.posts.length;
+await page.key('f');
+await sleep(200);
+check('f in plain Slack\'s conversation pins and stays', posted(from, 'pin-thread')[0]?.open === false && (await where()).view === 'slack', posted(from));
+await page.key('Escape');
+await sleep(100);
+w = await where();
+check('Esc in plain Slack\'s conversation moves the keyboard to the sidebar\'s Slack row', w.pinned && (await js("slk.rows.lists.find((l) => l.name === 'pinned').key()")) === 'nav:slack', w);
+await reset();
+
+// ---------- Jump's two groups ----------
+const J = () => js(`({ open: !document.querySelector('.jump-panel[aria-label="Jump to a conversation"]').closest('.jump-shade').hidden, place: document.querySelector('.jump-panel[aria-label="Jump to a conversation"] input').placeholder,
+  labs: [...document.querySelectorAll('.jump-rows .lab')].map((l) => l.textContent), ids: [...document.querySelectorAll('.jump-row')].map((r) => r.dataset.id),
+  words: [...document.querySelectorAll('.jump-row .pin-st .st')].map((w) => w.textContent) })`);
+if (look === 't3') {
+  await page.key('p', { ctrl: true });
+  await until(async () => (await J()).ids.length > 4);
+  let jw = await J();
+  const pins = (ids) => ids.filter((id) => id.includes('/'));
+  check('Jump beside the pinned sidebar: "Pinned threads" first, four of them each with its row\'s word, then "Slack"', jw.place === 'Jump to a pinned thread, a channel or a person' && JSON.stringify(jw.labs) === '["Pinned threads","Slack"]'
+    && JSON.stringify(pins(jw.ids)) === JSON.stringify(jw.ids.slice(0, 4)) && pins(jw.ids).length === 4 && jw.words.length === 4 && jw.words.every(Boolean), jw);
+  await shotAll('jump-two-groups');
+  await page.type('kiosk');
+  await until(async () => (await J()).ids.length < 6);
+  jw = await J();
+  check('typed, the pinned threads whose titles match, then Slack\'s', JSON.stringify(jw.labs) === '["Pinned threads","Slack"]' && pins(jw.ids).length === 3 && jw.ids.at(-1) === 'C1', jw);
+  from = s.posts.length;
+  await page.key('Enter');
+  await until(() => js("frameEl.dataset.view === 'thread'"));
+  const opened = posted(from, 'open-pinned-thread')[0];
+  w = await where();
+  check('Enter on a pinned thread opens it as its sidebar row does: Jump closes, the thread view shows, the keyboard is in the thread', !(await J()).open && `${opened?.channel}/${opened?.thread}` === jw.ids[0] && w.view === 'thread' && w.col === 'thread', { opened, w });
+  await reset();
+  // In the picker, Jump goes to a place in Slack: channels and people.
+  await page.key('n');
+  await sleep(100);
+  await page.key('p', { ctrl: true });
+  await until(async () => (await J()).ids.length > 4);
+  jw = await J();
+  check('Jump in the picker lists Slack\'s channels and people only', jw.place === 'Jump to a channel or a person' && pins(jw.ids).length === 0 && !jw.labs.includes('Pinned threads'), jw);
+  await shotAll('pick-jump');
+  await page.key('Escape');
+  await reset();
+}
+
+// ---------- Ease of pinning: every key, each named on the key line ----------
+// Three ways to pin a thread, from plain Slack with the keyboard on a
+// message of the conversation, by real keys only: each key is checked
+// on the key line before it is pressed (a letter typed into the filter
+// needs none), and the keys are counted. (From the sidebar the keys are
+// the same, but the sidebar's key line, P1.4's, does not name n; its
+// New thread row shows the key.)
+if (look === 't3') {
+  const counts = {};
+  const sel = () => js("document.querySelector('#channel article.msg.sel .replies:not([data-pinned]):not([data-none])') ? document.querySelector('#channel article.msg.sel').id.slice(2) : ''");
+  async function press(name, k, hint, opts) {
+    const line = (await where()).hints;
+    (counts[name] ||= { keys: [], unnamed: [] }).keys.push(k);
+    if (hint && !line.includes(hint)) counts[name].unnamed.push({ k, hint, line });
+    await page.key(k, opts);
+    await sleep(160);
+  }
+  const unpinnedFrom = async (name, k) => {
+    for (let i = 0; i < 8 && !(await sel()); i++) await press(name, k, 'jk Move');
+  };
+  const pinned = (since) => posted(since, 'pin-thread').filter((p) => p.open === true);
+
+  // A thread in the conversation he is in.
+  await reset();
+  await selectMsg(4);
+  from = s.posts.length;
+  await press('here', 'n', 'n New thread');
+  await unpinnedFrom('here', 'k');
+  const hereTs = await sel();
+  await press('here', 'Enter', '↵ Pin and open');
+  await sleep(300);
+  check(`keys to pin a thread in this conversation: ${counts.here.keys.join(' ')} (${counts.here.keys.length}), each named on the key line`, !counts.here.unnamed.length && pinned(from)[0]?.thread === hereTs && !!hereTs, { counts: counts.here, posts: posted(from) });
+
+  // A thread in another channel, through Slack's list filter.
+  await reset();
+  await selectMsg(4);
+  from = s.posts.length;
+  await press('filter', 'n', 'n New thread');
+  await press('filter', 'h', 'hl Columns');
+  await press('filter', '/', '/ Filter');
+  for (const c of 'fiel') await press('filter', c);
+  await sleep(300);
+  await press('filter', 'Enter', '↵ Open');
+  await sleep(300);
+  const went = posted(from, 'open-conversation')[0];
+  await press('filter', 'l', 'l Columns');
+  await unpinnedFrom('filter', 'k');
+  const filterTs = await sel();
+  await press('filter', 'Enter', '↵ Pin and open');
+  await sleep(300);
+  check(`keys to pin a thread in another channel through the filter: ${counts.filter.keys.join(' ')} (${counts.filter.keys.length}), each named on the key line (the stub's other channel draws the same messages)`,
+    !counts.filter.unnamed.length && went?.channel === 'C5' && pinned(from)[0]?.thread === filterTs && !!filterTs, { counts: counts.filter, went, posts: posted(from) });
+
+  // A thread from the Inbox.
+  await reset();
+  await selectMsg(4);
+  from = s.posts.length;
+  await press('inbox', 'n', 'n New thread');
+  await press('inbox', 'h', 'hl Columns');
+  for (let i = 0; i < 8 && (await js("document.querySelector('#list .kb')?.dataset.id")) !== '@inbox'; i++) await press('inbox', 'k', 'jk Move');
+  await press('inbox', 'Enter', '↵ Open');
+  await sleep(300);
+  await press('inbox', 'l', 'l Columns');
+  for (let i = 0; i < 4 && !(await where()).row; i++) await press('inbox', 'j', 'jk Move');
+  const row = (await where()).row;
+  await press('inbox', 'Enter', '↵ Pin and open');
+  await sleep(300);
+  const p = pinned(from)[0];
+  check(`keys to pin a thread from the Inbox: ${counts.inbox.keys.join(' ')} (${counts.inbox.keys.length}), each named on the key line`, !counts.inbox.unnamed.length && !!row && `${p?.channel}/${p?.thread}` === row, { counts: counts.inbox, row, p });
+  console.log('KEYS ' + JSON.stringify(Object.fromEntries(Object.entries(counts).map(([n, c]) => [n, c.keys.join(' ')]))));
+  await reset();
+  await page.asReader('(slk.cover(null), true)');
+  await sleep(150);
+}
+
+// ---------- A box keeps the cursor ----------
+await page.click('#col-chan textarea');
+await page.type('see you');
+await sleep(100);
+state.pinned = day.replace('<div class="pn-foot">', `<div class="pn-foot">${noticeOf(key(2), ++notices)}`);
+s.push('pinned', 'thread-preview', 'channel');
+await sleep(400);
+w = await where();
+check('what slk sends leaves the cursor in the box he types in', w.cursor.startsWith('TEXTAREA') && await js("document.activeElement.value === 'see you'"), w);
+await page.key('Escape');
+await reset();
+
+check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
+done();

@@ -1,0 +1,23 @@
+/* slk's ":" command line, at the start of the key line. */
+.keyline .cmdline { flex: 1 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--ink); }
+.keyline .cmdline b { font: 600 14px/1 var(--code-face); color: var(--ink-name); }
+.keyline .cmdline input {
+  width: 22ch; height: 22px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px;
+  background: var(--sunk); color: var(--ink); font: 400 13px/1 var(--code-face); outline: none;
+}
+.keyline .cmdline input:focus { border-color: var(--blue); }
+/* The names Tab matched, every one of them at any width: a box over the
+   key line from the field, wrapping onto more rows (cmdline.js places it). */
+.keyline .cmdline .cands {
+  position: fixed; z-index: 20; display: flex; flex-wrap: wrap; gap: 4px 6px; box-sizing: border-box;
+  max-width: min(560px, calc(100vw - 16px)); padding: 8px 10px;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+.keyline .cmdline .cands:empty { display: none; }
+.keyline .cmdline .cands span { font-family: var(--code-face); color: var(--ink-muted); }
+.keyline .cmdline .cands span.at { color: var(--ink-name); background: var(--blue-wash); border-radius: 4px; }
+.keyline .cmdline .cands span { padding: 2px 4px; }
+/* While it is open the line is the prompt's: its keys whole, the
+   matches in what room is left, and no toast or All keys. */
+.keyline.cmd-open .hints { flex: none; }
+.keyline.cmd-open .right { display: none; }

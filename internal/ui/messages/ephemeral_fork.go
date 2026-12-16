@@ -49,6 +49,7 @@ func (m *Model) ReplaceEphemeral(msg MessageItem) bool {
 	}
 	m.messages[i] = msg
 	m.cache = nil
+	m.content++
 	m.dirty()
 	return true
 }

@@ -1,0 +1,47 @@
+/* The channel column, and which columns show (columns.js sets the
+   frame's has-channel and has-thread classes). With no thread the
+   channel shows alone; with one, the thread sits beside it from the
+   frame's wide width and takes its place under it. Until slk sends a
+   channel the thread's column shows alone, as before. */
+#col-chan { display: none; }
+.frame.has-channel #col-chan { display: block; }
+.frame.has-channel:not(.has-thread) #col-main,
+.frame.has-channel.has-thread:not(.wide) #col-chan { display: none; }
+#col-chan + #col-main { border-left: 0; }
+.frame.wide.has-channel.has-thread #col-chan + #col-main { border-left: 1px solid var(--line); }
+
+/* ---------- Column header: a channel's name and topic ---------- */
+.head .chan .hash { color: var(--ink-muted); font-weight: 500; margin-right: 6px; }
+.head .topic { flex: 1; min-width: 0; font-size: 13px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A thread in the channel's place: "‹ #channel" goes back. Beside the
+   channel: no channel name, and a close button at the right. */
+.frame.has-channel:not(.wide) .head .where { cursor: pointer; }
+.frame.has-channel:not(.wide) .head .where::before { content: "\2039"; margin-right: 5px; }
+.frame.has-channel:not(.wide) .head .where:hover { color: var(--ink-name); }
+.frame.wide.has-channel .head .where { display: none; }
+.head .x { align-self: center; display: inline-flex; padding: 4px; margin-right: -4px; border-radius: 6px; color: var(--ink-muted); }
+.head .x:hover { background: var(--hover); color: var(--ink-name); }
+.frame:not(.wide) .head .x { display: none; }
+
+/* ---------- The "New" line: where unread messages start ----------
+   An amber rule with the word at its right end, where the date divider
+   has its label at the left, so the two never read alike. */
+.newline {
+  display: flex; align-items: center; gap: 10px; margin-top: var(--gap-msg);
+  font: 600 12px/18px var(--label-face); letter-spacing: 0.04em; color: var(--amber);
+}
+.newline::before { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--amber) 50%, transparent); }
+.newline + .msg { margin-top: 20px; }
+
+/* ---------- The replies line under a thread's parent ----------
+   It opens the thread, as Enter on the message does. New replies are
+   amber with a dot beside the words. */
+.body > .replies {
+  display: flex; width: fit-content; align-items: center; flex-wrap: wrap; gap: 0 8px;
+  font: 500 13.5px/22px var(--label-face); color: var(--ink-name); text-align: left;
+}
+.replies svg { color: var(--ink-muted); }
+.replies .last { font-weight: 400; color: var(--ink-muted); }
+.replies .fresh { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--amber); }
+.replies .fresh::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.replies:hover > span:first-of-type { text-decoration: underline 1px; text-underline-offset: 3px; }

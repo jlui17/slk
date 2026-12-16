@@ -172,6 +172,7 @@ func (m *Model) noteNavDrawn(ts string, isSelected bool) {
 // message, so an entry is never kept across channels. Messages without a
 // ts cannot be told apart: the cache is dropped.
 func (m *Model) markChangedStale(msgs []MessageItem) {
+	m.content++ // a nil cache marks nothing, and the messages still change
 	if m.cache == nil {
 		return
 	}

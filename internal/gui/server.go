@@ -1,15 +1,23 @@
 package gui
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"embed"
+	"encoding/json"
 	"fmt"
+	"html/template"
 	"image"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
+	"path"
+	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	imgpkg "github.com/gammons/slk/internal/image"
@@ -25,40 +33,64 @@ type ImageSource interface {
 	Bytes(key string) ([]byte, error)
 }
 
-// HostEnv names the variable that holds the host the browser reaches
-// slk's thread page at, when that is not 127.0.0.1: tools/run-docker.sh
-// sets it to the container's name on the Mac.
-const HostEnv = "SLK_THREAD_PAGE_HOST"
+// AddrEnv names the variable that holds the address, host:port, the
+// browser reaches slk's thread page at when the browser is outside slk's
+// container: on the Mac, tools/host-bridge.py relays localhost:<port>
+// there to the same port here (docs/fork.md, "The URL host").
+const AddrEnv = "SLK_THREAD_PAGE_ADDR"
 
 // keepAlive is how often an idle event stream sends a comment, so nothing
 // between the page and slk drops it as dead.
 const keepAlive = 25 * time.Second
 
-// Server serves a Store's page over HTTP. Every path sits under a random
-// token, since the page shows Slack messages.
+// feedWait is how long a page that joins waits for the feeder before it
+// is told the versions anyway (events). A var for tests.
+var feedWait = time.Second
+
+// Server serves a Store's page over HTTP and takes the page's actions.
+// Every path sits under a random token, since the page shows Slack
+// messages and can post as the user.
 type Server struct {
-	store  *Store
-	images ImageSource
-	token  string
-	host   string // the host in the page's URL
-	addr   *net.TCPAddr
-	srv    *http.Server
+	store   *Store
+	images  ImageSource
+	token   string
+	public  string       // host:port in the page's URL; the Host and Origin a write must carry
+	addr    *net.TCPAddr // where it listens
+	srv     *http.Server
+	actions chan Action // see Actions
+	files   fileSlot    // a message's files, for download (files.go)
+	// uploading counts the uploads being read (files.go), at most
+	// maxUploads.
+	uploading atomic.Int32
+	indexPage atomic.Pointer[[]byte] // the frame, as SetMoves last made it
 }
 
-// Serve starts serving store on a free port. With HostEnv unset the
-// browser is on this machine, so the server listens on 127.0.0.1 only;
-// with it set the browser sits outside slk's container, so it listens
-// on every interface. With images nil, no image loads.
+// Serve starts serving store. With AddrEnv unset the browser is on this
+// machine, so the server listens on a free port of 127.0.0.1 only and
+// names it localhost, the one name Chrome counts as a secure context
+// (127.0.0.1 is one too, but the Mac's browser policy allows WebAssembly
+// at localhost only). With AddrEnv set the browser sits outside slk's
+// container, behind a relay to the address's port, so the server listens
+// on that port on every interface. With images nil, no image loads.
 func Serve(store *Store, images ImageSource) (*Server, error) {
-	host, listen := os.Getenv(HostEnv), "0.0.0.0:0"
-	if host == "" {
-		host, listen = "127.0.0.1", "127.0.0.1:0"
+	public, listen := os.Getenv(AddrEnv), "127.0.0.1:0"
+	if public != "" {
+		_, port, err := net.SplitHostPort(public)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", AddrEnv, err)
+		}
+		listen = net.JoinHostPort("0.0.0.0", port)
 	}
 	ln, err := net.Listen("tcp", listen)
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{store: store, images: images, token: rand.Text(), host: host, addr: ln.Addr().(*net.TCPAddr)}
+	addr := ln.Addr().(*net.TCPAddr)
+	if public == "" {
+		public = net.JoinHostPort("localhost", strconv.Itoa(addr.Port))
+	}
+	s := &Server{store: store, images: images, token: rand.Text(), public: public, addr: addr, actions: make(chan Action, actionQueue)}
+	s.SetMoves(nil)
 	s.srv = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = s.srv.Serve(ln) }()
 	return s, nil
@@ -66,7 +98,7 @@ func Serve(store *Store, images ImageSource) (*Server, error) {
 
 // URL is the page's address as the browser reaches it.
 func (s *Server) URL() string {
-	return fmt.Sprintf("http://%s/%s/", net.JoinHostPort(s.host, fmt.Sprint(s.addr.Port)), s.token)
+	return "http://" + s.public + "/" + s.token + "/"
 }
 
 // Close stops the server and ends every open event stream.
@@ -75,43 +107,124 @@ func (s *Server) Close() error { return s.srv.Close() }
 func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
 	base := "/" + s.token + "/"
-	mux.HandleFunc("GET "+base+"{$}", s.asset("assets/index.html", "text/html; charset=utf-8"))
-	mux.HandleFunc("GET "+base+"page.css", s.asset("assets/page.css", "text/css; charset=utf-8"))
-	mux.HandleFunc("GET "+base+"page.js", s.asset("assets/page.js", "text/javascript; charset=utf-8"))
-	mux.HandleFunc("GET "+base+"thread", s.thread)
+	mux.HandleFunc("GET "+base+"{$}", s.index)
+	for _, name := range append(styles, scripts...) {
+		mux.HandleFunc("GET "+base+name, s.asset)
+	}
+	mux.HandleFunc("GET "+base+"part/{name}", s.part)
 	mux.HandleFunc("GET "+base+"events", s.events)
+	mux.HandleFunc("GET "+base+"commits", s.commits) // commits.go
 	mux.HandleFunc("GET "+base+"img/{id}", s.image)
+	mux.HandleFunc("GET "+base+"emoji", s.emojiSearch)
+	mux.HandleFunc("GET "+base+"jump", s.jumpSearch)
+	mux.HandleFunc("POST "+base+"jump", s.jumpSearch)
+	mux.HandleFunc("POST "+base+"search", s.searchMessages)
+	mux.HandleFunc("GET "+base+"complete", s.completeSearch)
+	mux.HandleFunc("GET "+base+"forward", s.forwardSearch)
+	mux.HandleFunc("GET "+base+"people", s.peopleSearch)    // people.go
+	mux.HandleFunc("GET "+base+"list-filter", s.listFilter) // listfilter.go
+	mux.HandleFunc("GET "+base+"themes", s.themes)          // pagethemes.go
+	mux.HandleFunc("POST "+base+"action", s.action)
+	s.handleFiles(mux, base)
+	mux.HandleFunc("GET "+base+"saved/{id}", s.serveSaved) // commands.go
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		// The page loads nothing from anywhere else and runs no script
-		// but its own, whatever a message holds.
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'")
+		// but its own, whatever a message holds, and no other page frames it.
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
+		// Every request, a read too, names this server as the page's URL
+		// does: behind the token, this keeps out a page that rebinds its
+		// own name to this machine (refuseWrite says the same of writes).
+		if r.Host != s.public {
+			http.Error(w, "Wrong host.", http.StatusForbidden)
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
 }
 
-func (s *Server) asset(name, contentType string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		body, err := assets.ReadFile(name)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", contentType)
-		_, _ = w.Write(body)
+// The page's own stylesheets and scripts: every .css and .js file in
+// assets, page.css and page.js first and the rest by name, so a feature
+// adds its own file and no line to a shared one.
+var styles, scripts = assetsEnding(".css", "page.css"), assetsEnding(".js", "page.js")
+
+func assetsEnding(ext, first string) []string {
+	names, _ := fs.Glob(assets, "assets/*"+ext)
+	for i, n := range names {
+		names[i] = path.Base(n)
 	}
+	slices.SortFunc(names, func(a, b string) int {
+		switch {
+		case a == first:
+			return -1
+		case b == first:
+			return 1
+		}
+		return strings.Compare(a, b)
+	})
+	return names
 }
 
-func (s *Server) thread(w http.ResponseWriter, r *http.Request) {
-	html, _ := s.store.Page()
+var indexTemplate = template.Must(template.ParseFS(assets, "assets/index.html"))
+
+// indexPage is the page's frame, telling it the actions it may post with
+// no act of the reader's and those that may move slk's place.
+func indexPage(moves []string) []byte {
+	var b bytes.Buffer
+	if err := indexTemplate.Execute(&b, map[string][]string{"Styles": styles, "Scripts": scripts, "PostedAlone": PostedAloneTypes(), "Moves": moves}); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
+}
+
+// SetMoves tells the page the types of the actions that may move slk's
+// place; slk calls it once, as it starts the server.
+func (s *Server) SetMoves(types []string) {
+	page := indexPage(types)
+	s.indexPage.Store(&page)
+}
+
+func (s *Server) index(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(*s.indexPage.Load())
+}
+
+// asset serves one of the page's stylesheets or scripts.
+func (s *Server) asset(w http.ResponseWriter, r *http.Request) {
+	name := path.Base(r.URL.Path)
+	contentType := map[string]string{".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}[path.Ext(name)]
+	body, err := assets.ReadFile("assets/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	_, _ = w.Write(body)
+}
+
+// part serves one part of the page as the store holds it.
+func (s *Server) part(w http.ResponseWriter, r *http.Request) {
+	html, version, ok := s.store.Part(r.PathValue("name"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	// The part's own version, and every part's version once it was read:
+	// parts the page fetched at once can be rendered on either side of a
+	// change, and these let the page skip one older than another it holds.
+	versions, _ := json.Marshal(s.store.Versions())
+	w.Header().Set("X-Part-Version", strconv.FormatUint(version, 10))
+	w.Header().Set("X-Versions", string(versions))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(html))
 }
 
-// events tells the page the page's version now and at every change.
+// events tells the page every part's version now and at every change, as
+// one JSON object of part name to version; the page fetches the parts
+// whose version it has not seen.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -121,9 +234,23 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	s.store.join()
 	defer s.store.leave()
+	// A page that joins after the last one left (a reload, a reconnect)
+	// would read the parts leave emptied, and lose its selection and
+	// place, so its first versions wait for the feeder to fill them; a
+	// slk too busy to feed gets feedWait.
+	select {
+	case <-s.store.fedCh():
+	case <-time.After(feedWait):
+	case <-r.Context().Done():
+		return
+	}
 	changed := s.store.Changed()
-	_, version := s.store.Page()
-	fmt.Fprintf(w, "data: %d\n\n", version)
+	send := func() {
+		versions, _ := json.Marshal(s.store.Versions())
+		fmt.Fprintf(w, "data: %s\n\n", versions)
+		fmt.Fprintf(w, "event: commit\ndata: {\"version\":%d}\n\n", s.store.Version())
+	}
+	send()
 	flusher.Flush()
 	tick := time.NewTicker(keepAlive)
 	defer tick.Stop()
@@ -131,8 +258,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-changed:
 			changed = s.store.Changed()
-			_, version = s.store.Page()
-			fmt.Fprintf(w, "data: %d\n\n", version)
+			send()
 		case <-tick.C:
 			fmt.Fprint(w, ": keep-alive\n\n")
 		case <-r.Context().Done():
@@ -146,7 +272,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 // else: an id the page does not hold is not found.
 func (s *Server) image(w http.ResponseWriter, r *http.Request) {
 	ref, ok := s.store.image(r.PathValue("id"))
-	if !ok || s.images == nil {
+	if !ok || s.images == nil || ref.File != "" {
 		http.NotFound(w, r)
 		return
 	}

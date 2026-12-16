@@ -120,11 +120,11 @@ func TestRunsDropTheNameAndTheAMPM(t *testing.T) {
 	}
 }
 
-// The header says whose thread this is at the left and how many replies
-// it has at the right.
+// The header names the thread's channel and whose thread it is at the
+// left, and how many replies it has at the right.
 func TestHeaderNamesTheThread(t *testing.T) {
-	page, _ := renderThread(testThread())
-	want := `<div><span class="where">Thread in</span> <span class="chan">#checkout-web</span></div><div class="count">2 replies</div></header>`
+	page := renderHead(testThread())
+	want := `<span class="where">#checkout-web</span><span class="chan">Thread from Nadia</span><span class="count">2 replies</span></div>`
 	if !strings.Contains(page, want) {
 		t.Errorf("page lacks the header %s\n%s", want, page)
 	}
@@ -135,7 +135,7 @@ func TestReadersOwnReactionSaysYou(t *testing.T) {
 	th := testThread()
 	th.Parent.Reactions = []core.ReactionItem{{Emoji: "eyes", Count: 2}, {Emoji: "white_check_mark", Count: 3, HasReacted: true}}
 	page, _ := renderThread(th)
-	if want := `<span class="react mine" title=":white_check_mark:"><span class="emoji">✅</span>3<span class="you">you</span></span>`; !strings.Contains(page, want) {
+	if want := `<button type="button" class="react mine" data-emoji="white_check_mark" title=":white_check_mark:" aria-pressed="true"><span class="emoji">✅</span>3<span class="you">you</span></button>`; !strings.Contains(page, want) {
 		t.Errorf("page lacks the reader's reaction %s\n%s", want, page)
 	}
 	if rows := pageRows(page); len(rows) < 2 || rows[1].reactionYous != 1 {
@@ -166,5 +166,105 @@ func TestTimeColumnFollowsA24HourClock(t *testing.T) {
 		if len(rows) != 4 || rows[2].clock != "14:07" || rows[2].ampm != "" || !rows[3].cont || rows[3].clock != "14:08" || rows[3].ampm != "" {
 			t.Errorf("%s: rows %+v; want \"14:07\" and a continued \"14:08\", neither with AM or PM", layout, rows)
 		}
+	}
+}
+
+// testBox is the box for testThread.
+func testBox() Box {
+	return Box{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.0", Channel: "checkout-web"}
+}
+
+// The box part names what a reply goes to and carries what the box
+// needs, escaped like any message text.
+func TestBoxCarriesWhatTheBoxNeeds(t *testing.T) {
+	b := testBox()
+	b.Draft = `half "typed" <b>`
+	b.Blocked = "This conversation is read-only."
+	b.Hold = `slk has this box open in an "editor".`
+	b.Acks = []DraftAck{{Page: "p<1>", Taken: 3, Applied: 2}, {Page: "p2", Taken: 1, Applied: 1}}
+	html := renderBox(b)
+	for _, want := range []string{`data-team="T1"`, `data-thread="C1/1.0"`, `data-draft="half &#34;typed&#34; &lt;b&gt;"`, `data-blocked="This conversation is read-only."`, `data-hold="slk has this box open in an &#34;editor&#34;."`, `data-acks="p&lt;1&gt;:3:2 p2:1:1"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("box lacks %s:\n%s", want, html[:min(len(html), 600)])
+		}
+	}
+}
+
+// The page's script reads where its actions stand from the outcomes
+// part.
+func TestOutcomesRenderForThePage(t *testing.T) {
+	os := []Outcome{{ID: "p1", State: Pending}, {ID: `p"2`, State: Refused, Reason: "This thread is no longer open in slk, so <nothing> was sent."}, {ID: "p3", State: Failed, Reason: "Slack did not take it."}}
+	html := renderOutcomes(os)
+	for _, want := range []string{
+		`<i data-id="p1" data-state="pending"></i>`,
+		`<i data-id="p&#34;2" data-state="refused">This thread is no longer open in slk, so &lt;nothing&gt; was sent.</i>`,
+		`<i data-id="p3" data-state="failed">Slack did not take it.</i>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("outcomes lack %s:\n%s", want, html)
+		}
+	}
+}
+
+// A message slk still sends (its placeholder) is marked with the word
+// "Sending"; a sent one is not.
+func TestPendingReplySaysSending(t *testing.T) {
+	th := testThread()
+	th.Replies = append(th.Replies, core.MessageItem{TS: "local:1", UserName: "Owen", Text: "on it", Timestamp: "10:15 AM"})
+	html, _ := renderThread(th)
+	pending := html[strings.Index(html, `id="m-local:1"`):]
+	if !strings.HasPrefix(pending, `id="m-local:1"><span class="time sending">Sending</span>`) || !strings.Contains(html, `<article class="msg pending" id="m-local:1">`) {
+		t.Errorf("placeholder not marked as sending:\n%s", pending)
+	}
+	if n := strings.Count(html, "Sending"); n != 1 {
+		t.Errorf("%d messages say Sending, want only the placeholder", n)
+	}
+}
+
+// The box part carries the broadcast checkbox in Slack's words: "Also
+// send to #channel", and in a direct message "Also send as direct
+// message".
+func TestBoxSaysWhereAlsoSendGoes(t *testing.T) {
+	b := testBox()
+	html := renderBox(b)
+	if want := `data-also="Also send to #checkout-web"`; !strings.Contains(html, want) {
+		t.Errorf("box lacks %s:\n%s", want, html)
+	}
+	b.DirectMessage = true
+	html = renderBox(b)
+	if want := `data-also="Also send as direct message"`; !strings.Contains(html, want) {
+		t.Errorf("box lacks %s:\n%s", want, html)
+	}
+}
+
+// The header counts one reply as "1 reply".
+func TestHeaderCountsReplies(t *testing.T) {
+	for n, want := range map[int]string{0: "0 replies", 1: "1 reply", 2: "2 replies"} {
+		th := testThread()
+		th.Replies = th.Replies[:n]
+		if html := renderHead(th); !strings.Contains(html, `<span class="count">`+want+`</span>`) {
+			t.Errorf("%d replies: header lacks %q:\n%s", n, want, html[:min(len(html), 600)])
+		}
+	}
+}
+
+// The reader's own messages are marked, for the actions that apply only
+// to them, and the messages' root names the team and thread an action
+// on them targets.
+func TestOwnMessagesAreMarked(t *testing.T) {
+	th := testThread()
+	th.TeamID, th.SelfID = "T1", "U2"
+	th.Replies[0].UserID = "U2"
+	th.Replies[1].UserID = "U3"
+	page, _ := renderThread(th)
+	for _, want := range []string{`<div class="msgs" data-team="T1" data-thread="C1/1.0">`, `<article class="msg own" id="m-2.0">`, `<article class="msg" id="m-3.0">`, `<article class="msg" id="m-1.0">`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %s:\n%s", want, page)
+		}
+	}
+	th.SelfID = ""
+	th.Replies[0].UserID = ""
+	if page, _ := renderThread(th); strings.Contains(page, " own") {
+		t.Errorf("with no reader known, a message is marked as theirs:\n%s", page)
 	}
 }

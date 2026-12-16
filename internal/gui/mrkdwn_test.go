@@ -41,10 +41,11 @@ func TestMrkdwnFormats(t *testing.T) {
 		{"bare link", "<https://example.com>", `<p><a class="bare-url" href="https://example.com" target="_blank" rel="noopener noreferrer">https://example.com</a></p>`},
 		{"mailto", "<mailto:a@b.co|a@b.co>", `<p><a href="mailto:a@b.co" target="_blank" rel="noopener noreferrer">a@b.co</a></p>`},
 		{"bold link", "*<https://x.io|x>*", `<p><strong><a href="https://x.io" target="_blank" rel="noopener noreferrer">x</a></strong></p>`},
-		{"user mention", "hi <@U1>", `<p>hi <span class="mention">@Nadia Brandt</span></p>`},
-		{"unknown user", "hi <@U9>", `<p>hi <span class="mention">@U9</span></p>`},
-		{"channel from map", "in <#C1>", `<p>in <span class="mention">#checkout-web</span></p>`},
-		{"channel label wins", "in <#C2|general>", `<p>in <span class="mention">#general</span></p>`},
+		{"user mention", "hi <@U1>", `<p>hi <button type="button" class="mention" data-user="U1">@Nadia Brandt</button></p>`},
+		{"unknown user", "hi <@U9>", `<p>hi <button type="button" class="mention" data-user="U9">@U9</button></p>`},
+		{"channel from map", "in <#C1>", `<p>in <button type="button" class="mention" data-channel="C1" data-name="checkout-web">#checkout-web</button></p>`},
+		{"channel label wins", "in <#C2|general>", `<p>in <button type="button" class="mention" data-channel="C2" data-name="">#general</button></p>`},
+		{"channel id is escaped", `in <#C3" onclick="x>`, `<p>in <button type="button" class="mention" data-channel="C3&#34; onclick=&#34;x" data-name="">#C3&#34; onclick=&#34;x</button></p>`},
 		{"broadcast", "<!here> look", `<p><span class="mention">@here</span> look</p>`},
 		{"usergroup", "<!subteam^S1|@oncall> help", `<p><span class="mention">@oncall</span> help</p>`},
 		{"usergroup by its handle", "<!subteam^S2> look", `<p><span class="mention">@design</span> look</p>`},
@@ -79,7 +80,7 @@ func TestMrkdwnEscapesUntrustedText(t *testing.T) {
 		{"tag in a label", "<https://x.io|&lt;b&gt;hi&lt;/b&gt;>", `<p><a href="https://x.io" target="_blank" rel="noopener noreferrer">&lt;b&gt;hi&lt;/b&gt;</a></p>`},
 		{"tag in code", "`&lt;script&gt;`", "<p><code>&lt;script&gt;</code></p>"},
 		{"tag in a code block", "```&lt;script&gt;alert(1)&lt;/script&gt;```", `<div class="code"><pre><span class="l">&lt;script&gt;alert(1)&lt;/script&gt;</span></pre></div>`},
-		{"name with a tag", "<@U666>", `<p><span class="mention">@&lt;script&gt;</span></p>`},
+		{"name with a tag", "<@U666>", `<p><button type="button" class="mention" data-user="U666">@&lt;script&gt;</button></p>`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -112,7 +113,7 @@ func TestCodeBlockIsOneSpanPerLine(t *testing.T) {
 func TestMrkdwnTextCannotForgeAHeldPiece(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"hi \x007\x00", "<p>hi 7</p>"},
-		{"\x000\x00 and <@U1>", `<p>0 and <span class="mention">@Nadia Brandt</span></p>`},
+		{"\x000\x00 and <@U1>", `<p>0 and <button type="button" class="mention" data-user="U1">@Nadia Brandt</button></p>`},
 		{"\x0099999999999999999999\x00", "<p>99999999999999999999</p>"},
 	}
 	for _, c := range cases {

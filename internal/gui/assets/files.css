@@ -1,0 +1,73 @@
+/* Files (files.js): the files in a box, a message's downloads and the
+   images slk holds back. Not in the design but for its line that an
+   attachment is the file chip in a row above the text: drawn with its
+   tokens. */
+
+/* ---------- Files in a box: chips over the text ---------- */
+.box:has(> .fchips:not([hidden])) { flex-wrap: wrap; }
+.fchips { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; cursor: default; }
+.fchips[hidden] { display: none; }
+.fchip {
+  display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-width: 0;
+  padding: 6px 6px 6px 10px;
+  background: var(--raised); border-radius: 8px;
+  font-family: var(--label-face);
+}
+.fchip > svg.i { color: var(--ink-muted); }
+.fchip .fwhat { display: flex; flex-direction: column; min-width: 0; }
+.fchip .fname {
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13.5px; font-weight: 600; line-height: 18px; color: var(--ink-name);
+}
+.fchip .fmeta { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.fchip .fx {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  padding: 0; border: 0; border-radius: 5px; background: none; color: var(--ink-muted); cursor: pointer;
+}
+.fchip .fx:hover { color: var(--ink-name); background: var(--hover); }
+.fchip .fx:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.fchip .fretry {
+  padding: 3px 8px; border: 0; border-radius: 5px; background: none; cursor: pointer;
+  font: 500 12.5px/18px var(--label-face); color: var(--ink-name);
+}
+.fchip .fretry:hover { background: var(--hover); }
+.fchip .fretry:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+/* On its way to slk, or with slk's upload to Slack: muted, no remove. */
+.fchip.adding, .fchip.sending { opacity: 0.7; }
+.fchip.adding { padding-right: 12px; }
+/* Refused: the reason in amber with the note's mark, and a way to dismiss. */
+.fchip.bad .fmeta { max-width: 300px; white-space: normal; color: var(--amber); }
+.fchip.bad .fmeta::before { content: "!"; display: inline-block; width: 12px; height: 12px; margin-right: 5px; border: 1.25px solid currentColor; border-radius: 50%; font: 700 9px/10px var(--label-face); text-align: center; vertical-align: -1px; }
+.fstatus { flex: 1 0 100%; margin: 0; font: 500 12.5px/18px var(--label-face); color: var(--ink-name); }
+.fnote { margin-top: 6px; }
+/* A file held over the box's column: its edge says where it goes. */
+.box.dropping { border-color: var(--blue); border-style: dashed; }
+/* Slack's tick does not go with files: greyed, and said. */
+.also.no-files { opacity: 0.5; cursor: default; }
+.also.no-files > span:last-child::after { content: " (not with files)"; }
+
+/* ---------- A message's file: a click downloads it through slk ---------- */
+.file a.dl, figcaption a.dl { color: inherit; text-decoration: none; }
+.file a.dl:hover, figcaption a.dl:hover { text-decoration: underline; }
+.file a.dl:focus-visible, figcaption a.dl:focus-visible { outline: 2px solid var(--ink-name); outline-offset: 2px; border-radius: 3px; }
+
+/* ---------- An image slk holds back: a line, and Load ---------- */
+.held {
+  display: inline-flex; align-items: center; gap: 12px; max-width: 100%;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong); border-radius: 10px;
+  font-family: var(--label-face); color: var(--ink-muted);
+}
+.held > svg { flex: none; }
+.held .hwhat { display: flex; flex-direction: column; min-width: 0; }
+.held .hname { font-size: 14px; font-weight: 600; line-height: 19px; color: var(--ink-name); overflow-wrap: anywhere; }
+.held .hmeta { font-size: 12.5px; line-height: 17px; }
+.held .held-load {
+  flex: none; height: 28px; padding: 0 10px;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: none;
+  font: 500 13px/1 var(--label-face); color: var(--ink-name); cursor: pointer;
+}
+.held .held-load:hover { border-color: var(--ink-muted); }
+.held-mini { display: inline-flex; vertical-align: -4px; color: var(--ink-muted); }
+.held-mini svg { width: 16px; height: 16px; }
+.notice.ask-load { margin-top: var(--gap-block); }

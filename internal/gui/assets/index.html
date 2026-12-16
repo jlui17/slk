@@ -1,14 +1,51 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-look="t3">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta name="posted-alone" content="{{range .PostedAlone}}{{.}} {{end}}">
+<meta name="moves" content="{{range .Moves}}{{.}} {{end}}">
 <title>slk</title>
-<link rel="stylesheet" href="page.css">
-<script src="page.js" defer></script>
+{{range .Styles}}<link rel="stylesheet" href="{{.}}">
+{{end}}{{range .Scripts}}<script src="{{.}}" defer></script>
+{{end}}
 </head>
 <body>
-<main id="thread" class="page"></main>
+<div class="frame" id="frame" data-view="slack">
+<aside class="pinned" id="pinned"></aside>
+<aside class="side" id="list"></aside>
+<div class="cols">
+<section class="col" id="col-chan">
+<div class="colbody">
+<header class="head" id="chan-head"></header>
+<div class="stream" id="chan-stream"><div class="stream-in" id="channel"></div></div>
+</div>
+</section>
+<section class="col" id="col-main">
+<div class="colbody">
+<header class="head" id="head"></header>
+<div class="stream" id="stream"><div class="stream-in" id="thread"></div></div>
+<section id="compose" class="dock" hidden>
+<div class="dock-in">
+<div class="box" id="box-shell">
+<textarea id="box" rows="1" placeholder="Reply to thread" aria-label="Reply to thread"></textarea>
+<kbd class="rest" aria-hidden="true">i</kbd>
+<div class="tools">
+<button type="button" class="tool" data-list="emoji" aria-label="Emoji" title="Emoji"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 7.6a5.7 5.7 0 1 1-4.9-4.9"/><path d="M5.6 10.2a2.9 2.9 0 0 0 4.4 0M6 6.9v.2M9.4 6.9v.2M12.6 1.3v4M10.6 3.3h4"/></svg></button>
+<button type="button" class="tool" data-list="mention" aria-label="Mention someone" title="Mention someone"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6"/><path d="M10.6 8v1.1a1.9 1.9 0 0 0 3.8 0V8a6.4 6.4 0 1 0-2.6 5.2"/></svg></button>
+<label class="also"><input type="checkbox" id="broadcast"><span class="chk" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span id="also-label"></span></label>
+<button type="button" class="send" id="send">Send <kbd>↵</kbd></button>
+</div>
+</div>
+<p id="box-note" class="note" role="status"></p>
+</div>
+</section>
+</div>
+</section>
+<section class="col" id="col-side"></section>
+</div>
+<footer class="keyline" id="keyline"><span class="hints" id="hints"></span><span class="right" id="keyline-right"></span></footer>
+</div>
 </body>
 </html>

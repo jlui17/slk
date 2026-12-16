@@ -1390,6 +1390,7 @@ func run(startupLink *slackurl.Permalink) error {
 			}
 		}
 		app.SetFileService(core.NewFileService(upload, fileDownloader.Download))
+		app.SetPageFiles(fileDownloader) // fork: threadpage_files_fork.go
 
 		app.SetThreadService(core.NewThreadService(core.ThreadServiceFuncs{
 			Fetch: func(channelID ids.ChannelID, threadTS ids.ThreadTS) core.Msg {
@@ -1677,6 +1678,8 @@ func run(startupLink *slackurl.Permalink) error {
 		app.SetProfileCardService(profileService{router})     // fork: profilecard_wiring.go
 
 		app.SetPinsBookmarksService(pinsBookmarksService{router}) // fork: pinsbookmarks_wiring.go
+
+		app.SetPinnedThreadService(newPinnedThreadService(router, db, tsFormat)) // fork: pinnedthreads_wiring.go
 	}
 
 	// Bind all callbacks once. They read router.Active() at invocation.
@@ -1817,6 +1820,9 @@ func run(startupLink *slackurl.Permalink) error {
 	if herdrClient != nil {
 		wireAgentTabLabeler(app, cfg.Herdr, p.Send)
 	}
+	defer startPinnedVersionPoll(db, p.Send)() // fork: pinnedthreads_wiring.go
+
+	defer wireClaudeHost(app, cfg.ClaudeCode, os.Getenv, p.Send)() // fork: claudehost_wiring.go
 
 	// `slk --open <permalink>` from another terminal lands here.
 	if ctl, err := startControlSocket(controlSocketPath(), p.Send); err != nil {

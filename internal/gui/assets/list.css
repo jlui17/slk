@@ -1,0 +1,70 @@
+/* The channel list (list.js), in the frame's list slot. Rows are 30px,
+   6px from each side. What a row's colour says sits beside a shape or a
+   word: unread is weight and a dot, a count addressed to the reader is
+   the amber pill with its number, muted is grey and a crossed bell. */
+#list { overflow-y: auto; overscroll-behavior: contain; }
+.ls { padding-bottom: 8px; }
+.ls .ws {
+  position: sticky; top: 0; z-index: 1; margin: 0; padding: 18px 16px 10px;
+  background: var(--sunk);
+  font: 600 15px/20px var(--label-face); color: var(--ink-name);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lsec { margin-top: 10px; }
+.lhead, .lrow {
+  display: flex; align-items: center;
+  width: calc(100% - 12px); margin: 0 6px; border-radius: 6px; text-align: left;
+  position: relative;
+}
+.lhead { height: 28px; padding: 0 10px 0 7px; gap: 3px; font: 500 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.lhead > svg.i { width: 12px; height: 12px; transition: transform 0.12s; }
+.lsec.folded > .lhead > svg.i { transform: rotate(-90deg); }
+.lhead .lname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lhead .agg { margin-left: auto; display: none; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-name); }
+.lsec.folded > .lhead .agg { display: inline-flex; }
+.lsec.folded > .lrow:not([data-keep]) { display: none; }
+
+.lrow { height: 30px; padding: 0 10px; gap: 8px; font: 400 14.5px/20px var(--label-face); color: var(--ink); }
+.lrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow.unread { font-weight: 600; color: var(--ink-name); }
+.lrow.muted { color: var(--ink-muted); }
+.lrow[aria-current] { background: rgba(255, 246, 234, 0.09); color: var(--ink-name); }
+.lhead:hover, .lrow:hover { background: var(--hover); }
+.lrow[aria-current]:hover { background: rgba(255, 246, 234, 0.09); }
+
+/* The shape before the name: what kind of conversation it is. */
+.lrow .g { flex: none; width: 16px; display: inline-flex; justify-content: center; color: var(--ink-muted); font-weight: 400; }
+.lrow.unread .g, .lrow[aria-current] .g { color: var(--ink-name); }
+.lrow .g svg.i .fill { fill: currentColor; stroke: none; }
+.lrow .grp {
+  display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px;
+  border: 1px solid currentColor; border-radius: 4px; font: 500 10px/1 var(--label-face);
+}
+
+/* At the right: the count addressed to the reader, else the dot, else the
+   crossed bell of a muted row. */
+.ls .pill {
+  flex: none; min-width: 22px; height: 20px; padding: 0 6px; margin-left: auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--amber); border-radius: 10px; background: var(--amber-wash);
+  font: 600 11.5px/1 var(--label-face); color: var(--amber); font-variant-numeric: tabular-nums;
+}
+.ls .pill.quiet { border-color: var(--line-strong); background: none; color: var(--ink-muted); }
+.ls .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-name); }
+.lrow > .dot { margin: 0 4px 0 auto; }
+.lrow .end { flex: none; display: inline-flex; color: var(--ink-muted); }
+
+/* The keyboard's row, while the keyboard is in the list: the selection's
+   fill and the 3px bar at its left. */
+.frame.list-keys .kb { background: var(--sel); }
+.frame.list-keys .lrow[aria-current].kb { background: rgba(255, 246, 234, 0.12); }
+.frame.list-keys .kb::before {
+  content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px; border-radius: 2px;
+  background: var(--ink-name);
+}
+/* The selected message keeps its fill and loses its bar and buttons while
+   the keyboard is in the list. */
+.frame.list-keys .msg.sel.act::after { display: none; }
+.frame.list-keys .msg.sel:not(:hover) > .acts { display: none; }
+
+.ls-note { margin: 4px 12px 12px; }

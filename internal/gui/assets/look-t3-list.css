@@ -1,0 +1,65 @@
+/* The channel list's own controls in the "t3" look (look-t3.css): New
+   message beside the workspace's name, the Direct messages' order, the
+   list's filter, and the reader's status and presence at its foot with
+   its menu (look-t3-panels.css draws the menu's card and rows), Set a
+   status and the snooze's minutes. The same markup as the slk look;
+   every rule sits under [data-look="t3"].
+
+   Each control is quieter than the rows it serves: grey until the
+   mouse is on it, a field T3's composer card in small. */
+
+[data-look="t3"] {
+  /* ---------- New message: a quiet square beside the name ---------- */
+  .ls .ws > .new-msg { top: 12px; right: 12px; border: 0; border-radius: 8px; color: var(--ink-muted); }
+  .ls .ws > .new-msg:hover { background: var(--sb-hover); color: var(--ink-name); }
+
+  /* ---------- The Direct messages' order: a small grey word ---------- */
+  .lsort { top: 3px; right: 16px; height: 22px; padding: 0 7px; border-color: transparent; border-radius: 6px; font: 500 11.5px/20px var(--label-face); color: var(--ink-muted); }
+  .lsort:hover { background: var(--sb-hover); border-color: transparent; color: var(--ink-name); }
+  /* Room for "Recent", the wider word, beside a folded section's count. */
+  .lsec:has(> .lsort) > .lhead { padding-right: 74px; }
+
+  /* ---------- The filter: the composer's card, small ---------- */
+  .lfilter {
+    margin: 8px 8px 0; height: 32px; padding: 0 6px 0 10px;
+    border: 1px solid var(--composer-edge); border-radius: 8px; background: var(--card);
+    font: 400 13.5px/20px var(--label-face); color: var(--ink-muted);
+  }
+  .lfilter:focus-within { border-color: var(--line-strong); }
+  .lfilter input { color: var(--ink-name); caret-color: var(--ink-name); }
+
+  /* ---------- Status and presence, at the list's foot ---------- */
+  .me-foot { background: var(--sunk); border-top-color: var(--line); }
+  .me-pick { gap: 2px; margin: 6px 8px; width: calc(100% - 16px); padding: 7px 10px 8px; border-radius: 8px; }
+  .me-pick:hover { background: var(--sb-hover); }
+  .me-pick[aria-expanded="true"] { background: var(--sb-open); box-shadow: inset 0 0 0 1px var(--sb-open-edge); }
+  .me-pres { font: 500 13px/18px var(--label-face); }
+  .me-st { font: 400 12.5px/18px var(--label-face); color: var(--ink); }
+  .me-st.none { color: var(--ink-muted); }
+
+  /* The menu's own parts. */
+  .me-menu { padding: 0 4px 4px; }
+  .me-head { margin: 0 -4px; padding: 12px 14px 10px; border-bottom-color: var(--line); }
+  .me-until { font-size: 12px; }
+  .me-lab { padding: 10px 10px 4px; font: 500 12px/18px var(--label-face); }
+  .me-row { padding: 0 10px; }
+  .me-row .me-wait { font-size: 11.5px; }
+
+  /* Set a status, and the snooze's minutes. */
+  .me-title { padding: 12px 10px 8px; font: 600 14px/20px var(--label-face); }
+  .me-line { padding: 0 10px; }
+  .me-emoji { width: 34px; height: 34px; border-color: var(--line-strong); border-radius: 8px; background: var(--card); }
+  .me-emoji:hover { background: var(--hover); border-color: var(--line-strong); }
+  .me-line input {
+    height: 34px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card);
+    font: 400 14px/20px var(--label-face); color: var(--ink-name); caret-color: var(--ink-name);
+  }
+  .me-line input:focus { border-color: color-mix(in srgb, var(--blue) 60%, transparent); box-shadow: 0 0 0 3px var(--blue-wash); }
+  .me-clears { padding: 4px 2px 0; }
+  .me-choice { height: 30px; border-radius: 8px; font: 400 13.5px/20px var(--label-face); }
+  .me-choice::before { border-color: var(--line-strong); }
+  /* The choice in force: a filled ring in the main colour, its word bright. */
+  .me-choice[aria-checked="true"]::before { border-color: var(--primary); background: radial-gradient(circle, var(--primary) 0 2.5px, transparent 3px); }
+  .me-btns { gap: 6px; padding: 12px 10px 6px; }
+  .me-note { margin: 6px 10px 4px; }
+}

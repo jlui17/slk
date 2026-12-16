@@ -1230,7 +1230,9 @@ func (a *App) Init() tea.Cmd {
 // Recorded here once rather than at the ~30 sites that set
 // focusedPanel.
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	a.threadPage.updateAt = a.now() // fork: threadpage_commit_fork.go
 	m, cmd := a.update(msg)
+	cmd = a.pageAnswers(msg, cmd) // fork: threadpage_closelater_fork.go
 	a.keepFocusOffHiddenMessages()
 	a.followThreadPage(msg) // fork: threadpage_fork.go
 	if a.focusedPanel == PanelMessages || a.focusedPanel == PanelThread {
@@ -1382,6 +1384,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		reduceAgentTabRelabel,
 		reduceAgentWorkingVerdict,
 		reduceCacheWatermark,
+		reducePinnedThreads, // fork: pinnedthreads_fork.go
 		reducePasteAsync,
 		reducePinsBookmarks, // fork: pinsbookmarks.go
 		reduceOpenLinksInHerdr,
@@ -1482,6 +1485,9 @@ func (a *App) handleKey(msg tea.KeyMsg) tea.Cmd {
 
 	if a.bootstrap.IsLoading() {
 		return nil
+	}
+	if cmd, ok := a.paneSwitchKeyHook(msg); ok { // fork: alt+w, threadpage_paneswitch_fork.go
+		return cmd
 	}
 
 	// Held-key scroll coalescing guard: any key other than j/k (Up/Down)
@@ -3181,7 +3187,7 @@ func (a *App) autoMarkArmed() bool {
 // no timer is armed while the user is away.
 func (a *App) scheduleMarkFlush() tea.Cmd {
 	if a.markFlushScheduled || !a.terminalFocused || !a.autoMarkArmed() {
-		return nil
+		return a.schedulePageMarkFlush() // fork: a page looked at, threadpage_look_fork.go
 	}
 	if a.pendingChannelMark.ts == "" && a.pendingThreadMark.ts == "" {
 		return nil
@@ -4899,6 +4905,7 @@ func (a *App) beginEditOfSelected() tea.Cmd {
 // this single hook prevents.
 func (a *App) notifyReadStateChanged() {
 	a.sidebar.Invalidate()
+	a.threadPage.readStateGen++ // fork: the page's channel list, threadpage_list_fork.go
 	a.workspaceRail.RefreshUnreads()
 	a.syncWorkspaceFinder()
 	active := a.sidebar.UnreadChannelCount()

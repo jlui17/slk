@@ -1,0 +1,141 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/gammons/slk/internal/claudesession"
+	"github.com/gammons/slk/internal/gui"
+	"github.com/gammons/slk/internal/pinned"
+)
+
+// The session panel on the page (docs/fork.md, "The Claude Code session
+// panel (P3)"): the session part, the transcript of the session that
+// follows the open pinned thread, from what threadpage_session_fork.go
+// keeps. slk words it all; session.js draws it beside the thread.
+
+// sessionPanelItems is how many of a transcript's last items the part
+// draws: a session of a day runs to a thousand, and the page redraws the
+// part at every event.
+const sessionPanelItems = 200
+
+// sessionPanelFed is what the part was last fed from: the open thread,
+// the sessions' generation and the minute (the age in the foot). A
+// cursor move changes none of it.
+type sessionPanelFed struct {
+	team   string
+	ch, ts string
+	gen    uint64
+	minute int64
+}
+
+// sessionPanelPart feeds the session part.
+type sessionPanelPart struct {
+	fed bool
+	key sessionPanelFed
+}
+
+func (g *sessionPanelPart) forget() { g.fed = false }
+
+func (g *sessionPanelPart) feed(a *App) {
+	now := a.threadPage.now
+	key := sessionPanelFed{team: a.activeTeamID, gen: a.followGen(), minute: now.Unix() / 60}
+	if a.pinnedActive() && a.threadVisible && !a.threadPanel.IsEmpty() {
+		key.ch, key.ts = a.threadPanel.ChannelID(), a.threadPanel.ThreadTS()
+	}
+	if g.fed && key == g.key {
+		return
+	}
+	g.fed, g.key = true, key
+	a.threadPage.store.SetSessionPanel(a.buildSessionPanel(key, now))
+}
+
+// buildSessionPanel is the part for the open thread key names: its
+// session's transcript, or none.
+func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionPanel {
+	if key.ts == "" {
+		return gui.SessionPanel{}
+	}
+	v := gui.SessionPanel{TeamID: key.team, ChannelID: key.ch, ThreadTS: key.ts}
+	t := a.followTranscript(pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts})
+	if t == nil {
+		return v
+	}
+	return sessionPanelOf(v, t, now)
+}
+
+// sessionPanelOf fills v with the transcript t at now.
+func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Time) gui.SessionPanel {
+	s := t.Session()
+	v.Word = pinned.SessionWord(s, now)
+	v.Running = t.State != pinned.StateStopped
+	v.Folder = t.Folder
+	v.Started = pinned.SessionStarted(s, now)
+	items := t.Items
+	if len(items) > sessionPanelItems {
+		v.Earlier = len(items) - sessionPanelItems
+		items = items[v.Earlier:]
+	}
+	v.Earlier += t.Dropped
+	for _, it := range items {
+		v.Items = append(v.Items, gui.SessionItem{Kind: sessionItemKind[it.Kind], Text: it.Text, Tool: it.Tool, Detail: it.Detail, Failed: it.Failed})
+	}
+	if ask := t.OpenAsk(); ask != nil {
+		v.Ask = &gui.SessionAsk{Request: ask.RequestID, Tool: ask.Tool, Detail: ask.Detail}
+	}
+	if !v.Running {
+		v.Stopped = &gui.SessionStopped{Why: stoppedWhy(t.Exit)}
+		if t.Exit != nil {
+			v.Stopped.Stderr = t.Exit.Stderr
+		}
+	}
+	v.Placeholder = sessionPlaceholder(t.State)
+	return v
+}
+
+var sessionItemKind = map[claudesession.ItemKind]gui.SessionItemKind{
+	claudesession.ItemPrompt:  gui.SessionItemYou,
+	claudesession.ItemText:    gui.SessionItemText,
+	claudesession.ItemTool:    gui.SessionItemTool,
+	claudesession.ItemTurnEnd: gui.SessionItemTurn,
+	claudesession.ItemError:   gui.SessionItemError,
+	claudesession.ItemNote:    gui.SessionItemNote,
+	claudesession.ItemAnswer:  gui.SessionItemAnswer,
+}
+
+// stoppedWhy says why a session stopped: the reader stopped it, claude
+// could not start, exited or was killed, or slk's own reason, which
+// slk words as a sentence.
+func stoppedWhy(e *claudesession.Exit) string {
+	switch {
+	case e == nil:
+		return "Claude Code is not running."
+	case e.ByStop:
+		return "Stopped by you."
+	case e.Code != nil && *e.Code == 0:
+		return "Claude Code exited."
+	case e.Code != nil:
+		return fmt.Sprintf("Claude Code exited with code %d.", *e.Code)
+	case e.Signal != nil:
+		return fmt.Sprintf("Claude Code was killed by signal %d.", *e.Signal)
+	case strings.HasPrefix(e.Reason, "could not start"):
+		return "Claude Code " + e.Reason + "."
+	case e.Reason != "":
+		return e.Reason + "."
+	}
+	return "Claude Code is not running."
+}
+
+// sessionPlaceholder is the box's words in state s.
+func sessionPlaceholder(s pinned.SessionState) string {
+	switch s {
+	case pinned.StateWorking:
+		return "It is working. What you send now waits for its turn to end."
+	case pinned.StateAsks:
+		return "Write why to deny it, or press y or n"
+	case pinned.StateStopped:
+		return "The session stopped"
+	}
+	return "Tell it what to do on this computer"
+}

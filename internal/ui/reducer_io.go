@@ -220,7 +220,7 @@ var reduceIO reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 			// Failure preserves the source caption + attachments so
 			// the user can retry; only the in-flight flag is cleared.
 			if a.threadCloseAfterUpload {
-				a.CloseThread()
+				a.closeThreadAfterUpload() // fork: threadpage_closelater_fork.go
 			}
 			return toastWithClear(a,
 				"Upload failed: "+truncateReason(m.Err.Error(), 40),
@@ -237,7 +237,7 @@ var reduceIO reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		// After the reset, so a sent thread caption isn't stored as a
 		// draft for the deleted thread.
 		if a.threadCloseAfterUpload {
-			a.CloseThread()
+			a.closeThreadAfterUpload() // fork: threadpage_closelater_fork.go
 		}
 		return toastWithClear(a, "Sent", 2*time.Second), true
 

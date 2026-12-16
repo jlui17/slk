@@ -60,6 +60,7 @@ func wireHerdr(app *ui.App, db *cache.DB, cfg config.Herdr, tokens []slackclient
 	}
 	app.SetAgentReporter(report, hr.ReportUnread, hr.NameTab, agentUserInfo(db))
 	app.SetAgentThreadMarks(db)
+	app.SetInboxStore(db)
 	app.SetAgentTabForceNamer(hr.ForceNameTab)
 	openCommand := cfg.ResolveOpenCommand()
 	if hr.CanOpenTab() {
@@ -91,6 +92,7 @@ func wireHerdr(app *ui.App, db *cache.DB, cfg config.Herdr, tokens []slackclient
 			return running, nil
 		},
 		Close: hr.ClosePane,
+		Zoom:  hr.ZoomPane,
 	})
 	domains := map[string]string{}
 	for _, t := range tokens {

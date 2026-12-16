@@ -59,6 +59,9 @@ type appFork struct {
 	profileCard     profileCardState   // profilecard.go
 	pinsBookmarks   pinsBookmarksState // pinsbookmarks.go
 	ephemerals      ephemerals         // ephemeral_fork.go
+	pinnedThreads   pinnedThreads      // pinnedthreads_fork.go
+	pinnedReads     pinnedReads        // pinnedthreads_service_fork.go
+	follows         follows            // threadpage_session_fork.go
 
 	// pastePreviewMemo holds the compose boxes' pasted-image thumbnails
 	// by bytes, size and protocol; only View touches it

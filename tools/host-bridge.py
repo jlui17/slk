@@ -33,20 +33,39 @@
 #              token stays on the host. SLK_ANTHROPIC_TOKEN_ADDR.
 #   spool      Opens on the host each URL tools/spool-open drops into the
 #              launch directory: the container has no browser.
+#   claude-host
+#              Starts tools/claude-host/host.py as this process's child,
+#              the claude host that runs the session panel's Claude Code
+#              sessions on this Mac, with its socket in the launch
+#              directory, and relays a port to that socket as herdr's.
+#              claude-host=<the executable it may start>. A new 256-bit
+#              token per launch goes to the host and to slk in their
+#              environments, never argv. The host, and every session,
+#              stops when the launch ends. SLK_CLAUDE_HOST_ADDR,
+#              SLK_CLAUDE_HOST_TOKEN.
+#   page       TCP relay for slk's thread page (the w key): it listens on
+#              this host's loopback at localhost:<port> and passes each
+#              connection, bytes unchanged, to the same port at
+#              page=<host>, the container's name, and nowhere else. The
+#              browser reaches the page at localhost, a secure context.
+#              SLK_THREAD_PAGE_ADDR=localhost:<port>.
 #
 # Usage: host-bridge.py <launcher-pid> <container> <exec-id> <launch-dir>
 #            [herdr=<socket-path>] [clipboard] [anthropic-token] [spool]
+#            [page=<container-host>] [claude-host=<claude-path>]
 #            -- [-w <dir>] [-e NAME[=value]]... <command>...
 # An -e NAME without a value passes this process's own, so a secret stays
 # out of argv.
 #
 # Stdlib only: python3 and osascript are Apple-signed, so Santa's
 # binary-killing policy doesn't apply.
+import errno
 import fcntl
 import hashlib
 import http.client
 import json
 import os
+import secrets
 import select
 import shutil
 import signal
@@ -121,6 +140,57 @@ def serve_herdr(server, unix_path):
         threading.Thread(target=relay, args=(conn, unix_path), daemon=True).start()
 
 
+def page_listeners():
+    """Listening sockets on 127.0.0.1 and ::1 at one port free on both, so
+    a browser that tries localhost's IPv6 address first meets this relay
+    and no other listener; 127.0.0.1 alone on a host without IPv6."""
+    while True:
+        v4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        v4.bind(("127.0.0.1", 0))
+        v4.listen()
+        v6 = None
+        try:
+            v6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            v6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            v6.bind(("::1", v4.getsockname()[1]))
+            v6.listen()
+            return [v4, v6]
+        except OSError as e:
+            if v6:
+                v6.close()
+            if e.errno != errno.EADDRINUSE:
+                return [v4]
+            v4.close()
+
+
+# How long a page relay waits to reach slk's page server.
+PAGE_CONNECT_SECS = 5
+
+
+def relay_page(conn, target):
+    try:
+        upstream = socket.create_connection(target, timeout=PAGE_CONNECT_SECS)
+        upstream.settimeout(None)
+    except OSError:
+        conn.close()
+        return
+    t = threading.Thread(target=pump, args=(conn, upstream), daemon=True)
+    t.start()
+    pump(upstream, conn)
+    t.join()
+    conn.close()
+    upstream.close()
+
+
+def serve_page(server, target):
+    while True:
+        try:
+            conn, _ = server.accept()
+        except OSError:  # the listener closed
+            return
+        threading.Thread(target=relay_page, args=(conn, target), daemon=True).start()
+
+
 def clipboard_image():
     """PNG bytes, or None when the clipboard holds no image."""
     fd, path = tempfile.mkstemp(suffix=".png")
@@ -152,6 +222,40 @@ def clipboard_text():
     if result.returncode != 0:
         return None
     return result.stdout.removesuffix(b"\n")
+
+
+CLAUDE_HOST_STOP_SECS = 15
+
+
+def start_claude_host(launch_dir, claude):
+    """Starts the claude host for this launch and a relay to its socket.
+    Returns the host, the relay's port and the token."""
+    token = secrets.token_hex(32)
+    sock = os.path.join(launch_dir, "claude-host.sock")
+    host_py = os.path.join(os.path.dirname(os.path.realpath(__file__)), "claude-host", "host.py")
+    with open(os.path.join(launch_dir, "claude-host.log"), "ab") as log:
+        host = subprocess.Popen([sys.executable, "-I", host_py, "--socket", sock, "--claude", claude],
+                                env=dict(os.environ, SLK_CLAUDE_HOST_TOKEN=token),
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    # The relay connects to the socket once slk's first line is here, as
+    # herdr's does; by then the host listens.
+    threading.Thread(target=serve_herdr, args=(server, sock), daemon=True).start()
+    return host, server.getsockname()[1], token
+
+
+def stop_claude_host(host):
+    """Ends the claude host and every session it runs (the host takes up
+    to 10 s to kill a session that ignores the rest)."""
+    if host.poll() is None:
+        host.terminate()
+    try:
+        host.wait(CLAUDE_HOST_STOP_SECS)
+    except subprocess.TimeoutExpired:
+        host.kill()
+        host.wait()
 
 
 def serve_forever(server):
@@ -818,6 +922,7 @@ def main():
     sock_path, where = docker_socket()
     threading.Thread(target=sweep_launch_dirs, daemon=True,
                      args=(sock_path, container, os.path.dirname(launch_dir), exec_id)).start()
+    claude_host = None
     for arg in bridges:
         if arg.startswith("herdr="):
             server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -840,6 +945,15 @@ def main():
             env.append("SLK_ANTHROPIC_TOKEN_ADDR=host.docker.internal:%d" % server.server_port)
         elif arg == "spool":
             threading.Thread(target=watch_spool, args=(launch_dir,), daemon=True).start()
+        elif arg.startswith("claude-host="):
+            claude_host, port, token = start_claude_host(launch_dir, arg[len("claude-host="):])
+            env += ["SLK_CLAUDE_HOST_ADDR=host.docker.internal:%d" % port, "SLK_CLAUDE_HOST_TOKEN=" + token]
+        elif arg.startswith("page="):
+            listeners = page_listeners()
+            port = listeners[0].getsockname()[1]
+            for server in listeners:
+                threading.Thread(target=serve_page, args=(server, (arg[len("page="):], port)), daemon=True).start()
+            env.append("SLK_THREAD_PAGE_ADDR=localhost:%d" % port)
         else:
             sys.exit("host-bridge: unknown bridge %r" % arg)
 
@@ -860,6 +974,12 @@ def main():
         sys.exit("slk: docker can't start slk in %s: %s" % (container, e))
     except DOCKER_ERRORS as e:
         sys.exit("slk: can't reach docker at %s: %s" % (where, getattr(e, "strerror", None) or e))
+    finally:
+        # slk is gone or going: its Claude Code sessions end with it.
+        host_stopper = None
+        if claude_host:
+            host_stopper = threading.Thread(target=stop_claude_host, args=(claude_host,), daemon=True)
+            host_stopper.start()
 
     if stopper:
         # The pane or its launcher went away: nobody is left to tell.
@@ -896,6 +1016,8 @@ def main():
         # The backend never answered: a later launch's sweep removes the
         # launch directory once it is sure nothing runs there.
         sys.exit(code)
+    if host_stopper:
+        host_stopper.join()
     log_dir = os.environ.get("SLK_LOG_DIR")
     if log_dir:
         try:

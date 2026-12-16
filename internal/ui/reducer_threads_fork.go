@@ -9,7 +9,8 @@ import (
 // markFetchedThreadRead marks the open thread read up to the newest of
 // the fetched replies when the user can see them: the pane's herdr tab
 // is in view and the terminal has focus. Otherwise the mark is staged,
-// as an arriving reply's is, and the refocus flush sends it. Not every
+// as an arriving reply's is, and the refocus flush sends it, or the
+// page's flush while someone is looking at it there. Not every
 // fetch is one the user asked for: the refetch on reconnect after a
 // laptop wake lands in every pane with a thread open, and Slack marks
 // read only what is viewed.
@@ -20,7 +21,7 @@ func (a *App) markFetchedThreadRead(channelID, threadTS string, replies []messag
 			latestTS = t
 		}
 		a.recordThreadMark(channelID, threadTS, latestTS)
-		return nil
+		return a.schedulePageMarkFlush()
 	}
 	cmd := a.markOpenThreadRead(channelID, threadTS, replies)
 	a.markAgentThreadRead(a.activeTeamID, channelID, threadTS)

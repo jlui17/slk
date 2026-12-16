@@ -1,0 +1,41 @@
+/* The mention, channel and emoji lists over a box (complete.js). Rows of
+   38px: a mark, the name in 600, a short grey detail. The keyboard's row
+   has the selection's fill and the 3px bar. */
+.complete {
+  position: fixed; z-index: 20; max-width: calc(100vw - 16px);
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  font-family: var(--label-face); overflow: hidden;
+}
+.complete[hidden] { display: none; }
+.complete .lab { padding: 10px 14px 6px; font: 500 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.complete .rows { padding-bottom: 6px; }
+.complete .row {
+  position: relative; display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 14px;
+  cursor: pointer; white-space: nowrap;
+}
+.complete .row:hover { background: var(--hover); }
+.complete .row.at { background: var(--sel); }
+.complete .row.at::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ink-name); }
+.complete .g {
+  flex: none; width: 20px; text-align: center; color: var(--ink-muted);
+  font: 500 15px/20px var(--label-face);
+}
+.complete .g .emoji { font-size: 19px; }
+.complete .g img.emoji { width: 20px; height: 20px; vertical-align: -4px; }
+.complete .g svg.i { vertical-align: -3px; }
+.complete .n { flex: none; font: 600 15px/20px var(--label-face); color: var(--ink-name); }
+.complete .n.mono { font: 400 13.5px/20px var(--code-face); color: var(--ink); }
+.complete .d { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
+.complete .none { margin: 0; padding: 6px 14px 8px; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
+
+/* The box's buttons for the lists, before "Also send to". */
+.box .tool {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px;
+  border-radius: 6px; color: var(--ink-muted);
+}
+.box .tool:hover { color: var(--ink-name); background: var(--hover); }
+.box .tool:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.box .tool svg.i { width: 18px; height: 18px; }
+.box .tool:first-child { margin-left: -6px; }
+.box .tool + .also { margin-left: 8px; }

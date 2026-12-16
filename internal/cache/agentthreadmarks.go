@@ -10,11 +10,7 @@ import (
 // MarkAgentThread records that the user marked the thread as an agent
 // thread with :agent. Marking a marked thread is a no-op.
 func (db *DB) MarkAgentThread(workspaceID, channelID, threadTS string) error {
-	_, err := db.conn.Exec(`
-		INSERT OR IGNORE INTO agent_thread_marks (workspace_id, channel_id, thread_ts, marked_at)
-		VALUES (?, ?, ?, ?)`,
-		workspaceID, channelID, threadTS, time.Now().Unix(),
-	)
+	err := db.markPinnedThread(workspaceID, channelID, threadTS, time.Now()) // fork: pinnedthreads_fork.go
 	if err != nil {
 		return fmt.Errorf("marking agent thread: %w", err)
 	}
@@ -23,11 +19,7 @@ func (db *DB) MarkAgentThread(workspaceID, channelID, threadTS string) error {
 
 // UnmarkAgentThread removes the thread's :agent mark, if any.
 func (db *DB) UnmarkAgentThread(workspaceID, channelID, threadTS string) error {
-	_, err := db.conn.Exec(`
-		DELETE FROM agent_thread_marks
-		WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
-		workspaceID, channelID, threadTS,
-	)
+	err := db.UnpinThread(workspaceID, channelID, threadTS) // fork: pinnedthreads_fork.go
 	if err != nil {
 		return fmt.Errorf("unmarking agent thread: %w", err)
 	}

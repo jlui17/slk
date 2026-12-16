@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 # Tests host-bridge.py's anthropic-token endpoint against a fake `ant` on
-# PATH, its link-open spool against a fake `open`, and its herdr relay
-# against a fake herdr socket. Run by hand:
+# PATH, its link-open spool against a fake `open`, its herdr relay
+# against a fake herdr socket, and its thread page relay against a
+# stand-in page server. Run by hand:
 # python3 tools/host-bridge-test.py
+import hashlib
+import http.client
 import importlib.util
 import json
 import os
@@ -15,7 +18,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from http.server import HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 here = os.path.dirname(os.path.realpath(__file__))
 spec = importlib.util.spec_from_file_location("host_bridge", os.path.join(here, "host-bridge.py"))
@@ -267,6 +270,157 @@ class HerdrRelay(unittest.TestCase):
             self.assertEqual(lines.readline(), b'{"event":"tab_focused"}\n')
         c.close()
 
+
+class StandInPage(BaseHTTPRequestHandler):
+    """Plays slk's page server: records each request line and Host, and
+    answers GET /page, GET /events (one event, then the next once the test
+    has read it) and POST /write with the body's type, length and sha256."""
+
+    def do_GET(self):
+        self.server.seen.append((self.requestline, self.headers.get("Host")))
+        if self.path == "/page":
+            self.reply(200, "text/html", b"<p>the receipt total is wrong</p>")
+        elif self.path == "/events":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b'data: {"thread":1}\n\n')
+            self.wfile.flush()
+            # The second event waits for the test to read the first: a relay
+            # that held events back until the stream ended never delivers it.
+            self.server.first_read.wait(3)
+            self.wfile.write(b'data: {"thread":2}\n\n')
+        else:
+            self.reply(404, "text/plain", b"not the page")
+
+    def do_CONNECT(self):
+        self.server.seen.append((self.requestline, self.headers.get("Host")))
+        self.reply(405, "text/plain", b"not a proxy")
+
+    def do_POST(self):
+        self.server.seen.append((self.requestline, self.headers.get("Host")))
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        answer = {"type": self.headers.get("Content-Type"), "length": len(body),
+                  "sha256": hashlib.sha256(body).hexdigest()}
+        self.reply(200, "application/json", json.dumps(answer).encode())
+
+    def reply(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class PageRelay(unittest.TestCase):
+    def setUp(self):
+        self.page = ThreadingHTTPServer(("127.0.0.1", 0), StandInPage)
+        self.page.seen, self.page.first_read = [], threading.Event()
+        threading.Thread(target=self.page.serve_forever, daemon=True).start()
+        self.listeners = bridge.page_listeners()
+        self.port = self.listeners[0].getsockname()[1]
+        for server in self.listeners:
+            threading.Thread(target=bridge.serve_page, args=(server, self.page.server_address), daemon=True).start()
+
+    def tearDown(self):
+        for server in self.listeners:
+            server.close()
+        self.page.shutdown()
+        self.page.server_close()
+
+    def request(self, method, path, body=None, headers={}):
+        conn = http.client.HTTPConnection("localhost", self.port, timeout=10)
+        conn.request(method, path, body, dict({"Host": "localhost:%d" % self.port}, **headers))
+        return conn, conn.getresponse()
+
+    def test_listens_on_loopback_only_at_one_port(self):
+        families = {s.getsockname()[0]: s.getsockname()[1] for s in self.listeners}
+        self.assertIn("127.0.0.1", families)
+        self.assertTrue(set(families) <= {"127.0.0.1", "::1"}, families)
+        self.assertEqual(set(families.values()), {self.port})
+        # This host's address on its network, if it has one, reaches nothing.
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.connect(("192.0.2.1", 9))  # no packet is sent
+            lan = probe.getsockname()[0]
+        except OSError:
+            lan = None
+        finally:
+            probe.close()
+        if lan and not lan.startswith("127."):
+            with self.assertRaises(OSError, msg="reached the relay at " + lan):
+                socket.create_connection((lan, self.port), timeout=2).close()
+
+    def test_page_get_arrives_unchanged(self):
+        conn, resp = self.request("GET", "/page")
+        self.assertEqual((resp.status, resp.read()), (200, b"<p>the receipt total is wrong</p>"))
+        conn.close()
+        self.assertEqual(self.page.seen, [("GET /page HTTP/1.1", "localhost:%d" % self.port)])
+
+    def test_events_arrive_as_they_are_sent(self):
+        start = time.monotonic()
+        conn, resp = self.request("GET", "/events")
+        self.assertEqual(resp.getheader("Content-Type"), "text/event-stream")
+        self.assertEqual(resp.readline(), b'data: {"thread":1}\n')
+        self.assertLess(time.monotonic() - start, 1, "the first event came only as the stream ended")
+        self.page.first_read.set()
+        self.assertEqual(resp.readline(), b"\n")
+        self.assertEqual(resp.readline(), b'data: {"thread":2}\n')
+        conn.close()
+
+    def test_json_post(self):
+        body = b'{"type":"reply","text":"on it"}'
+        conn, resp = self.request("POST", "/write", body, {"Content-Type": "application/json",
+                                                             "Origin": "http://localhost:%d" % self.port})
+        self.assertEqual(json.loads(resp.read()), {"type": "application/json", "length": len(body),
+                                                   "sha256": hashlib.sha256(body).hexdigest()})
+        conn.close()
+
+    def test_ten_megabyte_upload(self):
+        body = os.urandom(10 << 20)
+        conn, resp = self.request("POST", "/write", body, {"Content-Type": "application/octet-stream"})
+        self.assertEqual(json.loads(resp.read()), {"type": "application/octet-stream", "length": 10 << 20,
+                                                   "sha256": hashlib.sha256(body).hexdigest()})
+        conn.close()
+
+    def test_reaches_the_page_server_and_nothing_else(self):
+        # Another server on this host: proxy requests naming it go to the
+        # page server, which refuses them, and never reach it.
+        other = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        other.settimeout(0.5)
+        self.addCleanup(other.close)
+        there = "127.0.0.1:%d" % other.getsockname()[1]
+        for method, target in (("GET", "http://%s/" % there), ("CONNECT", there)):
+            c = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+            c.sendall(("%s %s HTTP/1.1\r\nHost: %s\r\n\r\n" % (method, target, there)).encode())
+            status = c.makefile("rb").readline()
+            c.close()
+            self.assertRegex(status, rb"^HTTP/1\.[01] (404|405) ", "%s %s" % (method, target))
+        self.assertEqual([line for line, _ in self.page.seen],
+                         ["GET http://%s/ HTTP/1.1" % there, "CONNECT %s HTTP/1.1" % there])
+        with self.assertRaises(socket.timeout, msg="the other server was reached"):
+            other.accept()
+
+    def test_no_page_server_closes_the_connection(self):
+        nothing = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        nothing.bind(("127.0.0.1", 0))
+        target = nothing.getsockname()
+        nothing.close()
+        relay = bridge.page_listeners()
+        self.addCleanup(lambda: [s.close() for s in relay])
+        threading.Thread(target=bridge.serve_page, args=(relay[0], target), daemon=True).start()
+        c = socket.create_connection(relay[0].getsockname(), timeout=5)
+        c.sendall(b"GET /page HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        try:
+            self.assertEqual(c.recv(1), b"")
+        except ConnectionResetError:
+            pass  # closed with the request unread
+        c.close()
 
 if __name__ == "__main__":
     unittest.main()

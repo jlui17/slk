@@ -1,0 +1,226 @@
+/* New thread, the picker, and the plain Slack view, in the "t3" look
+   (docs/fork.md, "Pinned threads", "The picker and plain Slack"): the
+   bar over the picker's columns, the preview in the right column, the
+   sidebar's draft row, Slack's list (headed "Slack", with its filter at
+   the top), the columns each width shows round the keyboard (spec 8),
+   and the pinned words on the replies line and in the Inbox. The slk
+   look draws none of it, and keeps the Inbox's pinned threads. */
+
+.pickbar, .sl-head, .sl-find, .sl-back, .pn-draft { display: none; }
+
+/* ---------- The slk look: the Inbox and the replies line as before ---------- */
+[data-look="slk"] {
+  .ibox .n.out, .head-in .count.out, .ls .pill.out, .inote-pinned, .ilone-pinned { display: none; }
+  .replies .pw, .replies .pinmark, .replies[data-none] { display: none; }
+}
+
+[data-look="t3"] {
+  /* The Inbox leaves out the threads the reader pinned: the sidebar has
+     them, and a line says so. Each count is the one without them. */
+  .ibox .n.all, .head-in .count.all, .ls .pill.all { display: none; }
+  .irow[data-pinned], .igroup[data-all-pinned] .ilone:not(.ilone-pinned) { display: none; }
+  .igroup[data-all-pinned]:not(:has(.ilone-pinned)) { display: none; }
+  /* A long count gives way to the column beside it. */
+  .head-in .count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .ibox .ihead .iname { flex: none; white-space: nowrap; }
+  .inote-pinned { max-width: var(--content); margin: 18px auto 4px; font: 400 12.5px/19px var(--label-face); color: var(--ink-muted); }
+  .ibox .inote-pinned { padding: 0; }
+
+  /* The replies line of a pinned thread: its row's word, then "Pinned"
+     beside the pin's shape. */
+  .replies .pw .st { display: inline-flex; align-items: center; gap: 4px; font: 600 12.5px/1 var(--label-face); white-space: nowrap; }
+  .replies .pw .st svg.i { width: 12px; height: 12px; }
+  .replies .pw .st[data-tone="amber"] { color: var(--amber); }
+  .replies .pw .st[data-tone="blue"] { color: var(--blue); }
+  .replies .pw .st[data-tone="ink"] { color: var(--ink-bold); }
+  .replies .pw .st[data-tone="grey"] { color: var(--ink-muted); font-weight: 500; }
+  .replies .pw .pn-chip { font-size: 11.5px; }
+  .replies .pinmark { display: inline-flex; align-items: center; gap: 4px; font: 400 12.5px/1 var(--label-face); color: var(--ink-muted); }
+  .replies .pinmark svg.i { width: 12px; height: 12px; }
+  .replies svg.i .fill { fill: currentColor; stroke: none; }
+
+  /* ---------- Slack's list ---------- */
+  /* In the Slack and pick views the sidebar holds the workspace and
+     Jump: Slack's list does not repeat them. With more than one
+     workspace the list keeps its workspace menu, the one way to switch.
+     The header's New message pencil (people.js) stays, at the right of
+     "Slack". */
+  .frame:is([data-view="slack"], [data-view="pick"]):has(#pinned .pn) {
+    #list .jump-to { display: none; }
+    .ls:has(> .ws:not(:has(> .ws-pick))) { position: relative; }
+    .ls > .ws:not(:has(> .ws-pick)) { position: static; height: 0; padding: 0; overflow: visible; font-size: 0; color: transparent; }
+    .ls > .ws:not(:has(> .ws-pick)) > .new-msg { top: 12px; font-size: 13px; }
+    .sl-head { display: flex; }
+    .sl-find { display: flex; }
+    .side { position: relative; }
+  }
+  .sl-head { align-items: center; height: 52px; margin: 0; padding: 0 20px; font: 600 14px/1 var(--label-face); color: var(--ink-bold); }
+  .sl-find {
+    align-items: center; gap: 8px; width: calc(100% - 16px); height: 30px; margin: 0 8px 6px; padding: 0 6px 0 10px;
+    border: 1px solid var(--composer-edge); border-radius: 8px; background: var(--card); cursor: text;
+    font: 400 13px/20px var(--label-face); color: var(--ink-muted); text-align: left;
+  }
+  .sl-find span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sl-find svg.i { width: 13px; height: 13px; }
+  /* The filter's own field (listfilter.js) takes the field's place while
+     it is open. */
+  .side:has(> .lfilter) .sl-find { visibility: hidden; }
+  .frame:is([data-view="slack"], [data-view="pick"]) .side > .lfilter { position: absolute; top: 52px; left: 8px; right: 8px; margin: 0; }
+
+  /* ---------- The bar ---------- */
+  .frame[data-view="pick"] {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    #pinned { grid-row: 1 / 4; }
+    .pickbar { grid-column: 2 / 4; grid-row: 1; }
+    .side { grid-row: 2 / 4; }
+    .cols { grid-row: 2; }
+    .keyline { grid-row: 3; }
+  }
+  .frame[data-view="pick"] .pickbar {
+    display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 12px 5px 18px; box-sizing: border-box;
+    background: var(--blue-wash); border-bottom: 1px solid var(--line);
+    font: 400 13px/20px var(--label-face); color: var(--ink);
+  }
+  .pickbar .nm { flex: none; display: inline-flex; align-items: center; font-weight: 650; color: var(--ink-bold); white-space: nowrap; }
+  .pickbar .nm .pn-dnew { display: inline-flex; align-items: center; gap: 7px; }
+  .pickbar svg.i, .pn-draft svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .pickbar .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pickbar .tx kbd { margin: 0 2px; }
+  .pickbar .pb-cancel { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; }
+
+  /* ---------- The sidebar's draft row ---------- */
+  .frame[data-view="pick"] .pn-draft {
+    position: relative; display: block; margin: 1px 0 4px; padding: 6px 10px 7px; border: 1px dashed var(--line-strong); border-radius: 8px; user-select: none;
+  }
+  .pn-dl1 { display: flex; align-items: center; height: 18px; font: 400 12px/18px var(--label-face); color: var(--ink-muted); }
+  .pn-dnew { display: inline-flex; align-items: center; gap: 6px; }
+  .pn-dl1 .pn-dnew svg.i { width: 12px; height: 12px; }
+  .pn-dpick { margin-left: auto; }
+  .pn-dttl { margin-top: 1px; padding-right: 22px; font: 500 14px/20px var(--label-face); color: var(--ink-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pn-dx {
+    position: absolute; right: 6px; bottom: 7px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; background: none; color: var(--ink-muted); cursor: pointer;
+  }
+  .pn-dx:hover { background: var(--sb-hover); color: var(--ink-bold); }
+  .pn-dx svg.i { width: 12px; height: 12px; }
+
+  /* ---------- The preview, in the picker's right column ---------- */
+  .frame[data-view="pick"] {
+    #col-main { display: none; }
+    /* The picker writes nothing: the conversation's box is plain Slack's. */
+    #col-chan .dock { display: none; }
+    #col-side:not(:empty) { display: block; }
+    #col-chan, #col-side { flex: 1 1 0; }
+  }
+  .pv {
+    --time-col: 0px; --pad: 20px; --content: calc(var(--measure) + 2 * var(--pad));
+    height: 100%; display: flex; flex-direction: column; min-height: 0; font-family: var(--label-face);
+  }
+  .pv.stale { opacity: 0.55; }
+  .pv svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .pv svg.i .fill { fill: currentColor; stroke: none; }
+  .pv-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 var(--pad); }
+  .pv-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/22px var(--label-face); color: var(--ink-bold); }
+  .pv-where { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-right: auto; font: 400 13px/22px var(--label-face); color: var(--ink-muted); }
+  .pv-where svg.i { width: 13px; height: 13px; }
+  .pv-go { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+  .pv-back {
+    display: none; flex: none; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 4px; margin-left: -8px;
+    border: 0; border-radius: 8px; background: none; font: 500 12.5px/1 var(--label-face); color: var(--ink-muted); cursor: pointer;
+  }
+  .pv-back:hover { background: var(--hover); color: var(--ink-bold); }
+  .pv-meta { flex: none; padding: 0 var(--pad) 10px; }
+  .pv-meta .in {
+    max-width: var(--measure); margin: 0 auto; padding-bottom: 10px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font: 400 13px/20px var(--label-face); color: var(--ink-muted);
+  }
+  .pv-meta .sep { color: var(--ink-muted); }
+  .pv-pinned { display: inline-flex; align-items: center; gap: 4px; }
+  .pv-pinned svg.i { width: 12px; height: 12px; }
+  .pv-meta .st { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+  .pv-meta .st svg.i { width: 12px; height: 12px; }
+  .pv-meta .st[data-tone="amber"] { color: var(--amber); }
+  .pv-meta .st[data-tone="blue"] { color: var(--blue); }
+  .pv-meta .st[data-tone="ink"] { color: var(--ink-bold); }
+  .pv-meta .st[data-tone="grey"] { color: var(--ink-muted); font-weight: 500; }
+  /* Why it cannot be pinned: a refusal, beside its amber edge. */
+  .pv-why {
+    flex: none; max-width: var(--measure); margin: 0 auto 8px; padding: 8px 12px; box-sizing: border-box; width: calc(100% - 2 * var(--pad));
+    border-left: 3px solid var(--amber-dot); border-radius: 4px; background: var(--amber-wash);
+    font: 500 13px/20px var(--label-face); color: var(--amber-on-wash);
+  }
+  .pv-stream { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  .pv-in { max-width: var(--content); margin: 0 auto; padding: 0 var(--pad) 28px; box-sizing: border-box; }
+  .pv-in .msgs > .day:first-child { margin-top: 4px; }
+  .pv-note { margin: 14px 0; font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
+  .pv-none { margin: 14px var(--pad); font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
+  .pv-foot { flex: none; margin: 0; padding: 9px var(--pad) 11px; border-top: 1px solid var(--line); font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+
+  /* ---------- Jump's pinned threads (jumppinned.go) ---------- */
+  /* Each row's word, as its sidebar row shows it, at the right. */
+  .jump-row .pin-st { margin-left: auto; flex: none; display: inline-flex; align-items: center; }
+  .jump-row .pin-st .st { display: inline-flex; align-items: center; gap: 4px; font: 600 12.5px/18px var(--label-face); white-space: nowrap; }
+  .jump-row .pin-st .st .i { width: 12px; height: 12px; }
+  .jump-row .pin-st .st.time { font-weight: 400; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+  .jump-row .pin-st .st[data-tone="amber"] { color: var(--pn-amber); }
+  .jump-row .pin-st .st[data-tone="blue"] { color: var(--blue); }
+  .jump-row .pin-st .st[data-tone="ink"] { color: var(--ink-bold); }
+  .jump-row .pin-st .st[data-tone="grey"] { color: var(--ink-muted); font-weight: 500; }
+
+  /* The picker draws no action bar on a message, as the mock: Enter and
+     f pin, and the preview's button pins and opens. Plain Slack keeps it. */
+  .frame[data-view="pick"] .msg > .acts { display: none; }
+
+  /* ---------- The columns, by width and by the keyboard's room ---------- */
+  /* Slack's list is narrower than the channel list was: the sidebar
+     beside it holds the workspace. Under 900 px the list takes the one
+     column instead. */
+  @media (min-width: 900px) {
+    .frame:is([data-view="slack"], [data-view="pick"]):has(#pinned .pn) .side { width: 13rem; }
+  }
+  /* From 1180 px a thread shows beside its conversation. */
+  @media (min-width: 1180px) {
+    .frame[data-view="slack"].has-channel.has-thread:not(.thread-zoom) #col-chan { display: block; }
+    .frame[data-view="slack"].has-channel.has-thread:not(.wide) #col-main { flex: 0 0 min(520px, 44%); border-left: 1px solid var(--line); }
+  }
+  /* From 900 to 1179 px, two columns: Slack's list and the middle while
+     the keyboard is in the list or nothing is at the right; else the
+     middle and the right. */
+  @media (min-width: 900px) and (max-width: 1179px) {
+    .frame[data-view="pick"][data-room="list"] #col-side,
+    .frame[data-view="slack"].has-thread[data-room="list"] #col-main { display: none; }
+    .frame[data-view="pick"]:not([data-room="list"]) .side,
+    .frame[data-view="slack"].has-thread:not([data-room="list"]) .side { display: none; }
+    .frame[data-view="slack"].has-channel.has-thread:not([data-room="list"]):not(.thread-zoom) #col-chan { display: block; }
+    .frame[data-view="slack"].has-channel.has-thread #col-main { flex: 1 1 0; border-left: 1px solid var(--line); }
+  }
+  /* Under 900 px the sidebar is 200 px, and one column shows beside it:
+     the keyboard's, with a back button to the one at its left. */
+  @media (max-width: 899px) {
+    #pinned { width: 200px; }
+    .frame:is([data-view="slack"], [data-view="pick"]) {
+      &[data-room="list"] {
+        .cols { display: none; }
+        .side { grid-column: 2 / 4; width: auto; grid-row: 1; }
+        .keyline { grid-column: 2 / 4; }
+      }
+      &[data-view="pick"][data-room="list"] .side { grid-row: 2; }
+      &:not([data-room="list"]) .side { display: none; }
+      &[data-room="mid"] #col-main, &[data-room="mid"] #col-side { display: none; }
+      &[data-room="mid"].has-channel:not(.thread-zoom) #col-chan { display: block; }
+      &[data-room="mid"] .sl-back { display: inline-flex; }
+      &[data-room="mid"] #col-chan .head-in { padding-left: 92px; }
+      &[data-room="right"].has-thread #col-chan, &[data-view="pick"][data-room="right"] #col-chan { display: none; }
+      &[data-view="slack"][data-room="right"]:not(.has-thread) #col-chan { display: block; }
+      &[data-view="pick"][data-room="right"] .pv-back { display: inline-flex; }
+      .pickbar .tx { white-space: normal; text-wrap: balance; }
+      .pv-head, .pv-meta, .pv-foot { --pad: 16px; }
+    }
+  }
+  .sl-back {
+    position: absolute; z-index: 2; top: 12px; left: 12px; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 4px;
+    border: 0; border-radius: 8px; background: none; font: 500 12.5px/1 var(--label-face); color: var(--ink-muted); cursor: pointer;
+  }
+  .sl-back:hover { background: var(--hover); color: var(--ink-bold); }
+  .sl-back svg.i, .pv-back svg.i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+}

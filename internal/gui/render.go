@@ -23,6 +23,9 @@ type imageRef struct {
 	Key   string
 	URL   string
 	Gated bool
+	// File, when set, makes the ref a file the page downloads whole under
+	// that name (file/<id>, files.go), never an image (img/<id>).
+	File string
 }
 
 // thumbWidth is the narrowest Slack thumbnail an inline image uses: wide
@@ -37,26 +40,50 @@ type renderer struct {
 	// marking is set while a message's own blocks render, so the end of
 	// their text is marked for its edited mark (endOfText).
 	marking bool
+	// channel is the channel being drawn (channel.go), nil for a thread.
+	channel *Channel
+	// ids, when set, is its messages' id prefix in place of "m-" or "c-"
+	// (the picker's preview, threadpreview.go).
+	ids string
+
+	press *pressing // the message's buttons slk can press (press.go)
 }
 
 func esc(s string) string { return html.EscapeString(s) }
 
-// renderThread is the page's thread fragment and the images it shows, by
-// the id the page asks for them under.
+// renderHead is the header part, one line: the thread's channel, whose
+// thread it is, and its reply count at the right. Its data-title is the
+// page's title.
+func renderHead(t Thread) string {
+	if t.ThreadTS == "" {
+		return `<div class="head-in" data-title="slk"><span class="chan">slk</span></div>`
+	}
+	channel := channelName(t)
+	return fmt.Sprintf(`<div class="head-in" data-title="%s"><span class="where">#%s</span><span class="chan">Thread from %s</span><span class="count">%s</span></div>`,
+		esc("Thread in #"+channel), esc(channel), esc(t.Parent.UserName), replyCount(len(t.Replies)))
+}
+
+// channelName is the name of t's channel, or its ID when slk has no name
+// for it.
+func channelName(t Thread) string {
+	if name := t.ChannelNames[t.ChannelID]; name != "" {
+		return name
+	}
+	return t.ChannelID
+}
+
+// renderThread is the messages part and the images it shows, by the id
+// the page asks for them under. Its root names the thread it shows, so
+// the page can tell another thread from a change to this one, and the
+// page's actions can name it.
 func renderThread(t Thread) (string, map[string]imageRef) {
 	r := &renderer{t: t, images: map[string]imageRef{}}
 	var b strings.Builder
 	if t.ThreadTS == "" {
-		b.WriteString(`<header class="top" id="head" data-title="slk"><div><span class="chan">slk</span></div></header>`)
-		b.WriteString(`<p id="empty" class="empty">No thread is open in slk. Open one and it shows here.</p>`)
+		b.WriteString(`<div class="msgs" data-team="" data-thread=""><p class="empty">No thread is open in slk. Open one and it shows here.</p></div>`)
 		return b.String(), r.images
 	}
-	channel := t.ChannelNames[t.ChannelID]
-	if channel == "" {
-		channel = t.ChannelID
-	}
-	fmt.Fprintf(&b, `<header class="top" id="head" data-thread="%s" data-title="%s"><div><span class="where">Thread in</span> <span class="chan">#%s</span></div><div class="count">%s</div></header>`,
-		esc(t.ChannelID+"/"+t.ThreadTS), esc("Thread in #"+channel), esc(channel), replyCount(len(t.Replies)))
+	fmt.Fprintf(&b, `<div class="msgs" data-team="%s" data-thread="%s">`, esc(t.TeamID), esc(t.ChannelID+"/"+t.ThreadTS))
 	// Every day opens with a divider naming it, the thread's first message
 	// too. A reply by the author of the one before it, soon after it and on
 	// the same day, continues it, by the terminal's rule; the parent and the
@@ -71,8 +98,13 @@ func renderThread(t Thread) (string, map[string]imageRef) {
 		}
 		b.WriteString(r.message(m, i > 1 && core.Continues(msgs[i-1], m, loc)))
 	}
+	b.WriteString(`</div>`)
 	return b.String(), r.images
 }
+
+// pendingPrefix starts the ts of a message slk shows while it is still
+// being sent (its placeholder), and only of those.
+const pendingPrefix = "local:"
 
 func replyCount(n int) string {
 	if n == 1 {
@@ -99,22 +131,48 @@ func (r *renderer) endOfText(h string) string {
 // author and its time has no AM or PM, which the run's first carries.
 func (r *renderer) message(m core.MessageItem, cont bool) string {
 	var b strings.Builder
+	r.press = pressingOf(m)
 	class := "msg"
 	if cont {
 		class += " cont"
+	}
+	if r.t.SelfID != "" && m.UserID == r.t.SelfID {
+		class += " own"
+	}
+	pending := strings.HasPrefix(m.TS, pendingPrefix)
+	if pending {
+		class += " pending"
+	}
+	if m.Ephemeral { // only the reader sees it, and Slack acts on no ephemeral message
+		class += " ephemeral"
 	}
 	hm, ampm := clock(m, r.t.Now.Location(), r.t.Clock24)
 	when := m.Timestamp
 	if day, ok := dayOf(m.TS, r.t.Now.Location()); ok {
 		when = strings.TrimSuffix(dayLabel(day, r.t.Now)+" at "+m.Timestamp, " at ")
 	}
-	fmt.Fprintf(&b, `<article class="%s" id="m-%s"><time class="time" title="%s">%s`, class, esc(m.TS), esc(when), esc(hm))
-	if !cont && ampm != "" {
-		b.WriteString(`<span class="ampm">` + esc(ampm) + `</span>`)
+	id := "m-"
+	if r.channel != nil {
+		id = "c-"
 	}
-	b.WriteString(`</time><div class="main">`)
+	if r.ids != "" {
+		id = r.ids
+	}
+	fmt.Fprintf(&b, `<article class="%s" id="%s%s">`, class, id, esc(m.TS))
+	switch {
+	case pending: // the word stands where its time will
+		b.WriteString(`<span class="time sending">Sending</span>`)
+	default:
+		fmt.Fprintf(&b, `<time class="time" title="%s">%s`, esc(when), esc(hm))
+		if !cont && ampm != "" {
+			b.WriteString(`<span class="ampm">` + esc(ampm) + `</span>`)
+		}
+		b.WriteString(`</time>`)
+	}
+	b.WriteString(`<div class="main">`)
 	if !cont {
 		fmt.Fprintf(&b, `<div class="who"><span class="name">%s</span>`, esc(m.UserName))
+		b.WriteString(r.authorStatus(m.UserID)) // status.go
 		if m.BotID != "" {
 			b.WriteString(`<span class="tag">APP</span>`)
 		}
@@ -155,9 +213,13 @@ func (r *renderer) message(m core.MessageItem, cont bool) string {
 			if re.HasReacted {
 				class, you = "react mine", `<span class="you">you</span>`
 			}
-			fmt.Fprintf(&b, `<span class="%s" title=":%s:"><span class="emoji">%s</span>%d%s</span>`, class, esc(re.Emoji), r.emoji(re.Emoji), re.Count, you)
+			// A button: a click adds the reader's reaction or takes it off.
+			fmt.Fprintf(&b, `<button type="button" class="%s" data-emoji="%s" title=":%s:" aria-pressed="%t"><span class="emoji">%s</span>%d%s</button>`, class, esc(re.Emoji), esc(re.Emoji), re.HasReacted, r.emoji(re.Emoji), re.Count, you)
 		}
 		b.WriteString(`</div>`)
+	}
+	if r.channel != nil {
+		b.WriteString(r.replies(m))
 	}
 	b.WriteString(`</div></div></article>`)
 	return b.String()
@@ -204,14 +266,17 @@ func (r *renderer) file(f core.Attachment) string {
 				w, h = t.W, t.H
 			}
 		}
+		if held := r.held(u, f.Name, ""); held != "" { // filesrender.go
+			return held
+		}
 		id := r.image(imageRef{Key: f.FileID + "-" + suffix, URL: u, Gated: true})
-		return shot(fmt.Sprintf(`<img src="img/%s" width="%d" height="%d" alt="%s" loading="lazy">`, id, w, h, esc(f.Name)), esc(f.Name))
+		caption := esc(f.Name)
+		if dl := r.download(f); dl != "" { // filesrender.go
+			caption = downloadLink(dl, f.Name)
+		}
+		return shot(fmt.Sprintf(`<img src="img/%s" width="%d" height="%d" alt="%s" loading="lazy"%s>`, id, w, h, esc(f.Name), r.fullImage(f)), caption)
 	}
-	meta := ""
-	if f.Size > 0 {
-		meta = `<span class="fmeta">` + esc(fileSize(f.Size)) + `</span>`
-	}
-	return `<div class="file">` + pageIcon + `<span><span class="fname">` + link(f.URL, esc(f.Name)) + `</span>` + meta + `</span></div>`
+	return r.fileChip(f) // filesrender.go
 }
 
 // shot is an image in its frame, with captionHTML under it when there

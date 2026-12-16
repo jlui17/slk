@@ -1,0 +1,9 @@
+/* A #channel mention (channelmention.js) is the mention chip; in a
+   column it is a button, underlined under the mouse and outlined for
+   the keyboard. Elsewhere (a search result) it does nothing. */
+.mention[data-channel] { cursor: default; }
+.stream-in .mention[data-channel] { cursor: pointer; }
+.stream-in .mention[data-channel]:hover { text-decoration: underline; text-underline-offset: 3px; }
+.stream-in .mention[data-channel]:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+/* The question before a join, under the message (a notice, page.css). */
+.notice.ask-join { margin-top: var(--gap-block); }

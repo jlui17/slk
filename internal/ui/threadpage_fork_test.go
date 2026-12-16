@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -32,7 +34,7 @@ type threadPageCalls struct {
 
 func installThreadPagePane(t testing.TB, app *App) *threadPageCalls {
 	t.Helper()
-	t.Setenv(gui.HostEnv, "")
+	t.Setenv(gui.AddrEnv, "")
 	calls := &threadPageCalls{}
 	app.SetThreadPagePane(ThreadPagePane{
 		Open: func(url string, focus bool) (string, error) {
@@ -86,15 +88,33 @@ func openTestThread(app *App, replies ...string) {
 	app.focusedPanel = PanelThread
 }
 
+// pageThread is every part of the page, as the page fetches them, one
+// after the other.
 func pageThread(t *testing.T, pageURL string) string {
 	t.Helper()
-	resp, err := http.Get(pageURL + "thread")
-	if err != nil {
-		t.Fatal(err)
+	var page strings.Builder
+	for _, part := range []string{"head", "thread", "box", "outcomes"} {
+		resp, err := http.Get(pageURL + "part/" + part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		page.Write(body)
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	return string(body)
+	return page.String()
+}
+
+// storePage is every part the store holds, one after the other, and the
+// sum of their versions, which goes up with any change to any part.
+func storePage(store *gui.Store) (html string, version uint64) {
+	versions := store.Versions()
+	for _, name := range slices.Sorted(maps.Keys(versions)) {
+		part, v, _ := store.Part(name)
+		html += part
+		version += v
+	}
+	return html, version
 }
 
 // readThreadPage holds the page's event stream open until the test
@@ -119,7 +139,7 @@ func readThreadPage(t testing.TB, app *App, pageURL string) {
 
 type threadPageNoopMsg struct{}
 
-var pageURLShape = regexp.MustCompile(`^http://127\.0\.0\.1:[0-9]+/[A-Z2-7]{26}/$`)
+var pageURLShape = regexp.MustCompile(`^http://localhost:[0-9]+/[A-Z2-7]{26}/$`)
 
 // w with a thread open serves the thread and asks herdr for a focused
 // pane running the browser on the page.
@@ -128,14 +148,14 @@ func TestThreadPageKey_OpensThePageInAPane(t *testing.T) {
 	calls := installThreadPagePane(t, app)
 	openTestThread(app, "looking")
 
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 
 	if len(calls.opens) != 1 {
 		t.Fatalf("opens = %+v, want one", calls.opens)
 	}
 	open := calls.opens[0]
 	if !pageURLShape.MatchString(open.url) || !open.focus {
-		t.Errorf("open = %+v, want a focused pane on http://127.0.0.1:<port>/<token>/", open)
+		t.Errorf("open = %+v, want a focused pane on http://localhost:<port>/<token>/", open)
 	}
 	if got := app.threadPage.paneID; got != "w1:p9" {
 		t.Errorf("ThreadPagePaneID = %q, want the opened pane", got)
@@ -156,14 +176,14 @@ func TestThreadPageKey_SecondPressRevealsThePane(t *testing.T) {
 	calls := installThreadPagePane(t, app)
 	openTestThread(app)
 
-	pressKey(t, app, keyPress('w'))
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
+	pressKey(t, app, keyPress('W'))
 	if len(calls.opens) != 1 || len(calls.reveals) != 1 || calls.reveals[0] != (paneCall{split: "w1:p9", focus: true}) {
 		t.Fatalf("opens %+v, reveals %+v; want one open, then a focused reveal of w1:p9", calls.opens, calls.reveals)
 	}
 
 	calls.gone = true
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	if len(calls.opens) != 2 || calls.opens[1].url != calls.opens[0].url {
 		t.Errorf("opens %+v, want a second open of the same page after the pane went", calls.opens)
 	}
@@ -177,8 +197,8 @@ func TestThreadPageKey_HiddenTabKeepsFocus(t *testing.T) {
 	app.herdrTabViewKnown, app.herdrTabViewed = true, false
 	openTestThread(app)
 
-	pressKey(t, app, keyPress('w'))
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
+	pressKey(t, app, keyPress('W'))
 	if len(calls.opens) != 1 || calls.opens[0].focus || len(calls.reveals) != 1 || calls.reveals[0].focus {
 		t.Errorf("opens %+v, reveals %+v; want neither to take focus", calls.opens, calls.reveals)
 	}
@@ -192,8 +212,8 @@ func TestThreadPageKey_DoublePressOpensOnePane(t *testing.T) {
 	calls := installThreadPagePane(t, app)
 	openTestThread(app)
 
-	_, first := app.Update(keyPress('w'))
-	_, second := app.Update(keyPress('w'))
+	_, first := app.Update(keyPress('W'))
+	_, second := app.Update(keyPress('W'))
 	for _, cmd := range []tea.Cmd{first, second} {
 		for _, m := range drainCmds(cmd) {
 			app.Update(m)
@@ -203,7 +223,7 @@ func TestThreadPageKey_DoublePressOpensOnePane(t *testing.T) {
 		t.Fatalf("opens %+v, reveals %+v; want exactly one open", calls.opens, calls.reveals)
 	}
 
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	if len(calls.opens) != 1 || len(calls.reveals) != 1 {
 		t.Errorf("after the open returned: opens %+v, reveals %+v; want the pane revealed", calls.opens, calls.reveals)
 	}
@@ -224,11 +244,11 @@ func TestThreadPageKey_FailedOpenFreesTheKey(t *testing.T) {
 	}
 	openTestThread(app)
 
-	if got := toastText(pressKey(t, app, keyPress('w'))); got != "Failed to open the thread page" {
+	if got := toastText(pressKey(t, app, keyPress('W'))); got != "Failed to open the thread page" {
 		t.Errorf("toast %q, want the failure", got)
 	}
 	fail = false
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	if len(calls.opens) != 2 || app.threadPage.paneID != "w1:p9" {
 		t.Errorf("opens %+v, pane %q; want a second open that took", calls.opens, app.threadPage.paneID)
 	}
@@ -241,29 +261,18 @@ func TestThreadPageKey_ReopensAQuitBrowser(t *testing.T) {
 	app := newTestApp(t, withSize(120, 30))
 	calls := installThreadPagePane(t, app)
 	openTestThread(app)
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 
 	calls.running = []string{}
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	if len(calls.closes) != 1 || calls.closes[0] != "w1:p9" || len(calls.opens) != 2 || len(calls.reveals) != 0 {
 		t.Errorf("browser quit: closes %v, opens %d, reveals %d; want the shell closed and the page opened again", calls.closes, len(calls.opens), len(calls.reveals))
 	}
 
 	calls.running = []string{"vim notes.md"}
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	if len(calls.closes) != 1 || len(calls.opens) != 3 {
 		t.Errorf("pane reused: closes %v, opens %d; want it left alone and a new pane", calls.closes, len(calls.opens))
-	}
-}
-
-func TestThreadPageKey_NoThreadToasts(t *testing.T) {
-	app := newTestApp(t, withSize(120, 30))
-	calls := installThreadPagePane(t, app)
-	app.focusedPanel = PanelMessages
-
-	msgs := pressKey(t, app, keyPress('w'))
-	if got := toastText(msgs); got != "Open a thread first" || len(calls.opens) != 0 || app.threadPage.server != nil {
-		t.Errorf("toast %q, opens %+v, server %v; want the toast alone", got, calls.opens, app.threadPage.server)
 	}
 }
 
@@ -271,7 +280,7 @@ func TestThreadPageKey_OutsideHerdrToasts(t *testing.T) {
 	app := newTestApp(t, withSize(120, 30))
 	openTestThread(app)
 
-	msgs := pressKey(t, app, keyPress('w'))
+	msgs := pressKey(t, app, keyPress('W'))
 	if got := toastText(msgs); got != "The thread page opens in a herdr pane: run slk inside herdr" || app.threadPage.server != nil {
 		t.Errorf("toast %q, server %v; want the toast alone", got, app.threadPage.server)
 	}
@@ -283,14 +292,14 @@ func TestThreadPage_FollowsTheThreadPanel(t *testing.T) {
 	app := newTestApp(t, withSize(120, 30))
 	calls := installThreadPagePane(t, app)
 	openTestThread(app, "looking")
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	pageURL := calls.opens[0].url
 	readThreadPage(t, app, pageURL)
 
-	_, before := app.threadPage.store.Page()
+	_, before := storePage(app.threadPage.store)
 	app.threadPanel.MoveUp()
 	app.Update(threadPageNoopMsg{})
-	if _, after := app.threadPage.store.Page(); after != before {
+	if _, after := storePage(app.threadPage.store); after != before {
 		t.Errorf("a cursor move changed the page: version %d -> %d", before, after)
 	}
 
@@ -314,12 +323,12 @@ func TestThreadPage_RendersOnlyForAReader(t *testing.T) {
 	app := newTestApp(t, withSize(120, 30))
 	calls := installThreadPagePane(t, app)
 	openTestThread(app, "looking")
-	listen := app.listenThreadPageReader()
-	pressKey(t, app, keyPress('w'))
+	listen := app.listenThreadPage()
+	pressKey(t, app, keyPress('W'))
 
 	openTestThread(app, "looking", "fixed it")
 	app.Update(threadPageNoopMsg{})
-	if _, version := app.threadPage.store.Page(); version != 0 {
+	if _, version := storePage(app.threadPage.store); version != 0 {
 		t.Errorf("rendered with no reader: version %d", version)
 	}
 
@@ -360,22 +369,22 @@ func TestThreadPage_CursorMovesFeedNothing(t *testing.T) {
 	calls := installThreadPagePane(t, app)
 	bigThread(app, 300)
 	app.View()
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	readThreadPage(t, app, calls.opens[0].url)
 	app.View()
 
-	fed := app.threadPage.fed
+	fed := fedParts(app)
 	for i, k := range []rune{'k', 'k', 'j', 'G', 'g', 'j'} {
 		app.Update(keyPress(k))
 		app.View()
-		if app.threadPage.fed != fed {
-			t.Fatalf("key %d (%c) fed the page again: %+v -> %+v", i, k, fed, app.threadPage.fed)
+		if now := fedParts(app); now != fed {
+			t.Fatalf("key %d (%c) fed the page again: %s -> %s", i, k, fed, now)
 		}
 	}
 	app.threadPanel.ScrollDown(5)
 	app.Update(threadPageNoopMsg{})
 	app.View()
-	if app.threadPage.fed != fed {
+	if fedParts(app) != fed {
 		t.Fatalf("a scroll fed the page again")
 	}
 
@@ -397,10 +406,10 @@ func TestThreadPage_CursorMovesFeedNothing(t *testing.T) {
 		{"name", func() { app.threadPanel.PatchUserName("U1", "Renamed Person") }, "Renamed Person"},
 	}
 	for _, c := range changes {
-		_, before := app.threadPage.store.Page()
+		_, before := storePage(app.threadPage.store)
 		c.change()
 		app.Update(threadPageNoopMsg{})
-		page, after := app.threadPage.store.Page()
+		page, after := storePage(app.threadPage.store)
 		if after == before || c.shows != "" && !strings.Contains(page, c.shows) {
 			t.Errorf("%s: version %d -> %d, page shows %q: %v", c.name, before, after, c.shows, strings.Contains(page, c.shows))
 		}
@@ -408,6 +417,11 @@ func TestThreadPage_CursorMovesFeedNothing(t *testing.T) {
 			t.Errorf("delete: the reply is still on the page")
 		}
 	}
+}
+
+// fedParts is what every part last fed, as text.
+func fedParts(app *App) string {
+	return fmt.Sprintf("%+v", app.threadPage.parts)
 }
 
 // BenchmarkThreadPageCursorMove is one j or k in a 1000-reply thread,
@@ -420,7 +434,7 @@ func BenchmarkThreadPageCursorMove(b *testing.B) {
 			bigThread(app, 1000)
 			app.View()
 			if open {
-				_, cmd := app.Update(keyPress('w'))
+				_, cmd := app.Update(keyPress('W'))
 				for _, m := range drainCmds(cmd) {
 					app.Update(m)
 				}
@@ -458,7 +472,7 @@ func TestThreadPage_QuitClosesOnlyThePagesOwnPane(t *testing.T) {
 			app := newTestApp(t, withSize(120, 30))
 			calls := installThreadPagePane(t, app)
 			openTestThread(app)
-			pressKey(t, app, keyPress('w'))
+			pressKey(t, app, keyPress('W'))
 			calls.running, calls.gone = c.running, c.gone
 			app.CloseThreadPagePane()
 			if len(calls.closes) != c.closes {
@@ -475,9 +489,9 @@ func TestThreadPage_FocusChangeWakesNoPage(t *testing.T) {
 	app := newTestApp(t, withSize(120, 30))
 	calls := installThreadPagePane(t, app)
 	openTestThread(app, "looking")
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	readThreadPage(t, app, calls.opens[0].url)
-	_, before := app.threadPage.store.Page()
+	_, before := storePage(app.threadPage.store)
 	content := app.threadPanel.ContentVersion()
 	changed := app.threadPage.store.Changed()
 
@@ -492,7 +506,7 @@ func TestThreadPage_FocusChangeWakesNoPage(t *testing.T) {
 		woken = true
 	default:
 	}
-	if _, after := app.threadPage.store.Page(); after != before || woken {
+	if _, after := storePage(app.threadPage.store); after != before || woken {
 		t.Errorf("store version %d -> %d, page woken %v; want the same page and no wake", before, after, woken)
 	}
 }
@@ -515,7 +529,7 @@ func TestThreadPage_NothingRunsBeforeW(t *testing.T) {
 
 	installThreadPagePane(t, app)
 	openTestThread(app)
-	msgs := pressKey(t, app, keyPress('w'))
+	msgs := pressKey(t, app, keyPress('W'))
 	if !slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(threadPageReaderMsg); return ok }) {
 		t.Errorf("w started no reader listener: %#v", msgs)
 	}
@@ -523,12 +537,14 @@ func TestThreadPage_NothingRunsBeforeW(t *testing.T) {
 
 // A reload: the browser's only event stream closes, so the store drops
 // its page, and a new one opens. The Update the new reader's signal
-// causes feeds it the thread again, though the thread did not change.
+// causes feeds it the thread again, though the thread did not change,
+// and says so, so the new page is told the versions then, not after the
+// server's wait for a feed.
 func TestThreadPage_ReloadShowsTheThreadAgain(t *testing.T) {
 	app := newTestApp(t, withSize(120, 30))
 	calls := installThreadPagePane(t, app)
 	openTestThread(app, "looking")
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	url := calls.opens[0].url
 
 	ctx, closeFirst := context.WithCancel(context.Background())
@@ -551,12 +567,33 @@ func TestThreadPage_ReloadShowsTheThreadAgain(t *testing.T) {
 
 	ctx, closeSecond := context.WithCancel(context.Background())
 	defer closeSecond()
-	req, _ = http.NewRequestWithContext(ctx, http.MethodGet, url+"events", nil)
-	if resp, err = http.DefaultClient.Do(req); err != nil {
-		t.Fatal(err)
+	first := make(chan string, 1)
+	go func() {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url+"events", nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			first <- err.Error()
+			return
+		}
+		line, _ := bufio.NewReader(resp.Body).ReadString('\n')
+		first <- line
+		<-ctx.Done() // the page stays open until the test ends
+		resp.Body.Close()
+	}()
+	for deadline := time.Now().Add(3 * time.Second); !app.threadPage.store.Reading(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the second event stream did not join")
+		}
 	}
-	defer resp.Body.Close()
 	app.Update(threadPageReaderMsg{}) // the new reader's signal, and no other Update
+	select {
+	case line := <-first:
+		if !strings.Contains(line, `"thread":`) {
+			t.Errorf("the reloaded page's first event %q names no thread part", line)
+		}
+	case <-time.After(500 * time.Millisecond): // the server waits a second for a feed nobody announced
+		t.Error("the reloaded page was not told the versions when slk fed it")
+	}
 	if p := pageThread(t, url); !strings.Contains(p, "looking") {
 		t.Errorf("after a reload the page holds no thread: %q", p)
 	}
@@ -568,7 +605,7 @@ func TestThreadPage_QuitWaitsOnHerdrAboutASecond(t *testing.T) {
 	app := newTestApp(t, withSize(120, 30))
 	installThreadPagePane(t, app)
 	openTestThread(app)
-	pressKey(t, app, keyPress('w'))
+	pressKey(t, app, keyPress('W'))
 	stuck := make(chan struct{})
 	defer close(stuck)
 	app.threadPage.pane.Running = func(string) ([]string, error) {
@@ -588,5 +625,26 @@ func TestThreadPage_QuitWaitsOnHerdrAboutASecond(t *testing.T) {
 	}
 	if took := time.Since(start); took > 1500*time.Millisecond {
 		t.Errorf("the quit waited %v on herdr, want about a second", took)
+	}
+}
+
+// Each part renders on its own: a send slk refuses changes where the
+// page's sends stand and leaves the thread's messages and header
+// unrendered, and a new reply leaves the sends alone.
+func TestThreadPage_PartsRenderApart(t *testing.T) {
+	app, _, _ := pageApp(t, nil)
+	store := app.threadPage.store
+	before := store.Versions()
+	act := reply("on it")
+	act.TeamID = "T2"
+	update(app, pageAct(t, app, act))
+	after := store.Versions()
+	if after["outcomes"] != before["outcomes"]+1 || after["thread"] != before["thread"] || after["head"] != before["head"] {
+		t.Errorf("a refused send: versions %v -> %v; want the outcomes' to move and the thread's and header's to stay", before, after)
+	}
+	app.threadPanel.AddReply(messages.MessageItem{TS: "9.0", ThreadTS: "1.0", UserName: "Owen", Text: "a new reply"})
+	app.Update(threadPageNoopMsg{})
+	if now := store.Versions(); now["thread"] != after["thread"]+1 || now["outcomes"] != after["outcomes"] {
+		t.Errorf("a new reply: versions %v -> %v; want the thread's to move and the outcomes' to stay", after, now)
 	}
 }

@@ -1,0 +1,717 @@
+// The pinned threads' sidebar (docs/fork.md, "Pinned threads"): the
+// threads the reader pinned, as slk orders, words and times them (the
+// pinned part, internal/gui/pinned.go), in the frame's #pinned slot. The
+// t3 look draws it, in a view of the frame (look-t3-pinned.css); the slk
+// look draws none of it. This script sorts, words and times nothing: it
+// draws what slk sent, keeps what is the page's own (which shelf is
+// open, how much of Settled shows, the keyboard's row, the menus), and
+// sends the actions on a pinned thread.
+//
+// The keyboard is in the sidebar or not, a state of the page's own, as
+// in the channel list (list.js): h at the left edge of the columns moves
+// it here (columns.js), Esc moves it back to the messages. While it is
+// here: j and k (or the arrows), g g and G move its row; Enter opens the
+// thread, folds or opens a shelf, does what a nav row says, or on the
+// sessions line (stage 2) opens the sessions list, whose Enter opens a
+// session's thread with its panel; e settles or un-settles, w snoozes
+// (its menu) or wakes, f unpins, s opens the row's thread with its
+// Claude Code panel (session.js); [ and ] open
+// the previous or next thread. [ and ] also work from the thread view.
+// The keys are slk.pinned.keys (look-t3-pinned.js).
+//
+// slk's part draws when it comes, as every part does: a click whose row
+// slk drew again under the press is refused (page.js, the press judge).
+//
+// Its names stay inside it: every script shares one global scope.
+(() => {
+  const slot = document.getElementById('pinned');
+  const keys = slk.pinned.keys;
+  const make = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
+  const visible = (el) => !!el && el.getClientRects().length > 0;
+
+  let root = null; // the part's .pn as drawn, or null while slk draws none
+  let inSide = false; // the keyboard is in the sidebar
+  let openShelf = ''; // the one open shelf ('' for none), the page's own
+  let chunksShown = 1; // how many of Settled's chunks show while it is open
+  let lastOpen = null; // the open thread's key at the last draw
+  let drawnOnce = false; // a part with rows was drawn since the page loaded
+  let notice = null; // { id, at }: the notice drawn and when the page first showed it
+  let noticeTimer = 0;
+  let pendingUndo = null; // { key, since }: the row an Undo brings back, for the keyboard
+
+  // shown says the sidebar is on screen: slk draws it and the frame's
+  // view shows its slot.
+  const shown = () => !!root && visible(slot);
+  // reachable says the keyboard can go into the sidebar: it shows, at
+  // every width (picker.css).
+  const reachable = shown;
+  const stops = () => [...slot.querySelectorAll('.pn-stop')].filter(visible);
+  const stopKey = (el) => el.dataset.key || `nav:${el.dataset.nav}`;
+  const threadRows = () => [...slot.querySelectorAll('.pn-row')].filter(visible);
+  const rowByKey = (key) => (key ? threadRows().find((r) => r.dataset.key === key) || null : null);
+  // kb is the keyboard's row in the sidebar, kept by what it is (a
+  // thread's "C/ts", a nav row, a shelf's header), so a row that moves
+  // keeps it (page.js slk.rows).
+  const kb = slk.rows('pinned', stops, stopKey);
+
+  // ---------- Late arrivals ----------
+
+  // The thread slk opens for Enter or a click on a row: the frame shows
+  // the thread view, and the keyboard goes to the thread, once slk has
+  // opened it and only while the reader did nothing since.
+  const opened = slk.late('pinned open', { asks: ['open-pinned-thread'] });
+  // The row an Undo brings back: the keyboard goes onto it, under the
+  // same rule.
+  const undone = slk.late('pinned undo', { asks: ['undo-thread-move'] });
+  // The page lands his keys on what an Undo brings back (this row, or the
+  // picker's row, picker.js), though slk's place does not move: W2 takes
+  // its commit as a mover's (page.js, pageLands).
+  slk.pageLands.add('undo-thread-move');
+
+  // ---------- Drawing ----------
+
+  slk.part('pinned', (html) => draw(html.firstElementChild || null));
+
+  // partKey names an element of the part by what it is (a thread's row,
+  // a shelf, a nav row), and holdsRows is a box slk draws rows in, whose
+  // rows are applied inside it (pinnedHTML, internal/gui/pinned.go).
+  const partKey = (el) => el.dataset.key || (el.dataset.shelf && `shelf ${el.dataset.shelf}`) || (el.dataset.nav && `nav ${el.dataset.nav}`) || '';
+  const holdsRows = (el) => el.matches('.pn, .pn-list, .pn-foot, .pn-shelf, .pn-srows, .pn-chunk');
+
+  function draw(next) {
+    const listTop = slot.querySelector('.pn-list')?.scrollTop ?? 0;
+    const shelfTop = slot.querySelector('.pn-shelf.open .pn-srows')?.scrollTop ?? 0;
+    if (!next) {
+      root = null;
+      lastOpen = null;
+      slot.replaceChildren();
+      closeMenus();
+      leave();
+      return;
+    }
+    // Another workspace's sidebar starts afresh.
+    if (root?.dataset.team !== next.dataset.team) {
+      openShelf = '';
+      chunksShown = 1;
+      pendingUndo = null;
+      kb.set(null);
+    }
+    // Keyed (slk.keyed): a row slk drew as before keeps its element, so
+    // only a row that changed or moved is new to the reader's press.
+    slk.keyed(slot, [next], partKey, holdsRows);
+    root = slot.firstElementChild;
+    applyOwn();
+    const list = slot.querySelector('.pn-list');
+    if (list) slk.ownScroll(list, (l) => { l.scrollTop = listTop; });
+    markScrolled(list);
+    const shelf = slot.querySelector('.pn-shelf.open .pn-srows');
+    if (shelf) slk.ownScroll(shelf, (l) => { l.scrollTop = shelfTop; });
+    drawNotice();
+    keyToUndone();
+    kb.mark();
+    // Opening a thread, by any way in, scrolls the list just far enough
+    // to show its row.
+    if (root.dataset.open !== lastOpen) {
+      lastOpen = root.dataset.open;
+      reveal(rowByKey(lastOpen));
+    }
+    redrawMenus();
+    title();
+    drawnOnce = true;
+  }
+
+  // applyOwn applies what is the page's own to the rows slk drew: the
+  // open shelf (only one at a time), how much of Settled shows, and
+  // which nav row the frame's view is.
+  function applyOwn() {
+    if (!root) return;
+    const shelves = [...root.querySelectorAll('.pn-shelf')];
+    if (!shelves.some((s) => s.dataset.shelf === openShelf)) openShelf = '';
+    for (const sec of shelves) {
+      const open = sec.dataset.shelf === openShelf;
+      sec.classList.toggle('open', open);
+      sec.querySelector(':scope > .pn-shead').setAttribute('aria-expanded', String(open));
+      for (const c of sec.querySelectorAll('.pn-chunk')) c.hidden = open && Number(c.dataset.chunk) >= chunksShown;
+      for (const b of sec.querySelectorAll('.pn-showmore')) b.hidden = Number(b.dataset.chunk) !== chunksShown;
+    }
+    const view = frameEl.dataset.view || '';
+    for (const n of root.querySelectorAll('.pn-nav')) {
+      const on = (n.dataset.nav === 'slack' && view === 'slack') || (n.dataset.nav === 'new' && view === 'pick');
+      if (on) n.setAttribute('aria-current', 'true');
+      else n.removeAttribute('aria-current');
+    }
+  }
+
+  // reveal scrolls the list (or the open shelf) that holds el by the
+  // smallest move that shows it, and not at all when it shows already.
+  // It moves no cursor and no keyboard.
+  function reveal(el) {
+    const box = el?.closest('.pn-list, .pn-srows');
+    if (!box || !visible(el)) return;
+    const r = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (r.top < b.top) slk.ownScroll(box, (x) => { x.scrollTop -= b.top - r.top; });
+    else if (r.bottom > b.bottom) slk.ownScroll(box, (x) => { x.scrollTop += r.bottom - b.bottom; });
+    markScrolled(box);
+  }
+
+  // A list scrolled from its top draws a hairline under the "Pinned"
+  // label (pinned.css), so a row cut there reads as scrolled.
+  function markScrolled(el) {
+    if (el?.classList.contains('pn-list')) el.classList.toggle('scrolled', el.scrollTop > 0);
+  }
+  slot.addEventListener('scroll', (e) => markScrolled(e.target), true);
+
+  // drawNotice shows the notice of the reader's newest move for 6 s from
+  // when the page first showed it, fading over the last 0.6 s (its
+  // animation, pinned.css), and rings the row it is about, or the folded
+  // shelf's header that holds it, for the first 2.4 s. A notice already
+  // there when the page loads is an old one and does not show.
+  function drawNotice() {
+    const el = slot.querySelector('.pn-notice');
+    if (!el) {
+      notice = null;
+      return;
+    }
+    const id = el.dataset.id;
+    if (notice?.id !== id) notice = { id, at: drawnOnce ? performance.now() : -Infinity };
+    const age = performance.now() - notice.at;
+    if (age >= 6000) {
+      el.hidden = true;
+      return;
+    }
+    el.style.animationDelay = `-${Math.round(age)}ms`;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+      const now = slot.querySelector('.pn-notice');
+      if (now?.dataset.id === id) now.hidden = true;
+    }, 6000 - age);
+    if (age >= 2400) return;
+    const row = rowByKey(el.dataset.ring);
+    const ring = row || [...slot.querySelectorAll('.pn-row')].find((r) => r.dataset.key === el.dataset.ring)?.closest('.pn-shelf')?.querySelector(':scope > .pn-shead');
+    if (!ring) return;
+    ring.classList.add('pn-ring');
+    ring.style.animationDelay = `-${Math.round(age)}ms`;
+    setTimeout(() => ring.classList.remove('pn-ring'), 2400 - age);
+  }
+
+  // title is the browser tab's title in the frame's view: slk sends one
+  // for each view (the page knows its view; slk does not). It holds while
+  // the sidebar gives its room to another column: what needs him reaches
+  // the tab at any width.
+  function title() {
+    const v = frameEl.dataset.view;
+    if (!v || !root || document.documentElement.dataset.look !== 't3') return;
+    const t = root.dataset[`title${v[0].toUpperCase()}${v.slice(1)}`];
+    if (t) document.title = t;
+  }
+  // After every batch, after columns.js titles the page for its columns.
+  slk.marks.push({ clear() {}, apply: title });
+  new MutationObserver(() => {
+    applyOwn();
+    title();
+    if (!shown()) {
+      closeMenus();
+      leave();
+    }
+    slk.keyline();
+  }).observe(frameEl, { attributes: true, attributeFilter: ['data-view'] });
+
+  // ---------- The keyboard in the sidebar ----------
+
+  // enter moves the keyboard into the sidebar: onto the row of key, else
+  // the open thread's row, else the row it was on, else the first
+  // thread. Inside the reader's act, or with since (slk.may).
+  function enter(key = '', since = null) {
+    if (!reachable() || !slk.may(since)) return false;
+    inSide = true;
+    slk.list?.leave();
+    frameEl.classList.add('pinned-keys');
+    const all = stops();
+    const want = rowByKey(key) || all.find((s) => stopKey(s) === key) || rowByKey(root.dataset.open) || kb.el() || threadRows()[0] || all[0];
+    if (want) {
+      kb.set(want, since);
+      reveal(want);
+    }
+    slk.keyline();
+    return true;
+  }
+
+  function leave() {
+    if (!inSide) return;
+    inSide = false;
+    frameEl.classList.remove('pinned-keys');
+    kb.mark();
+    slk.keyline();
+  }
+
+  // back is Esc in the sidebar: the keyboard goes back to the messages it
+  // was in, or to the thread when those are hidden now.
+  function back() {
+    leave();
+    slk.columns.go(visible(slk.col) ? slk.col : thread);
+  }
+
+  function moveTo(el) {
+    if (!el) return;
+    kb.set(el);
+    reveal(el);
+  }
+
+  // press is Enter on a stop, or a click on it.
+  function press(el) {
+    if (el.classList.contains('pn-row')) return openRow(el);
+    if (el.classList.contains('pn-shead')) return toggleShelf(el.closest('.pn-shelf'));
+    const nav = el.dataset.nav;
+    if (nav === 'new') slk.pinned.newThread?.(); // the picker's (picker.js)
+    else if (nav === 'jump') slk.jump?.open();
+    else if (nav === 'sessions') openMenu('sessions', el, 'row');
+    else if (nav === 'slack' && slk.pinned.view('slack')) {
+      leave();
+      slk.list?.enter();
+    }
+  }
+
+  // toggleShelf opens sec and folds the others, or folds sec.
+  function toggleShelf(sec) {
+    openShelf = openShelf === sec.dataset.shelf ? '' : sec.dataset.shelf;
+    chunksShown = 1;
+    applyOwn();
+    kb.mark();
+  }
+
+  // ---------- Actions ----------
+
+  // send posts an action on the thread channel/ts in the sidebar's
+  // workspace; a refusal or failure says why in the key line. track
+  // hears where it stands.
+  async function send(type, channel, ts, fields = {}, track = null) {
+    const id = newID();
+    const res = await slk.post({ type, id, team: root?.dataset.team || '', channel, thread: ts, message: '', ...fields });
+    if (res?.status === 202) {
+      slk.track(id, (state, reason) => {
+        if (state === 'refused' || state === 'failed') slk.toast(reason, state);
+        track?.(state, id);
+      });
+      return;
+    }
+    slk.toast(res?.text || 'slk did not answer. Look at slk, then try again.', 'failed');
+  }
+
+  // openRow has slk open row's thread. Once slk has, the frame shows the
+  // thread view and, unless stay, the keyboard goes to the thread: only
+  // while the reader did nothing since (opened).
+  function openRow(row, stay = false) {
+    send('open-pinned-thread', row.dataset.channel, row.dataset.thread, {}, (state, id) => {
+      const since = opened.of(id);
+      if (state !== 'done' || !slk.may(since)) return;
+      slk.pinned.view('thread', since);
+      if (stay) return;
+      leave();
+      slk.focusColumn(thread, since);
+      slk.keyline();
+    });
+  }
+
+  // P1.5: Jump's "Pinned threads" opens a pinned thread by its key as
+  // Enter on its row does.
+  slk.openPinned = (key) => {
+    const row = root?.querySelector(`.pn-row[data-key="${CSS.escape(key)}"]`);
+    if (row) openRow(row);
+  };
+
+  // stepThread opens the thread d rows from the open one, among the rows
+  // that show (a folded shelf's are skipped, but for the open thread's);
+  // with none open, the first or the last. In the sidebar the keyboard
+  // goes along.
+  function stepThread(d, stay) {
+    const rows = threadRows();
+    if (!rows.length) return;
+    const i = rows.findIndex((r) => r.dataset.key === root.dataset.open);
+    const next = i < 0 ? rows.at(d > 0 ? 0 : -1) : rows[i + d];
+    if (!next) return;
+    if (stay) moveTo(next);
+    openRow(next, stay);
+  }
+
+  // act sends a move on row's thread. A row other than the open thread's
+  // leaves where it was, so the keyboard goes on to the next row (the open
+  // thread's row stays in sight wherever it goes).
+  function act(row, action, fields = {}) {
+    if (inSide && kb.el() === row && row.getAttribute('aria-current') !== 'true') {
+      const rows = threadRows();
+      const i = rows.indexOf(row);
+      const next = rows[i + 1] || rows[i - 1];
+      if (next) moveTo(next);
+    }
+    send(action, row.dataset.channel, row.dataset.thread, fields);
+  }
+
+  const menuAction = (row, ...actions) => row.querySelector('.pn-rowmenu')?.querySelector(actions.map((a) => `[data-action="${a}"]`).join(','))?.dataset.action || '';
+  const settleKey = (row) => act(row, menuAction(row, 'settle-thread', 'unsettle-thread'));
+  const unpinKey = (row) => act(row, 'unpin-thread');
+  // A row's thread has a Claude Code session when the sessions list has
+  // a row for it; s opens the thread with the session's panel showing
+  // (session.js), as the open thread's chip shows it.
+  const hasSession = (row) => !!root?.querySelector(`.pn-sesslist > .pn-sr[data-key="${CSS.escape(row.dataset.key)}"]`);
+  function showSession(row) {
+    slk.session?.unhide(row.dataset.key);
+    openRow(row);
+  }
+  const sessionKey = (row) => hasSession(row) && showSession(row);
+  function snoozeKey(row, anchor = 'row') {
+    if (menuAction(row, 'wake-thread')) act(row, 'wake-thread');
+    else openMenu('snooze', row, anchor);
+  }
+
+  // undo has slk take back the move the notice confirms. The keyboard
+  // goes onto the row it brings back, if it is in the sidebar (undone).
+  function undo(n) {
+    send('undo-thread-move', n.dataset.channel, n.dataset.thread, { move: Number(n.dataset.id) }, (state, id) => {
+      if (state !== 'done') return;
+      pendingUndo = { key: n.dataset.ring, since: undone.of(id) };
+      keyToUndone();
+    });
+  }
+
+  // keyToUndone moves the keyboard onto the row an Undo brought back,
+  // once slk has said it is done and has drawn the row, in either order,
+  // while the keyboard is in the sidebar and the reader did nothing since.
+  function keyToUndone() {
+    if (!pendingUndo) return;
+    if (!slk.may(pendingUndo.since) || !inSide) {
+      pendingUndo = null;
+      return;
+    }
+    const row = rowByKey(pendingUndo.key);
+    if (!row) return;
+    kb.set(row, pendingUndo.since);
+    reveal(row);
+    kb.mark();
+    pendingUndo = null;
+  }
+
+  // ---------- The menus: Snooze until, and a row's "…" ----------
+
+  function makeMenu(name, label) {
+    const el = make('div', 'pn-menu');
+    el.hidden = true;
+    el.dataset.menu = name;
+    el.setAttribute('role', 'menu');
+    el.setAttribute('aria-label', label);
+    document.body.append(el);
+    return el;
+  }
+  const menus = {
+    snooze: { el: makeMenu('snooze', 'Snooze until'), item: '.pn-si', itemKey: (i) => i.dataset.until, key: '', anchor: 'row', rows: 'pinned snooze' },
+    row: { el: makeMenu('row', 'More for this thread'), item: '.pn-ri', itemKey: (i) => i.dataset.action, key: '', anchor: 'more', rows: 'pinned row menu' },
+    // The sessions list (stage 2), opened from the sessions line.
+    sessions: { el: makeMenu('sessions', 'Claude Code sessions on this Mac'), item: '.pn-sr', itemKey: (i) => i.dataset.key, key: '', anchor: 'row', rows: 'pinned sessions' },
+  };
+  for (const [name, m] of Object.entries(menus)) {
+    m.kb = slk.rows(m.rows, () => [...m.el.querySelectorAll(m.item)], m.itemKey, { wrap: true });
+    m.el.addEventListener('click', (e) => {
+      const item = e.target.closest(m.item);
+      if (item) choose(name, item);
+    });
+    m.el.addEventListener('mouseover', (e) => {
+      const item = e.target.closest(m.item);
+      if (item && slk.pointerMoved()) m.kb.set(item);
+    });
+  }
+  // The key a row menu's item shows: the sidebar's key for the same move.
+  const itemKeys = { snooze: keys.snooze, 'wake-thread': keys.snooze, 'settle-thread': keys.settle, 'unsettle-thread': keys.settle, 'unpin-thread': keys.pin };
+
+  // menuRow is what a menu was opened for: a thread's row, or for the
+  // sessions list the sessions line.
+  const sessLine = () => [...slot.querySelectorAll('.pn-sessline')].find(visible) || null;
+  const menuRow = (m) => (m === menus.sessions ? sessLine() : rowByKey(m.key));
+  const anchorOf = (m, row) => (m.anchor instanceof Element ? m.anchor : m.anchor === 'more' ? row.querySelector('.pn-more') : row);
+
+  function openMenu(name, row, anchor) {
+    closeMenus();
+    const m = menus[name];
+    m.key = stopKey(row);
+    m.anchor = anchor;
+    m.el.hidden = false;
+    drawMenu(name);
+    m.kb.set(m.el.querySelector(m.item));
+    slk.keyline();
+  }
+
+  function closeMenu(name) {
+    const m = menus[name];
+    if (m.el.hidden) return;
+    m.el.hidden = true;
+    menuRow(m)?.querySelector('.pn-more')?.removeAttribute('aria-expanded');
+    if (name === 'sessions') sessLine()?.removeAttribute('aria-expanded');
+    m.key = '';
+    slk.keyline();
+  }
+  function closeMenus() {
+    for (const name of Object.keys(menus)) closeMenu(name);
+  }
+
+  // drawMenu draws an open menu from the rows slk drew last: the snooze
+  // menu's items (their times are slk's), or the row's own items. A menu
+  // whose row is gone, or no longer shows, closes.
+  function drawMenu(name) {
+    const m = menus[name];
+    const row = menuRow(m);
+    if (!row) return closeMenu(name);
+    if (name === 'snooze') {
+      const src = root.querySelector(':scope > .pn-snooze');
+      const fn = src?.querySelector('.fn')?.cloneNode(true);
+      m.el.replaceChildren(...[...(src?.children || [])].filter((c) => !c.matches('.fn')).map((c) => c.cloneNode(true)), make('div', 'rule'), ...(fn ? [fn] : []));
+    } else if (name === 'sessions') {
+      const src = row.parentElement.querySelector(':scope > .pn-sesslist');
+      if (!src?.querySelector('.pn-sr')) return closeMenu(name);
+      m.el.replaceChildren(...[...src.children].map((c) => c.cloneNode(true)));
+      row.setAttribute('aria-expanded', 'true');
+    } else {
+      const items = [...row.querySelectorAll('.pn-rowmenu > .pn-ri')].map((c) => c.cloneNode(true));
+      for (const it of items) {
+        const k = itemKeys[it.dataset.action];
+        if (!k) continue;
+        const r = make('span', 'r');
+        r.append(slk.keyCap(k));
+        it.append(r);
+      }
+      m.el.replaceChildren(...items);
+      row.querySelector('.pn-more')?.setAttribute('aria-expanded', 'true');
+    }
+    m.kb.mark();
+    placePinnedMenu(m.el, anchorOf(m, row));
+  }
+  function redrawMenus() {
+    for (const [name, m] of Object.entries(menus)) if (!m.el.hidden) drawMenu(name);
+  }
+
+  // placePinnedMenu places a menu opened for a row: under what opened it
+  // (the row, or its "…"), or over it when there is no room under, and
+  // 8 px inside the page's right edge. It is the one place a pinned menu
+  // is placed (slk.placeLayer takes it over once the page's base has it).
+  function placePinnedMenu(el, anchor) {
+    if (!anchor) return;
+    const a = anchor.getBoundingClientRect();
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const left = Math.max(8, Math.min(a.left, innerWidth - 8 - w));
+    let top = a.bottom + 4;
+    if (top + h > innerHeight - 8) top = Math.max(8, a.top - 4 - h);
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+  }
+  addEventListener('resize', () => redrawMenus());
+
+  // choose acts on a menu's item: snooze until it, the row menu's move
+  // (Snooze… opens the snooze menu in its place), or open the session's
+  // thread with its panel showing.
+  function choose(name, item) {
+    const m = menus[name];
+    const row = menuRow(m);
+    if (!row || !item) return;
+    if (name === 'sessions') {
+      closeMenu(name);
+      showSession(item);
+      return;
+    }
+    if (name === 'snooze') {
+      closeMenu(name);
+      act(row, 'snooze-thread', { until: item.dataset.until });
+      return;
+    }
+    const action = item.dataset.action;
+    if (action === 'snooze') return openMenu('snooze', row, m.anchor);
+    closeMenu(name);
+    act(row, action);
+  }
+
+  const layers = {};
+  const menuLabels = { snooze: 'the snooze menu', row: "the thread's menu", sessions: 'the sessions list' };
+  for (const [name, m] of Object.entries(menus)) {
+    layers[name] = slk.layer({ name: `pinned-${name}`, row: () => m.kb.el(), label: menuLabels[name], rank: slk.rank.menu, open: () => !m.el.hidden, el: () => m.el, repeats: ['j', 'k'], close: () => closeMenu(name) });
+    layers[name].mode = slk.mode({
+      active: () => !m.el.hidden,
+      hints: () => [
+        { keys: ['↑', '↓'], label: 'Move' },
+        { keys: ['↵'], label: { snooze: 'Snooze', sessions: 'Open its thread' }[name] || 'Choose', run: () => choose(name, m.kb.el()) },
+        { keys: ['Esc'], label: 'Close', run: () => closeMenu(name) },
+      ],
+    });
+  }
+  // A menu's keys, ahead of every other while it is open: ↑ ↓ (or j k)
+  // move, Enter chooses, Esc closes; in the row menu its items' keys
+  // choose them. Any other key closes it and does nothing else; Cmd and
+  // Alt keys are the browser's and the page's (Alt+W, switch.js).
+  addEventListener('keydown', (e) => {
+    const name = Object.keys(layers).find((n) => slk.top() === layers[n]);
+    if (!name || e.isComposing || e.metaKey || e.altKey || inField()) return;
+    if (e.key === 'Tab') return; // a modifier alone never comes (page.js, the gate)
+    const m = menus[name];
+    const own = {
+      ArrowDown: () => m.kb.move(1),
+      j: () => m.kb.move(1),
+      ArrowUp: () => m.kb.move(-1),
+      k: () => m.kb.move(-1),
+      Enter: () => choose(name, m.kb.el()),
+      Escape: () => closeMenu(name),
+    };
+    const byKey = name === 'row' && [...m.el.querySelectorAll(m.item)].find((i) => itemKeys[i.dataset.action] === e.key);
+    const plain = !e.ctrlKey && !e.altKey;
+    const fn = (plain && (own[e.key] || (byKey && (() => choose(name, byKey))))) || (() => closeMenu(name));
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    fn();
+    slk.keyline();
+  }, true);
+
+  // ---------- Presses ----------
+
+  // A press keeps the cursor where it is (a box keeps it).
+  for (const el of [slot, ...Object.values(menus).map((m) => m.el)]) el.addEventListener('mousedown', (e) => e.preventDefault());
+
+  slot.addEventListener('click', (e) => {
+    const n = e.target.closest('.pn-undo')?.closest('.pn-notice');
+    if (n) return undo(n);
+    const more = e.target.closest('.pn-more');
+    if (more) {
+      const row = more.closest('.pn-row');
+      enter(row.dataset.key);
+      if (menus.row.el.hidden || menus.row.key !== row.dataset.key) openMenu('row', row, 'more');
+      else closeMenu('row');
+      return;
+    }
+    const sm = e.target.closest('.pn-showmore');
+    if (sm) {
+      chunksShown = Number(sm.dataset.chunk) + 1;
+      applyOwn();
+      return;
+    }
+    const el = e.target.closest('.pn-stop');
+    if (!el) return;
+    enter(stopKey(el));
+    press(el);
+    slk.keyline();
+  });
+
+  // A click elsewhere, or the cursor going into a field, takes the
+  // keyboard out of the sidebar.
+  document.addEventListener('click', (e) => {
+    if (inSide && !slot.contains(e.target) && !e.target.closest('.pn-menu, #keyline')) leave();
+  });
+  document.addEventListener('focusin', () => {
+    if (inField()) leave();
+  });
+
+  // ---------- Keys ----------
+
+  // The sidebar's keys, ahead of the page's while the keyboard is here.
+  // The messages keep none of theirs: h and l (the columns), ?, n (New
+  // thread), Tab and the Ctrl keys go on to the page.
+  let chord = false;
+  slk.chordDrops.push(() => (chord = false));
+  document.addEventListener('keydown', (e) => {
+    if (!inSide || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || inField() || slk.top()) {
+      chord = false;
+      return;
+    }
+    if (!shown()) {
+      leave();
+      return;
+    }
+    const first = chord;
+    chord = false;
+    const k = e.key;
+    const el = kb.el();
+    const row = el?.classList.contains('pn-row') ? el : null;
+    let fn = null;
+    if (k === 'g' && !first) chord = true;
+    else if (k === 'g') fn = () => moveTo(stops()[0]);
+    else if (k === 'j' || k === 'ArrowDown') fn = () => reveal(kb.move(1));
+    else if (k === 'k' || k === 'ArrowUp') fn = () => reveal(kb.move(-1));
+    else if (k === 'G') fn = () => moveTo(stops().at(-1));
+    else if (k === 'Enter') fn = () => el && press(el);
+    else if (k === keys.settle) fn = () => row && settleKey(row);
+    else if (k === keys.snooze) fn = () => row && snoozeKey(row);
+    else if (k === keys.pin) fn = () => row && unpinKey(row);
+    else if (k === keys.session) fn = () => row && sessionKey(row);
+    else if (k === keys.prevThread) fn = () => stepThread(-1, true);
+    else if (k === keys.nextThread) fn = () => stepThread(1, true);
+    else if (k === 'Escape') fn = back;
+    else if (['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.newThread].includes(k)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    fn?.();
+    slk.keyline();
+  }, true);
+
+  // [ and ] from the thread view: the previous or next pinned thread.
+  for (const [name, key, d, label] of [['pinned-previous', keys.prevThread, -1, 'Previous pinned thread'], ['pinned-next', keys.nextThread, 1, 'Next pinned thread']]) {
+    slk.action({
+      name,
+      label,
+      hint: 'Previous, next thread',
+      key,
+      order: 97,
+      group: 'Pinned threads',
+      applies: () => frameEl.dataset.view === 'thread' && shown() && threadRows().length > 0,
+      run: () => stepThread(d, false),
+    });
+  }
+
+  // rowNow is the keyboard's row a hint drawn for el acts on when it is
+  // clicked: the same row, still here, with nothing open over it.
+  const rowNow = (el) => (inSide && !slk.top() && kb.el() === el && el.isConnected ? el : null);
+
+  // While the keyboard is in the sidebar, the key line names its keys.
+  slk.mode({
+    group: 'Pinned threads',
+    active: () => inSide && shown(),
+    all: () => [
+      { keys: ['j', 'k'], label: 'Move' },
+      { keys: ['↵'], label: 'Open, or fold a shelf' },
+      { keys: [keys.settle], label: 'Settle or un-settle' },
+      { keys: [keys.snooze], label: 'Snooze or wake' },
+      { keys: [keys.pin], label: 'Unpin' },
+      { keys: [keys.session], label: 'Open with its Claude Code session' },
+      { keys: [keys.prevThread, keys.nextThread], label: 'Previous, next thread' },
+      { keys: ['Esc'], label: 'Back to the thread' },
+    ],
+    hints: () => {
+      const el = kb.el();
+      const out = [{ keys: ['j', 'k'], label: 'Move' }];
+      if (el?.classList.contains('pn-shead')) {
+        out.push({ keys: ['↵'], label: el.getAttribute('aria-expanded') === 'true' ? 'Fold' : 'Unfold', run: () => rowNow(el) && press(el) });
+      } else if (el?.classList.contains('pn-row')) {
+        out.push({ keys: ['↵'], label: 'Open', run: () => rowNow(el) && press(el) });
+        const settle = menuAction(el, 'settle-thread') ? 'Settle' : 'Un-settle';
+        out.push({ keys: [keys.settle], label: settle, run: () => rowNow(el) && settleKey(el) });
+        out.push({ keys: [keys.snooze], label: menuAction(el, 'wake-thread') ? 'Wake' : 'Snooze', run: () => rowNow(el) && snoozeKey(el) });
+        out.push({ keys: [keys.pin], label: 'Unpin', run: () => rowNow(el) && unpinKey(el) });
+        if (hasSession(el)) out.push({ keys: [keys.session], label: 'Open with session', run: () => rowNow(el) && sessionKey(el) });
+      } else if (el?.dataset.nav === 'sessions') {
+        out.push({ keys: ['↵'], label: 'Sessions', run: () => rowNow(el) && press(el) });
+      } else if (el) {
+        out.push({ keys: ['↵'], label: 'Open', run: () => rowNow(el) && press(el) });
+      }
+      out.push({ keys: [keys.newThread], label: 'New thread' }); // P1.5: the picker (picker.js)
+      out.push({ keys: ['Esc'], label: 'Back to the thread', run: back });
+      return out;
+    },
+  });
+
+  // For the columns (columns.js: h stops here), the picker and the open
+  // thread: whether the sidebar shows, whether the keyboard is in it,
+  // and moving the keyboard in (onto a row, by its key "C/ts") or out.
+  // snooze opens the snooze menu for the row key ("C/ts") under anchor,
+  // an element outside the sidebar (the open thread's header): the menu
+  // snoozes that row's thread, whatever slk opens meanwhile.
+  const snooze = (key, anchor) => {
+    const row = rowByKey(key);
+    if (!row) return false;
+    openMenu('snooze', row, anchor);
+    return true;
+  };
+  slk.pinnedList = { shown, reachable, active: () => inSide && shown(), enter, leave, snooze };
+})();

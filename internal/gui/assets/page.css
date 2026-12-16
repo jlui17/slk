@@ -1,6 +1,7 @@
 /* The thread page's look. Colour rule: blue against amber, never red
    against green, and every colour that means something sits beside a
-   shape or a label. */
+   shape or a label. Each feature's own rules may sit in its own .css
+   file, which the page loads after this one. */
 
 /* ---------- Tokens ---------- */
 :root {
@@ -13,10 +14,7 @@
   --body-size: 17px;
   --body-lh: 27.5px;
 
-  --time-col: 68px;         /* the left column that holds only times */
-  --time-size: 12.5px;
   --measure: 560px;         /* the text column */
-  --pad: 24px;              /* page padding, left and right */
   --gap-msg: 32px;          /* between messages */
   --gap-run: 8px;           /* between lines of a run by one person */
   --gap-block: 12px;        /* between blocks inside one message */
@@ -38,14 +36,15 @@
   --blue-wash: rgba(147, 187, 240, 0.15);
   --amber: #eab562;         /* yours */
   --amber-wash: rgba(234, 160, 90, 0.16);
-}
-@media (max-width: 660px) {
-  :root { --time-col: 60px; --time-size: 12px; --pad: 16px; }
+  --sunk: #29221e;          /* the channel list, the key line, every box you type in: one step darker than the page */
+  --float: #3a312b;         /* anything that opens over the page */
+  --sel: rgba(255, 246, 234, 0.06);     /* the message the keyboard is on */
+  --hover: rgba(255, 246, 234, 0.035);  /* the message the mouse is on */
 }
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--ground); }
+html, body { height: 100%; margin: 0; background: var(--ground); }
 body {
   color: var(--ink);
   font: 400 var(--body-size)/var(--body-lh) var(--body-face);
@@ -53,23 +52,57 @@ body {
   font-kerning: normal;
   text-rendering: optimizeLegibility;
 }
-.page {
-  max-width: calc(var(--time-col) + var(--measure) + 2 * var(--pad));
-  margin: 0 auto;
-  padding: 0 var(--pad) 48px;
-}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .empty { margin: 40px 0; text-align: center; color: var(--ink-muted); font: 400 15px/22px var(--label-face); }
 
-/* ---------- Page header ---------- */
-.top {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
-  padding: 20px 0 14px;
-  border-bottom: 1px solid var(--line);
+/* ---------- The frame ----------
+   The channel list at the left, one or two columns, and the key line
+   under the columns. The list's slot and the second column take no
+   space while no part fills them. Width rules (the frame's classes come
+   from page.js): .narrow under 1000px, .wide from 1280px. */
+.frame {
+  height: 100%; overflow: hidden;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
+}
+.side {
+  grid-column: 1; grid-row: 1 / 3; width: 232px; min-height: 0;
+  display: flex; flex-direction: column;
+  background: var(--sunk); border-right: 1px solid var(--line);
   font-family: var(--label-face);
 }
-.top .where { font-size: 14px; color: var(--ink-muted); }
-.top .chan { font-size: 17px; font-weight: 600; color: var(--ink-name); letter-spacing: -0.01em; margin-left: 2px; }
-.top .count { font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
+.frame.narrow .side { width: 200px; }
+.side:empty, .frame.list-hidden .side { display: none; }
+.cols { grid-column: 2; grid-row: 1; display: flex; min-width: 0; min-height: 0; }
+.col { flex: 1 1 0; min-width: 0; min-height: 0; position: relative; container-type: inline-size; }
+.col:empty, .frame:not(.wide) #col-side { display: none; }
+.col + .col { border-left: 1px solid var(--line); }
+
+/* Inside a column the type follows the column's own width. The content
+   (header, messages, box) is at most the time column, the text column
+   and the padding wide, centred in the column. */
+.colbody {
+  --time-col: 68px;         /* the left column that holds only times */
+  --time-size: 12.5px;
+  --pad: 24px;              /* padding, left and right */
+  --content: calc(var(--time-col) + var(--measure) + 2 * var(--pad));
+  height: 100%; display: flex; flex-direction: column; min-height: 0;
+}
+@container (max-width: 660px) { .colbody { --time-col: 60px; --time-size: 12px; --pad: 16px; } }
+@container (max-width: 420px) { .colbody { --time-col: 54px; --pad: 12px; } }
+
+/* ---------- Column header: one line, 61px with its rule ---------- */
+.head { flex: none; border-bottom: 1px solid var(--line); font-family: var(--label-face); }
+.head-in { max-width: var(--content); margin: 0 auto; padding: 17px var(--pad) 13px; display: flex; align-items: baseline; gap: 12px; min-height: 60px; }
+/* A thread's header: the channel's name gives way first, the title only
+   when the line is too short for it alone. */
+.head .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: var(--ink-muted); white-space: nowrap; }
+.head .chan { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 17px; font-weight: 600; color: var(--ink-name); letter-spacing: -0.01em; white-space: nowrap; }
+.head .where + .chan { flex-shrink: 0; max-width: 100%; }
+.head .count { margin-left: auto; font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
+
+.stream { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; } /* page.js, keepPlace: the one keeper */
+.stream-in { max-width: var(--content); margin: 0 auto; padding: 0 var(--pad) 28px; }
 
 /* ---------- Date divider ---------- */
 .day {
@@ -78,10 +111,11 @@ body {
   font: 500 13px/18px var(--label-face); color: var(--ink);
 }
 .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.top + .day { margin-top: 24px; }
+.msgs > .day:first-child { margin-top: 24px; }
 
 /* ---------- Message ---------- */
 .msg {
+  position: relative; isolation: isolate;
   display: grid;
   grid-template-columns: var(--time-col) minmax(0, 1fr);
   align-items: first baseline;
@@ -100,6 +134,7 @@ body {
 .who { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin-bottom: 2px; font-family: var(--label-face); line-height: 22px; }
 .name { font-size: 15px; font-weight: 600; color: var(--ink-name); }
 .tag { font-size: 10.5px; font-weight: 500; letter-spacing: 0.07em; color: var(--ink-muted); }
+.tag.mine { color: var(--amber); font-weight: 600; }
 
 .body { overflow-wrap: break-word; }
 .body > * { margin: 0; }
@@ -132,6 +167,8 @@ code {
   color: var(--blue); background: var(--blue-wash);
   border-radius: 4px; padding: 1px 5px; white-space: nowrap;
 }
+/* A channel's name can be longer than the column: it breaks there. */
+.mention[data-channel] { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; }
 .edited { font: 400 12.5px/1 var(--label-face); color: var(--ink-muted); margin-left: 4px; }
 img.emoji { width: 1.25em; height: 1.25em; vertical-align: -0.25em; }
 
@@ -193,6 +230,9 @@ img.inline { width: 16px; height: 16px; vertical-align: -3px; border-radius: 3px
   background: var(--raised); border-radius: 10px;
   font-family: var(--label-face);
 }
+/* Chips of one message side by side keep the gap other chips have; the
+   last one has none, so a chip never reaches past its message. */
+.file:has(+ .file) { margin-right: 8px; max-width: calc(100% - 8px); }
 .file svg { flex: none; color: var(--ink-muted); }
 .file .fname { display: block; font-size: 14px; font-weight: 600; line-height: 19px; color: var(--ink-name); overflow-wrap: anywhere; }
 .file .fname a { color: inherit; text-decoration: none; }
@@ -214,14 +254,36 @@ img.inline { width: 16px; height: 16px; vertical-align: -3px; border-radius: 3px
   border-left: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
 }
 
-/* ---------- Buttons: drawn, not pressable ---------- */
-.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.btn {
-  padding: 6px 13px;
+/* ---------- Buttons ----------
+   A button that does something has the design's edge, and the one that
+   does the main thing is amber: on a message (press.js), in a notice, and
+   under an edit. A message's button slk cannot press is a plain label:
+   grey words, no edge, no pointer. */
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+span.btn { font: 500 13px/28px var(--label-face); color: var(--ink-muted); cursor: default; }
+button.btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px;
   border: 1px solid var(--line-strong); border-radius: 6px;
-  font: 500 13.5px/18px var(--label-face); color: var(--ink);
-  cursor: default;
+  font: 500 13px/1 var(--label-face); color: var(--ink-name); white-space: nowrap;
 }
+button.btn:hover { border-color: var(--ink-muted); }
+button.btn.main { border-color: var(--amber); color: var(--amber); }
+button.btn kbd { color: inherit; border-color: currentColor; } /* full strength: on the amber button 0.8 read at 4.27:1 */
+/* Where the keyboard is, in the neutral bright the page uses for it. */
+button.btn:focus-visible { outline: 2px solid var(--ink-name); outline-offset: 2px; }
+
+/* ---------- Notice: a question or a warning under a message ----------
+   The design's: amber wash and edge, a triangle, the first words bold,
+   its buttons at the end. */
+.notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 12px; scroll-margin: 16px 0 40px;
+  border: 1px solid color-mix(in srgb, var(--amber) 60%, transparent); border-radius: 10px; background: var(--amber-wash);
+  font: 400 13.5px/20px var(--label-face); color: var(--ink);
+}
+.notice > svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--amber); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.notice .txt { flex: 1 1 220px; }
+.notice b { font-weight: 600; color: var(--ink-name); }
+.notice .do { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Context line ---------- */
 .context {
@@ -255,3 +317,197 @@ th, td { padding: 4px 10px; border: 1px solid var(--line); text-align: left; ver
 th { font-weight: 600; color: var(--ink-name); }
 td p, th p { margin: 0; }
 .input { padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink-muted); }
+
+/* ---------- A reply still being sent: "Sending" where its time will be ---------- */
+.time.sending { color: var(--ink-muted); }
+.msg.pending .body { color: var(--ink-muted); }
+
+/* ---------- The reply box: outside #thread, on the text column ---------- */
+kbd {
+  font: 400 11px/1 var(--code-face); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: 4px; padding: 2px 5px; white-space: nowrap;
+}
+kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap */
+.dock { flex: none; position: relative; z-index: 4; background: var(--ground); }
+/* Messages fade out above the box instead of being cut. */
+.dock::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 20px;
+  background: linear-gradient(to bottom, transparent, var(--ground)); pointer-events: none;
+}
+/* A note scrolled into view (note, page.js) stops above that fade. */
+.note { scroll-margin-bottom: 20px; }
+.dock-in {
+  max-width: var(--content);
+  margin: 0 auto;
+  padding: 4px var(--pad) 12px calc(var(--pad) + var(--time-col));
+}
+@container (max-width: 420px) { .dock-in { padding-left: var(--pad); } }
+/* Resting: one line, a placeholder and the i key cap. Writing (focused
+   or holding text): the edge lightens and a second row holds the
+   checkbox and Send. Off: slk takes no message here, and says why. */
+.box {
+  display: flex; align-items: center; gap: 10px; min-height: 46px;
+  padding: 8px 10px 8px 14px;
+  background: var(--sunk); border: 1px solid var(--line-strong); border-radius: 10px; cursor: text;
+}
+.box.on { display: block; padding: 10px 10px 8px 14px; border-color: var(--ink-muted); }
+.box.off { border-color: var(--line); cursor: default; }
+.box textarea {
+  flex: 1; min-width: 0; display: block; width: 100%;
+  margin: 0; padding: 0; border: 0; outline: 0; background: none; resize: none;
+  font: 400 var(--body-size)/var(--body-lh) var(--body-face); color: var(--ink); caret-color: var(--amber);
+  max-height: 220px; overflow-y: auto;
+}
+.box textarea::placeholder { color: var(--ink-muted); opacity: 1; }
+.box.on > .rest, .box.off > .rest { display: none; }
+/* Resting with a draft: the draft's first line in --ink-quote and an
+   amber DRAFT tag beside the i key cap. Only the box with the keyboard
+   looks like writing. */
+.box .drafttag { display: none; }
+.box.draft .drafttag { display: inline; flex: none; }
+.box.draft textarea { height: var(--body-lh); overflow: hidden; color: var(--ink-quote); }
+.box .tools { display: none; }
+.box.on .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 28px; margin-top: 6px; font-family: var(--label-face); }
+.also {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 28px;
+  font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); white-space: nowrap; cursor: pointer;
+}
+.also input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.also .chk {
+  width: 14px; height: 14px; border: 1px solid var(--line-strong); border-radius: 3px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.also .chk svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; display: none; }
+.also:has(input:checked) { color: var(--ink-name); }
+.also input:checked + .chk { border-color: var(--amber); background: var(--amber); color: #2f2824; }
+.also input:checked + .chk svg { display: block; }
+.also input:focus-visible + .chk { outline: 2px solid var(--blue); outline-offset: 2px; }
+.send {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 9px;
+  background: none; border: 1px solid var(--line-strong); border-radius: 6px;
+  font: 500 13px/1 var(--label-face); color: var(--ink-muted); cursor: pointer;
+}
+.send.ready { border-color: var(--amber); color: var(--amber); }
+.send kbd { color: inherit; border-color: currentColor; }
+/* Under the box or a message: why the last action went nowhere, amber
+   with a mark and words; or why the box is off, plain with its own
+   mark. */
+.note { margin: 8px 0 0; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
+.note:empty { display: none; }
+.note[data-kind="failed"], .note[data-kind="refused"] { color: var(--amber); }
+.note::before {
+  display: inline-block; width: 15px; height: 15px; margin-right: 7px;
+  border: 1.5px solid currentColor; border-radius: 50%;
+  font: 700 10px/12px var(--label-face); text-align: center; vertical-align: -2px;
+}
+.note[data-kind="failed"]::before, .note[data-kind="refused"]::before { content: "!"; }
+.note[data-kind="blocked"]::before { content: "\2013"; }
+
+/* ---------- The selected message and its buttons ----------
+   The keyboard's message has the selection's fill, 7px past the message
+   at top and bottom and running to 6px from the column's edges, and a
+   3px bar at its left while the keyboard is on the messages (.act). The
+   mouse's message has a fainter fill. The buttons sit on the top right
+   corner, half above the row, on one message at a time; select.js
+   picks which and puts them there. */
+.msg::before { content: ""; position: absolute; z-index: -1; inset: -7px calc(6px - var(--pad)); border-radius: 8px; pointer-events: none; }
+.msg:hover::before { background: var(--hover); }
+.msg.sel::before { background: var(--sel); }
+.msg.sel.act::after { content: ""; position: absolute; left: calc(6px - var(--pad)); top: -7px; bottom: -7px; width: 3px; border-radius: 2px; background: var(--ink-name); }
+.msg.sel { z-index: 3; }
+.msg:hover { z-index: 2; }
+.acts {
+  position: absolute; right: 0; top: -17px; z-index: 2; display: flex;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 8px; padding: 2px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.msg[data-bar="bottom"] > .acts { top: auto; bottom: -17px; }
+.msg[data-bar="under"] > .acts { top: calc(100% + 2px); }
+.msg.sel:not(.act):not(:hover) > .acts { display: none; }
+.acts button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; border-radius: 6px; color: var(--ink); }
+.acts button:hover { background: rgba(255, 246, 234, 0.1); color: var(--ink-bold); }
+/* Under a message: why an action on it did nothing. */
+.msg .main > .note { margin-top: var(--gap-block); }
+.head-note { flex: none; max-width: var(--content); width: 100%; margin: 8px auto 0; padding: 0 var(--pad); box-sizing: border-box; }
+
+/* The keyboard's row of a menu or a list: its small print would fall to
+   3.98:1 on a selected row over the page (--sel on --float), so there it
+   is a step lighter. */
+.at { --ink-muted: var(--ink-quote); }
+
+/* ---------- Key line: the keys that work now ---------- */
+/* It draws above every shade and panel (the highest is the form's, 40),
+   so the keys of whatever is open stay readable. */
+.keyline {
+  position: relative; z-index: 50;
+  grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 16px; height: 32px; padding: 0 16px; min-width: 0;
+  border-top: 1px solid var(--line); background: var(--sunk);
+  font: 400 12.5px/1 var(--label-face); color: var(--ink-muted); white-space: nowrap; overflow: hidden;
+}
+.keyline .hints { flex: 1 1 0; min-width: 0; display: flex; gap: 16px; overflow: hidden; }
+.keyline .hints > *, .keyline .right { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.keyline .hints kbd + kbd { margin-left: -2px; }
+.keyline button:hover { color: var(--ink-name); }
+.keyline .right:empty { display: none; }
+/* While the keys are held (page.js, the hold) the key line shows Esc Go
+   on only; the banner (.hold-banner, below) says the rest. */
+.keyline .hints > .held-go { color: var(--ink-name); }
+
+/* ---------- The hold's banner (page.js, render) ----------
+   Over the bottom of the column his keys are in (the first reading
+   column for a layer or the list), the whole width of that column so
+   nothing of its box shows beside it (page.js, placeBanner sets
+   --held-left, --held-width and --held-bottom), drawn over it so nothing
+   moves under the pointer, above every layer, and shown whole: it wraps
+   and nothing is cut. Amber marks the hold (the left edge, the pause shape
+   and the words "Keys held"); blue marks where the keys are, as a shape
+   beside the name. Only names are bold; quoted words are the message's
+   own, never bold. */
+.hold-banner {
+  position: fixed; z-index: 60; box-sizing: border-box;
+  left: var(--held-left, 0); width: var(--held-width, 100%); bottom: var(--held-bottom, 0);
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong); border-left: 4px solid var(--amber-dot, var(--amber)); border-radius: 8px;
+  background: var(--float); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  font: 400 13px/19px var(--label-face); color: var(--ink);
+  white-space: normal; overflow-wrap: anywhere; outline: none;
+}
+.hold-banner[hidden] { display: none; }
+.hold-banner p { margin: 0; }
+.hold-banner .held-cause { color: var(--ink-muted); }
+.hold-banner .held-mark { display: inline-flex; align-items: center; gap: 5px; vertical-align: top; font-weight: 600; color: var(--amber); }
+.hold-banner .held-mark svg { width: 14px; height: 14px; margin-top: 2px; fill: none; stroke: var(--amber); stroke-width: 2.2; stroke-linecap: round; }
+.hold-banner .held-head { margin-top: 6px; color: var(--ink); }
+.hold-banner .held-name { position: relative; margin-top: 2px; padding-left: 14px; color: var(--ink); }
+/* The name's wrapped lines start under the name, not under the mark. */
+.hold-banner .held-here::before {
+  content: ''; position: absolute; left: 1px; top: 5px;
+  border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent var(--blue);
+}
+.hold-banner b { font-weight: 650; color: var(--ink-name); }
+.hold-banner q { color: var(--ink-muted); }
+.hold-banner .held-focus { margin-top: 2px; padding-left: 14px; }
+.hold-banner .held-others { margin-top: 6px; color: var(--ink-muted); }
+/* While the keys wait for slk to answer the reader's own request, and he
+   pressed something meanwhile (page.js, chosen), the line says
+   "Opening…" quietly, in the muted ink, once the wait is long enough to
+   notice. */
+.keyline .hints > .opening { animation: searching-shows 0s 150ms both; }
+
+/* ---------- A field whose results are on their way (slk.results) ----------
+   It says so once the wait is long enough to notice. */
+label:has(> input[aria-busy="true"])::after, .complete[aria-busy="true"] > .lab::after {
+  content: 'Searching…'; flex: none; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted);
+  animation: searching-shows 0s 150ms both;
+}
+.complete[aria-busy="true"] > .lab::after { content: ' · Searching…'; }
+@keyframes searching-shows { from { visibility: hidden; } }
+/* whenShown's marker (page.js): painted, so element timing reports the
+   frame it is in (transparent or opacity 0 is not painted, and gets no
+   entry), and seen by no one: one dot of 1px type at 1% ink in the
+   corner, out of the flow, under no pointer. */
+.shown-mark {
+  position: fixed; left: 0; top: 0; z-index: 2147483647;
+  font: 1px/1px sans-serif; color: rgba(0, 0, 0, 0.01);
+  pointer-events: none; user-select: none;
+}

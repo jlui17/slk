@@ -1,0 +1,15 @@
+/* Moving between conversations (moves.js): the line under a column's
+   header is the head-note's look. In Jump, a pasted link's one row takes
+   the place of the rows, drawn as a Jump row (jump.css) with the
+   keyboard on it; its own class keeps it out of Jump's rows. */
+.jump-link { display: none; flex: 1; padding: 4px 0 8px; }
+.jump-panel.has-link .jump-link { display: block; }
+.jump-panel.has-link .jump-rows { display: none; }
+.jump-open {
+  position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 16px; text-align: left;
+  font: 500 15px/20px var(--label-face); color: var(--ink-name); background: var(--sel);
+}
+.jump-open::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ink-name); }
+.jump-open .g { flex: none; width: 16px; display: inline-flex; justify-content: center; color: var(--ink); }
+.jump-open .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump-open .why { margin-left: auto; flex: none; font-weight: 400; font-size: 13px; color: var(--ink-muted); }

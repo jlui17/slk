@@ -1,0 +1,16 @@
+{
+  "name": "Paper Light",
+  "appearance": "light",
+  "canvas": "#faf8f2",
+  "accent": "#1f4fbf",
+  "colors": {
+    "text": "rgb(34, 32, 28)",
+    "textMuted": "hsl(40 6% 40%)",
+    "border": "#e2ddd0",
+    "surface": "#ffffff",
+    "warning": "oklch(75% 0.15 70)",
+    "warningForeground": "#8a4b00",
+    "warningSurface": "#fbefd6",
+    "sidebar": "red"
+  }
+}

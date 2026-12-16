@@ -1,0 +1,56 @@
+/* Pins and bookmarks (pins.js): the page's own view in the conversation
+   column, as search is. Its header names it and the conversation, with a
+   small filter field at its right; the pins come first, then the
+   bookmarks, each list under a small heading with its count. A row reads
+   as a view's row does: a grey line saying when or where, then the name
+   or title, then the text. */
+.pins-head { align-items: center; gap: 12px; }
+.pins-head .topic { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pins-filter { flex: 0 1 200px; height: 32px; margin-left: auto; }
+.pins-in { padding-bottom: 8px; }
+.pins-note:empty { display: none; }
+.pins-note { margin: 14px 0 0; }
+
+.plist { margin-top: 18px; }
+.plist + .plist { margin-top: 30px; }
+.phead {
+  margin: 0 0 4px; font: 600 12px/18px var(--label-face); letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.phead .pcount { margin-left: 4px; font-weight: 400; }
+.pempty { margin: 8px 0 0; font: 400 14px/22px var(--label-face); color: var(--ink-muted); }
+.pempty:empty { display: none; }
+.plist > .note { margin: 8px 0 0; }
+
+.prow {
+  position: relative; isolation: isolate; cursor: pointer;
+  padding: 14px 0 16px; border-bottom: 1px solid var(--line);
+}
+.prow:last-child { border-bottom: 0; }
+.prow[hidden] { display: none; }
+.prow::before { content: ""; position: absolute; z-index: -1; inset: 4px calc(6px - var(--pad)); border-radius: 8px; }
+.prow:hover::before { background: var(--hover); }
+.prow.at::before { background: var(--sel); }
+.prow.at::after {
+  content: ""; position: absolute; left: calc(6px - var(--pad)); top: 4px; bottom: 4px; width: 3px; border-radius: 2px;
+  background: var(--ink-name);
+}
+.prow .where {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  font: 400 12.5px/18px var(--label-face); color: var(--ink-muted);
+}
+.prow .where .conv { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .where .when { margin-left: auto; flex: none; white-space: nowrap; }
+.prow .where .tag {
+  flex: none; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px;
+  font-size: 11.5px; line-height: 16px; color: var(--ink-muted);
+}
+.prow .who {
+  margin-top: 4px; font: 600 15px/22px var(--label-face); color: var(--ink-name);
+  overflow-wrap: anywhere;
+}
+.prow .body {
+  margin-top: 2px; max-width: var(--measure); color: var(--ink); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+.prow .body p { margin: 0; }

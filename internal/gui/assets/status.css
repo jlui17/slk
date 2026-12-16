@@ -1,0 +1,7 @@
+/* A person's status after their name (status.go): the huddle's
+   headphones or their status emoji, its words as its label. In the list
+   it sits right after the name, as in slk's sidebar. */
+.pstatus { font-size: 0.9em; line-height: 1; cursor: default; }
+.who .pstatus { margin-left: -2px; }
+.lrow .nm:has(+ .pstatus) { flex: 0 1 auto; }
+.lrow .pstatus { flex: none; margin: 0 auto 0 6px; }

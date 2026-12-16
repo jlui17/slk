@@ -1,0 +1,36 @@
+/* Search (search.js): the page's own view in the conversation column
+   (views.js). Its header is the search field with the result count at
+   its right; each result is a message drawn as the page draws one, under
+   a grey line that says where and when it was, with the words that
+   matched in the amber wash and a thin amber underline. A 1px rule parts
+   the results. */
+.search-head { align-items: center; padding-top: 10px; padding-bottom: 9px; }
+.searchbar {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px;
+  background: var(--sunk); border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink-muted);
+}
+.searchbar:focus-within { border-color: var(--ink-muted); }
+.searchbar input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: none;
+  font: 400 15px/20px var(--label-face); color: var(--ink-name); caret-color: var(--amber);
+}
+.searchbar input::placeholder { color: var(--ink-muted); opacity: 1; }
+.search-head .count { margin-left: 0; }
+.search-note { margin: 16px 0 0 var(--time-col); }
+.hit { position: relative; isolation: isolate; padding: 18px 0 20px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.hit::before { content: ""; position: absolute; z-index: -1; inset: 6px calc(6px - var(--pad)); border-radius: 8px; }
+.hit:hover::before { background: var(--hover); }
+.hit.at::before { background: var(--sel); }
+.hit.at::after { content: ""; position: absolute; left: calc(6px - var(--pad)); top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--ink-name); }
+.hit .where { margin-bottom: 8px; padding-left: var(--time-col); font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.hit .where b { font-weight: 600; color: var(--ink-name); }
+.hit .msg { margin-top: 0; }
+.hit .msg::before { display: none; }
+.hit .body p { white-space: pre-wrap; }
+.hit > .note { margin: var(--gap-block) 0 0 var(--time-col); }
+.hit mark {
+  background: var(--amber-wash); color: var(--ink-name); border-radius: 3px; padding: 1px 2px;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--amber) 55%, transparent);
+}
+.search-hint { margin: 24px 0 0; font: 400 13.5px/22px var(--label-face); color: var(--ink-muted); }
+.search-hint code { font-size: 12.5px; }

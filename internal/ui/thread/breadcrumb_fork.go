@@ -68,3 +68,7 @@ func renderThreadHeader(width int, channelName, channelType string) (string, int
 	return left + bg.Render(strings.Repeat(" ", gap)) +
 		bg.Foreground(styles.TextMuted).Render(breadcrumbHint), channelCols
 }
+
+// ChannelType is the type of the channel the header breadcrumb names, as
+// SetBreadcrumb was given it.
+func (m *Model) ChannelType() string { return m.crumbType }

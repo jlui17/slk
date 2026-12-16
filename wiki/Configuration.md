@@ -280,10 +280,22 @@ tab_name_hints = []   # e.g. ["task ids look like colony-123 or #1170"]
 # `slk herdr reboot` runs the same command in every pane with a saved state.
 open_command = "slk"   # default
 
-# The w keybinding opens the open thread as slk's own web page in a new
-# herdr pane beside slk. Its shell runs `<browser_command> '<page url>'`, a
-# host shell as for open_command.
+# The W keybinding opens the conversation and thread slk shows as its own
+# web page in a new herdr pane beside slk (w opens the same page in your
+# own browser and uses no browser_command). Its shell runs
+# `<browser_command> '<page url>'`, a host shell as for open_command.
 browser_command = "terminal-browser open"   # default
+
+# The page's Follow action on a pinned thread (s) starts a Claude Code
+# session in a panel beside the thread: slk's claude host on your machine
+# runs <command>'s words in <folder>, with no shell and in auto mode, and
+# sends <first_message> as the first prompt, with {link} replaced by
+# Slack's link to the thread. No key has a default: with any unset, the
+# button only says to set them.
+[claude_code]
+folder = ""   # an absolute path on the host, e.g. "/Users/you/src/repo"
+command = ""   # e.g. "claude"
+first_message = ""   # must hold {link}, e.g. "/follow-slack-thread {link}"
 
 # Relaunching slk reopens the workspace, channel, and thread that were open
 # when it last ran (state is saved as you navigate, so a hard kill loses

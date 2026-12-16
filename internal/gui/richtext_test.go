@@ -31,7 +31,7 @@ func TestRichTextWalk(t *testing.T) {
 				&slack.RichTextSectionEmojiElement{Name: "thumbsup", Unicode: "1f44d"},
 				&slack.RichTextSectionTextElement{Text: "\n"},
 			}}},
-			`<p>Fix <strong>this</strong> in <code>totals.ts</code>, <span class="mention">@Nadia Brandt</span> <a href="https://x.io" target="_blank" rel="noopener noreferrer">spec</a> 👍</p>`,
+			`<p>Fix <strong>this</strong> in <code>totals.ts</code>, <button type="button" class="mention" data-user="U1">@Nadia Brandt</button> <a href="https://x.io" target="_blank" rel="noopener noreferrer">spec</a> 👍</p>`,
 		},
 		{
 			"ordered list from an offset",
@@ -46,7 +46,7 @@ func TestRichTextWalk(t *testing.T) {
 			[]slack.RichTextElement{&slack.RichTextList{Style: slack.RTEListBullet, Indent: 1, Elements: []slack.RichTextElement{
 				&slack.RichTextSection{Elements: []slack.RichTextSectionElement{&slack.RichTextSectionChannelElement{ChannelID: "C1"}}},
 			}}},
-			`<ul class="indent1"><li><p><span class="mention">#checkout-web</span></p></li></ul>`,
+			`<ul class="indent1"><li><p><button type="button" class="mention" data-channel="C1" data-name="checkout-web">#checkout-web</button></p></li></ul>`,
 		},
 		{
 			"quote",

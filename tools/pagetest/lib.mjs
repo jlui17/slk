@@ -1,0 +1,1027 @@
+// What every check of the thread page shares: the page's real assets
+// served as internal/gui serves them, from a stub that plays slk and
+// records every action POST instead of acting on it, and headless Chrome
+// driven over the DevTools protocol with real key and mouse events.
+// Nothing here can reach Slack. Every person and message is invented.
+//
+// A check file calls stub() and browser(), drives the page, calls
+// check() for each expectation, and ends with done(), which exits
+// non-zero on any failure. Chrome and its profile go however the check
+// ends: done, a thrown step, a signal, or the deadline.
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+export const here = path.dirname(new URL(import.meta.url).pathname);
+export const assets = process.env.PAGE_TEST_ASSETS || path.resolve(here, '../../internal/gui/assets');
+export const shots = process.env.PAGE_TEST_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-shots-'));
+fs.mkdirSync(shots, { recursive: true });
+export const fixture = (...p) => path.join(here, 'fixture', ...p);
+// BLANK is a key of his that acts on nothing: F24 with Cmd, which every
+// layer lets by (a key with Cmd is the browser's) and no listener of the
+// page acts on. A modifier alone is no act at all (page.js, the gate).
+export const BLANK = { key: 'F24', code: 'F24', windowsVirtualKeyCode: 135, modifiers: 4 };
+const pinnedDay = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
+
+const TOKEN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// A check that runs past this has hung. The longest take about 90 s on
+// their own (layers-held.mjs, layers-mods.mjs).
+const DEADLINE_MS = 480_000;
+
+export function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&#34;').replace(/'/g, '&#39;');
+
+// unreadable is an expression for the page: the text shown inside the
+// elements root (a selector) matches that is under 4.5:1 against the
+// ground behind it, or drawn under something else, as [{ text, ratio }]
+// or [{ text, under }]. Colours come from the computed styles, with each
+// translucent ground and opacity laid over what is behind it.
+export const unreadable = (root) => `(() => {
+  const parse = (c) => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (m) { const p = m[1].split(',').map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; } const n = c.match(/color\\(srgb ([^)]+)\\)/); if (!n) return [0, 0, 0, 0]; const p = n[1].replace('/', ' ').split(/\\s+/).filter(Boolean).map(Number); return [p[0] * 255, p[1] * 255, p[2] * 255, p.length > 3 ? p[3] : 1]; };
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ground = (el) => { const cs = []; for (let a = el; a; a = a.parentElement) { const c = parse(getComputedStyle(a).backgroundColor); if (c[3] > 0) { cs.push(c); if (c[3] >= 1) break; } } let out = [0, 0, 0]; for (const c of cs.reverse()) out = out.map((v, i) => v * (1 - c[3]) + c[i] * c[3]); return out; };
+  const out = [];
+  for (const top of document.querySelectorAll(${JSON.stringify(root)})) {
+    if (!top.getClientRects().length) continue;
+    const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const text = n.data.trim().slice(0, 40);
+      const el = n.parentElement;
+      if (!text || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const r = range.getClientRects()[0];
+      if (!r) continue;
+      const [x, y] = [r.left + Math.min(4, r.width / 2), r.top + r.height / 2];
+      // Text a scrolled box or the window clips is not shown.
+      let shown = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
+      for (let a = el.parentElement; a && shown; a = a.parentElement) {
+        if (getComputedStyle(a).overflow === 'visible') continue;
+        const b = a.getBoundingClientRect();
+        shown = x >= b.left && x < b.right && y >= b.top && y < b.bottom;
+      }
+      if (!shown) continue;
+      const at = document.elementFromPoint(x, y);
+      if (at && !el.contains(at) && !at.contains(el)) { out.push({ text, under: (at.className || at.tagName) + '' }); continue; }
+      const bg = ground(el);
+      let fg = parse(getComputedStyle(el).color);
+      let op = fg[3];
+      for (let a = el; a; a = a.parentElement) op *= Number(getComputedStyle(a).opacity);
+      fg = fg.slice(0, 3).map((v, i) => v * op + bg[i] * (1 - op));
+      const [a, b] = [lum(fg), lum(bg)];
+      const ratio = Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
+      if (ratio < 4.5) out.push({ text, ratio });
+    }
+  }
+  return out;
+})()`;
+
+// ---------- the page's assets, listed as the Go server lists them ----------
+const listed = (ext, first) => fs.readdirSync(assets).filter((f) => f.endsWith(ext)).sort((a, b) => (a === first ? -1 : b === first ? 1 : a < b ? -1 : 1));
+const styles = listed('.css', 'page.css');
+const scripts = listed('.js', 'page.js');
+// The action table as Go has it (internal/gui): every type the page may
+// post (actionArgs), and those it may post with no act of the reader's
+// (postedAlone), which the template hands the page.
+const goDir = path.join(assets, '..');
+const goSrc = fs.readdirSync(goDir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).map((f) => fs.readFileSync(path.join(goDir, f), 'utf8')).join('\n');
+export const actionConst = Object.fromEntries([...goSrc.matchAll(/\b(Action\w+)\s*=\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]));
+const goTable = (name) => [...(goSrc.match(new RegExp(`var ${name} = map\\[string\\][^{]*\\{([\\s\\S]*?)\\n\\}`))?.[1] || '').matchAll(/^\s*(Action\w+):/gm)].map((m) => actionConst[m[1]]);
+export const actionTypes = goTable('actionArgs');
+export const postedAlone = goTable('postedAlone');
+// The types slk marks as moving the keys (pageActions' moves, in
+// internal/ui), which the template hands the page (meta "moves").
+const uiDir = path.join(goDir, '..', 'ui');
+export const actionsFile = path.join(uiDir, 'threadpage_actions_fork.go');
+const pageActions = fs.readFileSync(actionsFile, 'utf8').match(/var pageActions = map\[string\]pageAction\{([\s\S]*?)\n\}/)?.[1] || '';
+export const movers = [...pageActions.matchAll(/^\s*gui\.(Action\w+):\s*\{[^\n]*\bmoves: true\b/gm)].map((m) => actionConst[m[1]]);
+// The types slk does not mark as moving (every other row of pageActions).
+export const nonMovers = [...pageActions.matchAll(/^\s*gui\.(Action\w+):\s*\{/gm)].map((m) => actionConst[m[1]]).filter((t) => !movers.includes(t));
+const rowsWith = (re) => [...pageActions.matchAll(/^\s*gui\.(Action\w+):\s*\{([^\n]*)$/gm)].filter((m) => re.test(m[2])).map((m) => actionConst[m[1]]);
+// actionRows is every row of pageActions: its type and the rest of its
+// line (its targets, and whether it moves, reads or is quiet).
+export const actionRows = [...pageActions.matchAll(/^\s*gui\.(Action\w+):\s*\{([^\n]*)$/gm)].map((m) => ({ type: actionConst[m[1]], row: m[2] }));
+// rowsWithSome is rowsWith for a field slk's table always has rows of:
+// a table that gives none is not one this stub can stand in for.
+const rowsWithSome = (re) => {
+  const types = rowsWith(re);
+  if (!types.length) throw new Error(`${actionsFile}: no row of pageActions matches ${re}`);
+  return types;
+};
+// The quiet types (a draft write, a box's lists, the page's own reads):
+// slk keeps no outcome and no id of one.
+export const quietTypes = rowsWithSome(/\bquiet: true\b/);
+// The types slk takes whatever place counter they name (its anyCounter
+// rows), and look, a report that is no action.
+export const anyCounterTypes = rowsWithSome(/\banyCounter:/);
+export const staleExempt = [...anyCounterTypes, 'look'];
+// slashText is the page's test for a slash command (page.js), read from
+// the page so the stub and the page cannot differ: a send or a reply
+// whose text it takes moves slk as a mover does.
+export const slashText = eval(fs.readFileSync(path.join(assets, 'page.js'), 'utf8').match(/^const slashText = (\/.*\/);$/m)[1]);
+export const moves = (b) => movers.includes(b.type) || ((b.type === 'send' || b.type === 'reply') && slashText.test(b.text || ''));
+const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
+  .replace(/\{\{range \.PostedAlone\}\}.*?\{\{end\}\}/s, [...postedAlone].sort().map((t) => `${t} `).join(''))
+  .replace(/\{\{range \.Moves\}\}.*?\{\{end\}\}/s, [...movers].sort().map((t) => `${t} `).join(''))
+  .replace(/\{\{range \.Styles\}\}.*?\{\{end\}\}/s, styles.map((s) => `<link rel="stylesheet" href="${s}">\n`).join(''))
+  .replace(/\{\{range \.Scripts\}\}.*?\{\{end\}\}/s, scripts.map((s) => `<script src="${s}" defer></script>\n`).join(''));
+
+// ---------- the stub slk ----------
+
+// stub serves the page as slk's server does (the wire, fix8's wire.md).
+// part(name) is a part's HTML, undefined for a part the stub does not
+// serve. action(body, res, req) answers an action POST, whose body it
+// gets parsed; by default 202. A page's report of who is looking
+// (look.js) goes to looks instead. other(name, req, res) may serve any
+// other path and returns true when it did.
+//
+// push(...names) is one commit of slk's: the named parts as part(name)
+// renders them now, with an author (by): the request whose outcome the
+// commit changes, as slk settles a request in the commit of the update
+// that handled it, else '' (Slack, a timer, slk on its own). A last
+// argument { by, age, keyAt, place, process } names it instead: a
+// request's id, 'terminal' (with age, the ms since the terminal's key,
+// or keyAt, the key's performance.now() here, from which age is reckoned
+// as each answer is written, as slk does), or ''. slk's
+// place counter is a pair, { process, n } (wire.md): it moves by itself
+// (n goes up by one) in a commit that changes the stub's place (placeOf:
+// what the conversation, thread and box parts show, the views shown and
+// the form), and place (a number) or process set it instead; jump()
+// moves it with no commit, as an update of slk's that moved its place and
+// made no commit (the next commit's before shows it). Each commit
+// carries the counter before it and after it. With s.blank, every part
+// but outcomes renders empty, as slk's store is before a page joins.
+// s.slowCommits (ms) answers each GET commits that much later, with age
+// reckoned as the answer is written. The page hears of each
+// commit on the event stream (event: commit) and fetches every commit
+// after the last it applied (GET commits?since=N); the log keeps the last
+// 16, and a page further behind gets a snapshot of every part, by no one,
+// as does one that comes back after the last page stopped reading.
+// versions is each part's version: the commit that last changed it, which
+// a part the page applied carries as its seen. gets counts each part the
+// page fetched in a commit.
+//
+// The stub refuses at least what slk refuses, by default; a check that
+// wants a kinder slk turns it off by name. As slk does, a request of a
+// type slk has no row for, or with an id slk took already (all but the
+// quiet types'), goes no further (ignored lists it). Then one that names
+// a counter (place) that is not the stub's present one is refused as
+// slk refuses it ("slk moved; nothing was sent."), in a commit of its
+// own that changes only outcomes (none for a quiet type), and goes
+// nowhere else (posts still has it; refusedStale lists it), unless its
+// type is exempt (staleExempt) or the check turns s.refusesStale off.
+//
+// A request of a type slk marks as moving the keys (movers) settles as
+// slk settles it: done in the commit of its move, by it (a push by its
+// id that moves the stub's place, within handledMs of its 202 answer),
+// or, when it moved nothing by then, in a commit of the outcomes alone,
+// the request's, unless the check's own outcomes part names it by then.
+// A move by it after that is slk's split order (Slack's answer and the
+// move came apart), which a check names (splitSettle, s.splitSettle);
+// without it the push throws. No other commit is credited to it: a
+// commit is a request's only when the check says so (by, or its
+// outcomes part changing that request's outcome). A check that answers
+// movers itself, later, with what they change, says so (answersMovers,
+// or a function that says it as each comes) and settles each in its
+// outcomes part, as slk would.
+//
+// As slk does for a reader with pinned threads, the stub serves the
+// pinned sidebar of a day of them (fixture/pinned/day.html), in its
+// first commit, unless the check serves its own pinned part ('' for
+// none).
+const handledMs = 50;
+const logSize = 16;
+export const placeParts = ['channel', 'thread', 'box', 'channel-box', 'form', 'view-apphome', 'view-drafts', 'view-activity', 'view-threads'];
+export const movedReason = 'slk moved; nothing was sent.';
+// rows is types a check adds as a feature would, each with the row slk
+// would have for it (one that moves nothing).
+export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [] }) {
+  const s = { versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process: crypto.randomBytes(8).toString('hex'), url: '' };
+  s.counter = () => ({ process: s.process, n: s.place });
+  const part = (n) => served(n) ?? (n === 'pinned' ? pinnedDay : undefined);
+  // present says whether p, a counter a request names, is slk's present
+  // one.
+  s.present = (p) => !!p && p.process === s.process && p.n === s.place;
+  s.refusesStale = refusesStale;
+  s.splitSettle = splitSettle;
+  s.jump = () => {
+    s.place++;
+  };
+  const keyAts = new WeakMap(); // a terminal commit -> its key's performance.now()
+  const handling = new Map(); // ids of movers being handled -> whether the check answers it
+  const took = new Set(); // the ids slk took (all but quiet types')
+  const settled = new Set(); // ids the stub settled done
+  const named = (id) => (part('outcomes') || '').includes(`data-id="${esc(id)}"`);
+  const withSettled = (html) => {
+    const more = [...settled].filter((id) => !(html || '').includes(`data-id="${esc(id)}"`)).map((id) => `<i data-id="${esc(id)}" data-state="done"></i>`).join('');
+    if (!more) return html;
+    if (html === undefined) return `<div>${more}</div>`;
+    const end = html.lastIndexOf('</');
+    return end < 0 ? html : html.slice(0, end) + more + html.slice(end);
+  };
+  const staleOutcomes = []; // ids refused for a stale counter
+  const withStale = (html) => {
+    const more = staleOutcomes.filter((id) => !(html || '').includes(`data-id="${esc(id)}"`)).map((id) => `<i data-id="${esc(id)}" data-state="refused">${esc(movedReason)}</i>`).join('');
+    if (!more) return html;
+    if (html === undefined) return `<div>${more}</div>`;
+    const end = html.lastIndexOf('</');
+    return end < 0 ? html : html.slice(0, end) + more + html.slice(end);
+  };
+  const render = (n) => {
+    if (s.blank && n !== 'outcomes') return '';
+    const out = n === 'outcomes' ? withStale(withSettled(part('outcomes'))) : part(n);
+    return typeof out === 'object' && out !== null ? out.html : out;
+  };
+  // states is each request's outcome as the last commit of the outcomes
+  // part had it: the request a commit settles or moves on is its author.
+  let states = new Map();
+  const statesOf = (html) => new Map([...(html || '').matchAll(/data-id="([^"]*)" data-state="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  const tell = () => {
+    for (const res of s.streams) res.write(`event: commit\ndata: ${JSON.stringify({ version: s.version })}\n\n`);
+  };
+  // placeOf is the stub's place: what its place parts show (wire.md,
+  // "slk's place"), read from them as rendered now.
+  const placeOf = () => JSON.stringify(placeParts.map((n) => {
+    const h = render(n);
+    if (h === undefined || h === null) return null;
+    if (n === 'form') return h;
+    if (n.startsWith('view-')) return h ? 'shown' : '';
+    return /data-team="[^"]*"[^>]*?data-thread="[^"]*"|data-thread="[^"]*"/.exec(h)?.[0] || '';
+  }));
+  let placeNow = null;
+  s.push = (...args) => {
+    const opts = typeof args.at(-1) === 'object' ? args.pop() : {};
+    const names = new Set(args);
+    const before = s.counter();
+    const was = placeNow;
+    placeNow = placeOf();
+    const moved = was !== null && was !== placeNow;
+    // slk's rule: a mover settles done in the commit of its move, by it.
+    // A move by one the stub settled already (it moved nothing in its
+    // first handledMs) is slk's split order, which a check names
+    // (splitSettle): Slack's answer and the move came apart.
+    if (moved && opts.by && handling.has(opts.by) && !handling.get(opts.by) && !s.splitSettle && !named(opts.by)) {
+      handling.delete(opts.by);
+      settled.add(opts.by);
+      names.add('outcomes');
+    } else if (moved && opts.by && settled.has(opts.by) && !s.splitSettle) {
+      throw new Error(`a commit by ${opts.by} moves slk's place after the stub settled it (slk settles a mover in the commit of its move): name splitSettle for slk's split order, or answersMovers`);
+    }
+    const c = { version: ++s.version, by: '', before, place: before, parts: {} };
+    for (const n of names) {
+      const html = render(n);
+      if (html === undefined) continue;
+      c.parts[n] = html;
+      s.versions[n] = c.version;
+    }
+    if ('outcomes' in c.parts) {
+      const now = statesOf(c.parts.outcomes);
+      c.by = [...now].find(([id, st]) => states.get(id) !== st)?.[0] || '';
+      states = now;
+    }
+    if ('by' in opts) c.by = opts.by;
+    if ('age' in opts) c.age = opts.age;
+    if ('keyAt' in opts) c.age = 0;
+    if ('process' in opts) s.process = opts.process;
+    if ('place' in opts) s.place = opts.place;
+    else if (moved) s.place++;
+    if ('process' in opts && 'before' in opts) c.before = opts.before;
+    c.place = s.counter();
+    // In slk's order (wire.md): version, by, age, before, place, parts.
+    const { version, by, age, parts } = c;
+    const out = { version, by, ...(age !== undefined ? { age } : {}), before: c.before, place: c.place, parts };
+    if ('keyAt' in opts) keyAts.set(out, opts.keyAt);
+    s.commits.push(out);
+    if (s.commits.length > logSize) s.commits.shift();
+    tell();
+    return out;
+  };
+  // moved is a commit of slk's whose place moved where the stub's place
+  // parts do not show it (wire.md, "slk's place"): the app slk is in,
+  // the message an edit is of, a move slk set up to land later. names
+  // and opts as push's; the counter moves by one.
+  s.moved = (...args) => {
+    const opts = typeof args.at(-1) === 'object' ? args.pop() : {};
+    return s.push(...args, { ...opts, place: s.place + 1 });
+  };
+  s.push(...parts, ...(parts.includes('pinned') || versions.pinned ? [] : ['pinned']), { by: '' });
+  // commitsSince answers GET commits?since=N.
+  const commitsSince = (q) => {
+    const since = /^\d+$/.test(q ?? '') ? Number(q) : NaN;
+    const first = s.commits[0]?.version ?? s.version + 1;
+    if (Number.isNaN(since) || since > s.version || since < first - 1) {
+      const all = {};
+      for (const n of Object.keys(s.versions)) {
+        const html = render(n);
+        if (html !== undefined) all[n] = html;
+      }
+      return { snapshot: true, commits: [{ version: s.version, by: '', before: s.counter(), place: s.counter(), parts: all }] };
+    }
+    const aged = (c) => (keyAts.has(c) ? { ...c, age: Math.trunc(performance.now() - keyAts.get(c)) } : c);
+    return { snapshot: false, commits: s.commits.filter((c) => c.version > since).map(aged) };
+  };
+  const server = http.createServer((req, res) => {
+    const base = `/${TOKEN}/`;
+    res.setHeader('Content-Security-Policy', CSP);
+    res.setHeader('Cache-Control', 'no-store');
+    const name = req.url.slice(base.length);
+    let out; // a part's HTML, read once
+    if (req.method === 'GET' && req.url === base) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.end(index);
+    } else if (req.method === 'GET' && (styles.includes(name) || scripts.includes(name))) {
+      res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
+      res.end(fs.readFileSync(path.join(assets, name)));
+    } else if (req.method === 'GET' && name.startsWith('commits')) {
+      const answer = () => {
+        const a = commitsSince(new URL(name, 'http://x/').searchParams.get('since'));
+        for (const c of a.commits) for (const n of Object.keys(c.parts)) s.gets[n] = (s.gets[n] || 0) + 1;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(a));
+      };
+      if (s.slowCommits) setTimeout(answer, s.slowCommits);
+      else answer();
+    } else if (req.method === 'GET' && name.startsWith('part/') && (out = render(name.slice(5))) !== undefined) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.end(out);
+    } else if (req.method === 'GET' && name === 'events') {
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.write(`retry: 200\nevent: commit\ndata: ${JSON.stringify({ version: s.version })}\n\n`);
+      s.streams.add(res);
+      // As slk does when the last page stops reading: the log goes and the
+      // version moves on, so a page that comes back gets a snapshot.
+      req.on('close', () => {
+        s.streams.delete(res);
+        if (s.streams.size) return;
+        s.commits = [];
+        s.version++;
+      });
+    } else if (req.method === 'POST' && name === 'action') {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        const b = JSON.parse(body);
+        // A page's report of who is looking (look.js) is not an action
+        // a check makes: it goes to looks, answered, and nowhere else.
+        if (b.type === 'look') {
+          s.looks.push(b);
+          res.statusCode = 202;
+          return res.end();
+        }
+        s.posts.push(b);
+        // In slk's order: a type slk has no row for, or an id it took
+        // already, goes no further (ignored); then an old counter is
+        // refused.
+        const quiet = quietTypes.includes(b.type);
+        if (!movers.includes(b.type) && !nonMovers.includes(b.type) && !rows.includes(b.type) || (!quiet && took.has(b.id))) {
+          s.ignored.push(b);
+          res.statusCode = 202;
+          return res.end();
+        }
+        if (!quiet) took.add(b.id);
+        if (s.refusesStale && !staleExempt.includes(b.type) && !s.present(b.place)) {
+          s.refusedStale.push(b);
+          res.statusCode = 202;
+          res.end();
+          if (!quiet) {
+            staleOutcomes.push(b.id);
+            s.push('outcomes', { by: b.id });
+          }
+          return;
+        }
+        if (moves(b)) {
+          const answers = typeof answersMovers === 'function' ? answersMovers() : answersMovers;
+          handling.set(b.id, answers);
+          const end = res.end.bind(res);
+          res.end = (...a) => {
+            if (res.statusCode !== 202) {
+              handling.delete(b.id);
+              settled.delete(b.id);
+            } else {
+              setTimeout(() => {
+                if (!handling.delete(b.id) || answers || named(b.id)) return;
+                settled.add(b.id);
+                s.push('outcomes', { by: b.id });
+              }, handledMs);
+            }
+            return end(...a);
+          };
+        }
+        if (action) return action(b, res, req);
+        res.statusCode = 202;
+        res.end();
+      });
+    } else if (!other?.(name, req, res)) {
+      res.statusCode = 404;
+      res.end();
+    }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  s.url = `http://127.0.0.1:${server.address().port}/${TOKEN}/`;
+  return s;
+}
+
+// ---------- headless Chrome over the DevTools protocol ----------
+
+function chromePath() {
+  if (process.env.CHROME) return process.env.CHROME;
+  for (const p of ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']) {
+    if (fs.existsSync(p)) return p;
+  }
+  return '';
+}
+
+let stopChrome = () => {};
+process.on('exit', () => stopChrome());
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
+process.on('uncaughtException', (e) => {
+  console.log('ERROR', e?.stack || e);
+  process.exit(2);
+});
+process.on('unhandledRejection', (e) => {
+  console.log('ERROR', e?.stack || e);
+  process.exit(2);
+});
+let deadline = null;
+// deadlineIn sets the time a check may run before it counts as hung; a
+// generated check that walks many cells (hold-gate-random.mjs) takes longer.
+export function deadlineIn(ms) {
+  clearTimeout(deadline);
+  deadline = setTimeout(() => {
+    console.log(`ERROR the check ran past ${ms / 1000} s`);
+    process.exit(2);
+  }, ms).unref();
+}
+deadlineIn(DEADLINE_MS);
+
+// browser starts headless Chrome at width x height on a profile of its
+// own and returns the helpers that drive it. Chrome runs in a process
+// group of its own, which goes whole when this process exits, with the
+// profile.
+export async function browser({ width = 760, height = 900 } = {}) {
+  const bin = chromePath();
+  if (!bin) throw new Error('no Chrome found: install Google Chrome, or set CHROME to a Chrome or Chromium binary');
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-chrome-'));
+  const chrome = spawn(bin, [
+    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--remote-debugging-port=0',
+    // Chrome resolves no host but 127.0.0.1: a link the page opens goes nowhere.
+    '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
+    `--user-data-dir=${profile}`, `--window-size=${width},${height}`, 'about:blank',
+  ], { stdio: 'ignore', detached: true });
+  stopChrome = () => {
+    try {
+      process.kill(-chrome.pid, 'SIGKILL');
+    } catch {}
+    fs.rmSync(profile, { recursive: true, force: true });
+  };
+  let port;
+  for (let i = 0; i < 100 && !port; i++) {
+    await sleep(100);
+    try {
+      port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
+    } catch {}
+  }
+  if (!port) throw new Error(`Chrome (${bin}) did not start`);
+  const b = { consoleLines: [] };
+  // tabs is every tab Chrome has open.
+  b.tabs = async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter((t) => t.type === 'page');
+  const ws = new WebSocket((await b.tabs())[0].webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let seq = 0;
+  const waiting = new Map();
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) {
+      waiting.get(m.id)(m);
+      waiting.delete(m.id);
+    }
+    if (m.method === 'Runtime.exceptionThrown') b.consoleLines.push('EXCEPTION ' + JSON.stringify(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
+    if (m.method === 'Runtime.consoleAPICalled') b.consoleLines.push(m.params.type + ' ' + m.params.args.map((a) => a.value ?? a.description).join(' '));
+    if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') b.consoleLines.push('log ' + m.params.entry.text + ' ' + (m.params.entry.url || ''));
+  };
+  b.cdp = (method, params = {}) => {
+    const id = ++seq;
+    ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((r, j) => waiting.set(id, (m) => (m.error ? j(new Error(method + ': ' + m.error.message)) : r(m.result))));
+  };
+  // Every press a check sends, a mouse's mousePressed or a finger's
+  // touchStart, starts as the reader's does: he looks before he presses,
+  // so it waits until the page would take it by the still rule
+  // (slk.clickWaits at each point, asked again after the wait), and the
+  // page must then admit its pointerdown: a toast or a hold it raises
+  // (page.js, refuse, admit) fails the cell with "press refused at the
+  // start", the press released again. A cell that wants a press refused or
+  // held at its start says why before it (b.refusedPress(why)): that press
+  // is sent at once and judged by the cell. presses counts them for the
+  // file's tally (done).
+  let refusedNext = '';
+  b.refusedPress = (why) => {
+    refusedNext = why;
+  };
+  // untilClickActs waits until the page says a press at each point would
+  // act by the still rule (slk.clickWaits answers 0 at all of them), as a
+  // reader who looks before he clicks. It asks again after each wait: the
+  // wait's clock (Node's timer) is not the clock the press is judged by
+  // (its event's timeStamp), and a press after a single wait came 1 ms
+  // inside the still time. Every wait for the still rule is this one
+  // (tools/pagetest/static.mjs). It says how long it waited, and what the
+  // page still answered if it never said 0.
+  b.untilClickActs = async (...points) => {
+    let waited = 0;
+    let left = 0;
+    for (let i = 0; i < 10; i++) {
+      left = Math.max(...(await Promise.all(points.map(([x, y]) => b.js(`(typeof slk !== 'undefined' && slk.clickWaits?.(${x}, ${y})) || 0`)))));
+      if (!left) break;
+      waited += left;
+      await sleep(left);
+    }
+    return { waited, left };
+  };
+  const rawCdp = b.cdp;
+  b.cdp = async (method, params = {}) => {
+    const mouse = method === 'Input.dispatchMouseEvent' && params.type === 'mousePressed';
+    const finger = method === 'Input.dispatchTouchEvent' && params.type === 'touchStart';
+    if (!mouse && !finger) return rawCdp(method, params);
+    const why = refusedNext;
+    refusedNext = '';
+    presses.sent++;
+    if (why) {
+      presses.named.set(why, (presses.named.get(why) || 0) + 1);
+      return rawCdp(method, params);
+    }
+    const points = mouse ? [[params.x, params.y]] : params.touchPoints.map((p) => [p.x, p.y]);
+    await b.seen();
+    const still = await b.untilClickActs(...points);
+    if (still.left) throw new Error(`press not sent: the still time at (${points.map((p) => p.map(Math.round).join(',')).join(' ')}) still pending after ${Math.round(still.waited)} ms (page ${await b.js('document.visibilityState')})`);
+    if (still.waited) presses.waited++;
+    const before = await b.js(`(() => {
+      if (typeof slk === 'undefined' || !slk.holding) return null;
+      if (!window.__pressToasts) {
+        window.__pressToasts = [];
+        const own = slk.toast;
+        slk.toast = function (text, kind) { window.__pressToasts.push(String(text)); return own.call(this, text, kind); };
+      }
+      return [window.__pressToasts.length, slk.holding()];
+    })()`);
+    const r = await rawCdp(method, params);
+    if (!before) return r;
+    const [toasts, held, cause] = await b.js(`[window.__pressToasts.slice(${before[0]}), slk.holding(), document.getElementById('held')?.dataset.cause || '']`);
+    if (!toasts.length && (before[1] || !held)) return r;
+    if (mouse) await rawCdp(method, { ...params, type: 'mouseReleased', buttons: 0 });
+    else await rawCdp(method, { type: 'touchEnd', touchPoints: [] });
+    const refused = `press refused at the start (${points.map((p) => p.map(Math.round).join(',')).join(' ')}): ${toasts.length ? 'toast ' + JSON.stringify(toasts) : 'a hold, cause ' + cause}`;
+    // An act done again (holdRepeat) can leave the page elsewhere than
+    // the walk's next press expects: the walk goes on, its own checks
+    // only listed, so its later holds are still done again.
+    if (holdRepeat && !repeating && repeats.done) {
+      console.log(`INFO (after an act done again) ${refused}`);
+      return r;
+    }
+    throw new Error(refused);
+  };
+  b.js = async (expr) => {
+    const r = await b.cdp('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(expr + ': ' + JSON.stringify(r.exceptionDetails.exception?.description));
+    return r.result.value;
+  };
+  // seen waits, as a reader does, until the page painted what slk last
+  // changed and, but for an input meant to land inside it (inQuiet), until
+  // what the page holds input for is over (page.js: slk.seenPaint, then
+  // slk.shownUntil, read against performance.now()). Every input below
+  // waits for it, but one a check sends unseen, and every press b.cdp
+  // sends that refusedPress did not name. A page behind another tab (a
+  // click that opened a link) draws nothing: the reader looks at it first,
+  // so it is brought to the front. What is still pending after 3 s is
+  // named, and the input is not sent.
+  b.seen = async ({ inQuiet = false } = {}) => {
+    if ((await b.js('document.visibilityState')) === 'hidden') await b.cdp('Page.bringToFront', {});
+    const pending = await b.js(`(async () => {
+      if (typeof slk === 'undefined' || !slk.seenPaint) return '';
+      const end = performance.now() + 3000;
+      const paint = slk.seenPaint();
+      if (paint && (await Promise.race([paint.then(() => false), new Promise((r) => setTimeout(() => r(true), 3000))]))) return "the paint of slk's last change";
+      if (${inQuiet}) return '';
+      for (;;) {
+        const left = slk.shownUntil() - performance.now();
+        if (left <= 0) return '';
+        if (performance.now() > end) return 'shownUntil, ' + Math.round(left) + ' ms ahead';
+        await new Promise((r) => setTimeout(r, Math.min(left, 50)));
+      }
+    })()`);
+    if (pending) throw new Error(`input not sent: ${pending} still pending (page ${await b.js('document.visibilityState')})`);
+  };
+  // key presses k, a key name or one character; a capital is shifted.
+  // repeat holds it down for that many of the keyboard's auto-repeats
+  // before it comes up.
+  b.key = async (k, { shift = false, ctrl = false, meta = false, alt = false, repeat = 0, unseen = false, inQuiet = false } = {}) => {
+    if (!unseen) await b.seen({ inQuiet });
+    let [code, vk, text] = KEYS[k] || [/^\d$/.test(k) ? `Digit${k}` : `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0), k];
+    if (ctrl || meta || (alt && k.length === 1 && k !== ' ')) text = '';
+    const modifiers = (shift || (k.length === 1 && k !== k.toLowerCase()) ? 8 : 0) | (ctrl ? 2 : 0) | (meta ? 4 : 0) | (alt ? 1 : 0);
+    const down = { type: text ? 'keyDown' : 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, text, unmodifiedText: text, modifiers };
+    await b.cdp('Input.dispatchKeyEvent', down);
+    for (let i = 0; i < repeat; i++) {
+      await new Promise((r) => setTimeout(r, 40));
+      await b.cdp('Input.dispatchKeyEvent', { ...down, autoRepeat: true });
+    }
+    await b.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
+    await b.ended();
+    await b.keepsLayerRule(`key ${k}`);
+  };
+  // blankKey presses BLANK, down then up (down only with up false).
+  b.blankKey = async ({ up = true } = {}) => {
+    await b.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...BLANK });
+    if (up) await b.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...BLANK });
+  };
+  b.type = async (text, { unseen = false, inQuiet = false } = {}) => {
+    if (!unseen) await b.seen({ inQuiet });
+    await b.cdp('Input.insertText', { text });
+    await b.ended();
+  };
+  // ended waits until the page judged the end of the reader's last act
+  // (page.js, judgeEnd): its task was queued on a message channel before
+  // this one's.
+  b.ended = () => b.js('new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(0); c.port2.postMessage(0); })');
+  // asReader runs expr in the page inside a key of the reader's own (a
+  // real BLANK, which every layer lets by), as a key that selects a
+  // message or moves the keyboard would: the page moves the selection and
+  // the keyboard's column only inside the reader's act (select.js), and
+  // the act counts as one (page.js, slk.inAct and a token's acted). expr is an
+  // expression (the page's policy allows no eval). Returns its value.
+  // A BLANK the page stops before it reaches the listener (a hold) runs
+  // nothing, and its listener goes with it: left armed, it would run the
+  // next asReader's expr at a later BLANK of the test's own.
+  b.asReader = async (expr, { inQuiet = false } = {}) => {
+    await b.seen({ inQuiet });
+    await b.js(`(() => { window.__readerOut = undefined; window.__readerExpr = () => (${expr}
+); window.__readerF = function f(e) { if (e.key !== ${JSON.stringify(BLANK.key)}) return; removeEventListener('keydown', f, true); e.stopImmediatePropagation(); e.preventDefault(); window.__readerOut = window.__readerExpr(); }; addEventListener('keydown', window.__readerF, true); })()`);
+    await b.blankKey();
+    await b.ended();
+    await b.js("(removeEventListener('keydown', window.__readerF, true), 0)");
+    return b.js('window.__readerOut');
+  };
+  // banner is the hold's banner as the page draws it (page.js, render):
+  // its kinds and parts from its data attributes (cause, head, part,
+  // target, others) and its text, or null while no hold stands.
+  b.banner = () => b.js(`(() => { const el = document.getElementById('held'); return el && !el.hidden ? { ...el.dataset, others: el.dataset.others ? el.dataset.others.split(',') : [] } : null; })()`);
+  // endHold ends a hold as the reader would, with Esc once the hold's
+  // line has shown long enough for an Esc to end it (page.js, "The keys
+  // go where the reader chose"); it says whether one stood. A note that
+  // changed since it painted is recorded again at his Esc, which then does
+  // not end it: he reads the new one and presses Esc again.
+  b.endHold = async () => {
+    // A hold slk's last change starts shows once its apply is done.
+    let held = false;
+    for (let i = 0; i < 4 && !held; i++) {
+      if (i) await sleep(20);
+      held = await b.js('slk.holding()');
+    }
+    if (!held) return false;
+    await escHold();
+    await b.keepsLayerRule('the hold ended');
+    if (holdRepeat && raised) await repeatRaise();
+    return true;
+  };
+  const escHold = async () => {
+    for (let tries = 0; tries < 3 && (await b.js('slk.holding()')); tries++) {
+      for (let i = 0; i < 100 && !(await b.js('slk.heldPainted() > 0 && performance.now() >= slk.heldPainted() + 400')); i++) await sleep(20);
+      await b.key('Escape');
+    }
+  };
+  // holdSig is the hold standing as its banner says it (its cause and the
+  // parts it names) at slk's counter, or '' with none.
+  b.holdSig = () => b.js(`(() => { const el = document.getElementById('held'); return typeof slk !== 'undefined' && slk.holding() && el ? JSON.stringify({ cause: el.dataset.cause, part: el.dataset.part, others: el.dataset.others, under: el.dataset.under, counter: choice.counter() }) : ''; })()`);
+  // raised is the last act of his that raised a hold (a key, or a press
+  // the page held at its start), to do again once he ended that hold
+  // (holdRepeat): the same hold coming back with slk's counter where it
+  // was is a loop he cannot leave by doing what he meant.
+  let raised = null;
+  let repeating = false;
+  const repeatRaise = async () => {
+    const r = raised;
+    raised = null;
+    repeating = true;
+    try {
+      try {
+        await r.replay();
+      } catch (e) {
+        if (!/press refused at the start/.test(e.message)) throw e;
+      }
+      await sleep(150);
+      const sig = await b.holdSig();
+      repeats.done++;
+      if (sig && sig === r.sig) repeats.loops.push(`${r.what}: ${sig}`);
+      if (sig) await escHold();
+    } finally {
+      repeating = false;
+    }
+  };
+  // layerRule, once a check turns it on (the walks do), checks the page's
+  // rule for the cursor and the layers after every key and press the
+  // check sends and every hold it ends: with a layer open and no hold
+  // standing, the cursor is inside the top layer (page.js, cursorToTop);
+  // for a layer that says it draws nothing (drawsNothing), its key line
+  // shows its prompt, and the cursor is in no other layer. A layer with
+  // no el that does not say so breaks the rule. done fails the check on
+  // a break, naming the act and the layers.
+  b.layerRule = false;
+  b.keepsLayerRule = async (what) => {
+    if (!b.layerRule) return;
+    const r = await b.js(`(() => {
+      if (typeof slk === 'undefined') return '';
+      // A layer open for a message names it on every control it has: it
+      // lies in that message, or under its data-of (page.js, slk.layerOf).
+      for (const l of slk.layers) {
+        const m = l.open() && l.target?.();
+        const el = m && l.el?.();
+        if (!el) continue;
+        const bad = [el, ...el.querySelectorAll('*')].filter((c) => slk.acting(c) === c && (c.closest('article.msg')?.id || c.closest('[data-of]')?.dataset.of || '') !== m.el.id);
+        if (bad.length) return 'the ' + l.name + ', open for ' + m.el.id + ', has controls that do not name it: ' + bad.slice(0, 3).map((c) => c.tagName + '.' + String(c.className).split(' ')[0] + ' "' + (c.textContent || '').trim().slice(0, 30) + '"').join(', ');
+      }
+      const t = slk.top();
+      // While his press is down no act has ended: a key then is dropped
+      // (a press over a layer) and the press lands at its release, where
+      // the rule is checked.
+      if (!t || slk.holding() || slk.pressOn?.()) return '';
+      const a = document.activeElement;
+      const on = !a || a === document.body ? 'the body' : a.tagName + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0];
+      const open = slk.layers.filter((l) => l.open()).map((l) => l.name).join(', ') + ' open, ';
+      if (t.drawsNothing) {
+        const prompt = t.mode?.active() ? t.mode.hints()[0]?.label : '';
+        const shown = document.getElementById('hints')?.textContent || '';
+        if (!prompt || !shown.includes(prompt)) return open + 'the key line shows "' + shown.slice(0, 80) + '", not the ' + t.name + "'s prompt";
+        const inOther = slk.layers.find((l) => l !== t && l.open() && l.el?.()?.contains(a));
+        return inOther ? open + 'the cursor on ' + on + ', inside the ' + inOther.name + ', under the ' + t.name : '';
+      }
+      const el = t.el?.();
+      if (!el) return open + 'the ' + t.name + ' draws nothing and does not say so (drawsNothing)';
+      return el.contains(a) ? '' : open + 'the cursor on ' + on + ', outside the ' + t.name;
+    })()`);
+    if (r) layerBreaks.push(`after ${what}: ${r}`);
+  };
+  // mouse moves the mouse to x, y, and with press clicks there; modifiers
+  // as the protocol counts them (4: meta). A click comes as the reader
+  // aims one: the mouse arrives at x, y first, from a pixel away when the
+  // last click left it there, so a page that moved under it since
+  // (page.js, "A click after the page moved") takes the click as aimed.
+  // A mouse moved there without a press rests there: the next click is
+  // a resting pointer's.
+  let clickedAt = null;
+  b.mouse = async (x, y, press, modifiers = 0) => {
+    if (press && clickedAt && clickedAt[0] === x && clickedAt[1] === y) await b.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 1, y });
+    clickedAt = press ? [x, y] : null;
+    await b.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    if (!press) return;
+    // Its press waits as the reader does (b.cdp, b.seen).
+    await b.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, modifiers });
+    await b.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1, modifiers });
+    await b.ended();
+    await b.keepsLayerRule(`press at ${Math.round(x)},${Math.round(y)}`);
+  };
+  // click clicks the middle of the first element selector finds; with
+  // scroll, after scrolling it into view.
+  b.click = async (selector, { scroll = false, modifiers = 0 } = {}) => {
+    const r = await b.js(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; ${scroll ? "e.scrollIntoView({ block: 'nearest' });" : ''} const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    if (!r) throw new Error('nothing matches ' + selector);
+    await b.mouse(r[0], r[1], true, modifiers);
+  };
+  b.shot = async (name) => {
+    const r = await b.cdp('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(shots, name), Buffer.from(r.data, 'base64'));
+    if (process.env.PAGE_TEST_CONTRAST) await contrast(b, name);
+  };
+  // size sets the viewport, then has the browser draw a frame, which is
+  // when it tells the page of the new size.
+  b.size = async (w, h) => {
+    await b.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: false });
+    await b.cdp('Page.captureScreenshot', { format: 'png' });
+    await sleep(250);
+  };
+  b.open = async (url) => {
+    await b.cdp('Page.navigate', { url });
+    await sleep(1000);
+  };
+  // scriptErrors is what the page's scripts threw or logged as errors,
+  // less a resource that was not there (a part the stub does not serve).
+  b.scriptErrors = () => b.consoleLines.filter((l) => !l.includes('Failed to load resource'));
+  if (holdRepeat) {
+    for (const name of ['key', 'mouse', 'asReader']) {
+      const own = b[name];
+      b[name] = async (...args) => {
+        if (repeating || (name === 'mouse' && !args[2])) return own(...args);
+        const before = await b.js('typeof slk !== "undefined" && slk.holding()');
+        try {
+          return await own(...args);
+        } finally {
+          if (!before) {
+            const sig = await b.holdSig();
+            raised = sig ? { what: `${name} ${JSON.stringify(args)}`, replay: () => own(...args), sig } : null;
+          }
+        }
+      };
+    }
+  }
+  await b.cdp('Runtime.enable');
+  await b.cdp('Log.enable');
+  await b.cdp('Page.enable');
+  await b.size(width, height);
+  await presetLook(b);
+  return b;
+}
+
+// presetLook runs every check in the look and the system theme the run
+// names (look-t3.js): PAGE_TEST_LOOK=slk or t3 is stored before the
+// page's scripts run, PAGE_TEST_THEME=dark or light is the system's
+// setting. b.preset is the stored look's script, for a check that
+// takes it off.
+async function presetLook(b) {
+  const look = process.env.PAGE_TEST_LOOK;
+  const theme = process.env.PAGE_TEST_THEME;
+  if (look) {
+    const source = `try { document.cookie = 'slk.page.look=' + ${JSON.stringify(look)} + '; path=/'; } catch {}`;
+    b.preset = (await b.cdp('Page.addScriptToEvaluateOnNewDocument', { source })).identifier;
+  }
+  if (theme) await b.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+}
+
+// lookOf is the look and theme the page in b shows (look-t3.js), for a
+// check whose expected sizes or colours are the look's own.
+export const lookOf = (b) => b.js(`({ look: document.documentElement.dataset.look, theme: document.documentElement.dataset.theme })`);
+
+const KEYS = {
+  Enter: ['Enter', 13, '\r'], Escape: ['Escape', 27, ''], Tab: ['Tab', 9, ''], Backspace: ['Backspace', 8, ''],
+  ArrowDown: ['ArrowDown', 40, ''], ArrowUp: ['ArrowUp', 38, ''], ArrowLeft: ['ArrowLeft', 37, ''], ArrowRight: ['ArrowRight', 39, ''],
+  ' ': ['Space', 32, ' '],
+  PageDown: ['PageDown', 34, ''], PageUp: ['PageUp', 33, ''], Home: ['Home', 36, ''], End: ['End', 35, ''],
+};
+
+// ---------- contrast ----------
+
+// MEASURE, run in the page (b.js), measures every text the reader can
+// see: each element with text of its own, on screen and not covered (a
+// shade over the page covers what it dims). What is under it is the page's ground and the
+// fill of each box it sits in, the selection's fill (a ::before) too;
+// its colour is taken with its own and its boxes' opacity.
+export const MEASURE = `(() => {
+  const parse = (c) => {
+    let m = c.match(/^rgba?\\(([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+)(?:,\\s*([\\d.]+))?\\)$/);
+    if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+    m = c.match(/^color\\(srgb ([\\d.]+) ([\\d.]+) ([\\d.]+)(?: \\/ ([\\d.]+))?\\)$/);
+    if (m) return [m[1] * 255, m[2] * 255, m[3] * 255, m[4] === undefined ? 1 : +m[4]];
+    return null;
+  };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  // under is what an element's text sits on: the page's ground, then the
+  // fill of each box it is in, a selection's ::before fill too (a box
+  // drawn under its row; a rule or a bar beside the text is no fill).
+  const under = (el) => {
+    const chain = [];
+    for (let a = el; a; a = a.parentElement) chain.unshift(a);
+    let bg = [255, 255, 255, 1];
+    for (const a of chain) {
+      const c = parse(getComputedStyle(a).backgroundColor);
+      if (c && c[3] > 0) bg = over(c, bg);
+      const p = getComputedStyle(a, '::before');
+      const f = parse(p.backgroundColor);
+      if (p.content !== 'none' && p.position === 'absolute' && f && f[3] > 0 && parseFloat(p.width) > 20 && parseFloat(p.height) > 10) bg = over(f, bg);
+    }
+    return bg;
+  };
+  // kind is what the report names an element's text for.
+  const kind = (el) => el.closest('.msg.sel, .lrow[aria-current], .frame.list-keys .kb, .jump-row.at, .complete .row.at, .irow.pick') ? 'selected'
+    : el.matches('.newline') ? 'newline' : el.closest('.body a') ? 'link' : el.matches('.time') ? 'time'
+    : el.matches('.msg:not(.pending) .body p, .msg:not(.pending) .body li') ? 'body' : 'other';
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + [...el.classList].map((c) => '.' + c).join('');
+  const out = [];
+  const els = [...document.querySelectorAll('body *')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && /[A-Za-z0-9]/.test(n.data)));
+  for (const el of els) {
+    const s = getComputedStyle(el);
+    if (s.visibility !== 'visible') continue;
+    const range = document.createRange();
+    const text = [...el.childNodes].find((n) => n.nodeType === 3 && /[A-Za-z0-9]/.test(n.data));
+    range.selectNodeContents(text);
+    const r = [...range.getClientRects()].find((x) => x.width > 0 && x.height > 0);
+    if (!r || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+    const hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 6), r.top + r.height / 2);
+    if (!hit || !(el.contains(hit) || hit.contains(el))) continue;
+    let opacity = 1;
+    for (let a = el; a; a = a.parentElement) opacity *= +getComputedStyle(a).opacity;
+    const bg = under(el);
+    const fg = parse(s.color);
+    if (!fg) { out.push({ el: name(el), ratio: 0, color: s.color, kind: kind(el) }); continue; }
+    fg[3] *= opacity;
+    out.push({ el: name(el), text: text.data.trim().slice(0, 24), ratio: Math.round(ratio(over(fg, bg), bg) * 100) / 100, kind: kind(el) });
+  }
+  // A box's placeholder, where it shows.
+  for (const t of document.querySelectorAll('textarea, input[type=text]')) {
+    if (t.value || !t.placeholder || !t.getClientRects().length || getComputedStyle(t).visibility !== 'visible') continue;
+    const fg = parse(getComputedStyle(t, '::placeholder').color);
+    if (fg) out.push({ el: name(t) + '::placeholder', text: t.placeholder.slice(0, 24), ratio: Math.round(ratio(over(fg, under(t)), under(t)) * 100) / 100, kind: 'placeholder' });
+  }
+  return out;
+})()`;
+
+// contrast, with PAGE_TEST_CONTRAST set, measures every text a
+// screenshot in the t3 look shows (MEASURE): any under 4.5:1 fails, and
+// the lowest of each goes in contrast.jsonl beside the screenshots.
+async function contrast(b, name) {
+  const { look, theme } = await lookOf(b);
+  if (look !== 't3') return;
+  const m = await b.js(MEASURE);
+  const low = m.reduce((a, x) => (!a || x.ratio < a.ratio ? x : a), null);
+  const file = path.basename(process.argv[1], '.mjs');
+  fs.appendFileSync(path.join(shots, 'contrast.jsonl'), JSON.stringify({ file, shot: name, theme, measured: m.length, lowest: low }) + '\n');
+  check(`${name}, t3 ${theme}: every text is 4.5:1 or more (lowest ${low?.ratio})`, m.every((x) => x.ratio >= 4.5), m.filter((x) => !(x.ratio >= 4.5)).slice(0, 6));
+}
+
+// ---------- checks ----------
+
+// windowAway has his window lose the focus as when he goes to another
+// tab and back: a second tab is activated, then the page's again. Chrome
+// blurs the window, the cursor still where it was, hides the page, shows
+// it, and gives the focus back, with no script. Headless Chrome blurs
+// the window no other way that leaves the cursor in place: a frame that
+// takes the focus takes the document's too; a new tab brought to the
+// front sometimes hides the page with no blur; a new window or a popup
+// blurs nothing. It throws unless the page heard a trusted blur before
+// the hide, so no cell meant for the blur passes on the hide alone.
+// during runs while the other tab is in front. It returns, for each of
+// the window's blurs, whether his press was on once the page's listeners
+// had run (slk.pressOn, from a listener added after the page's), and what
+// during returned. Chrome draws no frame for a few seconds after, so it
+// waits for one.
+let awayTab = null;
+export async function windowAway(page, js, during) {
+  await js("(window.__awayEv = [], window.__awayOn || (window.__awayOn = 1, addEventListener('blur', (e) => e.target === window && window.__awayEv.push(['blur', e.isTrusted, !!slk.pressOn?.()])), document.addEventListener('visibilitychange', (e) => window.__awayEv.push([document.hidden ? 'hidden' : 'shown', e.isTrusted]))), 0)");
+  const href = await js('location.href');
+  const tabs = await page.tabs();
+  const me = tabs.find((t) => t.url === href)?.id;
+  if (!me) throw new Error('windowAway: the page\'s own tab is not listed');
+  if (!awayTab || !tabs.some((t) => t.id === awayTab)) awayTab = (await page.cdp('Target.createTarget', { url: 'about:blank', background: true })).targetId;
+  // The page must have the focus to lose it.
+  await page.cdp('Target.activateTarget', { targetId: me });
+  for (let i = 0; i < 20 && !(await js('document.hasFocus()')); i++) await sleep(50);
+  const had = await js('[document.hasFocus(), document.activeElement?.tagName || ""]');
+  if (!had[0]) throw new Error('windowAway: the page has not the focus to lose');
+  await page.cdp('Target.activateTarget', { targetId: awayTab });
+  await sleep(300);
+  const seen = during ? await during() : undefined;
+  await page.cdp('Target.activateTarget', { targetId: me });
+  await page.cdp('Page.bringToFront', {}).catch(() => {});
+  await js('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(0))))');
+  const ev = await js('window.__awayEv.splice(0)');
+  const blurAt = ev.findIndex((e) => e[0] === 'blur' && e[1]);
+  const hideAt = ev.findIndex((e) => e[0] === 'hidden');
+  if (blurAt < 0 || (hideAt >= 0 && hideAt < blurAt)) throw new Error(`windowAway: the page heard no trusted blur before the hide: ${JSON.stringify(ev)}, the focus on ${had[1]} before`);
+  return { atBlur: ev.filter((e) => e[0] === 'blur' && e[1]).map((e) => e[2]), seen, events: ev };
+}
+
+let failures = 0;
+let passes = 0;
+// holdRepeat (PAGE_TEST_HOLD_REPEAT=1, set by the hold-repeat-*.mjs files
+// before they load a walk): after every hold he ends, he does again the
+// act that raised it; the file judges only that rule, and the walk's own
+// checks, judged in the walk's own file, are listed.
+const holdRepeat = process.env.PAGE_TEST_HOLD_REPEAT === '1';
+const repeats = { done: 0, loops: [] };
+
+// check prints one expectation: PASS, or FAIL with detail.
+export function check(name, ok, detail) {
+  if (holdRepeat && !repeatCheck) return console.log(`INFO (the walk's own, judged in its own file) ${ok ? 'PASS' : 'FAIL'}  ${name}`);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  ' + JSON.stringify(detail)}`);
+  if (ok) passes++;
+  else failures++;
+}
+
+// done ends the check file: its tally, and exit 1 on any failure.
+const layerBreaks = []; // the page's breaks of its rule for the cursor and the layers (b.layerRule)
+// presses is the file's tally of the presses it sent (b.cdp): how many
+// waited for the still time, and how many each cell's reason named as
+// refused at their start.
+const presses = { sent: 0, waited: 0, named: new Map() };
+let repeatCheck = false;
+export function done() {
+  if (holdRepeat) {
+    repeatCheck = true;
+    // A walk whose holds slk's changes all raise, none of his acts, has
+    // no act to do again: it says so.
+    check(`after he ends a hold, the act that raised it, done again with nothing changed since, raises no hold with the same cause and parts (${repeats.done ? `${repeats.done} acts done again` : 'no act of his raised a hold here'})`, !repeats.loops.length, repeats.loops.slice(0, 12));
+    repeatCheck = false;
+  }
+  if (layerBreaks.length) check('with a layer open, the cursor is inside the top layer after every act and hold (page.js, cursorToTop)', false, layerBreaks.slice(0, 12));
+  if (presses.sent) console.log(`INFO presses: ${presses.sent} sent, ${presses.waited} waited for the still time, named as refused at the start: ${JSON.stringify(Object.fromEntries(presses.named))}`);
+  console.log(`${passes} passed, ${failures} failed`);
+  // On macOS a pipe takes writes asynchronously: exit once they are out, or
+  // the last lines of a long run are lost.
+  process.exitCode = failures ? 1 : 0;
+  process.stdout.write('', () => process.exit());
+}

@@ -1,0 +1,92 @@
+# The page checks (tools/pagetest) run on every commit: about 20 minutes
+# on four lanes, still-clock included. The full run, before a merge, is
+# tools/page-test.sh with no names. static first, then longest first, so
+# the four lanes end close together. still-clock times its presses to a
+# few ms, so it runs alone, after the rest have passed:
+#
+#   grep -v '^#' tools/page-test-per-commit.txt | xargs -P4 -n1 tools/page-test.sh && tools/page-test.sh still-clock
+#
+static
+late
+hold-gate-names
+still-shown
+hold-wait-moved
+hold-notes
+press-escape
+press-under-blur
+press-removed-held
+pointer
+choice
+press-key-commit
+hold-walk-middle-cells
+button
+still-bless
+still-unseen
+chosen
+still-wheel-keep
+questions-late
+chosen-movers
+press-key-held
+layers-press-pointers
+hold-answer-layer
+still-real
+apps
+questions-space-dismiss
+layers-resize-held
+press-ends
+header-menu-place
+scroll-more
+chosen-commits
+layers-key-opener-press
+views
+chosen-races
+edit
+writes
+marks
+channel
+header
+postguard
+moves
+presence
+inbox
+react
+merged
+frame
+jump
+search
+results
+press-kept-switch
+cmdline
+complete
+composer
+split-moves
+still-held
+slash
+complete-guards
+people
+pending-stamp
+pins
+paint-merge
+listfilter
+searchhere
+press-into-view
+switch
+fold
+layers-given-back
+threadkey
+zoom
+wire
+#
+# These hold the only checks of their rule or look and run only in the
+# full run, because they do not fit the time: chord-hold, hints,
+# layers-alike, layers-held, layers-keys, layers-press-key,
+# layers-review, layers-still-controls, look-t3, look-t3-inbox,
+# mark-prompts, own-jump-cause, placement-420, placement-560,
+# placement-900, press-after-answer, press-double, press-into-columns,
+# press-into-other-parts, press-into-views, question-stays,
+# questions-lost, rows, still-anchor, still-scrollers, targets, toasts.
+# Left out too, because they fail for a known cause: more, list,
+# listsort and draftpreview, whose second press can fall inside the
+# browser's 500 ms multi-click window; read, whose narrowing cell fails
+# on every run; files, whose three slash-command list cells fail now
+# and then.

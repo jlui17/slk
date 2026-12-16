@@ -97,3 +97,7 @@ func (m Model) toastColor() color.Color {
 	}
 	return styles.Accent
 }
+
+// Toast is the toast now in the slot, "" for none: what the thread page
+// says when a command it ran did not run, as the terminal says it.
+func (m Model) Toast() string { return m.toast }

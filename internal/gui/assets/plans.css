@@ -1,0 +1,17 @@
+/* ---------- A plan that folds (plans.js): its title carries the
+   chevron the terminal draws after it, and a folded plan shows only its
+   title ---------- */
+.plan.folds > h3 { cursor: pointer; }
+.plan.folds > h3::after { content: "\25BE"; margin-left: 8px; font-weight: 400; color: var(--ink-muted); }
+.plan.folds.shut > h3::after { content: "\25B8"; }
+.plan.folds.shut > :not(h3) { display: none; }
+
+/* ---------- A long card that folds (plans.js): folded it shows its
+   head and first lines, and the fold row under it says how many more
+   there are; the row is the click target, as in the terminal ---------- */
+.att.shut { overflow: hidden; }
+.fold-row {
+  display: block; margin: 4px 0 0 17px; text-align: left;
+  font: 400 13.5px/20px var(--label-face); color: var(--ink-muted);
+}
+.fold-row:hover { color: var(--ink); }

@@ -1,0 +1,129 @@
+/* What opens over the page, in the "t3" look (look-t3.css): the shades,
+   the menus (the More menu, a header's ⋯ menu, the workspace menu, the
+   command line's matches), the panels (marks, a person's card, New
+   message, the forward picker, an app's form, the message shortcuts),
+   the image viewer and every question. The same markup as the slk look,
+   drawn with the look's tokens; every rule sits under [data-look="t3"].
+
+   One shape for each kind, as T3 draws it: a menu is a 12px card of
+   32px rows, the keyboard's row filled, never barred; a panel is Jump's
+   16px card; a question is a notice with the amber edge and the one main
+   answer in blue. */
+
+[data-look="t3"] {
+  /* ---------- Shades: one grey for every panel ---------- */
+  .marks-shade, .people-shade, .forward-shade, .app-shade { background: var(--shade); }
+
+  /* ---------- Menus ---------- */
+  #more-menu, .cmd-menu, .ws-menu, .me-menu, .keyline .cmdline .cands {
+    background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--pop-shadow);
+  }
+  #more-menu, .ws-menu { padding: 4px; }
+  .more-row, .cmd-item, .wsrow, .me-row, .sc-row {
+    min-height: 32px; border-radius: 8px; font-size: 13.5px; line-height: 20px;
+  }
+  .more-row { padding: 6px 10px; font-weight: 500; }
+  .more-row .sub { font-size: 12px; line-height: 16px; }
+  .more-row:hover, .cmd-item:hover, .wsrow:hover, .me-row:hover, .sc-row:hover { background: var(--hover); }
+  .more-row.at, .cmd-item.at, .wsrow.at, .me-row.at, .sc-row.at { background: var(--sel); }
+  .more-row.at::before, .wsrow.at::before, .me-row.at::before, .sc-row.at::before { display: none; }
+  .more-apart { margin: 4px -4px 2px; padding: 8px 14px 2px; font: 500 12px/18px var(--label-face); }
+  .more-back { margin: 0 -4px 4px; width: calc(100% + 8px); padding: 4px 14px 8px; font-size: 12px; }
+  .more-reacted { padding: 6px 10px; font-size: 13.5px; }
+  .cmd-title { font: 500 12px/18px var(--label-face); }
+  /* A command's name in the code face sits on the label's baseline. */
+  .cmd-item { align-items: baseline; }
+  .cmd-item .said { font-size: 11.5px; }
+  .wsrow { height: 34px; padding: 0 10px; font-weight: 400; }
+  .wsrow.unread { font-weight: 600; }
+  .wsrow .ini { width: 22px; height: 22px; border-color: var(--line-strong); border-radius: 6px; background: var(--card); font-size: 10px; }
+
+  /* ---------- Panels: Jump's card ---------- */
+  .form-panel {
+    border-color: var(--line-strong); border-radius: 16px; background: var(--float); box-shadow: var(--pop-shadow);
+  }
+  .marks-head, .form-head { padding: 14px 18px 12px; border-bottom-color: var(--line); }
+  .marks-head h2, .form-title { font: 600 15px/22px var(--label-face); color: var(--ink-name); }
+  .marks-kept, .form-app { font: 400 12.5px/18px var(--label-face); }
+  .jump-row.marks-row { min-height: 52px; }
+  .marks-row .sub { font-size: 12.5px; }
+  .marks-row .del { border-radius: 8px; color: var(--ink-muted); }
+  .marks-row .del:hover, .marks-row.at .del { color: var(--ink-name); }
+
+  /* A person's card: the name the one bright thing, the rest a step down. */
+  .card-shade .jump-panel { width: min(400px, calc(100% - 32px)); }
+  .pc-body { padding: 18px 20px 4px; font: 400 13.5px/20px var(--label-face); }
+  .pc-name { font: 600 17px/24px var(--label-face); }
+  .pc-pres { font-size: 12.5px; }
+  .pc-status, .pc-details { border-top-color: var(--line); }
+  .pc-details { gap: 6px 16px; }
+  .pc-do { gap: 6px; padding: 14px 20px 18px; }
+  .pc-do a.btn {
+    height: 28px; padding: 0 10px; border-color: var(--line-strong); border-radius: 8px; background: var(--card);
+    font: 500 12.5px/1 var(--label-face); color: var(--ink-name);
+  }
+  .pc-do a.btn:hover { background: var(--hover); border-color: var(--line-strong); }
+  .pc-do a.btn kbd { opacity: 1; color: var(--ink-name); border-color: var(--kbd-edge); }
+  .pc-do a.btn:focus-visible { outline-color: var(--blue); }
+
+  /* New message: the people picked as quiet chips over Jump's field. */
+  .pick-shade .pk-what { padding: 12px 18px 0; }
+  .pk-picks { gap: 6px; padding: 10px 18px 0; }
+  .pk-chip {
+    height: 26px; padding: 0 6px 0 10px; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--soft);
+    font: 500 12.5px/1 var(--label-face); color: var(--ink-name);
+  }
+  .pk-chip:hover { background: var(--hover); border-color: var(--line-strong); }
+  .pk-row .pk-tick { color: var(--primary); }
+  .pk-foot { padding: 10px 16px 12px; border-top-color: var(--line); }
+  /* Its words name everyone picked, so it grows a line rather than clip. */
+  .pk-foot button.btn.pk-open { height: auto; min-height: 32px; padding: 6px 10px; line-height: 20px; text-align: left; }
+
+  /* An app's form: T3's fields, the app's Submit the one main button. */
+  .form-body { padding: 16px 18px 4px; font: 400 14px/22px var(--body-face); color: var(--ink); }
+  .form-body > * + * { margin-top: 14px; }
+  .form-body h3.fb { font: 600 14px/20px var(--label-face); }
+  .form-body hr.fb { background: var(--line); }
+  .ff { gap: 6px; }
+  .ff-label { font: 500 13px/18px var(--label-face); }
+  .ff .ff-in {
+    padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card);
+    font: 400 14px/20px var(--body-face); color: var(--ink-name); caret-color: var(--ink-name);
+  }
+  .ff textarea.ff-in { min-height: calc(4 * 20px + 16px); }
+  .ff select.ff-in { padding-left: 6px; } /* the menu sets its words in by 4px of its own */
+  .ff .ff-in:focus {
+    outline: 0; border-color: color-mix(in srgb, var(--blue) 60%, transparent); box-shadow: 0 0 0 3px var(--blue-wash);
+  }
+  .ff [aria-invalid="true"].ff-in { border-color: var(--amber-edge); }
+  .ff-radio { font: 400 14px/20px var(--body-face); }
+  .ff-radio input { margin-top: 3px; accent-color: var(--primary); }
+  .ff-radio input:focus-visible { outline-color: var(--blue); }
+  .ff-err, .form-err { font: 500 12.5px/18px var(--label-face); color: var(--amber); }
+  .ff-err svg.i, .form-err svg.i { stroke: var(--amber-dot); }
+  .form-do { gap: 6px; padding: 14px 18px 16px; border-top: 1px solid var(--line); }
+
+  /* The message shortcuts: the form's card, a menu's rows. */
+  .sc-list { padding: 4px; }
+  .sc-row { padding: 6px 10px; font-weight: 500; }
+  .sc-app { font-size: 12px; }
+  .sc-none { padding: 10px 18px; font-size: 13px; }
+
+  /* ---------- The image viewer: the ground of the page, quiet bars ---------- */
+  .viewer { background: var(--ground); }
+  .vbar { font: 400 13px/20px var(--label-face); }
+  .vbar .vname { font-weight: 600; }
+  .vstage img { border-radius: 12px; }
+  .vstep { border-color: var(--line-strong); background: var(--float); box-shadow: var(--pop-shadow); }
+  .vstep:hover { background: var(--hover); }
+  .vstep:focus-visible { outline-color: var(--blue); }
+
+  /* ---------- Questions: a notice, Keep beside the one main answer ---------- */
+  .notice .btn { height: 28px; }
+  /* The focused answer's ring, however the focus got there, in the look's
+     focus blue (ask.css). */
+  .ask-open button.btn:focus { outline-color: var(--blue); }
+  .forward-shade .notice { margin: 0 12px 12px; }
+  .forward-shade .forward-what { padding: 12px 18px 0; font: 500 12px/18px var(--label-face); }
+
+}

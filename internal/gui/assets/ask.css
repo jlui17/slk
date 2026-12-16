@@ -1,0 +1,14 @@
+/* A message with a question under it (ask.js) shows no bar of buttons:
+   the question's are the ones to press. */
+.msg.asking > .acts { display: none; }
+
+/* An open question's focused button shows its ring however the focus got
+   there: the question puts it there itself, after a click too. */
+.ask-open button.btn:focus { outline: 2px solid var(--ink-name); outline-offset: 2px; }
+
+/* Every cap on a question's buttons is as wide as Esc, and one with no key
+   is kept empty and hidden: ↵ moving with the cursor changes no button's
+   width, so none wraps onto another row under his press. */
+.ask-open .do > button.btn > kbd { min-width: 2.8em; text-align: center; }
+.ask-open .do > button.btn > kbd:empty { visibility: hidden; }
+:root[data-look="slk"] .ask-open .do > button.btn > kbd { display: inline-block; }

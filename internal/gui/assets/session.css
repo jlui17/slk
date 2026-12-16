@@ -1,0 +1,147 @@
+/* The Claude Code panel (session.js; docs/fork.md, "Claude Code beside
+   the thread"), in the t3 look's thread view only. It sits in the
+   thread's column: beside the thread from 1100 px (44% of the column,
+   half of it from 1500 px), under it below 1100 px (47% of the
+   column's height). The thread's line above the box goes while the
+   panel shows, which says the same. Colour rule: blue against amber,
+   never red against green, and every colour that means something sits
+   beside a shape or a word: Working is a blue turning arc, Waits for
+   you amber pause bars on an amber-edged card, Stopped a grey square.
+   Selectors stay flat, so the page reads every control's rule
+   (readControlRules). */
+
+#session { display: none; }
+[data-look="t3"] .frame.session-open #col-main { display: flex; flex-direction: row; }
+[data-look="t3"] .frame.session-open #col-main > .colbody { flex: 1 1 0; min-width: 0; }
+[data-look="t3"] .frame.session-open #session {
+  display: flex; flex-direction: column; flex: 0 0 44%; min-width: 0; min-height: 0;
+  border-left: 1px solid var(--line); background: var(--ground);
+  font-family: var(--label-face); color: var(--ink);
+}
+[data-look="t3"] .frame.session-open #col-main .ts-linerow { display: none; }
+/* The panel names Claude Code: the thread's chip keeps its word only,
+   which leaves the thread's title room in the narrower column. */
+[data-look="t3"] .frame.session-open .ts-chip .lbl { display: none; }
+@media (min-width: 1500px) {
+  [data-look="t3"] .frame.session-open #session { flex: 1 1 0; }
+}
+/* Under 1500 px the thread's header gives its title the channel's room
+   too; the open row in the sidebar names the channel. */
+@media (max-width: 1499px) {
+  [data-look="t3"] .frame.session-open[data-view="thread"] #head .ts-title .tw { display: none; }
+}
+@media (max-width: 1099px) {
+  [data-look="t3"] .frame.session-open #col-main { flex-direction: column; }
+  [data-look="t3"] .frame.session-open #col-main > .colbody { height: auto; min-height: 0; }
+  [data-look="t3"] .frame.session-open #session { flex: 0 0 47%; border-left: 0; border-top: 1px solid var(--line-strong); }
+  /* Hide points the way the panel goes: down, under the thread. */
+  [data-look="t3"] #session .sp-ctl[data-action="panel"] svg.i { transform: rotate(90deg); }
+}
+/* The keyboard is in the panel: its header says so, as a column's does. */
+[data-look="t3"] .frame.session-keys #session .sp-head { box-shadow: inset 0 -2px 0 var(--blue); }
+
+/* ---------- Header: the mark, the state word, Stop, Hide ---------- */
+[data-look="t3"] #session .sp-head {
+  display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--line); box-sizing: border-box;
+}
+[data-look="t3"] #session .sp-ttl { display: inline-flex; align-items: center; gap: 7px; flex: none; font: 650 14px/20px var(--label-face); color: var(--ink-bold); }
+[data-look="t3"] #session svg.i { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+[data-look="t3"] #session .sp-ttl svg.i { width: 14px; height: 14px; }
+[data-look="t3"] #session .st { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding-left: 10px; border-left: 1px solid var(--line); font: 600 12.5px/18px var(--label-face); white-space: nowrap; }
+[data-look="t3"] #session .st[data-tone="amber"] { color: var(--pn-amber); }
+[data-look="t3"] #session .st[data-tone="blue"] { color: var(--blue); }
+[data-look="t3"] #session .st[data-tone="grey"] { color: var(--ink-muted); font-weight: 500; }
+[data-look="t3"] #session .spin { animation: sp-spin 1.2s linear infinite; transform-origin: 50% 50%; }
+@keyframes sp-spin { to { transform: rotate(360deg); } }
+[data-look="t3"] #session .sp-gap { flex: 1; }
+[data-look="t3"] #session .sp-ctl {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px;
+  border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer;
+  font: 500 12.5px/1 var(--label-face); color: var(--ink-muted);
+}
+[data-look="t3"] #session .sp-ctl:hover { background: var(--hover); color: var(--ink-bold); }
+[data-look="t3"] #session .sp-ctl:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+/* ---------- The transcript ---------- */
+[data-look="t3"] #session .sp-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 10px 18px 12px; font: 400 14px/22px var(--body-face); }
+[data-look="t3"] #session .sp-scroll > * { max-width: var(--measure); margin-left: auto; margin-right: auto; }
+[data-look="t3"] #session .sp-scroll p { margin: 0; }
+[data-look="t3"] #session .sp-earlier { margin-bottom: 8px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); text-align: center; }
+[data-look="t3"] #session .sp-you {
+  width: fit-content; max-width: 80%; margin: 10px 0 12px auto; padding: 8px 13px; border-radius: 14px;
+  background: var(--raised); color: var(--ink-bold); overflow-wrap: anywhere;
+}
+[data-look="t3"] #session .sp-text { margin: 8px auto 10px; color: var(--ink); overflow-wrap: anywhere; }
+[data-look="t3"] #session .sp-you p + p, [data-look="t3"] #session .sp-text p + p { margin-top: 8px; }
+[data-look="t3"] #session code { font: 400 12.5px/18px var(--code-face); padding: 0 3px; border-radius: 4px; background: var(--inline-code, var(--sunk)); overflow-wrap: anywhere; }
+[data-look="t3"] #session pre { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: var(--sunk); font: 400 12.5px/18px var(--code-face); white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-look="t3"] #session pre code { padding: 0; background: none; }
+[data-look="t3"] #session .sp-tool {
+  display: flex; align-items: baseline; gap: 7px; min-width: 0; margin: 3px auto;
+  font: 400 13px/20px var(--label-face); color: var(--ink-muted);
+}
+[data-look="t3"] #session .sp-tool svg.i { position: relative; top: 2px; }
+[data-look="t3"] #session .sp-tool b { flex: none; font-weight: 600; color: var(--ink-name); }
+[data-look="t3"] #session .sp-tool code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; color: var(--ink-muted); }
+[data-look="t3"] #session .sp-failed { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--pn-amber); font-weight: 600; }
+[data-look="t3"] #session .sp-turn { display: flex; align-items: center; gap: 8px; margin: 10px auto; font: 400 12px/18px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-turn::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+[data-look="t3"] #session .sp-error { display: flex; align-items: baseline; gap: 7px; margin: 6px auto; font: 500 13px/20px var(--label-face); color: var(--pn-amber); }
+[data-look="t3"] #session .sp-error svg.i { position: relative; top: 2px; }
+[data-look="t3"] #session .sp-note { color: var(--ink-muted); }
+[data-look="t3"] #session .sp-answer { margin: 6px auto; font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-answer b { color: var(--ink-name); font-weight: 600; }
+[data-look="t3"] #session .sp-working { display: flex; align-items: center; gap: 7px; margin: 8px auto; font: 500 13px/20px var(--label-face); color: var(--blue); }
+
+/* ---------- The dock: the card, the box, the foot ---------- */
+[data-look="t3"] #session .sp-dock { flex: none; padding: 4px 18px 10px; }
+[data-look="t3"] #session .sp-dock > * { max-width: var(--measure); margin-left: auto; margin-right: auto; }
+[data-look="t3"] #session .sp-ask, [data-look="t3"] #session .sp-stopped {
+  margin-bottom: 8px; padding: 12px 12px 10px 14px; border-radius: 14px; background: var(--card);
+}
+[data-look="t3"] #session .sp-ask { border: 1px solid var(--pn-amber-edge); }
+[data-look="t3"] #session .sp-stopped { border: 1px solid var(--line-strong); }
+[data-look="t3"] #session .sp-lab { display: flex; align-items: center; gap: 6px; font: 600 12px/18px var(--label-face); color: var(--pn-amber); }
+[data-look="t3"] #session .sp-q { margin: 3px 0 0; font: 500 14px/21px var(--label-face); color: var(--ink-bold); overflow-wrap: anywhere; }
+[data-look="t3"] #session .sp-q code { white-space: normal; }
+[data-look="t3"] #session .sp-hint { margin-top: 6px; font: 400 12px/18px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-why { display: flex; align-items: baseline; gap: 7px; font: 400 13.5px/20px var(--label-face); color: var(--ink); }
+[data-look="t3"] #session .sp-why svg.i { position: relative; top: 1px; color: var(--ink-muted); }
+[data-look="t3"] #session .sp-why b { color: var(--ink-bold); font-weight: 600; }
+[data-look="t3"] #session .sp-stderr { max-height: 7.5em; overflow: hidden; color: var(--ink-muted); }
+[data-look="t3"] #session .sp-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+[data-look="t3"] #session .sp-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 11px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); cursor: pointer;
+  font: 500 13px/1 var(--label-face); color: var(--ink-name);
+}
+[data-look="t3"] #session .sp-btn:hover { background: var(--hover); }
+[data-look="t3"] #session .sp-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+[data-look="t3"] #session .sp-btn.sp-main { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+[data-look="t3"] #session .sp-btn.sp-main:hover { background: var(--primary); opacity: 0.92; }
+[data-look="t3"] #session .sp-btn > kbd { min-width: 16px; height: 16px; font-size: 10px; }
+[data-look="t3"] #session .sp-btn.sp-main > kbd { background: none; border-color: color-mix(in srgb, var(--on-primary) 55%, transparent); color: var(--on-primary); }
+
+[data-look="t3"] #session .sp-boxrow {
+  display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 12px;
+  border: 1px solid var(--composer-edge, var(--line-strong)); border-radius: 12px; background: var(--card);
+}
+[data-look="t3"] #session .sp-boxrow:focus-within { border-color: var(--blue); }
+[data-look="t3"] #session .sp-field {
+  flex: 1; min-width: 0; min-height: 22px; max-height: 160px; resize: none; border: 0; padding: 1px 0; background: none;
+  font: 400 14px/22px var(--body-face); color: var(--ink-bold); outline: none;
+}
+[data-look="t3"] #session .sp-field::placeholder { color: var(--ink-muted); opacity: 1; }
+[data-look="t3"] #session .sp-field:disabled { cursor: default; }
+[data-look="t3"] #session .sp-send {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 5px 0 10px;
+  border: 0; border-radius: 7px; background: var(--primary); cursor: pointer;
+  font: 500 12.5px/1 var(--label-face); color: var(--on-primary);
+}
+[data-look="t3"] #session .sp-send:disabled { display: none; } /* a stopped session takes nothing: its card says how to start again */
+[data-look="t3"] #session .sp-send > kbd { min-width: 16px; height: 16px; font-size: 10px; background: none; border-color: color-mix(in srgb, var(--on-primary) 55%, transparent); color: var(--on-primary); }
+[data-look="t3"] #session .sp-foot { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 7px 4px 0; font: 400 12px/16px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-foot svg.i { width: 12px; height: 12px; }
+[data-look="t3"] #session .sp-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11.5px/16px var(--code-face); }
+[data-look="t3"] #session .sp-age { flex: none; white-space: nowrap; }

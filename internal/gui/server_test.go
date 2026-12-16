@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/png"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -61,7 +63,7 @@ func (f *fakeImages) Bytes(key string) ([]byte, error) {
 
 func serveTest(t *testing.T, images ImageSource) (*Store, *Server) {
 	t.Helper()
-	t.Setenv(HostEnv, "")
+	t.Setenv(AddrEnv, "")
 	store := NewStore()
 	store.join() // a page reads it, so Set keeps what it renders
 	srv, err := Serve(store, images)
@@ -85,14 +87,14 @@ func get(t *testing.T, url string) (*http.Response, string) {
 
 func TestServerNeedsTheToken(t *testing.T) {
 	store, srv := serveTest(t, nil)
-	store.Set(testThread())
+	store.SetThread(testThread())
 	page := srv.URL()
-	if !strings.HasPrefix(page, "http://127.0.0.1:") {
-		t.Fatalf("URL %s, want 127.0.0.1 with %s unset", page, HostEnv)
+	if !strings.HasPrefix(page, "http://localhost:") {
+		t.Fatalf("URL %s, want localhost with %s unset", page, AddrEnv)
 	}
 	u, _ := url.Parse(page)
 	root, token := "http://"+u.Host+"/", strings.Trim(u.Path, "/")
-	for _, path := range []string{"", "thread", "events", "wrongtoken/thread", "wrongtoken/", token[:len(token)-1] + "x/thread", strings.ToLower(token) + "/thread"} {
+	for _, path := range []string{"", "thread", "part/thread", "page.js", "events", "wrongtoken/thread", "wrongtoken/", token[:len(token)-1] + "x/thread", strings.ToLower(token) + "/thread"} {
 		resp, body := get(t, root+path)
 		if resp.StatusCode != http.StatusNotFound || strings.Contains(body, "the total is wrong") {
 			t.Errorf("GET /%s: %d %q, want 404 and no thread", path, resp.StatusCode, body)
@@ -110,18 +112,56 @@ func TestServerNeedsTheToken(t *testing.T) {
 	}
 }
 
+// No other page may frame the page: it only ever opens top-level, and a
+// frame would let another page dress its buttons up as its own.
+func TestServerPageIsNeverFramed(t *testing.T) {
+	_, srv := serveTest(t, nil)
+	resp, _ := get(t, srv.URL())
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Errorf("CSP %q has no frame-ancestors 'none'", csp)
+	}
+}
+
+// The page loads every stylesheet and script in assets, page.css and
+// page.js first, so a feature's own file needs no line in a shared one.
+func TestServerPageLoadsEveryAsset(t *testing.T) {
+	_, srv := serveTest(t, nil)
+	_, page := get(t, srv.URL())
+	for _, list := range [][]string{styles, scripts} {
+		if len(list) < 1 || (list[0] != "page.css" && list[0] != "page.js") {
+			t.Errorf("assets %v: want page.css or page.js first", list)
+		}
+	}
+	if len(scripts) < 2 {
+		t.Errorf("scripts %v: want page.js and at least one feature's", scripts)
+	}
+	at := -1
+	for _, name := range append(styles, scripts...) {
+		i := strings.Index(page, `"`+name+`"`)
+		if i < at {
+			t.Errorf("%s is out of order in the page", name)
+		}
+		at = i
+		resp, body := get(t, srv.URL()+name)
+		if resp.StatusCode != http.StatusOK || body == "" || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/") {
+			t.Errorf("GET %s: %d %q", name, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+	}
+}
+
 func TestServerRendersTheThread(t *testing.T) {
 	store, srv := serveTest(t, nil)
-	_, body := get(t, srv.URL()+"thread")
-	if body != "" {
-		t.Errorf("empty store: %q", body)
+	if resp, body := get(t, srv.URL()+"part/thread"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("empty store: %d %q, want 404", resp.StatusCode, body)
 	}
-	store.Set(testThread())
-	resp, body := get(t, srv.URL()+"thread")
+	store.SetThread(testThread())
+	_, head := get(t, srv.URL()+"part/head")
+	resp, body := get(t, srv.URL()+"part/thread")
+	body = head + body
 	if ct := resp.Header.Get("Content-Type"); ct != "text/html; charset=utf-8" {
 		t.Errorf("Content-Type %q", ct)
 	}
-	for _, want := range []string{`<span class="chan">#checkout-web</span>`, `id="m-1.0"`, "the total is wrong", "fixed", "2 replies"} {
+	for _, want := range []string{`<span class="where">#checkout-web</span>`, `id="m-1.0"`, "the total is wrong", "fixed", "2 replies"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("thread lacks %q:\n%s", want, body)
 		}
@@ -151,12 +191,18 @@ func TestServerEventsFollowTheStore(t *testing.T) {
 			}
 		}
 	}
-	if got := next(); got != "data: 0" {
-		t.Errorf("first event %q, want data: 0", got)
+	if got := next(); got != "data: {}" {
+		t.Errorf("first event %q, want no parts", got)
 	}
-	store.Set(testThread())
-	if got := next(); got != "data: 1" {
-		t.Errorf("after a change %q, want data: 1", got)
+	if got := next(); got != `data: {"version":0}` {
+		t.Errorf("first commit event %q, want version 0", got)
+	}
+	store.SetThread(testThread())
+	if got := next(); got != `data: {"head":1,"thread":1}` {
+		t.Errorf("after a change %q, want the header and messages at version 1", got)
+	}
+	if got := next(); got != `data: {"version":1}` {
+		t.Errorf("commit event after a change %q, want version 1", got)
 	}
 }
 
@@ -177,9 +223,9 @@ func TestServerImages(t *testing.T) {
 		{Kind: "image", Name: "shot.png", FileID: "F1", Thumbs: []core.ThumbSpec{{URL: "https://files.slack.com/t720.png", W: 720, H: 400}}},
 		{Kind: "image", Name: "login.png", FileID: "F2", Thumbs: []core.ThumbSpec{{URL: "https://files.slack.com/login.png", W: 720, H: 400}}},
 	}
-	store.Set(th)
+	store.SetThread(th)
 
-	_, page := get(t, srv.URL()+"thread")
+	_, page := get(t, srv.URL()+"part/thread")
 	if strings.Contains(page, "files.slack.com") {
 		t.Errorf("the page holds a Slack file URL:\n%s", page)
 	}
@@ -212,29 +258,9 @@ func TestServerImages(t *testing.T) {
 		t.Errorf("unknown id: %d, fetches %d -> %d", resp.StatusCode, before, len(images.fetched))
 	}
 	// Once the image leaves the page, its id serves nothing.
-	store.Set(testThread())
+	store.SetThread(testThread())
 	if resp, _ := get(t, srv.URL()+"img/F1-720"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("image no longer on the page: %d, want 404", resp.StatusCode)
-	}
-}
-
-// With no host set the page is for a browser on this machine, and the
-// server listens on loopback only; a container's host name opens it to
-// the browser outside.
-func TestServerAddressFollowsTheHostEnv(t *testing.T) {
-	_, local := serveTest(t, nil)
-	if ip := local.addr.IP.String(); ip != "127.0.0.1" || !strings.HasPrefix(local.URL(), "http://127.0.0.1:") {
-		t.Errorf("no host: listens on %s, URL %s; want 127.0.0.1 for both", ip, local.URL())
-	}
-
-	t.Setenv(HostEnv, "slk-agent-backend.orb.local")
-	container, err := Serve(NewStore(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer container.Close()
-	if ip := container.addr.IP; !ip.IsUnspecified() || !strings.HasPrefix(container.URL(), "http://slk-agent-backend.orb.local:") || !strings.HasSuffix(container.URL(), "/") {
-		t.Errorf("container host: listens on %s, URL %s; want every interface and the host name", ip, container.URL())
 	}
 }
 
@@ -249,7 +275,7 @@ func pageWithImage(t *testing.T, store *Store, url string) {
 	t.Helper()
 	th := testThread()
 	th.Replies[0].Attachments = []core.Attachment{{Kind: "image", Name: "shot.png", FileID: "F1", Thumbs: []core.ThumbSpec{{URL: url, W: 720, H: 400}}}}
-	store.Set(th)
+	store.SetThread(th)
 }
 
 // With image_loading off, the page refuses a gated image as the panes
@@ -311,5 +337,79 @@ func TestServerImageFetchOutlivesThePageRequest(t *testing.T) {
 	time.Sleep(30 * time.Millisecond)
 	if _, err := fetcher.Fetch(context.Background(), imgpkg.FetchRequest{Key: "F1-720", URL: slack.URL + "/t720.png", Target: image.Pt(100, 100), Gated: true}); err != nil {
 		t.Errorf("the pane's fetch, joined to the page's: %v", err)
+	}
+}
+
+// firstEvent opens the page's event stream and returns its first data
+// line.
+func firstEvent(t *testing.T, url string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	lines := bufio.NewReader(resp.Body)
+	for {
+		line, err := lines.ReadString('\n')
+		if err != nil {
+			t.Fatalf("event stream: %v", err)
+		}
+		if strings.HasPrefix(line, "data: ") {
+			return strings.TrimSpace(line)
+		}
+	}
+}
+
+// A page that joins after the last one left gets its first versions once
+// the feeder filled the parts again, never the parts leave emptied.
+func TestServerEventsWaitForTheFeedAfterTheLastReaderLeft(t *testing.T) {
+	store, srv := serveTest(t, nil)
+	store.SetThread(testThread())
+	joined := make(chan struct{}, 1)
+	store.NotifyReaders(joined)
+	store.leave() // the last reader leaves: every part is emptied
+	go func() {
+		<-joined
+		time.Sleep(50 * time.Millisecond) // a feeder that takes a moment
+		store.SetThread(testThread())
+		store.Fed()
+	}()
+	if got, want := firstEvent(t, srv.URL()+"events"), `data: {"head":3,"thread":3}`; got != want {
+		t.Errorf("first event %q, want %q: the parts as fed again, not emptied", got, want)
+	}
+}
+
+// A feeder that never says it fed holds the page back only feedWait.
+func TestServerEventsSendWithoutAFeedAfterAWhile(t *testing.T) {
+	defer func(w time.Duration) { feedWait = w }(feedWait)
+	feedWait = 50 * time.Millisecond
+	store, srv := serveTest(t, nil)
+	store.SetThread(testThread())
+	store.leave()
+	if got, want := firstEvent(t, srv.URL()+"events"), `data: {"head":2,"thread":2}`; got != want {
+		t.Errorf("first event %q, want %q: the emptied parts' versions", got, want)
+	}
+}
+
+// A part says its own version and every part's version once it was
+// read, so a page that fetched parts at once can tell one rendered
+// before a change it was told of.
+func TestServerPartSaysItsVersion(t *testing.T) {
+	store, srv := serveTest(t, nil)
+	store.SetThread(testThread())
+	store.SetBox(Box{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.0", Channel: "c", Draft: "one"})
+	store.SetBox(Box{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.0", Channel: "c", Draft: "two"})
+	resp, _ := get(t, srv.URL()+"part/box")
+	_, version, _ := store.Part("box")
+	if got := resp.Header.Get("X-Part-Version"); got != strconv.FormatUint(version, 10) {
+		t.Errorf("X-Part-Version %q, want %d", got, version)
+	}
+	var told map[string]uint64
+	if err := json.Unmarshal([]byte(resp.Header.Get("X-Versions")), &told); err != nil || told["box"] != version || told["thread"] == 0 {
+		t.Errorf("X-Versions %q (%v), want every part's version", resp.Header.Get("X-Versions"), err)
 	}
 }

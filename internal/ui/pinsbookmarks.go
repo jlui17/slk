@@ -308,6 +308,20 @@ func (a *App) openPinsBookmarks(section pinsbookmarks.Section) tea.Cmd {
 	}
 	s := &a.pinsBookmarks
 	key := a.activePinsKey()
+	cmd := a.readPinsBookmarks(key)
+	name, chType, _ := a.channels.Lookup(ids.ChannelID(a.activeChannelID))
+	s.open = key
+	s.model.Open(channelDisplayName(name, chType), section)
+	a.fillPinsBookmarks()
+	a.SetMode(ModePinsBookmarks)
+	a.statusbar.SetMode(&s.model)
+	return cmd
+}
+
+// readPinsBookmarks reads both of key's lists, but one already being
+// read: what the dialog does each time it opens.
+func (a *App) readPinsBookmarks(key pinsKey) tea.Cmd {
+	s := &a.pinsBookmarks
 	l := s.channelLists(key)
 	var cmds []tea.Cmd
 	for list, r := range l.lists {
@@ -315,12 +329,6 @@ func (a *App) openPinsBookmarks(section pinsbookmarks.Section) tea.Cmd {
 			cmds = append(cmds, a.readList(key, pinsbookmarks.Section(list)))
 		}
 	}
-	name, chType, _ := a.channels.Lookup(ids.ChannelID(a.activeChannelID))
-	s.open = key
-	s.model.Open(channelDisplayName(name, chType), section)
-	a.fillPinsBookmarks()
-	a.SetMode(ModePinsBookmarks)
-	a.statusbar.SetMode(&s.model)
 	return tea.Batch(cmds...)
 }
 
@@ -448,16 +456,28 @@ func (a *App) openPinOrBookmark(act pinsbookmarks.Action) tea.Cmd {
 // and Slack takes a pinned thread parent to the message, not its
 // thread.
 func (a *App) openPin(key pinsKey, p pinsbookmarks.Pin, target HerdrTarget) tea.Cmd {
-	reply := p.ThreadTS != "" && p.ThreadTS != p.TS
-	if link := p.Permalink; link != "" && (reply || p.TS == "" || a.herdrOpener(target) != nil) {
+	if link, ok := a.pinOpensAsLink(p, target); ok {
 		return func() tea.Msg { return OpenLinkMsg{URL: link, InHerdr: target} }
 	}
+	cmd, _ := a.applyLocation(pinLocation(key, p), false)
+	return cmd
+}
+
+// pinOpensAsLink is the link openPin opens p by, when it opens it by its
+// permalink and not by a jump to the message.
+func (a *App) pinOpensAsLink(p pinsbookmarks.Pin, target HerdrTarget) (string, bool) {
+	reply := p.ThreadTS != "" && p.ThreadTS != p.TS
+	link := p.Permalink
+	return link, link != "" && (reply || p.TS == "" || a.herdrOpener(target) != nil)
+}
+
+// pinLocation is where p's message is, in key's conversation.
+func pinLocation(key pinsKey, p pinsbookmarks.Pin) Location {
 	loc := Location{TeamID: ids.TeamID(key.teamID), ChannelID: ids.ChannelID(key.channelID), MessageTS: ids.MessageTS(p.TS)}
-	if reply {
+	if p.ThreadTS != "" && p.ThreadTS != p.TS {
 		loc.ThreadTS = ids.ThreadTS(p.ThreadTS)
 	}
-	cmd, _ := a.applyLocation(loc, false)
-	return cmd
+	return loc
 }
 
 // pinsBookmarksKey is p and B in normal mode.

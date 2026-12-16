@@ -1,0 +1,19 @@
+/* The message shortcuts (shortcuts.js): the form's panel (forms.css),
+   narrower, with one row for each shortcut, its name and its app's at
+   the right, the keyboard's row as the More menu marks it. */
+.sc-panel { width: min(440px, calc(100% - 32px)); }
+.sc-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 0; }
+.sc-none { margin: 0; padding: 10px 20px; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
+.sc-row {
+  position: relative; display: flex; align-items: baseline; gap: 12px; width: 100%; min-height: 34px; padding: 7px 20px; text-align: left;
+  font: 500 14px/20px var(--label-face); color: var(--ink-name);
+}
+.sc-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sc-app { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: 13px; color: var(--ink-muted); }
+.sc-row:hover { background: var(--hover); }
+.sc-row.at { background: var(--sel); }
+.sc-row.at::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ink-name); }
+.sc-panel .form-note { padding-top: 10px; text-align: left; }
+.sc-panel .form-note:empty { display: none; }
+.sc-panel:focus { outline: 0; }
+.sc-panel .form-head { border-bottom: 0; padding-bottom: 4px; }

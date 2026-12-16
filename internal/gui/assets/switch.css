@@ -1,0 +1,3 @@
+/* The switch to slk's terminal (switch.js): a button at the key line's
+   right, before All keys, as far from it as the hints are apart. */
+.keyline .right .switch { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; }

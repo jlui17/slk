@@ -70,12 +70,12 @@ func TestBlockKitTextAndInertButtons(t *testing.T) {
 	want := `<h3>Deploy &lt;prod&gt;</h3>` +
 		`<div class="bk"><p><strong>ready</strong> to ship</p><div class="fields"><div><p><em>env</em></p></div><div><p>prod</p></div></div><div class="buttons"><span class="btn">Open</span></div></div>` +
 		`<hr>` +
-		`<div class="context"><div><p>by <span class="mention">@Nadia Brandt</span></p></div></div>` +
+		`<div class="context"><div><p>by <button type="button" class="mention" data-user="U1">@Nadia Brandt</button></p></div></div>` +
 		`<div class="buttons"><span class="btn">Approve</span></div>`
 	if got != want {
 		t.Errorf("blocks\n got %s\nwant %s", got, want)
 	}
-	if strings.Contains(got, "<button") || strings.Contains(got, "<form") {
+	if strings.Contains(strings.ReplaceAll(got, `<button type="button" class="mention"`, ""), "<button") || strings.Contains(got, "<form") {
 		t.Errorf("blocks hold a control: %s", got)
 	}
 }
@@ -97,10 +97,10 @@ func TestMessageParts(t *testing.T) {
 	for _, want := range []string{
 		`<time class="time" title="Tuesday, November 14th, 2023 at 10:12 AM">10:12<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Nadia Brandt</span></div>`,
 		`<p>see attached<span class="edited">(edited)</span></p>`,
-		`<figure><div class="shot"><img src="img/F1-720" width="720" height="400" alt="receipt.png" loading="lazy"></div><figcaption>receipt.png</figcaption></figure>`,
+		`<figure><div class="shot"><img src="img/F1-720" width="720" height="400" alt="receipt.png" loading="lazy" data-full="F1-preview-720"></div><figcaption>receipt.png</figcaption></figure>`,
 		`<div class="file">` + pageIcon + `<span><span class="fname"><a href="https://slack.com/files/U1/F2/notes.pdf" target="_blank" rel="noopener noreferrer">notes.pdf</a></span><span class="fmeta">2 KB</span></span></div>`,
-		`<span class="react mine" title=":eyes:"><span class="emoji">👀</span>2<span class="you">you</span></span>`,
-		`<span class="react" title=":partyparrot:"><span class="emoji"><img class="emoji"`,
+		`<button type="button" class="react mine" data-emoji="eyes" title=":eyes:" aria-pressed="true"><span class="emoji">👀</span>2<span class="you">you</span></button>`,
+		`<button type="button" class="react" data-emoji="partyparrot" title=":partyparrot:" aria-pressed="false"><span class="emoji"><img class="emoji"`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("message lacks %s\n%s", want, got)
@@ -144,7 +144,7 @@ func TestUntrustedStringsAreEscaped(t *testing.T) {
 	const bad = `<img src=x onerror="alert(1)">'`
 	const shown = "&lt;img src=x onerror=&#34;alert(1)&#34;&gt;&#39;"
 	const js = "javascript:alert(1)"
-	got, _ := renderThread(Thread{
+	th := Thread{
 		ChannelID: "C1", ThreadTS: "1.0",
 		ChannelNames: map[string]string{"C1": bad},
 		UserNames:    map[string]string{"U1": bad},
@@ -174,7 +174,9 @@ func TestUntrustedStringsAreEscaped(t *testing.T) {
 			}},
 		},
 		Now: time.Unix(1, 0).UTC(),
-	})
+	}
+	got, _ := renderThread(th)
+	got = renderHead(th) + got
 	for _, raw := range []string{"<img src=x", `onerror="`, `href="javascript`, `href="` + js} {
 		if strings.Contains(got, raw) {
 			t.Errorf("the page holds %q:\n%s", raw, got)
@@ -182,20 +184,22 @@ func TestUntrustedStringsAreEscaped(t *testing.T) {
 	}
 	for _, piece := range []string{
 		`data-title="Thread in #` + shown + `"`,
-		`<span class="chan">#` + shown + `</span>`,
+		`<span class="where">#` + shown + `</span>`,
+		`<span class="chan">Thread from ` + shown + `</span>`,
 		`<time class="time" title="Today at ` + shown + ` PM">`,
 		`<span class="name">` + shown + `</span>`,
 		`<figcaption>` + shown + `</figcaption>`,
 		`<span class="fname">` + shown + `</span>`,
 		`<span class="mention">@` + shown + `</span>`,
-		`<span class="mention">#` + shown + `</span>`,
-		`<span class="react mine" title=":` + shown + `:">`,
+		`<button type="button" class="mention" data-user="U1">@` + shown + `</button>`,
+		`<button type="button" class="mention" data-channel="C1" data-name="` + shown + `">#` + shown + `</button>`,
+		`<button type="button" class="react mine" data-emoji="` + shown + `" title=":` + shown + `:" aria-pressed="true">`,
 	} {
 		if !strings.Contains(got, piece) {
 			t.Errorf("the page lacks %s", piece)
 		}
 	}
-	if n := strings.Count(got, `<span class="mention">@`+shown+`</span>`); n != 3 {
+	if n := strings.Count(got, `<span class="mention">@`+shown+`</span>`) + strings.Count(got, `<button type="button" class="mention" data-user="U1">@`+shown+`</button>`); n != 3 {
 		t.Errorf("%d person and group mention chips hold the payload as text, want 3 (rich text person and group, mrkdwn person)", n)
 	}
 	if n := strings.Count(got, shown); n < 23 {

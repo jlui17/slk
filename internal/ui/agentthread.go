@@ -8,8 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/muesli/reflow/truncate"
 
-	"github.com/gammons/slk/internal/core"
-	"github.com/gammons/slk/internal/slack/mrkdwn"
 	"github.com/gammons/slk/internal/ui/messages"
 )
 
@@ -104,6 +102,9 @@ type agentSidebar struct {
 	thread       agentThreadState
 	// marks holds the threads marked with :agent (agentthread_mark.go).
 	marks AgentThreadMarkStore
+	// marksGen counts the marks :agent changed, so a reader of a mark
+	// (the thread page's commands) knows when to read it again.
+	marksGen uint64
 
 	// requestLabel asks the model for a refined tab label, once
 	// automatically per tracked thread (labelRequested; see
@@ -118,40 +119,15 @@ type agentSidebar struct {
 	// result lands (agentthread_retitle.go).
 	retitleGen uint64
 
-	// requestVerdict and workingJudge drive the model working verdict
-	// for the last-message shapes the derived signal can't decide; see
+	// requestVerdict asks the model for a working verdict for the
+	// last-message shapes the derived signal can't decide; see
 	// agentworking_llm.go.
 	requestVerdict AgentWorkingJudgeFunc
-	workingJudge   workingJudgeState
 
-	// working mirrors the assistant's turn state from the last
-	// AssistantStatusMsg for the tracked thread. It is one leg of
-	// effectiveState (the other is the content-derived signal from
-	// lastMsg — see agentworking.go); while the effective state is
-	// working, unread changes ride the next idle report instead of
-	// publishing a completion that would stomp the live working state.
-	working bool
-	// lastMsg backs the derived working signal: the tracked thread's
-	// newest message, maintained by the noteAgentThread* hooks and the
-	// panel snapshot (agentworking.go).
-	lastMsg agentLastMsg
-	// earlierMsgs is the judge's context: the last maxJudgeEarlierMsgs
-	// messages before lastMsg, oldest first (agentworking_llm.go).
-	earlierMsgs []agentLastMsg
-	// usersClaudeCodePost is the most recent post of the user's Claude
-	// Code in the thread, zero when it has not posted; its ts lets a
-	// deletion or an edit of that post forget it (agentworking.go).
-	usersClaudeCodePost agentLastMsg
-	// statusText is the working state's transient message ("is
-	// thinking…"), kept so a display refresh can republish the row
-	// without blanking it.
-	statusText string
-	// unread holds the timestamps of the tracked thread's unread
-	// replies per Slack's read state: added on arrival, dropped when
-	// the reply is deleted, emptied when any device marks the thread
-	// read. Timestamps rather than a bare count so a deletion can
-	// remove exactly what it retracts; empty means read.
-	unread map[string]struct{}
+	// agentTrack is the tracked thread's state: its agent's turn, its
+	// newest messages, the judge's verdict on them and its unread
+	// replies (agenttrack_fork.go).
+	agentTrack
 }
 
 // agentThreadState identifies the tracked agent thread — the last thread
@@ -212,6 +188,7 @@ func (a *App) SetAgentReporter(report AgentReportFunc, reportUnread AgentUnreadR
 // future open path can skip them. The cmd is the tab label's fetch, if any.
 func (a *App) setThreadPanel(parent messages.MessageItem, replies []messages.MessageItem, channelID, threadTS string) tea.Cmd {
 	a.threadPanel.SetThread(parent, a.ephemerals.inThread(channelID, threadTS, replies), channelID, threadTS)
+	a.notePinnedOpen(parent, replies, channelID, threadTS) // pinnedthreads_events_fork.go
 	a.updateAgentThread(parent, replies, channelID, threadTS)
 	a.snapshotAgentThreadLast(parent, replies, channelID, threadTS)
 	labelCmd := a.maybeRequestAgentTabLabel(parent, replies, channelID, threadTS)
@@ -287,14 +264,9 @@ func (a *App) trackAgentThread(parent messages.MessageItem, channelID, threadTS,
 	// id replaces the previous entry — switching between two agents'
 	// threads needs no cross-agent release.
 	a.agentSidebar.thread = next
-	a.agentSidebar.working = false
-	a.agentSidebar.lastMsg = agentLastMsg{}
-	a.agentSidebar.earlierMsgs = nil
-	a.agentSidebar.usersClaudeCodePost = agentLastMsg{}
-	a.agentSidebar.workingJudge = workingJudgeState{}
 	// Opening the thread is what starts tracking, and the open path marks
 	// it read, so tracking starts read.
-	a.agentSidebar.unread = nil
+	a.agentSidebar.agentTrack = agentTrack{}
 	a.agentSidebar.labelRequested = false
 	// The initial report is idle: ai_assistant_status is edge-triggered,
 	// so a turn already in progress isn't visible until its next event.
@@ -354,6 +326,7 @@ func (a *App) noteAgentThreadReply(teamID, channelID string, msg messages.Messag
 // funnels through one of them, so the sidebar row mirrors Slack's read
 // state wherever it changed.
 func (a *App) markAgentThreadRead(teamID, channelID, threadTS string) {
+	a.notePinnedRead(teamID, channelID, threadTS) // pinnedthreads_events_fork.go
 	if !a.tracksThread(teamID, channelID, threadTS) || a.agentSidebar.unreadTotal() == 0 {
 		return
 	}
@@ -371,6 +344,7 @@ func (a *App) markAgentThreadRead(teamID, channelID, threadTS string) {
 // boundary rather than a count, so the boundary message is the one thing
 // known to be unread until arrivals refine it.
 func (a *App) markAgentThreadUnread(teamID, channelID, threadTS, boundaryTS string) {
+	a.notePinnedUnread(teamID, channelID, threadTS, boundaryTS) // pinnedthreads_events_fork.go
 	if !a.tracksThread(teamID, channelID, threadTS) || a.agentSidebar.unreadTotal() > 0 {
 		return
 	}
@@ -415,6 +389,7 @@ func (a *App) trackedThreadIn(teamID, channelID string) bool {
 // working→idle edge and light the unseen indicator for a turn nobody
 // knows the end of.
 func (a *App) dropAgentThreadTurnState(teamID string) {
+	a.dropPinnedTurnState(teamID) // pinnedthreads_events_fork.go
 	t := a.agentSidebar.thread
 	if !t.active || !a.agentSidebar.working {
 		return
@@ -442,7 +417,7 @@ func (a *App) dropAgentThreadTurnState(teamID string) {
 // name or mention that resolved late). Deliberately never a completion:
 // a title refresh must not light the unseen indicator.
 func (a *App) reportAgentThreadState() {
-	if a.agentSidebar.report == nil {
+	if a.agentSidebar.report == nil || a.pinnedNeedsHerdr() { // pinnedthreads_events_fork.go
 		return
 	}
 	t := a.agentSidebar.thread
@@ -458,6 +433,9 @@ func (a *App) reportAgentThreadState() {
 // replace blocked with idle, and herdr treats the later blocked→idle edge
 // as a completion on its own.
 func (a *App) reportAgentThreadUnread() {
+	if a.pinnedNeedsHerdr() { // pinnedthreads_events_fork.go
+		return
+	}
 	switch a.agentSidebar.effectiveState() {
 	case AgentWorking:
 		return
@@ -472,30 +450,6 @@ func (a *App) reportAgentThreadUnread() {
 	a.agentSidebar.reportUnread(agentSidebarID(t.agentName), agentSidebarDisplayName(t.agentName), t.title, unreadStatusMessage(a.agentSidebar.unreadTotal()))
 }
 
-// addUnread, dropUnread, and unreadTotal own the unread set. A reply
-// that is deleted stops counting: without that the row keeps claiming
-// replies that no longer exist, and a deletion in a workspace the user
-// isn't in leaves nothing on screen to reconcile it against.
-func (g *agentSidebar) addUnread(ts string) {
-	if ts == "" {
-		return
-	}
-	if g.unread == nil {
-		g.unread = map[string]struct{}{}
-	}
-	g.unread[ts] = struct{}{}
-}
-
-func (g *agentSidebar) dropUnread(ts string) bool {
-	if _, ok := g.unread[ts]; !ok {
-		return false
-	}
-	delete(g.unread, ts)
-	return true
-}
-
-func (g *agentSidebar) unreadTotal() int { return len(g.unread) }
-
 // unreadStatusMessage renders the sidebar row's status text for n unread
 // replies.
 func unreadStatusMessage(n int) string {
@@ -508,42 +462,34 @@ func unreadStatusMessage(n int) string {
 // firstBotMention returns the user ID and display name of the first <@U…>
 // mention in text that resolves to a bot or app user.
 func (a *App) firstBotMention(text string) (userID, name string, ok bool) {
-	for _, id := range mrkdwn.MentionedUserIDs(text) {
-		if id, name, ok := a.botUser(id); ok {
-			return id, name, true
-		}
-	}
-	return "", "", false
+	return firstBotMentionWith(a.agentSidebar.userInfo, text)
 }
 
-// botUser resolves userID to a bot or app user, echoing the ID back so both
-// detection paths (mention and root author) return the same shape. A bot
-// message's author ID (core.BotAuthorID, "B…/username") comes back as its
-// bare bot ID: one bot posting under several usernames is one agent.
+// botUser resolves userID to a bot or app user (botUserWith).
 func (a *App) botUser(userID string) (string, string, bool) {
-	if userID == "" {
-		return "", "", false
-	}
-	name, isBot, ok := a.agentSidebar.userInfo(userID)
-	if !ok || !isBot || name == "" {
-		return "", "", false
-	}
-	return core.AuthorBotID(userID), name, true
+	return botUserWith(a.agentSidebar.userInfo, userID)
 }
 
 // flattenMrkdwn renders a message's mrkdwn to whitespace-collapsed
 // plain text so no raw wire syntax reaches the sidebar, the tab bar, the
 // judge or a link picker row.
 func (a *App) flattenMrkdwn(mrkdwn string) string {
+	return a.flattenWith(a.agentSidebar.userInfo, mrkdwn)
+}
+
+// flattenWith is flattenMrkdwn with userInfo as the user lookup behind
+// slk's name map; with none (slk outside herdr installs none) a mention
+// the name map does not know keeps its id.
+func (a *App) flattenWith(userInfo UserInfoFunc, mrkdwn string) string {
 	text := messages.FlattenMrkdwn(mrkdwn,
 		func(id string) (string, bool) {
 			if name, _ := a.userNames.Get(id); name != "" {
 				return name, true
 			}
-			if a.agentSidebar.userInfo == nil { // outside herdr
+			if userInfo == nil {
 				return "", false
 			}
-			name, _, ok := a.agentSidebar.userInfo(id)
+			name, _, ok := userInfo(id)
 			return name, ok && name != ""
 		},
 		func(id string) (string, bool) {
@@ -586,6 +532,7 @@ func agentSidebarDisplayName(displayName string) string {
 var reduceAgentThread reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	switch m := msg.(type) {
 	case AssistantStatusMsg:
+		a.notePinnedAssistantStatus(m) // pinnedthreads_events_fork.go
 		if !a.tracksThread(m.TeamID, m.ChannelID, m.ThreadTS) || !a.isThreadAgent(m.BotUserID) {
 			return nil, true
 		}
@@ -617,6 +564,7 @@ var reduceAgentThread reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 
 	case HerdrConnectedMsg:
+		a.republishPinnedHerdr() // pinnedthreads_events_fork.go
 		// A plain state report, never a completion: restoring the row
 		// after a reconnect must not light the unseen indicator.
 		if a.agentSidebar.thread.active {

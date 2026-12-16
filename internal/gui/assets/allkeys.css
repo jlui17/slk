@@ -1,0 +1,17 @@
+/* All keys: a panel over a shade, its groups in two columns (one on a
+   narrow page), each row its keys and what they do. */
+.allkeys { position: fixed; inset: 0; z-index: 20; background: rgba(22, 17, 14, 0.6); display: flex; align-items: center; justify-content: center; padding: 24px; }
+/* It ends above the key line (32px), which draws over every shade: its
+   last rows would sit under it. */
+.allkeys { padding-bottom: calc(24px + 32px); }
+.allkeys[hidden] { display: none; }
+.allkeys .panel {
+  max-width: 760px; width: 100%; max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 20px 28px 24px;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+  font: 400 15px/22px var(--label-face); color: var(--ink);
+}
+.allkeys h2 { margin: 0 0 16px; font-size: 19px; font-weight: 600; color: var(--ink-name); }
+.allkeys .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px 40px; }
+.allkeys h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 500; color: var(--ink-muted); }
+.allkeys .row { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: baseline; padding: 3px 0; }
+.allkeys .keys { display: flex; flex-wrap: wrap; gap: 4px; }

@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"html"
 	"regexp"
 	"strconv"
 	"strings"
@@ -181,16 +182,17 @@ func (r *renderer) token(inner string) string {
 		if name == "" {
 			name = target[1:]
 		}
-		return mention("@" + name)
+		return personMention(target[1:], "@"+name) // people.go
 	case strings.HasPrefix(target, "#"):
+		known := r.t.ChannelNames[target[1:]]
 		name := label
 		if name == "" {
-			name = r.t.ChannelNames[target[1:]]
+			name = known
 		}
 		if name == "" {
 			name = target[1:]
 		}
-		return mention("#" + name)
+		return channelMention(target[1:], "#"+name, known)
 	case strings.HasPrefix(target, "!subteam^"):
 		return mention(usergroups.Display(r.t.UserGroups, target[len("!subteam^"):], label))
 	case target == "!here" || target == "!channel" || target == "!everyone":
@@ -290,6 +292,73 @@ func emphasize(s string, kinds string) string {
 // counts it: a letter or a digit.
 func wordRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// plainLine is the first line of mrkdwn as the characters it shows, for
+// a one-line label such as an agent's task: inline draws it and only
+// its text is kept, so a link reads as its label, a mention as its name
+// and an emoji as itself. A marker left without its pair, as when slk
+// cut the text inside a bold run, is dropped too; an underscore inside
+// a word (some_name) stays, and code keeps every character.
+func plainLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	line, _ = unquote(line)
+	var r renderer
+	r.images = map[string]imageRef{}
+	drawn := r.inline(strings.ReplaceAll(line, "\x00", ""))
+	var b strings.Builder
+	code := false
+	for drawn != "" {
+		i := strings.IndexByte(drawn, '<')
+		if i < 0 {
+			i = len(drawn)
+		}
+		if text := html.UnescapeString(drawn[:i]); code {
+			b.WriteString(text)
+		} else {
+			b.WriteString(dropMarkers(text))
+		}
+		drawn = drawn[i:]
+		if drawn == "" {
+			break
+		}
+		// inline's tags are its own, their attributes escaped: the
+		// first ">" ends the tag.
+		j := strings.IndexByte(drawn, '>')
+		switch tag := drawn[:j+1]; {
+		case tag == "<code>":
+			code = true
+		case tag == "</code>":
+			code = false
+		case strings.HasPrefix(tag, "<img"):
+			if m := altAttr.FindStringSubmatch(tag); m != nil {
+				b.WriteString(html.UnescapeString(m[1]))
+			}
+		}
+		drawn = drawn[j+1:]
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+var altAttr = regexp.MustCompile(` alt="([^"]*)"`)
+
+// dropMarkers is text without the emphasis and code markers inline left
+// unpaired.
+func dropMarkers(text string) string {
+	rs := []rune(text)
+	var b strings.Builder
+	for i, c := range rs {
+		switch c {
+		case '*', '~', '`':
+			continue
+		case '_':
+			if i == 0 || i == len(rs)-1 || !wordRune(rs[i-1]) || !wordRune(rs[i+1]) {
+				continue
+			}
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
 }
 
 // codeBlock is code as a block of monospace text, one span per line,

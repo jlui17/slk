@@ -269,6 +269,7 @@ type Model struct {
 	selfGroups map[string]bool
 
 	lastReadTS string
+	content    int64 // fork: contentversion_fork.go
 
 	// version increments on every state change that could alter rendered
 	// View() output. The App layer caches the WRAPPED panel output (border +
@@ -670,6 +671,7 @@ func (m *Model) dirty() { m.version++ }
 // caller, recorded for the perf log (messages.dropCache / buildCache's
 // cache-nil line). The first reason wins until that rebuild runs.
 func (m *Model) dropCache(reason string) {
+	m.content++ // fork: contentversion_fork.go
 	had := m.cache != nil
 	m.cache = nil
 	m.list.KeepLookups(0)
@@ -684,6 +686,7 @@ func (m *Model) dropCache(reason string) {
 // markStale queues one message for partialRebuild. A nil cache has
 // nothing to patch; the next full build reads the current message.
 func (m *Model) markStale(ts string) {
+	m.content++ // fork: contentversion_fork.go
 	if ts == "" || m.cache == nil {
 		return
 	}
@@ -698,6 +701,7 @@ func (m *Model) markStale(ts string) {
 // (see m.relayout and buildCache). Until then the entries no longer
 // match m.messages, so lookups find none, as after dropCache.
 func (m *Model) markRelayout() {
+	m.content++ // fork: contentversion_fork.go
 	m.relayout = true
 	m.list.KeepLookups(0)
 }

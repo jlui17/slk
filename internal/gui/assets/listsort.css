@@ -1,0 +1,12 @@
+/* The Direct Messages' order control (listsort.js) sits at the right end
+   of the section's header, over the header's own space, which the header
+   leaves free for it; a folded section's count sits to its left. */
+.lsec:has(> .lsort) { position: relative; }
+.lsec:has(> .lsort) > .lhead { padding-right: 62px; }
+.lsort {
+  position: absolute; top: 3px; right: 12px; height: 22px; padding: 0 7px;
+  border: 1px solid var(--line-strong); border-radius: 5px;
+  font: 500 11.5px/20px var(--label-face); color: var(--ink-muted); white-space: nowrap;
+}
+.lsort:hover { background: var(--hover); color: var(--ink-name); }
+.lsort[aria-busy] { opacity: 0.6; }
