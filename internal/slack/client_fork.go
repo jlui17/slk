@@ -3,9 +3,21 @@ package slackclient
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/slack-go/slack"
 )
+
+// inThreadOrder puts GetReplies' pages in thread order: each message
+// once, oldest first, so the parent leads. Slack sends a thread longer
+// than one page newest page first and pages back in time, and leads
+// every page with the parent.
+func inThreadOrder(msgs []slack.Message) []slack.Message {
+	byTS := func(a, b slack.Message) int { return strings.Compare(a.Timestamp, b.Timestamp) }
+	slices.SortStableFunc(msgs, byTS)
+	return slices.CompactFunc(msgs, func(a, b slack.Message) bool { return a.Timestamp == b.Timestamp })
+}
 
 // GetMessageAt fetches the single channel-level message with exactly
 // ts, or nil when no such message exists. Thread replies are invisible

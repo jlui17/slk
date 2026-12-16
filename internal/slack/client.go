@@ -1466,7 +1466,7 @@ func (c *Client) GetReplies(ctx context.Context, channelID, threadTS string) ([]
 		cursor = nextCursor
 	}
 
-	return allMessages, nil
+	return inThreadOrder(allMessages), nil // fork: client_fork.go
 }
 
 // EditMessage updates an existing message's text. Returns the

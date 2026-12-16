@@ -833,6 +833,13 @@ there and resolve them knowing what the fork wants:
 - `internal/ui/thread/model.go` — one line in `dropCache` bumps
   `replyMarks.content` (`contentversion_fork.go`): the thread page's
   signal that what the thread shows may have changed.
+- `internal/slack/client.go` — `GetReplies` returns its pages through
+  `inThreadOrder` (`client_fork.go`): each message once, oldest first.
+  Slack sends a thread longer than one page (1000 replies) newest page
+  first, each page led by the parent, and upstream joins the pages as
+  they arrive, so such a thread opened with its newest replies above a
+  second parent and its bottom row on the oldest page's last reply.
+  Upstreaming candidate.
 - Small in-place changes older than this list, each self-explanatory
   in its diff: `cmd/slk/save_theme.go`, `save_width.go`,
   `save_version_ts.go`, `add_workspace_config.go`, `onboarding.go`
