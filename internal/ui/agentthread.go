@@ -540,6 +540,9 @@ func (a *App) flattenMrkdwn(mrkdwn string) string {
 			if name, _ := a.userNames.Get(id); name != "" {
 				return name, true
 			}
+			if a.agentSidebar.userInfo == nil { // outside herdr
+				return "", false
+			}
 			name, _, ok := a.agentSidebar.userInfo(id)
 			return name, ok && name != ""
 		},
