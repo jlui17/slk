@@ -142,7 +142,9 @@ export async function setup(name) {
   const log = fs.createWriteStream(path.join(shots, `${name}-posts.jsonl`));
   let cell = '';
   const s = await stub({
-    part: (n) => parts[n]?.(),
+    // state.pinned, once a check sets it, is the pinned sidebar slk
+    // serves ('' for none); else the stub's day of pinned threads.
+    part: (n) => (n === 'pinned' && state.pinned !== undefined ? state.pinned : parts[n]?.()),
     parts: all,
     answersMovers: true, // every action gets its outcome below, some late (state.delay)
     action(b, res) {
@@ -315,7 +317,9 @@ export async function setup(name) {
   // stub last told: what slk said of the page's last requests is drawn.
   // Each try reads the stub's versions anew: a post the cell before left
   // to come (a draft saved after its last key) may move one meanwhile.
-  const behind = () => js(`(() => { const told = ${JSON.stringify(s.versions)}; return [...slk.parts].filter(([n, p]) => n in told && p.seen !== told[n]).map(([n, p]) => n + ' at ' + p.seen + ', told ' + told[n]); })()`);
+  // After a reload the page reads a snapshot, every part at its version,
+  // so a part may be seen past the commit that last changed it.
+  const behind = () => js(`(() => { const told = ${JSON.stringify(s.versions)}; return [...slk.parts].filter(([n, p]) => n in told && p.seen < told[n]).map(([n, p]) => n + ' at ' + p.seen + ', told ' + told[n]); })()`);
   h.caughtUp = (ms = 5000) => h.until(async () => !(await behind()).length, ms);
   h.reset = async ({ width = 1440, thread = true, view = '', under = false } = {}) => {
     await h.closeAll();
