@@ -243,6 +243,18 @@ async function pinnedSwap(r) {
 // record along and the click acted: the cost of the pin, on the safe
 // side, for a control slk does not draw.
 async function pinnedUnstuckWhole(r) {
+  // With pinned threads the t3 look's Slack view lays the list's header
+  // out unstuck (picker.css): a reader with none, as in the slk look.
+  state.pinned = '';
+  h.s.push('pinned');
+  try {
+    await unstuckWhole(r);
+  } finally {
+    state.pinned = undefined;
+    h.s.push('pinned');
+  }
+}
+async function unstuckWhole(r) {
   await listUp('<div class="ls"><h2 class="ws"><button type="button" class="lrow" tabindex="-1" data-id="C190"><span class="g" aria-hidden="true">#</span><span class="nm">dock-190</span></button></h2></div>');
   const c0 = await centreOf('#list [data-id="C190"]');
   if (!c0) throw new Error('no sticky row');
@@ -343,8 +355,12 @@ const said = {
   'pinned-unstuck-whole': "a sticky row that never sticks moves with his wheel's scroll by the whole distance and comes under his pointer; a click 150 ms after does nothing and says why (the pin's cost, on the safe side)",
   'stream-pass': "20 wheel events over the stream with the pointer on messages (a measure due at each scroll): the pass takes every scroll as his",
 };
+// The t3 look's Slack view puts the filter at the list's top, never
+// sticky at its foot (picker.css): the case is the slk look's alone.
+const t3 = (await js('document.documentElement.dataset.look')) === 't3';
+if (t3) delete cells['pinned-unstuck-filter'];
 const out = [];
-for (const name of (process.env.AN_CELLS || Object.keys(cells).join(' ')).split(' ')) {
+for (const name of (process.env.AN_CELLS || Object.keys(cells).join(' ')).split(' ').filter((n) => cells[n])) {
   for (let rep = 1; rep <= REPS; rep++) {
     let r;
     const missedWhy = [];
