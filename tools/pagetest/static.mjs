@@ -406,6 +406,8 @@ const passive = {
   selectionchange: 'the caret in a box, for the completion list',
   visibilitychange: 'the page going out of view saves the draft (posted alone)',
   pagehide: 'the page going away saves the draft (posted alone)',
+  beforeunload: 'the page going away (stream.js): the stream that closes next is not slk stopping',
+  pageshow: 'the page shown again (stream.js): it is not going away',
   dragover: 'shows where a drop would go',
   dragleave: 'stops showing where a drop would go',
   DOMContentLoaded: 'the page starting',

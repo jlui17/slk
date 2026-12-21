@@ -921,7 +921,10 @@ const slk = {
     if (!postedAlone.has(action.type) && !slk.mayWrite(action.type, since)) {
       return Promise.resolve({ status: 0, text: 'The page sends this only for your own key or click.' });
     }
-    if (slk.streamDown()) return Promise.resolve({ status: 0, text: slk.streamDownText }); // stream.js
+    // stream.js. A write the page makes as it goes away still goes: a
+    // reload closes the stream before pagehide, and the draft it carries
+    // would be lost; with slk really gone the browser drops it.
+    if (!keepalive && slk.streamDown()) return Promise.resolve({ status: 0, text: slk.streamDownText });
     const token = slk.inAct() ? mintToken(true) : since || actedToken;
     const moving = movesPlace(action);
     // Whether it may move slk's place: a commit of the request that moves
