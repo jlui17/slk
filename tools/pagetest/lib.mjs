@@ -467,8 +467,8 @@ deadlineIn(DEADLINE_MS);
 // browser starts headless Chrome at width x height on a profile of its
 // own and returns the helpers that drive it. Chrome runs in a process
 // group of its own, which goes whole when this process exits, with the
-// profile.
-export async function browser({ width = 760, height = 900 } = {}) {
+// profile. flags are more of Chrome's command-line switches.
+export async function browser({ width = 760, height = 900, flags = [] } = {}) {
   const bin = chromePath();
   if (!bin) throw new Error('no Chrome found: install Google Chrome, or set CHROME to a Chrome or Chromium binary');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-chrome-'));
@@ -476,7 +476,7 @@ export async function browser({ width = 760, height = 900 } = {}) {
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--remote-debugging-port=0',
     // Chrome resolves no host but 127.0.0.1: a link the page opens goes nowhere.
     '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
-    `--user-data-dir=${profile}`, `--window-size=${width},${height}`, 'about:blank',
+    `--user-data-dir=${profile}`, `--window-size=${width},${height}`, ...flags, 'about:blank',
   ], { stdio: 'ignore', detached: true });
   stopChrome = () => {
     try {

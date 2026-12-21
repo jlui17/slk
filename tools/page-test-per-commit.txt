@@ -7,6 +7,7 @@
 #   grep -v '^#' tools/page-test-per-commit.txt | xargs -P4 -n1 tools/page-test.sh && tools/page-test.sh still-clock
 #
 static
+no-wasm
 late
 hold-gate-names
 still-shown

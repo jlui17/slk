@@ -1917,4 +1917,21 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   walk(here);
   rule("no check reads a record's moved as a number: a record taken from records.get gives its time as .moved.at", asNumber);
 }
+// The page works in a browser with WebAssembly turned off (CLAUDE.md):
+// no file under assets names it, a .wasm file, its streaming compile or
+// its media type. Formatting is Go's on the server, or plain JavaScript.
+{
+  const wasm = /WebAssembly|\.wasm\b|instantiateStreaming|application\/wasm/i;
+  const hits = [];
+  const walk = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) walk(p);
+      else if (/\.wasm$/i.test(f.name)) hits.push(path.relative(assets, p));
+      else fs.readFileSync(p, 'latin1').split('\n').forEach((l, i) => wasm.test(l) && hits.push(`${path.relative(assets, p)}:${i + 1}: ${l.trim().slice(0, 120)}`));
+    }
+  };
+  walk(assets);
+  rule('no file the page loads uses WebAssembly: none names WebAssembly, a .wasm file, instantiateStreaming or application/wasm', hits);
+}
 done();

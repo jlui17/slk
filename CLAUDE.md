@@ -22,6 +22,15 @@ behave differently from Slack. Merging follows the usual rules.
 A color that carries meaning (presence, state) is blue against yellow or
 orange, never red against green, and always sits beside a label or shape.
 
+## T3Slack works with WebAssembly off
+
+The page slk serves (T3Slack) must work in a browser that has WebAssembly
+turned off: nothing the page loads may use WebAssembly. Formatting and
+highlighting are done in Go on the server or in plain JavaScript.
+`tools/pagetest/static.mjs` fails on any file under `internal/gui/assets`
+that names it, and `tools/pagetest/no-wasm.mjs` runs the page in a Chrome
+with it off.
+
 ## Fork layout: fork code lives in fork-only files
 
 This repo is a fork of gammons/slk that tracks `upstream/main`. Fork-added
