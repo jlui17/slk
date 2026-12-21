@@ -1656,7 +1656,9 @@ function measure(t) {
       r = { pin: pinOf(el, pins) };
       r = hisAlone && !scrolledByScript(el, t) && !inView(cameFrom(el, box, r)) ? { ...r, box, moved: longAgo, still: box, id } : { ...r, box, moved: movedNow(), still: null, id };
     }
-    if (r.pin === undefined) r.pin = pinOf(el, pins);
+    // The sticky box a record names holds the control, or is read anew:
+    // slk drawing the list's header again leaves the old one gone.
+    if (r.pin === undefined || (r.pin && !r.pin.contains(el))) r.pin = pinOf(el, pins);
     records.set(el, r);
     left.delete(el);
     // In the window but outside what its stream shows (clipped where the

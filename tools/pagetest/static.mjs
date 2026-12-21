@@ -988,10 +988,11 @@ rule(`after his scroll a control new in view is his only when nothing asked for 
   // A pin says nothing of a scroll but between the control and the
   // scroller that scrolled: cameFrom leaves out a scroller that pins the
   // control (pinned, a sticky or fixed box inside it), and pinOf is read
-  // only for the record.
+  // only for the record: as it is made, and once its box no longer holds
+  // the control (slk drew that box again).
   ...(lineOf(pageRaw, /^ {4}if \(!at \|\| pinned\(r, n\)\) continue;$/) < 0 ? ['page.js: cameFrom does not leave out a scroller that pins the control (pinned)'] : []),
   ...(lineOf(pageRaw, /^const pinned = \(r, holder\) => !!r\.pin && r\.pin !== holder && holder\.contains\(r\.pin\);$/) < 0 ? ['page.js: pinned does not count only a pin inside the scroller'] : []),
-  ...find(/\bpinOf\(/).filter((l) => !/^page\.js:\d+: (function pinOf\(el, seen\) \{|const pin = pos === 'sticky' \|\| pos === 'fixed' \? el : pinOf\(el\.parentElement, seen\);|r = \{ pin: pinOf\(el, pins\) \};|if \(r\.pin === undefined\) r\.pin = pinOf\(el, pins\);)$/.test(l)),
+  ...find(/\bpinOf\(/).filter((l) => !/^page\.js:\d+: (function pinOf\(el, seen\) \{|const pin = pos === 'sticky' \|\| pos === 'fixed' \? el : pinOf\(el\.parentElement, seen\);|r = \{ pin: pinOf\(el, pins\) \};|if \(r\.pin === undefined \|\| \(r\.pin && !r\.pin\.contains\(el\)\)\) r\.pin = pinOf\(el, pins\);)$/.test(l)),
   // cameFrom moves back by where each scroller stood at the last measure:
   // measuredAt is set only there.
   ...find(/\bmeasuredAt\.(set|delete)\(/).filter((l) => !/^page\.js:\d+: measuredAt\.set\(s, \[s\.scrollLeft, s\.scrollTop\]\);$/.test(l)),
