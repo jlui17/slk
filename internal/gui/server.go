@@ -162,7 +162,7 @@ func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
 	base := "/" + s.token + "/"
 	mux.HandleFunc("GET "+base+"{$}", s.index)
-	for _, name := range append(styles, scripts...) {
+	for _, name := range slices.Concat(styles, scripts, icons) {
 		mux.HandleFunc("GET "+base+name, s.asset)
 	}
 	mux.HandleFunc("GET "+base+"part/{name}", s.part)
@@ -205,6 +205,9 @@ func (s *Server) handler() http.Handler {
 // adds its own file and no line to a shared one.
 var styles, scripts = assetsEnding(".css", "page.css"), assetsEnding(".js", "page.js")
 
+// icons are the page's own pictures (mark.go): every .svg file in assets.
+var icons = assetsEnding(".svg", "")
+
 func assetsEnding(ext, first string) []string {
 	names, _ := fs.Glob(assets, "assets/*"+ext)
 	for i, n := range names {
@@ -246,10 +249,10 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(*s.indexPage.Load())
 }
 
-// asset serves one of the page's stylesheets or scripts.
+// asset serves one of the page's stylesheets, scripts or icons.
 func (s *Server) asset(w http.ResponseWriter, r *http.Request) {
 	name := path.Base(r.URL.Path)
-	contentType := map[string]string{".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}[path.Ext(name)]
+	contentType := map[string]string{".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}[path.Ext(name)]
 	body, err := assets.ReadFile("assets/" + name)
 	if err != nil {
 		http.NotFound(w, r)

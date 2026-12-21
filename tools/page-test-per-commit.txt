@@ -78,6 +78,7 @@ threadkey
 zoom
 wire
 row-actions
+logo
 #
 # These hold the only checks of their rule or look and run only in the
 # full run, because they do not fit the time: chord-hold, hints,

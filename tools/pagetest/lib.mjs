@@ -87,6 +87,7 @@ export const unreadable = (root) => `(() => {
 const listed = (ext, first) => fs.readdirSync(assets).filter((f) => f.endsWith(ext)).sort((a, b) => (a === first ? -1 : b === first ? 1 : a < b ? -1 : 1));
 const styles = listed('.css', 'page.css');
 const scripts = listed('.js', 'page.js');
+const icons = listed('.svg', '');
 // The action table as Go has it (internal/gui): every type the page may
 // post (actionArgs), and those it may post with no act of the reader's
 // (postedAlone), which the template hands the page.
@@ -204,6 +205,7 @@ export const movedReason = 'slk moved; nothing was sent.';
 // would have for it (one that moves nothing).
 export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [] }) {
   const s = { versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process: crypto.randomBytes(8).toString('hex'), url: '' };
+  s.requests = []; // every request the stub got, as 'METHOD /path', in order
   s.counter = () => ({ process: s.process, n: s.place });
   const part = (n) => served(n) ?? (n === 'pinned' ? pinnedDay : undefined);
   // present says whether p, a counter a request names, is slk's present
@@ -329,6 +331,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
   };
   const server = http.createServer((req, res) => {
     const base = `/${TOKEN}/`;
+    s.requests.push(`${req.method} ${req.url}`);
     res.setHeader('Content-Security-Policy', CSP);
     res.setHeader('Cache-Control', 'no-store');
     const name = req.url.slice(base.length);
@@ -336,8 +339,8 @@ export async function stub({ part: served, action, other, parts = [], versions =
     if (req.method === 'GET' && req.url === base) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.end(index);
-    } else if (req.method === 'GET' && (styles.includes(name) || scripts.includes(name))) {
-      res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
+    } else if (req.method === 'GET' && (styles.includes(name) || scripts.includes(name) || icons.includes(name))) {
+      res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css; charset=utf-8' : name.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript; charset=utf-8');
       res.end(fs.readFileSync(path.join(assets, name)));
     } else if (req.method === 'GET' && name.startsWith('commits')) {
       const answer = () => {

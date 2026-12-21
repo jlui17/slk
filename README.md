@@ -95,7 +95,7 @@ foreground, and runs the `[herdr] open_command` from your config (default
 
 ## The page with no terminal
 
-`slk gui` runs slk with no terminal, only to serve its web page (the
+`slk gui` runs slk with no terminal, only to serve its web page, T3Slack (the
 page `w` opens) at an address that stays the same across restarts:
 `http://localhost:7740/<token>/`. The page then works with every slk
 pane closed, and keeps its own open thread whatever the panes do. It

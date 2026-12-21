@@ -202,7 +202,7 @@ func pinnedIcon(shape, cls string) string {
 	return `<svg class="i` + cls + `" viewBox="0 0 16 16" aria-hidden="true">` + pinnedShapes[shape] + `</svg>`
 }
 
-// renderPinned is the pinned part's HTML: the workspace, the three nav
+// renderPinned is the pinned part's HTML: the mark, the name and the workspace, the three nav
 // rows, the "Pinned" label, the offline line, the list, and the foot
 // (the notice, the shelves, the sessions line's slot), then the snooze
 // menu's items, which pinned.js draws in its menu. The root carries the
@@ -214,7 +214,7 @@ func renderPinned(v PinnedSidebar) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div class="pn" data-team="%s" data-open="%s" data-title-thread="%s" data-title-slack="%s" data-title-pick="%s">`,
 		esc(v.TeamID), esc(v.Open), esc(v.Titles.Thread), esc(v.Titles.Slack), esc(v.Titles.Pick))
-	b.WriteString(`<div class="pn-ws">` + esc(v.Workspace) + `</div>`)
+	b.WriteString(`<div class="pn-ws">` + t3slackMark + `<span class="pn-app">T3Slack</span><span class="pn-wsn">` + esc(v.Workspace) + `</span></div>`)
 	b.WriteString(`<nav class="pn-navs">`)
 	b.WriteString(`<div class="pn-nav pn-stop" role="button" data-nav="new">` + pinnedIcon("pen", "") + `<span class="nm">New thread</span><span class="r"><kbd>n</kbd></span></div>`)
 	b.WriteString(`<div class="pn-nav pn-stop jump" role="button" data-nav="jump">` + pinnedIcon("search", "") + `<span class="nm">Jump to…</span><span class="r"><kbd>Ctrl+P</kbd></span></div>`)

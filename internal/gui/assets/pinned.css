@@ -38,8 +38,13 @@
   .pn svg.i .fill, .pn-menu svg.i .fill { fill: currentColor; stroke: none; }
   .pn b { font-weight: 650; color: var(--ink-bold); }
 
-  /* The workspace, the three nav rows, the list's label. */
-  .pn-ws { flex: none; height: 52px; display: flex; align-items: center; padding: 0 18px; font: 600 14px/1 var(--label-face); color: var(--ink-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The mark, the name and the workspace, the three nav rows, the list's
+     label. The mark is the 16-pixel sprite at 16 px, a whole number of
+     device pixels per sprite pixel; its fixed size keeps the rows under it
+     still while it draws. */
+  .pn-ws { flex: none; height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 18px; font: 600 14px/1 var(--label-face); color: var(--ink-bold); white-space: nowrap; overflow: hidden; }
+  .pn-mark { flex: none; width: 16px; height: 16px; }
+  .pn-wsn { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--ink-muted); }
   .pn-navs { flex: none; padding: 0 8px; display: flex; flex-direction: column; gap: 1px; }
   .pn-nav {
     position: relative; height: 30px; display: flex; align-items: center; gap: 9px; padding: 0 8px 0 10px;
