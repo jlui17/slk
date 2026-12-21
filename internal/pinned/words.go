@@ -23,14 +23,16 @@ func mentionedWord() Word { return newWord(KindMentioned, "Mentioned you", Shape
 func sessionWaitsWord() Word {
 	return newWord(KindSessionWaits, "Waits for you", ShapePause, ToneAmber, 600)
 }
-func checkingWord() Word { return newWord(KindChecking, "Checking", ShapeDottedRing, ToneGrey, 500) }
-func pendingWord() Word  { return newWord(KindPending, "1 new", ShapeDot, ToneInk, 600) }
-func workingWord() Word  { return newWord(KindWorking, "Working", ShapeArc, ToneBlue, 600) }
-func wokeWord() Word     { return newWord(KindWoke, "Woke", ShapeAlarm, ToneInk, 600) }
-func doneWord() Word     { return newWord(KindDone, "Done", ShapeCheck, ToneInk, 600) }
-func newCount(k Kind, n int) Word {
-	return newWord(k, fmt.Sprintf("%d new", n), ShapeDot, ToneInk, 600)
-}
+func checkingWord() Word          { return newWord(KindChecking, "Checking", ShapeDottedRing, ToneGrey, 500) }
+func pendingWord() Word           { return newWord(KindPending, "1 new", ShapeDot, ToneInk, 600) }
+func workingWord() Word           { return newWord(KindWorking, "Working", ShapeArc, ToneBlue, 600) }
+func wokeWord() Word              { return newWord(KindWoke, "Woke", ShapeAlarm, ToneInk, 600) }
+func doneWord() Word              { return newWord(KindDone, "Done", ShapeCheck, ToneInk, 600) }
+func newCount(k Kind, n int) Word { return newWord(k, NewCount(n), ShapeDot, ToneInk, 600) }
+
+// NewCount is n unread replies in a thread, as its row says them; herdr's
+// row says them the same way.
+func NewCount(n int) string { return fmt.Sprintf("%d new", n) }
 
 // WordOf is the one slot on the row's first line: the first match of
 // the snooze time, settled, Checking, Waits for you (Slack), Mentioned

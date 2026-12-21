@@ -455,7 +455,7 @@ func TestTodoPostTakesItsVerdict(t *testing.T) {
 				return
 			}
 			assertHerdrSequence(t, seq, tc.want)
-			if got := lastReport(t, reports); got.status != "1 unread reply" {
+			if got := lastReport(t, reports); got.status != "1 new" {
 				t.Errorf("expected the %s report to carry the unread count, got %+v", tc.want, got)
 			}
 		})
@@ -702,7 +702,7 @@ func TestIdleVerdictIsTheOneCompletion(t *testing.T) {
 	// One working→idle edge, carrying the unread count deferred during the
 	// run, and no synthetic pair on top of it.
 	assertHerdrSequence(t, seq, AgentIdle)
-	if got := lastReport(t, reports); got.status != "2 unread replies" {
+	if got := lastReport(t, reports); got.status != "2 new" {
 		t.Errorf("expected the completion to carry the unread count, got %+v", got)
 	}
 }
@@ -721,7 +721,7 @@ func TestReplyOnIdleThreadCompletesOnceOnIdleVerdict(t *testing.T) {
 	assertHerdrSequence(t, seq, AgentWorking)
 	a.Update(verdictFor(t, judged, 1, AgentIdle))
 	assertHerdrSequence(t, seq, AgentWorking, AgentIdle)
-	if got := lastReport(t, reports); got.status != "2 unread replies" {
+	if got := lastReport(t, reports); got.status != "2 new" {
 		t.Errorf("expected the completion to carry the unread count, got %+v", got)
 	}
 }
@@ -865,7 +865,7 @@ func TestUnjudgedReplyKeepsSyntheticCompletion(t *testing.T) {
 			// completion signal.
 			a.Update(agentReply("102.0", tc.text))
 			assertHerdrSequence(t, seq, AgentWorking, AgentIdle)
-			if len(*unreads) != 1 || (*unreads)[0].status != "2 unread replies" {
+			if len(*unreads) != 1 || (*unreads)[0].status != "2 new" {
 				t.Errorf("expected the synthetic completion with the count, got %+v", *unreads)
 			}
 		})
@@ -883,7 +883,7 @@ func TestBlockedVerdictReportsBlocked(t *testing.T) {
 	before := len(*unreads)
 	a.Update(verdictFor(t, judged, 0, AgentBlocked))
 	// The reply itself is unread: the blocked report carries the count.
-	if got := lastReport(t, reports); got.state != AgentBlocked || got.status != "1 unread reply" {
+	if got := lastReport(t, reports); got.state != AgentBlocked || got.status != "1 new" {
 		t.Fatalf("expected a blocked report with the unread count, got %+v", got)
 	}
 
@@ -894,7 +894,7 @@ func TestBlockedVerdictReportsBlocked(t *testing.T) {
 		t.Errorf("expected blocked report with no status after read, got %+v", got)
 	}
 	a.markAgentThreadUnread("", "C1", "100.0", "101.0")
-	if got := lastReport(t, reports); got.state != AgentBlocked || got.status != "1 unread reply" {
+	if got := lastReport(t, reports); got.state != AgentBlocked || got.status != "1 new" {
 		t.Errorf("expected blocked report carrying the unread count, got %+v", got)
 	}
 	if len(*unreads) != before {

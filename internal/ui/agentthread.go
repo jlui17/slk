@@ -1,13 +1,13 @@
 package ui
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/muesli/reflow/truncate"
 
+	"github.com/gammons/slk/internal/pinned"
 	"github.com/gammons/slk/internal/ui/messages"
 )
 
@@ -451,13 +451,9 @@ func (a *App) reportAgentThreadUnread() {
 }
 
 // unreadStatusMessage renders the sidebar row's status text for n unread
-// replies.
-func unreadStatusMessage(n int) string {
-	if n == 1 {
-		return "1 unread reply"
-	}
-	return fmt.Sprintf("%d unread replies", n)
-}
+// replies: the pinned row's words ("3 new"), since the row's title names
+// the thread they are in.
+func unreadStatusMessage(n int) string { return pinned.NewCount(n) }
 
 // firstBotMention returns the user ID and display name of the first <@U…>
 // mention in text that resolves to a bot or app user.

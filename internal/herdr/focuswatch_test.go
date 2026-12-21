@@ -15,7 +15,7 @@ func TestReportUnreadSendsCompletionPair(t *testing.T) {
 	_, rec := startServer(t, "unix", sock)
 	r := newClient("unix", sock, "w1:p1", "")
 
-	r.ReportUnread("slack-claude", "Claude", "#eng fix retries", "2 unread replies")
+	r.ReportUnread("slack-claude", "Claude", "#eng fix retries", "2 new")
 	lines := waitLines(t, rec, 3)
 
 	method, params := decode(t, lines[0])
@@ -31,7 +31,7 @@ func TestReportUnreadSendsCompletionPair(t *testing.T) {
 	if method != "pane.report_agent" || params["state"] != "idle" {
 		t.Fatalf("second request must report idle: %s %v", method, params)
 	}
-	if params["message"] != "2 unread replies" {
+	if params["message"] != "2 new" {
 		t.Errorf("idle report message = %v", params["message"])
 	}
 	if idleSeq := requestSeq(t, lines[1]); idleSeq <= workingSeq {

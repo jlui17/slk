@@ -299,7 +299,7 @@ func TestAgentThreadUnreadReplies(t *testing.T) {
 	if len(*unreads) != 2 {
 		t.Fatalf("want 2 unread reports, got %+v", *unreads)
 	}
-	if (*unreads)[0].status != "1 unread reply" || (*unreads)[1].status != "2 unread replies" {
+	if (*unreads)[0].status != "1 new" || (*unreads)[1].status != "2 new" {
 		t.Errorf("unread statuses: %+v", *unreads)
 	}
 	if (*unreads)[0].agent != "slack-claude" || (*unreads)[0].displayName != "@Claude" {
@@ -333,7 +333,7 @@ func TestAgentThreadReadClearsUnread(t *testing.T) {
 	// A remote unread mark (boundary, no count) shows at least one.
 	*unreads = nil
 	a.markAgentThreadUnread("", "C1", "100.0", "101.0")
-	if len(*unreads) != 1 || (*unreads)[0].status != "1 unread reply" {
+	if len(*unreads) != 1 || (*unreads)[0].status != "1 new" {
 		t.Fatalf("remote unread mark must report; got %+v", *unreads)
 	}
 	// Already unread: another unread mark must not re-report.
@@ -357,7 +357,7 @@ func TestAgentThreadUnreadDeferredWhileWorking(t *testing.T) {
 		t.Fatalf("mid-turn reply must not publish a completion; got %+v", *unreads)
 	}
 	reduceAgentThread(a, AssistantStatusMsg{ChannelID: "C1", ThreadTS: "100.0", BotUserID: "UBOT", Status: ""})
-	if len(*calls) != 1 || (*calls)[0].working || (*calls)[0].status != "1 unread reply" {
+	if len(*calls) != 1 || (*calls)[0].working || (*calls)[0].status != "1 new" {
 		t.Fatalf("turn end must carry the unread count; calls=%+v", *calls)
 	}
 }
@@ -377,7 +377,7 @@ func TestAgentThreadUnfocusReassertsUnread(t *testing.T) {
 	a.noteAgentThreadReply("", "C1", messages.MessageItem{TS: "101.0", ThreadTS: "100.0", UserID: "UBOT", Text: "x"})
 	*unreads = nil
 	reduceAgentThread(a, HerdrTabViewMsg{Viewed: false})
-	if len(*unreads) != 1 || (*unreads)[0].status != "1 unread reply" {
+	if len(*unreads) != 1 || (*unreads)[0].status != "1 new" {
 		t.Fatalf("unfocus while unread must re-assert; got %+v", *unreads)
 	}
 }
@@ -407,7 +407,7 @@ func TestHerdrConnectedRepublishesTrackedThread(t *testing.T) {
 	a.noteAgentThreadReply("", "C1", messages.MessageItem{TS: "101.0", ThreadTS: "100.0", UserID: "UBOT", Text: "x"})
 	*calls, *unreads = nil, nil
 	reduceAgentThread(a, HerdrConnectedMsg{})
-	if len(*calls) != 1 || (*calls)[0].status != "1 unread reply" {
+	if len(*calls) != 1 || (*calls)[0].status != "1 new" {
 		t.Fatalf("republish must carry the unread count; calls=%+v", *calls)
 	}
 	if len(*unreads) != 0 {
@@ -503,7 +503,7 @@ func TestAgentThreadTurnStateDroppedOnConnectionChange(t *testing.T) {
 	// With the latch cleared, unread publication works again instead of
 	// being swallowed forever.
 	a.noteAgentThreadReply("", "C1", messages.MessageItem{TS: "101.0", ThreadTS: "100.0", UserID: "UBOT", Text: "x"})
-	if len(*unreads) != 1 || (*unreads)[0].status != "1 unread reply" {
+	if len(*unreads) != 1 || (*unreads)[0].status != "1 new" {
 		t.Fatalf("unread must publish after the latch drops; got %+v", *unreads)
 	}
 }
@@ -520,7 +520,7 @@ func TestAgentThreadTurnDropPublishesPendingUnread(t *testing.T) {
 	// The reply deferred during the turn is published when the drop makes
 	// it publishable, rather than waiting for a turn end that never comes.
 	reduceIO(a, ConnectionStateMsg{TeamID: a.activeTeamID, State: int(statusbar.StateConnected)})
-	if len(*unreads) != 1 || (*unreads)[0].status != "1 unread reply" {
+	if len(*unreads) != 1 || (*unreads)[0].status != "1 new" {
 		t.Fatalf("deferred unread must publish on the drop; got %+v", *unreads)
 	}
 }
@@ -627,7 +627,7 @@ func TestAgentThreadTracksItsOwnWorkspaceInBackground(t *testing.T) {
 	reduceSend(a, NewMessageMsg{TeamID: "T1", ChannelID: "C1", Message: messages.MessageItem{
 		TS: "101.0", ThreadTS: "100.0", UserID: "UBOT", Text: "done",
 	}})
-	if len(*unreads) != 1 || (*unreads)[0].status != "1 unread reply" {
+	if len(*unreads) != 1 || (*unreads)[0].status != "1 new" {
 		t.Fatalf("background reply to the tracked thread must count; got %+v", *unreads)
 	}
 
@@ -762,7 +762,7 @@ func TestAgentThreadDeletedReplyStopsCounting(t *testing.T) {
 	if got := a.agentSidebar.unreadTotal(); got != 1 {
 		t.Fatalf("one deletion should leave one unread, got %d", got)
 	}
-	if len(*unreads) != 1 || (*unreads)[0].status != "1 unread reply" {
+	if len(*unreads) != 1 || (*unreads)[0].status != "1 new" {
 		t.Fatalf("deletion must republish the reduced count; got %+v", *unreads)
 	}
 

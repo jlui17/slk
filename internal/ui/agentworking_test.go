@@ -265,7 +265,7 @@ func TestAgentReplyFlow(t *testing.T) {
 	if got.working {
 		t.Errorf("expected idle after plain agent answer, got %+v", got)
 	}
-	if got.status != "2 unread replies" {
+	if got.status != "2 new" {
 		t.Errorf("expected deferred unread count on the completion edge, got %+v", got)
 	}
 

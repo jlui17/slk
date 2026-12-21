@@ -215,8 +215,9 @@ identity_ttl_days = 7   # refetch a cached user/bot name and avatar this many
 # however many slk processes have it pinned.
 #
 # While Slack considers the thread unread, the row shows the unread reply
-# count and herdr's unseen "done" indicator, the same blue dot it shows for
-# an agent that finished while you were elsewhere. Reading the thread
+# count ("3 new", as the app's pinned row says it) and herdr's unseen
+# "done" indicator, the same blue dot it shows for an agent that finished
+# while you were elsewhere. Reading the thread
 # clears the count. Two limits come from herdr owning that indicator: it
 # hides the dot while you are looking at the pane, and reading the thread
 # on another device clears the count but cannot clear a dot already shown —
