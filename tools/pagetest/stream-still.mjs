@@ -1,5 +1,15 @@
 // stream-still: what he reads stays still. Two parts.
 //
+// The default run is small, about a minute and a half: the channel at
+// 1440 as first loaded, nothing open, the anchor in the middle, his
+// selection made before and after placing, every growth, and the
+// parts that judge his scrolls, a swap settled before a frame, his D
+// above, the anchor deleted and More open. SK_COLS, SK_STATES,
+// SK_OPENS, SK_PLACES, SK_SELECTS, SK_PARTS and SK_REPS widen it to
+// the whole matrix below (hours), and SS_PLACING=1 adds the placing
+// walk, at 1440: under 900 px the page shows one column, the
+// keyboard's (docs/fork.md, P1.5), which the walk does not put there.
+//
 // The keep (page.js, keepPlace): what he reads stays where it is on
 // screen when a stream's content grows or shrinks by anything but a
 // scroll. The browser's scroll anchoring is off in every stream (page.css),
@@ -63,7 +73,7 @@ import { check, done, deadlineIn, sleep } from './lib.mjs';
 import { reset, caughtUp } from './holdwalk/table.mjs';
 import { layers, page, js, s, state, isOpen, sel, press, until, P, R, M, T } from './layers/setup.mjs';
 
-deadlineIn(+(process.env.SS_DEADLINE || 4_800_000));
+deadlineIn(+(process.env.SS_DEADLINE || (process.env.SK_PARTS || process.env.SS_PLACING ? 4_800_000 : 300_000)));
 state.refuse = () => false;
 // Every scroll top the page sets on a stream, every scroll event of one,
 // and every time the page finds a stream's top other than where it last
@@ -130,17 +140,17 @@ async function click(xy) {
 // ---------- The keep ----------
 {
 const env = (k, all) => (process.env[k] ? process.env[k].split(',') : all);
-const REPS = +(process.env.SK_REPS || 2);
-const COLS = env('SK_COLS', ['channel@1440', 'thread@1440', 'thread@760']);
-const STATES = env('SK_STATES', ['first load', 'after a reload with no wheel', 'after a reload and one wheel scroll']);
-const OPENS = env('SK_OPENS', ['nothing', 'more', 'delete', 'confirm', 'viewer']);
+const REPS = +(process.env.SK_REPS || 1);
+const COLS = env('SK_COLS', ['channel@1440']);
+const STATES = env('SK_STATES', ['first load']);
+const OPENS = env('SK_OPENS', ['nothing']);
 const GROWTHS = env('SK_GROWTHS', ['a photo loading above', 'a photo loading below', 'the question put in', 'a message above edited longer', 'a message above deleted', 'the photo message above deleted', 'messages put in above', 'a link preview coming in above', 'a reaction row added to the message just above', 'the message just above edited longer', 'the message just above deleted', 'an emoji image loading in a line above']);
-const PLACES = env('SK_PLACES', ['newest shown', 'oldest shown', 'middle']);
-const PARTS = env('SK_PARTS', ['cells', 'his scrolls', 'wheel and photo', 'his keys', 'older history', 'settled before a frame', 'his D above', 'width change', 'anchor deleted', 'newest', 'more']);
+const PLACES = env('SK_PLACES', ['middle']);
+const PARTS = env('SK_PARTS', ['cells', 'his scrolls', 'settled before a frame', 'his D above', 'anchor deleted', 'more']);
 // How his selection of the anchor is made: before the cell places it (a
 // scroll of the page's, which notes the place after), or after, by a
 // click on it or by j or k, which notes nothing.
-const SELECTS = env('SK_SELECTS', ['before placing', 'a click after placing', 'j or k after placing']);
+const SELECTS = env('SK_SELECTS', ['before placing', 'a click after placing']);
 // The changes slk sends through a swap, and the photo above: the ones
 // that run with each way of selecting, with nothing open.
 // The changes to the message just above the anchor (a reaction row, an
@@ -1149,7 +1159,7 @@ check('(listed for reading) the writes of the first cells', true, ran.slice(0, 6
 }
 
 // ---------- Placing ----------
-if (process.env.SS_PLACING !== '0') {
+if (process.env.SS_PLACING === '1') {
   // The stub's own conversation and thread, whatever the parts before
   // left in them.
   state.extra = {};
@@ -1218,7 +1228,7 @@ async function cell(r, l, p) {
   if (JSON.stringify(u2) !== JSON.stringify(u3)) bad.moved.push([r.w, r.name, (r.at || '') + ' after its close', u2, u3]);
   if (r.anchors.some((a) => a !== 'none')) bad.anchor.push([r.w, r.name, r.at || '', r.anchors]);
 }
-for (const w of [1440, 760]) {
+for (const w of [1440]) {
   for (const name of names) {
     const l = layers.find((x) => x.name === name);
     if (!l) continue;
@@ -1263,7 +1273,7 @@ const restIn = async (stream, msg) => {
   return null;
 };
 const newest = [];
-for (const w of [1440, 760]) {
+for (const w of [1440]) {
   for (const name of names) {
     const l = layers.find((x) => x.name === name);
     if (!l || !streamOf[name]) continue;
@@ -1367,7 +1377,7 @@ const roomAbove = () => js(`(async () => {
   return 0;
 })()`);
 const reading = [];
-for (const w of [1440, 760]) {
+for (const w of [1440]) {
   await page.size(w, 900);
   await reset({ thread: true, w });
   await page.endHold();
@@ -1384,8 +1394,8 @@ for (const w of [1440, 760]) {
   }
 }
 console.log('INFO reading', JSON.stringify(reading));
-check(`reading: something above his view growing 200 px moves what he reads by 0 px, with no layer open and with the delete question placed in that stream (${reading.filter((r) => !r.na).length} of 4)`, reading.filter((r) => !r.na && Math.abs(r.by) < 1).length === 4, reading);
-check(`the newest message's and the box's cells ran: ${newest.filter((r) => !r.na && r.u0).length} of 39 (8 layers in their stream at 1440, 5 at 760: on the newest message as the page loads and after his box had the cursor, on the walks' message after his box); his box had the cursor and gave it back in ${newest.filter((r) => r.box && r.left).length} of 26`, newest.filter((r) => !r.na && r.u0).length === 39 && newest.filter((r) => r.box && r.left).length === 26, newest.filter((r) => !r.u0 || (r.at.includes('box') && !(r.box && r.left))));
+check(`reading: something above his view growing 200 px moves what he reads by 0 px, with no layer open and with the delete question placed in that stream (${reading.filter((r) => !r.na).length} of 2)`, reading.filter((r) => !r.na && Math.abs(r.by) < 1).length === 2, reading);
+check(`the newest message's and the box's cells ran: ${newest.filter((r) => !r.na && r.u0).length} of 24 (8 layers in their stream at 1440: on the newest message as the page loads and after his box had the cursor, on the walks' message after his box); his box had the cursor and gave it back in ${newest.filter((r) => r.box && r.left).length} of 16`, newest.filter((r) => !r.na && r.u0).length === 24 && newest.filter((r) => r.box && r.left).length === 16, newest.filter((r) => !r.u0 || (r.at.includes('box') && !(r.box && r.left))));
 check('(listed for reading) cells not run', true, rows.filter((r) => r.na).map((r) => [r.w, r.name, r.na]));
 check('no cell errors', !bad.errors.length, bad.errors);
 }
