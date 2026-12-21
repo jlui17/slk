@@ -86,7 +86,7 @@ func (g *pinnedPart) feed(a *App) {
 // buildPinned is the sidebar as slk shows it at now.
 func (a *App) buildPinned(now time.Time) gui.PinnedSidebar {
 	s, threads, _ := a.pinnedView(now)
-	v := pinnedSidebarOf(s, threads, now, a.pinnedOptions())
+	v := pinnedSidebarOf(s, threads, a.pinnedThreads.groups, a.pinnedOpenKey(), now, a.pinnedOptions())
 	v.TeamID, v.Workspace, v.SlackCount = a.activeTeamID, a.activeTeamName(), a.slackCount()
 	v.Notice = a.threadPage.pinned.notice
 	v.Sessions = a.pinnedSessionsOf(threads, now) // threadpage_followpage_fork.go
@@ -101,22 +101,30 @@ func (a *App) buildPinned(now time.Time) gui.PinnedSidebar {
 }
 
 // pinnedSidebarOf is the sidebar's rows for the order s of threads at
-// now: the list, the shelves, the text a list with no row shows, the
-// snooze menu, and the tab's titles but the thread view's, whose name
-// only the App knows.
-func pinnedSidebarOf(s pinned.Sidebar, threads map[pinned.Key]pinned.Thread, now time.Time, o pinned.Options) gui.PinnedSidebar {
-	v := gui.PinnedSidebar{Snooze: pinned.SnoozeMenu(now)}
+// now, with the thread groups groups and the thread open open: the list,
+// each group's members together, the shelves, the text a list with no
+// row shows, the snooze menu, and the tab's titles but the thread
+// view's, whose name only the App knows.
+func pinnedSidebarOf(s pinned.Sidebar, threads map[pinned.Key]pinned.Thread, groups []pinned.ThreadGroup, open pinned.Key, now time.Time, o pinned.Options) gui.PinnedSidebar {
+	v := gui.PinnedSidebar{Snooze: pinned.SnoozeMenu(now), ThreadGroups: pinnedGroupsDrawn(groups, threads)} // pinnedthreads_groups_fork.go
+	inGroup := map[int64]pinned.ThreadGroup{}
+	for _, g := range v.ThreadGroups {
+		inGroup[g.ID] = g
+	}
 	rows := func(ks []pinned.Key, drawn pinned.Group) []gui.PinnedRow {
 		out := make([]gui.PinnedRow, 0, len(ks))
 		for _, k := range ks {
-			out = append(out, pinnedRowOf(threads[k], drawn, now))
+			r := pinnedRowOf(threads[k], drawn, now)
+			r.ThreadGroup = inGroup[threads[k].ThreadGroup]
+			out = append(out, r)
 		}
 		return out
 	}
-	v.Top = rows(s.Top, pinned.List)
-	v.QuietBelow = rows(s.QuietBelow, pinned.List)
+	top, working, quiet := pinnedBlocks(s, threads, open, o)
+	v.Top = rows(top, pinned.List)
+	v.QuietBelow = rows(quiet, pinned.List)
 	if o.QuietBelowWorking {
-		v.ListWorking = rows(s.Working, pinned.Working)
+		v.ListWorking = rows(working, pinned.Working)
 	} else if len(s.Working) > 0 {
 		v.Shelves = append(v.Shelves, gui.PinnedShelf{Group: pinned.Working, Name: "Working", Rows: rows(s.Working, pinned.Working)})
 	}
@@ -199,6 +207,7 @@ func pinnedRowOf(t pinned.Thread, drawn pinned.Group, now time.Time) gui.PinnedR
 	} else {
 		r.Menu = append(r.Menu, gui.PinnedMenuItem{Action: gui.ActionUnsettleThread, Label: "Un-settle"})
 	}
+	r.Menu = append(r.Menu, pinnedGroupMenuItem(t)) // pinnedthreads_groups_fork.go
 	r.Menu = append(r.Menu, gui.PinnedMenuItem{Action: gui.ActionUnpinThread, Label: "Unpin"})
 	return r
 }

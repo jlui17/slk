@@ -44,6 +44,9 @@ func (db *DB) migratePinnedThreads() error {
 		INSERT OR IGNORE INTO agent_thread_marks_version (id, version) VALUES (1, 0);`); err != nil {
 		return err
 	}
+	if err := db.migrateThreadGroups(); err != nil { // pinnedthreadgroups_fork.go
+		return err
+	}
 	return db.runOnce("pinned-at-from-marked-at",
 		`UPDATE agent_thread_marks SET pinned_at = marked_at WHERE pinned_at = 0`)
 }
@@ -56,7 +59,7 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 		SELECT channel_id, thread_ts,
 		       CASE WHEN pinned_at = 0 THEN marked_at ELSE pinned_at END AS pinned,
 		       settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
-		       verdict_key, verdict_state
+		       verdict_key, verdict_state, thread_group
 		FROM agent_thread_marks
 		WHERE workspace_id = ?
 		ORDER BY pinned, channel_id, thread_ts`, workspaceID)
@@ -70,7 +73,7 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 		var pinnedAt, settled, unsettled, snooze, woke int64
 		var verdict string
 		if err := rows.Scan(&p.Channel, &p.Thread, &pinnedAt, &settled, &p.AutoSettled, &unsettled,
-			&snooze, &p.UntilWoken, &woke, &p.VerdictKey, &verdict); err != nil {
+			&snooze, &p.UntilWoken, &woke, &p.VerdictKey, &verdict, &p.ThreadGroup); err != nil {
 			return nil, fmt.Errorf("scanning pinned thread: %w", err)
 		}
 		p.PinnedAt, p.SettledAt, p.UnsettledAt = pinTime(pinnedAt), pinTime(settled), pinTime(unsettled)
@@ -84,7 +87,9 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 // SavePinnedThread writes every column of p's row, inserting it when
 // the thread is not pinned, and moves the version. A new row's
 // marked_at is its pinned_at, which an older binary reads as the time
-// of an :agent mark.
+// of an :agent mark. thread_group is written only on an insert (an
+// unpin's Undo puts the thread back in its group): on an update a move
+// keeps the group the store holds (SetPinnedThreadGroup owns it).
 func (db *DB) SavePinnedThread(p pinned.Pin) error {
 	if p.Team == "" || p.Channel == "" || p.Thread == "" {
 		return fmt.Errorf("saving pinned thread: workspace, channel and thread required, got %+v", p.Key)
@@ -93,8 +98,8 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 		_, err := tx.Exec(`
 			INSERT INTO agent_thread_marks (workspace_id, channel_id, thread_ts, marked_at,
 				pinned_at, settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
-				verdict_key, verdict_state)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				verdict_key, verdict_state, thread_group)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (workspace_id, channel_id, thread_ts) DO UPDATE SET
 				pinned_at = excluded.pinned_at,
 				settled_at = excluded.settled_at,
@@ -108,7 +113,7 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 			p.Team, p.Channel, p.Thread, pinUnix(p.PinnedAt),
 			pinUnix(p.PinnedAt), pinUnix(p.SettledAt), p.AutoSettled, pinUnix(p.UnsettledAt),
 			pinUnix(p.SnoozeUntil), p.UntilWoken, pinUnix(p.WokeAt),
-			p.VerdictKey, string(p.VerdictState))
+			p.VerdictKey, string(p.VerdictState), p.ThreadGroup)
 		return true, err
 	})
 	if err != nil {
@@ -166,13 +171,19 @@ func (db *DB) PinnedThreadsVersion() (int64, error) {
 
 // writePinnedThreads runs write in one transaction and moves the version
 // in it when write reports a change, so a slk that reads the new version
-// also reads the change.
+// also reads the change. The transaction writes first (the version row,
+// unchanged), so it takes the write lock before it reads: under another
+// slk's write it waits the busy timeout, where a transaction that read
+// first fails at once when it comes to write.
 func (db *DB) writePinnedThreads(write func(*sql.Tx) (changed bool, err error)) error {
 	tx, err := db.conn.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE agent_thread_marks_version SET version = version WHERE id = 1`); err != nil {
+		return err
+	}
 	changed, err := write(tx)
 	if err != nil {
 		return err

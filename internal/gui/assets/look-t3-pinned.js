@@ -14,6 +14,7 @@ slk.pinned = {
     prevThread: '[', // the previous pinned thread
     nextThread: ']', // the next pinned thread
     session: 's', // Follow with Claude Code, or show or hide its panel (session.js)
+    group: 'T', // a thread's group menu, or a group's own menu (thread groups)
   },
 };
 

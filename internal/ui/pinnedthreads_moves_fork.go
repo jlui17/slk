@@ -434,6 +434,7 @@ func (a *App) pinnedVersionMoved(v int64) tea.Cmd {
 	return p.writes().enqueue(func() tea.Msg {
 		pins, err := svc.Pins(team)
 		m := pinnedReloadedMsg{team: team, stamp: stamp, pins: pins, err: err, threads: map[pinned.Key]CachedThread{}}
+		m.groups = loadThreadGroups(svc, team)
 		for _, pin := range pins {
 			if !known[pin.Key] {
 				if th, err := svc.CachedThread(pin.Key); err == nil {
@@ -452,6 +453,7 @@ type pinnedReloadedMsg struct {
 	stamp   uint64
 	pins    []pinned.Pin
 	threads map[pinned.Key]CachedThread
+	groups  []pinned.ThreadGroup
 	err     error
 }
 
@@ -476,6 +478,7 @@ func (a *App) pinnedReloaded(m pinnedReloadedMsg) tea.Cmd {
 		debuglog.General("pinned threads: reload %s: %v", m.team, m.err)
 	} else {
 		now := a.now()
+		a.pinnedGroupsReloaded(m.groups)
 		stored := make(map[pinned.Key]pinned.Pin, len(m.pins))
 		for _, pin := range m.pins {
 			if pin.Team == p.team {

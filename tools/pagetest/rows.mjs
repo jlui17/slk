@@ -237,6 +237,33 @@ const cases = {
     },
     part: 'pinned', row: '.pn-sr', attr: 'data-key',
   },
+  // A thread's group menu (T), on a thread in neither of the two groups
+  // of fixture/pinned/groups.html: its rows are slk's list of groups.
+  'pinned groups': {
+    t3: true,
+    mark: '.pn-menu[data-menu="groups"] .pn-ri.at',
+    open: async () => {
+      state.html.pinned = fx('pinned', 'groups.html');
+      s.push('pinned');
+      await until(() => js("!!document.querySelector('#pinned .pn-ghead')"));
+      await page.asReader("(slk.pinnedList.enter(document.querySelector('#pinned .pn-row:not([data-group])').dataset.key), slk.keyline())");
+      await page.key('T');
+    },
+    part: 'pinned', row: '.pn-gi', attr: 'data-group',
+  },
+  // A group's menu (T on its header): Rename…, Icon…, Ungroup….
+  'pinned group menu': {
+    t3: true,
+    mark: '.pn-menu[data-menu="group"] .pn-ri.at',
+    open: async () => {
+      state.html.pinned = fx('pinned', 'groups.html');
+      s.push('pinned');
+      await until(() => js("!!document.querySelector('#pinned .pn-ghead')"));
+      await page.asReader("(slk.pinnedList.enter(document.querySelector('#pinned .pn-ghead').dataset.key), slk.keyline())");
+      await page.key('T');
+    },
+    part: 'pinned', row: '.pn-ghead .pn-ri', attr: 'data-action',
+  },
 };
 // Lists nothing draws again while they are open, with the reason.
 const once = { more: 'More draws its rows once per open and per view: no part redraws them while it is open' };

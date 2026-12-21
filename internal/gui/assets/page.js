@@ -2492,12 +2492,13 @@ const landings = {
   'apphome-tab': 'channel', 'apphome-press': 'channel|thread', 'command-line': 'channel|thread', 'draft-preview': 'stays', look: 'stays',
   // Pinned threads (pinned.js, picker.js, threadstate.js): an open of a
   // pinned thread, and a pin with open, open it in slk's thread panel; a
-  // move in the sidebar, its Undo, the preview and a Claude Code session
-  // move none of his keys (the sidebar puts its own row back by its late
-  // arrival).
+  // move in the sidebar, its Undo, a change of a thread group, the preview
+  // and a Claude Code session move none of the reader's keys (the sidebar puts its
+  // own row back by its late arrival).
   'open-pinned-thread': 'thread', 'pin-thread': 'thread', 'unpin-thread': 'stays', 'settle-thread': 'stays', 'unsettle-thread': 'stays',
   'snooze-thread': 'stays', 'wake-thread': 'stays', 'undo-thread-move': 'channel|thread', 'preview-thread': 'stays', 'start-session': 'stays',
   'send-to-session': 'stays', 'answer-session': 'stays', 'interrupt-session': 'stays', 'stop-session': 'stays',
+  'set-thread-group': 'stays', 'new-thread-group': 'stays', 'edit-thread-group': 'stays', 'ungroup-threads': 'stays',
 };
 
 // groundMoves gives, for each type whose landing is a ground part (landings),
@@ -2618,6 +2619,7 @@ const writes = new Set([
   'open-link-in', 'copy-profile', 'show-pane', 'shortcut-list', 'search-here', 'dm-order', 'switch-workspace', 'open-direct-message', 'command',
   'command-line', 'pin-thread', 'unpin-thread', 'settle-thread', 'unsettle-thread', 'snooze-thread', 'wake-thread', 'undo-thread-move',
   'start-session', 'send-to-session', 'answer-session', 'interrupt-session', 'stop-session',
+  'set-thread-group', 'new-thread-group', 'edit-thread-group', 'ungroup-threads',
 ]);
 
 // onAMessage is the types that act on one message: slk refuses each when
@@ -3190,7 +3192,7 @@ const layerKinds = {
   'all-keys': 'list of all keys', 'command-line': 'command line', commands: 'commands menu', form: 'form', forward: 'forward picker',
   jump: 'jump box', 'list-filter': 'list filter', 'marks-list': 'list of marks', 'marks-wait': 'prompt for a mark letter', more: 'More menu',
   'new-message': 'New message picker', presence: 'presence menu', profile: 'profile card', react: 'emoji picker', shortcuts: 'shortcuts menu',
-  viewer: 'image viewer', workspaces: 'workspaces menu',
+  viewer: 'image viewer', workspaces: 'workspaces menu', 'pinned-field': 'group name field',
 };
 slk.layerKinds = layerKinds;
 // layerNoun is the noun of the layer of a place's part ('layer form'),
@@ -4953,7 +4955,7 @@ function actsOnParts(l) {
 const outsidePress = {
   more: 'closes it', react: 'closes it', commands: 'closes it', workspaces: 'closes it', presence: 'closes it',
   forward: 'closes it', jump: 'closes it', 'new-message': 'closes it', profile: 'closes it', shortcuts: 'closes it',
-  'all-keys': 'closes it', 'marks-wait': 'closes it', 'marks-list': 'closes it', viewer: 'closes it',
+  'all-keys': 'closes it', 'marks-wait': 'closes it', 'marks-list': 'closes it', viewer: 'closes it', 'pinned-field': 'closes it',
   delete: 'closes it and acts', 'load-images': 'closes it and acts', 'remove-preview': 'closes it and acts',
   hide: 'closes it and acts', join: 'closes it and acts', confirm: 'closes it and acts', 'forward-ask': 'closes it and acts',
   'view-question': 'closes it and acts', 'apphome-confirm': 'closes it and acts',

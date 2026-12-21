@@ -55,6 +55,7 @@ type PinnedThreadsLoadedMsg struct {
 	Pins    []pinned.Pin
 	Threads map[pinned.Key]CachedThread
 	Version int64
+	Groups  []pinned.ThreadGroup // the workspace's thread groups (pinnedthreads_groups_fork.go)
 	Err     error
 }
 
@@ -96,6 +97,7 @@ func loadPinnedThreadsFrom(svc PinnedThreadService, team string) PinnedThreadsLo
 	if msg.Pins, msg.Err = svc.Pins(team); msg.Err != nil {
 		return msg
 	}
+	msg.Groups = loadThreadGroups(svc, team)
 	msg.Threads = make(map[pinned.Key]CachedThread, len(msg.Pins))
 	for _, p := range msg.Pins {
 		th, err := svc.CachedThread(p.Key)

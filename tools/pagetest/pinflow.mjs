@@ -708,5 +708,48 @@ for (const d of [40, 160, 350]) {
 }
 state.pills = false;
 
+// The header's Snooze with a draft in the reply box: the menu takes the
+// cursor (page.js, cursorToTop), so Enter chooses in it and posts the
+// snooze, never the draft as a reply; Tab then Enter does the same; a
+// letter closes the menu and goes nowhere. Each time the draft and its
+// caret are as the reader left them.
+await page.size(1440, 900);
+await reset();
+state.open = true;
+state.pinned = true;
+showSlk();
+await until(() => js(`!!document.querySelector('#head .ts-controls [data-action="snooze"]') && !!document.querySelector('#pinned .pn-row[data-key="${OPEN}"]') && !!document.querySelector('#compose:not([hidden]) textarea')`));
+await page.endHold();
+await sleep(400);
+const boxNow = () => js("(() => { const b = document.querySelector('#compose textarea'); const a = document.activeElement; return { value: b?.value ?? null, caret: a === b ? [b.selectionStart, b.selectionEnd] : null, menu: [...document.querySelectorAll('.pn-menu')].find((m) => !m.hidden)?.dataset.menu || '' }; })()");
+const headSnooze = [];
+for (const keys of [['Enter'], ['Tab', 'Enter'], ['x']]) {
+  await page.asReader("(slk.pinned.view('thread'), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)");
+  await sleep(100);
+  await page.key('i');
+  await sleep(100);
+  await page.asReader("(document.activeElement.value = '', document.activeElement.dispatchEvent(new Event('input', { bubbles: true })), true)");
+  await page.type('hello world');
+  await page.asReader('(slk.caret(document.activeElement, 5, 5), true)');
+  await sleep(100);
+  await page.endHold();
+  await page.click('#head .ts-controls [data-action="snooze"]');
+  await sleep(200);
+  const opened = await boxNow();
+  const from = s.posts.length;
+  for (const k of keys) {
+    await page.key(k);
+    await sleep(150);
+  }
+  await sleep(250);
+  const after = await boxNow();
+  headSnooze.push({ keys: keys.join('+'), opened: opened.menu, posts: posted(from).map((p) => p.type), ...after });
+  for (let i = 0; i < 2; i++) await page.key('Escape');
+  await page.endHold();
+  await sleep(150);
+}
+check('with a draft in the reply box and the caret in it, the header\'s Snooze then Enter (or Tab then Enter) posts the snooze and no reply, and a letter closes the menu and goes nowhere; the draft and its caret are kept each time',
+  headSnooze.every((h) => h.opened === 'snooze' && !h.posts.includes('reply') && h.value === 'hello world' && JSON.stringify(h.caret) === '[5,5]' && !h.menu) && headSnooze.slice(0, 2).every((h) => h.posts.includes('snooze-thread')) && !headSnooze[2].posts.length, headSnooze);
+
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

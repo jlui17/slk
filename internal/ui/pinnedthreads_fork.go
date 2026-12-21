@@ -40,6 +40,7 @@ type pinnedThreads struct {
 	// once its pins have loaded; "" before.
 	team    string
 	entries map[pinned.Key]*pinnedEntry
+	groups  []pinned.ThreadGroup // the workspace's thread groups (pinnedthreads_groups_fork.go)
 	// version is the store's version the entries were read at.
 	version int64
 	// gen moves with every change to a pin, a thread or the order:
@@ -547,7 +548,7 @@ func (a *App) pinnedLoaded(m PinnedThreadsLoadedMsg) tea.Cmd {
 	if wait := a.waitForPinnedUsers(m, threads...); wait != nil {
 		return wait
 	}
-	p.team, p.version = m.Team, m.Version
+	p.team, p.version, p.groups = m.Team, m.Version, m.Groups
 	p.entries = make(map[pinned.Key]*pinnedEntry, len(m.Pins))
 	for _, pin := range m.Pins {
 		if pin.Team != m.Team {
@@ -669,7 +670,7 @@ func (a *App) pinnedThreadOf(e *pinnedEntry) pinned.Thread {
 		}
 	}
 	f.NewestAt = pinnedTSTime(newest)
-	return pinned.Thread{Pin: e.pin, Facts: f, Session: a.followSession(e.pin.Key)} // threadpage_session_fork.go
+	return pinned.Thread{Pin: a.pinnedKnownGroup(e.pin), Facts: f, Session: a.followSession(e.pin.Key)} // threadpage_session_fork.go
 }
 
 // pinnedChannel is a conversation's name and kind as slk's sidebar has

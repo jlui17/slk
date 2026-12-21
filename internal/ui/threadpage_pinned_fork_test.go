@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -404,7 +405,7 @@ func fixSidebar(ts []pinned.Thread, open string, n *gui.PinnedNotice, o pinned.O
 	for _, t := range ts {
 		threads[t.Key] = t
 	}
-	v := pinnedSidebarOf(pinned.Order(ts, nil, fixNow, o), threads, fixNow, o)
+	v := pinnedSidebarOf(pinned.Order(ts, nil, fixNow, o), threads, nil, pinned.Key{}, fixNow, o)
 	v.TeamID, v.Workspace, v.SlackCount, v.Open, v.Notice = "T1", "Tidewater Bikes", 4, open, n
 	name := "slk"
 	for _, t := range ts {
@@ -444,7 +445,7 @@ func pinnedFixtures() map[string]gui.PinnedSidebar {
 	quiet.QuietBelowWorking = true
 	offline := fixSidebar(day, key(day, 1), nil, o)
 	offline.Offline = "Reconnecting. Rows show what slk knew at 9:48 AM."
-	return map[string]gui.PinnedSidebar{
+	fx := map[string]gui.PinnedSidebar{
 		"day.html":            fixSidebar(day, key(day, 1), nil, o),
 		"day-none-open.html":  fixSidebar(day, "", nil, o),
 		"day-open-shelf.html": fixSidebar(day, key(day, 13), nil, o),
@@ -458,6 +459,8 @@ func pinnedFixtures() map[string]gui.PinnedSidebar {
 		"fifty.html":          fixSidebar(fixFifty(), "", nil, o),
 		"quiet-below.html":    fixSidebar(day, key(day, 1), nil, quiet),
 	}
+	maps.Copy(fx, threadGroupFixtures()) // pinnedthreads_groups_fork_test.go
+	return fx
 }
 
 // TestPinnedSidebarFixtures holds tools/pagetest/fixture/pinned to what

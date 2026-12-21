@@ -148,7 +148,8 @@ func newestFirst(a, b row) bool {
 }
 
 // Order is the sidebar's order: rows that need him by cause and then
-// newest activity, the list and Working by newest activity, Snoozed by
+// newest activity, the list and Working by newest activity (a thread in
+// a ThreadGroup whose agent works stays in the list), Snoozed by
 // soonest wake with "until woken" last, Settled by newest settled.
 //
 // With held, the held key keeps its group and its index there whatever
@@ -168,7 +169,12 @@ func Order(ts []Thread, held *Held, now time.Time, o Options) Sidebar {
 			heldRow = &r
 			continue
 		}
-		switch GroupOf(t, now) {
+		g := GroupOf(t, now)
+		// A grouped thread stays with its group while its agent works.
+		if g == Working && t.ThreadGroup != 0 {
+			g = List
+		}
+		switch g {
 		case Needs:
 			needs = append(needs, r)
 		case Working:

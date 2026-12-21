@@ -8980,6 +8980,85 @@ undoes", are P1.6's; a move refused because the thread is not pinned
 is refused twice over (`refusePinnedTarget`, then `pinnedMove`), so
 switching off the first leaves the moves refused by the second.
 
+### Thread groups
+
+The reader puts pinned threads into named groups, as T3 Code's sidebar
+does with its thread groups: in the t3 look a group is a header (chevron,
+icon, name, count) over its rows, indented on a hairline. Enter or a
+click on the header folds it; a folded group shows the open thread's row,
+as a folded shelf does, and in place of the count the word of its
+loudest member with that word's shape, on that row's ground when it
+needs the reader. `T` on a row opens its group menu (the workspace's
+other groups, New group…, Remove from group; also "Add to group…" or
+"Move to group…" in the row's "…"); `T` on a header, or its "…", opens
+the group's menu (Rename…, Icon…, Ungroup…, which asks first in the
+menu's place, `y` / `n`). New group…, Rename… and Icon… open a one-line
+field; a typed name that matches a group (case ignored) joins it. The
+slk look and the terminal show no groups.
+
+- **Where a group sits.** `pinned.Order` still ranks every thread;
+  `pinned.Blocks` then draws each group's list members together, at its
+  first member's place (its most urgent), or at the open thread's place
+  when that is a member, so the row being read does not move when a
+  sibling turns urgent. A grouped thread whose agent works stays in the
+  list (`Order` keeps it out of the Working shelf), so a group does not
+  split while it works. Snoozed and settled members stay on their
+  shelves, flat, their group's icon and name on the row's top line.
+- **The rules on a name and an icon** (`pinned.ThreadGroupName`,
+  `ThreadGroupIcon`): a name is trimmed and cut to 80 characters, and
+  one with a control character or a line or paragraph separator is
+  refused, and so is a name that shows nothing (only format or default
+  ignorable characters) or holds a bidi embedding, override or isolate
+  control; an icon is one emoji (a keycap too) or one or two letters or
+  digits, 16 characters at most, drawn in the text's ink, never a
+  colour, and clipped at 28 px. slk refuses a page action that
+  breaks them, and says why.
+- **Store** (`internal/cache/pinnedthreadgroups_fork.go`). Additive:
+  `agent_thread_marks.thread_group` (0 for none) and the table
+  `pinned_thread_groups` (ids never reused). Every group write goes
+  through `writePinnedThreads`, which writes first so it waits for another
+  slk's write rather than fail, and moves the version once and every
+  slk sharing the cache reads it at its next poll; a rename is one row.
+  `SavePinnedThread` writes `thread_group` on an insert only, so a
+  settle, a snooze or an Undo never changes a thread's group, and Undo
+  of an unpin puts the thread back in its group. An older slk's
+  statements name their columns: its upsert leaves the group, its
+  insert writes 0, its unpin deletes the row and the membership. A
+  group with no pinned thread is not listed, and the next group write
+  deletes it.
+- **slk** (`internal/ui/pinnedthreads_groups_fork.go`). The groups load
+  and reload with the pins; a thread whose group slk does not know draws
+  ungrouped. Moving a thread in or out of a group, Ungroup, a rename and
+  an icon change slk's state at once, then write, then read the store
+  again; a new group draws when that read lands. Group changes show no
+  notice and have no Undo. The store's side is an optional interface
+  (`PinnedThreadGroupService`), so a store without it refuses every
+  group action.
+- **The page** (`pinned.js`, `internal/gui/pinnedgroups.go`). Whether a
+  group is folded is the page's own, kept in a cookie by workspace and
+  group, as the look is. The field's keys are its own (no letter is a
+  sidebar key), and the Enter that ends an input method's word saves
+  nothing. A header or row slk draws in a new place is refused for
+  400 ms, and a group menu or the field that closes uncovers what it
+  covered. The reader's own fold is judged as the reader's shelf toggle is: the
+  header now reads otherwise and the rows below it moved, so each waits
+  the still time (still rule A) (`tools/pagetest/groups.mjs`).
+  Ungroup has no Undo, so its question opens on "Keep the group" and a
+  key on "Ungroup" within the still time of the question is refused
+  (`slk.keyStill`); a key on the row or header within 400 ms of the
+  field giving the keyboard back (a second Enter) is refused too.
+  A member row has a row's own Snooze and Settle buttons; a header has
+  none, as no move acts on a whole group. A header's words take its
+  whole width and give way to its "…" only while it shows, as a row's
+  title does.
+- **Rejected.** T3's fixed place for groups above the ungrouped rows: it
+  can bury an ungrouped "Waits for you". Drag to reorder: slk orders by
+  state, so there is no place to drop on, and rows move under the
+  pointer. T3's 18 colours: colour by group invites red against green.
+  A copy of the group's name on every member, as T3 keeps it: a rename
+  would be a write per thread. Moves on a whole group (settle, snooze,
+  unpin from the header): each would need one Undo for many rows.
+
 ### The picker and plain Slack (P1.5)
 
 Owns `internal/gui/threadpreview.go` (the `thread-preview` part, the

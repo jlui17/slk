@@ -111,6 +111,10 @@ var actionArgs = map[string]func() any{
 	ActionWakeThread:       func() any { return new(struct{}) },
 	ActionOpenPinnedThread: func() any { return new(struct{}) },
 	ActionUndoThreadMove:   func() any { return new(UndoThreadMove) },
+	ActionSetThreadGroup:   func() any { return new(SetThreadGroup) }, // pinnedgroups.go
+	ActionNewThreadGroup:   func() any { return new(NewThreadGroup) },
+	ActionEditThreadGroup:  func() any { return new(EditThreadGroup) },
+	ActionUngroupThreads:   func() any { return new(UngroupThreads) },
 	ActionStartSession:     func() any { return new(struct{}) }, // session.go
 	ActionSendToSession:    func() any { return new(SessionPrompt) },
 	ActionAnswerSession:    func() any { return new(SessionAnswer) },

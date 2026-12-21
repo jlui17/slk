@@ -34,6 +34,7 @@ type Pin struct {
 	WokeAt       time.Time  // zero: no "Woke" to show; cleared when the thread opens
 	VerdictKey   string     // the judge's key for the newest message, and its answer,
 	VerdictState AgentState // so a restart asks the model nothing it already asked
+	ThreadGroup  int64      // the ThreadGroup it is in, 0 for none
 }
 
 // ChannelKind is the kind of conversation a thread is in.

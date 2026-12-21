@@ -79,7 +79,7 @@ func TestPinnedRowActsAreTheMenusCommonMoves(t *testing.T) {
 		{[]PinnedMenuItem{{PinnedSnoozeMenu, "Snooze…"}, {ActionSettleThread, "Settle"}, {ActionUnpinThread, "Unpin"}}, "snooze=Snooze settle-thread=Settle"},
 		{[]PinnedMenuItem{{ActionWakeThread, "Wake"}, {ActionUnsettleThread, "Un-settle"}, {ActionUnpinThread, "Unpin"}}, "wake-thread=Wake unsettle-thread=Un-settle"},
 	} {
-		row := pinnedRowHTML(PinnedRow{Key: pinned.Key{Channel: "C1", Thread: "1.1"}, Glyph: "hash", Rank: "quiet", Menu: c.menu}, "")
+		row := pinnedRowHTML(PinnedRow{Key: pinned.Key{Channel: "C1", Thread: "1.1"}, Glyph: "hash", Rank: "quiet", Menu: c.menu}, "", false)
 		var got []string
 		for _, m := range acts.FindAllStringSubmatch(row, -1) {
 			got = append(got, m[1]+"="+m[2])

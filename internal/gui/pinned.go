@@ -59,6 +59,9 @@ type PinnedSidebar struct {
 	Open            string // the open thread's PinnedKey, "" when none is open
 	// Snooze is the snooze menu's items at the minute this was drawn.
 	Snooze []pinned.SnoozeItem
+	// ThreadGroups is every thread group that holds a row, by name, for
+	// the group menu (pinnedgroups.go).
+	ThreadGroups []pinned.ThreadGroup
 }
 
 // PinnedSessions is the sessions line at the sidebar's foot and the
@@ -114,6 +117,10 @@ type PinnedRow struct {
 	Rank   string
 	Halted bool
 	Menu   []PinnedMenuItem // the "…" menu's items that apply
+	// ThreadGroup is the group the row is in, the zero ThreadGroup for
+	// none: the list draws a group's rows under its header, a shelf names
+	// it on the row.
+	ThreadGroup pinned.ThreadGroup
 }
 
 // PinnedMenuItem is one item of a row's "…" menu: the action it sends
@@ -167,6 +174,7 @@ var pinnedShapes = map[string]string{
 	"search":                        `<circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/>`,
 	"slack":                         `<path d="M2.5 4A1.5 1.5 0 0 1 4 2.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11A1.5 1.5 0 0 1 2.5 9.5z"/>`,
 	"chevron":                       `<path d="m6 3.5 4.5 4.5L6 12.5"/>`,
+	"group":                         `<rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M2.5 6.5h11"/>`,
 	"more":                          `<circle cx="3.5" cy="8" r="1" class="fill"/><circle cx="8" cy="8" r="1" class="fill"/><circle cx="12.5" cy="8" r="1" class="fill"/>`,
 	"offline":                       `<path d="M2.5 6.5a8 8 0 0 1 11 0M4.7 9a5 5 0 0 1 6.6 0M8 12v.1M2.5 2.5l11 11"/>`,
 	"wake":                          `<circle cx="8" cy="9" r="4.5"/><path d="M8 6.6V9l1.6 1.1M3 3.9 5 2.4M13 3.9 11 2.4"/>`,
@@ -226,20 +234,15 @@ func renderPinned(v PinnedSidebar) string {
 	case PinnedAllParked:
 		b.WriteString(`<p class="pn-none">Nothing in your list needs a look. Working, snoozed and settled threads are below.</p>`)
 	}
-	for _, r := range v.Top {
-		b.WriteString(pinnedRowHTML(r, v.Open))
-	}
+	members := pinnedGroupMembers(v) // pinnedgroups.go
+	b.WriteString(pinnedListHTML(v.Top, v.Open, members))
 	if len(v.ListWorking) > 0 {
 		b.WriteString(`<div class="pn-glab">Working</div>`)
-		for _, r := range v.ListWorking {
-			b.WriteString(pinnedRowHTML(r, v.Open))
-		}
+		b.WriteString(pinnedListHTML(v.ListWorking, v.Open, members))
 	}
 	if len(v.QuietBelow) > 0 {
 		b.WriteString(`<div class="pn-glab">Quiet</div>`)
-		for _, r := range v.QuietBelow {
-			b.WriteString(pinnedRowHTML(r, v.Open))
-		}
+		b.WriteString(pinnedListHTML(v.QuietBelow, v.Open, members))
 	}
 	b.WriteString(`</div><div class="pn-foot">`)
 	if n := v.Notice; n != nil {
@@ -265,14 +268,16 @@ func renderPinned(v PinnedSidebar) string {
 		b.WriteString(`</div>`)
 	}
 	b.WriteString(`<p class="fn">A question for you or a mention wakes it sooner. Other replies do not.</p></div>`)
+	b.WriteString(pinnedGroupsHTML(v.ThreadGroups))
 	b.WriteString(`</div>`)
 	return b.String()
 }
 
-// pinnedRowHTML is one row: where it is and its word, its title, and,
-// for a row that needs the user, its third line; then its own buttons,
-// its "…" button and that menu's items, which pinned.js draws in its menu.
-func pinnedRowHTML(r PinnedRow, open string) string {
+// pinnedRowHTML is one row: where it is (and with tag, its group) and
+// its word, its title, and, for a row that needs the user, its third
+// line; then its own buttons, its "…" button and that menu's items,
+// which pinned.js draws in its menu.
+func pinnedRowHTML(r PinnedRow, open string, tag bool) string {
 	var b strings.Builder
 	key := PinnedKey(r.Key)
 	attrs := ""
@@ -282,9 +287,16 @@ func pinnedRowHTML(r PinnedRow, open string) string {
 	if key == open {
 		attrs += ` aria-current="true"`
 	}
+	if r.ThreadGroup.ID != 0 {
+		attrs += fmt.Sprintf(` data-group="%d"`, r.ThreadGroup.ID)
+	}
 	fmt.Fprintf(&b, `<div class="pn-row pn-stop" role="button" data-key="%s" data-channel="%s" data-thread="%s" data-rank="%s" data-kind="%s"%s title="%s">`,
 		esc(key), esc(r.Key.Channel), esc(r.Key.Thread), esc(r.Rank), esc(string(r.Word.Kind)), attrs, esc(r.Title))
-	b.WriteString(`<span class="top">` + pinnedIcon(r.Glyph, "g") + `<span class="ch">` + esc(r.Where) + `</span>` + pinnedWordHTML(r.Word) + `</span>`)
+	gtag := ""
+	if tag && r.ThreadGroup.ID != 0 {
+		gtag = `<span class="pn-gtag">` + pinnedGroupMark(r.ThreadGroup) + `</span>`
+	}
+	b.WriteString(`<span class="top">` + pinnedIcon(r.Glyph, "g") + `<span class="ch">` + esc(r.Where) + `</span>` + gtag + pinnedWordHTML(r.Word) + `</span>`)
 	b.WriteString(`<span class="ttl">` + esc(r.Title) + `</span>`)
 	// A halted session's "Continue" is stage 3's (the session panel), as
 	// is the row menu's "Continue its session": stage 1 has no session.
@@ -303,7 +315,7 @@ func pinnedRowHTML(r PinnedRow, open string) string {
 		b.WriteString(`<button type="button" class="pn-more" tabindex="-1" aria-label="More for this thread" title="Snooze, settle, unpin">` + pinnedIcon("more", "") + `</button>`)
 		b.WriteString(`<span class="pn-rowmenu" hidden>`)
 		for _, it := range r.Menu {
-			icon := map[string]string{PinnedSnoozeMenu: "wake", ActionWakeThread: "wake", ActionSettleThread: string(pinned.ShapeCheckCircle), ActionUnsettleThread: string(pinned.ShapeCheckCircle), ActionUnpinThread: "unpin"}[it.Action]
+			icon := map[string]string{PinnedSnoozeMenu: "wake", ActionWakeThread: "wake", ActionSettleThread: string(pinned.ShapeCheckCircle), ActionUnsettleThread: string(pinned.ShapeCheckCircle), PinnedGroupMenu: "group", ActionUnpinThread: "unpin"}[it.Action]
 			fmt.Fprintf(&b, `<span class="pn-ri" role="menuitem" data-action="%s">%s<span class="nm">%s</span></span>`, esc(it.Action), pinnedIcon(icon, ""), esc(it.Label))
 		}
 		b.WriteString(`</span>`)
@@ -395,7 +407,7 @@ func pinnedShelfHTML(s PinnedShelf, open string) string {
 		}
 		fmt.Fprintf(&b, `<div class="pn-chunk" data-chunk="%d">`, chunk)
 		for _, r := range rows[:n] {
-			b.WriteString(pinnedRowHTML(r, open))
+			b.WriteString(pinnedRowHTML(r, open, true))
 		}
 		b.WriteString(`</div>`)
 		rows, chunk = rows[n:], chunk+1

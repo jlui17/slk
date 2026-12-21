@@ -374,13 +374,19 @@ const layers = [
   // until (w), and the row's "…", whose w, e and f are its items. The t3
   // look's only (pinnedOnly names them for the slk look's checks).
   { name: 'pinned-snooze', t3: true, own: ['j', 'k'], open: async () => { await enterPinned(); await press('w'); } },
-  { name: 'pinned-row', t3: true, own: ['j', 'k', 'w', 'e', 'f'], open: async () => { await enterPinned(); await page.click('#pinned .pn-row .pn-more'); await landed(); } },
+  { name: 'pinned-row', t3: true, own: ['j', 'k', 'w', 'e', 'T', 'f'], open: async () => { await enterPinned(); await page.click('#pinned .pn-row .pn-more'); await landed(); } },
+  // Thread groups: a thread's group menu (T), a group's menu (T on its
+  // header, in a sidebar with two groups), and the field New group…
+  // opens, which every key types into.
+  { name: 'pinned-groups', t3: true, own: ['j', 'k'], open: async () => { await enterPinned(); await press('T'); } },
+  { name: 'pinned-group', t3: true, own: ['j', 'k'], open: async () => { await showGroups(); await page.asReader("(slk.pinnedList.enter(document.querySelector('#pinned .pn-ghead').dataset.key), slk.keyline())"); await press('T'); } },
+  { name: 'pinned-field', t3: true, own: [], open: async () => { await enterPinned(); await press('T'); await press('Enter'); } },
   // The sessions list (stage 2), from the sessions line of a sidebar
   // with three Claude Code sessions.
   { name: 'pinned-sessions', t3: true, own: ['j', 'k'], open: async () => { await showSessions(); await page.asReader("(slk.pinnedList.enter('nav:sessions'), slk.keyline())"); await press('Enter'); } },
 ].filter((l) => !l.t3 || t3);
 // The layers only the t3 look can open: its pinned sidebar's menus.
-const pinnedOnly = ['pinned-snooze', 'pinned-row', 'pinned-sessions'];
+const pinnedOnly = ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'pinned-field'];
 // enterPinned shows the sidebar and puts the keyboard on its first thread.
 // The Slack view it shows lays the channel out again, so the channel's
 // Block Kit button (the click-outside walk's) is scrolled back to show.
@@ -390,6 +396,13 @@ async function showSessions() {
   state.pinned = fs.readFileSync(fixture('follow', 'many', 'pinned.html'), 'utf8');
   s.push('pinned');
   await until(() => js("!!document.querySelector('#pinned .pn-sessline')"));
+}
+// showGroups has slk draw the sidebar with two thread groups
+// (fixture/pinned/groups.html), until closeAll.
+async function showGroups() {
+  state.pinned = fs.readFileSync(fixture('pinned', 'groups.html'), 'utf8');
+  s.push('pinned');
+  await until(() => js("!!document.querySelector('#pinned .pn-ghead')"));
 }
 async function enterPinned() {
   await page.asReader("(slk.pinnedList.enter(document.querySelector('#pinned .pn-row').dataset.key), slk.keyline())");

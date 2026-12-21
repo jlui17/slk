@@ -207,6 +207,59 @@
   .pn-menu .pn-sr .sub .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--code-face); font-size: 11.5px; }
   .pn-menu .pn-sr .sub span { white-space: nowrap; }
 
+  /* ---------- Thread groups: a header over its rows, folded or not ---------- */
+  /* The header: chevron, icon, name, count. Folded, the count gives its
+     place to the word of its loudest member, with that word's shape, and
+     a member that needs the user gives it that row's amber ground. */
+  .pn-group { margin-top: 3px; }
+  .pn-ghead {
+    position: relative; display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding: 0 10px; border-radius: 8px;
+    cursor: pointer; user-select: none; font: 600 12.5px/1 var(--label-face); color: var(--ink-bold);
+  }
+  .pn-ghead:hover { background: var(--sb-hover); }
+  .pn-ghead .chev { width: 12px; height: 12px; flex: none; color: var(--ink-muted); transition: transform 0.12s; }
+  .pn-ghead[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .pn-ghead .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pn-ghead .pn-count { flex: none; margin-left: 2px; }
+  .pn-ghead .st { display: none; margin-left: auto; flex: none; align-items: center; gap: 4px; font: 600 12px/18px var(--label-face); white-space: nowrap; }
+  .pn-ghead .st .i { width: 12px; height: 12px; }
+  .pn-ghead .st.time { font-weight: 400; color: var(--ink-muted); }
+  .pn-ghead .st[data-tone="amber"] { color: var(--pn-amber); }
+  .pn-ghead .st[data-tone="blue"] { color: var(--blue); }
+  .pn-ghead .st[data-tone="ink"] { color: var(--ink-bold); }
+  .pn-ghead .st[data-tone="grey"] { color: var(--ink-muted); font-weight: 500; }
+  .pn-ghead .spin { animation: pn-spin 1.2s linear infinite; transform-origin: 50% 50%; }
+  .pn-group.folded > .pn-ghead .st { display: inline-flex; }
+  .pn-group.folded > .pn-ghead .pn-count { display: none; }
+  .pn-group.folded > .pn-ghead[data-rank="needs"] { background: var(--pn-amber-row); }
+  .pn-ghead .pn-more { top: 5px; bottom: auto; }
+  .pn-ghead:hover .pn-more, .pinned-keys .pn-ghead.at .pn-more { opacity: 1; pointer-events: auto; }
+  /* The header's words take its whole width, and give way to its "…"
+     only while it shows, as a row's title does (its "…" stands in its
+     place unseen all along, so the press rule sees no move). */
+  .pn-ghead:hover, .pinned-keys .pn-ghead.at, .pn-ghead:has(.pn-more[aria-expanded="true"]) { padding-right: 34px; }
+  /* An icon is an emoji, or one or two letters in the text's ink. */
+  .pn .gi, .pn-menu .gi { flex: none; min-width: 16px; max-width: 28px; overflow: hidden; white-space: nowrap; text-align: center; font: 650 11px/16px var(--label-face); color: var(--ink-bold); }
+  /* Its rows, one step in, on a hairline; folded, only the open
+     thread's row shows, as on a folded shelf. */
+  .pn-grows { margin-left: 15px; padding-left: 3px; border-left: 1px solid var(--line); }
+  .pn-group.folded .pn-row:not([aria-current="true"]) { display: none; }
+  /* On a shelf a row names its group after its place. */
+  .pn-gtag { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 3px; color: var(--ink-muted); }
+  .pn-gtag .nm { min-width: 0; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pn-gtag .gi { min-width: 0; font-size: 10.5px; }
+  /* The group menus and the field. A name is the reader's: long ones are
+     cut, and the Ungroup question wraps. */
+  .pn-menu[data-menu="groups"], .pn-menu[data-menu="group"] { max-width: min(320px, calc(100vw - 16px)); box-sizing: border-box; }
+  .pn-menu .pn-ri .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pn-menu .lab.ask { max-width: 290px; white-space: normal; overflow-wrap: anywhere; color: var(--ink-bold); font-weight: 500; }
+  .pn-field { width: 280px; max-width: calc(100vw - 16px); box-sizing: border-box; }
+  .pn-field .lab { display: block; }
+  .pn-fin {
+    display: block; width: calc(100% - 12px); margin: 0 6px; height: 30px; box-sizing: border-box; padding: 0 8px; border-radius: 8px;
+    border: 1px solid var(--line-strong); background: var(--card); color: var(--ink-bold); font: 400 13.5px/20px var(--label-face);
+  }
+
   /* ---------- The notice: in the foot's own space, over nothing ---------- */
   .pn-notice {
     display: flex; align-items: flex-start; gap: 8px; margin: 0 2px 6px; padding: 7px 8px 7px 10px; border-radius: 8px;
@@ -235,6 +288,7 @@
     font-family: var(--label-face);
   }
   .pn-menu[hidden] { display: none; }
+  .pn-menu:focus { outline: none; } /* its row under the keys shows where they are */
   .pn-menu .lab { padding: 6px 9px 4px; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
   .pn-menu svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-muted); }
   .pn-menu .pn-si, .pn-menu .pn-ri {
@@ -264,6 +318,6 @@
 @keyframes pn-ring { 0%, 55% { box-shadow: 0 0 0 2px var(--blue); } 100% { box-shadow: 0 0 0 2px transparent; } }
 @keyframes pn-notice { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  [data-look="t3"] .pn-row .spin, [data-look="t3"] .pn-sessline .spin, [data-look="t3"] .pn-menu .pn-sr .spin { animation: none; }
+  [data-look="t3"] .pn-row .spin, [data-look="t3"] .pn-ghead .spin, [data-look="t3"] .pn-sessline .spin, [data-look="t3"] .pn-menu .pn-sr .spin { animation: none; }
   [data-look="t3"] .pn-ring { animation: none; box-shadow: 0 0 0 2px var(--blue); }
 }

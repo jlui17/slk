@@ -136,8 +136,13 @@ var pageActions = map[string]pageAction{
 	gui.ActionWakeThread:       {do: (*App).pageWakeThread, targets: pinnedTargets},
 	gui.ActionOpenPinnedThread: {do: (*App).pageOpenPinnedThread, targets: pinnedTargets, moves: true},
 	gui.ActionUndoThreadMove:   {do: (*App).pageUndoThreadMove, targets: workspaceTargets},
-	gui.ActionPinThread:        {do: (*App).pagePinThread, targets: workspaceTargets, moves: true},
-	gui.ActionPreviewThread:    {do: (*App).pagePreviewThread, targets: workspaceTargets, quiet: true, reads: true},
+	// Thread groups (pinnedthreads_groups_fork.go).
+	gui.ActionSetThreadGroup:  {do: (*App).pageSetThreadGroup, targets: pinnedTargets},
+	gui.ActionNewThreadGroup:  {do: (*App).pageNewThreadGroup, targets: pinnedTargets},
+	gui.ActionEditThreadGroup: {do: (*App).pageEditThreadGroup, targets: workspaceTargets},
+	gui.ActionUngroupThreads:  {do: (*App).pageUngroupThreads, targets: workspaceTargets},
+	gui.ActionPinThread:       {do: (*App).pagePinThread, targets: workspaceTargets, moves: true},
+	gui.ActionPreviewThread:   {do: (*App).pagePreviewThread, targets: workspaceTargets, quiet: true, reads: true},
 	// Claude Code sessions (threadpage_session_fork.go): none moves slk's
 	// place.
 	gui.ActionStartSession:     {do: (*App).pageStartSession, targets: pinnedTargets},

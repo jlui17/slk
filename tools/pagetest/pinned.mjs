@@ -414,7 +414,7 @@ const menuBox = (name) => js(`(() => { const m = document.querySelector('.pn-men
 await page.click('#pinned .pn-row.at .pn-more');
 const rowMenu = await menuBox('row');
 check('the "…" opens the row\'s menu, inside the right edge, its items slk\'s with the sidebar\'s keys',
-  rowMenu && rowMenu.right <= rowMenu.w - 8 && rowMenu.items.join('|') === 'Snooze…w|Settlee|Unpinf' && firstRow === keysOf(day)[0], { rowMenu, firstRow });
+  rowMenu && rowMenu.right <= rowMenu.w - 8 && rowMenu.items.join('|') === 'Snooze…w|Settlee|Add to group…T|Unpinf' && firstRow === keysOf(day)[0], { rowMenu, firstRow });
 await shotAll('row-menu');
 await page.key('w');
 const snoozeMenu = await menuBox('snooze');

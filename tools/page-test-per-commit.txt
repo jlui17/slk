@@ -72,6 +72,7 @@ searchhere
 press-into-view
 switch
 fold
+groups
 layers-given-back
 threadkey
 zoom

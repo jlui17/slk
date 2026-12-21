@@ -101,6 +101,7 @@
 | `a` / `A`, `Z` | Web page | Open the next / previous unread conversation, or the previous one with a mention, as the key does in slk |
 | `Ctrl+H` / `Ctrl+L`, `Ctrl+A` | Web page | Go back / forward through the conversations slk visited; open or leave Activity |
 | `P` | Web page | Open Jump for a pasted Slack message link; Enter opens it |
+| `T` | Web page (pinned sidebar, T3 look) | Thread groups. On a pinned thread: its group menu (the workspace's groups, New group…, Remove from group; also Add to group… in the row's ⋯). On a group's header: Rename…, Icon…, Ungroup… (asks first, `y` / `n`). Enter or a click on a header folds the group; a folded group shows the open thread's row and its loudest member's state. In the name field every key types; Enter saves, Esc cancels |
 | `1`–`9` | Web page | Switch workspace, with more than one; the workspace name at the top of the list opens a menu of them (a dot marks unread elsewhere) |
 | `Enter` | Web page (conversation) | Open the selected message's thread (or click its replies line); `q`, `Ctrl+]`, ✕ or the back link closes the thread, and `t` (or the button before the header's ⋯) shows it full screen and back; in the t3 look the pinned sidebar stays at the left and the thread fills the rest |
 | `i`, `Esc` | Web page | Put the cursor in the box of the column the keyboard is in; take it out. Each box is slk's own box for that thread or conversation: what is typed shows in both and is saved as slk's draft |

@@ -125,9 +125,9 @@ const needs = await rankOf('needs');
 
 // ---------- what each row offers ----------
 const labels = { snooze: 'Snooze (w)', 'wake-thread': 'Wake (w)', 'settle-thread': 'Settle (e)', 'unsettle-thread': 'Un-settle (e)' };
-const offers = await js(`[...document.querySelectorAll('#pinned .pn-row')].map((r) => ({ key: r.dataset.key, menu: [...r.querySelectorAll('.pn-rowmenu .pn-ri')].map((i) => i.dataset.action).filter((a) => a !== 'unpin-thread'), acts: [...r.querySelectorAll('.pn-act')].map((b) => ({ act: b.dataset.act, label: b.getAttribute('aria-label'), title: b.title, tab: b.getAttribute('tabindex'), type: b.type })) }))`);
+const offers = await js(`[...document.querySelectorAll('#pinned .pn-row')].map((r) => ({ key: r.dataset.key, menu: [...r.querySelectorAll('.pn-rowmenu .pn-ri')].map((i) => i.dataset.action).filter((a) => a !== 'unpin-thread' && a !== 'group'), acts: [...r.querySelectorAll('.pn-act')].map((b) => ({ act: b.dataset.act, label: b.getAttribute('aria-label'), title: b.title, tab: b.getAttribute('tabindex'), type: b.type })) }))`);
 const offerBad = offers.filter((o) => JSON.stringify(o.acts.map((a) => a.act)) !== JSON.stringify(o.menu) || o.acts.some((a) => a.label !== labels[a.act] || a.title !== labels[a.act] || a.tab !== '-1' || a.type !== 'button'));
-check('every row has its own buttons: its menu\'s moves but Unpin (Snooze or Wake, then Settle or Un-settle), each named with its key ("Settle (e)") in its aria-label and title, and none a Tab stop',
+check('every row has its own buttons: its menu\'s moves but Unpin and the group item (Snooze or Wake, then Settle or Un-settle), each named with its key ("Settle (e)") in its aria-label and title, and none a Tab stop',
   offers.length === keysOf(day).length && offers.every((o) => o.acts.length === 2) && !offerBad.length, offerBad.slice(0, 4));
 const atRest = await js("[...document.querySelectorAll('#pinned .pn-act')].filter((b) => { const c = getComputedStyle(b); return c.opacity !== '0' || c.pointerEvents !== 'none'; }).length");
 check('with the pointer off the sidebar and the keyboard elsewhere, no row shows its buttons (each still in its place, unseen and not pressable)', (await js("document.querySelectorAll('#pinned .pn-act').length")) > 0 && atRest === 0, atRest);
