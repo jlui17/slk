@@ -1491,8 +1491,8 @@ func (m *Model) DraftRenderOptions(userID string) messages.RenderOptions {
 
 // renderMessage renders msg with the thread pane's options
 // (threadOptions): the time in the gutter and no avatar, even with
-// SetShowAvatars (fork: the reading layout), no "(edited)", no
-// broadcast label and no reply affordance.
+// SetShowAvatars (fork: the reading layout), no broadcast label and no
+// reply affordance.
 func (m *Model) renderMessage(msg messages.MessageItem, width int, isSelected bool) messages.RenderedMessage {
 	return messages.RenderMessage(m.huddleView(msg), width, m.renderContext(), threadOptions(isSelected)) // fork: grouping_fork.go
 }
