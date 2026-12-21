@@ -47,7 +47,7 @@
 // Run it alone, never beside another check: its compare wants the
 // machine quiet, and its presses are timed to a few ms. (tools/page-test.sh
 // runs its checks one after another, so its own full run is safe.)
-//
+// page-test: alone
 // SC_REPS tries of each kind and early time (2), SC_COMPARE changes in
 // the compare (200), SC_SWEEP over-hold tries (20), SC_OVER and
 // SC_PENDING (the bounds).

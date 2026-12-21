@@ -8,6 +8,13 @@
 #   tools/page-test.sh            every check
 #   tools/page-test.sh edit list  only these
 #
+# Many at once, on lanes (tools/page-test-run.mjs says how):
+#
+#   tools/page-test.sh --fast         every round: page-test-fast.txt
+#   tools/page-test.sh --per-commit   before a landing
+#   tools/page-test.sh --all          every check
+#   tools/page-test.sh --lanes 4 edit list
+#
 # Screenshots go to PAGE_TEST_SHOTS, which is kept. Without it they go
 # to a new temporary folder, removed at the end unless PAGE_TEST_KEEP=1.
 #
@@ -32,6 +39,7 @@ if [ -z "${CHROME:-}" ] && [ ! -x "/Applications/Google Chrome.app/Contents/MacO
 	echo "page-test: no Chrome found. Install Google Chrome, or set CHROME to a Chrome or Chromium binary." >&2
 	exit 2
 fi
+case "${1:-}" in -*) exec node ../page-test-run.mjs "$@" ;; esac
 
 if [ -z "${PAGE_TEST_SHOTS:-}" ]; then
 	PAGE_TEST_SHOTS=$(mktemp -d "${TMPDIR:-/tmp}/page-test-shots.XXXXXX") || exit 2

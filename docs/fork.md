@@ -8598,6 +8598,43 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   `PAGE_TEST_ASSETS` serves another folder of assets, as an older
   commit's, to compare screenshots of two versions.
 
+Running the page checks at once (`tools/page-test.sh --fast`,
+`--per-commit`, `--all`, `--lanes N NAME…`; `tools/page-test-run.mjs`):
+
+- **Three tiers.** `--fast` (`tools/page-test-fast.txt`, about 3
+  minutes) on every round of work: static, wire and the checks that
+  guard a send or act the reader did not make, a press on what he had
+  not seen, and the Claude Code session's allow and deny. `--per-commit`
+  before a landing; `--all` rarely.
+- **Lanes, longest first, under a cap for the whole machine.** A check
+  spends most of its time in its own waits: on 8 to 11 lanes the
+  machine's CPU was 20 to 55% busy, and 12 checks took 140 s where one
+  after another they take about 585 s. A lane starts a check (a second
+  after the last start) only while fewer than 16 page checks run on the
+  machine, anyone's, counted from the Chromes on lib.mjs's profiles, so
+  several checkouts' runs share the machine instead of each picking
+  lanes as if alone. Default 8 lanes.
+- **Timing rows.** Rows that press a few hundred ms after a change, or
+  hold a cost under 8 ms, fail when the machine is short of CPU, from
+  anyone's work: the page's own 13 ms of work ran at a p99 of 16 ms with
+  about 13 checks on the machine, 26 ms at 22, and 265 ms at 24 with
+  short checks starting often; pointer's cost rows failed with no other
+  check of the run beside it while other work held the load at 50. The
+  runner runs a check that failed on the lanes again alone, after the
+  lanes, and reports each row that failed on the lanes and passed alone
+  as a timing row, counted, not as a failure of the run. A check that
+  needs a quiet machine says `// page-test: alone` (still-clock) and
+  runs only in that tail.
+- **Measured and left out**: Chrome's flags against background
+  throttling (`--disable-renderer-backgrounding` and the timer ones):
+  the same cost rows failed with the same 15 to 26 ms medians, so it is
+  not throttling; the load average as the gauge of room: here it read 60
+  with the CPU 35% busy (the machine's file scanner and Chrome starts
+  hold it up), so the cap counts checks instead; marking every
+  timing-sensitive check alone: pointer, still-bless, still-wheel-keep
+  and press-key-held passed on 8 and 11 lanes, and their serial tail
+  would cost more than the rare rerun.
+
 Adding a part:
 
 - **Go.** A type and `Set<X>` in its own file in `internal/gui`, which

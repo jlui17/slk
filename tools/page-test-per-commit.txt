@@ -1,10 +1,16 @@
-# The page checks (tools/pagetest) run on every commit: about 20 minutes
-# on four lanes, still-clock included. The full run, before a merge, is
-# tools/page-test.sh with no names. static first, then longest first, so
-# the four lanes end close together. still-clock times its presses to a
-# few ms, so it runs alone, after the rest have passed:
+# The page checks (tools/pagetest) come in three tiers:
 #
-#   grep -v '^#' tools/page-test-per-commit.txt | xargs -P4 -n1 tools/page-test.sh && tools/page-test.sh still-clock
+#   fast        every round of work: tools/page-test.sh --fast
+#               (tools/page-test-fast.txt, a few minutes)
+#   per-commit  before a landing: tools/page-test.sh --per-commit
+#               (this list)
+#   full        rarely, before a merge: tools/page-test.sh --all
+#
+# The runner (tools/page-test-run.mjs) runs a list on lanes, longest
+# first, then the checks that say "// page-test: alone" (still-clock,
+# which times its presses to a few ms) one at a time, then each check
+# that failed on the lanes again alone, and reports which rows passed
+# only alone.
 #
 static
 no-wasm
@@ -81,6 +87,7 @@ resize
 wire
 row-actions
 logo
+still-clock
 #
 # These hold the only checks of their rule or look and run only in the
 # full run, because they do not fit the time: chord-hold, hints,
