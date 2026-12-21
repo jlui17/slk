@@ -88,7 +88,8 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 }
 
 // SavePinnedThread writes every column of p's row, inserting it when
-// the thread is not pinned, and moves the version. A new row's
+// the thread is not pinned, and moves the version when the row changed:
+// a save of the row as stored leaves it. A new row's
 // marked_at is its pinned_at, which an older binary reads as the time
 // of an :agent mark. thread_group is written only on an insert (an
 // unpin's Undo puts the thread back in its group): on an update a move
@@ -98,7 +99,7 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 		return fmt.Errorf("saving pinned thread: workspace, channel and thread required, got %+v", p.Key)
 	}
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
-		_, err := tx.Exec(`
+		res, err := tx.Exec(`
 			INSERT INTO agent_thread_marks (workspace_id, channel_id, thread_ts, marked_at,
 				pinned_at, settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
 				verdict_key, verdict_state, thread_group)
@@ -112,15 +113,25 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 				until_woken = excluded.until_woken,
 				woke_at = excluded.woke_at,
 				verdict_key = excluded.verdict_key,
-				verdict_state = excluded.verdict_state`,
+				verdict_state = excluded.verdict_state
+			WHERE (pinned_at, settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
+				verdict_key, verdict_state)
+			IS NOT (excluded.pinned_at, excluded.settled_at, excluded.auto_settled, excluded.unsettled_at,
+				excluded.snooze_until, excluded.until_woken, excluded.woke_at,
+				excluded.verdict_key, excluded.verdict_state)`,
 			p.Team, p.Channel, p.Thread, pinUnix(p.PinnedAt),
 			pinUnix(p.PinnedAt), pinUnix(p.SettledAt), p.AutoSettled, pinUnix(p.UnsettledAt),
 			pinUnix(p.SnoozeUntil), p.UntilWoken, pinUnix(p.WokeAt),
 			p.VerdictKey, string(p.VerdictState), p.ThreadGroup)
-		if err == nil {
-			err = keepPinnedTitles(tx, p) // pinnedthreadtitles_fork.go
+		if err != nil {
+			return false, err
 		}
-		return true, err
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, err
+		}
+		titled, err := keepPinnedTitles(tx, p) // pinnedthreadtitles_fork.go
+		return n > 0 || titled, err
 	})
 	if err != nil {
 		return fmt.Errorf("saving pinned thread: %w", err)

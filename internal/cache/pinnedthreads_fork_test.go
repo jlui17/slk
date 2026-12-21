@@ -303,3 +303,42 @@ func TestUpdateThreadLastReadUnlessChangedSince(t *testing.T) {
 		}
 	}
 }
+
+// A save that changes nothing in the row leaves the version, as the
+// store's rule says (every slk on the cache reloads on a move); a save
+// that changes a column, or gives a row with no title its titles back
+// (Undo of an unpin), moves it once.
+func TestSavePinnedThread_MovesTheVersionOnlyWhenTheRowChanges(t *testing.T) {
+	db := newPaneStateTestDB(t)
+	pin := pinned.Pin{
+		Key:          pinned.Key{Team: "T1", Channel: "C1", Thread: "100.000001"},
+		PinnedAt:     time.Unix(1700000000, 0),
+		VerdictKey:   "C1/100.000009",
+		VerdictState: pinned.AgentWorking,
+	}
+	if err := db.SavePinnedThread(pin); err != nil {
+		t.Fatal(err)
+	}
+	v := pinnedVersion(t, db)
+	save := func(what string, p pinned.Pin, want int64) {
+		t.Helper()
+		if err := db.SavePinnedThread(p); err != nil {
+			t.Fatal(err)
+		}
+		if got := pinnedVersion(t, db); got != want {
+			t.Errorf("version after %s = %d, want %d", what, got, want)
+		}
+	}
+	save("the same row again", pin, v)
+	grouped := pin
+	grouped.ThreadGroup = 7 // an update keeps the store's group
+	save("a save whose only difference is the group", grouped, v)
+	snoozed := pin
+	snoozed.SnoozeUntil = time.Unix(1700003600, 0)
+	save("a snooze", snoozed, v+1)
+	save("the snooze again", snoozed, v+1)
+	titled := snoozed
+	titled.AutoTitle = "Brake cable stock"
+	save("titles given back to a row with none", titled, v+2)
+	save("the same titles again", titled, v+2)
+}

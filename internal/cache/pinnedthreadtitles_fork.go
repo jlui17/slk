@@ -63,17 +63,22 @@ func (db *DB) withPinnedTitles(workspaceID string, pins []pinned.Pin, err error)
 
 // keepPinnedTitles, inside SavePinnedThread's transaction, gives a row
 // with no title p's titles: a thread unpinned and brought back by Undo
-// keeps the title it had. A row with a title keeps its own.
-func keepPinnedTitles(tx *sql.Tx, p pinned.Pin) error {
+// keeps the title it had. A row with a title keeps its own. changed says
+// the row took p's titles.
+func keepPinnedTitles(tx *sql.Tx, p pinned.Pin) (changed bool, err error) {
 	if p.AutoTitle == "" && p.TypedTitle == "" {
-		return nil
+		return false, nil
 	}
-	_, err := tx.Exec(`
+	res, err := tx.Exec(`
 		UPDATE agent_thread_marks SET auto_title = ?, typed_title = ?
 		WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?
 		  AND auto_title = '' AND typed_title = ''`,
 		p.AutoTitle, p.TypedTitle, p.Team, p.Channel, p.Thread)
-	return err
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // ClaimPinnedThreadTitle claims the model's request for k's title for
