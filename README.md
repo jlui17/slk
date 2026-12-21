@@ -85,6 +85,7 @@ pane:
 ```bash
 slk herdr pane states   # what each pane had open
 slk herdr reboot        # relaunch slk in every pane with a saved state
+slk herdr pin open threads   # pin the thread open in every live pane to the page's sidebar
 ```
 
 `reboot` skips panes that already run slk or have something else in the

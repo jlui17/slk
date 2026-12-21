@@ -34,6 +34,10 @@ func herdrCommand(args []string, w io.Writer) error {
 		return rebootPanes(w, false)
 	case "reboot --dry-run":
 		return rebootPanes(w, true)
+	case "pin open threads":
+		return pinOpenThreads(w, false)
+	case "pin open threads --dry-run":
+		return pinOpenThreads(w, true)
 	case "", "help", "--help", "-h":
 		_, err := io.WriteString(w, herdrUsage)
 		return err
@@ -51,6 +55,10 @@ Commands:
   reboot [--dry-run]   Relaunch slk in every live pane with a saved state.
                        Skips panes already running slk or with something
                        else in the foreground; --dry-run prints the plan.
+  pin open threads [--dry-run]
+                       Pin the thread open in every live pane, so it shows
+                       in the page's sidebar of pinned threads (the w key).
+                       A pinned thread stays as it is; --dry-run pins nothing.
   help                 Show this help
 
 Panes are saved to the cache as slk runs, so this must run from a shell
