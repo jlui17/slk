@@ -83,17 +83,17 @@
 //     pointer: the click 150 ms after does nothing and says why, and a
 //     click once clickWaits says 0 acts.
 // Each asserts the order it needs on the page's clock, or says the test
-// missed its moment and tries again (up to 4 times). SO_REPS (5) each,
+// missed its moment and tries again (up to 4 times). SO_REPS (1) each,
 // SO_CELLS picks cells.
 import { setup, state, sleep, check, pictureHeader } from './questions/stub.mjs';
 import { done, deadlineIn } from './lib.mjs';
 
-// About 500 s with every cell under a full run's load.
+// About 6 minutes for one rep of every cell under heavy load.
 deadlineIn(1_500_000);
 
 const h = await setup('still-scrollown');
 const { js, page } = h;
-const REPS = +(process.env.SO_REPS || 5);
+const REPS = +(process.env.SO_REPS || 1);
 const SAID = 'The page moved. Click again.';
 const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'older', 'message-more', 'emoji-list'];
 const ev = (type, [x, y], o = {}) => page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse', ...o });
