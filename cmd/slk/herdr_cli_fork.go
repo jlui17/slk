@@ -57,7 +57,7 @@ Commands:
                        else in the foreground; --dry-run prints the plan.
   pin open threads [--dry-run]
                        Pin the thread open in every live pane, so it shows
-                       in the page's sidebar of pinned threads (the w key).
+                       in T3Slack's sidebar of pinned threads (the w key).
                        A pinned thread stays as it is; --dry-run pins nothing.
   help                 Show this help
 

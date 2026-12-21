@@ -228,8 +228,8 @@ Usage:
   slk --list-workspaces   List configured workspaces (TeamID, Slug, Name)
   slk --open <permalink>  Open a Slack message link in the running slk
   slk --dump-sections     Dump raw users.channelSections.list JSON (diagnostic)
-  slk herdr <command>     Restore slk across herdr panes (slk herdr help)
-  slk gui                 Serve the web page with no terminal (slk gui --help)
+  slk herdr <command>     Restore slk across herdr panes, or pin their threads (slk herdr help)
+  slk gui                 Serve T3Slack, slk's web page, with no terminal (slk gui --help)
   slk export [flags]      Export a channel's messages and threads to Markdown
                           (see 'slk export --help')
   slk --version          Print version and exit

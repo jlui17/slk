@@ -56,10 +56,10 @@ var guiMode *guiSettings
 var errGUINoWorkspace = errors.New("slk gui: no workspace is set up; add one with slk --add-workspace, then start slk gui again")
 
 func guiUsage(w io.Writer) {
-	fmt.Fprint(w, `Usage: slk gui [--no-open]   serve the app (the thread page) with no terminal
-       slk gui --new-token   give the app a new address; the old one stops working
+	fmt.Fprint(w, `Usage: slk gui [--no-open]   serve T3Slack, slk's web page, with no terminal
+       slk gui --new-token   give T3Slack a new address; the old one stops working
 
-The app is at http://localhost:<port>/<token>/: [gui] port in config.toml
+T3Slack is at http://localhost:<port>/<token>/: [gui] port in config.toml
 (7740 by default), and a token slk keeps in its data dir. Open it with w in
 any slk, or let slk gui open it as it starts (unless --no-open).
 `)
@@ -105,7 +105,7 @@ func guiMain(args []string) int {
 			fmt.Fprintf(os.Stderr, "slk gui: %v\n", err)
 			return 1
 		}
-		fmt.Println("slk gui has a new address. The old one no longer opens the app; open the new one with w in any slk, or start slk gui.")
+		fmt.Println("slk gui has a new address. The old one no longer opens T3Slack; open the new one with w in any slk, or start slk gui.")
 		return 0
 	}
 
@@ -136,14 +136,14 @@ func guiMain(args []string) int {
 		os.Stdin = null
 	}
 	guiMode = &guiSettings{token: token, port: port, open: open}
-	fmt.Printf("slk gui: the app is at http://%s/ (open it with w in any slk). Ctrl+C stops it.\n", address)
+	fmt.Printf("slk gui: T3Slack is at http://%s/ (open it with w in any slk). Ctrl+C stops it.\n", address)
 	if err := run(nil); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	if guiMode.app != nil {
 		if err := guiMode.app.GUIError(); err != nil {
-			fmt.Fprintf(os.Stderr, "slk gui: the app could not start at %s: %v\n", address, guiSafeError(err, token))
+			fmt.Fprintf(os.Stderr, "slk gui: T3Slack could not start at %s: %v\n", address, guiSafeError(err, token))
 			return 1
 		}
 	}

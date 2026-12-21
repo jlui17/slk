@@ -210,12 +210,12 @@ identity_ttl_days = 7   # refetch a cached user/bot name and avatar this many
 # failed model call is asked once more; when that fails too, a todo post
 # reads working and anything else idle. Without a model, a todo post reads
 # working, and a post from your Claude Code reads like a message you typed.
-# The judge needs the model, not herdr: slk gui judges the T3Slack app's
-# pinned threads too, and a new message in a pinned thread is judged once
+# The judge needs the model, not herdr: slk gui judges T3Slack's pinned
+# threads too, and a new message in a pinned thread is judged once
 # however many slk processes have it pinned.
 #
 # While Slack considers the thread unread, the row shows the unread reply
-# count ("3 new", as the app's pinned row says it) and herdr's unseen
+# count ("3 new", as T3Slack's pinned row says it) and herdr's unseen
 # "done" indicator, the same blue dot it shows for an agent that finished
 # while you were elsewhere. Reading the thread
 # clears the count. Two limits come from herdr owning that indicator: it
@@ -269,7 +269,7 @@ identity_ttl_days = 7   # refetch a cached user/bot name and avatar this many
 # tab_name_hints are freeform lines handed to the model as naming
 # guidance on both, e.g. what your task ids look like.
 # The same model, with the same transcript and hints, titles the threads
-# pinned in the thread page's sidebar, in herdr or not: once when a
+# pinned in T3Slack's sidebar, in herdr or not: once when a
 # thread is pinned (or, for one pinned before, when slk next loads it),
 # never again by itself.
 # The title shows in the row, the thread's header and the browser tab;
