@@ -11,7 +11,7 @@ type ThemeRoles struct {
 	Code           string `toml:"code"`            // inline and block code text; else warning
 	CodeBackground string `toml:"code_background"` // inline code and code block fill; else surface
 	FocusBorder    string `toml:"focus_border"`    // the focused pane's border; else primary
-	NewMessages    string `toml:"new_messages"`    // the new-messages line; else error
-	Online         string `toml:"online"`          // online presence and Connected; else accent
+	NewMessages    string `toml:"new_messages"`    // the new-messages line; else warning
+	Online         string `toml:"online"`          // online presence and Connected; else primary
 	Time           string `toml:"time"`            // the time margin; else text_muted
 }

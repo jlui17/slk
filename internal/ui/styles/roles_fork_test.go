@@ -19,7 +19,8 @@ func sameColor(a, b color.Color) bool {
 }
 
 // A theme that sets no role renders every role in the color slk used for
-// that job before the roles existed.
+// that job before the roles existed, but online and the new-messages
+// line, which follow the colour rule.
 func TestRolesFallBackToTodaysColors(t *testing.T) {
 	t.Cleanup(func() { Apply("dark", core.Theme{}) })
 	for key, th := range builtinThemes {
@@ -36,8 +37,8 @@ func TestRolesFallBackToTodaysColors(t *testing.T) {
 			{"code", CodeText, Warning},
 			{"code_background", CodeBackground, Surface},
 			{"focus_border", FocusBorderColor, Primary},
-			{"new_messages", NewMessages, Error},
-			{"online", Online, Accent},
+			{"new_messages", NewMessages, Warning}, // the colour rule's fallbacks (colorrule_fork_test.go)
+			{"online", Online, Primary},
 			{"time", TimeColor, TextMuted},
 		} {
 			if !sameColor(c.got, c.was) {
@@ -54,8 +55,8 @@ func TestRolesFallBackToTodaysColors(t *testing.T) {
 		if !sameColor(FocusedBorder.GetBorderTopForeground(), Primary) {
 			t.Errorf("%s: the focus border is not in primary", key)
 		}
-		if !sameColor(PresenceOnline.GetForeground(), Accent) {
-			t.Errorf("%s: online is not in accent", key)
+		if !sameColor(PresenceOnline.GetForeground(), Primary) {
+			t.Errorf("%s: online is not in primary", key)
 		}
 	}
 }

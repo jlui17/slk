@@ -504,7 +504,7 @@ func (m Model) renderBox(termWidth int) string {
 		case i == m.selected:
 			style = s.RowSelected
 		case it.current:
-			style = s.Row.Foreground(styles.Accent)
+			style = s.Row.Foreground(styles.Primary) // fork: a state is blue, never green
 		}
 		rows = append(rows, style.Width(width).Render(line))
 	}

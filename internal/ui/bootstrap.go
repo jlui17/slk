@@ -216,9 +216,9 @@ func (b *workspaceBootstrap) Render(width, height int, spinnerGlyph string) stri
 	for _, entry := range b.states {
 		switch entry.Status {
 		case "ready":
-			rows = append(rows, lipgloss.NewStyle().Foreground(styles.Accent).Render("✓")+" "+entry.TeamName)
+			rows = append(rows, lipgloss.NewStyle().Foreground(styles.Online).Render("✓")+" "+entry.TeamName) // fork: Online, Warning: blue against yellow
 		case "failed":
-			rows = append(rows, lipgloss.NewStyle().Foreground(styles.Error).Render("✗")+" "+entry.TeamName+" (failed)")
+			rows = append(rows, lipgloss.NewStyle().Foreground(styles.Warning).Render("✗")+" "+entry.TeamName+" (failed)")
 		default:
 			rows = append(rows, lipgloss.NewStyle().Foreground(styles.Primary).Render(spinnerGlyph)+" Connecting to "+entry.TeamName+"...")
 		}

@@ -11,15 +11,18 @@ import (
 type ThemeRoles = core.ThemeRoles
 
 // The role colors. Apply resolves each one; before the first Apply they
-// hold the fallbacks of the package defaults.
+// hold the fallbacks of the package defaults. Online and the
+// new-messages line carry meaning, so their fallbacks follow the repo's
+// colour rule (blue against yellow or orange, never red against green):
+// primary and warning, where upstream draws them in accent and error.
 var (
 	NameColor        color.Color = Primary
 	TextBody         color.Color = TextPrimary
 	CodeText         color.Color = Warning
 	CodeBackground   color.Color = Surface
 	FocusBorderColor color.Color = Primary
-	NewMessages      color.Color = Error
-	Online           color.Color = Accent
+	NewMessages      color.Color = Warning
+	Online           color.Color = Primary
 	TimeColor        color.Color = TextMuted
 )
 
@@ -41,7 +44,7 @@ func applyRoles(theme, overrides ThemeRoles) {
 	CodeText = pick(overrides.Code, theme.Code, Warning)
 	CodeBackground = pick(overrides.CodeBackground, theme.CodeBackground, Surface)
 	FocusBorderColor = pick(overrides.FocusBorder, theme.FocusBorder, Primary)
-	NewMessages = pick(overrides.NewMessages, theme.NewMessages, Error)
-	Online = pick(overrides.Online, theme.Online, Accent)
+	NewMessages = pick(overrides.NewMessages, theme.NewMessages, Warning)
+	Online = pick(overrides.Online, theme.Online, Primary)
 	TimeColor = pick(overrides.Time, theme.Time, TextMuted)
 }

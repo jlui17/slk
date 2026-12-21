@@ -95,7 +95,7 @@ func (m Model) toastColor() color.Color {
 	if m.toast == m.warnToast {
 		return styles.Warning
 	}
-	return styles.Accent
+	return styles.Primary // blue against the warning's yellow, never green
 }
 
 // Toast is the toast now in the slot, "" for none: what the thread page

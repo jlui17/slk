@@ -351,7 +351,7 @@ func (m Model) View(width int) string {
 			lipgloss.NewStyle().Foreground(styles.Warning).Background(styles.StatusBarBackground).Render("● Connecting"))
 	case StateDisconnected:
 		rightParts = append(rightParts,
-			lipgloss.NewStyle().Foreground(styles.Error).Background(styles.StatusBarBackground).Render("● Disconnected"))
+			lipgloss.NewStyle().Foreground(styles.Warning).Background(styles.StatusBarBackground).Render("● Disconnected")) // fork: blue against yellow, never red against green
 	case StateReconnecting:
 		rightParts = append(rightParts,
 			lipgloss.NewStyle().Foreground(styles.Warning).Background(styles.StatusBarBackground).Render(formatReconnect(m.retryAt, m.attempt)))

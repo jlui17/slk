@@ -583,15 +583,16 @@ sidebar_text_muted = "#9A9B9E"
 rail_background    = "#19171D"
 
 # Optional role colors, one job each. Each falls back to the color slk
-# uses for that job when the role is unset (in parentheses), so a theme
-# without them looks as it always has.
+# uses for that job when the role is unset (in parentheses). Online and
+# the new-messages line carry meaning, so they fall back to blue against
+# yellow (primary, warning), never green against red.
 name            = "#F8F8F2"  # author names (username, else primary)
 text_body       = "#E2E2DC"  # message body text (text)
 code            = "#FFB86C"  # inline and block code text (warning)
 code_background = "#343746"  # inline code and code block fill (surface)
 focus_border    = "#BD93F9"  # the focused pane's border (primary)
-new_messages    = "#FF5555"  # the new-messages line (error)
-online          = "#8BE9FD"  # online presence and "Connected" (accent)
+new_messages    = "#FF5555"  # the new-messages line (warning)
+online          = "#8BE9FD"  # online presence and "Connected" (primary)
 time            = "#8B95BF"  # the time beside each message (text_muted)
 
 # Optional, for a Slack-like look. Unset keeps slk's defaults.

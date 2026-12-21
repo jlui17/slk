@@ -1887,8 +1887,19 @@ roles (`core.ThemeRoles`: name, text_body, code, code_background,
 focus_border, new_messages, online, time) each fall back to the colour
 slk used for that job before (`styles.applyRoles`), so a theme that
 sets none renders the same colours; `TestRolesFallBackToTodaysColors`
-checks every built-in theme. A config override beats the theme's role,
-which beats the fallback. The built-in `coffee` theme sets them all.
+checks every built-in theme. Two fall back elsewhere, by the colour rule
+(a colour that carries meaning is blue against yellow or orange, never
+red against green): `online` to primary and `new_messages` to warning,
+where upstream draws them in accent (green in most themes) and error
+(red). The status bar's Disconnected, the start screen's failed
+workspace and a warning toast are warning too, Connected, Active, a
+toast and the status menu's current row primary
+(`TestColorRule_*`). The page already followed it (shapes in ink, DND
+amber, agent states blue and amber). A theme file that sets its own
+roles, or a stock theme whose primary is not blue (Dracula, Rosé Pine,
+Cobalt2), keeps its colours: those are the reader's. A config override
+beats the theme's role, which beats the fallback. The built-in `coffee`
+theme sets them all.
 
 Rejected:
 
