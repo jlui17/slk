@@ -3,7 +3,7 @@
 // TestPinnedSidebarFixtures): the script draws the rows in slk's order
 // with slk's words, and the ranks show without colour; one shelf is
 // open at a time, at most min(236px, 30vh); a folded shelf shows only
-// the open thread's row; the notice sits over no row and rings its row;
+// the open thread's row; the notice is a toast over no row and rings its row;
 // [ and ] skip folded shelves; the menus stay inside the right edge; a
 // press holds the part; the keyboard stays on its thread when rows move,
 // and nothing takes the cursor from a box. Every state of the design is
@@ -276,19 +276,19 @@ await shotAll('open-in-folded-shelf');
 await show('day.html');
 await show('notice-row.html');
 const notice = await js(`(() => {
-  const n = document.querySelector('#pinned .pn-notice'); const nr = n.getBoundingClientRect();
+  const n = document.getElementById('pn-toast'); const nr = n.getBoundingClientRect();
   const list = document.querySelector('#pinned .pn-list').getBoundingClientRect();
   const over = [...document.querySelectorAll('#pinned .pn-list .pn-row')].filter((r) => { const b = r.getBoundingClientRect(); const top = Math.max(b.top, list.top), bottom = Math.min(b.bottom, list.bottom); return bottom > top && bottom > nr.top && top < nr.bottom && b.right > nr.left && b.left < nr.right; }).length;
-  return { shows: !n.hidden && nr.height > 0, over, listBottom: list.bottom, top: nr.top, ring: document.querySelector('#pinned .pn-ring')?.dataset.key || '', undo: !!n.querySelector('.pn-undo'), wants: n.dataset.ring };
+  return { shows: !n.hidden && nr.height > 0, over, sidebarRight: document.getElementById('pinned').getBoundingClientRect().right, left: nr.left, ring: document.querySelector('#pinned .pn-ring')?.dataset.key || '', undo: !!n.querySelector('.pn-undo'), wants: n.dataset.ring };
 })()`);
-check('a new notice shows in the foot, over no row, with Undo, and rings its row', notice.shows && notice.over === 0 && notice.listBottom <= notice.top + 0.5 && notice.undo && notice.ring === notice.wants, notice);
+check('a new notice shows as a toast, out of the sidebar and over no row, with Undo, and rings its row', notice.shows && notice.over === 0 && notice.sidebarRight <= notice.left && notice.undo && notice.ring === notice.wants, notice);
 // Two lines: what happened in the strong ink, over the thread's title,
 // muted (not the strong ink, a lighter weight; contrast.jsonl keeps it
 // readable). slk's words are never cut; the title wraps to two lines at
-// most and is cut only past them (followpage.mjs measures the wrap in a
-// narrow sidebar).
+// most and is cut only past them (followpage.mjs measures the wrap at
+// every width).
 const lines = await js(`(() => {
-  const n = document.querySelector('#pinned .pn-notice'), b = n.querySelector('.t b'), tt = n.querySelector('.t .tt');
+  const n = document.getElementById('pn-toast'), b = n.querySelector('.t b'), tt = n.querySelector('.t .tt');
   const ink = (v) => { const p = document.createElement('i'); p.style.color = 'var(' + v + ')'; n.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
   const two = (el) => el.getBoundingClientRect().height <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 0.5 && getComputedStyle(el).webkitLineClamp === '2';
   const row = document.querySelector('#pinned .pn-row[data-key="' + n.dataset.ring + '"]');
@@ -302,17 +302,21 @@ const shelfRing = await js("document.querySelector('#pinned .pn-ring')?.dataset.
 check('a notice about a row in a folded shelf rings the shelf\'s header', shelfRing === 'shelf:settled', shelfRing);
 await shotAll('notice-shelf', [1440, 1100, 760]);
 let from = s.posts.length;
-await page.click('#pinned .pn-undo');
+await page.click('#pn-toast .pn-undo');
 await sleep(150);
 const undoPost = posted(from, 'undo-thread-move')[0];
 const ring = fx('notice-shelf.html').match(/data-ring="C(\d+)\/([^"]+)"/);
 check('Undo names the move and its thread', undoPost && undoPost.move === 7 && undoPost.channel === `C${ring[1]}` && undoPost.thread === ring[2], undoPost);
-const gone = await until(() => js("!document.querySelector('#pinned .pn-notice') || document.querySelector('#pinned .pn-notice').hidden"), 7000);
-check('the notice goes after 6 seconds', gone, null);
+// Off the toast: the pointer on it holds it.
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: 500 });
+await show('notice-row.html');
+const goneFrom = Date.now();
+const gone = await until(() => js("document.getElementById('pn-toast').hidden"), 7000);
+check('the notice\'s toast goes after 5 seconds', gone && Date.now() - goneFrom >= 4000, Date.now() - goneFrom);
 // A notice slk already showed when the page loaded is an old one.
 await page.open(s.url);
 await until(() => js("!!document.querySelector('#pinned .pn')"));
-check('a notice there when the page loads does not show', await js("!!document.querySelector('#pinned .pn-notice')?.hidden"), null);
+check('a notice there when the page loads does not show', await js("!!document.getElementById('pn-toast')?.hidden"), null);
 
 // ---------- [ and ], opening ----------
 await show('day.html');

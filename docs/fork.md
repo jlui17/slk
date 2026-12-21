@@ -2263,11 +2263,13 @@ for it:
 - **`ctrl+x`** opens $EDITOR (fork), in insert mode for the draft and
   now in normal mode for upstream's "show the selected message";
   upstream's Ctrl+E does nothing in normal mode.
-- **`n`, `f`, `w`, `[` and `]` on the page's pinned threads** (t3 look,
-  "Pinned threads" below) mean New thread, pin or unpin, snooze or
-  wake, and the previous and next pinned thread, where slk's terminal
-  binds them to the next search match, full screen of the focused pane,
-  opening the page, and narrowing and widening the sidebar. This breaks
+- **`n`, `f`, `w`, `[`, `]` and `u` on the page's pinned threads** (t3
+  look, "Pinned threads" below) mean New thread, pin or unpin, snooze or
+  wake, the previous and next pinned thread, and Undo while a move's
+  toast shows, where slk's terminal binds them to the next search match,
+  full screen of the focused pane, opening the page, narrowing and
+  widening the sidebar, and the Activity view's unread-only filter (the
+  page's Activity view keeps its `u` while no toast shows). This breaks
   the page's rule that a key means what the terminal's means, and is
   provisional: each is one line of `slk.pinned.keys`
   (`look-t3-pinned.js`), and the terminal's keys are unchanged. `n`
@@ -9022,13 +9024,45 @@ drawn in `body`, placed by `placePinnedMenu(el, anchor)` in
 `pinned.js`. `slk.placeLayer` does not fit them: it places a layer by
 its `target()` message inside that message's stream and returns at
 once without one, and a pinned menu is about a sidebar row, fixed in
-`body`. The notice shows in the sidebar's foot, over no row, for 6 s
-from its first showing, rings its row (or the folded shelf's header)
-for 2.4 s, and one there when the page loads does not show. It is two
-lines, the same for every move (`pinned.Notice`): what happened, ending
-where the thread is now, in the strong ink ("Back in your list",
-"Snoozed until Tomorrow", "Unpinned"), over the thread's title, muted
-and cut past two lines.
+`body`.
+
+The notice of a move (settle, snooze, wake, unpin, pin) is a toast in
+the window's top right corner, 12 px under the column headers and the
+open thread's line under its header (`placeToast`, after every batch:
+that line holds Un-settle or Wake at its right), 16 px in, at most
+360 px wide, where T3 Code shows its toasts, drawn
+by `pinned.js` from the part's hidden `.pn-notice`; the sidebar shows
+none, so its rows never move for one. It stays 5 s from its first
+showing, held while the pointer is on it (T3 Code's toasts pause on
+hover), goes at once by its close button or its Undo, and a newer
+notice takes its place (slk keeps one notice, the newest move's); one
+there when the page loads does not show. It rings its row (or the
+folded shelf's header) for 2.4 s. It is two lines, the same for every
+move (`pinned.Notice`): what happened, ending where the thread is now,
+in the strong ink ("Back in your list", "Snoozed until Tomorrow",
+"Unpinned"), over the thread's title, muted and cut past two lines.
+Undo names its key, `u`, which works wherever the keyboard is but a
+field or a layer, while a toast with Undo shows. It takes no Tab stop
+and never the cursor. The still rule treats it as the hold's banner:
+`measure` counts what it covered as just uncovered when it goes, its
+Undo (a new control, its `data-move` its notice's) is refused for the
+still time after it shows or another notice takes its place, and `u`
+then says "The notice just changed" (`slk.keyStill`), so neither ever
+undoes a move the reader did not read (`notice-toast.mjs`). It only
+fades in: a slide would move its Undo and hold it for the slide's
+length too. Its corner: the top right below the headers holds message
+text, the Claude Code panel's talk or the thread's day line, and none
+of the controls that matter (the header's, the thread line's
+Un-settle, the panel's Stop, Allow and Deny, the box's Send, the "slk
+stopped" notice at the top middle), measured at 1440, 1100 and 760, in
+both views. At a fixed 64 px it covered the thread line's Un-settle. The page's other toasts
+(refusals such as "The page moved. Click again.") stay in the key line:
+it mirrors slk's status bar, covers no control, so a refusal never
+uncovers anything, and the slk look shares it. Rejected: the notice in
+the sidebar's foot (it read as one more row and moved the list); the
+bottom right corner (Allow, Deny and Send sit there); a stack of
+toasts (slk keeps one notice, and Undo of an older move from a toast
+under a newer one is a press on something half hidden).
 
 The list scrolls only to bring a row into view, by the smallest move
 (`reveal`), so a row that shows never moves it; slk drawing the part
@@ -9044,7 +9078,7 @@ sidebar (the open thread's header, P1.6), and the menu snoozes that
 row's thread whatever slk opens meanwhile; the open row is slk's (`data-open` on `.pn`, `aria-current`
 on the row; Go sets it from the thread panel); a notice goes through
 `showPinnedNotice(gui.PinnedNotice)`, its `What` and `Title` from
-`pinned.Notice`, and draws in `.pn-foot > .pn-notice`; a new frame
+`pinned.Notice`, and draws as the toast `#pn-toast`; a new frame
 view goes in `slk.pinned.views`, and one that hides the conversation's
 column needs its walk in `late.mjs`'s `frameViews`; the nav row New thread calls `slk.pinned.newThread()`
 when P1.5 defines it; `.pn-sessions[data-slot=sessions]` is empty for

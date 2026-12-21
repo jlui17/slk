@@ -62,15 +62,15 @@
   .pn-conn { flex: none; margin: 2px 18px 6px; display: flex; gap: 7px; align-items: baseline; font: 400 12px/17px var(--label-face); color: var(--ink-muted); }
   .pn-conn .i { width: 12px; height: 12px; position: relative; top: 2px; }
 
-  /* The list scrolls; the foot (the notice, the shelves) does not, and
-     the list is what gives up height to it. */
+  /* The list scrolls; the foot (the shelves) does not, and the list is
+     what gives up height to it. */
   .pn-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   /* Scrolled from its top (pinned.js marks it), the list draws a hairline
      under the "Pinned" label, over the row it cuts, and takes no room. */
   .pn-list::before { content: ""; position: sticky; top: 0; z-index: 1; display: block; height: 1px; margin: 0 -8px -1px; }
   .pn-list.scrolled::before { background: var(--line-strong); }
   .pn-foot { flex: none; padding: 6px 8px 8px; border-top: 1px solid var(--line); }
-  .pn-foot:not(:has(> .pn-notice, > .pn-shelf, > .pn-sessions:not(:empty))) { display: none; }
+  .pn-foot:not(:has(> .pn-shelf, > .pn-sessions:not(:empty))) { display: none; }
   .pn-glab { margin: 12px 0 2px; padding: 0 10px; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
   .pn-none { margin: 6px 10px; font: 400 13px/19px var(--label-face); color: var(--ink-muted); }
   .pn-first h4 { margin: 6px 10px 4px; font: 600 14px/20px var(--label-face); color: var(--ink-bold); }
@@ -265,26 +265,41 @@
     border: 1px solid var(--line-strong); background: var(--card); color: var(--ink-bold); font: 400 13.5px/20px var(--label-face);
   }
 
-  /* ---------- The notice: in the foot's own space, over nothing ---------- */
-  .pn-notice {
-    display: flex; align-items: flex-start; gap: 8px; margin: 0 2px 6px; padding: 7px 8px 7px 10px; border-radius: 8px;
-    background: var(--blue-wash); font: 400 12.5px/17px var(--label-face); color: var(--ink);
-    animation: pn-notice 6s linear forwards;
+  /* ---------- The notice of a move: a toast in the window's corner ----------
+     Where T3 Code puts its toasts: the top right, below the column
+     headers and the open thread's line under its header (pinned.js,
+     placeToast sets its top), 16 px in, at most 360 px wide. Over the page and out
+     of its layout, so it moves nothing; under the menus and the key line
+     (50), over the panels and shades. It only fades in, so its buttons do
+     not move as it shows (page.js, the still rule). Its close button sits
+     inside its box: what it covers is its box. */
+  #pn-toast {
+    position: fixed; z-index: 49; top: 64px; right: 16px; width: min(360px, calc(100vw - 32px)); box-sizing: border-box;
+    display: flex; align-items: flex-start; gap: 10px; padding: 11px 34px 11px 14px;
+    background: var(--float); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--pop-shadow);
+    font: 400 13px/18px var(--label-face); color: var(--ink);
+    animation: pn-toast-in 0.15s ease-out;
   }
-  .pn-notice[hidden] { display: none; }
-  .pn-notice .t { flex: 1; min-width: 0; }
+  #pn-toast[hidden], .pn-notice { display: none; }
+  #pn-toast .t { flex: 1; min-width: 0; }
   /* slk's words wrap whole, the thread's title to two lines at most and
      only then is cut; Undo stays on the right. */
-  .pn-notice .t b, .pn-notice .tt { display: block; overflow-wrap: anywhere; }
-  .pn-notice .tt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .pn-notice .t b { font-weight: 600; color: var(--ink-bold); }
-  /* Muted, a step toward the strong ink: plain --ink-muted is 4.41:1 on the blue wash in the light theme. */
-  .pn-notice .tt { color: color-mix(in srgb, var(--ink-muted) 75%, var(--ink-bold)); }
+  #pn-toast .t b, #pn-toast .tt { display: block; overflow-wrap: anywhere; }
+  #pn-toast .tt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  #pn-toast .t b { font-weight: 600; font-size: 13.5px; color: var(--ink-bold); }
+  #pn-toast .tt { color: color-mix(in srgb, var(--ink-muted) 75%, var(--ink-bold)); }
   .pn-undo {
-    flex: none; align-self: center; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line-strong); cursor: pointer;
-    background: var(--card); font: 500 12px/20px var(--label-face); color: var(--ink-bold);
+    flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 9px;
+    border-radius: 6px; border: 1px solid var(--line-strong); cursor: pointer;
+    background: var(--card); font: 500 12.5px/20px var(--label-face); color: var(--ink-bold);
   }
   .pn-undo:hover { background: var(--hover); }
+  .pn-close {
+    position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; background: none; color: var(--ink-muted);
+  }
+  .pn-close:hover { background: var(--hover); color: var(--ink-bold); }
+  .pn-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
 
   /* ---------- The two menus: Snooze until, and a row's "…" ---------- */
   .pn-menu {
@@ -321,8 +336,11 @@
 
 @keyframes pn-spin { to { transform: rotate(360deg); } }
 @keyframes pn-ring { 0%, 55% { box-shadow: 0 0 0 2px var(--blue); } 100% { box-shadow: 0 0 0 2px transparent; } }
-@keyframes pn-notice { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes pn-toast-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   [data-look="t3"] .pn-row .spin, [data-look="t3"] .pn-ghead .spin, [data-look="t3"] .pn-sessline .spin, [data-look="t3"] .pn-menu .pn-sr .spin { animation: none; }
   [data-look="t3"] .pn-ring { animation: none; box-shadow: 0 0 0 2px var(--blue); }
+  [data-look="t3"] #pn-toast { animation: none; }
 }
+/* The slk look draws no pinned sidebar, so no notice of its moves. */
+:root:not([data-look="t3"]) #pn-toast { display: none; }

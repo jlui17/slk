@@ -86,6 +86,7 @@ zoom
 resize
 wire
 row-actions
+notice-toast
 logo
 still-clock
 #

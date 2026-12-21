@@ -206,9 +206,10 @@ func pinnedIcon(shape, cls string) string {
 
 // renderPinned is the pinned part's HTML: the mark, the name and the workspace, the three nav
 // rows, the "Pinned" label, the offline line, the list, and the foot
-// (the notice, the shelves, the sessions line's slot), then the snooze
-// menu's items, which pinned.js draws in its menu. The root carries the
-// tab's title for each view and the open thread's key.
+// (the shelves, the sessions line's slot), then the notice, which
+// pinned.js shows as a toast in the window's corner, and the snooze
+// menu's items, which it draws in its menu. The root carries the tab's
+// title for each view and the open thread's key.
 func renderPinned(v PinnedSidebar) string {
 	if v.TeamID == "" {
 		return ""
@@ -247,20 +248,20 @@ func renderPinned(v PinnedSidebar) string {
 		b.WriteString(pinnedListHTML(v.QuietBelow, v.Open, members))
 	}
 	b.WriteString(`</div><div class="pn-foot">`)
+	for _, s := range v.Shelves {
+		b.WriteString(pinnedShelfHTML(s, v.Open))
+	}
+	b.WriteString(`<div class="pn-sessions" data-slot="sessions">` + pinnedSessionsHTML(v.Sessions) + `</div>`)
+	b.WriteString(`</div>`)
 	if n := v.Notice; n != nil {
 		ch, th, _ := strings.Cut(n.Ring, "/")
-		fmt.Fprintf(&b, `<div class="pn-notice" role="status" data-id="%d" data-ring="%s" data-channel="%s" data-thread="%s"><span class="t"><b>%s</b><span class="tt">%s</span></span>`,
+		fmt.Fprintf(&b, `<div class="pn-notice" role="status" data-id="%d" data-ring="%s" data-channel="%s" data-thread="%s" hidden><span class="t"><b>%s</b><span class="tt">%s</span></span>`,
 			n.ID, esc(n.Ring), esc(ch), esc(th), esc(n.What), esc(n.Title))
 		if n.Undo {
 			b.WriteString(`<button type="button" class="pn-undo" tabindex="-1">Undo</button>`)
 		}
 		b.WriteString(`</div>`)
 	}
-	for _, s := range v.Shelves {
-		b.WriteString(pinnedShelfHTML(s, v.Open))
-	}
-	b.WriteString(`<div class="pn-sessions" data-slot="sessions">` + pinnedSessionsHTML(v.Sessions) + `</div>`)
-	b.WriteString(`</div>`)
 	b.WriteString(`<div class="pn-snooze" hidden><div class="lab">Snooze until</div>`)
 	for _, it := range v.Snooze {
 		fmt.Fprintf(&b, `<div class="pn-si" role="menuitem" data-until="%s">%s<span class="nm">%s</span>`, esc(string(it.Choice)), pinnedIcon("wake", ""), esc(it.Label))

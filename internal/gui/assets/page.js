@@ -1673,10 +1673,10 @@ function measure(t) {
   }
   // A layer that closed uncovered what lay under its box: that came into
   // sight now, for any pointer. The message it was opened for stays, as a
-  // press on its text. The hold banner, the completion list and the notice
-  // that slk stopped (stream.js), drawn over the page and taking no room,
-  // are no layers: they uncover what they covered the same way when they
-  // go.
+  // press on its text. The hold banner, the completion list, the notice
+  // that slk stopped (stream.js) and the toast of a pinned move
+  // (pinned.js), drawn over the page and taking no room, are no layers:
+  // they uncover what they covered the same way when they go.
   const shown = new Map();
   for (const l of slk.layers) {
     const e = l.open() && l.el?.();
@@ -1685,7 +1685,7 @@ function measure(t) {
   // (Neither is looked for in the whole page, which on a long stream is a
   // walk of every node at each measure.)
   for (const c of [document.getElementById('held'), ...document.body.children]) {
-    if (c && !c.hidden && (c.id === 'held' || c.id === 'stream-down' || c.classList.contains('complete'))) shown.set(c, { box: boxOf(c), of: null });
+    if (c && !c.hidden && (c.id === 'held' || c.id === 'stream-down' || c.id === 'pn-toast' || c.classList.contains('complete'))) shown.set(c, { box: boxOf(c), of: null });
   }
   for (const [l, was] of layerBoxes) {
     if (shown.has(l)) continue;

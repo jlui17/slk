@@ -52,7 +52,7 @@ const parts = {
   inbox: () => fs.readFileSync(fixture('inbox', 'inbox.html'), 'utf8'),
   // The pinned threads' sidebar (pinned.js): a day, or a day with a move's
   // notice.
-  pinned: () => fs.readFileSync(fixture('pinned', state.pinned), 'utf8').replace('<div class="pn-foot">', `<div class="pn-foot">${state.notice}`),
+  pinned: () => fs.readFileSync(fixture('pinned', state.pinned), 'utf8').replace('<div class="pn-snooze"', `${state.notice}<div class="pn-snooze"`),
   // P1.5: the picker's preview of the thread under its cursor.
   'thread-preview': () => state.preview,
 };
@@ -152,7 +152,7 @@ const s = await stub({
         if (b.type === 'undo-thread-move') Object.assign(state, { pinned: 'day.html', notice: '' });
         else Object.assign(state, { thread: true, th: b.thread });
         // P1.5: a pin's notice, with its Undo, as slk draws it.
-        if (b.type === 'pin-thread') state.notice = `<div class="pn-notice" role="status" data-id="41" data-ring="${esc(b.channel)}/${esc(b.thread)}" data-channel="${esc(b.channel)}" data-thread="${esc(b.thread)}"><span class="t"><b>Pinned. It is in your list</b><span class="tt">A thread in #kiosk-app</span></span><button type="button" class="pn-undo" tabindex="-1">Undo</button></div>`;
+        if (b.type === 'pin-thread') state.notice = `<div class="pn-notice" role="status" data-id="41" data-ring="${esc(b.channel)}/${esc(b.thread)}" data-channel="${esc(b.channel)}" data-thread="${esc(b.thread)}" hidden><span class="t"><b>Pinned. It is in your list</b><span class="tt">A thread in #kiosk-app</span></span><button type="button" class="pn-undo" tabindex="-1">Undo</button></div>`;
       }, ...lateDone[b.type]);
     }
     // A mention's open slk asks about first: refused late, which the page
@@ -518,8 +518,8 @@ const things = {
       await page.key('n');
       await sel(A);
       await page.key('Enter');
-      await until(() => js("frameEl.dataset.view === 'thread' && !!document.querySelector('#pinned .pn-notice:not([hidden]) .pn-undo')"));
-      await page.click('#pinned .pn-notice .pn-undo');
+      await until(() => js("frameEl.dataset.view === 'thread' && !!document.querySelector('#pn-toast:not([hidden]) .pn-undo')"));
+      await page.click('#pn-toast .pn-undo');
     },
     came: () => js(`frameEl.dataset.view === 'pick' && slk.col.id === 'channel' && slk.selected()?.id === ${JSON.stringify(A)} && !slk.top()`),
     readers: { 'did nothing': pickerReaders['did nothing'], 'moved in the thread (j)': pickerReaders['moved the cursor (j)'], 'opened Jump': pickerReaders['opened Jump'] },
@@ -545,9 +545,9 @@ const things = {
     ask: async () => {
       state.pinned = 'notice-row.html';
       s.push('pinned');
-      await until(() => js("!!document.querySelector('#pinned .pn-notice:not([hidden]) .pn-undo')"));
+      await until(() => js("!!document.querySelector('#pn-toast:not([hidden]) .pn-undo')"));
       await enterPinned();
-      await page.click('#pinned .pn-notice .pn-undo');
+      await page.click('#pn-toast .pn-undo');
     },
     came: async () => (await pinnedKey()) === 'C12/1765200007.000100',
     readers: pinnedReaders,

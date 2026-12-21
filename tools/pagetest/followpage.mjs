@@ -10,8 +10,8 @@
 // show or hide the Claude Code panel (session.js, the page's own move:
 // session.mjs checks the panel), and send slk nothing. Only his own key
 // or click sends start-session, and the page sends the Target and
-// nothing else. The pin's notice wraps in a
-// narrow sidebar, and the unpin's says that a running session still
+// nothing else. The pin's notice (its toast) is cut nowhere at every
+// width, and the unpin's says that a running session still
 // runs. Every state is shot at 1440, 1100 and 760. The slk
 // look draws none of it. Run on lib.mjs's stub and headless Chrome;
 // every name is invented.
@@ -401,25 +401,26 @@ m = await menu();
 check('the list closes when slk draws no sessions line', !m.open && !(await js("!!document.querySelector('#pinned .pn-sessline')")), m);
 await page.asReader('(slk.pinnedList.leave(), true)');
 
-// ---------- the pin's notice wraps in a narrow sidebar ----------
+// ---------- the pin's notice: its toast's words wrap ----------
 // Each of its lines (what happened, the thread's title) takes two lines
-// at most and is cut only past them; Undo stays on its right.
+// at most and is cut only past them; Undo stays on its right; the toast
+// stays inside the window (pinned.js shows the notice as a toast).
 let noticeID = 100;
-const noticeOf = (what, title) => fx('start', 'pinned').replace('<section class="pn-shelf"', `<div class="pn-notice" role="status" data-id="${++noticeID}" data-ring="${OPEN}" data-channel="${CH}" data-thread="${TS}"><span class="t"><b>${esc(what)}</b><span class="tt">${esc(title)}</span></span><button type="button" class="pn-undo" tabindex="-1">Undo</button></div><section class="pn-shelf"`);
+const noticeOf = (what, title) => fx('start', 'pinned').replace('<div class="pn-snooze"', `<div class="pn-notice" role="status" data-id="${++noticeID}" data-ring="${OPEN}" data-channel="${CH}" data-thread="${TS}" hidden><span class="t"><b>${esc(what)}</b><span class="tt">${esc(title)}</span></span><button type="button" class="pn-undo" tabindex="-1">Undo</button></div><div class="pn-snooze"`);
 const noticeAt = () => js(`(() => { ${SEEN}
-  const n = document.querySelector('#pinned .pn-notice');
+  const n = document.getElementById('pn-toast');
   if (!n || n.hidden || !n.getClientRects().length) return null;
   const lines = (el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
   const cut = (el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
   const b = n.querySelector('.t b'), tt = n.querySelector('.t .tt'), u = n.querySelector('.pn-undo');
-  const side = document.getElementById('pinned').getBoundingClientRect();
+  const side = { left: 8, right: innerWidth - 8 };
   const nr = n.getBoundingClientRect(), ur = u.getBoundingClientRect(), tr = n.querySelector('.t').getBoundingClientRect();
   return { what: seen(b), title: seen(tt), whatLines: lines(b), titleLines: lines(tt), whatCut: cut(b), titleCut: cut(tt),
     undoRight: ur.left >= tr.right - 0.5, inside: nr.left >= side.left - 0.5 && nr.right <= side.right + 0.5 && ur.right <= nr.right + 0.5, box: box(n), text: box(n.querySelector('.t')) };
 })()`);
 // The pin's notice as the join's shots showed it cut at 760, in slk's
-// words (pinned.Notice): it wraps and is cut nowhere. A title too long
-// for two lines is cut at the end of its second.
+// words (pinned.Notice): it is cut nowhere. A title too long for two
+// lines is cut at the end of its second.
 for (const [name, what, title] of [
   ['pin', 'Pinned at the top of your list', 'Kiosk receipt layout'],
   ['long', 'Pinned at the top of your list', 'Kiosk receipt layout for the Dockside rental counter, the weekend kiosks and the new card reader at the north gate'],
@@ -432,8 +433,8 @@ for (const [name, what, title] of [
     const n = await noticeAt();
     measured[`notice ${name} ${w}`] = n;
     const ok = !!n && n.what === what && n.title === title && n.whatLines <= 2 && n.titleLines <= 2 && n.undoRight && n.inside && !n.whatCut
-      && (name === 'pin' ? !n.titleCut && (w >= 900 || n.whatLines === 2) : n.titleLines === 2 && n.titleCut);
-    const says = name === 'pin' ? `is cut nowhere${w < 900 ? ' and wraps' : ''}` : 'cuts the title only at the end of its second line';
+      && (name === 'pin' ? !n.titleCut : n.titleLines === 2 && n.titleCut);
+    const says = name === 'pin' ? 'is cut nowhere' : 'cuts the title only at the end of its second line';
     check(`${w}: the notice "${what}" over "${title.slice(0, 24)}${title.length > 24 ? '…' : ''}" takes two lines at most each, ${says}, with Undo on its right`, ok, n);
     if (name === 'pin') await page.shot(`followpage-notice-${w}.png`);
   }

@@ -11,6 +11,7 @@ slk.pinned = {
     pin: 'f', // pin and stay, or unpin
     settle: 'e', // settle or un-settle
     snooze: 'w', // snooze (its menu) or wake
+    undo: 'u', // undo the move the notice's toast names (pinned.js)
     prevThread: '[', // the previous pinned thread
     nextThread: ']', // the next pinned thread
     session: 's', // Follow with Claude Code, or show or hide its panel (session.js)

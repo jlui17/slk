@@ -16,7 +16,8 @@
 // session's thread with its panel; e settles or un-settles, w snoozes
 // (its menu) or wakes, f unpins, s opens the row's thread with its
 // Claude Code panel (session.js); [ and ] open
-// the previous or next thread. [ and ] also work from the thread view.
+// the previous or next thread. [ and ] also work from the thread view,
+// and u, wherever the keyboard is, undoes the move a toast names.
 // T on a row opens its group menu (move it to a group, a new group, or
 // out of its group), and on a group's header that group's menu (Rename,
 // Icon, Ungroup); Enter on a header folds or unfolds the group, which is
@@ -39,7 +40,7 @@
   let chunksShown = 1; // how many of Settled's chunks show while it is open
   let lastOpen = null; // the open thread's key at the last draw
   let drawnOnce = false; // a part with rows was drawn since the page loaded
-  let notice = null; // { id, at }: the notice drawn and when the page first showed it
+  let notice = null; // { id, at, left, from }: the notice shown, when the page first showed it, its time left, and since when that runs (0: held)
   let noticeTimer = 0;
   let pendingUndo = null; // { key, since }: the row an Undo brings back, for the keyboard
   let folded = new Set(); // the folded groups' ids of the workspace drawn, the page's own
@@ -94,6 +95,7 @@
     const shelfTop = slot.querySelector('.pn-shelf.open .pn-srows')?.scrollTop ?? 0;
     if (!next) {
       root = null;
+      drawNotice();
       lastOpen = null;
       slot.replaceChildren();
       closeMenus();
@@ -226,30 +228,110 @@
   }
   slot.addEventListener('scroll', (e) => markScrolled(e.target), true);
 
-  // drawNotice shows the notice of the reader's newest move for 6 s from
-  // when the page first showed it, fading over the last 0.6 s (its
-  // animation, pinned.css), and rings the row it is about, or the folded
-  // shelf's header that holds it, for the first 2.4 s. A notice already
-  // there when the page loads is an old one and does not show.
+  // ---------- The notice of a move: a toast ----------
+
+  // slk's notice of the reader's newest move (the part's .pn-notice)
+  // shows as a toast in the window's top right corner (pinned.css), where
+  // T3 Code shows its toasts: for 5 s from when the page first showed it,
+  // held while the pointer is on it, gone at once by its close button. A
+  // newer notice takes its place. One there when the page loads is an old
+  // one and does not show. Its Undo, or u, takes back that notice's move;
+  // a press or a key on it as it shows, or as another takes its place, is
+  // refused for the still time (page.js), and what it covered counts as
+  // just uncovered when it goes, as for the hold's banner (measure).
+  const toastShows = 5000;
+  const toastEl = make('div', 'pn-toast');
+  toastEl.id = 'pn-toast';
+  toastEl.setAttribute('role', 'status');
+  toastEl.hidden = true;
+  document.body.append(toastEl);
+  const closeIcon = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
+  function hideToast() {
+    clearTimeout(noticeTimer);
+    toastEl.hidden = true;
+  }
+  function runToast() {
+    notice.from = performance.now();
+    noticeTimer = setTimeout(hideToast, notice.left);
+  }
+  function holdToast() {
+    if (!notice?.from) return;
+    clearTimeout(noticeTimer);
+    notice.left -= performance.now() - notice.from;
+    notice.from = 0;
+  }
+  toastEl.addEventListener('mouseover', holdToast);
+  toastEl.addEventListener('mouseleave', () => notice && !notice.from && !toastEl.hidden && runToast());
+  // showToast draws the toast of the notice src: slk's words, its Undo
+  // (with its key) and its close button, both naming its move.
+  function showToast(src) {
+    const button = (cls, name) => {
+      const b = make('button', cls);
+      b.type = 'button';
+      b.tabIndex = -1;
+      b.dataset.move = src.dataset.id;
+      b.title = name;
+      b.setAttribute('aria-label', name);
+      return b;
+    };
+    const kids = [src.querySelector('.t').cloneNode(true)];
+    if (src.querySelector('.pn-undo')) {
+      const u = button('pn-undo', `Undo (${keys.undo})`);
+      u.append('Undo', slk.keyCap(keys.undo));
+      kids.push(u);
+    }
+    const x = button('pn-close', 'Dismiss');
+    x.innerHTML = closeIcon;
+    kids.push(x);
+    for (const k of ['id', 'ring', 'channel', 'thread']) toastEl.dataset[k] = src.dataset[k];
+    toastEl.replaceChildren(...kids);
+    toastEl.hidden = false;
+    queueMicrotask(placeToast);
+  }
+  // placeToast puts the toast 12 px under the headers of what lies under
+  // its corner: the columns' headers and the open thread's line under its
+  // header (threadstate.js), which holds Un-settle or Wake at its right.
+  // After every batch of slk's, since that line comes with the thread's
+  // state, once every part's marks are back (a microtask: before the
+  // frame paints or measures), and on a resize.
+  function placeToast() {
+    if (toastEl.hidden) return;
+    const right = innerWidth - 16;
+    const left = right - toastEl.offsetWidth;
+    let top = 52;
+    for (const el of document.querySelectorAll('#head, #chan-head, .ts-row')) {
+      if (!visible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.right > left && r.left < right && r.top < 120) top = Math.max(top, r.bottom);
+    }
+    toastEl.style.top = `${Math.round(top + 12)}px`;
+  }
+  slk.marks.push({ clear() {}, apply: () => queueMicrotask(placeToast) });
+  addEventListener('resize', placeToast);
+  // A divider the reader drags changes the headers' place with no resize
+  // event (resize.js).
+  (slk.onWidths ||= []).push(placeToast);
+
+  // drawNotice shows the newest notice's toast and rings the row it is
+  // about, or the folded shelf's header that holds it, for the first
+  // 2.4 s.
   function drawNotice() {
-    const el = slot.querySelector('.pn-notice');
+    const el = root?.querySelector('.pn-notice');
     if (!el) {
       notice = null;
+      hideToast();
       return;
     }
     const id = el.dataset.id;
-    if (notice?.id !== id) notice = { id, at: drawnOnce ? performance.now() : -Infinity };
-    const age = performance.now() - notice.at;
-    if (age >= 6000) {
-      el.hidden = true;
-      return;
+    if (notice?.id !== id) {
+      hideToast();
+      notice = { id, at: drawnOnce ? performance.now() : -Infinity, left: toastShows, from: 0 };
+      if (drawnOnce) {
+        showToast(el);
+        if (!toastEl.matches(':hover')) runToast();
+      }
     }
-    el.style.animationDelay = `-${Math.round(age)}ms`;
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => {
-      const now = slot.querySelector('.pn-notice');
-      if (now?.dataset.id === id) now.hidden = true;
-    }, 6000 - age);
+    const age = performance.now() - notice.at;
     if (age >= 2400) return;
     const row = rowByKey(el.dataset.ring);
     const hid = [...slot.querySelectorAll('.pn-row')].find((r) => r.dataset.key === el.dataset.ring);
@@ -871,12 +953,16 @@
   // ---------- Presses ----------
 
   // A press keeps the cursor where it is (a box keeps it).
-  for (const el of [slot, ...Object.values(menus).map((m) => m.el)]) el.addEventListener('mousedown', (e) => e.preventDefault());
+  for (const el of [slot, toastEl, ...Object.values(menus).map((m) => m.el)]) el.addEventListener('mousedown', (e) => e.preventDefault());
   addEventListener('resize', () => placeField());
+  toastEl.addEventListener('click', (e) => {
+    if (e.target.closest('.pn-close')) return hideToast();
+    if (!e.target.closest('.pn-undo')) return;
+    undo(toastEl);
+    hideToast();
+  });
 
   slot.addEventListener('click', (e) => {
-    const n = e.target.closest('.pn-undo')?.closest('.pn-notice');
-    if (n) return undo(n);
     const own = e.target.closest('.pn-act');
     if (own) return pressAct(own);
     const more = e.target.closest('.pn-more');
@@ -904,13 +990,31 @@
   // A click elsewhere, or the cursor going into a field, takes the
   // keyboard out of the sidebar.
   document.addEventListener('click', (e) => {
-    if (inSide && !slot.contains(e.target) && !e.target.closest('.pn-menu, #keyline')) leave();
+    if (inSide && !slot.contains(e.target) && !e.target.closest('.pn-menu, #pn-toast, #keyline')) leave();
   });
   document.addEventListener('focusin', () => {
     if (inField()) leave();
   });
 
   // ---------- Keys ----------
+
+  // u while a toast with Undo shows takes its move back, wherever the
+  // keyboard is but a field or a layer: only an Undo still for the still
+  // time, so u pressed as the toast shows, or as another takes its
+  // place, undoes nothing (slk.keyStill).
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== keys.undo || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || e.defaultPrevented || inField() || slk.top()) return;
+    const b = toastEl.hidden ? null : toastEl.querySelector('.pn-undo');
+    if (!visible(b)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!slk.keyStill(b, e.timeStamp)) {
+      slk.toast(`The notice just changed. Read it, then press ${keys.undo} again.`, 'refused');
+      return;
+    }
+    undo(toastEl);
+    hideToast();
+  }, true);
 
   // The sidebar's keys, ahead of the page's while the keyboard is here.
   // The messages keep none of theirs: h and l (the columns), ?, n (New
@@ -987,6 +1091,7 @@
       { keys: [keys.settle], label: 'Settle or un-settle' },
       { keys: [keys.snooze], label: 'Snooze or wake' },
       { keys: [keys.pin], label: 'Unpin' },
+      { keys: [keys.undo], label: 'Undo the move its notice names, while it shows' },
       { keys: [keys.session], label: 'Open with its Claude Code session' },
       { keys: [keys.group], label: "A thread's group, or a group's menu" },
       { keys: [keys.prevThread, keys.nextThread], label: 'Previous, next thread' },

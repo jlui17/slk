@@ -45,7 +45,7 @@
   const step = 32; // px a key moves an edge: a held key acts once (page.js)
   const moved = 2; // px a press must move to be a drag, as T3 Code's rail
 
-  slk.onWidths = [];
+  slk.onWidths ||= [];
   const changed = () => {
     for (const fn of slk.onWidths) fn();
   };

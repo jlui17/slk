@@ -28,10 +28,11 @@ for (const f of fs.readdirSync(fixture('picker')).filter((f) => f.startsWith('pr
   previews.set(html.match(/data-key="([^"]*)"/)[1], html);
 }
 
-// The notice of a pin of thread k, as slk draws it into the sidebar.
+// The notice of a pin of thread k, as slk draws it into the sidebar's
+// part (pinned.js shows it as a toast).
 const noticeOf = (k, id) => {
   const [ch, ts] = k.split('/');
-  return `<div class="pn-notice" role="status" data-id="${id}" data-ring="${esc(k)}" data-channel="${ch}" data-thread="${ts}"><span class="t"><b>Pinned. It is in your list</b><span class="tt">The thread just pinned</span></span><button type="button" class="pn-undo" tabindex="-1">Undo</button></div>`;
+  return `<div class="pn-notice" role="status" data-id="${id}" data-ring="${esc(k)}" data-channel="${ch}" data-thread="${ts}" hidden><span class="t"><b>Pinned. It is in your list</b><span class="tt">The thread just pinned</span></span><button type="button" class="pn-undo" tabindex="-1">Undo</button></div>`;
 };
 
 const state = {
@@ -73,7 +74,7 @@ const s = await stub({
     }
     const [st, why] = state.answer[b.type] || ['done', ''];
     if (b.type === 'pin-thread' && st === 'done') {
-      state.pinned = day.replace('<div class="pn-foot">', `<div class="pn-foot">${noticeOf(`${b.channel}/${b.thread}`, ++notices)}`);
+      state.pinned = day.replace('<div class="pn-snooze"', `${noticeOf(`${b.channel}/${b.thread}`, ++notices)}<div class="pn-snooze"`);
       s.push('pinned');
     }
     if (b.type === 'undo-thread-move' && st === 'done') {
@@ -308,9 +309,9 @@ pins = posted(from, 'pin-thread');
 w = await where();
 check('Enter pins the thread and opens it: the thread view, the keyboard in the thread', pins.length === 1 && pins[0].open === true && pins[0].thread === tss[2] && w.view === 'thread' && w.col === 'thread', { pins, w });
 check('nothing sent names a time or an order', s.posts.filter((p) => ['pin-thread', 'preview-thread'].includes(p.type)).every((p) => Object.keys(p).every((k) => ['type', 'id', 'team', 'channel', 'thread', 'message', 'open', 'place'].includes(k))), s.posts.filter((p) => ['pin-thread', 'preview-thread'].includes(p.type)));
-await until(() => js("!!document.querySelector('#pinned .pn-undo')?.getClientRects().length"));
+await until(() => js("!!document.querySelector('#pn-toast .pn-undo')?.getClientRects().length"));
 from = s.posts.length;
-await page.click('#pinned .pn-undo');
+await page.click('#pn-toast .pn-undo');
 await until(async () => (await where()).view === 'pick');
 w = await where();
 check('Undo of Pin and open unpins and puts the picker back on the same row', posted(from, 'undo-thread-move').length === 1 && w.view === 'pick' && w.sel === tss[2] && w.col === 'channel', { w, posts: posted(from) });
@@ -321,7 +322,7 @@ await sleep(200);
 w = await where();
 check('Esc pins nothing and goes back to the view the picker opened from', w.view === 'slack' && posted(from, 'pin-thread').length === 0, w);
 
-// Pinned and opened, for the shots: the notice shows for 6 s.
+// Pinned and opened, for the shots: the notice's toast shows for 5 s.
 await page.key('n');
 await selectMsg(3);
 await until(async () => (await where()).pv === key(3));
@@ -660,7 +661,7 @@ if (look === 't3') {
 await page.click('#col-chan textarea');
 await page.type('see you');
 await sleep(100);
-state.pinned = day.replace('<div class="pn-foot">', `<div class="pn-foot">${noticeOf(key(2), ++notices)}`);
+state.pinned = day.replace('<div class="pn-snooze"', `${noticeOf(key(2), ++notices)}<div class="pn-snooze"`);
 s.push('pinned', 'thread-preview', 'channel');
 await sleep(400);
 w = await where();

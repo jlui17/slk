@@ -38,7 +38,7 @@ if (ts('new-1', 'thread-state').match(/data-thread="([^"]*)"/)[1] !== OPEN) thro
 // so the picker opens on the newest and k moves to the thread.
 const BEFORE = '1796831000.000100';
 const AFTER = '1796839900.000100';
-const rootOf = (html) => html.match(/<article class="msg" id="m-[\d.]+">[\s\S]*?<\/article>/)[0];
+const rootOf = (html) => html.match(/<article class="msg" id="m-[\d.]+"[^>]*>[\s\S]*?<\/article>/)[0];
 const openRoot = rootOf(ts('not-pinned', 'thread')).replace(`id="m-${TS}"`, `id="c-${TS}"`).replace('</div></div></article>', '<button type="button" class="replies"><span>5 replies</span></button></div></div></article>');
 const msg = (t, who, text, replies) => `<article class="msg" id="c-${t}"><time class="time" title="Today">${t === BEFORE ? '8:10' : '9:58'}<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">${who}</span></div><div class="body"><p>${text}</p>${replies ? `<button type="button" class="replies"><span>${replies}</span></button>` : ''}</div></div></article>`;
 // Older messages first, so the conversation scrolls.
@@ -83,9 +83,9 @@ const previews = {
   [AFTER]: previewOf(AFTER, 'Who has the spare kiosk keys this week?', `<div class="msgs" data-team="T1" data-thread="${CH}/${AFTER}">${msg(AFTER, 'Rowan Ashby', 'Who has the spare kiosk keys this week?', '').replace(/id="c-/, 'id="p-')}</div>`),
 };
 
-// The pin's notice, as slk draws it into the sidebar's foot.
-const noticeOf = (id) => `<div class="pn-notice" role="status" data-id="${id}" data-ring="${esc(OPEN)}" data-channel="${CH}" data-thread="${TS}"><span class="t"><b>Pinned. It is in your list</b><span class="tt">${TITLE}</span></span><button type="button" class="pn-undo" tabindex="-1">Undo</button></div>`;
-const withNotice = (html, id) => html.replace('<div class="pn-foot">', `<div class="pn-foot">${noticeOf(id)}`);
+// The pin's notice, as slk draws it into the sidebar's part (pinned.js shows it as a toast).
+const noticeOf = (id) => `<div class="pn-notice" role="status" data-id="${id}" data-ring="${esc(OPEN)}" data-channel="${CH}" data-thread="${TS}" hidden><span class="t"><b>Pinned. It is in your list</b><span class="tt">${TITLE}</span></span><button type="button" class="pn-undo" tabindex="-1">Undo</button></div>`;
+const withNotice = (html, id) => html.replace('<div class="pn-snooze"', `${noticeOf(id)}<div class="pn-snooze"`);
 
 // ---------- the stub ----------
 
@@ -180,7 +180,7 @@ const where = () => js(`(() => {
     for: c?.dataset.for ?? '',
     controls: c ? [...c.querySelectorAll('[data-action]')].filter(vis).map((b) => b.dataset.action) : [],
     sentence: vis(sen) ? sen.textContent.trim() : '',
-    undo: vis(document.querySelector('#pinned .pn-notice .pn-undo')),
+    undo: vis(document.querySelector('#pn-toast .pn-undo')),
     hints: [...document.querySelectorAll('#hints > *')].filter(vis).map((h) => h.textContent.replace(/\\s+/g, ' ').trim()),
     esc: vis(document.querySelector('#keyline .ts-esc')) && document.querySelector('#keyline .ts-esc').nextElementSibling?.id === 'keyline-right',
     right: document.getElementById('keyline-right')?.textContent.trim() ?? '',
@@ -277,7 +277,7 @@ for (const width of [1440, 1100, 760]) {
   await shot(`3-sidebar-row-${width}`);
 
   from = s.posts.length;
-  await page.click('#pinned .pn-notice .pn-undo');
+  await page.click('#pn-toast .pn-undo');
   const back = await until(async () => {
     const x = await where();
     return x.view === 'pick' && x.sel === TS;
