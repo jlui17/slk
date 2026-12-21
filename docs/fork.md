@@ -8781,6 +8781,14 @@ a thread; `pinnedThread`; `pinnedOptions`; `pinnedOffline`;
   the same: the row shows what the cache and the events since say,
   where "Checking" would stay until the next round, hours away. A move the user makes puts its thread in its real
   place at once, held or not.
+- **A load that fails is said and read again**
+  (`pinnedthreads_loadretry_fork.go`): the terminal toasts it once, as
+  a failed write does; the page's sidebar shows it on the status line
+  the offline line uses until a load works; Pin refuses with it, not
+  with "another workspace"; and the timer loads again after 2 s,
+  doubling to a minute. Waiting for the version to move was rejected:
+  the poll reports only a move, so with no slk writing nothing would
+  ever load.
 - **One timer.** A single `tea.Tick`, armed at the soonest snooze wake,
   auto-settle or hold's end and at most an hour away, does what the
   clock makes due; nothing else moves with the clock.

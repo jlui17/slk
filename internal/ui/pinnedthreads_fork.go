@@ -73,6 +73,12 @@ type pinnedThreads struct {
 	// longer in flight (requestVerdictOnce).
 	failedAsk verdictAsk
 
+	// loadErr is the last read of the active workspace's pins, failed,
+	// while none has worked; loadRetry the wait before the next
+	// (pinnedthreads_loadretry_fork.go).
+	loadErr   error
+	loadRetry time.Duration
+
 	tickGen uint64    // the armed timer's generation; older ticks are dropped
 	tickAt  time.Time // when the armed timer fires, zero when none is
 	after   tickFunc
@@ -526,6 +532,8 @@ func reducePinnedMsg(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		return a.pinnedSeeded(m), true
 	case pinnedTickMsg:
 		return a.pinnedTick(m), true
+	case pinnedLoadRetryMsg:
+		return a.pinnedLoadRetry(m), true // pinnedthreads_loadretry_fork.go
 	case pinnedWriteFailedMsg:
 		return tea.Batch(toastWithClear(a, "slk could not save that change to a pinned thread: "+m.err.Error(), 4*time.Second),
 			a.pinnedVersionMoved(-1)), true
@@ -542,8 +550,7 @@ func (a *App) pinnedLoaded(m PinnedThreadsLoadedMsg) tea.Cmd {
 		return nil
 	}
 	if m.Err != nil {
-		debuglog.General("pinned threads: load %s: %v", m.Team, m.Err)
-		return nil
+		return a.pinnedLoadFailed(m) // pinnedthreads_loadretry_fork.go
 	}
 	threads := make([]CachedThread, 0, len(m.Threads))
 	for _, th := range m.Threads {
@@ -553,6 +560,7 @@ func (a *App) pinnedLoaded(m PinnedThreadsLoadedMsg) tea.Cmd {
 		return wait
 	}
 	p.team, p.version, p.groups = m.Team, m.Version, m.Groups
+	p.loadErr, p.loadRetry = nil, 0
 	p.entries = make(map[pinned.Key]*pinnedEntry, len(m.Pins))
 	for _, pin := range m.Pins {
 		if pin.Team != m.Team {

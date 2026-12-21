@@ -209,8 +209,10 @@ func (a *App) pinnedMove(m pinned.Move, k pinned.Key, choice pinned.SnoozeChoice
 	switch {
 	case p.svc == nil:
 		return gui.PinnedNotice{}, nil, errPinnedNoService
-	case k.Team != a.activeTeamID || !a.pinnedActive():
+	case k.Team != a.activeTeamID:
 		return gui.PinnedNotice{}, nil, errPinnedOtherTeam
+	case !a.pinnedActive():
+		return gui.PinnedNotice{}, nil, a.pinnedNotLoaded() // pinnedthreads_loadretry_fork.go
 	}
 	now := a.now()
 	e, pinnedNow := p.entries[k]

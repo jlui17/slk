@@ -44,7 +44,9 @@ type UndoThreadMove struct {
 type PinnedSidebar struct {
 	TeamID    string
 	Workspace string // the workspace's name
-	Offline   string // "" or "Reconnecting. Rows show what slk knew at 10:03 AM."
+	// Offline is the status line: "", "Reconnecting. Rows show what slk
+	// knew at 10:03 AM.", or a failed read of the pins.
+	Offline string
 	// Top is the rows that need the user, then the list. With
 	// ListWorking (the pick "quiet threads below Working"), the Working
 	// rows follow in the list under their label, then QuietBelow under

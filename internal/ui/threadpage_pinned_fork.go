@@ -48,6 +48,7 @@ type pinnedFed struct {
 	slack           int
 	offline         bool
 	openCh, openTS  string
+	failed          string // the failed read of the pins (pinnedInactiveSidebar)
 }
 
 // pinnedPart feeds the pinned part.
@@ -60,9 +61,10 @@ func (g *pinnedPart) forget() { g.fed = false }
 
 func (g *pinnedPart) feed(a *App) {
 	if !a.pinnedActive() {
-		if !g.fed || g.key != (pinnedFed{}) {
-			g.fed, g.key = true, pinnedFed{}
-			a.threadPage.store.SetPinned(gui.PinnedSidebar{})
+		key, v := a.pinnedInactiveSidebar() // pinnedthreads_loadretry_fork.go
+		if !g.fed || g.key != key {
+			g.fed, g.key = true, key
+			a.threadPage.store.SetPinned(v)
 		}
 		return
 	}
