@@ -31,6 +31,14 @@
     if (it.off) return slk.toast(`${it.label}.`, 'refused');
     slk.headerMenu.run(it);
   };
+  // A command of the open thread's, routed to the thread column's header
+  // item whichever column has the keyboard, as slk's :agent and :retitle
+  // act on its thread panel from any pane.
+  const thread = (said) => () => {
+    const it = slk.headerMenu.items('thread').find((i) => i.said === said);
+    if (!it) return slk.toast('Open a thread first.', 'refused');
+    slk.headerMenu.run(it);
+  };
   // routes is the commands the page runs itself, with what runs them: the
   // marks list for :marks, the pins and bookmarks view for :pins and
   // :bookmarks, as their keys open them
@@ -46,8 +54,8 @@
     help: () => slk.keys.find((k) => k.keys.includes('?'))?.fn(),
     huddle: header('H'),
     reload: header('Ctrl+R'),
-    agent: header(':agent'),
-    retitle: header(':retitle'),
+    agent: thread(':agent'),
+    retitle: thread(':retitle'),
     suppress: header(':suppress'),
     suppressed: header(':suppressed'),
     marks: () => slk.marksList.open(),

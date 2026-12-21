@@ -7718,7 +7718,8 @@ slk's `:` line (`threadpage_cmdline_fork.go`, `internal/gui/cmdline.go`, `cmdlin
   | `ws` | the workspace menu (said when slk has one workspace) |
   | `activity`, `drafts` | the view, as its row in the list opens it |
   | `help` | All keys, as `?` |
-  | `huddle`, `reload`, `agent`, `retitle`, `suppress`, `suppressed` | the ⋯ menu's item of the keyboard's column, with its own refusal |
+  | `huddle`, `reload`, `suppress`, `suppressed` | the ⋯ menu's item of the keyboard's column, with its own refusal |
+  | `agent`, `retitle` | the thread's ⋯ menu item, from either column, as slk's act on the open thread from any pane ("Open a thread first." with none) |
   | `sp`, `vsp`, `q`, `only`, `on` | refused: slk's windows are the terminal's |
   | `compact` | refused: it changes the terminal's look |
   | `marks`, `pins`, `bookmarks` | the page's marks list and pins view, as the ⋯ menu's Marks…, `p` and `B` open them |

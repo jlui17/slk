@@ -12,11 +12,14 @@ import { stub, browser, check, done, sleep, movers } from './lib.mjs';
 const table = { activity: 'route', agent: 'route', bookmarks: 'route', compact: 'refuse', delmarks: 'run', drafts: 'route', help: 'route', huddle: 'route', marks: 'route', on: 'refuse', only: 'refuse', pins: 'route', q: 'refuse', reload: 'route', retitle: 'route', sp: 'refuse', suppress: 'route', suppressed: 'route', version: 'run', vsp: 'refuse', ws: 'route' };
 const outcomes = [];
 const THREAD = 'C1/1.0';
+const THREAD_COL = `<i data-col="thread" data-place="T1 ${THREAD}" data-where="in #kiosk-app"></i>`;
+const CHANNEL_COL = '<i data-col="channel" data-place="T1 C1/" data-where="in #kiosk-app"></i>';
+let cmdCols = [THREAD_COL]; // the columns slk's commands part names
 const parts = {
   head: () => '<div class="head-in" data-title="Thread in #kiosk-app"><span class="where">#kiosk-app</span><span class="chan">Thread from Ines Okafor</span></div>',
   thread: () => `<div class="msgs" data-team="T1" data-thread="${THREAD}"><article class="msg" id="m-1.0"><time class="time">9:41<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Ines Okafor</span></div><div class="body"><p>The kiosk build is up.</p></div></div></article></div>`,
   box: () => `<div data-team="T1" data-thread="${THREAD}" data-draft="" data-hold="" data-acks="" data-blocked="" data-also="Also send to #kiosk-app"></div>`,
-  commands: () => `<div data-workspace="Tidewater Bikes"><i data-col="thread" data-place="T1 ${THREAD}" data-where="in #kiosk-app"></i></div>`,
+  commands: () => `<div data-workspace="Tidewater Bikes">${cmdCols.join('')}</div>`,
   outcomes: () => '<div>' + outcomes.map(([id, st, why]) => `<i data-id="${id}" data-state="${st}">${why}</i>`).join('') + '</div>',
   channel: () => '<div class="msgs" data-team="T1" data-thread="C1/"></div>',
   pins: () => '<div class="pins" data-team="T1" data-channel="C1">'
@@ -202,6 +205,25 @@ await sleep(4200); // an earlier check's toast has gone
 await run('delmarks ab');
 c = await C();
 check(':delmarks goes to slk, which deletes and says nothing, as in the terminal', lines().at(-1) === 'delmarks ab' && c.toast === '', { l: lines().at(-1), c });
+
+// :agent and :retitle act on the open thread from any column, as slk's
+// do (cmdAgent and cmdRetitle read the thread panel whatever pane has
+// focus); with no thread open they say what slk says.
+cmdCols = [CHANNEL_COL, THREAD_COL];
+s.push('commands');
+await sleep(150);
+let from = s.posts.length;
+await run('agent');
+await run('retitle');
+const sent = s.posts.slice(from).filter((p) => p.type === 'command').map((p) => `${p.name} ${p.channel}/${p.thread}`);
+check(':agent and :retitle from the conversation\'s column run on the open thread', JSON.stringify(sent) === `["agent ${THREAD}","retitle ${THREAD}"]`, { col: await js('slk.headerMenu.col()'), sent, toast: (await C()).toast });
+cmdCols = [CHANNEL_COL];
+s.push('commands');
+await sleep(150);
+from = s.posts.length;
+await run('agent');
+c = await C();
+check(':agent with no thread open sends nothing and says what slk says', !s.posts.slice(from).some((p) => p.type === 'command') && c.toast === 'Open a thread first.' && c.kind === 'refused', c);
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
