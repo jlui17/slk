@@ -17,7 +17,7 @@ const state = {
     { ts: '2.0', uid: SELF, who: 'Rafa Linde', t: '9:58', ap: 'AM', body: '<p>Notes from the run: example.com/run and example.org/log</p>', reacts: [] },
     { ts: '3.0', uid: 'U3', who: 'Owen Pike', t: '10:12', ap: 'AM', body: '<p>Same issue as last week in #launches.</p>', reacts: [] },
   ],
-  outcomes: [], // [id, state, reason]
+  outcomes: [], // [id, state, reason, what a copy copied]
   more: null, // slk's last answer to message-more
   forwardGen: 0, // 0: slk has fed no forward list
 };
@@ -81,7 +81,7 @@ const parts = {
   head: () => `<div class="head-in" data-title="Thread in #${esc(state.chan)}"><span class="where">#${esc(state.chan)}</span><span class="chan">Thread from ${esc(state.msgs[0].who)}</span><span class="count">${state.msgs.length - 1} replies</span></div>`,
   thread: () => `<div class="msgs" data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}"><div class="day" id="d-1.0">Today</div>` + state.msgs.map((m) => msgHTML(m, false)).join('') + '</div>',
   box: () => `<div data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}" data-draft="" data-blocked="" data-also="Also send to #${esc(state.chan)}"></div>`,
-  outcomes: () => '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>',
+  outcomes: () => '<div>' + state.outcomes.map(([id, st, why, copied]) => `<i data-id="${esc(id)}" data-state="${st}"${copied ? ` data-copied="${esc(copied)}"` : ''}>${esc(why || '')}</i>`).join('') + '</div>',
   more: moreHTML,
   forward: () => (state.forwardGen ? `<i data-team="T1" data-gen="${state.forwardGen}"></i>` : ''),
 };
@@ -101,7 +101,10 @@ function settle(id, type) {
   if (mode === 'fail') {
     o[1] = 'failed';
     o[2] = REASON[type];
-  } else o[1] = 'done';
+  } else {
+    o[1] = 'done';
+    if (type === 'copy') o[3] = 'what slk copied'; // copy.mjs checks the text itself
+  }
   push('outcomes');
 }
 function slkTakes(b) {

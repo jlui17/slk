@@ -7742,8 +7742,6 @@ Rejected for the headers:
   open the terminal's overlays (`:help`, `:ws`) or read the terminal's
   focus (`:huddle`, `:suppress`); the page's own actions for them
   already run slk's code with the target the page names.
-- **The page's own clipboard** for the huddle link: the page has no
-  clipboard API in terminal-browser; slk's copy is the one that works.
 - **A field for `:retitle`**: slk's command takes no text; the model
   names the tab.
 
@@ -7916,12 +7914,30 @@ The message's More menu (`threadpage_more_fork.go`, `threadpage_copy_fork.go`,
   as `L`), and on your own message the previews `x` removes
   (`RemovablePreviews`). A copy of a piece names the list it chose from
   by a digest, and slk refuses it when the message changed since.
-- **Copy goes through slk's copy** (`copy`): the page's origin is plain
-  http, where the browser has no clipboard. Text is `y`'s
-  (`copyMessageText`), the link `Y`'s (Slack's permalink, then the
-  write), a piece `c`'s (`copyCopyable`). The outcome is Pending until
-  the write ran (`tea.Sequence`), so the page says "Copied" only then
-  (`TestPageCopySaysDoneOnlyAfterTheWrite`).
+- **Copy goes through slk's copy, then the browser's** (`copy`). Text
+  is `y`'s (`copyMessageText`), the link `Y`'s (Slack's permalink, then
+  the write), a piece `c`'s (`copyCopyable`). slk's copy reaches the
+  Mac's clipboard through pbcopy or the terminal (OSC 52), and `slk gui`
+  has no terminal (its program writes to `io.Discard`), so the outcome
+  also gives the page what slk copied (`Outcome.Copied`, `data-copied`;
+  `TestPageCopyGivesThePageWhatSlkCopied`), and the page writes it with
+  the Clipboard API (`slk.copy`, `copy.js`), on its `localhost` address,
+  a secure context. Chrome takes a write only inside the reader's press,
+  for about 5 s after it, and only with no permission override (measured
+  in headless Chrome: a write 6 s after a click, or with no click, got
+  "Write permission denied"; one started in the click with a
+  `ClipboardItem` whose text came 6 s later was taken). So the write
+  starts in the press, with the text a promise that slk's answer keeps;
+  slk refusing rejects it, and the clipboard keeps what it had. The page
+  says "Copied" only once the write is done; refused, it says "Not
+  copied" with the browser's reason and offers the text in the key
+  line, where a click writes it again inside that click and selects it
+  for ⌘C. Header `H` and the card's Copy huddle link copy the same way;
+  Copy email writes the email the card shows, which stays out of the
+  outcomes. With a terminal beside the page both copies land, with the
+  same text. `tools/pagetest/copy.mjs` reads the clipboard back from a
+  tab of its own (`clipboardOf`), with no override, so a write outside
+  the press fails there as it does for the reader.
 - **Open in herdr** (`open-link-in`) runs `O`'s and `alt+o`'s path
   (`reduceLinks` with `OpenLinkMsg.InHerdr`), for a link slk itself
   found in the message. Outside herdr it is refused, and the menu has
@@ -7953,8 +7969,11 @@ The message's More menu (`threadpage_more_fork.go`, `threadpage_copy_fork.go`,
 
 Rejected for the More menu:
 
-- **The browser clipboard** (`navigator.clipboard`): it exists only on a
-  secure origin, which the page's `http://<host>:<port>` is not.
+- **Writing the clipboard when slk answers** (`writeText` then): Chrome
+  refuses it once 5 s have passed since the press, which a slow Slack
+  permalink can take.
+- **`document.execCommand('copy')`**: the Clipboard API does every case,
+  and its refusals say why.
 - **Opening slk's finder for Forward**: it moves slk's mode, and the
   terminal's own forward (`pendingForward`) would be overwritten.
 - **Falling back to `o` outside herdr**, as the terminal does: the row

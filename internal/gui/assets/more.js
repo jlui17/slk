@@ -12,9 +12,10 @@
 // slk does each through its own code for the key. The page asks slk what
 // the menu offers for the message (message-more): the pieces c copies,
 // the links O and Alt+O open, who reacted, the previews x removes, each
-// read as the key reads it. The browser has no clipboard on the page's
-// plain-http origin, so a copy goes through slk's own copy, and the page
-// says "Copied" only once slk has written it.
+// read as the key reads it. A copy goes through slk's own copy, and slk
+// gives the page what it copied, which the page puts on the browser's
+// clipboard (slk.copy, copy.js): it says "Copied" only once that write
+// is done.
 //
 // Its names stay inside this function: every feature's script shares
 // the page's global scope.
@@ -96,17 +97,27 @@
       done('failed', res?.text || 'slk did not answer. Check the message, then try again.');
       return;
     }
-    slk.track(id, (state, reason) => state !== 'pending' && done(state, reason));
+    slk.track(id, (state, reason, copied) => state !== 'pending' && done(state, reason, copied));
   }
 
   // ---------- The actions ----------
 
-  // copy has slk copy what (text, link or piece) from msg.
+  // copy has slk copy what (text, link or piece) from msg, and puts what
+  // slk copied on the browser's clipboard: the write starts here, in his
+  // press, and waits for slk's answer.
   function copy(msg, what, fields = {}, said = 'Copied') {
     if (what === 'link') tell(msg, 'busy', 'Getting the link from Slack…');
-    send('copy', msg, { what, ...fields }, (state, reason) => {
-      if (state === 'done') tell(msg, 'done', said, true);
-      else tell(msg, state, reason);
+    const text = Promise.withResolvers();
+    const written = slk.copy(text.promise);
+    send('copy', msg, { what, ...fields }, async (state, reason, copied) => {
+      if (state !== 'done') {
+        text.reject();
+        return tell(msg, state, reason);
+      }
+      text.resolve(copied);
+      const why = await written;
+      if (why) tell(msg, 'refused', `Not copied: the browser refused (${why}). It is in the key line below to copy by hand.`);
+      else tell(msg, 'done', said, true);
     });
   }
   const copyText = (msg) => copy(msg, 'text', {}, 'Copied the text');

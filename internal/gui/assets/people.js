@@ -7,7 +7,8 @@
 // profile part. Its buttons: Message (m) opens the direct message with
 // the person, Open in Slack (o) opens their profile in Slack in a new
 // tab, Copy email (e) and Copy huddle link (c) copy through slk's copy,
-// as e and c do on slk's card. Esc, q or K closes it.
+// as e and c do on slk's card, and onto the browser's clipboard (slk.copy):
+// the email the card shows, the huddle link slk gives. Esc, q or K closes it.
 //
 // New message: the pencil at the right of the list's header, or Ctrl+N
 // as in slk, opens a picker of the people slk's Ctrl+N picker offers,
@@ -155,15 +156,26 @@
     const id = newID();
     const at = card.id;
     sayCard('', '');
+    // The write starts in his press and waits for slk's answer (copy.js).
+    const text = Promise.withResolvers();
+    const written = slk.copy(text.promise);
+    const email = [...pc.querySelectorAll('.pc-details dt')].find((dt) => dt.textContent === 'Email')?.nextElementSibling?.textContent;
     const res = await slk.post({ type: 'copy-profile', id, ...inWorkspace(pc.dataset.team), user: pc.dataset.user, what });
     if (res?.status !== 202) {
+      text.reject();
       if (card?.id === at) sayCard('failed', res?.text || 'slk did not answer. Try again.');
       return;
     }
-    slk.track(id, (state, reason) => {
-      if (card?.id !== at || state === 'pending') return;
-      if (state === 'done') sayCard('done', what === 'email' ? 'Copied email' : 'Copied huddle link');
-      else sayCard(state, reason);
+    slk.track(id, async (state, reason, copied) => {
+      if (state === 'pending') return;
+      if (state !== 'done') text.reject();
+      else text.resolve(what === 'email' ? email : copied);
+      if (card?.id !== at) return;
+      if (state !== 'done') return sayCard(state, reason);
+      const why = await written;
+      if (card?.id !== at) return;
+      if (why) sayCard('refused', `Not copied: the browser refused (${why}). It is in the key line below to copy by hand.`);
+      else sayCard('done', what === 'email' ? 'Copied email' : 'Copied huddle link');
     });
   }
 

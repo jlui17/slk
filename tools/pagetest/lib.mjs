@@ -854,6 +854,50 @@ async function presetLook(b) {
   if (theme) await b.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
 }
 
+// clipboardOf reads and marks the clipboard of b's Chrome through a blank
+// tab of the check's own: a paste into its field (⌘V) and a copy from it
+// (⌘C), which Chrome takes with no permission and the page's own gate
+// never sees. A check that reads the clipboard so overrides no
+// permission: with any override standing, Chrome takes the page's write
+// with no press behind it, as it does not in a fresh profile.
+//   read()   the clipboard's text
+//   mark(s)  puts s on it; says 'ok' once it is there
+export async function clipboardOf(b) {
+  const { targetId } = await b.cdp('Target.createTarget', { url: 'about:blank', background: true });
+  const t = (await b.tabs()).find((x) => x.id === targetId);
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (waiting.has(m.id)) waiting.get(m.id)(m.result);
+  };
+  const send = (method, params = {}) => new Promise((r) => {
+    waiting.set(++n, r);
+    ws.send(JSON.stringify({ id: n, method, params }));
+  });
+  const run = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
+  const cmd = async (k, command) => {
+    const key = { key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0), modifiers: 4 };
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key, commands: [command] });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+  };
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await run(`document.body.innerHTML = '<textarea id="t"></textarea>'`);
+  const read = async () => {
+    await run(`(() => { const t = document.getElementById('t'); t.value = ''; t.focus(); })()`);
+    await cmd('v', 'paste');
+    return run(`document.getElementById('t').value`);
+  };
+  const mark = async (s) => {
+    await run(`(() => { const t = document.getElementById('t'); t.value = ${JSON.stringify(s)}; t.focus(); t.select(); })()`);
+    await cmd('c', 'copy');
+    return (await read()) === s ? 'ok' : 'the mark did not land';
+  };
+  return { read, mark };
+}
+
 // lookOf is the look and theme the page in b shows (look-t3.js), for a
 // check whose expected sizes or colours are the look's own.
 export const lookOf = (b) => b.js(`({ look: document.documentElement.dataset.look, theme: document.documentElement.dataset.theme })`);

@@ -112,6 +112,7 @@ func (a *App) pageCopyProfile(act gui.Action) (tea.Cmd, pageOutcome) {
 		return nil, refused("slk no longer has that card. Open it again.")
 	}
 	var write tea.Cmd
+	var copied string
 	switch args.What {
 	case gui.CopyEmail:
 		email := card.Email()
@@ -124,12 +125,13 @@ func (a *App) pageCopyProfile(act gui.Action) (tea.Cmd, pageOutcome) {
 			return nil, refused("This person is not in a huddle slk has a link for.")
 		}
 		write = tea.Batch(a.clipboardWrite(card.HuddleURL()), toastWithClear(a, "Copied huddle link", 2*time.Second))
+		copied = card.HuddleURL() // the page copies it; the email the page takes from the card
 	default:
 		return nil, refused("slk does not copy that.")
 	}
 	key := copiedKey(act.ID)
 	return tea.Sequence(write, func() tea.Msg { return pageCopiedMsg{key: key} }),
-		pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: key}
+		pageOutcome{Outcome: gui.Outcome{State: gui.Pending, Copied: copied}, awaits: key}
 }
 
 // profileFed is what the profile part last fed: the card's version, and

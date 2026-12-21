@@ -2,9 +2,10 @@ package gui
 
 // ActionCopy copies from the message the action names to the clipboard,
 // through slk's own copy: its text, as y copies it; its link, as Y does;
-// or one code block or link in it, as c does. The page's own clipboard
-// does not exist on its plain-http origin, so slk writes it. The outcome
-// is done once slk has written it.
+// or one code block or link in it, as c does. The outcome is done once
+// slk has written it, and gives the page what it copied (Outcome.Copied),
+// which the page puts on the browser's clipboard: slk's own copy reaches
+// a terminal's, and slk gui has none.
 const ActionCopy = "copy"
 
 // What a copy copies (Copy.What).

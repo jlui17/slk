@@ -233,6 +233,9 @@ type Outcome struct {
 	// Reason says, in a sentence, why a Refused or Failed action did
 	// nothing.
 	Reason string
+	// Copied is what a copy put on slk's clipboard, for the page to put
+	// on the browser's: slk gui has no terminal to copy through.
+	Copied string
 }
 
 // OutcomeState is an Outcome's progress.
@@ -260,7 +263,11 @@ func renderOutcomes(os []Outcome) string {
 	var b strings.Builder
 	b.WriteString(`<div>`)
 	for _, o := range os {
-		fmt.Fprintf(&b, `<i data-id="%s" data-state="%s">%s</i>`, esc(o.ID), esc(string(o.State)), esc(o.Reason))
+		copied := ""
+		if o.Copied != "" {
+			copied = ` data-copied="` + esc(o.Copied) + `"`
+		}
+		fmt.Fprintf(&b, `<i data-id="%s" data-state="%s"%s>%s</i>`, esc(o.ID), esc(string(o.State)), copied, esc(o.Reason))
 	}
 	b.WriteString(`</div>`)
 	return b.String()

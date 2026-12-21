@@ -5,7 +5,7 @@
 // invented.
 //
 //   node tools/pagetest/header.mjs   (tools/page-test.sh runs every check)
-import { stub, browser, check, done, sleep, esc } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, clipboardOf } from './lib.mjs';
 
 // ---------- the stub slk ----------
 // msgs: [ts, uid, who, time, ampm, bodyHTML] as internal/gui renders them.
@@ -61,7 +61,7 @@ const parts = {
     return `<div data-team="${state.team}" data-thread="${state.channel}/" data-draft="" data-blocked="" data-placeholder="Message #${esc(state.chan)}"></div>`;
   },
   outcomes() {
-    return '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>';
+    return '<div>' + state.outcomes.map(([id, st, why, copied]) => `<i data-id="${esc(id)}" data-state="${st}"${copied ? ` data-copied="${esc(copied)}"` : ''}>${esc(why || '')}</i>`).join('') + '</div>';
   },
   live() {
     const l = state.live;
@@ -216,11 +216,15 @@ await tab.key('H');
 await settle();
 check("H in the menu copies the conversation's huddle link through slk, and closes it", has(last(), { type: 'command', name: 'huddle', team: 'T1', channel: 'C1', thread: '' }) &&
   (await js(`document.querySelector('.cmd-menu').hidden`)), last());
-state.answers['command huddle'] = ['done', 'Copied huddle link.'];
+// slk gives the page the link it copied (data-copied).
+state.answers['command huddle'] = ['done', 'Copied huddle link.', 'https://app.slack.com/huddle/T1/C1'];
+const clipboard = await clipboardOf(tab);
+check('(the clipboard is marked before H)', (await clipboard.mark('before H')) === 'ok', '');
 await tab.key('H');
 await settle();
 N = await noteOf('#col-chan');
 check('H works without the menu too, and says what slk said', N.text === 'Copied huddle link.' && N.kind === 'info' && posted().filter((p) => p.name === 'huddle').length === 2, N);
+check('... and the link slk gave is on the clipboard', (await clipboard.read()) === 'https://app.slack.com/huddle/T1/C1', await clipboard.read());
 
 // Hide a person: the newest message is Rowan's.
 await tab.key('G');

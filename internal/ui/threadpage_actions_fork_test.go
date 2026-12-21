@@ -673,7 +673,7 @@ func TestPageAction_UnknownTypeDoesNothing(t *testing.T) {
 // its state, a space, and its reason.
 func pageOutcomeOf(t *testing.T, pageURL, id string) string {
 	t.Helper()
-	m := regexp.MustCompile(`<i data-id="` + id + `" data-state="([a-z]+)">([^<]*)</i>`).FindStringSubmatch(pageThread(t, pageURL))
+	m := regexp.MustCompile(`<i data-id="` + id + `" data-state="([a-z]+)"[^>]*>([^<]*)</i>`).FindStringSubmatch(pageThread(t, pageURL))
 	if m == nil {
 		return ""
 	}

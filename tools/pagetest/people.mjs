@@ -8,7 +8,7 @@
 //
 //   node tools/pagetest/people.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
-import { stub, browser, check, done, sleep, esc, fixture } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, fixture, clipboardOf } from './lib.mjs';
 
 const ACTIVE = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.5" class="fill"/></svg>';
 const AWAY = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.25"/></svg>';
@@ -21,7 +21,7 @@ for (const [i, n] of ['Priya Shah', 'Lauren Okafor', 'Ines Okafor', 'Sam Reyes',
 }
 
 const state = {
-  outcomes: [], // [id, state, reason]
+  outcomes: [], // [id, state, reason, what a copy copied]
   card: '', // the profile part
   gen: 0, // the people part's version, 0 before slk fed it
   open: 'done', // how slk answers open-direct-message: done, busy, refused
@@ -36,7 +36,7 @@ const parts = {
     + msg('2.0', 'U3', `<p>On it. ${mention('U99', 'someone-gone')} wrote the first draft.</p>`)
     + '</div>',
   box: () => '<div data-team="T1" data-thread="C1/1.0" data-draft="" data-blocked="" data-also="Also send to #kiosk-app"></div>',
-  outcomes: () => '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>',
+  outcomes: () => '<div>' + state.outcomes.map(([id, st, why, copied]) => `<i data-id="${esc(id)}" data-state="${st}"${copied ? ` data-copied="${esc(copied)}"` : ''}>${esc(why || '')}</i>`).join('') + '</div>',
   profile: () => state.card,
   people: () => (state.gen ? `<i data-team="T1" data-gen="${state.gen}"></i>` : ''),
 };
@@ -56,6 +56,8 @@ function card(id, uid, { loading = false, name } = {}) {
   return h + '</div>';
 }
 
+// The huddle link slk copies for Nadia's card.
+const HUDDLE = 'https://app.slack.com/huddle/T1/C77';
 const posts = [];
 const later = (fn, ms = 60) => setTimeout(fn, ms);
 const s = await stub({
@@ -65,10 +67,10 @@ const s = await stub({
     posts.push(b);
     res.statusCode = 202;
     res.end();
-    const settle = (st, why) => {
+    const settle = (st, why, copied) => {
       // One outcome per request, as slk keeps them: a later state replaces it.
       state.outcomes = state.outcomes.filter(([id]) => id !== b.id);
-      state.outcomes.push([b.id, st, why]);
+      state.outcomes.push([b.id, st, why, copied]);
       s.push('outcomes');
     };
     if (b.type === 'profile') {
@@ -87,7 +89,9 @@ const s = await stub({
     }
     if (b.type === 'copy-profile') {
       settle('pending');
-      return later(() => settle('done'));
+      // slk gives the page the huddle link it copied; the email the page
+      // takes from the card.
+      return later(() => settle('done', '', b.what === 'huddle' ? HUDDLE : ''));
     }
     if (b.type === 'people-list') {
       state.gen++;
@@ -121,6 +125,7 @@ const s = await stub({
 
 const page = await browser({ width: 1440, height: 900 });
 const { js } = page;
+const clipboard = await clipboardOf(page);
 await page.open(s.url);
 await sleep(600);
 
@@ -200,12 +205,15 @@ check('... her card: Active with its filled dot, title, huddle, status, email', 
 check('... and all four buttons', JSON.stringify(c.buttons) === JSON.stringify(['message', 'slack', 'email', 'huddle']), c.buttons);
 
 // e copies through slk; the card says so once slk did.
+check('(the clipboard is marked before e)', (await clipboard.mark('before e')) === 'ok', '');
 await page.key('e');
 await until(async () => (await C()).note === 'Copied email');
 check('e asks slk to copy her email, and the card says "Copied email" once slk did', JSON.stringify([last('copy-profile')?.team, last('copy-profile')?.user, last('copy-profile')?.what]) === JSON.stringify(['T1', 'U1', 'email']) && (await C()).note === 'Copied email', [last('copy-profile'), (await C()).note]);
+check('... and the email the card shows is on the clipboard', (await clipboard.read()) === 'nadia@tidewater.example', await clipboard.read());
 await page.key('c');
 await until(async () => (await C()).note === 'Copied huddle link');
 check('c copies the huddle link the same way', last('copy-profile')?.what === 'huddle' && (await C()).note === 'Copied huddle link', last('copy-profile'));
+check('... and the link slk gave is on the clipboard', (await clipboard.read()) === HUDDLE, await clipboard.read());
 
 // The focus stays on a button across a part update; Enter presses it.
 await page.key('Tab');

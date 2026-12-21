@@ -137,12 +137,14 @@ func (a *App) pageHuddle(act gui.Action) (tea.Cmd, pageOutcome) {
 		panel = PanelThread
 	}
 	var cmd tea.Cmd
-	var said string
+	var said, copied string
 	a.withFocus(panel, func() tea.Cmd {
-		cmd, said = a.toastOf(func() tea.Cmd { return cmdHuddle(a, commandArgs{}) })
+		copied = a.copiedBy(func() { cmd, said = a.toastOf(func() tea.Cmd { return cmdHuddle(a, commandArgs{}) }) })
 		return nil
 	})
-	return cmd, saying(said)
+	out := saying(said)
+	out.Copied = copied // for the page to copy (threadpage_copy_fork.go)
+	return cmd, out
 }
 
 // pageSaveThread is S on the thread slk shows: saveThreadToFile, which

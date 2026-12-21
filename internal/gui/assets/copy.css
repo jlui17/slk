@@ -1,0 +1,11 @@
+/* The text a copy the browser refused offers in the key line (copy.js):
+   one line of it; a click copies it, or selects it whole for ⌘C. */
+.keyline .copy-offer { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--amber); }
+.keyline .copy-offer[hidden] { display: none; }
+.keyline .copy-offer-why { flex: none; }
+.keyline .copy-offer-text {
+  min-width: 0; max-width: 40ch; max-height: 18px; padding: 1px 6px; overflow: hidden; text-overflow: ellipsis; white-space: pre;
+  border: 1px solid var(--line-strong); border-radius: 4px; background: var(--raised);
+  font: 12px/16px var(--code-face); color: var(--ink-name); cursor: pointer;
+}
+.keyline .copy-offer-close { flex: none; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }

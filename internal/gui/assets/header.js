@@ -82,7 +82,7 @@
     const res = await slk.post({ id, ...action });
     const end = settled || ((state, reason) => reason && tell(col, reason, state === 'done' ? 'info' : state));
     if (res?.status === 202) {
-      slk.track(id, (state, reason) => state !== 'pending' && end(state, reason));
+      slk.track(id, (state, reason, copied) => state !== 'pending' && end(state, reason, copied));
       return;
     }
     end('failed', res?.text || 'slk did not answer. Try it in slk.');
@@ -101,6 +101,22 @@
       settled = (state, reason) => {
         if (state !== 'done') return tell(col, reason, state);
         savedFor = col; // the commands part names the file; the marks below say it
+      };
+    }
+    // huddle: slk gives the link it copied, for the browser's clipboard;
+    // the write starts here, in his press, and waits for it (copy.js).
+    if (name === 'huddle') {
+      const text = Promise.withResolvers();
+      const written = slk.copy(text.promise);
+      settled = async (state, reason, copied) => {
+        if (state !== 'done') {
+          text.reject();
+          return tell(col, reason, state);
+        }
+        text.resolve(copied);
+        const why = await written;
+        if (why) tell(col, `Not copied: the browser refused (${why}). It is in the key line below to copy by hand.`, 'refused');
+        else tell(col, reason, 'info');
       };
     }
     // :agent is a toggle: it says which way the menu showed it, and slk

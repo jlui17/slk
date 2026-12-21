@@ -1006,8 +1006,9 @@ const slk = {
     this.postWatchers.push(watch);
   },
 
-  // track has settle(state, reason) hear where the action id stands each
-  // time the outcomes part says so, until it is done, refused or failed.
+  // track has settle(state, reason, copied) hear where the action id
+  // stands each time the outcomes part says so, until it is done, refused
+  // or failed; copied is what a copy gave the page to copy (copy.js).
   tracked: new Map(),
   track(id, settle) {
     this.tracked.set(id, settle);
@@ -5781,7 +5782,7 @@ for (const s of document.querySelectorAll('.stream')) {
 let outcomes = [];
 slk.part('outcomes', (html) => {
   const was = new Map(outcomes.map((o) => [o.id, o.state]));
-  outcomes = [...(html.firstElementChild?.children || [])].map((el) => ({ id: el.dataset.id, state: el.dataset.state, reason: el.textContent }));
+  outcomes = [...(html.firstElementChild?.children || [])].map((el) => ({ id: el.dataset.id, state: el.dataset.state, reason: el.textContent, copied: el.dataset.copied || '' }));
   slk.settleAll();
   const c = choice.chosen();
   const r = c?.waiting && outcomes.find((o) => o.id === c.waiting);
@@ -5818,7 +5819,7 @@ slk.settleAll = function settleAll() {
     const settle = this.tracked.get(o.id);
     if (!settle) continue;
     if (o.state !== 'pending') this.tracked.delete(o.id);
-    settle(o.state, o.reason);
+    settle(o.state, o.reason, o.copied);
   }
 };
 
