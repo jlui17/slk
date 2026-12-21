@@ -6102,8 +6102,9 @@ for (const type of ['focusin', 'focusout']) {
 const frameEl = document.getElementById('frame');
 const list = document.getElementById('list');
 slk.key('Ctrl+B', () => {
+  if (slk.toggleSidebar?.()) return; // the pinned sidebar, in the t3 look's thread view (resize.js)
   if (list.childElementCount) frameEl.classList.toggle('list-hidden');
-}, { label: 'Show or hide the list', group: 'Move' });
+}, { label: 'Show or hide the list; in the thread view, the pinned sidebar', group: 'Move' });
 addEventListener('resize', () => slk.keyline());
 for (const [cls, query] of [['wide', `(min-width: ${slk.layout.besideFrom}px)`], ['narrow', `(max-width: ${slk.layout.listNarrowUnder - 1}px)`]]) {
   const mq = matchMedia(query);

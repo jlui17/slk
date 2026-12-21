@@ -1,0 +1,67 @@
+/* The t3 look's dividers (resize.js; docs/fork.md, "Dividers the reader
+   drags"): the pinned sidebar's right edge from 900 px, the edge between
+   the open thread and the Claude Code panel while they sit side by side
+   (from 1100 px), and the rail that holds the sidebar's Open button while
+   the sidebar is closed. A width the reader set sits on its element
+   (--pinned-w, --session-w) and is clamped here to what the window has
+   room for; without one, each is the width it always was. The slk look
+   draws none of it. A divider is a thin line that shows on hover and
+   while dragged, over a hit area 8 px wide; its shape is the resize
+   cursor, so no colour carries its meaning alone. */
+
+.rz, .rz-rail { display: none; }
+
+[data-look="t3"] {
+  /* The sidebar: 208 px to the window less 640 px, 16rem (256 px) by
+     default; under 900 px the narrow layout's 200 px stands. */
+  @media (min-width: 900px) {
+    #pinned { width: clamp(208px, var(--pinned-w, 16rem), max(208px, 100vw - 640px)); }
+  }
+  .frame[data-view].pinned-closed #pinned { display: none; }
+  /* Dragged under a quarter of its minimum, the sidebar fades: let go
+     there and it closes. */
+  .frame.pinned-closing #pinned > * { opacity: 0.35; }
+  /* The panel, once dragged: 360 px to the column less 420 px. */
+  @media (min-width: 1100px) {
+    .frame.session-open.session-sized #session { flex: 0 0 clamp(360px, var(--session-w), calc(100% - 420px)); }
+  }
+
+  .frame[data-view].pinned-closed:has(> #pinned > *) > .rz-rail {
+    display: flex; flex-direction: column; align-items: center; grid-column: 1; grid-row: 1 / -1;
+    width: 32px; box-sizing: border-box; padding-top: 14px;
+    background: var(--sunk); border-right: 1px solid var(--line);
+  }
+  .rz-open { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--ink-muted); cursor: pointer; }
+  .rz-open:hover { background: var(--hover); color: var(--ink-bold); }
+
+  /* Each divider sits on the edge it moves (anchor positioning), so it
+     follows that edge in every view and width with no script. */
+  #pinned { anchor-name: --slk-pinned; }
+  #session { anchor-name: --slk-session; }
+  .rz { position: fixed; z-index: 10; width: 8px; cursor: col-resize; touch-action: none; user-select: none; }
+  .rz::after {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px;
+    background: transparent; transition: background-color 0.1s 0.15s;
+  }
+  .rz:hover::after { background: var(--line-strong); }
+  .rz:active::after { background: var(--blue); transition: none; }
+  @media (min-width: 900px) {
+    .frame[data-view]:not(.pinned-closed):has(> #pinned > *) > .rz-pinned {
+      display: block; position-anchor: --slk-pinned; left: calc(anchor(right) - 4px); top: anchor(top); bottom: anchor(bottom);
+    }
+  }
+  @media (min-width: 1100px) {
+    .frame[data-view="thread"].session-open > .rz-session {
+      display: block; position-anchor: --slk-session; left: calc(anchor(left) - 4px); top: anchor(top); bottom: anchor(bottom);
+    }
+  }
+}
+/* During a drag the whole page shows the resize cursor and selects no
+   text. */
+[data-resizing], [data-resizing] * { cursor: col-resize !important; user-select: none !important; }
+@supports not (anchor-name: --a) {
+  .rz { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rz::after { transition: none; }
+}

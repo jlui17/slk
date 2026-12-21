@@ -9,6 +9,7 @@
   const groups = ['Move', 'Write', 'On the selected message', 'Image viewer', 'Thread', 'Threads, Activity and Drafts', 'Inbox', "slk's commands", 'Marks'];
   groups.push('Pins and bookmarks', 'Search in the conversation', 'Look'); // pins.js, searchhere.js, look-t3.js
   groups.push('Pinned threads', 'New thread', 'Claude Code panel'); // pinned.js and threadstate.js, picker.js, session.js
+  groups.push('Widths'); // resize.js
   const shown = { ArrowDown: '↓', ArrowUp: '↑', ArrowLeft: '←', ArrowRight: '→', Enter: '↵' };
 
   const shade = document.createElement('div');

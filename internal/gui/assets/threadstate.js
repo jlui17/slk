@@ -191,7 +191,7 @@
     if (action === 'snooze') {
       const at = document.querySelector('#head .ts-controls [data-action="snooze"]');
       if (slk.pinnedList?.snooze(k, at)) menuFor = k;
-      else slk.toast('The snooze menu opens from the sidebar. Leave full screen first.', 'refused');
+      else slk.toast(`The snooze menu opens from the sidebar. ${slk.sidebarClosed?.() ? 'Open it first: Ctrl+B.' : 'Leave full screen first.'}`, 'refused');
       slk.keyline();
       return;
     }
