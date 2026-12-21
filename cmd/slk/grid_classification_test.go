@@ -158,6 +158,8 @@ func diff(a, b []string) []string {
 func TestNotifyOnce(t *testing.T) {
 	notifyOnceMap.reset()
 	mentionOnceMap.reset()
+	t.Cleanup(notifyOnceMap.reset) // fork: its C1/1.002 silenced a later test's notification
+	t.Cleanup(mentionOnceMap.reset)
 	if !notifyOnce("C1", "1.001") {
 		t.Fatal("first notification for a message must pass")
 	}
