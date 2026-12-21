@@ -1,6 +1,6 @@
 /* The agent's state on a thread (agents.js): a pill on the replies line
    in the channel, a strip over the open thread. Working is blue beside a
-   dot, waits for you amber beside a pause, finished the ink's colour
+   dot, waits for you amber beside a pause, done the ink's colour
    beside a tick: each a word with its own shape. */
 
 .agent-state { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; white-space: nowrap; color: var(--ink-name); }

@@ -101,7 +101,7 @@ check('the Inbox is not shown until asked for', !await visible('.ibox') && await
 const pill = (ts) => page.js(`(() => { const p = document.querySelector('[id=\"c-${ts}\"] .replies .agent-pill'); return p && { state: p.querySelector('.agent-state').dataset.state, word: p.querySelector('.agent-state').textContent, shape: !!p.querySelector('.agent-state svg path, .agent-state svg circle'), title: p.querySelector('.agent-title')?.textContent || '' }; })()`);
 check('a thread whose agent waits has a pill on its replies line: the words and a shape', JSON.stringify(await pill('20.0')) === JSON.stringify({ state: 'waits', word: 'Waits for you', shape: true, title: 'Fix the label wrap' }), await pill('20.0'));
 check('a thread whose agent works says Working', (await pill('10.0'))?.word === 'Working', await pill('10.0'));
-check('a thread whose agent finished says Finished', (await pill('21.0'))?.word === 'Finished', await pill('21.0'));
+check('a thread whose agent finished says Done, as its pinned row does', (await pill('21.0'))?.word === 'Done', await pill('21.0'));
 check('a thread with no agent has no pill', !await q('[id="c-12.0"] .agent-pill'));
 check('working is blue and waits is amber, never by colour alone', await colourOf('[id="c-10.0"] .agent-state') === await colour('--blue') && await colourOf('[id="c-20.0"] .agent-state') === await colour('--amber'));
 check('... each shape in its word\'s colour, not the replies line\'s grey', await page.js("[...document.querySelectorAll('.agent-pill .agent-state')].every((s) => getComputedStyle(s.querySelector('svg')).color === getComputedStyle(s).color)"));
@@ -123,7 +123,7 @@ check('the list marks the Inbox as what the column shows', await q('#list .lrow[
 check('the four groups in order', JSON.stringify(await texts('.ilist .igroup .iname')) === '["Waiting for you","Agents working","New in Slack","Earlier today"]', await texts('.ilist .igroup .iname'));
 check('Waiting says its rule', await text('.ilist [data-group="waiting"] .rule') === 'A row stays until you answer it. Reading does not clear it.');
 const reasons = await page.js("[...document.querySelectorAll('.ilist [data-group=\"waiting\"] .why')].map((w) => [w.dataset.reason, w.lastChild.textContent, !!w.querySelector('.ig svg, .ig b')])");
-check('each row that waits says its reason in words beside a shape', JSON.stringify(reasons) === JSON.stringify([['agent-waits', 'Agent waits for you', true], ['mention', 'Mentioned you', true], ['dm', 'Direct message', true], ['agent-finished', 'Agent finished', true]]), reasons);
+check('each row that waits says its reason in words beside a shape', JSON.stringify(reasons) === JSON.stringify([['agent-waits', 'Waits for you', true], ['mention', 'Mentioned you', true], ['dm', 'Direct message', true], ['agent-finished', 'Done', true]]), reasons);
 check('each row shows who wrote, the message and when', await text('.ilist .irow[data-channel="C2"] .by') === 'Ines Okafor' && /can you check the labels/.test(await text('.ilist .irow[data-channel="C2"] .body p')) && await text('.ilist .irow[data-channel="C2"] .when') === '8:00 AM');
 check('what waits is amber, an agent at work blue', await colourOf('.ilist .why[data-reason="mention"]') === await colour('--amber') && await colourOf('.ilist .why[data-reason="working"]') === await colour('--blue'));
 check('a message\'s markup is text, not HTML', !await q('.ilist script') && /<script>x<\/script>/.test(await text('.ilist .irow[data-channel="G1"] .body')));

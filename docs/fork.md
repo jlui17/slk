@@ -7197,9 +7197,9 @@ The Inbox, and the agent's state on a thread (`threadpage_inbox_fork.go`,
     read back only that far.
   - *Direct message*: `counted_mentions` too, which holds every message
     from others in a DM or group DM. A DM with an app is not an ask.
-  - *Agent waits for you*: the tracked agent thread is blocked
+  - *Waits for you*: the tracked agent thread is blocked
     (`agentSidebar`, `effectiveState`).
-  - *Agent finished*: the tracked thread is idle with replies the reader
+  - *Done*: the tracked thread is idle with replies the reader
     has not read. The Inbox keeps it from then on, in memory, so reading
     does not close it.
   - *Working*: the tracked thread while it works, and every thread an
@@ -7321,7 +7321,7 @@ Gaps, and what stands in for each:
 - **Mentions in threads wait for the feed.** Until the Inbox first opens,
   slk has not read the Activity feed, so a mention in a thread is not in
   the list's count.
-- **Agent finished lives in memory**: it is lost when slk restarts, and
+- **Done lives in memory**: it is lost when slk restarts, and
   it is noted only while a page reads.
 - **Only the tracked thread has every state.** Another agent shows only
   while it says it composes (Working), and only if slk was running when

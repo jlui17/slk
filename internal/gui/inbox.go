@@ -130,12 +130,14 @@ var inboxShapes = map[string]string{
 	InboxDone:          svgOpen + `<path d="m3.5 8.5 3 3 6-7"/></svg>`,
 }
 
-// inboxWords are the reasons' words.
+// inboxWords are the reasons' words. An agent's states read as on the
+// pinned row (internal/pinned/words.go) and the agent pill; the row's
+// author names the agent.
 var inboxWords = map[string]string{
-	InboxAgentWaits:    "Agent waits for you",
+	InboxAgentWaits:    "Waits for you",
 	InboxMention:       "Mentioned you",
 	InboxDM:            "Direct message",
-	InboxAgentFinished: "Agent finished",
+	InboxAgentFinished: "Done",
 	InboxWorking:       "Working",
 	InboxNew:           "New",
 	InboxReplied:       "You replied",

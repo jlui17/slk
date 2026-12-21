@@ -41,7 +41,7 @@ func TestRenderInbox(t *testing.T) {
 		`<section class="igroup" data-group="waiting"><h3 class="ihead"><span class="iname">Waiting for you</span><span class="n">3</span><span class="rule">A row stays until you answer it. Reading does not clear it.</span></h3>`,
 		`data-channel="C1" data-thread="` + viewTS(viewsNow.Add(-time.Hour)) + `" data-message="` + viewTS(viewsNow.Add(-time.Minute)) + `" data-waits data-ask="` + viewTS(viewsNow.Add(-time.Minute)) + `">`,
 		`<span class="tag">Thread</span><span class="why" data-reason="agent-waits"><span class="ig" aria-hidden="true"><svg`,
-		`Agent waits for you</span><span class="inote">Fix the label wrap</span><span class="when">9:59 AM</span>`,
+		`Waits for you</span><span class="inote">Fix the label wrap</span><span class="when">9:59 AM</span>`,
 		`<span class="by">Claude</span> <p>Ship it with 2.14, or hold it?</p>`,
 		`<span class="g" role="img" aria-label="private channel">`,
 		`Mentioned you</span><span class="when">8:00 AM</span>`,
@@ -198,6 +198,17 @@ func TestInboxFixtures(t *testing.T) {
 	for name, html := range map[string]string{"inbox.html": inbox, "inbox-nothing-waits.html": nothingWaits, "inbox-empty.html": empty, "agents.html": agents, "agents-long.html": long, "list.html": list} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(html), 0o644); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// An agent's state reads in the Inbox as on the page's pinned row
+// (internal/pinned/words.go) and its agent pill: "Waits for you" and
+// "Done", one word for one state on every surface.
+func TestInboxWords_AnAgentsStateIsThePinnedRowsWord(t *testing.T) {
+	for reason, want := range map[string]string{InboxAgentWaits: "Waits for you", InboxAgentFinished: "Done", InboxWorking: "Working"} {
+		if got := inboxWords[reason]; got != want {
+			t.Errorf("the Inbox's %s reads %q, the pinned row %q", reason, got, want)
 		}
 	}
 }

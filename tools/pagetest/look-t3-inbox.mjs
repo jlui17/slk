@@ -103,7 +103,7 @@ for (theme of ['light', 'dark']) {
 
     // ---------- the pill on a replies line ----------
     const pills = await js(`[...document.querySelectorAll('.agent-pill')].map((p) => { const s = p.querySelector('.agent-state'); return { state: s.dataset.state, word: s.textContent, shape: !!s.querySelector('svg path, svg circle'), color: getComputedStyle(s).color, shapeColor: getComputedStyle(s.querySelector('svg')).color, title: p.querySelector('.agent-title')?.textContent }; })`);
-    const want = { working: ['Working', await colour('--blue')], waits: ['Waits for you', await colour('--amber')], finished: ['Finished', await colour('--ink-muted')] };
+    const want = { working: ['Working', await colour('--blue')], waits: ['Waits for you', await colour('--amber')], finished: ['Done', await colour('--ink-muted')] };
     check(`${tag}: each pill says its state in words beside a shape in the same colour, working blue, waits amber, finished muted`,
       pills.length === 3 && pills.every((p) => p.shape && p.title && want[p.state]?.[0] === p.word && want[p.state]?.[1] === p.color && p.shapeColor === p.color), pills);
     const pill = await styleOf('.agent-pill', 'height', 'borderTopLeftRadius', 'backgroundColor');

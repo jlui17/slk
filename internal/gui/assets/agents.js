@@ -3,11 +3,12 @@
 // composing), and the agents part names each with its state. The page
 // marks each such thread with a pill on the replies line under its
 // first message in the channel, and the open thread with a strip over
-// its messages: working, waits for you, or finished. The strip offers
+// its messages: working, waits for you, or done (the pinned row's words,
+// internal/pinned/words.go). The strip offers
 // Reply, which puts the keyboard in the thread's box; it has no Approve
 // or Deny, which slk cannot do.
 (() => {
-  const words = { working: 'Working', waits: 'Waits for you', finished: 'Finished' };
+  const words = { working: 'Working', waits: 'Waits for you', finished: 'Done' };
   const shapes = {
     working: '<circle cx="8" cy="8" r="3.5" class="fill"/>',
     waits: '<path d="M6 4v8M10 4v8"/>',
