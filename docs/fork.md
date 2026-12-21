@@ -8584,12 +8584,14 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   again with nothing changed since; a hold with the same cause and the
   same named parts fails the run (a loop: he could end it for ever and
   never get in). A walk whose holds only slk's changes raise says so.
-  Each hold walk
-  (`hold-gate*.mjs`, `hold-walk*.mjs`) has a twin `hold-repeat-*.mjs`
-  that runs it that way, its own checks as INFO (an act done again can
-  leave the page elsewhere than the walk's next press expects, so a
-  press the page then refuses at its start is listed, not thrown), and
-  `static.mjs` fails on a walk with no twin.
+  Two twins run a walk that way, its own checks as INFO (an act done
+  again can leave the page elsewhere than the walk's next press
+  expects, so a press the page then refuses at its start is listed, not
+  thrown): `hold-repeat-gate.mjs` over the gate's quick slice and
+  `hold-repeat-walk-box.mjs` over the box walk. A twin for every walk
+  re-ran each whole walk to judge this one rule (about 300 minutes of
+  the full run), and neither the history nor this file records a loop
+  one of them found; `static.mjs` holds the two.
 - **Adding a check**: a file in `tools/pagetest/` that calls `stub()`
   and `browser()` from `lib.mjs`, then `check(name, ok, detail)` for
   each expectation, and ends with `done()`.

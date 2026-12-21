@@ -1644,17 +1644,14 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
     ...(lineOf(h, /name === 'agent' \? \{ marked: !!shown\.agent \}/) >= 0 ? [] : ['header.js: :agent does not send the mark shown showed']),
   ]);
 }
-// Every hold walk has its repeat twin (lib.mjs, holdRepeat), which loads
-// it with the rule on, and no twin is left without its walk.
+// The repeat rule (lib.mjs, holdRepeat) runs over two walks: the gate's
+// quick slice and the box walk. Each twin loads its walk with the rule on.
 {
-  const files = fs.readdirSync(here);
-  const walks = files.filter((f) => /^hold-(gate|walk)(-[a-z0-9-]+)?\.mjs$/.test(f));
-  const twins = files.filter((f) => f.startsWith('hold-repeat-'));
-  const twinOf = (w) => `hold-repeat-${w.slice('hold-'.length)}`;
+  const want = { 'hold-repeat-gate.mjs': 'hold-gate.mjs', 'hold-repeat-walk-box.mjs': 'hold-walk-box.mjs' };
+  const twins = fs.readdirSync(here).filter((f) => f.startsWith('hold-repeat-')).sort();
   const loads = (tw, w) => fs.readFileSync(path.join(here, tw), 'utf8').includes(`process.env.PAGE_TEST_HOLD_REPEAT = '1';\nawait import('./${w}');`);
-  check('every hold walk has its repeat twin, which loads it with the repeat rule on, and every twin has its walk',
-    walks.length >= 20 && walks.every((w) => twins.includes(twinOf(w)) && loads(twinOf(w), w)) && twins.every((tw) => walks.some((w) => twinOf(w) === tw)),
-    { missing: walks.filter((w) => !twins.includes(twinOf(w)) || !loads(twinOf(w), w)), orphans: twins.filter((tw) => !walks.some((w) => twinOf(w) === tw)) });
+  check("the repeat rule runs over the gate's quick slice and the box walk: each twin loads its walk with the rule on",
+    JSON.stringify(twins) === JSON.stringify(Object.keys(want).sort()) && twins.every((tw) => loads(tw, want[tw])), { twins });
 }
 // The lists tool (tools/page-test-lists.mjs --reaches) names the checks
 // that reach a file, by each way it follows that a plain import does not
