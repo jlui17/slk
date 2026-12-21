@@ -86,6 +86,14 @@ func pinThreads(w io.Writer, db *cache.DB, threads []cache.PaneState, noThread i
 	if dryRun {
 		verb = "dry run: would pin"
 	}
-	fmt.Fprintf(w, "%s %d thread(s); %d already pinned; %d live pane(s) with no thread open\n", verb, pinned, already, noThread)
+	fmt.Fprintf(w, "%s %s; %d already pinned; %s with no thread open\n", verb, plural(pinned, "thread"), already, plural(noThread, "live pane"))
 	return nil
+}
+
+// plural is n and noun, with an s unless n is 1.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }

@@ -52,13 +52,13 @@ func TestPinThreadsPinsWhatIsNotPinned(t *testing.T) {
 	}
 
 	var dry strings.Builder
-	if err := pinThreads(&dry, db, threads, 3, true); err != nil {
+	if err := pinThreads(&dry, db, threads, 1, true); err != nil {
 		t.Fatal(err)
 	}
 	if marked("200.2") {
 		t.Fatal("a dry run pinned a thread")
 	}
-	if want := "already pinned\tT1\tC1\t100.1\nwould pin\tT1\tC1\t200.2\ndry run: would pin 1 thread(s); 1 already pinned; 3 live pane(s) with no thread open\n"; dry.String() != want {
+	if want := "already pinned\tT1\tC1\t100.1\nwould pin\tT1\tC1\t200.2\ndry run: would pin 1 thread; 1 already pinned; 1 live pane with no thread open\n"; dry.String() != want {
 		t.Fatalf("dry run printed %q, want %q", dry.String(), want)
 	}
 
@@ -73,7 +73,7 @@ func TestPinThreadsPinsWhatIsNotPinned(t *testing.T) {
 	if !marked("200.2") {
 		t.Fatal("the open thread is not pinned")
 	}
-	if want := "already pinned\tT1\tC1\t100.1\npinned\tT1\tC1\t200.2\npinned 1 thread(s); 1 already pinned; 3 live pane(s) with no thread open\n"; out.String() != want {
+	if want := "already pinned\tT1\tC1\t100.1\npinned\tT1\tC1\t200.2\npinned 1 thread; 1 already pinned; 3 live panes with no thread open\n"; out.String() != want {
 		t.Fatalf("printed %q, want %q", out.String(), want)
 	}
 	// One pin, one move of the version other slk processes poll.

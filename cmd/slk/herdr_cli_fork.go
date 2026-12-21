@@ -194,7 +194,7 @@ func rebootPanes(w io.Writer, dryRun bool) error {
 		}
 	}
 	if dryRun {
-		fmt.Fprintf(w, "dry run: %d pane(s) would be launched with %q\n", len(launch), command)
+		fmt.Fprintf(w, "dry run: %s would be launched with %q\n", plural(len(launch), "pane"), command)
 		return nil
 	}
 	if len(launch) == 0 {
@@ -225,9 +225,9 @@ func rebootPanes(w io.Writer, dryRun bool) error {
 			fmt.Fprintf(w, "pane %s did not reach NORMAL: %v\n", pane, err)
 		}
 	}
-	fmt.Fprintf(w, "launched %d pane(s)\n", len(launch)-len(failed))
+	fmt.Fprintf(w, "launched %s\n", plural(len(launch)-len(failed), "pane"))
 	if len(failed) > 0 {
-		return fmt.Errorf("%d pane(s) did not come up: %s", len(failed), strings.Join(failed, " "))
+		return fmt.Errorf("%s did not come up: %s", plural(len(failed), "pane"), strings.Join(failed, " "))
 	}
 	return nil
 }
