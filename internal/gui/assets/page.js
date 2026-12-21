@@ -2019,6 +2019,34 @@ function scrollsSeen(t) {
     if (s.isConnected && (s.scrollLeft !== was[0] || s.scrollTop !== was[1])) scrolledBy(s, t);
   }
 }
+// The shown streams' places through a batch that takes what the page
+// draws in and round the messages off and puts it back: a commit's parts
+// and the marks (slk.marksOff, slk.marksOn), which take out the thread's
+// state line, the header's controls and the New line. A layout read in
+// between (columns.js's keepPlaces, a bar's place, any measure) lays a
+// stream out without them, taller or with its content shorter, and the
+// browser pulls its scroll back into that range. By the next frame the
+// sizes are back, so no observer of the keepers sees a change, and the
+// pull stays: a reader at the end of the thread was left 22 to 57 px
+// short of it, the last message under the box (stay-at-end.mjs).
+// batchPlaces holds where each stream was before the batch, 'end' at its
+// newest message, else its scroll top, and where the page's own scrolls
+// in the batch put it (ownScroll); givePlacesBack ends the batch by
+// putting back each one the browser moved.
+let batchPlaces = null; // a shown stream -> 'end' or a scroll top, while a batch runs
+const streamPlace = (s) => (s.scrollTop + s.clientHeight >= s.scrollHeight - 4 ? 'end' : s.scrollTop);
+function notePlaces() {
+  batchPlaces ??= new Map([...document.querySelectorAll('.stream')].filter((s) => s.clientHeight).map((s) => [s, streamPlace(s)]));
+}
+function givePlacesBack() {
+  const kept = batchPlaces;
+  batchPlaces = null;
+  for (const [s, want] of kept || []) {
+    if (!s.clientHeight || (want === 'end' ? streamPlace(s) === 'end' : Math.abs(s.scrollTop - want) < 1)) continue;
+    slk.keepScroll(s, want === 'end' ? s.scrollHeight : want);
+  }
+}
+
 // ownScroll runs scroll(el), a scroll the page makes itself (of el, or of
 // what holds el: scrollIntoView, a focus that scrolls), and notes by how
 // much it moved each scroller (ownMoved): that part of the scroller's next
@@ -2034,6 +2062,7 @@ slk.ownScroll = (el, scroll) => {
     if (!by[0] && !by[1]) continue;
     const m = ownMoved.get(n) || [0, 0];
     ownMoved.set(n, [m[0] + by[0], m[1] + by[1]]);
+    if (batchPlaces?.has(n)) batchPlaces.set(n, streamPlace(n));
   }
 };
 
@@ -5277,10 +5306,12 @@ slk.marksOff = () => {
   // the batch of parts began, before a part took it away.
   const a = document.activeElement;
   if (!keptCursor || (a && a !== document.body && a !== keptCursor.el)) keptCursor = slk.keep();
+  notePlaces();
   for (const m of slk.marks) m.clear();
 };
 slk.marksOn = () => {
   for (const m of slk.marks) m.apply();
+  givePlacesBack();
   const k = keptCursor;
   keptCursor = null;
   if (!k?.el) return;
@@ -5412,6 +5443,7 @@ async function pull() {
           // Where the cursor is before any part changes, for the marks to
           // put it back (slk.keep, slk.marksOn).
           keptCursor ??= slk.keep();
+          notePlaces();
           for (const [name, html] of Object.entries(c.parts || {})) {
             const part = slk.parts.get(name);
             if (!part) continue;

@@ -5830,6 +5830,35 @@ The frame (`index.html`, `page.css`, `page.js`):
   scroll keepPlace makes in the same layout as a look switch rewraps a
   stream, and in the slk look at 1100 px Enter then opened no thread
   (pinflow, 2 of 2 runs).
+- **A batch of parts and marks leaves each stream where it was.** Each
+  commit takes the marks off and puts them back (`slk.marksOff`,
+  `slk.marksOn`), and the thread's marks are partly outside the
+  messages: the state sentence under the header, the header's title and
+  controls, the line above the box, the New line. A layout read in
+  between (columns.js's `keepPlaces` is the first) lays the stream out
+  without them, taller or with its content shorter, and the browser
+  pulls its scroll back into that range. By the next frame the sizes are
+  back, so neither observer above sees a change, and the pull stays: a
+  reader at the end of the thread, after any commit (a typing line, the
+  header's reply count, the sentence going from "1 new" to "Working"),
+  was left 57 px short of it in the t3 thread view, 22 px in the Slack
+  view's thread and 38 px in the slk look, the last message's foot under
+  the box. The page notes each shown stream's place before the batch
+  (`notePlaces`, at the commit's start and at `marksOff`), "at its end"
+  or its scroll top, takes the scrolls the page itself makes in the
+  batch as the new place (`slk.ownScroll`), and at `marksOn` puts back
+  through `keepScroll` each stream the browser moved (`givePlacesBack`).
+  When nothing else moved, the put-back lands where the stream already
+  stood on screen, so no row moves under the pointer and no press is
+  refused for it. `stay-at-end.mjs` checks 18 changes with the reader at
+  the end in the three views at 1440 and 760, and 6 of them 60 and
+  800 px of wheel above the end, where the last message in view keeps
+  its distance from the stream's bottom edge. Not taken, and not
+  measured: holding the streams' sizes with inline styles through the
+  batch (a style write on every commit, which the click guard's watch
+  takes as a change), and leaving the rows in place in threadstate.js's
+  mark (the header's `.x` comes off in columns.js's mark too, and any
+  mark added later that takes room would bring the pull back).
 - **What he reads stays where it is** when a stream's content grows or
   shrinks by anything but his scroll: a photo or an emoji image loading,
   a message edited, deleted or put in, older history coming in at the
