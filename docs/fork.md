@@ -8053,7 +8053,8 @@ Your status and presence (`threadpage_presence_fork.go`,
   Active, Away or Do not disturb with its end, each as the list's shape
   for it (filled, a ring, a ring with a slash) beside its word, and your
   status's emoji and text under it, cut with an ellipsis. A click, or
-  Ctrl+S as in slk (in a message box too, as in slk's Insert mode: the
+  Ctrl+S as in slk (in a message box too, where slk's Insert mode takes
+  it only with `stay_in_insert_after_send` on and the box empty: the
   box keeps its text and gets the cursor back when the menu closes),
   opens slk's status menu above it, over the list;
   the opening (`presence-open`) has slk fetch the recent statuses again,
