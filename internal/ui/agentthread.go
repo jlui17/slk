@@ -499,15 +499,19 @@ func (a *App) flattenWith(userInfo UserInfoFunc, mrkdwn string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// agentThreadTitle labels the sidebar entry with the thread's home channel
-// and a snippet of the flattened root message.
+// agentThreadTitle labels the sidebar entry with the thread's home
+// conversation, # before a channel as slk's sidebar draws it, and a
+// snippet of the flattened root message.
 func (a *App) agentThreadTitle(channelID, flat string) string {
 	channel := a.channelNames[channelID]
 	if channel == "" {
 		channel = channelID
 	}
+	if item, ok := a.sidebarItem(channelID); !ok || (item.Type != "dm" && item.Type != "group_dm" && item.Type != "app") {
+		channel = "#" + channel
+	}
 	const maxSnippet = 48
-	return "#" + channel + " " + truncate.StringWithTail(flat, maxSnippet, "…")
+	return channel + " " + truncate.StringWithTail(flat, maxSnippet, "…")
 }
 
 // agentSidebarID derives the sidebar's internal agent id from a bot display

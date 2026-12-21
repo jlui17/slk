@@ -629,9 +629,12 @@ func (a *App) buildInbox(r inboxRead, mentions []activityview.PageRow, agent inb
 }
 
 // agentSnippet is the tracked thread's title without the conversation
-// it starts with (agentThreadTitle's "#channel ").
+// it starts with (agentThreadTitle's "#channel " or "name ").
 func agentSnippet(title, conv string) string {
-	return strings.TrimPrefix(title, "#"+conv+" ")
+	if snippet, ok := strings.CutPrefix(title, "#"+conv+" "); ok {
+		return snippet
+	}
+	return strings.TrimPrefix(title, conv+" ")
 }
 
 // workingFor says how long an agent has worked, in whole minutes.
