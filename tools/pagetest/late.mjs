@@ -263,7 +263,9 @@ const readers = {
   'clicked another message': () => page.click(`#${B.replace('.', '\\.')} .body`, { scroll: false }),
   'opened Jump': () => page.key('p', { ctrl: true }),
 };
-const where = () => js("(() => { const a = document.activeElement; return { box: a?.matches('#col-chan .dock textarea') || false, text: document.querySelector('#col-chan .dock textarea').value, sel: slk.selected()?.id || '', row: document.querySelector('.vin .at')?.dataset.key || '', col: slk.col.id, cursor: a?.tagName + '.' + (a?.className || ''), pinned: slk.pinnedList?.active() ? slk.rows.lists.find((l) => l.name === 'pinned').key() : '' }; })()");
+// where is where his keys and text are; the cursor by its element's
+// classes less waiting, which a press's button drops once it is answered.
+const where = () => js("(() => { const a = document.activeElement; return { box: a?.matches('#col-chan .dock textarea') || false, text: document.querySelector('#col-chan .dock textarea').value, sel: slk.selected()?.id || '', row: document.querySelector('.vin .at')?.dataset.key || '', col: slk.col.id, cursor: a?.tagName + '.' + (a?.className || '').replace(/\\s*\\bwaiting\\b/, ''), pinned: slk.pinnedList?.active() ? slk.rows.lists.find((l) => l.name === 'pinned').key() : '' }; })()");
 // noteOn is the note under message id, while the reader can see it: on
 // screen in its column, under nothing (the box, a layer), and above the
 // fade the box lays over the messages' foot (.dock::before, page.css).
