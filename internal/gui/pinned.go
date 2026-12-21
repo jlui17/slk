@@ -270,8 +270,8 @@ func renderPinned(v PinnedSidebar) string {
 }
 
 // pinnedRowHTML is one row: where it is and its word, its title, and,
-// for a row that needs the user, its third line; then its "…" button
-// and that menu's items, which pinned.js draws in its menu.
+// for a row that needs the user, its third line; then its own buttons,
+// its "…" button and that menu's items, which pinned.js draws in its menu.
 func pinnedRowHTML(r PinnedRow, open string) string {
 	var b strings.Builder
 	key := PinnedKey(r.Key)
@@ -299,6 +299,7 @@ func pinnedRowHTML(r PinnedRow, open string) string {
 		b.WriteString(esc(t.Text) + `</span>`)
 	}
 	if len(r.Menu) > 0 {
+		b.WriteString(pinnedRowActsHTML(r.Menu))
 		b.WriteString(`<button type="button" class="pn-more" tabindex="-1" aria-label="More for this thread" title="Snooze, settle, unpin">` + pinnedIcon("more", "") + `</button>`)
 		b.WriteString(`<span class="pn-rowmenu" hidden>`)
 		for _, it := range r.Menu {
@@ -308,6 +309,36 @@ func pinnedRowHTML(r PinnedRow, open string) string {
 		b.WriteString(`</span>`)
 	}
 	b.WriteString(`</div>`)
+	return b.String()
+}
+
+// pinnedRowActIcons is the menu's items a row also offers as buttons of
+// its own, with the menu's icons: Snooze… (or Wake), then Settle (or
+// Un-settle). Unpin stays in the menu only: it is the move that loses
+// something.
+var pinnedRowActIcons = map[string]string{
+	PinnedSnoozeMenu:     "wake",
+	ActionWakeThread:     "wake",
+	ActionSettleThread:   string(pinned.ShapeCheckCircle),
+	ActionUnsettleThread: string(pinned.ShapeCheckCircle),
+}
+
+// pinnedRowActsHTML is a row's own buttons, beside its "…" (as T3 Code's
+// sidebar shows them on a hovered row): one per menu item in
+// pinnedRowActIcons, in the menu's order, named with the item's words.
+// pinned.js adds its key to its name and sends what its menu item sends.
+func pinnedRowActsHTML(menu []PinnedMenuItem) string {
+	var b strings.Builder
+	b.WriteString(`<span class="pn-acts">`)
+	for _, it := range menu {
+		icon, ok := pinnedRowActIcons[it.Action]
+		if !ok {
+			continue
+		}
+		fmt.Fprintf(&b, `<button type="button" class="pn-act" tabindex="-1" data-act="%s" aria-label="%s">%s</button>`,
+			esc(it.Action), esc(strings.TrimSuffix(it.Label, "…")), pinnedIcon(icon, ""))
+	}
+	b.WriteString(`</span>`)
 	return b.String()
 }
 

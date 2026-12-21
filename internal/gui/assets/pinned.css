@@ -134,6 +134,23 @@
   .pn-row:hover .ttl, .pinned-keys .pn-row.at .ttl { padding-right: 26px; }
   .pn-more:hover { color: var(--ink-bold); }
 
+  /* A row's own buttons, Snooze (or Wake) and Settle (or Un-settle),
+     left of its "…" on the title's line and shown with it. Like the "…"
+     they stand in their place unseen all along, so a hover shows them
+     without moving a control (page.js, the still rule). On a row that
+     needs the user the word on the top line stays clear of them. */
+  .pn-acts { position: absolute; right: 32px; bottom: 6px; display: flex; gap: 2px; pointer-events: none; }
+  .pn-row[data-rank="needs"] .pn-acts { bottom: auto; top: 25px; }
+  .pn-act {
+    width: 24px; height: 20px; border-radius: 6px; border: 0; padding: 0;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    background: var(--pn-open); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line-strong); opacity: 0; pointer-events: none;
+  }
+  .pn-act .i { width: 14px; height: 14px; }
+  .pn-row:hover .pn-act, .pinned-keys .pn-row.at .pn-act, .pn-act[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+  .pn-row:has(.pn-acts):hover .ttl, .pinned-keys .pn-row.at:has(.pn-acts) .ttl { padding-right: 78px; }
+  .pn-act:hover { color: var(--ink-bold); }
+
   /* A move's ring: 2.4 s around the row it was about, or the folded
      shelf's header holding it. */
   .pn-ring { animation: pn-ring 2.4s ease-out forwards; }

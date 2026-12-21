@@ -8739,6 +8739,26 @@ thread. `[` and `]` are also actions in the thread view. `e` is free in
 slk's terminal; the other keys are under "Key collisions kept on the
 fork's side".
 
+A hovered row, and the keyboard's row, shows two buttons of its own
+left of its "…", as T3 Code's sidebar shows Snooze and Settle on a
+hovered thread: Snooze (Wake on a snoozed row), which opens the snooze
+menu at the button, and Settle (Un-settle on a settled row), one click.
+Go draws them from the row's menu items (`pinnedRowActsHTML`), and a
+click runs the path of the key the menu item names (`w`, `e`), so
+Undo, the notice and slk's refusals are the same; it opens no thread.
+Unpin stays in the menu and on `f`: it is the move that loses
+something. Each is named with its key ("Settle (e)") in its aria-label
+and title, and takes no Tab stop. They sit on the title's line, which
+gives them its room, so a needs row's word on the top line stays
+readable. Like the "…" they are in the page all along, unseen and not
+pressable until shown, so the still rule treats them as it treats the
+"…": a click at once after the hover acts, and one on a button slk
+moved under the pointer (a reorder, the row above leaving after a
+settle) is refused for the still time (`row-actions.mjs`). Rejected:
+the buttons in the top line's time slot, as T3 Code has them (on a row
+that needs the reader they would cover its word); buttons put in the
+page on hover (each would be a new control to the still rule).
+
 The menus (Snooze until, a row's "…") are `slk.layer`s of rank menu
 drawn in `body`, placed by `placePinnedMenu(el, anchor)` in
 `pinned.js`. `slk.placeLayer` does not fit them: it places a layer by

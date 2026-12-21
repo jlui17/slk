@@ -76,6 +76,7 @@ layers-given-back
 threadkey
 zoom
 wire
+row-actions
 #
 # These hold the only checks of their rule or look and run only in the
 # full run, because they do not fit the time: chord-hold, hints,

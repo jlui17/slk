@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -64,5 +65,27 @@ func TestRenderPinnedSettledComesInChunks(t *testing.T) {
 	}
 	if pinnedShelfHTML(PinnedShelf{Group: pinned.Working, Name: "Working"}, "") != "" {
 		t.Errorf("a shelf with no rows is drawn")
+	}
+}
+
+// A row's own buttons are its menu's Snooze… or Wake, then its Settle or
+// Un-settle, named with the item's words; Unpin stays in the menu.
+func TestPinnedRowActsAreTheMenusCommonMoves(t *testing.T) {
+	acts := regexp.MustCompile(`<button type="button" class="pn-act" tabindex="-1" data-act="([^"]+)" aria-label="([^"]+)">`)
+	for _, c := range []struct {
+		menu []PinnedMenuItem
+		want string
+	}{
+		{[]PinnedMenuItem{{PinnedSnoozeMenu, "Snooze…"}, {ActionSettleThread, "Settle"}, {ActionUnpinThread, "Unpin"}}, "snooze=Snooze settle-thread=Settle"},
+		{[]PinnedMenuItem{{ActionWakeThread, "Wake"}, {ActionUnsettleThread, "Un-settle"}, {ActionUnpinThread, "Unpin"}}, "wake-thread=Wake unsettle-thread=Un-settle"},
+	} {
+		row := pinnedRowHTML(PinnedRow{Key: pinned.Key{Channel: "C1", Thread: "1.1"}, Glyph: "hash", Rank: "quiet", Menu: c.menu}, "")
+		var got []string
+		for _, m := range acts.FindAllStringSubmatch(row, -1) {
+			got = append(got, m[1]+"="+m[2])
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("menu %v: the row's buttons are %q; want %q", c.menu, got, c.want)
+		}
 	}
 }

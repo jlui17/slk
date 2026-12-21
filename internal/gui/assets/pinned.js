@@ -101,6 +101,7 @@
     slk.keyed(slot, [next], partKey, holdsRows);
     root = slot.firstElementChild;
     applyOwn();
+    nameActs();
     const list = slot.querySelector('.pn-list');
     if (list) slk.ownScroll(list, (l) => { l.scrollTop = listTop; });
     markScrolled(list);
@@ -426,7 +427,7 @@
   // sessions list the sessions line.
   const sessLine = () => [...slot.querySelectorAll('.pn-sessline')].find(visible) || null;
   const menuRow = (m) => (m === menus.sessions ? sessLine() : rowByKey(m.key));
-  const anchorOf = (m, row) => (m.anchor instanceof Element ? m.anchor : m.anchor === 'more' ? row.querySelector('.pn-more') : row);
+  const anchorOf = (m, row) => (m.anchor instanceof Element ? m.anchor : m.anchor === 'more' ? row.querySelector('.pn-more') : m.anchor === 'act' ? snoozeAct(row) : row);
 
   function openMenu(name, row, anchor) {
     closeMenus();
@@ -443,7 +444,7 @@
     const m = menus[name];
     if (m.el.hidden) return;
     m.el.hidden = true;
-    menuRow(m)?.querySelector('.pn-more')?.removeAttribute('aria-expanded');
+    for (const b of menuRow(m)?.querySelectorAll('.pn-more, .pn-act') || []) b.removeAttribute('aria-expanded');
     if (name === 'sessions') sessLine()?.removeAttribute('aria-expanded');
     m.key = '';
     slk.keyline();
@@ -463,6 +464,7 @@
       const src = root.querySelector(':scope > .pn-snooze');
       const fn = src?.querySelector('.fn')?.cloneNode(true);
       m.el.replaceChildren(...[...(src?.children || [])].filter((c) => !c.matches('.fn')).map((c) => c.cloneNode(true)), make('div', 'rule'), ...(fn ? [fn] : []));
+      if (m.anchor === 'act') snoozeAct(row)?.setAttribute('aria-expanded', 'true');
     } else if (name === 'sessions') {
       const src = row.parentElement.querySelector(':scope > .pn-sesslist');
       if (!src?.querySelector('.pn-sr')) return closeMenu(name);
@@ -566,6 +568,30 @@
     slk.keyline();
   }, true);
 
+  // ---------- A row's own buttons ----------
+
+  // A hovered row, and the keyboard's row, shows Snooze (Wake on a
+  // snoozed row) and Settle (Un-settle on a settled one) beside its "…"
+  // (pinned.go, pinnedRowActsHTML). A click on one does what its key
+  // does, by the key's own path: Settle is e, Snooze is w, which opens
+  // the snooze menu under the button, or wakes. It opens no thread.
+  const snoozeAct = (row) => row.querySelector('.pn-act[data-act="snooze"]');
+  function pressAct(b) {
+    const row = b.closest('.pn-row');
+    if (b.getAttribute('aria-expanded') === 'true') closeMenu('snooze');
+    else if (b.dataset.act === 'snooze' || b.dataset.act === 'wake-thread') snoozeKey(row, 'act');
+    else settleKey(row);
+  }
+  // nameActs names each button slk drew since with its key, as the row
+  // menu's items show theirs: "Settle (e)".
+  function nameActs() {
+    for (const b of slot.querySelectorAll('.pn-act:not([title])')) {
+      const name = `${b.getAttribute('aria-label')} (${itemKeys[b.dataset.act]})`;
+      b.title = name;
+      b.setAttribute('aria-label', name);
+    }
+  }
+
   // ---------- Presses ----------
 
   // A press keeps the cursor where it is (a box keeps it).
@@ -574,6 +600,8 @@
   slot.addEventListener('click', (e) => {
     const n = e.target.closest('.pn-undo')?.closest('.pn-notice');
     if (n) return undo(n);
+    const own = e.target.closest('.pn-act');
+    if (own) return pressAct(own);
     const more = e.target.closest('.pn-more');
     if (more) {
       const row = more.closest('.pn-row');
