@@ -4424,8 +4424,8 @@ The frame (`index.html`, `page.css`, `page.js`):
       restarting, a terminal move before a reload, a first paint of an
       empty store, one conversation id under two workspaces, a stale
       request refused). `chosen-commits.mjs` checks commits pushed
-      together, which the page fetches together; `chosen-movers.mjs`
-      walks every non-mover type; `chosen.mjs` checks the wait, the
+      together, which the page fetches together, and walks every
+      non-mover type; `chosen.mjs` checks the wait, the
       hold's ending (an Esc sooner than 400 ms after the banner painted
       does nothing), the race of a key with an apply, and the plain
       flows that must not hold: typing while messages arrive, his own

@@ -32,7 +32,6 @@ still-unseen
 chosen
 still-wheel-keep
 questions-late
-chosen-movers
 press-key-held
 layers-press-pointers
 hold-answer-layer
