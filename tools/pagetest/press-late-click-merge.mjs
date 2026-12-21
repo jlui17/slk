@@ -7,6 +7,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = process.argv[2];
+// tools/page-test.sh runs every file here with no argument: there are
+// no shards then, and press-late-click.mjs ran every layer itself.
+if (!dir) {
+  console.log('INFO no shards named (DIR): nothing to merge');
+  console.log('0 passed, 0 failed');
+  process.exit(0);
+}
 const here = path.dirname(fileURLToPath(import.meta.url));
 const setup = fs.readFileSync(path.join(here, 'layers', 'setup.mjs'), 'utf8');
 const all = ['no layer', ...[...setup.matchAll(/^ {2}\{ name: '([a-z-]+)'/gm)].map((m) => m[1])];
