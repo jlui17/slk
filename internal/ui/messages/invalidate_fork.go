@@ -1,11 +1,15 @@
 package messages
 
 import (
+	goimage "image"
 	"maps"
 	"reflect"
 	"slices"
 	"strings"
 
+	"github.com/gammons/slk/internal/bubbles/entrylist"
+	emojiutil "github.com/gammons/slk/internal/emoji"
+	imgpkg "github.com/gammons/slk/internal/image"
 	"github.com/gammons/slk/internal/ui/messages/blockkit"
 )
 
@@ -190,4 +194,41 @@ func (m *Model) markChangedStale(msgs []MessageItem) {
 		}
 	}
 	m.markRelayout()
+}
+
+// coldEmojiProbe wraps the emoji fetcher for one entry's render and
+// records whether any emoji took emoji.Place's cold path (nothing
+// prerendered yet: a blank reservation is drawn and a fetch started).
+type coldEmojiProbe struct {
+	emojiutil.PlaceFetcher
+	cold bool
+}
+
+func (p *coldEmojiProbe) Prerendered(key string, cellTarget goimage.Point, proto imgpkg.Protocol) (imgpkg.Render, bool) {
+	r, ok := p.PlaceFetcher.Prerendered(key, cellTarget, proto)
+	if !ok {
+		p.cold = true
+	}
+	return r, ok
+}
+
+// reusedEntry returns the entry buildCache rendered last time for
+// m.messages[i], re-indexed to i, when reuse is on and it is still
+// current: the message is not stale and its trailing spacer (after
+// every message but the last) is unchanged.
+func (m *Model) reusedEntry(i int, reuse bool, old []entrylist.Entry, oldCache []EntryPayload) (entrylist.Entry, EntryPayload, bool) {
+	if !reuse {
+		return entrylist.Entry{}, EntryPayload{}, false
+	}
+	ts := m.messages[i].TS
+	if _, stale := m.staleEntries[ts]; stale {
+		return entrylist.Entry{}, EntryPayload{}, false
+	}
+	idx, ok := m.list.IndexOf(ts)
+	if !ok || m.groupingChanged(i, old[idx], oldCache[idx]) { // fork: grouping_fork.go
+		return entrylist.Entry{}, EntryPayload{}, false
+	}
+	e := old[idx]
+	e.Ref = i
+	return e, oldCache[idx], true
 }
