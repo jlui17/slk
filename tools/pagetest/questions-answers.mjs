@@ -1,7 +1,8 @@
 // The page's questions (slk.ask, ask.js) with their target in view and
 // selected: each answer, by a click, by Enter or Space on its button and
 // by its letter, sends its action once and ends the question; Esc and
-// the dismiss button send nothing. The key line names exactly what the
+// the dismiss button send nothing, and Space on the dismiss button, its
+// keyup 64 ms after its keydown, toasts and holds nothing. The key line names exactly what the
 // keys do, with the focus on each button; Tab stays inside the question,
 // and an act of his that lets go of the cursor leaves it back on the
 // button it was on (page.js, cursorToTop). Each question is shot at 1440 and 760. The questions
@@ -37,6 +38,15 @@ for (const kind of kinds) {
       if (way === 'click') {
         const [x, y] = await h.js(`(() => { const r = kept[${a.i}].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
         await h.page.mouse(x, y, true);
+      } else if (way === 'Space' && a.dismiss) {
+        // Its keyup 64 ms after its keydown, as a hand presses it: the
+        // answer acted at the keydown, so the keyup has no click left and
+        // refuses nothing (page.js, spaceActed).
+        await h.page.asReader(`kept[${a.i}].focus()`);
+        await h.js("(() => { window.__toasts = []; if (!window.__toastSpy) { window.__toastSpy = 1; const t = slk.toast; slk.toast = (x, k) => (window.__toasts.push(String(x)), t.call(slk, x, k)); } return 0; })()");
+        await h.page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ', unmodifiedText: ' ' });
+        await sleep(64);
+        await h.page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
       } else if (way === 'Enter' || way === 'Space') {
         await h.page.asReader(`kept[${a.i}].focus()`);
         await h.page.key(way === 'Enter' ? 'Enter' : ' ');
@@ -48,7 +58,9 @@ for (const kind of kinds) {
       const posted = h.since(n).filter((p) => isAnswer(p, sends));
       const gone = await h.gone(kind);
       const ok = a.dismiss ? !posted.length : posted.length === 1 && posted[0].type === a.sends;
-      check(`${kind}: ${way} on ${a.label} ${a.dismiss ? 'sends nothing' : `sends ${a.sends} once`} and ends the question`, ok && gone, { posted, gone });
+      const lateUp = way === 'Space' && a.dismiss ? { toasts: await h.js('window.__toasts'), held: await h.js('slk.holding()') } : null;
+      const quiet = !lateUp || (!lateUp.toasts.length && !lateUp.held);
+      check(`${kind}: ${way} on ${a.label} ${a.dismiss ? 'sends nothing' : `sends ${a.sends} once`} and ends the question${lateUp ? ', its keyup 64 ms later toasting and holding nothing' : ''}`, ok && gone && quiet, { posted, gone, ...lateUp });
     }
   }
 

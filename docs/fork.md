@@ -5027,7 +5027,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     the keyup). Before, only an act that sent was spared: Space on a
     question's dismissing answer closed it and, in 25 of 35 (every
     question), toasted "The page moved. Press again." at its keyup
-    (`questions-space-dismiss.mjs`). A refused Space whose control slk
+    (`questions-answers.mjs`, Space on each dismissing answer). A refused Space whose control slk
     drew again, the cursor given back to a control of the same
     identity, his place unmoved, ends in the toast alone: the place the
     page gives the cursor back to is his choice (W8). Before,
