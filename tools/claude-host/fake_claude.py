@@ -10,6 +10,9 @@
 #   "work slowly"  a turn of about 6 s that an interrupt ends
 #   "crash now"    two stderr lines, then exit 3
 #   "say garbage"  a line that is not JSON and an object of an unknown type
+#   "write markdown" a reply with every Markdown construct, one of hostile
+#                  marks (raw HTML, script links) that must stay text, and one
+#                  with a long code block and a wide table
 #   "ignore stop"  ignores SIGTERM and the end of its input (only SIGKILL ends it)
 #   anything else  a Read and a Bash call that pass, then a short answer
 #
@@ -165,6 +168,76 @@ def slow_turn(started):
     finish(started, result="finished")
 
 
+MARKDOWN = """# Release notes
+
+The build **passes** now, with *one* change, ~~no~~ regressions and `make check` run.
+A second line of the same paragraph.
+
+## What changed
+
+- Read the [design doc](https://example.com/design)
+- [x] Fixed the cache
+- [ ] Write the docs
+  1. First the summary
+  2. Then the table
+
+> A quote from the thread,
+> on two lines.
+
+| File | Lines | State |
+|:--|--:|:-:|
+| cache.go | 120 | done |
+| page.js | 8 | open |
+
+```go
+// Hit says whether key is cached.
+func (c *Cache) Hit(key string) bool {
+	return c.m[key] != nil && len(key) > 3
+}
+```
+
+```diff
+@@ -1,2 +1,2 @@
+-old line
++new line
+ context
+```
+
+### Smaller steps
+
+#### Four
+
+---
+
+![The chart](https://example.com/chart.png) and <https://example.com/run/42>.
+"""
+
+HOSTILE = """Hostile marks stay text: <script>alert(1)</script> <img src=x onerror=alert(1)>
+<iframe src="https://example.com"></iframe> <style>body{display:none}</style>
+
+[js](javascript:alert(1)) [JS](JaVaScRiPt:alert(1)) [data](data:text/html,x) [file](file:///etc/hosts) [rel](/admin)
+<a href="javascript:alert(1)" onclick="alert(1)">raw link</a> <javascript:alert(1)>
+
+```go" onload="alert(1)
+fmt.Println("<b>not bold</b>")
+```
+"""
+
+
+WIDE = "A long code block and a wide table scroll sideways inside themselves:\n\n```python\n" + "".join(
+    "def step_%d(rows):\n    return [r for r in rows if r.weight > %d and r.name.startswith('batch-%d') and r.region in ('north', 'south', 'east', 'west')]\n\n" % (i, i, i)
+    for i in range(12)) + "```\n\n| Run | Started | Region | Rows read | Rows written | Duration | Cache | Owner | Notes |\n|---|---|---|--:|--:|--:|:-:|---|---|\n" + "".join(
+    "| run-%d | morning | north-east | %d | %d | %d s | hit | build bot | the nightly batch over every shelf |\n" % (i, 1000 * i, 900 * i, 30 + i)
+    for i in range(1, 6))
+
+
+def markdown_turn(started):
+    text(MARKDOWN)
+    text(HOSTILE)
+    text(WIDE)
+    finish(started, result="markdown")
+
+
 def plain_turn(started, prompt):
     text("Reading the thread first.")
     tid = tool("Read", {"file_path": "/tmp/fake-notes.md"})
@@ -258,6 +331,8 @@ def main():
             permission_turn(started, False)
         elif "work slowly" in p:
             slow_turn(started)
+        elif "write markdown" in p:
+            markdown_turn(started)
         else:
             plain_turn(started, p)
 

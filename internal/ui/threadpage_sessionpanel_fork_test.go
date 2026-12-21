@@ -157,6 +157,11 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		"replaced":  build(replayed(t, "replaced", open, 9)),
 		"crashed":   build(replayed(t, "crash", open, -1)),
 		"stopped":   build(replayed(t, "plain", open, -1)),
+		// The fake's Markdown reply alone, as it works; then its replies of
+		// hostile marks and of a long code block and a wide table too, with
+		// the turn ended.
+		"markdown-start": build(replayed(t, "markdown", open, 4)),
+		"markdown":       build(replayed(t, "markdown", open, 7)),
 	}
 }
 

@@ -31,8 +31,11 @@ export const scrollers = [
   // react.js appends the picker to its message's stream, or to the body
   // for a picker opened elsewhere (openFor).
   { css: 'react.css', rule: '#emoji-picker .found', none: MENU, above: ['.found', '#emoji-picker', '.stream', '.col', '.frame', 'body'] },
-  // The Claude Code panel's transcript (session.js): slk's words, and no
-  // control but a link-free code block.
-  { css: 'session.css', rule: '[data-look="t3"] #session .sp-scroll', none: 'the Claude Code panel\'s transcript: text, it holds no control' },
+  // The Claude Code panel's transcript (session.js): slk's words, and the
+  // links of the assistant's Markdown.
+  { css: 'session.css', rule: '[data-look="t3"] #session .sp-scroll', none: 'NOT COVERED by a cell: the Claude Code panel\'s transcript holds the links of its Markdown (session-markdown.css), which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet' },
+  // Its Markdown's code blocks and tables scroll sideways inside it.
+  { css: 'session-markdown.css', rule: '[data-look="t3"] #session .sp-text .md-code pre', none: 'a code block in the Claude Code panel: text, it holds no control' },
+  { css: 'session-markdown.css', rule: '[data-look="t3"] #session .sp-text .md-table', none: 'NOT COVERED by a cell: a table in the Claude Code panel scrolls sideways and may hold links, which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet' },
   { css: 'shortcuts.css', rule: '.sc-list', cells: ['shortcuts'] },
 ];

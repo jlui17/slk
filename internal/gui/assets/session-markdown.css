@@ -1,0 +1,68 @@
+/* The session panel's Markdown (internal/markdownhtml): the assistant's
+   text as slk renders it in Go. Small steps in the panel's own type, so
+   the text never shouts; every colour is one of the page's variables, so
+   Light, Dark and a theme file each colour it. A diff's lines differ by
+   their sign and by a blue or amber ground, never by red and green. */
+[data-look="t3"] #session .sp-text > * + * { margin-top: 8px; }
+[data-look="t3"] #session .sp-text :is(h1, h2, h3, h4, h5, h6) { margin: 14px 0 4px; font-family: var(--label-face); font-weight: var(--bold); color: var(--ink-bold); }
+[data-look="t3"] #session .sp-text > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+[data-look="t3"] #session .sp-text h1 { font-size: 16px; line-height: 24px; }
+[data-look="t3"] #session .sp-text h2 { font-size: 15px; line-height: 23px; }
+[data-look="t3"] #session .sp-text h3 { font-size: 14.5px; line-height: 22px; }
+[data-look="t3"] #session .sp-text :is(h4, h5, h6) { font-size: 14px; line-height: 22px; }
+[data-look="t3"] #session .sp-text strong { font-weight: var(--bold); color: var(--ink-bold); }
+[data-look="t3"] #session .sp-text del { color: var(--ink-muted); }
+[data-look="t3"] #session .sp-text a { color: var(--blue); text-decoration: none; }
+[data-look="t3"] #session .sp-text a:hover { text-decoration: underline dotted; text-underline-offset: 3px; }
+
+[data-look="t3"] #session .sp-text :is(ul, ol) { margin-block: 4px; padding-left: 20px; }
+[data-look="t3"] #session .sp-text li + li, [data-look="t3"] #session .sp-text li > :is(ul, ol) { margin-top: 2px; }
+[data-look="t3"] #session .sp-text li > p + * { margin-top: 4px; }
+[data-look="t3"] #session .sp-text ol ol { list-style-type: lower-alpha; }
+[data-look="t3"] #session .sp-text ol ol ol { list-style-type: lower-roman; }
+[data-look="t3"] #session .sp-text li.md-task { list-style: none; }
+[data-look="t3"] #session .sp-text .md-box {
+  display: inline-block; box-sizing: border-box; width: 13px; height: 13px; margin: 0 6px 0 -19px; vertical-align: -2px;
+  border: 1.5px solid var(--ink-muted); border-radius: 3px;
+}
+/* Done is a check in a filled box: a shape, beside its label. */
+[data-look="t3"] #session .sp-text .md-box.md-done { position: relative; border-color: var(--blue); background: var(--blue); }
+[data-look="t3"] #session .sp-text .md-box.md-done::after {
+  content: ""; position: absolute; left: 3px; top: 0; width: 3px; height: 7px;
+  border: solid var(--on-primary); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+
+[data-look="t3"] #session .sp-text blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid var(--line-strong); color: var(--ink-quote); }
+[data-look="t3"] #session .sp-text hr { height: 1px; margin: 12px 0; border: 0; background: var(--line); }
+
+/* A code block: a quiet language label over code that scrolls sideways
+   inside it, so the panel never grows wide. */
+[data-look="t3"] #session .sp-text .md-code { margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--well); overflow: hidden; }
+[data-look="t3"] #session .sp-text .md-lang { display: block; padding: 5px 10px 0; font: 400 11px/16px var(--code-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-text .md-code pre { margin: 0; padding: 6px 10px 8px; border-radius: 0; background: none; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+[data-look="t3"] #session .sp-text .md-code code { overflow-wrap: normal; }
+[data-look="t3"] #session .sp-text .hl-c { color: var(--ink-muted); font-style: italic; }
+[data-look="t3"] #session .sp-text .hl-k { color: var(--blue); }
+[data-look="t3"] #session .sp-text :is(.hl-s, .hl-n) { color: var(--amber); }
+[data-look="t3"] #session .sp-text .hl-f { color: var(--ink-bold); font-weight: 600; }
+[data-look="t3"] #session .sp-text .hl-o { color: var(--ink-muted); }
+[data-look="t3"] #session .sp-text :is(.d-add, .d-del, .d-hunk, .d-meta, .d-ctx) { display: block; min-height: 18px; margin: 0 -10px; padding: 0 10px; width: max-content; min-width: 100%; box-sizing: border-box; }
+[data-look="t3"] #session .sp-text .d-add { background: var(--blue-wash); }
+[data-look="t3"] #session .sp-text .d-del { background: var(--amber-wash); }
+[data-look="t3"] #session .sp-text .d-hunk { color: var(--ink-muted); }
+[data-look="t3"] #session .sp-text .d-meta { color: var(--ink-bold); font-weight: 600; }
+
+/* A table scrolls sideways inside itself. */
+[data-look="t3"] #session .sp-text .md-table { margin: 8px 0; overflow-x: auto; }
+[data-look="t3"] #session .sp-text table { border-collapse: collapse; font: 400 13px/19px var(--body-face); }
+[data-look="t3"] #session .sp-text :is(th, td) { max-width: 24rem; padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
+[data-look="t3"] #session .sp-text :is(th, td):first-child { padding-left: 0; }
+[data-look="t3"] #session .sp-text :is(th, td):last-child { padding-right: 0; }
+[data-look="t3"] #session .sp-text th { font-weight: 600; color: var(--ink-bold); border-bottom-color: var(--line-strong); }
+[data-look="t3"] #session .sp-text :is(th, td).md-r { text-align: right; }
+[data-look="t3"] #session .sp-text :is(th, td).md-c { text-align: center; }
+
+/* An image is never loaded: its alt text and its address. */
+[data-look="t3"] #session .sp-text .md-img { color: var(--ink-muted); }
+[data-look="t3"] #session .sp-text .md-imgw { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; font: 600 11px/16px var(--label-face); }
+[data-look="t3"] #session .sp-text .md-cut { font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }

@@ -48,7 +48,7 @@ func TestRenderSessionPanel_Transcript(t *testing.T) {
 		`data-state="session-working"`, `data-running="true"`, `data-placeholder="Tell it what to do on this computer"`,
 		`<p class="sp-earlier">3 earlier lines not shown.</p>`,
 		`<div class="sp-you"><p>/follow-slack-thread https://example.slack.com/archives/C1/p1000100</p></div>`,
-		`<p>Reading the thread.</p><p>Run <code>make build</code> then:</p><pre><code>go test ./...</code></pre>`,
+		`<p>Reading the thread.</p><p>Run <code>make build</code> then:</p><div class="md-code"><span class="md-lang">sh</span><pre><code>go <span class="hl-k">test</span> ./...</code></pre></div>`,
 		`<b>Bash</b> <code>git status --short</code></p>`,
 		`<b>Read</b> <code>/src/kiosk/notes.md</code><span class="sp-failed">`, `failed</span>`,
 		`<p class="sp-answer">Denied: not now · <b>Bash</b> <code>git push</code></p>`,

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gammons/slk/internal/markdownhtml"
 	"github.com/gammons/slk/internal/pinned"
 )
 
@@ -162,9 +163,9 @@ func sessionWordHTML(w pinned.Word) string {
 func sessionItemHTML(it SessionItem) string {
 	switch it.Kind {
 	case SessionItemYou:
-		return `<div class="sp-you">` + sessionTextHTML(it.Text) + `</div>`
+		return `<div class="sp-you"><p>` + strings.ReplaceAll(esc(it.Text), "\n", "<br>") + `</p></div>`
 	case SessionItemText:
-		return `<div class="sp-text">` + sessionTextHTML(it.Text) + `</div>`
+		return `<div class="sp-text">` + markdownhtml.Render(it.Text) + `</div>`
 	case SessionItemTool:
 		failed := ""
 		if it.Failed {
@@ -214,53 +215,6 @@ func sessionStoppedHTML(s SessionStopped) string {
 		b.WriteString(`<pre class="sp-stderr" aria-label="The last lines Claude Code wrote to stderr">` + esc(strings.Join(s.Stderr, "\n")) + `</pre>`)
 	}
 	b.WriteString(`<div class="sp-acts"><button type="button" class="sp-btn sp-main" data-action="` + ActionStartSession + `" data-key="session">Start a new session<kbd>s</kbd></button></div></div>`)
-	return b.String()
-}
-
-// sessionTextHTML is text claude or the reader wrote: paragraphs at its
-// blank lines, its fenced blocks as code, `code` inline, every other
-// mark as it is.
-func sessionTextHTML(s string) string {
-	var b strings.Builder
-	parts := strings.Split(s, "```")
-	for i, p := range parts {
-		if i%2 == 1 && i < len(parts)-1 {
-			// A fence's first line names its language: not shown.
-			if nl := strings.IndexByte(p, '\n'); nl >= 0 && !strings.ContainsAny(p[:nl], " \t") {
-				p = p[nl+1:]
-			}
-			b.WriteString(`<pre><code>` + esc(strings.TrimRight(p, "\n")) + `</code></pre>`)
-			continue
-		}
-		if i%2 == 1 {
-			p = "```" + p // an unclosed fence is text
-		}
-		for _, para := range strings.Split(p, "\n\n") {
-			para = strings.Trim(para, "\n")
-			if strings.TrimSpace(para) == "" {
-				continue
-			}
-			b.WriteString(`<p>` + sessionInlineHTML(para) + `</p>`)
-		}
-	}
-	return b.String()
-}
-
-// sessionInlineHTML is one paragraph: `code` in the code face, its line
-// breaks kept.
-func sessionInlineHTML(s string) string {
-	var b strings.Builder
-	parts := strings.Split(s, "`")
-	for i, p := range parts {
-		switch {
-		case i%2 == 1 && i < len(parts)-1:
-			b.WriteString(`<code>` + esc(p) + `</code>`)
-		case i%2 == 1:
-			b.WriteString("`" + strings.ReplaceAll(esc(p), "\n", "<br>"))
-		default:
-			b.WriteString(strings.ReplaceAll(esc(p), "\n", "<br>"))
-		}
-	}
 	return b.String()
 }
 

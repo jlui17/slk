@@ -3,7 +3,8 @@
 # claude. The Go tests read them, so the transcript is checked against
 # the lines the host really writes. Run after a change to the host or the
 # fake:
-#   python3 -I tools/claude-host/record_fixtures.py internal/claudesession/testdata
+#   python3 -I tools/claude-host/record_fixtures.py internal/claudesession/testdata [scenario ...]
+# With scenarios named, only those are written.
 import json
 import os
 import secrets
@@ -114,8 +115,16 @@ def garbage(r, folder):
     r.until(exited)
 
 
+def markdown(r, folder):
+    r.request("start", argv=["claude"], folder=folder, first_message="write markdown")
+    r.until(result)
+    r.request("stop")
+    r.until(exited)
+
+
 def main():
     out = sys.argv[1]
+    only = set(sys.argv[2:])
     tmp = tempfile.mkdtemp(prefix="cf-")
     folder = os.path.join(tmp, "work")
     os.mkdir(folder)
@@ -130,7 +139,10 @@ def main():
                 break
             time.sleep(0.05)
         for name, play in (("plain", plain), ("allow", allow), ("replaced", replaced),
-                           ("interrupted", interrupted), ("crash", crash), ("garbage", garbage)):
+                           ("interrupted", interrupted), ("crash", crash), ("garbage", garbage),
+                           ("markdown", markdown)):
+            if only and name not in only:
+                continue
             _, events = scenario(name, folder, sock, token, play)
             text = "".join(json.dumps(e, sort_keys=True) + "\n" for e in events)
             with open(os.path.join(out, name + ".jsonl"), "w") as f:
