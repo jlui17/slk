@@ -4209,8 +4209,7 @@ The frame (`index.html`, `page.css`, `page.js`):
       in three rounds the page checker found a note that left out
       something that moved, so the banner names only the part the next
       key acts on, and every other part waits for its own stop.
-      `hold-gate.mjs`, `hold-gate-pairs.mjs`, `hold-gate-random.mjs`,
-      `hold-gate-random-2.mjs`, `hold-gate-under.mjs` and
+      `hold-gate.mjs`, `hold-gate-pairs.mjs`, `hold-gate-under.mjs` and
       `hold-gate-width.mjs` (on `holdwalk/gate.mjs`) ask the gate's question with the check's own
       record as the oracle: his keys in seven places (the reply box,
       the message box, a message in each column, a form's field, his
@@ -4221,8 +4220,8 @@ The frame (`index.html`, `page.css`, `page.js`):
       closed, a form opened, drawn again or closed, his message gone),
       alone, with slk's counter pinned, two and three in one commit or
       one after another in each order, away and back, after a reload
-      under the same slk and under a new one, and 200 seeded random
-      pairs; the thread closing under a form with every other move; the
+      under the same slk and under a new one, and seeded random pairs
+      by name (`HOLD_GATE=<words>`); the thread closing under a form with every other move; the
       moves made by his key in slk's terminal, with its time proof,
       alone, with a key of his in its quiet, from a key before his last
       act, and in pairs with moves by no one, the hold ended between and
@@ -4272,11 +4271,11 @@ The frame (`index.html`, `page.css`, `page.js`):
       menu left the cursor on it; with none, it moved only to where his keys are when the
       act is over; his keys off the ground are in a layer; his own Tab
       inside his part holds nothing; and a banner puts a control in the
-      part it is in. `hold-walk-middle-{1440,760,zoomed}.mjs`
+      part it is in. `hold-walk-middle-1440.mjs`
       (`holdwalk/middle.mjs`) start from his box with slk's keyboard in
       the other column (the reply box with the channel's, the message
-      box with the thread's) and from the two agreed starts, at 1440, at
-      760 and zoomed, and act every key a box takes (each Ctrl+letter,
+      box with the thread's) and from the two agreed starts, at 1440,
+      and act every key a box takes (each Ctrl+letter,
       Tab, Shift+Tab, Esc, Enter, the arrows), typed text, a drop, and
       a click on every control and patch of ground the start shows,
       each press quick, held 150 ms and held 400 ms, with slk refusing

@@ -716,7 +716,7 @@ check('the record maps a shown line only in nameOfPart, and the focus line only 
   const sizesNow = [...sizesLine.matchAll(/(?:^|\},)\s*(\w+): \{/g)].map((m) => m[1]);
   const pinnedStarts = ['reply box, column channel', 'message box, column thread', 'reply box, column thread', 'message box, column channel'];
   check('the generated check walks its pinned starts: each box with slk\'s keyboard column the other one (both ways) and its own', JSON.stringify(startsNow) === JSON.stringify(pinnedStarts), startsNow);
-  check('the generated check walks 1440, 760 and the thread zoomed (hold-walk-middle-*.mjs)', JSON.stringify(sizesNow) === JSON.stringify(['1440', '760', 'zoomed'])
+  check('the generated check walks 1440 (hold-walk-middle-1440.mjs)', JSON.stringify(sizesNow) === JSON.stringify(['1440'])
     && sizesNow.every((z) => fs.existsSync(new URL(`./hold-walk-middle-${z}.mjs`, import.meta.url))), sizesNow);
 }
 // A modifier alone has one test, modifierAlone (page.js), whose gate

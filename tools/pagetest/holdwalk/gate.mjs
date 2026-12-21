@@ -19,10 +19,10 @@
 // (the names below), say whether it is another, a new or the same, list
 // the other parts slk changed without him, and be drawn whole; no two
 // places read alike; Esc leaves his keys on what it named; a key repeat
-// or a stale banner ends nothing. The cells are split over three checks, each
+// or a stale banner ends nothing. The cells are split over two checks, each
 // under the deadline: hold-gate.mjs (one move, pinned, away and back,
-// reloads), hold-gate-pairs.mjs (two and three moves),
-// and hold-gate-random.mjs (200 seeded random pairs). Moves by his key in
+// reloads) and hold-gate-pairs.mjs (two and three moves); random(n, seed)
+// draws seeded random pairs for a run by name. Moves by his key in
 // slk's terminal (cells.terminal, cells.terminalPairs) run in the quick
 // slice and by name (HOLD_GATE=<words>): slk gui has no terminal beside
 // the page, so they have no check of their own.

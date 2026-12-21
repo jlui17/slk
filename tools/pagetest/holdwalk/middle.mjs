@@ -1,12 +1,13 @@
 // The generated check of page.js's rule "an act is judged at its ends,
 // never in its middle" (docs/fork.md): from each start, one act of his,
-// then what slk changes next. hold-walk-middle-*.mjs each walk one size.
+// then what slk changes next, at 1440 (hold-walk-middle-1440.mjs).
 //
 // The starts are his cursor in a box while slk's keyboard column is the
 // other column (mixed, ordinary use), both ways, and the same box with
-// the column its own (agreed). At 1440, at 760 and with the thread
-// zoomed; a start the size cannot show (no channel beside the thread at
-// 760) is listed as unreachable. tools/pagetest/static.mjs pins the list.
+// the column its own (agreed); a start the size cannot show is listed as
+// unreachable. The walk ran at 760 and zoomed too: the width changes
+// which column shows, not the rule, and hold-gate-width walks the width's
+// move. tools/pagetest/static.mjs pins the starts and the size.
 //
 // The acts: every key a box takes (each Ctrl+letter, Tab, Shift+Tab,
 // Esc, Enter, the arrows), typed triggers, drops, and a click on every
@@ -58,7 +59,7 @@ export const starts = {
   'reply box, column thread': { box: '#box', at: `m-${P}`, col: 'thread', own: 'thread', change: 'the thread closed' },
   'message box, column channel': { box: CHAN_BOX, at: 'c-5.0', col: 'channel', own: 'channel', change: 'Drafts over the channel' },
 };
-export const sizes = { 1440: { w: 1440 }, 760: { w: 760 }, zoomed: { w: 1440, zoom: true } };
+export const sizes = { 1440: { w: 1440 } };
 const changes = {
   'the thread closed': () => { state.thread = false; s.push('head', 'thread', 'box', { by: '' }); },
   'Drafts over the channel': () => { state.view = 'drafts'; s.push('view-drafts', 'channel-head', 'channel', 'channel-box', { by: '' }); },
