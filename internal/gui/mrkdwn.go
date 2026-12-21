@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/gammons/slk/internal/linkscheme"
+	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/usergroups"
 )
 
@@ -195,6 +196,8 @@ func (r *renderer) token(inner string) string {
 		return channelMention(target[1:], "#"+name, known)
 	case strings.HasPrefix(target, "!subteam^"):
 		return mention(usergroups.Display(r.t.UserGroups, target[len("!subteam^"):], label))
+	case strings.HasPrefix(target, "!date^"):
+		return esc(slackUnescape.Replace(messages.DateTokenIn("<"+inner+">", r.t.Now.Location())))
 	case target == "!here" || target == "!channel" || target == "!everyone":
 		return mention("@" + target[1:])
 	case linkscheme.HasPrefix(target):

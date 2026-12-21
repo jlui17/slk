@@ -3,8 +3,29 @@ package messages
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 )
+
+// DateTokenIn is the text the terminal draws for one whole
+// <!date^...> form, with its times in loc, so slk's web page draws the
+// same. It parses as renderDateToken does.
+func DateTokenIn(match string, loc *time.Location) string {
+	body, ok := strings.CutPrefix(strings.TrimSuffix(match, ">"), "<!date^")
+	parts := strings.SplitN(body, "|", 3)
+	fallback := ""
+	if len(parts) > 1 {
+		fallback = parts[1]
+	}
+	comps := strings.SplitN(parts[0], "^", 3)
+	if !ok || len(comps) < 2 {
+		if fallback != "" {
+			return fallback
+		}
+		return match
+	}
+	return formatSlackDateTokenIn(comps[0], comps[1], fallback, match, loc)
+}
 
 // slackDateAgo renders Slack's {ago} token: the time between t and now
 // in its largest whole unit ("3 minutes ago", "4 hours ago", "2 days
