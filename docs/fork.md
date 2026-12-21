@@ -740,7 +740,9 @@ there and resolve them knowing what the fork wants:
   `applyCachedLastRead`, and the mode, workspace and unread pills draw
   their text in white or the theme's Background, whichever contrasts more
   with the pill (`textOn` in `styles/contrast_fork.go`, one hook line per
-  pill in `buildStyles`). Re-bless with `tools/go.sh test ./internal/ui
+  pill in `buildStyles`), and the presence dot and the new-messages line
+  draw in the colour rule's fallbacks (primary, warning; "Theme roles").
+  Re-bless with `tools/go.sh test ./internal/ui
   -run TestGolden -update` and check the diff against upstream's goldens
   is only those.
 - The reading layout (see "Reading layout") — one-line hooks in
@@ -776,7 +778,10 @@ there and resolve them knowing what the fork wants:
   `MessageText` in `TextBody`, `PresenceOnline` and `Username` read
   their roles, `applyRoles` hooked into `Apply`), `messages/render.go`
   (bold, italic, strike and code styles), `statusbar/model.go` and
-  `channelfinder/model.go` (online in `Online`), `view_sidebar.go`
+  `channelfinder/model.go` (online in `Online`; the status bar's
+  Disconnected in `Warning`), `presencemenu/model.go` (the current row in
+  `Primary`), `bootstrap.go` (a ready workspace's ✓ in `Online`, a failed
+  one's ✗ in `Warning`), each one line for the colour rule, `view_sidebar.go`
   (the focused sidebar draws `FocusedBorder` on its own background);
   `ThemeRoles` embedded
   in `core.Theme` and `styles.ThemeColors`; `MessageWidth` in
