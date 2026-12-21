@@ -210,6 +210,9 @@ identity_ttl_days = 7   # refetch a cached user/bot name and avatar this many
 # failed model call is asked once more; when that fails too, a todo post
 # reads working and anything else idle. Without a model, a todo post reads
 # working, and a post from your Claude Code reads like a message you typed.
+# The judge needs the model, not herdr: slk gui judges the T3Slack app's
+# pinned threads too, and a new message in a pinned thread is judged once
+# however many slk processes have it pinned.
 #
 # While Slack considers the thread unread, the row shows the unread reply
 # count and herdr's unseen "done" indicator, the same blue dot it shows for

@@ -29,8 +29,9 @@ const credentialTimeout = 5 * time.Second
 // credentialed (tablabel.ResolveCredential). Results
 // re-enter the program loop as ui messages; a failed label request is
 // logged and dropped, leaving the deterministic label standing, and a
-// failed judge request is logged and re-enters as a failed verdict.
-func wireAgentTabLabeler(app *ui.App, cfg config.Herdr, send func(tea.Msg)) {
+// failed judge request is logged and re-enters as a failed verdict. A
+// pinned thread's verdict is asked once among the slks on claims' cache.
+func wireAgentTabLabeler(app *ui.App, cfg config.Herdr, claims verdictClaims, send func(tea.Msg)) {
 	cred, ok := labelCredential(cfg)
 	if !ok {
 		return
@@ -56,19 +57,7 @@ func wireAgentTabLabeler(app *ui.App, cfg config.Herdr, send func(tea.Msg)) {
 		})
 	})
 	app.SetPinnedTitler(pinnedTitler(labeler, cfg.TabNameHints, send)) // pinnedtitles_wiring.go
-	app.SetAgentWorkingJudge(func(teamID, channelID, threadTS, key, message string, earlier []string, author tablabel.Author, usersClaudeCodePost string) {
-		request(func(ctx context.Context) (tea.Msg, error) {
-			start := time.Now()
-			verdict, err := judge.Judge(ctx, message, earlier, author, usersClaudeCodePost)
-			// key is the message ts, the author's side and a hash of the
-			// text; the text itself is never logged.
-			debuglog.Notify("tablabel: working judge key=%s author=%q text_len=%d earlier=%d users_claude_code_post_len=%d verdict=%s err=%v duration=%s",
-				key, author, len(message), len(earlier), len(usersClaudeCodePost), verdict, err, time.Since(start).Round(time.Millisecond))
-			// A failure re-enters the loop too: the message reads working
-			// while the request is in flight, and only the loop can end that.
-			return ui.AgentWorkingVerdictMsg{TeamID: teamID, ChannelID: channelID, ThreadTS: threadTS, Key: key, State: ui.AgentState(verdict), Failed: err != nil}, nil
-		})
-	})
+	app.SetAgentWorkingJudge(agentWorkingJudge(judge, claims, send))   // pinnedjudge_wiring.go
 }
 
 // labelCredential is the credential the label model's calls use, when

@@ -8,10 +8,11 @@ import (
 	"github.com/gammons/slk/internal/config"
 )
 
-// The pinned threads' titler needs the label model, not herdr: it is
-// there whenever herdr.tab_name_model and a key are, and not otherwise.
-// Nothing here calls the model: a titler is only built.
-func TestPinnedTitlerFor_TheLabelModelNotHerdr(t *testing.T) {
+// The pinned threads' titler and the agent status judge need the label
+// model, not herdr: they are there whenever herdr.tab_name_model and a
+// key are, and not otherwise. Nothing here calls the model: each is only
+// built.
+func TestPinnedAssistsFor_TheLabelModelNotHerdr(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("SLK_ANTHROPIC_TOKEN_ADDR", "")
 	send := func(tea.Msg) {}
@@ -25,16 +26,20 @@ func TestPinnedTitlerFor_TheLabelModelNotHerdr(t *testing.T) {
 		{"a key and no model", config.Herdr{AnthropicAPIKey: "test-key"}, false},
 		{"a model and a key", config.Herdr{TabNameModel: "claude-test-model", AnthropicAPIKey: "test-key"}, true},
 	} {
-		if got := pinnedTitlerFor(c.cfg, send) != nil; got != c.want {
+		title, judge := pinnedAssistsFor(c.cfg, nil, send)
+		if got := title != nil; got != c.want {
 			t.Errorf("%s: titler %v, want %v", c.name, got, c.want)
+		}
+		if got := judge != nil; got != c.want {
+			t.Errorf("%s: judge %v, want %v", c.name, got, c.want)
 		}
 	}
 }
 
 // slk gui has no herdr client (applyGUIConfig turns herdr off, so
-// wireHerdr makes none and run() takes wirePinnedTitler's branch) and
-// keeps the label model: its pinned threads get titles.
-func TestPinnedTitlerFor_InSlkGui(t *testing.T) {
+// wireHerdr makes none and run() takes wirePinnedAssists' branch) and
+// keeps the label model: its pinned threads get titles and verdicts.
+func TestPinnedAssistsFor_InSlkGui(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("SLK_ANTHROPIC_TOKEN_ADDR", "")
 	was := guiMode
@@ -45,7 +50,11 @@ func TestPinnedTitlerFor_InSlkGui(t *testing.T) {
 	if !cfg.Herdr.Disabled {
 		t.Fatal("slk gui keeps herdr on")
 	}
-	if pinnedTitlerFor(cfg.Herdr, func(tea.Msg) {}) == nil {
+	title, judge := pinnedAssistsFor(cfg.Herdr, nil, func(tea.Msg) {})
+	if title == nil {
 		t.Error("slk gui with the label model configured has no titler")
+	}
+	if judge == nil {
+		t.Error("slk gui with the label model configured has no agent status judge")
 	}
 }

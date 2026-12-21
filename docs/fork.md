@@ -1151,7 +1151,7 @@ What a terminal slk does and slk gui does not:
 | Marks a conversation read on entry; marks arrivals and fetched threads read while the terminal has focus | Never has focus. An entry marks only when a page asked for it (the update is a page request or its chain, `notePageStep`; one mark per entry, the App's fresh-cache mark and the fetch's in cmd/slk through `EntryMarkAllowed`). Arrivals and fetched threads stay staged until a page someone looks at shows them, the page's rule |
 | Onboards when no workspace is set up | Exits and says to run `slk --add-workspace` |
 | Reads and writes the pane's saved state | Neither (`[restore]` off in memory) |
-| herdr: agent status, tab label, resume command, focus watcher, `W` | None (`[herdr]` off in memory) |
+| herdr: agent status, tab label, resume command, focus watcher, `W` | None (`[herdr]` off in memory). The pinned threads' titles and the agent status judge's verdicts still run: they need `herdr.tab_name_model`, not herdr |
 | Desktop notifications, their leader lock, the status command | None (off in memory; the leader lock is taken on a first notification, which never comes) |
 | `slk --open`'s control socket | Not taken |
 | Terminal probes, kitty and sixel output, image drawing | None (stdin is `/dev/null`, `image_protocol` and `emoji_images` off in memory) |
@@ -8767,7 +8767,17 @@ a thread; `pinnedThread`; `pinnedOptions`; `pinnedOffline`;
   (`requestVerdictOnce`): a track takes a sibling's answer, or waits on
   its request, and the verdict lands on both. The verdict is written to
   the pin (`verdict_key`, `verdict_state`), so a restart asks nothing it
-  already asked. While a post waits for its verdict it reads "1 new"
+  already asked. Among the slks sharing the cache one asks
+  (`ClaimPinnedThreadVerdict`, `cmd/slk/pinnedjudge_wiring.go`): it
+  claims the message in `verdict_asked_key` / `verdict_asked_at`, and
+  every other slk reads the store each second until the verdict lands
+  there, the claim is let go (a failed request) or it is 40 s old (its
+  slk quit). A new message in a pinned thread so costs one call however
+  many slks have it pinned, where each slk asked before (13 with a dozen
+  panes and slk gui, `TestAskVerdictOnce_OneCallAcrossTheSlksOnACache`).
+  A thread that is not pinned, a herdr pane's own, asks as it did. The
+  judge runs with or without herdr: slk gui's pinned threads get
+  verdicts too. While a post waits for its verdict it reads "1 new"
   and keeps its group; when the verdict lands, an ask brings a parked
   thread back (`pinned.Returns`).
 - **What holds a row still.** The open thread keeps its slot
@@ -10126,9 +10136,10 @@ T3 Code titles its threads and as slk titles a herdr tab. Owns
   with no second call. It needs the label model, not herdr:
   `herdr.tab_name_model` set, and a key or the host's ant login. In a
   herdr pane `wireAgentTabLabeler` installs it beside the tab label;
-  with no herdr client (a headless slk) `wirePinnedTitler` installs it
-  alone (one hook in `cmd/slk/main.go`). Without the model slk asks
-  nothing and the menu has no Auto rename.
+  with no herdr client (slk gui, a headless slk) `wirePinnedAssists`
+  installs it with the agent status judge (one hook in
+  `cmd/slk/main.go`). Without the model slk asks nothing and the menu
+  has no Auto rename.
 - **Stored once, shared.** Four additive columns on
   `agent_thread_marks` with defaults (`auto_title`, `typed_title`,
   `title_asked_at`, `title_failures`), so an older binary's statements

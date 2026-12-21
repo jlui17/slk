@@ -1827,9 +1827,9 @@ func run(startupLink *slackurl.Permalink) error {
 		func() { p.Send(ui.HerdrConnectedMsg{}) },
 	)
 	if herdrClient != nil {
-		wireAgentTabLabeler(app, cfg.Herdr, p.Send)
+		wireAgentTabLabeler(app, cfg.Herdr, db, p.Send)
 	} else {
-		wirePinnedTitler(app, cfg.Herdr, p.Send) // fork: pinnedtitles_wiring.go
+		wirePinnedAssists(app, cfg.Herdr, db, p.Send) // fork: pinnedjudge_wiring.go
 	}
 	defer startPinnedVersionPoll(db, p.Send)() // fork: pinnedthreads_wiring.go
 

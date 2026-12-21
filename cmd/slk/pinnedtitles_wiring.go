@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gammons/slk/internal/config"
 	"github.com/gammons/slk/internal/debuglog"
 	"github.com/gammons/slk/internal/pinned"
 	"github.com/gammons/slk/internal/tablabel"
@@ -33,25 +32,6 @@ func (s pinnedThreadService) SaveAutoTitle(k pinned.Key, title string, asked boo
 
 func (s pinnedThreadService) SaveTypedTitle(k pinned.Key, typed string) error {
 	return s.db.SavePinnedThreadTypedTitle(k, typed)
-}
-
-// wirePinnedTitler installs the pinned threads' titler where slk runs
-// with no herdr client (wireAgentTabLabeler installs it in herdr, beside
-// the tab label it reuses): titles need the label model, not herdr.
-func wirePinnedTitler(app *ui.App, cfg config.Herdr, send func(tea.Msg)) {
-	if ask := pinnedTitlerFor(cfg, send); ask != nil {
-		app.SetPinnedTitler(ask)
-	}
-}
-
-// pinnedTitlerFor is the titler of the configured label model, or nil
-// when there is none (no herdr.tab_name_model, or no key and no login).
-func pinnedTitlerFor(cfg config.Herdr, send func(tea.Msg)) ui.PinnedTitleFunc {
-	cred, ok := labelCredential(cfg)
-	if !ok {
-		return nil
-	}
-	return pinnedTitler(tablabel.New(cfg.TabNameModel, cfg.ResolveTabNameEffort(), cred), cfg.TabNameHints, send)
 }
 
 // pinnedTitler asks labeler for a pinned thread's title as the tab label

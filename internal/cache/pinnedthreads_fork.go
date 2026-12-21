@@ -39,6 +39,9 @@ func (db *DB) migratePinnedThreads() error {
 	if err := db.migratePinnedThreadTitles(); err != nil { // pinnedthreadtitles_fork.go
 		return err
 	}
+	if err := db.migratePinnedThreadVerdicts(); err != nil { // pinnedverdicts_fork.go
+		return err
+	}
 	if _, err := db.conn.Exec(`
 		CREATE TABLE IF NOT EXISTS agent_thread_marks_version (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
