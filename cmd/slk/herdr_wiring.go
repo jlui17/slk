@@ -47,7 +47,9 @@ func agentUserInfo(db *cache.DB) func(userID string) (string, bool, bool) {
 // (the focus watcher's Send); the close func releases the pane's sidebar
 // entry and resume command, closes the thread page's pane, and must be
 // deferred by the caller. Both are nil when herdr is absent or disabled.
+// The page's Inbox reads db with or without herdr.
 func wireHerdr(app *ui.App, db *cache.DB, cfg config.Herdr, tokens []slackclient.Token) (*herdr.Client, func()) {
+	app.SetInboxStore(db)
 	hr := herdr.NewClientFromEnv()
 	if hr == nil || cfg.Disabled {
 		return nil, nil
@@ -60,7 +62,6 @@ func wireHerdr(app *ui.App, db *cache.DB, cfg config.Herdr, tokens []slackclient
 	}
 	app.SetAgentReporter(report, hr.ReportUnread, hr.NameTab, agentUserInfo(db))
 	app.SetAgentThreadMarks(db)
-	app.SetInboxStore(db)
 	app.SetAgentTabForceNamer(hr.ForceNameTab)
 	openCommand := cfg.ResolveOpenCommand()
 	if hr.CanOpenTab() {
