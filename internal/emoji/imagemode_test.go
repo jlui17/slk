@@ -14,6 +14,7 @@ func TestImageMode_DefaultsToInactive(t *testing.T) {
 
 func TestImageMode_SetActivates(t *testing.T) {
 	resetImageMode()
+	t.Cleanup(resetImageMode) // fork: it left image mode on for the next test
 	SetImageMode(true, 2)
 	if !ImageModeActive() {
 		t.Errorf("after SetImageMode(true, 2): ImageModeActive() = false, want true")
@@ -25,6 +26,7 @@ func TestImageMode_SetActivates(t *testing.T) {
 
 func TestImageMode_ClampsCells(t *testing.T) {
 	resetImageMode()
+	t.Cleanup(resetImageMode) // fork: it left image mode on for the next test
 	for _, c := range []int{0, -1, 3, 99} {
 		SetImageMode(true, c)
 		if ImageModeCells() != 2 {
