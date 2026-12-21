@@ -204,7 +204,9 @@ const cases = {
   // The pinned threads' sidebar (pinned.js), its keyboard put on its
   // first thread as h at the list's edge puts it, and its two menus,
   // opened on that thread: w, and its "…". The t3 look's only.
-  pinned: { t3: true, mark: '#pinned .pn-stop.at', open: () => enterPinned(), part: 'pinned', row: '.pn-row', attr: 'data-key' },
+  // Its keyboard is outside the place the keys hold on: once its row is
+  // gone the keys do not hold (docs/fork.md, "The sidebar on the page").
+  pinned: { t3: true, mark: '#pinned .pn-stop.at', open: () => enterPinned(), part: 'pinned', row: '.pn-row', attr: 'data-key', holds: false },
   'pinned snooze': {
     t3: true,
     mark: '.pn-menu[data-menu="snooze"] .pn-si.at',
@@ -385,8 +387,9 @@ for (const [name, c] of Object.entries(cases)) {
       await page.key(move);
       await sleep(100);
       const after = await kbOf(name, c.pageAttr || c.attr);
-      check(`${name}: once its row is gone, no row is the keyboard's, the keys hold and Enter does nothing, and after Esc the next move lands on a row`,
-        was.el && !now.el && now.key === null && held && !sent.length && !did && after.el, { was, now, held, marked, sent, did, after });
+      const holds = c.holds ?? true;
+      check(`${name}: once its row is gone, no row is the keyboard's, ${holds ? 'the keys hold and ' : ''}Enter does nothing, and ${holds ? 'after Esc ' : ''}the next move lands on a row`,
+        was.el && !now.el && now.key === null && held === holds && !sent.length && !did && after.el, { was, now, held, marked, sent, did, after });
     }
     await closeAll();
   }

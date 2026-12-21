@@ -9097,7 +9097,12 @@ Limits: the row menu opens from "…" only, not a key; the snoozed and
 settled moves from the open thread's own keys, and "the same key
 undoes", are P1.6's; a move refused because the thread is not pinned
 is refused twice over (`refusePinnedTarget`, then `pinnedMove`), so
-switching off the first leaves the moves refused by the second.
+switching off the first leaves the moves refused by the second. The
+sidebar's keyboard is the page's own state, outside the place the
+keys hold on (page.js `keyboardAt`): when slk takes away the row it is
+on, no row is the keyboard's and Enter, `w` and `s` act on nothing, as
+in every list, but the keys do not hold; his next `j` or `k` lands on
+a row he then sees (rows.mjs).
 
 ### Thread groups
 
