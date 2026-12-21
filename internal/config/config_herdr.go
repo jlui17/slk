@@ -13,7 +13,7 @@ type Herdr struct {
 	// even when slk itself runs in a container, so this must be the
 	// host-side launch command. Empty means "slk".
 	OpenCommand string `toml:"open_command"`
-	// BrowserCommand shows the thread page (the w keybinding) in a new
+	// BrowserCommand shows the thread page (the W keybinding) in a new
 	// herdr pane: its shell runs `<browser_command> '<page url>'`, a
 	// host shell as for OpenCommand. Empty means "terminal-browser open".
 	BrowserCommand string `toml:"browser_command"`
@@ -69,7 +69,7 @@ func (h Herdr) ResolveOpenCommand() string {
 	return "slk"
 }
 
-// ResolveBrowserCommand is the command the w keybinding opens the thread
+// ResolveBrowserCommand is the command the W keybinding opens the thread
 // page with: herdr.browser_command, or "terminal-browser open" when unset.
 func (h Herdr) ResolveBrowserCommand() string {
 	if h.BrowserCommand != "" {
