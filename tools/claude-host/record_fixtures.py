@@ -122,6 +122,15 @@ def markdown(r, folder):
     r.until(exited)
 
 
+def steps(r, folder):
+    r.request("start", argv=["claude"], folder=folder, first_message="work in steps")
+    e = r.until(ask)
+    r.request("answer", request_id=e["line"]["request_id"], allow=True)
+    r.until(result)
+    r.request("stop")
+    r.until(exited)
+
+
 def main():
     out = sys.argv[1]
     only = set(sys.argv[2:])
@@ -140,7 +149,7 @@ def main():
             time.sleep(0.05)
         for name, play in (("plain", plain), ("allow", allow), ("replaced", replaced),
                            ("interrupted", interrupted), ("crash", crash), ("garbage", garbage),
-                           ("markdown", markdown)):
+                           ("markdown", markdown), ("steps", steps)):
             if only and name not in only:
                 continue
             _, events = scenario(name, folder, sock, token, play)

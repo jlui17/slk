@@ -79,7 +79,7 @@ func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Ti
 	}
 	v.Earlier += t.Dropped
 	for _, it := range items {
-		v.Items = append(v.Items, gui.SessionItem{Kind: sessionItemKind[it.Kind], Text: it.Text, Tool: it.Tool, Detail: it.Detail, Failed: it.Failed})
+		v.Items = append(v.Items, sessionItemOf(it))
 	}
 	if ask := t.OpenAsk(); ask != nil {
 		v.Ask = &gui.SessionAsk{Request: ask.RequestID, Tool: ask.Tool, Detail: ask.Detail}

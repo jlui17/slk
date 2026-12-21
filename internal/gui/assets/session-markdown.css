@@ -37,7 +37,15 @@
 
 /* A code block: a quiet language label over code that scrolls sideways
    inside it, so the panel never grows wide. */
-[data-look="t3"] #session .sp-text .md-code { margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--well); overflow: hidden; }
+[data-look="t3"] #session .sp-text .md-code { position: relative; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--well); overflow: hidden; }
+/* Copy sits in the label's row, quiet until the reader's pointer comes. */
+[data-look="t3"] #session .sp-text .md-copy {
+  position: absolute; top: 3px; right: 5px; padding: 1px 6px; border: 1px solid transparent; border-radius: 5px; background: none; cursor: pointer;
+  font: 500 11px/16px var(--label-face); color: var(--ink-muted);
+}
+[data-look="t3"] #session .sp-text .md-copy:hover { background: var(--hover); color: var(--ink-bold); }
+[data-look="t3"] #session .sp-text .md-copy:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+[data-look="t3"] #session .sp-text .md-code:not(:has(> .md-lang)) > pre { padding-top: 24px; }
 [data-look="t3"] #session .sp-text .md-lang { display: block; padding: 5px 10px 0; font: 400 11px/16px var(--code-face); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-text .md-code pre { margin: 0; padding: 6px 10px 8px; border-radius: 0; background: none; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
 [data-look="t3"] #session .sp-text .md-code code { overflow-wrap: normal; }

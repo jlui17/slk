@@ -18,7 +18,7 @@ func TestRenderSessionPanel_AssistantMarkdown(t *testing.T) {
 		`<li class="md-task"><span class="md-box md-done" role="img" aria-label="Done"></span>cache</li>`,
 		`<a href="https://example.com/doc" target="_blank" rel="noopener noreferrer" title="https://example.com/doc">the doc</a>`,
 		`<div class="md-table"><table><thead><tr><th>a</th><th class="md-r">b</th></tr></thead>`,
-		`<div class="md-code"><span class="md-lang">go</span><pre><code><span class="hl-k">func</span> <span class="hl-f">f</span>() {}</code></pre></div>`,
+		`<div class="md-code"><span class="md-lang">go</span><pre><code><span class="hl-k">func</span> <span class="hl-f">f</span>() {}</code></pre><button type="button" class="md-copy" title="Copy the code">Copy</button></div>`,
 	} {
 		if !strings.Contains(got, h) {
 			t.Errorf("the panel has no %s:\n%s", h, got)

@@ -94,6 +94,7 @@ type walk struct {
 	links       []bool // the open links, outermost first: drawn as a link?
 	linkBytes   int
 	highlighted int
+	copyButtons int
 }
 
 func (r *walk) render(w *bytes.Buffer, src []byte, doc ast.Node) {

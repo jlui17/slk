@@ -412,6 +412,7 @@ const passive = {
   commit: 'slk\'s event stream naming its last commit: the page fetches the commits and applies each in slk.watchTyping',
   error: 'slk\'s event stream down (stream.js): the notice shows, and slk.post sends nothing',
   open: 'slk\'s event stream up again (stream.js): the notice goes',
+  toggle: 'a fold of the session panel opened or shut (session.js): the page keeps which, to open it again as slk redraws',
 };
 const gated = new Set(['keydown', 'beforeinput', 'paste', 'compositionstart', 'keypress', 'input', 'cut', 'copy', 'compositionupdate', 'compositionend', 'change', 'submit', 'click', 'keyup',
   'pointerdown', 'mousedown', 'dblclick', 'auxclick', 'contextmenu', 'pointerup', 'mouseup', 'mouseover', 'mousemove', 'drop', 'focusin', 'focusout', 'focus', 'blur']);

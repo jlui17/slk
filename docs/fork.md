@@ -9635,7 +9635,7 @@ assistant's text, one line per tool call (its name and the one input
 field that says what it acts on: a command's first line, a file, a
 pattern, a URL; `mcp__server__tool` reads "server tool"), marked failed
 when its result is an error, the reader's answers to asks, a line per
-turn's end ("Turn ended, 42 s", "Interrupted, 3 s", or "Turn failed
+turn's end ("Worked for 42 s", "Interrupted after 3 s", or "Failed
 after 1 s:" with claude's errors), an assistant line's `error` field,
 and any line that is not a JSON object. Thinking and lines of other
 types are not shown. Its state: Working while a turn runs, Waits for
@@ -10007,6 +10007,60 @@ chrome; the Ctrl keys reach it from anywhere); the panel's divider below
 1100 px, where the panel sits under the thread (a second, horizontal
 drag nobody asked for); the Slack view's inner edges (the channel list's,
 the thread panel's), left for now.
+
+### The session panel's tool calls (T3 Code's work groups)
+
+The panel reads as T3 Code's chat timeline does: the reader's prompt as
+a bubble, the assistant's text open, and the tool calls between two
+other items folded under one quiet row that says what happened.
+
+- **A run** is two or more tool calls with nothing else between them;
+  one call stays its own line. Its row counts every call by kind, in
+  Claude Code's tool names: "Read 3 files, edited 1 file, ran 2
+  commands, searched 1 time, fetched 1 page, searched the web 1 time,
+  started 1 agent, updated the to-do list, used 1 other tool" (Read,
+  Edit/MultiEdit, Write and NotebookEdit count distinct files; any
+  tool without words, an MCP tool among them, is "other", never
+  dropped). Inside, each call is its line as before.
+- **What needs the reader never folds.** The ask's card is in the dock;
+  an answer or an error ends a run; a failed call shows on its folded
+  row as a triangle and "N failed"; while a turn runs (or waits on the
+  ask) the call at the transcript's end stays below the fold of the
+  calls before it.
+- **Under a call**: a command's output (Bash's tool_result text, its
+  first 40 lines and 4,000 characters, folded as "Output N lines"), an
+  edit's counts on its line (+2 −1, blue and amber, each with its sign)
+  and its lines folded as "Changes" (a line diff of Edit's old and new
+  text, MultiEdit's edits, or Write's content: 60 lines, sides past 300
+  lines not compared). Output is text, never Markdown. Only the newest
+  200 items keep these (`claudesession.maxRichItems`): the panel draws
+  no more.
+- **The to-do list** (TodoWrite) is one checklist where its newest
+  update stands, each entry a shape and its words (a check done, an arc
+  in progress, a ring to do) and "N of M done"; an earlier update is a
+  call in its run. 50 entries of 200 characters.
+- **Folds are the page's own.** Each is a `<details>` (no script needed
+  to open it) keyed in `data-fold` by its first item's place in the
+  whole transcript, which earlier items dropping does not move.
+  session.js keeps the folds the reader opened, by thread and key, and
+  opens them again on every redraw before the transcript keeps to its
+  end. A click on a row opens it; `o`, with the keys in the panel, opens
+  or folds the newest fold in view. The press rule is the page's: a
+  press on a row that opening a fold just moved is refused.
+- **The turn's end** reads as T3 Code's footer: "Worked for 42 s",
+  "Interrupted after 3 s", "Failed after 1 min 2 s: …".
+
+A code block's Copy (in the Markdown, a text's first 100 blocks) puts
+its code on the clipboard with `slk.copy`, inside the reader's press.
+
+Not built, for want of a field the transcript does not keep: thinking
+(the stream's `thinking` blocks), a command's exit code (Bash's result
+carries only `is_error`), file reads' excerpts.
+
+Checks: `internal/gui`'s `TestSessionGroups_*` and `internal/claudesession`'s
+`TestTranscript_ToolFacts*`; `session-groups.mjs` on the fake claude's
+`work in steps` (folds, counts, the running call, the ask, the failure,
+click and `o`, open state across redraws, the press rule, the end).
 
 ## Theme files for the thread page
 

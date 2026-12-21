@@ -17,7 +17,8 @@
 // The keyboard is in the panel or not, a state of the page's own as in
 // the pinned sidebar (pinned.js): l from the thread moves it here
 // (columns.js), h or Esc back. While it is here: j and k scroll, i (or
-// Enter) goes to the box, x interrupts a turn, X stops the session, y
+// Enter) goes to the box, o opens or folds the newest fold of tool calls
+// in view, x interrupts a turn, X stops the session, y
 // and n answer the open ask, s hides the panel or, once the session
 // stopped, starts a new one. y, n, X, s as a start and Enter in the box
 // act only on a control that has been still for the press's still time
@@ -109,7 +110,9 @@
     const slots = [[headSlot, 'head'], [talk, 'talk'], [cardSlot, 'card'], [footSlot, 'foot']];
     for (const [h, name] of slots) {
       const src = root.querySelector(`[data-slot="${name}"]`);
-      slk.keyed(h, src ? [...src.cloneNode(true).children] : []);
+      const next = src ? [...src.cloneNode(true).children] : [];
+      if (h === talk) keepFolds(next);
+      slk.keyed(h, next);
     }
     if (fresh || atEnd) toEnd();
     // A stopped session's box takes nothing: s starts a new one.
@@ -120,6 +123,39 @@
     if (fresh) field.value = '';
     shownFor = k;
   }
+  // The transcript's folds (sessiongroups.go: a run of tool calls, a
+  // command's output, an edit's lines) are drawn shut; opened holds the
+  // ones the reader opened, by thread and key, and each draw opens them again
+  // before the transcript keeps to its end. o opens or folds the newest
+  // fold in view.
+  const opened = new Set();
+  const foldKey = (d) => `${key()} ${d.dataset.fold}`;
+  talk.addEventListener('toggle', (e) => {
+    if (!e.target.dataset?.fold) return;
+    if (e.target.open) opened.add(foldKey(e.target));
+    else opened.delete(foldKey(e.target));
+  }, true);
+  const keepFolds = (els) => {
+    for (const el of els) for (const d of [el, ...el.querySelectorAll('details[data-fold]')]) if (d.dataset.fold) d.open = opened.has(foldKey(d));
+  };
+  const foldInView = () => {
+    const t = talk.getBoundingClientRect();
+    const rows = [...talk.querySelectorAll('details[data-fold] > summary')].filter((r) => {
+      const b = r.getBoundingClientRect();
+      return b.height > 0 && b.top >= t.top && b.bottom <= t.bottom;
+    });
+    const d = rows.at(-1)?.parentElement;
+    if (d) d.open = !d.open;
+  };
+  // A code block's Copy puts its code on the clipboard (slk.copy): the
+  // write starts in the reader's press, which the page's press rule has judged.
+  talk.addEventListener('click', async (e) => {
+    const code = e.target.closest('.md-copy')?.closest('.md-code')?.querySelector('pre');
+    if (!code) return;
+    const why = await slk.copy(code.innerText);
+    if (!why) slk.toast('Copied the code');
+    else slk.toast(`Not copied: the browser refused (${why}). It is in the key line below to copy by hand.`, 'refused');
+  });
   // The transcript keeps to its newest line while he has it there: as
   // lines come, and as the panel's height changes (the window, the card
   // over the box).
@@ -346,6 +382,7 @@
     else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });
     else if (k === 'i' || k === 'Enter') fn = () => !field.disabled && slk.cursor(field);
     else if (k === 'x') fn = interrupt;
+    else if (k === 'o') fn = foldInView;
     else if (k === 'X') fn = () => stop(e.timeStamp);
     else if (k === 'y') fn = () => answer(true, e.timeStamp);
     else if (k === 'n') fn = () => answer(false, e.timeStamp);
@@ -366,6 +403,7 @@
     all: () => [
       { keys: ['j', 'k'], label: 'Scroll' },
       { keys: ['i'], label: 'Write to Claude Code' },
+      { keys: ['o'], label: 'Open or fold the newest tool calls in view' },
       { keys: ['y', 'n'], label: 'Allow or deny what it asks' },
       { keys: ['x'], label: 'Interrupt its turn' },
       { keys: ['X'], label: 'Stop the session' },

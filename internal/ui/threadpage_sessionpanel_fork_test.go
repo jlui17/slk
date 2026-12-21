@@ -149,6 +149,14 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			long.Apply(e, fixAgo(time.Minute))
 		}
 	}
+	// The reader allows the push, as slk records it, and the turn ends.
+	stepsAnswered := replayed(t, "steps", open, 27)
+	if ask := stepsAnswered.OpenAsk(); ask != nil {
+		stepsAnswered.Answered(ask.RequestID, true, "", fixAgo(time.Minute))
+	}
+	for _, e := range hostEvents(t, "steps", open)[27:32] {
+		stepsAnswered.Apply(e, fixAgo(time.Minute))
+	}
 	return map[string]sessionPageFixture{
 		"working":   build(replayed(t, "plain", open, 6)),
 		"following": build(replayed(t, "plain", open, 10)),
@@ -162,6 +170,12 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		// the turn ended.
 		"markdown-start": build(replayed(t, "markdown", open, 4)),
 		"markdown":       build(replayed(t, "markdown", open, 7)),
+		// The fake's "work in steps": its third read running, its tests
+		// running, its push waiting on the ask, and its turn ended.
+		"steps-early":   build(replayed(t, "steps", open, 10)),
+		"steps-running": build(replayed(t, "steps", open, 17)),
+		"steps-asks":    build(replayed(t, "steps", open, 27)),
+		"steps":         build(stepsAnswered),
 	}
 }
 
@@ -195,13 +209,16 @@ func TestSessionPageFixtures(t *testing.T) {
 func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 	all := sessionPageFixtures(t)
 	for name, want := range map[string][]string{
-		"working":   {`data-state="session-working"`, `class="sp-working"`, `data-action="stop-session"`},
-		"following": {`data-state="following"`, "Turn ended, 0 s"},
-		"long":      {`data-state="following"`},
-		"asks":      {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
-		"replaced":  {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
-		"crashed":   {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;"},
-		"stopped":   {`data-state="stopped"`, "<b>Stopped by you.</b> <kbd>s</kbd> starts a new session."},
+		"working":       {`data-state="session-working"`, `class="sp-working"`, `data-action="stop-session"`},
+		"following":     {`data-state="following"`, "Worked for 0 s"},
+		"long":          {`data-state="following"`},
+		"asks":          {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
+		"replaced":      {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
+		"crashed":       {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;"},
+		"stopped":       {`data-state="stopped"`, "<b>Stopped by you.</b> <kbd>s</kbd> starts a new session."},
+		"steps-running": {`data-state="session-working"`, `<span class="sp-sumw">Read 3 files, searched 1 time</span>`, `class="sp-todos"`, "<b>Bash</b> <code>go test ./internal/cache/</code></p>"},
+		"steps-asks":    {`data-state="session-waits"`, "May it run <b>Bash</b> <code>git push origin fix-cache</code>?"},
+		"steps":         {"Read 3 files, edited 1 file, ran 2 commands, searched 1 time, updated the to-do list, used 1 other tool", "1 failed</span>", "Ran 1 command, updated the to-do list", "4 of 4 done", `<p class="sp-answer">Allowed · <b>Bash</b>`, `data-state="following"`, "Worked for 0 s"},
 	} {
 		for _, w := range want {
 			if !strings.Contains(all[name].session, w) {

@@ -1,0 +1,46 @@
+/* The session panel's tool calls (internal/gui/sessiongroups.go), in
+   T3 Code's timeline order: a run of calls folds under one quiet row
+   that says what happened; a command's output and an edit's lines fold
+   under its line; the to-do list is one checklist. Open is a chevron
+   turned down, a failure a triangle and a word, an edit's counts a sign
+   each (+ blue, − amber): no meaning rides on colour alone. */
+[data-look="t3"] #session :is(.sp-group, .sp-fold) { margin: 3px auto; }
+[data-look="t3"] #session :is(.sp-sum, .sp-foldsum) {
+  display: flex; align-items: baseline; gap: 7px; min-width: 0; width: fit-content; max-width: 100%; list-style: none; cursor: pointer;
+  border-radius: 6px; font: 400 13px/20px var(--label-face); color: var(--ink-muted);
+}
+[data-look="t3"] #session :is(.sp-sum, .sp-foldsum)::-webkit-details-marker { display: none; }
+[data-look="t3"] #session :is(.sp-sum, .sp-foldsum):hover { color: var(--ink-bold); }
+[data-look="t3"] #session :is(.sp-sum, .sp-foldsum):focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+[data-look="t3"] #session .sp-chev { flex: none; position: relative; top: 2px; transition: transform 0.12s; }
+[data-look="t3"] #session details[open] > summary > .sp-chev { transform: rotate(90deg); }
+[data-look="t3"] #session .sp-sumw { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-look="t3"] #session .sp-calls { margin: 2px 0 4px 7px; padding-left: 12px; border-left: 1px solid var(--line); }
+[data-look="t3"] #session .sp-fold { margin-left: 23px; }
+[data-look="t3"] #session .sp-foldsum { font-size: 12.5px; line-height: 18px; }
+[data-look="t3"] #session .sp-n { color: var(--ink-muted); font-weight: 400; }
+[data-look="t3"] #session .sp-noout { margin: 0 0 3px 23px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-outtext { margin: 4px 0 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--well); color: var(--ink); }
+[data-look="t3"] #session .sp-stat { flex: none; font: 500 12px/20px var(--code-face); }
+[data-look="t3"] #session .sp-add { color: var(--blue); }
+[data-look="t3"] #session .sp-del { color: var(--amber); }
+
+/* An edit's lines: the Markdown's diff block, wrapped, as the panel's
+   own output is. */
+[data-look="t3"] #session .sp-diff { margin: 4px 0 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--well); overflow: hidden; }
+[data-look="t3"] #session .sp-diff pre { margin: 0; padding: 6px 10px; border-radius: 0; background: none; }
+[data-look="t3"] #session .sp-diff :is(.d-add, .d-del, .d-ctx) { display: block; min-height: 18px; margin: 0 -10px; padding: 0 10px; }
+[data-look="t3"] #session .sp-diff .d-add { background: var(--blue-wash); }
+[data-look="t3"] #session .sp-diff .d-del { background: var(--amber-wash); }
+
+/* The to-do list: a check done, an open arc in progress, a ring to do. */
+[data-look="t3"] #session .sp-todos { margin: 8px auto; padding: 8px 12px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+[data-look="t3"] #session .sp-todoh { font: 600 12px/18px var(--label-face); color: var(--ink-bold); }
+[data-look="t3"] #session .sp-todos ul { margin: 4px 0 0; padding: 0; list-style: none; }
+[data-look="t3"] #session .sp-todos li { display: flex; align-items: baseline; gap: 7px; font: 400 13px/20px var(--label-face); color: var(--ink); }
+[data-look="t3"] #session .sp-todomark svg.i { position: relative; top: 2px; }
+[data-look="t3"] #session .sp-todos li[data-status="completed"] { color: var(--ink-muted); }
+[data-look="t3"] #session .sp-todos li[data-status="completed"] .sp-todomark { color: var(--blue); }
+[data-look="t3"] #session .sp-todos li[data-status="in_progress"] { color: var(--ink-bold); font-weight: 600; }
+[data-look="t3"] #session .sp-todos li[data-status="in_progress"] .sp-todomark { color: var(--blue); }
+[data-look="t3"] #session .sp-todos li[data-status="pending"] .sp-todomark { color: var(--ink-muted); }

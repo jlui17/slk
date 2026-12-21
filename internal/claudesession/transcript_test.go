@@ -74,9 +74,9 @@ func items(tr *Transcript) []shown {
 	var out []shown
 	for _, it := range tr.Items {
 		text := it.Text
-		if it.Kind == ItemTurnEnd && tr.Key == fixtureKey && strings.HasPrefix(text, "Turn ended, ") {
+		if it.Kind == ItemTurnEnd && tr.Key == fixtureKey && strings.HasPrefix(text, "Worked for ") {
 			// The fake's turns take what its machine takes.
-			text = "Turn ended, N s"
+			text = "Worked for N s"
 		}
 		out = append(out, shown{it.Kind, text, it.Tool, it.Detail, it.Failed})
 	}
@@ -123,12 +123,12 @@ func TestTranscript_APlainSessionReadsAsItsTurns(t *testing.T) {
 		{Kind: ItemTool, Tool: "Read", Detail: "/tmp/fake-notes.md"},
 		{Kind: ItemTool, Tool: "Bash", Detail: "git status --short"},
 		{Kind: ItemText, Text: "Done. You asked: /follow-slack-thread https://example.slack.com/archives/C1/p"},
-		{Kind: ItemTurnEnd, Text: "Turn ended, N s"},
+		{Kind: ItemTurnEnd, Text: "Worked for N s"},
 		{Kind: ItemText, Text: "Reading the thread first."},
 		{Kind: ItemTool, Tool: "Read", Detail: "/tmp/fake-notes.md"},
 		{Kind: ItemTool, Tool: "Bash", Detail: "git status --short"},
 		{Kind: ItemText, Text: "Done. You asked: check the build"},
-		{Kind: ItemTurnEnd, Text: "Turn ended, N s"},
+		{Kind: ItemTurnEnd, Text: "Worked for N s"},
 	})
 	if tr.Exit == nil || !tr.Exit.ByStop || tr.Exit.Reason != "stopped" {
 		t.Errorf("exit %+v, want stopped by slk", tr.Exit)
@@ -160,7 +160,7 @@ func TestTranscript_AnAskWaitsForTheReaderAndTheAnswerShows(t *testing.T) {
 		{Kind: ItemTool, Tool: "Bash", Detail: "make build"},
 		{Kind: ItemAnswer, Text: "Allowed", Tool: "Bash", Detail: "make build"},
 		{Kind: ItemText, Text: `It ran: {"command": "make build", "description": "Build the project"}`},
-		{Kind: ItemTurnEnd, Text: "Turn ended, N s"},
+		{Kind: ItemTurnEnd, Text: "Worked for N s"},
 	})
 }
 
@@ -177,7 +177,7 @@ func TestTranscript_AWithdrawnAskGivesWayToTheNext(t *testing.T) {
 		{Kind: ItemTool, Tool: "Bash", Detail: "make test", Failed: true},
 		{Kind: ItemAnswer, Text: "Denied: not now", Tool: "Bash", Detail: "make test"},
 		{Kind: ItemText, Text: "I did not run it. You said: not now"},
-		{Kind: ItemTurnEnd, Text: "Turn ended, N s"},
+		{Kind: ItemTurnEnd, Text: "Worked for N s"},
 	})
 }
 
@@ -185,7 +185,7 @@ func TestTranscript_AnInterruptedTurnSaysSo(t *testing.T) {
 	tr, states := replay(t, "interrupted", nil)
 	sameStates(t, states, pinned.StateWorking, pinned.StateFollowing, pinned.StateStopped)
 	got := items(tr)
-	if got[len(got)-1].Kind != ItemTurnEnd || !strings.HasPrefix(got[len(got)-1].Text, "Interrupted, ") {
+	if got[len(got)-1].Kind != ItemTurnEnd || !strings.HasPrefix(got[len(got)-1].Text, "Interrupted after ") {
 		t.Errorf("last item %+v", got[len(got)-1])
 	}
 	if !got[2].Failed || got[2].Detail != "sleep 6" {
@@ -212,7 +212,7 @@ func TestTranscript_UnknownLinesNeitherStopNorShowExceptPlainText(t *testing.T) 
 		{Kind: ItemPrompt, Text: "first"},
 		{Kind: ItemNote, Text: "not json at all"},
 		{Kind: ItemText, Text: "Said some garbage."},
-		{Kind: ItemTurnEnd, Text: "Turn ended, N s"},
+		{Kind: ItemTurnEnd, Text: "Worked for N s"},
 	})
 }
 
@@ -243,7 +243,7 @@ func TestTranscript_ReadsWhatTheFakeDoesNotSay(t *testing.T) {
 		{Kind: ItemTool, Tool: "slack send_message"},
 		{Kind: ItemTool, Tool: "Grep", Detail: "func main"},
 		{Kind: ItemTool, Tool: "Bash", Detail: "set -e …"},
-		{Kind: ItemTurnEnd, Text: "Turn failed after 62 s: Reached the turn limit"},
+		{Kind: ItemTurnEnd, Text: "Failed after 1 min 2 s: Reached the turn limit"},
 	})
 	if tr.State != pinned.StateFollowing {
 		t.Errorf("state %s", tr.State)
@@ -289,11 +289,11 @@ func TestTurnEnd_WordsATurnByHowItEnded(t *testing.T) {
 		l    line
 		want string
 	}{
-		{line{Subtype: "success", DurationMS: 41600}, "Turn ended, 42 s"},
-		{line{Subtype: "success", DurationMS: 200}, "Turn ended, 0 s"},
-		{line{Subtype: "error_during_execution", IsError: true, DurationMS: 2600}, "Interrupted, 3 s"},
-		{line{Subtype: "success", IsError: true, DurationMS: 1000}, "Turn failed after 1 s: success"},
-		{line{Subtype: "error_max_budget_usd", IsError: true}, "Turn failed after 0 s: error_max_budget_usd"},
+		{line{Subtype: "success", DurationMS: 41600}, "Worked for 42 s"},
+		{line{Subtype: "success", DurationMS: 200}, "Worked for 0 s"},
+		{line{Subtype: "error_during_execution", IsError: true, DurationMS: 2600}, "Interrupted after 3 s"},
+		{line{Subtype: "success", IsError: true, DurationMS: 1000}, "Failed after 1 s: success"},
+		{line{Subtype: "error_max_budget_usd", IsError: true}, "Failed after 0 s: error_max_budget_usd"},
 	} {
 		if got := turnEnd(c.l); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.l, got, c.want)

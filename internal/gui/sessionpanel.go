@@ -47,6 +47,13 @@ type SessionItem struct {
 	Tool   string // SessionItemTool, SessionItemAnswer: the tool's name
 	Detail string // SessionItemTool, SessionItemAnswer: what it acts on
 	Failed bool   // SessionItemTool: its result was an error
+	// SessionItemTool, past its line (sessiongroups.go): a command's
+	// output, an edit's counts and lines, the to-do list.
+	Output         string
+	HasOutput      bool
+	Added, Removed int
+	Diff           string
+	Todos          []SessionTodo
 }
 
 // SessionItemKind is what a SessionItem shows.
@@ -129,9 +136,7 @@ func renderSessionPanel(v SessionPanel) string {
 	if v.Earlier > 0 {
 		fmt.Fprintf(&b, `<p class="sp-earlier">%s not shown.</p>`, esc(sessionPlural(v.Earlier, "earlier line")))
 	}
-	for _, it := range v.Items {
-		b.WriteString(sessionItemHTML(it))
-	}
+	b.WriteString(sessionItemsHTML(v))
 	if v.Word.Kind == pinned.KindSessionWorking {
 		b.WriteString(`<p class="sp-working">` + pinnedIcon(string(pinned.ShapeArc), "spin") + `Working</p>`)
 	}
@@ -159,19 +164,14 @@ func sessionWordHTML(w pinned.Word) string {
 	return fmt.Sprintf(`<span class="st" data-tone="%s">%s%s</span>`, esc(string(w.Tone)), pinnedIcon(string(w.Shape), cls), esc(w.Text))
 }
 
-// sessionItemHTML is one line of the transcript.
+// sessionItemHTML is one line of the transcript; tool calls are
+// sessionItemsHTML's.
 func sessionItemHTML(it SessionItem) string {
 	switch it.Kind {
 	case SessionItemYou:
 		return `<div class="sp-you"><p>` + strings.ReplaceAll(esc(it.Text), "\n", "<br>") + `</p></div>`
 	case SessionItemText:
 		return `<div class="sp-text">` + markdownhtml.Render(it.Text) + `</div>`
-	case SessionItemTool:
-		failed := ""
-		if it.Failed {
-			failed = `<span class="sp-failed">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `failed</span>`
-		}
-		return `<p class="sp-tool">` + sessionIcon("tool", "") + `<b>` + esc(it.Tool) + `</b>` + sessionDetailHTML(it.Detail) + failed + `</p>`
 	case SessionItemTurn:
 		return `<p class="sp-turn">` + esc(it.Text) + `</p>`
 	case SessionItemError:

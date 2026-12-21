@@ -10,6 +10,9 @@
 #   "work slowly"  a turn of about 6 s that an interrupt ends
 #   "crash now"    two stderr lines, then exit 3
 #   "say garbage"  a line that is not JSON and an object of an unknown type
+#   "work in steps" runs of tool calls between replies (reads, a search,
+#                  commands with output, one failing, an edit, the to-do
+#                  list twice, an MCP tool), and a git push that asks
 #   "write markdown" a reply with every Markdown construct, one of hostile
 #                  marks (raw HTML, script links) that must stay text, and one
 #                  with a long code block and a wide table
@@ -231,6 +234,48 @@ WIDE = "A long code block and a wide table scroll sideways inside themselves:\n\
     for i in range(1, 6))
 
 
+TODOS = [("Read the cache code", "completed"), ("Fix the stale entry", "in_progress"), ("Run the tests", "pending"), ("Push the branch", "pending")]
+
+
+def todo(states):
+    tid = tool("TodoWrite", {"todos": [{"content": c, "status": s, "activeForm": c} for c, s in states]})
+    result_of(tid, "Todos have been modified successfully.")
+
+
+def steps_turn(started):
+    text("Looking at the cache first.")
+    for path in ("internal/cache/cache.go", "internal/cache/entry.go", "internal/cache/cache_test.go"):
+        tid = tool("Read", {"file_path": "/work/project/" + path})
+        result_of(tid, "1\tpackage cache")
+    tid = tool("Grep", {"pattern": "func Hit", "path": "internal"})
+    result_of(tid, "internal/cache/cache.go:12:func Hit(key string) bool {")
+    todo(TODOS)
+    tid = tool("Edit", {"file_path": "/work/project/internal/cache/cache.go",
+                        "old_string": "func Hit(key string) bool {\n\treturn m[key] != nil\n}",
+                        "new_string": "func Hit(key string) bool {\n\te := m[key]\n\treturn e != nil && !e.stale()\n}"})
+    result_of(tid, "The file has been updated.")
+    tid = tool("Bash", {"command": "go test ./internal/cache/", "description": "Run the cache tests"})
+    result_of(tid, "\n".join(["=== RUN   TestHit_%d\n--- PASS: TestHit_%d (0.00s)" % (i, i) for i in range(1, 9)] + ["PASS", "ok  \texample.com/project/internal/cache\t0.412s"]))
+    tid = tool("Bash", {"command": "go vet ./...", "description": "Vet the module"})
+    result_of(tid, "# example.com/project/internal/cache\ninternal/cache/cache.go:20:2: unreachable code\nexit status 1", True)
+    tid = tool("mcp__kiosk__lookup", {"query": "cache owners"})
+    result_of(tid, "the kiosk team")
+    text("One vet line to fix; then I push.")
+    todo([(c, "completed" if i < 3 else "in_progress") for i, (c, _) in enumerate(TODOS)])
+    tid = tool("Bash", {"command": "git push origin fix-cache", "description": "Push the branch"})
+    rid = ask_permission(tid, "Bash", {"command": "git push origin fix-cache", "description": "Push the branch"})
+    got = wait_answer(rid)
+    if got[0] == "eof":
+        sys.exit(0)
+    if got[1].get("behavior") == "allow":
+        result_of(tid, "To example.com:project.git\n * [new branch]      fix-cache -> fix-cache")
+    else:
+        result_of(tid, got[1].get("message", ""), True)
+    todo([(c, "completed") for c, _ in TODOS])
+    text("Pushed. The fix is on **fix-cache**.")
+    finish(started, result="steps")
+
+
 def markdown_turn(started):
     text(MARKDOWN)
     text(HOSTILE)
@@ -331,6 +376,8 @@ def main():
             permission_turn(started, False)
         elif "work slowly" in p:
             slow_turn(started)
+        elif "work in steps" in p:
+            steps_turn(started)
         elif "write markdown" in p:
             markdown_turn(started)
         else:

@@ -19,9 +19,10 @@ var allowed = map[string]map[string][]string{
 	"strong": {}, "em": {}, "del": {}, "code": {}, "pre": {}, "blockquote": {}, "ul": {}, "ol": {"start": {""}},
 	"li": {"class": {"md-task"}}, "hr": {}, "br": {}, "table": {}, "thead": {}, "tbody": {}, "tr": {},
 	"th": {"class": {"md-r", "md-c"}}, "td": {"class": {"md-r", "md-c"}},
-	"div":  {"class": {"md-code", "md-table"}},
-	"span": {"class": {"md-lang", "md-img", "md-imgw", "md-box", "md-box md-done", "hl-c", "hl-k", "hl-s", "hl-n", "hl-f", "hl-o", "d-add", "d-del", "d-hunk", "d-meta", "d-ctx"}, "role": {"img"}, "aria-label": {"Done", "Not done"}},
-	"a":    {"href": {""}, "target": {"_blank"}, "rel": {"noopener noreferrer"}, "title": {""}},
+	"div":    {"class": {"md-code", "md-table"}},
+	"span":   {"class": {"md-lang", "md-img", "md-imgw", "md-box", "md-box md-done", "hl-c", "hl-k", "hl-s", "hl-n", "hl-f", "hl-o", "d-add", "d-del", "d-hunk", "d-meta", "d-ctx"}, "role": {"img"}, "aria-label": {"Done", "Not done"}},
+	"a":      {"href": {""}, "target": {"_blank"}, "rel": {"noopener noreferrer"}, "title": {""}},
+	"button": {"type": {"button"}, "class": {"md-copy"}, "title": {"Copy the code"}},
 }
 
 var void = map[string]bool{"hr": true, "br": true}
@@ -102,6 +103,9 @@ func around(s string, i int) string {
 	return s[max(0, i-30):min(len(s), i+30)]
 }
 
+// copyButton ends every code block.
+const copyButton = `<button type="button" class="md-copy" title="Copy the code">Copy</button>`
+
 func TestRender_EachConstruct(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"# One", "<h1>One</h1>"},
@@ -117,11 +121,11 @@ func TestRender_EachConstruct(t *testing.T) {
 		{"a _it_ b", "<em>it</em>"},
 		{"a ~~gone~~ b", "<del>gone</del>"},
 		{"a `x < y` b", "<code>x &lt; y</code>"},
-		{"```\nplain <b>\n```", `<div class="md-code"><pre><code>plain &lt;b&gt;</code></pre></div>`},
-		{"```go\nx := 1\n```", `<div class="md-code"><span class="md-lang">go</span><pre><code>x <span class="hl-o">:=</span> <span class="hl-n">1</span></code></pre></div>`},
+		{"```\nplain <b>\n```", `<div class="md-code"><pre><code>plain &lt;b&gt;</code></pre>` + copyButton + `</div>`},
+		{"```go\nx := 1\n```", `<div class="md-code"><span class="md-lang">go</span><pre><code>x <span class="hl-o">:=</span> <span class="hl-n">1</span></code></pre>` + copyButton + `</div>`},
 		{"```nosuchlanguage\nx := 1\n```", `<span class="md-lang">nosuchlanguage</span><pre><code>x := 1</code></pre>`},
 		{"    indented\n    code", `<div class="md-code"><pre><code>indented
-code</code></pre></div>`},
+code</code></pre>` + copyButton + `</div>`},
 		{"```py\n# note\ns = 'a'\n```", `<span class="hl-c"># note</span>`},
 		{"```py\ns = 'a'\n```", `<span class="hl-s">'a'</span>`},
 		{"```diff\n@@ -1 +1 @@\n-old\n+new\n ctx\n```", `<span class="d-hunk">@@ -1 +1 @@</span><span class="d-del">-old</span><span class="d-add">+new</span><span class="d-ctx"> ctx</span>`},
@@ -189,9 +193,9 @@ func TestRender_HostileTextIsText(t *testing.T) {
 		{`[x](https://e.com "a" onmouseover="alert(1)")`, `title="https://e.com"`},
 		{`[x](https://e.com "\"><script>alert(1)</script>")`, `<a href="https://e.com" target="_blank" rel="noopener noreferrer" title="https://e.com">x</a>`},
 		{"[x](https://e.com/\"onmouseover=\"alert(1))", `href="https://e.com/%22onmouseover=%22alert(1)"`},
-		{"```\"><script>alert(1)</script>\nx\n```", `<div class="md-code"><pre><code>x</code></pre></div>`},
-		{"```go\" onload=\"x\nx\n```", `<div class="md-code"><pre><code>x</code></pre></div>`},
-		{"```" + strings.Repeat("a", 40) + "\nx\n```", `<div class="md-code"><pre><code>x</code></pre></div>`},
+		{"```\"><script>alert(1)</script>\nx\n```", `<div class="md-code"><pre><code>x</code></pre>` + copyButton + `</div>`},
+		{"```go\" onload=\"x\nx\n```", `<div class="md-code"><pre><code>x</code></pre>` + copyButton + `</div>`},
+		{"```" + strings.Repeat("a", 40) + "\nx\n```", `<div class="md-code"><pre><code>x</code></pre>` + copyButton + `</div>`},
 		{"<!-- a comment -->", `<p class="md-raw">&lt;!-- a comment --&gt;</p>`},
 		{"a <!-- c --> b", "a &lt;!-- c --&gt; b"},
 		{"<![CDATA[<script>x</script>]]>", "&lt;![CDATA[&lt;script&gt;x&lt;/script&gt;]]&gt;"},

@@ -112,6 +112,26 @@ check('every link opens in a new tab with no referrer, and its title says where 
 const msgLink = await js(`(() => { const a = document.querySelector('#thread article.msg a[href^="http"]'); return a ? [a.target, a.rel] : null; })()`);
 check('a link in a Slack message on the page has the same target and rel', !msgLink || (msgLink[0] === '_blank' && msgLink[1] === 'noopener noreferrer'), msgLink);
 
+// ---------- a code block's Copy ----------
+// What it hands the page's clipboard write (slk.copy, copy.js), which
+// copy.mjs checks against the browser's clipboard.
+await js(`(() => { window.__copied = []; window.__mdToasts = []; slk.copy = async (t) => { window.__copied.push(await t); return ''; }; const own = slk.toast; slk.toast = function (t, k) { window.__mdToasts.push(String(t)); return own.call(this, t, k); }; return true; })()`);
+const blockOf = (lang) => `[...document.querySelectorAll('#session .sp-text .md-code')].find((c) => c.querySelector('.md-lang')?.textContent === '${lang}')`;
+await js(`(${blockOf('go')}).scrollIntoView({ block: 'center' }), true`);
+const goCopy = await js(`(() => { const r = (${blockOf('go')}).querySelector('.md-copy').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+await page.mouse(goCopy[0], goCopy[1], true);
+await until(() => js('window.__copied.length === 1'));
+// The second Copy is pressed elsewhere than the first: a press within
+// 4 px and 500 ms of the last is its next click (page.js, multiClick),
+// and one on another control is refused.
+await js(`(${blockOf('diff')}).scrollIntoView({ block: 'end' }), true`);
+const diffCopy = await js(`(() => { const r = (${blockOf('diff')}).querySelector('.md-copy').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+await page.mouse(diffCopy[0], diffCopy[1], true);
+await until(() => js('window.__copied.length === 2'));
+const copied = { texts: await js('window.__copied'), toasts: await js('window.__mdToasts'), apart: Math.hypot(goCopy[0] - diffCopy[0], goCopy[1] - diffCopy[1]) };
+check('a code block\'s Copy puts its code on the clipboard, line by line, and says so', copied.texts[0] === '// Hit says whether key is cached.\nfunc (c *Cache) Hit(key string) bool {\n\treturn c.m[key] != nil && len(key) > 3\n}'
+  && copied.texts[1] === '@@ -1,2 +1,2 @@\n-old line\n+new line\n context' && copied.toasts.filter((t) => t === 'Copied the code').length === 2 && copied.apart > 4, copied);
+
 // ---------- hostile marks stay text ----------
 const bad = await js(`(() => {
   const p = document.getElementById('session');
@@ -184,7 +204,7 @@ s.push('session');
 await texts(7);
 await sleep(100);
 const up = await talkAt();
-check('a reader who scrolled up stays where he is as a reply comes', !up.atEnd && up.top === 0, up);
+check('a reader who scrolled up keeps the place as a reply comes', !up.atEnd && up.top === 0, up);
 
 // ---------- a link's press ----------
 // The links of a reply that just came are new under the pointer: the

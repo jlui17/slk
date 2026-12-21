@@ -40,6 +40,13 @@ type Item struct {
 	Failed bool   // ItemTool: its result was an error
 	At     time.Time
 	toolID string
+	// ItemTool, past its line (toolfacts.go): Bash's output, an edit's
+	// lines and counts, TodoWrite's list.
+	Output         string
+	HasOutput      bool
+	Added, Removed int
+	Diff           string
+	Todos          []Todo
 }
 
 // Ask is a permission ask claude waits on: May it run Tool on Detail?
@@ -224,14 +231,16 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 				tool, detail := toolLine(b.Name, b.Input)
 				t.add(Item{Kind: ItemTool, Tool: tool, Detail: detail, At: now, toolID: b.ID})
 				t.tools[b.ID] = len(t.Items) - 1
+				t.Items[len(t.Items)-1].toolFacts(b.Name, b.Input)
 			}
 		}
 		t.settle(now, true)
 	case "user":
 		for _, b := range blocks(l.Message) {
-			if b.Type == "tool_result" && b.IsError {
+			if b.Type == "tool_result" {
 				if i, ok := t.tools[b.ToolUseID]; ok && i < len(t.Items) && t.Items[i].toolID == b.ToolUseID {
-					t.Items[i].Failed = true
+					t.Items[i].Failed = t.Items[i].Failed || b.IsError
+					t.Items[i].result(b)
 					t.Gen++
 				}
 			}
@@ -301,6 +310,7 @@ func (t *Transcript) dropAsk(id string) {
 
 func (t *Transcript) add(it Item) {
 	t.Items = append(t.Items, it)
+	t.thin()
 	if len(t.Items) > maxItems {
 		drop := len(t.Items) - maxItems + dropKeep
 		t.Items = append([]Item(nil), t.Items[drop:]...)
@@ -316,22 +326,26 @@ func (t *Transcript) add(it Item) {
 	t.Gen++
 }
 
-// turnEnd words a result line: "Turn ended, 42 s", "Interrupted, 3 s",
-// or a failed turn with claude's own errors.
+// turnEnd words a result line as T3 Code's turn footer does: "Worked
+// for 42 s", "Interrupted after 3 s", or a failed turn with claude's own
+// errors.
 func turnEnd(l line) string {
 	secs := int((time.Duration(l.DurationMS) * time.Millisecond).Round(time.Second) / time.Second)
 	took := fmt.Sprintf("%d s", secs)
+	if secs >= 60 {
+		took = fmt.Sprintf("%d min %d s", secs/60, secs%60)
+	}
 	switch {
 	case l.Subtype == "success" && !l.IsError:
-		return "Turn ended, " + took
+		return "Worked for " + took
 	case l.Subtype == "error_during_execution":
-		return "Interrupted, " + took
+		return "Interrupted after " + took
 	}
 	why := strings.Join(l.Errors, "; ")
 	if why == "" {
 		why = l.Subtype
 	}
-	return cut("Turn failed after "+took+": "+why, maxText)
+	return cut("Failed after "+took+": "+why, maxText)
 }
 
 // toolLine is a tool call in one line: its name, and the one input field

@@ -21,6 +21,9 @@ const (
 	maxHighlight     = 64 << 10
 	maxHighlightAll  = 256 << 10
 	maxHighlightTime = 100 * time.Millisecond
+	// maxCopyButtons is how many of a text's code blocks get a Copy
+	// button, so a text of many tiny blocks stays small.
+	maxCopyButtons = 100
 )
 
 // langWord is a fenced block's language as the page takes it: one short
@@ -28,8 +31,9 @@ const (
 var langWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$`)
 
 // codeBlock is a code block: its language as a quiet label when it names
-// one, and its code, highlighted when chroma knows the language. A diff's
-// lines are marked added, removed or a hunk's head.
+// one, its code, highlighted when chroma knows the language (a diff's
+// lines marked added, removed or a hunk's head), and a Copy button that
+// the page wires (session.js), on the text's first maxCopyButtons blocks.
 func (r *walk) codeBlock(n ast.Node, src []byte) string {
 	var code bytes.Buffer
 	lines := n.Lines()
@@ -62,7 +66,12 @@ func (r *walk) codeBlock(n ast.Node, src []byte) string {
 	default:
 		b.WriteString(escape(body))
 	}
-	b.WriteString(`</code></pre></div>`)
+	b.WriteString(`</code></pre>`)
+	if r.copyButtons < maxCopyButtons {
+		r.copyButtons++
+		b.WriteString(`<button type="button" class="md-copy" title="Copy the code">Copy</button>`)
+	}
+	b.WriteString(`</div>`)
 	return b.String()
 }
 
