@@ -42,7 +42,7 @@
 // PC_LAYERS (comma), PC_TARGETS, PC_COMMITS, PC_INPUTS (split by |).
 import { check, done, deadlineIn, sleep, fixture } from './lib.mjs';
 import fs from 'node:fs';
-import { reset, caughtUp } from './holdwalk/table.mjs';
+import { reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { layers, page, js, s, state, isOpen, parts, P, M } from './layers/setup.mjs';
 
 deadlineIn(+(process.env.PC_DEADLINE || 12_000_000));
@@ -193,7 +193,7 @@ const declared = {};
 async function fresh(l, setup, c, input) {
   await closeOtherTabs();
   await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
-  await page.size(W, H);
+  if ((await js('innerWidth + "x" + innerHeight')) !== `${W}x${H}`) await page.size(W, H);
   // The stub's state goes back to the start before the reload, so that
   // what the last cell's commit put in (a message at the channel's end)
   // is not drawn again: the reset draws again every part pushed since.
@@ -203,8 +203,7 @@ async function fresh(l, setup, c, input) {
   state.list = null;
   state.parts = {};
   state.extra = base();
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await reload();
   await reset({ thread: true, w: W });
   s.push('thread', { by: '' });
   await caughtUp();

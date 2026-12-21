@@ -1424,7 +1424,7 @@ const stillSleeps = {
   'still-unseen.mjs:224': 'the mention long still before the picture\'s header moves it',
   // Owed to the still-time waits commit.
   'choice.mjs:616': 'owed to the still-time waits commit',
-  'commit-keeps.mjs:337': 'owed to the still-time waits commit',
+  'commit-keeps.mjs:336': 'owed to the still-time waits commit',
   'pointer.mjs:243': 'owed to the still-time waits commit',
   'pointer.mjs:323': 'owed to the still-time waits commit',
   'pointer.mjs:326': 'owed to the still-time waits commit',
@@ -1434,7 +1434,7 @@ const stillSleeps = {
   'pointer.mjs:789': 'owed to the still-time waits commit',
   'pointer.mjs:804': 'owed to the still-time waits commit',
   'press-commit.mjs:135': 'owed to the still-time waits commit',
-  'press-commit.mjs:231': 'owed to the still-time waits commit',
+  'press-commit.mjs:230': 'owed to the still-time waits commit',
   'press-escape.mjs:131':'owed to the still-time waits commit',
   'press-late-click.mjs:281': 'owed to the still-time waits commit',
   'press-late-click.mjs:391': 'owed to the still-time waits commit',

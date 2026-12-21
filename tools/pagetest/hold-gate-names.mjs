@@ -21,7 +21,7 @@
 // page shows (in any column, or as a Threads, Activity or Inbox row), one
 // he never entered among them.
 // Invented content.
-import { check, page, reset, caughtUp } from './holdwalk/table.mjs';
+import { check, page, reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { state, s, js, until, press } from './layers/setup.mjs';
 import { done, sleep, fixture, deadlineIn } from './lib.mjs';
 import fs from 'node:fs';
@@ -215,7 +215,7 @@ async function listOpens(st, label, id, by) {
     for (let i = 0; i < 8 && !(await js(`document.querySelector('#list .kb')?.dataset.id === ${JSON.stringify(id)}`)); i++) await page.key('j');
     await page.key('Enter');
   }
-  await until(() => js(`document.querySelector('#chan-head .head-in')?.dataset.title === ${JSON.stringify(titles[id] || '')}`), 2000);
+  await until(() => js(`document.querySelector('#chan-head .head-in')?.dataset.title === ${JSON.stringify(titles[id] || { C1: '#kiosk-app', C2: '#launches' }[id])}`), 2000);
   await caughtUp();
   await read(st, label);
   enter(st, 'channel');
@@ -435,9 +435,7 @@ await run('a reload in the middle', async (st) => {
   await slkShows(st, 'A', th(''));
   await slkShows(st, 'M', conv('C2'));
   await slkShows(st, 'B', th('twin'));
-  await page.cdp('Page.reload', {});
-  await until(() => js('typeof slk !== "undefined" && !!slk.chosen()').catch(() => false), 5000);
-  await sleep(700);
+  await reload();
   await caughtUp();
   await page.asReader('0');
   await read(st, 'after the reload');
@@ -446,9 +444,7 @@ await run('a reload in the middle', async (st) => {
 });
 // sessionStorage that throws: the record lives in memory.
 const throws = await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: "for (const k of ['getItem', 'setItem', 'removeItem']) Storage.prototype[k] = () => { throw new Error('no storage'); };" });
-await page.cdp('Page.reload', {});
-await until(() => js('typeof slk !== "undefined" && !!slk.chosen()').catch(() => false), 5000);
-await sleep(700);
+await reload();
 await run('sessionStorage throws', async (st) => {
   await inReplyBox(st);
   await slkShows(st, 'A', th(''));
@@ -459,9 +455,7 @@ await run('sessionStorage throws', async (st) => {
   await slkShows(st, 'DB', conv(DB));
 });
 await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: throws.identifier });
-await page.cdp('Page.reload', {});
-await until(() => js('typeof slk !== "undefined" && !!slk.chosen()').catch(() => false), 5000);
-await sleep(700);
+await reload();
 // The cap at 3: the thread he approved stays through four forms, and the
 // form used last is kept over the one entered first.
 let capped = {};

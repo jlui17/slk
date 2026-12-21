@@ -10,7 +10,7 @@
 // "Finish the click first.", no hold. Run on lib.mjs's stub and headless
 // Chrome; invented content.
 import { check, done, deadlineIn, sleep } from './lib.mjs';
-import { reset, caughtUp } from './holdwalk/table.mjs';
+import { reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { layers, page, js, s, state, isOpen } from './layers/setup.mjs';
 
 deadlineIn(1_200_000);
@@ -19,8 +19,7 @@ const W = 1440, H = 900;
 // Every pointer event that reaches the page, from a listener before its
 // own: what each cell's press brought.
 await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { window.__ev = []; for (const ty of ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu', 'touchend']) addEventListener(ty, (e) => e.isTrusted && window.__ev.push(ty), true); })()` });
-await page.cdp('Page.reload', {});
-await sleep(1500);
+await reload();
 const toastSpy = () => js(`(() => { window.__toasts = []; window.__ev = []; if (!window.__toastSpy) { window.__toastSpy = 1; const t = slk.toast; slk.toast = (x, k) => (window.__toasts.push(String(x)), t.call(slk, x, k)); } return 0; })()`);
 const center = (q) => js(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(q)})) { const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue; const x = Math.round(r.left + Math.min(r.width / 2, 40)), y = Math.round(r.top + Math.min(r.height / 2, 8)); const at = document.elementFromPoint(x, y); if (at && (e.contains(at) || at.contains(e))) return [x, y]; } return null; })()`);
 const M = (type, xy, o = {}) => page.cdp('Input.dispatchMouseEvent', { type, x: xy[0], y: xy[1], button: o.button || (type === 'mouseMoved' ? (o.buttons ? 'left' : 'none') : 'left'), buttons: o.buttons ?? (type === 'mousePressed' ? 1 : 0), clickCount: type === 'mouseMoved' ? 0 : 1 });
@@ -99,11 +98,10 @@ const cases = {
 const settings = [{ name: 'no layer', open: async () => {} }, ...layers.filter((l) => ['more', 'delete'].includes(l.name))];
 let dirty = false;
 async function fresh() {
-  await page.size(W, H);
+  if ((await js('innerWidth + "x" + innerHeight')) !== `${W}x${H}`) await page.size(W, H);
   if (dirty) {
     dirty = false;
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await reload();
   }
   state.drop = new Set();
   await reset({ thread: true, w: W });

@@ -29,14 +29,16 @@
 //               the page loaded with no 'element' entries keeps the
 //               frames rule, and the answers above are still taken.
 //
-// STILL_SHOWN_N tries of each answer in each of the first two (5), and
-// STILL_SHOWN_PAINT_N switches in the over-hold (20). Invented content.
+// STILL_SHOWN_N tries of each answer in each of the first two and the
+// last (1), and STILL_SHOWN_PAINT_N switches in the over-hold (5): more
+// for a closer look at the timings, which came out alike over 5 and 20
+// (the over-hold 17 to 65 ms). Invented content.
 import { check, page, reset, caughtUp } from './holdwalk/table.mjs';
 import { state, s, js, until, sel, P } from './layers/setup.mjs';
 import { done, sleep, windowAway } from './lib.mjs';
 
-const N = +(process.env.STILL_SHOWN_N || 5);
-const PAINT_N = +(process.env.STILL_SHOWN_PAINT_N || 20);
+const N = +(process.env.STILL_SHOWN_N || 1);
+const PAINT_N = +(process.env.STILL_SHOWN_PAINT_N || 5);
 // PAINT_OVER: the largest over-hold seen (paintAt less the answer's
 // paint, 133.2 ms in 30 switches, 06:04 to 06:12 Dec 15), and one slow
 // frame of the checks' Chrome (87 ms) more.

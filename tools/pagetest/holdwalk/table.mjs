@@ -151,6 +151,16 @@ async function reset({ thread = true, w = 1440 } = {}) {
   await js('slk.names.forget()');
 }
 
+// reload loads the page again and waits until the new page is up (its
+// script ran and slk's first commit applied); what the new page holds
+// input for (its quiet) every input of lib's waits out itself (b.seen).
+export async function reload() {
+  await js('(window.__before = 1, 0)');
+  await page.cdp('Page.reload', {});
+  const up = await until(() => js('!window.__before && typeof slk !== "undefined" && !!slk.chosen()').catch(() => false), 5000);
+  if (!up) throw new Error('the page did not load again');
+}
+
 // ---------- Rows: the ways the reader puts his keys somewhere ----------
 
 const CHAN_BOX = '#col-chan textarea';

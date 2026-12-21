@@ -10,7 +10,7 @@
 // request did not declare.
 import fs from 'node:fs';
 import { check, done, deadlineIn, sleep, fixture } from './lib.mjs';
-import { reset, caughtUp } from './holdwalk/table.mjs';
+import { reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { page, js, state, s, sel, isOpen, until } from './layers/setup.mjs';
 import { paintHeld } from './paint-held.mjs';
 
@@ -56,8 +56,7 @@ const focusId = () => js('JSON.stringify(JSON.parse(slk.keyboardAt())[1])');
 // releasePaint. A cell before the paint reads that a paint is owed just
 // before its input and again just after it, both while held.
 async function open(o, { unpainted, alsoForm = false }) {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await reload();
   await reset({ thread: true, w: 1440 });
   await page.endHold();
   state.parts = { ...state.parts, more: moreWith(o.lists) };

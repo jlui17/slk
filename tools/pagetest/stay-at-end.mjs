@@ -156,11 +156,31 @@ const edges = (b) => js(`(() => {
 })()`);
 
 const streamPoint = () => js(`(() => { const r = document.getElementById('stream').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 3)]; })()`);
+// still waits until the stream's scroll and size are the same over n
+// frames, its scroll having moved from from (a number) or not, at most
+// 1.5 s: a wheel's scroll has ended.
+const still = (from = null, n = 2) => js(`new Promise((ok) => {
+  const s = document.getElementById('stream');
+  const at = () => s.scrollTop + ' ' + s.scrollHeight + ' ' + s.clientHeight;
+  const end = performance.now() + 1500;
+  let last = at();
+  let same = 0;
+  const step = () => {
+    const now = at();
+    same = now === last ? same + 1 : 0;
+    last = now;
+    const moved = ${from === null} || Math.abs(s.scrollTop - ${from ?? 0}) >= 1 || s.scrollHeight - s.scrollTop - s.clientHeight < 1 || s.scrollTop === 0;
+    if ((same >= ${n} && moved) || performance.now() > end) ok(0);
+    else requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+})`);
 const wheel = async (dy) => {
   const [x, y] = await streamPoint();
+  const from = await js("document.getElementById('stream').scrollTop");
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', pointerType: 'mouse' });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy, pointerType: 'mouse' });
-  await sleep(300);
+  await still(from);
 };
 // place: his wheel takes the thread to its end, then up by up.
 const place = async (up) => {
@@ -171,14 +191,15 @@ const place = async (up) => {
 
 // mode puts the page in a look and view with the thread showing, the
 // keyboard in it.
+// The window is sized again only when a row left it at another width.
 const mode = async (m, w) => {
-  await page.size(w, 900);
+  if ((await js('innerWidth')) !== w) await page.size(w, 900);
   const look = m === 'slk' ? 'slk' : 't3';
   if ((await js('document.documentElement.dataset.look')) !== look) await page.key('e', { ctrl: true });
   if (m === 't3-thread') await page.asReader("slk.pinned.view('thread')");
   if (m === 't3-slack') await page.asReader("slk.pinned.view('slack')");
   await page.asReader('(slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
-  await sleep(300);
+  await still();
 };
 
 // load starts each row from slk's state as fresh() has it, with from
@@ -194,7 +215,7 @@ const load = async (from = {}) => {
   loaded = true;
   await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(KEY)} && !!document.querySelector('#pinned .pn-row') && document.querySelectorAll('#thread article.msg').length === ${(threadHTML().match(/<article /g) || []).length}`));
   await page.endHold();
-  await sleep(250);
+  await still();
 };
 
 // The changes: each is slk's (a commit) or the window's, none an act of
@@ -244,7 +265,8 @@ for (const w of [1440, 760]) {
         await c.go();
         await sleep(150);
         const pressWait = await js(`slk.clickWaits(...${lastPoint})`);
-        await sleep(550);
+        // What the change moved has settled: six frames alike.
+        await still(null, 6);
         const after = await measure();
         if (name === SHOT) await page.shot('stay-at-end-after.png');
         const kept = await edges(before);

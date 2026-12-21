@@ -54,7 +54,7 @@
 //
 // WM_CELLS (a regex on the cell's name), WM_TRIES, WM_DEADLINE.
 // Invented content, the stub of layers/setup.mjs, headless Chrome.
-import { check, reset, caughtUp } from './holdwalk/table.mjs';
+import { check, reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { done, deadlineIn, sleep, esc } from './lib.mjs';
 import { page, js, s, state, until } from './layers/setup.mjs';
 
@@ -157,12 +157,10 @@ async function fresh(extra = null) {
   people = PEOPLE;
   peopleGen++;
   state.parts = { ...(state.parts || {}), workspaces: wsHTML, pins: pinsHTML, people: () => `<i data-gen="${peopleGen}"></i>` };
-  await page.size(W, H);
-  await page.cdp('Page.reload', {});
-  await sleep(1300);
+  if ((await js('innerWidth + "x" + innerHeight')) !== `${W}x${H}`) await page.size(W, H);
+  await reload();
   try { await reset({ thread: true, w: W }); } catch {
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await reload();
     await reset({ thread: true, w: W });
   }
   await caughtUp();

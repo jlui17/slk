@@ -43,7 +43,7 @@
 //
 // RH_CELLS (names, separated by ;), RH_TRIES, RH_DEADLINE. Invented
 // content, the stub of layers/setup.mjs, headless Chrome.
-import { check, reset, caughtUp } from './holdwalk/table.mjs';
+import { check, reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { done, deadlineIn, sleep, windowAway } from './lib.mjs';
 import { page, js, s, state, until, openFormAsked } from './layers/setup.mjs';
 
@@ -178,12 +178,11 @@ const state0 = async (n) => ({ held: await js('slk.holding()'), banner: await ba
 
 async function fresh() {
   await js('(window.__releaseCommits?.(), window.__commitsBody = null, 0)').catch(() => {});
-  await page.size(W, H);
+  if ((await js('innerWidth + "x" + innerHeight')) !== `${W}x${H}`) await page.size(W, H);
   state.extra = { channel: channel(''), thread: thread('') };
   state.conv = 'C1';
   state.form = '';
-  await page.cdp('Page.reload', {});
-  await sleep(1500);
+  await reload();
   state.drop = new Set();
   await reset({ thread: true, w: W });
   s.push('channel', 'thread');

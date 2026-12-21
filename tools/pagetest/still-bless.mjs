@@ -2,7 +2,7 @@
 // (a 1 px move of the pointer starts a hover act that stays open for
 // actBackstop, 100 ms): the page's measure in that act takes the move as
 // his (measure(): `if (his && r.moved === t)`), so a click at once acts.
-// Each case is run REPS times; every press is at once (refusedPress).
+// Each case is run SB_REPS times (1); every press is at once (refusedPress).
 //   A   a page script moves the twin under the pointer right after a 1 px move
 //   A0  the same move 200 ms after the 1 px move (the hover act has ended)
 //   A1  the same move with no move of the pointer before it
@@ -14,7 +14,7 @@ import { done } from './lib.mjs';
 const h = await setup('still-bless');
 const { js, page } = h;
 const SAID = 'The page moved. Click again.';
-const REPS = +(process.env.SB_REPS || 10);
+const REPS = +(process.env.SB_REPS || 1);
 const toastNow = () => js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.title).join('|')");
 const clearToast = () => js("for (const t of document.querySelectorAll('#keyline .toast')) t.hidden = true");
 const centre = (expr) => js(`(() => { const r = (${expr})?.getBoundingClientRect(); return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null; })()`);

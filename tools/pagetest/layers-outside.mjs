@@ -22,7 +22,7 @@
 // page's rule for the cursor and the layers (lib's layerRule, after every
 // act), and that one Esc then closes the top layer. Invented content.
 import { check, done, deadlineIn, sleep, assets } from './lib.mjs';
-import { reset, caughtUp } from './holdwalk/table.mjs';
+import { reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { layers, page, js, s, state, isOpen } from './layers/setup.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -163,8 +163,7 @@ async function fresh() {
     state.outcomes = state.outcomes.map(([id, st, why]) => [id, st === 'pending' ? 'done' : st, why]);
     s.push('outcomes');
     await caughtUp();
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await reload();
   }
   await reset({ thread: true, w: 1440 });
   // No message is selected: a press that selects one selects it in every

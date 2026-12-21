@@ -14,7 +14,7 @@
 // "Draft for launches"); his own text goes into #kiosk's box by his press
 // and typing. KP_DEADLINE. Invented content, the stub of
 // layers/setup.mjs, headless Chrome.
-import { check, reset, caughtUp } from './holdwalk/table.mjs';
+import { check, reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { done, deadlineIn, sleep } from './lib.mjs';
 import { page, js, s, state, until, parts } from './layers/setup.mjs';
 
@@ -42,12 +42,11 @@ async function click(sel) {
 }
 
 async function fresh() {
-  await page.size(W, H);
+  if ((await js('innerWidth + "x" + innerHeight')) !== `${W}x${H}`) await page.size(W, H);
   state.parts = {
     'channel-box': () => parts['channel-box']().replace('data-draft=""', `data-draft="${state.conv === 'C2' ? 'Draft for launches' : 'Draft for kiosk'}"`),
   };
-  await page.cdp('Page.reload', {});
-  await sleep(1300);
+  await reload();
   await reset({ thread: true, w: W });
   await caughtUp();
   for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();

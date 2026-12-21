@@ -24,7 +24,7 @@
 //
 // KC_CONTROLS, KC_KEYS, KC_CHANGES, KC_DEADLINE. Invented content, the
 // stub of layers/setup.mjs, headless Chrome.
-import { check, reset, caughtUp } from './holdwalk/table.mjs';
+import { check, reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { done, deadlineIn, sleep } from './lib.mjs';
 import { page, js, s, state, until } from './layers/setup.mjs';
 
@@ -70,8 +70,7 @@ const initSource = `(() => {
   };
 })()`;
 await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: initSource });
-await page.cdp('Page.reload', {});
-await sleep(1500);
+await reload();
 
 const controls = {
   'its Block Kit button': { q: '#col-chan [id="c-990.0"] button.press', sends: 'press', swapped: around(card({ buttons: btn('reject', 'Approve') })) },
@@ -103,10 +102,9 @@ const focusNow = () => js("(() => { const a = document.activeElement; return a &
 
 async function fresh() {
   await js('(window.__releaseCommits?.(), window.__commitsBody = null, 0)').catch(() => {});
-  await page.size(W, H);
+  if ((await js('innerWidth + "x" + innerHeight')) !== `${W}x${H}`) await page.size(W, H);
   state.extra = { channel: ORIGINAL };
-  await page.cdp('Page.reload', {});
-  await sleep(1500);
+  await reload();
   state.drop = new Set();
   await reset({ thread: true, w: W });
   s.push('channel');

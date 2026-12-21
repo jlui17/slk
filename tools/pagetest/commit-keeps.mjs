@@ -29,7 +29,7 @@
 // CK_PARTS (keeps,press) narrow a run.
 // Invented content, the stub of layers/setup.mjs, headless Chrome.
 import fs from 'node:fs';
-import { check, reset, caughtUp } from './holdwalk/table.mjs';
+import { check, reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { done, deadlineIn, sleep, fixture } from './lib.mjs';
 import { page, js, s, state, until, showView, THREAD, layers } from './layers/setup.mjs';
 
@@ -245,8 +245,7 @@ async function fresh(name) {
   state.parts = {};
   state.list = list0;
   state.live = live0;
-  await page.cdp('Page.reload', {});
-  await sleep(1500);
+  await reload();
   state.drop = new Set();
   await reset({ thread: true, w: W });
   s.push('channel', 'thread', 'list', 'live');
