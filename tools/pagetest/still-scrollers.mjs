@@ -344,10 +344,11 @@ async function pickerSticky(r) {
   // The button sticks with its box's bottom on the rows' view: the pointer
   // 12 px over that, in the button's column; his wheel of 60 px brings the
   // section's top into view and the button, stuck, under the pointer.
-  // The lowest place in the button's column that lands on the rows (the
-  // key line lies over their last pixels).
+  // The lowest place in the button's column, 12 px or more over the
+  // rows' view bottom, that lands on the rows (the key line may lie over
+  // their last pixels).
   const x = Math.round((g.b[0] + g.b[2]) / 2);
-  const p = [x, await js(`(() => { const sc = ${SC}; for (let y = ${g.v[1]} - 3; y > ${g.v[0]} + 1; y -= 2) { const e = document.elementFromPoint(${x}, y); if (e && sc.contains(e)) return y; } return null; })()`)];
+  const p = [x, await js(`(() => { const sc = ${SC}; for (let y = ${g.v[1]} - 12; y > ${g.v[0]} + 1; y -= 2) { const e = document.elementFromPoint(${x}, y); if (e && sc.contains(e)) return y; } return null; })()`)];
   if (p[1] == null) throw new Error("no place in the button's column lands on the rows");
   r.p = p;
   r.atRest = await js(`__ss.name(document.elementFromPoint(${p[0]}, ${p[1]}))`);
