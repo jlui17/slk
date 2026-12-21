@@ -394,9 +394,9 @@ const MOVES = {
   // above every note: in the middle the keeper keeps the first message in
   // view, and at the bottom it keeps the newest, so X stays.
   'a photo above every note loading, X in the middle': { where: 'middle', photo: true, still: true },
-  // X itself edited longer, in the middle: its first words stay, its link,
-  // button and reaction move down.
-  'X itself edited longer, X in the middle': { where: 'middle', apply: () => (shown.longer = shown.x) },
+  // X itself edited longer, in the middle: its link, button and reaction
+  // move down, and X's own text, the same message, comes under the pointer.
+  'X itself edited longer, X in the middle': { where: 'middle', apply: () => (shown.longer = shown.x), still: true },
   'a photo above every note loading, the stream at the bottom': { where: 'bottom', photo: true, still: true },
   'a message in the thread': { where: 'bottom', thread: true, still: true },
 };
