@@ -3024,10 +3024,10 @@ The frame (`index.html`, `page.css`, `page.js`):
     target rule above closed it as it opened (at 420 tall the emoji
     picker never opened, More showed two thirds of itself). The rule
     that a layer whose message is gone closes stays as it is.
-    `placement-420.mjs`, `-560` and `-900` (`placement/walk.mjs`) take
-    the layers for a message from the registry, fail on one they do not
-    open, and open each on the newest, the oldest shown and a middle
-    message at 760 and 1440 wide: it stays open, its message shows, it
+    `placement.mjs` (`placement/walk.mjs`) takes the layers for a
+    message from the registry, fails on one it does not open, and opens
+    each on the newest, the oldest shown and a middle message at 760 x
+    420, 1440 x 420 and 1440 x 900: it stays open, its message shows, it
     shows whole, `slk.placeLayer` placed it for that message, the keys
     reach every item and the keyboard's item shows, and Esc gives the
     cursor back. A walk rather than a static rule: placing is what the

@@ -5,9 +5,8 @@
 // placed it for that message, the keys reach every item in it and the
 // keyboard's item shows, and Esc closes it with the cursor back where it
 // was. The layers come from the page's registry: a layer for a message
-// that this walk does not open fails. placement-420.mjs, -560 and -900
-// each walk one height at both widths, so each stays inside the time a
-// check file has.
+// that this walk does not open fails. placement.mjs walks the tight and
+// roomy sizes.
 import { stub, browser, check, done, sleep, esc, fixture } from '../lib.mjs';
 import fs from 'node:fs';
 
