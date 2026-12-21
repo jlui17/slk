@@ -561,7 +561,7 @@ await h.reset({ width: 1440, thread: true });
   const q = (sel) => `document.querySelector(${JSON.stringify(sel)})`;
   const change = (sel) => js(`(() => { const b = ${q(sel)}; b.dataset.action = 'delete'; if (b.tagName === 'BUTTON') b.textContent = 'Delete'; return 0; })()`);
   // holdBackstop keeps the next key act's 100 ms backstop until the keyup
-  // (its timer wrapped, as press-late-click wraps the press's), and
+  // (its timer wrapped), and
   // runBackstop runs it then, once. The order "change after the end task"
   // needs three round trips inside that backstop; under load they took up
   // to 149 ms, the backstop closed the act first and the cell missed its

@@ -3961,16 +3961,10 @@ The frame (`index.html`, `page.css`, `page.js`):
       question a tap on a link whose click came 150 or 400 ms late opened
       the link and left the question open; and under the remove-preview
       and join questions a refused tap on a link ("The page moved. Click
-      again.") opened the link when its click came late
-      (`press-late-click.mjs`: under no layer and every layer kind, a tap
-      on a message, on a link and on a link whose address changes under
-      the finger, with its click at once, 150 and 400 ms late and under a
-      40 times slower CPU, each compared with the click at once; a key
-      right after the touchend; a second tap after it; and slk's change
-      (a channel move, the thread closed, the tapped message removed, a
-      thread message removed, the answer to his star) right after the
-      backstop, before the late click; and his mouse moving or not
-      between the pointerdown and the late click). Only his own
+      again.") opened the link when its click came late. A tap's late
+      click had a check of its own (`press-late-click.mjs`, under every
+      layer kind and a 40 times slower CPU); it went with touch input
+      from the checks, as the reader uses a mouse. Only his own
       events end a press: the pointercancel, window blur and page hidden
       listeners ask `trusted(e)` first, as the gate does, so a script's
       blur or visibilitychange changes nothing (`static.mjs` lists every
@@ -4937,13 +4931,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     page a message below another starts 10 px or more under the other's
     lowest control, and at radius 0 Chrome put no pointerdown across that
     gap (`press-still.mjs`, nine taps).
-    `press-late-click.mjs` has slk remove the tapped message after the
-    tap's pointerup and before its click, under no layer and the delete
-    question: the click, on the text of the message that came down into
-    its place, selects nothing and is refused; and the same with no data
-    of slk's: "Copied the text" under his selection goes on its own timer
-    there, the message below moves up under the finger, and the click,
-    on another message, is refused too. `press-still.mjs` moves
+    `press-still.mjs` moves
     what a resting pointer is over (a message at the end, a photo above,
     a message removed above, an edit below) and presses 0, 100 and 300 ms
     after and after the still time, with the mouse and with a finger,
@@ -5388,8 +5376,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     still rule counts what moved during his own key's act as his
     (`press-after-answer.mjs`, failing until that rule changes).
     `press-escape.mjs` presses Escape during each kind of press under
-    each layer kind and none; `press-late-click.mjs` sends a key 200 ms
-    into a busy touchend under every layer kind. Rejected: taking a
+    each layer kind and none. Rejected: taking a
     control drawn again in its place with the same identity as the one
     pressed (Chrome clicks it for a finger, but not for a mouse, and the
     press would rest on the identity naming everything that matters);

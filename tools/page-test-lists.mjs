@@ -69,7 +69,6 @@ const reach = (file, seen = new Set()) => {
 const placedByHand = {
   'tools/pagetest/static.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
   'tools/pagetest/files.mjs downloads': { why: "the browser's downloads, in the check's own temp folder" },
-  'tools/pagetest/press-late-click-merge.mjs dir': { why: "the shards' results, named on its command line" },
   "tools/pagetest/picker.mjs fixture('picker')": { at: 'tools/pagetest/fixture/picker', tree: true, why: "the picker's fixture folder" },
   "tools/pagetest/threadstate.mjs fixture('threadstate')": { at: 'tools/pagetest/fixture/threadstate', tree: true, why: "the thread state's fixture folder, one folder of parts per state" },
 };
