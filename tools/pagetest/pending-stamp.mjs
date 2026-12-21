@@ -131,8 +131,11 @@ async function firstCell() {
   const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: "sessionStorage.removeItem('slk.place'); sessionStorage.removeItem('slk.hold');" });
   // slk's first answer comes late, so the paint is held before it.
   s.slowCommits = 1500;
+  // The old page runs its beforeunload listener (stream.js) before the
+  // reload goes: until the new one is there, slk is the old page's.
+  await js('(window.__oldPage = true, 0)');
   await page.cdp('Page.reload', {});
-  if (!(await until(() => js("typeof slk !== 'undefined' && !!slk.seenPaint"), 3000))) throw new Error('the page did not load');
+  if (!(await until(() => js("!window.__oldPage && typeof slk !== 'undefined' && !!slk.seenPaint"), 3000))) throw new Error('the page did not load');
   await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   await holdPaint();
   const r = {};
