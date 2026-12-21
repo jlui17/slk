@@ -947,6 +947,21 @@ reason below no longer holds.
   `linkpicker.View()`; `jumpToThreadParent` and the next-mention arm,
   whose bindings have no key (see "Key collisions kept on the fork's
   side").
+- `internal/ui/app.go`, `bootstrap.go`, `reducer_channels.go`,
+  `compose/model.go`, `reactionpicker/model.go` (test seams and one
+  cache) — the load spinner's 100 ms ticks and the first sixel clear's
+  700 ms tick go through `paintTick` (`painttick_fork.go`, `tea.Tick` in
+  production), the compose cursor's blink takes
+  `compose.CursorBlinkSpeed` (`blink_fork.go`, 0 keeps bubbles' own),
+  and the built-in emoji list is sorted once and cloned per caller
+  (`emojientries_fork.go`, `reactionpicker/builtins_fork.go`) instead of
+  three times per App. The package's `TestMain` (`main_fork_test.go`)
+  makes the toast clear, the blink and the paint ticks fire at once:
+  the test helpers run commands one at a time, so every tick was waited
+  out, and the package's tests took 200 s; they take 20 s. The 15 s
+  loading timeout and upstream's 200 ms open-thread debounce stay real.
+  Parallel tests were tried and rejected: `messages.NewWrapStyles`
+  writes package-level styles on every render.
 
 ## Many slks, one cache
 

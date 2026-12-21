@@ -86,7 +86,7 @@ var reduceChannels reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 			// blocks over the new one. Delay so the clear cannot land
 			// after the new images were painted.
 			a.sixelInitialClearScheduled = true
-			cmd = tea.Batch(cmd, tea.Tick(700*time.Millisecond, func(time.Time) tea.Msg {
+			cmd = tea.Batch(cmd, paintTick(700*time.Millisecond, func(time.Time) tea.Msg {
 				return sixelInitialClearMsg{}
 			}))
 		}
@@ -194,7 +194,7 @@ var reduceChannels reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 			}
 			if !a.sixelInitialClearScheduled {
 				a.sixelInitialClearScheduled = true
-				cmds = append(cmds, tea.Tick(700*time.Millisecond, func(time.Time) tea.Msg {
+				cmds = append(cmds, paintTick(700*time.Millisecond, func(time.Time) tea.Msg {
 					return sixelInitialClearMsg{}
 				}))
 			}

@@ -1161,8 +1161,8 @@ func NewApp() *App {
 	app.browserOpener = app.openURLCmd
 	// Seed the picker with built-in emojis so the autocomplete works even
 	// before the first workspace finishes loading customs.
-	app.compose.SetEmojiEntries(emoji.BuildEntries(nil))
-	app.threadCompose.SetEmojiEntries(emoji.BuildEntries(nil))
+	app.compose.SetEmojiEntries(builtinEmojiEntries())       // fork: emojientries_fork.go
+	app.threadCompose.SetEmojiEntries(builtinEmojiEntries()) // fork: emojientries_fork.go
 	app.wireSlashCompletion()
 	// Seed the channel finder with the "Threads" view shortcut so users
 	// can jump to the threads-list view from the same overlay they use
@@ -1212,7 +1212,7 @@ func (a *App) Init() tea.Cmd {
 	cmds := []tea.Cmd{declareGraphemeWidths}
 	if a.bootstrap.IsLoading() {
 		cmds = append(cmds,
-			tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg {
+			paintTick(100*time.Millisecond, func(time.Time) tea.Msg {
 				return SpinnerTickMsg{}
 			}),
 			tea.Tick(15*time.Second, func(time.Time) tea.Msg {
@@ -2360,7 +2360,7 @@ func (a *App) maybeFetchOlderHistory(atTop bool) tea.Cmd {
 	// fully loaded), no tick is alive and the glyph would freeze on its
 	// last frame.
 	return tea.Batch(
-		tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg {
+		paintTick(100*time.Millisecond, func(time.Time) tea.Msg {
 			return SpinnerTickMsg{}
 		}),
 		func() tea.Msg {

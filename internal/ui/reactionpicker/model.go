@@ -82,7 +82,7 @@ var _ interface {
 // New creates a new reaction picker with the full emoji list.
 func New() *Model {
 	m := &Model{}
-	m.buildEmojiList()
+	m.useBuiltinEmoji() // fork: builtins_fork.go
 	return m
 }
 

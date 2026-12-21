@@ -272,6 +272,7 @@ func setTextareaColors(ta *textarea.Model, bg, fg color.Color) {
 	s.Focused.Placeholder = base.Foreground(styles.TextMuted)
 	s.Blurred.Placeholder = base.Foreground(styles.TextMuted)
 	s.Cursor.Color = fg
+	s.Cursor.BlinkSpeed = CursorBlinkSpeed // fork: blink_fork.go
 	ta.SetStyles(s)
 }
 
