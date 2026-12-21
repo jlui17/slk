@@ -16,6 +16,6 @@
      list, the conversation and its thread, as without a view. pick: as
      slack, the picker's own parts in the columns. */
   .frame[data-view="thread"] .side, .frame[data-view="thread"] #col-chan { display: none; }
-  /* A thread zoomed full screen (zoom.js) fills the page. */
-  .frame.thread-zoom #pinned { display: none; }
+  /* A thread zoomed full screen (zoom.js) keeps this sidebar: the zoom
+     fills the Slack part of the page, right of it. */
 }

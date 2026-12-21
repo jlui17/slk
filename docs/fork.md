@@ -8166,7 +8166,17 @@ conversation, Ctrl+] and the thread at full screen
   with Ctrl+B before stays hidden. The zoom is the page's own: it does
   not zoom slk's terminal, and slk's `t` does not zoom the page. A
   hidden column takes no space, so the look report (`look.js`) does not
-  count it seen, and `h` and `l` skip it.
+  count it seen, and `h` and `l` skip it. In the t3 look the pinned
+  sidebar stays: the zoom fills the Slack part of the page, right of the
+  sidebar, in the Slack view and in the pinned thread view, at every
+  width, and the sidebar's rows stay where they were, so a press on one
+  right after `t` acts. `h` from the thread reaches the sidebar, and
+  opening another pinned thread keeps the zoom (the reader asked for a
+  full thread). In the pinned thread view, where the thread already has
+  the pane, `t` changes only the button, the key line's hint and the
+  thread column's 1 px left border at 1100 px and up; the Claude Code
+  panel stays as it was. `zoom-sidebar.mjs` checks it at 1440, 1100 and
+  760. Before, the zoom hid the sidebar too.
 
 Rejected for these:
 
@@ -8890,7 +8900,8 @@ shows from the first paint, with the keyboard where it was before
 thread's row. Under 900 px the sidebar shows beside one column, the
 keyboard's (P1.5, which replaced this package's rule that gave the
 sidebar's room to the channel list there). A
-thread zoomed full screen hides the sidebar. The tab's title follows
+thread zoomed full screen keeps the sidebar and fills the room right of
+it (`zoom.js`). The tab's title follows
 `pinned.TabTitle` for the view at any width. A column's own keys
 (the Inbox, search, pins, a view, the App Home tabs) are off while the
 keyboard is in the sidebar, as while it is in the channel list. In the

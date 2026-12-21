@@ -48,7 +48,11 @@ const until = async (fn, ms = 2000) => {
 const L = () => page.js(`(() => {
   const vis = (sel) => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; };
   const w = (sel) => Math.round(document.querySelector(sel)?.getBoundingClientRect().width || 0);
-  return { zoom: document.getElementById('frame').classList.contains('thread-zoom'), list: vis('#list'), chan: vis('#col-chan'), main: w('#col-main'),
+  // The room the zoom may fill: the window less the pinned sidebar, which
+  // the t3 look keeps at the left (look-t3-pinned.css).
+  const pinned = document.getElementById('pinned');
+  const room = Math.round(innerWidth - (pinned.getClientRects().length ? pinned.getBoundingClientRect().right : 0));
+  return { zoom: document.getElementById('frame').classList.contains('thread-zoom'), list: vis('#list'), chan: vis('#col-chan'), main: w('#col-main'), room,
     content: w('#thread'), box: vis('#compose'), where: vis('#head .where') ? document.querySelector('#head .where').textContent : '',
     button: document.querySelector('#head .zoom')?.getAttribute('aria-pressed') || '', col: slk.col?.id, keyline: document.getElementById('hints').textContent };
 })()`);
@@ -60,7 +64,7 @@ await page.key('G');
 check('both columns count as seen before the zoom', await until(() => lastLook().includes('C1/') && lastLook().includes(`C1/${P}`)), lastLook());
 await page.key('t');
 let z = await L();
-check('t fills the page with the thread: no list, no channel column', z.zoom && !z.list && !z.chan && z.main === 1440, z);
+check('t fills the page with the thread, right of the pinned sidebar in the t3 look: no list, no channel column', z.zoom && !z.list && !z.chan && z.main === z.room, z);
 check('the thread keeps its reading width, with its box', z.content > 600 && z.content < 760 && z.box, z);
 check('its header names the channel', z.where === '#kiosk-app', z);
 check('the keyboard is in the thread, and the key line says how to leave', z.col === 'thread' && z.keyline.includes('Leave full screen'), z);
@@ -100,7 +104,7 @@ await sleep(300);
 check('at 760 slk\'s thread over the channel holds the next key until Esc', await page.endHold());
 await page.key('t');
 z = await L();
-check('at 760 t hides the list and shows the thread alone', z.zoom && !z.list && !z.chan && z.main === 760 && z.box && z.where === '#kiosk-app', z);
+check('at 760 t hides the list and shows the thread alone, right of the pinned sidebar in the t3 look', z.zoom && !z.list && !z.chan && z.main === z.room && z.box && z.where === '#kiosk-app', z);
 await shot('zoom-760.png');
 await page.key('t');
 // P1.5: under 900 px the t3 look's Slack view shows the pinned sidebar and

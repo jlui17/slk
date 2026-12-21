@@ -1,7 +1,9 @@
 // Full screen for the thread: t, or the button in the thread's header,
 // makes the open thread fill the page: the channel list and the channel
 // column go, and the thread stays one reading column with its box, its
-// header naming the channel. t again, or closing the thread, goes back.
+// header naming the channel. In the t3 look the pinned sidebar stays at
+// the left, and the thread fills the room right of it. t again, or
+// closing the thread, goes back.
 // The zoom is the page's own: slk's terminal does not zoom with it, and
 // slk's own t does not zoom the page. A column the zoom hides takes no
 // space, so the page's look report (look.js) does not count it seen.

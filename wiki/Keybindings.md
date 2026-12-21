@@ -102,7 +102,7 @@
 | `Ctrl+H` / `Ctrl+L`, `Ctrl+A` | Web page | Go back / forward through the conversations slk visited; open or leave Activity |
 | `P` | Web page | Open Jump for a pasted Slack message link; Enter opens it |
 | `1`–`9` | Web page | Switch workspace, with more than one; the workspace name at the top of the list opens a menu of them (a dot marks unread elsewhere) |
-| `Enter` | Web page (conversation) | Open the selected message's thread (or click its replies line); `q`, `Ctrl+]`, ✕ or the back link closes the thread, and `t` (or the button before the header's ⋯) shows it full screen and back |
+| `Enter` | Web page (conversation) | Open the selected message's thread (or click its replies line); `q`, `Ctrl+]`, ✕ or the back link closes the thread, and `t` (or the button before the header's ⋯) shows it full screen and back; in the t3 look the pinned sidebar stays at the left and the thread fills the rest |
 | `i`, `Esc` | Web page | Put the cursor in the box of the column the keyboard is in; take it out. Each box is slk's own box for that thread or conversation: what is typed shows in both and is saved as slk's draft |
 | `Enter`, `Shift+Enter`, `Alt+Enter` | Web page (box) | Send; new line; in the thread, send the reply to the channel too (or tick "Also send to #channel") |
 | `@`, `#`, `:`, `/` | Web page (box) | Open slk's lists of people, channels and emoji (`:` with two letters); `/` in an empty box lists slash commands. ↑ / ↓ or `Ctrl+P` / `Ctrl+N` move, Enter or Tab picks, Esc closes. A slash command runs as from slk's box |
