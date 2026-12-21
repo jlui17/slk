@@ -57,6 +57,10 @@ const parts = {
   'view-drafts': () => view('drafts', () => grow(fx('views', 'view-drafts.html'), N)),
   'view-apphome': () => view('apphome', () => fx('apps', 'apphome.html').replace('<div class="hblock">', Array.from({ length: N }, (_, i) => `<div class="hblock"><div class="bk"><p>Report ${i} about a kiosk on the pier.</p></div></div>`).join('') + '<div class="hblock">')),
   inbox: () => grow(fx('inbox', 'inbox.html'), N),
+  // The t3 look's pinned sidebar of fifty threads, and the Claude Code
+  // panel of a long session that follows the open thread (session.js).
+  pinned: () => fx('pinned', 'fifty.html'),
+  session: () => (state.session ? fx('session', 'long', 'session.html').replace(/data-team="[^"]*" data-thread="[^"]*"/, 'data-team="T1" data-thread="C1/100.0"') : ''),
   pins: () => (state.pins ? '<div class="pins" data-team="T1" data-channel="C1" data-name="#kiosk-app" data-tab="true" data-pane="false">'
     + `<section class="plist" data-list="pins" data-state="ready"><h3 class="phead">Pins <span class="pcount">${N}</span></h3><div class="prows">`
     + Array.from({ length: N }, (_, i) => `<div class="prow" data-i="${i}" data-key="${100 + i}.0" data-href="" data-fold="pin ${i}"><div class="where"><span class="when">Dec 5</span></div><div class="who">${PEOPLE[i % 4]}</div><div class="body"><p>Pin ${i}: the runbook, section ${i}.</p></div></div>`).join('')
@@ -175,6 +179,12 @@ const rows = [
   { name: 'the Inbox', cover: 'inbox.js', host: '.vstream', rows: '.vin .irow', end: 'bottom', more: async () => false, arrive: async () => { await showView(''); await page.asReader('slk.ownViews.inbox()'); await until(async () => (await count('.vin .irow')) >= N); } },
   { name: 'pins and bookmarks', cover: 'pins.js', host: '.vstream', rows: '.vin .prow', end: 'bottom', more: async () => false, arrive: async () => { await closeCover(); await page.asReader("slk.focusColumn(document.getElementById('channel'))"); await page.key('p'); await until(async () => (await count('.vin .prow')) >= N);; } },
   { name: 'search results', cover: 'search.js', host: '.vstream', rows: '.vin .hit', end: 'bottom', more: async () => false, arrive: async () => { await closeCover(); await page.key('f', { ctrl: true }); await page.type('rentals'); await page.key('Enter'); await until(async () => (await count('.vin .hit')) >= N); } },
+  // The t3 look's alone (the slk look draws neither): the pinned
+  // sidebar's list (pinned.js marks it scrolled) and the Claude Code
+  // panel's transcript, in the thread view (session.js keeps it at its
+  // end). hears is an element whose capture listener hears the scroll.
+  { name: 'the pinned sidebar', t3: true, host: '#pinned .pn-list', hears: '#pinned', rows: '#pinned .pn-row', end: 'bottom', more: async () => false, arrive: async () => { await closeCover(); await until(async () => (await count('#pinned .pn-row')) >= N); } },
+  { name: 'the Claude Code panel', t3: true, host: '#session .sp-scroll', rows: '#session .sp-scroll > *', end: 'top', more: async () => false, arrive: async () => { state.session = true; s.push('session'); await caughtUp(); await page.asReader("slk.pinned.view('thread')"); await until(() => js("!!document.querySelector('#session .sp-scroll')?.getClientRects().length")); } },
 ];
 
 // wheel scrolls host to its end with the wheel alone: the pointer comes
@@ -194,7 +204,13 @@ async function wheel(row) {
 }
 
 const walked = new Set(); // the hosts scrolled
+const t3 = (await js('document.documentElement.dataset.look')) === 't3';
 for (const row of rows) {
+  if (row.t3 && !t3) {
+    check(`${row.name}: the slk look does not draw it`, !(await js(`!!document.querySelector(${JSON.stringify(row.host)})?.getClientRects().length`)));
+    walked.add(row.hears || row.host);
+    continue;
+  }
   await row.arrive();
   await sleep(200);
   const pages = await row.more();
@@ -204,6 +220,7 @@ for (const row of rows) {
   const scrolled = r0 > 0 && (await js(`(() => { const e = document.querySelector(${JSON.stringify(row.host)}); return e.scrollHeight > e.clientHeight + 100; })()`));
   const there = await wheel(row);
   walked.add(row.host);
+  if (row.hears) walked.add(row.hears);
   // What the scroll asks of slk comes in; then the page draws it.
   await sleep(400);
   await caughtUp();
