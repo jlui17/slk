@@ -330,10 +330,15 @@ func (a *App) pageHidden() gui.Hidden {
 	return h
 }
 
+// inHerdrPane says slk runs in a herdr pane: SetAgentReporter installed
+// the reporter, with the tab namer and the user lookup :agent and
+// :retitle need (wireHerdr, with the marks).
+func (a *App) inHerdrPane() bool { return a.agentSidebar.report != nil }
+
 // commandsFed is what the commands part last fed from.
 type commandsFed struct {
 	team, channel, threadChannel, threadTS string
-	starred                                bool
+	starred, herdr                         bool
 	gen, marks                             uint64
 }
 
@@ -351,7 +356,7 @@ func (c *commandsPart) forget() { c.fed = false }
 
 func (c *commandsPart) feed(a *App) {
 	p := &a.threadPage
-	key := commandsFed{team: a.activeTeamID, gen: p.header.commandsGen, marks: a.agentSidebar.marksGen}
+	key := commandsFed{team: a.activeTeamID, gen: p.header.commandsGen, marks: a.agentSidebar.marksGen, herdr: a.inHerdrPane()}
 	if a.pageNotice() == "" && a.messagepane != nil {
 		key.channel, key.starred = a.activeChannelID, a.messagepane.HeaderStarred()
 	}
@@ -365,7 +370,7 @@ func (c *commandsPart) feed(a *App) {
 	cmds := gui.Commands{
 		TeamID: key.team, Workspace: a.activeTeamName(),
 		ChannelID: key.channel, Starred: key.starred,
-		ThreadChannelID: key.threadChannel, ThreadTS: key.threadTS,
+		ThreadChannelID: key.threadChannel, ThreadTS: key.threadTS, Herdr: key.herdr,
 		SavedID: p.header.saved.id, SavedName: p.header.saved.name,
 	}
 	if key.channel != "" {

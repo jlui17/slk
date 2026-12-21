@@ -541,3 +541,19 @@ func TestPageCommands_LeaveTheTerminalsWriting(t *testing.T) {
 		t.Errorf("the terminal changed:\nbefore %+v\nafter  %+v\nclipboard %v", before, after, f.clipboard)
 	}
 }
+
+// The thread's commands say whether slk runs in a herdr pane, so the
+// page's menu offers :agent and :retitle only where they can work: in
+// herdr the entry says so, outside herdr (slk gui) it does not.
+func TestPageCommands_SayWhetherSlkRunsInAHerdrPane(t *testing.T) {
+	app, _, pageURL := headerApp(t)
+	app.Update(threadPageNoopMsg{})
+	if got := commandsData(t, pageURL, "thread"); !strings.Contains(got, `data-herdr="1"`) {
+		t.Errorf("in herdr the thread's commands say %q; want data-herdr", got)
+	}
+	app.SetAgentReporter(nil, nil, nil, nil)
+	app.Update(threadPageNoopMsg{})
+	if got := commandsData(t, pageURL, "thread"); got == "" || strings.Contains(got, `data-herdr`) {
+		t.Errorf("outside herdr the thread's commands say %q; want no data-herdr", got)
+	}
+}

@@ -28,6 +28,7 @@ const state = {
   // The commands part (once set), the hidden part, and slk's answer to
   // each action by its type and command name: [state, reason].
   commands: null, starred: false, agent: false, saved: '',
+  herdr: true, // slk runs in a herdr pane: the thread's entry says so
   hidden: null,
   answers: {},
 };
@@ -70,7 +71,7 @@ const parts = {
   commands() {
     if (!state.commands) return undefined;
     const saved = state.saved ? ` data-saved="S1x" data-saved-name="${esc(state.saved)}"` : '';
-    const thread = state.open ? `<i data-col="thread" data-place="${state.team} ${state.channel}/${state.ts}" data-where="in #${esc(state.chan)}"${state.agent ? ' data-agent="1"' : ''}></i>` : '';
+    const thread = state.open ? `<i data-col="thread" data-place="${state.team} ${state.channel}/${state.ts}" data-where="in #${esc(state.chan)}"${state.agent ? ' data-agent="1"' : ''}${state.herdr ? ' data-herdr="1"' : ''}></i>` : '';
     return `<div data-workspace="Tidewater Bikes"${saved}><i data-col="channel" data-place="${state.team} ${state.channel}/" data-where="in #${esc(state.chan)}"${state.starred ? ' data-starred="1"' : ''}></i>${thread}</div>`;
   },
   hidden() {
@@ -372,6 +373,19 @@ await openMenu('#head');
 await settle();
 check('... and the menu opened again shows the mark slk has', (await menuItems())[0] === 'Mark as agent thread :agent', await menuItems());
 await tab.key('Escape');
+// slk in no herdr pane (slk gui): the menu leaves out the two items that
+// could only refuse there (cmdline.mjs: typed, they still go to slk).
+state.herdr = false;
+slk.push('commands');
+await settle();
+await openMenu('#head');
+await settle();
+items = await menuItems();
+check('with slk in no herdr pane the thread menu leaves out Mark as agent thread and Name the tab from this thread', items[0] === 'Save the thread as a file S' && !items.some((i) => i.includes(':agent') || i.includes(':retitle')), items);
+await tab.key('Escape');
+state.herdr = true;
+slk.push('commands');
+await settle();
 // The conversation is starred (the star's first click above was done).
 state.answers.star = ['done', ''];
 R = await staleRow('#chan-head', null);

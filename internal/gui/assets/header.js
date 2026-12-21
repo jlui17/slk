@@ -1,8 +1,8 @@
 // slk's own commands, on the two headers: a star beside the
 // conversation's name, as in Slack, and a small menu (⋯) at each header's
-// right with what slk's terminal does by a command or a key: track the
-// thread as the agent's (:agent), name the tab from it (:retitle), save
-// it as a file (S), copy the huddle link (H), hide a person's messages
+// right with what slk's terminal does by a command or a key: in a herdr
+// pane, track the thread as the agent's (:agent) and name the tab from
+// it (:retitle); save it as a file (S), copy the huddle link (H), hide a person's messages
 // (:suppress) and see who is hidden (:suppressed), and reload slk's
 // connections (Ctrl+R). The keys slk has work on the page too, and so
 // do the commands on slk's ":" line (cmdline.js). Each item sends one
@@ -25,7 +25,7 @@
     const d = root?.dataset || {};
     cmds = { workspace: d.workspace || '', saved: d.saved || '', savedName: d.savedName || '', cols: {} };
     for (const el of root?.children || []) {
-      cmds.cols[el.dataset.col] = { place: el.dataset.place, where: el.dataset.where, starred: 'starred' in el.dataset, agent: 'agent' in el.dataset };
+      cmds.cols[el.dataset.col] = { place: el.dataset.place, where: el.dataset.where, starred: 'starred' in el.dataset, agent: 'agent' in el.dataset, herdr: 'herdr' in el.dataset };
     }
   });
 
@@ -206,8 +206,11 @@
     const out = [];
     if (col === 'channel') out.push({ label: e.starred ? 'Unstar this conversation' : 'Star this conversation', run: () => star(col, e) });
     if (col === 'thread') {
-      out.push({ label: e.agent ? 'Unmark agent thread' : 'Mark as agent thread', said: ':agent', run: () => command(col, 'agent', e) });
-      out.push({ label: 'Name the tab from this thread', said: ':retitle', run: () => command(col, 'retitle') });
+      // With slk in no herdr pane (slk gui) these two could only refuse:
+      // the menu leaves them out, and typed (cmdline.js) they still go to
+      // slk, which says why.
+      out.push({ label: e.agent ? 'Unmark agent thread' : 'Mark as agent thread', said: ':agent', unlisted: !e.herdr, run: () => command(col, 'agent', e) });
+      out.push({ label: 'Name the tab from this thread', said: ':retitle', unlisted: !e.herdr, run: () => command(col, 'retitle') });
       out.push({ label: 'Save the thread as a file', key: 'S', run: () => command(col, 'save-thread') });
     }
     out.push({ label: 'Copy the huddle link', key: 'H', run: () => command(col, 'huddle') });
@@ -257,6 +260,7 @@
     if (menu.view === 'commands') {
       menu.items = items(menu.col);
       for (const [i, it] of menu.items.entries()) {
+        if (it.unlisted) continue;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'cmd-item';

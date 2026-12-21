@@ -82,11 +82,14 @@ type Commands struct {
 	Starred      bool
 	// ThreadChannelID and ThreadTS are the thread open in slk, ThreadWhere
 	// its conversation as a hide names it, and AgentMarked whether
-	// :agent marked it.
+	// :agent marked it. Herdr says slk runs in a herdr pane, where
+	// :agent and :retitle can work: elsewhere (slk gui) they only refuse,
+	// and the thread's menu leaves them out.
 	ThreadChannelID string
 	ThreadTS        string
 	ThreadWhere     string
 	AgentMarked     bool
+	Herdr           bool
 	// Saved is the thread file slk saved last for the page, "" for none:
 	// its id under saved/ and its name.
 	SavedID, SavedName string
@@ -116,8 +119,8 @@ func renderCommands(c Commands) string {
 			esc(c.TeamID+" "+c.ChannelID+"/"), esc(c.ChannelWhere), dataFlag(c.Starred, "starred"))
 	}
 	if c.ThreadTS != "" {
-		fmt.Fprintf(&b, `<i data-col="thread" data-place="%s" data-where="%s"%s></i>`,
-			esc(c.TeamID+" "+c.ThreadChannelID+"/"+c.ThreadTS), esc(c.ThreadWhere), dataFlag(c.AgentMarked, "agent"))
+		fmt.Fprintf(&b, `<i data-col="thread" data-place="%s" data-where="%s"%s%s></i>`,
+			esc(c.TeamID+" "+c.ThreadChannelID+"/"+c.ThreadTS), esc(c.ThreadWhere), dataFlag(c.AgentMarked, "agent"), dataFlag(c.Herdr, "herdr"))
 	}
 	b.WriteString(`</div>`)
 	return b.String()

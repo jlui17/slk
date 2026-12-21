@@ -7640,6 +7640,12 @@ What is happening now, and slk's own commands, on the two headers
   | Star / Unstar | `setStarredChannel` | Slack (stars.add, stars.remove) |
   | Hide an author, Show again | `addSuppression`, `:suppressed`'s removal | slk's rules (config.toml) |
 
+  The first two are offered only when slk runs in a herdr pane (the
+  thread's entry carries `data-herdr`): in slk gui they could only
+  refuse, so the menu leaves them out. Typed on the `:` line they still
+  go to slk, which says why it does nothing there ("Agent threads need
+  slk in a herdr pane.").
+
   `H` and `S` read slk's focus to find their target; the page sets the
   focus to the column it names for that one call and puts it back
   (`withFocus`). Hiding asks `:suppress`'s question under the message
