@@ -154,9 +154,14 @@ await sleep(150);
 await page.shot('session-markdown-1440-wide.png');
 
 // ---------- the transcript keeps to its end as replies come ----------
+const texts = (n) => until(() => js(`document.querySelectorAll('#session .sp-text').length === ${n}`));
 await show('markdown-start');
+await texts(1);
+await sleep(100);
 const start = await talkAt();
 await show('markdown');
+await texts(3);
+await sleep(100);
 const grown = await talkAt();
 // More replies, as slk would draw them: copies of the first reply,
 // which slk rendered, before the turn's end.
@@ -167,7 +172,7 @@ const ends = [];
 for (const n of [1, 2, 3]) {
   state.session = more(n);
   s.push('session');
-  await until(() => js(`document.querySelectorAll('#session .sp-text').length === ${3 + n}`));
+  await texts(3 + n);
   await sleep(100);
   ends.push(await talkAt());
 }
@@ -176,7 +181,7 @@ await js(`(() => { const t = document.querySelector('#session .sp-scroll'); t.sc
 await sleep(150);
 state.session = more(4);
 s.push('session');
-await until(() => js(`document.querySelectorAll('#session .sp-text').length === 7`));
+await texts(7);
 await sleep(100);
 const up = await talkAt();
 check('a reader who scrolled up stays where he is as a reply comes', !up.atEnd && up.top === 0, up);
@@ -190,7 +195,7 @@ await sleep(150);
 const tabs0 = (await page.tabs()).length;
 state.session = more(5);
 s.push('session');
-await until(() => js(`document.querySelectorAll('#session .sp-text').length === 8`));
+await texts(8);
 const fresh = await js(`(() => { const all = document.querySelectorAll('#session .sp-text'); const a = [...all[all.length - 1].querySelectorAll('a')].find((x) => x.textContent === 'design doc'); a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, waits: slk.clickWaits(r.left + r.width / 2, r.top + r.height / 2) }; })()`);
 page.refusedPress('a press on a link of a reply that just came');
 await page.mouse(fresh.x, fresh.y, true);
@@ -210,7 +215,7 @@ let theme = '';
 for (let i = 0; i < 6 && theme !== 'harbor-night'; i++) {
   await page.key('y', { ctrl: true });
   await sleep(150);
-  theme = await js('document.documentElement.dataset.theme || ""');
+  theme = await js("document.cookie.split('; ').find((c) => c.startsWith('slk.page.theme='))?.slice(15) || ''");
 }
 const ink = await js(`(() => { const k = document.querySelector('#session .md-code .hl-k'); const i = document.createElement('i'); i.style.color = 'var(--blue)'; document.body.append(i); const blue = getComputedStyle(i).color; i.remove(); return [getComputedStyle(k).color, blue]; })()`);
 check('in a theme file, the code\'s keyword takes the theme\'s accent', theme === 'harbor-night' && ink[0] === ink[1] && ink[0] !== md.goInk[0], { theme, ink, before: md.goInk[0] });

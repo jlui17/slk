@@ -55,7 +55,9 @@
 /* A table scrolls sideways inside itself. */
 [data-look="t3"] #session .sp-text .md-table { margin: 8px 0; overflow-x: auto; }
 [data-look="t3"] #session .sp-text table { border-collapse: collapse; font: 400 13px/19px var(--body-face); }
-[data-look="t3"] #session .sp-text :is(th, td) { max-width: 24rem; padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
+/* A cell keeps to one line: a narrow panel scrolls a wide table rather
+   than break its words. */
+[data-look="t3"] #session .sp-text :is(th, td) { padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
 [data-look="t3"] #session .sp-text :is(th, td):first-child { padding-left: 0; }
 [data-look="t3"] #session .sp-text :is(th, td):last-child { padding-right: 0; }
 [data-look="t3"] #session .sp-text th { font-weight: 600; color: var(--ink-bold); border-bottom-color: var(--line-strong); }

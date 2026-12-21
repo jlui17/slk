@@ -64,15 +64,21 @@ if (look === 't3') {
   const out = await until(() => js('!slk.session.active()'), 1000);
   check('l moves the keys into the panel and h back out', inPanel && out, { inPanel, out });
 
+  await js("(window.__nwToasts = [], (() => { const own = slk.toast; slk.toast = function (t, k) { window.__nwToasts.push(String(t)); return own.call(this, t, k); }; })(), true)");
   await page.key('l');
   await page.key('i');
   await until(() => js("document.activeElement?.id === 'session-box'"), 1000);
   await page.type('ship it');
+  const typed = await js("[document.activeElement?.id, document.getElementById('session-box').value, document.getElementById('session-box').disabled, slk.session.active()]");
+  // Enter sends only once the panel has been still (session.js): a
+  // reader who looks first.
+  const send = await js("(() => { const r = document.querySelector('#session .sp-send').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()");
+  await page.untilClickActs(send);
   const from = s.posts.length;
   await page.key('Enter');
   await until(() => s.posts.length > from, 2000);
   const sent = s.posts.slice(from).find((p) => p.type === 'send-to-session');
-  check('i and Enter send the prompt to the session', sent?.text === 'ship it', s.posts.slice(from));
+  check('i and Enter send the prompt to the session', sent?.text === 'ship it', { typed, posts: s.posts.slice(from), toasts: await js('window.__nwToasts'), box: await js("document.getElementById('session-box').value") });
   await page.key('Escape');
 }
 
