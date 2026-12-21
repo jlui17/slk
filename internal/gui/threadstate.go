@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -26,6 +27,7 @@ type ThreadState struct {
 	// Title is the thread's root, one line; Where its conversation's
 	// name and Glyph its kind ("hash", "lock", "person").
 	Title, Where, Glyph string
+	Root                string // the root's line, the title's tooltip; "" when Title is it
 	// Pinned says the thread is pinned in the workspace. Sentence is the
 	// line under the header; Snoozed and Settled pick the controls' moves
 	// (Wake for Snooze, Un-settle for Settle).
@@ -113,7 +115,7 @@ func renderThreadState(v ThreadState) string {
 	}
 	fmt.Fprintf(&b, `<div class="ts" data-team="%s" data-thread="%s" data-new="%s"%s>`, esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(v.NewTS), attrs)
 	fmt.Fprintf(&b, `<div class="ts-title" data-slot="title"><span class="tt" title="%s">%s</span><span class="tw">%s<span>%s</span></span></div>`,
-		esc(v.Title), esc(v.Title), pinnedIcon(v.Glyph, "g"), esc(v.Where))
+		esc(cmp.Or(v.Root, v.Title)), esc(v.Title), pinnedIcon(v.Glyph, "g"), esc(v.Where))
 	b.WriteString(`<div class="ts-controls" data-slot="controls"><span class="ts-session" data-slot="session">` + followHTML(v) + `</span>`)
 	for _, c := range threadStateControls(v) {
 		cls := "ts-ctl"

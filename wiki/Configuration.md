@@ -264,6 +264,17 @@ identity_ttl_days = 7   # refetch a cached user/bot name and avatar this many
 # label; the automatic label never does.
 # tab_name_hints are freeform lines handed to the model as naming
 # guidance on both, e.g. what your task ids look like.
+# The same model, with the same transcript and hints, titles the threads
+# pinned in the thread page's sidebar, in herdr or not: once when a
+# thread is pinned (or, for one pinned before, when slk next loads it),
+# never again by itself.
+# The title shows in the row, the thread's header and the browser tab;
+# the root's first line stays the row's tooltip. A row's "…" menu has
+# Rename… (r: type a title; an empty one goes back to the model's) and,
+# with the model configured, Auto rename (a: ask the model again). The
+# title also shows in herdr's agent sidebar entry for a pinned thread
+# that needs you; it never renames the herdr tab. A model that keeps
+# failing is asked less and less often, at most once a day per thread.
 [herdr]
 disabled = false   # set true to opt out of agent-sidebar reporting
 tab_name_model = ""   # e.g. "claude-sonnet-5-5"; empty disables (default)

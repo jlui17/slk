@@ -384,9 +384,24 @@ const layers = [
   // The sessions list (stage 2), from the sessions line of a sidebar
   // with three Claude Code sessions.
   { name: 'pinned-sessions', t3: true, own: ['j', 'k'], open: async () => { await showSessions(); await page.asReader("(slk.pinnedList.enter('nav:sessions'), slk.keyline())"); await press('Enter'); } },
+  // A row's title field (pinnedtitle.js), from its menu's Rename… (r):
+  // every key types into it.
+  { name: 'pinned-rename', t3: true, own: [], open: openRename },
 ].filter((l) => !l.t3 || t3);
 // The layers only the t3 look can open: its pinned sidebar's menus.
-const pinnedOnly = ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'pinned-field'];
+const pinnedOnly = ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'pinned-field', 'pinned-rename'];
+// openRename has slk draw the sidebar with titles and the row menu's
+// title items (fixture/pintitles), until closeAll, and opens the first
+// row's title field.
+async function openRename() {
+  state.pinned = fs.readFileSync(fixture('pintitles', 'titles.html'), 'utf8');
+  s.push('pinned');
+  await until(() => js("!!document.querySelector('#pinned .pn-ri[data-action=\"rename-thread\"]')"));
+  await enterPinned();
+  await page.click('#pinned .pn-row .pn-more');
+  await landed();
+  await press('r');
+}
 // enterPinned shows the sidebar and puts the keyboard on its first thread.
 // The Slack view it shows lays the channel out again, so the channel's
 // Block Kit button (the click-outside walk's) is scrolled back to show.
@@ -463,6 +478,7 @@ const fields = [
   { name: "an app form's box", focus: async () => { await openFormAsked(); await page.asReader("document.querySelector('.form-shade textarea').focus()"); } },
   { name: 'the command line', focus: async () => { await sel(`m-${P}`); await press(':'); } },
   { name: "the channel list's filter", focus: async () => { await blur(); await page.asReader('slk.list.enter()'); await press('/'); } },
+  ...(t3 ? [{ name: "a pinned row's title field", focus: openRename }] : []),
   // A select takes no typed text (Space in it sends the choice).
   { name: "an App Home's select", text: false, focus: async () => { await showView('apphome'); await page.asReader("(slk.focusColumn(document.getElementById('channel')), document.querySelector('.vin .hrow select').focus())"); await page.endHold(); } },
 ];

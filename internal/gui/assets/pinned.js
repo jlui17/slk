@@ -83,9 +83,11 @@
 
   // partKey names an element of the part by what it is (a thread's row,
   // a shelf, a nav row), and holdsRows is a box slk draws rows in, whose
-  // rows are applied inside it (pinnedHTML, internal/gui/pinned.go).
+  // rows are applied inside it (pinnedHTML, internal/gui/pinned.go). A
+  // thread's row is applied inside it too: a title that lands changes its
+  // .ttl alone, and the row stays the element a press is on its way to.
   const partKey = (el) => el.dataset.key || (el.dataset.shelf && `shelf ${el.dataset.shelf}`) || (el.dataset.nav && `nav ${el.dataset.nav}`) || (el.matches('.pn-group') && `group ${el.dataset.group}`) || '';
-  const holdsRows = (el) => el.matches('.pn, .pn-list, .pn-foot, .pn-shelf, .pn-srows, .pn-chunk, .pn-group, .pn-grows');
+  const holdsRows = (el) => el.matches('.pn, .pn-list, .pn-foot, .pn-shelf, .pn-srows, .pn-chunk, .pn-group, .pn-grows, .pn-row');
 
   function draw(next) {
     const listTop = slot.querySelector('.pn-list')?.scrollTop ?? 0;
@@ -499,6 +501,7 @@
   }
   // The key a row menu's item shows: the sidebar's key for the same move.
   const itemKeys = { snooze: keys.snooze, 'wake-thread': keys.snooze, 'settle-thread': keys.settle, 'unsettle-thread': keys.settle, group: keys.group, 'unpin-thread': keys.pin };
+  slk.pinnedItemKeys = itemKeys; // pinnedtitle.js adds its items' keys
 
   // menuRow is what a menu was opened for: a thread's row, or for the
   // sessions list the sessions line.
@@ -642,6 +645,7 @@
     const action = item.dataset.action;
     if (name === 'groups') return chooseGroup(row, item, m.anchor);
     if (name === 'group') return chooseGroupMenu(row, item, m.anchor);
+    if (slk.pinnedTitle?.choose(row, action, () => closeMenu(name))) return; // pinnedtitle.js
     if (action === 'snooze') return openMenu('snooze', row, m.anchor);
     if (action === 'group') return openMenu('groups', row, m.anchor);
     closeMenu(name);
@@ -740,6 +744,7 @@
   // on a control that just showed (page.js's clickStill).
   let fieldBack = { at: -Infinity, key: '' };
   const fieldStill = 400;
+  slk.pinnedFieldBack = (key) => { fieldBack = { at: performance.now(), key }; }; // pinnedtitle.js's field too
 
   // placeField keeps the field under what it was opened for, and closes
   // it once that no longer shows; a group's field says the group went.

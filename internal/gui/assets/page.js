@@ -2499,6 +2499,7 @@ const landings = {
   'open-pinned-thread': 'thread', 'pin-thread': 'thread', 'unpin-thread': 'stays', 'settle-thread': 'stays', 'unsettle-thread': 'stays',
   'snooze-thread': 'stays', 'wake-thread': 'stays', 'undo-thread-move': 'channel|thread', 'preview-thread': 'stays', 'start-session': 'stays',
   'send-to-session': 'stays', 'answer-session': 'stays', 'interrupt-session': 'stays', 'stop-session': 'stays',
+  'rename-thread': 'stays', 'auto-rename-thread': 'stays', // a pinned thread's title (pinnedtitle.js)
   'set-thread-group': 'stays', 'new-thread-group': 'stays', 'edit-thread-group': 'stays', 'ungroup-threads': 'stays',
 };
 
@@ -2620,6 +2621,7 @@ const writes = new Set([
   'open-link-in', 'copy-profile', 'show-pane', 'shortcut-list', 'search-here', 'dm-order', 'switch-workspace', 'open-direct-message', 'command',
   'command-line', 'pin-thread', 'unpin-thread', 'settle-thread', 'unsettle-thread', 'snooze-thread', 'wake-thread', 'undo-thread-move',
   'start-session', 'send-to-session', 'answer-session', 'interrupt-session', 'stop-session',
+  'rename-thread', 'auto-rename-thread',
   'set-thread-group', 'new-thread-group', 'edit-thread-group', 'ungroup-threads',
 ]);
 
@@ -3194,6 +3196,7 @@ const layerKinds = {
   jump: 'jump box', 'list-filter': 'list filter', 'marks-list': 'list of marks', 'marks-wait': 'prompt for a mark letter', more: 'More menu',
   'new-message': 'New message picker', presence: 'presence menu', profile: 'profile card', react: 'emoji picker', shortcuts: 'shortcuts menu',
   viewer: 'image viewer', workspaces: 'workspaces menu', 'pinned-field': 'group name field',
+  'pinned-rename': 'title field',
 };
 slk.layerKinds = layerKinds;
 // layerNoun is the noun of the layer of a place's part ('layer form'),
@@ -4931,6 +4934,7 @@ const layerActs = {
   presence: 'no ground part', // presence, set-status: his own (pagePresence, pageSetStatus)
   'all-keys': 'no ground part', // posts nothing: it scrolls and closes
   viewer: 'no ground part', // posts nothing: d downloads the file it shows from the page's own server
+  'pinned-rename': 'no ground part', // rename-thread: the row's thread and what is typed (pageRenameThread)
 };
 // actsOnParts is the ground parts an act in layer l works on (layerActs):
 // none, the channel, its origin, or every ground part when it works on
@@ -4961,6 +4965,7 @@ const outsidePress = {
   hide: 'closes it and acts', join: 'closes it and acts', confirm: 'closes it and acts', 'forward-ask': 'closes it and acts',
   'view-question': 'closes it and acts', 'apphome-confirm': 'closes it and acts',
   'command-line': 'closes it and acts', 'list-filter': 'closes it and acts',
+  'pinned-rename': 'closes it and acts',
   form: 'keeps the cursor',
 };
 // closeOf is how layer t closes as his Esc closes it: its key line's Esc,

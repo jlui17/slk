@@ -36,6 +36,9 @@ func (db *DB) migratePinnedThreads() error {
 			return err
 		}
 	}
+	if err := db.migratePinnedThreadTitles(); err != nil { // pinnedthreadtitles_fork.go
+		return err
+	}
 	if _, err := db.conn.Exec(`
 		CREATE TABLE IF NOT EXISTS agent_thread_marks_version (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -81,7 +84,7 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 		p.VerdictState = pinned.AgentState(verdict)
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	return db.withPinnedTitles(workspaceID, out, rows.Err()) // pinnedthreadtitles_fork.go
 }
 
 // SavePinnedThread writes every column of p's row, inserting it when
@@ -114,6 +117,9 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 			pinUnix(p.PinnedAt), pinUnix(p.SettledAt), p.AutoSettled, pinUnix(p.UnsettledAt),
 			pinUnix(p.SnoozeUntil), p.UntilWoken, pinUnix(p.WokeAt),
 			p.VerdictKey, string(p.VerdictState), p.ThreadGroup)
+		if err == nil {
+			err = keepPinnedTitles(tx, p) // pinnedthreadtitles_fork.go
+		}
 		return true, err
 	})
 	if err != nil {

@@ -62,6 +62,7 @@ type appFork struct {
 	pinnedThreads   pinnedThreads      // pinnedthreads_fork.go
 	pinnedReads     pinnedReads        // pinnedthreads_service_fork.go
 	follows         follows            // threadpage_session_fork.go
+	pinnedTitles    pinnedTitles       // pinnedthreads_titles_fork.go
 
 	// pastePreviewMemo holds the compose boxes' pasted-image thumbnails
 	// by bytes, size and protocol; only View touches it

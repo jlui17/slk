@@ -31,17 +31,10 @@ const credentialTimeout = 5 * time.Second
 // logged and dropped, leaving the deterministic label standing, and a
 // failed judge request is logged and re-enters as a failed verdict.
 func wireAgentTabLabeler(app *ui.App, cfg config.Herdr, send func(tea.Msg)) {
-	if cfg.TabNameModel == "" {
+	cred, ok := labelCredential(cfg)
+	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), credentialTimeout)
-	cred, err := tablabel.ResolveCredential(ctx, cfg, antLoginTokens())
-	cancel()
-	if err != nil {
-		debuglog.Notify("tablabel: tab_name_model set but %v; deterministic labels only", err)
-		return
-	}
-	debuglog.Notify("tablabel: model calls authenticate with %s", cred.Source)
 	labeler := tablabel.New(cfg.TabNameModel, cfg.ResolveTabNameEffort(), cred)
 	judge := tablabel.New(cfg.ResolveAgentStatusJudgeModel(), cfg.ResolveAgentStatusJudgeEffort(), cred)
 	request := func(call func(context.Context) (tea.Msg, error)) {
@@ -62,6 +55,7 @@ func wireAgentTabLabeler(app *ui.App, cfg config.Herdr, send func(tea.Msg)) {
 			return ui.AgentTabRelabelMsg{TeamID: teamID, ChannelID: channelID, ThreadTS: threadTS, TaskID: id, FallbackTaskID: fallbackTaskID, RetitleGen: retitleGen, ReviewOpen: reviewOpen, Label: label}, err
 		})
 	})
+	app.SetPinnedTitler(pinnedTitler(labeler, cfg.TabNameHints, send)) // pinnedtitles_wiring.go
 	app.SetAgentWorkingJudge(func(teamID, channelID, threadTS, key, message string, earlier []string, author tablabel.Author, usersClaudeCodePost string) {
 		request(func(ctx context.Context) (tea.Msg, error) {
 			start := time.Now()
@@ -75,6 +69,23 @@ func wireAgentTabLabeler(app *ui.App, cfg config.Herdr, send func(tea.Msg)) {
 			return ui.AgentWorkingVerdictMsg{TeamID: teamID, ChannelID: channelID, ThreadTS: threadTS, Key: key, State: ui.AgentState(verdict), Failed: err != nil}, nil
 		})
 	})
+}
+
+// labelCredential is the credential the label model's calls use, when
+// herdr.tab_name_model is set and a key or the ant login resolves.
+func labelCredential(cfg config.Herdr) (tablabel.Credential, bool) {
+	if cfg.TabNameModel == "" {
+		return tablabel.Credential{}, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), credentialTimeout)
+	cred, err := tablabel.ResolveCredential(ctx, cfg, antLoginTokens())
+	cancel()
+	if err != nil {
+		debuglog.Notify("tablabel: tab_name_model set but %v; deterministic labels only", err)
+		return tablabel.Credential{}, false
+	}
+	debuglog.Notify("tablabel: model calls authenticate with %s", cred.Source)
+	return cred, true
 }
 
 // relabelHints is the user's tab_name_hints, followed by

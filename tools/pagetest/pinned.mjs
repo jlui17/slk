@@ -469,11 +469,15 @@ check('rows that move keep the keyboard on the thread it was on, not on its plac
 // pressed row as it was keeps its element, and the click lands on it; a
 // redraw that changes the pressed row is refused by the page's press
 // judge (page.js), and the click sends nothing.
-// retitled is day.html with row i's title changed, as slk would draw it.
-const retitled = (i) => js(`(() => {
+// retitled is day.html with row i's title changed, as slk would draw it,
+// and with reranked its rank too: a title alone changes the row's text in
+// place (pintitles.mjs), a rank is another meaning.
+const retitled = (i, reranked = false) => js(`(() => {
   const t = document.createElement('template');
   t.innerHTML = ${JSON.stringify(day)};
-  t.content.querySelectorAll('.pn-list .pn-row')[${i}].querySelector('.ttl').textContent = 'Renamed while pressed';
+  const r = t.content.querySelectorAll('.pn-list .pn-row')[${i}];
+  r.querySelector('.ttl').textContent = 'Renamed while pressed';
+  if (${reranked}) r.dataset.rank = r.dataset.rank === 'needs' ? 'quiet' : 'needs';
   return t.innerHTML;
 })()`);
 // pressDuring presses row 4, has slk send html while the button is down,
@@ -497,8 +501,8 @@ const other = await pressDuring(await retitled(0));
 check('slk drawing the sidebar during a press shows at once; a row it left as it was keeps the press, and the click opens that row\'s thread',
   other.shown && other.clicked.length === 1 && `${other.clicked[0].channel}/${other.clicked[0].thread}` === other.pressedKey, other);
 await page.endHold();
-const same = await pressDuring(await retitled(4));
-check('slk drawing the pressed row anew during the press: the click sends nothing', same.shown && same.clicked.length === 0, same);
+const same = await pressDuring(await retitled(4, true));
+check('slk drawing the pressed row anew with another rank during the press: the click sends nothing', same.shown && same.clicked.length === 0, same);
 await page.endHold();
 
 // The still rule (page.js): the pointer rests on row 4, slk reverses the

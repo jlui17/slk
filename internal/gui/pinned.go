@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -110,6 +111,7 @@ type PinnedRow struct {
 	Key          pinned.Key
 	Glyph        string // "hash", "lock", "person"
 	Where, Title string
+	Root         string // the root's line, the row's tooltip; "" when Title is it
 	Word         pinned.Word
 	Third        pinned.ThirdLine
 	// Rank is how loud the row is: "needs", "news", "quiet" or
@@ -291,7 +293,7 @@ func pinnedRowHTML(r PinnedRow, open string, tag bool) string {
 		attrs += fmt.Sprintf(` data-group="%d"`, r.ThreadGroup.ID)
 	}
 	fmt.Fprintf(&b, `<div class="pn-row pn-stop" role="button" data-key="%s" data-channel="%s" data-thread="%s" data-rank="%s" data-kind="%s"%s title="%s">`,
-		esc(key), esc(r.Key.Channel), esc(r.Key.Thread), esc(r.Rank), esc(string(r.Word.Kind)), attrs, esc(r.Title))
+		esc(key), esc(r.Key.Channel), esc(r.Key.Thread), esc(r.Rank), esc(string(r.Word.Kind)), attrs, esc(cmp.Or(r.Root, r.Title)))
 	gtag := ""
 	if tag && r.ThreadGroup.ID != 0 {
 		gtag = `<span class="pn-gtag">` + pinnedGroupMark(r.ThreadGroup) + `</span>`
@@ -316,6 +318,9 @@ func pinnedRowHTML(r PinnedRow, open string, tag bool) string {
 		b.WriteString(`<span class="pn-rowmenu" hidden>`)
 		for _, it := range r.Menu {
 			icon := map[string]string{PinnedSnoozeMenu: "wake", ActionWakeThread: "wake", ActionSettleThread: string(pinned.ShapeCheckCircle), ActionUnsettleThread: string(pinned.ShapeCheckCircle), PinnedGroupMenu: "group", ActionUnpinThread: "unpin"}[it.Action]
+			if icon == "" {
+				icon = pinnedTitleIcons[it.Action] // pinnedtitles.go
+			}
 			fmt.Fprintf(&b, `<span class="pn-ri" role="menuitem" data-action="%s">%s<span class="nm">%s</span></span>`, esc(it.Action), pinnedIcon(icon, ""), esc(it.Label))
 		}
 		b.WriteString(`</span>`)

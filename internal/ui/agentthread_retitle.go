@@ -65,25 +65,38 @@ var reduceAgentTabRelabel reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool
 	if a.agentSidebar.nameTab == nil || !a.labelStillWanted(m.TeamID, m.ChannelID, m.ThreadTS, m.RetitleGen) {
 		return nil, true
 	}
-	id := m.TaskID
-	if id == "" && !m.ReviewOpen {
-		id = m.FallbackTaskID
-	}
-	label := sanitizeModelLabel(m.Label, id)
-	if m.TaskID == "" && label == "" {
+	label, ok := modelTabLabel(m)
+	if !ok {
 		return nil, true
-	}
-	if m.ReviewOpen {
-		label = reviewOpenTabLabel(id, label)
-	} else if id != "" {
-		label = withTaskID(id, label)
 	}
 	nameTab := a.agentSidebar.nameTab
 	if m.RetitleGen != 0 && a.agentSidebar.forceNameTab != nil {
 		nameTab = a.agentSidebar.forceNameTab
 	}
 	nameTab(label)
-	return nil, true
+	return a.notePinnedTitleFromTab(m, label), true // pinnedthreads_titles_fork.go
+}
+
+// modelTabLabel renders a model label result as the tab shows it: the
+// task id (the model's, else the fallback) and the sanitized label, or
+// the "!review ..." shape. ok is false when there is nothing to show.
+// Pinned threads' titles render the same (pinnedthreads_titles_fork.go).
+func modelTabLabel(m AgentTabRelabelMsg) (label string, ok bool) {
+	id := m.TaskID
+	if id == "" && !m.ReviewOpen {
+		id = m.FallbackTaskID
+	}
+	label = sanitizeModelLabel(m.Label, id)
+	if m.TaskID == "" && label == "" {
+		return "", false
+	}
+	if m.ReviewOpen {
+		return reviewOpenTabLabel(id, label), true
+	}
+	if id != "" {
+		return withTaskID(id, label), true
+	}
+	return label, true
 }
 
 // labelStillWanted reports whether a label request's result should still

@@ -144,10 +144,15 @@ func (a *App) sendAnnotatedAgentTabLabel(m agentTabAnnotationMsg) {
 		!a.labelStillWanted(t.teamID, t.channelID, t.threadTS, m.retitleGen) {
 		return
 	}
-	text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(m.text), "!annotate"))
-	line := a.speakerRetitleLine(stripSessionLabel(m.sender), strings.TrimPrefix(text, "-"), maxRetitleReply)
-	transcript := a.retitleTranscript(m.parent, m.replies, t.botUserID, line)
+	transcript := a.retitleTranscript(m.parent, m.replies, t.botUserID, a.annotationRetitleLine(m.sender, m.text))
 	a.agentSidebar.requestLabel(t.teamID, t.channelID, t.threadTS, transcript, m.fallbackTaskID, m.retitleGen, true)
+}
+
+// annotationRetitleLine is the transcript's line for a !review-open
+// root's annotated message, as Preview gave its sender and text.
+func (a *App) annotationRetitleLine(sender, text string) string {
+	text = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), "!annotate"))
+	return a.speakerRetitleLine(stripSessionLabel(sender), strings.TrimPrefix(text, "-"), maxRetitleReply)
 }
 
 // reviewOpenTabLabel renders a !review-open thread's tab: "!review", then

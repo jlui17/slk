@@ -501,9 +501,13 @@ func (a *App) pinnedKeys() []pinned.Key {
 var reducePinnedThreads reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	cmd, ok := reducePinnedMsg(a, msg)
 	if !ok {
+		cmd, ok = reducePinnedTitleMsg(a, msg) // pinnedthreads_titles_fork.go
+	}
+	if !ok {
 		return nil, false
 	}
-	return tea.Batch(cmd, a.pinnedWantedUsers()), true
+	return tea.Batch(cmd, a.pinnedWantedUsers(),
+		a.askPinnedTitle()), true // pinnedthreads_titles_fork.go
 }
 
 func reducePinnedMsg(a *App, msg tea.Msg) (tea.Cmd, bool) {
@@ -622,7 +626,8 @@ func (a *App) pinnedThreadOf(e *pinnedEntry) pinned.Thread {
 	judge := a.agentSidebar.requestVerdict != nil
 	f := pinned.Facts{
 		Checked:     e.checked,
-		Title:       e.title,
+		Title:       pinned.TitleOf(e.pin, e.title), // titles.go
+		Root:        e.title,
 		AgentName:   e.agentName,
 		VerdictAt:   e.verdictAt,
 		GroupBefore: e.groupBefore,

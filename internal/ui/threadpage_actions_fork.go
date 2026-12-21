@@ -136,6 +136,8 @@ var pageActions = map[string]pageAction{
 	gui.ActionWakeThread:       {do: (*App).pageWakeThread, targets: pinnedTargets},
 	gui.ActionOpenPinnedThread: {do: (*App).pageOpenPinnedThread, targets: pinnedTargets, moves: true},
 	gui.ActionUndoThreadMove:   {do: (*App).pageUndoThreadMove, targets: workspaceTargets},
+	gui.ActionRenameThread:     {do: (*App).pageRenameThread, targets: pinnedTargets}, // pinnedthreads_titles_fork.go
+	gui.ActionAutoRenameThread: {do: (*App).pageAutoRenameThread, targets: pinnedTargets},
 	// Thread groups (pinnedthreads_groups_fork.go).
 	gui.ActionSetThreadGroup:  {do: (*App).pageSetThreadGroup, targets: pinnedTargets},
 	gui.ActionNewThreadGroup:  {do: (*App).pageNewThreadGroup, targets: pinnedTargets},

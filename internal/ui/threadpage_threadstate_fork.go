@@ -77,6 +77,7 @@ func (a *App) buildThreadState(key threadStateFed, now time.Time) gui.ThreadStat
 	}
 	v.Pinned = true
 	v.Title = t.Facts.Title
+	v.Root = t.Facts.Root // the header's tooltip
 	v.Sentence = pinned.SentenceOf(t, now, a.pinnedOptions())
 	v.Snoozed = pinned.GroupOf(t, now) == pinned.Snoozed
 	v.Settled = !t.SettledAt.IsZero()

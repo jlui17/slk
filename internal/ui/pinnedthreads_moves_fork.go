@@ -133,6 +133,7 @@ func (a *App) pinnedWrite(write func(PinnedThreadService) error) tea.Cmd {
 func (a *App) savePinned(e *pinnedEntry, pin pinned.Pin) tea.Cmd {
 	p := &a.pinnedThreads
 	pin = pinnedWholeSeconds(pin)
+	pin = withTitlesOf(pin, e.pin) // pinnedthreads_titles_fork.go
 	e.pin = pin
 	a.notePinnedEdit(pin.Key)
 	cmd := a.pinnedWrite(func(s PinnedThreadService) error { return s.SavePin(pin) })
@@ -340,7 +341,7 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 	}
 	r := p.moves[i]
 	e, ok := p.entries[r.key]
-	if ok != (r.after != pinned.Pin{}) || ok && !samePin(e.pin, r.after) {
+	if ok != (r.after != pinned.Pin{}) || ok && !samePin(e.pin, withTitlesOf(r.after, e.pin)) { // a title is no move
 		return nil, errPinnedUndoMoved
 	}
 	p.moves = append(p.moves[:i], p.moves[i+1:]...)

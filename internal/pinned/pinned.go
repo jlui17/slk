@@ -34,6 +34,8 @@ type Pin struct {
 	WokeAt       time.Time  // zero: no "Woke" to show; cleared when the thread opens
 	VerdictKey   string     // the judge's key for the newest message, and its answer,
 	VerdictState AgentState // so a restart asks the model nothing it already asked
+	AutoTitle    string     // the model's title for the thread, "" for none (titles.go)
+	TypedTitle   string     // the title he typed, "" for none; it wins over AutoTitle
 	ThreadGroup  int64      // the ThreadGroup it is in, 0 for none
 }
 
@@ -49,7 +51,8 @@ const (
 // Facts is what slk knows from Slack now, in memory only.
 type Facts struct {
 	Checked        bool        // read since slk started or since the last socket gap
-	Title          string      // the root, flattened, one line
+	Title          string      // the title shown: TitleOf(Pin, Root)
+	Root           string      // the root, flattened, one line
 	ChannelName    string      //
 	ChannelKind    ChannelKind //
 	AgentName      string      // "" when no bot is in the thread

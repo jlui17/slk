@@ -97,6 +97,7 @@ func (a *App) buildPinned(now time.Time) gui.PinnedSidebar {
 		v.Open = gui.PinnedKey(open)
 	}
 	v.Titles.Thread = pinned.TabTitle(slices.Collect(maps.Values(threads)), a.pinnedThreadViewName(threads), now)
+	pinnedTitleItems(&v, a.pinnedTitles.ask != nil) // pinnedthreads_titles_fork.go
 	return v
 }
 
@@ -175,6 +176,7 @@ func pinnedRowOf(t pinned.Thread, drawn pinned.Group, now time.Time) gui.PinnedR
 	r := gui.PinnedRow{
 		Key: t.Key, Where: t.Facts.ChannelName, Title: t.Facts.Title,
 		Word: pinned.WordOf(t, now), Third: pinned.ThirdLineOf(t, now),
+		Root: t.Facts.Root,
 	}
 	switch t.Facts.ChannelKind {
 	case pinned.Private:
