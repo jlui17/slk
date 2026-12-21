@@ -34,7 +34,7 @@ var emphasisCases = []string{
 	"foo\u200b*bar*\u200bbaz", "\u201c*quoted*\u201d", "\u2014*dash*\u2014", "*a*b c*", "*caf\u00e9*", "\u00e9*x*",
 }
 
-var pageText = regexp.MustCompile(`(?s)<article class="msg" id="m-1.0">.*?<div class="body">(.*?)</div>`)
+var pageText = regexp.MustCompile(`(?s)<article class="msg" id="m-1.0" data-timeline-row-kind="message">.*?<div class="body">(.*?)</div>`)
 var anyTag = regexp.MustCompile(`<[^>]*>`)
 
 // pageRender is how the thread page draws text as a thread's parent:

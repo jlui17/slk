@@ -60,7 +60,7 @@ func TestDayDividersBetweenDays(t *testing.T) {
 	}
 	// Each divider sits directly above the reply it names.
 	for _, ts := range []string{th.Parent.TS, th.Replies[1].TS, th.Replies[2].TS} {
-		if !strings.Contains(page, `</div><article class="msg" id="m-`+ts+`">`) {
+		if !strings.Contains(page, `</div><article class="msg" id="m-`+ts+`" data-timeline-row-kind="message">`) {
 			t.Errorf("divider for %s is not directly above its reply", ts)
 		}
 	}

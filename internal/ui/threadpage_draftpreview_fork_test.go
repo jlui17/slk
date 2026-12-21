@@ -40,7 +40,7 @@ func TestPageDraftPreviewIsTheSentMessage(t *testing.T) {
 	}
 
 	update(app, pageAct(t, app, reply(text)))
-	sent := regexp.MustCompile(`<article class="msg[^"]*pending[^"]*" id="m-local:[^"]*">.*?<div class="body">(.*?)</div></div></article>`).FindStringSubmatch(pageThread(t, pageURL))
+	sent := regexp.MustCompile(`<article class="msg[^"]*pending[^"]*" id="m-local:[^"]*" data-timeline-row-kind="message">.*?<div class="body">(.*?)</div></div></article>`).FindStringSubmatch(pageThread(t, pageURL))
 	if sent == nil {
 		t.Fatalf("no reply being sent in the thread: %s", pageThread(t, pageURL))
 	}

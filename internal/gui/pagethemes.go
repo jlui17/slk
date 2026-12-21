@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -19,8 +20,10 @@ import (
 // file shows after a page reload. Every string in a file is untrusted:
 // a colour reaches the page only when it matches colourPattern, and the
 // page sets it with the CSSOM, never as style text. A file that breaks a
-// rule is skipped, and the page names it and why in one line.
-// docs/fork.md, "Theme files", has the format and the limits.
+// rule is skipped, and the page names it and why in one line. A file's
+// css goes to the page as text, and the page keeps only its decorations
+// (themes.js, applyCSS). docs/fork.md, "Theme files", has the format and
+// the limits.
 
 // ThemesEnv names the folder the page's theme files are read from. Unset,
 // it is page-themes in slk's config folder.
@@ -35,6 +38,7 @@ const (
 	maxThemeName   = 48                  // characters, once trimmed
 	maxThemeValue  = 64                  // characters in one colour
 	maxThemeCSS    = 100_000             // characters in the css field
+	maxCSSBrackets = 2000                // each of {, ( and [ in the css, raw (themes.js, bracketMax): Chrome's parsers die on thousands nested
 )
 
 var (
@@ -60,12 +64,14 @@ var (
 const colourNumber = `[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:%|deg)?`
 
 // PageTheme is one theme file as the page takes it: Vars holds a value
-// for each page variable the file's colours give (themeVars).
+// for each page variable the file's colours give (themeVars), and CSS
+// the file's css, which the page filters down to decorations.
 type PageTheme struct {
 	ID         string            `json:"id"`
 	Name       string            `json:"name"`
 	Appearance string            `json:"appearance"`
 	Vars       map[string]string `json:"vars"`
+	CSS        string            `json:"css,omitempty"`
 }
 
 // SkippedTheme is a file the page does not offer, and why, in words.
@@ -313,6 +319,14 @@ func parseTheme(id string, data []byte) (PageTheme, string) {
 	if _, ok := raw["css"]; ok && (!field("css", &css) || utf8.RuneCountInString(css) > maxThemeCSS) {
 		return PageTheme{}, fmt.Sprintf("Its css must be text of at most %d characters.", maxThemeCSS)
 	}
+	if strings.ContainsFunc(css, controlInCSS) {
+		return PageTheme{}, "Its css holds a control character: only tab, newline and carriage return may be in it."
+	}
+	for _, bracket := range []string{"{", "(", "["} {
+		if strings.Count(css, bracket) > maxCSSBrackets {
+			return PageTheme{}, fmt.Sprintf("Its css holds more than %d %s characters.", maxCSSBrackets, bracket)
+		}
+	}
 	colors := map[string]string{}
 	if _, ok := raw["colors"]; ok && !field("colors", &colors) {
 		return PageTheme{}, "Its colors must be an object of colour names to text."
@@ -342,7 +356,14 @@ func parseTheme(id string, data []byte) (PageTheme, string) {
 			vars[v.name] = value
 		}
 	}
-	return PageTheme{ID: id, Name: name, Appearance: appearance, Vars: vars}, ""
+	return PageTheme{ID: id, Name: name, Appearance: appearance, Vars: vars, CSS: css}, ""
+}
+
+// controlInCSS says r may not be in a theme's css: a control character
+// (NUL, the C0 and C1 controls, DEL) other than tab, newline and the
+// carriage return of a file saved on Windows.
+func controlInCSS(r rune) bool {
+	return unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r'
 }
 
 // themes answers GET themes with the theme files, the files skipped, and

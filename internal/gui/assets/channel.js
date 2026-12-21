@@ -71,6 +71,7 @@ chanStream.addEventListener('wheel', (e) => {
 // code (box.js), sending to the conversation.
 const chanDock = compose.cloneNode(true);
 for (const el of [chanDock, ...chanDock.querySelectorAll('[id]')]) el.removeAttribute('id');
+chanDock.querySelector('.decor').remove(); // a theme's decoration hangs on the thread's box alone (themes.js)
 chanDock.querySelector('.drafttag')?.remove(); // the thread box's own tag; makeBox adds the channel box's
 chanDock.hidden = true;
 document.querySelector('#col-chan .colbody').append(chanDock);

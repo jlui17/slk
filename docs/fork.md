@@ -9756,7 +9756,9 @@ A reader adds a theme to the page by dropping a T3 Code theme file into
 slk's `page-themes` folder; a file written for T3 Code works unchanged.
 Ctrl+Y steps through Light, Dark, then the files in name order, and the
 key line names the theme it lands on. The colours apply in both looks;
-the t3 and slk looks keep their own faces, sizes and shapes.
+the t3 and slk looks keep their own faces, sizes and shapes. A file's
+`css` keeps only its decorations: a picture on the thread's reply box
+("A theme's css", below).
 
 **The folder.** `SLK_PAGE_THEMES`, else `page-themes` in slk's config
 folder (`$XDG_CONFIG_HOME/slk`, else `~/.config/slk`). `themes` in that
@@ -9801,7 +9803,9 @@ function name in lower case and plain spaces as the only blank. Nothing that mat
 end a declaration or load anything. The page sets each value with the
 CSSOM (`style.setProperty`), never as style text, and only after
 `CSS.supports` takes it; the page's CSP still allows no inline style
-element. The name shows as text (the key line's `textContent`).
+element. The name shows as text (the key line's `textContent`). The
+`css` goes to the page as text, refused when it holds a control
+character other than tab or newline.
 
 **A broken file.** One file that breaks a rule is skipped, and the
 others load. The page names every skipped file and why in the key line,
@@ -9869,10 +9873,162 @@ page follows the system. An id no file has any more shows the system's
 built-in, and the cookie stays, so the file shows again if it comes
 back. Without a cookie the choice holds for the visit.
 
+**A theme's css.** A file's `css` may draw a picture in a band on the
+thread's reply box's top edge and animate it, as a T3 Code theme can on
+its composer, and nothing else: it cannot hide, move, resize, restyle or
+cover with a click a real control or real text, cannot draw outside the
+band, and cannot load anything. `themes.js` parses it into a sheet of
+its own (`new CSSStyleSheet`, `replaceSync`), cuts it down with the
+CSSOM, measures its images, and only then puts it in
+`document.adoptedStyleSheets`, while the theme is chosen; another theme
+takes it out, and a sheet checked after its theme was left is dropped.
+The colours apply at once. None of its text goes into the document,
+and the CSP keeps `style-src 'self'`. What stays:
+
+- A style rule whose every selector ends in `::before` or `::after` of
+  the decoration's host, `[data-chat-composer-form]`, named in the
+  selector's last compound outside any function (`:has()` and the like
+  may read the page). No `::` may come before the last one (so no
+  `::part(x)::before` or `::details-content::before`), and the rest of
+  the selector must be one `querySelector` takes. A rule nested in it
+  goes.
+- On each such rule the page forces `position: absolute`,
+  `pointer-events: none`, `max-width: 128px` and `max-height: 64px`
+  (the band's height), all `!important`: out of the flow (nothing
+  moves) and never takes a press.
+- In it and in a keyframe, only `content`, `top`, `right`, `bottom`,
+  `left`, `width`, `height`, `opacity`, `image-rendering`,
+  `transform-origin`, `translate`, `rotate`, `scale` (at most 1 each
+  way, so `-1 1` mirrors), `background-*` and `animation-*`. Every
+  other property goes, among them `transform`, `zoom`, `box-shadow`,
+  `outline`, `border`, `padding`, `min-*`, `z-index`, `display`,
+  `cursor`, `mask*` and custom properties.
+- A value goes when it holds a `url(` other than a `data:` PNG, GIF,
+  WebP or JPEG image, or `image-set(`, `image(`, `src(`, `element(`,
+  `paint(`, `cross-fade(`, `var(`, `env(` or `attr(`, or reads empty (a
+  shorthand waiting on a variable), or holds a backslash (an escape a
+  url could hide behind), or lists more than 16 items at its
+  top level (49,900 animation names froze the page for minutes; a
+  picture needs a few). `data:image/svg+xml` goes: an SVG can hold
+  references of its own.
+- A declaration goes when an image it names is over 1024 px either way,
+  does not load, or is past the theme's first 8 different images: a
+  lossless WebP of 67 characters decodes to 16383 x 16383 pixels (1.5
+  GB). Each image is measured by its header (an `Image`'s natural
+  size, under `img-src data:`), never drawn, before the sheet is
+  adopted. The measure fails closed: the filter and the measure read
+  urls through one scan (`urlsOf`), which takes only the CSSOM's own
+  form, `url("…")` with no quote or backslash inside, and a
+  declaration goes unless every `url(` in it was read, measured and
+  passed. (A quote in a data URL's parameters once hid an image from a
+  second, looser reader, and the 1.5 GB image was kept unmeasured.)
+- `content` stays only as `""`, `none` or `normal`: a theme draws no
+  words, so it cannot write a false message, label or button over the
+  page.
+- `@keyframes`, unless the page's own sheets define or use its name (a
+  theme's `pn-spin` would animate the page's spinners).
+- `@media` and `@supports` whose condition names no `url(` and none of
+  the functions above, cut down the same way inside.
+
+Everything else goes: `@import`, `@font-face`, `@namespace`,
+`@property`, `@layer`, `@page`, `@container`, `@scope` and any rule on
+a real element.
+
+**The band and its lane.** The host is not the box: a picture on the
+box could be moved by `top`, `left` or `translate` over any control on
+the page (the session's Allow and Deny, a pinned row, Send), and a
+click on it acted on the control under it. So the thread's box
+(`#box-shell`) holds a band (`.decor` in `index.html` and `page.css`):
+the box's width with its 1 px border, 64 px tall, standing on the box's
+top edge, `overflow: clip` and `pointer-events: none`. Nothing drawn in
+it shows outside it or makes any box scrollable (`clip-path` was
+tried: it left the overflow, and a picture 5000 px off made the frame
+scrollable). The host is the band's empty child, the lane: the box's
+width and no height, on the box's top edge, so T3 Code's
+`bottom: 100%` (or `calc(100% - 0px)`) puts a picture on the edge and
+`right: 24px` measures from the box's right. 64 px is the ruling: the
+dock has no empty zone of 48 px or more above the box to use (its
+padding and fade are about 24 px). The channel's box, a copy of the
+thread's, drops the band, so there is one picture, in the Slack view
+and the thread view, in both looks. The page draws nothing of its own
+in the band, so a theme restyles nothing of the page's; `#box-shell`
+is `position: relative`, which moves nothing (`theme-css.mjs` measures
+the page with and without it). T3 Code's own host rule
+(`[data-chat-composer-form]{position:relative}`) goes with every other
+rule on a real element.
+
+**The reserve.** A picture in the band could lie over the newest
+message (an app's Approve and Hold buttons sat under it at the thread's
+end), and a press went through to the button under a picture that read
+otherwise. So while the chosen theme has css, the root carries
+`data-theme-decor` and the box keeps the band's height clear above
+itself (`#box-shell` margin of 64 px): the band lies over that empty
+room, never the thread, and never what slk puts above the box (the
+draft preview, Ctrl+R; a waiting session's line), at any scroll, width,
+look and view. (The dock's padding was tried first: the preview and the
+line then sat inside the band.) `themes.js` sets it in the same step as the colours, not after
+the images are measured, so the thread moves once; with Light, Dark or
+a theme without css nothing changes. The cost: about 60 px of thread
+height while a decorated theme is chosen. A reader at the thread's end
+stays there when the reserve comes or goes, and the press rule takes
+the rows it moved as moved (a press on them waits out the still time).
+A reader scrolled up keeps his place by the page's rule for any change
+of the stream's height (the box growing as he writes, the Claude Code
+panel): what sat at the view's bottom edge stays there, so the top
+message moves up by the reserve's 64 px. Keeping the top instead would
+fight that rule's observer in `page.js` (`notePlaces` and
+`givePlacesBack` were tried: the observer moves the stream again after
+them); it happens only on a theme change, so it is left.
+
+T3 Code's hooks on this page:
+
+| T3 Code | slk |
+|---|---|
+| `[data-chat-composer-form]` | the lane on the thread's reply box's top edge |
+| `[data-timeline-row-kind]` | each message row of the open thread (`message`) |
+| `button[aria-label='Stop generation']`, `button[aria-label='Steer message']` | rewritten to `[data-agent-working]`, which an empty element in the lane carries while slk words the open thread Working or its Claude Code session works on a turn (the state `x` interrupts) |
+
+slk draws no false Stop or Steer button; the rewrite table sits in one
+place in `themes.js`. The mark is never on a control: on the box's
+field it changed the field's identity for the press rule, so a click
+on the reply box was refused for about 350 ms each time the thread went
+Working or back, for every reader, with no theme. A pseudo-element is no element, so the press
+rule's measures do not see the picture move, and an animated picture
+makes no press on the box wait.
+
+The CSP is `img-src 'self' data:` for the picture: a data image makes
+no request, and nothing slk renders from Slack has a `data:` source
+(every image of a message is `img/<id>`, slk's own route).
+
+`parseTheme` in Go, and `themes.js` again before `replaceSync`, refuse
+a css holding more than 2,000 `{`, more than 2,000 `(` or more than
+2,000 `[` characters, each counted raw, with no regard for strings,
+comments or escapes. Chrome's parsers kill the page's renderer on
+6,000 nested `&{` (an 18,000-character css) and, with one or two `{`,
+on 12,000 nested `:is(` in a selector or 40,000 `(` in an `@supports`
+or `@media` condition, and again at every load while the cookie holds
+the choice; 4,000 nested blocks is safe; a rich real theme holds about
+250 `{` and a dozen `(`. A counter that read
+strings and `url(` as Chrome might (tried) was fooled: a newline ends a
+string for Chrome and not for it, a quote in an unquoted `url(` starts
+none for Chrome and one for it, and it refused a valid url holding
+braces. Not parsing like Chrome is the rule; the page checks too, so it
+does not die from what any server hands it. A skipped file is no theme, so the cookie's id then names nothing and the
+page shows the system's built-in (the cookie stays, as for any file
+that is gone, and the file shows again once fixed). A css may hold tab,
+newline and carriage return (a file saved on Windows), no other control
+character.
+
+Left open: a picture up to 128 x 64 px in the band, over the dock's
+empty room, may be a drawing of words. Its selector
+may read the page's state (`body:has(.sp-ask)`), so a picture can
+change with it; with no request possible that tells nothing to anyone. Rejected: a `<style>` element (the CSP refuses it, and it
+would be the whole untrusted text); applying the css whole (it is
+written for another page and could hide or cover any control, or load
+from anywhere).
+
 **Limits.**
 
-- The `css` field is read and checked but not applied: it styles T3
-  Code's own page, not this one.
 - `variants` (a palette for the other appearance) is ignored: a file is
   one theme of one appearance.
 - A named colour (`red`), and any function but the five above, drops its
@@ -9894,17 +10050,33 @@ back. Without a cookie the choice holds for the visit.
 backend's arguments, which recreates the backends other sessions share);
 the host bridge serving the folder (a second server and secret for a
 read the copy does); porting T3 Code's generator (a large piece of colour
-maths to keep in step, for short-form files only); applying `css` (it
-is written for another page's markup, and it is a whole stylesheet of
-untrusted text); a picker or any other new control (Ctrl+Y and the key
+maths to keep in step, for short-form files only); a picker or any other new control (Ctrl+Y and the key
 line's name do it).
 
 Checks: `pagethemes_test.go` (both forms, a bad colour, a too-large file,
 a name with markup, broken JSON, a missing folder, T3 Code's caps, the
-route reading the folder each time); `themes.mjs` (in both looks: Ctrl+Y
+route reading the folder each time, the css sent and its control
+characters refused, a carriage return taken, more than 2,000 `{`
+refused, four ways of hiding 6,000 nested blocks, more than 2,000 `(`
+or `[` refused,
+the CSP); `themes.mjs` (in both looks: Ctrl+Y
 reaches each file, the computed colours are the file's, the name shows,
 the choice survives a reload, a file taken away falls back, a skipped
-file is named).
+file is named); `theme-css.mjs` (in both looks: the picture on the
+thread's box and not the channel's, gone with the next theme, the
+Working and session hooks, an empty thread, no layout change, no wait
+on a press, and one attack row per refused thing, each with no request
+made; a picture aimed by `translate` at each of 15 controls draws
+nothing over it, a 48 px sprite shows at 0, 100 and 200 px of walk in
+both views, a press in the band acts as with no theme, a picture 5000
+px off grows no scroller, the working mark makes no press on the field
+wait, and the caps on lists, images and pseudo-elements; the reserve:
+at 800, 1440 and 1600 px, both looks and views, the thread at its end
+and 10, 30, 60 px up, nothing of the thread under the band, the end
+kept and the move seen by the press rule, a reader scrolled up keeping
+his place; the draft preview and the session's line clear of the band;
+quoted images dropped; css of nested blocks, selectors and conditions
+refused on the page).
 
 ## Changes offered upstream
 

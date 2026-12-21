@@ -45,6 +45,10 @@ type renderer struct {
 	// ids, when set, is its messages' id prefix in place of "m-" or "c-"
 	// (the picker's preview, threadpreview.go).
 	ids string
+	// timeline marks each message as a row of the open thread
+	// (data-timeline-row-kind, T3 Code's name), a hook a theme's
+	// decoration may read (docs/fork.md, "Theme files for the thread page").
+	timeline bool
 
 	press *pressing // the message's buttons slk can press (press.go)
 }
@@ -77,7 +81,7 @@ func channelName(t Thread) string {
 // the page can tell another thread from a change to this one, and the
 // page's actions can name it.
 func renderThread(t Thread) (string, map[string]imageRef) {
-	r := &renderer{t: t, images: map[string]imageRef{}}
+	r := &renderer{t: t, images: map[string]imageRef{}, timeline: true}
 	var b strings.Builder
 	if t.ThreadTS == "" {
 		b.WriteString(`<div class="msgs" data-team="" data-thread=""><p class="empty">No thread is open in slk. Open one and it shows here.</p></div>`)
@@ -158,7 +162,11 @@ func (r *renderer) message(m core.MessageItem, cont bool) string {
 	if r.ids != "" {
 		id = r.ids
 	}
-	fmt.Fprintf(&b, `<article class="%s" id="%s%s">`, class, id, esc(m.TS))
+	row := ""
+	if r.timeline {
+		row = ` data-timeline-row-kind="message"`
+	}
+	fmt.Fprintf(&b, `<article class="%s" id="%s%s"%s>`, class, id, esc(m.TS), row)
 	switch {
 	case pending: // the word stands where its time will
 		b.WriteString(`<span class="time sending">Sending</span>`)

@@ -351,6 +351,19 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
   background: var(--sunk); border: 1px solid var(--line-strong); border-radius: 10px; cursor: text;
 }
 .box.on { display: block; padding: 10px 10px 8px 14px; border-color: var(--ink-muted); }
+/* The thread's box holds a theme's decoration (themes.js) in a band on
+   its top edge: the box's width (its 1 px border too), 64 px tall
+   (decorHeight in themes.js), taking no press, clipping all it holds, so
+   nothing drawn in it reaches past it or makes anything scroll. The
+   host, the lane, is the band's bottom edge, the box's top: T3 Code's
+   bottom: 100% puts a picture on it. */
+#box-shell { position: relative; }
+.decor { position: absolute; left: -1px; right: -1px; bottom: calc(100% + 1px); height: 64px; overflow: clip; pointer-events: none; }
+.decor > [data-chat-composer-form] { position: absolute; left: 0; right: 0; top: 100%; height: 0; }
+/* While a theme with css is chosen (themes.js), the box keeps the band's
+   height clear above itself, so no message, and nothing slk puts above
+   the box (the draft preview, the session's line), lies under a picture. */
+[data-theme-decor] #compose #box-shell { margin-top: 64px; }
 .box.off { border-color: var(--line); cursor: default; }
 .box textarea {
   flex: 1; min-width: 0; display: block; width: 100%;

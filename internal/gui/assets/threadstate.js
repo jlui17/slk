@@ -116,6 +116,8 @@
     },
   };
   slk.marks.push(mark);
+  // working says slk words the open thread as Working (themes.js).
+  slk.threadState = { working: () => drawn() && root.querySelector('[data-slot="sentence"]')?.dataset.kind === 'working' };
 
   // newLine draws the New line above the first reply slk's pane draws
   // its own above, and the first time the thread shows it, while the

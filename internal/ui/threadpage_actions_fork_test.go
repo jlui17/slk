@@ -142,7 +142,7 @@ func TestPageReply_PostsToTheThread(t *testing.T) {
 		t.Fatalf("posted %+v, want [%+v]", *posted, want)
 	}
 	page := pageThread(t, pageURL)
-	if !strings.Contains(page, `<article class="msg pending" id="m-local:1">`) || !strings.Contains(page, `<i data-id="p1" data-state="pending"></i>`) {
+	if !strings.Contains(page, `<article class="msg pending" id="m-local:1" data-timeline-row-kind="message">`) || !strings.Contains(page, `<i data-id="p1" data-state="pending"></i>`) {
 		t.Errorf("page does not show the reply as sending:\n%s", page)
 	}
 	update(app, answers)

@@ -288,3 +288,161 @@ func TestReadThemesBoundsTheSkippedList(t *testing.T) {
 		t.Errorf("%d skipped, last %+v", len(skipped), skipped[len(skipped)-1])
 	}
 }
+
+// A file's css goes to the page unchanged, tab and newline included; a
+// file whose css holds any other control character, or is over the
+// cap, is skipped and named with why. A file with no css sends none.
+func TestReadThemesSendsTheCSS(t *testing.T) {
+	file := func(css string) string {
+		b, _ := json.Marshal(css)
+		return `{"name": "C", "appearance": "dark", "colors": {"canvas": "#000000"}, "css": ` + string(b) + `}`
+	}
+	decor := "[data-chat-composer-form]::after{content:'';\n\twidth:8px}\n@keyframes k{to{opacity:0}}"
+	dir := writeThemes(t, map[string]string{
+		"a-plain.json":   `{"name": "P", "appearance": "dark", "colors": {"canvas": "#000000"}}`,
+		"b-decor.json":   file(decor),
+		"c-nul.json":     file("a::after{content:''}\x00"),
+		"d-escape.json":  file("a::after{content:'\x1b[2J'}"),
+		"e-deep.json":    file("a::after{" + strings.Repeat("&{", 2000) + strings.Repeat("}", 2001)),
+		"f-delete.json":  file("a::after{content:'\x7f'}"),
+		"g-c1.json":      file("a::after{content:'\u0085'}"),
+		"h-too-big.json": file(strings.Repeat("a", maxThemeCSS+1)),
+		"i-number.json":  `{"name": "N", "appearance": "dark", "colors": {"canvas": "#000000"}, "css": 12}`,
+	})
+	themes, skipped := ReadThemes(dir)
+	if len(themes) != 2 || themes[0].CSS != "" || themes[1].CSS != decor {
+		t.Fatalf("themes %+v", themes)
+	}
+	why := map[string]string{}
+	for _, s := range skipped {
+		why[s.File] = s.Why
+	}
+	control := "Its css holds a control character: only tab, newline and carriage return may be in it."
+	tooBig := fmt.Sprintf("Its css must be text of at most %d characters.", maxThemeCSS)
+	want := map[string]string{"c-nul.json": control, "d-escape.json": control, "e-deep.json": "Its css holds more than 2000 { characters.",
+		"f-delete.json": control, "g-c1.json": control, "h-too-big.json": tooBig, "i-number.json": tooBig}
+	if len(why) != len(want) {
+		t.Errorf("skipped %+v", skipped)
+	}
+	for f, w := range want {
+		if why[f] != w {
+			t.Errorf("%s: why %q, want %q", f, why[f], w)
+		}
+	}
+
+	t.Setenv(ThemesEnv, dir)
+	_, srv := serveTest(t, nil)
+	_, body := get(t, srv.URL()+"themes")
+	var a struct{ Themes []map[string]any }
+	if err := json.Unmarshal([]byte(body), &a); err != nil || len(a.Themes) != 2 {
+		t.Fatalf("%v %s", err, body)
+	}
+	if _, ok := a.Themes[0]["css"]; ok {
+		t.Errorf("a file with no css sends css: %v", a.Themes[0])
+	}
+	if a.Themes[1]["css"] != decor {
+		t.Errorf("css sent %q, want %q", a.Themes[1]["css"], decor)
+	}
+}
+
+// The page's CSP lets in a data: image, which a theme's decoration
+// draws and which makes no request, and nothing else it did not before.
+func TestPageCSPAllowsDataImages(t *testing.T) {
+	_, srv := serveTest(t, nil)
+	resp, _ := get(t, srv.URL())
+	want := "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	if got := resp.Header.Get("Content-Security-Policy"); got != want {
+		t.Errorf("CSP %q,\nwant %q", got, want)
+	}
+}
+
+// A file saved on Windows (CR LF) loads with its css as written. A css
+// with up to 2,000 { loads, however they sit; one more is refused, counted
+// raw: Chrome kills the page's renderer on 6,000 nested blocks, and each
+// recipe below hides them from a counter that reads strings, comments or
+// url() as Chrome might not.
+func TestReadThemesCSSReturnsAndBraces(t *testing.T) {
+	file := func(css string) string {
+		b, _ := json.Marshal(css)
+		return `{"name": "C", "appearance": "dark", "colors": {"canvas": "#000000"}, "css": ` + string(b) + `}`
+	}
+	host := "[data-chat-composer-form]::before{"
+	deep := strings.Repeat("&{", 6000) + strings.Repeat("}", 6000)
+	crlf := "a::after{content:''}\r\n@media all{a::before{content:''}}\r\n"
+	in2000 := "a::after{" + strings.Repeat("&{", 1999) + strings.Repeat("}", 2000)
+	inURL := "a::after{background:url(" + strings.Repeat("{", 20) + ")}"
+	dir := writeThemes(t, map[string]string{
+		"a-crlf.json":       file(crlf),
+		"b-2000.json":       file(in2000),
+		"c-2001.json":       file(in2000 + "b{}"),
+		"d-url-braces.json": file(inURL),
+		"e-newline.json":    file(host + "content:\"x\n;" + deep + "}"),
+		"f-return.json":     file(host + "content:\"x\r;" + deep + "}"),
+		"g-url-quote.json":  file(host + "background:url(x\"y);" + deep + "}/*\"*/"),
+		"h-url-apos.json":   file(host + "background:url(x'y);" + deep + "}/*'*/"),
+	})
+	themes, skipped := ReadThemes(dir)
+	got := map[string]string{}
+	for _, th := range themes {
+		got[th.ID] = th.CSS
+	}
+	if got["a-crlf"] != crlf || got["b-2000"] != in2000 || got["d-url-braces"] != inURL || len(themes) != 3 {
+		t.Errorf("themes %d: %v", len(themes), func() []string {
+			ids := []string{}
+			for id := range got {
+				ids = append(ids, id)
+			}
+			return ids
+		}())
+	}
+	braces := "Its css holds more than 2000 { characters."
+	want := []string{"c-2001.json", "e-newline.json", "f-return.json", "g-url-quote.json", "h-url-apos.json"}
+	if len(skipped) != len(want) {
+		t.Fatalf("skipped %+v", skipped)
+	}
+	for i, s := range skipped {
+		if s.File != want[i] || s.Why != braces {
+			t.Errorf("skipped %d: %+v, want %s: %q", i, s, want[i], braces)
+		}
+	}
+}
+
+// The same raw cap holds for ( and [: Chrome's selector, @supports and
+// @media parsers recurse on nested parentheses, and a css of one or two {
+// killed the page's renderer at every load. 2,000 of each loads.
+func TestReadThemesCapsParenthesesAndBrackets(t *testing.T) {
+	file := func(css string) string {
+		b, _ := json.Marshal(css)
+		return `{"name": "C", "appearance": "dark", "colors": {"canvas": "#000000"}, "css": ` + string(b) + `}`
+	}
+	L := "[data-chat-composer-form]"
+	r := strings.Repeat
+	decor := L + `::after{content:"";bottom:100%;left:24px;width:48px;height:48px}`
+	in2000 := r(":is(", 1999) + "a" + r(")", 1999) + "::after{}" + L + "::before{}"
+	dir := writeThemes(t, map[string]string{
+		"a-is-2000.json":  file(in2000),
+		"b-is.json":       file(r(":is(", 16000) + L + r(")", 16000) + "::after{opacity:1}" + decor),
+		"c-not.json":      file(L + r(":not(", 15000) + ".zz" + r(")", 15000) + "::after{opacity:1}" + decor),
+		"d-where.json":    file(r(":where(", 12400) + L + r(")", 12400) + "::after{opacity:1}"),
+		"e-supports.json": file("@supports " + r("(", 40000) + "display:block" + r(")", 40000) + "{" + decor + "}"),
+		"f-selector.json": file("@supports selector(" + r(":is(", 18000) + "a" + r(")", 18000) + "){" + decor + "}"),
+		"g-media.json":    file("@media " + r("(", 40000) + "width > 1px" + r(")", 40000) + "{" + decor + "}"),
+		"h-brackets.json": file(r("[", 2001) + "{}"),
+		"i-brackets.json": file(r("[x]", 2000) + "{}"),
+	})
+	themes, skipped := ReadThemes(dir)
+	if len(themes) != 2 || themes[0].ID != "a-is-2000" || themes[1].ID != "i-brackets" {
+		t.Errorf("themes %d, want a-is-2000 and i-brackets", len(themes))
+	}
+	paren := "Its css holds more than 2000 ( characters."
+	want := map[string]string{"b-is.json": paren, "c-not.json": paren, "d-where.json": paren, "e-supports.json": paren,
+		"f-selector.json": paren, "g-media.json": paren, "h-brackets.json": "Its css holds more than 2000 [ characters."}
+	if len(skipped) != len(want) {
+		t.Errorf("skipped %+v", skipped)
+	}
+	for _, s := range skipped {
+		if want[s.File] != s.Why {
+			t.Errorf("%s: why %q, want %q", s.File, s.Why, want[s.File])
+		}
+	}
+}

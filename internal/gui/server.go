@@ -185,7 +185,8 @@ func (s *Server) handler() http.Handler {
 		h := w.Header()
 		// The page loads nothing from anywhere else and runs no script
 		// but its own, whatever a message holds, and no other page frames it.
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		// A data: image (a theme's decoration, pagethemes.go) makes no request.
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")

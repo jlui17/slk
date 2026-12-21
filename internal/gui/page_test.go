@@ -21,7 +21,7 @@ type pageRow struct {
 }
 
 var (
-	rowPattern  = regexp.MustCompile(`<div class="day" id="d-[^"]*">([^<]*)</div>|<article class="(msg(?: cont)?)" id="m-([^"]*)">(.*?)</article>`)
+	rowPattern  = regexp.MustCompile(`<div class="day" id="d-[^"]*">([^<]*)</div>|<article class="(msg(?: cont)?)" id="m-([^"]*)" data-timeline-row-kind="message">(.*?)</article>`)
 	timePattern = regexp.MustCompile(`<time class="time" title="[^"]*">([^<]*)(?:<span class="ampm">([^<]*)</span>)?</time>`)
 	namePattern = regexp.MustCompile(`<span class="name">([^<]*)</span>`)
 )
@@ -213,7 +213,7 @@ func TestPendingReplySaysSending(t *testing.T) {
 	th.Replies = append(th.Replies, core.MessageItem{TS: "local:1", UserName: "Owen", Text: "on it", Timestamp: "10:15 AM"})
 	html, _ := renderThread(th)
 	pending := html[strings.Index(html, `id="m-local:1"`):]
-	if !strings.HasPrefix(pending, `id="m-local:1"><span class="time sending">Sending</span>`) || !strings.Contains(html, `<article class="msg pending" id="m-local:1">`) {
+	if !strings.HasPrefix(pending, `id="m-local:1" data-timeline-row-kind="message"><span class="time sending">Sending</span>`) || !strings.Contains(html, `<article class="msg pending" id="m-local:1" data-timeline-row-kind="message">`) {
 		t.Errorf("placeholder not marked as sending:\n%s", pending)
 	}
 	if n := strings.Count(html, "Sending"); n != 1 {
@@ -257,7 +257,7 @@ func TestOwnMessagesAreMarked(t *testing.T) {
 	th.Replies[0].UserID = "U2"
 	th.Replies[1].UserID = "U3"
 	page, _ := renderThread(th)
-	for _, want := range []string{`<div class="msgs" data-team="T1" data-thread="C1/1.0">`, `<article class="msg own" id="m-2.0">`, `<article class="msg" id="m-3.0">`, `<article class="msg" id="m-1.0">`} {
+	for _, want := range []string{`<div class="msgs" data-team="T1" data-thread="C1/1.0">`, `<article class="msg own" id="m-2.0" data-timeline-row-kind="message">`, `<article class="msg" id="m-3.0" data-timeline-row-kind="message">`, `<article class="msg" id="m-1.0" data-timeline-row-kind="message">`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %s:\n%s", want, page)
 		}

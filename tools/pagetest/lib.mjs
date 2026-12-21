@@ -27,7 +27,7 @@ export const BLANK = { key: 'F24', code: 'F24', windowsVirtualKeyCode: 135, modi
 const pinnedDay = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
 
 const TOKEN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 // A check that runs past this has hung. The longest take about 90 s on
 // their own (layers-held.mjs, layers-mods.mjs).
 const DEADLINE_MS = 480_000;

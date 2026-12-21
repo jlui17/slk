@@ -7,7 +7,8 @@
 // only values slk checked are colours. A variable the file gives no
 // colour for takes the built-in t3 look's value of the file's
 // appearance, in either look, so a light file over the slk look's dark
-// palette leaves no dark gap.
+// palette leaves no dark gap. A file's css keeps only its decorations
+// (applyCSS, below).
 //
 // Without a stored choice the theme follows the system's setting; a
 // built-in equal to the system's is no choice. The choice is kept by id
@@ -48,6 +49,251 @@
   const systemTheme = () => (system.matches ? 'dark' : 'light');
   const all = () => [...builtins, ...files];
 
+  // ---------- A theme's css: decorations only ----------
+
+  // A file's css (T3 Code's css field) may draw a picture in a band on the
+  // thread's box's top edge and animate it, and do nothing else
+  // (docs/fork.md, "Theme files for the thread page"). It is parsed into
+  // a sheet of its own, cut down with the CSSOM, its images measured, and
+  // only then adopted while its theme is chosen; none of its text goes
+  // into the document. What stays:
+  //   - a style rule whose every selector ends in ::before or ::after of
+  //     decorHost, named in the selector's last compound outside any
+  //     function, with no other pseudo-element before it. decorHost is the
+  //     box's lane (index.html, page.css): an empty element on the box's
+  //     top edge, inside a band that takes no press and clips all it
+  //     holds. Each rule
+  //     is forced out of the flow, under the pointer and within decorMax
+  //     (forced); a rule nested in it goes;
+  //   - in it, the declarations decorProps names, whose value loads
+  //     nothing but a data: PNG, GIF, WebP or JPEG image, reads no
+  //     variable or attribute, lists at most listMax items, scales by at
+  //     most 1, and, for content, draws no text;
+  //   - @keyframes of a name the page's own sheets do not use, holding
+  //     the same declarations;
+  //   - @media and @supports whose condition loads nothing, cut down the
+  //     same way inside.
+  // Every other rule, at-rule and declaration goes, and so does a
+  // declaration whose image is over imageMax or past the theme's first
+  // imagesMax images (cutImages).
+
+  // T3 Code's selectors for "the agent works" (the Stop and Steer buttons
+  // its composer shows meanwhile) become slk's own hook, which the lane's
+  // mark carries while the open thread's state or its Claude Code session
+  // works (the mark below). The CSSOM quotes a selector's text with ".
+  const rewrites = [
+    ['button[aria-label="Stop generation"]', '[data-agent-working]'],
+    ['button[aria-label="Steer message"]', '[data-agent-working]'],
+  ];
+  const decorHost = '[data-chat-composer-form]';
+  const decorWidth = 128; // px: a decoration's widest
+  const decorHeight = 64; // px: its tallest, the band's height (page.css, .decor)
+  const forced = { position: 'absolute', 'pointer-events': 'none', 'max-width': `${decorWidth}px`, 'max-height': `${decorHeight}px` };
+  const decorProps = /^(content|top|right|bottom|left|width|height|opacity|image-rendering|transform-origin|translate|rotate|scale|background-[a-z-]+|animation-[a-z-]+)$/;
+  const dataImage = /^data:image\/(png|gif|webp|jpeg)[;,]/;
+  const refused = /(image-set|image|src|element|paint|cross-fade|var|env|attr)\(/;
+  // A value of thousands of animations or layers stalls the page for
+  // minutes; a picture needs a few.
+  const listMax = 16;
+  // A data image of a few bytes can decode to a gigabyte.
+  const imageMax = 1024; // px, an image's widest and tallest
+  const imagesMax = 8; // different images in one theme
+
+  // A css of thousands of nested blocks, selectors or conditions kills
+  // the page's renderer in Chrome's parsers; each bracket is counted raw,
+  // as pagethemes.go does, so no string, comment or url() can hide one.
+  const bracketMax = 2000;
+  const tooNested = (css) => ['{', '(', '['].some((b) => css.split(b).length - 1 > bracketMax);
+
+  // urlsOf is the address of each url( in a value, as the CSSOM writes
+  // one, url("…"), or null for any other form. The filter and the
+  // measure read urls only through it.
+  const urlsOf = (v) => {
+    const out = [];
+    for (let i = v.indexOf('url('); i >= 0; i = v.indexOf('url(', i + 1)) out.push(v.slice(i).match(/^url\("([^"\\]*)"\)/)?.[1] ?? null);
+    return out;
+  };
+  // keptValue says a declaration's value, as the CSSOM gives it, stays.
+  // An empty one is a shorthand waiting on a variable, and one with a
+  // backslash has an escape a url could hide behind: both go.
+  function keptValue(name, v) {
+    if (!v || v.includes('\\') || refused.test(v) || atTop(v, ',').length >= listMax) return false;
+    if (!urlsOf(v).every((u) => u !== null && dataImage.test(u))) return false;
+    if (name === 'content') return ['""', 'none', 'normal'].includes(v);
+    if (name === 'scale') return v.split(' ').every((n) => n === 'none' || Math.abs(parseFloat(n) / (n.endsWith('%') ? 100 : 1)) <= 1);
+    return true;
+  }
+  function cutStyle(style, decoration) {
+    for (const name of Array.from(style)) if (!decorProps.test(name) || !keptValue(name, style.getPropertyValue(name))) style.removeProperty(name);
+    if (decoration) for (const [name, v] of Object.entries(forced)) style.setProperty(name, v, 'important');
+  }
+
+  // atTop is where text holds one of chars outside brackets, parentheses,
+  // strings and escapes.
+  function atTop(text, chars) {
+    const at = [];
+    let depth = 0;
+    let quote = '';
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '\\') i++;
+      else if (quote) quote = c === quote ? '' : quote;
+      else if (c === '"' || c === "'") quote = c;
+      else {
+        if (!depth && chars.includes(c)) at.push(i);
+        if (c === '(' || c === '[') depth++;
+        else if (c === ')' || c === ']') depth--;
+      }
+    }
+    return at;
+  }
+  const splitAt = (text, at) => [...at, text.length].map((end, i) => text.slice(i ? at[i - 1] + 1 : 0, end).trim());
+  // decorSelector says sel is a ::before or ::after of decorHost: the
+  // rest holds no pseudo-element (no ::, and querySelector takes it)
+  // and its last compound names the host.
+  function decorSelector(sel) {
+    const end = ['::before', '::after'].find((p) => sel.endsWith(p));
+    if (!end) return false;
+    const of = sel.slice(0, -end.length);
+    if (of.includes('::')) return false;
+    try {
+      document.querySelector(of);
+    } catch {
+      return false;
+    }
+    const last = of.slice((atTop(of, ' ').at(-1) ?? -1) + 1);
+    return atTop(last, '[').some((i) => last.startsWith(decorHost, i));
+  }
+
+  // pageAnimations is every animation name the page's own sheets define
+  // or use: a theme's @keyframes of one of them would move a real control.
+  function pageAnimations() {
+    const names = new Set();
+    const walk = (rules) => {
+      for (const r of rules) {
+        if (r instanceof CSSKeyframesRule) names.add(r.name);
+        else if (r.style) for (const n of r.style.animationName.split(', ')) names.add(n);
+        if (r.cssRules && !(r instanceof CSSKeyframesRule)) walk(r.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) walk(sheet.cssRules);
+    return names;
+  }
+
+  function cutRules(owner, taken) {
+    for (let i = owner.cssRules.length - 1; i >= 0; i--) {
+      const r = owner.cssRules[i];
+      let keep = false;
+      if (r instanceof CSSStyleRule) {
+        let text = r.selectorText;
+        for (const [from, to] of rewrites) text = text.replaceAll(from, to);
+        if (text !== r.selectorText) r.selectorText = text;
+        const sel = r.selectorText;
+        keep = !rewrites.some(([from]) => sel.includes(from)) && splitAt(sel, atTop(sel, ',')).every(decorSelector);
+        if (keep) {
+          while (r.cssRules?.length) r.deleteRule(0);
+          cutStyle(r.style, true);
+        }
+      } else if (r instanceof CSSKeyframesRule) {
+        keep = !taken.has(r.name);
+        if (keep) for (const k of r.cssRules) cutStyle(k.style, false);
+      } else if (r instanceof CSSMediaRule || r instanceof CSSSupportsRule) {
+        keep = !/url\(/.test(r.conditionText) && !refused.test(r.conditionText);
+        if (keep) cutRules(r, taken);
+      }
+      if (!keep) owner.deleteRule(i);
+    }
+  }
+
+  // cutImages drops each declaration that names an image over imageMax
+  // either way, one that does not load, or one past the sheet's first
+  // imagesMax images. An image is measured from its header (an Image's
+  // natural size), never drawn.
+  // It fails closed: a declaration goes unless every url( in it was read
+  // and its image measured and passed.
+  async function cutImages(sheet) {
+    const uses = []; // [style, property, images, url( count]
+    const walk = (rules) => {
+      for (const r of rules) {
+        if (r.style) {
+          for (const name of Array.from(r.style)) {
+            const v = r.style.getPropertyValue(name);
+            uses.push([r.style, name, urlsOf(v), v.split('url(').length - 1]);
+          }
+        }
+        if (r.cssRules) walk(r.cssRules);
+      }
+    };
+    walk(sheet.cssRules);
+    const images = [...new Set(uses.flatMap(([, , urls]) => urls.filter((u) => u !== null)))].slice(0, imagesMax);
+    const sizeOf = (url) => new Promise((done) => {
+      const img = new Image();
+      img.onload = () => done([img.naturalWidth, img.naturalHeight]);
+      img.onerror = () => done([Infinity, Infinity]);
+      img.src = url;
+    });
+    const sizes = await Promise.all(images.map(sizeOf));
+    const fits = new Set(images.filter((_, i) => sizes[i].every((n) => n <= imageMax)));
+    for (const [style, name, urls, n] of uses) if (urls.length !== n || !urls.every((u) => fits.has(u))) style.removeProperty(name);
+  }
+
+  // checked is a file's sheet, cut down and its images measured, made
+  // once each load (null for none, or for a css that fails).
+  const checked = new WeakMap();
+  const done = new WeakMap(); // the sheets already checked
+  function sheetOf(theme) {
+    if (!checked.has(theme)) {
+      checked.set(theme, (async () => {
+        if (!theme.css || tooNested(theme.css)) return null;
+        const sheet = new CSSStyleSheet();
+        try {
+          sheet.replaceSync(theme.css);
+          cutRules(sheet, pageAnimations());
+          await cutImages(sheet);
+          return sheet;
+        } catch {
+          return null;
+        }
+      })().then((sheet) => {
+        done.set(theme, sheet);
+        return sheet;
+      }));
+    }
+    return checked.get(theme);
+  }
+  // adopt puts sheet in place of the one adopted before; one the page
+  // cannot adopt leaves none.
+  let adopted = null;
+  function adopt(sheet) {
+    if (sheet === adopted) return;
+    const others = document.adoptedStyleSheets.filter((s) => s !== adopted);
+    try {
+      document.adoptedStyleSheets = [...others, ...(sheet ? [sheet] : [])];
+      adopted = sheet;
+    } catch {
+      document.adoptedStyleSheets = others;
+      adopted = null;
+    }
+  }
+  // applyCSS shows theme's decoration: at once when its sheet was checked
+  // before, else once it is, if the theme is still the one shown.
+  function applyCSS(theme) {
+    if (done.has(theme)) return adopt(done.get(theme));
+    adopt(null);
+    sheetOf(theme).then((sheet) => shown() === theme && adopt(sheet));
+  }
+
+  // The hook for "the agent works", after every batch of parts: on the
+  // lane's mark, an element no press lands on.
+  const working = document.querySelector('#box-shell .decor-mark');
+  slk.marks.push({
+    clear() {},
+    apply() {
+      const on = !!(slk.threadState?.working() || slk.session?.working());
+      if (working.hasAttribute('data-agent-working') !== on) working.toggleAttribute('data-agent-working', on);
+    },
+  });
+
   // builtin is the t3 look's value of each variable in appearance, read
   // from an element of its own that the t3 look's tokens apply to.
   function builtin(appearance) {
@@ -74,6 +320,12 @@
     root.dataset.theme = theme.appearance;
     for (const n of names) root.style.removeProperty(n);
     root.style.removeProperty('color-scheme');
+    // The box keeps the band clear of messages while a theme with css is
+    // chosen (page.css), set with the colours so the thread moves once.
+    // The stream keeps its place as for any change of its height: what
+    // was at its bottom edge stays there (page.js, its ResizeObserver).
+    root.toggleAttribute('data-theme-decor', !!theme.css);
+    applyCSS(theme);
     if (!theme.vars) return;
     const fill = builtin(theme.appearance);
     for (const n of names) {

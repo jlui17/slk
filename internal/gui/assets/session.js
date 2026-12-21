@@ -402,6 +402,8 @@
   // For the columns (columns.js), the open thread's chip and the pinned
   // sidebar: whether the panel shows, whether the keyboard is in it,
   // moving the keyboard in or out, showing or hiding it, and showing it
-  // for a thread about to open (unhide, "C/ts").
-  slk.session = { reachable, active: () => inPanel && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k) };
+  // for a thread about to open (unhide, "C/ts"). working says the open
+  // thread's session works on a turn, as x can interrupt (themes.js).
+  slk.session = { reachable, active: () => inPanel && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k),
+    working: () => drawn() && root.dataset.state === 'session-working' };
 })();

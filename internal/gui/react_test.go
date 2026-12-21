@@ -26,7 +26,7 @@ func TestEphemeralMessageIsMarked(t *testing.T) {
 	th := testThread()
 	th.Replies[0].Ephemeral = true
 	page, _ := renderThread(th)
-	if want := `<article class="msg ephemeral" id="m-` + th.Replies[0].TS + `">`; !strings.Contains(page, want) {
+	if want := `<article class="msg ephemeral" id="m-` + th.Replies[0].TS + `" data-timeline-row-kind="message">`; !strings.Contains(page, want) {
 		t.Errorf("page lacks %s\n%s", want, page)
 	}
 }
