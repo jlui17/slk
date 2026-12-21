@@ -77,6 +77,7 @@ const s = await stub({
     s.push('outcomes');
   },
   other(n, req, res) {
+    if (n === 'themes') return false; // no theme files: the built-in themes
     res.setHeader('Content-Type', 'application/json');
     res.end(n.startsWith('emoji') ? '{"used":0,"emoji":[]}' : '{"team":"T1","rows":[]}');
     return true;
@@ -119,6 +120,9 @@ const heldShown = [];
 async function walk(name, { width = 1440, box = 'reply', from = {}, before, change, shot }) {
   state = { ...base(), ...from };
   await page.size(width, 900);
+  // A new tab: a reload in the same tab keeps the last cell's hold and
+  // the parts he had not approved (page.js, keepHold and reloadedFrom).
+  if (await js('location.protocol.startsWith("http")')) await js('sessionStorage.clear()');
   await page.open(s.url);
   const ready = await until(() => js(`(() => { const b = document.querySelector(${JSON.stringify(BOX[box])}); return !!b && !!b.getClientRects().length && !b.disabled; })()`));
   if (!ready) return check(`${name}: the box shows to type in`, false, { width, box });
@@ -130,7 +134,7 @@ async function walk(name, { width = 1440, box = 'reply', from = {}, before, chan
   const n0 = s.posts.length;
   const pushed = await change();
   s.push(...pushed);
-  await until(() => js(`(() => { const told = ${JSON.stringify(s.versions)}; return [...slk.parts].every(([n, p]) => !(n in told) || p.seen === told[n]); })()`));
+  await until(() => js(`(() => { const told = ${JSON.stringify(s.versions)}; return [...slk.parts].every(([n, p]) => !(n in told) || p.seen >= told[n]); })()`));
   await sleep(250);
   const holding = await js('slk.holding?.() || false');
   const during = holding ? await lineNow() : null;
