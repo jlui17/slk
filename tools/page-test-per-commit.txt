@@ -95,8 +95,8 @@ session-composer
 # full run, because they do not fit the time: chord-hold, hints,
 # layers-alike, layers-held, layers-keys, layers-press-key,
 # layers-review, layers-still-controls, look-t3, look-t3-inbox,
-# mark-prompts, own-jump-cause, placement, press-after-answer, press-double, press-into-columns,
-# press-into-other-parts, press-into-views, question-stays,
+# mark-prompts, own-jump-cause, placement, press-after-answer,
+# press-double, press-into, question-stays,
 # questions-lost, rows, still-anchor, still-scrollers, targets, toasts.
 # Left out too, because they fail for a known cause: more, list,
 # listsort and draftpreview, whose second press can fall inside the

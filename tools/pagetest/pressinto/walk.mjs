@@ -6,14 +6,14 @@
 // his next press there acts. Each part (the thread's column, the
 // channel's column, slk's views over it, the Inbox and the pins over it,
 // the list, a form), each target in it (a row's text, a button, a link,
-// empty space), by mouse and by pen, with the hold slk's change raised
+// empty space), by mouse, with the hold slk's change raised
 // still up or ended by him first, and his key into the part beside each.
 // Before,
 // his press into a view slk showed held at every try and left his keys
-// where they were (press-into-view.mjs). press-into-columns.mjs,
-// press-into-views.mjs and press-into-other-parts.mjs each walk some of
-// the parts, so each stays inside the time a check file has. Invented
-// content, the stub of layers/setup.mjs.
+// where they were (press-into-view.mjs). press-into.mjs walks every
+// part. A pen's press took the mouse's path and is no input the reader
+// uses, so the walk presses with the mouse alone. Invented content, the
+// stub of layers/setup.mjs.
 import fs from 'node:fs';
 import { reset, caughtUp } from '../holdwalk/table.mjs';
 import { check, done, sleep, fixture } from '../lib.mjs';
@@ -101,14 +101,6 @@ const NOW = "(() => { const b = document.getElementById('held'); return { held: 
 // (hold-gate-press-key.mjs).
 const watchLinks = () => js(`(window.__linkClicks || (window.__linkClicks = [], addEventListener('click', (e) => { const a = e.target.closest?.('a[href]'); if (!a) return; window.__linkClicks.push(!e.defaultPrevented); e.preventDefault(); })), 0)`);
 const links = async () => (await js('(window.__linkClicks || []).splice(0)')).filter(Boolean).length;
-const mouseAt = (type, xy, buttons, pointerType) => page.cdp('Input.dispatchMouseEvent', { type, x: xy[0], y: xy[1], button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1, pointerType });
-async function pressAt(xy, pointer) {
-  if (pointer === 'mouse') return page.mouse(xy[0], xy[1], true);
-  await mouseAt('mouseMoved', xy, 0, 'pen');
-  await mouseAt('mousePressed', xy, 1, 'pen');
-  await mouseAt('mouseReleased', xy, 0, 'pen');
-  await page.ended();
-}
 // outcome runs his act and says what came of it.
 async function outcome(act) {
   const n = s.posts.length;
@@ -163,10 +155,10 @@ async function setUp(p, shown) {
   }
 }
 const keyAct = (p) => () => outcome(() => (p.key === 'Tab' ? page.key('Tab') : page.asReader(p.key)));
-const pressAct = (p, tsel, pointer) => () => outcome(async () => {
+const pressAct = (p, tsel) => () => outcome(async () => {
   const xy = await pointAt(tsel ? p.root : p.ground || p.root, tsel);
   if (!xy) throw new Error('the target is gone');
-  await pressAt(xy, pointer);
+  await page.mouse(xy[0], xy[1], true);
 });
 const sig = (h) => `${h.part}|${h.head}|${h.keys}`;
 // ok: his presses raise the holds his key raises, in order, each naming
@@ -198,20 +190,18 @@ export async function walk(names) {
       }
       console.log('INFO', JSON.stringify({ part: p.name, shown, key: key.error || [key.hs.map((h) => `${sig(h)} ${h.text}`), key.last && 'let through'] }));
       for (const [tn, tsel] of Object.entries(TARGETS)) {
-        for (const pointer of ['mouse', 'pen']) {
-          const r = { part: p.name, shown: shown ? 'he ended the hold first' : 'the hold still up', target: tn, pointer, key };
-          try {
-            await setUp(p, shown);
-            if (!(await pointAt(tsel ? p.root : p.ground || p.root, tsel))) r.none = true;
-            else r.press = await holds(pressAct(p, tsel, pointer));
-          } catch (e) {
-            r.error = String(e).slice(0, 200);
-          }
-          console.log('INFO', JSON.stringify({ ...r, key: undefined, press: r.press && [r.press.hs.map((h) => ({ sig: sig(h), sent: h.sent, moved: h.moved, opened: h.opened, link: h.link, text: h.text })), r.press.last && { sent: r.press.last.sent, opened: r.press.last.opened, moved: r.press.last.moved, link: r.press.last.link }] }));
-          rows.push(r);
-          await endHolds();
-          await page.key('Escape');
+        const r = { part: p.name, shown: shown ? 'he ended the hold first' : 'the hold still up', target: tn, key };
+        try {
+          await setUp(p, shown);
+          if (!(await pointAt(tsel ? p.root : p.ground || p.root, tsel))) r.none = true;
+          else r.press = await holds(pressAct(p, tsel));
+        } catch (e) {
+          r.error = String(e).slice(0, 200);
         }
+        console.log('INFO', JSON.stringify({ ...r, key: undefined, press: r.press && [r.press.hs.map((h) => ({ sig: sig(h), sent: h.sent, moved: h.moved, opened: h.opened, link: h.link, text: h.text })), r.press.last && { sent: r.press.last.sent, opened: r.press.last.opened, moved: r.press.last.moved, link: r.press.last.link }] }));
+        rows.push(r);
+        await endHolds();
+        await page.key('Escape');
       }
     }
   }
