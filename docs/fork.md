@@ -4216,8 +4216,7 @@ The frame (`index.html`, `page.css`, `page.js`):
       something that moved, so the banner names only the part the next
       key acts on, and every other part waits for its own stop.
       `hold-gate.mjs`, `hold-gate-pairs.mjs`, `hold-gate-random.mjs`,
-      `hold-gate-random-2.mjs`, `hold-gate-terminal.mjs`,
-      `hold-gate-terminal-pairs.mjs`, `hold-gate-under.mjs` and
+      `hold-gate-random-2.mjs`, `hold-gate-under.mjs` and
       `hold-gate-width.mjs` (on `holdwalk/gate.mjs`) ask the gate's question with the check's own
       record as the oracle: his keys in seven places (the reply box,
       the message box, a message in each column, a form's field, his
@@ -4355,10 +4354,6 @@ The frame (`index.html`, `page.css`, `page.js`):
       opens nothing over the page, and one the browser opens in a tab
       of its own hides the page. The cells that need the mixed
       state make it by a focus that is no act of his.
-      `hold-walk-letgo.mjs` presses a terminal key that covers or closes
-      the box his cursor is in more than a second after he typed
-      (Drafts or Threads over the channel, the thread closed), then
-      text with no key, x and Enter: nothing holds and nothing is sent.
       Then he goes on as he would: he ends each hold, writes where his
       keys are, by key and by click, each write slk's table of page
       actions has there (reply, send, react, edit, delete, a Block Kit

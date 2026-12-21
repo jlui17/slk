@@ -22,9 +22,10 @@
 // or a stale banner ends nothing. The cells are split over three checks, each
 // under the deadline: hold-gate.mjs (one move, pinned, away and back,
 // reloads), hold-gate-pairs.mjs (two and three moves),
-// hold-gate-random.mjs (200 seeded random pairs), hold-gate-terminal.mjs
-// (moves by his key in slk's terminal) and hold-gate-terminal-pairs.mjs
-// (those beside moves by no one).
+// and hold-gate-random.mjs (200 seeded random pairs). Moves by his key in
+// slk's terminal (cells.terminal, cells.terminalPairs) run in the quick
+// slice and by name (HOLD_GATE=<words>): slk gui has no terminal beside
+// the page, so they have no check of their own.
 // Invented content.
 import { check, page, reset, caughtUp, aim, aiming, aimMisses } from './table.mjs';
 import { R, M, state, s, js, sel, until, isOpen, openFormAsked, showView, blur, press, layers } from '../layers/setup.mjs';

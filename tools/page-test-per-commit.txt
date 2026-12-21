@@ -77,7 +77,6 @@ paint-merge
 listfilter
 searchhere
 press-into-view
-switch
 fold
 groups
 layers-given-back
