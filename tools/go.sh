@@ -55,9 +55,11 @@ docker_args=(
   -v slk-gomodcache:/go/pkg/mod
   -v slk-gobuildcache:/root/.cache/go-build
   # A worktree's .git is a file pointing at a host path outside the mount,
-  # which breaks go's VCS stamping of main-package builds; caller GOFLAGS
-  # are appended so they still apply.
-  -e GOFLAGS="-buildvcs=false${GOFLAGS:+ $GOFLAGS}"
+  # which breaks go's VCS stamping of main-package builds. -trimpath keeps
+  # the checkout's path out of the build cache's keys, so every worktree
+  # reuses the packages another one compiled from the same sources. Caller
+  # GOFLAGS are appended so they still apply.
+  -e GOFLAGS="-buildvcs=false -trimpath${GOFLAGS:+ $GOFLAGS}"
 )
 
 # Cross-compile and cgo knobs must ride into the container, or a Santa host

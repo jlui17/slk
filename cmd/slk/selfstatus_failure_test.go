@@ -25,6 +25,7 @@ import (
 // the menu's rows, and toast the failure. End snooze / DND makes two
 // calls and has failed only when both were refused.
 func TestFailedStatusChangeShowsWhatSlackHolds(t *testing.T) {
+	skipDemoTimers(t)
 	var mu sync.Mutex
 	var calls []string
 	var answers map[string]string // by method; any other is refused

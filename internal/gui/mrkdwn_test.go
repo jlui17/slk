@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gammons/slk/internal/threadcpu"
 )
 
 func testRenderer() *renderer {
@@ -135,12 +137,10 @@ func TestMrkdwnWorstCasesRenderFast(t *testing.T) {
 	}
 	for _, c := range cases {
 		in := strings.Repeat(c.unit, 40000/len([]rune(c.unit))) + "x"
-		start := time.Now()
-		testRenderer().mrkdwn(in)
-		took := time.Since(start)
-		t.Logf("%s: %v", c.name, took)
+		took := threadcpu.Of(func() { testRenderer().mrkdwn(in) })
+		t.Logf("%s: %v of CPU", c.name, took)
 		if took > bound {
-			t.Errorf("%s: %d characters took %v, want under %v", c.name, len([]rune(in)), took, bound)
+			t.Errorf("%s: %d characters took %v of CPU, want under %v", c.name, len([]rune(in)), took, bound)
 		}
 	}
 }

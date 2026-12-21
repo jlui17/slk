@@ -21,12 +21,29 @@ tools/go.sh build ./...
 Runs the identical `go` command by `docker exec` in the role's shared slk
 backend (see below), where every checkout and worktree is mounted and the
 module/build caches live in shared named volumes, so repeat runs are warm.
+It builds with `-trimpath`, so a new worktree reuses every package another
+checkout compiled from the same sources instead of compiling it again.
 Ctrl+C stops the command inside the container too; a live model run (next
 section) gets a container of its own, since it needs a config mount. On
 first use it builds the `slk-go` image: the stock `golang` image plus
 `libx11-dev`, because `golang.design/x/clipboard` compiles C that needs X11
 headers, and `-race` needs cgo. `GOOS`/`GOARCH`/`CGO_ENABLED` are forwarded,
 so cross-builds behave the same as native.
+
+### `tools/go-check.sh` — test, vet and gofmt at once
+
+```sh
+tools/go-check.sh                 # ./...
+tools/go-check.sh -count=1 -race  # go test flags, in -flag=value form
+```
+
+Runs `go vet`, `go fmt` and `go test` side by side through `tools/go.sh`,
+and splits each package with more than 250 tests (`GO_CHECK_SHARD`) into
+go test processes of its own share of the tests, since go test runs one
+package's tests one after another: `./...` took 203 s with
+`tools/go.sh test`, nearly all of it `internal/ui`, and 47 s here, vet and
+gofmt included. It exits nonzero on any failure, and on any file gofmt
+rewrote.
 
 ### Live model tests
 

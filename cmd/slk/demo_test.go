@@ -36,7 +36,7 @@ func deliverDemo(t *testing.T, app *ui.App, msg tea.Msg, depth int) {
 
 func runDemoCmd(t *testing.T, app *ui.App, cmd tea.Cmd, depth int) {
 	t.Helper()
-	if cmd == nil {
+	if cmd == nil || skipDemoTimer(cmd) { // fork: demo_fork_test.go
 		return
 	}
 	done := make(chan tea.Msg, 1)

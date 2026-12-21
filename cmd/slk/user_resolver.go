@@ -38,7 +38,7 @@ const userResolverConcurrency = 8
 // render path resolves a channel's unknown authors in a single
 // burst, so a short window turns a channel open from N requests into
 // one; 200 ms is below what a person perceives as resolution lag.
-const userResolverBatchWindow = 200 * time.Millisecond
+var userResolverBatchWindow = 200 * time.Millisecond // fork: a var so tests shorten it (user_resolver_fork_test.go)
 
 // userBatcher is the edge.UsersInfo subset the resolver batches
 // misses through. *edge.Client satisfies it structurally; nil means

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gammons/slk/internal/threadcpu"
 	"github.com/slack-go/slack"
 )
 
@@ -123,12 +124,11 @@ func TestDeeplyNestedListsRenderFast(t *testing.T) {
 	for range depth {
 		el = &slack.RichTextList{Style: slack.RTEListBullet, Elements: []slack.RichTextElement{el}}
 	}
-	start := time.Now()
-	out := testRenderer().richText([]slack.RichTextElement{el})
-	took := time.Since(start)
-	t.Logf("depth %d: %v, %d bytes", depth, took, len(out))
+	var out string
+	took := threadcpu.Of(func() { out = testRenderer().richText([]slack.RichTextElement{el}) })
+	t.Logf("depth %d: %v of CPU, %d bytes", depth, took, len(out))
 	if took > bound || strings.Count(out, "<ul") != depth {
-		t.Errorf("depth %d took %v (want under %v) and drew %d lists", depth, took, bound, strings.Count(out, "<ul"))
+		t.Errorf("depth %d took %v of CPU (want under %v) and drew %d lists", depth, took, bound, strings.Count(out, "<ul"))
 	}
 }
 

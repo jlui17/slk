@@ -5,7 +5,13 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 )
+
+// Tests batch misses over 50 ms instead of 200 ms: some twenty of them
+// wait out one window each. The Requests a test makes to fill one batch
+// come one after another, far inside 50 ms.
+func init() { userResolverBatchWindow = 50 * time.Millisecond }
 
 // TestUserResolver_BotsInfoPerWebhookSender is the "bots.info per webhook
 // sender" case of upstream's TestUserResolver_RecordsNamesInStore, which

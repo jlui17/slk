@@ -1,16 +1,22 @@
 package mrkdwn
 
 import (
+	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"math/rand/v2"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/gammons/slk/internal/threadcpu"
 	pstrings "github.com/okneniz/parsec/strings"
 	"github.com/slack-go/slack"
 )
@@ -21,17 +27,14 @@ func repeatTo(unit string, n int) string {
 	return strings.Repeat(unit, n/len(unit)+1)[:n]
 }
 
-// convertWithin converts text on its own goroutine and gives up after
-// deadline, so a conversion that would take minutes fails the test in
-// seconds. A conversion given up on keeps running until the test binary
-// exits.
+// convertWithin converts text on its own goroutine and gives the CPU
+// time the conversion took (threadcpu.Of), so a budget on it holds on a
+// loaded machine. It gives up after deadline of wall-clock time, so
+// a conversion that would take minutes fails the test in seconds. A
+// conversion given up on keeps running until the test binary exits.
 func convertWithin(text string, deadline time.Duration) (time.Duration, bool) {
 	done := make(chan time.Duration, 1)
-	go func() {
-		start := time.Now()
-		Convert(text)
-		done <- time.Since(start)
-	}()
+	go func() { done <- threadcpu.Of(func() { Convert(text) }) }()
 	select {
 	case took := <-done:
 		return took, true
@@ -60,13 +63,13 @@ func TestConvertTakesTimeLinearInTheText(t *testing.T) {
 		{"40 KB of a dotted host", repeatTo("a.", kb40), 2 * time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			took, done := convertWithin(c.text, 5*time.Second)
+			took, done := convertWithin(c.text, 20*time.Second)
 			if !done {
 				t.Fatalf("%d bytes: not converted after %v", len(c.text), took)
 			}
-			t.Logf("%d bytes: %v", len(c.text), took)
+			t.Logf("%d bytes: %v of CPU", len(c.text), took)
 			if took > c.budget {
-				t.Errorf("%d bytes took %v, want at most %v", len(c.text), took, c.budget)
+				t.Errorf("%d bytes took %v of CPU, want at most %v", len(c.text), took, c.budget)
 			}
 		})
 	}
@@ -78,21 +81,48 @@ func TestConvertTakesTimeLinearInTheText(t *testing.T) {
 // the characters URLs, links and mentions are made of, and random texts
 // strung from all of those.
 func TestMemoChangesNoConversion(t *testing.T) {
+	t.Parallel()
 	var texts []string
 	texts = append(texts, testInputs(t)...)
 	everyText([]string{"*", "_", "~", "`", ">", " ", "\n", "a"}, 5, func(s string) { texts = append(texts, s) })
 	everyText([]string{"a", ".", "/", "(", ")", ":", "@", "<", ">", "|", "*", " ", "["}, 4, func(s string) { texts = append(texts, s) })
 	texts = append(texts, randomTexts(3000, 24)...)
+	// Some 70,000 texts, each converted twice: one worker per CPU, and
+	// a garbage collector that runs a quarter as often, since at the
+	// default the workers spent most of their time waiting on it.
+	defer debug.SetGCPercent(debug.SetGCPercent(400))
+	diffs := make([]string, len(texts))
+	var wg sync.WaitGroup
+	workers := runtime.GOMAXPROCS(0)
+	for w := range workers {
+		wg.Go(func() {
+			for i := w; i < len(texts); i += workers {
+				want, got := mustJSON(convertUnmemoized(texts[i])), mustJSON(Convert(texts[i]))
+				if got != want {
+					diffs[i] = fmt.Sprintf("%q\n with memo %s\n without   %s", texts[i], got, want)
+				}
+			}
+		})
+	}
+	wg.Wait()
 	differ := 0
-	for _, text := range texts {
-		want, got := jsonOf(t, convertUnmemoized(text)), jsonOf(t, Convert(text))
-		if got != want {
+	for _, d := range diffs {
+		if d != "" {
 			if differ++; differ <= 10 {
-				t.Errorf("%q\n with memo %s\n without   %s", text, got, want)
+				t.Error(d)
 			}
 		}
 	}
 	t.Logf("%d texts, %d differ", len(texts), differ)
+}
+
+// mustJSON is jsonOf for a goroutine other than the test's.
+func mustJSON(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }
 
 // convertUnmemoized is Convert on the upstream parser as it is, with no

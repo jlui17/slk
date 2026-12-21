@@ -101,8 +101,10 @@ func TestUnansweredPingsCloseSocket(t *testing.T) {
 	case <-time.After(10 * timeout):
 		t.Fatalf("socket still up %v after connect, with pings unanswered after the 3rd", 10*timeout)
 	}
+	// One deadline, not two: the upper bound leaves a loaded machine
+	// most of a deadline to wake the read loop.
 	silent := time.Since(time.Unix(0, srv.lastSent.Load()))
-	if silent < timeout-50*time.Millisecond || silent > timeout+250*time.Millisecond {
+	if silent < timeout-50*time.Millisecond || silent > 2*timeout-50*time.Millisecond {
 		t.Errorf("socket closed %v after the server's last frame, want one deadline (%v)", silent, timeout)
 	}
 	if got := srv.pings.Load(); got < 4 {

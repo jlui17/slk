@@ -64,15 +64,20 @@ func TestSuppressSavers_WaitForAnotherInstancesSave(t *testing.T) {
 			done := make(chan error, 1)
 			go func() { done <- tc.edit(path) }()
 
-			// It writes back what it read plus its own key once the edit
-			// has returned or 150ms have passed, well inside
-			// configLockWait, so a waiting edit still gets the lock.
+			// It writes back what it read plus its own key as soon as the
+			// edit waits for the lock (it holds configWriteMu while it
+			// does) or has returned: well inside configLockWait however
+			// loaded the machine is, so a waiting edit still gets the
+			// lock. A fixed 150 ms here lost the race under load.
 			var editErr error
 			returned := false
-			select {
-			case editErr = <-done:
-				returned = true
-			case <-time.After(150 * time.Millisecond):
+			for !returned && configWriteMu.TryLock() {
+				configWriteMu.Unlock()
+				select {
+				case editErr = <-done:
+					returned = true
+				case <-time.After(time.Millisecond):
+				}
 			}
 			if err := writeConfigAtomic(path, append(read, []byte("\n[appearance]\ntheme = \"nord\"\n")...)); err != nil {
 				t.Fatal(err)

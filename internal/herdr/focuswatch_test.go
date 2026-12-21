@@ -373,6 +373,7 @@ func TestWatchFocusRelocatesOnSilentFocusMoves(t *testing.T) {
 	// checker waits, so only the event can explain each report.
 	for _, kind := range []string{"tab_closed", "pane_closed", "pane_exited", "workspace_closed", "workspace_created"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel() // each waits out quiet's 300 ms on a server of its own
 			sock := testSocketPath(t)
 			s := startFocusServer(t, sock)
 			s.setLocation("w1:t1", "w1:t7", true)

@@ -65,6 +65,7 @@ func jsonOf(t *testing.T, v any) string {
 // The linear merges give the values upstream's mergeSectionElements and
 // Merge give, and leave their input as it was, as upstream's do.
 func TestLinearMergesMatchUpstream(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 100000 {
 		in := randomInline(r)
@@ -95,13 +96,13 @@ func TestLinearMergesMatchUpstream(t *testing.T) {
 func TestMergesTakeTimeLinearInTheElements(t *testing.T) {
 	for _, unit := range []string{"*a* b\n", "word ", "- a\n", "> *a* b\n", "a\n"} {
 		text := repeatTo(unit, 40000)
-		took, done := convertWithin(text, 2*time.Second)
+		took, done := convertWithin(text, 20*time.Second)
 		if !done {
 			t.Fatalf("%q: not converted after %v", unit, took)
 		}
-		t.Logf("%q x 40 KB: %v", strings.TrimSpace(unit), took)
+		t.Logf("%q x 40 KB: %v of CPU", strings.TrimSpace(unit), took)
 		if took > time.Second {
-			t.Errorf("%q x 40 KB took %v, want at most 1s", unit, took)
+			t.Errorf("%q x 40 KB took %v of CPU, want at most 1s", unit, took)
 		}
 	}
 }
