@@ -1063,6 +1063,139 @@ Invariants:
   once. Staleness is a fingerprint of the sources' contents
   (`bin/<bin>.src`), not mtimes, which miss a deleted or renamed file.
 
+## slk gui: the page with no terminal
+
+`slk gui` (`tools/run-docker.sh gui` in docker) runs slk with no
+terminal, only to serve the thread page, at
+`http://localhost:<port>/<token>/` with the same port and token after
+every restart. Before it, the page was a second view of the slk where `w`
+was pressed: one thread panel, one workspace, one mode, so the
+terminal's `q` closed the page's thread, a picker in the terminal
+refused the page's opens, and quitting that slk ended the page, its
+address and its Claude Code sessions.
+
+- **The same App, no terminal.** `run()` builds the App as for a pane;
+  the program has no renderer and no input (`tea.WithoutRenderer`,
+  `tea.WithInput(nil)`, a fixed 160x48 size), and `GUIStartMsg` starts
+  the page as the program starts. Every page action keeps running slk's
+  own path. stdin is `/dev/null`, so the terminal probes find none.
+- **The address.** `[gui] port` (default 7740). In docker the launcher
+  reads it from the host's config.toml for the user role and takes a
+  free port for the agent role; the bridge binds `127.0.0.1` and `::1`
+  at that port only, or stops the launch before slk starts when it is
+  taken; slk listens on every interface of the container at the same
+  port, as a pane's page does. Outside docker slk listens on
+  `127.0.0.1:<port>` and `[::1]:<port>` and does not start when either
+  is taken (a machine with no IPv6 loopback takes `127.0.0.1` alone:
+  there is no `::1` for another process to take either). The token is `gui-token` in slk's data dir: 128
+  random bits, mode 0600, made once; a file that is wider than 0600,
+  not a plain file, or not one token is replaced. The Host and Origin
+  checks, the CSP and `no-referrer` are the page's own, unchanged.
+- **One at a time.** `gui.lock` in the data dir is held while slk gui
+  runs; a second one starts nothing, rewrites nothing, and says where the
+  first runs. `gui-address` (host:port, no token) is written while it
+  runs. slk gui tries its lock again for a moment before it gives up,
+  since a pane's `w` holds it for an instant to look.
+- **`--new-token`** writes a new token and is refused while slk gui runs
+  (the running app keeps the address it started with): stop it, rotate,
+  start it.
+- **`w` in a pane** takes slk gui to run while `gui.lock` is held (a
+  try of the flock on the data dir they share), and then opens the
+  address in `gui-address`; it sends nothing to the port, so no program
+  there sees the token, and one that answers anything is never taken for
+  the app. A free lock is no slk gui: `w` removes a `gui-address` left
+  behind (slk gui killed) and opens the pane's own page, as it also does
+  when the app's opener cannot open the page. Rejected: asking the port
+  for the page under the token, which handed the token to whatever held
+  the port and took any 200 for the app.
+- **The token is in no command line, log line, error or message.** slk
+  gui and `w` open the app's URL through the launch's spool, a 0600 file,
+  not through `$BROWSER`'s argv; the bridge opens any `http://localhost:`
+  URL with `osascript` reading `open location` on stdin, where `open
+  <url>` put it in an argv any process on the Mac can read (this covers a
+  pane's own page too). Outside docker on a Mac slk does the same; on
+  another system with no spool slk does not open the app at all (the
+  only openers there take the URL in argv).
+- **The page says when its slk stopped** (`stream.js`): while its event
+  stream is down, a notice at the top says so and moves no control
+  (fixed, out of the layout). As the hold's banner does, it takes a press
+  on it itself and does nothing with it, so no press reaches a control it
+  hides, and when it goes the press rule counts what it hid as come into
+  sight (`measure`, beside `#held` and `.complete`): a press there waits
+  the still time; `slk.post` sends nothing then and answers "slk is not
+  running, so nothing was sent.", so no press waits to fire when slk is
+  back. The browser redials; when slk answers at the same address the
+  notice goes and the page applies slk's snapshot. A 404 at the address
+  (another token) ends the stream, and the notice says to open the page
+  again from slk.
+
+What a terminal slk does and slk gui does not:
+
+| Terminal slk | slk gui |
+|---|---|
+| Marks a conversation read on entry; marks arrivals and fetched threads read while the terminal has focus | Never has focus. An entry marks only when a page asked for it (the update is a page request or its chain, `notePageStep`; one mark per entry, the App's fresh-cache mark and the fetch's in cmd/slk through `EntryMarkAllowed`). Arrivals and fetched threads stay staged until a page someone looks at shows them, the page's rule |
+| Onboards when no workspace is set up | Exits and says to run `slk --add-workspace` |
+| Reads and writes the pane's saved state | Neither (`[restore]` off in memory) |
+| herdr: agent status, tab label, resume command, focus watcher, `W` | None (`[herdr]` off in memory) |
+| Desktop notifications, their leader lock, the status command | None (off in memory; the leader lock is taken on a first notification, which never comes) |
+| `slk --open`'s control socket | Not taken |
+| Terminal probes, kitty and sixel output, image drawing | None (stdin is `/dev/null`, `image_protocol` and `emoji_images` off in memory) |
+| Theme and sidebar width saved to config.toml on a key | No keys. `version_ts` is still refreshed in config.toml, as by every slk |
+
+Why: one more slk process costs one more Slack socket per workspace and
+about 39 MiB ("One slk per pane, measured and kept"), and buys a page
+whose state no terminal can move and that outlives every pane, with every
+page feature kept as it is.
+
+Rejected:
+
+- **The page with state of its own inside every slk** (a second thread
+  panel, compose and mode, and the page moving to another slk when its
+  own quits): every page feeder and action reads the App's one thread
+  panel, focus, mode and workspace (66 `threadpage_*_fork.go` files), so
+  this is a second set of each, through upstream files.
+- **One front address relaying to any live slk**: the page would still
+  show the serving pane's terminal, so `q` there would still close it,
+  and a failover would move the page to whatever another pane shows.
+- **Rotating the token in a running app**: a window where the file and
+  the server disagree, for a step the reader takes rarely; a restart
+  says plainly what holds.
+
+Code: `cmd/slk/gui_fork.go`, `internal/ui/gui_fork.go`,
+`internal/config/config_gui_fork.go`, `gui.ServeAt`, `stream.js` and
+`stream.css`. Hooks: in `main.go` the `gui` arm, `applyGUIConfig`, the
+onboarding refusal, `wireGUI`, `programOptions` and `startGUIPage`,
+`startControlSocketUnlessGUI` and the fetch's `EntryMarkAllowed`; the
+`GUI` member of `config.Config`; in `app.go` `notePageStep` and
+`reduceGUI`'s row; in `reducer_channels.go` `noteEntry` and the fresh
+cache's `entryMark`; `serveThreadPage` in `startThreadPage`; in `page.js`
+`slk.watchStream` and `slk.post`'s `slk.streamDown` refusal. Checks:
+`gui_fork_test.go` (cmd/slk and internal/ui), `serveat_test.go`,
+`config_gui_fork_test.go`, `host-bridge-test.py`'s given-port,
+osascript and not-UTF-8 rows, `tools/pagetest/stream.mjs`.
+
+**The address is a secret, and stays one until `--new-token`.** It
+opens the page, which acts on Slack as the reader. It sits in the
+browser's history and bookmarks. While the app is down, an open page
+keeps redialing the same address, so a program that takes the port in
+that time receives the token in its first request: rotate with `slk gui
+--new-token` after anything else held the port. This is accepted: one
+reader per machine, and a program running as the reader can read slk's
+Slack tokens in its data dir anyway; another user's program reaches only
+loopback, and gets nothing without the token. Rejected: a token per
+process (a new address at every start), which the page could not follow,
+so it would lose its own reconnect after a restart.
+
+Limits: nothing keeps slk gui up after a Mac or docker restart (start it
+again; the open page comes back by itself). Its Claude Code sessions end
+when it stops. A conversation switch that lands after the page's chain
+ended (one that waits on a timer) marks nothing in slk gui, where a
+terminal slk would mark it. `slk gui`'s first open adds a browser tab on
+every start; `--no-open` skips it. In the bridge, a spooled link that is
+not slk's own page still goes to `open` in its argv (it is the message's
+link, no secret), and a spool file is read whole, at any size; a file
+that is not UTF-8 is dropped and the links after it still open.
+
 ## Model calls: a key, else the host's ant login
 
 The herdr tab-label and agent status calls (`internal/tablabel`) pick

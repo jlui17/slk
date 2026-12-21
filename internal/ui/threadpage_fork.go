@@ -293,7 +293,7 @@ func (a *App) startThreadPage() (tea.Cmd, error) {
 	// The fetcher holds the Slack credentials images need; the page
 	// gets only the bytes.
 	images, _ := a.imageFetcher.(gui.ImageSource)
-	server, err := gui.Serve(store, images)
+	server, err := a.serveThreadPage(store, images) // gui_fork.go
 	if err != nil {
 		debuglog.Notify("thread page: %v", err)
 		return nil, err

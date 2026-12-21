@@ -154,6 +154,8 @@ func main() {
 			return
 		case "herdr":
 			os.Exit(herdrMain(os.Args[2:]))
+		case "gui":
+			os.Exit(guiMain(os.Args[2:])) // fork: gui_fork.go
 		}
 		exitOnUnknownFlag(os.Args[1])
 		// A URL argument is a Slack message permalink to open on
@@ -227,6 +229,7 @@ Usage:
   slk --open <permalink>  Open a Slack message link in the running slk
   slk --dump-sections     Dump raw users.channelSections.list JSON (diagnostic)
   slk herdr <command>     Restore slk across herdr panes (slk herdr help)
+  slk gui                 Serve the web page with no terminal (slk gui --help)
   slk export [flags]      Export a channel's messages and threads to Markdown
                           (see 'slk export --help')
   slk --version          Print version and exit
@@ -264,6 +267,7 @@ func run(startupLink *slackurl.Permalink) error {
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
 	}
+	applyGUIConfig(&cfg) // fork: gui_fork.go
 
 	// <!date tokens render their {time} clock with the same
 	// timestamp_format the message stamps use, so every clock in the
@@ -354,6 +358,9 @@ func run(startupLink *slackurl.Permalink) error {
 	tokens, err := tokenStore.List()
 	if err != nil || len(tokens) == 0 {
 		// No workspaces configured -- launch onboarding automatically
+		if guiMode != nil { // fork: gui_fork.go, no terminal to onboard in
+			return errGUINoWorkspace
+		}
 		if err := addWorkspace(false); err != nil {
 			return err
 		}
@@ -389,6 +396,7 @@ func run(startupLink *slackurl.Permalink) error {
 
 	// Create app
 	app := ui.NewApp()
+	wireGUI(app, dataDir) // fork: gui_fork.go
 	// Frame-correlated sixel output: the App publishes immutable
 	// placement snapshots into sixelFrames; terminalOutput strips the
 	// internal frame marker from Bubble Tea's window title, takes the
@@ -1070,7 +1078,7 @@ func run(startupLink *slackurl.Permalink) error {
 
 				// Mark channel as read up to the latest message
 				markedTS := ""
-				if len(msgItems) > 0 {
+				if len(msgItems) > 0 && app.EntryMarkAllowed(chIDStr) { // fork: gui_fork.go
 					markedTS = msgItems[len(msgItems)-1].TS
 					markChannelReadAsync(ctx, wctx.Client, db, p, chIDStr, markedTS)
 				}
@@ -1809,7 +1817,8 @@ func run(startupLink *slackurl.Permalink) error {
 	// every protocol — flows through the frame-correlated writer: it is
 	// a serialized pass-through for non-sixel frames (no marker present)
 	// and the sixel paint site for marked frames.
-	p = tea.NewProgram(app, tea.WithOutput(terminalOutput))
+	p = tea.NewProgram(app, programOptions(terminalOutput)...) // fork: gui_fork.go
+	startGUIPage(p.Send)                                       // fork: gui_fork.go
 
 	// The focus watcher dispatches into the program loop, so it can only
 	// start once `p` exists.
@@ -1825,7 +1834,7 @@ func run(startupLink *slackurl.Permalink) error {
 	defer wireClaudeHost(app, cfg.ClaudeCode, os.Getenv, p.Send)() // fork: claudehost_wiring.go
 
 	// `slk --open <permalink>` from another terminal lands here.
-	if ctl, err := startControlSocket(controlSocketPath(), p.Send); err != nil {
+	if ctl, err := startControlSocketUnlessGUI(controlSocketPath(), p.Send); err != nil { // fork: gui_fork.go
 		debuglog.General("control socket disabled: %v", err)
 	} else if ctl != nil {
 		defer ctl.Close()

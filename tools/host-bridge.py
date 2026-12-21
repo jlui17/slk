@@ -48,7 +48,8 @@
 #              connection, bytes unchanged, to the same port at
 #              page=<host>, the container's name, and nowhere else. The
 #              browser reaches the page at localhost, a secure context.
-#              SLK_THREAD_PAGE_ADDR=localhost:<port>.
+#              SLK_THREAD_PAGE_ADDR=localhost:<port>. page=<host>:<port>
+#              (slk gui) listens at that port or exits.
 #
 # Usage: host-bridge.py <launcher-pid> <container> <exec-id> <launch-dir>
 #            [herdr=<socket-path>] [clipboard] [anthropic-token] [spool]
@@ -140,13 +141,19 @@ def serve_herdr(server, unix_path):
         threading.Thread(target=relay, args=(conn, unix_path), daemon=True).start()
 
 
-def page_listeners():
+def page_listeners(port=0):
     """Listening sockets on 127.0.0.1 and ::1 at one port free on both, so
     a browser that tries localhost's IPv6 address first meets this relay
-    and no other listener; 127.0.0.1 alone on a host without IPv6."""
+    and no other listener; 127.0.0.1 alone on a host without IPv6. With
+    port (slk gui's fixed one), at that port or not at all: OSError when
+    either address has it taken."""
     while True:
         v4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        v4.bind(("127.0.0.1", 0))
+        try:
+            v4.bind(("127.0.0.1", port))
+        except OSError:
+            v4.close()
+            raise
         v4.listen()
         v6 = None
         try:
@@ -161,6 +168,8 @@ def page_listeners():
             if e.errno != errno.EADDRINUSE:
                 return [v4]
             v4.close()
+            if port:
+                raise
 
 
 # How long a page relay waits to reach slk's page server.
@@ -385,13 +394,33 @@ def open_spooled(spool):
             continue
         path = os.path.join(spool, name)
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 url = f.read().strip()
+        except UnicodeDecodeError:
+            # Not a URL spool-open wrote: dropped, and the links after it
+            # still open.
+            url = None
+        except OSError:
+            continue
+        try:
             os.unlink(path)
         except OSError:
             continue
-        subprocess.run(["open", url], stdin=subprocess.DEVNULL, capture_output=True)
+        if url:
+            open_url(url)
     return True
+
+
+def open_url(url):
+    """Opens url in the browser. A page of slk's own (http://localhost:...)
+    carries its token, so it goes to osascript on stdin rather than in a
+    command line any process on this Mac can read; any other link goes
+    to `open` as before."""
+    if url.startswith("http://localhost:"):
+        script = 'open location "%s"' % url.replace("\\", "\\\\").replace('"', '\\"')
+        subprocess.run(["osascript", "-"], input=script.encode(), capture_output=True)
+        return
+    subprocess.run(["open", url], stdin=subprocess.DEVNULL, capture_output=True)
 
 
 def watch_spool(spool):
@@ -949,10 +978,15 @@ def main():
             claude_host, port, token = start_claude_host(launch_dir, arg[len("claude-host="):])
             env += ["SLK_CLAUDE_HOST_ADDR=host.docker.internal:%d" % port, "SLK_CLAUDE_HOST_TOKEN=" + token]
         elif arg.startswith("page="):
-            listeners = page_listeners()
+            host, _, fixed = arg[len("page="):].partition(":")
+            try:
+                listeners = page_listeners(int(fixed or 0))
+            except OSError:
+                sys.exit("slk gui: localhost:%s is taken: slk gui runs already, or another program holds the port "
+                         "([gui] port in config.toml names another)" % fixed)
             port = listeners[0].getsockname()[1]
             for server in listeners:
-                threading.Thread(target=serve_page, args=(server, (arg[len("page="):], port)), daemon=True).start()
+                threading.Thread(target=serve_page, args=(server, (host, port)), daemon=True).start()
             env.append("SLK_THREAD_PAGE_ADDR=localhost:%d" % port)
         else:
             sys.exit("host-bridge: unknown bridge %r" % arg)

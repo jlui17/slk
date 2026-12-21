@@ -921,6 +921,7 @@ const slk = {
     if (!postedAlone.has(action.type) && !slk.mayWrite(action.type, since)) {
       return Promise.resolve({ status: 0, text: 'The page sends this only for your own key or click.' });
     }
+    if (slk.streamDown()) return Promise.resolve({ status: 0, text: slk.streamDownText }); // stream.js
     const token = slk.inAct() ? mintToken(true) : since || actedToken;
     const moving = movesPlace(action);
     // Whether it may move slk's place: a commit of the request that moves
@@ -1668,9 +1669,10 @@ function measure(t) {
   }
   // A layer that closed uncovered what lay under its box: that came into
   // sight now, for any pointer. The message it was opened for stays, as a
-  // press on its text. The hold banner and the completion list, drawn over
-  // the page and taking no room, are no layers: they uncover what they
-  // covered the same way when they go.
+  // press on its text. The hold banner, the completion list and the notice
+  // that slk stopped (stream.js), drawn over the page and taking no room,
+  // are no layers: they uncover what they covered the same way when they
+  // go.
   const shown = new Map();
   for (const l of slk.layers) {
     const e = l.open() && l.el?.();
@@ -1679,7 +1681,7 @@ function measure(t) {
   // (Neither is looked for in the whole page, which on a long stream is a
   // walk of every node at each measure.)
   for (const c of [document.getElementById('held'), ...document.body.children]) {
-    if (c && !c.hidden && (c.id === 'held' || c.classList.contains('complete'))) shown.set(c, { box: boxOf(c), of: null });
+    if (c && !c.hidden && (c.id === 'held' || c.id === 'stream-down' || c.classList.contains('complete'))) shown.set(c, { box: boxOf(c), of: null });
   }
   for (const [l, was] of layerBoxes) {
     if (shown.has(l)) continue;
@@ -6074,6 +6076,7 @@ for (const [cls, query] of [['wide', `(min-width: ${slk.layout.besideFrom}px)`],
 document.addEventListener('DOMContentLoaded', () => {
   slk.keyline();
   const events = new EventSource('events');
+  slk.watchStream(events); // stream.js: the notice that slk stopped
   // A reconnect to a slk that started again names an older commit than
   // the page applied: the page asks from its own, and slk answers with a
   // snapshot.

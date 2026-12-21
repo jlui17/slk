@@ -1231,6 +1231,7 @@ func (a *App) Init() tea.Cmd {
 // focusedPanel.
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	a.threadPage.updateAt = a.now() // fork: threadpage_commit_fork.go
+	a.gui.notePageStep(msg)         // fork: gui_fork.go
 	m, cmd := a.update(msg)
 	cmd = a.pageAnswers(msg, cmd) // fork: threadpage_closelater_fork.go
 	a.keepFocusOffHiddenMessages()
@@ -1392,6 +1393,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		reduceTerminalModes,
 		reducePlanSpin,   // fork: planspin_fork.go
 		reduceThreadPage, // fork: threadpage_fork.go
+		reduceGUI,        // fork: gui_fork.go
 	); handled {
 		if cmd != nil {
 			cmds = append(cmds, cmd)

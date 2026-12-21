@@ -70,6 +70,7 @@ import (
 var reduceChannels reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	switch m := msg.(type) {
 	case ChannelSelectedMsg:
+		a.gui.noteEntry(m.ID) // fork: gui_fork.go
 		if m.TeamID != "" && m.TeamID != a.activeTeamID {
 			// Queued in a workspace the user has since left.
 			return nil, true
@@ -601,6 +602,9 @@ func reduceChannelSelected(a *App, m ChannelSelectedMsg) (tea.Cmd, bool) {
 		debuglog.Cache("ChannelSelectedMsg: channel=%s tier=1_fresh", m.ID)
 		tier = "1_fresh"
 		if len(cached) == 0 {
+			return retargetCmd, false
+		}
+		if !a.gui.entryMark(m.ID) { // fork: gui_fork.go
 			return retargetCmd, false
 		}
 		channels := a.channels

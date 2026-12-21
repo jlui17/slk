@@ -93,6 +93,27 @@ foreground, and runs the `[herdr] open_command` from your config (default
 `slk`) in the rest. Add `--dry-run` to see the plan first. Details:
 [Configuration wiki page](https://github.com/gammons/slk/wiki/Configuration).
 
+## The page with no terminal
+
+`slk gui` runs slk with no terminal, only to serve its web page (the
+page `w` opens) at an address that stays the same across restarts:
+`http://localhost:7740/<token>/`. The page then works with every slk
+pane closed, and keeps its own open thread whatever the panes do. It
+opens the page in your browser as it starts (`--no-open` skips that);
+after that, `w` in any slk opens it, or bookmark it. Ctrl+C stops it.
+
+```bash
+slk gui               # serve the page; tools/run-docker.sh gui in docker
+slk gui --new-token   # a new address: the old one stops opening the page
+```
+
+The address is a secret that opens the page as you, valid until `slk gui
+--new-token`: it sits in your browser's history, and while the app is down
+an open page keeps asking at it, so rotate it if anything else took the
+port meanwhile. The token lives in `gui-token` (mode 0600) in slk's data
+dir. Details:
+[Configuration wiki page](https://github.com/gammons/slk/wiki/Configuration).
+
 ## Debugging
 
 Set `SLK_DEBUG=1` to enable a comprehensive debug log written to

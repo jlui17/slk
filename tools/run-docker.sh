@@ -83,8 +83,11 @@ tz="${TZ:-$(readlink /etc/localtime | sed 's|.*/zoneinfo/||')}"
 # starting with `-` do not. A named subcommand missing here only starts
 # slower, it does not break.
 tui=1
+gui=
 case "${1:-}" in
   herdr|help|version|-*) tui= ;;
+  gui) tui= # slk gui serves the page with no terminal, unless it only rotates its token or helps
+    case "${2:-}" in --new-token|-h|--help|help) ;; *) gui=1 ;; esac ;;
 esac
 herdr_bridge=$tui
 [ "${1:-}" = herdr ] && herdr_bridge=1
@@ -141,7 +144,7 @@ trap 'signalled=1; exit 143' TERM
 # left out. A missing folder is no error: the page then offers Light
 # and Dark alone.
 themes_env=()
-if [ -n "$tui" ]; then
+if [ -n "$tui$gui" ]; then
   themes_from=${SLK_PAGE_THEMES:-$HOME/.config/slk/page-themes}
   mkdir "$spool/page-themes"
   n=0
@@ -183,6 +186,19 @@ if [ -n "$tui" ] && [ "$(uname)" = Darwin ]; then
   bridges+=(clipboard)
 fi
 [ -n "$tui" ] && bridges+=(anthropic-token spool "page=$backend.orb.local")
+#  - slk gui: the same, at one port that stays across restarts: [gui] port
+#    in the host's config.toml, else 7740, for the user role; a free port
+#    for the agent role, whose launches are many and short. A port taken
+#    on the Mac stops the launch before slk starts.
+if [ -n "$gui" ]; then
+  gui_port=0
+  if [ "$role" = user ]; then
+    gui_port=$(awk '/^\[/ { s = ($0 == "[gui]") } s && /^[ \t]*port[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); sub(/[^0-9].*/, ""); print; exit }' \
+      "$HOME/.config/slk/config.toml" 2>/dev/null || true)
+    { [ -n "$gui_port" ] && [ "$gui_port" -ge 1 ] && [ "$gui_port" -le 65535 ]; } 2>/dev/null || gui_port=7740
+  fi
+  bridges+=(anthropic-token spool "page=$backend.orb.local:$gui_port")
+fi
 #  - claude-host: the thread page's session panel runs Claude Code on this
 #    Mac. The user role starts the claude found on PATH (a script sees no
 #    shell alias); the agent role starts tools/claude-host/fake_claude.py,
@@ -192,8 +208,9 @@ fi
 #    A try launch names the session's folder, command and first message
 #    with SLK_CLAUDE_CODE_FOLDER, SLK_CLAUDE_CODE_COMMAND and
 #    SLK_CLAUDE_CODE_FIRST_MESSAGE, passed in below only when set; slk
-#    reads them only when config.toml sets no [claude_code] key.
-if [ -n "$tui" ]; then
+#    reads them only when config.toml sets no [claude_code] key. slk gui
+#    follows the same rule.
+if [ -n "$tui$gui" ]; then
   if [ "$role" = user ] || [ "${SLK_AGENT_REAL_CLAUDE:-}" = 1 ]; then
     claude_exe=$(command -v claude || true)
   else

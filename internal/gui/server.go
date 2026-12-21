@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"image"
@@ -18,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	imgpkg "github.com/gammons/slk/internal/image"
@@ -65,41 +67,93 @@ type Server struct {
 	indexPage atomic.Pointer[[]byte] // the frame, as SetMoves last made it
 }
 
-// Serve starts serving store. With AddrEnv unset the browser is on this
-// machine, so the server listens on a free port of 127.0.0.1 only and
-// names it localhost, the one name Chrome counts as a secure context
-// (127.0.0.1 is one too, but the Mac's browser policy allows WebAssembly
-// at localhost only). With AddrEnv set the browser sits outside slk's
-// container, behind a relay to the address's port, so the server listens
-// on that port on every interface. With images nil, no image loads.
+// Serve starts serving store under a new random token: a slk with a
+// terminal serves its page while it runs. With AddrEnv unset the browser
+// is on this machine, so the server listens on a free port of 127.0.0.1
+// only and names it localhost, the one name Chrome counts as a secure
+// context (127.0.0.1 is one too, but the Mac's browser policy allows
+// WebAssembly at localhost only). With AddrEnv set the browser sits
+// outside slk's container, behind a relay to the address's port, so the
+// server listens on that port on every interface. With images nil, no
+// image loads.
 func Serve(store *Store, images ImageSource) (*Server, error) {
-	public, listen := os.Getenv(AddrEnv), "127.0.0.1:0"
+	return ServeAt(store, images, rand.Text(), 0)
+}
+
+// ServeAt is Serve under token, and with AddrEnv unset at port (0: a free
+// one) of both loopback addresses: `slk gui` keeps both across restarts.
+func ServeAt(store *Store, images ImageSource, token string, port int) (*Server, error) {
+	public := os.Getenv(AddrEnv)
+	var lns []net.Listener
 	if public != "" {
 		_, port, err := net.SplitHostPort(public)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", AddrEnv, err)
 		}
-		listen = net.JoinHostPort("0.0.0.0", port)
+		ln, err := net.Listen("tcp", net.JoinHostPort("0.0.0.0", port))
+		if err != nil {
+			return nil, err
+		}
+		lns = []net.Listener{ln}
+	} else {
+		var err error
+		if lns, err = loopbackListeners(port); err != nil {
+			return nil, err
+		}
 	}
-	ln, err := net.Listen("tcp", listen)
-	if err != nil {
-		return nil, err
-	}
-	addr := ln.Addr().(*net.TCPAddr)
+	addr := lns[0].Addr().(*net.TCPAddr)
 	if public == "" {
 		public = net.JoinHostPort("localhost", strconv.Itoa(addr.Port))
 	}
-	s := &Server{store: store, images: images, token: rand.Text(), public: public, addr: addr, actions: make(chan Action, actionQueue)}
+	s := &Server{store: store, images: images, token: token, public: public, addr: addr, actions: make(chan Action, actionQueue)}
 	s.SetMoves(nil)
 	s.srv = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = s.srv.Serve(ln) }()
+	for _, ln := range lns {
+		go func() { _ = s.srv.Serve(ln) }()
+	}
 	return s, nil
+}
+
+// loopbackListeners listens at port (0: one free on both) of 127.0.0.1
+// and ::1, so a browser that tries localhost's IPv6 address first meets
+// this server and no other process listening there, as the bridge's
+// relay does (tools/host-bridge.py, page_listeners). Either address
+// taken is an error. A machine with no IPv6 loopback gets 127.0.0.1
+// alone: there is no ::1 for another process to take either.
+func loopbackListeners(port int) ([]net.Listener, error) {
+	for tries := 0; ; tries++ {
+		v4, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		if err != nil {
+			return nil, err
+		}
+		at := strconv.Itoa(v4.Addr().(*net.TCPAddr).Port)
+		v6, err := net.Listen("tcp6", net.JoinHostPort("::1", at))
+		switch {
+		case err == nil:
+			return []net.Listener{v4, v6}, nil
+		case noIPv6Loopback(err):
+			return []net.Listener{v4}, nil
+		}
+		v4.Close()
+		if port != 0 || !errors.Is(err, syscall.EADDRINUSE) || tries == 20 {
+			return nil, err
+		}
+	}
+}
+
+// noIPv6Loopback says err is a machine's having no ::1, not ::1 taken.
+func noIPv6Loopback(err error) bool {
+	return errors.Is(err, syscall.EADDRNOTAVAIL) || errors.Is(err, syscall.EAFNOSUPPORT) || errors.Is(err, syscall.EPROTONOSUPPORT)
 }
 
 // URL is the page's address as the browser reaches it.
 func (s *Server) URL() string {
 	return "http://" + s.public + "/" + s.token + "/"
 }
+
+// Address is the page's host:port as the browser reaches it, with no
+// token: what slk may say and log.
+func (s *Server) Address() string { return s.public }
 
 // Close stops the server and ends every open event stream.
 func (s *Server) Close() error { return s.srv.Close() }

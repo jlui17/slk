@@ -165,6 +165,35 @@ class SpoolWatch(unittest.TestCase):
             self.assertTrue(self.opened(url, within=2), url + " was never opened")
         self.assertEqual(os.listdir(self.spool), [])
 
+    def test_a_page_url_goes_to_osascript_on_stdin(self):
+        # slk's own page (slk gui's or a pane's) carries its token: it
+        # reaches the browser through osascript's stdin, in no argv.
+        fake = os.path.join(self.dir, "osascript")
+        with open(fake, "w") as f:
+            f.write('#!/bin/sh\necho "argv: $*" >>"%s"\ncat >>"%s"\necho >>"%s"\n' % (self.log, self.log, self.log))
+        os.chmod(fake, 0o755)
+        url = "http://localhost:7740/ABCDEFGHIJKLMNOPQRSTUVWXYZ/"
+        subprocess.run([os.path.join(here, "spool-open"), url], check=True,
+                       env=dict(os.environ, SLK_SPOOL_DIR=self.spool))
+        want = 'open location "%s"' % url
+        self.assertTrue(self.opened(want, within=2), "the page URL never reached osascript's stdin")
+        with open(self.log) as f:
+            logged = f.read().splitlines()
+        self.assertIn("argv: -", logged)
+        self.assertFalse([l for l in logged if l.startswith("argv") and "ABCDEFGH" in l], logged)
+        self.assertNotIn(url, logged, "the page URL went to open's argv")
+
+    def test_a_file_that_is_not_utf8_is_dropped_and_links_after_it_open(self):
+        bad = os.path.join(self.spool, "url-bad")
+        with open(bad, "wb") as f:
+            f.write(b"\xff\xfe not a url\n")
+        url = "https://example.com/after"
+        subprocess.run([os.path.join(here, "spool-open"), url], check=True,
+                       env=dict(os.environ, SLK_SPOOL_DIR=self.spool))
+        self.assertTrue(self.opened(url, within=2), "a link after a file that is not UTF-8 was never opened")
+        self.assertEqual(os.listdir(self.spool), [])
+        self.assertTrue(self.watcher.is_alive(), "the spool watcher died on a file that is not UTF-8")
+
     def test_ends_once_the_spool_is_gone(self):
         os.rmdir(self.spool)
         self.watcher.join(1)
@@ -353,6 +382,27 @@ class PageRelay(unittest.TestCase):
         if lan and not lan.startswith("127."):
             with self.assertRaises(OSError, msg="reached the relay at " + lan):
                 socket.create_connection((lan, self.port), timeout=2).close()
+
+    def test_a_given_port_listens_on_loopback_only_at_that_port(self):
+        # slk gui's fixed port: the relay takes it on 127.0.0.1 and ::1
+        # and nowhere else.
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        listeners = bridge.page_listeners(port)
+        self.addCleanup(lambda: [s.close() for s in listeners])
+        self.assertEqual({s.getsockname()[1] for s in listeners}, {port})
+        self.assertTrue({s.getsockname()[0] for s in listeners} <= {"127.0.0.1", "::1"})
+        self.assertIn("127.0.0.1", {s.getsockname()[0] for s in listeners})
+
+    def test_a_given_port_that_is_taken_is_refused(self):
+        # A second slk gui, or another program, at the fixed port: no
+        # relay starts beside it.
+        with self.assertRaises(OSError):
+            extra = bridge.page_listeners(self.port)
+            for s in extra:
+                s.close()
 
     def test_page_get_arrives_unchanged(self):
         conn, resp = self.request("GET", "/page")

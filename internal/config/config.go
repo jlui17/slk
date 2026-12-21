@@ -23,6 +23,7 @@ type Config struct {
 	Compose       Compose               `toml:"compose"`
 	Herdr         Herdr                 `toml:"herdr"`
 	ClaudeCode    ClaudeCode            `toml:"claude_code"`
+	GUI           GUI                   `toml:"gui"` // fork: config_gui_fork.go
 	Restore       Restore               `toml:"restore"`
 	Marks         Marks                 `toml:"marks"`
 	Sections      map[string]SectionDef `toml:"sections"`

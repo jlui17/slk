@@ -297,6 +297,13 @@ folder = ""   # an absolute path on the host, e.g. "/Users/you/src/repo"
 command = ""   # e.g. "claude"
 first_message = ""   # must hold {link}, e.g. "/follow-slack-thread {link}"
 
+# `slk gui` serves slk's web page with no terminal at
+# http://localhost:<port>/<token>/, the same address after every restart.
+# In docker, tools/run-docker.sh gui reads this key from the host's
+# config.toml (the agent role takes a free port).
+[gui]
+port = 7740   # default
+
 # Relaunching slk reopens the workspace, channel, and thread that were open
 # when it last ran (state is saved as you navigate, so a hard kill loses
 # nothing). Inside herdr the state is kept per pane, so each pane restores

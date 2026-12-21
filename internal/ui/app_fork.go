@@ -116,6 +116,7 @@ type appFork struct {
 	sixelMemo sixelFrameMemo
 
 	threadPage threadPage // threadpage_fork.go
+	gui        guiApp     // gui_fork.go
 }
 
 // activeWorkspaceDomain returns the slack.com subdomain of the active
