@@ -49,7 +49,7 @@
 | `Ctrl+f` | Any | Search workspace (Slack server-side; supports modifiers like `from:@user`, `in:#channel`, `before:YYYY-MM-DD`) |
 | `Ctrl+b` | Any | Toggle sidebar |
 | `Ctrl+g` | Normal | Toggle the workspace rail (with it hidden, the status bar shows the active workspace's initials) |
-| `Ctrl+]` | Any | Toggle thread panel |
+| `Ctrl+]` | Any | Close the thread panel (it never opens one: `Enter` on a message does) |
 | `t` | Normal (thread open) | Zoom the thread over the whole message area (press again to restore) |
 | `f` | Normal | Toggle fullscreen for the focused pane (channel list, messages or thread); while fullscreen, moving focus (`Tab`, `h`/`l`, `Enter`) shows the newly focused pane fullscreen, and closing a fullscreen thread yourself (`Esc`, `q`, `Ctrl+]`) returns to the panes. With the thread zoomed (`t`) as well, the thread fills the terminal |
 | `Enter` | Normal (drafts) | Open the highlighted draft's channel or thread, with the draft in the composer |
