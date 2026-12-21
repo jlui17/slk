@@ -122,6 +122,10 @@ await typeIn('help');
 await page.key('Enter');
 await sleep(150);
 check(':help opens All keys, as ? does, and sends slk nothing', (await js("!!slk.layers.find((l) => l.name === 'all-keys')?.open()")) && s.posts.length === before);
+// Every group a script gives its keys is a heading of All keys, so a
+// grouped key shows there (page.js), the pinned threads' among them.
+const unlisted = await js("(() => { const heads = [...document.querySelectorAll('.allkeys h3')].map((h) => h.textContent); return [...new Set([...slk.keys, ...slk.actions, ...slk.modes].map((k) => k.group).filter(Boolean))].filter((g) => !heads.includes(g)); })()");
+check('All keys has a heading for every group the page\'s keys name', !unlisted.length, unlisted);
 await page.key('Escape');
 await sleep(100);
 await page.key(':');

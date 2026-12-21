@@ -183,7 +183,7 @@ if (run('keyline')) {
   // ? opens every key, built from what the page registers, in its groups.
   await key('?');
   const all = await js(`(() => { const p = document.querySelector('.allkeys'); if (!p || p.hidden) return null; return { groups: [...p.querySelectorAll('h3')].map((h) => h.textContent), rows: [...p.querySelectorAll('.row')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()) }; })()`);
-  check('? opens All keys with its groups', all && all.groups.join() === "Move,Write,On the selected message,Image viewer,Thread,Threads, Activity and Drafts,Inbox,slk's commands,Marks,Pins and bookmarks,Search in the conversation,Look", all);
+  check('? opens All keys with its groups', all && all.groups.join() === "Move,Write,On the selected message,Image viewer,Thread,Threads, Activity and Drafts,Inbox,slk's commands,Marks,Pins and bookmarks,Search in the conversation,Look,Pinned threads,New thread,Claude Code panel", all);
   const want = ['j ↓ Down', 'g g First', 'h l Move between columns', 'Ctrl+B Show or hide the list', 'i Reply, Write', '↵ Choose, Send', 'Shift+↵ New line', 'Esc Close, Stop writing', '@ Mention', ': Emoji', 'r React', '↵ Open thread', 'E Edit', 'D Delete', 'b Respond', 'Ctrl+] q Close thread',
     // Each round-3 feature's keys: files, the More menu, the headers, moving.
     'Alt+↵ Send to channel too', '/ Commands, in an empty box', 'd Download', 'v View image', 'I Load images', 'h l Previous, next', 'Esc Close, Stop writing',
