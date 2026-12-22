@@ -34,6 +34,7 @@ func (db *DB) migrateSessionOptions() error {
 
 // SessionOptions is the thread's options; ok is false when it has none.
 func (db *DB) SessionOptions(workspaceID, channelID, threadTS string) (model, effort, mode, where, chrome string, ok bool, err error) {
+	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
 	err = db.conn.QueryRow(`
 		SELECT model, effort, permission_mode, where_to_run, chrome FROM pinned_thread_session_options
 		WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`, workspaceID, channelID, threadTS).Scan(&model, &effort, &mode, &where, &chrome)
@@ -57,6 +58,7 @@ func (db *DB) SaveSessionOption(workspaceID, channelID, threadTS, option, model,
 	if !ok {
 		return fmt.Errorf("no session option %q", option)
 	}
+	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
 	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		_, err := tx.Exec(`
 			INSERT INTO pinned_thread_session_options (workspace_id, channel_id, thread_ts, model, effort, permission_mode, where_to_run, chrome)

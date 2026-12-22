@@ -8,7 +8,8 @@ package pinned
 
 import "time"
 
-// Key names one thread: its workspace, channel and root message.
+// Key names one thread: its workspace, channel and root message. A
+// thread with no Slack thread has no Channel (threadid.go).
 type Key struct{ Team, Channel, Thread string }
 
 // AgentState is the effective state of Slack's agent in a thread, by
@@ -37,6 +38,7 @@ type Pin struct {
 	AutoTitle    string     // the model's title for the thread, "" for none (titles.go)
 	TypedTitle   string     // the title he typed, "" for none; it wins over AutoTitle
 	ThreadGroup  int64      // the ThreadGroup it is in, 0 for none
+	FirstPrompt  string     // a thread with no Slack thread: his first prompt's line, its title where a Slack thread has its root
 }
 
 // ChannelKind is the kind of conversation a thread is in.

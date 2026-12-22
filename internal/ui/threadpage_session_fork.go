@@ -105,13 +105,16 @@ type followRow struct {
 	Session pinned.Session
 }
 
-// sessionKey is k as the host names a session, "<team>/<channel>/<thread>".
+// sessionKey is k as the host names a session, "<team>/<channel>/<thread>":
+// "<team>//<id>" for a thread with no Slack thread, a key an older slk on
+// the same host takes for none of its own (its keyOfSession wants a
+// channel), so it neither shows nor stops that session.
 func sessionKey(k pinned.Key) string { return k.Team + "/" + k.Channel + "/" + k.Thread }
 
 // keyOfSession is the pinned key the host's key names.
 func keyOfSession(s string) (pinned.Key, bool) {
 	parts := strings.Split(s, "/")
-	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+	if len(parts) != 3 || parts[0] == "" || parts[2] == "" || parts[1] == "" && !pinned.IsThreadID(parts[2]) {
 		return pinned.Key{}, false
 	}
 	return pinned.Key{Team: parts[0], Channel: parts[1], Thread: parts[2]}, true

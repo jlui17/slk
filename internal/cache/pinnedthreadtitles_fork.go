@@ -37,10 +37,11 @@ func (db *DB) withPinnedTitles(workspaceID string, pins []pinned.Pin, err error)
 	if err != nil || len(pins) == 0 {
 		return pins, err
 	}
+	slack, noSlack := bothWorkspaces(workspaceID) // threadworkspace_fork.go
 	rows, err := db.conn.Query(`
 		SELECT channel_id, thread_ts, auto_title, typed_title
 		FROM agent_thread_marks
-		WHERE workspace_id = ? AND (auto_title <> '' OR typed_title <> '')`, workspaceID)
+		WHERE `+workspaceThreads+` AND (auto_title <> '' OR typed_title <> '')`, slack, noSlack)
 	if err != nil {
 		return nil, fmt.Errorf("listing pinned thread titles: %w", err)
 	}
@@ -91,6 +92,7 @@ func keepPinnedTitles(tx *sql.Tx, p pinned.Pin) (changed bool, err error) {
 // the wait every slk then keeps before asking again. It moves no
 // version: nothing shown changes.
 func (db *DB) ClaimPinnedThreadTitle(k pinned.Key, now time.Time, wait, most time.Duration) (bool, error) {
+	k = storedKey(k) // threadworkspace_fork.go
 	res, err := db.conn.Exec(`
 		UPDATE agent_thread_marks SET title_asked_at = ?
 		WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?
@@ -108,6 +110,7 @@ func (db *DB) ClaimPinnedThreadTitle(k pinned.Key, now time.Time, wait, most tim
 // with no title, so the next claim waits twice as long. It moves no
 // version.
 func (db *DB) NotePinnedThreadTitleFailed(k pinned.Key) error {
+	k = storedKey(k) // threadworkspace_fork.go
 	_, err := db.conn.Exec(`
 		UPDATE agent_thread_marks SET title_failures = title_failures + 1
 		WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
@@ -124,6 +127,7 @@ func (db *DB) NotePinnedThreadTitleFailed(k pinned.Key) error {
 // lands only on a thread with no model title, and under a typed one,
 // which still shows. changed says it landed.
 func (db *DB) SavePinnedThreadAutoTitle(k pinned.Key, title string, asked bool) (changed bool, err error) {
+	k = storedKey(k) // threadworkspace_fork.go
 	err = db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		stmt := `UPDATE agent_thread_marks SET auto_title = ?, typed_title = ''
 			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`
@@ -150,6 +154,7 @@ func (db *DB) SavePinnedThreadAutoTitle(k pinned.Key, title string, asked bool) 
 // ask for one at once: the claim and the failures go), and moves the
 // version.
 func (db *DB) SavePinnedThreadTypedTitle(k pinned.Key, typed string) error {
+	k = storedKey(k) // threadworkspace_fork.go
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
 			UPDATE agent_thread_marks SET typed_title = ?,

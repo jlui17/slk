@@ -38,6 +38,12 @@ type pinnedThreadService struct {
 
 var _ ui.PinnedThreadService = pinnedThreadService{}
 
+// errNoSlackThread refuses a read of a thread with no Slack thread
+// (docs/fork.md, "A thread with no Slack thread"): there is nothing in
+// the cache or at Slack under its key, and slk asks for neither. This is
+// the last stop before Slack, should a caller forget to ask HasSlack.
+var errNoSlackThread = errors.New("that thread has no Slack thread to read")
+
 func newPinnedThreadService(router *workspaceRouter, db *cache.DB, tsFormat string) pinnedThreadService {
 	return pinnedThreadService{router: router, db: db, tsFormat: tsFormat, pace: newPinnedReadPace(pinnedReadGap)}
 }
@@ -57,6 +63,9 @@ func (s pinnedThreadService) Version() (int64, error) { return s.db.PinnedThread
 // "new" line takes it (threadLastRead). A thread with nothing cached is
 // the zero CachedThread.
 func (s pinnedThreadService) CachedThread(k pinned.Key) (ui.CachedThread, error) {
+	if !k.HasSlack() {
+		return ui.CachedThread{}, errNoSlackThread
+	}
 	self, names := "", usernames.NewStore()
 	if wctx := s.router.ByID(k.Team); wctx != nil && wctx.Client != nil {
 		self, names = wctx.Client.UserID(), wctx.UserNames
@@ -81,6 +90,9 @@ func (s pinnedThreadService) CachedThread(k pinned.Key) (ui.CachedThread, error)
 // the cache's thread. Reads wait their turn on the pace; a 429 comes
 // back as a *core.RateLimitedError.
 func (s pinnedThreadService) ReadThread(ctx context.Context, k pinned.Key) (ui.CachedThread, error) {
+	if !k.HasSlack() {
+		return ui.CachedThread{}, errNoSlackThread
+	}
 	wctx := s.router.ByID(k.Team)
 	if wctx == nil || wctx.Client == nil {
 		return ui.CachedThread{}, fmt.Errorf("reading a pinned thread: workspace %s is not connected", k.Team)

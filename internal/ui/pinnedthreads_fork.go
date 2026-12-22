@@ -631,6 +631,9 @@ func pinnedTSTime(ts string) time.Time {
 
 // pinnedThreadOf is e as internal/pinned reads it.
 func (a *App) pinnedThreadOf(e *pinnedEntry) pinned.Thread {
+	if !e.pin.HasSlack() {
+		return a.noSlackThreadOf(e) // pinnedthreads_noslack_fork.go
+	}
 	judge := a.agentSidebar.requestVerdict != nil
 	f := pinned.Facts{
 		Checked:     e.checked,

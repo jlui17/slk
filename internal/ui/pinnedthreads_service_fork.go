@@ -100,6 +100,9 @@ func loadPinnedThreadsFrom(svc PinnedThreadService, team string) PinnedThreadsLo
 	msg.Groups = loadThreadGroups(svc, team)
 	msg.Threads = make(map[pinned.Key]CachedThread, len(msg.Pins))
 	for _, p := range msg.Pins {
+		if !p.HasSlack() { // pinnedthreads_noslack_fork.go
+			continue
+		}
 		th, err := svc.CachedThread(p.Key)
 		if err != nil {
 			debuglog.Cache("loadPinnedThreads: %+v: %v", p.Key, err)
@@ -147,6 +150,9 @@ func pinnedReadOrder(open pinned.Key, s pinned.Sidebar) []pinned.Key {
 	pinnedOpen := false
 	for _, group := range [][]pinned.Key{s.Top, s.QuietBelow, s.Working, s.Snoozed, s.Settled} {
 		for _, k := range group {
+			if !k.HasSlack() { // pinnedthreads_noslack_fork.go
+				continue
+			}
 			if k == open {
 				pinnedOpen = true
 				continue

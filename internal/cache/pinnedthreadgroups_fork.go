@@ -53,7 +53,7 @@ func (db *DB) PinnedThreadGroups(workspaceID string) ([]pinned.ThreadGroup, erro
 	rows, err := db.conn.Query(`
 		SELECT id, name, icon FROM pinned_thread_groups g
 		WHERE workspace_id = ? AND EXISTS (
-			SELECT 1 FROM agent_thread_marks m WHERE m.workspace_id = g.workspace_id AND m.thread_group = g.id)
+			SELECT 1 FROM agent_thread_marks m WHERE `+groupMember+` AND m.thread_group = g.id)
 		ORDER BY id`, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("listing thread groups: %w", err)
@@ -112,7 +112,7 @@ func (db *DB) NewPinnedThreadGroup(k pinned.Key, name string, now time.Time) (in
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		var pinnedNow int
 		if err := tx.QueryRow(`SELECT COUNT(*) FROM agent_thread_marks WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
-			k.Team, k.Channel, k.Thread).Scan(&pinnedNow); err != nil {
+			threadWorkspace(k.Team, k.Channel), k.Channel, k.Thread).Scan(&pinnedNow); err != nil {
 			return false, err
 		}
 		if pinnedNow == 0 {
@@ -120,7 +120,7 @@ func (db *DB) NewPinnedThreadGroup(k pinned.Key, name string, now time.Time) (in
 		}
 		rows, err := tx.Query(`
 			SELECT id, name FROM pinned_thread_groups g WHERE workspace_id = ? AND EXISTS (
-				SELECT 1 FROM agent_thread_marks m WHERE m.workspace_id = g.workspace_id AND m.thread_group = g.id)
+				SELECT 1 FROM agent_thread_marks m WHERE `+groupMember+` AND m.thread_group = g.id)
 			ORDER BY id`, k.Team)
 		if err != nil {
 			return false, err
@@ -187,7 +187,8 @@ func (db *DB) UngroupPinnedThreads(workspaceID string, id int64) error {
 		if err := threadGroupExists(tx, workspaceID, id); err != nil {
 			return false, err
 		}
-		if _, err := tx.Exec(`UPDATE agent_thread_marks SET thread_group = 0 WHERE workspace_id = ? AND thread_group = ?`, workspaceID, id); err != nil {
+		slack, noSlack := bothWorkspaces(workspaceID) // threadworkspace_fork.go
+		if _, err := tx.Exec(`UPDATE agent_thread_marks SET thread_group = 0 WHERE workspace_id IN (?, ?) AND thread_group = ?`, slack, noSlack, id); err != nil {
 			return false, err
 		}
 		return true, dropEmptyThreadGroups(tx, workspaceID)
@@ -203,7 +204,7 @@ func threadGroupExists(tx *sql.Tx, team string, id int64) error {
 	var n int
 	if err := tx.QueryRow(`
 		SELECT COUNT(*) FROM pinned_thread_groups g WHERE workspace_id = ? AND id = ? AND EXISTS (
-			SELECT 1 FROM agent_thread_marks m WHERE m.workspace_id = g.workspace_id AND m.thread_group = g.id)`,
+			SELECT 1 FROM agent_thread_marks m WHERE `+groupMember+` AND m.thread_group = g.id)`,
 		team, id).Scan(&n); err != nil {
 		return err
 	}
@@ -215,6 +216,7 @@ func threadGroupExists(tx *sql.Tx, team string, id int64) error {
 
 // setThreadGroup writes k's thread_group, refusing a thread not pinned.
 func setThreadGroup(tx *sql.Tx, k pinned.Key, group int64) (bool, error) {
+	k = storedKey(k) // threadworkspace_fork.go
 	var was int64
 	err := tx.QueryRow(`SELECT thread_group FROM agent_thread_marks WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
 		k.Team, k.Channel, k.Thread).Scan(&was)
@@ -232,8 +234,9 @@ func setThreadGroup(tx *sql.Tx, k pinned.Key, group int64) (bool, error) {
 // dropEmptyThreadGroups deletes team's groups no pinned thread is in.
 // They are not listed, so this changes nothing a reader sees.
 func dropEmptyThreadGroups(tx *sql.Tx, team string) error {
+	slack, noSlack := bothWorkspaces(team) // threadworkspace_fork.go
 	_, err := tx.Exec(`
 		DELETE FROM pinned_thread_groups WHERE workspace_id = ? AND id NOT IN (
-			SELECT thread_group FROM agent_thread_marks WHERE workspace_id = ?)`, team, team)
+			SELECT thread_group FROM agent_thread_marks WHERE workspace_id IN (?, ?))`, team, slack, noSlack)
 	return err
 }

@@ -53,6 +53,9 @@ func (db *DB) migratePinnedThreads() error {
 	if err := db.migrateThreadGroups(); err != nil { // pinnedthreadgroups_fork.go
 		return err
 	}
+	if err := db.migrateNoSlackThreads(); err != nil { // threadworkspace_fork.go
+		return err
+	}
 	return db.runOnce("pinned-at-from-marked-at",
 		`UPDATE agent_thread_marks SET pinned_at = marked_at WHERE pinned_at = 0`)
 }
@@ -61,14 +64,15 @@ func (db *DB) migratePinnedThreads() error {
 // column of each, oldest pin first. A row whose pinned_at is 0, an older
 // binary's :agent mark, reads as pinned at its marked_at.
 func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
+	slack, noSlack := bothWorkspaces(workspaceID) // threadworkspace_fork.go
 	rows, err := db.conn.Query(`
 		SELECT channel_id, thread_ts,
 		       CASE WHEN pinned_at = 0 THEN marked_at ELSE pinned_at END AS pinned,
 		       settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
 		       verdict_key, verdict_state, thread_group
 		FROM agent_thread_marks
-		WHERE workspace_id = ?
-		ORDER BY pinned, channel_id, thread_ts`, workspaceID)
+		WHERE `+workspaceThreads+`
+		ORDER BY pinned, channel_id, thread_ts`, slack, noSlack)
 	if err != nil {
 		return nil, fmt.Errorf("listing pinned threads: %w", err)
 	}
@@ -87,7 +91,8 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 		p.VerdictState = pinned.AgentState(verdict)
 		out = append(out, p)
 	}
-	return db.withPinnedTitles(workspaceID, out, rows.Err()) // pinnedthreadtitles_fork.go
+	out, err = db.withPinnedTitles(workspaceID, out, rows.Err()) // pinnedthreadtitles_fork.go
+	return db.withFirstPrompts(workspaceID, out, err)            // threadworkspace_fork.go
 }
 
 // SavePinnedThread writes every column of p's row, inserting it when
@@ -98,9 +103,10 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 // unpin's Undo puts the thread back in its group): on an update a move
 // keeps the group the store holds (SetPinnedThreadGroup owns it).
 func (db *DB) SavePinnedThread(p pinned.Pin) error {
-	if p.Team == "" || p.Channel == "" || p.Thread == "" {
-		return fmt.Errorf("saving pinned thread: workspace, channel and thread required, got %+v", p.Key)
+	if err := checkThreadKey(p.Key); err != nil { // threadworkspace_fork.go
+		return fmt.Errorf("saving pinned thread: %w", err)
 	}
+	p.Key = storedKey(p.Key)
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
 			INSERT INTO agent_thread_marks (workspace_id, channel_id, thread_ts, marked_at,
@@ -134,7 +140,11 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 			return false, err
 		}
 		titled, err := keepPinnedTitles(tx, p) // pinnedthreadtitles_fork.go
-		return n > 0 || titled, err
+		if err != nil {
+			return false, err
+		}
+		prompted, err := keepFirstPrompt(tx, p) // threadworkspace_fork.go
+		return n > 0 || titled || prompted, err
 	})
 	if err != nil {
 		return fmt.Errorf("saving pinned thread: %w", err)
@@ -146,6 +156,7 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 // and moves the version when there was one. Its Claude Code session's
 // record notes when (PruneSessionRecords).
 func (db *DB) UnpinThread(workspaceID, channelID, threadTS string) error {
+	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
 			DELETE FROM agent_thread_marks

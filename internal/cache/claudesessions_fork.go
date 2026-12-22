@@ -49,11 +49,12 @@ func (db *DB) migrateClaudeSessions() error {
 // SessionRecords is every pinned thread's latest session in workspaceID,
 // without its items (SessionItems).
 func (db *DB) SessionRecords(workspaceID string) ([]claudesession.Record, error) {
+	slack, noSlack := bothWorkspaces(workspaceID) // threadworkspace_fork.go
 	rows, err := db.conn.Query(`
 		SELECT channel_id, thread_ts, session_id, folder, worktree, model, effort, permission_mode, chrome,
 			started_at, state, state_at, ended_why, items_run, items_n
-		FROM pinned_thread_sessions WHERE workspace_id = ?
-		ORDER BY channel_id, thread_ts`, workspaceID)
+		FROM pinned_thread_sessions WHERE `+workspaceThreads+`
+		ORDER BY channel_id, thread_ts`, slack, noSlack)
 	if err != nil {
 		return nil, err
 	}
@@ -83,6 +84,7 @@ func (db *DB) SessionRecords(workspaceID string) ([]claudesession.Record, error)
 // polls, so each shows the session's state; one that changes nothing
 // leaves it.
 func (db *DB) SaveSessionRecord(r claudesession.Record) error {
+	r.Team = threadWorkspace(r.Team, r.Channel) // threadworkspace_fork.go
 	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
 			INSERT INTO pinned_thread_sessions (workspace_id, channel_id, thread_ts, session_id, folder, worktree,
@@ -115,6 +117,7 @@ func (db *DB) SaveSessionRecord(r claudesession.Record) error {
 // cache writes them, and a copy of them here may be older. Moves the
 // version when it changes the row.
 func (db *DB) SaveSessionState(workspaceID, channelID, threadTS, sessionID string, state pinned.SessionState, stateAt time.Time, ended string) error {
+	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
 	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
 			UPDATE pinned_thread_sessions SET state = ?, state_at = ?, ended_why = ?
@@ -138,6 +141,7 @@ func (db *DB) SaveSessionRecordOption(workspaceID, channelID, threadTS, sessionI
 	if column == "" {
 		return errors.New("a session's " + string(opt) + " is set when it starts")
 	}
+	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
 	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
 			UPDATE pinned_thread_sessions SET `+column+` = ?
@@ -183,6 +187,7 @@ func (db *DB) PruneSessionRecords(unpinnedBefore, idleBefore time.Time) error {
 // in them, while it is its thread's latest. It moves no version: the
 // items change with every line, and only a restart reads them.
 func (db *DB) SaveSessionItems(workspaceID, channelID, threadTS, sessionID string, items []byte, run string, n uint64) error {
+	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
 	_, err := db.conn.Exec(`
 		UPDATE pinned_thread_sessions SET items_json = ?, items_run = ?, items_n = ?
 		WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ? AND session_id = ?`,
@@ -193,6 +198,7 @@ func (db *DB) SaveSessionItems(workspaceID, channelID, threadTS, sessionID strin
 // SessionItems is the items kept of session sessionID of the thread;
 // none when it is not the thread's latest.
 func (db *DB) SessionItems(workspaceID, channelID, threadTS, sessionID string) ([]byte, error) {
+	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
 	var b []byte
 	err := db.conn.QueryRow(`
 		SELECT items_json FROM pinned_thread_sessions

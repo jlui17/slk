@@ -390,6 +390,9 @@ func (a *App) seedFromScreen(e *pinnedEntry) {
 // readNewPin reads a thread just pinned, from the cache and then from
 // Slack, so its row has its replies and stops reading "Checking".
 func (a *App) readNewPin(k pinned.Key) tea.Cmd {
+	if !k.HasSlack() { // pinnedthreads_noslack_fork.go
+		return nil
+	}
 	svc := a.pinnedThreads.svc
 	return func() tea.Msg {
 		th, err := svc.ReadThread(context.Background(), k)
@@ -439,7 +442,7 @@ func (a *App) pinnedVersionMoved(v int64) tea.Cmd {
 		m := pinnedReloadedMsg{team: team, stamp: stamp, pins: pins, err: err, threads: map[pinned.Key]CachedThread{}}
 		m.groups = loadThreadGroups(svc, team)
 		for _, pin := range pins {
-			if !known[pin.Key] {
+			if !known[pin.Key] && pin.HasSlack() { // pinnedthreads_noslack_fork.go
 				if th, err := svc.CachedThread(pin.Key); err == nil {
 					m.threads[pin.Key] = th
 				}
