@@ -9817,7 +9817,11 @@ shows the Inbox as before. The Slack row's grey count is
   look; a column that comes back has the scroll place it had, or its
   newest message (`keepPlaces`, `columns.js`), since a hidden column
   loses its scroll; and a change of column tells slk what is seen at
-  once (`look.js`). Esc in the conversation moves the keyboard to the
+  once (`look.js`). A view in the middle column (Threads, Drafts,
+  Activity) keeps its keys while a thread is open beside or over it
+  (`views.js`, `here`): before, under 1280 px `j` there moved a message
+  of the conversation the view covers, and the key line named that
+  conversation's keys. Esc in the conversation moves the keyboard to the
   sidebar only when nothing on the page took it (Esc ends a search in
   the conversation first).
 - **Slack's list** is the channel list, 13rem (208 px) as in the mock

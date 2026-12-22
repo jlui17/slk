@@ -137,6 +137,23 @@ check('a click on a thread opens it, and from 1280px it sits beside Threads',
   lastPost().type === 'threads-open' && lastPost().thread === threadKeys[1][1] && await visible('.vstream') && await visible('#thread article.msg'));
 await page.mouse(100, 860); // off the rows, so the shot shows the selection only
 await page.shot('views-threads-thread-1440.png');
+// P1.5: under 1280 px the t3 look's Slack view keeps Threads in its
+// middle column while the thread is open (picker.css's rooms). With the
+// keyboard there the keys are the view's: j moves its row.
+if ((await page.js('document.documentElement.dataset.look')) === 't3') {
+  await page.size(1100, 900);
+  await page.asReader("(slk.list?.leave(), slk.columns.go(document.getElementById('channel')))");
+  await page.endHold();
+  const was = await selected();
+  await page.key('j');
+  const now = { row: await selected(), view: await visible('.vstream'), col: await page.js('slk.col.id'), hints: await keyline() };
+  check('under 1280 px in the Slack view, with a thread open beside Threads and the keyboard in Threads, j moves the view\'s row and the key line names its keys',
+    now.view && now.col === 'channel' && was === threadKeys[1].join('/') && now.row === threadKeys[2].join('/') && /Open/.test(now.hints), { was, now });
+  await page.key('k');
+  await page.asReader("slk.columns.go(document.getElementById('thread'))");
+  await page.size(1440, 900);
+  await sleep(200);
+}
 await page.key('q');
 await sleep(300);
 await page.shot('views-threads-1440.png');

@@ -144,9 +144,12 @@
   const selectedRow = () => shown?.def.kb.el() || null;
 
   // here says the keyboard is in the view: the channel column has it and
-  // the column shows the view.
+  // the column shows the view. Under the wide width an open thread takes
+  // the column's place, but in the t3 look's Slack and pick views, which
+  // keep the keyboard's column on the page (picker.js, room).
   function here() {
-    return !!shown && slk.col === channel && !slk.list?.active() && !slk.pinnedList?.active() && !(frameEl.classList.contains('has-thread') && !frameEl.classList.contains('wide'));
+    const hidden = frameEl.classList.contains('has-thread') && !frameEl.classList.contains('wide') && !slk.picker?.slackLike();
+    return !!shown && slk.col === channel && !slk.list?.active() && !slk.pinnedList?.active() && !hidden;
   }
 
   // mark draws the selected row (its fill, and the bar while the
