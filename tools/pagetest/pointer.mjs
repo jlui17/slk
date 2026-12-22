@@ -13,7 +13,7 @@
 //   node tools/pagetest/pointer.mjs   (tools/page-test.sh runs every check)
 import { setup, state, check, sleep, openers } from './questions/stub.mjs';
 import { done } from './lib.mjs';
-import { paintHeld } from './paint-held.mjs';
+import { paintHeld } from './paint/held.mjs';
 
 const h = await setup('pointer');
 const { js, page } = h;
@@ -415,7 +415,7 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   };
   // PAGE_TEST_LOAD (cpu, raf, or both: "cpu,raf") loads the page from the
   // message's going to the click: its CPU throttled 6 times, its paint
-  // held back (paint-held.mjs: its frames and the stamp's marker). The
+  // held back (paint/held.mjs: its frames and the stamp's marker). The
   // walk must hold under it.
   const load = (process.env.PAGE_TEST_LOAD || '').split(',').filter(Boolean);
   const paint = paintHeld(js);
@@ -935,18 +935,43 @@ await unprobe();
   // machine and on what runs beside the check, and a measure much slower
   // than its gesture's others is what a cost hidden in a few measures
   // looks like (a measure that does work the others skip). Two bounds:
-  // under 3 times the median, and under the median + 8 ms. 3 times sits
-  // above every gesture seen on the development Mac but one (11.8 times:
-  // 58 ms on a median of 4.9, a single arrival) and below a measure
-  // slowed by 12 ms in every 8 at a median of 3.4; but beside other checks
-  // the median rises to about 6 ms, where that slowed measure is under 3
-  // times it (16.2 on 5.7). The 8 ms holds it there: of 167 arrivals seen,
-  // the slowest stood at most 3.8 ms over the median, but for that one
+  // under 3 times the median, and under the median + a time (below). 3
+  // times sits above every gesture seen on the development Mac but one
+  // (11.8 times: 58 ms on a median of 4.9, a single arrival) and below a
+  // measure slowed by 12 ms in every 8 at a median of 3.4; but beside
+  // other checks the median rises to about 6 ms, where that slowed
+  // measure is under 3 times it (16.2 on 5.7). The added time holds it
+  // there (8 ms then): of 167 arrivals seen, the slowest stood at most
+  // 3.8 ms over the median, but for that one
   // stall. A stall that is no fault of the page (the machine busy
   // elsewhere) lands on one gesture and passes on the next, so the
   // gesture is tried up to 4 times and the bounds fail only when every
   // try fails them; the mean and the counts hold on every try.
-  const spreadOk = (s) => !s.median || (s.slowest < 3 * s.median && s.slowest < s.median + 8);
+  // The time bounds are in units of a reference measured once in the same
+  // page before the arrivals: one pass reading the box of every message on
+  // the page and of each of its links and buttons (the kind of layout
+  // read the guard makes, over all 1,000 messages where the guard reads
+  // the ones in view), the median of 9 passes. A fixed time in ms failed
+  // whenever the machine ran slower (the screen off: the guard's mean
+  // went from under 8 ms to 9 to 10 ms with no change to the page).
+  // The guard's mean stays under 12 references and its slowest under its
+  // median + 10 references; at the bounds' choice a reference was 1.3 ms
+  // and the guard's mean 7 to 8 of them. (Measured again before the wheel,
+  // with the pointer resting on the stream, a reference came out about
+  // twice as long, so the one reference serves both.)
+  const PER = 12;
+  const OVER = 10;
+  const ref = await js(`(() => {
+    const t = [];
+    for (let k = 0; k < 9; k++) {
+      const t0 = performance.now();
+      for (const m of document.querySelectorAll('article.msg')) { m.getBoundingClientRect(); for (const c of m.querySelectorAll('a[href], button')) c.getBoundingClientRect(); }
+      t.push(performance.now() - t0);
+    }
+    t.sort((a, b) => a - b);
+    return +t[4].toFixed(3);
+  })()`);
+  const spreadOk = (s) => !s.median || (s.slowest < 3 * s.median && s.slowest < s.median + OVER * s.reference);
   const arrivals = [];
   for (let n = 0; n < 4; n++) {
     const a = await js(`(async () => {
@@ -961,12 +986,12 @@ await unprobe();
       const c1 = slk.clickGuardCost();
       return { measures: c1.measures - c0.measures, ms: c1.ms - c0.ms, log: window.__measureTake?.() || [] };
     })()`);
-    const s = spread(a.log);
+    const s = { ...spread(a.log), reference: ref };
     arrivals.push({ measures: a.measures, logged: a.log.length, ms: +a.ms.toFixed(2), mean: a.measures ? +(a.ms / a.measures).toFixed(2) : 0, ...s, each: a.log.map((m) => +m.ms.toFixed(2)) });
     console.log('INFO the guard on 1,000 messages, 10 arriving, try', n + 1, JSON.stringify(arrivals.at(-1)));
     if (spreadOk(s)) break;
   }
-  check('on a stream of 1,000 messages with 10 arriving, the guard measures once per arrival at most, in under 8 ms each on average, and its slowest measure under 3 times the median of the arrivals\' measures and under that median + 8 ms (in one of up to 4 tries)', watching && arrivals.every((a) => a.logged === a.measures && a.measures <= 10 && a.mean < 8) && arrivals.some((a) => spreadOk(a)), arrivals.map(({ each, ...a }) => a));
+  check(`on a stream of 1,000 messages with 10 arriving, the guard measures once per arrival at most, in under ${PER} references each on average, and its slowest measure under 3 times the median of the arrivals' measures and under that median + ${OVER} references (in one of up to 4 tries)`, watching && arrivals.every((a) => a.logged === a.measures && a.measures <= 10 && a.mean < PER * a.reference) && arrivals.some((a) => spreadOk(a)), arrivals.map(({ each, ...a }) => a));
   const at = await centre("document.querySelector('#chan-stream')");
   await rest(at);
   await sleep(300);
@@ -985,10 +1010,10 @@ await unprobe();
   const unproved = (m) => !m.causes.length || m.causes.some((c) => !proof[c]?.some((e) => m.heard.includes(e)));
   // The count against the turns is printed, not bound: each turn makes
   // about one measure, and the bar can follow the pointer a frame after
-  // the scroll's, which makes one more. The 8 ms is a limit on the mean
-  // of the gesture's measures over 1,000 messages. Every measure is
-  // printed: its time, the time since the frame of the measure before,
-  // its causes and what the test heard for them.
+  // the scroll's, which makes one more. The bound in references is a
+  // limit on the mean of the gesture's measures over 1,000 messages.
+  // Every measure is printed: its time, the time since the frame of the
+  // measure before, its causes and what the test heard for them.
   const wheels = [];
   for (let n = 0; n < 4; n++) {
     await sleep(300);
@@ -1004,7 +1029,7 @@ await unprobe();
     const causes = {};
     for (const m of log) for (const c of m.causes) causes[c] = (causes[c] || 0) + 1;
     const measures = w1.measures - w0.measures;
-    const s = spread(log);
+    const s = { ...spread(log), reference: ref };
     const wheel = { measures, logged: log.length, ms: +(w1.ms - w0.ms).toFixed(2), mean: measures ? +((w1.ms - w0.ms) / measures).toFixed(2) : 0, ...s, turns: 30, took: Date.now() - t0, frames: frames.size, mostInAFrame: Math.max(0, ...frames.values()), causes, unnamed: log.filter(unproved).length };
     console.log('INFO the guard on a fast wheel scroll, try', n + 1, JSON.stringify(wheel));
     console.log('INFO its measures, try', n + 1, JSON.stringify(log.map((m, i) => ({ n: i + 1, ms: +m.ms.toFixed(2), after: i ? Math.round(m.frame - log[i - 1].frame) : null, causes: m.causes, heard: m.heard, unnamed: unproved(m) }))));
@@ -1012,7 +1037,7 @@ await unprobe();
     if (spreadOk(s)) break;
   }
   await js('window.__measureUnwatch?.()');
-  check('a fast wheel scroll of 30 turns over the 1,000 messages: the guard measures at most once a frame, in under 8 ms each on average, its slowest measure under 3 times the gesture\'s median and under that median + 8 ms (in one of up to 4 tries), and each measure was asked by a cause the test heard since the measure before (his scroll, the action bar following his pointer, a change)', watching && wheels.every((w) => w.logged === w.measures && w.mostInAFrame <= 1 && w.mean < 8 && !w.unnamed) && wheels.some(spreadOk), wheels);
+  check(`a fast wheel scroll of 30 turns over the 1,000 messages: the guard measures at most once a frame, in under ${PER} references each on average, its slowest measure under 3 times the gesture's median and under that median + ${OVER} references (in one of up to 4 tries), and each measure was asked by a cause the test heard since the measure before (his scroll, the action bar following his pointer, a change)`, watching && wheels.every((w) => w.logged === w.measures && w.mostInAFrame <= 1 && w.mean < PER * w.reference && !w.unnamed) && wheels.some(spreadOk), wheels);
 }
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

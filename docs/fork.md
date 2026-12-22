@@ -4188,13 +4188,14 @@ The frame (`index.html`, `page.css`, `page.js`):
       events end a press: the pointercancel, window blur and page hidden
       listeners ask `trusted(e)` first, as the gate does, so a script's
       blur or visibilitychange changes nothing (`static.mjs` lists every
-      listener that ends a press). `press-gone.mjs` ends a press each way
-      (another tab in front, a pointercancel, a move with no button down,
-      another pointer's pointerdown) on each kind of target under no layer
-      and each layer kind, with and without a key while the button is
-      down. The checks blur his window one way (`windowAway` in
-      `tools/pagetest/lib.mjs`): a second tab is activated and then the
-      page's again, which blurs the window with the cursor where it was,
+      listener that ends a press). `press-ends.mjs` ends a press each way
+      (Escape, another tab in front, a pointercancel, a move with no
+      button down, another pointer's pointerdown) under no layer, More and
+      delete's question, by mouse; no check walks every target under
+      every layer kind, or a finger. The checks blur his window one way
+      (`windowAway` in `tools/pagetest/lib.mjs`): a second tab is
+      activated and then the page's again, which blurs the window with
+      the cursor where it was,
       and the helper fails unless the page heard a trusted blur before
       the hide. Rejected: a frame of the check's that takes the focus
       blurs the window but moves the document's focus too, and with no
@@ -4220,10 +4221,8 @@ The frame (`index.html`, `page.css`, `page.js`):
       hold. A press a key let go on (a button's, whose down moves no
       cursor) is ended by `pressGone` too: before, after his key and
       another tab in front, its release still sent the reaction or the
-      button's press (`press-gone.mjs`: under no layer and every layer
-      kind, a press on a message, a link, a reaction, a Block Kit button,
-      the thread's title, the reply box, the key line and the list's empty
-      space, ended each way, with and without a key). A
+      button's press (`press-ends.mjs`: his j while a Block Kit button is
+      down, then another tab in front, sends nothing). A
       modifier alone (Cmd, Shift,
       Ctrl, Alt, Caps Lock, Fn, AltGr, and every other modifier key of
       the UI Events list: Num Lock, Scroll Lock, Fn Lock, Hyper, Super,
@@ -5021,10 +5020,13 @@ The frame (`index.html`, `page.css`, `page.js`):
     the control is new since the last measure) measures first
     (`stillLeft`). `slk.clickWaits` does both. A picture whose size
     arrives before its body moves what lies below it with no such event
-    (its load waits for the body). `still-unseen.mjs` presses in both
-    windows by construction: before, the press acted, 25 of 25 cells
-    each in five runs; now it does nothing and says why, and his own
-    wheel's press acts as before. Not covered: a change that leaves a
+    (its load waits for the body). `still-unseen.mjs` presses in the
+    picture's window by construction: before, the press acted, 25 of 25
+    cells each in five runs; now it does nothing and says why, and his
+    own wheel's press acts as before. The scroll's window it no longer
+    reaches: in every try slk's note scrolled the stream outside a
+    frame's update, so its cell could not set up its moment and was
+    cut; no check fails with `scrollsSeen` taken out. Not covered: a change that leaves a
     control's box where it was but changes what is drawn over it with
     no DOM change, and a control the measure does not take, which
     `stillLeft` takes as unmoved. A control still
@@ -5307,7 +5309,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     its own."), nothing sent: the gate names a focused button by its
     identity, so the first repeat after the change is not let in, where
     a check box and a radio button are fields to it
-    (`press-key-held.mjs`). Before, each repeat took its aim from the
+    (`press-key-held.mjs`, until the cut of the press checks; a held
+    Space's rows are now in `press-key-commit.mjs`). Before, each repeat took its aim from the
     control as it was then: the check box and the radio button were
     checked at the keyup with nothing said, and the pill ended in
     silence (that check with the repeats' own aim back: 6 of 6).
@@ -5315,7 +5318,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     by slk's commit (the star its starred commit turns, a Block Kit
     button slk draws again changed) it ends in the hold, and by a
     script of the page in place in "The page moved. Press again." once,
-    nothing sent either way (`press-key-held.mjs`; on the page before
+    nothing sent either way (`press-key-held.mjs` then; on the page before
     the owed hold below, slk's commit there gave the toast too).
     A script's change in place inside an act of his that is still open
     (between its click and its end) is approved by that act's end as
@@ -5594,8 +5597,9 @@ The frame (`index.html`, `page.css`, `page.js`):
     came under the pointer when the page took the question out, as the
     still rule counts what moved during his own key's act as his
     (`press-after-answer.mjs`, failing until that rule changes).
-    `press-escape.mjs` presses Escape during each kind of press under
-    each layer kind and none. Rejected: taking a
+    `press-ends.mjs` presses Escape during a press on the top layer's
+    first button (delete's Delete, More's first row) and on a Block Kit
+    button with no layer. Rejected: taking a
     control drawn again in its place with the same identity as the one
     pressed (Chrome clicks it for a finger, but not for a mouse, and the
     press would rest on the identity naming everything that matters);
@@ -8810,13 +8814,29 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   commit's, to compare screenshots of two versions.
 
 Running the page checks at once (`tools/page-test.sh --fast`,
-`--per-commit`, `--all`, `--lanes N NAME…`; `tools/page-test-run.mjs`):
+`--area NAME`, `--per-commit`, `--all`, `--lanes N NAME…`;
+`tools/page-test-run.mjs`):
 
-- **Three tiers.** `--fast` (`tools/page-test-fast.txt`, about 3
+- **Four tiers.** `--fast` (`tools/page-test-fast.txt`, about 3
   minutes) on every round of work: static, wire and the checks that
   guard a send or act the reader did not make, a press on what he had
-  not seen, and the Claude Code session's allow and deny. `--per-commit`
+  not seen, a lost draft, his keys writing where slk moved them, and
+  the Claude Code session's allow and deny. `--area NAME`
+  (`tools/page-test-areas.txt`) once before asking for review, for each
+  area the change touched: `sidebar` (pinned threads, the channel list,
+  the Inbox), `session` (the Claude Code panel), `composer` (the box and
+  every act that sends), `thread` (the columns, reading and scrolling),
+  `hold-press` (the hold, the gate, the press and still rules), `look`
+  (themes, looks, sizes), `server` (the stub's wire and the stream).
+  Every check is in at least one area (static.mjs). `--per-commit`
   before a landing; `--all` rarely.
+- **One guard per class of fault, not one walk per combination.** A
+  check keeps a cell where breaking its rule in page.js on purpose
+  fails that cell, not every layer crossed with every target. The press
+  checks press with the mouse: a finger runs only when asked
+  (`press-commit`: `PC_INPUTS=mouse|finger`, and `PC_LAYERS=all` for
+  every layer rather than one of each kind; `press-still`: `PA_INPUTS`;
+  `press-under-blur`: `PB_FINGER=1`).
 - **Lanes, longest first, under a cap for the whole machine.** A check
   spends most of its time in its own waits: on 8 to 11 lanes the
   machine's CPU was 20 to 55% busy, and 12 checks took 140 s where one

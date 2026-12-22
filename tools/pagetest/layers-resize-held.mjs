@@ -10,13 +10,16 @@
 //   part the banner names;
 // - the width closes the question, his key holds saying so, slk moves
 //   the channel during that hold, he ends it: his next key holds nothing.
-// Nothing is sent either way.
+// Nothing is sent either way. In the slk look (holdwalk/table.mjs,
+// slkLook): the t3 look at 760 keeps the channel column on screen.
 import { check, done, deadlineIn, sleep } from './lib.mjs';
-import { reset, caughtUp } from './holdwalk/table.mjs';
+import { reset, caughtUp, reload, slkLook } from './holdwalk/table.mjs';
 import { layers, page, js, state, s, isOpen } from './layers/setup.mjs';
 
 deadlineIn(600_000);
 state.refuse = () => false;
+await slkLook(true);
+await reload();
 const VIEWS = ['view-apphome', 'view-drafts', 'view-activity', 'view-threads'];
 // load-images asks about a thread message, which the page keeps in place
 // through a width change (the scroll keeper), so the width never closes it.

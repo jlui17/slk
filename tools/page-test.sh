@@ -11,6 +11,7 @@
 # Many at once, on lanes (tools/page-test-run.mjs says how):
 #
 #   tools/page-test.sh --fast         every round: page-test-fast.txt
+#   tools/page-test.sh --area NAME    the area you changed: page-test-areas.txt
 #   tools/page-test.sh --per-commit   before a landing
 #   tools/page-test.sh --all          every check
 #   tools/page-test.sh --lanes 4 edit list

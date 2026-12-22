@@ -25,6 +25,7 @@ export const fixture = (...p) => path.join(here, 'fixture', ...p);
 // page acts on. A modifier alone is no act at all (page.js, the gate).
 export const BLANK = { key: 'F24', code: 'F24', windowsVirtualKeyCode: 135, modifiers: 4 };
 const pinnedDay = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
+const themeNames = JSON.parse(fs.readFileSync(fixture('themes', 'answer.json'), 'utf8')).names;
 
 const TOKEN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const APP_COOKIE = '__Host-t3slack';
@@ -449,7 +450,14 @@ export async function stub({ part: served, action, other, parts = [], versions =
         res.statusCode = 202;
         res.end();
       });
-    } else if (!other?.(name, req, res)) {
+    } else if (other?.(name, req, res)) {
+      // The check's own answer.
+    } else if (req.method === 'GET' && name === 'themes') {
+      // slk's answer with no theme files (pagethemes.go): the variables a
+      // file may set, no themes, nothing skipped.
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ names: themeNames, themes: [], skipped: [] }));
+    } else {
       res.statusCode = 404;
       res.end();
     }
@@ -835,15 +843,27 @@ export async function browser({ width = 760, height = 900, flags = [] } = {}) {
     if (process.env.PAGE_TEST_CONTRAST) await contrast(b, name);
   };
   // size sets the viewport, then has the browser draw a frame, which is
-  // when it tells the page of the new size.
+  // when it tells the page of the new size. The 250 ms after it stays a
+  // sleep: with a wait for the new size and two frames in its place,
+  // layers-resize-held's order C (the height closes a question, then his
+  // key) failed alone, his key holding nothing.
   b.size = async (w, h) => {
     await b.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: false });
     await b.cdp('Page.captureScreenshot', { format: 'png' });
     await sleep(250);
   };
+  // open loads url and waits until the new page has loaded and, where it
+  // is slk's page, has applied slk's first change (slk.chosen says where
+  // his keys are). A page that never gets there is left after about a
+  // second.
   b.open = async (url) => {
+    await b.js('(window.__opening = 1, 0)').catch(() => {});
     await b.cdp('Page.navigate', { url });
-    await sleep(1000);
+    for (let i = 0; i < 50; i++) {
+      const up = await b.js('!window.__opening && document.readyState === "complete" && (typeof slk === "undefined" || !!slk.chosen?.())').catch(() => false);
+      if (up) return;
+      await sleep(20);
+    }
   };
   // scriptErrors is what the page's scripts threw or logged as errors,
   // less a resource that was not there (a part the stub does not serve).

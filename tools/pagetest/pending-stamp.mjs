@@ -1,6 +1,6 @@
 // pending-stamp: what the page does with the stamp of a change it made
 // while that stamp is still pending (page.js, shownStamp, whenShown).
-// Each cell holds the stamp pending with paint-held.mjs and sends its
+// Each cell holds the stamp pending with paint/held.mjs and sends its
 // input inside that time.
 //
 //   scroll  the page scrolls the channel's stream by script (no wheel of
@@ -31,7 +31,7 @@
 import { check, done, deadlineIn, sleep } from './lib.mjs';
 import { reset, caughtUp } from './holdwalk/table.mjs';
 import { page, js, state, s, until } from './layers/setup.mjs';
-import { paintHeld } from './paint-held.mjs';
+import { paintHeld } from './paint/held.mjs';
 
 deadlineIn(300_000);
 state.refuse = () => false;

@@ -5,10 +5,10 @@
 // against the stub, whose counter moves by itself when its place does.
 // Each check says what he does and where what he types next may go.
 // Invented content.
-import { check, page, reset, caughtUp, line } from './holdwalk/table.mjs';
+import { check, page, reset, caughtUp, line, reload, slkLook } from './holdwalk/table.mjs';
 import { state, s, js, until, sel, P } from './layers/setup.mjs';
 import { done, sleep, movedReason, windowAway } from './lib.mjs';
-import { paintHeld } from './paint-held.mjs';
+import { paintHeld } from './paint/held.mjs';
 
 // Every action is taken, not refused at once (the hold walk's default).
 state.refuse = () => false;
@@ -164,7 +164,7 @@ for (const pinned of [true, false]) {
 
 // An input stamped before the page painted what slk changed was aimed at
 // what it showed before. The page's paint is held back here
-// (paint-held.mjs: its frames, as a busy page's are, and the stamp's
+// (paint/held.mjs: its frames, as a busy page's are, and the stamp's
 // marker), so the key surely comes before the paint; a paint owed before
 // the key and after it says so, else the test missed its moment.
 {
@@ -273,7 +273,10 @@ for (const [name, change] of Object.entries({
 }
 {
   // The page narrows (a split beside it): the thread covers the channel
-  // box he typed in, with no commit; then a key in slk's terminal.
+  // box he typed in, with no commit; then a key in slk's terminal. In the
+  // slk look (holdwalk/table.mjs, slkLook).
+  await slkLook(true);
+  await reload();
   await reset();
   await page.click('#col-chan .dock textarea');
   await page.type('Than');
@@ -289,6 +292,8 @@ for (const [name, change] of Object.entries({
   check('W3, the gate just before: the page narrows so the thread covers the channel box he typed in, then a key in slk\'s terminal: the keys hold, and nothing is sent', h && !sent.length, { held: h, sent });
   await page.endHold();
   await page.size(1440, 900);
+  await slkLook(false);
+  await reload();
 }
 {
   // The More menu's letters come after his next act (Alt+W), then a key
@@ -465,7 +470,10 @@ const lands = (id) => {
 {
   // The page narrows (no commit), so the thread covers the channel box he
   // typed in: his next key holds, and the hold moves the cursor to its
-  // note inside that key's act, which the gate stopped.
+  // note inside that key's act, which the gate stopped. In the slk look,
+  // as the narrowing while held below.
+  await slkLook(true);
+  await reload();
   await reset();
   await page.click('#col-chan .dock textarea');
   await page.type('Than');
@@ -569,6 +577,8 @@ const lands = (id) => {
   check('W4: the page narrows while held: the note is recorded and painted again with no input of his, and an Esc within 400 ms of it does nothing', again && stillHeld, { again, early, stillHeld, said: await note() });
   await page.endHold();
   await page.size(1440, 900);
+  await slkLook(false);
+  await reload();
 }
 // W4: an Esc while the banner has not shown ends nothing. slk shows
 // another thread while the page is behind another tab (lib's

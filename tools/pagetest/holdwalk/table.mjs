@@ -154,6 +154,14 @@ async function reset({ thread = true, w = 1440 } = {}) {
 // reload loads the page again and waits until the new page is up (its
 // script ran and slk's first commit applied); what the new page holds
 // input for (its quiet) every input of lib's waits out itself (b.seen).
+// slkLook puts the page in the slk look (on) or back in the run's look
+// (off) from its next load. A row whose window narrows to move his keys
+// runs in the slk look, which at 760 shows the open thread in the
+// channel's place; the t3 look keeps the channel column and its box on
+// screen there and hides the thread, so no move of his keys is due. The
+// code that moves his keys with the window is the same in both looks.
+export const slkLook = (on) => js(on ? "(document.cookie = 'slk.page.look=slk; path=/', 0)" : "(document.cookie = 'slk.page.look=; path=/; max-age=0', 0)");
+
 export async function reload() {
   await js('(window.__before = 1, 0)');
   await page.cdp('Page.reload', {});

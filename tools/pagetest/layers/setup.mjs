@@ -228,7 +228,6 @@ const page = await browser({ width: 1440, height: 900 });
 page.layerRule = true; // every walk checks the page's rule for the cursor and the layers after each act (lib)
 const { js } = page;
 await page.open(s.url);
-await sleep(800);
 
 // What the page sends while a key is pressed, recorded in the page as it
 // calls slk.post, less its housekeeping (again by a check that loads the

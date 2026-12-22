@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import { check, done, deadlineIn, sleep, fixture } from './lib.mjs';
 import { reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { page, js, state, s, sel, isOpen, until } from './layers/setup.mjs';
-import { paintHeld } from './paint-held.mjs';
+import { paintHeld } from './paint/held.mjs';
 
 deadlineIn(900_000);
 state.refuse = () => false;
@@ -51,7 +51,7 @@ const cursorInLayer = (name) => js(`slk.layers.some((l) => l.name === ${JSON.str
 const focusId = () => js('JSON.stringify(JSON.parse(slk.keyboardAt())[1])');
 
 // open sends his opener, then, with the page's paint held when unpainted
-// (paint-held.mjs), has slk answer it (with an app's form too when
+// (paint/held.mjs), has slk answer it (with an app's form too when
 // alsoForm): the layer is open in the page, and its paint is owed until
 // releasePaint. A cell before the paint reads that a paint is owed just
 // before its input and again just after it, both while held.
@@ -179,7 +179,7 @@ for (const o of openers) {
 }
 check(`a layer slk's answer to his request opens (x's question; c, L, O, Alt+O listing several): before its paint his key and his press hold saying the page had not shown slk's answer to his request, nothing is sent, and the layer has the cursor after; after the paint his key acts in it; the answer that also opens an app's form holds naming the form (${cells} cells)`, !bad.length && cells === openers.length * 3 + 1, bad);
 
-// paint-held itself (paint-held.mjs), as the cells above use it: with the
+// paint-held itself (paint/held.mjs), as the cells above use it: with the
 // paint held and the browser's frames going on, the paint slk's answer
 // owes stays owed (slk.seenPaint unsettled, paintDue) for HELD_MS; after
 // the release its stamp comes, not before the release. Then the same with

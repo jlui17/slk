@@ -3,6 +3,7 @@
 // it):
 //
 //   tools/page-test.sh --fast           tools/page-test-fast.txt
+//   tools/page-test.sh --area NAME      NAME's checks in tools/page-test-areas.txt
 //   tools/page-test.sh --per-commit     tools/page-test-per-commit.txt
 //   tools/page-test.sh --all            every check
 //   tools/page-test.sh --lanes 6 NAME…  these, on 6 lanes
@@ -27,7 +28,7 @@ import path from 'node:path';
 
 const tools = path.dirname(new URL(import.meta.url).pathname);
 const dir = path.join(tools, 'pagetest');
-const usage = 'usage: tools/page-test.sh [--lanes N] (--fast | --per-commit | --all | NAME...)';
+const usage = 'usage: tools/page-test.sh [--lanes N] (--fast | --area NAME | --per-commit | --all | NAME...)';
 
 // ---------- what to run ----------
 const argv = process.argv.slice(2);
@@ -42,6 +43,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--lanes' || a === '-j') lanes = Number(argv[++i]);
   else if (a === '--fast') names.push(...listFile('page-test-fast.txt'));
+  else if (a === '--area') names.push(...areaChecks(argv[++i]));
   else if (a === '--per-commit') names.push(...listFile('page-test-per-commit.txt'));
   else if (a === '--all') names.push(...fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs').map((f) => f.slice(0, -4)).sort());
   else if (a.startsWith('-')) die(`unknown flag ${a}\n${usage}`);
@@ -52,6 +54,19 @@ for (const n of names) if (!fs.existsSync(path.join(dir, `${n}.mjs`))) die(`no c
 
 function listFile(f) {
   return fs.readFileSync(path.join(tools, f), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+}
+// areaChecks is the checks of one area of tools/page-test-areas.txt: the
+// lines after its "[name] what it covers" up to the next area.
+function areaChecks(name) {
+  const areas = new Map();
+  let at = null;
+  for (const l of listFile('page-test-areas.txt')) {
+    const head = l.match(/^\[([a-z-]+)\]/);
+    if (head) areas.set((at = head[1]), []);
+    else if (at) areas.get(at).push(l);
+  }
+  if (!areas.has(name)) die(`no area ${name || '(none named)'}: the areas are ${[...areas.keys()].join(', ')}`);
+  return areas.get(name);
 }
 function die(msg) {
   console.error(`page-test: ${msg}`);

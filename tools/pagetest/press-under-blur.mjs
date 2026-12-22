@@ -6,18 +6,18 @@
 // later), at a pointercancel, and at his window's blur or the page
 // hidden.
 // - From his box, which holds three lines and so shrinks once it lets go
-//   of the cursor, he presses with the mouse and taps with a finger on
-//   each kind of thing in each column (a link, a button, a reaction, a
+//   of the cursor, he presses with the mouse (and taps with a finger,
+//   PB_FINGER=1) on each kind of thing in each column (a link, a button, a reaction, a
 //   message's text, a file, an image), from the message box and from the
 //   reply box. The click's target is what the pointerdown was on, and a
 //   click on a link is left to the browser (the check stops it there, so
 //   no tab opens).
-// - Into each box, with the cursor elsewhere, he presses each button, a
-//   pen and a finger: the box stays where it was until the press ends,
+// - Into each box, with the cursor elsewhere, he presses each button and
+//   a pen (and a finger): the box stays where it was until the press ends,
 //   then takes its shape with the cursor in it; a left press puts the
 //   caret in it, and a right press is refused nowhere and its context
 //   menu is the browser's.
-// - Each button and a finger pressed and not let go, then another tab
+// - Each button and a pen (and a finger) pressed and not let go, then another tab
 //   comes to the front (his window's blur, then the page hidden): the
 //   press has ended at the blur.
 // - A key dropped during a press over a layer, then another tab in front
@@ -83,7 +83,9 @@ const ups = async () => {
   await page.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }).catch(() => {});
   await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
 };
-// The ways he presses, with the mouse's buttons, a pen and a finger.
+// The ways he presses, with the mouse's buttons and a pen; a finger too
+// with PB_FINGER=1 (the reader uses a mouse).
+const finger = process.env.PB_FINGER === '1' ? ['touch'] : [];
 const BUTTONS = { left: ['left', 1, 'mouse'], middle: ['middle', 4, 'mouse'], right: ['right', 2, 'mouse'], pen: ['left', 1, 'pen'] };
 const mouse = (type, xy, way, buttons) => page.cdp('Input.dispatchMouseEvent', { type, x: xy[0], y: xy[1], button: BUTTONS[way][0], buttons, clickCount: 1, pointerType: BUTTONS[way][2] });
 const pressWith = async (way, xy, { up = true } = {}) => {
@@ -101,7 +103,7 @@ let cells = 0;
 let shrinks = 0;
 for (const [sn, start] of Object.entries(starts)) {
   for (const col of ['#channel', '#thread']) {
-    for (const [kn, q] of Object.entries(kinds)) for (const way of ['left', 'touch']) {
+    for (const [kn, q] of Object.entries(kinds)) for (const way of ['left', ...finger]) {
       const cell = `from ${sn}, ${kn} in the ${col.slice(1)}, ${way === 'touch' ? 'a finger' : 'the mouse'}`;
       try {
         await reset({ thread: true });
@@ -144,7 +146,7 @@ for (const [sn, start] of Object.entries(starts)) {
   }
 }
 console.log('INFO', JSON.stringify({ cells, shrinks, skipped }));
-check(`a press or a tap from his box lands on what he pressed, though the box shrinks once it lets go of the cursor, and a link is left to the browser (${cells} cells, the box shrank after ${shrinks})`, !bad.length && cells === 48 && !skipped.length && shrinks >= cells / 2, { bad, skipped });
+check(`a press or a tap from his box lands on what he pressed, though the box shrinks once it lets go of the cursor, and a link is left to the browser (${cells} cells, the box shrank after ${shrinks})`, !bad.length && cells === Object.keys(starts).length * 2 * Object.keys(kinds).length * (1 + finger.length) && !skipped.length && shrinks >= cells / 2, { bad, skipped });
 
 // ---------- Into a box ----------
 // rec records the box's top and height at his pointerdown and at each
@@ -162,7 +164,7 @@ for (const [bn, q] of Object.entries(boxes)) {
   await page.asReader(`(document.querySelector(${JSON.stringify(q)}).focus(), 0)`);
   await sleep(300);
   const withCursor = JSON.parse(await js(`JSON.stringify((() => { const r = document.querySelector(${JSON.stringify(q)}).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; })())`));
-  for (const way of [...Object.keys(BUTTONS), 'touch']) {
+  for (const way of [...Object.keys(BUTTONS), ...finger]) {
     const cell = `${bn}, ${way}`;
     try {
       await reset({ thread: true });
@@ -200,7 +202,7 @@ for (const [bn, q] of Object.entries(boxes)) {
     await tidy();
   }
 }
-check(`a press or a tap into a box with the cursor elsewhere leaves the box where it was until the press ends, then the box takes its shape with the cursor; a left press, a pen and a finger put the caret in it, a right press is refused nowhere and its context menu is the browser's (${intoCells} cells)`, !intoBad.length && intoCells === 10, intoBad);
+check(`a press or a tap into a box with the cursor elsewhere leaves the box where it was until the press ends, then the box takes its shape with the cursor; a left press, a pen and a finger put the caret in it, a right press is refused nowhere and its context menu is the browser's (${intoCells} cells)`, !intoBad.length && intoCells === 2 * (Object.keys(BUTTONS).length + finger.length), intoBad);
 
 // ---------- A press not let go ----------
 // He presses on a message's text and does not let go; what waits for the
@@ -209,7 +211,7 @@ check(`a press or a tap into a box with the cursor elsewhere leaves the box wher
 // ended, at the blur itself.
 const endBad = [];
 let endCells = 0;
-for (const way of [...Object.keys(BUTTONS), 'touch']) {
+for (const way of [...Object.keys(BUTTONS), ...finger]) {
   const cell = `${way}, then another tab in front`;
   try {
     await reset({ thread: true });
@@ -234,7 +236,7 @@ for (const way of [...Object.keys(BUTTONS), 'touch']) {
   }
   await tidy();
 }
-check(`a press not let go ends at his window's blur as another tab comes to the front, whichever the button or a finger (${endCells} cells)`, !endBad.length && endCells === Object.keys(BUTTONS).length + 1, endBad);
+check(`a press not let go ends at his window's blur as another tab comes to the front, whichever the button or a finger (${endCells} cells)`, !endBad.length && endCells === Object.keys(BUTTONS).length + finger.length, endBad);
 
 // A key dropped during a press over a layer (page.js, droppedKey), then
 // another tab in front (lib's windowAway) with no keyup for it: the same key

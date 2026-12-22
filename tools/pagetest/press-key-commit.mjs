@@ -9,11 +9,14 @@
 // its keydown, so the same commit comes after the press acted. When the
 // page draws again the message that holds the keyboard focus, the focus
 // goes to the control of the same identity in the new element (slk.keep,
-// drawnAgain).
+// drawnAgain). A held Space is one key (page.js, aimed): its repeats,
+// which come after slk's commit, keep the aim of its first keydown, so
+// it ends as the same Space with no repeats does.
 //
 // The reader's keys are put on c-990's control as his own (page.asReader,
 // with the channel list left); the commit is held, given after the
-// keydown and applied before the keyup. Controls on c-990: its Block Kit
+// keydown and applied before the keyup (before the repeats of a held
+// Space, three 35 ms apart). Controls on c-990: its Block Kit
 // button, its reaction. Changes: none; another person's message in the
 // thread or at the end of the channel (neither his place nor his
 // control); his control's address (the cursor off it); the message's
@@ -78,6 +81,7 @@ const controls = {
 };
 const keys = {
   Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
+  'Space held': { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ', repeats: 3 },
   Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
 };
 const chan = (html) => () => { state.extra = { ...state.extra, channel: html }; s.push('channel', { by: '' }); };
@@ -133,11 +137,16 @@ async function cell(cn, kn, chn) {
       const body = await (await fetch(new URL(`commits?since=${v0}`, await js('location.href')))).text();
       await js(`(window.__commitsBody = ${JSON.stringify(body)}, 0)`);
     }
-    await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...k, unmodifiedText: k.text });
+    const { repeats = 0, ...down } = k;
+    await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...down, unmodifiedText: k.text });
     if (ch.run) {
       await js('(window.__releaseCommits(), 0)');
       r.applied = !!(await until(() => js(`[...slk.parts.values()].some((p) => (p.seen || 0) >= ${v})`), 2000));
     } else r.applied = true;
+    for (let i = 0; i < repeats; i++) {
+      await sleep(35);
+      await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...down, unmodifiedText: k.text, autoRepeat: true });
+    }
     await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode });
     await sleep(500);
     r.toasts = await js('window.__toasts');
@@ -170,8 +179,8 @@ check("every cell starts with the reader's keys on c-990's control", !focused.le
 const acts = ran.filter((r) => ['none', 'neither'].includes(r.kind));
 const actsBad = acts.filter((r) => !sends(r) || r.toasts.length || r.held);
 check(`a change that moved neither his place nor his control: the key acts, once, and nothing is said or held (${acts.length})`, acts.length && !actsBad.length, actsBad.map(line));
-// Space: its press spans the commit.
-const space = ran.filter((r) => r.key === 'Space');
+// Space, held or not: its press spans the commit.
+const space = ran.filter((r) => r.key.startsWith('Space'));
 const target = space.filter((r) => r.kind === 'target');
 const targetBad = target.filter((r) => r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED) || r.held);
 check(`Space, slk changed his control or drew its message again during the press: one toast "${MOVED}", nothing sent, no hold (${target.length})`, target.length && !targetBad.length, targetBad.map(line));

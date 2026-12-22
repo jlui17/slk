@@ -10,7 +10,7 @@
 // on empty ground outside the columns; at 760, his keys never go to the
 // hidden channel; and his act that ends in a box puts slk's keyboard in
 // the box's column. Invented content.
-import { check, page, reset, caughtUp } from './holdwalk/table.mjs';
+import { check, page, reset, caughtUp, reload, slkLook } from './holdwalk/table.mjs';
 import { state, s, js, sel, until, openForm, P } from './layers/setup.mjs';
 import { done, sleep } from './lib.mjs';
 import { drop } from './holdwalk/middle.mjs';
@@ -390,7 +390,9 @@ for (const [what, find, start, box, at, place] of [
 // title or its empty ground, and his Esc, keep his keys there, and his
 // write goes to the thread. (The window narrowing, and his act that
 // leaves the cursor in a box, move the keyboard to the column that shows
-// too.)
+// too.) In the slk look (holdwalk/table.mjs, slkLook).
+await slkLook(true);
+await reload();
 for (const [what, act] of [
   ["a press on the thread's title", async () => { const r = await js(titleOf('#head .chan')); await page.mouse(r[0], r[1], true); }],
   ["a press on the thread's empty ground", async () => { const r = await js(groundOf('thread')); await page.mouse(r[0], r[1], true); }],
@@ -411,6 +413,8 @@ for (const [what, act] of [
     from[0] === 'thread' && from[1] && from[2] === 'BODY' && !got.held && got.col === 'thread' && got.shows && got.wrote.length === 1 && got.wrote[0] === `C1/${P}`, got);
   await page.endHold();
 }
+await slkLook(false);
+await reload();
 await reset();
 
 // His act that ends with his cursor in a box puts slk's keyboard in the

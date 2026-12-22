@@ -54,7 +54,7 @@
 //
 // WM_CELLS (a regex on the cell's name), WM_TRIES, WM_DEADLINE.
 // Invented content, the stub of layers/setup.mjs, headless Chrome.
-import { check, reset, caughtUp, reload } from './holdwalk/table.mjs';
+import { check, reset, caughtUp, reload, slkLook } from './holdwalk/table.mjs';
 import { done, deadlineIn, sleep, esc } from './lib.mjs';
 import { page, js, s, state, until } from './layers/setup.mjs';
 
@@ -235,6 +235,8 @@ async function one(c) {
   const t = { cell: c.name };
   let held = null;
   try {
+    // A resize moves his keys in the slk look (holdwalk/table.mjs, slkLook).
+    await slkLook(c.how === 'resize');
     await fresh();
     const p = await L.open();
     if (!p) throw new Error('the row his pointer rests on is not on screen');

@@ -1,4 +1,4 @@
-// paint-held: holds back the page's word that a change is on screen
+// paint/held.mjs: holds back the page's word that a change is on screen
 // (page.js, whenShown), so a check can send an input while a paint is
 // surely owed, and lets it go.
 //

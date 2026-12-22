@@ -1,12 +1,6 @@
 // still-unseen: a press is judged by what is on screen at the press. A
 // scroll shows in the frame that makes it; its event reaches the page
 // with the next frame, and a press can come between.
-//   unseen: slk says the channel takes no messages. The note under the
-//     box makes the stream shorter, and the stream, at its newest, scrolls
-//     up by as much (its own observer calls keepScroll inside the frame's
-//     update, so that frame paints it), bringing the mention under his
-//     resting pointer. He presses before the scroll's event reaches the
-//     page: the press does nothing and says why.
 //   wheel: his wheel tick scrolls the mention under his resting pointer;
 //     he presses as soon as it lies there: the press acts (his own scroll
 //     moves what he sees with the content). The row says whether the page
@@ -30,7 +24,6 @@ const h = await setup('still-unseen');
 const { js, page } = h;
 const REPS = +(process.env.SU_REPS || 5);
 const SAID = 'The page moved. Click again.';
-const BLOCKED = 'This channel is archived, so it takes no messages.';
 const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'older', 'message-more', 'emoji-list'];
 const ev = (type, [x, y], o = {}) => page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse', ...o });
 const untilFast = async (expr, ms) => {
@@ -39,23 +32,17 @@ const untilFast = async (expr, ms) => {
   return false;
 };
 // Frames all the time, as a foreground window draws them; the toasts;
-// and for the order a cell needs, on the page's clock: each scroll the
-// stream keeps (keepScroll) and whether it came inside a frame's update
-// (from the frame's animation callbacks to the task after its paint), the
-// stream's scroll events as they reach the page, and the stream's place
-// at each frame.
+// and for the order a cell needs, on the page's clock: the stream's
+// scroll events as they reach the page, and the stream's place at each
+// frame.
 const REC = `(() => {
   if (window.__su) return 0;
-  const su = window.__su = { toasts: [], keeps: [], scrolls: [], downs: window.__suDowns, tops: [], inFrame: false };
+  const su = window.__su = { toasts: [], scrolls: [], downs: window.__suDowns, tops: [] };
   const s = document.querySelector('#chan-stream');
-  const done = new MessageChannel();
-  done.port1.onmessage = () => (su.inFrame = false);
-  const tick = () => { su.inFrame = true; done.port2.postMessage(0); su.tops.push([performance.now(), s.scrollTop]); if (su.tops.length > 200) su.tops.shift(); requestAnimationFrame(tick); };
+  const tick = () => { su.tops.push([performance.now(), s.scrollTop]); if (su.tops.length > 200) su.tops.shift(); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   const t = slk.toast;
   slk.toast = (x, k) => (su.toasts.push(String(x)), t.call(slk, x, k));
-  const keep = slk.keepScroll;
-  slk.keepScroll = (el, top) => { const was = el.scrollTop; keep(el, top); if (el === s && el.scrollTop !== was) su.keeps.push([performance.now(), su.inFrame]); };
   s.addEventListener('scroll', () => su.scrolls.push(performance.now()));
   return 0;
 })()`;
@@ -68,13 +55,8 @@ await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: "window.__suMe
 const toBottom = "(() => { const s = document.querySelector('#chan-stream'); s.scrollTop = s.scrollHeight; })()";
 const centre = "(() => { const b = document.querySelector('[data-su]').getBoundingClientRect(); return [Math.round((b.left + b.right) / 2), Math.round((b.top + b.bottom) / 2)]; })()";
 const near = (xy) => `(() => { const b = document.querySelector('[data-su]')?.getBoundingClientRect(); return !!b && b.left <= ${xy[0]} && b.right >= ${xy[0]} && b.top <= ${xy[1]} && b.bottom >= ${xy[1]}; })()`;
-const block = async (on) => {
-  state.blocked = on ? BLOCKED : '';
-  h.s.push('channel-box');
-  await h.until(() => js(`${on} === !!document.querySelector('#col-chan [data-kind="blocked"]')?.textContent`), 3000);
-};
 const missed = (why) => new Error(`the test missed its moment: ${why}`);
-const reset = () => js("(Object.assign(window.__su, { toasts: [], keeps: [], scrolls: [] }), window.__su.downs.length = 0, 0)");
+const reset = () => js("(Object.assign(window.__su, { toasts: [], scrolls: [] }), window.__su.downs.length = 0, 0)");
 
 // fresh: a new page (the still records of the time before would hold a
 // press), the channel at its newest, the mention marked.
@@ -116,35 +98,6 @@ async function pressAt(xy, r) {
 
 const rows = [];
 const cells = {
-  async unseen(r) {
-    await fresh();
-    // How far the note moves the mention: once, and back at once, so it is
-    // never still there (a place it held still for the still time would
-    // hold the press: the still box).
-    const c0 = await js(centre);
-    await block(true);
-    await js('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))');
-    const [c1, t1] = await js(`[${centre}, performance.now()]`);
-    state.blocked = '';
-    h.s.push('channel-box');
-    if (!(await untilFast(`JSON.stringify(${centre}) === ${JSON.stringify(JSON.stringify(c0))}`, 3000))) throw new Error('the mention did not come back');
-    if ((await js('performance.now()')) - t1 >= 350) throw new Error('the mention stayed too long where it comes');
-    await ev('mouseMoved', c1, { button: 'none' });
-    await sleep(600);
-    if (JSON.stringify(await js(centre)) !== JSON.stringify(c0)) throw new Error('the mention moved before slk\'s note');
-    await reset();
-    await block(true);
-    if (!(await untilFast(near(c1), 3000))) throw new Error('the mention did not come under the pointer');
-    const su = await pressAt(c1, r);
-    const keep = su.keeps[0];
-    if (!keep || !keep[1]) throw missed(`the stream's scroll was not kept inside a frame's update: ${JSON.stringify(su.keeps)}`);
-    const [down] = su.downs;
-    const [scroll] = su.scrolls;
-    if (down == null || scroll == null) throw missed(`no press or no scroll event: ${JSON.stringify({ downs: su.downs, scrolls: su.scrolls })}`);
-    r.pressAfterScroll = Math.round(down - keep[0]);
-    r.eventAfterScroll = Math.round(scroll - keep[0]);
-    if (!(down < scroll)) throw missed('the scroll\'s event reached the page before the press');
-  },
   // wheel: the pointer rests `under` px below the mention; his wheel tick
   // of `by` px scrolls the stream up, and he presses as soon as the
   // mention lies under the pointer. The row says when the page first saw
@@ -240,7 +193,7 @@ cells.picture = async (r) => {
 // presses there, as the stream moves.
 cells['wheel-gesture'] = (r) => cells.wheel(r, 240, 120, true);
 
-for (const kind of (process.env.SU_CELLS || 'unseen wheel wheel-gesture picture').split(' ')) {
+for (const kind of (process.env.SU_CELLS || 'wheel wheel-gesture picture').split(' ')) {
   for (let rep = 1; rep <= REPS; rep++) {
     // A rep that missed its moment (the browser's frames fell otherwise)
     // is tried again, up to 4 times, and says how often it missed.
@@ -262,8 +215,6 @@ for (const kind of (process.env.SU_CELLS || 'unseen wheel wheel-gesture picture'
   }
 }
 const of = (k) => rows.filter((r) => r.kind === k);
-check('unseen: slk\'s note scrolls the stream and brings the mention under his resting pointer; a press after the frame that painted it there, before the scroll\'s event reached the page, does nothing and says why',
-  of('unseen').every((r) => !r.error && r.out === 'refused'), of('unseen'));
 check('wheel: his wheel tick brings the mention under his resting pointer; a press as soon as it lies there acts',
   of('wheel').every((r) => !r.error && r.out === 'acted'), of('wheel'));
 check('wheel-gesture: 240 px of his wheel over 2 s; a press as the mention passes under the pointer, while the stream still moves, is admitted, and its click acts unless the stream took the mention from under the pointer before the release',

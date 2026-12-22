@@ -217,6 +217,10 @@ const huge = file('kiosk-video.mov', Buffer.alloc((10 << 20) + 1, 1));
 // ---------- headless Chrome over the DevTools protocol ----------
 const tab = await browser({ width: 760, height: 900 });
 const { cdp, js, type, mouse, shot, size } = tab;
+// The slk look, whatever the run's: its steps at 760 rely on the open
+// thread standing in the channel's place there (holdwalk/table.mjs,
+// slkLook).
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "document.cookie = 'slk.page.look=slk; path=/'" });
 const key = tab.key;
 const click = (sel) => tab.click(sel, { scroll: true });
 const wait = () => sleep(300);

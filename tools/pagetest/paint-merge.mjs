@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import { check, page, reset } from './holdwalk/table.mjs';
 import { state, s, js, until, sel, press } from './layers/setup.mjs';
 import { done, sleep, fixture, deadlineIn } from './lib.mjs';
-import { paintHeld } from './paint-held.mjs';
+import { paintHeld } from './paint/held.mjs';
 
 deadlineIn(300_000);
 state.refuse = () => false;

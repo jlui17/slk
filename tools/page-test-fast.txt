@@ -32,6 +32,13 @@ results
 # row-actions: a pinned row's own Snooze and Settle send what its menu
 #   sends, on that row, under the still rule.
 row-actions
+# press-kept-switch: when slk shows another channel under the box's Send
+#   or the star, the hold stands before his click, which sends and stars
+#   nothing.
+press-kept-switch
+# choice: the gate's sequences that broke earlier versions, each by name;
+#   his keys never write where slk moved them.
+choice
 # pointer: a click acts only on what was under the pointer 400 ms before
 #   (the still rule), else does nothing and says so.
 pointer

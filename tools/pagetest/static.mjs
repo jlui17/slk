@@ -1421,10 +1421,9 @@ const stillSleeps = {
   // Long still on purpose: the cell needs what lies under the pointer to
   // have held still past the still time before slk moves it.
   'still-bless.mjs:63': 'the twin under the pointer long still before his 1 px move and the script\'s move',
-  'still-unseen.mjs:133': 'the mention long still where it is before slk\'s note moves it',
-  'still-unseen.mjs:224': 'the mention long still before the picture\'s header moves it',
+  'still-unseen.mjs:177': 'the mention long still before the picture\'s header moves it',
   // Owed to the still-time waits commit.
-  'choice.mjs:616': 'owed to the still-time waits commit',
+  'choice.mjs:626': 'owed to the still-time waits commit',
   'commit-keeps.mjs:336': 'owed to the still-time waits commit',
   'pointer.mjs:243': 'owed to the still-time waits commit',
   'pointer.mjs:323': 'owed to the still-time waits commit',
@@ -1434,15 +1433,14 @@ const stillSleeps = {
   'pointer.mjs:740': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
   'pointer.mjs:789': 'owed to the still-time waits commit',
   'pointer.mjs:804': 'owed to the still-time waits commit',
-  'press-commit.mjs:135': 'owed to the still-time waits commit',
-  'press-commit.mjs:230': 'owed to the still-time waits commit',
-  'press-escape.mjs:131':'owed to the still-time waits commit',
-  'press-still.mjs:342': 'owed to the still-time waits commit',
-  'press-still.mjs:568': 'owed to the still-time waits commit',
-  'press-still.mjs:638': 'owed to the still-time waits commit',
-  'press-still.mjs:654': 'owed to the still-time waits commit',
-  'press-still.mjs:702': 'owed to the still-time waits commit',
-  'press-under-blur.mjs:252': 'owed to the still-time waits commit',
+  'press-commit.mjs:140': 'owed to the still-time waits commit',
+  'press-commit.mjs:235': 'owed to the still-time waits commit',
+  'press-still.mjs:347': 'owed to the still-time waits commit',
+  'press-still.mjs:573': 'owed to the still-time waits commit',
+  'press-still.mjs:643': 'owed to the still-time waits commit',
+  'press-still.mjs:659': 'owed to the still-time waits commit',
+  'press-still.mjs:707': 'owed to the still-time waits commit',
+  'press-under-blur.mjs:254': 'owed to the still-time waits commit',
   'still-clock.mjs:185':'the mention long still in the middle of the stream before the cell\'s change moves it',
 };
 {
@@ -1568,15 +1566,15 @@ const stillSleeps = {
 // is held, and a press waits on the wrong time. Frames and timers held,
 // and Date stood still, move no time the still rule reads. Frames held
 // alone do not hold the paint's stamp (element timing stamps the marker
-// without them): a check holds the paint through paint-held.mjs.
+// without them): a check holds the paint through paint/held.mjs.
 const clockChanges = {
   'hold-gate-names.mjs:415':'Date stood still: forms of one title opened in one second',
-  'paint-held.mjs:25': 'the page\'s paint held: its frames, with the stamp\'s marker hidden, for the checks that send an input before the paint',
-  'paint-held.mjs:33': 'the paint given back: its frames run, the marker shown',
+  'paint/held.mjs:25': 'the page\'s paint held: its frames, with the stamp\'s marker hidden, for the checks that send an input before the paint',
+  'paint/held.mjs:33': 'the paint given back: its frames run, the marker shown',
   'pointer.mjs:206': 'the held measures freed',
   'pointer.mjs:207': 'the page\'s measures held, its other frames run',
   'pointer.mjs:573':'the key act\'s 100 ms backstop kept until the keyup (holdBackstop), the page\'s other timers run',
-  'press-still.mjs:91': 'the backstop\'s timer marked, and run at once by __backstopNow',
+  'press-still.mjs:96': 'the backstop\'s timer marked, and run at once by __backstopNow',
   'read.mjs:52': 'the skew, none at the start',
   'read.mjs:54': 'performance.now skewed, so the look\'s heartbeat and its idle minute pass without waiting a minute',
   'read.mjs:61': 'an event\'s timeStamp skewed with it (skewedWith)',
@@ -1646,6 +1644,17 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   const loads = (tw, w) => fs.readFileSync(path.join(here, tw), 'utf8').includes(`process.env.PAGE_TEST_HOLD_REPEAT = '1';\nawait import('./${w}');`);
   check("the repeat rule runs over the gate's quick slice and the box walk: each twin loads its walk with the rule on",
     JSON.stringify(twins) === JSON.stringify(Object.keys(want).sort()) && twins.every((tw) => loads(tw, want[tw])), { twins });
+}
+// A builder runs the checks of the area he changed (tools/page-test.sh
+// --area NAME): every check is in an area, and every name an area lists
+// is a check.
+{
+  const listed = new Set(fs.readFileSync(path.join(here, '..', 'page-test-areas.txt'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && !l.startsWith('[')));
+  const checks = fs.readdirSync(here).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs').map((f) => f.slice(0, -4));
+  rule('every check is in an area of tools/page-test-areas.txt, and every name there is a check', [
+    ...checks.filter((c) => !listed.has(c)).map((c) => `${c}: in no area`),
+    ...[...listed].filter((n) => !checks.includes(n)).map((n) => `${n}: no such check`),
+  ]);
 }
 // The lists tool (tools/page-test-lists.mjs --reaches) names the checks
 // that reach a file, by each way it follows that a plain import does not

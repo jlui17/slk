@@ -4,7 +4,7 @@
 // before the page painted it, as type-ahead acts in slk's terminal.
 // What the commit changed beyond the declaration, or to another target
 // than his request named, holds, and the banner names it. The page's
-// paint is held back here (paint-held.mjs: its frames, as a busy page's
+// paint is held back here (paint/held.mjs: its frames, as a busy page's
 // are, and the stamp's marker), slk's answer is applied, and his next key
 // or press comes before the paint: each cell reads that a paint was owed
 // before its input and after it, else the test missed its moment.
@@ -21,7 +21,7 @@ import path from 'node:path';
 import { check, page, reset } from './holdwalk/table.mjs';
 import { state, s, js, until, sel, press, P, M, blur, openFormAsked, layers } from './layers/setup.mjs';
 import { done, sleep, fixture, movers, deadlineIn, windowAway } from './lib.mjs';
-import { paintHeld } from './paint-held.mjs';
+import { paintHeld } from './paint/held.mjs';
 
 // Every row runs up to fourteen cells.
 deadlineIn(2_400_000);

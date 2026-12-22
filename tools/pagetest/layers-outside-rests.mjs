@@ -70,7 +70,7 @@
 import { check, done, deadlineIn, sleep } from './lib.mjs';
 import { reset, caughtUp } from './holdwalk/table.mjs';
 import { page, js, state, s, sel, press, until, P, M } from './layers/setup.mjs';
-import { paintHeld } from './paint-held.mjs';
+import { paintHeld } from './paint/held.mjs';
 
 deadlineIn(3_600_000);
 state.refuse = () => false;

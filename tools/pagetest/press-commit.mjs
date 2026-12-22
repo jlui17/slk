@@ -1,7 +1,9 @@
 // press-commit: slk's commit while his press is down (page.js, restOf).
-// Every layer kind and none, a press with the mouse and with a finger on
-// each kind of target (the channel's box, the reply box, a channel link, a
-// message's text, a reaction, a Block Kit button, a list row, the top
+// No layer and one layer of each kind (a question, a menu, the workspace
+// list, the status menu, a picker, a view's question, an app's form), a
+// press with the mouse on each kind of target (the channel's box, the
+// reply box, a channel link, a message's text, a reaction, a Block Kit
+// button, a list row, the top
 // layer's own first control), and a commit of slk's 120 ms into the
 // press, of each kind: another person's message in the thread, in the
 // channel out of view (the stream scrolled up from its bottom), at the
@@ -39,7 +41,10 @@
 // Each cell starts on a reloaded page and asserts its start (the layers
 // open, the cursor, the selections, the scroll places); one elsewhere
 // fails as "wrong start". Invented content, the stub of layers/setup.mjs.
-// PC_LAYERS (comma), PC_TARGETS, PC_COMMITS, PC_INPUTS (split by |).
+// PC_LAYERS (comma; all: every layer the walks open), PC_TARGETS,
+// PC_COMMITS, PC_INPUTS (split by |; mouse|finger adds the finger's press).
+// One layer of each kind: the other layers of a kind take the press the
+// same way. The mouse: the reader uses one.
 import { check, done, deadlineIn, sleep, fixture } from './lib.mjs';
 import fs from 'node:fs';
 import { reset, caughtUp, reload } from './holdwalk/table.mjs';
@@ -387,7 +392,9 @@ async function noPress(l, cn, setup) {
   return r;
 }
 
-const settings = [{ name: 'no layer', open: async () => {} }, ...layers].filter((l) => !onlyLayers || onlyLayers.includes(l.name));
+// One layer of each kind, and every layer a commit below is for.
+const LAYER_KINDS = ['delete', 'more', 'workspaces', 'presence', 'react', 'view-question', 'form'];
+const settings = [{ name: 'no layer', open: async () => {} }, ...layers].filter((l) => (onlyLayers ? onlyLayers.includes('all') || onlyLayers.includes(l.name) : l.name === 'no layer' || LAYER_KINDS.includes(l.name)));
 // onlyCursorDiffers: the cell and its control agree in all but where the
 // cursor is after the release and after j.
 const onlyCursorDiffers = (r) => {
@@ -395,8 +402,9 @@ const onlyCursorDiffers = (r) => {
   const c = r.control;
   return !COMMITS[r.commit]?.place && r.released.on !== c.released.on && k(r.released) === k(c.released) && JSON.stringify(r.sent) === JSON.stringify(c.sent) && r.tabs === c.tabs && JSON.stringify(r.toasts) === JSON.stringify(c.toasts) && !r.afterJ.held && !c.afterJ.held;
 };
-// A layer named in PC_LAYERS that is no layer kind would run nothing.
-const unknownLayers = (onlyLayers || []).filter((n) => !settings.some((l) => l.name === n));
+// A layer named (in PC_LAYERS or LAYER_KINDS) that the walks do not open
+// would run nothing.
+const unknownLayers = (onlyLayers || LAYER_KINDS).filter((n) => n !== 'all' && !settings.some((l) => l.name === n));
 const rows = [];
 const noPresses = new Map(); // `${layer} / ${commit}` -> its no-press row
 for (const l of settings) {
@@ -406,7 +414,7 @@ for (const l of settings) {
     for (const cn of noPressCommitsFor(l.name, commits).filter((x) => !COMMITS[x].removes)) noPresses.set(`${l.name} / ${cn}`, await noPress(l, cn, COMMITS[cn].setup));
   }
   for (const tn of only('PC_TARGETS', Object.keys(TARGETS))) {
-    for (const input of only('PC_INPUTS', ['mouse', 'finger'])) {
+    for (const input of (process.env.PC_INPUTS || 'mouse').split('|')) {
       const commits = commitsFor(l.name, tn, only('PC_COMMITS', Object.keys(COMMITS)));
       for (const setup of Object.keys(SETUPS).filter((x) => commits.some((cn) => COMMITS[cn].setup === x))) {
         const control = await one(l, tn, input, '', setup);
@@ -431,7 +439,7 @@ for (const l of settings) {
 {
   const margins = rows.flatMap((r) => [r, r.control, r.later]).filter((r) => r?.margin != null);
   const low = (input) => Math.min(...margins.filter((r) => r.input === input).map((r) => r.margin));
-  console.log(`INFO missed moments (a press Chrome put beside its point, tried again): ${missed.tries} tries over ${missed.cells} cells; the press after the frame that showed the setup's last move: at least ${low('finger')} ms with a finger, ${low('mouse')} ms with the mouse`);
+  console.log(`INFO missed moments (a press Chrome put beside its point, tried again): ${missed.tries} tries over ${missed.cells} cells; the press after the frame that showed the setup's last move: at least ${[...new Set(margins.map((r) => r.input))].map((i) => `${low(i)} ms by ${i}`).join(', ')}`);
 }
 const ran =rows.filter((r) => r.control && !r.na && !r.error && r.control && !r.control.na && !r.control.error);
 const land = (x) => JSON.stringify(x && [x.on, x.open, x.held, x.chan, x.main]);
@@ -553,6 +561,6 @@ const notRun = rows.filter((r) => r.na || r.error || (r.control && (r.control.na
 const unlisted = notRun.filter((r) => !mayNotRun.some((x) => x.is(r) || (r.control && x.is(r.control))));
 check(`every cell ran or is on the list of cells that may not run (${rows.length} meant, ${rows.length - notRun.length} ran, ${notRun.length} did not run: ${mayNotRun.map((x) => `${notRun.filter((r) => x.is(r) || (r.control && x.is(r.control))).length} as ${x.why}`).join('; ')})`, !unlisted.length, unlisted.map((r) => [r.layer, r.target, r.input, r.commit, r.na || r.error || r.control?.na || r.control?.error]));
 check('no cell started elsewhere than its layer kind and setup declared (wrong start)', !rows.some((r) => /wrong start/.test(r.error || '')), rows.filter((r) => /wrong start/.test(r.error || '')).map((r) => [r.layer, r.target, r.input, r.commit, r.error]));
-check('every layer PC_LAYERS names is a layer kind (or no layer)', !unknownLayers.length, unknownLayers);
+check('every layer named (PC_LAYERS, or each kind\'s by default) is a layer the walks open', !unknownLayers.length, unknownLayers);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

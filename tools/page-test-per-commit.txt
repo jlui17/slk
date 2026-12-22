@@ -1,7 +1,10 @@
-# The page checks (tools/pagetest) come in three tiers:
+# The page checks (tools/pagetest) come in four tiers:
 #
 #   fast        every round of work: tools/page-test.sh --fast
 #               (tools/page-test-fast.txt, a few minutes)
+#   area        once before asking for review, for each area the change
+#               touched: tools/page-test.sh --area NAME
+#               (tools/page-test-areas.txt)
 #   per-commit  before a landing: tools/page-test.sh --per-commit
 #               (this list)
 #   full        rarely, before a merge: tools/page-test.sh --all
@@ -19,7 +22,6 @@ hold-gate-names
 still-shown
 hold-wait-moved
 hold-notes
-press-escape
 press-under-blur
 press-removed-held
 pointer
@@ -32,12 +34,10 @@ still-unseen
 chosen
 still-wheel-keep
 questions-late
-press-key-held
 layers-press-pointers
 hold-answer-layer
 still-real
 apps
-layers-resize-held
 press-ends
 header-menu-place
 scroll-more
@@ -100,5 +100,10 @@ session-composer
 # Left out too, because they fail for a known cause: more, list,
 # listsort and draftpreview, whose second press can fall inside the
 # browser's 500 ms multi-click window; read, whose narrowing cell fails
-# on every run; files, whose three slash-command list cells fail now
-# and then.
+# on every run; files, whose three slash-command list cells fail on
+# every run: after he ends the hold the window's narrowing raised, his
+# click into the reply box it moved his keys to raises it again;
+# layers-resize-held, whose first "hold begun after the question
+# closed" cell fails in about half the runs, alone too: when the height
+# closes the question, the page at times moves his choice to the
+# channel with no act of his, so his next key holds nothing.

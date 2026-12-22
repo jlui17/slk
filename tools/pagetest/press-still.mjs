@@ -9,7 +9,8 @@
 // 1. slk changes the channel while the press is on (at once: the finger or
 //    the button down) or between a tap's backstop and its late click (by
 //    construction: the last touchend listener runs the press's backstop
-//    and gives slk's change right after it). Touch and mouse; a press on a
+//    and gives slk's change right after it). The mouse (and a finger,
+//    PA_INPUTS); a press on a
 //    message's text, a link, a reaction, a Block Kit button; the change is
 //    another person's message at the end with the stream at the bottom,
 //    the pressed message removed, the message above it removed, the
@@ -48,7 +49,11 @@ deadlineIn(+(process.env.PA_DEADLINE || 3_600_000));
 state.refuse = () => false;
 const W = 1440, H = 900;
 const OVER = 550; // ms: the over-hold a correct press may wait past the still time (still-clock.mjs, OVER)
-const want = new Set((process.env.PA_PARTS || 'moved,still,menu,beside').split(','));
+// The mouse by default: the reader uses one. A finger's press (PA_INPUTS=
+// mouse|touch) and the taps beside a control (PA_PARTS=beside, part 4)
+// run only when asked.
+const want = new Set((process.env.PA_PARTS || 'moved,still,menu').split(','));
+const INPUTS = process.env.PA_INPUTS ? process.env.PA_INPUTS.split('|') : ['mouse'];
 // For a look at a few cells: PA_INPUTS, PA_TARGETS, PA_CHANGES (lists split by |).
 const only = (k, all) => (process.env[k] ? all.filter((x) => process.env[k].split('|').includes(x)) : all);
 
@@ -329,7 +334,7 @@ const refusedMsg = (r) => (r.toasts || []).some((t) => /The page moved\. Click a
 
 // ---------- 1. slk's change while the press is on, or before its late click ----------
 if (want.has('moved')) {
-  for (const input of only('PA_INPUTS', ['touch', 'mouse'])) {
+  for (const input of INPUTS) {
     for (const target of only('PA_TARGETS', Object.keys(TARGETS))) {
       for (const [change, ch] of Object.entries(CHANGES).filter(([c]) => only('PA_CHANGES', [c]).length)) {
         for (const when of input === 'touch' && !ch.photo ? ['at once', 'late'] : ['at once']) {
@@ -457,7 +462,7 @@ const stillMoment = {
   },
 };
 if (want.has('still')) {
-  for (const input of only('PA_INPUTS', ['mouse', 'touch'])) {
+  for (const input of INPUTS) {
     for (const target of only('PA_TARGETS', Object.keys(TARGETS))) {
       for (const [move, mv] of Object.entries(MOVES).filter(([c]) => only('PA_CHANGES', [c]).length)) {
         for (const delay of [0, 100, 300, 'after the still time']) {
@@ -731,7 +736,7 @@ if (want.has('moved')) {
   const goneCase = (input, when) => gone.some((r) => r.input === input && r.when === when && r.change === 'the pressed message replaced');
   const goneOk = (r) => refusedMsg(r) && !r.sent.length && !r.tabs && r.after.sel === r.before.sel;
   check(`a press whose element left the page between its pointerdown and its click (drawn again in its place, or taken out), mouse or finger, is refused: "The page moved. Click again.", nothing sent or opened, the selection unchanged (${gone.length} cells: ${gone.filter((r) => r.input === 'mouse').length} mouse, ${gone.filter((r) => r.input === 'touch').length} finger; the pressed message replaced: mouse ${goneCase('mouse', 'at once')}, finger at once ${goneCase('touch', 'at once')}, finger late ${goneCase('touch', 'late')})`,
-    goneCase('mouse', 'at once') && goneCase('touch', 'at once') && goneCase('touch', 'late') && gone.every(goneOk), gone.filter((r) => !goneOk(r)).map(said));
+    goneCase('mouse', 'at once') && (!INPUTS.includes('touch') || (goneCase('touch', 'at once') && goneCase('touch', 'late'))) && gone.every(goneOk), gone.filter((r) => !goneOk(r)).map(said));
   const same = m.filter((r) => r.aimClick && !landedElse(r) && !r.downGone);
   check(`a click that lands on the same message and control as its pointerdown acts as with no change (${same.length} cells)`, same.every((r) => expectAct[r.target](r) && !refusedMsg(r)), same.filter((r) => !(expectAct[r.target](r) && !refusedMsg(r))).map(said));
   const noClick = m.filter((r) => !r.aimClick);
