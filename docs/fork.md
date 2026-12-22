@@ -1267,6 +1267,24 @@ address and its Claude Code sessions.
   random bits, mode 0600, made once; a file that is wider than 0600,
   not a plain file, or not one token is replaced. The Host and Origin
   checks, the CSP and `no-referrer` are the page's own, unchanged.
+- **A port that only closed connections hold counts as free.** slk closes
+  the browser's connections as it stops, so the bridge's side of each
+  closes first, and the kernel keeps such a connection for 30 s after the
+  bridge is gone (TIME_WAIT, twice `net.inet.tcp.msl`). A plain bind of
+  the port is refused all that time, with nothing listening there. So a
+  restart with the app open in a browser gave up after its 10 s and came
+  back when launchd next started it: the port was down 31.31 s on a test
+  job with one connection held open, where the same restart with nothing
+  connected took 0.53 s. The bridge binds past those connections with
+  `SO_REUSEADDR` (`bind_page`, `tools/host-bridge.py`): 0.44 to 0.59 s
+  over three restarts with connections held. It sets that only for a
+  bind that was refused, and only once a connection to the address is
+  refused too, since `SO_REUSEADDR` also binds `127.0.0.1` and `::1`
+  beside a listener on `0.0.0.0` or `::`, which a plain bind refuses.
+  Rejected: `SO_REUSEADDR` on every bind (slk would take this Mac's
+  connections from another program that listens at the port on every
+  address, where today the launch stops with "is taken"), and a longer
+  wait for the port (the app stays down for the 30 s).
 - **One at a time.** `gui.lock` in the data dir is held while slk gui
   runs; a second one starts nothing, rewrites nothing, and says where the
   first runs. `gui-address` (host:port, no token) is written while it

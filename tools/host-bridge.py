@@ -145,6 +145,39 @@ def serve_herdr(server, unix_path):
         threading.Thread(target=relay, args=(conn, unix_path), daemon=True).start()
 
 
+def listened_at(family, address):
+    """Whether a connection to address is taken up: something listens
+    there, at that address or at every address."""
+    probe = socket.socket(family, socket.SOCK_STREAM)
+    probe.settimeout(1)
+    try:
+        probe.connect(address)
+        return True
+    except OSError as e:
+        return e.errno != errno.ECONNREFUSED
+    finally:
+        probe.close()
+
+
+def bind_page(sock, address):
+    """Binds sock at address as a plain bind does, and also where only
+    closed connections hold the port. The kernel keeps a connection this
+    side closed first for 30 s after the process that had it is gone
+    (TIME_WAIT, twice net.inet.tcp.msl), and refuses a plain bind of its
+    port all that time. slk closes a browser's connections as it stops, so
+    a restart with the app open in a browser leaves some, at a port nothing
+    listens at. SO_REUSEADDR binds past them. It also binds beside a
+    listener on every address (0.0.0.0, ::), which a plain bind refuses,
+    so it is set only once a connection to address is refused."""
+    try:
+        sock.bind(address)
+    except OSError as e:
+        if e.errno != errno.EADDRINUSE or listened_at(sock.family, address):
+            raise
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(address)
+
+
 def page_listeners(port=0):
     """Listening sockets on 127.0.0.1 and ::1 at one port free on both, so
     a browser that tries localhost's IPv6 address first meets this relay
@@ -154,7 +187,7 @@ def page_listeners(port=0):
     while True:
         v4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
-            v4.bind(("127.0.0.1", port))
+            bind_page(v4, ("127.0.0.1", port))
         except OSError:
             v4.close()
             raise
@@ -163,7 +196,7 @@ def page_listeners(port=0):
         try:
             v6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
             v6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-            v6.bind(("::1", v4.getsockname()[1]))
+            bind_page(v6, ("::1", v4.getsockname()[1]))
             v6.listen()
             return [v4, v6]
         except OSError as e:

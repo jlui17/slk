@@ -444,6 +444,54 @@ class PageRelay(unittest.TestCase):
                 s.close()
         self.assertGreaterEqual(time.monotonic() - started, 0.3)
 
+    def test_a_given_port_only_closed_connections_hold_is_taken_at_once(self):
+        # A restart with the app open in a browser: slk closed the tab's
+        # connections as it stopped, so the relay's side of each closed
+        # first, and the kernel keeps such a connection for 30 s after the
+        # relay is gone. Nothing listens at the port, and a plain bind is
+        # refused all that time.
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        before = bridge.page_listeners(port)
+        addresses = [server.getsockname()[:2] for server in before]
+        for server in before:
+            tab = socket.create_connection(server.getsockname()[:2], timeout=5)
+            conn, _ = server.accept()
+            conn.settimeout(5)
+            conn.shutdown(socket.SHUT_WR)
+            self.assertEqual(tab.recv(1), b"")
+            tab.close()
+            self.assertEqual(conn.recv(1), b"")
+            conn.close()
+            server.close()
+        plain = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.addCleanup(plain.close)
+        with self.assertRaises(OSError, msg="this kernel lets a plain bind through, so the case tests nothing"):
+            plain.bind(("127.0.0.1", port))
+        started = time.monotonic()
+        listeners = bridge.page_listeners_waiting(port, secs=3)
+        self.addCleanup(lambda: [s.close() for s in listeners])
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertEqual([s.getsockname()[:2] for s in listeners], addresses)
+
+    def test_a_given_port_another_program_listens_at_on_every_address_is_refused(self):
+        # What gets past the closed connections above (SO_REUSEADDR) also
+        # binds 127.0.0.1 and ::1 beside a listener on 0.0.0.0 or ::, and
+        # would then take that program's connections from this Mac.
+        for family, everywhere in ((socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")):
+            other = socket.socket(family, socket.SOCK_STREAM)
+            self.addCleanup(other.close)
+            if family == socket.AF_INET6:
+                other.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            other.bind((everywhere, 0))
+            other.listen()
+            with self.assertRaises(OSError, msg="beside a listener on " + everywhere):
+                extra = bridge.page_listeners(other.getsockname()[1])
+                for s in extra:
+                    s.close()
+
     def test_page_get_arrives_unchanged(self):
         conn, resp = self.request("GET", "/page")
         self.assertEqual((resp.status, resp.read()), (200, b"<p>the receipt total is wrong</p>"))
