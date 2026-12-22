@@ -93,7 +93,7 @@ func (s *titleService) SaveAutoTitle(k pinned.Key, title string, asked bool) (bo
 		p.TypedTitle = ""
 	}
 	s.pins[k] = p
-	s.version++
+	s.moved()
 	s.writes = append(s.writes, "auto title "+k.Thread)
 	return true, nil
 }
@@ -104,7 +104,7 @@ func (s *titleService) SaveTypedTitle(k pinned.Key, typed string) error {
 	p := s.pins[k]
 	p.TypedTitle = typed
 	s.pins[k] = p
-	s.version++
+	s.moved()
 	s.writes = append(s.writes, "typed title "+k.Thread)
 	return nil
 }

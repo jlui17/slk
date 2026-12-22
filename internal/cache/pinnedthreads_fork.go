@@ -3,6 +3,7 @@ package cache
 import (
 	"database/sql"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/gammons/slk/internal/pinned"
@@ -97,7 +98,8 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 
 // SavePinnedThread writes every column of p's row, inserting it when
 // the thread is not pinned, and moves the version when the row changed:
-// a save of the row as stored leaves it. A new row's
+// a save of the row as PinnedThreads answers it leaves it, an older
+// build's mark (pinned_at 0, read as its marked_at) too. A new row's
 // marked_at is its pinned_at, which an older binary reads as the time
 // of an :agent mark. thread_group is written only on an insert (an
 // unpin's Undo puts the thread back in its group): on an update a move
@@ -123,7 +125,8 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 				woke_at = excluded.woke_at,
 				verdict_key = excluded.verdict_key,
 				verdict_state = excluded.verdict_state
-			WHERE (pinned_at, settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
+			WHERE (CASE WHEN pinned_at = 0 THEN marked_at ELSE pinned_at END,
+				settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
 				verdict_key, verdict_state)
 			IS NOT (excluded.pinned_at, excluded.settled_at, excluded.auto_settled, excluded.unsettled_at,
 				excluded.snooze_until, excluded.until_woken, excluded.woke_at,
@@ -210,7 +213,8 @@ func (db *DB) PinnedThreadsVersion() (int64, error) {
 
 // writePinnedThreads runs write in one transaction and moves the version
 // in it when write reports a change, so a slk that reads the new version
-// also reads the change. The transaction writes first (the version row,
+// also reads the change. The handle keeps the version it moved to
+// (PinnedThreadsOwnVersion). The transaction writes first (the version row,
 // unchanged), so it takes the write lock before it reads: under another
 // slk's write it waits the busy timeout, where a transaction that read
 // first fails at once when it comes to write.
@@ -227,13 +231,35 @@ func (db *DB) writePinnedThreads(write func(*sql.Tx) (changed bool, err error)) 
 	if err != nil {
 		return err
 	}
-	if changed {
-		if _, err := tx.Exec(`UPDATE agent_thread_marks_version SET version = version + 1 WHERE id = 1`); err != nil {
-			return err
-		}
+	if !changed {
+		return tx.Commit()
 	}
-	return tx.Commit()
+	var moved int64
+	if _, err := tx.Exec(`UPDATE agent_thread_marks_version SET version = version + 1 WHERE id = 1`); err != nil {
+		return err
+	}
+	if err := tx.QueryRow(`SELECT version FROM agent_thread_marks_version WHERE id = 1`).Scan(&moved); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	db.pinnedOwn.Store(moved)
+	return nil
 }
+
+// PinnedThreadsOwnVersion is the version this handle's latest write
+// moved the pins to, read in that write's transaction; 0 before it made
+// one. A slk that asks after a write of its own learns which version is
+// its own write's, whatever another slk wrote around it: the version
+// read before and after a write cannot tell a write that changed
+// nothing, beside another slk's, from a write that changed something.
+func (db *DB) PinnedThreadsOwnVersion() int64 { return db.pinnedOwn.Load() }
+
+// pinnedOwnVersion is DB.pinnedOwn's type: the writer's queue stores it
+// and the update loop may read it, so it is only ever read and written
+// whole.
+type pinnedOwnVersion struct{ atomic.Int64 }
 
 // UpdateThreadLastReadUnlessChangedSince is UpdateThreadLastRead for a
 // cursor Slack reported in its answer to a request sent at since (Unix

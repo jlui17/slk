@@ -35,8 +35,13 @@ func (s *storeService) Pins(team string) ([]pinned.Pin, error) {
 	return s.pins, s.pinsErr
 }
 func (s *storeService) SavePin(p pinned.Pin) error { s.note("SavePin %s", p.Thread); return nil }
-func (s *storeService) Unpin(k pinned.Key) error   { s.note("Unpin %s", k.Thread); return nil }
-func (s *storeService) Version() (int64, error)    { s.note("Version"); return 7, nil }
+func (s *storeService) ChangePin(was, now pinned.Pin) error {
+	s.note("ChangePin %s", was.Thread)
+	return nil
+}
+func (s *storeService) Unpin(k pinned.Key) error { s.note("Unpin %s", k.Thread); return nil }
+func (s *storeService) OwnVersion() int64        { return 0 }
+func (s *storeService) Version() (int64, error)  { s.note("Version"); return 7, nil }
 func (s *storeService) CachedThread(k pinned.Key) (CachedThread, error) {
 	s.note("CachedThread %s", k.Thread)
 	return s.threads[k], s.failing[k]

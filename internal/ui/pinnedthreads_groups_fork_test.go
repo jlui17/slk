@@ -72,7 +72,7 @@ func (s *groupsService) SetThreadGroup(k pinned.Key, group int64) error {
 	}
 	p.ThreadGroup = group
 	s.pins[k] = p
-	s.version++
+	s.moved()
 	s.writes = append(s.writes, fmt.Sprintf("group %s %d", k.Thread, group))
 	return nil
 }
@@ -102,7 +102,7 @@ func (s *groupsService) EditThreadGroup(g pinned.ThreadGroup) error {
 			s.groups[i] = g
 		}
 	}
-	s.version++
+	s.moved()
 	s.writes = append(s.writes, fmt.Sprintf("edit %d %q %q", g.ID, g.Name, g.Icon))
 	return nil
 }
@@ -116,7 +116,7 @@ func (s *groupsService) Ungroup(team string, id int64) error {
 			s.pins[k] = p
 		}
 	}
-	s.version++
+	s.moved()
 	s.writes = append(s.writes, fmt.Sprintf("ungroup %d", id))
 	return nil
 }

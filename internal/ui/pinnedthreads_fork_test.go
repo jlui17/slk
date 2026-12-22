@@ -40,6 +40,7 @@ type fakePinnedService struct {
 	pins    map[pinned.Key]pinned.Pin
 	threads map[pinned.Key]CachedThread
 	version int64
+	own     int64 // the version its latest write moved to (moved)
 	writes  []string
 	reads   []pinned.Key
 	listed  int // calls of Pins
@@ -77,8 +78,60 @@ func (s *fakePinnedService) SavePin(p pinned.Pin) error {
 		}
 	}
 	s.pins[p.Key] = p
-	s.version++
+	s.moved()
 	s.writes = append(s.writes, "save "+p.Thread)
+	return nil
+}
+
+// fakePinColumns is the columns ChangePin may write, each as the store
+// keeps it.
+var fakePinColumns = []struct {
+	of  func(pinned.Pin) any
+	set func(to *pinned.Pin, from pinned.Pin)
+}{
+	{func(p pinned.Pin) any { return p.SettledAt.Unix() }, func(to *pinned.Pin, from pinned.Pin) { to.SettledAt = from.SettledAt }},
+	{func(p pinned.Pin) any { return p.AutoSettled }, func(to *pinned.Pin, from pinned.Pin) { to.AutoSettled = from.AutoSettled }},
+	{func(p pinned.Pin) any { return p.UnsettledAt.Unix() }, func(to *pinned.Pin, from pinned.Pin) { to.UnsettledAt = from.UnsettledAt }},
+	{func(p pinned.Pin) any { return p.SnoozeUntil.Unix() }, func(to *pinned.Pin, from pinned.Pin) { to.SnoozeUntil = from.SnoozeUntil }},
+	{func(p pinned.Pin) any { return p.UntilWoken }, func(to *pinned.Pin, from pinned.Pin) { to.UntilWoken = from.UntilWoken }},
+	{func(p pinned.Pin) any { return p.WokeAt.Unix() }, func(to *pinned.Pin, from pinned.Pin) { to.WokeAt = from.WokeAt }},
+	{func(p pinned.Pin) any { return p.VerdictKey }, func(to *pinned.Pin, from pinned.Pin) { to.VerdictKey = from.VerdictKey }},
+	{func(p pinned.Pin) any { return p.VerdictState }, func(to *pinned.Pin, from pinned.Pin) { to.VerdictState = from.VerdictState }},
+}
+
+// ChangePin writes as cache.ChangePinnedThread does: the columns in
+// which now differs from was, while the thread is pinned as was has it
+// and those columns hold what was holds.
+func (s *fakePinnedService) ChangePin(was, now pinned.Pin) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	stored, ok := s.pins[was.Key]
+	if !ok || stored.PinnedAt.Unix() != was.PinnedAt.Unix() {
+		return nil
+	}
+	changed := false
+	for _, c := range fakePinColumns {
+		if c.of(was) == c.of(now) {
+			continue
+		}
+		if c.of(stored) != c.of(was) {
+			return nil
+		}
+		c.set(&stored, now)
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	// The store keeps whole seconds, and reads them back in Local.
+	for _, t := range []*time.Time{&stored.SettledAt, &stored.UnsettledAt, &stored.SnoozeUntil, &stored.WokeAt} {
+		if !t.IsZero() {
+			*t = time.Unix(t.Unix(), 0)
+		}
+	}
+	s.pins[was.Key] = stored
+	s.moved()
+	s.writes = append(s.writes, "change "+was.Thread)
 	return nil
 }
 
@@ -86,9 +139,22 @@ func (s *fakePinnedService) Unpin(k pinned.Key) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.pins, k)
-	s.version++
+	s.moved()
 	s.writes = append(s.writes, "unpin "+k.Thread)
 	return nil
+}
+
+// moved moves the version for a write made through this service: this
+// slk's own. A test moves version itself for another slk's write.
+func (s *fakePinnedService) moved() {
+	s.version++
+	s.own = s.version
+}
+
+func (s *fakePinnedService) OwnVersion() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.own
 }
 
 func (s *fakePinnedService) Version() (int64, error) {

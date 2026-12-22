@@ -52,11 +52,17 @@ func (s pinnedThreadService) Pins(team string) ([]pinned.Pin, error) { return s.
 
 func (s pinnedThreadService) SavePin(p pinned.Pin) error { return s.db.SavePinnedThread(p) }
 
+func (s pinnedThreadService) ChangePin(was, now pinned.Pin) error {
+	return s.db.ChangePinnedThread(was, now)
+}
+
 func (s pinnedThreadService) Unpin(k pinned.Key) error {
 	return s.db.UnpinThread(k.Team, k.Channel, k.Thread)
 }
 
 func (s pinnedThreadService) Version() (int64, error) { return s.db.PinnedThreadsVersion() }
+
+func (s pinnedThreadService) OwnVersion() int64 { return s.db.PinnedThreadsOwnVersion() }
 
 // CachedThread is k's thread as the thread panel's cache-first paint
 // reads it (loadCachedThreadReplies), and its read cursor as the panel's

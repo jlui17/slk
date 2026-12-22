@@ -142,7 +142,7 @@ func (a *App) pinnedReturns(e *pinnedEntry, event pinned.Event, now time.Time) {
 	if unsettle {
 		pin.SettledAt, pin.AutoSettled, pin.UnsettledAt = time.Time{}, false, now
 	}
-	a.savePinned(e, pin)
+	a.changePinned(e, pin)
 }
 
 // notePinnedWorking keeps when e's agent started working.
@@ -342,7 +342,7 @@ func (a *App) notePinnedVerdict(m AgentWorkingVerdictMsg) {
 	e.verdictAt = now
 	pin := e.pin
 	pin.VerdictKey, pin.VerdictState = m.Key, pinned.AgentState(m.State)
-	a.savePinned(e, pin)
+	a.changePinned(e, pin)
 	if wasPending {
 		event := pinned.Reply
 		if m.State == AgentBlocked {
@@ -380,7 +380,7 @@ func (a *App) notePinnedOpen(parent messages.MessageItem, replies []messages.Mes
 	if !e.pin.WokeAt.IsZero() {
 		pin := e.pin
 		pin.WokeAt = time.Time{}
-		a.savePinned(e, pin)
+		a.changePinned(e, pin)
 	}
 	a.pinnedThreads.changed()
 	a.publishPinnedHerdr()

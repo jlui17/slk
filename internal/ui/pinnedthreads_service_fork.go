@@ -20,14 +20,22 @@ type PinnedThreadService interface {
 	// Pins is the pins of team's workspace, every column of each.
 	Pins(team string) ([]pinned.Pin, error)
 	// SavePin inserts or updates p's row, every column, and moves the
-	// version.
+	// version: the write of a move of his.
 	SavePin(p pinned.Pin) error
+	// ChangePin writes the columns in which now differs from was, and
+	// moves the version, while the thread is still pinned as was has it
+	// and those columns hold what was holds; else it writes nothing. It
+	// is the write of a change slk makes on its own (changePinned).
+	ChangePin(was, now pinned.Pin) error
 	// Unpin deletes k's row, which also removes an :agent mark, and moves
 	// the version.
 	Unpin(k pinned.Key) error
 	// Version is the pins' version, which moves with every SavePin and
 	// Unpin of any slk sharing the cache.
 	Version() (int64, error)
+	// OwnVersion is the version this slk's latest write moved the pins
+	// to, as the write's transaction read it; 0 before it made one.
+	OwnVersion() int64
 	// CachedThread is k's root, its cached replies and its last_read,
 	// from the cache only.
 	CachedThread(k pinned.Key) (CachedThread, error)

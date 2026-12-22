@@ -19,10 +19,15 @@ func (s *pinsWrites) SavePin(p pinned.Pin) error {
 	s.writes = append(s.writes, fmt.Sprintf("save %+v", p.Key))
 	return nil
 }
+func (s *pinsWrites) ChangePin(was, now pinned.Pin) error {
+	s.writes = append(s.writes, fmt.Sprintf("change %+v", was.Key))
+	return nil
+}
 func (s *pinsWrites) Unpin(k pinned.Key) error {
 	s.writes = append(s.writes, fmt.Sprintf("unpin %+v", k))
 	return nil
 }
+func (s *pinsWrites) OwnVersion() int64                             { return 0 }
 func (s *pinsWrites) Version() (int64, error)                       { return 0, nil }
 func (s *pinsWrites) CachedThread(pinned.Key) (CachedThread, error) { return CachedThread{}, nil }
 func (s *pinsWrites) Member(string, string) bool                    { return false }

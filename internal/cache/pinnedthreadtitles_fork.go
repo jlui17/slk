@@ -122,18 +122,20 @@ func (db *DB) NotePinnedThreadTitleFailed(k pinned.Key) error {
 }
 
 // SavePinnedThreadAutoTitle stores the model's title for k and moves the
-// version. asked says the reader asked for it by name (Auto rename): it
-// replaces any title, his typed one too, which it clears. Otherwise it
-// lands only on a thread with no model title, and under a typed one,
-// which still shows. changed says it landed.
+// version when the row's titles changed. asked says the reader asked for
+// it by name (Auto rename): it replaces any title, his typed one too,
+// which it clears. Otherwise it lands only on a thread with no model
+// title, and under a typed one, which still shows. changed says the row
+// took it.
 func (db *DB) SavePinnedThreadAutoTitle(k pinned.Key, title string, asked bool) (changed bool, err error) {
 	k = storedKey(k) // threadworkspace_fork.go
 	err = db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
-		stmt := `UPDATE agent_thread_marks SET auto_title = ?, typed_title = ''
-			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`
+		stmt := `UPDATE agent_thread_marks SET auto_title = ?1, typed_title = ''
+			WHERE workspace_id = ?2 AND channel_id = ?3 AND thread_ts = ?4
+			  AND (auto_title, typed_title) IS NOT (?1, '')`
 		if !asked {
-			stmt = `UPDATE agent_thread_marks SET auto_title = ?
-				WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ? AND auto_title = ''`
+			stmt = `UPDATE agent_thread_marks SET auto_title = ?1
+				WHERE workspace_id = ?2 AND channel_id = ?3 AND thread_ts = ?4 AND auto_title = '' AND ?1 <> ''`
 		}
 		res, err := tx.Exec(stmt, title, k.Team, k.Channel, k.Thread)
 		if err != nil {
@@ -152,20 +154,26 @@ func (db *DB) SavePinnedThreadAutoTitle(k pinned.Key, title string, asked bool) 
 // SavePinnedThreadTypedTitle stores the title the reader typed for k, ""
 // to take it away (the model's shows again, and with none any slk may
 // ask for one at once: the claim and the failures go), and moves the
-// version.
+// version when the title changed. The claim and the failures are no
+// reader's to see, so letting them go moves nothing.
 func (db *DB) SavePinnedThreadTypedTitle(k pinned.Key, typed string) error {
 	k = storedKey(k) // threadworkspace_fork.go
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
-			UPDATE agent_thread_marks SET typed_title = ?,
-				title_asked_at = CASE WHEN ? = '' THEN 0 ELSE title_asked_at END,
-				title_failures = CASE WHEN ? = '' THEN 0 ELSE title_failures END
-			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
-			typed, typed, typed, k.Team, k.Channel, k.Thread)
+			UPDATE agent_thread_marks SET typed_title = ?1
+			WHERE workspace_id = ?2 AND channel_id = ?3 AND thread_ts = ?4 AND typed_title <> ?1`,
+			typed, k.Team, k.Channel, k.Thread)
 		if err != nil {
 			return false, err
 		}
 		n, err := res.RowsAffected()
+		if err != nil || typed != "" {
+			return n > 0, err
+		}
+		_, err = tx.Exec(`
+			UPDATE agent_thread_marks SET title_asked_at = 0, title_failures = 0
+			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
+			k.Team, k.Channel, k.Thread)
 		return n > 0, err
 	})
 	if err != nil {

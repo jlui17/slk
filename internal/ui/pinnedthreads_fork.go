@@ -67,6 +67,18 @@ type pinnedThreads struct {
 	editedAt  map[pinned.Key]uint64 // the edit that last changed each key
 	reloading bool                  // a reload of the pins is in flight
 	reloadDue bool                  // the version moved again during it
+	// missed is the newest version the poll reported while no pins were
+	// loaded. The poll reports a version once, so the load that lands
+	// reads the pins again when it read them before that version.
+	missed int64
+	// owed is the Cmds of the writes changePinned queued in the update
+	// that is running (pinnedOwed).
+	owed []tea.Cmd
+	// changeRetryAt is the soonest the timer fires after the write of a
+	// change slk made on its own failed, and changeRetry the wait that
+	// set it (pinnedChangeFailed).
+	changeRetryAt time.Time
+	changeRetry   time.Duration
 
 	// failedAsk is a verdict request that just failed and that nobody
 	// has asked again: until one does, a track's claim on it is no
@@ -449,6 +461,9 @@ func (a *App) armPinnedTimer() tea.Cmd {
 	if due := a.pinnedDue(list, now); !due.IsZero() && due.Before(at) {
 		at = due
 	}
+	if at.Before(p.changeRetryAt) {
+		at = p.changeRetryAt // pinnedChangeFailed, pinnedthreads_moves_fork.go
+	}
 	if !p.tickAt.IsZero() && !at.Before(p.tickAt) {
 		return nil
 	}
@@ -479,7 +494,7 @@ func (a *App) pinnedTick(m pinnedTickMsg) tea.Cmd {
 		} else {
 			continue
 		}
-		a.savePinned(e, pin)
+		a.changePinned(e, pin)
 	}
 	a.endPinnedHold(now, false)
 	a.publishPinnedHerdr()
@@ -537,6 +552,8 @@ func reducePinnedMsg(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	case pinnedWriteFailedMsg:
 		return tea.Batch(toastWithClear(a, "slk could not save that change to a pinned thread: "+m.err.Error(), 4*time.Second),
 			a.pinnedVersionMoved(-1)), true
+	case pinnedChangeFailedMsg:
+		return a.pinnedChangeFailed(), true // pinnedthreads_moves_fork.go
 	}
 	return nil, false
 }
@@ -560,6 +577,8 @@ func (a *App) pinnedLoaded(m PinnedThreadsLoadedMsg) tea.Cmd {
 		return wait
 	}
 	p.team, p.version, p.groups = m.Team, m.Version, m.Groups
+	missed := p.missed
+	p.missed = 0
 	p.loadErr, p.loadRetry = nil, 0
 	p.entries = make(map[pinned.Key]*pinnedEntry, len(m.Pins))
 	for _, pin := range m.Pins {
@@ -582,7 +601,11 @@ func (a *App) pinnedLoaded(m PinnedThreadsLoadedMsg) tea.Cmd {
 	a.endPinnedHold(now, false)
 	p.changed()
 	a.publishPinnedHerdr()
-	return tea.Batch(a.armPinnedTimer(), a.readPinnedThreads(), a.readSessionRecords()) // readSessionRecords: threadpage_sessionrecord_fork.go
+	var reread tea.Cmd
+	if missed > m.Version {
+		reread = a.pinnedVersionMoved(missed)
+	}
+	return tea.Batch(a.armPinnedTimer(), a.readPinnedThreads(), a.readSessionRecords(), reread) // readSessionRecords: threadpage_sessionrecord_fork.go
 }
 
 // pinnedRead lands one read of a pinned thread from Slack: the thread is

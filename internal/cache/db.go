@@ -16,6 +16,7 @@ type DB struct {
 	// sqlite driver was built without FTS5); search degrades to LIKE
 	// queries instead of failing startup.
 	ftsDisabled bool
+	pinnedOwn   pinnedOwnVersion // fork: PinnedThreadsOwnVersion (pinnedthreads_fork.go)
 }
 
 // dsnPragmas are appended to every DSN passed to New(). They are

@@ -142,8 +142,8 @@ func (a *App) keepSession(k pinned.Key) tea.Cmd {
 }
 
 // sessionWrite queues a write to the record store on the pins' writer,
-// in order with the pins' own writes; a write that alone moved the pins'
-// version is this slk's echo, which reads nothing. A failure is logged:
+// in order with the pins' own writes; the version it moved the pins to
+// is this slk's own, whose echo reads nothing. A failure is logged:
 // the session runs on, and the next write puts the record right.
 func (a *App) sessionWrite(write func(SessionRecordStore) error) tea.Cmd {
 	store, svc, w := a.follows.recordStore, a.pinnedThreads.svc, a.pinnedThreads.writes()
@@ -151,19 +151,12 @@ func (a *App) sessionWrite(write func(SessionRecordStore) error) tea.Cmd {
 		return nil
 	}
 	return w.enqueue(func() tea.Msg {
-		var before int64
-		berr := errors.New("no pins")
-		if svc != nil {
-			before, berr = svc.Version()
-		}
 		if err := write(store); err != nil {
 			debuglog.General("claude sessions: write: %v", err)
 			return nil
 		}
-		if berr == nil {
-			if after, err := svc.Version(); err == nil {
-				w.wrote(before, after)
-			}
+		if svc != nil {
+			w.wrote(svc.OwnVersion())
 		}
 		return nil
 	})

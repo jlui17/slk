@@ -28,15 +28,16 @@ type pinnedWriter struct {
 	mu      sync.Mutex
 	queue   []func()
 	running bool
-	// own is each store version this slk's writes alone moved to, so
-	// their echo (PinnedVersionMsg) reads nothing (pinnedVersionMoved).
+	// own is each store version a write of this slk moved to, so their
+	// echo (PinnedVersionMsg) reads nothing (pinnedVersionMoved).
 	own map[int64]bool
 }
 
-// wrote records that a write of this slk alone moved the store's
-// version from before to after.
-func (w *pinnedWriter) wrote(before, after int64) {
-	if after != before+1 {
+// wrote records that a write of this slk moved the store's version to
+// v, which the write's transaction says (OwnVersion); 0: it has made
+// none.
+func (w *pinnedWriter) wrote(v int64) {
+	if v == 0 {
 		return
 	}
 	w.mu.Lock()
@@ -44,7 +45,7 @@ func (w *pinnedWriter) wrote(before, after int64) {
 	if w.own == nil {
 		w.own = map[int64]bool{}
 	}
-	w.own[after] = true
+	w.own[v] = true
 }
 
 // echoes says every version after from, up to to, is one this slk's own
@@ -108,28 +109,22 @@ func (w *pinnedWriter) drain() {
 type pinnedWriteFailedMsg struct{ err error }
 
 // pinnedWrite queues a write to the store and answers the Cmd that
-// reports its failure. The version around it tells this slk's own
-// writes from another slk's: a write that alone moved it by one is
-// this slk's echo.
+// reports its failure. The version the write moved the store to is this
+// slk's own: its echo reads nothing.
 func (a *App) pinnedWrite(write func(PinnedThreadService) error) tea.Cmd {
 	svc, w := a.pinnedThreads.svc, a.pinnedThreads.writes()
 	return w.enqueue(func() tea.Msg {
-		before, berr := svc.Version()
 		if err := write(svc); err != nil {
 			debuglog.General("pinned threads: write: %v", err)
 			return pinnedWriteFailedMsg{err}
 		}
-		if after, aerr := svc.Version(); berr == nil && aerr == nil {
-			w.wrote(before, after)
-		}
+		w.wrote(svc.OwnVersion())
 		return nil
 	})
 }
 
-// savePinned makes pin e's pin and queues its write. A change slk makes
-// on its own (a wake, an auto-settle, a verdict) has no Cmd to answer
-// with: a failure is logged, and the next version read puts right what
-// slk shows.
+// savePinned makes pin e's pin and queues its write, the whole pin: a
+// move of his, which stands as the slk he made it in showed it.
 func (a *App) savePinned(e *pinnedEntry, pin pinned.Pin) tea.Cmd {
 	p := &a.pinnedThreads
 	pin = pinnedWholeSeconds(pin)
@@ -139,6 +134,70 @@ func (a *App) savePinned(e *pinnedEntry, pin pinned.Pin) tea.Cmd {
 	cmd := a.pinnedWrite(func(s PinnedThreadService) error { return s.SavePin(pin) })
 	p.changed()
 	return cmd
+}
+
+// changePinned makes pin e's pin and queues the write of the columns it
+// changed: a change slk makes on its own (a wake, an auto-settle, a
+// verdict). Slk makes it on the pin as it last read it, which another
+// slk sharing the cache may have changed or unpinned in the two seconds
+// since, so the store takes it only while the thread is still pinned
+// and those columns hold what this slk read (ChangePin). When it does
+// not, the other slk's write moved the version, and the read of it
+// puts right what this slk shows. Its callers have no Cmd to answer
+// with, so the write's goes out with the update's (pinnedOwed).
+func (a *App) changePinned(e *pinnedEntry, pin pinned.Pin) {
+	p := &a.pinnedThreads
+	was := e.pin
+	pin = withTitlesOf(pinnedWholeSeconds(pin), was) // pinnedthreads_titles_fork.go
+	e.pin = pin
+	a.notePinnedEdit(pin.Key)
+	write := a.pinnedWrite(func(s PinnedThreadService) error { return s.ChangePin(was, pin) })
+	p.owed = append(p.owed, func() tea.Msg {
+		if _, failed := write().(pinnedWriteFailedMsg); failed {
+			return pinnedChangeFailedMsg{}
+		}
+		return nil
+	})
+	p.changed()
+}
+
+// pinnedChangeFailedMsg says the write of a change slk made on its own
+// failed. Slk holds a pin the store does not, and the store would
+// refuse every later change made on it (ChangePin), so slk reads the
+// pins again. He made no move, so no toast tells him; pinnedWrite logs
+// it.
+type pinnedChangeFailedMsg struct{}
+
+// pinnedChangeFailed reads the pins again, and holds the timer back:
+// the store still holds what the timer changed (a snooze that ran out,
+// a thread due to settle), so armed for that time, which is past, it
+// would write again at once, and a store that refuses every write (a
+// full disk, a read-only file) would have slk spin. The timer waits as
+// a failed load does: pinnedLoadRetryFirst, doubled by each failure
+// that follows within pinnedLoadRetryMost of the last wait's end.
+func (a *App) pinnedChangeFailed() tea.Cmd {
+	p := &a.pinnedThreads
+	now := a.now()
+	if now.After(p.changeRetryAt.Add(pinnedLoadRetryMost)) {
+		p.changeRetry = 0
+	}
+	p.changeRetry = min(max(2*p.changeRetry, pinnedLoadRetryFirst), pinnedLoadRetryMost) // pinnedthreads_loadretry_fork.go
+	p.changeRetryAt = now.Add(p.changeRetry)
+	p.tickAt = time.Time{} // a timer armed sooner is armed again, for no sooner than the wait
+	return tea.Batch(a.pinnedVersionMoved(-1), a.armPinnedTimer())
+}
+
+// pinnedOwed is cmd, the Cmd of the update that just ran, with the
+// Cmds of the writes changePinned queued during it. App.Update calls
+// it.
+func (a *App) pinnedOwed(cmd tea.Cmd) tea.Cmd {
+	p := &a.pinnedThreads
+	if len(p.owed) == 0 {
+		return cmd
+	}
+	owed := append([]tea.Cmd{cmd}, p.owed...)
+	p.owed = nil
+	return tea.Batch(owed...)
 }
 
 // pinnedWholeSeconds is pin with its times in whole seconds, as the
@@ -417,7 +476,11 @@ type pinnedSeededMsg struct {
 // runs at a time; a version that moves during it reads once more after.
 func (a *App) pinnedVersionMoved(v int64) tea.Cmd {
 	p := &a.pinnedThreads
-	if !a.pinnedActive() || v >= 0 && v == p.version {
+	if !a.pinnedActive() {
+		p.missed = max(p.missed, v) // pinnedLoaded reads it
+		return nil
+	}
+	if v >= 0 && v == p.version {
 		return nil
 	}
 	if v >= 0 && p.writes().echoes(p.version, v) {
@@ -465,7 +528,8 @@ type pinnedReloadedMsg struct {
 
 // pinnedReloaded takes the store's pins: a thread another slk pinned
 // joins, one it unpinned leaves, and one it changed takes the change;
-// a thread this slk changed after the read was queued keeps its own.
+// a thread this slk changed after the read was queued keeps its own,
+// and the pins are read once more.
 func (a *App) pinnedReloaded(m pinnedReloadedMsg) tea.Cmd {
 	p := &a.pinnedThreads
 	threads := make([]CachedThread, 0, len(m.threads))
@@ -523,7 +587,10 @@ func (a *App) pinnedReloaded(m pinnedReloadedMsg) tea.Cmd {
 		}
 		a.publishPinnedHerdr()
 	}
-	if p.reloadDue {
+	// A read that a change of this slk overtook is made again: it left
+	// the changed thread alone, and holds the rest (the groups) as they
+	// were before the change, whose own echo reads nothing.
+	if p.reloadDue || p.edits > m.stamp {
 		p.reloadDue = false
 		cmds = append(cmds, a.pinnedVersionMoved(-1))
 	}
