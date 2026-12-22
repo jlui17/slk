@@ -1104,7 +1104,9 @@ address and its Claude Code sessions.
   reads it from the host's config.toml for the user role and takes a
   free port for the agent role; the bridge binds `127.0.0.1` and `::1`
   at that port only, or stops the launch before slk starts when it is
-  taken; slk listens on every interface of the container at the same
+  still taken after 10 s (at a restart the launch before lets go of the
+  port only as it ends, and a launch that stopped at once came back 30 s
+  later, when launchd next started it); slk listens on every interface of the container at the same
   port, as a pane's page does. Outside docker slk listens on
   `127.0.0.1:<port>` and `[::1]:<port>` and does not start when either
   is taken (a machine with no IPv6 loopback takes `127.0.0.1` alone:

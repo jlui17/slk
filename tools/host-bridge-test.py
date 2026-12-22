@@ -424,6 +424,26 @@ class PageRelay(unittest.TestCase):
             for s in extra:
                 s.close()
 
+    def test_a_given_port_let_go_of_within_the_wait_is_taken(self):
+        # A restart: the launch before this one still holds the fixed
+        # port as this one starts, and lets go of it a moment later.
+        held = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        held.bind(("127.0.0.1", 0))
+        held.listen()
+        port = held.getsockname()[1]
+        threading.Timer(0.3, held.close).start()
+        listeners = bridge.page_listeners_waiting(port, secs=5)
+        self.addCleanup(lambda: [s.close() for s in listeners])
+        self.assertEqual({s.getsockname()[1] for s in listeners}, {port})
+
+    def test_a_given_port_still_taken_after_the_wait_is_refused(self):
+        started = time.monotonic()
+        with self.assertRaises(OSError):
+            extra = bridge.page_listeners_waiting(self.port, secs=0.3)
+            for s in extra:
+                s.close()
+        self.assertGreaterEqual(time.monotonic() - started, 0.3)
+
     def test_page_get_arrives_unchanged(self):
         conn, resp = self.request("GET", "/page")
         self.assertEqual((resp.status, resp.read()), (200, b"<p>the receipt total is wrong</p>"))

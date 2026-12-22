@@ -176,6 +176,25 @@ def page_listeners(port=0):
                 raise
 
 
+# How long a launch waits for slk gui's fixed port. At a restart the launch
+# before this one lets go of the port only as it ends, which can be a moment
+# after this one starts.
+PAGE_PORT_WAIT_SECS = 10
+
+
+def page_listeners_waiting(port, secs=PAGE_PORT_WAIT_SECS):
+    """page_listeners at a fixed port, tried again while it is taken:
+    OSError when it is still taken after secs."""
+    deadline = time.monotonic() + secs
+    while True:
+        try:
+            return page_listeners(port)
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.1)
+
+
 # How long a page relay waits to reach slk's page server.
 PAGE_CONNECT_SECS = 5
 
@@ -1112,7 +1131,7 @@ def main():
         elif arg.startswith("page="):
             host, _, fixed = arg[len("page="):].partition(":")
             try:
-                listeners = page_listeners(int(fixed or 0))
+                listeners = page_listeners_waiting(int(fixed)) if fixed else page_listeners()
             except OSError:
                 sys.exit("slk gui: localhost:%s is taken: slk gui runs already, or another program holds the port "
                          "([gui] port in config.toml names another)" % fixed)
