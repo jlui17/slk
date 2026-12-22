@@ -13,6 +13,13 @@
 // It shows while the part is drawn for the thread the page shows, a
 // session follows that thread, and he has not hidden it (s, its chip,
 // the panel's hide button); it shows again for a session that starts.
+// A pinned thread with no session shows it only when he asks (s, or the
+// header's Follow): before its first session it says none runs yet,
+// asks slk for the thread's kept options (read-session-options) and
+// then shows them in the row with Start, so he chooses them before
+// anything starts. s again, or a click on Start, starts it with what the
+// row shows (never Enter, which a menu takes); hiding it starts nothing
+// and keeps his choice.
 //
 // The keyboard is in the panel or not, a state of the page's own as in
 // the pinned sidebar (pinned.js): l from the thread moves it here
@@ -27,6 +34,16 @@
 // or as an ask opens or closes (the Send button's word changes) does
 // nothing. An answer names the ask it was drawn for, which slk and the
 // claude host check again. Only his own key or click starts a session.
+//
+// Under the box, the options row (sessionoptions.go) shows the model,
+// the effort, the permission mode and where the session runs (or, with
+// none running, what the next one starts with); m, e, p and w in the
+// panel, or a click on one, open its menu, a layer: j and k move, Enter
+// or a click chooses, Esc closes. Where is set when a session starts:
+// while one runs its button opens nothing and says so. A choice acts only inside his own act, on
+// an item that has been still for the still time, and only with a name
+// the page offers (offered); the row changes once slk shows the host's
+// word for it.
 //
 // Its names stay inside it: every script shares one global scope.
 (() => {
@@ -55,15 +72,40 @@
   field.id = 'session-box';
   field.rows = 1;
   field.setAttribute('aria-label', 'Tell Claude Code');
-  const sendBtn = make('button', 'sp-send');
-  sendBtn.type = 'button';
-  // Its word is the move Enter makes now: Send, or Deny with an ask open.
-  const sendWord = document.createTextNode('Send ');
-  sendBtn.append(sendWord, slk.keyCap('↵'));
+  // The box's button, where T3 Code's composer has its own: Interrupt
+  // while the session works and the box is empty (x's move, its square
+  // shape); else the move Enter makes, Send, Queue while it works (Claude
+  // Code takes the prompt when its turn ends; it does not steer it), Deny
+  // with an ask open. When slk changes its meaning (a turn starts or
+  // ends, an ask opens or closes) it is a new button, so a press aimed
+  // at the old one, within the still time, does nothing; typing changes
+  // it in place, at one width, so Enter right after typing still sends.
+  // While it works with text typed, a small Interrupt sits beside it.
+  const primaries = {
+    send: { action: 'send-to-session', word: 'Send', key: '↵' },
+    queue: { action: 'send-to-session', word: 'Queue', key: '↵', title: 'Claude Code takes it when its turn ends' },
+    deny: { action: 'answer-session', word: 'Deny', key: '↵' },
+    interrupt: { action: 'interrupt-session', word: 'Interrupt', key: 'x', title: 'Interrupt its turn' },
+  };
+  const squareShape = '<svg class="i sq" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>';
+  let sendBtn = make('button', 'sp-send');
+  let primaryMode = '';
+  let primarySlk = ''; // what of slk's the button's meaning came from
+  let primarySlkAt = -Infinity; // when slk last changed it
+  const pressStillMs = 400; // the press's still time (page.js, clickStill)
+  const intBtn = make('button', 'sp-int');
+  intBtn.type = 'button';
+  intBtn.dataset.action = 'interrupt-session';
+  intBtn.title = 'Interrupt its turn (x)';
+  intBtn.setAttribute('aria-label', 'Interrupt its turn');
+  intBtn.innerHTML = squareShape;
+  intBtn.append('Interrupt');
+  intBtn.hidden = true;
   const fieldRow = make('div', 'sp-boxrow');
-  fieldRow.append(field, sendBtn);
+  fieldRow.append(field, intBtn, sendBtn);
+  const optsSlot = make('div', 'sp-opts');
   const footSlot = make('p', 'sp-foot');
-  dock.append(cardSlot, fieldRow, footSlot);
+  dock.append(cardSlot, fieldRow, optsSlot, footSlot);
   panel.append(headSlot, talk, dock);
   document.getElementById('col-main').append(panel);
 
@@ -77,7 +119,11 @@
   const key = () => root?.dataset.thread || '';
   const hasSession = () => drawn() && !!root.dataset.state;
   const running = () => hasSession() && root.dataset.running === 'true';
-  const shows = () => t3() && frameEl.dataset.view === 'thread' && hasSession() && !hidden.has(key());
+  // prestart says the part is the panel of the thread before its first
+  // session; wanted holds the threads ("C/ts") whose panel he showed so.
+  const prestart = () => drawn() && root.dataset.prestart === 'true';
+  const wanted = new Set();
+  const shows = () => t3() && frameEl.dataset.view === 'thread' && (hasSession() || (prestart() && wanted.has(key()))) && !hidden.has(key());
   // reachable says the keyboard can go into the panel: it is on screen.
   const reachable = () => shows() && visible(panel);
 
@@ -96,18 +142,26 @@
       const st = root.dataset.state || '';
       const was = stateOf.get(key()) || '';
       if (st && st !== 'stopped' && (!was || was === 'stopped')) hidden.delete(key());
+      if (st) wanted.delete(key());
       stateOf.set(key(), st);
     }
     const on = shows();
     frameEl.classList.toggle('session-open', on);
     if (!on) {
-      if (inPanel) leave();
+      // slk took the panel away with his keys in it: they hold, so a
+      // key meant for the panel does nothing elsewhere (e would settle
+      // the thread, w snooze it). His own act that hides it holds none.
+      if (inPanel) {
+        leave();
+        if (!slk.inAct()) slk.holdMoved();
+      }
+      closeMenu();
       shownFor = '';
       return;
     }
     const k = key();
     const fresh = shownFor !== k;
-    const slots = [[headSlot, 'head'], [talk, 'talk'], [cardSlot, 'card'], [footSlot, 'foot']];
+    const slots = [[headSlot, 'head'], [talk, 'talk'], [cardSlot, 'card'], [optsSlot, 'opts'], [footSlot, 'foot']];
     for (const [h, name] of slots) {
       const src = root.querySelector(`[data-slot="${name}"]`);
       const next = src ? [...src.cloneNode(true).children] : [];
@@ -118,10 +172,11 @@
     // A stopped session's box takes nothing: s starts a new one.
     field.placeholder = root.dataset.placeholder || '';
     field.disabled = !running();
-    sendBtn.disabled = !running();
-    sendWord.data = root.dataset.ask ? 'Deny ' : 'Send ';
     if (fresh) field.value = '';
+    drawPrimary(true);
+    if (fresh && shownFor) closeMenu();
     shownFor = k;
+    drawMenu();
   }
   // The transcript's folds (sessiongroups.go: a run of tool calls, a
   // command's output, an edit's lines) are drawn shut; opened holds the
@@ -208,12 +263,17 @@
   function toggle(k) {
     if (k !== key()) return;
     if (shows()) {
-      hidden.add(k);
+      if (hasSession()) hidden.add(k);
+      else wanted.delete(k);
       leave();
       draw();
       slk.focusColumn(thread);
     } else {
       hidden.delete(k);
+      if (prestart()) {
+        wanted.add(k);
+        send('read-session-options');
+      }
       draw();
       enter();
     }
@@ -282,12 +342,23 @@
   // s pressed as it stops meant hide, and the new button refuses it.
   function start(t = stillAt()) {
     const b = startBtn();
-    if (!slk.inAct() || running() || !b) return;
-    if (!slk.keyStill(b, t)) {
-      slk.toast(`The session just stopped. Look, then ${again(keys.session)}.`, 'refused');
+    if (!slk.inAct() || running()) return;
+    if (!b) {
+      if (prestart()) slk.toast(`slk is still reading this thread's options. Look, then ${again(keys.session)}.`, 'refused');
       return;
     }
-    send('start-session');
+    if (!slk.keyStill(b, t)) {
+      slk.toast(hasSession() ? `The session just stopped. Look, then ${again(keys.session)}.` : `The panel just opened. Look, then ${again(keys.session)}.`, 'refused');
+      return;
+    }
+    // The row says what starts: it, too, must have held still, and the
+    // start names what it shows, which slk starts with only if it is
+    // still the thread's.
+    if ([...optsSlot.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
+      slk.toast(`The options just changed. Look at them, then ${again(keys.session)}.`, 'refused');
+      return;
+    }
+    send('start-session', { shown: root.dataset.choice || '' });
   }
 
   // submit sends the box's text: a prompt, or with an ask open, its
@@ -298,7 +369,11 @@
     const text = field.value.trim();
     if (!text || !running()) return;
     const ask = root.dataset.ask;
-    if (!slk.keyStill(sendBtn, t)) {
+    // Enter in the box is his own key: only slk changing the button's
+    // meaning just then (an ask, a turn) refuses it. A click must land on
+    // a button that held still.
+    const byKey = window.event?.type?.startsWith('key');
+    if (byKey ? t - primarySlkAt < pressStillMs : !slk.keyStill(sendBtn, t)) {
       slk.toast(ask ? `A question just came. Read it, then ${again('Enter')}.` : `The panel just changed. Look, then ${again('Enter')}.`, 'refused');
       return;
     }
@@ -328,6 +403,7 @@
     }
   });
   field.addEventListener('input', () => {
+    drawPrimary(false);
     field.style.height = 'auto';
     field.style.height = `${Math.min(field.scrollHeight, 160)}px`;
   });
@@ -335,7 +411,71 @@
     inPanel = true;
     frameEl.classList.add('session-keys');
   });
-  sendBtn.addEventListener('click', (e) => submit(e.timeStamp));
+  // working says a turn runs now.
+  const working = () => running() && root?.dataset.state === 'session-working';
+  function modeNow() {
+    if (!running()) return 'send';
+    if (root.dataset.ask) return 'deny';
+    if (working()) return field.value.trim() ? 'queue' : 'interrupt';
+    return 'send';
+  }
+  // drawPrimary draws the box's button for the mode now: a new button
+  // when slk's state changed its meaning (bySlk), the same one when his
+  // typing did.
+  function drawPrimary(bySlk) {
+    const mode = modeNow();
+    const slkNow = `${running()} ${root?.dataset.ask || ''} ${working()}`;
+    if (bySlk && slkNow !== primarySlk && primarySlk !== '') {
+      primarySlkAt = performance.now();
+      // A new meaning, or Deny for another question (the question is
+      // part of what it answers, as the card's own buttons carry it): a
+      // new button, so a press aimed at the old one does nothing.
+      if (mode !== primaryMode || mode === 'deny') {
+        const fresh = make('button', 'sp-send');
+        sendBtn.replaceWith(fresh);
+        sendBtn = fresh;
+        primaryMode = '';
+      }
+    }
+    primarySlk = slkNow;
+    sendBtn.disabled = !running();
+    intBtn.hidden = mode !== 'queue';
+    // Its words change only with its mode: a change of what a control
+    // says counts as a change for the press's still time.
+    if (mode === primaryMode) return;
+    primaryMode = mode;
+    const p = primaries[mode];
+    sendBtn.type = 'button';
+    sendBtn.dataset.action = p.action;
+    sendBtn.dataset.mode = mode;
+    if (mode === 'deny') sendBtn.dataset.request = root.dataset.ask;
+    else delete sendBtn.dataset.request;
+    sendBtn.title = p.title ? `${p.title} (${p.key})` : '';
+    sendBtn.setAttribute('aria-label', p.title || p.word);
+    sendBtn.replaceChildren();
+    if (mode === 'interrupt') sendBtn.insertAdjacentHTML('beforeend', squareShape);
+    sendBtn.append(`${p.word} `, slk.keyCap(p.key));
+  }
+  // interruptPress is a press on Interrupt (the box's button, or the small
+  // one beside it): only one that has held still, only while it works.
+  function interruptPress(b, t) {
+    if (!working()) return;
+    if (!slk.keyStill(b, t)) {
+      slk.toast('The button just changed. Look, then click again.', 'refused');
+      return;
+    }
+    send('interrupt-session');
+  }
+  fieldRow.addEventListener('click', (e) => {
+    const b = e.target.closest('.sp-send, .sp-int');
+    if (!b || b.disabled) return;
+    // The box's own move: the panel's handler would take its Deny for
+    // the card's.
+    e.stopPropagation();
+    if (!inPanel) enter();
+    if (b.dataset.action === 'interrupt-session') interruptPress(b, e.timeStamp);
+    else submit(e.timeStamp);
+  });
 
   // A click on a control of the panel makes its move, only on the thread
   // the part was drawn for; a press elsewhere in it moves the keyboard in.
@@ -347,6 +487,11 @@
     else if (a === 'stop-session') stop(e.timeStamp);
     else if (a === 'start-session') start(e.timeStamp);
     else if (a === 'panel') return toggle(key());
+    const opt = e.target.closest('.sp-opt');
+    if (opt) {
+      if (!inPanel) enter();
+      return menuFor === opt.dataset.option ? closeMenu() : openMenu(opt.dataset.option);
+    }
     if (!inPanel && e.target !== field) enter();
     slk.keyline();
   });
@@ -356,7 +501,7 @@
   // A click outside the panel, or the cursor going into another field,
   // takes the keyboard out.
   document.addEventListener('click', (e) => {
-    if (inPanel && !panel.contains(e.target) && !e.target.closest('#keyline, .toast')) leave();
+    if (inPanel && !panel.contains(e.target) && !menu.contains(e.target) && !e.target.closest('#keyline, .toast')) leave();
   });
   document.addEventListener('focusin', (e) => {
     if (inPanel && inField() && e.target !== field) leave();
@@ -372,8 +517,23 @@
   const step = 64; // px a j or k scrolls the transcript
   document.addEventListener('keydown', (e) => {
     if (!inPanel || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || inField() || slk.top()) return;
+    // The panel went with his keys in it (slk drew no session for the
+    // thread): the key was meant for it, so it does nothing elsewhere (e
+    // would settle, w snooze), and the keys hold as for any change slk
+    // made on its own, which says why.
     if (!reachable()) {
       leave();
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      slk.holdMoved();
+      return;
+    }
+    // A key that comes within the still time of a menu's choice or close
+    // was typed fast after it: it does nothing (a second Enter starts
+    // nothing, an s starts nothing).
+    if (e.timeStamp - menuClosedAt < stillAfterMenu) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
       return;
     }
     const k = e.key;
@@ -387,8 +547,10 @@
     else if (k === 'y') fn = () => answer(true, e.timeStamp);
     else if (k === 'n') fn = () => answer(false, e.timeStamp);
     else if (k === keys.session) fn = () => (running() ? toggle(key()) : start(e.timeStamp));
+    else if (optionKeys[k]) fn = () => openMenu(optionKeys[k]);
     else if (k === 'Escape') fn = back;
-    else if (['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.prevThread, keys.nextThread].includes(k)) return;
+    // keys.undo goes on to the notice's Undo (pinned.js), which takes it only while a notice with Undo shows.
+    else if (['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.prevThread, keys.nextThread, keys.undo].includes(k)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     fn?.();
@@ -406,8 +568,9 @@
       { keys: ['o'], label: 'Open or fold the newest tool calls in view' },
       { keys: ['y', 'n'], label: 'Allow or deny what it asks' },
       { keys: ['x'], label: 'Interrupt its turn' },
-      { keys: ['X'], label: 'Stop the session' },
-      { keys: [keys.session], label: 'Hide the panel, or start a new session' },
+      { keys: ['X'], label: 'End the session' },
+      { keys: [keys.session], label: 'Hide the panel, or start a session' },
+      { keys: ['m', 'e', 'p', 'w', 'c'], label: 'Choose the model, the effort, the permission mode, where it runs, Chrome' },
       { keys: ['Esc'], label: 'Back to the thread' },
     ],
     hints: () => {
@@ -419,10 +582,11 @@
       if (running()) out.push({ keys: ['i'], label: 'Write', run: () => here() && slk.cursor(field) });
       out.push({ keys: ['j', 'k'], label: 'Scroll' });
       if (root?.dataset.state === 'session-working') out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
-      if (running()) out.push({ keys: ['X'], label: 'Stop', run: () => here() && stop() });
+      if (running()) out.push({ keys: ['X'], label: 'End session', run: () => here() && stop() });
+      out.push({ keys: ['m', 'e', 'p', 'w', 'c'], label: 'Model, effort, mode, where, Chrome' });
       out.push(running()
         ? { keys: [keys.session], label: 'Hide', run: () => here() && toggle(key()) }
-        : { keys: [keys.session], label: 'Start a new session', run: () => here() && start() });
+        : { keys: [keys.session], label: hasSession() ? 'Start a new session' : 'Start', run: () => here() && start() });
       out.push({ keys: ['Esc'], label: 'Back to the thread', run: back });
       return out;
     },
@@ -437,11 +601,141 @@
     ],
   });
 
+  // ---------- The options' menu ----------
+
+  // offered is every name the page sends for each option: slk's table
+  // (internal/claudesession/options.go) and the claude host's (host.py)
+  // hold the same, and each refuses any other. bypassPermissions is
+  // not one.
+  const offered = {
+    model: ['default', 'opus', 'sonnet', 'haiku', 'fable'],
+    effort: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
+    mode: ['default', 'acceptEdits', 'plan', 'auto'],
+    where: ['folder', 'worktree'],
+    chrome: ['on', 'off'],
+  };
+  // The key that opens each option's menu in the panel.
+  const optionKeys = { m: 'model', e: 'effort', p: 'mode', w: 'where', c: 'chrome' };
+
+  const menu = make('div', 'sp-menu');
+  menu.hidden = true;
+  menu.tabIndex = -1; // the open menu takes the cursor, as every layer does (page.js, cursorToTop)
+  menu.setAttribute('role', 'menu');
+  document.body.append(menu);
+  let menuFor = ''; // the option whose menu is open
+  let menuClosedAt = -Infinity; // when the menu last closed, a choice included
+  const stillAfterMenu = 400; // ms: the press's still time (page.js, clickStill)
+  const menuKb = slk.rows('session options', () => [...menu.querySelectorAll('.sp-oi')], (i) => i.dataset.value, { wrap: true });
+  const optBtn = (o) => optsSlot.querySelector(`.sp-opt[data-option="${o}"]`);
+
+  // openMenu opens option's menu with the keyboard on the thread's
+  // choice, inside his act.
+  function openMenu(option) {
+    if (!shows() || !optBtn(option)) return;
+    // A fixed option (Where or Chrome while a session runs, Chrome on a
+    // Mac without it) opens nothing; its title says why.
+    if (optBtn(option).dataset.fixed) {
+      slk.toast(`${optBtn(option).title.replace(/ \(\w\)$/, '')}.`, 'refused');
+      return;
+    }
+    closeMenu();
+    menuFor = option;
+    menu.hidden = false;
+    drawMenu();
+    menuKb.set(menu.querySelector('.sp-oi[aria-checked="true"]') || menu.querySelector('.sp-oi'));
+    slk.keyline();
+  }
+  function closeMenu() {
+    if (menu.hidden) return;
+    menuClosedAt = performance.now();
+    menu.hidden = true;
+    optBtn(menuFor)?.removeAttribute('aria-expanded');
+    menuFor = '';
+    slk.keyline();
+  }
+  // drawMenu draws the open menu from the items slk drew last; an item
+  // drawn as before keeps its element, and so its still time.
+  function drawMenu() {
+    if (menu.hidden) return;
+    const btn = optBtn(menuFor);
+    const src = optsSlot.querySelector(`.sp-optmenu[data-option="${menuFor}"]`);
+    if (!btn || !src) return closeMenu();
+    const lab = make('p', 'sp-ml');
+    lab.dataset.key = `lab-${menuFor}`;
+    lab.textContent = src.getAttribute('aria-label') || '';
+    slk.keyed(menu, [lab, ...[...src.children].map((c) => c.cloneNode(true))]);
+    menu.setAttribute('aria-label', lab.textContent);
+    btn.setAttribute('aria-expanded', 'true');
+    menuKb.mark();
+    // Over its button when there is room (the row is the panel's
+    // last), else under it; 8 px inside the window.
+    const a = btn.getBoundingClientRect();
+    const left = Math.max(8, Math.min(a.left, innerWidth - 8 - menu.offsetWidth));
+    let top = a.top - 4 - menu.offsetHeight;
+    if (top < 8) top = Math.min(a.bottom + 4, innerHeight - 8 - menu.offsetHeight);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }
+  addEventListener('resize', () => drawMenu());
+
+  // choose sends the item's option and name: only inside his own act,
+  // only a name the page offers, and only once the item has been still
+  // for the still time, so a key or a click as the menu opens or changes
+  // chooses nothing (a mode that asks less included).
+  function choose(item, t = stillAt()) {
+    const option = menuFor;
+    if (!item || !slk.inAct() || !offered[option]?.includes(item.dataset.value) || item.dataset.option !== option) return;
+    if (!slk.keyStill(item, t)) {
+      slk.toast(`The menu just opened or changed. Look, then ${again('Enter')}.`, 'refused');
+      return;
+    }
+    closeMenu();
+    send('set-session-option', { option, value: item.dataset.value });
+  }
+  menu.addEventListener('click', (e) => choose(e.target.closest('.sp-oi'), e.timeStamp));
+  menu.addEventListener('mousedown', (e) => e.preventDefault());
+  menu.addEventListener('mouseover', (e) => {
+    const item = e.target.closest('.sp-oi');
+    if (item && slk.pointerMoved()) menuKb.set(item);
+  });
+  const menuLayer = slk.layer({ name: 'session-option', label: "the session's option menu", rank: slk.rank.menu, open: () => !menu.hidden, el: () => menu, row: () => menuKb.el(), repeats: ['j', 'k'], close: closeMenu, origin: () => 'thread' });
+  menuLayer.mode = slk.mode({
+    active: () => !menu.hidden,
+    hints: () => [
+      { keys: ['↑', '↓'], label: 'Move' },
+      { keys: ['↵'], label: 'Choose', run: () => choose(menuKb.el()) },
+      { keys: ['Esc'], label: 'Close', run: closeMenu },
+    ],
+  });
+  // Its keys, ahead of every other while it is open: ↑ ↓ (or j k) move,
+  // Enter chooses, Esc closes; any other key closes it and does nothing
+  // else (y and n answer no ask from here). Cmd and Alt keys are the
+  // browser's and the page's.
+  addEventListener('keydown', (e) => {
+    if (slk.top() !== menuLayer || e.isComposing || e.metaKey || e.altKey) return;
+    if (e.key === 'Tab') return;
+    const own = {
+      ArrowDown: () => menuKb.move(1),
+      j: () => menuKb.move(1),
+      ArrowUp: () => menuKb.move(-1),
+      k: () => menuKb.move(-1),
+      Enter: () => choose(menuKb.el(), e.timeStamp),
+      Escape: closeMenu,
+    };
+    const fn = (!e.ctrlKey && own[e.key]) || closeMenu;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    fn();
+    slk.keyline();
+  }, true);
+
   // For the columns (columns.js), the open thread's chip and the pinned
   // sidebar: whether the panel shows, whether the keyboard is in it,
   // moving the keyboard in or out, showing or hiding it, and showing it
   // for a thread about to open (unhide, "C/ts"). working says the open
   // thread's session works on a turn, as x can interrupt (themes.js).
+  // quiet says the panel's keys are still ignored after a menu's choice
+  // or close (for tools/pagetest, which waits it out as a reader does).
   slk.session = { reachable, active: () => inPanel && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k),
-    working: () => drawn() && root.dataset.state === 'session-working' };
+    working: () => drawn() && root.dataset.state === 'session-working', quiet: () => performance.now() - menuClosedAt < stillAfterMenu };
 })();

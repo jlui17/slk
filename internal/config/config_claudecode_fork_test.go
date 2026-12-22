@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -31,7 +32,7 @@ func TestClaudeCodeConfigured(t *testing.T) {
 // The section loads from config.toml, and with none every key is empty.
 func TestClaudeCodeLoads(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	body := "[claude_code]\nfolder = \"/src/kiosk\"\ncommand = \"echo\"\nfirst_message = \"follow {link}\"\n"
+	body := "[claude_code]\nfolder = \"/src/kiosk\"\ncommand = \"claude\"\nfirst_message = \"follow {link}\"\nmodel = \"opus\"\neffort = \"high\"\npermission_mode = \"plan\"\nworktree = true\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -39,10 +40,38 @@ func TestClaudeCodeLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (ClaudeCode{Folder: "/src/kiosk", Command: "echo", FirstMessage: "follow {link}"}); cfg.ClaudeCode != want {
+	if want := (ClaudeCode{Folder: "/src/kiosk", Command: "claude", FirstMessage: "follow {link}", Model: "opus", Effort: "high", PermissionMode: "plan", Worktree: true}); cfg.ClaudeCode != want {
 		t.Errorf("loaded %+v, want %+v", cfg.ClaudeCode, want)
 	}
 	if (Default().ClaudeCode != ClaudeCode{}) {
 		t.Errorf("default %+v, want every key empty", Default().ClaudeCode)
+	}
+}
+
+// The command holds the program and the options' own flags, nothing
+// else; the check names the word it refuses, and Load refuses it.
+func TestClaudeCodeCommandError(t *testing.T) {
+	for _, ok := range []string{"", "claude", "claude --model opus", "claude --effort=max -w", "claude --worktree mine --model=sonnet", "claude -w --effort low"} {
+		if err := (ClaudeCode{Command: ok}).CommandError(); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for cmd, word := range map[string]string{
+		"claude --add-dir /": "--add-dir", "claude --plugin-dir x": "--plugin-dir", "claude --setting-sources user": "--setting-sources",
+		"claude --bare": "--bare", "claude --safe-mode": "--safe-mode", "claude -c": "-c", "claude purge": "purge",
+		"bash -c x": "bash", "/usr/local/bin/claude": "/usr/local/bin/claude", "claude --name x": "--name",
+		"claude --mcp-config x": "--mcp-config", "claude --dangerously-skip-permissions": "--dangerously-skip-permissions",
+	} {
+		err := (ClaudeCode{Command: cmd}).CommandError()
+		if err == nil || !strings.Contains(err.Error(), `"`+word+`" is not allowed`) {
+			t.Errorf("%q: %v", cmd, err)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[claude_code]\nfolder = \"/src\"\ncommand = \"claude --add-dir /\"\nfirst_message = \"{link}\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "--add-dir") {
+		t.Errorf("Load: %v", err)
 	}
 }

@@ -307,6 +307,21 @@ browser_command = "terminal-browser open"   # default
 folder = ""   # an absolute path on the host, e.g. "/Users/you/src/repo"
 command = ""   # e.g. "claude"
 first_message = ""   # must hold {link}, e.g. "/follow-slack-thread {link}"
+# A thread's session options until you choose others in the panel, by the
+# names its menus offer. Unset: Claude Code's own model and effort, in auto
+# mode. A --model or --effort in command is taken as these.
+model = ""   # default, opus, sonnet, haiku or fable
+effort = ""   # default, low, medium, high, xhigh or max
+permission_mode = ""   # default (ask first), acceptEdits, plan or auto
+worktree = false   # true: run in a new git worktree of folder, one per thread, under folder/.claude/worktrees (slk never deletes them)
+# chrome = false   # Claude in Chrome off for every thread; unset: on where the Mac has the extension
+# command may hold only "claude" (and --model, --effort, --worktree, taken as
+# the defaults above); slk refuses any other word when it starts.
+# A thread's worktree is on branch worktree-<name>, made from the remote's
+# default branch and reused by the thread's later sessions. Claude Code
+# overwrites that branch if you remove the worktree and the name is used
+# again: push or merge it first, then `git worktree remove` it (unlock it
+# first if git says it is locked) and delete the branch.
 
 # `slk gui` serves slk's web page with no terminal at
 # http://localhost:<port>/<token>/, the same address after every restart.

@@ -29,11 +29,13 @@ import (
 // requests. Each blocks until the host answers, so slk calls them from
 // commands, never from its update loop.
 type SessionHost interface {
-	Start(ctx context.Context, key string, argv []string, folder, first string) error
+	Start(ctx context.Context, key string, argv []string, folder, first string, opts claudesession.Options, worktree string) error
 	Send(ctx context.Context, key, text string) error
 	Interrupt(ctx context.Context, key string) error
 	Answer(ctx context.Context, key, requestID string, allow bool, text string) error
 	Stop(ctx context.Context, key string) error
+	Set(ctx context.Context, key string, option claudesession.Option, name string) error // threadpage_sessionoptions_fork.go
+	About(ctx context.Context) (chrome bool, err error)                                  // threadpage_sessionoptions_fork.go
 }
 
 // SessionConfig is [claude_code]: the command as words (its first must
@@ -44,6 +46,7 @@ type SessionConfig struct {
 	Argv         []string
 	Folder       string
 	FirstMessage string
+	Defaults     claudesession.Options // a thread's options with no choice of the reader's; "" is Claude Code's own
 }
 
 // SetSessionHost installs the claude host and [claude_code]. Without a
@@ -72,6 +75,16 @@ type follows struct {
 	// gen moves with every change to byKey and the transcripts in it:
 	// the page's feeders' key.
 	gen uint64
+	// choice is each thread's options as slk last read or set them, and
+	// store where they are kept (threadpage_sessionoptions_fork.go).
+	choice map[pinned.Key]claudesession.Options
+	store  SessionOptionsStore
+	// chrome says the claude host found Claude in Chrome on this Mac, as
+	// it last said (about); false until it said so.
+	chrome bool
+	// changes counts each thread's choices made here: a re-read that
+	// began before one does not overwrite it (rereadChoices).
+	changes map[pinned.Key]uint64
 }
 
 // followRow is one session in the sessions list.
@@ -178,16 +191,24 @@ func (a *App) pageStartSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	case f.running(k):
 		return nil, refused("Claude Code already follows this thread, so nothing was started.")
 	}
+	if why := f.startRefusal(k, act.Args); why != "" { // threadpage_sessionoptions_fork.go
+		return nil, refused(why)
+	}
 	if f.starting == nil {
 		f.starting = map[pinned.Key]bool{}
 	}
 	f.starting[k] = true
-	svc, id := a.messageSvc, act.ID
+	// The options its row showed (startRefusal checked them), Chrome off
+	// where the host found none (the row said "not available").
+	svc, id, opts := a.messageSvc, act.ID, f.choice[k]
+	if !f.chrome {
+		opts.Chrome = "off"
+	}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		link, err := svc.Permalink(ctx, ids.ChannelID(k.Channel), ids.MessageTS(k.Thread), "")
-		return followLinkMsg{id: id, key: k, link: link, err: err}
+		return followLinkMsg{id: id, key: k, link: link, err: err, opts: opts}
 	}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: id}
 }
 
@@ -197,6 +218,8 @@ type followLinkMsg struct {
 	key  pinned.Key
 	link string
 	err  error
+	// opts is the thread's options its row showed.
+	opts claudesession.Options
 }
 
 // sessionReplyMsg is the host's answer to one of slk's requests.
@@ -205,6 +228,15 @@ type sessionReplyMsg struct {
 	key pinned.Key
 	op  string
 	err error
+	// option and name are a set's or a keep's, opts a read's (or what a
+	// keep changed), all a reread's (threadpage_sessionoptions_fork.go).
+	option claudesession.Option
+	name   string
+	opts   claudesession.Options
+	all    map[pinned.Key]claudesession.Options
+	chrome bool // a read's: the host found Claude in Chrome on this Mac
+	// began is a reread's: each thread's count of choices when it began.
+	began map[pinned.Key]uint64
 }
 
 // ClaudeEventMsg is one event from the claude host.
@@ -232,6 +264,12 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 		why = "That thread is not pinned, so nothing was started."
 	case f.running(m.key):
 		why = "Claude Code already follows this thread, so nothing was started."
+	default:
+		why = optionsRefusal(m.opts)
+	}
+	worktree, bad := worktreeOf(m.key, m.opts) // threadpage_sessionoptions_fork.go
+	if why == "" {
+		why = bad
 	}
 	if why != "" {
 		a.threadPage.settleOutcome(m.id, why)
@@ -245,12 +283,16 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	// The transcript exists before the host answers: its first events
 	// may reach slk before its answer does.
 	f.byKey[m.key] = claudesession.NewTranscript(sessionKey(m.key), c.Folder, first, a.now())
+	if f.choice == nil {
+		f.choice = map[pinned.Key]claudesession.Options{}
+	}
+	f.choice[m.key] = m.opts
 	a.followChanged()
-	host, key, argv := f.host, sessionKey(m.key), slices.Clone(c.Argv)
+	host, key, argv, opts := f.host, sessionKey(m.key), slices.Clone(c.Argv), m.opts
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), sessionHostTimeout)
 		defer cancel()
-		return sessionReplyMsg{id: m.id, key: m.key, op: "start", err: host.Start(ctx, key, argv, c.Folder, first)}
+		return sessionReplyMsg{id: m.id, key: m.key, op: "start", err: host.Start(ctx, key, argv, c.Folder, first, opts, worktree)}
 	}
 }
 
@@ -403,17 +445,18 @@ func (a *App) sessionReplied(m sessionReplyMsg) {
 // claudeEvent records one event from the host in its session's
 // transcript. An event for a thread slk started no session for is
 // dropped.
-func (a *App) claudeEvent(e claudesession.Event) {
+func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 	k, ok := keyOfSession(e.Key)
 	t := a.follows.byKey[k]
 	if !ok || t == nil {
-		return
+		return nil
 	}
 	gen := t.Gen
 	t.Apply(e, a.now())
 	if t.Gen != gen {
 		a.followChanged()
 	}
+	return a.sessionLateChoice(k, e) // threadpage_sessionoptions_fork.go
 }
 
 // claudeHostLost stops every running session's transcript: the host
@@ -438,11 +481,13 @@ func reduceFollow(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	case followLinkMsg:
 		return a.followLinked(m), true
 	case sessionReplyMsg:
+		if cmd, ok := a.sessionOptionReplied(m); ok { // threadpage_sessionoptions_fork.go
+			return cmd, true
+		}
 		a.sessionReplied(m)
 		return nil, true
 	case ClaudeEventMsg:
-		a.claudeEvent(m.Event)
-		return nil, true
+		return a.claudeEvent(m.Event), true
 	case ClaudeHostLostMsg:
 		a.claudeHostLost()
 		return nil, true

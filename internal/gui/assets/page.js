@@ -2501,7 +2501,8 @@ const landings = {
   // own row back by its late arrival).
   'open-pinned-thread': 'thread', 'pin-thread': 'thread', 'unpin-thread': 'stays', 'settle-thread': 'stays', 'unsettle-thread': 'stays',
   'snooze-thread': 'stays', 'wake-thread': 'stays', 'undo-thread-move': 'channel|thread', 'preview-thread': 'stays', 'start-session': 'stays',
-  'send-to-session': 'stays', 'answer-session': 'stays', 'interrupt-session': 'stays', 'stop-session': 'stays',
+  'send-to-session': 'stays', 'answer-session': 'stays', 'interrupt-session': 'stays', 'stop-session': 'stays', 'set-session-option': 'stays',
+  'read-session-options': 'stays',
   'rename-thread': 'stays', 'auto-rename-thread': 'stays', // a pinned thread's title (pinnedtitle.js)
   'set-thread-group': 'stays', 'new-thread-group': 'stays', 'edit-thread-group': 'stays', 'ungroup-threads': 'stays',
 };
@@ -2623,7 +2624,8 @@ const writes = new Set([
   'form-close', 'apphome-press', 'open-mentioned-channel', 'jump', 'open-search-result', 'attach', 'detach', 'draft', 'look', 'load-images', 'copy',
   'open-link-in', 'copy-profile', 'show-pane', 'shortcut-list', 'search-here', 'dm-order', 'switch-workspace', 'open-direct-message', 'command',
   'command-line', 'pin-thread', 'unpin-thread', 'settle-thread', 'unsettle-thread', 'snooze-thread', 'wake-thread', 'undo-thread-move',
-  'start-session', 'send-to-session', 'answer-session', 'interrupt-session', 'stop-session',
+  'start-session', 'send-to-session', 'answer-session', 'interrupt-session', 'stop-session', 'set-session-option',
+  'read-session-options',
   'rename-thread', 'auto-rename-thread',
   'set-thread-group', 'new-thread-group', 'edit-thread-group', 'ungroup-threads',
 ]);
@@ -3198,7 +3200,7 @@ const layerKinds = {
   'all-keys': 'list of all keys', 'command-line': 'command line', commands: 'commands menu', form: 'form', forward: 'forward picker',
   jump: 'jump box', 'list-filter': 'list filter', 'marks-list': 'list of marks', 'marks-wait': 'prompt for a mark letter', more: 'More menu',
   'new-message': 'New message picker', presence: 'presence menu', profile: 'profile card', react: 'emoji picker', shortcuts: 'shortcuts menu',
-  viewer: 'image viewer', workspaces: 'workspaces menu', 'pinned-field': 'group name field',
+  viewer: 'image viewer', workspaces: 'workspaces menu', 'pinned-field': 'group name field', 'session-option': 'Claude Code option menu',
   'pinned-rename': 'title field',
 };
 slk.layerKinds = layerKinds;
@@ -4678,6 +4680,9 @@ slk.askedOn = (since) => {
   if (since && c?.waiting && since === c.since) answeredByQuestion = true;
 };
 slk.holding = () => holding;
+// slk.holdMoved holds the keys as for a change slk made on its own: for a
+// script whose keys' place went away under them (session.js's panel).
+slk.holdMoved = () => startHold({ kind: 'moved' });
 // For tools/pagetest: a promise of the paint the page owes for what slk
 // last changed, or null when none is owed (a reader sees it before he
 // presses). It settles once the clock has reached its own whenShown
@@ -4915,6 +4920,10 @@ const layerActs = {
   // conversation (pageStar); the list filter's Enter opens the list's row.
   commands: 'its origin',
   'list-filter': 'its origin',
+  // The Claude Code panel's option menu: set-session-option names the
+  // thread the panel shows, which the handler checks is pinned
+  // (pageSetSessionOption); its origin is the thread's column.
+  'session-option': 'its origin',
   // The command line's routes run the header item of the column under it
   // (:agent, :retitle, :huddle), open views over the channel (:drafts,
   // :activity) or post command-line (pageCommandLine).
@@ -4963,7 +4972,7 @@ function actsOnParts(l) {
 const outsidePress = {
   more: 'closes it', react: 'closes it', commands: 'closes it', workspaces: 'closes it', presence: 'closes it',
   forward: 'closes it', jump: 'closes it', 'new-message': 'closes it', profile: 'closes it', shortcuts: 'closes it',
-  'all-keys': 'closes it', 'marks-wait': 'closes it', 'marks-list': 'closes it', viewer: 'closes it', 'pinned-field': 'closes it',
+  'all-keys': 'closes it', 'marks-wait': 'closes it', 'marks-list': 'closes it', viewer: 'closes it', 'pinned-field': 'closes it', 'session-option': 'closes it',
   delete: 'closes it and acts', 'load-images': 'closes it and acts', 'remove-preview': 'closes it and acts',
   hide: 'closes it and acts', join: 'closes it and acts', confirm: 'closes it and acts', 'forward-ask': 'closes it and acts',
   'view-question': 'closes it and acts', 'apphome-confirm': 'closes it and acts',

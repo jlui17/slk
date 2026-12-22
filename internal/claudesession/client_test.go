@@ -68,13 +68,18 @@ func ctx(t *testing.T) context.Context {
 func TestClient_RequestsCarryTheirFieldsAndTakeTheHostsAnswer(t *testing.T) {
 	c, h := newPair(t)
 	done := make(chan error, 1)
-	go func() { done <- c.Start(ctx(t), "T/C/1.2", []string{"claude", "--model", "x"}, "/work", "first") }()
+	go func() {
+		done <- c.Start(ctx(t), "T/C/1.2", []string{"claude", "--name", "x"}, "/work", "first", Options{Model: "opus", Effort: "high", Mode: "plan", Where: "worktree", Chrome: "on"}, "slack-c-12")
+	}()
 	req := h.next(t)
 	if req["op"] != "start" || req["key"] != "T/C/1.2" || req["folder"] != "/work" || req["first_message"] != "first" {
 		t.Errorf("start request %v", req)
 	}
-	if argv, _ := json.Marshal(req["argv"]); string(argv) != `["claude","--model","x"]` {
+	if argv, _ := json.Marshal(req["argv"]); string(argv) != `["claude","--name","x"]` {
 		t.Errorf("argv %s", argv)
+	}
+	if opts, _ := json.Marshal(req["options"]); string(opts) != `{"chrome":"on","effort":"high","mode":"plan","model":"opus","where":"worktree"}` || req["worktree"] != "slack-c-12" {
+		t.Errorf("options %s", opts)
 	}
 	// An event before the reply arrives in order on Events.
 	h.send(map[string]any{"key": "T/C/1.2", "seq": 1, "started": map[string]any{"folder": "/work"}})
@@ -96,6 +101,36 @@ func TestClient_RequestsCarryTheirFieldsAndTakeTheHostsAnswer(t *testing.T) {
 	var refused RefusedError
 	if err := <-done; !errors.As(err, &refused) || refused.Reason != "no open permission ask perm_1" {
 		t.Errorf("answer: %v", err)
+	}
+
+	go func() { done <- c.Set(ctx(t), "T/C/1.2", OptionMode, "acceptEdits") }()
+	req = h.next(t)
+	if req["op"] != "set" || req["key"] != "T/C/1.2" || req["option"] != "mode" || req["value"] != "acceptEdits" || len(req) != 5 {
+		t.Errorf("set request %v", req)
+	}
+	h.send(map[string]any{"key": "T/C/1.2", "seq": 2, "options": map[string]any{"mode": "acceptEdits"}})
+	h.send(map[string]any{"reply": req["id"], "ok": true})
+	if err := <-done; err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	if e := <-c.Events(); e.Options["mode"] != "acceptEdits" || e.Seq != 2 {
+		t.Errorf("options event %+v", e)
+	}
+
+	// about: the host's answer carries what this Mac offers.
+	type about struct {
+		chrome bool
+		err    error
+	}
+	got := make(chan about, 1)
+	go func() { c, err := c.About(ctx(t)); got <- about{c, err} }()
+	req = h.next(t)
+	if req["op"] != "about" {
+		t.Errorf("about request %v", req)
+	}
+	h.send(map[string]any{"reply": req["id"], "ok": true, "chrome": true})
+	if a := <-got; !a.chrome || a.err != nil {
+		t.Errorf("about: %+v", a)
 	}
 
 	for op, call := range map[string]func() error{

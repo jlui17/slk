@@ -1833,7 +1833,7 @@ func run(startupLink *slackurl.Permalink) error {
 	}
 	defer startPinnedVersionPoll(db, p.Send)() // fork: pinnedthreads_wiring.go
 
-	defer wireClaudeHost(app, cfg.ClaudeCode, os.Getenv, p.Send)() // fork: claudehost_wiring.go
+	defer wireClaudeHost(app, cfg.ClaudeCode, db, os.Getenv, p.Send)() // fork: claudehost_wiring.go
 
 	// `slk --open <permalink>` from another terminal lands here.
 	if ctl, err := startControlSocketUnlessGUI(controlSocketPath(), p.Send); err != nil { // fork: gui_fork.go

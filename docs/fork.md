@@ -9638,15 +9638,19 @@ protocol: `--dangerously-skip-permissions`,
 `--permission-prompts`, `--permission-prompt-tool`, `--settings` (its
 JSON can carry permission rules), `--allowedTools` and
 `--allowed-tools`, `--input-format`, `--output-format`, `-p`, `--print`,
-each also in its `=value` form, and any short-flag cluster that holds
-`p` (`-cp`, `-pc`). Only config.toml or `SLK_CLAUDE_CODE_COMMAND` can
-name these, never the page, but the host holds the line by itself. Its
-own flags, `-p --input-format stream-json --output-format stream-json
---verbose --permission-mode auto --permission-prompts host
---permission-prompt-tool stdio`, come first and the configured words
-after them, so a configured flag that takes a value, last in its words
-(`--model` alone), has none of the host's flags to take; claude then
-fails on the missing value. The host execs with no shell, so a shell
+`--model`, `--effort` and `--worktree` (with `-w` in any short-flag
+cluster; they come only as the session's options, by name: "The
+session's options" below), each also in its `=value` form,
+and any short-flag cluster that holds `p` (`-cp`, `-pc`). Only
+config.toml or `SLK_CLAUDE_CODE_COMMAND` can name these, never the
+page, but the host holds the line by itself. Its own flags, `-p
+--input-format stream-json --output-format stream-json --verbose
+--permission-mode <mode> --permission-prompts host
+--permission-prompt-tool stdio` and the options' `--model` and
+`--effort`, come first and the configured words after them, so a
+configured flag that takes a value, last in its words (`--name` alone),
+has none of the host's flags to take; claude then fails on the missing
+value. The host execs with no shell, so a shell
 alias of `claude` never applies. The first message goes in as the first
 user line on stdin, not in argv. The child gets the host's environment
 without `CLAUDECODE` (so a host started from an agent's launch does not
@@ -9662,10 +9666,12 @@ on the Mac or container can reach the relay's port, and gets nothing
 without the token.
 
 **The protocol** (newline-delimited JSON, all in `host.py`'s header):
-requests `start`, `send`, `interrupt`, `answer {request_id, allow,
-text}`, `stop`, each answered `{reply, ok, error}`; events `started`,
-`line` (one object claude wrote, unchanged), `text` (a line that is
-not a JSON object), `exit {code, signal, by_stop, reason, stderr}`.
+requests `start {argv, folder, first_message, options}`, `send`,
+`interrupt`, `answer {request_id, allow, text}`, `set {option,
+value}`, `stop`, each answered `{reply, ok, error}`; events `started
+{folder, options}`, `line` (one object claude wrote, unchanged), `text`
+(a line that is not a JSON object), `options` (a change claude took),
+`exit {code, signal, by_stop, reason, stderr}`.
 The host reads claude's lines only to answer what it must: a permission
 ask (`control_request` `can_use_tool`) stays open until the reader
 answers it or claude withdraws it (`control_cancel_request`), and an
@@ -9771,6 +9777,237 @@ with its stderr, unknown lines, stop, a session that ignores SIGTERM
 killed at 10 s, the host's end and its parent's death ending every
 session, a claude that cannot start.
 
+### The session's options
+
+The panel's composer row, under its box as in T3 Code's composer,
+shows the session's model, effort, permission mode and where it runs,
+each a button with its key (`m`, `e`, `p`, `w` while the keys are in
+the panel) that opens
+its menu, a layer (`session-option`): j and k move, Enter or a click
+chooses, Esc closes, any other key closes it and does nothing else.
+
+**The values** are names from one fixed set per option: model
+`default` (no flag: Claude Code's own), `opus`, `sonnet`, `haiku`,
+`fable` (Claude Code's aliases, which follow its latest model, so the
+list does not go stale; Claude Code lists its models only to a running
+session); effort `default` (no flag), `low`, `medium`, `high`, `xhigh`,
+`max`; permission mode `default` ("Ask first"), `acceptEdits`, `plan`,
+`auto`; where `folder` ("In the folder") or `worktree` ("In a new
+worktree"). A session with no choice starts in `auto`, in the folder,
+as before.
+
+**Three allowlists, one per place.** The page is the least trusted
+piece, so nothing from it becomes a command-line word. The page's
+`session.js` (`offered`) sends only its names; slk's
+`internal/claudesession/options.go` refuses any other in the action
+(`set-session-option {option, value}`), in config.toml and in the cache,
+with a sentence that does not repeat the value; the claude host's
+`MODELS`, `EFFORTS` and `MODES` refuse any other in `start` and `set`,
+and build each flag and control request from their own values, never
+from the text they got. `TestOptionTablesAgree` holds the three
+together. A value with spaces, quotes, a leading dash, a newline, 10,000
+characters, or a flag inside it is refused at each of the three
+(`TestCheckOption_RefusesEveryOtherValue`,
+`TestSessionOptions_HostileChoicesAreRefused`,
+`test_hostile_options_at_start_are_refused`,
+`test_hostile_sets_are_refused_and_change_nothing`, the
+`session-options` page check).
+
+**No bypassPermissions.** No session slk starts skips the permission
+asks: `bypassPermissions` is in none of the three tables, and the host
+still refuses `--dangerously-skip-permissions` and
+`--allow-dangerously-skip-permissions` in the command. Adding a mode
+later is one row in each table.
+
+**What applies when.** At start the host adds `--permission-mode`,
+`--model` and `--effort` from its table. While the session runs, each
+option changes for its next turn through Claude Code's own control
+requests (the Agent SDK's `setPermissionMode`, `setModel`,
+`applyFlagSettings`): `set_permission_mode {mode}`, `set_model {model}`
+(`"default"` for default), `apply_flag_settings {settings:
+{effortLevel}}` (`null` for default, which falls back to the start's
+`--effort`; the host says that effort). The host waits for claude's
+answer (8 s at most), and only then answers slk and sends `options`,
+naming what claude says it took (a mode can differ from the one asked:
+Claude Code drops auto to default on a model without it). A change
+claude refuses is refused, and nothing is kept. A mode change while an
+ask waits answers nothing: the ask stays open.
+
+**What the row shows** is what the session runs with, in words, never
+what was asked: the model from claude's init line and each turn's
+`message.model` (a full name, `claude-opus-5-5`), the mode from the
+init, `system/status` lines and the host's confirmations, the effort
+from what the host started with or confirmed (claude's init does not
+name it to a host). Once the session stopped, the row says "Next
+session" and shows the thread's choice.
+
+**A press, never by itself.** A choice acts only inside the reader's
+own act and only on a menu item that has held still for the press's
+still time (`slk.keyStill`), so a key or a click as the menu opens or
+as slk draws it again changed chooses nothing (and the page holds the
+keys when the keyboard's row is drawn again). The menus open only from
+the panel's keys or a click on the row, never from the box, where m, e
+and p are text. Nothing chooses on a redraw, a restart or another
+thread's choice.
+
+**Where it runs** is set when a session starts, as T3 Code's
+"Current checkout" or "New worktree" is: while one runs, its button
+opens nothing, names the worktree ("Where Worktree slack-c1-…, set at
+start"), and the foot names the folder claude says it runs in (its init
+line's `cwd`). A new worktree is Claude Code's own `--worktree=<name>`,
+which makes a git worktree under `<folder>/.claude/worktrees/<name>`, or
+takes the one of that name made before. slk makes the name from the
+thread's key alone, `slack-<channel id>-<thread ts without its dot>`,
+lower case (`claudesession.WorktreeName`): the same thread gets the same
+worktree every time, nothing is kept for it, and no Slack words (a
+title is other people's text) go into it. The name must match
+`^[a-z0-9][a-z0-9-]{0,63}$` (no dot, no slash, no leading dash, no upper
+case), checked in Go and again by the host (`WORKTREE_RE`), which
+refuses a name in a start that asks for the folder, and a worktree
+flag in the command; a key that makes no such name refuses the start.
+The page sends only `folder` or `worktree`, never a name.
+
+**The command is the program.** `[claude_code] command` may hold
+`claude` and the options' own flags (`--model`, `--effort`,
+`-w`/`--worktree`, which slk takes out as defaults) and nothing else:
+any other word (`--add-dir`, `--plugin-dir`, `--setting-sources`,
+`--bare`, `--safe-mode`, a subcommand) could loosen what a mode means,
+so `config.Load` refuses it with a sentence naming the word, and the
+host takes only `["claude"]` (`command_error`). The host's own flags
+come first and in one order (`test_the_hosts_flags_come_in_one_order`).
+
+**What starts is what the row showed.** The part names the row's
+options (`data-choice`), and Start sends them back: slk starts only when
+they are still the thread's options as it holds them, else refuses
+("The thread's options changed as you pressed Start"). A thread's
+options are read before its first session (`read-session-options`,
+when its panel shows) and again whenever the pins' version moves, which
+every write of them moves, so another slk's change redraws the row; the
+page refuses a Start while the row's buttons have not held still. A
+write stores only the option that changed, and a failed one puts it
+back and says so.
+
+**One change at a time.** The host refuses a set while another for the
+session waits for Claude Code's answer ("one change at a time"), tells
+slk what Claude Code took from the reader of its answers, in its order,
+and when the 8 s wait ends unanswered says the option is not confirmed:
+the row reads "Mode not confirmed" until the answer, which still comes
+through, marked late ("Claude Code took the change late"), and is kept. A folder that
+is not a git repository makes Claude Code exit with "Can only use
+--worktree in a git repository": the panel shows Stopped with its
+words, and nothing starts in the plain folder.
+
+What Claude Code does with a worktree (its docs, worktrees.md, read by
+the docs agent; no session ran): it is made on a new branch
+`worktree-<name>`, from the remote's default branch (`origin/HEAD`;
+local `HEAD` only with no remote), not from the folder's checkout. A
+later start with the same name reopens it, at its old tip, or resets it
+to the default branch when it is clean and has no commits of its own.
+Sessions run with `-p`, as slk's are, never clean their worktree up,
+and leave the lock they took on it until a later session's sweep. And:
+"If you remove a worktree with `git worktree remove` and later reuse
+its name, Claude Code overwrites the `worktree-<name>` branch without
+checking for unmerged commits." slk keeps the name a pure function of
+the thread, because reopening the thread's worktree is what following a
+thread again means; so before removing one, push or merge its branch.
+The panel's Where menu says it in one line: "Starts from the default
+branch. Kept between sessions."
+
+**slk never deletes a worktree.** They pile up under
+`<folder>/.claude/worktrees/`, one per thread followed that way, each on
+its branch `worktree-<name>`; `git worktree list` in the folder shows
+them. To remove one safely: push or merge its branch first, then
+`git worktree remove .claude/worktrees/<name>` (`git worktree unlock`
+first if git says it is locked), then `git branch -D worktree-<name>`.
+
+A known limit: each slk's host refuses only its own second session for
+a thread, so two slk processes on one Mac (two panes of one role) can
+each start a session for the same thread, in the same worktree. The
+session-persistence work that follows gives one host per role.
+
+Another: "Ask first" is the main session's mode. A subagent defined in
+the folder's `.claude/agents` with its own `permissionMode` runs in
+that mode while the main session is in Ask first (Claude Code's
+sub-agents docs: in auto or Accept edits a subagent follows the main
+session, and in plan it stays in plan).
+
+**The same tools as a terminal.** A session slk starts runs `claude
+-p`, and two tool families a terminal session has were missing there
+(found and measured with the stream-json `mcp_status` request, no
+prompt). The Slack plugin's server: in `-p` sessions Claude Code ranks
+a claude.ai connector above a plugin's server at the same URL, even a
+connector not signed in, so `plugin:slack:slack` was dropped and the
+`claude.ai Slack` connector sat waiting for a sign-in. The host adds, to
+every start, `--settings {"deniedMcpServers":[{"serverName":"claude.ai
+Slack"}]}` from its own table (`DENIED_MCP_SERVERS`, one row; a second
+such duplicate is one more): it applies to that session only and writes
+nothing to the reader's config, the effort change keeps it, and the
+warning Claude Code prints for it ("claude.ai MCP server blocked by
+enterprise policy: claude.ai Slack") is left out of the stderr the panel
+shows. `--settings` from the config's command stays refused. Claude in
+Chrome: the reader's `claudeInChromeDefaultEnabled` applies to the
+interactive CLI only, so a `-p` session needs the flag: the fifth
+option, **Chrome**, passes `--chrome` or `--no-chrome` (a word both
+ways, so no setting or inherited variable decides it), set when a
+session starts. Its default is on where the host finds Claude in
+Chrome's native messaging host
+(`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.anthropic.claude_code_browser_extension.json`;
+the host answers slk's `about`, since slk in docker cannot see the
+Mac), else off, and the row then says "not available on this machine";
+`[claude_code] chrome = true|false` sets it for every thread with no
+choice of the reader's. The row says "On" only when claude's init lists
+the `claude-in-chrome` server, else "asked, not offered". Claude Code
+loads the tools whether or not Chrome runs; whether a browser answers is
+known only when a tool runs. Still different from a terminal, and not
+forced: `mcp__claude-artifacts__*` is off in SDK sessions with no switch
+found; sign-ins for claude.ai connectors happen in a terminal (`/mcp`),
+and a session started here uses the ones already signed in;
+`mcp__easel__chart` could not be checked without a prompt.
+
+**What these give the agent.** With them a session, in auto mode too,
+can read and search Slack and send messages as the reader through the
+Slack plugin, and drive the reader's signed-in Chrome (navigate, click,
+fill forms, run a page's JavaScript). Every call still passes the
+permission mode's checks: in Ask first every tool call asks the reader,
+but in Auto only Claude Code's own classifier stands between the
+followed thread's text (other people's words) and a message posted to
+Slack as the reader. To turn Chrome off for a thread, choose Chrome:
+Off in its panel before its session starts; for every thread, set
+`chrome = false` under `[claude_code]`.
+
+Chrome is on by default wherever the host finds the extension, for a
+thread whose other options were kept before Chrome was an option too:
+the owner asked for sessions to start with Claude in Chrome. The row
+says "Chrome On" before Start, so the reader sees it before anything
+runs.
+
+A limit not known: the host's `--settings` names `deniedMcpServers`.
+Whether that list adds to or replaces a `deniedMcpServers` list in the
+reader's own settings is not known (it needs a session to find out);
+the owner's settings have none today.
+
+**Remembered per thread.** slk keeps each pinned thread's choice in
+the cache's `pinned_thread_session_options` (workspace, channel,
+thread, model, effort, permission_mode, where_to_run), a table of its own beside
+`agent_thread_marks` so the pins' columns stay untouched. A start reads
+only its thread's row; a choice with no session running is kept at
+once, one made while it runs once the host says claude took it. A
+thread with none starts with `[claude_code]`'s `model`, `effort` and
+`permission_mode` and `worktree` (true: a new worktree); a `--model`
+or `--effort` in `command` is taken out of its words and is that
+option's default unless the key is set, and a `-w` or `--worktree` is
+taken out and makes a new worktree the default (its name dropped: slk
+names each thread's worktree). A
+value slk does not offer, from config.toml or the cache, refuses the
+start with a sentence; it is never swapped for another value.
+
+Rejected: options as free text checked by a pattern (a pattern lets a
+flag through that a fixed set never does); a restart of claude for
+each change, as T3 Code does for the permission mode (the control
+requests change it in place and keep the conversation); the options as
+columns of `agent_thread_marks` (other changes add columns there, and a
+table of its own keeps an older binary's writes untouched).
+
 ### Claude Code beside the thread (P3, the page)
 
 Owns `internal/gui/sessionpanel.go` (the `session` part,
@@ -9829,17 +10066,32 @@ opening the thread with its panel.
   key or click starts a session (`slk.inAct`), and only on a start that
   has been still: `s` hides the panel while the session runs and starts
   one once it stopped, so an `s` that came as it stopped or crashed
-  meant hide. The panel's start button is new when the session stops,
-  and the thread's chip changes its move from `panel` to
-  `start-session`; a key or click on either inside the still time
-  starts nothing and says so. Enter in the box denies an open ask and
-  otherwise sends a prompt: the Send button's word follows (Send, Deny),
-  and an Enter inside the still time of that change sends nothing and
-  keeps the text. `x` has no such gate: it does nothing outside a turn,
-  so the only thing it is ever pressed for is an interrupt.
-- **A stop cannot be undone**: `X` and Stop stop the session at once,
-  with no question, and a new session starts fresh, with no memory of
-  the one before (no `claude --resume`).
+  meant hide. The panel's start button is new when the session stops;
+  the thread's chip, and Follow on a thread with no session, show the
+  panel and never start one (a session starts only from the panel's
+  Start). A key or click on Start inside the still time starts nothing
+  and says so.
+- **The box's button**, where T3 Code's composer has its own
+  (ComposerPrimaryActions.tsx: Stop in Send's place while a turn runs
+  and nothing is typed, "Queue message" or "Steer message" with text):
+  while the session works and the box is empty it is **Interrupt**
+  (`x`'s move, a square); with text typed while it works it is
+  **Queue** (slk writes the prompt to Claude Code's input at once, and
+  Claude Code takes it when its turn ends: it does not steer the turn,
+  so the word is not Steer), with a small Interrupt beside it; idle it
+  is **Send**, and **Deny** with an ask open. The states differ in words
+  and shape. When slk changes its meaning (a turn starts or ends, an ask
+  opens or closes) it is a new button, so a click aimed at the old one
+  within the still time sends nothing and interrupts nothing; typing
+  changes its word in place, at one width. Enter in the box sends (or
+  denies the ask) and never interrupts; an Enter within the still time
+  of slk's change sends nothing and keeps the text. `x` interrupts only
+  while a turn runs and only with the keys in the panel, not in the box.
+- **Ending the session is not interrupting a turn**: the header's
+  control reads **End session** (`X`, a power shape, quiet), and ends it
+  at once, with no question; a new session starts fresh, with no memory
+  of the one before (no `claude --resume`). It stays in the header,
+  away from the box, so it is never where the turn's Interrupt is.
 - A hidden panel stays hidden for that thread until a session starts
   on it again; which threads are hidden is the page's own and is
   forgotten on a reload.

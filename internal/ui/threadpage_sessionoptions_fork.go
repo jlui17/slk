@@ -1,0 +1,409 @@
+package ui
+
+import (
+	"context"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/gammons/slk/internal/claudesession"
+	"github.com/gammons/slk/internal/gui"
+	"github.com/gammons/slk/internal/pinned"
+)
+
+// A session's options (docs/fork.md, "The session's options"): its
+// model, effort, permission mode and where it runs, each a name from
+// claudesession's tables. The reader chooses them per pinned thread in
+// the panel's composer row; slk keeps the choice in the cache, so the
+// thread starts with it in every slk and after a restart, and
+// [claude_code] gives a thread with no choice its defaults. A choice made
+// while the session runs changes it at once, through the claude host,
+// and is kept once the host says claude took it; the panel shows what
+// the session really runs with, never what was asked.
+
+// SessionOptionsStore keeps each pinned thread's choice: *cache.DB.
+// Each method may block, so slk calls them from commands.
+type SessionOptionsStore interface {
+	// SessionOptions is the thread's choice; ok is false with none.
+	SessionOptions(workspaceID, channelID, threadTS string) (model, effort, mode, where, chrome string, ok bool, err error)
+	// SaveSessionOption keeps option of the thread's choice: only that
+	// option changes in a kept row; a thread with none gets all four.
+	SaveSessionOption(workspaceID, channelID, threadTS, option, model, effort, mode, where, chrome string) error
+}
+
+// SetSessionOptionsStore installs where the choices are kept. Without
+// one, a choice lasts as long as slk runs.
+func (a *App) SetSessionOptionsStore(s SessionOptionsStore) { a.follows.store = s }
+
+// defaultChoice is [claude_code]'s options, each unset one Claude Code's
+// own (claudesession.DefaultOptions); Chrome, unset, is on where the
+// claude host found it.
+func (f *follows) defaultChoice() claudesession.Options {
+	o := f.cfg.Defaults
+	if o.Chrome == "" && f.chrome {
+		o.Chrome = "on"
+	}
+	for _, opt := range claudesession.AllOptions {
+		if o.Get(opt) == "" {
+			o = o.With(opt, claudesession.DefaultOptions.Get(opt))
+		}
+	}
+	return o
+}
+
+// choiceOf is thread k's options as slk last read or set them, else the
+// defaults.
+func (f *follows) choiceOf(k pinned.Key) claudesession.Options {
+	if o, ok := f.choice[k]; ok {
+		return o
+	}
+	return f.defaultChoice()
+}
+
+// readChoice is thread k's kept choice, read off the update loop when a
+// start is pressed: the defaults when none is kept. Only k's own row is
+// read, so another thread's choice never starts this one.
+func readChoice(store SessionOptionsStore, k pinned.Key, defaults claudesession.Options) (claudesession.Options, error) {
+	if store == nil {
+		return defaults, nil
+	}
+	model, effort, mode, where, chrome, ok, err := store.SessionOptions(k.Team, k.Channel, k.Thread)
+	if err != nil || !ok {
+		return defaults, err
+	}
+	if chrome == "" { // a row kept before Chrome was an option
+		chrome = defaults.Chrome
+	}
+	return claudesession.Options{Model: model, Effort: effort, Mode: mode, Where: where, Chrome: chrome}, nil
+}
+
+// worktreeOf is the worktree a start of thread k with o runs in, "" for
+// the folder, or why the start is refused: slk makes the name from the
+// key alone (claudesession.WorktreeName), never from the page.
+func worktreeOf(k pinned.Key, o claudesession.Options) (name, why string) {
+	if o.Where != "worktree" {
+		return "", ""
+	}
+	name, err := claudesession.WorktreeName(k.Channel, k.Thread)
+	if err != nil {
+		return "", "This thread's key makes no worktree name slk can use, so nothing was started. Choose In the folder to start it there."
+	}
+	return name, ""
+}
+
+// optionsRefusal is why a start with o is refused: a value slk does not
+// offer, from config.toml or the cache.
+func optionsRefusal(o claudesession.Options) string {
+	if err := o.Check(); err != nil {
+		return "The thread's options are not ones slk offers (" + err.Error() + "; see [claude_code] in config.toml), so nothing was started."
+	}
+	return ""
+}
+
+// pageSetSessionOption is the reader's choice in the panel's composer
+// row: one option of the thread, by name. A name slk does not offer is
+// refused without being repeated. While the session runs, the host
+// changes it, and the choice is kept once it did; else the choice is
+// kept for the thread's next session.
+func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
+	k := pinnedKeyOf(act.Target)
+	args := act.Args.(*gui.SessionOption)
+	opt, name := claudesession.Option(args.Option), args.Value
+	if err := claudesession.CheckOption(opt, name); err != nil {
+		return nil, refused(capital(err.Error()) + ", so nothing changed.")
+	}
+	f := &a.follows
+	if _, read := f.choice[k]; !read && !f.running(k) {
+		return nil, refused("slk has not read this thread's options yet, so nothing changed. Show its Claude Code panel first.")
+	}
+	if f.running(k) && opt == claudesession.OptionWhere {
+		return nil, refused("Where it runs is set when a session starts: stop this one, choose, then start a new one.")
+	}
+	if f.running(k) && opt == claudesession.OptionChrome {
+		return nil, refused("Chrome is set when a session starts: stop this one, choose, then start a new one.")
+	}
+	if opt == claudesession.OptionChrome && name == "on" && !f.chrome {
+		return nil, refused("Claude in Chrome is not set up on this Mac, so nothing changed.")
+	}
+	if f.running(k) {
+		if f.host == nil {
+			return nil, refused(followNoHost)
+		}
+		id := act.ID
+		host, key := f.host, sessionKey(k)
+		return func() tea.Msg {
+			ctx, cancel := context.WithTimeout(context.Background(), sessionHostTimeout)
+			defer cancel()
+			return sessionReplyMsg{id: id, key: k, op: "set", option: opt, name: name, err: host.Set(ctx, key, opt, name)}
+		}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	}
+	return a.keepChoice(act.ID, k, opt, name), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+}
+
+// keepChoice sets k's option to name and writes that option to the
+// store; the action id settles once it is written, and a write that
+// fails puts the option back as it was (keepFailed).
+func (a *App) keepChoice(id string, k pinned.Key, opt claudesession.Option, name string) tea.Cmd {
+	f := &a.follows
+	if f.choice == nil {
+		f.choice = map[pinned.Key]claudesession.Options{}
+	}
+	was := f.choiceOf(k)
+	o := was.With(opt, name)
+	f.choice[k] = o
+	if f.changes == nil {
+		f.changes = map[pinned.Key]uint64{}
+	}
+	f.changes[k]++
+	a.followChanged()
+	store := f.store
+	return func() tea.Msg {
+		var err error
+		if store != nil {
+			err = store.SaveSessionOption(k.Team, k.Channel, k.Thread, string(opt), o.Model, o.Effort, o.Mode, o.Where, o.Chrome)
+		}
+		return sessionReplyMsg{id: id, key: k, op: "keep", option: opt, name: name, opts: was, err: err}
+	}
+}
+
+// keepFailed puts back the option a failed write had changed, unless
+// the reader changed it again since, and says so.
+func (a *App) keepFailed(m sessionReplyMsg) {
+	f := &a.follows
+	if o, ok := f.choice[m.key]; ok && o.Get(m.option) == m.name {
+		f.choice[m.key] = o.With(m.option, m.opts.Get(m.option))
+		a.followChanged()
+	}
+	a.threadPage.settleOutcome(m.id, "slk could not keep the choice ("+m.err.Error()+"), so the row shows the kept one again.")
+}
+
+// rereadChoices reads again, off the update loop, every thread's options
+// slk holds: the pins' version moved, so another slk (or this one) may
+// have changed them. One line where the version's move is taken.
+func (a *App) rereadChoices() tea.Cmd {
+	f := &a.follows
+	if f.store == nil || len(f.choice) == 0 {
+		return nil
+	}
+	keys := make([]pinned.Key, 0, len(f.choice))
+	began := map[pinned.Key]uint64{}
+	for k := range f.choice {
+		keys = append(keys, k)
+		began[k] = f.changes[k]
+	}
+	store, defaults := f.store, f.defaultChoice()
+	return func() tea.Msg {
+		all := map[pinned.Key]claudesession.Options{}
+		for _, k := range keys {
+			if o, err := readChoice(store, k, defaults); err == nil {
+				all[k] = o
+			}
+		}
+		return sessionReplyMsg{op: "reread", all: all, began: began}
+	}
+}
+
+// sessionOptionReplied takes the host's answer to a set: the choice is
+// kept once claude took it. One line in sessionReplied.
+func (a *App) sessionOptionReplied(m sessionReplyMsg) (tea.Cmd, bool) {
+	switch {
+	case m.op == "set" && m.err == nil:
+		return a.keepChoice(m.id, m.key, m.option, m.name), true
+	case m.op == "read":
+		if m.err != nil {
+			a.threadPage.settleOutcome(m.id, "slk could not read the thread's options: "+m.err.Error()+".")
+			return nil, true
+		}
+		f := &a.follows
+		f.chrome = m.chrome
+		if _, known := f.choice[m.key]; !known {
+			if f.choice == nil {
+				f.choice = map[pinned.Key]claudesession.Options{}
+			}
+			f.choice[m.key] = m.opts
+			a.followChanged()
+		}
+		a.threadPage.settleOutcome(m.id, "")
+		return nil, true
+	case m.op == "keep" && m.err != nil:
+		a.keepFailed(m)
+		return nil, true
+	case m.op == "reread":
+		f, changed := &a.follows, false
+		for k, o := range m.all {
+			// A choice made here since the read began is newer than it.
+			if f.changes[k] != m.began[k] {
+				continue
+			}
+			if was, ok := f.choice[k]; ok && was != o {
+				f.choice[k], changed = o, true
+			}
+		}
+		if changed {
+			a.followChanged()
+		}
+		return nil, true
+	}
+	return nil, false
+}
+
+// sessionOptionsPanel fills the composer row of v: the options the
+// session runs with, or with none running the thread's choice for its
+// next session; each with its menu, the thread's choice checked.
+func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice claudesession.Options, chrome bool) gui.SessionPanel {
+	v.OptionsNext = !v.Running
+	v.Choice = choice.String()
+	for _, row := range []struct {
+		opt       claudesession.Option
+		noun, key string
+	}{{claudesession.OptionModel, "Model", "m"}, {claudesession.OptionEffort, "Effort", "e"}, {claudesession.OptionMode, "Mode", "p"}, {claudesession.OptionWhere, "Where", "w"}, {claudesession.OptionChrome, "Chrome", "c"}} {
+		shown := choice.Get(row.opt)
+		if v.Running && t.Options.Get(row.opt) != "" {
+			shown = t.Options.Get(row.opt)
+		}
+		r := gui.SessionOptionRow{Option: string(row.opt), Noun: row.noun, Key: row.key, Value: claudesession.LabelOf(row.opt, shown)}
+		if v.Running && t.Unconfirmed[row.opt] {
+			r.Value = "not confirmed"
+		}
+		// Chrome: what claude offers while it runs, set at start; with no
+		// extension on this Mac, not available.
+		if row.opt == claudesession.OptionChrome {
+			if r, fixed := chromeRow(r, v.Running, t, chrome); fixed {
+				v.Options = append(v.Options, r)
+				continue
+			}
+		}
+		// Where is set when the session starts: while it runs, the row
+		// names the worktree it runs in, and offers no menu.
+		if row.opt == claudesession.OptionWhere && v.Running {
+			r.Fixed = true
+			if t.Worktree != "" {
+				r.Value = "Worktree " + t.Worktree
+			}
+			v.Options = append(v.Options, r)
+			continue
+		}
+		for _, c := range claudesession.OptionChoices[row.opt] {
+			r.Choices = append(r.Choices, gui.SessionOptionChoice{Name: c.Name, Label: c.Label, Chosen: c.Name == choice.Get(row.opt)})
+		}
+		v.Options = append(v.Options, r)
+	}
+	return v
+}
+
+func capital(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// pageReadSessionOptions reads the thread's kept options, off the update
+// loop, so its panel shows them before its first session: the page asks
+// as the reader shows the panel of a thread with no session. Options
+// slk already holds (read before, or chosen since) are not read again.
+func (a *App) pageReadSessionOptions(act gui.Action) (tea.Cmd, pageOutcome) {
+	k := pinnedKeyOf(act.Target)
+	f := &a.follows
+	switch {
+	case !a.followHost():
+		return nil, refused(followNoHost)
+	case !a.followConfigured():
+		return nil, refused("Set [claude_code] in config.toml to follow threads.")
+	}
+	if _, known := f.choice[k]; known {
+		return nil, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
+	}
+	// The host says first whether this Mac has Claude in Chrome: the
+	// default, with [claude_code] chrome unset, is on where it has.
+	id, store, host, cfgChrome := act.ID, f.store, f.host, f.cfg.Defaults.Chrome
+	f2 := *f
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), sessionHostTimeout)
+		defer cancel()
+		chrome, err := host.About(ctx)
+		if err != nil {
+			return sessionReplyMsg{id: id, key: k, op: "read", err: err}
+		}
+		f2.chrome, f2.cfg.Defaults.Chrome = chrome, cfgChrome
+		opts, err := readChoice(store, k, f2.defaultChoice())
+		return sessionReplyMsg{id: id, key: k, op: "read", opts: opts, chrome: chrome, err: err}
+	}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: id}
+}
+
+// sessionPrestart is the panel of the open pinned thread with no
+// session: once slk has read its options, the row of them and Start;
+// until then, says it reads them. None with [claude_code] not set, or a
+// thread not pinned.
+func (a *App) sessionPrestart(v gui.SessionPanel) gui.SessionPanel {
+	k := pinned.Key{Team: v.TeamID, Channel: v.ChannelID, Thread: v.ThreadTS}
+	if !a.followConfigured() || !a.followPinned(k) {
+		return v
+	}
+	v.Prestart, v.Folder, v.Placeholder = true, a.follows.cfg.Folder, "Start the session to write to it"
+	o, read := a.follows.choice[k]
+	if !read {
+		v.Loading = true
+		return v
+	}
+	return sessionOptionsPanel(v, nil, o, a.follows.chrome)
+}
+
+// startRefusal is why a start the page sent is refused: slk has not
+// read the thread's options, or they are not what the row showed when
+// the reader pressed Start (args' Shown, the part's data-choice).
+func (f *follows) startRefusal(k pinned.Key, args any) string {
+	shown := ""
+	if a, ok := args.(*gui.SessionStart); ok && a != nil {
+		shown = a.Shown
+	}
+	o, read := f.choice[k]
+	switch {
+	case !read:
+		return "slk has not read this thread's options yet, so nothing was started. Show its Claude Code panel first."
+	case shown != o.String():
+		return "The thread's options changed as you pressed Start, so nothing was started. Look at them, then start again."
+	}
+	return ""
+}
+
+// sessionLateChoice keeps the choice a late answer says claude took (the
+// set's own reply had said it was not answered). One line in
+// claudeEvent.
+func (a *App) sessionLateChoice(k pinned.Key, e claudesession.Event) tea.Cmd {
+	var cmds []tea.Cmd
+	for opt, name := range e.Late {
+		if claudesession.CheckOption(claudesession.Option(opt), name) == nil {
+			cmds = append(cmds, a.keepChoice("", k, claudesession.Option(opt), name))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// chromeRow is the Chrome row: while the session runs, what claude
+// offers (on only when its init lists the claude-in-chrome server);
+// with no Claude in Chrome on this Mac, not available. fixed says it has
+// no menu.
+func chromeRow(r gui.SessionOptionRow, running bool, t *claudesession.Transcript, available bool) (gui.SessionOptionRow, bool) {
+	switch {
+	case running:
+		r.Fixed = true
+		switch {
+		case t.Options.Chrome != "on":
+			r.Value = "Off"
+		case !t.Init:
+			r.Value = "asked"
+		case t.Chrome == "":
+			r.Value = "asked, not offered"
+		case t.Chrome == "connected":
+			r.Value = "On"
+		default:
+			r.Value = "On (" + t.Chrome + ")"
+		}
+		return r, true
+	case !available:
+		r.Fixed, r.Value, r.Note = true, "not available on this machine", "Claude in Chrome's extension is not set up on this Mac"
+		return r, true
+	}
+	return r, false
+}

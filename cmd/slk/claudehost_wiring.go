@@ -19,17 +19,19 @@ const claudeHostDialTimeout = 5 * time.Second
 
 // wireClaudeHost gives app the claude host the launch's bridge started
 // on the Mac (SLK_CLAUDE_HOST_ADDR, SLK_CLAUDE_HOST_TOKEN; none outside
-// tools/run-docker.sh) and [claude_code]. slk connects on its first
-// request and sends the host's events to the program; a lost connection
-// is ui.ClaudeHostLostMsg, and the next request connects again. The
+// tools/run-docker.sh), [claude_code] and store, where each thread's
+// options are kept. slk connects on its first request and sends the
+// host's events to the program; a lost connection is
+// ui.ClaudeHostLostMsg, and the next request connects again. The
 // returned func closes the connection, which stops every session.
-func wireClaudeHost(app *ui.App, cc config.ClaudeCode, getenv func(string) string, send func(tea.Msg)) (closeHost func()) {
+func wireClaudeHost(app *ui.App, cc config.ClaudeCode, store ui.SessionOptionsStore, getenv func(string) string, send func(tea.Msg)) (closeHost func()) {
 	addr, token := getenv("SLK_CLAUDE_HOST_ADDR"), getenv("SLK_CLAUDE_HOST_TOKEN")
 	if addr == "" || token == "" {
 		return func() {}
 	}
 	h := &claudeHost{addr: addr, token: token, send: send}
 	app.SetSessionHost(h, sessionConfig(claudeCodeOrTry(cc, getenv)))
+	app.SetSessionOptionsStore(store)
 	return h.close
 }
 
@@ -48,12 +50,66 @@ func claudeCodeOrTry(cc config.ClaudeCode, getenv func(string) string) config.Cl
 
 // sessionConfig is [claude_code] as the session host takes it: the
 // command split into words (no shell reads it; quotes are not
-// understood). The zero value when it is not configured.
+// understood), and the options for a thread with no choice of the
+// reader's. A --model or --effort in the command is taken out of its
+// words and is that option's default, unless model or effort is set; a
+// -w or --worktree (its name dropped: slk names each thread's worktree)
+// makes a new worktree the default. The host takes them only as
+// options. The zero value when it is not configured.
 func sessionConfig(cc config.ClaudeCode) ui.SessionConfig {
-	if !cc.Configured() {
+	if !cc.Configured() || cc.CommandError() != nil {
 		return ui.SessionConfig{}
 	}
-	return ui.SessionConfig{Argv: strings.Fields(cc.Command), Folder: cc.Folder, FirstMessage: cc.FirstMessage}
+	argv, lifted := liftOptionFlags(strings.Fields(cc.Command))
+	d := claudesession.Options{Model: cc.Model, Effort: cc.Effort, Mode: cc.PermissionMode}
+	if d.Model == "" {
+		d.Model = lifted[claudesession.OptionModel]
+	}
+	if d.Effort == "" {
+		d.Effort = lifted[claudesession.OptionEffort]
+	}
+	if _, ok := lifted[claudesession.OptionWhere]; ok || cc.Worktree {
+		d.Where = "worktree"
+	}
+	// Chrome: the key, else a --chrome or --no-chrome in the command,
+	// else unset (on where the claude host finds it).
+	switch {
+	case cc.Chrome != nil && *cc.Chrome:
+		d.Chrome = "on"
+	case cc.Chrome != nil:
+		d.Chrome = "off"
+	default:
+		d.Chrome = lifted[claudesession.OptionChrome]
+	}
+	return ui.SessionConfig{Argv: argv, Folder: cc.Folder, FirstMessage: cc.FirstMessage, Defaults: d}
+}
+
+// liftOptionFlags takes --model and --effort (each as two words or with
+// "="), and -w or --worktree (with its name, if one follows), out of
+// words, and says their values.
+func liftOptionFlags(words []string) ([]string, map[claudesession.Option]string) {
+	flags := map[string]claudesession.Option{"--model": claudesession.OptionModel, "--effort": claudesession.OptionEffort, "--worktree": claudesession.OptionWhere, "-w": claudesession.OptionWhere}
+	out, lifted := []string{}, map[claudesession.Option]string{}
+	for i := 0; i < len(words); i++ {
+		if words[i] == "--chrome" || words[i] == "--no-chrome" {
+			lifted[claudesession.OptionChrome] = map[string]string{"--chrome": "on", "--no-chrome": "off"}[words[i]]
+			continue
+		}
+		name, value, eq := strings.Cut(words[i], "=")
+		opt, ok := flags[name]
+		switch {
+		case !ok:
+			out = append(out, words[i])
+		case eq:
+			lifted[opt] = value
+		case opt == claudesession.OptionWhere && (i+1 == len(words) || strings.HasPrefix(words[i+1], "-")):
+			lifted[opt] = "" // its name is optional
+		case i+1 < len(words):
+			lifted[opt] = words[i+1]
+			i++
+		}
+	}
+	return out, lifted
 }
 
 // claudeHost is one connection to the host at a time, made on demand.
@@ -106,12 +162,28 @@ func (h *claudeHost) close() {
 	}
 }
 
-func (h *claudeHost) Start(ctx context.Context, key string, argv []string, folder, first string) error {
+func (h *claudeHost) Start(ctx context.Context, key string, argv []string, folder, first string, opts claudesession.Options, worktree string) error {
 	c, err := h.client()
 	if err != nil {
 		return err
 	}
-	return c.Start(ctx, key, argv, folder, first)
+	return c.Start(ctx, key, argv, folder, first, opts, worktree)
+}
+
+func (h *claudeHost) About(ctx context.Context) (bool, error) {
+	c, err := h.client()
+	if err != nil {
+		return false, err
+	}
+	return c.About(ctx)
+}
+
+func (h *claudeHost) Set(ctx context.Context, key string, option claudesession.Option, name string) error {
+	c, err := h.client()
+	if err != nil {
+		return err
+	}
+	return c.Set(ctx, key, option, name)
 }
 
 func (h *claudeHost) Send(ctx context.Context, key, text string) error {

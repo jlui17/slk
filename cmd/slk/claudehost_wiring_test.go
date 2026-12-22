@@ -11,22 +11,60 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gammons/slk/internal/claudesession"
 	"github.com/gammons/slk/internal/config"
 	"github.com/gammons/slk/internal/ui"
 )
 
-// [claude_code]'s command reaches the host as words; with any key unset
-// nothing does.
+var chromeOff = false
+
+// [claude_code]'s command reaches the host as words, its --model and
+// --effort as the options' defaults; with any key unset nothing does.
 func TestSessionConfig(t *testing.T) {
 	cc := config.ClaudeCode{Folder: "/src/kiosk", Command: " claude  --model opus ", FirstMessage: "/follow-slack-thread {link}"}
 	got := sessionConfig(cc)
-	want := ui.SessionConfig{Argv: []string{"claude", "--model", "opus"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}"}
+	want := ui.SessionConfig{Argv: []string{"claude"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}", Defaults: claudesession.Options{Model: "opus"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v; want %+v", got, want)
+	}
+	for _, c := range []struct {
+		cc   config.ClaudeCode
+		argv []string
+		want claudesession.Options
+	}{
+		{config.ClaudeCode{Command: "claude --model=sonnet --effort max"}, []string{"claude"}, claudesession.Options{Model: "sonnet", Effort: "max"}},
+		{config.ClaudeCode{Command: "claude --effort=low"}, []string{"claude"}, claudesession.Options{Effort: "low"}},
+		// The keys win over the command's words, which still go.
+		{config.ClaudeCode{Command: "claude --model opus", Model: "haiku", Effort: "high", PermissionMode: "acceptEdits"}, []string{"claude"}, claudesession.Options{Model: "haiku", Effort: "high", Mode: "acceptEdits"}},
+		// A value slk does not offer stays a default, which the start refuses.
+		{config.ClaudeCode{Command: "claude --model claude-opus-4-6", PermissionMode: "bypassPermissions"}, []string{"claude"}, claudesession.Options{Model: "claude-opus-4-6", Mode: "bypassPermissions"}},
+		// A last --model with no value is dropped.
+		{config.ClaudeCode{Command: "claude --model"}, []string{"claude"}, claudesession.Options{}},
+		// A worktree, by key or in the command, its name dropped.
+		{config.ClaudeCode{Command: "claude", Worktree: true}, []string{"claude"}, claudesession.Options{Where: "worktree"}},
+		{config.ClaudeCode{Command: "claude -w mine"}, []string{"claude"}, claudesession.Options{Where: "worktree"}},
+		{config.ClaudeCode{Command: "claude --worktree --model opus"}, []string{"claude"}, claudesession.Options{Model: "opus", Where: "worktree"}},
+		{config.ClaudeCode{Command: "claude --worktree=../../x"}, []string{"claude"}, claudesession.Options{Where: "worktree"}},
+		// Chrome: the key wins; else the command's --chrome or --no-chrome.
+		{config.ClaudeCode{Command: "claude --chrome"}, []string{"claude"}, claudesession.Options{Chrome: "on"}},
+		{config.ClaudeCode{Command: "claude --no-chrome"}, []string{"claude"}, claudesession.Options{Chrome: "off"}},
+		{config.ClaudeCode{Command: "claude --chrome", Chrome: &chromeOff}, []string{"claude"}, claudesession.Options{Chrome: "off"}},
+	} {
+		c.cc.Folder, c.cc.FirstMessage = "/src", "{link}"
+		got := sessionConfig(c.cc)
+		if !reflect.DeepEqual(got.Argv, c.argv) || got.Defaults != c.want {
+			t.Errorf("%+v: argv %q defaults %+v; want %q %+v", c.cc, got.Argv, got.Defaults, c.argv, c.want)
+		}
 	}
 	cc.Folder = "src/kiosk"
 	if got := sessionConfig(cc); !reflect.DeepEqual(got, ui.SessionConfig{}) {
 		t.Errorf("a relative folder: %+v; want none", got)
+	}
+	// A word the host would refuse (a try launch's environment does not
+	// pass config.Load): no session config at all.
+	cc.Folder, cc.Command = "/src/kiosk", "claude --add-dir /"
+	if got := sessionConfig(cc); !reflect.DeepEqual(got, ui.SessionConfig{}) {
+		t.Errorf("a command with --add-dir: %+v; want none", got)
 	}
 }
 
@@ -110,7 +148,7 @@ func TestClaudeHost_ConnectsOnDemandAndAgainAfterALoss(t *testing.T) {
 		t.Fatal("connected before any request")
 	case <-time.After(50 * time.Millisecond):
 	}
-	if err := h.Start(ctx, "T1/C1/1.2", []string{"claude"}, "/src", "hi"); err != nil {
+	if err := h.Start(ctx, "T1/C1/1.2", []string{"claude"}, "/src", "hi", claudesession.DefaultOptions, ""); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	first := <-conns
@@ -134,7 +172,7 @@ func TestClaudeHost_ConnectsOnDemandAndAgainAfterALoss(t *testing.T) {
 // With no host in the launch's environment, slk installs none.
 func TestWireClaudeHost_NothingWithoutTheBridge(t *testing.T) {
 	for _, env := range []map[string]string{{}, {"SLK_CLAUDE_HOST_ADDR": "host.docker.internal:1"}, {"SLK_CLAUDE_HOST_TOKEN": "x"}} {
-		closeHost := wireClaudeHost(nil, config.ClaudeCode{}, func(k string) string { return env[k] }, func(tea.Msg) {})
+		closeHost := wireClaudeHost(nil, config.ClaudeCode{}, nil, func(k string) string { return env[k] }, func(tea.Msg) {})
 		closeHost()
 	}
 }

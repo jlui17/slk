@@ -17,7 +17,24 @@
 #                  marks (raw HTML, script links) that must stay text, and one
 #                  with a long code block and a wide table
 #   "ignore stop"  ignores SIGTERM and the end of its input (only SIGKILL ends it)
+#   "say options"  says the model, effort and permission mode it runs with
 #   anything else  a Read and a Bash call that pass, then a short answer
+#
+# It takes --model, --effort and --permission-mode as Claude Code does
+# (an unknown mode exits 2, an unknown effort is warned of and dropped),
+# names them in its init line ("fake-<model>", permissionMode), and takes
+# set_permission_mode, set_model and apply_flag_settings{effortLevel}
+# while it runs, answering with what it took: on haiku, auto mode is
+# default, as on a model without auto mode. FAKE_REFUSE_MODEL=<name>
+# makes it refuse a set_model to that name; FAKE_MODE_ANSWER_AFTER=<s>
+# makes it take a set_permission_mode at once and answer that late. --worktree=<name> (or
+# --worktree <name>) runs it in <folder>/.claude/worktrees/<name>, which
+# its init names as its cwd (it makes no worktree); outside a git
+# repository it exits 1 with Claude Code's words, as the real flag does.
+# It takes --settings only as the host's deny of claude.ai Slack (and then
+# writes Claude Code's warning for it on stderr), and --chrome or
+# --no-chrome: with --chrome its init lists the claude-in-chrome server
+# and a tool of it, unless FAKE_CHROME_ABSENT=1.
 #
 # It exits 2 when the host's protocol flags are missing. With
 # FAKE_CLAUDE_RECORD=<file> it writes its argv, folder and two environment
@@ -32,6 +49,13 @@ import time
 import uuid
 
 SESSION = str(uuid.uuid4())
+# Claude Code 2.1's --permission-mode choices, and the default alias.
+CLI_MODES = ("acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan", "default")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# What it runs with: None is no flag, Claude Code's default.
+opts = {"model": None, "effort": None, "mode": None, "chrome": None}
+HOST_SETTINGS = '{"deniedMcpServers":[{"serverName":"claude.ai Slack"}]}'
+start_effort = [None]  # --effort, which a null effortLevel falls back to
 inbox = queue.Queue()
 out_lock = threading.Lock()
 counter = [0]
@@ -50,7 +74,8 @@ def uid():
 def assistant(*content):
     counter[0] += 1
     say({"type": "assistant", "message": {"id": "msg_fake_%d" % counter[0], "type": "message", "role": "assistant",
-                                          "model": "fake-model", "content": list(content), "stop_reason": None,
+                                          "model": "fake-" + (opts["model"] or "model"), "content": list(content),
+                                          "stop_reason": None,
                                           "usage": {"input_tokens": 1, "output_tokens": 1}},
          "parent_tool_use_id": None, "uuid": uid(), "session_id": SESSION})
 
@@ -88,6 +113,50 @@ def control_ok(rid, response=None):
                                                   "response": response or {}}})
 
 
+def control_error(rid, why):
+    say({"type": "control_response", "response": {"subtype": "error", "request_id": rid, "error": why}})
+
+
+def mode_in_effect(mode):
+    return "default" if mode == "auto" and opts["model"] == "haiku" else mode
+
+
+def control(m):
+    """Answers a control request that is not an interrupt: the options'
+    changes, and an empty success for any other."""
+    rid = m.get("request_id")
+    req = m.get("request", {})
+    sub = req.get("subtype")
+    if sub == "set_permission_mode":
+        if req.get("mode") not in CLI_MODES:
+            return control_error(rid, "fake: no permission mode %r" % req.get("mode"))
+        opts["mode"] = mode_in_effect(req["mode"])
+        late = float(os.environ.get("FAKE_MODE_ANSWER_AFTER", "0"))
+        if late:
+            took = opts["mode"]
+            threading.Timer(late, lambda: control_ok(rid, {"mode": took})).start()
+            return None
+        return control_ok(rid, {"mode": opts["mode"]})
+    if sub == "set_model":
+        model = req.get("model")
+        if not isinstance(model, str) or not model:
+            return control_error(rid, "set_model: model must be a string")
+        if model == os.environ.get("FAKE_REFUSE_MODEL"):
+            return control_error(rid, "fake: %s is not available here" % model)
+        opts["model"] = None if model == "default" else model
+        return control_ok(rid, {"model": "fake-" + (opts["model"] or "model")})
+    if sub == "apply_flag_settings":
+        settings = req.get("settings")
+        if not isinstance(settings, dict) or set(settings) != {"effortLevel"}:
+            return control_error(rid, "apply_flag_settings: settings must be an object")
+        level = settings["effortLevel"]
+        if level is not None and level not in EFFORTS:
+            return control_error(rid, "apply_flag_settings: unrecognized effortLevel")
+        opts["effort"] = start_effort[0] if level is None else level
+        return control_ok(rid)
+    control_ok(rid)
+
+
 def ask_permission(tid, name, inp):
     rid = "perm_" + uid()[:8]
     say({"type": "control_request", "request_id": rid, "request": {
@@ -112,7 +181,7 @@ def wait_answer(rid, timeout=None):
         if m.get("type") == "control_request" and m.get("request", {}).get("subtype") == "interrupt":
             return ("interrupt", m.get("request_id"))
         if m.get("type") == "control_request":
-            control_ok(m.get("request_id"))
+            control(m)
 
 
 def permission_turn(started, second):
@@ -293,6 +362,25 @@ def plain_turn(started, prompt):
     finish(started, result="done")
 
 
+def flag(argv, name):
+    if name in argv and argv.index(name) + 1 < len(argv):
+        return argv[argv.index(name) + 1]
+    return None
+
+
+def chrome_offered():
+    return opts["chrome"] == "on" and os.environ.get("FAKE_CHROME_ABSENT") != "1"
+
+
+def parents(d):
+    d = os.path.realpath(d)
+    while True:
+        yield d
+        if os.path.dirname(d) == d:
+            return
+        d = os.path.dirname(d)
+
+
 def prompt_text(m):
     c = m.get("message", {}).get("content")
     if isinstance(c, str):
@@ -321,14 +409,42 @@ def main():
             json.dump({"argv": argv, "cwd": os.getcwd(), "pid": os.getpid(),
                        "has_token": "SLK_CLAUDE_HOST_TOKEN" in os.environ,
                        "claudecode": "CLAUDECODE" in os.environ}, f)
-    need = [("--input-format", "stream-json"), ("--output-format", "stream-json"), ("--permission-mode", "auto")]
-    for flag, value in need:
-        if flag not in argv or argv.index(flag) + 1 >= len(argv) or argv[argv.index(flag) + 1] != value:
-            sys.stderr.write("fake: missing %s %s\n" % (flag, value))
+    for name, value in (("--input-format", "stream-json"), ("--output-format", "stream-json")):
+        if flag(argv, name) != value:
+            sys.stderr.write("fake: missing %s %s\n" % (name, value))
             sys.exit(2)
     if "-p" not in argv:
         sys.stderr.write("fake: missing -p\n")
         sys.exit(2)
+    if flag(argv, "--permission-mode") not in CLI_MODES:
+        sys.stderr.write("fake: argument %r is invalid for --permission-mode\n" % flag(argv, "--permission-mode"))
+        sys.exit(2)
+    settings = flag(argv, "--settings")
+    if settings is not None:
+        if settings != HOST_SETTINGS:
+            sys.stderr.write("fake: unexpected --settings %r\n" % settings)
+            sys.exit(2)
+        sys.stderr.write("Warning: claude.ai MCP server blocked by enterprise policy: claude.ai Slack\n")
+        sys.stderr.flush()
+    if "--chrome" in argv and "--no-chrome" in argv:
+        sys.stderr.write("fake: --chrome and --no-chrome\n")
+        sys.exit(2)
+    opts["chrome"] = "on" if "--chrome" in argv else "off" if "--no-chrome" in argv else None
+    worktree = next((a.split("=", 1)[1] for a in argv if a.startswith("--worktree=")), None) or flag(argv, "--worktree")
+    cwd = os.getcwd()
+    if worktree is not None:
+        if not any(os.path.isdir(os.path.join(d, ".git")) for d in parents(cwd)):
+            sys.stderr.write("Error: Can only use --worktree in a git repository, but %s is not one\n" % cwd)
+            sys.exit(1)
+        cwd = os.path.join(os.path.realpath(cwd), ".claude", "worktrees", worktree)
+    opts["cwd"] = cwd
+    opts["model"] = flag(argv, "--model")
+    opts["mode"] = mode_in_effect(flag(argv, "--permission-mode"))
+    opts["effort"] = flag(argv, "--effort")
+    if opts["effort"] is not None and opts["effort"] not in EFFORTS:
+        sys.stderr.write("Warning: Unknown --effort value %r\n" % opts["effort"])
+        opts["effort"] = None
+    start_effort[0] = opts["effort"]
     threading.Thread(target=read_stdin, daemon=True).start()
     inited = False
     stubborn = False
@@ -341,7 +457,7 @@ def main():
             return
         kind = m.get("type")
         if kind == "control_request":
-            control_ok(m.get("request_id"))
+            control(m)
             continue
         if kind != "user":
             continue
@@ -349,9 +465,10 @@ def main():
         started = time.time()
         if not inited:
             inited = True
-            say({"type": "system", "subtype": "init", "session_id": SESSION, "cwd": os.getcwd(),
-                 "model": "fake-model", "permissionMode": "auto", "tools": ["Bash", "Read", "Edit"],
-                 "mcp_servers": [], "slash_commands": [], "skills": [], "plugins": [],
+            say({"type": "system", "subtype": "init", "session_id": SESSION, "cwd": opts["cwd"],
+                 "model": "fake-" + (opts["model"] or "model"), "permissionMode": opts["mode"],
+                 "tools": ["Bash", "Read", "Edit"] + (["mcp__claude-in-chrome__navigate"] if chrome_offered() else []),
+                 "mcp_servers": [{"name": "claude-in-chrome", "status": "connected"}] if chrome_offered() else [], "slash_commands": [], "skills": [], "plugins": [],
                  "claude_code_version": "fake", "apiKeySource": "none", "output_style": "default",
                  "uuid": uid()})
         if "crash now" in p:
@@ -363,6 +480,9 @@ def main():
             signal.signal(signal.SIGTERM, signal.SIG_IGN)
             text("I will ignore a stop.")
             finish(started, result="stubborn")
+        elif "say options" in p:
+            text("Options: model %s, effort %s, mode %s, chrome %s" % (opts["model"] or "default", opts["effort"] or "default", opts["mode"], opts["chrome"] or "unset"))
+            finish(started, result="options")
         elif "say garbage" in p:
             with out_lock:
                 sys.stdout.write("not json at all\n")

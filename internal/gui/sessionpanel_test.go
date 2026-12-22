@@ -23,7 +23,7 @@ func TestRenderSessionPanel_NoSession(t *testing.T) {
 		t.Errorf("no thread draws %q", got)
 	}
 	got := renderSessionPanel(SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100"})
-	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-placeholder=""></div>`; got != want {
+	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-placeholder="" data-prestart="false" data-choice=""></div>`; got != want {
 		t.Errorf("no session draws\n%s\nwant\n%s", got, want)
 	}
 }

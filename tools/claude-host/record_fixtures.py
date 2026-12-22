@@ -115,6 +115,19 @@ def garbage(r, folder):
     r.until(exited)
 
 
+def options(r, folder):
+    r.request("start", argv=["claude"], folder=folder, first_message="hello",
+              options={"model": "opus", "effort": "high", "mode": "plan"})
+    r.until(result)
+    for option, value in (("mode", "acceptEdits"), ("model", "sonnet"), ("effort", "low")):
+        r.request("set", option=option, value=value)
+        r.until(lambda e: "options" in e)
+    r.request("send", text="say options")
+    r.until(result)
+    r.request("stop")
+    r.until(exited)
+
+
 def markdown(r, folder):
     r.request("start", argv=["claude"], folder=folder, first_message="write markdown")
     r.until(result)
@@ -149,7 +162,7 @@ def main():
             time.sleep(0.05)
         for name, play in (("plain", plain), ("allow", allow), ("replaced", replaced),
                            ("interrupted", interrupted), ("crash", crash), ("garbage", garbage),
-                           ("markdown", markdown), ("steps", steps)):
+                           ("options", options), ("markdown", markdown), ("steps", steps)):
             if only and name not in only:
                 continue
             _, events = scenario(name, folder, sock, token, play)

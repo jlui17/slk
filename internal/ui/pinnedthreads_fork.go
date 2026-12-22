@@ -519,7 +519,7 @@ func reducePinnedMsg(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	case PinnedThreadReadMsg:
 		return a.pinnedRead(m), true
 	case PinnedVersionMsg:
-		return a.pinnedVersionMoved(m.Version), true
+		return tea.Batch(a.pinnedVersionMoved(m.Version), a.rereadChoices()), true // rereadChoices: threadpage_sessionoptions_fork.go
 	case pinnedReloadedMsg:
 		return a.pinnedReloaded(m), true
 	case pinnedSeededMsg:

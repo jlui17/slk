@@ -38,6 +38,18 @@ type SessionPanel struct {
 	Folder, Started string
 	// Placeholder is the box's words in this state.
 	Placeholder string
+	// Options is the composer row (sessionoptions.go): what the session
+	// runs with, or with OptionsNext the thread's choice for its next
+	// session.
+	Options     []SessionOptionRow
+	OptionsNext bool
+	// Prestart is the panel of a pinned thread with no session yet
+	// (sessionoptions.go): its options row and Start, once Loading is
+	// over (slk has read the thread's kept options).
+	Prestart, Loading bool
+	// Choice is what the row shows as the next session's options
+	// ("opus/high/auto/folder"), which Start sends back.
+	Choice string
 }
 
 // SessionItem is one line of the transcript.
@@ -93,6 +105,7 @@ var sessionShapes = map[string]string{
 	"tool":   `<path d="m3.5 5 3 3-3 3M8.5 11.5h4"/>`,
 	"folder": `<path d="M2.5 4.5A1 1 0 0 1 3.5 3.5h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/>`,
 	"hide":   `<path d="m6 3.5 4.5 4.5L6 12.5"/>`,
+	"end":    `<path d="M8 2.5v5M5 4.2a5 5 0 1 0 6 0"/>`,
 }
 
 // sessionIcon is the svg of one of the panel's icons or of the pinned
@@ -121,15 +134,20 @@ func renderSessionPanel(v SessionPanel) string {
 	if v.Ask != nil {
 		ask = v.Ask.Request
 	}
-	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-placeholder="%s">`,
-		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, esc(v.Placeholder))
+	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-placeholder="%s" data-prestart="%t" data-choice="%s">`,
+		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, esc(v.Placeholder), v.Prestart, esc(v.Choice))
+	if v.Prestart { // sessionoptions.go
+		return b.String() + sessionPrestartHTML(v) + `</div>`
+	}
 	if v.Word.Text == "" {
 		b.WriteString(`</div>`)
 		return b.String()
 	}
-	b.WriteString(`<div class="sp-head" data-slot="head"><span class="sp-ttl">` + pinnedIcon("claude", "") + `Claude Code</span>` + sessionWordHTML(v.Word) + `<span class="sp-gap"></span>`)
+	b.WriteString(`<div class="sp-head" data-slot="head"><span class="sp-ttl">` + pinnedIcon("claude", "") + `<span class="sp-ttlw">Claude Code</span></span>` + sessionWordHTML(v.Word) + `<span class="sp-gap"></span>`)
 	if v.Running {
-		b.WriteString(`<button type="button" class="sp-ctl" data-action="` + ActionStopSession + `" data-key="X" title="Stop the session. A new one starts fresh." aria-label="Stop the session">` + pinnedIcon(string(pinned.ShapeSquare), "") + `<span class="nm">Stop</span></button>`)
+		// Ending the session is not interrupting a turn (the box's own
+		// button, session.js): its own words, a power shape, quiet.
+		b.WriteString(`<button type="button" class="sp-ctl sp-end" data-action="` + ActionStopSession + `" data-key="X" title="End the session: Claude Code exits, and a new session starts fresh (X)" aria-label="End the session">` + sessionIcon("end", "") + `<span class="nm">End session</span></button>`)
 	}
 	b.WriteString(`<button type="button" class="sp-ctl" data-action="panel" data-key="s" title="Hide the panel. The session goes on." aria-label="Hide the panel">` + sessionIcon("hide", "") + `</button></div>`)
 	b.WriteString(`<div class="sp-talk" data-slot="talk">`)
@@ -147,7 +165,7 @@ func renderSessionPanel(v SessionPanel) string {
 	case v.Stopped != nil:
 		b.WriteString(sessionStoppedHTML(*v.Stopped))
 	}
-	b.WriteString(`</div><p class="sp-foot" data-slot="foot">` + sessionIcon("folder", "") + `<span class="sp-folder">` + esc(v.Folder) + `</span>`)
+	b.WriteString(`</div>` + sessionOptionsHTML(v) + `<p class="sp-foot" data-slot="foot">` + sessionIcon("folder", "") + `<span class="sp-folder">` + esc(v.Folder) + `</span>`)
 	if v.Started != "" {
 		b.WriteString(`<span class="sp-age">· ` + esc(v.Started) + `</span>`)
 	}

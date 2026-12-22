@@ -203,7 +203,7 @@ await show('following');
 await inThread();
 await page.key('l');
 d = await drawn();
-check('l from the thread moves the keyboard into the panel, and the key line names its keys', d.keys && d.col === 'thread' && d.hints.includes('X Stop') && d.hints.includes('s Hide') && d.hints.includes('Esc Back to the thread') && !d.hints.some((h) => h.startsWith('x ')), d.hints);
+check('l from the thread moves the keyboard into the panel, and the key line names its keys', d.keys && d.col === 'thread' && d.hints.includes('X End session') && d.hints.includes('s Hide') && d.hints.includes('Esc Back to the thread') && !d.hints.some((h) => h.startsWith('x ')), d.hints);
 await page.key('h');
 d = await drawn();
 check('h moves it back to the thread', !d.keys && d.col === 'thread', d);
@@ -325,19 +325,20 @@ check('stopped: the key line names "s Start a new session", and no X or x', d.hi
 await page.key('s');
 await sleep(250);
 sent = sessionPosts(from);
-check('stopped: s in the panel starts a new session (start-session, the Target only)', sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0]), sent);
+check('stopped: s in the panel starts a new session (start-session, the Target and the row it showed)', sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/on', sent);
 from = s.posts.length;
 await page.click('#session [data-action="start-session"]');
 await sleep(250);
 sent = sessionPosts(from);
-check('stopped: a click on "Start a new session" starts one', sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0]), sent);
+check('stopped: a click on "Start a new session" starts one', sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown'), sent);
 
 // ---------- s means "start" only once its start has held still ----------
-// While the session runs, s hides the panel; once it stops, s starts a
-// new one. s pressed just as it stops (or crashes) meant hide: it starts
-// nothing and says the page moved, from the panel and from the thread
-// (the chip, whose move turned from "panel" to start-session). s after
-// the still time starts one.
+// While the session runs, s hides the panel; once it stops, s in the
+// panel starts a new one. s pressed just as it stops (or crashes) meant
+// hide: it starts nothing, from the panel (and says the page moved) and
+// from the thread (where s shows or hides the panel, never starts). s
+// after the still time starts one: in the panel at once, from the
+// thread once s has shown the panel again and s in it held still.
 await js(`(() => { window.__keyAt = {}; window.addEventListener('keydown', (e) => { window.__keyAt[e.key] = e.timeStamp; }, true); return true; })()`);
 // toasts gives the toasts the page raised since the last call.
 await js("(() => { window.__toasts = []; const own = slk.toast; slk.toast = (...a) => { window.__toasts.push(a[0]); return own(...a); }; return true; })()");
@@ -355,7 +356,7 @@ const changeThenKey = async (name, drawnNow, k, at) => {
   await sleep(50);
   return Math.round(await js(`window.__keyAt[${JSON.stringify(k)}] - window.__shownAt`));
 };
-const stoppedNow = `document.querySelector('#session [data-action="start-session"]') && document.querySelector('#head .ts-chip')?.dataset.action === 'start-session'`;
+const stoppedNow = `document.querySelector('#session [data-action="start-session"]') && document.querySelector('#head .ts-chip')?.dataset.s === 'stopped'`;
 // sAfterStop runs one cell: the session runs, the keyboard in the panel
 // or in the thread, the session stops or crashes, s about at ms after.
 const sAfterStop = async (how, where, at) => {
@@ -367,6 +368,14 @@ const sAfterStop = async (how, where, at) => {
   const from = s.posts.length;
   const after = await changeThenKey(how, stoppedNow, 's', at);
   await sleep(300);
+  // From the thread s hid the panel: s shows it again with the keys in
+  // it, and s on its Start, once still, starts.
+  if (where === 'thread' && at >= 400) {
+    await page.key('s');
+    await until(() => js("(() => { const b = document.querySelector('#session [data-action=\"start-session\"]'); return !!b && b.getClientRects().length > 0 && slk.keyStill(b, performance.now()); })()"));
+    await page.key('s');
+    await sleep(300);
+  }
   return { after, starts: posted(from, 'start-session').length, toast: await toasts() };
 };
 for (const how of ['stopped', 'crashed']) {
@@ -374,8 +383,8 @@ for (const how of ['stopped', 'crashed']) {
     for (const at of [20, 120, 250]) {
       const r = await sAfterStop(how, where, at);
       measured[`s-after-${how}-${where}-${at}`] = r.after;
-      check(`${how}, keyboard in the ${where}: s about ${at} ms after the session stopped starts nothing and says why`,
-        typeof r.after === 'number' && r.after < 400 && r.starts === 0 && r.toast.includes(where === 'panel' ? 'The session just stopped. Look, then press s again.' : 'The Claude Code button just changed. Look, then press s again.'), r);
+      check(`${how}, keyboard in the ${where}: s about ${at} ms after the session stopped starts nothing${where === 'panel' ? ' and says why' : ' (it hides the panel)'}`,
+        typeof r.after === 'number' && r.after < 400 && r.starts === 0 && (where === 'thread' || r.toast.includes('The session just stopped. Look, then press s again.')), r);
     }
     const r = await sAfterStop(how, where, 600);
     check(`${how}, keyboard in the ${where}: s after the still time starts one session`, r.after >= 400 && r.starts === 1, r);

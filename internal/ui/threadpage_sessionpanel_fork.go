@@ -60,9 +60,9 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 	v := gui.SessionPanel{TeamID: key.team, ChannelID: key.ch, ThreadTS: key.ts}
 	t := a.followTranscript(pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts})
 	if t == nil {
-		return v
+		return a.sessionPrestart(v) // threadpage_sessionoptions_fork.go
 	}
-	return sessionPanelOf(v, t, now)
+	return sessionOptionsPanel(sessionPanelOf(v, t, now), t, a.follows.choiceOf(pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts}), a.follows.chrome) // threadpage_sessionoptions_fork.go
 }
 
 // sessionPanelOf fills v with the transcript t at now.
@@ -102,6 +102,7 @@ var sessionItemKind = map[claudesession.ItemKind]gui.SessionItemKind{
 	claudesession.ItemError:   gui.SessionItemError,
 	claudesession.ItemNote:    gui.SessionItemNote,
 	claudesession.ItemAnswer:  gui.SessionItemAnswer,
+	claudesession.ItemInfo:    gui.SessionItemTurn,
 }
 
 // stoppedWhy says why a session stopped: the reader stopped it, claude

@@ -138,12 +138,12 @@ func renderThreadState(v ThreadState) string {
 // where the whole sentence would leave the title no room; its tooltip
 // has it all), or the session's chip with its word, which shows or hides
 // the session's panel (session.js: "panel" is the page's own move, no
-// action of slk's); on a stopped session it starts a new one, as the
-// panel's s does.
+// action of slk's). With no session, or a stopped one, it shows the
+// panel too, which starts one only from its Start.
 func followHTML(v ThreadState) string {
 	switch v.Follow {
 	case FollowStart:
-		return `<button type="button" class="ts-ctl ts-main ts-follow" data-action="` + ActionStartSession + `" data-key="session" title="Start a Claude Code session on this Mac that follows this thread" aria-label="Follow with Claude Code">` +
+		return `<button type="button" class="ts-ctl ts-main ts-follow" data-action="panel" data-key="session" title="Choose how a Claude Code session on this Mac starts for this thread, then start it" aria-label="Follow with Claude Code">` +
 			pinnedIcon("claude", "") + `<span class="nm">Follow<span class="long"> with Claude Code</span></span></button>`
 	case FollowUnset:
 		return `<button type="button" class="ts-ctl ts-unset" aria-disabled="true" title="Set [claude_code] in config.toml to follow threads">` +
@@ -152,7 +152,7 @@ func followHTML(v ThreadState) string {
 		w := v.Session
 		action, label, tip := "panel", "Claude Code session", "Show or hide the Claude Code session beside the thread"
 		if w.Kind == pinned.KindStopped {
-			action, label, tip = ActionStartSession, "Follow with Claude Code", "Its session stopped. Start a new Claude Code session on this Mac that follows this thread"
+			action, label, tip = "panel", "Follow with Claude Code", "Its session stopped. Show its panel to start a new one"
 		}
 		return fmt.Sprintf(`<button type="button" class="ts-chip" data-action="%s" data-key="session" data-s="%s" title="%s" aria-label="%s">%s<span class="lbl">Claude Code</span>%s</button>`,
 			action, esc(string(w.Kind)), esc(tip), esc(label), pinnedIcon("claude", "cc"), pinnedWordHTML(w))

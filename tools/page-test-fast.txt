@@ -38,3 +38,6 @@ pointer
 # session: the Claude Code panel's allow and deny card, and Enter means
 #   deny only once the card held still.
 session
+# session-composer: the box's button never sends or interrupts by a press
+#   aimed at its other meaning.
+session-composer

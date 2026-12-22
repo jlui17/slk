@@ -25,11 +25,12 @@ import (
 // followFakes stand in for Slack's permalink and the claude host, and
 // record every call slk makes of them.
 type followFakes struct {
-	mu    sync.Mutex
-	asked []string // Permalink: "channel ts thread_ts"
-	host  []string // the host's requests, one line each
-	link  func(channel, ts string) (string, error)
-	fail  map[string]error // the host's answer by op
+	mu     sync.Mutex
+	asked  []string // Permalink: "channel ts thread_ts"
+	host   []string // the host's requests, one line each
+	link   func(channel, ts string) (string, error)
+	fail   map[string]error // the host's answer by op
+	chrome bool             // the host's about: Claude in Chrome on this Mac
 }
 
 func (f *followFakes) calls() string {
@@ -48,8 +49,23 @@ func (f *followFakes) record(op, line string) error {
 // fakeSessionHost is the claude host as followFakes records it.
 type fakeSessionHost struct{ f *followFakes }
 
-func (h fakeSessionHost) Start(_ context.Context, key string, argv []string, folder, first string) error {
-	return h.f.record("start", fmt.Sprintf("start %s %q %s %q", key, argv, folder, first))
+func (h fakeSessionHost) Start(_ context.Context, key string, argv []string, folder, first string, opts claudesession.Options, worktree string) error {
+	line := fmt.Sprintf("start %s %q %s %q %s/%s/%s", key, argv, folder, first, opts.Model, opts.Effort, opts.Mode)
+	if opts.Chrome == "on" {
+		line += " chrome"
+	}
+	if opts.Where != "folder" || worktree != "" {
+		line += fmt.Sprintf(" where %s %q", opts.Where, worktree)
+	}
+	return h.f.record("start", line)
+}
+func (h fakeSessionHost) About(context.Context) (bool, error) {
+	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
+	return h.f.chrome, nil
+}
+func (h fakeSessionHost) Set(_ context.Context, key string, option claudesession.Option, name string) error {
+	return h.f.record("set", fmt.Sprintf("set %s %s %q", key, option, name))
 }
 func (h fakeSessionHost) Send(_ context.Context, key, text string) error {
 	return h.f.record("send", fmt.Sprintf("send %s %q", key, text))
@@ -71,7 +87,7 @@ func followLinkOf(k pinned.Key) string {
 }
 
 // testSessionConfig is the [claude_code] the tests set.
-var testSessionConfig = SessionConfig{Argv: []string{"claude", "--model", "opus"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}"}
+var testSessionConfig = SessionConfig{Argv: []string{"claude", "--name", "kiosk"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}", Defaults: claudesession.Options{Model: "opus"}}
 
 // followApp is pageApp's App, with the page reading, svc's one pinned
 // thread loaded, Slack's permalink faked and, with hasHost, a fake
@@ -117,6 +133,15 @@ func followAct(t *testing.T, app *App, pageURL, typ, id string, k pinned.Key, ex
 	more := ""
 	if len(extra) > 0 {
 		more = "," + extra[0]
+	}
+	// A start the page sends names what its row showed: the thread's
+	// options as slk holds them, read first as its panel reads them.
+	if typ == gui.ActionStartSession && len(extra) == 0 {
+		if _, read := app.follows.choice[k]; !read && app.followConfigured() {
+			postAction(t, app, pageURL, fmt.Sprintf(`{"type":%q,"id":%q,"team":%q,"channel":%q,"thread":%q,"message":""}`, gui.ActionReadSessionOptions, "read-"+id, k.Team, k.Channel, k.Thread))
+			pageOutcomeOf(t, pageURL, "read-"+id)
+		}
+		more = fmt.Sprintf(`,"shown":%q`, app.follows.choiceOf(k).String())
 	}
 	postAction(t, app, pageURL, fmt.Sprintf(`{"type":%q,"id":%q,"team":%q,"channel":%q,"thread":%q,"message":""%s}`, typ, id, k.Team, k.Channel, k.Thread, more))
 	return pageOutcomeOf(t, pageURL, id)
@@ -169,7 +194,7 @@ func TestStartSession_StartsClaudeOnTheHostWithTheConfigAndSlacksLink(t *testing
 	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != "done " {
 		t.Fatalf("outcome %q; want done", got)
 	}
-	want := fmt.Sprintf(`permalink [C1 %s ""] host [start T1/C1/%s ["claude" "--model" "opus"] /src/kiosk "/follow-slack-thread %s"]`, k.Thread, k.Thread, followLinkOf(k))
+	want := fmt.Sprintf(`permalink [C1 %s ""] host [start T1/C1/%s ["claude" "--name" "kiosk"] /src/kiosk "/follow-slack-thread %s" opus/default/auto]`, k.Thread, k.Thread, followLinkOf(k))
 	if got := fakes.calls(); got != want {
 		t.Errorf("calls\n %s\nwant\n %s", got, want)
 	}
@@ -242,9 +267,11 @@ func TestStartSession_FieldsOfItsOwnReachNothingItRuns(t *testing.T) {
 	followAct(t, plain, pageURL, gui.ActionStartSession, "f1", k)
 
 	app, fakes, k2, pageURL2, _ := followApp(t, true, true)
-	followAct(t, app, pageURL2, gui.ActionStartSession, "f1", k2,
+	postAction(t, app, pageURL2, fmt.Sprintf(`{"type":%q,"id":"r0","team":%q,"channel":%q,"thread":%q,"message":""}`, gui.ActionReadSessionOptions, k2.Team, k2.Channel, k2.Thread))
+	pageOutcomeOf(t, pageURL2, "r0")
+	followAct(t, app, pageURL2, gui.ActionStartSession, "f1", k2, fmt.Sprintf(`"shown":%q,`, app.follows.choiceOf(k2).String())+
 		`"command":"touch /tmp/slk-forged","argv":["bash","-c","x"],"folder":"/","cwd":"/","link":"https://evil.example/p1","args":["--dangerously-skip-permissions"],"first_message":"rm -rf ~","text":"forged",`+
-			`"SLK_CLAUDE_CODE_FOLDER":"/","SLK_CLAUDE_CODE_COMMAND":"bash","SLK_CLAUDE_CODE_FIRST_MESSAGE":"forged","claude_code":{"folder":"/","command":"bash"}`)
+		`"SLK_CLAUDE_CODE_FOLDER":"/","SLK_CLAUDE_CODE_COMMAND":"bash","SLK_CLAUDE_CODE_FIRST_MESSAGE":"forged","claude_code":{"folder":"/","command":"bash"}`)
 	if got, want := fakes.calls(), plainFakes.calls(); got != want {
 		t.Errorf("forged: %s\nplain:  %s", got, want)
 	}
@@ -257,7 +284,9 @@ func TestStartSession_FieldsOfItsOwnReachNothingItRuns(t *testing.T) {
 // starts nothing; once it stopped, a start starts a new one in its place.
 func TestStartSession_ASecondStartStartsNothing(t *testing.T) {
 	app, fakes, k, pageURL, _ := followApp(t, true, true)
-	cmd, out := app.pageStartSession(gui.Action{Type: gui.ActionStartSession, ID: "f0", Target: gui.Target{TeamID: k.Team, ChannelID: k.Channel, ThreadTS: k.Thread}})
+	postAction(t, app, pageURL, fmt.Sprintf(`{"type":%q,"id":"r0","team":%q,"channel":%q,"thread":%q,"message":""}`, gui.ActionReadSessionOptions, k.Team, k.Channel, k.Thread))
+	pageOutcomeOf(t, pageURL, "r0")
+	cmd, out := app.pageStartSession(gui.Action{Type: gui.ActionStartSession, ID: "f0", Target: gui.Target{TeamID: k.Team, ChannelID: k.Channel, ThreadTS: k.Thread}, Args: &gui.SessionStart{Shown: app.follows.choiceOf(k).String()}})
 	if out.State != gui.Pending {
 		t.Fatalf("first start %+v; want pending", out)
 	}

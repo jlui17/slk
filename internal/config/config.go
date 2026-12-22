@@ -460,6 +460,9 @@ func Load(path string) (Config, error) {
 		return cfg, err
 	}
 	cfg.Workspaces = resolved
+	if err := cfg.ClaudeCode.CommandError(); err != nil { // config_claudecode_fork.go
+		return cfg, err
+	}
 	for key, w := range cfg.Workspaces {
 		for i, r := range w.Suppress {
 			if strings.TrimSpace(r.Author) == "" {

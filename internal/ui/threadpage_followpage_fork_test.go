@@ -236,12 +236,12 @@ func TestFollowPageFixtures(t *testing.T) {
 func TestFollowPageFixtures_ShowTheirStates(t *testing.T) {
 	all := followPageFixtures(t)
 	for name, want := range map[string][]string{
-		"start":     {`data-action="start-session" data-key="session"`, `data-kind="time" aria-current="true"`, `data-slot="sessions"></div>`},
+		"start":     {`data-action="panel" data-key="session"`, `data-kind="time" aria-current="true"`, `data-slot="sessions"></div>`},
 		"unset":     {`class="ts-ctl ts-unset"`, `data-slot="sessions"></div>`},
 		"following": {`data-s="following"`, `<span class="nm">1 session</span>`},
 		"working":   {`data-s="session-working"`, `<span class="nm">1 session</span>`},
 		"asks":      {`data-s="session-waits"`, `data-kind="session-waits" aria-current="true"`, "<b>Your session asks:</b> May it run Bash: make build?", `class="ts-sline"`},
-		"stopped":   {`data-action="start-session" data-key="session" data-s="stopped"`, `<span class="nm">1 stopped session</span>`},
+		"stopped":   {`data-action="panel" data-key="session" data-s="stopped"`, `<span class="nm">1 stopped session</span>`},
 		"many":      {`<span class="nm">2 sessions</span>`, "started 25 min ago", "started 2 h ago"},
 	} {
 		fx := all[name]

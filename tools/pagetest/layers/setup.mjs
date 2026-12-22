@@ -108,6 +108,9 @@ const parts = {
   // A day of pinned threads, or the one with Claude Code sessions while
   // the sessions list is walked.
   pinned: () => state.pinned || fs.readFileSync(fixture('pinned', 'day.html'), 'utf8'),
+  // The Claude Code panel's session, for the thread shown, while its
+  // option menu is walked (state.session).
+  session: () => (state.session ? fs.readFileSync(fixture('session', 'following', 'session.html'), 'utf8').replace(/data-team="T1" data-thread="[^"]*"/, `data-team="T1" data-thread="${THREAD}"`) : ''),
 };
 const appForm = fs.readFileSync(fixture('apps', 'form.html'), 'utf8');
 const openForm = () => { state.form = appForm; s.push('form'); };
@@ -387,9 +390,13 @@ const layers = [
   // A row's title field (pinnedtitle.js), from its menu's Rename… (r):
   // every key types into it.
   { name: 'pinned-rename', t3: true, own: [], open: openRename },
+  // The Claude Code panel's option menu (session.js), m with the keys in
+  // the panel beside the thread.
+  { name: 'session-option', t3: true, own: ['j', 'k'], open: async () => { await showSession(); await press('m'); } },
 ].filter((l) => !l.t3 || t3);
-// The layers only the t3 look can open: its pinned sidebar's menus.
-const pinnedOnly = ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'pinned-field', 'pinned-rename'];
+// The layers only the t3 look can open: its pinned sidebar's menus and
+// the session panel's.
+const pinnedOnly = ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'pinned-field', 'pinned-rename', 'session-option'];
 // openRename has slk draw the sidebar with titles and the row menu's
 // title items (fixture/pintitles), until closeAll, and opens the first
 // row's title field.
@@ -401,6 +408,18 @@ async function openRename() {
   await page.click('#pinned .pn-row .pn-more');
   await landed();
   await press('r');
+}
+// showSession has slk draw a session for the thread shown, in the thread
+// view, with the keys in its panel, until closeAll.
+async function showSession() {
+  state.session = true;
+  s.push('session');
+  await page.asReader("slk.pinned.view('thread')");
+  await until(() => js('slk.session.reachable()'));
+  await page.asReader('slk.session.enter()');
+  // A key within 400 ms of the menu's last close does nothing
+  // (session.js): the reader, like this walk, opens it again after.
+  await until(() => js('!slk.session.quiet()'));
 }
 // enterPinned shows the sidebar and puts the keyboard on its first thread.
 // The Slack view it shows lays the channel out again, so the channel's
@@ -454,6 +473,11 @@ const closeAll = async () => {
   if (state.pinned) {
     state.pinned = '';
     s.push('pinned');
+    await sleep(50);
+  }
+  if (state.session) {
+    state.session = false;
+    s.push('session');
     await sleep(50);
   }
   if (state.form) { // a form that waits (forms.js) is no open layer

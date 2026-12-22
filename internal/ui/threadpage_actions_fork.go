@@ -152,6 +152,10 @@ var pageActions = map[string]pageAction{
 	gui.ActionAnswerSession:    {do: (*App).pageAnswerSession, targets: pinnedTargets},
 	gui.ActionInterruptSession: {do: (*App).pageInterruptSession, targets: pinnedTargets},
 	gui.ActionStopSession:      {do: (*App).pageStopSession, targets: pinnedTargets},
+	gui.ActionSetSessionOption: {do: (*App).pageSetSessionOption, targets: pinnedTargets},
+
+	// A thread's session options, read before its first session.
+	gui.ActionReadSessionOptions: {do: (*App).pageReadSessionOptions, targets: pinnedTargets, reads: true},
 
 	// Read state.
 	gui.ActionMarkUnread: {do: (*App).pageMarkUnread, settle: (*threadPage).settleMarkUnread, targets: threadOrChannelTargets},

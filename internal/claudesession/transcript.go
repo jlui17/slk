@@ -29,6 +29,8 @@ const (
 	// Detail are the ask's, Text "Allowed" or "Denied" and the reader's
 	// words.
 	ItemAnswer
+	// ItemInfo is slk's word on the session: a change claude took late.
+	ItemInfo
 )
 
 // Item is one entry of the transcript.
@@ -68,11 +70,26 @@ type Transcript struct {
 	State     pinned.SessionState
 	Since     time.Time
 	Items     []Item
-	Dropped   int            // items dropped from the start, past maxItems
-	Asks      []Ask          // open, oldest first
-	Exit      *Exit          // set once claude exited
-	Gen       uint64         // moves with every change
-	tools     map[string]int // tool_use id -> index in Items
+	Dropped   int   // items dropped from the start, past maxItems
+	Asks      []Ask // open, oldest first
+	Exit      *Exit // set once claude exited
+	// Options is what the session runs with, as the host and claude said:
+	// the names the host started it with, then claude's own words (the
+	// init's model and permission mode, each turn's model, a change it
+	// took). A model may be a full name, "claude-opus-5-5".
+	Options Options
+	// Worktree is the worktree the host started it in, "" for none.
+	Worktree string
+	// Unconfirmed holds the options whose change claude has not
+	// answered: the panel does not show a value for them as fact.
+	Unconfirmed map[Option]bool
+	// Init says claude's init line came; Chrome is its claude-in-chrome
+	// server's status there ("" when it lists none): Claude in Chrome is
+	// on only when claude offers it.
+	Init   bool
+	Chrome string
+	Gen    uint64         // moves with every change
+	tools  map[string]int // tool_use id -> index in Items
 }
 
 const (
@@ -81,6 +98,7 @@ const (
 	dropKeep  = 100
 	maxText   = 20000
 	maxDetail = 160
+	maxOption = 80
 )
 
 // NewTranscript is a session slk just asked the host to start, with the
@@ -168,7 +186,27 @@ func (t *Transcript) Apply(e Event, now time.Time) {
 	switch {
 	case e.Started != nil:
 		t.Folder = e.Started.Folder
+		t.Worktree = e.Started.Worktree
+		t.took(e.Started.Options)
 		t.Gen++
+	case e.Options != nil:
+		t.took(e.Options)
+		for opt := range e.Options {
+			delete(t.Unconfirmed, Option(opt))
+		}
+		for opt, name := range e.Late {
+			t.add(Item{Kind: ItemInfo, Text: "Claude Code took the change late: " + OptionNoun[Option(opt)] + " " + LabelOf(Option(opt), name) + ".", At: now})
+		}
+		t.Gen++
+	case e.OptionWaiting != nil:
+		if t.Unconfirmed == nil {
+			t.Unconfirmed = map[Option]bool{}
+		}
+		t.Unconfirmed[Option(e.OptionWaiting.Option)] = true
+		t.Gen++
+	case e.OptionRefused != nil:
+		delete(t.Unconfirmed, Option(e.OptionRefused.Option))
+		t.add(Item{Kind: ItemInfo, Text: cut("Claude Code refused the change late: "+e.OptionRefused.Error, maxText), At: now})
 	case e.Text != nil:
 		t.add(Item{Kind: ItemNote, Text: cut(*e.Text, maxText), At: now})
 	case e.Exit != nil:
@@ -183,21 +221,31 @@ func (t *Transcript) Apply(e Event, now time.Time) {
 // The lines of claude's stream-json output that slk reads; any other
 // field or type is ignored.
 type line struct {
-	Type      string `json:"type"`
-	Subtype   string `json:"subtype"`
-	RequestID string `json:"request_id"`
-	Message   *struct {
-		Content json.RawMessage `json:"content"`
-	} `json:"message"`
-	Error      string   `json:"error"`
-	IsError    bool     `json:"is_error"`
-	DurationMS int64    `json:"duration_ms"`
-	Errors     []string `json:"errors"`
-	Request    *struct {
+	Type       string   `json:"type"`
+	Subtype    string   `json:"subtype"`
+	RequestID  string   `json:"request_id"`
+	Message    *message `json:"message"`
+	Model      string   `json:"model"` // system/init
+	Cwd        string   `json:"cwd"`   // system/init
+	MCPServers []struct {
+		Name   string `json:"name"`
+		Status string `json:"status"`
+	} `json:"mcp_servers"` // system/init
+	PermissionMode string   `json:"permissionMode"` // system/init, system/status
+	Error          string   `json:"error"`
+	IsError        bool     `json:"is_error"`
+	DurationMS     int64    `json:"duration_ms"`
+	Errors         []string `json:"errors"`
+	Request        *struct {
 		Subtype  string         `json:"subtype"`
 		ToolName string         `json:"tool_name"`
 		Input    map[string]any `json:"input"`
 	} `json:"request"`
+}
+
+type message struct {
+	Content json.RawMessage `json:"content"`
+	Model   string          `json:"model"`
 }
 
 type block struct {
@@ -217,7 +265,30 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 		return
 	}
 	switch l.Type {
+	case "system":
+		if l.Subtype == "init" {
+			t.took(map[string]string{string(OptionModel): l.Model, string(OptionMode): l.PermissionMode})
+			t.Init = true
+			for _, s := range l.MCPServers {
+				if s.Name == "claude-in-chrome" {
+					t.Chrome = oneLine(cut(strings.TrimSpace(s.Status+" "), maxOption))
+					if t.Chrome == "" {
+						t.Chrome = "listed"
+					}
+				}
+			}
+			// Where claude runs: the worktree's folder when it made one.
+			if cwd := strings.TrimSpace(l.Cwd); strings.HasPrefix(cwd, "/") {
+				t.Folder = oneLine(cut(cwd, maxText))
+			}
+		} else if l.Subtype == "status" {
+			t.took(map[string]string{string(OptionMode): l.PermissionMode})
+		}
+		t.Gen++
 	case "assistant":
+		if l.Message != nil && l.Message.Model != "<synthetic>" {
+			t.took(map[string]string{string(OptionModel): l.Message.Model})
+		}
 		if l.Error != "" {
 			t.add(Item{Kind: ItemError, Text: "Claude Code reported an error: " + l.Error, At: now})
 		}
@@ -260,9 +331,7 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 	}
 }
 
-func blocks(m *struct {
-	Content json.RawMessage `json:"content"`
-}) []block {
+func blocks(m *message) []block {
 	if m == nil {
 		return nil
 	}
@@ -275,6 +344,16 @@ func blocks(m *struct {
 		return []block{{Type: "text", Text: s}}
 	}
 	return nil
+}
+
+// took records the options the host or claude named; an empty or
+// unknown key changes nothing.
+func (t *Transcript) took(given map[string]string) {
+	for _, opt := range AllOptions {
+		if v := strings.TrimSpace(given[string(opt)]); v != "" {
+			t.Options = t.Options.With(opt, oneLine(cut(v, maxOption)))
+		}
+	}
 }
 
 // settle puts the state where the asks and the turn say: Asks while one

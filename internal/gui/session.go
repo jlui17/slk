@@ -17,7 +17,28 @@ const (
 	ActionInterruptSession = "interrupt-session"
 	// ActionStopSession ends the session.
 	ActionStopSession = "stop-session"
+	// ActionReadSessionOptions asks slk for the thread's kept options, so
+	// its panel shows them before the thread's first session starts.
+	ActionReadSessionOptions = "read-session-options"
+	// ActionSetSessionOption chooses one of the session's options
+	// (SessionOption): its model, effort or permission mode.
+	ActionSetSessionOption = "set-session-option"
 )
+
+// SessionStart is a start-session's own field: the options the panel's
+// row showed when the reader pressed Start (its part's data-choice),
+// which slk starts with only if they are still the thread's.
+type SessionStart struct {
+	Shown string `json:"shown"`
+}
+
+// SessionOption is a set-session-option's own fields: the option
+// ("model", "effort", "mode") and the value's name, which slk and the
+// claude host each check against their own table.
+type SessionOption struct {
+	Option string `json:"option"`
+	Value  string `json:"value"`
+}
 
 // SessionPrompt is a send-to-session's own field: the reader's prompt.
 type SessionPrompt struct {

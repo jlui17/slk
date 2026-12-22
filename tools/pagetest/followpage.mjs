@@ -190,14 +190,14 @@ for (const st of STATES) {
     let want;
     if (st === 'start') {
       want = narrow ? 'Follow s' : 'Follow with Claude Code s';
-      ok = d.kind === 'start' && d.control === want && d.action === 'start-session' && d.mark && !d.sessions;
+      ok = d.kind === 'start' && d.control === want && d.action === 'panel' && d.mark && !d.sessions;
     } else if (st === 'unset') {
       want = narrow ? 'Set [claude_code] to follow' : 'Set [claude_code] in config.toml to follow threads';
       ok = d.kind === 'unset' && d.control === want && !d.action && !d.key && !d.sessions;
     } else {
       const wd = WORD[st];
       want = `${narrow ? '' : 'Claude Code '}${wd} s`;
-      ok = d.kind === 'chip' && d.control === want && d.mark && d.action === (st === 'stopped' ? 'start-session' : 'panel')
+      ok = d.kind === 'chip' && d.control === want && d.mark && d.action === 'panel'
         && d.word.text === wd && d.word.shape === SHAPES[wd] && d.word.tone === TONES[wd] && d.edge === (st === 'asks');
     }
     check(`${st} ${w}: the header's control reads "${want}"${d.word ? `, its word with its shape in ${TONES[d.word.text]}` : ''}`, ok, d);
@@ -240,9 +240,12 @@ const startStill = async () => page.untilClickActs(await js(`(() => { const r = 
 // targetOnly says p carries the Target of the thread ts and nothing else.
 const targetOnly = (p, ts = TS) => JSON.stringify(Object.keys(p).sort()) === JSON.stringify(TARGET) && p.team === 'T1' && p.channel === CH && p.thread === ts && p.message === '';
 for (const [st, how, type] of [
-  ['start', 's', 'start-session'], ['start', 'click', 'start-session'],
+  // Follow, and a stopped session's chip, show the panel, which starts a
+  // session only from its own Start (session-options.mjs walks it): with
+  // no session part here they send slk nothing.
+  ['start', 's', ''], ['start', 'click', ''],
   ['following', 's', ''], ['working', 'click', ''], ['asks', 's', ''], ['asks', 'click', ''],
-  ['asks', 'line', ''], ['stopped', 's', 'start-session'], ['stopped', 'click', 'start-session'],
+  ['asks', 'line', ''], ['stopped', 's', ''], ['stopped', 'click', ''],
 ]) {
   await show(st);
   await inThread();
@@ -275,15 +278,8 @@ await page.click('#head .ts-session > *');
 await sleep(250);
 check('unset: s and a click send nothing', !sessionPosts(from).length, posted(from));
 
-// A refusal says slk's reason.
-await show('start');
-await inThread();
-state.answer['start-session'] = ['refused', 'Set [claude_code] in config.toml to follow threads.'];
-await startStill();
-await page.key('s');
-const refused = await until(() => js("[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Set [claude_code] in config.toml to follow threads.'))"));
-delete state.answer['start-session'];
-check('a refused start-session says slk\'s reason in a toast', refused, await js("[...document.querySelectorAll('.toast')].map((t) => t.textContent)"));
+// A refusal says slk's reason: session-options.mjs, from the panel's
+// Start, which is where a session starts now.
 
 // ---------- only his own act starts a session ----------
 // Not a load, a reload, a redraw, a hover, a click the page did not get

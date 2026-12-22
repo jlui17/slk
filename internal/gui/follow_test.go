@@ -30,12 +30,12 @@ func TestRenderThreadStateFollowControl(t *testing.T) {
 		has    []string
 	}{
 		{"none", followState(FollowNone, pinned.Word{}, pinned.SessionLine{}), "", nil},
-		{"start", followState(FollowStart, pinned.Word{}, pinned.SessionLine{}), ActionStartSession, []string{`aria-label="Follow with Claude Code"`, `Follow<span class="long"> with Claude Code</span>`}},
+		{"start", followState(FollowStart, pinned.Word{}, pinned.SessionLine{}), "panel", []string{`aria-label="Follow with Claude Code"`, `Follow<span class="long"> with Claude Code</span>`}},
 		{"unset", followState(FollowUnset, pinned.Word{}, pinned.SessionLine{}), "", []string{`aria-disabled="true"`, "Set [claude_code] in config.toml to follow threads"}},
 		{"following", followState(FollowChip, word(pinned.StateFollowing), pinned.SessionLine{}), "panel", []string{`data-s="following"`, `<span class="lbl">Claude Code</span>`, ">Following</span>"}},
 		{"working", followState(FollowChip, word(pinned.StateWorking), pinned.SessionLine{}), "panel", []string{`data-s="session-working"`, ">Working</span>", `class="i spin"`}},
 		{"asks", followState(FollowChip, word(pinned.StateAsks), pinned.SessionLine{}), "panel", []string{`data-s="session-waits"`, ">Waits for you</span>"}},
-		{"stopped", followState(FollowChip, word(pinned.StateStopped), pinned.SessionLine{}), ActionStartSession, []string{`data-s="stopped"`, ">Stopped</span>", `aria-label="Follow with Claude Code"`}},
+		{"stopped", followState(FollowChip, word(pinned.StateStopped), pinned.SessionLine{}), "panel", []string{`data-s="stopped"`, ">Stopped</span>", `aria-label="Follow with Claude Code"`}},
 	}
 	for _, c := range cases {
 		got := renderThreadState(c.v)

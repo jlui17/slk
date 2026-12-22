@@ -120,10 +120,15 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 	}
 	open := fixDay()[6].Key
 	open.Thread = fixOpenTS
+	// build draws the thread with session tr; a nil tr is the thread before
+	// its first session, with its options read or, with reading, not yet.
+	reading := false
 	build := func(tr *claudesession.Transcript) sessionPageFixture {
 		day := fixDay()
 		day[6].Key = open
-		day[6].Session = tr.Session()
+		if tr != nil {
+			day[6].Session = tr.Session()
+		}
 		threads := map[pinned.Key]pinned.Thread{}
 		for _, th := range day {
 			threads[th.Key] = th
@@ -140,7 +145,17 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		}
 		st.Follow, st.Session = followControlOf(true, true, th.Session, fixNow)
 		store.SetThreadState(st)
-		store.SetSessionPanel(sessionPanelOf(gui.SessionPanel{TeamID: "T1", ChannelID: open.Channel, ThreadTS: open.Thread}, tr, fixNow))
+		base := gui.SessionPanel{TeamID: "T1", ChannelID: open.Channel, ThreadTS: open.Thread}
+		switch {
+		case tr == nil && reading:
+			base.Prestart, base.Loading, base.Folder, base.Placeholder = true, true, "/work/project", "Start the session to write to it"
+			store.SetSessionPanel(base)
+		case tr == nil:
+			base.Prestart, base.Folder, base.Placeholder = true, "/work/project", "Start the session to write to it"
+			store.SetSessionPanel(sessionOptionsPanel(base, nil, fixtureChoice, fixtureChrome))
+		default:
+			store.SetSessionPanel(sessionOptionsPanel(sessionPanelOf(base, tr, fixNow), tr, fixtureChoice, fixtureChrome))
+		}
 		return sessionPageFixture{pinned: part("pinned"), state: part("thread-state"), session: part("session")}
 	}
 	long := replayed(t, "plain", open, 10)
@@ -165,6 +180,15 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		"replaced":  build(replayed(t, "replaced", open, 9)),
 		"crashed":   build(replayed(t, "crash", open, -1)),
 		"stopped":   build(replayed(t, "plain", open, -1)),
+		"options":   build(replayed(t, "options", open, 16)),
+		"worktree":  build(inWorktree(replayed(t, "plain", open, 10), open)),
+		"prestart":  build(nil),
+		"reading":   func() sessionPageFixture { reading = true; defer func() { reading = false }(); return build(nil) }(),
+		"nochrome": func() sessionPageFixture {
+			fixtureChrome = false
+			defer func() { fixtureChrome = true }()
+			return build(nil)
+		}(),
 		// The fake's Markdown reply alone, as it works; then its replies of
 		// hostile marks and of a long code block and a wide table too, with
 		// the turn ended.
@@ -204,21 +228,41 @@ func TestSessionPageFixtures(t *testing.T) {
 	}
 }
 
+// inWorktree is tr as the host says it started in the thread's worktree.
+func inWorktree(tr *claudesession.Transcript, k pinned.Key) *claudesession.Transcript {
+	name, _ := claudesession.WorktreeName(k.Channel, k.Thread)
+	tr.Apply(claudesession.Event{Key: sessionKey(k), Started: &claudesession.Started{Folder: "/work/project/.claude/worktrees/" + name, Options: map[string]string{"where": "worktree"}, Worktree: name}}, fixNow)
+	return tr
+}
+
+// fixtureChoice is the thread's choice in the fixtures: a stopped
+// session's row shows it for the next one.
+var fixtureChoice = claudesession.Options{Model: "opus", Effort: "high", Mode: "auto", Where: "folder", Chrome: "on"}
+
+// fixtureChrome says the fixtures' Mac has Claude in Chrome; the
+// "nochrome" state draws one that has not.
+var fixtureChrome = true
+
 // The fixtures are in the states they are named for, and the two asks
 // are different requests.
 func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 	all := sessionPageFixtures(t)
 	for name, want := range map[string][]string{
 		"working":       {`data-state="session-working"`, `class="sp-working"`, `data-action="stop-session"`},
-		"following":     {`data-state="following"`, "Worked for 0 s"},
+		"following":     {`data-state="following"`, "Worked for 0 s", `<span class="sp-on">Model</span> <b>fake-model</b>`, `<span class="sp-on">Mode</span> <b>Auto</b>`, `data-value="high" aria-checked="true"`},
 		"long":          {`data-state="following"`},
 		"asks":          {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
 		"replaced":      {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
 		"crashed":       {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;"},
-		"stopped":       {`data-state="stopped"`, "<b>Stopped by you.</b> <kbd>s</kbd> starts a new session."},
+		"stopped":       {`data-state="stopped"`, "<b>Stopped by you.</b> <kbd>s</kbd> starts a new session.", `<span class="sp-next">Next session</span>`, `<span class="sp-on">Effort</span> <b>High</b>`},
 		"steps-running": {`data-state="session-working"`, `<span class="sp-sumw">Read 3 files, searched 1 time</span>`, `class="sp-todos"`, "<b>Bash</b> <code>go test ./internal/cache/</code></p>"},
 		"steps-asks":    {`data-state="session-waits"`, "May it run <b>Bash</b> <code>git push origin fix-cache</code>?"},
 		"steps":         {"Read 3 files, edited 1 file, ran 2 commands, searched 1 time, updated the to-do list, used 1 other tool", "1 failed</span>", "Ran 1 command, updated the to-do list", "4 of 4 done", `<p class="sp-answer">Allowed · <b>Bash</b>`, `data-state="following"`, "Worked for 0 s"},
+		"prestart":      {`data-prestart="true"`, "<b>No session yet.</b>", `data-action="start-session" data-key="session">Start`, `<span class="sp-next">Next session</span>`},
+		"reading":       {`data-prestart="true"`, "Reading this thread"},
+		"nochrome":      {`<span class="sp-on">Chrome</span> <b>not available on this machine</b>`, `data-fixed="true"`},
+		"worktree":      {`<span class="sp-on">Where</span> <b>Worktree slack-`, `data-fixed="true"`, `.claude/worktrees/slack-`},
+		"options":       {`<span class="sp-on">Model</span> <b>fake-sonnet</b>`, `<span class="sp-on">Effort</span> <b>Low</b>`, `<span class="sp-on">Mode</span> <b>Accept edits</b>`},
 	} {
 		for _, w := range want {
 			if !strings.Contains(all[name].session, w) {

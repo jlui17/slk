@@ -184,6 +184,7 @@
       }
     }
     if (action === 'panel') {
+      if (!slk.inAct()) return; // only his own key or click shows or hides it
       slk.session?.toggle(k);
       slk.keyline();
       return;

@@ -16,7 +16,7 @@ import (
 )
 
 // Event is one line the host sends about a session: exactly one of
-// Started, Line, Text or Exit is set.
+// Started, Line, Text, Options or Exit is set.
 type Event struct {
 	Key     string          `json:"key"`
 	Seq     uint64          `json:"seq"`
@@ -24,11 +24,34 @@ type Event struct {
 	Line    json.RawMessage `json:"line,omitempty"`
 	Text    *string         `json:"text,omitempty"`
 	Exit    *Exit           `json:"exit,omitempty"`
+	// Options is a change of an option claude took, as claude says it
+	// took it: {"mode": "plan"}; Late, with it, names what was asked when
+	// claude answered after the host's wait.
+	Options map[string]string `json:"options,omitempty"`
+	Late    map[string]string `json:"late,omitempty"`
+	// OptionWaiting says a change got no answer in the host's wait: the
+	// option is not confirmed. OptionRefused is claude's late refusal.
+	OptionWaiting *OptionWaiting `json:"option_waiting,omitempty"`
+	OptionRefused *OptionRefused `json:"option_refused,omitempty"`
 }
 
-// Started says the host started claude for the session, in Folder.
+// OptionWaiting names the option whose change claude has not answered.
+type OptionWaiting struct {
+	Option string `json:"option"`
+}
+
+// OptionRefused is claude's late refusal of a change, in its words.
+type OptionRefused struct {
+	Option string `json:"option"`
+	Error  string `json:"error"`
+}
+
+// Started says the host started claude for the session, in Folder, with
+// Options (by name), in the worktree named Worktree ("" for none).
 type Started struct {
-	Folder string `json:"folder"`
+	Folder   string            `json:"folder"`
+	Options  map[string]string `json:"options"`
+	Worktree string            `json:"worktree"`
 }
 
 // Exit is how claude ended: Code with no Signal, Signal when a signal
@@ -56,6 +79,7 @@ const maxLine = 32 << 20
 type reply struct {
 	ok  bool
 	err string
+	raw []byte // the whole line, for a reply that carries more (about)
 }
 
 // Client is one connection to the host. Its requests may be sent from
@@ -109,7 +133,7 @@ func (c *Client) read() {
 			delete(c.pending, *head.Reply)
 			c.mu.Unlock()
 			if ch != nil {
-				ch <- reply{ok: head.OK, err: head.Error}
+				ch <- reply{ok: head.OK, err: head.Error, raw: append([]byte(nil), sc.Bytes()...)}
 			}
 			continue
 		}
@@ -139,6 +163,11 @@ func (c *Client) Events() <-chan Event { return c.events }
 func (c *Client) Close() error { return c.conn.Close() }
 
 func (c *Client) request(ctx context.Context, op string, fields map[string]any) error {
+	return c.requestInto(ctx, op, fields, nil)
+}
+
+// requestInto is request, and reads the reply's other fields into into.
+func (c *Client) requestInto(ctx context.Context, op string, fields map[string]any, into any) error {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -168,6 +197,9 @@ func (c *Client) request(ctx context.Context, op string, fields map[string]any) 
 		if !r.ok {
 			return RefusedError{Reason: r.err}
 		}
+		if into != nil {
+			return json.Unmarshal(r.raw, into)
+		}
 		return nil
 	case <-ctx.Done():
 		c.mu.Lock()
@@ -178,9 +210,31 @@ func (c *Client) request(ctx context.Context, op string, fields map[string]any) 
 }
 
 // Start asks the host to start claude for key: argv's first word must be
-// "claude", folder an existing absolute folder, first the first prompt.
-func (c *Client) Start(ctx context.Context, key string, argv []string, folder, first string) error {
-	return c.request(ctx, "start", map[string]any{"key": key, "argv": argv, "folder": folder, "first_message": first})
+// "claude", folder an existing absolute folder, first the first prompt,
+// opts names the session's options, and worktree the worktree's name
+// when opts.Where is "worktree".
+func (c *Client) Start(ctx context.Context, key string, argv []string, folder, first string, opts Options, worktree string) error {
+	req := map[string]any{"key": key, "argv": argv, "folder": folder, "first_message": first, "options": opts.Map()}
+	if worktree != "" {
+		req["worktree"] = worktree
+	}
+	return c.request(ctx, "start", req)
+}
+
+// About asks the host what this Mac offers: whether it has Claude in
+// Chrome's extension host.
+func (c *Client) About(ctx context.Context) (chrome bool, err error) {
+	var got struct {
+		Chrome bool `json:"chrome"`
+	}
+	err = c.requestInto(ctx, "about", map[string]any{}, &got)
+	return got.Chrome, err
+}
+
+// Set asks the host to change one option of key's running session to
+// name. The host answers once claude took it, after its Options event.
+func (c *Client) Set(ctx context.Context, key string, option Option, name string) error {
+	return c.request(ctx, "set", map[string]any{"key": key, "option": string(option), "value": name})
 }
 
 // Send sends the reader's prompt to key's session.
