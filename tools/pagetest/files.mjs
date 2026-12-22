@@ -579,12 +579,12 @@ await click(`#col-chan textarea`);
 check('the channel\'s box offers no Alt+↵', !(await keyline()).some((h) => h.includes('Alt+↵')), await keyline());
 await key('Escape');
 // His Esc left his keys in the channel (his click put slk's keyboard
-// there), which 760 hides: the width moves them to the thread and holds
-// to say so. He ends that hold.
+// there), which 760 hides: the width moves them to the thread, and his
+// next key holds to say so (page.js, W7: the width alone starts no
+// hold). He ends that hold.
 await size(760, 900);
-// The width's hold shows once the page has laid out again, which under
-// load can take seconds.
-for (let i = 0; i < 250 && !(await js('slk.holding()')); i++) await sleep(20);
+await key('j');
+check("narrowed to 760, his keys in the channel's column: his next key holds, for the page's size", (await tab.banner())?.cause === 'resize', await tab.banner());
 await tab.endHold();
 
 // ---------- the / command list ----------

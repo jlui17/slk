@@ -68,6 +68,7 @@ composer
 split-moves
 still-held
 slash
+files
 complete-guards
 people
 pending-stamp
@@ -101,6 +102,4 @@ session-composer
 # Left out too, because they fail for a known cause: more, list,
 # listsort and draftpreview, whose second press can fall inside the
 # browser's 500 ms multi-click window; read, whose narrowing cell fails
-# on every run; files, whose three slash-command list cells fail on
-# every run: after he ends the hold the window's narrowing raised, his
-# click into the reply box it moved his keys to raises it again.
+# on every run.
