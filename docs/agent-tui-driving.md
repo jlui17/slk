@@ -21,8 +21,10 @@ herdr pane split --pane <own-pane> --direction right --ratio 0.5
 herdr pane run <pane> 'SLK_ROLE=agent <checkout>/tools/run-docker.sh'
 ```
 
-`run-docker.sh` prints `container: slk-agent-<pid>` on start — record it;
-that name is the only thing teardown is allowed to kill.
+`run-docker.sh` prints `container: slk-agent-backend` and `exec: <id>` on
+start. The container is the one backend every agent session shares: never
+kill, stop or remove it. Record the pane id; closing that pane is what
+stops this slk.
 
 Wait and read:
 
@@ -34,10 +36,10 @@ herdr pane read --source visible <pane>        # live screen
 `--source recent` (the default) can lag the live screen; use `visible` for
 assertions. `--ansi` keeps styling when colors are the thing under test.
 
-Teardown: `docker kill <recorded container name>`, then
-`herdr pane close <pane>`. Never select containers by pattern or label for
-killing; the label (`slk.role=agent`) is a guardrail for what you must NOT
-touch (anything without it), not a kill list.
+Teardown: `herdr pane close <pane>`, the pane you recorded. Closing it
+stops the slk in it (the bridge runs `tools/stop-exec.sh <id>` inside the
+backend). No `docker kill`: the container named on start is shared with
+every other agent session.
 
 ## Two traps
 
