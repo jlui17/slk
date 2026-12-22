@@ -877,10 +877,19 @@
     ],
   });
 
-  const layers = {};
-  const menuLabels = { snooze: 'the snooze menu', row: "the thread's menu", sessions: 'the sessions list', groups: "the thread's group menu", group: "the group's menu" };
+  // Each menu is a layer, named in full where it registers: the page's
+  // tables of layer kinds are keyed by that name (page.js: outsidePress,
+  // layerKinds), and tools/pagetest/static.mjs reads it here to hold
+  // them to it.
+  const menuLayer = (name) => ({ row: () => menus[name].kb.el(), rank: slk.rank.menu, open: () => !menus[name].el.hidden, repeats: ['j', 'k'], close: () => closeMenu(name) });
+  const layers = {
+    snooze: slk.layer({ name: 'pinned-snooze', label: 'the snooze menu', el: () => menus.snooze.el, ...menuLayer('snooze') }),
+    row: slk.layer({ name: 'pinned-row', label: "the thread's menu", el: () => menus.row.el, ...menuLayer('row') }),
+    sessions: slk.layer({ name: 'pinned-sessions', label: 'the sessions list', el: () => menus.sessions.el, ...menuLayer('sessions') }),
+    groups: slk.layer({ name: 'pinned-groups', label: "the thread's group menu", el: () => menus.groups.el, ...menuLayer('groups') }),
+    group: slk.layer({ name: 'pinned-group', label: "the group's menu", el: () => menus.group.el, ...menuLayer('group') }),
+  };
   for (const [name, m] of Object.entries(menus)) {
-    layers[name] = slk.layer({ name: `pinned-${name}`, row: () => m.kb.el(), label: menuLabels[name], rank: slk.rank.menu, open: () => !m.el.hidden, el: () => m.el, repeats: ['j', 'k'], close: () => closeMenu(name) });
     layers[name].mode = slk.mode({
       active: () => !m.el.hidden,
       hints: () => [

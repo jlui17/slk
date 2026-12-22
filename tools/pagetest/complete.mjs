@@ -305,6 +305,46 @@ await js(`(() => { const a = document.getElementById('box'); a.value = 'No objec
 await settle();
 await shot('760-typing.png');
 
+// ---------- a click outside the list ----------
+// The list is the box's own and no layer. A click anywhere outside it
+// and its box closes it and leaves the text as typed, as in the Slack
+// app: one that takes the cursor out of the box (on a message, on a
+// header), and one on empty ground outside the columns, which moves no
+// cursor (page.js), so the box keeps it. The key line's own hints for
+// the list (Choose, Close) are the list's keys, pressed: a click on
+// Choose still picks.
+await size(1440, 900);
+const emptyGround = await js(`(() => { for (let y = innerHeight - 60; y > 20; y -= 16) for (let x = 6; x < innerWidth - 6; x += 16) { const at = document.elementFromPoint(x, y); if (at && !at.closest('.col, #keyline, #held, .complete, button, a, input, textarea, label, article.msg') && !slk.acting(at)) return [x, y]; } return null; })()`);
+const pointOf = (selector) => js(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r?.width ? [Math.round(r.left + Math.min(r.width / 2, 60)), Math.round(r.top + r.height / 2)] : null; })()`);
+const openEmojiList = async () => {
+  await tab.click('#box'); // the box shows its buttons while it has the cursor
+  await tab.click('#box-shell .tool[data-list="emoji"]');
+  await settle();
+};
+const outsideList = [];
+for (const [name, at] of [["a thread message's text", await pointOf('#thread article.msg .body p')], ["a channel message's text", await pointOf('#channel article.msg .body p')], ["the thread's header", await pointOf('#head .head-in')], ['empty ground outside the columns', emptyGround]]) {
+  await openEmojiList();
+  const opened = (await list()).open;
+  const typed = (await boxState()).value;
+  if (at) await tab.mouse(at[0], at[1], true);
+  await settle();
+  const after = await boxState();
+  outsideList.push({ name, at, opened, open: (await list()).open, box: after.focused, kept: after.value === typed });
+  if ((await list()).open) await key('Escape');
+}
+const tookCursor = outsideList.filter((o) => o.name !== 'empty ground outside the columns');
+check('a click that takes the cursor out of the box (on a message, on a header) closes its list and leaves the text as typed', tookCursor.every((o) => o.at && o.opened && !o.open && !o.box && o.kept), tookCursor);
+const onGround = outsideList.filter((o) => o.name === 'empty ground outside the columns');
+check('a click on empty ground outside the columns closes the list too: the text stays as typed and the box keeps the cursor', onGround.length === 1 && onGround.every((o) => o.at && o.opened && !o.open && o.box && o.kept), onGround);
+await openEmojiList();
+const beforeChoose = { open: (await list()).open, value: (await boxState()).value };
+const choose = await js(`(() => { const b = [...document.querySelectorAll('#hints button')].find((x) => x.textContent.includes('Choose')); const r = b?.getBoundingClientRect(); return r?.width ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`);
+if (choose) await tab.mouse(choose[0], choose[1], true);
+await settle();
+const afterChoose = { open: (await list()).open, value: (await boxState()).value, focused: (await boxState()).focused };
+check('a click on Choose in the key line still picks the row: the list closes, the emoji is in the box, the box keeps the cursor', beforeChoose.open && !!choose && !afterChoose.open && afterChoose.focused && !/:[a-z0-9_+-]+: /.test(beforeChoose.value) && /:[a-z0-9_+-]+: /.test(afterChoose.value), { beforeChoose, choose, afterChoose });
+if ((await list()).open) await key('Escape');
+
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();

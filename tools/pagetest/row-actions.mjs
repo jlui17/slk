@@ -360,6 +360,58 @@ for (const ms of [30, 120]) {
 const bLate = await moveUnder(quiet, without, 600, { first: true });
 check('(b) a second click 600 ms after the row left settles the row that moved up', bLate && JSON.stringify(bLate.sent) === JSON.stringify([['settle-thread', listKeys[rb]]]), bLate);
 
+// ---------- the "…" menu and a click elsewhere ----------
+// The reader's case: he opens a thread's menu by its "…" with the mouse
+// and clicks somewhere else on the page. The menu closes wherever the
+// click lands, as every menu of the page does (page.js, outsidePress),
+// and the click does nothing else: no thread opens, nothing is sent and
+// the view stays. Then a second click on the "…" closes the menu it
+// opened. menus-outside.mjs walks every menu so, the Claude Code panel
+// among its places.
+await show(day);
+await page.endHold();
+const rowMenuShows = () => js("!document.querySelector('.pn-menu[data-menu=\"row\"]').hidden");
+const outsideMenu = "!document.querySelector('.pn-menu[data-menu=\"row\"]').contains(at)";
+const pointOn = (selector) => js(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(selector)})) { const r = e.getBoundingClientRect(); if (!r.width) continue; const x = Math.round(r.left + Math.min(r.width / 2, 60)), y = Math.round(r.top + r.height / 2); const at = document.elementFromPoint(x, y); if (at && e.contains(at) && ${outsideMenu}) return [x, y]; } return null; })()`);
+const emptyPoint = (inside, not) => js(`(() => { for (let y = innerHeight - 40; y > 20; y -= 12) for (let x = 6; x < innerWidth - 6; x += 12) { const at = document.elementFromPoint(x, y); if (at && ${outsideMenu} && (${JSON.stringify(inside)} ? at.closest(${JSON.stringify(inside)}) : true) && !at.closest(${JSON.stringify(not)}) && !slk.acting(at)) return [x, y]; } return null; })()`);
+const elsewhere = [
+  ['another row of the sidebar', () => pointOn(`#pinned .pn-row:not([data-key="${quiet}"])`)],
+  ["the sidebar's empty space", () => emptyPoint('#pinned', '.pn-stop, button, #keyline')],
+  ['a message in the Slack view', () => pointOn('#channel article.msg .body p, #thread article.msg .body p')],
+  ['empty ground outside the columns and the sidebar', () => emptyPoint('', '.col, #pinned, #keyline, #held, button, a, input, textarea, article.msg')],
+];
+const clickedElsewhere = [];
+for (const [name, find] of elsewhere) {
+  await leaveAll();
+  await hover(quiet);
+  await page.click(`${rowSel(quiet)} .pn-more`);
+  await sleep(150);
+  const opened = await rowMenuShows();
+  const at = await find();
+  const view = await js("document.getElementById('frame').dataset.view");
+  const from = s.posts.length;
+  if (name === 'a message in the Slack view') await shot('more-menu-open');
+  if (at) await page.mouse(at[0], at[1], true);
+  await sleep(200);
+  if (name === 'a message in the Slack view') await shot('more-menu-clicked-elsewhere');
+  clickedElsewhere.push({ name, at, opened, open: await rowMenuShows(), sent: posted(from).map((p) => p.type), view: [view, await js("document.getElementById('frame').dataset.view")] });
+}
+check('a thread\'s "…" menu, opened with the mouse, closes on a click anywhere else on the page (another row, the sidebar\'s empty space, a message, empty ground), and that click does nothing else: no thread opens, nothing is sent, the view stays',
+  clickedElsewhere.every((c) => c.at && c.opened && !c.open && !c.sent.length && c.view[0] === c.view[1]), clickedElsewhere);
+await leaveAll();
+await hover(quiet);
+await page.click(`${rowSel(quiet)} .pn-more`);
+await sleep(150);
+const openedOnce = await rowMenuShows();
+// Past the browser's multi-click time: a press sooner is a double
+// click's second, judged against the first (page.js, aimed).
+await sleep(550);
+await page.click(`${rowSel(quiet)} .pn-more`);
+await sleep(150);
+check('a second click on the "…" closes the menu it opened', openedOnce && !(await rowMenuShows()), { openedOnce, open: await rowMenuShows() });
+await leaveAll();
+await away();
+
 // ---------- the 200 px sidebar ----------
 await show(day);
 await page.size(760, 900);

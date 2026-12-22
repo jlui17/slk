@@ -393,6 +393,18 @@ await page.key('Escape');
 await sleep(150);
 const closedExpanded = await js(`document.querySelector('#head .ts-controls [data-action="snooze"]').getAttribute('aria-expanded')`);
 check('a click on Snooze opens the snooze menu; Esc closes it, and the Snooze no longer shows open; the keyboard is where it was', clicked && closedExpanded === 'false' && JSON.stringify(await keyboardAt()) === JSON.stringify(was), { clicked, closedExpanded, was, now: await keyboardAt() });
+// A click outside the menu the header's Snooze opened closes it, as a
+// click outside any menu does (menus-outside.mjs), and does nothing else.
+await page.click('#head .ts-controls [data-action="snooze"]');
+await sleep(200);
+const reopened = await js("!document.querySelector('.pn-menu[data-menu=\"snooze\"]').hidden");
+const beside = await js(`(() => { const m = document.querySelector('.pn-menu[data-menu="snooze"]'); for (const p of document.querySelectorAll('#thread article.msg .body p')) { const r = p.getBoundingClientRect(); const x = Math.round(r.left + Math.min(r.width / 2, 60)), y = Math.round(r.top + r.height / 2); const at = r.width && document.elementFromPoint(x, y); if (at && p.contains(at) && !m.contains(at)) return [x, y]; } return null; })()`);
+from = s.posts.length;
+if (beside) await page.mouse(beside[0], beside[1], true);
+await sleep(200);
+const shut = await js(`({ hidden: document.querySelector('.pn-menu[data-menu="snooze"]').hidden, expanded: document.querySelector('#head .ts-controls [data-action="snooze"]').getAttribute('aria-expanded') })`);
+if (!shut.hidden) await page.key('Escape'); // a menu left open would take the next cells' keys
+check('a click on a message beside the snooze menu the header\'s Snooze opened closes it and sends nothing, and the Snooze no longer shows open', reopened && !!beside && shut.hidden && shut.expanded === 'false' && !posted(from).length, { reopened, beside, shut, sent: posted(from).map((p) => p.type) });
 
 // ---------- a key does nothing while a box has the cursor ----------
 await show('agent-waits');

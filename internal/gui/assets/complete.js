@@ -268,6 +268,13 @@
   document.addEventListener('focusout', (e) => {
     if (at && e.target === at.area && !slk.holding()) close();
   });
+  // A press anywhere else closes the list and leaves the text as typed,
+  // as in the Slack app. One on empty ground moves no cursor (page.js),
+  // so the box keeps it and no focusout comes. The box is the list's
+  // field, and the key line holds the list's own keys (Choose, Close).
+  document.addEventListener('pointerdown', (e) => {
+    if (at && !slk.holding() && !e.target.closest('.complete, #keyline') && !(at.area.closest('.box, .editor') || at.area).contains(e.target)) close();
+  });
   // The caret leaving the end of what is typed (a click elsewhere in the
   // box, a selection) closes the list, as a key that moves it does.
   document.addEventListener('selectionchange', () => {

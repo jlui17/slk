@@ -24,6 +24,7 @@ followpage
 list
 listfilter
 listsort
+menus-outside
 inbox
 look-t3-inbox
 presence
@@ -136,6 +137,7 @@ layers-press-pointers
 layers-resize-held
 layers-review
 layers-still-controls
+menus-outside
 press-after-answer
 press-commit
 press-double

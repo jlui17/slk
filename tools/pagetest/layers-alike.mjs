@@ -48,7 +48,10 @@ for (const L of layers) {
 // Block Kit button it lands on is not pressed, and the next click
 // presses it. Every menu is walked: the layers of rank menu but those
 // drawn in their place (inPlace: the list filter and the command line,
-// where a click elsewhere is the reader's next act).
+// where a click elsewhere is the reader's next act). A menu of the view
+// that shows no channel (the Claude Code panel's option menu, beside a
+// pinned thread) has no such button under it: menus-outside.mjs clicks
+// outside it, and outside every menu, on each kind of place.
 const menus = (await js('slk.layers.filter((l) => l.rank === slk.rank.menu && !l.inPlace).map((l) => l.name)')).filter((n) => layers.some((l) => l.name === n));
 check('the click-outside walk finds the menus', ['more', 'commands', 'workspaces', 'presence', 'react'].every((n) => menus.includes(n)), menus);
 // P1.5: beside Slack's 208 px list (the t3 look's Slack view) the
@@ -56,6 +59,7 @@ check('the click-outside walk finds the menus', ['more', 'commands', 'workspaces
 // button at the conversation's left edge at 1440; at 1920 the
 // conversation's measure is centred clear of it.
 await page.size(1920, 900);
+const noChannel = [];
 for (const name of menus) {
   await closeAll();
   await js("document.querySelector('#c-7\\\\.0 button.press:not([data-confirm-title])').scrollIntoView({ block: 'center' })");
@@ -64,6 +68,10 @@ for (const name of menus) {
   // The click lands on a part of the button the menu leaves uncovered
   // (the t3 look's presence menu reaches over the button's left half).
   const pt = await js(`(() => { const b = document.querySelector('#c-7\\\\.0 button.press:not([data-confirm-title])'); const r = b.getBoundingClientRect(); const y = r.top + r.height / 2; for (const f of [0.5, 0.25, 0.75, 0.9]) { const x = r.left + r.width * f; if (document.elementFromPoint(x, y)?.closest('button') === b) return [x, y]; } return null; })()`);
+  if (!pt && (await js("document.getElementById('frame').dataset.view")) !== 'slack') {
+    noChannel.push(name);
+    continue;
+  }
   await js('sent.length = 0');
   if (pt) await page.mouse(pt[0], pt[1], true);
   await sleep(50);
@@ -73,6 +81,7 @@ for (const name of menus) {
   const second = await js('sent.slice()');
   check(`a click outside ${name} closes it and presses nothing; the next click presses`, !!pt && !first[0].length && !first[1].length && second.includes('press'), { pt, first, second });
 }
+check('the one menu with no channel under it is the Claude Code panel\'s option menu', JSON.stringify(noChannel) === JSON.stringify(menus.filter((n) => n === 'session-option')), noChannel);
 await closeAll();
 await page.size(1440, 900);
 

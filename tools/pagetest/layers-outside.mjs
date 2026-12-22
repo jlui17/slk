@@ -414,6 +414,9 @@ for (const [li, l] of layers.entries()) {
               // after slk moved the channel too.
               if (ok) ok = !g || g.na ? ok : actsAs(m, g, changed, r.pressed, before.selected);
             }
+            // A kind with no row of outsidePress: the page's listener stops
+            // the press and closes nothing.
+            else ok = false;
             r.outcome = ok ? does : `not as declared (${does})`;
             if (!ok) bad.outcome.push([l.name, tn, way, changed, does, { after, sent: m.sent, tabs: m.tabs, field: m.field, opens: m.opens }, g]);
             // One that does not act is stopped at its pointerdown: no

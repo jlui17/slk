@@ -3431,7 +3431,9 @@ The frame (`index.html`, `page.css`, `page.js`):
     keyboard's row moves through, is no stop: a redraw of the list took
     the cursor off it, to the page); a layer of rank menu closes
     on a press outside its `el`, and that press and its click reach
-    nothing (`slk.endBy`, which the target guard uses too), but for the
+    nothing (its row of `outsidePress`, done by the one listener for a
+    press outside the top layer; `slk.endBy` does the same for the
+    target guard), but for the
     list filter and the command line (`inPlace`), where a click
     elsewhere is the reader's next act; Enter or Space with Ctrl, Alt
     or Shift is no press of a row, a button or an answer, and Enter
@@ -3449,6 +3451,32 @@ The frame (`index.html`, `page.css`, `page.js`):
     the first click outside them (the review inferred they do; the page
     follows that); text drawn by `::after` (the "Searching…" mark) is not
     measured.
+  - **A menu cannot be left out of the rule** (`static.mjs`). What a
+    press outside a layer does is read from `outsidePress` by the
+    layer's name, and `static.mjs` holds that table, `layerKinds` and
+    `layerActs` to the names it reads in the source. So a layer is
+    named with a string where it registers, its name first, and
+    `static.mjs` fails one whose name it cannot read. Why: the
+    sidebar's five menus (a row's "…", Snooze until, the sessions list,
+    a thread's group menu, a group's menu) registered as
+    `pinned-${name}`, `static.mjs` read no name and passed, and with no
+    row the one listener stopped a press outside one and closed
+    nothing: the menu stayed until Esc, and a second click on "…" did
+    not close it. `layers-alike.mjs` failed for all five but runs only
+    in the full tier. `static.mjs` also names every element a script
+    appends to the body (`overPage`) with the layer that draws it, or
+    as no layer with why, so a new one fails until it is named.
+    `menus-outside.mjs` opens every menu by the mouse and by its key
+    and clicks once on each kind of place outside it (a button and a
+    message in the channel, the channel list, empty ground, another
+    sidebar row, the sidebar's empty space, a thread message, the reply
+    box, the Claude Code panel's text and box), then a second time on
+    what opened it; `row-actions.mjs`, in the fast tier, holds the
+    sidebar's "…" menu by name. Not covered: a popup a script draws
+    inside a column is named by no rule (More and the emoji picker are
+    layers); a box's completion list is no layer, and closes on a press
+    outside it and its box by its own listener (`complete.js`,
+    `complete.mjs`).
   - **A layer for a message never scrolls its message away**
     (`slk.placeLayer`, `target.js`). Every layer that declares a
     `target()` is put on screen by this one function: the stream keeps
@@ -6933,7 +6961,13 @@ One composer: the page's boxes are slk's boxes
   `channelpicker` and `emojipicker` models, so the rows and their order
   are slk's own. A pick inserts what slk's Tab inserts (`@Name `,
   `#name `, `:name: `). ↑ ↓ (and Ctrl+P, Ctrl+N) move, Enter or Tab
-  picks, Esc closes. `TestPageComplete_MatchesSlksOwnLists` compares
+  picks, Esc closes. A press anywhere outside the list and its box
+  closes it and leaves the text as typed, as in the Slack app; the key
+  line's Choose and Close are the list's own keys, pressed. Why its own
+  listener: the list is no layer (the box keeps its keys), it closed as
+  the box lost the cursor, and a press on empty ground outside the
+  columns moves no cursor, so the list stayed open.
+  `TestPageComplete_MatchesSlksOwnLists` compares
   row k of each page list with Down k times then Tab in slk's box. The
   caret leaving the end of the word typed (a click, a selection) closes
   the list, as a key that moves slk's cursor does, and a pick made with
@@ -9473,7 +9507,8 @@ its case by hand: `late.mjs` (`things`, one per `slk.late`),
 `rows.mjs` (`cases`, or `once` with the reason, one per `slk.rows`),
 `results.mjs` (`cases`, one per `slk.results`), `layers/setup.mjs`
 (`layers`: an opener and the layer's own keys, which `layers-keys`,
-`layers-alike`, `layers-review`, `layers-mods` and `layers-held` walk), `targets.mjs`
+`layers-alike`, `layers-review`, `layers-mods` and `layers-held` walk),
+`menus-outside.mjs` (`ways`: how the mouse and the key open each menu), `targets.mjs`
 (`openers`, one per layer with a `target`), and
 `questions-answers.mjs`, `questions-lost.mjs` and `questions-late.mjs`
 (`openers` in `questions/stub.mjs`, one per `slk.ask.kind`). For slk to
@@ -9557,9 +9592,13 @@ the buttons in the top line's time slot, as T3 Code has them (on a row
 that needs the reader they would cover its word); buttons put in the
 page on hover (each would be a new control to the still rule).
 
-The menus (Snooze until, a row's "…") are `slk.layer`s of rank menu
+The menus (Snooze until, a row's "…", the sessions list, a thread's
+group menu, a group's menu) are `slk.layer`s of rank menu
 drawn in `body`, placed by `placePinnedMenu(el, anchor)` in
-`pinned.js`. `slk.placeLayer` does not fit them: it places a layer by
+`pinned.js`. Each is named in full where it registers (`pinned-snooze`,
+`pinned-row`, `pinned-sessions`, `pinned-groups`, `pinned-group`) and
+has its row in `outsidePress` (`page.js`): a click outside one closes it
+and does nothing else, as for every menu. `slk.placeLayer` does not fit them: it places a layer by
 its `target()` message inside that message's stream and returns at
 once without one, and a pinned menu is about a sidebar row, fixed in
 `body`.
