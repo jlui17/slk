@@ -147,6 +147,12 @@ for (const name of KINDS) {
   if (!(await isOpen(name))) { badC.push({ ...out, why: 'did not open' }); continue; }
   const n0 = s.posts.length;
   const h0 = await js('slk.holds()');
+  // He has seen the question before the window changes, so a move of
+  // the pointer during the change is let act (page.js, admit): Chrome
+  // sends one here, at a resting pointer whose place in the page the
+  // new size changed, before the page hears of the size. Its end is no
+  // choice of his (judgeEnd): the next key still holds.
+  await page.seen();
   await page.size(1440, 250);
   await sleep(300);
   await caughtUp();

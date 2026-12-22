@@ -3321,7 +3321,21 @@ The frame (`index.html`, `page.css`, `page.js`):
       else that ends the act (its backstop, a mover outside it, a
       refused click) judges nothing, and an end whose window changed
       size or zoom before its task judges nothing: the next act is
-      judged against what that moved. Once judged, an act takes no more
+      judged against what that moved. Nor does the end of a move of the
+      pointer that finds his keys in another part than it began in: a
+      move puts his keys in no part. Before, a window made 250 px high
+      over an open question took his choice to the channel with no act
+      of his, when Chrome sent a mouse event at the resting pointer's
+      new place in the page before the page heard of the size: the
+      move was let act with the question still open, what it drew
+      again ran the check that a layer's message is on screen
+      (`target.js`), which closed the question at the new height, and
+      the move's end took the channel as where he chose, so his next
+      key held nothing
+      (`layers-resize-held.mjs`, order C, in about half its runs: the
+      ones where the page had painted the question first; the check now
+      waits for that paint, and failed 6 of 6 before). Once judged, an
+      act takes no more
       events (a move of the pointer after a click is a hover of its
       own) but the next click of a multi-click. The act ends at the
       first of: the next act, slk's data applied (`slk.watchTyping`), a

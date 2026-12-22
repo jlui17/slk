@@ -843,10 +843,13 @@ export async function browser({ width = 760, height = 900, flags = [] } = {}) {
     if (process.env.PAGE_TEST_CONTRAST) await contrast(b, name);
   };
   // size sets the viewport, then has the browser draw a frame, which is
-  // when it tells the page of the new size. The 250 ms after it stays a
-  // sleep: with a wait for the new size and two frames in its place,
+  // when it tells the page of the new size. The 250 ms after it is a
+  // sleep. With a wait for the new size and two frames in its place,
   // layers-resize-held's order C (the height closes a question, then his
-  // key) failed alone, his key holding nothing.
+  // key) once failed alone, his key holding nothing: that was the page's
+  // fault (page.js, judgeEnd: the end of a move of the pointer took his
+  // choice), and with it fixed the wait passed 6 runs of 6. The sleep
+  // stays until the other checks are measured without it.
   b.size = async (w, h) => {
     await b.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: false });
     await b.cdp('Page.captureScreenshot', { format: 'png' });

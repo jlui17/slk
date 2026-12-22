@@ -38,6 +38,7 @@ layers-press-pointers
 hold-answer-layer
 still-real
 apps
+layers-resize-held
 press-ends
 header-menu-place
 scroll-more
@@ -102,8 +103,4 @@ session-composer
 # browser's 500 ms multi-click window; read, whose narrowing cell fails
 # on every run; files, whose three slash-command list cells fail on
 # every run: after he ends the hold the window's narrowing raised, his
-# click into the reply box it moved his keys to raises it again;
-# layers-resize-held, whose first "hold begun after the question
-# closed" cell fails in about half the runs, alone too: when the height
-# closes the question, the page at times moves his choice to the
-# channel with no act of his, so his next key holds nothing.
+# click into the reply box it moved his keys to raises it again.

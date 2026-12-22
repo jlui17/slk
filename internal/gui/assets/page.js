@@ -685,11 +685,16 @@ function keyEndsPress(e, p) {
 // closed over something that changed while it was open): the page holds
 // now. The one caller of choice.actEnds (tools/pagetest/static.mjs). When
 // the window changed size or zoom after the act's end event, it judges
-// nothing: the next act is judged against what that changed.
+// nothing: the next act is judged against what that changed. A move of
+// the pointer puts his keys in no part: one that ends with them in
+// another part than it began in (the window's height closed the question
+// they were in, as the move's own redraw found before the page heard of
+// the size) judges nothing either.
 function judgeEnd(a) {
   a.judged = true;
   if (a !== act || a.closed || !a.admitted || a.endWindow !== windowNow()) return;
   const place = keyboardAt();
+  if (a.kind === 'hover' && place.focus.part !== a.from.focus.part) return;
   if (!choice.actEnds(a, place) && !holding && !a.refused && choice.chosen() && !choice.admits(place)) {
     // A press that only closed a layer holds nothing: his next act, from
     // where his keys are now, is judged as any other.
