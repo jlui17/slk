@@ -235,6 +235,43 @@ w = writes(mark);
 check('a reload right after typing writes what slk had not taken, as the page goes', slots['C1/1.0'] === 'half a thought, and more' && w.length >= 1, { slot: slots['C1/1.0'], w });
 check('... and the reloaded page shows it', (await boxState()).value === 'half a thought, and more', await boxState());
 
+// ---------- a click on the box's own row ----------
+// A click on a button or the tick under the text takes no cursor out of
+// the box: the caret stays by the text it was at, and the next key types
+// there. The key is a real one: Input.insertText finds the box again
+// when the cursor has left it.
+const rowAt = () => js(`({ inBox: document.activeElement === box, open: document.getElementById('box-shell').classList.contains('on'), tick: document.getElementById('broadcast').checked, before: box.value.slice(0, box.selectionStart), after: box.value.slice(box.selectionEnd) })`);
+// clickInRow clicks sel with the caret between "hello" and " world",
+// then types w: at is the box after the click, typed after the key.
+async function clickInRow(sel) {
+  await tab.click('#box');
+  await js('box.value = "hello world"; box.dispatchEvent(new Event("input")); box.setSelectionRange(5, 5)');
+  await tab.click(sel);
+  const at = await rowAt();
+  await tab.key('w');
+  const typed = await rowAt();
+  return { at, typed, kept: at.inBox && at.open && at.before.startsWith('hello') && at.after === ' world', types: typed.inBox && typed.before === `${at.before}w` && typed.after === ' world' };
+}
+let k = await clickInRow('#compose .also');
+check('a click on "Also send to" ticks it', k.at.tick, k);
+check('... and leaves the cursor in the box, open, its caret where it was', k.kept, k);
+check('... so the next key types there', k.types, k);
+k = await clickInRow('#compose .also .chk');
+check('a click on its square unticks it, the caret still in the box, and the next key types there', !k.at.tick && k.kept && k.types, k);
+// The click the tick itself gets (Space's, with the cursor on it) ticks it once.
+const ticked = await js('(document.getElementById("broadcast").click(), document.getElementById("broadcast").checked)');
+check('a click on the tick itself, as Space makes, ticks it', ticked && (await js('document.getElementById("broadcast").labels[0].textContent')) === 'Also send to #design-review', ticked);
+await js('(document.getElementById("broadcast").click(), 0)');
+await cdp('Page.setInterceptFileChooserDialog', { enabled: true }); // Attach opens no dialog here
+for (const [name, sel] of [['Emoji', '.tool[data-list="emoji"]'], ['Mention someone', '.tool[data-list="mention"]'], ['Attach a file', '.tool[data-attach]'], ['Preview the draft', '.dp-tool']]) {
+  k = await clickInRow(`#compose ${sel}`);
+  check(`a click on ${name} leaves the caret in the box, and the next key types there`, k.kept && k.types, k);
+}
+await cdp('Page.setInterceptFileChooserDialog', { enabled: false });
+await tab.click('#compose .dp-tool'); // the preview hidden again
+await tab.key('Escape');
+await sleep(400);
+
 // ---------- another page writes ----------
 // Another page's write reaches this page as the terminal's does: as what
 // slk's box holds. This page's own acks are told apart by its name.

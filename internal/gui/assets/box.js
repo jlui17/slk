@@ -510,6 +510,13 @@ function makeBox(dock, o) {
     e.preventDefault();
     slk.cursor(area);
   });
+  // The checkbox's label ticks it here: left to the browser, the label's
+  // click puts the cursor on the checkbox, out of the box.
+  alsoLabel.parentElement.addEventListener('click', (e) => {
+    if (e.target === broadcast) return;
+    e.preventDefault();
+    broadcast.click();
+  });
   sendButton.addEventListener('click', () => send());
   // A page that goes away (a reload, a closed pane) writes what slk has
   // not taken yet, on a request the browser finishes after the page is
