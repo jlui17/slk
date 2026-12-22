@@ -174,7 +174,9 @@ placement
 scenes
 
 [server] what slk's server serves and the page's stream to it
+slots-test
 wire
+reach
 shortaddress
 stream
 no-wasm

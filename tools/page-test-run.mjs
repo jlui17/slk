@@ -18,13 +18,19 @@
 // alone too fails the run. Each check has its own screenshots folder,
 // stub port and Chrome profile (lib.mjs: port 0, a fresh temporary
 // profile), so runs from other checkouts at the same time do not meet;
-// they share the machine's cap on page checks (MACHINE_MAX). Ctrl+C
-// stops the checks this runner started, by their pids, and the Chromes
-// they started.
+// they wait in the machine's one queue of slots for page checks
+// (tools/pagetest/slots.mjs: each check's Chrome takes one, so the cap
+// is not this runner's to keep), and an alone run waits there for a
+// quiet slot, with QUIET_OTHERS other checks at most. A check's time
+// here leaves out its wait for a slot. Every row that failed on the
+// lanes and passed alone is written to TIMING_ROWS with the slots held
+// and the load when its check failed. Ctrl+C stops the checks this
+// runner started, by their pids, and the Chromes they started.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { status as slots, QUIET_OTHERS, TIMING_ROWS } from './pagetest/slots.mjs';
 
 const tools = path.dirname(new URL(import.meta.url).pathname);
 const dir = path.join(tools, 'pagetest');
@@ -32,11 +38,7 @@ const usage = 'usage: tools/page-test.sh [--lanes N] (--fast | --area NAME | --p
 
 // ---------- what to run ----------
 const argv = process.argv.slice(2);
-// A lane starts its next check only while fewer than MACHINE_MAX page
-// checks run on this machine, anyone's (other checkouts' runs count),
-// or when it would have none running. Both numbers were measured
-// (docs/fork.md, "Running the page checks at once").
-const MACHINE_MAX = 16;
+// Measured (docs/fork.md, "Running the page checks at once").
 let lanes = 8;
 const names = [];
 for (let i = 0; i < argv.length; i++) {
@@ -45,7 +47,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--fast') names.push(...listFile('page-test-fast.txt'));
   else if (a === '--area') names.push(...areaChecks(argv[++i]));
   else if (a === '--per-commit') names.push(...listFile('page-test-per-commit.txt'));
-  else if (a === '--all') names.push(...fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs').map((f) => f.slice(0, -4)).sort());
+  else if (a === '--all') names.push(...fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs' && f !== 'slots.mjs').map((f) => f.slice(0, -4)).sort());
   else if (a.startsWith('-')) die(`unknown flag ${a}\n${usage}`);
   else names.push(path.basename(a, '.mjs'));
 }
@@ -101,22 +103,35 @@ function run(name, part) {
     fs.mkdirSync(folder, { recursive: true });
     const log = fs.openSync(`${folder}.log`, 'w');
     const start = performance.now();
-    // An alone run is alone among this run's checks; other checkouts' may
-    // run beside it, and its line says how many.
-    const beside = part === 'alone' ? ` (${pageChecks()} other page checks on the machine)` : '';
-    const child = spawn(process.execPath, [`${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_SHOTS: folder }, stdio: ['ignore', log, log] });
+    // An alone run is alone among this run's checks; other runs' checks
+    // may run beside it, QUIET_OTHERS at most (it waits for a quiet slot),
+    // and its line says how many held a slot as it took its own.
+    const child = spawn(process.execPath, [`${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_SHOTS: folder, PAGE_TEST_QUIET: part === 'alone' ? '1' : '' }, stdio: ['ignore', log, log] });
     running.set(child.pid, child);
     child.on('exit', (code, signal) => {
       running.delete(child.pid);
       fs.closeSync(log);
       const lines = fs.readFileSync(`${folder}.log`, 'utf8').split('\n');
       const fails = lines.filter((l) => /^(FAIL|ERROR)/.test(l));
+      // lib.mjs's line as the check's Chrome took its slot; a check with
+      // no Chrome (static) has none.
+      const slot = lines.map((l) => l.match(/^INFO slot: waited ([\d.]+) s for a (?:quiet )?slot, (\d+) others held$/)).find(Boolean);
+      const waited = slot ? Number(slot[1]) * 1000 : 0;
       const r = {
-        name, part, code: code ?? signal, ms: performance.now() - start,
+        name, part, code: code ?? signal, ms: performance.now() - start - waited, waited,
         pass: lines.filter((l) => l.startsWith('PASS')).length, fail: fails.length,
         fails, tally: lines.findLast((l) => /^\d+ passed, \d+ failed$/.test(l)) || '',
       };
       r.ok = r.code === 0 && !r.fail;
+      // What the machine held when a check failed on the lanes, for its
+      // rows if they turn out to be timing rows: the slots others held as
+      // it took its own and as it ended, the checks then waiting, the
+      // page checks' Chromes and the load.
+      if (!r.ok && part === 'parallel' && !stopping) {
+        const now = slots();
+        r.machine = { othersAtStart: slot ? Number(slot[2]) : null, othersAtEnd: now.held.length, waitingAtEnd: now.waiting.length, chromesAtEnd: pageChromes(), load: os.loadavg().map((n) => Math.round(n * 100) / 100), cpus: os.cpus().length };
+      }
+      const beside = slot && (part === 'alone' || waited >= 1000) ? ` (${part === 'alone' ? `${slot[2]} others held a slot, ${QUIET_OTHERS} at most; ` : ''}waited ${secs(waited)} s for its slot)` : '';
       console.log(`${r.ok ? 'pass' : stopping ? 'stop' : 'FAIL'}  ${name.padEnd(32)} ${String(r.pass).padStart(4)}/${r.fail}  ${String(secs(r.ms)).padStart(6)} s  ${part}${beside}${r.ok ? '' : `  (${folder}.log)`}`);
       resolve(r);
     });
@@ -174,23 +189,18 @@ console.log(`${checks.length} checks: ${parallel.length} on ${Math.min(lanes, pa
 const results = new Map();
 const queue = [...parallel];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-// pageChecks counts the page checks running on this machine: the Chromes
-// on a profile lib.mjs made (page-test-chrome-*), not their helpers.
-const pageChecks = () => execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => /--user-data-dir=\S*page-test-chrome-/.test(l) && !/ --type=/.test(l)).length;
-// turn lets one lane start a check: STAGGER_MS after the last start (a
-// Chrome is up by then, so the count sees it, and Chromes started all at
-// once slow each other's start), once the machine has room.
+// pageChromes counts the page checks' Chromes on this machine: those on
+// a profile lib.mjs made (page-test-chrome-*), not their helpers. More
+// than the slots held means checkouts that take no slot yet ran beside.
+const pageChromes = () => execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => /--user-data-dir=\S*page-test-chrome-/.test(l) && !/ --type=/.test(l)).length;
+// turn lets one lane start a check: STAGGER_MS after the last start
+// (Chromes started all at once slow each other's start).
 const STAGGER_MS = 1000;
 let turns = Promise.resolve();
 let first = true;
-let waitedForMachine = 0;
 const turn = () => (turns = turns.then(async () => {
   if (!first) await wait(STAGGER_MS);
   first = false;
-  while (running.size && pageChecks() >= MACHINE_MAX && !stopping) {
-    waitedForMachine += 2;
-    await wait(2000);
-  }
 }));
 await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, async () => {
   while (queue.length && !stopping) {
@@ -235,6 +245,7 @@ for (const n of checks) {
     const aloneRows = new Set(a.fails.map(rowName));
     const rows = p.fails.filter((l) => !aloneRows.has(rowName(l)));
     if (rows.length) timing.push({ name: n, rows });
+    for (const l of rows) fs.appendFileSync(TIMING_ROWS, JSON.stringify({ at: new Date().toISOString(), check: n, row: rowName(l), lanes: Math.min(lanes, parallel.length), ...p.machine }) + '\n');
   }
   const r = a && !p ? a : p;
   table.push([n, status, `${r.pass}/${r.fail}`, secs(r.ms), a && p ? secs(a.ms) : '']);
@@ -251,12 +262,12 @@ console.log(`\n${'check'.padEnd(32)} ${'result'.padEnd(40)} ${'pass/fail'.padSta
 for (const [n, st, pf, s, as] of table) console.log(`${n.padEnd(32)} ${st.padEnd(40)} ${pf.padStart(9)} ${String(s).padStart(7)} ${String(as).padStart(8)}`);
 const rows = timing.reduce((k, t) => k + t.rows.length, 0);
 if (timing.length) {
-  console.log(`\nfailed in the parallel part, passed alone (timing rows): ${rows} rows in ${timing.length} checks`);
+  console.log(`\nfailed in the parallel part, passed alone (timing rows, each written to ${TIMING_ROWS}): ${rows} rows in ${timing.length} checks`);
   for (const t of timing) for (const l of t.rows) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
 }
 if (real.length) {
   console.log(`\nfailed alone too:`);
   for (const t of real) for (const l of t.rows.length ? t.rows : ['(no FAIL line: see its log)']) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
 }
-console.log(`\n${checks.length} checks in ${secs(performance.now() - t0)} s (parallel part ${secs(parallelMs)} s on ${Math.min(lanes, parallel.length)} lanes, serial tail ${tail.length} checks; ${waitedForMachine} s waiting for the machine's other page checks); ${real.length} failed, ${rows} timing rows passed alone. Logs and tallies (run.txt): ${shots}`);
+console.log(`\n${checks.length} checks in ${secs(performance.now() - t0)} s (parallel part ${secs(parallelMs)} s on ${Math.min(lanes, parallel.length)} lanes, serial tail ${tail.length} checks; ${secs([...results.values(), ...alones.values()].reduce((k, r) => k + r.waited, 0))} s of the checks' waits for a slot, left out of their times); ${real.length} failed, ${rows} timing rows passed alone. Logs and tallies (run.txt): ${shots}`);
 process.exitCode = real.length ? 1 : 0;

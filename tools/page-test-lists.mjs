@@ -1,7 +1,7 @@
 // Prints a change's three lists of page checks: run, known to fail, and
 // not run, so that no check of tools/pagetest is in none of them. The
 // checks are what tools/page-test.sh runs: every tools/pagetest/*.mjs in
-// the directory but lib.mjs, in git or not. A check that reaches a file
+// the directory but lib.mjs and slots.mjs, in git or not. A check that reaches a file
 // the change touches must be in run, and the script fails naming it: a
 // check reaches a file when it, or a module it imports (directly or
 // through a helper, by import … from or by await import), imports it,
@@ -38,7 +38,7 @@ if (asked === null ? !runFile || !knownFile : !asked) {
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
 const dir = path.join(repo, 'tools/pagetest');
-const checks = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs').map((f) => path.basename(f, '.mjs')).sort();
+const checks = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs' && f !== 'slots.mjs').map((f) => path.basename(f, '.mjs')).sort();
 const name = (s) => path.basename(s.trim(), '.mjs');
 const lines = (f) => fs.readFileSync(f, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 const run = new Map(asked === null ? lines(runFile).map((l) => [name(l.split(/\s+/)[0]), l.split(/\s+/).slice(1).join(' ')]) : []);
@@ -69,6 +69,8 @@ const reach = (file, seen = new Set()) => {
 const placedByHand = {
   'tools/pagetest/static.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
   'tools/pagetest/files.mjs downloads': { why: "the browser's downloads, in the check's own temp folder" },
+  'tools/pagetest/slots.mjs path.join(dir, sub)': { why: "the machine's slots for page checks, under the home folder" },
+  'tools/pagetest/slots-test.mjs path.join(dir, sub)': { why: "the slots test's own temp folders" },
   "tools/pagetest/picker.mjs fixture('picker')": { at: 'tools/pagetest/fixture/picker', tree: true, why: "the picker's fixture folder" },
   "tools/pagetest/threadstate.mjs fixture('threadstate')": { at: 'tools/pagetest/fixture/threadstate', tree: true, why: "the thread state's fixture folder, one folder of parts per state" },
 };

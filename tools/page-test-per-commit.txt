@@ -85,10 +85,12 @@ threadkey
 zoom
 resize
 wire
+slots-test
 row-actions
 notice-toast
 logo
 shortaddress
+reach
 still-clock
 session-options
 session-composer

@@ -1,0 +1,162 @@
+// The machine's queue of slots for page checks. A check's Chrome runs
+// only while its process holds a slot (lib.mjs, browser()), so every
+// check on the machine is held to MACHINE_MAX at once, however it was
+// started (the runner's lanes, tools/page-test.sh NAME, node NAME.mjs)
+// and from whichever checkout, and they are served in the order they
+// asked. A checkout whose lib.mjs is older than this file takes no slot
+// and is not counted.
+//
+//   node tools/pagetest/slots.mjs status   who holds a slot, who waits
+//
+// The state is files under DIR, each named for the process it belongs to
+// (<id> is <pid>-<random>), with what it is running inside:
+//
+//   held/<id>[.quiet]             a slot, held
+//   queue/<number>.<id>[.quiet]   a waiter's ticket; the lowest is served
+//   choosing/<id>                 a waiter picking its number
+//
+// Only the waiter with the lowest ticket takes a slot, and only while
+// fewer than the cap are held, so no two count the held slots at once
+// and nothing needs a lock. A waiter picks its number while it says it is
+// choosing: above every ticket it sees, and no lower than the time. It
+// takes its turn only when nobody is choosing and its ticket is the
+// lowest (Lamport's bakery): without the choosing mark, a ticket written
+// late with a lower number could come up after another waiter had seen
+// itself first.
+//
+// A slot goes back when its process exits. A process that was killed
+// leaves its files: whoever lists a folder next removes each file whose
+// process is gone, so a killed holder's slot is free at the next waiter's
+// look, POLL_MS later at most. A pid the system gave to another process
+// since reads as alive, and that slot stays held until the other process
+// ends: status prints each holder's age.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export const DIR = path.join(os.homedir(), '.cache', 'slk-sandbox', 'page-test-slots');
+// How many page checks run at once on the machine. Measured (docs/fork.md,
+// "Running the page checks at once").
+export const MACHINE_MAX = 16;
+// A quiet taker (the runner's alone runs, PAGE_TEST_QUIET=1) waits at the
+// head of the queue until this many others at most hold a slot, and while
+// it holds its own nobody else takes one above that. A first number, not
+// measured: TIMING_ROWS is the data to set it from.
+export const QUIET_OTHERS = 3;
+// Every row that failed on the runner's lanes and passed alone, a line
+// each (tools/page-test-run.mjs writes them).
+export const TIMING_ROWS = path.join(DIR, 'timing-rows.jsonl');
+const POLL_MS = 200;
+// A waiter still waiting after this fails, naming the holders: longer
+// than any queue of real checks, each of which ends at its deadline.
+const WAIT_MAX_MS = 30 * 60_000;
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+const pidOf = (name) => Number(name.match(/(\d+)-[0-9a-f]+(?:\.quiet)?$/)?.[1]);
+// live is the files of one folder whose process is alive; it removes the
+// others.
+function live(dir, sub) {
+  let names;
+  try {
+    names = fs.readdirSync(path.join(dir, sub));
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  }
+  return names.filter((name) => {
+    const pid = pidOf(name);
+    if (!pid) return false;
+    if (alive(pid)) return true;
+    fs.rmSync(path.join(dir, sub, name), { force: true });
+    return false;
+  });
+}
+const isQuiet = (name) => name.endsWith('.quiet');
+// The files this process has under a slots folder: they go when it exits.
+const mine = new Set();
+const drop = (...files) => {
+  for (const f of files) {
+    fs.rmSync(f, { force: true });
+    mine.delete(f);
+  }
+};
+process.on('exit', () => drop(...mine));
+
+// take waits for a slot and holds it until release() or the end of the
+// process. quiet asks for a quiet one (QUIET_OTHERS). what says what the
+// process runs, for status. It answers how long it waited and how many
+// others held a slot when it took its own. It throws when it cannot write
+// DIR: a check never runs without a slot.
+export async function take({ dir = DIR, max = MACHINE_MAX, quiet = false, what = '' } = {}) {
+  const id = `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+  const mark = quiet ? '.quiet' : '';
+  const since = Date.now();
+  const note = (at) => JSON.stringify({ pid: process.pid, since: at, what });
+  const choosing = path.join(dir, 'choosing', id);
+  const held = path.join(dir, 'held', id + mark);
+  let ticket = '';
+  const write = (file, text) => {
+    mine.add(file);
+    fs.writeFileSync(file, text);
+  };
+  try {
+    for (const sub of ['choosing', 'queue', 'held']) fs.mkdirSync(path.join(dir, sub), { recursive: true });
+    write(choosing, note(since));
+    const last = Math.max(0, ...live(dir, 'queue').map((name) => Number(name.split('.')[0])));
+    const number = `${String(Math.max(Date.now(), last + 1)).padStart(15, '0')}.${id}${mark}`;
+    ticket = path.join(dir, 'queue', number);
+    write(ticket, note(since));
+    drop(choosing);
+    for (;;) {
+      if (!live(dir, 'choosing').length) {
+        const queue = live(dir, 'queue').sort();
+        if (!queue.includes(number)) throw new Error('its ticket was removed while it waited');
+        if (queue[0] === number) {
+          const others = live(dir, 'held');
+          if (others.length < (quiet || others.some(isQuiet) ? QUIET_OTHERS + 1 : max)) {
+            write(held, note(Date.now()));
+            drop(ticket);
+            return { waitedMs: Date.now() - since, others: others.length, release: () => drop(held) };
+          }
+        }
+      }
+      if (Date.now() - since > WAIT_MAX_MS) throw new Error(`no slot came free in ${WAIT_MAX_MS / 60_000} minutes; held by ${status(dir).held.map((h) => `pid ${h.pid} (${h.what})`).join(', ')}`);
+      await new Promise((r) => setTimeout(r, POLL_MS));
+    }
+  } catch (e) {
+    drop(...[choosing, ticket, held].filter(Boolean));
+    throw new Error(`a page check runs only while it holds a slot under ${dir}, and this one got none: ${e.message}. Every page check on the machine needs to write that folder; node tools/pagetest/slots.mjs status shows who holds a slot.`);
+  }
+}
+
+// status is who holds a slot and who waits, in the order they are served.
+export function status(dir = DIR) {
+  const read = (sub) => live(dir, sub).sort().map((name) => {
+    let note = {};
+    try {
+      note = JSON.parse(fs.readFileSync(path.join(dir, sub, name), 'utf8'));
+    } catch {} // between its creation and its text, or gone since the listing
+    return { pid: pidOf(name), quiet: isQuiet(name), since: note.since, what: note.what || '' };
+  });
+  return { held: read('held').sort((a, b) => a.since - b.since), waiting: read('queue') };
+}
+
+if (process.argv[1] === new URL(import.meta.url).pathname) {
+  if (process.argv[2] !== 'status') {
+    console.error('usage: node tools/pagetest/slots.mjs status');
+    process.exit(2);
+  }
+  const s = status();
+  const row = (x) => `  pid ${String(x.pid).padEnd(6)} ${x.since ? `${Math.round((Date.now() - x.since) / 1000)} s`.padStart(6) : '     ?'}  ${x.quiet ? 'quiet  ' : ''}${x.what}`;
+  console.log(`${s.held.length} of ${MACHINE_MAX} slots held${s.held.some((h) => h.quiet) ? ` (a quiet one is held: at most ${QUIET_OTHERS} others beside it)` : ''}, ${s.waiting.length} waiting (${DIR})`);
+  if (s.held.length) console.log(`held, and for how long:\n${s.held.map(row).join('\n')}`);
+  if (s.waiting.length) console.log(`waiting, next first, and for how long:\n${s.waiting.map(row).join('\n')}`);
+}

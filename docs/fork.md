@@ -8853,7 +8853,12 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
 - **It needs Node.js 22 or newer and Chrome**, and nothing of slk's: no
   build, no docker, no Slack. Without either it says which is missing
   and stops; `CHROME` names another Chrome or Chromium binary. Chrome
-  resolves no host but 127.0.0.1, runs in a process group of its own on
+  resolves no host but 127.0.0.1, and nothing at port 7740, where a
+  person's own signed-in app answers (`lib.mjs`, `browser()`, which a
+  check cannot override; `shortaddress` alone also resolves
+  `t3slack.localhost` and `other.localhost`; `reach.mjs` holds it). So
+  no check reaches an app running on the machine, whatever it opens.
+  Chrome runs in a process group of its own on
   a temporary profile, and both go when the check ends, however it
   ends: done, a thrown step, a signal, or the 4-minute deadline.
 - **The content is invented.** Most checks build their parts in the
@@ -8938,11 +8943,38 @@ Running the page checks at once (`tools/page-test.sh --fast`,
 - **Lanes, longest first, under a cap for the whole machine.** A check
   spends most of its time in its own waits: on 8 to 11 lanes the
   machine's CPU was 20 to 55% busy, and 12 checks took 140 s where one
-  after another they take about 585 s. A lane starts a check (a second
-  after the last start) only while fewer than 16 page checks run on the
-  machine, anyone's, counted from the Chromes on lib.mjs's profiles, so
-  several checkouts' runs share the machine instead of each picking
-  lanes as if alone. Default 8 lanes.
+  after another they take about 585 s. A lane starts a check a second
+  after the last start, and no more than 16 page checks run on the
+  machine, anyone's (the queue of slots, next), so several checkouts'
+  runs share the machine instead of each picking lanes as if alone.
+  Default 8 lanes.
+- **One queue of slots for every page check on the machine**
+  (`tools/pagetest/slots.mjs`). A check's Chrome starts only once its
+  process holds one of 16 slots (`lib.mjs`, `browser()`), so the runner's
+  lanes, `tools/page-test.sh NAME` and `node NAME.mjs` are all held to
+  the cap, from every checkout, and served in the order they asked. The
+  slots are files under `$HOME/.cache/slk-sandbox/page-test-slots`
+  (`held/`, and a waiter's ticket in `queue/`), each named for its
+  process: a slot goes back when its process exits, and a killed
+  process's files are removed by the next taker to look, within 200 ms.
+  Only the waiter with the lowest ticket takes a slot, so nothing needs
+  a lock; a waiter picks its ticket's number while a file in `choosing/`
+  says so, or a ticket written late with a lower number would come up
+  after another waiter had seen itself first. `node
+  tools/pagetest/slots.mjs status` prints who holds a slot and who
+  waits. A check that cannot write the folder fails and says so: it
+  never runs without a slot. A check's time in the runner's table, and
+  its deadline, leave out its wait. The cap holds the checkouts whose
+  `lib.mjs` takes a slot; a checkout from before this takes none, is
+  not counted and can still crowd the machine. What it replaced: the
+  runner counted the machine's page-check Chromes with `ps` before each
+  start, with no lock, so runners that counted at the same moment all
+  started, each runner started at least one check whatever the count,
+  and a check started without the runner was not held at all. Left
+  out: one lock file around the count (taking it over from a killed
+  owner races between two takers), and slots numbered 1 to 16 each
+  made with an exclusive create (the same race, on a killed holder's
+  file).
 - **Timing rows.** Rows that press a few hundred ms after a change, or
   hold a cost under 8 ms, fail when the machine is short of CPU, from
   anyone's work: the page's own 13 ms of work ran at a p99 of 16 ms with
@@ -8953,7 +8985,16 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   lanes, and reports each row that failed on the lanes and passed alone
   as a timing row, counted, not as a failure of the run. A check that
   needs a quiet machine says `// page-test: alone` (still-clock) and
-  runs only in that tail.
+  runs only in that tail. An alone run waits at the head of the queue
+  of slots for a quiet one: until 3 other checks at most hold a slot
+  (`QUIET_OTHERS`, a first number, not measured), and nobody takes one
+  above that while it runs. So a row that fails alone too was not
+  crowded out by the checks that take slots, and many runs failing at
+  once slow every run. Each timing row is written to
+  `timing-rows.jsonl` in the slots folder with the slots others held as
+  its check started and as it failed, the checks waiting, the
+  page-check Chromes on the machine and the load: the data to set the
+  cap and `QUIET_OTHERS` from.
 - **Measured and left out**: Chrome's flags against background
   throttling (`--disable-renderer-backgrounding` and the timer ones):
   the same cost rows failed with the same 15 to 26 ms medians, so it is

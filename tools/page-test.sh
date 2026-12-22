@@ -8,6 +8,13 @@
 #   tools/page-test.sh            every check
 #   tools/page-test.sh edit list  only these
 #
+# However a check is started (here, on the lanes below, or node NAME.mjs),
+# its Chrome waits for one of the machine's 16 slots for page checks, in
+# the order asked, so runs from every checkout share one cap. A check
+# that cannot write the slots folder fails; it never runs without one.
+#
+#   node tools/pagetest/slots.mjs status   who holds a slot, who waits
+#
 # Many at once, on lanes (tools/page-test-run.mjs says how):
 #
 #   tools/page-test.sh --fast         every round: page-test-fast.txt
@@ -52,7 +59,7 @@ if [ -z "${PAGE_TEST_SHOTS:-}" ]; then
 fi
 export PAGE_TEST_SHOTS
 
-names=${*:-$(ls *.mjs | grep -v '^lib\.mjs$' | sed 's/\.mjs$//')}
+names=${*:-$(ls *.mjs | grep -Ev '^(lib|slots)\.mjs$' | sed 's/\.mjs$//')}
 failed=""
 for n in $names; do
 	out=$(node "$n.mjs" 2>&1)

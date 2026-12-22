@@ -1388,6 +1388,23 @@ rule('a key during a press that began with a layer open is dropped until its cli
     ...[...scripts].flatMap(([f, lines]) => lines.map((l, i) => [f, i, l]).filter(([, , l]) => /['"]dblclick['"]|ondblclick/.test(l) && !/^\s+press: \{|^const releaseTypes|^const actKinds/.test(l))).map(([f, i, l]) => `${f}:${i + 1}: ${l.trim()}`),
   ]);
 }
+// A check's Chrome resolves 127.0.0.1 and nothing else, so no check can
+// reach by its name an app that runs on this machine, a person's own
+// signed-in one above all: shortaddress.mjs alone asks lib.mjs's
+// browser() for the two loopback names it needs, and no check sets
+// Chrome's resolver itself (browser() refuses that too).
+{
+  const asks = [];
+  const walk = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) walk(p);
+      else if (f.name.endsWith('.mjs') && !/^zz[_-]/.test(f.name) && !['lib.mjs', 'static.mjs', 'shortaddress.mjs', 'reach.mjs'].includes(f.name) && /loopbackNames|host-resolver-rules|host-rules/.test(fs.readFileSync(p, 'utf8'))) asks.push(path.relative(here, p));
+    }
+  };
+  walk(here);
+  rule("no check but shortaddress.mjs has its Chrome resolve a name (browser's loopbackNames), and none sets Chrome's resolver (reach.mjs holds what that leaves in reach)", asks);
+}
 // Every press a check sends goes through lib.mjs's b.cdp, which waits
 // for the still time and fails a press refused at its start: no check
 // opens a connection to Chrome of its own.
@@ -1650,7 +1667,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 // is a check.
 {
   const listed = new Set(fs.readFileSync(path.join(here, '..', 'page-test-areas.txt'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && !l.startsWith('[')));
-  const checks = fs.readdirSync(here).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs').map((f) => f.slice(0, -4));
+  const checks = fs.readdirSync(here).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs' && f !== 'slots.mjs').map((f) => f.slice(0, -4));
   rule('every check is in an area of tools/page-test-areas.txt, and every name there is a check', [
     ...checks.filter((c) => !listed.has(c)).map((c) => `${c}: in no area`),
     ...[...listed].filter((n) => !checks.includes(n)).map((n) => `${n}: no such check`),

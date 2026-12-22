@@ -7,13 +7,16 @@
 // A check file calls stub() and browser(), drives the page, calls
 // check() for each expectation, and ends with done(), which exits
 // non-zero on any failure. Chrome and its profile go however the check
-// ends: done, a thrown step, a signal, or the deadline.
+// ends: done, a thrown step, a signal, or the deadline. Chrome starts
+// once the check holds one of the machine's slots for page checks
+// (slots.mjs), which goes back when the check ends.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { take } from './slots.mjs';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
 export const assets = process.env.PAGE_TEST_ASSETS || path.resolve(here, '../../internal/gui/assets');
@@ -34,6 +37,10 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 // A check that runs past this has hung. The longest take about 90 s on
 // their own (layers-held.mjs, layers-mods.mjs).
 const DEADLINE_MS = 480_000;
+// The port slk gui serves a person's own signed-in app at unless his
+// config names another (internal/config, DefaultGUIPort): no check's
+// Chrome reaches it, by any name (browser()).
+export const APP_PORT = 7740;
 
 export function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -385,7 +392,8 @@ export async function stub({ part: served, action, other, parts = [], versions =
       res.end(out);
     } else if (req.method === 'GET' && name === 'events') {
       res.setHeader('Content-Type', 'text/event-stream');
-      res.write(`retry: 200\nevent: commit\ndata: ${JSON.stringify({ version: s.version })}\n\n`);
+      // retry: how long after the stream drops the page dials again.
+      res.write(`retry: 250\nevent: commit\ndata: ${JSON.stringify({ version: s.version })}\n\n`);
       s.streams.add(res);
       // As slk does when the last page stops reading: the log goes and the
       // version moves on, so a page that comes back gets a snapshot.
@@ -493,10 +501,12 @@ process.on('unhandledRejection', (e) => {
   process.exit(2);
 });
 let deadline = null;
+let deadlineMs = 0;
 // deadlineIn sets the time a check may run before it counts as hung; a
 // generated check that walks many cells (hold-gate-random.mjs) takes longer.
 export function deadlineIn(ms) {
   clearTimeout(deadline);
+  deadlineMs = ms;
   deadline = setTimeout(() => {
     console.log(`ERROR the check ran past ${ms / 1000} s`);
     process.exit(2);
@@ -507,17 +517,33 @@ deadlineIn(DEADLINE_MS);
 // browser starts headless Chrome at width x height on a profile of its
 // own and returns the helpers that drive it. Chrome runs in a process
 // group of its own, which goes whole when this process exits, with the
-// profile. flags are more of Chrome's command-line switches.
-export async function browser({ width = 760, height = 900, flags = [] } = {}) {
+// profile. flags are more of Chrome's command-line switches, but for what
+// Chrome resolves, which is set here alone: 127.0.0.1 and no other host,
+// so a link the page opens goes nowhere and no check reaches by its name
+// an app that runs on this machine; with loopbackNames, also the two
+// names shortaddress.mjs needs (static.mjs: no other check asks). Nothing
+// resolves at APP_PORT, whatever the host. It waits
+// first for one of the machine's slots (slots.mjs), a quiet one when the
+// runner asks (PAGE_TEST_QUIET=1, its alone runs), and says how long it
+// waited; the time waited is not the check's, so the deadline starts
+// again from there.
+export async function browser({ width = 760, height = 900, flags = [], loopbackNames = false } = {}) {
   const bin = chromePath();
   if (!bin) throw new Error('no Chrome found: install Google Chrome, or set CHROME to a Chrome or Chromium binary');
+  const resolves = flags.find((f) => /^--(host-rules|host-resolver-rules|proxy-)/.test(f));
+  if (resolves) throw new Error(`a check does not set what its Chrome resolves or goes through (${resolves}): browser() does`);
+  clearTimeout(deadline);
+  const quiet = process.env.PAGE_TEST_QUIET === '1';
+  const slot = await take({ quiet, what: `${path.basename(process.argv[1] || '')} of ${path.resolve(here, '../..')}` });
+  console.log(`INFO slot: waited ${(slot.waitedMs / 1000).toFixed(1)} s for a ${quiet ? 'quiet ' : ''}slot, ${slot.others} others held`);
+  deadlineIn(deadlineMs);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-chrome-'));
   const chrome = spawn(bin, [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--remote-debugging-port=0',
-    // Chrome resolves no host but 127.0.0.1 and the two loopback names
-    // shortaddress.mjs needs (Chrome answers *.localhost itself): a link
-    // the page opens goes nowhere.
-    '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE t3slack.localhost , EXCLUDE other.localhost',
+    // The first rule that matches a host is the one Chrome follows, so
+    // APP_PORT is shut before any host is let through. An EXCLUDE would
+    // let its host through at every port, that one too.
+    `--host-resolver-rules=${[`MAP *:${APP_PORT} ~NOTFOUND`, 'MAP 127.0.0.1 127.0.0.1', ...(loopbackNames ? ['MAP t3slack.localhost 127.0.0.1', 'MAP other.localhost 127.0.0.1'] : []), 'MAP * ~NOTFOUND'].join(' , ')}`,
     `--user-data-dir=${profile}`, `--window-size=${width},${height}`, ...flags, 'about:blank',
   ], { stdio: 'ignore', detached: true });
   stopChrome = () => {

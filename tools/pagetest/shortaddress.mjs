@@ -10,7 +10,9 @@
 // of the same site (t3slack.localhost at another port) or not
 // (other.localhost), gets nothing with an <img>, a <script>, a fetch with
 // or without credentials, an EventSource or a form POST. Every name is
-// invented.
+// invented. It is the one check whose Chrome resolves those two names
+// (browser's loopbackNames), and it holds that they resolve to nothing at
+// the port of a person's own app.
 //
 // The rules it meets are the stub's JavaScript copy of the server's: this
 // check proves what Chrome sends, stores and refuses to the page. The Go
@@ -21,7 +23,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import http from 'node:http';
 import path from 'node:path';
-import { APP_COOKIE, lookOf, stub, browser, check, done, sleep, esc, fixture, clipboardOf } from './lib.mjs';
+import { APP_COOKIE, APP_PORT, lookOf, stub, browser, check, done, sleep, esc, fixture, clipboardOf } from './lib.mjs';
 
 const read = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
@@ -52,7 +54,7 @@ const slkLike = () => stub({
 const s = await slkLike();
 const port = Number(new URL(s.url).port);
 
-const page = await browser({ width: 1600, height: 900 });
+const page = await browser({ width: 1600, height: 900, loopbackNames: true });
 await page.cdp('Network.enable');
 await page.open(s.wayIn);
 const { js } = page;
@@ -200,6 +202,15 @@ for (const origin of [`http://${APP}:${hp}`, `http://other.localhost:${hp}`]) {
   check(`${origin}: nothing reached slk`, s2.posts.length === postsFrom, s2.posts.slice(postsFrom));
   check(`${origin}: the page read nothing and loaded nothing`, got.img !== 'loaded' && got.script !== 'loaded' && got.events !== 'open' && !/^200/.test(got.fetchWithCookie) && !/^200/.test(got.fetchWithout) && got.post !== 200, got);
   console.log('OBS', origin, JSON.stringify(got), JSON.stringify(asks.map((r) => `${r.method} ${r.url} site=${r.site} cookie=${r.cookie} -> ${r.status}`)));
+}
+
+// ---------- a person's own app is out of reach ----------
+// This check's Chrome resolves the app's name, which is the name of the
+// app a person runs signed in to his Slack: at that app's port the name
+// resolves to nothing, so no request leaves Chrome.
+for (const host of [APP, 'other.localhost', '127.0.0.1']) {
+  const went = await page.cdp('Page.navigate', { url: `http://${host}:${APP_PORT}/` });
+  check(`http://${host}:${APP_PORT}/ does not resolve: a person's own app is out of this Chrome's reach`, went.errorText === 'net::ERR_NAME_NOT_RESOLVED', went.errorText || 'it loaded');
 }
 hostile.close();
 back.close();
