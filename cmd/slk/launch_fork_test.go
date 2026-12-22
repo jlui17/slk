@@ -16,7 +16,9 @@ func fakeBrowser(t *testing.T) (script string, invokedWith func() string) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "out")
 	script = filepath.Join(dir, "browser")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s|%s' \"$1\" \"$2\" > "+out+"\n"), 0o755); err != nil {
+	// The record is written beside out and renamed, so the reader below never
+	// sees the file the shell has created and not yet written.
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s|%s' \"$1\" \"$2\" > "+out+".tmp && mv "+out+".tmp "+out+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return script, func() string {
