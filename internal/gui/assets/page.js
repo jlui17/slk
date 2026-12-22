@@ -5084,8 +5084,9 @@ function originAtOpen(l, opener, depth = 0) {
 function keysToColumn(c) {
   const col = document.getElementById(c);
   // A view over the channel's column (slk.overColumn) is that column's
-  // part: his keys go to it there, as his key's focusColumn takes them.
-  if (!col?.getClientRects().length && !(c === 'channel' && slk.overColumn?.())) return;
+  // part: his keys go to it there, as his key's focusColumn takes them,
+  // while the column itself shows (his press on "‹ Slack" hid it).
+  if (!col?.getClientRects().length && !(c === 'channel' && slk.overColumn?.() && columnShows(col))) return;
   if (slk.list?.active()) slk.list.leave();
   if (col !== slk.col) slk.focusColumn(col);
   slk.lands(c);
