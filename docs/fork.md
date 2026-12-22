@@ -567,7 +567,10 @@ section:
   behind the head `listHeads` gives it, as Slack draws nested lists (an
   ordered list numbers on across the deeper lists between its parts,
   markers cycle by indent through •, ◦, ▪ and 1., a., i., a nested list
-  starts where its parent item's text starts), one marker pair around
+  starts where its parent item's text starts; where each ordered list
+  starts is `blocks.ListOffsets`, `internal/core/blocks`, which the
+  page's lists start from too, so the two cannot count differently), one
+  marker pair around
   neighbouring text and link elements that share bold, italic and
   strike (``~keep `x` y~``, where upstream wraps each element and drops a
   link's style), lists in quotes, the fence language, and neighbouring

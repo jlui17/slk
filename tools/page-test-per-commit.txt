@@ -82,6 +82,7 @@ fold
 groups
 layers-given-back
 threadkey
+numbered-lists
 zoom
 resize
 wire

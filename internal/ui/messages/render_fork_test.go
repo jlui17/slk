@@ -880,6 +880,21 @@ func TestNestedRichTextListsRenderLikeSlack(t *testing.T) {
 	}
 }
 
+// A message with no blocks is its text: a number typed there is drawn as
+// typed, and nothing counts the lines again.
+func TestTextOnlyMessageKeepsItsNumbers(t *testing.T) {
+	msg := MessageItem{TS: "1.0", UserName: "tomas", Text: "1. Pier 9\n1. Dockside\n7. Harbor Loop"}
+	rows := renderedFor(t, msg, 64+GutterCols)
+	at := 0
+	for _, want := range []string{"1. Pier 9", "1. Dockside", "7. Harbor Loop"} {
+		i := strings.Index(rows[at:], want)
+		if i < 0 {
+			t.Fatalf("no %q after the rows before it:\n%s", want, rows)
+		}
+		at += i + len(want)
+	}
+}
+
 // Slack sends a struck-through sentence with inline code in it as one
 // text element per style run, each with strike set. Shape as seen
 // 2026-10 in a bot's corrected reply.

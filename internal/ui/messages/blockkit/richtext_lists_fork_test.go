@@ -99,3 +99,67 @@ func TestRichTextToMrkdwn_NestedMarkersCycleByIndent(t *testing.T) {
 		}
 	}
 }
+
+// An offset says how many items come before a list's first: Slack's
+// composer sends one on each ordered list that goes on after a deeper
+// list, and a list can start at one with no list before it.
+func TestRichTextToMrkdwn_OrderedListsFromAnOffset(t *testing.T) {
+	list := func(attrs string, items ...string) string {
+		for i, text := range items {
+			items[i] = `{"type":"rich_text_section","elements":[{"type":"text","text":"` + text + `"}]}`
+		}
+		return `{"type":"rich_text_list",` + attrs + `,"elements":[` + strings.Join(items, ",") + `]}`
+	}
+	const ordered0, ordered1 = `"style":"ordered","indent":0`, `"style":"ordered","indent":1`
+	cases := []struct {
+		name     string
+		elements []string
+		want     []string
+	}{
+		{
+			"the numbers run on across the bullets under each item",
+			[]string{
+				list(ordered0, "Which dock loses its kiosk first?"),
+				list(`"style":"bullet","indent":1`, "Pier 9 has two"),
+				list(ordered0+`,"offset":1`, "Who tells the riders?"),
+				list(`"style":"bullet","indent":1`, "A sign on the kiosk"),
+				list(ordered0+`,"offset":2`, "When does it come back?"),
+			},
+			[]string{"1. Which dock loses its kiosk first?", "   ◦ Pier 9 has two", "2. Who tells the riders?", "   ◦ A sign on the kiosk", "3. When does it come back?"},
+		},
+		{
+			"a nested ordered list goes on after a deeper list",
+			[]string{
+				list(ordered0, "Kiosks"),
+				list(ordered1, "Pier 9", "Dockside"),
+				list(`"style":"bullet","indent":2`, "its screen is cracked"),
+				list(ordered1+`,"offset":2`, "Harbor Loop"),
+				list(ordered0+`,"offset":1`, "Bikes"),
+			},
+			[]string{"1. Kiosks", "   a. Pier 9", "   b. Dockside", "      ▪ its screen is cracked", "   c. Harbor Loop", "2. Bikes"},
+		},
+		{
+			"a list that starts at an offset with no list before it",
+			[]string{list(ordered0+`,"offset":4`, "five", "six")},
+			[]string{"5. five", "6. six"},
+		},
+		{
+			"and a nested one",
+			[]string{list(ordered1+`,"offset":2`, "third")},
+			[]string{"  c. third"},
+		},
+		{
+			"an indent under zero is the top level",
+			[]string{list(`"style":"ordered","indent":-2`, "one"), list(`"style":"bullet","indent":-1`, "dot")},
+			[]string{"1. one", "• dot"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := RichTextToDrawnMrkdwn(richTextElementsFromJSON(t, "["+strings.Join(tc.elements, ",")+"]"))
+			if want := strings.Join(tc.want, "\n"); got != want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, want)
+			}
+		})
+	}
+}

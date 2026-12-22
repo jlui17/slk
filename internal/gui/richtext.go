@@ -11,6 +11,7 @@ import (
 
 	"github.com/slack-go/slack"
 
+	"github.com/gammons/slk/internal/core/blocks"
 	"github.com/gammons/slk/internal/usergroups"
 )
 
@@ -26,6 +27,7 @@ func (r *renderer) richText(elems []slack.RichTextElement) string {
 // level adds its own markup without copying what it holds.
 func (r *renderer) writeRichText(b *strings.Builder, elems []slack.RichTextElement) {
 	afterBlock := false // a skipped breaks-only section leaves it as it was
+	offsets := blocks.ListOffsets(elems)
 	for _, e := range elems {
 		switch v := e.(type) {
 		case *slack.RichTextSection:
@@ -37,14 +39,15 @@ func (r *renderer) writeRichText(b *strings.Builder, elems []slack.RichTextEleme
 			}
 			b.WriteString(`<p>` + r.richInline(inline) + `</p>`)
 		case *slack.RichTextList:
-			tag, start := "ul", ""
+			tag, numbers := "ul", ""
 			if v.Style == slack.RTEListOrdered {
 				tag = "ol"
-				if v.Offset > 0 {
-					start = fmt.Sprintf(` start="%d"`, v.Offset+1)
+				numbers = orderedListType(v.Indent)
+				if offset := offsets[v]; offset > 0 {
+					numbers += fmt.Sprintf(` start="%d"`, offset+1)
 				}
 			}
-			fmt.Fprintf(b, `<%s class="indent%d"%s>`, tag, max(0, min(v.Indent, 6)), start)
+			fmt.Fprintf(b, `<%s class="indent%d"%s>`, tag, max(0, min(v.Indent, 6)), numbers)
 			for _, item := range v.Elements {
 				b.WriteString(`<li>`)
 				r.writeRichText(b, []slack.RichTextElement{item})
@@ -66,6 +69,12 @@ func (r *renderer) writeRichText(b *strings.Builder, elems []slack.RichTextEleme
 		}
 		afterBlock = followsBlock(e)
 	}
+}
+
+// orderedListType is the type attribute of an ordered list at indent:
+// Slack's app numbers the levels 1., a., i. and round again.
+func orderedListType(indent int) string {
+	return []string{"", ` type="a"`, ` type="i"`}[max(0, indent)%3]
 }
 
 // trimLastNewline drops the newline Slack ends a section with, which the
