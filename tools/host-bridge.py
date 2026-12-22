@@ -80,7 +80,7 @@ import threading
 import time
 import tty
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 
 def pump(src, dst):
@@ -411,12 +411,28 @@ def open_spooled(spool):
     return True
 
 
-def open_url(url):
-    """Opens url in the browser. A page of slk's own (http://localhost:...)
-    carries its token, so it goes to osascript on stdin rather than in a
-    command line any process on this Mac can read; any other link goes
-    to `open` as before."""
+# T3Slack's own host names, one per role (internal/gui/apphost.go).
+APP_HOSTS = ("t3slack.localhost", "t3slack-agent.localhost")
+
+
+def carries_token(url):
+    """Whether url is a page of slk's own, whose path holds its token:
+    http://localhost:<port>/... or http://<an app host>:<port>/..., the
+    host named exactly."""
     if url.startswith("http://localhost:"):
+        return True
+    try:
+        parts = urlsplit(url)
+        return parts.scheme == "http" and parts.hostname in APP_HOSTS and parts.port is not None
+    except ValueError:
+        return False
+
+
+def open_url(url):
+    """Opens url in the browser. A page of slk's own (carries_token) goes
+    to osascript on stdin rather than in a command line any process on
+    this Mac can read; any other link goes to `open` as before."""
+    if carries_token(url):
         script = 'open location "%s"' % url.replace("\\", "\\\\").replace('"', '\\"')
         subprocess.run(["osascript", "-"], input=script.encode(), capture_output=True)
         return

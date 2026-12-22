@@ -27,6 +27,8 @@ export const BLANK = { key: 'F24', code: 'F24', windowsVirtualKeyCode: 135, modi
 const pinnedDay = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
 
 const TOKEN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+export const APP_COOKIE = '__Host-t3slack';
+const APP_COOKIE_VALUE = 'stub-cookie-not-the-token';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 // A check that runs past this has hung. The longest take about 90 s on
 // their own (layers-held.mjs, layers-mods.mjs).
@@ -203,8 +205,8 @@ export const placeParts = ['channel', 'thread', 'box', 'channel-box', 'form', 'v
 export const movedReason = 'slk moved; nothing was sent.';
 // rows is types a check adds as a feature would, each with the row slk
 // would have for it (one that moves nothing).
-export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [] }) {
-  const s = { versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process: crypto.randomBytes(8).toString('hex'), url: '' };
+export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [], appHost = '' }) {
+  const s = { versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process: crypto.randomBytes(8).toString('hex'), url: '', appSeen: [] };
   s.requests = []; // every request the stub got, as 'METHOD /path', in order
   s.counter = () => ({ process: s.process, n: s.place });
   const part = (n) => served(n) ?? (n === 'pinned' ? pinnedDay : undefined);
@@ -334,6 +336,32 @@ export async function stub({ part: served, action, other, parts = [], versions =
     s.requests.push(`${req.method} ${req.url}`);
     res.setHeader('Content-Security-Policy', CSP);
     res.setHeader('Cache-Control', 'no-store');
+    // With appHost, the app's own host name (internal/gui/apphost.go) by
+    // its rules: the token URL sets the cookie and goes to /; with the
+    // cookie, only the page's own requests (Sec-Fetch-Site same-origin, or
+    // none for / opened as a document; a write with the exact Origin) are
+    // served, under the token's path. appSeen keeps each request to it.
+    if (appHost && (req.headers.host || '').toLowerCase().startsWith(appHost + ':')) {
+      const h = req.headers;
+      const seen = { method: req.method, url: req.url, site: h['sec-fetch-site'] || '', dest: h['sec-fetch-dest'] || '', origin: h.origin || '', cookie: (h.cookie || '').includes(APP_COOKIE + '='), status: 0 };
+      s.appSeen.push(seen);
+      const answer = (status) => {
+        seen.status = status;
+        res.statusCode = status;
+        res.end(status === 404 ? '404 page not found\n' : '');
+      };
+      if (req.method === 'GET' && req.url === base) {
+        res.setHeader('Set-Cookie', `${APP_COOKIE}=${APP_COOKIE_VALUE}; Path=/; Max-Age=34560000; HttpOnly; Secure; SameSite=Strict`);
+        res.setHeader('Location', '/');
+        return answer(303);
+      }
+      if (!(h.cookie || '').split(/;\s*/).includes(`${APP_COOKIE}=${APP_COOKIE_VALUE}`)) return answer(404);
+      const navigate = h['sec-fetch-mode'] === 'navigate' && h['sec-fetch-dest'] === 'document';
+      const own = h['sec-fetch-site'] === 'same-origin' || (h['sec-fetch-site'] === 'none' && navigate && req.method === 'GET' && req.url === '/');
+      if (!own || (req.method !== 'GET' && req.method !== 'HEAD' && h.origin !== `http://${h.host}`)) return answer(403);
+      seen.status = 200;
+      req.url = base + req.url.slice(1);
+    }
     const name = req.url.slice(base.length);
     let out; // a part's HTML, read once
     if (req.method === 'GET' && req.url === base) {
@@ -428,6 +456,10 @@ export async function stub({ part: served, action, other, parts = [], versions =
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   s.url = `http://127.0.0.1:${server.address().port}/${TOKEN}/`;
+  if (appHost) {
+    s.wayIn = `http://${appHost}:${server.address().port}/${TOKEN}/`;
+    s.appUrl = `http://${appHost}:${server.address().port}/`;
+  }
   return s;
 }
 
@@ -474,8 +506,10 @@ export async function browser({ width = 760, height = 900, flags = [] } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-chrome-'));
   const chrome = spawn(bin, [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--remote-debugging-port=0',
-    // Chrome resolves no host but 127.0.0.1: a link the page opens goes nowhere.
-    '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
+    // Chrome resolves no host but 127.0.0.1 and the two loopback names
+    // shortaddress.mjs needs (Chrome answers *.localhost itself): a link
+    // the page opens goes nowhere.
+    '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE t3slack.localhost , EXCLUDE other.localhost',
     `--user-data-dir=${profile}`, `--window-size=${width},${height}`, ...flags, 'about:blank',
   ], { stdio: 'ignore', detached: true });
   stopChrome = () => {

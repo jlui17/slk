@@ -25,7 +25,7 @@ func guiLookApp(t *testing.T) (app *App, calls *[]string) {
 	t.Helper()
 	t.Setenv(gui.AddrEnv, "")
 	app = newTestApp(t, withSize(200, 40), withActiveTeam("T1"), withActiveChannel("C1"), withMessages(channelMessages()...))
-	app.SetGUI("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, false)
+	app.SetGUI("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, "", false)
 	showChannel(app, "general", "Receipts and refunds", "channel")
 	app.threadPanel.SetThread(channelMessages()[0], []messages.MessageItem{{TS: "2.0", ThreadTS: "1.0", UserName: "Owen", Text: "looking"}}, "C1", "1.0")
 	app.threadVisible = true
@@ -126,7 +126,7 @@ func TestGUI_AnEntryMarksOnlyWhenAPageAskedForIt(t *testing.T) {
 			},
 		}))
 		if gui {
-			a.SetGUI("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, false)
+			a.SetGUI("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, "", false)
 		}
 		return a, &marks
 	}
@@ -169,7 +169,7 @@ func TestGUI_AnEntryMarksOnlyWhenAPageAskedForIt(t *testing.T) {
 // come (no input is read) is the only thing that could say otherwise.
 func TestGUI_NoTerminalFocus(t *testing.T) {
 	a := newTestApp(t)
-	a.SetGUI("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, false)
+	a.SetGUI("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, "", false)
 	if a.terminalFocused {
 		t.Error("slk gui starts with the terminal focused")
 	}
@@ -285,5 +285,26 @@ func TestGUI_WFallsBackWhenTheAppCannotBeOpened(t *testing.T) {
 	t.Cleanup(func() { app.threadPage.server.Close() })
 	if !slices.Equal(desktop, []string{app.threadPage.server.URL()}) {
 		t.Errorf("desktop opener got %v, want this slk's own page", desktop)
+	}
+}
+
+// slk gui's page is opened at its own host name: the way in is
+// http://t3slack.localhost:<port>/<token>/, and the address slk says has
+// no token.
+func TestGUI_ThePageIsAtTheAppsHostName(t *testing.T) {
+	t.Setenv(gui.AddrEnv, "")
+	app := newTestApp(t)
+	app.SetGUI("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, gui.AppHost, false)
+	app.Update(GUIStartMsg{})
+	if app.threadPage.server == nil {
+		t.Fatalf("no page: %v", app.GUIError())
+	}
+	t.Cleanup(func() { app.threadPage.server.Close() })
+	addr := app.GUIAddress()
+	if !strings.HasPrefix(addr, "t3slack.localhost:") || strings.Contains(addr, "ABCDEFGH") {
+		t.Errorf("GUIAddress %q, want t3slack.localhost:<port>", addr)
+	}
+	if url := app.threadPage.server.URL(); url != "http://"+addr+"/ABCDEFGHIJKLMNOPQRSTUVWXYZ/" {
+		t.Errorf("the way in %q", url)
 	}
 }

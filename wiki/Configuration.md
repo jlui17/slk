@@ -327,8 +327,9 @@ worktree = false   # true: run in a new git worktree of folder, one per thread, 
 # again: push or merge it first, then `git worktree remove` it (unlock it
 # first if git says it is locked) and delete the branch.
 
-# `slk gui` serves slk's web page with no terminal at
-# http://localhost:<port>/<token>/, the same address after every restart.
+# `slk gui` serves slk's web page, T3Slack, with no terminal at
+# http://t3slack.localhost:<port>/ (the way in, which w opens, is
+# http://t3slack.localhost:<port>/<token>/), the same after every restart.
 # In docker, tools/run-docker.sh gui reads this key from the host's
 # config.toml (the agent role takes a free port).
 [gui]

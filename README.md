@@ -95,12 +95,17 @@ foreground, and runs the `[herdr] open_command` from your config (default
 
 ## The page with no terminal
 
-`slk gui` runs slk with no terminal, only to serve its web page, T3Slack (the
-page `w` opens) at an address that stays the same across restarts:
-`http://localhost:7740/<token>/`. The page then works with every slk
+`slk gui` runs slk with no terminal, only to serve its web page, T3Slack
+(the page `w` opens), at an address that stays the same across restarts:
+`http://t3slack.localhost:7740/`. The page then works with every slk
 pane closed, and keeps its own open thread whatever the panes do. It
 opens the page in your browser as it starts (`--no-open` skips that);
-after that, `w` in any slk opens it, or bookmark it. Ctrl+C stops it.
+after that, `w` in any slk opens it, or bookmark the short address, which
+works while the browser keeps the cookie the way in set (400 days in
+Chrome, renewed on use). The way in is
+`http://t3slack.localhost:7740/<token>/`. Made for Chrome, which keeps
+the app's cookie on `*.localhost`; other browsers are not verified.
+Ctrl+C stops it.
 
 ```bash
 slk gui               # serve the page; tools/run-docker.sh gui in docker

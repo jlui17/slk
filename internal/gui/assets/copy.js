@@ -1,9 +1,10 @@
 // The page's copies reach the browser's clipboard. slk copies through a
 // terminal's clipboard, and slk gui has none, so slk gives the page what
 // it copied (an outcome's data-copied) and the page writes it with the
-// Clipboard API, on the page's secure address (localhost). Chrome takes a
-// write only inside the reader's press, for about 5 s after it, and slk's
-// answer (Slack's link) may come later: so the write starts in his press,
+// Clipboard API, on the page's secure address (localhost, or slk gui's
+// t3slack.localhost). Chrome takes a write only inside the reader's
+// press, for about 5 s after it, and slk's answer (Slack's link) may come
+// later: so the write starts in his press,
 // with the text a promise that slk's answer keeps, and Chrome waits for
 // it. When the browser refuses (the page not focused, the permission
 // denied) the page says so, never "Copied", and offers the text in the

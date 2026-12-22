@@ -168,11 +168,16 @@ class SpoolWatch(unittest.TestCase):
     def test_a_page_url_goes_to_osascript_on_stdin(self):
         # slk's own page (slk gui's or a pane's) carries its token: it
         # reaches the browser through osascript's stdin, in no argv.
+        self.page_url_goes_to_osascript("http://localhost:7740/ABCDEFGHIJKLMNOPQRSTUVWXYZ/")
+
+    def test_the_apps_way_in_goes_to_osascript_on_stdin(self):
+        self.page_url_goes_to_osascript("http://t3slack.localhost:7740/ABCDEFGHIJKLMNOPQRSTUVWXYZ/")
+
+    def page_url_goes_to_osascript(self, url):
         fake = os.path.join(self.dir, "osascript")
         with open(fake, "w") as f:
             f.write('#!/bin/sh\necho "argv: $*" >>"%s"\ncat >>"%s"\necho >>"%s"\n' % (self.log, self.log, self.log))
         os.chmod(fake, 0o755)
-        url = "http://localhost:7740/ABCDEFGHIJKLMNOPQRSTUVWXYZ/"
         subprocess.run([os.path.join(here, "spool-open"), url], check=True,
                        env=dict(os.environ, SLK_SPOOL_DIR=self.spool))
         want = 'open location "%s"' % url
@@ -193,6 +198,21 @@ class SpoolWatch(unittest.TestCase):
         self.assertTrue(self.opened(url, within=2), "a link after a file that is not UTF-8 was never opened")
         self.assertEqual(os.listdir(self.spool), [])
         self.assertTrue(self.watcher.is_alive(), "the spool watcher died on a file that is not UTF-8")
+
+    def test_the_apps_host_name_goes_to_osascript_and_only_it(self):
+        # The app's own host name carries the token in its path too; a URL
+        # that only looks like it goes to open, as any link.
+        for url, want in (("http://t3slack.localhost:7740/ABCDEFGHIJKLMNOPQRSTUVWXYZ/", True),
+                          ("http://t3slack-agent.localhost:60902/ABCDEFGHIJKLMNOPQRSTUVWXYZ/", True),
+                          ("http://T3Slack.localhost:7740/ABCDEFGHIJKLMNOPQRSTUVWXYZ/", True),
+                          ("http://t3slack.localhost.evil.example/", False),
+                          ("http://evil.example/t3slack.localhost", False),
+                          ("http://evil.example/?u=http://t3slack.localhost:7740/", False),
+                          ("https://t3slack.localhost:7740/", False),
+                          ("http://t3slack.localhost/", False),
+                          ("http://xt3slack.localhost:7740/", False),
+                          ("http://t3slack.localhost@evil.example:7740/", False)):
+            self.assertEqual(bridge.carries_token(url), want, url)
 
     def test_ends_once_the_spool_is_gone(self):
         os.rmdir(self.spool)

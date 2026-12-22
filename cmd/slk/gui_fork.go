@@ -47,6 +47,7 @@ var guiTokenLen = len(rand.Text())
 type guiSettings struct {
 	token string
 	port  int
+	host  string // the app's own host name (gui.AppHostFor)
 	open  bool
 	app   *ui.App
 }
@@ -59,9 +60,11 @@ func guiUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage: slk gui [--no-open]   serve T3Slack, slk's web page, with no terminal
        slk gui --new-token   give T3Slack a new address; the old one stops working
 
-T3Slack is at http://localhost:<port>/<token>/: [gui] port in config.toml
-(7740 by default), and a token slk keeps in its data dir. Open it with w in
-any slk, or let slk gui open it as it starts (unless --no-open).
+T3Slack is at http://t3slack.localhost:<port>/ ([gui] port in config.toml,
+7740 by default) once the browser came in through its way in,
+http://t3slack.localhost:<port>/<token>/, with a token slk keeps in its
+data dir. w in any slk opens the way in, and so does slk gui as it starts
+(unless --no-open).
 `)
 }
 
@@ -120,10 +123,8 @@ func guiMain(args []string) int {
 		return 1
 	}
 	port := cfg.GUI.ListenPort()
-	address := os.Getenv(gui.AddrEnv)
-	if address == "" {
-		address = net.JoinHostPort("localhost", strconv.Itoa(port))
-	}
+	host := gui.AppHostFor(os.Getenv("SLK_ROLE"))
+	address := guiAddress(host, port)
 	addressPath := filepath.Join(dataDir, guiAddressFile)
 	if err := writeFileAtomic(addressPath, []byte(address+"\n")); err != nil {
 		fmt.Fprintf(os.Stderr, "slk gui: %v\n", err)
@@ -135,7 +136,7 @@ func guiMain(args []string) int {
 	if null, err := os.Open(os.DevNull); err == nil {
 		os.Stdin = null
 	}
-	guiMode = &guiSettings{token: token, port: port, open: open}
+	guiMode = &guiSettings{token: token, port: port, host: host, open: open}
 	fmt.Printf("slk gui: T3Slack is at http://%s/ (open it with w in any slk). Ctrl+C stops it.\n", address)
 	if err := run(nil); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -212,7 +213,18 @@ func wireGUI(app *ui.App, dataDir string) {
 	if os.Getenv(gui.AddrEnv) != "" {
 		port = 0 // the relay's address names it
 	}
-	app.SetGUI(guiMode.token, port, guiMode.open)
+	app.SetGUI(guiMode.token, port, guiMode.host, guiMode.open)
+}
+
+// guiAddress is host:port the reader opens the app at: the app's own host
+// name, at the relay's port (AddrEnv) in docker, else at port.
+func guiAddress(host string, port int) string {
+	if relay := os.Getenv(gui.AddrEnv); relay != "" {
+		if _, p, err := net.SplitHostPort(relay); err == nil {
+			return net.JoinHostPort(host, p)
+		}
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port))
 }
 
 // programOptions is the program's: a terminal slk draws on stdout and

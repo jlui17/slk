@@ -85,6 +85,7 @@ wire
 row-actions
 notice-toast
 logo
+shortaddress
 still-clock
 session-options
 session-composer

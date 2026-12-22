@@ -21,6 +21,7 @@ type guiApp struct {
 	on    bool   // this App is slk gui's
 	token string // the page's token, kept across restarts
 	port  int    // where the page listens with no relay; 0 behind one
+	host  string // the app's own host name (gui.AppHostFor)
 	open  bool   // open the page in the reader's browser once it serves
 	err   error  // why the page could not start; the program then ends
 
@@ -51,10 +52,11 @@ type RunningGUI interface {
 }
 
 // SetGUI makes this App slk gui's: the page serves under token at port
-// (or behind the relay AddrEnv names), opened once it serves when open
-// is set. The terminal that does not exist never has focus.
-func (a *App) SetGUI(token string, port int, open bool) {
-	a.gui.on, a.gui.token, a.gui.port, a.gui.open = true, token, port, open
+// (or behind the relay AddrEnv names), and at host's / to a browser with
+// its cookie (gui.AppHostFor), opened once it serves when open is set.
+// The terminal that does not exist never has focus.
+func (a *App) SetGUI(token string, port int, host string, open bool) {
+	a.gui.on, a.gui.token, a.gui.port, a.gui.host, a.gui.open = true, token, port, host, open
 	a.terminalFocused = false
 }
 
@@ -143,7 +145,7 @@ func (a *App) openThreadPageOrGUI() tea.Cmd {
 // port in slk gui, under a new token at a free port in any other slk.
 func (a *App) serveThreadPage(store *gui.Store, images gui.ImageSource) (*gui.Server, error) {
 	if a.gui.on {
-		return gui.ServeAt(store, images, a.gui.token, a.gui.port)
+		return gui.ServeAt(store, images, a.gui.token, a.gui.port, a.gui.host)
 	}
 	return gui.Serve(store, images)
 }

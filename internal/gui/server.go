@@ -53,10 +53,14 @@ var feedWait = time.Second
 // Every path sits under a random token, since the page shows Slack
 // messages and can post as the user.
 type Server struct {
-	store   *Store
-	images  ImageSource
-	token   string
-	public  string       // host:port in the page's URL; the Host and Origin a write must carry
+	store  *Store
+	images ImageSource
+	token  string
+	public string // host:port in the page's URL; the Host and Origin a write must carry
+	// app is slk gui's own host:port (apphost.go), where the page is
+	// served at / to a browser with the cookie; "" in a pane's slk.
+	app     string
+	appMux  *http.ServeMux
 	addr    *net.TCPAddr // where it listens
 	srv     *http.Server
 	actions chan Action // see Actions
@@ -77,12 +81,14 @@ type Server struct {
 // server listens on that port on every interface. With images nil, no
 // image loads.
 func Serve(store *Store, images ImageSource) (*Server, error) {
-	return ServeAt(store, images, rand.Text(), 0)
+	return ServeAt(store, images, rand.Text(), 0, "")
 }
 
 // ServeAt is Serve under token, and with AddrEnv unset at port (0: a free
 // one) of both loopback addresses: `slk gui` keeps both across restarts.
-func ServeAt(store *Store, images ImageSource, token string, port int) (*Server, error) {
+// With appHost (AppHostFor), the page is also served at that host name's
+// / to a browser that came in through its token URL (apphost.go).
+func ServeAt(store *Store, images ImageSource, token string, port int, appHost string) (*Server, error) {
 	public := os.Getenv(AddrEnv)
 	var lns []net.Listener
 	if public != "" {
@@ -106,6 +112,9 @@ func ServeAt(store *Store, images ImageSource, token string, port int) (*Server,
 		public = net.JoinHostPort("localhost", strconv.Itoa(addr.Port))
 	}
 	s := &Server{store: store, images: images, token: token, public: public, addr: addr, actions: make(chan Action, actionQueue)}
+	if appHost != "" {
+		s.app = net.JoinHostPort(appHost, strconv.Itoa(addr.Port)) // behind the relay, its port
+	}
 	s.SetMoves(nil)
 	s.srv = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
 	for _, ln := range lns {
@@ -146,21 +155,57 @@ func noIPv6Loopback(err error) bool {
 	return errors.Is(err, syscall.EADDRNOTAVAIL) || errors.Is(err, syscall.EAFNOSUPPORT) || errors.Is(err, syscall.EPROTONOSUPPORT)
 }
 
-// URL is the page's address as the browser reaches it.
+// URL is the page's address as the browser reaches it: the way in, at the
+// app's own host when it has one.
 func (s *Server) URL() string {
-	return "http://" + s.public + "/" + s.token + "/"
+	return "http://" + s.Address() + "/" + s.token + "/"
 }
 
 // Address is the page's host:port as the browser reaches it, with no
 // token: what slk may say and log.
-func (s *Server) Address() string { return s.public }
+func (s *Server) Address() string {
+	if s.app != "" {
+		return s.app
+	}
+	return s.public
+}
 
 // Close stops the server and ends every open event stream.
 func (s *Server) Close() error { return s.srv.Close() }
 
 func (s *Server) handler() http.Handler {
+	mux := s.routes("/" + s.token + "/")
+	s.appMux = s.routes("/")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		// The page loads nothing from anywhere else and runs no script
+		// but its own, whatever a message holds, and no other page frames
+		// it or loads what it serves. A data: image (a theme's
+		// decoration, pagethemes.go) makes no request.
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cache-Control", "no-store")
+		// Every request, a read too, names this server as the page's URL
+		// does: behind the token, this keeps out a page that rebinds its
+		// own name to this machine (refuseWrite says the same of writes).
+		switch {
+		case r.Host == s.public:
+			mux.ServeHTTP(w, r)
+		case s.isApp(r.Host):
+			s.serveApp(w, r)
+		default:
+			http.Error(w, "Wrong host.", http.StatusForbidden)
+		}
+	})
+}
+
+// routes is the page's routes under base: the token's path, or / at the
+// app's own host.
+func (s *Server) routes(base string) *http.ServeMux {
 	mux := http.NewServeMux()
-	base := "/" + s.token + "/"
 	mux.HandleFunc("GET "+base+"{$}", s.index)
 	for _, name := range slices.Concat(styles, scripts, icons) {
 		mux.HandleFunc("GET "+base+name, s.asset)
@@ -181,24 +226,7 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("POST "+base+"action", s.action)
 	s.handleFiles(mux, base)
 	mux.HandleFunc("GET "+base+"saved/{id}", s.serveSaved) // commands.go
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		// The page loads nothing from anywhere else and runs no script
-		// but its own, whatever a message holds, and no other page frames it.
-		// A data: image (a theme's decoration, pagethemes.go) makes no request.
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Cache-Control", "no-store")
-		// Every request, a read too, names this server as the page's URL
-		// does: behind the token, this keeps out a page that rebinds its
-		// own name to this machine (refuseWrite says the same of writes).
-		if r.Host != s.public {
-			http.Error(w, "Wrong host.", http.StatusForbidden)
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
+	return mux
 }
 
 // The page's own stylesheets and scripts: every .css and .js file in

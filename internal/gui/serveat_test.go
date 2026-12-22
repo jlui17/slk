@@ -26,7 +26,7 @@ func TestServeAtKeepsItsPortAndToken(t *testing.T) {
 	t.Setenv(AddrEnv, "")
 	port := unusedPort(t)
 	const token = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	srv, err := ServeAt(NewStore(), nil, token, port)
+	srv, err := ServeAt(NewStore(), nil, token, port, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestServeAtKeepsItsPortAndToken(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `<script src="page.js"`) {
 		t.Errorf("GET page: %d", resp.StatusCode)
 	}
-	if again, err := ServeAt(NewStore(), nil, "OTHERTOKENOTHERTOKENOTHERT", port); err == nil {
+	if again, err := ServeAt(NewStore(), nil, "OTHERTOKENOTHERTOKENOTHERT", port, ""); err == nil {
 		again.Close()
 		t.Error("a second server started at the same port")
 	} else if strings.Contains(err.Error(), token) {
@@ -56,7 +56,7 @@ func TestServeAtKeepsItsPortAndToken(t *testing.T) {
 func TestServeAtRefusesAnotherHostAndAnotherPage(t *testing.T) {
 	t.Setenv(AddrEnv, "")
 	port := unusedPort(t)
-	srv, err := ServeAt(NewStore(), nil, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", port)
+	srv, err := ServeAt(NewStore(), nil, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", port, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestServeAtRefusesAnotherHostAndAnotherPage(t *testing.T) {
 func TestServeAtBehindTheRelay(t *testing.T) {
 	port := unusedPort(t)
 	t.Setenv(AddrEnv, "localhost:"+strconv.Itoa(port))
-	srv, err := ServeAt(NewStore(), nil, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 1)
+	srv, err := ServeAt(NewStore(), nil, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,13 +130,13 @@ func TestServeAtHoldsBothLoopbacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if srv, err := ServeAt(NewStore(), nil, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", port); err == nil {
+	if srv, err := ServeAt(NewStore(), nil, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", port, ""); err == nil {
 		srv.Close()
 		t.Error("started with another process at [::1]:" + at)
 	}
 	squat.Close()
 
-	srv, err := ServeAt(NewStore(), nil, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", port)
+	srv, err := ServeAt(NewStore(), nil, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", port, "")
 	if err != nil {
 		t.Fatal(err)
 	}

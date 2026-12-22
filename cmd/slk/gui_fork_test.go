@@ -16,6 +16,7 @@ import (
 
 	"github.com/gammons/slk/internal/config"
 	"github.com/gammons/slk/internal/filelock"
+	"github.com/gammons/slk/internal/gui"
 )
 
 // guiDataDir points slk's data dir at a new folder.
@@ -325,5 +326,34 @@ func TestGUIPeer_OpenNeedsAnOpenerWithNoArgv(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("$BROWSER ran with the URL in its argv")
+	}
+}
+
+// The app's address is its role's own host name at the relay's port in
+// docker, else at the configured port: what slk gui prints and writes to
+// gui-address, and what `w` opens with the token.
+func TestGUIAddress(t *testing.T) {
+	t.Setenv(gui.AddrEnv, "")
+	if got := guiAddress(gui.AppHostFor("user"), 7740); got != "t3slack.localhost:7740" {
+		t.Errorf("user role: %q", got)
+	}
+	if got := guiAddress(gui.AppHostFor("agent"), 7740); got != "t3slack-agent.localhost:7740" {
+		t.Errorf("agent role: %q", got)
+	}
+	t.Setenv(gui.AddrEnv, "localhost:60902")
+	if got := guiAddress(gui.AppHostFor(""), 7740); got != "t3slack.localhost:60902" {
+		t.Errorf("behind the relay: %q, want the relay's port", got)
+	}
+}
+
+// slk gui --help names the short address and the way in at the app's
+// host name.
+func TestGUIUsage_NamesTheShortAddress(t *testing.T) {
+	var b bytes.Buffer
+	guiUsage(&b)
+	for _, want := range []string{"http://" + gui.AppHost + ":<port>/ ", "http://" + gui.AppHost + ":<port>/<token>/"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("slk gui --help has no %q:\n%s", want, b.String())
+		}
 	}
 }

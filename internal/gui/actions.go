@@ -347,12 +347,16 @@ func (s *Server) refuseWrite(r *http.Request) (int, string) {
 // as application/octet-stream).
 func (s *Server) refuseWriteOf(r *http.Request, mediaType string) (int, string) {
 	self := s.public
-	if r.Host != self {
+	app := s.isApp(r.Host) // the app's host: Origin is always required (apphost.go)
+	if app {
+		self = s.app
+	}
+	if r.Host != self && !app {
 		return http.StatusForbidden, "Wrong host."
 	}
 	switch origin := r.Header.Get("Origin"); {
 	case origin == "http://"+self:
-	case origin == "" && r.Header.Get("Sec-Fetch-Site") == "same-origin":
+	case origin == "" && !app && r.Header.Get("Sec-Fetch-Site") == "same-origin":
 	default:
 		return http.StatusForbidden, "Only the thread page may write."
 	}

@@ -1086,9 +1086,10 @@ Invariants:
 ## slk gui: the page with no terminal
 
 `slk gui` (`tools/run-docker.sh gui` in docker) runs slk with no
-terminal, only to serve the thread page, at
-`http://localhost:<port>/<token>/` with the same port and token after
-every restart. Before it, the page was a second view of the slk where `w`
+terminal, only to serve the thread page, T3Slack, at
+`http://t3slack.localhost:<port>/` once the reader came in through
+`http://t3slack.localhost:<port>/<token>/` (the way in, what `w` opens),
+with the same port and token after every restart. Before it, the page was a second view of the slk where `w`
 was pressed: one thread panel, one workspace, one mode, so the
 terminal's `q` closed the page's thread, a picker in the terminal
 refused the page's opens, and quitting that slk ended the page, its
@@ -1131,7 +1132,8 @@ address and its Claude Code sessions.
 - **The token is in no command line, log line, error or message.** slk
   gui and `w` open the app's URL through the launch's spool, a 0600 file,
   not through `$BROWSER`'s argv; the bridge opens any `http://localhost:`
-  URL with `osascript` reading `open location` on stdin, where `open
+  URL, and any at an app host name (`APP_HOSTS`, below), with
+  `osascript` reading `open location` on stdin, where `open
   <url>` put it in an argv any process on the Mac can read (this covers a
   pane's own page too). Outside docker on a Mac slk does the same; on
   another system with no spool slk does not open the app at all (the
@@ -1194,15 +1196,122 @@ cache's `entryMark`; `serveThreadPage` in `startThreadPage`; in `page.js`
 `config_gui_fork_test.go`, `host-bridge-test.py`'s given-port,
 osascript and not-UTF-8 rows, `tools/pagetest/stream.mjs`.
 
+**T3Slack's own host name** (`internal/gui/apphost.go`). Each role has
+one fixed name: `t3slack.localhost` for the user role,
+`t3slack-agent.localhost` for the agent role (`AppHostFor(SLK_ROLE)`;
+the bridge's `APP_HOSTS` names both), and a server takes only its own.
+Chrome answers every `*.localhost` name with loopback itself and counts
+it as a secure context. The Mac's own resolver also answers it with
+`::1` and `127.0.0.1` (`dscacheutil -q host -a name t3slack.localhost`),
+so Safari reaches the server, but whether Safari keeps a `Secure` cookie
+on `http://*.localhost` is not verified: if it does not, the way in lands
+on not found there. curl answers `*.localhost` with loopback itself. A pane's own page
+keeps `localhost:<free port>/<token>/`: cookies ignore the port, so a
+short address per pane would need a name per pane.
+
+- **The way in.** `GET /<token>/` on the app's host (the token compared
+  in constant time) answers 303 to `/` and sets `__Host-t3slack`:
+  host-only, `Path=/`, `HttpOnly`, `Secure`, `SameSite=Strict`, 400 days
+  (Chrome's cap), renewed by every `GET /`. Its value is an HMAC-SHA256
+  of a fixed label keyed by the token, not the token, so a leaked cookie
+  is no way in, and `--new-token` ends every old cookie. Measured in
+  headless Chrome: it keeps a `Secure`, `__Host-` cookie on
+  `http://*.localhost`, and after the redirect the tab's history holds
+  `/` alone. The browser's own history does keep the way in, token and
+  all, not hidden, one more visit for each `w` (measured in headless
+  Chrome's History database). That is no worse than before, when the
+  token address was the page's address. The short address takes the
+  token out of the address bar, the tab's history and the page, but not
+  out of the browser's history or its sync.
+- **The cookie form.** With no valid cookie the app's host answers
+  not found, as a wrong token does, with no word of a cookie. With it,
+  only the page's own requests are served: `Sec-Fetch-Site` must be
+  `same-origin`, or `none` for `GET /` as a document. Chrome sends `none`
+  for any address the browser opened itself: the address bar, a bookmark,
+  a link opened from another app (Slack's desktop app, Mail, a terminal),
+  and any redirect that opening followed, even one from another site.
+  So `none` opens `/` alone, and any other route opened that way is
+  refused. An absent header or anything else is refused, and every write
+  must carry `Origin` exactly `http://t3slack.localhost:<port>` (none is
+  refused, unlike the token form, where a same-origin write may omit it).
+  Why not SameSite: measured in headless Chrome, `localhost`,
+  `127.0.0.1`, `other.localhost` and `t3slack-agent.localhost` are
+  cross-site to `t3slack.localhost` and get no cookie, but
+  `t3slack.localhost` at another port is the same site, and the browser
+  sends that page's requests the cookie. Any program on the machine
+  can serve a page there.
+- **Every response**, both forms, also sends
+  `Cross-Origin-Resource-Policy: same-origin` and `X-Frame-Options:
+  DENY`, so no other page loads or frames what the app serves. Host
+  `localhost:<port>` is the token form alone (a cookie opens nothing
+  there); a foreign host is refused as before.
+- **Refused though the reader meant it** (fail-closed, by design). The
+  way in as a link on a web page: `GET /<token>/` arrives cross-site,
+  answers 303 and sets the cookie, but the `GET /` that follows is still
+  cross-site and carries no cookie, so it answers not found. The short
+  address as a link on any web page: cross-site, no cookie, not found,
+  though the browser holds a valid cookie. In both cases, pressing Enter
+  in the address bar opens the page. Only the address bar, a bookmark
+  and an opening from another app reach the app.
+- **Known limit: the cookie is not bound to a port.** A cookie names a
+  host, never a port, so if the browser went to a server on another port
+  of `t3slack.localhost` (a typed address, a link, a redirect), that
+  server would be sent `__Host-t3slack`. It would get the cookie, not
+  the token. With the cookie it could ask the app directly, outside the
+  browser, with whatever headers it likes, and the app would serve it,
+  because `Sec-Fetch-Site` and `Origin` only bind a browser.
+  `SameSite=Strict` is no guard here. A page of another site can send
+  the tab to `t3slack.localhost:<other port>`; that navigation carries
+  no cookie, but the browser's next request there (the favicon) does
+  (measured in headless Chrome). So any web page can hand the cookie to
+  whatever listens on another port, with nothing typed. Who can listen
+  there: a program running as the reader, which can already read
+  `gui-token` and slk's Slack tokens in the data dir, so the cookie
+  hands it nothing it lacked; but also a container or VM whose port is
+  published or relayed to the Mac's loopback, and an `ssh -L` forward,
+  none of which can read `gui-token`. A container can also reach the
+  app to use the cookie. On this machine the agent-role containers are
+  such listeners. They can already write the checkout the reader's slk
+  runs from, so the cookie hands them little, but they are not shut out
+  by the file's permissions. What still holds: a web page itself gains
+  nothing, because only a program outside the browser can use the
+  cookie (it has to forge `Sec-Fetch-Site` and `Origin`). Accepted for
+  a Mac with one user, where every such listener is one the reader
+  started. What would change this decision: a shared machine, where
+  another user can listen on a loopback port and the reader's browser
+  could be sent there. There the short address would go, and the token
+  would be in every address again.
+- Rejected: a cookie on plain `localhost`, which every program serving
+  any port of localhost would receive; and a name chosen in config.toml
+  (one that resolves off the machine would send the token away).
+
+Code: `internal/gui/apphost.go`, its hooks in `server.go`'s `handler` and
+`actions.go`'s `refuseWriteOf`, `guiAddress` in `cmd/slk/gui_fork.go`,
+`APP_HOSTS` in `tools/host-bridge.py`. Checks: `apphost_test.go`,
+`TestGUIAddress` and `TestGUIUsage_NamesTheShortAddress`,
+`host-bridge-test.py`'s app-host rows. `tools/pagetest/shortaddress.mjs`
+runs against the stub's JavaScript copy of the rules: it proves what
+Chrome sends, stores and refuses, and the Go tests prove the server's
+rules.
+
+When this landed: a slk pane started before it must be restarted
+before `w` is pressed there. Its bridge is the old one, which sends only
+`http://localhost:` URLs to osascript, and it would pass the way in,
+token and all, to `open` on a command line once.
+
 **The address is a secret, and stays one until `--new-token`.** It
 opens the page, which acts on Slack as the reader. It sits in the
 browser's history and bookmarks. While the app is down, an open page
 keeps redialing the same address, so a program that takes the port in
-that time receives the token in its first request: rotate with `slk gui
---new-token` after anything else held the port. This is accepted: one
+that time receives what the page sends: at the short address, the
+cookie (see the port limit above); at the token address, the token in
+its first request. Rotate with `slk gui --new-token` after anything
+else held the port: it ends both. This is accepted: one
 reader per machine, and a program running as the reader can read slk's
 Slack tokens in its data dir anyway; another user's program reaches only
-loopback, and gets nothing without the token. Rejected: a token per
+loopback, and gets nothing without the token. The cookie lives in the
+browser the same way, until it lapses or `--new-token` ends it; the app
+has no control that drops it. Rejected: a token per
 process (a new address at every start), which the page could not follow,
 so it would lose its own reconnect after a restart.
 
@@ -7926,8 +8035,8 @@ The message's More menu (`threadpage_more_fork.go`, `threadpage_copy_fork.go`,
   has no terminal (its program writes to `io.Discard`), so the outcome
   also gives the page what slk copied (`Outcome.Copied`, `data-copied`;
   `TestPageCopyGivesThePageWhatSlkCopied`), and the page writes it with
-  the Clipboard API (`slk.copy`, `copy.js`), on its `localhost` address,
-  a secure context. Chrome takes a write only inside the reader's press,
+  the Clipboard API (`slk.copy`, `copy.js`), on its `localhost` or
+  `t3slack.localhost` address, a secure context. Chrome takes a write only inside the reader's press,
   for about 5 s after it, and only with no permission override (measured
   in headless Chrome: a write 6 s after a click, or with no click, got
   "Write permission denied"; one started in the click with a
