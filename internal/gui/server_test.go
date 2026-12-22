@@ -340,6 +340,30 @@ func TestServerImageFetchOutlivesThePageRequest(t *testing.T) {
 	}
 }
 
+// The stream's first line sets the browser's redial time to a quarter
+// second: a page whose slk restarted comes back that soon after slk
+// answers, where the browser's own time is about 3 s.
+func TestServerEventsSetTheRedialTime(t *testing.T) {
+	_, srv := serveTest(t, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL()+"events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	lines := bufio.NewReader(resp.Body)
+	first, err := lines.ReadString('\n')
+	if err != nil {
+		t.Fatalf("event stream: %v", err)
+	}
+	blank, _ := lines.ReadString('\n')
+	if first != "retry: 250\n" || blank != "\n" {
+		t.Errorf("the stream starts %q %q, want a retry field of 250 ms and the blank line that ends it", first, blank)
+	}
+}
+
 // firstEvent opens the page's event stream and returns its first data
 // line.
 func firstEvent(t *testing.T, url string) string {

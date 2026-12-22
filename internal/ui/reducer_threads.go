@@ -127,6 +127,9 @@ var reduceThreads reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		if !(a.threadVisible && m.ThreadTS == a.threadPanel.ThreadTS()) {
 			return nil, true
 		}
+		if a.closeGoneThread(m) { // fork: reducer_threads_fork.go
+			return nil, true
+		}
 		channelID := a.threadPanel.ChannelID()
 		// nil Replies signals network failure (the fetcher logs the
 		// error and returns nil); empty []MessageItem{} signals

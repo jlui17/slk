@@ -181,6 +181,12 @@ type (
 		// it raced the fetched result's mark with a stale cursor. The
 		// zero value is the fetched result, which alone marks.
 		FromCache bool
+		// Fork: Gone is Slack answering that it has no such thread: its
+		// first message was deleted while slk did not hear of it (slk
+		// was not running, its socket was down). The open panel closes,
+		// as it does when the delete's own event arrives
+		// (reducer_threads_fork.go).
+		Gone bool
 	}
 	SendThreadReplyMsg struct {
 		ChannelID string

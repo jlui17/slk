@@ -21,6 +21,7 @@ import (
 	"github.com/gammons/slk/internal/filelock"
 	"github.com/gammons/slk/internal/gui"
 	"github.com/gammons/slk/internal/ui"
+	"github.com/gammons/slk/internal/ui/messages"
 )
 
 // slk gui: slk with no terminal, serving the thread page at an address
@@ -39,6 +40,22 @@ const (
 	guiAddressFile = "gui-address"
 	guiLockFile    = "gui.lock"
 )
+
+// guiPaneStateKey is the key slk gui's saved place (workspace,
+// conversation, open thread) is kept under, as a pane's is under its
+// herdr pane id (paneStateKey): slk gui comes back where it was after a
+// restart. The key is its own, whatever pane started it, so no terminal
+// slk reads or moves it, and one slk gui runs per data dir (gui.lock),
+// so one writer has it.
+const guiPaneStateKey = "gui"
+
+// entryMayMark says whether the fetch of a conversation, which brought
+// items, may mark it read as it is entered: it brought something, and
+// the entry is not one slk gui made by itself with no page asking for it
+// (ui.App.EntryMarkAllowed), which no one has seen.
+func entryMayMark(app *ui.App, channelID string, items []messages.MessageItem) bool {
+	return len(items) > 0 && app.EntryMarkAllowed(channelID)
+}
 
 // guiTokenLen is the length of rand.Text's 128 random bits.
 var guiTokenLen = len(rand.Text())
@@ -186,15 +203,14 @@ func guiRunningMessage(dataDir string, newToken bool) string {
 
 // applyGUIConfig turns off, in memory only, what a slk with no terminal
 // must not do: lead desktop notifications or run the status command,
-// read or write a pane's saved state, report to herdr, and draw images
-// for a terminal. config.toml is not written.
+// report to herdr, and draw images for a terminal. config.toml is not
+// written.
 func applyGUIConfig(cfg *config.Config) {
 	if guiMode == nil {
 		return
 	}
 	cfg.Notifications.Enabled = false
 	cfg.Notifications.StatusCommand = ""
-	cfg.Restore.Disabled = true
 	cfg.Herdr.Disabled = true
 	cfg.Appearance.ImageProtocol = "off"
 	cfg.Appearance.EmojiImages = "off"

@@ -331,16 +331,7 @@ func run(startupLink *slackurl.Permalink) error {
 	// channel, thread) is read once here and replayed at startup; the
 	// writer records every subsequent change. Both sides are off when
 	// [restore] disabled is set.
-	var paneWriter *paneStateWriter
-	var paneRestore *cache.PaneState
-	if !cfg.Restore.Disabled {
-		paneWriter = newPaneStateWriter(db, paneStateKey())
-		if st, ok, stErr := db.GetPaneState(paneStateKey()); stErr != nil {
-			log.Printf("warning: loading pane state: %v", stErr)
-		} else if ok {
-			paneRestore = &st
-		}
-	}
+	paneWriter, paneRestore := openPaneState(db, cfg.Restore)
 
 	// Every instance running against this data dir sees the same
 	// messages, so they all notify unless one is elected to. First one
@@ -1078,7 +1069,7 @@ func run(startupLink *slackurl.Permalink) error {
 
 				// Mark channel as read up to the latest message
 				markedTS := ""
-				if len(msgItems) > 0 && app.EntryMarkAllowed(chIDStr) { // fork: gui_fork.go
+				if entryMayMark(app, chIDStr, msgItems) { // fork: gui_fork.go
 					markedTS = msgItems[len(msgItems)-1].TS
 					markChannelReadAsync(ctx, wctx.Client, db, p, chIDStr, markedTS)
 				}
@@ -1407,11 +1398,12 @@ func run(startupLink *slackurl.Permalink) error {
 				if wctx == nil {
 					return nil
 				}
-				replies := fetchThreadReplies(wctx.Client, chIDStr, threadTSStr, db, wctx.UserNames, tsFormat, avatarCache, router)
+				replies, err := fetchThreadRepliesErr(wctx.Client, chIDStr, threadTSStr, db, wctx.UserNames, tsFormat, avatarCache, router)
 				wctx.Subteams.RequestItems(replies)
 				return ui.ThreadRepliesLoadedMsg{
 					ThreadTS: threadTSStr,
 					Replies:  replies,
+					Gone:     threadGone(err), // fork: history_fork.go
 				}
 			},
 			CacheRead: func(channelID ids.ChannelID, threadTS ids.ThreadTS) []messages.MessageItem {
@@ -2092,7 +2084,7 @@ func run(startupLink *slackurl.Permalink) error {
 				SectionDefaults:  wctx.SectionDefaults,
 				InitialActive:    isInitial,
 				LastChannelID:    readyChannelFor(paneRestore, wctx), // fork: panestate_writer.go
-				DefaultChannel:   paneDefaultChannel(paneRestore, wctx.TeamID, cfgSnap.ResolveDefaultChannel(wctx.TeamID)),
+				DefaultChannel:   paneDefaultChannel(paneRestore, wctx, cfgSnap.ResolveDefaultChannel(wctx.TeamID)),
 			})
 			// From here on every channel name the resolver learns
 			// reaches the UI. p.Send above has returned, so the Update

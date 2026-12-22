@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/gammons/slk/internal/cache"
+	"github.com/gammons/slk/internal/config"
 )
 
 // paneStateKey identifies this pane's persisted state across restarts.
@@ -14,12 +15,36 @@ import (
 // server restarts, so a restarted pane reads the state its previous
 // incarnation wrote. A cross-workspace move re-keys the pane's future
 // incarnations (the old row is orphaned and state starts fresh);
-// outside herdr every instance shares one slot.
+// outside herdr every instance shares one slot. slk gui has a key of its
+// own (guiPaneStateKey).
 func paneStateKey() string {
+	if guiMode != nil {
+		return guiPaneStateKey
+	}
 	if id := os.Getenv("HERDR_PANE_ID"); id != "" {
 		return id
 	}
 	return "default"
+}
+
+// openPaneState is the two sides of the pane-state restore for this
+// launch: the writer that records every later change under
+// paneStateKey, and the state the launch before left there, nil when it
+// left none. Both are nil when [restore] disabled is set.
+func openPaneState(db *cache.DB, restore config.Restore) (*paneStateWriter, *cache.PaneState) {
+	if restore.Disabled {
+		return nil, nil
+	}
+	key := paneStateKey()
+	w := newPaneStateWriter(db, key)
+	st, ok, err := db.GetPaneState(key)
+	if err != nil {
+		log.Printf("warning: loading pane state: %v", err)
+	}
+	if err != nil || !ok {
+		return w, nil
+	}
+	return w, &st
 }
 
 // paneStateWriter serializes pane-state writes on one goroutine,
@@ -97,12 +122,24 @@ func paneChannelFor(pane *cache.PaneState, teamID string) string {
 	return ""
 }
 
+// paneChannelIn is paneChannelFor while wctx, the connected workspace,
+// still lists that conversation, else "": one the user left, or that was
+// archived, since the state was saved is gone, and the launch opens what
+// it opens with no saved state.
+func paneChannelIn(pane *cache.PaneState, wctx *WorkspaceContext) string {
+	ch := paneChannelFor(pane, wctx.TeamID)
+	if !channelIDSet(wctx.Channels)[ch] {
+		return ""
+	}
+	return ch
+}
+
 // readyChannelFor is the LastChannelID WorkspaceReadyMsg carries: the
-// pane state's channel for the pane's own workspace, else the most recent
-// visit among the workspace's own conversations
+// pane state's channel for the pane's own workspace (paneChannelIn), else
+// the most recent visit among the workspace's own conversations
 // (mostRecentlyVisitedChannelAmong), as upstream does.
 func readyChannelFor(pane *cache.PaneState, wctx *WorkspaceContext) string {
-	if ch := paneChannelFor(pane, wctx.TeamID); ch != "" {
+	if ch := paneChannelIn(pane, wctx); ch != "" {
 		return ch
 	}
 	return mostRecentlyVisitedChannelAmong(wctx.LastVisitedByChannel.Current(), channelIDSet(wctx.Channels))
@@ -121,10 +158,10 @@ func bootChannelFor(pane *cache.PaneState, db *cache.DB, teamID, defaultName str
 
 // paneDefaultChannel is the default_channel WorkspaceReadyMsg carries.
 // The UI opens a configured default_channel over LastChannelID, so it is
-// left empty when the pane state restores a channel in this workspace:
-// a restored pane opens where it was.
-func paneDefaultChannel(pane *cache.PaneState, teamID, defaultName string) string {
-	if paneChannelFor(pane, teamID) != "" {
+// left empty when the pane state restores a channel in this workspace
+// (paneChannelIn): a restored pane opens where it was.
+func paneDefaultChannel(pane *cache.PaneState, wctx *WorkspaceContext, defaultName string) string {
+	if paneChannelIn(pane, wctx) != "" {
 		return ""
 	}
 	return defaultName

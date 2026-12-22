@@ -18,8 +18,9 @@ import (
 // messages cmd/slk builds (the cache-first paint's WorkspaceCachedMsg
 // and main.go's WorkspaceReadyMsg fields) and the UI that reads them,
 // with default_channel set every time. The channel opened is a link
-// given on the command line, else the channel the herdr pane restores,
-// else default_channel, else the last visited channel; with and without
+// given on the command line, else the channel the herdr pane restores
+// while the workspace still lists it, else default_channel, else the
+// last visited channel; with and without
 // the cache-first paint, which a warm start sends first.
 func TestStartupChannelOrder(t *testing.T) {
 	db := newCacheForTest(t)
@@ -52,6 +53,10 @@ func TestStartupChannelOrder(t *testing.T) {
 	}{
 		{name: "command-line link", link: "C1", defaultChannel: "lounge", want: "C1"},
 		{name: "pane restore", pane: &cache.PaneState{WorkspaceID: "T1", ChannelID: "C1"}, defaultChannel: "lounge", want: "C1"},
+		// A saved conversation the workspace no longer lists (left or
+		// archived since) opens what a launch with no saved state opens.
+		{name: "pane restore of a conversation that is gone", pane: &cache.PaneState{WorkspaceID: "T1", ChannelID: "CGONE"}, defaultChannel: "lounge", want: "C3"},
+		{name: "pane restore of a conversation that is gone, no default_channel", pane: &cache.PaneState{WorkspaceID: "T1", ChannelID: "CGONE"}, defaultChannel: "no-such-channel", want: "C2"},
 		{name: "default_channel", defaultChannel: "lounge", want: "C3"},
 		{name: "last visited", defaultChannel: "no-such-channel", want: "C2"},
 	} {
@@ -87,7 +92,7 @@ func TestStartupChannelOrder(t *testing.T) {
 					FinderItems:    finder,
 					InitialActive:  true,
 					LastChannelID:  readyChannelFor(tc.pane, wctx),
-					DefaultChannel: paneDefaultChannel(tc.pane, "T1", cfg.ResolveDefaultChannel("T1")),
+					DefaultChannel: paneDefaultChannel(tc.pane, wctx, cfg.ResolveDefaultChannel("T1")),
 				})
 				if got := app.ActiveChannelID(); got != tc.want {
 					t.Errorf("opened %q, want %q", got, tc.want)

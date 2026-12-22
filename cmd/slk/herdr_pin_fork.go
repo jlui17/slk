@@ -45,7 +45,7 @@ func pinOpenThreads(w io.Writer, dryRun bool) error {
 		return fmt.Errorf("opening cache: %w", err)
 	}
 	defer db.Close()
-	states, err := db.ListPaneStates()
+	states, err := savedPanes(db)
 	if err != nil {
 		return err
 	}

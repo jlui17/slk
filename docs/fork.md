@@ -99,7 +99,16 @@ there and resolve them knowing what the fork wants:
   `default_channel`, then the last visit. The cache-first paint
   (`cachefirst_fork.go`) picks with `bootChannelFor` too, or a warm start
   would open the last visit and the UI would keep it
-  (`TestStartupChannelOrder`). `history.go`, `users.go`,
+  (`TestStartupChannelOrder`). A restored channel the connected
+  workspace no longer lists (left or archived since) is passed over
+  (`paneChannelIn`), where it opened the sidebar's first conversation;
+  a restored thread Slack no longer has closes when its fetch says so
+  (`threadGone` in `history_fork.go`, for which the fetch in
+  `history.go` returns its error as `fetchThreadRepliesErr`, the name
+  and signature upstream gives it kept by a wrapper in `history_fork.go`;
+  `ThreadRepliesLoadedMsg.Gone`, `closeGoneThread`),
+  where its panel stayed open on what the cache held. `history.go`,
+  `users.go`,
   `message_mentions.go` and `rtm_handler.go` pass a `*userNameFill`
   (`users_fork.go`) where upstream passes the name store, so a fetch or
   load pass publishes its cached names in one copy instead of one per
@@ -1148,10 +1157,35 @@ address and its Claude Code sessions.
   sight (`measure`, beside `#held` and `.complete`): a press there waits
   the still time; `slk.post` sends nothing then and answers "slk is not
   running, so nothing was sent.", so no press waits to fire when slk is
-  back. The browser redials; when slk answers at the same address the
-  notice goes and the page applies slk's snapshot. A 404 at the address
+  back. The browser redials every quarter second (`events` starts with
+  `retry: 250`; the browser's own time is about 3 s); when slk answers
+  at the same address the notice goes and the page applies slk's
+  snapshot. A 404 at the address
   (another token) ends the stream, and the notice says to open the page
   again from slk.
+- **It comes back where it was.** slk gui keeps the saved place every
+  pane keeps (workspace, conversation, open thread; `[restore]`) under a
+  key of its own, `gui` (`guiPaneStateKey`, through `paneStateKey`),
+  whatever pane started it, and starts there: a restart to take a new
+  build no longer lands the reader in the default conversation with no
+  thread. One slk gui runs per data dir, so one writer has the key. The
+  place is written as it changes and read once at the start
+  (`openPaneState`); a conversation or a thread that is gone falls back
+  as a pane's does (`paneChannelIn`, `closeGoneThread`). Coming back
+  sends Slack no read mark: the conversation's entry is slk gui's own,
+  so it marks nothing (the table's first row), and the thread it fetches
+  is staged like every thread slk gui fetches, and goes out only once a
+  page someone is looking at shows it at its newest reply
+  (`TestGUI_ASavedPlaceOpensAndMarksNothingRead`,
+  `TestGUI_ASavedPlacesThreadWaitsForAPageLook`). The page asks for
+  nothing as it redials: it shows slk's one place, and still holds the
+  keys once ("slk restarted."). Rejected: the page putting its own place
+  back after a redial, which is one place per tab for a slk that has
+  one, nothing when no tab is open, and an entry a page asked for, which
+  marks the conversation read; and the slot panes outside herdr share
+  (`default`), which any of them moves. The row is no pane: `slk herdr
+  pane states`, `reboot` and `pin open threads` leave it out
+  (`savedPanes`).
 
 What a terminal slk does and slk gui does not:
 
@@ -1159,7 +1193,7 @@ What a terminal slk does and slk gui does not:
 |---|---|
 | Marks a conversation read on entry; marks arrivals and fetched threads read while the terminal has focus | Never has focus. An entry marks only when a page asked for it (the update is a page request or its chain, `notePageStep`; one mark per entry, the App's fresh-cache mark and the fetch's in cmd/slk through `EntryMarkAllowed`). Arrivals and fetched threads stay staged until a page someone looks at shows them, the page's rule |
 | Onboards when no workspace is set up | Exits and says to run `slk --add-workspace` |
-| Reads and writes the pane's saved state | Neither (`[restore]` off in memory) |
+| Reads and writes the pane's saved state, under its herdr pane's id | Its own, under the key `gui` ("It comes back where it was", above) |
 | herdr: agent status, tab label, resume command, focus watcher, `W` | None (`[herdr]` off in memory). The pinned threads' titles and the agent status judge's verdicts still run: they need `herdr.tab_name_model`, not herdr |
 | Desktop notifications, their leader lock, the status command | None (off in memory; the leader lock is taken on a first notification, which never comes) |
 | `slk --open`'s control socket | Not taken |
@@ -1189,7 +1223,9 @@ Code: `cmd/slk/gui_fork.go`, `internal/ui/gui_fork.go`,
 `internal/config/config_gui_fork.go`, `gui.ServeAt`, `stream.js` and
 `stream.css`. Hooks: in `main.go` the `gui` arm, `applyGUIConfig`, the
 onboarding refusal, `wireGUI`, `programOptions` and `startGUIPage`,
-`startControlSocketUnlessGUI` and the fetch's `EntryMarkAllowed`; the
+`startControlSocketUnlessGUI` and the fetch's `entryMayMark`
+(`TestTheFetchsEntryMarkAsksEntryMayMark` reads `main.go` for it, a
+closure no test runs); the
 `GUI` member of `config.Config`; in `app.go` `notePageStep` and
 `reduceGUI`'s row; in `reducer_channels.go` `noteEntry` and the fresh
 cache's `entryMark`; `serveThreadPage` in `startThreadPage`; in `page.js`
@@ -1317,9 +1353,11 @@ has no control that drops it. Rejected: a token per
 process (a new address at every start), which the page could not follow,
 so it would lose its own reconnect after a restart.
 
-Limits: nothing keeps slk gui up after a Mac or docker restart (start it
-again; the open page comes back by itself). Its Claude Code sessions end
-when it stops. A conversation switch that lands after the page's chain
+Limits: slk gui does not keep itself up: where a service starts it again
+(the reader's launchd job, which is not in this repo), the open page
+comes back by itself, at the place slk gui had. Its Claude Code sessions
+do not end when it stops: the claude host outlives it ("The Claude Code
+session panel (P3)"). A conversation switch that lands after the page's chain
 ended (one that waits on a timer) marks nothing in slk gui, where a
 terminal slk would mark it. `slk gui`'s first open adds a browser tab on
 every start; `--no-open` skips it. In the bridge, a spooled link that is

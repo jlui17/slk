@@ -45,6 +45,12 @@ const AddrEnv = "SLK_THREAD_PAGE_ADDR"
 // between the page and slk drops it as dead.
 const keepAlive = 25 * time.Second
 
+// redial is how long the browser waits before it dials a dropped event
+// stream again, where its own time is about 3 s: after a restart the page
+// is back a quarter second after slk answers. While slk is down the page
+// dials this often (docs/fork.md, "The address is a secret").
+const redial = 250 * time.Millisecond
+
 // feedWait is how long a page that joins waits for the feeder before it
 // is told the versions anyway (events). A var for tests.
 var feedWait = time.Second
@@ -310,7 +316,8 @@ func (s *Server) part(w http.ResponseWriter, r *http.Request) {
 
 // events tells the page every part's version now and at every change, as
 // one JSON object of part name to version; the page fetches the parts
-// whose version it has not seen.
+// whose version it has not seen. Its first line sets the browser's redial
+// time (redial).
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -336,6 +343,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "data: %s\n\n", versions)
 		fmt.Fprintf(w, "event: commit\ndata: {\"version\":%d}\n\n", s.store.Version())
 	}
+	fmt.Fprintf(w, "retry: %d\n\n", redial.Milliseconds())
 	send()
 	flusher.Flush()
 	tick := time.NewTicker(keepAlive)

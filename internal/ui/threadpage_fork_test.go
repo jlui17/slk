@@ -575,7 +575,11 @@ func TestThreadPage_ReloadShowsTheThreadAgain(t *testing.T) {
 			first <- err.Error()
 			return
 		}
-		line, _ := bufio.NewReader(resp.Body).ReadString('\n')
+		lines := bufio.NewReader(resp.Body)
+		line, err := lines.ReadString('\n')
+		for err == nil && !strings.HasPrefix(line, "data: ") { // past the stream's retry field
+			line, err = lines.ReadString('\n')
+		}
 		first <- line
 		<-ctx.Done() // the page stays open until the test ends
 		resp.Body.Close()

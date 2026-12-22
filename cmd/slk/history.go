@@ -706,8 +706,10 @@ func fetchChannelMessages(client *slackclient.Client, channelID string, db *cach
 // with cache write-through. Same nil-vs-empty contract as
 // fetchChannelMessages: nil signals failure, [] signals "no replies",
 // so the ThreadRepliesLoadedMsg consumer can decide whether to clobber
-// an already-rendered cached view.
-func fetchThreadReplies(client *slackclient.Client, channelID, threadTS string, db *cache.DB, userNames *usernames.Store, tsFormat string, avatarCache *avatar.Cache, router *workspaceRouter) []messages.MessageItem {
+// an already-rendered cached view. Fork: the failure's error comes with
+// the nil, for threadGone; fetchThreadReplies, without it, is in
+// history_fork.go.
+func fetchThreadRepliesErr(client *slackclient.Client, channelID, threadTS string, db *cache.DB, userNames *usernames.Store, tsFormat string, avatarCache *avatar.Cache, router *workspaceRouter) ([]messages.MessageItem, error) {
 	ctx := context.Background()
 	debuglog.Cache("fetchThreadReplies: channel=%s thread_ts=%s entry", channelID, threadTS)
 	start := time.Now()
@@ -715,7 +717,7 @@ func fetchThreadReplies(client *slackclient.Client, channelID, threadTS string, 
 	if err != nil {
 		debuglog.Cache("fetchThreadReplies: GetReplies %s/%s: %v dur_ms=%d (returning nil → keep cache)",
 			channelID, threadTS, err, time.Since(start).Milliseconds())
-		return nil
+		return nil, err
 	}
 
 	// The root carries the user's read cursor in the thread, which the
@@ -821,7 +823,7 @@ func fetchThreadReplies(client *slackclient.Client, channelID, threadTS string, 
 	debuglog.Cache("fetchThreadReplies: channel=%s thread_ts=%s result %s dur_ms=%d (authoritative replace)",
 		channelID, threadTS, summarizeMessages(out), time.Since(start).Milliseconds())
 	noteFetchedLatest(db, channelID, latestTS)
-	return out
+	return out, nil
 }
 
 func formatTimestamp(ts, format string) string {

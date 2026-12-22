@@ -48,3 +48,36 @@ func TestFetchThreadReplies_ThreadLongerThanOnePageInOrder(t *testing.T) {
 		t.Errorf("thread panel replies = %v, want %v", got, want)
 	}
 }
+
+// A thread fetch Slack answers with thread_not_found says the thread is
+// gone (its first message was deleted), which closes the open thread
+// (ui.ThreadRepliesLoadedMsg.Gone). A fetch that failed any other way
+// says nothing about the thread, and neither does one that worked.
+func TestThreadGone_OnlyWhenSlackSaysSo(t *testing.T) {
+	const parent = "1700000000.000100"
+	for _, c := range []struct {
+		name string
+		body string
+		gone bool
+	}{
+		{"Slack has no such thread", `{"ok":false,"error":"thread_not_found"}`, true},
+		{"Slack has no such conversation", `{"ok":false,"error":"channel_not_found"}`, false},
+		{"Slack refused for another reason", `{"ok":false,"error":"internal_error"}`, false},
+		{"the thread is there", `{"ok":true,"has_more":false,"messages":[{"type":"message","user":"U1","ts":"` + parent + `","text":"p"}]}`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(c.body))
+			}))
+			defer srv.Close()
+			replies, err := fetchThreadRepliesErr(newTestClient(t, srv), "C1", parent, newTestDB(t), usernames.NewStore(), "15:04", nil, nil)
+			if got := threadGone(err); got != c.gone {
+				t.Errorf("gone %v, want %v (replies %v, err %v)", got, c.gone, replies, err)
+			}
+			if c.gone && replies != nil {
+				t.Errorf("a thread that is gone came with replies %v", replies)
+			}
+		})
+	}
+}

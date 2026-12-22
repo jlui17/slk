@@ -28,6 +28,25 @@ func (a *App) markFetchedThreadRead(channelID, threadTS string, replies []messag
 	return cmd
 }
 
+// closeGoneThread closes the open thread when its fetch said Slack has
+// no such thread (m.Gone), and says whether it did. It is the close the
+// delete's own event makes (reduceSend's WSMessageDeletedMsg), for a
+// delete slk did not hear of: one made while slk was not running, so a
+// saved place that names the thread comes back in its conversation with
+// no thread open.
+func (a *App) closeGoneThread(m ThreadRepliesLoadedMsg) bool {
+	if !m.Gone {
+		return false
+	}
+	a.cancelEdit()
+	if a.compose.Uploading() || a.threadCompose.Uploading() {
+		a.threadCloseAfterUpload = true
+	} else {
+		a.CloseThread()
+	}
+	return true
+}
+
 // markThreadReadLocally clears one thread's local unread state everywhere
 // it is shown: the threads-list row, the sidebar's threads badge, and the
 // agent-sidebar row. Every path that decides a thread has been read

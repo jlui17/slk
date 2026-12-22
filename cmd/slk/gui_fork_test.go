@@ -289,8 +289,17 @@ func TestApplyGUIConfig(t *testing.T) {
 	guiMode = &guiSettings{}
 	defer func() { guiMode = nil }()
 	applyGUIConfig(&cfg)
-	if cfg.Notifications.Enabled || cfg.Notifications.StatusCommand != "" || !cfg.Restore.Disabled || !cfg.Herdr.Disabled || cfg.Appearance.ImageProtocol != "off" || cfg.Appearance.EmojiImages != "off" {
-		t.Errorf("slk gui's config: %+v %+v %+v %+v", cfg.Notifications, cfg.Restore, cfg.Herdr.Disabled, cfg.Appearance.ImageProtocol)
+	if cfg.Notifications.Enabled || cfg.Notifications.StatusCommand != "" || !cfg.Herdr.Disabled || cfg.Appearance.ImageProtocol != "off" || cfg.Appearance.EmojiImages != "off" {
+		t.Errorf("slk gui's config: %+v %+v %+v", cfg.Notifications, cfg.Herdr.Disabled, cfg.Appearance.ImageProtocol)
+	}
+	// The saved place stays as config.toml has it: on, unless [restore]
+	// disabled is set.
+	if cfg.Restore.Disabled {
+		t.Error("slk gui turned its saved place off")
+	}
+	off := config.Config{Restore: config.Restore{Disabled: true}}
+	if applyGUIConfig(&off); !off.Restore.Disabled {
+		t.Error("slk gui turned on a saved place config.toml turns off")
 	}
 	if b, _ := os.ReadFile(path); string(b) != body {
 		t.Errorf("config.toml changed:\n%s", b)

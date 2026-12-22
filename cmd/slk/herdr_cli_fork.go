@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -71,6 +72,17 @@ func openPaneStateDB() (*cache.DB, error) {
 	return cache.New(filepath.Join(xdgData(), "cache.db"))
 }
 
+// savedPanes lists the saved state of every pane. slk gui's saved place
+// is a row of the same table (guiPaneStateKey) and no pane: nothing
+// relaunches it in a pane, so the pane commands leave it out.
+func savedPanes(db *cache.DB) ([]cache.PaneStateRow, error) {
+	rows, err := db.ListPaneStates()
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(r cache.PaneStateRow) bool { return r.PaneKey == guiPaneStateKey }), nil
+}
+
 // printPaneStates writes one line per saved pane state: pane key,
 // workspace id, channel id, thread ts, updated at.
 func printPaneStates(w io.Writer) error {
@@ -79,7 +91,7 @@ func printPaneStates(w io.Writer) error {
 		return fmt.Errorf("opening cache: %w", err)
 	}
 	defer db.Close()
-	rows, err := db.ListPaneStates()
+	rows, err := savedPanes(db)
 	if err != nil {
 		return err
 	}
@@ -174,7 +186,7 @@ func rebootPanes(w io.Writer, dryRun bool) error {
 		return fmt.Errorf("opening cache: %w", err)
 	}
 	defer db.Close()
-	states, err := db.ListPaneStates()
+	states, err := savedPanes(db)
 	if err != nil {
 		return err
 	}
