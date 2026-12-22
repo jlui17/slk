@@ -65,6 +65,150 @@ split), don't merge across the refactor in one step: merge up to the commit
 before it, then merge the move commits one at a time, porting the fork's
 delta into each new file as it appears.
 
+## Landing a branch: `tools/land.sh`
+
+A feature branch lands on main with one command. It moves main, and with
+`--push` the remote, under the owner's name, and it cannot know whether
+the owner gave the merge word: whoever runs it must. Nothing runs it by
+itself, no hook and no other tool.
+
+```sh
+tools/land.sh -F msg.txt my-branch
+tools/land.sh -F a.txt branch-a -F b.txt branch-b   # several, in this order
+tools/land.sh --dry-run my-branch                   # changes nothing
+```
+
+Each branch takes the message file given before it and becomes one commit
+on main with that message, the trailer as the file has it. The gate takes
+17 to 20 minutes on a quiet machine and took 32 on a loaded one, so run a
+landing where no shorter time limit stops it.
+
+What it does, in order:
+
+1. Refuses, exit 3, a name that is not a local branch (it reads
+   `refs/heads/<name>` only, so a tag of that name is never landed), and a
+   branch that brings commits of `upstream/main` that main lacks: an
+   upstream merge lands by hand as a true merge commit ("Merging
+   upstream" above), and squashed it would leave main with upstream's
+   files and none of its history.
+2. Takes the landing lock, the folder `slk-land/lock` in the git dir, with
+   the holder's pid and branches in its file `holder`. A second landing
+   says who holds it and waits. A lock whose holder is gone is taken over.
+3. Refuses, exit 3, before it merges anything, when the checkout that is
+   on main has a change to a tracked file, and names the files. The
+   running app is built from that checkout's files, and a landing moves
+   its HEAD. Files git does not track do not count. A checkout on another
+   branch is not asked: for it, and when no checkout is on main, only the
+   ref moves, and the landing says so.
+4. With `--push`, fetches origin's main and refuses, exit 3, unless it is
+   this main. The push then carries this landing alone, and origin cannot
+   refuse it for being behind.
+5. Makes a worktree of its own from main, `.claude/worktrees/_land`, and
+   squash-merges each branch there. The checkout that is on main is never
+   the workbench.
+6. On a conflict it names the files and exits 2. It never resolves one:
+   the author rebases the branch on main in the branch's worktree.
+7. Runs the gate once, on the tree with every branch merged:
+   `tools/go-check.sh ./... -count=1` and `tools/page-test.sh
+   --per-commit`, in the agent role whoever started the landing, so its go
+   never runs in the user role's backend. On a failure it exits 1 and
+   keeps the output in `slk-land/gate-*.log` in the git dir. A tree that
+   passed is recorded as `slk-checks/<tree hash>` in the git dir, one line
+   per gate command that passed on it, and a landing whose merged tree is
+   recorded for its gate skips the run.
+8. Asks step 3's question again, since the gate is long. Then it asks
+   whether the checkout's files could follow: it refuses when the landing
+   adds a file at a path where the checkout has one git does not track
+   (git would write over one that an ignore rule names, and refuse the
+   rest), and it asks git itself without writing (`git read-tree -n`).
+   Each refusal is exit 3; the gate's pass is recorded, so the next run
+   skips it.
+9. Moves main with `git update-ref`, from the commit it merged on to the
+   commit it checked, which git refuses when main is no longer that
+   commit. In that case somebody moved main without `tools/land.sh`, and
+   it starts over on the new main, up to three tries. From just before
+   this until step 11 is done it ignores INT, TERM and HUP.
+10. Brings the files of the checkout that is on main to the new commit
+    (`git read-tree -m -u`, what a checkout does when a branch moves).
+11. Marks each branch landed, `git config branch.<name>.landed <commit>`,
+    and removes its own worktree. The branch and the branch's worktree
+    stay; the mark is there for reaping to read.
+12. With `--push`, `git push --no-follow-tags origin
+    refs/heads/main:refs/heads/main`; without, it prints that command.
+
+Nothing runs after that. A landing does not call `tools/gui-refresh.sh` or
+anything else that reaches the running app: such a step would act for the
+owner at every landing, and needs a review of its own before it is added.
+
+Exit status: 0 landed; 1 the gate failed; 2 a conflict; 3 refused for
+another reason (a changed checkout on main, an upstream merge, origin's
+main not this main, no message file, an unknown branch, a branch that
+brings nothing); 4 main moved forward and a later step failed (the
+checkout's files, the mark or the push). On 1, 2 and 3 main, the checkout
+on main, the marks and the remote are as they were, and the lock and the
+landing worktree are gone.
+
+When the checkout's files did not follow: a change made there in the
+instant between step 8 and step 10, or a landing killed in that instant,
+leaves the checkout's HEAD at the new main and its files at the old one.
+`git status` there then shows the landing as changes that undo it, and
+committing them would take the landing back out. The landing (exit 4) and
+every landing after it (exit 3, by the index there being the main before
+the last landing) print the way back: the files in the way, to copy aside
+and take out first, and `git -C <checkout> read-tree -m -u <old> <new>`,
+which fails the same way until they are out.
+
+Why: landings were made by hand in the checkout on main, in three shapes,
+and nothing ran the checks on the merged tree. A half-applied merge there
+was what the app built from at its next start, and main held trees nobody
+had checked.
+
+Limits:
+
+- `--gate CMD` runs CMD in place of the gate, so `--gate true` lands with
+  no checks. It is there for the test. The landing starts with a WARNING
+  line that names the command, and a pass under it never counts for the
+  repo's gate. Whoever gives the merge word should know the flag exists.
+- A landing killed outright (`kill -9`) leaves its lock, its worktree, its
+  temp folder (`slk-land.*` in the temp folder) and, if the gate was
+  running, the gate itself and its log. The next landing takes the lock
+  over and removes the worktree; the rest stays.
+- The logs of failed gates pile up in `slk-land/` in the git dir. Nothing
+  removes them.
+- A landing lands the branch's tip and says nothing about work in the
+  branch's worktree that is not committed. That work stays where it is.
+- Nothing ever drops a record in `slk-checks/`: not a new Go image, Chrome
+  or node, and not time.
+- The lock tells a holder that is gone by its pid, on this machine. A pid
+  that now belongs to another process is waited on, and the wait names it.
+
+Rejected:
+
+- Moving the ref and leaving a changed checkout on main alone: its HEAD
+  moves under its files, `git status` there shows the landing as staged
+  changes that undo it, and one plain `git commit` takes the landing back
+  out.
+- Refusing every branch that holds a merge commit, to catch an upstream
+  merge: 45 of 115 local branches held one. Only commits of
+  `upstream/main` that main lacks are refused.
+- A merge queue service or a local CI server: a lock and a script do it,
+  with nothing more running beside the app.
+- Resolving conflicts in the landing: the author knows the change.
+- `flock` for the lock: macOS has none. The folder is enough because main
+  is guarded by the compare-and-swap in step 9, not by the lock; the lock
+  only keeps a second landing from checking against a main about to move.
+- `git merge --ff-only` in the checkout on main to move the ref and the
+  files together: the ref has to move the same way when no checkout is on
+  main, and a refusal has to tell a main that moved from a file in the
+  way.
+- Removing the landed branch and its worktree: they may hold work that is
+  not committed, so reaping stays a step of its own.
+
+`tools/land-test.sh` runs these cases against throwaway repos with a
+stand-in gate (`--gate CMD`), and a `git` of its own on `PATH` for what
+happens in the instant around one of the landing's git commands; it needs
+only git and a shell.
+
 ## Where the fork intentionally diverges in place
 
 These upstream files carry real in-place behavior changes; expect conflicts
