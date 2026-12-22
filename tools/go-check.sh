@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# What CI's test and lint jobs check, at once: go test, go vet and gofmt.
+# What CI's test and lint jobs check, at once: go test, go vet and gofmt,
+# and that the fork's changes to upstream's files are the listed ones
+# (tools/fork-boundary.py).
 # go test runs one package's tests one after another, so a package with
 # thousands of tests (internal/ui) took minutes on its own while every
 # other package had long finished. Here each package with more than
@@ -10,7 +12,7 @@
 #   tools/go-check.sh                     # ./...
 #   tools/go-check.sh -count=1 ./cmd/slk  # go test flags (in -flag=value
 #                                         # form) and packages
-# Exit status: nonzero when any test, vet or gofmt finds something. gofmt
+# Exit status: nonzero when any of them finds something. gofmt
 # rewrites what it finds, as tools/go.sh fmt does, and names the files.
 set -uo pipefail
 
@@ -45,6 +47,7 @@ start_job() {
 
 start_job "$go_sh" vet "${pkgs[@]}"
 start_job "$go_sh" fmt "${pkgs[@]}"
+start_job "$repo/tools/fork-boundary.py" # the fork's changes to upstream's files are the listed ones
 
 # The test names of every package: `go test -list` prints them, then the
 # package's ok line. A package at or under the shard size runs whole, in

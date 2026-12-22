@@ -1,0 +1,2272 @@
+# The boundary between this fork and upstream: every file upstream owns that
+# the fork changes, and what the fork does there. Generated and checked by
+# tools/fork-boundary.py (its header says what each class means); the `why`
+# and `test` columns are written by hand. After a change to an upstream file
+# or an upstream merge: tools/fork-boundary.py --write, and review this
+# file's diff.
+# path	class	where	what	why	test
+.	base		9ae12fb019b84d1458654e15d77bf32c38535fb1		
+.gitignore	changed				
+AGENTS.md	changed				
+Makefile	changed			go runs through tools/go.sh, since Santa kills the binaries a bare go builds, and make lint runs the golangci-lint version CI runs	TestMakefileLintVersionIsCIs
+README.md	changed				
+cmd/slk/add_workspace_config.go	hook	func appendWorkspaceConfigBlock	configLockPath		
+cmd/slk/add_workspace_config.go	hook	func appendWorkspaceConfigBlock	lockConfig		
+cmd/slk/add_workspace_config.go	inplace	func appendWorkspaceConfigBlock			
+cmd/slk/app_home.go	deleted			upstream's App Home; the fork's is internal/ui/apphome, and both define apphome.Model (docs/fork.md, App Home: the fork's)	
+cmd/slk/app_home_test.go	deleted			tests upstream's App Home, which the fork deletes	
+cmd/slk/app_view.go	hook	func renderableViewBlocks	blockkit.RichTextToDrawnMrkdwn		
+cmd/slk/app_view.go	inplace	func renderableViewBlocks			
+cmd/slk/app_view.go	decl		func pressAppHomeAction		
+cmd/slk/attachments.go	inplace	func extractAttachments			
+cmd/slk/block_button_test.go	hook	func TestOnMessage_BotIDReachesItemAndCache	newUserNameFill		
+cmd/slk/block_button_test.go	hook	func TestOnMessage_BotIDReachesItemAndCache	newUserNameStore		
+cmd/slk/block_button_test.go	inplace	func TestOnMessage_BotIDReachesItemAndCache			
+cmd/slk/bootstrap_adapters.go	inplace	func applyBootUsers			
+cmd/slk/bootstrap_adapters.go	inplace	func countsAdapter.Counts			
+cmd/slk/bootstrap_adapters_test.go	hook	func TestApplyBootUsers_FillsTheMapsTheSidebarReads	usernames.NewStore		
+cmd/slk/bootstrap_adapters_test.go	inplace	func TestApplyBootUsers_FillsTheMapsTheSidebarReads			
+cmd/slk/bootstrap_adapters_test.go	inplace	func TestCountsAdapter_CarriesUnreadsAndTheThreadRollup			
+cmd/slk/bot_identity_test.go	hook	func TestEnrichCachedRowNamesSenderWithoutUserRow	newUserNameFill		
+cmd/slk/bot_identity_test.go	hook	func TestEnrichCachedRowNamesSenderWithoutUserRow	newUserNameStore		
+cmd/slk/bot_identity_test.go	hook	func TestEnrichCachedRowRekeysBareBotRows	newUserNameFill		
+cmd/slk/bot_identity_test.go	hook	func TestEnrichCachedRowRekeysBareBotRows	newUserNameStore		
+cmd/slk/bot_identity_test.go	hook	func TestMessageAuthorBotIdentity	newUserNameFill		
+cmd/slk/bot_identity_test.go	hook	func TestMessageAuthorBotIdentity	usernames.NewStore		
+cmd/slk/bot_identity_test.go	hook	func TestMessageAuthorTellsWebhookSendersApart	newUserNameFill		
+cmd/slk/bot_identity_test.go	hook	func TestMessageAuthorTellsWebhookSendersApart	newUserNameStore		
+cmd/slk/bot_identity_test.go	inplace	func TestEnrichCachedRowNamesSenderWithoutUserRow			
+cmd/slk/bot_identity_test.go	inplace	func TestEnrichCachedRowRekeysBareBotRows			
+cmd/slk/bot_identity_test.go	inplace	func TestMessageAuthorBotIdentity			
+cmd/slk/bot_identity_test.go	inplace	func TestMessageAuthorTellsWebhookSendersApart			
+cmd/slk/cache_render_test.go	hook	func TestLoadCachedMessagesEnrichesFromCache	usernames.FromMap		
+cmd/slk/cache_render_test.go	hook	func TestLoadCachedMessagesHandlesMissingRawJSON	usernames.FromMap		
+cmd/slk/cache_render_test.go	hook	func TestLoadCachedMessagesReturnsNilOnEmptyChannel	usernames.NewStore		
+cmd/slk/cache_render_test.go	inplace	func TestLoadCachedMessagesEnrichesFromCache			
+cmd/slk/cache_render_test.go	inplace	func TestLoadCachedMessagesHandlesMissingRawJSON			
+cmd/slk/cache_render_test.go	inplace	func TestLoadCachedMessagesReturnsNilOnEmptyChannel			
+cmd/slk/channel_mentions_test.go	hook	func TestChannelMentions_ResolvePublicChannelOutsideSidebar	usernames.FromMap		
+cmd/slk/channel_mentions_test.go	inplace	func TestChannelMentions_ResolvePublicChannelOutsideSidebar			
+cmd/slk/channel_resolver.go	hook	func channelResolver.nameStore	channelNameStore		
+cmd/slk/channel_resolver.go	hook	func newChannelResolver	newChannelNameStore		
+cmd/slk/channel_resolver.go	member	type channelResolver	names		
+cmd/slk/channel_resolver.go	inplace	func channelResolver.nameStore			
+cmd/slk/channel_resolver.go	inplace	func newChannelResolver			
+cmd/slk/channel_resolver.go	inplace	type channelResolver			
+cmd/slk/channelitem.go	inplace	func upsertChannelInDB			
+cmd/slk/channelitem_test.go	hook	func TestBuildChannelItem_Channel	usernames.NewStore		
+cmd/slk/channelitem_test.go	hook	func TestBuildChannelItem_DM	usernames.FromMap		
+cmd/slk/channelitem_test.go	hook	func TestBuildChannelItem_GlobMatchPopulatesChannelOrder	usernames.NewStore		
+cmd/slk/channelitem_test.go	hook	func TestBuildChannelItem_GroupDM	usernames.NewStore		
+cmd/slk/channelitem_test.go	hook	func TestBuildChannelItem_SlackStoreWins_ChannelOrderZero	usernames.NewStore		
+cmd/slk/channelitem_test.go	hook	func TestBuildChannelItem_StoreNil_UsesGlob	usernames.NewStore		
+cmd/slk/channelitem_test.go	hook	func TestBuildChannelItem_StoreNotReady_UsesGlob	usernames.NewStore		
+cmd/slk/channelitem_test.go	hook	func TestBuildChannelItem_StoreReady_StoreMisses_FallsToGlob	usernames.NewStore		
+cmd/slk/channelitem_test.go	hook	func TestBuildChannelItem_StoreReady_StoreWins	usernames.NewStore		
+cmd/slk/channelitem_test.go	inplace	func TestBuildChannelItem_Channel			
+cmd/slk/channelitem_test.go	inplace	func TestBuildChannelItem_DM			
+cmd/slk/channelitem_test.go	inplace	func TestBuildChannelItem_GlobMatchPopulatesChannelOrder			
+cmd/slk/channelitem_test.go	inplace	func TestBuildChannelItem_GroupDM			
+cmd/slk/channelitem_test.go	inplace	func TestBuildChannelItem_SlackStoreWins_ChannelOrderZero			
+cmd/slk/channelitem_test.go	inplace	func TestBuildChannelItem_StoreNil_UsesGlob			
+cmd/slk/channelitem_test.go	inplace	func TestBuildChannelItem_StoreNotReady_UsesGlob			
+cmd/slk/channelitem_test.go	inplace	func TestBuildChannelItem_StoreReady_StoreMisses_FallsToGlob			
+cmd/slk/channelitem_test.go	inplace	func TestBuildChannelItem_StoreReady_StoreWins			
+cmd/slk/connect.go	hook	func connectWorkspace	.SetPageTimeout		
+cmd/slk/connect.go	hook	func connectWorkspace	.SetRateLimitNotify		
+cmd/slk/connect.go	hook	func connectWorkspace	.apply		
+cmd/slk/connect.go	hook	func connectWorkspace	bootCallTimeout		
+cmd/slk/connect.go	hook	func connectWorkspace	bootChannelFor		
+cmd/slk/connect.go	hook	func connectWorkspace	bootCtx		
+cmd/slk/connect.go	hook	func connectWorkspace	cache.PaneState		
+cmd/slk/connect.go	hook	func connectWorkspace	notifyPinCounts		
+cmd/slk/connect.go	hook	func connectWorkspace	persistBootstrapHistory		
+cmd/slk/connect.go	hook	func connectWorkspace	runBootChains		
+cmd/slk/connect.go	hook	func connectWorkspace	sharedmap.FromMap		
+cmd/slk/connect.go	hook	func connectWorkspace	sharedmap.New		
+cmd/slk/connect.go	hook	func connectWorkspace	usernames.NewStore		
+cmd/slk/connect.go	hook	func rtmEventHandler.OnConnect	.BeginBootstrap		
+cmd/slk/connect.go	hook	func rtmEventHandler.syncOnReconnect	threadsBadge		
+cmd/slk/connect.go	inplace	func connectWorkspace			
+cmd/slk/connect.go	inplace	func rtmEventHandler.OnConnect			
+cmd/slk/connect.go	inplace	func rtmEventHandler.OnDisconnect			
+cmd/slk/connect.go	inplace	func rtmEventHandler.syncOnReconnect			
+cmd/slk/conversation_finder_test.go	hook	func TestConversationOpenRefreshesFinderWithoutLosingVisits	sharedmap.FromMap		
+cmd/slk/conversation_finder_test.go	hook	func TestConversationOpenRefreshesFinderWithoutLosingVisits	usernames.FromMap		
+cmd/slk/conversation_finder_test.go	inplace	func TestConversationOpenRefreshesFinderWithoutLosingVisits			
+cmd/slk/conversations.go	inplace	func rtmEventHandler.upsertFinderItem			
+cmd/slk/demo_test.go	hook	func runDemoCmd	skipDemoTimer		
+cmd/slk/demo_test.go	inplace	func runDemoCmd			
+cmd/slk/drafts.go	member	type draftSender	SendDraft		
+cmd/slk/drafts.go	member	type draftSender	SendMessage		
+cmd/slk/drafts.go	member	type draftSender	SendReply		
+cmd/slk/drafts.go	inplace	func sendWithDraft			
+cmd/slk/drafts.go	inplace	type draftSender			
+cmd/slk/drafts_test.go	inplace	func TestSendWithDraft_CancelledCtxWhileBusyPostsPlain			
+cmd/slk/drafts_test.go	inplace	func TestSendWithDraft_MarksTheDraftSent			
+cmd/slk/drafts_test.go	inplace	func TestSendWithDraft_NilEngineSendsPlain			
+cmd/slk/drafts_test.go	inplace	func TestSendWithDraft_RefusalFallsBackAndDeletesTheDraft			
+cmd/slk/drafts_test.go	inplace	func TestSendWithDraft_WaitsForInFlightSave			
+cmd/slk/drafts_test.go	inplace	func fakeSender.SendDraft			
+cmd/slk/drafts_test.go	inplace	func fakeSender.SendMessage			
+cmd/slk/drafts_test.go	inplace	func fakeSender.SendReply			
+cmd/slk/event_handler_marked_test.go	hook	func TestMarkThreadRead_UnsubscribedThreadDoesNotFabricateASubscription	mustThreadLastRead		
+cmd/slk/event_handler_marked_test.go	inplace	func TestMarkThreadRead_UnsubscribedThreadDoesNotFabricateASubscription			
+cmd/slk/event_handler_test.go	hook	func TestOnConversationOpened_AppendsAndSends	usernames.NewStore		
+cmd/slk/event_handler_test.go	hook	func TestOnConversationOpened_DedupesByID	usernames.NewStore		
+cmd/slk/event_handler_test.go	hook	func TestOnConversationOpened_InactiveWorkspace_PersistsContext	usernames.NewStore		
+cmd/slk/event_handler_test.go	hook	func TestOnConversationOpened_SeedsDMStatusFromCache	usernames.FromMap		
+cmd/slk/event_handler_test.go	hook	func TestOnMessage_UnknownConversation_AddsItUnread	usernames.NewStore		
+cmd/slk/event_handler_test.go	hook	func TestOnMessage_UnknownConversation_RetryDependsOnFailure	usernames.NewStore		
+cmd/slk/event_handler_test.go	hook	func TestOnThreadMarked_PersistsOnInactiveWorkspace	mustThreadLastRead		
+cmd/slk/event_handler_test.go	hook	func TestOnThreadMarked_UnsubscribedAdvancesExistingRow	mustThreadLastRead		
+cmd/slk/event_handler_test.go	hook	func TestOnThreadSubscriptionChanged_PersistsOnInactiveWorkspace	mustThreadLastRead		
+cmd/slk/event_handler_test.go	inplace	func TestOnAssistantStatus_ResolvesAnUnknownApp			
+cmd/slk/event_handler_test.go	inplace	func TestOnAssistantStatus_SendsBotStatus			
+cmd/slk/event_handler_test.go	inplace	func TestOnConversationOpened_AppendsAndSends			
+cmd/slk/event_handler_test.go	inplace	func TestOnConversationOpened_DedupesByID			
+cmd/slk/event_handler_test.go	inplace	func TestOnConversationOpened_InactiveWorkspace_PersistsContext			
+cmd/slk/event_handler_test.go	inplace	func TestOnConversationOpened_SeedsDMStatusFromCache			
+cmd/slk/event_handler_test.go	inplace	func TestOnMessage_UnknownConversation_AddsItUnread			
+cmd/slk/event_handler_test.go	inplace	func TestOnMessage_UnknownConversation_RetryDependsOnFailure			
+cmd/slk/event_handler_test.go	inplace	func TestOnThreadMarked_PersistsOnInactiveWorkspace			
+cmd/slk/event_handler_test.go	inplace	func TestOnThreadMarked_UnsubscribedAdvancesExistingRow			
+cmd/slk/event_handler_test.go	inplace	func TestOnThreadMarked_UnsubscribedDoesNotCreateRow			
+cmd/slk/event_handler_test.go	inplace	func TestOnThreadSubscriptionChanged_PersistsOnInactiveWorkspace			
+cmd/slk/event_handler_test.go	removed		func TestOnEphemeralMessage_InactiveWorkspaceDrops		
+cmd/slk/event_handler_test.go	removed		func TestOnThreadMarked_AdvancesCursorWithoutTombstoning		
+cmd/slk/event_handler_test.go	removed		func TestOnThreadMarked_InactiveWorkspaceRefreshesRail		
+cmd/slk/event_handler_test.go	removed		func TestOnThreadMarked_SubscribedLeavesTombstonedRowTombstoned		
+cmd/slk/event_handler_test.go	removed		func TestOnThreadSubscriptionChanged_InactiveWorkspaceRefreshesRail		
+cmd/slk/event_handler_test.go	removed		func TestOnThreadSubscriptionChanged_TombstonesOnUnsubscribe		
+cmd/slk/event_handler_test.go	removed		func TestOnThreadSubscriptionChanged_UpsertsActive		
+cmd/slk/event_handler_test.go	removed		func assertOnlyRailRefresh		
+cmd/slk/event_handler_test.go	decl		func TestOnEphemeralMessage_InactiveWorkspaceSendsTagged		
+cmd/slk/event_handler_test.go	decl		func TestOnThreadMarked_SubscribedAdvancesTombstonedRow		
+cmd/slk/event_handler_test.go	decl		func TestOnThreadMarked_SubscribedCreatesAndAdvancesCursor		
+cmd/slk/event_handler_test.go	decl		func TestOnThreadSubscriptionChanged_RecordsCursor		
+cmd/slk/event_handler_test.go	decl		func TestThreadEvents_InactiveWorkspaceSendNothing		
+cmd/slk/event_handler_test.go	decl		func mustThreadLastRead		
+cmd/slk/export_collect.go	hook	func applyAuthorName	usernames.Store		
+cmd/slk/export_collect.go	hook	func exportConversations	usernames.Store		
+cmd/slk/export_collect.go	hook	func exportMessageItem	.apply		
+cmd/slk/export_collect.go	hook	func exportMessageItem	newUserNameFill		
+cmd/slk/export_collect.go	hook	func exportMessageItem	usernames.Store		
+cmd/slk/export_collect.go	hook	func resolveExportNames	usernames.Store		
+cmd/slk/export_collect.go	hook	func unresolvedUserIDs	usernames.Store		
+cmd/slk/export_collect.go	inplace	func applyAuthorName			
+cmd/slk/export_collect.go	inplace	func exportConversations			
+cmd/slk/export_collect.go	inplace	func exportMessageItem			
+cmd/slk/export_collect.go	inplace	func resolveExportNames			
+cmd/slk/export_collect.go	inplace	func unresolvedUserIDs			
+cmd/slk/export_collect_test.go	hook	func TestExportMessageItem	usernames.FromMap		
+cmd/slk/export_collect_test.go	hook	func TestExportMessageItem_BotAndUnknownAuthors	usernames.NewStore x2		
+cmd/slk/export_collect_test.go	hook	func TestResolveExportNames_CancelledDuringRateLimitWait	usernames.NewStore		
+cmd/slk/export_collect_test.go	hook	func TestResolveExportNames_RetriesAfterRateLimit	usernames.NewStore		
+cmd/slk/export_collect_test.go	hook	func TestResolveExportNames_WarnsAndKeepsIDWhenLookupFails	usernames.NewStore		
+cmd/slk/export_collect_test.go	inplace	func TestExportMessageItem			
+cmd/slk/export_collect_test.go	inplace	func TestExportMessageItem_BotAndUnknownAuthors			
+cmd/slk/export_collect_test.go	inplace	func TestResolveExportNames_AuthorsAndMentions			
+cmd/slk/export_collect_test.go	inplace	func TestResolveExportNames_CancelledDuringRateLimitWait			
+cmd/slk/export_collect_test.go	inplace	func TestResolveExportNames_RetriesAfterRateLimit			
+cmd/slk/export_collect_test.go	inplace	func TestResolveExportNames_WarnsAndKeepsIDWhenLookupFails			
+cmd/slk/export_command.go	hook	func exportChannel	usernames.NewStore		
+cmd/slk/export_command.go	inplace	func exportChannel			
+cmd/slk/grid_classification_test.go	inplace	func TestGridPerWorkspaceFrames_ClassifiesEveryDispatchedType			
+cmd/slk/grid_classification_test.go	inplace	func TestNotifyOnce			
+cmd/slk/grid_dedupe.go	inplace	var gridPerWorkspaceFrames			
+cmd/slk/history.go	hook	func convertAndCacheHistory	.UpsertMessages		
+cmd/slk/history.go	hook	func convertAndCacheHistory	.apply		
+cmd/slk/history.go	hook	func convertAndCacheHistory	newUserNameFill		
+cmd/slk/history.go	hook	func convertAndCacheHistory	usernames.Store		
+cmd/slk/history.go	hook	func enrichCachedRow	userNameFill		
+cmd/slk/history.go	hook	func fetchChannelMessages	.UpsertMessages		
+cmd/slk/history.go	hook	func fetchChannelMessages	.apply		
+cmd/slk/history.go	hook	func fetchChannelMessages	newUserNameFill		
+cmd/slk/history.go	hook	func fetchChannelMessages	usernames.Store		
+cmd/slk/history.go	hook	func fetchMessagesAround	usernames.Store		
+cmd/slk/history.go	hook	func fetchOlderMessages	usernames.Store		
+cmd/slk/history.go	hook	func loadCachedMessages	.apply		
+cmd/slk/history.go	hook	func loadCachedMessages	newUserNameFill		
+cmd/slk/history.go	hook	func loadCachedMessages	usernames.Store		
+cmd/slk/history.go	hook	func loadCachedMessagesRange	.apply		
+cmd/slk/history.go	hook	func loadCachedMessagesRange	newUserNameFill		
+cmd/slk/history.go	hook	func loadCachedMessagesRange	usernames.Store		
+cmd/slk/history.go	hook	func loadCachedThreadReplies	.apply		
+cmd/slk/history.go	hook	func loadCachedThreadReplies	newUserNameFill		
+cmd/slk/history.go	hook	func loadCachedThreadReplies	usernames.Store		
+cmd/slk/history.go	inplace	func convertAndCacheHistory			
+cmd/slk/history.go	inplace	func enrichCachedRow			
+cmd/slk/history.go	inplace	func fetchChannelMessages			
+cmd/slk/history.go	inplace	func fetchMessagesAround			
+cmd/slk/history.go	inplace	func fetchOlderMessages			
+cmd/slk/history.go	inplace	func loadCachedMessages			
+cmd/slk/history.go	inplace	func loadCachedMessagesRange			
+cmd/slk/history.go	inplace	func loadCachedThreadReplies			
+cmd/slk/history.go	removed		func fetchThreadReplies		
+cmd/slk/history.go	decl		func fetchThreadRepliesErr		
+cmd/slk/history_test.go	hook	func TestFetchThreadReplies_PrunesCachedRepliesSlackDidNotReturn	fetchThreadReplies		
+cmd/slk/history_test.go	hook	func TestFetchThreadReplies_PrunesCachedRepliesSlackDidNotReturn	usernames.NewStore		
+cmd/slk/history_test.go	inplace	func TestFetchThreadReplies_PrunesCachedRepliesSlackDidNotReturn			
+cmd/slk/huddle_room_test.go	hook	func TestEnrichCachedRow_HuddleNamesRequestedOnOwningWorkspace	newUserNameFill		
+cmd/slk/huddle_room_test.go	hook	func TestEnrichCachedRow_HuddleNamesRequestedOnOwningWorkspace	newUserNameStore		
+cmd/slk/huddle_room_test.go	hook	func TestResolveHuddleUsers_RequestsOnlyUnknown	newUserNameFill x2		
+cmd/slk/huddle_room_test.go	inplace	func TestEnrichCachedRow_HuddleNamesRequestedOnOwningWorkspace			
+cmd/slk/huddle_room_test.go	inplace	func TestResolveHuddleUsers_RequestsOnlyUnknown			
+cmd/slk/main.go	hook	func main	exitOnUnknownFlag		
+cmd/slk/main.go	hook	func main	guiMain		
+cmd/slk/main.go	hook	func main	herdrMain		
+cmd/slk/main.go	hook	func run	.ForceReconnect		
+cmd/slk/main.go	hook	func run	.SendCachedWorkspace		
+cmd/slk/main.go	hook	func run	.SetAppShortcutService		
+cmd/slk/main.go	hook	func run	.SetLeader x2		
+cmd/slk/main.go	hook	func run	.SetPageFiles		
+cmd/slk/main.go	hook	func run	.SetPaneStateRecorder		
+cmd/slk/main.go	hook	func run	.SetPinnedThreadService		
+cmd/slk/main.go	hook	func run	.SetPinsBookmarksService		
+cmd/slk/main.go	hook	func run	.SetProfileCardService		
+cmd/slk/main.go	hook	func run	.SetReloader		
+cmd/slk/main.go	hook	func run	.SetStartupLink		
+cmd/slk/main.go	hook	func run	.WatchFocus		
+cmd/slk/main.go	hook	func run	.apply		
+cmd/slk/main.go	hook	func run	.readCache		
+cmd/slk/main.go	hook	func run	.readState		
+cmd/slk/main.go	hook	func run	appHomeService		
+cmd/slk/main.go	hook	func run	appShortcutService		
+cmd/slk/main.go	hook	func run	applyGUIConfig		
+cmd/slk/main.go	hook	func run	blockkit.ParseSent x2		
+cmd/slk/main.go	hook	func run	browserLauncher		
+cmd/slk/main.go	hook	func run	cache.PaneState		
+cmd/slk/main.go	hook	func run	endDNDError		
+cmd/slk/main.go	hook	func run	entryMayMark		
+cmd/slk/main.go	hook	func run	errGUINoWorkspace		
+cmd/slk/main.go	hook	func run	fetchThreadRepliesErr		
+cmd/slk/main.go	hook	func run	fetchThreadsPage		
+cmd/slk/main.go	hook	func run	guiMode		
+cmd/slk/main.go	hook	func run	messages.SetMessageWidth		
+cmd/slk/main.go	hook	func run	messages.SetTimestampFormat		
+cmd/slk/main.go	hook	func run	newCacheFirstLoader		
+cmd/slk/main.go	hook	func run	newFollowedThreadLookup		
+cmd/slk/main.go	hook	func run	newPinnedThreadService		
+cmd/slk/main.go	hook	func run	notify.NewLeader		
+cmd/slk/main.go	hook	func run	openPaneState		
+cmd/slk/main.go	hook	func run	paneDefaultChannel		
+cmd/slk/main.go	hook	func run	pinsBookmarksService		
+cmd/slk/main.go	hook	func run	previewFunc		
+cmd/slk/main.go	hook	func run	profileService		
+cmd/slk/main.go	hook	func run	programOptions		
+cmd/slk/main.go	hook	func run	readyChannelFor		
+cmd/slk/main.go	hook	func run	reportStatusChangeFailure		
+cmd/slk/main.go	hook	func run	resolveImageCapabilities		
+cmd/slk/main.go	hook	func run	resolveStartupWorkspace		
+cmd/slk/main.go	hook	func run	startControlSocketUnlessGUI		
+cmd/slk/main.go	hook	func run	startGUIPage		
+cmd/slk/main.go	hook	func run	startPinnedVersionPoll		
+cmd/slk/main.go	hook	func run	threadGone		
+cmd/slk/main.go	hook	func run	threadLastRead		
+cmd/slk/main.go	hook	func run	threadsViewerFor		
+cmd/slk/main.go	hook	func run	ui.HerdrConnectedMsg		
+cmd/slk/main.go	hook	func run	ui.HerdrTabViewMsg		
+cmd/slk/main.go	hook	func run	viewFetcherFor		
+cmd/slk/main.go	hook	func run	wireAgentTabLabeler		
+cmd/slk/main.go	hook	func run	wireClaudeHost		
+cmd/slk/main.go	hook	func run	wireGUI		
+cmd/slk/main.go	hook	func run	wireHerdr		
+cmd/slk/main.go	hook	func run	wirePinnedAssists		
+cmd/slk/main.go	hook	func run	wireRemoteClipboard		
+cmd/slk/main.go	arm	func main	case "gui":		
+cmd/slk/main.go	arm	func main	case "herdr":		
+cmd/slk/main.go	inplace	func main			
+cmd/slk/main.go	inplace	func run			
+cmd/slk/markread.go	hook	func rtmEventHandler.OnThreadMarked	.ThreadNewestActivity		
+cmd/slk/markread.go	hook	func rtmEventHandler.OnThreadMarked	threadMarkReadState		
+cmd/slk/markread.go	inplace	func rtmEventHandler.OnThreadMarked			
+cmd/slk/message_mentions.go	hook	func resolveMessageMentions	userNameFill		
+cmd/slk/message_mentions.go	inplace	func resolveMessageMentions			
+cmd/slk/message_mentions_test.go	hook	func TestMessageMentions_CachedContent	usernames.FromMap		
+cmd/slk/message_mentions_test.go	hook	func TestMessageMentions_LiteralAndUnknownFallback	usernames.FromMap		
+cmd/slk/message_mentions_test.go	hook	func TestMessageMentions_SourceWorkspace	newUserNameFill		
+cmd/slk/message_mentions_test.go	hook	func TestMessageMentions_SourceWorkspace	resolvedAs		
+cmd/slk/message_mentions_test.go	hook	func TestMessageMentions_UnknownUser	newUserNameFill		
+cmd/slk/message_mentions_test.go	hook	func TestMessageMentions_UnknownUser	usernames.FromMap		
+cmd/slk/message_mentions_test.go	inplace	func TestMessageMentions_CachedContent			
+cmd/slk/message_mentions_test.go	inplace	func TestMessageMentions_LiteralAndUnknownFallback			
+cmd/slk/message_mentions_test.go	inplace	func TestMessageMentions_SourceWorkspace			
+cmd/slk/message_mentions_test.go	inplace	func TestMessageMentions_UnknownUser			
+cmd/slk/on_message_mention_test.go	hook	func onMessageMentionFixture	usernames.NewStore		
+cmd/slk/on_message_mention_test.go	inplace	func onMessageMentionFixture			
+cmd/slk/onboarding.go	inplace	func saveWorkspace			
+cmd/slk/presence.go	hook	func bootstrapPresenceAndDND	applyBootstrappedStatus		
+cmd/slk/presence.go	hook	func bootstrapPresenceAndDND	bootstrapToken		
+cmd/slk/presence.go	hook	func rtmEventHandler.OnDNDChange	.SetDND		
+cmd/slk/presence.go	hook	func rtmEventHandler.OnSelfPresenceChange	.SetPresence		
+cmd/slk/presence.go	inplace	func bootstrapPresenceAndDND			
+cmd/slk/presence.go	inplace	func rtmEventHandler.OnDNDChange			
+cmd/slk/presence.go	inplace	func rtmEventHandler.OnPresenceChange			
+cmd/slk/presence.go	inplace	func rtmEventHandler.OnSelfPresenceChange			
+cmd/slk/rail_threads_cache.go	deleted			the thread-subscription sweep's cache; the fork loads threads on demand (docs/fork.md, Threads load on demand)	
+cmd/slk/rail_threads_cache_test.go	deleted			tests the thread-subscription sweep's cache, which the fork deletes	
+cmd/slk/rail_unread.go	inplace	func railUnreadWorkspaces			
+cmd/slk/rail_unread.go	removed		func railThreadsUnread		
+cmd/slk/rail_unread_test.go	hook	func TestRailUnreadWorkspaces_ArchivedChannelInCache	usernames.NewStore		
+cmd/slk/rail_unread_test.go	hook	func TestRailUnreadWorkspaces_MuteStoreNotReady	usernames.NewStore		
+cmd/slk/rail_unread_test.go	hook	func TestRailUnreadWorkspaces_RailAndTitleAgree	threadsUnreadWorkspace		
+cmd/slk/rail_unread_test.go	hook	func TestRailUnreadWorkspaces_Threads	threadsUnreadWorkspace x2		
+cmd/slk/rail_unread_test.go	inplace	func TestRailUnreadWorkspaces			
+cmd/slk/rail_unread_test.go	inplace	func TestRailUnreadWorkspaces_ArchivedChannelInCache			
+cmd/slk/rail_unread_test.go	inplace	func TestRailUnreadWorkspaces_MuteStoreNotReady			
+cmd/slk/rail_unread_test.go	inplace	func TestRailUnreadWorkspaces_RailAndTitleAgree			
+cmd/slk/rail_unread_test.go	inplace	func TestRailUnreadWorkspaces_Threads			
+cmd/slk/rail_unread_test.go	removed		func TestRailUnreadWorkspaces_ThreadsUnknownWorkspace		
+cmd/slk/rail_unread_test.go	removed		func noThreadsUnread		
+cmd/slk/rail_unread_test.go	removed		func seedSubscribedThread		
+cmd/slk/rail_unread_test.go	decl		func threadsUnreadWorkspace		
+cmd/slk/reconnect_sync.go	hook	func reconnectSync.refreshUnreadState	.apply		
+cmd/slk/reconnect_sync.go	hook	func reconnectSync.run	.sendCacheWatermark		
+cmd/slk/reconnect_sync.go	member	type reconnectClient	GetUnreadCounts		
+cmd/slk/reconnect_sync.go	member	type reconnectSync	threadsBadge		
+cmd/slk/reconnect_sync.go	inplace	func reconnectSync.refreshUnreadState			
+cmd/slk/reconnect_sync.go	inplace	func reconnectSync.run			
+cmd/slk/reconnect_sync.go	inplace	type reconnectClient			
+cmd/slk/reconnect_sync_test.go	inplace	func TestReconnect_BadgeEventMidRequestSupersedesSnapshot			
+cmd/slk/reconnect_sync_test.go	inplace	func TestReconnect_BadgeSnapshotSendsWithoutEvent			
+cmd/slk/reconnect_sync_test.go	inplace	func TestReconnect_CarriesServerMentionCountsIntoTheCache			
+cmd/slk/reconnect_sync_test.go	inplace	func fakeCounts.GetUnreadCounts			
+cmd/slk/reconnect_sync_test.go	inplace	func stampingCounts.GetUnreadCounts			
+cmd/slk/reconnect_sync_test.go	removed		func TestReconnect_MarksEveryOtherChannelStale		
+cmd/slk/reconnect_sync_test.go	removed		func TestSyncOnReconnect_KickSurvivesDedupedPass		
+cmd/slk/reconnect_sync_test.go	removed		func TestSyncOnReconnect_KicksThreadSubscriptionSync		
+cmd/slk/reconnect_sync_test.go	decl		func TestReconnect_ThreadStateEventMidRequestSupersedesSnapshot		
+cmd/slk/reconnect_sync_test.go	decl		func TestSyncOnReconnect_RefreshesThreadsBadgeWithoutTheThreadsView		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnAssistantStatus	.sendAssistantStatus		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.CountChannelMention		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.apply		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.dispatchBackgroundThreadReply		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.shouldNotify		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	newUserNameFill		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionAdded	.cacheReaction		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionAdded	.reactionReachesUI		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionRemoved	.cacheReaction		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionRemoved	.reactionReachesUI		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.messageItemFromEvent	.apply		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.messageItemFromEvent	newUserNameFill		
+cmd/slk/rtm_handler.go	member	type rtmEventHandler	fetchView		
+cmd/slk/rtm_handler.go	member	type rtmEventHandler	followedThreads		
+cmd/slk/rtm_handler.go	member	type rtmEventHandler	presenceDedupe		
+cmd/slk/rtm_handler.go	member	type rtmEventHandler	userNames		
+cmd/slk/rtm_handler.go	inplace	func rtmEventHandler.OnEphemeralMessage			
+cmd/slk/rtm_handler.go	inplace	func rtmEventHandler.OnMessage			
+cmd/slk/rtm_handler.go	inplace	func rtmEventHandler.OnMessageDeleted			
+cmd/slk/rtm_handler.go	inplace	func rtmEventHandler.OnReactionAdded			
+cmd/slk/rtm_handler.go	inplace	func rtmEventHandler.OnReactionRemoved			
+cmd/slk/rtm_handler.go	inplace	func rtmEventHandler.messageItemFromEvent			
+cmd/slk/rtm_handler.go	inplace	type rtmEventHandler			
+cmd/slk/rtm_handler.go	removed		func rtmEventHandler.OnViewOpened		
+cmd/slk/rtm_handler.go	removed		func rtmEventHandler.OnViewUpdated		
+cmd/slk/rtm_view_opened_test.go	deleted			tests upstream's OnViewOpened modal path; the fork's single OnView path replaces it	
+cmd/slk/save_theme.go	hook	func saveGlobalTheme	lockConfig		
+cmd/slk/save_theme.go	hook	func saveWorkspaceTheme	lockConfig		
+cmd/slk/save_theme.go	inplace	func saveGlobalTheme			
+cmd/slk/save_theme.go	inplace	func saveWorkspaceTheme			
+cmd/slk/save_version_ts.go	hook	func saveWorkspaceVersionTS	lockConfig		
+cmd/slk/save_version_ts.go	inplace	func saveWorkspaceVersionTS			
+cmd/slk/save_width.go	hook	func saveWorkspaceWidth	lockConfig		
+cmd/slk/save_width.go	inplace	func saveWorkspaceWidth			
+cmd/slk/search_workspace_test.go	hook	func TestLookupUserCachedDoesNotMutateMap	usernames.FromMap		
+cmd/slk/search_workspace_test.go	hook	func TestLookupUserCachedDoesNotMutateMap	usernames.NewStore		
+cmd/slk/search_workspace_test.go	inplace	func TestLookupUserCachedDoesNotMutateMap			
+cmd/slk/starred_cache_review_test.go	hook	func TestConversationDeduplicationRefreshesFinder	sharedmap.FromMap		
+cmd/slk/starred_cache_review_test.go	hook	func TestInactiveStarredResolutionPreservesWorkspaceCacheClassification	usernames.FromMap		
+cmd/slk/starred_cache_review_test.go	hook	func TestRefreshDMPeerRepairsFinderIndependently	sharedmap.FromMap		
+cmd/slk/starred_cache_review_test.go	inplace	func TestConversationDeduplicationRefreshesFinder			
+cmd/slk/starred_cache_review_test.go	inplace	func TestInactiveStarredResolutionPreservesWorkspaceCacheClassification			
+cmd/slk/starred_cache_review_test.go	inplace	func TestRefreshDMPeerRepairsFinderIndependently			
+cmd/slk/starred_cache_review_test.go	inplace	func TestStarredProfileRetryPersistsFreshStatus			
+cmd/slk/starred_deferred_resolution_test.go	hook	func TestStarredDeferredResolutionRepairsRowsWithoutReconnect	sharedmap.FromMap		
+cmd/slk/starred_deferred_resolution_test.go	inplace	func TestStarredDeferredResolutionRepairsRowsWithoutReconnect			
+cmd/slk/starred_notifications_test.go	inplace	func TestInactiveStarredResolutionScopesExternalNotice			
+cmd/slk/starred_notifications_test.go	inplace	func TestStarredPeerBatchCancellationAndRetry			
+cmd/slk/starred_refresh_test.go	inplace	func TestReconcileStarredConversations_UncachedPeer			
+cmd/slk/starred_review_test.go	inplace	func TestStarredReconciliationConcurrentDMSweep			
+cmd/slk/starred_review_test.go	inplace	func TestStarredRecoveredPeerRetries			
+cmd/slk/suppress.go	hook	func appendSuppressRule	lockConfig		
+cmd/slk/suppress.go	hook	func removeSuppressRule	lockConfig		
+cmd/slk/suppress.go	inplace	func appendSuppressRule			
+cmd/slk/suppress.go	inplace	func removeSuppressRule			
+cmd/slk/thread_subscriptions.go	inplace	func rtmEventHandler.OnThreadSubscriptionChanged			
+cmd/slk/thread_subscriptions.go	removed		const orgSessionRetryAttempts		
+cmd/slk/thread_subscriptions.go	removed		const threadSubsSyncInterval		
+cmd/slk/thread_subscriptions.go	removed		func ensureThreadSubscriptions		
+cmd/slk/thread_subscriptions.go	removed		func ensureWorkspaceThreadSubs		
+cmd/slk/thread_subscriptions.go	removed		func orgFallbackThreadLister.ListThreadSubscriptions		
+cmd/slk/thread_subscriptions.go	removed		func threadSubsGate.done		
+cmd/slk/thread_subscriptions.go	removed		func threadSubsGate.tryStart		
+cmd/slk/thread_subscriptions.go	removed		func threadSubsGate.unburn		
+cmd/slk/thread_subscriptions.go	removed		func threadSubscriptionListerFor		
+cmd/slk/thread_subscriptions.go	removed		func threadSubscriptionSync.sync		
+cmd/slk/thread_subscriptions.go	removed		type orgFallbackThreadLister		
+cmd/slk/thread_subscriptions.go	removed		type threadSubsGate		
+cmd/slk/thread_subscriptions.go	removed		type threadSubscriptionLister		
+cmd/slk/thread_subscriptions.go	removed		type threadSubscriptionSync		
+cmd/slk/thread_subscriptions.go	removed		var errNoOrgSessionYet		
+cmd/slk/thread_subscriptions.go	removed		var orgSessionRetryStep		
+cmd/slk/thread_subscriptions.go	removed		var threadSubsStagger		
+cmd/slk/thread_subscriptions.go	removed		var threadSubsStaggerStep		
+cmd/slk/thread_subscriptions.go	decl		func fetchThreadsPage		
+cmd/slk/thread_subscriptions.go	decl		func recordThreadCursor		
+cmd/slk/thread_subscriptions.go	decl		func rtmEventHandler.OnGlobalThreadState		
+cmd/slk/thread_subscriptions.go	decl		func threadLastRead		
+cmd/slk/thread_subscriptions.go	decl		func threadsBadge.apply		
+cmd/slk/thread_subscriptions.go	decl		type threadsBadge		
+cmd/slk/thread_subscriptions.go	decl		type threadsViewer		
+cmd/slk/thread_subscriptions_test.go	removed		func TestEnsureThreadSubscriptions_FailureDoesNotNotify		
+cmd/slk/thread_subscriptions_test.go	removed		func TestEnsureThreadSubscriptions_FetchesOnceWithinWindow		
+cmd/slk/thread_subscriptions_test.go	removed		func TestEnsureThreadSubscriptions_FirstSyncStaggers		
+cmd/slk/thread_subscriptions_test.go	removed		func TestEnsureThreadSubscriptions_RecoveredSyncKeepsTheBurn		
+cmd/slk/thread_subscriptions_test.go	removed		func TestEnsureThreadSubscriptions_ResyncsAfterWindow		
+cmd/slk/thread_subscriptions_test.go	removed		func TestOrgFallbackThreadLister		
+cmd/slk/thread_subscriptions_test.go	removed		func TestOrgFallbackThreadLister_NoOrgSessionYet		
+cmd/slk/thread_subscriptions_test.go	removed		func TestThreadSubsGate_BlocksWhileRunning		
+cmd/slk/thread_subscriptions_test.go	removed		func TestThreadSubsGate_FirstSyncAdmittedOnce		
+cmd/slk/thread_subscriptions_test.go	removed		func TestThreadSubscriptionListerFor		
+cmd/slk/thread_subscriptions_test.go	removed		func TestThreadSubscriptions_ErrorTriggersAvailabilityCallback		
+cmd/slk/thread_subscriptions_test.go	removed		func TestThreadSubscriptions_PopulatesTable		
+cmd/slk/thread_subscriptions_test.go	removed		func TestThreadSubscriptions_ReconcilesUnsubscribes		
+cmd/slk/thread_subscriptions_test.go	removed		func TestThreadSubscriptions_SuccessTriggersAvailabilityCallback		
+cmd/slk/thread_subscriptions_test.go	removed		func TestThreadSubscriptions_UpsertsRootMessageIntoMessagesCache		
+cmd/slk/thread_subscriptions_test.go	removed		func awaitGateRelease		
+cmd/slk/thread_subscriptions_test.go	removed		func fakeSubscriptions.ListThreadSubscriptions		
+cmd/slk/thread_subscriptions_test.go	removed		func funcLister.ListThreadSubscriptions		
+cmd/slk/thread_subscriptions_test.go	removed		func newSubscriptionSync		
+cmd/slk/thread_subscriptions_test.go	removed		func subView		
+cmd/slk/thread_subscriptions_test.go	removed		func zeroStagger		
+cmd/slk/thread_subscriptions_test.go	removed		type fakeSubscriptions		
+cmd/slk/thread_subscriptions_test.go	removed		type funcLister		
+cmd/slk/thread_subscriptions_test.go	decl		func TestFetchThreadsPage_BuildsRowsAndRecordsCursors		
+cmd/slk/thread_subscriptions_test.go	decl		func TestFetchThreadsPage_Error		
+cmd/slk/thread_subscriptions_test.go	decl		func TestOnGlobalThreadState		
+cmd/slk/thread_subscriptions_test.go	decl		func TestRecordThreadCursor		
+cmd/slk/thread_subscriptions_test.go	decl		func TestThreadLastRead_FallsBackToTheCachedRoot		
+cmd/slk/thread_subscriptions_test.go	decl		func fakeThreadsViewer.GetThreadsView		
+cmd/slk/thread_subscriptions_test.go	decl		func rootMsg		
+cmd/slk/thread_subscriptions_test.go	decl		type fakeThreadsViewer		
+cmd/slk/user_external_scope_test.go	hook	func TestUserResolutionPreservesWorkspaceExternalClassification	usernames.FromMap		
+cmd/slk/user_external_scope_test.go	inplace	func TestUserResolutionPreservesWorkspaceExternalClassification			
+cmd/slk/user_resolver.go	inplace	func userResolver.RequestBot			
+cmd/slk/user_resolver.go	inplace	func userResolver.applyEdgeUser			
+cmd/slk/user_resolver.go	inplace	func userResolver.resolveOneContext			
+cmd/slk/user_resolver.go	inplace	type userResolver			
+cmd/slk/user_resolver.go	removed		const userResolverBatchWindow		
+cmd/slk/user_resolver.go	decl		var userResolverBatchWindow		
+cmd/slk/user_resolver_test.go	hook	func TestResolveDMNames	usernames.NewStore		
+cmd/slk/user_resolver_test.go	hook	func TestResolveDMNames_FallbackPersistsStatusAndEmitsMessage	usernames.NewStore		
+cmd/slk/user_resolver_test.go	inplace	func TestResolveDMNames			
+cmd/slk/user_resolver_test.go	inplace	func TestResolveDMNames_FallbackPersistsStatusAndEmitsMessage			
+cmd/slk/user_resolver_test.go	removed		func TestUserResolver_RecordsNamesInStore		
+cmd/slk/user_resolver_ttl_test.go	hook	func TestIdentityTTL_KnownAuthorCheckedInSourceWorkspace	newUserNameFill		
+cmd/slk/user_resolver_ttl_test.go	hook	func TestIdentityTTL_KnownAuthorCheckedInSourceWorkspace	resolvedAs		
+cmd/slk/user_resolver_ttl_test.go	hook	func TestIdentityTTL_KnownAuthorIsCheckedForFreshness	newUserNameFill x3		
+cmd/slk/user_resolver_ttl_test.go	inplace	func TestIdentityTTL_KnownAuthorCheckedInSourceWorkspace			
+cmd/slk/user_resolver_ttl_test.go	inplace	func TestIdentityTTL_KnownAuthorIsCheckedForFreshness			
+cmd/slk/usernames.go	deleted			upstream's userNameStore; *usernames.Store replaces it and channelNameStore keeps its channel names	
+cmd/slk/usernames_handoff_test.go	deleted			tests upstream's userNameStore, which the fork deletes	
+cmd/slk/usernames_race_test.go	deleted			tests upstream's userNameStore; ported to user_names_race_test.go	
+cmd/slk/usernames_test.go	deleted			tests upstream's userNameStore, which the fork deletes	
+cmd/slk/users.go	hook	func lookupUserCached	.BestName		
+cmd/slk/users.go	hook	func lookupUserCached	usernames.Store		
+cmd/slk/users.go	hook	func messageAuthor	userNameFill		
+cmd/slk/users.go	hook	func resolveHuddleUsers	userNameFill		
+cmd/slk/users.go	hook	func resolveUser	usernames.Store		
+cmd/slk/users.go	hook	func resolveUserCached	.Fill		
+cmd/slk/users.go	hook	func resolveUserCached	usernames.Store		
+cmd/slk/users.go	inplace	func lookupUserCached			
+cmd/slk/users.go	inplace	func messageAuthor			
+cmd/slk/users.go	inplace	func resolveHuddleUsers			
+cmd/slk/users.go	inplace	func resolveUser			
+cmd/slk/users.go	inplace	func resolveUserCached			
+cmd/slk/workspace.go	member	type WorkspaceContext	LastVisitedByChannel		
+cmd/slk/workspace.go	member	type WorkspaceContext	ThreadsBadge		
+cmd/slk/workspace.go	member	type WorkspaceContext	UserNames		
+cmd/slk/workspace.go	member	type WorkspaceContext	selfStatus		
+cmd/slk/workspace.go	inplace	type WorkspaceContext			
+cmd/slk/workspace_bot_test.go	hook	func TestWorkspaceBotClassificationConcurrentDMSweep	usernames.FromMap		
+cmd/slk/workspace_bot_test.go	inplace	func TestWorkspaceBotClassificationConcurrentDMSweep			
+cmd/slk/workspace_search.go	changed				
+docs/STATUS.md	changed				
+docs/superpowers/plans/2026-04-29-inline-images/03-kitty-renderer.md	changed				
+docs/superpowers/specs/2026-04-29-inline-image-rendering-design.md	changed				
+flake.nix	changed				
+go.mod	changed				
+go.sum	changed				
+internal/avatar/avatar.go	hook	func Cache.preloadInner	.decodeTarget x2		
+internal/avatar/avatar.go	inplace	func Cache.preloadInner			
+internal/bootstrap/bootstrap.go	hook	func Run	overlapPhases		
+internal/bootstrap/bootstrap.go	member	type Threads	UnreadThreads		
+internal/bootstrap/bootstrap.go	inplace	func Run			
+internal/bootstrap/bootstrap.go	inplace	type Threads			
+internal/bootstrap/bootstrap_test.go	inplace	func TestRun_CallsUserBootThenCounts			
+internal/bootstrap/bootstrap_test.go	inplace	func cannedCounts			
+internal/bootstrap/bootstrap_test.go	inplace	func poisonedCounts			
+internal/bootstrap/bootstrap_test.go	removed		func TestRun_OpensTheChannelAfterCounts		
+internal/bootstrap/revalidate.go	removed		func revalidate		
+internal/bubbles/entrylist/entrylist.go	hook	func Model.SetEntries	.Trim		
+internal/bubbles/entrylist/entrylist.go	member	type Model	gutter		
+internal/bubbles/entrylist/plain.go	hook	func buildPlainLine	plainASCIIRun		
+internal/bubbles/entrylist/plain.go	inplace	func buildPlainLine			
+internal/bubbles/entrylist/window.go	inplace	func Model.Compose			
+internal/bubbles/entrylist/window.go	inplace	func Model.followCursor			
+internal/bubbles/linkpicker/filter_test.go	inplace	func TestSelectionStaysOnFilteredRows			
+internal/bubbles/linkpicker/model.go	hook	func Model.Close	.resetFork		
+internal/bubbles/linkpicker/model.go	hook	func Model.HandleKey	.handleForkKey		
+internal/bubbles/linkpicker/model.go	hook	func Model.Open	.resetFork		
+internal/bubbles/linkpicker/model.go	member	type Item	Display		
+internal/bubbles/linkpicker/model.go	member	type Item	FilterText		
+internal/bubbles/linkpicker/model.go	member	type Item	Side		
+internal/bubbles/linkpicker/model.go	member	type Item	previewed		
+internal/bubbles/linkpicker/model.go	member	type Model	marked		
+internal/bubbles/linkpicker/model.go	member	type Model	multiSelect		
+internal/bubbles/linkpicker/model.go	member	type Model	rowWidth		
+internal/bubbles/linkpicker/model.go	member	type Model	termHeight		
+internal/bubbles/linkpicker/model.go	member	type Model	top		
+internal/bubbles/linkpicker/model.go	inplace	func Model.filter			
+internal/bubbles/scrollbar/bench_test.go	decl		func BenchmarkCacheOverlay		
+internal/bubbles/scrollbar/scrollbar.go	hook	func Overlay	overlay		
+internal/bubbles/scrollbar/scrollbar.go	inplace	func Overlay			
+internal/bubbles/scrollbar/scrollbar.go	decl		func overlay		
+internal/cache/db.go	hook	func DB.migrate	.migrateFork		
+internal/cache/db.go	hook	func New	removeThreadSweepLocks		
+internal/cache/db.go	member	type DB	pinnedOwn	the handle keeps the pins version its own latest write moved to, so a slk tells its write from another slk's	TestPinnedTwoSlks_AnothersWriteDuringASaveThatChangesNothingIsRead
+internal/cache/db.go	inplace	const dsnPragmas			
+internal/cache/db_test.go	inplace	func seedUsersTable			
+internal/cache/messages.go	hook	func DB.UpsertMessage	upsertMessageSQL		
+internal/cache/messages.go	inplace	func DB.UpsertMessage			
+internal/cache/messages.go	decl		const upsertMessageSQL		
+internal/cache/thread_subscriptions.go	removed		func DB.DeleteThreadSubscription		
+internal/cache/thread_subscriptions.go	removed		func DB.ListActiveThreadSubscriptions		
+internal/cache/thread_subscriptions.go	removed		func DB.ReconcileThreadSubscriptions		
+internal/cache/thread_subscriptions.go	removed		type ThreadSubscription		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastReadIfExists_AdvancesExistingRow	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastReadIfExists_MissingRowIsNotCreated	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastReadIfExists_PreservesLatestReply	seedLatestReply		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastReadIfExists_PreservesLatestReply	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastReadIfExists_PreservesTombstone	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastRead_InsertsActiveRow	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastRead_PreservesActive	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastRead_PreservesLatestReply	seedLatestReply		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastRead_PreservesLatestReply	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpdateThreadLastRead_PreservesTombstone	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpsertThreadSubscription_Insert	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpsertThreadSubscription_ToggleActive	threadRow		
+internal/cache/thread_subscriptions_test.go	hook	func TestUpsertThreadSubscription_UpdateBumpsLastRead	threadRow		
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpdateThreadLastReadIfExists_AdvancesExistingRow			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpdateThreadLastReadIfExists_MissingRowIsNotCreated			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpdateThreadLastReadIfExists_PreservesLatestReply			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpdateThreadLastReadIfExists_PreservesTombstone			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpdateThreadLastRead_InsertsActiveRow			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpdateThreadLastRead_PreservesActive			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpdateThreadLastRead_PreservesLatestReply			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpdateThreadLastRead_PreservesTombstone			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpsertThreadSubscription_Insert			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpsertThreadSubscription_ToggleActive			
+internal/cache/thread_subscriptions_test.go	inplace	func TestUpsertThreadSubscription_UpdateBumpsLastRead			
+internal/cache/thread_subscriptions_test.go	removed		func TestDeleteThreadSubscription_HardRemoves		
+internal/cache/thread_subscriptions_test.go	removed		func TestReconcileThreadSubscriptions_InsertsNew		
+internal/cache/thread_subscriptions_test.go	removed		func TestReconcileThreadSubscriptions_PerWorkspaceIsolation		
+internal/cache/thread_subscriptions_test.go	removed		func TestReconcileThreadSubscriptions_TombstonesMissing		
+internal/cache/thread_subscriptions_test.go	removed		func TestReconcileThreadSubscriptions_UpdatesExisting		
+internal/cache/thread_subscriptions_test.go	removed		func TestUpsertThreadSubscription_PreservesLastReadAcrossReactivation		
+internal/cache/thread_subscriptions_test.go	removed		func mustList		
+internal/cache/thread_subscriptions_test.go	decl		func seedLatestReply		
+internal/cache/thread_subscriptions_test.go	decl		func threadRow		
+internal/cache/threads.go	deleted			the thread-subscription sweep's store; the fork loads threads on demand (docs/fork.md, Threads load on demand)	
+internal/cache/threads_test.go	deleted			tests the thread-subscription sweep's store, which the fork deletes	
+internal/config/config.go	hook	func Load	.CommandError		
+internal/config/config.go	member	type Appearance	MessageWidth		
+internal/config/config.go	member	type Config	ClaudeCode		
+internal/config/config.go	member	type Config	GUI		
+internal/config/config.go	member	type Config	Herdr		
+internal/config/config.go	member	type Config	Restore		
+internal/config/config.go	inplace	func Default			
+internal/core/adapters.go	member	type MessageServiceFuncs	Preview		
+internal/core/adapters.go	inplace	func threadAdapter.ListFetch			
+internal/core/adapters.go	inplace	type ThreadServiceFuncs			
+internal/core/adapters.go	inplace	type ThreadsListFetchFunc			
+internal/core/adapters.go	removed		func threadAdapter.EnsureSubscriptions		
+internal/core/ports.go	member	type MessageService	Preview		
+internal/core/ports.go	member	type ThreadService	ListFetch		
+internal/core/ports.go	inplace	type ThreadService			
+internal/core/types.go	member	type Attachment	OriginalW		
+internal/core/types.go	member	type Theme	ThemeRoles		
+internal/demo/demo.go	hook	func Demo.StartupMsgs	usernames.FromMap		
+internal/demo/demo.go	inplace	func Demo.StartupMsgs			
+internal/demo/demo_test.go	inplace	func TestStartupMsgs			
+internal/demo/services.go	hook	func Demo.services	usernames.FromMap		
+internal/demo/services.go	inplace	func Demo.services			
+internal/demo/services_test.go	inplace	func TestSearchAndThreadsList			
+internal/demo/services_test.go	inplace	func TestWorkspaceSwitch			
+internal/emoji/imagemode_test.go	inplace	func TestImageMode_ClampsCells			
+internal/emoji/imagemode_test.go	inplace	func TestImageMode_SetActivates			
+internal/emoji/testdata/slack_urls.json	changed				
+internal/emoji/url.go	inplace	const CDNBaseURL			
+internal/export/channel.go	hook	func snippet	messages.DropZeroWidthSpaces		
+internal/export/channel.go	inplace	func snippet			
+internal/export/markdown.go	hook	func formatMessage	messages.DropZeroWidthSpaces		
+internal/export/markdown.go	inplace	func formatMessage			
+internal/image/cache.go	hook	func Cache.Delete	.dropLocked		
+internal/image/cache.go	hook	func Cache.Get	.dropLocked		
+internal/image/cache.go	hook	func Cache.Put	writeCacheFile		
+internal/image/cache.go	hook	func Cache.evictLocked	.dropLocked		
+internal/image/cache.go	hook	func Cache.loadIndex	staleTempAge		
+internal/image/cache.go	inplace	func Cache.Delete			
+internal/image/cache.go	inplace	func Cache.Get			
+internal/image/cache.go	inplace	func Cache.Put			
+internal/image/cache.go	inplace	func Cache.evictLocked			
+internal/image/cache.go	inplace	func Cache.loadIndex			
+internal/image/cellmetrics_test.go	inplace	func TestCellPixels_FallbackWhenNoEnvAndNoFD			
+internal/image/cellsize_test.go	inplace	func TestParseCellSize			
+internal/image/fetcher.go	hook	func Fetcher.fetchInner	ErrUndecodable		
+internal/image/fetcher.go	hook	func Fetcher.fetchInner	fitWithin		
+internal/image/fetcher.go	hook	func Fetcher.maybePrerender	.RenderSource		
+internal/image/fetcher.go	member	type FetchRequest	FitWithin		
+internal/image/fetcher.go	inplace	func Fetcher.fetchInner			
+internal/image/fetcher.go	inplace	func Fetcher.maybePrerender			
+internal/image/kitty.go	hook	func KittyRenderer.RenderKey	.evicted		
+internal/image/kitty.go	hook	func KittyRenderer.RenderKey	.markSent		
+internal/image/kitty.go	hook	func KittyRenderer.RenderKey	kittyUploadBytes		
+internal/image/kitty.go	hook	func KittyRenderer.RenderKey	kittyUploadPixels		
+internal/image/kitty.go	hook	func KittyRenderer.RenderKey	payloadKey		
+internal/image/kitty.go	hook	func KittyRenderer.RenderKey	uploadGeometry		
+internal/image/kitty.go	hook	func NewKittyRenderer	payloadKey		
+internal/image/kitty.go	member	type KittyRenderer	payloads		
+internal/image/kitty.go	inplace	func KittyRenderer.RenderKey			
+internal/image/kitty.go	inplace	func NewKittyRenderer			
+internal/image/kitty.go	inplace	type KittyRenderer			
+internal/image/preview.go	hook	func Preview.renderImage	.RenderSource		
+internal/image/preview.go	inplace	func Preview.renderImage			
+internal/image/probe.go	hook	func findCellSize	findCellReport		
+internal/image/probe.go	hook	func scanForOK	kittyReplyMatchesID		
+internal/image/probe.go	inplace	func ProbeCellSize			
+internal/image/probe.go	inplace	func ProbeDECRQM			
+internal/image/probe.go	inplace	func ProbeSixel			
+internal/image/probe.go	inplace	func findCellSize			
+internal/image/probe.go	inplace	func probeKitty			
+internal/image/probe.go	inplace	func scanForOK			
+internal/image/probe.go	removed		func probeViaGoroutine		
+internal/image/probe_other.go	inplace	func pollProbe			
+internal/image/probe_unix.go	inplace	func pollProbe			
+internal/image/probe_windows.go	inplace	func pollProbe			
+internal/image/registry.go	hook	func Registry.Lookup	.evictedLocked		
+internal/image/registry.go	member	type Registry	sent		
+internal/image/registry.go	member	type Registry	sentAt		
+internal/image/registry.go	inplace	func Registry.Lookup			
+internal/image/sixelframe.go	hook	func FrameOutput.Write	appendFrameCells		
+internal/image/sixelframe.go	member	type SixelFrame	Screen		
+internal/image/sixelpaint.go	member	type SixelPlan	gone		
+internal/image/sixelpaint.go	inplace	func SixelPainter.Plan			
+internal/notify/notifier.go	hook	func Notifier.Notify	.IsLeader		
+internal/notify/notifier.go	member	type Notifier	leader		
+internal/notify/status.go	hook	func StatusReporter.Report	.IsLeader		
+internal/notify/status.go	member	type StatusReporter	leader		
+internal/slack/activity.go	changed				
+internal/slack/auth.go	inplace	func TokenStore.Save			
+internal/slack/client.go	hook	func Client.GetChannels	.conversationsPage		
+internal/slack/client.go	hook	func Client.GetHistory	.PinCount		
+internal/slack/client.go	hook	func Client.GetHistory	.notifyPinCount		
+internal/slack/client.go	hook	func Client.GetReplies	inThreadOrder		
+internal/slack/client.go	hook	func Client.GetUnreadCounts	.aggregate		
+internal/slack/client.go	hook	func Client.GetUnreadCounts	threadsStateFields		
+internal/slack/client.go	hook	func Client.StartWebSocket	.Unlock		
+internal/slack/client.go	hook	func Client.StartWebSocket	.keepAlive		
+internal/slack/client.go	hook	func Client.StartWebSocket	.observe		
+internal/slack/client.go	hook	func Client.StartWebSocket	.pong		
+internal/slack/client.go	hook	func Client.StartWebSocket	.wsDialerOrDefault		
+internal/slack/client.go	hook	func Client.StartWebSocket	wsOutcome		
+internal/slack/client.go	hook	func Client.StartWebSocket	wsReadTimeout		
+internal/slack/client.go	hook	func Client.StopWebSocket	.Unlock		
+internal/slack/client.go	member	type Client	pageTimeout		
+internal/slack/client.go	member	type Client	pinCountNotify		
+internal/slack/client.go	member	type Client	rateLimitNotify		
+internal/slack/client.go	member	type Client	wsDialer		
+internal/slack/client.go	member	type Client	wsOutcome		
+internal/slack/client.go	member	type SlackAPI	AuthTestContext		
+internal/slack/client.go	member	type SlackAPI	GetConversationHistoryContext		
+internal/slack/client.go	member	type SlackAPI	GetConversationRepliesContext		
+internal/slack/client.go	member	type SlackAPI	GetConversationsForUserContext		
+internal/slack/client.go	member	type ThreadsAggregate	UnreadThreads		
+internal/slack/client.go	arm	func Client.GetChannels	case<- time.After(c.rateLimitWait(rlErr)):		
+internal/slack/client.go	arm	func Client.GetHistorySince	case<- time.After(c.rateLimitWait(rlErr)):		
+internal/slack/client.go	arm	func Client.GetUsersInConversation	case<- time.After(c.rateLimitWait(rlErr)):		
+internal/slack/client.go	inplace				
+internal/slack/client.go	inplace	func Client.Connect			
+internal/slack/client.go	inplace	func Client.GetChannels			
+internal/slack/client.go	inplace	func Client.GetHistory			
+internal/slack/client.go	inplace	func Client.GetHistorySince			
+internal/slack/client.go	inplace	func Client.GetReplies			
+internal/slack/client.go	inplace	func Client.GetUnreadCounts			
+internal/slack/client.go	inplace	func Client.GetUsersInConversation			
+internal/slack/client.go	inplace	func Client.SendMessage			
+internal/slack/client.go	inplace	func Client.SendReply			
+internal/slack/client.go	inplace	func Client.StartWebSocket			
+internal/slack/client.go	inplace	func Client.StopWebSocket			
+internal/slack/client.go	inplace	func Client.postMessage			
+internal/slack/client.go	inplace	type SlackAPI			
+internal/slack/client.go	inplace	type ThreadsAggregate			
+internal/slack/client.go	removed		const listThreadSubscriptionsHardCap		
+internal/slack/client.go	removed		const listThreadSubscriptionsMaxRateLimitRetries		
+internal/slack/client.go	removed		func Client.ListThreadSubscriptions		
+internal/slack/client.go	removed		func Client.callListThreadSubscriptions		
+internal/slack/client.go	removed		type ThreadSubscription		
+internal/slack/client.go	removed		type ThreadSubscriptionView		
+internal/slack/client.go	removed		type listThreadSubscriptionsResponse		
+internal/slack/client.go	removed		type slackThreadRootMsg		
+internal/slack/client.go	decl		const threadsViewPageLimit		
+internal/slack/client.go	decl		const threadsViewReasonLoadMore		
+internal/slack/client.go	decl		const threadsViewReasonRefresh		
+internal/slack/client.go	decl		func Client.GetThreadsView		
+internal/slack/client.go	decl		func parseThreadsView		
+internal/slack/client.go	decl		func threadsStateFields.aggregate		
+internal/slack/client.go	decl		type ThreadsViewItem		
+internal/slack/client.go	decl		type ThreadsViewPage		
+internal/slack/client.go	decl		type threadsStateFields		
+internal/slack/client_test.go	hook	func TestNewClient_UsesBrowserTransport	.AuthTestContext		
+internal/slack/client_test.go	inplace	func TestGetUnreadCounts_ParsesMentionCounts			
+internal/slack/client_test.go	inplace	func TestGetUnreadCounts_UsesAPIBaseURL			
+internal/slack/client_test.go	inplace	func TestHandRolledEndpoints_FormBodyTokenNoBearer			
+internal/slack/client_test.go	inplace	func TestHandRolledEndpoints_RouteThroughSharedClient			
+internal/slack/client_test.go	inplace	func TestNewClient_UsesBrowserTransport			
+internal/slack/client_test.go	inplace	func TestSendMessage_BuildsRichTextBlock			
+internal/slack/client_test.go	inplace	func TestSendMessage_EmptyTextSendsNoBlocks			
+internal/slack/client_test.go	inplace	func TestSendMessage_PlainTextSendsBothTextAndBlocks			
+internal/slack/client_test.go	inplace	func TestSendReply_BroadcastSetsReplyBroadcast			
+internal/slack/client_test.go	inplace	func TestSendReply_BuildsRichTextBlock			
+internal/slack/client_test.go	removed		func TestListThreadSubscriptions_EmptyResponse		
+internal/slack/client_test.go	removed		func TestListThreadSubscriptions_ErrorsWhenCursorStalls		
+internal/slack/client_test.go	removed		func TestListThreadSubscriptions_FiltersUnsubscribedItems		
+internal/slack/client_test.go	removed		func TestListThreadSubscriptions_GivesUpAfterRepeatedRateLimits		
+internal/slack/client_test.go	removed		func TestListThreadSubscriptions_PagesByLastLatestReply		
+internal/slack/client_test.go	removed		func TestListThreadSubscriptions_PaginatesUntilExhausted		
+internal/slack/client_test.go	removed		func TestListThreadSubscriptions_RespectsHardCap		
+internal/slack/client_test.go	removed		func TestListThreadSubscriptions_RetriesOnRateLimit		
+internal/slack/client_test.go	removed		func TestListThreadSubscriptions_ReturnsErrorOnNotOK		
+internal/slack/client_test.go	removed		func mockSlackAPI.AuthTest		
+internal/slack/client_test.go	removed		func mockSlackAPI.GetConversationsForUser		
+internal/slack/client_test.go	decl		func TestGetThreadsView_AsksForOnePageLikeTheWebClient		
+internal/slack/client_test.go	decl		func TestGetThreadsView_CursorJumpingForwardContinues		
+internal/slack/client_test.go	decl		func TestGetThreadsView_DecodesItemsAndThreadsState		
+internal/slack/client_test.go	decl		func TestGetThreadsView_LoadMoreSendsCursorAndReason		
+internal/slack/client_test.go	decl		func TestGetThreadsView_PagesByLastLatestReply		
+internal/slack/client_test.go	decl		func TestGetThreadsView_ReturnsErrorOnNotOK		
+internal/slack/client_test.go	decl		func TestGetThreadsView_StalledCursorEndsTheList		
+internal/slack/client_test.go	decl		func TestGetUnreadCounts_ThreadsBadge		
+internal/slack/client_test.go	decl		func mockSlackAPI.AuthTestContext		
+internal/slack/client_test.go	decl		func mockSlackAPI.GetConversationsForUserContext		
+internal/slack/connection.go	hook	func ConnectionManager.Run	.settleBackoff		
+internal/slack/connection.go	hook	func ConnectionManager.Run	.waitBackoff x2		
+internal/slack/connection.go	hook	func ConnectionManager.Run	adjustBackoff x2		
+internal/slack/connection.go	hook	func ConnectionManager.Run	reconnectWait x2		
+internal/slack/connection.go	member	type ConnectionManager	OnReconnectWait		
+internal/slack/connection.go	member	type ConnectionManager	kick		
+internal/slack/connection.go	inplace	func ConnectionManager.Run			
+internal/slack/connection.go	inplace	func NewConnectionManager			
+internal/slack/drafts.go	inplace	func Client.SendDraft			
+internal/slack/drafts_test.go	inplace	func TestSendDraft_PostsDraftFields			
+internal/slack/drafts_test.go	inplace	func TestSendDraft_RefusalIsSlackErrorResponse			
+internal/slack/events.go	hook	func dispatchWebSocketEvent	.OnGlobalThreadState		
+internal/slack/events.go	hook	func dispatchWebSocketEvent	.aggregate		
+internal/slack/events.go	hook	func dispatchWebSocketEvent	dispatchChangedEphemeral		
+internal/slack/events.go	hook	func dispatchWebSocketEvent	dispatchPinEvent		
+internal/slack/events.go	hook	func dispatchWebSocketEvent	dispatchViewEvent		
+internal/slack/events.go	hook	func dispatchWebSocketEvent	threadsStateFields		
+internal/slack/events.go	member	type EventHandler	OnGlobalThreadState		
+internal/slack/events.go	member	type EventHandler	OnView		
+internal/slack/events.go	arm	func dispatchWebSocketEvent	case "pin_added", "pin_removed":		
+internal/slack/events.go	arm	func dispatchWebSocketEvent	case "update_global_thread_state":		
+internal/slack/events.go	arm	func dispatchWebSocketEvent	case "view_opened", "view_updated":		
+internal/slack/events.go	inplace	func dispatchWebSocketEvent			
+internal/slack/events.go	inplace	type EventHandler			
+internal/slack/events_test.go	member	type mockEventHandler	threadStates		
+internal/slack/events_test.go	inplace	type mockEventHandler			
+internal/slack/events_test.go	removed		func TestDispatchEphemeralMessageChanged_IsDropped		
+internal/slack/events_test.go	removed		func TestDispatchViewOpened_CapturedFrame		
+internal/slack/events_test.go	removed		func TestDispatchViewOpened_FallsBackToTheViewTitle		
+internal/slack/events_test.go	removed		func TestDispatchViewUpdated_InlineView		
+internal/slack/events_test.go	removed		func TestDispatchViewUpdated_NoInlineView		
+internal/slack/events_test.go	removed		func mockEventHandler.OnViewOpened		
+internal/slack/events_test.go	removed		func mockEventHandler.OnViewUpdated		
+internal/slack/events_test.go	decl		func TestDispatchWebSocketGlobalThreadStateEvent		
+internal/slack/events_test.go	decl		func mockEventHandler.OnGlobalThreadState		
+internal/slack/link_chips.go	inplace	func Client.sendWithChips			
+internal/slack/link_chips_test.go	inplace	func TestSendMessage_InvalidBlocksResendsPlain			
+internal/slack/link_chips_test.go	inplace	func TestSendMessage_NoLookupWithoutLinks			
+internal/slack/link_chips_test.go	inplace	func TestSendMessage_OtherRefusalIsTheError			
+internal/slack/link_chips_test.go	inplace	func TestSendMessage_PlainLinkWhenThereIsNoChip			
+internal/slack/link_chips_test.go	inplace	func TestSendMessage_SendsAChipWhenTheAppPublishesAWorkObject			
+internal/slack/link_chips_test.go	inplace	func TestSendMessage_URLLabelledWithItselfShowsTheTitle			
+internal/slack/link_chips_test.go	inplace	func TestSendReply_SendsAChipInTheThread			
+internal/slack/mrkdwn/convert.go	hook	func Convert	dropStyleEdges		
+internal/slack/mrkdwn/convert.go	inplace	func Convert			
+internal/slack/mrkdwn/lexer.go	hook	func anyWord	anyWordParser		
+internal/slack/mrkdwn/lexer.go	hook	func lex	StyleEdge		
+internal/slack/mrkdwn/lexer.go	hook	func punct	cachedPunct		
+internal/slack/mrkdwn/lexer.go	hook	func punctS	cachedPunctS		
+internal/slack/mrkdwn/lexer.go	hook	func word	cachedWord		
+internal/slack/mrkdwn/lexer.go	hook	var lexer	memoLexer		
+internal/slack/mrkdwn/lexer.go	inplace	func anyWord			
+internal/slack/mrkdwn/lexer.go	inplace	func lex			
+internal/slack/mrkdwn/lexer.go	inplace	func punct			
+internal/slack/mrkdwn/lexer.go	inplace	func punctS			
+internal/slack/mrkdwn/lexer.go	inplace	func word			
+internal/slack/mrkdwn/lexer.go	inplace	var lexer			
+internal/slack/mrkdwn/parser.go	hook	func angledToken	asString		
+internal/slack/mrkdwn/parser.go	hook	func angledToken	asToken		
+internal/slack/mrkdwn/parser.go	hook	func angledToken	memoSome x2		
+internal/slack/mrkdwn/parser.go	hook	func bareLinkURL	bareHostMayLink		
+internal/slack/mrkdwn/parser.go	hook	func link	asToken		
+internal/slack/mrkdwn/parser.go	hook	func link	memoSome		
+internal/slack/mrkdwn/parser.go	hook	func parseBlock	newParseMemo		
+internal/slack/mrkdwn/parser.go	hook	func styledWith	memoStyled		
+internal/slack/mrkdwn/parser.go	hook	func tilRightDelim	tilRightDelimLoop		
+internal/slack/mrkdwn/parser.go	hook	func urlPartHandleMatchingBkts	asString		
+internal/slack/mrkdwn/parser.go	hook	func urlPartHandleMatchingBkts	memoSome		
+internal/slack/mrkdwn/parser.go	hook	var block	mergeLinear		
+internal/slack/mrkdwn/parser.go	hook	var section	mergeSectionElementsLinear		
+internal/slack/mrkdwn/parser.go	hook	var urlHost	asString		
+internal/slack/mrkdwn/parser.go	hook	var urlHost	memoMany		
+internal/slack/mrkdwn/parser.go	hook	var urlHostPart	asString		
+internal/slack/mrkdwn/parser.go	hook	var urlHostPart	memoSome		
+internal/slack/mrkdwn/parser.go	hook	var urlUsername	asString		
+internal/slack/mrkdwn/parser.go	hook	var urlUsername	memoSome		
+internal/slack/mrkdwn/parser.go	member	type mdState	memo		
+internal/slack/mrkdwn/parser.go	inplace	func angledToken			
+internal/slack/mrkdwn/parser.go	inplace	func link			
+internal/slack/mrkdwn/parser.go	inplace	func parseBlock			
+internal/slack/mrkdwn/parser.go	inplace	func styledWith			
+internal/slack/mrkdwn/parser.go	inplace	func tilRightDelim			
+internal/slack/mrkdwn/parser.go	inplace	func urlPartHandleMatchingBkts			
+internal/slack/mrkdwn/parser.go	inplace	var block			
+internal/slack/mrkdwn/parser.go	inplace	var section			
+internal/slack/mrkdwn/parser.go	inplace	var urlHost			
+internal/slack/mrkdwn/parser.go	inplace	var urlHostPart			
+internal/slack/mrkdwn/parser.go	inplace	var urlUsername			
+internal/slack/upload.go	hook	func Client.shareFiles	checkAllShared		
+internal/slack/view.go	hook	func Client.GetView	.GetViewRaw		
+internal/slack/view.go	inplace	func Client.GetView			
+internal/slack/view.go	decl		func Client.GetViewRaw		
+internal/slackurl/slackurl.go	inplace	func Parse			
+internal/ui/action_prompt.go	hook	func App.actionBody	messages.DropZeroWidthSpaces		
+internal/ui/action_prompt.go	inplace	func App.actionBody			
+internal/ui/action_prompt.go	inplace	func App.flatten			
+internal/ui/action_prompt_queue_test.go	inplace	func TestEmptyComposerActivityShortcutDropsChannelDialog			
+internal/ui/action_prompt_queue_test.go	inplace	func TestEmptyComposerModalShortcutKeepsDialogWaiting			
+internal/ui/action_prompt_queue_test.go	inplace	func TestEmptyComposerNewMessageShortcutKeepsDialogWaiting			
+internal/ui/action_prompt_queue_test.go	inplace	func TestEmptyComposerShortcutOpensWaitingDialog			
+internal/ui/app.go	hook	func App.CloseThread	.reportPaneState		
+internal/ui/app.go	hook	func App.FocusNext	.focusPeerWhileZoomed		
+internal/ui/app.go	hook	func App.FocusPrev	.focusPeerWhileZoomed		
+internal/ui/app.go	hook	func App.Init	.listenPlanSpin		
+internal/ui/app.go	hook	func App.Init	paintTick		
+internal/ui/app.go	hook	func App.SetUserNames	usernames.Store		
+internal/ui/app.go	hook	func App.Update	.followThreadPage		
+internal/ui/app.go	hook	func App.Update	.keepFocusOffHiddenMessages		
+internal/ui/app.go	hook	func App.Update	.notePageStep		
+internal/ui/app.go	hook	func App.Update	.pageAnswers		
+internal/ui/app.go	hook	func App.Update	.pinnedOwed	the pin writes an update queued leave with that update's Cmd	TestPinnedTwoSlks_EveryOrderKeepsTheSentences
+internal/ui/app.go	hook	func App.View	.beginFrame		
+internal/ui/app.go	hook	func App.View	.rememberLastView		
+internal/ui/app.go	hook	func App.View	.signalPlanSpin		
+internal/ui/app.go	hook	func App.View	.unviewedLastView		
+internal/ui/app.go	hook	func App.applyThreadMarkUnread	.markAgentThreadUnread		
+internal/ui/app.go	hook	func App.beginEditOfSelected	messages.EditBoxSource		
+internal/ui/app.go	hook	func App.closeModal	HerdrNone		
+internal/ui/app.go	hook	func App.copyMessageText	messages.DropZeroWidthSpaces		
+internal/ui/app.go	hook	func App.finalizeSixelView	.publishSixelFrame		
+internal/ui/app.go	hook	func App.flushPendingMarks	.PaneViewed		
+internal/ui/app.go	hook	func App.handleDown	.Batch		
+internal/ui/app.go	hook	func App.handleDown	.loadMoreThreadsCmd		
+internal/ui/app.go	hook	func App.handleGoToBottom	.Batch		
+internal/ui/app.go	hook	func App.handleGoToBottom	.loadMoreThreadsCmd		
+internal/ui/app.go	hook	func App.handleKey	.paneSwitchKeyHook		
+internal/ui/app.go	hook	func App.maybeFetchOlderHistory	paintTick		
+internal/ui/app.go	hook	func App.openQuitConfirm	.noteQuitPrompt		
+internal/ui/app.go	hook	func App.openSelectedThreadCmd	.markThreadReadLocally		
+internal/ui/app.go	hook	func App.openSelectedThreadCmd	.setThreadPanel		
+internal/ui/app.go	hook	func App.openThreadPanel	.setThreadPanel		
+internal/ui/app.go	hook	func App.previewFetchCmd	.fetch		
+internal/ui/app.go	hook	func App.previewFetchCmd	.pickPreviewSource		
+internal/ui/app.go	hook	func App.scheduleMarkFlush	.schedulePageMarkFlush		
+internal/ui/app.go	hook	func App.scrollFocusedPanel	.loadMoreThreadsCmd		
+internal/ui/app.go	hook	func App.update	.linkPreviewsInView		
+internal/ui/app.go	hook	func App.update	reduceAgentTabRelabel		
+internal/ui/app.go	hook	func App.update	reduceAgentThread		
+internal/ui/app.go	hook	func App.update	reduceAgentWorkingVerdict		
+internal/ui/app.go	hook	func App.update	reduceAppHome		
+internal/ui/app.go	hook	func App.update	reduceAppShortcuts		
+internal/ui/app.go	hook	func App.update	reduceCacheWatermark		
+internal/ui/app.go	hook	func App.update	reduceGUI		
+internal/ui/app.go	hook	func App.update	reduceOpenLinksInHerdr		
+internal/ui/app.go	hook	func App.update	reducePasteAsync		
+internal/ui/app.go	hook	func App.update	reducePinnedThreads		
+internal/ui/app.go	hook	func App.update	reducePinsBookmarks		
+internal/ui/app.go	hook	func App.update	reducePlanSpin		
+internal/ui/app.go	hook	func App.update	reduceProfileCard		
+internal/ui/app.go	hook	func App.update	reduceThreadPage		
+internal/ui/app.go	hook	func App.update	reduceWorkspaceCached		
+internal/ui/app.go	hook	func NewApp	builtinEmojiEntries x2		
+internal/ui/app.go	hook	func NewApp	usernames.NewStore		
+internal/ui/app.go	member	type App	appFork		
+internal/ui/app.go	member	type App	threadsBadgeCounts		
+internal/ui/app.go	member	type App	threadsRefreshKeepsOlder		
+internal/ui/app.go	member	type App	userNames		
+internal/ui/app.go	arm	func App.closeModal	case ModePinsBookmarks:		
+internal/ui/app.go	arm	func App.closeModal	case ModeProfileCard:		
+internal/ui/app.go	inplace	const defaultThreadsDirtyDebounce			
+internal/ui/app.go	inplace	func App.CloseThread			
+internal/ui/app.go	inplace	func App.FocusNext			
+internal/ui/app.go	inplace	func App.FocusPrev			
+internal/ui/app.go	inplace	func App.Init			
+internal/ui/app.go	inplace	func App.SetExternalUsers			
+internal/ui/app.go	inplace	func App.SetUnreadService			
+internal/ui/app.go	inplace	func App.SetUserNames			
+internal/ui/app.go	inplace	func App.Update			
+internal/ui/app.go	inplace	func App.View			
+internal/ui/app.go	inplace	func App.applyThreadMarkListState			
+internal/ui/app.go	inplace	func App.applyThreadMarkUnread			
+internal/ui/app.go	inplace	func App.beginEditOfSelected			
+internal/ui/app.go	inplace	func App.closeModal			
+internal/ui/app.go	inplace	func App.finalizeSixelView			
+internal/ui/app.go	inplace	func App.frameInto			
+internal/ui/app.go	inplace	func App.handleDown			
+internal/ui/app.go	inplace	func App.handleEnter			
+internal/ui/app.go	inplace	func App.handleGoToBottom			
+internal/ui/app.go	inplace	func App.handleGoToTop			
+internal/ui/app.go	inplace	func App.handleUp			
+internal/ui/app.go	inplace	func App.maybeFetchOlderHistory			
+internal/ui/app.go	inplace	func App.notifyReadStateChanged			
+internal/ui/app.go	inplace	func App.nowFormatted			
+internal/ui/app.go	inplace	func App.openSelectedThreadCmd			
+internal/ui/app.go	inplace	func App.openThreadForSelectedMessage			
+internal/ui/app.go	inplace	func App.openThreadPanel			
+internal/ui/app.go	inplace	func App.openUserProfileFor			
+internal/ui/app.go	inplace	func App.previewFetchCmd			
+internal/ui/app.go	inplace	func App.publishMentionUsers			
+internal/ui/app.go	inplace	func App.scheduleMarkFlush			
+internal/ui/app.go	inplace	func App.scrollFocusedPanel			
+internal/ui/app.go	inplace	func App.seedNewMessagePicker			
+internal/ui/app.go	inplace	func App.setChannelNames			
+internal/ui/app.go	inplace	func App.threadDrawnAlone			
+internal/ui/app.go	inplace	func App.threadInFront			
+internal/ui/app.go	inplace	func App.update			
+internal/ui/app.go	inplace	func App.userNameFor			
+internal/ui/app.go	inplace	func NewApp			
+internal/ui/app.go	inplace	type App			
+internal/ui/app.go	removed		func App.SetAppHomeService		
+internal/ui/app.go	removed		func App.scheduleThreadsDirty		
+internal/ui/app.go	decl		func App.adjustThreadsBadge		
+internal/ui/app.go	decl		func App.applyThreadsReply		
+internal/ui/app_bench_test.go	decl		func BenchmarkAppViewOtherChannelMessage		
+internal/ui/app_file_click_test.go	inplace	func TestMouseClick_OnFileLineDispatchesDownload			
+internal/ui/app_grapheme_width_test.go	hook	func TestInitDeclaresGraphemeWidths	.startCh		
+internal/ui/app_home.go	deleted			upstream's App Home; the fork's is internal/ui/apphome, and both define apphome.Model (docs/fork.md, App Home: the fork's)	
+internal/ui/app_home_test.go	deleted			tests upstream's App Home, which the fork deletes	
+internal/ui/app_imagepreview_test.go	removed		func TestOKey_DispatchesOpenImagePreviewMsg		
+internal/ui/app_imagepreview_test.go	removed		func TestOKey_NoImageAttachmentNoop		
+internal/ui/app_imagepreview_test.go	removed		func TestOKey_NothingSelectedNoop		
+internal/ui/app_imagepreview_test.go	decl		func TestVKey_DispatchesOpenImagePreviewMsg		
+internal/ui/app_imagepreview_test.go	decl		func TestVKey_NoImageAttachmentNoop		
+internal/ui/app_imagepreview_test.go	decl		func TestVKey_NothingSelectedNoop		
+internal/ui/app_linkclick_test.go	inplace	func TestMouseClick_OnWrappedFileLineTargetsRightFile			
+internal/ui/app_linkclick_test.go	inplace	func clickAtContent			
+internal/ui/app_test.go	hook	func TestApp_ThreadsViewActivation	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestChannelMembershipMsgUpdatesPicker	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestListReactionsKeyOpensModal	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestRenderTypingIndicator	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestSeedNewMessagePicker_PopulatesUsersAndExcludesSelf	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestSendMessage_InstantDisplay	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestSetChannelMembershipForwardsToCompose	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestSetExternalUsersPropagates	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestSetUserNames_CarriesHandles	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestUserExternalMsgFlagsPickerEntry	usernames.FromMap		
+internal/ui/app_test.go	hook	func TestUserResolvedMsg_RefreshesMentionPicker	usernames.NewStore		
+internal/ui/app_test.go	inplace	func TestApp_BackgroundWorkspaceReadyDoesNotClobberActiveState			
+internal/ui/app_test.go	inplace	func TestApp_ClickOnThreadInThreadsViewOpensIt			
+internal/ui/app_test.go	inplace	func TestApp_HandleEnterInThreadsViewOpensSelectedThread			
+internal/ui/app_test.go	inplace	func TestApp_InsertInThreadsViewFocusesThreadCompose			
+internal/ui/app_test.go	inplace	func TestApp_NewMessageWithoutThreadTSDoesNotTriggerDirty			
+internal/ui/app_test.go	inplace	func TestApp_OpenSelectedThreadDedups			
+internal/ui/app_test.go	inplace	func TestApp_ThreadsListLoadedIgnoredForOtherWorkspace			
+internal/ui/app_test.go	inplace	func TestApp_ThreadsViewActivation			
+internal/ui/app_test.go	inplace	func TestApp_WorkspaceReadyAppliesPerWorkspaceTheme			
+internal/ui/app_test.go	inplace	func TestApp_WorkspaceSwitchResetsView			
+internal/ui/app_test.go	inplace	func TestChannelMembershipMsgUpdatesPicker			
+internal/ui/app_test.go	inplace	func TestListReactionsKeyOpensModal			
+internal/ui/app_test.go	inplace	func TestMessageMarkedUnreadMsg_ThreadLevel_UpdatesThreadPaneAndThreadsView			
+internal/ui/app_test.go	inplace	func TestRenderTypingIndicator			
+internal/ui/app_test.go	inplace	func TestSeedNewMessagePicker_PopulatesUsersAndExcludesSelf			
+internal/ui/app_test.go	inplace	func TestSendMessage_InstantDisplay			
+internal/ui/app_test.go	inplace	func TestSetChannelMembershipForwardsToCompose			
+internal/ui/app_test.go	inplace	func TestSetExternalUsersPropagates			
+internal/ui/app_test.go	inplace	func TestSetUserNames_CarriesHandles			
+internal/ui/app_test.go	inplace	func TestThreadMarkedLocalMsg_LeavesOpenPanelBoundaryInPlace			
+internal/ui/app_test.go	inplace	func TestThreadMarkedRemoteMsg_CursorAtLatestClearsRow			
+internal/ui/app_test.go	inplace	func TestThreadMarkedRemoteMsg_CursorBehindLatestFlipsRowUnread			
+internal/ui/app_test.go	inplace	func TestThreadMarkedRemoteMsg_SelfEchoHoldsPanelBoundary			
+internal/ui/app_test.go	inplace	func TestThreadMarkedRemoteMsg_SelfReplyDoesNotReFlagUnread			
+internal/ui/app_test.go	inplace	func TestUserExternalMsgFlagsPickerEntry			
+internal/ui/app_test.go	inplace	func TestUserResolvedMsg_RefreshesMentionPicker			
+internal/ui/app_test.go	removed		func TestApp_NewThreadReplyTriggersDirtyMsg		
+internal/ui/app_test.go	removed		func TestApp_ThreadsListLoadedUpdatesUnreadBadge		
+internal/ui/app_test.go	removed		func TestApp_WorkspaceReadyTriggersThreadsListFetch		
+internal/ui/app_test.go	removed		func TestApp_WorkspaceSwitchedTriggersThreadsListFetchAndSelectsThreadsRow		
+internal/ui/app_test.go	removed		func TestHandleInsertMode_CtrlU_ClearsCompose		
+internal/ui/app_test.go	decl		func TestApp_NewThreadReplyUpdatesLoadedRowInPlace		
+internal/ui/app_test.go	decl		func TestApp_WorkspaceReadyDoesNotFetchThreadsList		
+internal/ui/app_test.go	decl		func TestApp_WorkspaceSwitchedSelectsThreadsRowAndShowsItsBadge		
+internal/ui/app_threads_cached_replies_test.go	inplace	func cachedThreadsApp			
+internal/ui/app_threads_debounce_test.go	inplace	func TestOpenSelectedThread_NonDebouncedPathFiresImmediately			
+internal/ui/app_threads_debounce_test.go	inplace	func TestThreadsViewDebouncesNetworkFetchOnRapidJK			
+internal/ui/app_threads_debounce_test.go	inplace	func newTestAppWithThreadsView			
+internal/ui/app_view.go	decl		func App.appBlocksRenderContext		
+internal/ui/apphome/model.go	hook	func Model.View	View x2		
+internal/ui/apphome/model.go	member	type Model	appName		
+internal/ui/apphome/model.go	member	type Model	box		
+internal/ui/apphome/model.go	member	type Model	cache		
+internal/ui/apphome/model.go	member	type Model	confirm		
+internal/ui/apphome/model.go	member	type Model	focus		
+internal/ui/apphome/model.go	member	type Model	held		
+internal/ui/apphome/model.go	member	type Model	homeOnly		
+internal/ui/apphome/model.go	member	type Model	loading		
+internal/ui/apphome/model.go	member	type Model	selectCursor		
+internal/ui/apphome/model.go	member	type Model	snap		
+internal/ui/apphome/model.go	member	type Model	stops		
+internal/ui/apphome/model.go	member	type Model	top		
+internal/ui/apphome/model.go	member	type Model	version		
+internal/ui/apphome/model.go	member	type Model	view		
+internal/ui/apphome/model.go	member	type Model	wait		
+internal/ui/apphome/model.go	member	type Model	waitID		
+internal/ui/apphome/model.go	inplace				
+internal/ui/apphome/model.go	inplace	func Model.GoToBottom			
+internal/ui/apphome/model.go	inplace	func Model.GoToTop			
+internal/ui/apphome/model.go	inplace	func Model.View			
+internal/ui/apphome/model.go	inplace	type Model			
+internal/ui/apphome/model.go	removed		const headerLines		
+internal/ui/apphome/model.go	removed		func Model.Clear		
+internal/ui/apphome/model.go	removed		func Model.HitAction		
+internal/ui/apphome/model.go	removed		func Model.Home		
+internal/ui/apphome/model.go	removed		func Model.Invalidate		
+internal/ui/apphome/model.go	removed		func Model.ScrollDown		
+internal/ui/apphome/model.go	removed		func Model.ScrollUp		
+internal/ui/apphome/model.go	removed		func Model.SetChannelName		
+internal/ui/apphome/model.go	removed		func Model.SetHome		
+internal/ui/apphome/model.go	removed		func Model.Version		
+internal/ui/apphome/model.go	removed		func Model.contentHeight		
+internal/ui/apphome/model.go	removed		func Model.header		
+internal/ui/apphome/model.go	removed		func Model.maxOffset		
+internal/ui/apphome/model.go	removed		func Model.setOffset		
+internal/ui/apphome/model.go	removed		func New		
+internal/ui/apphome/model.go	removed		func actionIndexMap		
+internal/ui/apphome/model.go	removed		func blankLine		
+internal/ui/apphome/model.go	removed		type actionHit		
+internal/ui/apphome/model.go	removed		type actionKey		
+internal/ui/apphome/model.go	decl		const IntentClick		
+internal/ui/apphome/model.go	decl		const IntentNeedsSlack		
+internal/ui/apphome/model.go	decl		const IntentNone		
+internal/ui/apphome/model.go	decl		const IntentToSidebar		
+internal/ui/apphome/model.go	decl		const OpenHere		
+internal/ui/apphome/model.go	decl		const OpenInTab		
+internal/ui/apphome/model.go	decl		const OpenNone		
+internal/ui/apphome/model.go	decl		const boxConfirm		
+internal/ui/apphome/model.go	decl		const boxNone		
+internal/ui/apphome/model.go	decl		const boxSelect		
+internal/ui/apphome/model.go	decl		func Model.AppName		
+internal/ui/apphome/model.go	decl		func Model.BoxOpen		
+internal/ui/apphome/model.go	decl		func Model.CloseBox		
+internal/ui/apphome/model.go	decl		func Model.EndWait		
+internal/ui/apphome/model.go	decl		func Model.Hint		
+internal/ui/apphome/model.go	decl		func Model.HomeOnly		
+internal/ui/apphome/model.go	decl		func Model.Key		
+internal/ui/apphome/model.go	decl		func Model.Loading		
+internal/ui/apphome/model.go	decl		func Model.Scroll		
+internal/ui/apphome/model.go	decl		func Model.SetHomeOnly		
+internal/ui/apphome/model.go	decl		func Model.SetView		
+internal/ui/apphome/model.go	decl		func Model.Update		
+internal/ui/apphome/model.go	decl		func Model.WaitTimedOut		
+internal/ui/apphome/model.go	decl		func Model.action		
+internal/ui/apphome/model.go	decl		func Model.chosenIndex		
+internal/ui/apphome/model.go	decl		func Model.confirmKey		
+internal/ui/apphome/model.go	decl		func Model.element		
+internal/ui/apphome/model.go	decl		func Model.find		
+internal/ui/apphome/model.go	decl		func Model.focused		
+internal/ui/apphome/model.go	decl		func Model.keyOf		
+internal/ui/apphome/model.go	decl		func Model.move		
+internal/ui/apphome/model.go	decl		func Model.press		
+internal/ui/apphome/model.go	decl		func Model.redraw		
+internal/ui/apphome/model.go	decl		func Model.selectKey		
+internal/ui/apphome/model.go	decl		func Model.send		
+internal/ui/apphome/model.go	decl		func Model.setValue		
+internal/ui/apphome/model.go	decl		func Model.stateJSON		
+internal/ui/apphome/model.go	decl		func Model.stopHint		
+internal/ui/apphome/model.go	decl		func Model.stopOf		
+internal/ui/apphome/model.go	decl		func Open		
+internal/ui/apphome/model.go	decl		func stopsOf		
+internal/ui/apphome/model.go	decl		type Intent		
+internal/ui/apphome/model.go	decl		type IntentKind		
+internal/ui/apphome/model.go	decl		type OpenMode		
+internal/ui/apphome/model.go	decl		type boxKind		
+internal/ui/apphome/model.go	decl		type stop		
+internal/ui/apphome/model.go	decl		type stopKey		
+internal/ui/apphome/model.go	decl		type wait		
+internal/ui/apphome/model_test.go	removed		func TestClear		
+internal/ui/apphome/model_test.go	removed		func TestHitAction		
+internal/ui/apphome/model_test.go	removed		func TestHitActionFollowsScroll		
+internal/ui/apphome/model_test.go	removed		func TestScrollClamps		
+internal/ui/apphome/model_test.go	removed		func TestVersionBumps		
+internal/ui/apphome/model_test.go	removed		func TestViewHintNamesButtonsOnlyWhenThereAreSome		
+internal/ui/apphome/model_test.go	removed		func TestViewShowsTitleTabsAndBlocks		
+internal/ui/apphome/model_test.go	removed		func testHome		
+internal/ui/apphome/model_test.go	decl		func Model.focusedAction		
+internal/ui/apphome/model_test.go	decl		func TestClickAt_LinkOpensElseFocuses		
+internal/ui/apphome/model_test.go	decl		func TestClickAt_RowsUnderTheBodyDoNothing		
+internal/ui/apphome/model_test.go	decl		func TestConfirm_HoldsTheClickUntilConfirmed		
+internal/ui/apphome/model_test.go	decl		func TestConfirm_LinkButtonRedrawsAfterConfirming		
+internal/ui/apphome/model_test.go	decl		func TestEnter_LinkButtonClicksAndOpens		
+internal/ui/apphome/model_test.go	decl		func TestEnter_PlainButtonOnlyClicks		
+internal/ui/apphome/model_test.go	decl		func TestKey_MovesBetweenStops		
+internal/ui/apphome/model_test.go	decl		func TestO_NoAnswerTimesOut		
+internal/ui/apphome/model_test.go	decl		func TestO_NonLinkButtonOpensTheNewLink		
+internal/ui/apphome/model_test.go	decl		func TestO_RedrawWithANewViewIDKeepsTheWait		
+internal/ui/apphome/model_test.go	decl		func TestO_WaitKeepsTheKeys		
+internal/ui/apphome/model_test.go	decl		func TestO_WaitingLabelFollowsARegeneratedBlockID		
+internal/ui/apphome/model_test.go	decl		func TestParseView_Colony		
+internal/ui/apphome/model_test.go	decl		func TestRender_Pane		
+internal/ui/apphome/model_test.go	decl		func TestSelect_ChoosingSendsTheOption		
+internal/ui/apphome/model_test.go	decl		func TestUpdate_KeepsFocus		
+internal/ui/apphome/model_test.go	decl		func TestUpdate_KeepsFocusByActionID		
+internal/ui/apphome/model_test.go	decl		func actionField		
+internal/ui/apphome/model_test.go	decl		func colonyView		
+internal/ui/apphome/model_test.go	decl		func opened		
+internal/ui/apphome/model_test.go	decl		func slackCtx		
+internal/ui/bootstrap.go	hook	func spinnerTickCmd	paintTick		
+internal/ui/bootstrap.go	hook	func workspaceBootstrap.Handle	.clearProvisionalOnFailed		
+internal/ui/bootstrap.go	hook	func workspaceBootstrap.Render	styles.Online		
+internal/ui/bootstrap.go	inplace	func spinnerTickCmd			
+internal/ui/bootstrap.go	inplace	func workspaceBootstrap.Render			
+internal/ui/bot_status_test.go	hook	func TestBotStatus_TwoBotsWorking	usernames.FromMap		
+internal/ui/bot_status_test.go	hook	func botStatusApp	usernames.FromMap		
+internal/ui/bot_status_test.go	inplace	func TestBotStatus_TwoBotsWorking			
+internal/ui/bot_status_test.go	inplace	func botStatusApp			
+internal/ui/boundary_test.go	hook	func checkTUIBoundary	tuiForkExempt		
+internal/ui/boundary_test.go	inplace	func checkTUIBoundary			
+internal/ui/channel_mentions_test.go	inplace	func TestChannelMention_RefreshReachesEveryConsumer			
+internal/ui/channelfinder/model.go	hook	func channelPrefix	styles.Online		
+internal/ui/channelfinder/model.go	inplace	func channelPrefix			
+internal/ui/command.go	hook	var commands	cmdReload		
+internal/ui/compose/draft_view_test.go	removed		func TestDraftViewWrapsALongPlaceholder		
+internal/ui/compose/draft_view_test.go	decl		func TestDraftViewCutsALongPlaceholder		
+internal/ui/compose/model.go	hook	func Model.DraftView	.box		
+internal/ui/compose/model.go	hook	func Model.DraftView	.frame		
+internal/ui/compose/model.go	hook	func Model.DraftView	.wrapWidth		
+internal/ui/compose/model.go	hook	func Model.SetWidth	.wrapWidth		
+internal/ui/compose/model.go	hook	func Model.View	.box		
+internal/ui/compose/model.go	hook	func Model.View	.frame		
+internal/ui/compose/model.go	hook	func setTextareaColors	CursorBlinkSpeed		
+internal/ui/compose/model.go	member	type Model	column		
+internal/ui/compose/model.go	member	type Model	draftColumn		
+internal/ui/compose/model.go	member	type draftViewEntry	column		
+internal/ui/compose/model.go	inplace	func Model.DraftView			
+internal/ui/compose/model.go	inplace	func Model.SetWidth			
+internal/ui/compose/model.go	inplace	func Model.View			
+internal/ui/compose/preview.go	hook	func Model.PreviewBody	blockkit.RichTextToDrawnMrkdwn		
+internal/ui/compose/preview.go	inplace	func Model.PreviewBody			
+internal/ui/conversation_drafts_safety_test.go	inplace	func TestDraftSafety_SendTargetsCaptureChannel			
+internal/ui/conversation_drafts_safety_test.go	inplace	func TestDraftSafety_UploadInFlightRefusesEntryPoints			
+internal/ui/deactivated.go	inplace	func App.refilterDeactivated			
+internal/ui/deactivated_test.go	hook	func TestWorkspaceMessagesCarryDeactivatedUsersIntoTheLists	usernames.FromMap		
+internal/ui/deactivated_test.go	hook	func deactivatedApp	usernames.FromMap		
+internal/ui/deactivated_test.go	inplace	func TestDeactivatedUsersAreHiddenEverywhere			
+internal/ui/deactivated_test.go	inplace	func TestWorkspaceMessagesCarryDeactivatedUsersIntoTheLists			
+internal/ui/deactivated_test.go	inplace	func deactivatedApp			
+internal/ui/download_files_test.go	changed				
+internal/ui/draft_preview_test.go	hook	func TestDraftPreviewMentionsUseNames	usernames.FromMap		
+internal/ui/draft_preview_test.go	hook	func TestDraftPreviewRewrapsWhenAvatarArrives	bodyRows		
+internal/ui/draft_preview_test.go	hook	func TestDraftPreviewRewrapsWhenAvatarArrives	messages.TextWidth		
+internal/ui/draft_preview_test.go	hook	func TestDraftPreviewWrapsLikeASentMessage	bodyRows		
+internal/ui/draft_preview_test.go	hook	func TestDraftPreviewWrapsLikeASentMessage	messages.TextWidth		
+internal/ui/draft_preview_test.go	inplace	func TestDraftPreviewMentionsUseNames			
+internal/ui/draft_preview_test.go	inplace	func TestDraftPreviewRewrapsWhenAvatarArrives			
+internal/ui/draft_preview_test.go	inplace	func TestDraftPreviewWrapsLikeASentMessage			
+internal/ui/drafts_list.go	inplace	func App.openDraftsView			
+internal/ui/drafts_test.go	hook	func TestDraftSync_MentionsTranslatedWithTheirOwnWorkspacesNames	usernames.FromMap x2		
+internal/ui/drafts_test.go	inplace	func TestDraftSync_MentionsTranslatedWithTheirOwnWorkspacesNames			
+internal/ui/drag.go	hook	func dragState.Handle	.openPressedLink		
+internal/ui/drag.go	member	type dragState	link		
+internal/ui/editor.go	hook	func App.openComposeInEditor	messages.StripStyleEdges		
+internal/ui/editor.go	hook	func App.openMessageInEditor	messages.MessageEditorText		
+internal/ui/editor.go	hook	func reduceComposeEditorFinished	messages.RestoreStyleEdges		
+internal/ui/editor.go	inplace	func App.openComposeInEditor			
+internal/ui/editor.go	inplace	func App.openMessageInEditor			
+internal/ui/editor.go	inplace	func reduceComposeEditorFinished			
+internal/ui/editor_test.go	inplace	func TestApp_CtrlEOpensEditorFromInsertMode			
+internal/ui/editor_test.go	inplace	func TestApp_CtrlEWithNoEditorConfiguredShowsToast			
+internal/ui/editor_test.go	inplace	func TestApp_CtrlEWorksWithNumLockModifierBit			
+internal/ui/editor_test.go	inplace	func TestApp_UpdateRoutesCtrlEThroughFullDispatch			
+internal/ui/ephemeral_keys_test.go	inplace	func TestGuardIgnoresHiddenChannelPane			
+internal/ui/fanout_global_test.go	hook	func TestGlobalFanout_UserNamesReachAllWindows	usernames.FromMap		
+internal/ui/fanout_global_test.go	inplace	func TestGlobalFanout_UserNamesReachAllWindows			
+internal/ui/finder_permalink.go	hook	func App.openFinderPermalink	HerdrNone		
+internal/ui/finder_permalink.go	hook	func App.takeFinderPermalink	HerdrNone		
+internal/ui/finder_permalink.go	inplace	func App.openFinderPermalink			
+internal/ui/finder_permalink.go	inplace	func App.takeFinderPermalink			
+internal/ui/forward_navigation.go	hook	func App.openForwardedSelected	HerdrNone		
+internal/ui/forward_navigation.go	inplace	func App.openForwardedSelected			
+internal/ui/golden_test.go	inplace	const goldenBaseH			
+internal/ui/golden_test.go	inplace	const goldenDragPressX			
+internal/ui/golden_test.go	inplace	const goldenDragPressY			
+internal/ui/golden_test.go	inplace	func TestGolden_BaseHasVerticalHeadroom			
+internal/ui/golden_test.go	inplace	func TestGolden_WindowSplitRendersTwoDistinctPanes			
+internal/ui/golden_test.go	inplace	func TestNewGoldenApp_MessagePaneRendersLegacyAttachment			
+internal/ui/hidden_pane_marks_test.go	inplace	func TestArrivalInAHiddenPaneStaysUnread			
+internal/ui/imagepreview.go	changed				
+internal/ui/imgrender/imgrender.go	inplace	func Renderer.renderAt			
+internal/ui/internal_links.go	inplace	func App.internalLinkLabel			
+internal/ui/internal_links_test.go	inplace	func TestInternalLinkLabel			
+internal/ui/jump_mark_test.go	arm	func TestJumpMark_ThreadReplyOpensThreadAndSelectsReply	case ThreadRepliesLoadedMsg:		
+internal/ui/jump_mark_test.go	inplace	func TestJumpMark_ThreadReplyOpensThreadAndSelectsReply			
+internal/ui/keys.go	member	type KeyMap	AgentMark		
+internal/ui/keys.go	member	type KeyMap	AppHomeTab		
+internal/ui/keys.go	member	type KeyMap	Bookmarks		
+internal/ui/keys.go	member	type KeyMap	CopyFromMessage		
+internal/ui/keys.go	member	type KeyMap	MessageActions		
+internal/ui/keys.go	member	type KeyMap	OpenLinkPane		
+internal/ui/keys.go	member	type KeyMap	OpenLinkTab		
+internal/ui/keys.go	member	type KeyMap	Pins		
+internal/ui/keys.go	member	type KeyMap	Reload		
+internal/ui/keys.go	member	type KeyMap	Retitle		
+internal/ui/keys.go	member	type KeyMap	ThreadPage		
+internal/ui/keys.go	member	type KeyMap	ThreadPageInBrowser		
+internal/ui/keys.go	member	type KeyMap	ToggleAttachmentFold		
+internal/ui/keys.go	member	type KeyMap	ZoomThread		
+internal/ui/keys.go	inplace	func DefaultKeyMap			
+internal/ui/keys.go	inplace	type KeyMap			
+internal/ui/messages/blockkit/attachments.go	hook	func RenderLegacy	appendCard		
+internal/ui/messages/blockkit/attachments.go	inplace	func RenderLegacy			
+internal/ui/messages/blockkit/attachments_test.go	hook	func TestRenderLegacyFieldRowsHaveStripe	inCardFrame		
+internal/ui/messages/blockkit/attachments_test.go	hook	func TestRenderLegacyHasColorStripeOnEveryRow	inCardFrame		
+internal/ui/messages/blockkit/attachments_test.go	hook	func TestRenderLegacyRendersNestedBlocks	inCardFrame		
+internal/ui/messages/blockkit/attachments_test.go	inplace	func TestRenderLegacyActionsDrawButtonsInsideStripe			
+internal/ui/messages/blockkit/attachments_test.go	inplace	func TestRenderLegacyFieldRowsHaveStripe			
+internal/ui/messages/blockkit/attachments_test.go	inplace	func TestRenderLegacyHasColorStripeOnEveryRow			
+internal/ui/messages/blockkit/attachments_test.go	inplace	func TestRenderLegacyRendersNestedBlocks			
+internal/ui/messages/blockkit/image.go	inplace	func fetchOrPlaceholder			
+internal/ui/messages/blockkit/image_fallback_width_test.go	hook	const legacyMinWidth	cardFrameCols		
+internal/ui/messages/blockkit/image_fallback_width_test.go	inplace	const legacyMinWidth			
+internal/ui/messages/blockkit/integration_test.go	hook	func TestFixture_PagerDutyAlert	expandedCtx		
+internal/ui/messages/blockkit/integration_test.go	inplace	func TestFixture_PagerDutyAlert			
+internal/ui/messages/blockkit/parse.go	hook	func parseOne	parsePlan		
+internal/ui/messages/blockkit/parse.go	hook	func parseOne	parseTable		
+internal/ui/messages/blockkit/parse.go	hook	func parseOne	parseTaskCard		
+internal/ui/messages/blockkit/parse.go	arm	func parseOne	case*slack.PlanBlock:		
+internal/ui/messages/blockkit/parse.go	arm	func parseOne	case*slack.TableBlock:		
+internal/ui/messages/blockkit/parse.go	arm	func parseOne	case*slack.TaskCardBlock:		
+internal/ui/messages/blockkit/render.go	hook	func appendBlock	appendPlan		
+internal/ui/messages/blockkit/render.go	hook	func appendBlock	appendRichText		
+internal/ui/messages/blockkit/render.go	hook	func appendBlock	appendTable		
+internal/ui/messages/blockkit/render.go	hook	func appendBlock	appendTask		
+internal/ui/messages/blockkit/render.go	hook	func appendContext	.renderMutedText		
+internal/ui/messages/blockkit/render.go	hook	func renderTextLines	.renderText		
+internal/ui/messages/blockkit/render.go	hook	func renderUnsupported	unsupportedStyle		
+internal/ui/messages/blockkit/render.go	arm	func RendersBody	case PlanBlock, TaskCardBlock:		
+internal/ui/messages/blockkit/render.go	arm	func appendBlock	case PlanBlock:		
+internal/ui/messages/blockkit/render.go	arm	func appendBlock	case TableBlock:		
+internal/ui/messages/blockkit/render.go	arm	func appendBlock	case TaskCardBlock:		
+internal/ui/messages/blockkit/render.go	inplace	func RendersBody			
+internal/ui/messages/blockkit/render.go	inplace	func appendBlock			
+internal/ui/messages/blockkit/render.go	inplace	func appendContext			
+internal/ui/messages/blockkit/render.go	inplace	func renderTextLines			
+internal/ui/messages/blockkit/render.go	inplace	func renderUnsupported			
+internal/ui/messages/blockkit/render_test.go	hook	func TestRenderRichTextProducesNoOutput	RenderMessageBlocks		
+internal/ui/messages/blockkit/render_test.go	inplace	func TestRenderRichTextProducesNoOutput			
+internal/ui/messages/blockkit/types.go	member	type Context	Card		
+internal/ui/messages/blockkit/types.go	member	type Context	RenderMutedText		
+internal/ui/messages/blockkit/types.go	member	type Context	RenderTextForWidth		
+internal/ui/messages/blockkit/types.go	member	type RenderResult	FoldRows		
+internal/ui/messages/blockkit/types.go	member	type RenderResult	SpinRows		
+internal/ui/messages/blockkit_integration_test.go	inplace	func TestRenderMessagePlainEmitsLegacyAttachment			
+internal/ui/messages/cache_drop_test.go	hook	func TestExpireStatuses_StalesHuddleStarter	usernames.FromMap		
+internal/ui/messages/cache_drop_test.go	hook	func TestPatchUserStatus_SkipsHuddleNotice	usernames.FromMap		
+internal/ui/messages/cache_drop_test.go	hook	func TestPatchUserStatus_StalesHuddleStarter	usernames.FromMap		
+internal/ui/messages/cache_drop_test.go	hook	func TestSetUserNames_SameMapKeepsCache	usernames.FromMap x3		
+internal/ui/messages/cache_drop_test.go	inplace	func TestExpireStatuses_StalesHuddleStarter			
+internal/ui/messages/cache_drop_test.go	inplace	func TestHandleEmojiImageReady_EmptyURLDrops			
+internal/ui/messages/cache_drop_test.go	inplace	func TestPatchUserStatus_SkipsHuddleNotice			
+internal/ui/messages/cache_drop_test.go	inplace	func TestPatchUserStatus_StalesHuddleStarter			
+internal/ui/messages/cache_drop_test.go	inplace	func TestSetLastReadTS_SameGapKeepsCache			
+internal/ui/messages/cache_drop_test.go	inplace	func TestSetUserNames_SameMapKeepsCache			
+internal/ui/messages/codeblock_wrap_test.go	inplace	func TestCodeBlock_EveryLineFillsTheFullWidth			
+internal/ui/messages/datetoken.go	hook	func formatSlackDateTokenIn	hasUnknownSlackDateToken		
+internal/ui/messages/datetoken.go	hook	func slackDateFormat	slackDateAgo		
+internal/ui/messages/datetoken.go	arm	func slackDateFormat	case "{ago}":		
+internal/ui/messages/datetoken.go	inplace	func formatSlackDateTokenIn			
+internal/ui/messages/datetoken.go	inplace	var slackDateFormatRe			
+internal/ui/messages/highlight.go	hook	func HighlightSearchTerms	foldRune		
+internal/ui/messages/highlight.go	arm	func HighlightSearchTerms	case remaining> 0:		
+internal/ui/messages/highlight.go	arm	func HighlightSearchTerms	case sg.opaque:		
+internal/ui/messages/highlight.go	arm	func HighlightSearchTerms	case sg.text== "\x1b[0m"|| sg.text== "\x1b[m":		
+internal/ui/messages/highlight.go	arm	func HighlightSearchTerms	default:		
+internal/ui/messages/highlight.go	inplace	func HighlightSearchTerms			
+internal/ui/messages/highlight.go	inplace	func SearchHighlightSGR			
+internal/ui/messages/highlight.go	decl		func foldRune		
+internal/ui/messages/highlight_test.go	removed		func TestSearchHighlightSGR_EndRestoresThemeColors		
+internal/ui/messages/huddle_render_test.go	hook	func TestChannelHuddleFlipsAndRefreshes	usernames.FromMap		
+internal/ui/messages/huddle_render_test.go	hook	func TestChannelHuddleSelectedMessageFormKeepsStoredAuthor	usernames.FromMap		
+internal/ui/messages/huddle_render_test.go	hook	func TestHuddleWithRepliesIsNormalMessageByStarter	GutterCols x2		
+internal/ui/messages/huddle_render_test.go	inplace	func TestChannelHuddleFlipsAndRefreshes			
+internal/ui/messages/huddle_render_test.go	inplace	func TestChannelHuddleSelectedMessageFormKeepsStoredAuthor			
+internal/ui/messages/huddle_render_test.go	inplace	func TestHuddleWithRepliesIsNormalMessageByStarter			
+internal/ui/messages/image_gallery_test.go	hook	func TestGallery_NarrowPanePacksWithinTheContentWidth	GutterCols		
+internal/ui/messages/image_gallery_test.go	inplace	func TestGallery_NarrowPanePacksWithinTheContentWidth			
+internal/ui/messages/inline_sixel_test.go	hook	func TestRenderMessage_InlineEmojiBesideAvatar	TextCol x2		
+internal/ui/messages/inline_sixel_test.go	hook	func TestRenderMessage_InlineEmojiPlacement	TextCol x2		
+internal/ui/messages/inline_sixel_test.go	inplace	func TestRenderMessage_InlineEmojiBesideAvatar			
+internal/ui/messages/inline_sixel_test.go	inplace	func TestRenderMessage_InlineEmojiPlacement			
+internal/ui/messages/links.go	hook	func MessageLinks	textAndBlockLinks		
+internal/ui/messages/links.go	member	type Link	Context		
+internal/ui/messages/links.go	inplace	func MessageLinks			
+internal/ui/messages/links_test.go	inplace	func TestMessageLinks			
+internal/ui/messages/model.go	hook	func BlocksCarryBody	blockkit.RichTextToDrawnMrkdwn		
+internal/ui/messages/model.go	hook	func MessageTextSource	blockkit.RichTextToDrawnMrkdwn		
+internal/ui/messages/model.go	hook	func Model.AppendMessage	.markRelayout		
+internal/ui/messages/model.go	hook	func Model.ClampReactionNav	.markNavStale		
+internal/ui/messages/model.go	hook	func Model.EnterReactionNav	.markNavStale		
+internal/ui/messages/model.go	hook	func Model.ExitReactionNav	.markNavStale		
+internal/ui/messages/model.go	hook	func Model.HandleEmojiImageReady	.markColdEmojiStale		
+internal/ui/messages/model.go	hook	func Model.OldestTS	oldestNonEphemeralTS		
+internal/ui/messages/model.go	hook	func Model.PatchUserName	.seeName		
+internal/ui/messages/model.go	hook	func Model.PatchUserName	ShowsUser		
+internal/ui/messages/model.go	hook	func Model.PatchUserName	usernames.NewStore		
+internal/ui/messages/model.go	hook	func Model.PrependMessages	.markRelayout		
+internal/ui/messages/model.go	hook	func Model.PrependMessages	.prependOlder		
+internal/ui/messages/model.go	hook	func Model.PrependMessages	oldestNonEphemeralTS		
+internal/ui/messages/model.go	hook	func Model.ReactionNavLeft	.markNavStale		
+internal/ui/messages/model.go	hook	func Model.ReactionNavRight	.markNavStale		
+internal/ui/messages/model.go	hook	func Model.RemoveLocalSent	.markRelayout		
+internal/ui/messages/model.go	hook	func Model.RemoveMessageByTS	.markRelayout		
+internal/ui/messages/model.go	hook	func Model.SetLastReadTS	.markRelayout		
+internal/ui/messages/model.go	hook	func Model.SetMessages	.markChangedStale		
+internal/ui/messages/model.go	hook	func Model.SetUserNames	ShowsUser		
+internal/ui/messages/model.go	hook	func Model.SetUserNames	usernames.Store		
+internal/ui/messages/model.go	hook	func Model.SwapLocalSent	.markRelayout		
+internal/ui/messages/model.go	hook	func Model.UpsertSelfSent	.markRelayout x2		
+internal/ui/messages/model.go	hook	func Model.buildCache	.reusedEntry		
+internal/ui/messages/model.go	hook	func Model.buildCache	.swapWidth		
+internal/ui/messages/model.go	hook	func Model.buildCache	ColumnMargin		
+internal/ui/messages/model.go	hook	func Model.buildCache	DayDivider		
+internal/ui/messages/model.go	hook	func Model.buildCache	NewMessagesDivider		
+internal/ui/messages/model.go	hook	func Model.buildCache	separatorPlain		
+internal/ui/messages/model.go	hook	func Model.buildCacheStyles	onTextColumn		
+internal/ui/messages/model.go	hook	func Model.partialRebuild	.note		
+internal/ui/messages/model.go	hook	func Model.renderLoadingOlderHint	onTextColumn		
+internal/ui/messages/model.go	hook	func Model.renderMessageEntry	.appendTrail		
+internal/ui/messages/model.go	hook	func Model.renderMessageEntry	.continues		
+internal/ui/messages/model.go	hook	func Model.renderMessageEntry	.noteNavDrawn		
+internal/ui/messages/model.go	hook	func Model.renderMessageEntry	ColumnMargin		
+internal/ui/messages/model.go	hook	func Model.renderMessageEntry	coldEmojiProbe x2		
+internal/ui/messages/model.go	hook	func Model.viewInternal	.BeginDraw		
+internal/ui/messages/model.go	hook	func Model.viewInternal	.headerRowLine		
+internal/ui/messages/model.go	hook	func Model.viewInternal	.turnPlanMarks		
+internal/ui/messages/model.go	hook	func Model.viewInternal	TextInset		
+internal/ui/messages/model.go	hook	func legacyAttachmentText	blockkit.RichTextToDrawnMrkdwn		
+internal/ui/messages/model.go	member	type EntryPayload	AttachmentFoldRows		
+internal/ui/messages/model.go	member	type EntryPayload	CodeBlockCopyLabels		
+internal/ui/messages/model.go	member	type EntryPayload	Continuation		
+internal/ui/messages/model.go	member	type EntryPayload	PlanSpinRows		
+internal/ui/messages/model.go	member	type EntryPayload	coldEmoji		
+internal/ui/messages/model.go	member	type Model	alt		
+internal/ui/messages/model.go	member	type Model	content		
+internal/ui/messages/model.go	member	type Model	expandedAttachments		
+internal/ui/messages/model.go	member	type Model	headerRows		
+internal/ui/messages/model.go	member	type Model	namesSeen		
+internal/ui/messages/model.go	member	type Model	navDrawn		
+internal/ui/messages/model.go	member	type Model	planSpin		
+internal/ui/messages/model.go	member	type Model	relayout		
+internal/ui/messages/model.go	member	type Model	userNames		
+internal/ui/messages/model.go	member	type Model	workspaceDomain		
+internal/ui/messages/model.go	arm	func ChannelGlyph	case "app":		
+internal/ui/messages/model.go	arm	func Model.viewInternal	case m.cache== nil|| m.cacheWidth!= width|| m.cacheMsgLen!= len(m.messages)|| m.relayout:		
+internal/ui/messages/model.go	arm	func Model.viewInternal	case m.relayout:		
+internal/ui/messages/model.go	inplace	func BlocksCarryBody			
+internal/ui/messages/model.go	inplace	func ChannelGlyph			
+internal/ui/messages/model.go	inplace	func MessageTextSource			
+internal/ui/messages/model.go	inplace	func Model.AppendMessage			
+internal/ui/messages/model.go	inplace	func Model.ClampReactionNav			
+internal/ui/messages/model.go	inplace	func Model.EnterReactionNav			
+internal/ui/messages/model.go	inplace	func Model.ExitReactionNav			
+internal/ui/messages/model.go	inplace	func Model.HandleEmojiImageReady			
+internal/ui/messages/model.go	inplace	func Model.IncrementReplyCount			
+internal/ui/messages/model.go	inplace	func Model.OldestTS			
+internal/ui/messages/model.go	inplace	func Model.PatchUserName			
+internal/ui/messages/model.go	inplace	func Model.PrependMessages			
+internal/ui/messages/model.go	inplace	func Model.ReactionNavLeft			
+internal/ui/messages/model.go	inplace	func Model.ReactionNavRight			
+internal/ui/messages/model.go	inplace	func Model.RemoveLocalSent			
+internal/ui/messages/model.go	inplace	func Model.RemoveMessageByTS			
+internal/ui/messages/model.go	inplace	func Model.ResolveUserName			
+internal/ui/messages/model.go	inplace	func Model.SetLastReadTS			
+internal/ui/messages/model.go	inplace	func Model.SetMessages			
+internal/ui/messages/model.go	inplace	func Model.SetUserNames			
+internal/ui/messages/model.go	inplace	func Model.SwapLocalSent			
+internal/ui/messages/model.go	inplace	func Model.UpdateMessageInPlace			
+internal/ui/messages/model.go	inplace	func Model.UpdateReaction			
+internal/ui/messages/model.go	inplace	func Model.UpsertSelfSent			
+internal/ui/messages/model.go	inplace	func Model.buildCache			
+internal/ui/messages/model.go	inplace	func Model.buildCacheStyles			
+internal/ui/messages/model.go	inplace	func Model.dropCache			
+internal/ui/messages/model.go	inplace	func Model.hasAuthor			
+internal/ui/messages/model.go	inplace	func Model.markStale			
+internal/ui/messages/model.go	inplace	func Model.renderContext			
+internal/ui/messages/model.go	inplace	func Model.renderLoadingOlderHint			
+internal/ui/messages/model.go	inplace	func Model.renderMessageEntry			
+internal/ui/messages/model.go	inplace	func Model.viewInternal			
+internal/ui/messages/model.go	inplace	func legacyAttachmentText			
+internal/ui/messages/model.go	inplace	type Model			
+internal/ui/messages/model.go	decl		func Model.markRelayout		
+internal/ui/messages/model_test.go	hook	func TestChannelJoinNoticeStaysMutedThroughMention	usernames.FromMap		
+internal/ui/messages/model_test.go	hook	func TestChannelJoinRendersAsSystemNotice	usernames.FromMap		
+internal/ui/messages/model_test.go	hook	func TestPatchUserName_AppliesWhenSharedMapAlreadyHasName	usernames.NewStore		
+internal/ui/messages/model_test.go	hook	func TestView_SixelPlacementColumnMatchesContentColBase	TextCol x2		
+internal/ui/messages/model_test.go	hook	func TestView_SixelPlacementColumnWithAvatar	TextCol x2		
+internal/ui/messages/model_test.go	inplace	func TestChannelJoinNoticeStaysMutedThroughMention			
+internal/ui/messages/model_test.go	inplace	func TestChannelJoinRendersAsSystemNotice			
+internal/ui/messages/model_test.go	inplace	func TestCursorFollowsScrollDown			
+internal/ui/messages/model_test.go	inplace	func TestCursorFollowsScrollUp			
+internal/ui/messages/model_test.go	inplace	func TestCursorUnchangedWhenScrollKeepsSelectionVisible			
+internal/ui/messages/model_test.go	inplace	func TestPatchUserName_AppliesWhenSharedMapAlreadyHasName			
+internal/ui/messages/model_test.go	inplace	func TestPatchUserName_InvalidatesCacheEvenWithNoMatchingMessages			
+internal/ui/messages/model_test.go	inplace	func TestView_SixelPlacementColumnMatchesContentColBase			
+internal/ui/messages/model_test.go	inplace	func TestView_SixelPlacementColumnWithAvatar			
+internal/ui/messages/phase3_char_test.go	hook	func TestChar_MessagesSelectionSurvivesResize	TextCol		
+internal/ui/messages/phase3_char_test.go	inplace	func TestChar_MessagesSelectionSurvivesResize			
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	.hold		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	.restore		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	.textFgANSI		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	.tighten		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	heldCodeBlocks		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	newSearchHighlighter		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	renderCodeBlock		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	renderInlineLine		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	renderListItem		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	renderQuoteLine		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	stripQuotePrefixes		
+internal/ui/messages/render.go	hook	func RenderSlackMarkdownWith	wrapProse		
+internal/ui/messages/render.go	hook	func SlackMrkdwnToCommonMarkWithUserGroups	commonMarkCodeFence		
+internal/ui/messages/render.go	hook	func SlackMrkdwnToCommonMarkWithUserGroups	stripQuotePrefix		
+internal/ui/messages/render.go	hook	func WordWrap	wrapStyledLine		
+internal/ui/messages/render.go	hook	func boldStyle	styles.TextBody		
+internal/ui/messages/render.go	hook	func codeBlockStyle	styles.CodeBackground		
+internal/ui/messages/render.go	hook	func codeBlockStyle	styles.CodeText		
+internal/ui/messages/render.go	hook	func codeStyle	styles.CodeBackground		
+internal/ui/messages/render.go	hook	func codeStyle	styles.CodeText		
+internal/ui/messages/render.go	hook	func italicStyle	styles.TextBody		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	.hold		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	.restore		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	DropZeroWidthSpaces		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	drawSpans		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	heldInlineCode		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	markBold		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	markStrike		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	profileLink		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	replaceBolds		
+internal/ui/messages/render.go	hook	func renderInlineFormattingWith	replaceStrikethroughs		
+internal/ui/messages/render.go	hook	func renderItalics	isGuardedMarker		
+internal/ui/messages/render.go	hook	func renderItalics	markSpan		
+internal/ui/messages/render.go	hook	func renderItalics	runHugsText		
+internal/ui/messages/render.go	hook	func renderItalics	spanItalic		
+internal/ui/messages/render.go	hook	func slackMrkdwnToCommonMarkInline	replaceBolds		
+internal/ui/messages/render.go	hook	func slackMrkdwnToCommonMarkInline	replaceStrikethroughs		
+internal/ui/messages/render.go	hook	func strikethroughStyle	styles.TextBody		
+internal/ui/messages/render.go	hook	func substituteBgSGR	writeSubstitutedSGRParams		
+internal/ui/messages/render.go	hook	func wrapLine	writeIfFits		
+internal/ui/messages/render.go	member	type RenderSlackMarkdownOpts	CodeBlockCopyLabels		
+internal/ui/messages/render.go	member	type RenderSlackMarkdownOpts	CodeWidth		
+internal/ui/messages/render.go	member	type RenderSlackMarkdownOpts	PermalinkChips		
+internal/ui/messages/render.go	member	type RenderSlackMarkdownOpts	Preview		
+internal/ui/messages/render.go	member	type RenderSlackMarkdownOpts	SearchTerms		
+internal/ui/messages/render.go	member	type RenderSlackMarkdownOpts	TextColor		
+internal/ui/messages/render.go	member	type RenderSlackMarkdownOpts	Width		
+internal/ui/messages/render.go	member	type RenderSlackMarkdownOpts	WorkspaceDomain		
+internal/ui/messages/render.go	inplace	func RenderSlackMarkdownWith			
+internal/ui/messages/render.go	inplace	func SlackMrkdwnToCommonMarkWithUserGroups			
+internal/ui/messages/render.go	inplace	func WordWrap			
+internal/ui/messages/render.go	inplace	func boldStyle			
+internal/ui/messages/render.go	inplace	func codeBlockStyle			
+internal/ui/messages/render.go	inplace	func codeStyle			
+internal/ui/messages/render.go	inplace	func italicStyle			
+internal/ui/messages/render.go	inplace	func renderInlineFormattingWith			
+internal/ui/messages/render.go	inplace	func renderItalics			
+internal/ui/messages/render.go	inplace	func slackMrkdwnToCommonMarkInline			
+internal/ui/messages/render.go	inplace	func strikethroughStyle			
+internal/ui/messages/render.go	inplace	func substituteBgSGR			
+internal/ui/messages/render.go	inplace	func wrapLine			
+internal/ui/messages/render.go	inplace	type RenderSlackMarkdownOpts			
+internal/ui/messages/render.go	removed		func splitSGRParams		
+internal/ui/messages/render.go	removed		type sgrParam		
+internal/ui/messages/render.go	removed		var boldRe		
+internal/ui/messages/render.go	removed		var strikethroughRe		
+internal/ui/messages/render_body_only_test.go	hook	func TestDraftRenderContextHasNoImages	usernames.FromMap		
+internal/ui/messages/render_body_only_test.go	hook	func TestRenderMessageBodyOnly	GutterCols		
+internal/ui/messages/render_body_only_test.go	inplace	func TestDraftRenderContextHasNoImages			
+internal/ui/messages/render_body_only_test.go	inplace	func TestRenderMessageBodyOnly			
+internal/ui/messages/render_message.go	hook	func RenderMessage	BlockkitContextFork		
+internal/ui/messages/render_message.go	hook	func RenderMessage	CodeWidth x2		
+internal/ui/messages/render_message.go	hook	func RenderMessage	ColumnMargin x4		
+internal/ui/messages/render_message.go	hook	func RenderMessage	InteractHint		
+internal/ui/messages/render_message.go	hook	func RenderMessage	OffsetBlockRows x3		
+internal/ui/messages/render_message.go	hook	func RenderMessage	OffsetCodeBlockCopyLabels		
+internal/ui/messages/render_message.go	hook	func RenderMessage	PermalinkChips		
+internal/ui/messages/render_message.go	hook	func RenderMessage	PermalinkChipsOf		
+internal/ui/messages/render_message.go	hook	func RenderMessage	TextCol		
+internal/ui/messages/render_message.go	hook	func RenderMessage	TextWidth		
+internal/ui/messages/render_message.go	hook	func RenderMessage	blockkit.RenderMessageBlocks		
+internal/ui/messages/render_message.go	hook	func RenderMessage	bodyRows		
+internal/ui/messages/render_message.go	hook	func RenderMessage	bodyText		
+internal/ui/messages/render_message.go	hook	func RenderMessage	groupHeader		
+internal/ui/messages/render_message.go	hook	func RenderMessage	headerRows x2		
+internal/ui/messages/render_message.go	hook	func RenderMessage	joinHeader		
+internal/ui/messages/render_message.go	hook	func RenderMessage	marginHeader		
+internal/ui/messages/render_message.go	hook	func RenderMessage	noticeInColumn		
+internal/ui/messages/render_message.go	hook	func RenderMessage	noticeWrapWidth		
+internal/ui/messages/render_message.go	hook	func RenderMessage	placeBlockRows		
+internal/ui/messages/render_message.go	hook	func RenderMessage	placeGutter		
+internal/ui/messages/render_message.go	hook	func RenderMessage	renderAuthor		
+internal/ui/messages/render_message.go	hook	func RenderMessage	trackSelfMentions		
+internal/ui/messages/render_message.go	member	type RenderContext	ExpandedAttachments		
+internal/ui/messages/render_message.go	member	type RenderContext	WorkspaceDomain		
+internal/ui/messages/render_message.go	member	type RenderOptions	Continuation		
+internal/ui/messages/render_message.go	member	type RenderOptions	HeaderDate		
+internal/ui/messages/render_message.go	member	type RenderOptions	TimeMargin		
+internal/ui/messages/render_message.go	member	type RenderedMessage	AttachmentFoldRows		
+internal/ui/messages/render_message.go	member	type RenderedMessage	CodeBlockCopyLabels		
+internal/ui/messages/render_message.go	member	type RenderedMessage	HeaderSelected		
+internal/ui/messages/render_message.go	member	type RenderedMessage	PlanSpinRows		
+internal/ui/messages/render_message.go	member	type RenderedMessage	firstRowWidth		
+internal/ui/messages/render_message.go	inplace	func RenderMessage			
+internal/ui/messages/render_test.go	hook	func TestCompactMessageBlockQuoteHasBars	GutterCols		
+internal/ui/messages/render_test.go	hook	func TestCompactMessageBlockQuoteHasBars	headerRows		
+internal/ui/messages/render_test.go	hook	func TestCompactMessageHeaderWrapsCorrectly	GutterCols		
+internal/ui/messages/render_test.go	inplace	func TestCompactMessageBlockQuoteHasBars			
+internal/ui/messages/render_test.go	inplace	func TestCompactMessageHeaderWrapsCorrectly			
+internal/ui/messages/reply_row_test.go	hook	func TestRenderMessage_ReplyRowFitsANarrowPane	GutterCols		
+internal/ui/messages/reply_row_test.go	inplace	func TestRenderMessage_ReplyRowFitsANarrowPane			
+internal/ui/messages/selected_timestamp_test.go	hook	func TestSelectedTimestamp_AvatarNarrowFallsBack	entrySelectedRows		
+internal/ui/messages/selected_timestamp_test.go	hook	func TestSelectedTimestamp_NarrowFallsBackToShort	GutterCols		
+internal/ui/messages/selected_timestamp_test.go	inplace	func TestSelectedTimestamp_AvatarNarrowFallsBack			
+internal/ui/messages/selected_timestamp_test.go	inplace	func TestSelectedTimestamp_NarrowFallsBackToShort			
+internal/ui/messages/selection_test.go	inplace	func TestSelection_MutationsDoNotBumpVersion			
+internal/ui/messages/sixel_block_integration_test.go	hook	func TestRenderMessage_WithoutSixelRows_LegacyImageGraftsOverStripe	GutterCols x2		
+internal/ui/messages/sixel_block_integration_test.go	inplace	func TestRenderMessage_WithoutSixelRows_LegacyImageGraftsOverStripe			
+internal/ui/messages/stale.go	hook	func walkBlocks	walkForkBlock		
+internal/ui/messages/stale.go	arm	func walkBlocks	default:		
+internal/ui/messages/stale.go	inplace	func Model.markAuthors			
+internal/ui/messages/status_emoji_test.go	hook	func TestAuthorStatus_GlyphWrapsWithTheName	GutterCols		
+internal/ui/messages/status_emoji_test.go	inplace	func TestAuthorStatus_GlyphWrapsWithTheName			
+internal/ui/messages/system_notice_centre_test.go	hook	func TestOrdinaryMessageNotCentred	GutterCols		
+internal/ui/messages/system_notice_centre_test.go	inplace	func TestOrdinaryMessageNotCentred			
+internal/ui/messages/system_notice_spacing_test.go	inplace	func TestNoticeFirstInPaneWithReplies			
+internal/ui/messages/system_notice_spacing_test.go	inplace	func TestNoticeSpacingElsewhereUnchanged			
+internal/ui/messages/unread_landmark_test.go	inplace	func TestUnreadLandmark_RendersBetweenReadAndUnread			
+internal/ui/messages/wrap_fast_test.go	inplace	func legacyPaint			
+internal/ui/messages/wrap_rows.go	hook	func WrapRows	.inColumn		
+internal/ui/messages/wrap_rows.go	hook	func WrapRows	ColumnMargin x2		
+internal/ui/messages/wrap_rows.go	hook	func WrapRows	SelectedContent		
+internal/ui/messages/wrap_rows.go	hook	func WrapRows	ShiftToColumn		
+internal/ui/messages/wrap_rows.go	hook	func WrapRows	columnPlain		
+internal/ui/messages/wrap_rows.go	hook	func WrapStyles.SelectedVariant	.inColumn		
+internal/ui/messages/wrap_rows.go	hook	func WrapStyles.SelectedVariant	ColumnMargin		
+internal/ui/messages/wrap_rows.go	hook	func fillLines	lipglossFill		
+internal/ui/messages/wrap_rows.go	inplace	func WrapRows			
+internal/ui/messages/wrap_rows.go	inplace	func WrapStyles.SelectedVariant			
+internal/ui/mode.go	hook	func Mode.IsModalOverlay	ModePinsBookmarks		
+internal/ui/mode.go	hook	func Mode.IsModalOverlay	ModeProfileCard		
+internal/ui/mode.go	arm	func Mode.String	case ModeAppShortcuts:		
+internal/ui/mode.go	arm	func Mode.String	case ModePinsBookmarks:		
+internal/ui/mode.go	arm	func Mode.String	case ModeProfileCard, ModeUserProfile:		
+internal/ui/mode.go	inplace	func Mode.String			
+internal/ui/mode.go	decl		const ModeAppShortcuts		
+internal/ui/mode.go	decl		const ModePinsBookmarks		
+internal/ui/mode.go	decl		const ModeProfileCard		
+internal/ui/mode_confirm.go	hook	func App.afterConfirmPrompt	.modeAfterConfirm		
+internal/ui/mode_confirm.go	inplace	func App.afterConfirmPrompt			
+internal/ui/mode_handlers.go	hook	var modeHandlers	ModeAppShortcuts		
+internal/ui/mode_handlers.go	hook	var modeHandlers	ModePinsBookmarks		
+internal/ui/mode_handlers.go	hook	var modeHandlers	ModeProfileCard		
+internal/ui/mode_handlers.go	hook	var modeHandlers	handleAppShortcutsMode		
+internal/ui/mode_handlers.go	hook	var modeHandlers	handlePinsBookmarksMode		
+internal/ui/mode_handlers.go	hook	var modeHandlers	handleProfileCardMode		
+internal/ui/mode_insert.go	hook	func handleInsertMode	.handlePasteThumbKey		
+internal/ui/mode_insert.go	hook	func handleInsertMode	.pasteAsync		
+internal/ui/mode_insert.go	inplace	func handleInsertMode			
+internal/ui/mode_insert_keys_test.go	inplace	func TestInsertModeKeys			
+internal/ui/mode_linkpicker.go	hook	func handleLinkPickerMode	.copyPickedCopyable		
+internal/ui/mode_linkpicker.go	hook	func handleLinkPickerMode	.handleLinkPickerMarkKeys		
+internal/ui/mode_linkpicker.go	hook	func handleLinkPickerMode	.linkPreviewsInView		
+internal/ui/mode_linkpicker.go	inplace	func handleLinkPickerMode			
+internal/ui/mode_normal.go	hook	func handleNormalMode	.ToggleThreadFullscreen		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.appHomeKey		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.copyFromSelectedMessage		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.halfPageKeyStep x2		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.openAppShortcuts		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.openLinksOfSelectedIn x3		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.openThreadPage		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.openThreadPageInBrowser		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.pinsBookmarksKey		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.reloadConnections		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.toggleAttachmentFoldOfSelected		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.viewSwallows		
+internal/ui/mode_normal.go	hook	func handleNormalMode	HerdrNone		
+internal/ui/mode_normal.go	hook	func handleNormalMode	HerdrPane		
+internal/ui/mode_normal.go	hook	func handleNormalMode	HerdrTab		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.CopyFromMessage):		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.MessageActions):		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.OpenLinkPane):		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.OpenLinkTab):		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.Pins, a.keys.Bookmarks):		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.Reload):		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.ThreadPage):		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.ThreadPageInBrowser):		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.ToggleAttachmentFold):		
+internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.keys.ZoomThread):		
+internal/ui/mode_normal.go	inplace	func handleNormalMode			
+internal/ui/mode_normal_keys_test.go	inplace	func TestNormalModeKeys			
+internal/ui/mode_normal_keys_test.go	decl		func TestJumpToMentionNext		
+internal/ui/msgs.go	member	type ConnectionStateMsg	Attempt		
+internal/ui/msgs.go	member	type ConnectionStateMsg	RetryAt		
+internal/ui/msgs.go	member	type ConnectionStateMsg	State		
+internal/ui/msgs.go	member	type ConnectionStateMsg	TeamID		
+internal/ui/msgs.go	member	type MessagesLoadedMsg	KeepLastRead		
+internal/ui/msgs.go	member	type NewMessageMsg	TeamID		
+internal/ui/msgs.go	member	type OpenLinkMsg	InHerdr		
+internal/ui/msgs.go	member	type ReactionAddedMsg	TeamID		
+internal/ui/msgs.go	member	type ReactionRemovedMsg	TeamID		
+internal/ui/msgs.go	member	type ThreadMarkedRemoteMsg	Read		
+internal/ui/msgs.go	member	type ThreadMarkedRemoteMsg	TeamID		
+internal/ui/msgs.go	member	type ThreadRepliesLoadedMsg	Gone		
+internal/ui/msgs.go	member	type ThreadsListLoadedMsg	Cursor		
+internal/ui/msgs.go	member	type ThreadsListLoadedMsg	Err		
+internal/ui/msgs.go	member	type ThreadsListLoadedMsg	NextCursor		
+internal/ui/msgs.go	member	type WSMessageDeletedMsg	TeamID		
+internal/ui/msgs.go	member	type WorkspaceReadyMsg	UserNames		
+internal/ui/msgs.go	member	type WorkspaceSwitchedMsg	UserNames		
+internal/ui/msgs.go	inplace	type ConnectionStateMsg			
+internal/ui/msgs.go	inplace	type ThreadsListLoadedMsg			
+internal/ui/msgs.go	inplace	type WorkspaceReadyMsg			
+internal/ui/msgs.go	inplace	type WorkspaceSwitchedMsg			
+internal/ui/msgs.go	decl		type ThreadsBadgeUpdatedMsg		
+internal/ui/navhistory_test.go	arm	func walkAndUpdate	case ThreadRepliesLoadedMsg:		
+internal/ui/navhistory_test.go	inplace	func walkAndUpdate			
+internal/ui/notice_thread_gate_test.go	inplace	func TestLoadedRepliesOfReplylessNoticeCloseThePanel			
+internal/ui/notice_thread_gate_test.go	inplace	func TestPendingNavRetriesAfterRefusedCachePass			
+internal/ui/notice_thread_gate_test.go	inplace	func TestPermalinkToReplyOfStaleHuddleOpensThread			
+internal/ui/notice_thread_gate_test.go	inplace	func TestPermalinkToReplylessNoticeOpensNoThread			
+internal/ui/panelcache.go	member	type panelRenderCache	msgBottom		
+internal/ui/panelcache.go	member	type panelRenderCache	sidebarView		
+internal/ui/panelcache.go	member	type panelRenderCache	threadBottom		
+internal/ui/panelcache.go	inplace	type panelRenderCache			
+internal/ui/panelcache.go	decl		func composeRegionCache.hit		
+internal/ui/panelcache.go	decl		func composeRegionCache.store		
+internal/ui/panelcache.go	decl		type composeRegionCache		
+internal/ui/panellayout.go	member	type panelLayout	composeBoxes		
+internal/ui/panellayout.go	arm	func panelLayout.Compute	case!threadFullscreen&&msgAreaWidth- 2*paneBorder>= minMsgWidth+ minThreadW:		
+internal/ui/panellayout.go	inplace	func panelLayout.Compute			
+internal/ui/panellayout_test.go	inplace	func TestPanelLayoutCompute			
+internal/ui/panellayout_test.go	inplace	func TestPanelLayoutCompute_Sweep			
+internal/ui/presence.go	member	type presenceController	nowFn		
+internal/ui/presence.go	inplace	func presenceController.Apply			
+internal/ui/presence.go	inplace	func presenceController.Handle			
+internal/ui/presencemenu/model.go	hook	func Model.OpenWith	.now		
+internal/ui/presencemenu/model.go	hook	func Model.SetRecent	.now		
+internal/ui/presencemenu/model.go	member	type Model	nowFn		
+internal/ui/presencemenu/model.go	inplace	func Model.OpenWith			
+internal/ui/presencemenu/model.go	inplace	func Model.SetRecent			
+internal/ui/presencemenu/model.go	inplace	func Model.renderBox			
+internal/ui/presencemenu/model.go	inplace	func buildItems			
+internal/ui/preview_thumbless_test.go	inplace	func TestOKey_ImageWithoutThumbnailDownloadsAndOpens			
+internal/ui/preview_thumbless_test.go	inplace	func TestOKey_PreviewableImageWinsOverThumbless			
+internal/ui/preview_thumbless_test.go	inplace	func TestOKey_ThumblessImageWithoutURLNoop			
+internal/ui/quit_prompt_modals_test.go	hook	func TestQuitPromptClosesEveryModal	ModePinsBookmarks		
+internal/ui/quit_prompt_modals_test.go	hook	func TestQuitPromptClosesEveryModal	ModeProfileCard		
+internal/ui/quit_prompt_modals_test.go	hook	func TestQuitPromptClosesEveryModal	pinsbookmarks.Pins		
+internal/ui/reactionpicker/model.go	hook	func New	.useBuiltinEmoji		
+internal/ui/reactionpicker/model.go	inplace	func New			
+internal/ui/reducer_activity.go	inplace	var reduceActivity			
+internal/ui/reducer_app_home.go	deleted			upstream's App Home; the fork's is internal/ui/apphome, and both define apphome.Model (docs/fork.md, App Home: the fork's)	
+internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.applyCachedLastRead		
+internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.entryMark		
+internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.inChannel		
+internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.reportPaneState		
+internal/ui/reducer_channels.go	hook	var reduceChannels	.Batch x3		
+internal/ui/reducer_channels.go	hook	var reduceChannels	.appHomeChannelSelected		
+internal/ui/reducer_channels.go	hook	var reduceChannels	.inChannel x2		
+internal/ui/reducer_channels.go	hook	var reduceChannels	.noteEntry		
+internal/ui/reducer_channels.go	hook	var reduceChannels	.pinsBookmarksChannelSelected		
+internal/ui/reducer_channels.go	hook	var reduceChannels	loadedLastRead		
+internal/ui/reducer_channels.go	hook	var reduceChannels	paintTick x2		
+internal/ui/reducer_channels.go	arm	func reduceChannelSelected	case syncedAt> 0&&age< cacheFreshThreshold&&a.syncedAfterWatermark(syncedAt):		
+internal/ui/reducer_channels.go	inplace	func reduceChannelSelected			
+internal/ui/reducer_channels.go	inplace	var reduceChannels			
+internal/ui/reducer_focus_test.go	inplace	func threadsDirtyCapture			
+internal/ui/reducer_focus_test.go	removed		func TestThreadReplyArrival_ArmsFlushAndThreadsDirty		
+internal/ui/reducer_focus_test.go	decl		func TestThreadReplyArrival_ArmsFlushAndUpdatesTheRow		
+internal/ui/reducer_focus_test.go	decl		func TestThreadsDirty_ClosedViewDoesNotFetch		
+internal/ui/reducer_io.go	hook	func reducePaste	.pasteAsync		
+internal/ui/reducer_io.go	hook	var reduceIO	.Batch		
+internal/ui/reducer_io.go	hook	var reduceIO	.ConnectionState		
+internal/ui/reducer_io.go	hook	var reduceIO	.TickReconnect		
+internal/ui/reducer_io.go	hook	var reduceIO	.applyConnState		
+internal/ui/reducer_io.go	hook	var reduceIO	.clearReconnectTicker		
+internal/ui/reducer_io.go	hook	var reduceIO	.closeThreadAfterUpload x2		
+internal/ui/reducer_io.go	hook	var reduceIO	.dropAgentThreadTurnState		
+internal/ui/reducer_io.go	hook	var reduceIO	.storeConnState		
+internal/ui/reducer_io.go	hook	var reduceIO	.threadRefetchOnReconnect		
+internal/ui/reducer_io.go	hook	var reduceIO	connectionState		
+internal/ui/reducer_io.go	hook	var reduceIO	reconnectTick		
+internal/ui/reducer_io.go	arm	var reduceIO	case statusbar.ReconnectTickMsg:		
+internal/ui/reducer_io.go	inplace	var reduceIO			
+internal/ui/reducer_links.go	hook	func App.applyLocation	.applyLinkNav		
+internal/ui/reducer_links.go	hook	func App.completePendingLinkNav	.deliverPendingLinkNav		
+internal/ui/reducer_links.go	hook	func App.completePendingLinkNav	.landPendingLinkNav		
+internal/ui/reducer_links.go	hook	func App.openThreadForPermalink	.SetPendingSelectTS		
+internal/ui/reducer_links.go	hook	func App.routeLink	.applyLinkNav		
+internal/ui/reducer_links.go	hook	func App.routeLink	.openInHerdr		
+internal/ui/reducer_links.go	hook	func App.routeLink	.routeChannelLink		
+internal/ui/reducer_links.go	hook	func App.routeLink	.routeProfileLink		
+internal/ui/reducer_links.go	hook	func App.routeLink	HerdrNone		
+internal/ui/reducer_links.go	hook	func App.routeLink	HerdrTarget		
+internal/ui/reducer_links.go	hook	var reduceLinks	.applyLinkPreview		
+internal/ui/reducer_links.go	hook	var reduceLinks	LinkPreviewMsg		
+internal/ui/reducer_links.go	member	type pendingLinkNav	delivered		
+internal/ui/reducer_links.go	member	type pendingLinkNav	openEmptyThread		
+internal/ui/reducer_links.go	member	type pendingLinkNav	openParentThread		
+internal/ui/reducer_links.go	inplace	func App.applyLocation			
+internal/ui/reducer_links.go	inplace	func App.completePendingLinkNav			
+internal/ui/reducer_links.go	inplace	func App.openThreadForPermalink			
+internal/ui/reducer_links.go	inplace	func App.routeLink			
+internal/ui/reducer_links.go	inplace	type pendingLinkNav			
+internal/ui/reducer_links.go	inplace	var reduceLinks			
+internal/ui/reducer_links.go	removed		func pendingLinkNav.wrapThreadLoad		
+internal/ui/reducer_links.go	removed		type permalinkThreadResultMsg		
+internal/ui/reducer_links.go	decl		func App.applyLinkNav		
+internal/ui/reducer_links_test.go	inplace	func TestCompletePendingNav_OffBufferTriggersFetchAround			
+internal/ui/reducer_links_test.go	inplace	func TestOpenLink_ActiveChannel_TSNotLoaded_FetchesAround			
+internal/ui/reducer_links_test.go	inplace	func TestOpenLink_OtherChannel_FreshCacheMissingTS_FetchesAround			
+internal/ui/reducer_links_test.go	removed		func TestOpenLink_ThreadPermalink_DoesNotTargetOrdinaryLoads		
+internal/ui/reducer_links_test.go	removed		func TestOpenLink_ThreadPermalink_LoadOrderingAndCompletion		
+internal/ui/reducer_links_test.go	removed		func TestOpenLink_ThreadPermalink_RejectsStaleLoads		
+internal/ui/reducer_links_test.go	removed		func TestOpenLink_ThreadPermalink_SelectsExactTarget		
+internal/ui/reducer_modal_click.go	hook	func App.activeModalClickTarget	.closePinsBookmarks		
+internal/ui/reducer_modal_click.go	hook	func reduceModalClick	.dismissOr		
+internal/ui/reducer_modal_click.go	member	type modalClickTarget	dismiss		
+internal/ui/reducer_modal_click.go	arm	func App.activeModalClickTarget	case ModePinsBookmarks:		
+internal/ui/reducer_modal_click.go	arm	func App.activeModalClickTarget	case ModeProfileCard:		
+internal/ui/reducer_modal_click.go	inplace	func App.activeModalClickTarget			
+internal/ui/reducer_modal_click.go	inplace	func reduceModalClick			
+internal/ui/reducer_mouse.go	hook	func App.composerPopupRow	.boxOf		
+internal/ui/reducer_mouse.go	hook	func App.composerPopupRow	.holds		
+internal/ui/reducer_mouse.go	hook	func reduceMiddleClick	.boxOf		
+internal/ui/reducer_mouse.go	hook	func reduceMiddleClick	.holds		
+internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.CodeBlockAt x2		
+internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.LinkURLAt x2		
+internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.ToggleAttachmentFoldAt x2		
+internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.appHomeClick		
+internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.copyCode x2		
+internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.holds x2		
+internal/ui/reducer_mouse.go	hook	func reduceMouseWheel	.appHomeWheel		
+internal/ui/reducer_mouse.go	hook	func reduceMouseWheel	.loadMoreThreadsCmd		
+internal/ui/reducer_mouse.go	inplace	func App.composerPopupRow			
+internal/ui/reducer_mouse.go	inplace	func reduceMiddleClick			
+internal/ui/reducer_mouse.go	inplace	func reduceMouseClick			
+internal/ui/reducer_mouse.go	inplace	func reduceMouseWheel			
+internal/ui/reducer_new_message.go	inplace	func App.deriveConversationName			
+internal/ui/reducer_new_message_test.go	hook	func newApp_WithOpenConvCapture	usernames.FromMap		
+internal/ui/reducer_new_message_test.go	inplace	func newApp_WithOpenConvCapture			
+internal/ui/reducer_reactions.go	hook	var reduceReactions	.noteAgentThreadReaction x2		
+internal/ui/reducer_reactions.go	inplace	var reduceReactions			
+internal/ui/reducer_send.go	hook	func reduceNewMessage	.AddIncomingReply		
+internal/ui/reducer_send.go	hook	func reduceNewMessage	.applyThreadsReply		
+internal/ui/reducer_send.go	hook	func reduceSendMessage	convertForPlaceholder		
+internal/ui/reducer_send.go	hook	var reduceSend	.dropAgentThreadReply		
+internal/ui/reducer_send.go	hook	var reduceSend	.forget		
+internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadActivity		
+internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadDeleted		
+internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadReply		
+internal/ui/reducer_send.go	hook	var reduceSend	reduceEphemeral		
+internal/ui/reducer_send.go	arm	func reduceNewMessage	case a.terminalFocused|| a.pageSees(m.ChannelID, ""):		
+internal/ui/reducer_send.go	inplace	func reduceNewMessage			
+internal/ui/reducer_send.go	inplace	func reduceSendMessage			
+internal/ui/reducer_send.go	inplace	var reduceSend			
+internal/ui/reducer_threads.go	hook	func App.markOpenThreadRead	.adjustThreadsBadge		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.AppendPage		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.Batch		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.PageFailed		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.SetFirstPage		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.applyThreadsReply		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.closeGoneThread		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.loadMoreThreadsCmd		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.markAgentThreadRead		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.markFetchedThreadRead x2		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.setThreadPanel		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.threadMarkedRemoteFork		
+internal/ui/reducer_threads.go	hook	var reduceThreads	convertForPlaceholder		
+internal/ui/reducer_threads.go	arm	var reduceThreads	case ThreadsBadgeUpdatedMsg:		
+internal/ui/reducer_threads.go	inplace	func App.markOpenThreadRead			
+internal/ui/reducer_threads.go	inplace	var reduceThreads			
+internal/ui/reducer_threads.go	decl		func App.loadMoreThreadsCmd		
+internal/ui/reducer_threads_test.go	inplace	func TestThreadMarkedLocalMsg_FailureLeavesFlagAlone			
+internal/ui/reducer_threads_test.go	inplace	func TestThreadMarkedLocalMsg_SuccessAppliesCursor			
+internal/ui/reducer_threads_test.go	inplace	func TestThreadRepliesLoaded_BackfillsParentTimestampFromCache			
+internal/ui/reducer_threads_test.go	removed		func TestApp_WorkspaceReadyAndActivationBothEnsureSubscriptions		
+internal/ui/reducer_threads_test.go	decl		func TestApp_ThreadsBadgeFollowsSlack		
+internal/ui/reducer_threads_test.go	decl		func TestApp_ThreadsViewLoadsTheNextPageNearTheEnd		
+internal/ui/reducer_threads_test.go	decl		func TestApp_ThreadsViewOpenFetchesFirstPage		
+internal/ui/reducer_threads_test.go	decl		func TestThreadRepliesLoaded_AppliesBoundaryRecordedByTheFetch		
+internal/ui/reducer_threads_test.go	decl		func TestThreadsPageLoad_OpensNoThread		
+internal/ui/reducer_threads_test.go	decl		func TestThreadsRefresh_ReadThreadLeavingFirstPageOpensNothing		
+internal/ui/reducer_threads_test.go	decl		func threadOpenRecorder		
+internal/ui/reducer_threads_test.go	decl		func threadsFetchRecorder		
+internal/ui/reducer_threads_test.go	decl		func threadsPage		
+internal/ui/reducer_threads_unread_refresh_test.go	removed		func TestThreadReadState_RefreshesRail		
+internal/ui/reducer_threads_unread_refresh_test.go	removed		func TestThreadReply_OnScreenAndFocused_DoesNotRefreshRail		
+internal/ui/reducer_threads_unread_refresh_test.go	removed		func TestThreadsListDirty_InactiveWorkspace_RefreshesRail		
+internal/ui/reducer_threads_unread_refresh_test.go	removed		func TestThreadsListLoaded_InactiveWorkspace_RefreshesRail		
+internal/ui/reducer_threads_unread_refresh_test.go	decl		func TestThreadsBadgeUpdated_RefreshesRail		
+internal/ui/reducer_workspace.go	hook	func reduceWorkspaceReady	.applyActiveConnState		
+internal/ui/reducer_workspace.go	hook	func reduceWorkspaceReady	.promoteStartupLinkNav		
+internal/ui/reducer_workspace.go	hook	func reduceWorkspaceReady	.reconcileProvisionalSelection		
+internal/ui/reducer_workspace.go	hook	func reduceWorkspaceReady	.setWorkspaceDomain		
+internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.applyActiveConnState		
+internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.closeAppHome		
+internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.dismissAppShortcuts		
+internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.setWorkspaceDomain		
+internal/ui/reducer_workspace.go	hook	var reduceWorkspace	.noteAgentThreadUserResolved		
+internal/ui/reducer_workspace.go	hook	var reduceWorkspace	usernames.NewStore		
+internal/ui/reducer_workspace.go	inplace	func reduceWorkspaceReady			
+internal/ui/reducer_workspace.go	inplace	func reduceWorkspaceSwitched			
+internal/ui/reducer_workspace.go	inplace	var reduceWorkspace			
+internal/ui/reducer_workspace_external_test.go	hook	func TestExternalUserNotificationsAreWorkspaceScoped	usernames.FromMap		
+internal/ui/reducer_workspace_external_test.go	inplace	func TestExternalUserNotificationsAreWorkspaceScoped			
+internal/ui/reducer_workspace_peerdnd_test.go	hook	func TestWorkspaceSwitched_RunsAfterSwitchOnceActive	usernames.NewStore		
+internal/ui/reducer_workspace_peerdnd_test.go	inplace	func TestWorkspaceSwitched_RunsAfterSwitchOnceActive			
+internal/ui/seams_test.go	hook	func TestSaveThread_CmdDoesNotShareNameMaps	usernames.FromMap		
+internal/ui/seams_test.go	hook	func TestSeam_SaveThreadWritesMarkdown	usernames.FromMap		
+internal/ui/seams_test.go	inplace	func TestSaveThread_CmdDoesNotShareNameMaps			
+internal/ui/seams_test.go	inplace	func TestSeam_SaveThreadWritesMarkdown			
+internal/ui/seams_test.go	inplace	func editDraft			
+internal/ui/service_defaults.go	inplace	var noopAppHomeService			
+internal/ui/sidebar/model.go	inplace	func Model.pageBy			
+internal/ui/sidebar/scroll_follow_test.go	inplace	func TestPageUpAtTopJumpsToFirstRow			
+internal/ui/sixelpaint_thread_test.go	hook	func TestSetAvatarService_SixelAvatarsReachEveryPane	inThread x2		
+internal/ui/sixelpaint_thread_test.go	inplace	func TestSetAvatarService_SixelAvatarsReachEveryPane			
+internal/ui/statusbar/model.go	hook	func Model.View	.syncPill		
+internal/ui/statusbar/model.go	hook	func Model.View	.toastColor		
+internal/ui/statusbar/model.go	hook	func Model.View	formatReconnect		
+internal/ui/statusbar/model.go	hook	func Model.View	styles.Online x2		
+internal/ui/statusbar/model.go	member	type Model	attempt		
+internal/ui/statusbar/model.go	member	type Model	bootSyncing		
+internal/ui/statusbar/model.go	member	type Model	retryAt		
+internal/ui/statusbar/model.go	member	type Model	warnToast		
+internal/ui/statusbar/model.go	arm	func Model.View	case StateReconnecting:		
+internal/ui/statusbar/model.go	arm	func Model.channelGlyph	case "app":		
+internal/ui/statusbar/model.go	inplace	func Model.View			
+internal/ui/statusbar/model.go	inplace	func Model.channelGlyph			
+internal/ui/statusbar/model.go	decl		const StateReconnecting		
+internal/ui/styles/styles.go	hook	func Apply	applyRoles		
+internal/ui/styles/styles.go	hook	func Username	NameColor		
+internal/ui/styles/styles.go	hook	func buildStyles	FocusBorderColor		
+internal/ui/styles/styles.go	hook	func buildStyles	Online		
+internal/ui/styles/styles.go	hook	func buildStyles	TextBody		
+internal/ui/styles/styles.go	hook	func buildStyles	textOn x4		
+internal/ui/styles/styles.go	hook	var FocusedBorder	FocusBorderColor		
+internal/ui/styles/styles.go	hook	var MessageText	TextBody		
+internal/ui/styles/styles.go	hook	var PresenceOnline	Online		
+internal/ui/styles/styles.go	inplace	func Username			
+internal/ui/styles/styles.go	inplace	func buildStyles			
+internal/ui/styles/styles.go	inplace	var FocusedBorder			
+internal/ui/styles/styles.go	inplace	var MessageText			
+internal/ui/styles/styles.go	inplace	var PresenceOnline			
+internal/ui/styles/themes.go	member	type ThemeColors	ThemeRoles		
+internal/ui/styles/themes_test.go	inplace	func TestBuiltinThemeCount			
+internal/ui/testapp_test.go	member	type testAppCfg	threadSums		
+internal/ui/testapp_test.go	inplace	func TestNewTestApp_WithThreadsView			
+internal/ui/testapp_test.go	inplace	func withThreadsView			
+internal/ui/testapp_test.go	inplace	type testAppCfg			
+internal/ui/testdata/golden/base.ansi	changed				
+internal/ui/testdata/golden/dialog_app_view.ansi	changed				
+internal/ui/testdata/golden/dialog_channel_finder_no_match.ansi	changed				
+internal/ui/testdata/golden/dialog_channel_finder_scroll.ansi	changed				
+internal/ui/testdata/golden/dialog_confirm.ansi	changed				
+internal/ui/testdata/golden/dialog_drafts.ansi	changed				
+internal/ui/testdata/golden/dialog_help.ansi	changed				
+internal/ui/testdata/golden/dialog_help_narrow.ansi	changed				
+internal/ui/testdata/golden/dialog_help_search_no_match.ansi	changed				
+internal/ui/testdata/golden/dialog_link_picker.ansi	changed				
+internal/ui/testdata/golden/dialog_link_picker_narrow.ansi	changed				
+internal/ui/testdata/golden/dialog_marks_empty.ansi	changed				
+internal/ui/testdata/golden/dialog_marks_scroll.ansi	changed				
+internal/ui/testdata/golden/dialog_marks_short.ansi	changed				
+internal/ui/testdata/golden/dialog_new_message.ansi	changed				
+internal/ui/testdata/golden/dialog_new_message_no_match.ansi	changed				
+internal/ui/testdata/golden/dialog_open_slack_link.ansi	changed				
+internal/ui/testdata/golden/dialog_presence_menu.ansi	changed				
+internal/ui/testdata/golden/dialog_presence_menu_no_match.ansi	changed				
+internal/ui/testdata/golden/dialog_presence_menu_recent.ansi	changed				
+internal/ui/testdata/golden/dialog_presence_snooze.ansi	changed				
+internal/ui/testdata/golden/dialog_reaction_picker.ansi	changed				
+internal/ui/testdata/golden/dialog_reaction_picker_no_match.ansi	changed				
+internal/ui/testdata/golden/dialog_reactions_view.ansi	changed				
+internal/ui/testdata/golden/dialog_search_loading.ansi	changed				
+internal/ui/testdata/golden/dialog_search_no_results.ansi	changed				
+internal/ui/testdata/golden/dialog_search_results.ansi	changed				
+internal/ui/testdata/golden/dialog_status.ansi	changed				
+internal/ui/testdata/golden/dialog_status_empty.ansi	changed				
+internal/ui/testdata/golden/dialog_suppressed.ansi	changed				
+internal/ui/testdata/golden/dialog_suppressed_empty.ansi	changed				
+internal/ui/testdata/golden/dialog_theme_switcher.ansi	changed				
+internal/ui/testdata/golden/dialog_theme_switcher_no_match.ansi	changed				
+internal/ui/testdata/golden/dialog_workspace_finder.ansi	changed				
+internal/ui/testdata/golden/dialog_workspace_finder_no_match.ansi	changed				
+internal/ui/testdata/golden/draft_preview.ansi	changed				
+internal/ui/testdata/golden/draft_preview_thread.ansi	changed				
+internal/ui/testdata/golden/drag_selection.ansi	changed				
+internal/ui/testdata/golden/narrow.ansi	changed				
+internal/ui/testdata/golden/no_sidebar.ansi	changed				
+internal/ui/testdata/golden/overlay_finder.ansi	changed				
+internal/ui/testdata/golden/popup_channel.ansi	changed				
+internal/ui/testdata/golden/popup_emoji.ansi	changed				
+internal/ui/testdata/golden/popup_mention.ansi	changed				
+internal/ui/testdata/golden/popup_slash_command.ansi	changed				
+internal/ui/testdata/golden/thread_fullscreen.ansi	changed				
+internal/ui/testdata/golden/thread_open.ansi	changed				
+internal/ui/testdata/golden/thread_parent_selected.ansi	changed				
+internal/ui/testdata/golden/transparent_base.ansi	changed				
+internal/ui/testdata/golden/transparent_dialog_channel_finder_scroll.ansi	changed				
+internal/ui/testdata/golden/transparent_dialog_confirm.ansi	changed				
+internal/ui/testdata/golden/transparent_dialog_new_message.ansi	changed				
+internal/ui/testdata/golden/transparent_dialog_reactions_view.ansi	changed				
+internal/ui/testdata/golden/transparent_dialog_search_results.ansi	changed				
+internal/ui/testdata/golden/transparent_draft_preview.ansi	changed				
+internal/ui/testdata/golden/transparent_drag_selection.ansi	changed				
+internal/ui/testdata/golden/transparent_overlay_finder.ansi	changed				
+internal/ui/testdata/golden/transparent_popup_channel.ansi	changed				
+internal/ui/testdata/golden/transparent_popup_emoji.ansi	changed				
+internal/ui/testdata/golden/transparent_popup_mention.ansi	changed				
+internal/ui/testdata/golden/transparent_popup_slash_command.ansi	changed				
+internal/ui/testdata/golden/transparent_thread_open.ansi	changed				
+internal/ui/testdata/golden/transparent_thread_parent_selected.ansi	changed				
+internal/ui/testdata/golden/user_profile.ansi	changed				
+internal/ui/testdata/golden/wide.ansi	changed				
+internal/ui/testdata/golden/window_split.ansi	changed				
+internal/ui/testdata/golden/window_split_draft.ansi	changed				
+internal/ui/thread/breadcrumb_test.go	hook	func TestView_BreadcrumbAuthorFallsBackToUserNames	usernames.FromMap		
+internal/ui/thread/breadcrumb_test.go	inplace	func TestView_BreadcrumbAuthorFallsBackToUserNames			
+internal/ui/thread/breadcrumb_test.go	inplace	func TestView_BreadcrumbIgnoresEphemeralReplies			
+internal/ui/thread/breadcrumb_test.go	inplace	func TestView_HeaderIsTheBreadcrumb			
+internal/ui/thread/content_pane_api_test.go	inplace	func TestClickAt_ReportsFalseOffSelectableRows			
+internal/ui/thread/draft_context_test.go	hook	func TestDraftRenderContextHasNoImages	usernames.FromMap		
+internal/ui/thread/draft_context_test.go	inplace	func TestDraftRenderContextHasNoImages			
+internal/ui/thread/draft_context_test.go	inplace	func TestDraftRenderOptionsWrapLikeAReply			
+internal/ui/thread/huddle_render_test.go	hook	func TestThreadParentHuddleNoRepliesIsNotice	usernames.FromMap		
+internal/ui/thread/huddle_render_test.go	hook	func TestThreadParentHuddleShowsStarter	usernames.FromMap		
+internal/ui/thread/huddle_render_test.go	inplace	func TestThreadParentHuddleNoRepliesIsNotice			
+internal/ui/thread/huddle_render_test.go	inplace	func TestThreadParentHuddleShowsStarter			
+internal/ui/thread/model.go	hook	func Model.AddReply	.relayoutReplies		
+internal/ui/thread/model.go	hook	func Model.ClampReactionNav	.invalidateNav		
+internal/ui/thread/model.go	hook	func Model.EnterReactionNav	.invalidateNav		
+internal/ui/thread/model.go	hook	func Model.ExitReactionNav	.invalidateNav		
+internal/ui/thread/model.go	hook	func Model.PatchUserName	.markUserStale		
+internal/ui/thread/model.go	hook	func Model.PatchUserName	usernames.NewStore		
+internal/ui/thread/model.go	hook	func Model.PatchUserStatus	.invalidateAuthorsOf		
+internal/ui/thread/model.go	hook	func Model.ReactionNavLeft	.invalidateNav		
+internal/ui/thread/model.go	hook	func Model.ReactionNavRight	.invalidateNav		
+internal/ui/thread/model.go	hook	func Model.RemoveLocalSentReply	.relayoutReplies		
+internal/ui/thread/model.go	hook	func Model.RemoveMessageByTS	.relayoutReplies		
+internal/ui/thread/model.go	hook	func Model.SetThread	.invalidateLayout		
+internal/ui/thread/model.go	hook	func Model.SetThread	.reconcileReplies		
+internal/ui/thread/model.go	hook	func Model.SetThread	.restoreSelection		
+internal/ui/thread/model.go	hook	func Model.SetThread	.snapshotSelection		
+internal/ui/thread/model.go	hook	func Model.SetUserNames	usernames.Store		
+internal/ui/thread/model.go	hook	func Model.SwapLocalSentReply	.relayoutReplies		
+internal/ui/thread/model.go	hook	func Model.UpdateMessageInPlace	.invalidateReplies		
+internal/ui/thread/model.go	hook	func Model.UpdateParentInPlace	.invalidateReplies		
+internal/ui/thread/model.go	hook	func Model.UpdateReaction	.invalidateReplies		
+internal/ui/thread/model.go	hook	func Model.UpsertSelfSentReply	.invalidateReplies		
+internal/ui/thread/model.go	hook	func Model.UpsertSelfSentReply	.relayoutReplies		
+internal/ui/thread/model.go	hook	func Model.dropCache	viewMemo		
+internal/ui/thread/model.go	hook	func Model.hasAuthor	.parentDrawnBy		
+internal/ui/thread/model.go	hook	func Model.renderMessage	threadOptions		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.BeginDraw		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.begin		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.entryMargin		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.entrySixel		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.flushVisible x2		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.parentRow		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.refreshStaleReplies		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.renderReplyEntry		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.setReplyList		
+internal/ui/thread/model.go	hook	func Model.viewInternal	.turnPlanMarks x2		
+internal/ui/thread/model.go	hook	func Model.viewInternal	messages.TextInset		
+internal/ui/thread/model.go	hook	func Model.viewInternal	renderThreadHeader		
+internal/ui/thread/model.go	member	type Model	chromeUserNamesV		
+internal/ui/thread/model.go	member	type Model	expandedAttachments		
+internal/ui/thread/model.go	member	type Model	marks		
+internal/ui/thread/model.go	member	type Model	memo		
+internal/ui/thread/model.go	member	type Model	parentEntry		
+internal/ui/thread/model.go	member	type Model	pendingSelectTS		
+internal/ui/thread/model.go	member	type Model	planSpin		
+internal/ui/thread/model.go	member	type Model	userNames		
+internal/ui/thread/model.go	member	type Model	workspaceDomain		
+internal/ui/thread/model.go	inplace	func Model.AddReply			
+internal/ui/thread/model.go	inplace	func Model.ClampReactionNav			
+internal/ui/thread/model.go	inplace	func Model.Clear			
+internal/ui/thread/model.go	inplace	func Model.DraftRenderOptions			
+internal/ui/thread/model.go	inplace	func Model.EnterReactionNav			
+internal/ui/thread/model.go	inplace	func Model.ExitReactionNav			
+internal/ui/thread/model.go	inplace	func Model.GoToTop			
+internal/ui/thread/model.go	inplace	func Model.PatchUserName			
+internal/ui/thread/model.go	inplace	func Model.PatchUserStatus			
+internal/ui/thread/model.go	inplace	func Model.ReactionNavLeft			
+internal/ui/thread/model.go	inplace	func Model.ReactionNavRight			
+internal/ui/thread/model.go	inplace	func Model.RemoveLocalSentReply			
+internal/ui/thread/model.go	inplace	func Model.RemoveMessageByTS			
+internal/ui/thread/model.go	inplace	func Model.SetThread			
+internal/ui/thread/model.go	inplace	func Model.SetUserNames			
+internal/ui/thread/model.go	inplace	func Model.SwapLocalSentReply			
+internal/ui/thread/model.go	inplace	func Model.UpdateMessageInPlace			
+internal/ui/thread/model.go	inplace	func Model.UpdateParentInPlace			
+internal/ui/thread/model.go	inplace	func Model.UpdateReaction			
+internal/ui/thread/model.go	inplace	func Model.UpsertSelfSentReply			
+internal/ui/thread/model.go	inplace	func Model.UserNames			
+internal/ui/thread/model.go	inplace	func Model.breadcrumbAuthor			
+internal/ui/thread/model.go	inplace	func Model.dropCache			
+internal/ui/thread/model.go	inplace	func Model.hasAuthor			
+internal/ui/thread/model.go	inplace	func Model.huddleView			
+internal/ui/thread/model.go	inplace	func Model.renderContext			
+internal/ui/thread/model.go	inplace	func Model.renderMessage			
+internal/ui/thread/model.go	inplace	func Model.viewInternal			
+internal/ui/thread/model.go	inplace	type Model			
+internal/ui/thread/model_test.go	hook	func TestThreadChannelJoinRendersAsSystemNotice	usernames.FromMap		
+internal/ui/thread/model_test.go	hook	func TestThreadPatchUserName_AppliesWhenSharedMapAlreadyHasName	usernames.NewStore		
+internal/ui/thread/model_test.go	inplace	func TestNavigation			
+internal/ui/thread/model_test.go	inplace	func TestSetThread_SameRepliesKeepRenderCache			
+internal/ui/thread/model_test.go	inplace	func TestThreadAvatars_OptIn			
+internal/ui/thread/model_test.go	inplace	func TestThreadChannelJoinRendersAsSystemNotice			
+internal/ui/thread/model_test.go	inplace	func TestThreadPatchUserName_AppliesWhenSharedMapAlreadyHasName			
+internal/ui/thread/model_test.go	inplace	func TestThreadPatchUserName_InvalidatesCacheEvenWithNoMatchingRows			
+internal/ui/thread/model_test.go	inplace	func TestThreadPatchUserName_UpdatesMatchingRowsAndUserNamesMap			
+internal/ui/thread/parent_selection_test.go	hook	func TestSelectionTextIncludesParent	messages.TextCol x2		
+internal/ui/thread/parent_selection_test.go	inplace	func TestMoveUpFromFirstReplySelectsParent			
+internal/ui/thread/parent_selection_test.go	inplace	func TestSelectionTextIncludesParent			
+internal/ui/thread/phase3_char_test.go	hook	func TestChar_ThreadCopyExcludesSeparators	messages.TextCol		
+internal/ui/thread/phase3_char_test.go	hook	func TestChar_ThreadSelectionSurvivesResize	messages.TextCol		
+internal/ui/thread/phase3_char_test.go	hook	func TestChar_ThreadZeroRepliesParentSelectable	messages.TextCol x2		
+internal/ui/thread/phase3_char_test.go	inplace	func TestChar_ThreadCopyExcludesSeparators			
+internal/ui/thread/phase3_char_test.go	inplace	func TestChar_ThreadSelectionSkipsSeparators			
+internal/ui/thread/phase3_char_test.go	inplace	func TestChar_ThreadSelectionSurvivesResize			
+internal/ui/thread/phase3_char_test.go	inplace	func TestChar_ThreadZeroRepliesParentSelectable			
+internal/ui/thread/selected_timestamp_test.go	hook	func TestThreadSelectedTimestamp_TinyWidthFallsBack	replySelectedRows		
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadParentDate_CopyAndDragMatchDisplay			
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadSelectedTimestamp_CopyUsesShortForm			
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadSelectedTimestamp_DragOverParentHeaderKeepsTextIntact			
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadSelectedTimestamp_DragOverReplyHeaderKeepsTextIntact			
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadSelectedTimestamp_MovesWithSelection			
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadSelectedTimestamp_ParentSelectedShowsLong			
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadSelectedTimestamp_SelectedReplyShowsLong			
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadSelectedTimestamp_ShortVariantBuiltLazily			
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadSelectedTimestamp_TinyWidthFallsBack			
+internal/ui/thread/selected_timestamp_test.go	inplace	func TestThreadSelectedTimestamp_UnselectedParentShort			
+internal/ui/thread/selected_timestamp_test.go	removed		func TestThreadParentDate_NarrowFallsBackToTime		
+internal/ui/thread/selected_timestamp_test.go	decl		func TestThreadParentDate_NarrowDropsTheDate		
+internal/ui/thread/unread_landmark_test.go	inplace	func TestUnreadLandmark_RendersBetweenReadAndUnreadReply			
+internal/ui/thread_breadcrumb_test.go	hook	func TestThreadBreadcrumb_EnterNamesTheSidebarChannel	screen x2		
+internal/ui/thread_breadcrumb_test.go	inplace	func TestThreadBreadcrumb_EnterNamesTheSidebarChannel			
+internal/ui/thread_breadcrumb_test.go	inplace	func TestThreadBreadcrumb_ThreadsViewUsesSummaryChannelType			
+internal/ui/thread_mark_once_test.go	inplace	func markOnceApp			
+internal/ui/thread_parent_jump_test.go	inplace	func TestThreadParentJump_BackJumpFromTheChannelPane			
+internal/ui/thread_parent_jump_test.go	inplace	func TestThreadParentJump_BackJumpReturnsToThread			
+internal/ui/thread_parent_jump_test.go	inplace	func TestThreadParentJump_NoThreadIsNoop			
+internal/ui/thread_parent_jump_test.go	inplace	func TestThreadParentJump_OtherChannelOpensIt			
+internal/ui/thread_parent_jump_test.go	inplace	func TestThreadParentJump_SameChannelSelectsParent			
+internal/ui/thread_stacked_test.go	inplace	func TestStacked_ThreadsViewKeepsTheListInFront			
+internal/ui/threadsview/bench_test.go	hook	func BenchmarkViewFocusFlip1000	usernames.FromMap		
+internal/ui/threadsview/bench_test.go	hook	func BenchmarkViewScroll	usernames.FromMap		
+internal/ui/threadsview/bench_test.go	inplace	func BenchmarkViewFocusFlip1000			
+internal/ui/threadsview/bench_test.go	inplace	func BenchmarkViewScroll			
+internal/ui/threadsview/model.go	hook	func Model.PatchUserName	usernames.NewStore		
+internal/ui/threadsview/model.go	hook	func Model.SetSummaries	.replace		
+internal/ui/threadsview/model.go	hook	func Model.SetUserNames	usernames.Store		
+internal/ui/threadsview/model.go	hook	func New	usernames.Store		
+internal/ui/threadsview/model.go	member	type Model	bodyHeight		
+internal/ui/threadsview/model.go	member	type Model	loading		
+internal/ui/threadsview/model.go	member	type Model	nextCursor		
+internal/ui/threadsview/model.go	member	type Model	requested		
+internal/ui/threadsview/model.go	member	type Model	userNames		
+internal/ui/threadsview/model.go	member	type Model	userNamesV		
+internal/ui/threadsview/model.go	inplace	func Model.PatchUserName			
+internal/ui/threadsview/model.go	inplace	func Model.SetSummaries			
+internal/ui/threadsview/model.go	inplace	func Model.SetUserNames			
+internal/ui/threadsview/model.go	inplace	func Model.View			
+internal/ui/threadsview/model.go	inplace	func Model.renderCard			
+internal/ui/threadsview/model.go	inplace	func Model.resolveUser			
+internal/ui/threadsview/model.go	inplace	func New			
+internal/ui/threadsview/model.go	inplace	type Model			
+internal/ui/threadsview/model.go	decl		const loadAheadRows		
+internal/ui/threadsview/model.go	decl		func Model.AppendPage		
+internal/ui/threadsview/model.go	decl		func Model.ApplyReply		
+internal/ui/threadsview/model.go	decl		func Model.NextPage		
+internal/ui/threadsview/model.go	decl		func Model.PageFailed		
+internal/ui/threadsview/model.go	decl		func Model.SetFirstPage		
+internal/ui/threadsview/model.go	decl		func Model.SetLoading		
+internal/ui/threadsview/model.go	decl		func Model.replace		
+internal/ui/threadsview/model_test.go	hook	func TestClickAt_AccountsForBannerRow	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestClickAt_AccountsForYOffset	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestClickAt_OutOfRangeIsNoop	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestClickAt_SelectsCardOnCardRow	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestClickAt_SeparatorRowIsNoop	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMarkByThreadTSReadAt_BumpsVersionOnlyOnChange	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMarkByThreadTSReadAt_CursorAtLatestClearsUnread	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMarkByThreadTSReadAt_CursorBehindLatestSetsUnread	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMarkByThreadTSReadAt_NoChangeReturnsFalse	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMarkByThreadTSReadAt_UnknownThreadReturnsFalse	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMarkByThreadTSUnread_AlreadyUnread_ReturnsFalse	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMarkByThreadTSUnread_EmptyArgs_ReturnsFalse	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMarkByThreadTSUnread_FlipsFlagAndReturnsTrue	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMarkByThreadTSUnread_NotFound_ReturnsFalse	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestMoveDown_ClampsAtBottom	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestNew_StartsAtTop	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestPatchUserName_BumpsVersionOnlyWhenListReferencesUser	usernames.NewStore		
+internal/ui/threadsview/model_test.go	hook	func TestSelectedCardUsesTheShadowFill	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestSelected_ReturnsChannelAndThread	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestSetSummaries_PreservesSelectionByThreadTS	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestSetUserNames_IdempotentDoesNotBumpVersion	usernames.FromMap x2		
+internal/ui/threadsview/model_test.go	hook	func TestUnreadCount	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestVersion_BumpsOnMutation	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestVersion_StableAcrossIdenticalSetCalls	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_AllLinesUniformWidth	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_BannerVisibleWithEmptySummaries	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_BannerVisibleWithSummaries	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_EmptyState	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_NoBannerWhenSubscriptionsAvailable	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_ParentNotLoadedFallback	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_RendersBannerWhenSubscriptionsUnavailable	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_RendersChannelAndPreview	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_SelectedRowHasGreenLeftBorder	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_SelectionChangesOutput	usernames.FromMap		
+internal/ui/threadsview/model_test.go	hook	func TestView_SnapsToSelectedOnOverflow	usernames.FromMap		
+internal/ui/threadsview/model_test.go	inplace	func TestClickAt_AccountsForBannerRow			
+internal/ui/threadsview/model_test.go	inplace	func TestClickAt_AccountsForYOffset			
+internal/ui/threadsview/model_test.go	inplace	func TestClickAt_OutOfRangeIsNoop			
+internal/ui/threadsview/model_test.go	inplace	func TestClickAt_SelectsCardOnCardRow			
+internal/ui/threadsview/model_test.go	inplace	func TestClickAt_SeparatorRowIsNoop			
+internal/ui/threadsview/model_test.go	inplace	func TestMarkByThreadTSReadAt_BumpsVersionOnlyOnChange			
+internal/ui/threadsview/model_test.go	inplace	func TestMarkByThreadTSReadAt_CursorAtLatestClearsUnread			
+internal/ui/threadsview/model_test.go	inplace	func TestMarkByThreadTSReadAt_CursorBehindLatestSetsUnread			
+internal/ui/threadsview/model_test.go	inplace	func TestMarkByThreadTSReadAt_NoChangeReturnsFalse			
+internal/ui/threadsview/model_test.go	inplace	func TestMarkByThreadTSReadAt_UnknownThreadReturnsFalse			
+internal/ui/threadsview/model_test.go	inplace	func TestMarkByThreadTSUnread_AlreadyUnread_ReturnsFalse			
+internal/ui/threadsview/model_test.go	inplace	func TestMarkByThreadTSUnread_EmptyArgs_ReturnsFalse			
+internal/ui/threadsview/model_test.go	inplace	func TestMarkByThreadTSUnread_FlipsFlagAndReturnsTrue			
+internal/ui/threadsview/model_test.go	inplace	func TestMarkByThreadTSUnread_NotFound_ReturnsFalse			
+internal/ui/threadsview/model_test.go	inplace	func TestMoveDown_ClampsAtBottom			
+internal/ui/threadsview/model_test.go	inplace	func TestNew_StartsAtTop			
+internal/ui/threadsview/model_test.go	inplace	func TestPatchUserName_BumpsVersionOnlyWhenListReferencesUser			
+internal/ui/threadsview/model_test.go	inplace	func TestPatchUserName_RecordsNameInOwnMap			
+internal/ui/threadsview/model_test.go	inplace	func TestSelectedCardUsesTheShadowFill			
+internal/ui/threadsview/model_test.go	inplace	func TestSelected_ReturnsChannelAndThread			
+internal/ui/threadsview/model_test.go	inplace	func TestSetSummaries_PreservesSelectionByThreadTS			
+internal/ui/threadsview/model_test.go	inplace	func TestSetUserNames_IdempotentDoesNotBumpVersion			
+internal/ui/threadsview/model_test.go	inplace	func TestUnreadCount			
+internal/ui/threadsview/model_test.go	inplace	func TestVersion_BumpsOnMutation			
+internal/ui/threadsview/model_test.go	inplace	func TestVersion_StableAcrossIdenticalSetCalls			
+internal/ui/threadsview/model_test.go	inplace	func TestView_AllLinesUniformWidth			
+internal/ui/threadsview/model_test.go	inplace	func TestView_BannerVisibleWithEmptySummaries			
+internal/ui/threadsview/model_test.go	inplace	func TestView_BannerVisibleWithSummaries			
+internal/ui/threadsview/model_test.go	inplace	func TestView_EmptyState			
+internal/ui/threadsview/model_test.go	inplace	func TestView_NoBannerWhenSubscriptionsAvailable			
+internal/ui/threadsview/model_test.go	inplace	func TestView_ParentNotLoadedFallback			
+internal/ui/threadsview/model_test.go	inplace	func TestView_RendersBannerWhenSubscriptionsUnavailable			
+internal/ui/threadsview/model_test.go	inplace	func TestView_RendersChannelAndPreview			
+internal/ui/threadsview/model_test.go	inplace	func TestView_SelectedRowHasGreenLeftBorder			
+internal/ui/threadsview/model_test.go	inplace	func TestView_SelectionChangesOutput			
+internal/ui/threadsview/model_test.go	inplace	func TestView_SnapsToSelectedOnOverflow			
+internal/ui/threadsview/model_test.go	inplace	func sampleSummaries			
+internal/ui/threadsview/transparent_test.go	hook	func TestTransparentSelectedCardKeepsTint	usernames.FromMap		
+internal/ui/threadsview/transparent_test.go	inplace	func TestTransparentSelectedCardKeepsTint			
+internal/ui/threadsview/window_test.go	hook	func TestSetSummaries_IdenticalListDoesNotBumpVersion	usernames.NewStore		
+internal/ui/threadsview/window_test.go	hook	func TestSetSummaries_IdenticalListPreservesScroll	usernames.NewStore		
+internal/ui/threadsview/window_test.go	hook	func TestView_CostIndependentOfListLength	usernames.FromMap		
+internal/ui/threadsview/window_test.go	hook	func TestView_MatchesUnwindowedReference	usernames.FromMap		
+internal/ui/threadsview/window_test.go	inplace	func TestSetSummaries_IdenticalListDoesNotBumpVersion			
+internal/ui/threadsview/window_test.go	inplace	func TestSetSummaries_IdenticalListPreservesScroll			
+internal/ui/threadsview/window_test.go	inplace	func TestView_CostIndependentOfListLength			
+internal/ui/threadsview/window_test.go	inplace	func TestView_MatchesUnwindowedReference			
+internal/ui/threadsview/window_test.go	inplace	func manySummaries			
+internal/ui/typing.go	inplace	func typingBroadcaster.CanSend			
+internal/ui/typing.go	inplace	func typingBroadcaster.MaybeSend			
+internal/ui/username_fanout_test.go	hook	func TestUserResolved_ReachesActivityFeed	usernames.FromMap		
+internal/ui/username_fanout_test.go	hook	func TestUserResolved_ReachesEveryWindow	usernames.FromMap		
+internal/ui/username_fanout_test.go	hook	func TestUserResolved_ReachesThreadPanel	usernames.FromMap		
+internal/ui/username_fanout_test.go	hook	func TestUserResolved_ReachesThreadsList	usernames.FromMap		
+internal/ui/username_fanout_test.go	hook	func TestUserResolved_RefreshesForwardedMentions	usernames.FromMap		
+internal/ui/username_fanout_test.go	hook	func TestUserResolved_UnchangedNameIsNoOp	usernames.FromMap		
+internal/ui/username_fanout_test.go	inplace	func TestUserResolved_ReachesActivityFeed			
+internal/ui/username_fanout_test.go	inplace	func TestUserResolved_ReachesEveryWindow			
+internal/ui/username_fanout_test.go	inplace	func TestUserResolved_ReachesThreadPanel			
+internal/ui/username_fanout_test.go	inplace	func TestUserResolved_ReachesThreadsList			
+internal/ui/username_fanout_test.go	inplace	func TestUserResolved_RefreshesForwardedMentions			
+internal/ui/username_fanout_test.go	inplace	func TestUserResolved_UnchangedNameIsNoOp			
+internal/ui/view_helpers.go	inplace	func borderedPaneCore			
+internal/ui/view_helpers.go	inplace	func joinPanelsHorizontal			
+internal/ui/view_helpers.go	inplace	func stackContentStatus			
+internal/ui/view_messages.go	hook	func App.renderChannelMessagesPanel	.renderMessagesBottom		
+internal/ui/view_messages.go	hook	func App.renderChannelMessagesPanel	.withPastePreview		
+internal/ui/view_messages.go	hook	func App.renderChannelMessagesPanel	boxSpan		
+internal/ui/view_messages.go	hook	func App.renderChannelMessagesPanel	columnBlockedView		
+internal/ui/view_messages.go	hook	func App.renderChannelMessagesPanel	columnCompose		
+internal/ui/view_messages.go	hook	func App.renderChannelMessagesPanel	columnDraftPreview		
+internal/ui/view_messages.go	hook	func App.renderChannelMessagesPanel	indentRows x2		
+internal/ui/view_messages.go	hook	func App.renderMessagesTop	.drew		
+internal/ui/view_messages.go	hook	func App.windowBottomView	columnBlockedPane		
+internal/ui/view_messages.go	hook	func App.windowBottomView	columnDraftView		
+internal/ui/view_messages.go	inplace	func App.renderActivityViewPanel			
+internal/ui/view_messages.go	inplace	func App.renderChannelMessagesPanel			
+internal/ui/view_messages.go	inplace	func App.renderMessagesRegion			
+internal/ui/view_messages.go	inplace	func App.windowBottomView			
+internal/ui/view_messages.go	removed		func App.renderAppHomePanel		
+internal/ui/view_messages.go	decl		func App.renderMessagesBottom		
+internal/ui/view_overlays.go	hook	func App.applyOverlays	.appHomeOverlay		
+internal/ui/view_overlays.go	hook	func App.applyOverlays	.appShortcutsOverlay		
+internal/ui/view_overlays.go	hook	func App.applyOverlays	.linkPickerOverlay		
+internal/ui/view_overlays.go	hook	func App.applyOverlays	.pinsBookmarksOverlay		
+internal/ui/view_overlays.go	hook	func App.applyOverlays	.profileCardOverlay		
+internal/ui/view_overlays.go	hook	func App.overlayActive	ModeProfileCard		
+internal/ui/view_overlays.go	inplace	func App.applyOverlays			
+internal/ui/view_overlays.go	inplace	func App.overlayActive			
+internal/ui/view_sidebar.go	inplace	func App.renderSidebar			
+internal/ui/view_thread.go	hook	func App.renderThreadRegion	.renderThreadBottom		
+internal/ui/view_thread.go	hook	func App.renderThreadRegion	.withPastePreview		
+internal/ui/view_thread.go	hook	func App.renderThreadRegion	boxSpan		
+internal/ui/view_thread.go	hook	func App.renderThreadRegion	columnCompose		
+internal/ui/view_thread.go	hook	func App.renderThreadRegion	columnDraftPreview		
+internal/ui/view_thread.go	hook	func App.renderThreadRegion	indentRows x2		
+internal/ui/view_thread.go	hook	func App.renderThreadTop	.drew		
+internal/ui/view_thread.go	inplace	func App.renderThreadRegion			
+internal/ui/view_thread.go	decl		func App.renderThreadBottom		
+internal/ui/view_window_region.go	hook	func App.renderUnfocusedWindow	.drew		
+internal/ui/windows.go	hook	func App.focusWindow	.Batch x2		
+internal/ui/windows.go	hook	func App.focusWindow	.appHomeChannelSelected		
+internal/ui/windows.go	hook	func App.focusWindow	.closeAppHome x2		
+internal/ui/windows.go	hook	func App.focusWindow	.pinsChannelOpened		
+internal/ui/windows.go	inplace	func App.focusWindow			
+internal/ui/windows.go	inplace	func App.windowBounds			
+internal/ui/winmodels.go	hook	func App.newWindowModel	.SetWorkspaceDomain		
+internal/ui/winmodels.go	hook	func App.newWindowModel	.activeWorkspaceDomain		
+wiki/Configuration.md	changed				
+wiki/Features.md	changed				
+wiki/Keybindings.md	changed				

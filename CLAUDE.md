@@ -33,15 +33,14 @@ highlighting are done in Go on the server or in plain JavaScript.
 
 ## Fork layout: fork code lives in fork-only files
 
-This repo is a fork of gammons/slk that tracks `upstream/main`. Fork-added
-declarations (funcs, methods, types, tests) never land in upstream files:
-put them in a sibling `<base>_fork.go` / `<base>_fork_test.go`, or a
+This repo is a fork of gammons/slk that tracks `upstream/main`. Fork code
+goes in a sibling `<base>_fork.go` / `<base>_fork_test.go`, or a
 descriptively named file for a whole feature. Upstream files carry only what
-can't move — hook lines, struct/interface members, switch arms, in-place
-behavior changes — and prefer a one-line hook into a fork-file helper over
-an inline block. `tools/fork-footprint.sh` shows the current churn on
-upstream-owned files; don't grow it where a fork-only file would do. Merge
-runbook and the list of intentionally diverged files: `docs/fork.md`.
+can't move, and prefer a one-line hook into a fork-file helper over an
+inline block. `tools/fork-boundary.py` holds this (it runs in
+`tools/go-check.sh`): it fails on a fork declaration in an upstream file
+and on any change to one that `tools/fork-boundary.tsv` does not list, and
+says what to do. Merge runbook: `docs/fork.md`.
 
 A fork design that shapes how slk works (how it runs, how data flows, a
 cache and the rule that keeps it correct) gets its own section in

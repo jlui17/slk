@@ -10,8 +10,9 @@ why, and the alternatives that were measured and rejected.
 
 ## Layout rule: fork code lives in fork-only files
 
-Go allows any number of files per package, so fork-added declarations
-(functions, methods, types, tests) never live in upstream files:
+Go allows any number of files per package, and a file only the fork has
+cannot conflict with an upstream merge, so fork code lives in files of its
+own:
 
 - **Fork additions to an upstream file's domain** go in a sibling file named
   `<base>_fork.go` / `<base>_fork_test.go` (e.g. fork tests for
@@ -19,33 +20,72 @@ Go allows any number of files per package, so fork-added declarations
   collide with anything upstream would add.
 - **Whole fork features** get descriptively named files as usual
   (`herdr_wiring.go`, `preview_source.go`, `internal/sharedmap/`).
-- **Upstream files** carry only what genuinely can't move: hook lines calling
-  fork code, added struct/interface members, new switch arms, and in-place
-  behavior changes. Prefer a one-line hook into a fork-file helper over an
-  inline block (see `migrate()` calling `migrateFork()` in
-  `internal/cache/db.go`).
+- **Upstream files** carry only what genuinely can't move. Prefer a one-line
+  hook into a fork-file helper over an inline block (see `migrate()` calling
+  `migrateFork()` in `internal/cache/db.go`).
 - Never relocate or rename upstream code for fork convenience; call the
   upstream name from the fork file instead.
 
-`tools/fork-footprint.sh` prints the current churn on upstream-owned files.
-Run it before finishing a feature; a feature that grows the footprint where a
-fork-only file would do isn't done.
+### The boundary file
+
+`tools/fork-boundary.tsv` lists every file of upstream's that the fork
+changes and what the fork does there. `tools/fork-boundary.py` writes it
+from the tree and fails when the two differ; its header defines the rows,
+and each failure says what to do. It runs in `tools/go-check.sh`, so in
+the landing gate. CI does not run it: `ci.yml` is upstream's file, and
+its jobs clone one commit, without upstream's history.
+
+Why: the hand-kept list below missed files the fork changes, nothing
+failed when a fork declaration went into an upstream file, and a merge
+could drop a hook with every test green. The file records the upstream
+commit it was written against, so a clone that has not fetched
+`upstream/main` still checks, and says that it used the recorded commit.
+
+Limits:
+
+- The `decl` rows are the fork declarations that sat in upstream files
+  when the file was first written, and the rows of that first write have
+  no `why`. Nothing adds a `decl` row but `--write --accept-new-decls`,
+  which is for a declaration an upstream merge left in a file upstream
+  moved or renamed.
+- Go is read by its tokens, not type-checked, so a hook is known by the
+  fork symbol it names. A `.name` upstream also declares is not counted:
+  that hook is listed as `inplace`, and when upstream adds a method with
+  a fork method's name, its hook rows turn into `inplace` rows at the
+  next merge.
+
+Rejected:
+
+- **A Go test in the suite, or `go/types` to resolve names.** On Santa
+  hosts go runs in a container that mounts the checkout without a
+  worktree's git directory, so nothing there can read upstream's tree.
+- **Growing `tools/fork-footprint.sh`.** It is nine lines around `git diff
+  --stat` and stays as the view of each file's diff size.
+- **Diff sizes or line numbers in the rows.** Every edit to a listed file
+  would change the file. A row is keyed by the declaration it is in, so
+  an edit inside a function the fork already changes moves nothing.
+- **JSON.** One row a line sorts, diffs and merges, and a person reads
+  this file's diff after every upstream merge.
 
 ## Merging upstream
 
 1. `git fetch upstream`
 2. `git merge upstream/main` — a true merge commit, never squashed or rebased
    (fork feature branches are the opposite: squash-merged, per CLAUDE.md).
-3. Resolve conflicts. They should only appear in the intentionally-diverged
-   files below; a conflict anywhere else means fork code leaked into an
-   upstream file — fix the layout, not just the conflict. Git can also
+3. Resolve conflicts. They should only appear in the files
+   `tools/fork-boundary.tsv` lists; a conflict anywhere else means fork
+   code leaked into an upstream file — fix the layout, not just the
+   conflict. Git can also
    auto-merge an upstream line right beside a conflict and drop a fork
    hook with no marker and every test green, as happened to `OldestTS`'s
-   `oldestNonEphemeralTS` in the 2026-11-30 merge. Check every entry
-   below against the merged file, and give a hook that has no test in
-   the package that owns it one before the merge lands.
+   `oldestNonEphemeralTS` in the 2026-11-30 merge. Run
+   `tools/fork-boundary.py` on the merged tree: it names every listed
+   hook, member and arm that is gone. Put back what the merge dropped,
+   give a hook that has no test in
+   the package that owns it one before the merge lands, then run
+   `tools/fork-boundary.py --write` and commit the file with the merge.
    Then have someone who did not resolve the merge review the merged
-   tree against this list and against upstream's new features: in the
+   tree against that file's diff and against upstream's new features: in the
    2026-11-30 merge that review found 15 losses every test passed over,
    most where an upstream feature met fork code with no textual
    conflict at all. Each update path it finds that no oracle covers
@@ -212,7 +252,9 @@ only git and a shell.
 ## Where the fork intentionally diverges in place
 
 These upstream files carry real in-place behavior changes; expect conflicts
-there and resolve them knowing what the fork wants:
+there and resolve them knowing what the fork wants. The list of every
+upstream file the fork changes is `tools/fork-boundary.tsv`, not this
+section:
 
 - `cmd/slk/main.go` and the topical files upstream split out of it —
   `WorkspaceContext`'s shared maps and self presence/DND fields migrated to

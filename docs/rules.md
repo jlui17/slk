@@ -55,7 +55,10 @@ lose its sentence in `CLAUDE.md`; its row stays.
 
 | Rule | Held by | Runs |
 |---|---|---|
-| Fork-added declarations never land in upstream files; upstream files carry only what can't move; the footprint does not grow where a fork-only file would do | none yet: `tools/fork-footprint.sh` only prints the churn | |
+| Fork-added declarations never land in upstream files | check: `tools/fork-boundary.py` "is a fork declaration in an upstream file", for a declaration added from now on; the `decl` rows of `tools/fork-boundary.tsv` are the ones that were there before the check | Go suite, not CI |
+| Upstream files carry only what can't move; the footprint does not grow where a fork-only file would do | check: `tools/fork-boundary.py` "and not listed" on a change to an upstream file that `tools/fork-boundary.tsv` does not list, and "has no why" on a new in-place change, removal, changed or deleted file until its row gives the reason. Whether a listed change could have moved is a judgement | Go suite, not CI |
+| A hook the fork put in an upstream file is still there after an upstream merge | check: `tools/fork-boundary.py` "is listed and is no longer in the file" | Go suite, not CI |
+| Prefer a one-line hook into a fork-file helper over an inline block | prose: a preference; `tools/fork-boundary.py` lists an inline block as `inplace` and asks its why | |
 | A fork design that shapes how slk works gets its own section in `docs/fork.md` in the same change | prose: which design shapes how slk works is a judgement | |
 
 ## Branch workflow
