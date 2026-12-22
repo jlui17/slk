@@ -43,7 +43,10 @@ import (
 //     move of his changes that, or a change slk made on its own on a
 //     column that held what his move left: the timer ending the very
 //     snooze he set, a mention waking it, "Woke" cleared by opening the
-//     thread, a quiet thread settling.
+//     thread, a quiet thread settling. A drop is a move of his too: the
+//     store holds each thread in the group, and each thread and group
+//     at the place, that his last drop to land left it, the rows that
+//     drop moved to make room among them.
 //   - Gone: a thread he unpinned never comes back by itself. Kept's case
 //     for an unpin, named on its own because its harm is its own: the
 //     thread's session was stopped.
@@ -54,8 +57,8 @@ import (
 // What is real and what is modelled. Each slk is a real App: the check
 // puts a state into its pinnedThreads, calls the method the event stands
 // for (pinnedMove, notePinnedVerdict, pinnedTick, pinnedReturns,
-// notePinnedOpen, the page's group actions, reducePinnedMsg for a
-// version, a reload and a load), and
+// notePinnedOpen, the page's group and place actions, reducePinnedMsg
+// for a version, a reload and a load), and
 // reads the state back out. The writer's queue holds the real jobs
 // (pinnedWrite's, pinnedVersionMoved's). A run marked fine takes a job
 // one store call per step, so the other slk's step can land between a
@@ -82,7 +85,39 @@ var (
 	twoSlkNow = pinClock
 	twoSlkX   = pinned.Key{Team: "T1", Channel: "C1", Thread: "100.000001"}
 	twoSlkY   = pinned.Key{Team: "T1", Channel: "C1", Thread: "200.000002"}
+	twoSlkZ   = pinned.Key{Team: "T1", Channel: "C1", Thread: "300.000003"}
 )
+
+// twoSlkPlaceNanos is a place as the check prints and compares it:
+// nanoseconds from the check's clock, 0 for none.
+func twoSlkPlaceNanos(at time.Time) int64 {
+	if at.IsZero() {
+		return 0
+	}
+	return at.UnixNano() - twoSlkNow.UnixNano()
+}
+
+// twoSlkPlaceText is a place and the room written with it, as the
+// check names a place's store call.
+func twoSlkPlaceText(at time.Time, room []pinned.Place) string {
+	out := make([]string, len(room))
+	for i, r := range room {
+		if r.Group != 0 {
+			out[i] = fmt.Sprintf("group %d at %+d", r.Group, twoSlkPlaceNanos(r.At))
+		} else {
+			out[i] = fmt.Sprintf("%s at %+d", r.Key.Thread[:3], twoSlkPlaceNanos(r.At))
+		}
+	}
+	return fmt.Sprintf("at %+d room [%s]", twoSlkPlaceNanos(at), strings.Join(out, ", "))
+}
+
+func twoSlkPlaceThreadCall(k pinned.Key, group int64, at time.Time, room []pinned.Place) string {
+	return fmt.Sprintf("PlaceThread %s in %d %s", k.Thread[:3], group, twoSlkPlaceText(at, room))
+}
+
+func twoSlkPlaceGroupCall(group int64, at time.Time, room []pinned.Place) string {
+	return fmt.Sprintf("PlaceThreadGroup %d %s", group, twoSlkPlaceText(at, room))
+}
 
 func twoSlkPinText(p pinned.Pin) string {
 	u := func(t time.Time) int64 {
@@ -120,6 +155,9 @@ func twoSlkPinText(p pinned.Pin) string {
 	}
 	if p.ThreadGroup != 0 {
 		fmt.Fprintf(&b, " group=%d", p.ThreadGroup)
+	}
+	if !p.PlaceAt.IsZero() {
+		fmt.Fprintf(&b, " place=%+d", twoSlkPlaceNanos(p.PlaceAt))
 	}
 	if p.AutoTitle != "" || p.TypedTitle != "" || p.FirstPrompt != "" {
 		fmt.Fprintf(&b, " titles=%q,%q,%q", p.AutoTitle, p.TypedTitle, p.FirstPrompt)
@@ -245,9 +283,18 @@ func (s *twoSlkService) ThreadGroups(team string) ([]pinned.ThreadGroup, error) 
 	return s.call("ThreadGroups", func(st *pinnedmodel.Store) any { gs, _ := st.PinnedThreadGroups(team); return gs }).([]pinned.ThreadGroup), nil
 }
 
-func (s *twoSlkService) SetThreadGroup(k pinned.Key, group int64) error {
-	return twoSlkErr(s.call(fmt.Sprintf("SetThreadGroup %s %d", k.Thread[:3], group), func(st *pinnedmodel.Store) any {
-		if err := st.SetPinnedThreadGroup(k, group); err != nil {
+func (s *twoSlkService) PlaceThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error {
+	return twoSlkErr(s.call(twoSlkPlaceThreadCall(k, group, at, room), func(st *pinnedmodel.Store) any {
+		if err := st.PlacePinnedThread(k, group, at, room...); err != nil {
+			return err
+		}
+		return nil
+	}))
+}
+
+func (s *twoSlkService) PlaceThreadGroup(team string, group int64, at time.Time, room ...pinned.Place) error {
+	return twoSlkErr(s.call(twoSlkPlaceGroupCall(group, at, room), func(st *pinnedmodel.Store) any {
+		if err := st.PlacePinnedThreadGroup(team, group, at, room...); err != nil {
 			return err
 		}
 		return nil
@@ -286,7 +333,7 @@ func (s *twoSlkService) Ungroup(team string, group int64) error {
 // answers with nothing. TestPinnedTwoSlks_KnowsEveryServiceMethod holds
 // both to the interfaces.
 var (
-	twoSlkStoreCalls = []string{"Pins", "SavePin", "ChangePin", "Unpin", "Version", "ThreadGroups", "SetThreadGroup", "NewThreadGroup", "EditThreadGroup", "Ungroup"}
+	twoSlkStoreCalls = []string{"Pins", "SavePin", "ChangePin", "Unpin", "Version", "ThreadGroups", "PlaceThread", "PlaceThreadGroup", "NewThreadGroup", "EditThreadGroup", "Ungroup"}
 	twoSlkLocalCalls = []string{"CachedThread", "ReadThread", "Member", "UserInfo", "OwnVersion"}
 )
 
@@ -312,9 +359,27 @@ type twoSlkJob struct {
 	before  [][]any     // the answers to the call's jobs before it, which the call's Cmd waits for too
 	// What the check keeps of a write, to judge Kept when it lands.
 	k        pinned.Key
-	want     twoSlkWant // his: the thread as the move left it
-	own      bool       // a change slk made on its own
-	was, now pinned.Pin // own: the pin as slk held it, and as the change left it
+	want     twoSlkWant  // his: the thread as the move left it
+	own      bool        // a change slk made on its own
+	was, now pinned.Pin  // own: the pin as slk held it, and as the change left it
+	drop     *twoSlkDrop // his: the drop the write stores, nil for a move that is none
+}
+
+// twoSlkDrop is a drop of his as its write stores it: the thread k in
+// the group in, or the group whose block he dropped, at the place at,
+// with the entries the drop moved to make room.
+type twoSlkDrop struct {
+	k     pinned.Key
+	in    int64
+	group int64
+	at    time.Time
+	room  []pinned.Place
+}
+
+// twoSlkEntry names a thread or a group whose place the check keeps.
+type twoSlkEntry struct {
+	k     pinned.Key
+	group int64
 }
 
 // twoSlkLoad is a slk's load of the pins: loadPinnedThreads' Cmd, and
@@ -370,10 +435,16 @@ type twoSlkWorld struct {
 	wrote map[int64]int
 	want  map[pinned.Key]twoSlkWant
 	left  map[string]int
+	// What his drops left, for Kept: the group of each thread he dropped,
+	// and the place of each thread and group a drop of his placed or
+	// moved to make room, in nanoseconds from the check's clock.
+	in     map[pinned.Key]int64
+	places map[twoSlkEntry]int64
 }
 
 func (w *twoSlkWorld) clone() *twoSlkWorld {
-	c := &twoSlkWorld{store: w.store.Clone(), wrote: maps.Clone(w.wrote), want: maps.Clone(w.want), left: maps.Clone(w.left)}
+	c := &twoSlkWorld{store: w.store.Clone(), wrote: maps.Clone(w.wrote), want: maps.Clone(w.want), left: maps.Clone(w.left),
+		in: maps.Clone(w.in), places: maps.Clone(w.places)}
 	for i, s := range w.slk {
 		s.entries, s.editedAt, s.own = maps.Clone(s.entries), maps.Clone(s.editedAt), maps.Clone(s.own)
 		s.groups, s.queue, s.inbox = slices.Clone(s.groups), slices.Clone(s.queue), slices.Clone(s.inbox)
@@ -514,6 +585,14 @@ func (w *twoSlkWorld) key() [sha256.Size]byte {
 	sort.Slice(wants, func(x, y int) bool { return wants[x].Thread < wants[y].Thread })
 	for _, k := range wants {
 		fmt.Fprintf(&b, " want:%s=%+v", k.Thread, w.want[k])
+	}
+	for _, k := range slices.SortedFunc(maps.Keys(w.in), func(x, y pinned.Key) int { return strings.Compare(x.Thread, y.Thread) }) {
+		fmt.Fprintf(&b, " in:%s=%d", k.Thread, w.in[k])
+	}
+	for _, e := range slices.SortedFunc(maps.Keys(w.places), func(x, y twoSlkEntry) int {
+		return strings.Compare(fmt.Sprint(x), fmt.Sprint(y))
+	}) {
+		fmt.Fprintf(&b, " place:%v=%d", e, w.places[e])
 	}
 	return sha256.Sum256([]byte(b.String()))
 }
@@ -700,6 +779,17 @@ func (c *twoSlkCheck) step(w *twoSlkWorld, i int, job *twoSlkJob) (text string, 
 	s.own = maps.Clone(wr.own)
 	wrote := slices.ContainsFunc(svc.saw, func(call string) bool { return !slices.Contains([]string{"Version", "Pins", "ThreadGroups"}, call) })
 	switch landed := w.version() != before; {
+	case wrote && job.his && job.drop != nil:
+		if slices.ContainsFunc(job.answers, func(a any) bool { _, refused := a.(error); return refused }) {
+			// The store kept what it held: what his drops before left
+			// still stands.
+			c.note("a drop the store refused")
+			break
+		}
+		w.dropLanded(*job.drop)
+		if len(job.drop.room) > 0 {
+			c.note("a drop that made room")
+		}
 	case wrote && job.his:
 		// His save has landed: the store holds the thread as his move
 		// left it, whatever landed before it.
@@ -766,15 +856,41 @@ func (w *twoSlkWorld) spend(kind string) bool {
 	return true
 }
 
-// twoSlkMoves is how the check makes each of his moves. A test at the
-// end of the file holds its keys to pinned's own.
-var twoSlkMoves = map[pinned.Move]pinned.SnoozeChoice{
-	pinned.MovePin:      "",
-	pinned.MoveUnpin:    "",
-	pinned.MoveSettle:   "",
-	pinned.MoveUnsettle: "",
-	pinned.MoveSnooze:   pinned.Snooze1h,
-	pinned.MoveWake:     "",
+// twoSlkMoves is how the check makes each of his moves that pinnedMove
+// makes, and twoSlkDrops is the moves it makes through the page's own
+// actions in its place (hePlaces, and heGroups for a group picked from
+// the menu). A test at the end of the file holds both to pinned's own.
+var (
+	twoSlkMoves = map[pinned.Move]pinned.SnoozeChoice{
+		pinned.MovePin:      "",
+		pinned.MoveUnpin:    "",
+		pinned.MoveSettle:   "",
+		pinned.MoveUnsettle: "",
+		pinned.MoveSnooze:   pinned.Snooze1h,
+		pinned.MoveWake:     "",
+	}
+	twoSlkDrops = []pinned.Move{pinned.MovePlace}
+)
+
+// dropLanded takes a drop of his that the store took into what his
+// drops left: the thread's group, its place or the group's, and the
+// places of the entries it moved to make room.
+func (w *twoSlkWorld) dropLanded(d twoSlkDrop) {
+	if d.group != 0 {
+		w.places[twoSlkEntry{group: d.group}] = twoSlkPlaceNanos(d.at)
+	} else {
+		w.in[d.k], w.places[twoSlkEntry{k: d.k}] = d.in, twoSlkPlaceNanos(d.at)
+	}
+	for _, r := range d.room {
+		w.places[twoSlkEntry{k: r.Key, group: r.Group}] = twoSlkPlaceNanos(r.At)
+	}
+}
+
+// forgetDrops drops what his drops left of k: he unpinned it, and a pin
+// of it again is a new row.
+func (w *twoSlkWorld) forgetDrops(k pinned.Key) {
+	delete(w.in, k)
+	delete(w.places, twoSlkEntry{k: k})
 }
 
 // heMoves is his move m on k in slk i.
@@ -802,6 +918,8 @@ func heMoves(i int, m pinned.Move, k pinned.Key) twoSlkEvent {
 		w.want[k] = twoSlkWant{}
 		if after, ok := w.slk[i].entries[k]; ok {
 			w.want[k] = twoSlkWantOf(after)
+		} else {
+			w.forgetDrops(k)
 		}
 		if q := w.slk[i].queue; len(q) > 0 && q[len(q)-1].his {
 			q[len(q)-1].k, q[len(q)-1].want = k, w.want[k]
@@ -1140,6 +1258,7 @@ func heGroups(i int, what string, k pinned.Key, group int) twoSlkEvent {
 		target := gui.Target{TeamID: k.Team, ChannelID: k.Channel, ThreadTS: k.Thread}
 		var (
 			label string
+			drop  *twoSlkDrop
 			do    func(a *App) (tea.Cmd, pageOutcome)
 		)
 		switch what {
@@ -1149,7 +1268,9 @@ func heGroups(i int, what string, k pinned.Key, group int) twoSlkEvent {
 				return a.pageNewThreadGroup(gui.Action{Target: target, Args: &gui.NewThreadGroup{Name: "Bikes"}})
 			}
 		case "set":
-			label = fmt.Sprintf("SetThreadGroup %s %d", k.Thread[:3], id)
+			// The menu's group item is a drop that keeps the row's place.
+			at := s.entries[k].PlaceAt
+			label, drop = twoSlkPlaceThreadCall(k, id, at, nil), &twoSlkDrop{k: k, in: id, at: at}
 			do = func(a *App) (tea.Cmd, pageOutcome) {
 				return a.pageSetThreadGroup(gui.Action{Target: target, Args: &gui.SetThreadGroup{Group: id}})
 			}
@@ -1168,7 +1289,7 @@ func heGroups(i int, what string, k pinned.Key, group int) twoSlkEvent {
 			cmd, out := do(a)
 			return cmd, out.State == gui.Done
 		}, func(s *twoSlkSlk, n int) []twoSlkJob {
-			jobs := []twoSlkJob{{label: label, his: true}}
+			jobs := []twoSlkJob{{label: label, his: true, drop: drop}}
 			if n == 2 {
 				jobs = append(jobs, twoSlkReads(s, 1)...)
 			}
@@ -1176,7 +1297,100 @@ func heGroups(i int, what string, k pinned.Key, group int) twoSlkEvent {
 		}) < 1 {
 			return "", false // refused, or the thread was there already
 		}
+		if drop == nil {
+			// A new group and an ungroup move threads between groups the
+			// check does not follow: what his drops left of groups ends.
+			clear(w.in)
+		}
 		return fmt.Sprintf("slk %d: he groups: %s", i+1, label), true
+	}}
+}
+
+// hePlaces is a drop of his in slk i, through the page's own actions,
+// aimed at the list as that slk draws it: k at the top of the list's
+// top level ("top"), at its bottom ("bottom"), between its first two
+// entries ("between"), on the header of the group at place group of
+// this slk's list ("join"), or back in activity order ("auto"); with no
+// k, that group's block at the top or the bottom of the list.
+func hePlaces(i int, where string, k pinned.Key, group int) twoSlkEvent {
+	return twoSlkEvent{"place", func(c *twoSlkCheck, w *twoSlkWorld) (string, bool) {
+		s := &w.slk[i]
+		if !s.loaded || !w.spend("place") {
+			return "", false
+		}
+		var id int64
+		if group > 0 {
+			if group > len(s.groups) {
+				return "", false
+			}
+			id = s.groups[group-1].ID
+		}
+		_, pinnedHere := s.entries[k]
+		if k != (pinned.Key{}) && !pinnedHere {
+			return "", false
+		}
+		stored, isStored := w.stored(k)
+		shown := s.entries[k]
+		var (
+			label string
+			drop  twoSlkDrop
+		)
+		if c.act(w, i, func(a *App) (tea.Cmd, bool) {
+			moving := pinnedGroupItemID(id)
+			if k != (pinned.Key{}) {
+				moving = gui.PinnedKey(k)
+			}
+			// The two rows the drop lands between, as the page names them.
+			items, _, _ := a.pinnedSlotItems(0, moving, a.now())
+			above, below := "", ""
+			switch {
+			case where == "between" && len(items) < 2:
+				return nil, false
+			case where == "between":
+				above, below = items[0].id, items[1].id
+			case where == "top" && len(items) > 0:
+				below = items[0].id
+			case where == "bottom" && len(items) > 0:
+				above = items[len(items)-1].id
+			}
+			var (
+				cmd tea.Cmd
+				out pageOutcome
+			)
+			switch target := (gui.Target{TeamID: k.Team, ChannelID: k.Channel, ThreadTS: k.Thread}); {
+			case k == (pinned.Key{}):
+				cmd, out = a.pagePlaceThreadGroup(gui.Action{Args: &gui.PlaceThreadGroup{Group: id, Above: above, Below: below}})
+			case where == "join":
+				cmd, out = a.pagePlaceThread(gui.Action{Target: target, Args: &gui.PlaceThread{Group: id}})
+			case where == "auto":
+				cmd, out = a.pagePlaceThread(gui.Action{Target: target, Args: &gui.PlaceThread{Auto: true}})
+			default:
+				cmd, out = a.pagePlaceThread(gui.Action{Target: target, Args: &gui.PlaceThread{Above: above, Below: below}})
+			}
+			// What the drop stores is what Undo's record of it holds.
+			if moves := a.pinnedThreads.moves; out.State == gui.Done && len(moves) > 0 {
+				r := moves[len(moves)-1]
+				if r.group != 0 {
+					label, drop = twoSlkPlaceGroupCall(r.group, r.groupAfter, r.room), twoSlkDrop{group: r.group, at: r.groupAfter, room: r.room}
+				} else {
+					label = twoSlkPlaceThreadCall(r.key, r.after.ThreadGroup, r.after.PlaceAt, r.room)
+					drop = twoSlkDrop{k: r.key, in: r.after.ThreadGroup, at: r.after.PlaceAt, room: r.room}
+				}
+			}
+			return cmd, out.State == gui.Done
+		}, func(s *twoSlkSlk, n int) []twoSlkJob {
+			jobs := []twoSlkJob{{label: label, his: true, drop: &drop}}
+			if n == 2 {
+				jobs = append(jobs, twoSlkReads(s, 1)...)
+			}
+			return jobs
+		}) < 1 {
+			return "", false // refused, or it was there already
+		}
+		if k != (pinned.Key{}) && (!isStored || !samePin(stored, shown)) {
+			c.note("a drop of his in a slk that had not read the other's write")
+		}
+		return fmt.Sprintf("slk %d: he drops: %s", i+1, label), true
 	}}
 }
 
@@ -1187,6 +1401,7 @@ type twoSlkRun struct {
 	name   string
 	fine   bool // a job takes one step per store call, where the others take one step per job
 	start  []pinned.Pin
+	groups [][]pinned.Key // each a group of start's threads, named for its place here
 	left   map[string]int
 	events []twoSlkEvent
 	reach  []string
@@ -1250,6 +1465,24 @@ func (w *twoSlkWorld) judge() map[string]string {
 			broken["Kept"] = fmt.Sprintf("his last move left %s as %+v, and the store holds %s", k.Thread[:3], want, twoSlkPinText(pin))
 		}
 	}
+	// A thread no longer pinned, or a group no longer listed, has no
+	// group or place to keep.
+	for k, in := range w.in {
+		if pin, isStored := stored[k]; isStored && pin.ThreadGroup != in {
+			broken["Kept"] = fmt.Sprintf("his last drop of %s left it in group %d, and the store holds %s", k.Thread[:3], in, twoSlkPinText(pin))
+		}
+	}
+	for e, at := range w.places {
+		if e.group != 0 {
+			if n := slices.IndexFunc(groups, func(g pinned.ThreadGroup) bool { return g.ID == e.group }); n >= 0 && twoSlkPlaceNanos(groups[n].PlaceAt) != at {
+				broken["Kept"] = fmt.Sprintf("his last drop left group %d at the place %+d, and the store holds it at %+d", e.group, at, twoSlkPlaceNanos(groups[n].PlaceAt))
+			}
+			continue
+		}
+		if pin, isStored := stored[e.k]; isStored && twoSlkPlaceNanos(pin.PlaceAt) != at {
+			broken["Kept"] = fmt.Sprintf("his last drop left %s at the place %+d, and the store holds %s", e.k.Thread[:3], at, twoSlkPinText(pin))
+		}
+	}
 	return broken
 }
 
@@ -1288,17 +1521,27 @@ type twoSlkResult struct {
 func (c *twoSlkCheck) explore(r twoSlkRun) twoSlkResult {
 	c.t.Helper()
 	c.fine = r.fine
-	start := &twoSlkWorld{store: pinnedmodel.New(), wrote: map[int64]int{}, want: map[pinned.Key]twoSlkWant{}, left: maps.Clone(r.left)}
+	start := &twoSlkWorld{store: pinnedmodel.New(), wrote: map[int64]int{}, want: map[pinned.Key]twoSlkWant{}, left: maps.Clone(r.left),
+		in: map[pinned.Key]int64{}, places: map[twoSlkEntry]int64{}}
 	for _, p := range r.start {
 		if err := start.store.SavePinnedThread(p); err != nil {
 			c.t.Fatal(err)
 		}
 		start.want[p.Key] = twoSlkWantOf(p)
 	}
+	for n, members := range r.groups {
+		for _, k := range members {
+			if _, err := start.store.NewPinnedThreadGroup(k, fmt.Sprintf("Group %d", n+1), twoSlkNow); err != nil {
+				c.t.Fatal(err)
+			}
+		}
+	}
 	pins, _ := start.store.PinnedThreads("T1")
+	groups, _ := start.store.PinnedThreadGroups("T1")
 	for i := range start.slk {
 		s := &start.slk[i]
 		s.loaded, s.version, s.pollLast = true, start.version(), start.version()
+		s.groups = slices.Clone(groups)
 		s.entries = map[pinned.Key]pinned.Pin{}
 		for _, p := range pins {
 			s.entries[p.Key] = p
@@ -1393,6 +1636,7 @@ func twoSlkRuns() []twoSlkRun {
 	hourAgo := twoSlkNow.Add(-time.Hour)
 	x := pinned.Pin{Key: twoSlkX, PinnedAt: hourAgo, VerdictKey: workingJudgeKey(twoSlkLast("m1")), VerdictState: pinned.AgentIdle}
 	y := pinned.Pin{Key: twoSlkY, PinnedAt: hourAgo}
+	z := pinned.Pin{Key: twoSlkZ, PinnedAt: hourAgo}
 	snoozed := x
 	snoozed.SnoozeUntil = twoSlkNow.Add(-time.Minute)
 	// The threads of the changes slk makes on its own that write the
@@ -1412,6 +1656,8 @@ func twoSlkRuns() []twoSlkRun {
 		unread  = "a change slk made on its own in a slk that had not read the other's write"
 		refused = "a change slk made on its own that the store refused"
 		beside  = "a change slk made on its own that landed beside a write it had not read"
+
+		dropUnread = "a drop of his in a slk that had not read the other's write"
 	)
 	settle, unsettle, snooze, wake, unpin, pin := pinned.MoveSettle, pinned.MoveUnsettle, pinned.MoveSnooze, pinned.MoveWake, pinned.MoveUnpin, pinned.MovePin
 	return []twoSlkRun{
@@ -1473,6 +1719,37 @@ func twoSlkRuns() []twoSlkRun {
 					heGroups(i, "set", twoSlkY, 1), heGroups(i, "set", twoSlkX, 0), heGroups(i, "ungroup", twoSlkX, 1)}
 			}),
 			reach: []string{echo, brought, quiet},
+		},
+		{
+			name:  "a drop of his in each slk, between rows that leave no room and at the list's ends",
+			start: []pinned.Pin{x, y, z},
+			left:  map[string]int{"place": 2},
+			events: twoSlkEvents(func(i int) []twoSlkEvent {
+				return []twoSlkEvent{hePlaces(i, "between", twoSlkZ, 0), hePlaces(i, "between", twoSlkX, 0),
+					hePlaces(i, "top", twoSlkY, 0), hePlaces(i, "bottom", twoSlkX, 0), hePlaces(i, "auto", twoSlkX, 0)}
+			}),
+			reach: []string{echo, brought, quiet, dropUnread, "a drop that made room"},
+		},
+		{
+			name:  "a drop of his in one slk, a move of his and a verdict in the other",
+			start: []pinned.Pin{x, y},
+			left:  map[string]int{"place": 1, "move": 1, "verdict": 1},
+			events: twoSlkEvents(func(i int) []twoSlkEvent {
+				return append(hisMoves(i, twoSlkX, settle, unpin), hePlaces(i, "top", twoSlkX, 0), aVerdictLands(i, twoSlkX, "m2"))
+			}),
+			reach: []string{echo, brought, quiet, unread, dropUnread, "a drop the store refused",
+				"a move of his in a slk that had not read the other's write"},
+		},
+		{
+			name:   "a group's drop in one slk, a thread dropped on its header or out of it in the other",
+			start:  []pinned.Pin{x, y},
+			groups: [][]pinned.Key{{twoSlkY}},
+			left:   map[string]int{"place": 2},
+			events: twoSlkEvents(func(i int) []twoSlkEvent {
+				return []twoSlkEvent{hePlaces(i, "top", pinned.Key{}, 1), hePlaces(i, "bottom", pinned.Key{}, 1),
+					hePlaces(i, "join", twoSlkX, 1), hePlaces(i, "top", twoSlkY, 0), hePlaces(i, "bottom", twoSlkX, 0)}
+			}),
+			reach: []string{echo, brought, quiet, dropUnread, "a drop the store refused"},
 		},
 		{
 			name:  "a new group and an unpin of its thread",
@@ -1577,10 +1854,13 @@ func TestPinnedTwoSlks_KnowsEveryMove(t *testing.T) {
 	for m := range twoSlkMoves {
 		known = append(known, string(m))
 	}
+	for _, m := range twoSlkDrops {
+		known = append(known, string(m))
+	}
 	slices.Sort(moves)
 	slices.Sort(known)
 	if len(moves) == 0 || !slices.Equal(moves, known) {
-		t.Errorf("internal/pinned has the moves %v and the two-slk check makes %v: add the new move to twoSlkMoves and to a run of twoSlkRuns in pinnedthreads_twoslks_fork_test.go, so two slks making it are checked", moves, known)
+		t.Errorf("internal/pinned has the moves %v and the two-slk check makes %v: add the new move to twoSlkMoves (or to twoSlkDrops, with its event, when pinnedMove does not make it) and to a run of twoSlkRuns in pinnedthreads_twoslks_fork_test.go, so two slks making it are checked", moves, known)
 	}
 }
 
@@ -1603,21 +1883,23 @@ func TestPinnedTwoSlks_KnowsEveryServiceMethod(t *testing.T) {
 // the pinned writer, with the event of the check that makes it, or why
 // the check leaves it out.
 var twoSlkWriters = map[string]string{
-	"pinnedWrite":        "the writer itself: every write below goes through it",
-	"savePinned":         "the writer itself: every save of a move of his goes through it",
-	"changePinned":       "the writer itself: every change slk makes on its own goes through it",
-	"pinnedGroupWrite":   "the writer itself: every group write below goes through it",
-	"pinnedMove":         "event heMoves",
-	"pinnedVersionMoved": "events itsPollReads and aMessageArrives",
-	"notePinnedVerdict":  "event aVerdictLands",
-	"pinnedTick":         "event theTimerFires: a snooze that ran out, and a thread quiet for seven days",
-	"pinnedReturns":      "event aMentionArrives",
-	"notePinnedOpen":     "event heOpens",
-	"pageSetThreadGroup": "event heGroups",
-	"pageNewThreadGroup": "event heGroups",
-	"pageUngroupThreads": "event heGroups",
+	"pinnedWrite":         "the writer itself: every write below goes through it",
+	"savePinned":          "the writer itself: every save of a move of his goes through it",
+	"changePinned":        "the writer itself: every change slk makes on its own goes through it",
+	"pinnedGroupWrite":    "the writer itself: every group write below goes through it",
+	"pinnedMove":          "event heMoves",
+	"pinnedVersionMoved":  "events itsPollReads and aMessageArrives",
+	"notePinnedVerdict":   "event aVerdictLands",
+	"pinnedTick":          "event theTimerFires: a snooze that ran out, and a thread quiet for seven days",
+	"pinnedReturns":       "event aMentionArrives",
+	"notePinnedOpen":      "event heOpens",
+	"placePinnedThread":   "events hePlaces and heGroups: a thread's drop, and the menu's group item, which ends in the same write",
+	"setPinnedGroupPlace": "event hePlaces: a group's drop",
+	"pageNewThreadGroup":  "event heGroups",
+	"pageUngroupThreads":  "event heGroups",
 
 	"undoPinnedMove":      "left out: Undo writes the thread as it was through savePinned or Unpin, the writes of a move of his",
+	"undoPinnedPlace":     "left out: Undo writes the thread's group and place as they were through PlaceThread, the write of a drop of his",
 	"pageEditThreadGroup": "left out: writes a group's name and icon, no pin",
 	"setPinnedTitles":     "left out: writes the title columns, which no whole-pin save carries (withTitlesOf)",
 	"pageRenameThread":    "left out: writes the title columns, which no whole-pin save carries (withTitlesOf)",
@@ -1695,6 +1977,7 @@ var twoSlkFields = map[string]string{
 	"pinnedThreads.offline":       "empty: where a row is drawn",
 	"pinnedThreads.offlineAt":     "empty: where a row is drawn",
 	"pinnedThreads.moves":         "empty: Undo's records; Undo is left out (twoSlkWriters)",
+	"pinnedThreads.keptGroup":     "empty: which empty group Undo may put a thread back in",
 	"pinnedThreads.lastMove":      "empty: Undo's records",
 	"pinnedThreads.failedAsk":     "empty: which verdict to ask for, no write of a pin",
 	"pinnedThreads.loadErr":       "empty: the store of the check never fails a read",

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/gammons/slk/internal/pinned"
 )
@@ -120,7 +121,11 @@ type PinnedRow struct {
 	// "shelf"; Halted adds the amber edge and bar.
 	Rank   string
 	Halted bool
-	Menu   []PinnedMenuItem // the "…" menu's items that apply
+	// ActivityAt is the thread's newest activity (pinned.ActivityAt): a
+	// folded group's header shows the word of its newest member, wherever
+	// he put its rows (pinnedGroupHTML).
+	ActivityAt time.Time
+	Menu       []PinnedMenuItem // the "…" menu's items that apply
 	// ThreadGroup is the group the row is in, the zero ThreadGroup for
 	// none: the list draws a group's rows under its header, a shelf names
 	// it on the row.
@@ -142,8 +147,21 @@ const PinnedSnoozeMenu = "snooze"
 type PinnedNotice struct {
 	ID          int
 	What, Title string
-	Ring        string // the PinnedKey of the row to ring
-	Undo        bool
+	// Group is the name of the ThreadGroup the move is about, "" for
+	// none: it follows What on its line, and where the line is too narrow
+	// for both the name is cut, never What.
+	Group string
+	Ring  string // the PinnedKey of the row to ring
+	// RingGroup is the ThreadGroup the notice is about, when it is about
+	// a whole group (he placed it): the page rings the group's block, and
+	// Ring is its first row, where the keyboard goes.
+	RingGroup int64
+	Undo      bool
+	// Tail ends the title's line, and a long title never pushes it out:
+	// that the row or group now keeps the place he gave it by hand, or
+	// that it still needs him (pinned.PlaceStaysTail and the tails beside
+	// it).
+	Tail string
 }
 
 // PinnedKey is k as the page names a pinned thread: its conversation
@@ -179,6 +197,7 @@ var pinnedShapes = map[string]string{
 	"slack":                         `<path d="M2.5 4A1.5 1.5 0 0 1 4 2.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11A1.5 1.5 0 0 1 2.5 9.5z"/>`,
 	"chevron":                       `<path d="m6 3.5 4.5 4.5L6 12.5"/>`,
 	"group":                         `<rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M2.5 6.5h11"/>`,
+	"order":                         `<path d="M2.5 4.5h7M2.5 8h5M2.5 11.5h3M12 3.5v9M9.8 10.3l2.2 2.2 2.2-2.2"/>`,
 	"more":                          `<circle cx="3.5" cy="8" r="1" class="fill"/><circle cx="8" cy="8" r="1" class="fill"/><circle cx="12.5" cy="8" r="1" class="fill"/>`,
 	"offline":                       `<path d="M2.5 6.5a8 8 0 0 1 11 0M4.7 9a5 5 0 0 1 6.6 0M8 12v.1M2.5 2.5l11 11"/>`,
 	"wake":                          `<circle cx="8" cy="9" r="4.5"/><path d="M8 6.6V9l1.6 1.1M3 3.9 5 2.4M13 3.9 11 2.4"/>`,
@@ -257,8 +276,19 @@ func renderPinned(v PinnedSidebar) string {
 	b.WriteString(`</div>`)
 	if n := v.Notice; n != nil {
 		ch, th, _ := strings.Cut(n.Ring, "/")
-		fmt.Fprintf(&b, `<div class="pn-notice" role="status" data-id="%d" data-ring="%s" data-channel="%s" data-thread="%s" hidden><span class="t"><b>%s</b><span class="tt">%s</span></span>`,
-			n.ID, esc(n.Ring), esc(ch), esc(th), esc(n.What), esc(n.Title))
+		what, title := esc(n.What), esc(n.Title)
+		if n.Group != "" {
+			what = `<span>` + what + ` </span><bdi class="gn">` + esc(n.Group) + `</bdi>`
+		}
+		if n.Tail != "" {
+			title = `<span class="nm">` + title + `</span><span class="tail">` + esc(n.Tail) + `</span>`
+		}
+		group := ""
+		if n.RingGroup != 0 {
+			group = fmt.Sprintf(` data-ring-group="%d"`, n.RingGroup)
+		}
+		fmt.Fprintf(&b, `<div class="pn-notice" role="status" data-id="%d" data-ring="%s"%s data-channel="%s" data-thread="%s" hidden><span class="t"><b>%s</b><span class="tt">%s</span></span>`,
+			n.ID, esc(n.Ring), group, esc(ch), esc(th), what, title)
 		if n.Undo {
 			b.WriteString(`<button type="button" class="pn-undo" tabindex="-1">Undo</button>`)
 		}
@@ -320,7 +350,7 @@ func pinnedRowHTML(r PinnedRow, open string, tag bool) string {
 		b.WriteString(`<button type="button" class="pn-more" tabindex="-1" aria-label="More for this thread" title="Snooze, settle, unpin">` + pinnedIcon("more", "") + `</button>`)
 		b.WriteString(`<span class="pn-rowmenu" hidden>`)
 		for _, it := range r.Menu {
-			icon := map[string]string{PinnedSnoozeMenu: "wake", ActionWakeThread: "wake", ActionSettleThread: string(pinned.ShapeCheckCircle), ActionUnsettleThread: string(pinned.ShapeCheckCircle), PinnedGroupMenu: "group", ActionUnpinThread: "unpin"}[it.Action]
+			icon := map[string]string{PinnedSnoozeMenu: "wake", ActionWakeThread: "wake", ActionSettleThread: string(pinned.ShapeCheckCircle), ActionUnsettleThread: string(pinned.ShapeCheckCircle), PinnedGroupMenu: "group", PinnedOrderMenu: "order", ActionUnpinThread: "unpin"}[it.Action]
 			if icon == "" {
 				icon = pinnedTitleIcons[it.Action] // pinnedtitles.go
 			}

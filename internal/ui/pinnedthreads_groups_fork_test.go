@@ -60,7 +60,34 @@ func (s *groupsService) ThreadGroups(team string) ([]pinned.ThreadGroup, error) 
 	return s.listed(team), nil
 }
 
-func (s *groupsService) SetThreadGroup(k pinned.Key, group int64) error {
+// makeRoom writes room's places, as the cache does in the write's own
+// transaction: one that is not there refuses the whole write.
+func (s *groupsService) makeRoom(room []pinned.Place) error {
+	for _, r := range room {
+		_, isPinned := s.pins[r.Key]
+		if r.Group == 0 && !isPinned || r.Group != 0 && !slices.ContainsFunc(s.groups, func(g pinned.ThreadGroup) bool { return g.ID == r.Group }) {
+			return fmt.Errorf("making room: %+v is not in the list", r)
+		}
+	}
+	for _, r := range room {
+		if r.Group == 0 {
+			p := s.pins[r.Key]
+			p.PlaceAt = r.At
+			s.pins[r.Key] = p
+			s.writes = append(s.writes, fmt.Sprintf("room %s %d", r.Key.Thread, placeNanos(r.At)))
+			continue
+		}
+		for i := range s.groups {
+			if s.groups[i].ID == r.Group {
+				s.groups[i].PlaceAt = r.At
+			}
+		}
+		s.writes = append(s.writes, fmt.Sprintf("room group %d %d", r.Group, placeNanos(r.At)))
+	}
+	return nil
+}
+
+func (s *groupsService) PlaceThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fail != nil {
@@ -70,11 +97,46 @@ func (s *groupsService) SetThreadGroup(k pinned.Key, group int64) error {
 	if !ok {
 		return fmt.Errorf("that thread is not pinned")
 	}
-	p.ThreadGroup = group
+	if err := s.makeRoom(room); err != nil {
+		return err
+	}
+	if p.ThreadGroup != group {
+		s.writes = append(s.writes, fmt.Sprintf("group %s %d", k.Thread, group))
+	}
+	if !p.PlaceAt.Equal(at) {
+		s.writes = append(s.writes, fmt.Sprintf("place %s %d", k.Thread, placeNanos(at)))
+	}
+	p.ThreadGroup, p.PlaceAt = group, at
 	s.pins[k] = p
 	s.moved()
-	s.writes = append(s.writes, fmt.Sprintf("group %s %d", k.Thread, group))
 	return nil
+}
+
+func (s *groupsService) PlaceThreadGroup(team string, id int64, at time.Time, room ...pinned.Place) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fail != nil {
+		return s.fail
+	}
+	if err := s.makeRoom(room); err != nil {
+		return err
+	}
+	for i := range s.groups {
+		if s.groups[i].ID == id {
+			s.groups[i].PlaceAt = at
+		}
+	}
+	s.moved()
+	s.writes = append(s.writes, fmt.Sprintf("place group %d %d", id, placeNanos(at)))
+	return nil
+}
+
+// placeNanos is a place as the store's column holds it, 0 for none.
+func placeNanos(at time.Time) int64 {
+	if at.IsZero() {
+		return 0
+	}
+	return at.UnixNano()
 }
 
 func (s *groupsService) NewThreadGroup(k pinned.Key, name string) error {
@@ -90,8 +152,9 @@ func (s *groupsService) NewThreadGroup(k pinned.Key, name string) error {
 		s.next++
 		s.groups = append(s.groups, pinned.ThreadGroup{ID: id, Team: k.Team, Name: name})
 	}
+	at := s.pins[k].PlaceAt
 	s.mu.Unlock()
-	return s.SetThreadGroup(k, id)
+	return s.PlaceThread(k, id, at)
 }
 
 func (s *groupsService) EditThreadGroup(g pinned.ThreadGroup) error {
@@ -339,7 +402,7 @@ func TestThreadGroups_AnotherSlksChangeDrawsAtTheNextRead(t *testing.T) {
 	postPinned(t, a, pageURL, "n", gui.ActionNewThreadGroup, "T1", k300, `,"name":"Dock"`)
 	// Another slk renames it and moves m200 in.
 	svc.EditThreadGroup(pinned.ThreadGroup{ID: 1, Team: "T1", Name: "Yard"})
-	svc.SetThreadGroup(k200, 1)
+	svc.PlaceThread(k200, 1, time.Time{})
 	v, _ := svc.Version()
 	runPinned(a, reducePinnedOnly(a, PinnedVersionMsg{Version: v}))
 	waitPinnedWrites(a)
@@ -428,10 +491,63 @@ func threadGroupFixtures() map[string]gui.PinnedSidebar {
 	risen, _ := fixGroups()
 	fxMention("Owen Pike", "can you check the Q&A list before the shop opens?", 5*time.Minute)(&risen[8])
 	return map[string]gui.PinnedSidebar{
-		"groups.html":       fixGroupSidebar(day, groups, 1),
-		"groups-open.html":  fixGroupSidebar(day, groups, 8),
-		"groups-risen.html": fixGroupSidebar(risen, groups, 1),
+		"groups.html":              fixGroupSidebar(day, groups, 1),
+		"groups-open.html":         fixGroupSidebar(day, groups, 8),
+		"groups-risen.html":        fixGroupSidebar(risen, groups, 1),
+		"groups-placed.html":       fixDropped(10, 0),
+		"groups-joined.html":       fixDropped(10, 2),
+		"groups-needs-placed.html": fixDropped(2, 0),
+		"groups-left.html":         fixDropped(7, 0),
+		"groups-group-placed.html": fixDropped(0, 0),
 	}
+}
+
+// fixDropped is groups.html right after a drop
+// (tools/pagetest/sidebar-drag.mjs), with the notice that confirms it.
+// The drop is of thread n, between the two rows over the second group
+// (group 0) or on the second group's header, so on top of its rows; with
+// n 0 it is of the second group itself, between those two rows. Thread
+// 10 is the list's last row, thread 7 is in the second group, and thread
+// 2 needs him, so it stays on top.
+func fixDropped(n int, group int64) gui.PinnedSidebar {
+	day, groups := fixGroups()
+	byN := func(n int) *pinned.Thread {
+		for i := range day {
+			if fixN(day[i].Key) == n {
+				return &day[i]
+			}
+		}
+		panic("no fixture thread " + strconv.Itoa(n))
+	}
+	name := func(id int64) string {
+		if i := slices.IndexFunc(groups, func(g pinned.ThreadGroup) bool { return g.ID == id }); i >= 0 {
+			return groups[i].Name
+		}
+		return ""
+	}
+	slot, _ := pinned.PlaceBetween(pinned.ListAt(*byN(6)), pinned.ListAt(*byN(4)), fixNow)
+	if n == 0 {
+		g := &groups[slices.IndexFunc(groups, func(g pinned.ThreadGroup) bool { return g.ID == 2 })]
+		g.PlaceAt = slot
+		for i := range day {
+			if day[i].ThreadGroup == g.ID {
+				day[i].GroupPlaceAt = slot // as App.withGroupPlace does
+			}
+		}
+		v := fixGroupSidebar(day, groups, 1)
+		v.Notice = &gui.PinnedNotice{ID: 12, What: pinned.PlacedNotice, Title: g.Name, Ring: gui.PinnedKey(byN(7).Key), RingGroup: g.ID, Undo: true, Tail: pinned.PlaceStaysTail}
+		return v
+	}
+	moved := byN(n)
+	from := name(moved.ThreadGroup)
+	moved.ThreadGroup, moved.PlaceAt = group, slot
+	if group != 0 {
+		moved.PlaceAt = pinned.ListAt(*byN(7)).Add(time.Second)
+	}
+	v := fixGroupSidebar(day, groups, 1)
+	what, in, title, tail := pinned.PlaceNotice(*moved, from, name(group), pinned.GroupOf(*moved, fixNow) == pinned.Needs)
+	v.Notice = &gui.PinnedNotice{ID: 12, What: what, Group: in, Title: title, Tail: tail, Ring: gui.PinnedKey(moved.Key), Undo: true}
+	return v
 }
 
 // fixN is the number fixThread made k's thread with.
@@ -478,6 +594,23 @@ func TestThreadGroupFixtures_ShowTheirStates(t *testing.T) {
 	}
 	if !strings.Contains(html, `Ungroup <bdi>Kiosk launch</bdi>? Its 4 threads stay pinned.`) {
 		t.Errorf("groups.html's Ungroup question does not count the snoozed member")
+	}
+}
+
+// A folded group's header shows the word of its loudest member, and of
+// members equally loud the one with the newest activity, wherever he
+// put them: a row dropped on top of a group's rows does not put its own,
+// older time on the header.
+func TestThreadGroups_TheHeaderShowsItsNewestMembersTime(t *testing.T) {
+	fx := threadGroupFixtures()
+	word := regexp.MustCompile(`data-key="group:2".*?<span class="st time">([^<]*)</span>`)
+	for _, name := range []string{"groups.html", "groups-joined.html"} {
+		a, _, _ := pageApp(t, nil)
+		a.threadPage.store.SetPinned(fx[name])
+		html, _ := pinnedHTML(a)
+		if m := word.FindStringSubmatch(html); m == nil || m[1] != "1d" {
+			t.Errorf("%s: the second group's header shows %q; want 1d, the time of its member with the newest activity", name, m)
+		}
 	}
 }
 

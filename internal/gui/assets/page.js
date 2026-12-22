@@ -376,7 +376,7 @@ function gate(e) {
     // after the backstop judged the press's end is slk's own: the click
     // is admitted again where his keys are now, as an act it starts would
     // be (a move of slk's holds).
-    if (again.aim && !again.landsNothing && offAim(e, again.aim)) refuse(again);
+    if (again.aim && !again.landsNothing && !again.drags && offAim(e, again.aim)) refuse(again);
     else if (again.admitted && !admit(e, 'press')) again.admitted = false;
   }
   let a = takes(act, e) ? act : null;
@@ -624,7 +624,7 @@ function actEnded(e) {
   // the aim's (releasedOffAim), or with what it pressed taken out of the
   // page, even if put back (its aim's detached): Chrome sends no click
   // there, so the press is refused at its mouseup, as that click would be.
-  if (a.kind === 'press' && e.type === 'mouseup' && a.pointerType === 'mouse' && !a.refused && !a.landsNothing && a.aim?.on && (a.aim.detached || releasedOffAim(a))) refuse(a);
+  if (a.kind === 'press' && e.type === 'mouseup' && a.pointerType === 'mouse' && !a.refused && !a.landsNothing && !a.drags && a.aim?.on && (a.aim.detached || releasedOffAim(a))) refuse(a);
   if (a.kind === 'press') return endPress(a, ['mouseup', 'click', 'auxclick', 'contextmenu'].includes(e.type) ? 'click' : 'release');
   if (a.kind !== 'hover' && (e.type !== 'change' || e.target?.tagName === 'SELECT')) cursorToTop();
   endLater(a);
@@ -2176,8 +2176,9 @@ function aimed(e, a) {
   // judges nothing and starts no act.
   if (!['click', 'auxclick', 'contextmenu'].includes(e.type)) return true;
   // A press that only closed a layer (landsNothing) has its click
-  // swallowed: there is nothing for it to aim at.
-  if (a.landsNothing) return true;
+  // swallowed: there is nothing for it to aim at. Nor has the release of
+  // a press that became a drag (slk.pressDrags).
+  if (a.landsNothing || a.drags) return true;
   // A click is always checked against what its press or key began on,
   // also when that act ended before the click came, however long the
   // press was held.
@@ -2214,6 +2215,15 @@ function aimed(e, a) {
   if (a.kind === 'key' && aim.el?.type === 'radio' && c.type === 'radio' && c.name === aim.el.name && c.form === aim.el.form) return true;
   return refuse(a);
 }
+// slk.pressDrags says the press whose button is down became a drag of
+// the row it pressed (pinneddrag.js): its release drops the row, and is
+// no click on it. So neither its mouseup nor the click the browser makes
+// of it is judged against what the press aimed at, whatever slk drew on
+// that row while it was held (its age, a new reply), and none says "The
+// page moved. Click again." The drag's own listener swallows the click.
+slk.pressDrags = () => {
+  if (act?.kind === 'press' && !act.released) act.drags = true;
+};
 // ownDown says whether e may act by its pointerdown: a click a pointer
 // made (detail > 0) only when its own pointerdown, the last one, was
 // admitted at the gate's decision (downJudged); any other event, yes.
@@ -2512,6 +2522,7 @@ const landings = {
   'read-session-options': 'stays', 'continue-session': 'stays',
   'rename-thread': 'stays', 'auto-rename-thread': 'stays', // a pinned thread's title (pinnedtitle.js)
   'set-thread-group': 'stays', 'new-thread-group': 'stays', 'edit-thread-group': 'stays', 'ungroup-threads': 'stays',
+  'place-thread': 'stays', 'place-thread-group': 'stays', // a row or a group dragged to a place (pinneddrag.js)
 };
 
 // groundMoves gives, for each type whose landing is a ground part (landings),
@@ -2635,6 +2646,7 @@ const writes = new Set([
   'read-session-options', 'continue-session',
   'rename-thread', 'auto-rename-thread',
   'set-thread-group', 'new-thread-group', 'edit-thread-group', 'ungroup-threads',
+  'place-thread', 'place-thread-group',
 ]);
 
 // onAMessage is the types that act on one message: slk refuses each when

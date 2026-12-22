@@ -96,12 +96,15 @@ var pinnedGroupRanks = map[string]int{"shelf": 1, "quiet": 2, "news": 3, "needs"
 // name, the count of its rows here, and the word of its loudest member,
 // which shows while it is folded), the header's menu items and the
 // Ungroup question, which counts all its threads (members), then its
-// rows.
+// rows. Of members equally loud the header speaks for the first that
+// needs him, as slk orders those, and else for the one with the newest
+// activity, which the place he gave a row by hand does not change.
 func pinnedGroupHTML(g pinned.ThreadGroup, rows []PinnedRow, open string, members int) string {
 	var b strings.Builder
 	loud := rows[0]
 	for _, r := range rows[1:] {
-		if pinnedGroupRanks[r.Rank] > pinnedGroupRanks[loud.Rank] {
+		rank, top := pinnedGroupRanks[r.Rank], pinnedGroupRanks[loud.Rank]
+		if rank > top || rank == top && r.Rank != "needs" && r.ActivityAt.After(loud.ActivityAt) {
 			loud = r
 		}
 	}
@@ -115,7 +118,11 @@ func pinnedGroupHTML(g pinned.ThreadGroup, rows []PinnedRow, open string, member
 	fmt.Fprintf(&b, `<span class="pn-count">%d</span>%s`, len(rows), pinnedWordHTML(loud.Word))
 	b.WriteString(`<button type="button" class="pn-more" tabindex="-1" aria-label="More for this group" title="Rename, icon, ungroup">` + pinnedIcon("more", "") + `</button>`)
 	b.WriteString(`<span class="pn-rowmenu" hidden>`)
-	for _, it := range [][2]string{{"rename", "Rename…"}, {"icon", "Icon…"}, {"ungroup", "Ungroup…"}} {
+	items := [][2]string{{"rename", "Rename…"}, {"icon", "Icon…"}}
+	if !g.PlaceAt.IsZero() {
+		items = append(items, [2]string{PinnedOrderMenu, PinnedOrderMenuLabel}) // pinnedplace.go
+	}
+	for _, it := range append(items, [2]string{"ungroup", "Ungroup…"}) {
 		fmt.Fprintf(&b, `<span class="pn-ri" role="menuitem" data-action="%s"><span class="nm">%s</span></span>`, it[0], it[1])
 	}
 	fmt.Fprintf(&b, `</span><span class="pn-gask" hidden>Ungroup <bdi>%s</bdi>? Its %d %s stay pinned.</span></div><div class="pn-grows">`, esc(g.Name), members, threads)

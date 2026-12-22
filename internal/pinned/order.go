@@ -148,7 +148,8 @@ func newestFirst(a, b row) bool {
 }
 
 // Order is the sidebar's order: rows that need him by cause and then
-// newest activity, the list and Working by newest activity (a thread in
+// newest activity, the list by the place he gave a row by hand and else
+// by newest activity (listLess), Working by newest activity (a thread in
 // a ThreadGroup whose agent works stays in the list), Snoozed by
 // soonest wake with "until woken" last, Settled by newest settled.
 //
@@ -198,9 +199,10 @@ func Order(ts []Thread, held *Held, now time.Time, o Options) Sidebar {
 		}
 		return newestFirst(a, b)
 	})
-	for _, rs := range [][]row{list, quiet, working} {
-		sort.Slice(rs, func(i, j int) bool { return newestFirst(rs[i], rs[j]) })
+	for _, rs := range [][]row{list, quiet} {
+		sort.Slice(rs, func(i, j int) bool { return listLess(rs[i].t, rs[j].t) }) // place.go
 	}
+	sort.Slice(working, func(i, j int) bool { return newestFirst(working[i], working[j]) })
 	sort.Slice(snoozedRows, func(i, j int) bool {
 		a, b := snoozedRows[i], snoozedRows[j]
 		if a.t.UntilWoken != b.t.UntilWoken {

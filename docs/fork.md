@@ -8241,7 +8241,13 @@ slk's toasts (`threadpage_toasts_fork.go`, `internal/gui/toasts.go`, `toasts.js`
   that action's commands answered with, shows at the right of the key
   line: one line, the newest only, with the info mark, gone after 4 s,
   cut at a word's end when the line is narrower than its words (its
-  title keeps them whole).
+  title keeps them whole). It takes room from the hints, so the key
+  line is drawn again when a toast shows and when it goes: a hint the
+  toast leaves no room for goes whole, never part-way, and is back
+  when the toast is gone (`tools/pagetest/toasts.mjs`). The rule is the
+  key line's at every width: a hint is whole or gone, and a key never
+  stays without its label (`tools/pagetest/session.mjs` holds it at
+  1100 px with the keyboard in the Claude Code panel).
   "Marked unread" from the page's mark unread arrives a step after
   Slack's answer settled the outcome, so the rule follows answers, not
   steps.
@@ -9399,7 +9405,13 @@ keep that from costing him a move:
   `SavePinnedThread`), as the slk he made it in showed it, and pins a
   thread that is not pinned. His last move on a thread stands: made in
   a slk that has not yet read his move before it, it writes over that
-  move.
+  move. The thread's group and its place in the list are no part of
+  that pin: a save writes them only when it inserts the row, and a
+  drop writes them itself (`PlacePinnedThread`,
+  `PlacePinnedThreadGroup`), with the places of the rows it moved to
+  make room, all of it or nothing. So a settle made in a slk that has
+  not read his drop keeps the drop, and a drop whose row or room
+  another slk unpinned is refused whole and read again.
 - **A change slk makes on its own writes only what it changed**
   (`changePinned`, `ChangePinnedThread`): a verdict, a wake, an
   auto-settle, a return, "Woke" cleared by opening the thread. The
@@ -9435,10 +9447,12 @@ keep that from costing him a move:
 
 `TestPinnedTwoSlks_EveryOrderKeepsTheSentences` holds them: two real
 `App`s over a model of the store, run breadth-first through every
-order of his moves, the changes slk makes on its own (a verdict, the
+order of his moves, his drops (a thread at the list's ends, between
+two rows that leave no room, on a group's header and out of a group; a
+group's block), the changes slk makes on its own (a verdict, the
 timer waking or settling a thread, a mention that brings one back, an
 open that clears "Woke"), each job's store calls, each message's
-arrival, the poll and a restart (about 62,000 states, 4 s). A return
+arrival, the poll and a restart (about 104,000 states, 8 s). A return
 by another event than a mention goes through the same `pinnedReturns`
 and is not an event of its own.
 Its header states the five sentences it checks, among them that a read
@@ -9448,7 +9462,10 @@ written, no slk is killed with a move of his queued, and the store
 does not fail. `TestPinnedWalk_TheStoreAnswersAsTheModel` holds the
 model to the real cache, on two handles of one file. The orders the
 check first failed on are tests of their own
-(`pinnedthreads_twoslks_found_fork_test.go`).
+(`pinnedthreads_twoslks_found_fork_test.go`), and so is what the walk
+found (`pinnedwalk_found_fork_test.go`): a title, and room made of
+places the rows already hold, each moved the version with nothing
+changed.
 
 Limits, both from a change of slk's own made in the two seconds
 before its slk reads a move of his, and both better than the whole-pin
@@ -9777,13 +9794,17 @@ icon, name, count) over its rows, indented on a hairline. Enter or a
 click on the header folds it; a folded group shows the open thread's row,
 as a folded shelf does, and in place of the count the word of its
 loudest member with that word's shape, on that row's ground when it
-needs the reader. `T` on a row opens its group menu (the workspace's
+needs the reader (of members equally loud, the first that needs him,
+else the one with the newest activity, wherever he put its rows). `T`
+on a row opens its group menu (the workspace's
 other groups, New group…, Remove from group; also "Add to group…" or
 "Move to group…" in the row's "…"); `T` on a header, or its "…", opens
 the group's menu (Rename…, Icon…, Ungroup…, which asks first in the
 menu's place, `y` / `n`). New group…, Rename… and Icon… open a one-line
-field; a typed name that matches a group (case ignored) joins it. The
-slk look and the terminal show no groups.
+field; a typed name that matches a group (case ignored) joins it. A row
+of the list and a group's header drag with the mouse to a place the
+reader picks ("A place given by hand" below). The slk look and the
+terminal show no groups.
 
 - **Where a group sits.** `pinned.Order` still ranks every thread;
   `pinned.Blocks` then draws each group's list members together, at its
@@ -9808,21 +9829,27 @@ slk look and the terminal show no groups.
   through `writePinnedThreads`, which writes first so it waits for another
   slk's write rather than fail, and moves the version once and every
   slk sharing the cache reads it at its next poll; a rename is one row.
-  `SavePinnedThread` writes `thread_group` on an insert only, so a
-  settle, a snooze or an Undo never changes a thread's group, and Undo
-  of an unpin puts the thread back in its group. An older slk's
+  `SavePinnedThread` writes `thread_group` and `place_at` on an insert
+  only, so a settle, a snooze or their Undo never changes a thread's
+  group or place, and Undo of an unpin puts the thread back in both;
+  `PlacePinnedThread` is the one write of the two. An older slk's
   statements name their columns: its upsert leaves the group, its
   insert writes 0, its unpin deletes the row and the membership. A
-  group with no pinned thread is not listed, and the next group write
-  deletes it.
+  group with no pinned thread is not listed, and the next write of a
+  thread's place, of a new group or of an ungroup deletes it (the write
+  that emptied it keeps it, for that move's Undo).
 - **slk** (`internal/ui/pinnedthreads_groups_fork.go`). The groups load
   and reload with the pins; a thread whose group slk does not know draws
   ungrouped. Moving a thread in or out of a group, Ungroup, a rename and
   an icon change slk's state at once, then write, then read the store
-  again; a new group draws when that read lands. Group changes show no
-  notice and have no Undo. The store's side is an optional interface
-  (`PinnedThreadGroupService`), so a store without it refuses every
-  group action.
+  again; a new group draws when that read lands. A thread moved in or
+  out of a group, from the menu or by a drop, shows the notice the other
+  moves show ("Moved to Kiosk launch", "Moved out of Kiosk launch") with
+  Undo: both end in one function (`placePinnedThread`), and New group…
+  shows the same notice at once, before the store names the group.
+  Ungroup, a rename and an icon show none. The store's side is an
+  optional interface (`PinnedThreadGroupService`), so a store without it
+  refuses every group action.
 - **The page** (`pinned.js`, `internal/gui/pinnedgroups.go`). Whether a
   group is folded is the page's own, kept in a cookie by workspace and
   group, as the look is. The field's keys are its own (no letter is a
@@ -9840,10 +9867,140 @@ slk look and the terminal show no groups.
   none, as no move acts on a whole group. A header's words take its
   whole width and give way to its "…" only while it shows, as a row's
   title does.
+- **A place given by hand** (`internal/pinned/place.go`,
+  `internal/ui/pinnedthreads_place_fork.go`, `pinneddrag.js`). The reader
+  drags a row of the list, or a group's header, to a slot between two
+  rows; a row dropped on a group's header or between its rows joins the
+  group, and one dropped outside leaves it. What is stored is one time,
+  `place_at`, on the pin or on the group (Unix nanoseconds, 0 for none;
+  `agent_thread_marks.place_at`, `pinned_thread_groups.place_at`), on
+  the scale the list already sorts by: a row sorts at its place when it
+  has one and at its newest activity when it has not
+  (`pinned.ListAt`), and a placed group's rows sort together at the
+  group's place, each at its own among them. A drop between two rows
+  stores the time halfway between theirs, at the top of the list the
+  time of the drop, at the end a second under the last row
+  (`pinned.PlaceBetween`). So one drop writes one row, every row the
+  reader never placed keeps flowing by activity, and with no place
+  stored the order is what it was. A place lasts until the row is
+  dropped again or its menu's "Put back in activity order" gives it up
+  (on a group's menu too); a reply in a placed row no longer lifts it.
+  The rows that need the reader stay above the list in slk's order
+  whatever is stored, and a group with such a row still rises: a place
+  does not bury "Waits for you". A drop there is kept for when the row
+  needs him no longer, and the notice says so. One case does draw such
+  a row under rows of the list, by a rule older than places: a group's
+  block is drawn where the open thread's row is when that row is a
+  member (`pinned.Blocks`, so the block of the thread being read keeps
+  its place). So with the open thread's row dragged into a group that
+  holds a row that needs him, the whole group is drawn at the open
+  row's slot, among the list's rows, while that thread stays open.
+  - *The page names rows, never a time.* `place-thread` carries the
+    group and the keys of the rows over and under the slot;
+    `place-thread-group` the same for a group. slk finds the slot in the
+    list as it draws it now and refuses the drop when the two are no
+    longer neighbours ("The list changed. Drag again."), so a drop aimed
+    at a list that moved lands nowhere. It also refuses a slot among the
+    rows that need the reader (a slot between rows: a drop on the header
+    of a group that holds such a row joins the group, under its rows
+    that need him, and the page gives that header no slot over or under
+    it, so its whole height takes the row), a row on a shelf, a group whose every
+    row is on one (its drop and its "Put back in activity order": no
+    header draws to ask either from, and the notice would have no row
+    to ring or to undo by), and a drop while the order is frozen after
+    a socket gap.
+  - *Two rows with no time between them* (under two nanoseconds apart:
+    about forty drops into the same gap) still take the drop:
+    `pinned.MakeRoom` gives the entries beside the slot new places that
+    keep their order, and the store writes them with the drop in one
+    transaction or writes nothing (`PlacePinnedThread`'s `room`). It
+    moves entries the reader placed, the fewest that reach a gap with
+    time to spare, under the slot or else over it, so a row he never
+    placed keeps following its activity; only between two rows he never
+    placed that sort at one time does it place the row under the slot.
+    Undo gives each of them its place back where it still holds the one
+    the drop gave it.
+  - *The write rule.* The release posts from inside the press's own
+    `pointerup`, an event of the reader's press act, so `slk.mayWrite`
+    passes with no exception; `pointermove` only draws. slk drawing the
+    list in another order while the button is down ends the drag with
+    the same words and nothing sent; a draw that leaves the order as it
+    was (the minute's tick) keeps it, and the release is then still the
+    drop: once a press is a drag, the page's press gate judges neither
+    its mouseup nor its click against the row it pressed
+    (`slk.pressDrags`), so new words on the held row (its age, a reply)
+    do not make the release say "The page moved. Click again." Esc, the
+    window losing the focus or changing size, and the browser taking the
+    pointer away (`pointercancel`) end it too. The click the browser makes of the
+    release is swallowed, so a drop opens nothing; a press that moves
+    under 6 px is the click it always was (T3 Code's distance). Only the
+    mouse drags: a finger scrolls (`tools/pagetest/sidebar-drag.mjs`).
+  - *What shows.* What is held stays in its place, dimmed in a dashed
+    box (a group is one box round its header and its rows), and a chip
+    with its title sits at the pointer's height, 8 px past the sidebar's
+    right edge while the pointer is over the sidebar, so it covers
+    nothing of the list, and 12 px to the right of the pointer past that
+    edge (to its left near the window's right edge). The slot is a blue line
+    with a ring at its left end, inset when it is inside a group; a
+    group that would take the row has a 2 px blue box, the same open or
+    folded. Where a release would do nothing the pointer is the no-drop
+    sign and the chip is at half strength. Letting go among the rows
+    that need the reader says why nothing moved, in the refusal's place
+    and words; over a shelf or off the sidebar, and on Esc, nothing is
+    said. While a row is held the key line names Esc Cancel alone (what
+    it still said of an earlier move goes when the drag starts), the
+    keys of the sidebar and of the columns do nothing, and no row or
+    header shows its hover buttons, so every title keeps its resting
+    width. After a drop into
+    a folded group the ring is on the group's header, and after a
+    group's own drop it is round the whole group, in the box the group
+    had while it was held (the notice names the group,
+    `PinnedNotice.RingGroup`). No row moves until
+    slk draws the list again: rows sliding under the pointer, as T3
+    Code's do, would be the page ordering rows, which is slk's alone.
+  - *The open thread's row* keeps the slot the reader clicked it in, so
+    its time may not be between its neighbours'. slk then takes the
+    slot's time from the rows around it that the order did place, and
+    after any drop holds the open row again where the order puts it now.
+    A group he did not place sits where its first row sorts: a row
+    dropped on its header gets a time between the block above and that
+    first row, so the group does not move.
+  - *Undo.* The notice of a drop ("Moved", or "Moved to ‹group›" and
+    "Moved out of ‹group›", over the title and "· stays here": a placed
+    row stops following its activity, and the notice is where he learns
+    it; for a row that needs him "Placed for later" over the title and
+    "· still needs you", for a group with such a row "· a thread needs
+    you") has Undo, the same `undo-thread-move`. Its two lines are one
+    line each: a long group name is cut after slk's words, and the title
+    is cut for the words after it, which never are
+    (`pinned.PlaceNotice`). Of Undo:
+    the move's record holds the group and place from before, and Undo is
+    refused once the row or the group changed again. A group whose last
+    thread a write takes out keeps its store row until the next write
+    that drops empty groups (a thread's place, a new group, an ungroup),
+    so that move can be taken back at once. After such a write, or once
+    the group was ungrouped, Undo is refused before anything is written
+    ("That group is gone, so the move was not undone."): slk remembers
+    which one group its last such write kept (`pinnedGroupThere`), since
+    the store's listing leaves out a group with no thread and slk reads
+    the store off its update loop. A group another slk dropped is not
+    known that way: that Undo answers done, the store refuses it, and
+    the failure shows a moment later.
+  - *Rejected.* A stored rank or a fractional index per row: every row
+    would then hold a fixed place, and the list would stop following
+    activity for rows the reader never touched, or slk would need a
+    second ordering to merge the two. Refusing a drop between two rows
+    with no time left between them ("Those two rows are too close for
+    one between them"): it named a cause he cannot see and asked for
+    something he did not want. A
+    place that expires at the row's next activity: he would drop a row
+    and watch the next reply undo it. Drops on or out of the shelves:
+    Settle and Snooze are one click on every row, and a slip while
+    reordering would settle a thread. Order among the rows that need
+    him, and inside a shelf: there the order is the meaning.
 - **Rejected.** T3's fixed place for groups above the ungrouped rows: it
-  can bury an ungrouped "Waits for you". Drag to reorder: slk orders by
-  state, so there is no place to drop on, and rows move under the
-  pointer. T3's 18 colours: colour by group invites red against green.
+  can bury an ungrouped "Waits for you". T3's 18 colours: colour by
+  group invites red against green.
   A copy of the group's name on every member, as T3 keeps it: a rename
   would be a write per thread. Moves on a whole group (settle, snooze,
   unpin from the header): each would need one Undo for many rows.

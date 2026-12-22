@@ -31,6 +31,7 @@ var (
 	errNotPinned = errors.New("that thread is not pinned")
 	errGroupGone = errors.New("that group is gone")
 	errThreadKey = errors.New("workspace and thread required")
+	errNoRoom    = errors.New("making room: an entry is not in the list")
 )
 
 // rowKey is a row's primary key as stored.
@@ -56,6 +57,7 @@ type row struct {
 	verdictAskedAt  int64
 	threadGroup     int64
 	firstPrompt     string
+	placeAt         int64 // Unix nanoseconds, where the other times are seconds
 }
 
 // pinned is when the row was pinned, as a reader takes it: an older
@@ -74,14 +76,19 @@ func Columns() []string {
 		"marked_at", "pinned_at", "settled_at", "auto_settled", "unsettled_at", "snooze_until",
 		"until_woken", "woke_at", "verdict_key", "verdict_state", "auto_title", "typed_title",
 		"title_asked_at", "title_failures", "verdict_asked_key", "verdict_asked_at",
-		"thread_group", "first_prompt"}
+		"thread_group", "first_prompt", "place_at"}
 }
 
 // GroupColumns is the columns of pinned_thread_groups the model keeps.
 // created_at is written and never read, so the model has no field for it.
-func GroupColumns() []string { return []string{"id", "workspace_id", "name", "icon", "created_at"} }
+func GroupColumns() []string {
+	return []string{"id", "workspace_id", "name", "icon", "created_at", "place_at"}
+}
 
-type group struct{ ws, name, icon string }
+type group struct {
+	ws, name, icon string
+	placeAt        int64 // Unix nanoseconds
+}
 
 // Store is the model. The zero value is not ready: use New.
 type Store struct {
@@ -176,6 +183,21 @@ func at(s int64) time.Time {
 	return time.Unix(s, 0)
 }
 
+// placeUnix is cache.placeUnix; placeTime is cache.placeTime.
+func placeUnix(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixNano()
+}
+
+func placeTime(ns int64) time.Time {
+	if ns == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, ns)
+}
+
 // inWorkspace says a row stored under k is one of ws's threads
 // (cache.workspaceThreads).
 func inWorkspace(k rowKey, ws string) bool {
@@ -203,6 +225,7 @@ func (s *Store) PinnedThreads(ws string) ([]pinned.Pin, error) {
 		p.AutoSettled, p.UntilWoken = r.autoSettled, r.untilWoken
 		p.VerdictKey, p.VerdictState = r.verdictKey, pinned.AgentState(r.verdictState)
 		p.AutoTitle, p.TypedTitle, p.ThreadGroup = r.autoTitle, r.typedTitle, r.threadGroup
+		p.PlaceAt = placeTime(r.placeAt)
 		if k.ch == "" {
 			p.FirstPrompt = r.firstPrompt
 		}
@@ -226,8 +249,8 @@ func (s *Store) PinnedThreads(ws string) ([]pinned.Pin, error) {
 }
 
 // SavePinnedThread inserts p's row or writes its nine move and verdict
-// columns; the group is written on an insert only, the titles and the
-// first prompt only where the row has none.
+// columns; the group and the place are written on an insert only, the
+// titles and the first prompt only where the row has none.
 func (s *Store) SavePinnedThread(p pinned.Pin) error {
 	if p.Team == "" || p.Thread == "" || !p.HasSlack() && !pinned.IsThreadID(p.Thread) {
 		return errThreadKey
@@ -248,7 +271,7 @@ func (s *Store) SavePinnedThread(p pinned.Pin) error {
 		}
 	}
 	if !ok {
-		r.markedAt, r.threadGroup = unix(p.PinnedAt), p.ThreadGroup
+		r.markedAt, r.threadGroup, r.placeAt = unix(p.PinnedAt), p.ThreadGroup, placeUnix(p.PlaceAt)
 	}
 	if (p.AutoTitle != "" || p.TypedTitle != "") && r.autoTitle == "" && r.typedTitle == "" {
 		r.autoTitle, r.typedTitle = p.AutoTitle, p.TypedTitle
@@ -366,7 +389,8 @@ func (s *Store) listed(id int64) bool {
 	return false
 }
 
-// groupThere refuses a group that is not team's or is not listed.
+// groupThere refuses a group that is not team's or is not listed
+// (cache.threadGroupExists).
 func (s *Store) groupThere(team string, id int64) error {
 	if g, ok := s.groups[id]; !ok || g.ws != team || !s.listed(id) {
 		return errGroupGone
@@ -374,10 +398,12 @@ func (s *Store) groupThere(team string, id int64) error {
 	return nil
 }
 
-// dropEmpty deletes team's groups that are not listed.
-func (s *Store) dropEmpty(team string) {
+// dropEmpty deletes team's groups that are not listed, but for keep (0:
+// none): the group the write in hand took a thread out of, whose row
+// stays until the next group write so that the move's Undo finds it.
+func (s *Store) dropEmpty(team string, keep int64) {
 	for id, g := range s.groups {
-		if g.ws == team && !s.listed(id) {
+		if g.ws == team && id != keep && !s.listed(id) {
 			delete(s.groups, id)
 		}
 	}
@@ -388,7 +414,7 @@ func (s *Store) PinnedThreadGroups(ws string) ([]pinned.ThreadGroup, error) {
 	var out []pinned.ThreadGroup
 	for id, g := range s.groups {
 		if g.ws == ws && s.listed(id) {
-			out = append(out, pinned.ThreadGroup{ID: id, Team: ws, Name: g.name, Icon: g.icon})
+			out = append(out, pinned.ThreadGroup{ID: id, Team: ws, Name: g.name, Icon: g.icon, PlaceAt: placeTime(g.placeAt)})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
@@ -396,24 +422,89 @@ func (s *Store) PinnedThreadGroups(ws string) ([]pinned.ThreadGroup, error) {
 	return out, nil
 }
 
-// SetPinnedThreadGroup puts the pinned thread k in group, 0 for none.
-func (s *Store) SetPinnedThreadGroup(k pinned.Key, group int64) error {
+// PlacePinnedThread puts the pinned thread k in group (0: none) at the
+// place at (zero: none), and gives room's entries their places, all of
+// it or nothing. The group may be one that is not listed: the group k
+// left keeps its row until the next group write, so putting k back
+// finds it.
+func (s *Store) PlacePinnedThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error {
 	if group != 0 {
-		if err := s.groupThere(k.Team, group); err != nil {
-			return err
+		if g, ok := s.groups[group]; !ok || g.ws != k.Team {
+			return errGroupGone
 		}
 	}
 	r, ok := s.rows[stored(k)]
 	if !ok {
 		return errNotPinned
 	}
-	if r.threadGroup != group {
-		r.threadGroup = group
-		s.rows[stored(k)] = r
+	if err := s.roomThere(k.Team, room); err != nil {
+		return err
+	}
+	was := r.threadGroup
+	changed := was != group || r.placeAt != placeUnix(at)
+	r.threadGroup, r.placeAt = group, placeUnix(at)
+	s.rows[stored(k)] = r
+	if s.makeRoom(room) || changed {
 		s.version++
 	}
-	s.dropEmpty(k.Team)
+	s.dropEmpty(k.Team, was)
 	return nil
+}
+
+// PlacePinnedThreadGroup gives ws's listed group id the place at (zero:
+// none), and room's entries theirs, all of it or nothing.
+func (s *Store) PlacePinnedThreadGroup(ws string, id int64, at time.Time, room ...pinned.Place) error {
+	if err := s.groupThere(ws, id); err != nil {
+		return err
+	}
+	if err := s.roomThere(ws, room); err != nil {
+		return err
+	}
+	g := s.groups[id]
+	changed := g.placeAt != placeUnix(at)
+	g.placeAt = placeUnix(at)
+	s.groups[id] = g
+	if s.makeRoom(room) || changed {
+		s.version++
+	}
+	return nil
+}
+
+// roomThere refuses room when one of its entries is not team's or is
+// not in the store: a group by its row, listed or not, a thread by its
+// pin.
+func (s *Store) roomThere(team string, room []pinned.Place) error {
+	for _, r := range room {
+		if r.Group != 0 {
+			if g, ok := s.groups[r.Group]; !ok || g.ws != team {
+				return errNoRoom
+			}
+			continue
+		}
+		if _, ok := s.rows[stored(r.Key)]; !ok || r.Key.Team != team {
+			return errNoRoom
+		}
+	}
+	return nil
+}
+
+// makeRoom writes room's places, which roomThere passed, and says
+// whether one of them was new to its row.
+func (s *Store) makeRoom(room []pinned.Place) (changed bool) {
+	for _, r := range room {
+		if r.Group != 0 {
+			g := s.groups[r.Group]
+			changed = changed || g.placeAt != placeUnix(r.At)
+			g.placeAt = placeUnix(r.At)
+			s.groups[r.Group] = g
+			continue
+		}
+		row := s.rows[stored(r.Key)]
+		changed = changed || row.placeAt != placeUnix(r.At)
+		row.placeAt = placeUnix(r.At)
+		s.rows[stored(r.Key)] = row
+	}
+	return changed
 }
 
 // NewPinnedThreadGroup puts the pinned thread k in the listed group of
@@ -440,12 +531,13 @@ func (s *Store) NewPinnedThreadGroup(k pinned.Key, name string, _ time.Time) (in
 		id = s.lastGroup
 		s.groups[id] = group{ws: k.Team, name: name}
 	}
-	if r.threadGroup != id {
+	was := r.threadGroup
+	if was != id {
 		r.threadGroup = id
 		s.rows[stored(k)] = r
 		changed = true
 	}
-	s.dropEmpty(k.Team)
+	s.dropEmpty(k.Team, was)
 	if changed {
 		s.version++
 	}
@@ -458,7 +550,8 @@ func (s *Store) EditPinnedThreadGroup(g pinned.ThreadGroup) error {
 		return err
 	}
 	if was := s.groups[g.ID]; was.name != g.Name || was.icon != g.Icon {
-		s.groups[g.ID] = group{ws: g.Team, name: g.Name, icon: g.Icon}
+		was.name, was.icon = g.Name, g.Icon
+		s.groups[g.ID] = was
 		s.version++
 	}
 	return nil
@@ -476,7 +569,7 @@ func (s *Store) UngroupPinnedThreads(ws string, id int64) error {
 		}
 	}
 	s.version++
-	s.dropEmpty(ws)
+	s.dropEmpty(ws, 0)
 	return nil
 }
 

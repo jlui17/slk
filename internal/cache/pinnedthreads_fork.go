@@ -54,6 +54,9 @@ func (db *DB) migratePinnedThreads() error {
 	if err := db.migrateThreadGroups(); err != nil { // pinnedthreadgroups_fork.go
 		return err
 	}
+	if err := db.migrateThreadPlaces(); err != nil { // pinnedthreadplace_fork.go
+		return err
+	}
 	if err := db.migrateNoSlackThreads(); err != nil { // threadworkspace_fork.go
 		return err
 	}
@@ -70,7 +73,7 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 		SELECT channel_id, thread_ts,
 		       CASE WHEN pinned_at = 0 THEN marked_at ELSE pinned_at END AS pinned,
 		       settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
-		       verdict_key, verdict_state, thread_group
+		       verdict_key, verdict_state, thread_group, place_at
 		FROM agent_thread_marks
 		WHERE `+workspaceThreads+`
 		ORDER BY pinned, channel_id, thread_ts`, slack, noSlack)
@@ -81,15 +84,16 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 	var out []pinned.Pin
 	for rows.Next() {
 		p := pinned.Pin{Key: pinned.Key{Team: workspaceID}}
-		var pinnedAt, settled, unsettled, snooze, woke int64
+		var pinnedAt, settled, unsettled, snooze, woke, place int64
 		var verdict string
 		if err := rows.Scan(&p.Channel, &p.Thread, &pinnedAt, &settled, &p.AutoSettled, &unsettled,
-			&snooze, &p.UntilWoken, &woke, &p.VerdictKey, &verdict, &p.ThreadGroup); err != nil {
+			&snooze, &p.UntilWoken, &woke, &p.VerdictKey, &verdict, &p.ThreadGroup, &place); err != nil {
 			return nil, fmt.Errorf("scanning pinned thread: %w", err)
 		}
 		p.PinnedAt, p.SettledAt, p.UnsettledAt = pinTime(pinnedAt), pinTime(settled), pinTime(unsettled)
 		p.SnoozeUntil, p.WokeAt = pinTime(snooze), pinTime(woke)
 		p.VerdictState = pinned.AgentState(verdict)
+		p.PlaceAt = placeTime(place)
 		out = append(out, p)
 	}
 	out, err = db.withPinnedTitles(workspaceID, out, rows.Err()) // pinnedthreadtitles_fork.go
@@ -101,9 +105,10 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 // a save of the row as PinnedThreads answers it leaves it, an older
 // build's mark (pinned_at 0, read as its marked_at) too. A new row's
 // marked_at is its pinned_at, which an older binary reads as the time
-// of an :agent mark. thread_group is written only on an insert (an
-// unpin's Undo puts the thread back in its group): on an update a move
-// keeps the group the store holds (SetPinnedThreadGroup owns it).
+// of an :agent mark. thread_group and place_at are written only on an
+// insert (an unpin's Undo puts the thread back in its group and its
+// place): on an update a move keeps what the store holds
+// (PlacePinnedThread owns both).
 func (db *DB) SavePinnedThread(p pinned.Pin) error {
 	if err := checkThreadKey(p.Key); err != nil { // threadworkspace_fork.go
 		return fmt.Errorf("saving pinned thread: %w", err)
@@ -113,8 +118,8 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 		res, err := tx.Exec(`
 			INSERT INTO agent_thread_marks (workspace_id, channel_id, thread_ts, marked_at,
 				pinned_at, settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
-				verdict_key, verdict_state, thread_group)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				verdict_key, verdict_state, thread_group, place_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (workspace_id, channel_id, thread_ts) DO UPDATE SET
 				pinned_at = excluded.pinned_at,
 				settled_at = excluded.settled_at,
@@ -134,7 +139,7 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 			p.Team, p.Channel, p.Thread, pinUnix(p.PinnedAt),
 			pinUnix(p.PinnedAt), pinUnix(p.SettledAt), p.AutoSettled, pinUnix(p.UnsettledAt),
 			pinUnix(p.SnoozeUntil), p.UntilWoken, pinUnix(p.WokeAt),
-			p.VerdictKey, string(p.VerdictState), p.ThreadGroup)
+			p.VerdictKey, string(p.VerdictState), p.ThreadGroup, placeUnix(p.PlaceAt))
 		if err != nil {
 			return false, err
 		}

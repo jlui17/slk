@@ -78,6 +78,27 @@ await page.shot('toasts-760.png');
 
 await js("slk.toast('Unknown command: frob.')");
 check('slk.toast shows words the same way', (await T()).text === 'Unknown command: frob.');
+
+// A toast takes room from the hints: one that shows takes whole hints
+// off the line, never part of one, and they are back when it goes, also
+// when the line was drawn while it showed.
+const hints = () => js(`(() => {
+  const h = document.getElementById('hints');
+  const right = h.getBoundingClientRect().right;
+  const all = [...h.children].filter((c) => c.getClientRects().length);
+  return { n: all.length, cut: all.filter((c) => c.getBoundingClientRect().right > right + 1).map((c) => c.textContent.trim()) };
+})()`);
+await sleep(4300);
+await page.asReader('slk.keyline()');
+const rest = await hints();
+await js(`slk.toast(${JSON.stringify(long)}, 'refused')`); // as the page says a refusal: no part of slk's comes with it
+await sleep(100);
+const beside = await hints();
+check('a toast that shows takes whole hints off the key line: no hint left is cut part-way', (await T()).shown && beside.n < rest.n && !beside.cut.length && !rest.cut.length, { rest, beside });
+await page.asReader('slk.keyline()');
+await sleep(4300);
+const after = await hints();
+check('when the toast goes, the hints it took are back, also when the line was drawn while it showed', !(await T()).shown && after.n === rest.n && !after.cut.length, { rest, after });
 check('nothing was sent to slk', !s.posts.length, s.posts);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

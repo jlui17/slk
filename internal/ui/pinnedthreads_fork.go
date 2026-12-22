@@ -41,6 +41,9 @@ type pinnedThreads struct {
 	team    string
 	entries map[pinned.Key]*pinnedEntry
 	groups  []pinned.ThreadGroup // the workspace's thread groups (pinnedthreads_groups_fork.go)
+	// keptGroup is the group the store did not drop, empty or not, on
+	// slk's last write that drops empty groups (pinnedGroupThere).
+	keptGroup int64
 	// version is the store's version the entries were read at.
 	version int64
 	// gen moves with every change to a pin, a thread or the order:
@@ -655,7 +658,7 @@ func pinnedTSTime(ts string) time.Time {
 // pinnedThreadOf is e as internal/pinned reads it.
 func (a *App) pinnedThreadOf(e *pinnedEntry) pinned.Thread {
 	if !e.pin.HasSlack() {
-		return a.noSlackThreadOf(e) // pinnedthreads_noslack_fork.go
+		return a.withGroupPlace(a.noSlackThreadOf(e)) // pinnedthreads_noslack_fork.go, pinnedthreads_place_fork.go
 	}
 	judge := a.agentSidebar.requestVerdict != nil
 	f := pinned.Facts{
@@ -709,7 +712,7 @@ func (a *App) pinnedThreadOf(e *pinnedEntry) pinned.Thread {
 		}
 	}
 	f.NewestAt = pinnedTSTime(newest)
-	return pinned.Thread{Pin: a.pinnedKnownGroup(e.pin), Facts: f, Session: a.followSession(e.pin.Key)} // threadpage_session_fork.go
+	return a.withGroupPlace(pinned.Thread{Pin: a.pinnedKnownGroup(e.pin), Facts: f, Session: a.followSession(e.pin.Key)}) // threadpage_session_fork.go
 }
 
 // pinnedChannel is a conversation's name and kind as slk's sidebar has

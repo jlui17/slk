@@ -144,8 +144,11 @@ var pageActions = map[string]pageAction{
 	gui.ActionNewThreadGroup:  {do: (*App).pageNewThreadGroup, targets: pinnedTargets},
 	gui.ActionEditThreadGroup: {do: (*App).pageEditThreadGroup, targets: workspaceTargets},
 	gui.ActionUngroupThreads:  {do: (*App).pageUngroupThreads, targets: workspaceTargets},
-	gui.ActionPinThread:       {do: (*App).pagePinThread, targets: workspaceTargets, moves: true},
-	gui.ActionPreviewThread:   {do: (*App).pagePreviewThread, targets: workspaceTargets, quiet: true, reads: true},
+	// A place given by hand (pinnedthreads_place_fork.go).
+	gui.ActionPlaceThread:      {do: (*App).pagePlaceThread, targets: pinnedTargets},
+	gui.ActionPlaceThreadGroup: {do: (*App).pagePlaceThreadGroup, targets: workspaceTargets},
+	gui.ActionPinThread:        {do: (*App).pagePinThread, targets: workspaceTargets, moves: true},
+	gui.ActionPreviewThread:    {do: (*App).pagePreviewThread, targets: workspaceTargets, quiet: true, reads: true},
 	// Claude Code sessions (threadpage_session_fork.go): none moves slk's
 	// place.
 	gui.ActionStartSession:     {do: (*App).pageStartSession, targets: pinnedSlackTargets},

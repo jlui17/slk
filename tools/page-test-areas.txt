@@ -14,6 +14,7 @@ picker
 pinnedframe
 pintitles
 groups
+sidebar-drag
 row-actions
 rows
 notice-toast

@@ -16,7 +16,8 @@ import (
 
 // pinnedMoveOwns is the fields of a pin's record each move may change; a
 // move changes no other. Pin and unpin make and drop the record itself
-// (movePinned), so pinnedMoved refuses both.
+// (movePinned), and a place is a drop's, which writes the group and the
+// place itself (placePinnedThread), so pinnedMoved refuses all three.
 var pinnedMoveOwns = map[pinned.Move][]string{
 	pinned.MoveSettle:   {"SettledAt", "AutoSettled", "SnoozeUntil", "UntilWoken"},
 	pinned.MoveUnsettle: {"SettledAt", "AutoSettled", "UnsettledAt"},
@@ -24,6 +25,7 @@ var pinnedMoveOwns = map[pinned.Move][]string{
 	pinned.MoveWake:     {"SnoozeUntil", "UntilWoken", "WokeAt"},
 	pinned.MovePin:      nil,
 	pinned.MoveUnpin:    nil,
+	pinned.MovePlace:    nil,
 }
 
 // pinnedMoved over every way a pin is parked, every move and every snooze
@@ -36,7 +38,7 @@ func TestPinnedMoved_EveryParkMoveAndChoice(t *testing.T) {
 	base := pinned.Pin{
 		Key:      pinned.Key{Team: "T1", Channel: "C1", Thread: "1.2"},
 		PinnedAt: before, UnsettledAt: before, VerdictKey: "k", VerdictState: pinned.AgentIdle,
-		AutoTitle: "auto", TypedTitle: "typed", ThreadGroup: 3, FirstPrompt: "first",
+		AutoTitle: "auto", TypedTitle: "typed", ThreadGroup: 3, PlaceAt: before, FirstPrompt: "first",
 	}
 	parkFields := []string{"SettledAt", "AutoSettled", "SnoozeUntil", "UntilWoken", "WokeAt"}
 	fields := reflect.TypeOf(base)

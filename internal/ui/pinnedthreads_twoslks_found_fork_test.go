@@ -61,8 +61,11 @@ func (s *cachePinnedService) UserInfo(string) (string, bool, bool) { return "", 
 func (s *cachePinnedService) ThreadGroups(team string) ([]pinned.ThreadGroup, error) {
 	return s.db.PinnedThreadGroups(team)
 }
-func (s *cachePinnedService) SetThreadGroup(k pinned.Key, group int64) error {
-	return s.db.SetPinnedThreadGroup(k, group)
+func (s *cachePinnedService) PlaceThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error {
+	return s.db.PlacePinnedThread(k, group, at, room...)
+}
+func (s *cachePinnedService) PlaceThreadGroup(team string, group int64, at time.Time, room ...pinned.Place) error {
+	return s.db.PlacePinnedThreadGroup(team, group, at, room...)
 }
 func (s *cachePinnedService) NewThreadGroup(k pinned.Key, name string) error {
 	_, err := s.db.NewPinnedThreadGroup(k, name, time.Now())

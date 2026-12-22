@@ -87,6 +87,7 @@ resize
 wire
 slots-test
 row-actions
+sidebar-drag
 notice-toast
 logo
 shortaddress

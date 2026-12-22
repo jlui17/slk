@@ -165,7 +165,7 @@ func sharedCache(t *testing.T) (newer *DB, older *olderDB, group int64) {
 	}
 	group, err = newer.NewPinnedThreadGroup(olderNoSlack, "Kiosk", olderMade)
 	must(err)
-	must(newer.SetPinnedThreadGroup(olderSlackKey, group))
+	must(newer.PlacePinnedThread(olderSlackKey, group, time.Time{}))
 	return newer, openOlder(t, dsn), group
 }
 
@@ -435,7 +435,7 @@ func allThreadRows(t *testing.T, conn *sql.DB) []string {
 }
 
 // The migration runs on the owner's database at his next restart. On a
-// database made by main's schema it adds one column and changes no row;
+// database made by main's schema it adds its columns and changes no row;
 // run again, and by two slks at once, it changes nothing; and the older
 // slk still opens the database, lists what it listed and writes as it
 // wrote.
@@ -452,10 +452,12 @@ func TestMigrateNoSlackThreads_FromMainsSchema(t *testing.T) {
 		t.Fatalf("the newer slk's start on main's database: %v", err)
 	}
 	defer newer.Close()
-	// Each row is as it was, with the new column at its default, last.
+	// Each row is as it was, with the new columns at their defaults, last:
+	// first_prompt, and before it the places' place_at
+	// (pinnedthreadplace_fork.go), which a thread's row and a group's have.
 	after := allThreadRows(t, newer.conn)
 	for i := range after {
-		after[i] = strings.TrimSuffix(after[i], " first_prompt=")
+		after[i] = strings.TrimSuffix(strings.TrimSuffix(after[i], " first_prompt="), " place_at=0")
 	}
 	if !slices.Equal(after, before) {
 		t.Fatalf("the migration changed a row.\nbefore:\n%s\nafter:\n%s", strings.Join(before, "\n"), strings.Join(after, "\n"))

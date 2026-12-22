@@ -128,8 +128,8 @@ func TestNoSlackThread_KeptAsAPinnedSlackThreadIs(t *testing.T) {
 	if groups, err := db.PinnedThreadGroups("T1"); err != nil || len(groups) != 1 || groups[0].ID != group {
 		t.Fatalf("the groups are %+v %v; want Kiosk, though only it is in Kiosk", groups, err)
 	}
-	must(db.SetPinnedThreadGroup(slack, group))
-	must(db.SetPinnedThreadGroup(slack, 0))
+	must(db.PlacePinnedThread(slack, group, time.Time{}))
+	must(db.PlacePinnedThread(slack, 0, time.Time{}))
 	if groups, _ := db.PinnedThreadGroups("T1"); len(groups) != 1 {
 		t.Errorf("the group went when the Slack thread left it, with the other thread still in it: %+v", groups)
 	}
@@ -146,13 +146,25 @@ func TestNoSlackThread_KeptAsAPinnedSlackThreadIs(t *testing.T) {
 			t.Errorf("after Ungroup %+v is still in group %d", p.Key, p.ThreadGroup)
 		}
 	}
+	// Placed by hand (pinnedthreadplace_fork.go), and back to its activity.
+	place := made.Add(time.Nanosecond)
+	must(db.PlacePinnedThread(k, 0, place))
+	if got := pinOf(t, pinnedList(t, db, "T1"), k).PlaceAt; !got.Equal(place) {
+		t.Errorf("placed at %v, it loads with the place %v", place, got)
+	}
+	must(db.PlacePinnedThread(k, 0, time.Time{}))
 	solo, err := db.NewPinnedThreadGroup(k, "Solo", made)
 	must(err)
-	must(db.SetPinnedThreadGroup(k, 0))
+	must(db.PlacePinnedThread(k, 0, time.Time{}))
 	if groups, _ := db.PinnedThreadGroups("T1"); len(groups) != 0 {
 		t.Errorf("an empty group is listed: %+v", groups)
 	}
-	if err := db.SetPinnedThreadGroup(k, solo); err == nil {
+	// The write that emptied the group keeps its row for that move's Undo
+	// (PlacePinnedThread); the next group write deletes it.
+	must(db.PlacePinnedThread(k, solo, time.Time{}))
+	must(db.PlacePinnedThread(k, 0, time.Time{}))
+	must(db.PlacePinnedThread(slack, 0, time.Time{}))
+	if err := db.PlacePinnedThread(k, solo, time.Time{}); err == nil {
 		t.Error("it joined a group that is gone")
 	}
 	v = pinnedVersion(t, db)

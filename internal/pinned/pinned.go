@@ -38,6 +38,7 @@ type Pin struct {
 	AutoTitle    string     // the model's title for the thread, "" for none (titles.go)
 	TypedTitle   string     // the title he typed, "" for none; it wins over AutoTitle
 	ThreadGroup  int64      // the ThreadGroup it is in, 0 for none
+	PlaceAt      time.Time  // the place he gave it by hand, zero for none (place.go)
 	FirstPrompt  string     // a thread with no Slack thread: his first prompt's line, its title where a Slack thread has its root
 }
 
@@ -112,6 +113,9 @@ type Thread struct {
 	Pin
 	Facts   Facts
 	Session Session
+	// GroupPlaceAt is the place he gave its ThreadGroup by hand, zero for
+	// none: slk fills it from the group (place.go).
+	GroupPlaceAt time.Time
 }
 
 // Group is where a thread sits in the sidebar. The zero value is no
@@ -305,4 +309,5 @@ const (
 	MoveUnsettle Move = "unsettle"
 	MoveSnooze   Move = "snooze"
 	MoveWake     Move = "wake"
+	MovePlace    Move = "place" // a place or a group given by hand (place.go)
 )

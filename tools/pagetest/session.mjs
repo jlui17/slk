@@ -204,6 +204,18 @@ await inThread();
 await page.key('l');
 d = await drawn();
 check('l from the thread moves the keyboard into the panel, and the key line names its keys', d.keys && d.col === 'thread' && d.hints.includes('X End session') && d.hints.includes('s Hide') && d.hints.includes('Esc Back to the thread') && !d.hints.some((h) => h.startsWith('x ')), d.hints);
+// At 1100 px the line has no room for all of them. A hint that does not
+// fit goes whole: none is cut at the line's edge and no key stays without
+// its label, so "Esc Back to the thread" is whole or gone.
+await size(1100);
+const narrow = await js(`(() => {
+  const h = document.getElementById('hints');
+  const right = h.getBoundingClientRect().right;
+  return [...h.children].filter((c) => c.getClientRects().length).map((c) => ({ text: c.textContent.replace(/\\s+/g, ' ').trim(), keys: [...c.querySelectorAll('kbd')].map((k) => k.textContent).join(''), cut: c.getBoundingClientRect().right > right + 1 }));
+})()`);
+check('at 1100 px, with the keyboard in the panel, a hint the key line has no room for goes whole: none is cut at the line\'s edge and no key stays without its label',
+  narrow.length > 0 && narrow.length < d.hints.length && narrow.every((h) => !h.cut && h.text.length > h.keys.length) && !narrow.some((h) => h.keys === 'Esc' && h.text !== 'Esc Back to the thread'), { at1600: d.hints, at1100: narrow });
+await size(1600);
 await page.key('h');
 d = await drawn();
 check('h moves it back to the thread', !d.keys && d.col === 'thread', d);

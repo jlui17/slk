@@ -399,6 +399,7 @@ const passive = {
   scroll: 'follows where a stream is; what it asks of slk is posted alone (look, older, newest); the click guard moves its boxes with his scroll',
   wheel: 'the reader scrolling, which is no act: it counts his scrolls, and the click guard knows his scroll from a script\'s',
   pointermove: 'the reader is here, for the last look',
+  pointercancel: 'the browser took the pointer away: a row held in the pinned sidebar is let go (pinneddrag.js), and nothing is sent',
   load: 'an image that loaded may move controls: the click guard measures',
   transitionend: 'a transition that ended may have moved controls: the click guard measures',
   animationend: 'an animation that ended may have moved controls: the click guard measures',
@@ -772,6 +773,7 @@ const overPage = {
   'viewer.js: view': ['viewer'], 'workspaces.js: menu': ['workspaces'],
   'complete.js: pop': "no layer: a box's completion list is its field's own, open only while the box has the cursor, and closes as the cursor leaves the box or on a press outside it and the box",
   'pinned.js: toastEl': 'no layer: the notice of a move takes no keys and goes by itself, or by its own close button',
+  'pinneddrag.js: el': 'no layer: a drag\'s drop line and chip show only while the mouse button holds a row, take no press and no key, and go when the drag ends',
   'stream.js: notice': 'no layer: the line that says slk is not answering has no control and goes when slk answers',
 };
 const drawnOver = [...scripts].filter(([f]) => f.endsWith('.js')).flatMap(([f, lines]) => [...lines.join('\n').matchAll(/document\.body\.(?:append|prepend|appendChild)\(([\w.]+)/g)].map((m) => `${f}: ${m[1]}`));
@@ -839,6 +841,7 @@ const scrollWriters = [
   ['pinned.js', 'if (shelf) slk.ownScroll(shelf, (l) => { l.scrollTop = shelfTop; });', "the pinned sidebar's open shelf: the same"],
   ['pinned.js', 'if (r.top < b.top) slk.ownScroll(box, (x) => { x.scrollTop -= b.top - r.top; });', "the pinned sidebar: the smallest scroll that shows the row the keyboard or an open went to"],
   ['pinned.js', 'else if (r.bottom > b.bottom) slk.ownScroll(box, (x) => { x.scrollTop += r.bottom - b.bottom; });', 'the pinned sidebar: the same'],
+  ['pinneddrag.js', 'if (by) slk.ownScroll(list, (l) => { l.scrollTop += by; });', "the pinned sidebar's list: a row held near its top or bottom edge scrolls it, a few pixels a frame"],
   ['picker.js', 'if (s) slk.ownScroll(s, (x) => { x.scrollTop = top; });', "the picker's preview: the place it had, given back when slk draws the same thread again"],
   ['session.js', 'const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });', "the Claude Code panel's transcript: at its newest line while he has it there"],
   ['session.js', "if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });", "the Claude Code panel's transcript: his j"],
@@ -1124,12 +1127,22 @@ rule("a press listener reads no data-* attribute the identity leaves out (was, k
   ...(lineOf(pageRaw, /filter\(\(\[k\]\) => !\['was', 'keys'\]\.includes\(k\)\)/) < 0 ? ['page.js: identity leaves out other data-* than was and keys'] : []),
 ]);
 // S9b: a press's late click off its aim is refused, as at once, but one of
-// a press that only closed a layer lands nothing, as at once.
-rule("a late click off its aim is refused, unless its press only closed a layer (landsNothing)", lineOf(pageRaw, /^\s+if \(again\.aim && !again\.landsNothing && offAim\(e, again\.aim\)\) refuse\(again\);$/) < 0 ? ['page.js: a late click of a press that only closed a layer is judged off its aim'] : []);
+// a press that only closed a layer lands nothing, as at once, and one of
+// a press that became a drag (slk.pressDrags) is the drop's, not a click.
+rule("a late click off its aim is refused, unless its press only closed a layer (landsNothing) or became a drag (drags)", lineOf(pageRaw, /^\s+if \(again\.aim && !again\.landsNothing && !again\.drags && offAim\(e, again\.aim\)\) refuse\(again\);$/) < 0 ? ['page.js: a late click of a press that only closed a layer, or of one that became a drag, is judged off its aim'] : []);
 // S6: Chrome sends no click for a mouse release on another element than
 // its press's, or with its press's element taken out of the page: such a
-// release is refused there, at its mouseup, and he is told.
-rule('a mouse release off the control or message its press aimed at (releasedOffAim), or with what it pressed gone or taken out and put back (detached on its aim), is refused at its mouseup (actEnded)', lineOf(pageRaw, /^\s+if \(a\.kind === 'press' && e\.type === 'mouseup' && a\.pointerType === 'mouse' && !a\.refused && !a\.landsNothing && a\.aim\?\.on && \(a\.aim\.detached \|\| releasedOffAim\(a\)\)\) refuse\(a\);$/) < 0 ? ['page.js: no such refusal'] : []);
+// release is refused there, at its mouseup, and he is told. The release
+// of a press that became a drag is the drop, and is not judged.
+rule('a mouse release off the control or message its press aimed at (releasedOffAim), or with what it pressed gone or taken out and put back (detached on its aim), is refused at its mouseup (actEnded), unless the press became a drag (drags)', lineOf(pageRaw, /^\s+if \(a\.kind === 'press' && e\.type === 'mouseup' && a\.pointerType === 'mouse' && !a\.refused && !a\.landsNothing && !a\.drags && a\.aim\?\.on && \(a\.aim\.detached \|\| releasedOffAim\(a\)\)\) refuse\(a\);$/) < 0 ? ['page.js: no such refusal'] : []);
+// A drag's release is no click on the row it pressed: the click the
+// browser makes of it passes the gate unjudged (pinneddrag.js swallows
+// it), and pinneddrag.js says so when the drag starts.
+rule('the click of a press that became a drag is not judged against its aim (aimed), and pinneddrag.js marks the press when the drag starts (slk.pressDrags)', [
+  ...(lineOf(pageRaw, /^\s+if \(a\.landsNothing \|\| a\.drags\) return true;$/) < 0 ? ['page.js: aimed judges the click of a press that became a drag'] : []),
+  ...(lineOf(pageRaw, /^\s+if \(act\?\.kind === 'press' && !act\.released\) act\.drags = true;$/) < 0 ? ['page.js: slk.pressDrags does not mark the open press'] : []),
+  ...(lineOf(raw('pinneddrag.js'), /^\s+slk\.pressDrags\(\);$/) < 0 ? ['pinneddrag.js: start does not call slk.pressDrags'] : []),
+]);
 // S9: a finger lifted off its aim is refused at its pointerup, where it
 // lifted (the touch holds its pointerdown's element as the target), before
 // its mousedown, mouseup and click come on what lies there. What lies at

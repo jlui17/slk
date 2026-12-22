@@ -286,6 +286,17 @@
     for (const k of ['id', 'ring', 'channel', 'thread']) toastEl.dataset[k] = src.dataset[k];
     toastEl.replaceChildren(...kids);
     toastEl.hidden = false;
+    // A title with slk's words after it is cut here, at a letter: the
+    // browser's own ellipsis leaves the rest of the letter it cut as a
+    // gap before those words.
+    const nm = toastEl.querySelector('.tt .nm');
+    const range = document.createRange();
+    const over = () => (range.selectNodeContents(nm), range.getBoundingClientRect().width > nm.getBoundingClientRect().width + 0.01);
+    if (nm && over()) {
+      const letters = [...nm.textContent];
+      nm.title = nm.textContent;
+      for (let n = letters.length; n > 0 && over(); n--) nm.textContent = `${letters.slice(0, n - 1).join('').trimEnd()}…`;
+    }
     queueMicrotask(placeToast);
   }
   // placeToast puts the toast 12 px under the headers of what lies under
@@ -312,9 +323,9 @@
   // event (resize.js).
   (slk.onWidths ||= []).push(placeToast);
 
-  // drawNotice shows the newest notice's toast and rings the row it is
-  // about, or the folded shelf's header that holds it, for the first
-  // 2.4 s.
+  // drawNotice shows the newest notice's toast and rings what it is
+  // about for the first 2.4 s: the row, or the folded shelf's or group's
+  // header that holds it, or the whole block of a group he placed.
   function drawNotice() {
     const el = root?.querySelector('.pn-notice');
     if (!el) {
@@ -335,7 +346,8 @@
     if (age >= 2400) return;
     const row = rowByKey(el.dataset.ring);
     const hid = [...slot.querySelectorAll('.pn-row')].find((r) => r.dataset.key === el.dataset.ring);
-    const ring = row || hid?.closest('.pn-shelf')?.querySelector(':scope > .pn-shead') || hid?.closest('.pn-group')?.querySelector(':scope > .pn-ghead');
+    const group = el.dataset.ringGroup && [...slot.querySelectorAll('.pn-list .pn-group')].find((g) => g.dataset.group === el.dataset.ringGroup);
+    const ring = group || row || hid?.closest('.pn-shelf')?.querySelector(':scope > .pn-shead') || hid?.closest('.pn-group')?.querySelector(':scope > .pn-ghead');
     if (!ring) return;
     ring.classList.add('pn-ring');
     ring.style.animationDelay = `-${Math.round(age)}ms`;
@@ -731,6 +743,9 @@
     if (action === 'snooze') return openMenu('snooze', row, m.anchor);
     if (action === 'group') return openMenu('groups', row, m.anchor);
     closeMenu(name);
+    // "Order by activity again": the row gives up the place it was
+    // dragged to (pinneddrag.js) and stays where the keyboard is.
+    if (action === 'order-auto') return send('place-thread', row.dataset.channel, row.dataset.thread, { auto: true });
     act(row, action);
   }
 
@@ -758,6 +773,7 @@
     }
     closeMenu('group');
     if (action === 'rename' || action === 'icon') return openField(action, head, anchor);
+    if (action === 'order-auto') send('place-thread-group', '', '', { group: Number(head.dataset.group), auto: true });
     if (action === 'ungroup-yes') send('ungroup-threads', '', '', { group: Number(head.dataset.group) });
   }
 

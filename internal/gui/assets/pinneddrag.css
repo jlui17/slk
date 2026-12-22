@@ -1,0 +1,46 @@
+/* Dragging the pinned sidebar's rows (pinneddrag.js; docs/fork.md,
+   "Thread groups"). What is held stays in its place, dimmed, in a dashed
+   box; a chip with its title sits beside the pointer; the slot a drop
+   would take is a blue line with a ring at its left end, and a group
+   that would take the row has a blue outline. The pointer is a closed
+   hand while a drop has somewhere to go; where it has not, the pointer
+   is the no-drop sign and the chip fades: no state is told by colour
+   alone. */
+[data-look="t3"] {
+  .pn-row.pn-lifted, .pn-group.pn-lifted { opacity: 0.45; }
+  .pn-row.pn-lifted { outline: 1px dashed var(--ink-muted); outline-offset: -1px; }
+  /* A group that is held, or that would take the row, is one box round
+     its header and its rows, the same box for both. It is drawn over
+     them: a header's own ground would cover an outline's inner edge. */
+  .pn-group.pn-lifted, .pn-group.pn-droptarget { position: relative; }
+  .pn-group.pn-lifted::after, .pn-group.pn-droptarget::after { content: ""; position: absolute; inset: -1px; border-radius: 10px; pointer-events: none; }
+  .pn-group.pn-lifted::after { border: 1px dashed var(--ink-muted); }
+  .pn-group.pn-droptarget::after { border: 2px solid var(--blue); }
+  .pn-group.pn-droptarget { border-radius: 10px; background: var(--blue-wash); }
+  /* What is held shows no bar of the keyboard's row: its dashed edge is
+     there. */
+  #pinned .pn-lifted.at::before, #pinned .pn-lifted .at::before { content: none; }
+  /* During a drag no row or header offers its buttons, the keyboard's
+     row included, and each keeps its resting width for its words: the
+     pointer holds a row and can press none of them. */
+  &.pn-dragging #pinned :is(.pn-more, .pn-act) { opacity: 0; pointer-events: none; }
+  &.pn-dragging #pinned .pn-row .ttl { padding-right: 0; }
+  &.pn-dragging #pinned .pn-ghead { padding-right: 10px; }
+  /* Esc ends the drag: the key line's "Esc Sidebar" is not so while a
+     row is held (threadstate.js). */
+  &.pn-dragging #keyline .ts-esc { display: none; }
+  .pn-dropline { position: fixed; z-index: 60; height: 2px; border-radius: 1px; background: var(--blue); pointer-events: none; }
+  .pn-dropline::before {
+    content: ""; position: absolute; left: -5px; top: -3px; box-sizing: border-box; width: 8px; height: 8px;
+    border: 2px solid var(--blue); border-radius: 50%; background: var(--card);
+  }
+  .pn-dragchip {
+    position: fixed; z-index: 61; box-sizing: border-box; max-width: 260px; padding: 4px 9px; pointer-events: none;
+    background: var(--float); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--pop-shadow);
+    font: 500 13px/18px var(--label-face); color: var(--ink-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext;
+  }
+  &.pn-nodrop .pn-dragchip { opacity: 0.5; }
+  .pn-dropline[hidden], .pn-dragchip[hidden] { display: none; }
+}
+html.pn-dragging, html.pn-dragging * { cursor: grabbing !important; }
+html.pn-dragging.pn-nodrop, html.pn-dragging.pn-nodrop * { cursor: no-drop !important; }

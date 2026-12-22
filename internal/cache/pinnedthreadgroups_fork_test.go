@@ -91,7 +91,7 @@ func TestThreadGroups_OlderBinaryStatementsKeepMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetPinnedThreadGroup(b, id); err != nil {
+	if err := db.PlacePinnedThread(b, id, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -187,7 +187,7 @@ func TestThreadGroups_OneVersionMovePerWriteAndTwoSlksSeeIt(t *testing.T) {
 		return err
 	})
 	step("joining it again", 0, func() error { _, err := a.NewPinnedThreadGroup(y, "Release", time.Unix(1700000300, 0)); return err })
-	step("setting the group it is in", 0, func() error { return a.SetPinnedThreadGroup(y, id) })
+	step("setting the group it is in", 0, func() error { return a.PlacePinnedThread(y, id, time.Time{}) })
 	name := `<b>"Q&A"</b> 🚀 שחרור`
 	step("a rename with an icon", 1, func() error {
 		return a.EditPinnedThreadGroup(pinned.ThreadGroup{ID: id, Team: "T1", Name: name, Icon: "🚀"})
@@ -201,7 +201,7 @@ func TestThreadGroups_OneVersionMovePerWriteAndTwoSlksSeeIt(t *testing.T) {
 	if groupOfRow(t, b, x) != id || groupOfRow(t, b, y) != id {
 		t.Errorf("b reads the members in groups %d and %d, want %d", groupOfRow(t, b, x), groupOfRow(t, b, y), id)
 	}
-	step("taking one out", 1, func() error { return a.SetPinnedThreadGroup(y, 0) })
+	step("taking one out", 1, func() error { return a.PlacePinnedThread(y, 0, time.Time{}) })
 	step("ungrouping", 1, func() error { return a.UngroupPinnedThreads("T1", id) })
 	if gs := listedGroups(t, b, "T1"); len(gs) != 0 || groupOfRow(t, b, x) != 0 {
 		t.Errorf("after ungrouping: groups %+v, x in %d", gs, groupOfRow(t, b, x))
@@ -223,7 +223,7 @@ func TestThreadGroups_MovesKeepTheGroupAndUndoOfUnpinRestoresIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetPinnedThreadGroup(y, id); err != nil {
+	if err := db.PlacePinnedThread(y, id, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	settled := pinned.Pin{Key: x, PinnedAt: time.Unix(1700000000, 0), SettledAt: time.Unix(1700000500, 0)}
@@ -260,10 +260,10 @@ func TestThreadGroups_Refusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetPinnedThreadGroup(x, theirs); err == nil {
+	if err := db.PlacePinnedThread(x, theirs, time.Time{}); err == nil {
 		t.Error("a thread joined another workspace's group")
 	}
-	if err := db.SetPinnedThreadGroup(x, 999); err == nil {
+	if err := db.PlacePinnedThread(x, 999, time.Time{}); err == nil {
 		t.Error("a thread joined a group that does not exist")
 	}
 	if err := db.EditPinnedThreadGroup(pinned.ThreadGroup{ID: theirs, Team: "T1", Name: "Mine"}); err == nil {
@@ -321,7 +321,7 @@ func TestThreadGroups_WritesWaitForAnotherSlksWrites(t *testing.T) {
 		if i%2 == 1 {
 			target = 0
 		}
-		if err := a.SetPinnedThreadGroup(kb, target); err != nil {
+		if err := a.PlacePinnedThread(kb, target, time.Time{}); err != nil {
 			groupErrs = append(groupErrs, err)
 		}
 		if err := a.SavePinnedThread(pinned.Pin{Key: ka, PinnedAt: time.Unix(1700000000, 0), SettledAt: time.Unix(int64(1700000100+i), 0)}); err != nil {

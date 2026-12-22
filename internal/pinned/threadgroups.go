@@ -3,6 +3,7 @@ package pinned
 import (
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -15,6 +16,9 @@ type ThreadGroup struct {
 	Team string
 	Name string
 	Icon string // "" for none, else one emoji or one or two letters or digits
+	// PlaceAt is the place he gave the group by hand, zero for none
+	// (place.go).
+	PlaceAt time.Time
 }
 
 // ThreadGroupNameMax is how many characters a group's name keeps.

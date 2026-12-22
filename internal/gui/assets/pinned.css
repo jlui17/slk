@@ -156,9 +156,11 @@
   .pn-row:has(.pn-acts):hover .ttl, .pinned-keys .pn-row.at:has(.pn-acts) .ttl { padding-right: 78px; }
   .pn-act:hover { color: var(--ink-bold); }
 
-  /* A move's ring: 2.4 s around the row it was about, or the folded
-     shelf's header holding it. */
+  /* A move's ring: 2.4 s around the row it was about, the folded
+     shelf's or group's header holding it, or the whole group he placed,
+     in the box a held group has (pinneddrag.css). */
   .pn-ring { animation: pn-ring 2.4s ease-out forwards; }
+  .pn-group.pn-ring { border-radius: 10px; }
 
   /* ---------- Shelves: folded, with a count, fixed at the foot ---------- */
   .pn-shead {
@@ -286,6 +288,18 @@
      only then is cut; Undo stays on the right. */
   #pn-toast .t b, #pn-toast .tt { display: block; overflow-wrap: anywhere; }
   #pn-toast .tt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  /* A group's name after slk's words keeps them to one line: the name is
+     cut, as a row's title is, and slk's words never are. */
+  #pn-toast .t b:has(.gn) { display: flex; white-space: pre; }
+  #pn-toast .t b > span { flex: none; }
+  #pn-toast .t b .gn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* A notice with words after its title (the row stays where he put it,
+     or still needs him) has both on one line: the title is cut to make
+     room (pinned.js, at a letter, so no gap is left before the words),
+     those words never are. */
+  #pn-toast .tt:has(.tail) { display: flex; }
+  #pn-toast .tt .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #pn-toast .tt .tail { flex: none; white-space: pre; }
   #pn-toast .t b { font-weight: 600; font-size: 13.5px; color: var(--ink-bold); }
   #pn-toast .tt { color: color-mix(in srgb, var(--ink-muted) 75%, var(--ink-bold)); }
   .pn-undo {

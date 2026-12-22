@@ -16,8 +16,12 @@ func (s pinnedThreadService) ThreadGroups(team string) ([]pinned.ThreadGroup, er
 	return s.db.PinnedThreadGroups(team)
 }
 
-func (s pinnedThreadService) SetThreadGroup(k pinned.Key, group int64) error {
-	return s.db.SetPinnedThreadGroup(k, group)
+func (s pinnedThreadService) PlaceThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error {
+	return s.db.PlacePinnedThread(k, group, at, room...)
+}
+
+func (s pinnedThreadService) PlaceThreadGroup(team string, group int64, at time.Time, room ...pinned.Place) error {
+	return s.db.PlacePinnedThreadGroup(team, group, at, room...)
 }
 
 func (s pinnedThreadService) NewThreadGroup(k pinned.Key, name string) error {

@@ -57,7 +57,8 @@ type pinnedWalkStore interface {
 	UnpinThread(ws, ch, ts string) error
 	MarkAgentThread(ws, ch, ts string) error
 	UnmarkAgentThread(ws, ch, ts string) error
-	SetPinnedThreadGroup(pinned.Key, int64) error
+	PlacePinnedThread(pinned.Key, int64, time.Time, ...pinned.Place) error
+	PlacePinnedThreadGroup(string, int64, time.Time, ...pinned.Place) error
 	NewPinnedThreadGroup(pinned.Key, string, time.Time) (int64, error)
 	EditPinnedThreadGroup(pinned.ThreadGroup) error
 	UngroupPinnedThreads(string, int64) error
@@ -129,15 +130,75 @@ var (
 	pinnedWalkWaits   = []time.Duration{0, 30 * time.Second, 10 * time.Minute}
 	pinnedWalkMosts   = []time.Duration{time.Minute, 24 * time.Hour}
 	pinnedWalkStales  = []time.Duration{0, 40 * time.Second}
+	// Places are Unix nanoseconds: two a nanosecond apart, as the middle
+	// of two places is, and none.
+	pinnedWalkPlaces = []int64{0, 1700000000_000000000, 1700000000_000000001, 1700003600_500000000}
 )
 
 // pinnedWalkPinFields is the fields of pinned.Pin the walk's
 // SavePinnedThread sets. TestPinnedWalk_SetsEveryPinField fails on a
 // field of Pin that is not here.
 var pinnedWalkPinFields = []string{"Key", "PinnedAt", "SettledAt", "AutoSettled", "UnsettledAt", "SnoozeUntil",
-	"UntilWoken", "WokeAt", "VerdictKey", "VerdictState", "AutoTitle", "TypedTitle", "ThreadGroup", "FirstPrompt"}
+	"UntilWoken", "WokeAt", "VerdictKey", "VerdictState", "AutoTitle", "TypedTitle", "ThreadGroup", "PlaceAt", "FirstPrompt"}
 
 func pinnedWalkPick[T any](r *rand.Rand, from []T) T { return from[r.IntN(len(from))] }
+
+// pinnedWalkPlace is a place as the store keeps it (placeTime).
+func pinnedWalkPlace(ns int64) time.Time {
+	if ns == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, ns)
+}
+
+func pinnedWalkPlaceText(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixNano()
+}
+
+// pinnedWalkRoom is the room a place is written with: none two times in
+// three, else one or two other entries of the list, each once, as slk
+// makes room (pinned.MakeRoom). moving and movingGroup name the entry
+// being placed, which is never in its own room. One entry in eight is
+// of the other workspace, which the store refuses.
+func pinnedWalkRoom(r *rand.Rand, team string, moving pinned.Key, movingGroup int64) []pinned.Place {
+	if r.IntN(3) != 0 {
+		return nil
+	}
+	var room []pinned.Place
+	for range 1 + r.IntN(2) {
+		at := pinnedWalkPlace(pinnedWalkPick(r, pinnedWalkPlaces))
+		if r.IntN(3) == 0 {
+			g := int64(1 + r.IntN(4))
+			if g != movingGroup && !slices.ContainsFunc(room, func(p pinned.Place) bool { return p.Group == g }) {
+				room = append(room, pinned.Place{Group: g, At: at})
+			}
+			continue
+		}
+		k := pinnedWalkPick(r, pinnedWalkKeys)
+		if k.Team != team && r.IntN(8) != 0 {
+			continue
+		}
+		if k != moving && !slices.ContainsFunc(room, func(p pinned.Place) bool { return p.Group == 0 && p.Key == k }) {
+			room = append(room, pinned.Place{Key: k, At: at})
+		}
+	}
+	return room
+}
+
+func pinnedWalkRoomText(room []pinned.Place) string {
+	out := make([]string, len(room))
+	for i, p := range room {
+		if p.Group != 0 {
+			out[i] = fmt.Sprintf("group %d at %d", p.Group, pinnedWalkPlaceText(p.At))
+		} else {
+			out[i] = fmt.Sprintf("%v at %d", p.Key, pinnedWalkPlaceText(p.At))
+		}
+	}
+	return "room [" + strings.Join(out, ", ") + "]"
+}
 
 func pinnedWalkTime(s int64) time.Time {
 	if s == 0 {
@@ -167,6 +228,9 @@ func pinnedWalkPin(r *rand.Rand, k pinned.Key) pinned.Pin {
 	if r.IntN(3) == 0 {
 		p.ThreadGroup = int64(r.IntN(5))
 	}
+	if r.IntN(3) == 0 {
+		p.PlaceAt = pinnedWalkPlace(pinnedWalkPick(r, pinnedWalkPlaces))
+	}
 	if !k.HasSlack() && r.IntN(2) == 0 {
 		p.FirstPrompt = pinnedWalkPick(r, pinnedWalkPrompts)
 	}
@@ -180,9 +244,9 @@ func pinnedWalkPinText(p pinned.Pin) string {
 		}
 		return t.Unix()
 	}
-	return fmt.Sprintf("{%s/%s/%s pinned=%d settled=%d auto=%v unsettled=%d snooze=%d untilWoken=%v woke=%d verdict=%s:%s titles=%q,%q group=%d prompt=%q}",
+	return fmt.Sprintf("{%s/%s/%s pinned=%d settled=%d auto=%v unsettled=%d snooze=%d untilWoken=%v woke=%d verdict=%s:%s titles=%q,%q group=%d prompt=%q place=%d}",
 		p.Team, p.Channel, p.Thread, u(p.PinnedAt), u(p.SettledAt), p.AutoSettled, u(p.UnsettledAt), u(p.SnoozeUntil),
-		p.UntilWoken, u(p.WokeAt), p.VerdictKey, p.VerdictState, p.AutoTitle, p.TypedTitle, p.ThreadGroup, p.FirstPrompt)
+		p.UntilWoken, u(p.WokeAt), p.VerdictKey, p.VerdictState, p.AutoTitle, p.TypedTitle, p.ThreadGroup, p.FirstPrompt, pinnedWalkPlaceText(p.PlaceAt))
 }
 
 // pinnedWalkErr is err as the walk compares it: the store wraps the
@@ -191,7 +255,7 @@ func pinnedWalkErr(err error) string {
 	if err == nil {
 		return "ok"
 	}
-	for _, known := range []string{"that group is gone", "that thread is not pinned", "workspace and thread required"} {
+	for _, known := range []string{"that group is gone", "that thread is not pinned", "workspace and thread required", "making room"} {
 		if strings.Contains(err.Error(), known) {
 			return "refused: " + known
 		}
@@ -215,6 +279,36 @@ func pinnedWalkUnpin(k pinned.Key) (string, func(pinnedWalkStore) string) {
 	return fmt.Sprintf("UnpinThread(%q, %q, %q)", k.Team, k.Channel, k.Thread), func(s pinnedWalkStore) string {
 		return pinnedWalkErr(s.UnpinThread(k.Team, k.Channel, k.Thread))
 	}
+}
+
+func pinnedWalkNewGroup(k pinned.Key, name string) (string, func(pinnedWalkStore) string) {
+	return fmt.Sprintf("NewPinnedThreadGroup(%v, %q)", k, name), func(s pinnedWalkStore) string {
+		id, err := s.NewPinnedThreadGroup(k, name, time.Unix(1700000000, 0))
+		return fmt.Sprintf("id=%d %s", id, pinnedWalkErr(err))
+	}
+}
+
+// pinnedWalkOutAndBack is a drag of k out of its group and the Undo that
+// puts it back, as two calls: the first reads which group k is in and
+// places it in none, the second places it in that group again. When k
+// was the group's last thread, the group's row is what the second finds.
+func pinnedWalkOutAndBack(r *rand.Rand, k pinned.Key) (out, back pinnedWalkOp) {
+	var left int64 // the group the first call took k out of
+	at := pinnedWalkPlace(pinnedWalkPick(r, pinnedWalkPlaces))
+	out = pinnedWalkOp{method: "PlacePinnedThread", call: fmt.Sprintf("PlacePinnedThread(%v, out of its group, %d)", k, pinnedWalkPlaceText(at)),
+		do: func(s pinnedWalkStore) string {
+			left = 0
+			pins, _ := s.PinnedThreads(k.Team)
+			for _, p := range pins {
+				if p.Key == k {
+					left = p.ThreadGroup
+				}
+			}
+			return pinnedWalkErr(s.PlacePinnedThread(k, 0, at))
+		}}
+	back = pinnedWalkOp{method: "PlacePinnedThread", call: fmt.Sprintf("PlacePinnedThread(%v, the group the call before took it out of, 0)", k),
+		do: func(s pinnedWalkStore) string { return pinnedWalkErr(s.PlacePinnedThread(k, left, time.Time{})) }}
+	return out, back
 }
 
 // How the slk that makes a change read the pin it makes it on.
@@ -360,18 +454,51 @@ var pinnedWalkOps = map[string]func(r *rand.Rand) (call string, do func(pinnedWa
 			return pinnedWalkErr(s.UnmarkAgentThread(k.Team, k.Channel, k.Thread))
 		}
 	},
-	"SetPinnedThreadGroup": func(r *rand.Rand) (string, func(pinnedWalkStore) string) {
+	"PlacePinnedThread": func(r *rand.Rand) (string, func(pinnedWalkStore) string) {
 		k, g := pinnedWalkPick(r, pinnedWalkKeys), int64(r.IntN(5))
-		return fmt.Sprintf("SetPinnedThreadGroup(%v, %d)", k, g), func(s pinnedWalkStore) string {
-			return pinnedWalkErr(s.SetPinnedThreadGroup(k, g))
+		// One place in six writes what the store holds, the room too: a
+		// write that must change nothing.
+		if other := pinnedWalkPick(r, pinnedWalkKeys); r.IntN(6) == 0 {
+			return fmt.Sprintf("PlacePinnedThread(%v, where it is, room [%v where it is])", k, other), func(s pinnedWalkStore) string {
+				var at time.Time
+				var room []pinned.Place
+				pins, _ := s.PinnedThreads(k.Team)
+				for _, p := range pins {
+					if p.Key == k {
+						g, at = p.ThreadGroup, p.PlaceAt
+					} else if p.Key == other {
+						room = []pinned.Place{{Key: other, At: p.PlaceAt}}
+					}
+				}
+				return pinnedWalkErr(s.PlacePinnedThread(k, g, at, room...))
+			}
+		}
+		at, room := pinnedWalkPlace(pinnedWalkPick(r, pinnedWalkPlaces)), pinnedWalkRoom(r, k.Team, k, 0)
+		return fmt.Sprintf("PlacePinnedThread(%v, %d, %d, %s)", k, g, pinnedWalkPlaceText(at), pinnedWalkRoomText(room)), func(s pinnedWalkStore) string {
+			return pinnedWalkErr(s.PlacePinnedThread(k, g, at, room...))
+		}
+	},
+	// Half the places are of a group by its number, which is seldom
+	// listed, and half of the newest group the workspace lists.
+	"PlacePinnedThreadGroup": func(r *rand.Rand) (string, func(pinnedWalkStore) string) {
+		ws, g := pinnedWalkPick(r, pinnedWalkWorkspaces), int64(r.IntN(5))
+		at, room := pinnedWalkPlace(pinnedWalkPick(r, pinnedWalkPlaces)), pinnedWalkRoom(r, ws, pinned.Key{}, g)
+		if r.IntN(2) == 0 {
+			return fmt.Sprintf("PlacePinnedThreadGroup(%q, %d, %d, %s)", ws, g, pinnedWalkPlaceText(at), pinnedWalkRoomText(room)), func(s pinnedWalkStore) string {
+				return pinnedWalkErr(s.PlacePinnedThreadGroup(ws, g, at, room...))
+			}
+		}
+		return fmt.Sprintf("PlacePinnedThreadGroup(%q, the newest group it lists, %d, %s but for that group)", ws, pinnedWalkPlaceText(at), pinnedWalkRoomText(room)), func(s pinnedWalkStore) string {
+			g := g
+			if listed, _ := s.PinnedThreadGroups(ws); len(listed) > 0 {
+				g = listed[len(listed)-1].ID
+			}
+			others := slices.DeleteFunc(slices.Clone(room), func(p pinned.Place) bool { return p.Group == g })
+			return pinnedWalkErr(s.PlacePinnedThreadGroup(ws, g, at, others...))
 		}
 	},
 	"NewPinnedThreadGroup": func(r *rand.Rand) (string, func(pinnedWalkStore) string) {
-		k, name := pinnedWalkPick(r, pinnedWalkKeys), pinnedWalkPick(r, pinnedWalkNames)
-		return fmt.Sprintf("NewPinnedThreadGroup(%v, %q)", k, name), func(s pinnedWalkStore) string {
-			id, err := s.NewPinnedThreadGroup(k, name, time.Unix(1700000000, 0))
-			return fmt.Sprintf("id=%d %s", id, pinnedWalkErr(err))
-		}
+		return pinnedWalkNewGroup(pinnedWalkPick(r, pinnedWalkKeys), pinnedWalkPick(r, pinnedWalkNames))
 	},
 	// Half the edits are of a group by its number, which is seldom
 	// listed, and half of the newest group the workspace lists.
@@ -502,6 +629,18 @@ func pinnedWalkCalls(seed uint64, steps int) []pinnedWalkOp {
 			add("ChangePinnedThread", call, do)
 			continue
 		}
+		// Now and then he drags a thread out of a new group and Undo
+		// puts it back, which finds the group's row though no thread was
+		// in it: three calls that seldom fall in this order by themselves.
+		if r.IntN(40) == 0 {
+			k := pinnedWalkPick(r, pinnedWalkKeys)
+			call, do := pinnedWalkNewGroup(k, pinnedWalkPick(r, pinnedWalkNames))
+			add("NewPinnedThreadGroup", call, do)
+			out, back := pinnedWalkOutAndBack(r, k)
+			add(out.method, out.call, out.do)
+			add(back.method, back.call, back.do)
+			continue
+		}
 		m := pinnedWalkPick(r, methods)
 		if r.IntN(3) == 0 {
 			m = "SavePinnedThread"
@@ -549,6 +688,18 @@ func pinnedWalkAnswers(s pinnedWalkStore) pinnedWalkSeen {
 	}
 	seen.text = b.String()
 	return seen
+}
+
+// pinnedWalkListed is the ids of the groups seen lists, of every
+// workspace.
+func pinnedWalkListed(seen pinnedWalkSeen) []int64 {
+	var ids []int64
+	for _, groups := range seen.groups {
+		for _, g := range groups {
+			ids = append(ids, g.ID)
+		}
+	}
+	return ids
 }
 
 // pinnedWalkFailure is the call a run failed at and what did not hold.
@@ -732,10 +883,12 @@ func TestPinnedWalk_ReachesTheCasesItIsFor(t *testing.T) {
 	for _, seed := range []uint64{1, 2, 3} {
 		for _, c := range pinnedWalkCalls(seed, pinnedWalkSuiteSteps) {
 			vBefore, _ := model.PinnedThreadsVersion()
-			before := pinnedWalkAnswers(model).text
+			seenBefore := pinnedWalkAnswers(model)
+			before, listedBefore := seenBefore.text, pinnedWalkListed(seenBefore)
 			answer := c.do(model)
 			vAfter, _ := model.PinnedThreadsVersion()
-			after := pinnedWalkAnswers(model).text
+			seenAfter := pinnedWalkAnswers(model)
+			after, listedAfter := seenAfter.text, pinnedWalkListed(seenAfter)
 			note("a call of "+c.method, true)
 			note("a call of "+c.method+" that changed an answer", after != before)
 			note("a refusal: "+answer, strings.HasPrefix(answer, "refused") || strings.Contains(answer, " refused"))
@@ -749,6 +902,10 @@ func TestPinnedWalk_ReachesTheCasesItIsFor(t *testing.T) {
 					strings.Contains(c.call, "but for "+col.name+",") && answer == "pinned=true ok" && after == before)
 			}
 			olderChanged = model.OlderChanged
+			placed := strings.HasPrefix(c.method, "PlacePinnedThread")
+			note("a place that made room", placed && !strings.Contains(c.call, "room []") && answer == "ok" && after != before)
+			note("a place whose room is places the entries hold, which changed nothing", placed && !strings.Contains(c.call, "room []") && answer == "ok" && after == before)
+			note("a group listed again by a thread placed back in it", c.method == "PlacePinnedThread" && len(listedAfter) > len(listedBefore))
 			note("a title claim won", answer == "claimed=true ok")
 			note("a title claim lost", answer == "claimed=false ok")
 			note("a verdict claim won", strings.Contains(answer, "claimed=true") && c.method == "ClaimPinnedThreadVerdict")
@@ -773,6 +930,9 @@ func TestPinnedWalk_ReachesTheCasesItIsFor(t *testing.T) {
 	want := []string{
 		"a refusal: refused: that group is gone", "a refusal: refused: that thread is not pinned",
 		"a refusal: refused: workspace and thread required", "a refusal: id=0 refused: that thread is not pinned",
+		"a refusal: refused: making room", "a place that made room",
+		"a place whose room is places the entries hold, which changed nothing",
+		"a group listed again by a thread placed back in it",
 		"a call that changed nothing and left the version", "a title claim won", "a title claim lost",
 		"a change made on a pin read long ago that wrote nothing", "a change made on a pin read long ago whose columns still held",
 		"a change that landed on a thread an older build marked",

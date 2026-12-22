@@ -178,7 +178,7 @@ func pinnedRowOf(t pinned.Thread, drawn pinned.Group, now time.Time) gui.PinnedR
 	r := gui.PinnedRow{
 		Key: t.Key, Where: t.Facts.ChannelName, Title: t.Facts.Title,
 		Word: pinned.WordOf(t, now), Third: pinned.ThirdLineOf(t, now),
-		Root: t.Facts.Root,
+		Root: t.Facts.Root, ActivityAt: pinned.ActivityAt(t),
 	}
 	switch t.Facts.ChannelKind {
 	case pinned.Private:
@@ -212,6 +212,9 @@ func pinnedRowOf(t pinned.Thread, drawn pinned.Group, now time.Time) gui.PinnedR
 		r.Menu = append(r.Menu, gui.PinnedMenuItem{Action: gui.ActionUnsettleThread, Label: "Un-settle"})
 	}
 	r.Menu = append(r.Menu, pinnedGroupMenuItem(t)) // pinnedthreads_groups_fork.go
+	if !t.PlaceAt.IsZero() {
+		r.Menu = append(r.Menu, gui.PinnedMenuItem{Action: gui.PinnedOrderMenu, Label: gui.PinnedOrderMenuLabel}) // pinnedthreads_place_fork.go
+	}
 	r.Menu = append(r.Menu, gui.PinnedMenuItem{Action: gui.ActionUnpinThread, Label: "Unpin"})
 	return r
 }

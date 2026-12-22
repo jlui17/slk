@@ -1,7 +1,9 @@
 package cache
 
 import (
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/gammons/slk/internal/pinned"
 )
@@ -49,5 +51,43 @@ func TestPinnedThreadTitles_ATitleWrittenAsStoredLeavesTheVersion(t *testing.T) 
 				t.Errorf("the version moved from %d to %d with a title written as it was stored", before, got)
 			}
 		})
+	}
+}
+
+// Room made with the place an entry already holds changes nothing a
+// reader is answered, so the version stays, for a thread's place and a
+// group's alike: when it moved, every slk on the cache read the pins
+// again for nothing.
+func TestPinnedThreadPlace_RoomAnEntryAlreadyHoldsLeavesTheVersion(t *testing.T) {
+	db := newPaneStateTestDB(t)
+	k, other := pinned.Key{Team: "T2", Channel: "C1", Thread: "100.000001"}, pinned.Key{Team: "T2", Channel: "C1", Thread: "200.000002"}
+	pinFor(t, db, k)
+	pinFor(t, db, other)
+	group, err := db.NewPinnedThreadGroup(k, "Bikes", time.Unix(1700000000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := time.Unix(0, 1700003600_500000000)
+	if err := db.PlacePinnedThread(other, 0, held); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.PlacePinnedThreadGroup("T2", group, held); err != nil {
+		t.Fatal(err)
+	}
+	before, pins, groups := pinnedVersion(t, db), pinnedList(t, db, "T2"), listedGroups(t, db, "T2")
+	if err := db.PlacePinnedThreadGroup("T2", group, held, pinned.Place{Key: other, At: held}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.PlacePinnedThread(other, 0, held, pinned.Place{Group: group, At: held}); err != nil {
+		t.Fatal(err)
+	}
+	if got := pinnedList(t, db, "T2"); !slices.Equal(got, pins) {
+		t.Fatalf("the writes changed the pins: %+v, were %+v", got, pins)
+	}
+	if got := listedGroups(t, db, "T2"); !slices.Equal(got, groups) {
+		t.Fatalf("the writes changed the groups: %+v, were %+v", got, groups)
+	}
+	if got := pinnedVersion(t, db); got != before {
+		t.Errorf("the version moved from %d to %d with room made of the places the entries held", before, got)
 	}
 }

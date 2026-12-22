@@ -212,14 +212,14 @@ func pinnedWholeSeconds(pin pinned.Pin) pinned.Pin {
 // samePin says a and b are the same pin, their times compared as
 // instants (the store's come back in another location).
 func samePin(a, b pinned.Pin) bool {
-	at := []time.Time{a.PinnedAt, a.SettledAt, a.UnsettledAt, a.SnoozeUntil, a.WokeAt}
-	bt := []time.Time{b.PinnedAt, b.SettledAt, b.UnsettledAt, b.SnoozeUntil, b.WokeAt}
+	at := []time.Time{a.PinnedAt, a.SettledAt, a.UnsettledAt, a.SnoozeUntil, a.WokeAt, a.PlaceAt}
+	bt := []time.Time{b.PinnedAt, b.SettledAt, b.UnsettledAt, b.SnoozeUntil, b.WokeAt, b.PlaceAt}
 	for i := range at {
 		if !at[i].Equal(bt[i]) {
 			return false
 		}
 	}
-	a.PinnedAt, a.SettledAt, a.UnsettledAt, a.SnoozeUntil, a.WokeAt = b.PinnedAt, b.SettledAt, b.UnsettledAt, b.SnoozeUntil, b.WokeAt
+	a.PinnedAt, a.SettledAt, a.UnsettledAt, a.SnoozeUntil, a.WokeAt, a.PlaceAt = b.PinnedAt, b.SettledAt, b.UnsettledAt, b.SnoozeUntil, b.WokeAt, b.PlaceAt
 	return a == b
 }
 
@@ -242,20 +242,34 @@ type pinnedMoveRecord struct {
 	key    pinned.Key
 	before *pinnedEntry // nil: not pinned before (a pin)
 	after  pinned.Pin   // zero: not pinned after (an unpin)
+	// newGroup says the move put the thread in a group the store names
+	// when it answers (new-thread-group): after holds any group.
+	newGroup bool
+	// group is the thread group a place was given, 0 for a move of a
+	// thread; groupBefore and groupAfter are its place around the move,
+	// and key its first row, which the notice rings
+	// (pinnedthreads_place_fork.go).
+	group                   int64
+	groupBefore, groupAfter time.Time
+	// room is the entries a place moved to make room, as it left them,
+	// and roomBefore the same entries as they were (pinned.MakeRoom).
+	room, roomBefore []pinned.Place
 }
 
 var (
-	errPinnedNoService   = errors.New("slk has no store for pinned threads")
-	errPinnedOtherTeam   = errors.New("that thread is not in the active workspace")
-	errPinnedNotPinned   = errors.New("that thread is not pinned")
-	errPinnedPinned      = errors.New("that thread is pinned already")
-	errPinnedNotSnoozed  = errors.New("that thread is not snoozed")
-	errPinnedNotSettled  = errors.New("that thread is not settled")
-	errPinnedSettled     = errors.New("that thread is settled already")
-	errPinnedSnoozeWhen  = errors.New("slk does not know that snooze")
-	errPinnedMoveUnknown = errors.New("slk does not know that move")
-	errPinnedUndoGone    = errors.New("that move can no longer be undone")
-	errPinnedUndoMoved   = errors.New("that thread changed since, so the move was not undone")
+	errPinnedNoService      = errors.New("slk has no store for pinned threads")
+	errPinnedOtherTeam      = errors.New("that thread is not in the active workspace")
+	errPinnedNotPinned      = errors.New("that thread is not pinned")
+	errPinnedPinned         = errors.New("that thread is pinned already")
+	errPinnedNotSnoozed     = errors.New("that thread is not snoozed")
+	errPinnedNotSettled     = errors.New("that thread is not settled")
+	errPinnedSettled        = errors.New("that thread is settled already")
+	errPinnedSnoozeWhen     = errors.New("slk does not know that snooze")
+	errPinnedMoveUnknown    = errors.New("slk does not know that move")
+	errPinnedUndoGone       = errors.New("that move can no longer be undone")
+	errPinnedUndoMoved      = errors.New("that thread changed since, so the move was not undone")
+	errPinnedUndoGroupMoved = errors.New("that group changed since, so the move was not undone")
+	errPinnedUndoGroupGone  = errors.New("that group is gone, so the move was not undone")
 )
 
 // pinnedMove makes the user's move m on k (choice is the snooze menu's item,
@@ -389,6 +403,8 @@ func (a *App) lastMoveRecord(r pinnedMoveRecord) {
 // undoPinnedMove takes back the move whose notice had id, when its row
 // is still as the move left it: the thread is as it was before, in the
 // slot it had (an unpinned thread comes back with what slk knew of it).
+// A move out of a group that is gone since is refused here, before the
+// store would refuse it.
 func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 	p := &a.pinnedThreads
 	i := -1
@@ -401,9 +417,24 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 		return nil, errPinnedUndoGone
 	}
 	r := p.moves[i]
+	if r.group != 0 {
+		cmd, err := a.undoPinnedGroupPlace(r) // pinnedthreads_place_fork.go
+		if err == nil {
+			p.moves = append(p.moves[:i], p.moves[i+1:]...)
+		}
+		return cmd, err
+	}
 	e, ok := p.entries[r.key]
+	if ok && r.newGroup {
+		r.after.ThreadGroup = e.pin.ThreadGroup
+	}
 	if ok != (r.after != pinned.Pin{}) || ok && !samePin(e.pin, withTitlesOf(r.after, e.pin)) { // a title is no move
 		return nil, errPinnedUndoMoved
+	}
+	if ok && r.before != nil && r.move == pinned.MovePlace {
+		if g := r.before.pin.ThreadGroup; g != 0 && !a.pinnedGroupThere(g) { // pinnedthreads_groups_fork.go
+			return nil, errPinnedUndoGroupGone
+		}
 	}
 	p.moves = append(p.moves[:i], p.moves[i+1:]...)
 	now := a.now()
@@ -418,6 +449,8 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 		restored := *r.before
 		p.entries[r.key] = &restored
 		cmd = a.savePinned(&restored, restored.pin)
+	case r.move == pinned.MovePlace:
+		cmd = a.undoPinnedPlace(e, r) // pinnedthreads_place_fork.go
 	default:
 		cmd = a.savePinned(e, r.before.pin)
 	}
