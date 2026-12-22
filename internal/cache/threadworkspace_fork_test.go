@@ -102,6 +102,11 @@ func TestNoSlackThread_KeptAsAPinnedSlackThreadIs(t *testing.T) {
 		t.Error("a second slk won the title's claim")
 	}
 	must(db.NotePinnedThreadTitleFailed(k))
+	var failures int
+	must(db.conn.QueryRow(`SELECT title_failures FROM agent_thread_marks WHERE workspace_id = 't3:T1' AND thread_ts = ?`, k.Thread).Scan(&failures))
+	if failures != 1 {
+		t.Errorf("the failed title request is counted %d times on the thread's row, want 1", failures)
+	}
 	if changed, err := db.SavePinnedThreadAutoTitle(k, "Kiosk build tidy", false); err != nil || !changed {
 		t.Fatalf("the model's title: %v %v", changed, err)
 	}
