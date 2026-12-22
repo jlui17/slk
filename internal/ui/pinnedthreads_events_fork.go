@@ -155,8 +155,13 @@ func (a *App) notePinnedWorking(e *pinnedEntry, prev AgentState) {
 }
 
 // judgePinned asks the judge about e's newest message, as the tracked
-// thread's is asked (judgeTrack).
+// thread's is asked (judgeTrack). A thread with no Slack thread is never
+// asked about: the verdict's claim is kept by a Slack thread's key
+// (pinnedthreads_noslack_fork.go).
 func (a *App) judgePinned(e *pinnedEntry, inFlight AgentState) {
+	if !e.pin.HasSlack() {
+		return
+	}
 	k := e.pin.Key
 	a.judgeTrack(&e.track, a.pinnedSide(e), k.Team, k.Channel, k.Thread, inFlight)
 }

@@ -12,9 +12,9 @@ import (
 // a round's, a new pin's, another slk's pin) ask HasSlack where they
 // start, one line each in the pinned threads' files, and the actions
 // that read Slack by the thread's key refuse it (pinnedSlackTargets).
-// The rest follows from nothing being read: no message of it ever
-// arrives, so it has no track and no verdict is asked, and the model's
-// title is asked only for a thread whose root slk has read.
+// No message of it ever arrives, so it has no track; judgePinned asks
+// no verdict for one whatever its track holds. The model's title is
+// asked only for a thread whose root slk has read, which it never has.
 
 // noSlackThreadOf is e, a thread with no Slack thread, as internal/pinned
 // reads it: its pin, its session, and no fact from Slack. It is never

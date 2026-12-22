@@ -342,6 +342,29 @@ func TestNoSlackThread_ActionsThatReadSlackAreRefused(t *testing.T) {
 	}
 }
 
+// The judge is never asked about a thread with no Slack thread, even
+// when an agent's post arrives under its key as a Slack message does
+// (which nothing sends today): the same post in the Slack thread beside
+// it is judged.
+func TestNoSlackThread_TheJudgeIsNeverAsked(t *testing.T) {
+	svc := newNoSlackService()
+	driver := agentPin(svc.fakePinnedService, 120, "bump the label driver", "on it")
+	thread := noSlackThread("t-k3m9x2p7q1bz")
+	svc.pins[thread] = pinned.Pin{Key: thread, PinnedAt: pinClock.Add(-time.Hour)}
+	a, log, _, _ := noSlackApp(t, svc)
+	before := len(log.judged)
+	for _, k := range []pinned.Key{thread, driver} {
+		a.Update(pinReply(k, 2, "UBOT", "driver 4.2 is ready. Ship it with the kiosk build, or hold it?"))
+	}
+	if e := a.pinnedThreads.entries[thread]; e.bot != "UBOT" || e.track.lastMsg.ts != pinnedAgo(2) {
+		t.Fatalf("the post did not reach the thread's track: bot %q, newest %q", e.bot, e.track.lastMsg.ts)
+	}
+	asked := log.judged[before:]
+	if len(asked) != 1 || asked[0].channelID != "C1" || asked[0].threadTS != driver.Thread {
+		t.Errorf("the judge was asked %+v; want once, about the Slack thread", asked)
+	}
+}
+
 // olderKeyOfSession is keyOfSession as main has it at b1fd950b
 // (internal/ui/threadpage_session_fork.go:112), verbatim: the only way
 // an older slk turns a host's key into a thread. Its four callers there

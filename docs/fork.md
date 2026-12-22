@@ -11143,8 +11143,9 @@ each in the pinned threads' files). It is drawn from its pin and its
 session alone (`noSlackThreadOf`,
 `internal/ui/pinnedthreads_noslack_fork.go`): never "Checking", titled
 by the typed title, else the model's, else the first prompt. No message
-of it ever arrives, so it has no track and no verdict is asked, and
-the model's title is asked only for a thread whose root slk has read.
+of it ever arrives, so it has no track, and `judgePinned` asks no
+verdict for one whatever its track holds. The model's title is asked
+only for a thread whose root slk has read.
 The three actions that read Slack by the thread's key are refused for
 it with "That thread has no Slack thread, so nothing was done."
 (`pinnedSlackTargets`): opening it in slk's thread panel, starting a
@@ -11190,8 +11191,10 @@ verbatim.
 thread's key needs the `threadWorkspace` line, and a list needs
 `workspaceThreads`: without it the statement misses these threads, it
 does not harm them. The `:agent` mark and the verdict claim have no
-such line: they are only ever asked for a Slack thread. The prune needs
-none: it matches a record to its thread by the row's own values.
+such line, and need none: `:agent` marks the thread slk's thread panel
+shows, which is a Slack thread, and `judgePinned` asks no verdict for a
+thread with no Slack thread. The prune needs none: it matches a record
+to its thread by the row's own values.
 
 ## Theme files for the thread page
 
