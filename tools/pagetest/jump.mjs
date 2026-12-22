@@ -282,6 +282,28 @@ const kl = await keyline();
 check('in the list the key line names Jump after the list\'s own keys, by Ctrl+P', kl.includes('Ctrl+P Jump') && kl.indexOf('Ctrl+P Jump') > kl.indexOf('↵ Open') && !kl.some((h) => h.includes('Ctrl+T')), kl);
 await key('Escape');
 await tab.asReader(`document.activeElement.blur()`);
+// Jump's field takes the cursor, not the keyboard out of the list: Jump
+// opened from the list closes back onto it, as the reader chose.
+await key('p', { ctrl: true });
+await settle();
+await key('Escape');
+await settle();
+check('Jump opened from the list and closed with Esc leaves the keyboard in the list, and nothing holds', !(await J()).open && (await js('slk.list.active() && !slk.holding()')), await keyline());
+// His Enter there goes to a conversation, and the keyboard with him.
+await key('p', { ctrl: true });
+await settle();
+await type('field');
+await settle();
+await key('Enter');
+await settle();
+p = sent('jump').at(-1);
+check('... and Enter on a row there takes the keyboard out of the list, to the conversation he jumps to', p?.body.channel === 'C4' && !(await js('slk.list.active()')), { p, line: await keyline() });
+state.outcomes.push([p?.body.id, 'done', '']);
+slk.push('outcomes');
+await settle();
+// P1.5: there the list has the window's one column: l brings the thread
+// back in to click.
+if (!(await js("document.querySelector('#m-1\\\\.0 .body p').getClientRects().length > 0"))) await key('l');
 await tab.click('#m-1\\.0 .body p');
 await key('?');
 await settle();
