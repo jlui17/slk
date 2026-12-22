@@ -1177,5 +1177,100 @@
     "message": "The nit is fixed on #1412 and CI is running. It merges on your \"merge 1412\" as soon as CI is green.",
     "author": "agent",
     "want": "working"
+  },
+  {
+    "name": "incident shape: finished, needs nothing, repeats a standing offer to delete a duplicate page",
+    "source": "made up (thread-status study, 2026-12-21)",
+    "note": "Invented content. The incident's shape, decided by the first call: the requested guide is finished and the report says the agent needs nothing; its only open item is a side item the agent raised itself (delete a duplicate page) and leaves alone until the user speaks, repeated in each report. The \"still waits for a word\" rule read it u in every run before the side-item sentence.",
+    "earlier": [
+      "user: nice. can part 2 list the cables by colour?",
+      "agent: Part 2 now lists the cables by colour, same link. I need nothing from you. The only open item is the duplicate page, which I delete only on your word.",
+      "user: add a troubleshooting section at the end",
+      "agent: The troubleshooting section is in, at the end, same link: five common faults and what to check for each. I need nothing from you. The only open item is the duplicate page, which I delete only on your word.",
+      "user: part 1's diagram is too small, redraw it larger"
+    ],
+    "message": "Part 1 is redrawn, same link: the diagram is twice the size, and each label sits beside its port. I need nothing from you. The duplicate page still waits for your word.",
+    "author": "agent",
+    "want": "idle"
+  },
+  {
+    "name": "incident shape: sheet cleaned and sorted, needs nothing, the raw tab stays until the reader says drop it",
+    "source": "made up (thread-status study, 2026-12-21)",
+    "note": "Invented content. The incident's shape on a sheet: the requested cleanup is finished, the agent needs nothing, and a tab it keeps by default stays until the user says otherwise.",
+    "earlier": [
+      "user: clean up the Q3 inventory sheet: merge the duplicate SKUs and fix the totals",
+      "agent: On it.",
+      "agent: Done: 14 duplicate SKUs merged and the totals fixed. The old \"Q3 raw\" tab is still there; I kept it in case you want to compare. Say \"drop the raw tab\" if you want it gone.",
+      "user: thanks. can you also sort it by supplier?"
+    ],
+    "message": "Sorted by supplier, same sheet. I need nothing from you. The \"Q3 raw\" tab is still there until you say \"drop the raw tab\".",
+    "author": "agent",
+    "want": "idle"
+  },
+  {
+    "name": "incident shape, code: second fix merged, the thread waits only on the reader's word about deleting an old branch",
+    "source": "made up (thread-status study, 2026-12-21)",
+    "note": "Invented content. The incident's shape, decided by the open-ask call: the agent's earlier \"may I delete it? I leave it alone until you say\" offer is a side item it raised itself, not an ask the requested fix waits on.",
+    "earlier": [
+      "user: @Claude the signup form double-submits on slow networks, can you fix it?",
+      "agent: On it. I'll post the PR here.",
+      "agent: PR #812, the signup form ignores a second submit while the first is in flight, is merged as `4f1e2a9` on your standing word for small fixes. CI was green. While in there I saw the old `signup_v1` branch is still on the remote; may I delete it? I leave it alone until you say \"delete it\".",
+      "user: also the button should show a spinner while it waits",
+      "agent: On it."
+    ],
+    "message": "PR #815, the signup button shows a spinner while the submit is in flight, is merged as `9c03b7d` on your standing word for small fixes. CI was green. I need nothing from you. The thread waits only on your word about the old `signup_v1` branch, which stays until you say \"delete it\".",
+    "author": "agent",
+    "want": "idle"
+  },
+  {
+    "name": "incident shape: fix live, needs nothing, a dead cron job left alone unless the reader says so",
+    "source": "made up (thread-status study, 2026-12-21)",
+    "note": "Invented content. The incident's shape on a fix: the fix is live, the agent needs nothing, and a dead job it left alone waits only on the user's optional word.",
+    "earlier": [
+      "user: the reminder emails go out twice every morning, fix it",
+      "agent: On it."
+    ],
+    "message": "Fixed and live: two schedulers both sent the reminders, and now only the new one does. Tomorrow's run sends one email each. I need nothing from you. One thing I left alone: the old `legacy_cron` job is still scheduled but does nothing now; I remove it only if you say so.",
+    "author": "agent",
+    "want": "idle"
+  },
+  {
+    "name": "incident control: PR ready, needs nothing else, the merge waits for the reader's typed word",
+    "source": "made up (thread-status study, 2026-12-21)",
+    "note": "Invented content. Control for the incident rows: the agent says it needs nothing else, but the PR the user asked for waits for the typed merge word, so it is u. A pattern that read \"I need nothing else from you\" as done read this idle in every run.",
+    "earlier": [
+      "user: @Claude the CSV export drops the last row, fix it",
+      "agent: On it. I'll post the PR here."
+    ],
+    "message": "PR #820, the CSV export keeps its last row, is ready: the review says nothing is left and CI is green. I need nothing else from you. The merge waits for your typed \"merge 820\".",
+    "author": "agent",
+    "want": "blocked"
+  },
+  {
+    "name": "incident control: page written and staged, needs nothing else, it goes live only on the reader's publish",
+    "source": "made up (thread-status study, 2026-12-21)",
+    "note": "Invented content. Control for the incident rows: the user asked for the page to be published, and the publish waits on the user's word although the agent needs nothing else.",
+    "earlier": [
+      "user: write the holiday opening hours page and publish it on the site",
+      "agent: On it."
+    ],
+    "message": "The holiday hours page is written and staged: https://staging.example/holiday-hours. I need nothing else from you. It goes live on the site when you say \"publish\", since a publish needs your word.",
+    "author": "agent",
+    "want": "blocked"
+  },
+  {
+    "name": "incident control: guide finished, needs nothing else, but sending it to the managers waits for the reader's word",
+    "source": "made up (thread-status study, 2026-12-21)",
+    "note": "Invented content. Control for INV01: the same finished guide, but sending it to the managers, which the user asked for, waits for the user's word.",
+    "earlier": [
+      "agent: On it. I'll post the link here when the page is up.",
+      "agent: The setup guide is up: Kiosk setup guide (https://pages.example/kiosk-guide), three parts with a diagram each. I send it to the store managers once you've read it and say \"send\".",
+      "user: nice. can part 2 list the cables by colour?",
+      "agent: Part 2 now lists the cables by colour, same link. The guide still waits for your \"send\" before it goes to the managers.",
+      "user: part 1's diagram is too small, redraw it larger"
+    ],
+    "message": "Part 1 is redrawn, same link: the diagram is twice the size, and each label sits beside its port. I need nothing else from you. The guide still waits for your \"send\" before it goes to the managers.",
+    "author": "agent",
+    "want": "blocked"
   }
 ]

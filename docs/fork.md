@@ -2155,7 +2155,11 @@ The judge (`tablabel.Client.Judge`) makes up to three calls:
   thread. A result it posts reads working until the thread's agent
   answers it (8012876c), unless it says it cannot go on until the user
   does something (a sign-in, their machine, a decision): that reads
-  blocked, by a sentence in the line, which only its own posts get. A user's message gets its own y/n question
+  blocked, by a sentence in the line. When such a post is its most
+  recent one and an agent's report on other work comes after it, a
+  sentence after the post says the thread still waits on the user
+  unless the newest message says the user did it (see "A side item the
+  agent offered is done"). A user's message gets its own y/n question
   instead (does it give the agent work?), which never answers blocked.
 - **Open-ask call**, only after a done: the 5 earlier messages, each
   marked `agent:`, `user:` or `user's Claude Code:`, and whether an ask
@@ -2180,6 +2184,53 @@ Two evals, both worth running after any change here:
   a judge that answers the dataset's verdict, so every miss is the
   layer's: `tools/go.sh test ./internal/ui/ -run TestAgentStatusReplay
   -v`. No API, and it runs with the unit tests.
+
+**A side item the agent offered is done** (2026-12-21). A finished
+report that says the agent needs nothing from the user, and repeats a
+side item the agent raised itself and leaves alone until the user speaks
+("The duplicate page still waits for your word"), read blocked: the
+first call's rule that "saying again that it still waits for a word" is
+u caught it, and the agents' own instructions make every finished post
+list what the thread still waits on. The first prompt now says such a
+side item is an optional offer, d, "only a word or a run that the work
+the user asked for waits on (a merge, a publish or a send of that work,
+or a step handed to the user's Claude Code) is u"; the open-ask prompt
+lists the same side item among the non-asks. A PR ready for the merge
+word still reads blocked when the report says the agent needs nothing
+else. Fixing it alone (P1 below) cost one row at low, an agent's report
+on other work after the user's Claude Code posted that it waits on the
+user's sign-in, which read working 10 of 10 (7 of 10 before); the
+sentence after that session's post in the line fixed it. The eval rows
+`made up (thread-status study, 2026-12-21)` are four reports of the
+side-item shape and three controls whose word gates the requested work
+(merge, publish, send). Measured with Sonnet 5.5 on the 110 rows that
+were in the eval, and the seven new rows, through the judge's own
+client:
+
+| Prompt, effort | 110 rows right | blocked read idle | idle read blocked | blocked read working | working read blocked | 7 new rows right |
+|---|---|---|---|---|---|---|
+| Before, medium (5 runs) | 542 of 550 (98.5%) | 2 | 0 | 6 | 0 | 26 of 35 |
+| P1 (prompts only), medium (5 runs) | 544 of 550 (98.9%) | 2 | 0 | 3 | 1 | 35 of 35 |
+| Now, medium (5 runs) | 545 of 550 (99.1%) | 3 | 0 | 0 | 1 | 35 of 35 |
+| Before, low (10 runs) | 1088 of 1100 (98.9%) | 4 | 1 | 7 | 0 | 25 of 35 |
+| P1 (prompts only), low (10 runs) | 1083 of 1100 (98.5%) | 6 | 1 | 10 | 0 | 35 of 35 |
+| Now, low (10 runs) | 1094 of 1100 (99.5%) | 4 | 1 | 0 | 1 | 35 of 35 |
+
+What it costs, row by row. "Answer to a question back that does not
+restate the ask" (the open-ask call decides it) read idle 2 of 5 at
+medium and 4 of 10 at low, as before: it flips under every wording.
+"An earlier ask the user's Claude Code puts to the user" is right 4 of
+5 at medium (0 before) and 10 of 10 at low (3 before), but its one
+miss at medium is idle, where every miss before was working: that is
+the medium row's third blocked-read-idle. "Word already typed, merges
+as soon as CI is green" read blocked 1 of 5 at medium (0 before), and
+the steps file handed to the user's Claude Code after its result read
+blocked 1 of 10 at low (0 before). The low runs of the 97 rows the
+line's sentence cannot reach (no post from the user's Claude Code, or
+it wrote the newest message) are five fresh runs and P1's five, whose
+requests are the same bytes; the other 13 rows ran 10 times. One medium
+reply the parser could not read (asked again in slk) counts as a miss
+of "the merge ask answered with a no".
 
 Rejected:
 
@@ -2218,6 +2269,41 @@ Rejected:
   working** (6b35c0b1): it cost rows at low. **Counting an earlier "merge
   word is yours" as an open ask**: every wording that did also counted
   #2744's question that states its own default (open 9 of 10 at low).
+- **A pattern for "I need nothing from you" over the judge's blocked**
+  (a regex on the newest message that turned blocked to idle): it moved
+  no verdict on the 110 rows, and the controls whose merge, publish or
+  send word gates the requested work, which say "I need nothing else
+  from you", read idle 9 of 9 at medium. Of the 11 rows that say a
+  version of the sentence, 8 want working, 2 idle and 1 blocked.
+- **One call that reads the whole thread and returns quoted facts**
+  (the ask and step of the newest message and of an earlier one, and
+  whether each is optional), with today's order applied in code: 90.3%
+  (B) and 91.2% (B2, tuned on these rows) on the 110 rows at medium,
+  3 runs, against 98.5%, and working read idle 12 and 13 times in 330
+  where the judge has none. It got all 21 threads made up for the study
+  right, an ask 8 messages back included, at one call and 0.8 s
+  median. Its misses are rules the first prompt already holds (the
+  user's Claude Code, when a merge question counts), so it would need
+  the same rounds; it is the design to rebuild to if patches keep
+  trading rows.
+- **A list of open items, updated by one call per message**: 85.5% on
+  the 110 rows (1 run), and a wrong update stays: two rows kept an ask
+  open that a later message had closed. It needs stored state per
+  thread.
+- **A larger model** (Opus 5.5, the prompt before this change): on the
+  made-up threads it read idle-wanted reports blocked 4 of 24 and a
+  working thread blocked too: it follows "still waits for a word" more
+  literally.
+- **Other side-item wordings**: dropping "only ... is u" (the side item
+  "is such an offer too ... A word that the work the user asked for
+  waits on ... is no side item") read the duplicate-page report blocked
+  5 of 5 at low; a closing clause that named only a merge, publish or
+  send read the steps file handed to the user's Claude Code, alone,
+  working 8 of 8 at medium; narrowing the "still waits for a word" rule
+  to the requested work and placing the side item after it read the
+  report blocked 2 of 2; keeping the open-ask prompt as it was read the
+  report whose earlier message asks "may I delete it? I leave it alone
+  until you say" blocked 5 of 5 at low.
 
 ## An edit keeps a mid-word style
 

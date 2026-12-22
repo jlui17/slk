@@ -257,7 +257,8 @@ func TestWorkingTellsTheFirstCallAboutTheUsersClaudeCode(t *testing.T) {
 		want   string
 	}{
 		{"agent, it has posted", AuthorAgent, post, workingAgentSystemPrompt,
-			"The user's Claude Code has posted in this thread. Its most recent post:\n" + post + "\n\nNewest message:\ndone"},
+			"The user's Claude Code has posted in this thread. Its most recent post:\n" + post + "\n" +
+				"If that post says it cannot go on until the user does something (signs in, fixes their own machine, decides for it), and the newest message does not say the user did it, that session waits on the user, so the thread does: u.\n\nNewest message:\ndone"},
 		{"agent, it has not posted", AuthorAgent, "", workingAgentSystemPrompt,
 			"The user's Claude Code has not posted in this thread, so no session of it runs here yet: a step handed to it waits for the user to start it.\n\nNewest message:\ndone"},
 		{"it wrote the newest message", AuthorUsersClaudeCode, post, workingAgentSystemPrompt,
