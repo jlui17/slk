@@ -697,8 +697,7 @@ there and resolve them knowing what the fork wants:
   the view reads itself (`viewOwnsKey`) and `/` in the sidebar
   (`TestViewsHidingTheMessagePane_MessageKeysDontReachIt`,
   `TestViewsHidingTheMessagePane_TheirOwnKeysStillWork`).
-- `internal/bubbles/linkpicker/model.go` (moved from
-  `internal/ui/linkpicker`) — `Item` gains `Display`, `Side`,
+- `internal/bubbles/linkpicker/model.go` — `Item` gains `Display`, `Side`,
   `FilterText` and the fork's marking and window state; `Open` and
   `Close` call `resetFork`, `HandleKey` asks `handleForkKey` first
   (`model_fork.go`: ctrl+n/ctrl+p, Tab keeps the filter, Esc drops a kept
@@ -874,8 +873,8 @@ there and resolve them knowing what the fork wants:
   `TestSelectionStaysOnFilteredRows` expects row 2 (the fork's highlight
   stays on its row as the filter changes); the link and file click tests
   (`app_linkclick_test.go`, `app_file_click_test.go`) ported to open on
-  release, and `TestClickOnChannelMentionOpensThreadAsBefore` ported as
-  `TestClickOnChannelMentionOpensTheChannel`;
+  release (`TestClickOnChannelMentionOpensTheChannel` is the fork's test
+  of a click on a channel mention);
   `TestKeyRouting_SidebarJKMovesSelection` expands the Channels section
   in its fixture, since upstream starts it collapsed in config mode;
   `TestJumpToMentionNext` calls the jump directly (its key is gone);
@@ -1207,14 +1206,10 @@ Invariants:
 
 - **Never stop, restart or remove a backend while it runs anything.** It
   holds every pane of its role, and `slk-agent-backend` holds every
-  agent's sessions. `backend.sh` recreates a stale backend only while
-  nothing runs in it; otherwise it warns and uses it as it is.
-- **A run gets one SIGINT.** Bubble Tea stops listening after the first,
-  so a second kills slk mid-shutdown. `tools/stop-exec.sh` claims a run
-  with a marker directory before it signals, so racing stoppers (the
-  launcher and the bridge) send one between them, and whatever is left
-  5s later gets SIGKILL. A run is found by the `SLK_EXEC_ID` in its
-  processes' environment, never by name or pattern.
+  agent's sessions. A launch keeps to it (`backend_action`, pinned by
+  `tools/backend-role-test.sh` and `tools/backend-ensure-test.sh`).
+- **A run gets one SIGINT** (`TestStopExecSendsOneSIGINT`). Bubble Tea
+  stops listening after the first, so a second kills slk mid-shutdown.
 - **A pane's slk is stopped within two minutes of its pane closing**, as
   long as docker answers by then. Closing a herdr tab sends HUP, TERM,
   then KILL within half a second, faster than slk shuts down, and an
@@ -1223,11 +1218,8 @@ Invariants:
   a failed try repeats every 3s through a paused or hung docker, and at
   120s the bridge gives up and leaves the launch directory to a later
   launch's sweep.
-- **No key slk uses is docker's.** Docker holds back each key that could
-  begin an attached exec's detach sequence until the next one arrives,
-  and the default sequence begins with ctrl+p, slk's channel switcher.
-  Detaching can't be turned off, so the bridge moves it to four control
-  keys slk binds to nothing (`DETACH_KEYS`).
+- **No key slk uses is docker's** (`TestSlkBindsNoneOfDockersDetachKeys`;
+  why is at `DETACH_KEYS` in `tools/host-bridge.py`).
 - **A rebuild never writes the file a session runs.** `ensure_binary`
   builds `bin/<bin>.new` and renames it over the binary, so the panes of
   a role keep running while a launch rebuilds, and no launch runs a
@@ -1732,15 +1724,14 @@ The pieces:
   change moved the cursor to the wrong message.
 - **Lazy selected rows.** A build renders no selected variant; the
   cursor's entry builds its own when first drawn. Upstream now does this
-  itself (`WrappedRows.SelSrc`), and the fork's `lazyselected_fork.go`
-  is gone; its test holds upstream's.
+  itself (`WrappedRows.SelSrc`), and the fork's test of it holds
+  upstream's.
 - **Thread parent memo** (`viewmemo_fork.go`). The parent's entry and the
   list are kept until the cache, the width, the cursor on the parent,
   the focus, a text selection, the unread boundary or the day changes.
 - **Focus recorded per row.** A channel entry drawn selected under the
   other focus renders again. Upstream's `SelectedLines` memo, keyed on
-  the focus, now does it, and the fork's `focus_fork.go` is gone; its
-  test holds upstream's. The thread pane rebuilds its replies when the
+  the focus, now does it, and the fork's test of it holds upstream's. The thread pane rebuilds its replies when the
   focus changes.
 
 Why: before, each of these events re-rendered the whole pane. Median of
@@ -2842,10 +2833,9 @@ How it looks (`internal/gui/assets/page.css`):
   look's own expects each look's. Known in the slk look and left as it
   is: a toast in the key line clips the tails of g, p and y (its box is
   as tall as its type); the t3 look gives it room.
-- Colours: blue against amber, never red against green, and every
-  colour that means something sits beside a shape or a label. A mention
-  is a filled blue chip, a link is underlined blue, and the reader's own
-  reaction is amber with the word "you".
+- Colours: blue against amber. A mention is a filled blue chip, a link
+  is underlined blue, and the reader's own reaction is amber with the
+  word "you".
 - Not drawn: a diff's added and removed lines and a code block's file
   path (Slack's code blocks carry neither, and the page guesses
   neither), a mention of the reader, and an attached file's kind (slk's
@@ -2853,8 +2843,8 @@ How it looks (`internal/gui/assets/page.css`):
 
 How it runs:
 
-- **`internal/gui` holds the page and knows nothing of the terminal
-  interface** (it imports no `internal/ui`, bubbletea or lipgloss).
+- **`internal/gui` holds the page and no terminal code**
+  (`TestPageHoldsNoTerminalCode` names the one function it shares).
   `Thread` is one thread's messages and the name and emoji lookups they
   need, `Box` what the reply box needs, `Outcome` where an action the
   page sent stands; `Store` renders each to the HTML of a named part
@@ -4435,9 +4425,8 @@ The frame (`index.html`, `page.css`, `page.js`):
       the link and left the question open; and under the remove-preview
       and join questions a refused tap on a link ("The page moved. Click
       again.") opened the link when its click came late. A tap's late
-      click had a check of its own (`press-late-click.mjs`, under every
-      layer kind and a 40 times slower CPU); it went with touch input
-      from the checks, as the reader uses a mouse. Only his own
+      click has no check now: its check went with touch input from the
+      checks, as the reader uses a mouse. Only his own
       events end a press: the pointercancel, window blur and page hidden
       listeners ask `trusted(e)` first, as the gate does, so a script's
       blur or visibilitychange changes nothing (`static.mjs` lists every
@@ -5562,8 +5551,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     its own."), nothing sent: the gate names a focused button by its
     identity, so the first repeat after the change is not let in, where
     a check box and a radio button are fields to it
-    (`press-key-held.mjs`, until the cut of the press checks; a held
-    Space's rows are now in `press-key-commit.mjs`). Before, each repeat took its aim from the
+    (a held Space's rows are in `press-key-commit.mjs`). Before, each repeat took its aim from the
     control as it was then: the check box and the radio button were
     checked at the keyup with nothing said, and the pill ended in
     silence (that check with the repeats' own aim back: 6 of 6).
@@ -5571,8 +5559,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     by slk's commit (the star its starred commit turns, a Block Kit
     button slk draws again changed) it ends in the hold, and by a
     script of the page in place in "The page moved. Press again." once,
-    nothing sent either way (`press-key-held.mjs` then; on the page before
-    the owed hold below, slk's commit there gave the toast too).
+    nothing sent either way (on the page before the owed hold below,
+    slk's commit there gave the toast too).
     A script's change in place inside an act of his that is still open
     (between its click and its end) is approved by that act's end as
     his, by the act rule, a script-only order: his next Space presses
@@ -7720,8 +7708,8 @@ The Inbox, and the agent's state on a thread (`threadpage_inbox_fork.go`,
 - **The page's rules, as a view's.** The Inbox goes through the choke
   points every script does (page.js "The reader's act"): its keyboard
   row is a `slk.rows` list named `view inbox`, so the checks that walk
-  the views walk it (held keys and modifiers in `layers.mjs`, redraws in
-  `rows.mjs`); its key line hints act on the row as the click lands, and
+  the views walk it (held keys in `layers-held.mjs`, modifiers in
+  `layers-mods.mjs`, redraws in `rows.mjs`); its key line hints act on the row as the click lands, and
   only while it is the selected row, on screen, with the keyboard in the
   Inbox (`hints.mjs`); and slk's answer to its Enter is a late arrival
   (`slk.late('inbox open')`, walked by `late.mjs`): the Inbox closes on

@@ -68,7 +68,7 @@ const (
 )
 
 // pageActions is every action slk takes from the page, by the type the
-// page names it with (internal/gui's actionArgs has the same rows).
+// page names it with.
 var pageActions = map[string]pageAction{
 	// The boxes, and the thread's place.
 	gui.ActionReply:       {do: (*App).pageReply, settle: (*threadPage).settleReply, again: true},

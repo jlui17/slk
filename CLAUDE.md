@@ -1,5 +1,8 @@
 # slk
 
+`docs/rules.md` lists each rule here beside the check that holds it; a rule
+added here gets a row there.
+
 ## slk does what the Slack app does
 
 slk is built around Slack: a key, click, or view that has a counterpart in
@@ -27,9 +30,6 @@ orange, never red against green, and always sits beside a label or shape.
 The page slk serves (T3Slack) must work in a browser that has WebAssembly
 turned off: nothing the page loads may use WebAssembly. Formatting and
 highlighting are done in Go on the server or in plain JavaScript.
-`tools/pagetest/static.mjs` fails on any file under `internal/gui/assets`
-that names it, and `tools/pagetest/no-wasm.mjs` runs the page in a Chrome
-with it off.
 
 ## Fork layout: fork code lives in fork-only files
 
@@ -94,8 +94,7 @@ asking for the merge word. Recipe and traps: the `try-it-tab` skill.
 
 ## Keep the tree gofmt-clean
 
-CI's lint job fails on any file gofmt would change, using Go stable (1.26
-today, the same gofmt `tools/go.sh` runs in docker). `upstream/main` is
+CI's lint job fails on any file gofmt would change. `upstream/main` is
 clean under it, so anything `tools/go.sh fmt ./...` touches is fork work
 that drifted: run it before committing and keep what it changes. If it
 ever touches a file you didn't edit and that matches upstream, upstream

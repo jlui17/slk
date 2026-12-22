@@ -15,9 +15,8 @@ install:
 test:
 	$(GO) test ./... -v -race
 
-# golangci-lint version matches .github/workflows/ci.yml
 lint:
-	$(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.1 run ./...
+	$(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...
 
 run: build
 	./$(BUILD_DIR)/$(BINARY)

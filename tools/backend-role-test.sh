@@ -27,8 +27,8 @@ role_vars=(CLAUDECODE SLK_ROLE SLK_STATE_VOL SLK_GUI_BIN SLK_GUI_PORT)
 # The other variables backend.sh reads. HOME holds the config the user
 # role's port is read from and, with XDG_CACHE_HOME, the launches' folders:
 # the table runs under one HOME, so a launch under another HOME is held to
-# that HOME's user port.
-other_vars=(HOME XDG_CACHE_HOME SECONDS)
+# that HOME's user port. SECONDS and RANDOM are the shell's own.
+other_vars=(HOME XDG_CACHE_HOME SECONDS RANDOM)
 
 for name in $(grep -oE '\$\{?[A-Z][A-Z0-9_]+' "$repo/tools/backend.sh" | tr -d '${' | sort -u); do
   case " ${role_vars[*]} ${other_vars[*]} " in

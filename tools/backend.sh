@@ -286,7 +286,9 @@ build_record() {
 # dies frees it, and backends of one role share it), and each checks the
 # record again once it holds the lock, so only the first builds. The
 # build is written beside the binary and renamed over it, so the path
-# only ever holds a whole binary.
+# only ever holds a whole binary. The build carries SLK_EXEC_ID as a run
+# does, so a launch that finds the backend stale meanwhile leaves it
+# (backend_action).
 ensure_binary() {
   local name=${1:-$bin_name} bin fingerprint commit dirty=no
   bin=$repo/bin/$name
@@ -294,7 +296,7 @@ ensure_binary() {
   [ -x "$bin" ] && [ "$(cat "$bin.src" 2>/dev/null)" = "$fingerprint" ] && return
   commit=$(cd "$repo" && git rev-parse HEAD)
   [ "$(commit_fingerprint "$commit")" = "$fingerprint" ] || dirty=yes
-  docker exec -w "$repo" -e GOFLAGS=-buildvcs=false "$backend" sh -c '
+  docker exec -w "$repo" -e GOFLAGS=-buildvcs=false -e SLK_EXEC_ID="build-$$-$RANDOM" "$backend" sh -c '
     out=$1 fingerprint=$2 commit=$3 dirty=$4; shift 4
     mkdir -p "$(dirname "$out")"
     exec 9>"$out.lock"
