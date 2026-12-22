@@ -41,6 +41,18 @@ case "$role" in
 esac
 # A caller that needs a sandbox of its own (tools/bench.py deletes cache.db
 # between runs) names its volume; the role still picks binary and labels.
+# In the agent role that name starts with slk-agent- and is a plain volume
+# name, so nothing in the agent role mounts the user role's volume, or a
+# folder of the host, as its state.
+if [ "$role" = agent ]; then
+  case ${SLK_STATE_VOL:-} in
+    '' | slk-agent-?*) ;;
+    *) echo "SLK_STATE_VOL must start with slk-agent- in the agent role, got '$SLK_STATE_VOL' (the user role's volume takes SLK_ROLE=user)" >&2; exit 1 ;;
+  esac
+  case ${SLK_STATE_VOL:-} in
+    *[!a-z0-9-]*) echo "SLK_STATE_VOL must be a volume name of a-z, 0-9 and -, got '$SLK_STATE_VOL'" >&2; exit 1 ;;
+  esac
+fi
 state_vol=${SLK_STATE_VOL:-$state_vol}
 stamp_dir=${XDG_CACHE_HOME:-$HOME/.cache}/slk-sandbox
 
@@ -121,12 +133,36 @@ ensure_docker() {
   done
 }
 
+# backend_action <exists> <image current> <config current> <running> <busy>,
+# each yes or no: what a launch does with the role's backend.
+#   create    there is none: it is created
+#   start     it is current and stopped: it is started
+#   use       it is current and runs
+#   warn-use  it is stale and a run is in it: used as it is, with a warning
+#   recreate  it is stale and nothing runs in it: removed, then created
+# Stale is an image or a slk.config label other than the current one. Busy
+# is a process in it that carries SLK_EXEC_ID, as every run and every build
+# does, and it decides nothing but warn-use against recreate.
+backend_action() {
+  local exists=$1 image_current=$2 config_current=$3 running=$4 busy=$5
+  if [ "$exists" != yes ]; then
+    echo create
+  elif [ "$image_current" = yes ] && [ "$config_current" = yes ]; then
+    if [ "$running" = yes ]; then echo use; else echo start; fi
+  elif [ "$running" = yes ] && [ "$busy" = yes ]; then
+    echo warn-use
+  else
+    echo recreate
+  fi
+}
+
 # Creates the backend, or starts it when stopped. The slk.config label
 # fingerprints everything it was created with but the image, whose ID is
-# compared directly: a run that finds it stale recreates it while nothing
-# runs in it, else warns and uses it as it is.
+# compared directly; what a run does with the backend it finds is
+# backend_action's answer.
 ensure_backend() {
   local backend_args config out image_id cid cimage running cconfig err
+  local exists=no image_current=no config_current=no busy=no
   case "$repo/" in
     "$main"/*) ;;
     *) echo "the shared backend needs this checkout under its main checkout ($main), got $repo" >&2; exit 1 ;;
@@ -139,19 +175,29 @@ ensure_backend() {
   out=$(docker inspect -f '{{if index . "State"}}{{.Id}} {{.Image}} {{.State.Running}} {{index .Config.Labels "slk.config"}}{{else}}{{.Id}}{{end}}' \
     "$image" "$backend" 2>/dev/null || true)
   { read -r image_id; read -r cid cimage running cconfig; } <<<"$out" || true
-  if [ -n "$cid" ] && { [ "$cimage" != "$image_id" ] || [ "$cconfig" != "$config" ]; }; then
-    if [ "$running" = true ] && docker exec "$cid" sh -c 'grep -qlz ^SLK_EXEC_ID= /proc/[0-9]*/environ' 2>/dev/null; then
+  [ -z "$cid" ] || exists=yes
+  [ "$cimage" != "$image_id" ] || image_current=yes
+  [ "$cconfig" != "$config" ] || config_current=yes
+  if [ "$running" = true ]; then running=yes; else running=no; fi
+  # Asked only of a stale backend that runs, the one state it decides.
+  if [ "$exists$running" = yesyes ] && [ "$image_current$config_current" != yesyes ] &&
+    docker exec "$cid" sh -c 'grep -qlz ^SLK_EXEC_ID= /proc/[0-9]*/environ' 2>/dev/null; then
+    busy=yes
+  fi
+  case $(backend_action "$exists" "$image_current" "$config_current" "$running" "$busy") in
+    use) return ;;
+    start)
+      docker start "$cid" >/dev/null
+      return
+      ;;
+    warn-use)
       echo "warning: $backend predates the current image or launcher; it is recreated on a run once nothing runs in it" >&2
       return
-    fi
+      ;;
     # By ID: a run racing this one may already have replaced it.
-    docker rm -f "$cid" >/dev/null 2>&1 || true
-    cid=
-  fi
-  if [ -n "$cid" ]; then
-    [ "$running" = true ] || docker start "$cid" >/dev/null
-    return
-  fi
+    recreate) docker rm -f "$cid" >/dev/null 2>&1 || true ;;
+    create) ;;
+  esac
   # Panes launched together race to create it; the losers wait for the
   # winner's container to run.
   if ! err=$(docker run -d --name "$backend" --label "slk.config=$config" "${backend_args[@]}" \

@@ -20,7 +20,7 @@
 # Terminal probes go unanswered in this pty, so each costs its full 200ms
 # timeout; the per-run probe time is printed so it can be read apart.
 #
-# Runs get a state volume of their own, slk-bench-state, copied fresh from
+# Runs get a state volume of their own, slk-agent-bench-state, copied fresh from
 # the agent sandbox (config, tokens, cache.db, image cache) at the start and
 # removed at the end, so other agents' sessions can't skew its cache and
 # `cold` can delete its cache.db (never the image cache) before each run
@@ -51,7 +51,7 @@ import time
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMAGE = "slk-go:1.26"
 SEED_VOL = "slk-agent-state"
-VOL = "slk-bench-state"
+VOL = "slk-agent-bench-state"
 BACKEND = "slk-agent-backend-" + VOL  # run-docker.sh's name for it
 STAMP = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
                      "slk-sandbox", "seeded-" + VOL)
