@@ -12032,6 +12032,75 @@ his place; the draft preview and the session's line clear of the band;
 quoted images dropped; css of nested blocks, selectors and conditions
 refused on the page).
 
+## Behaviour tests: slk in a sealed container against a fake Slack
+
+`tools/behavior-test.sh` runs the real slk binary with nothing real behind
+it and looks only at slk's interfaces: the terminal's screen and keys, the
+page `slk gui` serves, and what slk says to Slack (`behavior/README.md`).
+The tests read no Go, so they hold across a rewrite of slk.
+
+Each test makes a world of its own in docker (`behavior/harness/world.mjs`):
+
+- one network made with `--internal` and with no gateway address
+  (`com.docker.network.bridge.gateway_mode_ipv4=isolated`, docker 28 or
+  later), and on it two containers and no other. Neither has a route out,
+  and neither publishes a port;
+- the fake Slack's container (`behavior/harness/fake-slack/main.mjs`),
+  which answers on that network to the seven host names slk speaks to.
+  The test speaks to it through `docker run -i`'s input and output;
+- the slk container: the test binary mounted read-only, a volume made for
+  this test that holds an invented token, and one trusted certificate
+  authority, made for this run.
+
+The page's port exists only in a page test: the test's own process listens
+on the Mac's loopback and passes each connection into the slk container
+with `docker exec`. `slk gui` runs there in the agent role, so nothing of
+a test answers at the user role's name, where the reader's browser would
+send its cookie.
+
+The test's process itself runs on the Mac. The runner starts it with an
+emptied environment, and a world refuses a process that holds a variable
+the runner does not name.
+
+The doctor (`behavior/harness/doctor.mjs`) proves each barrier for both
+containers before slk starts, and refuses to start it otherwise. Its lines
+on what the run's containers are run again at the end of every test, and a
+line that fails there fails the test.
+
+**No seam in slk.** slk builds Slack's production addresses and sends them
+through Go's default resolver and transport, so names on the network and
+`SSL_CERT_FILE` are enough: the unchanged binary booted against the fake
+on the first run past the doctor. A variable that names Slack's address
+would be a seam every test goes through and the shipped slk never does.
+
+Measured (2026-12-22, this Mac, OrbStack): a world is up and past the
+doctor in 1.4 to 1.7 s; a terminal test takes 2.6 to 3.1 s from nothing;
+the twenty-four tests of the harness itself take 22 s on four lanes,
+nearly all of it the test that breaks each barrier in turn.
+
+Rejected:
+
+- **The fake Slack in the test's process on the Mac**, behind a relay
+  container on two networks. It worked (the first shape built), but the
+  relay needed a route out to reach the Mac, and a world took 1.3 to
+  4.8 s.
+- **A relay on a bridge without masquerade**
+  (`com.docker.network.bridge.enable_ip_masquerade=false`). From it
+  `1.1.1.1:443` and `8.8.8.8:53` are closed, and so is the Mac.
+- **A network with a gateway address** (docker's default). A port that
+  any other container on the machine publishes on all addresses answered
+  at the gateway address, from both containers of a run.
+- **A container that publishes a port, to measure that hole in every
+  world.** It sat on a network with a route out and its port was open on
+  every address of the Mac for a second or two. The doctor now asks every
+  address of the run's network on a closed port and takes a refusal from
+  any but the two containers as a gateway; one that drops would not show.
+- **A port published by docker for the page.** It needs a container on a
+  network with a route out.
+- **The shared backends and the launcher.** Their volumes are signed in to
+  real Slack. `behavior/harness/static-check.mjs` fails the run if a file
+  of the harness names one.
+
 ## Changes offered upstream
 
 Upstream-file changes the fork carries ahead of upstream, each also on

@@ -54,7 +54,7 @@ const slkLike = () => stub({
 const s = await slkLike();
 const port = Number(new URL(s.url).port);
 
-const page = await browser({ width: 1600, height: 900, loopbackNames: true });
+const page = await browser({ width: 1600, height: 900, loopbackNames: ['t3slack.localhost', 'other.localhost'] });
 await page.cdp('Network.enable');
 await page.open(s.wayIn);
 const { js } = page;

@@ -1,0 +1,89 @@
+// The page a test drives: slk gui's page in headless Chrome on the Mac.
+// Chrome is started by the page checks' own driver (tools/pagetest/lib.mjs,
+// browser()) and in no other way: it waits for one of the machine's slots
+// for headless Chromes, runs on a profile of its own, resolves nothing but
+// loopback and the agent role's app name (the one name asked for below),
+// and reaches port 7740 (the owner's own app) under no name.
+//
+// A test file has one Chrome, which its tests share, so a file takes one
+// slot however many tests it holds. The machine's queue can be minutes
+// long: the file takes its Chrome before its first test makes a world, so
+// nothing sits in docker while it waits in line.
+//
+// A test finds things as a reader does: by the text shown, and by a
+// control's role and label. It does not select by class name and does not
+// call the page's own script.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before } from 'node:test';
+import { repo } from './world.mjs';
+
+// chromeForThisFile is called once, at a test file's top. Before the
+// file's first test it waits for a slot and starts Chrome; after its last
+// it closes Chrome, which lets the file's process end and give the slot
+// back. It answers
+//   open(w, app)   follows the way in (the token address of w.gui()) and
+//                  answers the page
+export function chromeForThisFile({ width = 1400, height = 900 } = {}) {
+  let b;
+  let shots;
+  before(async () => {
+    // lib.mjs makes a folder for screenshots when it loads; this one is
+    // removed with Chrome. It sits in the run's folder when the runner
+    // gave one, which goes with the run also after an interrupt.
+    shots = fs.mkdtempSync(path.join(process.env.SLK_BEHAVIOR_RUN_DIR || os.tmpdir(), 'slk-behavior-shots-'));
+    process.env.PAGE_TEST_SHOTS = shots;
+    const { browser } = await import(path.join(repo, 'tools/pagetest/lib.mjs'));
+    b = await browser({ width, height, loopbackNames: ['t3slack-agent.localhost'] });
+  });
+  after(async () => {
+    await b?.cdp('Browser.close').catch(() => {});
+    if (shots) fs.rmSync(shots, { recursive: true, force: true });
+  });
+  return { open: (w, app) => openPage(b, w, app) };
+}
+
+// The page:
+//   text()               the text the page shows
+//   until(fn, what)      waits until fn(text) holds, answers the text;
+//                        fn may ask the page more (buttons())
+//   buttons()            the controls on screen a reader could press
+//   press(label, opts)   clicks the one button so labelled; opts.near is
+//                        text of the message it belongs to
+//   key(k, opts)         a key, as lib.mjs's browser() presses one
+//   url()                the address shown
+async function openPage(b, w, app) {
+  const page = { b };
+  page.text = () => b.js('document.body ? document.body.innerText : ""');
+  page.url = () => b.js('location.href');
+  page.until = async (fn, what, timeout = 20_000) => {
+    const end = Date.now() + timeout;
+    for (;;) {
+      const text = await page.text();
+      if (await fn(text)) return text;
+      if (Date.now() > end) {
+        throw new Error(`the page never showed ${what} (waited ${timeout / 1000} s) at ${await page.url()}. It shows:\n${text.replace(/\n{2,}/g, '\n').slice(0, 3000)}\nThe fake Slack was asked: ${w.slack.summary()}\nslk gui said:\n${await app.log()}`);
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+  // buttons is every control a reader could press that is on screen: its
+  // label (aria-label, then title, then its text), its text, whether it
+  // shows as pressed, where its middle is, and the text of the message it
+  // sits in.
+  page.buttons = () =>
+    b.js(`[...document.querySelectorAll('button, [role="button"]')].map((el) => {
+      const r = el.getBoundingClientRect();
+      const shown = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility !== 'hidden';
+      return shown ? { label: (el.getAttribute('aria-label') || el.title || el.innerText || '').trim(), text: (el.innerText || '').trim(), pressed: el.getAttribute('aria-pressed') === 'true', x: r.left + r.width / 2, y: r.top + r.height / 2, near: (el.closest('article')?.innerText || '').trim() } : null;
+    }).filter(Boolean)`);
+  page.press = async (label, { near = '' } = {}) => {
+    const found = (await page.buttons()).filter((c) => c.label === label && c.near.includes(near));
+    if (found.length !== 1) throw new Error(`${found.length} buttons labelled "${label}"${near ? ` in the message with "${near}"` : ''} are on screen, not one. Buttons there: ${(await page.buttons()).map((c) => JSON.stringify(c.label)).join(', ')}`);
+    await b.mouse(found[0].x, found[0].y, true);
+  };
+  page.key = (k, opts) => b.key(k, opts);
+  await b.open(app.wayIn);
+  return page;
+}

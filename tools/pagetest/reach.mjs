@@ -27,6 +27,14 @@ for (const flag of ['--host-resolver-rules=MAP * 127.0.0.1', '--host-rules=MAP *
   check(`browser() refuses a check that sets ${flag.split('=')[0]}`, refused.includes('a check does not set what its Chrome resolves'), refused);
 }
 
+// A caller that asks for a loopback name gets that and no more: an entry
+// that is not one name ending in .localhost would be more of the resolver's
+// rule, and could send a real name to a real address.
+for (const entry of ['slack.com', 'slack.com 1.2.3.4 , MAP other.localhost', 'T3slack.localhost', '*.localhost', '']) {
+  const refused = await browser({ loopbackNames: [entry] }).then(() => 'it started Chrome', (e) => e.message);
+  check(`browser() refuses a check that asks for the loopback name ${JSON.stringify(entry)}`, refused.includes('is not a loopback name'), refused);
+}
+
 const page = await browser();
 // went opens url and says how it ended: Chrome's error, or 'loaded'.
 const went = async (url) => (await page.cdp('Page.navigate', { url })).errorText || 'loaded';

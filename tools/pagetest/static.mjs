@@ -1423,20 +1423,36 @@ rule('a key during a press that began with a layer open is dropped until its cli
 }
 // A check's Chrome resolves 127.0.0.1 and nothing else, so no check can
 // reach by its name an app that runs on this machine, a person's own
-// signed-in one above all: shortaddress.mjs alone asks lib.mjs's
-// browser() for the two loopback names it needs, and no check sets
-// Chrome's resolver itself (browser() refuses that too).
+// signed-in one above all. Two files alone ask lib.mjs's browser() for
+// loopback names, each for the ones it needs and no other:
+// shortaddress.mjs, and the behavior tests' page (behavior/harness/page.mjs),
+// which asks for the agent role's name. No check and no other file under
+// behavior/ asks, and none sets Chrome's resolver itself (browser()
+// refuses that too).
 {
+  const repo = path.resolve(here, '../..');
+  const mayAsk = {
+    'tools/pagetest/shortaddress.mjs': "loopbackNames: ['t3slack.localhost', 'other.localhost'] });",
+    'behavior/harness/page.mjs': "loopbackNames: ['t3slack-agent.localhost'] });",
+  };
   const asks = [];
   const walk = (dir) => {
-    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+    for (const f of fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []) {
       const p = path.join(dir, f.name);
+      const rel = path.relative(repo, p);
       if (f.isDirectory()) walk(p);
-      else if (f.name.endsWith('.mjs') && !/^zz[_-]/.test(f.name) && !['lib.mjs', 'static.mjs', 'shortaddress.mjs', 'reach.mjs'].includes(f.name) && /loopbackNames|host-resolver-rules|host-rules/.test(fs.readFileSync(p, 'utf8'))) asks.push(path.relative(here, p));
+      else if (!f.name.endsWith('.mjs') || (p.startsWith(here + path.sep) && /^zz[_-]/.test(f.name)) || ['tools/pagetest/lib.mjs', 'tools/pagetest/static.mjs', 'tools/pagetest/reach.mjs'].includes(rel)) continue;
+      else {
+        const text = fs.readFileSync(p, 'utf8');
+        const names = text.match(/loopbackNames\s*[:=][^\n]*/g) || [];
+        if (/host-resolver-rules|host-rules/.test(text)) asks.push(`${rel} sets Chrome's resolver`);
+        if (rel in mayAsk ? names.length !== 1 || names[0] !== mayAsk[rel] : names.length) asks.push(`${rel} asks for ${names.join(' | ') || 'no names, where it must ask for its own'}`);
+      }
     }
   };
   walk(here);
-  rule("no check but shortaddress.mjs has its Chrome resolve a name (browser's loopbackNames), and none sets Chrome's resolver (reach.mjs holds what that leaves in reach)", asks);
+  walk(path.join(repo, 'behavior'));
+  rule("no file but shortaddress.mjs and the behavior tests' page.mjs has its Chrome resolve a name (browser's loopbackNames), each asks for its own names alone, and none sets Chrome's resolver (reach.mjs holds what that leaves in reach)", asks);
 }
 // Every press a check sends goes through lib.mjs's b.cdp, which waits
 // for the still time and fails a press refused at its start: no check

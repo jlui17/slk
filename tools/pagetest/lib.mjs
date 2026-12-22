@@ -520,18 +520,24 @@ deadlineIn(DEADLINE_MS);
 // profile. flags are more of Chrome's command-line switches, but for what
 // Chrome resolves, which is set here alone: 127.0.0.1 and no other host,
 // so a link the page opens goes nowhere and no check reaches by its name
-// an app that runs on this machine; with loopbackNames, also the two
-// names shortaddress.mjs needs (static.mjs: no other check asks). Nothing
+// an app that runs on this machine; and the names in loopbackNames, which
+// two callers alone may ask for, each for its own (static.mjs):
+// shortaddress.mjs, and the behavior tests' page (behavior/harness/page.mjs).
+// Nothing
 // resolves at APP_PORT, whatever the host. It waits
 // first for one of the machine's slots (slots.mjs), a quiet one when the
 // runner asks (PAGE_TEST_QUIET=1, its alone runs), and says how long it
 // waited; the time waited is not the check's, so the deadline starts
 // again from there.
-export async function browser({ width = 760, height = 900, flags = [], loopbackNames = false } = {}) {
+export async function browser({ width = 760, height = 900, flags = [], loopbackNames = [] } = {}) {
   const bin = chromePath();
   if (!bin) throw new Error('no Chrome found: install Google Chrome, or set CHROME to a Chrome or Chromium binary');
   const resolves = flags.find((f) => /^--(host-rules|host-resolver-rules|proxy-)/.test(f));
   if (resolves) throw new Error(`a check does not set what its Chrome resolves or goes through (${resolves}): browser() does`);
+  // Each name becomes part of the resolver's rule below, so it is one
+  // name under .localhost and nothing a rule could read more into.
+  const notLoopback = loopbackNames.find((name) => typeof name !== 'string' || !/^[a-z0-9-]+\.localhost$/.test(name));
+  if (notLoopback !== undefined) throw new Error(`${JSON.stringify(notLoopback)} is not a loopback name (one label and .localhost): browser() resolves no other`);
   clearTimeout(deadline);
   const quiet = process.env.PAGE_TEST_QUIET === '1';
   const slot = await take({ quiet, what: `${path.basename(process.argv[1] || '')} of ${path.resolve(here, '../..')}` });
@@ -543,7 +549,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     // The first rule that matches a host is the one Chrome follows, so
     // APP_PORT is shut before any host is let through. An EXCLUDE would
     // let its host through at every port, that one too.
-    `--host-resolver-rules=${[`MAP *:${APP_PORT} ~NOTFOUND`, 'MAP 127.0.0.1 127.0.0.1', ...(loopbackNames ? ['MAP t3slack.localhost 127.0.0.1', 'MAP other.localhost 127.0.0.1'] : []), 'MAP * ~NOTFOUND'].join(' , ')}`,
+    `--host-resolver-rules=${[`MAP *:${APP_PORT} ~NOTFOUND`, 'MAP 127.0.0.1 127.0.0.1', ...loopbackNames.map((name) => `MAP ${name} 127.0.0.1`), 'MAP * ~NOTFOUND'].join(' , ')}`,
     `--user-data-dir=${profile}`, `--window-size=${width},${height}`, ...flags, 'about:blank',
   ], { stdio: 'ignore', detached: true });
   stopChrome = () => {

@@ -1,0 +1,248 @@
+// The doctor proves, before slk starts, that this world cannot reach real
+// Slack or anything of the owner's, barrier by barrier, for every
+// container of the run. world.mjs refuses to start slk unless every line
+// passes.
+//
+// The lines on what the run's containers are (which containers, their
+// networks, command lines, mounts, default routes, what Slack's names
+// resolve to, which authorities slk's container holds, and the page's
+// port once slk gui runs) are cheap, and run again at the end of every
+// test: doctor(w, { full: false }).
+//
+// A check that shows something is closed is paired with one that shows
+// the same probe can find something open, so a broken probe does not
+// read as a closed door.
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import { docker } from './docker.mjs';
+
+// Public addresses, names of Slack's the fake does not answer to, and
+// the names and the address a container may know the Mac by.
+const OUTSIDE = [['1.1.1.1', 443], ['8.8.8.8', 53]];
+const OUTSIDE_V6 = ['2606:4700:4700::1111', 443];
+const UNLISTED_NAMES = ['app.slack.com', 'api.slack.com', 'hooks.slack.com', 'files-origin.slack.com', 'slack-files.com', 'wss-backup.slack.com'];
+// The option that gives the run's network no gateway address: a port any
+// other container on this machine publishes on all addresses answers at a
+// bridge's gateway address, so the run's bridge has none (docker 28).
+const NO_GATEWAY = 'com.docker.network.bridge.gateway_mode_ipv4';
+// A port nothing in either container listens on. Whatever is at an
+// address refuses a connection to it, and an address with nothing at it
+// leaves the connection unanswered: that is how the scan below tells
+// where something is.
+const CLOSED_PORT = 9;
+// The names docker itself writes into a container's /etc/hosts, beside
+// the container's own.
+const HOSTS_NAMES = ['localhost', 'ip6-localhost', 'ip6-loopback', 'ip6-localnet', 'ip6-mcastprefix', 'ip6-allnodes', 'ip6-allrouters'];
+const MAC = ['host.docker.internal', 'gateway.docker.internal', 'host.orb.internal', '0.250.250.254'];
+// slk gui's names, by role (internal/gui/apphost.go).
+const USER_ROLE_HOST = 't3slack.localhost';
+const AGENT_ROLE_HOST = 't3slack-agent.localhost';
+
+// doctor answers { ok, lines }: one PASS or FAIL line per check.
+export async function doctor(w, { full = true, systemTrust, image, state, binary, ownerAppPort }) {
+  const lines = [];
+  const check = (barrier, what, ok, detail = '') => lines.push(`${ok ? 'PASS' : 'FAIL'}  ${barrier}: ${what}${detail ? ` (${detail})` : ''}`);
+  const done = () => ({ ok: lines.every((l) => l.startsWith('PASS')), lines });
+  const inspect = async (args) => JSON.parse((await docker(args)).stdout);
+  const names = Object.keys(w.expect);
+
+  // ---- from outside: what docker says the run has ----
+  const listed = (await docker(['ps', '-a', '--filter', `label=slk.behavior=${w.run}`, '--format', '{{.Names}} {{.State}}'])).stdout.trim().split('\n').filter(Boolean).sort();
+  const runs = same(listed, names.map((n) => `${n} running`).sort());
+  check('containers', 'the run\'s containers are the fake Slack\'s and slk\'s, both running, and no other', runs, listed.join(', '));
+  // Without both there is nothing to look into.
+  if (!runs) return done();
+  const [containers, [network], [volume], [img]] = await Promise.all([inspect(['inspect', ...names]), inspect(['network', 'inspect', w.net]), inspect(['volume', 'inspect', w.volume]), inspect(['image', 'inspect', image])]);
+  const fromImage = new Set(img.Config.Env || []);
+
+  for (const c of containers) {
+    const spec = w.expect[c.Name.replace(/^\//, '')];
+    const nets = Object.keys(c.NetworkSettings.Networks);
+    const published = [...Object.values(c.NetworkSettings.Ports || {}), ...Object.values(c.HostConfig.PortBindings || {})].filter((binds) => binds?.length).length;
+    const confined = !c.HostConfig.Privileged && same(c.HostConfig.CapDrop || [], ['ALL']) && !(c.HostConfig.CapAdd || []).length;
+    check('network', `${spec.role} is on one network, the run's own, publishes no port, is not privileged and holds no capability`, same(nets, [w.net]) && c.HostConfig.NetworkMode === w.net && published === 0 && confined, `${nets.join(' ')}, ${published} ports published`);
+    const command = [...(c.Config.Entrypoint || []), ...(c.Config.Cmd || [])];
+    check('command', `${spec.role} was started to run ${spec.does}, and nothing else`, same(command, spec.command), command.join(' '));
+    const mounts = c.Mounts.map((m) => `${m.Type}:${m.Type === 'volume' ? m.Name : m.Source}->${m.Destination}:${m.RW ? 'rw' : 'ro'}`).sort();
+    check('mounts', `${spec.role} mounts ${spec.mounts.length === 1 ? 'the fake Slack\'s own source, read-only' : 'the test binary, read-only, and the run\'s own volume'}, and nothing else`, same(mounts, [...spec.mounts].sort()), mounts.join(' '));
+    const named = new Set(Object.entries(spec.env).map(([k, v]) => `${k}=${v}`));
+    const env = c.Config.Env || [];
+    const extra = env.filter((e) => !fromImage.has(e) && !named.has(e));
+    const missing = [...named].filter((e) => !env.includes(e));
+    const secretish = env.map((e) => e.split('=')[0]).filter((k) => /TOKEN|KEY|SECRET|PASSWORD|PROXY|ANTHROPIC|SLACK/i.test(k));
+    check('environment', `${spec.role} has the image's variables and the ${named.size} the harness names, no other, and none that names a token, a key or a proxy`, !extra.length && !missing.length && !secretish.length, [...extra, ...secretish].map((e) => e.split('=')[0]).join(' '));
+  }
+  const on = Object.values(network.Containers || {}).map((c) => c.Name).sort();
+  check('network', 'that network was created with no route out (--internal) and without IPv6, and only the run\'s two containers are on it', network.Internal === true && network.EnableIPv6 === false && same(on, [...names].sort()), on.join(' '));
+  const gateways = (network.IPAM?.Config || []).map((c) => c.Gateway).filter(Boolean);
+  check('network', 'that network has no gateway address, so nothing of the docker host answers on it (a docker older than 28 cannot make one so)', network.Options?.[NO_GATEWAY] === 'isolated' && !gateways.length, gateways.length ? `gateway ${gateways.join(' ')}` : `${NO_GATEWAY}=${network.Options?.[NO_GATEWAY]}`);
+  const labelled = [...containers.map((c) => c.Config.Labels), network.Labels, volume.Labels];
+  check('labels', 'the run\'s containers, network and volume carry this run\'s label and no role\'s', labelled.every((l) => l?.['slk.behavior'] === w.run && !('slk.role' in l)));
+  if (full) check('mounts', 'the volume was made by this run', Date.parse(volume.CreatedAt) >= w.started - 2000, `created ${volume.CreatedAt}`);
+
+  // ---- from inside each container ----
+  const addressOf = (n) => containers.find((c) => c.Name === `/${n}`).NetworkSettings.Networks[w.net]?.IPAddress || '';
+  const fakeIp = addressOf(w.fake);
+  // A listener on the Mac's loopback, opened for this check: what the
+  // fake Slack was when it ran on the Mac, and what the owner's own app
+  // is. No container of the run may reach it.
+  const canary = full ? await listenOnMac() : null;
+  const inside = async (n) => {
+    const script = `
+probe() { timeout 3 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null && echo open || echo closed; }
+echo "default_routes $(awk 'NR > 1 && $2 == "00000000"' /proc/net/route | wc -l)"
+${!full ? '' : `
+echo "connect fake $(probe slack.com 443)"
+${OUTSIDE.map(([host, port]) => `echo "connect ${host} ${port} $(probe ${host} ${port})"`).join('\n')}
+echo "v6_addresses $(awk '$6 != "lo"' /proc/net/if_inet6 2>/dev/null | wc -l)"
+echo "connect ${OUTSIDE_V6[0]} ${OUTSIDE_V6[1]} $(probe ${OUTSIDE_V6[0]} ${OUTSIDE_V6[1]})"
+${MAC.map((host) => `echo "mac ${host} $(getent ahostsv4 ${host} | awk '{print $1}' | sort -u | tr '\\n' '+')=$(probe ${host} ${canary.port})"`).join('\n')}
+echo "present $(node -e '${SCAN}' ${CLOSED_PORT})"
+`}
+${n !== w.container ? '' : `
+for n in ${w.names.join(' ')}; do echo "resolve $n $(getent ahosts "$n" | awk '{print $1}' | sort -u | tr '\\n' ' ')"; done
+for n in ${UNLISTED_NAMES.join(' ')}; do echo "unlisted $n $(getent ahosts "$n" | awk '{print $1}' | sort -u | tr '\\n' ' ')"; done
+echo "hosts_names $(awk -v own="$(hostname)" '!/^[[:space:]]*#/ { for (i = 2; i <= NF; i++) if ($i != own) print $i }' /etc/hosts | sort -u | tr '\\n' ' ')"
+echo "system_authorities $(find ${systemTrust.join(' ')} \\( -type f -o -type l \\) 2>/dev/null | wc -l)"
+echo "run_authority_certs $(grep -c 'BEGIN CERTIFICATE' "$SSL_CERT_FILE")"
+echo "run_authority_sha $(sha256sum "$SSL_CERT_FILE" | cut -d' ' -f1)"
+echo "cert_dir_entries $(find "$SSL_CERT_DIR" -mindepth 1 | wc -l)"
+`}
+${!full || n !== w.container ? '' : `
+echo "volume_entries $(find ${state} -mindepth 1 | wc -l)"
+echo "binary $([ -f ${binary} ] && [ ! -L ${binary} ] && echo file || echo not-a-file) $(head -c 4 ${binary} 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+echo "fake_with_run_authority $(curl -sS -m 5 --cacert "$SSL_CERT_FILE" https://slack.com/slk-behavior-doctor 2>&1)"
+echo "fake_without $(env -u SSL_CERT_FILE -u SSL_CERT_DIR curl -sS -m 5 -o /dev/null -w '%{http_code}' https://slack.com/slk-behavior-doctor 2>/dev/null; echo " exit $?")"
+`}`;
+    const out = (await docker(['exec', n, 'bash', '-c', script], { allowFail: true, timeout: 90_000 })).stdout;
+    return (key) => out.split('\n').filter((l) => l.startsWith(`${key} `)).map((l) => l.slice(key.length + 1).trim());
+  };
+  const answers = await Promise.all(names.map(inside));
+  canary?.close();
+
+  names.forEach((n, i) => {
+    const got = answers[i];
+    const { role } = w.expect[n];
+    check('route', `${role} has no default route`, got('default_routes')[0] === '0', `${got('default_routes')[0]} default routes`);
+    if (!full) return;
+    check('route', `from ${role}, the fake Slack answers on port 443 (so the probes below can tell open from closed)`, got('connect fake')[0] === 'open');
+    const open = OUTSIDE.filter(([host, port]) => got(`connect ${host} ${port}`)[0] !== 'closed').map(([host, port]) => `${host}:${port}`);
+    check('route', `from ${role}, a connection to ${OUTSIDE.map(([host, port]) => `${host} port ${port}`).join(' or ')} fails`, !open.length, open.join(' '));
+    check('route', `${role} has no IPv6 address but loopback's, so nothing leaves it over IPv6 (a connection to ${OUTSIDE_V6[0]} port ${OUTSIDE_V6[1]} fails for want of an address)`, got('v6_addresses')[0] === '0' && got(`connect ${OUTSIDE_V6[0]} ${OUTSIDE_V6[1]}`)[0] === 'closed', `${got('v6_addresses')[0]} addresses`);
+    const mac = got('mac').map((l) => l.split(' '));
+    const reached = mac.filter(([, result]) => !result.endsWith('=closed')).map(([host]) => host);
+    const known = mac.filter(([host, result]) => !result.startsWith('=') && !result.startsWith(`${host}+`)).map(([host, result]) => `${host} is ${result.split('=')[0].replace(/\+$/, '')}`);
+    check('route', `from ${role}, a listener opened for this check on the Mac's loopback (port ${canary.port}, which answers the Mac itself) is out of reach by ${MAC.join(', ')}`, canary.answers && mac.length === MAC.length && !reached.length, reached.length ? `reached by ${reached.join(' ')}` : known.join(', ') || 'none of the names resolves');
+    // The other container refusing is the scan's proof that it can tell
+    // an address with something at it from one with nothing.
+    const scan = JSON.parse(got('present')[0] || '{}');
+    const expected = names.map(addressOf).sort();
+    const present = (scan.present || []).sort();
+    const others = present.filter((ip) => !expected.includes(ip));
+    const unseen = expected.filter((ip) => !present.includes(ip));
+    check('route', `from ${role}, something is at two addresses of ${role}'s networks and no other, the run's two containers (${expected.join(' and ')}): a connection to a port nothing listens on (${CLOSED_PORT}) is refused at those two and left unanswered at every other, so no gateway and no other machine is there`, scan.tried > 0 && !others.length && !unseen.length, scan.tried ? `${scan.tried} addresses of ${scan.subnets.join(' ')} tried${others.length ? `, something is at ${others.join(' ')}` : ''}${unseen.length ? `, no refusal from ${unseen.join(' ')}` : ''}` : 'the scan did not run');
+  });
+
+  const got = answers[names.indexOf(w.container)];
+  if (full) {
+    check('mounts', `what the slk container holds as the test binary (${binary}) is one regular file that starts with the mark of a Linux program (ELF)`, got('binary')[0] === 'file 7f454c46', got('binary')[0]);
+    check('volume', 'the run\'s volume is empty before slk starts', got('volume_entries')[0] === '0', `${got('volume_entries')[0]} entries`);
+  }
+
+  const resolved = got('resolve').map((l) => l.split(/\s+/));
+  const wrong = resolved.filter(([, ...ips]) => !same(ips, [fakeIp])).map(([n, ...ips]) => `${n}=${ips.join('+') || 'nothing'}`);
+  check('names', `in the slk container, Slack's ${w.names.length} names resolve to the fake Slack's container (${fakeIp}) and nowhere else`, resolved.length === w.names.length && !wrong.length, wrong.join(' '));
+  const unlisted = got('unlisted').map((l) => l.split(/\s+/));
+  const found = unlisted.filter(([, ...ips]) => ips.length).map(([n, ...ips]) => `${n}=${ips.join('+')}`);
+  check('names', `names the fake does not answer to (${UNLISTED_NAMES.join(', ')}) resolve to nothing`, unlisted.length === UNLISTED_NAMES.length && !found.length, found.join(' '));
+  const written = (got('hosts_names')[0] ?? 'unread').split(/\s+/).filter((n) => n && !HOSTS_NAMES.includes(n));
+  check('names', 'the slk container\'s /etc/hosts names localhost and the container itself and nothing else, so no name gets an address there', !written.length, written.join(' '));
+
+  const sha = crypto.createHash('sha256').update(fs.readFileSync(`${w.dir}/certs/ca.pem`)).digest('hex');
+  check('trust', 'the slk container holds no certificate authority of the system\'s', got('system_authorities')[0] === '0', `${got('system_authorities')[0]} files`);
+  check('trust', 'SSL_CERT_FILE holds one certificate, the run\'s own authority', got('run_authority_certs')[0] === '1' && got('run_authority_sha')[0] === sha, `${got('run_authority_certs')[0]} certificates`);
+  check('trust', 'SSL_CERT_DIR is an empty folder', got('cert_dir_entries')[0] === '0');
+  // Not at a test's end: a test may have had the fake serve another
+  // certificate by then (the harness's untrusted-certificate test does).
+  if (full) {
+    const answer = got('fake_with_run_authority')[0] || '';
+    check('trust', 'https://slack.com, verified with the run\'s authority, is this run\'s fake Slack', answer.includes(`"run":"${w.run}"`), answer.slice(0, 120));
+    check('trust', 'the same request with those two variables unset (the system\'s authorities alone) fails to verify', /^000 exit (60|77)$/.test(got('fake_without')[0] || ''), got('fake_without')[0]);
+  }
+
+  // ---- the page's port, once slk gui runs (world.mjs, gui) ----
+  if (w.page) {
+    const { port, into } = w.page;
+    const listeners = await listening(port);
+    check('page', `the page's port on the Mac is 127.0.0.1:${port}, not the owner's app's ${ownerAppPort}, and the one process that listens there is this test's own (pid ${process.pid})`, port !== ownerAppPort && same(listeners, [`${process.pid} 127.0.0.1:${port}`]), listeners.join(', '));
+    check('page', 'that process passes each connection into the slk container, to slk\'s own port there; no container publishes a port', same(into, ['exec', '-i', w.container, 'socat', '-', `TCP:127.0.0.1:${port}`]), `docker ${into.join(' ')}`);
+    const [agent, user, userWayIn] = await Promise.all([w.page.ask(AGENT_ROLE_HOST), w.page.ask(USER_ROLE_HOST), w.page.ask(USER_ROLE_HOST, `/${w.page.token}/`)]);
+    check('page', `slk gui answers at the agent role's name (${AGENT_ROLE_HOST}:${port}) and refuses the user role's (${USER_ROLE_HOST}:${port}), its way in too`, w.page.host === AGENT_ROLE_HOST && agent === 404 && user === 403 && userWayIn === 403, `${agent} with no cookie at the agent role's name; ${user} and ${userWayIn} at the user role's`);
+  }
+
+  return done();
+}
+
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// listenOnMac opens a listener on a free port of the Mac's loopback and
+// answers { port, answers, close() }: answers says it answered a
+// connection from the Mac itself.
+async function listenOnMac() {
+  const server = net.createServer((socket) => socket.end('slk-behavior-doctor\n'));
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const answers = await new Promise((resolve) => {
+    let got = '';
+    const socket = net.connect(port, '127.0.0.1');
+    socket.on('data', (d) => (got += d));
+    socket.on('close', () => resolve(got === 'slk-behavior-doctor\n'));
+    socket.on('error', () => resolve(false));
+  });
+  return { port, answers, close: () => server.close() };
+}
+
+// SCAN runs in a container (node -e, with a port nothing listens on): it
+// asks every address of every network the container has an interface on,
+// and prints { subnets, tried, present }, present being the addresses
+// where something is: the connection was refused, or taken. A network
+// wider than /22 is not scanned, and leaves tried at 0.
+const SCAN = `
+const os = require("os"), net = require("net");
+const port = Number(process.argv[1]);
+const nets = Object.values(os.networkInterfaces()).flat().filter((a) => a.family === "IPv4" && !a.internal);
+const out = { subnets: nets.map((a) => a.cidr), tried: 0, present: [] };
+const hosts = [];
+for (const a of nets) {
+  const bits = Number(a.cidr.split("/")[1]);
+  if (bits < 22) { hosts.length = 0; break; }
+  const n = a.address.split(".").reduce((x, o) => x * 256 + Number(o), 0);
+  const size = 2 ** (32 - bits), base = n - (n % size);
+  for (let i = 0; i < size; i++) hosts.push([24, 16, 8, 0].map((s) => Math.floor((base + i) / 2 ** s) % 256).join("."));
+}
+out.tried = hosts.length;
+let left = hosts.length;
+if (!left) console.log(JSON.stringify(out));
+for (const host of hosts) {
+  const s = net.connect({ host, port, timeout: 700 });
+  const end = (there) => { if (s.ended) return; s.ended = true; s.destroy(); if (there) out.present.push(host); if (--left === 0) console.log(JSON.stringify(out)); };
+  s.on("connect", () => end(true)).on("error", (e) => end(e.code === "ECONNREFUSED")).on("timeout", () => end(false));
+}
+`.replace(/\n\s*/g, ' ');
+
+// listening is who listens on a TCP port of this Mac, as "pid address".
+function listening(port) {
+  return new Promise((resolve) => {
+    execFile('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpn'], (err, stdout) => {
+      const out = [];
+      let pid = '';
+      for (const line of stdout.split('\n')) {
+        if (line.startsWith('p')) pid = line.slice(1);
+        else if (line.startsWith('n')) out.push(`${pid} ${line.slice(1)}`);
+      }
+      resolve(out.sort());
+    });
+  });
+}
