@@ -977,7 +977,7 @@ const slk = {
     // slk's place counter the reader's choice names, taken now, at his
     // act (or on its ticket), and carried with the action however long
     // it waits for after: slk refuses a request that names another
-    // (wire.md). One posted with no act behind it (a read, a save, a look)
+    // (slkMoved, internal/ui). One posted with no act behind it (a read, a save, a look)
     // is about what the page shows, not where he chose: it names the
     // counter of the last commit the page applied, so a hold does not
     // stop the page reading or saving.
@@ -2328,7 +2328,7 @@ const keptAim = (aim) => !aim?.el || !aim.el.isConnected || slk.identity(aim.el)
 // keys are in and, in it, what the next key acts on (a box and what it
 // writes to, a message, a row, a layer's field or row). That place, with
 // slk's place counter his choice refers to (slk moves the counter exactly
-// when it moves its place; wire.md), is chosen: { place, gen }. Beside it,
+// when it moves its place: pagePlace, internal/ui), is chosen: { place, gen }. Beside it,
 // approved[part] is the target he last approved for each part. chosen,
 // approved and the counter of the last commit applied live in one closure
 // (choice), whose writers are the only code that writes them
@@ -2397,12 +2397,12 @@ let inerted = []; // what the hold made inert
 let opening = false; // the key line says "Opening…": an act came while chosen waits
 const heldGrace = 400; // ms: an Esc or a press sooner than this after the banner painted was not aimed at it
 const quietMs = 400; // ms: no input acts this long after the first paint, a reload's, or a terminal move's
-// The page's answer to a stale counter, as slk says it (wire.md).
+// The page's answer to a stale counter, as slk says it (slkMoved, internal/ui).
 const movedReason = 'slk moved; nothing was sent.';
 
 // slk's place counter as the wire carries it, in a commit's before and
-// place and in every request's place: { process, n } (wire.md, "slk's
-// place counter"). Two are the same only when both fields are.
+// place and in every request's place: { process, n } (PlaceCounter,
+// internal/gui). Two are the same only when both fields are.
 const counterOf = (c) => (c && typeof c.process === 'string' && Number.isFinite(c.n) ? { process: c.process, n: c.n } : null);
 const sameCounter = (a, b) => !!a && !!b && a.process === b.process && a.n === b.n;
 // The tab keeps the reader's choice whole (the counter, the place with its

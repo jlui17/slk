@@ -47,7 +47,7 @@ const s = await stub({
       state.outcomes.push([b.id, 'done']);
       return s.push('form', 'outcomes');
     }
-    // A press on a Home is done when Slack takes the click (wire.md);
+    // A press on a Home is done when Slack takes the click (pageAppHomePress, internal/ui);
     // what the app does after comes later, by the press.
     state.outcomes.push([b.id, b.type === 'apphome-press' ? 'done' : 'pending']);
     s.push('outcomes');
@@ -137,7 +137,7 @@ await page.endHold();
 check('... and Esc gives the cursor back to the field, caret too', (await focused()) === 'what' && (await js(`document.activeElement.selectionStart`)) === 4, [await focused(), await js('document.activeElement.selectionStart')]);
 // The same step drawn again with only its Gen new is the same place on
 // the page, but slk counts every update of the app's view as a move of
-// its place (wire.md): the keys hold, saying the app changed the form,
+// its place (pagePlace, internal/ui): the keys hold, saying the app changed the form,
 // and Esc gives the cursor back where it was.
 showForm(fx('apps', 'form-errors.html'));
 await until(() => js('slk.holding()'));
@@ -526,7 +526,7 @@ await page.asReader(`slk.focusColumn(document.getElementById('channel'))`);
 await shot('760-apphome.png');
 
 // A form an app opens on a press on its Home comes in a later commit of
-// that press (wire.md): the press settles done when Slack takes the
+// that press (pageAppHomePress, internal/ui): the press settles done when Slack takes the
 // click, and the form follows by the press's id. With no act of his
 // since, it is his press's answer: nothing holds and the keyboard is in
 // the form. After an act of his, it does not take his keys.

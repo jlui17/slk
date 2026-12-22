@@ -1,5 +1,5 @@
 // Where the reader chose, as slk's commits say who made them (page.js,
-// slk.watchTyping; the wire, fix8's wire.md). A commit made by a request
+// slk.watchTyping; a commit's by, Commit in internal/gui). A commit made by a request
 // of his last act is his: the keys act where it leaves them. Anyone
 // else's commit that moves his place holds the keys, also when a commit
 // of his request comes after it in the same fetch, and a commit of his

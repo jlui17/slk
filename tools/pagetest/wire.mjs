@@ -7,7 +7,7 @@
 // shows, which it makes with s.moved) and the check compares what it
 // sends: every key,
 // every part's HTML byte for byte, by, whether age is there, the versions
-// one after another, and slk's place counter (wire.md): a pair { process,
+// one after another, and slk's place counter (PlaceCounter, internal/gui): a pair { process,
 // n } of one process, before and after each commit, n up by one exactly
 // in a commit that moved the place. A fixture written before the counter
 // was a pair carries place as a number; the move is read from it then.
@@ -30,7 +30,7 @@ const isFixtureCounter = (c) => isCounter(c ? { ...c, process: c.process === 'PR
 // the commit before it, for a fixture whose place is a number).
 const moved = (c, prev) => (typeof c.place === 'object' ? c.before.n !== c.place.n : prev !== undefined && c.place !== prev);
 
-// The parts that show slk's place on the page (wire.md, "slk's place"),
+// The parts that show slk's place on the page (of pagePlace, internal/ui),
 // listed here, not taken from the stub, so a stub rule that reads fewer
 // fails below.
 const shownParts = ['channel', 'thread', 'box', 'channel-box', 'form', 'view-apphome', 'view-drafts', 'view-activity', 'view-threads'];
@@ -139,7 +139,7 @@ check('the scene has a commit by a request, by the terminal with an age, and by 
   check('the stub moves its counter by one for a commit that moves only the thread, and for one that moves only a form', n1 === n0 + 1 && n2 === n1 + 1, { n0, n1, n2 });
 }
 
-// slk settles a mover in the commit of its move, by it (wire.md): a
+// slk settles a mover in the commit of its move, by it (landsLater, internal/ui): a
 // request that moves the place at once has its outcome (done) in that
 // commit, and in no commit after it. One that moved nothing in the
 // stub's first 50 ms is settled in a commit of the outcomes alone, and a

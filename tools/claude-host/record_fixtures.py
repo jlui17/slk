@@ -217,14 +217,17 @@ def record(name, play, out):
         host.wait(20)
 
 
+SCENARIOS = (("plain", plain), ("allow", allow), ("replaced", replaced),
+             ("interrupted", interrupted), ("crash", crash), ("garbage", garbage),
+             ("options", options), ("markdown", markdown), ("steps", steps),
+             ("background", background), ("background-failed", background_failed),
+             ("agents", agents), ("background-work", background_work))
+
+
 def main():
     out = sys.argv[1]
     only = set(sys.argv[2:])
-    for name, play in (("plain", plain), ("allow", allow), ("replaced", replaced),
-                       ("interrupted", interrupted), ("crash", crash), ("garbage", garbage),
-                       ("options", options), ("markdown", markdown), ("steps", steps),
-                       ("background", background), ("background-failed", background_failed),
-                       ("agents", agents), ("background-work", background_work)):
+    for name, play in SCENARIOS:
         if not only or name in only:
             record(name, play, out)
 

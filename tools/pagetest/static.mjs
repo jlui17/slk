@@ -1971,6 +1971,37 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   walk(here);
   rule("no check reads a record's moved as a number: a record taken from records.get gives its time as .moved.at", asNumber);
 }
+// A file a comment names is in the repo: a comment of the page's assets,
+// or of a script under tools/, that names a .md file, or a .json file in
+// a folder, names one git tracks, by its path from the root or by the
+// end of its path. What a comment rests on is where its next reader can
+// open it. A name that starts with /, ~ or $ is a file outside the repo
+// and is not asked about.
+{
+  const root = path.resolve(here, '../..');
+  const tracked = execFileSync('git', ['-C', root, 'ls-files'], { encoding: 'utf8', maxBuffer: 1 << 27 }).split('\n').filter(Boolean);
+  const inRepo = (name) => tracked.some((t) => t === name || t.endsWith(`/${name}`));
+  const text = /\.(js|mjs|css|html|sh|py|txt)$/;
+  const files = [
+    ...fs.readdirSync(assets).filter((f) => text.test(f)).map((f) => path.join(assets, f)),
+    ...tracked.filter((t) => t.startsWith('tools/') && text.test(t) && !/(^|\/)zz[_-]/.test(t)).map((t) => path.join(root, t)),
+  ];
+  // comment is the part of a line that is a comment: all of a line that
+  // starts with a comment's mark, else what follows one after a space.
+  const comment = (l) => (/^\s*(\/\/|#|\*|\/\*|<!--)/.test(l) ? l : /\s(?:\/\/|#)\s(.*)$/.exec(l)?.[1] || '');
+  const unknown = [];
+  for (const p of files) {
+    if (!fs.existsSync(p)) continue; // tracked, and taken out of this tree
+    fs.readFileSync(p, 'utf8').split('\n').forEach((l, i) => {
+      for (const [name] of comment(l).matchAll(/[\w.~$/-]*\w\.(?:md|json)\b/g)) {
+        const rel = name.replace(/^(\.\/)+/, '');
+        if (/^[/~$]/.test(rel) || (rel.endsWith('.json') && !rel.includes('/')) || inRepo(rel)) continue;
+        unknown.push(`${path.relative(root, p)}:${i + 1}: ${rel}`);
+      }
+    });
+  }
+  rule('a comment of the page\'s assets or of a script under tools/ names no .md file, and no .json file in a folder, that git does not track: say the fact in the comment, or name the tracked file or the code that says it', unknown);
+}
 // The page works in a browser with WebAssembly turned off (CLAUDE.md):
 // no file under assets names it, a .wasm file, its streaming compile or
 // its media type. Formatting is Go's on the server, or plain JavaScript.

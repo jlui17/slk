@@ -338,7 +338,7 @@ const lands = (id) => {
   s.push('channel-head', 'channel', 'channel-box', 'outcomes', { by: id });
 };
 {
-  // slk counts a pending switch as part of its place (wire.md): the
+  // slk counts a pending switch as part of its place (pagePlace's later, internal/ui): the
   // request's own pending commit moves the counter, and its landing
   // moves it again. Both commits are his.
   await reset();

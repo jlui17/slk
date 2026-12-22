@@ -4,7 +4,7 @@
 # backend, port of slk gui) over every setting of the variables that pick
 # them, and backend_action over every state of a backend. backend.sh is
 # sourced under each setting, which runs no docker command.
-# Run by hand: tools/backend-role-test.sh
+# tools/tools-test.sh runs it; alone: tools/backend-role-test.sh
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)

@@ -4,7 +4,7 @@
 # it is asked to do: a backend with a run in it is never removed, a stale
 # idle one is removed by ID and created, and a build carries SLK_EXEC_ID,
 # so it counts as a run. No container is started.
-# Run by hand: tools/backend-ensure-test.sh
+# tools/tools-test.sh runs it; alone: tools/backend-ensure-test.sh
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)

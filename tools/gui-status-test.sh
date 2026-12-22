@@ -3,7 +3,7 @@
 # tools/gui-status.sh says, in a throwaway repository that holds copies of
 # the two scripts, with a fake `launchctl` on PATH and launch records it
 # writes itself. It starts no docker, no slk and no launchd job.
-# Run by hand: tools/gui-status-test.sh
+# tools/tools-test.sh runs it; alone: tools/gui-status-test.sh
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)

@@ -3,7 +3,8 @@
 # with a stand-in gate. Needs git and a shell: no docker, go or node.
 # Every landing here runs the copy of land.sh inside a throwaway repo, and
 # land.sh works on the repo it sits in, so no case can reach this repo.
-# Run by hand: tools/land-test.sh       (-v also prints what land.sh said)
+# tools/tools-test.sh runs it; alone: tools/land-test.sh       (-v also
+# prints what land.sh said)
 set -uo pipefail
 verbose=''
 [ "${1:-}" != -v ] || verbose=1
@@ -224,7 +225,7 @@ is "the lock and the gate's output are gone" "$(names "$r/.git/slk-land")" ''
 is "the gate ran once, in the landing worktree, on the tree that landed" "$(cat "$GATE_RUNS")" "$r/.claude/worktrees/_land $(git -C "$r" rev-parse 'main^{tree}')"
 is "origin was not pushed" "$(git -C "$origin" rev-parse main)" "$base"
 has "it prints the push command" "$out" 'not pushed. To push: git push --no-follow-tags origin refs/heads/main:refs/heads/main'
-has "it says, loudly, that the gate was not the repo's" "$out" "land: WARNING: --gate was given, so the repo's gate (go-check and the page checks) does NOT run. In its place: sh $tmp/gate.sh"
+has "it says, loudly, that the gate was not the repo's" "$out" "land: WARNING: --gate was given, so the repo's gate (the tools' tests, go-check and the page checks) does NOT run. In its place: sh $tmp/gate.sh"
 is "the gate ran in the agent role" "$(cat "$GATE_RUNS.role")" agent
 new_repo started-in-the-user-role
 branch feat a.txt 'a, changed'
@@ -479,7 +480,7 @@ is "exit 0 with no message file" "$rc" 0
 has "it says the branch merges" "$out" 'feat: merges cleanly.'
 has "it names the gate it would run" "$out" 'gate: it would run on the merged tree'
 hasnt "with the repo's gate there is no warning" "$out" 'WARNING'
-has "that gate is go-check and the per-commit page checks" "$out" 'tools/go-check.sh ./... -count=1 && tools/page-test.sh --per-commit'
+has "that gate is the tests of the tools the landing changes, go-check and the per-commit page checks" "$out" 'tools/tools-test.sh --changed refs/heads/main && tools/go-check.sh ./... -count=1 && tools/page-test.sh --per-commit'
 has "it says it would not push" "$out" 'it would not push.'
 is "no file or folder of the repo changed, .git included" "$after" "$before"
 out=$("$r/tools/land.sh" --dry-run feat clash 2>&1)
@@ -568,6 +569,7 @@ runs=$(gate_runs)
 land --push -F "$tmp/third.msg" third
 is "with a commit on main that origin lacks: exit 3" "$rc" 3
 has "it says --push would push that commit too" "$out" 'main has commits origin does not'
+has "it says how main got ahead of origin" "$out" 'a landing without --push, or a commit made on main, came before this one'
 is "nothing changed and the gate did not run" "$(state) $(gate_runs)" "$before $runs"
 git -C "$r" push -q --no-follow-tags origin refs/heads/main:refs/heads/main
 theirs=$(git -C "$r" commit-tree 'main^{tree}' -p main -m 'origin moved on')
@@ -702,6 +704,34 @@ before=$(state)
 shimmed 'worktree add' after 'kill -TERM "$LAND_PID"' -F "$tmp/feat.msg" feat
 is "exit 143" "$rc" 143
 is "main, the main checkout, the marks and the worktrees are as they were; no lock, no landing worktree" "$(state)" "$before"
+
+echo "the repo's own gate, with no --gate"
+new_repo own-gate
+# A stand-in for each command of the gate: it writes down its words and
+# where it ran, and fails when $GATE_FAILS names it.
+for t in tools-test go-check page-test; do
+  printf '#!/bin/sh\necho "%s $* in $(pwd -P)" >>"$GATE_CALLS"\n[ "${GATE_FAILS:-}" != %s ]\n' "$t" "$t" >"$r/tools/$t.sh"
+  chmod +x "$r/tools/$t.sh"
+done
+git -C "$r" add tools
+git -C "$r" commit -q -m "the gate's commands"
+base=$(git -C "$r" rev-parse main)
+export GATE_CALLS=$tmp/gate-calls
+branch feat a.txt 'a, changed'
+branch next b.txt 'b, changed'
+out=$("$r/tools/land.sh" -F "$tmp/feat.msg" feat 2>&1)
+rc=$?
+said "$out"
+is "exit 0: the tools' tests ran first, told to compare with main, then go-check and the page checks, each in the landing worktree" "$rc|$(cat "$GATE_CALLS")" "0|tools-test --changed refs/heads/main in $r/.claude/worktrees/_land
+go-check ./... -count=1 in $r/.claude/worktrees/_land
+page-test --per-commit in $r/.claude/worktrees/_land"
+hasnt "it does not warn that the gate is not the repo's" "$out" 'WARNING'
+rm -f "$GATE_CALLS"
+out=$(GATE_FAILS=tools-test "$r/tools/land.sh" -F "$tmp/next.msg" next 2>&1)
+rc=$?
+said "$out"
+is "when the tools' tests fail: exit 1, nothing after them ran, and main stays" "$rc|$(cut -d' ' -f1 "$GATE_CALLS")|$(landed_since "$base")" '1|tools-test|feat: the feature in one line|'
+rm -f "$r/.git/slk-land"/gate-*.log
 
 # Not "its main is where it was": other sessions move it while this runs.
 if git -C "$here" rev-parse -q --verify refs/heads/main >/dev/null 2>&1; then

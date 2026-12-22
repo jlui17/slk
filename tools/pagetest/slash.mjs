@@ -125,7 +125,7 @@ const back = async () => {
 }
 
 // ---------- How slk settles /open: the stub's own rule ----------
-// slk settles a mover in the commit of its move, by it (wire.md): the
+// slk settles a mover in the commit of its move, by it (landsLater, internal/ui): the
 // stub does so by default. He types "hello" and Enter 150 ms after his
 // /open: the switch came with the settle, his keys followed it (his own
 // request), and "hello" goes to C2, where the page shows him.

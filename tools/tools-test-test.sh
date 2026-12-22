@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# Tests tools/tools-test.sh in a throwaway repo that holds a copy of it,
+# with a stand-in for each suite's command that writes its suite's name
+# down: which suites a change runs under --changed, what a failing suite
+# and a test no suite runs make it say, and the role the suites run in.
+# The stand-ins are made from the runner's own --list, so a new suite is
+# a new stand-in with no edit here. tools/tools-test.sh runs it.
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+
+here=$(cd "$(dirname "$0")" && pwd -P)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/slk-tools-test-test.XXXXXX")
+tmp=$(cd "$tmp" && pwd -P)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/tmp"
+export TMPDIR=$tmp/tmp
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+export RAN=$tmp/ran
+unset FAIL_SUITE
+
+checks=0 failed=0
+is() {
+  checks=$((checks + 1))
+  if [ "$2" = "$3" ]; then
+    printf '  ok    %s\n' "$1"
+  else
+    failed=$((failed + 1))
+    printf '  FAIL  %s\n          got:  %s\n          want: %s\n' "$1" "$2" "$3"
+  fi
+}
+has() {
+  checks=$((checks + 1))
+  case $2 in
+    *"$3"*) printf '  ok    %s\n' "$1" ;;
+    *)
+      failed=$((failed + 1))
+      printf '  FAIL  %s\n          no "%s" in:\n%s\n' "$1" "$3" "$2"
+      ;;
+  esac
+}
+
+r=$tmp/repo
+mkdir -p "$r/tools"
+git init -q -b main "$r"
+cp "$here/tools-test.sh" "$r/tools/tools-test.sh"
+# Each file a suite tests, and in place of each suite's command a
+# stand-in: it writes the suite's name and the role it runs in to $RAN,
+# says a line, and fails when $FAIL_SUITE is its suite.
+all=''
+while IFS=$'\t' read -r name cmd files; do
+  all="$all$name "
+  for f in $files; do
+    case $f in
+      */) mkdir -p "$r/$f" ;;
+      *) mkdir -p "$r/$(dirname "$f")" && { [ -e "$r/$f" ] || echo "a tool" >"$r/$f"; } ;;
+    esac
+  done
+  case $cmd in
+    'python3 -I -m unittest discover -s '*)
+      dir=${cmd#python3 -I -m unittest discover -s }
+      dir=${dir%% *}
+      printf 'import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        with open(os.environ["RAN"], "a") as f:\n            f.write("%s " + os.environ["SLK_ROLE"] + "\\n")\n        print("said by %s")\n        self.assertNotEqual(os.environ.get("FAIL_SUITE"), "%s")\n' "$name" "$name" "$name" >"$r/$dir/test_standin.py"
+      ;;
+    'python3 '*)
+      printf 'import os\nimport sys\nwith open(os.environ["RAN"], "a") as f:\n    f.write("%s " + os.environ["SLK_ROLE"] + "\\n")\nprint("said by %s")\nsys.exit(os.environ.get("FAIL_SUITE") == "%s")\n' "$name" "$name" "$name" >"$r/${cmd#python3 }"
+      ;;
+    *)
+      printf '#!/bin/sh\necho "%s $SLK_ROLE" >>"$RAN"\necho "said by %s"\n[ "${FAIL_SUITE:-}" != %s ]\n' "$name" "$name" "$name" >"$r/$cmd"
+      chmod +x "$r/$cmd"
+      ;;
+  esac
+done < <("$here/tools-test.sh" --list)
+cp "$here/tools-test.sh" "$r/tools/tools-test.sh"
+echo notes >"$r/notes.md"
+git -C "$r" add -A
+git -C "$r" commit -q -m base
+
+# run <args>: the throwaway's runner; $out, $rc, and $ran: the suites
+# whose stand-ins ran, in order.
+run() {
+  rm -f "$RAN"
+  out=$("$r/tools/tools-test.sh" "$@" 2>&1)
+  rc=$?
+  ran=$(cut -d' ' -f1 "$RAN" 2>/dev/null | tr '\n' ' ')
+}
+# on_a_branch: the checkout as main has it, on a new branch.
+on_a_branch() {
+  git -C "$r" checkout -q -f -B try main
+  git -C "$r" clean -q -fd
+}
+
+echo "every suite"
+SLK_ROLE=user run
+is "exit 0, and each suite ran once, in the list's order" "$rc $ran" "0 $all"
+is "one ok line a suite" "$(printf '%s\n' "$out" | grep -c '^tools-test: ok    ')" "$(wc -w <<<"$all" | tr -d ' ')"
+has "the last line says all passed" "$(printf '%s\n' "$out" | tail -n 1)" "suites passed"
+is "started in the user role, every suite still runs in the agent role" "$(cut -d' ' -f2 "$RAN" | sort -u)" agent
+
+echo "--changed"
+on_a_branch
+run --changed main
+is "nothing changed: exit 0, and no suite ran" "$rc $ran" '0 '
+has "it says no suite ran, and names what it compared with" "$out" 'tools-test: no suite ran: no file a suite tests differs from main'
+has "and a skip line names a suite" "$out" 'tools-test: skip  backend '
+echo more >>"$r/notes.md"
+git -C "$r" commit -q -am 'notes'
+run --changed main
+is "a commit that changes nothing under tools/: no suite ran" "$rc $ran" '0 '
+on_a_branch
+echo changed >>"$r/tools/backend.sh"
+git -C "$r" commit -q -am 'backend.sh'
+run --changed main
+is "a commit that changes backend.sh: the five suites that read it" "$rc $ran" '0 backend backend-role backend-ensure gui-status gui-refresh '
+on_a_branch
+echo changed >>"$r/tools/land.sh"
+run --changed main
+is "land.sh changed and not committed: the landing's two suites" "$rc $ran" '0 land land-faults '
+on_a_branch
+echo new >"$r/tools/claude-host/new.py"
+run --changed main
+is "a file git does not track yet in a folder a suite tests: that suite" "$rc $ran" '0 claude-host '
+on_a_branch
+echo '# changed' >>"$r/tools/tools-test.sh"
+run --changed main
+is "the runner itself changed: every suite" "$rc $ran" "0 $all"
+on_a_branch
+git -C "$r" worktree add -q --detach "$tmp/landing" main
+echo changed >>"$tmp/landing/tools/gui-status.sh"
+git -C "$tmp/landing" commit -q -am 'gui-status.sh'
+rm -f "$RAN"
+out=$("$tmp/landing/tools/tools-test.sh" --changed refs/heads/main 2>&1)
+is "as the landing runs it, in a worktree with the merged commit and no branch: the changed tool's suite" "$? $(cut -d' ' -f1 "$RAN" | tr '\n' ' ')" '0 gui-status '
+run --changed no-such-commit
+is "a commit that is not there: exit 2, and no suite ran" "$rc $ran" '2 '
+
+echo "a suite that fails"
+on_a_branch
+FAIL_SUITE=backend run
+is "exit 1, and the suites after it still ran" "$rc $ran" "1 $all"
+has "its line says FAIL" "$out" 'tools-test: FAIL  backend '
+has "and the command that runs it alone" "$out" 'run it alone: tools/backend-test.sh'
+has "what it said is printed" "$out" 'tools-test:   | said by backend'
+kept=$(printf '%s\n' "$out" | sed -n 's/.*Their whole output: //p')
+is "the last line names a folder that holds its whole output, and no passing suite's" "$(ls "$kept" 2>&1)" backend.log
+FAIL_SUITE=claude-host run
+has "a failing unittest suite fails too" "$rc $out" '1 tools-test: '
+has "and is named" "$out" 'tools-test: FAIL  claude-host '
+
+echo "a test no suite runs"
+on_a_branch
+echo 'exit 0' >"$r/tools/new-tool-test.sh"
+run
+is "exit 1, and no suite ran" "$rc $ran" '1 '
+has "it names the file and where to add it" "$out" 'tools-test: tools/new-tool-test.sh is a test no suite runs. Add a line for it to suites() in tools/tools-test.sh'
+
+on_a_branch
+echo 'exit 0' >"$r/tools/behavior-test.sh"
+run backend
+is "tools/behavior-test.sh, a runner and not a tool's test, needs no suite" "$rc $ran" '0 backend '
+
+echo "suites by name"
+on_a_branch
+run backend land
+is "only those ran" "$rc $ran" '0 backend land '
+run no-such-suite
+is "a name that is no suite: exit 2, and no suite ran" "$rc $ran" '2 '
+
+echo
+if [ "$failed" -gt 0 ]; then
+  echo "tools-test-test: $failed of $checks checks FAILED"
+  exit 1
+fi
+echo "tools-test-test: all $checks checks passed"

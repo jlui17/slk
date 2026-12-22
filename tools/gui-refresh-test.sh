@@ -8,8 +8,8 @@
 # touched. Both roles get a port of the test's own (the user role's through
 # a config.toml in the test's HOME), and the fake job's restart starts a
 # stand-in that answers there. What launchd itself does at a restart is
-# checked by hand on a test job (docs/developing-on-santa-hosts.md).
-# Run by hand: tools/gui-refresh-test.sh
+# checked by hand on a test job (tools/gui-refresh.sh's header says how).
+# tools/tools-test.sh runs it; alone: tools/gui-refresh-test.sh
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)

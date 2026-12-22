@@ -451,8 +451,9 @@ add({ k: 'a thread message', ms: ['another conversation'], reload: 'a new slk' }
 // thread's conversation is renamed in the page (as a name slk had not
 // yet is), and the banner must read the new one.
 for (const k of ['the reply box', 'a thread message']) for (const m of ['another thread', 'a thread of #launches']) add({ k, ms: [m], late: true });
-// QUICK is the slice HOLD_GATE=quick walks: enough for every mutation in
-// the design (fix8/mut/spec-v4.json).
+// QUICK is the slice HOLD_GATE=quick walks. It was picked so that each
+// mutation of the hold's design that was tried fails a cell of it; the
+// list of those mutations is not in the repo.
 export const QUICK = ['the reply box|a thread that reads alike but for its time stamp|one commit|moving|alike', 'the reply box|another thread|one commit|moving', 'a thread message|another conversation|one commit|moving', 'a form field|another thread|one commit|moving', 'a form field|the form drawn again|one commit|moving', 'a form field|another thread|one commit|pinned', 'a thread message|his message gone|one commit|moving', 'the reply box|another thread,another conversation|one commit|moving', 'a thread message|another thread,a form opened|one after another|moving', 'a thread message|another conversation|reload same slk', 'a form field|another thread|reload same slk', 'a thread message|another conversation|reload a new slk', 'after a More menu|a thread message|his message gone|one commit|moving', 'a channel message|Drafts|one commit|moving', 'the reply box|another thread|one commit|moving|a name with no commit', `a channel message|another thread,another conversation${TERM}|each ended|moving`, `the reply box|another thread${TERM}|one commit|moving|a key in the quiet`];
 export const cellName = (c) => `${c.pre ? `after ${c.pre}|` : ''}${c.k}|${c.ms.join(',')}|${c.reload ? `reload ${c.reload}` : `${c.order}|${c.counter}`}${c.back ? '|and back' : ''}${c.alike ? '|alike' : ''}${c.late ? '|a name with no commit' : ''}${c.quiet ? '|a key in the quiet' : ''}${c.close ? `|closed by ${c.close}` : ''}${c.escFirst ? '|his Esc, nothing done in the form' : ''}${c.width ? `|width, ${c.width === 'none' ? 'no layer' : c.width}` : ''}${c.typed ? `|text with no key after ${c.typed}` : ''}${c.text ? '|text with no key first' : ''}`;
 // random is n cells drawn from seed: a key, two moves of two parts that

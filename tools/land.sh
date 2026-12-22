@@ -42,8 +42,9 @@ push_cmd="git push --no-follow-tags origin $main_ref:$main_ref"
 
 # The gate: what must pass on the merged tree before main moves, run from
 # that tree's root. The one line to change when tools/check.sh --land
-# exists.
-default_gate='tools/go-check.sh ./... -count=1 && tools/page-test.sh --per-commit'
+# exists. The tools' own tests come first, as the shortest: only the
+# suites of a tool the landing changes, so none when it changes none.
+default_gate='tools/tools-test.sh --changed refs/heads/main && tools/go-check.sh ./... -count=1 && tools/page-test.sh --per-commit'
 
 say() { printf 'land: %s\n' "$*"; }
 # Every exit the script means goes through leave, so that cleanup can tell
@@ -93,7 +94,10 @@ done
 [ -n "$gate" ] || gate=$default_gate
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
-common=$(cd "$repo" && cd "$(git rev-parse --git-common-dir)" && pwd -P)
+# The lock, the record of trees that passed and the landing worktree are
+# placed from this: with no answer from git there is nowhere to put them.
+common=$(cd "$repo" && dir=$(git rev-parse --git-common-dir) && cd "$dir" && pwd -P) ||
+  refuse "git could not name this repo's git dir; nothing landed."
 git -C "$repo" rev-parse -q --verify "$main_ref" >/dev/null || refuse "this repo has no branch main"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/slk-land.XXXXXX")
@@ -200,7 +204,7 @@ checkout_changes() {
 # One loud line when the gate is not the repo's.
 warn_if_not_the_gate() {
   [ "$gate" = "$default_gate" ] ||
-    say "WARNING: --gate was given, so the repo's gate (go-check and the page checks) does NOT run. In its place: $gate"
+    say "WARNING: --gate was given, so the repo's gate (the tools' tests, go-check and the page checks) does NOT run. In its place: $gate"
 }
 
 gate_passed_on() {
@@ -466,7 +470,7 @@ refuse_unless_origin_is() {
   theirs=$(git -C "$repo" rev-parse refs/remotes/origin/main)
   [ "$theirs" != "$1" ] || return 0
   if git -C "$repo" merge-base --is-ancestor "$theirs" "$1"; then
-    refuse "main has commits origin does not ($(short "$theirs")..$(short "$1")), and --push would push them too; nothing landed. Push them first ($push_cmd), or land without --push."
+    refuse "main has commits origin does not ($(short "$theirs")..$(short "$1")): a landing without --push, or a commit made on main, came before this one, and --push would push them too; nothing landed. Push them first ($push_cmd), or land without --push."
   fi
   refuse "origin's main ($(short "$theirs")) has commits this main ($(short "$1")) does not; nothing landed. Bring main up to origin's first."
 }
@@ -517,7 +521,8 @@ while :; do
     # would leave the checkout's HEAD moved and its files not.
     trap '' INT TERM HUP
     if git -C "$repo" update-ref -m "land: ${branches[*]}" "$main_ref" "$new" "$base" 2>/dev/null; then
-      moved=$(short "$new")
+      # Nothing that can fail stands between the move and set +e below.
+      moved=$new
       break
     fi
     watch_signals
@@ -534,6 +539,7 @@ done
 # on; none of them takes the landing back.
 set +e
 rc=0
+moved=$(short "$new") || moved=$new
 say "landed on main, $(short "$base")..$moved:"
 git -C "$repo" log --reverse --format='land:   %h %s' "$base..$new"
 

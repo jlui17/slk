@@ -345,8 +345,8 @@ await caughtUp();
   s.push('form');
   await caughtUp();
   await page.type('sk');
-  // slk's place counter moves each time the app updates the form (wire.md,
-  // "slk's place"), and this redraw is no one's: the keys hold, and the
+  // slk's place counter moves each time the app updates the form (pagePlace,
+  // internal/ui), and this redraw is no one's: the keys hold, and the
   // note says the app changed the form (design version 3).
   check('a form drawn again by no one with only its gen new: slk\'s counter moved, so the keys hold and say the app changed the form; nothing typed is lost', (await held()) && (await page.banner())?.cause === 'form' && (await box()) === 'Kio', { held: await held(), banner: await page.banner(), value: await box() });
   await page.endHold();

@@ -2,7 +2,7 @@
 # Tests host-bridge.py's anthropic-token endpoint against a fake `ant` on
 # PATH, its link-open spool against a fake `open`, its herdr relay
 # against a fake herdr socket, and its thread page relay against a
-# stand-in page server. Run by hand:
+# stand-in page server. tools/tools-test.sh runs it; alone:
 # python3 tools/host-bridge-test.py
 import hashlib
 import http.client

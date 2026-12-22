@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Tests tools/fork-boundary.py against a small repository made here: an
 # upstream commit, a fork on top of it, and each way the two can drift from
-# tools/fork-boundary.tsv. Run by hand:
+# tools/fork-boundary.tsv. tools/tools-test.sh runs it; alone:
 # python3 tools/fork-boundary-test.py
 import importlib.util
 import os

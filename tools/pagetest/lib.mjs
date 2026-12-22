@@ -146,7 +146,7 @@ const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
 
 // ---------- the stub slk ----------
 
-// stub serves the page as slk's server does (the wire, fix8's wire.md).
+// stub serves the page as slk's server does (wire.mjs holds it to that).
 // part(name) is a part's HTML, undefined for a part the stub does not
 // serve. action(body, res, req) answers an action POST, whose body it
 // gets parsed; by default 202. A page's report of who is looking
@@ -161,7 +161,7 @@ const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
 // request's id, 'terminal' (with age, the ms since the terminal's key,
 // or keyAt, the key's performance.now() here, from which age is reckoned
 // as each answer is written, as slk does), or ''. slk's
-// place counter is a pair, { process, n } (wire.md): it moves by itself
+// place counter is a pair, { process, n } (PlaceCounter, internal/gui): it moves by itself
 // (n goes up by one) in a commit that changes the stub's place (placeOf:
 // what the conversation, thread and box parts show, the views shown and
 // the form), and place (a number) or process set it instead; jump()
@@ -258,8 +258,8 @@ export async function stub({ part: served, action, other, parts = [], versions =
   const tell = () => {
     for (const res of s.streams) res.write(`event: commit\ndata: ${JSON.stringify({ version: s.version })}\n\n`);
   };
-  // placeOf is the stub's place: what its place parts show (wire.md,
-  // "slk's place"), read from them as rendered now.
+  // placeOf is the stub's place: what its place parts show (of pagePlace,
+  // internal/ui), read from them as rendered now.
   const placeOf = () => JSON.stringify(placeParts.map((n) => {
     const h = render(n);
     if (h === undefined || h === null) return null;
@@ -306,7 +306,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
     else if (moved) s.place++;
     if ('process' in opts && 'before' in opts) c.before = opts.before;
     c.place = s.counter();
-    // In slk's order (wire.md): version, by, age, before, place, parts.
+    // In slk's order (Commit, internal/gui): version, by, age, before, place, parts.
     const { version, by, age, parts } = c;
     const out = { version, by, ...(age !== undefined ? { age } : {}), before: c.before, place: c.place, parts };
     if ('keyAt' in opts) keyAts.set(out, opts.keyAt);
@@ -316,7 +316,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
     return out;
   };
   // moved is a commit of slk's whose place moved where the stub's place
-  // parts do not show it (wire.md, "slk's place"): the app slk is in,
+  // parts do not show it (the rest of pagePlace, internal/ui): the app slk is in,
   // the message an edit is of, a move slk set up to land later. names
   // and opts as push's; the counter moves by one.
   s.moved = (...args) => {

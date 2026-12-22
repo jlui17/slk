@@ -115,7 +115,7 @@ const s = await stub({
     // later, in one update with what it changes (answer): the page waits
     // for it (page.js, chosen). Any other is done at once. A press is done
     // when Slack takes the click, at once, and the app's form comes later
-    // in a commit of the press (wire.md). With pressSlow, Slack takes the
+    // in a commit of the press (pageAppHomePress, internal/ui). With pressSlow, Slack takes the
     // click only as the form comes, in the same commit: a reader acting
     // while it waits acts while the press is surely pending.
     const pressed = b.type === 'press' || b.type === 'apphome-press';

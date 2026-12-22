@@ -253,58 +253,14 @@ refresh replaces it.** The user role's `slk gui` launch builds that binary
 only when it is missing, and no other launch touches it. So a crash, a
 reboot, a docker restart or a pane launch starts the build the app had,
 whatever main's working tree holds by then. `tools/gui-refresh.sh` is how
-a new build gets there:
-
-1. It refuses outside the main checkout, off `main`, with a merge under
-   way, and with an uncommitted change to a tracked file or a build
-   input. What goes live is a commit.
-2. It stops when the app already runs that build with the launcher and
-   bridge the checkout holds.
-3. It builds while the app runs, into `bin/slk-linux-gui.next` (with
-   `.next.src` and `.next.build`), and runs that binary once as `slk
-   version`. A build that fails, or one that does not run, leaves the
-   app running and no build waiting, and the script exits 1. So does a
-   commit that lands on main during the build, or a build input edited
-   then: the binary could hold files from before and after it. Run the
-   script again.
-4. It waits until the job has run for 30 s, since launchd holds a sooner
-   restart until then with the app already stopped.
-5. It renames the waiting build over the app's binary, restarts the job
-   (`launchctl kickstart -k`), and prints how long the port gave no
-   answer. Nothing else does that rename, so a refresh that stops before
-   it leaves the app's binary as it was; `tools/gui-status.sh` then shows
-   the build as `waiting`.
-
-When only the launcher or the bridge changed, it restarts with no build.
-The launcher and the bridge are scripts in the checkout, so those two do
-move with main at any start.
-
-A job that is loaded and runs nothing is refreshed the same way. That is
-what launchd shows between its tries of an app that dies at every start:
-`state = spawn scheduled` and no pid. The script builds, renames, and
-starts the job with `launchctl kickstart` and no `-k`: launchd then
-starts it at its next try, at most 30 s after the last one, where `-k`
-puts that try off by 30 s more (measured: 27 s and 57 s).
-
-The job's pid must be the same after the build as before it. launchd
-restarts an app that died meanwhile, and starts one that ran nothing;
-the script then renames and restarts nothing, says so, and leaves the
-build waiting. Run it again.
+a new build gets there: its header says what it refuses and why, the
+comments at its steps what launchd was measured to do, and
+`tools/gui-refresh-test.sh` holds each step on a fake job.
 
 **Only the owner restarts their app.** In an agent's session
 (`CLAUDECODE` set) the script refuses unless `--owner-said-restart` is
 given, and only the session the owner asked for this restart, in words,
 gives it.
-
-To test the script, `SLK_ROLE=agent` points it at a LaunchAgent of your
-own that runs the agent role's `slk gui`, with three variables the job's
-launcher takes too: `SLK_GUI_LABEL` (the job, never `slk-gui`),
-`SLK_GUI_PORT` (a fixed port for an agent-role launch) and `SLK_GUI_BIN`
-(a binary the launch keeps as the app keeps its own, named
-`slk-linux-agent-...`). Any clean checkout will do there. The job must
-run that role's `slk gui`, so a wrong label restarts nothing.
-`tools/gui-refresh-test.sh` covers what the script refuses and, on a
-fake job, the steps of a refresh.
 
 ### Headless use
 

@@ -117,7 +117,7 @@ const openForm = () => { state.form = appForm; s.push('form'); };
 // openFormAsked opens the app's form as after the reader's press: a form
 // that comes after he went on waits for Ctrl+O (forms.js), and slk
 // opening it holds his next key (page.js), which Esc ends, as he would.
-// A form slk opens moves slk's place counter (wire.md), by no one's
+// A form slk opens moves slk's place counter (pagePlace, internal/ui), by no one's
 // request here, so the keys hold at once: he ends that hold before his
 // Ctrl+O.
 const openFormAsked = async () => {

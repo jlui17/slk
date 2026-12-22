@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests ensure_docker (tools/backend.sh) against a fake `docker` and a fake
 # `orbctl` on PATH: the fake docker answers once $state/docker-up exists.
-# Run by hand: tools/backend-test.sh
+# tools/tools-test.sh runs it; alone: tools/backend-test.sh
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)

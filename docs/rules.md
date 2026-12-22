@@ -13,7 +13,9 @@ column says what holds the rule:
 The third column says where the check runs. "Go suite" is
 `tools/go-check.sh ./...`, which the landing gate and CI both run. "Page
 gate" is `tools/page-test.sh --fast` and `--per-commit`, which the landing
-gate runs. "By hand" is a tool's own test, which no gate runs yet.
+gate runs. "Tools gate" is `tools/tools-test.sh`: the tests of the scripts
+under `tools/`, which the landing gate runs for each tool a landing
+changes, and which fails on a tool's test that is not one of its suites.
 
 `TestRuleTable` fails when a heading of `CLAUDE.md` has no rows here, when
 a row has none of the three words, and when a row names a file, a test or
@@ -65,7 +67,8 @@ lose its sentence in `CLAUDE.md`; its row stays.
 
 | Rule | Held by | Runs |
 |---|---|---|
-| A feature branch lands on main as one squashed commit, never a merge commit from a local branch | check: `tools/land.sh` lands it that way, and `tools/land-test.sh` "a squash, no merge commit" | By hand |
+| A feature branch lands on main through `tools/land.sh`, as one squashed commit, never a merge commit from a local branch | check: `tools/land.sh` lands it that way, and `tools/land-test.sh` "a squash, no merge commit" | Tools gate |
+| It lands only once the gate passed on the merged tree | check: `tools/land-test.sh` "a failing gate", "the gate ran once, in the landing worktree, on the tree that landed", and `tools/land-fault-test.sh` "main moved to a tree the gate did not run on" | Tools gate |
 | The same, for a merge made by hand without `tools/land.sh` | none yet | |
 | A merge from `upstream/main` stays a true merge commit | prose: the merge is made by hand, by the runbook in `docs/fork.md`; `tools/land.sh` refuses a branch that brings upstream's commits (`tools/land-test.sh` "a branch that holds a merge from upstream") | |
 
@@ -74,14 +77,14 @@ lose its sentence in `CLAUDE.md`; its row stays.
 | Rule | Held by | Runs |
 |---|---|---|
 | Never invoke `go` or a locally built binary directly: `tools/go.sh`, `tools/run-docker.sh` | none yet: Santa kills the binary after the fact, and nothing refuses the command before | |
-| An agent's launch gets the agent role's own state volume, binary, backend and port, never the user role's | check: `tools/backend-role-test.sh`, over every setting of the variables that pick a role; `tools/backend.sh` "SLK_STATE_VOL must start with slk-agent- in the agent role" | By hand |
-| A launch never stops, restarts or removes a backend that runs anything | check: `tools/backend-role-test.sh` (`backend_action` over its 32 states), `tools/backend-ensure-test.sh` | By hand |
+| An agent's launch gets the agent role's own state volume, binary, backend and port, never the user role's | check: `tools/backend-role-test.sh`, over every setting of the variables that pick a role; `tools/backend.sh` "SLK_STATE_VOL must start with slk-agent- in the agent role" | Tools gate |
+| A launch never stops, restarts or removes a backend that runs anything | check: `tools/backend-role-test.sh` (`backend_action` over its 32 states), `tools/backend-ensure-test.sh` | Tools gate |
 | A session never stops, restarts or removes either backend with a docker command of its own, and stops its own slk by closing its pane | none yet: nothing refuses the command | |
-| Never build to `bin/slk-linux`: a launch | check: `tools/backend-role-test.sh` (the agent role's binary is never the user role's) | By hand |
+| Never build to `bin/slk-linux`: a launch | check: `tools/backend-role-test.sh` (the agent role's binary is never the user role's) | Tools gate |
 | Never build to `bin/slk-linux`: a build by hand | none yet: nothing refuses the command | |
 | Never kill, stop or rm a docker container or volume this session did not create and that is not labeled `slk.role=agent` | prose: only the session knows what it created | |
-| Only `tools/gui-refresh.sh` builds or replaces `bin/slk-linux-gui` and restarts the app | check: `tools/gui-refresh-test.sh`, and `tools/backend-role-test.sh` (the agent role never names that binary) | By hand |
-| An agent's session runs `tools/gui-refresh.sh` only after the user said to restart | check: `tools/gui-refresh.sh` "an agent's session does only on the owner's word", `tools/gui-refresh-test.sh` "an agent's session without the owner's word" | By hand |
+| Only `tools/gui-refresh.sh` builds or replaces `bin/slk-linux-gui` and restarts the app | check: `tools/gui-refresh-test.sh`, and `tools/backend-role-test.sh` (the agent role never names that binary) | Tools gate |
+| An agent's session runs `tools/gui-refresh.sh` only after the user said to restart | check: `tools/gui-refresh.sh` "an agent's session does only on the owner's word", `tools/gui-refresh-test.sh` "an agent's session without the owner's word" | Tools gate |
 | The flag `--owner-said-restart` is given only when the owner said so | prose: only the session knows what the owner said | |
 | `tools/gui-status.sh` only reads | prose: a description of the tool, which its header repeats | |
 

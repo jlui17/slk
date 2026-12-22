@@ -1,5 +1,6 @@
 # Checks for the claude host against the fake claude. No model call, no
-# real claude. Run: python3 -I -m unittest discover -s tools/claude-host -p 'test_*.py'
+# real claude. tools/tools-test.sh runs it; alone:
+#   python3 -I -m unittest discover -s tools/claude-host -p 'test_*.py'
 import importlib.util
 import json
 import os
