@@ -36,11 +36,22 @@
 # --no-chrome: with --chrome its init lists the claude-in-chrome server
 # and a tool of it, unless FAKE_CHROME_ABSENT=1.
 #
+# --session-id <id> names its conversation, --resume <id> continues one.
+# Only with CLAUDE_CONFIG_DIR set (never in the reader's ~/.claude) it
+# keeps them where Claude Code does: each prompt in
+# projects/<cwd, non-alphanumerics as ->/<id>.jsonl, and while it runs
+# sessions/<pid>.json naming its id. A resume of an id with no file
+# exits 1 with Claude Code's words; one that has a file says, in its
+# first answer, the last prompt it kept.
+#
 # It exits 2 when the host's protocol flags are missing. With
-# FAKE_CLAUDE_RECORD=<file> it writes its argv, folder and two environment
-# facts there.
+# FAKE_CLAUDE_RECORD=<file> it writes its argv, folder and what of its
+# environment matters there (the names only).
+import atexit
+import glob
 import json
 import os
+import re
 import queue
 import signal
 import sys
@@ -390,6 +401,30 @@ def prompt_text(m):
     return ""
 
 
+def config_dir():
+    return os.environ.get("CLAUDE_CONFIG_DIR")
+
+
+def session_file(cwd):
+    return os.path.join(config_dir(), "projects", re.sub(r"[^A-Za-z0-9]", "-", cwd), SESSION + ".jsonl")
+
+
+def keep_prompt(path, prompt):
+    if path:
+        with open(path, "a") as f:
+            f.write(json.dumps({"type": "user", "sessionId": SESSION, "message": {"role": "user", "content": prompt}}) + "\n")
+
+
+def register():
+    """Its entry in Claude Code's registry of running sessions, while it runs."""
+    d = os.path.join(config_dir(), "sessions")
+    os.makedirs(d, exist_ok=True)
+    entry = os.path.join(d, "%d.json" % os.getpid())
+    with open(entry, "w") as f:
+        json.dump({"pid": os.getpid(), "sessionId": SESSION, "cwd": os.getcwd(), "entrypoint": "sdk-cli"}, f)
+    atexit.register(lambda: os.path.exists(entry) and os.unlink(entry))
+
+
 def read_stdin():
     for raw in sys.stdin:
         try:
@@ -408,7 +443,8 @@ def main():
         with open(record, "w") as f:
             json.dump({"argv": argv, "cwd": os.getcwd(), "pid": os.getpid(),
                        "has_token": "SLK_CLAUDE_HOST_TOKEN" in os.environ,
-                       "claudecode": "CLAUDECODE" in os.environ}, f)
+                       "claudecode": "CLAUDECODE" in os.environ,
+                       "slk_env": sorted(k for k in os.environ if k.startswith("SLK_"))}, f)
     for name, value in (("--input-format", "stream-json"), ("--output-format", "stream-json")):
         if flag(argv, name) != value:
             sys.stderr.write("fake: missing %s %s\n" % (name, value))
@@ -445,6 +481,26 @@ def main():
         sys.stderr.write("Warning: Unknown --effort value %r\n" % opts["effort"])
         opts["effort"] = None
     start_effort[0] = opts["effort"]
+    global SESSION
+    kept, remembered = None, None
+    if flag(argv, "--resume") is not None:
+        SESSION = flag(argv, "--resume")
+        found = glob.glob(os.path.join(glob.escape(config_dir()), "projects", "*", SESSION + ".jsonl")) if config_dir() else []
+        if not found:
+            sys.stderr.write("No conversation found with session ID: %s\n" % SESSION)
+            sys.exit(1)
+        kept = found[0]
+        with open(kept) as f:
+            lines = [json.loads(l) for l in f if l.strip()]
+        remembered = lines[-1]["message"]["content"] if lines else ""
+    elif flag(argv, "--session-id") is not None:
+        SESSION = flag(argv, "--session-id")
+        if config_dir():
+            kept = session_file(cwd)
+            os.makedirs(os.path.dirname(kept), exist_ok=True)
+            open(kept, "a").close()
+    if config_dir():
+        register()
     threading.Thread(target=read_stdin, daemon=True).start()
     inited = False
     stubborn = False
@@ -462,6 +518,7 @@ def main():
         if kind != "user":
             continue
         p = prompt_text(m)
+        keep_prompt(kept, p)
         started = time.time()
         if not inited:
             inited = True
@@ -471,6 +528,9 @@ def main():
                  "mcp_servers": [{"name": "claude-in-chrome", "status": "connected"}] if chrome_offered() else [], "slash_commands": [], "skills": [], "plugins": [],
                  "claude_code_version": "fake", "apiKeySource": "none", "output_style": "default",
                  "uuid": uid()})
+        if remembered is not None:
+            text("Resumed. The last prompt I kept: " + remembered[:60])
+            remembered = None
         if "crash now" in p:
             sys.stderr.write("fake: something broke <here>\nfake: second line\n")
             sys.stderr.flush()

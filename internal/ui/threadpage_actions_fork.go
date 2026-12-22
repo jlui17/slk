@@ -153,6 +153,7 @@ var pageActions = map[string]pageAction{
 	gui.ActionInterruptSession: {do: (*App).pageInterruptSession, targets: pinnedTargets},
 	gui.ActionStopSession:      {do: (*App).pageStopSession, targets: pinnedTargets},
 	gui.ActionSetSessionOption: {do: (*App).pageSetSessionOption, targets: pinnedTargets},
+	gui.ActionContinueSession:  {do: (*App).pageContinueSession, targets: pinnedTargets}, // threadpage_sessionrecord_fork.go
 
 	// A thread's session options, read before its first session.
 	gui.ActionReadSessionOptions: {do: (*App).pageReadSessionOptions, targets: pinnedTargets, reads: true},

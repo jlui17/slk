@@ -123,6 +123,7 @@ var actionArgs = map[string]func() any{
 	ActionInterruptSession: func() any { return new(struct{}) },
 	ActionStopSession:      func() any { return new(struct{}) },
 	ActionSetSessionOption: func() any { return new(SessionOption) },
+	ActionContinueSession:  func() any { return new(SessionStart) },
 
 	// A thread's session options, read before its first session.
 	ActionReadSessionOptions: func() any { return new(struct{}) },

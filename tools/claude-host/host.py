@@ -1,13 +1,27 @@
 #!/usr/bin/env python3
-# The claude host: runs the Claude Code sessions of one slk launch on the
+# The claude host: runs the Claude Code sessions of one slk role on the
 # Mac, where they can act on this computer, and relays them to slk.
 #
-# tools/host-bridge.py starts it as its own child for the launch and stops
-# it when the launch ends, and every session ends with it; so does every
-# session when slk's last connection closes. slk reaches it
-# through the bridge's relay to this host's unix socket. Each connection
-# first sends {"token": ...}, the per-launch secret the bridge passes in
-# SLK_CLAUDE_HOST_TOKEN; anything else closes the connection.
+# One host per role (the agent role: one per checkout) lives in a fixed
+# folder, ~/.cache/slk-sandbox/claude-host-<role>/ (host_dir), and
+# outlives slk: a launch's tools/host-bridge.py connects to it, or starts
+# it detached when none answers, and leaves it running when the launch
+# ends. A client leaving stops nothing. The host exits by itself once no
+# session runs and no client is attached for 60 s, on SIGTERM, and on the
+# shutdown op (tools/claude-host.sh stop); each way stops every session.
+# Once host.py changed on disk it also exits as soon as no session runs,
+# so the clients' next dial starts the new code.
+#
+# In its folder (0700): host.lock (held for the host's life: one host per
+# folder), secret (0600, a new one at each start), host.sock (0600),
+# children.json (each claude it runs: pid, start time, key, session id;
+# a host started after a crash ends those whose start time still
+# matches), host.log (lifecycle lines only, never message text).
+#
+# A connection is taken only from a process of the host's own user (the
+# socket's peer credentials) whose first line is {"secret": ...}, the
+# folder's secret; anything else closes it. slk never holds the secret:
+# the bridge checks slk's per-launch token at its relay, then dials here.
 #
 # The host starts one program only, the executable named by --claude when
 # it starts. A start request names the thread's key, the argv (whose first
@@ -18,18 +32,44 @@
 # newline-delimited JSON:
 #
 #   requests (each with an "id"; the host answers {"reply": id, "ok": bool[, "error": ...]})
-#     start     {key, argv, folder, first_message, options: {model, effort, mode, where}, worktree}
+#     start     {key, argv, folder, first_message, options: {model, effort, mode, where}, worktree,
+#                session_id}                   a new session, with the id slk made for it
+#     start     {key, argv, folder, [first_message], options, worktree, resume}
+#                                              the session resume names, again (claude --resume)
 #     send      {key, text}
 #     interrupt {key}
 #     answer    {key, request_id, allow, text}   a permission ask still open
 #     set       {key, option, value}            one option of a running session
 #     about     {}                              answered {chrome: bool}: what this Mac offers
 #     stop      {key}
-#   events, to every connection
-#     {key, seq, started: {folder, options, worktree}}
-#     {key, seq, options: {<option>: <value>}[, late: {<option>: <name asked>}]}
+#     status    {}                              answered {protocol, code, pid, claude, sessions: [{key,
+#                                               session_id, pid, since, state}]}: no text
+#     shutdown  {}                              every session stops, then the host exits
+#     hello     {since: {key: {run, n}}}         answered {protocol, host_id, code, stale, sessions: [{key, run,
+#                                               session_id, folder, worktree, options, started_at, n,
+#                                               in_turn, asks: [open asks' lines] | exit, lost}]},
+#                                               then each session's buffered events after n (all
+#                                               of them when run is not the session's), then live
+#   A client gets events from its first request on, but for about, status
+#   and shutdown (a probe); hello, also again on a live connection, is the
+#   way back with nothing missed: its welcome and replay go out whole before any
+#   later event, so none slips between them and the live ones, and each
+#   connection gets a session's events in the order of n. Each session
+#   keeps its last 2,000 events or 8 MB; an ended one's, and its exit,
+#   stay 30 min. lost counts the events after n that fell out. stale says
+#   host.py changed on disk since this host started. A client that reads
+#   nothing for 10 s while events wait for it is dropped.
+#   events, to every connection (n counts the session's own events, from 1)
+#     {key, seq, n, started: {folder, options, worktree, session_id, run}}   run names this run's n
+#     {key, seq, n, note: <the host's words>}   it interrupted an ask nobody answered for 30 min
+#                                               while no client was attached
+#     {key, seq, n, prompt: {text}}             a prompt went in (a start's first message too)
+#     {key, seq, n, answered: {request_id, allow, text}}   a client answered that ask
+#     {key, seq, options: {<option>: <value>}, names: {<option>: <name>}[, late: {<option>: <name asked>}]}
 #                                               a change claude took, as it says it took it,
-#                                               in claude's order; late after the set's wait
+#                                               in claude's order; names it as the host's
+#                                               table does (the name asked where claude's
+#                                               words are not one); late after the set's wait
 #     {key, seq, option_waiting: {option}}      a set's wait ended with no answer: not confirmed
 #     {key, seq, option_refused: {option, error}}  a late answer that refused it
 #     {key, seq, line: <one JSON object claude wrote>}
@@ -44,16 +84,54 @@
 # Stdlib only, Python 3.9: python3 is Apple-signed, so Santa leaves it be.
 import argparse
 import collections
+import fcntl
+import glob
+import hashlib
 import hmac
 import json
 import os
 import re
+import secrets
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
 import time
+
+# PROTOCOL moves only when a change is not one of added fields and ops:
+# a bridge refuses a host of another protocol (and says how to stop it).
+# CODE says which host.py runs. A host whose file changed since it
+# started (stale) serves its sessions, then exits once none runs; the
+# clients dial again and the next host runs the file as it is.
+PROTOCOL = 2
+
+
+def code_of(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:12]
+
+
+CODE = code_of(os.path.abspath(__file__))
+
+
+def stale():
+    """Whether host.py on disk is no longer the code this host runs."""
+    try:
+        return code_of(os.path.abspath(__file__)) != CODE
+    except OSError:
+        return False
+MAX_SESSIONS = 8
+IDLE_EXIT = 60.0
+BUFFER_EVENTS = 2000
+BUFFER_BYTES = 8 << 20
+ENDED_KEEP = 1800.0
+ASK_WAIT = 1800.0
+# A client that reads nothing for SEND_WAIT, while the host has events for
+# it, is dropped (it says hello again for what it missed): it must not
+# hold up the sessions or the other clients.
+SEND_WAIT = 10.0
 
 # The flags that make claude speak stream-json on stdin and stdout, in
 # the session's permission mode (auto unless the reader chose another),
@@ -165,17 +243,51 @@ def worktree_error(options, name):
     return None
 
 
-def option_flags(options, worktree):
-    """The host's own flags for a start's options and worktree name."""
+def option_flags(options, worktree, resume=None):
+    """The host's own flags for a start's options and worktree name. A
+    resume runs in the worktree's folder instead (a resume keeps the model
+    but not the mode, so every option goes again)."""
     flags = fixed_flags(options["mode"])
     for option, flag in (("model", "--model"), ("effort", "--effort")):
         value = OPTIONS[option][options[option]]
         if value is not None:
             flags += [flag, value]
-    if WHERES[options["where"]]:
+    if WHERES[options["where"]] and resume is None:
         flags.append("--worktree=" + worktree)
     flags.append(CHROMES[options["chrome"]])
     return flags
+
+
+# A session id slk makes (internal/claudesession, NewSessionID): a
+# lower-case version 4 UUID. Nothing else reaches --session-id or
+# --resume.
+SESSION_ID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+
+
+def claude_config_dir():
+    """Where Claude Code keeps its sessions: $CLAUDE_CONFIG_DIR, else ~/.claude."""
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+
+
+def resume_error(config, sid):
+    """Why session sid cannot be resumed, or None. Only names are read:
+    Claude Code's file of the session must exist (a resume of a gone one
+    fails), and no running Claude Code may have it (two writers lose
+    messages, by Claude Code's docs). The registry's fields are not
+    documented, so a file that cannot be read passes."""
+    if not glob.glob(os.path.join(glob.escape(config), "projects", "*", sid + ".jsonl")):
+        return "Claude Code no longer has this session (its file is gone, perhaps past its 30 days), so it cannot continue"
+    for path in glob.glob(os.path.join(glob.escape(config), "sessions", "*.json")):
+        try:
+            with open(path) as f:
+                entry = json.load(f)
+            pid = entry.get("pid") if isinstance(entry, dict) and entry.get("sessionId") == sid else None
+            if isinstance(pid, int) and pid > 0:
+                os.kill(pid, 0)
+                return "This session runs in another Claude Code process (another slk or a terminal), so it was not continued"
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def control_of(option, name):
@@ -199,8 +311,44 @@ STOP_TERM_AFTER = 5.0
 STOP_KILL_AFTER = 10.0
 STDERR_KEEP = 8
 STDERR_LINE_MAX = 300
-TOKEN_WAIT = 5.0
+SECRET_WAIT = 5.0
 LINE_MAX = 1 << 20
+
+
+def log(*words):
+    """A lifecycle line in host.log (the host's stderr): never message text."""
+    sys.stderr.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), " ".join(str(w) for w in words)))
+    sys.stderr.flush()
+
+
+def host_dir(role, checkout=None):
+    """The host's folder for role: claude-host-user, or for the agent role
+    one per checkout (claude-host-agent-<8 hex of the checkout's path>), so
+    builders in different worktrees run their own host.py. Outside the
+    folder the backend container mounts."""
+    base = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "slk-sandbox")
+    if role == "user":
+        return os.path.join(base, "claude-host-user")
+    if role != "agent":
+        raise ValueError("no role %r" % role)
+    checkout = checkout or os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+    return os.path.join(base, "claude-host-agent-" + hashlib.sha256(checkout.encode()).hexdigest()[:8])
+
+
+def peer_uid(conn):
+    """The user id of the process at the other end of a unix socket."""
+    if sys.platform == "darwin":
+        # LOCAL_PEERCRED (SOL_LOCAL 0, option 1): struct xucred, cr_uid at 4.
+        return struct.unpack_from("=I", conn.getsockopt(0, 1, 76), 4)[0]
+    return struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+
+
+def started_at(pid):
+    """A process's start time as ps says it, or '' when it is gone: a pid
+    and its start time name one process, a pid alone may be reused."""
+    p = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+                       env=dict(os.environ, LC_ALL="C"))
+    return p.stdout.strip() if p.returncode == 0 else ""
 
 
 def command_error(argv):
@@ -210,20 +358,62 @@ def command_error(argv):
     return None
 
 
+class Buffer:
+    """One session's last events, kept for a client that comes back."""
+
+    def __init__(self, info):
+        self.info = info  # the welcome's: session_id, folder, worktree, options, started_at
+        self.run = secrets.token_hex(4)  # names this run of the session: its n counts from 1
+        self.events = collections.deque()  # (n, line)
+        self.bytes = 0
+        self.n = 0  # the last event's n
+        self.exit = None
+        self.ended_at = None
+
+    def add(self, n, data):
+        self.n = n
+        self.events.append((n, data))
+        self.bytes += len(data)
+        while len(self.events) > BUFFER_EVENTS or self.bytes > BUFFER_BYTES:
+            self.bytes -= len(self.events.popleft()[1])
+
+    def after(self, n):
+        """The events after n, and how many of those fell out."""
+        first = self.events[0][0] if self.events else self.n + 1
+        return [d for m, d in self.events if m > n], max(0, first - n - 1)
+
+
 class Session:
-    def __init__(self, host, key, options):
+    def __init__(self, host, key, options, sid):
         self.host = host
         self.key = key
         self.options = options  # the names it started with
+        self.sid = sid  # Claude Code's session id, slk's (None: none given)
+        self.since = time.time()
+        self.in_turn = False  # a prompt went in and its result has not come
         self.proc = None
+        self.started = ""  # the process's start time, as ps says it (children.json)
         self.lock = threading.Lock()  # stdin writes and the pending asks
         self.pending = collections.OrderedDict()  # request_id -> input, oldest first
         self.stderr = collections.deque(maxlen=STDERR_KEEP)
         self.stopping = False
         self.ended = threading.Event()
         self.next_request = 0
+        self.ask_lines = {}  # request_id -> the open ask's line, for a client that comes back
+        self.ask_times = {}  # request_id -> when that ask opened
+        self.asked_at = None  # when the oldest open ask opened
+        self.ask_timed_out = False  # the host interrupted the open asks' turn
         self.waiting = {}  # request_id -> the change (set_option's waiter) waiting for claude's answer
         self.changing = None  # the change in flight: one at a time
+
+    def prompt(self, text):
+        self.in_turn = True
+        return self.write({"type": "user", "message": {"role": "user", "content": text}, "parent_tool_use_id": None})
+
+    def state(self):
+        with self.lock:
+            asks = bool(self.pending)
+        return "asks" if asks else "working" if self.in_turn else "following"
 
     def write(self, obj):
         data = (json.dumps(obj, separators=(",", ":")) + "\n").encode()
@@ -289,7 +479,7 @@ class Session:
             field = {"mode": "mode", "model": "model"}.get(option)
             if field and isinstance(given, dict) and isinstance(given.get(field), str) and SAID_RE.match(given[field]):
                 took = given[field]
-            event = {"options": {option: took}}
+            event = {"options": {option: took}, "names": {option: took if option_error(option, took) is None else name}}
             if waiter["late"]:
                 event["late"] = {option: name}
             self.host.emit(self.key, event)
@@ -312,7 +502,9 @@ class Session:
 
     def watch(self, obj):
         kind = obj.get("type")
-        if kind == "control_request":
+        if kind == "result":
+            self.in_turn = False
+        elif kind == "control_request":
             req = obj.get("request") if isinstance(obj.get("request"), dict) else {}
             rid = obj.get("request_id")
             if not isinstance(rid, str):
@@ -320,6 +512,9 @@ class Session:
             if req.get("subtype") == "can_use_tool":
                 with self.lock:
                     self.pending[rid] = req.get("input") if isinstance(req.get("input"), dict) else {}
+                    self.ask_lines[rid] = obj
+                    self.ask_times[rid] = time.time()
+                    self.asked_at = min(self.ask_times.values())
             else:
                 self.write({"type": "control_response", "response": {
                     "subtype": "error", "request_id": rid,
@@ -327,6 +522,7 @@ class Session:
         elif kind == "control_cancel_request":
             with self.lock:
                 self.pending.pop(obj.get("request_id"), None)
+                self.ask_closed(obj.get("request_id"))
         elif kind == "control_response":
             resp = obj.get("response") if isinstance(obj.get("response"), dict) else {}
             with self.lock:
@@ -342,18 +538,31 @@ class Session:
             if line.strip() and line.strip() not in DENIED_WARNINGS:
                 self.stderr.append(line[:STDERR_LINE_MAX])
 
+    def ask_closed(self, request_id):
+        """Forgets a closed ask's line (the caller holds the lock)."""
+        self.ask_lines.pop(request_id, None)
+        self.ask_times.pop(request_id, None)
+        self.asked_at = min(self.ask_times.values()) if self.ask_times else None
+        if not self.pending:
+            self.ask_timed_out = False
+
     def answer(self, request_id, allow, text):
         with self.lock:
             if request_id not in self.pending:
                 return "no open permission ask %s" % request_id
             given = self.pending.pop(request_id)
+            self.ask_closed(request_id)
         if allow:
             result = {"behavior": "allow", "updatedInput": given}
         else:
             result = {"behavior": "deny", "message": text or "The reader denied this."}
         ok = self.write({"type": "control_response", "response": {
             "subtype": "success", "request_id": request_id, "response": result}})
-        return None if ok else "the session's input is closed"
+        if not ok:
+            return "the session's input is closed"
+        # Every client closes the ask: one slk answered it.
+        self.host.emit(self.key, {"answered": {"request_id": request_id, "allow": allow, "text": "" if allow else text}})
+        return None
 
     def stop(self):
         with self.lock:
@@ -407,37 +616,202 @@ class Session:
 
 
 class Host:
-    def __init__(self, claude, token, chrome_manifest=CHROME_MANIFEST):
+    def __init__(self, claude, secret, folder, chrome_manifest=CHROME_MANIFEST):
         self.claude = claude
         self.chrome_manifest = chrome_manifest
-        self.token = token.encode()
+        self.secret = secret.encode()
+        self.children_path = os.path.join(folder, "children.json")
+        self.children_lock = threading.Lock()  # one write of children.json at a time
         self.lock = threading.Lock()
+        # send_lock keeps the events' order on every connection: each event
+        # goes out in the order it was counted, and a welcome's replay goes
+        # out whole before the next live event. Taken before lock, never
+        # inside it; a session's own lock may be held around it.
+        self.send_lock = threading.Lock()
         self.sessions = {}
         self.clients = []
         self.seq = 0
         self.shutting = threading.Event()
+        self.done = threading.Event()  # the shutdown op asked the host to exit
+        self.idle_since = time.time()  # no session and no client since then; None while either
+        self.alone_since = time.time()  # no client since then; None while one is attached
+        self.host_id = secrets.token_hex(4)
+        self.buffers = {}  # key -> Buffer, of each session running or ended within ENDED_KEEP
+        self.ask_wait = ASK_WAIT
+        self.ended_keep = ENDED_KEEP
+        self.send_wait = SEND_WAIT
+
+    def attach(self, client):
+        """client gets events from now on (the caller holds the lock)."""
+        if client not in self.clients:
+            self.clients.append(client)
+        self.alone_since = None
+
+    def detach(self, client):
+        """client gets no more events (the caller holds the lock)."""
+        if client in self.clients:
+            self.clients.remove(client)
+        if not self.clients and self.alone_since is None:
+            self.alone_since = time.time()
+
+    def tick(self, now):
+        """Once a second: interrupts a turn whose ask nobody answered for
+        ask_wait while no client was attached (claude withdraws the ask),
+        and lets go of ended sessions' buffers after ended_keep."""
+        with self.lock:
+            alone = self.alone_since
+            for k in [k for k, b in self.buffers.items() if b.ended_at is not None and now - b.ended_at >= self.ended_keep]:
+                del self.buffers[k]
+            sessions = list(self.sessions.values())
+        if alone is None:
+            return
+        for s in sessions:
+            with s.lock:
+                due = s.asked_at is not None and not s.ask_timed_out and now - max(alone, s.asked_at) >= self.ask_wait
+                if due:
+                    s.ask_timed_out = True
+            if due:
+                log("ask unanswered, interrupt", s.key, s.sid)
+                s.control({"subtype": "interrupt"})
+                self.emit(s.key, {"note": "Interrupted: nobody answered for %d min while slk was away." % round(self.ask_wait / 60)})
+
+    def welcome(self, client, req):
+        """hello: what runs, and each session's events after what the client
+        has, then live events, with nothing slipping between."""
+        since = req.get("since") if isinstance(req.get("since"), dict) else {}
+        # The open asks first, under each session's lock alone: a session's
+        # reader emits while holding it. An ask that opens or closes after
+        # this comes in the replay or live, as its line.
+        with self.lock:
+            running = list(self.sessions.values())
+        live = {}
+        for s in running:
+            with s.lock:
+                live[s.key] = (s, s.in_turn, list(s.ask_lines.values()))
+        with self.send_lock:
+            with self.lock:
+                sessions, replay = [], []
+                for key, b in self.buffers.items():
+                    entry = dict(b.info, key=key, run=b.run, n=b.n)
+                    s = self.sessions.get(key)
+                    if s is not None:
+                        snap = live.get(key)
+                        in_turn, asks = (snap[1], snap[2]) if snap and snap[0] is s else (s.in_turn, [])
+                        entry.update(in_turn=in_turn, asks=asks)
+                    else:
+                        entry["exit"] = b.exit
+                    given = since.get(key)
+                    n = given.get("n") if isinstance(given, dict) and given.get("run") == b.run else 0
+                    events, lost = b.after(n if isinstance(n, int) and n >= 0 else 0)
+                    if lost:
+                        entry["lost"] = lost
+                    sessions.append(entry)
+                    replay += events
+                head = {"reply": req.get("id"), "ok": True, "protocol": PROTOCOL, "host_id": self.host_id, "code": CODE,
+                        "stale": stale(), "sessions": sessions}
+                self.attach(client)
+            # Out of the host's lock: a slow reader holds back only the sends.
+            client.send((json.dumps(head, separators=(",", ":")) + "\n").encode() + b"".join(replay))
+
+    def exit_if_stale(self):
+        """Decides the stale host's exit: no session runs and host.py changed
+        on disk. Decided, and shutting set, under the lock start checks it
+        under, so no start is taken by a host that then exits."""
+        with self.lock:
+            if self.sessions or not stale():
+                return False
+            self.shutting.set()
+            return True
+
+    def idle_for(self, now):
+        with self.lock:
+            if self.sessions or self.clients:
+                self.idle_since = None
+                return 0.0
+            if self.idle_since is None:
+                self.idle_since = now
+            return now - self.idle_since
+
+    def write_children(self):
+        """Keeps children.json: the claude processes this host runs."""
+        with self.children_lock:
+            with self.lock:
+                rows = [{"pid": s.proc.pid, "started": s.started, "key": s.key, "session_id": s.sid}
+                        for s in self.sessions.values() if s.proc is not None]
+            tmp = self.children_path + ".tmp"
+            try:
+                with open(tmp, "w") as f:
+                    json.dump(rows, f)
+                os.replace(tmp, self.children_path)
+            except OSError as e:
+                log("children.json not written:", e)
+
+    def reap_children(self):
+        """Ends the claude processes a host before this one left running (it
+        was killed): each listed pid whose start time still matches, its
+        process group, TERM then KILL. Never anything else."""
+        try:
+            with open(self.children_path) as f:
+                rows = json.load(f)
+        except (OSError, ValueError):
+            rows = []
+        left = [r for r in rows if isinstance(r, dict) and isinstance(r.get("pid"), int) and r["pid"] > 1
+                and isinstance(r.get("started"), str) and r["started"] and started_at(r["pid"]) == r["started"]]
+        for sig, wait in ((signal.SIGTERM, STOP_TERM_AFTER), (signal.SIGKILL, 0)):
+            # A pid freed since the last pass may be another process's now.
+            left = [r for r in left if started_at(r["pid"]) == r["started"]]
+            for r in left:
+                log("reap", sig, r["pid"], r.get("key"), r.get("session_id"))
+                try:
+                    os.killpg(r["pid"], sig)
+                except OSError:
+                    pass
+            end = time.time() + wait
+            while wait and time.time() < end and any(started_at(r["pid"]) == r["started"] for r in left):
+                time.sleep(0.1)
+        self.write_children()
 
     def emit(self, key, event):
-        with self.lock:
-            self.seq += 1
-            event = dict(event, key=key, seq=self.seq)
-            data = (json.dumps(event, separators=(",", ":")) + "\n").encode()
-            clients = list(self.clients)
-        for c in clients:
-            c.send(data)
+        with self.send_lock:
+            with self.lock:
+                self.seq += 1
+                b = self.buffers.get(key)
+                if b is None:
+                    b = self.buffers[key] = Buffer({})
+                event = dict(event, key=key, seq=self.seq, n=b.n + 1)
+                data = (json.dumps(event, separators=(",", ":")) + "\n").encode()
+                b.add(b.n + 1, data)
+                if "exit" in event:
+                    b.exit, b.ended_at = event["exit"], time.time()
+                if "names" in event:  # a welcome names what the session runs with now
+                    b.info["options"] = dict(b.info.get("options") or {}, **event["names"])
+                clients = list(self.clients)
+            for c in clients:
+                c.send(data)
 
     def ended(self, session, exit_info):
+        log("exit", session.key, session.sid, session.proc.pid, exit_info["reason"])
+        # Its exit goes in its own buffer before a start for the key can
+        # make a new one.
+        self.emit(session.key, {"exit": exit_info})
         with self.lock:
             if self.sessions.get(session.key) is session:
                 del self.sessions[session.key]
-        self.emit(session.key, {"exit": exit_info})
+        self.write_children()
+
+    def status(self):
+        with self.lock:
+            sessions = list(self.sessions.values())
+        return {"protocol": PROTOCOL, "code": CODE, "pid": os.getpid(), "claude": self.claude, "sessions": [
+            {"key": s.key, "session_id": s.sid, "pid": s.proc.pid if s.proc else None,
+             "since": int(s.since), "state": s.state()} for s in sessions]}
 
     def handle(self, client, req):
         op = req.get("op")
         key = req.get("key")
         if op not in ("start", "send", "interrupt", "answer", "set", "stop"):
             return "unknown op %r" % op
-        if not isinstance(key, str) or not KEY_RE.match(key):
+        if not isinstance(key, str) or not KEY_RE.fullmatch(key):
             return "bad key"
         if op == "start":
             return self.start(key, req)
@@ -451,9 +825,10 @@ class Host:
             text = req.get("text")
             if not isinstance(text, str) or not text.strip():
                 return "nothing to send"
-            ok = s.write({"type": "user", "message": {"role": "user", "content": text},
-                          "parent_tool_use_id": None})
-            return None if ok else "the session's input is closed"
+            if not s.prompt(text):
+                return "the session's input is closed"
+            self.emit(key, {"prompt": {"text": text}})  # every client shows it
+            return None
         if op == "interrupt":
             return None if s.control({"subtype": "interrupt"}) else "the session's input is closed"
         if op == "answer":
@@ -467,11 +842,13 @@ class Host:
                 return "where a session runs, and Chrome, apply when a session starts"
             bad = option_error(req.get("option"), req.get("value"))
             return bad or s.set_option(req["option"], req["value"])
+        log("stop", key, s.sid)
         s.stop()
         return None
 
     def start(self, key, req):
         argv, folder, first = req.get("argv"), req.get("folder"), req.get("first_message")
+        sid, resume = req.get("session_id"), req.get("resume")
         if not isinstance(argv, list) or not argv or not all(isinstance(a, str) for a in argv):
             return "argv must be a list of words"
         if argv[0] != "claude":
@@ -481,8 +858,15 @@ class Host:
             return bad
         if not isinstance(folder, str) or not os.path.isabs(folder) or not os.path.isdir(folder):
             return "the folder %r does not exist" % folder
-        if not isinstance(first, str) or not first.strip():
+        if resume is not None:
+            if sid is not None or not isinstance(resume, str) or not SESSION_ID_RE.fullmatch(resume):
+                return "the host resumes only a session id slk made"
+            if first is not None and (not isinstance(first, str) or not first.strip()):
+                return "no first message"
+        elif not isinstance(first, str) or not first.strip():
             return "no first message"
+        if sid is not None and (not isinstance(sid, str) or not SESSION_ID_RE.fullmatch(sid)):
+            return "the host takes only a session id slk made"
         options, bad = start_options(req.get("options"))
         if bad:
             return bad
@@ -492,18 +876,34 @@ class Host:
         bad = worktree_error(options, worktree)
         if bad:
             return bad
-        if self.shutting.is_set():
-            return "the host is stopping"
-        with self.lock:
+        cwd = folder
+        if resume is not None:
+            bad = resume_error(claude_config_dir(), resume)
+            if bad:
+                return bad
+            if WHERES[options["where"]]:
+                cwd = os.path.join(folder, ".claude", "worktrees", worktree)
+                if not os.path.isdir(cwd):
+                    return "The worktree %s is gone, so it was not continued" % worktree
+        with self.lock:  # with the stale exit's decision (exit_if_stale)
+            if self.shutting.is_set():
+                return "the host is stopping"
             if key in self.sessions:
                 return "a session already runs for %s" % key
-            s = Session(self, key, options)
+            if len(self.sessions) >= MAX_SESSIONS:
+                return "%d sessions run already; stop one first." % MAX_SESSIONS
+            s = Session(self, key, options, resume or sid)
             self.sessions[key] = s
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+            self.buffers[key] = Buffer({"session_id": s.sid, "folder": folder, "worktree": worktree,
+                                        "options": options, "started_at": int(s.since)})
+        # Nothing of slk's own (its role, its config, a key it holds) and
+        # not CLAUDECODE, so claude does not think it runs nested.
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE" and not k.startswith("SLK_")}
         try:
             # The fixed flags first: a configured flag that takes a value,
             # last in its words, then has nothing of the host's to take.
-            s.proc = subprocess.Popen([self.claude] + option_flags(options, worktree) + argv[1:], cwd=folder, env=env,
+            ids = ["--resume", resume] if resume is not None else ["--session-id", sid] if sid is not None else []
+            s.proc = subprocess.Popen([self.claude] + option_flags(options, worktree, resume) + ids + argv[1:], cwd=cwd, env=env,
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       start_new_session=True)
         except OSError as e:
@@ -513,32 +913,41 @@ class Host:
             self.emit(key, {"exit": {"code": None, "signal": None, "by_stop": False, "reason": reason,
                                      "stderr": []}})
             return reason
-        self.emit(key, {"started": {"folder": folder, "options": options, "worktree": worktree}})
+        s.started = started_at(s.proc.pid)
+        self.write_children()
+        log("resume" if resume else "start", key, s.sid, s.proc.pid)
+        with self.lock:
+            run = self.buffers[key].run
+        self.emit(key, {"started": {"folder": folder, "options": options, "worktree": worktree, "session_id": s.sid,
+                                    "run": run}})
         out = threading.Thread(target=s.read_stdout, daemon=True)
         err = threading.Thread(target=s.read_stderr, daemon=True)
         out.start()
         err.start()
         threading.Thread(target=s.wait, args=(out, err), daemon=True).start()
         s.control({"subtype": "initialize"})
-        s.write({"type": "user", "message": {"role": "user", "content": first}, "parent_tool_use_id": None})
+        # A resume with no message waits for the reader's prompt.
+        if first is not None and s.prompt(first):
+            self.emit(key, {"prompt": {"text": first}})
         return None
 
     def serve(self, conn):
-        client = Client(conn)
-        conn.settimeout(TOKEN_WAIT)
+        client = Client(conn, self.send_wait)
+        conn.settimeout(SECRET_WAIT)
         f = conn.makefile("rb")
         try:
+            if peer_uid(conn) != os.getuid():
+                raise ValueError("another user")
             first = f.readline(4096)
             hello = json.loads(first)
-            given = hello.get("token", "") if isinstance(hello, dict) else ""
-            if not isinstance(given, str) or not hmac.compare_digest(given.encode(), self.token):
-                raise ValueError("bad token")
-        except (OSError, ValueError):
+            given = hello.get("secret", "") if isinstance(hello, dict) else ""
+            if not isinstance(given, str) or not hmac.compare_digest(given.encode(), self.secret):
+                raise ValueError("bad secret")
+        except (OSError, ValueError, RecursionError, struct.error):
             conn.close()
             return
         conn.settimeout(None)
-        with self.lock:
-            self.clients.append(client)
+        live = False
         try:
             while True:
                 raw = f.readline(LINE_MAX)
@@ -546,10 +955,22 @@ class Host:
                     break
                 try:
                     req = json.loads(raw)
-                except ValueError:
+                except (ValueError, RecursionError):
                     continue
                 if not isinstance(req, dict):
                     continue
+                # Events reach a client from its first request on, but for
+                # a probe's (about, status, shutdown); hello, also again on
+                # a live connection, comes back with what it missed.
+                op = req.get("op")
+                if op == "hello":
+                    live = True
+                    self.welcome(client, req)
+                    continue
+                if not live and op not in ("about", "status", "shutdown"):
+                    live = True
+                    with self.lock:
+                        self.attach(client)
                 # A set waits for claude's answer: the requests after it
                 # (a stop) do not wait behind it.
                 if req.get("op") == "set":
@@ -559,24 +980,26 @@ class Host:
         except OSError:
             pass
         finally:
+            # A client leaving stops nothing: its sessions run on.
             with self.lock:
-                if client in self.clients:
-                    self.clients.remove(client)
-                left = not self.clients
-                sessions = list(self.sessions.values()) if left else []
+                self.detach(client)
             client.close()
-            # No session runs with no slk to show it.
-            for s in sessions:
-                s.stop()
 
     def chrome_available(self):
         return os.path.isfile(self.chrome_manifest)
 
     def reply(self, client, req):
+        op = req.get("op")
         # about: what this Mac offers, which slk cannot see from docker.
-        if req.get("op") == "about":
-            client.send((json.dumps({"reply": req.get("id"), "ok": True, "chrome": self.chrome_available()},
-                                    separators=(",", ":")) + "\n").encode())
+        # status: what runs, for tools/claude-host.sh and a bridge.
+        if op in ("about", "status"):
+            given = {"chrome": self.chrome_available()} if op == "about" else self.status()
+            client.send((json.dumps(dict(given, reply=req.get("id"), ok=True), separators=(",", ":")) + "\n").encode())
+            return
+        if op == "shutdown":
+            log("shutdown asked")
+            client.send((json.dumps({"reply": req.get("id"), "ok": True}, separators=(",", ":")) + "\n").encode())
+            self.done.set()
             return
         err = self.handle(client, req)
         reply = {"reply": req.get("id"), "ok": err is None}
@@ -592,13 +1015,25 @@ class Host:
             s.stop()
         for s in sessions:
             s.ended.wait(STOP_KILL_AFTER + 2)
+        with self.lock:
+            clients = list(self.clients)
+        for c in clients:
+            c.close()
 
 
 class Client:
-    def __init__(self, conn):
+    def __init__(self, conn, send_wait=SEND_WAIT):
         self.conn = conn
         self.lock = threading.Lock()
         self.dead = False
+        self.send_wait = send_wait
+        # A send that waits send_wait for the client to read fails: the
+        # client is dropped (send), and nothing waits behind it.
+        sec = int(send_wait)
+        try:
+            conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", sec, int((send_wait - sec) * 1e6)))
+        except OSError:
+            pass
 
     def send(self, data):
         with self.lock:
@@ -606,7 +1041,9 @@ class Client:
                 return
             try:
                 self.conn.sendall(data)
-            except OSError:
+            except OSError as e:
+                if isinstance(e, BlockingIOError) or e.errno in (11, 35):  # EAGAIN: it read nothing for send_wait
+                    log("client dropped: it read nothing for %g s" % self.send_wait)
                 self.dead = True
                 self.close()
 
@@ -618,30 +1055,43 @@ class Client:
         self.conn.close()
 
 
-def main():
-    p = argparse.ArgumentParser(description="slk's claude host for one launch")
-    p.add_argument("--socket", required=True, help="the unix socket to listen on")
-    p.add_argument("--claude", required=True, help="the one executable this host starts")
-    p.add_argument("--chrome-manifest", default=CHROME_MANIFEST, help="Claude in Chrome's native messaging host (tests)")
-    a = p.parse_args()
-    token = os.environ.pop("SLK_CLAUDE_HOST_TOKEN", "")
-    if len(token) < 32:
-        sys.exit("claude-host: SLK_CLAUDE_HOST_TOKEN is missing or short")
+def serve(a):
+    """Runs the host in folder a.dir until it idles out, the shutdown op,
+    or a signal. A second host for the folder finds the lock held and
+    exits at once."""
     if not (os.path.isabs(a.claude) and os.access(a.claude, os.X_OK)):
         sys.exit("claude-host: %s is not an executable" % a.claude)
-    host = Host(a.claude, token, a.chrome_manifest)
-
+    os.makedirs(a.dir, mode=0o700, exist_ok=True)
+    os.chmod(a.dir, 0o700)
+    lock = open(os.path.join(a.dir, "host.lock"), "a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return  # another host runs for this folder
+    sock = os.path.join(a.dir, "host.sock")
+    secret = secrets.token_hex(32)
     old = os.umask(0o177)
-    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    server.bind(a.socket)
-    os.umask(old)
-    os.chmod(a.socket, 0o600)
+    try:
+        path = os.path.join(a.dir, "secret")
+        with open(path + ".tmp", "w") as f:
+            f.write(secret)
+        os.replace(path + ".tmp", path)
+        try:
+            os.unlink(sock)  # a killed host's: the lock says none listens
+        except OSError:
+            pass
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(sock)
+    finally:
+        os.umask(old)
+    os.chmod(sock, 0o600)
+    host = Host(a.claude, secret, a.dir, a.chrome_manifest)
+    host.ask_wait, host.ended_keep, host.send_wait = a.ask_wait, a.ended_keep, a.send_wait
+    log("host", os.getpid(), "starts, code", CODE)
     server.listen()
 
-    done = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(sig, lambda *_: done.set())
-    parent = os.getppid()
+        signal.signal(sig, lambda *_: host.done.set())
 
     def accept():
         while True:
@@ -651,18 +1101,116 @@ def main():
                 return
             threading.Thread(target=host.serve, args=(conn,), daemon=True).start()
 
+    # What a killed host left goes before any client can start a session.
+    host.reap_children()
     threading.Thread(target=accept, daemon=True).start()
-    # The bridge stops the host with SIGTERM; a bridge that died without
-    # doing so leaves the host with another parent, and it stops too.
-    while not done.wait(1.0):
-        if os.getppid() != parent:
+    while not host.done.wait(1.0):
+        host.tick(time.time())
+        if host.idle_for(time.time()) >= a.idle_exit:
+            log("host", os.getpid(), "idle for", a.idle_exit, "s")
+            break
+        if host.exit_if_stale():
+            log("host", os.getpid(), "runs older code and no session: exits for the new")
             break
     host.shutdown()
     server.close()
     try:
-        os.unlink(a.socket)
+        os.unlink(sock)
     except OSError:
         pass
+    log("host", os.getpid(), "exits")
+
+
+def dial(folder, timeout=5.0):
+    """A connection to the host of folder, its secret sent; raises OSError
+    when none answers there."""
+    try:
+        with open(os.path.join(folder, "secret")) as f:
+            secret = f.read().strip()
+    except OSError as e:
+        raise ConnectionRefusedError(str(e))
+    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    c.settimeout(timeout)
+    try:
+        c.connect(os.path.join(folder, "host.sock"))
+        c.sendall((json.dumps({"secret": secret}) + "\n").encode())
+    except OSError:
+        c.close()
+        raise
+    return c
+
+
+def ask(folder, op, timeout=5.0):
+    """op's reply from the host of folder (status, shutdown); OSError when
+    none answers there."""
+    c = dial(folder, timeout)
+    try:
+        c.sendall((json.dumps({"op": op, "id": 1}) + "\n").encode())
+        f = c.makefile("rb")
+        while True:
+            raw = f.readline(LINE_MAX)
+            if not raw:
+                raise ConnectionResetError("the host closed the connection")
+            got = json.loads(raw)
+            if isinstance(got, dict) and got.get("reply") == 1:
+                return got
+    finally:
+        c.close()
+
+
+def control(cmd, role, folder):
+    """tools/claude-host.sh status|stop: what the role's host runs (no
+    text), or stop it and every session it runs."""
+    where = "the %s role" % role if role else folder
+    try:
+        st = ask(folder, "status")
+    except (OSError, ValueError):
+        print("No claude host runs for %s." % where)
+        return 0
+    if cmd == "status":
+        print("The claude host for %s runs: pid %d, %d session%s%s." % (
+            where, st["pid"], len(st["sessions"]), "" if len(st["sessions"]) == 1 else "s",
+            "" if st.get("code") == CODE else "; it runs older code, and updates once no session runs"))
+        for x in st["sessions"]:
+            print("  %s  %s  pid %s  since %s  session %s" % (
+                x["key"], x["state"], x["pid"], time.strftime("%Y-%m-%d %H:%M", time.localtime(x["since"])),
+                x["session_id"] or "-"))
+        return 0
+    try:
+        ask(folder, "shutdown")
+    except (OSError, ValueError):
+        pass
+    end = time.time() + STOP_KILL_AFTER + 5
+    while time.time() < end and os.path.exists(os.path.join(folder, "host.sock")):
+        time.sleep(0.1)
+    if os.path.exists(os.path.join(folder, "host.sock")):
+        print("The claude host for %s did not stop in %d s." % (where, STOP_KILL_AFTER + 5))
+        return 1
+    n = len(st["sessions"])
+    print("Stopped the claude host for %s%s." % (where, "" if not n else " and its %d session%s (Continue brings each back)" % (
+        n, "" if n == 1 else "s")))
+    return 0
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("status", "stop"):
+        p = argparse.ArgumentParser(prog="tools/claude-host.sh", description="the claude host of an slk role")
+        p.add_argument("cmd", choices=("status", "stop"))
+        p.add_argument("role", nargs="?", choices=("user", "agent"),
+                       help="default: agent in an agent's session (CLAUDECODE set), else user")
+        p.add_argument("--dir", help="the host's folder (tests)")
+        a = p.parse_args()
+        role = None if a.dir else a.role or ("agent" if os.environ.get("CLAUDECODE") else "user")
+        sys.exit(control(a.cmd, role, a.dir or host_dir(role)))
+    p = argparse.ArgumentParser(description="slk's claude host for one role")
+    p.add_argument("--dir", required=True, help="the host's folder: its lock, secret and socket")
+    p.add_argument("--claude", required=True, help="the one executable this host starts")
+    p.add_argument("--chrome-manifest", default=CHROME_MANIFEST, help="Claude in Chrome's native messaging host (tests)")
+    p.add_argument("--idle-exit", type=float, default=IDLE_EXIT, help="seconds with no session and no client before it exits")
+    p.add_argument("--ask-wait", type=float, default=ASK_WAIT, help="seconds an ask waits with no client attached (tests)")
+    p.add_argument("--ended-keep", type=float, default=ENDED_KEEP, help="seconds an ended session's events are kept (tests)")
+    p.add_argument("--send-wait", type=float, default=SEND_WAIT, help="seconds a client may read nothing before it is dropped (tests)")
+    serve(p.parse_args())
 
 
 if __name__ == "__main__":

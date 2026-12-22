@@ -340,6 +340,9 @@ type commandsFed struct {
 	team, channel, threadChannel, threadTS string
 	starred, herdr                         bool
 	gen, marks                             uint64
+	// pinned is the open thread's pin, which is its agent mark: a pin
+	// or unpin from the page, or another slk's, moves the menu's mark.
+	pinned bool
 }
 
 // commandsPart feeds what the headers' controls need. Its key is what
@@ -362,6 +365,7 @@ func (c *commandsPart) feed(a *App) {
 	}
 	if a.threadVisible && !a.threadPanel.IsEmpty() {
 		key.threadChannel, key.threadTS = a.threadPanel.ChannelID(), a.threadPanel.ThreadTS()
+		key.pinned = a.pinnedActive() && a.agentThreadMarked(key.threadChannel, key.threadTS)
 	}
 	if c.fed && key == c.key {
 		return

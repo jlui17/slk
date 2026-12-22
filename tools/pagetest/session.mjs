@@ -68,7 +68,7 @@ const show = async (name, session = null) => {
   return ok;
 };
 const posted = (from, type) => s.posts.slice(from).filter((p) => !type || p.type === type);
-const sessionTypes = ['start-session', 'send-to-session', 'answer-session', 'interrupt-session', 'stop-session'];
+const sessionTypes = ['start-session', 'send-to-session', 'answer-session', 'interrupt-session', 'stop-session', 'continue-session'];
 const sessionPosts = (from) => posted(from).filter((p) => sessionTypes.includes(p.type));
 const view = async (v) => {
   await page.asReader(`slk.pinned.view(${JSON.stringify(v)})`);
@@ -389,6 +389,98 @@ for (const how of ['stopped', 'crashed']) {
     const r = await sAfterStop(how, where, 600);
     check(`${how}, keyboard in the ${where}: s after the still time starts one session`, r.after >= 400 && r.starts === 1, r);
   }
+}
+
+// ---------- The claude host lost: the foot says slk reconnects ----------
+await show('reconnecting');
+await inThread();
+d = await drawn();
+{
+  const foot = await js(`(() => { const f = document.querySelector('#session .sp-foot'), h = f.querySelector('.sp-host'), r = h.getBoundingClientRect(), fr = f.getBoundingClientRect(); return { oneLine: r.height < 2 * parseFloat(getComputedStyle(h).lineHeight || 20), inside: r.right <= fr.right + 0.5 }; })()`);
+  check('reconnecting: the foot says "Reconnecting to the claude host…" on one line, and the session still reads working',
+    d.foot.includes('· Reconnecting to the claude host…') && foot.oneLine && foot.inside && d.word?.text === 'Working', { foot: d.foot, word: d.word, ...foot });
+}
+
+// ---------- Continue: c, only on a Continue that held still ----------
+// A session no slk saw stop shows the items slk kept, stopped, with
+// Continue. c in the panel or a click on Continue continues it, naming
+// the row it showed; a c the page made, a c on a stopped card with no
+// Continue, a c pressed just as the card with Continue appears, and one
+// just as the row changes continue nothing.
+await show('quit');
+await inThread();
+from = s.posts.length;
+await js(`(() => { document.querySelector('#session [data-action="continue-session"]').click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true })); return true; })()`);
+await sleep(250);
+check('no continue-session on a click or key the page made itself', !posted(from, 'continue-session').length, posted(from));
+await page.key('l');
+d = await drawn();
+check('quit: the card says it stopped while slk was away, working when slk last saw it, c continues it, s starts a new one; the key line names "c Continue"',
+  d.card.includes('Stopped while slk was away. It was working when slk last saw it. c continues it, s starts a new session.') && d.card.includes('Continue c') && d.hints.includes('c Continue') && d.talk.includes('slk last saw it here.'), d);
+await page.shot('session-quit.png');
+await page.key('c');
+await sleep(250);
+sent = sessionPosts(from);
+check('quit: c in the panel continues it (continue-session, the Target and the row it showed)', sent.length === 1 && sent[0].type === 'continue-session' && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/on', sent);
+from = s.posts.length;
+await page.click('#session [data-action="continue-session"]');
+await sleep(250);
+sent = sessionPosts(from);
+check('quit: a click on Continue continues it', sent.length === 1 && sent[0].type === 'continue-session' && targetAnd(sent[0], 'shown'), sent);
+// The row drawn again with another mode: c just then continues nothing
+// and says the options changed; c once it held still names the new row.
+{
+  await sleep(450);
+  await toasts();
+  from = s.posts.length;
+  const changed = fx('quit', 'session').replace('data-choice="opus/high/auto/folder/on"', 'data-choice="opus/high/default/folder/on"')
+    .replace('<span class="sp-on">Mode</span> <b>Auto</b>', '<span class="sp-on">Mode</span> <b>Ask first</b>');
+  const rowChanged = js("new Promise((ok) => { const t0 = performance.now(); const tick = () => { if ((document.querySelector('#session .sp-opt[data-option=\"mode\"] b')?.textContent || '') === 'Ask first') return ok(true); if (performance.now() - t0 > 3000) return ok(false); requestAnimationFrame(tick); }; tick(); })");
+  state.session = changed;
+  s.push('session');
+  const rowRedrawn = await rowChanged;
+  await page.key('c', { unseen: true });
+  await sleep(200);
+  const early = posted(from, 'continue-session');
+  const said = await toasts();
+  await until(() => js("[...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now()))"));
+  await page.key('c');
+  await sleep(250);
+  sent = posted(from, 'continue-session');
+  check('quit: the row drawn again changed: c just then continues nothing and says the options changed; c once it held still names the new row',
+    rowRedrawn && !early.length && said.includes('The options just changed') && sent.length === 1 && sent[0].shown === 'opus/high/default/folder/on', { rowRedrawn, early, said, sent });
+  state.session = null;
+}
+await show('stopped');
+await inThread();
+await page.key('l');
+await sleep(450);
+from = s.posts.length;
+await page.key('c');
+await sleep(250);
+d = await drawn();
+check('stopped by the reader (no Continue): c continues nothing and the key line has no c', !sessionPosts(from).length && !d.hints.some((h) => /^c /.test(h)), { sent: sessionPosts(from), hints: d.hints });
+const contNow = `!!document.querySelector('#session [data-action="continue-session"]')`;
+const cAfterQuit = async (at) => {
+  await show('following');
+  await inThread();
+  await page.key('l');
+  await sleep(450);
+  await toasts();
+  const from = s.posts.length;
+  const after = await changeThenKey('quit', contNow, 'c', at);
+  await sleep(300);
+  return { after, continues: posted(from, 'continue-session').length, toast: await toasts() };
+};
+for (const at of [20, 120, 250]) {
+  const r = await cAfterQuit(at);
+  measured[`c-after-quit-${at}`] = r.after;
+  check(`c about ${at} ms after Continue appears continues nothing and says why`,
+    typeof r.after === 'number' && r.after < 400 && r.continues === 0 && r.toast.includes('The session just stopped. Look, then press c again.'), r);
+}
+{
+  const r = await cAfterQuit(600);
+  check('c after the still time continues it once', r.after >= 400 && r.continues === 1, r);
 }
 
 // ---------- Enter in the box means "deny" only once the card held still ----------

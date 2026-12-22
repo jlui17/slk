@@ -1,19 +1,23 @@
 # Checks for the claude host against the fake claude. No model call, no
 # real claude. Run: python3 -I -m unittest discover -s tools/claude-host -p 'test_*.py'
+import importlib.util
 import json
 import os
-import secrets
 import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOST = os.path.join(HERE, "host.py")
 FAKE = os.path.join(HERE, "fake_claude.py")
+_spec = importlib.util.spec_from_file_location("claude_host", HOST)
+claude_host = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(claude_host)
 # The host's own flags, as host.py spells them.
 SETTINGS = '{"deniedMcpServers":[{"serverName":"claude.ai Slack"}]}'
 FIXED = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -30,11 +34,11 @@ def alive(pid):
 
 
 class Conn:
-    def __init__(self, path, token):
+    def __init__(self, path, secret):
         self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.s.connect(path)
         self.f = self.s.makefile("rb")
-        self.s.sendall((json.dumps({"token": token}) + "\n").encode())
+        self.s.sendall((json.dumps({"secret": secret}) + "\n").encode())
         self.next_id = 0
         self.events = []
 
@@ -89,25 +93,37 @@ def texts(conn, key):
 class HostTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="ch-")
-        self.sock = os.path.join(self.dir, "h.sock")
+        self.hostdir = os.path.join(self.dir, "host")
+        self.sock = os.path.join(self.hostdir, "host.sock")
         self.record = os.path.join(self.dir, "record.json")
-        self.token = secrets.token_hex(32)
         self.folder = os.path.join(self.dir, "work")
         os.mkdir(self.folder)
         self.host = self.start_host(FAKE)
         self.conns = []
 
-    def start_host(self, claude):
-        env = dict(os.environ, SLK_CLAUDE_HOST_TOKEN=self.token, FAKE_CLAUDE_RECORD=self.record, CLAUDECODE="1")
+    def start_host(self, claude, idle_exit=600, extra=(), env=None, host=HOST, stderr=subprocess.DEVNULL):
+        # Claude Code's own folder is the test's: the fake keeps its
+        # sessions there, never in the reader's ~/.claude.
+        self.config = os.path.join(self.dir, "claude-config")
+        env = dict(os.environ, FAKE_CLAUDE_RECORD=self.record, CLAUDECODE="1", CLAUDE_CONFIG_DIR=self.config, **(env or {}))
         self.manifest = os.path.join(self.dir, "chrome-host.json")
-        p = subprocess.Popen([sys.executable, "-I", HOST, "--socket", self.sock, "--claude", claude,
-                              "--chrome-manifest", self.manifest], env=env,
-                             stderr=subprocess.DEVNULL)
-        for _ in range(100):
-            if os.path.exists(self.sock):
-                break
-            time.sleep(0.05)
+        p = subprocess.Popen([sys.executable, "-I", host, "--dir", self.hostdir, "--claude", claude,
+                              "--chrome-manifest", self.manifest, "--idle-exit", str(idle_exit)] + list(extra), env=env,
+                             stderr=stderr)
+        self.until_up(p)
         return p
+
+    def until_up(self, p):
+        """Waits until host p answers in its folder."""
+        for _ in range(300):
+            try:
+                if claude_host.ask(self.hostdir, "status")["pid"] == p.pid:
+                    break
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.05)
+        with open(os.path.join(self.hostdir, "secret")) as f:
+            self.secret = f.read()
 
     def tearDown(self):
         for c in self.conns:
@@ -116,15 +132,15 @@ class HostTest(unittest.TestCase):
             self.host.send_signal(signal.SIGTERM)
             self.host.wait(20)
 
-    def conn(self, token=None):
-        c = Conn(self.sock, token or self.token)
+    def conn(self, secret=None):
+        c = Conn(self.sock, secret or self.secret)
         self.conns.append(c)
         return c
 
     def start(self, c, key="T1/C1/1700000000.000100", first="hello there", argv=("claude",)):
         return c.request("start", key=key, argv=list(argv), folder=self.folder, first_message=first)
 
-    def test_a_wrong_token_gets_nothing(self):
+    def test_a_wrong_secret_gets_nothing(self):
         c = self.conn("0" * 64)
         c.s.sendall(b'{"op":"start","id":1}\n')
         c.s.settimeout(3)
@@ -224,6 +240,122 @@ class HostTest(unittest.TestCase):
         self.assertIn("already runs", r["error"])
         self.assertIn("unknown op", c.request("exec", key="T1/C1/1700000000.000100")["error"])
         self.assertIn("no session", c.request("send", key="T1/C1/9", text="x")["error"])
+
+    # ---------- A session's id, and Continue (claude --resume) ----------
+
+    SID = "0f8fad5b-d9cb-469f-a165-70867728950e"
+
+    def argv_run(self):
+        with open(self.record) as f:
+            return json.load(f)
+
+    def ran_and_stopped(self, c, k, options=None, worktree=None):
+        """A session with id SID that answered one prompt, then stopped."""
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hello there",
+                      session_id=self.SID, options=options or {}, worktree=worktree)
+        self.assertTrue(r["ok"], r)
+        init = c.line(k, lambda l: l.get("type") == "system")
+        self.assertEqual(init["session_id"], self.SID)
+        c.line(k, is_result)
+        self.assertTrue(c.request("stop", key=k)["ok"])
+        c.exit(k)
+        c.events.clear()
+
+    def test_a_new_session_runs_with_the_id_slk_made(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.ran_and_stopped(c, k)
+        self.assertEqual(self.argv_run()["argv"], FIXED + ["--no-chrome", "--session-id", self.SID])
+
+    def test_continue_resumes_the_session_with_every_option_again_and_no_prompt(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.ran_and_stopped(c, k, options={"model": "opus", "effort": "high", "mode": "plan"})
+        os.unlink(self.record)
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID,
+                      options={"model": "opus", "effort": "high", "mode": "plan"})
+        self.assertTrue(r["ok"], r)
+        since = c.until(lambda e: e.get("key") == k and "started" in e)["seq"]
+        for _ in range(100):
+            if os.path.exists(self.record):
+                break
+            time.sleep(0.05)
+        plan = [("plan" if a == "auto" else a) for a in FIXED]
+        self.assertEqual(self.argv_run()["argv"], plan + ["--model", "opus", "--effort", "high", "--no-chrome", "--resume", self.SID])
+        # No prompt went in: it says nothing until the reader writes.
+        time.sleep(0.5)
+        self.assertFalse([e for e in c.events if e.get("key") == k and e["seq"] > since and "line" in e and e["line"].get("type") != "control_response"])
+        self.assertTrue(c.request("send", key=k, text="go on")["ok"])
+        init = c.line(k, lambda l: l.get("type") == "system")
+        self.assertEqual(init["session_id"], self.SID)
+        c.line(k, is_result)
+        self.assertIn("Resumed. The last prompt I kept: hello there", texts(c, k))
+
+    def test_continue_with_a_message_sends_it(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.ran_and_stopped(c, k)
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID, first_message="Continue.")
+        self.assertTrue(r["ok"], r)
+        c.line(k, is_result)
+        self.assertIn("Done. You asked: Continue.", texts(c, k))
+
+    def test_continue_in_a_worktree_runs_in_it_with_no_worktree_flag(self):
+        self.git_folder()
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        name = "slack-c1-1700000000000100"
+        tree = os.path.join(self.folder, ".claude", "worktrees", name)
+        os.makedirs(tree)
+        self.ran_and_stopped(c, k, options={"where": "worktree"}, worktree=name)
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID, first_message="x",
+                                  options={"where": "worktree"}, worktree=name)["ok"])
+        c.line(k, is_result)
+        rec = self.argv_run()
+        self.assertEqual(rec["argv"], FIXED + ["--no-chrome", "--resume", self.SID])
+        self.assertEqual(os.path.realpath(rec["cwd"]), os.path.realpath(tree))
+
+    def test_continue_refusals(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        # No file of the session: Claude Code no longer has it.
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID)
+        self.assertFalse(r["ok"])
+        self.assertIn("no longer has this session", r["error"])
+        self.assertFalse(os.path.exists(self.record), "a refused resume ran something")
+        # Running in another Claude Code process: two writers lose messages.
+        other = "T1/C1/1700000000.000200"
+        self.assertTrue(c.request("start", key=other, argv=["claude"], folder=self.folder, first_message="hi", session_id=self.SID)["ok"])
+        c.line(other, is_result)
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID)
+        self.assertFalse(r["ok"])
+        self.assertIn("runs in another Claude Code process", r["error"])
+        self.assertTrue(c.request("stop", key=other)["ok"])
+        c.exit(other)
+        # A worktree that is gone.
+        self.git_folder()
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID,
+                      options={"where": "worktree"}, worktree="slack-c1-1700000000000100")
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], "The worktree slack-c1-1700000000000100 is gone, so it was not continued")
+        # Now it continues.
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID)["ok"])
+
+    def test_session_ids_other_than_slks_are_refused(self):
+        c = self.conn()
+        for field in ("session_id", "resume"):
+            for bad in ["", "x", self.SID.upper(), "../" + self.SID, self.SID + ".jsonl", "--resume", 5, None if field == "resume" else [],
+                        "0f8fad5b-d9cb-169f-a165-70867728950e", " " + self.SID, self.SID + "\n"]:
+                if bad is None:
+                    continue
+                req = dict(key="T1/C1/2", argv=["claude"], folder=self.folder, first_message="hi")
+                req[field] = bad
+                r = c.request("start", **req)
+                self.assertFalse(r["ok"], (field, bad))
+                self.assertIn("session id slk made", r["error"], (field, bad))
+        r = c.request("start", key="T1/C1/2", argv=["claude"], folder=self.folder, first_message="hi", session_id=self.SID, resume=self.SID)
+        self.assertFalse(r["ok"])
+        self.assertFalse(os.path.exists(self.record), "a refused start ran something")
 
     # ---------- The session's options: model, effort, permission mode ----------
 
@@ -651,27 +783,21 @@ class HostTest(unittest.TestCase):
         self.assertLess(took, 12)
         self.assertFalse(alive(pid))
 
-    def test_slks_last_connection_closing_ends_every_session(self):
+    def test_a_client_leaving_stops_nothing(self):
         c = self.conn()
         k = "T1/C1/1700000000.000100"
         self.start(c)
         c.line(k, is_result)
         with open(self.record) as f:
             pid = json.load(f)["pid"]
-        watcher = self.conn()
-        # A reply says the host has taken the watcher's token.
-        watcher.request("interrupt", key="T9/C9/1700000000.000900")
         c.close()
         self.conns.remove(c)
         time.sleep(1)
-        self.assertTrue(alive(pid), "a session ended while slk was still connected")
-        watcher.close()
-        self.conns.remove(watcher)
-        for _ in range(40):
-            if not alive(pid):
-                break
-            time.sleep(0.1)
-        self.assertFalse(alive(pid))
+        self.assertTrue(alive(pid), "a session ended when slk's connection closed")
+        # The next connection finds it and works with it.
+        c = self.conn()
+        self.assertTrue(c.request("send", key=k, text="still there?")["ok"])
+        self.assertEqual(c.line(k, is_result)["subtype"], "success")
 
     def test_the_hosts_end_ends_every_session(self):
         c = self.conn()
@@ -685,21 +811,522 @@ class HostTest(unittest.TestCase):
         self.assertFalse(alive(pid))
         self.assertFalse(os.path.exists(self.sock))
 
-    def test_a_host_whose_parent_died_stops(self):
+    def test_it_exits_once_idle_and_never_while_a_session_runs_or_a_client_is_attached(self):
         self.host.send_signal(signal.SIGTERM)
         self.host.wait(15)
-        env = dict(os.environ, SLK_CLAUDE_HOST_TOKEN=self.token)
-        # A parent that starts the host and exits at once, as a bridge killed
-        # without its cleanup would.
-        subprocess.run([sys.executable, "-I", "-c",
-                        "import subprocess,sys,time; subprocess.Popen(sys.argv[1:]); time.sleep(1)",
-                        sys.executable, "-I", HOST, "--socket", self.sock, "--claude", FAKE], env=env, check=True)
-        self.assertTrue(os.path.exists(self.sock))
-        for _ in range(60):
-            if not os.path.exists(self.sock):
+        self.host = self.start_host(FAKE, idle_exit=1)
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        c.line(k, is_result)
+        c.close()
+        self.conns.remove(c)
+        # A session runs: no client, and the host stays.
+        time.sleep(2.5)
+        self.assertIsNone(self.host.poll())
+        c = self.conn()
+        c.request("stop", key=k)
+        c.exit(k)
+        # A client attached, no session: it stays.
+        time.sleep(2.5)
+        self.assertIsNone(self.host.poll())
+        c.close()
+        self.conns.remove(c)
+        # Neither: it goes within its idle time, and its socket with it.
+        self.host.wait(5)
+        self.assertFalse(os.path.exists(self.sock))
+
+    def test_a_second_host_for_the_folder_leaves_the_first(self):
+        p = subprocess.run([sys.executable, "-I", HOST, "--dir", self.hostdir, "--claude", FAKE], timeout=10,
+                           capture_output=True)
+        self.assertEqual(p.returncode, 0)
+        self.assertIsNone(self.host.poll())
+        self.assertEqual(claude_host.ask(self.hostdir, "status")["pid"], self.host.pid)
+
+    def test_its_folder_and_files_are_the_users_alone(self):
+        self.assertEqual(os.stat(self.hostdir).st_mode & 0o777, 0o700)
+        for name in ("secret", "host.sock"):
+            self.assertEqual(os.stat(os.path.join(self.hostdir, name)).st_mode & 0o777, 0o600, name)
+        self.assertRegex(self.secret, r"^[0-9a-f]{64}$")
+        cmd = subprocess.run(["ps", "-o", "command=", "-p", str(self.host.pid)], capture_output=True, text=True).stdout
+        self.assertNotIn(self.secret, cmd)
+
+    def test_another_users_connection_is_refused(self):
+        a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.assertEqual(claude_host.peer_uid(a), os.getuid())
+        h = claude_host.Host(FAKE, "s" * 64, self.dir)
+        own = claude_host.peer_uid
+        claude_host.peer_uid = lambda conn: os.getuid() + 1
+        try:
+            b.sendall(b'{"secret":"' + b"s" * 64 + b'"}\n')
+            h.serve(a)
+        finally:
+            claude_host.peer_uid = own
+        b.settimeout(3)
+        self.assertEqual(b.recv(100), b"")
+        self.assertEqual(h.clients, [])
+        b.close()
+
+    def test_status_says_what_runs_and_no_text(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        sid = "0f8fad5b-d9cb-469f-a165-70867728950e"
+        c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="a secret plan", session_id=sid)
+        c.line(k, is_result)
+        st = c.request("status")
+        self.assertEqual((st["protocol"], st["pid"], st["claude"]), (2, self.host.pid, FAKE))
+        self.assertEqual(len(st["sessions"]), 1)
+        x = st["sessions"][0]
+        self.assertEqual((x["key"], x["session_id"], x["state"]), (k, sid, "following"))
+        self.assertNotIn("secret plan", json.dumps(st))
+        out = subprocess.run([sys.executable, "-I", HOST, "status", "--dir", self.hostdir], capture_output=True,
+                             text=True, timeout=10).stdout
+        self.assertIn("runs: pid %d, 1 session." % self.host.pid, out)
+        self.assertIn(k + "  following", out)
+        self.assertIn(sid, out)
+
+    def test_stop_stops_every_session_and_the_host(self):
+        c = self.conn()
+        keys = ["T1/C1/1700000000.000100", "T1/C1/1700000000.000200"]
+        for k in keys:
+            self.start(c, key=k)
+            c.line(k, is_result)
+        pids = [s["pid"] for s in c.request("status")["sessions"]]
+        out = subprocess.run([sys.executable, "-I", HOST, "stop", "--dir", self.hostdir], capture_output=True,
+                             text=True, timeout=30).stdout
+        self.assertIn("Stopped the claude host for %s and its 2 sessions (Continue brings each back)." % self.hostdir, out)
+        self.host.wait(5)
+        self.assertFalse(any(alive(p) for p in pids))
+        self.assertFalse(os.path.exists(self.sock))
+        out = subprocess.run([sys.executable, "-I", HOST, "status", "--dir", self.hostdir], capture_output=True,
+                             text=True, timeout=10).stdout
+        self.assertEqual(out.strip(), "No claude host runs for %s." % self.hostdir)
+
+    def test_at_most_8_sessions_run(self):
+        c = self.conn()
+        for n in range(8):
+            self.assertTrue(self.start(c, key="T1/C1/1700000000.%06d" % n)["ok"])
+        r = self.start(c, key="T1/C1/1700000000.000999")
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], "8 sessions run already; stop one first.")
+
+    def test_a_host_after_a_crash_ends_the_claude_it_left_and_nothing_else(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c, first="ignore stop")
+        c.line(k, is_result)
+        with open(self.record) as f:
+            pid = json.load(f)["pid"]
+        # A process the host never ran, listed with another start time: a
+        # reused pid. It is left alone.
+        other = subprocess.Popen(["/bin/sleep", "60"], start_new_session=True)
+        with open(os.path.join(self.hostdir, "children.json")) as f:
+            rows = json.load(f)
+        self.assertEqual([(r["pid"], r["key"]) for r in rows], [(pid, k)])
+        self.host.send_signal(signal.SIGKILL)
+        self.host.wait(5)
+        with open(os.path.join(self.hostdir, "children.json"), "w") as f:
+            json.dump(rows + [{"pid": other.pid, "started": "Mon Jan  1 00:00:00 2001", "key": "x", "session_id": None}], f)
+        self.assertTrue(alive(pid))
+        self.host = self.start_host(FAKE)
+        # It ends them as it starts: TERM, then KILL 5 s on.
+        for _ in range(120):
+            if not alive(pid):
                 break
             time.sleep(0.1)
-        self.assertFalse(os.path.exists(self.sock))
+        self.assertFalse(alive(pid))
+        time.sleep(0.5)
+        self.assertIsNone(other.poll())
+        other.kill()
+        other.wait()
+        with open(os.path.join(self.hostdir, "children.json")) as f:
+            self.assertEqual(json.load(f), [])
+
+    def hello(self, since=None):
+        """A new connection that says hello: its welcome, the replay after it
+        in c.events as it comes."""
+        c = self.conn()
+        return c, c.request("hello", since=since or {})
+
+    def test_hello_comes_back_with_what_it_missed_and_nothing_twice(self):
+        k = "T1/C1/1700000000.000100"
+        c, w = self.hello()
+        self.assertEqual((w["protocol"], w["sessions"]), (2, []))
+        self.start(c)
+        n = c.until(lambda e: e.get("key") == k and is_result(e.get("line", {})))["n"]
+        run = next(e["started"]["run"] for e in c.events if e.get("key") == k and "started" in e)
+        c.close()
+        self.conns.remove(c)
+        # A prompt sent by a client that leaves at once: its turn runs
+        # with no client attached.
+        d = self.conn()
+        d.request("send", key=k, text="what now?")
+        d.close()
+        self.conns.remove(d)
+        time.sleep(1.5)
+        c, w = self.hello({k: {"run": run, "n": n}})
+        x = w["sessions"][0]
+        self.assertEqual((x["key"], x["run"], x["folder"], x["in_turn"], x["asks"]), (k, run, self.folder, False, []))
+        self.assertNotIn("lost", x)
+        c.line(k, is_result)
+        got = [e["n"] for e in c.events if e.get("key") == k]
+        self.assertEqual(got[0], n + 1, "the replay starts right after what the client had")
+        self.assertEqual(got, list(range(n + 1, n + 1 + len(got))), "in order, each once")
+        self.assertIn("Done. You asked: what now?", texts(c, k))
+        # Live events go on after the replay.
+        c.request("send", key=k, text="and then?")
+        c.line(k, is_result)
+        self.assertIn("Done. You asked: and then?", texts(c, k))
+
+    def test_hello_for_another_run_or_with_nothing_gets_every_event_kept(self):
+        k = "T1/C1/1700000000.000100"
+        c, w = self.hello()
+        self.start(c)
+        c.line(k, is_result)
+        last = max(e["n"] for e in c.events if e.get("key") == k)
+        for since in ({}, {k: {"run": "other", "n": last}}):
+            d, w = self.hello(since)
+            d.line(k, is_result)
+            self.assertEqual([e["n"] for e in d.events if e.get("key") == k][0], 1)
+
+    def test_a_buffer_keeps_the_last_events_and_counts_what_fell_out(self):
+        b = claude_host.Buffer({})
+        for n in range(1, claude_host.BUFFER_EVENTS + 11):
+            b.add(n, b"x\n")
+        events, lost = b.after(3)
+        self.assertEqual((len(events), lost), (claude_host.BUFFER_EVENTS, 7))
+        self.assertEqual(b.after(b.n), ([], 0))
+        big = claude_host.Buffer({})
+        for n in range(1, 4):
+            big.add(n, b"y" * (claude_host.BUFFER_BYTES // 2))
+        self.assertEqual(big.after(0)[1], 1)
+
+    def test_welcome_names_an_open_ask_and_an_ended_session_with_its_exit(self):
+        asked, ended = "T1/C1/1700000000.000100", "T1/C1/1700000000.000200"
+        c, w = self.hello()
+        self.start(c, key=asked, first="please ask")
+        ask = c.line(asked, can_use_tool)
+        self.start(c, key=ended)
+        c.line(ended, is_result)
+        c.request("stop", key=ended)
+        c.exit(ended)
+        _, w = self.hello()
+        by = {x["key"]: x for x in w["sessions"]}
+        self.assertEqual(by[asked]["asks"], [ask])
+        self.assertTrue(by[asked]["in_turn"])
+        self.assertTrue(by[ended]["exit"]["by_stop"])
+        self.assertNotIn("in_turn", by[ended])
+
+    def test_an_ask_nobody_answers_while_no_client_is_attached_is_interrupted(self):
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(15)
+        self.host = self.start_host(FAKE)
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(15)
+        p = subprocess.Popen([sys.executable, "-I", HOST, "--dir", self.hostdir, "--claude", FAKE, "--chrome-manifest",
+                              self.manifest, "--ask-wait", "2"], env=dict(os.environ, FAKE_CLAUDE_RECORD=self.record,
+                              CLAUDE_CONFIG_DIR=self.config), stderr=subprocess.DEVNULL)
+        self.until_up(p)
+        self.host = p
+        k = "T1/C1/1700000000.000100"
+        c, w = self.hello()
+        self.start(c, first="please ask")
+        c.line(k, can_use_tool)
+        # A client attached: the ask waits.
+        time.sleep(3.5)
+        self.assertEqual(c.request("status")["sessions"][0]["state"], "asks")
+        c.close()
+        self.conns.remove(c)
+        time.sleep(4)
+        c, w = self.hello({k: {"run": w["sessions"][0]["run"] if w["sessions"] else "", "n": 0}})
+        notes = [e["note"] for e in c.events if e.get("key") == k and "note" in e]
+        if not notes:
+            notes = [c.until(lambda e: e.get("key") == k and "note" in e)["note"]]
+        self.assertEqual(notes, ["Interrupted: nobody answered for 0 min while slk was away."])
+        self.assertEqual(w["sessions"][0]["asks"], [])
+        r = c.line(k, is_result)
+        self.assertEqual(r["subtype"], "error_during_execution")
+        self.assertEqual(c.request("status")["sessions"][0]["state"], "following")
+
+    def restart_host(self, **kw):
+        """Stops the test's host and starts one with kw (start_host's)."""
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(15)
+        self.host = self.start_host(FAKE, **kw)
+
+    def test_a_session_gets_none_of_slks_variables(self):
+        # The host's environment is the launch's that started it: slk's
+        # role, its config's values, never a session's.
+        self.restart_host(env={"SLK_ROLE": "user", "SLK_HOST_CONFIG_anthropic_api_key": "sk-test", "SLK_CLAUDE_HOST_TOKEN": "t"})
+        c = self.conn()
+        self.start(c)
+        c.line("T1/C1/1700000000.000100", is_result)
+        with open(self.record) as f:
+            rec = json.load(f)
+        self.assertEqual(rec["slk_env"], [])
+        self.assertFalse(rec["claudecode"])
+
+    def test_an_answer_and_a_prompt_reach_every_client(self):
+        # The app and a pane on one host: what one does, the other shows.
+        k = "T1/C1/1700000000.000100"
+        a, _ = self.hello()
+        b, _ = self.hello()
+        self.start(a, first="please ask")
+        rid = a.line(k, can_use_tool)["request_id"]
+        b.line(k, can_use_tool)
+        self.assertTrue(a.request("answer", key=k, request_id=rid, allow=False, text="not that")["ok"])
+        got = b.until(lambda e: e.get("key") == k and "answered" in e)["answered"]
+        self.assertEqual(got, {"request_id": rid, "allow": False, "text": "not that"})
+        # The other's stale card: its answer is refused by the ask's id.
+        r = b.request("answer", key=k, request_id=rid, allow=True)
+        self.assertFalse(r["ok"])
+        self.assertIn("no open permission ask", r["error"])
+        b.line(k, is_result)
+        self.assertTrue(b.request("send", key=k, text="try the tests")["ok"])
+        self.assertEqual(a.until(lambda e: e.get("key") == k and "prompt" in e and e["prompt"]["text"] == "try the tests")["prompt"],
+                         {"text": "try the tests"})
+        # The start's first message too, and a returning client's replay
+        # closes the ask it holds.
+        firsts = [e["prompt"]["text"] for e in b.events if e.get("key") == k and "prompt" in e]
+        self.assertEqual(firsts, ["please ask", "try the tests"])
+        c, w = self.hello()
+        c.line(k, is_result)
+        kinds = [next(x for x in ("prompt", "answered", "line") if x in e) for e in c.events if e.get("key") == k and ("prompt" in e or "answered" in e or ("line" in e and can_use_tool(e["line"])))]
+        self.assertEqual(kinds[:3], ["prompt", "line", "answered"])
+
+    def test_a_welcome_names_the_options_a_set_changed(self):
+        k = "T1/C1/1700000000.000100"
+        c, _ = self.hello()
+        self.start(c)
+        c.line(k, is_result)
+        self.assertTrue(c.request("set", key=k, option="mode", value="plan")["ok"])
+        # claude names the model in its own words; the event names it as
+        # the host's table does too, and so does a later welcome.
+        self.assertTrue(c.request("set", key=k, option="model", value="sonnet")["ok"])
+        took = c.until(lambda e: e.get("key") == k and "model" in e.get("options", {}))
+        self.assertEqual((took["options"], took["names"]), ({"model": "fake-sonnet"}, {"model": "sonnet"}))
+        _, w = self.hello()
+        self.assertEqual((w["sessions"][0]["options"]["mode"], w["sessions"][0]["options"]["model"]), ("plan", "sonnet"))
+
+    def test_a_client_that_reads_nothing_is_dropped_and_holds_up_nothing(self):
+        # One slk hangs without closing (a frozen pane): its socket fills.
+        self.restart_host(extra=["--send-wait", "1"])
+        k = "T1/C1/1700000000.000100"
+        stuck = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        stuck.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
+        stuck.connect(self.sock)
+        stuck.sendall((json.dumps({"secret": self.secret}) + "\n" + json.dumps({"op": "hello", "id": 1, "since": {}}) + "\n").encode())
+        b, _ = self.hello()
+        self.start(b, first="write markdown")
+        for _ in range(6):
+            b.line(k, is_result, timeout=5)
+            b.request("send", key=k, text="write markdown")
+        # A new slk is welcomed at once, and a stop reports its exit.
+        t = time.time()
+        self.hello()
+        self.assertLess(time.time() - t, 3)
+        b.request("stop", key=k)
+        b.exit(k, timeout=5)
+        # The stuck one was dropped: what it reads ends.
+        stuck.settimeout(5)
+        while stuck.recv(65536):
+            pass
+        stuck.close()
+
+    def test_a_probe_does_not_hold_off_the_ask_timer(self):
+        # tools/claude-host.sh status, or a bridge's, is no slk attached.
+        self.restart_host(extra=["--ask-wait", "2"])
+        k = "T1/C1/1700000000.000100"
+        c, w = self.hello()
+        self.start(c, first="please ask")
+        c.line(k, can_use_tool)
+        c.close()
+        self.conns.remove(c)
+        end = time.time() + 4
+        while time.time() < end:
+            claude_host.ask(self.hostdir, "status")
+            time.sleep(0.2)
+        self.assertEqual(claude_host.ask(self.hostdir, "status")["sessions"][0]["state"], "following")
+
+    def test_the_ask_timer_counts_from_the_oldest_open_ask(self):
+        s = claude_host.Session(None, "T1/C1/1700000000.000100", {}, None)
+        ask = lambda rid: {"type": "control_request", "request_id": rid, "request": {"subtype": "can_use_tool", "input": {}}}
+        s.watch(ask("a"))
+        first = s.asked_at
+        time.sleep(0.05)
+        s.watch(ask("b"))
+        self.assertEqual(s.asked_at, first)
+        s.watch({"type": "control_cancel_request", "request_id": "a"})
+        self.assertEqual(s.asked_at, s.ask_times["b"])
+        self.assertGreater(s.asked_at, first)
+        s.watch({"type": "control_cancel_request", "request_id": "b"})
+        self.assertIsNone(s.asked_at)
+
+    def test_a_start_that_waits_on_the_lock_as_the_host_decides_to_exit_is_refused(self):
+        # The stale exit's decision takes the host's lock and sets shutting
+        # in it; a start that was already on its way waits for the lock,
+        # then sees shutting, and starts nothing.
+        h = claude_host.Host(FAKE, "s" * 64, self.dir)
+        got = []
+        h.lock.acquire()
+        t = threading.Thread(target=lambda: got.append(h.start("T1/C1/1700000000.000100",
+                             {"argv": ["claude"], "folder": self.folder, "first_message": "hi"})))
+        t.start()
+        time.sleep(0.2)  # the start is past its checks, waiting for the lock
+        h.shutting.set()
+        h.lock.release()
+        t.join(10)
+        try:
+            self.assertEqual(got, ["the host is stopping"])
+        finally:
+            h.shutdown()
+
+    def test_the_host_starts_nothing_at_its_own_start(self):
+        self.assertEqual(claude_host.ask(self.hostdir, "status")["sessions"], [])
+        self.assertFalse(os.path.exists(self.record), "a claude ran")
+
+    def test_its_log_holds_no_session_text(self):
+        log = os.path.join(self.dir, "host.log")
+        with open(log, "ab") as f:
+            self.restart_host(stderr=f)
+        k = "T1/C1/1700000000.000100"
+        c, _ = self.hello()
+        self.start(c, first="please ask about zebra-words")
+        rid = c.line(k, can_use_tool)["request_id"]
+        c.request("answer", key=k, request_id=rid, allow=False, text="no zebra-answer")
+        c.line(k, is_result)
+        c.request("send", key=k, text="crash now zebra-prompt")
+        c.exit(k)
+        with open(log) as f:
+            text = f.read()
+        self.assertIn("start " + k, text)
+        self.assertNotIn("zebra", text)
+        self.assertNotIn("fake:", text)  # claude's stderr
+
+    def test_a_key_with_a_newline_is_refused(self):
+        c = self.conn()
+        r = self.start(c, key="T1/C1/1700000000.000100\n")
+        self.assertEqual((r["ok"], r["error"]), (False, "bad key"))
+
+    def test_hello_again_on_a_live_connection_replays_and_sends_each_event_once(self):
+        k = "T1/C1/1700000000.000100"
+        c, _ = self.hello()
+        self.start(c)
+        c.line(k, is_result)
+        c.events.clear()
+        w = c.request("hello", since={})
+        self.assertEqual(w["sessions"][0]["key"], k)
+        c.line(k, is_result)  # the replay
+        c.events.clear()
+        c.request("send", key=k, text="once")
+        c.line(k, is_result)
+        ns = [e["n"] for e in c.events if e.get("key") == k]
+        self.assertEqual(len(ns), len(set(ns)), "an event came twice")
+
+    def test_a_host_whose_file_changed_exits_once_no_session_runs(self):
+        copy = os.path.join(self.dir, "host-copy.py")
+        with open(HOST) as f:
+            code = f.read()
+        with open(copy, "w") as f:
+            f.write(code)
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(15)
+        self.host = self.start_host(FAKE, host=copy)
+        k = "T1/C1/1700000000.000100"
+        c, w = self.hello()
+        self.assertFalse(w["stale"])
+        self.start(c)
+        c.line(k, is_result)
+        with open(copy, "a") as f:
+            f.write("# changed\n")
+        _, w = self.hello()
+        self.assertTrue(w["stale"])
+        time.sleep(2)
+        self.assertIsNone(self.host.poll(), "it left a running session")
+        c.request("stop", key=k)
+        c.exit(k)
+        self.host.wait(5)
+
+    def test_a_nested_line_is_ignored_and_the_connection_goes_on(self):
+        c = self.conn()
+        c.s.sendall(b"[" * 5000 + b"\n")
+        self.assertIn("pid", c.request("status"))
+        d = Conn.__new__(Conn)
+        d.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        d.s.connect(self.sock)
+        d.s.sendall(b"[" * 4000 + b"\n")
+        d.s.settimeout(3)
+        self.assertEqual(d.s.recv(10), b"")
+        d.s.close()
+
+    def test_load_keeps_every_connection_in_order_and_nothing_stalls(self):
+        # The review's stress run, short: sessions taking turns, a mode
+        # changing over and over, clients saying hello and leaving.
+        import random
+        import threading
+        keys = ["T1/C1/1700000000.00010%d" % i for i in range(3)]
+        stop, problems, counts = threading.Event(), [], {"turns": 0, "hellos": 0}
+
+        def driver(key):
+            c = self.conn()
+            c.request("hello", since={})
+            self.start(c, key=key)
+            while not stop.is_set():
+                c.line(key, is_result, timeout=10)
+                c.events.clear()
+                counts["turns"] += 1
+                c.s.sendall((json.dumps({"op": "send", "id": 0, "key": key, "text": "say options"}) + "\n").encode())
+
+        def setter():
+            c = self.conn()
+            c.request("hello", since={})
+            while not stop.is_set():
+                c.request("set", key=random.choice(keys), option="mode", value=random.choice(["default", "plan", "auto"]))
+                c.events.clear()
+
+        def helloer():
+            while not stop.is_set():
+                c = Conn(self.sock, self.secret)
+                c.request("hello", since={})
+                counts["hellos"] += 1
+                want = {}
+                end = time.time() + random.uniform(0.05, 0.3)
+                c.s.settimeout(0.3)
+                while time.time() < end:
+                    try:
+                        raw = c.f.readline()
+                    except OSError:
+                        break
+                    if not raw:
+                        break
+                    e = json.loads(raw)
+                    k = e.get("key")
+                    if k is None or "n" not in e:
+                        continue
+                    if k in want and e["n"] != want[k] + 1:
+                        problems.append("%s: n=%d after n=%d" % (k, e["n"], want[k]))
+                    want[k] = e["n"]
+                c.close()
+
+        def run(f):
+            try:
+                f()
+            except Exception as e:  # noqa: BLE001 - a stall is a problem to report
+                if not stop.is_set():
+                    problems.append("%s: %r" % (f.__name__, e))
+
+        threads = [threading.Thread(target=run, args=(lambda k=k: driver(k),), daemon=True) for k in keys]
+        threads += [threading.Thread(target=run, args=(setter,), daemon=True)]
+        threads += [threading.Thread(target=run, args=(helloer,), daemon=True) for _ in range(3)]
+        for t in threads:
+            t.start()
+        time.sleep(4)
+        stop.set()
+        for t in threads:
+            t.join(12)
+        self.assertEqual(problems, [])
+        self.assertGreater(counts["turns"], 10)
+        self.assertGreater(counts["hellos"], 5)
 
     def test_a_claude_that_cannot_start_says_so(self):
         self.host.send_signal(signal.SIGTERM)
@@ -716,18 +1343,11 @@ class HostTest(unittest.TestCase):
         self.assertIn("could not start", r["error"])
         self.assertIn("could not start", c.exit(k)["reason"])
 
-    def test_the_host_needs_a_token_and_an_executable(self):
-        env = {k: v for k, v in os.environ.items() if k != "SLK_CLAUDE_HOST_TOKEN"}
-        p = subprocess.run([sys.executable, "-I", HOST, "--socket", self.sock + "2", "--claude", FAKE], env=env,
-                           capture_output=True, text=True)
-        self.assertNotEqual(p.returncode, 0)
-        self.assertIn("SLK_CLAUDE_HOST_TOKEN", p.stderr)
-        env["SLK_CLAUDE_HOST_TOKEN"] = self.token
-        p = subprocess.run([sys.executable, "-I", HOST, "--socket", self.sock + "2", "--claude", "claude"], env=env,
+    def test_the_host_needs_an_executable(self):
+        p = subprocess.run([sys.executable, "-I", HOST, "--dir", self.hostdir + "2", "--claude", "claude"],
                            capture_output=True, text=True)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("not an executable", p.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

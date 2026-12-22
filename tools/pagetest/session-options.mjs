@@ -105,13 +105,13 @@ await show('options');
 await intoPanel();
 let r = await row();
 check('a running session: the row shows what it runs with, from the host and Claude Code (fake-sonnet, Low, Accept edits), each with its noun and key',
-  JSON.stringify(r) === JSON.stringify(['Model fake-sonnet m', 'Effort Low e', 'Mode Accept edits p', 'Where In the folder set at start w', 'Chrome Off set at start c']), r);
+  JSON.stringify(r) === JSON.stringify(['Model fake-sonnet m', 'Effort Low e', 'Mode Accept edits p', 'Where In the folder set at start w', 'Chrome Off set at start b']), r);
 await page.shot('session-options-running.png');
 
 await show('stopped');
 r = await row();
 check('a stopped session: the row says Next session and shows the thread\'s choice (Opus, High, Auto)',
-  JSON.stringify(r) === JSON.stringify(['Next session', 'Model Opus m', 'Effort High e', 'Mode Auto p', 'Where In the folder w', 'Chrome On c']), r);
+  JSON.stringify(r) === JSON.stringify(['Next session', 'Model Opus m', 'Effort High e', 'Mode Auto p', 'Where In the folder w', 'Chrome On b']), r);
 await page.shot('session-options-stopped.png');
 // Where, once it stopped: w opens its menu; a new worktree is chosen.
 await intoPanel();
@@ -145,7 +145,7 @@ await page.shot('session-options-worktree.png');
 await show('following');
 await intoPanel();
 r = await row();
-check('the row at rest: Model fake-model, Effort Default, Mode Auto, Where In the folder (set at start)', JSON.stringify(r) === JSON.stringify(['Model fake-model m', 'Effort Default e', 'Mode Auto p', 'Where In the folder set at start w', 'Chrome Off set at start c']), r);
+check('the row at rest: Model fake-model, Effort Default, Mode Auto, Where In the folder (set at start)', JSON.stringify(r) === JSON.stringify(['Model fake-model m', 'Effort Default e', 'Mode Auto p', 'Where In the folder set at start w', 'Chrome Off set at start b']), r);
 await page.shot('session-options-rest.png');
 
 // ---------- m opens the model menu; Enter as it opens chooses nothing ----------
@@ -304,7 +304,7 @@ r = await row();
 sent = posts(from);
 check('s on it shows the panel with the keys in it: "No session yet", nothing runs, the row of the thread\'s options and Start; it asks slk for the options (the Target only) and starts nothing',
   pre.head.includes('No session yet') && pre.talk.startsWith('Nothing runs for this thread yet') && pre.card.startsWith('No session yet. It starts with the options below.') && pre.keys && pre.box
-  && JSON.stringify(r) === JSON.stringify(['Next session', 'Model Opus m', 'Effort High e', 'Mode Auto p', 'Where In the folder w', 'Chrome On c'])
+  && JSON.stringify(r) === JSON.stringify(['Next session', 'Model Opus m', 'Effort High e', 'Mode Auto p', 'Where In the folder w', 'Chrome On b'])
   && sent.length === 1 && sent[0].type === 'read-session-options' && targetAnd(sent[0]), { pre, r, sent });
 await page.shot('session-prestart-1440.png');
 
@@ -400,14 +400,14 @@ for (const st of ['stopped', 'following']) {
 await page.size(1440, 900);
 
 // ---------- Chrome ----------
-// On a Mac with Claude in Chrome, c on a stopped session opens On or Off;
-// on one without, the row says it is not available and c opens nothing;
+// On a Mac with Claude in Chrome, b on a stopped session opens On or Off;
+// on one without, the row says it is not available and b opens nothing;
 // while a session runs it is set at start.
 await show('stopped');
 await intoPanel();
-await page.key('c');
+await page.key('b');
 m = await menu();
-check('c on a stopped session opens Chrome: On (chosen) or Off', m.open && m.label === 'Chrome' && JSON.stringify(m.items) === JSON.stringify(['on*<', 'off']), m);
+check('b on a stopped session opens Chrome: On (chosen) or Off', m.open && m.label === 'Chrome' && JSON.stringify(m.items) === JSON.stringify(['on*<', 'off']), m);
 await page.shot('session-options-chrome-menu.png');
 await page.key('Escape');
 await afterMenu();
@@ -421,17 +421,17 @@ await page.key('s');
 await until(() => js(`!!${startBtn}`));
 r = await row();
 from = s.posts.length;
-await page.key('c');
+await page.key('b');
 await sleep(150);
-check('on a Mac without Claude in Chrome the row says "Chrome not available on this machine", and c opens nothing and says why',
-  r.includes('Chrome not available on this machine c') && !(await menu()).open && !posts(from).some((p) => p.type === 'set-session-option') && (await toasts()).includes('not set up on this Mac'), { r, toasts: await toasts() });
+check('on a Mac without Claude in Chrome the row says "Chrome not available on this machine", and b opens nothing and says why',
+  r.includes('Chrome not available on this machine b') && !(await menu()).open && !posts(from).some((p) => p.type === 'set-session-option') && (await toasts()).includes('not set up on this Mac'), { r, toasts: await toasts() });
 await page.shot('session-options-chrome-not-available.png');
 await show('following');
 await intoPanel();
 from = s.posts.length;
-await page.key('c');
+await page.key('b');
 await sleep(150);
-check('while a session runs, c opens nothing and says Chrome is set when a session starts', !(await menu()).open && !posts(from).length && (await toasts()).includes('Chrome: set when a session starts'), await toasts());
+check('while a session runs, b opens nothing and says Chrome is set when a session starts', !(await menu()).open && !posts(from).length && (await toasts()).includes('Chrome: set when a session starts'), await toasts());
 await page.shot('session-options-chrome-off.png');
 
 // ---------- A key typed right after a menu's choice acts nowhere ----------

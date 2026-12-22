@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gammons/slk/internal/debuglog"
+	"github.com/gammons/slk/internal/pinned"
 	"github.com/gammons/slk/internal/ui/messages"
 )
 
@@ -42,16 +43,30 @@ func cmdAgent(a *App, _ commandArgs) tea.Cmd {
 	if threadTS == "" {
 		return toastWithClear(a, "Open a thread first", 2*time.Second)
 	}
-	marked, err := a.agentSidebar.marks.AgentThreadMarked(a.activeTeamID, channelID, threadTS)
-	if err != nil {
+	// With pinned threads, the mark is the pin as slk holds it: :agent
+	// pins and unpins as the sidebar does, with its notice and Undo, and
+	// an unpin stops the thread's Claude Code session.
+	k := pinned.Key{Team: a.activeTeamID, Channel: channelID, Thread: threadTS}
+	pins := a.pinnedActive()
+	var marked bool
+	var err error
+	if pins {
+		_, marked = a.pinnedThreads.entries[k]
+	} else if marked, err = a.agentSidebar.marks.AgentThreadMarked(a.activeTeamID, channelID, threadTS); err != nil {
 		return toastWithClear(a, "Reading agent mark failed: "+err.Error(), 2*time.Second)
 	}
 	if marked {
-		if err := a.agentSidebar.marks.UnmarkAgentThread(a.activeTeamID, channelID, threadTS); err != nil {
+		var pinCmd tea.Cmd
+		if pins {
+			pinCmd, err = a.pinMarkMove(pinned.MoveUnpin, k)
+		} else {
+			err = a.agentSidebar.marks.UnmarkAgentThread(a.activeTeamID, channelID, threadTS)
+		}
+		if err != nil {
 			return toastWithClear(a, "Unmarking failed: "+err.Error(), 2*time.Second)
 		}
 		a.agentSidebar.marksGen++
-		return toastWithClear(a, "Unmarked agent thread", 2*time.Second)
+		return tea.Batch(pinCmd, toastWithClear(a, "Unmarked agent thread", 2*time.Second))
 	}
 	parent := a.threadPanel.ParentMsg()
 	replies := a.threadPanel.Replies()
@@ -59,20 +74,43 @@ func cmdAgent(a *App, _ commandArgs) tea.Cmd {
 	if !ok {
 		return toastWithClear(a, "No bot in this thread", 2*time.Second)
 	}
-	if err := a.agentSidebar.marks.MarkAgentThread(a.activeTeamID, channelID, threadTS); err != nil {
+	var pinCmd tea.Cmd
+	if pins {
+		pinCmd, err = a.pinMarkMove(pinned.MovePin, k)
+	} else {
+		err = a.agentSidebar.marks.MarkAgentThread(a.activeTeamID, channelID, threadTS)
+	}
+	if err != nil {
 		return toastWithClear(a, "Marking failed: "+err.Error(), 2*time.Second)
 	}
 	a.agentSidebar.marksGen++
 	// The open path's agent steps, with the bot already found.
 	a.trackAgentThread(parent, channelID, threadTS, botUserID, name)
 	a.snapshotAgentThreadLast(parent, replies, channelID, threadTS)
-	return tea.Batch(a.maybeRequestAgentTabLabel(parent, replies, channelID, threadTS),
+	return tea.Batch(pinCmd, a.maybeRequestAgentTabLabel(parent, replies, channelID, threadTS),
 		toastWithClear(a, "Marked agent thread (@"+name+")", 2*time.Second))
 }
 
+// pinMarkMove makes :agent's pin or unpin of k as the sidebar makes it,
+// and shows its notice.
+func (a *App) pinMarkMove(m pinned.Move, k pinned.Key) (tea.Cmd, error) {
+	n, cmd, err := a.pinnedMove(m, k, "")
+	if err != nil {
+		return nil, err
+	}
+	a.showPinnedNotice(n)
+	return cmd, nil
+}
+
 // agentThreadMarked reports whether the active workspace's thread carries
-// an :agent mark. A failed read counts as unmarked.
+// an :agent mark: a pinned thread's is its pin, as slk holds it (a pin
+// or unpin waiting to be written counts). A failed read counts as
+// unmarked.
 func (a *App) agentThreadMarked(channelID, threadTS string) bool {
+	if a.pinnedActive() {
+		_, ok := a.pinnedThreads.entries[pinned.Key{Team: a.activeTeamID, Channel: channelID, Thread: threadTS}]
+		return ok
+	}
 	if a.agentSidebar.marks == nil {
 		return false
 	}

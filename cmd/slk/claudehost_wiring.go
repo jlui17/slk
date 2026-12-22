@@ -17,21 +17,31 @@ import (
 // launch's bridge.
 const claudeHostDialTimeout = 5 * time.Second
 
-// wireClaudeHost gives app the claude host the launch's bridge started
-// on the Mac (SLK_CLAUDE_HOST_ADDR, SLK_CLAUDE_HOST_TOKEN; none outside
-// tools/run-docker.sh), [claude_code] and store, where each thread's
-// options are kept. slk connects on its first request and sends the
-// host's events to the program; a lost connection is
-// ui.ClaudeHostLostMsg, and the next request connects again. The
-// returned func closes the connection, which stops every session.
-func wireClaudeHost(app *ui.App, cc config.ClaudeCode, store ui.SessionOptionsStore, getenv func(string) string, send func(tea.Msg)) (closeHost func()) {
+// sessionStore is where each pinned thread's session options and latest
+// session are kept: *cache.DB.
+type sessionStore interface {
+	ui.SessionOptionsStore
+	ui.SessionRecordStore
+}
+
+// wireClaudeHost gives app the role's claude host on the Mac, reached
+// through the launch's bridge (SLK_CLAUDE_HOST_ADDR,
+// SLK_CLAUDE_HOST_TOKEN; none outside tools/run-docker.sh), [claude_code]
+// and store, where each thread's options and latest session are kept.
+// slk connects when ui asks (Connect) or on a request, says hello, and
+// sends the host's welcome and then its events to the program; a lost
+// connection is ui.ClaudeHostLostMsg. The returned func closes the
+// connection; the host's sessions run on.
+func wireClaudeHost(app *ui.App, cc config.ClaudeCode, store sessionStore, getenv func(string) string, send func(tea.Msg)) (closeHost func()) {
 	addr, token := getenv("SLK_CLAUDE_HOST_ADDR"), getenv("SLK_CLAUDE_HOST_TOKEN")
 	if addr == "" || token == "" {
 		return func() {}
 	}
 	h := &claudeHost{addr: addr, token: token, send: send}
-	app.SetSessionHost(h, sessionConfig(claudeCodeOrTry(cc, getenv)))
+	cfg := sessionConfig(claudeCodeOrTry(cc, getenv))
+	app.SetSessionHost(h, cfg)
 	app.SetSessionOptionsStore(store)
+	app.SetSessionRecordStore(store)
 	return h.close
 }
 
@@ -42,10 +52,10 @@ func wireClaudeHost(app *ui.App, cc config.ClaudeCode, store ui.SessionOptionsSt
 // scratch folder needs no edit of a config.toml. The page never reaches
 // either.
 func claudeCodeOrTry(cc config.ClaudeCode, getenv func(string) string) config.ClaudeCode {
-	if cc != (config.ClaudeCode{}) {
+	if (cc != config.ClaudeCode{ContinueMessage: cc.ContinueMessage}) {
 		return cc
 	}
-	return config.ClaudeCode{Folder: getenv("SLK_CLAUDE_CODE_FOLDER"), Command: getenv("SLK_CLAUDE_CODE_COMMAND"), FirstMessage: getenv("SLK_CLAUDE_CODE_FIRST_MESSAGE")}
+	return config.ClaudeCode{Folder: getenv("SLK_CLAUDE_CODE_FOLDER"), Command: getenv("SLK_CLAUDE_CODE_COMMAND"), FirstMessage: getenv("SLK_CLAUDE_CODE_FIRST_MESSAGE"), ContinueMessage: cc.ContinueMessage}
 }
 
 // sessionConfig is [claude_code] as the session host takes it: the
@@ -81,7 +91,11 @@ func sessionConfig(cc config.ClaudeCode) ui.SessionConfig {
 	default:
 		d.Chrome = lifted[claudesession.OptionChrome]
 	}
-	return ui.SessionConfig{Argv: argv, Folder: cc.Folder, FirstMessage: cc.FirstMessage, Defaults: d}
+	cont := strings.TrimSpace(cc.ContinueMessage)
+	if cont == "" {
+		cont = "Continue."
+	}
+	return ui.SessionConfig{Argv: argv, Folder: cc.Folder, FirstMessage: cc.FirstMessage, Defaults: d, ContinueMessage: cont}
 }
 
 // liftOptionFlags takes --model and --effort (each as two words or with
@@ -119,9 +133,30 @@ type claudeHost struct {
 	mu          sync.Mutex
 	c           *claudesession.Client
 	closed      bool
+	// since is what slk had of each session at its last Connect: the
+	// hello of a connection a request makes names it too (a transcript
+	// skips an event it has).
+	since map[string]claudesession.Since
 }
 
-// client is the live connection, made if there is none.
+// Connect says hello naming since: on a new connection if slk is not
+// connected, else again on the live one, whose welcome and replay then
+// come among its events.
+func (h *claudeHost) Connect(ctx context.Context, since map[string]claudesession.Since) error {
+	h.mu.Lock()
+	h.since = since
+	c := h.c
+	h.mu.Unlock()
+	if c != nil {
+		_, err := c.Hello(ctx, since)
+		return err
+	}
+	_, err := h.client()
+	return err
+}
+
+// client is the live connection, made if there is none: dialed, and its
+// hello answered before any request goes on it.
 func (h *claudeHost) client() (*claudesession.Client, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -135,14 +170,26 @@ func (h *claudeHost) client() (*claudesession.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), claudeHostDialTimeout)
+	_, err = c.Hello(ctx, h.since)
+	cancel()
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
 	h.c = c
 	go h.pump(c)
 	return c, nil
 }
 
-// pump sends c's events to the program until c ends.
+// pump sends c's welcomes and events to the program, in the order the
+// host sent them, until c ends.
 func (h *claudeHost) pump(c *claudesession.Client) {
 	for e := range c.Events() {
+		if e.Welcome != nil {
+			h.send(ui.ClaudeWelcomeMsg{Welcome: *e.Welcome})
+			continue
+		}
 		h.send(ui.ClaudeEventMsg{Event: e})
 	}
 	h.mu.Lock()
@@ -162,12 +209,20 @@ func (h *claudeHost) close() {
 	}
 }
 
-func (h *claudeHost) Start(ctx context.Context, key string, argv []string, folder, first string, opts claudesession.Options, worktree string) error {
+func (h *claudeHost) Start(ctx context.Context, key string, argv []string, folder, first string, opts claudesession.Options, worktree, sessionID string) error {
 	c, err := h.client()
 	if err != nil {
 		return err
 	}
-	return c.Start(ctx, key, argv, folder, first, opts, worktree)
+	return c.Start(ctx, key, argv, folder, first, opts, worktree, sessionID)
+}
+
+func (h *claudeHost) Resume(ctx context.Context, key string, argv []string, folder, message string, opts claudesession.Options, worktree, sessionID string) error {
+	c, err := h.client()
+	if err != nil {
+		return err
+	}
+	return c.Resume(ctx, key, argv, folder, message, opts, worktree, sessionID)
 }
 
 func (h *claudeHost) About(ctx context.Context) (bool, error) {

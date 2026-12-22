@@ -122,7 +122,7 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 	open.Thread = fixOpenTS
 	// build draws the thread with session tr; a nil tr is the thread before
 	// its first session, with its options read or, with reading, not yet.
-	reading := false
+	reading, cont, hostNote := false, false, ""
 	build := func(tr *claudesession.Transcript) sessionPageFixture {
 		day := fixDay()
 		day[6].Key = open
@@ -154,7 +154,12 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			base.Prestart, base.Folder, base.Placeholder = true, "/work/project", "Start the session to write to it"
 			store.SetSessionPanel(sessionOptionsPanel(base, nil, fixtureChoice, fixtureChrome))
 		default:
-			store.SetSessionPanel(sessionOptionsPanel(sessionPanelOf(base, tr, fixNow), tr, fixtureChoice, fixtureChrome))
+			v := sessionPanelOf(base, tr, fixNow)
+			v.HostNote = hostNote
+			if v.Stopped != nil {
+				v.Stopped.Continue = cont
+			}
+			store.SetSessionPanel(sessionOptionsPanel(v, tr, fixtureChoice, fixtureChrome))
 		}
 		return sessionPageFixture{pinned: part("pinned"), state: part("thread-state"), session: part("session")}
 	}
@@ -184,6 +189,21 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		"worktree":  build(inWorktree(replayed(t, "plain", open, 10), open)),
 		"prestart":  build(nil),
 		"reading":   func() sessionPageFixture { reading = true; defer func() { reading = false }(); return build(nil) }(),
+		// slk quit while the session worked: after the restart it shows
+		// the items slk kept, stopped, with Continue.
+		"quit": func() sessionPageFixture {
+			cont = true
+			defer func() { cont = false }()
+			kept := replayed(t, "plain", open, 6).Items
+			return build(claudesession.Restored(sessionKey(open), claudesession.Record{SessionID: "0f8fad5b-d9cb-469f-a165-70867728950e", Folder: "/work/project",
+				Options: fixtureChoice, StartedAt: fixAgo(10 * time.Minute), State: pinned.StateWorking, StateAt: fixAgo(9 * time.Minute)}, kept, fixNow))
+		}(),
+		// slk lost the claude host and dials it again; the session runs on.
+		"reconnecting": func() sessionPageFixture {
+			hostNote = "Reconnecting to the claude host…"
+			defer func() { hostNote = "" }()
+			return build(replayed(t, "plain", open, 6))
+		}(),
 		"nochrome": func() sessionPageFixture {
 			fixtureChrome = false
 			defer func() { fixtureChrome = true }()
@@ -254,6 +274,8 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		"asks":          {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
 		"replaced":      {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
 		"crashed":       {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;"},
+		"quit":          {`data-state="stopped"`, "<b>Stopped while slk was away. It was working when slk last saw it.</b> <kbd>c</kbd> continues it, <kbd>s</kbd> starts a new session.", `data-action="continue-session" data-key="c"`, "slk last saw it here.", "Reading the thread first."},
+		"reconnecting":  {`data-state="session-working"`, `<span class="sp-host">· Reconnecting to the claude host…</span>`},
 		"stopped":       {`data-state="stopped"`, "<b>Stopped by you.</b> <kbd>s</kbd> starts a new session.", `<span class="sp-next">Next session</span>`, `<span class="sp-on">Effort</span> <b>High</b>`},
 		"steps-running": {`data-state="session-working"`, `<span class="sp-sumw">Read 3 files, searched 1 time</span>`, `class="sp-todos"`, "<b>Bash</b> <code>go test ./internal/cache/</code></p>"},
 		"steps-asks":    {`data-state="session-waits"`, "May it run <b>Bash</b> <code>git push origin fix-cache</code>?"},

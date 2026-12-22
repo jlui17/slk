@@ -31,6 +31,10 @@ type followFakes struct {
 	link   func(channel, ts string) (string, error)
 	fail   map[string]error // the host's answer by op
 	chrome bool             // the host's about: Claude in Chrome on this Mac
+	ids    []string         // each start's session id
+	// connects is each Connect's since, apart from host: a connect asks
+	// the host for nothing to run.
+	connects []map[string]claudesession.Since
 }
 
 func (f *followFakes) calls() string {
@@ -49,7 +53,7 @@ func (f *followFakes) record(op, line string) error {
 // fakeSessionHost is the claude host as followFakes records it.
 type fakeSessionHost struct{ f *followFakes }
 
-func (h fakeSessionHost) Start(_ context.Context, key string, argv []string, folder, first string, opts claudesession.Options, worktree string) error {
+func (h fakeSessionHost) Start(_ context.Context, key string, argv []string, folder, first string, opts claudesession.Options, worktree, sessionID string) error {
 	line := fmt.Sprintf("start %s %q %s %q %s/%s/%s", key, argv, folder, first, opts.Model, opts.Effort, opts.Mode)
 	if opts.Chrome == "on" {
 		line += " chrome"
@@ -57,7 +61,13 @@ func (h fakeSessionHost) Start(_ context.Context, key string, argv []string, fol
 	if opts.Where != "folder" || worktree != "" {
 		line += fmt.Sprintf(" where %s %q", opts.Where, worktree)
 	}
+	h.f.mu.Lock()
+	h.f.ids = append(h.f.ids, sessionID)
+	h.f.mu.Unlock()
 	return h.f.record("start", line)
+}
+func (h fakeSessionHost) Resume(_ context.Context, key string, argv []string, folder, message string, opts claudesession.Options, worktree, sessionID string) error {
+	return h.f.record("resume", fmt.Sprintf("resume %s %s %q %s %q %s/%s/%s/%s %q", key, sessionID, argv, folder, message, opts.Model, opts.Effort, opts.Mode, opts.Chrome, worktree))
 }
 func (h fakeSessionHost) About(context.Context) (bool, error) {
 	h.f.mu.Lock()
@@ -79,6 +89,12 @@ func (h fakeSessionHost) Answer(_ context.Context, key, request string, allow bo
 func (h fakeSessionHost) Stop(_ context.Context, key string) error {
 	return h.f.record("stop", "stop "+key)
 }
+func (h fakeSessionHost) Connect(_ context.Context, since map[string]claudesession.Since) error {
+	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
+	h.f.connects = append(h.f.connects, since)
+	return h.f.fail["connect"]
+}
 
 // followLinkOf is Slack's link to the root of thread k, as
 // chat.getPermalink gives it.
@@ -87,7 +103,7 @@ func followLinkOf(k pinned.Key) string {
 }
 
 // testSessionConfig is the [claude_code] the tests set.
-var testSessionConfig = SessionConfig{Argv: []string{"claude", "--name", "kiosk"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}", Defaults: claudesession.Options{Model: "opus"}}
+var testSessionConfig = SessionConfig{Argv: []string{"claude", "--name", "kiosk"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}", Defaults: claudesession.Options{Model: "opus"}, ContinueMessage: "Continue."}
 
 // followApp is pageApp's App, with the page reading, svc's one pinned
 // thread loaded, Slack's permalink faked and, with hasHost, a fake
@@ -134,14 +150,15 @@ func followAct(t *testing.T, app *App, pageURL, typ, id string, k pinned.Key, ex
 	if len(extra) > 0 {
 		more = "," + extra[0]
 	}
-	// A start the page sends names what its row showed: the thread's
-	// options as slk holds them, read first as its panel reads them.
-	if typ == gui.ActionStartSession && len(extra) == 0 {
+	// A start or continue the page sends names what its row showed: the
+	// thread's options as slk shows them, read first as its panel reads
+	// them.
+	if (typ == gui.ActionStartSession || typ == gui.ActionContinueSession) && len(extra) == 0 {
 		if _, read := app.follows.choice[k]; !read && app.followConfigured() {
 			postAction(t, app, pageURL, fmt.Sprintf(`{"type":%q,"id":%q,"team":%q,"channel":%q,"thread":%q,"message":""}`, gui.ActionReadSessionOptions, "read-"+id, k.Team, k.Channel, k.Thread))
 			pageOutcomeOf(t, pageURL, "read-"+id)
 		}
-		more = fmt.Sprintf(`,"shown":%q`, app.follows.choiceOf(k).String())
+		more = fmt.Sprintf(`,"shown":%q`, app.follows.shownChoice(k).String())
 	}
 	postAction(t, app, pageURL, fmt.Sprintf(`{"type":%q,"id":%q,"team":%q,"channel":%q,"thread":%q,"message":""%s}`, typ, id, k.Team, k.Channel, k.Thread, more))
 	return pageOutcomeOf(t, pageURL, id)
@@ -513,17 +530,6 @@ func TestUnpin_StopsTheThreadsSession(t *testing.T) {
 	commitParts(app)
 	if html, _, _ := app.threadPage.store.Part("pinned"); !strings.Contains(html, "Unpinned. Its Claude Code session stopped.") {
 		t.Errorf("the sidebar's notice does not say the session stopped:\n%s", html)
-	}
-}
-
-// Losing the host stops every running session, which the host stops
-// when slk's connection closes; a stopped one keeps its own exit.
-func TestClaudeHostLost_StopsEveryRunningSession(t *testing.T) {
-	app, _, k, _ := followStarted(t)
-	app.Update(ClaudeHostLostMsg{})
-	tr := app.followTranscript(k)
-	if tr.State != pinned.StateStopped || !strings.HasPrefix(tr.Exit.Reason, "slk lost its connection to the claude host") {
-		t.Errorf("%s %+v", tr.State, tr.Exit)
 	}
 }
 

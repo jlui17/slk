@@ -36,6 +36,10 @@ type ClaudeCode struct {
 	// choice of the reader's; unset, it is on where the claude host finds
 	// the extension on the Mac. false turns it off for every thread.
 	Chrome *bool `toml:"chrome"`
+	// ContinueMessage is the prompt the panel's Continue sends a session
+	// that stopped in the middle of a turn; unset, "Continue.". One that
+	// stopped between turns gets none and waits for the reader's.
+	ContinueMessage string `toml:"continue_message"`
 }
 
 // Configured says every key is set: an absolute folder, a command, and

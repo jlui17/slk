@@ -69,10 +69,10 @@ func TestClient_RequestsCarryTheirFieldsAndTakeTheHostsAnswer(t *testing.T) {
 	c, h := newPair(t)
 	done := make(chan error, 1)
 	go func() {
-		done <- c.Start(ctx(t), "T/C/1.2", []string{"claude", "--name", "x"}, "/work", "first", Options{Model: "opus", Effort: "high", Mode: "plan", Where: "worktree", Chrome: "on"}, "slack-c-12")
+		done <- c.Start(ctx(t), "T/C/1.2", []string{"claude", "--name", "x"}, "/work", "first", Options{Model: "opus", Effort: "high", Mode: "plan", Where: "worktree", Chrome: "on"}, "slack-c-12", "0f8fad5b-d9cb-469f-a165-70867728950e")
 	}()
 	req := h.next(t)
-	if req["op"] != "start" || req["key"] != "T/C/1.2" || req["folder"] != "/work" || req["first_message"] != "first" {
+	if req["op"] != "start" || req["key"] != "T/C/1.2" || req["folder"] != "/work" || req["first_message"] != "first" || req["session_id"] != "0f8fad5b-d9cb-469f-a165-70867728950e" || req["resume"] != nil {
 		t.Errorf("start request %v", req)
 	}
 	if argv, _ := json.Marshal(req["argv"]); string(argv) != `["claude","--name","x"]` {

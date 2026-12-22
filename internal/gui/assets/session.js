@@ -27,17 +27,18 @@
 // Enter) goes to the box, o opens or folds the newest fold of tool calls
 // in view, x interrupts a turn, X stops the session, y
 // and n answer the open ask, s hides the panel or, once the session
-// stopped, starts a new one. y, n, X, s as a start and Enter in the box
-// act only on a control that has been still for the press's still time
-// (slk.keyStill): a key pressed as the card or the panel appears, as one
-// card replaces another, as the session stops (the start button is new)
+// stopped, starts a new one; c continues a stopped session slk can
+// resume (its card has Continue). y, n, X, s as a start, c and Enter in
+// the box act only on a control that has been still for the press's still
+// time (slk.keyStill): a key pressed as the card or the panel appears, as
+// one card replaces another, as the session stops (the start button is new)
 // or as an ask opens or closes (the Send button's word changes) does
 // nothing. An answer names the ask it was drawn for, which slk and the
 // claude host check again. Only his own key or click starts a session.
 //
 // Under the box, the options row (sessionoptions.go) shows the model,
-// the effort, the permission mode and where the session runs (or, with
-// none running, what the next one starts with); m, e, p and w in the
+// the effort, the permission mode, where the session runs and Chrome (or,
+// with none running, what the next one starts with); m, e, p, w and b in the
 // panel, or a click on one, open its menu, a layer: j and k move, Enter
 // or a click chooses, Esc closes. Where is set when a session starts:
 // while one runs its button opens nothing and says so. A choice acts only inside his own act, on
@@ -305,6 +306,7 @@
   const askBtn = (allow) => cardSlot.querySelector(`.sp-ask [data-action="answer-session"][data-allow="${allow}"]`);
   const stopBtn = () => headSlot.querySelector('[data-action="stop-session"]');
   const startBtn = () => cardSlot.querySelector('[data-action="start-session"]');
+  const contBtn = () => cardSlot.querySelector('[data-action="continue-session"]');
   // stillAt is when the key or click being handled came.
   const stillAt = () => window.event?.timeStamp ?? performance.now();
   // again is what a refused press does next: press key k again, or click.
@@ -359,6 +361,24 @@
       return;
     }
     send('start-session', { shown: root.dataset.choice || '' });
+  }
+  // cont continues the stopped session where it stopped, with the options
+  // its row shows: only his own key or click, only on a Continue that has
+  // been still, so a c pressed as the card appears continues nothing. As
+  // with Start, the row must have held still too, and the continue names
+  // what it shows.
+  function cont(t = stillAt()) {
+    const b = contBtn();
+    if (!b || !slk.inAct() || running()) return;
+    if (!slk.keyStill(b, t)) {
+      slk.toast(`The session just stopped. Look, then ${again('c')}.`, 'refused');
+      return;
+    }
+    if ([...optsSlot.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
+      slk.toast(`The options just changed. Look at them, then ${again('c')}.`, 'refused');
+      return;
+    }
+    send('continue-session', { shown: root.dataset.choice || '' });
   }
 
   // submit sends the box's text: a prompt, or with an ask open, its
@@ -486,6 +506,7 @@
     if (a === 'answer-session') answer(el.dataset.allow === 'true', e.timeStamp);
     else if (a === 'stop-session') stop(e.timeStamp);
     else if (a === 'start-session') start(e.timeStamp);
+    else if (a === 'continue-session') cont(e.timeStamp);
     else if (a === 'panel') return toggle(key());
     const opt = e.target.closest('.sp-opt');
     if (opt) {
@@ -547,6 +568,7 @@
     else if (k === 'y') fn = () => answer(true, e.timeStamp);
     else if (k === 'n') fn = () => answer(false, e.timeStamp);
     else if (k === keys.session) fn = () => (running() ? toggle(key()) : start(e.timeStamp));
+    else if (k === 'c') fn = () => cont(e.timeStamp);
     else if (optionKeys[k]) fn = () => openMenu(optionKeys[k]);
     else if (k === 'Escape') fn = back;
     // keys.undo goes on to the notice's Undo (pinned.js), which takes it only while a notice with Undo shows.
@@ -570,7 +592,8 @@
       { keys: ['x'], label: 'Interrupt its turn' },
       { keys: ['X'], label: 'End the session' },
       { keys: [keys.session], label: 'Hide the panel, or start a session' },
-      { keys: ['m', 'e', 'p', 'w', 'c'], label: 'Choose the model, the effort, the permission mode, where it runs, Chrome' },
+      { keys: ['c'], label: 'Continue a session that stopped' },
+      { keys: ['m', 'e', 'p', 'w', 'b'], label: 'Choose the model, the effort, the permission mode, where it runs, Chrome' },
       { keys: ['Esc'], label: 'Back to the thread' },
     ],
     hints: () => {
@@ -583,7 +606,8 @@
       out.push({ keys: ['j', 'k'], label: 'Scroll' });
       if (root?.dataset.state === 'session-working') out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
       if (running()) out.push({ keys: ['X'], label: 'End session', run: () => here() && stop() });
-      out.push({ keys: ['m', 'e', 'p', 'w', 'c'], label: 'Model, effort, mode, where, Chrome' });
+      out.push({ keys: ['m', 'e', 'p', 'w', 'b'], label: 'Model, effort, mode, where, Chrome' });
+      if (contBtn() && !running()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
       out.push(running()
         ? { keys: [keys.session], label: 'Hide', run: () => here() && toggle(key()) }
         : { keys: [keys.session], label: hasSession() ? 'Start a new session' : 'Start', run: () => here() && start() });
@@ -615,7 +639,7 @@
     chrome: ['on', 'off'],
   };
   // The key that opens each option's menu in the panel.
-  const optionKeys = { m: 'model', e: 'effort', p: 'mode', w: 'where', c: 'chrome' };
+  const optionKeys = { m: 'model', e: 'effort', p: 'mode', w: 'where', b: 'chrome' };
 
   const menu = make('div', 'sp-menu');
   menu.hidden = true;

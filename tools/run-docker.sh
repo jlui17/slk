@@ -200,7 +200,8 @@ if [ -n "$gui" ]; then
   bridges+=(anthropic-token spool "page=$backend.orb.local:$gui_port")
 fi
 #  - claude-host: the thread page's session panel runs Claude Code on this
-#    Mac. The user role starts the claude found on PATH (a script sees no
+#    Mac, in the role's claude host, which outlives the launch
+#    (tools/claude-host.sh status|stop). The user role starts the claude found on PATH (a script sees no
 #    shell alias); the agent role starts tools/claude-host/fake_claude.py,
 #    which makes no model call, unless the launch sets
 #    SLK_AGENT_REAL_CLAUDE=1, which only a person, or a session starting
@@ -209,14 +210,17 @@ fi
 #    with SLK_CLAUDE_CODE_FOLDER, SLK_CLAUDE_CODE_COMMAND and
 #    SLK_CLAUDE_CODE_FIRST_MESSAGE, passed in below only when set; slk
 #    reads them only when config.toml sets no [claude_code] key. slk gui
-#    follows the same rule.
+#    follows the same rule. The fake keeps its session files, which
+#    Continue needs, in a config folder of its own (CLAUDE_CONFIG_DIR),
+#    so neither it nor the host looks in the person's ~/.claude.
 if [ -n "$tui$gui" ]; then
   if [ "$role" = user ] || [ "${SLK_AGENT_REAL_CLAUDE:-}" = 1 ]; then
     claude_exe=$(command -v claude || true)
   else
     claude_exe=$repo/tools/claude-host/fake_claude.py
+    export CLAUDE_CONFIG_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/slk-sandbox/fake-claude-config
   fi
-  case "$claude_exe" in /*) bridges+=("claude-host=$claude_exe") ;; esac
+  case "$claude_exe" in /*) bridges+=("claude-host=$role:$claude_exe") ;; esac
 fi
 
 # Terminal identity rides into the container so graphics-protocol detection

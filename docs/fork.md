@@ -9070,7 +9070,9 @@ version moved. A change to the interface goes to P1.2 first.
   that is not pinned, `:agent` on a pinned one) leaves the version.
   `:agent` and its unmark go through the same writes (one hook each in
   `agentthreadmarks.go`), so the page and every other slk see a
-  terminal toggle. Times round to the second.
+  terminal toggle. While pinned threads are on, `:agent` is the pin or
+  unpin move itself, with its notice and Undo
+  (`internal/ui/agentthread_mark.go`). Times round to the second.
 - **Reading again from Slack.** `readPinnedThreads` (App) reads the
   active workspace's pins in the order open, needs, list, working,
   snoozed, settled, one `PinnedThreadReadMsg` each. Tracking calls it
@@ -9827,24 +9829,134 @@ slk --TCP, NDJSON--> host-bridge.py relay (Mac, 127.0.0.1)
 relay --unix socket--> claude host (Mac) --stdin/stdout stream-json--> claude
 ```
 
-**A session ends when slk quits.** The claude host
-(`tools/claude-host/host.py`) is a child of the launch's
-`host-bridge.py` and lives as long as the launch: the bridge stops it
-when slk ends, and it stops every session it runs (an interrupt, its
-input closed, SIGTERM to the session's process group at 5 s, SIGKILL
-at 10 s). A host whose bridge died without stopping it sees its parent
-change within a second and does the same. No session in auto mode runs
-on the Mac with no slk attached. Sessions that outlive slk would be a
-later change, with `claude --resume`.
+**The claude host outlives slk.** One host per role
+(`tools/claude-host/host.py`) runs every session of the role, in a
+fixed folder outside what the backend container mounts:
+`~/.cache/slk-sandbox/claude-host-user/`, and for the agent role one
+per checkout, `claude-host-agent-<8 hex of the checkout's path>/`, so
+builders in different worktrees run their own host.py. A launch's
+`host-bridge.py` connects to it, or starts it detached (its own
+session, adopted by launchd once the bridge exits) when none answers,
+waiting up to 3 s; the folder's `host.lock`, held with `flock` for the
+host's life, keeps one host when two launches start one at once. The
+launch's end stops nothing there: an `slk gui` restart or
+`tools/refresh-sessions.sh` ends no session, and neither does a
+dropped connection (before, the host stopped every session when its
+last client left, so a Docker network hiccup stopped them all).
+
+**slk takes its sessions up again.** slk connects to the host once it
+has read its session records, and says `hello`, naming for each
+session what it already has: the run (a new id each time a session
+starts or continues) and the count `n` of that run's events it has
+seen, from the items it kept in the cache. The host answers with a
+welcome naming every session it runs or ended in the last 30 min, then
+sends each one's events after that count, then live ones, so nothing
+is missed and nothing comes twice (slk also skips any event whose `n`
+it has). The host keeps a session's last 2,000 events or 8 MB; when
+more fell out, the panel says "N lines while slk was away are not
+shown." After a restart, a session the welcome names is taken up where
+it is (working, waiting for an answer with its ask open, or between
+turns) in place of the stopped card; one it does not name stays
+stopped with Continue. A session another slk started on a thread
+pinned here is taken up the same way, from the welcome or from its
+`started` event. A session of a workspace that was not the active one
+at the hello is taken up once the reader switches to it: reading that
+workspace's records, slk says hello again when the last welcome named a
+session there it has not taken up. A lost connection stops nothing: the
+panel foot says "Reconnecting to the claude host…" and slk dials again
+every second; after 30 s it shows the sessions it ran as stopped ("The
+claude host stopped.") and dials on every 10 s, and a welcome that comes
+later takes them up again. A Continue the host refuses because the
+session already runs (slk showed it stopped while the host ran it)
+takes it up instead: the panel shows it as before the press, and slk
+says hello again. At every welcome slk stops each running session whose
+thread is pinned nowhere and that its cache keeps a record of (the pins
+and records read from the cache, after its own writes): an unpin whose
+stop did not reach the host, or whose session slk showed stopped. A
+session its cache has no record of belongs to another cache (a slk on
+another state volume attached to the same host), whose pins this slk
+does not know, so it stops none of those
+(`TestWelcome_StopsNoSessionOfAnotherCache`). A host whose `host.py` changed on disk since it
+started says so in its welcome (`stale`), and the foot says so while a
+session runs ("The claude host runs older code; it updates once no
+session runs."). What one slk does shows in every other attached to the
+host: the host sends every connection a `prompt` event for each prompt
+that goes in and an `answered` event for each answered ask, so an ask
+answered in the app closes in a pane, and a prompt typed in one shows in
+the other (each slk's own shows once, also when slk restarted before
+the host's event for it came: a restored panel that ends with a prompt
+takes the replay's next prompt event of the same words as that one).
+Limits, written down rather than fixed: the host sends `prompt` and
+`answered` after writing to claude, so claude's first line after them
+can reach another slk first (two items in another order, display
+only); a running copy of the same run does not take a welcome's
+options, so if the options event itself fell out of the host's kept
+events while this slk was reconnecting, its row keeps the old value
+until the next options event; and a client that reads slowly but never
+stops is not dropped. A connection that reads nothing
+for 10 s while events wait for it (a frozen pane, a stalled relay) is
+dropped (`SO_SNDTIMEO`) and says hello again for what it missed; before,
+one stuck slk held up every session and every other slk. With no slk
+attached, the host interrupts a turn whose permission ask has waited
+30 min, so a session does not hold an ask forever; slk shows the
+host's note ("Interrupted: nobody answered for 30 min while slk was
+away."). Rejected: keying the replay by the host's id, since Continue
+starts a session's count again; slk reading Claude Code's session file
+to fill the gap, as for the kept items above.
+
+The host exits by itself once no session runs and no client is
+attached for 60 s, once no session runs and its `host.py` changed on
+disk (the clients redial, and the next dial starts the new one), on
+SIGTERM (the Mac shutting down or logging out),
+and on `tools/claude-host.sh stop [user|agent]`; each way stops every
+session the usual way (an interrupt, its input closed, SIGTERM to the
+session's process group at 5 s, SIGKILL at 10 s), and Continue brings
+each back. `tools/claude-host.sh status` says what it runs: each
+session's thread key, state, pid, start and session id, no text. The
+role defaults to agent in an agent's session (`CLAUDECODE` set), else
+user. It runs at most 8 sessions ("8 sessions run already; stop one
+first."). Its folder keeps `children.json`, each claude it runs with
+its pid and the process's start time: a host started after one was
+killed ends the process group of each listed pid whose start time
+still matches, and nothing else. `host.log` holds lifecycle lines
+only (start, resume, stop, exit, key, session id, pid), never message
+text or stderr; a launch that starts a host moves a log over 1 MB to
+`host.log.1` first.
+
+A host keeps the code it started with while a session runs: a newer
+checkout's launch still uses it until no session runs, when it exits
+(`status` says "it runs older code"). Rejected: the bridge replacing a
+host whose code differs from its own, which the review proposed: the
+app's bridge runs for weeks with the code it loaded, so it and a newer
+launch's bridge would each replace the other's host. Only a change of
+its `PROTOCOL` number makes the bridge refuse it, and the panel says
+what helps. A host from an older slk: "it updates once no session
+runs. To update it now, stop it with tools/claude-host.sh stop (its
+sessions stop; Continue brings each back)." A host newer than the
+launch's bridge (the app's launch outlives a change to `host.py`, and
+its bridge keeps the code it loaded), where stopping it only starts the
+new file again: "This slk is older than the claude host on this Mac, so
+it cannot use it. Restart this slk (for T3Slack, restart slk gui) to
+run the new code." The stale exit's decision and a start's check of it
+take the host's lock, so no start is taken by a host that then exits.
+A host started with another executable
+(the fake claude, the real one) is refused the same way, so an agent
+role's launch with the fake never reaches a host that runs the real
+claude. Rejected: handing a running session's pipes to a new host
+(fd passing), more code than the rare case is worth; a launchd plist
+with KeepAlive, which would start a host with no slk asking.
 
 **Which claude.** `tools/run-docker.sh` adds the bridge role
-`claude-host=<executable>` to every TUI launch. The user role passes
+`claude-host=<role>:<executable>` to every TUI launch. The user role passes
 the `claude` found on PATH (a script sees no shell alias); with none
 found, no host starts and the panel says so. The agent role passes
 `tools/claude-host/fake_claude.py`, which makes no model call, unless
 the launch sets `SLK_AGENT_REAL_CLAUDE=1`. Only a person sets it, or a
 session that starts a try-it tab where the person's own press starts
-the session; no test, check or script of this repo sets it.
+the session; no test, check or script of this repo sets it. With the
+fake, `CLAUDE_CONFIG_DIR` is `~/.cache/slk-sandbox/fake-claude-config`,
+where the fake keeps its session files and the host looks for them
+on Continue, never the person's `~/.claude`.
 
 **A try launch** names the session's folder, command and first message
 in the launch's environment, `SLK_CLAUDE_CODE_FOLDER`,
@@ -9886,24 +9998,39 @@ value. The host execs with no shell, so a shell
 alias of `claude` never applies. The first message goes in as the first
 user line on stdin, not in argv. The child gets the host's environment
 without `CLAUDECODE` (so a host started from an agent's launch does not
-make claude think it is nested) and without the host's secret.
+make claude think it is nested), without the host's secret, and without
+any `SLK_*` variable: the launch that started the host decides none of
+it, so a session working in the slk checkout never takes the launch's
+`SLK_ROLE` (the user's backend and state) or a config's
+`SLK_HOST_CONFIG_*` key.
 
-**The secret.** The bridge makes a 256-bit token per launch and hands
-it to the host and to slk in their environments
-(`SLK_CLAUDE_HOST_TOKEN`), never in argv or a file; the host drops it
-from its own environment as it starts. The socket (mode 0600) sits in
-the launch's own folder. A connection's first line must be `{"token":
-...}`, compared in constant time; anything else closes it. Any process
-on the Mac or container can reach the relay's port, and gets nothing
-without the token.
+**Who reaches the host.** The bridge makes a 256-bit token per
+launch and hands it to slk in its environment (`SLK_CLAUDE_HOST_TOKEN`),
+never in argv or a file. Its relay listens on 127.0.0.1 and takes a
+connection only once its first line is `{"token": ...}`, compared in
+constant time; then it dials the host's socket and sends the host's
+own secret. The host makes that secret at each start, in `secret`
+(0600) in its folder (0700), which the container cannot see; slk never
+holds it. The host takes a connection only from a process of its own
+user (the socket's peer credentials, `LOCAL_PEERCRED`) whose first
+line is `{"secret": ...}`; anything else closes it. Any process of the
+reader's user can still reach the host, as it could run claude itself.
 
 **The protocol** (newline-delimited JSON, all in `host.py`'s header):
-requests `start {argv, folder, first_message, options}`, `send`,
-`interrupt`, `answer {request_id, allow, text}`, `set {option,
-value}`, `stop`, each answered `{reply, ok, error}`; events `started
-{folder, options}`, `line` (one object claude wrote, unchanged), `text`
-(a line that is not a JSON object), `options` (a change claude took),
-`exit {code, signal, by_stop, reason, stderr}`.
+requests `start {argv, folder, first_message, options, worktree,
+session_id | resume}`, `hello {since}` (answered by the welcome, with
+`stale`, and the replay above; said again on a live connection, it
+replays again and sends each later event once), `status`, `shutdown`,
+`send`, `interrupt`, `answer {request_id, allow, text}`, `set {option,
+value}`, `stop`, each answered `{reply, ok, error}`; events, each with
+the session's count `n`, `started {folder, options, worktree,
+session_id, run}`, `prompt {text}` (a prompt went in, a start's first
+message too), `answered {request_id, allow, text}`, `line` (one object
+claude wrote, unchanged), `text` (a line that is not a JSON object),
+`options` (a change claude took, in claude's words, with `names`, the
+same as the host's table names it), `note` (the host's own words),
+`exit {code, signal, by_stop, reason, stderr}`. A connection gets
+events from its first request other than `status` or `shutdown` on.
 The host reads claude's lines only to answer what it must: a permission
 ask (`control_request` `can_use_tool`) stays open until the reader
 answers it or claude withdraws it (`control_cancel_request`), and an
@@ -9927,10 +10054,6 @@ Not verified against a real session: that the CLI needs nothing more
 than these lines to start, ask and stop, and what a follow skill's
 background watch does between turns in `-p` mode. The first real
 session is the reader's own.
-
-**No session without slk.** When slk's last connection to the host
-closes, the host stops every session, so a slk that lost its connection
-leaves nothing running unseen.
 
 **slk's side** is `internal/claudesession`. `Client` speaks the
 protocol over one connection (`Dial`, then `Start`, `Send`,
@@ -9959,9 +10082,9 @@ make build?").
 in `internal/gui/session.go`, the wiring in
 `cmd/slk/claudehost_wiring.go`). slk has a claude host only when the
 launch's environment names one (`SLK_CLAUDE_HOST_ADDR` and
-`SLK_CLAUDE_HOST_TOKEN`, which the bridge sets); it connects on the
-first request, not at start, and again on the next request after a
-loss. Every action's target must be a thread pinned in the active
+`SLK_CLAUDE_HOST_TOKEN`, which the bridge sets); it connects once it
+has read its session records, and on a request when not connected
+(`internal/ui/threadpage_sessionhost_fork.go`). Every action's target must be a thread pinned in the active
 workspace. Hooks: a line in `main.go` (`wireClaudeHost`), one in the
 unpin move, `reduceThreadPage`'s last line, and the action rows.
 
@@ -9982,9 +10105,16 @@ unpin move, `reduceThreadPage`'s last line, and the action rows.
   closed on the way, by the host.
 - Stage 2's `show-session` is gone: the session shows in its panel,
   the page's own (below).
-- Unpinning a thread stops its session. When slk's connection to the
-  host ends, every running session reads Stopped, "slk lost its
-  connection to the claude host", since the host stops them then.
+- `continue-session` (the `Target` and `shown`): "A session belongs to its
+  pinned thread" below.
+- Unpinning a thread stops its session, whether the unpin was made here
+  or arrives from another slk through the store
+  (`TestUnpinFromTheStore_StopsTheThreadsSession`). The stop goes also
+  when slk shows the session stopped; one that does not reach the host
+  goes again at the next welcome
+  (`TestUnpin_AStopThatFailedIsSentAgainAtTheWelcome`). Undo of a pin
+  is an unpin too, and stops the session
+  (`TestUndoOfAPin_StopsTheThreadsSession`).
 - The session's state is the pinned thread's `Session`, so Waits for
   you gives the thread cause 2 and herdr's row reports it blocked
   (`TestSession_HostEventsMoveTheThreadAndHerdrsRow`).
@@ -9999,15 +10129,178 @@ internal/claudesession/testdata`, with the folder replaced) and check
 every item and every change of state; the client's run against a fake
 host on a pipe. `python3 -I -m unittest discover -s tools/claude-host -p
 'test_*.py'` runs the bridge's role (`test_bridge.py`: slk reaches the
-host through the relay with the token and not without it, the token is
-not in the host's argv, the launch's end ends a session that ignores
-SIGTERM) and the host against `tools/claude-host/fake_claude.py`,
+host through the relay with the token and not without it, the host's
+secret is in no argv or environment slk sees, a launch's end leaves
+the host and its session and the next launch reaches them, two
+launches at once share one host, a host that runs another executable
+is not used) and the host against `tools/claude-host/fake_claude.py`,
 which makes no model call and runs nothing: the flags, folder and
 environment a session gets, every refusal, a permission ask answered
 and an answer to another or a withdrawn ask refused, interrupt, a crash
 with its stderr, unknown lines, stop, a session that ignores SIGTERM
-killed at 10 s, the host's end and its parent's death ending every
-session, a claude that cannot start.
+killed at 10 s, the host's end ending every session, a client leaving
+stopping nothing, the idle exit, one host per folder, the folder's
+modes, another user's connection refused, status with no text, stop,
+the cap of 8, a host after a crash ending only the claude processes it
+left, a claude that cannot start, a hello's welcome and replay (what
+slk missed and nothing twice, everything for another run, the lost
+count, an open ask and an ended session named), an ask nobody
+answered interrupted, a session's environment without `SLK_*`, an
+answer and a prompt reaching every connection, a welcome naming the
+options a set changed, a connection that reads nothing dropped while
+the others go on, a host that starts nothing at its own start, a log
+with no session text, a stale host's exit, the protocol refusal, and a
+4 s load (three sessions taking turns, a mode set over and over,
+clients saying hello and leaving) that keeps each connection's events
+in order and stalls nothing.
+`internal/ui/threadpage_sessionhost_fork_test.go` checks slk's side: a
+lost connection that stops nothing, the redial and its 30 s, a welcome
+that takes up a session after a restart, after the 30 s and one another
+slk started, and the foot's words; `threadpage_sessionshared_fork_test.go`
+what several slk on one host and cache do: a mode narrowed in one kept
+by the other, an ask answered or a prompt sent elsewhere, a new run
+taken up, an unpin's failed stop sent again, another workspace's
+session, the dialing on after 30 s and a Continue refused because the
+session runs; the session fixture `reconnecting` and its row in
+`tools/pagetest/session.mjs`.
+
+### A session belongs to its pinned thread
+
+A Claude Code session is the pinned thread's, not slk's: slk keeps a
+record of it per thread, and after slk quits and starts again the
+panel shows what the session did, stopped, with **Continue** `c`
+beside **Start a new session** `s`. Continue resumes the same Claude
+Code conversation. Nothing resumes by itself: no restart, reload, pin
+or reconnect makes a host call for a stopped session, only the
+reader's press on Continue does.
+
+**The id is slk's.** slk makes a version 4 UUID for each new session
+(`claudesession.NewSessionID`) and the host passes it to claude as
+`--session-id`; Continue passes it as `--resume`. slk keeps the record
+before claude has said anything, so a session that dies in its first
+second still has an id. Each hop takes only an id of that shape (the
+page sends none: Continue names the thread alone; slk checks the
+record's id, the host checks it again and refuses a start that names
+both). Rejected: reading the id from claude's first `init` line, which
+comes only with the first turn, after work may have started.
+
+**The record** is a row of `pinned_thread_sessions` in the cache
+(`internal/cache/claudesessions_fork.go`, one hook line in
+`db_fork.go`), keyed by workspace, channel and thread: the session's
+id, folder, worktree, the options it ran with (model, effort, mode,
+Chrome), when it started, its last running state (working, waits for
+you, following) and when that began, and why it ended (slk's words, ''
+while it runs or when it stopped with no slk to see it). slk writes it
+through `writePinnedThreads`, so the version moves and every slk reads
+it again. The slk that started or continued the session writes the
+whole row when the host says it started; after that every slk attached
+writes only what it knows: the state when it changes (a turn starts or
+ends, an ask opens or closes, it exits), and each option claude took,
+from the host's `options` event, which every connection gets, by the
+name slk's table has (the event's `names`; a full model name claude
+reports is kept as the name asked). Rejected: each slk writing the
+whole row from its own copy, as before: with the app and a pane
+attached, a copy older than the other's put back a mode the reader had
+narrowed in the other, and Continue then resumed wider
+(`TestSharedSession_AModeNarrowedInOneSlkStaysNarrowInTheRecord`). A
+new line of output writes nothing
+(`TestSessionRecord_KeptAtStartAndAtEachStateNotAtEachLine`). A write
+that changes nothing leaves the version. A new session on the thread
+replaces the row. Each read of the records first deletes those nothing
+shows any more: a thread unpinned more than an hour ago (past the
+unpin's Undo) and not pinned again, and any that ended (a slk saw why)
+with its state unmoved for 30 days (Claude Code deletes its own session
+files after 30 days, so Continue could not resume it); a stopped session
+whose row went is no longer shown
+(`TestSessionRecord_AReadDeletesWhatNothingShows`). A session no slk saw
+end keeps its row however old, since it may still run (between turns
+for a month) and its later writes need the row: a limit, as such a row
+of a pinned thread stays until the thread is unpinned. The column
+`unpinned_at` is added as the cache opens when a table made by an
+earlier build of this branch lacks it
+(`TestSessionRecords_ATableWithoutUnpinnedAtGainsIt`).
+
+**The panel's text: slk keeps its own copy.** With the record slk keeps
+the session's last 200 items, what the panel shows, as JSON
+(`{"v":1,"items":[...]}`) in the row's `items_json`, written with a
+plain UPDATE that leaves the version, when the transcript comes to
+rest (a turn ends, an ask opens, it stops) and at most every 10 s while
+a turn runs. After a restart the panel shows them, then "slk last saw
+it here." A crash loses at most 10 s of a turn's lines. Rejected: having
+the host read Claude Code's own session file. It is complete, but its
+format is internal to Claude Code and changes between versions, files
+reach hundreds of MB, and it would be a second parser on the Mac.
+
+**After a restart** a thread whose record this slk does not run reads
+Stopped until the host's welcome takes it up. The stopped card says
+why: the words it stopped with ("Stopped by you."), or, for a session
+no slk saw stop, "Stopped while slk was away. It was working when slk
+last saw it." (or "waiting for you", "between turns"). The host
+outlives slk, so slk cannot tell when such a session stopped: with the
+host, or later on its own; the card no longer says it stopped when slk
+quit. It offers Continue on
+any stopped session with a record (after a stop, a crash or a lost
+host too), while `[claude_code]` is set.
+
+**Continue** (page action `continue-session`, the `Target` and, as
+for Start, `shown`, what the options row showed; the page's still gate
+and `slk.inAct` rule as for Start, the row held still too, the key `c`
+in the panel). slk refuses it with no host, with `[claude_code]` unset,
+while a session starts or runs on the thread, without a record, and
+when the row changed as the reader pressed. Continue runs with exactly
+what the row shows, never wider: while a stopped session can be
+continued, the row shows the record's options, and a choice made in it
+then goes to the record too (every slk shows it) as well as to the
+thread's choice; Start, pressed then, runs with the same row (where a
+new session runs is the thread's choice). An option name slk no longer
+offers falls back, and the card says so before the press: the
+permission mode to Ask first, the narrowest, never a wider one; another
+option to the default. slk then sends `start` with `resume: <id>`, the
+config's words, the record's folder and worktree, those options
+(claude's `-p` resume keeps the model but not the mode, so all of them
+go again), and a
+first message only when the session was working or waited for the
+reader when it stopped: `[claude_code] continue_message`, "Continue."
+by default. A session that was between turns, or that the reader
+stopped, continues waiting for his prompt ("Continued. It waits for
+your prompt."). The host refuses, and the card says why, when Claude
+Code no longer has the session's file (`<config>/projects/*/<id>.jsonl`,
+with `$CLAUDE_CONFIG_DIR` or `~/.claude`), when a live Claude Code
+process holds it (`<config>/sessions/<pid>.json` naming the id), and
+when the worktree is gone; a worktree session resumes with the
+worktree as its folder, with no `--worktree`. A refusal by claude
+itself ends the session with its stderr on the card, as for a start.
+
+**Bugs fixed with it.** An unpin that arrives from another slk through
+the store now stops the thread's session here too. `:agent` on a
+thread while pinned threads are on is the pin and the unpin, with the
+notice, its Undo and the session's stop
+(`TestAgentUnmarkOfAPinnedThread_IsItsUnpin`); before, its unmark
+removed the pin with none of them.
+
+**Keys.** `c` is Continue in the panel; the options row's Chrome
+moved from `c` to `b`.
+
+Checks: `internal/claudesession/record_test.go` (the id, the kept
+items, a restored and a continued transcript, the resume request),
+`internal/cache`'s `TestSessionRecords_KeptPerThreadAcrossSlks`,
+`TestSessionRecords_StateAndOptionWritesLeaveTheRest` and
+`TestPruneSessionRecords`,
+`internal/ui/threadpage_sessionrecord_fork_test.go` (the record's
+writes, a restart's panel, Continue and every refusal, the two bugs),
+`threadpage_sessionshared_fork_test.go` (Continue runs with what the
+row shows, a mode no longer offered, the welcome's options, the
+deletes),
+the host's resume tests in `test_host.py` against the fake claude
+(which keeps a session file under `$CLAUDE_CONFIG_DIR` and refuses a
+`--resume` without one, as claude does), the session fixture `quit`,
+and `tools/pagetest/session.mjs`'s Continue rows (c and a click
+continue; a c the page made, a c on a card with no Continue, and a c
+just as Continue appears continue nothing). At the short address,
+`internal/gui/apphost_session_fork_test.go` (the panel's part, its move
+on the event stream, start, Continue, a prompt and stop with the
+cookie, nothing without it) and `tools/pagetest/shortaddress.mjs`'s
+Continue rows.
 
 ### The session's options
 
@@ -10179,9 +10472,9 @@ enterprise policy: claude.ai Slack") is left out of the stderr the panel
 shows. `--settings` from the config's command stays refused. Claude in
 Chrome: the reader's `claudeInChromeDefaultEnabled` applies to the
 interactive CLI only, so a `-p` session needs the flag: the fifth
-option, **Chrome**, passes `--chrome` or `--no-chrome` (a word both
-ways, so no setting or inherited variable decides it), set when a
-session starts. Its default is on where the host finds Claude in
+option, **Chrome** (`b` in the panel; `c` is Continue), passes
+`--chrome` or `--no-chrome` (a word both ways, so no setting or
+inherited variable decides it), set when a session starts. Its default is on where the host finds Claude in
 Chrome's native messaging host
 (`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.anthropic.claude_code_browser_extension.json`;
 the host answers slk's `about`, since slk in docker cannot see the

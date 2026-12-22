@@ -23,10 +23,16 @@ var chromeOff = false
 func TestSessionConfig(t *testing.T) {
 	cc := config.ClaudeCode{Folder: "/src/kiosk", Command: " claude  --model opus ", FirstMessage: "/follow-slack-thread {link}"}
 	got := sessionConfig(cc)
-	want := ui.SessionConfig{Argv: []string{"claude"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}", Defaults: claudesession.Options{Model: "opus"}}
+	want := ui.SessionConfig{Argv: []string{"claude"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}", Defaults: claudesession.Options{Model: "opus"}, ContinueMessage: "Continue."}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v; want %+v", got, want)
 	}
+	// continue_message, when set, is Continue's prompt.
+	cc.ContinueMessage = " Go on where you stopped. "
+	if got := sessionConfig(cc); got.ContinueMessage != "Go on where you stopped." {
+		t.Errorf("continue_message: %q", got.ContinueMessage)
+	}
+	cc.ContinueMessage = ""
 	for _, c := range []struct {
 		cc   config.ClaudeCode
 		argv []string
@@ -88,12 +94,18 @@ func TestClaudeCodeOrTry(t *testing.T) {
 	if got := claudeCodeOrTry(config.ClaudeCode{}, func(string) string { return "" }); got != (config.ClaudeCode{}) || sessionConfig(got).Folder != "" {
 		t.Errorf("neither: %+v; want nothing", got)
 	}
+	// continue_message alone leaves the try launch's keys, and stays.
+	try.ContinueMessage = "Go on."
+	if got := claudeCodeOrTry(config.ClaudeCode{ContinueMessage: "Go on."}, getenv); got != try {
+		t.Errorf("continue_message alone: %+v; want %+v", got, try)
+	}
 }
 
 // hostOnce is a claude host that takes one connection at a time: it
-// checks the token, answers every request ok, and sends one event after
-// each start.
-func hostOnce(t *testing.T, ln net.Listener, token string, conns chan<- net.Conn) {
+// checks the token, answers a hello with a welcome and every other
+// request ok, sends one event after each start, and passes each
+// connection's hello on.
+func hostOnce(t *testing.T, ln net.Listener, token string, conns chan<- net.Conn, hellos chan<- string) {
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -115,10 +127,16 @@ func hostOnce(t *testing.T, ln net.Listener, token string, conns chan<- net.Conn
 				}
 				var req map[string]any
 				json.Unmarshal(line, &req)
-				out, _ := json.Marshal(map[string]any{"reply": req["id"], "ok": true})
+				reply := map[string]any{"reply": req["id"], "ok": true}
+				if req["op"] == "hello" {
+					since, _ := json.Marshal(req["since"])
+					hellos <- string(since)
+					reply["host_id"] = "h1"
+				}
+				out, _ := json.Marshal(reply)
 				c.Write(append(out, '\n'))
 				if req["op"] == "start" {
-					ev, _ := json.Marshal(map[string]any{"key": req["key"], "seq": 1, "started": map[string]any{"folder": req["folder"]}})
+					ev, _ := json.Marshal(map[string]any{"key": req["key"], "seq": 1, "n": 1, "started": map[string]any{"folder": req["folder"]}})
 					c.Write(append(ev, '\n'))
 				}
 			}
@@ -126,17 +144,18 @@ func hostOnce(t *testing.T, ln net.Listener, token string, conns chan<- net.Conn
 	}
 }
 
-// slk connects on its first request, sends the host's events to the
-// program, says when the connection is lost, and connects again on the
-// next request.
-func TestClaudeHost_ConnectsOnDemandAndAgainAfterALoss(t *testing.T) {
+// slk connects when asked or on its first request, says hello with what
+// it has, sends the welcome and then the host's events to the program,
+// says when the connection is lost, and connects (and says hello) again
+// on the next request.
+func TestClaudeHost_SaysHelloAndConnectsAgainAfterALoss(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	conns := make(chan net.Conn, 4)
-	go hostOnce(t, ln, "tok", conns)
+	conns, hellos := make(chan net.Conn, 4), make(chan string, 4)
+	go hostOnce(t, ln, "tok", conns, hellos)
 	sent := make(chan tea.Msg, 8)
 	h := &claudeHost{addr: ln.Addr().String(), token: "tok", send: func(m tea.Msg) { sent <- m }}
 	defer h.close()
@@ -145,15 +164,41 @@ func TestClaudeHost_ConnectsOnDemandAndAgainAfterALoss(t *testing.T) {
 
 	select {
 	case <-conns:
-		t.Fatal("connected before any request")
+		t.Fatal("connected before slk asked")
 	case <-time.After(50 * time.Millisecond):
 	}
-	if err := h.Start(ctx, "T1/C1/1.2", []string{"claude"}, "/src", "hi", claudesession.DefaultOptions, ""); err != nil {
-		t.Fatalf("start: %v", err)
+	since := map[string]claudesession.Since{"T1/C1/1.2": {Run: "r1", N: 4}}
+	if err := h.Connect(ctx, since); err != nil {
+		t.Fatalf("connect: %v", err)
 	}
 	first := <-conns
+	if got := <-hellos; got != `{"T1/C1/1.2":{"n":4,"run":"r1"}}` {
+		t.Errorf("hello %s", got)
+	}
+	if m, ok := (<-sent).(ui.ClaudeWelcomeMsg); !ok || m.Welcome.HostID != "h1" {
+		t.Errorf("first message %+v; want the welcome", m)
+	}
+	if err := h.Start(ctx, "T1/C1/1.2", []string{"claude"}, "/src", "hi", claudesession.DefaultOptions, "", claudesession.NewSessionID()); err != nil {
+		t.Fatalf("start: %v", err)
+	}
 	if m, ok := (<-sent).(ui.ClaudeEventMsg); !ok || m.Event.Started == nil || m.Event.Key != "T1/C1/1.2" {
 		t.Errorf("event %+v", m)
+	}
+	// Connect while connected says hello again on the same connection;
+	// its welcome comes among the events.
+	if err := h.Connect(ctx, map[string]claudesession.Since{}); err != nil {
+		t.Fatalf("connect again: %v", err)
+	}
+	if got := <-hellos; got != `{}` {
+		t.Errorf("the second hello %s", got)
+	}
+	if m, ok := (<-sent).(ui.ClaudeWelcomeMsg); !ok || m.Welcome.HostID != "h1" {
+		t.Errorf("after the second hello %+v; want its welcome", m)
+	}
+	select {
+	case <-conns:
+		t.Error("a second connection for the second hello")
+	default:
 	}
 	first.Close()
 	if _, ok := (<-sent).(ui.ClaudeHostLostMsg); !ok {
@@ -166,6 +211,9 @@ func TestClaudeHost_ConnectsOnDemandAndAgainAfterALoss(t *testing.T) {
 	case <-conns:
 	case <-time.After(2 * time.Second):
 		t.Error("no new connection after the loss")
+	}
+	if got := <-hellos; got != `{}` {
+		t.Errorf("the new connection's hello %s, want the last Connect's", got)
 	}
 }
 

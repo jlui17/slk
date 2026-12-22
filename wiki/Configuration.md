@@ -319,6 +319,9 @@ effort = ""   # default, low, medium, high, xhigh or max
 permission_mode = ""   # default (ask first), acceptEdits, plan or auto
 worktree = false   # true: run in a new git worktree of folder, one per thread, under folder/.claude/worktrees (slk never deletes them)
 # chrome = false   # Claude in Chrome off for every thread; unset: on where the Mac has the extension
+# Continue (c in the panel) resumes a stopped session; one that stopped in
+# the middle of a turn (slk quit while it worked) gets this as its prompt.
+continue_message = "Continue."   # default
 # command may hold only "claude" (and --model, --effort, --worktree, taken as
 # the defaults above); slk refuses any other word when it starts.
 # A thread's worktree is on branch worktree-<name>, made from the remote's

@@ -109,6 +109,7 @@
 [data-look="t3"] #session .sp-why { display: flex; align-items: baseline; gap: 7px; font: 400 13.5px/20px var(--label-face); color: var(--ink); }
 [data-look="t3"] #session .sp-why svg.i { position: relative; top: 1px; color: var(--ink-muted); }
 [data-look="t3"] #session .sp-why b { color: var(--ink-bold); font-weight: 600; }
+[data-look="t3"] #session .sp-cnote { margin: 4px 0 0 21px; font: 400 13px/20px var(--label-face); color: var(--ink); }
 [data-look="t3"] #session .sp-stderr { max-height: 7.5em; overflow: hidden; color: var(--ink-muted); }
 [data-look="t3"] #session .sp-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 [data-look="t3"] #session .sp-btn {
@@ -158,6 +159,7 @@
 [data-look="t3"] #session .sp-foot svg.i { width: 12px; height: 12px; }
 [data-look="t3"] #session .sp-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11.5px/16px var(--code-face); }
 [data-look="t3"] #session .sp-age { flex: none; white-space: nowrap; }
+[data-look="t3"] #session .sp-host { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- The options row: model, effort, permission mode ----------
    Under the box, as T3 Code's composer footer: each option a button

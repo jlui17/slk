@@ -34,8 +34,10 @@ type SessionPanel struct {
 	Ask *SessionAsk
 	// Stopped says why the session stopped, nil while it runs.
 	Stopped *SessionStopped
-	// Folder is where claude runs; Started its age ("started 12 min ago").
-	Folder, Started string
+	// Folder is where claude runs; Started its age ("started 12 min ago");
+	// HostNote slk's word on the claude host ("Reconnecting to the claude
+	// host…"), "" for none.
+	Folder, Started, HostNote string
 	// Placeholder is the box's words in this state.
 	Placeholder string
 	// Options is the composer row (sessionoptions.go): what the session
@@ -87,10 +89,14 @@ type SessionAsk struct {
 }
 
 // SessionStopped is why the session stopped, in slk's words, and the
-// last lines claude wrote to its stderr.
+// last lines claude wrote to its stderr. Continue says slk can resume
+// it (continue-session); Notes say what Continue runs with other than
+// what the session ran with (an option slk no longer offers).
 type SessionStopped struct {
-	Why    string
-	Stderr []string
+	Why      string
+	Stderr   []string
+	Continue bool
+	Notes    []string
 }
 
 // SetSessionPanel renders v into the session part and keeps it when it
@@ -169,6 +175,9 @@ func renderSessionPanel(v SessionPanel) string {
 	if v.Started != "" {
 		b.WriteString(`<span class="sp-age">· ` + esc(v.Started) + `</span>`)
 	}
+	if v.HostNote != "" {
+		b.WriteString(`<span class="sp-host">· ` + esc(v.HostNote) + `</span>`)
+	}
 	b.WriteString(`</p></div>`)
 	return b.String()
 }
@@ -224,13 +233,25 @@ func sessionAskHTML(a SessionAsk) string {
 	return b.String()
 }
 
-// sessionStoppedHTML is why the session stopped, how to start a new one,
-// and claude's last stderr lines.
+// sessionStoppedHTML is why the session stopped, how to continue it or
+// start a new one, and claude's last stderr lines.
 func sessionStoppedHTML(s SessionStopped) string {
 	var b strings.Builder
-	b.WriteString(`<div class="sp-stopped"><p class="sp-why">` + pinnedIcon(string(pinned.ShapeSquare), "") + `<span><b>` + esc(s.Why) + `</b> <kbd>s</kbd> starts a new session.</span></p>`)
+	how := `<kbd>s</kbd> starts a new session.`
+	if s.Continue {
+		how = `<kbd>c</kbd> continues it, <kbd>s</kbd> starts a new session.`
+	}
+	b.WriteString(`<div class="sp-stopped"><p class="sp-why">` + pinnedIcon(string(pinned.ShapeSquare), "") + `<span><b>` + esc(s.Why) + `</b> ` + how + `</span></p>`)
 	if len(s.Stderr) > 0 {
 		b.WriteString(`<pre class="sp-stderr" aria-label="The last lines Claude Code wrote to stderr">` + esc(strings.Join(s.Stderr, "\n")) + `</pre>`)
+	}
+	for _, n := range s.Notes {
+		b.WriteString(`<p class="sp-cnote">` + esc(n) + `</p>`)
+	}
+	if s.Continue {
+		b.WriteString(`<div class="sp-acts"><button type="button" class="sp-btn" data-action="` + ActionStartSession + `" data-key="session">Start a new session<kbd>s</kbd></button>`)
+		b.WriteString(`<button type="button" class="sp-btn sp-main" data-action="` + ActionContinueSession + `" data-key="c" title="Continue this session where it stopped (c)">Continue<kbd>c</kbd></button></div></div>`)
+		return b.String()
 	}
 	b.WriteString(`<div class="sp-acts"><button type="button" class="sp-btn sp-main" data-action="` + ActionStartSession + `" data-key="session">Start a new session<kbd>s</kbd></button></div></div>`)
 	return b.String()

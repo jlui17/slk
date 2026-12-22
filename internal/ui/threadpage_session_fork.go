@@ -29,7 +29,11 @@ import (
 // requests. Each blocks until the host answers, so slk calls them from
 // commands, never from its update loop.
 type SessionHost interface {
-	Start(ctx context.Context, key string, argv []string, folder, first string, opts claudesession.Options, worktree string) error
+	Start(ctx context.Context, key string, argv []string, folder, first string, opts claudesession.Options, worktree, sessionID string) error
+	Resume(ctx context.Context, key string, argv []string, folder, message string, opts claudesession.Options, worktree, sessionID string) error // threadpage_sessionrecord_fork.go
+	// Connect connects, if slk is not connected, saying what slk has of
+	// each session (threadpage_sessionhost_fork.go).
+	Connect(ctx context.Context, since map[string]claudesession.Since) error
 	Send(ctx context.Context, key, text string) error
 	Interrupt(ctx context.Context, key string) error
 	Answer(ctx context.Context, key, requestID string, allow bool, text string) error
@@ -47,6 +51,9 @@ type SessionConfig struct {
 	Folder       string
 	FirstMessage string
 	Defaults     claudesession.Options // a thread's options with no choice of the reader's; "" is Claude Code's own
+	// ContinueMessage is the prompt Continue sends a session that stopped
+	// in a turn (threadpage_sessionrecord_fork.go).
+	ContinueMessage string
 }
 
 // SetSessionHost installs the claude host and [claude_code]. Without a
@@ -85,6 +92,11 @@ type follows struct {
 	// changes counts each thread's choices made here: a re-read that
 	// began before one does not overwrite it (rereadChoices).
 	changes map[pinned.Key]uint64
+	// Each thread's latest session as slk keeps it in the cache
+	// (threadpage_sessionrecord_fork.go).
+	sessionRecords
+	// The connection to the host (threadpage_sessionhost_fork.go).
+	hostLink
 }
 
 // followRow is one session in the sessions list.
@@ -200,7 +212,7 @@ func (a *App) pageStartSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	f.starting[k] = true
 	// The options its row showed (startRefusal checked them), Chrome off
 	// where the host found none (the row said "not available").
-	svc, id, opts := a.messageSvc, act.ID, f.choice[k]
+	svc, id, opts := a.messageSvc, act.ID, f.shownChoice(k) // threadpage_sessionoptions_fork.go
 	if !f.chrome {
 		opts.Chrome = "off"
 	}
@@ -243,7 +255,7 @@ type sessionReplyMsg struct {
 type ClaudeEventMsg struct{ Event claudesession.Event }
 
 // ClaudeHostLostMsg says slk's connection to the claude host ended. The
-// host stops every session when slk's connection closes, so none runs.
+// host's sessions run on; slk dials again (threadpage_sessionhost_fork.go).
 type ClaudeHostLostMsg struct{}
 
 // followLinked starts the session once Slack's link names the thread,
@@ -281,8 +293,14 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 		f.byKey = map[pinned.Key]*claudesession.Transcript{}
 	}
 	// The transcript exists before the host answers: its first events
-	// may reach slk before its answer does.
+	// may reach slk before its answer does. Its record is kept once the
+	// host says it started (threadpage_sessionrecord_fork.go).
 	f.byKey[m.key] = claudesession.NewTranscript(sessionKey(m.key), c.Folder, first, a.now())
+	sid := claudesession.NewSessionID()
+	delete(f.records, m.key)
+	delete(f.restored, m.key)
+	setRecord(&f.launching, m.key, claudesession.Record{Team: m.key.Team, Channel: m.key.Channel, Thread: m.key.Thread,
+		SessionID: sid, Folder: c.Folder, Worktree: worktree, Options: m.opts, StartedAt: a.now()})
 	if f.choice == nil {
 		f.choice = map[pinned.Key]claudesession.Options{}
 	}
@@ -292,7 +310,7 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), sessionHostTimeout)
 		defer cancel()
-		return sessionReplyMsg{id: m.id, key: m.key, op: "start", err: host.Start(ctx, key, argv, c.Folder, first, opts, worktree)}
+		return sessionReplyMsg{id: m.id, key: m.key, op: "start", err: host.Start(ctx, key, argv, c.Folder, first, opts, worktree, sid)}
 	}
 }
 
@@ -360,9 +378,14 @@ func (a *App) pageSendToSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	}
 	t.Prompted(text, a.now())
 	a.followChanged()
-	return a.sessionRequest(act.ID, k, "send", func(ctx context.Context, h SessionHost, key string) error {
+	send := a.sessionRequest(act.ID, k, "send", func(ctx context.Context, h SessionHost, key string) error {
 		return h.Send(ctx, key, text)
-	}), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	})
+	return tea.Batch(func() tea.Msg {
+		m := send().(sessionReplyMsg)
+		m.name = text // a failure takes back its echo (sessionReplied)
+		return m
+	}, a.keepSession(k)), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
 }
 
 // pageAnswerSession answers the permission ask the page drew, only while
@@ -385,9 +408,9 @@ func (a *App) pageAnswerSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	t.Answered(ans.Request, ans.Allow, words, a.now())
 	a.followChanged()
 	allow, request := ans.Allow, ans.Request
-	return a.sessionRequest(act.ID, k, "answer", func(ctx context.Context, h SessionHost, key string) error {
+	return tea.Batch(a.sessionRequest(act.ID, k, "answer", func(ctx context.Context, h SessionHost, key string) error {
 		return h.Answer(ctx, key, request, allow, words)
-	}), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	}), a.keepSession(k)), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
 }
 
 // pageInterruptSession ends the turn the thread's session is in.
@@ -414,9 +437,13 @@ func (a *App) pageStopSession(act gui.Action) (tea.Cmd, pageOutcome) {
 }
 
 // stopFollowOnUnpin stops k's session as k is unpinned: a session
-// nobody can see in the sidebar runs nothing. One line in pinnedMove.
+// nobody can see in the sidebar runs nothing. The stop goes whether or
+// not slk shows the session running (the host may run one slk shows
+// stopped), and the host says "no session" harmlessly; one that does not
+// reach the host is stopped at the next welcome (sessionsUnpinned). One
+// line in pinnedMove.
 func (a *App) stopFollowOnUnpin(k pinned.Key) tea.Cmd {
-	if !a.follows.running(k) || a.follows.host == nil {
+	if a.follows.host == nil {
 		return nil
 	}
 	return a.sessionRequest("", k, "stop", func(ctx context.Context, h SessionHost, key string) error {
@@ -425,21 +452,32 @@ func (a *App) stopFollowOnUnpin(k pinned.Key) tea.Cmd {
 }
 
 // sessionReplied takes the host's answer to a request.
-func (a *App) sessionReplied(m sessionReplyMsg) {
+func (a *App) sessionReplied(m sessionReplyMsg) tea.Cmd {
 	failed := ""
 	if m.err != nil {
 		failed = "The claude host did not take it: " + strings.TrimPrefix(m.err.Error(), "the claude host refused: ") + "."
 	}
+	var cmd tea.Cmd
 	if t := a.follows.byKey[m.key]; t != nil && m.err != nil {
 		switch m.op {
 		case "start":
+			delete(a.follows.launching, m.key)
 			t.Ended("The claude host did not start it: "+strings.TrimPrefix(m.err.Error(), "the claude host refused: "), a.now())
-		case "send", "answer":
+		case "continue":
+			var takenUp bool
+			if cmd, takenUp = a.continueFailed(m.key, m.err); takenUp { // threadpage_sessionrecord_fork.go
+				failed = ""
+			}
+		case "send":
+			t.Unsent(m.name)
+			t.Failed("Not sent: "+strings.TrimPrefix(m.err.Error(), "the claude host refused: "), a.now())
+		case "answer":
 			t.Failed("Not sent: "+strings.TrimPrefix(m.err.Error(), "the claude host refused: "), a.now())
 		}
 		a.followChanged()
 	}
 	a.threadPage.settleOutcome(m.id, failed)
+	return tea.Batch(cmd, a.keepSession(m.key))
 }
 
 // claudeEvent records one event from the host in its session's
@@ -447,8 +485,12 @@ func (a *App) sessionReplied(m sessionReplyMsg) {
 // dropped.
 func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 	k, ok := keyOfSession(e.Key)
+	if !ok {
+		return nil
+	}
+	a.sessionStartedElsewhere(k, e) // threadpage_sessionhost_fork.go
 	t := a.follows.byKey[k]
-	if !ok || t == nil {
+	if t == nil {
 		return nil
 	}
 	gen := t.Gen
@@ -456,22 +498,14 @@ func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 	if t.Gen != gen {
 		a.followChanged()
 	}
-	return a.sessionLateChoice(k, e) // threadpage_sessionoptions_fork.go
-}
-
-// claudeHostLost stops every running session's transcript: the host
-// stops them when slk's connection closes.
-func (a *App) claudeHostLost() {
-	changed := false
-	for _, t := range a.follows.byKey {
-		if t.State != pinned.StateStopped {
-			t.Ended("slk lost its connection to the claude host, which stops every session then", a.now())
-			changed = true
-		}
+	kept := a.keepSession(k) // threadpage_sessionrecord_fork.go
+	if e.Started != nil {
+		kept = a.sessionStarted(k)
 	}
-	if changed {
-		a.followChanged()
+	if e.Options != nil {
+		kept = tea.Batch(kept, a.sessionTook(k, eventNames(e)))
 	}
+	return tea.Batch(kept, a.sessionLateChoice(k, e)) // threadpage_sessionoptions_fork.go
 }
 
 // reduceFollow takes the sessions' messages (reduceThreadPage's last
@@ -484,13 +518,19 @@ func reduceFollow(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		if cmd, ok := a.sessionOptionReplied(m); ok { // threadpage_sessionoptions_fork.go
 			return cmd, true
 		}
-		a.sessionReplied(m)
-		return nil, true
+		return a.sessionReplied(m), true
 	case ClaudeEventMsg:
 		return a.claudeEvent(m.Event), true
 	case ClaudeHostLostMsg:
-		a.claudeHostLost()
-		return nil, true
+		return a.claudeHostLost(), true // threadpage_sessionhost_fork.go
+	case ClaudeWelcomeMsg:
+		return a.sessionWelcomed(m.Welcome), true
+	case claudeReconnectMsg:
+		return a.claudeReconnect(), true
+	case claudeDialedMsg:
+		return a.claudeDialed(m), true
+	case sessionRecordsMsg:
+		return a.sessionRecordsRead(m), true // threadpage_sessionrecord_fork.go
 	}
 	return nil, false
 }

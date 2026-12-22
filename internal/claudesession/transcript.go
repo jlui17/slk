@@ -3,6 +3,7 @@ package claudesession
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,8 +89,19 @@ type Transcript struct {
 	// on only when claude offers it.
 	Init   bool
 	Chrome string
-	Gen    uint64         // moves with every change
-	tools  map[string]int // tool_use id -> index in Items
+	// Seen is the N of the last host event applied in the run Run: an
+	// event the transcript has already seen (a replay) changes nothing.
+	Seen  uint64
+	Run   string
+	Gen   uint64         // moves with every change
+	tools map[string]int // tool_use id -> index in Items
+	// echo is this slk's own prompts that the host has not yet said went
+	// in (its prompt event), oldest first: their items are here already.
+	echo []string
+	// keptEcho is the prompt a restored transcript's kept items end
+	// with: slk kept it at the press, before its prompt event came, so the
+	// replay's next event may be that prompt's (Restored).
+	keptEcho string
 }
 
 const (
@@ -107,6 +119,7 @@ func NewTranscript(key, folder, first string, now time.Time) *Transcript {
 	t := &Transcript{Key: key, Folder: folder, StartedAt: now, tools: map[string]int{}}
 	t.setState(pinned.StateWorking, now)
 	t.add(Item{Kind: ItemPrompt, Text: cut(first, maxText), At: now})
+	t.echo = append(t.echo, first)
 	return t
 }
 
@@ -137,7 +150,16 @@ func (t *Transcript) Prompted(text string, now time.Time) {
 		return
 	}
 	t.add(Item{Kind: ItemPrompt, Text: cut(text, maxText), At: now})
+	t.echo = append(t.echo, text)
 	t.settle(now, true)
+}
+
+// Unsent takes back the echo of a prompt of this slk's that the host
+// did not take.
+func (t *Transcript) Unsent(text string) {
+	if i := slices.Index(t.echo, text); i >= 0 {
+		t.echo = slices.Delete(t.echo, i, i+1)
+	}
 }
 
 // Answered records that the host took the reader's answer to the open
@@ -183,8 +205,36 @@ func (t *Transcript) Apply(e Event, now time.Time) {
 	if t.State == pinned.StateStopped && e.Exit == nil {
 		return
 	}
+	if e.N != 0 {
+		if e.N <= t.Seen {
+			return
+		}
+		t.Seen = e.N
+	}
+	kept := t.keptEcho
+	t.keptEcho = "" // only the next event can be the kept prompt's
+	if e.Prompt != nil && kept != "" && e.Prompt.Text == kept {
+		return
+	}
 	switch {
+	case e.Note != nil:
+		t.add(Item{Kind: ItemInfo, Text: cut(*e.Note, maxText), At: now})
+	case e.Prompt != nil:
+		// This slk's own prompt shows already; another slk's comes here.
+		if i := slices.Index(t.echo, e.Prompt.Text); i >= 0 {
+			t.echo = slices.Delete(t.echo, i, i+1)
+			return
+		}
+		t.add(Item{Kind: ItemPrompt, Text: cut(e.Prompt.Text, maxText), At: now})
+		t.settle(now, true)
+	case e.Answered != nil:
+		// An ask another slk answered closes here too; one this slk
+		// answered has closed already.
+		if t.asked(e.Answered.RequestID) {
+			t.Answered(e.Answered.RequestID, e.Answered.Allow, e.Answered.Text, now)
+		}
 	case e.Started != nil:
+		t.Run = e.Started.Run
 		t.Folder = e.Started.Folder
 		t.Worktree = e.Started.Worktree
 		t.took(e.Started.Options)
@@ -320,7 +370,7 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 		t.add(Item{Kind: ItemTurnEnd, Text: turnEnd(l), At: now})
 		t.settle(now, false)
 	case "control_request":
-		if l.Request != nil && l.Request.Subtype == "can_use_tool" && l.RequestID != "" {
+		if l.Request != nil && l.Request.Subtype == "can_use_tool" && l.RequestID != "" && !t.asked(l.RequestID) {
 			tool, detail := toolLine(l.Request.ToolName, l.Request.Input)
 			t.Asks = append(t.Asks, Ask{RequestID: l.RequestID, Tool: tool, Detail: detail, At: now})
 			t.setState(pinned.StateAsks, now)
@@ -376,6 +426,16 @@ func (t *Transcript) setState(s pinned.SessionState, now time.Time) {
 		t.State, t.Since = s, now
 	}
 	t.Gen++
+}
+
+// asked says ask id is open.
+func (t *Transcript) asked(id string) bool {
+	for _, a := range t.Asks {
+		if a.RequestID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *Transcript) dropAsk(id string) {

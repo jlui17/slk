@@ -34,15 +34,17 @@
 #   spool      Opens on the host each URL tools/spool-open drops into the
 #              launch directory: the container has no browser.
 #   claude-host
-#              Starts tools/claude-host/host.py as this process's child,
-#              the claude host that runs the session panel's Claude Code
-#              sessions on this Mac, with its socket in the launch
-#              directory, and relays a port to that socket as herdr's.
-#              claude-host=<the executable it may start>. A new 256-bit
-#              token per launch goes to the host and to slk in their
-#              environments, never argv. The host, and every session,
-#              stops when the launch ends. SLK_CLAUDE_HOST_ADDR,
-#              SLK_CLAUDE_HOST_TOKEN.
+#              The claude host (tools/claude-host/host.py) that runs the
+#              session panel's Claude Code sessions on this Mac: one per
+#              role, in its fixed folder, which outlives the launch. The
+#              bridge connects to it, or starts it detached when none
+#              answers, and relays a port to it. A new 256-bit token per
+#              launch goes to slk in its environment, never argv; the
+#              relay takes a connection only after slk's first line
+#              carries it, then dials the host with the host's own
+#              secret, which slk never sees. The launch's end stops
+#              nothing there. claude-host=<role>:<the executable it may
+#              start>. SLK_CLAUDE_HOST_ADDR, SLK_CLAUDE_HOST_TOKEN.
 #   page       TCP relay for slk's thread page (the w key): it listens on
 #              this host's loopback at localhost:<port> and passes each
 #              connection, bytes unchanged, to the same port at
@@ -53,7 +55,7 @@
 #
 # Usage: host-bridge.py <launcher-pid> <container> <exec-id> <launch-dir>
 #            [herdr=<socket-path>] [clipboard] [anthropic-token] [spool]
-#            [page=<container-host>] [claude-host=<claude-path>]
+#            [page=<container-host>] [claude-host=<role>:<claude-path>]
 #            -- [-w <dir>] [-e NAME[=value]]... <command>...
 # An -e NAME without a value passes this process's own, so a secret stays
 # out of argv.
@@ -63,7 +65,9 @@
 import errno
 import fcntl
 import hashlib
+import hmac
 import http.client
+import importlib.util
 import json
 import os
 import secrets
@@ -233,38 +237,150 @@ def clipboard_text():
     return result.stdout.removesuffix(b"\n")
 
 
-CLAUDE_HOST_STOP_SECS = 15
+HOST_PY = os.path.join(os.path.dirname(os.path.realpath(__file__)), "claude-host", "host.py")
+_spec = importlib.util.spec_from_file_location("claude_host", HOST_PY)
+claude_host = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(claude_host)
+# A host started after a crash ends what the dead one left (up to
+# STOP_TERM_AFTER) before it answers.
+CLAUDE_HOST_START_WAIT = claude_host.STOP_TERM_AFTER + 3.0
+CLAUDE_HOST_LOG_MAX = 1 << 20
 
 
-def start_claude_host(launch_dir, claude):
-    """Starts the claude host for this launch and a relay to its socket.
-    Returns the host, the relay's port and the token."""
+def claude_host_up(folder, claude):
+    """The status of the claude host in folder: the one that answers there,
+    else one started now, detached, so it outlives this launch. None when
+    none answers in 3 s. Two launches at once may each start one: the
+    folder's lock keeps one, and both reach it."""
+    try:
+        return claude_host.ask(folder, "status")
+    except (OSError, ValueError):
+        pass
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    os.chmod(folder, 0o700)
+    log_path = os.path.join(folder, "host.log")
+    try:
+        if os.path.getsize(log_path) > CLAUDE_HOST_LOG_MAX:
+            os.replace(log_path, log_path + ".1")
+    except OSError:
+        pass
+    # Nothing of this launch's own: its herdr pane, its token.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("HERDR_") and k != "SLK_CLAUDE_HOST_TOKEN"}
+    with open(log_path, "ab") as log:
+        host = subprocess.Popen([sys.executable, "-I", HOST_PY, "--dir", folder, "--claude", claude], env=env, cwd=folder,
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    # Reaped if it exits while this launch runs; launchd adopts it after.
+    threading.Thread(target=host.wait, daemon=True).start()
+    end = time.time() + CLAUDE_HOST_START_WAIT
+    while time.time() < end:
+        try:
+            return claude_host.ask(folder, "status")
+        except (OSError, ValueError):
+            time.sleep(0.05)
+    return None
+
+
+def protocol_refusal(theirs):
+    """What the reader can do when the host speaks another protocol: a
+    host from an older slk updates once no session runs, or now if he
+    stops it; a host newer than this launch (the app's launch outlives a
+    change of host.py) is not stopped but this slk restarted."""
+    if isinstance(theirs, int) and not isinstance(theirs, bool) and theirs > claude_host.PROTOCOL:
+        return ("This slk is older than the claude host on this Mac, so it cannot use it. Restart this slk "
+                "(for T3Slack, restart slk gui) to run the new code.")
+    return ("The claude host on this Mac is from an older slk; it updates once no session runs. To update it now, "
+            "stop it with tools/claude-host.sh stop (its sessions stop; Continue brings each back).")
+
+
+def refuse_requests(conn, rest, why):
+    """Answers each request slk sends on conn with why, as a host would
+    refuse it, so the panel says it, until slk closes the connection."""
+    def answer(line):
+        try:
+            req = json.loads(line)
+        except (ValueError, RecursionError):
+            return
+        if isinstance(req, dict) and "id" in req:
+            conn.sendall((json.dumps({"reply": req["id"], "ok": False, "error": why}) + "\n").encode())
+
+    f = conn.makefile("rb")
+    try:
+        for line in rest.splitlines():
+            answer(line)
+        for line in iter(lambda: f.readline(1 << 20), b""):
+            answer(line)
+    except OSError:
+        pass
+
+
+def relay_claude_host(conn, token, folder, claude):
+    """One slk connection: its first line must carry the launch's token;
+    then the host in folder (started if none answers) gets the rest."""
+    conn.settimeout(HERDR_FIRST_BYTES_TIMEOUT)
+    buf = b""
+    try:
+        while b"\n" not in buf and len(buf) < 4096:
+            data = conn.recv(4096)
+            if not data:
+                break
+            buf += data
+        first, _, rest = buf.partition(b"\n")
+        given = json.loads(first).get("token")
+        if not isinstance(given, str) or not hmac.compare_digest(given.encode(), token.encode()):
+            raise ValueError("bad token")
+        conn.settimeout(None)
+    except (OSError, ValueError, AttributeError, RecursionError):
+        conn.close()
+        return
+    status = claude_host_up(folder, claude)
+    if status is None:
+        refuse_requests(conn, rest, "the claude host did not start; its log is %s" % os.path.join(folder, "host.log"))
+        conn.close()
+        return
+    if status.get("protocol") != claude_host.PROTOCOL:
+        refuse_requests(conn, rest, protocol_refusal(status.get("protocol")))
+        conn.close()
+        return
+    # A host runs the one executable it started with: a launch that names
+    # another (the fake claude, or the real one) does not use it.
+    if status.get("claude") != claude:
+        refuse_requests(conn, rest, "The claude host for this role runs %s, not %s. Stop it with tools/claude-host.sh "
+                                    "stop (its sessions stop; Continue brings each back)." % (status.get("claude"), claude))
+        conn.close()
+        return
+    try:
+        host = claude_host.dial(folder)
+        host.settimeout(None)
+        if rest:
+            host.sendall(rest)
+    except OSError:
+        conn.close()
+        return
+    t = threading.Thread(target=pump, args=(conn, host), daemon=True)
+    t.start()
+    pump(host, conn)
+    t.join()
+    conn.close()
+    host.close()
+
+
+def start_claude_host(folder, claude):
+    """Reaches the claude host in folder, starting it if none answers, and
+    relays a new port to it for this launch. Returns the port and the
+    launch's token."""
     token = secrets.token_hex(32)
-    sock = os.path.join(launch_dir, "claude-host.sock")
-    host_py = os.path.join(os.path.dirname(os.path.realpath(__file__)), "claude-host", "host.py")
-    with open(os.path.join(launch_dir, "claude-host.log"), "ab") as log:
-        host = subprocess.Popen([sys.executable, "-I", host_py, "--socket", sock, "--claude", claude],
-                                env=dict(os.environ, SLK_CLAUDE_HOST_TOKEN=token),
-                                stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+    claude_host_up(folder, claude)
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.bind(("127.0.0.1", 0))
     server.listen()
-    # The relay connects to the socket once slk's first line is here, as
-    # herdr's does; by then the host listens.
-    threading.Thread(target=serve_herdr, args=(server, sock), daemon=True).start()
-    return host, server.getsockname()[1], token
 
+    def serve():
+        while True:
+            conn, _ = server.accept()
+            threading.Thread(target=relay_claude_host, args=(conn, token, folder, claude), daemon=True).start()
 
-def stop_claude_host(host):
-    """Ends the claude host and every session it runs (the host takes up
-    to 10 s to kill a session that ignores the rest)."""
-    if host.poll() is None:
-        host.terminate()
-    try:
-        host.wait(CLAUDE_HOST_STOP_SECS)
-    except subprocess.TimeoutExpired:
-        host.kill()
-        host.wait()
+    threading.Thread(target=serve, daemon=True).start()
+    return server.getsockname()[1], token
 
 
 def serve_forever(server):
@@ -967,7 +1083,6 @@ def main():
     sock_path, where = docker_socket()
     threading.Thread(target=sweep_launch_dirs, daemon=True,
                      args=(sock_path, container, os.path.dirname(launch_dir), exec_id)).start()
-    claude_host = None
     for arg in bridges:
         if arg.startswith("herdr="):
             server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -991,7 +1106,8 @@ def main():
         elif arg == "spool":
             threading.Thread(target=watch_spool, args=(launch_dir,), daemon=True).start()
         elif arg.startswith("claude-host="):
-            claude_host, port, token = start_claude_host(launch_dir, arg[len("claude-host="):])
+            role, _, claude = arg[len("claude-host="):].partition(":")
+            port, token = start_claude_host(claude_host.host_dir(role), claude)
             env += ["SLK_CLAUDE_HOST_ADDR=host.docker.internal:%d" % port, "SLK_CLAUDE_HOST_TOKEN=" + token]
         elif arg.startswith("page="):
             host, _, fixed = arg[len("page="):].partition(":")
@@ -1024,12 +1140,6 @@ def main():
         sys.exit("slk: docker can't start slk in %s: %s" % (container, e))
     except DOCKER_ERRORS as e:
         sys.exit("slk: can't reach docker at %s: %s" % (where, getattr(e, "strerror", None) or e))
-    finally:
-        # slk is gone or going: its Claude Code sessions end with it.
-        host_stopper = None
-        if claude_host:
-            host_stopper = threading.Thread(target=stop_claude_host, args=(claude_host,), daemon=True)
-            host_stopper.start()
 
     if stopper:
         # The pane or its launcher went away: nobody is left to tell.
@@ -1066,8 +1176,6 @@ def main():
         # The backend never answered: a later launch's sweep removes the
         # launch directory once it is sure nothing runs there.
         sys.exit(code)
-    if host_stopper:
-        host_stopper.join()
     log_dir = os.environ.get("SLK_LOG_DIR")
     if log_dir:
         try:

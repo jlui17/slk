@@ -60,6 +60,20 @@ func (f *follows) choiceOf(k pinned.Key) claudesession.Options {
 	return f.defaultChoice()
 }
 
+// shownChoice is the options k's row shows for what starts next, which
+// Start and Continue run with: while its stopped session can be
+// continued, what Continue runs with (continueOptions), with where a new
+// session runs as the thread's choice; else the thread's choice.
+func (f *follows) shownChoice(k pinned.Key) claudesession.Options {
+	o := f.choiceOf(k)
+	if f.canContinue(k) {
+		c, _ := f.continueOptions(k) // threadpage_sessionrecord_fork.go
+		c.Where = o.Where
+		return c
+	}
+	return o
+}
+
 // readChoice is thread k's kept choice, read off the update loop when a
 // start is pressed: the defaults when none is kept. Only k's own row is
 // read, so another thread's choice never starts this one.
@@ -104,7 +118,8 @@ func optionsRefusal(o claudesession.Options) string {
 // row: one option of the thread, by name. A name slk does not offer is
 // refused without being repeated. While the session runs, the host
 // changes it, and the choice is kept once it did; else the choice is
-// kept for the thread's next session.
+// kept for the thread's next session, and, while a stopped session can
+// be continued, in its record too: Continue runs with what the row shows.
 func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 	k := pinnedKeyOf(act.Target)
 	args := act.Args.(*gui.SessionOption)
@@ -137,7 +152,11 @@ func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 			return sessionReplyMsg{id: id, key: k, op: "set", option: opt, name: name, err: host.Set(ctx, key, opt, name)}
 		}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
 	}
-	return a.keepChoice(act.ID, k, opt, name), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	kept := a.keepChoice(act.ID, k, opt, name)
+	if f.canContinue(k) && opt != claudesession.OptionWhere {
+		kept = tea.Batch(kept, a.keepRecordOption(k, opt, name)) // threadpage_sessionrecord_fork.go
+	}
+	return kept, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
 }
 
 // keepChoice sets k's option to name and writes that option to the
@@ -256,7 +275,7 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 	for _, row := range []struct {
 		opt       claudesession.Option
 		noun, key string
-	}{{claudesession.OptionModel, "Model", "m"}, {claudesession.OptionEffort, "Effort", "e"}, {claudesession.OptionMode, "Mode", "p"}, {claudesession.OptionWhere, "Where", "w"}, {claudesession.OptionChrome, "Chrome", "c"}} {
+	}{{claudesession.OptionModel, "Model", "m"}, {claudesession.OptionEffort, "Effort", "e"}, {claudesession.OptionMode, "Mode", "p"}, {claudesession.OptionWhere, "Where", "w"}, {claudesession.OptionChrome, "Chrome", "b"}} {
 		shown := choice.Get(row.opt)
 		if v.Running && t.Options.Get(row.opt) != "" {
 			shown = t.Options.Get(row.opt)
@@ -357,11 +376,11 @@ func (f *follows) startRefusal(k pinned.Key, args any) string {
 	if a, ok := args.(*gui.SessionStart); ok && a != nil {
 		shown = a.Shown
 	}
-	o, read := f.choice[k]
+	_, read := f.choice[k]
 	switch {
 	case !read:
 		return "slk has not read this thread's options yet, so nothing was started. Show its Claude Code panel first."
-	case shown != o.String():
+	case shown != f.shownChoice(k).String():
 		return "The thread's options changed as you pressed Start, so nothing was started. Look at them, then start again."
 	}
 	return ""

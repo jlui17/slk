@@ -62,7 +62,16 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 	if t == nil {
 		return a.sessionPrestart(v) // threadpage_sessionoptions_fork.go
 	}
-	return sessionOptionsPanel(sessionPanelOf(v, t, now), t, a.follows.choiceOf(pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts}), a.follows.chrome) // threadpage_sessionoptions_fork.go
+	k := pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts}
+	v = sessionPanelOf(v, t, now)
+	if v.Stopped != nil {
+		v.Stopped.Continue = a.followConfigured() && a.follows.canContinue(k) // threadpage_sessionrecord_fork.go
+		if v.Stopped.Continue {
+			_, v.Stopped.Notes = a.follows.continueOptions(k)
+		}
+	}
+	v.HostNote = a.follows.hostNote(v.Running)                                   // threadpage_sessionhost_fork.go
+	return sessionOptionsPanel(v, t, a.follows.shownChoice(k), a.follows.chrome) // threadpage_sessionoptions_fork.go
 }
 
 // sessionPanelOf fills v with the transcript t at now.
@@ -112,6 +121,8 @@ func stoppedWhy(e *claudesession.Exit) string {
 	switch {
 	case e == nil:
 		return "Claude Code is not running."
+	case e.Words != "": // a session slk restored (threadpage_sessionrecord_fork.go)
+		return e.Words
 	case e.ByStop:
 		return "Stopped by you."
 	case e.Code != nil && *e.Code == 0:

@@ -525,7 +525,7 @@ func reducePinnedMsg(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	case PinnedThreadReadMsg:
 		return a.pinnedRead(m), true
 	case PinnedVersionMsg:
-		return tea.Batch(a.pinnedVersionMoved(m.Version), a.rereadChoices()), true // rereadChoices: threadpage_sessionoptions_fork.go
+		return tea.Batch(a.pinnedVersionMoved(m.Version), a.rereadChoices(), a.readSessionRecords()), true // rereadChoices: threadpage_sessionoptions_fork.go; readSessionRecords: threadpage_sessionrecord_fork.go
 	case pinnedReloadedMsg:
 		return a.pinnedReloaded(m), true
 	case pinnedSeededMsg:
@@ -582,7 +582,7 @@ func (a *App) pinnedLoaded(m PinnedThreadsLoadedMsg) tea.Cmd {
 	a.endPinnedHold(now, false)
 	p.changed()
 	a.publishPinnedHerdr()
-	return tea.Batch(a.armPinnedTimer(), a.readPinnedThreads())
+	return tea.Batch(a.armPinnedTimer(), a.readPinnedThreads(), a.readSessionRecords()) // readSessionRecords: threadpage_sessionrecord_fork.go
 }
 
 // pinnedRead lands one read of a pinned thread from Slack: the thread is

@@ -143,7 +143,8 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 }
 
 // UnpinThread deletes the thread's row, which is also its :agent mark,
-// and moves the version when there was one.
+// and moves the version when there was one. Its Claude Code session's
+// record notes when (PruneSessionRecords).
 func (db *DB) UnpinThread(workspaceID, channelID, threadTS string) error {
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
@@ -154,7 +155,14 @@ func (db *DB) UnpinThread(workspaceID, channelID, threadTS string) error {
 			return false, err
 		}
 		n, err := res.RowsAffected()
-		return n > 0, err
+		if err != nil || n == 0 {
+			return false, err
+		}
+		_, err = tx.Exec(`
+			UPDATE pinned_thread_sessions SET unpinned_at = ?
+			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
+			time.Now().Unix(), workspaceID, channelID, threadTS)
+		return true, err
 	})
 	if err != nil {
 		return fmt.Errorf("unpinning thread: %w", err)

@@ -2504,7 +2504,7 @@ const landings = {
   'open-pinned-thread': 'thread', 'pin-thread': 'thread', 'unpin-thread': 'stays', 'settle-thread': 'stays', 'unsettle-thread': 'stays',
   'snooze-thread': 'stays', 'wake-thread': 'stays', 'undo-thread-move': 'channel|thread', 'preview-thread': 'stays', 'start-session': 'stays',
   'send-to-session': 'stays', 'answer-session': 'stays', 'interrupt-session': 'stays', 'stop-session': 'stays', 'set-session-option': 'stays',
-  'read-session-options': 'stays',
+  'read-session-options': 'stays', 'continue-session': 'stays',
   'rename-thread': 'stays', 'auto-rename-thread': 'stays', // a pinned thread's title (pinnedtitle.js)
   'set-thread-group': 'stays', 'new-thread-group': 'stays', 'edit-thread-group': 'stays', 'ungroup-threads': 'stays',
 };
@@ -2627,7 +2627,7 @@ const writes = new Set([
   'open-link-in', 'copy-profile', 'show-pane', 'shortcut-list', 'search-here', 'dm-order', 'switch-workspace', 'open-direct-message', 'command',
   'command-line', 'pin-thread', 'unpin-thread', 'settle-thread', 'unsettle-thread', 'snooze-thread', 'wake-thread', 'undo-thread-move',
   'start-session', 'send-to-session', 'answer-session', 'interrupt-session', 'stop-session', 'set-session-option',
-  'read-session-options',
+  'read-session-options', 'continue-session',
   'rename-thread', 'auto-rename-thread',
   'set-thread-group', 'new-thread-group', 'edit-thread-group', 'ungroup-threads',
 ]);

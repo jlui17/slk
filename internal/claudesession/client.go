@@ -16,23 +16,50 @@ import (
 )
 
 // Event is one line the host sends about a session: exactly one of
-// Started, Line, Text, Options or Exit is set.
+// Started, Line, Text, Note, Prompt, Answered, Options or Exit is set. N
+// counts the session's own events from 1: a Hello names the last one slk
+// has. An Event with Welcome set is the host's answer to a Hello, in its
+// place among the events (Key empty).
 type Event struct {
-	Key     string          `json:"key"`
-	Seq     uint64          `json:"seq"`
-	Started *Started        `json:"started,omitempty"`
-	Line    json.RawMessage `json:"line,omitempty"`
-	Text    *string         `json:"text,omitempty"`
-	Exit    *Exit           `json:"exit,omitempty"`
+	Key     string   `json:"key"`
+	Seq     uint64   `json:"seq"`
+	N       uint64   `json:"n"`
+	Welcome *Welcome `json:"-"`
+	Started *Started `json:"started,omitempty"`
+	// Prompt is a prompt that went in, from any slk (a start's first
+	// message too); Answered an ask a slk answered.
+	Prompt   *Prompt   `json:"prompt,omitempty"`
+	Answered *Answered `json:"answered,omitempty"`
+	// Note is the host's own words on the session: it interrupted an
+	// ask nobody answered while no slk was attached.
+	Note *string         `json:"note,omitempty"`
+	Line json.RawMessage `json:"line,omitempty"`
+	Text *string         `json:"text,omitempty"`
+	Exit *Exit           `json:"exit,omitempty"`
 	// Options is a change of an option claude took, as claude says it
-	// took it: {"mode": "plan"}; Late, with it, names what was asked when
-	// claude answered after the host's wait.
+	// took it: {"mode": "plan"}; Names, with it, names it as the tables
+	// do (the name asked where claude's words are not one, as a full
+	// model name); Late names what was asked when claude answered after
+	// the host's wait.
 	Options map[string]string `json:"options,omitempty"`
+	Names   map[string]string `json:"names,omitempty"`
 	Late    map[string]string `json:"late,omitempty"`
 	// OptionWaiting says a change got no answer in the host's wait: the
 	// option is not confirmed. OptionRefused is claude's late refusal.
 	OptionWaiting *OptionWaiting `json:"option_waiting,omitempty"`
 	OptionRefused *OptionRefused `json:"option_refused,omitempty"`
+}
+
+// Prompt is a prompt the host put in.
+type Prompt struct {
+	Text string `json:"text"`
+}
+
+// Answered is the answer one slk gave an ask: allow, or deny with Text.
+type Answered struct {
+	RequestID string `json:"request_id"`
+	Allow     bool   `json:"allow"`
+	Text      string `json:"text"`
 }
 
 // OptionWaiting names the option whose change claude has not answered.
@@ -49,9 +76,51 @@ type OptionRefused struct {
 // Started says the host started claude for the session, in Folder, with
 // Options (by name), in the worktree named Worktree ("" for none).
 type Started struct {
-	Folder   string            `json:"folder"`
-	Options  map[string]string `json:"options"`
-	Worktree string            `json:"worktree"`
+	Folder    string            `json:"folder"`
+	Options   map[string]string `json:"options"`
+	Worktree  string            `json:"worktree"`
+	SessionID string            `json:"session_id"`
+	// Run names this run of the session (a start, a Continue): its
+	// events' N count from 1.
+	Run string `json:"run"`
+}
+
+// Since is what slk has of a session's events: the last one's N, in the
+// run Run.
+type Since struct {
+	Run string `json:"run"`
+	N   uint64 `json:"n"`
+}
+
+// Welcome is the host's answer to Hello: its id and code, and each
+// session it runs or ended within 30 min. The events after each
+// session's Since follow it on Events, then the live ones.
+type Welcome struct {
+	Protocol int    `json:"protocol"`
+	HostID   string `json:"host_id"`
+	Code     string `json:"code"`
+	// Stale says host.py changed on disk since the host started: it
+	// exits once no session runs, and the next dial runs the new code.
+	Stale    bool          `json:"stale"`
+	Sessions []HostSession `json:"sessions"`
+}
+
+// HostSession is one session in a Welcome. A running one has InTurn and
+// its open asks' lines (Asks); an ended one its Exit. Lost counts the
+// events after slk's Since that the host no longer kept.
+type HostSession struct {
+	Key       string            `json:"key"`
+	Run       string            `json:"run"`
+	SessionID string            `json:"session_id"`
+	Folder    string            `json:"folder"`
+	Worktree  string            `json:"worktree"`
+	Options   map[string]string `json:"options"`
+	StartedAt int64             `json:"started_at"`
+	N         uint64            `json:"n"`
+	InTurn    bool              `json:"in_turn"`
+	Asks      []json.RawMessage `json:"asks"`
+	Exit      *Exit             `json:"exit"`
+	Lost      int               `json:"lost"`
 }
 
 // Exit is how claude ended: Code with no Signal, Signal when a signal
@@ -63,6 +132,9 @@ type Exit struct {
 	ByStop bool     `json:"by_stop"`
 	Reason string   `json:"reason"`
 	Stderr []string `json:"stderr"`
+	// Words is slk's own sentence for a session it restored from its
+	// cache (Restored), never the host's.
+	Words string `json:"-"`
 }
 
 // RefusedError is the host's refusal of a request, in its words.
@@ -90,6 +162,7 @@ type Client struct {
 	mu      sync.Mutex
 	nextID  int
 	pending map[int]chan reply
+	hellos  map[int]bool // the pending requests that are hellos
 	closed  bool
 	events  chan Event
 }
@@ -110,7 +183,7 @@ func NewClient(conn net.Conn, token string) (*Client, error) {
 		conn.Close()
 		return nil, fmt.Errorf("greet the claude host: %w", err)
 	}
-	c := &Client{conn: conn, pending: map[int]chan reply{}, events: make(chan Event, 1024)}
+	c := &Client{conn: conn, pending: map[int]chan reply{}, hellos: map[int]bool{}, events: make(chan Event, 1024)}
 	go c.read()
 	return c, nil
 }
@@ -131,7 +204,15 @@ func (c *Client) read() {
 			c.mu.Lock()
 			ch := c.pending[*head.Reply]
 			delete(c.pending, *head.Reply)
+			hello := c.hellos[*head.Reply]
+			delete(c.hellos, *head.Reply)
 			c.mu.Unlock()
+			// A welcome goes on Events where the host sent it: before the
+			// replay that follows it.
+			var w Welcome
+			if hello && head.OK && json.Unmarshal(sc.Bytes(), &w) == nil {
+				c.events <- Event{Welcome: &w}
+			}
 			if ch != nil {
 				ch <- reply{ok: head.OK, err: head.Error, raw: append([]byte(nil), sc.Bytes()...)}
 			}
@@ -158,9 +239,17 @@ func (c *Client) read() {
 // connection ends.
 func (c *Client) Events() <-chan Event { return c.events }
 
-// Close ends the connection. The host stops every session when slk's
-// last connection closes.
+// Close ends the connection. The host's sessions run on.
 func (c *Client) Close() error { return c.conn.Close() }
+
+// Hello says what slk has of each session (since, by key) and returns the
+// host's Welcome; the events slk missed follow on Events. A client says
+// it first, before any request, or not at all.
+func (c *Client) Hello(ctx context.Context, since map[string]Since) (Welcome, error) {
+	var w Welcome
+	err := c.requestInto(ctx, "hello", map[string]any{"since": since}, &w)
+	return w, err
+}
 
 func (c *Client) request(ctx context.Context, op string, fields map[string]any) error {
 	return c.requestInto(ctx, op, fields, nil)
@@ -177,6 +266,9 @@ func (c *Client) requestInto(ctx context.Context, op string, fields map[string]a
 	id := c.nextID
 	ch := make(chan reply, 1)
 	c.pending[id] = ch
+	if op == "hello" {
+		c.hellos[id] = true
+	}
 	fields["op"], fields["id"] = op, id
 	line, err := json.Marshal(fields)
 	if err == nil {
@@ -211,10 +303,25 @@ func (c *Client) requestInto(ctx context.Context, op string, fields map[string]a
 
 // Start asks the host to start claude for key: argv's first word must be
 // "claude", folder an existing absolute folder, first the first prompt,
-// opts names the session's options, and worktree the worktree's name
-// when opts.Where is "worktree".
-func (c *Client) Start(ctx context.Context, key string, argv []string, folder, first string, opts Options, worktree string) error {
-	req := map[string]any{"key": key, "argv": argv, "folder": folder, "first_message": first, "options": opts.Map()}
+// opts names the session's options, worktree the worktree's name when
+// opts.Where is "worktree", and sessionID the conversation's id
+// (NewSessionID), which the host passes as --session-id.
+func (c *Client) Start(ctx context.Context, key string, argv []string, folder, first string, opts Options, worktree, sessionID string) error {
+	req := map[string]any{"key": key, "argv": argv, "folder": folder, "first_message": first, "options": opts.Map(), "session_id": sessionID}
+	if worktree != "" {
+		req["worktree"] = worktree
+	}
+	return c.request(ctx, "start", req)
+}
+
+// Resume asks the host to continue the conversation sessionID for key
+// (claude --resume), in folder or its worktree as it ran, with opts
+// passed again; message, unless "", is its first prompt.
+func (c *Client) Resume(ctx context.Context, key string, argv []string, folder, message string, opts Options, worktree, sessionID string) error {
+	req := map[string]any{"key": key, "argv": argv, "folder": folder, "options": opts.Map(), "resume": sessionID}
+	if message != "" {
+		req["first_message"] = message
+	}
 	if worktree != "" {
 		req["worktree"] = worktree
 	}

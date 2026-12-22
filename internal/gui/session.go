@@ -23,11 +23,15 @@ const (
 	// ActionSetSessionOption chooses one of the session's options
 	// (SessionOption): its model, effort or permission mode.
 	ActionSetSessionOption = "set-session-option"
+	// ActionContinueSession resumes the thread's stopped session (claude
+	// --resume): its Target and SessionStart.
+	ActionContinueSession = "continue-session"
 )
 
-// SessionStart is a start-session's own field: the options the panel's
-// row showed when the reader pressed Start (its part's data-choice),
-// which slk starts with only if they are still the thread's.
+// SessionStart is a start-session's or continue-session's own field:
+// the options the panel's row showed when the reader pressed Start or
+// Continue (its part's data-choice), which slk runs with only if they
+// are still what the row shows.
 type SessionStart struct {
 	Shown string `json:"shown"`
 }

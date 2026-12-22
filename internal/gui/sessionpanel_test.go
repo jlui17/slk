@@ -99,6 +99,17 @@ func TestRenderSessionPanel_Stopped(t *testing.T) {
 	}
 }
 
+// A session slk can continue with other options than it ran with says
+// so on its card, before the press.
+func TestRenderSessionPanel_StoppedSaysWhatContinueChanges(t *testing.T) {
+	v := sessionPanelOf(pinned.StateStopped)
+	v.Stopped = &SessionStopped{Why: "Stopped by you.", Continue: true, Notes: []string{"slk no longer offers its permission mode, so it continues with Ask first."}}
+	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><p class="sp-foot"`)
+	if h := `<p class="sp-cnote">slk no longer offers its permission mode, so it continues with Ask first.</p><div class="sp-acts">`; !strings.Contains(card, h) {
+		t.Errorf("the card has no %s:\n%s", h, card)
+	}
+}
+
 // Every string slk and claude give the panel is escaped: the transcript,
 // the ask, the reason, stderr, the folder, the words.
 func TestRenderSessionPanel_Escapes(t *testing.T) {

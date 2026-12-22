@@ -4,8 +4,8 @@
 // /, with the token gone from the address and the tab's history and a
 // host-only, HttpOnly, Secure, SameSite=Strict cookie that is not the
 // token; the page works at / (its parts, a key's request, slk quitting
-// and coming back, the Claude Code panel's box, a copy reaching the
-// clipboard); the token is nowhere in the page or its requests there;
+// and coming back, the Claude Code panel's box and Continue, a copy
+// reaching the clipboard); the token is nowhere in the page or its requests there;
 // and a page of another local origin,
 // of the same site (t3slack.localhost at another port) or not
 // (other.localhost), gets nothing with an <img>, a <script>, a fetch with
@@ -108,6 +108,19 @@ if (look === 't3') {
   const n = s.posts.length;
   await page.key('Enter');
   check('Enter in the panel\'s box at / sends the session its prompt', await until(async () => s.posts.slice(n).some((p) => p.type === 'send-to-session' && p.text === 'look at the logs'), 2000), s.posts.slice(n));
+  // A session slk quit under, with Continue, at /.
+  parts.session = () => read('session', 'quit', 'session.html');
+  s.push('session');
+  check('the stopped card with Continue shows at /', await until(() => js(`!!document.querySelector('#session [data-action="continue-session"]')`)));
+  await page.endHold(); // the card changed under his place in the panel
+  // Continue names the options row it showed, so the row, drawn again
+  // with the card, must have held still too.
+  await until(() => js("[...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now()))"));
+  const m = s.posts.length;
+  await page.click('#session [data-action="continue-session"]');
+  check('a click on Continue at / sends continue-session', await until(async () => s.posts.slice(m).some((p) => p.type === 'continue-session'), 2000), s.posts.slice(m));
+  const cont = s.appSeen.filter((r) => r.method === 'POST' && r.url.endsWith('action')).at(-1);
+  check('Continue went to the app\'s host as the page\'s own', !!cont && cont.site === 'same-origin' && cont.origin === `http://${APP}:${port}` && cont.cookie && cont.status === 200, cont);
 }
 
 // A copy at / reaches the clipboard (copy.js): the app's host is a secure

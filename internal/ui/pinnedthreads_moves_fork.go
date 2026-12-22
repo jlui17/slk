@@ -353,7 +353,7 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 	case r.before == nil:
 		delete(p.entries, r.key)
 		a.notePinnedEdit(r.key)
-		cmd = a.pinnedWrite(func(s PinnedThreadService) error { return s.Unpin(r.key) })
+		cmd = tea.Batch(a.pinnedWrite(func(s PinnedThreadService) error { return s.Unpin(r.key) }), a.stopFollowOnUnpin(r.key)) // threadpage_session_fork.go
 		p.changed()
 	case !ok:
 		restored := *r.before
@@ -493,6 +493,8 @@ func (a *App) pinnedReloaded(m pinnedReloadedMsg) tea.Cmd {
 				delete(p.entries, k)
 				a.placeInFrozen(k, now)
 				p.changed()
+				// Another slk unpinned it: its session stops here too.
+				cmds = append(cmds, a.stopFollowOnUnpin(k)) // threadpage_session_fork.go
 			}
 		}
 		for k, pin := range stored {

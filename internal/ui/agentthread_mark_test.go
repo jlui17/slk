@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gammons/slk/internal/claudesession"
+	"github.com/gammons/slk/internal/pinned"
 	"github.com/gammons/slk/internal/ui/messages"
 )
 
@@ -224,5 +226,65 @@ func TestAgentMarkedThreadReloadKeepsState(t *testing.T) {
 	}
 	if len(*calls) != reports {
 		t.Errorf("reload re-reported the thread: %+v", (*calls)[reports:])
+	}
+}
+
+// :agent on a pinned thread is its Unpin: the sidebar's notice with
+// Undo, and its session stopped.
+func TestAgentUnmarkOfAPinnedThread_IsItsUnpin(t *testing.T) {
+	svc := newFakePinned()
+	k := personPin(svc, 300, "who has the van keys?")
+	a, _, _, _ := pinnedApp(t, svc)
+	marks := fakeAgentMarks{{k.Team, k.Channel, k.Thread}: true}
+	a.SetAgentThreadMarks(marks)
+	fakes := &followFakes{fail: map[string]error{}}
+	a.SetSessionHost(fakeSessionHost{fakes}, testSessionConfig)
+	a.follows.byKey = map[pinned.Key]*claudesession.Transcript{k: claudesession.NewTranscript(sessionKey(k), "/src/kiosk", "hi", pinClock)}
+	a.setThreadPanel(markParent, markReplies, k.Channel, k.Thread)
+	cmd := executeCommand(a, "agent")
+	if out := a.statusbar.View(120); !strings.Contains(out, "Unmarked agent thread") {
+		t.Errorf("statusbar = %q", out)
+	}
+	runPinned(a, cmd)
+	waitPinnedWrites(a)
+	if _, ok := svc.pins[k]; ok {
+		t.Error("still pinned in the store")
+	}
+	if got := fakes.calls(); !strings.HasSuffix(got, "stop "+sessionKey(k)+"]") {
+		t.Errorf("calls %s; want its session stopped", got)
+	}
+	n := a.threadPage.pinned.notice
+	if n == nil || !n.Undo || !strings.HasPrefix(n.What, "Unpinned") {
+		t.Fatalf("notice %+v", n)
+	}
+	if _, err := a.undoPinnedMove(n.ID); err != nil {
+		t.Errorf("undo: %v", err)
+	}
+}
+
+// With pinned threads, :agent's mark is a pin as the sidebar makes it:
+// the thread joins the sidebar at once, with the notice and Undo, and
+// slk reads it as marked before the store has it.
+func TestAgentMarkOfAThreadWithPinnedThreads_PinsIt(t *testing.T) {
+	svc := newFakePinned()
+	personPin(svc, 300, "who has the van keys?")
+	a, _, _, _ := pinnedApp(t, svc)
+	a.SetAgentThreadMarks(fakeAgentMarks{})
+	k := pinned.Key{Team: "T1", Channel: "C1", Thread: "100.0"}
+	a.setThreadPanel(markParent, markReplies, k.Channel, k.Thread)
+	cmd := executeCommand(a, "agent")
+	if !a.agentThreadMarked(k.Channel, k.Thread) {
+		t.Error("not marked before the store has it")
+	}
+	runPinned(a, cmd)
+	waitPinnedWrites(a)
+	if _, ok := svc.pins[k]; !ok {
+		t.Error("not pinned in the store")
+	}
+	if n := a.threadPage.pinned.notice; n == nil || !n.Undo || !strings.HasPrefix(n.What, "Pinned") {
+		t.Errorf("notice %+v", n)
+	}
+	if !a.tracksThread("T1", "C1", "100.0") {
+		t.Error("not tracked")
 	}
 }
