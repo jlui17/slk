@@ -67,14 +67,6 @@ if [ "$(cat "$stamp" 2>/dev/null)" != "$vol_created" ]; then
   printf '%s\n' "$vol_created" >"$stamp"
 fi
 
-ensure_backend
-ensure_binary
-
-# The container has no host timezone, so timestamps render as UTC unless the
-# host zone rides in; the image's Debian tzdata resolves the name.
-tz="${TZ:-$(readlink /etc/localtime | sed 's|.*/zoneinfo/||')}"
-
-
 # A run either draws the TUI or runs a CLI subcommand. Only the TUI opens
 # links and pastes, so the browser spool watcher and the clipboard bridge
 # are TUI-only; the herdr bridge also serves every `slk herdr` command,
@@ -91,6 +83,26 @@ case "${1:-}" in
 esac
 herdr_bridge=$tui
 [ "${1:-}" = herdr ] && herdr_bridge=1
+
+ensure_backend
+# The app keeps its build (gui_bin_name, tools/backend.sh): its launch
+# builds only a binary that is missing, and tools/gui-refresh.sh alone
+# replaces one that is there. Every other launch runs the tree's build.
+if [ -n "$gui" ] && [ -n "$gui_bin_name" ]; then
+  bin_name=$gui_bin_name
+  [ -x "$repo/bin/$bin_name" ] || ensure_binary
+else
+  ensure_binary
+fi
+# Read here, right after the build check, and kept with the launch below:
+# another launch can rebuild bin/<bin> under a running slk, so the file
+# says what the next launch gets, not what this one runs.
+build=$(build_record "$repo/bin/$bin_name")
+
+# The container has no host timezone, so timestamps render as UTC unless the
+# host zone rides in; the image's Debian tzdata resolves the name.
+tz="${TZ:-$(readlink /etc/localtime | sed 's|.*/zoneinfo/||')}"
+
 
 # The ID marks every process this launch starts in the backend, so the
 # bridge (and tools/refresh-sessions.sh) can stop exactly those. The
@@ -162,6 +174,19 @@ if [ -n "$tui$gui" ]; then
   themes_env=(-e SLK_PAGE_THEMES="$spool/page-themes")
 fi
 
+# What a slk gui launch runs, for tools/gui-status.sh: the build's record
+# and the commit whose launcher and bridge these are, in the launch's
+# directory. slk gets the build's three values in its environment, which a
+# binary from before them ignores; a value from the launcher never goes to
+# slk as a new argument, which such a binary would refuse to start with.
+build_env=()
+if [ -n "$gui" ]; then
+  printf '%s\nlauncher_commit=%s\n' "$build" "$(cd "$repo" && git rev-parse HEAD)" >"$spool/gui-build"
+  build_env=(-e SLK_BUILD_SRC="$(record_value src <<<"$build")"
+    -e SLK_BUILD_COMMIT="$(record_value commit <<<"$build")"
+    -e SLK_BUILD_DIRTY="$(record_value dirty <<<"$build")")
+fi
+
 # One host-side Python process per launch, tools/host-bridge.py, runs slk
 # in the backend over the Docker Engine API with this terminal attached,
 # stops it there once this shell is gone, and serves what the container
@@ -186,18 +211,12 @@ if [ -n "$tui" ] && [ "$(uname)" = Darwin ]; then
   bridges+=(clipboard)
 fi
 [ -n "$tui" ] && bridges+=(anthropic-token spool "page=$backend.orb.local")
-#  - slk gui: the same, at one port that stays across restarts: [gui] port
-#    in the host's config.toml, else 7740, for the user role; a free port
-#    for the agent role, whose launches are many and short. A port taken
-#    on the Mac stops the launch before slk starts.
+#  - slk gui: the same, at one port that stays across restarts for the
+#    user role, and a free port for the agent role (gui_port,
+#    tools/backend.sh). A port taken on the Mac stops the launch before
+#    slk starts.
 if [ -n "$gui" ]; then
-  gui_port=0
-  if [ "$role" = user ]; then
-    gui_port=$(awk '/^\[/ { s = ($0 == "[gui]") } s && /^[ \t]*port[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); sub(/[^0-9].*/, ""); print; exit }' \
-      "$HOME/.config/slk/config.toml" 2>/dev/null || true)
-    { [ -n "$gui_port" ] && [ "$gui_port" -ge 1 ] && [ "$gui_port" -le 65535 ]; } 2>/dev/null || gui_port=7740
-  fi
-  bridges+=(anthropic-token spool "page=$backend.orb.local:$gui_port")
+  bridges+=(anthropic-token spool "page=$backend.orb.local:$(gui_port)")
 fi
 #  - claude-host: the thread page's session panel runs Claude Code on this
 #    Mac, in the role's claude host, which outlives the launch
@@ -275,6 +294,7 @@ exec_args=(-w "$workdir" \
   -e SLK_HOST_CONFIG_KEYS \
   ${config_env[@]+"${config_env[@]}"} \
   ${themes_env[@]+"${themes_env[@]}"} \
+  ${build_env[@]+"${build_env[@]}"} \
   -e GOMEMLIMIT=400MiB \
   -e XDG_CONFIG_HOME=/state/xdg/config \
   -e XDG_DATA_HOME=/state/xdg/data \

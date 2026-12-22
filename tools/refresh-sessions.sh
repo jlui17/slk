@@ -52,7 +52,8 @@ for ws in json.load(sys.stdin)["result"]["workspaces"]:
         for proc in info["result"]["process_info"].get("foreground_processes") or []:
             argv = proc.get("argv") or []
             # A slk in a pane: `run-docker.sh gui` is the app with no
-            # terminal, which a refresh leaves running (restart it by hand).
+            # terminal, which a refresh leaves running (tools/gui-refresh.sh
+            # is its refresh).
             if len(argv) > 1 and os.path.basename(argv[1]) == "run-docker.sh" and argv[2:3] != ["gui"]:
                 # Every one: a reused pid can leave an old launch directory
                 # under the same prefix, and stopping a launch that is gone

@@ -19,6 +19,26 @@ case "$role" in
   user)  state_vol=slk-test-state;  bin_name=slk-linux ;;
   *) echo "SLK_ROLE must be 'agent' or 'user', got '$role'" >&2; exit 1 ;;
 esac
+# The user role's app (slk gui) runs a binary of its own, which only
+# tools/gui-refresh.sh replaces: a launch builds it only when it is
+# missing, so a crash, a reboot or another launch of the role never moves
+# the app to another build. The agent role's slk gui runs the role's
+# binary, built from the tree at every launch, unless SLK_GUI_BIN names
+# one to keep the same way (a test job for the refresh). That name starts
+# with slk-linux-agent-, so nothing in the agent role names a user binary.
+case "$role" in
+  user) gui_bin_name=slk-linux-gui ;;
+  agent)
+    gui_bin_name=${SLK_GUI_BIN:-}
+    case $gui_bin_name in
+      '' | slk-linux-agent-?*) ;;
+      *) echo "SLK_GUI_BIN must start with slk-linux-agent-, got '$gui_bin_name'" >&2; exit 1 ;;
+    esac
+    case $gui_bin_name in
+      *[!a-z0-9-]*) echo "SLK_GUI_BIN must be a file name of a-z, 0-9 and -, got '$gui_bin_name'" >&2; exit 1 ;;
+    esac
+    ;;
+esac
 # A caller that needs a sandbox of its own (tools/bench.py deletes cache.db
 # between runs) names its volume; the role still picks binary and labels.
 state_vol=${SLK_STATE_VOL:-$state_vol}
@@ -42,6 +62,37 @@ backend=slk-${role}-backend${SLK_STATE_VOL:+-$SLK_STATE_VOL}
 launches=$stamp_dir/$backend
 
 docker_start_wait_secs=60
+
+# What a launch runs from the checkout besides the binary: a restart alone
+# brings a change to one of these, with no build.
+launcher_files=(tools/run-docker.sh tools/backend.sh tools/stop-exec.sh tools/sync-host-config.sh tools/spool-open)
+bridge_file=tools/host-bridge.py
+
+# The port slk gui's page is served at on this Mac, the same after every
+# restart: for the user role [gui] port in the host's config.toml, else
+# 7740. The agent role, whose launches are many and short, takes a free
+# one (0) unless SLK_GUI_PORT names one, as a job that is restarted and
+# watched at its port does; it never takes the user role's.
+gui_port() {
+  local port agent_port
+  port=$(awk '/^\[/ { s = ($0 == "[gui]") } s && /^[ \t]*port[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); sub(/[^0-9].*/, ""); print; exit }' \
+    "$HOME/.config/slk/config.toml" 2>/dev/null || true)
+  { [ -n "$port" ] && [ "$port" -ge 1 ] && [ "$port" -le 65535 ]; } 2>/dev/null || port=7740
+  if [ "$role" = agent ]; then
+    agent_port=${SLK_GUI_PORT:-0}
+    case $agent_port in
+      *[!0-9]*) echo "SLK_GUI_PORT must be a plain decimal number, got '$agent_port'" >&2; return 1 ;;
+    esac
+    # Compared as a number: 07740 is the port 7740 to whatever binds it.
+    agent_port=$((10#$agent_port))
+    if [ "$agent_port" -eq "$port" ]; then
+      echo "SLK_GUI_PORT=$SLK_GUI_PORT is the user role's port" >&2
+      return 1
+    fi
+    port=$agent_port
+  fi
+  echo "$port"
+}
 
 docker_answers() {
   docker version -f '{{.Server.Version}}' >/dev/null 2>&1
@@ -133,9 +184,54 @@ source_fingerprint() {
   } | git hash-object --stdin
 }
 
-# Builds this checkout's slk for the role in the backend when the binary is
+# The fingerprint source_fingerprint gives a checkout that holds commit $1
+# and nothing else: the same inputs, read from the commit's tree. A tree
+# whose own fingerprint differs from its HEAD's holds an uncommitted build
+# input.
+commit_fingerprint() {
+  local inputs tab
+  tab=$(printf '\t')
+  inputs=$(cd "$repo" && git -c core.quotepath=off ls-tree -r "$1" -- cmd internal go.mod go.sum |
+    awk -F'\t' '
+      $1 !~ /^100/ { next } # a link or a submodule, which find -type f leaves out
+      { n = split($2, part, "/"); name = part[n] }
+      name ~ /_test\.go$/ || name ~ /^\./ || $2 ~ /\/testdata\// { next }
+      { split($1, entry, " "); print $2 "\t" entry[3] }' | LC_ALL=C sort -t "$tab" -k1,1)
+  { printf '%s\n' "${build_flags[*]}" "$(printf '%s\n' "$inputs" | cut -f1)"
+    printf '%s\n' "$inputs" | cut -f2
+  } | git hash-object --stdin
+}
+
+# record_value <key>: the value of one key=value line of a build record on
+# stdin, or nothing.
+record_value() {
+  sed -n "s/^$1=//p"
+}
+
+# build_record <binary>: what the binary at that path is a build of, as
+# key=value lines.
+#   src     the fingerprint of the sources it was built from (<binary>.src)
+#   commit  the commit the checkout held when it was built
+#   dirty   yes when the build's inputs were not that commit's
+# <binary>.build holds all three since builds write it. A binary from
+# before that, or one a launcher from before that rebuilt, has only its
+# fingerprint: a record whose src is not <binary>.src is not this
+# binary's.
+build_record() {
+  local bin=$1 src
+  src=$(cat "$bin.src" 2>/dev/null) || return 0
+  if [ "$(record_value src 2>/dev/null <"$bin.build")" = "$src" ]; then
+    cat "$bin.build"
+  else
+    printf 'src=%s\n' "$src"
+  fi
+}
+
+# ensure_binary [<bin>]: builds this checkout's slk as bin/<bin> (the
+# role's binary when none is named) in the backend when it is
 # missing or was built from other sources than the tree holds now:
-# bin/<bin>.src records the fingerprint of the sources it was built from.
+# bin/<bin>.src records the fingerprint of the sources it was built from,
+# and bin/<bin>.build the whole build record (build_record).
 # Every launch runs it, and so does tools/refresh-sessions.sh, once, while
 # none of its sessions runs.
 #
@@ -146,17 +242,21 @@ source_fingerprint() {
 # build is written beside the binary and renamed over it, so the path
 # only ever holds a whole binary.
 ensure_binary() {
-  local bin="$repo/bin/$bin_name" fingerprint
+  local name=${1:-$bin_name} bin fingerprint commit dirty=no
+  bin=$repo/bin/$name
   fingerprint=$(source_fingerprint)
   [ -x "$bin" ] && [ "$(cat "$bin.src" 2>/dev/null)" = "$fingerprint" ] && return
+  commit=$(cd "$repo" && git rev-parse HEAD)
+  [ "$(commit_fingerprint "$commit")" = "$fingerprint" ] || dirty=yes
   docker exec -w "$repo" -e GOFLAGS=-buildvcs=false "$backend" sh -c '
-    out=$1 fingerprint=$2; shift 2
+    out=$1 fingerprint=$2 commit=$3 dirty=$4; shift 4
     mkdir -p "$(dirname "$out")"
     exec 9>"$out.lock"
     flock -n 9 || { echo "slk: waiting for another launch to build $(basename "$out")..." >&2; flock 9; }
     [ -x "$out" ] && [ "$(cat "$out.src" 2>/dev/null)" = "$fingerprint" ] && exit 0
     echo "slk: $(basename "$out") missing or built from other sources, rebuilding in docker (10-60s)..." >&2
     go build "$@" -o "$out.new" ./cmd/slk && mv -f "$out.new" "$out" || { rm -f "$out.new"; exit 1; }
+    printf "src=%s\ncommit=%s\ndirty=%s\n" "$fingerprint" "$commit" "$dirty" >"$out.build"
     echo "$fingerprint" >"$out.src"
-  ' sh "bin/$bin_name" "$fingerprint" "${build_flags[@]}"
+  ' sh "bin/$name" "$fingerprint" "$commit" "$dirty" "${build_flags[@]}"
 }

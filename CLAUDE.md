@@ -77,6 +77,12 @@ docker container or volume that isn't one this session created and isn't
 labeled `slk.role=agent` — the user's live session runs from the same
 image and checkout.
 
+The user's app (`slk gui` under launchd, label `slk-gui`) runs its own
+binary, `bin/slk-linux-gui`. Only `tools/gui-refresh.sh` builds or replaces
+it and restarts the app, and an agent's session runs that only after the
+user said to restart (`--owner-said-restart`). `tools/gui-status.sh` only
+reads: it says which commit the app runs and what main has that it lacks.
+
 Details: `docs/developing-on-santa-hosts.md`.
 
 ## A UI or UX change comes with a try-it tab

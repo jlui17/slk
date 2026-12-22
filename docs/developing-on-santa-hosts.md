@@ -206,7 +206,8 @@ relaunches any session, so that is when the change takes effect.
 ### Rebuilds
 
 A launch rebuilds `bin/<bin>` (`slk-linux`, or `slk-linux-agent` for an
-agent) when the sources differ from the ones it was built from.
+agent) when the sources differ from the ones it was built from; the user
+role's `slk gui` keeps its build instead (`tools/gui-refresh.sh`, below).
 `bin/<bin>.src` holds a fingerprint of the build flags and of every
 non-test file under `cmd/` and `internal/` plus `go.mod` and `go.sum`, by
 content, so deleting or renaming a file counts as a change and touching
@@ -220,6 +221,92 @@ file keeps reading its old contents after the file is renamed over or
 deleted; only an overwrite in place would change them. So a refresh
 builds before it stops anything: a failed build leaves every session
 running, and each is down only for its relaunch.
+
+### What the app runs: `tools/gui-status.sh`
+
+```sh
+tools/gui-status.sh          # the user role's T3Slack (slk gui)
+tools/gui-status.sh agent    # the agent role's
+```
+
+Prints the build the running app was started with, how many commits main
+is ahead of that build and what each changes (page, Go, bridge, launcher,
+claude host), and the state of the launchd job that keeps the app up. It
+only reads, so any session may run it. `--against <ref>` compares with
+another commit than main.
+
+Each build writes `bin/<bin>.build` beside `bin/<bin>.src`: the
+fingerprint, the commit the checkout held, and `dirty=yes` when the
+build's inputs were not that commit's. A `slk gui` launch copies that
+record into its launch directory as `gui-build`, with the commit whose
+launcher and bridge it runs, and the status reads it there. It does not
+read `bin/`: another launch of the role can rebuild the file under a
+running app, so `bin/` says what the next launch gets. An app started by
+a launcher from before the record shows as "not recorded". Test:
+`tools/gui-status-test.sh`.
+
+### A new build for the running app: `tools/gui-refresh.sh`
+
+T3Slack runs under a launchd job, `slk-gui`, which runs
+`tools/run-docker.sh gui` from the main checkout.
+
+**The app runs a binary of its own, `bin/slk-linux-gui`, and only the
+refresh replaces it.** The user role's `slk gui` launch builds that binary
+only when it is missing, and no other launch touches it. So a crash, a
+reboot, a docker restart or a pane launch starts the build the app had,
+whatever main's working tree holds by then. `tools/gui-refresh.sh` is how
+a new build gets there:
+
+1. It refuses outside the main checkout, off `main`, with a merge under
+   way, and with an uncommitted change to a tracked file or a build
+   input. What goes live is a commit.
+2. It stops when the app already runs that build with the launcher and
+   bridge the checkout holds.
+3. It builds while the app runs, into `bin/slk-linux-gui.next` (with
+   `.next.src` and `.next.build`), and runs that binary once as `slk
+   version`. A build that fails, or one that does not run, leaves the
+   app running and no build waiting, and the script exits 1. So does a
+   commit that lands on main during the build, or a build input edited
+   then: the binary could hold files from before and after it. Run the
+   script again.
+4. It waits until the job has run for 30 s, since launchd holds a sooner
+   restart until then with the app already stopped.
+5. It renames the waiting build over the app's binary, restarts the job
+   (`launchctl kickstart -k`), and prints how long the port gave no
+   answer. Nothing else does that rename, so a refresh that stops before
+   it leaves the app's binary as it was; `tools/gui-status.sh` then shows
+   the build as `waiting`.
+
+When only the launcher or the bridge changed, it restarts with no build.
+The launcher and the bridge are scripts in the checkout, so those two do
+move with main at any start.
+
+A job that is loaded and runs nothing is refreshed the same way. That is
+what launchd shows between its tries of an app that dies at every start:
+`state = spawn scheduled` and no pid. The script builds, renames, and
+starts the job with `launchctl kickstart` and no `-k`: launchd then
+starts it at its next try, at most 30 s after the last one, where `-k`
+puts that try off by 30 s more (measured: 27 s and 57 s).
+
+The job's pid must be the same after the build as before it. launchd
+restarts an app that died meanwhile, and starts one that ran nothing;
+the script then renames and restarts nothing, says so, and leaves the
+build waiting. Run it again.
+
+**Only the owner restarts their app.** In an agent's session
+(`CLAUDECODE` set) the script refuses unless `--owner-said-restart` is
+given, and only the session the owner asked for this restart, in words,
+gives it.
+
+To test the script, `SLK_ROLE=agent` points it at a LaunchAgent of your
+own that runs the agent role's `slk gui`, with three variables the job's
+launcher takes too: `SLK_GUI_LABEL` (the job, never `slk-gui`),
+`SLK_GUI_PORT` (a fixed port for an agent-role launch) and `SLK_GUI_BIN`
+(a binary the launch keeps as the app keeps its own, named
+`slk-linux-agent-...`). Any clean checkout will do there. The job must
+run that role's `slk gui`, so a wrong label restarts nothing.
+`tools/gui-refresh-test.sh` covers what the script refuses and, on a
+fake job, the steps of a refresh.
 
 ### Headless use
 
@@ -250,7 +337,9 @@ and tokens when `slk-test-state` exists so agent runs see the state the
 user's working session has), their own binary
 (`bin/slk-linux-agent`), and their own backend, `slk-agent-backend`.
 Agent builds never touch `bin/slk-linux`, so nothing an agent runs changes
-or holds up what a user launch runs. Both scripts also label their
+or holds up what a user launch runs. The app's binary,
+`bin/slk-linux-gui`, has one exception: `tools/gui-refresh.sh
+--owner-said-restart` builds it, on the owner's word (above). Both scripts also label their
 containers `slk.role=agent` or `slk.role=user` — agent-side cleanup stops only what it
 started (a launch by its exec id, a container by recorded name), and must
 never touch anything not labeled `slk.role=agent`. `slk-agent-backend` is

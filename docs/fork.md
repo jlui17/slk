@@ -1128,6 +1128,43 @@ address and its Claude Code sessions.
   first runs. `gui-address` (host:port, no token) is written while it
   runs. slk gui tries its lock again for a moment before it gives up,
   since a pane's `w` holds it for an instant to look.
+- **What runs.** In docker the launcher writes what each slk gui launch
+  runs into the launch's directory (`gui-build`): the fingerprint of the
+  build's sources, the commit it was built at, whether its inputs were
+  that commit's, and the commit of the launcher and bridge. slk gets the
+  first three as `SLK_BUILD_SRC`, `SLK_BUILD_COMMIT` and
+  `SLK_BUILD_DIRTY`. `tools/gui-status.sh` reads the record and says how
+  far main is ahead of the running app and what kind of change each
+  commit is (docs/developing-on-santa-hosts.md). The record is per
+  launch because any other launch of the role can rebuild `bin/<bin>`
+  under a running app. Rejected: stamping the commit into the binary,
+  which links it again at every commit that changes no source.
+- **A new build reaches it through `tools/gui-refresh.sh`.** A restart of
+  the launchd job built with the port down, and a failed build left the
+  app down. The refresh builds while the app runs, runs the new binary
+  once, and restarts the job only then, from a clean main checkout: a
+  failed build leaves the app running, and the port is down for the
+  restart alone (0.38 to 0.68 s over five runs on a test job, where the
+  build took about 3 s more). In an agent's session it runs only with
+  `--owner-said-restart`, the owner's word. Rejected: a watcher that
+  builds or restarts when main changes, which would take a half-applied
+  merge live with nobody's word.
+- **The app keeps its build.** In docker the user role's slk gui runs
+  `bin/slk-linux-gui`, which its launch builds only when it is missing.
+  The refresh builds into `bin/slk-linux-gui.next` and renames that over
+  the binary just before its restart; nothing else does. Before, every
+  start built main's working tree as it was that second, so a crash, a
+  reboot or a docker restart took a change live, and any pane launch
+  rebuilt the binary the app started from next. Two limits: the launcher
+  and the bridge still run from the checkout, so they move with main at
+  any start, and an app nobody refreshes stays old
+  (`tools/gui-status.sh` says how far). Because the launcher can now be
+  newer than the binary it starts, a value it gives slk goes in the
+  environment, which an older binary ignores, never in a new argument,
+  which would stop that binary at its next start. Rejected: letting the
+  build-ahead overwrite the app's binary (a crash would then take the
+  new build), and running the job from a worktree pinned to a ref, which
+  pins the launcher and bridge too but changes the job's plist.
 - **`--new-token`** writes a new token and is refused while slk gui runs
   (the running app keeps the address it started with): stop it, rotate,
   start it.
