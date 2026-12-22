@@ -24,8 +24,9 @@
 // The keyboard is in the panel or not, a state of the page's own as in
 // the pinned sidebar (pinned.js): l from the thread moves it here
 // (columns.js), h or Esc back. While it is here: j and k scroll, i (or
-// Enter) goes to the box, o opens or folds the newest fold of tool calls
-// in view, x interrupts a turn, X stops the session, y
+// Enter) goes to the box, o opens or folds the newest fold in view (tool
+// calls, or a background end), r shows what it runs in the background or folds it
+// (sessionwork.go), x interrupts a turn, X stops the session, y
 // and n answer the open ask, s hides the panel or, once the session
 // stopped, starts a new one; c continues a stopped session slk can
 // resume (its card has Continue). y, n, X, s as a start, c and Enter in
@@ -169,6 +170,7 @@
       if (h === talk) keepFolds(next);
       slk.keyed(h, next);
     }
+    fitWork();
     if (fresh || atEnd) toEnd();
     // A stopped session's box takes nothing: s starts a new one.
     field.placeholder = root.dataset.placeholder || '';
@@ -196,13 +198,87 @@
   };
   const foldInView = () => {
     const t = talk.getBoundingClientRect();
-    const rows = [...talk.querySelectorAll('details[data-fold] > summary')].filter((r) => {
+    const rows = [...talk.querySelectorAll('details[data-fold]:not(.sp-workfold):not(.sp-workend:not([data-cut])) > summary')].filter((r) => {
       const b = r.getBoundingClientRect();
       return b.height > 0 && b.top >= t.top && b.bottom <= t.bottom;
     });
     const d = rows.at(-1)?.parentElement;
-    if (d) d.open = !d.open;
+    if (d?.matches('.sp-workend')) turnWork(d, !d.open);
+    else if (d) d.open = !d.open;
   };
+  // What the session runs in the background (sessionwork.go): its line at
+  // the transcript's end is a fold when it counts more than one task, and
+  // when its one task's name and start time do not both fit the line.
+  // fitWork finds that after each draw and each change of width: it
+  // measures the line with both on it, and marks it data-cut when the
+  // name is cut, which takes the time off the shut line and lets it open
+  // (session-work.css): "time" when the name alone would fit the line,
+  // "name" when it would not, and the line then opens to the name whole;
+  // "under" beside either when the opened line has its time under the
+  // name, which is when the name stays on its one line, and when the
+  // name's first word and the time do not fit one line; "below" beside
+  // "name" when the room beside the line's words holds fewer than 28 of
+  // the name's characters, and the opened name then has its own lines
+  // under the words, the line's whole width. A line that fits both opens
+  // nothing, so one drawn open is shut. The transcript's lines for work
+  // that ended are fitted the same way: one whose name is cut is a fold,
+  // which a click or o opens to the name whole. So are the open list's
+  // rows: a name that does not fit its row's line wraps ("name"), under
+  // the row's first line where the room is that narrow ("below").
+  //
+  // turnWork opens or folds one of these lines at the reader's key or
+  // click. A line opened with the transcript at its end keeps it there,
+  // unless its first line would then be above the view: that line goes
+  // to the view's top. r shows what the background line folds from
+  // anywhere in the transcript, and folds it when the line was in view
+  // and open.
+  const fitWork = () => {
+    const lines = [...talk.querySelectorAll('details.sp-workfold[data-one], details.sp-workend, details.sp-workfold[open] .sp-calls > .sp-tool')].map((d) => [d, d.querySelector('code')]).filter(([, what]) => what);
+    for (const [d] of lines) d.removeAttribute('data-cut');
+    const cut = lines.map(([d, what]) => {
+      if (what.scrollWidth <= what.clientWidth) return '';
+      const time = d.matches('.sp-workfold') && what.parentElement.querySelector('.sp-n');
+      const room = time ? what.parentElement.clientWidth : what.clientWidth;
+      if (time && what.scrollWidth < room) return 'time under';
+      // On its one line the name is scrollWidth wide, so a character of it is scrollWidth over its length.
+      if (room * what.textContent.length < 28 * what.scrollWidth) return 'name below';
+      return time && what.querySelector('.sp-w').offsetWidth + 7 + time.offsetWidth > room ? 'name under' : 'name';
+    });
+    lines.forEach(([d], i) => {
+      if (cut[i]) d.dataset.cut = cut[i];
+      else if (d.open) d.open = false;
+    });
+  };
+  const workFold = () => talk.querySelector('details.sp-workfold:not([data-one]), details.sp-workfold[data-cut]');
+  const turnWork = (d, open, toIt = atEnd) => {
+    d.open = open;
+    fitWork(); // the rows it shows now, before the transcript is placed by their height
+    if (open && toIt) {
+      const line = d.querySelector('summary');
+      const above = () => talk.getBoundingClientRect().top - line.getBoundingClientRect().top;
+      toEnd();
+      if (above() > 0) slk.ownScroll(talk, (t) => { t.scrollTop -= above(); });
+    }
+    seeEnd();
+  };
+  const toggleWork = () => {
+    const d = workFold();
+    if (!d) return;
+    const line = d.querySelector('summary').getBoundingClientRect();
+    const view = talk.getBoundingClientRect();
+    turnWork(d, !(d.open && line.top >= view.top && line.bottom <= view.bottom), true);
+  };
+  talk.addEventListener('click', (e) => {
+    const d = e.target.closest?.('details:is(.sp-workfold, .sp-workend) > summary')?.parentElement;
+    if (!d) return;
+    e.preventDefault(); // a line that holds nothing back opens nothing
+    if (d.matches('.sp-workfold:not([data-one]), [data-cut]')) turnWork(d, !d.open);
+  });
+  talk.addEventListener('toggle', (e) => {
+    if (!e.target.classList?.contains('sp-workfold')) return;
+    if (e.target.open && atEnd) toEnd();
+    fitWork();
+  }, true);
   // A code block's Copy puts its code on the clipboard (slk.copy): the
   // write starts in the reader's press, which the page's press rule has judged.
   talk.addEventListener('click', async (e) => {
@@ -217,10 +293,12 @@
   // over the box).
   let atEnd = true;
   const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });
-  talk.addEventListener('scroll', () => {
+  const seeEnd = () => {
     atEnd = talk.scrollTop + talk.clientHeight >= talk.scrollHeight - 4;
-  }, { passive: true });
+  };
+  talk.addEventListener('scroll', seeEnd, { passive: true });
   new ResizeObserver(() => {
+    fitWork();
     if (atEnd && shownFor) toEnd();
   }).observe(talk);
 
@@ -564,6 +642,7 @@
     else if (k === 'i' || k === 'Enter') fn = () => !field.disabled && slk.cursor(field);
     else if (k === 'x') fn = interrupt;
     else if (k === 'o') fn = foldInView;
+    else if (k === 'r') fn = toggleWork;
     else if (k === 'X') fn = () => stop(e.timeStamp);
     else if (k === 'y') fn = () => answer(true, e.timeStamp);
     else if (k === 'n') fn = () => answer(false, e.timeStamp);
@@ -587,7 +666,8 @@
     all: () => [
       { keys: ['j', 'k'], label: 'Scroll' },
       { keys: ['i'], label: 'Write to Claude Code' },
-      { keys: ['o'], label: 'Open or fold the newest tool calls in view' },
+      { keys: ['o'], label: 'Open or fold the newest tool calls or background end in view' },
+      { keys: ['r'], label: 'Open or fold what runs in the background' },
       { keys: ['y', 'n'], label: 'Allow or deny what it asks' },
       { keys: ['x'], label: 'Interrupt its turn' },
       { keys: ['X'], label: 'End the session' },
@@ -604,6 +684,7 @@
       }
       if (running()) out.push({ keys: ['i'], label: 'Write', run: () => here() && slk.cursor(field) });
       out.push({ keys: ['j', 'k'], label: 'Scroll' });
+      if (workFold()) out.push({ keys: ['r'], label: 'Background work', run: () => here() && toggleWork() });
       if (root?.dataset.state === 'session-working') out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
       if (running()) out.push({ keys: ['X'], label: 'End session', run: () => here() && stop() });
       out.push({ keys: ['m', 'e', 'p', 'w', 'b'], label: 'Model, effort, mode, where, Chrome' });

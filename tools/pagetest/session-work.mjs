@@ -1,0 +1,786 @@
+// What the session runs in the background, in the Claude Code panel
+// (internal/gui/sessionwork.go, session-work.css, session.js): one quiet
+// line at the transcript's end while anything runs there, a rank under
+// Working: grey, nothing turning, the turn rule's gap above it in every
+// form. It has the transcript's own two shapes: a line that opens nothing
+// is a tool call's line (the tool icon, then the words), a line that opens
+// is a tool fold's (the chevron, then the words). One task is on the line
+// by its name, its kind before it when it is not a command, and when it
+// started; when both do not fit the time goes first, and the line opens
+// to it under the name; then the name is cut, at its last character that
+// fits, and the line opens to the name whole around its time. More are
+// counted by kind and fold under the line, a row each in the line's
+// order, a long name wrapped between its words, which r or a click opens
+// and o leaves alone; r brings the list into view from anywhere in the
+// transcript. It changes as work ends and goes when none is left; an end
+// is a line that starts its turn and says how, in the same two shapes (a
+// failed one by a triangle, or an amber chevron, and the word; one whose
+// name is cut opens to it, by a click or o, its first line kept in
+// view); it shows again after slk restarted, and says it
+// does not know after lines slk missed, with a question mark for its
+// icon; and a command of hostile marks shows as the text it is. The sessions are the fake claude's background scenarios
+// (fixture/session/work-*). Shot at 1440 and 760, the keys in the panel.
+// Run on lib.mjs's stub and headless Chrome; every name is invented.
+//
+//   node tools/pagetest/session-work.mjs   (tools/page-test.sh runs every check)
+import fs from 'node:fs';
+import { lookOf, stub, browser, check, done, sleep, fixture } from './lib.mjs';
+
+const read = (...p) => fs.readFileSync(fixture(...p), 'utf8');
+const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
+const fx = (st, n) => read('session', st, `${n}.html`);
+const OPEN = quiet('thread-state').match(/data-thread="([^"]*)"/)[1];
+
+const state = { name: 'following' };
+const parts = {
+  ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
+  head: () => quiet('head'),
+  thread: () => quiet('thread'),
+  box: () => quiet('box'),
+  pinned: () => fx(state.name, 'pinned'),
+  'thread-state': () => fx(state.name, 'thread-state'),
+  session: () => fx(state.name, 'session'),
+};
+const s = await stub({
+  part: (n) => parts[n]?.(),
+  parts: Object.keys(parts),
+  action(b, res) {
+    res.statusCode = 202;
+    res.end();
+  },
+});
+
+const page = await browser({ width: 1440, height: 900 });
+await page.open(s.url);
+const { js } = page;
+const { look } = await lookOf(page);
+const until = async (fn, ms = 3000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
+  return false;
+};
+const shown = () => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(OPEN)} && !!document.querySelector('#session .sp-head .st')`);
+// show has slk draw the state name, and waits until the page drew it: the
+// transcript's text is the state's.
+const show = async (name) => {
+  state.name = name;
+  s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
+  await until(shown);
+  await until(() => js(`(() => {
+    const want = new DOMParser().parseFromString(${JSON.stringify(fx(name, 'session'))}, 'text/html').querySelector('[data-slot="talk"]');
+    return document.querySelector('#session .sp-scroll')?.textContent === want.textContent;
+  })()`));
+  await sleep(150);
+  await page.endHold(); // slk drew another session's state under the reader's keys
+};
+// work is what the page draws of the background work now. Its line is
+// what a reader sees of it, in the order he sees it: nothing the page
+// hides.
+const work = () => js(`(() => {
+  const p = document.getElementById('session');
+  const t = p.querySelector('.sp-scroll');
+  const vis = (e) => !!e && e.getClientRects().length > 0 && e.checkVisibility();
+  const txt = (e) => e.innerText.replace(/\\s+/g, ' ').trim();
+  const ink = (v) => { const i = document.createElement('i'); i.style.color = 'var(' + v + ')'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
+  const tone = (e) => { const c = getComputedStyle(e).color; return c === ink('--pn-amber') ? 'amber' : c === ink('--blue') ? 'blue' : c === ink('--ink-muted') ? 'grey' : c; };
+  const line = t.querySelector('.sp-work');
+  const fold = t.querySelector('details.sp-workfold');
+  const whole = fold || line;
+  const box = t.getBoundingClientRect();
+  const inView = (e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1; };
+  const round = (n) => Math.round(n * 2) / 2;
+  const x = (e) => vis(e) ? round(e.getBoundingClientRect().left - box.left) : null;
+  const lines = (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight));
+  // A word the page broke: needless when it would fit a line of its name whole.
+  const broken = (code) => [...code.querySelectorAll('.sp-w')].filter((w) => w.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(code).lineHeight)).map((w) => {
+    const c = w.cloneNode(true); c.style.cssText = 'display:inline-block;white-space:nowrap;max-width:none;position:absolute;visibility:hidden'; code.append(c);
+    const need = c.getBoundingClientRect().width; c.remove();
+    return { word: txt(w), needless: need <= (code.clientWidth || code.parentElement.clientWidth) };
+  });
+  // The spaces of a name on one line: the widest space's own width, and the gaps between its words in the widths of one character.
+  const spaces = (code) => {
+    const ch = document.createElement('span'); ch.textContent = '0'; ch.style.cssText = 'position:absolute;visibility:hidden;margin:0'; code.append(ch);
+    const one = ch.getBoundingClientRect().width; ch.remove();
+    const own = [...code.childNodes].filter((n) => n.nodeType === 3).map((n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().width; });
+    const ws = [...code.querySelectorAll('.sp-w')].map((w) => w.getBoundingClientRect());
+    const gaps = ws.slice(1).map((w, i) => Math.round(10 * (w.left - ws[i].right) / one) / 10);
+    return { own: Math.round(10 * Math.max(0, ...own)) / 10, gaps: [Math.min(...gaps), Math.max(...gaps)] };
+  };
+  const rowOf = (r) => {
+    const b = r.getBoundingClientRect(), code = r.querySelector('code'), age = r.querySelector('.sp-n');
+    return { cells: [...r.children].filter((c) => c.tagName !== 'svg').map(txt), lines: lines(code),
+      whole: code.scrollWidth <= code.clientWidth + 1, ageFirst: !age || age.getBoundingClientRect().top - b.top < 6, ageRight: !age || Math.abs(age.getBoundingClientRect().right - b.right) < 1,
+      kindX: x(r.querySelector('b')), nameX: x(code), below: code.getBoundingClientRect().top >= r.querySelector('b').getBoundingClientRect().bottom - 1, nameRight: round(b.right - code.getBoundingClientRect().right),
+      icon: r.querySelector('svg path')?.getAttribute('d'), face: getComputedStyle(code).fontFamily, x: x(r.querySelector('svg')), broken: broken(code) };
+  };
+  const calls = [...t.querySelectorAll('details:not(.sp-workfold) .sp-calls > .sp-tool, .sp-scroll > .sp-tool')].filter(vis).map(rowOf);
+  const ends = [...t.querySelectorAll('.sp-workend')].filter(vis);
+  const says = line?.querySelector('.sp-sumw'), code = line?.querySelector('code'), age = line?.querySelector('.sp-n');
+  const chev = line?.querySelector(':scope > .sp-chev'), icon = line?.querySelector(':scope > svg:not(.sp-chev)');
+  // The transcript's own shapes: a tool fold's header, a tool call's line, the Working line's word.
+  const sum = [...t.querySelectorAll('details:not(.sp-workfold) > summary.sp-sum')].filter(vis).at(-1);
+  const call = [...t.querySelectorAll('.sp-scroll > .sp-tool')].filter(vis).at(-1);
+  const working = t.querySelector('.sp-working');
+  // The top of an element's own text, whatever its line's height.
+  const textTop = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects()[0].top; };
+  const wordOf = (e) => { const r = document.createRange(); r.selectNodeContents([...e.childNodes].find((n) => n.nodeType === 3)); return round(r.getBoundingClientRect().left - box.left); };
+  return {
+    line: vis(line) ? [says, code, age].filter(vis).map(txt).join(' ') : '', says: vis(says) ? txt(says) : '',
+    tone: vis(line) ? tone(line) : '', weight: vis(line) ? getComputedStyle(line).fontWeight : '', turns: !!line?.querySelector('svg.spin'),
+    glyph: [vis(chev) && 'chevron', vis(icon) && 'icon'].filter(Boolean).join('+'), icon: vis(icon) ? icon.querySelector('path').getAttribute('d') : '', iconSize: vis(icon) ? icon.getBoundingClientRect().width : 0,
+    glyphX: x(vis(chev) ? chev : icon), wordsX: x(says), nameX: x(code),
+    gap: vis(line) ? round(whole.getBoundingClientRect().top - whole.previousElementSibling.getBoundingClientRect().bottom) : 0,
+    cut: vis(code) && code.scrollWidth > code.clientWidth, nameLines: vis(code) ? lines(code) : 0, nameBroken: vis(code) ? broken(code) : [],
+    age: vis(age), ageRight: vis(age) && Math.abs(age.getBoundingClientRect().right - line.getBoundingClientRect().right) < 1, ageFirst: vis(age) && age.getBoundingClientRect().top - line.getBoundingClientRect().top < 6,
+    nameBelow: vis(code) && vis(says) && code.getBoundingClientRect().top >= says.getBoundingClientRect().bottom - 1, nameRight: vis(code) ? round(line.getBoundingClientRect().right - code.getBoundingClientRect().right) : null,
+    ageDy: vis(age) ? round(textTop(age) - textTop(says)) : null, nameDy: vis(code) && vis(says) ? round(textTop(code) - textTop(says)) : null,
+    ageUnder: vis(age) && vis(code) && age.getBoundingClientRect().top >= code.getBoundingClientRect().bottom - 1, ageX: x(age), ageTone: vis(age) ? tone(age) : '', ageSize: vis(age) ? getComputedStyle(age).fontSize : '',
+    spaces: vis(code) && code.querySelectorAll('.sp-w').length > 1 ? spaces(code) : null, lineBottom: vis(line) ? round(box.bottom - whole.getBoundingClientRect().bottom) : null,
+    toolsOpen: [...t.querySelectorAll('details[data-fold]:not(.sp-workfold):not(.sp-workend)')].filter((x) => x.open).length,
+    toolsInView: [...t.querySelectorAll('details[data-fold]:not(.sp-workfold):not(.sp-workend) > summary')].filter((x) => vis(x) && inView(x)).length,
+    saysLines: vis(says) ? lines(says) : 0, saysWhole: vis(says) && says.scrollWidth <= says.clientWidth + 1,
+    lineInView: vis(line) && inView(line), last: vis(line) && whole === t.lastElementChild,
+    sum: sum ? { glyphX: x(sum.querySelector('.sp-chev')), wordsX: x(sum.querySelector('.sp-sumw')), icons: sum.querySelectorAll('svg:not(.sp-chev)').length } : null,
+    call: call ? { glyphX: x(call.querySelector('svg')), wordsX: x(call.querySelector('b')) } : null,
+    working: vis(working), workingTone: vis(working) ? tone(working) : '', workingTurns: !!t.querySelector('.sp-working svg.spin'), workingWordX: vis(working) ? wordOf(working) : null,
+    fold: fold ? { open: fold.open, rows: [...fold.querySelectorAll('.sp-calls > .sp-tool')].filter(vis).map(rowOf),
+      rowsInView: [...fold.querySelectorAll('.sp-calls > .sp-tool')].every((r) => !vis(r) || inView(r)) } : null,
+    calls,
+    sums: [...t.querySelectorAll('details:not(.sp-workfold) > summary.sp-sum')].map(txt),
+    ends: ends.map((e) => {
+      const b = e.getBoundingClientRect(), code = e.querySelector('code'), c = code.getBoundingClientRect(), words = e.querySelector('.sp-endw');
+      const mark = [...e.querySelectorAll('summary > svg')].filter(vis);
+      return { text: txt(e), says: txt(words), failed: e.dataset.failed === 'true', fold: e.dataset.fold, open: e.open, inView: inView(e), top: round(b.top - box.top),
+        nameBelow: c.top >= words.getBoundingClientRect().bottom - 1, nameRight: round(b.right - c.right),
+        spaces: code.querySelectorAll('.sp-w').length > 1 ? spaces(code) : null,
+        glyph: mark.map((m) => m.classList.contains('sp-chev') ? 'chevron' : m.querySelector('path').getAttribute('d')).join('+'), glyphX: x(mark[0]), glyphTone: mark[0] ? tone(mark[0]) : '',
+        wordsX: x(words), tone: tone(words), weight: getComputedStyle(words).fontWeight, nameX: x(code),
+        cut: code.scrollWidth > code.clientWidth, lines: lines(code), broken: broken(code),
+        height: round(b.height), codeTop: round(c.top - b.top), above: round(b.top - e.previousElementSibling.getBoundingClientRect().bottom),
+        below: e.nextElementSibling ? round(e.nextElementSibling.getBoundingClientRect().top - b.bottom) : null };
+    }),
+    place: [Math.round(t.scrollTop), t.clientHeight, t.scrollHeight], atEnd: t.scrollTop + t.clientHeight >= t.scrollHeight - 4, wide: t.scrollWidth > t.clientWidth + 1, scrolls: t.scrollHeight > t.clientHeight + 40,
+    word: txt(p.querySelector('.sp-head .st')),
+    hints: [...document.querySelectorAll('#hints > *')].map((h) => txt(h)),
+    tags: [...p.querySelectorAll('.sp-scroll *')].map((e) => e.tagName.toLowerCase()).filter((n) => ['img', 'script', 'iframe', 'a', 'style'].includes(n)),
+    alerts: window.__alerts || 0,
+  };
+})()`);
+const cells = (d) => d.fold.rows.map((r) => r.cells);
+const brief = (d) => ({ line: d.line, open: d.fold?.open, place: d.place, atEnd: d.atEnd, lineInView: d.lineInView, hints: d.hints });
+const inPanel = async () => {
+  await page.asReader('(slk.session.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
+  await page.key('l');
+  await until(() => js('slk.session.active()'), 1000);
+};
+const shut = () => js(`(() => { for (const x of document.querySelectorAll('#session details[data-fold]')) x.open = false; return true; })()`);
+const toEnd = () => js(`(() => { const t = document.querySelector('#session .sp-scroll'); t.scrollTop = t.scrollHeight; return true; })()`);
+const toTop = () => js(`(() => { const t = document.querySelector('#session .sp-scroll'); t.scrollTop = 0; return true; })()`);
+// narrow and wide set the window 760 and 1440 wide, the keys in the panel
+// and the transcript at its end.
+const sized = async (w) => {
+  await page.size(w, 900);
+  await page.endHold(); // a window made narrower holds the reader's next key
+  await inPanel();
+  await toEnd();
+  await sleep(150);
+};
+const narrow = () => sized(760);
+const wide = () => sized(1440);
+// shots photographs the panel as it is, at 1440 and at 760 wide, as
+// session-work-<width>-<tag>.png: the transcript at its end and the keys
+// in the panel, so every shot has the panel's focus mark and its keys.
+const shots = async (tag) => {
+  await inPanel();
+  await toEnd();
+  await sleep(100);
+  await page.shot(`session-work-1440-${tag}.png`);
+  await narrow();
+  await page.shot(`session-work-760-${tag}.png`);
+  await wide();
+};
+
+if (look !== 't3') {
+  await show('work-one');
+  check('slk: the panel does not show', !(await js("!!document.getElementById('session')?.getClientRects().length")));
+  done();
+}
+
+await js('(() => { window.__alerts = 0; window.alert = () => { window.__alerts++; }; return true; })()');
+await page.asReader(`slk.pinned.view('thread')`);
+const HOSTILE = `echo "<img src=x onerror=alert(1)>" && cat '</code></p><script>alert(1)</script>' && sleep 600`;
+const LONG = 'docker compose -f deploy/staging.yml up --build --remove-orphans api worker scheduler 2>&1 | tee /tmp/staging-up.log | grep -E "ERROR|WARN|listening"';
+const LINE = 'Running in the background: ';
+const TOOL = 'm3.5 5 3 3-3 3M8.5 11.5h4'; // the tool calls' icon (sessionpanel.go)
+const TRIANGLE = 'M8 2.4 14.2 13H1.8z'; // the failure's triangle (pinned.go)
+const UNKNOWN = 'M6.4 6.6a1.6 1.6 0 1 1 2.4 1.4c-.5.3-.8.6-.8 1.2M8 11.3v.1'; // the question mark in its circle (sessionwork.go)
+const still = (d) => d.tone === 'grey' && d.weight === '400' && !d.turns;
+// The two shapes: a tool call's line, a tool fold's header.
+const plain = (d) => still(d) && d.glyph === 'icon' && d.icon === TOOL;
+const opens = (d) => still(d) && d.glyph === 'chevron';
+const hasR = (d) => d.hints.includes('r Background work');
+
+// ---------- nothing runs: no line ----------
+await show('following');
+let d = await work();
+check('nothing runs in the background: the panel has no line for it', d.line === '' && !d.fold && d.ends.length === 0 && d.word === 'Following', d);
+await inPanel();
+d = await work();
+check('nothing runs: the key line names no r', !d.hints.some((h) => h.startsWith('r ')), d.hints);
+await shots('nothing');
+
+// ---------- one command: the line itself says what and since when ----------
+await show('work-one');
+await inPanel();
+d = await work();
+const one = d;
+check('one command left in the background: a line at the transcript\'s end says "Running in the background:", the command and, at its right end, when it started',
+  d.line === LINE + 'npm run dev started 11 min ago' && d.last && d.atEnd && d.lineInView && d.ageRight && !d.cut, d);
+check('the line is a rank under Working: grey, regular weight, nothing turning; the session reads Following', still(d) && d.word === 'Following' && !d.working, d);
+check('it opens nothing, so it has a tool call\'s shape: the tool icon where the transcript\'s "Bash npm run dev" line has its icon, its words where that line\'s start, no chevron, no r in the key line',
+  plain(d) && d.call && d.glyphX === d.call.glyphX && d.wordsX === d.call.wordsX && !d.hints.some((h) => h.startsWith('r ')), { line: [d.glyph, d.glyphX, d.wordsX], call: d.call, hints: d.hints });
+await page.key('r');
+await page.click('#session details.sp-workfold > summary');
+await sleep(250);
+d = await work();
+check('r and a click on it open nothing', d.fold && !d.fold.open && d.line === one.line && plain(d), d);
+await page.mouse(5, 5, false);
+await shots('one');
+// The panel is at its narrowest beside the thread in a window 1100 wide.
+await sized(1100);
+d = await work();
+check('the same command in the narrowest panel (a window 1100 wide): its name whole, its time off the line, and the line opens', d.line === LINE + 'npm run dev' && !d.cut && !d.age && opens(d) && hasR(d) && !d.wide, d);
+await page.shot('session-work-1100-one.png');
+await page.key('r');
+await until(async () => (await work()).fold?.open);
+await sleep(150);
+d = await work();
+check('r opens it for its time: the name stays whole on its line, and the time is on the next line, at the name\'s start, in the grey and size it has on the wide line',
+  d.fold.open && d.line === LINE + 'npm run dev started 11 min ago' && d.nameLines === 1 && !d.cut && d.ageUnder && d.ageX === d.nameX && d.ageTone === one.ageTone && d.ageSize === one.ageSize && opens(d) && d.lineInView && !d.wide, d);
+await page.shot('session-work-1100-one-open.png');
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+await wide();
+
+// ---------- one command whose name the line cannot hold: it opens ----------
+await show('work-onelong');
+await inPanel();
+d = await work();
+const cutLine = d;
+check('a name too long for the line: the time goes and the name has the line to its end, cut there; nothing is wider than the panel',
+  d.line === LINE + LONG && !d.age && d.cut && !d.wide && !d.fold.open, d);
+check('it opens, so it has a tool fold\'s shape: the chevron in the icon\'s place and no icon, its words where the short name\'s start, the same gap above it, and "r Background work" in the key line',
+  opens(d) && d.glyphX === one.glyphX && d.wordsX === one.wordsX && d.gap === one.gap && hasR(d), { long: [d.glyph, d.glyphX, d.wordsX, d.gap], one: [one.glyphX, one.wordsX, one.gap], hints: d.hints });
+check('the cut name is on one line with no space of its own width in it: the gap between two words is the second word\'s margin, one character wide, so a cut after a word has its "…" at the word',
+  d.spaces.own === 0 && d.spaces.gaps[0] === 1 && d.spaces.gaps[1] === 1, d.spaces);
+await shots('one-long');
+await sized(1100);
+d = await work();
+const cutNarrow = d;
+check('the narrowest panel (a window 1100 wide): the same line, cut sooner', d.line === LINE + LONG && !d.age && d.cut && opens(d) && !d.wide, d);
+await page.shot('session-work-1100-one-long.png');
+await page.key('r');
+await until(async () => (await work()).fold?.open);
+await sleep(150);
+d = await work();
+check('and r opens it to the name whole on its own lines: fewer than 28 of its characters fit beside the words there, so it starts on the next line at the words\' x and runs to the line\'s end, no word of it broken, and its time is on the line after, at the same x',
+  d.fold.open && !d.cut && d.says === LINE.trim() && d.nameBelow && d.nameX === d.wordsX && d.nameRight === 0 && d.nameLines > 1 && d.nameLines <= 5 && d.nameBroken.length === 0
+  && d.ageUnder && d.ageX === d.wordsX && d.ageTone === one.ageTone && d.ageSize === one.ageSize && d.glyphX === cutNarrow.glyphX && d.wordsX === cutNarrow.wordsX && d.lineInView && !d.wide, d);
+await page.shot('session-work-1100-one-long-open.png');
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+await wide();
+await page.key('r');
+await until(async () => (await work()).fold?.open);
+await sleep(150);
+d = await work();
+check('r opens it in place: the same words, the name whole under its own start, the time at the end of its first line',
+  d.says === LINE.trim() && d.line === LINE + LONG + ' started 11 min ago' && !d.cut && d.nameLines > 1 && d.nameX === cutLine.nameX && d.ageFirst && d.ageRight && opens(d) && d.lineInView && !d.wide, d);
+check('the name breaks between its words only: no word of it is broken', d.nameBroken.length === 0, d.nameBroken);
+check('its time is on the words\' own line of text, as it is on the shut line of a short name', d.ageDy === 0 && one.ageDy === 0, [d.ageDy, one.ageDy]);
+await shots('one-long-open');
+d = await work();
+check('760 wide, still open: the name whole, no word broken, the time on its first line', d.fold.open && !d.cut && d.nameBroken.length === 0 && d.ageFirst && d.ageRight, d);
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+d = await work();
+check('r again folds it: the name is cut on the line again, its time off it', !d.fold.open && d.line === LINE + LONG && d.cut && opens(d), d);
+await page.click('#session details.sp-workfold > summary');
+await until(async () => (await work()).fold?.open);
+d = await work();
+check('a click on the line opens it too', d.fold.open && d.line === LINE + LONG + ' started 11 min ago', d);
+await page.mouse(5, 5, false);
+// The command ends while its line is open.
+await show('work-onelongended');
+await inPanel();
+d = await work();
+check('the last task ended while its line was open: the line is gone, no r in the key line, and the transcript says "Background command finished:" and the command',
+  d.line === '' && !d.fold && !d.hints.some((h) => h.startsWith('r ')) && d.ends.length === 1 && d.ends[0].text === 'Background command finished: ' + LONG, d);
+check('the end\'s name is cut, so the end is a fold, shut: the chevron in the icon\'s place, its words where the background line\'s were',
+  d.ends[0].cut && !d.ends[0].open && d.ends[0].glyph === 'chevron' && d.ends[0].glyphX === one.glyphX && d.ends[0].wordsX === one.wordsX && !d.wide, d.ends);
+await shots('one-long-ended');
+await page.key('o');
+await until(async () => (await work()).ends[0]?.open);
+await sleep(150);
+d = await work();
+check('o, on the newest fold in view, opens it: the same words, the command whole under its own start, broken between its words only',
+  d.ends[0].open && d.ends[0].text === 'Background command finished: ' + LONG && !d.ends[0].cut && d.ends[0].lines > 1 && d.ends[0].broken.length === 0 && d.ends[0].wordsX === one.wordsX && !d.wide, d.ends);
+await shots('one-long-ended-open');
+await page.key('o');
+await until(async () => !(await work()).ends[0]?.open);
+d = await work();
+check('o again folds it', !d.ends[0].open && d.ends[0].cut, d.ends);
+await shut();
+// The same end with a later turn's tool calls under it: o opens those.
+await show('work-endthentools');
+await inPanel();
+d = await work();
+check('a cut end with a later turn\'s tool calls under it, both in view and shut', d.ends.length === 1 && d.ends[0].cut && d.ends[0].inView && !d.ends[0].open && d.toolsInView > 0 && d.toolsOpen === 0 && d.sums.at(-1) === 'Read 3 files, searched 1 time', [d.ends, d.toolsInView, d.sums]);
+await page.key('o');
+await until(async () => (await work()).toolsOpen === 1);
+await sleep(150);
+d = await work();
+check('o opens the newest fold in view, which is the tool calls: the end above them stays shut', d.toolsOpen === 1 && !d.ends[0].open && d.ends[0].cut, [d.toolsOpen, d.ends]);
+await page.shot('session-work-1440-end-then-tools-o.png');
+await page.key('o');
+await until(async () => (await work()).toolsOpen === 0);
+await shut();
+
+// ---------- a long first word: no room for it beside the time ----------
+await show('work-onelongword');
+await inPanel();
+const LONGWORD = '/opt/kiosk/bin/kiosk-sync-all --since yesterday --verbose --dry-run --report /tmp/kiosk-sync.txt';
+// The reader left the background line open (the click above, before its
+// task ended), and slk's page draws it as he left it.
+await until(async () => (await work()).fold?.open);
+await sleep(150);
+d = await work();
+check('a cut name whose first word does not fit beside the time: opened, the name starts beside the words and wraps under its own start, no word broken, and the time is on the line after it, at the name\'s start, where it would have stood alone above the line',
+  d.fold.open && d.line === LINE + LONGWORD + ' started 11 min ago' && !d.cut && !d.nameBelow && d.nameX > d.wordsX && d.nameLines > 1 && d.nameBroken.length === 0 && d.ageUnder && d.ageX === d.nameX && d.lineInView && !d.wide, d);
+await page.shot('session-work-1440-one-long-word-open.png');
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+await shut();
+
+// ---------- one command slk did not see start ----------
+await show('work-notime');
+d = await work();
+check('a command that started while slk had lost the host: its name, and no start time', d.line === LINE + 'npm run dev' && plain(d) && d.last, d);
+await shots('no-time');
+
+// ---------- several: counted by kind, folded; r and a click open it ----------
+await show('work-many');
+d = await work();
+check('two commands, a monitor and an agent: the line counts them by kind, and the list under it is folded',
+  d.line === LINE + '2 commands, 1 agent, 1 monitor' && d.fold && !d.fold.open && d.fold.rows.length === 0 && d.last, d);
+check('it has the shape of the tool fold above it: the chevron under that fold\'s chevron, no icon on either header, its words under that fold\'s words',
+  opens(d) && d.sum && d.sum.icons === 0 && d.glyphX === d.sum.glyphX && d.wordsX === d.sum.wordsX, { line: [d.glyph, d.glyphX, d.wordsX], sum: d.sum });
+check('in the one place: its words start where one task\'s do, under the same gap, which is the gap above the turn\'s "Worked for"', d.wordsX === one.wordsX && d.gap === one.gap && d.gap === 10, { many: [d.wordsX, d.gap], one: [one.wordsX, one.gap] });
+check('the tool calls above it name the monitor as they name commands and agents', d.sums.at(-1) === 'Ran 2 commands, started 1 agent, started 1 monitor', d.sums);
+await shots('many');
+d = await work();
+check('with the keys in the panel, the key line names "r Background work"', hasR(d), d.hints);
+await page.key('o');
+await sleep(150);
+d = await work();
+check('o, which opens the newest tool calls, leaves the background list folded', d.fold && !d.fold.open, d.fold);
+await shut();
+await page.key('r');
+await until(async () => (await work()).fold?.open);
+await sleep(150);
+d = await work();
+const rows = [
+  ['Command', 'npm run dev', 'started 13 min ago'],
+  ['Command', HOSTILE, 'started 11 min ago'],
+  ['Agent', 'Audit the <b>auth</b> module & its "tokens"', 'started 7 min ago'],
+  ['Monitor', 'tail -f deploy.log | grep --line-buffered ERROR', 'started 9 min ago'],
+];
+check('r opens it: a row for each in the line\'s order (commands, agents, monitors), the oldest first in a kind, with its kind, what it is and when it started', d.fold.open && JSON.stringify(cells(d)) === JSON.stringify(rows), d.fold);
+check('opened at the transcript\'s end, the whole list is in view, and no row is wider than the panel', d.atEnd && d.fold.rowsInView && d.lineInView && !d.wide, d);
+const brokenIn = (w) => w.fold.rows.flatMap((r) => r.broken);
+check('a row\'s name wraps between its words: "--line-buffered" is whole on its line, and the one word broken is one wider than the row, which breaks where it must',
+  d.fold.rows[1].lines > 1 && d.fold.rows[3].lines > 1 && JSON.stringify(brokenIn(d)) === JSON.stringify([{ word: "'</code></p><script>alert(1)</script>'", needless: false }]), d.fold.rows.map((r) => [r.lines, r.broken]));
+check('a command and a description of hostile marks show as their text: no element of theirs, and nothing ran', d.tags.length === 0 && d.alerts === 0, { tags: d.tags, alerts: d.alerts });
+await shots('many-open');
+
+// ---------- it updates as work ends, and what the reader opened stays open ----------
+await show('work-some');
+d = await work();
+check('the agent ended with the list open: the line counts what still runs, the list stays open with its three rows, and a line of the transcript says "Background agent finished"',
+  d.line === LINE + '2 commands, 1 monitor' && d.fold?.open && d.fold.rows.length === 3 && cells(d).every((r) => r[0] !== 'Agent')
+  && d.ends.length === 1 && d.ends[0].text === 'Background agent finished: Audit the <b>auth</b> module & its "tokens"' && !d.ends[0].failed && d.last, d);
+await shots('many-open-one-ended');
+await inPanel();
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+d = await work();
+check('r again folds it', d.fold && !d.fold.open, d.fold);
+await page.click('#session details.sp-workfold > summary');
+await until(async () => (await work()).fold?.open);
+d = await work();
+check('a click on the line opens it too', d.fold.open && d.fold.rows.length === 3, d.fold);
+await page.mouse(5, 5, false);
+await shut();
+await sleep(100);
+// The same end with the list shut.
+await show('work-many');
+await inPanel();
+await toEnd();
+await sleep(100);
+const before = await work();
+await show('work-some');
+d = await work();
+check('the agent ended with the list shut: the line is still the transcript\'s last line, shut, in view, and counts what still runs; the end and the session\'s words about it are lines above it',
+  before.line === LINE + '2 commands, 1 agent, 1 monitor' && !before.fold.open && d.line === LINE + '2 commands, 1 monitor' && !d.fold.open && d.last && d.atEnd && d.lineInView
+  && d.glyphX === before.glyphX && d.wordsX === before.wordsX && d.ends.length === 1 && d.ends[0].inView, { before: brief(before), after: brief(d), bottoms: [before.lineBottom, d.lineBottom] });
+await shots('many-one-ended');
+
+// ---------- two agents, beside the transcript's own Agent calls ----------
+await show('work-agents');
+await js(`(() => { for (const x of document.querySelectorAll('#session details[data-fold]')) x.open = true; return true; })()`);
+await sleep(200);
+d = await work();
+check('two agents: their rows wear the icon and the face of the transcript\'s own Agent tool calls, shown above them',
+  d.line === LINE + '2 agents' && JSON.stringify(cells(d)) === JSON.stringify([['Agent', 'Review the cache code', 'started 17 min ago'], ['Agent', 'Write the cache tests', 'started 15 min ago']])
+  && d.calls.length === 2 && d.calls.every((c) => c.cells[0] === 'Agent' && c.icon === TOOL && c.icon === d.fold.rows[0].icon && c.face === d.fold.rows[0].face), { fold: d.fold, calls: d.calls });
+check('the two folds line up: chevron under chevron, words under words, rows under rows', d.glyphX === d.sum.glyphX && d.wordsX === d.sum.wordsX && d.fold.rows.every((r) => r.x === d.calls[0].x),
+  { line: [d.glyphX, d.wordsX, d.fold.rows.map((r) => r.x)], sum: d.sum, calls: d.calls.map((c) => c.x) });
+await shots('agents');
+// One of the two ends with the list open: the line becomes the other's.
+await show('work-reconnected');
+await inPanel();
+d = await work();
+check('one of two agents ended with the list open: the line is the other agent\'s, and stays open since it holds back its time, which shows under its name',
+  d.fold.open && d.line === LINE + 'agent Write the cache tests started 15 min ago' && opens(d) && d.nameLines === 1 && d.ageUnder && d.ageX === d.nameX, d);
+await narrow();
+d = await work();
+check('760 wide, where its name and time fit the line: it holds nothing back, so it is shut and opens nothing', !d.fold.open && plain(d) && d.line === LINE + 'agent Write the cache tests started 15 min ago' && !hasR(d), d);
+await wide();
+await shut();
+
+// ---------- everything ended: the line is gone, each end says how ----------
+await show('work-ended');
+d = await work();
+check('all of it ended: the line is gone', d.line === '' && !d.fold, d);
+check('each end is a line of the transcript in words, then a colon as the background line has one, then what it was: finished, failed, finished, stopped',
+  JSON.stringify(d.ends.map((e) => e.says)) === JSON.stringify(['Background agent finished:', 'Background command failed:', 'Background monitor finished:', 'Background command stopped:'])
+  && d.ends[3].text === 'Background command stopped: npm run dev', d.ends);
+check('the failed one says "failed" in amber and bold, its colon with it, and its command; the others are quiet grey text',
+  d.ends[1].failed && d.ends[1].tone === 'amber' && d.ends[1].weight === '600' && d.ends[1].text === 'Background command failed: ' + HOSTILE
+  && d.ends.filter((e, i) => i !== 1).every((e) => !e.failed && e.tone === 'grey' && e.weight === '400'), d.ends);
+check('every end starts where the background line does: its mark in that line\'s icon slot, its words at that line\'s words',
+  d.ends.every((e) => e.glyphX === one.glyphX && e.wordsX === one.wordsX), { ends: d.ends.map((e) => [e.glyphX, e.wordsX]), one: [one.glyphX, one.wordsX] });
+check('an end whose name fits has the grey tool icon and opens nothing; one whose name is cut has the chevron in its place',
+  d.ends[3].glyph === TOOL && d.ends[3].glyphTone === 'grey' && !d.ends[3].cut && d.ends.slice(0, 3).every((e) => e.cut && e.glyph === 'chevron'), d.ends.map((e) => [e.glyph, e.cut]));
+check('the failed end, its name cut, keeps an amber mark in the slot: its chevron is the amber of its words, where a finished end\'s chevron is not',
+  d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'amber' && d.ends[0].glyphTone !== 'amber' && d.ends[2].glyphTone !== 'amber', d.ends.map((e) => [e.glyph, e.glyphTone]));
+check('a cut end\'s name has no space of its own width either', d.ends.slice(0, 3).every((e) => e.spaces.own === 0 && e.spaces.gaps[0] === 1 && e.spaces.gaps[1] === 1), d.ends.map((e) => e.spaces));
+check('the failed line\'s words and its command sit on one baseline, as a finished line\'s do', d.ends[1].codeTop === d.ends[0].codeTop && d.ends[1].height === d.ends[0].height, d.ends);
+check('an end starts the turn that reports it: 28 px above it, 16 px to the report below', d.ends.every((e) => e.above === 28 && e.below === 16), d.ends);
+check('the hostile command in the end line is text too', d.tags.length === 0 && d.alerts === 0 && !d.wide, { tags: d.tags, alerts: d.alerts, wide: d.wide });
+await shots('ended');
+// A click opens a cut end, and does nothing on one that fits.
+const lastCut = d.ends[2].fold;
+await page.click(`#session details.sp-workend[data-fold="${d.ends[3].fold}"] > summary`);
+await page.click(`#session details.sp-workend[data-fold="${lastCut}"] > summary`);
+await until(async () => (await work()).ends[2].open);
+await page.mouse(5, 5, false);
+await sleep(150);
+d = await work();
+check('a click on a cut end opens it in place: its name whole under its own start, "--line-buffered" unbroken; a click on one that fits opens nothing',
+  d.ends[2].open && !d.ends[2].cut && d.ends[2].lines > 1 && d.ends[2].broken.length === 0 && d.ends[2].text === 'Background monitor finished: tail -f deploy.log | grep --line-buffered ERROR' && !d.ends[3].open && !d.wide, d.ends);
+await inPanel();
+await toEnd();
+await sleep(100);
+await page.shot('session-work-1440-ended-open.png');
+await shut();
+// o opens the newest fold whose header is whole in view, an end or tool calls alike.
+await sleep(100);
+d = await work();
+check('the transcript at its end shows tool folds and, under them, cut ends', d.toolsInView > 0 && d.toolsOpen === 0 && d.ends[2].inView && d.ends.every((e) => !e.open), [d.toolsInView, d.toolsOpen, d.ends.map((e) => [e.inView, e.open])]);
+await page.key('o');
+await until(async () => (await work()).ends[2].open);
+d = await work();
+check('o opens the newest fold in view, which is the monitor\'s end: the tool folds above it and the older ends stay shut', d.ends[2].open && !d.ends[0].open && !d.ends[1].open && d.toolsOpen === 0, [d.toolsOpen, d.ends.map((e) => e.open)]);
+await page.key('o');
+await until(async () => !(await work()).ends[2].open);
+// 760 wide, the transcript at its end: the monitor's end is the view's first line.
+await narrow();
+d = await work();
+const shutPlace = d.place;
+check('760 wide, the transcript at its end: the monitor\'s end is in view, cut and shut', d.atEnd && d.ends[2].inView && d.ends[2].cut && !d.ends[2].open, d.ends[2]);
+await page.click(`#session details.sp-workend[data-fold="${lastCut}"] > summary`);
+await until(async () => (await work()).ends[2].open);
+await page.mouse(5, 5, false);
+await inPanel(); // the shot's focus mark is the panel's, as in every shot
+await sleep(150);
+d = await work();
+check('a click opens it there, and its first line stays in view: at the view\'s top when the transcript\'s end would have pushed it above', d.ends[2].open && !d.ends[2].cut && d.ends[2].top >= 0 && d.ends[2].top < d.place[1] && d.ends[2].inView && !d.wide, [d.ends[2], d.place, shutPlace]);
+await page.shot('session-work-760-ended-open.png');
+const openPlace = d.place;
+await show('work-ended'); // slk draws the session again
+await inPanel();
+d = await work();
+check('and it stays there when slk draws the session again: the transcript does not go back to its end over the opened line', d.ends[2].open && d.ends[2].top >= 0 && d.ends[2].inView && JSON.stringify(d.place) === JSON.stringify(openPlace), [d.ends[2], d.place, openPlace]);
+await page.click(`#session details.sp-workend[data-fold="${lastCut}"] > summary`);
+await until(async () => !(await work()).ends[2].open);
+await page.mouse(5, 5, false);
+await sleep(150);
+d = await work();
+check('a click again folds it, and the transcript is at its end again', !d.ends[2].open && d.atEnd && JSON.stringify(d.place) === JSON.stringify(shutPlace), [d.place, shutPlace]);
+await page.key('o');
+await until(async () => (await work()).ends[2].open);
+await sleep(150);
+d = await work();
+check('o opens it the same way: its first line in view', d.ends[2].open && d.ends[2].top >= 0 && d.ends[2].inView, [d.ends[2], d.place]);
+await page.key('o');
+await until(async () => !(await work()).ends[2].open);
+d = await work();
+check('o again folds it, the transcript at its end', !d.ends[2].open && d.atEnd, d.place);
+// The failed end at 760: its name is cut there too.
+await inPanel();
+await js(`(() => { document.querySelector('#session details.sp-workend[data-failed]').scrollIntoView({ block: 'start' }); return true; })()`);
+await sleep(150);
+d = await work();
+check('760 wide, the failed end in view: its name cut, its chevron amber in the slot, its words amber and bold',
+  d.ends[1].inView && d.ends[1].cut && d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'amber' && d.ends[1].tone === 'amber' && d.ends[1].weight === '600' && d.ends[1].glyphX === one.glyphX, d.ends[1]);
+await page.shot('session-work-760-failed-cut.png');
+await page.click('#session details.sp-workend[data-failed] > summary');
+await until(async () => (await work()).ends[1].open);
+await page.mouse(5, 5, false);
+await inPanel();
+await sleep(150);
+d = await work();
+check('a click opens it: the command whole, the chevron still amber, the words where they were', d.ends[1].open && !d.ends[1].cut && d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'amber' && d.ends[1].wordsX === one.wordsX && d.ends[1].inView && !d.wide && d.tags.length === 0 && d.alerts === 0, d.ends[1]);
+await page.shot('session-work-760-failed-cut-open.png');
+await shut();
+await wide();
+
+// The narrowest panel: an opened end has its name on its own lines.
+await show('work-ended');
+await sized(1100);
+d = await work();
+check('a window 1100 wide, the transcript at its end: the monitor\'s end is cut and shut', d.ends[2].inView && d.ends[2].cut && !d.ends[2].open && !d.wide, d.ends[2]);
+await page.click(`#session details.sp-workend[data-fold="${lastCut}"] > summary`);
+await until(async () => (await work()).ends[2].open);
+await page.mouse(5, 5, false);
+await inPanel();
+await sleep(150);
+d = await work();
+check('a click opens it to its name on its own lines: under the words, from the words\' x to the line\'s end, no word broken, the chevron and the words where they were',
+  d.ends[2].open && !d.ends[2].cut && d.ends[2].nameBelow && d.ends[2].nameX === d.ends[2].wordsX && d.ends[2].nameRight === 0 && d.ends[2].broken.length === 0 && d.ends[2].glyph === 'chevron'
+  && d.ends[2].glyphX === one.glyphX && d.ends[2].wordsX === one.wordsX && d.ends[2].says === 'Background monitor finished:' && d.ends[2].inView && !d.wide, d.ends[2]);
+await page.shot('session-work-1100-ended-open.png');
+await shut();
+await wide();
+
+// ---------- an agent and a monitor that failed ----------
+await show('work-failures');
+await inPanel();
+d = await work();
+check('an agent, a command and a monitor failed, and a command was stopped: each failed end says its kind and "failed:" in amber and bold with an amber mark in the slot, the stopped one is grey',
+  JSON.stringify(d.ends.map((e) => e.says)) === JSON.stringify(['Background agent failed:', 'Background command failed:', 'Background monitor failed:', 'Background command stopped:'])
+  && d.ends.slice(0, 3).every((e) => e.failed && e.tone === 'amber' && e.weight === '600' && e.glyphTone === 'amber' && e.glyphX === one.glyphX && e.wordsX === one.wordsX)
+  && !d.ends[3].failed && d.ends[3].tone === 'grey' && d.ends[3].glyphTone === 'grey' && d.line === '' && !d.wide, d.ends);
+await shots('failures');
+await sized(1100);
+const failedAgent = d.ends[0].fold;
+await js(`(() => { document.querySelector('#session details.sp-workend[data-fold="${failedAgent}"]').scrollIntoView({ block: 'start' }); return true; })()`);
+await sleep(150);
+await page.click(`#session details.sp-workend[data-fold="${failedAgent}"] > summary`);
+await until(async () => (await work()).ends[0].open);
+await page.mouse(5, 5, false);
+await inPanel();
+await sleep(150);
+d = await work();
+check('a window 1100 wide, the failed agent\'s end opened: its amber chevron and words on the first line, its name whole on its own lines under them',
+  d.ends[0].open && d.ends[0].glyph === 'chevron' && d.ends[0].glyphTone === 'amber' && d.ends[0].tone === 'amber' && d.ends[0].nameBelow && d.ends[0].nameX === d.ends[0].wordsX && d.ends[0].broken.length === 0
+  && d.ends[0].text === 'Background agent failed: Audit the <b>auth</b> module & its "tokens"' && d.ends[0].inView && d.tags.length === 0 && !d.wide, d.ends[0]);
+await page.shot('session-work-1100-failures-open.png');
+await shut();
+await wide();
+
+// ---------- one command that failed ----------
+await show('work-failed');
+d = await work();
+check('a background command that failed: no line any more, and "Background command failed" in amber with the failure\'s triangle, amber, in the icon\'s slot, and the command',
+  d.line === '' && d.ends.length === 1 && d.ends[0].failed && d.ends[0].glyph.startsWith(TRIANGLE) && d.ends[0].glyphTone === 'amber' && d.ends[0].tone === 'amber'
+  && d.ends[0].glyphX === one.glyphX && d.ends[0].wordsX === one.wordsX && d.ends[0].text === 'Background command failed: make deploy ENV=staging', d);
+await shots('failed');
+
+// ---------- while a turn works ----------
+await show('work-working');
+d = await work();
+check('while its turn works: Working, then the background line, last, under the same gap', d.working && d.last && d.line === LINE + '2 commands, 1 monitor' && d.word === 'Working' && d.gap === one.gap, d);
+check('Working is the one blue, turning thing: the background line under it is grey and still, its words under Working\'s word', d.workingTone === 'blue' && d.workingTurns && opens(d) && d.wordsX === d.workingWordX, d);
+await shots('working');
+await inPanel();
+await page.key('r');
+await until(async () => (await work()).fold?.open);
+await sleep(150);
+d = await work();
+check('r opens the list while the turn works: Working above it, the three rows under the line, the transcript at its end', d.working && d.fold.open && d.fold.rows.length === 3 && d.fold.rowsInView && d.atEnd && d.last, d);
+await shots('working-open');
+await shut();
+
+// ---------- one agent, after slk restarted ----------
+await show('work-reconnected');
+await inPanel();
+d = await work();
+check('slk restarted while two agents ran, and one ended meanwhile: the other still shows, named with its kind before its name, and the first one\'s end is a line',
+  d.says === LINE + 'agent' && d.line.startsWith(LINE + 'agent Write the cache tests') && d.last && d.ends.length === 1 && d.ends[0].text === 'Background agent finished: Review the cache code', d);
+check('1440 wide, its name and time do not both fit: the name is whole, the time is off the line, and the line opens', d.line === LINE + 'agent Write the cache tests' && !d.cut && !d.age && opens(d) && hasR(d) && d.wordsX === one.wordsX, d);
+await page.key('r');
+await until(async () => (await work()).fold?.open);
+d = await work();
+check('r opens it for its time: the same words, the name whole on its one line as it was, and the time slk saw it start on the next line, at the name\'s start, in the grey and size it has on a wide line',
+  d.line === LINE + 'agent Write the cache tests started 15 min ago' && d.nameLines === 1 && !d.cut && d.ageUnder && d.ageX === d.nameX && d.ageTone === one.ageTone && d.ageSize === one.ageSize && d.lineInView && !d.wide, d);
+await sleep(150);
+await page.shot('session-work-1440-reconnected-open.png');
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+await narrow();
+d = await work();
+check('760 wide, both fit: kind, name and time on a line that opens nothing', d.line === LINE + 'agent Write the cache tests started 15 min ago' && plain(d) && d.ageRight && !hasR(d), d);
+await wide();
+await shots('reconnected');
+
+// ---------- after lines slk missed ----------
+await show('work-unknown');
+d = await work();
+check('slk missed lines the host no longer had: the line says it does not know and why, in a tool call\'s shape and the same place, and counts nothing',
+  d.line === LINE + 'not known, slk missed lines' && still(d) && !d.fold && d.last && d.glyphX === one.glyphX && d.wordsX === one.wordsX && d.gap === one.gap, d);
+check('its icon is a question mark in a circle, the tool icon\'s size and grey, where one running command has the tool icon', d.glyph === 'icon' && d.icon === UNKNOWN && d.icon !== one.icon && d.iconSize === one.iconSize, [d.glyph, d.icon, d.iconSize, one.iconSize]);
+await shots('unknown');
+
+// ---------- work of every age ----------
+await show('work-ages');
+await inPanel();
+await page.key('r');
+await until(async () => (await work()).fold?.open);
+d = await work();
+check('work that started days, hours, minutes and a moment ago: each row says so in the footer\'s words, at the row\'s end',
+  JSON.stringify(cells(d)) === JSON.stringify([['Command', 'npm run dev', 'started 3 d ago'], ['Agent', 'Index the photo archive', 'started 5 h ago'],
+    ['Monitor', 'Watch the staging queue for stuck jobs', 'started 59 min ago'], ['Task', 'Nightly search index rebuild', 'started a moment ago']])
+  && d.fold.rows.every((r) => r.ageRight && r.ageFirst && r.whole) && !d.wide, d.fold);
+await shots('ages-open');
+await shut();
+
+// ---------- more counts than the line holds ----------
+await show('work-counts');
+await inPanel();
+d = await work();
+const COUNTS = LINE + '22 commands, 14 agents, 12 monitors, 16 tasks';
+check('64 tasks, as many as slk tracks, every kind in two digits: at 1440 wide the counts are whole on the one line', d.line === COUNTS && d.saysLines === 1 && d.saysWhole && !d.wide && opens(d) && d.wordsX === one.wordsX, d);
+await narrow();
+d = await work();
+check('760 wide: the same', d.line === COUNTS && d.saysLines === 1 && d.saysWhole && !d.wide, d);
+await wide();
+await shots('counts');
+// The panel is at its narrowest beside the thread in a window 1100 wide.
+await sized(1100);
+d = await work();
+check('in a panel too narrow for them (a window 1100 wide) the counts wrap, between counts, under the words\' start: all of them shown, nothing cut, nothing wider than the panel',
+  d.line === COUNTS && d.saysLines === 2 && d.saysWhole && !d.wide && d.lineInView && d.wordsX === one.wordsX, d);
+await page.shot('session-work-1100-counts.png');
+await page.key('r');
+await until(async () => { const w = await work(); return w.fold?.open && w.lineInView; });
+await sleep(150);
+d = await work();
+check('r opens the 64 rows there: the list is taller than the view, so its line is at the view\'s top, both its lines whole, and no row is wider than the panel',
+  d.fold.open && d.fold.rows.length > 0 && d.line === COUNTS && d.saysLines === 2 && d.lineInView && !d.atEnd && !d.wide, brief(d));
+await page.shot('session-work-1100-counts-open.png');
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+await wide();
+
+// ---------- nine tasks of every kind, narrow ----------
+await show('work-long');
+await page.size(760, 900);
+await sleep(250);
+await page.endHold(); // a window made narrower holds the reader's next key
+await inPanel();
+await toTop();
+await sleep(100);
+d = await work();
+check('760 wide, nine tasks: the line counts every kind, tasks last', d.line === LINE + '3 commands, 2 agents, 2 monitors, 2 tasks' && !d.fold.open, d);
+check('the reader is up in the transcript, the line out of view', d.scrolls && !d.lineInView && !d.atEnd, brief(d));
+await page.shot('session-work-760-out-of-view.png');
+await page.key('r');
+await until(async () => { const w = await work(); return w.fold?.open && w.lineInView; });
+await sleep(150);
+d = await work();
+const long = [
+  ['Command', 'npm run dev', 'started 13 min ago'],
+  ['Command', HOSTILE, 'started 11 min ago'],
+  ['Command', 'make watch'],
+  ['Agent', 'Audit the <b>auth</b> module & its "tokens"', 'started 7 min ago'],
+  ['Agent', 'Compare the three caching strategies in the design notes and say which one fits the kiosk\'s offline mode', 'started 5 min ago'],
+  ['Monitor', 'tail -f deploy.log | grep --line-buffered ERROR', 'started 9 min ago'],
+  ['Monitor', 'Watch the staging queue for stuck jobs', 'started 4 min ago'],
+  ['Task', 'Nightly search index rebuild', 'started 3 min ago'],
+  ['Task', 'Export the March orders to the warehouse sheet', 'started 2 min ago'],
+];
+check('r from up there opens the list and brings its line into view: at the top of the view, the list being taller than it', d.fold.open && d.lineInView && d.place[0] > 0, brief(d));
+await page.shot('session-work-760-out-of-view-r.png');
+check('its rows: every kind in the line\'s order, a task of a type slk has no name for as "Task", and no start time on the one slk did not see start', JSON.stringify(cells(d)) === JSON.stringify(long), d.fold);
+check('a long name wraps under its own start, whole, between its words, with its age on its first line at the row\'s end; nothing is wider than the panel',
+  !d.wide && d.fold.rows.every((r) => r.whole && r.ageFirst && r.ageRight) && d.fold.rows[4].lines > 1 && d.fold.rows[0].lines === 1 && brokenIn(d).every((b) => !b.needless), d.fold);
+await toTop();
+await sleep(100);
+await page.key('r');
+await until(async () => (await work()).lineInView);
+d = await work();
+check('r with the list open and out of view brings it into view and leaves it open', d.fold.open && d.lineInView, brief(d));
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+d = await work();
+check('r with the list open and its line in view folds it', !d.fold.open, brief(d));
+// The narrowest panel: a long name has its own lines under its row's first line.
+await page.size(1100, 900);
+await page.endHold();
+await inPanel();
+await page.key('r');
+await until(async () => { const w = await work(); return w.fold?.open && w.lineInView; });
+await sleep(150);
+d = await work();
+check('a window 1100 wide, the list open: a row whose name fits beside its kind is one line as before; a row whose name does not has its kind and its time on the first line and the name under it, from the kind\'s x to the row\'s end',
+  d.fold.open && JSON.stringify(cells(d)) === JSON.stringify(long) && !d.fold.rows[0].below && d.fold.rows[0].lines === 1 && !d.fold.rows[2].below
+  && [1, 3, 4, 5, 6, 7, 8].every((i) => d.fold.rows[i].below && d.fold.rows[i].nameX === d.fold.rows[i].kindX && d.fold.rows[i].nameRight === 0)
+  && d.fold.rows.every((r) => r.ageFirst && r.ageRight && r.whole) && !d.wide, d.fold.rows);
+check('the names break between words only: with the row\'s whole width no word is broken, and the longest name is three lines', brokenIn(d).length === 0 && d.fold.rows[4].lines <= 3, d.fold.rows.map((r) => [r.lines, r.broken]));
+await page.shot('session-work-1100-long-open.png');
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+// The whole list, for the packet: a window tall enough to hold it.
+await page.key('r');
+await until(async () => (await work()).fold?.open);
+await page.size(760, 1500);
+await page.endHold();
+await inPanel();
+await toEnd();
+await sleep(150);
+await page.shot('session-work-760-long-open.png');
+await page.size(1440, 900);
+await page.endHold();
+await inPanel();
+await toEnd();
+await sleep(150);
+await page.shot('session-work-1440-long-open.png');
+
+// ---------- All keys ----------
+await page.key('?');
+await until(() => js("!!document.querySelector('.allkeys') && !document.querySelector('.allkeys').hidden"));
+const allKeys = await js(`(() => {
+  const sec = [...document.querySelectorAll('.allkeys section')].find((s) => s.querySelector('h3').textContent === 'Claude Code panel');
+  const rows = [...sec?.querySelectorAll('.row') || []];
+  rows.find((r) => r.querySelector('.keys').textContent.trim() === 'r')?.scrollIntoView({ block: 'center' });
+  return rows.map((r) => r.querySelector('.keys').textContent.replace(/\\s+/g, '') + ' ' + r.querySelector('.what').textContent);
+})()`);
+check('All keys lists r among the panel\'s keys: "Open or fold what runs in the background"', allKeys.includes('r Open or fold what runs in the background'), allKeys);
+check('and says of o that it opens an end too: "Open or fold the newest tool calls or background end in view"', allKeys.includes('o Open or fold the newest tool calls or background end in view'), allKeys);
+await sleep(150);
+await page.shot('session-work-1440-all-keys.png');
+await page.key('Escape');
+
+check('no script errors', !page.scriptErrors().length, page.scriptErrors());
+done();

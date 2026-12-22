@@ -32,6 +32,9 @@ const (
 	ItemAnswer
 	// ItemInfo is slk's word on the session: a change claude took late.
 	ItemInfo
+	// ItemWorkEnd is the end of work in the background (work.go): Text
+	// says what ended and how, Detail what it was, Failed that it failed.
+	ItemWorkEnd
 )
 
 // Item is one entry of the transcript.
@@ -102,6 +105,8 @@ type Transcript struct {
 	// with: slk kept it at the press, before its prompt event came, so the
 	// replay's next event may be that prompt's (Restored).
 	keptEcho string
+	// What it runs in the background (work.go).
+	workTrack
 }
 
 const (
@@ -191,6 +196,7 @@ func (t *Transcript) Ended(reason string, now time.Time) {
 	}
 	t.Exit = &Exit{Reason: reason}
 	t.Asks = nil
+	t.workTrack = workTrack{} // its work ends with it
 	t.setState(pinned.StateStopped, now)
 }
 
@@ -211,6 +217,7 @@ func (t *Transcript) Apply(e Event, now time.Time) {
 		}
 		t.Seen = e.N
 	}
+	t.live = e.N == 0 || e.N > t.replayTo
 	kept := t.keptEcho
 	t.keptEcho = "" // only the next event can be the kept prompt's
 	if e.Prompt != nil && kept != "" && e.Prompt.Text == kept {
@@ -234,6 +241,9 @@ func (t *Transcript) Apply(e Event, now time.Time) {
 			t.Answered(e.Answered.RequestID, e.Answered.Allow, e.Answered.Text, now)
 		}
 	case e.Started != nil:
+		if t.Run != e.Started.Run {
+			t.workTrack = workTrack{} // a new process runs none of the old one's work
+		}
 		t.Run = e.Started.Run
 		t.Folder = e.Started.Folder
 		t.Worktree = e.Started.Worktree
@@ -262,6 +272,7 @@ func (t *Transcript) Apply(e Event, now time.Time) {
 	case e.Exit != nil:
 		t.Exit = e.Exit
 		t.Asks = nil
+		t.workTrack = workTrack{} // its work ends with it
 		t.setState(pinned.StateStopped, now)
 	case e.Line != nil:
 		t.line(e.Line, now)
@@ -271,13 +282,16 @@ func (t *Transcript) Apply(e Event, now time.Time) {
 // The lines of claude's stream-json output that slk reads; any other
 // field or type is ignored.
 type line struct {
-	Type       string   `json:"type"`
-	Subtype    string   `json:"subtype"`
-	RequestID  string   `json:"request_id"`
-	Message    *message `json:"message"`
-	Model      string   `json:"model"` // system/init
-	Cwd        string   `json:"cwd"`   // system/init
-	MCPServers []struct {
+	Type      string   `json:"type"`
+	Subtype   string   `json:"subtype"`
+	RequestID string   `json:"request_id"`
+	Message   *message `json:"message"`
+	// ParentToolUseID is the Agent call whose agent wrote the message; ""
+	// on the session's own.
+	ParentToolUseID string `json:"parent_tool_use_id"`
+	Model           string `json:"model"` // system/init
+	Cwd             string `json:"cwd"`   // system/init
+	MCPServers      []struct {
 		Name   string `json:"name"`
 		Status string `json:"status"`
 	} `json:"mcp_servers"` // system/init
@@ -334,9 +348,13 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 		} else if l.Subtype == "status" {
 			t.took(map[string]string{string(OptionMode): l.PermissionMode})
 		}
+		t.workLine(l.Subtype, raw, now) // work.go
 		t.Gen++
 	case "assistant":
-		if l.Message != nil && l.Message.Model != "<synthetic>" {
+		// An agent's message shows as the session's do, and is neither the
+		// session's model nor its turn: it may come after the turn ended.
+		own := l.ParentToolUseID == ""
+		if own && l.Message != nil && l.Message.Model != "<synthetic>" {
 			t.took(map[string]string{string(OptionModel): l.Message.Model})
 		}
 		if l.Error != "" {
@@ -355,7 +373,9 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 				t.Items[len(t.Items)-1].toolFacts(b.Name, b.Input)
 			}
 		}
-		t.settle(now, true)
+		if own {
+			t.settle(now, true)
+		}
 	case "user":
 		for _, b := range blocks(l.Message) {
 			if b.Type == "tool_result" {

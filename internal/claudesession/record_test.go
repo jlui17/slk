@@ -2,6 +2,7 @@ package claudesession
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -35,13 +36,17 @@ func TestItems_KeptAndReadBack(t *testing.T) {
 		{Kind: ItemTool, Tool: "Bash", Detail: "go test", Output: "ok", HasOutput: true, Failed: true, At: at, toolID: "toolu_1"},
 		{Kind: ItemTool, Tool: "Edit", Added: 2, Removed: 1, Diff: "-a\n+b", Todos: []Todo{{Text: "x", Status: "completed"}}, At: at},
 	}
-	b, err := EncodeItems(items)
+	work := WorkState{Tasks: []Work{{ID: "b1", Kind: WorkCommand, What: "npm run dev", Since: at}}}
+	b, err := EncodeItems(items, work)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := DecodeItems(b)
+	got, gotWork, err := DecodeItems(b)
 	if err != nil || len(got) != 3 {
 		t.Fatalf("%v %v", got, err)
+	}
+	if !reflect.DeepEqual(gotWork, work) {
+		t.Errorf("work\n got %+v\nwant %+v", gotWork, work)
 	}
 	items[1].toolID = ""
 	for i := range items {
@@ -51,11 +56,15 @@ func TestItems_KeptAndReadBack(t *testing.T) {
 			t.Errorf("item %d\n got %s\nwant %s", i, g, w)
 		}
 	}
-	if got, err := DecodeItems([]byte(`{"v":99,"items":[{"Kind":1,"Text":"x"}]}`)); err != nil || got != nil {
+	if got, _, err := DecodeItems([]byte(`{"v":99,"items":[{"Kind":1,"Text":"x"}]}`)); err != nil || got != nil {
 		t.Errorf("another version: %v %v", got, err)
 	}
-	if got, err := DecodeItems(nil); err != nil || got != nil {
+	if got, _, err := DecodeItems(nil); err != nil || got != nil {
 		t.Errorf("none: %v %v", got, err)
+	}
+	// A copy kept before slk tracked work has none.
+	if got, w, err := DecodeItems([]byte(`{"v":1,"items":[{"Kind":1,"Text":"x"}]}`)); err != nil || len(got) != 1 || len(w.Tasks) != 0 || w.Unknown {
+		t.Errorf("a copy without work: %v %+v %v", got, w, err)
 	}
 }
 

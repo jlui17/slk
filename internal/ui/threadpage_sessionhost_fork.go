@@ -266,7 +266,8 @@ func (a *App) sessionJoined(k pinned.Key, s claudesession.HostSession) tea.Cmd {
 	case launching || f.starting[k] || k.Team != a.activeTeamID:
 		return nil
 	case t != nil && t.State != pinned.StateStopped && t.Run == s.Run:
-		return nil // its own: the replay goes on
+		t.Rejoined(s, a.now()) // its own: the replay goes on
+		return nil
 	case t != nil && s.Exit != nil && t.Run == s.Run && t.Seen >= s.N:
 		return nil // it has all of it
 	case s.Exit != nil && !ours:

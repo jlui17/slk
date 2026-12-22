@@ -129,8 +129,9 @@ func (a *App) keepSession(k pinned.Key) tea.Cmd {
 		}
 		f.itemsAt[k], f.itemsGen[k] = now, t.Gen
 		items, run, n := slices.Clone(t.Items[max(0, len(t.Items)-sessionPanelItems):]), t.Run, t.Seen
+		work := claudesession.WorkState{Tasks: slices.Clone(t.Work.Tasks), Unknown: t.Work.Unknown}
 		cmds = append(cmds, a.sessionWrite(func(s SessionRecordStore) error {
-			b, err := claudesession.EncodeItems(items)
+			b, err := claudesession.EncodeItems(items, work)
 			if err != nil {
 				return err
 			}
@@ -252,7 +253,7 @@ func (a *App) readSessionRecords() tea.Cmd {
 			debuglog.General("claude sessions: prune: %v", err)
 		}
 		recs, err := store.SessionRecords(team)
-		m := sessionRecordsMsg{team: team, recs: recs, err: err, items: map[pinned.Key][]claudesession.Item{}, choice: map[pinned.Key]claudesession.Options{}}
+		m := sessionRecordsMsg{team: team, recs: recs, err: err, items: map[pinned.Key][]claudesession.Item{}, work: map[pinned.Key]claudesession.WorkState{}, choice: map[pinned.Key]claudesession.Options{}}
 		for _, r := range recs {
 			k := pinned.Key{Team: r.Team, Channel: r.Channel, Thread: r.Thread}
 			if was, ok := shown[k]; ok && was == r {
@@ -262,8 +263,8 @@ func (a *App) readSessionRecords() tea.Cmd {
 			if err != nil {
 				debuglog.General("claude sessions: items of %s: %v", r.SessionID, err)
 			}
-			if items, err := claudesession.DecodeItems(b); err == nil {
-				m.items[k] = items
+			if items, work, err := claudesession.DecodeItems(b); err == nil {
+				m.items[k], m.work[k] = items, work
 			}
 			if !chosen[k] {
 				if o, err := readChoice(choices, k, r.Options); err == nil {
@@ -276,11 +277,13 @@ func (a *App) readSessionRecords() tea.Cmd {
 }
 
 // sessionRecordsMsg is the workspace's records as the cache has them,
-// with the items and the kept choice of those slk read them for.
+// with the items, the work kept with them and the kept choice of those
+// slk read them for.
 type sessionRecordsMsg struct {
 	team   string
 	recs   []claudesession.Record
 	items  map[pinned.Key][]claudesession.Item
+	work   map[pinned.Key]claudesession.WorkState
 	choice map[pinned.Key]claudesession.Options
 	err    error
 }
@@ -331,6 +334,7 @@ func (a *App) sessionRecordsRead(m sessionRecordsMsg) tea.Cmd {
 			f.byKey = map[pinned.Key]*claudesession.Transcript{}
 		}
 		f.byKey[k] = claudesession.Restored(sessionKey(k), r, items, a.now())
+		f.byKey[k].Work = m.work[k] // what it ran as of those items: the host's replay goes on from them
 		setRecord(&f.records, k, r)
 		if f.restored == nil {
 			f.restored = map[pinned.Key]bool{}

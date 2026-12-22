@@ -30,6 +30,10 @@ type SessionPanel struct {
 	// many before them the panel does not show.
 	Items   []SessionItem
 	Earlier int
+	// Work is what the session runs in the background (sessionwork.go),
+	// oldest first; WorkUnknown says slk missed lines and does not know.
+	Work        []SessionWork
+	WorkUnknown bool
 	// Ask is the open permission ask, nil with none.
 	Ask *SessionAsk
 	// Stopped says why the session stopped, nil while it runs.
@@ -164,6 +168,7 @@ func renderSessionPanel(v SessionPanel) string {
 	if v.Word.Kind == pinned.KindSessionWorking {
 		b.WriteString(`<p class="sp-working">` + pinnedIcon(string(pinned.ShapeArc), "spin") + `Working</p>`)
 	}
+	b.WriteString(sessionWorkHTML(v)) // sessionwork.go
 	b.WriteString(`</div><div class="sp-card" data-slot="card">`)
 	switch {
 	case v.Ask != nil:

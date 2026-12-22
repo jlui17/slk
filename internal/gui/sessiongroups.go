@@ -48,6 +48,10 @@ func sessionItemsHTML(v SessionPanel) string {
 			b.WriteString(sessionTodosHTML(items[i].Todos))
 			i++
 			continue
+		case items[i].Kind == SessionItemWork:
+			b.WriteString(sessionWorkEndHTML(items[i], i)) // sessionwork.go
+			i++
+			continue
 		case items[i].Kind != SessionItemTool:
 			b.WriteString(sessionItemHTML(items[i]))
 			i++
@@ -186,6 +190,7 @@ var sessionToolWords = []struct {
 	{[]string{"WebFetch"}, "fetched 1 page", "fetched %d pages", false},
 	{[]string{"WebSearch"}, "searched the web 1 time", "searched the web %d times", false},
 	{[]string{"Task", "Agent"}, "started 1 agent", "started %d agents", false},
+	{[]string{"Monitor"}, "started 1 monitor", "started %d monitors", false},
 	{[]string{"TodoWrite"}, "updated the to-do list", "updated the to-do list %d times", false},
 }
 

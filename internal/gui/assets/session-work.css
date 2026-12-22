@@ -1,0 +1,87 @@
+/* What the session runs in the background (internal/gui/sessionwork.go):
+   one line at the transcript's end, a rank under the Working line: grey,
+   nothing turning. It stands apart from the turn's tool rows by the gap
+   the turn's own rule has, the same in every form, and it has the
+   transcript's two shapes: a line that opens nothing is a tool call's
+   line (the tool icon, then the words), a line that opens is a tool
+   fold's (the chevron, then the words). One task is on the line by its
+   name and time; when both do not fit, the page marks it data-cut
+   (session.js): the time goes, the name has the line, and the line opens
+   to its time under the name ("time": the name alone fits the line), or
+   to the name whole ("name"), wrapped around its time, or with the time
+   under it ("under") where the two do not fit one line, or on its own
+   lines under the words ("below") where the room beside the words holds
+   fewer than 28 of its characters. A cut name ends
+   at its last character that fits, as a tool call's does. A name wraps
+   between words only; a word wider than the line breaks where it must.
+   An end is a quiet line that starts its turn; one that failed has the
+   failure's triangle, or its chevron in amber, and its word in amber.
+   The line that does not know what runs has a question mark for its
+   icon. No meaning rides on colour alone. */
+[data-look="t3"] #session .sp-scroll :is(.sp-workfold, p.sp-work) { margin: 10px auto; }
+[data-look="t3"] #session .sp-work { display: flex; align-items: baseline; gap: 7px; min-width: 0; font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-work > svg.i:not(.sp-chev) { flex: none; position: relative; top: 2px; }
+[data-look="t3"] #session .sp-work > .sp-sumw { flex: none; }
+/* More than one: counts that do not fit wrap under the words' start. */
+[data-look="t3"] #session .sp-workfold:not([data-one]) > summary > .sp-sumw { flex: 0 1 auto; overflow: visible; white-space: normal; }
+/* One task. Its line carries both marks: the icon while nothing opens
+   (no hand over it either), the chevron once it is cut. */
+[data-look="t3"] #session .sp-workfold[data-one] > summary { width: auto; }
+[data-look="t3"] #session .sp-workfold[data-one]:not([data-cut]) > summary > .sp-chev,
+[data-look="t3"] #session .sp-workfold[data-one][data-cut] > summary > svg.i:not(.sp-chev) { display: none; }
+[data-look="t3"] #session .sp-workfold[data-one]:not([data-cut]) > summary { cursor: default; color: var(--ink-muted); }
+/* Shut: the name, then the time at the line's end; cut, the name alone. */
+[data-look="t3"] #session .sp-what { flex: 1 1 auto; display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+[data-look="t3"] #session .sp-what > code { order: 1; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; color: inherit; }
+[data-look="t3"] #session .sp-what > .sp-n { order: 2; flex: none; margin-left: auto; white-space: nowrap; }
+[data-look="t3"] #session .sp-workfold[data-cut]:not([open]) .sp-what > .sp-n { display: none; }
+/* Open, the time under the name, at the name's start: the name fits the
+   line alone and stays as it was, or its first word and the time do not
+   fit one line. */
+[data-look="t3"] #session .sp-workfold:is([data-cut~="under"], [data-cut~="below"])[open] .sp-what { flex-direction: column; align-items: flex-start; gap: 0; }
+[data-look="t3"] #session .sp-workfold:is([data-cut~="under"], [data-cut~="below"])[open] .sp-what > .sp-n { margin-left: 0; }
+/* Open, too little room beside the words (session.js: fewer than 28 of
+   the name's characters): the name on its own lines under the words,
+   from the words' start (the mark and its gap, 20 px) to the line's
+   end, and its time on the line after. The same for an end, and for a
+   row of the list, whose first line keeps its kind and its time. */
+[data-look="t3"] #session :is(.sp-workfold, .sp-workend)[data-cut~="below"][open] > summary,
+[data-look="t3"] #session .sp-workfold .sp-tool[data-cut~="below"] { flex-wrap: wrap; row-gap: 0; }
+[data-look="t3"] #session .sp-workfold[data-cut~="below"][open] .sp-what,
+[data-look="t3"] #session .sp-workend[data-cut~="below"][open] code,
+[data-look="t3"] #session .sp-workfold .sp-tool[data-cut~="below"] > code { order: 1; flex: 0 0 calc(100% - 20px); margin-left: 20px; }
+/* Open, the name cut: the name whole under its own start, and where
+   they fit one line, around the time at its first line's end. The time
+   and the name's lines share one line height, so the time sits on the
+   words' baseline whatever the faces. */
+[data-look="t3"] #session .sp-workfold[data-cut~="name"][open] .sp-what { line-height: 18px; }
+[data-look="t3"] #session .sp-workfold[data-cut~="name"][open] .sp-what > code { overflow: visible; white-space: pre-wrap; overflow-wrap: normal; }
+[data-look="t3"] #session .sp-workfold[data-cut="name"][open] .sp-what { display: block; }
+[data-look="t3"] #session .sp-workfold[data-cut="name"][open] .sp-what > .sp-n { float: right; margin-left: 7px; }
+/* A row's name that does not fit its line (data-cut, as for the lines)
+   wraps under its own start; its age stays on the first line. */
+[data-look="t3"] #session .sp-workfold .sp-tool > .sp-n { flex: none; margin-left: auto; white-space: nowrap; }
+[data-look="t3"] #session .sp-workfold .sp-tool[data-cut] code { overflow: visible; white-space: pre-wrap; overflow-wrap: normal; }
+/* Where a name wraps, each word is one piece: the line breaks between
+   words, and inside one only when it is wider than the line. */
+[data-look="t3"] #session .sp-workfold .sp-tool[data-cut] .sp-w,
+[data-look="t3"] #session :is(.sp-workfold, .sp-workend)[data-cut~="name"][open] .sp-w { display: inline-block; max-width: 100%; vertical-align: top; overflow-wrap: anywhere; }
+/* On one line, the space between two words is the second word's margin
+   and the space itself has no width: a name cut after a word has its "…"
+   at the word, with no space before it, as a tool call's line has. */
+[data-look="t3"] #session :is(.sp-workfold[data-one], .sp-workend):not([data-cut~="name"][open]) > summary code { word-spacing: -1ch; }
+[data-look="t3"] #session :is(.sp-workfold[data-one], .sp-workend):not([data-cut~="name"][open]) > summary code .sp-w + .sp-w { margin-left: 1ch; }
+/* An end, in the same two shapes: the tool icon (the failure's triangle,
+   in amber) where the background line has its icon, so its words start
+   where that line's do; the chevron there once its name is cut (a
+   failure's in amber too, shut and open), and then it opens to the name
+   whole under its own start. */
+[data-look="t3"] #session .sp-scroll .sp-workend { margin: 28px auto 16px; }
+[data-look="t3"] #session .sp-workend > summary > svg.i:not(.sp-chev) { position: relative; top: 2px; }
+[data-look="t3"] #session .sp-workend[data-failed] > summary > svg.i { color: var(--pn-amber); }
+[data-look="t3"] #session .sp-workend:not([data-cut]) > summary > .sp-chev,
+[data-look="t3"] #session .sp-workend[data-cut] > summary > svg.i:not(.sp-chev) { display: none; }
+[data-look="t3"] #session .sp-workend:not([data-cut]) > summary { cursor: default; color: var(--ink-muted); }
+[data-look="t3"] #session .sp-workend .sp-endw { flex: none; white-space: nowrap; }
+[data-look="t3"] #session .sp-workend code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; color: var(--ink-muted); }
+[data-look="t3"] #session .sp-workend[data-cut][open] code { overflow: visible; white-space: pre-wrap; overflow-wrap: normal; }

@@ -100,7 +100,7 @@ func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Ti
 		}
 	}
 	v.Placeholder = sessionPlaceholder(t.State)
-	return v
+	return sessionWorkOf(v, t, now) // threadpage_sessionwork_fork.go
 }
 
 var sessionItemKind = map[claudesession.ItemKind]gui.SessionItemKind{
@@ -112,6 +112,7 @@ var sessionItemKind = map[claudesession.ItemKind]gui.SessionItemKind{
 	claudesession.ItemNote:    gui.SessionItemNote,
 	claudesession.ItemAnswer:  gui.SessionItemAnswer,
 	claudesession.ItemInfo:    gui.SessionItemTurn,
+	claudesession.ItemWorkEnd: gui.SessionItemWork,
 }
 
 // stoppedWhy says why a session stopped: the reader stopped it, claude

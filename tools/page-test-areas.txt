@@ -35,6 +35,7 @@ session-composer
 session-groups
 session-markdown
 session-options
+session-work
 followpage
 
 [composer] the reply box and every act that sends: drafts, completion, commands, edits, files, reactions, forms

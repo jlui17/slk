@@ -121,7 +121,7 @@ func (s *fakeRecordStore) SaveSessionItems(team, ch, ts, id string, b []byte, ru
 		r.ItemsRun, r.ItemsN = run, n
 		s.recs[k] = r
 	}
-	items, _ := claudesession.DecodeItems(b)
+	items, _, _ := claudesession.DecodeItems(b)
 	s.log = append(s.log, fmt.Sprintf("items %d", len(items)))
 	return nil
 }
@@ -182,7 +182,7 @@ func TestSessionRecord_KeptAtStartAndAtEachStateNotAtEachLine(t *testing.T) {
 	if r.SessionID != fakes.ids[0] || r.Folder != "/src/kiosk" || r.Worktree != "" || r.Options.Model != "opus" || r.Options.Mode != "auto" {
 		t.Errorf("record %+v", r)
 	}
-	items, _ := claudesession.DecodeItems(store.items[k])
+	items, _, _ := claudesession.DecodeItems(store.items[k])
 	tr := app.followTranscript(k)
 	if len(items) != len(tr.Items) || items[len(items)-1].Text != tr.Items[len(tr.Items)-1].Text {
 		t.Errorf("kept %d items, the transcript has %d", len(items), len(tr.Items))

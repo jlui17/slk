@@ -60,34 +60,38 @@ func NewSessionID() string {
 // ValidSessionID says id is one NewSessionID could have made.
 func ValidSessionID(id string) bool { return sessionIDRE.MatchString(id) }
 
-// savedItems is how a transcript's items are kept: the format is slk's
-// own, so a change to it bumps V and an older copy is not shown.
+// savedItems is how a transcript's items are kept, with the work it ran
+// as of the last of them (work.go): the format is slk's own, so a change
+// to it bumps V and an older copy is not shown. A copy from before Work
+// has none, which reads as no work known.
 type savedItems struct {
-	V     int    `json:"v"`
-	Items []Item `json:"items"`
+	V     int       `json:"v"`
+	Items []Item    `json:"items"`
+	Work  WorkState `json:"work"`
 }
 
 const savedItemsV = 1
 
-// EncodeItems is items as slk keeps them.
-func EncodeItems(items []Item) ([]byte, error) {
-	return json.Marshal(savedItems{V: savedItemsV, Items: items})
+// EncodeItems is items, and the work the session ran as of the last of
+// them, as slk keeps them.
+func EncodeItems(items []Item, work WorkState) ([]byte, error) {
+	return json.Marshal(savedItems{V: savedItemsV, Items: items, Work: work})
 }
 
-// DecodeItems is the items EncodeItems kept; a copy of another version
-// is none.
-func DecodeItems(b []byte) ([]Item, error) {
+// DecodeItems is the items and the work EncodeItems kept; a copy of
+// another version is none.
+func DecodeItems(b []byte) ([]Item, WorkState, error) {
 	if len(b) == 0 {
-		return nil, nil
+		return nil, WorkState{}, nil
 	}
 	var s savedItems
 	if err := json.Unmarshal(b, &s); err != nil {
-		return nil, err
+		return nil, WorkState{}, err
 	}
 	if s.V != savedItemsV {
-		return nil, nil
+		return nil, WorkState{}, nil
 	}
-	return s.Items, nil
+	return s.Items, s.Work, nil
 }
 
 // awayWhile is how the card says what a session that stopped unseen was
@@ -143,6 +147,7 @@ func (t *Transcript) Continued(message string, now time.Time) {
 	}
 	// The host keeps a new run's events from 1.
 	t.Exit, t.Asks, t.Init, t.Chrome, t.Unconfirmed, t.Seen, t.Run = nil, nil, false, "", nil, 0, ""
+	t.workTrack = workTrack{} // a new process runs none of the old one's work
 	if message == "" {
 		t.add(Item{Kind: ItemInfo, Text: "Continued. It waits for your prompt.", At: now})
 		t.setState(pinned.StateFollowing, now)
@@ -163,10 +168,10 @@ func (t *Transcript) Adopted(s HostSession, now time.Time) {
 	t.took(s.Options) // what it runs with now: a set while slk was away changed it
 	if t.Run != s.Run {
 		t.Run, t.Seen = s.Run, 0
+		t.workTrack = workTrack{} // a new process runs none of the old one's work
 	}
-	if s.Lost > 0 {
-		t.add(Item{Kind: ItemInfo, Text: fmt.Sprintf("%d lines while slk was away are not shown.", s.Lost), At: now})
-	}
+	t.replayTo = s.N
+	t.missed(s.Lost, now) // work.go
 	t.setState(pinned.StateFollowing, now)
 	if s.InTurn {
 		t.setState(pinned.StateWorking, now)

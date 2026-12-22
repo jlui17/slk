@@ -316,3 +316,33 @@ func TestTranscript_AnOpenAskHoldsWaitsForYouUntilItIsAnsweredOrClaudeExits(t *t
 		t.Errorf("after the exit: %s, ask %v, question %q", tr.State, tr.OpenAsk(), tr.Session().Question)
 	}
 }
+
+// An agent's own messages name the Agent call that started it. They are
+// not the session's turn: one that comes after the turn ended leaves the
+// session between turns, and the agent's model is not the session's.
+func TestTranscript_AnAgentsMessageMovesNeitherTheStateNorTheModel(t *testing.T) {
+	seen := 0
+	tr, _ := replay(t, "agents", func(i int, e Event, tr *Transcript) {
+		if !strings.Contains(string(e.Line), `"parent_tool_use_id": "toolu_`) || !strings.Contains(string(e.Line), `"type": "assistant"`) {
+			return
+		}
+		seen++
+		if tr.State != pinned.StateFollowing {
+			t.Errorf("after an agent's message, past its turn's end: %s", tr.State)
+		}
+		if tr.Options.Model != "fake-model" {
+			t.Errorf("the session's model after an agent's message: %q", tr.Options.Model)
+		}
+	})
+	if seen != 2 {
+		t.Fatalf("%d agent messages in the scenario", seen)
+	}
+	// The agent's call still shows, as a line of the transcript.
+	found := false
+	for _, it := range items(tr) {
+		found = found || (it.Kind == ItemTool && it.Tool == "Read" && it.Detail == "/work/project/internal/cache/cache.go")
+	}
+	if !found {
+		t.Error("the agent's own tool call does not show")
+	}
+}

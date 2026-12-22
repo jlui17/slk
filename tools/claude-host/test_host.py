@@ -1223,6 +1223,61 @@ class HostTest(unittest.TestCase):
         ns = [e["n"] for e in c.events if e.get("key") == k]
         self.assertEqual(len(ns), len(set(ns)), "an event came twice")
 
+    def host_with_short_tasks(self):
+        """A host whose fake ends each background task 0.6 s after its start."""
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(15)
+        self.host = self.start_host(FAKE, env={"FAKE_TASK_SECONDS": "0.6"})
+
+    def test_background_work_lines_pass_through_and_the_task_ends_after_its_turn(self):
+        # What the session runs in the background reaches slk as Claude
+        # Code says it: the set, the start, and after the turn's end the
+        # empty set and the task's end, then the turn Claude Code starts.
+        self.host_with_short_tasks()
+        k = "T1/C1/1700000000.000100"
+        c, _ = self.hello()
+        self.start(c, first="run in background")
+        first = c.until(lambda e: e.get("key") == k and is_result(e.get("line", {})))["n"]
+        c.line(k, is_result, timeout=12)
+        lines = [e["line"] for e in c.events if e.get("key") == k and "line" in e]
+        got = [l["subtype"] for l in lines if l.get("type") == "system" and l["subtype"] != "init"]
+        self.assertEqual(got, ["background_tasks_changed", "task_started",
+                               "background_tasks_changed", "task_updated", "task_notification"])
+        sets = [l["tasks"] for l in lines if l.get("subtype") == "background_tasks_changed"]
+        self.assertEqual([(t["task_type"], t["description"]) for t in sets[0]], [("local_bash", "Start the dev server")])
+        self.assertEqual(sets[1], [])
+        after = [e["n"] > first for e in c.events if e.get("line", {}).get("subtype") == "background_tasks_changed"]
+        self.assertEqual(after, [False, True], "the task ran past its turn's end")
+        started = next(l for l in lines if l.get("subtype") == "task_started")
+        self.assertEqual((started["task_id"], started["is_backgrounded"]), (sets[0][0]["task_id"], True))
+        ended = next(l for l in lines if l.get("subtype") == "task_notification")
+        self.assertEqual((ended["task_id"], ended["status"]), (started["task_id"], "completed"))
+        self.assertIn("The dev server exited: code 0.", texts(c, k))
+
+    def test_a_client_back_in_the_middle_of_background_work_gets_the_ends_it_missed(self):
+        self.host_with_short_tasks()
+        k = "T1/C1/1700000000.000100"
+        c, _ = self.hello()
+        self.start(c, first="two agents")
+        n = c.until(lambda e: e.get("key") == k and is_result(e.get("line", {})))["n"]
+        run = next(e["started"]["run"] for e in c.events if e.get("key") == k and "started" in e)
+        had = [e["line"]["tasks"] for e in c.events if e.get("line", {}).get("subtype") == "background_tasks_changed"]
+        self.assertEqual([len(t) for t in had], [1, 2], "both agents ran when the client left")
+        c.close()
+        self.conns.remove(c)
+        time.sleep(2.5)  # both agents end, 0.6 s and 1.2 s after their start, with no client attached
+        c, w = self.hello({k: {"run": run, "n": n}})
+        self.assertNotIn("lost", w["sessions"][0])
+        self.assertFalse(w["sessions"][0]["in_turn"])
+        replay = []
+        while len([e for e in replay if is_result(e.get("line", {}))]) < 2:
+            replay.append(c.until(lambda e: e.get("key") == k))
+        self.assertEqual([e["n"] for e in replay], list(range(n + 1, n + 1 + len(replay))), "in order, each once")
+        sets = [[t["description"] for t in e["line"]["tasks"]] for e in replay if e.get("line", {}).get("subtype") == "background_tasks_changed"]
+        self.assertEqual(sets, [["Write the cache tests"], []])
+        ends = [e["line"]["status"] for e in replay if e.get("line", {}).get("subtype") == "task_notification"]
+        self.assertEqual(ends, ["completed", "completed"])
+
     def test_a_host_whose_file_changed_exits_once_no_session_runs(self):
         copy = os.path.join(self.dir, "host-copy.py")
         with open(HOST) as f:

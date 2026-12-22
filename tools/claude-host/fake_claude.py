@@ -18,6 +18,14 @@
 #                  with a long code block and a wide table
 #   "ignore stop"  ignores SIGTERM and the end of its input (only SIGKILL ends it)
 #   "say options"  says the model, effort and permission mode it runs with
+#   "run in background" a command left in the background, which ends after
+#                  the turn; Claude Code then starts a turn of its own
+#   "background fails" the same, and the command fails
+#   "two agents"   two agents in the background, the first ending before the
+#                  second
+#   "work in background" an agent the turn waits for, then two commands
+#                  (one of hostile marks), a monitor and an agent left in the
+#                  background, which end one by one: finished, failed, stopped
 #   anything else  a Read and a Bash call that pass, then a short answer
 #
 # It takes --model, --effort and --permission-mode as Claude Code does
@@ -43,6 +51,13 @@
 # sessions/<pid>.json naming its id. A resume of an id with no file
 # exits 1 with Claude Code's words; one that has a file says, in its
 # first answer, the last prompt it kept.
+#
+# Background work ends FAKE_TASK_SECONDS (8) after it starts, or a
+# multiple of it. Its lines (task_started, background_tasks_changed,
+# task_updated, task_notification) have the fields and the order of
+# recorded Claude Code 2.1.281 sessions; only a failed end's status is
+# from the Agent SDK's reference (docs/fork.md, "What the session runs in
+# the background").
 #
 # It exits 2 when the host's protocol flags are missing. With
 # FAKE_CLAUDE_RECORD=<file> it writes its argv, folder and what of its
@@ -82,29 +97,31 @@ def uid():
     return str(uuid.uuid4())
 
 
-def assistant(*content):
+def assistant(*content, parent=None, model=None):
+    """A message of the session, or with parent (an Agent call's id) of
+    that agent, which runs on its own model."""
     counter[0] += 1
     say({"type": "assistant", "message": {"id": "msg_fake_%d" % counter[0], "type": "message", "role": "assistant",
-                                          "model": "fake-" + (opts["model"] or "model"), "content": list(content),
+                                          "model": model or "fake-" + (opts["model"] or "model"), "content": list(content),
                                           "stop_reason": None,
                                           "usage": {"input_tokens": 1, "output_tokens": 1}},
-         "parent_tool_use_id": None, "uuid": uid(), "session_id": SESSION})
+         "parent_tool_use_id": parent, "uuid": uid(), "session_id": SESSION})
 
 
 def text(t):
     assistant({"type": "text", "text": t})
 
 
-def tool(name, inp):
+def tool(name, inp, parent=None, model=None):
     tid = "toolu_fake_%d" % (counter[0] + 1)
-    assistant({"type": "tool_use", "id": tid, "name": name, "input": inp})
+    assistant({"type": "tool_use", "id": tid, "name": name, "input": inp}, parent=parent, model=model)
     return tid
 
 
-def result_of(tid, content, is_error=False):
+def result_of(tid, content, is_error=False, parent=None):
     say({"type": "user", "message": {"role": "user", "content": [
         {"type": "tool_result", "tool_use_id": tid, "content": content, "is_error": is_error}]},
-        "parent_tool_use_id": None, "uuid": uid(), "session_id": SESSION})
+        "parent_tool_use_id": parent, "uuid": uid(), "session_id": SESSION})
 
 
 def finish(started, subtype="success", result="", is_error=False):
@@ -373,6 +390,124 @@ def plain_turn(started, prompt):
     finish(started, result="done")
 
 
+# The background tasks that run, in the order they started: what
+# background_tasks_changed lists.
+running = []
+SUBAGENT_MODEL = "fake-haiku"
+
+
+def system(subtype, **fields):
+    say(dict({"type": "system", "subtype": subtype}, uuid=uid(), session_id=SESSION, **fields))
+
+
+def tasks_changed():
+    with out_lock:
+        tasks = list(running)
+    system("background_tasks_changed", tasks=tasks)
+
+
+def task_seconds(n):
+    return n * float(os.environ.get("FAKE_TASK_SECONDS", "8"))
+
+
+def background(name, inp, task_type, after, how="completed", summary="", wake=""):
+    """A tool call that leaves a task in the background: the call, the set
+    with the task in it, its start, the call's result. The task ends how
+    after task_seconds(after), and Claude Code then says wake in a turn of
+    its own. The task's description is the call's, else its command."""
+    tid = tool(name, inp)
+    task_id = ("a%016x" if task_type == "local_agent" else "b%08x") % (counter[0] + 1000)
+    listed = {"task_id": task_id, "task_type": task_type, "description": inp.get("description") or inp["command"]}
+    with out_lock:
+        running.append(listed)
+    tasks_changed()
+    started = {"task_id": task_id, "tool_use_id": tid, "description": listed["description"]}
+    if task_type == "local_agent":
+        started.update(subagent_type=inp.get("subagent_type", "general-purpose"), is_backgrounded=True, spawn_depth=1)
+    else:
+        started.update(is_backgrounded=True)
+    system("task_started", task_type=task_type, **started)
+    out = "/tmp/fake-claude/%s/tasks/%s.output" % (SESSION, task_id)
+    if task_type == "local_agent":
+        result_of(tid, [{"type": "text", "text": "Async agent launched successfully. (This tool result is internal metadata \u2014 never quote or mention it.)\nagentId: %s" % task_id}])
+    elif name == "Monitor":
+        result_of(tid, "Monitor started (task %s, expires in 30s unless the source ends first)" % task_id)
+    else:
+        result_of(tid, "Command running in background with ID: %s. Output is being written to: %s" % (task_id, out))
+
+    def end():
+        with out_lock:
+            running.remove(listed)
+        tasks_changed()
+        system("task_updated", task_id=task_id, patch={"status": "killed" if how == "stopped" else how, "end_time": int(time.time() * 1000)})
+        system("task_notification", task_id=task_id, tool_use_id=tid, status=how, output_file=out, summary=summary or listed["description"])
+        inbox.put({"type": "fake_wake", "text": wake})
+
+    timer = threading.Timer(task_seconds(after), end)
+    timer.daemon = True
+    timer.start()
+    return tid
+
+
+def background_command_turn(started, fails):
+    if fails:
+        text("Deploying in the background.")
+        background("Bash", {"command": "make deploy ENV=staging", "description": "Deploy to staging", "run_in_background": True}, "local_bash", 1,
+                   how="failed", summary='Background command "Deploy to staging" failed with exit code 2', wake="The deploy failed: exit code 2.")
+        text("The deploy runs in the background; I will say how it ends.")
+    else:
+        text("Starting the dev server in the background.")
+        background("Bash", {"command": "npm run dev", "description": "Start the dev server", "run_in_background": True}, "local_bash", 1,
+                   summary='Background command "Start the dev server" completed (exit code 0)', wake="The dev server exited: code 0.")
+        text("The dev server runs in the background; I will say when it ends.")
+    finish(started, result="background")
+
+
+def agent_reads(parent, path):
+    """An agent's own tool call: its messages name the Agent call."""
+    tid = tool("Read", {"file_path": path}, parent=parent, model=SUBAGENT_MODEL)
+    result_of(tid, "1\tfirst line", parent=parent)
+
+
+def two_agents_turn(started):
+    text("Two agents take a part each.")
+    a = background("Agent", {"description": "Review the cache code", "prompt": "Review internal/cache.", "run_in_background": True}, "local_agent", 1,
+                   summary="No problems found.", wake="The review found no problems.")
+    b = background("Agent", {"description": "Write the cache tests", "prompt": "Write tests for internal/cache.", "run_in_background": True}, "local_agent", 2,
+                   summary="Wrote 4 tests.", wake="The tests are written: 4 of them.")
+    text("Both run in the background; I will say what each finds.")
+    finish(started, result="agents")
+    agent_reads(a, "/work/project/internal/cache/cache.go")
+    agent_reads(b, "/work/project/internal/cache/cache_test.go")
+
+
+HOSTILE_COMMAND = """echo "<img src=x onerror=alert(1)>" && cat '</code></p><script>alert(1)</script>' && sleep 600"""
+
+
+def background_work_turn(started):
+    text("Reading the release notes first.")
+    desc = "Read the release notes"
+    tid = tool("Agent", {"description": desc, "prompt": "Read docs/release.md.", "subagent_type": "Explore"})
+    task_id = "a%016x" % (counter[0] + 1000)
+    system("task_started", task_id=task_id, tool_use_id=tid, description=desc, subagent_type="Explore",
+           is_backgrounded=False, spawn_depth=1, task_type="local_agent")
+    agent_reads(tid, "/work/project/docs/release.md")
+    time.sleep(task_seconds(0.25))
+    system("task_notification", task_id=task_id, tool_use_id=tid, status="completed", output_file="", summary=desc)
+    result_of(tid, [{"type": "text", "text": "The notes list three changes."}])
+    text("Now the long jobs, in the background.")
+    background("Bash", {"command": "npm run dev", "description": "Start the dev server", "run_in_background": True}, "local_bash", 4,
+               how="stopped", summary='Background command "Start the dev server" was stopped', wake="I stopped the dev server.")
+    background("Bash", {"command": HOSTILE_COMMAND, "run_in_background": True}, "local_bash", 2,
+               how="failed", summary="Background command failed with exit code 1", wake="The echo failed: exit code 1.")
+    background("Monitor", {"description": "Watch the deploy log", "command": "tail -f deploy.log | grep --line-buffered ERROR", "timeout_ms": 600000}, "local_bash", 3,
+               summary='Monitor "Watch the deploy log" stream ended', wake="The deploy log ended with no error.")
+    background("Agent", {"description": "Audit the <b>auth</b> module & its \"tokens\"", "prompt": "Audit internal/auth.", "run_in_background": True}, "local_agent", 1,
+               summary="Two findings.", wake="The audit has two findings.")
+    text("Four things run in the background now.")
+    finish(started, result="background work")
+
+
 def flag(argv, name):
     if name in argv and argv.index(name) + 1 < len(argv):
         return argv[argv.index(name) + 1]
@@ -515,6 +650,12 @@ def main():
         if kind == "control_request":
             control(m)
             continue
+        if kind == "fake_wake":
+            # A background task ended: Claude Code starts a turn of its own.
+            started = time.time()
+            text(m["text"])
+            finish(started, result="wake")
+            continue
         if kind != "user":
             continue
         p = prompt_text(m)
@@ -558,6 +699,12 @@ def main():
             slow_turn(started)
         elif "work in steps" in p:
             steps_turn(started)
+        elif "run in background" in p or "background fails" in p:
+            background_command_turn(started, "background fails" in p)
+        elif "two agents" in p:
+            two_agents_turn(started)
+        elif "work in background" in p:
+            background_work_turn(started)
         elif "write markdown" in p:
             markdown_turn(started)
         else:

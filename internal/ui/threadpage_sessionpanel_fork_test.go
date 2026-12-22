@@ -177,7 +177,7 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 	for _, e := range hostEvents(t, "steps", open)[27:32] {
 		stepsAnswered.Apply(e, fixAgo(time.Minute))
 	}
-	return map[string]sessionPageFixture{
+	all := map[string]sessionPageFixture{
 		"working":   build(replayed(t, "plain", open, 6)),
 		"following": build(replayed(t, "plain", open, 10)),
 		"long":      build(long),
@@ -221,6 +221,10 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		"steps-asks":    build(replayed(t, "steps", open, 27)),
 		"steps":         build(stepsAnswered),
 	}
+	for name, tr := range sessionWorkStates(t, open) { // threadpage_sessionwork_fork_test.go
+		all[name] = build(tr)
+	}
+	return all
 }
 
 // TestSessionPageFixtures holds tools/pagetest/fixture/session to what

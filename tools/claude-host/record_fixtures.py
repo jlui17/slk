@@ -4,10 +4,14 @@
 # the lines the host really writes. Run after a change to the host or the
 # fake:
 #   python3 -I tools/claude-host/record_fixtures.py internal/claudesession/testdata [scenario ...]
-# With scenarios named, only those are written.
+# With scenarios named, only those are written. The files of the nine
+# scenarios before "background" were written by a host that did not yet
+# number its events: writing them again adds each event's n and the
+# prompts' own events. The real-*.jsonl files there are not written here:
+# they are a real Claude Code's lines (docs/fork.md, "What the session
+# runs in the background").
 import json
 import os
-import secrets
 import socket
 import subprocess
 import sys
@@ -20,19 +24,21 @@ FOLDER = "/work/project"
 
 
 class Recorder:
-    def __init__(self, sock, token):
+    def __init__(self, sock, secret):
         self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.s.connect(sock)
         self.f = self.s.makefile("rb")
-        self.s.sendall((json.dumps({"token": token}) + "\n").encode())
+        self.s.sendall((json.dumps({"secret": secret}) + "\n").encode())
         self.events = []
         self.n = 0
+        self.request("hello", since={})
 
     def request(self, op, **kw):
         self.n += 1
         self.s.sendall((json.dumps(dict(kw, op=op, id=self.n, key=KEY)) + "\n").encode())
 
     def until(self, pred):
+        self.s.settimeout(30)  # a scenario that no longer plays fails here
         while True:
             e = json.loads(self.f.readline())
             if "reply" in e:
@@ -59,8 +65,8 @@ def exited(e):
     return "exit" in e
 
 
-def scenario(name, folder, sock, token, play):
-    r = Recorder(sock, token)
+def scenario(name, folder, sock, secret, play):
+    r = Recorder(sock, secret)
     play(r, folder)
     r.close()
     return name, r.events
@@ -144,35 +150,83 @@ def steps(r, folder):
     r.until(exited)
 
 
-def main():
-    out = sys.argv[1]
-    only = set(sys.argv[2:])
+def results(r, n):
+    for _ in range(n):
+        r.until(result)
+
+
+# Background work (the fake ends each task FAKE_TASK_SECONDS after its
+# start, and says so in a turn of its own): the turn's result, then one
+# per task that ends.
+def background(r, folder):
+    r.request("start", argv=["claude"], folder=folder, first_message="Start the dev server: run in background")
+    results(r, 2)
+    r.request("stop")
+    r.until(exited)
+
+
+def background_failed(r, folder):
+    r.request("start", argv=["claude"], folder=folder, first_message="Deploy to staging (background fails)")
+    results(r, 2)
+    r.request("stop")
+    r.until(exited)
+
+
+def agents(r, folder):
+    r.request("start", argv=["claude"], folder=folder, first_message="Use two agents on the cache")
+    results(r, 3)
+    r.request("stop")
+    r.until(exited)
+
+
+def background_work(r, folder):
+    r.request("start", argv=["claude"], folder=folder, first_message="Do the release work in background")
+    results(r, 5)
+    r.request("stop")
+    r.until(exited)
+
+
+def record(name, play, out):
+    """Plays one scenario on a host of its own (a host keeps an ended
+    session's events for its key), and writes what it sent."""
     tmp = tempfile.mkdtemp(prefix="cf-")
     folder = os.path.join(tmp, "work")
     os.mkdir(folder)
-    sock = os.path.join(tmp, "h.sock")
-    token = secrets.token_hex(32)
-    host = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "host.py"), "--socket", sock,
-                             "--claude", os.path.join(HERE, "fake_claude.py")],
-                            env=dict(os.environ, SLK_CLAUDE_HOST_TOKEN=token))
+    hostdir = os.path.join(tmp, "host")
+    sock, secret = os.path.join(hostdir, "host.sock"), os.path.join(hostdir, "secret")
+    # The host's own folder, Claude Code's and Chrome's manifest are the
+    # recording's, never the reader's.
+    host = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "host.py"), "--dir", hostdir,
+                             "--claude", os.path.join(HERE, "fake_claude.py"),
+                             "--chrome-manifest", os.path.join(tmp, "chrome-host.json")],
+                            env=dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(tmp, "claude-config"), FAKE_TASK_SECONDS="0.5"))
     try:
-        for _ in range(100):
-            if os.path.exists(sock):
+        for _ in range(200):
+            if os.path.exists(sock) and os.path.exists(secret):
                 break
             time.sleep(0.05)
-        for name, play in (("plain", plain), ("allow", allow), ("replaced", replaced),
-                           ("interrupted", interrupted), ("crash", crash), ("garbage", garbage),
-                           ("options", options), ("markdown", markdown), ("steps", steps)):
-            if only and name not in only:
-                continue
-            _, events = scenario(name, folder, sock, token, play)
-            text = "".join(json.dumps(e, sort_keys=True) + "\n" for e in events)
-            with open(os.path.join(out, name + ".jsonl"), "w") as f:
-                f.write(text.replace(os.path.realpath(folder), FOLDER).replace(folder, FOLDER))
-            print("wrote %s.jsonl: %d events" % (name, len(events)))
+        with open(secret) as f:
+            secret = f.read()
+        _, events = scenario(name, folder, sock, secret, play)
+        text = "".join(json.dumps(e, sort_keys=True) + "\n" for e in events)
+        with open(os.path.join(out, name + ".jsonl"), "w") as f:
+            f.write(text.replace(os.path.realpath(folder), FOLDER).replace(folder, FOLDER))
+        print("wrote %s.jsonl: %d events" % (name, len(events)))
     finally:
         host.terminate()
         host.wait(20)
+
+
+def main():
+    out = sys.argv[1]
+    only = set(sys.argv[2:])
+    for name, play in (("plain", plain), ("allow", allow), ("replaced", replaced),
+                       ("interrupted", interrupted), ("crash", crash), ("garbage", garbage),
+                       ("options", options), ("markdown", markdown), ("steps", steps),
+                       ("background", background), ("background-failed", background_failed),
+                       ("agents", agents), ("background-work", background_work)):
+        if not only or name in only:
+            record(name, play, out)
 
 
 if __name__ == "__main__":
