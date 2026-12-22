@@ -189,6 +189,9 @@ for (const box of ['#box', '#col-chan textarea']) {
   await tab.asReader(`document.querySelector(${q(box)}).blur()`);
 }
 
+// Under 900 px the t3 look shows one column, the keyboard's (docs/fork.md,
+// P1.5): the reader's keyboard is in the thread, as he reads it.
+await tab.asReader("(slk.focusColumn(document.getElementById('thread')), 0)");
 await size(760, 340);
 await settle();
 // Short enough that the thread overflows by more than a width change
@@ -201,7 +204,10 @@ await settle();
 check('scrolled up, the thread is off its newest reply: nothing is seen', seen() === '', lastLook());
 await size(900, 340);
 await settle();
-check('... and a width change leaves it where the reader put it, off its newest reply', seen() === '' && await js(`stream.scrollTop + stream.clientHeight < stream.scrollHeight - 4`), await js(`[stream.scrollTop, stream.clientHeight, stream.scrollHeight]`));
+// At 900 the t3 look shows the channel beside the thread again, at its
+// newest message as it was when the thread took its place, so it is
+// seen; the slk look keeps the thread in its place.
+check('... and a width change leaves it where the reader put it, off its newest reply: the thread is not seen', !lastLook().seen.includes(T) && await js(`stream.scrollTop + stream.clientHeight < stream.scrollHeight - 4`), { look: lastLook(), stream: await js(`[stream.scrollTop, stream.clientHeight, stream.scrollHeight]`) });
 await size(760, 340);
 await js(`(() => { stream.scrollTop = stream.scrollHeight; })()`);
 await settle();
@@ -210,6 +216,11 @@ await key('q');
 state.scene = 'nothread';
 push(...ALL);
 await sleep(500);
+// The close pushed here names no request of his (the stub answers his
+// q with nothing), so the page takes it as slk's own, which holds his
+// keys now that they were in the thread: he ends the hold.
+await tab.endHold();
+await settle();
 check('the thread closed: the channel is seen', seen() === C, lastLook());
 state.scene = 'thread';
 push(...ALL);

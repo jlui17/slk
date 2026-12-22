@@ -6144,7 +6144,14 @@ The frame (`index.html`, `page.css`, `page.js`):
   the keep judges "at its newest" from where the stream is when it runs,
   its view's bottom at the bottom of the content as noted (it grew below
   that), or, the content having shrunk, at its bottom now and noted
-  there. Before, with the delete question open, one tick up from the
+  there, or noted there and not scrolled since: a view that got shorter
+  while the stream was not shown leaves the scroll top that reached the
+  bottom short of it. Before, a conversation at its newest message
+  whose column a thread took as the window went from 1440 by 440 px to
+  760 by 340 came back, when the thread closed or the window widened to
+  900 px, 100 px short of its newest message and was kept there as if
+  he had scrolled up, so the page told slk it was not seen (`read.mjs`).
+  Before that, with the delete question open, one tick up from the
   bottom and a photo in the newest message in that frame took him back
   to the bottom, and his tick was lost. A stream that is not shown (a
   thread taking its column) notes no place: the one from before it hid

@@ -5665,7 +5665,7 @@ slk.pageScrolled = (stream) => pageScrolls.get(stream) === stream.scrollTop && p
 // scroll in the frame a growth came in, before its keep, only whether the
 // stream is at its newest is noted: the places in the content are still
 // those from before the growth, which the keep measures against.
-const keptPlaces = new Map(); // stream -> { at: id -> y in the content, anchor, newest, height }
+const keptPlaces = new Map(); // stream -> { at: id -> y in the content, anchor, newest, top, height }
 const anchorOf = (s, at) => {
   const layered = slk.layers.map((l) => l.open() && l.target?.() && slk.find(l.target())?.el).find((el) => el && at.has(el.id));
   // select.js loads after this script: a keep at the page's first
@@ -5691,7 +5691,7 @@ function notePlace(s) {
     if (!first && b.top >= r.top && b.bottom <= r.bottom) first = msgs[i].id;
   }
   const newest = s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
-  keptPlaces.set(s, { at, anchor: anchorOf(s, at) || first, newest, height: s.firstElementChild.getBoundingClientRect().height, scrollHeight: s.scrollHeight });
+  keptPlaces.set(s, { at, anchor: anchorOf(s, at) || first, newest, top: s.scrollTop, height: s.firstElementChild.getBoundingClientRect().height, scrollHeight: s.scrollHeight });
 }
 slk.keepPlace = (s) => {
   const p = keptPlaces.get(s);
@@ -5704,9 +5704,12 @@ slk.keepPlace = (s) => {
   // growth the keep runs before the listener notes it. So the stream is
   // at its newest when the view's bottom is at the bottom of the content
   // as noted (it grew below that), or, the content having shrunk, at its
-  // bottom now and noted there.
+  // bottom now and noted there, or noted there and not scrolled since:
+  // its view got shorter while it was not shown (the window's height,
+  // with a thread in its column), so the scroll top that reached the
+  // bottom then no longer does.
   const bottom = s.scrollTop + s.clientHeight;
-  if (bottom >= p.scrollHeight - 4 || (p.newest && bottom >= s.scrollHeight - 4)) {
+  if (bottom >= p.scrollHeight - 4 || (p.newest && (bottom >= s.scrollHeight - 4 || Math.abs(top - p.top) < 1))) {
     // A layer hung below the newest message (the reactions picker) reaches
     // past it: placed first, the bottom is that of all the stream shows.
     for (const l of slk.layers) if (l.place && l.open()) l.place();

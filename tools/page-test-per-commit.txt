@@ -50,6 +50,7 @@ edit
 writes
 marks
 channel
+read
 header
 postguard
 moves
@@ -101,5 +102,4 @@ session-composer
 # questions-lost, rows, still-anchor, still-scrollers, targets, toasts.
 # Left out too, because they fail for a known cause: more, list,
 # listsort and draftpreview, whose second press can fall inside the
-# browser's 500 ms multi-click window; read, whose narrowing cell fails
-# on every run.
+# browser's 500 ms multi-click window.
