@@ -166,10 +166,20 @@
   });
 
   // A click on the messages, or the cursor going into a field, takes the
-  // keyboard out of the list.
+  // keyboard out of the list. A field a layer has (Jump's, the status
+  // form's) takes nothing, so the layer closes back onto the list, until
+  // his request from it may move slk's place (Jump's Enter): the keyboard
+  // then goes to the conversation, with him.
+  const inLayerField = () => {
+    const a = document.activeElement;
+    return inField() && slk.layers.some((l) => l.open() && l.el?.()?.contains(a));
+  };
   document.querySelector('.cols').addEventListener('click', leaveList);
   document.addEventListener('focusin', () => {
-    if (inField() && !listSlot.contains(document.activeElement)) leaveList(); // the filter's field is the list's
+    if (inField() && !listSlot.contains(document.activeElement) && !inLayerField()) leaveList(); // the filter's field is the list's
+  });
+  slk.posted((action) => {
+    if (inLayerField() && !listSlot.contains(document.activeElement) && slk.movesPlace(action)) leaveList();
   });
 
   slk.list = {

@@ -4051,6 +4051,15 @@ The frame (`index.html`, `page.css`, `page.js`):
       took them back to the search bar (`searchhere.mjs`), and from
       fad6ac8a Jump opened from the list held "What was under the jump
       box changed" when it closed (`jump.mjs`).
+      A layer opened from the list by a key (Ctrl+P, Ctrl+N, `:`, the
+      status menu's form) keeps slk's keyboard in the list while its
+      field has the cursor (`list.js`), so it closes back onto the
+      list; a request from that field that may move slk's place (Jump's
+      Enter) takes the keyboard to the conversation with him. Before,
+      the field took the keyboard out of the list and nothing gave it
+      back: Esc in such a layer held "What was under the jump box
+      changed", and a status saved from the list held "slk moved on its
+      own." (`jump.mjs`, `presence.mjs`).
       This is slk's own way: its compose box belongs to the pane that
       has the focus. A cursor put in a box by what is no act of his
       (slk's apply, a redraw) moves nothing; the next key is judged as
