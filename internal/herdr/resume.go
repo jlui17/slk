@@ -57,53 +57,27 @@ func (r *Client) ReportResume(argv []string, title string) {
 		return
 	}
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.resumeArgv = argv
-	if r.agent == "" && holdPaneAtStartup {
-		r.agent = paneAgent
+	if r.row.Agent == "" && holdPaneAtStartup {
+		r.row.Agent = paneAgent
 	}
-	agent := r.agent
-	paneID := r.paneID
-	r.mu.Unlock()
-	switch agent {
+	switch r.row.Agent {
 	case "":
 		return
 	case paneAgent:
-		seq := nextSeq()
-		metaSeq := nextSeq()
-		r.send(
-			request{
-				ID:     fmt.Sprintf("slk:%d", seq),
-				Method: "pane.report_agent",
-				Params: reportAgentParams{
-					PaneID:     paneID,
-					Source:     source,
-					Agent:      paneAgent,
-					State:      "idle",
-					Seq:        seq,
-					ResumeArgv: argv,
-				},
-			},
-			request{
-				ID:     fmt.Sprintf("slk:%d", metaSeq),
-				Method: "pane.report_metadata",
-				Params: reportMetadataParams{
-					PaneID:       paneID,
-					Source:       source,
-					DisplayAgent: paneAgent,
-					Title:        title,
-					Seq:          metaSeq,
-				},
-			},
-		)
+		r.row = reportAgentParams{Agent: paneAgent, State: "idle"}
+		r.rowMeta = reportMetadataParams{DisplayAgent: paneAgent, Title: title}
+		r.sendRow()
 	default:
 		seq := nextSeq()
 		r.send(request{
 			ID:     fmt.Sprintf("slk:%d", seq),
 			Method: "pane.report_agent_session",
 			Params: reportAgentSessionParams{
-				PaneID:     paneID,
+				PaneID:     r.paneID,
 				Source:     source,
-				Agent:      agent,
+				Agent:      r.row.Agent,
 				Seq:        seq,
 				ResumeArgv: argv,
 			},

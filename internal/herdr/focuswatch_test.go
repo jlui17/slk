@@ -2,9 +2,11 @@ package herdr
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -89,6 +91,9 @@ type focusServer struct {
 	// (and foreign entries), modeling a freshly restarted server with no
 	// aliases at all — the state a cold-start recovery probes.
 	strictGet bool
+	// getDelay holds back each pane.get answer that finds a pane, so a
+	// test can act while the watcher is still looking for its pane.
+	getDelay time.Duration
 	// foreign records answer pane.get for their own id, modeling other
 	// panes; every other id resolves to pane, herdr's alias semantics.
 	foreign map[string]Pane
@@ -98,6 +103,9 @@ type focusServer struct {
 	events     chan map[string]any
 	subscribes int
 	badAckOnce bool
+	// reports are the requests the server only acknowledges (the pane's
+	// reports), in the order they arrived.
+	reports []string
 
 	subscribed chan struct{}
 	// done outlives the test's connections so the bad-ack path can hold
@@ -168,7 +176,12 @@ func (s *focusServer) serve(conn net.Conn) {
 				"pane": s.pane,
 			}})
 		}
+		delay := s.getDelay
+		if bytes.Contains(resp, []byte(`"error"`)) {
+			delay = 0
+		}
 		s.mu.Unlock()
+		time.Sleep(delay)
 		conn.Write(append(resp, '\n'))
 	case "pane.list":
 		s.mu.Lock()
@@ -208,7 +221,28 @@ func (s *focusServer) serve(conn net.Conn) {
 			}
 		}
 	default:
+		s.mu.Lock()
+		s.reports = append(s.reports, scanner.Text())
+		s.mu.Unlock()
 		conn.Write([]byte(`{"id":"x","result":{"type":"ok"}}` + "\n"))
+	}
+}
+
+// waitReports blocks until n reports have arrived and returns them.
+func (s *focusServer) waitReports(n int) []string {
+	s.t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s.mu.Lock()
+		reports := append([]string(nil), s.reports...)
+		s.mu.Unlock()
+		if len(reports) >= n {
+			return reports
+		}
+		if time.Now().After(deadline) {
+			s.t.Fatalf("timed out waiting for %d reports, got %v", n, reports)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
@@ -614,6 +648,84 @@ func TestWatchFocusBootstrapsFromCachedPaneID(t *testing.T) {
 	s.waitSubscribed()
 	view(true, "bootstrapped from the cached id")
 	waitIdentity(t, r, "w5:p2")
+}
+
+// TestWatchFocusReportsAgainUnderTheFoundPaneID: a slk relaunched in a
+// pane that was moved sends its first row under the launch id, which
+// herdr no longer knows. Once the watcher finds the pane under the id it
+// saved, the row, its resume command and its title go again under that
+// id, with no change of place to prompt them.
+func TestWatchFocusReportsAgainUnderTheFoundPaneID(t *testing.T) {
+	sock := testSocketPath(t)
+	s := startFocusServer(t, sock)
+	s.mu.Lock()
+	s.strictGet = true
+	s.mu.Unlock()
+	s.setPane("w5:p2", "w5:t1", "w5")
+	s.setLocation("w5:t1", "w5:t1", true)
+	r := newClient("unix", sock, "w1:p1", "w1:t1")
+	r.SetPaneIDCache(func() (string, bool) { return "w5:p2", true }, func(string) error { return nil })
+	argv := []string{"slk"}
+
+	// The first row leaves before the pane is found.
+	r.ReportResume(argv, "#general")
+	for _, line := range s.waitReports(2) {
+		if method, params := decode(t, line); params["pane_id"] != "w1:p1" {
+			t.Fatalf("%s before the pane was found names %v, want the launch id w1:p1", method, params["pane_id"])
+		}
+	}
+
+	view, _ := focusWatcher(t, r)
+	s.waitSubscribed()
+	view(true, "found by the saved id")
+
+	reports := s.waitReports(4)
+	method, params := decode(t, reports[2])
+	if method != "pane.report_agent" || params["pane_id"] != "w5:p2" || params["agent"] != "slk" || params["state"] != "idle" {
+		t.Errorf("after the pane was found: %s %v, want the idle slk row under w5:p2", method, params)
+	}
+	if got := argvOf(t, params); !reflect.DeepEqual(got, argv) {
+		t.Errorf("the row sent again carries resume_argv %q, want %q", got, argv)
+	}
+	method, params = decode(t, reports[3])
+	if method != "pane.report_metadata" || params["pane_id"] != "w5:p2" || params["title"] != "#general" {
+		t.Errorf("after the pane was found: %s %v, want the title #general under w5:p2", method, params)
+	}
+	seqsRise(t, reports)
+}
+
+// TestQuitWhileFindingAMovedPaneEndsWithTheRelease: the reader quits
+// while the watcher is still finding a moved pane by its saved id. The
+// release is the last thing herdr hears; the row sent again under the
+// found id after it left herdr holding a row, and its resume command,
+// for a slk that had quit.
+func TestQuitWhileFindingAMovedPaneEndsWithTheRelease(t *testing.T) {
+	sock := testSocketPath(t)
+	s := startFocusServer(t, sock)
+	s.mu.Lock()
+	s.strictGet = true
+	s.getDelay = 300 * time.Millisecond
+	s.mu.Unlock()
+	s.setPane("w5:p2", "w5:t1", "w5")
+	s.setLocation("w5:t1", "w5:t1", true)
+	r := newClient("unix", sock, "w1:p1", "w1:t1")
+	r.SetPaneIDCache(func() (string, bool) { return "w5:p2", true }, func(string) error { return nil })
+
+	r.ReportResume([]string{"slk"}, "#general")
+	s.waitReports(2)
+	r.WatchFocus(func(bool) {}, nil)
+	time.Sleep(50 * time.Millisecond) // the watcher is waiting on pane.get of the saved id
+	r.Close(time.Second)
+
+	reports := s.waitReports(3)
+	var methods []string
+	for _, line := range reports {
+		method, params := decode(t, line)
+		methods = append(methods, fmt.Sprintf("%s %v", method, params["pane_id"]))
+	}
+	if last := methods[len(methods)-1]; len(methods) != 3 || last != "pane.release_agent w1:p1" {
+		t.Errorf("herdr heard %q, want the first row and its title, then the release and nothing after it", methods)
+	}
 }
 
 func TestWatchFocusRetriesFailedPaneIDSave(t *testing.T) {

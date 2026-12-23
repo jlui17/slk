@@ -267,7 +267,7 @@ func (r *Client) fold(loc paneLocation, d watchEvent) (paneLocation, error) {
 // client's identity, and returns where the pane sits and whether that
 // tab is the focused workspace's active tab.
 func (r *Client) locate() (paneLocation, error) {
-	pane, err := r.fetchPane()
+	pane, unknown, err := r.fetchPane()
 	if err != nil {
 		return paneLocation{}, err
 	}
@@ -276,6 +276,21 @@ func (r *Client) locate() (paneLocation, error) {
 	}
 	r.adopt(pane)
 	r.persistPaneID(pane.PaneID)
+	if unknown {
+		// herdr refused what was reported under the id it did not know,
+		// the first row of a slk relaunched in a moved pane included, so
+		// the row goes again under the id the pane was found by. Not
+		// once Close has begun: the release is the last word on the row.
+		r.mu.Lock()
+		select {
+		case <-r.stop:
+		default:
+			if r.row.Agent != "" {
+				r.sendRow()
+			}
+		}
+		r.mu.Unlock()
+	}
 	loc := paneLocation{
 		tabID:       pane.TabID,
 		workspaceID: pane.WorkspaceID,
@@ -307,19 +322,20 @@ func (r *Client) locate() (paneLocation, error) {
 // mid-run at all. It stays because that "shouldn't" is an unverified
 // belief about alias semantics and an idle fallback costs nothing;
 // confirming in herdr's source that pane.get cannot fail mid-run is
-// what would make the scan deletable.
-func (r *Client) fetchPane() (Pane, error) {
+// what would make the scan deletable. unknown says herdr did not know the
+// tracked id and the pane was found by a fallback.
+func (r *Client) fetchPane() (pane Pane, unknown bool, err error) {
 	id := r.identity()
-	pane, err := r.getPane(id.PaneID)
+	pane, err = r.getPane(id.PaneID)
 	if err == nil {
-		return pane, nil
+		return pane, false, nil
 	}
 	var srvErr serverError
 	if errors.As(err, &srvErr) && srvErr.code == "pane_not_found" {
 		if id.TerminalID != "" {
 			pane, scanErr := r.findPaneByTerminal(id.TerminalID)
 			if scanErr == nil {
-				return pane, nil
+				return pane, true, nil
 			}
 			debuglog.Notify("herdr: terminal scan for %s: %v", id.TerminalID, scanErr)
 		}
@@ -327,13 +343,13 @@ func (r *Client) fetchPane() (Pane, error) {
 			if cached, ok := r.loadPaneID(); ok && cached != id.PaneID {
 				pane, cacheErr := r.getPane(cached)
 				if cacheErr == nil {
-					return pane, nil
+					return pane, true, nil
 				}
 				debuglog.Notify("herdr: cached pane id %s: %v", cached, cacheErr)
 			}
 		}
 	}
-	return Pane{}, err
+	return Pane{}, false, err
 }
 
 func (r *Client) getPane(paneID string) (Pane, error) {

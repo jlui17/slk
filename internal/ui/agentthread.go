@@ -189,11 +189,12 @@ func (a *App) SetAgentReporter(report AgentReportFunc, reportUnread AgentUnreadR
 func (a *App) setThreadPanel(parent messages.MessageItem, replies []messages.MessageItem, channelID, threadTS string) tea.Cmd {
 	a.threadPanel.SetThread(parent, a.ephemerals.inThread(channelID, threadTS, replies), channelID, threadTS)
 	a.notePinnedOpen(parent, replies, channelID, threadTS) // pinnedthreads_events_fork.go
+	// The place first: an agent thread's reports carry the command that
+	// brings slk back to the place herdr was last told.
+	a.reportPaneState(channelID, threadTS)
 	a.updateAgentThread(parent, replies, channelID, threadTS)
 	a.snapshotAgentThreadLast(parent, replies, channelID, threadTS)
-	labelCmd := a.maybeRequestAgentTabLabel(parent, replies, channelID, threadTS)
-	a.reportPaneState(channelID, threadTS)
-	return labelCmd
+	return a.maybeRequestAgentTabLabel(parent, replies, channelID, threadTS)
 }
 
 // updateAgentThread re-evaluates agent-thread detection against the thread

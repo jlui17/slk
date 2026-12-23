@@ -50,8 +50,8 @@ func nextSeq() int64 {
 
 // Client is slk's client of herdr's socket API, for the herdr pane slk
 // runs in. The agent-sidebar methods (Report, ReportUnread, NameTab,
-// ForceNameTab) return immediately: sends run on their own goroutine,
-// ordered on the herdr side by a seq captured at call time. They, the
+// ForceNameTab) return immediately: their requests are queued and sent
+// from another goroutine, in the order they were queued (see send). They, the
 // Set*Cache methods, WatchFocus and Close are safe on a nil receiver, so
 // callers outside a herdr pane need no guards. OpenTab, OpenPane and the
 // pane calls slk herdr makes block on their round-trips.
@@ -102,9 +102,13 @@ type Client struct {
 	// re-mints every terminal id (herdr persists none). Not in the
 	// launch env: empty until the watcher's first successful pane.get.
 	terminalID string
-	// agent is the id from the last report, carried into release because
-	// pane.release_agent requires it. Empty means no entry to release.
-	agent string
+	// row and rowMeta are the pane's sidebar row and its metadata as last
+	// reported, kept so that sendRow can send them again; it fills in the
+	// pane id, the seq and the resume command. row.Agent is carried into
+	// release because pane.release_agent requires it. Empty means no
+	// entry to release.
+	row     reportAgentParams
+	rowMeta reportMetadataParams
 	// resumeArgv is the command herdr runs in this pane after its server
 	// restarts (see ReportResume). It rides every pane.report_agent:
 	// herdr drops it whenever a report names a different agent.
@@ -112,6 +116,11 @@ type Client struct {
 	// watchConn is the focus watcher's live subscription connection,
 	// closed by Close to unblock its read.
 	watchConn net.Conn
+	// outbox holds the requests that carry a seq and are not yet on the
+	// wire, oldest first, and draining says a goroutine is sending them
+	// (see send).
+	outbox   []outgoing
+	draining bool
 
 	// tabMu serializes NameTab's read-then-rename sequence, and is separate
 	// from mu so a Report on the UI goroutine never waits behind NameTab's
@@ -287,40 +296,26 @@ func (r *Client) Report(agent, displayName, title, state, statusMessage string) 
 		return
 	}
 	r.mu.Lock()
-	r.agent = agent
-	paneID := r.paneID
-	resumeArgv := r.resumeArgv
-	r.mu.Unlock()
-	seq := nextSeq()
+	defer r.mu.Unlock()
+	r.row = reportAgentParams{Agent: agent, State: state, Message: statusMessage}
+	r.rowMeta = reportMetadataParams{DisplayAgent: displayName, Title: title}
+	r.sendRow()
+}
+
+// sendRow queues the pane's row and then its metadata, under the pane's
+// current id and with its current resume command. Called with r.mu held.
+func (r *Client) sendRow() {
+	agent, meta := r.row, r.rowMeta
+	agent.PaneID, agent.Source, agent.ResumeArgv = r.paneID, source, r.resumeArgv
+	meta.PaneID, meta.Source = r.paneID, source
+	agent.Seq = nextSeq()
 	// The metadata draws its own seq: herdr's per-pane seq counter is
 	// shared across report methods and silently drops an equal-or-stale
 	// seq (returning ok), which would eat the metadata every time.
-	metaSeq := nextSeq()
+	meta.Seq = nextSeq()
 	r.send(
-		request{
-			ID:     fmt.Sprintf("slk:%d", seq),
-			Method: "pane.report_agent",
-			Params: reportAgentParams{
-				PaneID:     paneID,
-				Source:     source,
-				Agent:      agent,
-				State:      state,
-				Message:    statusMessage,
-				Seq:        seq,
-				ResumeArgv: resumeArgv,
-			},
-		},
-		request{
-			ID:     fmt.Sprintf("slk:%d", metaSeq),
-			Method: "pane.report_metadata",
-			Params: reportMetadataParams{
-				PaneID:       paneID,
-				Source:       source,
-				DisplayAgent: displayName,
-				Title:        title,
-				Seq:          metaSeq,
-			},
-		},
+		request{ID: fmt.Sprintf("slk:%d", agent.Seq), Method: "pane.report_agent", Params: agent},
+		request{ID: fmt.Sprintf("slk:%d", meta.Seq), Method: "pane.report_metadata", Params: meta},
 	)
 }
 
@@ -330,82 +325,63 @@ func (r *Client) Report(agent, displayName, title, state, statusMessage string) 
 // API; it flips only on a working→idle edge, and only when the pane's tab
 // isn't both the focused workspace's focused tab and fronted by a focused
 // terminal — so unread state is deliverable only as this pair, and only
-// while the user isn't already looking at the pane. Both requests ride one
-// send call so the idle can't overtake the working on the wire and get
+// while the user isn't already looking at the pane. The idle follows the
+// working in the outbox, so it can't overtake it on the wire and get
 // dropped as a stale seq.
 func (r *Client) ReportUnread(agent, displayName, title, statusMessage string) {
 	if r == nil {
 		return
 	}
 	r.mu.Lock()
-	r.agent = agent
-	paneID := r.paneID
-	resumeArgv := r.resumeArgv
-	r.mu.Unlock()
-	workingSeq := nextSeq()
-	idleSeq := nextSeq()
-	metaSeq := nextSeq()
-	r.send(
-		request{
-			ID:     fmt.Sprintf("slk:%d", workingSeq),
-			Method: "pane.report_agent",
-			Params: reportAgentParams{
-				PaneID:     paneID,
-				Source:     source,
-				Agent:      agent,
-				State:      "working",
-				Seq:        workingSeq,
-				ResumeArgv: resumeArgv,
-			},
+	defer r.mu.Unlock()
+	seq := nextSeq()
+	r.send(request{
+		ID:     fmt.Sprintf("slk:%d", seq),
+		Method: "pane.report_agent",
+		Params: reportAgentParams{
+			PaneID:     r.paneID,
+			Source:     source,
+			Agent:      agent,
+			State:      "working",
+			Seq:        seq,
+			ResumeArgv: r.resumeArgv,
 		},
-		request{
-			ID:     fmt.Sprintf("slk:%d", idleSeq),
-			Method: "pane.report_agent",
-			Params: reportAgentParams{
-				PaneID:     paneID,
-				Source:     source,
-				Agent:      agent,
-				State:      "idle",
-				Message:    statusMessage,
-				Seq:        idleSeq,
-				ResumeArgv: resumeArgv,
-			},
-		},
-		request{
-			ID:     fmt.Sprintf("slk:%d", metaSeq),
-			Method: "pane.report_metadata",
-			Params: reportMetadataParams{
-				PaneID:       paneID,
-				Source:       source,
-				DisplayAgent: displayName,
-				Title:        title,
-				Seq:          metaSeq,
-			},
-		},
-	)
+	})
+	r.row = reportAgentParams{Agent: agent, State: "idle", Message: statusMessage}
+	r.rowMeta = reportMetadataParams{DisplayAgent: displayName, Title: title}
+	r.sendRow()
 }
 
-// release removes this pane's agent-sidebar entry. A no-op until the first
-// Report, since no entry exists to remove.
-func (r *Client) release() {
+// release removes this pane's agent-sidebar entry, and returns a channel
+// that closes once herdr has answered. A no-op until the first Report,
+// since no entry exists to remove; the channel is then nil.
+func (r *Client) release() <-chan struct{} {
 	if r == nil {
-		return
+		return nil
 	}
 	r.mu.Lock()
-	agent := r.agent
-	paneID := r.paneID
-	r.mu.Unlock()
-	if agent == "" {
-		return
+	defer r.mu.Unlock()
+	if r.row.Agent == "" {
+		return nil
 	}
+	// What has not left yet is dropped, so the release waits behind no
+	// more than the one request on the wire: it carries the highest seq
+	// and takes the row the others were about, and behind a slow herdr
+	// they kept it past the time Close waits.
+	for _, waiting := range r.outbox {
+		if waiting.answered != nil {
+			close(waiting.answered)
+		}
+	}
+	r.outbox = nil
 	// The seq is nullable in herdr's schema but not optional in effect: a
 	// missing seq counts as 0, stale against any prior report's, and herdr
 	// silently ignores the release (returning ok).
 	seq := nextSeq()
-	r.send(request{
+	return r.send(request{
 		ID:     fmt.Sprintf("slk:%d", seq),
 		Method: "pane.release_agent",
-		Params: releaseAgentParams{PaneID: paneID, Source: source, Agent: agent, Seq: seq},
+		Params: releaseAgentParams{PaneID: r.paneID, Source: source, Agent: r.row.Agent, Seq: seq},
 	})
 }
 
@@ -537,20 +513,26 @@ func (r *Client) saveTabLabelCache(label string) {
 	}
 }
 
-// recordTabLabel stores the ownership token; failures only cost a future
-// rename, so they are logged and dropped. Token only, deliberately: OpenTab
-// calls this for a pane it created, whose label must not enter this
-// process's own label cache.
+// recordTabLabel stores the ownership token and returns once herdr has
+// answered; failures only cost a future rename, so they are logged and
+// dropped. The write carries a seq, so it takes its turn in the outbox.
+// Token only, deliberately: OpenTab calls this for a pane it created,
+// whose label must not enter this process's own label cache.
 func (r *Client) recordTabLabel(paneID, label string) {
-	err := r.call("pane.report_metadata", reportTokensParams{
-		PaneID: paneID,
-		Source: source,
-		Tokens: map[string]string{tabLabelToken: label},
-		Seq:    nextSeq(),
-	}, sendTimeout, nil)
-	if err != nil {
-		debuglog.Notify("herdr: token write: %v", err)
-	}
+	r.mu.Lock()
+	seq := nextSeq()
+	answered := r.send(request{
+		ID:     fmt.Sprintf("slk:%d", seq),
+		Method: "pane.report_metadata",
+		Params: reportTokensParams{
+			PaneID: paneID,
+			Source: source,
+			Tokens: map[string]string{tabLabelToken: label},
+			Seq:    seq,
+		},
+	})
+	r.mu.Unlock()
+	<-answered
 }
 
 // tabLabel fetches the tab's current label via tab.get.
@@ -586,8 +568,8 @@ func isDefaultTabLabel(label string) bool {
 }
 
 // Close releases the entry, stops the focus watcher, and waits up to
-// timeout for in-flight sends and the watcher to finish; called once at
-// process shutdown.
+// timeout for the release's answer, the tab renames under way and the
+// watcher to finish; called once at process shutdown.
 func (r *Client) Close(timeout time.Duration) {
 	if r == nil {
 		return
@@ -598,9 +580,12 @@ func (r *Client) Close(timeout time.Duration) {
 		r.watchConn.Close()
 	}
 	r.mu.Unlock()
-	r.release()
+	released := r.release()
 	done := make(chan struct{})
 	go func() {
+		if released != nil {
+			<-released
+		}
 		r.wg.Wait()
 		close(done)
 	}()
@@ -610,30 +595,69 @@ func (r *Client) Close(timeout time.Duration) {
 	}
 }
 
-// send delivers each req over its own fresh connection, all on one
-// goroutine so callers (the UI goroutine) never block on the socket and
-// reqs from a single call stay ordered. Failures, herdr's error replies
-// included, are logged and dropped: the sidebar is best-effort, and the
-// next Report supersedes anything lost.
-func (r *Client) send(reqs ...request) {
-	lines := make([][]byte, 0, len(reqs))
+// outgoing is one request waiting in the outbox.
+type outgoing struct {
+	method string
+	line   []byte
+	// answered, when set, is closed once herdr has answered the request
+	// or the request has failed.
+	answered chan struct{}
+}
+
+// send queues reqs behind the requests already waiting and returns a
+// channel that closes once the last of them has been answered or has
+// failed. Every request that carries a seq goes through here, queued
+// under the hold of r.mu its seq was drawn under, and one goroutine
+// sends them a request at a time, each on its own fresh connection after
+// the reply to the one before. So herdr receives them in the order their
+// seqs rise in (it drops a request whose seq is not above the pane's
+// last, and answers ok), and callers (the UI goroutine) never block on
+// the socket. Failures, herdr's error replies included, are logged and
+// dropped: the sidebar is best-effort, and the next Report supersedes
+// anything lost. That goroutine is not in r.wg: OpenTab queues from a
+// goroutine Close does not wait for, and an Add from it as r.wg's count
+// reaches zero under Close's Wait is a misuse that panics. Close waits
+// for the release's answer instead. Called with r.mu held.
+func (r *Client) send(reqs ...request) <-chan struct{} {
+	answered := make(chan struct{})
+	queued := make([]outgoing, 0, len(reqs))
 	for _, req := range reqs {
 		line, err := encodeRequest(req)
 		if err != nil {
 			debuglog.Notify("herdr: encode %s: %v", req.Method, err)
+			close(answered)
+			return answered
+		}
+		queued = append(queued, outgoing{method: req.Method, line: line})
+	}
+	queued[len(queued)-1].answered = answered
+	r.outbox = append(r.outbox, queued...)
+	if !r.draining {
+		r.draining = true
+		go r.drain()
+	}
+	return answered
+}
+
+// drain sends what the outbox holds, oldest first, until it is empty.
+func (r *Client) drain() {
+	for {
+		r.mu.Lock()
+		if len(r.outbox) == 0 {
+			r.draining = false
+			r.mu.Unlock()
 			return
 		}
-		lines = append(lines, line)
-	}
-	r.wg.Add(1)
-	go func() {
-		defer r.wg.Done()
-		for i, line := range lines {
-			if _, err := r.exchange(line, sendTimeout); err != nil {
-				debuglog.Notify("herdr: %s: %v", reqs[i].Method, err)
-			}
+		next := r.outbox[0]
+		r.outbox = r.outbox[1:]
+		r.mu.Unlock()
+		if _, err := r.exchange(next.line, sendTimeout); err != nil {
+			debuglog.Notify("herdr: %s: %v", next.method, err)
 		}
-	}()
+		if next.answered != nil {
+			close(next.answered)
+		}
+	}
 }
 
 // call sends one request, waiting up to timeout for the connection and

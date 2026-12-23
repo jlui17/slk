@@ -18,6 +18,24 @@ type recorder struct {
 	tokens        map[string]string
 	methodErrors  map[string]string
 	silentMethods map[string]bool
+	methodDelays  map[string]time.Duration
+}
+
+// setMethodDelay makes the fake server wait d before it answers method,
+// so the client's next request to it goes out that much later.
+func (r *recorder) setMethodDelay(method string, d time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.methodDelays == nil {
+		r.methodDelays = map[string]time.Duration{}
+	}
+	r.methodDelays[method] = d
+}
+
+func (r *recorder) methodDelay(method string) time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.methodDelays[method]
 }
 
 // setMethodSilent makes the fake server close method's connection
@@ -142,6 +160,7 @@ func startServer(t *testing.T, network, addr string) (net.Listener, *recorder) {
 						} `json:"params"`
 					}
 					_ = json.Unmarshal([]byte(line), &req)
+					time.Sleep(rec.methodDelay(req.Method))
 					if rec.methodSilent(req.Method) {
 						return
 					}
@@ -568,21 +587,14 @@ func TestCloseWaitsForInFlight(t *testing.T) {
 	r.Report("slack-claude", "Claude", "title", "working", "")
 	r.Close(2 * time.Second)
 
-	// Close released and waited, so all three requests must already be
-	// recorded. The Report and release sends run on concurrent goroutines
-	// over separate connections, so only the set is deterministic.
+	// Close released and waited for the answer, so the release is
+	// already recorded, behind at most the report that was on the wire:
+	// what had not left is dropped.
 	lines := rec.snapshot()
-	if len(lines) != 3 {
-		t.Fatalf("after Close got %d lines, want 3: %v", len(lines), lines)
+	if n := len(lines); n == 0 || n > 2 {
+		t.Fatalf("after Close got %d lines, want the release behind at most one report: %v", n, lines)
 	}
-	got := map[string]bool{}
-	for _, line := range lines {
-		method, _ := decode(t, line)
-		got[method] = true
-	}
-	for _, method := range []string{"pane.report_agent", "pane.report_metadata", "pane.release_agent"} {
-		if !got[method] {
-			t.Errorf("missing request %s in %v", method, lines)
-		}
+	if method, _ := decode(t, lines[len(lines)-1]); method != "pane.release_agent" {
+		t.Errorf("last request is %s, want pane.release_agent: %v", method, lines)
 	}
 }

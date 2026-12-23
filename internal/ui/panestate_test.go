@@ -122,3 +122,37 @@ func TestPaneResumeReporting(t *testing.T) {
 		t.Errorf("reports = %v, want %v", got, want)
 	}
 }
+
+// TestAgentThreadOpenReportsPlaceBeforeRow: every row slk reports carries
+// the command that brings slk back to the place it is in, so opening an
+// agent's thread hands herdr the place before the thread's first row.
+// The other way round, that row carried the command of the place before
+// the thread opened, without the thread's link.
+func TestAgentThreadOpenReportsPlaceBeforeRow(t *testing.T) {
+	var got []string
+	a := newHarnessApp(t,
+		withHarnessSize(200, 60),
+		withApp(func(a *App) {
+			a.SetAgentReporter(
+				func(agent, displayName, title string, state AgentState, statusMessage string) {
+					got = append(got, "row "+agent)
+				},
+				func(agent, displayName, title, statusMessage string) {},
+				func(label string) {},
+				func(userID string) (string, bool, bool) { return "Claude", userID == "UBOT", userID == "UBOT" },
+			)
+			a.SetPaneResumeReporter(func(teamID, channelID, threadTS, title string) {
+				got = append(got, "place "+channelID+" "+threadTS)
+			})
+		}),
+		withWorkspace("T1", sidebar.ChannelItem{ID: "C1", Name: "general", Type: "channel"}),
+	)
+
+	_, _ = a.Update(ChannelSelectedMsg{ID: "C1", Name: "general", Type: "channel"})
+	_ = a.openThreadPanel(messages.MessageItem{TS: "111.222", UserID: "UBOT", Text: "on it"}, "C1", "111.222")
+
+	want := []string{"place C1 ", "place C1 111.222", "row slack-claude"}
+	if len(got) < len(want) || !reflect.DeepEqual(got[:len(want)], want) {
+		t.Errorf("reports = %q, want them to start %q", got, want)
+	}
+}
