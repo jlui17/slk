@@ -192,15 +192,15 @@ rule('nothing else writes a note under a message: no other notes.set',
 // ---------- Where the reader chose: chosen and its writers ----------
 // chosen ({ place, gen }) and the counter of the last commit applied live
 // in one closure (page.js, choice), which exports only its writers: the
-// first paint and W1 to W8 (design version 3; docs/fork.md). Inside it,
+// first paint and W1 to W9 (design version 3; docs/fork.md). Inside it,
 // only write sets chosen, and only applied sets the counter; outside it,
 // nothing names chosen or the counter but through choice, and no script
 // writes a place it read from the page as chosen.
 const choiceBlock = block('page.js', /^const choice = \(\(\) => \{$/);
-const writerNames = ['firstPaint', 'actEnds', 'actSent', 'moverCommit', 'terminalCommit', 'holdEnds', 'stayPut', 'ownCommit', 'givenBack', 'windowMoves'];
+const writerNames = ['firstPaint', 'actEnds', 'actSent', 'moverCommit', 'terminalCommit', 'holdEnds', 'stayPut', 'ownCommit', 'givenBack', 'windowMoves', 'pressAnswered'];
 const choiceLines = choiceBlock ? scripts.get('page.js').slice(choiceBlock[0], choiceBlock[1] + 1) : [];
 const exported = choiceLines.map((l) => /^ {4}(\w+)(?:\([^)]*\) \{$|: )/.exec(l)?.[1]).filter(Boolean);
-check('page.js keeps chosen in one closure (choice) whose methods are the reads, look, applied, closed (what he approved of a part that closed is forgotten) and the writers: the first paint and W1 to W8',
+check('page.js keeps chosen in one closure (choice) whose methods are the reads, look, applied, closed (what he approved of a part that closed is forgotten) and the writers: the first paint and W1 to W9',
   !!choiceBlock && JSON.stringify(exported.filter((n) => !['chosen', 'counter', 'approved', 'admits', 'look', 'applied', 'closed'].includes(n)).sort()) === JSON.stringify([...writerNames].sort()), exported);
 // write, the one setter of chosen, is called once by each writer above
 // and by nothing else (docs/fork.md says for each why the place it
@@ -378,7 +378,7 @@ for (const [name, line] of Object.entries(throughMutants)) {
 }
 check('the rule above finds a direct write of chosen outside choice', namesChosen.test('  chosen = null;'), 'chosen = null;');
 rule('every writer that takes a commit takes what choice.look noted of it, never a bare number or place',
-  choiceLines.filter((l) => /^ {4}(moverCommit|terminalCommit|ownCommit|firstPaint)\(/.test(l) && !/\(seen[,)]/.test(l)).map((l) => l.trim()));
+  choiceLines.filter((l) => /^ {4}(moverCommit|terminalCommit|ownCommit|firstPaint|pressAnswered)\(/.test(l) && !/\(seen[,)]/.test(l)).map((l) => l.trim()));
 const poster = block('page.js', /^ {2}post\(action, \{/);
 rule('only slk.post marks the reader\'s act as one that moves the keys',
   find(/\.moving\s*=(?!=)/).filter((l) => { const [f, n] = l.split(':'); return !(f === 'page.js' && poster && Number(n) - 1 >= poster[0] && Number(n) - 1 <= poster[1]); }));
@@ -611,9 +611,10 @@ check('W2 lands where its request\'s declaration says (landings), not where the 
 // them back in, W1 its act's declaration (declaredBy; under a layer that
 // did not take the cursor, the ground field or control that has it), W2 its request's
 // (landings), W3 the ground he looked at in the terminal, W4 the part the
-// banner he ended named, W8 the ground the page gave the cursor back to
-// after a refused press. A caller more or less (W5 and W6 land nothing),
-// or one that lands something else, fails here.
+// banner he ended named, W9 the ground part his keys stay in when the
+// app's answer to his press took its button, W8 the ground the page gave
+// the cursor back to after a refused press. A caller more or less (W5
+// and W6 land nothing), or one that lands something else, fails here.
 const landCalls = [
   'if (chosen && isApproved(place)) land(place, decl);',
   "if (chosen && isApproved(g) && (back || !JSON.parse(approved.keysIn?.focus || '{}').field)) land(g, columnOfPart(g.focus.part));",
@@ -624,10 +625,11 @@ const landCalls = [
   "land(place, landings[sent.type] === 'here' ? sent.from : landings[sent.type] || '');",
   'if (groundPart(place.focus.part)) land(place, columnOfPart(place.focus.part));',
   'land(pair.place, columnOfPart(pair.place.focus.part));',
+  'land(place, columnOfPart(part));',
   'if (groundPart(place.focus.part)) land(place, columnOfPart(place.focus.part));',
 ];
 const landCalled = scripts.get('page.js').map((l) => l.trim()).filter((l) => /(?<![\w.])land\(/.test(l) && !/^const land = /.test(l));
-check('land is called from its ten callers only, each with what it lands', JSON.stringify(landCalled) === JSON.stringify(landCalls), landCalled);
+check('land is called from its eleven callers only, each with what it lands', JSON.stringify(landCalled) === JSON.stringify(landCalls), landCalled);
 // Every layer has a noun in layerKinds (page.js), which the banner says
 // after "Your keys are now in the": none is named "a layer with no name".
 const kindsBlock = block('page.js', /^const layerKinds = \{$/);

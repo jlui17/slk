@@ -62,6 +62,7 @@ draftpreview
 files
 react
 button
+button-answer
 apps
 more
 people
@@ -115,6 +116,7 @@ chosen-commits
 chosen-races
 chord-hold
 own-jump-cause
+button-answer
 mark-prompts
 hold
 hold-answer-layer

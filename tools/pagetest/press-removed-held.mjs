@@ -34,7 +34,11 @@
 // whose keyup refuses nothing, as its keydown acted (Ship on c-990's
 // confirm question) or his window went away and back before it, has the
 // hold up by its keyup (page.js, raiseOwedHold); with nothing taken out,
-// no hold, and j acts.
+// no hold, and j acts. Ship is a press of c-990's button: c-990 taken out
+// after it is the app's answer to his own press and owes no hold (page.js,
+// pressAnswered; button-answer.mjs), so the keydown that acted and is
+// owed the hold is the one that dismisses the question (Not yet), which
+// presses nothing.
 //
 // The selection is made by his own click on a message's text; the cursor
 // is put on the control as his own (page.asReader). slk's commit is held
@@ -69,11 +73,12 @@ let linking = false;
 // edited: '' (as first drawn), 'words' (its words edited), 'link' (its
 // words edited and its link's words too).
 const words = (id, edited) => (id === '990' ? `${edited ? 'The plan is up' : 'The plan is in'}${linking ? `, <a href="https://plan.invalid/">${edited === 'link' ? 'the new plan' : 'the plan'}</a>` : ''}` : `Notes from the long review on Tuesday are in, stand ${id}`);
-const msg = (id, edited) => `<article class="msg" id="c-${id}.0"><time class="time" title="Today">12:20<span class="ampm">PM</span></time><div class="main"><div class="who"><span class="name">Lee Park</span></div><div class="body"><p>${words(id, edited)}.</p>${button(id)}</div></div></article>`;
+const msg = (id, edited, bare = false) => `<article class="msg" id="c-${id}.0"><time class="time" title="Today">12:20<span class="ampm">PM</span></time><div class="main"><div class="who"><span class="name">Lee Park</span></div><div class="body"><p>${words(id, edited)}.</p>${bare ? '<div class="bk"><p>Lee Park shipped release 4.2.</p></div>' : button(id)}</div></div></article>`;
 // change: 'out' (slk takes c-990 out), 'again' (slk draws c-990 again,
 // its words edited), 'again, link' (and its link's words), 'lands'
-// (another person's message lands at the end).
-const channel = (change) => ['988', '989', '990', '991', ...(change === 'lands' ? ['992'] : [])].filter((id) => change !== 'out' || id !== '990').map((id) => msg(id, change === 'again' ? 'words' : change === 'again, link' ? 'link' : '')).join('');
+// (another person's message lands at the end), 'answered' (the app draws
+// c-990 again with a line in place of its buttons).
+const channel = (change) => ['988', '989', '990', '991', ...(change === 'lands' ? ['992'] : [])].filter((id) => change !== 'out' || id !== '990').map((id) => msg(id, change === 'again' ? 'words' : change === 'again, link' ? 'link' : '', change === 'answered' && id === '990')).join('');
 // The thread's replies: 'thread-out' takes t-995 out.
 const reply = (id) => `<article class="msg" id="t-${id}.0"><time class="time" title="Today">12:21<span class="ampm">PM</span></time><div class="main"><div class="who"><span class="name">Ana Ruiz</span></div><div class="body"><p>Reply ${id} on the plan.</p></div></div></article>`;
 const thread = (change) => ['995', '996'].filter((id) => change !== 'thread-out' || id !== '995').map(reply).join('');
@@ -84,6 +89,7 @@ const controls = {
   "the channel header's ⋯": '#chan-head .cmd-more',
   'the presence button': '.me-pick',
   "the confirm question's Ship": '#col-chan [id="c-990.0"] .notice.confirm [data-answer="ok"]',
+  "the confirm question's Not yet": '#col-chan [id="c-990.0"] .notice.confirm [data-answer="dismiss"]',
   "c-990's link": '#col-chan [id="c-990.0"] .body a[href]',
   "the app form's text field": '.form-shade #ff-0',
   "the app form's radio": '.form-shade input[type="radio"][value="low"]',
@@ -123,7 +129,9 @@ const cells = [
   { name: "refused: a mouse press on the app form's radio, the form drawn again", act: 'mouse', form: true, sel: '990', on: "the app form's radio", change: 'form again', end: 'refused', hold: FORM },
   { name: "clicked: a mouse press on the app form's text field, a message lands in the channel", act: 'mouse', form: true, sel: '990', on: "the app form's text field", change: 'lands', end: 'clicked', at: 'input#ff-0' },
   { name: "clicked: a mouse press on the app form's radio, a message lands in the channel", act: 'mouse', form: true, sel: '990', on: "the app form's radio", change: 'lands', end: 'clicked', at: 'input[low]', checked: true },
-  { name: "at the keyup: Space answers the button's confirm question at its keydown, the message selected and taken out", act: 'Space', ask: true, sel: '990', on: "the confirm question's Ship", change: 'out', end: 'at the keyup', sends: 'press', hold: MOVED },
+  { name: "at the keyup: Space dismisses the button's confirm question at its keydown, the message selected and taken out", act: 'Space', ask: true, sel: '990', on: "the confirm question's Not yet", change: 'out', end: 'at the keyup', sends: '', hold: MOVED },
+  { name: "at the keyup: Space answers the button's confirm question at its keydown, the message selected and taken out (the app's answer to his press)", act: 'Space', ask: true, sel: '990', on: "the confirm question's Ship", change: 'out', end: 'at the keyup', sends: 'press' },
+  { name: "at the keyup: Space answers the button's confirm question at its keydown, the app then draws the message with a line in place of its buttons (the app's answer to his press, in the channel's column)", act: 'Space', ask: true, sel: '990', on: "the confirm question's Ship", change: 'answered', end: 'at the keyup', sends: 'press', ends: 'c-990.0' },
   { name: "at the keyup: Space answers the button's confirm question at its keydown, nothing taken out", act: 'Space', ask: true, sel: '990', on: "the confirm question's Ship", change: 'none', end: 'at the keyup', sends: 'press' },
   { name: 'at the keyup: Space on the button, its message selected and taken out, his window away and back before the keyup', act: 'Space', away: true, sel: '990', on: "c-990's button", change: 'out', end: 'at the keyup', sends: '', hold: MOVED },
   { name: 'at the keyup: Space on the button, his window away and back before the keyup, nothing taken out', act: 'Space', away: true, sel: '990', on: "c-990's button", change: 'none', end: 'at the keyup', sends: '' },
@@ -230,10 +238,12 @@ async function run(c) {
       await sleep(40);
       await mouse('mouseReleased', p);
       await sleep(600);
-      // His click on the button asks its question, the cursor on Ship.
+      // His click on the button asks its question, the cursor on Ship
+      // (on Not yet, for the cell that dismisses it).
       if (c.ask) {
         await page.click(controls["c-990's button"]);
         await sleep(600);
+        if (c.on !== "the confirm question's Ship") await page.asReader(`document.querySelector(${JSON.stringify(q)}).focus()`);
       } else if (c.form) {
         // The app's form opened over the channel, his message selected,
         // and his cursor in its box, so his press on the field or the
@@ -336,15 +346,16 @@ check(`no hold owed: one toast, no hold, nothing sent, and j acts (${toasted.len
 const clicked = ran.filter(([c]) => c.end === 'clicked');
 const clickedBad = clicked.filter(([c, r]) => r.end.held || r.end.toasts.length || r.end.sent.length || r.end.cursor !== c.at || (c.checked && r.checked !== true) || r.next.held || r.next.toasts.length);
 check(`clicked: slk's data under his press changed nothing he pressed: his click acts, his keys on what he pressed, no toast, no hold, nothing sent (${clicked.length})`, clicked.length === 2 && !clickedBad.length, clickedBad.map(line));
-// At the keyup: his Space's keyup refuses nothing (its keydown answered
-// the question, or his window went away and back), yet the hold slk's
+// At the keyup: his Space's keyup refuses nothing (its keydown dismissed
+// or answered the question, or his window went away and back), yet the hold slk's
 // data owes is up by the keyup, not at his next key: what the keydown
-// sent, once, no toast, and j held under it. With nothing taken out, no
-// hold and j acts.
+// sent, once, no toast, and j held under it. With nothing taken out, or
+// with the message whose button his keydown pressed taken out (the app's
+// answer to that press), no hold and j acts.
 const keyup = ran.filter(([c]) => c.end === 'at the keyup');
 const keyupBad = keyup.filter(([c, r]) => r.end.sent.join() !== c.sends || r.end.toasts.length || r.next.sent.length || r.next.toasts.length
-  || (c.hold ? !r.end.held || r.end.banner !== c.hold || !heldUnder(r.next, c.hold) : r.end.held || r.next.held || r.next.sel !== 'c-991.0'));
-check(`at the keyup: a Space whose keyup refuses nothing (its keydown answered, or his window went away and back) has the hold slk's data owes up by its keyup, what the keydown sent once and no toast; with nothing taken out, no hold and j acts (${keyup.length})`, keyup.length === 4 && !keyupBad.length, keyupBad.map(line));
+  || (c.hold ? !r.end.held || r.end.banner !== c.hold || !heldUnder(r.next, c.hold) : r.end.held || r.next.held || r.next.sel !== 'c-991.0' || (c.ends && r.end.sel !== c.ends)));
+check(`at the keyup: a Space whose keyup refuses nothing (its keydown dismissed or answered the question, or his window went away and back) has the hold slk's data owes up by its keyup, what the keydown sent once and no toast; with nothing taken out, or the message he pressed in taken out or drawn without its buttons as the app's answer (his keys on it, where it still shows), no hold and j acts (${keyup.length})`, keyup.length === 6 && !keyupBad.length, keyupBad.map(line));
 check(`every cell met its moment within ${TRIES} tries`, rows.every(([, r]) => r.error || r.came), rows.filter(([, r]) => !r.error && !r.came).map(line));
 check(`no cell errors (${rows.filter(([, r]) => r.error).length} of ${rows.length})`, !rows.some(([, r]) => r.error), rows.filter(([, r]) => r.error).map(([c, r]) => [c.name, r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

@@ -29,6 +29,7 @@ choice
 press-key-commit
 hold-walk-middle-cells
 button
+button-answer
 still-bless
 still-unseen
 chosen

@@ -5623,8 +5623,11 @@ The frame (`index.html`, `page.css`, `page.js`):
       move with no layer,
       leaves the choice as it was, and his next key holds with "The
       page's size changed.": he did not close the layer, and the keys he
-      types next would act somewhere else. A commit by no one and a
-      snapshot write nothing. Each writer calls `write` once, and
+      types next would act somewhere else; W9, the app's answer to his
+      own press of its button, a commit by no request that takes that
+      button from under his keys (the rule, and what still holds, under
+      `pressAnswered` below). Any other commit by no one, and a
+      snapshot, write nothing. Each writer calls `write` once, and
       nothing else calls it (`static.mjs` names each; a new caller fails
       until it is named there). Why the place each writes is his:
       - `firstPaint`: the page he opened, or the tab he reloaded, as it
@@ -5642,6 +5645,76 @@ The frame (`index.html`, `page.css`, `page.js`):
         back, only where slk moved nothing since he chose (`mayTake`).
       - `windowMoves` (W7): his own window's width, only where slk moved
         nothing since he chose (`mayTake`).
+      - `pressAnswered` (W9): the app's answer to his own press of a
+        button on its message. An app answers a press by changing its
+        message (the buttons give way to a line that says what was
+        picked, or to other buttons), or by taking the message away (an
+        ephemeral's). Slack sends that as an event of its own, so it
+        reaches the page as a commit by no request, like any message
+        edited by anyone. His keys are on the button he pressed, by key
+        or by click (a click leaves the cursor on the button), the
+        button is gone, and before W9 the page held on every such press:
+        "Keys held · slk moved on its own. Your keys are now in the
+        thread". The commit is taken as his, with no hold and no banner,
+        only when all of this holds:
+        1. It is a commit by no request (`by` is empty), and no
+           snapshot.
+        2. Its apply took away the control his cursor was on, that
+           control was a button slk presses (`button.press`), and no
+           button with the same ids and digest is drawn in its place
+           (one that is gets the cursor back, as before, and nothing
+           moved).
+        3. That button was in the message he last pressed a button of,
+           as that message was drawn when he pressed (the same element:
+           `slk.keyed` replaces a message's element whenever slk draws
+           it differently), and slk has not refused that press or said
+           it failed (`press.js`, `newest`).
+        4. The press is no older than 10 s (`answerWithin`: the time slk
+           already takes an app's form as the answer to a press,
+           `pageFormWithin`, the terminal's `appViewWait`).
+        5. The press is a request of his last act: he pressed no key and
+           no pointer button since (`ofLastAct`; a move of the pointer
+           is no act).
+        6. slk's place counter is his choice's before the commit and
+           after it: the commit moved nothing of slk's place.
+        7. The gate would have let an input act just before the commit
+           (his keys were where he chose, on that button).
+        8. After the apply his keys are in the ground part they were in
+           (the thread's column or the conversation's), and that part
+           shows the thread or conversation it showed.
+        Then the page selects the message he pressed in, where it still
+        shows (with the message gone, the page's own selection in that
+        column stands, as after his own delete), and his choice is that
+        place; no part is approved, since none changed its target. The
+        paint guard is left as for any commit by no request: a key
+        pressed before the page painted the answer still holds.
+        What still holds, each a row of `button-answer.mjs`: the app
+        takes the buttons from under his keys with no press of his; he
+        pressed, then moved his keys to another button of the message,
+        and the buttons go; another message's buttons go from under his
+        keys in the commit that answers his press; slk's place moves in
+        the commit that takes the buttons; the buttons go later than
+        10 s after his press. Every other cause of a hold is untouched:
+        W9 is asked only after the other writers declined, for a commit
+        `press.js` named in that same apply. A press slk refuses moved
+        nothing and holds nothing, as before (W5).
+        What the rule cannot tell: whose change it was. Slack's event
+        names no cause, so any change that takes the pressed button
+        away inside those 10 s, with no act of his since, reads as the
+        app's answer: another person deleting the app's message, or the
+        app editing it for a reason of its own. His keys then go to that
+        message (or stay in its column) with no hold, where before they
+        held. `press-removed-held.mjs` has that cell (Space on a
+        confirm question's Ship, then the message taken out). The bound
+        on the harm is conditions 6 and 8: his keys are still in the
+        thread or conversation they were in, slk's place unmoved.
+        Considered and not built: slk naming the press in the commit of
+        the app's update (Slack's event for an edited message names no
+        action, so slk would have to guess which press an edit answers,
+        and a wrong guess would be taken as his with no bound on what
+        it moved); taking any change of the pressed message as the
+        answer without asking whether he acted since (his next key, aimed
+        at another button, would land on the message instead).
       `chosen` notes slk's count of moves of his keys (`keysMovedBySlk`,
       below) when its place is taken; a write that keeps the place (W5,
       `actSent`) keeps the note. The first paint after slk's store is fed
@@ -9413,11 +9486,46 @@ Buttons, links and plans on the page (`internal/gui/press.go`,
   send the page's requests can set it. A delete carries no such flag:
   the page asks first (above), and slk deletes on any delete it is
   sent. slk never opens its dialog for a press from the page.
-- **Where a press stands**: the button says "Sending" until slk's
-  outcome is done, failed or refused; a failure or refusal shows its
-  reason under the message. An app that answers with a form opens it on
-  the page (Apps on the page, below). `press.js` reads the outcomes part
-  on every batch instead of `slk.track`.
+- **Where a press stands**: the button says "Sending" from the press's
+  own event (before slk has heard of it) until slk has said Slack took
+  the press and the app has answered by drawing the message again since
+  he pressed (`slk.keyed` puts another element in its place, or it is
+  gone), in either order. Before slk's word, a message drawn again ends
+  nothing: the press stays on its way, with the word on its button
+  where one with the same ids is drawn and on none where the buttons
+  went, so slk's refusal or failure is still said under the message
+  (the buttons going 30 ms after his Enter, then slk refusing the press
+  for its old buttons, said nothing before). slk's `done` alone does
+  not end it: Slack takes a
+  press in a few hundred ms and the app's change of the message comes a
+  second or so later, and for that second the button looked as if
+  nothing had been pressed. What `done` ends is the wait on a second
+  press: until slk says Slack took the first, the button takes none
+  (`aria-disabled`); after that it keeps the word and the muted look and
+  takes a press, as Slack's app does and as the page did (a new press of
+  the message is the one the app answers next, and the older word goes
+  with it). That holds for the pressed button and for its siblings, each
+  a row of `button-answer.mjs`, so a change is a decision; whether the
+  pressed button itself should take a second press while it says
+  Sending is left to the branch that makes the page's one pending sign.
+  A failure or refusal ends it with its reason under the message,
+  whatever was drawn again meanwhile. With no change of the message 10 s after the press
+  (`answerWithin`, the time slk takes a form as the answer to a press,
+  `pageFormWithin`), the word comes off: silently once Slack took the
+  press (the app answered some other way, or not at all, and Slack's own
+  app says nothing either; a line under every such press would shift
+  the messages under it), with a line under the message when slk said
+  nothing at all, and not while slk still waits for Slack, which slk
+  settles itself. An app that answers with a form opens it on the page
+  (Apps on the page, below). `press.js` reads the outcomes part on
+  every batch instead of `slk.track`. Not built: keeping every button
+  of the message from a second press until the app's answer. Slack's
+  app takes that press once it took the first, and an app that changes
+  nothing on its message would keep its buttons back for the whole
+  10 s.
+- **The app's answer to his own press holds nothing** (W9,
+  `pressAnswered`, under "The reader's choice names slk's place
+  counter" above, with the exact rule and what still holds).
 - **`b`** puts the keyboard on the selected message's buttons: Tab or
   the arrows move between them, Enter presses, Esc leaves, and any
   other key leaves them and does what it does.

@@ -78,7 +78,7 @@ await away();
 await shot('760-sending.png');
 outcome(last().id, 'done');
 await settle();
-check('done: Hold is itself again', JSON.stringify(await btnState(P, 0)) === JSON.stringify({ text: 'Hold', waiting: false, aria: null }), await btnState(P, 0));
+check('done: Hold still says Sending, until the app answers, and takes a press again (button-answer.mjs)', JSON.stringify(await btnState(P, 0)) === JSON.stringify({ text: 'HoldSending', waiting: true, aria: null }), await btnState(P, 0));
 
 // A failure shows its reason under the message, and the button comes back.
 await click(btn(P, 0));

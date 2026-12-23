@@ -3100,6 +3100,22 @@ const choice = (() => {
       write({ ...chosen, place });
       return true;
     },
+    // W9: the app's answer to his own press took the button his keys were
+    // on (slk.pressAnswered), in a commit by no request that moved nothing
+    // of slk's (the counter before and after it his choice's), the press
+    // (id) a request of his last act, the gate admitting just before it,
+    // and his keys still in the ground part they were in, on the target
+    // it showed: the keys are on the message he pressed in (watchTyping
+    // selects it), or on the page's selection once that message is gone.
+    // No part is approved: the part shows the target he approved.
+    pressAnswered(seen, id, place) {
+      const part = seen.was.focus.part;
+      if (!ofLastAct(id) || !seen.admitted || !sameCounter(seen.before, chosen.gen) || !sameCounter(seen.after, chosen.gen)) return false;
+      if (!groundPart(part) || place.focus.part !== part || (place.parts[part] || '') !== (seen.was.parts[part] || '') || !isApproved(place)) return false;
+      land(place, columnOfPart(part));
+      write({ ...chosen, place });
+      return true;
+    },
     // W7: his window's width moved his keys to the column that shows
     // (columns.js). The ground under any layer is where he put them when
     // he approved its target (landUnder); no part is approved here. With
@@ -4578,7 +4594,8 @@ function restOf(mid, { was, changed, counterMoved }) {
 // (choice): W3 for a terminal commit, W5 for his request refused or
 // failed, W2 for a commit of his moving request, W6 for one of his
 // request that moved nothing, W5 when his request settled where W2 could
-// not take it. A commit by no one writes nothing, nor does a snapshot.
+// not take it, W9 for the app's answer to his own press. Any other commit
+// by no one writes nothing, nor does a snapshot.
 // What it changed of the counter or the place is stamped with its paint.
 let settling = '';
 // sentRequests is, for each request the page sent (the last 256), whether
@@ -4623,6 +4640,7 @@ slk.watchTyping = (apply, commit, t0 = performance.now()) => {
   settling = '';
   refusing = null;
   answeredByQuestion = false;
+  answeredPress = null;
   const seen = choice.look(commit, t0);
   const { was } = seen;
   const wasCounter = choice.counter();
@@ -4642,6 +4660,11 @@ slk.watchTyping = (apply, commit, t0 = performance.now()) => {
   answeredByQuestion = false;
   choice.applied(seen);
   lastSeen = seen;
+  // The app's answer to a press of his last act took the button his keys
+  // were on: they go to the message he pressed in, where it still shows.
+  const pressed = !by && answeredPress && c?.at === actedAt && (answeredPress.id === c.waiting || c.sent.includes(answeredPress.id)) ? answeredPress : null;
+  answeredPress = null;
+  if (pressed) select(slk.find(pressed.msg)?.el, { at: actedAt, acted: () => false });
   // Counted before the writers: one that takes this commit as his notes
   // the count with this commit's move in it.
   const after = keyboardAt();
@@ -4659,6 +4682,9 @@ slk.watchTyping = (apply, commit, t0 = performance.now()) => {
   } else if (by && choice.ownCommit(seen)) {
     // his: the keys are where it left them
   } else if (waited && settling === waited) choice.stayPut(); // settled where W2 could not take it, or in a snapshot
+  else if (pressed && choice.pressAnswered(seen, pressed.id, after)) {
+    // his: the keys are on the message he pressed in
+  }
   const r = refusing;
   refusing = null;
   settling = '';
@@ -4817,6 +4843,14 @@ function settles(o) {
 slk.askedOn = (since) => {
   const c = choice.chosen();
   if (since && c?.waiting && since === c.since) answeredByQuestion = true;
+};
+// pressAnswered is press.js's word, inside an apply, that the button his
+// keys were on went with the message msg drawn again or gone, answerWithin
+// or less after his press of it (the request id). W9 takes the commit
+// when that press is of his last act.
+let answeredPress = null;
+slk.pressAnswered = (msg, id) => {
+  answeredPress = { msg, id };
 };
 slk.holding = () => holding;
 // slk.holdMoved holds the keys as for a change slk made on its own: for a
