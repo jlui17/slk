@@ -1,16 +1,20 @@
-// Over every layer, no page key posts or opens another layer, and Cmd
-// with C, A or Enter is the browser's; in every field, no page key acts
-// or takes the cursor out. Each layer is opened again whenever a key
-// closed it. After each key nothing may have been posted (but the page's
-// housekeeping: a draft, a completion or Jump list) and no other layer
-// may be open. The layers and fields are layers/setup.mjs's; a layer the
-// page registers that it does not walk fails here.
+// Over every layer of the conversation and its messages, no page key
+// posts or opens another layer, and over every layer of the page Cmd
+// with C, A or Enter is the browser's. Each layer is opened again
+// whenever a key closed it. After each key nothing may have been posted
+// (but the page's housekeeping: a draft, a completion or Jump list) and
+// no other layer may be open. The layers are layers/setup.mjs's; one the
+// page registers that the keys checks do not walk fails here. The views'
+// questions are layers-keys-views', the pinned sidebar's and a session's
+// layers layers-keys-pinned's, the fields layers-keys-fields'
+// (layers/keys.mjs says why they are four).
 //
 //   node tools/pagetest/layers-keys.mjs   (tools/page-test.sh runs every check)
 import { check, done, sleep, deadlineIn } from './lib.mjs';
-import { P, page, js, openLayers, until, isOpen, sel, press, LOOK, pageKeys, layers, closeAll, fields, t3, pinnedOnly } from './layers/setup.mjs';
+import { P, page, js, until, isOpen, sel, press, pageKeys, layers, closeAll, t3, pinnedOnly } from './layers/setup.mjs';
+import { keysOver, layersOf, placeOf } from './layers/keys.mjs';
 
-// Every key over every layer and field takes about 550 s.
+// About 555 s with every slot of the machine held.
 deadlineIn(900_000);
 
 check('the page names its keys to press', pageKeys.length > 40 && ['j', 'D', '1', 'Ctrl+P', '?', ':', 'Ctrl+E', 'Ctrl+Y'].every((k) => pageKeys.includes(k)), pageKeys);
@@ -24,8 +28,8 @@ await js(`(() => {
     return p.call(this);
   };
 })()`);
-// Every layer the page registers is walked here (the forward picker's
-// question below).
+// Every layer the page registers is walked by one of the keys checks
+// (the forward picker's question below).
 const walked = new Set([...layers.map((l) => l.name), 'forward-ask']);
 // The slk look draws no pinned sidebar, so its menus cannot open there.
 if (!t3) {
@@ -33,7 +37,7 @@ if (!t3) {
   for (const n of pinnedOnly) walked.add(n);
 }
 const unwalked = (await js('slk.layers.map((l) => l.name)')).filter((n) => !walked.has(n));
-check('every layer the page registers is walked by this check', !unwalked.length, unwalked);
+check('every layer the page registers is walked by one of the keys checks', !unwalked.length && layers.every((L) => ['conversation', 'views', 'pinned'].includes(placeOf(L))), unwalked);
 for (const L of layers) {
   await closeAll();
   await L.open();
@@ -54,32 +58,7 @@ await js('metaPrevented.length = 0');
 for (const k of ['c', 'a']) await page.key(k, { meta: true });
 check("over the forward picker's question, Cmd+C and Cmd+A are the browser's", (await js("!!document.querySelector('.forward-ask')")) && !(await js('metaPrevented.slice()')).length, await js('metaPrevented.slice()'));
 
-for (const L of layers) {
-  await closeAll();
-  const leaks = [];
-  let opened = true;
-  for (const k of pageKeys) {
-    if (L.own.includes(k)) continue;
-    if (!(await isOpen(L.name))) {
-      await closeAll();
-      await L.open();
-      if (!(await until(() => isOpen(L.name)))) {
-        opened = false;
-        break;
-      }
-    }
-    await js('sent.length = 0');
-    const look = await js(LOOK);
-    await press(k);
-    await sleep(10);
-    const [sent, open, loaded] = await js('[sent.slice(), slk.layers.filter((l) => l.open()).map((l) => l.name), !!window.loaded]');
-    if (!loaded) throw new Error(`${k} over ${L.name} left the page`);
-    const others = open.filter((n) => n !== L.name);
-    const switched = (await js(LOOK)) !== look; // Ctrl+E, Ctrl+Y (look-t3.js)
-    if (sent.length || others.length || switched) leaks.push({ key: k, sent, open: others, switched });
-  }
-  check(`over ${L.name}, no page key posts or opens another layer`, opened && !leaks.length, opened ? leaks : 'it did not open');
-}
+for (const L of layersOf('conversation')) await keysOver(L);
 await closeAll();
 
 // Under a layer that says lettersArriveLater (page.js, samePlace), a key the
@@ -117,25 +96,6 @@ for (const L of layers.filter((x) => coming.includes(x.name))) {
 }
 check('every layer that says lettersArriveLater is walked', coming.length >= 1 && coming.every((n) => layers.some((l) => l.name === n)), coming);
 await closeAll();
-
-for (const f of fields) {
-  await closeAll();
-  await f.focus();
-  const before = await openLayers();
-  const target = await js('document.activeElement?.matches("input, textarea, select") ? document.activeElement.className || document.activeElement.id || document.activeElement.tagName : ""');
-  const leaks = [];
-  for (const k of pageKeys.filter((x) => x.length === 1)) {
-    await js('sent.length = 0');
-    await press(k);
-    const [sent, open, still] = await js('[sent.slice(), slk.layers.filter((l) => l.open()).map((l) => l.name), document.activeElement?.matches("input, textarea, select")]');
-    const others = open.filter((n) => !before.includes(n));
-    if (sent.length || others.length || !still) leaks.push({ key: k, sent, open: others, still });
-  }
-  check(`in ${f.name} (${target}), no page key posts, opens a layer or takes the cursor out`, !!target && !leaks.length, target ? leaks : 'no field had the cursor');
-  await js("for (const el of document.querySelectorAll('textarea, input')) { if (el.value && el.getClientRects().length) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); } }");
-}
-await closeAll();
-await js('slk.cover(null)'); // the pins and the search views are no layers
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

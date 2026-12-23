@@ -136,6 +136,9 @@ layers-given-back
 layers-held
 layers-key-opener-press
 layers-keys
+layers-keys-fields
+layers-keys-pinned
+layers-keys-views
 layers-mods
 layers-outside
 layers-outside-rests

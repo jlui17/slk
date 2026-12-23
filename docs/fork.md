@@ -3963,9 +3963,13 @@ The frame (`index.html`, `page.css`, `page.js`):
   hides it (a column the frame drops under 1280 px); before, the More
   menu stayed open, unseen, and Enter copied from a message nobody could
   see. `tools/pagetest/layers-keys.mjs` opens every layer and
-  presses every page key over it, then does the same in every field
+  presses every page key over it, with `layers-keys-views.mjs` and
+  `layers-keys-pinned.mjs` for the layers of a view and of the pinned
+  sidebar, and `layers-keys-fields.mjs` does the same in every field
   (the `layers-*.mjs` checks share `layers/setup.mjs`: the stub, every
-  layer and how it opens, every field; each runs alone in under 90 s).
+  layer and how it opens, every field; the keys checks are four
+  because most keys close the layer under them and each reopen costs
+  a third of a second or more, `layers/keys.mjs`).
   Before this, a click on an image opened the viewer over a delete
   question and Enter on the viewer's Close deleted the message, and
   the workspace menu switched workspace on a digit typed in the box.
