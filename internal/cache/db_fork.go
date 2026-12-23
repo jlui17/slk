@@ -44,6 +44,15 @@ func (db *DB) migrateFork() error {
 		PRIMARY KEY (channel_id, ts)
 	);
 
+	CREATE TABLE IF NOT EXISTS counted_reaction_removals (
+		channel_id TEXT NOT NULL,
+		message_ts TEXT NOT NULL,
+		emoji TEXT NOT NULL,
+		user_id TEXT NOT NULL,
+		counted_at INTEGER NOT NULL,
+		PRIMARY KEY (channel_id, message_ts, emoji, user_id)
+	);
+
 	CREATE TABLE IF NOT EXISTS inbox_done (
 		workspace_id TEXT NOT NULL,
 		channel_id TEXT NOT NULL,

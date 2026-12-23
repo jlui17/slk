@@ -1,6 +1,8 @@
 package main
 
 import (
+	"database/sql"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 	"github.com/gammons/slk/internal/cache"
 	slackclient "github.com/gammons/slk/internal/slack"
 	"github.com/gammons/slk/internal/ui"
+	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/usernames"
 )
 
@@ -157,6 +160,243 @@ func TestOnReaction_CacheCountsEachUserOnce(t *testing.T) {
 	wantEyes("add over a row stored once per slk", []string{bot, "U2"}, 2)
 	removed()
 	wantEyes("remove", []string{"U2"}, 1)
+}
+
+// Slack lists only some of a busy reaction's users, with the count of
+// them all. Every slk on the machine shares the cache and gets every
+// reaction event, so one removal reaches the cache once per slk, and it
+// must take one off the count, whether or not the list names the user;
+// an add by a user the list does not name must add one.
+func TestOnReaction_TruncatedListCountsEachEventOnceHoweverManySlks(t *testing.T) {
+	const ch, ts = "C1", "1.0"
+	path := filepath.Join(t.TempDir(), "cache.db")
+	var db *cache.DB
+	var slks []*rtmEventHandler
+	for range 3 {
+		h, err := cache.New(path)
+		if err != nil {
+			t.Fatalf("cache.New: %v", err)
+		}
+		t.Cleanup(func() { h.Close() })
+		db = h
+		slks = append(slks, &rtmEventHandler{program: &captureSender{}, workspaceID: "T1", db: h})
+	}
+	if err := db.UpsertReaction(ts, ch, "fire", []string{"U0BEN", "U0CLEO"}, 30); err != nil {
+		t.Fatalf("UpsertReaction: %v", err)
+	}
+	event := func(removed bool, user string) {
+		for _, h := range slks {
+			if removed {
+				h.OnReactionRemoved(ch, ts, user, "fire")
+			} else {
+				h.OnReactionAdded(ch, ts, user, "fire")
+			}
+		}
+	}
+	wantFire := func(step string, users []string, count int) {
+		t.Helper()
+		rows, err := db.GetReactions(ts, ch)
+		if err != nil {
+			t.Fatalf("GetReactions: %v", err)
+		}
+		if len(rows) != 1 || !slices.Equal(rows[0].UserIDs, users) || rows[0].Count != count {
+			t.Errorf("after %s, each event delivered to 3 slks: cached %+v, want fire %v ×%d", step, rows, users, count)
+		}
+	}
+
+	event(true, "U0DAN")
+	wantFire("one reaction_removed from a user the list does not name", []string{"U0BEN", "U0CLEO"}, 29)
+	event(true, "U0FAY")
+	wantFire("a second user's reaction_removed", []string{"U0BEN", "U0CLEO"}, 28)
+	event(false, "U0EVE")
+	wantFire("one reaction_added from a user the list does not name", []string{"U0BEN", "U0CLEO", "U0EVE"}, 29)
+	event(true, "U0BEN")
+	wantFire("one reaction_removed from a user the list names", []string{"U0CLEO", "U0EVE"}, 28)
+	event(false, "U0DAN")
+	event(true, "U0DAN")
+	wantFire("the first user's add and second removal", []string{"U0CLEO", "U0EVE"}, 28)
+}
+
+// Several slks apply their copies of the same removals at the same
+// moment, each from its own goroutine: 200 removals by 200 users the
+// list does not name take 200 off, in every round. A slk that read the
+// count before another slk's write must not write it back over it.
+func TestOnReaction_SlksAtOnceTakeOneOffPerRemoval(t *testing.T) {
+	const ch, ts, slks, removals, start = "C1", "1.0", 3, 200, 1000
+	for round := range 5 {
+		path := filepath.Join(t.TempDir(), "cache.db")
+		var db *cache.DB
+		var handlers []*rtmEventHandler
+		for range slks {
+			h, err := cache.New(path)
+			if err != nil {
+				t.Fatalf("cache.New: %v", err)
+			}
+			t.Cleanup(func() { h.Close() })
+			db = h
+			handlers = append(handlers, &rtmEventHandler{program: &captureSender{}, workspaceID: "T1", db: h})
+		}
+		if err := db.UpsertReaction(ts, ch, "fire", []string{"U0BEN", "U0CLEO"}, start); err != nil {
+			t.Fatalf("UpsertReaction: %v", err)
+		}
+		var wg sync.WaitGroup
+		for _, h := range handlers {
+			wg.Go(func() {
+				for i := range removals {
+					h.OnReactionRemoved(ch, ts, fmt.Sprintf("U%04d", i), "fire")
+				}
+			})
+		}
+		wg.Wait()
+		rows, err := db.GetReactions(ts, ch)
+		if err != nil {
+			t.Fatalf("GetReactions: %v", err)
+		}
+		if len(rows) != 1 || rows[0].Count != start-removals {
+			t.Errorf("round %d: %d removals by users the list does not name, applied by %d slks at once to fire ×%d: cached %+v, want ×%d", round, removals, slks, start, rows, start-removals)
+		}
+	}
+}
+
+// A slk that stops after it recorded a removal and before it wrote the
+// count must leave the removal for the next slk to count. The first
+// slk's write of the count fails here, as a stop would have it.
+func TestOnReaction_ARemovalWhoseCountWriteFailedIsCountedByTheNextSlk(t *testing.T) {
+	const ch, ts = "C1", "1.0"
+	path := filepath.Join(t.TempDir(), "cache.db")
+	var handlers []*rtmEventHandler
+	for range 2 {
+		h, err := cache.New(path)
+		if err != nil {
+			t.Fatalf("cache.New: %v", err)
+		}
+		t.Cleanup(func() { h.Close() })
+		handlers = append(handlers, &rtmEventHandler{program: &captureSender{}, workspaceID: "T1", db: h})
+	}
+	if err := handlers[0].db.UpsertReaction(ts, ch, "fire", []string{"U0BEN", "U0CLEO"}, 30); err != nil {
+		t.Fatalf("UpsertReaction: %v", err)
+	}
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec(`CREATE TRIGGER count_write_fails BEFORE UPDATE ON reactions BEGIN SELECT RAISE(ABORT, 'the slk stopped'); END`); err != nil {
+		t.Fatal(err)
+	}
+	handlers[0].OnReactionRemoved(ch, ts, "U0DAN", "fire")
+	if _, err := raw.Exec(`DROP TRIGGER count_write_fails`); err != nil {
+		t.Fatal(err)
+	}
+	handlers[1].OnReactionRemoved(ch, ts, "U0DAN", "fire")
+
+	rows, err := handlers[1].db.GetReactions(ts, ch)
+	if err != nil {
+		t.Fatalf("GetReactions: %v", err)
+	}
+	if len(rows) != 1 || rows[0].Count != 29 {
+		t.Errorf("one removal, taken by a slk whose write of the count failed and then by a second slk: cached %+v, want fire ×29", rows)
+	}
+}
+
+// panesReactionRule is the panes' rule (messages.ApplyReaction) on one
+// stored reaction, as cacheReaction applied it before the cache had a
+// rule of its own: repeats of a user cut back to one entry first, and
+// on a grid a removal by a user the list does not name left alone.
+func panesReactionRule(found bool, stored []string, count int, user string, remove, onGrid bool) (bool, []string, int) {
+	var msg messages.MessageItem
+	if found {
+		var users []string
+		for _, id := range stored {
+			users = messages.AppendUserID(users, id)
+		}
+		msg.Reactions = []messages.ReactionItem{{Emoji: "fire", Count: count - (len(stored) - len(users)), UserIDs: users}}
+		if remove && !slices.Contains(users, user) && onGrid {
+			return found, stored, count
+		}
+	}
+	messages.ApplyReaction(&msg, "fire", user, "", remove)
+	if len(msg.Reactions) == 0 {
+		return false, nil, 0
+	}
+	return true, msg.Reactions[0].UserIDs, msg.Reactions[0].Count
+}
+
+// The reaction rule exists twice: the panes' (messages.ApplyReaction,
+// upstream's) and the cache's (cache.ApplyReactionEvent, which applies
+// it inside its transaction). They must give the same row for the same
+// event, so a change to one that the other lacks fails here. Every
+// event (an add or a removal, by a user of the list or by another, on a
+// grid or not) is applied to every row a build can store: no row, or a
+// list of up to three entries over three names, repeats included, with
+// a count of at least one and at least the entries.
+func TestApplyReactionEvent_TheCachesRuleEqualsThePanes(t *testing.T) {
+	db, err := cache.New(filepath.Join(t.TempDir(), "cache.db"))
+	if err != nil {
+		t.Fatalf("cache.New: %v", err)
+	}
+	defer db.Close()
+	var lists [][]string
+	var build func(list []string)
+	build = func(list []string) {
+		lists = append(lists, slices.Clone(list))
+		if len(list) == 3 {
+			return
+		}
+		for _, name := range []string{"A", "B", "U"} {
+			build(append(list, name))
+		}
+	}
+	build(nil)
+
+	rows, differing := 0, 0
+	try := func(found bool, stored []string, count int, user string, remove, onGrid bool) {
+		t.Helper()
+		rows++
+		ts := fmt.Sprintf("%d.0", rows)
+		if found {
+			if err := db.UpsertReaction(ts, "C1", "fire", stored, count); err != nil {
+				t.Fatalf("UpsertReaction: %v", err)
+			}
+		}
+		if err := db.ApplyReactionEvent("C1", ts, "fire", user, remove, onGrid); err != nil {
+			t.Fatalf("ApplyReactionEvent: %v", err)
+		}
+		got, err := db.GetReactions(ts, "C1")
+		if err != nil {
+			t.Fatalf("GetReactions: %v", err)
+		}
+		gotFound, gotUsers, gotCount := len(got) == 1, []string(nil), 0
+		if gotFound {
+			gotUsers, gotCount = got[0].UserIDs, got[0].Count
+		}
+		wantFound, wantUsers, wantCount := panesReactionRule(found, stored, count, user, remove, onGrid)
+		if gotFound == wantFound && gotCount == wantCount && slices.Equal(gotUsers, wantUsers) {
+			return
+		}
+		if differing++; differing <= 5 {
+			t.Errorf("stored (a row: %t) %v ×%d, then user %s, a removal: %t, on a grid: %t: the cache's rule leaves (a row: %t) %v ×%d, the panes' (a row: %t) %v ×%d",
+				found, stored, count, user, remove, onGrid, gotFound, gotUsers, gotCount, wantFound, wantUsers, wantCount)
+		}
+	}
+	for _, user := range []string{"U", "X"} {
+		for _, remove := range []bool{false, true} {
+			for _, onGrid := range []bool{false, true} {
+				try(false, nil, 0, user, remove, onGrid)
+				for _, stored := range lists {
+					for count := max(1, len(stored)); count <= len(stored)+2; count++ {
+						try(true, stored, count, user, remove, onGrid)
+					}
+				}
+			}
+		}
+	}
+	if differing > 0 {
+		t.Errorf("the cache's rule and the panes' differ on %d of %d rows a build can store", differing, rows)
+	}
+	if rows != 960 {
+		t.Errorf("the rules were compared on %d rows, want the 960 a build can store", rows)
+	}
 }
 
 // Every slk running on the machine shares one cache and gets every

@@ -312,7 +312,16 @@ section:
   keeps one entry per user per emoji, where upstream appends the user and
   adds one to the count for every event. Every slk on the machine shares
   the cache and gets every event, so upstream's write counted a reaction
-  once per slk.
+  once per slk. A removal is counted by the slk that gets to it first:
+  `ApplyReactionEvent` (`internal/cache/reactions_fork.go`) records it
+  in `counted_reaction_removals` by message, emoji and user, until that
+  user reacts again or a minute passes, in the transaction that reads
+  the row and writes the count (Many slks, one cache). The stored row
+  alone cannot tell a repeat of a removal from a new one, because Slack
+  cuts a busy reaction's list of users short and a user it does not name
+  may still hold the reaction; without the record, one such removal took
+  one off the count per slk. Rejected: the event's own `event_ts` as the
+  key, which upstream's `EventHandler` does not pass.
 - `cmd/slk/rtm_handler.go` — `OnMessage` badges a mention through
   `CountChannelMention` (`channels_read_state_fork.go`), which counts each
   message once, where upstream's `IncrementChannelMentionCount` adds one
@@ -1159,7 +1168,25 @@ a Slack event must leave the same result however many slks apply it: set
 what the event carries, or count once per thing the event identifies,
 never add to what is there.
 
-- `cacheReaction` keeps one entry per user per emoji.
+- `cacheReaction` keeps one entry per user per emoji, and takes one off
+  for a removal only when its `(channel_id, message_ts, emoji, user_id)`
+  row in `counted_reaction_removals` is new. `ApplyReactionEvent` does
+  it in one transaction that writes before it reads, so it holds the
+  write lock when it reads the reaction: it records the removal, reads
+  the row and writes the count, or does none of the three. With the
+  record and the count in two transactions, three slks applying 200
+  removals at once left up to 999 of 1000 where 800 was right (each
+  wrote the count it had read over another's), and a slk that stopped
+  between the two left a removal nobody counted. The row goes when the
+  user reacts again or a minute after it was made. Two limits: a slk
+  that takes a removal more than a minute after the first counts it
+  again; and an older build on the same cache still takes one off per
+  event, so the count is right only once every running slk has this.
+  The reaction rule exists twice, the panes' `messages.ApplyReaction`
+  (upstream's) and the cache's inside `ApplyReactionEvent`, and
+  `TestApplyReactionEvent_TheCachesRuleEqualsThePanes` holds them equal
+  on every row a build can store, so an upstream change to the panes'
+  rule fails it.
 - `CountChannelMention` adds a message to its channel's mention badge
   only when its `(channel_id, ts)` row in `counted_mentions` is new, in
   one transaction. The row outlives a read of the channel, so a slk that
@@ -1169,7 +1196,10 @@ never add to what is there.
 
 Their test applies the event through several handlers on one cache file
 (`TestOnMessage_MentionCountsEachMessageOnce`; with upstream's
-increment, 17 handlers badged one DM as 17).
+increment, 17 handlers badged one DM as 17;
+`TestOnReaction_TruncatedListCountsEachEventOnceHoweverManySlks`,
+`TestOnReaction_SlksAtOnceTakeOneOffPerRemoval` and
+`TestOnReaction_ARemovalWhoseCountWriteFailedIsCountedByTheNextSlk`).
 
 A slk keeps descriptors 0, 1 and 2 open for as long as it runs, because
 its lock on the cache file depends on it. A close of any descriptor of a
