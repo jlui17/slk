@@ -79,3 +79,28 @@ func TestCacheWatermark_NeverMovesBackward(t *testing.T) {
 		t.Fatalf("an older watermark rewound the newer one (%d fetches); want the newest watermark to hold (1 fetch)", fetches)
 	}
 }
+
+// The cache keeps synced_at in whole seconds and the reconnect's mark is
+// finer. A conversation read from Slack after the reconnect, in the same
+// clock second, is stored with that second's start, which is before the
+// mark: it was asked for once more at its next opening.
+func TestChannelOpen_AReadInTheSecondOfTheReconnectIsFresh(t *testing.T) {
+	second := time.Now().Unix()
+	syncedAt := second
+	fetches := 0
+	a := newWatermarkTestApp(t, &syncedAt, &fetches)
+
+	// The reconnect at 167 ms into the second, the read at 724 ms.
+	_, _ = a.Update(CacheStaleBeforeMsg{WorkspaceID: "T1", Before: time.Unix(second, 167e6)})
+	selectWatermarkChannel(a, "C1")
+	if fetches != 0 {
+		t.Fatalf("a conversation read in the second of the reconnect was asked for %d more time(s) at its next opening; want none", fetches)
+	}
+
+	// A read in the second before the mark's is still before the mark.
+	_, _ = a.Update(CacheStaleBeforeMsg{WorkspaceID: "T1", Before: time.Unix(second+1, 0)})
+	selectWatermarkChannel(a, "C1")
+	if fetches != 1 {
+		t.Fatalf("a conversation read in the second before the reconnect's was asked for %d time(s); want 1", fetches)
+	}
+}

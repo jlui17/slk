@@ -1248,6 +1248,23 @@ increment, 17 handlers badged one DM as 17;
 `TestOnReaction_SlksAtOnceTakeOneOffPerRemoval` and
 `TestOnReaction_ARemovalWhoseCountWriteFailedIsCountedByTheNextSlk`).
 
+A reconnect does not touch the shared file either: the slk that
+reconnected keeps the instant in memory (`CacheStaleBeforeMsg`), and a
+conversation counts as fresh at its next opening only when its
+`synced_at` is not before that mark (`syncedAfterWatermark`). The two are
+compared to the second, the grain `synced_at` is stored in
+(`TestChannelOpen_AReadInTheSecondOfTheReconnectIsFresh`). Compared
+finer, a read that followed the reconnect within its clock second was
+before the mark, and the conversation was asked for once more at its
+next opening: the catch-up's own read of the conversation on screen came
+0.5 to 0.8 s after the catch-up began in the behaviour test, and in 1 of
+3 reconnects that was the same second. The limit: a read in the mark's
+second from before the socket was back counts as fresh too, for the 30 s
+a fresh cache lasts. Rejected: a finer `synced_at`. In the same column,
+a build that reads seconds takes milliseconds for a time far ahead and
+calls every conversation fresh; in a column of its own, it is a schema
+change to a file several builds share, for a window of under a second.
+
 A slk keeps descriptors 0, 1 and 2 open for as long as it runs, because
 its lock on the cache file depends on it. A close of any descriptor of a
 file drops every lock the process holds on that file, and SQLite makes

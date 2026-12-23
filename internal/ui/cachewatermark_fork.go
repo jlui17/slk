@@ -31,10 +31,18 @@ var reduceCacheWatermark reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool)
 	return a.reloadThreadOfFailedSend(m.WorkspaceID), true
 }
 
-// syncedAfterWatermark reports whether a synced_at instant postdates
-// the active workspace's reconnect watermark. A missing watermark (nil
-// map or unmarked workspace) reads as the zero time, so everything
-// passes until a reconnect sets one.
+// syncedAfterWatermark reports whether a synced_at is not before the
+// active workspace's reconnect watermark, both taken to the second: the
+// cache keeps synced_at in whole seconds, so a read that follows the
+// reconnect within its clock second, as the catch-up's own read of the
+// conversation on screen often does, is stored with an instant before
+// the mark. A missing watermark (nil map or unmarked workspace) reads as
+// the zero time, so everything passes until a reconnect sets one.
+//
+// Limit: a read in the mark's second that came before the socket was
+// back counts as fresh too, for the 30 s a fresh cache lasts. The cache
+// cannot tell the two apart without a finer synced_at, a schema change
+// to a file several builds share.
 func (a *App) syncedAfterWatermark(syncedAt int64) bool {
-	return time.Unix(syncedAt, 0).After(a.cacheStaleBefore[a.activeTeamID])
+	return syncedAt >= a.cacheStaleBefore[a.activeTeamID].Unix()
 }
