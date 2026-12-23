@@ -292,6 +292,15 @@ func (s *twoSlkService) PlaceThread(k pinned.Key, group int64, at time.Time, roo
 	}))
 }
 
+func (s *twoSlkService) PlaceThreadBack(k pinned.Key, group pinned.ThreadGroup, at time.Time, room ...pinned.Place) error {
+	return twoSlkErr(s.call("back: "+twoSlkPlaceThreadCall(k, group.ID, at, room), func(st *pinnedmodel.Store) any {
+		if err := st.PlacePinnedThreadBack(k, group, at, time.Time{}, room...); err != nil {
+			return err
+		}
+		return nil
+	}))
+}
+
 func (s *twoSlkService) PlaceThreadGroup(team string, group int64, at time.Time, room ...pinned.Place) error {
 	return twoSlkErr(s.call(twoSlkPlaceGroupCall(group, at, room), func(st *pinnedmodel.Store) any {
 		if err := st.PlacePinnedThreadGroup(team, group, at, room...); err != nil {
@@ -333,7 +342,7 @@ func (s *twoSlkService) Ungroup(team string, group int64) error {
 // answers with nothing. TestPinnedTwoSlks_KnowsEveryServiceMethod holds
 // both to the interfaces.
 var (
-	twoSlkStoreCalls = []string{"Pins", "SavePin", "ChangePin", "Unpin", "Version", "ThreadGroups", "PlaceThread", "PlaceThreadGroup", "NewThreadGroup", "EditThreadGroup", "Ungroup"}
+	twoSlkStoreCalls = []string{"Pins", "SavePin", "ChangePin", "Unpin", "Version", "ThreadGroups", "PlaceThread", "PlaceThreadBack", "PlaceThreadGroup", "NewThreadGroup", "EditThreadGroup", "Ungroup"}
 	twoSlkLocalCalls = []string{"CachedThread", "ReadThread", "Member", "UserInfo", "OwnVersion"}
 )
 
@@ -1898,8 +1907,8 @@ var twoSlkWriters = map[string]string{
 	"pageNewThreadGroup":  "event heGroups",
 	"pageUngroupThreads":  "event heGroups",
 
-	"undoPinnedMove":      "left out: Undo writes the thread as it was through savePinned or Unpin, the writes of a move of his",
-	"undoPinnedPlace":     "left out: Undo writes the thread's group and place as they were through PlaceThread, the write of a drop of his",
+	"undoPinnedMove":      "left out: Undo writes the thread as it was through savePinned or Unpin, the writes of a move of his, and after an unpin that emptied a group through PlaceThreadBack, as undoPinnedPlace does",
+	"undoPinnedPlace":     "left out: Undo writes the thread's group and place as they were through PlaceThreadBack: PlaceThread, the write of a drop of his, which also makes the group again when its row is gone (the store's walk in internal/cache holds that)",
 	"pageEditThreadGroup": "left out: writes a group's name and icon, no pin",
 	"setPinnedTitles":     "left out: writes the title columns, which no whole-pin save carries (withTitlesOf)",
 	"pageRenameThread":    "left out: writes the title columns, which no whole-pin save carries (withTitlesOf)",
@@ -1977,7 +1986,6 @@ var twoSlkFields = map[string]string{
 	"pinnedThreads.offline":       "empty: where a row is drawn",
 	"pinnedThreads.offlineAt":     "empty: where a row is drawn",
 	"pinnedThreads.moves":         "empty: Undo's records; Undo is left out (twoSlkWriters)",
-	"pinnedThreads.keptGroup":     "empty: which empty group Undo may put a thread back in",
 	"pinnedThreads.lastMove":      "empty: Undo's records",
 	"pinnedThreads.failedAsk":     "empty: which verdict to ask for, no write of a pin",
 	"pinnedThreads.loadErr":       "empty: the store of the check never fails a read",

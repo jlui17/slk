@@ -58,6 +58,7 @@ type pinnedWalkStore interface {
 	MarkAgentThread(ws, ch, ts string) error
 	UnmarkAgentThread(ws, ch, ts string) error
 	PlacePinnedThread(pinned.Key, int64, time.Time, ...pinned.Place) error
+	PlacePinnedThreadBack(pinned.Key, pinned.ThreadGroup, time.Time, time.Time, ...pinned.Place) error
 	PlacePinnedThreadGroup(string, int64, time.Time, ...pinned.Place) error
 	NewPinnedThreadGroup(pinned.Key, string, time.Time) (int64, error)
 	EditPinnedThreadGroup(pinned.ThreadGroup) error
@@ -289,25 +290,30 @@ func pinnedWalkNewGroup(k pinned.Key, name string) (string, func(pinnedWalkStore
 }
 
 // pinnedWalkOutAndBack is a drag of k out of its group and the Undo that
-// puts it back, as two calls: the first reads which group k is in and
-// places it in none, the second places it in that group again. When k
-// was the group's last thread, the group's row is what the second finds.
+// puts it back, as two calls: the first reads which group k is in, as
+// its workspace lists it, and places k in none; the second places it
+// back in that group as the Undo remembers it. When k was the group's
+// last thread, the second finds the group's row, or makes it again when
+// a group write between the two deleted it.
 func pinnedWalkOutAndBack(r *rand.Rand, k pinned.Key) (out, back pinnedWalkOp) {
-	var left int64 // the group the first call took k out of
+	var left pinned.ThreadGroup // the group the first call took k out of
 	at := pinnedWalkPlace(pinnedWalkPick(r, pinnedWalkPlaces))
 	out = pinnedWalkOp{method: "PlacePinnedThread", call: fmt.Sprintf("PlacePinnedThread(%v, out of its group, %d)", k, pinnedWalkPlaceText(at)),
 		do: func(s pinnedWalkStore) string {
-			left = 0
+			left = pinned.ThreadGroup{}
 			pins, _ := s.PinnedThreads(k.Team)
+			groups, _ := s.PinnedThreadGroups(k.Team)
 			for _, p := range pins {
-				if p.Key == k {
-					left = p.ThreadGroup
+				if i := slices.IndexFunc(groups, func(g pinned.ThreadGroup) bool { return g.ID == p.ThreadGroup }); p.Key == k && i >= 0 {
+					left = groups[i]
 				}
 			}
 			return pinnedWalkErr(s.PlacePinnedThread(k, 0, at))
 		}}
-	back = pinnedWalkOp{method: "PlacePinnedThread", call: fmt.Sprintf("PlacePinnedThread(%v, the group the call before took it out of, 0)", k),
-		do: func(s pinnedWalkStore) string { return pinnedWalkErr(s.PlacePinnedThread(k, left, time.Time{})) }}
+	back = pinnedWalkOp{method: "PlacePinnedThreadBack", call: fmt.Sprintf("PlacePinnedThreadBack(%v, the group the drag took it out of, 0)", k),
+		do: func(s pinnedWalkStore) string {
+			return pinnedWalkErr(s.PlacePinnedThreadBack(k, left, time.Time{}, time.Unix(1700000000, 0)))
+		}}
 	return out, back
 }
 
@@ -478,6 +484,32 @@ var pinnedWalkOps = map[string]func(r *rand.Rand) (call string, do func(pinnedWa
 			return pinnedWalkErr(s.PlacePinnedThread(k, g, at, room...))
 		}
 	},
+	// An Undo as no slk makes one: a group by its number, which the store
+	// may never have had, under any name or none. One in three puts the
+	// thread where it is, in the group whose id its row holds: when that
+	// group is gone (an unpin's Undo brought the row back with it), the
+	// group is made again and nothing else is written.
+	"PlacePinnedThreadBack": func(r *rand.Rand) (string, func(pinnedWalkStore) string) {
+		k := pinnedWalkPick(r, pinnedWalkKeys)
+		g := pinned.ThreadGroup{ID: int64(r.IntN(5)), Team: k.Team, Name: pinnedWalkPick(r, pinnedWalkNames),
+			Icon: pinnedWalkPick(r, pinnedWalkIcons), PlaceAt: pinnedWalkPlace(pinnedWalkPick(r, pinnedWalkPlaces))}
+		if r.IntN(3) == 0 {
+			return fmt.Sprintf("PlacePinnedThreadBack(%v, where it is, its group as %q %q)", k, g.Name, g.Icon), func(s pinnedWalkStore) string {
+				var at time.Time
+				pins, _ := s.PinnedThreads(k.Team)
+				for _, p := range pins {
+					if p.Key == k {
+						g.ID, at = p.ThreadGroup, p.PlaceAt
+					}
+				}
+				return pinnedWalkErr(s.PlacePinnedThreadBack(k, g, at, time.Unix(1700000000, 0)))
+			}
+		}
+		at, room := pinnedWalkPlace(pinnedWalkPick(r, pinnedWalkPlaces)), pinnedWalkRoom(r, k.Team, k, 0)
+		return fmt.Sprintf("PlacePinnedThreadBack(%v, %+v, %d, %s)", k, g, pinnedWalkPlaceText(at), pinnedWalkRoomText(room)), func(s pinnedWalkStore) string {
+			return pinnedWalkErr(s.PlacePinnedThreadBack(k, g, at, time.Unix(1700000000, 0), room...))
+		}
+	},
 	// Half the places are of a group by its number, which is seldom
 	// listed, and half of the newest group the workspace lists.
 	"PlacePinnedThreadGroup": func(r *rand.Rand) (string, func(pinnedWalkStore) string) {
@@ -631,13 +663,20 @@ func pinnedWalkCalls(seed uint64, steps int) []pinnedWalkOp {
 		}
 		// Now and then he drags a thread out of a new group and Undo
 		// puts it back, which finds the group's row though no thread was
-		// in it: three calls that seldom fall in this order by themselves.
+		// in it. Half the time another thread goes into a new group
+		// between the two, a group write that deletes that row, and the
+		// Undo makes it again. Calls that seldom fall in this order by
+		// themselves.
 		if r.IntN(40) == 0 {
 			k := pinnedWalkPick(r, pinnedWalkKeys)
 			call, do := pinnedWalkNewGroup(k, pinnedWalkPick(r, pinnedWalkNames))
 			add("NewPinnedThreadGroup", call, do)
 			out, back := pinnedWalkOutAndBack(r, k)
 			add(out.method, out.call, out.do)
+			if r.IntN(2) == 0 {
+				call, do := pinnedWalkNewGroup(pinnedWalkPick(r, pinnedWalkKeys), pinnedWalkPick(r, pinnedWalkNames))
+				add("NewPinnedThreadGroup", call, do)
+			}
 			add(back.method, back.call, back.do)
 			continue
 		}
@@ -879,7 +918,7 @@ func TestPinnedWalk_ReachesTheCasesItIsFor(t *testing.T) {
 	}
 	model := pinnedWalkModel{pinnedmodel.New()}
 	model.Now = func() time.Time { return time.Unix(1700000000, 0) }
-	olderChanged := 0
+	olderChanged, remade := 0, 0
 	for _, seed := range []uint64{1, 2, 3} {
 		for _, c := range pinnedWalkCalls(seed, pinnedWalkSuiteSteps) {
 			vBefore, _ := model.PinnedThreadsVersion()
@@ -905,7 +944,11 @@ func TestPinnedWalk_ReachesTheCasesItIsFor(t *testing.T) {
 			placed := strings.HasPrefix(c.method, "PlacePinnedThread")
 			note("a place that made room", placed && !strings.Contains(c.call, "room []") && answer == "ok" && after != before)
 			note("a place whose room is places the entries hold, which changed nothing", placed && !strings.Contains(c.call, "room []") && answer == "ok" && after == before)
-			note("a group listed again by a thread placed back in it", c.method == "PlacePinnedThread" && len(listedAfter) > len(listedBefore))
+			undo := strings.Contains(c.call, "the group the drag took it out of")
+			note("a group listed again by a thread placed back in it", undo && len(listedAfter) > len(listedBefore) && model.Remade == remade)
+			note("a group made again by the Undo of the drag that emptied it", undo && len(listedAfter) > len(listedBefore) && model.Remade > remade)
+			note("a group made again round a thread whose row held its id", strings.Contains(c.call, "where it is, its group as") && model.Remade > remade)
+			remade = model.Remade
 			note("a title claim won", answer == "claimed=true ok")
 			note("a title claim lost", answer == "claimed=false ok")
 			note("a verdict claim won", strings.Contains(answer, "claimed=true") && c.method == "ClaimPinnedThreadVerdict")
@@ -933,6 +976,8 @@ func TestPinnedWalk_ReachesTheCasesItIsFor(t *testing.T) {
 		"a refusal: refused: making room", "a place that made room",
 		"a place whose room is places the entries hold, which changed nothing",
 		"a group listed again by a thread placed back in it",
+		"a group made again by the Undo of the drag that emptied it",
+		"a group made again round a thread whose row held its id",
 		"a call that changed nothing and left the version", "a title claim won", "a title claim lost",
 		"a change made on a pin read long ago that wrote nothing", "a change made on a pin read long ago whose columns still held",
 		"a change that landed on a thread an older build marked",

@@ -30,6 +30,12 @@ type PinnedThreadGroupService interface {
 	// gives room's entries their places in the same write or writes
 	// nothing (pinned.MakeRoom).
 	PlaceThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error
+	// PlaceThreadBack is PlaceThread for the Undo of a move that took k,
+	// its last thread, out of group: it puts k back in it, and makes
+	// the group again, with its id, name, icon and place, when its row
+	// is gone (a later group write deleted it). A group with no name is
+	// not made again.
+	PlaceThreadBack(k pinned.Key, group pinned.ThreadGroup, at time.Time, room ...pinned.Place) error
 	// PlaceThreadGroup gives team's group the place at (zero: none), and
 	// room's entries theirs, as PlaceThread does.
 	PlaceThreadGroup(team string, group int64, at time.Time, room ...pinned.Place) error
@@ -81,6 +87,25 @@ func (a *App) pinnedGroup(id int64) (pinned.ThreadGroup, bool) {
 		}
 	}
 	return pinned.ThreadGroup{}, false
+}
+
+// pinnedGroupLeft is what a move's record keeps, for Undo, of the group
+// id it takes the pinned thread k out of: the group as slk knows it now
+// (its id alone when slk does not know it), and whether the move
+// empties it, k being the last pinned thread slk knows in it. Undo
+// makes an emptied group again when its row is gone; a group that kept
+// a thread and is gone was ungrouped, and stays gone (undoPinnedMove).
+func (a *App) pinnedGroupLeft(k pinned.Key, id int64) (g pinned.ThreadGroup, emptied bool) {
+	g, ok := a.pinnedGroup(id)
+	if !ok {
+		g = pinned.ThreadGroup{ID: id}
+	}
+	for other, e := range a.pinnedThreads.entries {
+		if other != k && e.pin.ThreadGroup == id {
+			return g, false
+		}
+	}
+	return g, id != 0
 }
 
 // pinnedKnownGroup is pin with no group when slk does not know its group:
@@ -139,31 +164,14 @@ func (a *App) pinnedGroupWrite(write func(PinnedThreadGroupService) error) tea.C
 	return tea.Batch(cmd, a.pinnedVersionMoved(-1))
 }
 
-// pinnedGroupThere says the store still has the group id, as far as slk
-// knows: a pinned thread is in it, or it is the one group the store kept
-// when slk's last write dropped the empty ones. The store drops them on
-// a thread's place, a new group and an ungroup, and keeps the group that
-// write's thread was in (none for an ungroup), so that an Undo right
-// after finds it; pinnedDropsEmptyGroups records each. A group another
-// slk dropped is not known here: the store refuses that Undo.
-func (a *App) pinnedGroupThere(id int64) bool {
-	p := &a.pinnedThreads
-	if id == p.keptGroup {
-		return true
-	}
-	for _, e := range p.entries {
+// pinnedGroupHeld says a pinned thread slk knows is in the group id.
+func (a *App) pinnedGroupHeld(id int64) bool {
+	for _, e := range a.pinnedThreads.entries {
 		if e.pin.ThreadGroup == id {
 			return true
 		}
 	}
 	return false
-}
-
-// pinnedDropsEmptyGroups notes that the write slk queues next drops the
-// store's empty groups, all but kept: the group that write's thread is
-// in before it (0: none).
-func (a *App) pinnedDropsEmptyGroups(kept int64) {
-	a.pinnedThreads.keptGroup = kept
 }
 
 const refuseNoGroups = "slk keeps no thread groups here, so nothing was done."
@@ -218,8 +226,8 @@ func (a *App) pageNewThreadGroup(act gui.Action) (tea.Cmd, pageOutcome) {
 		return nil, done // it is in that group
 	}
 	before := *e
-	a.pinnedDropsEmptyGroups(e.pin.ThreadGroup)
-	a.lastMoveRecord(pinnedMoveRecord{move: pinned.MovePlace, key: k, before: &before, after: e.pin, newGroup: true})
+	left, emptied := a.pinnedGroupLeft(k, before.pin.ThreadGroup)
+	a.lastMoveRecord(pinnedMoveRecord{move: pinned.MovePlace, key: k, before: &before, beforeGroup: left, emptiedGroup: emptied, after: e.pin, newGroup: true})
 	what, group, title, _ := pinned.PlaceNotice(a.pinnedThreadOf(e), was, name, false)
 	a.showPinnedNotice(gui.PinnedNotice{ID: p.lastMove, What: what, Group: group, Title: title, Ring: gui.PinnedKey(k), Undo: true})
 	return a.pinnedGroupWrite(func(g PinnedThreadGroupService) error { return g.NewThreadGroup(k, name) }), done
@@ -270,7 +278,6 @@ func (a *App) pageUngroupThreads(act gui.Action) (tea.Cmd, pageOutcome) {
 			a.placeMoved(k, now)
 		}
 	}
-	a.pinnedDropsEmptyGroups(0)
 	team := a.pinnedThreads.team
 	return a.pinnedGroupWrite(func(g PinnedThreadGroupService) error { return g.Ungroup(team, id) }),
 		pageOutcome{Outcome: gui.Outcome{State: gui.Done}}

@@ -23,9 +23,11 @@ import (
 // once and every slk sharing the cache reads it. A group no pinned thread
 // is in is not listed, and the next group write deletes it, but for the
 // write that took its last thread out (PlacePinnedThread), so that
-// move's Undo finds the group. Ids never
-// come back (AUTOINCREMENT): a row restored with an old group's id never
-// lands in a newer group.
+// move's Undo finds the group. An Undo that comes after another slk's
+// group write, or beside a build that deletes the row with the move,
+// makes the row again (PlacePinnedThreadBack). Ids never come back
+// (AUTOINCREMENT): a row restored with an old group's id never lands in
+// a newer group, and a group made again has the id it had.
 
 var (
 	errThreadGroupNotPinned = errors.New("that thread is not pinned")

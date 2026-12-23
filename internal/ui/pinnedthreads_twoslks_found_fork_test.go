@@ -64,6 +64,9 @@ func (s *cachePinnedService) ThreadGroups(team string) ([]pinned.ThreadGroup, er
 func (s *cachePinnedService) PlaceThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error {
 	return s.db.PlacePinnedThread(k, group, at, room...)
 }
+func (s *cachePinnedService) PlaceThreadBack(k pinned.Key, group pinned.ThreadGroup, at time.Time, room ...pinned.Place) error {
+	return s.db.PlacePinnedThreadBack(k, group, at, time.Now(), room...)
+}
 func (s *cachePinnedService) PlaceThreadGroup(team string, group int64, at time.Time, room ...pinned.Place) error {
 	return s.db.PlacePinnedThreadGroup(team, group, at, room...)
 }

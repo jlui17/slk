@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"math/rand/v2"
@@ -11,6 +12,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/gammons/slk/internal/pinned"
 )
 
 // Several builds of slk on one cache (docs/fork.md, "Several builds of
@@ -46,6 +50,12 @@ import (
 //     build makes it moves it when the other does. A build from before
 //     the version moves none (docs/fork.md, "Pinned threads").
 //   - No panic. With both writing in turn, neither panics.
+//   - Undo. An Undo of the newest build puts back what its move changed
+//     though a write of the older build came between. Fixed calls and no
+//     seed (emptiedGroupUndo): a place, then an unpin, takes the last
+//     thread out of a group, the older build's next group write deletes
+//     that group's row, and the Undo puts the thread back in the group,
+//     which is as it was.
 //
 // The older builds are derived, not listed: the newest acrossNewest
 // commits of HEAD's first-parent line that changed the cache package's
@@ -59,7 +69,12 @@ import (
 // slks writing at the same instant (the calls are in turn). Nor how
 // long a start waits: the driver makes a start again while the file is
 // busy, for 30 seconds, so a stalled machine fails nothing here. The
-// waits slk ships with are db_starts_fork_test.go's.
+// waits slk ships with are db_starts_fork_test.go's. Nor the row of a
+// thread group no pinned thread is in (acrossUnlistedGroup): no build
+// lists such a group, and which write deletes its row differs by build.
+// Two statements read that row: the id check of a thread's place, which
+// the Undo sentence holds, and makeRoom, whose answer still shows in the
+// comparison as the placed thread's row.
 //
 // The flags run it by hand on other commits, seeds and lengths (flags,
 // since tools/go.sh passes its arguments into docker and only a few
@@ -118,6 +133,7 @@ var acrossAdvice = map[string]string{
 	"Form":     "The newest build writes another value than the older one for the same call, into a column the older one reads. If the older build reads the new value as meant, or never sees it, say so in acrossKnown in acrossbinaries_fork_test.go under the key in brackets; if not, keep the old form in that column and put the new one in a column of its own.",
 	"Version":  "Other slks read the pinned threads again only when the version moves (writePinnedThreads in pinnedthreads_fork.go). A write that changes what they read and moves none is seen only at their next start.",
 	"No panic": "One build wrote a row the other cannot take. Write old columns in the form older builds wrote them, and take every value an older build left.",
+	"Undo":     "The reader pressed Undo in the newest slk and the move stayed: the store refused the write, or wrote something else than was there before. Every slk on the cache deletes a group no thread is in at its next group write, so the write of an Undo carries what it puts back and makes the row again, and counts on no row another slk may delete.",
 }
 
 // acrossFinding is one thing that did not hold, by sentence and key,
@@ -265,6 +281,27 @@ func acrossOnly(older, newer map[string][]acrossColumn) map[string][]acrossColum
 		}
 	}
 	return out
+}
+
+// acrossUnlistedGroup says ch is the row of a thread group that no
+// pinned thread is in, in any of rows: a group no build lists
+// (PinnedThreadGroups). This tree keeps the row of a group a move
+// emptied until the next group write, for the move's Undo; a build from
+// before 9c77d093 deletes it with the move, and every build deletes it
+// at its next group write, with or without a change that moves the
+// version. Form and Version do not judge that row.
+func acrossUnlistedGroup(ch acrossChange, rows ...acrossRows) bool {
+	if ch.table != "pinned_thread_groups" || ch.column != "(row)" {
+		return false
+	}
+	for _, rs := range rows {
+		for _, thread := range rs["agent_thread_marks"] {
+			if thread["thread_group"] == ch.row {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // acrossVersionTable holds the pinned threads' version
@@ -539,7 +576,9 @@ func (r *acrossRun) migrated(t *testing.T) *acrossAlone {
 			if c.noChannel() && (ch.table == "agent_thread_marks" || strings.HasPrefix(ch.table, "pinned_thread")) {
 				key = "a pinned thread with no channel"
 			}
-			r.found.add("Form", key, "call %d, %s: %s, only when %s", i+1, c, ch, by)
+			if !acrossUnlistedGroup(ch, alone.rows, form.rows) {
+				r.found.add("Form", key, "call %d, %s: %s, only when %s", i+1, c, ch, by)
+			}
 			var names []string
 			for _, col := range olderCols[ch.table] {
 				names = append(names, `"`+col.Name+`"`)
@@ -684,7 +723,7 @@ func (r *acrossRun) inTurn(t *testing.T, olderAlone *acrossAlone) {
 		// moves are judged by a build that has one.
 		if w.file.pinnedVersion() == v && olderHasVersion {
 			for _, ch := range acrossChanges(was, w.rows, cols) {
-				if other.moves(ch.where()) {
+				if other.moves(ch.where()) && !acrossUnlistedGroup(ch, was, w.rows) {
 					r.found.add("Version", who+"'s "+c.Method+" "+ch.where(), "%s, by %s: %s, and the version stayed at %d. That change moves it when the other build makes it", c, who, ch, v)
 				}
 			}
@@ -714,6 +753,127 @@ func (r *acrossRun) inTurn(t *testing.T, olderAlone *acrossAlone) {
 	w.reread(t)
 	for _, ch := range acrossChanges(before, w.rows, cols) {
 		r.found.add("Kept", "the newest build's second start changes "+ch.where(), "this tree's second start on a file it made, after it and %s wrote it: %s", older, ch)
+	}
+}
+
+// emptiedGroupUndo checks Undo, with fixed calls on a file the newest
+// build made and the older one started on. The newest build puts a
+// thread in a group of its own, with an icon and a place, and takes it
+// out again: the move, first a place and then an unpin. The older build
+// then puts another thread in a new group, the next group write, which
+// deletes the emptied group's row in every build that has groups. The
+// writes of the newest build's Undo of the move must put the thread
+// back, and leave the group's row and the thread's as they were before
+// the move. A build with no thread groups deletes none, and the case
+// ends there.
+func (r *acrossRun) emptiedGroupUndo(t *testing.T) {
+	t.Helper()
+	older := r.older.name
+	w := acrossNewWorld(t, filepath.Join(t.TempDir(), "undo.db"))
+	a, b := r.older.start(t), r.newer.start(t)
+	r.must(t, b.open(w.file.path))
+	if a.open(w.file.path) != nil {
+		return // inTurn says so, under Starts
+	}
+	call := func(p *acrossProc, method string, args ...any) acrossAnswer {
+		t.Helper()
+		c := acrossCall{Method: method}
+		for _, arg := range args {
+			raw, err := json.Marshal(arg)
+			r.must(t, err)
+			c.Args = append(c.Args, raw)
+		}
+		return p.call(t, c)
+	}
+	newest := func(method string, args ...any) acrossAnswer {
+		t.Helper()
+		ans := call(b, method, args...)
+		if said := ans.Refused + ans.Err + ans.Panic; said != "" {
+			t.Fatalf("emptiedGroupUndo calls this tree's %s, which answers: %s. Write the case's calls as the cache's methods are now", method, said)
+		}
+		return ans
+	}
+	// row is the one row of table whose columns hold want, as text.
+	row := func(table string, want map[string]string) map[string]string {
+		t.Helper()
+		w.reread(t)
+	rows:
+		for _, got := range w.rows[table] {
+			for col, v := range want {
+				if got[col] != v {
+					continue rows
+				}
+			}
+			return got
+		}
+		return nil
+	}
+	const team = "T1"
+	now := time.Unix(1700000000, 0).UTC()
+	moved := pinned.Key{Team: team, Channel: "C1", Thread: "1700000000.000100"}
+	other := pinned.Key{Team: team, Channel: "C1", Thread: "1700000060.000200"}
+	for _, k := range []pinned.Key{moved, other} {
+		newest("SavePinnedThread", pinned.Pin{Key: k, PinnedAt: now})
+	}
+	group := pinned.ThreadGroup{Team: team, Name: "Dock", Icon: "D", PlaceAt: time.Unix(0, 1700003600_500000000).UTC()}
+	r.must(t, json.Unmarshal(newest("NewPinnedThreadGroup", moved, group.Name, now).Out[0], &group.ID))
+	newest("EditPinnedThreadGroup", group)
+	newest("PlacePinnedThreadGroup", team, group.ID, group.PlaceAt, []pinned.Place{})
+	groupRow, threadRow := map[string]string{"id": fmt.Sprint(group.ID)}, map[string]string{"channel_id": moved.Channel, "thread_ts": moved.Thread}
+	groupWas, threadWas := row("pinned_thread_groups", groupRow), row("agent_thread_marks", threadRow)
+	if groupWas == nil || threadWas == nil || threadWas["thread_group"] != groupRow["id"] {
+		t.Fatalf("emptiedGroupUndo: after this tree put %v in a new group, the group's row is %v and the thread's %v", moved, groupWas, threadWas)
+	}
+
+	said := func(ans acrossAnswer) string { return ans.Refused + ans.Err + ans.Panic }
+	for _, m := range []struct {
+		what string              // the move, as a finding says it
+		out  func()              // the newest build's move, which empties the group
+		next string              // the group the older build then makes: its next group write
+		undo func() acrossAnswer // the writes of the move's Undo: the first one refused, or the last
+	}{
+		{"took the last thread out of group", func() { newest("PlacePinnedThread", moved, 0, time.Time{}, []pinned.Place{}) }, "Yard",
+			func() acrossAnswer {
+				return call(b, "PlacePinnedThreadBack", moved, group, time.Time{}, now, []pinned.Place{})
+			}},
+		{"unpinned the last thread of group", func() { newest("UnpinThread", team, moved.Channel, moved.Thread) }, "Bay",
+			func() acrossAnswer {
+				if ans := call(b, "SavePinnedThread", pinned.Pin{Key: moved, PinnedAt: now, ThreadGroup: group.ID}); said(ans) != "" {
+					return ans
+				}
+				return call(b, "PlacePinnedThreadBack", moved, group, time.Time{}, now, []pinned.Place{})
+			}},
+	} {
+		m.out()
+		if call(a, "NewPinnedThreadGroup", other, m.next, now).Refused != "" {
+			return // a build with no thread groups
+		}
+		if row("pinned_thread_groups", groupRow) != nil {
+			t.Errorf("emptiedGroupUndo: %s's NewPinnedThreadGroup left the row of a group no thread is in, so the case no longer shows an Undo into a group whose row is gone. Give it another call of the older build that deletes the row", older)
+			return
+		}
+		key := "after this tree " + m.what
+		told := fmt.Sprintf("this tree %s %d, %s's NewPinnedThreadGroup deleted the group's row, and", m.what, group.ID, older)
+		if ans := m.undo(); said(ans) != "" {
+			r.found.add("Undo", key, "%s this tree's Undo of the move answers: %s", told, said(ans))
+			continue
+		}
+		for table, was := range map[string]map[string]string{"pinned_thread_groups": groupWas, "agent_thread_marks": threadWas} {
+			want := groupRow
+			if table == "agent_thread_marks" {
+				want = threadRow
+			}
+			if got := row(table, want); fmt.Sprint(got) != fmt.Sprint(was) {
+				r.found.add("Undo", key, "%s after this tree's Undo of the move the row of %s is\n      %v\n    and before the move it was\n      %v", told, table, got, was)
+			}
+		}
+		var listed []pinned.ThreadGroup
+		if ans := call(a, "PinnedThreadGroups", team); len(ans.Out) == 0 || json.Unmarshal(ans.Out[0], &listed) != nil ||
+			!slices.ContainsFunc(listed, func(g pinned.ThreadGroup) bool {
+				return g.ID == group.ID && g.Name == group.Name && g.Icon == group.Icon
+			}) {
+			r.found.add("Undo", key, "%s after this tree's Undo %s lists the groups %s: not that group with its name and icon", told, older, acrossAnswerText(ans))
+		}
 	}
 }
 
@@ -780,6 +940,9 @@ func TestAcrossBinaries(t *testing.T) {
 				if olderAlone := r.migrated(t); olderAlone != nil {
 					r.inTurn(t, olderAlone)
 				}
+				// In a test of its own: when the case's own calls are
+				// refused it stops, and what the walks found still prints.
+				t.Run("Undo", r.emptiedGroupUndo)
 				mu.Lock()
 				for id := range r.found.known {
 					known[id] = true

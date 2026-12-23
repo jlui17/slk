@@ -102,6 +102,9 @@ type Store struct {
 	// OlderChanged counts the changes that landed on an older build's
 	// mark (pinned_at 0), for the walk to say it reached one.
 	OlderChanged int
+	// Remade counts the groups PlacePinnedThreadBack made again, for the
+	// walk to say it reached one.
+	Remade int
 }
 
 // New is an empty store at version 0.
@@ -428,23 +431,47 @@ func (s *Store) PinnedThreadGroups(ws string) ([]pinned.ThreadGroup, error) {
 // left keeps its row until the next group write, so putting k back
 // finds it.
 func (s *Store) PlacePinnedThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error {
-	if group != 0 {
-		if g, ok := s.groups[group]; !ok || g.ws != k.Team {
-			return errGroupGone
-		}
+	return s.placePinnedThread(k, pinned.ThreadGroup{ID: group}, at, room)
+}
+
+// PlacePinnedThreadBack is PlacePinnedThread for an Undo: a group with a
+// name whose row is gone is made again, with its id, name, icon and
+// place.
+func (s *Store) PlacePinnedThreadBack(k pinned.Key, g pinned.ThreadGroup, at, _ time.Time, room ...pinned.Place) error {
+	return s.placePinnedThread(k, g, at, room)
+}
+
+func (s *Store) placePinnedThread(k pinned.Key, to pinned.ThreadGroup, at time.Time, room []pinned.Place) error {
+	g, there := s.groups[to.ID]
+	if to.ID != 0 && (there && g.ws != k.Team || !there && to.Name == "") {
+		return errGroupGone
+	}
+	// The group is made again first, so room may name it, and goes again
+	// with a write that is refused.
+	remade := to.ID != 0 && !there
+	if remade {
+		s.groups[to.ID] = group{ws: k.Team, name: to.Name, icon: to.Icon, placeAt: placeUnix(to.PlaceAt)}
 	}
 	r, ok := s.rows[stored(k)]
-	if !ok {
-		return errNotPinned
+	err := errNotPinned
+	if ok {
+		err = s.roomThere(k.Team, room)
 	}
-	if err := s.roomThere(k.Team, room); err != nil {
+	if err != nil {
+		if remade {
+			delete(s.groups, to.ID)
+		}
 		return err
 	}
+	if remade {
+		s.lastGroup = max(s.lastGroup, to.ID) // AUTOINCREMENT counts an id given by hand
+		s.Remade++
+	}
 	was := r.threadGroup
-	changed := was != group || r.placeAt != placeUnix(at)
-	r.threadGroup, r.placeAt = group, placeUnix(at)
+	changed := was != to.ID || r.placeAt != placeUnix(at)
+	r.threadGroup, r.placeAt = to.ID, placeUnix(at)
 	s.rows[stored(k)] = r
-	if s.makeRoom(room) || changed {
+	if s.makeRoom(room) || changed || remade {
 		s.version++
 	}
 	s.dropEmpty(k.Team, was)

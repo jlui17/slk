@@ -1179,8 +1179,8 @@ as a list. A method the driver cannot make the arguments of fails the
 test, so none is left out in silence. The test reads every row of the
 file itself after each call.
 
-What must hold is eight sentences in that file's header: Starts, Kept,
-Whole, Runs, Leaves, Form, Version, No panic. In short: either build
+What must hold is nine sentences in that file's header: Starts, Kept,
+Whole, Runs, Leaves, Form, Version, No panic, Undo. In short: either build
 starts on the other's file, and two at once; this tree's start takes
 nothing away from an older build's file and leaves it with all a new
 file has, and its next start on a file both have written changes
@@ -1188,7 +1188,11 @@ nothing; the older build's calls then answer as they do on a file of
 its own; its writes leave the newer columns as they were; a call both
 builds have leaves the same rows; a change that moves the pinned
 threads' version for one moves it for the other; neither panics on the
-other's rows. A failure names the sentence, the commit, the call and
+other's rows; an Undo of this tree's puts back what its move changed
+though the older build wrote between (fixed calls: a thread back in a
+group whose row the older build deleted, after a place and after an
+unpin). A failure
+names the sentence, the commit, the call and
 the row, says what to do, and prints the command that runs that one
 commit again.
 
@@ -1232,7 +1236,14 @@ commit again.
   measures how long a start takes or what it locks: a start that ran
   `VACUUM`, rewriting the whole file under a lock while a running slk's
   writes wait and fail, passes. A commit that changes only a package
-  the cache imports is not in the set. The driver makes a start again
+  the cache imports is not in the set. The row of a thread group no
+  pinned thread is in is not compared (`acrossUnlistedGroup`): no build
+  lists it and each deletes it at a group write of its own choosing.
+  Two statements read such a row: the id check of a thread's place,
+  which the Undo sentence holds, and `makeRoom`, which takes a place
+  whose room names such a group while the row is there and refuses it
+  after; that difference still shows, as the placed thread's row. The
+  driver makes a start again
   while the file is busy, for 30 s, so that a stalled machine fails
   nothing: the waits slk ships with are held by
   `internal/cache/db_starts_fork_test.go`, not by this check. The wait
@@ -10479,7 +10490,12 @@ terminal show no groups.
   insert writes 0, its unpin deletes the row and the membership. A
   group with no pinned thread is not listed, and the next write of a
   thread's place, of a new group or of an ungroup deletes it (the write
-  that emptied it keeps it, for that move's Undo).
+  that emptied it keeps it, for that move's Undo). That next write may
+  be another slk's, and a build from before the row was kept deletes it
+  with the move itself, so the Undo's own write,
+  `PlacePinnedThreadBack`, carries the group as the move's record holds
+  it and makes the row again when it is gone: the same id, name, icon
+  and place.
 - **slk** (`internal/ui/pinnedthreads_groups_fork.go`). The groups load
   and reload with the pins; a thread whose group slk does not know draws
   ungrouped. Moving a thread in or out of a group, Ungroup, a rename and
@@ -10616,18 +10632,41 @@ terminal show no groups.
     line each: a long group name is cut after slk's words, and the title
     is cut for the words after it, which never are
     (`pinned.PlaceNotice`). Of Undo:
-    the move's record holds the group and place from before, and Undo is
-    refused once the row or the group changed again. A group whose last
-    thread a write takes out keeps its store row until the next write
-    that drops empty groups (a thread's place, a new group, an ungroup),
-    so that move can be taken back at once. After such a write, or once
-    the group was ungrouped, Undo is refused before anything is written
-    ("That group is gone, so the move was not undone."): slk remembers
-    which one group its last such write kept (`pinnedGroupThere`), since
-    the store's listing leaves out a group with no thread and slk reads
-    the store off its update loop. A group another slk dropped is not
-    known that way: that Undo answers done, the store refuses it, and
-    the failure shows a moment later.
+    the move's record holds the group and place from before, and
+    whether the move took the last thread out of the group
+    (`pinnedGroupLeft`); Undo is refused once the row changed again.
+    - *A group the move emptied* may have lost its store row since: the
+      store keeps the row only until the next write that drops empty
+      groups (a thread's place, a new group, an ungroup, of any slk on
+      the cache), and a build from before the row was kept deletes it
+      with the move. Undo's write (`PlaceThreadBack`) carries the group
+      as the record holds it and makes the row again: the same id,
+      name, icon and place. Undo of an unpin that emptied a group makes
+      it again the same way, after the save that pins the thread. It
+      used to answer done and leave the thread out of the group: the
+      store refused the place's write, and the unpin's Undo pinned the
+      thread with the id of a group that was no longer there, which
+      draws in no group.
+    - *A group that kept a thread* after the move and holds none now
+      went on purpose: it was ungrouped, or a later move emptied it.
+      Undo is refused before anything is written ("That group is gone,
+      so the move was not undone."), and makes no such group again.
+      When the ungroup was another slk's and slk has not read the store
+      yet, its write names the group by id alone, the store refuses it,
+      and the reason reaches the page as a toast after the action
+      answered done.
+    - *Accepted.* A group made again can share its name with a group
+      made meanwhile, as a rename can already make two of one name. It
+      returns under the name it had at the move, though it was renamed
+      elsewhere before it went. Its `created_at` is the time of the
+      Undo; no build reads that column.
+
+    `TestPlaceThread_UndoIntoAGroupThatIsGone`,
+    `TestPlaceThread_UndoPutsTheThreadBackInAGroupAnotherSlkDeleted`,
+    `TestPlaceThread_UndoDoesNotBringBackAGroupAnotherSlkUngrouped` and
+    `TestUnpin_UndoPutsTheThreadBackInTheGroupTheUnpinEmptied` hold it
+    for slks of this build, and `TestAcrossBinaries`'s Undo sentence
+    beside each older build, for a place and for an unpin.
   - *Rejected.* A stored rank or a fractional index per row: every row
     would then hold a fixed place, and the list would stop following
     activity for rows the reader never touched, or slk would need a

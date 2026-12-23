@@ -242,6 +242,12 @@ type pinnedMoveRecord struct {
 	key    pinned.Key
 	before *pinnedEntry // nil: not pinned before (a pin)
 	after  pinned.Pin   // zero: not pinned after (an unpin)
+	// beforeGroup is the group a place or an unpin took the thread out
+	// of, as slk knew it then, and emptiedGroup says the move took the
+	// last thread out of it (pinnedGroupLeft): Undo makes such a group
+	// again when its row is gone.
+	beforeGroup  pinned.ThreadGroup
+	emptiedGroup bool
 	// newGroup says the move put the thread in a group the store names
 	// when it answers (new-thread-group): after holds any group.
 	newGroup bool
@@ -333,7 +339,11 @@ func (a *App) pinnedMove(m pinned.Move, k pinned.Key, choice pinned.SnoozeChoice
 		notice = a.pinnedThreadOf(e)
 	}
 	a.placeMoved(k, now)
-	a.lastMoveRecord(pinnedMoveRecord{move: m, key: k, before: before, after: after})
+	r := pinnedMoveRecord{move: m, key: k, before: before, after: after}
+	if m == pinned.MoveUnpin {
+		r.beforeGroup, r.emptiedGroup = a.pinnedGroupLeft(k, before.pin.ThreadGroup) // pinnedthreads_groups_fork.go
+	}
+	a.lastMoveRecord(r)
 	what, title := pinned.Notice(m, notice, pinned.GroupOf(notice, now), now)
 	a.publishPinnedHerdr()
 	cmds = append(cmds, a.armPinnedTimer(), a.pinnedWantedUsers())
@@ -403,8 +413,11 @@ func (a *App) lastMoveRecord(r pinnedMoveRecord) {
 // undoPinnedMove takes back the move whose notice had id, when its row
 // is still as the move left it: the thread is as it was before, in the
 // slot it had (an unpinned thread comes back with what slk knew of it).
-// A move out of a group that is gone since is refused here, before the
-// store would refuse it.
+// A move out of a group that kept a thread, and that slk knows no thread
+// in any more, is refused: the group was ungrouped since, or emptied by
+// a later move, and Undo makes no such group again. A group the move
+// itself emptied is made again when its row is gone (undoPinnedPlace,
+// and below for an unpin).
 func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 	p := &a.pinnedThreads
 	i := -1
@@ -432,7 +445,7 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 		return nil, errPinnedUndoMoved
 	}
 	if ok && r.before != nil && r.move == pinned.MovePlace {
-		if g := r.before.pin.ThreadGroup; g != 0 && !a.pinnedGroupThere(g) { // pinnedthreads_groups_fork.go
+		if g := r.before.pin.ThreadGroup; g != 0 && !r.emptiedGroup && !a.pinnedGroupHeld(g) { // pinnedthreads_groups_fork.go
 			return nil, errPinnedUndoGroupGone
 		}
 	}
@@ -449,6 +462,13 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 		restored := *r.before
 		p.entries[r.key] = &restored
 		cmd = a.savePinned(&restored, restored.pin)
+		if r.emptiedGroup {
+			// The save puts the group's id back on the row; the group's
+			// own row may be gone since, and this write, queued after
+			// the save, makes it again.
+			group, at := r.beforeGroup, restored.pin.PlaceAt
+			cmd = tea.Batch(cmd, a.pinnedGroupWrite(func(g PinnedThreadGroupService) error { return g.PlaceThreadBack(r.key, group, at) }))
+		}
 	case r.move == pinned.MovePlace:
 		cmd = a.undoPinnedPlace(e, r) // pinnedthreads_place_fork.go
 	default:

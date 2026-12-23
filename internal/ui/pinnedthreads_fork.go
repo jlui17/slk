@@ -41,9 +41,6 @@ type pinnedThreads struct {
 	team    string
 	entries map[pinned.Key]*pinnedEntry
 	groups  []pinned.ThreadGroup // the workspace's thread groups (pinnedthreads_groups_fork.go)
-	// keptGroup is the group the store did not drop, empty or not, on
-	// slk's last write that drops empty groups (pinnedGroupThere).
-	keptGroup int64
 	// version is the store's version the entries were read at.
 	version int64
 	// gen moves with every change to a pin, a thread or the order:

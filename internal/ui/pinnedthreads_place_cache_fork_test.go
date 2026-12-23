@@ -19,7 +19,13 @@ import (
 // group it keeps, which it refuses); the threads' text is the fake's.
 type cachePinned struct {
 	*fakePinnedService
-	db *cache.DB
+	db   *cache.DB
+	path string
+	// refused is the errors the store answered a thread's place with.
+	// slk says each in a toast, after the page's action answered done
+	// ("slk could not save that change to a pinned thread: …"), and
+	// reads the pins again.
+	refused []string
 }
 
 func (s *cachePinned) Pins(team string) ([]pinned.Pin, error) { return s.db.PinnedThreads(team) }
@@ -32,7 +38,16 @@ func (s *cachePinned) ThreadGroups(team string) ([]pinned.ThreadGroup, error) {
 	return s.db.PinnedThreadGroups(team)
 }
 func (s *cachePinned) PlaceThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error {
-	return s.db.PlacePinnedThread(k, group, at, room...)
+	return s.placed(s.db.PlacePinnedThread(k, group, at, room...))
+}
+func (s *cachePinned) PlaceThreadBack(k pinned.Key, group pinned.ThreadGroup, at time.Time, room ...pinned.Place) error {
+	return s.placed(s.db.PlacePinnedThreadBack(k, group, at, time.Now(), room...))
+}
+func (s *cachePinned) placed(err error) error {
+	if err != nil {
+		s.refused = append(s.refused, err.Error())
+	}
+	return err
 }
 func (s *cachePinned) PlaceThreadGroup(team string, group int64, at time.Time, room ...pinned.Place) error {
 	return s.db.PlacePinnedThreadGroup(team, group, at, room...)
@@ -50,12 +65,25 @@ func (s *cachePinned) Ungroup(team string, group int64) error {
 
 func newCachePinned(t *testing.T) *cachePinned {
 	t.Helper()
-	db, err := cache.New(filepath.Join(t.TempDir(), "cache.db"))
+	path := filepath.Join(t.TempDir(), "cache.db")
+	db, err := cache.New(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return &cachePinned{fakePinnedService: newFakePinned(), db: db}
+	return &cachePinned{fakePinnedService: newFakePinned(), db: db, path: path}
+}
+
+// anotherSlk is a second slk on svc's cache file: its own handle of the
+// database, as a pane beside the app has.
+func (s *cachePinned) anotherSlk(t *testing.T) *cache.DB {
+	t.Helper()
+	db, err := cache.New(s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
 }
 
 // pin pins a person's thread whose root is rootMin minutes old, in the
@@ -114,12 +142,12 @@ func toListTop(a *App, moving string) string {
 	return placeFields(0, "", items[0].id)
 }
 
-// Undo of a move that took a thread out of its group is refused, with
-// the reason, once that group is gone: the store keeps a group a move
-// emptied only until the next write that drops empty groups, and a group
-// he ungrouped is gone at once. Before the group goes, the same Undo puts
-// the thread back in it.
-func TestPlaceThread_UndoIntoAGroupThatIsGoneIsRefused(t *testing.T) {
+// Undo of a move that took the last thread out of a group puts it back
+// in the group: at once, and after a later drop of his, a write that
+// deletes the emptied group's row, which Undo makes again. Undo of a
+// move out of a group that kept a thread and that he ungrouped since is
+// refused, with the reason: that group went on purpose.
+func TestPlaceThread_UndoIntoAGroupThatIsGone(t *testing.T) {
 	const gone = "That group is gone, so the move was not undone."
 	for _, tc := range []struct {
 		name string
@@ -136,7 +164,7 @@ func TestPlaceThread_UndoIntoAGroupThatIsGoneIsRefused(t *testing.T) {
 					t.Fatalf("the other drop: %s %q", st, why)
 				}
 			},
-			want: "refused",
+			want: "done",
 		},
 		{
 			name: "after the group was ungrouped",
@@ -182,8 +210,14 @@ func TestPlaceThread_UndoIntoAGroupThatIsGoneIsRefused(t *testing.T) {
 			}
 			now := svc.stored(t, k300)
 			if tc.want == "done" {
-				if now.ThreadGroup != g || !now.PlaceAt.IsZero() || listOrder(t, a) != grouped {
-					t.Errorf("after Undo the store has it in group %d at %v, the list is %q; want group %d, no place, %q", now.ThreadGroup, now.PlaceAt, listOrder(t, a), g, grouped)
+				gs, err := svc.db.PinnedThreadGroups("T1")
+				if err != nil {
+					t.Fatal(err)
+				}
+				// The other drop gave another row a place, so the list is
+				// as it was before the move only when nothing came between.
+				if now.ThreadGroup != g || !now.PlaceAt.IsZero() || len(gs) != 1 || gs[0].ID != g || gs[0].Name != "Dock" || tc.between == nil && listOrder(t, a) != grouped {
+					t.Errorf("after Undo the store has it in group %d at %v and lists the groups %+v, the list is %q; want group %d (Dock), no place, %q", now.ThreadGroup, now.PlaceAt, gs, listOrder(t, a), g, grouped)
 				}
 				return
 			}
@@ -227,5 +261,185 @@ func TestPlaceThread_UndoOfNewGroupFromAGroupOfOne(t *testing.T) {
 	}
 	if got := svc.stored(t, k300).ThreadGroup; got != dock || listOrder(t, a) != before {
 		t.Errorf("after Undo the store has the thread in group %d and the list is %q; want Dock (%d) and %q; toast %q", got, listOrder(t, a), dock, before, a.statusbar.Toast())
+	}
+}
+
+// A move takes the last thread out of a group, and another slk on the
+// cache writes a group before Undo is pressed: its write deletes the
+// emptied group's row (every build's does, and a build from before the
+// row was kept for Undo deletes it with the move itself). Undo still
+// puts the thread back in the group, which is as it was: its id, its
+// name, its icon.
+func TestPlaceThread_UndoPutsTheThreadBackInAGroupAnotherSlkDeleted(t *testing.T) {
+	svc := newCachePinned(t)
+	k300 := svc.pin(t, 300, "who has the van keys?")
+	k200 := svc.pin(t, 200, "the label printer jams")
+	svc.pin(t, 100, "order more inner tubes")
+	a, post := cachePageApp(t, svc)
+	if st, why := post("new", gui.ActionNewThreadGroup, k300, `,"name":"Dock"`); st != "done" {
+		t.Fatalf("new group: %s %q", st, why)
+	}
+	g := svc.stored(t, k300).ThreadGroup
+	if st, why := post("icon", gui.ActionEditThreadGroup, pinned.Key{}, fmt.Sprintf(`,"group":%d,"icon":"🚲"`, g)); st != "done" {
+		t.Fatalf("icon: %s %q", st, why)
+	}
+	groups := func() string {
+		t.Helper()
+		gs, err := svc.db.PinnedThreadGroups("T1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%+v", gs)
+	}
+	grouped, groupedList := groups(), listOrder(t, a)
+	if st, why := post("out", gui.ActionPlaceThread, k300, toListTop(a, rowName(k300))); st != "done" {
+		t.Fatalf("the move out: %s %q", st, why)
+	}
+	_, id := shownNotice(a)
+
+	// The other slk makes a group of another thread and ungroups it, so
+	// the list is again as it was but for the emptied group's row.
+	other := svc.anotherSlk(t)
+	yard, err := other.NewPinnedThreadGroup(k200, "Yard", pinClock)
+	if err != nil {
+		t.Fatalf("the other slk's new group: %v", err)
+	}
+	if err := other.UngroupPinnedThreads("T1", yard); err != nil {
+		t.Fatalf("the other slk's ungroup: %v", err)
+	}
+
+	st, why := post("undo", gui.ActionUndoThreadMove, k300, fmt.Sprintf(`,"move":%d`, id))
+	now := svc.stored(t, k300)
+	if st != "done" || now.ThreadGroup != g || !now.PlaceAt.IsZero() || groups() != grouped || listOrder(t, a) != groupedList || len(svc.refused) > 0 {
+		t.Errorf("Undo of the move out of a group another slk deleted since:\n"+
+			"  the page's answer: %s %q; want done\n"+
+			"  the store has the thread in group %d at %v; want group %d and no place\n"+
+			"  the groups: %s; want %s\n"+
+			"  the list:   %q; want %q\n"+
+			"  the store refused the Undo's write with %q, which slk says in a toast after that answer; want no refusal",
+			st, why, now.ThreadGroup, now.PlaceAt, g, groups(), grouped, listOrder(t, a), groupedList,
+			svc.refused)
+	}
+}
+
+// A move takes one of a group's two threads out, and the group is
+// ungrouped in another slk before Undo is pressed. The group still had a
+// thread after the move, so it did not go for being empty: somebody
+// ungrouped it, and Undo does not bring it back. Once slk has read the
+// store Undo is refused with the reason; before that the store refuses
+// the write. Either way the group stays gone.
+func TestPlaceThread_UndoDoesNotBringBackAGroupAnotherSlkUngrouped(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		readStore bool // slk reads the store again before Undo is pressed
+		want, why string
+	}{
+		{name: "after slk read the store", readStore: true, want: "refused", why: "That group is gone, so the move was not undone."},
+		{name: "before slk read the store", want: "done"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newCachePinned(t)
+			k300 := svc.pin(t, 300, "who has the van keys?")
+			k200 := svc.pin(t, 200, "the label printer jams")
+			svc.pin(t, 100, "order more inner tubes")
+			a, post := cachePageApp(t, svc)
+			if st, why := post("new", gui.ActionNewThreadGroup, k300, `,"name":"Dock"`); st != "done" {
+				t.Fatalf("new group: %s %q", st, why)
+			}
+			g := svc.stored(t, k300).ThreadGroup
+			if st, why := post("join", gui.ActionSetThreadGroup, k200, fmt.Sprintf(`,"group":%d`, g)); st != "done" {
+				t.Fatalf("join: %s %q", st, why)
+			}
+			if st, why := post("out", gui.ActionPlaceThread, k300, toListTop(a, rowName(k300))); st != "done" {
+				t.Fatalf("the move out: %s %q", st, why)
+			}
+			_, id := shownNotice(a)
+			if err := svc.anotherSlk(t).UngroupPinnedThreads("T1", g); err != nil {
+				t.Fatalf("the other slk's ungroup: %v", err)
+			}
+			if tc.readStore {
+				v, err := svc.db.PinnedThreadsVersion()
+				if err != nil {
+					t.Fatal(err)
+				}
+				runPinned(a, reducePinnedOnly(a, PinnedVersionMsg{Version: v}))
+			}
+			dropped := svc.stored(t, k300)
+			st, why := post("undo", gui.ActionUndoThreadMove, k300, fmt.Sprintf(`,"move":%d`, id))
+			gs, err := svc.db.PinnedThreadGroups("T1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if now := svc.stored(t, k300); st != tc.want || why != tc.why || len(gs) != 0 || now != dropped || svc.stored(t, k200).ThreadGroup != 0 {
+				t.Errorf("Undo of a move out of a group another slk ungrouped since:\n"+
+					"  the page's answer: %s %q; want %s %q\n"+
+					"  the groups: %+v; want none\n"+
+					"  the store has the moved thread as %+v; want it as the move left it, %+v\n"+
+					"  the store refused %q",
+					st, why, tc.want, tc.why, gs, now, dropped, svc.refused)
+			}
+		})
+	}
+}
+
+// An unpin takes the last thread out of a group, and another slk on the
+// cache writes a group before Undo is pressed, which deletes the emptied
+// group's row. Undo pins the thread again in its group, which is as it
+// was: its id, its name, its icon.
+func TestUnpin_UndoPutsTheThreadBackInTheGroupTheUnpinEmptied(t *testing.T) {
+	svc := newCachePinned(t)
+	k300 := svc.pin(t, 300, "who has the van keys?")
+	k200 := svc.pin(t, 200, "the label printer jams")
+	svc.pin(t, 100, "order more inner tubes")
+	a, post := cachePageApp(t, svc)
+	if st, why := post("new", gui.ActionNewThreadGroup, k300, `,"name":"Dock"`); st != "done" {
+		t.Fatalf("new group: %s %q", st, why)
+	}
+	g := svc.stored(t, k300).ThreadGroup
+	if st, why := post("icon", gui.ActionEditThreadGroup, pinned.Key{}, fmt.Sprintf(`,"group":%d,"icon":"🚲"`, g)); st != "done" {
+		t.Fatalf("icon: %s %q", st, why)
+	}
+	// seen is the groups the store lists, the group the thread's row
+	// holds (-1: not pinned) and the list slk draws.
+	seen := func() string {
+		t.Helper()
+		gs, err := svc.db.PinnedThreadGroups("T1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		pins, err := svc.db.PinnedThreads("T1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := int64(-1)
+		for _, p := range pins {
+			if p.Key == k300 {
+				in = p.ThreadGroup
+			}
+		}
+		return fmt.Sprintf("groups %+v, the thread's row in group %d, the list %q", gs, in, listOrder(t, a))
+	}
+	grouped := seen()
+	if st, why := post("unpin", gui.ActionUnpinThread, k300, ""); st != "done" {
+		t.Fatalf("unpin: %s %q", st, why)
+	}
+	_, id := shownNotice(a)
+	other := svc.anotherSlk(t)
+	yard, err := other.NewPinnedThreadGroup(k200, "Yard", pinClock)
+	if err != nil {
+		t.Fatalf("the other slk's new group: %v", err)
+	}
+	if err := other.UngroupPinnedThreads("T1", yard); err != nil {
+		t.Fatalf("the other slk's ungroup: %v", err)
+	}
+
+	st, why := post("undo", gui.ActionUndoThreadMove, k300, fmt.Sprintf(`,"move":%d`, id))
+	if got := seen(); st != "done" || got != grouped || len(svc.refused) > 0 {
+		t.Errorf("Undo of the unpin of a group's last thread, after another slk deleted the group:\n"+
+			"  the page's answer: %s %q; want done\n"+
+			"  the store and the list: %s\n"+
+			"  want, as before:        %s\n"+
+			"  the store refused %q",
+			st, why, got, grouped, svc.refused)
 	}
 }

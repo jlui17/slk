@@ -37,16 +37,43 @@ func (db *DB) migrateThreadPlaces() error {
 // gives other entries of the list to make room beside it
 // (pinned.MakeRoom), written with it or not at all.
 func (db *DB) PlacePinnedThread(k pinned.Key, group int64, at time.Time, room ...pinned.Place) error {
+	return db.placePinnedThread(k, pinned.ThreadGroup{ID: group}, at, time.Time{}, room)
+}
+
+// PlacePinnedThreadBack is PlacePinnedThread for the Undo of a move that
+// took k, its last thread, out of group (a place, or an unpin, whose
+// Undo calls this after the save that pins k again): it puts k back in
+// it, and makes the group's row again when it is gone, with its id,
+// name, icon and place, made now.
+// The row of a group no thread is in is deleted by the next group write
+// of any slk on the cache, and by the move itself in a build from before
+// the row was kept, so an Undo cannot count on it. A group with no name
+// is one the Undo did not know: it is not made again.
+func (db *DB) PlacePinnedThreadBack(k pinned.Key, group pinned.ThreadGroup, at, now time.Time, room ...pinned.Place) error {
+	return db.placePinnedThread(k, group, at, now, room)
+}
+
+// placePinnedThread is both: a group with a name is made again, at now,
+// when its row is gone.
+func (db *DB) placePinnedThread(k pinned.Key, group pinned.ThreadGroup, at, now time.Time, room []pinned.Place) error {
 	team := k.Team   // the groups' workspace_id: a group holds both kinds of thread
 	k = storedKey(k) // threadworkspace_fork.go
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
-		if group != 0 {
-			var n int
-			if err := tx.QueryRow(`SELECT COUNT(*) FROM pinned_thread_groups WHERE workspace_id = ? AND id = ?`, team, group).Scan(&n); err != nil {
-				return false, err
-			}
-			if n == 0 {
+		remade := false
+		if group.ID != 0 {
+			var of string
+			err := tx.QueryRow(`SELECT workspace_id FROM pinned_thread_groups WHERE id = ?`, group.ID).Scan(&of)
+			switch {
+			case errors.Is(err, sql.ErrNoRows) && group.Name != "":
+				if _, err := tx.Exec(`INSERT INTO pinned_thread_groups (id, workspace_id, name, icon, created_at, place_at) VALUES (?, ?, ?, ?, ?, ?)`,
+					group.ID, team, group.Name, group.Icon, now.Unix(), placeUnix(group.PlaceAt)); err != nil {
+					return false, err
+				}
+				remade = true
+			case errors.Is(err, sql.ErrNoRows) || err == nil && of != team:
 				return false, errThreadGroupGone
+			case err != nil:
+				return false, err
 			}
 		}
 		var wasGroup, wasPlace int64
@@ -58,10 +85,10 @@ func (db *DB) PlacePinnedThread(k pinned.Key, group int64, at time.Time, room ..
 		if err != nil {
 			return false, err
 		}
-		changed := wasGroup != group || wasPlace != placeUnix(at)
+		changed := wasGroup != group.ID || wasPlace != placeUnix(at)
 		if changed {
 			if _, err := tx.Exec(`UPDATE agent_thread_marks SET thread_group = ?, place_at = ? WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
-				group, placeUnix(at), k.Team, k.Channel, k.Thread); err != nil {
+				group.ID, placeUnix(at), k.Team, k.Channel, k.Thread); err != nil {
 				return false, err
 			}
 		}
@@ -69,7 +96,7 @@ func (db *DB) PlacePinnedThread(k pinned.Key, group int64, at time.Time, room ..
 		if err != nil {
 			return false, err
 		}
-		return changed || made, dropEmptyThreadGroups(tx, team, wasGroup)
+		return changed || made || remade, dropEmptyThreadGroups(tx, team, wasGroup)
 	})
 	if err != nil {
 		return fmt.Errorf("placing pinned thread: %w", err)

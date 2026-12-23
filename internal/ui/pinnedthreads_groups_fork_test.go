@@ -112,6 +112,12 @@ func (s *groupsService) PlaceThread(k pinned.Key, group int64, at time.Time, roo
 	return nil
 }
 
+// PlaceThreadBack is PlaceThread: this store deletes no group, so an
+// Undo never has one to make again.
+func (s *groupsService) PlaceThreadBack(k pinned.Key, group pinned.ThreadGroup, at time.Time, room ...pinned.Place) error {
+	return s.PlaceThread(k, group.ID, at, room...)
+}
+
 func (s *groupsService) PlaceThreadGroup(team string, id int64, at time.Time, room ...pinned.Place) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

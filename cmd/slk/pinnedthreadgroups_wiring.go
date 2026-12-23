@@ -20,6 +20,10 @@ func (s pinnedThreadService) PlaceThread(k pinned.Key, group int64, at time.Time
 	return s.db.PlacePinnedThread(k, group, at, room...)
 }
 
+func (s pinnedThreadService) PlaceThreadBack(k pinned.Key, group pinned.ThreadGroup, at time.Time, room ...pinned.Place) error {
+	return s.db.PlacePinnedThreadBack(k, group, at, time.Now(), room...)
+}
+
 func (s pinnedThreadService) PlaceThreadGroup(team string, group int64, at time.Time, room ...pinned.Place) error {
 	return s.db.PlacePinnedThreadGroup(team, group, at, room...)
 }

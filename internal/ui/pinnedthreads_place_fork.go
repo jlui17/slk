@@ -311,13 +311,13 @@ func (a *App) placePinnedThread(k pinned.Key, group int64, at time.Time, room ..
 	}
 	now := a.now()
 	before := *e
-	a.pinnedDropsEmptyGroups(e.pin.ThreadGroup)
+	left, emptied := a.pinnedGroupLeft(k, before.pin.ThreadGroup)
 	e.pin.ThreadGroup, e.pin.PlaceAt = group, at
 	roomBefore := a.makePinnedRoom(room)
 	a.notePinnedEdit(k)
 	a.placeMoved(k, now)
 	a.holdOpenAgain(now)
-	a.lastMoveRecord(pinnedMoveRecord{move: pinned.MovePlace, key: k, before: &before, after: e.pin, room: room, roomBefore: roomBefore})
+	a.lastMoveRecord(pinnedMoveRecord{move: pinned.MovePlace, key: k, before: &before, beforeGroup: left, emptiedGroup: emptied, after: e.pin, room: room, roomBefore: roomBefore})
 	t := a.pinnedThreadOf(e)
 	what, name, title, tail := pinned.PlaceNotice(t, a.pinnedGroupName(was), a.pinnedGroupName(group), pinned.GroupOf(t, now) == pinned.Needs)
 	cmd := a.pinnedGroupWrite(func(g PinnedThreadGroupService) error { return g.PlaceThread(k, group, at, room...) })
@@ -333,17 +333,22 @@ func (a *App) pinnedGroupName(id int64) string {
 
 // undoPinnedPlace puts e's thread back in the group and at the place it
 // had before the move r, the entries the move made room with back at
-// theirs, and stores them. The caller saw that the group is still there
-// (pinnedGroupThere).
+// theirs, and stores them. A group the move emptied is made again, as
+// the record holds it, when its row is gone since. A group that kept a
+// thread is written by its id alone, so the store makes none again: the
+// caller refused the Undo if slk knows no thread in it any more, and
+// the store refuses it if another slk ungrouped it a moment ago.
 func (a *App) undoPinnedPlace(e *pinnedEntry, r pinnedMoveRecord) tea.Cmd {
-	group, at := r.before.pin.ThreadGroup, r.before.pin.PlaceAt
-	a.pinnedDropsEmptyGroups(e.pin.ThreadGroup)
-	e.pin.ThreadGroup, e.pin.PlaceAt = group, at
+	group, at := r.beforeGroup, r.before.pin.PlaceAt
+	if !r.emptiedGroup {
+		group = pinned.ThreadGroup{ID: group.ID}
+	}
+	e.pin.ThreadGroup, e.pin.PlaceAt = group.ID, at
 	back := a.pinnedRoomBack(r)
 	a.makePinnedRoom(back)
 	a.notePinnedEdit(r.key)
 	a.holdOpenAgain(a.now())
-	return a.pinnedGroupWrite(func(g PinnedThreadGroupService) error { return g.PlaceThread(r.key, group, at, back...) })
+	return a.pinnedGroupWrite(func(g PinnedThreadGroupService) error { return g.PlaceThreadBack(r.key, group, at, back...) })
 }
 
 // setPinnedGroupPlace gives the group id the place at at once and stores
