@@ -14580,6 +14580,30 @@ opening the thread with its panel.
   less than one line's height is not shown, so no line is cut in half.
   It is done in the script because the nested flex boxes' automatic
   minimums cannot say "these parts first".
+- **The transcript's top edge slices no line while slk holds it at its
+  end.** The transcript keeps to its newest line, so its top edge falls
+  wherever the heights under it put it, and in most windows it ran
+  through a line of text (the panel under the thread at 760 wide showed
+  the lower half of a sentence, or of a turn's "Worked for 12 s"). At
+  its end the page takes that line off whole: it clips the transcript
+  from its top to the foot of the line the edge runs through
+  (`trimTop`, a `clip-path`), so every line shows whole or not at all.
+  Nothing moves, and the end stays at the box, with one exception: a
+  line that stands above the edge by no more than the 4 px within which
+  the transcript already counts as at its end is made whole by resting
+  the transcript that much short of its end. The line a fold opened to
+  the view's top is such a line; without this the next draw pushed its
+  top above the view and the clip took the list's own line off. A box
+  left with none of
+  its lines under the edge and less than a line of itself (the foot of
+  the reader's own message, of a code block) goes with them; a box that
+  still has lines to show is cut as before. Once the reader scrolls
+  away from the end the transcript is his to place and its edge is any
+  scroller's; back at its end the line goes again.
+  Rejected: a fade over the top line (the message boxes' way), which
+  still shows half a line; moving the transcript to the nearest whole
+  line, which lifts its end off the box; and taking lines off while he
+  scrolls, where they would blink out under his hand.
 - **One left edge under the box**: the "Next session" label, the
   buttons' words, the row's note, the warning line and the folder icon
   start at the box's left edge (the row hangs 9 px left, the width of a
@@ -15000,14 +15024,20 @@ the box**.
   Code reports it in: "Background command finished:", "Background agent
   failed:", "Background monitor stopped:", then what it was, the colon
   as the background line has one. It has the same two shapes, so its
-  words start where the background line's do: the tool icon in the
-  icon's slot, or for a failure the failure's triangle there, in amber,
-  with its words and colon in amber. An end whose name the line cuts is
-  a fold: the chevron takes the slot (a failure's chevron is amber too,
-  shut and open, so a failed end always has an amber mark there), and a
-  click or `o` opens it to the name whole under its own start. The page
-  finds this by measuring, as for one task (`fitWork`); the fold is
-  keyed by the item's place in the transcript.
+  words start where the background line's do: its work's icon in the
+  icon's slot, and an end whose name the line cuts is a fold: the
+  chevron takes the slot, and a click or `o` opens it to the name whole
+  under its own start. The page finds this by measuring, as for one
+  task (`fitWork`); the fold is keyed by the item's place in the
+  transcript.
+- **A failed end has one mark**: the failure's triangle at the start of
+  its words, with the words and their colon in amber and bold, as a
+  failed tool call has the triangle beside its word. It is the same
+  whether the name fits or is cut, and the slot's mark is grey on every
+  end. Before, the triangle stood in the slot, and a cut end, whose slot
+  the chevron takes, had an amber chevron instead: failed lines in one
+  transcript carried two marks, and the chevron, which says "opens",
+  carried the failure's colour.
 - **An opened line's first line stays in view.** A line of background
   work opened by `r`, a click or `o` with the transcript at its end
   keeps the transcript there, unless its first line would then be above
@@ -15020,9 +15050,21 @@ the box**.
   stays until Claude Code next sends the whole set. The reason stays on
   the line: the transcript's own "N lines while slk was away are not
   shown." scrolls away with the next turn while the line can stay.
-- **An agent's row looks as the transcript's own Agent call does**: the
-  same icon and the code face for its description, since the tool
-  calls' line has one icon and one face for every tool.
+- **An agent's work wears Claude's mark**, the one in the panel's head:
+  on its line, on its row in the list and on its end
+  (`sessionWorkIcon`), and on the transcript's own Agent call that
+  started it (`sessionToolIcon`): an agent's row looks as the
+  transcript's own Agent call does, in its mark, its size, its grey and
+  its place. The call keeps its bold "Agent" and its task in the code
+  face, as every tool call's detail. A command, a monitor and a task
+  wear the tool calls' icon, and so does every other tool call. That
+  icon reads as a prompt, and an agent's task is set as words, so the
+  icon stood beside text that says it is no command. A fold of calls
+  has the chevron alone whatever it holds, so "Started 2 agents" has no
+  mark of its own to change. Rejected: Claude's mark on the work and
+  the prompt on the call, where the same "Agent Review the cache code"
+  stands twice, a few lines apart, under two marks; and no mark at
+  all, which leaves a hole in the list's column of icons.
 - **The session's text is text only.** A command or description is its
   first line, cut to 160 characters and escaped; it is never a tag, an
   attribute, a selector or an address. slk tracks 64 tasks a session.

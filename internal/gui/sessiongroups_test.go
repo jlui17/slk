@@ -34,6 +34,31 @@ func TestSessionGroups_SummaryCountsEveryCall(t *testing.T) {
 	}
 }
 
+// A call that starts an agent wears Claude's mark, as the agent's work
+// in the background does; every other call wears the tool calls' icon.
+// Its fold's header has the chevron alone, as every fold of calls has.
+func TestSessionGroups_AnAgentsCallWearsClaudesMark(t *testing.T) {
+	v := sessionPanelOf(pinned.StateFollowing)
+	v.Items = []SessionItem{
+		tool("Agent", "Review the cache"), tool("Task", "Write the tests"), tool("Bash", "go test"), tool("Monitor", "tail -f log"),
+		{Kind: SessionItemTool, Tool: "Agent", Detail: "Audit the auth", Failed: true},
+	}
+	got := renderSessionPanel(v)
+	claude, prompt, line := pinnedIcon("claude", ""), sessionIcon("tool", ""), `<p class="sp-tool">`
+	for _, want := range []string{
+		`<summary class="sp-sum">` + pinnedIcon("chevron", "sp-chev") + `<span class="sp-sumw">Ran 1 command, started 3 agents, started 1 monitor</span>`,
+		line + claude + `<b>Agent</b> <code>Review the cache</code></p>`,
+		line + claude + `<b>Task</b> <code>Write the tests</code></p>`,
+		line + prompt + `<b>Bash</b> <code>go test</code></p>`,
+		line + prompt + `<b>Monitor</b> <code>tail -f log</code></p>`,
+		line + claude + `<b>Agent</b> <code>Audit the auth</code><span class="sp-failed">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `failed</span></p>`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s:\n%s", want, got)
+		}
+	}
+}
+
 // One call is its line, not a fold; an answer and an error break a run.
 func TestSessionGroups_OneCallAndBreaks(t *testing.T) {
 	v := sessionPanelOf(pinned.StateFollowing)

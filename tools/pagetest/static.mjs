@@ -1007,6 +1007,7 @@ const scrollWriters = [
   ['session.js', "if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });", "the Claude Code panel's transcript: his j"],
   ['session.js', "else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });", "the Claude Code panel's transcript: his k"],
   ['session.js', 'if (above() > 0) slk.ownScroll(talk, (t) => { t.scrollTop -= above(); });', "the Claude Code panel's transcript: his r, click or o on a line of background work, its first line at the view's top when what it opened is taller than the view"],
+  ['session.js', 'slk.ownScroll(talk, (t) => { t.scrollTop -= above; });', "the Claude Code panel's transcript at its end: short of the end by the few pixels, within what still counts as its end, that make the line at its top edge whole (trimTop)"],
 ];
 const keepCallers = [
   ['page.js', 'slk.keepScroll(s, s.scrollHeight);', 'keepPlace: a stream at its newest message stays at the bottom of all it shows, after the layers hung in it are placed'],

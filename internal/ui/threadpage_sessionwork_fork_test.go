@@ -104,6 +104,24 @@ func workFailures(t *testing.T, k pinned.Key) *claudesession.Transcript {
 	return tr
 }
 
+// workAgentFailed is the "agents" scenario where the second Agent call
+// failed and started nothing: the first agent runs alone.
+func workAgentFailed(t *testing.T, k pinned.Key) *claudesession.Transcript {
+	t.Helper()
+	tr := claudesession.NewTranscript(sessionKey(k), "/work/project", "/follow-slack-thread "+followLinkOf(k), fixAgo(25*time.Minute))
+	for i, e := range hostEvents(t, "agents", k)[:15] {
+		switch {
+		case i == 10 || i == 11: // the second agent's start
+			continue
+		case i == 12: // its call's result
+			e.Line = bytes.Replace(e.Line, []byte(`"is_error": false`), []byte(`"is_error": true`), 1)
+		}
+		e.N = tr.Seen + 1
+		tr.Apply(e, fixAgo(20*time.Minute).Add(time.Duration(i)*30*time.Second))
+	}
+	return tr
+}
+
 // workTaskEnded is the "background" scenario with a task that is no
 // command, agent or monitor started beside its command, then ended: the
 // fake's end of the command and the turn that reports it, as the task's.
@@ -237,6 +255,8 @@ func sessionWorkStates(t *testing.T, k pinned.Key) map[string]*claudesession.Tra
 		"work-notime":       workNoTime(t, k),
 		// Two agents left in the background, their turn ended.
 		"work-agents": workReplayed(t, "agents", k, 15, 20*time.Minute),
+		// The same, where the second Agent call failed.
+		"work-agentfailed": workAgentFailed(t, k),
 		// Nine tasks of every kind; work of every age; as much as slk tracks.
 		"work-long":   workLong(t, k),
 		"work-ages":   workAges(t, k),
@@ -285,6 +305,8 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 	all := sessionPageFixtures(t)
 	const says = `<span class="sp-sumw">Running in the background: `
 	const toolIcon = `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 5 3 3-3 3M8.5 11.5h4"/></svg>`
+	// An agent's work wears Claude's mark where the rest wear the tool calls' icon.
+	const claudeIcon = `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4"/></svg>`
 	const one = `<details class="sp-group sp-workfold" data-fold="work" data-one="true"><summary class="sp-sum sp-work">`
 	const many = `<details class="sp-group sp-workfold" data-fold="work"><summary class="sp-sum sp-work">`
 	// One task's line: its words, then its time and its name.
@@ -292,11 +314,11 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 		if age != "" {
 			age = ` <span class="sp-n">` + age + `</span>`
 		}
-		name := workWhat(what)
+		icon, name := toolIcon, workWhat(what)
 		if words == "agent " {
-			name = workAgentTask(what)
+			icon, name = claudeIcon, workAgentTask(what)
 		}
-		return toolIcon + says + words + `</span><span class="sp-what">` + age + ` ` + name + `</span></summary></details>`
+		return icon + says + words + `</span><span class="sp-what">` + age + ` ` + name + `</span></summary></details>`
 	}
 	// More than one: the chevron and no icon, then the counts.
 	counts := func(n string) string {
@@ -306,24 +328,36 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 		if age != "" {
 			age = ` <span class="sp-n">` + age + `</span>`
 		}
-		name := workWhat(what)
+		icon, name := toolIcon, workWhat(what)
 		if kind == "Agent" {
-			name = workAgentTask(what)
+			icon, name = claudeIcon, workAgentTask(what)
 		}
-		return `<p class="sp-tool">` + toolIcon + `<b>` + kind + `</b> ` + name + age + `</p>`
+		return `<p class="sp-tool">` + icon + `<b>` + kind + `</b> ` + name + age + `</p>`
 	}
+	// The transcript's own call of a tool: an agent's wears Claude's mark too.
+	call := func(tool, what string) string {
+		icon := toolIcon
+		if tool == "Agent" {
+			icon = claudeIcon
+		}
+		return `<p class="sp-tool">` + icon + `<b>` + tool + `</b> <code>` + html.EscapeString(what) + `</code>`
+	}
+	const triangle = `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 14.2 13H1.8z"/><path d="M8 6.6v3M8 11.3v.1"/></svg>`
 	hostile := `echo "<img src=x onerror=alert(1)>" && cat '</code></p><script>alert(1)</script>' && sleep 600`
-	// An end that did not fail: the tool icon, the words, a colon, what it was.
+	// An end that did not fail: its work's icon, the words, a colon, what it was.
 	ended := func(text, what string) string {
-		name := workWhat(what)
+		icon, name := toolIcon, workWhat(what)
 		if strings.HasPrefix(text, "Background agent ") {
-			name = workAgentTask(what)
+			icon, name = claudeIcon, workAgentTask(what)
 		}
-		return toolIcon + `<span class="sp-endw">` + text + `:</span> ` + name + `</summary></details>`
+		return icon + `<span class="sp-endw">` + text + `:</span> ` + name + `</summary></details>`
 	}
+	// An end that failed: the same marks, then the failure's triangle at
+	// the start of its words.
 	const failedEnd = `data-failed="true"><summary class="sp-sum">`
+	const failedWords = toolIcon + `<span class="sp-endw sp-failed"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 14.2 13H1.8z"/>`
 	failed := func(what string) string {
-		return `<span class="sp-endw sp-failed">Background command failed:</span> ` + workWhat(what) + `</summary></details>`
+		return `</svg>Background command failed:</span> ` + workWhat(what) + `</summary></details>`
 	}
 	for name, want := range map[string][]string{
 		"work-one":          {`data-state="following"`, one, oneLine("", "npm run dev", "started 11 min ago")},
@@ -331,13 +365,16 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 		"work-onelongword":  {one, oneLine("", workLongWord, "started 11 min ago")},
 		"work-onelongended": {`data-state="following"`, `<details class="sp-group sp-workend" data-fold="w`, ended("Background command finished", workLongCommand), "The dev server exited: code 0."},
 		"work-notime":       {`data-state="following"`, one, oneLine("", "npm run dev", "")},
-		"work-failed":       {`data-state="following"`, failedEnd, failed("make deploy ENV=staging"), "The deploy failed: exit code 2."},
+		"work-failed":       {`data-state="following"`, failedEnd, failedWords, failed("make deploy ENV=staging"), "The deploy failed: exit code 2."},
 		"work-working":      {`data-state="session-working"`, `class="sp-working"`, many, counts("2_commands, 1_monitor")},
 		"work-many": {`data-state="following"`, many, counts("2_commands, 1_agent, 1_monitor"), `Ran 2 commands, started 1 agent, started 1 monitor</span>`,
+			call("Bash", "npm run dev"), call("Agent", `Audit the <b>auth</b> module & its "tokens"`), call("Monitor", "tail -f deploy.log | grep --line-buffered ERROR"),
 			row("Command", "npm run dev", "started 13 min ago") + row("Command", hostile, "started 11 min ago") +
 				row("Agent", `Audit the <b>auth</b> module & its "tokens"`, "started 7 min ago") + row("Monitor", "tail -f deploy.log | grep --line-buffered ERROR", "started 9 min ago")},
-		"work-agents": {many, counts("2_agents"), `Started 2 agents</span>`, `<b>Agent</b> <code>Review the cache code</code></p>`,
+		"work-agents": {many, counts("2_agents"), `Started 2 agents</span>`, call("Agent", "Review the cache code") + `</p>` + call("Agent", "Write the cache tests") + `</p>`,
 			row("Agent", "Review the cache code", "started 17 min ago") + row("Agent", "Write the cache tests", "started 15 min ago")},
+		"work-agentfailed": {`Started 2 agents</span><span class="sp-failed">`, call("Agent", "Review the cache code") + `</p>`,
+			call("Agent", "Write the cache tests") + `<span class="sp-failed">` + triangle + `failed</span></p>`, one, oneLine("agent ", "Review the cache code", "started 17 min ago")},
 		"work-long": {many, counts("3_commands, 2_agents, 2_monitors, 2_tasks"), row("Command", "make watch", ""),
 			row("Agent", "Compare the three caching strategies in the design notes and say which one fits the kiosk's offline mode", "started 5 min ago"),
 			row("Monitor", "Watch the staging queue for stuck jobs", "started 4 min ago"),
@@ -349,8 +386,8 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 		"work-some":   {counts("2_commands, 1_monitor"), ended("Background agent finished", `Audit the <b>auth</b> module & its "tokens"`), "The audit has two findings."},
 		"work-ended": {`data-state="following"`, failedEnd, failed(hostile), ended("Background monitor finished", "tail -f deploy.log | grep --line-buffered ERROR"),
 			ended("Background command stopped", "npm run dev"), "I stopped the dev server."},
-		"work-failures": {`data-state="following"`, `<span class="sp-endw sp-failed">Background agent failed:</span> ` + workAgentTask(`Audit the <b>auth</b> module & its "tokens"`), failed(hostile),
-			`<span class="sp-endw sp-failed">Background monitor failed:</span> ` + workWhat("tail -f deploy.log | grep --line-buffered ERROR"), "The monitor failed: the deploy log is gone.",
+		"work-failures": {`data-state="following"`, failedWords, claudeIcon + `<span class="sp-endw sp-failed">`, `</svg>Background agent failed:</span> ` + workAgentTask(`Audit the <b>auth</b> module & its "tokens"`), failed(hostile),
+			`</svg>Background monitor failed:</span> ` + workWhat("tail -f deploy.log | grep --line-buffered ERROR"), "The monitor failed: the deploy log is gone.",
 			ended("Background command stopped", "npm run dev")},
 		"work-taskended":    {`data-state="following"`, ended("Background task finished", "Nightly search index rebuild"), "The search index is rebuilt.", one, oneLine("", "npm run dev", "started 11 min ago")},
 		"work-endthentools": {`data-state="following"`, ended("Background command finished", workLongCommand), "Now look at the cache", `Read 3 files`},

@@ -192,6 +192,7 @@
     fitWork();
     fitBySlk();
     if (fresh || atEnd) toEnd();
+    trimTop();
     oMoved();
     // A stopped session's box takes nothing: s starts a new one. One that
     // comes back takes his message.
@@ -399,15 +400,77 @@
   // over the box).
   let atEnd = true;
   const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });
+  const endSlack = 4; // px short of its end at which the transcript still counts as there
+  const fromEnd = () => talk.scrollHeight - talk.clientHeight - talk.scrollTop;
+  const endInView = () => fromEnd() <= endSlack;
   const seeEnd = () => {
-    atEnd = talk.scrollTop + talk.clientHeight >= talk.scrollHeight - 4;
+    atEnd = endInView();
+    trimTop();
     oMoved();
+  };
+  // slk holds the transcript at its end, so the line its top edge runs
+  // through there is slk's to answer for: trimTop takes that line off
+  // whole. It clips the transcript from its top to the foot of the line
+  // the edge runs through, and the reader has every line whole or not at
+  // all. The end stays at the end: nothing moves, but for a line that
+  // stands above the edge by no more than the slack the end has
+  // (endSlack), where the transcript rests that much short of its end
+  // and the line is whole. That keeps the line turnWork put at the
+  // view's top there. A box the edge runs through goes with its lines
+  // when none of them is left, and is cut as it was while it still has
+  // lines to show (a code block, the reader's own message, a list under
+  // its rule). Once he
+  // scrolls away from the end the transcript is his to place, and its
+  // edge is any scroller's.
+  const trimTop = () => {
+    let cut = 0;
+    if (endInView() && talk.scrollTop > 0) {
+      const top = talk.getBoundingClientRect().top;
+      const at = [...talk.children].find((c) => c.getBoundingClientRect().bottom > top);
+      const within = at ? [at, ...at.querySelectorAll('*')] : [];
+      // What a line is made of, each with the node it is of: its text,
+      // the boxes set in it (a word of code, a failure's mark and word)
+      // and its icons.
+      const parts = [];
+      if (at) {
+        for (let w = document.createTreeWalker(at, NodeFilter.SHOW_TEXT), n; (n = w.nextNode());) {
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          for (const b of r.getClientRects()) parts.push([n, b]);
+        }
+      }
+      for (const e of within) if (e.matches('svg') || getComputedStyle(e).display.startsWith('inline')) for (const b of e.getClientRects()) parts.push([e, b]);
+      const through = (b, y) => b.height > 0 && b.top < y - 0.5 && b.bottom > y + 0.5;
+      // One part may reach a pixel or two under the others: the edge
+      // goes down until it runs through none.
+      let edge = top;
+      let above = 0; // how far the line the edge runs through stands above it
+      for (let hit; (hit = parts.filter(([, b]) => through(b, edge))).length;) {
+        above = Math.max(above, ...hit.map(([, b]) => top - b.top));
+        edge = Math.max(...hit.map(([, b]) => b.bottom));
+      }
+      if (above && above <= endSlack - fromEnd()) {
+        slk.ownScroll(talk, (t) => { t.scrollTop -= above; });
+        return trimTop(); // from where it rests now: the foot of a box may be left there
+      }
+      // A box left with none of its lines under the edge, and less than
+      // a line of itself, is the foot of something gone (the reader's
+      // own message, a code block): it goes with them.
+      const feet = within.filter((e) => {
+        const b = e.getBoundingClientRect();
+        return through(b, edge) && b.bottom - edge < lineHeight && !parts.some(([of, p]) => p.bottom > edge + 0.5 && e.contains(of));
+      });
+      if (feet.length) edge = Math.max(...feet.map((e) => e.getBoundingClientRect().bottom));
+      cut = Math.ceil(edge - top);
+    }
+    talk.style.clipPath = cut ? `inset(${cut}px 0 0 0)` : '';
   };
   talk.addEventListener('scroll', seeEnd, { passive: true });
   new ResizeObserver(() => {
     fitWork();
     fitBySlk();
     if (atEnd && shownFor) toEnd();
+    trimTop();
     oMoved();
   }).observe(talk);
 

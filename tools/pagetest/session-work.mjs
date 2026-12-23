@@ -14,12 +14,17 @@
 // and o leaves alone; r brings the list into view from anywhere in the
 // transcript. It changes as work ends and goes when none is left; an end
 // is a line that starts its turn and says how, in the same two shapes (a
-// failed one by a triangle, or an amber chevron, and the word; one whose
-// name is cut opens to it, by a click or o, its first line kept in
-// view); it shows again after slk restarted, and says it
+// failed one by a triangle before its words and the word, the same
+// whether its name fits or is cut; one whose name is cut opens to it, by
+// a click or o, its first line kept in view); an agent's work wears
+// Claude's mark where a command's wears the tool calls' icon, and so does the
+// transcript's own Agent call; with the transcript at
+// its end no line of text is sliced by its top edge; it shows again
+// after slk restarted, and says it
 // does not know after lines slk missed, with a question mark for its
 // icon; and a command of hostile marks shows as the text it is. The sessions are the fake claude's background scenarios
-// (fixture/session/work-*). Shot at 1440 and 760, the keys in the panel.
+// (fixture/session/work-*). Shot at 1440 and 760, and at 1100 where the
+// panel is narrowest, the keys in the panel.
 // Run on lib.mjs's stub and headless Chrome; every name is invented.
 //
 //   node tools/pagetest/session-work.mjs   (tools/page-test.sh runs every check)
@@ -86,7 +91,12 @@ const work = () => js(`(() => {
   const fold = t.querySelector('details.sp-workfold');
   const whole = fold || line;
   const box = t.getBoundingClientRect();
-  const inView = (e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1; };
+  // The transcript's top edge as the reader has it: the scroller's top,
+  // lowered by what the page clips off it. A line of text the edge runs
+  // through is sliced; one wholly above it is gone, and is not in view.
+  const clip = getComputedStyle(t).clipPath.match(/^inset\\(([\\d.]+)px/);
+  const edge = box.top + (clip ? parseFloat(clip[1]) : 0);
+  const inView = (e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= edge - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1; };
   const round = (n) => Math.round(n * 2) / 2;
   const x = (e) => vis(e) ? round(e.getBoundingClientRect().left - box.left) : null;
   const lines = (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight));
@@ -110,9 +120,25 @@ const work = () => js(`(() => {
     return { cells: [...r.children].filter((c) => c.tagName !== 'svg').map(txt), lines: lines(code),
       whole: code.scrollWidth <= code.clientWidth + 1, ageFirst: !age || age.getBoundingClientRect().top - b.top < 6, ageRight: !age || Math.abs(age.getBoundingClientRect().right - b.right) < 1,
       kindX: x(r.querySelector('b')), nameX: x(code), below: code.getBoundingClientRect().top >= r.querySelector('b').getBoundingClientRect().bottom - 1, nameRight: round(b.right - code.getBoundingClientRect().right),
-      icon: r.querySelector('svg path')?.getAttribute('d'), face: getComputedStyle(code).fontFamily, kindFace: getComputedStyle(r.querySelector('b')).fontFamily, x: x(r.querySelector('svg')), broken: broken(code) };
+      icon: r.querySelector('svg path')?.getAttribute('d'), iconSize: r.querySelector('svg')?.getBoundingClientRect().width, iconTone: r.querySelector('svg') ? tone(r.querySelector('svg')) : '',
+      failed: r.querySelector('.sp-failed') ? { mark: r.querySelector('.sp-failed path')?.getAttribute('d'), tone: tone(r.querySelector('.sp-failed')), says: txt(r.querySelector('.sp-failed')) } : null, face: getComputedStyle(code).fontFamily, kindFace: getComputedStyle(r.querySelector('b')).fontFamily, x: x(r.querySelector('svg')), broken: broken(code) };
   };
   const calls = [...t.querySelectorAll('details:not(.sp-workfold) .sp-calls > .sp-tool, .sp-scroll > .sp-tool')].filter(vis).map(rowOf);
+  const textLines = [];
+  for (let w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n; (n = w.nextNode());) {
+    if (!n.data.trim()) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    for (const b of r.getClientRects()) if (b.width > 0 && b.height > 0) textLines.push({ node: n, top: b.top, bottom: b.bottom, text: n.data.trim().slice(0, 40) });
+  }
+  // A box with a face of its own (a ground, a border) that the edge runs
+  // through with none of its lines left under it, and less than a line
+  // of itself: the foot of something gone.
+  const feet = [...t.querySelectorAll('*')].filter((e) => {
+    const b = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    if (!(b.top < edge - 0.5 && b.bottom > edge + 0.5 && b.bottom - edge < 22)) return false;
+    const faced = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || ['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(cs['border' + s + 'Width']) > 0);
+    return faced && !textLines.some((l) => l.bottom > edge + 0.5 && e.contains(l.node));
+  }).map((e) => e.className + ' ' + round(e.getBoundingClientRect().bottom - edge));
   const ends = [...t.querySelectorAll('.sp-workend')].filter(vis);
   const says = line?.querySelector('.sp-sumw'), code = line?.querySelector('code, .sp-task'), age = line?.querySelector('.sp-n');
   const chev = line?.querySelector(':scope > .sp-chev'), icon = line?.querySelector(':scope > svg:not(.sp-chev)');
@@ -138,7 +164,7 @@ const work = () => js(`(() => {
     toolsOpen: [...t.querySelectorAll('details[data-fold]:not(.sp-workfold):not(.sp-workend)')].filter((x) => x.open).length,
     toolsInView: [...t.querySelectorAll('details[data-fold]:not(.sp-workfold):not(.sp-workend) > summary')].filter((x) => vis(x) && inView(x)).length,
     saysLines: vis(says) ? lines(says) : 0, saysWhole: vis(says) && says.scrollWidth <= says.clientWidth + 1,
-    lineInView: vis(line) && inView(line), last: vis(line) && whole === t.lastElementChild,
+    lineInView: vis(line) && inView(line), lineTop: vis(line) ? round(line.getBoundingClientRect().top - edge) : null, last: vis(line) && whole === t.lastElementChild,
     sum: sum ? { glyphX: x(sum.querySelector('.sp-chev')), wordsX: x(sum.querySelector('.sp-sumw')), icons: sum.querySelectorAll('svg:not(.sp-chev)').length } : null,
     call: call ? { glyphX: x(call.querySelector('svg')), wordsX: x(call.querySelector('b')) } : null,
     working: vis(working), workingTone: vis(working) ? tone(working) : '', workingTurns: !!t.querySelector('.sp-working svg.spin'), workingWordX: vis(working) ? wordOf(working) : null,
@@ -149,16 +175,21 @@ const work = () => js(`(() => {
     ends: ends.map((e) => {
       const b = e.getBoundingClientRect(), code = e.querySelector('code, .sp-task'), c = code.getBoundingClientRect(), words = e.querySelector('.sp-endw');
       const mark = [...e.querySelectorAll('summary > svg')].filter(vis);
+      // The failure's own mark, with the words: the same on an end that fits and on a cut one.
+      const fail = [...words.querySelectorAll('svg')].filter(vis)[0];
       return { text: txt(e), says: txt(words), failed: e.dataset.failed === 'true', fold: e.dataset.fold, open: e.open, inView: inView(e), top: round(b.top - box.top),
         nameBelow: c.top >= words.getBoundingClientRect().bottom - 1, nameRight: round(b.right - c.right),
         spaces: code.querySelectorAll('.sp-w').length > 1 ? spaces(code) : null,
         glyph: mark.map((m) => m.classList.contains('sp-chev') ? 'chevron' : m.querySelector('path').getAttribute('d')).join('+'), glyphX: x(mark[0]), glyphTone: mark[0] ? tone(mark[0]) : '',
+        failMark: fail ? fail.querySelector('path').getAttribute('d') : '', failTone: fail ? tone(fail) : '', failX: fail ? x(fail) : null,
         wordsX: x(words), tone: tone(words), weight: getComputedStyle(words).fontWeight, nameX: x(code),
         nameFace: getComputedStyle(code).fontFamily, saysFace: getComputedStyle(words).fontFamily, nameTone: tone(code), nameDy: round(textTop(code) - textTop(words)),
         cut: code.scrollWidth > code.clientWidth, lines: lines(code), broken: broken(code),
         height: round(b.height), codeTop: round(c.top - b.top), above: round(b.top - e.previousElementSibling.getBoundingClientRect().bottom),
         below: e.nextElementSibling ? round(e.nextElementSibling.getBoundingClientRect().top - b.bottom) : null };
     }),
+    sliced: textLines.filter((l) => l.top < edge - 0.5 && l.bottom > edge + 0.5).map((l) => l.text), clipTop: round(edge - box.top), feet,
+    gone: textLines.filter((l) => l.bottom <= edge + 0.5 && l.bottom > box.top + 0.5).map((l) => l.text),
     place: [Math.round(t.scrollTop), t.clientHeight, t.scrollHeight], atEnd: t.scrollTop + t.clientHeight >= t.scrollHeight - 4, wide: t.scrollWidth > t.clientWidth + 1, scrolls: t.scrollHeight > t.clientHeight + 40,
     word: txt(p.querySelector('.sp-head .st')),
     hints: [...document.querySelectorAll('#hints > *')].map((h) => txt(h)),
@@ -206,6 +237,17 @@ const shots = async (tag, at = '') => {
   await page.shot(`session-work-760-${tag}.png`);
   await wide();
 };
+// mid photographs it at 1100, where the panel is narrowest, as
+// session-work-1100-<tag>.png, the same way.
+const mid = async (tag, at = '') => {
+  await sized(1100);
+  if (at) {
+    await js(`(() => { const t = document.querySelector('#session .sp-scroll'), e = document.querySelector(${JSON.stringify(at)}); t.scrollTop += e.getBoundingClientRect().top - t.getBoundingClientRect().top - 12; return true; })()`);
+    await sleep(100);
+  }
+  await page.shot(`session-work-1100-${tag}.png`);
+  await wide();
+};
 // AGENT_END is the first line of an agent that ended.
 const AGENT_END = '#session .sp-workend:has(.sp-task)';
 
@@ -222,10 +264,11 @@ const LONG = 'docker compose -f deploy/staging.yml up --build --remove-orphans a
 const LINE = 'Running in the background: ';
 const TOOL = 'm3.5 5 3 3-3 3M8.5 11.5h4'; // the tool calls' icon (sessionpanel.go)
 const TRIANGLE = 'M8 2.4 14.2 13H1.8z'; // the failure's triangle (pinned.go)
+const CLAUDE = 'M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4'; // Claude's mark, an agent's (pinned.go)
 const UNKNOWN = 'M6.4 6.6a1.6 1.6 0 1 1 2.4 1.4c-.5.3-.8.6-.8 1.2M8 11.3v.1'; // the question mark in its circle (sessionwork.go)
 const still = (d) => d.tone === 'grey' && d.weight === '400' && !d.turns;
 // The two shapes: a tool call's line, a tool fold's header.
-const plain = (d) => still(d) && d.glyph === 'icon' && d.icon === TOOL;
+const plain = (d, icon = TOOL) => still(d) && d.glyph === 'icon' && d.icon === icon;
 const opens = (d) => still(d) && d.glyph === 'chevron';
 const hasR = (d) => d.hints.includes('r Background work');
 
@@ -408,11 +451,23 @@ const rows = [
 ];
 check('r opens it: a row for each in the line\'s order (commands, agents, monitors), the oldest first in a kind, with its kind, what it is and when it started', d.fold.open && JSON.stringify(cells(d)) === JSON.stringify(rows), d.fold);
 check('opened at the transcript\'s end, the whole list is in view, and no row is wider than the panel', d.atEnd && d.fold.rowsInView && d.lineInView && !d.wide, d);
+check('the agent\'s row wears Claude\'s mark, the commands\' and the monitor\'s the tool calls\' icon, all in the rows\' one column of icons',
+  JSON.stringify(d.fold.rows.map((r) => r.icon)) === JSON.stringify([TOOL, TOOL, CLAUDE, TOOL]) && d.fold.rows.every((r) => r.x === d.fold.rows[0].x), d.fold.rows.map((r) => [r.cells[0], r.icon, r.x]));
 const brokenIn = (w) => w.fold.rows.flatMap((r) => r.broken);
 check('a row\'s name wraps between its words: "--line-buffered" is whole on its line, and the one word broken is one wider than the row, which breaks where it must',
   d.fold.rows[1].lines > 1 && d.fold.rows[3].lines > 1 && JSON.stringify(brokenIn(d)) === JSON.stringify([{ word: "'</code></p><script>alert(1)</script>'", needless: false }]), d.fold.rows.map((r) => [r.lines, r.broken]));
 check('a command and a description of hostile marks show as their text: no element of theirs, and nothing ran', d.tags.length === 0 && d.alerts === 0, { tags: d.tags, alerts: d.alerts });
 await shots('many-open');
+await mid('many-open');
+// 760 wide the open list is about as tall as the view, and its line is the
+// view's first: the transcript's end would put the top of the line's
+// text a pixel or two above the view. The line's box may stand above
+// the edge by the blank over its text, under 3 px.
+await narrow();
+d = await work();
+check('760 wide, the list open at the transcript\'s end: its line is whole above its rows, no text of it sliced or taken off the top, and the transcript counts as at its end',
+  d.fold.open && d.atEnd && d.lineTop > -3 && d.fold.rowsInView && d.sliced.length === 0 && d.gone.length === 0 && d.clipTop === 0, { atEnd: d.atEnd, lineTop: d.lineTop, sliced: d.sliced, gone: d.gone, clipTop: d.clipTop, place: d.place });
+await wide();
 
 // ---------- it updates as work ends, and what the reader opened stays open ----------
 await show('work-some');
@@ -453,13 +508,31 @@ await sleep(200);
 d = await work();
 // An agent's task is words: it is in the face of the row's kind beside
 // it, where a tool call's detail, a command, is in the code face.
-check('two agents: their rows wear the icon of the transcript\'s own Agent tool calls, shown above them, and each agent\'s task is in the face of its row\'s words, not in the code face',
+check('two agents: their rows wear Claude\'s mark, and each agent\'s task is in the face of its row\'s words, not in the code face',
   d.line === LINE + '2 agents' && JSON.stringify(cells(d)) === JSON.stringify([['Agent', 'Review the cache code', 'started 17 min ago'], ['Agent', 'Write the cache tests', 'started 15 min ago']])
-  && d.calls.length === 2 && d.calls.every((c) => c.cells[0] === 'Agent' && c.icon === TOOL && c.icon === d.fold.rows[0].icon)
-  && d.fold.rows.every((r) => r.face === r.kindFace && r.face !== CODE_FACE), { fold: d.fold, calls: d.calls });
+  && d.fold.rows.every((r) => r.icon === CLAUDE) && d.fold.rows.every((r) => r.face === r.kindFace && r.face !== CODE_FACE), d.fold);
+// The same "Agent Review the cache code" stands twice, a few lines apart:
+// the transcript's own call and the row of what it started.
+check('the transcript\'s own Agent calls above them wear the same mark, in the rows\' size, grey and place, with the task in the code face a tool call\'s detail has',
+  d.calls.length === 2 && d.calls.every((c, i) => c.cells[0] === 'Agent' && c.icon === CLAUDE && c.iconSize === d.fold.rows[i].iconSize && c.iconTone === 'grey' && d.fold.rows[i].iconTone === 'grey'
+    && c.x === d.fold.rows[i].x && c.kindX === d.fold.rows[i].kindX && c.face === CODE_FACE),
+  { calls: d.calls.map((c) => [c.cells[0], c.icon, c.iconSize, c.iconTone, c.x, c.kindX]), rows: d.fold.rows.map((r) => [r.icon, r.iconSize, r.iconTone, r.x, r.kindX]) });
 check('the two folds line up: chevron under chevron, words under words, rows under rows', d.glyphX === d.sum.glyphX && d.wordsX === d.sum.wordsX && d.fold.rows.every((r) => r.x === d.calls[0].x),
   { line: [d.glyphX, d.wordsX, d.fold.rows.map((r) => r.x)], sum: d.sum, calls: d.calls.map((c) => c.x) });
 await shots('agents');
+// The second of the two calls failed and started nothing. The tool
+// folds are open and the background line, which the page keeps open
+// from the list before it, is shut.
+await show('work-agentfailed');
+await js(`(() => { for (const x of document.querySelectorAll('#session details[data-fold]')) x.open = !x.matches('.sp-workfold'); return true; })()`);
+await sleep(200);
+d = await work();
+check('an Agent call that failed: Claude\'s mark, grey, as the call beside it that did not fail, then the failure\'s triangle and "failed" in amber after its task',
+  d.calls.length === 2 && d.calls.every((c) => c.cells[0] === 'Agent' && c.icon === CLAUDE && c.iconTone === 'grey' && c.x === d.calls[0].x) && !d.calls[0].failed
+  && d.calls[1].failed?.mark === TRIANGLE && d.calls[1].failed.tone === 'amber' && d.calls[1].failed.says === 'failed' && d.line.startsWith(LINE + 'agent Review the cache code'),
+  { calls: d.calls.map((c) => [c.cells, c.icon, c.iconTone, c.x, c.failed]), line: d.line });
+await shots('agent-failed');
+await mid('agent-failed');
 // One of the two ends with the list open: the line becomes the other's.
 await show('work-reconnected');
 await inPanel();
@@ -467,10 +540,10 @@ d = await work();
 // Its task, as words, and its time fit the line at 1440 (in the code
 // face the time was held back, and the line stayed open for it).
 check('one of two agents ended with the list open: the line is the other agent\'s, its name and its time on it; it holds nothing back, so it is shut and opens nothing',
-  !d.fold.open && plain(d) && d.line === LINE + 'agent Write the cache tests started 15 min ago' && d.ageRight && !hasR(d), d);
+  !d.fold.open && plain(d, CLAUDE) && d.line === LINE + 'agent Write the cache tests started 15 min ago' && d.ageRight && !hasR(d), d);
 await narrow();
 d = await work();
-check('760 wide, the same: it is shut and opens nothing', !d.fold.open && plain(d) && d.line === LINE + 'agent Write the cache tests started 15 min ago' && !hasR(d), d);
+check('760 wide, the same: it is shut and opens nothing', !d.fold.open && plain(d, CLAUDE) && d.line === LINE + 'agent Write the cache tests started 15 min ago' && !hasR(d), d);
 await wide();
 await shut();
 
@@ -489,10 +562,12 @@ check('the failed one says "failed" in amber and bold, its colon with it, and it
   && d.ends.filter((e, i) => i !== 1).every((e) => !e.failed && e.tone === 'grey' && e.weight === '400'), d.ends);
 check('every end starts where the background line does: its mark in that line\'s icon slot, its words at that line\'s words',
   d.ends.every((e) => e.glyphX === one.glyphX && e.wordsX === one.wordsX), { ends: d.ends.map((e) => [e.glyphX, e.wordsX]), one: [one.glyphX, one.wordsX] });
-check('an end whose name fits has the grey tool icon and opens nothing (the stopped command, and the agent\'s task, which fits as words); one whose name is cut has the chevron in its place',
-  [d.ends[0], d.ends[3]].every((e) => e.glyph === TOOL && e.glyphTone === 'grey' && !e.cut) && d.ends.slice(1, 3).every((e) => e.cut && e.glyph === 'chevron'), d.ends.map((e) => [e.glyph, e.cut]));
-check('the failed end, its name cut, keeps an amber mark in the slot: its chevron is the amber of its words, where a finished end\'s chevron is not',
-  d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'amber' && d.ends[0].glyphTone !== 'amber' && d.ends[2].glyphTone !== 'amber', d.ends.map((e) => [e.glyph, e.glyphTone]));
+check('an end whose name fits opens nothing and has its work\'s mark, grey: the tool calls\' icon for the stopped command, and Claude\'s mark for the agent, whose task fits as words; one whose name is cut has the chevron in its place',
+  d.ends[0].glyph === CLAUDE && d.ends[3].glyph === TOOL && [d.ends[0], d.ends[3]].every((e) => e.glyphTone === 'grey' && !e.cut) && d.ends.slice(1, 3).every((e) => e.cut && e.glyph === 'chevron'), d.ends.map((e) => [e.glyph, e.cut]));
+check('the failed end, its name cut, has the failure\'s triangle at the start of its words, in their amber; the chevron in its slot is the grey of a finished end\'s chevron, and no other end has a triangle',
+  d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'grey' && d.ends[2].glyphTone === 'grey' && d.ends[1].failMark === TRIANGLE && d.ends[1].failTone === 'amber' && d.ends[1].failX === d.ends[1].wordsX
+  && d.ends.filter((e, i) => i !== 1).every((e) => e.failMark === ''), d.ends.map((e) => [e.glyph, e.glyphTone, e.failMark, e.failTone, e.failX, e.wordsX]));
+const cutFailed = d.ends[1];
 check('a cut end\'s command has no space of its own width either; the agent\'s task keeps its words\' own spaces, narrower than a character',
   d.ends.slice(1, 3).every((e) => e.spaces.own === 0 && e.spaces.gaps[0] === 1 && e.spaces.gaps[1] === 1) && d.ends[0].spaces.own > 0 && d.ends[0].spaces.gaps[1] < 0.75, d.ends.map((e) => e.spaces));
 check('the failed line\'s words and its command sit on one baseline, as a finished line\'s do; the agent\'s task, in its words\' face, is on its words\' line, and every end is as tall',
@@ -500,6 +575,7 @@ check('the failed line\'s words and its command sit on one baseline, as a finish
 check('an end starts the turn that reports it: 28 px above it, 16 px to the report below', d.ends.every((e) => e.above === 28 && e.below === 16), d.ends);
 check('the hostile command in the end line is text too', d.tags.length === 0 && d.alerts === 0 && !d.wide, { tags: d.tags, alerts: d.alerts, wide: d.wide });
 await shots('ended', AGENT_END);
+await mid('ended', AGENT_END);
 // A click opens a cut end, and does nothing on one that fits.
 const lastCut = d.ends[2].fold;
 await page.click(`#session details.sp-workend[data-fold="${d.ends[3].fold}"] > summary`);
@@ -566,8 +642,8 @@ await inPanel();
 await js(`(() => { document.querySelector('#session details.sp-workend[data-failed]').scrollIntoView({ block: 'start' }); return true; })()`);
 await sleep(150);
 d = await work();
-check('760 wide, the failed end in view: its name cut, its chevron amber in the slot, its words amber and bold',
-  d.ends[1].inView && d.ends[1].cut && d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'amber' && d.ends[1].tone === 'amber' && d.ends[1].weight === '600' && d.ends[1].glyphX === one.glyphX, d.ends[1]);
+check('760 wide, the failed end in view: its name cut, the grey chevron in the slot, the triangle at the start of its words, amber and bold as they are',
+  d.ends[1].inView && d.ends[1].cut && d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'grey' && d.ends[1].failMark === TRIANGLE && d.ends[1].failTone === 'amber' && d.ends[1].tone === 'amber' && d.ends[1].weight === '600' && d.ends[1].glyphX === one.glyphX, d.ends[1]);
 await page.shot('session-work-760-failed-cut.png');
 await page.click('#session details.sp-workend[data-failed] > summary');
 await until(async () => (await work()).ends[1].open);
@@ -575,7 +651,7 @@ await page.mouse(5, 5, false);
 await inPanel();
 await sleep(150);
 d = await work();
-check('a click opens it: the command whole, the chevron still amber, the words where they were', d.ends[1].open && !d.ends[1].cut && d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'amber' && d.ends[1].wordsX === one.wordsX && d.ends[1].inView && !d.wide && d.tags.length === 0 && d.alerts === 0, d.ends[1]);
+check('a click opens it: the command whole, the chevron and the triangle as they were, the words where they were', d.ends[1].open && !d.ends[1].cut && d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'grey' && d.ends[1].failMark === TRIANGLE && d.ends[1].failTone === 'amber' && d.ends[1].wordsX === one.wordsX && d.ends[1].inView && !d.wide && d.tags.length === 0 && d.alerts === 0, d.ends[1]);
 await page.shot('session-work-760-failed-cut-open.png');
 await shut();
 await wide();
@@ -602,11 +678,12 @@ await wide();
 await show('work-failures');
 await inPanel();
 d = await work();
-check('an agent, a command and a monitor failed, and a command was stopped: each failed end says its kind and "failed:" in amber and bold with an amber mark in the slot, the stopped one is grey',
+check('an agent, a command and a monitor failed, and a command was stopped: each failed end says its kind and "failed:" in amber and bold after the failure\'s triangle, amber too, whether its name fits or is cut; the mark in every slot is grey, and the stopped one, grey, has no triangle',
   JSON.stringify(d.ends.map((e) => e.says)) === JSON.stringify(['Background agent failed:', 'Background command failed:', 'Background monitor failed:', 'Background command stopped:'])
-  && d.ends.slice(0, 3).every((e) => e.failed && e.tone === 'amber' && e.weight === '600' && e.glyphTone === 'amber' && e.glyphX === one.glyphX && e.wordsX === one.wordsX)
-  && !d.ends[3].failed && d.ends[3].tone === 'grey' && d.ends[3].glyphTone === 'grey' && d.line === '' && !d.wide, d.ends);
+  && d.ends.slice(0, 3).every((e) => e.failed && e.tone === 'amber' && e.weight === '600' && e.failMark === TRIANGLE && e.failTone === 'amber' && e.failX === e.wordsX && e.glyphTone === 'grey' && e.glyphX === one.glyphX && e.wordsX === one.wordsX)
+  && !d.ends[3].failed && d.ends[3].failMark === '' && d.ends[3].tone === 'grey' && d.ends[3].glyphTone === 'grey' && d.line === '' && !d.wide, d.ends);
 await shots('failures', AGENT_END);
+await mid('failures', AGENT_END);
 await sized(1100);
 const failedAgent = d.ends[0].fold;
 await js(`(() => { document.querySelector('#session details.sp-workend[data-fold="${failedAgent}"]').scrollIntoView({ block: 'start' }); return true; })()`);
@@ -617,8 +694,8 @@ await page.mouse(5, 5, false);
 await inPanel();
 await sleep(150);
 d = await work();
-check('a window 1100 wide, the failed agent\'s end opened: its amber chevron and words on the first line, its name whole on its own lines under them',
-  d.ends[0].open && d.ends[0].glyph === 'chevron' && d.ends[0].glyphTone === 'amber' && d.ends[0].tone === 'amber' && d.ends[0].nameBelow && d.ends[0].nameX === d.ends[0].wordsX && d.ends[0].broken.length === 0
+check('a window 1100 wide, the failed agent\'s end opened: its grey chevron, its triangle and its amber words on the first line, its name whole on its own lines under them',
+  d.ends[0].open && d.ends[0].glyph === 'chevron' && d.ends[0].glyphTone === 'grey' && d.ends[0].failMark === TRIANGLE && d.ends[0].tone === 'amber' && d.ends[0].nameBelow && d.ends[0].nameX === d.ends[0].wordsX && d.ends[0].broken.length === 0
   && d.ends[0].text === 'Background agent failed: Audit the <b>auth</b> module & its "tokens"' && d.ends[0].inView && d.tags.length === 0 && !d.wide, d.ends[0]);
 await page.shot('session-work-1100-failures-open.png');
 await shut();
@@ -636,10 +713,14 @@ await shots('task-ended');
 // ---------- one command that failed ----------
 await show('work-failed');
 d = await work();
-check('a background command that failed: no line any more, and "Background command failed" in amber with the failure\'s triangle, amber, in the icon\'s slot, and the command',
-  d.line === '' && d.ends.length === 1 && d.ends[0].failed && d.ends[0].glyph.startsWith(TRIANGLE) && d.ends[0].glyphTone === 'amber' && d.ends[0].tone === 'amber'
+check('a background command that failed: no line any more, and "Background command failed:" in amber after the failure\'s triangle, amber too, then the command; its name fits, so its slot has the tool calls\' icon in grey, as an end that did not fail has',
+  d.line === '' && d.ends.length === 1 && d.ends[0].failed && !d.ends[0].cut && d.ends[0].glyph === TOOL && d.ends[0].glyphTone === 'grey' && d.ends[0].failMark === TRIANGLE && d.ends[0].failTone === 'amber' && d.ends[0].tone === 'amber'
   && d.ends[0].glyphX === one.glyphX && d.ends[0].wordsX === one.wordsX && d.ends[0].text === 'Background command failed: make deploy ENV=staging', d);
+check('a failed end has one mark whether its name fits or is cut: this one, whose name fits, and the cut one among the four ends have the same triangle at the start of their words, in one amber',
+  !d.ends[0].cut && cutFailed.cut && d.ends[0].failMark === cutFailed.failMark && d.ends[0].failTone === cutFailed.failTone && d.ends[0].failX === cutFailed.failX && d.ends[0].failX === d.ends[0].wordsX,
+  { fits: [d.ends[0].failMark, d.ends[0].failTone, d.ends[0].failX], cut: [cutFailed.failMark, cutFailed.failTone, cutFailed.failX] });
 await shots('failed');
+await mid('failed');
 
 // ---------- while a turn works ----------
 await show('work-working');
@@ -667,12 +748,15 @@ check('the one agent\'s task is in the face of the line\'s words, where the one 
 // words they do. A line whose time is off it, and what r opens then, is
 // held for a command in the narrowest panel (above).
 check('1440 wide, both fit: kind, name and time on a line that opens nothing, the task\'s words a space apart as the line\'s own are',
-  d.line === LINE + 'agent Write the cache tests started 15 min ago' && plain(d) && d.ageRight && !hasR(d) && d.wordsX === one.wordsX && d.spaces.gaps[1] < 0.75, d);
+  d.line === LINE + 'agent Write the cache tests started 15 min ago' && plain(d, CLAUDE) && d.ageRight && !hasR(d) && d.wordsX === one.wordsX && d.spaces.gaps[1] < 0.75, d);
+check('the one agent\'s line wears Claude\'s mark in the slot, in the size and grey the tool calls\' icon has on the one command\'s line: an agent is no command',
+  d.icon === CLAUDE && one.icon === TOOL && d.glyphX === one.glyphX && d.iconSize === one.iconSize && d.tone === 'grey', [d.icon, d.glyphX, d.iconSize, one.icon, one.glyphX, one.iconSize]);
 await narrow();
 d = await work();
-check('760 wide, both fit: kind, name and time on a line that opens nothing', d.line === LINE + 'agent Write the cache tests started 15 min ago' && plain(d) && d.ageRight && !hasR(d), d);
+check('760 wide, both fit: kind, name and time on a line that opens nothing', d.line === LINE + 'agent Write the cache tests started 15 min ago' && plain(d, CLAUDE) && d.ageRight && !hasR(d), d);
 await wide();
 await shots('reconnected');
+await mid('reconnected');
 
 // ---------- after lines slk missed ----------
 await show('work-unknown');
@@ -796,6 +880,53 @@ await inPanel();
 await toEnd();
 await sleep(150);
 await page.shot('session-work-1440-long-open.png');
+
+// ---------- the transcript's top edge slices no line ----------
+// slk keeps the transcript at its end, so what its top edge runs through
+// there is slk's doing: a line of text shows whole or not at all. Once
+// the reader scrolls, the transcript is his to place.
+await page.key('r');
+await until(async () => !(await work()).fold?.open);
+await shut();
+const edges = {};
+for (const w of [1440, 1100, 760]) {
+  edges[w] = [];
+  for (const name of ['work-one', 'work-many', 'work-failed', 'work-ended', 'work-working', 'work-long']) {
+    await show(name);
+    await sized(w);
+    d = await work();
+    edges[w].push({ name, atEnd: d.atEnd, scrolls: d.scrolls, sliced: d.sliced, feet: d.feet, gone: d.gone, clipTop: d.clipTop });
+  }
+  check(`${w} wide, the transcript at its end in six sessions: its top edge runs through no line of text, and leaves no foot of a box whose lines are gone`, edges[w].every((e) => e.atEnd && e.sliced.length === 0 && e.feet.length === 0), edges[w]);
+}
+const everyEdge = Object.values(edges).flat();
+check('what is taken off the top is the one line the edge would run through, and the foot of its box: less than two lines\' height, and only where the transcript is taller than its view',
+  everyEdge.some((e) => e.clipTop > 0 && e.gone.length > 0) && everyEdge.every((e) => e.clipTop < 44 && (e.scrolls || e.clipTop === 0)), everyEdge);
+// A window height at which the edge would run through a line: the
+// first of a few, so the rows below do not hang on one layout.
+await show('work-many');
+for (let h = 900; h < 926; h += 2) {
+  await sized(760, h);
+  d = await work();
+  if (d.sliced.length || d.gone.length) break;
+}
+const trimmed = d;
+check('760 wide, a transcript taller than its view, at its end, its edge at a line: that line is gone and the first line left is whole',
+  d.atEnd && d.scrolls && d.clipTop > 0 && d.gone.length > 0 && d.sliced.length === 0, { atEnd: d.atEnd, clipTop: d.clipTop, gone: d.gone, sliced: d.sliced });
+await page.shot('session-work-760-top-edge.png');
+await js(`(() => { const t = document.querySelector('#session .sp-scroll'); t.scrollTop -= 60; return true; })()`);
+await sleep(150);
+d = await work();
+check('the reader scrolls up: the transcript is his to place, and nothing is taken off its top', !d.atEnd && d.clipTop === 0 && d.gone.length === 0, { atEnd: d.atEnd, clipTop: d.clipTop, place: d.place });
+await toEnd();
+await sleep(150);
+d = await work();
+check('back at its end, the same line is gone again', d.atEnd && d.clipTop === trimmed.clipTop && JSON.stringify(d.gone) === JSON.stringify(trimmed.gone) && d.sliced.length === 0, { clipTop: [d.clipTop, trimmed.clipTop], gone: d.gone, sliced: d.sliced });
+await page.size(1440, 900);
+await page.endHold();
+await inPanel();
+await toEnd();
+await sleep(150);
 
 // ---------- All keys ----------
 await page.key('?');

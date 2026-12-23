@@ -121,7 +121,7 @@ func sessionRunHTML(at int, run []SessionItem) string {
 // on, an edit's counts, a failure), then its output or its lines folded.
 func sessionToolHTML(it SessionItem, at int) string {
 	var b strings.Builder
-	b.WriteString(`<p class="sp-tool">` + sessionIcon("tool", "") + `<b>` + esc(it.Tool) + `</b>` + sessionDetailHTML(it.Detail))
+	b.WriteString(`<p class="sp-tool">` + sessionToolIcon(it.Tool) + `<b>` + esc(it.Tool) + `</b>` + sessionDetailHTML(it.Detail))
 	if it.Added > 0 || it.Removed > 0 {
 		fmt.Fprintf(&b, `<span class="sp-stat"><span class="sp-add">+%d</span> <span class="sp-del">−%d</span></span>`, it.Added, it.Removed)
 	}
@@ -141,6 +141,20 @@ func sessionToolHTML(it SessionItem, at int) string {
 		fmt.Fprintf(&b, `<details class="sp-fold" data-fold="d%d"><summary class="sp-foldsum">%sChanges</summary>%s</details>`, at, pinnedIcon("chevron", "sp-chev"), sessionDiffHTML(it.Diff))
 	}
 	return b.String()
+}
+
+// sessionAgentTools is the tools whose call starts an agent.
+var sessionAgentTools = []string{"Task", "Agent"}
+
+// sessionToolIcon is a tool call's icon: the tool calls' own, but for a
+// call that starts an agent the mark an agent's work in the background
+// wears (sessionWorkIcon), so the call and the row of what it started,
+// which can stand a few lines apart, look alike.
+func sessionToolIcon(tool string) string {
+	if containsString(sessionAgentTools, tool) {
+		return sessionWorkIcon("agent")
+	}
+	return sessionIcon("tool", "")
 }
 
 // sessionDiffHTML is an edit's lines in the Markdown's diff block: a
@@ -208,7 +222,7 @@ var sessionToolWords = []struct {
 	{[]string{"Grep", "Glob"}, "searched 1 time", "searched %d times", false},
 	{[]string{"WebFetch"}, "fetched 1 page", "fetched %d pages", false},
 	{[]string{"WebSearch"}, "searched the web 1 time", "searched the web %d times", false},
-	{[]string{"Task", "Agent"}, "started 1 agent", "started %d agents", false},
+	{sessionAgentTools, "started 1 agent", "started %d agents", false},
 	{[]string{"Monitor"}, "started 1 monitor", "started %d monitors", false},
 	{[]string{"TodoWrite"}, "updated the to-do list", "updated the to-do list %d times", false},
 }

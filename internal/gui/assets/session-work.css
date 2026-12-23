@@ -3,8 +3,9 @@
    nothing turning. It stands apart from the turn's tool rows by the gap
    the turn's own rule has, the same in every form, and it has the
    transcript's two shapes: a line that opens nothing is a tool call's
-   line (the tool icon, then the words), a line that opens is a tool
-   fold's (the chevron, then the words). One task is on the line by its
+   line (an icon, then the words: the tool calls', or Claude's mark for
+   an agent's work), a line that opens is a tool fold's (the chevron,
+   then the words). One task is on the line by its
    name and time; when both do not fit, the page marks it data-cut
    (session.js): the time goes, the name has the line, and the line opens
    to its time under the name ("time": the name alone fits the line), or
@@ -15,7 +16,8 @@
    at its last character that fits, as a tool call's does. A name wraps
    between words only; a word wider than the line breaks where it must.
    An end is a quiet line that starts its turn; one that failed has the
-   failure's triangle, or its chevron in amber, and its word in amber.
+   failure's triangle at the start of its words, both in amber, whether
+   its name fits or is cut.
    The line that does not know what runs has a question mark for its
    icon. No meaning rides on colour alone. */
 [data-look="t3"] #session .sp-scroll :is(.sp-workfold, p.sp-work) { margin: 10px auto; }
@@ -78,14 +80,16 @@
    task keeps its own spaces. */
 [data-look="t3"] #session :is(.sp-workfold[data-one], .sp-workend):not([data-cut~="name"][open]) > summary code { word-spacing: -1ch; }
 [data-look="t3"] #session :is(.sp-workfold[data-one], .sp-workend):not([data-cut~="name"][open]) > summary code .sp-w + .sp-w { margin-left: 1ch; }
-/* An end, in the same two shapes: the tool icon (the failure's triangle,
-   in amber) where the background line has its icon, so its words start
-   where that line's do; the chevron there once its name is cut (a
-   failure's in amber too, shut and open), and then it opens to the name
-   whole under its own start. */
+/* An end, in the same two shapes: the tool icon where the background
+   line has its icon, so its words start where that line's do; the
+   chevron there once its name is cut, and then it opens to the name
+   whole under its own start. The slot's mark is grey on every end: a
+   failure's amber is on its triangle and its words (.sp-failed), which
+   sit on the words' baseline as the plain words of another end do. */
 [data-look="t3"] #session .sp-scroll .sp-workend { margin: 28px auto 16px; }
 [data-look="t3"] #session .sp-workend > summary > svg.i:not(.sp-chev) { position: relative; top: 2px; }
-[data-look="t3"] #session .sp-workend[data-failed] > summary > svg.i { color: var(--pn-amber); }
+[data-look="t3"] #session .sp-workend .sp-failed { align-items: baseline; }
+[data-look="t3"] #session .sp-workend .sp-failed > svg.i { align-self: center; }
 [data-look="t3"] #session .sp-workend:not([data-cut]) > summary > .sp-chev,
 [data-look="t3"] #session .sp-workend[data-cut] > summary > svg.i:not(.sp-chev) { display: none; }
 [data-look="t3"] #session .sp-workend:not([data-cut]) > summary { cursor: default; color: var(--ink-muted); }

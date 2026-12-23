@@ -12,8 +12,10 @@ import (
 // form: one quiet line at the transcript's end, above the box, while
 // anything runs there, a rank under the Working line (grey, nothing
 // turning). It has the transcript's own two shapes: a line that opens
-// nothing is a tool call's line (the tool calls' icon, then the words),
-// and a line that opens is a tool fold's (the chevron, then the words).
+// nothing is a tool call's line (an icon, then the words), and a line
+// that opens is a tool fold's (the chevron, then the words). The icon
+// is the work's: the tool calls' for a command, a monitor and a task,
+// Claude's mark for an agent (sessionWorkIcon).
 //
 // One task is on the line itself, by its name and when it started, its
 // kind before the name when it is not a command. When both do not fit,
@@ -97,6 +99,18 @@ func sessionWorkRows(work []SessionWork) []SessionWork {
 	return out
 }
 
+// sessionWorkIcon is the mark of work of one kind, on its line, its row
+// and its end. An agent is a Claude at work and no command: it wears
+// Claude's mark, the panel's own, where the rest wear the tool calls'
+// icon, which reads as a prompt. The transcript's own call that starts
+// an agent wears it too (sessionToolIcon).
+func sessionWorkIcon(kind string) string {
+	if sessionWorkKind(kind) == "agent" {
+		return pinnedIcon("claude", "")
+	}
+	return sessionIcon("tool", "")
+}
+
 // sessionWorkHTML is the line: nothing with nothing running or once the
 // session stopped; that slk does not know, after lines it missed.
 //
@@ -107,7 +121,7 @@ func sessionWorkRows(work []SessionWork) []SessionWork {
 // wrapped around it.
 func sessionWorkHTML(v SessionPanel) string {
 	const says = "Running in the background: "
-	icon, chev := sessionIcon("tool", ""), pinnedIcon("chevron", "sp-chev")
+	chev := pinnedIcon("chevron", "sp-chev")
 	switch {
 	case !v.Running:
 		return ""
@@ -122,14 +136,14 @@ func sessionWorkHTML(v SessionPanel) string {
 		if kind := sessionWorkKind(w.Kind); kind != "command" {
 			words += kind + " "
 		}
-		return `<details class="sp-group sp-workfold" data-fold="work" data-one="true"><summary class="sp-sum sp-work">` + chev + icon +
+		return `<details class="sp-group sp-workfold" data-fold="work" data-one="true"><summary class="sp-sum sp-work">` + chev + sessionWorkIcon(w.Kind) +
 			`<span class="sp-sumw">` + words + `</span><span class="sp-what">` + sessionWorkAge(w) + sessionWorkWhatHTML(w) + `</span></summary></details>`
 	}
 	var b strings.Builder
 	b.WriteString(`<details class="sp-group sp-workfold" data-fold="work"><summary class="sp-sum sp-work">` + chev +
 		`<span class="sp-sumw">` + esc(says+sessionWorkCount(rows)) + `</span></summary><div class="sp-calls">`)
 	for _, w := range rows {
-		b.WriteString(`<p class="sp-tool">` + icon + `<b>` + sessionWorkLabel(w.Kind) + `</b>` + sessionWorkWhatHTML(w) + sessionWorkAge(w) + `</p>`)
+		b.WriteString(`<p class="sp-tool">` + sessionWorkIcon(w.Kind) + `<b>` + sessionWorkLabel(w.Kind) + `</b>` + sessionWorkWhatHTML(w) + sessionWorkAge(w) + `</p>`)
 	}
 	b.WriteString(`</div></details>`)
 	return b.String()
@@ -180,16 +194,19 @@ func sessionWorkAge(w SessionWork) string {
 }
 
 // sessionWorkEndHTML is the end of work in the background as a line of
-// the transcript, the item at index at: the tool icon, or the failure's
-// triangle, in the place the background line has its icon, then the
-// words (a failure's in amber), a colon as the background line has one,
-// and what it was, set as that line sets it. It carries the chevron too: the page shows it in the
-// icon's place when the name is cut (a failure's in amber), and the line
-// then opens to the name whole (session.js, fitWork).
+// the transcript, the item at index at: its work's icon in the place
+// the background line has its icon, then the words, a colon as the
+// background line has one, and what it was, set as that line sets it.
+// One that failed has the failure's triangle at the start of its words,
+// both in amber, as a failed tool call has it beside its word: that is
+// its one mark, whether its name fits the line or is cut. It carries
+// the chevron too: the page shows it in the icon's place when the name
+// is cut, and the line then opens to the name whole (session.js,
+// fitWork).
 func sessionWorkEndHTML(it SessionItem, at int) string {
-	mark, words, failed := sessionIcon("tool", ""), `<span class="sp-endw">`, ""
+	mark, words, failed := sessionWorkIcon(it.WorkKind), `<span class="sp-endw">`, ""
 	if it.Failed {
-		mark, words, failed = pinnedIcon(string(pinned.ShapeTriangle), ""), `<span class="sp-endw sp-failed">`, ` data-failed="true"`
+		words, failed = `<span class="sp-endw sp-failed">`+pinnedIcon(string(pinned.ShapeTriangle), ""), ` data-failed="true"`
 	}
 	text, what := esc(it.Text), sessionWorkWhatHTML(SessionWork{Kind: it.WorkKind, What: it.Detail})
 	if what != "" {
