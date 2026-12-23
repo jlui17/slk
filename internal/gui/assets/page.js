@@ -6181,6 +6181,10 @@ slk.key('Ctrl+B', () => {
   if (list.childElementCount) frameEl.classList.toggle('list-hidden');
 }, { label: 'Show or hide the list; in the thread view, the pinned sidebar', group: 'Move' });
 addEventListener('resize', () => slk.keyline());
+// The sidebar's edge is the line's start: a drag of it, its keys and its
+// closing change the line's room as a resize of the window does
+// (resize.js, slk.onWidths).
+(slk.onWidths ||= []).push(() => slk.keyline());
 for (const [cls, query] of [['wide', `(min-width: ${slk.layout.besideFrom}px)`], ['narrow', `(max-width: ${slk.layout.listNarrowUnder - 1}px)`]]) {
   const mq = matchMedia(query);
   const fit = () => frameEl.classList.toggle(cls, mq.matches);

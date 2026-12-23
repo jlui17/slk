@@ -12555,7 +12555,10 @@ sidebar first.
 
 `slk.onWidths` lists functions run after each change of a width or of
 the sidebar's being closed (every frame of a drag), for a part placed
-over the columns.
+over the columns and for the key line, whose start is the sidebar's
+edge: its hints are fitted again for the room it has, as on a resize of
+the window (they were not, and the last hint stayed cut at the line's
+end until the line was next drawn).
 
 Rejected: the widths in localStorage (per port, and slk's port changes);
 the divider's position kept by script (anchor positioning needs none);

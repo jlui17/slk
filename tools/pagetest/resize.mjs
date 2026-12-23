@@ -12,7 +12,8 @@
 // the window allows is narrowed, not forgotten. The still rule after a
 // drag, the drag's own pointer (captured: no hover, no click, no
 // selection), Esc, a release outside the window or never seen, the
-// sidebar's keys while it is closed, the scroll place through a drag,
+// sidebar's keys while it is closed, the key line fitted again for its
+// room after each change of width, the scroll place through a drag,
 // the narrow layout, full screen and the slk look. It reports the frame
 // time while dragging with a long thread and a long session open. Run on
 // lib.mjs's stub and headless Chrome; every name is invented.
@@ -361,6 +362,48 @@ await section("the sidebar's keys while closed", async () => {
 
 const stream = () => js(`(() => { const s = document.getElementById('stream'); const r = s.getBoundingClientRect(); const first = [...s.querySelectorAll('article.msg')].find((m) => { const b = m.getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom; }); return { gap: Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), first: first?.id || '' }; })()`);
 const inView = (id) => js(`(() => { const s = document.getElementById('stream').getBoundingClientRect(); const m = document.getElementById(${JSON.stringify(id)})?.getBoundingClientRect(); return !!m && m.bottom > s.top && m.top < s.bottom; })()`);
+// ---------- The key line through a change of width ----------
+
+// keyLine reads the key line: the hints it shows, those cut by the
+// line's end, and the hints a draw of the line makes for the room it
+// has now (slk.keyline). The line is right when it shows what that draw
+// makes and none is cut.
+const keyLine = () => js(`(() => {
+  const hints = document.getElementById('hints');
+  const says = () => [...hints.children].map((h) => h.textContent);
+  const end = hints.getBoundingClientRect().right;
+  const shown = says();
+  const cut = [...hints.children].filter((h) => h.getBoundingClientRect().right > end + 1).map((h) => h.textContent);
+  slk.keyline();
+  return { shown, cut, drawn: says(), room: Math.round(hints.clientWidth) };
+})()`);
+const fitted = (k) => !k.cut.length && k.shown.length > 0 && k.shown.join('|') === k.drawn.join('|');
+await section('the key line through a change of width', async () => {
+  await fresh();
+  // A toast draws the line again when it shows and when it goes: the
+  // rows start once the one slk says at the start (a theme file
+  // skipped) is gone, so only the change of width is judged.
+  await sleep(600);
+  await until(() => js("!document.querySelector('#keyline .toast:not([hidden])')"), 8000);
+  const rest = await keyLine();
+  await drag(256, 450, 356);
+  const wider = await keyLine();
+  check('after a drag of the sidebar\'s edge 100 px right, every hint of the key line is whole and the line shows what a draw makes for its room', fitted(wider) && wider.room < rest.room, { rest, wider });
+  await drag(356, 450, 1300);
+  const widest = await keyLine();
+  check('with the sidebar dragged to its widest (the line at its narrowest), every hint is whole: the ones with no room are gone', fitted(widest) && widest.shown.length < rest.shown.length, { rest: rest.shown, widest });
+  await drag(await sideEdge(), 450, 120);
+  const narrow = await keyLine();
+  check('dragged back to its narrowest, the hints that have room again are back', fitted(narrow) && narrow.shown.length > widest.shown.length, { widest: widest.shown, narrow });
+  await page.key('.', { ctrl: true });
+  await page.key('.', { ctrl: true });
+  const stepped = await keyLine();
+  check('after Ctrl+. twice (64 px wider), the same', fitted(stepped) && stepped.room < narrow.room, { narrow, stepped });
+  await drag(await panelEdge(), 450, 300);
+  const panelWide = await keyLine();
+  check('after a drag of the Claude Code panel\'s edge to its widest, the same', fitted(panelWide), panelWide);
+});
+
 const wheelThread = async (dy) => {
   const [x, y] = await js("(() => { const r = document.getElementById('stream').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 3)]; })()");
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', pointerType: 'mouse' });
