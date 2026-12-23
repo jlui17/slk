@@ -306,11 +306,7 @@
         // ends first.
         const a = at.host.anchor;
         if (!a.getClientRects().length) return close();
-        const r = a.getBoundingClientRect();
-        let top = r.bottom + 6;
-        if (top + pop.offsetHeight > innerHeight - 8) top = Math.max(8, r.top - pop.offsetHeight - 6);
-        pop.style.top = `${top}px`;
-        pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))}px`;
+        slk.placeLayer(layer, { beside: a });
         if (scroll) slk.ownScroll(pop, (p) => p.scrollIntoView({ block: 'nearest' }));
         return;
       }

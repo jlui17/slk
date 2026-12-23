@@ -264,6 +264,13 @@ for (const c of 'Lunch at the pier') await page.key(c);
 await page.key('Tab');
 const pickerUp = await until(() => js("!document.getElementById('emoji-picker').hidden"));
 await until(() => js("!!document.querySelector('#emoji-picker .grid button')"));
+// pickerAt is the picker's box, the box of the control it opened from,
+// and the window; inside, that the picker is whole in the window, 8 px
+// from its edges (slk.placeLayer, target.js).
+const pickerAt = (control) => js(`(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }; return { picker: r(document.getElementById('emoji-picker')), control: r(document.querySelector(${JSON.stringify(control)})), window: [innerWidth, innerHeight] }; })()`);
+const inside = ({ picker: p, window: w }) => p[0] >= 8 && p[1] >= 8 && p[2] <= w[0] - 8 && p[3] <= w[1] - 8;
+const formPicker = await pickerAt('.me-menu .me-emoji');
+check('the emoji picker opened from the status form lies whole inside the window, and over its button or under it, not on it', inside(formPicker) && (formPicker.picker[3] <= formPicker.control[1] || formPicker.picker[1] >= formPicker.control[3]), formPicker);
 for (const c of 'bi') await page.key(c);
 await until(() => js("document.querySelectorAll('#emoji-picker .grid button').length === 1"));
 await page.size(760, 900);
@@ -357,6 +364,40 @@ await sleep(600);
 const twice = asked().slice(nAway);
 check('a double click on Away asks slk once', twice.length === 1, twice.map((p) => `${p.type} ${p.kind || ''} ${p.label || ''}`));
 await closeMenu();
+
+// ---------- The emoji picker at the window's edges ----------
+
+// A layer opened from a control is whole inside the window wherever the
+// control stands (slk.placeLayer, target.js). The one control of the page
+// that opens the picker stands at the foot of the list, so the check
+// stands a control of its own at the window's foot, at its right edge and
+// in its corner, and opens the picker from each as the status form does.
+const pickerBy = async (where) => {
+  // Under a hold no act of his would open it (page.asReader).
+  if (await js('slk.holding()')) await page.endHold();
+  const opened = await page.asReader(`(() => {
+    const b = document.createElement('button');
+    b.id = 'edge-control';
+    b.style.cssText = 'position: fixed; width: 28px; height: 28px; ${where}';
+    document.body.append(b);
+    slk.pickEmoji({ anchor: b, ask: (id) => slk.post({ type: 'status-emoji-list', id, team: 'T1' }), pick() {}, closed() {} });
+    return true;
+  })()`);
+  if (!opened || !(await until(() => js("!document.getElementById('emoji-picker').hidden && !!document.querySelector('#emoji-picker .grid button')")))) throw new Error(`the picker did not open from the check's control at ${where}: ${JSON.stringify({ opened, holding: await js('slk.holding()'), layers: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)') })}`);
+  await js('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(0))))');
+  const at = await pickerAt('#edge-control');
+  await page.key('Escape');
+  await until(() => js("document.getElementById('emoji-picker').hidden"));
+  await js("(document.getElementById('edge-control').remove(), 0)");
+  return at;
+};
+await page.size(1440, 900);
+const low = await pickerBy('left: 40px; bottom: 12px');
+check('the emoji picker opened from a control at the foot of the window, with no room under it, lies over it and whole inside the window', inside(low) && low.picker[3] <= low.control[1], low);
+const far = await pickerBy('right: 4px; top: 80px');
+check('opened from a control at the window\'s right edge it lies under it and whole inside the window, its right edge 8 px in', inside(far) && far.picker[1] >= far.control[3], far);
+const corner = await pickerBy('right: 4px; bottom: 12px');
+check('and from one in the window\'s bottom right corner, over it and whole inside the window', inside(corner) && corner.picker[3] <= corner.control[1], corner);
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

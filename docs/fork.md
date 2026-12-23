@@ -4495,6 +4495,29 @@ The frame (`index.html`, `page.css`, `page.js`):
     layer's own scroll from a list scrolling its row into view. Not
     covered: the edit box is not a layer and keeps its own scroll; a
     resize while a layer is open is not walked.
+  - **One function puts a layer on screen** (`slk.placeLayer`,
+    `target.js`). Besides a message's layer it places a layer opened
+    from a control: `slk.placeLayer(layer, { beside, side, align, gap })`
+    puts it under or over that control, on the other side where the
+    window ends first, and 8 px inside the window. Why: each menu had
+    its own few lines for this (eight copies, with gaps of 4 or 6 px,
+    some flipping at the window's edge and some not, two not kept
+    inside the window), so a fix to one never reached the others.
+    `static.mjs` fails on a line of a script that sets an element's
+    left, top, right, bottom, inset or transform outside `target.js`
+    unless `tools/pagetest/placers/table.mjs` names it: what places no
+    layer (a drag's line and chip, the stack of toasts, the field
+    that renames a pinned thread), each with why, and the layers
+    that still place themselves, each with the branches its fold waits
+    for. The emoji picker opened from a control is folded in. Seven are
+    not yet: the command line's list, a box's completion list, a head's
+    commands menu, a pinned row's menus, the presence menu, the
+    session's option menu and the workspaces menu, whose files other
+    branches were changing when this landed. A row whose file sets
+    nothing any more fails the check, which says to take it out.
+    Rejected: a second function beside `placeLayer`, which would be two
+    routines again; and folding all seven at once across files in
+    flight on other branches.
   - **Only the reader's act moves the cursor, the selection or the
     keys; slk's answers move them only with the token of their ask.**
     Each of these is one function every script goes through, and
@@ -11063,10 +11086,9 @@ drawn in `body`, placed by `placePinnedMenu(el, anchor)` in
 `pinned.js`. Each is named in full where it registers (`pinned-snooze`,
 `pinned-row`, `pinned-sessions`, `pinned-groups`, `pinned-group`) and
 has its row in `outsidePress` (`page.js`): a click outside one closes it
-and does nothing else, as for every menu. `slk.placeLayer` does not fit them: it places a layer by
-its `target()` message inside that message's stream and returns at
-once without one, and a pinned menu is about a sidebar row, fixed in
-`body`.
+and does nothing else, as for every menu. `placePinnedMenu` is one
+of the placers still to fold into `slk.placeLayer({ beside })`
+(`tools/pagetest/placers/table.mjs`).
 
 The notice of a move (settle, snooze, wake, unpin, pin) is a toast in
 the window's top right corner, 12 px under the column headers and the

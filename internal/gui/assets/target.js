@@ -27,6 +27,8 @@
 //       the one that keeps its bar while it is on top (select.js).
 //   slk.placeLayer(layer, { hang, right, scroll })  puts a layer opened
 //       for a message on screen; every such layer goes through it (below).
+//   slk.placeLayer(layer, { beside, side, align, gap })  puts a layer
+//       opened from a control beside that control, inside the window.
 (() => {
   slk.target.message = () => {
     const msg = slk.selected?.();
@@ -125,10 +127,30 @@
   // the stream's content (y from the top of what scrolls), which stays
   // put when the layer's new height makes the browser pull the scroll
   // back into range.
+  //
+  // It is also the one place a layer opened from a control (a menu from
+  // its button, a picker from a field's tool) is put on screen: beside is
+  // that control, and the layer, fixed over the page, goes on side of it
+  // ('under' or 'over'), gap px away, or on the other side where the
+  // window ends first, with its left edge at the control's (align 'left')
+  // or its right edge at the control's right, and margin inside the
+  // window on every side it fits in. No script sets a layer's left or
+  // top itself (tools/pagetest/static.mjs, placers/table.mjs).
   const peek = 28; // a line of a message's text
   const margin = 8;
   const placedFor = new WeakMap(); // layer -> the id of the message it was last placed for
-  slk.placeLayer = (layer, { hang = 0, right = 0, scroll = true } = {}) => {
+  function placeBeside(el, a, side, align, gap) {
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const under = a.bottom + gap;
+    const over = a.top - gap - h;
+    const fits = side === 'under' ? under + h <= innerHeight - margin : over >= margin;
+    const on = fits ? side : side === 'under' ? 'over' : 'under';
+    el.style.top = `${Math.max(margin, on === 'under' ? Math.min(under, innerHeight - margin - h) : over)}px`;
+    el.style.left = `${Math.max(margin, Math.min(align === 'left' ? a.left : a.right - w, innerWidth - margin - w))}px`;
+  }
+  slk.placeLayer = (layer, { hang = 0, right = 0, scroll = true, beside = null, side = 'under', align = 'left', gap = 6 } = {}) => {
+    if (beside) return placeBeside(layer.el(), beside.getBoundingClientRect(), side, align, gap);
     const msg = layer.target();
     const m = msg && slk.find(msg)?.el;
     if (!m) return;
