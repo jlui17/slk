@@ -25,6 +25,8 @@ type fakeAppHomeService struct {
 	loads  int
 	opened int
 	clicks []apphome.Click
+	// dm is the app DM's messages as the cache holds them.
+	dm []messages.MessageItem
 }
 
 func (f *fakeAppHomeService) Load(context.Context, string, string) (apphome.Home, error) {
@@ -63,17 +65,16 @@ func colonyHomeView(t *testing.T) []byte {
 // recorded instead of slept, and links recorded instead of opened.
 func appHomeApp(t *testing.T) (*App, *fakeAppHomeService, *[]string) {
 	t.Helper()
+	svc := &fakeAppHomeService{dm: []messages.MessageItem{{TS: "1700000000.000100", UserName: "Colony", Text: "Your annotation was sent."}}}
 	a := newTestApp(t, withActiveTeam("T1"), withChannelService(core.ChannelServiceFuncs{
-		ReadCache: func(ids.ChannelID) []messages.MessageItem {
-			return []messages.MessageItem{{TS: "1700000000.000100", UserName: "Colony", Text: "Your annotation was sent."}}
-		},
+		ReadCache: func(ids.ChannelID) []messages.MessageItem { return svc.dm },
 		Lookup: func(id ids.ChannelID) (string, string, bool) {
 			return "annotation-review", "channel", id == "C0C6ZMJJT1U"
 		},
 	}))
 	a.workspaceDomains["T1"] = "example"
 	a.SetNowFunc(func() time.Time { return time.UnixMilli(1700000000000) })
-	svc := &fakeAppHomeService{home: apphome.Home{AppID: "A00000APP01", TeamID: "T00000TEAM1", Enabled: true, MessagesTab: true, View: colonyHomeView(t)}}
+	svc.home = apphome.Home{AppID: "A00000APP01", TeamID: "T00000TEAM1", Enabled: true, MessagesTab: true, View: colonyHomeView(t)}
 	a.SetAppHomeService(svc)
 	a.appHome.after = func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return nil }
 	var opened []string

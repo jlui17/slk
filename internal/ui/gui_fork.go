@@ -192,6 +192,12 @@ func (g *guiApp) entryMark(channelID string) bool {
 	return asked
 }
 
+// stepMayMark says whether the update in hand may mark read a
+// conversation it puts on screen without entering it (an app's Messages
+// tab): always outside slk gui, and in slk gui only a page's step, the
+// rule noteEntry keeps for an entry.
+func (g *guiApp) stepMayMark() bool { return !g.on || g.pageStep }
+
 // EntryMarkAllowed is entryMark for the channel fetch, which marks the
 // conversation it fetched read on entry. Safe off the update loop.
 func (a *App) EntryMarkAllowed(channelID string) bool { return a.gui.entryMark(channelID) }

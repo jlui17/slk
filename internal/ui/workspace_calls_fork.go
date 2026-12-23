@@ -114,6 +114,14 @@ func (a *App) channelsHere() core.ChannelService {
 	return channelsIn{a.channels, a.activeTeamID, a.callsIn}
 }
 
+// channelsOf is the channel service for a mark as read of a
+// conversation that names its own workspace: an app's Home keeps the
+// one it was opened in, which slk can have left by the time its
+// Messages tab is shown.
+func (a *App) channelsOf(teamID string) core.ChannelService {
+	return channelsIn{a.channels, teamID, a.callsIn}
+}
+
 type channelsIn struct {
 	core.ChannelService
 	teamID string

@@ -182,6 +182,7 @@ func TestCallsThatNameTheirWorkspaceAreBound(t *testing.T) {
 		"threads.SendReply": "threadServiceOf",
 		"reactions.Add":     "reactionsHere", "reactions.Remove": "reactionsHere",
 		"channels.MarkRead": "channelsHere", "channels.Join": "channelsHere",
+		"homeChannels.MarkRead":     "channelsOf", // an app's Home names its workspace
 		"messageSvc.MarkUnread":     "marksUnreadIn",
 		"svc.PressAttachmentAction": "interactionsHere",
 	}

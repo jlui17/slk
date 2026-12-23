@@ -146,8 +146,7 @@ func (a *App) pageAppHomeTab(act gui.Action) (tea.Cmd, pageOutcome) {
 	case tab == "messages" && s.model.HomeOnly():
 		return nil, refused("This app has no Messages tab.")
 	case tab == "messages" && a.view == ViewAppHome:
-		a.showMessagesTab()
-		return nil, done
+		return a.showMessagesTab(), done
 	case tab != "home" && tab != "messages":
 		return nil, refused("An app has no such tab.")
 	}

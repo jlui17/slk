@@ -1545,7 +1545,7 @@ What a terminal slk does and slk gui does not:
 
 | Terminal slk | slk gui |
 |---|---|
-| Marks a conversation read on entry; marks arrivals and fetched threads read while the terminal has focus | Never has focus. An entry marks only when a page asked for it (the update is a page request or its chain, `notePageStep`; one mark per entry, the App's fresh-cache mark and the fetch's in cmd/slk through `EntryMarkAllowed`). Arrivals and fetched threads stay staged until a page someone looks at shows them, the page's rule |
+| Marks a conversation read on entry, and an app's direct message when its Messages tab takes the Home's place; marks arrivals and fetched threads read while the terminal has focus | Never has focus. An entry marks only when a page asked for it (the update is a page request or its chain, `notePageStep`; one mark per entry, the App's fresh-cache mark and the fetch's in cmd/slk through `EntryMarkAllowed`), and an app's Messages tab only when a page asked for the tab (`stepMayMark`). Arrivals and fetched threads stay staged until a page someone looks at shows them, the page's rule |
 | Onboards when no workspace is set up | Exits and says to run `slk --add-workspace` |
 | Reads and writes the pane's saved state, under its herdr pane's id | Its own, under the key `gui` ("It comes back where it was", above) |
 | herdr: agent status, tab label, resume command, focus watcher, `W` | None (`[herdr]` off in memory). The pinned threads' titles and the agent status judge's verdicts still run: they need `herdr.tab_name_model`, not herdr |
@@ -3143,7 +3143,10 @@ terminal's sends and their answers on the way to the reducers:
   `TestMessagesOfTheFourCallsNameTheirWorkspace` fails on a message
   made with no workspace, `TestCallsThatNameTheirWorkspaceAreBound` on
   a call made on the unbound service, and `TestCallsNameTheirWorkspace`
-  on a `main.go` that sets no such field.
+  on a `main.go` that sets no such field. The mark an app's Messages
+  tab makes goes to the workspace its Home was opened in
+  (`channelsOf`), which the first ready of another workspace can have
+  taken slk from while the Home stayed open.
 - **What he typed after Enter could be marked sent with the message.**
   A save and a send are each their own command, and `cmd/slk`'s draft
   engine takes a conversation's calls in the order they reach its lock,

@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gammons/slk/internal/debuglog"
+	"github.com/gammons/slk/internal/ids"
 	"github.com/gammons/slk/internal/slackurl"
 	"github.com/gammons/slk/internal/ui/apphome"
 	"github.com/gammons/slk/internal/ui/appshortcuts"
@@ -160,12 +161,56 @@ func (s *appHomeState) isOpen(teamID, channelID string) bool {
 	return s.channelID != "" && s.teamID == teamID && s.channelID == channelID
 }
 
-// showMessagesTab swaps the Home tab for the DM.
-func (a *App) showMessagesTab() {
-	if a.view == ViewAppHome {
-		a.view = ViewChannels
-	}
+// showMessagesTab swaps the Home tab for the DM, and marks the DM read:
+// its messages are now shown.
+func (a *App) showMessagesTab() tea.Cmd {
 	a.appHome.model.CloseBox()
+	if a.view != ViewAppHome {
+		return nil
+	}
+	a.view = ViewChannels
+	return a.markAppMessagesRead()
+}
+
+// markAppMessagesRead marks the open app DM read up to the newest
+// message its pane holds, which is what the Messages tab draws, by the
+// call of entering a conversation (reduceChannelSelected, tier 1). What
+// arrived while the Home covered the DM stayed unread
+// (contentPanesDrawn), and nothing else marks it once it is shown: an
+// arrival is marked as it comes, and an entry on entering.
+//
+// It sends one conversations.mark, for this DM, to the workspace the
+// Home was opened in. It sends none when the pane holds no message
+// Slack knows (an ephemeral and a send on its way are not ones), and
+// none in slk gui unless a page asked for the tab. It sends one each
+// time the tab comes in front, new message or not: slk keeps no record
+// of what Slack holds as read that is sure enough to skip one by (a
+// mark Slack refused is not reported back, and a mark as unread made
+// elsewhere can reach slk late).
+func (a *App) markAppMessagesRead() tea.Cmd {
+	s := &a.appHome
+	ts := newestMarkableTS(a.messagepane.Messages())
+	if ts == "" || !a.gui.stepMayMark() {
+		return nil
+	}
+	homeChannels := a.channelsOf(s.teamID)
+	chID, latestTS := ids.ChannelID(s.channelID), ids.MessageTS(ts)
+	// Recorded before issuing, as the entry does: Slack echoes the mark
+	// back as channel_marked (selfMarkDedup).
+	a.selfMarks.record(selfMarkKey{channelID: s.channelID, ts: ts})
+	return func() tea.Msg { return homeChannels.MarkRead(chID, latestTS) }
+}
+
+// newestMarkableTS is the ts of the newest of msgs a channel's read
+// mark may land on, or "" for none: Slack knows neither an ephemeral
+// nor a send still on its way ("local:") as a message.
+func newestMarkableTS(msgs []messages.MessageItem) string {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if m := msgs[i]; !m.Ephemeral && m.TS != "" && !strings.HasPrefix(m.TS, "local:") {
+			return m.TS
+		}
+	}
+	return ""
 }
 
 // showHomeTab swaps the DM for the Home tab, and tells the app, as
@@ -211,7 +256,7 @@ func (a *App) appHomeKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		switch a.view {
 		case ViewAppHome:
 			if !s.model.HomeOnly() {
-				a.showMessagesTab()
+				return a.showMessagesTab(), true
 			}
 			return nil, true
 		case ViewChannels:
@@ -318,10 +363,11 @@ func (a *App) openAppHomeLink(url string, inTab bool) tea.Cmd {
 // message is selected, unless the app has none.
 func (a *App) routeHomeLink(url string) tea.Cmd {
 	pl, ok := slackurl.Parse(url)
+	var mark tea.Cmd
 	if ok && string(pl.ChannelID) == a.appHome.channelID && a.permalinkBelongsToActiveWorkspace(pl) && !a.appHome.model.HomeOnly() {
-		a.showMessagesTab()
+		mark = a.showMessagesTab()
 	}
-	return a.routeLink(url, HerdrNone)
+	return tea.Batch(mark, a.routeLink(url, HerdrNone))
 }
 
 func (a *App) appHomeClickCmd(in apphome.Intent) tea.Cmd {
@@ -454,22 +500,25 @@ var reduceAppHome reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 }
 
 // applyAppHome shows the loaded Home tab, or the DM when the app has
-// none or it could not be read.
+// none or it could not be read: the DM then takes the place of the
+// loading Home, and is marked read as m marks it.
 func (a *App) applyAppHome(m appHomeLoadedMsg) tea.Cmd {
 	s := &a.appHome
 	if m.err != nil {
 		debuglog.General("conversations.info return_app_home %s: %v", m.channelID, m.err)
 		app := s.model.AppName()
+		mark := a.showMessagesTab()
 		a.closeAppHome()
-		return func() tea.Msg { return ToastMsg{Text: "Could not load " + app + "'s Home"} }
+		return tea.Batch(mark, func() tea.Msg { return ToastMsg{Text: "Could not load " + app + "'s Home"} })
 	}
 	if !m.home.Enabled {
 		if s.noHome == nil {
 			s.noHome = map[string]bool{}
 		}
 		s.noHome[m.channelID] = true
+		mark := a.showMessagesTab()
 		a.closeAppHome()
-		return nil
+		return mark
 	}
 	s.appID, s.appTeam = m.home.AppID, m.home.TeamID
 	if s.appTeam == "" {
