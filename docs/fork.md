@@ -10637,7 +10637,11 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   check of the run beside it while other work held the load at 50. The
   runner runs a check that failed on the lanes again alone, after the
   lanes, and reports each row that failed on the lanes and passed alone
-  as a timing row, counted, not as a failure of the run. A check that
+  as a timing row, counted, not as a failure of the run. That holds
+  only when both runs read the same files: the runner hashes
+  `tools/pagetest` and the page's files as each run starts, and a check
+  that passed alone after they changed (a builder mended it while the
+  run went on) is reported as that, and writes no timing row. A check that
   needs a quiet machine says `// page-test: alone` (still-clock) and
   runs only in that tail. An alone run waits at the head of the queue
   of slots for a quiet one: until 3 other checks at most hold a slot

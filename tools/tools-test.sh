@@ -36,6 +36,7 @@ gui-refresh|tools/gui-refresh-test.sh|tools/gui-refresh.sh tools/backend.sh tool
 host-bridge|python3 tools/host-bridge-test.py|tools/host-bridge.py tools/host-bridge-test.py tools/claude-host/host.py
 fork-boundary|python3 tools/fork-boundary-test.py|tools/fork-boundary.py tools/fork-boundary-test.py
 page-test|tools/page-test-test.sh|tools/page-test.sh tools/page-test-test.sh
+page-test-run|tools/page-test-run-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/page-test-run-test.sh
 prove|tools/prove-test.sh|tools/prove.py tools/prove-test.sh
 land|tools/land-test.sh|tools/land.sh tools/land-test.sh
 land-faults|tools/land-fault-test.sh|tools/land.sh tools/land-fault-test.sh

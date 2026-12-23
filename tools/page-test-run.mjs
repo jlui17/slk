@@ -24,9 +24,13 @@
 // quiet slot, with QUIET_OTHERS other checks at most. A check's time
 // here leaves out its wait for a slot. Every row that failed on the
 // lanes and passed alone is written to TIMING_ROWS with the slots held
-// and the load when its check failed. Ctrl+C stops the checks this
-// runner started, by their pids, and the Chromes they started.
+// and the load when its check failed, when both runs read the same files
+// (readBy): a check whose script, shared files, fixtures or page changed
+// between its two runs passed alone on other files, which says nothing of
+// timing, and is reported as that. Ctrl+C stops the checks this runner
+// started, by their pids, and the Chromes they started.
 import { spawn, execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -97,8 +101,22 @@ const running = new Map(); // pid -> child
 const t0 = performance.now();
 const secs = (ms) => Math.round(ms / 100) / 10;
 
+// readBy is what a check's run reads, as one hash of names and contents:
+// every file under tools/pagetest (its script, what it imports, its
+// fixtures) and the page's files, which a check loads at each page load.
+function readBy() {
+  const h = crypto.createHash('sha256');
+  for (const root of [dir, path.join(tools, '..', 'internal', 'gui', 'assets')]) {
+    if (!fs.existsSync(root)) continue;
+    const files = fs.readdirSync(root, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+    for (const f of files.sort()) h.update(f).update(fs.readFileSync(f));
+  }
+  return h.digest('hex');
+}
+
 function run(name, part) {
   return new Promise((resolve) => {
+    const read = readBy();
     const folder = path.join(shots, part === 'alone' ? `${name}.alone` : name);
     fs.mkdirSync(folder, { recursive: true });
     const log = fs.openSync(`${folder}.log`, 'w');
@@ -118,7 +136,7 @@ function run(name, part) {
       const slot = lines.map((l) => l.match(/^INFO slot: waited ([\d.]+) s for a (?:quiet )?slot, (\d+) others held$/)).find(Boolean);
       const waited = slot ? Number(slot[1]) * 1000 : 0;
       const r = {
-        name, part, code: code ?? signal, ms: performance.now() - start - waited, waited,
+        name, part, read, code: code ?? signal, ms: performance.now() - start - waited, waited,
         pass: lines.filter((l) => l.startsWith('PASS')).length, fail: fails.length,
         fails, tally: lines.findLast((l) => /^\d+ passed, \d+ failed$/.test(l)) || '',
       };
@@ -231,6 +249,7 @@ try {
 const rowName = (l) => l.replace(/^(FAIL|ERROR)\s+/, '').split('  ')[0];
 const real = [];
 const timing = [];
+const changed = [];
 const table = [];
 for (const n of checks) {
   const p = results.get(n);
@@ -238,14 +257,14 @@ for (const n of checks) {
   let status;
   if (alone.has(n)) status = a.ok ? 'pass (alone)' : 'FAIL (alone)';
   else if (p.ok) status = 'pass';
-  else if (a.ok) status = 'pass alone, failed in parallel: timing';
+  else if (a.ok) status = a.read === p.read ? 'pass alone, failed in parallel: timing' : 'pass alone on changed files, failed in parallel';
   else status = 'FAIL in parallel and alone';
   if (a && !a.ok) real.push({ name: n, rows: a.fails });
   if (p && !p.ok && a) {
     const aloneRows = new Set(a.fails.map(rowName));
     const rows = p.fails.filter((l) => !aloneRows.has(rowName(l)));
-    if (rows.length) timing.push({ name: n, rows });
-    for (const l of rows) fs.appendFileSync(TIMING_ROWS, JSON.stringify({ at: new Date().toISOString(), check: n, row: rowName(l), lanes: Math.min(lanes, parallel.length), ...p.machine }) + '\n');
+    if (rows.length) (a.read === p.read ? timing : changed).push({ name: n, rows });
+    if (a.read === p.read) for (const l of rows) fs.appendFileSync(TIMING_ROWS, JSON.stringify({ at: new Date().toISOString(), check: n, row: rowName(l), lanes: Math.min(lanes, parallel.length), ...p.machine }) + '\n');
   }
   const r = a && !p ? a : p;
   table.push([n, status, `${r.pass}/${r.fail}`, secs(r.ms), a && p ? secs(a.ms) : '']);
@@ -264,6 +283,10 @@ const rows = timing.reduce((k, t) => k + t.rows.length, 0);
 if (timing.length) {
   console.log(`\nfailed in the parallel part, passed alone (timing rows, each written to ${TIMING_ROWS}): ${rows} rows in ${timing.length} checks`);
   for (const t of timing) for (const l of t.rows) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
+}
+if (changed.length) {
+  console.log(`\nfailed in the parallel part, passed alone after files the check reads changed (tools/pagetest or the page's; not timing rows, none written): ${changed.reduce((k, t) => k + t.rows.length, 0)} rows in ${changed.length} checks`);
+  for (const t of changed) for (const l of t.rows) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
 }
 if (real.length) {
   console.log(`\nfailed alone too:`);
