@@ -1,13 +1,86 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/gammons/slk/internal/cache"
 	"github.com/gammons/slk/internal/usernames"
 )
+
+// TestFetchChannelMessages_KeptWhileAnotherSlkWrites is the regression
+// for a conversation that came back to its newest message alone, under
+// the "new" line, with the history it had shown gone: the history was
+// fetched while another writer held the cache, none of it was kept, and
+// the conversation was stamped read from Slack all the same, so its next
+// opening drew the cache. What a fetch shows is what the cache then
+// holds. The slk here is not the one that made the cache file, as in
+// TestUpsertMessages_WaitsForAnotherWriter (internal/cache).
+func TestFetchChannelMessages_KeptWhileAnotherSlkWrites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cache.db")
+	first, err := cache.New(path)
+	if err != nil {
+		t.Fatalf("cache.New: %v", err)
+	}
+	defer first.Close()
+	if err := first.UpsertWorkspace(cache.Workspace{ID: "T1", Name: "T"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.UpsertChannel(cache.Channel{ID: "C1", WorkspaceID: "T1", Name: "general", Type: "channel"}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := cache.New(path)
+	if err != nil {
+		t.Fatalf("cache.New: %v", err)
+	}
+	defer db.Close()
+
+	raw, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	writer, err := raw.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+
+	// The other writer takes the cache as Slack answers and keeps it
+	// while the fetch writes what Slack sent.
+	written := make(chan error, 1)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := writer.ExecContext(context.Background(), `BEGIN IMMEDIATE`); err != nil {
+			t.Errorf("the other writer's begin: %v", err)
+		}
+		time.AfterFunc(100*time.Millisecond, func() {
+			_, err := writer.ExecContext(context.Background(), `COMMIT`)
+			written <- err
+		})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"messages":[
+			{"type":"message","user":"U1","ts":"1700000003.000100","text":"three"},
+			{"type":"message","user":"U1","ts":"1700000002.000100","text":"two"},
+			{"type":"message","user":"U1","ts":"1700000001.000100","text":"one"}]}`))
+	}))
+	defer srv.Close()
+
+	names := newUserNameStore(map[string]string{"U1": "Alice"})
+	shown := fetchChannelMessages(newTestClient(t, srv), "C1", db, names, "15:04", nil, nil)
+	if err := <-written; err != nil {
+		t.Fatalf("the other writer's commit: %v", err)
+	}
+	kept := loadCachedMessages(db, "U0SELF", "C1", names, "15:04", nil)
+	if len(shown) != 3 || len(kept) != len(shown) {
+		t.Errorf("the fetch showed %d messages and the cache kept %d, want 3 and 3", len(shown), len(kept))
+	}
+}
 
 // TestFetchThreadReplies_ThreadLongerThanOnePageInOrder is the regression
 // for a 1735-reply thread whose open panel ended two weeks back, with

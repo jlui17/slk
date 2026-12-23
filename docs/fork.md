@@ -1285,6 +1285,41 @@ tried: the driver's OFD locks (`sqlite.OFDLocking`), which no stray
 close drops. They are Linux-only and change how every slk locks the
 cache, and this cause was one dropped file.
 
+A transaction on the cache takes the write lock as it begins
+(`_txlock=immediate` in `dsnPragmas`), where `busy_timeout` waits for
+another writer. SQLite's default takes the lock at the transaction's
+first write and waits there only when the transaction has not read: one
+that has read is refused at once. A connection's first statement on
+`messages` reads unasked, because preparing it opens the search index
+its triggers feed (`messages_fts`), and the index reads its own tables.
+So a history batch (`UpsertMessages`) on a connection new to `messages`,
+begun while another connection wrote, was refused every row at once,
+committed nothing and answered no error. The fetch drew the history from
+memory and stamped the conversation read from Slack, and its next
+opening inside the 30 s a fresh cache lasts drew what the cache held:
+the messages that came later, under the "new" line, and none of the
+history (1 of 14 starts in the behaviour test's container). Measured
+with another connection holding the write lock for 0.3 s
+(`TestUpsertMessages_WaitsForAnotherWriter` is the first row):
+
+| the batch's connection had first run | before | now |
+| --- | --- | --- |
+| nothing | 0 of 3 rows, in 0.07 ms | 3 rows, after the wait |
+| a read of `channels` | 0 of 3, in 0.08 ms | 3, after the wait |
+| a read of `messages_fts` | 3, after the wait | 3, after the wait |
+| an upsert of one message | 3, after the wait | 3, after the wait |
+| nothing, on a cache without the index | 3, after the wait | 3, after the wait |
+
+Every transaction on the cache writes, and none writes through another
+connection while it is open, so none holds the lock longer than it did.
+Rejected: a first statement that writes another table, the way
+`writePinnedThreads` and `ApplyReactionEvent` take the lock (each
+transaction on `messages` would have to carry it); and a read of the
+index on each new connection (the pool opens connections on its own).
+The limit: a batch that cannot begin within the busy timeout answers an
+error the fetch does not read, so the conversation is stamped all the
+same.
+
 ## Several builds of slk on one cache
 
 The app (`slk gui`) and the panes are separate slks on one `cache.db`,

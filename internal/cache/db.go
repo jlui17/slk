@@ -42,7 +42,13 @@ type DB struct {
 //     worst case on power loss is losing the last commits, which for
 //     a cache rebuilt from Slack means a slightly staler cache. Would
 //     be wrong if this database ever held data Slack can't re-serve.
-const dsnPragmas = "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)"
+//   - _txlock=immediate: a transaction takes the write lock as it
+//     begins, where busy_timeout waits for it. SQLite's default takes
+//     it at the first write, and a transaction that has read by then
+//     fails at once under another writer; a connection's first
+//     statement on messages reads, to open the search index. Every
+//     transaction here writes. See docs/fork.md, "Many slks, one cache".
+const dsnPragmas = "_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)"
 
 // appendPragmas returns dsn with the per-connection pragmas spliced
 // into its query string. Handles plain paths, ":memory:", and

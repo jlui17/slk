@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // TestUpsertMessages_MatchesIndividualUpserts pins UpsertMessages to
@@ -75,6 +76,55 @@ func TestUpsertMessages_EmptyBatchIsNoOp(t *testing.T) {
 	defer db.Close()
 	if err := db.UpsertMessages(nil); err != nil {
 		t.Fatalf("UpsertMessages(nil): %v", err)
+	}
+}
+
+// TestUpsertMessages_WaitsForAnotherWriter is the regression for a
+// conversation that came back holding only its newest message: its
+// history was fetched while another connection was writing, and the
+// batch lost every row at once, with no wait and no error. The batch's
+// handle is opened on a file that exists, as every slk's after the
+// first is, so its connection has not used the search index yet (the
+// handle that makes the file has: it made the index).
+func TestUpsertMessages_WaitsForAnotherWriter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cache.db")
+	other, err := New(path)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer other.Close()
+	if err := other.UpsertWorkspace(Workspace{ID: "T1", Name: "Test", Domain: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := New(path)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer db.Close()
+
+	writing, err := other.conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writing.Exec(`UPDATE workspaces SET name = name`); err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan error, 1)
+	time.AfterFunc(100*time.Millisecond, func() { written <- writing.Commit() })
+
+	msgs := benchMessages(3)
+	if err := db.UpsertMessages(msgs); err != nil {
+		t.Fatalf("UpsertMessages: %v", err)
+	}
+	if err := <-written; err != nil {
+		t.Fatalf("the other writer's commit: %v", err)
+	}
+	var kept int
+	if err := db.conn.QueryRow(`SELECT COUNT(*) FROM messages`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept != len(msgs) {
+		t.Errorf("a batch of %d written while another connection held the write lock kept %d", len(msgs), kept)
 	}
 }
 
