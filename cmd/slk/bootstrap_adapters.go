@@ -421,6 +421,7 @@ func bootUserDisplayName(u boot.User) string {
 // bot classification (MarkBotUser, synchronized) need no such ordering.
 func applyBootUsers(wctx *WorkspaceContext, res *bootstrap.Result) {
 	bootNames := make(map[string]string, len(res.Users))
+	nameBootSelf(bootNames, res.Self) // fork: bootstrap_self_fork.go
 	for _, u := range res.Users {
 		name := bootUserDisplayName(u)
 		bootNames[u.ID] = name

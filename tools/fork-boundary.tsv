@@ -22,6 +22,7 @@ cmd/slk/attachments.go	inplace	func extractAttachments
 cmd/slk/block_button_test.go	hook	func TestOnMessage_BotIDReachesItemAndCache	newUserNameFill		
 cmd/slk/block_button_test.go	hook	func TestOnMessage_BotIDReachesItemAndCache	newUserNameStore		
 cmd/slk/block_button_test.go	inplace	func TestOnMessage_BotIDReachesItemAndCache			
+cmd/slk/bootstrap_adapters.go	hook	func applyBootUsers	nameBootSelf	the reader's own name is known from connect, from the boot answer's self, so a message they send is headed by their name and not their user id when no earlier message of theirs is loaded; upstream names only the authors of the opened conversation's messages	TestApplyBootUsers_NamesTheReader
 cmd/slk/bootstrap_adapters.go	inplace	func applyBootUsers			
 cmd/slk/bootstrap_adapters.go	inplace	func countsAdapter.Counts			
 cmd/slk/bootstrap_adapters_test.go	hook	func TestApplyBootUsers_FillsTheMapsTheSidebarReads	usernames.NewStore		
