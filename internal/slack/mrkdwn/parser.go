@@ -20,6 +20,8 @@ type mdState struct {
 	prevTokenKind *kind
 	parseAngled   bool
 	memo          *parseMemo // fork: parser_fork.go
+	// fork: parser_fork.go (untilFence, restOfFenceLine)
+	lateFence, afterLateBlock bool
 }
 
 type parserToken = parsec.Combinator[rune, pstrings.Position, mdToken, *mdState]
@@ -467,7 +469,7 @@ func angledToken(state *mdState, buf buffer) (slack.RichTextSectionElement, mdEr
 
 // Parse a mrkdwn section element
 func sectionElement() parserInline {
-	return parsec.Choice(
+	return untilFence(notingLinks(parsec.Choice( // fork: parser_fork.go
 		"expected inline mrkdwn",
 		try(styled()),
 		castSingleton(try(angledToken)),
@@ -477,7 +479,7 @@ func sectionElement() parserInline {
 		castSingleton(try(link)),
 		castSingleton(try(emoji)),
 		castSingleton(try(castText(nonNewline))),
-	)
+	)))
 }
 
 // Parse an entire mrkdwn section until a newline
@@ -510,7 +512,7 @@ var newlineSection = parsec.Cast(newline, func(nl string) (slack.RichTextElement
 func listItem(state *mdState, buf buffer) (slack.RichTextElement, mdErr) {
 	indent := parsec.Cast(whitespaces, func(s string) (int, error) { return len(s) / 2, nil })
 	markerBullet := parsec.SkipAfter(whitespace, parsec.Or("expected bullet", try(punctS('-')), try(punctS('*'))))
-	bullet := parsec.And(parsec.SkipAfter(markerBullet, indent), section, func(ind int, s slack.RichTextElement) *slack.RichTextList {
+	bullet := parsec.And(parsec.SkipAfter(markerBullet, indent), itemSection, func(ind int, s slack.RichTextElement) *slack.RichTextList { // fork: parser_fork.go
 		return &slack.RichTextList{
 			Type:     slack.RTEList,
 			Elements: []slack.RichTextElement{s},
@@ -519,7 +521,7 @@ func listItem(state *mdState, buf buffer) (slack.RichTextElement, mdErr) {
 		}
 	})
 	markerNumbered := parsec.SkipAfter(whitespace, parsec.SkipAfter(punct('.'), integer))
-	numbered := parsec.And(parsec.And(indent, markerNumbered, mkSlice), section, func(indOffset []int, s slack.RichTextElement) *slack.RichTextList {
+	numbered := parsec.And(parsec.And(indent, markerNumbered, mkSlice), itemSection, func(indOffset []int, s slack.RichTextElement) *slack.RichTextList { // fork: parser_fork.go
 		return &slack.RichTextList{
 			Type:     slack.RTEList,
 			Elements: []slack.RichTextElement{s},
@@ -613,7 +615,7 @@ var elementOrNewline = parsec.Choice(
 
 // Parse the entire mrkdwn block.
 var block = parsec.Cast(
-	parsec.Some(0, "expected mrkdwn block", elementOrNewline),
+	parsec.Some(0, "expected mrkdwn block", restOfFenceLine(elementOrNewline)), // fork: parser_fork.go
 	func(elems []slack.RichTextElement) (*slack.RichTextBlock, error) {
 		return slack.NewRichTextBlock("", mergeLinear(fixListIndentsOffsets(elems))...), nil // fork: util_fork.go
 	},

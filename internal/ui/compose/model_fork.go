@@ -122,9 +122,11 @@ func (c textColumn) chips(width int, render func(width int) string) string {
 }
 
 // A mention is text, and mentions no one, inside a word (the @here of
-// me@here.com) and in code, which keeps what was typed: as in the Slack
-// app. TranslateMentionsForSend leaves both as typed, and
-// MentionsForEdit leaves a token in either place in wire form.
+// me@here.com), in code, which keeps what was typed, inside a link (the
+// @here of https://social.example/@here) and right after a link with
+// nothing between them (the @owen of social.example/@owen): as in the
+// Slack app. TranslateMentionsForSend leaves all four as typed, and
+// MentionsForEdit leaves a token in any of those places in wire form.
 
 // mentionInWord reports whether a mention that starts at byte i of text
 // is inside a word: the nearest letter before it, back over the marks
@@ -179,50 +181,121 @@ func nameIsText(text string, i int) bool {
 	return open >= 0 && !strings.ContainsAny(text[open+len(group):i-1], "<>| \n")
 }
 
-// inCode reports whether byte i of a text is in code, given the text's
-// mrkdwn.CodeSpans.
-func inCode(code [][2]int, i int) bool {
-	n := sort.Search(len(code), func(n int) bool { return code[n][1] > i })
-	return n < len(code) && code[n][0] <= i
+// codeAndLinks is where text holds code and links, as one list in the
+// order of the text (mrkdwn.CodeAndLinkSpans; the two never overlap).
+func codeAndLinks(text string) [][2]int {
+	code, links := mrkdwn.CodeAndLinkSpans(text)
+	spans := append(code, links...)
+	sort.Slice(spans, func(i, j int) bool { return spans[i][0] < spans[j][0] })
+	return spans
+}
+
+// inSpans reports whether byte i of a text is in one of spans, which
+// are in the order of the text.
+func inSpans(spans [][2]int, i int) bool {
+	n := sort.Search(len(spans), func(n int) bool { return spans[n][1] > i })
+	return n < len(spans) && spans[n][0] <= i
+}
+
+// endsName is endsMention, which a fence that opens a block passes
+// too: it ends the name as the end of a line would, and the name is a
+// mention beside the block.
+func endsName(text string, end int) bool {
+	return endsMention(text, end) || mrkdwn.OpensBlock(text[end:])
 }
 
 // textMentions says where a mention in one text is text.
 type textMentions struct {
-	text string
-	code [][2]int // mrkdwn.CodeSpans(text)
+	text  string
+	spans [][2]int // codeAndLinks(text)
 }
 
 func textMentionsOf(text string) textMentions {
-	return textMentions{text, mrkdwn.CodeSpans(text)}
+	return textMentions{text, codeAndLinks(text)}
+}
+
+// endsAt reports whether one of spans, which are in the order of the
+// text, ends right before byte i.
+func endsAt(spans [][2]int, i int) bool {
+	n := sort.Search(len(spans), func(n int) bool { return spans[n][1] >= i })
+	return n < len(spans) && spans[n][1] == i
 }
 
 // ifMention is typed, the name MentionsForEdit writes for the token at
-// byte i, or "" where the name would be sent as text.
+// byte i, or "" where the name would be sent as text: inside a word, in
+// code, in a link or right after one. A link that stops at the token
+// can go on through the name (https://social.example#<@U1> is a link
+// and a mention, and https://social.example#@owen one link), so what
+// the token touches, the text around it up to white space, is read
+// with the name written in the token's place, as a send would read it.
+// It is read for each token: the whole line would cost a long line of
+// mentions the square of its length.
 func (t textMentions) ifMention(i int, typed string) string {
-	if mentionInWord(t.text, i) || inCode(t.code, i) {
+	if typed == "" || mentionInWord(t.text, i) || inSpans(t.spans, i) || endsAt(t.spans, i) {
+		return ""
+	}
+	const space = " \n\t"
+	end := i + strings.IndexByte(t.text[i:], '>') + 1
+	from := strings.LastIndexAny(t.text[:i], space) + 1
+	to := end + strings.IndexAny(t.text[end:]+"\n", space)
+	if slices.Contains(textTriggers(t.text[from:i]+typed+t.text[end:to]), i-from) {
 		return ""
 	}
 	return typed
 }
 
-// hideCodeMentions hides the code of text from TranslateMentionsForSend:
-// it gives text with each @ and # in code swapped for a rune text does
-// not hold, so that no name is found there, and show, which puts them
-// back in the translated text. The code is found once, in the text as
-// typed: what TranslateMentionsForSend writes moves every byte after it.
-func hideCodeMentions(text string) (hidden string, show func(string) string) {
-	show = func(s string) string { return s }
-	if !strings.ContainsAny(text, "@#") {
-		return text, show
+// textTriggers is where the @ and # of text are text whatever name
+// follows them: in code, in a link, and right after a link. A link
+// ends right before a name when it ends there in the text with the
+// name's token written, and every token starts with "<": text is read
+// once more with a "<" in place of each @ and # that follows something
+// other than white space, and such a one is text where a link ends at
+// it. (social.example/@owen as typed holds no link, and its token made
+// one of social.example/.)
+func textTriggers(text string) []int {
+	// Code has a tick, and a link a dot, a colon or the "(" of
+	// [text](address).
+	if !strings.ContainsAny(text, "@#") || !strings.ContainsAny(text, "`.:(") {
+		return nil
 	}
-	var at []int
-	for _, span := range mrkdwn.CodeSpans(text) {
-		for i := span[0]; i < span[1]; i++ {
-			if text[i] == '@' || text[i] == '#' {
-				at = append(at, i)
-			}
+	spans := codeAndLinks(text)
+	var at, after []int
+	for i := 0; i < len(text); i++ {
+		if text[i] != '@' && text[i] != '#' {
+			continue
+		}
+		if inSpans(spans, i) {
+			at = append(at, i)
+		} else if i > 0 && strings.IndexByte(" \n\t", text[i-1]) < 0 && !mentionInWord(text, i) {
+			after = append(after, i)
 		}
 	}
+	if len(after) == 0 {
+		return at
+	}
+	token := []byte(text)
+	for _, i := range after {
+		token[i] = '<'
+	}
+	_, links := mrkdwn.CodeAndLinkSpans(string(token))
+	for _, i := range after {
+		if endsAt(links, i) {
+			at = append(at, i)
+		}
+	}
+	sort.Ints(at)
+	return at
+}
+
+// hideTextMentions hides from TranslateMentionsForSend the @ and # of
+// text that are text whatever name follows (textTriggers): it gives
+// text with each of them swapped for a rune text does not hold, so that
+// no name is found there, and show, which puts them back in the
+// translated text. They are found once, in the text as typed: what
+// TranslateMentionsForSend writes moves every byte after it.
+func hideTextMentions(text string) (hidden string, show func(string) string) {
+	show = func(s string) string { return s }
+	at := textTriggers(text)
 	if len(at) == 0 {
 		return text, show
 	}

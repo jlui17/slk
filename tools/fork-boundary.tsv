@@ -866,12 +866,16 @@ internal/slack/mrkdwn/parser.go	hook	func bareLinkURL	bareHostMayLink
 internal/slack/mrkdwn/parser.go	hook	func fenced	notingCode		
 internal/slack/mrkdwn/parser.go	hook	func link	asToken		
 internal/slack/mrkdwn/parser.go	hook	func link	memoSome		
+internal/slack/mrkdwn/parser.go	hook	func listItem	itemSection x2		
 internal/slack/mrkdwn/parser.go	hook	func parseBlock	newParseMemo		
+internal/slack/mrkdwn/parser.go	hook	func sectionElement	notingLinks		
+internal/slack/mrkdwn/parser.go	hook	func sectionElement	untilFence		
 internal/slack/mrkdwn/parser.go	hook	func styledWith	memoStyled		
 internal/slack/mrkdwn/parser.go	hook	func tilRightDelim	tilRightDelimLoop		
 internal/slack/mrkdwn/parser.go	hook	func urlPartHandleMatchingBkts	asString		
 internal/slack/mrkdwn/parser.go	hook	func urlPartHandleMatchingBkts	memoSome		
 internal/slack/mrkdwn/parser.go	hook	var block	mergeLinear		
+internal/slack/mrkdwn/parser.go	hook	var block	restOfFenceLine		
 internal/slack/mrkdwn/parser.go	hook	var section	mergeSectionElementsLinear		
 internal/slack/mrkdwn/parser.go	hook	var urlHost	asString		
 internal/slack/mrkdwn/parser.go	hook	var urlHost	memoMany		
@@ -879,10 +883,13 @@ internal/slack/mrkdwn/parser.go	hook	var urlHostPart	asString
 internal/slack/mrkdwn/parser.go	hook	var urlHostPart	memoSome		
 internal/slack/mrkdwn/parser.go	hook	var urlUsername	asString		
 internal/slack/mrkdwn/parser.go	hook	var urlUsername	memoSome		
+internal/slack/mrkdwn/parser.go	member	type mdState	lateFence		
 internal/slack/mrkdwn/parser.go	member	type mdState	memo		
 internal/slack/mrkdwn/parser.go	inplace	func angledToken			
 internal/slack/mrkdwn/parser.go	inplace	func link			
+internal/slack/mrkdwn/parser.go	inplace	func listItem		the text of a bullet and of a numbered item is parsed by itemSection in place of section: a fence that starts the item and closes on its line is code in the item, where untilFence would end the item before it and leave an item holding nothing beside a block. The parser of the text is an argument in the middle of each of the two calls that build an item, so the name is swapped where it stands	TestListItemThatStartsWithAFence
 internal/slack/mrkdwn/parser.go	inplace	func parseBlock			
+internal/slack/mrkdwn/parser.go	inplace	func sectionElement		the choice of inline elements is wrapped whole: untilFence ends a line of text where a closed ``` fence starts, so the fence is a code block as in the Slack app, and notingLinks records each link the choice makes for CodeAndLinkSpans. The list of alternatives stays upstream's; a wrapper needs the call opened on the line above the list and closed on the line below it	TestFenceOpenedAfterTextIsABlock
 internal/slack/mrkdwn/parser.go	inplace	func styledWith			
 internal/slack/mrkdwn/parser.go	inplace	func tilRightDelim			
 internal/slack/mrkdwn/parser.go	inplace	func urlPartHandleMatchingBkts			
@@ -1228,7 +1235,8 @@ internal/ui/compose/model.go	hook	func Model.DraftView	.wrapWidth
 internal/ui/compose/model.go	hook	func Model.MentionsForEdit	.ifMention		
 internal/ui/compose/model.go	hook	func Model.MentionsForEdit	textMentionsOf		
 internal/ui/compose/model.go	hook	func Model.SetWidth	.wrapWidth		
-internal/ui/compose/model.go	hook	func Model.TranslateMentionsForSend	hideCodeMentions		
+internal/ui/compose/model.go	hook	func Model.TranslateMentionsForSend	endsName		
+internal/ui/compose/model.go	hook	func Model.TranslateMentionsForSend	hideTextMentions		
 internal/ui/compose/model.go	hook	func Model.TranslateMentionsForSend	nameIsText		
 internal/ui/compose/model.go	hook	func Model.View	.box		
 internal/ui/compose/model.go	hook	func Model.View	.frame		
@@ -1241,7 +1249,7 @@ internal/ui/compose/model.go	member	type Model	picks
 internal/ui/compose/model.go	member	type draftViewEntry	column		
 internal/ui/compose/model.go	inplace	func Model.DraftView			
 internal/ui/compose/model.go	inplace	func Model.SetWidth			
-internal/ui/compose/model.go	inplace	func Model.TranslateMentionsForSend		a name inside a word, in code or in the label of a group's token is text, as in the Slack app: the loop's test of a name it found also asks nameIsText, and the return puts back (show) each @ and # of code that hideCodeMentions swapped out above the loop. The loop stays upstream's, and what it writes moves the bytes after it, so the code is found before the loop and put back after it	TestMentionInsideAWordIsText
+internal/ui/compose/model.go	inplace	func Model.TranslateMentionsForSend		a name inside a word, in code, in a link or in the label of a group's token is text, as in the Slack app: the loop's test of a name it found also asks nameIsText, and the test of where a name ends is endsName, which a fence that opens a block passes too, and the return puts back (show) each @ and # that hideTextMentions swapped out above the loop: those of code and links, and those right after a link. The loop stays upstream's, and what it writes moves the bytes after it, so code and links are found before the loop and put back after it	TestMentionInsideAWordIsText
 internal/ui/compose/model.go	inplace	func Model.View			
 internal/ui/compose/preview.go	hook	func Model.PreviewBody	blockkit.RichTextToDrawnMrkdwn		
 internal/ui/compose/preview.go	inplace	func Model.PreviewBody			

@@ -61,6 +61,11 @@ func TestConvertTakesTimeLinearInTheText(t *testing.T) {
 		{"40 KB of _*", repeatTo("_*", kb40), 2 * time.Second},
 		{"40 KB of mixed openers", repeatTo("a *b _c ~d ", kb40), 2 * time.Second},
 		{"40 KB of a dotted host", repeatTo("a.", kb40), 2 * time.Second},
+		// A fence that closes far away, met from inside each of
+		// thousands of runs that fail (untilFence), and fences that
+		// each close at the next.
+		{"20 KB of *a  and a fence 20 KB long", repeatTo("*a ", kb40/2) + "```" + repeatTo("a ", kb40/2) + "```", 2 * time.Second},
+		{"40 KB of fences", repeatTo("a ``` ", kb40), 2 * time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			took, done := convertWithin(c.text, 20*time.Second)
@@ -251,94 +256,199 @@ func TestMarkersWithNothingBetweenStayText(t *testing.T) {
 	}
 }
 
-// Three ticks closed on their line, with text before them, are still
-// code: what the two empty runs around the code gave.
-func TestFenceClosedOnItsLineIsCode(t *testing.T) {
-	for _, c := range []struct{ in, code string }{
-		{"see ```x y``` this", "x y"},
-		{"see ``` x ``` this", " x "},
+// A fence opened after text on its line is a block, as in the Slack
+// app, with its code on that line or on the lines below: the text
+// before it and the text after it are paragraphs of their own.
+func TestFenceOpenedAfterTextIsABlock(t *testing.T) {
+	section := func(text string) string {
+		return `{"type":"rich_text_section","elements":[{"type":"text","text":` + strconv.Quote(text) + `}]}`
+	}
+	pre := func(text string) string {
+		return `{"type":"rich_text_preformatted","elements":[{"type":"text","text":` + strconv.Quote(text) + `}],"border":0}`
+	}
+	for _, c := range []struct {
+		in   string
+		want []string
+	}{
+		{"see ```x y``` this", []string{section("see "), pre("x y"), section(" this")}},
+		{"see ```\ncode\nmore\n``` this", []string{section("see "), pre("code\nmore"), section(" this")}},
+		{"see ```\ncode\n```\nnext", []string{section("see "), pre("code"), section("next")}},
+		{"a ```b``` c ```d``` e", []string{section("a "), pre("b"), section(" c "), pre("d"), section(" e")}},
+		{"word```x```", []string{section("word"), pre("x")}},
+		{"*a ```x``` b*", []string{section("*a "), pre("x"), section(" b*")}},
+		// No fence closes it: text, as typed.
+		{"see ``` this\nand more", []string{section("see ``` this\nand more")}},
 	} {
-		want := `{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"see "},{"type":"text","text":` +
-			strconv.Quote(c.code) + `,"style":{"code":true}},{"type":"text","text":" this"}]}]}`
+		want := `{"type":"rich_text","elements":[` + strings.Join(c.want, ",") + `]}`
 		if got := mustJSON(Convert(c.in)); got != want {
 			t.Errorf("Convert(%q)\n got  %s\n want %s", c.in, got, want)
+		}
+	}
+}
+
+// blockOf is the JSON of a block that holds elements.
+func blockOf(elements ...string) string {
+	return `{"type":"rich_text","elements":[` + strings.Join(elements, ",") + `]}`
+}
+
+func jsonText(s string) string { return `{"type":"text","text":` + strconv.Quote(s) + `}` }
+func jsonCode(s string) string {
+	return `{"type":"text","text":` + strconv.Quote(s) + `,"style":{"code":true}}`
+}
+func jsonSection(elements ...string) string {
+	return `{"type":"rich_text_section","elements":[` + strings.Join(elements, ",") + `]}`
+}
+func jsonPre(s string) string {
+	return `{"type":"rich_text_preformatted","elements":[` + jsonText(s) + `],"border":0}`
+}
+func jsonList(style string, items ...string) string {
+	return `{"type":"rich_text_list","elements":[` + strings.Join(items, ",") + `],"style":"` + style + `","indent":0,"border":0,"offset":0}`
+}
+
+// A list item that starts with a fence closed on its line holds the
+// fence's text as code, as before fences opened blocks after text: the
+// item was sent empty, with the block after the list. No item is sent
+// empty: a fence that starts an item and closes on a line below is a
+// block after the item's marker.
+func TestListItemThatStartsWithAFence(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"- ```x```", blockOf(jsonList("bullet", jsonSection(jsonCode("x"))))},
+		{"* ```x```", blockOf(jsonList("bullet", jsonSection(jsonCode("x"))))},
+		{"1. ```x```", blockOf(jsonList("ordered", jsonSection(jsonCode("x"))))},
+		{"1. ```x``` done", blockOf(jsonList("ordered", jsonSection(jsonCode("x"), jsonText(" done"))))},
+		{"- ```x```\n- ```y```", blockOf(jsonList("bullet", jsonSection(jsonCode("x")), jsonSection(jsonCode("y"))))},
+		{"- a\n- ```x```\n- b", blockOf(jsonList("bullet", jsonSection(jsonText("a")), jsonSection(jsonCode("x")), jsonSection(jsonText("b"))))},
+		{"- ``` x ```", blockOf(jsonList("bullet", jsonSection(jsonCode(" x "))))},
+		{"- ```\nx\n```", blockOf(jsonSection(jsonText("- ")), jsonPre("x"))},
+		// After the item's first text a fence opens a block.
+		{"- item ```x```", blockOf(jsonList("bullet", jsonSection(jsonText("item "))), jsonPre("x"))},
+	} {
+		got := mustJSON(Convert(c.in))
+		if got != c.want {
+			t.Errorf("Convert(%q)\n got  %s\n want %s", c.in, got, c.want)
+		}
+		if strings.Contains(got, `"elements":null`) || strings.Contains(got, `"elements":[]`) {
+			t.Errorf("Convert(%q) holds an empty element: %s", c.in, got)
+		}
+	}
+	if code, _ := CodeAndLinkSpans("- ```x @here```"); len(code) != 1 || code[0] != [2]int{5, 12} {
+		t.Errorf("CodeAndLinkSpans of an item's fence = %v, want [[5 12]]", code)
+	}
+}
+
+// A fence opens a block after text only when it holds more than white
+// space, and the text after the fence that closes a block opened after
+// text goes on as its line: it starts no list and no quote.
+func TestFenceAfterTextHoldsTextAndItsLineGoesOn(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"x ```\n\n``` y", blockOf(jsonSection(jsonText("x ```\n\n``` y")))},
+		{"x ``` ``` y", blockOf(jsonSection(jsonText("x ``` ``` y")))},
+		{"a ``` ``` ``` b", blockOf(jsonSection(jsonText("a ``` ``` ``` b")))},
+		{"use ```foo()``` - it works", blockOf(jsonSection(jsonText("use ")), jsonPre("foo()"), jsonSection(jsonText(" - it works")))},
+		{"x ```a``` 2. two", blockOf(jsonSection(jsonText("x ")), jsonPre("a"), jsonSection(jsonText(" 2. two")))},
+		{"x ```a``` > q", blockOf(jsonSection(jsonText("x ")), jsonPre("a"), jsonSection(`{"type":"text","text":" \u003e q"}`))},
+		{"x ```a``` - b ```c``` - d", blockOf(jsonSection(jsonText("x ")), jsonPre("a"), jsonSection(jsonText(" - b ")), jsonPre("c"), jsonSection(jsonText(" - d")))},
+		// The next line starts as a line does.
+		{"x ```a```\n- b", blockOf(jsonSection(jsonText("x ")), jsonPre("a"), jsonList("bullet", jsonSection(jsonText("b"))))},
+		// A fence at a line's start is upstream's, as it was.
+		{"```a``` - b", blockOf(jsonPre("a"), jsonList("bullet", jsonSection(jsonText("b"))))},
+	} {
+		if got := mustJSON(Convert(c.in)); got != c.want {
+			t.Errorf("Convert(%q)\n got  %s\n want %s", c.in, got, c.want)
 		}
 	}
 }
 
 // Ticks in a row before code are kept, every one of them: six of them
-// were read as a fence that holds nothing and dropped, and CodeSpans
-// gave where three of them are for the code.
+// are no fence that holds nothing, and CodeAndLinkSpans gives where
+// the code is.
 func TestTicksInARowBeforeCodeStayText(t *testing.T) {
+	text := func(s string) string { return `{"type":"text","text":` + strconv.Quote(s) + `}` }
+	code := func(s string) string { return `{"type":"text","text":` + strconv.Quote(s) + `,"style":{"code":true}}` }
+	section := func(elements ...string) string {
+		return `{"type":"rich_text_section","elements":[` + strings.Join(elements, ",") + `]}`
+	}
+	pre := func(s string) string {
+		return `{"type":"rich_text_preformatted","elements":[` + text(s) + `],"border":0}`
+	}
 	for _, c := range []struct {
-		in, before, code, after string
+		in, code string
+		want     []string
 	}{
-		{"a ```````x` b", "a ``````", "x", " b"},
-		{"a ```````x @here` b", "a ``````", "x @here", " b"},
+		{"a ```````x` b", "x", []string{section(text("a ``````"), code("x"), text(" b"))}},
+		{"a ```````x @here` b", "x @here", []string{section(text("a ``````"), code("x @here"), text(" b"))}},
+		{"a `````` `x` b", "x", []string{section(text("a `````` "), code("x"), text(" b"))}},
+		{"a ``````", "", []string{section(text("a ``````"))}},
+		{"a ```\n``` b", "", []string{section(text("a ```\n``` b"))}},
 		// The first fence that holds something: two ticks are its code.
-		{"a `````````x``` b", "a ````", "``x", " b"},
-		{"a `````` `x` b", "a `````` ", "x", " b"},
+		{"a `````````x``` b", "``x", []string{section(text("a ````")), pre("``x"), section(text(" b"))}},
 	} {
-		want := `{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":` + strconv.Quote(c.before) +
-			`},{"type":"text","text":` + strconv.Quote(c.code) + `,"style":{"code":true}},{"type":"text","text":` + strconv.Quote(c.after) + `}]}]}`
+		want := `{"type":"rich_text","elements":[` + strings.Join(c.want, ",") + `]}`
 		if got := mustJSON(Convert(c.in)); got != want {
 			t.Errorf("Convert(%q)\n got  %s\n want %s", c.in, got, want)
 		}
-		var held []string
-		for _, span := range CodeSpans(c.in) {
-			held = append(held, c.in[span[0]:span[1]])
+		var held string
+		spans, _ := CodeAndLinkSpans(c.in)
+		for _, span := range spans {
+			held += c.in[span[0]:span[1]]
 		}
-		if len(held) != 1 || held[0] != c.code {
-			t.Errorf("CodeSpans(%q) = %v, which hold %q, want %q", c.in, CodeSpans(c.in), held, c.code)
+		if len(spans) > 1 || held != c.code {
+			t.Errorf("CodeAndLinkSpans(%q) = %v, which hold %q, want %q", c.in, spans, held, c.code)
 		}
 	}
 }
 
-// CodeSpans names the code Convert makes, no more and no less: on every
-// text of TestMemoChangesNoConversion that holds a tick, the text in
-// its spans is the text of the block's code, and the spans come in
-// order, each after a tick that is in none.
-func TestCodeSpansAreTheCodeConvertMakes(t *testing.T) {
+// CodeAndLinkSpans names the code and the links Convert makes, no more
+// and no less, on every text of TestMemoChangesNoConversion: the text
+// in its code spans is the text of the block's code, each of its link
+// spans holds the text of one of the block's links, in order, and the
+// spans of each kind come in order, none inside another.
+func TestCodeAndLinkSpansAreWhatConvertMakes(t *testing.T) {
 	t.Parallel()
 	texts := testInputs(t)
 	everyText([]string{"*", "_", "~", "`", ">", " ", "\n", "a"}, 5, func(s string) { texts = append(texts, s) })
+	everyText([]string{"a", ".", "/", "(", ")", ":", "@", "<", ">", "|", "*", " ", "["}, 4, func(s string) { texts = append(texts, s) })
 	texts = append(texts, randomTexts(3000, 24)...)
 	// Ticks in a row, of every length up to ten.
 	for n := 2; n <= 10; n++ {
 		everyText([]string{strings.Repeat("`", n), "`", "x", " ", "\n"}, 5, func(s string) { texts = append(texts, s) })
 	}
-	checked, wrong := 0, 0
+	withCode, withLinks, wrong := 0, 0, 0
 	for _, text := range texts {
-		if !strings.Contains(text, "`") {
-			if spans := CodeSpans(text); spans != nil {
-				t.Fatalf("CodeSpans(%q) = %v, want none", text, spans)
-			}
+		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		checked++
-		var inSpans strings.Builder
-		end := 0
-		for _, span := range CodeSpans(text) {
-			if span[0] <= end || span[1] < span[0] {
-				t.Fatalf("CodeSpans(%q) = %v, want them in order and apart", text, CodeSpans(text))
+		code, links := CodeAndLinkSpans(text)
+		// A tick lies between two code spans; two links can touch.
+		for apart, spans := range [][][2]int{links, code} {
+			end := -1
+			for _, span := range spans {
+				if span[0] < end+apart || span[1] < span[0] {
+					t.Fatalf("CodeAndLinkSpans(%q) = %v, %v, want each in order and apart", text, code, links)
+				}
+				end = span[1]
 			}
-			end = span[1]
+		}
+		var inSpans strings.Builder
+		for _, span := range code {
 			// A block drops the line break before its closing fence.
 			inSpans.WriteString(strings.TrimSuffix(text[span[0]:span[1]], "\n"))
 		}
 		var inBlock strings.Builder
+		var blockLinks []string
 		plainTicks := 0
 		var walk func(elements []slack.RichTextElement)
 		inline := func(elements []slack.RichTextSectionElement, all bool) {
 			for _, e := range elements {
-				text, ok := e.(*slack.RichTextSectionTextElement)
-				if !ok {
-					continue
-				}
-				if all || text.Style != nil && text.Style.Code {
-					inBlock.WriteString(text.Text)
-				} else {
-					plainTicks += strings.Count(text.Text, "`")
+				switch v := e.(type) {
+				case *slack.RichTextSectionTextElement:
+					if all || v.Style != nil && v.Style.Code {
+						inBlock.WriteString(v.Text)
+					} else {
+						plainTicks += strings.Count(v.Text, "`")
+					}
+				case *slack.RichTextSectionLinkElement:
+					blockLinks = append(blockLinks, v.Text)
 				}
 			}
 		}
@@ -357,21 +467,31 @@ func TestCodeSpansAreTheCodeConvertMakes(t *testing.T) {
 			}
 		}
 		walk(parseBlock(text, true).Elements)
-		if inSpans.String() != inBlock.String() {
+		if len(code) > 0 {
+			withCode++
+		}
+		if len(links) > 0 {
+			withLinks++
+		}
+		ok := inSpans.String() == inBlock.String() && len(links) == len(blockLinks)
+		for i := 0; ok && i < len(links); i++ {
+			ok = strings.Contains(text[links[i][0]:links[i][1]], blockLinks[i])
+		}
+		if !ok {
 			if wrong++; wrong <= 10 {
-				t.Errorf("CodeSpans(%q) = %v hold %q, and the block's code is %q", text, CodeSpans(text), inSpans.String(), inBlock.String())
+				t.Errorf("CodeAndLinkSpans(%q) = %v, %v: the code spans hold %q and the block's code is %q, its links %q", text, code, links, inSpans.String(), inBlock.String(), blockLinks)
 			}
 		}
 		// No tick is dropped, in the texts of ticks in a row (the
 		// others hold links, whose ticks are not counted here): each
 		// is text, code, or one of the ticks around a span, which are
-		// two for a run and six for a fence.
-		around := strings.Count(text, "`") - strings.Count(inBlock.String(), "`") - plainTicks - 2*len(CodeSpans(text))
-		if strings.Trim(text, "`x \n") == "" && (around < 0 || around%4 != 0 || around > 4*len(CodeSpans(text))) {
+		// two for a run and six for a block.
+		around := strings.Count(text, "`") - strings.Count(inBlock.String(), "`") - plainTicks - 2*len(code)
+		if strings.Trim(text, "`x \n") == "" && (around < 0 || around%4 != 0 || around > 4*len(code)) {
 			if wrong++; wrong <= 10 {
-				t.Errorf("Convert(%q) keeps %d ticks as text and %d as code around %d spans, of %d", text, plainTicks, strings.Count(inBlock.String(), "`"), len(CodeSpans(text)), strings.Count(text, "`"))
+				t.Errorf("Convert(%q) keeps %d ticks as text and %d as code around %d spans, of %d", text, plainTicks, strings.Count(inBlock.String(), "`"), len(code), strings.Count(text, "`"))
 			}
 		}
 	}
-	t.Logf("%d texts with a tick, %d wrong", checked, wrong)
+	t.Logf("%d texts, %d with code, %d with links, %d wrong", len(texts), withCode, withLinks, wrong)
 }
