@@ -271,6 +271,7 @@ cmd/slk/main.go	hook	func run	guiMode
 cmd/slk/main.go	hook	func run	messages.SetMessageWidth		
 cmd/slk/main.go	hook	func run	messages.SetTimestampFormat		
 cmd/slk/main.go	hook	func run	newCacheFirstLoader		
+cmd/slk/main.go	hook	func run	newChannelVisitWriter		
 cmd/slk/main.go	hook	func run	newFollowedThreadLookup		
 cmd/slk/main.go	hook	func run	newPinnedThreadService		
 cmd/slk/main.go	hook	func run	notify.NewLeader		

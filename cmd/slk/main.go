@@ -332,6 +332,7 @@ func run(startupLink *slackurl.Permalink) error {
 	// writer records every subsequent change. Both sides are off when
 	// [restore] disabled is set.
 	paneWriter, paneRestore := openPaneState(db, cfg.Restore)
+	visitWriter := newChannelVisitWriter(db) // fork: channelvisits_fork.go
 
 	// Every instance running against this data dir sees the same
 	// messages, so they all notify unless one is elected to. First one
@@ -886,13 +887,7 @@ func run(startupLink *slackurl.Permalink) error {
 				if wctx == nil {
 					return
 				}
-				wctx.LastVisitedByChannel.Set(chIDStr, time.Now().Unix())
-				teamID := wctx.TeamID
-				go func() {
-					if err := db.RecordChannelVisit(teamID, chIDStr); err != nil {
-						log.Printf("warning: recording channel visit %s/%s: %v", teamID, chIDStr, err)
-					}
-				}()
+				visitWriter.Record(wctx, chIDStr) // fork: channelvisits_fork.go
 			},
 			Lookup: func(channelID ids.ChannelID) (string, string, bool) {
 				chIDStr := string(channelID)
@@ -2183,6 +2178,7 @@ func run(startupLink *slackurl.Permalink) error {
 	if paneWriter != nil {
 		paneWriter.Close()
 	}
+	visitWriter.Close() // fork: channelvisits_fork.go
 	shutdown(app, router)
 
 	return err

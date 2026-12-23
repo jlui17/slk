@@ -327,6 +327,33 @@ section:
   message once, where upstream's `IncrementChannelMentionCount` adds one
   per call; upstream's is left in place, unused. Upstream's badged a DM
   message once per slk.
+- `cmd/slk/main.go` — `RecordVisit` hands each visit to
+  `channelVisitWriter` (`channelvisits_fork.go`), which writes them on
+  one goroutine in the order made and is closed at quit, where upstream
+  starts a goroutine per visit that stamps the row when it runs. At the
+  quit it writes only the newest visit still queued and drops the ones
+  before it, as the pane writer keeps only its newest snapshot: a write
+  under another process's write waits the busy timeout, and a quit with
+  three visits queued took 15.3 s, one timeout each, where it now takes
+  5.1 s (one for the newest, and one more only when a write was already
+  under way). The
+  newest visit is the conversation a launch restores when no pane state
+  names one, and with upstream's write two visits inside one second
+  tied, two writes could land swapped, and a quit could come before the
+  last one. A visit's stamp, in the running slk and in the cache
+  (`RecordChannelVisitAt`, `internal/cache/channelvisits_fork.go`), is
+  the time or one second more than the newest visit already held,
+  whichever is later, so no two visits tie. `channel_visits` keeps its
+  columns and its whole seconds, so an older slk on the cache reads it
+  as before; upstream's `RecordChannelVisit` is left in place, unused.
+  The cost: every visit past one a second puts the newest stamp one
+  more second ahead of the clock (60 visits in 6 ms leave it 59 s
+  ahead), and the stamp is taken over every slk's visits in the cache,
+  so N panes restarted together leave it about N seconds ahead. A visit
+  an older slk makes inside that lead sorts under the stamps ahead of
+  it. Rejected: a second column with a finer time, which an
+  older slk would not read and which every reader of the visits
+  (the finder's order too) would have to learn.
 - `internal/core/types.go`, `ports.go`, `adapters.go` — `Attachment`'s
   `OriginalW/H`, `MessageService.Preview`, and
   the `Preview` member of `MessageServiceFuncs`; the adapter method and
