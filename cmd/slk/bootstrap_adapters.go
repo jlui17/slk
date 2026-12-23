@@ -731,4 +731,5 @@ func hydrateFirstSight(db *cache.DB, workspaceID string, res *bootstrap.Result) 
 			debuglog.General("bootstrap: hydrating user %s: %v", u.ID, err)
 		}
 	}
+	hydrateBootSelf(db, workspaceID, res.Self) // fork: bootstrap_self_fork.go
 }
