@@ -19,7 +19,7 @@
 // invented.
 //
 //   node tools/pagetest/toasts.mjs   (tools/page-test.sh runs every check)
-import { stub, browser, check, done, sleep, esc, lookOf, confirmed } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, lookOf, confirmed, wholeBreaches } from './lib.mjs';
 
 let toasts = [[1, 'Marked unread.']]; // said before the page opened
 let outcomes = []; // [id, state]
@@ -352,6 +352,19 @@ if (t3) {
   const selBar = (await bars())[0];
   await page.shot('toasts-under-the-selected-bar-760.png');
   check('a toast starts 4 px under the selected message\'s bar where that bar stands in its corner', !!selBar && !!c && (await bars()).length === 1 && selBar[2] > c.box[0] && Math.abs(c.box[1] - (selBar[3] + 4)) <= 1, { toast: c?.box, selBar });
+  // The rule every screenshot is read for (lib.mjs, WHOLE), on a
+  // stand-in for each toast the page has: over the selected message's
+  // bar it is a breach, 4 px under the bar, over the message, it is not.
+  for (const [kind, set] of [['#pn-toast', "d.id = 'pn-toast'"], ['.toast', "d.className = 'toast'"], ['.toast-card', "d.className = 'toast-card'"]]) {
+    const found = [];
+    for (const top of [selBar[1] + 2, selBar[3] + 4]) {
+      await js(`(() => { const d = document.createElement('div'); ${set}; d.style.cssText = 'position:fixed;left:${selBar[0] + 2}px;top:${top}px;width:60px;height:20px'; window.__standIn = document.body.appendChild(d); })()`);
+      found.push((await wholeBreaches(page)).map((f) => f.breach).filter((f) => f.startsWith(`toast: div${kind} `) && !f.includes(' in #')));
+      await js('(window.__standIn.remove(), 0)');
+    }
+    check(`the whole-or-gone rule fails a toast (${kind}) over the selected message's bar, and passes one 4 px under the bar, over the message`,
+      JSON.stringify(found[0]) === JSON.stringify([`toast: div${kind} lies over the selected message's bar`]) && !found[1].length, found);
+  }
   await onText('m-2.0');
   await js("(slk.toast('Copied the text', 'done'), 0)");
   await sleep(100);

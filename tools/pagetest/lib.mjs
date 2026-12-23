@@ -1212,15 +1212,18 @@ async function contrast(b, name) {
 
 // ---------- whole or gone ----------
 
-// WHOLE reads what the page shows and returns each breach of one rule:
-// what is on screen is whole or gone.
+// WHOLE reads what the page shows and returns each breach of one rule
+// (found), and how many toasts show (toasts): what is on screen is whole
+// or gone.
 //
 //   hint     a hint of the key line has a label beside its key, and it
 //            and every key cap on the page lie whole in what clips them
 //   control  a button or a field lies whole in the window and in every
 //            box that clips it
-//   toast    a toast likewise, and none lies over the selected message
-//            or its bar of actions
+//   toast    a toast likewise (the pinned move's, the key line's word,
+//            a card in the corner), and none lies over the selected
+//            message's bar of actions; one may lie over the message's
+//            lines under the bar, where toasts.js puts it
 //   layer    an open layer (slk.layers) likewise
 //
 // A box that clips is an ancestor with overflow hidden or clip; one that
@@ -1231,8 +1234,9 @@ async function contrast(b, name) {
 // first class, never by text or a message's id, so the same fault reads
 // the same in every check.
 const WHOLE = `(() => {
-  if (typeof slk === 'undefined' || !document.body) return [];
+  if (typeof slk === 'undefined' || !document.body) return { found: [], toasts: 0 };
   const W = innerWidth, H = innerHeight, out = [], styles = new Map();
+  let toasts = 0;
   const cs = (e) => styles.get(e) || (styles.set(e, getComputedStyle(e)), styles.get(e));
   const own = (e) => (e.id && !/[0-9]/.test(e.id) ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(' ')[0] : '');
   const name = (e) => e.tagName.toLowerCase() + own(e);
@@ -1294,34 +1298,38 @@ const WHOLE = `(() => {
   }
   for (const k of document.querySelectorAll('kbd')) if (!k.closest('#hints')) whole('hint', k);
   for (const c of document.querySelectorAll('button, [role="button"], input:not([type="hidden"]), textarea, select')) if (!c.closest('#hints')) whole('control', c);
-  const sel = document.querySelector('.msg.sel');
-  const bar = sel && sel.querySelector(':scope > .acts');
-  for (const t of document.querySelectorAll('#pn-toast, .toast')) {
+  const bars = [...document.querySelectorAll('.msg.sel > .acts')].filter(seen).map((m) => m.getBoundingClientRect()).filter((b) => b.width);
+  for (const t of document.querySelectorAll('#pn-toast, .toast, .toast-card')) {
     whole('toast', t);
     const r = t.getBoundingClientRect();
-    if (!sel || r.width < 4 || r.height < 4 || !seen(t)) continue;
-    for (const [what, m] of [['the selected message', sel], ["the selected message's bar", bar]]) {
-      const b = m && seen(m) && m.getBoundingClientRect();
-      if (b && b.width && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) out.push({ breach: 'toast: ' + where(t) + ' lies over ' + what, of: said(t), sides: [], box: [r.left, r.top, r.right, r.bottom].map(Math.round), clip: [b.left, b.top, b.right, b.bottom].map(Math.round) });
+    if (r.width < 4 || r.height < 4 || !seen(t)) continue;
+    toasts++;
+    for (const b of bars) {
+      if (r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) out.push({ breach: 'toast: ' + where(t) + " lies over the selected message's bar", of: said(t), sides: [], box: [r.left, r.top, r.right, r.bottom].map(Math.round), clip: [b.left, b.top, b.right, b.bottom].map(Math.round) });
     }
   }
   for (const l of slk.layers || []) {
     const e = l.open() && l.el?.();
     if (e) whole('layer', e);
   }
-  return out;
+  return { found: out, toasts };
 })()`;
+
+// wholeBreaches is what WHOLE finds on the page as it is now, for the
+// check of the rule itself (toasts.mjs).
+export const wholeBreaches = async (b) => (await b.js(WHOLE)).found;
 
 // wholeOrGone runs WHOLE at a screenshot (b.shot). done judges what it
 // found against whole/known.mjs; with PAGE_TEST_WHOLE=record nothing is
 // judged and every screenshot's breaches go in whole.jsonl beside the
 // screenshots, which is how the known list is made.
-const whole = { shots: new Set(), read: 0, ms: 0, slowest: 0, found: [] };
+const whole = { shots: new Set(), read: 0, ms: 0, slowest: 0, found: [], toasts: 0 };
 const wholeRecord = process.env.PAGE_TEST_WHOLE === 'record';
 async function wholeOrGone(b, shot) {
   const from = performance.now();
-  const found = await b.js(WHOLE);
+  const { found, toasts } = await b.js(WHOLE);
   const ms = performance.now() - from;
+  if (toasts) whole.toasts++;
   whole.shots.add(shot);
   whole.read++;
   whole.ms += ms;
@@ -1346,9 +1354,9 @@ function wholeDone() {
   const fresh = whole.found.filter((f) => !listed(f));
   const gone = rows.filter((k) => !k.sometimes && whole.shots.has(k.shot) && !whole.found.some((f) => f.shot === k.shot && f.breach === k.breach));
   const judged = !wholeRecord && !process.env.PAGE_TEST_LOOK;
-  if (judged && fresh.length) check('at every screenshot each hint, control, toast and open layer is whole or gone, and no toast lies over the selected message (lib.mjs, WHOLE): fix the page, or, for a fault main already has, add a row to tools/pagetest/whole/known.mjs', false, fresh.slice(0, 12).map((f) => `${f.breach}${f.sides.length ? `, on its ${f.sides.join(' and ')}` : ''}, at ${f.shot}: "${f.of}", its box ${JSON.stringify(f.box)} in ${JSON.stringify(f.clip)}`));
+  if (judged && fresh.length) check('at every screenshot each hint, control, toast and open layer is whole or gone, and no toast lies over the selected message\'s bar of actions (lib.mjs, WHOLE): fix the page, or, for a fault main already has, add a row to tools/pagetest/whole/known.mjs', false, fresh.slice(0, 12).map((f) => `${f.breach}${f.sides.length ? `, on its ${f.sides.join(' and ')}` : ''}, at ${f.shot}: "${f.of}", its box ${JSON.stringify(f.box)} in ${JSON.stringify(f.clip)}`));
   if (judged) for (const k of gone) check(`the known breach "${k.breach}" is still at ${k.shot}`, false, 'this screenshot no longer has it: if it is fixed, take its row out of tools/pagetest/whole/known.mjs');
-  console.log(`INFO whole or gone: ${whole.read} screenshots read, ${Math.round(whole.ms / whole.read)} ms each (${Math.round(whole.slowest)} ms the slowest); ${whole.found.length - fresh.length} known breaches seen${judged ? '' : `, ${fresh.length} not listed and not judged (${wholeRecord ? 'recording' : 'not the default look'})`}`);
+  console.log(`INFO whole or gone: ${whole.read} screenshots read, ${Math.round(whole.ms / whole.read)} ms each (${Math.round(whole.slowest)} ms the slowest), a toast up at ${whole.toasts}; ${whole.found.length - fresh.length} known breaches seen${judged ? '' : `, ${fresh.length} not listed and not judged (${wholeRecord ? 'recording' : 'not the default look'})`}`);
 }
 
 // ---------- checks ----------

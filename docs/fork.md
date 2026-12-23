@@ -3893,7 +3893,8 @@ already press.
 One rule of the page is that what is on screen is whole or gone: a hint
 of the key line with its key and its label inside the line, a button or
 a field inside the window and every box that clips it, a toast likewise
-and never over the selected message, an open layer inside the window.
+and never over the selected message's bar of actions, an open layer
+inside the window.
 Faults of this kind were found one at a time, by eye, each in the one
 size and state someone happened to look at.
 
@@ -3930,14 +3931,27 @@ toast that came after it did), which is what a row's `sometimes` is
 for; it is fixed (the key line listens on `slk.onWidths`), so the list
 starts empty.
 
-Not covered: a state no check takes a picture of; text cut inside its
-own box (an ellipsis is meant, a clipped line is not, and the geometry
-does not tell them apart); the clipped pictures three checks capture
-themselves (`groups`, `row-actions`, `theme-css`) instead of through
-`b.shot`. Rejected: a check of its own that walks the states again,
-which is a second Chrome for pictures the first already stops at; and a
-pass after every key and press, as the layer rule runs, because a menu
-half way through opening is cut for a frame and that is no fault.
+A toast is the pinned move's, the key line's word or a card in the
+corner. It may lie over the selected message's lines under the bar,
+where `place` in `toasts.js` puts it ("Confirmations are toasts" below,
+"What it covers"). The rule first said "never over the selected
+message" and read the first two only: that failed the pinned move's
+toast in the very place the cards have by design (`notice-toast`), and
+keeping it would have made a toast's place depend on the height of the
+selected message. `toasts` checks the rule itself: a stand-in for each
+of the three fails over the bar and passes 4 px under it.
+
+Not covered: the control the reader pressed with the pointer, which a
+toast also keeps clear of (`toasts.js` keeps it to itself;
+`confirmations` checks it); a state no check takes a picture of; text
+cut inside its own box (an ellipsis is meant, a clipped line is not,
+and the geometry does not tell them apart); the clipped pictures three
+checks capture themselves (`groups`, `row-actions`, `theme-css`)
+instead of through `b.shot`. Rejected: a check of its own that walks
+the states again, which is a second Chrome for pictures the first
+already stops at; and a pass after every key and press, as the layer
+rule runs, because a menu half way through opening is cut for a frame
+and that is no fault.
 
 ## App Home: the fork's
 
