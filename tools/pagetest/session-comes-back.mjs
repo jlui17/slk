@@ -367,7 +367,7 @@ for (const w of [760, 1100, 1440]) {
   await sleep(200);
   const boxAt = () => js(`(() => { const f = document.getElementById('session-box'), cs = getComputedStyle(f), ph = getComputedStyle(f, '::placeholder'), r = f.getBoundingClientRect();
     const m = document.createElement('div'); m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;padding:0;border:0;width:max-content';
-    m.style.font = cs.font; document.body.append(m);
+    m.style.font = [cs.fontStyle, cs.fontWeight, cs.fontSize, cs.fontFamily].join(' '); m.style.fontVariantNumeric = ph.fontVariantNumeric; document.body.append(m);
     const wide = (t) => { m.textContent = t; return m.getBoundingClientRect().width; };
     const whole = ${JSON.stringify(WAITS)}, shown = f.placeholder, cut = shown.endsWith('…') ? shown.slice(0, -1) : shown;
     // more is the cut one word longer: the next word's end is the next space, or the words' end.

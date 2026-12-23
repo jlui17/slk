@@ -129,8 +129,12 @@
     const a = asking;
     asking = null;
     if (editor || !slk.find(a.msg)) return;
-    editor = { msg: a.msg, source: served.text, waiting: null };
-    area.value = served.text;
+    // The box takes the text as it takes any that comes whole
+    // (richview.js): what it starts with is what a save is compared with.
+    slk.richView.attach(area, 'slack');
+    const text = slk.richView.arrives(area, served.text);
+    editor = { msg: a.msg, source: text, waiting: null };
+    area.value = text;
     area.readOnly = false;
     focusSince = late.of(a.id);
     if (!slk.may(focusSince)) note(a.msg.id, '', `slk opened the edit after you went on. ${takeIt}`);
@@ -210,7 +214,7 @@
   // Cancel, which are in the edit as its text is.
   form.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
-    if (e.target === area && e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (e.target === area && slk.typingHelp.sends(e) && !e.altKey) {
       e.preventDefault();
       save();
     } else if (e.key === 'Escape') {

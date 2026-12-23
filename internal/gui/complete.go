@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 )
 
 // ActionCompleteList asks slk for what a box's completion lists search:
@@ -21,6 +22,15 @@ const (
 	CompleteChannel = "channel" // #: channels
 	CompleteEmoji   = "emoji"   // :: emoji
 	CompleteCommand = "command" // / at the start of an empty box: slash commands
+)
+
+// What a box's text is drawn from (richview.js), searched as the lists
+// are: the page asks about a word of the text, and each row's Name is a
+// name slk knows that the word may start.
+const (
+	CompleteMentionNames = "mention-names" // the names a send turns into a mention after @
+	CompleteChannelNames = "channel-names" // the same after #
+	CompleteEmojiNames   = "emoji-names"   // the word itself, when it names one of the workspace's own emoji
 )
 
 // Candidate is one row a completion list offers, as slk's own list
@@ -87,6 +97,8 @@ type Completion struct {
 	HTML   string `json:"html,omitempty"`
 }
 
+var completeLists = []string{CompleteMention, CompleteChannel, CompleteEmoji, CompleteCommand, CompleteMentionNames, CompleteChannelNames, CompleteEmojiNames}
+
 // completeSearch answers a list's search, ?box=&list=&q=, as JSON, from
 // what slk last fed for the box; 404 while there is none, until the
 // page's complete-list action has slk feed it.
@@ -94,7 +106,7 @@ func (s *Server) completeSearch(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	list := q.Get("list")
 	idx := s.store.completeIndex(q.Get("box"))
-	if idx == nil || (list != CompleteMention && list != CompleteChannel && list != CompleteEmoji && list != CompleteCommand) {
+	if idx == nil || !slices.Contains(completeLists, list) {
 		http.NotFound(w, r)
 		return
 	}

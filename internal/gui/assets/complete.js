@@ -94,8 +94,9 @@
   // search: an open list of that box searches again. An emptied part
   // means slk let it go (the page reconnected): ask again.
   slk.part('complete', (html) => {
-    if (!at) return;
     const fed = html.firstElementChild?.dataset.box;
+    slk.richView.fed(fed);
+    if (!at) return;
     if (!fed) ask();
     else if (fed === at.box) search();
   });
@@ -199,8 +200,10 @@
     if (r && area.selectionStart === at.end && area.selectionEnd === at.end) {
       const from = at.start - 1;
       const to = area.selectionStart;
-      area.setRangeText(r.insert, from, to, 'end');
-      area.dispatchEvent(new Event('input', { bubbles: true }));
+      // Written as typing is (typinghelp.js), so one undo takes the pick
+      // back; the box has the cursor while its list is open.
+      const put = slk.richView.arrives(area, r.insert, from, to);
+      slk.writeText(area, area.value.slice(0, from) + put + area.value.slice(to), [from + put.length]);
     }
     close();
   }
@@ -216,6 +219,9 @@
       ArrowDown: () => move(1),
       'Ctrl+n': () => move(1),
       Enter: () => pick(),
+      // Ctrl+Enter sends from a box (typinghelp.js, sends): with a list
+      // open it is the list's, as ⌘+Enter is.
+      'Ctrl+Enter': () => pick(),
       Tab: () => pick(),
       Escape: close,
     };

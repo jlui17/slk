@@ -28,6 +28,19 @@
 //   controls     every control in it is one the table names
 //   press ...    a press on each control leaves the caret in the box
 //   whole WxH    in that window the box and its hints are whole or gone
+//   drawn ...    what the box draws of its text (richview.js, a layer over
+//                the textarea) is the textarea's text, each character
+//                where the textarea has it: typed with marks in it and
+//                scrolled, empty with its placeholder, at rest with the
+//                cursor elsewhere, and given back by a send that failed;
+//                when a draw fails the box paints its own text; the
+//                pieces of the drawing that are no letter: a strike ends
+//                with its words, a code block still open has its well
+//                2 px under its last row, a mark is dimmer than the text;
+//                and laid out at its least height, as slk.fitToText
+//                measures it, the drawing reaches no further than the box
+//   edge         with the cursor in it, its edge is in the colour that
+//                marks the part with the keys (haskeys.css)
 //   stream ...   every stream stays at its newest message while lines are
 //                typed into the box a frame per key, while they are
 //                deleted, and when the page fills the box; the message
@@ -44,6 +57,8 @@
 // is invented.
 //
 //   node tools/pagetest/box-contract.mjs   (tools/page-test.sh runs every check)
+//   BOX_CONTRACT_ROWS='^session drawn' node tools/pagetest/box-contract.mjs   only the
+//       rows whose "box row" the pattern matches, for a builder at work on one
 import fs from 'node:fs';
 import { lookOf, stub, browser, check, done, sleep, esc, fixture, deadlineIn } from './lib.mjs';
 import { messageBoxes, otherTextBoxes } from './boxes/table.mjs';
@@ -175,7 +190,8 @@ const OPEN = quiet('thread-state').match(/data-thread="([^"]*)"/)[1];
 // name is the fixture's state; other, that slk shows another pinned
 // thread with a session of its own: the same parts under another
 // thread's time stamp.
-const se = { name: 'following', placeholder: '', other: false, above: 0 };
+// refuse: slk answers the next send with a refusal.
+const se = { name: 'following', placeholder: '', other: false, above: 0, refuse: false };
 const OTHER = OPEN.replace(/[^/]*$/, '1796835999.000100');
 const seKey = () => (se.other ? OTHER : OPEN);
 const there = (html) => (se.other ? html.replaceAll(OPEN.split('/')[1], OTHER.split('/')[1]) : html);
@@ -194,8 +210,10 @@ const sessionSlk = await stub({
   part: (n) => seParts[n]?.(),
   parts: Object.keys(seParts),
   action(b, res) {
-    res.statusCode = 202;
-    res.end();
+    const refused = se.refuse && b.type === 'send-to-session';
+    if (refused) se.refuse = false;
+    res.statusCode = refused ? 409 : 202;
+    res.end(refused ? 'No session runs for this thread, so nothing was sent.' : '');
   },
 });
 
@@ -236,6 +254,9 @@ const posted = (slk, from, type) => until(() => slk.posts.slice(from).find((p) =
 //   open(state)  loads the page and puts the cursor in the box (in the
 //                state of slk a control names, for the session's)
 //   sent(from)   plays what slk answers the send posted since from with
+//   refuses()    has slk refuse the next send, where it refuses as it
+//                answers; failed(from) plays the send posted since from
+//                failing after slk took it
 //   placeholder(text)  has slk word the box's placeholder (the next open
 //                shows it)
 //   saved(text)  waits until slk holds text as the box's
@@ -272,6 +293,19 @@ const drafted = (name, slk, st, key, boxPart, sendType, moves) => ({
     st.outcomes.push([p.id, 'pending']);
     // The message drawn in the stream comes in the same change (lands).
     slk.push(...(st.landed ? [moves.of(slk, st).lands(st.landed)] : []), boxPart, 'outcomes');
+  },
+  refuses() {},
+  // slk took the send and emptied its box, then Slack failed it: the
+  // words go back into the box, and into slk's.
+  async failed(from) {
+    const p = await posted(slk, from, sendType);
+    if (!p) throw new Error(`no ${sendType} was posted`);
+    st.draft.slots[key()] = '';
+    st.outcomes.push([p.id, 'pending']);
+    slk.push(boxPart, 'outcomes');
+    if (!(await until(async () => (await measure(boxOf(name)))?.value === ''))) throw new Error('the box did not empty when slk took the send');
+    st.outcomes[st.outcomes.length - 1] = [p.id, 'failed'];
+    slk.push('outcomes');
   },
   placeholder(text) {
     st.placeholder = text;
@@ -378,6 +412,14 @@ const scenes = {
       th.outcomes.push([p.id, 'done']);
       threadSlk.push('outcomes');
     },
+    refuses() {},
+    // slk refuses the save: the message changed under it.
+    async failed(from) {
+      const p = await posted(threadSlk, from, 'edit');
+      if (!p) throw new Error('no edit was posted');
+      th.outcomes.push([p.id, 'refused']);
+      threadSlk.push('outcomes');
+    },
     placeholder() {},
     // The edit is cancelled and begun again: slk serves text as the
     // message's.
@@ -405,6 +447,12 @@ const scenes = {
     },
     // The box empties as it sends: slk answers nothing the box waits for.
     async sent(from) {
+      if (!(await posted(sessionSlk, from, 'send-to-session'))) throw new Error('no send-to-session was posted');
+    },
+    refuses() {
+      se.refuse = true;
+    },
+    async failed(from) {
       if (!(await posted(sessionSlk, from, 'send-to-session'))) throw new Error('no send-to-session was posted');
     },
     placeholder(text) {
@@ -626,6 +674,169 @@ async function fresh(box, state = '') {
   return measure(box);
 }
 
+// ---------- what the box draws of its text ----------
+// drawn reads the box's text as the reader sees it (richview.js draws it
+// in a layer over the textarea, which paints no letter of its own) beside
+// where the textarea has it. Where the textarea has a character is asked
+// of the browser: a point in a character's left half puts the caret
+// before it and one in its right half after it, so the place the answer
+// turns over is the character's middle. For every letter the layer draws
+// inside the box that place is within a pixel of the drawn letter's
+// middle, on the letter's own row; a space, and an emoji (drawn at the
+// middle of its width), are not asked about. It answers:
+//   layer     whether the box has a layer
+//   paints    whether the textarea paints its own letters too
+//   text      the text the layer holds, line by line
+//   probed    how many letters were asked about; off, those that are not
+//             where the textarea has them (the first few)
+//   rows      the lines whose top is not where the textarea's rows put it
+//   colour    the layer's ink and the textarea's
+//   scroll    the layer's scroll and the textarea's
+//   box       the layer's top and height, less the textarea's
+//   holder    the placeholder's words, and whether they are painted
+// null: the field does not show.
+const drawn = (box) => js(`(() => {
+  const f = document.querySelector(${q(box.field)});
+  if (!f || !f.getClientRects().length) return null;
+  const layer = f.parentElement.querySelector(':scope > .rv-layer');
+  const cs = getComputedStyle(f);
+  const px = (v) => parseFloat(v) || 0;
+  const clear = (c) => c === 'transparent' || /^rgba\\(.*,\\s*0\\)$/.test(c);
+  const out = { layer: !!layer, paints: !clear(cs.webkitTextFillColor), text: '', probed: 0, off: [], rows: [], colour: [], scroll: [], box: [], holder: [f.placeholder, !clear(getComputedStyle(f, '::placeholder').webkitTextFillColor)] };
+  if (!layer) return out;
+  if (!document.caretPositionFromPoint) return { ...out, off: ['this browser has no caretPositionFromPoint'] };
+  const fr = f.getBoundingClientRect();
+  const lr = layer.getBoundingClientRect();
+  out.colour = [getComputedStyle(layer).color, cs.color];
+  out.scroll = [layer.scrollTop, f.scrollTop];
+  out.box = [Math.round((lr.top - fr.top) * 10) / 10, Math.round((lr.height - fr.height) * 10) / 10];
+  const hit = (x, y) => { const p = document.caretPositionFromPoint(x, y); return p && p.offsetNode === f ? p.offset : -1; };
+  const range = document.createRange();
+  const lines = [...layer.children].filter((el) => el.classList.contains('rv-ln'));
+  const texts = [];
+  const lh = px(cs.lineHeight);
+  let top = fr.top + px(cs.borderTopWidth) + px(cs.paddingTop) - f.scrollTop;
+  let at = 0;
+  for (const [n, el] of lines.entries()) {
+    const er = el.getBoundingClientRect();
+    if (Math.abs(er.top - top) > 1) out.rows.push({ line: n, top: Math.round((er.top - top) * 10) / 10 });
+    top += Math.max(1, Math.round(er.height / lh)) * lh;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let text = '';
+    for (let node; (node = w.nextNode());) {
+      for (let c = 0; c < node.data.length; c++) {
+        const i = at + text.length + c;
+        const ch = node.data[c];
+        if (/\\s/.test(ch) || ch > '\\u2000') continue;
+        range.setStart(node, c);
+        range.setEnd(node, c + 1);
+        const r = [...range.getClientRects()].find((x) => x.width > 0.5);
+        if (!r || r.top < fr.top - 0.5 || r.bottom > fr.bottom + 0.5) continue;
+        out.probed++;
+        const y = (r.top + r.bottom) / 2;
+        let a = r.left + 0.05;
+        let b = r.right - 0.05;
+        const ends = [hit(a, y), hit(b, y)];
+        let miss = ends[0] !== i || ends[1] !== i + 1;
+        if (!miss) {
+          for (let k = 0; k < 7; k++) {
+            const m = (a + b) / 2;
+            if (hit(m, y) === i) a = m;
+            else b = m;
+          }
+          miss = Math.abs((a + b) / 2 - (r.left + r.right) / 2) > 1;
+        }
+        if (miss && out.off.length < 6) out.off.push({ at: i, letter: ch, drawn: [Math.round(r.left * 10) / 10, Math.round(r.right * 10) / 10], caretAt: ends, middle: Math.round((a + b) * 5) / 10 });
+        else if (miss) out.off.push(i);
+      }
+      text += node.data;
+    }
+    texts.push(text);
+    at += text.length + 1;
+  }
+  out.text = texts.join('\\n');
+  out.off = out.off.slice(0, 12);
+  return out;
+})()`);
+// drawnNow is drawn once the layer has drawn the text the textarea holds:
+// it draws with the next frame, as the textarea paints its own. After
+// three seconds it answers what is there.
+async function drawnNow(box) {
+  return (await until(async () => {
+    const d = await drawn(box);
+    const m = await measure(box);
+    return d && m && d.text === m.value && Math.abs(d.box[1]) <= 1 ? d : null;
+  }, 3000)) || drawn(box);
+}
+// asTextarea says what d draws is the textarea's text m.value, each
+// letter where the textarea has it, at least least letters of it asked
+// about.
+const asTextarea = (d, m, least) => !!d && !!m && d.layer && !d.paints && d.text === m.value && d.probed >= least && !d.off.length && !d.rows.length
+  && d.scroll[0] === d.scroll[1] && Math.abs(d.box[0]) <= 1 && Math.abs(d.box[1]) <= 1 && d.colour[0] === d.colour[1];
+const briefDrawn = (d) => d && { ...d, text: `${d.text.length} chars`, holder: [d.holder[0].slice(0, 24), d.holder[1]] };
+// pieces reads what the box draws that is no letter:
+//   struck    for each row of a struck phrase that wraps, how far its line
+//             runs past the row's last letter
+//   well      the last line of a code block: whether it is marked as open
+//             at the text's end, where its well ends (px above the row's
+//             bottom; negative is under it), and how much of the layer
+//             shows under the row
+//   higher    the layer's height less the textarea's
+//   step      the contrast of the text's ink to a mark's
+const pieces = (box) => js(`(() => {
+  const f = document.querySelector(${q(box.field)});
+  const layer = f?.parentElement.querySelector(':scope > .rv-layer');
+  if (!layer) return null;
+  const range = document.createRange();
+  const struck = [];
+  for (const row of layer.querySelectorAll('.rv-row')) {
+    const marks = [...row.querySelectorAll('.rv-s')];
+    if (!marks.length) continue;
+    let letter = 0;
+    const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      for (let c = 0; c < n.data.length; c++) {
+        if (/\\s/.test(n.data[c])) continue;
+        range.setStart(n, c);
+        range.setEnd(n, c + 1);
+        letter = Math.max(letter, range.getBoundingClientRect().right);
+      }
+    }
+    const line = Math.max(...marks.flatMap((m) => [...m.getClientRects()].map((r) => r.right)));
+    struck.push(Math.round((line - letter) * 10) / 10);
+  }
+  const last = [...layer.querySelectorAll('.rv-ln.rv-cb')].pop();
+  const lum = (c) => {
+    const v = (c.match(/[\\d.]+/g) || []).slice(0, 3).map(Number).map((x) => (c.startsWith('color(') ? x : x / 255)).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  };
+  const mark = layer.querySelector('.rv-mk');
+  const inks = mark ? [lum(getComputedStyle(f).color), lum(getComputedStyle(mark).color)].sort((a, b) => b - a) : null;
+  return {
+    struck,
+    well: last ? { open: last.classList.contains('rv-open'), ends: parseFloat(getComputedStyle(last, '::before').bottom), under: Math.round((layer.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) * 10) / 10 } : null,
+    higher: Math.round((layer.getBoundingClientRect().height - f.getBoundingClientRect().height) * 10) / 10,
+    step: inks ? Math.round(((inks[0] + 0.05) / (inks[1] + 0.05)) * 100) / 100 : null,
+  };
+})()`);
+// MARKED is a message with every kind of piece the layer draws in it, in
+// the box's own marks, and a line long enough to wrap in every box.
+const MARKED = (box) => {
+  const [b, i, s] = box.marks === 'markdown' ? ['**', '*', '~~'] : ['*', '_', '~'];
+  return [
+    `Totals for ${b}this week${b} and ${i}last week${i}, ${s}not the draft${s}, with \`sum(x)\` inline and the page at https://tidewater.example/receipts, which is long enough that this line wraps in every box.`,
+    '1. the first item',
+    '2. the second item',
+    '> a quoted line',
+    '```',
+    'week = total(receipts)',
+    '',
+    'day = week / 7',
+    '```',
+    'and a plain end',
+  ].join('\n');
+};
+
 // ---------- the rows, each a function of a box's row in the table ----------
 // A row answers { ok, detail }, or { na: why } for a box the table says
 // it is not for; name words it for the box.
@@ -700,14 +911,23 @@ const rows = [
       try {
         const empty = await fresh(box);
         // shown is the placeholder as drawn and whether it fits the field's
-        // line, measured in the field's own type.
+        // line: the browser lays its words out in a block of the field's
+        // own type, given part by part (the font shorthand of a computed
+        // style reads empty where a font variant is set, and a canvas
+        // given that measured in its own 10 px type, as the page did).
         const shown = await js(`(() => {
           const f = document.querySelector(${q(box.field)});
           const cs = getComputedStyle(f);
-          const c = document.createElement('canvas').getContext('2d');
-          c.font = cs.font;
-          c.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
-          return { says: f.placeholder, wide: Math.round(c.measureText(f.placeholder).width), room: f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+          const m = document.createElement('div');
+          m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;padding:0;border:0;width:max-content';
+          m.style.font = [cs.fontStyle, cs.fontWeight, cs.fontSize, cs.fontFamily].join(' ');
+          m.style.letterSpacing = cs.letterSpacing;
+          m.style.fontVariantNumeric = getComputedStyle(f, '::placeholder').fontVariantNumeric;
+          m.textContent = f.placeholder;
+          document.body.append(m);
+          const wide = Math.round(m.getBoundingClientRect().width);
+          m.remove();
+          return { says: f.placeholder, wide, room: f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
         })()`);
         const says = shown.says;
         const words = says === LONG_PLACEHOLDER || (says.endsWith('…') && says.length > 20 && LONG_PLACEHOLDER.startsWith(says.slice(0, -1)) && /[ ,;:.]/.test(LONG_PLACEHOLDER[says.length - 1]));
@@ -1049,6 +1269,183 @@ const rows = [
       return { ok: !found.unnamed.length && !found.unlisted.length && !hidden.length, detail: { notInTheTable: found.unnamed, textBoxesNotInTheTable: found.unlisted, namedAndNotShown: hidden } };
     },
   },
+  {
+    id: 'drawn',
+    name: () => 'what the box draws of its text is the textarea\'s own text, each letter where the textarea has it (a press on a drawn letter puts the caret at it), in the textarea\'s ink, and the textarea paints no letter of its own: a message with marks, a list, a quote, a code block and a line that wraps, at its end and, scrolled, at its start',
+    async run(box) {
+      await fresh(box);
+      await page.type(`${MARKED(box)}\n${WRAP} ${WRAP}`);
+      await settle();
+      const end = await measure(box);
+      const atEnd = await drawnNow(box);
+      // The caret to the start, by a key: the box scrolls to it.
+      await caret(box, 1);
+      await page.key('ArrowLeft');
+      await settle();
+      const start = await measure(box);
+      const atStart = await drawnNow(box);
+      await page.shot(`box-contract-${box.name}-drawn.png`);
+      return {
+        ok: end.scrolled > end.line && end.focused && asTextarea(atEnd, end, 60) && atEnd.scroll[1] > 0 && asTextarea(atStart, start, 60) && atStart.scroll[1] === 0,
+        detail: { end: briefDrawn(atEnd), start: briefDrawn(atStart), box: brief(end) },
+      };
+    },
+  },
+  {
+    id: 'drawn empty',
+    name: () => 'empty, the box shows its placeholder, painted, and draws nothing over it',
+    async run(box) {
+      if (box.placeholder !== true) return { na: box.placeholder.none };
+      const sc = scenes[box.name];
+      sc.placeholder('Write to the people on call');
+      staged = '';
+      try {
+        const m = await fresh(box);
+        const d = await drawnNow(box);
+        return { ok: !!d && d.layer && !d.paints && d.text === '' && m.value === '' && d.holder[0] !== '' && d.holder[1], detail: briefDrawn(d) };
+      } finally {
+        sc.placeholder(box.name === 'channel' ? 'Message #field-ops' : '');
+        staged = '';
+      }
+    },
+  },
+  {
+    id: 'drawn at rest',
+    name: () => 'with text in it and the cursor elsewhere, what the box shows of its text is drawn where the textarea has it, in the textarea\'s ink, and none of it outside the textarea',
+    async run(box) {
+      if (box.send.then === 'closes') return { na: 'Esc ends the writing and the box goes: it never rests with text' };
+      await fresh(box);
+      await page.type(`${MARKED(box).split('\n')[0]}\n1. the first item\n2. the second item`);
+      await settle();
+      staged = '';
+      await page.key('Escape');
+      await settle();
+      const m = await measure(box);
+      const d = await drawnNow(box);
+      await page.shot(`box-contract-${box.name}-drawn-at-rest.png`);
+      return { ok: !!m && !m.focused && asTextarea(d, m, 20), detail: { drawn: briefDrawn(d), box: brief(m) } };
+    },
+  },
+  {
+    id: 'drawn given back',
+    name: (box) => (box.send.then === 'closes' ? 'a save slk refuses leaves the box with the words typed, drawn as they were typed' : 'a send that fails gives its words back to the box, drawn as they were typed'),
+    async run(box) {
+      const sc = scenes[box.name];
+      await fresh(box);
+      const text = `${MARKED(box).split('\n')[0]}\n1. the first item\n2. the second item`;
+      await page.type(text);
+      await settle();
+      const typed = await drawnNow(box);
+      const from = slkOf(box).posts.length;
+      sc.refuses();
+      staged = '';
+      await page.key('Enter');
+      await sc.failed(from);
+      await until(async () => { const m = await measure(box); return m?.value === text && !(await js(`document.querySelector(${q(box.field)}).readOnly`)); });
+      await settle();
+      const m = await measure(box);
+      const back = await drawnNow(box);
+      return { ok: m?.value === text && typed?.text === text && asTextarea(back, m, 20), detail: { typed: briefDrawn(typed), back: briefDrawn(back), box: brief(m) } };
+    },
+  },
+  {
+    id: 'drawn pieces',
+    name: () => 'a struck phrase that wraps has its line end with each row\'s last letter; a code block still open at the text\'s end has its well end 2 px under its last row, in a layer that reaches there, and closed it ends 3 px short of the row in a layer as high as the textarea; and a mark is plainly dimmer than the text',
+    async run(box) {
+      const s = box.marks === 'markdown' ? '~~' : '~';
+      await fresh(box);
+      await page.type(`${s}${'struck words '.repeat(14)}end${s}\nTry this:\n\`\`\`\nday = week / 7`);
+      // The layer is 2 px higher than the textarea here, where the
+      // textarea's own padding has no room for the well: drawnNow, which
+      // waits for the two to be as high, is not asked.
+      const open = await until(async () => { const p = await pieces(box); return p?.well?.open ? p : null; }, 3000) || await pieces(box);
+      await page.type('\n```');
+      await settle();
+      await drawnNow(box);
+      const closed = await pieces(box);
+      return {
+        ok: !!open && !!closed && open.struck.length >= 2 && open.struck.every((past) => past <= 0.5)
+          && open.well?.open && open.well.ends === -2 && open.well.under >= 2 && open.higher <= 2
+          && closed.well && !closed.well.open && closed.well.ends === 3 && Math.abs(closed.higher) <= 1 && open.step >= 1.9,
+        detail: { open, closed },
+      };
+    },
+  },
+  {
+    id: 'drawn measured',
+    name: () => 'while the box is laid out at its least height, as slk.fitToText lays it out to read what its text needs, what it draws of a taller text reaches no more than 2 px under the box',
+    async run(box) {
+      await fresh(box);
+      await page.type('one\ntwo\nthree\nfour\nfive\nsix');
+      await settle();
+      await drawnNow(box);
+      // The measure of slk.fitToText, with no fit after it: the layer
+      // still has the height of the text it drew. Reaching under the box
+      // there it counted as its page's overflow, and the Claude Code
+      // box under the thread took that for room it did not have.
+      const m = await js(`(() => {
+        const area = document.querySelector(${q(box.field)});
+        const layer = area.parentElement.querySelector(':scope > .rv-layer');
+        const drew = layer.offsetHeight;
+        const was = area.style.height;
+        area.style.height = 'auto';
+        const out = { drew, least: area.offsetHeight, under: Math.round((layer.getBoundingClientRect().bottom - area.getBoundingClientRect().bottom) * 10) / 10 };
+        area.style.height = was;
+        return out;
+      })()`);
+      return { ok: !!m && m.drew > m.least + 20 && m.under <= 2, detail: m };
+    },
+  },
+  {
+    id: 'edge',
+    name: () => 'with the cursor in it, the box\'s edge is in the colour that marks the part with the keys (haskeys.css)',
+    async run(box) {
+      await fresh(box);
+      const e = await js(`(() => {
+        const edged = [document.querySelector(${q(box.frame)}), document.querySelector(${q(box.field)})].find((el) => el && parseFloat(getComputedStyle(el).borderTopWidth) > 0);
+        const probe = document.createElement('i');
+        probe.style.color = 'var(--keys-mark)';
+        document.body.append(probe);
+        const mark = getComputedStyle(probe).color;
+        probe.remove();
+        return { edged: edged ? edged.tagName.toLowerCase() + (edged.id ? '#' + edged.id : '') : '', edge: edged ? getComputedStyle(edged).borderTopColor : '', mark, cursor: document.activeElement === document.querySelector(${q(box.field)}) };
+      })()`);
+      return { ok: e.cursor && !!e.edged && e.edge === e.mark, detail: e };
+    },
+  },
+  {
+    id: 'drawn plain',
+    name: () => 'when the draw of its text fails, the box paints its own text and shows no layer over it, the fault is said once, and the next draw that goes through puts the layer back',
+    async run(box) {
+      await fresh(box);
+      await page.type('hello *world*');
+      await settle();
+      const whole = await drawnNow(box);
+      // The layer's next draw throws: a line cannot be put into it.
+      const why = 'box-contract: this draw fails';
+      const layerOf = `document.querySelector(${q(box.field)}).parentElement.querySelector(':scope > .rv-layer')`;
+      await js(`(${layerOf}.insertBefore = () => { throw new Error(${q(why)}); }, 0)`);
+      await page.type(' and');
+      await page.type(' more');
+      await settle();
+      const m = await measure(box);
+      const failed = await drawn(box);
+      const shows = await js(`getComputedStyle(${layerOf}).visibility`);
+      const said = page.consoleLines.filter((l) => l.includes(why));
+      // The check's own fault is not the page's: it is taken from what "no script errors" reads.
+      for (let i = page.consoleLines.length - 1; i >= 0; i--) if (page.consoleLines[i].includes(why)) page.consoleLines.splice(i, 1);
+      await js(`(delete ${layerOf}.insertBefore, 0)`);
+      await page.type('!');
+      await settle();
+      const after = await measure(box);
+      const again = await drawnNow(box);
+      return {
+        ok: !!whole && !whole.paints && m?.value === 'hello *world* and more' && !!failed && failed.paints && shows === 'hidden' && said.length === 1
+          && after?.value === 'hello *world* and more!' && asTextarea(again, after, 10),
+        detail: { before: briefDrawn(whole), typed: m?.value, failed: failed && { paints: failed.paints, layer: shows }, said, after: briefDrawn(again) },
+      };
+    },
+  },
 ];
 
 // pressRow is the row of one control: a press on it leaves the caret in
@@ -1182,7 +1579,9 @@ const wholeRow = ([w, h]) => ({
   },
 });
 const slkOf = (box) => ({ reply: threadSlk, edit: threadSlk, channel: channelSlk, session: sessionSlk })[box.name];
-const rowsOf = (box) => [...rows, ...box.controls.map(pressRow), sendRow, ...SIZES.map(wholeRow)];
+// BOX_CONTRACT_ROWS runs only the rows whose "box row" its pattern matches.
+const only = process.env.BOX_CONTRACT_ROWS ? new RegExp(process.env.BOX_CONTRACT_ROWS) : null;
+const rowsOf = (box) => [...rows, ...box.controls.map(pressRow), sendRow, ...SIZES.map(wholeRow)].filter((r) => !only || only.test(`${box.name} ${r.id}`));
 
 // ---------- the run: every row over every box ----------
 await page.open(threadSlk.url);
@@ -1219,7 +1618,7 @@ for (const box of messageBoxes) {
     }
   }
 }
-const stale = known.filter((k) => !ran.has(`${k.box} ${k.row}`));
+const stale = only ? [] : known.filter((k) => !ran.has(`${k.box} ${k.row}`));
 check('every known breach names a row that ran', !stale.length, stale);
 const errors = page.scriptErrors();
 check('no script errors', errors.length === 0, errors);

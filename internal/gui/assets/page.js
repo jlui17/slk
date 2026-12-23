@@ -5469,6 +5469,12 @@ slk.textAbove = (area) => {
 addEventListener('scroll', (e) => {
   if (e.target instanceof HTMLTextAreaElement) slk.textAbove(e.target);
 }, { capture: true, passive: true });
+// canvasFont is a field's type as a canvas takes it, from the field's
+// computed style, for a script that measures words in that type. It is
+// put together part by part: the font shorthand of a computed style
+// reads empty where a font variant is set, as on a box drawn rich
+// (richview.css), and a canvas given that keeps its own 10 px type.
+slk.canvasFont = (cs) => `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
 
 // keep notes that the cursor is in el now, for back() to put it back
 // there, caret and all, after the page took el off and put it (or the

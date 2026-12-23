@@ -362,13 +362,17 @@ check('Esc cancels the edit and leaves the message as it was', !(await ed()).ope
 await key('E');
 await settle();
 p = lastPost();
-state.edit = [p.id, '3.0', 'unchanged'];
+// The text slk serves names an emoji; the box opens holding the emoji
+// itself (richview.js, arrives), and that is the text a save is compared
+// with: untouched, it is unchanged.
+state.edit = [p.id, '3.0', 'unchanged :tada:'];
 settleAction(p.id, 'done', '', 'edit');
 await settle();
+const opened = await ed();
 const n1 = posts.length;
 await key('Enter');
 await settle();
-check('Enter on text unchanged closes the box and sends nothing', !(await ed()).open && posts.length === n1, { e: await ed(), p: posts.slice(n1) });
+check('a message with an emoji\'s name opens with the emoji, and Enter on it untouched closes the box and sends nothing', opened.open && opened.value === 'unchanged 🎉' && !(await ed()).open && posts.length === n1, { opened, e: await ed(), p: posts.slice(n1) });
 
 // Saved with no text: the page asks whether to delete the message, as
 // Slack does, with the question D asks; Keep goes back to the edit.

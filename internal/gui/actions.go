@@ -214,7 +214,7 @@ var postedAlone = map[string]string{
 	ActionLook:            "what the reader sees is reported as the page scrolls and draws, on a heartbeat, and when the page goes away",
 	ActionOlder:           "older messages are asked for when the stream scrolls to its top, by any means",
 	ActionNewest:          "the newest messages are asked for when the stream scrolls back to its end, by any means",
-	ActionCompleteList:    "an open completion list asks again when slk empties the complete part (it let the lists go, as on a reconnect)",
+	ActionCompleteList:    "an open completion list asks again when slk empties the complete part (it let the lists go, as on a reconnect), and a box asks which names in its text are mentions as the text arrives or its typing pauses",
 	ActionDraftPreview:    "the draft preview asks again a moment after the reader stops typing, and when the page changes the box's text (a send that empties it, slk's box)",
 	ActionInboxFetch:      "the Inbox reads the feed again when slk says the activity changed",
 	ActionThreadsMore:     "the Threads view asks for more rows when its end scrolls into view, by any means",

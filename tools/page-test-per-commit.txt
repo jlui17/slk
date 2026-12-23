@@ -67,6 +67,7 @@ cmdline
 complete
 composer
 box-contract
+typinghelp
 split-moves
 still-held
 slash

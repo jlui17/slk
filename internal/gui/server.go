@@ -226,6 +226,7 @@ func (s *Server) routes(base string) *http.ServeMux {
 	mux.HandleFunc("POST "+base+"jump", s.jumpSearch)
 	mux.HandleFunc("POST "+base+"search", s.searchMessages)
 	mux.HandleFunc("GET "+base+"complete", s.completeSearch)
+	mux.HandleFunc("GET "+base+"emoji-names", emojiNames) // emojinames.go
 	mux.HandleFunc("GET "+base+"forward", s.forwardSearch)
 	mux.HandleFunc("GET "+base+"people", s.peopleSearch)    // people.go
 	mux.HandleFunc("GET "+base+"list-filter", s.listFilter) // listfilter.go

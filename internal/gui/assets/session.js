@@ -128,6 +128,7 @@
   dock.append(cardSlot, fieldRow, optsSlot, footSlot);
   panel.append(headSlot, talk, dock);
   document.getElementById('col-main').append(panel);
+  slk.richView.attach(field, 'markdown');
 
   // drawn says the part is for the thread the page's messages show.
   const drawn = () => {
@@ -299,7 +300,7 @@
     if (shown && field.clientWidth) {
       const cs = getComputedStyle(field);
       const room = field.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 1;
-      ruler.font = cs.font;
+      ruler.font = slk.canvasFont(cs);
       ruler.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
       const fits = (text) => ruler.measureText(text).width <= room;
       const words = whole.split(' ');
@@ -759,7 +760,7 @@
   slk.writesTo(field, () => (shownFor ? `session ${root?.dataset.team || ''} ${shownFor}` : ''));
   field.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
-    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (slk.typingHelp.sends(e) && !e.altKey) {
       e.preventDefault();
       submit(e.timeStamp);
     } else if (e.key === 'Escape') {

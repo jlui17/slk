@@ -96,3 +96,5 @@
 
 /* ---------- A box with the cursor: its edge; its part has the line ---------- */
 :is(#col-chan, #col-main) :is(.box, .searchbar):focus-within { border-color: var(--keys-mark); }
+/* The box a message is edited in is its textarea: the edge is its own. */
+:is(#col-chan, #col-main) .editor textarea:focus { border-color: var(--keys-mark); }

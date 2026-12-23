@@ -1,6 +1,8 @@
 package compose
 
 import (
+	"strings"
+
 	"github.com/gammons/slk/internal/bubbles/channelpicker"
 	"github.com/gammons/slk/internal/emoji"
 	"github.com/gammons/slk/internal/ui/emojipicker"
@@ -20,6 +22,9 @@ type Completer struct {
 	emoji    []emoji.EmojiEntry
 	frecency emoji.Frecency
 	customs  map[string]string
+	// sends is every mention a send rewrites (sendMentions), in the order
+	// TranslateMentionsForSend tries them.
+	sends []sendMention
 }
 
 // Completer takes what the box's lists search now. The @ list's people
@@ -34,7 +39,37 @@ func (m *Model) Completer() Completer {
 		emoji:    m.emojiPicker.Entries(),
 		frecency: m.emojiPicker.Frecency(),
 		customs:  m.emojiPicker.Customs(),
+		sends:    m.sendMentions(),
 	}
+}
+
+// SendNames is the names TranslateMentionsForSend rewrites after trigger
+// ('@' or '#') that word may start: word itself, a longer name whose
+// first word it is, and a name word begins with and a mention may end
+// after ("Owen," names Owen). word is what is typed after the trigger up
+// to the first space. The page draws a name as a mention only when it is
+// one of these (richview.js), so what it draws as one is what a send
+// sends as one.
+func (c Completer) SendNames(trigger byte, word string) []string {
+	if word == "" {
+		return nil
+	}
+	var out []string
+	for _, e := range c.sends {
+		if e.trigger != trigger {
+			continue
+		}
+		if e.name == word || strings.HasPrefix(e.name, word+" ") || (strings.HasPrefix(word, e.name) && endsMention(word, len(e.name))) {
+			out = append(out, e.name)
+		}
+	}
+	return out
+}
+
+// OwnEmoji reports whether name is one of the workspace's own emoji.
+func (c Completer) OwnEmoji(name string) bool {
+	_, ok := c.customs[name]
+	return ok
 }
 
 // Mentions is what the @ list offers for q, typed after the @.

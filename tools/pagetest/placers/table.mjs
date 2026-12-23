@@ -14,6 +14,8 @@ export const placers = [
   { file: 'pinneddrag.js', sets: 'line.style', none: "a drag's line where the row would land: it follows the pointer" },
   { file: 'pinneddrag.js', sets: 'chip.style', none: "a drag's chip: it follows the pointer" },
   { file: 'pinnedtitle.js', sets: 'box.style', none: "the field that renames a pinned thread lies on the title it renames, in the row's own box: it takes no side of a control" },
+  { file: 'richview.js', sets: 'copy.style', none: "a slanted word's leaned copy, laid on the letters it copies inside the drawing of a box's text: part of the text, no layer" },
+  { file: 'richview.js', sets: 'base.style', none: "an empty inline block that reads where a row's baseline is, in a row made to be measured and taken away: it sets no place" },
   { file: 'cmdline.js', sets: 'cands.style', known: "the command line's list, over the key line" + WAITS('command-palette', 'ux-fix-views-search') },
   { file: 'complete.js', sets: 'pop.style', known: "a box's completion list, over the box or under it" + WAITS('enter-key-setting', 'menu-dismiss', 'ux-fix-box') },
   { file: 'header.js', sets: 'menu.el.style', known: "a head's commands menu, under its button" + WAITS('command-palette') },

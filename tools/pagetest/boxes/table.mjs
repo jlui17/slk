@@ -13,6 +13,9 @@
 //             make('textarea', a call of makeBox)
 //   look      the one look that draws it; absent, both do
 //   field     the text box, a selector
+//   marks     the marks its text is drawn with and its typing helpers
+//             write (richview.js, typinghelp.js): 'slack' (Slack's own,
+//             with names as chips and emoji by name) or 'markdown'
 //   rests     how many lines high it is with no text in it
 //   frame     the card drawn round it, which holds its send control
 //   regions   every box whose controls are the box's own (the frame, a
@@ -49,6 +52,7 @@ export const messageBoxes = [
     what: "the thread's reply box",
     made: ['index.html <textarea id="box"', 'box.js makeBox(compose,'],
     field: '#box',
+    marks: 'slack',
     rests: 1,
     frame: '#box-shell',
     regions: ['#box-shell'],
@@ -65,6 +69,7 @@ export const messageBoxes = [
     what: "the channel's message box",
     made: ['channel.js makeBox(chanDock,'],
     field: '#col-chan .box textarea',
+    marks: 'slack',
     rests: 1,
     frame: '#col-chan .box',
     regions: ['#col-chan .box'],
@@ -78,6 +83,7 @@ export const messageBoxes = [
     what: 'the box a message of his own is edited in',
     made: ['edit.js <textarea rows="1" aria-label="Edit message">'],
     field: '.editor textarea',
+    marks: 'slack',
     rests: 1,
     frame: '.editor',
     regions: ['.editor'],
@@ -98,6 +104,7 @@ export const messageBoxes = [
     made: ["session.js make('textarea', 'sp-field')"],
     look: 't3',
     field: '#session-box',
+    marks: 'markdown',
     rests: 2,
     frame: '#session .sp-boxrow',
     regions: ['#session .sp-boxrow', '#session .sp-opts'],

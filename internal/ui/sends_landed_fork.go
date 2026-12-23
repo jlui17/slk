@@ -9,6 +9,7 @@ import (
 
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
+	"github.com/gammons/slk/internal/emoji"
 	"github.com/gammons/slk/internal/ui/messages"
 )
 
@@ -385,14 +386,21 @@ func withoutSent(text, sent string) (rest string, ok bool) {
 // saidSame reports whether echo reads as a send of text does: both as a
 // person would type them (messages.EditSource), white space and the
 // labels of links aside, since Slack's copy of a message breaks its
-// lines and labels its links its own way.
+// lines and labels its links its own way. A standard emoji's name reads
+// as its character: a box of the page sends the character, and Slack's
+// copy may name it.
 func saidSame(text string, echo messages.MessageItem) bool {
 	sentText, sentBlocks := convertForPlaceholder(text)
 	typed := func(m messages.MessageItem) string {
-		return strings.Join(strings.Fields(editSourceLinkRe.ReplaceAllString(messages.EditSource(m), "$1")), "")
+		links := editSourceLinkRe.ReplaceAllString(messages.EditSource(m), "$1")
+		return strings.Join(strings.Fields(strings.ReplaceAll(emoji.Sprint(links), variationSelector16, "")), "")
 	}
 	return typed(messages.MessageItem{Text: sentText, Blocks: sentBlocks}) == typed(echo)
 }
+
+// variationSelector16 asks for an emoji's coloured form; one emoji is
+// written with it and without.
+const variationSelector16 = "\uFE0F"
 
 // editSourceLinkRe is a link as messages.EditSource writes one, "[label](url)".
 // saidSame reads it as its url: Slack gives a bare link he typed a label

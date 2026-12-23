@@ -7,8 +7,10 @@
 // the conversation's column with a view of its own (slk.cover), each part
 // slk renders with data-more (internal/gui), and the element of every
 // scroll, wheel or intersection listener the page's scripts add; the
-// check fails on any it has no row for. Every person and message is
-// invented.
+// check fails on any it has no row for. A message box is such an
+// element: what it draws of its text follows the text's scroll
+// (richview.js), so each box is scrolled too, with more text in it than
+// it shows. Every person and message is invented.
 //
 //   node tools/pagetest/scroll-more.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -168,6 +170,25 @@ const closeCover = async () => {
 // which end he scrolls to, and what of the page's it stands for: a view
 // (slk.viewDefs), a cover's script, a part slk renders with data-more
 // (its .go file).
+// box is the row of a message box: field is its textarea, into the
+// reader's keys by into(). It is given forty lines, which leaves it
+// scrolled to its last; the wheel takes it to its first. Its text is
+// taken out again, and the keys leave it, before the next row.
+const layerOf = (field) => `.rv-wrap:has(> :is(${field})) > .rv-layer`; // the layer a box draws its text on
+const box = (name, field, into) => ({
+  name, host: field, text: true, rows: `${layerOf(field)} > .rv-ln`, drawn: layerOf(field), end: 'top', more: async () => false,
+  arrive: async () => {
+    await into();
+    await until(() => js(`document.activeElement === document.querySelector(${JSON.stringify(field)})`));
+    await page.type(Array.from({ length: N }, (_, i) => `Line ${i} of a long report from the pier.`).join('\n'));
+    await until(async () => (await count(`${layerOf(field)} > .rv-ln`)) >= N);
+    await page.endHold();
+  },
+  leave: async () => {
+    await page.asReader(`(() => { const f = document.querySelector(${JSON.stringify(field)}); f.focus(); f.select(); return document.execCommand('delete'); })()`);
+    await page.key('Escape');
+  },
+});
 const rows = [
   { name: 'the conversation, up to its oldest', host: '#chan-stream', rows: '#channel article.msg', end: 'top', go: 'channel.go', more: () => js("!!document.querySelector('#channel > .msgs')?.dataset.more"), arrive: async () => { state.view = ''; s.push(...all); await caughtUp(); } },
   { name: 'the conversation, back down to its newest', host: '#chan-stream', rows: '#channel article.msg', end: 'bottom', more: () => js("!!document.querySelector('#channel > .msgs')?.dataset.wide"), arrive: async () => {} },
@@ -179,12 +200,20 @@ const rows = [
   { name: 'the Inbox', cover: 'inbox.js', host: '.vstream', rows: '.vin .irow', end: 'bottom', more: async () => false, arrive: async () => { await showView(''); await page.asReader('slk.ownViews.inbox()'); await until(async () => (await count('.vin .irow')) >= N); } },
   { name: 'pins and bookmarks', cover: 'pins.js', host: '.vstream', rows: '.vin .prow', end: 'bottom', more: async () => false, arrive: async () => { await closeCover(); await page.asReader("slk.focusColumn(document.getElementById('channel'))"); await page.key('p'); await until(async () => (await count('.vin .prow')) >= N);; } },
   { name: 'search results', cover: 'search.js', host: '.vstream', rows: '.vin .hit', end: 'bottom', more: async () => false, arrive: async () => { await closeCover(); await page.key('f', { ctrl: true }); await page.type('rentals'); await page.key('Enter'); await until(async () => (await count('.vin .hit')) >= N); } },
+  // A message box holding more text than it shows (text: it holds no
+  // list). The box draws its text on a layer over its textarea, which
+  // hears the textarea's scroll and goes where it went (richview.js):
+  // drawn is that layer, and after the wheel it is where the text is.
+  // The scroll asks slk for nothing.
+  box('the reply box', '#box', async () => { await closeCover(); await page.asReader("slk.focusColumn(document.getElementById('thread'))"); await page.key('i'); }),
+  box("the channel's message box", '#col-chan .box textarea', async () => { await page.asReader("slk.focusColumn(document.getElementById('channel'))"); await page.key('i'); }),
   // The t3 look's alone (the slk look draws neither): the pinned
   // sidebar's list (pinned.js marks it scrolled) and the Claude Code
   // panel's transcript, in the thread view (session.js keeps it at its
   // end). hears is an element whose capture listener hears the scroll.
   { name: 'the pinned sidebar', t3: true, host: '#pinned .pn-list', hears: '#pinned', rows: '#pinned .pn-row', end: 'bottom', more: async () => false, arrive: async () => { await closeCover(); await until(async () => (await count('#pinned .pn-row')) >= N); } },
   { name: 'the Claude Code panel', t3: true, host: '#session .sp-scroll', rows: '#session .sp-scroll > *', end: 'top', more: async () => false, arrive: async () => { state.session = true; s.push('session'); await caughtUp(); await page.asReader("slk.pinned.view('thread')"); await until(() => js("!!document.querySelector('#session .sp-scroll')?.getClientRects().length")); } },
+  { ...box("the Claude Code panel's box", '#session-box', async () => { await page.asReader("(slk.session.leave(), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)"); await page.key('l'); await page.key('i'); }), t3: true },
 ];
 
 // wheel scrolls host to its end with the wheel alone: the pointer comes
@@ -218,6 +247,9 @@ for (const row of rows) {
   const p0 = s.posts.length;
   const c0 = page.consoleLines.length;
   const scrolled = r0 > 0 && (await js(`(() => { const e = document.querySelector(${JSON.stringify(row.host)}); return e.scrollHeight > e.clientHeight + 100; })()`));
+  // where is how far the box's text and what it draws of it are scrolled.
+  const where = () => js(`[${JSON.stringify(row.host)}, ${JSON.stringify(row.drawn)}].map((q) => Math.round(document.querySelector(q).scrollTop))`);
+  const drawnAt = row.drawn ? await where() : null;
   const there = await wheel(row);
   walked.add(row.host);
   if (row.hears) walked.add(row.hears);
@@ -229,10 +261,15 @@ for (const row of rows) {
   const errors = page.consoleLines.slice(c0).filter((l) => !l.includes('Failed to load resource'));
   const refused = errors.filter((l) => l.includes('slk.post refused'));
   const what = { rows: [r0, await count(row.rows)], asked, refused, errors: errors.slice(0, 4) };
-  check(`${row.name}: the list is long enough to scroll, and the wheel alone scrolls it to its ${row.end === 'top' ? 'top' : 'end'}`, scrolled && there, what);
+  check(`${row.name}: ${row.text ? 'its text' : 'the list'} is long enough to scroll, and the wheel alone scrolls it to its ${row.end === 'top' ? 'top' : 'end'}`, scrolled && there, what);
+  if (row.drawn) {
+    const after = await where();
+    check(`${row.name}: what it draws of its text is where the text is, at its last line before the wheel and at its first after`, drawnAt[0] > 100 && drawnAt[1] === drawnAt[0] && after[0] === 0 && after[1] === 0, { before: drawnAt, after });
+  }
   if (pages) check(`${row.name}: at its ${row.end === 'top' ? 'top' : 'end'} it loads its next rows, with no key or click after arriving`, grew && asked.length > 0 && !refused.length, what);
   else console.log(`INFO ${row.name}: its part carries no data-more, and its scroll asked slk for ${JSON.stringify(asked)}`);
   check(`${row.name}: the scroll throws no script error and slk.post refuses nothing`, !errors.length, what);
+  await row.leave?.();
 }
 await closeCover();
 

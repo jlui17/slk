@@ -185,11 +185,11 @@ const sentBefore = sent().length;
 await key('Enter', { repeat: 4 });
 await settle();
 b = await boxState();
-check('Enter, held, picks :taco: once and sends nothing', b.value.endsWith('done :taco: ') && sent().length === sentBefore, { b, sent: sent().slice(sentBefore) });
+check('Enter, held, picks :taco: once, which the box writes as the emoji, and sends nothing', b.value.endsWith('done 🌮 ') && sent().length === sentBefore, { b, sent: sent().slice(sentBefore) });
 await type('x');
 await key('Enter');
 await settle();
-check('with no list open, Enter sends', sent().at(-1)?.type === 'reply' && sent().at(-1).text.endsWith(':taco: x'), sent().at(-1));
+check('with no list open, Enter sends', sent().at(-1)?.type === 'reply' && sent().at(-1).text.endsWith('🌮 x'), sent().at(-1));
 state.outcomes.push([sent().at(-1).id, 'done']);
 slk.push('outcomes');
 await settle();
@@ -266,7 +266,7 @@ await settle();
 await type('th');
 await settle();
 await key('Enter');
-check('... which then filters and picks as typed', (await boxState()).value === 'thanks @ :thumbsup: ', await boxState());
+check('... which then filters and picks as typed', (await boxState()).value === 'thanks @ 👍 ', await boxState());
 await shot('1440-box-tools.png');
 
 // ---------- the edit box ----------
@@ -381,7 +381,7 @@ const choose = await js(`(() => { const b = [...document.querySelectorAll('#hint
 if (choose) await tab.mouse(choose[0], choose[1], true);
 await settle();
 const afterChoose = { open: (await list()).open, value: (await boxState()).value, focused: (await boxState()).focused };
-check('a click on Choose in the key line still picks the row: the list closes, the emoji is in the box, the box keeps the cursor', beforeChoose.open && !!choose && !afterChoose.open && afterChoose.focused && !/:[a-z0-9_+-]+: /.test(beforeChoose.value) && /:[a-z0-9_+-]+: /.test(afterChoose.value), { beforeChoose, choose, afterChoose });
+check('a click on Choose in the key line still picks the row: the list closes, the emoji is in the box, the box keeps the cursor', beforeChoose.open && !!choose && !afterChoose.open && afterChoose.focused && !/\p{Extended_Pictographic} /u.test(beforeChoose.value) && /\p{Extended_Pictographic} /u.test(afterChoose.value), { beforeChoose, choose, afterChoose });
 if ((await list()).open) await key('Escape');
 
 const errors = tab.scriptErrors();

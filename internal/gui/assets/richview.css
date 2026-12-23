@@ -1,0 +1,145 @@
+/* The rich view of a message box (richview.js). A layer over the box's
+   textarea draws the box's string; the textarea keeps the caret, the
+   selection, the keys, undo, paste and the input method, and paints no
+   glyph of its own. The one rule the layer keeps: nothing here changes
+   how wide a character is, so every character sits where the textarea
+   put its caret for it. No rule below may set a font, a padding, a
+   margin, a border or a letter spacing on a piece of text.
+
+   Colour rule, as in page.css. Blue is a thing that resolves: a person,
+   a place, a link. Grey (--rv-mark) is a character that will not appear
+   as typed: a mark, an emoji's name, a link's address, a list's number.
+   Nothing else changes colour. */
+
+/* The wrapper takes the textarea's place in its box. */
+.rv-wrap { position: relative; display: block; min-width: 0; }
+.box > .rv-wrap { flex: 1; }
+[data-look="t3"] #session .sp-boxrow > .rv-wrap { flex: 1 1 160px; }
+.rv-wrap > textarea { position: relative; display: block; width: 100%; -webkit-text-fill-color: transparent; }
+/* Figures of one width, so the words of a list's items start at one
+   place. A look sets a box's type with the font shorthand, which puts
+   the figures back to the face's own: this holds against it. */
+.rv-wrap > textarea { font-variant-numeric: tabular-nums !important; }
+/* The placeholder is painted, and keeps the face's own figures: a box
+   cuts it to fit its line by a canvas's measure (box.js, session.js,
+   fitPlaceholder), and a canvas knows no figures of one width. */
+.rv-wrap > textarea::placeholder { -webkit-text-fill-color: currentColor; font-variant-numeric: normal; }
+/* A draw that failed (richview.js): the textarea paints its own text, and
+   the layer shows nothing. */
+.rv-wrap.rv-plain > textarea { -webkit-text-fill-color: currentColor; }
+.rv-wrap.rv-plain > .rv-layer { visibility: hidden; }
+
+/* The layer and the meter take the textarea's type, padding and size
+   from it (richview.js, dress), and reach 10px past its sides. */
+.rv-layer, .rv-meter {
+  position: absolute; left: -10px; top: 0; margin: 0; border: 0;
+  white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
+  pointer-events: none; overflow: hidden;
+}
+/* The layer's height is the textarea's as of its last draw. Between a
+   change of the textarea's height and that draw it reaches no further
+   than the wrapper (2px for an open code block's well): slk.fitToText
+   lays the textarea out at its least height to read what its text
+   needs, and a layer still as tall as the text hung under the box
+   there and counted as the page's overflow. */
+.rv-layer { z-index: 1; max-height: calc(100% + 2px); }
+.rv-meter { visibility: hidden; height: 0; }
+.rv-ln { position: relative; }
+/* A line of the layer never wraps on its own: it is cut into rows where
+   the same line wraps as plain text (the meter). */
+.rv-layer .rv-ln { white-space: pre; }
+
+/* A mark, an emoji's name, a link's address, a list's mark. In the T3
+   look a box's text is the name ink, a plain step above --ink-muted. In
+   the slk look it is the body ink, which --ink-muted is close to: there
+   a mark is --ink-muted taken 15% toward the box's ground, which puts it
+   about as far under the text as in the T3 look's dark theme. */
+.rv-layer { --rv-mark: color-mix(in srgb, var(--ink-muted) 85%, var(--sunk)); }
+[data-look="t3"] .rv-layer { --rv-mark: var(--ink-muted); }
+.rv-mk, .rv-em, .rv-u, .rv-lm { color: var(--rv-mark); }
+/* A backtick of inline code is the smallest mark there is: a stroke
+   gives it the weight the other marks have. */
+.rv-tk { -webkit-text-stroke: 0.4px currentColor; }
+/* A person, a channel, a group: one unit to the caret. Its wash reaches
+   2px past the name as a shadow, which takes no room. */
+.rv-chip { color: var(--blue); background: var(--blue-wash); border-radius: 4px; box-shadow: 0 0 0 2px var(--blue-wash); }
+/* A chip inside a selection is solid. The solid ground grows up and down
+   only: at its sides it ends with the name, clear of what follows. */
+.rv-chip.rv-sel { color: var(--on-primary, var(--ground)); background: var(--primary, var(--blue)); box-shadow: 0 2px 0 var(--primary, var(--blue)), 0 -2px 0 var(--primary, var(--blue)); }
+/* An emoji character: its picture stands at the left of its width; it is
+   drawn at the middle (richview.js, centre). */
+.rv-eg { position: relative; left: var(--rv-emoji-nudge, 0px); }
+/* Bold: the bold ink with a stroke, the weight of bold at the width of
+   regular. */
+.rv-b { color: var(--ink-bold); -webkit-text-stroke: 0.5px currentColor; }
+/* A chip or a piece of code that a row's end cuts in two: the cut ends
+   are square, so the two pieces read as one. A chip's wash stops at the
+   cut with the name's last letter, as a slice does, where its outer end
+   reaches 2px past the name. */
+.rv-cut-r { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.rv-cut-l { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.rv-chip.rv-cut-r { clip-path: inset(-2px 0 -2px -2px); }
+.rv-chip.rv-cut-l { clip-path: inset(-2px -2px -2px 0); }
+.rv-chip.rv-cut-l.rv-cut-r { clip-path: inset(-2px 0); }
+/* Slanted words: the upright letters stay in the line and paint nothing,
+   so the line is shaped as plain text is. What shows is a copy of them,
+   skewed, laid over their place (richview.js, slant). */
+.rv-i, .rv-i * { -webkit-text-fill-color: transparent; -webkit-text-stroke-color: transparent; }
+.rv-slant { position: absolute; white-space: pre; font-style: normal; transform: skewX(-10deg); background: none !important; box-shadow: none !important; text-decoration: none !important; clip-path: none !important; -webkit-text-fill-color: currentColor; }
+.rv-slant::before { content: attr(data-t); }
+/* The line's colour is named, not left to the fill: a slanted piece's
+   own letters have none. */
+.rv-s { text-decoration: line-through color-mix(in srgb, currentColor, currentColor); }
+/* Inline code: its ground reaches 1px over and under the letters, and in
+   the T3 look 1px past their sides. The slk look's face draws a backtick
+   at the left of its width: the opening one stands 1px clear of the
+   letter after it, the closing one hard against the letter before it.
+   So there the ground starts with the letters and ends 1.2px before
+   their end: in every look both backticks stand clear of it, by a
+   pixel. A piece a row's end cuts keeps its whole ground. The ground is
+   a wash in every look, so a selection under it shows: the slk look has
+   no --inline-code, and 11% of the body ink over a box's ground is the
+   colour --raised is there. */
+.rv-layer { --rv-code: var(--inline-code, color-mix(in srgb, var(--ink) 11%, transparent)); }
+.rv-c { background: var(--rv-code); border-radius: 4px; box-shadow: 0 1px 0 var(--rv-code), 0 -1px 0 var(--rv-code); clip-path: inset(-1px 1.2px -1px 0 round 0 4px 4px 0); }
+.rv-c.rv-cut-r, .rv-ln.rv-cb .rv-c { clip-path: none; }
+[data-look="t3"] .rv-c { box-shadow: 0 0 0 1px var(--rv-code); clip-path: none; }
+.rv-a { color: var(--blue); text-decoration: underline 1px color-mix(in srgb, var(--blue) 35%, transparent); text-underline-offset: 3px; }
+
+/* A quote: a bar in the gutter, on the line of a code block's left edge.
+   The words keep the body ink: grey is kept for what will not appear as
+   typed. */
+.rv-ln.rv-q::before { content: ""; position: absolute; left: calc(0px - var(--rv-well-l, 7px)); top: 0; bottom: 0; width: 2px; background: color-mix(in srgb, var(--ink-muted) 45%, transparent); }
+.rv-ln.rv-q.rv-first::before { top: 3px; }
+.rv-ln.rv-q.rv-last::before { bottom: 3px; }
+/* A code block: a well behind its lines, out into the box's own padding.
+   --rv-well-l and --rv-well-r are how far past the text it reaches, set
+   for each box so the well is as far from the box's border on the right
+   as on the left. The well starts 3px into its first row and ends 3px
+   short of its last, so the line above it and the line below it keep a
+   gap, as two lines of text do. A block still open at the text's end
+   (rv-open) has no line below it and the caret in its last row: its well
+   ends 2px under that row (richview.js gives the layer the room). Its
+   ground is a wash, so a selection under it shows. */
+.rv-layer { --rv-well: rgba(0, 0, 0, 0.2); }
+[data-look="t3"] .rv-layer { --rv-well: rgba(24, 24, 27, 0.04); }
+[data-look="t3"][data-theme="dark"] .rv-layer { --rv-well: rgba(0, 0, 0, 0.42); }
+.rv-ln.rv-cb::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(0px - var(--rv-well-l, 7px)); right: calc(0px - var(--rv-well-r, 7px)); background: var(--rv-well); border: 0 solid var(--line); border-width: 0 1px; }
+.rv-ln.rv-cb.rv-first::before { top: 3px; border-top-width: 1px; border-radius: 8px 8px 0 0; }
+.rv-ln.rv-cb.rv-last::before { bottom: 3px; border-bottom-width: 1px; border-radius: 0 0 8px 8px; }
+.rv-ln.rv-cb.rv-last.rv-open::before { bottom: -2px; }
+.rv-ln.rv-cb.rv-first.rv-last::before { border-radius: 8px; }
+.rv-ln.rv-cb .rv-c { background: none; box-shadow: none; }
+/* A fence's backticks stand at the top of their row. They are drawn at
+   the middle of the part of the row the well covers, so the well has as
+   much room over its opening fence as under its closing one
+   (richview.js, centre). */
+.rv-ln.rv-cb .rv-mk { position: relative; top: var(--rv-fence-drop, 0px); }
+.rv-ln.rv-cb.rv-first .rv-mk { top: calc(var(--rv-fence-drop, 0px) + 1.5px); }
+.rv-ln.rv-cb.rv-last .rv-mk { top: calc(var(--rv-fence-drop, 0px) - 1.5px); }
+.rv-ln.rv-cb.rv-first.rv-last .rv-mk { top: var(--rv-fence-drop, 0px); }
+.rv-ln.rv-cb.rv-first.rv-last.rv-open .rv-mk { top: calc(var(--rv-fence-drop, 0px) + 2.5px); }
+/* The reply and channel boxes have more room at the left of the text
+   than at the right; the Claude Code box ends at its button. */
+.box .rv-layer { --rv-well-r: 3px; }
+.sp-boxrow .rv-layer { --rv-well-r: 2px; }

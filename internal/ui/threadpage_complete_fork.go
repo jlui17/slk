@@ -58,6 +58,18 @@ func pageCompleter(c compose.Completer, cmds []core.SlashCommand) gui.Completer 
 			}
 		case gui.CompleteCommand:
 			out = commandCandidates(cmds, q)
+		case gui.CompleteMentionNames, gui.CompleteChannelNames:
+			trigger := byte('@')
+			if list == gui.CompleteChannelNames {
+				trigger = '#'
+			}
+			for _, name := range c.SendNames(trigger, q) {
+				out = append(out, gui.Candidate{Name: name})
+			}
+		case gui.CompleteEmojiNames:
+			if c.OwnEmoji(q) {
+				out = append(out, gui.Candidate{Name: q})
+			}
 		}
 		return out
 	}

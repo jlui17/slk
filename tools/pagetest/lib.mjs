@@ -31,6 +31,8 @@ const LATE = Number(process.env.PAGE_TEST_LATE) || 0;
 // layer lets by (a key with Cmd is the browser's) and no listener of the
 // page acts on. A modifier alone is no act at all (page.js, the gate).
 export const BLANK = { key: 'F24', code: 'F24', windowsVirtualKeyCode: 135, modifiers: 4 };
+// slk's answer to GET emoji-names (internal/gui's TestEmojiNamesFixture).
+const emojiNames = fs.readFileSync(fixture('emoji', 'names.json'), 'utf8');
 const pinnedDay = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
 const themeNames = JSON.parse(fs.readFileSync(fixture('themes', 'answer.json'), 'utf8')).names;
 
@@ -476,6 +478,10 @@ export async function stub({ part: served, action, other, parts = [], versions =
       });
     } else if (other?.(name, req, res)) {
       // The check's own answer.
+    } else if (req.method === 'GET' && name === 'emoji-names') {
+      // Every standard emoji's character by its name (emojinames.go).
+      res.setHeader('Content-Type', 'application/json');
+      res.end(emojiNames);
     } else if (req.method === 'GET' && name === 'themes') {
       // slk's answer with no theme files (pagethemes.go): the variables a
       // file may set, no themes, nothing skipped.

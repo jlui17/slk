@@ -937,6 +937,7 @@ rule('no script makes a box scroll (an overflow of auto or scroll)', find(/\.ove
   const heightWriters = [
     { file: 'box.js', line: "area.style.height = '';", why: "the message box showing a draft gives its height back to its stylesheet, whose one line is a draft's row" },
     { file: 'session.js', sets: 'menu.style', why: "the session's option menu, as tall as the room between its button and what it must leave whole: a menu, no box he writes in" },
+    { file: 'richview.js', sets: 'layer.style', why: "the layer a box draws its text on: no box he writes in, it takes the height slk.fitToText gave its textarea (2px more while the text ends in an open code block, for the well under the last row)" },
   ];
   const sets = /([\w.$[\]]+\.style)\.(?:height\s*=(?!=)|setProperty\(\s*['"`]height['"`])/;
   const fit = block('page.js', /^slk\.fitToText = \(area, room = null\) => \{$/);
@@ -1002,6 +1003,7 @@ const scrollWriters = [
   ['pinned.js', 'else if (r.bottom > b.bottom) slk.ownScroll(box, (x) => { x.scrollTop += r.bottom - b.bottom; });', 'the pinned sidebar: the same'],
   ['pinneddrag.js', 'if (by) slk.ownScroll(list, (l) => { l.scrollTop += by; });', "the pinned sidebar's list: a row held near its top or bottom edge scrolls it, a few pixels a frame"],
   ['picker.js', 'if (s) slk.ownScroll(s, (x) => { x.scrollTop = top; });', "the picker's preview: the place it had, given back when slk draws the same thread again"],
+  ['richview.js', 'if (layer.scrollTop !== area.scrollTop) slk.ownScroll(layer, (l) => { l.scrollTop = area.scrollTop; });', "a box's drawn text (the layer over its textarea): where the textarea's own scroll is, which is his or the browser's"],
   ['session.js', 'const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });', "the Claude Code panel's transcript: at its newest line while he has it there"],
   ['session.js', 'slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd ? t.scrollHeight : top; });', "the Claude Code panel's transcript: at its newest line, or at the line he has it at, while the box under it changes height"],
   ['session.js', 'slk.ownScroll(field, (f) => { f.scrollTop = showEnd ? f.scrollHeight : inside; });', "the Claude Code panel's box: its own text where he has it, or its end after he wrote at the end, while the box changes height"],
@@ -2345,5 +2347,20 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   const own = [{ file: 'box.js', cap: 'Shift+↵' }, { file: 'box.js', cap: '⌥K' }, { file: 'edit.js', cap: 'Enter' }, { file: 'edit.js', cap: 'Center' }];
   check(`the key cap rule reads the page's caps (${caps.length}), fails on a symbol for a modifier and on a key's long name, passes a word that only holds one, and fails on a row no cap has`,
     caps.length >= 150 && breaches([], own).length === 2 && breaches([{ file: 'edit.js', cap: '⇧↵', waits: 'x' }], []).length === 1, { caps: caps.length, own: breaches([], own), stale: breaches([{ file: 'edit.js', cap: '⇧↵', waits: 'x' }], []) });
+}
+// ---------- a field's type goes to a canvas part by part ----------
+// A script that measures words in a field's own type gives its canvas
+// slk.canvasFont(cs). The font shorthand of a computed style (cs.font)
+// reads empty where a font variant is set, as on a box drawn rich
+// (richview.css, figures of one width), and a canvas given that keeps
+// its own 10 px type: the reply box and the Claude Code panel's box cut
+// their placeholder to a line of that type, and showed words a third
+// wider than the box.
+{
+  const reads = (lines) => lines.flatMap((l, i) => (/\b(?:cs|getComputedStyle\([^)]*\))\.font\b/.test(l) ? [i + 1] : []));
+  rule('no script reads the font shorthand of a computed style, which is empty where a font variant is set: slk.canvasFont(cs) is a field\'s type as a canvas takes it',
+    [...scripts].flatMap(([f, lines]) => reads(lines).map((n) => `${f}:${n}: ${lines[n - 1].trim()}`)));
+  check('the font rule fails on a canvas given cs.font, and passes one given slk.canvasFont(cs) and a read of the font\'s size',
+    reads(['ruler.font = cs.font;', 'c.font = getComputedStyle(area).font;']).length === 2 && reads(['ruler.font = slk.canvasFont(cs);', 'const size = parseFloat(cs.fontSize);']).length === 0);
 }
 done();

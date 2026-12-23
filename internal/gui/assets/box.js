@@ -485,7 +485,7 @@ function makeBox(dock, o) {
     if (!placeholderWords || !area.clientWidth) return;
     const cs = getComputedStyle(area);
     const room = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 1;
-    ruler.font = cs.font;
+    ruler.font = slk.canvasFont(cs);
     ruler.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
     const fits = (text) => ruler.measureText(text).width <= room;
     const words = placeholderWords.split(' ');
@@ -518,7 +518,7 @@ function makeBox(dock, o) {
 
   area.addEventListener('keydown', (e) => {
     if (e.isComposing || e.defaultPrevented) return;
-    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+    if (slk.typingHelp.sends(e)) {
       e.preventDefault();
       send(e.altKey && o.also);
     } else if (e.key === 'Escape') {
