@@ -84,7 +84,8 @@ func ValidSessionID(id string) bool { return sessionIDRE.MatchString(id) }
 // savedItems is how a transcript's items are kept, with the work it ran
 // as of the last of them (work.go): the format is slk's own, so a change
 // to it bumps V and an older copy is not shown. A copy from before Work
-// has none, which reads as no work known.
+// has none, which reads as no work known; an end from before WorkKind
+// has none, and the page sets what ended in the code face, as it did.
 type savedItems struct {
 	V     int       `json:"v"`
 	Items []Item    `json:"items"`

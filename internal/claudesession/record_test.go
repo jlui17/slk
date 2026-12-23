@@ -2,6 +2,7 @@ package claudesession
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -35,6 +36,7 @@ func TestItems_KeptAndReadBack(t *testing.T) {
 		{Kind: ItemPrompt, Text: "fix it", At: at},
 		{Kind: ItemTool, Tool: "Bash", Detail: "go test", Output: "ok", HasOutput: true, Failed: true, At: at, toolID: "toolu_1"},
 		{Kind: ItemTool, Tool: "Edit", Added: 2, Removed: 1, Diff: "-a\n+b", Todos: []Todo{{Text: "x", Status: "completed"}}, At: at},
+		{Kind: ItemWorkEnd, Text: "Background agent finished", Detail: "Review the cache code", WorkKind: WorkAgent, At: at},
 	}
 	work := WorkState{Tasks: []Work{{ID: "b1", Kind: WorkCommand, What: "npm run dev", Since: at}}}
 	b, err := EncodeItems(items, work)
@@ -42,8 +44,11 @@ func TestItems_KeptAndReadBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, gotWork, err := DecodeItems(b)
-	if err != nil || len(got) != 3 {
+	if err != nil || len(got) != 4 {
 		t.Fatalf("%v %v", got, err)
+	}
+	if got[3].WorkKind != WorkAgent {
+		t.Errorf("the end's kind came back %q, want %q", got[3].WorkKind, WorkAgent)
 	}
 	if !reflect.DeepEqual(gotWork, work) {
 		t.Errorf("work\n got %+v\nwant %+v", gotWork, work)
@@ -61,6 +66,11 @@ func TestItems_KeptAndReadBack(t *testing.T) {
 	}
 	if got, _, err := DecodeItems(nil); err != nil || got != nil {
 		t.Errorf("none: %v %v", got, err)
+	}
+	// An end kept before ends carried their work's kind has none (the
+	// page then sets what ended in the code face, as it did).
+	if got, _, err := DecodeItems([]byte(fmt.Sprintf(`{"v":1,"items":[{"Kind":%d,"Text":"Background agent finished","Detail":"x"}]}`, ItemWorkEnd))); err != nil || len(got) != 1 || got[0].WorkKind != "" {
+		t.Errorf("an end from before its kind: %+v %v", got, err)
 	}
 	// A copy kept before slk tracked work has none.
 	if got, w, err := DecodeItems([]byte(`{"v":1,"items":[{"Kind":1,"Text":"x"}]}`)); err != nil || len(got) != 1 || len(w.Tasks) != 0 || w.Unknown {

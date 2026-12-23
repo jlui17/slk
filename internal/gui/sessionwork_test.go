@@ -68,6 +68,22 @@ func TestSessionWorkHTML_OneTaskByNameMoreCountedByKind(t *testing.T) {
 	}
 }
 
+// What ended is set as the background line sets it: an agent's task as
+// words, in the line's own face, and any other work in the code face.
+func TestSessionWorkEndHTML_AnAgentsTaskIsWords(t *testing.T) {
+	words := `<span class="sp-w">Review</span> <span class="sp-w">the</span> <span class="sp-w">cache</span>`
+	for kind, want := range map[string]string{
+		"agent":   `<span class="sp-endw">Background agent finished:</span> <span class="sp-task">` + words + `</span></summary></details>`,
+		"command": `<span class="sp-endw">Background command finished:</span> <code>` + words + `</code></summary></details>`,
+		"monitor": `<span class="sp-endw">Background monitor finished:</span> <code>` + words + `</code></summary></details>`,
+	} {
+		got := sessionWorkEndHTML(SessionItem{Kind: SessionItemWork, Text: "Background " + kind + " finished", Detail: "Review the cache", WorkKind: kind}, 1)
+		if !strings.HasSuffix(got, want) {
+			t.Errorf("%s:\n%s\nwant it to end\n%s", kind, got, want)
+		}
+	}
+}
+
 // An end is a line in the same two shapes: the chevron for the page to
 // show when the name is cut, then the tool icon, or the triangle of one
 // that failed, then the words, a colon and the name, each word its own

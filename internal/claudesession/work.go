@@ -268,7 +268,7 @@ func (t *Transcript) workEnded(id, how string, now time.Time) {
 		return
 	}
 	if word := workEndWords[how]; word != "" {
-		t.add(Item{Kind: ItemWorkEnd, Text: fmt.Sprintf("Background %s %s", w.Kind, word), Detail: w.What, Failed: how == "failed", At: now})
+		t.add(Item{Kind: ItemWorkEnd, Text: fmt.Sprintf("Background %s %s", w.Kind, word), Detail: w.What, WorkKind: w.Kind, Failed: how == "failed", At: now})
 	}
 	t.dropWork(id)
 }

@@ -109,6 +109,21 @@ func TestWork_TwoAgentsEndOneAfterTheOther(t *testing.T) {
 	})
 }
 
+// An end keeps the kind of the work that ended: the page sets an agent's
+// task as words and a command in the code face.
+func TestWork_AnEndKeepsTheKindOfItsWork(t *testing.T) {
+	tr, _ := replay(t, "background-work", func(int, Event, *Transcript) {})
+	var got []WorkKind
+	for _, it := range tr.Items {
+		if it.Kind == ItemWorkEnd {
+			got = append(got, it.WorkKind)
+		}
+	}
+	if want := []WorkKind{WorkAgent, WorkCommand, WorkMonitor, WorkCommand}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("the ends' kinds: got %v, want %v", got, want)
+	}
+}
+
 // Commands, a monitor and an agent in the background show by kind, and
 // each end says how. The agent the turn itself waits for is its tool
 // call's line and never shows here. A command of hostile marks is kept

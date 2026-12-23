@@ -53,7 +53,7 @@
 [data-look="t3"] #session :is(.sp-workfold, .sp-workend)[data-cut~="below"][open] > summary,
 [data-look="t3"] #session .sp-workfold .sp-tool[data-cut~="below"] { flex-wrap: wrap; row-gap: 0; }
 [data-look="t3"] #session .sp-workfold[data-cut~="below"][open] .sp-what,
-[data-look="t3"] #session .sp-workend[data-cut~="below"][open] code,
+[data-look="t3"] #session .sp-workend[data-cut~="below"][open] :is(code, .sp-task),
 [data-look="t3"] #session .sp-workfold .sp-tool[data-cut~="below"] > :is(code, .sp-task) { order: 1; flex: 0 0 calc(100% - 20px); margin-left: 20px; }
 /* Open, the name cut: the name whole under its own start, and where
    they fit one line, around the time at its first line's end. The time
@@ -90,5 +90,5 @@
 [data-look="t3"] #session .sp-workend[data-cut] > summary > svg.i:not(.sp-chev) { display: none; }
 [data-look="t3"] #session .sp-workend:not([data-cut]) > summary { cursor: default; color: var(--ink-muted); }
 [data-look="t3"] #session .sp-workend .sp-endw { flex: none; white-space: nowrap; }
-[data-look="t3"] #session .sp-workend code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; color: var(--ink-muted); }
-[data-look="t3"] #session .sp-workend[data-cut][open] code { overflow: visible; white-space: pre-wrap; overflow-wrap: normal; }
+[data-look="t3"] #session .sp-workend :is(code, .sp-task) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; color: var(--ink-muted); }
+[data-look="t3"] #session .sp-workend[data-cut][open] :is(code, .sp-task) { overflow: visible; white-space: pre-wrap; overflow-wrap: normal; }

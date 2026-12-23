@@ -33,7 +33,8 @@ const (
 	// ItemInfo is slk's word on the session: a change claude took late.
 	ItemInfo
 	// ItemWorkEnd is the end of work in the background (work.go): Text
-	// says what ended and how, Detail what it was, Failed that it failed.
+	// says what ended and how, Detail what it was, WorkKind which kind of
+	// work it was, Failed that it failed.
 	ItemWorkEnd
 	// ItemLost is where slk lost the session's process, in the middle of a
 	// turn or at a question (lost.go).
@@ -47,6 +48,8 @@ type Item struct {
 	Tool   string // ItemTool: the tool's name, "Bash", "Read", "slack send_message"
 	Detail string // ItemTool: what it acts on, one line
 	Failed bool   // ItemTool: its result was an error
+	// ItemWorkEnd: the kind of the work that ended.
+	WorkKind WorkKind
 	// BySlk marks an ItemPrompt slk sent by itself: the message that
 	// continues a session whose turn was lost (lost.go).
 	BySlk  bool

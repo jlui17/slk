@@ -14678,11 +14678,11 @@ the box**.
   before its name: "Running in the background: agent Write the cache
   tests" (likewise monitor, task).
 - **A command is in the code face, an agent's task is words.** On the
-  line and in the rows under it an agent's task is set in the line's own
-  face (`sp-task`), as the list of lost work sets it, with its own
-  spaces between its words; a command, a monitor and a task keep the
-  code face. The line of work that ended is not told the kind, so what
-  ended there is in the code face.
+  line, in the rows under it and on the line of work that ended, an
+  agent's task is set in the line's own face (`sp-task`), as the list
+  of lost work sets it, with its own spaces between its words; a
+  command, a monitor and a task keep the code face. The end's item
+  carries the kind of its work for that (`WorkKind`).
 - **The name comes before the time.** When both do not fit, the time
   goes from the shut line and the name has the line to its end; the name
   is cut only when it still does not fit. The page finds this by

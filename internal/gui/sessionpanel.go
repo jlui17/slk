@@ -88,6 +88,9 @@ type SessionItem struct {
 	Tool   string // SessionItemTool, SessionItemAnswer: the tool's name
 	Detail string // SessionItemTool, SessionItemAnswer: what it acts on
 	Failed bool   // SessionItemTool: its result was an error
+	// SessionItemWork: the kind of the work that ended, a SessionWork's
+	// Kind ("agent", "command").
+	WorkKind string
 	// BySlk marks a SessionItemYou slk sent by itself: the message that
 	// continues a session whose turn was lost.
 	BySlk bool

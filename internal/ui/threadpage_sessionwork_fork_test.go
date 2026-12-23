@@ -104,6 +104,23 @@ func workFailures(t *testing.T, k pinned.Key) *claudesession.Transcript {
 	return tr
 }
 
+// workTaskEnded is the "background" scenario with a task that is no
+// command, agent or monitor started beside its command, then ended: the
+// fake's end of the command and the turn that reports it, as the task's.
+// The command runs on.
+func workTaskEnded(t *testing.T, k pinned.Key) *claudesession.Transcript {
+	t.Helper()
+	tr := workReplayed(t, "background", k, 11, 14*time.Minute)
+	workAdd(t, tr, k, fixAgo(9*time.Minute), workTask{ID: "w9", Type: "local_workflow", Description: "Nightly search index rebuild"})
+	for _, e := range hostEvents(t, "background", k)[13:16] {
+		e.N = tr.Seen + 1
+		e.Line = bytes.ReplaceAll(e.Line, []byte("b000003ea"), []byte("w9"))
+		e.Line = bytes.ReplaceAll(e.Line, []byte("The dev server exited: code 0."), []byte("The search index is rebuilt."))
+		tr.Apply(e, fixAgo(2*time.Minute))
+	}
+	return tr
+}
+
 // workEndThenTools is workOneLong with its command ended, then a turn
 // the reader asked for that read files: an end with tool calls under it.
 func workEndThenTools(t *testing.T, k pinned.Key) *claudesession.Transcript {
@@ -236,6 +253,8 @@ func sessionWorkStates(t *testing.T, k pinned.Key) map[string]*claudesession.Tra
 		"work-ended":   workReplayed(t, "background-work", k, 50, 20*time.Minute),
 		// The same to its end, where the agent and the monitor failed too.
 		"work-failures": workFailures(t, k),
+		// A task of no other kind ended while a command runs.
+		"work-taskended": workTaskEnded(t, k),
 		// slk restarted while two agents ran, and the host ran on.
 		"work-reconnected": workRestarted(t, k, 0),
 		"work-unknown":     workRestarted(t, k, 40),
@@ -296,7 +315,11 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 	hostile := `echo "<img src=x onerror=alert(1)>" && cat '</code></p><script>alert(1)</script>' && sleep 600`
 	// An end that did not fail: the tool icon, the words, a colon, what it was.
 	ended := func(text, what string) string {
-		return toolIcon + `<span class="sp-endw">` + text + `:</span> ` + workWhat(what) + `</summary></details>`
+		name := workWhat(what)
+		if strings.HasPrefix(text, "Background agent ") {
+			name = workAgentTask(what)
+		}
+		return toolIcon + `<span class="sp-endw">` + text + `:</span> ` + name + `</summary></details>`
 	}
 	const failedEnd = `data-failed="true"><summary class="sp-sum">`
 	failed := func(what string) string {
@@ -326,9 +349,10 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 		"work-some":   {counts("2_commands, 1_monitor"), ended("Background agent finished", `Audit the <b>auth</b> module & its "tokens"`), "The audit has two findings."},
 		"work-ended": {`data-state="following"`, failedEnd, failed(hostile), ended("Background monitor finished", "tail -f deploy.log | grep --line-buffered ERROR"),
 			ended("Background command stopped", "npm run dev"), "I stopped the dev server."},
-		"work-failures": {`data-state="following"`, `<span class="sp-endw sp-failed">Background agent failed:</span> ` + workWhat(`Audit the <b>auth</b> module & its "tokens"`), failed(hostile),
+		"work-failures": {`data-state="following"`, `<span class="sp-endw sp-failed">Background agent failed:</span> ` + workAgentTask(`Audit the <b>auth</b> module & its "tokens"`), failed(hostile),
 			`<span class="sp-endw sp-failed">Background monitor failed:</span> ` + workWhat("tail -f deploy.log | grep --line-buffered ERROR"), "The monitor failed: the deploy log is gone.",
 			ended("Background command stopped", "npm run dev")},
+		"work-taskended":    {`data-state="following"`, ended("Background task finished", "Nightly search index rebuild"), "The search index is rebuilt.", one, oneLine("", "npm run dev", "started 11 min ago")},
 		"work-endthentools": {`data-state="following"`, ended("Background command finished", workLongCommand), "Now look at the cache", `Read 3 files`},
 		"work-reconnected": {`data-state="following"`, ended("Background agent finished", "Review the cache code"),
 			one, oneLine("agent ", "Write the cache tests", "started 15 min ago")},

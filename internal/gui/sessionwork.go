@@ -149,8 +149,7 @@ func sessionWorkLabel(kind string) string {
 // (session-work.css), where a browser left to itself breaks a command
 // after a hyphen or a slash. An agent's task is the words it is, in the
 // line's own face (sp-task); any other is in the code face, as the
-// command it is. The end of work (sessionWorkEndHTML) is not told the
-// kind, so what ended there is in the code face.
+// command it is.
 func sessionWorkWhatHTML(w SessionWork) string {
 	if w.What == "" {
 		return ""
@@ -184,7 +183,7 @@ func sessionWorkAge(w SessionWork) string {
 // the transcript, the item at index at: the tool icon, or the failure's
 // triangle, in the place the background line has its icon, then the
 // words (a failure's in amber), a colon as the background line has one,
-// and what it was. It carries the chevron too: the page shows it in the
+// and what it was, set as that line sets it. It carries the chevron too: the page shows it in the
 // icon's place when the name is cut (a failure's in amber), and the line
 // then opens to the name whole (session.js, fitWork).
 func sessionWorkEndHTML(it SessionItem, at int) string {
@@ -192,7 +191,7 @@ func sessionWorkEndHTML(it SessionItem, at int) string {
 	if it.Failed {
 		mark, words, failed = pinnedIcon(string(pinned.ShapeTriangle), ""), `<span class="sp-endw sp-failed">`, ` data-failed="true"`
 	}
-	text, what := esc(it.Text), sessionWorkWhatHTML(SessionWork{What: it.Detail})
+	text, what := esc(it.Text), sessionWorkWhatHTML(SessionWork{Kind: it.WorkKind, What: it.Detail})
 	if what != "" {
 		text += ":"
 	}
