@@ -3,7 +3,7 @@
    (look-t3-pinned.css). slk decides every row's place, word and rank;
    this file only draws them. Ranks, loudest first: a row that needs the
    user (amber ground, bold title, an amber word beside its shape, a
-   third line; a halted one adds a filled chip, an amber edge and bar),
+   third line; a halted one adds a filled chip and an amber edge),
    one that came back with news (bold title, the word in ink), a quiet
    one (regular title, its time in grey), a row on a shelf (smaller,
    grey). Colour rule: blue against amber, never red against green, and
@@ -123,7 +123,7 @@
   .pn-row[data-rank="needs"][aria-current="true"] { background: var(--pn-open); border-color: var(--pn-amber-edge); }
   .pn-row[data-rank="needs"] .ttl, .pn-row[data-rank="news"] .ttl { font-weight: 650; color: var(--ink-bold); }
   .pn-row[data-rank="needs"] .top .ch, .pn-row[data-rank="news"] .top .ch { color: var(--ink); }
-  .pn-row[data-halted] { border-color: var(--pn-amber-edge); box-shadow: inset 3px 0 0 var(--amber-dot); }
+  .pn-row[data-halted] { border-color: var(--pn-amber-edge); }
   /* On a shelf (Working, Snoozed, Settled): quieter still. */
   .pn-row[data-rank="shelf"] .ttl { font-size: 13.5px; color: var(--ink-muted); }
   .pn-row[aria-current="true"] .ttl { color: var(--ink-bold); }

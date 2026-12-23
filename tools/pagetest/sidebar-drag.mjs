@@ -93,12 +93,16 @@ const held = () => js(`(() => {
     side: b(document.getElementById('pinned')),
     cursor: getComputedStyle(document.body).cursor,
     keys: document.getElementById('keyline').innerText.replace(/\\s+/g, ' ').trim(),
+    part: document.getElementById('keys-part')?.textContent || '',
     buttons: [...document.querySelectorAll('#pinned .pn-more, #pinned .pn-act')].filter((e) => e.getClientRects().length && getComputedStyle(e).opacity !== '0').length,
     liftedBox: l?.matches('.pn-group') ? edge(l) : '',
     onBox: edge(on),
   };
 })()`);
-const onlyEsc = 'Esc Cancel ? All keys';
+// The key line while something is held: the name of the part with the
+// keys, as on every key line (haskeys.js), then Esc Cancel alone, then
+// All keys.
+const onlyEsc = (h) => !!h.part && h.keys === `${h.part} Esc Cancel ? All keys`;
 const [boxHeld, boxTarget] = ['1px dashed -1px -1px -1px -1px', '2px solid -1px -1px -1px -1px'];
 const idle = (h) => !h.lifted && !h.line && !h.on && !h.chip && h.cursor !== 'grabbing' && h.cursor !== 'no-drop';
 const posted = (from, type) => s.posts.slice(from).filter((p) => !type || p.type === type);
@@ -159,15 +163,15 @@ const rest = async () => {
   const t0 = (await toasts()).length;
   const [van, spring] = [await box(rowSel(VAN)), await box(rowSel(SPRING))];
   const to = await between(rowSel(VAN), rowSel(SPRING));
-  const rested = (await held()).keys;
+  const { keys: rested, part } = await held();
   const mid = await drag(await grip(rowSel(DOCK)), to, { during: held });
   check('while the row is held it stays in its place marked as lifted, a chip with its title is up, a line shows between the two rows the drop would go between, and the pointer is a closed hand',
     mid.lifted === DOCK && !!mid.chip && !!mid.line && mid.line[1] >= van[3] - 3 && mid.line[3] <= spring[1] + 3 && mid.line[0] >= van[0] && mid.line[2] <= van[2] && !mid.on && mid.cursor === 'grabbing', { mid, van, spring });
   check('with the pointer over the sidebar the chip is 8 px past the sidebar\'s right edge with its top level with the pointer, so it covers nothing of the list, and it is whole where a drop has somewhere to go',
     to[0] + 12 < mid.side[2] + 8 && mid.chipBox[0] === mid.side[2] + 8 && mid.chipBox[1] === to[1] && mid.chipOpacity === '1', { to, side: mid.side, chip: mid.chipBox, opacity: mid.chipOpacity });
   const after = (await held()).keys;
-  check('while a row is held the key line names one key, Esc Cancel, beside All keys: "Esc Sidebar" is gone from its right end; after the release it is the line it was',
-    mid.keys === onlyEsc && /Esc Sidebar/.test(rested) && after === rested, { rested, held: mid.keys, after });
+  check('while a row is held the key line keeps the name of the part with the keys and names one key after it, Esc Cancel, beside All keys: "Esc Sidebar" is gone from its right end; after the release it is the line it was',
+    onlyEsc(mid) && mid.part === part && /Esc Sidebar/.test(rested) && after === rested, { rested, part, held: mid.keys, after });
   const sent = posted(from);
   const place = sent.find((p) => p.type === 'place-thread');
   check('a row dragged to the line between two rows posts place-thread for it at the release, naming the two rows it was dropped between, and nothing else',
@@ -329,8 +333,8 @@ for (const [name, was, now] of [
   await page.key('Escape', { unseen: true });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1100, y: 450, button: 'left', buttons: 0, clickCount: 1 });
   await sleep(120);
-  check('a refusal still on the key line goes when the next drag starts: the line names Esc Cancel alone',
-    /^Rows that need you/.test(said) && mid.lifted === DOCK && mid.keys === onlyEsc && !posted(from).length, { said, keys: mid.keys });
+  check('a refusal still on the key line goes when the next drag starts: after the name of the part with the keys the line names Esc Cancel alone',
+    /^Rows that need you/.test(said) && mid.lifted === DOCK && onlyEsc(mid) && !posted(from).length, { said, part: mid.part, keys: mid.keys });
   await rest();
 }
 {
@@ -387,8 +391,8 @@ for (const [name, was, now] of [
   await sleep(120);
   check('during a drag no row or header shows its hover buttons, the row under the pointer and the row with the keys included, and the held row\'s title keeps the width it has at rest',
     hovered.buttons > 0 && hovered.width < resting && mid.buttons === 0 && mid.width === resting, { resting, hovered: { buttons: hovered.buttons, width: hovered.width }, held: { buttons: mid.buttons, width: mid.width } });
-  check('what is held shows no bar of the row with the keys, which it had at rest: its dashed edge stands alone, and the key line still names Esc Cancel alone',
-    hovered.bar !== 'none' && mid.bar === 'none' && /Esc Back to the thread/.test(hovered.keys) && mid.keys === onlyEsc, { rested: hovered.keys, before: hovered.bar, held: mid.bar, keys: mid.keys });
+  check('what is held shows no bar of the row with the keys, which it had at rest: its dashed edge stands alone, and the key line still names the sidebar, then Esc Cancel alone',
+    hovered.bar !== 'none' && mid.bar === 'none' && /Esc Back to the thread/.test(hovered.keys) && onlyEsc(mid) && mid.part === 'Sidebar', { rested: hovered.keys, before: hovered.bar, held: mid.bar, keys: mid.keys });
   check('during a drag a key of the sidebar\'s does nothing: the keys stay on their row, the row stays held, and nothing is sent',
     mid.at === COPY && mid.still === COPY && !posted(from).length, { at: mid.at, still: mid.still, sent: posted(from) });
   await page.asReader('slk.pinnedList.leave()');

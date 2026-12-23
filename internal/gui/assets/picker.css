@@ -51,6 +51,7 @@
     .ls > .ws:not(:has(> .ws-pick)) { position: static; height: 0; padding: 0; overflow: visible; font-size: 0; color: transparent; }
     .ls > .ws:not(:has(> .ws-pick)) > .new-msg { top: 12px; font-size: 13px; }
     .sl-head { display: flex; }
+    #list { --list-head: 52px; } /* the header's height: the list's line sits on its bottom edge (haskeys.css) */
     .sl-find { display: flex; }
     .side { position: relative; }
   }

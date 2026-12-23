@@ -30,6 +30,7 @@ inbox
 look-t3-inbox
 presence
 moves
+haskeys
 
 [session] the Claude Code panel beside a pinned thread
 session
@@ -39,6 +40,7 @@ session-markdown
 session-options
 session-work
 followpage
+haskeys
 
 [composer] the reply box and every act that sends: drafts, completion, commands, edits, files, reactions, forms
 composer
@@ -91,6 +93,7 @@ split-moves
 paint-merge
 commit-keeps
 scenes
+haskeys
 numbered-lists
 
 [hold-press] the hold, the gate and the press rules: where his keys go, what a press acts on, the still rule, layers and questions
@@ -177,6 +180,7 @@ frame
 pinnedframe
 placement
 scenes
+haskeys
 
 [server] what slk's server serves and the page's stream to it
 slots-test

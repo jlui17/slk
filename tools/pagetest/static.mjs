@@ -2059,6 +2059,19 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 // The page works in a browser with WebAssembly turned off (CLAUDE.md):
 // no file under assets names it, a .wasm file, its streaming compile or
 // its media type. Formatting is Go's on the server, or plain JavaScript.
+// One mark for the part that has the keys (haskeys.js; docs/fork.md,
+// "One mark for the part that has the keys"): the classes has-keys and
+// keys-target are written in one place, haskeys.js, and haskeys.css is
+// the one stylesheet that draws by them, so the mark has one look.
+{
+  const named = /has-keys|keys-target/;
+  const sheets = fs.readdirSync(assets).filter((f) => f.endsWith('.css') && f !== 'haskeys.css').sort();
+  rule('only haskeys.js writes the classes has-keys and keys-target, in one line, and only haskeys.css draws by them', [
+    ...find(named, ['haskeys.js']),
+    ...sheets.flatMap((f) => fs.readFileSync(path.join(assets, f), 'utf8').split('\n').flatMap((l, i) => (named.test(l) ? [`${f}:${i + 1}: ${l.trim().slice(0, 120)}`] : []))),
+    ...((scripts.get('haskeys.js') || []).filter((l) => /classList\.(add|toggle)\(/.test(l)).length === 1 ? [] : ['haskeys.js: the classes are not written in exactly one line']),
+  ]);
+}
 {
   const wasm = /WebAssembly|\.wasm\b|instantiateStreaming|application\/wasm/i;
   const hits = [];

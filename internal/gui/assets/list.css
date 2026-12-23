@@ -62,9 +62,4 @@
   content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px; border-radius: 2px;
   background: var(--ink-name);
 }
-/* The selected message keeps its fill and loses its bar and buttons while
-   the keyboard is in the list. */
-.frame.list-keys .msg.sel.act::after { display: none; }
-.frame.list-keys .msg.sel:not(:hover) > .acts { display: none; }
-
 .ls-note { margin: 4px 12px 12px; }

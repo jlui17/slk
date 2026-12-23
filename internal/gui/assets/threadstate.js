@@ -316,7 +316,9 @@
     if (slk.top()?.name !== 'pinned-snooze') menuFor = '';
     const snoozeCtl = document.querySelector('#head .ts-controls [data-action="snooze"]');
     snoozeCtl?.setAttribute('aria-expanded', String(!!menuFor && snoozeCtl.closest('.ts-controls').dataset.for === menuFor));
-    escHint.hidden = !toSidebar() || !!slk.top() || !!slk.holding?.();
+    // One Esc in the key line: where what has the keys names an Esc of
+    // its own (a message box, the Claude Code panel), a press runs that.
+    escHint.hidden = !toSidebar() || !!slk.top() || !!slk.holding?.() || currentHints().some((h) => h.keys.includes('Esc'));
     return keyline.call(this);
   };
 })();

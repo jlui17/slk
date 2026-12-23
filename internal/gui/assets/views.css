@@ -18,8 +18,8 @@
 .frame.covered .lrow[aria-current]:not(.unread) .g { color: var(--ink-muted); }
 .frame.covered .lrow[aria-current]:hover { background: var(--hover); }
 .frame.covered.list-keys .lrow[aria-current].kb { background: var(--sel); }
-/* The top padding holds the first row's buttons, which stand 18px above
-   their row (.vacts). */
+/* The top padding holds the first row's buttons, which stand 14px above
+   their row (.vacts), 4px under the header. */
 .vin { max-width: var(--content); margin: 0 auto; padding: 18px var(--pad) 28px; }
 .vin .vnote, .vin .note.vnote { margin: 14px 0 0; }
 
@@ -93,6 +93,9 @@
   position: absolute; top: -18px; right: 0; z-index: 1; display: none; gap: 2px; padding: 3px;
   border: 1px solid var(--line-strong); border-radius: 8px; background: var(--float);
 }
+/* The first row's stand 4px lower, clear of the header's bottom edge,
+   where the line of the part that has the keys is (haskeys.css). */
+.vrow:first-child > .vacts { top: -14px; }
 .vrow:hover > .vacts, .vrow.at > .vacts { display: flex; }
 .vrow.asking > .vacts { display: none; }
 .vact { display: inline-flex; padding: 5px; border-radius: 6px; color: var(--ink-muted); }

@@ -37,8 +37,6 @@
   /* Hide points the way the panel goes: down, under the thread. */
   [data-look="t3"] #session .sp-ctl[data-action="panel"] svg.i { transform: rotate(90deg); }
 }
-/* The keyboard is in the panel: its header says so, as a column's does. */
-[data-look="t3"] .frame.session-keys #session .sp-head { box-shadow: inset 0 -2px 0 var(--blue); }
 
 /* ---------- Header: the mark, the state word, Stop, Hide ---------- */
 [data-look="t3"] #session .sp-head {
@@ -128,7 +126,7 @@
   display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 12px;
   border: 1px solid var(--composer-edge, var(--line-strong)); border-radius: 12px; background: var(--card);
 }
-[data-look="t3"] #session .sp-boxrow:focus-within { border-color: var(--blue); }
+[data-look="t3"] #session .sp-boxrow:focus-within { border-color: var(--keys-mark); }
 [data-look="t3"] #session .sp-field {
   flex: 1; min-width: 0; min-height: 22px; max-height: 160px; resize: none; border: 0; padding: 1px 0; background: none;
   font: 400 14px/22px var(--body-face); color: var(--ink-bold); outline: none;

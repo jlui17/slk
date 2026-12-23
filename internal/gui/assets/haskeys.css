@@ -1,0 +1,93 @@
+/* One mark for the part that has the keys (haskeys.js; docs/fork.md,
+   "One mark for the part that has the keys"), in both looks. The part
+   that has the keys (.has-keys) shows a line in the mark's colour on the
+   bottom edge of its header; the row the keys are on has the selection's
+   fill and a bar in the same colour, in a list, a view and a layer
+   alike; a layer and a box with the keys have an edge in it. A row that
+   is selected or open where the keys are not keeps half of that fill and
+   has no bar and no outline, so one row on the page looks like the
+   cursor. Nothing here takes room or moves: every rule is a colour, a
+   shadow, an outline or a mark out of the flow. */
+:root {
+  --keys-mark: var(--blue); /* the mark's colour */
+  --keys-line: 2px;         /* the line under a part's header */
+  --keys-bar: 3px;          /* the bar of the row the keys are on */
+  --keys-edge: 1px;         /* round a layer and a box */
+  --keys-fill: var(--sel);  /* the fill of the row the keys are on */
+  --keys-quiet: color-mix(in srgb, var(--keys-fill) 50%, transparent); /* of a row selected or open where the keys are not */
+}
+/* A theme whose blue is too weak on a header's ground (haskeys.js). */
+:root[data-keys-mark="ink"] { --keys-mark: var(--ink-bold); }
+
+/* ---------- The part: a line on the bottom edge of its header ---------- */
+#pinned.has-keys .pn-ws,
+:is(#col-chan, #col-main) > .has-keys > .head,
+#col-side.has-keys .pv-head:not(:has(+ .pv-meta)),
+#session.has-keys .sp-head { box-shadow: inset 0 calc(-1 * var(--keys-line)) 0 var(--keys-mark); }
+/* The picker's preview has a second row in its header, which ends in the
+   header's divider (picker.css): the line is on the divider, the part's
+   whole width. */
+#col-side.has-keys .pv-meta { position: relative; }
+#col-side.has-keys .pv-meta::after { content: ""; position: absolute; left: 0; right: 0; bottom: 10px; height: var(--keys-line); background: var(--keys-mark); }
+/* The channel list scrolls its header with its rows, so its line stays
+   where the header's bottom edge is at the top (--list-head, picker.css);
+   a list with no header has it on its own top edge. */
+#list.has-keys::before {
+  content: ""; position: sticky; top: calc(var(--list-head, var(--keys-line)) - var(--keys-line)); z-index: 3; flex: none;
+  height: var(--keys-line); margin-bottom: calc(-1 * var(--keys-line)); background: var(--keys-mark); pointer-events: none;
+}
+
+/* ---------- The key line: the name of what has the keys ---------- */
+.keyline .keys-part { flex: none; max-width: 11em; overflow: hidden; text-overflow: ellipsis; font-weight: 600; line-height: 16px; color: var(--ink-name); }
+.keyline .keys-part:empty, .keyline.cmd-open .keys-part { display: none; }
+
+/* ---------- Rows ---------- */
+/* The row the keys are on: the selection's fill and a bar in the mark's
+   colour. */
+:is(#col-chan, #col-main) > .has-keys :is(.msg.sel.act, .vrow.at, .irow.at, .hit.at, .prow.at)::after,
+#list.has-keys .kb::before,
+#pinned.has-keys .pn-stop.at::before { width: var(--keys-bar); background: var(--keys-mark); }
+#list.has-keys .kb,
+#pinned.has-keys .pn-stop.at:not([data-rank="needs"]) { background: var(--keys-fill); border-color: transparent; }
+/* A layer's own row, the same. Some rows have a bar of their own in the
+   second look, which takes the mark's colour; the main look hides it,
+   and the other rows have none in either look: on those the bar is
+   painted on the row, 6px short at each end as a list's. */
+.has-keys :is(.more-row, .jump-row, .me-row, .sc-row, .wsrow, .row).at::before { background: var(--keys-mark); }
+.has-keys:not(#pinned, #list, .colbody, #col-side, #session) :is(.cmd-item, .pn-si, .pn-ri, .pn-sr, .sp-oi).at,
+[data-look="t3"] .has-keys:not(#pinned, #list, .colbody, #col-side, #session) :is(.more-row, .jump-row, .me-row, .sc-row, .wsrow, .row).at {
+  background: linear-gradient(var(--keys-mark), var(--keys-mark)) 0 50% / var(--keys-bar) calc(100% - 12px) no-repeat, var(--keys-fill);
+}
+/* A sidebar card that needs the reader keeps its amber ground under the
+   bar, and while it is the open one; where a card has an amber outline
+   (halted, or open) the bar stands inside it. */
+#pinned .pn-row[data-rank="needs"]:is(.at, [aria-current="true"]) { background: var(--pn-amber-row); }
+#pinned.has-keys .pn-row:is([data-halted], [data-rank="needs"][aria-current="true"]).at::before { left: 2px; }
+
+/* A row selected where the keys are not: no bar, half of the fill, and no
+   buttons but under the pointer, or on the message the layer that has
+   the keys was opened for, which hangs from them. */
+:is(#col-chan, #col-main) > .colbody:not(.has-keys) :is(.msg.sel.act, .vrow.at, .irow.at, .hit.at, .prow.at)::after,
+#list:not(.has-keys) .kb::before,
+#pinned:not(.has-keys) .pn-stop.at::before { display: none; }
+:is(#col-chan, #col-main) > .colbody:not(.has-keys) :is(.msg.sel, .vrow.at, .irow.at, .hit.at, .prow.at)::before,
+.frame.list-keys #list:not(.has-keys) .kb,
+.frame.pinned-keys #pinned:not(.has-keys) .pn-stop.at:not([data-rank="needs"]) { background: var(--keys-quiet); }
+:is(#col-chan, #col-main) > .colbody:not(.has-keys) :is(.msg.sel:not(:hover, .keys-target) > .acts, .vrow.at:not(:hover) > .vacts) { display: none; }
+/* The open conversation's row (the Inbox's row while the Inbox covers
+   it), the open thread's card and the open view's row keep a fill, as
+   Slack's do: the same half, and no outline, unless the keys are on
+   them. */
+#list :is(.frame:not(.covered) .lrow[aria-current], .frame.covered .lrow[data-view="inbox"][data-shown]):not(.kb),
+#list:not(.has-keys) :is(.frame:not(.covered) .lrow[aria-current], .frame.covered .lrow[data-view="inbox"][data-shown]),
+#pinned :is(.pn-row:not([data-rank="needs"]), .pn-nav)[aria-current="true"]:not(.at),
+#pinned:not(.has-keys) :is(.pn-row:not([data-rank="needs"]), .pn-nav)[aria-current="true"] { background: var(--keys-quiet); border-color: transparent; }
+
+/* ---------- A layer: an edge all round, the same for every layer ---------- */
+.has-keys:not(#pinned, #list, .colbody, #col-side, #session) { outline: var(--keys-edge) solid var(--keys-mark); outline-offset: calc(-1 * var(--keys-edge)); }
+/* The command line is the key line itself: the edge is its field's. */
+#keyline .cmdline.has-keys { outline: none; }
+#keyline .cmdline.has-keys input { border-color: var(--keys-mark); box-shadow: none; }
+
+/* ---------- A box with the cursor: its edge; its part has the line ---------- */
+:is(#col-chan, #col-main) :is(.box, .searchbar):focus-within { border-color: var(--keys-mark); }

@@ -154,13 +154,16 @@ function places() {
   return out;
 }
 
+// keyboardPlace is the place the keyboard is in, as places names it.
+const keyboardPlace = () => (slk.pinnedList?.active() ? 'pinned' : slk.list?.active() ? 'list' : slk.picker?.active() ? 'preview' : slk.session?.active() ? 'session' : slk.col);
+
 // leftOf and rightOf are where h and l take the keyboard, as slk's h and
 // l move between its panes: l goes on round to the first, h stops at the
 // leftmost side list (the pinned sidebar, else the channel list), and
 // with neither both go round. null: nowhere else.
 function step(d) {
   const all = places();
-  const i = all.indexOf(slk.pinnedList?.active() ? 'pinned' : slk.list?.active() ? 'list' : slk.picker?.active() ? 'preview' : slk.session?.active() ? 'session' : slk.col);
+  const i = all.indexOf(keyboardPlace());
   if (all.length < 2 || i < 0) return null;
   if (d < 0 && (all[0] === 'list' || all[0] === 'pinned')) return i > 0 ? all[i - 1] : null;
   return all[(i + d + all.length) % all.length];
@@ -177,7 +180,7 @@ function go(p) {
   slk.picker?.leave();
   slk.focusColumn(p);
 }
-slk.columns = { step, go };
+slk.columns = { step, go, at: keyboardPlace };
 
 for (const [name, key, arrow, d, order] of [['column-left', 'h', 'ArrowLeft', -1, 95], ['column-right', 'l', 'ArrowRight', 1, 96]]) {
   slk.action({

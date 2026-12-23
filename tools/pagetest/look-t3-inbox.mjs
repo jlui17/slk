@@ -69,6 +69,8 @@ async function show(over) {
 const visible = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0; })()`);
 // colour resolves a custom property to the colour the page draws it in.
 const colour = (prop) => js(`(() => { const e = document.createElement('i'); e.style.color = 'var(${prop})'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
+// painted is a colour as the page computes it, whatever CSS writes it.
+const painted = (value) => js(`(() => { const e = document.createElement('i'); e.style.color = ${JSON.stringify(value)}; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
 const styleOf = (sel, ...props) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const c = getComputedStyle(e); return Object.fromEntries(${JSON.stringify(props)}.map((p) => [p, c[p]])); })()`);
 // ink is how far a colour stands from the page's ground, as a contrast ratio.
 const rgb = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number);
@@ -139,13 +141,17 @@ for (theme of ['light', 'dark']) {
     const line = await js(`(() => { const r = document.querySelector('.ilist [data-group="waiting"] .irow .where'); const k = (s) => r.querySelector(s).getBoundingClientRect(); return { conv: k('.conv').left, note: k('.inote').left, why: k('.why').left, when: k('.when').right, row: r.getBoundingClientRect().right, h: r.getBoundingClientRect().height }; })()`);
     check(`${tag}: a row's first line is where, its note, then why and when at the right, on one line`, line.conv < line.note && line.note < line.why && Math.abs(line.when - line.row) < 1 && line.h <= 21, line);
     const listRow = await styleOf('#list .lrow[data-view="inbox"]', 'backgroundColor');
-    check(`${tag}: the list's Inbox row has the open row's fill`, listRow.backgroundColor === await colour('--sb-open'), listRow);
+    // The click leaves the keys on the list's row where the list has
+    // room beside the Inbox; under 900 px the Inbox has them (haskeys.css).
+    const onRow = await js(`!!document.querySelector('#list.has-keys .lrow[data-view="inbox"].kb')`);
+    check(`${tag}: the list's Inbox row has ${onRow ? "the selection's fill, with the keys on it" : 'half of the selection\'s fill, as an open row the keys are not on'}`,
+      listRow.backgroundColor === await painted(onRow ? 'var(--keys-fill)' : 'var(--keys-quiet)'), listRow);
     await measure(`${tag}, the Inbox`);
     await pic('inbox');
     if (w >= 900) await tab.key('l');
     await tab.key('j');
     await settle();
-    check(`${tag}: a row selected by the keyboard has its fill and its bar`, (await styleOf('.irow.at', 'backgroundColor')) !== null && (await js(`getComputedStyle(document.querySelector('.irow.at'), '::after').width`)) === '2px');
+    check(`${tag}: a row selected by the keyboard has its fill and its bar`, (await styleOf('.irow.at', 'backgroundColor')) !== null && (await js(`getComputedStyle(document.querySelector('.irow.at'), '::after').width`)) === '3px');
     await measure(`${tag}, the Inbox with a row selected`);
     await pic('inbox-selected');
     await js(`document.querySelector('.vstream').scrollTop = 1e6`);
@@ -197,9 +203,12 @@ await settle();
 const rowSlk = await styleOf('.ilist .irow', 'paddingTop', 'paddingBottom', 'borderBottomWidth');
 const waitSlk = await styleOf('.ilist [data-group="waiting"]', 'borderTopWidth');
 const listSlk = await styleOf('#list .lrow[data-view="inbox"]', 'backgroundColor');
-check('the slk look keeps its own: rows ruled as views.css rules them, no card, the list\'s own fill, the pill 12px round',
-  JSON.stringify([rowSlk, waitSlk, listSlk, pillSlk.borderTopLeftRadius]) === JSON.stringify([{ paddingTop: '16px', paddingBottom: '18px', borderBottomWidth: '1px' }, { borderTopWidth: '0px' }, { backgroundColor: 'rgba(255, 246, 234, 0.09)' }, '12px']),
-  [rowSlk, waitSlk, listSlk, pillSlk]);
+// The list's Inbox row has the selection's fill with the keys on it, half
+// of it without, in both looks (haskeys.css).
+const fillSlk = await painted((await js(`!!document.querySelector('#list.has-keys .lrow[data-view="inbox"].kb')`)) ? 'var(--keys-fill)' : 'var(--keys-quiet)');
+check('the slk look keeps its own: rows ruled as views.css rules them, no card, the pill 12px round; the list\'s Inbox row has the selection\'s fill, or half of it where the keys are not on it',
+  JSON.stringify([rowSlk, waitSlk, listSlk, pillSlk.borderTopLeftRadius]) === JSON.stringify([{ paddingTop: '16px', paddingBottom: '18px', borderBottomWidth: '1px' }, { borderTopWidth: '0px' }, { backgroundColor: fillSlk }, '12px']),
+  [rowSlk, waitSlk, listSlk, pillSlk, fillSlk]);
 await cdp('Network.clearBrowserCookies');
 
 for (const t of ['light', 'dark']) {
