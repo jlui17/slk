@@ -181,6 +181,7 @@ var reduceSend reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 
 	case MarkUnreadMsg:
 		messageSvc := a.messageSvc
+		messageSvc = a.marksUnreadIn(m.TeamID) // fork: workspace_calls_fork.go
 		chID := ids.ChannelID(m.ChannelID)
 		threadTS := ids.ThreadTS(m.ThreadTS)
 		boundaryTS := ids.MessageTS(m.BoundaryTS)

@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gammons/slk/internal/core/blocks"
 	"github.com/gammons/slk/internal/ui"
 )
 
@@ -30,4 +31,38 @@ func TestCallsInAWorkspaceThatIsGoneAnswerWithAnError(t *testing.T) {
 	if got, ok := upload("T1", "C1", "", "look", nil)().(ui.UploadResultMsg); !ok || !errors.Is(got.Err, errWorkspaceGone) {
 		t.Errorf("the upload answered %+v, want it failed, with the reason", got)
 	}
+}
+
+// The same for the other calls that change something at Slack. A
+// reaction and a press answer the error, where upstream's reaction
+// answers that all went well and the reaction stays drawn; a join and a
+// mark as unread answer that they failed. A mark as read answers
+// nothing, as a mark Slack refused does, and the conversation stays
+// unread.
+func TestOtherCallsInAWorkspaceThatIsGoneAnswerWithAnError(t *testing.T) {
+	router := newWorkspaceRouter()
+	ctx := t.Context()
+	noProgram := new(*tea.Program)
+	if err := addReactionIn(ctx, router)("T1", "C1", "1.0", "tada"); !errors.Is(err, errWorkspaceGone) {
+		t.Errorf("the reaction answered %v, want it refused, with the reason", err)
+	}
+	if err := removeReactionIn(ctx, router)("T1", "C1", "1.0", "tada"); !errors.Is(err, errWorkspaceGone) {
+		t.Errorf("the reaction taken off answered %v, want it refused, with the reason", err)
+	}
+	if err := pressAttachmentActionIn(ctx, router)("T1", "C1", "1.0", 1, "cb", "B1", blocks.LegacyAction{}, true); !errors.Is(err, errWorkspaceGone) {
+		t.Errorf("the press answered %v, want it refused, with the reason", err)
+	}
+	if got, ok := joinIn(router)("T1", "C9", "random").(ui.ChannelJoinFailedMsg); !ok || got.ID != "C9" || got.Name != "random" || !errors.Is(got.Err, errWorkspaceGone) {
+		t.Errorf("the join answered %+v, want it failed, with the reason", got)
+	}
+	if got, ok := markUnreadIn(router, nil)("T1", "C1", "", "3.0", 2).(ui.MessageMarkedUnreadMsg); !ok || got.ChannelID != "C1" || got.BoundaryTS != "3.0" || !errors.Is(got.Err, errWorkspaceGone) {
+		t.Errorf("the mark as unread answered %+v, want it failed, with the reason", got)
+	}
+	if got := markReadIn(ctx, router, nil, noProgram)("T1", "C1", "5.0"); got != nil {
+		t.Errorf("the mark as read answered %+v, want nothing: no mark was made", got)
+	}
+	if got := markThreadIn(router, nil)("T1", "C1", "1.0", "6.0"); got != nil {
+		t.Error("the mark of a thread answered a command, want none: the App takes one to mean a mark is on its way")
+	}
+	setCustomStatusIn(router, noProgram)("T1", "at lunch", ":bento:", 0) // says it in a toast once there is a program
 }

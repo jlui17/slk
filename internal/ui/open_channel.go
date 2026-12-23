@@ -31,6 +31,7 @@ func (a *App) openChannel(r channelfinder.ChannelResult) tea.Cmd {
 		}
 	}
 	channels := a.channels
+	channels = a.channelsHere() // fork: workspace_calls_fork.go
 	id, name := ids.ChannelID(r.ID), r.Name
 	return func() tea.Msg {
 		return channels.Join(id, name)

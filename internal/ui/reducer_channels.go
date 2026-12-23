@@ -608,6 +608,7 @@ func reduceChannelSelected(a *App, m ChannelSelectedMsg) (tea.Cmd, bool) {
 			return retargetCmd, false
 		}
 		channels := a.channels
+		channels = a.channelsHere() // fork: workspace_calls_fork.go
 		chID := ids.ChannelID(m.ID)
 		latestTS := ids.MessageTS(cached[len(cached)-1].TS)
 		// Record before issuing: Slack echoes this mark back as

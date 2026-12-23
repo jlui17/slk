@@ -54,11 +54,13 @@ type walkDraft struct {
 // walkSlack is Slack's drafts API and chat.postMessage for one account.
 // Its rules are the ones the engine's own comments name: a conversation
 // has one draft, a second create answers attached_draft_exists, a call
-// on a draft that is gone answers draft_not_found, and a message sent
-// with a draft marks that draft sent. how is the outcome of the next
-// call that would change something; the calls after it are taken.
+// on a draft that is gone answers draft_already_sent when a message
+// marked it sent and draft_not_found when it was deleted, and a message
+// sent with a draft marks that draft sent. how is the outcome of the
+// next call that would change something; the calls after it are taken.
 type walkSlack struct {
 	drafts   []*walkDraft // the active ones
+	sent     []string     // the ids of the drafts a message marked sent
 	messages []draftmodel.Message
 	nextID   int
 	how      draftmodel.Outcome
@@ -94,6 +96,16 @@ func (s *walkSlack) byDest(dest draftDest) *walkDraft {
 
 func (s *walkSlack) remove(d *walkDraft) {
 	s.drafts = slices.DeleteFunc(s.drafts, func(x *walkDraft) bool { return x == d })
+}
+
+// gone is Slack's refusal of a call on the draft id, which is not
+// active.
+func (s *walkSlack) gone(method, id string) error {
+	code := "draft_not_found"
+	if slices.Contains(s.sent, id) {
+		code = "draft_already_sent"
+	}
+	return &slackclient.DraftRejectedError{Method: method, Code: code}
 }
 
 func (d *walkDraft) wire() slackclient.Draft {
@@ -134,7 +146,7 @@ func (s *walkSlack) CreateDraft(_ context.Context, w slackclient.DraftWrite) (sl
 func (s *walkSlack) UpdateDraft(_ context.Context, id string, w slackclient.DraftWrite) (slackclient.Draft, error) {
 	d := s.byID(id)
 	if d == nil {
-		return slackclient.Draft{}, &slackclient.DraftRejectedError{Method: "drafts.update", Code: "draft_not_found"}
+		return slackclient.Draft{}, s.gone("drafts.update", id)
 	}
 	how := s.outcome()
 	if how == draftmodel.Refused {
@@ -151,7 +163,7 @@ func (s *walkSlack) UpdateDraft(_ context.Context, id string, w slackclient.Draf
 func (s *walkSlack) DeleteDraft(_ context.Context, id string) error {
 	d := s.byID(id)
 	if d == nil {
-		return &slackclient.DraftRejectedError{Method: "drafts.delete", Code: "draft_not_found"}
+		return s.gone("drafts.delete", id)
 	}
 	how := s.outcome()
 	if how == draftmodel.Refused {
@@ -179,6 +191,7 @@ func (s *walkSlack) post(channelID, threadTS, text string, with *slackclient.Dra
 	s.messages = append(s.messages, draftmodel.Message{Key: core.DraftKey{TeamID: draftWalkTeam, ChannelID: channelID, ThreadTS: threadTS}, Text: text})
 	if d != nil {
 		s.remove(d)
+		s.sent = append(s.sent, d.id)
 	}
 	if how == draftmodel.TookThenError {
 		return "", "", nil, errWalkNetwork
@@ -224,6 +237,8 @@ func draftWalkRun(seed int64, steps int) (said []string, failed string) {
 			switch {
 			case errors.Is(err, core.ErrDraftHandsOff):
 				got = draftmodel.SaveHandsOff
+			case errors.Is(err, core.ErrDraftSent):
+				got = draftmodel.SaveSent
 			case err != nil:
 				got = draftmodel.SaveFailed
 			case res.Replaced:

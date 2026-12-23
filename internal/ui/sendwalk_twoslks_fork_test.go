@@ -15,8 +15,11 @@ import (
 // when it connects or switches workspace. So what one slk does reaches
 // the other through Slack alone, and the order of their calls decides
 // what the other sees. This file runs two real Apps on one fake Slack
-// (sendwalk_fork_test.go) through every order of two short runs, and
-// holds, once both are at rest and each has listed the drafts again:
+// (sendwalk_fork_test.go) through every order of two short runs. The
+// socket brings each slk the messages the other sent, either as Slack
+// takes them or late, when both have made their steps; every order is
+// run both ways. It holds, once both are at rest and each has listed
+// the drafts again:
 //
 //   - no word he typed is in two messages;
 //   - a word that is in a message is in no box of either slk and in no
@@ -74,6 +77,44 @@ type swTwoCase struct {
 	// it breaks.
 	order  []bool
 	breaks string
+	// only, when set, says which orders the case is about: the others
+	// are another case's.
+	only func(order []bool) bool
+	// socket, when set, is the one way the socket brings a slk the
+	// other's messages that the case is about.
+	socket swSocket
+}
+
+// swSocket is when the socket brings a slk the messages the other slk
+// sent.
+type swSocket int
+
+const (
+	swSocketEither swSocket = iota // the case is run both ways
+	swSocketAtOnce                 // as Slack takes each
+	swSocketLate                   // when both slks have made their steps
+)
+
+// swBefore says the first slk's step a comes before the second's step
+// b in an order; both count from 0.
+func swBefore(a, b int) func(order []bool) bool {
+	return func(order []bool) bool {
+		seen := [2]int{}
+		for _, second := range order {
+			i := 0
+			if second {
+				i = 1
+			}
+			if i == 0 && seen[0] == a {
+				return true
+			}
+			if i == 1 && seen[1] == b {
+				return false
+			}
+			seen[i]++
+		}
+		return false
+	}
 }
 
 // swTwoCases must hold in every order.
@@ -126,29 +167,88 @@ var swTwoCases = []swTwoCase{
 		a:    []swStep{swTypes, swSlackSaves, swHearsSaved},
 		b:    []swStep{swTypes, swSlackSaves, swHearsSaved},
 	},
+	// The second slk typed on in the draft the first then sent, and its
+	// save of the box came after Slack took the message: Slack refuses
+	// it, and the sent text leaves the box when the message shows
+	// (drafts_sentelsewhere_fork.go). The orders in which the save came
+	// first are swKnownSentWithOlderText's.
+	{
+		name: "one slk sends a draft the other listed, shows and types on",
+		a:    []swStep{swTypesAndSlackSaves, swPressesEnter, swSlackTakesPost, swHearsPost},
+		b:    []swStep{swListsAndTypes, swSlackSaves, swHearsSaved},
+		only: swBefore(2, 1),
+	},
+	// The same, where a list of the drafts told the second slk that the
+	// draft was gone before its save.
+	{
+		name: "one slk sends a draft the other listed, shows and types on, and the other lists the drafts before it saves",
+		a:    []swStep{swTypesAndSlackSaves, swSendsIt},
+		b:    []swStep{swListsAndTypes, swListsDrafts, swSlackSaves, swHearsSaved},
+		only: swBefore(1, 2),
+		// With the socket late, the save after the list makes a draft of
+		// the sent text: swKnownGoneDraftSavedAgain.
+		socket: swSocketAtOnce,
+	},
+	// The first slk typed on in its draft after the second sent it and
+	// began a new one: the second lists, sends and types between the
+	// first slk's two saves. The first slk's second save is refused, the
+	// sent text leaves its box, and its next save writes what he typed
+	// on over the second's new draft
+	// (TestSendWalk_ASaveAfterAnotherSlkSentTheDraftWritesOverItsNewOne).
+	{
+		name:  "one slk sends the other's draft and starts a new one, and the other types on and quits",
+		a:     []swStep{swTypesAndSlackSaves, swTypesAndSlackSaves, swQuitsAndStarts},
+		b:     []swStep{swListsDrafts, swSendsIt, swTypesAndSlackSaves},
+		order: []bool{false, true, true, true, false, false},
+	},
+	// The first slk started again and its box holds the draft as Slack
+	// has it; the second sends that draft and begins a new one. The
+	// list shows the first slk a draft of the conversation, but not the
+	// one it knew.
+	{
+		name: "one slk sends the draft the other shows untouched and starts a new one",
+		a:    []swStep{swTypesAndSlackSaves, swQuitsAndStarts},
+		b:    []swStep{swListsDrafts, swSendsIt, swTypesAndSlackSaves},
+		only: swBefore(0, 0),
+	},
 }
 
 // swTwoKnownCases is the breaches of sendWalkKnown that take two slks to
 // show: some order of each case breaks a sentence today.
 var swTwoKnownCases = map[string][]swTwoCase{
-	swKnownTypedOnGoneDraft: {
+	swKnownSentWithOlderText: {
+		// The second slk's save of what he typed on reached Slack before
+		// the first slk's message: the draft held both slks' words when
+		// the message marked it sent.
 		{
-			name: "one slk sends a draft the other listed, shows and types on",
-			a:    []swStep{swTypesAndSlackSaves, swPressesEnter, swSlackTakesPost, swHearsPost},
-			b:    []swStep{swListsAndTypes, swSlackSaves, swHearsSaved},
+			name:   "one slk sends a draft the other typed on and saved",
+			a:      []swStep{swTypesAndSlackSaves, swPressesEnter, swSlackTakesPost, swHearsPost},
+			b:      []swStep{swListsAndTypes, swSlackSaves, swHearsSaved},
+			order:  []bool{false, true, true, true, false, false, false},
+			breaks: "t501, which he neither sent nor deleted, is in no box and in no draft: it is lost",
 		},
-		// The first slk typed on in its draft after the second sent it
-		// and began a new one. Its save writes over the second's new
-		// draft (TestSendWalk_ASaveAfterAnotherSlkSentTheDraftWritesOverItsNewOne),
-		// so the word typed on is kept, with the sent text before it.
+		// The same, where the slk that typed on started again and the
+		// other began a new draft: the box keeps the sent text beside
+		// the words that were in no message.
 		{
-			name: "one slk sends the other's draft and starts a new one, and the other types on and quits",
-			a:    []swStep{swTypesAndSlackSaves, swTypesAndSlackSaves, swQuitsAndStarts},
-			b:    []swStep{swListsDrafts, swSendsIt, swTypesAndSlackSaves},
-			// The second slk lists, sends and types between the first
-			// slk's two saves.
-			order:  []bool{false, true, true, true, false, false},
-			breaks: "t001 is in a message and still in",
+			name:   "one slk sends a draft the other typed on, saved and shows again, and starts a new one",
+			a:      []swStep{swTypesAndSlackSaves, swTypesAndSlackSaves, swQuitsAndStarts},
+			b:      []swStep{swListsDrafts, swSendsIt, swTypesAndSlackSaves},
+			order:  []bool{false, true, false, false, true, true},
+			breaks: "t001 is in a message and still in the first slk's box",
+		},
+	},
+	swKnownGoneDraftSavedAgain: {
+		// A list told the second slk the draft was gone, and the socket
+		// had not brought it the message yet: its save made a new draft
+		// of all its box held, and the first slk listed that draft.
+		{
+			name:   "one slk sends a draft the other typed on, and the other saves its box before the message shows there",
+			a:      []swStep{swTypesAndSlackSaves, swSendsIt},
+			b:      []swStep{swListsAndTypes, swListsDrafts, swSlackSaves, swHearsSaved},
+			order:  []bool{false, true, false, true, true, true},
+			socket: swSocketLate,
+			breaks: "t001 is in a message and still in the first slk's box",
 		},
 	},
 }
@@ -175,8 +275,9 @@ func swOrders(n, m int) [][]bool {
 }
 
 // swTwoRun runs one order of a case and returns what it did and the
-// sentence that broke, "" when none did.
-func swTwoRun(t testing.TB, c swTwoCase, order []bool) (said []string, failed string) {
+// sentence that broke, "" when none did. late says the socket brings
+// each slk the other's messages only once both have made their steps.
+func swTwoRun(t testing.TB, c swTwoCase, order []bool, late bool) (said []string, failed string) {
 	slack := newSendSlack()
 	a := newSendWorldWith(t, slack, sendWalkKnownAll(), swPageOff)
 	b := newSendWorldWith(t, slack, sendWalkKnownAll(), swPageOff)
@@ -186,6 +287,20 @@ func swTwoRun(t testing.TB, c swTwoCase, order []bool) (said []string, failed st
 	worlds := []*swWorld{a, b}
 	steps := [][]swStep{c.a, c.b}
 	next := []int{0, 0}
+	// The socket brings a slk each message the other slk sent; told is
+	// how many of Slack's messages it has brought so far.
+	told := 0
+	socket := func() {
+		for ; told < len(slack.posts); told++ {
+			p := slack.posts[told]
+			for _, w := range worlds {
+				if p.by != w {
+					w.update(NewMessageMsg{TeamID: p.team, ChannelID: p.channel, Message: p.item()})
+					said = append(said, fmt.Sprintf("%s: the socket brings it the message %q the other slk sent", w.name, p.text))
+				}
+			}
+		}
+	}
 	for _, second := range order {
 		i := 0
 		if second {
@@ -197,7 +312,11 @@ func swTwoRun(t testing.TB, c swTwoCase, order []bool) (said []string, failed st
 			worlds[i].do(mv)
 		}
 		said = append(said, fmt.Sprintf("%s: %s", worlds[i].name, step.said))
+		if !late {
+			socket()
+		}
 	}
+	socket()
 	// Both come to rest, each lists the drafts again as a slk that
 	// connects does, and both come to rest again.
 	for range 2 {
@@ -326,9 +445,17 @@ func swTwoFirstFailure(t testing.TB, c swTwoCase) (told string, orders int) {
 	if c.order != nil {
 		all = [][]bool{c.order}
 	}
+	if c.only != nil {
+		all = slices.DeleteFunc(all, func(order []bool) bool { return !c.only(order) })
+	}
 	for _, order := range all {
-		if said, failed := swTwoRun(t, c, order); failed != "" && strings.Contains(failed, c.breaks) {
-			return fmt.Sprintf("two slks, %q, in this order of their steps (one of %d):\n  %s\nThen: %s", c.name, len(all), strings.Join(said, "\n  "), failed), len(all)
+		for _, late := range []bool{false, true} {
+			if (late && c.socket == swSocketAtOnce) || (!late && c.socket == swSocketLate) {
+				continue
+			}
+			if said, failed := swTwoRun(t, c, order, late); failed != "" && strings.Contains(failed, c.breaks) {
+				return fmt.Sprintf("two slks, %q, in this order of their steps (one of %d):\n  %s\nThen: %s", c.name, len(all), strings.Join(said, "\n  "), failed), len(all)
+			}
 		}
 	}
 	return "", len(all)
@@ -354,10 +481,15 @@ func TestSendWalk_TwoSlksInEveryOrder(t *testing.T) {
 // Slack holding another, and gave up: slk kept its hands off the
 // conversation, and what he typed there was gone when he quit. The
 // engine now lists the drafts and writes over the new one
-// (draftEngine.update in cmd/slk/drafts.go), as it does for a draft
+// (draftEngine.create in cmd/slk/drafts.go), as it does for a draft
 // another device made first: the text of the slk he typed in last wins
 // at Slack, that slk says it replaced a draft, and the other slk keeps
 // its own text in its box.
+//
+// The save that finds the draft sent makes no draft
+// (cmd/slk/drafts_sent_fork.go): the sent text leaves the first slk's
+// box once the socket brings it the message, and its next save is the
+// one that writes over the second slk's draft, with what he typed on.
 func TestSendWalk_ASaveAfterAnotherSlkSentTheDraftWritesOverItsNewOne(t *testing.T) {
 	slack := newSendSlack()
 	first := newSendWorldWith(t, slack, sendWalkKnownAll(), swPageOff)
@@ -375,10 +507,12 @@ func TestSendWalk_ASaveAfterAnotherSlkSentTheDraftWritesOverItsNewOne(t *testing
 	key := core.DraftKey{TeamID: "T1", ChannelID: "C1"}
 	do(first, swTypesAndSlackSaves)                            // t001
 	do(second, swListsDrafts, swSendsIt, swTypesAndSlackSaves) // sends t001, drafts t501
-	do(first, swTypesAndSlackSaves)                            // t002 after t001
+	do(first, swTypesAndSlackSaves)                            // t002 after t001: Slack refuses the save, the draft was sent
+	first.update(NewMessageMsg{TeamID: "T1", ChannelID: "C1", Message: slack.posts[0].item()})
+	do(first, swSlackSaves, swHearsSaved)
 
-	if words, _ := swWords(slack.account.Drafts[key].Text); !swSame(words, []string{"t001", "t002"}) {
-		t.Errorf("Slack's draft of T1/C1 holds %v, want the first slk's text [t001 t002]: he typed there last", words)
+	if words, _ := swWords(slack.account.Drafts[key].Text); !swSame(words, []string{"t002"}) {
+		t.Errorf("Slack's draft of T1/C1 holds %v, want the first slk's text [t002]: he typed there last, and t001 is in a message", words)
 	}
 	if got, want := first.app.statusbar.Toast(), "Replaced a newer draft from another device"; got != want {
 		t.Errorf("the first slk's toast is %q, want %q", got, want)

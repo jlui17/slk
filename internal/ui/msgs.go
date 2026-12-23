@@ -943,6 +943,7 @@ type MarkUnreadMsg struct {
 	ThreadTS    string
 	BoundaryTS  string
 	UnreadCount int
+	TeamID      string // fork: workspace_calls_fork.go
 }
 
 // MessageMarkedUnreadMsg carries the result of a MarkUnreadFunc call.

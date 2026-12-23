@@ -1678,6 +1678,7 @@ func run(startupLink *slackurl.Permalink) error {
 			_ = wctx.Client.SendTyping(channelID)
 		}
 		app.SetPresenceService(core.NewPresenceService(setStatus, sendTyping, setCustomStatus, recentStatuses))
+		app.SetCallsIn(callsIn(ctx, router, db, &p))          // fork: workspace_calls_fork.go
 		app.SetAppShortcutService(appShortcutService{router}) // fork: appshortcuts_wiring.go
 		app.SetAppHomeService(appHomeService{router})         // fork: apphome_wiring.go
 		app.SetProfileCardService(profileService{router})     // fork: profilecard_wiring.go

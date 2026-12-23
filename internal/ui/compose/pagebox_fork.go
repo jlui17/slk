@@ -71,7 +71,13 @@ func runeStarts(s string, i int) bool { return i == len(s) || utf8.RuneStart(s[i
 
 // MergeText is the text a box holds when two writers changed base at
 // once: theirs is what it holds now, mine what the other writer made of
-// base. Two changes to different parts of base both apply. Changes that
+// base. Two changes to different parts of base both apply. So do two
+// texts typed at one place of base: theirs goes in first and mine after
+// it, on two lines where that place begins a line (two texts typed into
+// an empty box) and on the one line elsewhere. Base stands once: when
+// it is text that was sent, and theirs is that text put back, a second
+// copy of it would stay in the box after the message's echo took the
+// first out (sends_landed_fork.go in internal/ui). Other changes that
 // touch the same part cannot both apply, so the box holds theirs, a new
 // line and mine: nothing either wrote is lost, and both show.
 //
@@ -99,6 +105,12 @@ func MergeText(base, theirs, mine string) string {
 		return mine // mine carries theirs on: the same change, written further
 	case ts == ms && te == me && strings.HasPrefix(tIns, mIns):
 		return theirs
+	case ts == te && ms == me && ts == ms: // both typed at one place
+		between := ""
+		if (ts == 0 || base[ts-1] == '\n') && !strings.HasSuffix(tIns, "\n") && !strings.HasPrefix(mIns, "\n") {
+			between = "\n"
+		}
+		return base[:ts] + tIns + between + mIns + base[ts:]
 	case te <= ms && !(ts == te && te == ms): // theirs wholly before mine
 		return base[:ts] + tIns + base[te:ms] + mIns + base[me:]
 	case me <= ts && !(ms == me && me == ts): // mine wholly before theirs

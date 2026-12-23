@@ -79,6 +79,9 @@ type draftEngine struct {
 	// unheardSaves: the conversations with a save of their draft that
 	// went unanswered (drafts_unheard_fork.go).
 	unheardSaves map[draftDest]*unheardSaves
+	// sentAtQuit: the conversations whose draft the save at quit found
+	// sent from another device (drafts_sent_fork.go).
+	sentAtQuit []draftDest
 }
 
 func newDraftEngine(api draftAPI, teamID string) *draftEngine {
@@ -328,7 +331,7 @@ func (e *draftEngine) update(ctx context.Context, dest draftDest, id string, w s
 		}
 	case "draft_not_found", "draft_already_deleted", "draft_already_sent":
 		e.drop(dest)
-		return e.create(ctx, dest, w, mayAdopt(ctx)) // fork: drafts_adopt_fork.go
+		return e.createUnlessSent(ctx, dest, w, err) // fork: drafts_sent_fork.go
 	case "draft_update_invalid":
 		// Remembered hands-off, not dropped: the next Save short-circuits
 		// instead of repeating this refused update.
@@ -552,7 +555,7 @@ func flushDrafts(ctx context.Context, router *workspaceRouter, changes []core.Dr
 		if c.Text == "" {
 			err = w.Drafts.Discard(ctx, dest)
 		} else {
-			_, err = w.Drafts.Save(ctx, dest, c.Text, c.Edited, nil)
+			err = w.Drafts.saveAtQuit(ctx, dest, c) // fork: drafts_sent_fork.go
 		}
 		if err != nil {
 			debuglog.General("drafts: quit flush %v: %v", c.Key, err)

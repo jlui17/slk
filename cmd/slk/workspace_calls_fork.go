@@ -12,7 +12,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gammons/slk/internal/cache"
 	"github.com/gammons/slk/internal/core"
+	"github.com/gammons/slk/internal/core/blocks"
 	"github.com/gammons/slk/internal/ids"
 	slackclient "github.com/gammons/slk/internal/slack"
 	"github.com/gammons/slk/internal/ui"
@@ -177,6 +179,210 @@ func uploadIn(router *workspaceRouter, send func(tea.Msg)) core.FileUploadInFunc
 				send(ui.UploadProgressMsg{Done: done, Total: total})
 			})
 			return ui.UploadResultMsg{Err: err}
+		}
+	}
+}
+
+// callsIn is the App's other calls that change something at Slack
+// (ui.App.SetCallsIn, core.CallsIn): a reaction, a status text, a press
+// of a button on an attachment, a join, and a mark as read or unread.
+// Each was written from upstream's closure of the same call in main.go,
+// as the calls above were, and the same test holds them to it.
+//
+// ctx is the one upstream's closures hold. program is main.go's
+// variable for the program, which it sets after it has wired the App:
+// nil until then, as upstream's closures find it.
+func callsIn(ctx context.Context, router *workspaceRouter, db *cache.DB, program **tea.Program) core.CallsIn {
+	return core.CallsIn{
+		AddReaction:           addReactionIn(ctx, router),
+		RemoveReaction:        removeReactionIn(ctx, router),
+		SetCustomStatus:       setCustomStatusIn(router, program),
+		PressAttachmentAction: pressAttachmentActionIn(ctx, router),
+		Join:                  joinIn(router),
+		MarkRead:              markReadIn(ctx, router, db, program),
+		MarkUnread:            markUnreadIn(router, db),
+		MarkThread:            markThreadIn(router, db),
+	}
+}
+
+// addReactionIn is CallsIn.AddReaction. Upstream's answers that all
+// went well when there is no workspace, and the reaction stays drawn.
+func addReactionIn(ctx context.Context, router *workspaceRouter) func(string, ids.ChannelID, ids.MessageTS, string) error {
+	return func(teamID string, channelID ids.ChannelID, messageTS ids.MessageTS, emojiName string) error {
+		wctx := router.ByID(teamID)
+		if wctx == nil {
+			return errWorkspaceGone
+		}
+		return wctx.Client.AddReaction(ctx, string(channelID), string(messageTS), emojiName)
+	}
+}
+
+// removeReactionIn is CallsIn.RemoveReaction.
+func removeReactionIn(ctx context.Context, router *workspaceRouter) func(string, ids.ChannelID, ids.MessageTS, string) error {
+	return func(teamID string, channelID ids.ChannelID, messageTS ids.MessageTS, emojiName string) error {
+		wctx := router.ByID(teamID)
+		if wctx == nil {
+			return errWorkspaceGone
+		}
+		return wctx.Client.RemoveReaction(ctx, string(channelID), string(messageTS), emojiName)
+	}
+}
+
+// setCustomStatusIn is CallsIn.SetCustomStatus: a status from the status
+// dialog, off the UI goroutine, with upstream's failure toast. A
+// workspace that is gone is said in the same toast.
+func setCustomStatusIn(router *workspaceRouter, program **tea.Program) func(teamID, text, emoji string, expiration int64) {
+	failed := func(err error) {
+		if p := *program; p != nil {
+			p.Send(ui.ToastMsg{Text: "Status change failed: " + err.Error()})
+		}
+	}
+	return func(teamID, text, emoji string, expiration int64) {
+		wctx := router.ByID(teamID)
+		if wctx == nil || wctx.Client == nil {
+			// Send blocks until the update loop takes the message, and
+			// this is called on it.
+			go failed(errWorkspaceGone)
+			return
+		}
+		client := wctx.Client
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := client.SetCustomStatus(ctx, text, emoji, expiration); err != nil {
+				failed(err)
+			}
+		}()
+	}
+}
+
+// pressAttachmentActionIn is CallsIn.PressAttachmentAction.
+func pressAttachmentActionIn(ctx context.Context, router *workspaceRouter) func(string, ids.ChannelID, ids.MessageTS, int, string, string, blocks.LegacyAction, bool) error {
+	return func(teamID string, channelID ids.ChannelID, messageTS ids.MessageTS,
+		attachmentID int, callbackID, serviceID string, action blocks.LegacyAction, ephemeral bool) error {
+		wctx := router.ByID(teamID)
+		if wctx == nil {
+			return errWorkspaceGone
+		}
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return pressAttachmentAction(ctx, wctx.Client, channelID, messageTS, attachmentID, callbackID, serviceID, action, ephemeral)
+	}
+}
+
+// joinIn is CallsIn.Join.
+func joinIn(router *workspaceRouter) func(string, ids.ChannelID, string) core.Msg {
+	return func(teamID string, channelID ids.ChannelID, channelName string) core.Msg {
+		chIDStr := string(channelID)
+		wctx := router.ByID(teamID)
+		if wctx == nil {
+			return ui.ChannelJoinFailedMsg{ID: chIDStr, Name: channelName, Err: errWorkspaceGone}
+		}
+		ctx := context.Background()
+		if err := wctx.Client.JoinChannel(ctx, chIDStr); err != nil {
+			return ui.ChannelJoinFailedMsg{ID: chIDStr, Name: channelName, Err: err}
+		}
+		return ui.ChannelJoinedMsg{ID: chIDStr, Name: channelName}
+	}
+}
+
+// markReadIn is CallsIn.MarkRead. It answers nothing when the workspace
+// is gone, as upstream's does when there is none: a mark that was not
+// made says nothing, and the conversation stays unread.
+func markReadIn(ctx context.Context, router *workspaceRouter, db *cache.DB, program **tea.Program) func(string, ids.ChannelID, ids.MessageTS) core.Msg {
+	return func(teamID string, channelID ids.ChannelID, ts ids.MessageTS) core.Msg {
+		wctx := router.ByID(teamID)
+		if wctx == nil || wctx.Client == nil {
+			return nil
+		}
+		markChannelReadAsync(ctx, wctx.Client, db, *program, string(channelID), string(ts))
+		return nil // ChannelMarkedReadMsg is emitted from inside the goroutine
+	}
+}
+
+// markUnreadIn is CallsIn.MarkUnread.
+func markUnreadIn(router *workspaceRouter, db *cache.DB) func(string, ids.ChannelID, ids.ThreadTS, ids.MessageTS, int) core.Msg {
+	return func(teamID string, channelID ids.ChannelID, threadTS ids.ThreadTS, boundaryTS ids.MessageTS, unreadCount int) core.Msg {
+		chIDStr := string(channelID)
+		threadTSStr := string(threadTS)
+		boundaryTSStr := string(boundaryTS)
+		answer := func(err error) core.Msg {
+			return ui.MessageMarkedUnreadMsg{
+				ChannelID:   chIDStr,
+				ThreadTS:    threadTSStr,
+				BoundaryTS:  boundaryTSStr,
+				UnreadCount: unreadCount,
+				Err:         err,
+			}
+		}
+		wctx := router.ByID(teamID)
+		if wctx == nil {
+			return answer(errWorkspaceGone)
+		}
+		client := wctx.Client
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		var err error
+		if threadTSStr == "" {
+			err = client.MarkChannelUnread(ctx, chIDStr, boundaryTSStr)
+			if err == nil {
+				if dbErr := db.UpdateChannelReadState(chIDStr, boundaryTSStr, true); dbErr != nil {
+					log.Printf("Warning: failed to update read state on mark-unread %s/%s: %v", chIDStr, boundaryTSStr, dbErr)
+				}
+				// The badge is counted again from the new boundary
+				// (upstream's closure says why). A failure leaves the
+				// count there was.
+				chType := ""
+				if wctx.RTMHandler != nil {
+					chType = wctx.RTMHandler.channelTypes[chIDStr]
+				}
+				n, cntErr := countMentionsSince(db, chType, chIDStr, boundaryTSStr, wctx.Client.UserID())
+				if cntErr != nil {
+					log.Printf("Warning: failed to count mentions on mark-unread %s: %v", chIDStr, cntErr)
+				} else if dbErr := db.SetChannelMentionCount(chIDStr, n); dbErr != nil {
+					log.Printf("Warning: failed to set mention count on mark-unread %s: %v", chIDStr, dbErr)
+				}
+			} else {
+				log.Printf("Warning: failed to mark channel %s as unread (boundary %s): %v", chIDStr, boundaryTSStr, err)
+			}
+		} else {
+			// No write to the cache for a thread: its row's last_read
+			// comes with Slack's thread_marked event.
+			err = client.MarkThreadUnread(ctx, chIDStr, threadTSStr, boundaryTSStr)
+			if err != nil {
+				log.Printf("Warning: failed to mark thread %s/%s as unread (boundary %s): %v", chIDStr, threadTSStr, boundaryTSStr, err)
+			}
+		}
+		return answer(err)
+	}
+}
+
+// markThreadIn is CallsIn.MarkThread. It answers no command when the
+// workspace is gone, as upstream's does when there is none: the App
+// takes that to mean no mark was made.
+func markThreadIn(router *workspaceRouter, db *cache.DB) func(string, ids.ChannelID, ids.ThreadTS, ids.MessageTS) core.Cmd {
+	return func(teamID string, channelID ids.ChannelID, threadTS ids.ThreadTS, ts ids.MessageTS) core.Cmd {
+		chIDStr, threadTSStr, tsStr := string(channelID), string(threadTS), string(ts)
+		wctx := router.ByID(teamID)
+		if wctx == nil {
+			return nil
+		}
+		client := wctx.Client
+		return func() core.Msg {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			// markThreadRead persists the cursor only after Slack
+			// accepts; see its doc comment.
+			if err := markThreadRead(ctx, client, db, teamID, chIDStr, threadTSStr, tsStr); err != nil {
+				log.Printf("Warning: MarkThread(%s, %s): %v", chIDStr, threadTSStr, err)
+				return ui.ThreadMarkedLocalMsg{
+					ChannelID: chIDStr, ThreadTS: threadTSStr, TS: tsStr, Err: err,
+				}
+			}
+			return ui.ThreadMarkedLocalMsg{
+				ChannelID: chIDStr, ThreadTS: threadTSStr, TS: tsStr,
+			}
 		}
 	}
 }

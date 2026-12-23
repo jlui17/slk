@@ -672,6 +672,7 @@ func (a *App) reduceDraftSaved(m draftSavedMsg) tea.Cmd {
 		d.handsOff[m.key] = true
 		d.touch(m.key)
 		return toastWithClear(a, "Slack already has a draft here that slk won't overwrite", 4*time.Second)
+	case a.draftSentElsewhere(m): // fork: drafts_sentelsewhere_fork.go
 	default:
 		a.draftSaveFailed(m.key) // fork: drafts_unheard_fork.go
 		r := d.retry[m.key]

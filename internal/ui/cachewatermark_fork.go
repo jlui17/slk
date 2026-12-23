@@ -28,7 +28,7 @@ var reduceCacheWatermark reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool)
 	if m.Before.After(a.cacheStaleBefore[m.WorkspaceID]) {
 		a.cacheStaleBefore[m.WorkspaceID] = m.Before
 	}
-	return nil, true
+	return a.reloadThreadOfFailedSend(m.WorkspaceID), true
 }
 
 // syncedAfterWatermark reports whether a synced_at instant postdates

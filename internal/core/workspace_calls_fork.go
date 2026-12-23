@@ -1,6 +1,9 @@
 package core
 
-import "github.com/gammons/slk/internal/ids"
+import (
+	"github.com/gammons/slk/internal/core/blocks"
+	"github.com/gammons/slk/internal/ids"
+)
 
 // A call that carries what he typed, or deletes a message of his, goes
 // to the workspace he was in when he pressed the key.
@@ -80,4 +83,30 @@ func (s threadServiceIn) SendReply(channelID ids.ChannelID, threadTS ids.ThreadT
 		return a.fns.SendReplyIn(s.teamID, channelID, threadTS, text, broadcast)
 	}
 	return s.ThreadService.SendReply(channelID, threadTS, text, broadcast)
+}
+
+// CallsIn is the other calls that change something at Slack, each made
+// in the workspace teamID: a reaction put on a message or taken off it,
+// a status text, a press of a button on an attachment, a join, and a
+// mark as read or as unread, of a conversation or a thread.
+//
+// Upstream's closures of them ask the router for the active workspace
+// when the call runs, as its Send did. The App is given these beside
+// its services (App.SetCallsIn) and reads the workspace at the key. A
+// field that is not set leaves the call to upstream's closure.
+type CallsIn struct {
+	AddReaction    func(teamID string, channelID ids.ChannelID, messageTS ids.MessageTS, emoji string) error
+	RemoveReaction func(teamID string, channelID ids.ChannelID, messageTS ids.MessageTS, emoji string) error
+	// SetCustomStatus is PresenceService.SetCustomStatus.
+	SetCustomStatus func(teamID, text, emoji string, expiration int64)
+	// PressAttachmentAction is InteractionService.PressAttachmentAction.
+	PressAttachmentAction func(teamID string, channelID ids.ChannelID, messageTS ids.MessageTS,
+		attachmentID int, callbackID, serviceID string, action blocks.LegacyAction, ephemeral bool) error
+	// Join and MarkRead are ChannelService's.
+	Join     func(teamID string, channelID ids.ChannelID, channelName string) Msg
+	MarkRead func(teamID string, channelID ids.ChannelID, ts ids.MessageTS) Msg
+	// MarkUnread is MessageService.MarkUnread.
+	MarkUnread func(teamID string, channelID ids.ChannelID, threadTS ids.ThreadTS, boundaryTS ids.MessageTS, unreadCount int) Msg
+	// MarkThread is ThreadService.Mark.
+	MarkThread func(teamID string, channelID ids.ChannelID, threadTS ids.ThreadTS, ts ids.MessageTS) Cmd
 }

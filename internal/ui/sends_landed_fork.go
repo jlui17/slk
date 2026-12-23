@@ -50,7 +50,9 @@ import (
 //
 // Only what the socket brings for the workspace he is in counts, as it
 // does for slk's reducers: an echo that comes while he is in another
-// workspace changes nothing, and the text stays in the box.
+// workspace changes nothing, and the text stays in the box until its
+// conversation shows the message. A message slk shows is proof as well,
+// for an echo the socket never brought (sends_shown_fork.go).
 
 // failedSend is a send answered with an error. put is its text as it
 // was put back at the top of its box, for as long as slk can tell it
@@ -60,11 +62,19 @@ import (
 // left says the box held put at the last update and is empty now: he
 // deleted all of it, or pressed Enter on it. rides is the id of the
 // send on its way that took put with it, when it was Enter.
+//
+// A draft another device sent, whose text still stands in the box, is
+// kept as one too (drafts_sentelsewhere_fork.go): put is the text slk
+// knew the draft to hold, and the message that sent it is its echo.
+// gone marks it, and savedAgain says slk has saved the box as a draft
+// since, the text in it.
 type failedSend struct {
 	draftSend
-	put   string
-	left  bool
-	rides string
+	put        string
+	left       bool
+	rides      string
+	gone       bool
+	savedAgain bool
 }
 
 // failedSendsKept bounds failed: a send Slack refused has no echo to
@@ -72,9 +82,21 @@ type failedSend struct {
 const failedSendsKept = 64
 
 // draftSendFailed is Slack's answer that a send failed. When his echo
-// of the message came first it returns the echo, and the send landed:
-// slk hears the answer as Slack having taken the message. Otherwise the
-// text of a send from the terminal's box goes back in that box.
+// of the message came first, or slk shows the message (shownEchoOf), it
+// returns the message, and the send landed: slk hears the answer as
+// Slack having taken the message. Otherwise the text of a send from the
+// terminal's box goes back in that box.
+//
+// The message is not taken for this send's while another send from the
+// box that reads as it does is still on its way: it may be that one's,
+// which slk cannot tell until that send is answered. Two sends of the
+// same words, Slack took the first and refused the second, and the
+// refusal was heard first: taken for the second's, the message left the
+// box empty and the second's text in no message, since nothing puts a
+// text back once the first's answer names the message. So the text goes
+// back, and the message stays for the other send. If it turns out to be
+// this send's after all (Slack took both), it takes the text out again
+// as the echo of a failed send does.
 func (a *App) draftSendFailed(localTS string) (echo messages.MessageItem, landed bool) {
 	s := &a.draftSends
 	send, ok := a.draftSendAnswered(localTS)
@@ -84,9 +106,20 @@ func (a *App) draftSendFailed(localTS string) (echo messages.MessageItem, landed
 	defer a.ownEchoAnswered(send.key, "")
 	conv := core.DraftKey{TeamID: send.key.TeamID, ChannelID: send.key.ChannelID}
 	kept := s.echoes[conv]
-	if i := slices.IndexFunc(kept, func(e messages.MessageItem) bool { return e.ThreadTS == send.key.ThreadTS && saidSame(send.text, e) }); i >= 0 {
-		echo = kept[i]
-		s.echoes[conv] = slices.Delete(kept, i, i+1)
+	i := slices.IndexFunc(kept, func(e messages.MessageItem) bool { return e.ThreadTS == send.key.ThreadTS && saidSame(send.text, e) })
+	if i >= 0 {
+		echo, landed = kept[i], true
+	} else {
+		echo, landed = a.shownEchoOf(send)
+	}
+	if landed && s.mayBeOfOneOnItsWay(send.key, echo) {
+		debuglog.General("compose: send to %s answered with an error; the message %s reads as it does, and as another send that is not answered yet: its text goes back in the box", conv.ChannelID, echo.TS)
+		echo, landed = messages.MessageItem{}, false
+	}
+	if landed {
+		if i >= 0 {
+			s.echoes[conv] = slices.Delete(kept, i, i+1)
+		}
 		// The message may be another's with the same words (a send of
 		// the same text before this one), and this send refused: Slack
 		// then still holds this send's draft. The tick settles it.
@@ -94,7 +127,8 @@ func (a *App) draftSendFailed(localTS string) (echo messages.MessageItem, landed
 			a.drafts.touch(send.key)
 		}
 		a.drafts.synced[send.key] = draftAtSlackUnknown
-		debuglog.General("compose: send to %s answered with an error, and its echo %s shows Slack took it", conv.ChannelID, echo.TS)
+		debuglog.General("compose: send to %s answered with an error, and its message %s shows Slack took it", conv.ChannelID, echo.TS)
+		s.isTheMessageOf(send, echo)
 		s.putBackRodeIn(send.localTS, false)
 		return echo, true
 	}
@@ -129,8 +163,13 @@ func (a *App) ownEchoAnswered(key core.DraftKey, ts string) {
 }
 
 // sendOwed runs after each update: cmd, and the messages slk is owed
-// (ownEchoAnswered), which reach it as the socket's do.
+// (ownEchoAnswered), which reach it as the socket's do. It is also
+// where slk looks for the message of a failed send among those it
+// shows (shownEchoStep), a draft that is gone from Slack with its text
+// still in the box counting as one (goneDraftStep).
 func (a *App) sendOwed(cmd tea.Cmd) tea.Cmd {
+	a.goneDraftStep()
+	a.shownEchoStep()
 	owed := a.draftSends.owed
 	if len(owed) == 0 {
 		return cmd
@@ -173,13 +212,15 @@ func (a *App) putBackStep() {
 
 // putBackRidesIn notes that a send from the terminal's box of key
 // begins, with the text failed sends put back there in it: Enter
-// emptied the box.
-func (s *draftSends) putBackRidesIn(key core.DraftKey, localTS string) {
+// emptied the box. It returns those sends (draftSend.carries).
+func (s *draftSends) putBackRidesIn(key core.DraftKey, localTS string) (carries []string) {
 	for i := range s.failed {
 		if f := &s.failed[i]; f.key == key && f.left {
 			f.left, f.rides = false, localTS
+			carries = append(carries, f.localTS)
 		}
 	}
+	return carries
 }
 
 // putBackRodeIn is the answer to the send that took the text of failed
@@ -194,6 +235,13 @@ func (s *draftSends) putBackRodeIn(localTS string, refused bool) {
 			}
 		}
 	}
+}
+
+// mayBeOfOneOnItsWay reports whether m reads as a send that is on its
+// way from key's box does: it may be that send's message, and is the
+// echo of no failed send until that one is answered (draftSendFailed).
+func (s *draftSends) mayBeOfOneOnItsWay(key core.DraftKey, m messages.MessageItem) bool {
+	return slices.ContainsFunc(s.onTheirWay, func(send draftSend) bool { return send.key == key && saidSame(send.text, m) })
 }
 
 // onItsWayFrom reports whether a send is on its way from the
@@ -228,6 +276,7 @@ func (a *App) ownEchoStep(m NewMessageMsg) (heardAs tea.Msg, replaced bool) {
 		failed := s.failed[i]
 		s.failed = slices.Delete(s.failed, i, i+1)
 		debuglog.General("compose: send to %s was answered with an error, and its echo %s shows Slack took it", m.ChannelID, msg.TS)
+		s.isTheMessageOf(failed.draftSend, msg)
 		a.takeOutPutBack(failed)
 	case !a.selfSend.InFlight(m.ChannelID):
 		return nil, false // slk shows it as it comes
@@ -252,59 +301,83 @@ func (a *App) ownEchoStep(m NewMessageMsg) (heardAs tea.Msg, replaced bool) {
 // is.
 //
 // He may have pressed Enter on the box before the echo came, with the
-// text still in it. If Slack refuses that send, its text goes back in
-// the box, and the failed send's text would go back with it: so the
-// text is taken out of what that send puts back instead
+// text still in it (draftSend.carries). If Slack refuses that send, its
+// text goes back in the box, and the failed send's text would go back
+// with it: so the text is taken out of what that send puts back instead
 // (draftSend.back), and out of what it has put back when it failed
 // already (failedSend.put), so that its own echo still finds the rest.
+// A send that did not carry the text keeps all of its own, also when it
+// begins as that text does.
 func (a *App) takeOutPutBack(failed failedSend) {
 	s := &a.draftSends
-	if failed.rides != "" {
-		for i, send := range s.onTheirWay {
-			if send.localTS == failed.rides {
-				s.onTheirWay[i].back, _ = withoutSent(send.back, failed.text)
-			}
+	for i, send := range s.onTheirWay {
+		if slices.Contains(send.carries, failed.localTS) {
+			s.onTheirWay[i].back, _ = withoutSent(send.back, failed.text)
 		}
-		return
 	}
-	if failed.put == "" {
+	if failed.rides != "" || failed.put == "" {
 		return
 	}
 	for i, later := range s.failed {
-		if later.key == failed.key && len(later.put) > len(failed.put) {
+		if slices.Contains(later.carries, failed.localTS) {
 			s.failed[i].put, _ = withoutSent(later.put, failed.put)
 		}
 	}
 	now, _ := a.pageDraftText(failed.key)
 	if rest, ok := withoutSent(now, failed.put); ok {
+		// In a box of another workspace the text stands as it goes to
+		// Slack (putBackUnsent), and so does what is left of it.
+		if e, known := a.drafts.wire[failed.key]; known && e.text == now && failed.key.TeamID != a.activeTeamID {
+			if wire, ok := withoutSent(e.wire, failed.put); ok {
+				a.drafts.wire[failed.key] = draftWireEntry{text: rest, wire: wire}
+			}
+		}
 		a.putPageDraft(failed.key, rest)
-		a.drafts.synced[failed.key] = draftAtSlackUnknown
+		switch {
+		case !failed.gone:
+			a.drafts.synced[failed.key] = draftAtSlackUnknown
+		case !failed.savedAgain && a.drafts.synced[failed.key] != draftAtSlackUnknown:
+			// Slack's draft of the conversation, if it has one, is
+			// another device's: an empty box here is not a reason to
+			// delete it. Where slk does not know (a save of the box
+			// since, with its answer lost, or the save at quit) the
+			// draft may be its own, with the sent text in it, and the
+			// mark stays: the box is saved over it, or it is discarded.
+			delete(a.drafts.synced, failed.key)
+		}
 	}
 }
 
 // withoutSent is text without sent, where sent begins a line of it,
-// and whether it did. The line break after sent goes with it.
+// and whether it did. The line break after sent goes with it. Where
+// sent is lines of its own it is taken out there, before a line that
+// only begins as it does: that line may be one he typed since.
 func withoutSent(text, sent string) (rest string, ok bool) {
 	if sent == "" {
 		return text, false
 	}
-	for from := 0; from <= len(text); from++ {
-		i := strings.Index(text[from:], sent)
-		if i < 0 {
-			break
+	for _, wholeLines := range []bool{true, false} {
+		for from := 0; from <= len(text); from++ {
+			i := strings.Index(text[from:], sent)
+			if i < 0 {
+				break
+			}
+			from += i
+			if from > 0 && text[from-1] != '\n' {
+				continue
+			}
+			before, after := text[:from], text[from+len(sent):]
+			if wholeLines && after != "" && !strings.HasPrefix(after, "\n") {
+				continue
+			}
+			switch {
+			case strings.HasPrefix(after, "\n"):
+				after = after[1:]
+			case after == "":
+				before = strings.TrimSuffix(before, "\n")
+			}
+			return before + after, true
 		}
-		from += i
-		if from > 0 && text[from-1] != '\n' {
-			continue
-		}
-		before, after := text[:from], text[from+len(sent):]
-		switch {
-		case strings.HasPrefix(after, "\n"):
-			after = after[1:]
-		case after == "":
-			before = strings.TrimSuffix(before, "\n")
-		}
-		return before + after, true
 	}
 	return text, false
 }

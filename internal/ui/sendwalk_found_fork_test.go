@@ -474,20 +474,102 @@ func init() {
 	sendWalkFixedReaches[name] = "a word in limbo came back to its box"
 }
 
-var sendWalkKnownRuns = map[string][]swMove{
-	swKnownMergeKeepsSent: {
-		swHe(swInsert), swHe(swType), swHe(swPageLook), swHe(swType), swHe(swEnter),
-		swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swPageType), swHe(swEcho),
-	},
-	swKnownQuitBeforeEcho: {
-		swHe(swInsert), swHe(swType), swHe(swEnter),
-		swSlackTakesAndErrors("post"), swHe(swRestart),
-	},
-	swKnownEchoElsewhere: {
-		swHe(swInsert), swHe(swType), swHe(swEnter), swHe(swSwitchLand),
-		swSlackTakesAndErrors("post"), swHe(swEcho), swSlkHears("post"),
-	},
+// The echo of a failed send takes its text out of the box where the
+// text begins a line. A line he typed since that began as that text did
+// lost its beginning, and the text that came back stayed.
+func init() {
+	const name = "the echo of a failed send takes its own line out of the box, not the beginning of a line he typed since"
+	sendWalkFixed[name], sendWalkFixedIn[name] = []swMove{
+		swHe(swInsert), swHe(swType), swHe(swEnter), swSlackTakesAndErrors("post"), swSlkHears("post"),
+		swHe(swInsert), swHe(swEnter), // the text that came back, sent again
+		swHe(swInsert), swHe(swType, 0, 1), swHe(swEnter), // and a word that begins as that text does
+		swSlackRefuses("post"), swSlkHears("post"), swSlackRefuses("post"), swSlkHears("post"),
+		swHe(swEcho), // the first send's
+	}, "internal/ui/sends_landed_fork.go, withoutSent and draftSend.carries"
+	sendWalkFixedReaches[name] = "a word typed that begins as the text of an earlier send from its box"
 }
+
+// The page types on text it showed, and the box got more text at the
+// same place since. slk kept both texts whole, one under the other, so
+// the words the page showed stood in the box twice: text of a send was
+// back beside its message, and the echo of a failed send took one copy
+// out and left the other.
+func init() {
+	const fix = "internal/ui/compose/pagebox_fork.go, MergeText: two insertions at one place"
+	const reaches = "the page typed where the box got text since it looked"
+	for name, moves := range map[string][]swMove{
+		"text of a failed send that the page still showed is in the box once, and its echo takes it out": {
+			swHe(swInsert), swHe(swType), swHe(swPageLook), swHe(swType), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swPageType), swHe(swEcho),
+		},
+		"text he sent does not come back when the page types on it and he typed a word that begins as it did": {
+			swHe(swInsert), swHe(swType), swHe(swPageLook), swHe(swEnter),
+			swHe(swInsert), swHe(swType, 0, 1), swHe(swPageType),
+		},
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name], sendWalkFixedReaches[name] = moves, fix, reaches
+	}
+}
+
+// Only a message the socket brought counted as a send's echo. A send
+// Slack took and answered with an error kept its text in the box when
+// the socket dropped before the echo, or brought it while he was in
+// another workspace, and slk then showed the message beside the text:
+// Enter sent it again. A message slk shows now counts
+// (internal/ui/sends_shown_fork.go).
+func init() {
+	const fix = "internal/ui/sends_shown_fork.go, shownEchoOf"
+	for name, run := range map[string]struct {
+		reaches string
+		moves   []swMove
+	}{
+		"a send Slack took while the socket was down, answered with an error, leaves its text out of the box once slk loads the conversation": {
+			"a send answered with an error whose message slk then shows", []swMove{
+				swHe(swInsert), swHe(swType), swHe(swEnter),
+				swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swReconnect, swT1),
+			}},
+		"a send Slack took while the socket was down is heard as taken when its error comes after slk loaded the conversation": {
+			"a send answered with an error whose message slk shows already", []swMove{
+				swHe(swInsert), swHe(swType), swHe(swEnter),
+				swSlackTakesAndErrors("post"), swHe(swReconnect, swT1), swSlkHears("post"),
+			}},
+		"a reply Slack took while the socket was down leaves its text out of the thread's box once slk shows the reply": {
+			"a send answered with an error whose message slk then shows", []swMove{
+				swHe(swOpenThread), swHe(swInsert), swHe(swType), swHe(swEnter),
+				swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swReconnect, swT1),
+			}},
+		"a send Slack took, echoed while he is in another workspace, leaves its text out of the box when he is back": {
+			"a send answered with an error whose message slk then shows", []swMove{
+				swHe(swInsert), swHe(swType), swHe(swEnter), swHe(swSwitchLand),
+				swSlackTakesAndErrors("post"), swHe(swEcho), swSlkHears("post"),
+			}},
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name], sendWalkFixedReaches[name] = run.moves, fix, run.reaches
+	}
+}
+
+// The text of a failed send that stood in a box was saved as a draft at
+// quit, and the slk started next did not know the send had failed: the
+// text stayed in the box beside the message. Quit now asks Slack for
+// his messages since the send (internal/ui/sends_quit_fork.go).
+func init() {
+	const fix = "internal/ui/sends_quit_fork.go, DraftsLessSentText; cmd/slk/shutdown_sent_fork.go"
+	const reaches = "a send answered with an error whose message Slack has, found at quit"
+	for name, moves := range map[string][]swMove{
+		"a send Slack took and answered with an error, with slk quit before its echo, is not back as a draft": {
+			swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swHe(swRestart),
+		},
+		"the same, quit in another workspace, with words he typed after Enter: those stay in the draft": {
+			swHe(swInsert), swHe(swType), swHe(swEnter), swHe(swInsert), swHe(swType), swHe(swSwitchLand),
+			swSlackTakesAndErrors("post"), swHe(swRestart),
+		},
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name], sendWalkFixedReaches[name] = moves, fix, reaches
+	}
+}
+
+var sendWalkKnownRuns = map[string][]swMove{}
 
 // swTold is a run as a person reads it.
 func swTold(run swRun) string {

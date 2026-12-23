@@ -101,16 +101,20 @@ cmd/slk/drafts.go	hook	func draftEngine.Discard	.listIfSaveUnheard	after a save 
 cmd/slk/drafts.go	hook	func draftEngine.beginSend	.listIfSaveUnheard	after a save whose answer was lost Slack may hold a draft the engine does not know: it lists the drafts first, so the send marks that draft sent and the next list does not put sent text back; a draft that does not hold a text slk saved is another device's and stays	TestSendWithDraft_AfterAnUnansweredCreateMarksTheDraftSent
 cmd/slk/drafts.go	hook	func draftEngine.create	.noteSaveAnswer x2	remembers a create, or the write over a draft listed for it, whose answer was lost, with its text: the list before the next discard or send knows slk's draft by it	TestDraftEngine_DiscardAfterAWriteOverThatNeverReachedSlackLeavesAnotherDevicesDraft
 cmd/slk/drafts.go	hook	func draftEngine.create	adoptedIn	the update of a draft create has just listed is marked, so that a create reached from it does not list and update again without end	TestDraftEngine_ADraftSlackListsAndWillNotUpdateEndsTheSaveAfterOneList
+cmd/slk/drafts.go	hook	func draftEngine.update	.createUnlessSent	an update Slack refused because the draft was sent from another device ends the save with core.ErrDraftSent and makes no draft, where upstream made a new one of all the box holds, the sent text in it; a draft that was deleted is made again, over another device's once (mayAdopt)	TestDraftEngine_ASaveToADraftSentElsewhereSaysSoAndMakesNoDraft
 cmd/slk/drafts.go	hook	func draftEngine.update	.noteSaveAnswer	an update Slack took settles which draft is slk's, and one whose answer was lost adds its text to the ones slk's draft may hold	TestDraftEngine_DiscardAfterUnansweredSavesDeletesTheDraftThatHoldsALaterText
-cmd/slk/drafts.go	hook	func draftEngine.update	mayAdopt	a save whose draft is gone writes over the one another device made since, once: under create's own adopt it gives up, as upstream did	TestDraftEngine_ADraftSlackListsAndWillNotUpdateEndsTheSaveAfterOneList
+cmd/slk/drafts.go	hook	func flushDrafts	.saveAtQuit	the save at quit that Slack refuses because the draft was sent is made again at once, since quit is the last chance the text has, and the engine remembers the conversation so quit asks Slack for the message the draft went out as	TestShutdown_ADraftSentElsewhereIsSavedAgainAtQuitAndToldToTheApp
+cmd/slk/drafts.go	member	type draftEngine	sentAtQuit	the conversations whose draft the save at quit found sent from another device (drafts_sent_fork.go)	TestShutdown_ADraftSentElsewhereIsSavedAgainAtQuitAndToldToTheApp
 cmd/slk/drafts.go	member	type draftEngine	unheardSaves	the conversations with a save of their draft that went unanswered (drafts_unheard_fork.go)	TestDraftEngine_ListsOnceAfterAnUnansweredCreate
 cmd/slk/drafts.go	member	type draftSender	SendDraft		
 cmd/slk/drafts.go	member	type draftSender	SendMessage		
 cmd/slk/drafts.go	member	type draftSender	SendReply		
 cmd/slk/drafts.go	inplace	func draftEngine.create		the context of the update create makes for a draft it listed carries the mark that it adopted (adoptedIn), the one argument of an upstream call	TestDraftEngine_ADraftSlackListsAndWillNotUpdateEndsTheSaveAfterOneList
 cmd/slk/drafts.go	inplace	func draftEngine.update		a save whose draft is gone, where another device made a new one since, lists the drafts and writes over that one, as a first save does; upstream gave up there, and slk saved that conversation no more until the next list, so what he typed was gone at quit	TestDraftWalk_TheEngineDoesWhatTheModelSays
+cmd/slk/drafts.go	inplace	func flushDrafts		the flush's save is the fork's saveAtQuit, which answers only the error: the left side of the one upstream line that makes the call	TestShutdown_ADraftSentElsewhereIsSavedAgainAtQuitAndToldToTheApp
 cmd/slk/drafts.go	inplace	func sendWithDraft			
 cmd/slk/drafts.go	inplace	type draftSender			
+cmd/slk/drafts_test.go	inplace	func TestDraftEngine_GoneDraftIsRecreated		the refusal it feeds the engine is draft_already_deleted: a draft that was sent is no longer made again (drafts_sent_fork.go)	TestDraftEngine_ASaveToADraftSentElsewhereSaysSoAndMakesNoDraft
 cmd/slk/drafts_test.go	inplace	func TestSendWithDraft_CancelledCtxWhileBusyPostsPlain			
 cmd/slk/drafts_test.go	inplace	func TestSendWithDraft_MarksTheDraftSent			
 cmd/slk/drafts_test.go	inplace	func TestSendWithDraft_NilEngineSendsPlain			
@@ -228,6 +232,7 @@ cmd/slk/main.go	hook	func main	herdrMain
 cmd/slk/main.go	hook	func run	.ForceReconnect		
 cmd/slk/main.go	hook	func run	.SendCachedWorkspace		
 cmd/slk/main.go	hook	func run	.SetAppShortcutService		
+cmd/slk/main.go	hook	func run	.SetCallsIn	a reaction, a status text, a press of a button on an attachment, a join and a mark as read or unread go to the workspace slk shows at the key: the App reads it on the update loop and makes the call through these, after SetPresenceService, whose service it wraps	TestCallsNameTheirWorkspace
 cmd/slk/main.go	hook	func run	.SetLeader x2		
 cmd/slk/main.go	hook	func run	.SetPageFiles		
 cmd/slk/main.go	hook	func run	.SetPaneStateRecorder		
@@ -247,6 +252,7 @@ cmd/slk/main.go	hook	func run	applyGUIConfig
 cmd/slk/main.go	hook	func run	blockkit.ParseSent x2		
 cmd/slk/main.go	hook	func run	browserLauncher		
 cmd/slk/main.go	hook	func run	cache.PaneState		
+cmd/slk/main.go	hook	func run	callsIn	those calls go to the workspace their caller names (router.ByID); upstream's closures beside them ask the router for the active one when the call runs, stay as upstream wrote them, and are no longer reached	TestCallsNameTheirWorkspace
 cmd/slk/main.go	hook	func run	deleteIn	a delete goes to the workspace its caller names, as sendIn; upstream's Delete stays as upstream wrote it and is no longer reached	TestCallsNameTheirWorkspace
 cmd/slk/main.go	hook	func run	editIn	an edit goes to the workspace its caller names, as sendIn; upstream's Edit stays as upstream wrote it and is no longer reached	TestCallsNameTheirWorkspace
 cmd/slk/main.go	hook	func run	endDNDError		
@@ -390,6 +396,7 @@ cmd/slk/save_width.go	inplace	func saveWorkspaceWidth
 cmd/slk/search_workspace_test.go	hook	func TestLookupUserCachedDoesNotMutateMap	usernames.FromMap		
 cmd/slk/search_workspace_test.go	hook	func TestLookupUserCachedDoesNotMutateMap	usernames.NewStore		
 cmd/slk/search_workspace_test.go	inplace	func TestLookupUserCachedDoesNotMutateMap			
+cmd/slk/shutdown.go	hook	func shutdown	takeSentTextOutOfDrafts	at quit, after the drafts are saved, slk asks Slack which failed sends it has and saves again, without their text, the drafts that held it: the next slk would offer that text beside its message, and Enter would send it a second time (docs/fork.md, Sends and drafts, checked by a walk)	TestShutdown_SavesAgainTheDraftsThatLostSentText
 cmd/slk/starred_cache_review_test.go	hook	func TestConversationDeduplicationRefreshesFinder	sharedmap.FromMap		
 cmd/slk/starred_cache_review_test.go	hook	func TestInactiveStarredResolutionPreservesWorkspaceCacheClassification	usernames.FromMap		
 cmd/slk/starred_cache_review_test.go	hook	func TestRefreshDMPeerRepairsFinderIndependently	sharedmap.FromMap		
@@ -880,6 +887,7 @@ internal/slack/view.go	inplace	func Client.GetView
 internal/slack/view.go	decl		func Client.GetViewRaw		
 internal/slackurl/slackurl.go	inplace	func Parse			
 internal/ui/action_prompt.go	hook	func App.actionBody	messages.DropZeroWidthSpaces		
+internal/ui/action_prompt.go	hook	func App.pressAction	.interactionsHere	a press of a button on an attachment goes to the workspace slk shows at the key, as a press of a Block Kit button already does	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/action_prompt.go	inplace	func App.actionBody			
 internal/ui/action_prompt.go	inplace	func App.flatten			
 internal/ui/action_prompt_queue_test.go	inplace	func TestEmptyComposerActivityShortcutDropsChannelDialog			
@@ -910,6 +918,8 @@ internal/ui/app.go	hook	func App.closeModal	HerdrNone
 internal/ui/app.go	hook	func App.copyMessageText	messages.DropZeroWidthSpaces		
 internal/ui/app.go	hook	func App.finalizeSixelView	.publishSixelFrame		
 internal/ui/app.go	hook	func App.flushPendingMarks	.PaneViewed		
+internal/ui/app.go	hook	func App.flushPendingMarks	.channelsHere	a mark as read goes to the workspace slk shows when the mark is flushed, on the update loop, where the call used to ask cmd/slk's router when it ran	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
+internal/ui/app.go	hook	func App.flushPendingMarks	.threadsHere	the same for the mark of a thread	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/app.go	hook	func App.handleDown	.Batch		
 internal/ui/app.go	hook	func App.handleDown	.loadMoreThreadsCmd		
 internal/ui/app.go	hook	func App.handleGoToBottom	.Batch		
@@ -924,6 +934,7 @@ internal/ui/app.go	hook	func App.previewFetchCmd	.fetch
 internal/ui/app.go	hook	func App.previewFetchCmd	.pickPreviewSource		
 internal/ui/app.go	hook	func App.scheduleMarkFlush	.schedulePageMarkFlush		
 internal/ui/app.go	hook	func App.scrollFocusedPanel	.loadMoreThreadsCmd		
+internal/ui/app.go	hook	func App.toggleReactionOnMessageItem	.reactionsHere	a reaction goes to the workspace slk shows at the key or the click: the service is taken on the update loop, where the closure used to read the App's when it ran	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/app.go	hook	func App.update	.linkPreviewsInView		
 internal/ui/app.go	hook	func App.update	reduceAgentTabRelabel		
 internal/ui/app.go	hook	func App.update	reduceAgentThread		
@@ -943,6 +954,7 @@ internal/ui/app.go	hook	func App.update	reduceWorkspaceCached
 internal/ui/app.go	hook	func NewApp	builtinEmojiEntries x2		
 internal/ui/app.go	hook	func NewApp	usernames.NewStore		
 internal/ui/app.go	member	type App	appFork		
+internal/ui/app.go	member	type App	callsIn	the calls that name their workspace, given by cmd/slk (SetCallsIn) beside the services upstream's closures stand behind	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/app.go	member	type App	draftSends	the conversations a message is on its way from (drafts_sending_fork.go)	TestSendWalk_FixedBreachesStayFixed
 internal/ui/app.go	member	type App	editSaves	the terminal's saves of an edit that Slack has yet to answer (edit_open_fork.go)	TestSendWalk_FixedBreachesStayFixed
 internal/ui/app.go	member	type App	threadsBadgeCounts		
@@ -966,12 +978,14 @@ internal/ui/app.go	inplace	func App.beginDeleteOfSelected		the delete reads the 
 internal/ui/app.go	inplace	func App.beginEditOfSelected			
 internal/ui/app.go	inplace	func App.closeModal			
 internal/ui/app.go	inplace	func App.finalizeSixelView			
+internal/ui/app.go	inplace	func App.flushPendingMarks		the mark of a thread is asked of the thread service bound to the workspace slk shows (threadsHere), in the call upstream makes	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/app.go	inplace	func App.frameInto			
 internal/ui/app.go	inplace	func App.handleDown			
 internal/ui/app.go	inplace	func App.handleEnter			
 internal/ui/app.go	inplace	func App.handleGoToBottom			
 internal/ui/app.go	inplace	func App.handleGoToTop			
 internal/ui/app.go	inplace	func App.handleUp			
+internal/ui/app.go	inplace	func App.markUnreadOfSelected		the mark as unread reads the workspace at the key and sets it on MarkUnreadMsg, which is made in a closure and taken an update later, when a switch of workspace can have landed	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/app.go	inplace	func App.maybeFetchOlderHistory			
 internal/ui/app.go	inplace	func App.notifyReadStateChanged			
 internal/ui/app.go	inplace	func App.nowFormatted			
@@ -988,6 +1002,7 @@ internal/ui/app.go	inplace	func App.setChannelNames
 internal/ui/app.go	inplace	func App.submitEdit		the edit reads the workspace at Enter, beside the conversation, and sets it on EditMessageMsg; the message is made in the closure upstream returns and taken an update later, when a switch of workspace can have reached slk	TestSendWalk_FixedBreachesStayFixed
 internal/ui/app.go	inplace	func App.threadDrawnAlone			
 internal/ui/app.go	inplace	func App.threadInFront			
+internal/ui/app.go	inplace	func App.toggleReactionOnMessageItem		the two closures call the service taken at the key (reactions) where they read a.reactions when they ran	TestCallsThatNameTheirWorkspaceAreBound
 internal/ui/app.go	inplace	func App.update			
 internal/ui/app.go	inplace	func App.userNameFor			
 internal/ui/app.go	inplace	func NewApp			
@@ -1230,6 +1245,7 @@ internal/ui/draft_preview_test.go	inplace	func TestDraftPreviewWrapsLikeASentMes
 internal/ui/drafts.go	hook	func App.reduceDraftSaved	.draftSaveFailed	a save that failed may have reached Slack: where slk knew of no draft it marks the draft as not known, so the tick discards at Slack when he empties the box and no list puts the text back meanwhile	TestSendWalk_FixedBreachesStayFixed
 internal/ui/drafts.go	hook	func App.reduceDraftsLoaded	.emptyShownBoxesOfGoneDrafts	a draft sent or deleted somewhere else leaves the box on screen too, where upstream empties only a box that is not on screen: Enter on the text left there sends it a second time (docs/fork.md, Sends and drafts, checked by a walk)	TestDraftsLoaded_GoneDraftLeavesTheBoxOnScreen
 internal/ui/drafts.go	hook	func App.syncDrafts	.sendOnItsWayFrom	no draft is saved from a conversation while a send from it is on its way: a save that reaches the engine before the send is the draft the send marks sent, and what he typed after Enter is then in no draft (docs/fork.md, Sends and drafts, checked by a walk)	TestDraftTick_SavesNothingWhileASendIsOnItsWayFromTheBox
+internal/ui/drafts.go	arm	func App.reduceDraftSaved	case a.draftSentElsewhere(m):	a save Slack refused because the draft was sent is not a failed save: slk believes no draft of its own there, and the sent text leaves the box when the message it went out as shows (drafts_sentelsewhere_fork.go)	TestDraftSentElsewhere_ItsTextLeavesTheBoxAndIsInNoNewDraft
 internal/ui/drafts_list.go	inplace	func App.openDraftsView			
 internal/ui/drafts_test.go	hook	func TestDraftSync_MentionsTranslatedWithTheirOwnWorkspacesNames	usernames.FromMap x2		
 internal/ui/drafts_test.go	inplace	func TestDraftSync_MentionsTranslatedWithTheirOwnWorkspacesNames			
@@ -1673,12 +1689,15 @@ internal/ui/mode_normal.go	arm	func handleNormalMode	case key.Matches(msg, a.key
 internal/ui/mode_normal.go	inplace	func handleNormalMode			
 internal/ui/mode_normal_keys_test.go	inplace	func TestNormalModeKeys			
 internal/ui/mode_normal_keys_test.go	decl		func TestJumpToMentionNext		
+internal/ui/mode_reaction_picker.go	hook	func handleReactionPickerMode	.reactionsHere	a reaction chosen in the picker goes to the workspace slk shows at Enter, as one toggled on a message does	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
+internal/ui/mode_reaction_picker.go	inplace	func handleReactionPickerMode		the two closures call the service taken at the key (reactions) where they read a.reactions when they ran	TestCallsThatNameTheirWorkspaceAreBound
 internal/ui/msgs.go	member	type ConnectionStateMsg	Attempt		
 internal/ui/msgs.go	member	type ConnectionStateMsg	RetryAt		
 internal/ui/msgs.go	member	type ConnectionStateMsg	State		
 internal/ui/msgs.go	member	type ConnectionStateMsg	TeamID		
 internal/ui/msgs.go	member	type DeleteMessageMsg	TeamID	the workspace the message was picked in, read at the key; the reducer binds the call to it	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/msgs.go	member	type EditMessageMsg	TeamID	the workspace Enter was pressed in, read at the key; the reducer binds the call to it	TestCallsNameTheWorkspaceHeIsIn
+internal/ui/msgs.go	member	type MarkUnreadMsg	TeamID	the workspace the message was picked in, read at the key; the reducer binds the call to it	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/msgs.go	member	type MessagesLoadedMsg	KeepLastRead		
 internal/ui/msgs.go	member	type NewMessageMsg	TeamID		
 internal/ui/msgs.go	member	type OpenLinkMsg	InHerdr		
@@ -1706,6 +1725,7 @@ internal/ui/notice_thread_gate_test.go	inplace	func TestLoadedRepliesOfReplyless
 internal/ui/notice_thread_gate_test.go	inplace	func TestPendingNavRetriesAfterRefusedCachePass			
 internal/ui/notice_thread_gate_test.go	inplace	func TestPermalinkToReplyOfStaleHuddleOpensThread			
 internal/ui/notice_thread_gate_test.go	inplace	func TestPermalinkToReplylessNoticeOpensNoThread			
+internal/ui/open_channel.go	hook	func App.openChannel	.channelsHere	a join goes to the workspace slk shows when the conversation is picked	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/panelcache.go	member	type panelRenderCache	msgBottom		
 internal/ui/panelcache.go	member	type panelRenderCache	sidebarView		
 internal/ui/panelcache.go	member	type panelRenderCache	threadBottom		
@@ -1739,6 +1759,7 @@ internal/ui/reactionpicker/model.go	inplace	func New
 internal/ui/reducer_activity.go	inplace	var reduceActivity			
 internal/ui/reducer_app_home.go	deleted			upstream's App Home; the fork's is internal/ui/apphome, and both define apphome.Model (docs/fork.md, App Home: the fork's)	
 internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.applyCachedLastRead		
+internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.channelsHere	the mark as read of a conversation opened from a fresh cache goes to the workspace slk shows when it is opened	TestCallsThatNameTheirWorkspaceAreBound
 internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.entryMark		
 internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.inChannel		
 internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.reportPaneState		
@@ -1836,6 +1857,7 @@ internal/ui/reducer_send.go	hook	func reduceSendMessage	convertForPlaceholder
 internal/ui/reducer_send.go	hook	var reduceSend	.dropAgentThreadReply		
 internal/ui/reducer_send.go	hook	var reduceSend	.editStaysOpen	an edit stays open while its box holds text Slack has not taken: a save Slack refused, or text typed between Enter and the answer; upstream closes the edit on any answer and the text is gone	TestEditSlackRefuses_StaysOpenWithHisTextAndSaysWhy
 internal/ui/reducer_send.go	hook	var reduceSend	.forget		
+internal/ui/reducer_send.go	hook	var reduceSend	.marksUnreadIn	a mark as unread goes to the workspace its message names, the one slk showed at the key, as a send does	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/reducer_send.go	hook	var reduceSend	.messageServiceOf x2	an edit and a delete go to the workspace their message names, the one slk showed at the key, as a send does	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadActivity		
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadDeleted		
@@ -1846,6 +1868,7 @@ internal/ui/reducer_send.go	inplace	func reduceNewMessage
 internal/ui/reducer_send.go	inplace	func reduceSendMessage			
 internal/ui/reducer_send.go	inplace	var reduceSend			
 internal/ui/reducer_threads.go	hook	func App.markOpenThreadRead	.adjustThreadsBadge		
+internal/ui/reducer_threads.go	hook	func App.markOpenThreadRead	.threadsHere	the mark of an open thread as read goes to the workspace slk shows when the thread's replies are shown	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/reducer_threads.go	hook	var reduceThreads	.AppendPage		
 internal/ui/reducer_threads.go	hook	var reduceThreads	.Batch		
 internal/ui/reducer_threads.go	hook	var reduceThreads	.PageFailed		

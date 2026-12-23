@@ -50,10 +50,13 @@ type Draft struct {
 type Slack struct {
 	Drafts   map[core.DraftKey]Draft
 	Messages []Message
-	lastID   int
+	// sent is the drafts a message marked sent, by ID: Slack tells a
+	// write to one of them from a write to a draft that was deleted.
+	sent   map[int]bool
+	lastID int
 }
 
-func New() *Slack { return &Slack{Drafts: map[core.DraftKey]Draft{}} }
+func New() *Slack { return &Slack{Drafts: map[core.DraftKey]Draft{}, sent: map[int]bool{}} }
 
 // Device is one slk's draft engines: for each conversation, the draft
 // at Slack it knows of, because it listed it or saved it. What it knows
@@ -106,14 +109,22 @@ const (
 	SaveFailed          // an error: the caller tries again later
 	SaveHandsOff        // core.ErrDraftHandsOff: the conversation has a draft slk will not write over. Nothing here answers it: no draft of this Slack is one slk may not write
 	SaveWroteOver       // it worked, over a draft another device made (DraftSaveResult.Replaced)
+	SaveSent            // core.ErrDraftSent: the draft the device knew was sent from another device, and nothing is saved
 )
 
 func (v Saved) String() string {
-	return [...]string{"worked", "failed", "hands off", "worked, over another device's draft"}[v]
+	return [...]string{"worked", "failed", "hands off", "worked, over another device's draft", "the draft was sent"}[v]
 }
 
 // Save is DraftService.Save with text that is not empty.
 func (s *Slack) Save(d *Device, key core.DraftKey, text string, how Outcome) Saved {
+	if id, knows := d.Knows[key]; knows && s.sent[id] {
+		// Slack refuses the write to a draft that was sent, whatever how
+		// says of a call that would change something: the engine forgets
+		// the draft, and makes none.
+		delete(d.Knows, key)
+		return SaveSent
+	}
 	cur, exists := s.Drafts[key]
 	wroteOver := false
 	if _, open := d.Unheard[key]; how == Took {
@@ -185,6 +196,7 @@ func (s *Slack) Send(d *Device, key core.DraftKey, text string, how Outcome) (ok
 	}
 	s.Messages = append(s.Messages, Message{Key: key, Text: text})
 	if s.knowsIt(d, key) {
+		s.sent[s.Drafts[key].ID] = true
 		delete(s.Drafts, key)
 	}
 	if how == TookThenError {

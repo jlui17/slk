@@ -20,7 +20,9 @@ import (
 // The box is emptied only when its text is exactly what slk last knew
 // Slack to hold, so nothing typed since is lost, and only when he is not
 // typing in it: a box that empties under the cursor takes the next key
-// as the start of a new message.
+// as the start of a new message. A box that holds more than the draft
+// did, or that he is typing in, loses the draft's text once a message
+// of his shows that it was sent (drafts_sentelsewhere_fork.go).
 
 // emptyShownBoxesOfGoneDrafts runs when a list of the active
 // workspace's drafts lands, after reduceDraftsLoaded has emptied the

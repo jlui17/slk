@@ -24,7 +24,7 @@ func TestDraftEngine_ADraftSlackListsAndWillNotUpdateEndsTheSaveAfterOneList(t *
 		return slackclient.Draft{}, rejected("attached_draft_exists")
 	}
 	api.update = func(string, slackclient.DraftWrite) (slackclient.Draft, error) {
-		return slackclient.Draft{}, rejected("draft_already_sent")
+		return slackclient.Draft{}, rejected("draft_already_deleted")
 	}
 	e := newDraftEngine(api, "T1")
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)

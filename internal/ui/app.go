@@ -622,8 +622,9 @@ type App struct {
 	// memory only, and :drafts refuses.
 	draftSvc      core.DraftService
 	drafts        *draftSync
-	draftSends    draftSends // fork: drafts_sending_fork.go
-	editSaves     editSaves  // fork: edit_open_fork.go
+	draftSends    draftSends   // fork: drafts_sending_fork.go
+	callsIn       core.CallsIn // fork: workspace_calls_fork.go
+	editSaves     editSaves    // fork: edit_open_fork.go
 	currentUserID string
 
 	// editing tracks in-progress message edit state. See
@@ -1784,14 +1785,15 @@ func (a *App) toggleReactionOnMessageItem(channelIDStr string, msg messages.Mess
 	channelID := ids.ChannelID(channelIDStr)
 	ts := ids.MessageTS(msg.TS)
 	sent := ReactionSentMsg{ChannelID: channelIDStr, MessageTS: msg.TS, Emoji: emojiName, UserID: a.currentUserID, Remove: remove}
+	reactions := a.reactionsHere() // fork: workspace_calls_fork.go
 	if remove {
 		return func() tea.Msg {
-			sent.Err = a.reactions.Remove(channelID, ts, emojiName)
+			sent.Err = reactions.Remove(channelID, ts, emojiName)
 			return sent
 		}
 	}
 	return func() tea.Msg {
-		sent.Err = a.reactions.Add(channelID, ts, emojiName)
+		sent.Err = reactions.Add(channelID, ts, emojiName)
 		return sent
 	}
 }
@@ -3236,6 +3238,7 @@ func (a *App) flushPendingMarks() tea.Cmd {
 	if pc := a.pendingChannelMark; pc.ts != "" {
 		a.pendingChannelMark = pendingChannelMarkState{}
 		channels := a.channels
+		channels = a.channelsHere() // fork: workspace_calls_fork.go
 		chID := ids.ChannelID(pc.channelID)
 		ts := ids.MessageTS(pc.ts)
 		a.selfMarks.record(selfMarkKey{channelID: pc.channelID, ts: pc.ts})
@@ -3243,7 +3246,7 @@ func (a *App) flushPendingMarks() tea.Cmd {
 	}
 	if pt := a.pendingThreadMark; pt.ts != "" {
 		a.pendingThreadMark = pendingThreadMarkState{}
-		if c := teaCmd(a.threads.Mark(
+		if c := teaCmd(a.threadsHere().Mark( // fork: workspace_calls_fork.go
 			ids.ChannelID(pt.channelID),
 			ids.ThreadTS(pt.threadTS),
 			ids.MessageTS(pt.ts),
@@ -5144,6 +5147,7 @@ func (a *App) markUnreadOfSelected() tea.Cmd {
 	if !ok || channelID == "" || ts == "" {
 		return nil
 	}
+	teamID := a.activeTeamID // fork: workspace_calls_fork.go
 
 	switch panel {
 	case PanelMessages:
@@ -5172,6 +5176,7 @@ func (a *App) markUnreadOfSelected() tea.Cmd {
 				ThreadTS:    "",
 				BoundaryTS:  bTS,
 				UnreadCount: n,
+				TeamID:      teamID,
 			}
 		}
 
@@ -5201,6 +5206,7 @@ func (a *App) markUnreadOfSelected() tea.Cmd {
 				ThreadTS:    tTS,
 				BoundaryTS:  bTS,
 				UnreadCount: 0,
+				TeamID:      teamID,
 			}
 		}
 	}

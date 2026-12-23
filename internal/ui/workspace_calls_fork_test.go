@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -10,7 +11,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/gammons/slk/internal/core"
+	"github.com/gammons/slk/internal/core/blocks"
+	"github.com/gammons/slk/internal/gui"
 	"github.com/gammons/slk/internal/ids"
+	"github.com/gammons/slk/internal/ui/channelfinder"
 	"github.com/gammons/slk/internal/ui/messages"
 )
 
@@ -166,13 +170,34 @@ func TestMessagesOfTheFourCallsNameTheirWorkspace(t *testing.T) {
 	}
 }
 
-// The calls that name their workspace are made through messageServiceOf
-// and threadServiceOf. One made on a.messageSvc or a.threads as it stands
-// names none, and in cmd/slk reaches no closure at all.
+// The calls that name their workspace are made on a service bound to
+// it: messageServiceOf and threadServiceOf for what he typed, and
+// reactionsHere and the rest for the other calls that change something
+// at Slack. One made on the App's own service as it stands names none:
+// a send in cmd/slk then reaches no closure at all, and the others
+// reach upstream's, which asks the router when the call runs.
 func TestCallsThatNameTheirWorkspaceAreBound(t *testing.T) {
 	bound := map[string]string{
 		"messageSvc.Send": "messageServiceOf", "messageSvc.Edit": "messageServiceOf", "messageSvc.Delete": "messageServiceOf",
 		"threads.SendReply": "threadServiceOf",
+		"reactions.Add":     "reactionsHere", "reactions.Remove": "reactionsHere",
+		"channels.MarkRead": "channelsHere", "channels.Join": "channelsHere",
+		"messageSvc.MarkUnread":     "marksUnreadIn",
+		"svc.PressAttachmentAction": "interactionsHere",
+	}
+	binders := map[string]bool{}
+	for _, binder := range bound {
+		binders[binder] = true
+	}
+	// onTheApp is the same calls written on the App's field itself
+	// (a.threads.Mark), which no variable stands between.
+	onTheApp := map[string]string{
+		"messageSvc.Send": "messageServiceOf", "messageSvc.Edit": "messageServiceOf", "messageSvc.Delete": "messageServiceOf",
+		"threads.SendReply": "threadServiceOf", "threads.Mark": "threadsHere",
+		"reactions.Add": "reactionsHere", "reactions.Remove": "reactionsHere",
+		"channels.MarkRead": "channelsHere", "channels.Join": "channelsHere",
+		"messageSvc.MarkUnread":              "marksUnreadIn",
+		"interactions.PressAttachmentAction": "interactionsHere",
 	}
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -201,7 +226,7 @@ func TestCallsThatNameTheirWorkspaceAreBound(t *testing.T) {
 			if !ok || !isCall {
 				return true
 			}
-			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "messageServiceOf" || sel.Sel.Name == "threadServiceOf") {
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && binders[sel.Sel.Name] {
 				binds[v.Name+" "+sel.Sel.Name] = append(binds[v.Name+" "+sel.Sel.Name], as.Pos())
 			}
 			return true
@@ -213,6 +238,14 @@ func TestCallsThatNameTheirWorkspaceAreBound(t *testing.T) {
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
 			if !ok {
+				return true
+			}
+			if field, ok := sel.X.(*ast.SelectorExpr); ok {
+				if app, ok := field.X.(*ast.Ident); ok && app.Name == "a" {
+					if here, ok := onTheApp[field.Sel.Name+"."+sel.Sel.Name]; ok {
+						t.Errorf("%s: a.%s.%s is called on the App's service, which names no workspace. Call it on a.%s, taken on the update loop, so the call goes to the workspace of the key (internal/ui/workspace_calls_fork.go).", fset.Position(call.Pos()), field.Sel.Name, sel.Sel.Name, here)
+					}
+				}
 				return true
 			}
 			x, ok := sel.X.(*ast.Ident)
@@ -234,7 +267,7 @@ func TestCallsThatNameTheirWorkspaceAreBound(t *testing.T) {
 				}
 			}
 			if !near {
-				t.Errorf("%s: %s is called on a service that names no workspace. Give the variable a.%s(m.TeamID) on the update loop first, so the call goes to the workspace he typed it in (internal/ui/workspace_calls_fork.go).", fset.Position(call.Pos()), name, here)
+				t.Errorf("%s: %s is called on a service that names no workspace. Give the variable a.%s on the update loop first, so the call goes to the workspace of the key (internal/ui/workspace_calls_fork.go).", fset.Position(call.Pos()), name, here)
 			}
 			return true
 		})
@@ -243,5 +276,157 @@ func TestCallsThatNameTheirWorkspaceAreBound(t *testing.T) {
 		if !seen[name] {
 			t.Errorf("no file of internal/ui calls %s any more: this test looks for it by that name, so give it the new one", name)
 		}
+	}
+}
+
+// callsInRecorded is a core.CallsIn that writes down each call with the
+// workspace it was made in.
+func callsInRecorded(calls *[]string) core.CallsIn {
+	say := func(format string, args ...any) { *calls = append(*calls, fmt.Sprintf(format, args...)) }
+	return core.CallsIn{
+		AddReaction: func(team string, ch ids.ChannelID, ts ids.MessageTS, emoji string) error {
+			say("react %s/%s/%s %s", team, ch, ts, emoji)
+			return nil
+		},
+		RemoveReaction: func(team string, ch ids.ChannelID, ts ids.MessageTS, emoji string) error {
+			say("unreact %s/%s/%s %s", team, ch, ts, emoji)
+			return nil
+		},
+		SetCustomStatus: func(team, text, emoji string, _ int64) { say("status %s %s %s", team, emoji, text) },
+		PressAttachmentAction: func(team string, ch ids.ChannelID, ts ids.MessageTS, _ int, _, _ string, action blocks.LegacyAction, _ bool) error {
+			say("press %s/%s/%s %s", team, ch, ts, action.Text)
+			return nil
+		},
+		Join: func(team string, ch ids.ChannelID, name string) core.Msg {
+			say("join %s/%s %s", team, ch, name)
+			return nil
+		},
+		MarkRead: func(team string, ch ids.ChannelID, ts ids.MessageTS) core.Msg {
+			say("read %s/%s/%s", team, ch, ts)
+			return nil
+		},
+		MarkUnread: func(team string, ch ids.ChannelID, thread ids.ThreadTS, boundary ids.MessageTS, _ int) core.Msg {
+			say("unread %s/%s/%s from %s", team, ch, thread, boundary)
+			return nil
+		},
+		MarkThread: func(team string, ch ids.ChannelID, thread ids.ThreadTS, ts ids.MessageTS) core.Cmd {
+			say("thread read asked in %s", team)
+			return func() core.Msg {
+				say("thread read %s/%s/%s/%s", team, ch, thread, ts)
+				return nil
+			}
+		},
+	}
+}
+
+// noWorkspaceServices gives a the services upstream's closures stand
+// behind: each call that reaches one names no workspace, and is written
+// down as that.
+func noWorkspaceServices(a *App, calls *[]string) {
+	say := func(what string) { *calls = append(*calls, what+" in no workspace") }
+	a.SetReactionService(core.NewReactionService(
+		func(ids.ChannelID, ids.MessageTS, string) error { say("react"); return nil },
+		func(ids.ChannelID, ids.MessageTS, string) error { say("unreact"); return nil },
+		func(int) []core.EmojiEntry { return []core.EmojiEntry{{Name: "tada"}} }, func(string) {},
+	))
+	a.SetPresenceService(core.NewPresenceService(
+		func(core.PresenceAction, int) {}, func(string) {},
+		func(string, string, int64) { say("status") },
+		func(string) ([]core.RecentStatus, error) { return nil, nil },
+	))
+	a.SetInteractionService(core.NewInteractionService(core.InteractionServiceFuncs{
+		PressAttachmentAction: func(ids.ChannelID, ids.MessageTS, int, string, string, blocks.LegacyAction, bool) error {
+			say("press")
+			return nil
+		},
+	}))
+	a.SetChannelService(core.NewChannelService(core.ChannelServiceFuncs{
+		Join:     func(ids.ChannelID, string) core.Msg { say("join"); return nil },
+		MarkRead: func(ids.ChannelID, ids.MessageTS) core.Msg { say("read"); return nil },
+	}))
+	a.messageSvc = core.NewMessageService(core.MessageServiceFuncs{
+		MarkUnread: func(ids.ChannelID, ids.ThreadTS, ids.MessageTS, int) core.Msg { say("unread"); return nil },
+	})
+	a.threads = core.NewThreadService(core.ThreadServiceFuncs{
+		Mark: func(ids.ChannelID, ids.ThreadTS, ids.MessageTS) core.Cmd {
+			return func() core.Msg { say("thread read"); return nil }
+		},
+	})
+}
+
+// A reaction, a status text, a press of a button on an attachment, a
+// join, and a mark as read or unread go to the workspace slk shows at
+// the key, whatever it shows when the call runs: each is asked for in
+// T1 and runs once slk shows T2.
+func TestCallsThatChangeSlackNameTheWorkspaceOfTheKey(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		key  func(a *App) tea.Cmd
+		want string
+	}{
+		{"a reaction put on a message", func(a *App) tea.Cmd {
+			return a.toggleReactionOnMessageItem("C1", messages.MessageItem{TS: "1.0"}, "tada")
+		}, "react T1/C1/1.0 tada"},
+		{"a reaction taken off a message", func(a *App) tea.Cmd {
+			msg := messages.MessageItem{TS: "1.0", Reactions: []messages.ReactionItem{{Emoji: "tada", HasReacted: true}}}
+			return a.toggleReactionOnMessageItem("C1", msg, "tada")
+		}, "unreact T1/C1/1.0 tada"},
+		{"a reaction chosen in the picker", func(a *App) tea.Cmd {
+			a.openReactionPicker(a.messagepane, a.activeChannelID)
+			return handleReactionPickerMode(a, tea.KeyPressMsg{Code: tea.KeyEnter})
+		}, "react T1/C1/1.0 tada"},
+		{"a status text", func(a *App) tea.Cmd {
+			a.presenceSvc.SetCustomStatus("at lunch", ":bento:", 0)
+			return nil
+		}, "status T1 :bento: at lunch"},
+		{"a press of a button on an attachment", func(a *App) tea.Cmd {
+			press := a.pressAction(actionPromptRef{channelID: "C1", ts: "2.0"}, messages.ButtonAction{Action: blocks.LegacyAction{Text: "Approve"}}, "B1")
+			return func() tea.Msg { return press() }
+		}, "press T1/C1/2.0 Approve"},
+		{"a join", func(a *App) tea.Cmd {
+			return a.openChannel(channelfinder.ChannelResult{ID: "C9", Name: "random"})
+		}, "join T1/C9 random"},
+		{"a conversation marked as read", func(a *App) tea.Cmd {
+			a.pendingChannelMark = pendingChannelMarkState{channelID: "C1", ts: "5.0"}
+			return a.flushPendingMarks()
+		}, "read T1/C1/5.0"},
+		{"a thread marked as read when its mark is flushed", func(a *App) tea.Cmd {
+			a.pendingThreadMark = pendingThreadMarkState{channelID: "C1", threadTS: "1.0", ts: "6.0"}
+			return a.flushPendingMarks()
+		}, "thread read asked in T1; thread read T1/C1/1.0/6.0"},
+		{"an open thread marked as read", func(a *App) tea.Cmd {
+			return a.markOpenThreadRead("C1", "1.0", []messages.MessageItem{{TS: "7.0", UserID: "U2"}})
+		}, "thread read asked in T1; thread read T1/C1/1.0/7.0"},
+		{"a mark as unread", func(a *App) tea.Cmd {
+			a.focusedPanel = PanelMessages
+			a.messagepane.SelectByIndex(0)
+			return a.markUnreadOfSelected()
+		}, "unread T1/C1/ from 0"},
+		{"a mark as unread from the page", func(a *App) tea.Cmd {
+			m, _ := a.markUnreadFrom(gui.Target{ChannelID: "C1", MessageTS: "1.0"})
+			return func() tea.Msg { return m }
+		}, "unread T1/C1/ from 0"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := newTestApp(t, withActiveTeam("T1"), withActiveChannel("C1"), withMessages(messages.MessageItem{TS: "1.0", UserID: "U2", Text: "hello"}))
+			var calls []string
+			noWorkspaceServices(a, &calls)
+			a.SetCallsIn(callsInRecorded(&calls))
+			cmd := c.key(a)
+			// The call runs later, off the loop: by then slk shows T2.
+			a.activeTeamID = "T2"
+			for cmds := []tea.Cmd{cmd}; len(cmds) > 0; cmds = cmds[1:] {
+				for _, msg := range drainBatch(cmds[0]) {
+					if m, ok := msg.(MarkUnreadMsg); ok {
+						_, taken := a.Update(m)
+						cmds = append(cmds, taken)
+					}
+				}
+			}
+			got := strings.Join(calls, "; ")
+			if !strings.HasPrefix(got, c.want) || strings.Contains(got, "no workspace") {
+				t.Errorf("the calls were %q, want %q: asked for in T1, it goes to T1 whatever slk shows when it runs (internal/ui/workspace_calls_fork.go)", got, c.want)
+			}
+		})
 	}
 }

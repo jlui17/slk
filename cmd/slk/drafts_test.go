@@ -257,7 +257,7 @@ func TestDraftEngine_GoneDraftIsRecreated(t *testing.T) {
 		return []slackclient.Draft{attached("Dr7", "C1", "", "1.0")}, nil
 	}}
 	api.update = func(string, slackclient.DraftWrite) (slackclient.Draft, error) {
-		return slackclient.Draft{}, rejected("draft_already_sent")
+		return slackclient.Draft{}, rejected("draft_already_deleted")
 	}
 	e := newDraftEngine(api, "T1")
 	ctx := context.Background()

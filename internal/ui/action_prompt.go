@@ -296,6 +296,7 @@ func (a *App) actionBody(msg messages.MessageItem) string {
 // service, off the UI goroutine, and report the result.
 func (a *App) pressAction(ref actionPromptRef, ba messages.ButtonAction, serviceID string) func() tea.Msg {
 	svc := a.interactions
+	svc = a.interactionsHere() // fork: workspace_calls_fork.go
 	if blk := ba.Block; blk != nil {
 		team := a.activeTeamID // read now: the press runs after a possible workspace switch
 		return func() tea.Msg {

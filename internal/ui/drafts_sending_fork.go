@@ -42,6 +42,14 @@ type draftSends struct {
 	echoes map[core.DraftKey][]messages.MessageItem
 	failed []failedSend
 	owed   []tea.Msg
+	// gone is the drafts a list landing in this update no longer shows,
+	// and goneDrafts counts the ones kept so far, for their ids
+	// (drafts_sentelsewhere_fork.go).
+	gone       []failedSend
+	goneDrafts int
+	// slackClock is Slack's time as far as slk can tell, which says
+	// whether a message is newer than a send (slack_clock_fork.go).
+	slackClock slackClock
 }
 
 // draftSend is one message on its way: the box it left, the id of its
@@ -50,13 +58,20 @@ type draftSends struct {
 // its own send and puts it back itself. back is what goes back in the
 // box if Slack refuses the send: its text, less the text of an earlier
 // failed send that stood in it and that Slack turned out to have
-// (takeOutPutBack).
+// (takeOutPutBack). carries is those earlier failed sends, by their
+// placeholders' ids: the ones whose text, put back in the box, he
+// pressed Enter on. since is the ts its echo must be newer than, ""
+// when slk cannot say (no message is its echo then), and notIts the messages that read as it does and turned out to be
+// another send's (sends_shown_fork.go).
 type draftSend struct {
 	key     core.DraftKey
 	localTS string
 	text    string
 	page    bool
 	back    string
+	carries []string
+	since   string
+	notIts  []string
 }
 
 // draftSendBegan notes that a message is on its way from key's box. It
@@ -67,10 +82,11 @@ func (a *App) draftSendBegan(key core.DraftKey, text string, page bool) {
 	s := &a.draftSends
 	localTS := fmt.Sprintf("local:%d", a.selfSend.localTSCounter+1)
 	s.onTheirWay = slices.DeleteFunc(s.onTheirWay, func(send draftSend) bool { return send.localTS == localTS })
-	s.onTheirWay = append(s.onTheirWay, draftSend{key, localTS, text, page, text})
+	send := draftSend{key: key, localTS: localTS, text: text, page: page, back: text, since: a.sendSince(key)}
 	if !page {
-		s.putBackRidesIn(key, localTS)
+		send.carries = s.putBackRidesIn(key, localTS)
 	}
+	s.onTheirWay = append(s.onTheirWay, send)
 }
 
 // sendOnItsWayFrom says whether a message is on its way from key's box.
@@ -98,7 +114,9 @@ func (a *App) sendOnItsWayFrom(key core.DraftKey) bool {
 // not pass through Update as a message), a list of the drafts land, a
 // send's answer, and his own message come in on the socket. It answers
 // the message slk hears in msg's place, when that is another one
-// (sends_landed_fork.go).
+// (sends_landed_fork.go). A message made just now (one the socket
+// brings as new, Slack's answer to a send) is also a reading of Slack's
+// clock (slack_clock_fork.go).
 func (a *App) draftSendStep(msg tea.Msg) (heardAs tea.Msg, replaced bool) {
 	a.putBackStep()
 	switch m := msg.(type) {
@@ -112,16 +130,24 @@ func (a *App) draftSendStep(msg tea.Msg) (heardAs tea.Msg, replaced bool) {
 				a.drafts.touch(send.key)
 			}
 		}
+		a.goneDraftsListed(m)
+	case draftSavedMsg:
+		a.goneDraftSavedAgain(m)
 	case NewMessageMsg:
+		if !m.Changed {
+			a.draftSends.slackClock.heard(m.Message.TS, a.now())
+		}
 		return a.ownEchoStep(m)
 	case MessageSentMsg:
-		a.draftSendTook(m.LocalTS, m.Message.TS)
+		a.draftSends.slackClock.heard(m.Message.TS, a.now())
+		a.draftSendTook(m.LocalTS, m.Message)
 	case MessageSendFailedMsg:
 		if echo, landed := a.draftSendFailed(m.LocalTS); landed {
 			return MessageSentMsg{ChannelID: m.ChannelID, LocalTS: m.LocalTS, Message: echo}, true
 		}
 	case ThreadReplySentMsg:
-		a.draftSendTook(m.LocalTS, m.Message.TS)
+		a.draftSends.slackClock.heard(m.Message.TS, a.now())
+		a.draftSendTook(m.LocalTS, m.Message)
 	case ThreadReplySendFailedMsg:
 		if echo, landed := a.draftSendFailed(m.LocalTS); landed {
 			return ThreadReplySentMsg{ChannelID: m.ChannelID, ThreadTS: m.ThreadTS, LocalTS: m.LocalTS, Message: echo, Broadcast: m.Broadcast}, true
@@ -147,19 +173,20 @@ func (a *App) draftSendAnswered(localTS string) (draftSend, bool) {
 	return send, true
 }
 
-// draftSendTook is Slack's answer that it took a message, as ts. Its
+// draftSendTook is Slack's answer that it took a message, as took. Its
 // draft is marked sent, so a list asked for before now is older than
 // that.
-func (a *App) draftSendTook(localTS, ts string) {
+func (a *App) draftSendTook(localTS string, took messages.MessageItem) {
 	send, ok := a.draftSendAnswered(localTS)
 	if !ok {
 		return
 	}
+	a.draftSends.isTheMessageOf(send, took)
 	if !a.drafts.handsOff[send.key] {
 		a.drafts.touch(send.key)
 	}
 	a.draftSends.putBackRodeIn(localTS, false)
-	a.ownEchoAnswered(send.key, ts)
+	a.ownEchoAnswered(send.key, took.TS)
 }
 
 // draftAtSlackUnknown stands in draftSync.synced, the text slk believes

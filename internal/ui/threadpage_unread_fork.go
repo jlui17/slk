@@ -46,7 +46,7 @@ func (a *App) markUnreadFrom(t gui.Target) (MarkUnreadMsg, bool) {
 		if i > 0 {
 			boundary = msgs[i-1].TS
 		}
-		return MarkUnreadMsg{ChannelID: t.ChannelID, BoundaryTS: boundary, UnreadCount: len(msgs) - i}, true
+		return MarkUnreadMsg{TeamID: a.activeTeamID, ChannelID: t.ChannelID, BoundaryTS: boundary, UnreadCount: len(msgs) - i}, true
 	}
 	replies := a.threadPanel.Replies()
 	i := slices.IndexFunc(replies, at)
@@ -57,7 +57,7 @@ func (a *App) markUnreadFrom(t gui.Target) (MarkUnreadMsg, bool) {
 	if i > 0 {
 		boundary = replies[i-1].TS
 	}
-	return MarkUnreadMsg{ChannelID: t.ChannelID, ThreadTS: t.ThreadTS, BoundaryTS: boundary}, true
+	return MarkUnreadMsg{TeamID: a.activeTeamID, ChannelID: t.ChannelID, ThreadTS: t.ThreadTS, BoundaryTS: boundary}, true
 }
 
 // markUnreadKey is what a mark unread's outcome awaits: the

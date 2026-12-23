@@ -34,6 +34,7 @@ func shutdown(app pendingSaver, router *workspaceRouter) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	flushDrafts(ctx, router, app.UnsyncedDrafts())
 	cancel()
+	takeSentTextOutOfDrafts(app, router) // fork: shutdown_sent_fork.go
 
 	// Dump the API request tally before the connections close.
 	//

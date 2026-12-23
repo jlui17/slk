@@ -472,7 +472,7 @@ func (a *App) markOpenThreadRead(channelID, threadTS string, replies []messages.
 	}
 	var cmd tea.Cmd
 	if channelID != "" && threadTS != "" {
-		cmd = teaCmd(a.threads.Mark(
+		cmd = teaCmd(a.threadsHere().Mark( // fork: workspace_calls_fork.go
 			ids.ChannelID(channelID),
 			ids.ThreadTS(threadTS),
 			ids.MessageTS(latestTS),
