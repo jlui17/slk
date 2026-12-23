@@ -108,6 +108,27 @@ func TestPinsBookmarks_CountLineInEverySplitPane(t *testing.T) {
 	}
 }
 
+// A window made with ctrl+w s shows the count line from its first draw,
+// with no pin or bookmark change after it: it shows the same channel as
+// the window it was split from, which has one.
+func TestPinsBookmarks_CountLineInANewSplitPane(t *testing.T) {
+	a, _, _ := pinsApp(t)
+	visitChannel(t, a, "C1", "checkout")
+	a.Update(PinCountMsg{TeamID: "T1", ChannelID: "C1", Count: 2}) // the channel's history brings it
+	const line = "📌 2 pins   🔖 4 bookmarks"
+	if n := strings.Count(screenText(a), line); n != 1 {
+		t.Fatalf("%d panes show the count line before the split, want the one:\n%s", n, screenText(a))
+	}
+	pressCtrlW(a)
+	_ = press(a, 's')
+	if a.wins.Len() != 2 {
+		t.Fatalf("ctrl+w s left %d windows, want 2", a.wins.Len())
+	}
+	if n := strings.Count(screenText(a), line); n != 2 {
+		t.Errorf("%d panes show the count line right after the split, want both:\n%s", n, screenText(a))
+	}
+}
+
 // Focusing a window whose channel was never selected this session, as
 // a restored one, reads its lists as a channel select does.
 func TestPinsBookmarks_FocusingRestoredWindowReadsItsLists(t *testing.T) {

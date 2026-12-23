@@ -90,6 +90,7 @@ func (a *App) splitWindow(dir wintree.Dir) tea.Cmd {
 	a.focusedWin = id
 	a.messagepane = m
 	a.focusedPanel = PanelMessages
+	a.setPinsCountRow(a.activePinsKey()) // fork: pinsbookmarks.go, the new window's count line
 	return nil
 }
 
