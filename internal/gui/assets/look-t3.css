@@ -458,6 +458,9 @@
   .arow .where .name { font-size: 13px; }
   .vrow .where .fresh { color: var(--amber); }
   .vrow .where .fresh::before { background: var(--amber-dot); }
+  .head .vfilter, .head .count + .vfilter { margin-left: auto; border-radius: 8px; font: 500 12.5px/1 var(--label-face); }
+  .head .vfilter:hover { border-color: var(--line-strong); background: var(--hover); }
+  .head .vfilter[aria-pressed="true"] { background: var(--sel); }
   .vacts { padding: 2px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--float); box-shadow: var(--pop-shadow); }
   .vact { border-radius: 6px; }
   .vact:hover { background: var(--hover); }

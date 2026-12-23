@@ -86,14 +86,15 @@ func writeListViews(b *strings.Builder, views []ListView) {
 	b.WriteString(`</div>`)
 }
 
-// viewHead is a view's header in the channel column: its title, and a
-// note at the right in small grey. Its data-title is the page's title.
-func viewHead(title, note string) string {
+// viewHead is a view's header in the channel column: its title, a note
+// at the right in small grey, then the view's own controls, as HTML. Its
+// data-title is the page's title.
+func viewHead(title, note string, controls ...string) string {
 	right := ""
 	if note != "" {
 		right = `<span class="count">` + esc(note) + `</span>`
 	}
-	return fmt.Sprintf(`<header class="head-in" data-title="%s"><span class="chan">%s</span>%s</header>`, esc(title), esc(title), right)
+	return fmt.Sprintf(`<header class="head-in" data-title="%s"><span class="chan">%s</span>%s%s</header>`, esc(title), esc(title), right, strings.Join(controls, ""))
 }
 
 // when is when ts was, standing alone in a view's row: the clock time

@@ -13,6 +13,7 @@ import { lookOf, stub, browser, check, done, sleep, esc, fixture } from './lib.m
 // ---------- the stub slk ----------
 const state = {
   team: 'T1', channel: 'C1', ts: '1.0', chan: 'kiosk-app', self: 'U2', open: true,
+  none: false, // slk shows no conversation in the channel's column
   msgs: [
     ['1.0', 'U1', 'Nadia Brook', '9:41', 'AM', '<p>The new kiosk screens are in the review file. <strong>Can someone check the copy</strong> before Friday?</p>'],
     ['2.0', 'U3', 'Owen Pike', '9:58', 'AM', '<p>I can take the header copy.</p>'],
@@ -32,18 +33,31 @@ const hitHTML = (h, i) => {
   const body = runs.map((r) => (Array.isArray(r) ? `<mark>${esc(r[0])}</mark>` : esc(r))).join('');
   return `<div class="hit" id="s-${i}" data-channel="${esc(ch)}" data-ts="${esc(ts)}" data-thread="${esc(thread)}" data-name="${esc(name)}">${where(h)}<article class="msg"><time class="time">${t}<span class="ampm">${ap}</span></time><div class="main"><div class="who"><span class="name">${esc(who)}</span></div><div class="body"><p>${body}</p></div></div></article></div>`;
 };
-const searches = []; // { query, team, origin, type }
+const searches = []; // { query, team, origin, type }, each once the stub answers it
+const asked = []; // each query as its request reaches the stub, answered yet or not
 let searchAnswer = null; // { status, body } to answer once, else the hits
-let searchDelay = 0;
+// answerGate, while set, keeps the answer of every search that reaches
+// the stub until the check lets it go. A row about a search that still
+// runs keeps its answer back: a delay there raced the machine's speed.
+let answerGate = null;
+// keepAnswers starts keeping them back. go answers the searches kept;
+// pass keeps those and lets the stub answer the ones after them at once.
+function keepAnswers() {
+  let open;
+  const gate = new Promise((r) => (open = r));
+  answerGate = gate;
+  const pass = () => { if (answerGate === gate) answerGate = null; };
+  return { pass, go: () => (pass(), open()) };
+}
 
 function msgHTML([ts, uid, who, t, ap, body]) {
   return `<article class="msg${uid === state.self ? ' own' : ''}" id="m-${esc(ts)}"><time class="time" title="Today at ${t} ${ap}">${t}<span class="ampm">${ap}</span></time><div class="main"><div class="who"><span class="name">${esc(who)}</span></div><div class="body">${body}</div></div></article>`;
 }
 const chanMsg = ([ts, , who, t, ap, body]) => `<article class="msg" id="c-${esc(ts)}"><time class="time">${t}<span class="ampm">${ap}</span></time><div class="main"><div class="who"><span class="name">${esc(who)}</span></div><div class="body">${body}</div></div></article>`;
 const parts = {
-  'channel-head': () => `<div class="head-in" data-title="#${esc(state.chan)}"><span class="chan"><span class="hash">#</span>${esc(state.chan)}</span></div>`,
-  channel: () => `<div class="msgs" data-team="${state.team}" data-thread="${esc(state.channel)}/"><div class="day" id="cd-1.0">Today</div>${chanMsg(state.msgs[0])}</div>`,
-  'channel-box': () => `<div data-team="${state.team}" data-thread="${esc(state.channel)}/" data-draft="" data-blocked="" data-placeholder="Message #${esc(state.chan)}"></div>`,
+  'channel-head': () => (state.none ? '<div class="head-in" data-title="slk"><span class="chan">slk</span></div>' : `<div class="head-in" data-title="#${esc(state.chan)}"><span class="chan"><span class="hash">#</span>${esc(state.chan)}</span></div>`),
+  channel: () => (state.none ? '<div class="msgs" data-team="" data-thread=""><p class="empty">slk shows no conversation.</p></div>' : `<div class="msgs" data-team="${state.team}" data-thread="${esc(state.channel)}/"><div class="day" id="cd-1.0">Today</div>${chanMsg(state.msgs[0])}</div>`),
+  'channel-box': () => (state.none ? '<div data-thread=""></div>' : `<div data-team="${state.team}" data-thread="${esc(state.channel)}/" data-draft="" data-blocked="" data-placeholder="Message #${esc(state.chan)}"></div>`),
   head: () => `<div class="head-in" data-title="Thread in #${esc(state.chan)}"><span class="where">#${esc(state.chan)}</span><span class="chan">Thread from ${esc(state.msgs[0][2])}</span><span class="count">1 reply</span></div>`,
   thread: () => (!state.open ? '<div class="msgs" data-team="" data-thread=""><p class="empty">No thread is open in slk.</p></div>' : `<div class="msgs" data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}"><div class="day" id="d-1.0">Today</div>` + state.msgs.map(msgHTML).join('') + '</div>'),
   box: () => `<div data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}" data-draft="" data-blocked="" data-also="Also send to #${esc(state.chan)}"></div>`,
@@ -69,8 +83,10 @@ const slk = await stub({
     }
     let body = '';
     req.on('data', (c) => (body += c));
-    req.on('end', () => setTimeout(() => {
+    req.on('end', async () => {
       const b = JSON.parse(body);
+      asked.push(b.query);
+      await answerGate;
       searches.push({ ...b, origin: req.headers.origin, type: req.headers['content-type'] });
       const a = searchAnswer;
       searchAnswer = null;
@@ -82,7 +98,7 @@ const slk = await stub({
       const found = b.query.includes('nothing') ? [] : hits;
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ team: state.team, total: found.length ? 27 : 0, count: found.length, html: `<div class="hits">${found.map(hitHTML).join('')}</div>` }));
-    }, searchDelay));
+    });
     return true;
   },
   parts: ['head', 'thread', 'box', 'channel-head', 'channel', 'channel-box', 'list', 'outcomes'],
@@ -94,6 +110,17 @@ const tab = await browser({ width: 760, height: 900 });
 const { js, type, mouse, shot, size } = tab;
 const key = tab.key;
 const settle = () => sleep(250);
+// until waits for what the check goes on from, as long as it takes up to
+// ms: a row then judges the state, never how soon it came.
+const until = async (fn, ms = 8000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (await fn()) return true;
+  return false;
+};
+// A slowed machine: SEARCH_SLOW_MS waits that long at each step of the
+// rows about a search that still runs, where the check goes on or reads
+// the page while slk's answer is out. No row depends on it: the stub
+// keeps that answer (keepAnswers) until the check has read what it came for.
+const slow = () => sleep(+process.env.SEARCH_SLOW_MS || 0);
 const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
 // The view is the page's own, in the conversation column (views.js):
 // its header and body are in the document only while it shows.
@@ -136,7 +163,7 @@ const narrowSlack = await js("document.documentElement.dataset.look === 't3' && 
 const listShown = await js("document.getElementById('list').getClientRects().length > 0");
 check(`it shows in the conversation column, which takes the open thread's place under 1280px, and the list ${narrowSlack ? 'goes' : 'stays'}`, s.left === 200 && s.width === 560 && !s.thread && listShown !== narrowSlack, { ...s, listShown });
 check('while it shows, the list marks no row current: the column shows none of them', s.current === 'rgba(0, 0, 0, 0)', s);
-check('the key line names Search and Back', JSON.stringify(await keyline()) === JSON.stringify(['↵ Search', 'Esc Back']), await keyline());
+check('the key line names Search, Tab by the other scope\'s button, and Back', JSON.stringify(await keyline()) === JSON.stringify(['↵ Search', 'Tab #kiosk-app', 'Esc Back']), await keyline());
 check('one grey line names the words that narrow a search', s.hint.startsWith('Narrow a search with from:@name, in:#channel'), s);
 check('opening sent slk nothing', posts.length === 0 && searches.length === 0, { posts, searches });
 
@@ -144,19 +171,22 @@ check('opening sent slk nothing', posts.length === 0 && searches.length === 0, {
 await type('rentals in:#kiosk-app');
 await settle();
 check('typing searches nothing', searches.length === 0, searches);
-searchDelay = 300;
+let na = asked.length;
+let kept = keepAnswers();
 await key('Enter');
-await sleep(80);
+await until(() => asked.length === na + 1); // the stub has the search, and keeps its answer
+await slow();
 check('Enter says it is searching', (await S()).count === 'Searching…', await S());
 await key('Enter');
-await sleep(400);
-searchDelay = 0;
+await settle(); // a second search, were one sent, has reached the stub
+kept.go();
+await until(async () => searches.length > 0 && (await S()).count !== 'Searching…');
 check('Enter searches once, with the query as typed, filters and all, for the workspace, as JSON from the page; a second Enter while it runs does not search again', searches.length === 1 && searches[0].query === 'rentals in:#kiosk-app' && searches[0].team === 'T1' && searches[0].type === 'application/json' && searches[0].origin === new URL(slk.url).origin, searches);
 s = await S();
 check('the results show as messages under where and when each was, with the matched words marked', JSON.stringify(s.hits) === JSON.stringify(['C1/10.0', 'C2/11.5', 'D1/12.0']) && JSON.stringify(s.where) === JSON.stringify(['# kiosk-app · Thursday, December 3rd', '# launch-checklist · Thursday, December 3rd · in a thread', 'Direct message with Mei-Lin Castell · Yesterday']) && s.marks.length === 3, s);
 check('the count says how many of how many', s.count === '3 of 27 results', s);
 check('the first result is the keyboard\'s', s.at === 's-0', s);
-check('the key line names Move, Open the message and Back', JSON.stringify(await keyline()) === JSON.stringify(['↑↓ Move', '↵ Open the message', 'Esc Back']), await keyline());
+check('the key line names Move, Open the message, Tab by the other scope\'s button, and Back', JSON.stringify(await keyline()) === JSON.stringify(['↑↓ Move', '↵ Open the message', 'Tab #kiosk-app', 'Esc Back']), await keyline());
 check('searching sent slk no action', posts.length === 0, posts);
 await shot('760-search.png');
 
@@ -220,7 +250,7 @@ await tab.endHold();
 await type(' weekend');
 await settle();
 s = await S();
-check('typing after results drops the keyboard\'s result: Enter will search again', s.at === '' && JSON.stringify(await keyline()) === JSON.stringify(['↵ Search', 'Esc Back']), { s, k: await keyline() });
+check('typing after results drops the keyboard\'s result: Enter will search again', s.at === '' && JSON.stringify(await keyline()) === JSON.stringify(['↵ Search', 'Tab #kiosk-app', 'Esc Back']), { s, k: await keyline() });
 searchAnswer = { status: 200, body: JSON.stringify({ team: 'T1', total: 0, count: 0, html: '', error: 'Search failed: ratelimited' }) };
 await key('Enter');
 await settle();
@@ -236,6 +266,13 @@ await settle();
 s = await S();
 check('no results says so, naming the query', s.note === 'No messages match “nothing here”.' && s.count === '0 results', s);
 check('every Enter that searched made one search, and only those', searches.length === 5, searches.map((x) => x.query));
+// With no results there is nothing to move to or open: the key line
+// offers Search and Back, as before the search, and Enter searches again.
+check('with no results the key line offers Search and Back, not Move and Open the message', !(await keyline()).some((h) => /Move|Open the message/.test(h)) && (await keyline()).includes('↵ Search') && (await keyline()).at(-1) === 'Esc Back', await keyline());
+await shot('760-search-none.png');
+await key('Enter');
+await settle();
+check('... and Enter searches again', searches.length === 6 && searches.at(-1).query === 'nothing here' && (await S()).count === '0 results', searches.map((x) => x.query));
 // A search is a place by its scope and the query it searched, and the
 // banner names it by both (page.js, partsNow and namesOf).
 {
@@ -257,58 +294,74 @@ check('every Enter that searched made one search, and only those', searches.leng
 const setField = (v) => js(`(() => { const i = document.querySelector('#col-chan .search-head input'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input')); })()`);
 const queries = () => searches.map((x) => x.query);
 let ns = searches.length;
-searchDelay = 400;
+na = asked.length;
+kept = keepAnswers();
 await setField('rentals first');
 await key('Enter');
-await sleep(80);
+await until(() => asked.length === na + 1);
+await slow();
 await setField('rentals second');
 await key('Enter');
-await sleep(80);
+await until(async () => (await S()).note.includes('is next'));
+await slow();
 s = await S();
 check('an Enter on another query while a search runs says the search runs and the query is next', s.count === 'Searching…' && s.note === 'Searching “rentals first”. “rentals second” is next.' && searches.length === ns, { s, q: queries().slice(ns) });
-await sleep(1100);
-searchDelay = 0;
+kept.go();
+await until(async () => searches.length === ns + 2 && (await S()).count === '3 of 27 results');
 s = await S();
 check('... and once the first is answered, the next runs, and only its results show', JSON.stringify(queries().slice(ns)) === JSON.stringify(['rentals first', 'rentals second']) && s.count === '3 of 27 results' && s.at === 's-0' && s.note === '', { s, q: queries().slice(ns) });
 await setField('rentals third');
 s = await S();
 check('typing after results names the query the results are for', s.count === '3 of 27 results for “rentals second”' && s.at === '', s);
 ns = searches.length;
-searchDelay = 400;
+na = asked.length;
+kept = keepAnswers();
 await setField('rentals fourth');
 await key('Enter');
-await sleep(80);
+await until(() => asked.length === na + 1);
+await slow();
 await setField('rentals fifth');
-await sleep(700);
-searchDelay = 0;
+kept.go();
+await until(async () => searches.length === ns + 1 && (await S()).count.includes('results'));
 s = await S();
 check('results that arrive under a field typed since, without Enter, name their query and are not the keyboard\'s', s.count === '3 of 27 results for “rentals fourth”' && s.at === '' && searches.length === ns + 1, { s, q: queries().slice(ns) });
 // A query sent next, then typed on without Enter: the field no longer
 // holds it, so it never runs, and the note naming it as next goes.
 ns = searches.length;
-searchDelay = 400;
+na = asked.length;
+kept = keepAnswers();
 await setField('rentals sixth');
 await key('Enter');
-await sleep(80);
+await until(() => asked.length === na + 1);
+await slow();
 await setField('rentals seventh');
 await key('Enter');
-await sleep(80);
+await until(async () => (await S()).note.includes('is next'));
+await slow();
 await setField('rentals seventh and more');
-await sleep(700);
-searchDelay = 0;
+kept.go();
+await until(async () => searches.length === ns + 1 && (await S()).count.includes('results'));
+await settle(); // a next search, were one sent, has reached the stub and been answered
 s = await S();
 check('a next query typed on since, without Enter, does not run, and no note still names it as next', s.note === '' && s.count === '3 of 27 results for “rentals sixth”' && JSON.stringify(queries().slice(ns)) === JSON.stringify(['rentals sixth']), { s, q: queries().slice(ns) });
-// A late answer for a search left with Esc never lands in the next one.
-searchDelay = 500;
+// A late answer for a search left with Esc never lands in the next one:
+// the stub keeps it until the next search's results show.
+ns = searches.length;
+na = asked.length;
+kept = keepAnswers();
 await setField('nothing slow');
 await key('Enter');
-await sleep(80);
-searchDelay = 0;
+await until(() => asked.length === na + 1);
+await slow();
+kept.pass();
 await key('Escape');
 await key('f', { ctrl: true });
 await type('rentals');
 await key('Enter');
-await sleep(900);
+await until(async () => (await S()).count === '3 of 27 results');
+kept.go();
+await until(() => queries().slice(ns).includes('nothing slow'));
+await settle(); // the late answer has reached the page
 s = await S();
 check('an answer for a search left with Esc does not replace the next search\'s results', s.hits.length === 3 && s.note === '' && s.count === '3 of 27 results', s);
 await setField('nothing here');
@@ -400,6 +453,89 @@ const listW = { slk: 232, t3: pinnedW ? 208 : 256 }[(await lookOf(tab)).look];
 check('1440: the view takes the conversation column and the thread stays beside it', s.open && s.left === listW + pinnedW && s.width < 1440 - 232 - pinnedW && s.thread, { ...s, pinnedW });
 await shot('1440-search.png');
 await key('Escape');
+
+// ---------- Shift+Tab in the field ----------
+// At 1440 the control before the field is the pinned sidebar's, outside
+// every column (the list's rows are no Tab stops).
+// Shift+Tab switches the scope, as Tab does: the cursor stays in the
+// field, and his own key never reads as slk moving.
+const scope = () => js(`document.querySelector('#col-chan .sh-scope [aria-pressed="true"]')?.textContent || ''`);
+const held = () => js(`(() => { const el = document.getElementById('held'); return slk.holding() ? el.textContent.trim().replace(/\\s+/g, ' ').slice(0, 60) : ''; })()`);
+await key('f', { ctrl: true });
+await type('rentals');
+await key('Enter');
+await settle();
+await key('Tab', { shift: true });
+await settle();
+s = await S();
+check('Shift+Tab in the field switches the scope, as Tab does: the cursor stays in the field and nothing holds', s.open && s.focused && (await scope()) === '#kiosk-app' && !(await held()), { focused: s.focused, scope: await scope(), held: await held() });
+await shot('1440-search-shift-tab.png');
+await tab.endHold();
+// The key line names Tab by the scope it goes to, and a click on the
+// hint is the key.
+check('in the conversation\'s scope the key line names Tab for all of Slack', JSON.stringify(await keyline()) === JSON.stringify(['↵ Search', 'Tab All of Slack', 'Esc Back']), await keyline());
+await size(760, 600);
+await shot('760x600-search-scope-here.png');
+await size(1440, 900);
+if ((await keyline()).includes('Tab All of Slack')) await tab.click('#hints > :nth-child(2)');
+await settle();
+check('... and a click on that hint switches the scope, the cursor still in the field', (await scope()) === 'All of Slack' && (await S()).focused && (await keyline()).some((h) => h.startsWith('Tab ')), { scope: await scope(), focused: (await S()).focused, keys: await keyline() });
+// Searching all of Slack, the hint wears the label of the button it
+// goes to, the conversation's name as the scope control shows it.
+const hereLabel = await js(`document.querySelector('#col-chan .sh-scope [data-scope="here"]').textContent`);
+check('searching all of Slack, Tab\'s hint reads as the scope button it goes to: Tab #kiosk-app', hereLabel === '#kiosk-app' && (await keyline()).includes(`Tab ${hereLabel}`) && !(await keyline()).includes('Tab This conversation'), { hereLabel, keys: await keyline() });
+if ((await scope()) === 'All of Slack') await key('Tab', { shift: true });
+if (!(await S()).focused) await tab.click('#col-chan .search-head input');
+await key('Tab', { shift: true });
+check('... and again switches it back', (await S()).focused && (await scope()) === 'All of Slack', { focused: (await S()).focused, scope: await scope() });
+await tab.endHold();
+await key('Escape');
+await settle();
+// With no conversation to search there is no scope to switch, and Tab
+// and Shift+Tab are the browser's: his Shift+Tab takes the cursor out of
+// the field to the control before it, the sidebar's where the list is
+// hidden, outside every column. That is his own move, and holds nothing.
+state.none = true;
+slk.push('channel-head', 'channel', 'channel-box');
+await settle();
+await tab.endHold(); // slk left the conversation on its own
+await key('f', { ctrl: true });
+await type('rentals');
+await key('Enter');
+await settle();
+const noScope = await keyline();
+await shot('1440-search-no-conversation.png');
+await key('Tab', { shift: true });
+await settle();
+s = await S();
+const cursorAt = await js(`(() => { const a = document.activeElement; return a.closest('#held') ? 'banner' : a.closest('#list, #col-chan, #col-main') ? 'a column' : a === document.body ? 'body' : 'outside the columns'; })()`);
+check('with no conversation to search, his Shift+Tab takes the cursor out of the field and holds nothing', s.open && !s.focused && !(await held()) && cursorAt !== 'banner', { focused: s.focused, cursorAt, held: await held() });
+check('... and there the key line names no Tab: there is no other scope', JSON.stringify(noScope) === JSON.stringify(['↑↓ Move', '↵ Open the message', 'Esc Back']), noScope);
+await tab.endHold();
+if (cursorAt === 'outside the columns') {
+  await key('ArrowDown');
+  s = await S();
+  check("... and his next key is the search view's: the cursor is back in the field, and ↓ moved to the next result", s.focused && s.at === 's-1' && !(await held()), { focused: s.focused, at: s.at, held: await held() });
+  await tab.endHold();
+}
+// The hold still stops a key after a real move: slk closes the thread on
+// its own under the same search, and the same Shift+Tab holds.
+if (!(await S()).focused) await tab.click('#col-chan .search-head input');
+state.open = false;
+slk.push('head', 'thread', 'box');
+await settle();
+await key('Tab', { shift: true });
+await settle();
+check('after slk moved on its own the same Shift+Tab holds, saying so, and the cursor goes to the banner', (await held()).startsWith('Keys held · slk moved on its own.') && (await js(`!!document.activeElement.closest('#held')`)), { held: await held() });
+await tab.endHold();
+await key('Escape');
+Object.assign(state, { none: false, open: true });
+slk.push('channel-head', 'channel', 'channel-box', 'head', 'thread', 'box');
+await settle();
+await tab.endHold();
+await tab.click('#m-1\\.0 .body p');
+await settle();
+await tab.endHold();
 
 const errs = tab.scriptErrors();
 check('the page threw nothing', errs.length === 0, errs);

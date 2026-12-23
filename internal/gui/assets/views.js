@@ -157,6 +157,8 @@
   // to the row under the mouse.
   // A row keeps its bar while the keys that apply to it stay the same: a
   // commit that did not change the row leaves its buttons in the page.
+  // A button is titled for what it does to its row as slk drew it (the
+  // key's hint), as the key line names it for the selected row.
   function mark() {
     frameEl.classList.toggle('view-keys', here());
     if (!shown) {
@@ -175,8 +177,8 @@
       for (const k of acts) {
         const b = make('button', 'vact');
         b.type = 'button';
-        b.title = `${k.label}   ${k.key}`;
-        b.setAttribute('aria-label', k.label);
+        b.title = `${k.hint?.(r) || k.label}   ${k.key}`;
+        b.setAttribute('aria-label', k.hint?.(r) || k.label);
         b.innerHTML = `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${k.icon}</svg>`;
         b.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -320,6 +322,16 @@
     slk.keyline();
   });
 
+  // A button of the view's header that names a key of the view
+  // (Activity's Unread only) does what that key does.
+  vhead.addEventListener('click', (e) => {
+    const name = e.target.closest('button[data-key]')?.dataset.key;
+    const key = name && (shown?.def.keys || []).find((x) => x.key === name && x.applies(selectedRow()));
+    if (!key) return;
+    key.run(selectedRow(), helpers);
+    slk.keyline();
+  });
+
   // The view's keys, ahead of the page's while the keyboard is here.
   let chord = false;
   slk.chordDrops.push(() => (chord = false));
@@ -343,6 +355,7 @@
     else if (k === 'j' || k === 'ArrowDown') fn = () => move(1);
     else if (k === 'k' || k === 'ArrowUp') fn = () => move(-1);
     else if (k === 'G') fn = () => move(Infinity);
+    else if (k === 'Enter' && vhead.contains(document.activeElement)) return; // Enter presses the header's button the cursor is on
     else if (k === 'Enter') fn = row && (() => open(row));
     else {
       const key = (shown.def.keys || []).find((x) => x.key === k && x.applies(row));

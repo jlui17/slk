@@ -2463,7 +2463,10 @@ slk.lands = (decl) => {
 // body: one from a field leaves the cursor there) and his Tab off the page's last
 // control (the browser's own bar has the cursor) name the keyboard's
 // column, where his keys go; else the cursor in a field or on a control of the ground names
-// its column (what it writes to is approved, or the gate holds). A cursor
+// its column (what it writes to is approved, or the gate holds). His Tab
+// onto a control outside every column (the pinned sidebar's, before the
+// search field) names the keyboard's column too: his next key is still
+// that column's. A cursor
 // left on the body names nothing, and one in a layer names nothing (the
 // layer keeps keysIn).
 function declaredBy(a, place) {
@@ -2477,7 +2480,7 @@ function declaredBy(a, place) {
   const body = !on || on === document.body;
   if (body && ((a.keyFromField && !slk.top()) || a.emptyGround || a.tab)) return keyboardPart();
   if (body || slk.layers.some((l) => l.open() && l.el?.()?.contains(on))) return '';
-  return columnOf(on);
+  return columnOf(on) || (a.tab ? keyboardPart() : '');
 }
 // keyboardPart is the ground part slk's keyboard is in.
 const keyboardPart = () => (slk.list?.active() ? 'list' : slk.col?.closest?.('#col-main') ? 'thread' : 'channel');

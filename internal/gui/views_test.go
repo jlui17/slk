@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -151,7 +152,7 @@ func TestActivityView(t *testing.T) {
 	got, _ := renderActivityView(activityViewOf())
 	for _, want := range []string{
 		`<div class="vw" data-view="activity" data-team="T1">`,
-		`<span class="count">1 unread</span>`,
+		`<span class="count">1 unread</span><button type="button" class="vfilter" data-key="u" aria-pressed="false" title="Show unread only   u">Unread only <kbd>u</kbd></button></header>`,
 		`<article class="vrow arow unread" data-key="k1" data-read="false">`,
 		`<span class="name">Mei-Lin Castell</span><span class="what">Mention in #kiosk-app</span><span class="when">9:52 AM</span><span class="fresh">unread</span>`,
 		`<button type="button" class="mention" data-user="U2">@Rowan Ashby</button>`,
@@ -171,6 +172,20 @@ func TestActivityView(t *testing.T) {
 	if got, _ := renderActivityView(only); !strings.Contains(got, `data-unread-only="1"`) || !strings.Contains(got, "Nothing unread.") {
 		t.Errorf("unread-only, empty:\n%s", got)
 	}
+	// Unread only on: the header's button is pressed, with a check before
+	// its words, and its title says what a click does now.
+	if got, _ := renderActivityView(activityUnreadOnlyOf()); !strings.Contains(got, `<button type="button" class="vfilter" data-key="u" aria-pressed="true" title="Showing unread only. Click to show all   u">`+svgCheck+`Unread only <kbd>u</kbd></button></header>`) {
+		t.Errorf("unread-only, its button:\n%s", got)
+	}
+}
+
+// activityUnreadOnlyOf is the Activity view with Unread only on: its
+// unread items alone.
+func activityUnreadOnlyOf() ActivityView {
+	v := activityViewOf()
+	v.UnreadOnly = true
+	v.Items = slices.DeleteFunc(v.Items, func(it ActivityRow) bool { return !it.Unread })
+	return v
 }
 
 func draftsViewOf() DraftsView {
@@ -234,6 +249,7 @@ func TestViewsFixtures(t *testing.T) {
 	}
 	threads, _ := renderThreadsView(threadsViewOf())
 	activity, _ := renderActivityView(activityViewOf())
+	unreadOnly, _ := renderActivityView(activityUnreadOnlyOf())
 	views := func(current string) []ListView {
 		return []ListView{
 			{Name: "threads", Label: "Threads", Count: 1, Current: current == "threads"},
@@ -252,13 +268,14 @@ func TestViewsFixtures(t *testing.T) {
 		}})
 	}
 	for name, html := range map[string]string{
-		"view-threads.html":  threads,
-		"view-activity.html": activity,
-		"view-drafts.html":   renderDraftsView(draftsViewOf()),
-		"list-threads.html":  list("threads"),
-		"list-activity.html": list("activity"),
-		"list-drafts.html":   list("drafts"),
-		"list-channel.html":  list(""),
+		"view-threads.html":              threads,
+		"view-activity.html":             activity,
+		"view-activity-unread-only.html": unreadOnly,
+		"view-drafts.html":               renderDraftsView(draftsViewOf()),
+		"list-threads.html":              list("threads"),
+		"list-activity.html":             list("activity"),
+		"list-drafts.html":               list("drafts"),
+		"list-channel.html":              list(""),
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(html), 0o644); err != nil {
 			t.Fatal(err)

@@ -23,6 +23,19 @@
 .vin { max-width: var(--content); margin: 0 auto; padding: 18px var(--pad) 28px; }
 .vin .vnote, .vin .note.vnote { margin: 14px 0 0; }
 
+/* Activity's Unread only, at the right of its header: a button, filled
+   and led by a check while the view shows unread items only. */
+.head .vfilter {
+  flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px;
+  border: 1px solid var(--line-strong); border-radius: 6px;
+  font: 500 13px/1 var(--label-face); color: var(--ink-muted); white-space: nowrap;
+}
+.head .count + .vfilter { margin-left: 0; }
+.head .vfilter:hover { border-color: var(--ink-muted); color: var(--ink-name); }
+.head .vfilter[aria-pressed="true"] { background: var(--raised); color: var(--ink-name); }
+.head .vfilter svg.i { width: 14px; height: 14px; }
+.head .vfilter:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
 /* ---------- A row ---------- */
 .vrow {
   position: relative; isolation: isolate; cursor: pointer;

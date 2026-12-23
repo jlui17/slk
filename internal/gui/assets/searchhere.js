@@ -3,7 +3,7 @@
 // matches. The search view (search.js) has a scope beside its field: All
 // of Slack, or the conversation. `/` with the keyboard in the
 // conversation's column opens the view in the conversation's scope, as
-// `/` does in slk, and Tab in the field switches the scope. Enter there
+// `/` does in slk, and Tab or Shift+Tab in the field switches the scope. Enter there
 // has slk search; when slk finds the query, the view closes, a bar under
 // the conversation's header says the query and which match slk is on,
 // the page selects that match and marks the query's words in the
@@ -58,7 +58,7 @@
     if (b) setScope(b === hereBtn);
   });
   view.input.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || hereBtn.hidden) return;
+    if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey || hereBtn.hidden) return;
     e.preventDefault();
     e.stopPropagation();
     setScope(!here);
@@ -84,6 +84,9 @@
       setScope(askHere);
       askHere = false;
     },
+    // tab is Tab's hint for the view's key line (search.js), named as the
+    // button of the scope it goes to; null with no conversation to search.
+    tab: () => (hereBtn.hidden ? null : { keys: ['Tab'], label: (here ? scope.firstElementChild : hereBtn).textContent, run: () => setScope(!here) }),
     // submit sends the field's query when the view searches here, and
     // says whether it did.
     submit() {

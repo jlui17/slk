@@ -61,7 +61,7 @@ const parts = {
   },
   'channel-head'() {
     if (state.notice) return '<div class="head-in" data-title="slk"><span class="chan">slk</span></div>';
-    return `<div class="head-in" data-title="#${esc(state.chan)}"><span class="chan"><span class="hash">#</span>${esc(state.chan)}</span><span class="topic">${esc(state.topic)}</span></div>`;
+    return `<div class="head-in" data-title="#${esc(state.chan)}"><span class="chan"><span class="hash">#</span>${esc(state.chan)}</span><span class="topic" title="${esc(state.topic)}">${esc(state.topic)}</span></div>`;
   },
   channel() {
     if (state.notice) return `<div class="msgs" data-team="" data-thread=""><p class="empty">${esc(state.notice)}</p></div>`;

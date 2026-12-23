@@ -4732,7 +4732,13 @@ The frame (`index.html`, `page.css`, `page.js`):
       select, or his press on its hint in the key line), his press on
       empty ground outside the columns from the body, and his Tab off
       the page's last control (the browser's own bar has the cursor
-      then); and his press anywhere in the thread or the channel that
+      then); his Tab or Shift+Tab that leaves the cursor on a control
+      outside every column (the pinned sidebar's, the stop before the
+      search field at 1440) names the keyboard's column too, as his
+      next key is still that column's: before, Shift+Tab from the
+      search field held with "slk moved on its own." (`search.mjs`,
+      which also holds the same key after slk closed the thread on its
+      own); and his press anywhere in the thread or the channel that
       leaves the cursor on the body (the browser lets go of his box at
       mousedown: the title, the empty ground, a message's text dragged
       over to copy it or released off the message) names the column he
@@ -8396,7 +8402,12 @@ Threads, Activity and Drafts on the page (`threadpage_views_fork.go`,
 - **The views' other keys** are actions where slk has them: in
   Activity `U` (`activity-read`, toward the state the page asks for,
   Pending until Slack answers, put back on its refusal) and `u`
-  (`activity-unread-only`); in Drafts `d` asks under the draft on the
+  (`activity-unread-only`), which the view's header also shows as a
+  button, "Unread only", drawn in Go from the view's state: pressed
+  and led by a check while it is on, so the view says it is filtered
+  when the key line does not show. A click on a header button that
+  names a key of the view (`data-key`) does what the key does
+  (`views.js`); in Drafts `d` asks under the draft on the
   page, then `drafts-delete` runs the step after slk's prompt
   (`reduceDraftDeleteConfirmed`), Pending until Slack answers. slk's
   prompt never opens. A delete empties slk's box for the draft, so it is
@@ -8956,10 +8967,14 @@ slk's `:` line (`threadpage_cmdline_fork.go`, `internal/gui/cmdline.go`, `cmdlin
   prompt is, in a column or in the list. Tab completes a command's name
   as slk's prompt does: the names that start with what is typed, sorted
   (`matchingCommands`), Tab again for the next, Shift+Tab for the one
-  before; a line with a space completes nothing. The names matched
+  before; a line with a space completes nothing. Tab leaves out the
+  names the page refuses every time (slk's windows: `compact`, `on`,
+  `only`, `q`, `sp`, `vsp`), which typed by hand still get slk's
+  reason. The names matched
   show in a box over the key line from the field, wrapping onto more
   rows, so every one shows whole at any width (in the key line itself
-  they were cut, at 760 and at 1440 alike). Enter runs the line, Esc or Backspace on an empty
+  they were cut, at 760 and at 1440 alike); a click on a listed name
+  takes it, the cursor still in the field. Enter runs the line, Esc or Backspace on an empty
   line cancels, and the line closes when the cursor leaves it.
 - **slk decides every command** (`pageCommandRules`, one row per name
   in slk's `commands`; a test fails when a name has none). The

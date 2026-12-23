@@ -2,8 +2,9 @@
 // line, where slk's terminal shows its prompt. Tab completes the
 // command's name as slk's prompt does: the names that start with what is
 // typed, sorted, Tab again for the next and Shift+Tab for the one
-// before, listed after the field while there is a choice. Enter runs the
-// line and Esc (or Backspace on an empty line) cancels.
+// before, listed after the field while there is a choice: a click on a
+// listed name takes it. Enter runs the line and Esc (or Backspace on an
+// empty line) cancels.
 //
 // slk says what each of its commands does from the page (the
 // command-line part, from threadpage_cmdline_fork.go): one the page has
@@ -99,14 +100,16 @@
   }
 
   // complete is slk's completeCommandName: a line holding a space names a
-  // command's arguments and completes nothing.
+  // command's arguments and completes nothing. It leaves out the names the
+  // page refuses every time (kind 'refuse': slk's windows), which typed by
+  // hand still go to slk for its reason.
   function complete(back) {
     const line = field.value;
     if (line.includes(' ')) return show(null);
     if (cycle && cycle.names[cycle.at] === line) {
       cycle.at = (cycle.at + (back ? -1 : 1) + cycle.names.length) % cycle.names.length;
     } else {
-      const names = [...kinds.keys()].filter((n) => n.startsWith(line)).sort();
+      const names = [...kinds.keys()].filter((n) => kinds.get(n) !== 'refuse' && n.startsWith(line)).sort();
       if (!names.length) return show(null);
       cycle = { names, at: back ? names.length - 1 : 0 };
     }
@@ -126,14 +129,26 @@
     place();
   }
   // place puts the list just over the key line, from the field's left
-  // edge, inside the window.
+  // edge, no wider than leaves 16 px to the window's right edge: the
+  // names wrap onto another row.
   function place() {
     if (!cands.childElementCount) return;
     const k = keyline.getBoundingClientRect();
+    const left = Math.max(8, field.getBoundingClientRect().left);
     cands.style.bottom = `${innerHeight - k.top + 6}px`;
-    cands.style.left = `${Math.max(8, Math.min(field.getBoundingClientRect().left, innerWidth - cands.offsetWidth - 8))}px`;
+    cands.style.left = `${left}px`;
+    cands.style.maxWidth = `${Math.min(560, innerWidth - left - 16)}px`;
   }
   addEventListener('resize', () => open && place());
+  // A click on a listed name takes it, as Tab onto it does.
+  cands.addEventListener('mousedown', (e) => e.preventDefault()); // the field keeps the cursor
+  cands.addEventListener('click', (e) => {
+    const at = [...cands.children].indexOf(e.target.closest('span'));
+    if (at < 0 || !cycle) return;
+    cycle.at = at;
+    field.value = cycle.names[at];
+    show(cycle);
+  });
 
   async function run(line) {
     close();

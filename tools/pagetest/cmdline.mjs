@@ -83,25 +83,29 @@ check(': opens the command line in the key line with the cursor in it', c.open &
 check('its key line says Tab Complete, Enter Run and Esc Cancel', JSON.stringify(await hints()) === JSON.stringify(['Tab Complete', '↵ Run', 'Esc Cancel']), await hints());
 await page.key('Tab');
 c = await C();
-check('Tab on an empty line puts slk\'s first command, every name listed in slk\'s order', c.value === 'activity' && c.cands.length === Object.keys(table).length && c.cands[0] === '[activity]', c);
+const offered = Object.keys(table).filter((n) => table[n] !== 'refuse');
+check('Tab on an empty line puts slk\'s first command, and lists in slk\'s order every name the page does not always refuse', c.value === 'activity' && JSON.stringify(c.cands) === JSON.stringify(['[activity]', ...offered.slice(1)]) && offered.length === 15, c);
 await page.key('Tab', { shift: true });
 check('Shift+Tab goes back round to the last', (await C()).value === 'ws');
 await js("document.querySelector('#keyline .cmdline input').select()");
 await typeIn('s');
 await page.key('Tab');
 c = await C();
-check('Tab completes the names that start with what is typed, sorted', c.value === 'sp' && JSON.stringify(c.cands) === '["[sp]","suppress","suppressed"]', c);
+check('Tab completes the names that start with what is typed, sorted, without sp, which the page always refuses', c.value === 'suppress' && JSON.stringify(c.cands) === '["[suppress]","suppressed"]', c);
 await page.key('Tab');
+check('Tab again takes the next, and the list marks it', JSON.stringify((await C()).cands) === '["suppress","[suppressed]"]', await C());
 await page.key('Tab');
-check('Tab again takes the next, and the list marks it', JSON.stringify((await C()).cands) === '["sp","suppress","[suppressed]"]', await C());
-await page.key('Tab');
-check('... and wraps round', (await C()).value === 'sp');
+check('... and wraps round', (await C()).value === 'suppress');
 await typeIn('x');
 c = await C();
-check('typing ends the cycle and its list', c.value === 'spx' && !c.cands.length, c);
+check('typing ends the cycle and its list', c.value === 'suppressx' && !c.cands.length, c);
 await page.key('Tab');
-check('Tab with no match changes nothing', (await C()).value === 'spx');
-await page.key('Backspace');
+check('Tab with no match changes nothing', (await C()).value === 'suppressx');
+await js("document.querySelector('#keyline .cmdline input').select()");
+await typeIn('sp');
+await page.key('Tab');
+c = await C();
+check('Tab on a name the page always refuses offers nothing: typed by hand it still goes to slk for its reason', c.value === 'sp' && !c.cands.length, c);
 await page.key('Backspace');
 await page.key('Backspace');
 await page.key('Backspace');
@@ -180,13 +184,39 @@ for (let i = 0; i < 14; i++) await page.key('Tab');
 await page.shot('cmdline-1440.png');
 const at1440 = await candsShown();
 check('at 1440 px every name Tab matched shows whole in the window, the one taken marked', at1440.n > 10 && at1440.whole && at1440.at === at1440.field, at1440);
+// A press on a listed name puts it in the field, which keeps the cursor,
+// as a click on a row of any other list picks it.
+await page.click('#keyline .cands span:nth-child(3)');
+await sleep(100);
+c = await C();
+const hand = await js("getComputedStyle(document.querySelector('#keyline .cands span')).cursor");
+check('a click on a listed name puts it in the field, marked in the list, and the field keeps the cursor', c.open && c.focused && c.value === 'bookmarks' && c.cands[2] === '[bookmarks]' && c.cands.length === 15 && hand === 'pointer', { c, hand });
+// The shot shows the name taken and the fill under the mouse, on "huddle".
+const over = await js("(() => { const r = document.querySelector('#keyline .cands span:nth-child(7)').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()");
+await page.mouse(over[0], over[1]);
+await sleep(100);
+await page.shot('cmdline-picked-1440.png');
+// The name taken is the strong mark: a fill and an outline in its own
+// ink. The one under the pointer has a fill of its own and no outline.
+const marks = await js("(() => { const of = (el) => { const c = getComputedStyle(el); return { ink: c.color, fill: c.backgroundColor, outline: c.boxShadow }; }; return { taken: of(document.querySelector('#keyline .cands span.at')), over: of(document.querySelector('#keyline .cands span:nth-child(7)')), rest: of(document.querySelector('#keyline .cands span:nth-child(1)')) }; })()");
+check('the name taken is filled and outlined in its own ink, and the name under the pointer has a fill of its own and no outline', marks.taken.outline.startsWith(marks.taken.ink) && marks.over.outline === 'none' && ![marks.rest.fill, marks.taken.fill].includes(marks.over.fill) && marks.taken.fill !== marks.rest.fill, marks);
+await page.key('Tab');
+check('... and Tab goes on from it', (await C()).value === 'delmarks', await C());
 await page.size(760, 900);
 await sleep(200);
 await page.key('Tab');
 await page.shot('cmdline-760.png');
 const at760 = await candsShown();
 check('at 760 px every name Tab matched shows whole in the window, the one taken marked', at760.n > 10 && at760.whole && at760.at === at760.field, at760);
+// The box itself, its border too, keeps 16 px to the window's right edge:
+// the names wrap onto another row before it reaches it.
+const boxIn = () => js("(() => { const r = document.querySelector('#keyline .cands').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, window: innerWidth, in: r.left >= 8 && r.right <= innerWidth - 16 && r.top >= 0 }; })()");
+check('at 760 px the list\'s box, border and all, keeps 16 px to the window\'s right edge', (await boxIn()).in, await boxIn());
 check('at 760 px the field stays in the key line', await js("(() => { const f = document.querySelector('#keyline .cmdline input').getBoundingClientRect(), k = document.getElementById('keyline').getBoundingClientRect(); return f.left >= k.left && f.right <= k.right && f.top >= k.top; })()"));
+await page.size(760, 600);
+await sleep(200);
+await page.shot('cmdline-760x600.png');
+check('... and at 760 by 600 it keeps the 16 px too', (await boxIn()).in, await boxIn());
 // The commands of round 4's marks and pins run the page's own: :marks
 // opens the marks list as ' does, :pins and :bookmarks the view p and B
 // open, each on its own list; :delmarks goes to slk, which deletes.

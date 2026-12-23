@@ -88,8 +88,9 @@ func (s *Store) SetChannel(c Channel) {
 func directMessage(chType string) bool { return chType == "dm" || chType == "group_dm" }
 
 // renderChannelHead is the channel column's header, one line: the
-// conversation's name, then its topic in small grey. Its data-title is
-// the page's title while no thread is open.
+// conversation's name, then its topic in small grey, with the whole
+// topic as its tooltip, since the line cuts a long one. Its data-title
+// is the page's title while no thread is open.
 func renderChannelHead(c Channel) string {
 	if c.Notice != "" || c.ChannelID == "" {
 		return `<div class="head-in" data-title="slk"><span class="chan">slk</span></div>`
@@ -103,7 +104,7 @@ func renderChannelHead(c Channel) string {
 	}
 	topic := ""
 	if c.Topic != "" {
-		topic = `<span class="topic">` + esc(c.Topic) + `</span>`
+		topic = `<span class="topic" title="` + esc(c.Topic) + `">` + esc(c.Topic) + `</span>`
 	}
 	return fmt.Sprintf(`<div class="head-in" data-title="%s"><span class="chan">%s%s</span>%s</div>`, esc(title), hash, esc(name), topic)
 }

@@ -26,7 +26,9 @@
 .pc-details dt { color: var(--ink-muted); }
 .pc-details dd { margin: 0; color: var(--ink-name); }
 .pc-do { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 20px 16px; }
-.pc-do [hidden] { display: none; }
+/* A button that cannot act is not drawn; the link's own rule below would
+   draw it. */
+.pc-do [hidden], .pc-do a.btn[hidden] { display: none; }
 /* The Open in Slack link has the buttons' look (page.css button.btn). */
 .pc-do a.btn {
   display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px;

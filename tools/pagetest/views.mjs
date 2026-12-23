@@ -19,6 +19,7 @@ const state = {
   outcomes: [],
   refuse: '', // the reason the next action is refused with, if any
   late: 0, // how long slk takes to show what an action changed, when not at once
+  filters: false, // slk does what activity-unread-only asks, in the commit that answers it
 };
 const threadKeys = [...fx('view-threads.html').matchAll(/data-channel="([^"]+)" data-thread="([^"]+)"/g)].map((m) => [m[1], m[2]]);
 
@@ -30,7 +31,12 @@ const parts = {
     : '<div class="msgs" data-team="T1" data-thread="C1/"><article class="msg" id="c-1.0"><time class="time">9:10<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Mei-Lin Castell</span></div><div class="body"><p>Morning. The kiosk build is out.</p></div></div></article></div>'),
   'channel-box': () => (state.view ? '<div data-thread=""></div>' : '<div data-team="T1" data-thread="C1/" data-draft="I checked the labels at 80%" data-blocked="" data-placeholder="Message #kiosk-app"></div>'),
   'view-threads': () => (state.view === 'threads' ? fx('view-threads.html') : ''),
-  'view-activity': () => (state.view === 'activity' ? fx('view-activity.html').replace('data-view="activity"', `data-view="activity"${state.unreadOnly ? ' data-unread-only=""' : ''}`) : ''),
+  'view-activity': () => {
+    if (state.view !== 'activity') return '';
+    const html = fx(state.unreadOnly ? 'view-activity-unread-only.html' : 'view-activity.html');
+    // k2Unread: slk shows the read item k2 as unread.
+    return state.k2Unread ? html.replace('class="vrow arow" data-key="k2" data-read="true"', 'class="vrow arow unread" data-key="k2" data-read="false"') : html;
+  },
   'view-drafts': () => (state.view === 'drafts' ? fx('view-drafts.html') : ''),
   head: () => (state.thread ? '<div class="head-in" data-title="Thread in #kiosk-app"><span class="where">#kiosk-app</span><span class="chan">Thread from Mei-Lin Castell</span><span class="count">2 replies</span></div>'
     : '<div class="head-in" data-title="slk"><span class="chan">slk</span></div>'),
@@ -63,6 +69,7 @@ const s = await stub({
     if (b.type === 'threads-open') state.thread = [b.channel, b.thread];
     if (b.type === 'close-thread') state.thread = null;
     if (b.type === 'drafts-open') state.view = '';
+    if (b.type === 'activity-unread-only' && state.filters) state.unreadOnly = b.on;
     setTimeout(() => s.push(...all), state.late || 30);
   },
 });
@@ -264,6 +271,48 @@ check('slk turns Unread only on by itself: the key line says Show all at once, a
 state.unreadOnly = false;
 s.push('view-activity');
 await settle();
+// Each item's button says what a click does to that item, as the key
+// line does for the selected one.
+const actTitles = () => page.js("[...document.querySelectorAll('.vin .vrow')].map((r) => [r.querySelector('.vact')?.title, r.querySelector('.vact')?.getAttribute('aria-label')].join(' / '))");
+check("an unread item's button says Mark read and a read one's Mark unread, each with the key", JSON.stringify(await actTitles()) === JSON.stringify(['Mark read   U / Mark read', ...Array(4).fill('Mark unread   U / Mark unread')]), await actTitles());
+state.k2Unread = true;
+s.push('view-activity');
+await settle();
+check('... and once slk shows a read item as unread, its button says Mark read', (await actTitles())[1] === 'Mark read   U / Mark read', await actTitles());
+state.k2Unread = false;
+s.push('view-activity');
+await settle();
+// Unread only is a button of Activity's header too, pressed and with a
+// check while it is on: the view says it is filtered, and a click or
+// Enter on it does what u does.
+const FILTER = '.vhead button[data-key="u"]';
+const filter = () => page.js(`(() => { const b = document.querySelector(${JSON.stringify(FILTER)}); return b && { text: b.textContent.replace(/\\s+/g, ' ').trim(), pressed: b.getAttribute('aria-pressed'), title: b.title, tick: !!b.querySelector('svg')?.getClientRects().length }; })()`);
+const unreadOnlyAsked = (from) => s.posts.slice(from).filter((p) => p.type === 'activity-unread-only').map((p) => p.on);
+let f = await filter();
+check("Activity's header has an Unread only button naming its key, not pressed while every item shows", f?.text === 'Unread only u' && f.pressed === 'false' && !f.tick && f.title === 'Show unread only   u', f);
+state.filters = true;
+let from = s.posts.length;
+if (f) await page.click(FILTER);
+await settle();
+check('a click on it asks slk for unread items only, as u does', JSON.stringify(unreadOnlyAsked(from)) === '[true]', s.posts.slice(from));
+f = await filter();
+check('with unread only on the button is pressed and shows a check, its title says a click shows all, and nothing holds', f?.pressed === 'true' && f.tick && f.text === 'Unread only u' && f.title === 'Showing unread only. Click to show all   u' && !await page.js('slk.holding()'), f);
+await page.mouse(400, 500);
+await page.shot('views-activity-unread-only-760.png');
+await page.size(760, 600);
+await page.shot('views-activity-unread-only-760x600.png');
+await page.size(1440, 900);
+await page.shot('views-activity-unread-only-1440.png');
+await page.size(760, 900);
+from = s.posts.length;
+if (f) await page.asReader(`document.querySelector(${JSON.stringify(FILTER)}).focus()`);
+await page.key('Enter');
+await settle();
+check('Enter with the cursor on it asks slk for all, and opens no item', JSON.stringify(s.posts.slice(from).map((p) => [p.type, p.on])) === '[["activity-unread-only",false]]', s.posts.slice(from));
+check('... and the button is as it was: not pressed', (await filter())?.pressed === 'false', await filter());
+state.filters = false;
+await page.shot('views-activity-all-760.png');
+await page.asReader('document.activeElement?.blur?.()');
 await page.key('j');
 await page.key('Enter');
 await settle();

@@ -23,6 +23,7 @@ for (const [i, n] of ['Priya Shah', 'Lauren Okafor', 'Ines Okafor', 'Sam Reyes',
 const state = {
   outcomes: [], // [id, state, reason, what a copy copied]
   card: '', // the profile part
+  cardWaits: false, // slk has not drawn the card it was asked for yet
   gen: 0, // the people part's version, 0 before slk fed it
   open: 'done', // how slk answers open-direct-message: done, busy, refused
 };
@@ -42,10 +43,10 @@ const parts = {
 };
 
 // card is the profile part as gui.renderCard draws it.
-function card(id, uid, { loading = false, name } = {}) {
+function card(id, uid, { loading = false, name, url = `https://tidewater.slack.com/team/${uid}` } = {}) {
   const p = people[uid];
   const nm = name ?? p.name;
-  let h = `<div class="pcard" data-id="${esc(id)}" data-team="T1" data-user="${uid}" data-name="${esc(nm)}" data-email="${!!p.email && !loading}" data-huddle="${p.huddle}" data-url="https://tidewater.slack.com/team/${uid}">`;
+  let h = `<div class="pcard" data-id="${esc(id)}" data-team="T1" data-user="${uid}" data-name="${esc(nm)}" data-email="${!!p.email && !loading}" data-huddle="${p.huddle}" data-url="${esc(url)}">`;
   h += `<div class="pc-head"><h2 class="pc-name">${esc(nm)}</h2>`;
   if (p.presence) h += `<span class="pc-pres">${p.presence === 'active' ? ACTIVE : AWAY}<span>${p.presence === 'active' ? 'Active' : 'Away'}</span></span>`;
   h += `</div><p class="pc-sub">@${esc(p.handle)}</p>`;
@@ -76,6 +77,7 @@ const s = await stub({
     if (b.type === 'profile') {
       if (b.user === 'U99') return settle('refused', 'That message does not mention that person, so slk shows no profile.');
       const uid = b.user || (b.message === '2.0' ? 'U3' : 'U1');
+      if (state.cardWaits) return;
       state.card = card(b.id, uid, { loading: true });
       settle('done');
       s.push('profile');
@@ -149,6 +151,7 @@ const C = () => js(`(() => {
     shape: !!s.querySelector('.pc-pres svg'),
     rows: [...s.querySelectorAll('.pc-body p, .pc-body dt, .pc-body dd')].map((e) => e.textContent),
     buttons: ['message', 'slack', 'email', 'huddle'].filter(shown),
+    drawn: ['message', 'slack', 'email', 'huddle'].filter((d) => s.querySelector('[data-do="' + d + '"]').getClientRects().length > 0),
     href: s.querySelector('[data-do="slack"]').getAttribute('href'),
     rel: s.querySelector('[data-do="slack"]').rel,
     note: s.querySelector('.pc-note').textContent,
@@ -256,11 +259,6 @@ check('Enter on a focused mention opens its card', last('profile')?.user === 'U3
 await page.key('q');
 check('q closes it', !(await C()).open);
 
-// slk refusing a card: no card, and the reason under the message.
-await page.click('#m-2\\.0 button.mention[data-user="U99"]');
-await until(() => js(`!!document.querySelector('#m-2\\\\.0 > .main > .note')`));
-check("slk's refusal shows under the message, and no card stays open", !(await C()).open && (await js(`document.querySelector('#m-2\\\\.0 > .main > .note').textContent`)) === 'That message does not mention that person, so slk shows no profile.');
-
 // A card slk drops (the workspace changed) closes.
 await page.click('#m-1\\.0 button.mention[data-user="U3"]');
 await until(async () => (await C()).name === 'Owen Pike');
@@ -269,6 +267,28 @@ s.push('profile');
 await until(async () => !(await C()).open);
 check('the card closes when slk drops it', !(await C()).open);
 await page.endHold(); // slk closing the card he was in holds the keys until he goes on
+
+// A button that cannot act is not drawn: none before slk's card came,
+// and no Open in Slack for a person slk has no link for. o and a click
+// where it would be leave the card open.
+state.cardWaits = true;
+await page.click('#m-1\\.0 .who .name');
+await until(async () => (await C()).open);
+await sleep(150);
+c = await C();
+await page.shot('people-card-waiting-1440.png');
+check("before slk's card came the card draws no button, and its key line names only Close", c.open && c.drawn.length === 0 && JSON.stringify(await keyline()) === JSON.stringify(['Esc Close']), { drawn: c.drawn, keys: await keyline() });
+await page.key('o');
+check('... and o leaves it open', (await C()).open);
+state.cardWaits = false;
+state.card = card(last('profile').id, 'U1', { url: '' });
+s.push('profile');
+await until(async () => (await C()).rows.includes('Local time'));
+c = await C();
+await sleep(150);
+await page.shot('people-card-no-link-1440.png');
+check('the card of a person slk has no link for draws Message and the copy buttons, and no Open in Slack', JSON.stringify(c.drawn) === JSON.stringify(['message', 'email', 'huddle']) && !(await keyline()).includes('o Open in Slack'), { drawn: c.drawn, keys: await keyline() });
+await page.key('Escape');
 
 // A hostile name is text. The card's name comes before its rows
 // (Loading profile…): the hostile one replaces the card once its rows
@@ -292,6 +312,11 @@ await until(async () => (await C()).rows.includes('Local time'));
 await sleep(150);
 await page.shot('people-card-1440.png');
 await page.key('Escape');
+
+// slk refusing a card: no card, and the reason under the message.
+await page.click('#m-2\\.0 button.mention[data-user="U99"]');
+await until(() => js(`!!document.querySelector('#m-2\\\\.0 > .main > .note')`));
+check("slk's refusal shows under the message, and no card stays open", !(await C()).open && (await js(`document.querySelector('#m-2\\\\.0 > .main > .note').textContent`)) === 'That message does not mention that person, so slk shows no profile.');
 
 // ---------- New message ----------
 

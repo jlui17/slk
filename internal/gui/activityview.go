@@ -121,6 +121,16 @@ func activityShape(kind string) string {
 	return activityShapes[""]
 }
 
+// activityFilter is the Unread only button of the Activity view's
+// header: the view's u key (data-key, views.js), pressed and led by a
+// check while the view shows unread items only.
+func activityFilter(on bool) string {
+	if on {
+		return `<button type="button" class="vfilter" data-key="u" aria-pressed="true" title="Showing unread only. Click to show all   u">` + svgCheck + `Unread only <kbd>u</kbd></button>`
+	}
+	return `<button type="button" class="vfilter" data-key="u" aria-pressed="false" title="Show unread only   u">Unread only <kbd>u</kbd></button>`
+}
+
 // renderActivityView is the Activity view's part: a header with the
 // filter, then a row for each item, keyed by the item's key. A row says
 // who did what where, when, and whether it is unread, over the message
@@ -149,7 +159,7 @@ func renderActivityView(v ActivityView) (string, map[string]imageRef) {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div class="vw" data-view="activity" data-team="%s"%s>`, esc(v.TeamID), only)
-	b.WriteString(viewHead("Activity", note))
+	b.WriteString(viewHead("Activity", note, activityFilter(v.UnreadOnly)))
 	b.WriteString(`<div class="vlist">`)
 	switch {
 	case len(v.Items) == 0 && v.UnreadOnly:

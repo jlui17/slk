@@ -150,7 +150,9 @@
       slk.keyline();
       return;
     }
-    st = input.value === q ? 'results' : 'input';
+    // An answer with no results leaves nothing to move to or open: the
+    // field is as before the search, and Enter searches again.
+    st = got.count && input.value === q ? 'results' : 'input';
     i = 0;
     found = got.total > got.count ? `${got.count} of ${got.total} results` : got.count === 1 ? '1 result' : `${got.count} results`;
     showCount();
@@ -275,6 +277,7 @@
     active: () => isOpen() && (document.activeElement === input || here()),
     hints: () => [
       ...(st === 'results' ? [{ keys: ['↑', '↓'], label: 'Move' }, { keys: ['↵'], label: 'Open the message', run: enter }] : [{ keys: ['↵'], label: 'Search', run: enter }]),
+      ...[slk.searchHere?.tab()].filter(Boolean), // Tab, while there is another scope (searchhere.js)
       { keys: ['Esc'], label: 'Back', run: close },
     ],
   });

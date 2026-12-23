@@ -73,6 +73,11 @@ function msgHTML([ts, uid, who, t, ap, body], cont) {
 }
 const parts = {
   head: () => `<div class="head-in" data-title="Thread in #${esc(state.chan)}"><span class="where">#${esc(state.chan)}</span><span class="chan">Thread from ${esc(state.msgs[0][2])}</span><span class="count">1 reply</span></div>`,
+  // The conversation the thread is in: Search, which Ctrl+F in Jump
+  // opens, shows in its column.
+  'channel-head': () => `<div class="head-in" data-title="#${esc(state.chan)}"><span class="chan"><span class="hash">#</span>${esc(state.chan)}</span></div>`,
+  channel: () => `<div class="msgs" data-team="${state.team}" data-thread="${esc(state.channel)}/"><div class="day" id="cd-1.0">Today</div><article class="msg" id="c-1.0"><time class="time">9:41<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Nadia Brook</span></div><div class="body">${state.msgs[0][5]}</div></div></article></div>`,
+  'channel-box': () => `<div data-team="${state.team}" data-thread="${esc(state.channel)}/" data-draft="" data-blocked="" data-placeholder="Message #${esc(state.chan)}"></div>`,
   thread: () => `<div class="msgs" data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}"><div class="day" id="d-1.0">Today</div>` + state.msgs.map((m) => msgHTML(m, false)).join('') + '</div>',
   box: () => `<div data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}" data-draft="" data-blocked="" data-also="Also send to #${esc(state.chan)}"></div>`,
   list: () => fs.readFileSync(path.join(fixture('list'), 'list-c1.html'), 'utf8'),
@@ -102,7 +107,7 @@ const slk = await stub({
     }
     return false;
   },
-  parts: ['head', 'thread', 'box', 'list', 'outcomes', 'jump'],
+  parts: ['head', 'thread', 'box', 'channel-head', 'channel', 'channel-box', 'list', 'outcomes', 'jump'],
 });
 
 // ---------- headless Chrome ----------
@@ -241,10 +246,29 @@ check('a failed join says why', (await J()).note === 'Slack did not let you join
 check('... and, slk\'s place as it was, nothing holds', !(await js('slk.holding()')), await keyline());
 
 // ---------- nothing matches ----------
-await js(`(() => { const i = document.querySelector('.jump-shade input'); i.value = ''; i.dispatchEvent(new Event('input')); })()`);
+// Jump opened anew: the failed join's reason goes with the Jump it was said in.
+await key('Escape');
+await settle();
+await key('p', { ctrl: true });
+await settle();
 await type('zz');
 await settle();
 check('nothing matching says so and points at search', (await J()).none === 'Nothing matches. Check the spelling, or search messages with Ctrl+F.', await J());
+check('with nothing matching the key line names Ctrl+F Search messages and Close, not Move and Open', JSON.stringify(await keyline()) === JSON.stringify(['Ctrl+F Search messages', 'Esc Close']), await keyline());
+await shot('760-switcher-none.png');
+// The key that line names works where it shows: Ctrl+F closes Jump and
+// opens Search with what was typed in its field.
+await key('f', { ctrl: true });
+await settle();
+const carried = await js(`(() => { const i = document.querySelector('#col-chan .search-head input'); return { search: !!i && i.getClientRects().length > 0, value: i?.value ?? null, focused: !!i && document.activeElement === i, holding: slk.holding() }; })()`);
+check('Ctrl+F in Jump closes it and opens Search with what was typed in its field, the cursor in it, and nothing holds', !(await J()).open && carried.search && carried.value === 'zz' && carried.focused && !carried.holding, { jump: (await J()).open, carried });
+check("... and the key line is Search's: Enter searches for it", (await keyline()).includes('↵ Search'), await keyline());
+await shot('760-switcher-to-search.png');
+await key('Escape'); // Search closes (before: Jump, which Ctrl+F had left open)
+await settle();
+await key('p', { ctrl: true });
+await settle();
+check('... and with rows to move to again the key line names Move and Open', JSON.stringify(await keyline()) === JSON.stringify(['↑↓ Move', '↵ Open', 'Esc Close']), await keyline());
 
 // ---------- Esc, clicks ----------
 await key('Escape');
@@ -274,8 +298,9 @@ check('a press beside the panel closes it', !(await J()).open, await J());
 
 // ---------- the list's key line and All keys ----------
 // P1.5: under 900 px the t3 look's Slack view shows Slack's list while
-// the keyboard is in it (spec 8): h brings it in to click.
-if (!(await js("document.getElementById('list').getClientRects().length > 0"))) await key('h');
+// the keyboard is in it (spec 8): h brings it in to click, past the
+// conversation's column.
+for (let i = 0; i < 2 && !(await js("document.getElementById('list').getClientRects().length > 0")); i++) await key('h');
 await tab.click('#list .lrow[data-id="C2"]');
 await settle();
 const kl = await keyline();

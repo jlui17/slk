@@ -117,6 +117,7 @@
     if (!again) kb.set(rowsEl.querySelector('.jump-row'), ask.since);
     mark();
     ask.show();
+    slk.keyline(); // its keys are the rows', or Ctrl+F's with none
   }
 
   // later asks Slack once typing pauses as long as slk's finder waits.
@@ -218,6 +219,17 @@
     });
   }
 
+  // toSearch is Ctrl+F in Jump, the key its line for no match names:
+  // Jump closes and Search opens with what was typed in its field, for
+  // Enter to search.
+  function toSearch() {
+    const q = input.value;
+    close();
+    slk.search.open();
+    slk.search.input.value = q;
+    slk.search.input.dispatchEvent(new Event('input'));
+  }
+
   input.addEventListener('input', () => {
     search(false);
     later();
@@ -230,6 +242,7 @@
     const act = {
       ArrowDown: () => move(1), 'Ctrl+n': () => move(1),
       ArrowUp: () => move(-1), 'Ctrl+p': () => move(-1),
+      'Ctrl+f': toSearch,
       Enter: () => pick(),
       Escape: close,
     }[k];
@@ -266,9 +279,12 @@
   slk.keepField(slk.layer({ name: 'jump', row: () => kb.el(), label: 'Jump', rank: slk.rank.panel, open: () => !shade.hidden, el: () => panel, close }), panel, input, close);
   slk.mode({
     active: () => !!at,
+    // With nothing matching what is typed there is no row to move to or
+    // open: the line names the key its "Nothing matches" points at.
     hints: () => [
-      { keys: ['↑', '↓'], label: 'Move' },
-      { keys: ['↵'], label: 'Open', run: () => pick() },
+      ...(at.q && !at.rows.length
+        ? [{ keys: ['Ctrl+F'], label: 'Search messages', run: toSearch }]
+        : [{ keys: ['↑', '↓'], label: 'Move' }, { keys: ['↵'], label: 'Open', run: () => pick() }]),
       { keys: ['Esc'], label: 'Close', run: close },
     ],
   });

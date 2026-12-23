@@ -37,7 +37,7 @@ func testChannel() Channel {
 // has no #. Its data-title is the page's title.
 func TestChannelHead(t *testing.T) {
 	c := testChannel()
-	want := `<div class="head-in" data-title="#kiosk-app"><span class="chan"><span class="hash">#</span>kiosk-app</span><span class="topic">Releases &amp; field reports</span></div>`
+	want := `<div class="head-in" data-title="#kiosk-app"><span class="chan"><span class="hash">#</span>kiosk-app</span><span class="topic" title="Releases &amp; field reports">Releases &amp; field reports</span></div>`
 	if got := renderChannelHead(c); got != want {
 		t.Errorf("channel header:\n got %s\nwant %s", got, want)
 	}

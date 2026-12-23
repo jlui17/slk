@@ -53,7 +53,7 @@ const parts = {
     return `<div data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}" data-draft="" data-blocked="" data-also="Also send to #${esc(state.chan)}"></div>`;
   },
   'channel-head'() {
-    return `<div class="head-in" data-title="#${esc(state.chan)}"><span class="chan"><span class="hash">#</span>${esc(state.chan)}</span><span class="topic">${esc(state.topic)}</span></div>`;
+    return `<div class="head-in" data-title="#${esc(state.chan)}"><span class="chan"><span class="hash">#</span>${esc(state.chan)}</span><span class="topic" title="${esc(state.topic)}">${esc(state.topic)}</span></div>`;
   },
   channel() {
     return `<div class="msgs" data-team="${state.team}" data-thread="${state.channel}/">` + state.chanMsgs.map((m, i) => msgHTML(m, i > 0 && state.chanMsgs[i - 1][1] === m[1], 'c-')).join('') + '</div>';
@@ -189,6 +189,22 @@ const head = await js(`(() => {
 check("the conversation's header has the star after the name and the menu at the right", JSON.stringify(head.kids) === JSON.stringify(['chan', 'cmd-btn cmd-star cmd-ctl', 'topic', 'cmd-btn cmd-more cmd-ctl']), head);
 check('the header keeps its height, and the star and menu are quieter than the name', head.height === headBefore && head.quiet, { headBefore, head });
 check('an unstarred conversation shows the outline star, labelled', head.star === 'false' && head.starLabel === 'Star this conversation', head);
+// A topic too long for the header is cut with …: its tooltip is the
+// whole topic.
+{
+  const short = state.topic;
+  state.topic = 'Releases, bugs and field reports for the rental kiosk app, and who is on call for the kiosks this week';
+  slk.push('channel-head');
+  await size(760, 600);
+  const topic = await js(`(() => { const t = document.querySelector('#chan-head .topic'); return { cut: t.scrollWidth > t.clientWidth, title: t.title }; })()`);
+  check('a topic too long for the header is cut there, and its tooltip is the whole topic', topic.cut && topic.title === state.topic, topic);
+  await shot('head-topic-760x600.png');
+  await size(1440, 900);
+  await shot('head-topic-1440.png');
+  state.topic = short;
+  slk.push('channel-head');
+  await size(760, 900);
+}
 
 await tab.click('#chan-head .cmd-star');
 await settle();
