@@ -573,11 +573,17 @@ await unfoldAll();
 // The still time left is read on the page's clock, with the time since
 // his Esc (since) and whether the page dates what it uncovered at his Esc
 // or after (dated): the wait is all of the still time but what passed
-// since his Esc, however long this check's round trips took.
+// since his Esc, however long this check's round trips took. He closes a
+// menu he sees: the page learns of an open layer's box at a measure, which
+// runs at a frame (page.js, measure), so a menu opened and closed inside
+// one frame was never drawn, covered nothing he saw, and uncovers
+// nothing. On a quiet machine this check's keys came that close.
+const frames = () => js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0))))');
 const uncovered = async (open, name) => {
   await leaveAll();
   await page.asReader("slk.pinned.view('thread')");
   await open();
+  await frames();
   const box = await js(`(() => { const m = document.querySelector('.pn-menu[data-menu="${name}"]'); const r = m.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()`);
   const under = await js(`(() => {
     const m = document.querySelector('.pn-menu[data-menu="${name}"]');
