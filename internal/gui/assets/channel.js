@@ -39,8 +39,11 @@ function chanTarget(msg) {
 // shrinks (slk.keepScroll), nor the column shrinking under a reader at its
 // newest message (a question closing under the last one): the browser
 // pulls the scroll up to keep it in range, and a scroll up that ends at
-// the bottom is never the reader's. A column too short to scroll asks on
-// a wheel up.
+// the bottom is never the reader's. Nor does the column getting taller
+// and a little shorter again at once under that reader (the box closing
+// as a hold's banner comes in): the scroll the browser pulled up is then
+// short of the bottom when its event comes, before the page has kept the
+// place (slk.heightDue). A column too short to scroll asks on a wheel up.
 function older() {
   if (askedOlder || !channel.firstElementChild?.dataset.more) return;
   askedOlder = true;
@@ -59,7 +62,7 @@ chanStream.addEventListener('scroll', () => {
   const top = chanStream.scrollTop;
   const atBottom = top + chanStream.clientHeight >= chanStream.scrollHeight - 1;
   if (top > 400) askedOlder = false;
-  else if (top < 200 && top < lastTop && chanStream.clientHeight && !atBottom && !slk.pageScrolled(chanStream)) older();
+  else if (top < 200 && top < lastTop && chanStream.clientHeight && !atBottom && !slk.heightDue(chanStream) && !slk.pageScrolled(chanStream)) older();
   if (chanStream.clientHeight && top + chanStream.clientHeight >= chanStream.scrollHeight - 4) newest();
   lastTop = top;
 });

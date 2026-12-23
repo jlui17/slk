@@ -5790,6 +5790,14 @@ slk.part('thread', (html) => slk.swap(thread, stream, html, 'm-'));
 // gets narrower or wider and its messages wrap anew: the observer runs
 // after the new layout, when the old scroll top no longer reaches the
 // bottom. A stream that is not shown has no height to keep.
+// heightSeen is each stream's own height as its observer below last saw
+// it. heightDue says whether s's height changed since: the layout has
+// pulled its scroll into range, and the next frame sends that scroll's
+// event before it runs the observers. So a scroll event that comes while
+// this holds may be the browser's, with the stream not yet back where the
+// page keeps it, and says nothing of where he scrolled.
+const heightSeen = new Map();
+slk.heightDue = (s) => s.clientHeight !== heightSeen.get(s);
 for (const s of document.querySelectorAll('.stream')) {
   new ResizeObserver(() => slk.keepPlace(s)).observe(s.firstElementChild);
   s.addEventListener('scroll', () => {
@@ -5807,17 +5815,18 @@ for (const s of document.querySelectorAll('.stream')) {
     else if (p) p.newest = s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
     if (own) keptPlaces.get(s).newest = true;
   }, { passive: true });
-  let height = s.clientHeight;
+  heightSeen.set(s, s.clientHeight);
   const atNewest = () => s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
   let newest = atNewest();
   // top is where the last scroll at this height left the stream.
   let top = s.scrollTop;
   s.addEventListener('scroll', () => {
-    if (s.clientHeight !== height) return;
+    if (slk.heightDue(s)) return;
     newest = atNewest();
     top = s.scrollTop;
   }, { passive: true });
   new ResizeObserver(() => {
+    const height = heightSeen.get(s);
     if (height && s.clientHeight) {
       // A scroll top at the end of the range and short of top is the
       // browser's clamp; any other is a scroll of the page's in this
@@ -5826,7 +5835,7 @@ for (const s of document.querySelectorAll('.stream')) {
       const atBottom = newest || from + height >= s.scrollHeight - 4;
       slk.keepScroll(s, atBottom ? s.scrollHeight : from + height - s.clientHeight);
     }
-    height = s.clientHeight;
+    heightSeen.set(s, s.clientHeight);
     newest = atNewest();
     top = s.scrollTop;
   }).observe(s);

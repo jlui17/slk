@@ -402,6 +402,44 @@ await js(`document.getElementById('tail').remove()`);
 await drawn();
 shrink.to = await js(`document.getElementById('chan-stream').scrollTop`);
 check('the column shrinking under the reader at its newest message asks for no older ones', shrink.from > 400 && shrink.to < 200 && asked().length === shrink.before, { ...shrink, asked: asked() });
+// The same reader's view getting taller and a little shorter again in one
+// task, as it does when his keys are held from the box: the box closes
+// and the banner comes in. The browser pulls the scroll up into range,
+// and the next frame sends that scroll's event before the page has put
+// the stream back at its newest message (a frame sends its scroll events
+// before it runs the observers). The stream is short of its newest then,
+// by no scroll of his: it asks for nothing. gap stands in for the box and
+// the banner; the view is first made short enough that the stream
+// scrolls by about 150 px, under the 200 where a scroll up asks.
+const flux = await js(`(() => {
+  const s = document.getElementById('chan-stream');
+  const gap = document.createElement('div');
+  gap.id = 'gap';
+  gap.style.flex = 'none';
+  s.after(gap);
+  let h = 0;
+  while (s.scrollHeight - s.clientHeight < 150 && h < 1000) gap.style.height = (h += 10) + 'px';
+  s.scrollTop = s.scrollHeight;
+  return { h, top: s.scrollTop };
+})()`);
+await drawn();
+flux.before = asked().length;
+Object.assign(flux, await js(`(async () => {
+  const s = document.getElementById('chan-stream');
+  const gap = document.getElementById('gap');
+  gap.style.height = '${flux.h - 60}px';
+  const clamped = s.scrollTop;
+  gap.style.height = '${flux.h - 40}px';
+  const short = s.scrollHeight - s.clientHeight - s.scrollTop;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return { clamped, short };
+})()`));
+await drawn();
+flux.end = await js(`(() => { const s = document.getElementById('chan-stream'); return s.scrollHeight - s.clientHeight - s.scrollTop; })()`);
+check('the view growing and getting a little shorter again in one task under the reader at its newest message (the box closing as the hold\'s banner comes in) asks for no older ones, and the stream is back at its newest',
+  flux.top >= 100 && flux.top < 200 && flux.clamped < flux.top && flux.short >= 10 && asked().length === flux.before && flux.end <= 4, { ...flux, asked: asked() });
+await js(`document.getElementById('gap').remove()`);
+await drawn();
 push('channel');
 await settle();
 
