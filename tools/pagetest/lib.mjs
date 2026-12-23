@@ -170,7 +170,11 @@ const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
 // carries the counter before it and after it. With s.blank, every part
 // but outcomes renders empty, as slk's store is before a page joins.
 // s.slowCommits (ms) answers each GET commits that much later, with age
-// reckoned as the answer is written. The page hears of each
+// reckoned as the answer is written. PAGE_TEST_SLOW_START (ms) answers
+// that much later the first GET commits of each page (since=0): a page
+// that is loaded and that slk has not fed yet, as a busy machine shows
+// it for a while; a check passes under it when it waits for the page's
+// first draw and not for a time (b.drawn). The page hears of each
 // commit on the event stream (event: commit) and fetches every commit
 // after the last it applied (GET commits?since=N); the log keeps the last
 // 16, and a page further behind gets a snapshot of every part, by no one,
@@ -211,6 +215,7 @@ const handledMs = 50;
 const logSize = 16;
 export const placeParts = ['channel', 'thread', 'box', 'channel-box', 'form', 'view-apphome', 'view-drafts', 'view-activity', 'view-threads'];
 export const movedReason = 'slk moved; nothing was sent.';
+const slowStart = Number(process.env.PAGE_TEST_SLOW_START) || 0;
 // rows is types a check adds as a feature would, each with the row slk
 // would have for it (one that moves nothing).
 export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [], appHost = '' }) {
@@ -385,7 +390,8 @@ export async function stub({ part: served, action, other, parts = [], versions =
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(a));
       };
-      if (s.slowCommits) setTimeout(answer, s.slowCommits);
+      const late = s.slowCommits || (name === 'commits?since=0' ? slowStart : 0);
+      if (late) setTimeout(answer, late);
       else answer();
     } else if (req.method === 'GET' && name.startsWith('part/') && (out = render(name.slice(5))) !== undefined) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -901,18 +907,52 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     await b.cdp('Page.captureScreenshot', { format: 'png' });
     await sleep(250);
   };
-  // open loads url and waits until the new page has loaded and, where it
-  // is slk's page, has applied slk's first change (slk.chosen says where
-  // his keys are). A page that never gets there is left after about a
-  // second.
-  b.open = async (url) => {
-    await b.js('(window.__opening = 1, 0)').catch(() => {});
-    await b.cdp('Page.navigate', { url });
-    for (let i = 0; i < 50; i++) {
-      const up = await b.js('!window.__opening && document.readyState === "complete" && (typeof slk === "undefined" || !!slk.chosen?.())').catch(() => false);
-      if (up) return;
+  // drawn waits until the page that is loading has drawn for the first
+  // time: a new document (not the one a navigation or a reload is
+  // leaving), loaded, and, where it is slk's page, fed and painted: slk's
+  // first commits applied and what they show on screen, which is when the
+  // page sets where his keys are (page.js: paintFirst, slk.chosen). A page
+  // whose first commits show no conversation, thread or view has nothing
+  // to paint first, and is drawn two frames after they are applied. How
+  // long that takes is the machine's: a check that loads or reloads the
+  // page waits here and never for a time (static.mjs holds it; b.open and
+  // b.reload end in it, and a page that loads itself again is followed by
+  // it, after b.leaving). What the page still waits for after DRAWN_IN is
+  // thrown, and the check ends there.
+  const DRAWN_IN = 30_000;
+  const undrawn = `(() => {
+    if (window.__leaving) return 'the page before it is still there';
+    if (document.readyState !== 'complete') return 'its document is still ' + document.readyState;
+    if (typeof slk === 'undefined' || slk.chosen?.()) return '';
+    if (typeof version !== 'number' || typeof firstPaintDue !== 'boolean') return 'page.js no longer has version and firstPaintDue, which b.drawn (tools/pagetest/lib.mjs) reads';
+    if (!version) return "slk's first commits are not applied";
+    return firstPaintDue ? 'the first paint of what slk shows is still owed' + (document.visibilityState === 'hidden' ? ' (the page is hidden, and paints nothing)' : '') : 'frames';
+  })()`;
+  b.leaving = () => b.js('(window.__leaving = 1, 0)').catch(() => {});
+  b.drawn = async () => {
+    const t0 = Date.now();
+    for (;;) {
+      const waits = await b.js(undrawn).catch(() => 'it has no document to ask yet');
+      if (!waits) return;
+      if (waits === 'frames') {
+        await b.js('new Promise((r) => { const t = setTimeout(r, 1000); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); })').catch(() => {});
+        return;
+      }
+      if (Date.now() - t0 > DRAWN_IN) throw new Error(`the page was not drawn in ${DRAWN_IN / 1000} s: ${waits}`);
       await sleep(20);
     }
+  };
+  // open loads url, and reload loads the page again; each waits until
+  // the new page is drawn.
+  b.open = async (url) => {
+    await b.leaving();
+    await b.cdp('Page.navigate', { url });
+    await b.drawn();
+  };
+  b.reload = async () => {
+    await b.leaving();
+    await b.cdp('Page.reload', {});
+    await b.drawn();
   };
   // scriptErrors is what the page's scripts threw or logged as errors,
   // less a resource that was not there (a part the stub does not serve).

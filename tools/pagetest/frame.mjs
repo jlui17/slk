@@ -80,8 +80,8 @@ async function settle() { await sleep(250); }
 
 
 await size(760, 900);
-await cdp('Page.navigate', { url: pageURL });
-await sleep(1000);
+await tab.open(pageURL);
+await tab.seen();
 
 // ---------- the frame ----------
 const m = await js(`({
@@ -330,8 +330,8 @@ await key('Escape');
 await js(`box.value = ''; box.dispatchEvent(new Event('input')); document.activeElement.blur()`);
 state.outcomes = [];
 await size(1440, 900);
-await cdp('Page.reload');
-await sleep(1000);
+await tab.reload();
+await tab.seen();
 await shot('1440-rest.png');
 await size(760, 900);
 await shot('760-rest-after.png');

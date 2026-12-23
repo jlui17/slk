@@ -9888,6 +9888,21 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   showed under his keys holds once, with his keys put in the view: the
   openers of the Drafts question and the App Home confirm end that
   hold and press again.
+- **A check waits for the page's first draw, never for a time**: a
+  check loads the page with `open` and loads it again with `reload`
+  (`lib.mjs`), and both end in `drawn`: the new document loaded, slk's
+  first commits applied, and what they show painted, which is when the
+  page sets where his keys are (`paintFirst`). A page whose commits
+  show nothing to choose is drawn two frames after them. `seen` after
+  it waits out the quiet after the first paint, for a check that reads
+  or presses what a reader would. How long a page takes to draw is the
+  machine's: a landing gate's `button` read no buttons 1000 ms after
+  `Page.navigate` while 15 other checks held slots. After 30 s `drawn`
+  throws what the page still waits for. `PAGE_TEST_SLOW_START=1500`
+  answers each page's first pull that much later, and a check that
+  waits for a time fails under it. Rejected: longer sleeps, which only
+  move the load at which the check fails and cost every run their
+  length.
 - **A hold never comes back by itself**: with `PAGE_TEST_HOLD_REPEAT=1`,
   `lib.mjs` notes the act of his (a key, a press, or a key run as his,
   `asReader`) that raised each hold, and after `endHold` does that act

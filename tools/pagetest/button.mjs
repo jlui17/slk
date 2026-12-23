@@ -53,8 +53,8 @@ const L = '1764928680.000100'; // links
 const PLAN = '1764929520.000100';
 const E = '1764930600.000100'; // an ephemeral's legacy buttons
 await size(760, 900);
-await cdp('Page.navigate', { url: pageURL });
-await sleep(1000);
+await tab.open(pageURL);
+await tab.seen();
 
 // ---------- what draws as a button ----------
 const drawn = await js(`({ press: [...document.querySelectorAll('button.press')].map((b) => b.textContent), labels: [...document.querySelectorAll('span.btn')].map((b) => b.textContent) })`);

@@ -47,8 +47,8 @@ const key = async (k, o) => {
 };
 const system = (theme) => cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
 async function load() {
-  await cdp('Page.navigate', { url: slk.url });
-  await sleep(1200);
+  await tab.open(slk.url);
+  await tab.seen();
   await tab.endHold();
 }
 const toast = () => js(`document.querySelector('.toast')?.title || ''`);

@@ -104,8 +104,8 @@ async function typeSlowly(text, gap) {
 }
 
 await size(760, 900);
-await cdp('Page.navigate', { url: slk.url });
-await sleep(1000);
+await tab.open(slk.url);
+await tab.seen();
 
 // ---------- typing in the page reaches slk's box ----------
 await tab.key('i');
@@ -229,8 +229,8 @@ await tab.endHold();
 // ---------- a reload ----------
 mark = posts.length;
 await type(', and more');
-await cdp('Page.reload');
-await sleep(1200);
+await tab.reload();
+await tab.seen();
 w = writes(mark);
 check('a reload right after typing writes what slk had not taken, as the page goes', slots['C1/1.0'] === 'half a thought, and more' && w.length >= 1, { slot: slots['C1/1.0'], w });
 check('... and the reloaded page shows it', (await boxState()).value === 'half a thought, and more', await boxState());

@@ -240,13 +240,8 @@ const posted = (slk, from, type) => until(() => slk.posts.slice(from).find((p) =
 //   go(n)        slk shows another thread or conversation (1), or the
 //                first again (0)
 const boxOf = (name) => messageBoxes.find((b) => b.name === name);
-// reloaded reloads the page and waits for slk's first change on the new
-// one: the page that goes carries a mark the new one lacks.
-async function reloaded() {
-  await js('(window.__beforeReload = 1, 0)');
-  await page.cdp('Page.reload');
-  if (!(await until(() => js(`!window.__beforeReload && typeof slk !== 'undefined' && !!slk.chosen?.()`).catch(() => false), 6000))) throw new Error('the page did not come back after the reload');
-}
+// reloaded reloads the page and waits until the new one is drawn.
+const reloaded = () => page.reload();
 // drafted is a scene of a box whose text is slk's box's (box.js). st is
 // its stub's state, key the thread or conversation slk shows, moves the
 // parts each move of slk's pushes.

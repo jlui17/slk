@@ -75,11 +75,11 @@ function answer(id, st, why = '') { state.outcomes.push([id, st, why]); push('ou
 async function scene(name, keep = false) { state.scene = name; state.over = {}; push(...ALL); await sleep(400); if (!keep) await tab.endHold(); }
 // A reload after slk moved opens held (page.js keeps the counter of his
 // last choice for the tab): he goes on.
-async function reload() { posts.length = 0; state.outcomes = []; state.edit = ''; await cdp('Page.navigate', { url: pageURL }); await sleep(1200); await tab.endHold(); }
+async function reload() { posts.length = 0; state.outcomes = []; state.edit = ''; await tab.open(pageURL); await tab.seen(); await tab.endHold(); }
 
 await size(1440, 900);
-await cdp('Page.navigate', { url: pageURL });
-await sleep(1200);
+await tab.open(pageURL);
+await tab.seen();
 
 const which = (process.env.ONLY || '').split(',').filter(Boolean);
 const run = (n) => !which.length || which.includes(n);
