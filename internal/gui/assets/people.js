@@ -175,7 +175,7 @@
       const why = await written;
       if (card?.id !== at) return;
       if (why) sayCard('refused', `Not copied: the browser refused (${why}). It is in the key line below to copy by hand.`);
-      else sayCard('done', what === 'email' ? 'Copied email' : 'Copied huddle link');
+      else slk.toast(what === 'email' ? 'Copied the email' : 'Copied huddle link', 'done');
     });
   }
 
@@ -257,8 +257,8 @@
   // openConversation asks slk to open the direct message with users (one)
   // or the group message (several), names being how the page showed
   // them. say tells where it stands; done runs once slk switched to it,
-  // or opened it without switching (slk's words then show under the
-  // column's header).
+  // or opened it without switching (slk's words then show in a toast,
+  // toasts.js).
   async function openConversation(users, names, t, say, done) {
     const id = newID();
     say('', 'Opening…');
@@ -271,7 +271,7 @@
       if (state === 'pending') return;
       if (state !== 'done') return say(state, reason);
       done();
-      if (reason) slk.sayMove?.(reason, 'done');
+      if (reason) slk.toast(reason, 'done');
     });
   }
 

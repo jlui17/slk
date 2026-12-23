@@ -7,7 +7,7 @@
 //
 //   node tools/pagetest/cmdline.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
-import { stub, browser, check, done, sleep, movers, fixture } from './lib.mjs';
+import { stub, browser, check, done, sleep, movers, fixture, confirmed, confirms } from './lib.mjs';
 
 // slk's table, as threadpage_cmdline_fork.go renders it (sorted).
 const table = { activity: 'route', agent: 'route', bookmarks: 'route', compact: 'refuse', delmarks: 'run', drafts: 'route', help: 'route', huddle: 'route', marks: 'route', on: 'refuse', only: 'refuse', pins: 'route', q: 'refuse', reload: 'route', retitle: 'route', sp: 'refuse', suppress: 'route', suppressed: 'route', version: 'run', vsp: 'refuse', ws: 'route' };
@@ -118,7 +118,7 @@ await page.key('Enter');
 await sleep(300);
 c = await C();
 check('Enter sends a command slk runs to slk, and closes the line', JSON.stringify(lines()) === '["version"]' && !c.open, { lines: lines(), c });
-check('what slk says shows in the key line', c.toast === 'slk 1.4.0 (abc1234).' && c.kind === '', c);
+check('what slk says once it ran shows as a confirmation: a toast, or in the slk look the key line', await confirms(page, 'slk 1.4.0 (abc1234).'), { said: await confirmed(page), c });
 await page.shot('cmdline-toast-1440.png');
 
 await page.key(':');

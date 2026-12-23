@@ -8,7 +8,7 @@
 //
 //   node tools/pagetest/people.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
-import { stub, browser, check, done, sleep, esc, fixture, clipboardOf } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, fixture, clipboardOf, confirmed, confirms } from './lib.mjs';
 
 const ACTIVE = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.5" class="fill"/></svg>';
 const AWAY = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.25"/></svg>';
@@ -207,15 +207,15 @@ check("a click on Nadia Brook's name asks for the message's author", last('profi
 check('... her card: Active with its filled dot, title, huddle, status, email', c.pres === 'Active' && c.shape && ['Kiosk lead', '🎧 In a huddle', '🚲 Riding to the depot', 'nadia@tidewater.example'].every((r) => c.rows.includes(r)), c.rows);
 check('... and all four buttons', JSON.stringify(c.buttons) === JSON.stringify(['message', 'slack', 'email', 'huddle']), c.buttons);
 
-// e copies through slk; the card says so once slk did.
+// e copies through slk; a toast says so once slk did.
 check('(the clipboard is marked before e)', (await clipboard.mark('before e')) === 'ok', '');
 await page.key('e');
-await until(async () => (await C()).note === 'Copied email');
-check('e asks slk to copy her email, and the card says "Copied email" once slk did', JSON.stringify([last('copy-profile')?.team, last('copy-profile')?.user, last('copy-profile')?.what]) === JSON.stringify(['T1', 'U1', 'email']) && (await C()).note === 'Copied email', [last('copy-profile'), (await C()).note]);
+await until(() => confirms(page, 'Copied the email'));
+check('e asks slk to copy her email, and a toast says "Copied the email" once slk did', JSON.stringify([last('copy-profile')?.team, last('copy-profile')?.user, last('copy-profile')?.what]) === JSON.stringify(['T1', 'U1', 'email']) && (await confirms(page, 'Copied the email')) && !(await C()).note, [last('copy-profile'), await confirmed(page), (await C()).note]);
 check('... and the email the card shows is on the clipboard', (await clipboard.read()) === 'nadia@tidewater.example', await clipboard.read());
 await page.key('c');
-await until(async () => (await C()).note === 'Copied huddle link');
-check('c copies the huddle link the same way', last('copy-profile')?.what === 'huddle' && (await C()).note === 'Copied huddle link', last('copy-profile'));
+await until(() => confirms(page, 'Copied huddle link'));
+check('c copies the huddle link the same way', last('copy-profile')?.what === 'huddle' && (await confirms(page, 'Copied huddle link')) && !(await C()).note, [last('copy-profile'), await confirmed(page)]);
 check('... and the link slk gave is on the clipboard', (await clipboard.read()) === HUDDLE, await clipboard.read());
 
 // The focus stays on a button across a part update; Enter presses it.
@@ -415,8 +415,8 @@ await page.endHold(); // slk refusing his own switch holds the keys until he goe
 state.open = 'busy';
 await page.key('Enter');
 await until(async () => !(await P()).open);
-const said = await js(`[...document.querySelectorAll('.move-note')].map((n) => n.textContent).join('')`);
-check('opened while the terminal is busy: the picker closes and slk\'s words show under the header', said === 'Opened the conversation with Nadia Brook. slk did not switch to it because you are busy in the terminal.', said);
+const said = await confirmed(page);
+check('opened while the terminal is busy: the picker closes and slk\'s words show in a toast', said.includes('Opened the conversation with Nadia Brook. slk did not switch to it because you are busy in the terminal.'), said);
 state.open = 'done';
 
 // The picker's field keeps the page's keys.

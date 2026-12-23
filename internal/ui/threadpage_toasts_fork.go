@@ -25,7 +25,7 @@ import (
 
 // pageSaysDone is the actions whose script shows what they did where the
 // user acted ("Copied the text", the reply in the thread, the card's
-// "Copied email", the search bar's "Search wrapped"), so slk's toast
+// "Copied the email", the search bar's "Search wrapped"), so slk's toast
 // for them would say it twice. A command is named "command <name>".
 var pageSaysDone = map[string]bool{
 	gui.ActionReply:                           true,

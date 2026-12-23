@@ -7,7 +7,7 @@
 //
 //   node tools/pagetest/marks.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
-import { stub, browser, check, done, sleep, esc, fixture } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, fixture, confirmed, confirms } from './lib.mjs';
 
 const fx = (name) => fs.readFileSync(fixture('merged', 'thread', name), 'utf8');
 const P = '1764927660.000100'; // the thread's first message
@@ -100,7 +100,7 @@ await settle();
 let p = lastPost();
 check('then a marks the selected reply, naming the workspace, thread and message', p.type === 'set-mark' && p.letter === 'a' && p.team === 'T1'
   && p.channel === 'C1' && p.thread === P && p.message === R && !(await isOpen('marks-wait')), p);
-check("slk's done shows under the message", (await noteUnder(`m-${R}`)).startsWith('Marked as a.'), await noteUnder(`m-${R}`));
+check("slk's done shows in a toast, and nothing under the message", (await confirms(page, "Marked as a. Press ' then a to come back here.")) && !(await noteUnder(`m-${R}`)), { toasts: await confirmed(page), note: await noteUnder(`m-${R}`) });
 
 await page.key('m');
 // Shift goes down on its own first, as on a keyboard.
@@ -192,7 +192,7 @@ await settle();
 p = lastPost();
 check("in the list, m then b marks the keyboard's conversation", row && p.type === 'set-channel-mark' && p.channel === row && p.letter === 'b' && p.team === 'T1'
   && rowLine.some((h) => h.includes('until slk quits')), { row, p, rowLine });
-check("slk's done shows under the list", (await js("document.querySelector('#list .ls-note').textContent")).startsWith('Marked '));
+check("slk's done shows in a toast, and nothing under the list", (await confirmed(page)).some((t) => /^Marked .+ as b\. Press ' then b to come back\.$/.test(t)) && !(await js("document.querySelector('#list .ls-note').textContent")), await confirmed(page));
 await page.key('l');
 await page.key('l');
 

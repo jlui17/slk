@@ -231,20 +231,22 @@
   // ---------- The notice of a move: a toast ----------
 
   // slk's notice of the reader's newest move (the part's .pn-notice)
-  // shows as a toast in the window's top right corner (pinned.css), where
-  // T3 Code shows its toasts: for 5 s from when the page first showed it,
-  // held while the pointer is on it, gone at once by its close button. A
-  // newer notice takes its place. One there when the page loads is an old
-  // one and does not show. Its Undo, or u, takes back that notice's move;
+  // shows as a toast in the window's top right corner, in the stack every
+  // toast shows in (toasts.js, toasts.css), where T3 Code shows its
+  // toasts: for 5 s from when the page first showed it (twice a plain
+  // toast's time: its Undo is to be read and reached), held while the
+  // pointer is on the stack, gone at once by its close button. A newer
+  // notice takes its place. One there when the page loads is an old one
+  // and does not show. Its Undo, or u, takes back that notice's move;
   // a press or a key on it as it shows, or as another takes its place, is
   // refused for the still time (page.js), and what it covered counts as
   // just uncovered when it goes, as for the hold's banner (measure).
   const toastShows = 5000;
   const toastEl = make('div', 'pn-toast');
   toastEl.id = 'pn-toast';
-  toastEl.setAttribute('role', 'status');
   toastEl.hidden = true;
-  document.body.append(toastEl);
+  const toasts = document.getElementById('toasts');
+  toasts.append(toastEl);
   const closeIcon = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
   function hideToast() {
     clearTimeout(noticeTimer);
@@ -260,8 +262,8 @@
     notice.left -= performance.now() - notice.from;
     notice.from = 0;
   }
-  toastEl.addEventListener('mouseover', holdToast);
-  toastEl.addEventListener('mouseleave', () => notice && !notice.from && !toastEl.hidden && runToast());
+  for (const on of ['mouseover', 'mousemove']) toasts.addEventListener(on, () => slk.pointerMoved() && holdToast());
+  toasts.addEventListener('mouseleave', () => notice && !notice.from && !toastEl.hidden && runToast());
   // showToast draws the toast of the notice src: slk's words, its Undo
   // (with its key) and its close button, both naming its move.
   function showToast(src) {
@@ -285,6 +287,8 @@
     kids.push(x);
     for (const k of ['id', 'ring', 'channel', 'thread']) toastEl.dataset[k] = src.dataset[k];
     toastEl.replaceChildren(...kids);
+    // Under the toasts that show already: none of them moves for it.
+    if (toastEl.hidden) toasts.append(toastEl);
     toastEl.hidden = false;
     // A title with slk's words after it is cut here, at a letter: the
     // browser's own ellipsis leaves the rest of the letter it cut as a
@@ -297,31 +301,7 @@
       nm.title = nm.textContent;
       for (let n = letters.length; n > 0 && over(); n--) nm.textContent = `${letters.slice(0, n - 1).join('').trimEnd()}…`;
     }
-    queueMicrotask(placeToast);
   }
-  // placeToast puts the toast 12 px under the headers of what lies under
-  // its corner: the columns' headers and the open thread's line under its
-  // header (threadstate.js), which holds Un-settle or Wake at its right.
-  // After every batch of slk's, since that line comes with the thread's
-  // state, once every part's marks are back (a microtask: before the
-  // frame paints or measures), and on a resize.
-  function placeToast() {
-    if (toastEl.hidden) return;
-    const right = innerWidth - 16;
-    const left = right - toastEl.offsetWidth;
-    let top = 52;
-    for (const el of document.querySelectorAll('#head, #chan-head, .ts-row')) {
-      if (!visible(el)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.right > left && r.left < right && r.top < 120) top = Math.max(top, r.bottom);
-    }
-    toastEl.style.top = `${Math.round(top + 12)}px`;
-  }
-  slk.marks.push({ clear() {}, apply: () => queueMicrotask(placeToast) });
-  addEventListener('resize', placeToast);
-  // A divider the reader drags changes the headers' place with no resize
-  // event (resize.js).
-  (slk.onWidths ||= []).push(placeToast);
 
   // drawNotice shows the newest notice's toast and rings what it is
   // about for the first 2.4 s: the row, or the folded shelf's or group's
@@ -339,7 +319,7 @@
       notice = { id, at: drawnOnce ? performance.now() : -Infinity, left: toastShows, from: 0 };
       if (drawnOnce) {
         showToast(el);
-        if (!toastEl.matches(':hover')) runToast();
+        if (!toasts.matches('.pointer-on:hover')) runToast();
       }
     }
     const age = performance.now() - notice.at;
@@ -978,7 +958,7 @@
   // ---------- Presses ----------
 
   // A press keeps the cursor where it is (a box keeps it).
-  for (const el of [slot, toastEl, ...Object.values(menus).map((m) => m.el)]) el.addEventListener('mousedown', (e) => e.preventDefault());
+  for (const el of [slot, ...Object.values(menus).map((m) => m.el)]) el.addEventListener('mousedown', (e) => e.preventDefault());
   addEventListener('resize', () => placeField());
   toastEl.addEventListener('click', (e) => {
     if (e.target.closest('.pn-close')) return hideToast();
@@ -1015,7 +995,7 @@
   // A click elsewhere, or the cursor going into a field, takes the
   // keyboard out of the sidebar.
   document.addEventListener('click', (e) => {
-    if (inSide && !slot.contains(e.target) && !e.target.closest('.pn-menu, #pn-toast, #keyline')) leave();
+    if (inSide && !slot.contains(e.target) && !e.target.closest('.pn-menu, #toasts, #keyline')) leave();
   });
   document.addEventListener('focusin', () => {
     if (inField()) leave();

@@ -1,12 +1,13 @@
 // The message's More menu (more.js) and the forward picker (forward.js):
 // the menu from the bar and from M, its rows and their keys, each key on
 // the selected message without the menu, "Copied" only once slk says it
-// copied, the forward picker and its question, and the question before a
-// link preview goes. slk's answers are the stub's. Run on lib.mjs's stub
+// copied and then in a toast (toasts.js), as every action's done is, the
+// forward picker and its question, and the question before a link
+// preview goes. slk's answers are the stub's. Run on lib.mjs's stub
 // and headless Chrome; every person and message is invented.
 //
 //   node tools/pagetest/more.mjs   (tools/page-test.sh runs every check)
-import { lookOf, stub, browser, check, done, sleep, esc } from './lib.mjs';
+import { lookOf, stub, browser, check, done, sleep, esc, confirmed, confirms } from './lib.mjs';
 
 // ---------- the stub slk ----------
 const SELF = 'U2';
@@ -165,6 +166,9 @@ const click = (sel) => tab.click(sel);
 const wait = (ms = 300) => sleep(ms);
 const q = (ts) => `#m-${ts.replace('.', '\\\\.')}`;
 const pick = async (ts) => {
+  // A toast may show over the message's text for its few seconds: his
+  // press on the text comes once it is gone.
+  for (let i = 0; i < 150 && (await confirmed(tab)).length; i++) await sleep(40);
   await click(`${q(ts).replace(/\\\\/g, '\\')} .body p`);
   await wait();
 };
@@ -181,6 +185,9 @@ const menu = () => js(`(() => { const p = document.getElementById('more-menu');
     order: [...p.children].map((e) => e.className.split(' ')[0]),
     reacted: [...p.querySelectorAll('.more-reacted')].map((r) => r.querySelector('.emoji').textContent + ' ' + r.querySelector('.who-reacted').textContent) }; })()`);
 const noteOf = (ts) => js(`document.querySelector('${q(ts)} .note')?.textContent || ''`);
+// done says the page's toast says want and nothing is said under ts.
+const doneSaid = async (ts, want) => (await confirms(tab, want)) && !(await noteOf(ts));
+const doneShown = async (ts) => ({ toasts: await confirmed(tab), note: await noteOf(ts) });
 const bar = (ts) => js(`[...document.querySelectorAll('${q(ts)} > .acts button')].map((b) => b.dataset.action)`);
 const fwd = () => js(`(() => { const s = document.querySelector('.forward-shade'); const a = s.querySelector('.forward-ask');
   return { open: !s.hidden, what: s.querySelector('.forward-what').textContent, of: s.querySelector('.target-of').textContent, focused: document.activeElement === s.querySelector('input'),
@@ -249,11 +256,11 @@ await key('y');
 await wait(300);
 let p = last('copy');
 check('y has slk copy the message\'s text, naming the message', p?.what === 'text' && target(p, '1.0'), p);
-check('... while slk has not written it, the page does not say Copied', !(await noteOf('1.0')).includes('Copied'), await noteOf('1.0'));
+check('... while slk has not written it, the page does not say Copied', !(await noteOf('1.0')).includes('Copied') && !(await confirmed(tab)).some((t) => t.includes('Copied')), await doneShown('1.0'));
 release();
 hold = false;
 await wait(300);
-check('... once slk says it wrote it: "Copied the text"', (await noteOf('1.0')) === 'Copied the text', await noteOf('1.0'));
+check('... once slk says it wrote it: "Copied the text", in a toast', (await doneSaid('1.0', 'Copied the text')), await doneShown('1.0'));
 mode = 'fail';
 await key('y');
 await wait(500);
@@ -267,7 +274,7 @@ await wait(50);
 check('Y in the menu closes it and says it asks Slack for the link', !(await menu()).open && (await noteOf('1.0')) === 'Getting the link from Slack…', await noteOf('1.0'));
 await wait(400);
 p = last('copy');
-check('... has slk copy the link to the message, and says so once done', p?.what === 'link' && target(p, '1.0') && (await noteOf('1.0')) === 'Copied the link to this message', { p, note: await noteOf('1.0') });
+check('... has slk copy the link to the message, and says so once done', p?.what === 'link' && target(p, '1.0') && (await doneSaid('1.0', 'Copied the link to this message')), { p, ...(await doneShown('1.0')) });
 const links = sent('copy').filter((x) => x.body.what === 'link').length;
 await key('C');
 await wait(400);
@@ -283,12 +290,12 @@ check('c on a message with a code block and a URL lists both, numbered', m.open 
 await key('1');
 await wait(400);
 p = last('copy');
-check('... 1 copies the code block, naming the list it chose from', p?.what === 'piece' && p.piece === 0 && p.pieces === 'aa11' && target(p, '1.0') && (await noteOf('1.0')) === 'Copied the code block', { p, note: await noteOf('1.0') });
+check('... 1 copies the code block, naming the list it chose from', p?.what === 'piece' && p.piece === 0 && p.pieces === 'aa11' && target(p, '1.0') && (await doneSaid('1.0', 'Copied the code block')), { p, ...(await doneShown('1.0')) });
 await pick('2.0');
 await key('c');
 await wait(400);
 p = last('copy');
-check('c on a message with one URL copies it at once', p?.what === 'piece' && p.piece === 0 && p.pieces === 'bb22' && target(p, '2.0') && !(await menu()).open && (await noteOf('2.0')) === 'Copied the URL', { p, note: await noteOf('2.0') });
+check('c on a message with one URL copies it at once', p?.what === 'piece' && p.piece === 0 && p.pieces === 'bb22' && target(p, '2.0') && !(await menu()).open && (await doneSaid('2.0', 'Copied the URL')), { p, ...(await doneShown('2.0')) });
 
 // ---------- open in herdr ----------
 await pick('3.0');
@@ -296,11 +303,11 @@ await key('O');
 await wait(400);
 p = last('open-link-in');
 check('O opens the message\'s one Slack link in a new herdr tab', p?.in === 'tab' && p.url === 'https://acme.slack.com/archives/C2/p200' && target(p, '3.0'), p);
-check('... and says where', (await noteOf('3.0')) === 'Opened #launches in a new herdr tab', await noteOf('3.0'));
+check('... and says where, in a toast', (await doneSaid('3.0', 'Opened #launches in a new herdr tab')), await doneShown('3.0'));
 await altO();
 await wait(400);
 p = last('open-link-in');
-check('Alt+O opens it in a herdr pane to the right', p?.in === 'pane' && target(p, '3.0') && (await noteOf('3.0')) === 'Opened #launches in a new herdr pane to the right', { p, note: await noteOf('3.0') });
+check('Alt+O opens it in a herdr pane to the right', p?.in === 'pane' && target(p, '3.0') && (await doneSaid('3.0', 'Opened #launches in a new herdr pane to the right')), { p, ...(await doneShown('3.0')) });
 await pick('2.0');
 const opens = sent('open-link-in').length;
 await key('O');
@@ -375,7 +382,7 @@ check('Enter on the question forwards, and the picker closes', !(await fwd()).op
 await wait(400);
 p = last('forward');
 check('... slk forwards the message to the one chosen', p?.to === 'C2' && target(p, '1.0') && sent('forward').length === 1, p);
-check('... and says so once Slack took it', (await noteOf('1.0')) === 'Forwarded to #launches', await noteOf('1.0'));
+check('... and says so in a toast once Slack took it', (await doneSaid('1.0', 'Forwarded to #launches')), await doneShown('1.0'));
 mode = 'fail';
 await key('F');
 await wait(500);
@@ -456,7 +463,7 @@ check('Enter removes it and says so while Slack answers', (await noteOf('2.0')) 
 await wait(400);
 p = last('remove-preview');
 check('... slk removes the one chosen, by its id and URL', p?.preview === 2 && p.url === 'https://example.org/log' && target(p, '2.0') && sent('remove-preview').length === 1, p);
-check('... and says when it is done', (await noteOf('2.0')) === 'Preview removed. It goes once Slack sends the message again.', await noteOf('2.0'));
+check('... and says when it is done, in a toast', (await doneSaid('2.0', 'Preview removed. It goes once Slack sends the message again.')), await doneShown('2.0'));
 
 // ---------- All keys ----------
 await key('?');

@@ -11,7 +11,7 @@
 // stub's; every person and message is invented.
 //
 //   node tools/pagetest/copy.mjs   (tools/page-test.sh runs every check)
-import { stub, browser, check, done, sleep, esc, clipboardOf } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, clipboardOf, confirmed, confirms } from './lib.mjs';
 
 // ---------- the stub slk ----------
 const state = {
@@ -123,15 +123,19 @@ await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
 await cdp('Page.navigate', { url: slk.url });
 await until(async () => (await js(`!!document.querySelector('${q('1.0')}')`)));
 
-// copies runs press and checks that the clipboard then holds want and the
-// note under ts says said.
+// quiet waits until the page confirms nothing: the same words said again
+// while their toast shows make no second toast (toasts.js).
+const quiet = () => until(async () => !(await confirmed(tab)).length, 6000);
+// copies runs press and checks that the clipboard then holds want and a
+// toast says said, with nothing left under the message ts.
 async function copies(name, ts, press, want, said) {
   check(`(the clipboard is marked before ${name})`, (await mark(`before ${name}`)) === 'ok', 'the page could not write the mark');
+  await quiet();
   await press();
-  // The note goes after a while: it is the one the wait saw.
-  const saw = await until(async () => (await noteOf(ts)) === said);
-  const got = { clip: await clip(), note: saw ? said : await noteOf(ts) };
-  check(`${name}: the clipboard holds ${JSON.stringify(want)}, and the note says "${said}"`, got.clip === want && got.note === said, got);
+  // The toast goes after a while: it is the one the wait saw.
+  const saw = await until(() => confirms(tab, said));
+  const got = { clip: await clip(), saw, said: await confirmed(tab), note: await noteOf(ts) };
+  check(`${name}: the clipboard holds ${JSON.stringify(want)}, and a toast says "${said}"`, got.clip === want && saw && !got.note, got);
 }
 
 await pick('1.0');
@@ -160,10 +164,11 @@ await copies('c on a message with one URL', '2.0', () => key('c'), 'https://exam
 // after it: the write started in the press still lands.
 hold = true;
 check('(the clipboard is marked before a late link)', (await mark('before a late link')) === 'ok', '');
+await quiet();
 await key('C');
 await until(async () => (await noteOf('2.0')) === 'Getting the link from Slack…');
-const early = { clip: await clip(), note: await noteOf('2.0') };
-check('while Slack has not given the link, the clipboard keeps what it had and nothing says Copied', early.clip === 'before a late link' && !early.note.includes('Copied'), early);
+const early = { clip: await clip(), note: await noteOf('2.0'), said: await confirmed(tab) };
+check('while Slack has not given the link, the clipboard keeps what it had and nothing says Copied', early.clip === 'before a late link' && !early.note.includes('Copied') && !early.said.length, early);
 await sleep(6000);
 // The stand-in's own rule, which is Chrome's: a write the page starts now,
 // with no press of his in the last 5 s, is refused.
@@ -171,13 +176,15 @@ const outside = await js(`navigator.clipboard.writeText('outside a press').then(
 check('(the stand-in refuses a write with no press behind it, as Chrome does, and keeps what it had)', outside === "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied." && (await clip()) === 'before a late link', { outside, clip: await clip() });
 hold = false;
 release();
-const lateSaid = await until(async () => (await noteOf('2.0')) === 'Copied the link to this message');
-const late = { clip: await clip(), note: lateSaid ? 'Copied the link to this message' : await noteOf('2.0') };
-check('the link that came 6 s after the press is on the clipboard, and then the page says Copied', late.clip === COPIES['2.0'].link && late.note === 'Copied the link to this message', late);
+const lateSaid = await until(() => confirms(tab, 'Copied the link to this message'));
+const late = { clip: await clip(), lateSaid, note: await noteOf('2.0') };
+check('the link that came 6 s after the press is on the clipboard, and then the page says Copied, the note under the message gone', late.clip === COPIES['2.0'].link && lateSaid && !late.note, late);
 
 // ---------- the browser refuses the write ----------
 check('(the clipboard is marked before the refusal)', (await mark('before the refusal')) === 'ok', '');
 denyWrites(true);
+// The toast of the late link shows over the first message's corner.
+await quiet();
 await pick('1.0');
 await tab.click(`#m-1\\.0 > .acts button[data-action="copy"]`);
 await until(async () => !!(await offer()));
@@ -196,8 +203,11 @@ const chosen = { selected: await js('getSelection().toString()'), toast: await t
 check('a click on the offered link tries again, and with the write still refused selects all of it and says so', chosen.selected === COPIES['1.0'].link && chosen.toast.startsWith('The browser refused again') && chosen.clip === 'before the refusal', chosen);
 await copyKey();
 await until(async () => !(await offer()));
-const taken = { clip: await clip(), offer: await offer(), toast: await toast() };
-check('... his own ⌘C puts it on the clipboard, the offer goes, and the page says Copied', taken.clip === COPIES['1.0'].link && !taken.offer && taken.toast === 'Copied', taken);
+// The toast first: it goes while the clipboard is read from the other tab.
+const takenSaid = await until(() => confirms(tab, 'Copied'));
+const taken = { clip: await clip(), offer: await offer(), said: takenSaid };
+check('... his own ⌘C puts it on the clipboard, the offer goes, and the page says Copied', taken.clip === COPIES['1.0'].link && !taken.offer && taken.said, taken);
+await quiet();
 
 // The text, refused, then the browser lets the page write again, as by
 // default: a click on the offer copies it, every line, inside the click.
@@ -207,8 +217,9 @@ check('y refused: the note says not copied, and the offer holds the text, every 
 denyWrites(false);
 await tab.click('.copy-offer .copy-offer-text');
 await until(async () => !(await offer()));
-const again = { clip: await clip(), offer: await offer(), toast: await toast() };
-check('... with the write allowed again, a click on the offer copies the text and says Copied', again.clip === COPIES['1.0'].text && !again.offer && again.toast === 'Copied', again);
+const againSaid = await until(() => confirms(tab, 'Copied'));
+const again = { clip: await clip(), offer: await offer(), said: againSaid };
+check('... with the write allowed again, a click on the offer copies the text and says Copied', again.clip === COPIES['1.0'].text && !again.offer && again.said, again);
 
 check('no script errors', tab.scriptErrors().length === 0, tab.scriptErrors());
 

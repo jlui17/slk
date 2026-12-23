@@ -354,7 +354,7 @@
     const next = list[(list.indexOf(shown()) + 1) % list.length];
     store(builtins.includes(next) && next.id === systemTheme() ? null : next.id);
     apply();
-    slk.toast(`Theme: ${next.name}.`);
+    slk.toast(`Theme: ${next.name}.`, 'done');
   }
 
   // skippedLine names the first namedMax of the files slk skipped, each

@@ -42,7 +42,7 @@
     if (e.target.closest('.copy-offer-close')) return hide();
     if (!e.target.closest('.copy-offer-text')) return;
     const why = await slk.copy(offered().textContent);
-    if (!why) return slk.toast('Copied');
+    if (!why) return slk.toast('Copied', 'done');
     getSelection().selectAllChildren(offered());
     slk.toast(`The browser refused again (${why}). The text is selected: press ⌘C.`, 'refused');
   });
@@ -51,7 +51,7 @@
   offer.addEventListener('copy', () => {
     setTimeout(() => {
       hide();
-      slk.toast('Copied');
+      slk.toast('Copied', 'done');
     });
   });
   document.getElementById('keyline-right').prepend(offer);

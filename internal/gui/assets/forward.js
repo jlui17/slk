@@ -5,7 +5,8 @@
 // since Slack posts a forward at once and cannot take it back: Enter or y
 // forwards, Esc or n goes back to the list. slk forwards through its own
 // call for F; its finder never opens and its mode never moves. The
-// message says where the forward stands.
+// message says where the forward stands, and a toast (toasts.js) that it
+// is done.
 //
 // The picker names its message, and closes once that message is no
 // longer the target (target.js): it left the page, or the screen.
@@ -15,18 +16,8 @@
 // covering the columns. Its names stay inside this function: every feature's script
 // shares the page's global scope.
 (() => {
-  // tell puts words under msg; a passing one goes after a while, unless
-  // something else was said there since.
-  function tell(msg, kind, text, passing = false) {
-    const n = note(msg.id, kind, text);
-    if (passing) {
-      setTimeout(() => {
-        if (notes.get(msg.id) !== n) return;
-        notes.delete(msg.id);
-        redraw();
-      }, 4000);
-    }
-  }
+  // tell puts words under msg.
+  const tell = (msg, kind, text) => note(msg.id, kind, text);
 
   const shade = document.createElement('div');
   shade.className = 'forward-shade';
@@ -207,8 +198,11 @@
       return;
     }
     slk.track(id, (state, reason) => {
-      if (state === 'done') tell(msg, 'done', `Forwarded to ${r.name}`, true);
-      else if (state !== 'pending') tell(msg, state, reason);
+      if (state === 'done') {
+        notes.delete(msg.id);
+        redraw();
+        slk.toast(`Forwarded to ${r.name}`, 'done');
+      } else if (state !== 'pending') tell(msg, state, reason);
     });
   }
 

@@ -121,7 +121,7 @@ func TestPageToasts_WhatThePageSaysItselfIsNotSaidTwice(t *testing.T) {
 	}
 }
 
-// The card says "Copied email" itself, so slk's toast for the copy does
+// The card says "Copied the email" itself, so slk's toast for the copy does
 // not reach the page as well.
 func TestPageToasts_ACopyFromTheCardIsSaidOnce(t *testing.T) {
 	app, _, pageURL := peoplePage(t)

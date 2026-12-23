@@ -21,7 +21,7 @@
     kinds = new Map([...(html.firstElementChild?.children || [])].map((i) => [i.dataset.name, i.dataset.kind]));
   });
 
-  const say = (state, reason) => reason && slk.toast(reason, state === 'done' ? '' : state);
+  const say = (state, reason) => reason && slk.toast(reason, state);
 
   // A command routed to the header menu's item of the column the keyboard
   // is in: the item's own refusal, when it has one, is said.

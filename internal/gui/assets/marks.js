@@ -70,18 +70,10 @@
     return msg && !msg.pending ? slk.target(msg) : {};
   }
 
-  // say puts what slk said where the user acted: under the message, under
-  // the list, in the marks list, or under the keyboard's column's header.
-  function sayOn(msg, kind, text) {
-    const n = note(msg.id, kind, text);
-    if (kind === 'info') {
-      setTimeout(() => {
-        if (notes.get(msg.id) !== n) return;
-        notes.delete(msg.id);
-        redraw();
-      }, 4000);
-    }
-  }
+  // say puts why slk did nothing where the user acted: under the message,
+  // under the list, in the marks list, or under the keyboard's column's
+  // header. That a mark is set is said in a toast (toasts.js).
+  const sayOn = (msg, kind, text) => note(msg.id, kind, text);
   function sayInList(kind, text) {
     const n = document.querySelector('#list .ls-note');
     if (!n) return slk.sayMove?.(text, kind);
@@ -179,11 +171,13 @@
     slk.keyline();
   };
 
+  // That a mark is set is said with its keys as key caps.
+  const cap = slk.keyCap;
   function setMark(w, letter) {
     if (w.kind === 'row') {
       sayInList('', '');
       send({ type: 'set-channel-mark', channel: w.id, letter }, (state, reason) => {
-        if (state === 'done') sayInList('info', `Marked ${w.name} as ${letter}. Press ' then ${letter} to come back.`);
+        if (state === 'done') slk.toast([`Marked ${w.name} as `, cap(letter), '. Press ', cap("'"), ' then ', cap(letter), ' to come back.'], 'done');
         else sayInList(state, reason);
       });
       return;
@@ -194,7 +188,7 @@
     redraw();
     send({ type: 'set-mark', ...slk.target(msg), letter }, (state, reason) => {
       const now = slk.find(msg) || msg;
-      if (state === 'done') sayOn(now, 'info', `Marked as ${letter}. Press ' then ${letter} to come back here.`);
+      if (state === 'done') slk.toast(['Marked as ', cap(letter), '. Press ', cap("'"), ' then ', cap(letter), ' to come back here.'], 'done');
       else sayOn(now, state, reason);
     });
   }

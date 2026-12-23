@@ -35,12 +35,14 @@
 //   wheel-then-picture-<ms>: the same with a picture's header (its size,
 //     and no event the page hears) pushing down a link his wheel brought
 //     into view, never measured.
-//   wheel-then-timer: the page's own timer (marks.js clearing its
-//     "Marked as a." note) runs 395 ms after his wheel's scroll event
-//     and brings a link never in view up under his pointer, with no
-//     scroll; wheel-timer-same-frame: the same in that event's task;
-//     wheel-then-copy-note: more.js's "Copied the text", on its own
-//     2500 ms timer. A click at once does nothing and says why.
+//   wheel-then-timer: a timer of the page's clears a note under a
+//     message 395 ms after his wheel's scroll event and brings a link
+//     never in view up under his pointer, with no scroll;
+//     wheel-timer-same-frame: the same in that event's task. A click at
+//     once does nothing and says why. (No script of the page clears a
+//     note by a timer now: what an action did is said in a toast,
+//     toasts.js. The note and its timer are the check's own, made with
+//     the page's note and redraw, so the rule stays held.)
 //   wheel-brings-unseen: his wheel alone brings a link never in view
 //     under his resting pointer: clickWaits says 0 at once.
 //   hover: slk's scroll while a move of his pointer (a pixel to and fro
@@ -1555,29 +1557,22 @@ cells['wheel-brings-unseen'] = async (r) => {
   }
 };
 
-// wheel-then-timer: a change the page's own timer makes. The message
-// above the mention's is marked (m a, slk says done), so "Marked as a."
-// shows under it, and marks.js clears that note 4000 ms later. The test
-// holds the page's timer and lets it run 395 ms after his wheel's scroll
-// event (on a timer of the page's; wheel-timer-same-frame: in that
-// event's task, measured with his scroll). The mention's message is tall,
-// a link at the head of each line, and his pointer rests on it all the
-// while (the action bar stays on it: nothing asks for a measure). His
-// wheel (300 px down) leaves one of its links, never in view, 2 px under
-// the stream's bottom; the note going brings it up under his pointer,
-// with no scroll. A click at once does nothing and says why.
-// wheel-then-copy-note: the same with more.js's "Copied the text" (his y,
-// slk says done), which its own timer clears 2500 ms later.
+// wheel-then-timer: a change a timer of the page's makes. A note shows
+// under the message above the mention's (the check says it with the
+// page's note), and a timer clears it as a script of the page would
+// (notes.delete, redraw). The test runs that timer 395 ms after his
+// wheel's scroll event (on a timer of the page's; wheel-timer-same-frame:
+// in that event's task, measured with his scroll). The mention's message
+// is tall, a link at the head of each line, and his pointer rests on it
+// all the while (the action bar stays on it: nothing asks for a
+// measure). His wheel (300 px down) leaves one of its links, never in
+// view, 2 px under the stream's bottom; the note going brings it up
+// under his pointer, with no scroll. A click at once does nothing and
+// says why.
 const PREV = "[...document.querySelectorAll('#chan-stream article.msg')].find((m) => m.nextElementSibling?.id === 'c-5.0' || m.nextElementSibling?.contains(document.getElementById('c-5.0')))";
 const NOTE = `(${PREV}?.querySelector('.main > .note')?.textContent || '')`;
-// A note slk's done puts under a message, and the page's timer that
-// clears it: the keys that ask, the action they send, the timer's delay,
-// the note's text.
-const NOTES = {
-  mark: { keys: ['m', 'a'], type: 'set-mark', after: 4000, says: 'Marked as a.' },
-  copy: { keys: ['y'], type: 'copy', after: 2500, says: 'Copied the text' },
-};
-for (const [name, ms, from] of [['wheel-then-timer', 395, NOTES.mark], ['wheel-timer-same-frame', 0, NOTES.mark], ['wheel-then-copy-note', 395, NOTES.copy]]) {
+const SAYS = 'A note of the check.';
+for (const [name, ms] of [['wheel-then-timer', 395], ['wheel-timer-same-frame', 0]]) {
   cells[name] = async (r) => {
     try {
       const W = 300;
@@ -1590,22 +1585,12 @@ for (const [name, ms, from] of [['wheel-then-timer', 395, NOTES.mark], ['wheel-t
       if (!(await js(`!!${PREV}`))) throw new Error("no message right above the mention's");
       const off = `(document.getElementById('c-5.0').getBoundingClientRect().top - ${PREV}.getBoundingClientRect().top)`;
       const off0 = await js(off);
-      // His keys on that message, slk's done held until the page's timer
-      // is the test's to run.
+      // The note under that message, and what a timer of the page's would
+      // clear it with, held for the test to run.
       await page.asReader(`(() => { const el = ${PREV}; slk.focusColumn?.(el.closest('.stream-in')); select(el); document.activeElement?.blur?.(); return 0; })()`);
       await sleep(300);
-      state.pending = true;
-      const n = h.s.posts.length;
-      for (const k of from.keys) await page.key(k);
-      await h.until(() => h.s.posts.slice(n).some((p) => p.type === from.type), 3000);
-      const asked = h.s.posts.slice(n).find((p) => p.type === from.type);
-      if (!asked) throw new Error(`${from.keys.join(' ')} sent no ${from.type}`);
-      await js(`(window.__soHeld = null, window.__soST = setTimeout, setTimeout = (fn, t, ...a) => (t === ${from.after} && !window.__soHeld ? (window.__soHeld = fn, 0) : window.__soST(fn, t, ...a)), 0)`);
-      for (const oc of state.outcomes) if (oc[0] === asked.id) oc.splice(1, 2, 'done');
-      h.s.push('outcomes');
-      if (!(await untilFast(`${NOTE}.startsWith(${JSON.stringify(from.says)})`, 3000))) throw new Error("slk's done did not show under the message");
-      await js('(setTimeout = window.__soST, 0)');
-      if (!(await js('!!window.__soHeld'))) throw new Error(`the page set no ${from.after} ms timer for its note`);
+      await js(`(() => { const id = ${PREV}.id; const n = note(id, 'info', ${JSON.stringify(SAYS)}); window.__soHeld = () => { if (notes.get(id) !== n) return; notes.delete(id); redraw(); }; return 0; })()`);
+      if (!(await untilFast(`${NOTE} === ${JSON.stringify(SAYS)}`, 3000))) throw new Error('the note did not show under the message');
       r.note = (await js(off)) - off0;
       if (r.note < 10) throw new Error(`the note moves the mention's message ${r.note} px`);
       // The mention's message tall, a link at each line's head (slk's
@@ -1614,7 +1599,7 @@ for (const [name, ms, from] of [['wheel-then-timer', 395, NOTES.mark], ['wheel-t
       h.s.push('channel');
       if (!(await untilFast("document.getElementById('c-5.0').getBoundingClientRect().height > 1200", 3000))) throw new Error("the mention's message did not grow");
       await sleep(600);
-      if (!(await js(`${NOTE}.startsWith(${JSON.stringify(from.says)})`))) throw new Error('the edit took the note');
+      if ((await js(NOTE)) !== SAYS) throw new Error('the edit took the note');
       // A link 500 px or more into the message and above the window, with
       // no record; then W + 2 px under the stream's bottom (a script's
       // scroll), so the place it comes to lies on the message before his
@@ -1666,9 +1651,7 @@ for (const [name, ms, from] of [['wheel-then-timer', 395, NOTES.mark], ['wheel-t
       const k = w.findIndex(([x0, at]) => x0 === 'measure' && at >= Math.floor(r.moment.ran));
       r.atMeasure = k < 0 ? null : { hisScroll: w[k][2], changedSince: w[k][3], on: w[k][4], had: w[k][5] };
     } finally {
-      state.pending = false;
       untall();
-      await js('(window.__soST && (setTimeout = window.__soST), 0)').catch(() => {});
     }
   };
 }
@@ -1704,7 +1687,7 @@ for (const cell of new Set(rows.map((r) => r.cell))) {
   else if (cell === 'wheel-change-same-frame') check("wheel-change-same-frame: in his wheel's scroll event the tall message under his pointer goes short (by hand, as slk's edit), and a link never in view comes up under it: a click at once does nothing and says why", of.every((r) => !r.error && r.out === 'refused'), of);
   else if (cell === 'wheel-far-picture-same-frame') check("wheel-far-picture-same-frame: as wheel-picture-same-frame with a wheel of 600 px, the link moved back by his wheel above the window: a click at once does nothing and says why", of.every((r) => !r.error && r.out === 'refused' && r.backBottom < 0), of);
   else if (cell === 'wheel-far-then-move-300') check("wheel-far-then-move-300: as wheel-then-move-300 with a wheel of 600 px, the link moved back by his wheel above the window: a click at once does nothing and says why", of.every((r) => !r.error && r.out === 'refused' && r.sizeSame && r.backBottom < 0), of);
-  else if (cell === 'wheel-then-timer' || cell === 'wheel-timer-same-frame' || cell === 'wheel-then-copy-note') check(`${cell}: his wheel leaves a link never in view just under the stream's bottom; ${cell === 'wheel-timer-same-frame' ? "in his wheel's scroll event" : '395 ms after'}, the page's own timer clears its note ${cell === 'wheel-then-copy-note' ? '"Copied the text"' : '"Marked as a."'} above, and the link comes up under his resting pointer with no scroll: a click at once does nothing and says why`, of.every((r) => !r.error && r.out === 'refused'), of);
+  else if (cell === 'wheel-then-timer' || cell === 'wheel-timer-same-frame') check(`${cell}: his wheel leaves a link never in view just under the stream's bottom; ${cell === 'wheel-timer-same-frame' ? "in his wheel's scroll event" : '395 ms after'}, a timer of the page's clears a note above, and the link comes up under his resting pointer with no scroll: a click at once does nothing and says why`, of.every((r) => !r.error && r.out === 'refused'), of);
   else if (cell === 'wheel-picture-same-frame') check("wheel-picture-same-frame: the picture's size comes in his wheel's scroll event (by hand, no event and no change of the DOM), pushing a link his wheel brought into view, never measured, under his pointer: a click at once does nothing and says why", of.every((r) => !r.error && r.out === 'refused'), of);
   else if (cell === 'hover-after-wheel') check("hover-after-wheel: his wheel brings a Drafts row under his resting pointer, the browser hovers it, and the row's Delete (shown by :hover alone, in the page all along) shows under the pointer: a click at once does nothing and says why", of.every((r) => !r.error && r.out === 'refused'), of);
   else if (cell === 'hover-same-frame') check("hover-same-frame: in his wheel's scroll event a Drafts row's Delete shows (by hand, as :hover, no DOM change and no size) under his resting pointer; moved back by his scroll it stood in view: a click at once does nothing and says why", of.every((r) => !r.error && r.out === 'refused'), of);

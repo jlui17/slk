@@ -1,4 +1,54 @@
-/* slk's toast in the key line: plain, with the info mark, one line. */
+/* ---------- The toasts in the window's corner ----------
+   Where T3 Code puts its toasts: the top right, below the column headers
+   and the open thread's line under its header (toasts.js, place sets the
+   stack's top), 16 px in, at most 360 px wide, the pinned move's card
+   and one confirmation at most, one under the other. Over
+   the page and out of its layout, so they move nothing; under the menus
+   and the key line (50), over the panels and shades. A toast only fades
+   in, so its buttons do not move as it shows (page.js, the still rule).
+   Its close button sits inside its box: what it covers is its box. Its
+   words wrap whole: the first line in the strong ink, what follows
+   muted. The slk look draws none (toasts.js). */
+#toasts { display: none; }
+[data-look="t3"] {
+  #toasts {
+    position: fixed; z-index: 49; top: 64px; right: 16px; width: min(360px, calc(100vw - 32px));
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  #toasts > * {
+    position: relative; box-sizing: border-box; pointer-events: auto;
+    display: flex; align-items: flex-start; gap: 10px; padding: 11px 34px 11px 14px;
+    background: var(--float); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--pop-shadow);
+    font: 400 13px/18px var(--label-face); color: var(--ink);
+    animation: toast-in 0.15s ease-out;
+  }
+  #toasts > [hidden] { display: none; }
+  /* The pinned move's toast while a menu or a dialog stands where it is
+     (toasts.js): out of sight, its place kept. */
+  #toasts > .under-layer { visibility: hidden; }
+  #toasts .t { flex: 1; min-width: 0; }
+  #toasts .t b, #toasts .tt { overflow-wrap: anywhere; }
+  /* (The pinned move's second line is cut past two lines: pinned.css.) */
+  #toasts .t b, .toast-card .tt { display: block; }
+  #toasts .t b { font-weight: 600; font-size: 13.5px; color: var(--ink-bold); }
+  #toasts .tt { color: color-mix(in srgb, var(--ink-muted) 75%, var(--ink-bold)); }
+  /* A key the words name is a key cap, as tall as their line: it adds
+     nothing to the line's height. */
+  #toasts .t kbd { margin: -2px 0; }
+  .toast-x, .pn-close {
+    position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; background: none; color: var(--ink-muted);
+  }
+  .toast-x:hover, .pn-close:hover { background: var(--hover); color: var(--ink-bold); }
+  .toast-x svg, .pn-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
+}
+@keyframes toast-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-look="t3"] #toasts > * { animation: none; }
+}
+
+/* ---------- The key line's word ----------
+   slk's toast in the key line: plain, with the info mark, one line. */
 .keyline .toast {
   /* A long toast leaves the hints at least 440px (a question's keys fit)
      of the line's width (page.js sets --line-w). */

@@ -11,7 +11,7 @@
 //   node tools/pagetest/themes.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
 import path from 'node:path';
-import { stub, browser, check, done, sleep, fixture } from './lib.mjs';
+import { stub, browser, check, done, sleep, fixture, confirmed } from './lib.mjs';
 
 const FIX = fixture('themes');
 const ANSWER = JSON.parse(fs.readFileSync(path.join(FIX, 'answer.json'), 'utf8'));
@@ -52,6 +52,15 @@ async function load() {
   await tab.endHold();
 }
 const toast = () => js(`document.querySelector('.toast')?.title || ''`);
+// named is the newest confirmation, the theme's name: a toast in the t3
+// look, whose title has no last full stop (put back here), the key line's
+// word in the slk look.
+// In the slk look the name shows in the key line, once a failure said
+// there has gone (toasts.js: no confirmation takes a failure's place).
+const named = async () => {
+  for (const end = Date.now() + 5000; Date.now() < end && !/^Theme: /.test((await confirmed(tab)).at(-1) || ''); await sleep(40));
+  return ((await confirmed(tab)).at(-1) || '').replace(/[^.]$/, '$&.');
+};
 // now is what the page shows: its root's look and theme, the stored id,
 // each named variable as the root computes it, and the page's ground.
 const now = (vars = []) =>
@@ -78,13 +87,13 @@ for (const look of ['t3', 'slk']) {
 
   await key('y', { ctrl: true });
   r = await now();
-  check(`${look}: Ctrl+Y goes to Dark, and names it`, r.theme === 'dark' && r.id === 'dark' && r.inline === 0 && (await toast()) === 'Theme: Dark.', [r, await toast()]);
+  check(`${look}: Ctrl+Y goes to Dark, and names it`, r.theme === 'dark' && r.id === 'dark' && r.inline === 0 && (await named()) === 'Theme: Dark.', [r, await named()]);
 
   await key('y', { ctrl: true });
   const nightVars = ['--ground', '--sunk', '--card', '--ink-bold', '--ink-muted', '--line', '--blue', '--amber', '--amber-wash'];
   r = await now(nightVars);
   const want = { '--ground': NIGHT.colors.canvas, '--sunk': NIGHT.colors.sidebar, '--card': NIGHT.colors.surface, '--ink-bold': NIGHT.colors.text, '--ink-muted': NIGHT.colors.textMuted, '--line': NIGHT.colors.border, '--blue': NIGHT.colors.accent, '--amber': NIGHT.colors.warningForeground, '--amber-wash': NIGHT.colors.warningSurface };
-  check(`${look}: Ctrl+Y again reaches the first file, Harbor Night, and names it`, r.id === 'harbor-night' && (await toast()) === 'Theme: Harbor Night.', [r.id, await toast()]);
+  check(`${look}: Ctrl+Y again reaches the first file, Harbor Night, and names it`, r.id === 'harbor-night' && (await named()) === 'Theme: Harbor Night.', [r.id, await named()]);
   check(`${look}: ... its colours are the file's, dark, and the page's ground is its canvas`, JSON.stringify(r.vars) === JSON.stringify(want) && r.theme === 'dark' && r.scheme === 'dark' && r.ground === rgb(NIGHT.colors.canvas), [r, want]);
 
   await load();
@@ -94,13 +103,13 @@ for (const look of ['t3', 'slk']) {
   await key('y', { ctrl: true });
   r = await now(['--ground', '--sunk', '--blue', '--ink-bold', '--amber-dot', '--on-primary']);
   check(`${look}: Ctrl+Y reaches the short form file, Paper Light, light, with its seeds and colours`,
-    r.id === 'paper-light' && r.theme === 'light' && (await toast()) === 'Theme: Paper Light.' && r.vars['--ground'] === PAPER.canvas && r.vars['--blue'] === PAPER.accent &&
+    r.id === 'paper-light' && r.theme === 'light' && (await named()) === 'Theme: Paper Light.' && r.vars['--ground'] === PAPER.canvas && r.vars['--blue'] === PAPER.accent &&
       r.vars['--ink-bold'] === PAPER.colors.text && r.vars['--amber-dot'] === PAPER.colors.warning && r.ground === rgb(PAPER.canvas), [r, await toast()]);
   check(`${look}: ... its named colour is dropped (the list takes the canvas), and a role it lacks takes the t3 look's light value`, r.vars['--sunk'] === PAPER.canvas && r.vars['--on-primary'] === '#ffffff', r.vars);
 
   await key('y', { ctrl: true });
   r = await now();
-  check(`${look}: Ctrl+Y after the last file is Light again, the system's: nothing stored, no colour of its own`, r.theme === 'light' && r.id === null && r.inline === 0 && (await toast()) === 'Theme: Light.', [r, await toast()]);
+  check(`${look}: Ctrl+Y after the last file is Light again, the system's: nothing stored, no colour of its own`, r.theme === 'light' && r.id === null && r.inline === 0 && (await named()) === 'Theme: Light.', [r, await named()]);
 }
 
 // A file that is gone: the page shows the system's built-in.
@@ -125,7 +134,7 @@ await cdp('Network.clearBrowserCookies');
 await load();
 await key('y', { ctrl: true }); // from Dark, the system's, to the file
 r = await now(['--ground']);
-check('a name with markup shows as its text, and makes no element', (await toast()) === 'Theme: <img src=x id=injected> Marked.' && !(await js(`!!document.getElementById('injected')`)) && r.vars['--ground'] === '#202020', [await toast(), r]);
+check('a name with markup shows as its text, and makes no element', (await named()) === 'Theme: <img src=x id=injected> Marked.' && !(await js(`!!document.getElementById('injected')`)) && r.vars['--ground'] === '#202020', [await named(), r]);
 
 // Many files skipped: the line names three, each name cut short, and
 // counts the rest, so its length has a bound and the page stays quick.

@@ -247,7 +247,7 @@
     if (!shown || shown.sending || shown.needsSlack || !slot.querySelector('.form-submit')) return;
     const values = [...slot.querySelectorAll('.ff')].map((ff) => ({ block: ff.dataset.block, action: ff.dataset.action, value: valueOf(ff) }));
     const label = shown.app || shown.title;
-    post('form-submit', { gen: Number(shown.gen), values }, () => slk.sayMove?.(label ? `Sent to ${label}.` : 'Sent.', 'done'));
+    post('form-submit', { gen: Number(shown.gen), values }, () => slk.toast(label ? `Sent to ${label}.` : 'Sent.', 'done'));
   }
   const cancel = () => post('form-close', {});
   const openInSlack = () => post('form-open-in-slack', {});

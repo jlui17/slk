@@ -5,7 +5,7 @@
 // invented.
 //
 //   node tools/pagetest/header.mjs   (tools/page-test.sh runs every check)
-import { stub, browser, check, done, sleep, esc, clipboardOf } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, clipboardOf, confirmed, confirms } from './lib.mjs';
 
 // ---------- the stub slk ----------
 // msgs: [ts, uid, who, time, ampm, bodyHTML] as internal/gui renders them.
@@ -240,7 +240,7 @@ check('(the clipboard is marked before H)', (await clipboard.mark('before H')) =
 await tab.key('H');
 await settle();
 N = await noteOf('#col-chan');
-check('H works without the menu too, and says what slk said', N.text === 'Copied huddle link.' && N.kind === 'info' && posted().filter((p) => p.name === 'huddle').length === 2, N);
+check('H works without the menu too, and a toast says what slk said', (await confirms(tab, 'Copied huddle link.')) && !N.text && posted().filter((p) => p.name === 'huddle').length === 2, { said: await confirmed(tab), N });
 check('... and the link slk gave is on the clipboard', (await clipboard.read()) === 'https://app.slack.com/huddle/T1/C1', await clipboard.read());
 
 // Hide a person: the newest message is Rowan's.
@@ -267,7 +267,7 @@ state.answers['hide-author'] = ['done', 'Hiding Rowan Ashby everywhere.'];
 await tab.key('2');
 await settle();
 check('2 hides the author everywhere, naming the message', has(last(), { type: 'hide-author', team: 'T1', channel: 'C1', thread: '', message: '13.0', everywhere: true }), last());
-check("slk's words show under the header", (await noteOf('#col-chan')).text === 'Hiding Rowan Ashby everywhere.', await noteOf('#col-chan'));
+check("slk's words show in a toast", (await confirms(tab, 'Hiding Rowan Ashby everywhere.')) && !(await noteOf('#col-chan')).text, { said: await confirmed(tab), note: await noteOf('#col-chan') });
 
 await openMenu('#chan-head');
 await clickItem('Hidden people');
@@ -278,6 +278,7 @@ slk.push('hidden');
 await settle();
 check('the list shows each hidden person in slk\'s words, with a way back', JSON.stringify(await menuItems()) === JSON.stringify(['Rowan Ashby (U2), everywhere Show again']), await menuItems());
 await shot('commands-760-hidden.png');
+check('the menu he opened where that toast showed took the toast away: none covers Show again', !(await confirmed(tab)).length, await confirmed(tab));
 await tab.click('.cmd-rule .btn');
 await settle();
 check('Show again removes that rule', has(last(), { type: 'unhide-author', team: 'T1', author: 'U2', in: '' }), last());
@@ -337,7 +338,7 @@ state.answers['command agent'] = ['done', 'Marked agent thread (@Pilot).'];
 await clickItem('Mark as agent');
 await settle();
 check(':agent from the menu names the thread, and the mark the menu showed', has(last(), { type: 'command', name: 'agent', team: 'T1', channel: 'C1', thread: '10.0', marked: false }), last());
-check("slk's answer shows under the thread's header", (await noteOf('#col-main')).text === 'Marked agent thread (@Pilot).', await noteOf('#col-main'));
+check("slk's answer shows in a toast", (await confirms(tab, 'Marked agent thread (@Pilot).')) && !(await noteOf('#col-main')).text, { said: await confirmed(tab), note: await noteOf('#col-main') });
 await openMenu('#head');
 await settle();
 check('the menu then offers to unmark it', (await menuItems())[0] === 'Unmark agent thread :agent', await menuItems());

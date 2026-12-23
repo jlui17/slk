@@ -61,6 +61,7 @@ apps
 more
 people
 copy
+confirmations
 pins
 marks
 targets

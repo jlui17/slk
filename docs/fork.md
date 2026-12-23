@@ -6703,7 +6703,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     |---|---|---|
     | his scroll taken in before the measure judges | `scrollsSeen` at the measure's start | measure-takes-own |
     | a place his first scroll of a scroller counts from | `scrollersHeld`: a scroller is taken in the first time a measure draws a control it holds | first-wheel-450, first-wheel-at-once |
-    | nothing the page heard of since the last measure | `measureSoon` marks every cause (`changedSince`) but his own two: the bar following his pointer (`his-hover`) and his scroll (`his-scroll`); slk's changes and the page's own timers (marks.js, more.js and forward.js clearing their notes) come in through the DOM's mutation observer | wheel-timer-same-frame |
+    | nothing the page heard of since the last measure | `measureSoon` marks every cause (`changedSince`) but his own two: the bar following his pointer (`his-hover`) and his scroll (`his-scroll`); slk's changes and a timer of the page's (one that clears a note) come in through the DOM's mutation observer | wheel-timer-same-frame |
     | no stream's box or content changed size since the last measure | `paneSizesSeen` at the measure: each stream's client width and height and its content's offset width and height | wheel-far-picture-same-frame |
     | the measure is the one in the frame after his scroll | `measureSoon('his-scroll')`: his scroll's mark (`hisScroll`) ends there | wheel-far-then-move-300 |
     | it stood out of view before the scrolls since the last measure | `cameFrom`: its box moved back by how far each scroller holding it scrolled since the last measure (`measuredAt`), whoever scrolled it | hover-same-frame, hover-after-wheel |
@@ -6716,9 +6716,10 @@ The frame (`index.html`, `page.css`, `page.js`):
     600 px wheel leaves the moved-back box above the window. The
     stream's size also stops wheel-change-same-frame and
     wheel-then-shrink-*. The mark and the measure after his scroll each stop
-    wheel-then-timer and wheel-then-copy-note (a note the page's timer
-    clears 395 ms after his wheel): with both taken out, those act, 3 of
-    3. A control the browser shows on hover after his wheel (a Drafts
+    wheel-then-timer (a note a timer of the page's clears 395 ms after
+    his wheel; the check's own note, since what an action did is said in
+    a toast and no script clears a note by a timer): with both taken
+    out, it acts, 3 of 3. A control the browser shows on hover after his wheel (a Drafts
     row's Delete) is caught by the move-back: moved back by his scroll it
     stood in the window, in place all along (without the move-back both
     hover cells act, the measure after his scroll in place). On the page before this
@@ -7010,7 +7011,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     The keep is again the one writer of a stream's place in a commit.
     The other marks slk's redraw clears and applies on the messages
     bring themselves up to date in place too, where they took off and
-    put back: a passing note stays while it is current (`noteMark`,
+    put back: a note stays while it is current (`noteMark`,
     page.js), a long card's fold row stays while the card's fold and
     the column's width are the same (plans.js), and the Deleting,
     Editing and Saving words beside a name are set by `slk.retag`,
@@ -7038,7 +7039,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     what he reads stays within 1 px, a stream at its newest stays there,
     the question's element never leaves the page while its message
     stays, and no write of the stream's scroll comes from `ask.js`; with
-    a long card's fold row, a passing note and the question open on
+    a long card's fold row, a note and the question open on
     messages near the end, a message landing or an edit above takes
     none of them out.
     `static.mjs` holds every `replaceChildren`, `replaceWith`,
@@ -9078,8 +9079,9 @@ slk's `:` line (`threadpage_cmdline_fork.go`, `internal/gui/cmdline.go`, `cmdlin
   most 32 characters of it with control characters escaped
   (`shownCommandName`; the terminal's prompt shows the name as typed,
   but only what one can type there). `:version`
-  moves nothing, so no busy terminal refuses it. What slk says shows in
-  the key line (`slk.toast`), a refusal amber with "!".
+  moves nothing, so no busy terminal refuses it. What slk says once it
+  ran shows in a toast, a refusal in the key line, amber with "!"
+  (`slk.toast`, "Confirmations are toasts" below).
 
 Rejected for the headers:
 
@@ -9096,13 +9098,17 @@ slk's toasts (`threadpage_toasts_fork.go`, `internal/gui/toasts.go`, `toasts.js`
 
 - **What slk says because of the page reaches the page.** A toast slk
   sets in its status bar while it takes a page's action, or a message
-  that action's commands answered with, shows at the right of the key
-  line: one line, the newest only, with the info mark, gone after 4 s,
-  cut at a word's end when the line is narrower than its words (its
-  title keeps them whole). It takes room from the hints, so the key
-  line is drawn again when a toast shows and when it goes: a hint the
-  toast leaves no room for goes whole, never part-way, and is back
-  when the toast is gone (`tools/pagetest/toasts.mjs`). The rule is the
+  that action's commands answered with, shows as a toast in the window's
+  corner for 4 s ("Confirmations are toasts" below). slk's toasts carry
+  no kind, so a failure among them ("Couldn't set star") shows there
+  too, and they keep the 4 s the key line gave them. In the slk look
+  they show at the right of the key line, as the page's other words do:
+  one line, the newest only, with the info mark, gone after 4 s, cut at
+  a word's end when the line is narrower than its words (its title
+  keeps them whole). A word in the key line takes room from the hints,
+  so the key line is drawn again when one shows and when it goes: a
+  hint it leaves no room for goes whole, never part-way, and is back
+  when the word is gone (`tools/pagetest/toasts.mjs`). The rule is the
   key line's at every width: a hint is whole or gone, and a key never
   stays without its label (`tools/pagetest/session.mjs` holds it at
   1100 px with the keyboard in the Claude Code panel).
@@ -10727,7 +10733,9 @@ section): each move below has one function, and
   `slk.placeLayer(layer, { hang, right, scroll })` (`target.js`).
 - Ask a question: `slk.ask.kind(name, { over })` once as the script
   loads, then `ask({...})` (`ask.js`).
-- Say something: `slk.toast(text, kind)` (`toasts.js`).
+- Say something: `slk.toast(text, kind)` (`toasts.js`): kind `'done'`
+  for what an action did (a toast), `'refused'` or `'failed'` for why it
+  did nothing (the key line).
 
 The checks that walk a package's new things by themselves:
 `static.mjs` (every script in `internal/gui/assets`), `hold.mjs` (every
@@ -10838,15 +10846,18 @@ once without one, and a pinned menu is about a sidebar row, fixed in
 
 The notice of a move (settle, snooze, wake, unpin, pin) is a toast in
 the window's top right corner, 12 px under the column headers and the
-open thread's line under its header (`placeToast`, after every batch:
-that line holds Un-settle or Wake at its right), 16 px in, at most
-360 px wide, where T3 Code shows its toasts, drawn
-by `pinned.js` from the part's hidden `.pn-notice`; the sidebar shows
-none, so its rows never move for one. It stays 5 s from its first
-showing, held while the pointer is on it (T3 Code's toasts pause on
-hover), goes at once by its close button or its Undo, and a newer
-notice takes its place (slk keeps one notice, the newest move's); one
-there when the page loads does not show. It rings its row (or the
+open thread's line under its header (`place` in `toasts.js`, each
+frame while a toast shows: that line holds Un-settle or Wake at its
+right), 16 px in,
+at most 360 px wide, where T3 Code shows its toasts, drawn
+by `pinned.js` from the part's hidden `.pn-notice` into the stack every
+toast shows in (`#toasts`, "Confirmations are toasts" below); the
+sidebar shows none, so its rows never move for one. It stays 5 s from
+its first showing, twice a plain toast's time since its Undo is to be
+read and reached, held while the pointer is on the stack (T3 Code's
+toasts pause on hover), goes at once by its close button or its Undo,
+and a newer notice takes its place (slk keeps one notice, the newest
+move's); one there when the page loads does not show. It rings its row (or the
 folded shelf's header) for 2.4 s. It is two lines, the same for every
 move (`pinned.Notice`): what happened, ending where the thread is now,
 in the strong ink ("Back in your list", "Snoozed until Tomorrow",
@@ -10865,14 +10876,118 @@ text, the Claude Code panel's talk or the thread's day line, and none
 of the controls that matter (the header's, the thread line's
 Un-settle, the panel's Stop, Allow and Deny, the box's Send, the "slk
 stopped" notice at the top middle), measured at 1440, 1100 and 760, in
-both views. At a fixed 64 px it covered the thread line's Un-settle. The page's other toasts
-(refusals such as "The page moved. Click again.") stay in the key line:
-it mirrors slk's status bar, covers no control, so a refusal never
-uncovers anything, and the slk look shares it. Rejected: the notice in
-the sidebar's foot (it read as one more row and moved the list); the
-bottom right corner (Allow, Deny and Send sit there); a stack of
-toasts (slk keeps one notice, and Undo of an older move from a toast
-under a newer one is a press on something half hidden).
+both views. At a fixed 64 px it covered the thread line's Un-settle.
+Rejected: the notice in the sidebar's foot (it read as one more row and
+moved the list); the bottom right corner (Allow, Deny and Send sit
+there); a second notice with Undo beside the first (slk keeps one
+notice, and Undo of an older move from a toast under a newer one is a
+press on the wrong move).
+
+**Confirmations are toasts** (`toasts.js`, `toasts.css`,
+`confirmations.mjs`, `toasts.mjs`). What an action did ("Copied the
+link to this message", "Marked as a", "Forwarded to #launches", "Sent
+to Fixit", "Theme: Dark", what slk's command line and header commands
+answer, what slk says in its status bar about the page's action) is
+said one way: `slk.toast(text, 'done')` shows a toast in the stack the
+pinned move's notice shows in, with its look. Before, each showed where
+its script put it (a grey line under the message for 2.5 or 4 s, a line
+under the header or the list for 6 s, the profile card's own line, the
+key line for 4 s), small and easy to miss, and a line under a message
+moved what stood below it when it came and when its timer took it
+away. Now nothing in the page moves for a confirmation, and no script
+clears a note by a timer.
+
+- **One life.** 2.5 s, held while the pointer or the keyboard is on the
+  stack, and each has a close button ("Dismiss", inside its box). Two
+  kinds stay longer, each for a reason: the pinned move's, 5 s, for its
+  Undo, and slk's own words, 4 s, since some are failures. No key
+  closes a toast: `u` is Undo's, and a toast takes no Tab stop and
+  never the cursor. The pointer holds the stack only once the reader
+  moves it there (`slk.pointerMoved`, `.pointer-on`): a toast that
+  comes under a pointer at rest would otherwise stay until he moved
+  the pointer away.
+- **One at a time.** A later confirmation takes the place of the one
+  that shows, with its own time: the corner never says what a later
+  action made untrue ("Copied the link" after the text was copied
+  since), and a run of actions never grows a pile over the messages.
+  The same words said again while they show start that toast's time
+  again. The still rule knows a toast by its box (`measure`,
+  `page.js`), so what one uncovered by going or by moving counts as
+  just uncovered.
+- **A failure is never replaced by a confirmation.** The page cannot
+  tell which of slk's own words are failures (the toasts part carries
+  no kind; `ToastMsg` is text only), so each is held as one: slk's
+  word has a card of its own kind, which only a later word of slk's
+  replaces, and a confirmation goes under it. In the key line a
+  confirmation waits for a word that is a refusal, a failure (its
+  kind) or slk's own to go, then shows.
+- **Two toasts at most**, the later under the earlier, 8 px apart: of
+  the pinned move's toast, slk's word and a confirmation, the
+  confirmation gives way. One that would come as the third is said in
+  the key line; one that shows when the third comes is taken away
+  (the reader has seen it).
+- **The words.** The first sentence is the title, in the strong ink,
+  without its full stop (slk's words end in one, the page's own do
+  not); what follows sits under it, muted, as the thread's title sits
+  under a pinned move's words. A key the words name is a key cap, as
+  in "Undo `u`" beside it: `slk.toast` takes words, or a list of words
+  and key caps (`slk.keyCap`), so "Marked as `a`" does not read as a
+  sentence cut short. The key line, in the slk look, says the same
+  words plain.
+- **What it covers.** The corner holds none of the controls that
+  matter (above). A message's bar is the exception: in a thread that
+  reaches the corner, the first message's bar sits there. So where a
+  bar (the selected message's, or that of the message under the
+  pointer: one shows at a time) or the control the reader pressed with
+  the pointer stands in the stack's place, the stack starts 4 px under
+  it (`place`, each frame while a toast shows): its top edge then falls
+  between the message's name and its first line of text, and it hides
+  whole lines instead of slicing one. Its place is where those stand
+  now: it steps down for a bar that opens under it and back when that
+  bar goes, never while the pointer is on it.
+- **Never where a menu or a dialog is open.** A toast of these and an
+  open layer (`slk.layers`) are never in the same place: a toast there
+  covers a row of what the reader opened and takes his press on it. A
+  layer he opens where a toast shows takes the toast away (`watch`,
+  each frame); a confirmation or a word of slk's that comes where one
+  stands is said in the key line instead, as the slk look says it, for
+  the key line's time. So "Copied the email" shows as a toast beside the
+  profile card it came from where the two do not meet (a 1440 px
+  window), and in the key line where they would. The pinned move's
+  toast is not taken away, since its Undo would go with it: it is out
+  of sight while the layer stands where it is (`.under-layer`, its
+  place kept) and back when the layer goes, for what is left of its
+  5 s. `u` undoes nothing while a layer is open, as before: the layer
+  has the keys. Its return counts as newly shown for the still rule.
+- **Read aloud once.** The stack is one polite live region
+  ("Notifications"); no toast in it is a live region of its own.
+- **What stays where it was.** A refusal or a failure stays where the
+  reader acted (under the message, the header or the list, in the menu)
+  or in the key line (`slk.toast(text, 'refused')`), which mirrors slk's
+  status bar and covers no control. What lasts while something is so
+  ("Getting the link from Slack…", "Saving the thread…", a draft's
+  state) stays in place, and so does "Saved <file>. Download" under the
+  thread's header: it holds the file's link for 30 s. The slk look
+  draws no toasts in the corner (it has no pinned sidebar and no
+  notice either): there a confirmation shows in the key line.
+
+Rejected: a toast kept over a layer that was open when it came (built
+first: slk's "Marked unread." covered the key of the More menu's first
+row); a stack of confirmations, one under another, three at most
+(built first: the third covered the bar of the message just acted on,
+and the upper ones went on saying what was no longer so); T3 Code's
+deck (toasts collapsed behind the newest, opened on hover), since a
+confirmation gone in 2.5 s is read at once or not at all; a stack that
+keeps the place it stepped down to (not built: each bar the pointer
+then crossed would push it one message further down the thread); 12 px
+under a bar (built first: its edge cut a line of text through the
+middle); a toast beside the
+control that was pressed, as T3 Code shows its "Copied" (most
+confirmations here come from a key, with no control to stand beside);
+`u` undoing the move while a menu is open, the key line saying so (not
+built: an open layer has the keys, so `u` would need a way past every
+layer, and a menu may give `u` to a row of its own; the toast coming
+back is one class).
 
 The list scrolls only to bring a row into view, by the smallest move
 (`reveal`), so a row that shows never moves it; slk drawing the part

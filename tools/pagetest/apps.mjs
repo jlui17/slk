@@ -5,7 +5,7 @@
 //
 //   node tools/pagetest/apps.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
-import { stub, browser, check, done, sleep, esc, fixture } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, fixture, confirmed, confirms } from './lib.mjs';
 
 const fx = (dir, n) => fs.readFileSync(fixture(dir, n), 'utf8');
 const state = { outcomes: [], form: '', shortcuts: '', home: false };
@@ -196,7 +196,7 @@ check('Enter on Submit sends', posts.length === n1 + 1 && last().type === 'form-
 state.form = '';
 outcome(last().id, 'done', '', 'form');
 await until(async () => !(await formOpen()));
-check('slk closing the form closes the panel, and says where it went', !(await formOpen()) && (await js(`[...document.querySelectorAll('.move-note')].map((n) => n.textContent).join('')`)) === 'Sent to Fixit.', await js(`[...document.querySelectorAll('.move-note')].map((n) => n.textContent).join('')`));
+check('slk closing the form closes the panel, and a toast says where it went', !(await formOpen()) && (await confirms(page, 'Sent to Fixit.')), await confirmed(page));
 check('with it closed, the page has its keys back', !(await js(`slk.top()`)), await js('slk.top()?.name'));
 
 // Esc closes it, in Slack too.

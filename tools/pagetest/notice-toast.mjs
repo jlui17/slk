@@ -50,7 +50,7 @@ const another = (html, id, what) => html.replace(`data-id="${notice.id}"`, `data
 // panel 'asks' the open thread's state and its Claude Code panel asking,
 // with 'settled' a settled thread, whose line under the header offers
 // Un-settle.
-const state = { pinned: day, panel: '', outcomes: [] };
+const state = { pinned: day, panel: '', outcomes: [], toasts: [] }; // toasts: [id, text], what slk said about the page's action
 const tsPart = (n) => (state.panel === 'settled' ? read('threadstate', 'settled', `${n}.html`) : quiet(n));
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel', 'channel-box'].map((n) => [n, () => base(n)])),
@@ -61,6 +61,7 @@ const parts = {
   session: () => (state.panel === 'asks' ? read('session', 'asks', 'session.html') : ''),
   pinned: () => state.pinned,
   outcomes: () => '<div>' + state.outcomes.map(([id, st]) => `<i data-id="${esc(id)}" data-state="${st}"></i>`).join('') + '</div>',
+  toasts: () => '<div>' + state.toasts.map(([id, t]) => `<i data-id="${id}">${esc(t)}</i>`).join('') + '</div>',
 };
 const s = await stub({
   part: (n) => parts[n]?.(),
@@ -102,7 +103,7 @@ const toast = () => js(`(() => {
   const ub = u?.getBoundingClientRect();
   return {
     box: [r.left, r.top, r.right, r.bottom], w: innerWidth, h: innerHeight,
-    what: t.querySelector('.t b')?.textContent || '', title: t.querySelector('.tt')?.textContent || '', role: t.getAttribute('role'),
+    what: t.querySelector('.t b')?.textContent || '', title: t.querySelector('.tt')?.textContent || '', live: t.closest('[aria-live]')?.getAttribute('aria-live') || '', lives: document.querySelectorAll('#toasts [aria-live], #toasts [role="status"]').length,
     undo: u ? { label: u.getAttribute('aria-label'), title: u.title, tab: u.getAttribute('tabindex'), at: [Math.round(ub.left + ub.width / 2), Math.round(ub.top + ub.height / 2)] } : null,
     close: x ? { label: x.getAttribute('aria-label'), tab: x.getAttribute('tabindex') } : null,
     inSidebar: !!t.closest('#pinned'),
@@ -150,13 +151,37 @@ const during = await sideOf();
 const ring = await js("document.querySelector('#pinned .pn-ring')?.dataset.key || ''");
 check('a move\'s notice shows as a toast in the window\'s top right corner, below the column headers, at most 360 px wide, out of the sidebar',
   !!t1 && !t1.inSidebar && t1.box[2] <= t1.w - 8 && t1.box[2] >= t1.w - 40 && t1.box[1] >= 52 && t1.box[1] <= 130 && t1.box[2] - t1.box[0] <= 360.5, t1);
-check('it says slk\'s words: what happened over the thread\'s title, as a status',
-  t1?.what === notice.what && t1.title === notice.title && t1.role === 'status', { t1, notice });
+check('it says slk\'s words: what happened over the thread\'s title, in the toasts\' one polite live region',
+  t1?.what === notice.what && t1.title === notice.title && t1.live === 'polite' && t1.lives === 0, { t1, notice });
 check('its Undo is named with its key ("Undo (u)") and its close button "Dismiss"; neither is a Tab stop',
   t1?.undo?.label === 'Undo (u)' && t1.undo.title === 'Undo (u)' && t1.undo.tab === '-1' && t1.close?.label === 'Dismiss' && t1.close.tab === '-1', t1);
 check('the sidebar shows no notice and its rows, shelves and sessions line stay where they were; the moved row still rings',
   !during.noticeShows && JSON.stringify(during.rows) === JSON.stringify(before.rows) && during.foot === before.foot && during.footText === before.footText && ring === notice.ring, { before, during, ring });
 await page.shot('toasts-thread-view-1440.png');
+// A confirmation while it shows goes under it, and a later confirmation
+// takes that one's place: two toasts at most, the move's where it was.
+await js("(slk.toast('Copied the text', 'done'), 0)");
+await sleep(80);
+await js("(slk.toast('Copied the link to this message', 'done'), 0)");
+await sleep(80);
+const withUndo = await js("[...document.querySelectorAll('#toasts > *')].filter((c) => c.getClientRects().length).map((c) => ({ id: c.id, words: c.querySelector('.t b')?.textContent || '', top: c.getBoundingClientRect().top }))");
+check('a confirmation while it shows goes under it, and a later confirmation takes that one\'s place: two toasts at most, the move\'s where it was',
+  withUndo.length === 2 && withUndo[0].id === 'pn-toast' && Math.abs(withUndo[0].top - t1.box[1]) <= 1 && withUndo[1].words === 'Copied the link to this message' && withUndo[1].top > withUndo[0].top, { withUndo, t1: t1?.box });
+await page.shot('toasts-undo-and-a-confirmation-1440.png');
+// A word of slk's own, which may be a failure, takes the confirmation's
+// place beside the move's toast, and a confirmation that comes then is
+// said in the key line: two toasts at most, and none takes slk's word's
+// place.
+state.toasts.push([1, 'Marked unread.']);
+s.push('toasts');
+await until(() => js("[...document.querySelectorAll('#toasts .toast-card .t b')].some((b) => b.textContent === 'Marked unread')"));
+await js("(slk.toast('Copied the code', 'done'), 0)");
+await sleep(80);
+const three = await js("({ toasts: [...document.querySelectorAll('#toasts > *')].filter((c) => c.getClientRects().length).map((c) => c.id || c.querySelector('.t b')?.textContent || ''), line: document.querySelector('#keyline .toast:not([hidden])')?.title || '' })");
+check('with the move\'s toast and a word of slk\'s showing, a confirmation is said in the key line: two toasts at most, and none takes the place of slk\'s word',
+  JSON.stringify(three.toasts) === JSON.stringify(['pn-toast', 'Marked unread']) && three.line === 'Copied the code', three);
+// Both are closed here, so the move's toast still shows for what follows.
+await js("(document.querySelector('#toasts .toast-card .toast-x').click(), slk.untoast(), 0)");
 
 await holdEnded('---------- Undo, by click and by key ');
 // ---------- Undo, by click and by key ----------
@@ -196,6 +221,62 @@ await sleep(150);
 const noToast = posted(from, 'undo-thread-move');
 check('u undoes the move of the toast that shows, from the thread\'s column and from the sidebar; with no toast, u sends no undo',
   byKey.length === 1 && byKey[0].move === notice.id + 1 && bySide.length === 1 && bySide[0].move === notice.id + 2 && !noToast.length, { byKey, bySide, noToast });
+
+// ---------- a menu opened where the toast shows ----------
+// The More menu of the thread's first message opens under its bar, in
+// the corner where the toast shows. A toast and an open menu are never
+// in the same place, and the offer to undo is not lost to a menu: the
+// toast is out of sight while the menu is open (u undoes nothing then:
+// the menu has the keys) and back when the menu closes within its 5 s,
+// its Undo as before.
+// Those 5 s run on the page's clock, and a loaded machine can take
+// longer over these steps. So the row reads that clock: once the toast
+// is back the pointer comes on its words, which holds it as a reader's
+// does, and a try that got there over 4 s after the notice was sent
+// proves nothing and is run again.
+if (look === 't3') {
+  const seen = () => js("(() => { const t = document.getElementById('pn-toast'); if (!t || !t.getClientRects().length || getComputedStyle(t).visibility === 'hidden') return null; const r = t.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })()");
+  const menus = () => js(`slk.layers.filter((l) => l.open() && l.el?.()).map((l) => { const r = l.el().getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })`);
+  let m;
+  for (let tries = 1; tries <= 4; tries++) {
+    const id = notice.id + 70 + tries;
+    await show(day);
+    await away();
+    await asReaderIn('(slk.pinnedList.leave(), slk.focusColumn(thread), true)');
+    for (let i = 0; i < 4; i++) await page.key('k');
+    const first = await js("slk.selected()?.id === document.querySelector('#thread article.msg').id");
+    const sent = await js('performance.now()');
+    await show(another(noticeRow, id, 'Settled'));
+    await until(async () => (await seen()) !== null);
+    const corner = await seen();
+    await page.key('M');
+    await until(async () => (await menus()).length === 1);
+    const menu = (await menus())[0];
+    await until(async () => (await seen()) === null, 500);
+    const under = await seen();
+    from = s.posts.length;
+    await page.key('u');
+    await sleep(150);
+    const menuKey = posted(from, 'undo-thread-move').length;
+    await page.key('Escape');
+    await until(async () => (await seen()) !== null, 2000);
+    const back = await seen();
+    if (back) await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: back[0] + 30, y: back[1] + 16 });
+    const held = Math.round((await js('performance.now()')) - sent);
+    await sleep(450);
+    from = s.posts.length;
+    await page.key('u');
+    await sleep(150);
+    const undone = posted(from, 'undo-thread-move');
+    const meet = !!menu && !!corner && menu[0] < corner[2] && menu[2] > corner[0] && menu[1] < corner[3] && menu[3] > corner[1];
+    m = { tries, late: held > 4000, held, first, meet, menu, corner, under, menuKey, back, undone, undoes: undone.length === 1 && undone[0].move === id };
+    if (!m.late) break;
+  }
+  check('a menu opened where the toast with Undo shows puts the toast out of sight, and u then undoes nothing', !m.late && m.first && m.meet && m.under === null && m.menuKey === 0, m);
+  check('... and when the menu closes within the toast\'s 5 s the toast is back, and u undoes its move', !m.late && !!m.back && m.undoes, m);
+  await show(day);
+  await away();
+}
 
 await holdEnded('The cursor stays in the box through a');
 // The cursor stays in the box through a toast and its Undo.

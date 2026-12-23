@@ -774,7 +774,7 @@ const overPage = {
   'pinnedtitle.js: box': ['pinned-rename'], 'presence.js: menu': ['presence'], 'session.js: menu': ['session-option'], 'shortcuts.js: shade': ['shortcuts'],
   'viewer.js: view': ['viewer'], 'workspaces.js: menu': ['workspaces'],
   'complete.js: pop': "no layer: a box's completion list is its field's own, open only while the box has the cursor, and closes as the cursor leaves the box or on a press outside it and the box",
-  'pinned.js: toastEl': 'no layer: the notice of a move takes no keys and goes by itself, or by its own close button',
+  'page.js: toastStack': 'no layer: a toast takes no keys and goes by itself, or by its own close button',
   'pinneddrag.js: el': 'no layer: a drag\'s drop line and chip show only while the mouse button holds a row, take no press and no key, and go when the drag ends',
   'stream.js: notice': 'no layer: the line that says slk is not answering has no control and goes when slk answers',
 };
@@ -1713,9 +1713,6 @@ const clockChanges = {
   'read.mjs:147': 'the skew: a minute with no input',
   'read.mjs:151': 'the skew: a minute more',
   'read.mjs:181': 'the skew: a minute with no input, in each box',
-  'still-scrollown.mjs:1603': 'the note\'s timer held (the one of its delay), the page\'s others run',
-  'still-scrollown.mjs:1607': 'the timer function given back once the note set its timer',
-  'still-scrollown.mjs:1671': 'the timer function given back when the cell ends early',
 };
 const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 {

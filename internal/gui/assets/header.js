@@ -51,6 +51,8 @@
   }
 
   // ---------- What slk says, under each header ----------
+  // Where a command stands and why it did nothing; that it is done is
+  // said in a toast (toasts.js).
 
   for (const c of Object.values(cols)) {
     c.note = document.createElement('p');
@@ -80,7 +82,7 @@
     tell(col, '', '');
     const id = newID();
     const res = await slk.post({ id, ...action });
-    const end = settled || ((state, reason) => reason && tell(col, reason, state === 'done' ? 'info' : state));
+    const end = settled || ((state, reason) => reason && (state === 'done' ? slk.toast(reason, 'done') : tell(col, reason, state)));
     if (res?.status === 202) {
       slk.track(id, (state, reason, copied) => state !== 'pending' && end(state, reason, copied));
       return;
@@ -116,7 +118,7 @@
         text.resolve(copied);
         const why = await written;
         if (why) tell(col, `Not copied: the browser refused (${why}). It is in the key line below to copy by hand.`, 'refused');
-        else tell(col, reason, 'info');
+        else slk.toast(reason, 'done');
       };
     }
     // :agent is a toggle: it says which way the menu showed it, and slk
@@ -398,7 +400,7 @@
   }
   function hide(col, msg, everywhere) {
     send(col, { type: 'hide-author', ...slk.target(msg), everywhere }, (state, reason) => {
-      if (state === 'done') tell(col, reason, 'info');
+      if (state === 'done') slk.toast(reason, 'done');
       else note(msg.id, state, reason);
     });
   }

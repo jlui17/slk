@@ -1102,6 +1102,24 @@ export const clipboardOf = (b) => b.clipboard;
 // check whose expected sizes or colours are the look's own.
 export const lookOf = (b) => b.js(`({ look: document.documentElement.dataset.look, theme: document.documentElement.dataset.theme })`);
 
+// confirmed is what the page in b says was done, oldest first: the words
+// of each toast in its corner (toasts.js: a toast's title is its first
+// sentence without the full stop, put back here before what is under
+// it), then the key line's word of no kind, where a confirmation is said
+// when a menu stands in the toasts' corner; in the slk look, which draws
+// no toasts, the key line's word.
+// confirms says whether one of them is want, with or without want's last
+// full stop.
+export const confirmed = (b) => b.js(`(() => {
+  const line = [...document.querySelectorAll('#keyline .toast:not([hidden])')];
+  if (document.documentElement.dataset.look !== 't3') return line.map((t) => t.title);
+  return [...[...document.querySelectorAll('#toasts .toast-card')].filter((c) => c.getClientRects().length).map((c) => {
+    const [title, under] = [c.querySelector('.t b').textContent, c.querySelector('.tt')?.textContent || ''];
+    return under ? title + (/[!?]$/.test(title) ? ' ' : '. ') + under : title;
+  }), ...line.filter((t) => !t.dataset.kind).map((t) => t.title)];
+})()`);
+export const confirms = async (b, want) => (await confirmed(b)).some((t) => t === want || `${t}.` === want);
+
 const KEYS = {
   Enter: ['Enter', 13, '\r'], Escape: ['Escape', 27, ''], Tab: ['Tab', 9, ''], Backspace: ['Backspace', 8, ''],
   ArrowDown: ['ArrowDown', 40, ''], ArrowUp: ['ArrowUp', 38, ''], ArrowLeft: ['ArrowLeft', 37, ''], ArrowRight: ['ArrowRight', 39, ''],

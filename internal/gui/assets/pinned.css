@@ -268,25 +268,10 @@
   }
 
   /* ---------- The notice of a move: a toast in the window's corner ----------
-     Where T3 Code puts its toasts: the top right, below the column
-     headers and the open thread's line under its header (pinned.js,
-     placeToast sets its top), 16 px in, at most 360 px wide. Over the page and out
-     of its layout, so it moves nothing; under the menus and the key line
-     (50), over the panels and shades. It only fades in, so its buttons do
-     not move as it shows (page.js, the still rule). Its close button sits
-     inside its box: what it covers is its box. */
-  #pn-toast {
-    position: fixed; z-index: 49; top: 64px; right: 16px; width: min(360px, calc(100vw - 32px)); box-sizing: border-box;
-    display: flex; align-items: flex-start; gap: 10px; padding: 11px 34px 11px 14px;
-    background: var(--float); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--pop-shadow);
-    font: 400 13px/18px var(--label-face); color: var(--ink);
-    animation: pn-toast-in 0.15s ease-out;
-  }
-  #pn-toast[hidden], .pn-notice { display: none; }
-  #pn-toast .t { flex: 1; min-width: 0; }
-  /* slk's words wrap whole, the thread's title to two lines at most and
-     only then is cut; Undo stays on the right. */
-  #pn-toast .t b, #pn-toast .tt { display: block; overflow-wrap: anywhere; }
+     One of the page's toasts, in their stack and their look (toasts.css),
+     with the thread's title under slk's words, cut past two lines, and
+     Undo on the right. */
+  .pn-notice { display: none; }
   #pn-toast .tt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   /* A group's name after slk's words keeps them to one line: the name is
      cut, as a row's title is, and slk's words never are. */
@@ -300,20 +285,12 @@
   #pn-toast .tt:has(.tail) { display: flex; }
   #pn-toast .tt .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #pn-toast .tt .tail { flex: none; white-space: pre; }
-  #pn-toast .t b { font-weight: 600; font-size: 13.5px; color: var(--ink-bold); }
-  #pn-toast .tt { color: color-mix(in srgb, var(--ink-muted) 75%, var(--ink-bold)); }
   .pn-undo {
     flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 9px;
     border-radius: 6px; border: 1px solid var(--line-strong); cursor: pointer;
     background: var(--card); font: 500 12.5px/20px var(--label-face); color: var(--ink-bold);
   }
   .pn-undo:hover { background: var(--hover); }
-  .pn-close {
-    position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; background: none; color: var(--ink-muted);
-  }
-  .pn-close:hover { background: var(--hover); color: var(--ink-bold); }
-  .pn-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
 
   /* ---------- The two menus: Snooze until, and a row's "…" ---------- */
   .pn-menu {
@@ -350,11 +327,7 @@
 
 @keyframes pn-spin { to { transform: rotate(360deg); } }
 @keyframes pn-ring { 0%, 55% { box-shadow: 0 0 0 2px var(--blue); } 100% { box-shadow: 0 0 0 2px transparent; } }
-@keyframes pn-toast-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   [data-look="t3"] .pn-row .spin, [data-look="t3"] .pn-ghead .spin, [data-look="t3"] .pn-sessline .spin, [data-look="t3"] .pn-menu .pn-sr .spin { animation: none; }
   [data-look="t3"] .pn-ring { animation: none; box-shadow: 0 0 0 2px var(--blue); }
-  [data-look="t3"] #pn-toast { animation: none; }
 }
-/* The slk look draws no pinned sidebar, so no notice of its moves. */
-:root:not([data-look="t3"]) #pn-toast { display: none; }

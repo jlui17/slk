@@ -14,8 +14,8 @@
 // the links O and Alt+O open, who reacted, the previews x removes, each
 // read as the key reads it. A copy goes through slk's own copy, and slk
 // gives the page what it copied, which the page puts on the browser's
-// clipboard (slk.copy, copy.js): it says "Copied" only once that write
-// is done.
+// clipboard (slk.copy, copy.js): it says "Copied", in a toast
+// (toasts.js), only once that write is done.
 //
 // Its names stay inside this function: every feature's script shares
 // the page's global scope.
@@ -72,19 +72,17 @@
     });
   });
 
-  // ---------- Saying what happened, under the message ----------
+  // ---------- Saying what happened ----------
 
-  // tell puts words under msg: a passing "Copied" goes after a while,
-  // unless something else was said there since.
-  function tell(msg, kind, text, passing = false) {
-    const n = note(msg.id, kind, text);
-    if (passing) {
-      setTimeout(() => {
-        if (notes.get(msg.id) !== n) return;
-        notes.delete(msg.id);
-        redraw();
-      }, 2500);
-    }
+  // tell puts words under msg: where an action on it stands, or why it
+  // did nothing.
+  const tell = (msg, kind, text) => note(msg.id, kind, text);
+  // did says that an action on msg is done, in a toast (toasts.js): what
+  // was said under msg goes.
+  function did(msg, text) {
+    notes.delete(msg.id);
+    redraw();
+    slk.toast(text, 'done');
   }
 
   // send posts one action on msg and has done(state, reason) hear where
@@ -117,7 +115,7 @@
       text.resolve(copied);
       const why = await written;
       if (why) tell(msg, 'refused', `Not copied: the browser refused (${why}). It is in the key line below to copy by hand.`);
-      else tell(msg, 'done', said, true);
+      else did(msg, said);
     });
   }
   const copyText = (msg) => copy(msg, 'text', {}, 'Copied the text');
@@ -130,7 +128,7 @@
   const where = { tab: 'a new herdr tab', pane: 'a new herdr pane to the right' };
   function openIn(msg, link, into) {
     send('open-link-in', msg, { url: link.url, in: into }, (state, reason) => {
-      if (state === 'done') tell(msg, 'done', `Opened ${link.where} in ${where[into]}`, true);
+      if (state === 'done') did(msg, `Opened ${link.where} in ${where[into]}`);
       else tell(msg, state, reason);
     });
   }
@@ -138,7 +136,7 @@
   function removePreview(msg, p) {
     tell(msg, 'busy', 'Removing the preview…');
     send('remove-preview', msg, { preview: p.id, url: p.url }, (state, reason) => {
-      if (state === 'done') tell(msg, 'done', 'Preview removed. It goes once Slack sends the message again.', true);
+      if (state === 'done') did(msg, 'Preview removed. It goes once Slack sends the message again.');
       else tell(msg, state, reason);
     });
   }

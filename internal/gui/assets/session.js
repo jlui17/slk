@@ -317,7 +317,7 @@
     const code = e.target.closest('.md-copy')?.closest('.md-code')?.querySelector('pre');
     if (!code) return;
     const why = await slk.copy(code.innerText);
-    if (!why) slk.toast('Copied the code');
+    if (!why) slk.toast('Copied the code', 'done');
     else slk.toast(`Not copied: the browser refused (${why}). It is in the key line below to copy by hand.`, 'refused');
   });
   // The transcript keeps to its newest line while he has it there: as
