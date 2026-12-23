@@ -79,12 +79,15 @@ const answer = (status, text = '') => {
 // move) ends the wait or presses a key so that a hold comes. why is the
 // second sentence the note must also carry, after the first.
 const unread = 'No unread conversations.';
+// What the walk's sender hears, and says, for a request slk let go of
+// before it said how it ended (page.js, settleLost).
+const lostWords = 'slk did not say how this ended. It may have gone through: check before you do it again.';
 const entries = {
   'slk refuses his request': { why: unread, start: () => pressA(), then: () => settle('refused', unread) },
   'his request fails': { why: 'slk could not reach Slack.', start: () => pressA(), then: () => settle('failed', 'slk could not reach Slack.') },
   'slk answers it with no 202': { why: unread, start: () => pressA({ respond: true }), then: () => answer(409, unread) },
   'slk does not answer it': { why: 'slk did not answer.', start: () => pressA({ respond: true }), then: () => answer(502) },
-  'slk does not say how it ended': { why: 'slk did not say how your request ended.', start: () => pressA(), then: () => settle('', '') },
+  'slk does not say how it ended': { why: lostWords, start: () => pressA(), then: () => settle('', '') },
   // D1: the hold shows at his Esc, not at his next key.
   'he stops waiting (Esc)': { start: () => pressA(), then: () => page.key('Escape'), atOnce: true },
   "he types in an app form's box": { form: true, start: () => page.click('.form-shade textarea'), then: () => page.key('x') },
@@ -171,7 +174,7 @@ const inPlace = {
   'slk refuses his request': { why: unread, start: () => pressA(), then: () => settle('refused', unread) },
   'slk answers it with no 202': { why: unread, start: () => pressA({ respond: true }), then: () => answer(409, unread) },
   'slk does not answer it': { why: 'slk did not answer.', start: () => pressA({ respond: true }), then: () => answer(502) },
-  'slk does not say how it ended': { why: 'slk did not say how your request ended.', start: () => pressA(), then: () => settle('', '') },
+  'slk does not say how it ended': { why: lostWords, start: () => pressA(), then: () => settle('', '') },
 };
 const shown = (text) => js(`[...document.querySelectorAll('.move-note, #keyline .toast:not([hidden])')].some((n) => n.getClientRects().length && (n.matches('.toast') ? n.title : n.textContent).includes(${JSON.stringify(text)}))`);
 const selected = () => js("document.querySelector('#thread article.msg.sel, #thread article.msg[aria-current]')?.id || ''");

@@ -450,7 +450,9 @@ state.refuse = null;
 
 // slk letting go of its outcome (it keeps only its last ones) before it
 // said how the request ended, slk's place as it was: it moved nothing (a
-// move moves slk's counter), so nothing holds, and the key line says so.
+// move moves slk's counter), so nothing holds, and its sender says so
+// under the list, once (page.js, settleLost; the key line's toast is for
+// a request no sender follows).
 await reset();
 let lost = '';
 state.answer = (b) => b.type === 'open-conversation' && (lost = b.id, state.outcomes.push([b.id, 'pending']), s.push('outcomes'), true);
@@ -462,7 +464,10 @@ state.outcomes = state.outcomes.filter(([id]) => id !== lost);
 s.push('outcomes');
 await until(() => js('!slk.chosen()?.waiting'), 1500);
 await sleep(200);
-check('his own switch whose outcome slk lets go of before it ended, slk\'s place as it was: nothing holds, the keys act where he was, and the key line says slk did not say how it ended', !(await held()) && (await chosenKey()) === (await placeKey()) && (await js("document.querySelector('#keyline .toast:not([hidden])')?.title || ''")) === 'slk did not say how your request ended.', { held: await held(), toast: await js("document.querySelector('#keyline .toast:not([hidden])')?.title || ''") });
+{
+  const said = { held: await held(), note: await js(`[...document.querySelectorAll('.ls-note')].map((n) => n.textContent).join('')`), toast: await js("document.querySelector('#keyline .toast:not([hidden])')?.title || ''") };
+  check('his own switch whose outcome slk lets go of before it ended, slk\'s place as it was: nothing holds, the keys act where he was, and the list says once that slk did not say how it ended', !said.held && (await chosenKey()) === (await placeKey()) && said.note === 'slk did not say how this ended. It may have gone through: check before you do it again.' && !said.toast, said);
+}
 
 // ---------- Plain flows hold nothing ----------
 

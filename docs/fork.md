@@ -8874,6 +8874,25 @@ Replying from the page (`threadpage_reply_fork.go`, `internal/gui/reply.go`, `bo
   under the same id.
   A conversation slk takes no messages in turns the box off and says
   why, read when the thread renders; slk refuses in any case.
+- **A request slk will never name again settles as failed** (`settleLost`
+  in `page.js`, for every request a sender follows with `slk.track`), so
+  nothing waits for it for good: a box that stays read-only, an edit that
+  never opens. Two cases only. slk started again: the commit comes from
+  another process than the one the request was tracked under, and its
+  outcomes went with it. Or the `outcomes` part named the request and no
+  longer does: slk keeps 16. The sender hears "slk did not say how this
+  ended. It may have gone through: check before you do it again.", and a
+  reply's words come back into the box. A request slk has not named yet,
+  with slk the same, waits on: slk may not have taken it from its queue.
+  An emptied `outcomes` part settles nothing either. slk empties every
+  part when the last page stops reading (this page's stream dropping is
+  enough) and names its outcomes again when it feeds a page, so a reply
+  still going out then is not lost, and giving it back to the box would
+  invite sending it twice. A type slk names no outcome for (`quiet`) is
+  never judged. `settleLost` runs after the marks draw: an edit's save
+  ends its own way there (it just stops saying "Saving", since the
+  message's text shows whether the edit took) and is no longer tracked
+  when `settleLost` looks.
 - **Every write passes four checks** (`refuseWrite`), on top of the
   token in the path: POST only (405), `Content-Type: application/json`
   only (415; another page can send a form or plain text without a

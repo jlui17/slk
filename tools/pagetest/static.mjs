@@ -2348,6 +2348,14 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   check(`the key cap rule reads the page's caps (${caps.length}), fails on a symbol for a modifier and on a key's long name, passes a word that only holds one, and fails on a row no cap has`,
     caps.length >= 150 && breaches([], own).length === 2 && breaches([{ file: 'edit.js', cap: '⇧↵', waits: 'x' }], []).length === 1, { caps: caps.length, own: breaches([], own), stale: breaches([{ file: 'edit.js', cap: '⇧↵', waits: 'x' }], []) });
 }
+// The types the page never judges lost (page.js, neverNamed) are the ones
+// slk names no outcome for: the quiet rows of pageActions.
+{
+  const lib = await import('./lib.mjs');
+  const neverNamed = eval(pageSrc.match(/^const neverNamed = new Set\((\[.*\])\);$/m)?.[1] || '[]');
+  check("page.js's list of the types slk names no outcome for (neverNamed) is slk's quiet rows", JSON.stringify([...neverNamed].sort()) === JSON.stringify([...lib.quietTypes].sort()), { page: neverNamed, slk: lib.quietTypes });
+}
+
 // ---------- a field's type goes to a canvas part by part ----------
 // A script that measures words in a field's own type gives its canvas
 // slk.canvasFont(cs). The font shorthand of a computed style (cs.font)

@@ -19,6 +19,10 @@ const parts = {
   outcomes: () => '<div></div>',
 };
 const asked = [];
+// What slk does with the next asks of the filter: answer; 'fails', not
+// answer; 'early', answer for another workspace's list, which the page
+// does not show yet.
+let filterAnswer = '';
 const s = await stub({
   part: (n) => parts[n]?.(),
   parts: Object.keys(parts),
@@ -32,8 +36,13 @@ const s = await stub({
     if (!name.startsWith('list-filter?')) return false;
     const q = new URL(name, 'http://x/').searchParams.get('q') || '';
     asked.push(q);
+    if (filterAnswer === 'fails') {
+      res.statusCode = 500;
+      res.end();
+      return true;
+    }
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ team: 'T1', ids: names.filter(([, n]) => fold(n).includes(fold(q))).map(([id]) => id) }));
+    res.end(JSON.stringify({ team: filterAnswer === 'early' ? 'T2' : 'T1', ids: names.filter(([, n]) => fold(n).includes(fold(q))).map(([id]) => id) }));
     return true;
   },
 });
@@ -153,5 +162,37 @@ await page.key('/');
 await typeIn('Tom');
 await page.shot('listfilter-760.png');
 check('at 760 px the field fits in the list', await js("(() => { const f = document.querySelector('#list .lfilter'), l = document.getElementById('list'); return f.getBoundingClientRect().right <= l.getBoundingClientRect().right; })()"));
+
+// slk does not answer the filter: the field stops saying it searches, and
+// the key line says why Enter opens nothing.
+const busy = () => js("document.querySelector('#list .lfilter input')?.getAttribute('aria-busy') || ''");
+const said = () => js("(() => { const t = document.querySelector('#keyline .toast'); return t && !t.hidden ? t.title : ''; })()");
+await js("document.querySelector('#list .lfilter input').select()");
+filterAnswer = 'fails';
+await typeIn('cal');
+check('with no answer from slk the field no longer says it searches', (await busy()) === '', await busy());
+check('... and the key line says the list does not follow what he typed', (await said()) === 'slk did not answer, so the list does not follow what you typed. Type again, or press Esc.', await said());
+const opened = opens().length;
+await page.key('Enter');
+await sleep(150);
+check('Enter opens nothing then, and the field stays', opens().length === opened && (await L()).field, { opens: opens(), l: await L() });
+filterAnswer = '';
+await typeIn('e');
+l = await L();
+check('typing again asks again, and the list narrows', (await busy()) === '' && JSON.stringify(l.shown) === JSON.stringify(names.filter(([, n]) => fold(n).includes('cale')).map(([id]) => id)), l);
+
+// slk answers for another workspace's list than the page shows yet: the
+// page asks again once its list is drawn again.
+await page.key('Escape');
+await page.key('/');
+filterAnswer = 'early';
+await typeIn('tomas');
+filterAnswer = '';
+const asks = asked.length;
+s.push('list');
+await sleep(400);
+l = await L();
+check('an answer for a list the page does not show yet is asked again when its list is drawn, and the field stops saying it searches', asked.length === asks + 1 && asked.at(-1) === 'tomas' && (await busy()) === '' && JSON.stringify(l.shown) === '["D2"]', { asked: asked.slice(asks), busy: await busy(), l });
+
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

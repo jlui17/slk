@@ -51,6 +51,7 @@ composer
 box-contract
 typinghelp
 writes
+lost-outcome
 results
 complete
 complete-guards

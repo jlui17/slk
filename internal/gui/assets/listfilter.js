@@ -25,11 +25,17 @@
   let matched = null;
   const results = slk.results(field, undefined, { row: () => (open ? slk.list.stop() : null) });
   let listed = null; // the list element the answer was for
+  // early: slk answered for another workspace's list than the page shows
+  // yet; the page asks again once its list is drawn again.
+  let early = false;
 
   // ask asks slk which rows match the field; first puts the keyboard on
   // the first match once it answers, as each letter typed does in slk.
+  // With no answer the field stops saying it searches and the key line
+  // says so: Enter opens nothing until he types again.
   async function ask(first) {
     const q = results.ask();
+    early = false;
     if (!q.text) {
       matched = null;
       draw(first);
@@ -42,7 +48,15 @@
     } catch {}
     if (!q.fresh() || !open) return;
     const ls = listSlot.querySelector('.ls');
-    if (!got || got.team !== ls?.dataset.team) return; // slk shows another workspace by now
+    if (!got) {
+      results.reset();
+      slk.toast('slk did not answer, so the list does not follow what you typed. Type again, or press Esc.', 'failed');
+      return;
+    }
+    if (got.team !== ls?.dataset.team) {
+      early = true; // slk shows another workspace by now
+      return;
+    }
     listed = ls;
     matched = new Set(got.ids);
     draw(first);
@@ -136,7 +150,7 @@
       if (!open) return;
       if (!listSlot.querySelector('.ls')) return close();
       draw(false);
-      if (matched && listSlot.querySelector('.ls') !== listed) ask(false);
+      if (early || (matched && listSlot.querySelector('.ls') !== listed)) ask(false);
     },
   });
 
