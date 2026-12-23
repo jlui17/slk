@@ -7,7 +7,46 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+// underAnotherWriter is a handle on a cache file whose write lock
+// another handle holds until the test ends, with workspace T1 in it. A
+// transaction begun on it waits the busy timeout and fails.
+func underAnotherWriter(t *testing.T) *DB {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "cache.db")
+	other, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { other.Close() })
+	if err := other.UpsertWorkspace(Workspace{ID: "T1", Name: "Test", Domain: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	writing, err := other.conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { writing.Rollback() })
+	return db
+}
+
+// wantNoWait fails unless call, which has nothing to write, answers nil
+// without waiting for the write lock another handle holds.
+func wantNoWait(t *testing.T, what string, call func() error) {
+	t.Helper()
+	start := time.Now()
+	err := call()
+	if took := time.Since(start); err != nil || took > time.Second {
+		t.Errorf("%s, under another writer, answered %v after %s; want nil at once: it has nothing to write", what, err, took.Round(time.Millisecond))
+	}
+}
 
 // TestNew_SetsSynchronousNormalOnAllPoolConnections: synchronous is a
 // per-connection pragma like busy_timeout, so it must ride the DSN to

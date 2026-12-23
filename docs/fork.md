@@ -289,8 +289,12 @@ section:
   (`users_fork.go`) where upstream passes the name store, so a fetch or
   load pass publishes its cached names in one copy instead of one per
   author (`messageAuthor`, `enrichCachedRow`, `resolveMessageMentions`,
-  `resolveHuddleUsers`), and `history.go` writes a page through the
-  batched `UpsertMessages` (`messages_fork.go`). `main.go` also loads the
+  `resolveHuddleUsers`), and `history.go` writes a page through
+  `keepFetched` (`history_fork.go`; the batched `UpsertMessages`,
+  `messages_fork.go`) and marks the channel only when that write kept
+  the messages: synced through `stampSyncedIfKept`, and whole up to its
+  newest message through `noteFetchedLatestIfKept` (Many slks, one
+  cache). `main.go` also loads the
   Threads view's pages through `threadsViewerFor`
   (`threads_grid_fork.go`, which keeps the Enterprise Grid org-session
   fallback upstream put inside its boot sweep) and hands `OnView` its
@@ -599,7 +603,10 @@ section:
   `MarkChannelsStale` call replaced by the per-instance watermark hook
   (`sendCacheWatermark`); the test pinning the old staling deleted.
 - `internal/ui/reducer_channels.go` — tier-1 freshness additionally
-  requires `syncedAfterWatermark`; every load into the channel pane (fetch,
+  requires `syncedAfterWatermark`, and cached rows: a channel stamped
+  fresh with none asks Slack unless this slk's own fetch said it is
+  empty (`fetchedEmptyLately`; Many slks, one cache); every load into the
+  channel pane (fetch,
   channel switch, jump to a message) lays the session's ephemerals in
   (`ephemeral_fork.go`), and the cache tier is chosen before that. The
   reconnect refresh (`KeepLastRead`, set in `main.go`) leaves a pane's
@@ -895,6 +902,10 @@ section:
   from the byte before a non-ASCII one.
 - `internal/cache/db.go` — one-line hooks into fork helpers
   (`migrateFork`, `removeThreadSweepLocks`).
+- `internal/cache/custom_emoji.go`, `edge_sync.go` — `DeleteCustomEmoji`
+  with no names and `ApplyMembership` with an answer that changes no row
+  (`writesNone`, `edge_sync_fork.go`) return before they begin a
+  transaction (Many slks, one cache).
 - `internal/ui/reducer_threads.go` — a fetched thread is marked through
   `markFetchedThreadRead`.
 - `internal/image/probe.go`, `probe_unix.go`, `probe_windows.go`,
@@ -1332,15 +1343,80 @@ with another connection holding the write lock for 0.3 s
 | an upsert of one message | 3, after the wait | 3, after the wait |
 | nothing, on a cache without the index | 3, after the wait | 3, after the wait |
 
-Every transaction on the cache writes, and none writes through another
-connection while it is open, so none holds the lock longer than it did.
+Every transaction the cache begins writes, and none writes through
+another connection while it is open, so none holds the lock longer than
+it did. The two that could have nothing to write return before they
+begin: `DeleteCustomEmoji` with no names, and `ApplyMembership` when the
+answer names every queried channel as failed (`writesNone`,
+`edge_sync_fork.go`). Begun, each took the lock for no row, and under
+another writer waited the busy timeout and failed as locked, where
+before it returned nil at once
+(`TestDeleteCustomEmoji_NoNamesTakesNoWriteLock`,
+`TestApplyMembership_EveryIDFailedTakesNoWriteLock`).
 Rejected: a first statement that writes another table, the way
 `writePinnedThreads` and `ApplyReactionEvent` take the lock (each
 transaction on `messages` would have to carry it); and a read of the
 index on each new connection (the pool opens connections on its own).
-The limit: a batch that cannot begin within the busy timeout answers an
-error the fetch does not read, so the conversation is stamped all the
-same.
+
+A fetch marks a channel only when the cache kept the messages that were
+fetched (`cmd/slk/history_fork.go`): stamped synced
+(`channels.synced_at`, `stampSyncedIfKept`) at a conversation's fetch
+and at the boot's history, and whole up to its newest message
+(`channels.latest_synced_ts`, `noteFetchedLatestIfKept`) at every fetch
+of history or of a thread. Every slk on the cache reads the stamp, and
+for 30 s an opening draws the channel from the cache and asks Slack
+nothing, so a channel stamped with nothing kept drew "No messages yet"
+in each of them until an opening after the stamp aged out. A batch that
+cannot begin within
+the busy timeout answered an error no caller read, and a row the cache
+refused was logged and dropped while the batch answered nil.
+
+- `UpsertMessages` answers the error of a row it could not write
+  (`TestUpsertMessages_ReportsARowItCouldNotWrite`); the rows beside it
+  are still written, and the error is then under `ErrMessagesRefused`.
+  Each fetch, the pinned threads' read (`readPinnedThread`) and the boot
+  write through `keepFetched`, which logs an error once and hands it to
+  the marks: the channel is left unstamped, so its next opening fetches,
+  and its `latest_synced_ts`, which today only orders the DMs, stays
+  where it was (`TestFetches_MarkTheChannelOnlyWhenTheMessagesWereKept`,
+  `TestPersistBootstrapHistoryStampsOnlyWhenTheMessagesWereKept`). The
+  messages that were fetched are drawn either way. The pinned threads'
+  read answers the cache's thread, so with a batch written in part it
+  answers the thread from the rows the cache took
+  (`TestPinnedRead_AnswersTheThreadWhenTheCacheRefusedOneMessage`), and
+  with a batch that wrote nothing its error, as before.
+- An opening of a channel stamped fresh with no rows in the cache asks
+  Slack (`reduceChannelSelected` takes it as tier 3;
+  `TestChannelOpen_SyncedWithNoCachedMessagesAsksSlack`). The first
+  rule does not make this one idle: the stamp cannot tell a conversation
+  Slack said is empty from one that a build before this on the same
+  cache stamped without keeping, one whose read failed (a failed read
+  answers no rows), or one stamped by a thread reply's arrival
+  (upstream's `OnMessage` stamps the channel for every message that
+  arrives, and a reply is no row of the channel's pane).
+- An empty conversation this slk itself asked Slack for is the
+  exception. `fetchedEmpty` (`internal/ui/fetchedempty_fork.go`) holds,
+  in memory, when this process's own fetch of a conversation answered
+  no messages, and for the 30 s a fresh cache lasts an opening takes the
+  stamp as fresh on that word: it draws "No messages yet" at once and
+  asks nothing, as it did before the rule above. Without it five
+  openings of an empty conversation within a second sent five
+  `conversations.history`, each behind "Loading messages...", where one
+  went out (`TestChannelOpen_EmptyConversationThisSlkFetchedIsAskedForOnce`).
+  A message that arrives in the conversation or is sent to it ends the
+  note, and so does a reconnect
+  (`TestChannelOpen_EmptyConversationIsAskedForAgain`). It is not
+  written to the cache: no other slk's stamp can speak for it.
+- Limit: `OnMessage`'s stamp also covers a channel never fetched, so one
+  opened within 30 s of a top-level message's arrival there draws only
+  the messages that arrived, and asks nothing, until an opening after
+  the stamp aged out.
+- Limit: `persistBootstrapHistory` skips a message of the boot's
+  history that it cannot decode, or that has no ts, and stamps the
+  channel all the same, as it did before these rules.
+- Limit: `keepFetched`'s warning goes to slk's log, which is written
+  only with `SLK_DEBUG` set (`slk-debug.log`); without it a write the
+  cache refused leaves no trace but the fetch at the next opening.
 
 ## Several builds of slk on one cache
 

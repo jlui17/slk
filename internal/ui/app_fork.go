@@ -36,6 +36,7 @@ type appFork struct {
 	lastView viewMemo
 
 	cacheStaleBefore map[string]time.Time
+	fetchedEmpty     fetchedEmpty // fetchedempty_fork.go
 
 	// paneStateRecorder persists the pane's open channel/thread for
 	// restore-on-relaunch; nil when the restore feature is disabled.

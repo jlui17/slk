@@ -172,11 +172,15 @@ func readPinnedThread(ctx context.Context, wctx *WorkspaceContext, db *cache.DB,
 			_ = db.UpsertReaction(m.Timestamp, k.Channel, r.Name, r.Users, r.Count)
 		}
 	}
-	if err := db.UpsertMessages(batch); err != nil {
-		return err
+	// A batch the cache took in part still answers the thread, from
+	// the rows it took (keepFetched logs the rest); one that wrote
+	// nothing is the read's error.
+	keepErr := keepFetched(db, k.Channel, batch)
+	if keepErr != nil && !errors.Is(keepErr, cache.ErrMessagesRefused) {
+		return keepErr
 	}
 	fill.apply()
-	noteFetchedLatest(db, k.Channel, latestTS)
+	noteFetchedLatestIfKept(db, k.Channel, latestTS, keepErr)
 	return nil
 }
 

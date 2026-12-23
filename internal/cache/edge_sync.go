@@ -152,7 +152,7 @@ func MembershipUnreported() MembershipSnapshot { return MembershipSnapshot{} }
 // batch, a caller must keep each ApplyMembership call to a single
 // batch's worth of ids.
 func (db *DB) ApplyMembership(workspaceID string, queriedIDs []string, snap MembershipSnapshot) error {
-	if !snap.present || len(queriedIDs) == 0 {
+	if !snap.present || len(queriedIDs) == 0 || snap.writesNone(queriedIDs) { // fork: edge_sync_fork.go
 		return nil
 	}
 	members := make(map[string]bool, len(snap.memberIDs))

@@ -136,7 +136,7 @@ func convertAndCacheHistory(client *slackclient.Client, channelID string, histor
 		resolveMessageMentions(item, fill, db, resolver, channels)
 		msgItems = append(msgItems, item)
 	}
-	db.UpsertMessages(batch)
+	keepErr := keepFetched(db, channelID, batch) // fork: history_fork.go
 
 	fill.apply()
 
@@ -144,7 +144,7 @@ func convertAndCacheHistory(client *slackclient.Client, channelID string, histor
 	for i, j := 0, len(msgItems)-1; i < j; i, j = i+1, j-1 {
 		msgItems[i], msgItems[j] = msgItems[j], msgItems[i]
 	}
-	noteFetchedLatest(db, channelID, latestTS)
+	noteFetchedLatestIfKept(db, channelID, latestTS, keepErr) // fork: history_fork.go
 
 	return msgItems
 }
@@ -687,7 +687,7 @@ func fetchChannelMessages(client *slackclient.Client, channelID string, db *cach
 		resolveMessageMentions(item, fill, db, resolver, channels)
 		msgItems = append(msgItems, item)
 	}
-	db.UpsertMessages(batch)
+	keepErr := keepFetched(db, channelID, batch) // fork: history_fork.go
 
 	fill.apply()
 
@@ -698,10 +698,10 @@ func fetchChannelMessages(client *slackclient.Client, channelID string, db *cach
 
 	debuglog.Cache("fetchChannelMessages: channel=%s result %s dur_ms=%d (authoritative replace)",
 		channelID, summarizeMessages(msgItems), time.Since(start).Milliseconds())
-	if err := db.SetChannelSyncedAt(channelID, time.Now().Unix()); err != nil {
+	if err := stampSyncedIfKept(db, channelID, time.Now().Unix(), keepErr); err != nil { // fork: history_fork.go
 		debuglog.Cache("fetchChannelMessages: SetChannelSyncedAt %s: %v", channelID, err)
 	}
-	noteFetchedLatest(db, channelID, latestTS)
+	noteFetchedLatestIfKept(db, channelID, latestTS, keepErr) // fork: history_fork.go
 	return msgItems
 }
 
@@ -811,7 +811,7 @@ func fetchThreadRepliesErr(client *slackclient.Client, channelID, threadTS strin
 		resolveMessageMentions(item, fill, db, resolver, channels)
 		msgItems = append(msgItems, item)
 	}
-	db.UpsertMessages(batch)
+	keepErr := keepFetched(db, channelID, batch) // fork: history_fork.go
 
 	fill.apply()
 
@@ -826,7 +826,7 @@ func fetchThreadRepliesErr(client *slackclient.Client, channelID, threadTS strin
 	}
 	debuglog.Cache("fetchThreadReplies: channel=%s thread_ts=%s result %s dur_ms=%d (authoritative replace)",
 		channelID, threadTS, summarizeMessages(out), time.Since(start).Milliseconds())
-	noteFetchedLatest(db, channelID, latestTS)
+	noteFetchedLatestIfKept(db, channelID, latestTS, keepErr) // fork: history_fork.go
 	return out, nil
 }
 

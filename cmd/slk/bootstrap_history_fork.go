@@ -17,7 +17,8 @@ import (
 // the history bootstrap.Run just fetched. Success means the server sent
 // messages or confirmed cached ones unchanged (the incremental history
 // fallback); empty on both means the load failed — nothing is stamped
-// and the UI falls back to its own fetch.
+// and the UI falls back to its own fetch. Nor is it stamped when the
+// cache did not keep the messages (stampSyncedIfKept).
 //
 // RawJSON keeps the server's original bytes rather than a re-encoded
 // slack.Message, so the cached render loses nothing slack-go doesn't
@@ -60,10 +61,7 @@ func persistBootstrapHistory(db *cache.DB, teamID string, res *bootstrap.Result)
 			_ = db.UpsertReaction(m.Timestamp, res.OpenedChannelID, r.Name, r.Users, r.Count)
 		}
 	}
-	if err := db.UpsertMessages(batch); err != nil {
-		debuglog.Cache("persistBootstrapHistory: channel=%s upsert: %v", res.OpenedChannelID, err)
-	}
-	if err := db.SetChannelSyncedAt(res.OpenedChannelID, now); err != nil {
+	if err := stampSyncedIfKept(db, res.OpenedChannelID, now, keepFetched(db, res.OpenedChannelID, batch)); err != nil { // history_fork.go
 		debuglog.Cache("persistBootstrapHistory: SetChannelSyncedAt %s: %v", res.OpenedChannelID, err)
 	}
 }

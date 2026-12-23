@@ -193,17 +193,20 @@ cmd/slk/export_command.go	inplace	func exportChannel
 cmd/slk/grid_classification_test.go	inplace	func TestGridPerWorkspaceFrames_ClassifiesEveryDispatchedType			
 cmd/slk/grid_classification_test.go	inplace	func TestNotifyOnce			
 cmd/slk/grid_dedupe.go	inplace	var gridPerWorkspaceFrames			
-cmd/slk/history.go	hook	func convertAndCacheHistory	.UpsertMessages		
 cmd/slk/history.go	hook	func convertAndCacheHistory	.apply		
 cmd/slk/history.go	hook	func convertAndCacheHistory	editedBySlack	a message already edited when slk fetched it carries Slack's edited object and is marked (edited), as the Slack app marks it; upstream set the mark only from a message_changed event	TestEditedMark_OnMessagesEditedBeforeTheyWereLoaded
+cmd/slk/history.go	hook	func convertAndCacheHistory	keepFetched	the write of the fetched messages goes through keepFetched, which logs a write the cache refused and hands its answer to the marks below; upstream's loop of UpsertMessage dropped each row's error	TestFetches_MarkTheChannelOnlyWhenTheMessagesWereKept
 cmd/slk/history.go	hook	func convertAndCacheHistory	newUserNameFill		
+cmd/slk/history.go	hook	func convertAndCacheHistory	noteFetchedLatestIfKept	latest_synced_ts advances only when the cache kept the fetched messages; upstream advances it whatever the write did	TestFetches_MarkTheChannelOnlyWhenTheMessagesWereKept
 cmd/slk/history.go	hook	func convertAndCacheHistory	usernames.Store		
 cmd/slk/history.go	hook	func enrichCachedRow	editedInRawJSON	a cached message reads back edited when its raw_json carries Slack's edited object, so a restart and a second slk on the cache draw the mark	TestEditedMark_OnMessagesEditedBeforeTheyWereLoaded
 cmd/slk/history.go	hook	func enrichCachedRow	userNameFill		
-cmd/slk/history.go	hook	func fetchChannelMessages	.UpsertMessages		
 cmd/slk/history.go	hook	func fetchChannelMessages	.apply		
 cmd/slk/history.go	hook	func fetchChannelMessages	editedBySlack	as in convertAndCacheHistory	TestEditedMark_OnMessagesEditedBeforeTheyWereLoaded
+cmd/slk/history.go	hook	func fetchChannelMessages	keepFetched	as in convertAndCacheHistory	TestFetches_MarkTheChannelOnlyWhenTheMessagesWereKept
 cmd/slk/history.go	hook	func fetchChannelMessages	newUserNameFill		
+cmd/slk/history.go	hook	func fetchChannelMessages	noteFetchedLatestIfKept	as in convertAndCacheHistory	TestFetches_MarkTheChannelOnlyWhenTheMessagesWereKept
+cmd/slk/history.go	hook	func fetchChannelMessages	stampSyncedIfKept	the channel is stamped synced only when the cache kept the fetched messages; upstream stamps whatever the write did, and a channel stamped with nothing kept drew No messages yet and asked Slack nothing	TestFetches_MarkTheChannelOnlyWhenTheMessagesWereKept
 cmd/slk/history.go	hook	func fetchChannelMessages	usernames.Store		
 cmd/slk/history.go	hook	func fetchMessagesAround	usernames.Store		
 cmd/slk/history.go	hook	func fetchOlderMessages	usernames.Store		
@@ -565,6 +568,7 @@ internal/bubbles/scrollbar/bench_test.go	decl		func BenchmarkCacheOverlay
 internal/bubbles/scrollbar/scrollbar.go	hook	func Overlay	overlay		
 internal/bubbles/scrollbar/scrollbar.go	inplace	func Overlay			
 internal/bubbles/scrollbar/scrollbar.go	decl		func overlay		
+internal/cache/custom_emoji.go	inplace	func DB.DeleteCustomEmoji		a delete of no names returns before it begins a transaction: the fork's transactions take the write lock as they begin (dsnPragmas), and this one waited the busy timeout under another writer and failed as locked with nothing to write	TestDeleteCustomEmoji_NoNamesTakesNoWriteLock
 internal/cache/db.go	hook	func DB.addColumnIfMissing	.addColumn		
 internal/cache/db.go	hook	func DB.migrate	.migrateFork	called after upstream's column adds, not before: the fork's migration names a column upstream adds (an index on channels.has_unread), and a file from before that column did not start	TestNew_StartsOnAFileFromBeforeAColumnTheForkIndexes
 internal/cache/db.go	hook	func DB.migrate	.migrateSearchOnce		
@@ -577,6 +581,8 @@ internal/cache/db.go	inplace	func DB.addColumnIfMissing		the ALTER goes through 
 internal/cache/db.go	inplace	func DB.migrate		two changes. The search index is made through the fork's migrateSearchOnce, which asks upstream's migrateSearch again when another slk made the index meanwhile: of several slks starting at once, all but the first searched by LIKE until their next start. And the call of the fork's migrateFork moved from before upstream's column adds to after them, since it names a column upstream adds (an index on channels.has_unread): a file from before that column did not start (TestNew_StartsOnAFileFromBeforeAColumnTheForkIndexes, the test of the .migrateFork row)	TestNew_SlksStartingAtOnceAllSearchByTheIndex
 internal/cache/db.go	inplace	func New		New returns the error openWhenFree gives up with and runs no migration: on a file another process keeps locked the connection has waited busy_timeout by then, and the first migration waited it a second time before the start failed	TestNew_AnswersTheErrorOfOpeningTheFile
 internal/cache/db_test.go	inplace	func seedUsersTable			
+internal/cache/edge_sync.go	hook	func DB.ApplyMembership	.writesNone	an answer that would write no row (every queried id failed and none a member) returns before it begins a transaction, as an unreported answer does: the fork's transactions take the write lock as they begin (dsnPragmas), and this one waited the busy timeout under another writer and failed as locked	TestApplyMembership_EveryIDFailedTakesNoWriteLock
+internal/cache/edge_sync.go	inplace	func DB.ApplyMembership		the early return's condition gains the writesNone hook	TestApplyMembership_EveryIDFailedTakesNoWriteLock
 internal/cache/messages.go	hook	func DB.UpsertMessage	upsertMessageSQL		
 internal/cache/messages.go	inplace	func DB.UpsertMessage			
 internal/cache/messages.go	decl		const upsertMessageSQL		
@@ -1807,7 +1813,7 @@ internal/ui/reducer_channels.go	hook	var reduceChannels	.noteEntry
 internal/ui/reducer_channels.go	hook	var reduceChannels	.pinsBookmarksChannelSelected		
 internal/ui/reducer_channels.go	hook	var reduceChannels	loadedLastRead		
 internal/ui/reducer_channels.go	hook	var reduceChannels	paintTick x2		
-internal/ui/reducer_channels.go	arm	func reduceChannelSelected	case syncedAt> 0&&age< cacheFreshThreshold&&a.syncedAfterWatermark(syncedAt):		
+internal/ui/reducer_channels.go	arm	func reduceChannelSelected	case syncedAt> 0&&age< cacheFreshThreshold&&a.syncedAfterWatermark(syncedAt)&&(len(cached)> 0|| a.fetchedEmptyLately(m.ID)):	a stamp is taken as fresh only after the reconnect watermark, and only with cached rows or this slk's own word that the conversation is empty (fetchedEmptyLately): otherwise the opening asks Slack, since the stamp cannot tell an empty conversation from one whose messages were not kept or not read	TestChannelOpen_SyncedWithNoCachedMessagesAsksSlack
 internal/ui/reducer_channels.go	inplace	func reduceChannelSelected			
 internal/ui/reducer_channels.go	inplace	var reduceChannels			
 internal/ui/reducer_focus_test.go	inplace	func threadsDirtyCapture			

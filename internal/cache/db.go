@@ -47,7 +47,9 @@ type DB struct {
 //     it at the first write, and a transaction that has read by then
 //     fails at once under another writer; a connection's first
 //     statement on messages reads, to open the search index. Every
-//     transaction here writes. See docs/fork.md, "Many slks, one cache".
+//     transaction begun here writes: the two that can have nothing to
+//     write (DeleteCustomEmoji, ApplyMembership) return before they
+//     begin. See docs/fork.md, "Many slks, one cache".
 const dsnPragmas = "_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)"
 
 // appendPragmas returns dsn with the per-connection pragmas spliced

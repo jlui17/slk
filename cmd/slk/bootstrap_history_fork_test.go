@@ -114,3 +114,24 @@ func TestPersistBootstrapHistoryKeysBotsOnTheirSender(t *testing.T) {
 		t.Errorf("cached bot author = %q, want B1/deploybot", rows[0].UserID)
 	}
 }
+
+// Boot history the cache did not keep leaves the channel unstamped, so
+// the open that follows fetches it.
+func TestPersistBootstrapHistoryStampsOnlyWhenTheMessagesWereKept(t *testing.T) {
+	db, path := cacheFile(t)
+	refuseMessageWrites(t, path)
+
+	persistBootstrapHistory(db, "T1", &bootstrap.Result{
+		OpenedChannelID: "C1",
+		Messages: []json.RawMessage{
+			rawMsg(t, "1700000002.000000", "U2", "second"),
+			rawMsg(t, "1700000001.000000", "U1", "first"),
+		},
+	})
+	if rows, err := db.GetMessages("C1", 50, ""); err != nil || len(rows) != 0 {
+		t.Fatalf("GetMessages = %d rows, %v; the test means the cache to refuse them", len(rows), err)
+	}
+	if got := db.GetChannelSyncedAt("C1"); got != 0 {
+		t.Errorf("synced_at = %d with none of the boot history in the cache, want 0: the open that follows draws No messages yet and asks Slack nothing", got)
+	}
+}

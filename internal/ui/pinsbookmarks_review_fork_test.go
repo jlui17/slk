@@ -17,10 +17,17 @@ import (
 
 // A channel that opens on the fresh-cache path reads no history, so its
 // pin count comes from a one-message history read of its own; a channel
-// whose history read is on its way waits for that one.
+// whose history read is on its way waits for that one. The fresh-cache
+// path needs cached messages: with none the open reads history.
 func TestPinsBookmarks_FreshCacheOpenReadsPinCount(t *testing.T) {
 	a, f, _ := pinsApp(t)
 	a.setChannelSyncedAtReaderForTest(func(ids.ChannelID) int64 { return time.Now().Unix() - 5 })
+	a.setChannelCacheReaderForTest(func(id ids.ChannelID) []messages.MessageItem {
+		if id != "C1" {
+			return nil
+		}
+		return []messages.MessageItem{{TS: "1700000000.000100", UserID: "U1", UserName: "maya", Text: "Rollback steps are here"}}
+	})
 	visitChannel(t, a, "C1", "checkout")
 	if !slices.Contains(f.Calls(), "pincount C1") {
 		t.Errorf("calls %v, want the pin count read", f.Calls())

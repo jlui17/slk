@@ -85,6 +85,9 @@ func (db *DB) UpsertCustomEmoji(workspaceID, name, value string) error {
 // DeleteCustomEmoji removes the named emoji. Names that aren't cached
 // are ignored.
 func (db *DB) DeleteCustomEmoji(workspaceID string, names []string) error {
+	if len(names) == 0 { // fork: Begin takes the write lock (dsnPragmas), and no names write nothing
+		return nil
+	}
 	tx, err := db.conn.Begin()
 	if err != nil {
 		return fmt.Errorf("begin delete custom emoji: %w", err)

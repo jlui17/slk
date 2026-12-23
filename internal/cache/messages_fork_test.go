@@ -1,9 +1,11 @@
 package cache
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -125,6 +127,33 @@ func TestUpsertMessages_WaitsForAnotherWriter(t *testing.T) {
 	}
 	if kept != len(msgs) {
 		t.Errorf("a batch of %d written while another connection held the write lock kept %d", len(msgs), kept)
+	}
+}
+
+// A row the cache refuses is the batch's error, so a caller knows not
+// every message was kept; the rows beside it are written all the same.
+func TestUpsertMessages_ReportsARowItCouldNotWrite(t *testing.T) {
+	db := setupDBWithWorkspace(t)
+	defer db.Close()
+	if _, err := db.conn.Exec(`
+		CREATE TRIGGER refuse_one BEFORE INSERT ON messages WHEN new.ts = '2.000000'
+		BEGIN SELECT RAISE(ABORT, 'refused by the test'); END`); err != nil {
+		t.Fatal(err)
+	}
+	err := db.UpsertMessages([]Message{
+		{TS: "1.000000", ChannelID: "C1", WorkspaceID: "T1", UserID: "U1", Text: "one"},
+		{TS: "2.000000", ChannelID: "C1", WorkspaceID: "T1", UserID: "U1", Text: "two"},
+		{TS: "3.000000", ChannelID: "C1", WorkspaceID: "T1", UserID: "U1", Text: "three"},
+	})
+	if !errors.Is(err, ErrMessagesRefused) || !strings.Contains(err.Error(), "refused by the test") {
+		t.Errorf("UpsertMessages with a refused row answered %v; want the row's error, under ErrMessagesRefused", err)
+	}
+	rows, rerr := db.GetMessages("C1", 50, "")
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	if len(rows) != 2 {
+		t.Errorf("kept %d rows beside the refused one, want 2", len(rows))
 	}
 }
 

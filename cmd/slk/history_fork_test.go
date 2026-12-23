@@ -154,3 +154,118 @@ func TestThreadGone_OnlyWhenSlackSaysSo(t *testing.T) {
 		})
 	}
 }
+
+// cacheFile is a cache in a file of its own with workspace T1 and
+// channel C1 in it, and the file's path, so a test can also reach the
+// file as another process does.
+func cacheFile(t *testing.T) (*cache.DB, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "cache.db")
+	db, err := cache.New(path)
+	if err != nil {
+		t.Fatalf("cache.New: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := db.UpsertWorkspace(cache.Workspace{ID: "T1", Name: "T"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpsertChannel(cache.Channel{ID: "C1", WorkspaceID: "T1", Name: "general", Type: "channel"}); err != nil {
+		t.Fatal(err)
+	}
+	return db, path
+}
+
+// cacheFileCount reads one number from the cache file at path, as
+// another process does.
+func cacheFileCount(t *testing.T, path, query string, n *int) error {
+	t.Helper()
+	raw, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	return raw.QueryRow(query).Scan(n)
+}
+
+// refuseMessageWrites makes the cache file at path refuse every new
+// message row, as a write that fails does.
+func refuseMessageWrites(t *testing.T, path string) {
+	t.Helper()
+	raw, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec(`
+		CREATE TRIGGER refuse_messages BEFORE INSERT ON messages
+		BEGIN SELECT RAISE(ABORT, 'refused by the test'); END`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A fetch whose messages the cache did not keep still returns them, to
+// be drawn, and marks the channel neither synced nor whole up to its
+// newest message, so its next opening asks Slack again. Stamped synced
+// with nothing kept, the next opening within the fresh window, in this
+// slk or another on the cache, drew "No messages yet" and asked Slack
+// nothing. Every fetch that writes messages holds to it: a
+// conversation's history, an older page, the messages around a link and
+// a thread's replies. With the messages kept, each marks the channel
+// whole up to the newest.
+func TestFetches_MarkTheChannelOnlyWhenTheMessagesWereKept(t *testing.T) {
+	const parent, newest = "1700000001.000100", "1700000002.000100"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"has_more":false,"messages":[
+			{"type":"message","user":"U1","ts":"` + parent + `","thread_ts":"` + parent + `","reply_count":1,"text":"The kiosk screens arrive on Thursday."},
+			{"type":"message","user":"U2","ts":"` + newest + `","thread_ts":"` + parent + `","text":"I can be there from nine."}]}`))
+	}))
+	defer srv.Close()
+	names := newUserNameStore(map[string]string{"U1": "ben", "U2": "cleo"})
+
+	for _, c := range []struct {
+		how   string
+		fetch func(db *cache.DB) int
+		want  int
+	}{
+		{"a conversation's history", func(db *cache.DB) int {
+			return len(fetchChannelMessages(newTestClient(t, srv), "C1", db, names, "15:04", nil, nil))
+		}, 2},
+		{"an older page", func(db *cache.DB) int {
+			return len(fetchOlderMessages(newTestClient(t, srv), "C1", "1700000009.000000", db, names, "15:04", nil))
+		}, 2},
+		// It asks for the page before the link and the page after,
+		// and the fake Slack answers both alike.
+		{"the messages around a link", func(db *cache.DB) int {
+			return len(fetchMessagesAround(newTestClient(t, srv), "C1", parent, db, names, "15:04", nil))
+		}, 4},
+		// The fetch returns the replies without the thread's first message.
+		{"a thread's replies", func(db *cache.DB) int {
+			return len(fetchThreadReplies(newTestClient(t, srv), "C1", parent, db, names, "15:04", nil, nil))
+		}, 1},
+	} {
+		t.Run(c.how, func(t *testing.T) {
+			keeping, _ := cacheFile(t)
+			c.fetch(keeping)
+			if got := keeping.GetChannelLatestSyncedTS("C1"); got != newest {
+				t.Errorf("latest_synced_ts = %q with the fetched messages kept, want %s", got, newest)
+			}
+
+			db, path := cacheFile(t)
+			refuseMessageWrites(t, path)
+			if got := c.fetch(db); got != c.want {
+				t.Errorf("the fetch returned %d messages, want the %d Slack sent", got, c.want)
+			}
+			var kept int
+			if err := cacheFileCount(t, path, `SELECT COUNT(*) FROM messages`, &kept); err != nil || kept != 0 {
+				t.Fatalf("the cache kept %d messages (%v); the test means it to refuse them", kept, err)
+			}
+			if got := db.GetChannelSyncedAt("C1"); got != 0 {
+				t.Errorf("synced_at = %d with none of the fetched messages in the cache, want 0: the next opening draws No messages yet and asks Slack nothing", got)
+			}
+			if got := db.GetChannelLatestSyncedTS("C1"); got != "" {
+				t.Errorf("latest_synced_ts = %q with none of the fetched messages in the cache, want none", got)
+			}
+		})
+	}
+}

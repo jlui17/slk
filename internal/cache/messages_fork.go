@@ -1,17 +1,25 @@
 package cache
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/gammons/slk/internal/debuglog"
 )
 
+// ErrMessagesRefused is in the error UpsertMessages answers for a batch
+// it committed without every row: the rows the cache took are in it.
+// Any other error of UpsertMessages is of a batch that wrote nothing.
+var ErrMessagesRefused = errors.New("messages refused")
+
 // UpsertMessages writes a batch of messages in one transaction, so a
 // history fetch of N messages costs one commit instead of N. Row
 // semantics match N calls to UpsertMessage — the same upsertMessageSQL
 // — and a failing row is logged and skipped without discarding the rest
-// of the batch, mirroring the call sites that ignore per-message
-// upsert errors.
+// of the batch. It answers the first such row's error, under
+// ErrMessagesRefused, so a caller knows not every message was kept: a
+// commit of the rows that were written is no word on the ones that
+// were not.
 func (db *DB) UpsertMessages(msgs []Message) error {
 	if len(msgs) == 0 {
 		return nil
@@ -30,16 +38,25 @@ func (db *DB) UpsertMessages(msgs []Message) error {
 	}
 	defer stmt.Close()
 
+	var failed error
+	failures := 0
 	for _, m := range msgs {
 		if _, err := stmt.Exec(m.TS, m.ChannelID, m.WorkspaceID, m.UserID, m.Text, m.ThreadTS,
 			m.ReplyCount, m.EditedAt, boolToInt(m.IsDeleted), m.RawJSON, m.CreatedAt, m.Subtype); err != nil {
 			debuglog.Cache("UpsertMessages: channel=%s ts=%s ERR=%v", m.ChannelID, m.TS, err)
+			if failed == nil {
+				failed = err
+			}
+			failures++
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
 		debuglog.Cache("UpsertMessages: commit count=%d ERR=%v", len(msgs), err)
 		return fmt.Errorf("upserting message batch: %w", err)
+	}
+	if failed != nil {
+		return fmt.Errorf("upserting message batch: %d of %d messages of %s not written: %w: %w", failures, len(msgs), msgs[0].ChannelID, ErrMessagesRefused, failed)
 	}
 	debuglog.Cache("UpsertMessages: count=%d channel=%s", len(msgs), msgs[0].ChannelID)
 	return nil

@@ -591,7 +591,13 @@ func reduceChannelSelected(a *App, m ChannelSelectedMsg) (tea.Cmd, bool) {
 	}
 
 	switch {
-	case syncedAt > 0 && age < cacheFreshThreshold && a.syncedAfterWatermark(syncedAt):
+	// fork: with no cached rows the stamp is taken as fresh only when
+	// this slk's own fetch said the conversation is empty
+	// (fetchedempty_fork.go); otherwise the open asks Slack (tier 3).
+	// The stamp cannot tell a conversation Slack said is empty from one
+	// whose messages were not kept or could not be read, which drew
+	// "No messages yet" and asked nothing.
+	case syncedAt > 0 && age < cacheFreshThreshold && a.syncedAfterWatermark(syncedAt) && (len(cached) > 0 || a.fetchedEmptyLately(m.ID)):
 		// Tier 1: provably fresh (cache was just synced). Render
 		// whatever we have (cached can legitimately be empty here
 		// -- e.g., a channel verified empty within the last 30s).

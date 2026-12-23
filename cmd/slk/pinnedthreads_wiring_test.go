@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -76,6 +77,7 @@ type pinnedSlack struct {
 	slack *fakeSlack
 	tr    *pinnedTransport
 	db    *cache.DB
+	path  string // db's file
 	wctx  *WorkspaceContext
 }
 
@@ -85,13 +87,14 @@ func newPinnedSlack(t *testing.T, bodies map[string]string) *pinnedSlack {
 	client := newTestClient(t, f.Server)
 	tr := &pinnedTransport{inner: handlerTransport{f.Config.Handler}}
 	client.HTTPClient().Transport.(*slackhttp.BrowserTransport).Inner = tr
-	db, err := cache.New(filepath.Join(t.TempDir(), "cache.db"))
+	path := filepath.Join(t.TempDir(), "cache.db")
+	db, err := cache.New(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
 	wctx := &WorkspaceContext{Client: client, TeamID: "T1", UserNames: usernames.NewStore()}
-	return &pinnedSlack{slack: f, tr: tr, db: db, wctx: wctx}
+	return &pinnedSlack{slack: f, tr: tr, db: db, path: path, wctx: wctx}
 }
 
 // service is the pinned threads' service over s, made inside the
@@ -276,6 +279,44 @@ func TestPinnedRead_WritesTheThreadAndMarksNothing(t *testing.T) {
 		}
 		if got := s.asked(); len(got) != 1 {
 			t.Errorf("Slack was asked %v", got)
+		}
+	})
+}
+
+// A read whose write the cache partly refused still answers the thread,
+// with the messages the cache took, and does not move the channel's
+// newest message time: the cache is not whole up to the newest reply.
+// The refusal is logged (keepFetched). Answered as an error, the read
+// failed for a thread Slack had just sent.
+func TestPinnedRead_AnswersTheThreadWhenTheCacheRefusedOneMessage(t *testing.T) {
+	s := newPinnedSlack(t, map[string]string{pinnedRepliesPath: pinnedRepliesBody})
+	raw, err := sql.Open("sqlite", s.path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`
+		CREATE TRIGGER refuse_one BEFORE INSERT ON messages WHEN new.ts = '100.000003'
+		BEGIN SELECT RAISE(ABORT, 'refused by the test'); END`); err != nil {
+		t.Fatal(err)
+	}
+	raw.Close()
+	synctest.Test(t, func(t *testing.T) {
+		if err := s.db.UpsertWorkspace(cache.Workspace{ID: "T1", Name: "Acme"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.db.UpsertChannel(cache.Channel{ID: "C1", WorkspaceID: "T1", Name: "general", Type: "channel", IsMember: true}); err != nil {
+			t.Fatal(err)
+		}
+
+		th, err := s.service().ReadThread(context.Background(), pinnedKeys[0])
+		if err != nil {
+			t.Fatalf("the read answered %v; want the thread, with the messages the cache took", err)
+		}
+		if th.Root.Text != "root" || len(th.Replies) != 1 || th.Replies[0].Text != "first reply" {
+			t.Errorf("read answered %+v; want the root and the first reply", th)
+		}
+		if state, _ := s.db.GetChannelReadState("C1"); state.LatestTS != "" {
+			t.Errorf("channel's newest message %q with the newest reply not in the cache, want none", state.LatestTS)
 		}
 	})
 }
