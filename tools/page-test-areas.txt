@@ -182,6 +182,18 @@ placement
 scenes
 haskeys
 
+[keyline] the key line: the hints that fit at each width, the name of the part with the keys in front of them, and what a toast or a held row leaves of it
+channel
+haskeys
+scenes
+toasts
+picker
+rows
+sidebar-drag
+session
+followpage
+pinflow
+
 [server] what slk's server serves and the page's stream to it
 slots-test
 wire

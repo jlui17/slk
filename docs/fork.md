@@ -9401,7 +9401,9 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   the Inbox), `session` (the Claude Code panel), `composer` (the box and
   every act that sends), `thread` (the columns, reading and scrolling),
   `hold-press` (the hold, the gate, the press and still rules), `look`
-  (themes, looks, sizes), `server` (the stub's wire and the stream).
+  (themes, looks, sizes), `keyline` (the key line's hints at each width
+  and the name in front of them), `server` (the stub's wire and the
+  stream).
   Every check is in at least one area (static.mjs). `--per-commit`
   before a landing; `--all` rarely.
 - **One guard per class of fault, not one walk per combination.** A
@@ -12703,8 +12705,13 @@ still say which rows take keys, and draw no part's mark.
   ("Jump", "Emoji picker", "Question"), every menu as "Menu". It is the
   one word that sits in the same place whatever has the keys, and it
   backs the colour with a label. The hints fit beside it: the line still
-  drops them from its end. The command line is the key line's own start
-  and has no name before it. The line names Esc once: the hint "Esc
+  drops them from its end. Under 900 px the name is out of the line,
+  whole, and the hints are those the line showed before it had a name
+  (at 760 px it holds five and the name took one); from 900 px up the
+  name stays. Rejected: the name out wherever it costs a hint, since
+  with a message selected the list is longer than the line at every
+  width and the name would come and go with the selection. The command
+  line is the key line's own start and has no name before it. The line names Esc once: the hint "Esc
   Sidebar" at its right (`threadstate.js`) stands down while what has
   the keys names an Esc of its own (a message box, the Claude Code
   panel), which is the one a press runs.

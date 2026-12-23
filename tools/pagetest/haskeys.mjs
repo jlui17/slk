@@ -341,6 +341,26 @@ if (t3) {
 }
 await closeAll();
 
+// ---------- the name under 900 px ----------
+
+// Under 900 px the key line holds five hints or so, and the name would
+// take the place of one of them: it is out of the line, whole, and the
+// part keeps its line. channel.mjs holds the hints the line shows there.
+for (const [width, named] of [[760, false], [899, false], [900, true]]) {
+  await page.size(width, 600);
+  await base();
+  await sel(`m-${P}`);
+  await landed();
+  await page.endHold();
+  await sleep(150);
+  const w = await seen();
+  const part = await js("(() => { const p = document.getElementById('keys-part'); return { display: getComputedStyle(p).display, wide: p.getBoundingClientRect().width, text: p.textContent }; })()");
+  check(named ? `at ${width} px the key line starts with the name of the part with the keys` : `at ${width} px the key line has no name before its hints: the name is out of the line, whole, and the part with the keys keeps its line`,
+    w.lines.length === 1 && (named ? w.word === 'Thread' && w.first && part.wide > 0 : !w.word && part.display === 'none' && part.wide === 0 && part.text === 'Thread'), { word: w.word, part, lines: w.lines.length });
+}
+await page.size(1440, 900);
+await closeAll();
+
 // ---------- the mark's colour in each theme ----------
 
 // The built-in themes, then the fixture's two theme files with their

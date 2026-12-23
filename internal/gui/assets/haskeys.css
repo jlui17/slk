@@ -40,6 +40,11 @@
 /* ---------- The key line: the name of what has the keys ---------- */
 .keyline .keys-part { flex: none; max-width: 11em; overflow: hidden; text-overflow: ellipsis; font-weight: 600; line-height: 16px; color: var(--ink-name); }
 .keyline .keys-part:empty, .keyline.cmd-open .keys-part { display: none; }
+/* Under 900 px, where the page gives up words for room, the name is out
+   of the line, whole: at 760 px the line holds five hints and the name
+   took the place of one (": Emoji" while writing, "q Close thread" in a
+   thread). The part keeps its line. */
+@media (max-width: 899px) { .keyline .keys-part { display: none; } }
 
 /* ---------- Rows ---------- */
 /* The row the keys are on: the selection's fill and a bar in the mark's

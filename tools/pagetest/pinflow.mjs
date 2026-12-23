@@ -263,10 +263,7 @@ for (const width of [1440, 1100, 760]) {
   check(`${width}: Enter sends one pin of the thread, open`, pin.length === 1 && pin[0].open === true && `${pin[0].channel}/${pin[0].thread}` === OPEN, pin);
   check(`${width}: it lands in the thread view, the keyboard in the thread's column, which shows`, landed && w.view === 'thread' && w.kb === 'thread' && w.drawn, w);
   check(`${width}: the header and sentence are the thread just pinned's: "${TITLE}", Unpin among its controls, "1 new."`, w.title === TITLE && w.for === OPEN && w.controls.includes('unpin-thread') && !w.controls.includes('pin-thread') && w.sentence.startsWith('1 new.'), w);
-  // At 760 the line starts with the name of the part that has the keys
-  // (haskeys.js) and drops "Unpin" from its end, as it drops any hint
-  // that does not fit: the header's control and All keys have it.
-  check(`${width}: the key line names the open thread's keys (Settle, Snooze${width > 760 ? ', Unpin' : ''}), with "Esc Sidebar" just before "? All keys"`, named(w, 'Settle') && named(w, 'Snooze') && (width === 760 || named(w, 'Unpin')) && w.esc && w.right === '? All keys', w);
+  check(`${width}: the key line names the open thread's keys (Settle, Snooze, Unpin), with "Esc Sidebar" just before "? All keys"`, named(w, 'Settle') && named(w, 'Snooze') && named(w, 'Unpin') && w.esc && w.right === '? All keys', w);
   // n New thread follows a message's own keys on the line (P1.5), so at
   // 760, with the thread's reply selected, it is cut for room; ? lists it.
   if (width > 760) check(`${width}: the same key line names "n New thread" beside "Esc Sidebar"`, named(w, 'New thread') && w.esc, w);

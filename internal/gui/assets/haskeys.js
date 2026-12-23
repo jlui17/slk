@@ -9,7 +9,8 @@
 // A box with the cursor is in its part. While a layer has the keys, the
 // message it was opened for (its target), if any, has keys-target. The
 // key line starts with the name of what has the keys (#keys-part), so
-// one word sits in the same place whatever has them.
+// one word sits in the same place whatever has them; under 900 px the
+// line has no room for it and shows its hints alone (haskeys.css).
 //
 // haskeys.css draws all of it. No other script writes these classes
 // (tools/pagetest/static.mjs), and no other stylesheet draws a part's
