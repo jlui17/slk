@@ -22,6 +22,17 @@ test('a command in an slk container takes variables, and a flag of docker\'s is 
   assert.equal(await w.read(`${w.paths.work}/detached`), 'late\n');
 });
 
+test('a command given an empty input has no input of docker\'s to wait on, and one given text reads that text', async (t) => {
+  const w = await world(t);
+  // docker has been seen to end an empty input without closing it: the
+  // command then waited on its input for good, after exec had returned.
+  assert.equal((await w.exec(['readlink', '/proc/self/fd/0'], { input: '' })).stdout, '/dev/null\n', 'what a command given an empty input reads from');
+  assert.equal((await w.exec(['cat'], { input: '' })).stdout, '', 'it reads the end of its input at once');
+  assert.equal((await w.exec(['cat'], { input: 'a line\n' })).stdout, 'a line\n');
+  await w.write(`${w.paths.work}/empty`, '');
+  assert.equal(await w.read(`${w.paths.work}/empty`), '', 'an empty file is written');
+});
+
 test('a test\'s variables for slk cannot name the role or the page\'s address', async (t) => {
   const w = await world(t);
   for (const env of [{ SLK_ROLE: 'user' }, { SLK_THREAD_PAGE_ADDR: 'localhost:7740' }]) {

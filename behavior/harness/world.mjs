@@ -422,7 +422,10 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     const ownExec = async (args, opts = {}) => {
       const others = Object.keys(opts).filter((k) => !EXEC_OPTIONS.includes(k));
       if (others.length) throw new Error(`exec takes ${EXEC_OPTIONS.slice(0, -1).join(', ')} and ${EXEC_OPTIONS.at(-1)}, not ${others.join(', ')}: a command in an slk container gets no flag of docker's own`);
-      return docker(['exec', ...(opts.input !== undefined ? ['-i'] : []), ...(opts.detach ? ['-d'] : []), ...envFlags(opts.env || {}), n, ...args], opts);
+      // An empty input is no input: docker has ended one without closing
+      // it, and the command then waited on it after exec had returned.
+      // With no -i the command reads the end at once, from /dev/null.
+      return docker(['exec', ...(opts.input?.length ? ['-i'] : []), ...(opts.detach ? ['-d'] : []), ...envFlags(opts.env || {}), n, ...args], opts);
     };
     s.exec = async (args, opts = {}) => {
       const words = [...args, ...Object.entries(opts.env || {}).flat()].map(String);
