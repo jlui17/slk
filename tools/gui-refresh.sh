@@ -16,6 +16,13 @@
 # A job that is loaded and runs nothing, as launchd shows an app that dies
 # at every start, is refreshed the same way: built, renamed, started.
 #
+# Around the restart it prints what the role's claude host runs
+# (tools/claude-host.sh status), before and after, and what became of each
+# Claude Code session: same process, lost and resumed, gone or new. It
+# prints them however the restart went, also when the job did not restart
+# or the app did not come back. That only reads, and a host that does not
+# answer changes nothing here: the restart is the same with it or without.
+#
 # The user role's app is the owner's, and this script is the one way a
 # session other than theirs builds the app's binary and restarts their
 # app. So in an agent's session (CLAUDECODE set) it refuses unless
@@ -185,11 +192,31 @@ if [ -n "$launcher_pid" ]; then
   fi
 fi
 
+# What the role's claude host runs now, kept for the comparison after the
+# restart (the header says why). A read that fails leaves the file empty,
+# which changes takes as "could not be read", never as "no host ran".
+host_before=$(mktemp)
+trap 'rm -f "$host_before"' EXIT
+"$repo/tools/claude-host.sh" status "$role" --json >"$host_before" 2>/dev/null || : >"$host_before"
+echo "Before the restart:"
+"$repo/tools/claude-host.sh" status "$role" 2>&1 || true
+# sessions_report: the host's status now and what became of each session
+# since the read above. changes waits for the new slk to attach to the
+# host, so it is asked first and the status after it says who is attached.
+sessions_report() {
+  local became
+  became=$("$repo/tools/claude-host.sh" changes "$host_before" "$role" 2>&1) || true
+  echo "After the restart:"
+  "$repo/tools/claude-host.sh" status "$role" 2>&1 || true
+  echo "What became of the Claude Code sessions:"
+  echo "$became"
+}
+
 # The port, asked every 20 ms from before the restart: how long it gave no
 # HTTP answer. Exits 1 when it never went down, 2 when it never came back.
 down_file=$(mktemp)
 watcher=
-trap 'rm -f "$down_file"; [ -z "$watcher" ] || kill "$watcher" 2>/dev/null || true' EXIT
+trap 'rm -f "$host_before" "$down_file"; [ -z "$watcher" ] || kill "$watcher" 2>/dev/null || true' EXIT
 python3 - "$port" 120 >"$down_file" <<'EOF' &
 import socket, sys, time
 
@@ -245,6 +272,7 @@ else
 fi
 if ! launchctl "${restart[@]}" "gui/$(id -u)/$label"; then
   echo "tools/gui-refresh.sh: launchctl could not restart the job $label" >&2
+  sessions_report
   exit 1
 fi
 watched=0
@@ -252,8 +280,16 @@ wait "$watcher" || watched=$?
 watcher=
 case $watched in
   0) ;;
-  1) echo "tools/gui-refresh.sh: port $port never stopped answering: the job $label did not restart" >&2; exit 1 ;;
-  *) echo "tools/gui-refresh.sh: port $port did not answer again within 120s of the restart; the job's log says why (state: $(job_value state || true))" >&2; exit 1 ;;
+  1)
+    echo "tools/gui-refresh.sh: port $port never stopped answering: the job $label did not restart" >&2
+    sessions_report
+    exit 1
+    ;;
+  *)
+    echo "tools/gui-refresh.sh: port $port did not answer again within 120s of the restart; the job's log says why (state: $(job_value state || true))" >&2
+    sessions_report
+    exit 1
+    ;;
 esac
 
 # The new launch's own record says what it started.
@@ -262,6 +298,7 @@ new_dir=$(ls -d "$launches/$new_pid"-* 2>/dev/null | head -1 || true)
 started=$(record_value src 2>/dev/null <"$new_dir/gui-build" || true)
 if [ "$started" != "$fingerprint" ]; then
   echo "tools/gui-refresh.sh: the app answers again, but its launch records build '${started:0:10}', not ${fingerprint:0:10}" >&2
+  sessions_report
   exit 1
 fi
 if [ -n "$launcher_pid" ]; then
@@ -269,3 +306,4 @@ if [ -n "$launcher_pid" ]; then
 else
   echo "T3Slack runs ${fingerprint:0:10} ($commit_line). The job ran nothing before; port $port answers now."
 fi
+sessions_report

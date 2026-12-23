@@ -11262,6 +11262,59 @@ only (start, resume, stop, exit, key, session id, pid), never message
 text or stderr; a launch that starts a host moves a log over 1 MB to
 `host.log.1` first.
 
+**What a restart of the app did to the sessions.** `status` also says
+how many slks are attached to the host (the connections that get its
+events; a probe such as `status` itself is none), `status --json`
+prints the host's own answer on one line, with each session's start
+time as the host recorded it when it started the process
+(`children.json`), and `tools/claude-host.sh changes FILE` compares
+the status a file holds with the host now. It prints a line for each
+session:
+
+- "same process, untouched": the key runs under the same pid since the
+  same second, and that process lives now (`ps`) with the start time
+  the host recorded. The host's list alone is not enough: it keeps a
+  session until its output closes, so a claude that was killed while a
+  child of it holds its output is still listed, and reads "its process
+  is gone, though the host still lists it". Nor is the start time `ps`
+  gave at the first read: under a pid another process took by then,
+  both reads see that process and agree.
+- "its process could not be checked": `ps` failed or took over 5 s
+  (only its exit 1 with nothing said means no such process), the host
+  kept no start time to hold the process to, or the session has no
+  process yet. Neither "untouched" nor "gone" is said without the
+  process table's word.
+- "lost and resumed": another process runs under the key with the same
+  session id. With another session id it reads "a new session in its
+  place".
+- "gone": the key is missing. "new": the key was not there before.
+
+Then one line sums them up and says how many slks are attached, or that
+the host itself is another process. When fewer slks are attached than
+before, it waits up to 10 s for as many, since the slk that restarted
+dials the host as it starts. A host that does not answer in 5 s is not
+"no host": `status` says "The claude host … did not answer.", and
+`changes` says that nothing can be said about its sessions now; "No
+claude host runs" is said only when the host's folder has no secret or
+nothing listens at its socket. An answer that is not a host's status
+(no pid, slks counted in words) reads as no answer. A file that holds no status (the read
+before the restart failed, or got no answer) reads "The sessions could
+not be read before the restart, so nothing can be said about each
+one."
+
+`tools/gui-refresh.sh` prints the status just before its restart, and
+after it the status and those lines, also when the restart failed (the
+job did not restart, the port did not come back, the launch is of
+another build): that is when whoever restarted the app most needs
+them. All of it only reads, and a host that cannot be asked leaves the
+refresh as it was. Limits: it reads the host and the process table, so
+"gone" covers both a session slk will bring back when its thread is
+opened and one that is lost; a host of older code does not say how
+many slks are attached, and the lines then leave that out. Not built:
+a line from slk's own record of each session (what slk says it lost
+and whether it continued it), which needs the new slk asked after its
+restart.
+
 A host keeps the code it started with while a session runs: a newer
 checkout's launch still uses it until no session runs, when it exits
 (`status` says "it runs older code"). Rejected: the bridge replacing a

@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOST = os.path.join(HERE, "host.py")
@@ -882,9 +883,392 @@ class HostTest(unittest.TestCase):
         self.assertNotIn("secret plan", json.dumps(st))
         out = subprocess.run([sys.executable, "-I", HOST, "status", "--dir", self.hostdir], capture_output=True,
                              text=True, timeout=10).stdout
-        self.assertIn("runs: pid %d, 1 session." % self.host.pid, out)
+        self.assertIn("runs: pid %d, 1 session, 1 slk attached." % self.host.pid, out)
         self.assertIn(k + "  following", out)
         self.assertIn(sid, out)
+
+    def cli(self, *args):
+        """tools/claude-host.sh's answer to args, for the test's host."""
+        return subprocess.run([sys.executable, "-I", HOST] + list(args) + ["--dir", self.hostdir], capture_output=True,
+                              text=True, timeout=30)
+
+    def test_status_says_how_many_slks_are_attached(self):
+        # A probe's connection (status itself) is no slk attached.
+        self.assertEqual(claude_host.ask(self.hostdir, "status")["clients"], 0)
+        self.assertIn("0 sessions, no slk attached.", self.cli("status").stdout)
+        a = self.conn()
+        a.request("status")
+        self.assertEqual(claude_host.ask(self.hostdir, "status")["clients"], 0)
+        a.request("about")
+        self.hello()
+        self.assertIn("0 sessions, 1 slk attached.", self.cli("status").stdout)
+        self.hello()
+        self.assertEqual(claude_host.ask(self.hostdir, "status")["clients"], 2)
+        self.assertIn("0 sessions, 2 slks attached.", self.cli("status").stdout)
+
+    def test_status_as_json_is_the_hosts_own_answer(self):
+        c, _ = self.hello()
+        k = "T1/C1/1700000000.000100"
+        self.start(c, key=k)
+        c.line(k, is_result)
+        got = json.loads(self.cli("status", "--json").stdout)
+        want = claude_host.ask(self.hostdir, "status")
+        del got["reply"], want["reply"]
+        # Each session also has its process's start time, as the host
+        # recorded it when it started the process (children.json).
+        with open(os.path.join(self.hostdir, "children.json")) as f:
+            recorded = {r["pid"]: r["started"] for r in json.load(f)}
+        for x in want["sessions"]:
+            x["started"] = recorded[x["pid"]]
+            self.assertEqual(x["started"], claude_host.started_at(x["pid"]))
+            self.assertTrue(x["started"])
+        self.assertEqual(got, want)
+        self.assertEqual((got["clients"], [x["key"] for x in got["sessions"]]), (1, [k]))
+        self.assertNotIn("hello there", json.dumps(got))
+
+    def sid(self, n):
+        return "0f8fad5b-d9cb-469f-a165-7086772895%02d" % n
+
+    def before_file(self):
+        """A file that holds the host's status now, as the refresh keeps it."""
+        path = os.path.join(self.dir, "before.json")
+        with open(path, "w") as f:
+            f.write(self.cli("status", "--json").stdout)
+        return path
+
+    def pids(self):
+        return {x["key"]: x["pid"] for x in claude_host.ask(self.hostdir, "status")["sessions"]}
+
+    def test_changes_says_what_became_of_each_session(self):
+        c, _ = self.hello()
+        same, resumed, replaced, gone, new = ("T1/C1/1700000000.000%d00" % n for n in (1, 2, 3, 4, 5))
+        for n, k in enumerate((same, resumed, replaced, gone)):
+            self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hello there",
+                                      session_id=self.sid(n))["ok"])
+            c.line(k, is_result)
+        before = self.before_file()
+        was = self.pids()
+        # Nothing happened: every session is the same process.
+        out = self.cli("changes", before).stdout.splitlines()
+        self.assertEqual(out, ["  %s  same process, untouched (pid %d)" % (k, was[k]) for k in (same, resumed, replaced, gone)]
+                         + ["4 sessions before: 4 same process, untouched; 1 slk attached."])
+        # One is stopped and resumed under its key (the same session id),
+        # one is stopped and another session started in its place (another
+        # session id), one is stopped, and one starts that was not there.
+        for k in (resumed, replaced, gone):
+            c.request("stop", key=k)
+            c.exit(k, timeout=5)
+        self.assertTrue(c.request("start", key=resumed, argv=["claude"], folder=self.folder, resume=self.sid(1),
+                                  first_message="Continue.")["ok"])
+        self.assertTrue(c.request("start", key=replaced, argv=["claude"], folder=self.folder, first_message="hello again",
+                                  session_id=self.sid(9))["ok"])
+        self.assertTrue(self.start(c, key=new)["ok"])
+        now = self.pids()
+        r = self.cli("changes", before)
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(r.stdout.splitlines(), [
+            "  %s  same process, untouched (pid %d)" % (same, was[same]),
+            "  %s  lost and resumed (pid %d, now %d)" % (resumed, was[resumed], now[resumed]),
+            "  %s  a new session in its place (pid %d, now %d)" % (replaced, was[replaced], now[replaced]),
+            "  %s  gone (was pid %d)" % (gone, was[gone]),
+            "  %s  new (pid %d)" % (new, now[new]),
+            "4 sessions before: 1 same process, untouched, 1 lost and resumed, 1 with a new session in its place, 1 gone, 1 new; "
+            "1 slk attached.",
+        ])
+        # It read only: the sessions run on, and no slk was added.
+        self.assertEqual(claude_host.ask(self.hostdir, "status")["clients"], 1)
+        self.assertEqual(self.pids(), now)
+
+    def test_changes_looks_at_the_process_not_only_at_the_hosts_list(self):
+        # A claude that is killed while a child of it holds its output: the
+        # host lists the session until that output closes, under the pid
+        # and the start it had.
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(15)
+        child_file = os.path.join(self.dir, "child.pid")
+        leaves_a_child = os.path.join(self.dir, "claude-that-leaves-a-child")
+        with open(leaves_a_child, "w") as f:
+            f.write("#!%s\nimport subprocess, time\np = subprocess.Popen(['/bin/sleep', '60'])\n"
+                    "open(%r, 'w').write(str(p.pid))\ntime.sleep(600)\n" % (sys.executable, child_file))
+        os.chmod(leaves_a_child, 0o755)
+        self.host = self.start_host(leaves_a_child)
+        c, _ = self.hello()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(self.start(c)["ok"])
+        for _ in range(100):
+            if os.path.exists(child_file) and open(child_file).read():
+                break
+            time.sleep(0.05)
+        child = int(open(child_file).read())
+        self.addCleanup(lambda: alive(child) and os.kill(child, signal.SIGTERM))
+        before = self.before_file()
+        pid = self.pids()[k]
+        self.assertEqual(self.cli("changes", before).stdout.splitlines()[0], "  %s  same process, untouched (pid %d)" % (k, pid))
+        os.kill(pid, signal.SIGKILL)
+        for _ in range(100):
+            if not claude_host.started_at(pid):
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.pids(), {k: pid})  # the host still lists it
+        self.assertEqual(self.cli("changes", before).stdout.splitlines(), [
+            "  %s  its process is gone, though the host still lists it (was pid %d)" % (k, pid),
+            "1 session before: 1 whose process is gone, though the host still lists it; 1 slk attached."])
+
+    def test_changes_with_no_host_before_or_after(self):
+        self.assertEqual(claude_host.changes(None, None), ["No session ran before; no claude host runs now."])
+        me = {"key": "T1/C1/1.000100", "session_id": "a", "pid": os.getpid(), "since": 5, "started": claude_host.started_at(os.getpid())}
+        st = {"pid": 7, "clients": 1, "sessions": [me]}
+        self.assertEqual(claude_host.changes(None, st), ["  T1/C1/1.000100  new (pid %d)" % os.getpid(),
+                                                         "No session ran before: 1 new; no claude host ran before."])
+        self.assertEqual(claude_host.changes(st, None), ["  T1/C1/1.000100  gone (was pid %d)" % os.getpid(),
+                                                         "1 session before: 1 gone; no claude host runs now."])
+        # The host itself is another process: its sessions are too.
+        other = {"pid": 8, "clients": 1, "sessions": [dict(me, pid=90, since=9)]}
+        self.assertEqual(claude_host.changes(st, other), [
+            "  T1/C1/1.000100  lost and resumed (pid %d, now 90)" % os.getpid(),
+            "1 session before: 1 lost and resumed; the host itself is a new process (pid 7, now 8)."])
+        # A host of older code does not say how many slks are attached.
+        old = {"pid": 7, "sessions": [me]}
+        self.assertEqual(claude_host.changes(old, old), ["  T1/C1/1.000100  same process, untouched (pid %d)" % os.getpid(),
+                                                         "1 session before: 1 same process, untouched."])
+        self.assertEqual(claude_host.attached(old), "")
+        # A session that was still starting at the first read (no pid yet)
+        # and runs now is the process it started, not a lost one.
+        starting = {"pid": 7, "sessions": [dict(me, pid=None, started="")]}
+        self.assertEqual(claude_host.changes(starting, old)[0], "  T1/C1/1.000100  same process, untouched (pid %d)" % os.getpid())
+        # The same pid since the same second, and the process is another
+        # one (its start differs): the pid was used again.
+        reused = {"pid": 7, "sessions": [dict(me, started="Mon Jan  1 00:00:00 2001")]}
+        self.assertEqual(claude_host.changes(reused, old)[0],
+                         "  T1/C1/1.000100  its process is gone, though the host still lists it (was pid %d)" % os.getpid())
+
+    def test_changes_holds_a_process_to_the_start_the_host_recorded_not_to_the_first_read(self):
+        # The host listed a dead session and its pid already ran another
+        # process at the first read: both reads see that other process, and
+        # only the start time the host wrote down as it started the session
+        # tells them apart. The record stands in here as another process's.
+        c, _ = self.hello()
+        k = "T1/C1/1700000000.000100"
+        self.start(c, key=k)
+        c.line(k, is_result)
+        pid = self.pids()[k]
+        children = os.path.join(self.hostdir, "children.json")
+        with open(children) as f:
+            rows = json.load(f)
+        self.assertEqual([(r["key"], r["pid"]) for r in rows], [(k, pid)])
+        rows[0]["started"] = "Mon Jan  1 00:00:00 2001"
+        with open(children, "w") as f:
+            json.dump(rows, f)
+        before = self.before_file()
+        self.assertEqual(json.load(open(before))["sessions"][0]["started"], "Mon Jan  1 00:00:00 2001")
+        self.assertEqual(self.cli("changes", before).stdout.splitlines(), [
+            "  %s  its process is gone, though the host still lists it (was pid %d)" % (k, pid),
+            "1 session before: 1 whose process is gone, though the host still lists it; 1 slk attached."])
+        # A host that kept no record of the start: the process cannot be
+        # held to anything, which is neither "untouched" nor "gone".
+        os.remove(children)
+        before = self.before_file()
+        self.assertEqual(self.cli("changes", before).stdout.splitlines(), [
+            "  %s  its process could not be checked (pid %d)" % (k, pid),
+            "1 session before: 1 whose process could not be checked; 1 slk attached."])
+
+    def stand_in_ps(self, body):
+        """A program in ps's place for changes, for the length of the test."""
+        path = os.path.join(self.dir, "ps")
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + body + "\n")
+        os.chmod(path, 0o755)
+        patch = mock.patch.object(claude_host, "PS", path, create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_ps_that_fails_says_neither_gone_nor_untouched(self):
+        me = {"key": "T1/C1/1.000100", "session_id": "a", "pid": os.getpid(), "since": 5, "started": claude_host.started_at(os.getpid())}
+        st = {"pid": 7, "clients": 1, "sessions": [me]}
+        self.assertEqual(claude_host.changes(st, st)[0], "  T1/C1/1.000100  same process, untouched (pid %d)" % os.getpid())
+        self.stand_in_ps("echo 'ps: cannot say' >&2; exit 2")
+        self.assertEqual(claude_host.changes(st, st), [
+            "  T1/C1/1.000100  its process could not be checked (pid %d)" % os.getpid(),
+            "1 session before: 1 whose process could not be checked; 1 slk attached."])
+        # No such process is ps's exit 1 with nothing said: that is gone.
+        self.stand_in_ps("exit 1")
+        self.assertEqual(claude_host.changes(st, st)[0],
+                         "  T1/C1/1.000100  its process is gone, though the host still lists it (was pid %d)" % os.getpid())
+
+    def test_a_ps_that_does_not_end_is_given_up_on(self):
+        me = {"key": "T1/C1/1.000100", "session_id": "a", "pid": os.getpid(), "since": 5, "started": claude_host.started_at(os.getpid())}
+        st = {"pid": 7, "clients": 1, "sessions": [me]}
+        self.stand_in_ps("exec /bin/sleep 8")
+        with mock.patch.object(claude_host, "PS_WAIT", 0.5, create=True):
+            t = time.time()
+            got = claude_host.changes(st, st)
+        self.assertLess(time.time() - t, 4)
+        self.assertEqual(got[0], "  T1/C1/1.000100  its process could not be checked (pid %d)" % os.getpid())
+
+    def test_changes_names_no_pid_where_a_session_has_none(self):
+        # A session the host still starts has no process yet: at both
+        # reads, gone at the second, new at the second, or another start.
+        none = {"key": "T1/C1/1.000100", "session_id": "a", "pid": None, "since": 5, "started": ""}
+        st = {"pid": 7, "clients": 1, "sessions": [none]}
+        empty = {"pid": 7, "clients": 1, "sessions": []}
+        got = [claude_host.changes(st, st), claude_host.changes(st, empty), claude_host.changes(empty, st),
+               claude_host.changes(st, {"pid": 7, "clients": 1, "sessions": [dict(none, since=9)]}),
+               claude_host.changes({"pid": 7, "clients": 1, "sessions": [dict(none, pid=4)]}, {"pid": 7, "clients": 1, "sessions": [dict(none, since=9)]})]
+        self.assertEqual([lines[0] for lines in got], [
+            "  T1/C1/1.000100  its process could not be checked (it has none yet)",
+            "  T1/C1/1.000100  gone (it had no process yet)",
+            "  T1/C1/1.000100  new (no process yet)",
+            "  T1/C1/1.000100  lost and resumed (no process yet, now no process yet)",
+            "  T1/C1/1.000100  lost and resumed (pid 4, now no process yet)"])
+        self.assertNotIn("None", json.dumps(got))
+
+    def answers_at_a_socket(self, reply):
+        """A folder where something at the host's socket answers a status
+        with reply."""
+        folder = os.path.join(self.dir, "odd-host")
+        os.mkdir(folder)
+        with open(os.path.join(folder, "secret"), "w") as f:
+            f.write("s")
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(os.path.join(folder, "host.sock"))
+        srv.listen(8)
+        self.addCleanup(srv.close)
+
+        def serve():
+            while True:
+                try:
+                    conn, _ = srv.accept()
+                except OSError:
+                    return
+                with conn:
+                    f = conn.makefile("rb")
+                    f.readline()  # the secret
+                    f.readline()  # the request
+                    conn.sendall((json.dumps(dict(reply, reply=1)) + "\n").encode())
+
+        threading.Thread(target=serve, daemon=True).start()
+        return folder
+
+    def test_a_reply_that_is_no_status_gets_a_sentence(self):
+        # Something at the socket whose answer lacks the host's pid, or
+        # counts its slks in words: a sentence, never a traceback.
+        before = os.path.join(self.dir, "before.json")
+        with open(before, "w") as f:
+            json.dump({"pid": 7, "clients": 1, "sessions": []}, f)
+        for n, reply in enumerate(({"ok": True, "sessions": []}, {"ok": True, "pid": 7, "clients": "two", "sessions": []},
+                                   {"ok": True, "pid": 7, "sessions": [{"key": "T1/C1/1.000100"}]})):
+            folder = self.answers_at_a_socket(reply)
+            for args, want in ((["status"], "The claude host for %s did not answer.\n" % folder),
+                               (["status", "--json"], '{"no_answer":true}\n'),
+                               (["changes", before], "The claude host did not answer, so nothing can be said about its sessions now.\n")):
+                r = subprocess.run([sys.executable, "-I", HOST] + args + ["--dir", folder], capture_output=True, text=True, timeout=30)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (0, want, ""), (reply, args))
+            os.rename(folder, folder + str(n))
+        # And a file that counts its slks in words holds no status.
+        with open(before, "w") as f:
+            json.dump({"pid": 7, "clients": "two", "sessions": []}, f)
+        r = self.cli("changes", before)
+        self.assertEqual((r.returncode, r.stdout, r.stderr),
+                         (0, "The sessions could not be read before the restart, so nothing can be said about each one.\n", ""))
+
+    def test_changes_waits_until_as_many_slks_are_attached_as_before(self):
+        # Two slks, as the app and a pane: the one that restarts is back
+        # after a second, and the other stayed all along.
+        c, _ = self.hello()
+        self.hello()
+        before = self.before_file()
+        c.close()
+        self.conns.remove(c)
+        threading.Timer(1.0, self.hello).start()
+        t = time.time()
+        out = self.cli("changes", before).stdout
+        self.assertEqual(out, "No session ran before; 2 slks attached.\n")
+        self.assertGreater(time.time() - t, 0.8)
+
+    def test_a_host_that_does_not_answer_is_not_no_host(self):
+        c, _ = self.hello()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        c.line(k, is_result)
+        before = self.before_file()
+        self.host.send_signal(signal.SIGSTOP)
+        try:
+            t = time.time()
+            self.assertEqual(self.cli("status").stdout, "The claude host for %s did not answer.\n" % self.hostdir)
+            self.assertLess(time.time() - t, 8)
+            self.assertEqual(json.loads(self.cli("status", "--json").stdout), {"no_answer": True})
+            silent = os.path.join(self.dir, "silent.json")
+            with open(silent, "w") as f:
+                f.write(self.cli("status", "--json").stdout)
+            self.assertEqual(self.cli("changes", before).stdout,
+                             "The claude host did not answer, so nothing can be said about its sessions now.\n")
+        finally:
+            self.host.send_signal(signal.SIGCONT)
+        # The read before the restart was the one that got no answer.
+        r = self.cli("changes", silent)
+        self.assertEqual((r.returncode, r.stdout), (
+            0, "The sessions could not be read before the restart, so nothing can be said about each one.\n"))
+        # No host at all is still said as that.
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(15)
+        self.assertEqual(self.cli("status").stdout, "No claude host runs for %s.\n" % self.hostdir)
+        self.assertEqual(self.cli("status", "--json").stdout, "null\n")
+        self.assertEqual(self.cli("changes", before).stdout.splitlines()[-1], "1 session before: 1 gone; no claude host runs now.")
+
+    def test_changes_says_in_a_sentence_that_a_file_holds_no_status(self):
+        cannot = "The sessions could not be read before the restart, so nothing can be said about each one.\n"
+        path = os.path.join(self.dir, "odd.json")
+        for text in ("", "[]", "{}", "7", '{"pid": 7}', '{"pid": 7, "sessions": [{"key": "T1/C1/1.000100"}]}',
+                     '{"pid": 7, "sessions": ["x"]}', '{"sessions": []}', "{not json"):
+            with open(path, "w") as f:
+                f.write(text)
+            r = self.cli("changes", path)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, cannot, ""), text)
+        r = self.cli("changes", os.path.join(self.dir, "none.json"))
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, cannot, ""))
+
+    def test_ask_gives_up_on_a_socket_that_never_sends_the_reply(self):
+        # Something at the socket that keeps sending lines and never the
+        # reply: ask's time is for the whole answer, not for each read.
+        folder = os.path.join(self.dir, "chatty")
+        os.mkdir(folder)
+        with open(os.path.join(folder, "secret"), "w") as f:
+            f.write("s")
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(os.path.join(folder, "host.sock"))
+        srv.listen(1)
+        stop = threading.Event()
+
+        def chatter():
+            conn, _ = srv.accept()
+            try:
+                while not stop.is_set():
+                    conn.sendall(b'{"event":"noise"}\n')
+                    time.sleep(0.2)
+            except OSError:
+                pass
+            finally:
+                conn.close()
+
+        threading.Thread(target=chatter, daemon=True).start()
+        self.addCleanup(srv.close)
+        self.addCleanup(stop.set)
+        # Asked on a thread, so that an ask with no end fails this test
+        # where it would hold every test after it.
+        said = []
+
+        def asks():
+            try:
+                said.append(claude_host.ask(folder, "status", timeout=1.0))
+            except OSError as e:
+                said.append(e)
+
+        asking = threading.Thread(target=asks, daemon=True)
+        asking.start()
+        asking.join(3)
+        self.assertFalse(asking.is_alive(), "ask was still reading after 3 s with 1 s to answer in")
+        self.assertIsInstance(said[0], OSError)
+        self.assertEqual(claude_host.read_status(folder), (None, False))
 
     def test_stop_stops_every_session_and_the_host(self):
         c = self.conn()

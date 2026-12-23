@@ -42,8 +42,9 @@
 #     set       {key, option, value}            one option of a running session
 #     about     {}                              answered {chrome: bool}: what this Mac offers
 #     stop      {key}
-#     status    {}                              answered {protocol, code, pid, claude, sessions: [{key,
-#                                               session_id, pid, since, state}]}: no text
+#     status    {}                              answered {protocol, code, pid, claude, clients (the slks
+#                                               attached), sessions: [{key, session_id, pid, since,
+#                                               state}]}: no text
 #     shutdown  {}                              every session stops, then the host exits
 #     hello     {since: {key: {run, n}}}         answered {protocol, host_id, code, stale, sessions: [{key, run,
 #                                               session_id, folder, worktree, options, started_at, n,
@@ -343,12 +344,33 @@ def peer_uid(conn):
     return struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
 
 
+PS = "/bin/ps"
+# PS_WAIT is how long ps gets to answer: it reads the process table and
+# answers in milliseconds, and nothing that asks it may wait on it for
+# ever.
+PS_WAIT = 5.0
+
+
+def process_start(pid):
+    """A process's start time as ps says it, '' when there is no such
+    process (ps's exit 1 with nothing said), and None when ps could not
+    say: it did not run, failed another way, or took longer than PS_WAIT."""
+    try:
+        p = subprocess.run([PS, "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+                           env=dict(os.environ, LC_ALL="C"), timeout=PS_WAIT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    said = p.stdout.strip()
+    if p.returncode == 0 and said:
+        return said
+    return "" if p.returncode == 1 and not said and not p.stderr.strip() else None
+
+
 def started_at(pid):
-    """A process's start time as ps says it, or '' when it is gone: a pid
-    and its start time name one process, a pid alone may be reused."""
-    p = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
-                       env=dict(os.environ, LC_ALL="C"))
-    return p.stdout.strip() if p.returncode == 0 else ""
+    """A process's start time as ps says it, or '' when it is gone or ps
+    could not say: a pid and its start time name one process, a pid alone
+    may be reused."""
+    return process_start(pid) or ""
 
 
 def command_error(argv):
@@ -802,7 +824,9 @@ class Host:
     def status(self):
         with self.lock:
             sessions = list(self.sessions.values())
-        return {"protocol": PROTOCOL, "code": CODE, "pid": os.getpid(), "claude": self.claude, "sessions": [
+            clients = len(self.clients)
+        # clients: the slks attached (a probe's connection is none).
+        return {"protocol": PROTOCOL, "code": CODE, "pid": os.getpid(), "claude": self.claude, "clients": clients, "sessions": [
             {"key": s.key, "session_id": s.sid, "pid": s.proc.pid if s.proc else None,
              "since": int(s.since), "state": s.state()} for s in sessions]}
 
@@ -1142,39 +1166,209 @@ def dial(folder, timeout=5.0):
 
 def ask(folder, op, timeout=5.0):
     """op's reply from the host of folder (status, shutdown); OSError when
-    none answers there."""
+    none answers there. timeout is for the whole answer: something at the
+    socket that keeps sending lines and never the reply is given up on."""
+    end = time.time() + timeout
     c = dial(folder, timeout)
     try:
         c.sendall((json.dumps({"op": op, "id": 1}) + "\n").encode())
-        f = c.makefile("rb")
+        buf = b""
         while True:
-            raw = f.readline(LINE_MAX)
-            if not raw:
+            raw, newline, rest = buf.partition(b"\n")
+            if newline:
+                buf = rest
+                got = json.loads(raw)
+                if isinstance(got, dict) and got.get("reply") == 1:
+                    return got
+                continue
+            left = end - time.time()
+            if left <= 0 or len(buf) > LINE_MAX:
+                raise TimeoutError("the host did not answer")
+            c.settimeout(left)
+            more = c.recv(65536)
+            if not more:
                 raise ConnectionResetError("the host closed the connection")
-            got = json.loads(raw)
-            if isinstance(got, dict) and got.get("reply") == 1:
-                return got
+            buf += more
     finally:
         c.close()
 
 
-def control(cmd, role, folder):
-    """tools/claude-host.sh status|stop: what the role's host runs (no
-    text), or stop it and every session it runs."""
-    where = "the %s role" % role if role else folder
+def attached(st):
+    """How many slks are attached to the host of status st, in words; ''
+    for a host whose code does not say."""
+    n = st.get("clients")
+    if n is None:
+        return ""
+    return "no slk attached" if not n else "%d slk%s attached" % (n, "" if n == 1 else "s")
+
+
+def recorded_starts(folder):
+    """The start time the host of folder wrote down for each claude as it
+    started it, by key and pid (its children.json); {} when it kept none
+    that can be read."""
+    try:
+        with open(os.path.join(folder, "children.json")) as f:
+            return {(r["key"], r["pid"]): r["started"] for r in json.load(f) if isinstance(r["started"], str)}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+
+
+def read_status(folder):
+    """(status, answered) of the host of folder: (None, True) when no host
+    runs there (it has no secret, or nothing listens at its socket), and
+    (None, False) when something listens and gave no status in time (no
+    answer, or one that is not a host's status), which is no sign that no
+    host runs. Each session of a status also gets started, its process's
+    start time as the host recorded it when it started the process ('' with
+    no record): the time changes holds the process to. ps now would not
+    do: under a pid that another process took, it names that process."""
     try:
         st = ask(folder, "status")
+    except (FileNotFoundError, ConnectionRefusedError):
+        return None, True
     except (OSError, ValueError):
+        return None, False
+    if not is_status(st):
+        return None, False
+    starts = recorded_starts(folder)
+    for x in st["sessions"]:
+        x["started"] = starts.get((x["key"], x["pid"]), "")
+    return st, True
+
+
+def is_status(st):
+    """Whether st is a host's status as status prints it and changes
+    compares it: the host's pid, its slks counted (or not said, by older
+    code), and each session's key, pid (None while it starts) and since."""
+    def number(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    return (isinstance(st, dict) and number(st.get("pid")) and number(st.get("clients", 0)) and isinstance(st.get("sessions"), list)
+            and all(isinstance(x, dict) and isinstance(x.get("key"), str) and "pid" in x and (x["pid"] is None or number(x["pid"]))
+                    and number(x.get("since")) and isinstance(x.get("started", ""), str) for x in st["sessions"]))
+
+
+def usable(st):
+    """Whether st, read from a file, is a status changes can compare: None
+    (no host ran) or a host's status."""
+    return st is None or is_status(st)
+
+
+# What became of a session between two statuses, and how the line that
+# sums them up counts it.
+SAME, DEAD, UNCHECKED, RESUMED, REPLACED, GONE, NEW = (
+    "same process, untouched", "whose process is gone, though the host still lists it", "whose process could not be checked",
+    "lost and resumed", "with a new session in its place", "gone", "new")
+
+
+def changes(before, after):
+    """What became of each session between two statuses of a role's host
+    (None: no host ran), a line each and one line that sums them up.
+
+    A session is the same process only when its key runs under the same
+    pid since the same second and that process lives now with the start
+    time the host recorded as it started it (started): the host lists a
+    session until its output closes, so a claude that was killed while a
+    child holds its output is still in the list, and its pid may by then
+    be another process's. Where ps cannot say, or the host kept no start
+    to hold the process to, it could not be checked, which is neither.
+    Under another pid it was lost; with the same session id a new process
+    resumed it, with another id a new session runs in its place. A key
+    that is missing is gone, and one that was not there is new."""
+    was = {x["key"]: x for x in (before or {}).get("sessions", [])}
+    now = {x["key"]: x for x in (after or {}).get("sessions", [])}
+    lines, count = [], dict.fromkeys((SAME, DEAD, UNCHECKED, RESUMED, REPLACED, GONE, NEW), 0)
+    none = "no process yet"  # a session the host still starts has no pid
+    for key, x in was.items():
+        y = now.get(key)
+        if y is not None and x["pid"] is None and y["since"] == x["since"]:
+            x = dict(y)  # it was still starting at the first read: the process it started is this one
+        if y is None:
+            kind, said = GONE, "gone (it had %s)" % none if x["pid"] is None else "gone (was pid %s)" % x["pid"]
+        elif (y["pid"], y["since"]) != (x["pid"], x["since"]):
+            kind = RESUMED if x.get("session_id") and x.get("session_id") == y.get("session_id") else REPLACED
+            said = "%s (%s, now %s)" % ("lost and resumed" if kind == RESUMED else "a new session in its place",
+                                         none if x["pid"] is None else "pid %s" % x["pid"], none if y["pid"] is None else y["pid"])
+        elif x["pid"] is None:
+            kind, said = UNCHECKED, "its process could not be checked (it has none yet)"
+        else:
+            lives, recorded = process_start(x["pid"]), x.get("started") or y.get("started")
+            if lives == "" or (lives and recorded and lives != recorded):
+                kind, said = DEAD, "its process is gone, though the host still lists it (was pid %s)" % x["pid"]
+            elif lives and recorded:
+                kind, said = SAME, "same process, untouched (pid %s)" % x["pid"]
+            else:
+                kind, said = UNCHECKED, "its process could not be checked (pid %s)" % x["pid"]
+        count[kind] += 1
+        lines.append("  %s  %s" % (key, said))
+    for key, y in now.items():
+        if key not in was:
+            count[NEW] += 1
+            lines.append("  %s  new (%s)" % (key, none if y["pid"] is None else "pid %s" % y["pid"]))
+    said = ["%d %s" % (n, kind) for kind, n in count.items() if n]
+    n = len(was)
+    total = "%d session%s before" % (n, "" if n == 1 else "s") if n else "No session ran before"
+    host = ("no claude host runs now" if after is None else
+            "no claude host ran before" if before is None else
+            "the host itself is a new process (pid %s, now %s)" % (before["pid"], after["pid"]) if before["pid"] != after["pid"] else
+            attached(after))
+    lines.append("%s%s%s." % (total, ": " + ", ".join(said) if said else "", "; " + host if host else ""))
+    return lines
+
+
+# changes waits this long for as many slks to be attached as before: the
+# slk that restarted dials the host as it starts.
+ATTACH_WAIT = 10.0
+NO_ANSWER = {"no_answer": True}
+NOT_READ_BEFORE = "The sessions could not be read before the restart, so nothing can be said about each one."
+
+
+def control(cmd, role, folder, as_json=False, before_file=None):
+    """tools/claude-host.sh status|changes|stop: what the role's host
+    runs (no text), what became of its sessions since an earlier status,
+    or stop it and every session it runs."""
+    where = "the %s role" % role if role else folder
+    st, answered = read_status(folder)
+    if cmd == "status" and as_json:
+        print(json.dumps(st if answered else NO_ANSWER, separators=(",", ":")))
+        return 0
+    if cmd == "changes":
+        # A file that holds no status it can compare (none was written, the
+        # host did not answer then, another shape) is said in a sentence:
+        # whoever restarted the app reads this, and it must not look like
+        # news about the sessions.
+        try:
+            with open(before_file) as f:
+                before = json.load(f)
+        except (OSError, ValueError):
+            before = NO_ANSWER
+        if not usable(before):
+            print(NOT_READ_BEFORE)
+            return 0
+        end = time.time() + ATTACH_WAIT
+        while st is not None and st.get("clients", 0) < (before or {}).get("clients", 0) and time.time() < end:
+            time.sleep(0.2)
+            st, answered = read_status(folder)
+        if not answered:
+            print("The claude host did not answer, so nothing can be said about its sessions now.")
+            return 0
+        print("\n".join(changes(before, st)))
+        return 0
+    if not answered and cmd == "status":
+        print("The claude host for %s did not answer." % where)
+        return 0
+    if st is None:
         print("No claude host runs for %s." % where)
         return 0
     if cmd == "status":
-        print("The claude host for %s runs: pid %d, %d session%s%s." % (
+        print("The claude host for %s runs: pid %d, %d session%s%s%s." % (
             where, st["pid"], len(st["sessions"]), "" if len(st["sessions"]) == 1 else "s",
+            ", " + attached(st) if attached(st) else "",
             "" if st.get("code") == CODE else "; it runs older code, and updates once no session runs"))
         for x in st["sessions"]:
             print("  %s  %s  pid %s  since %s  session %s" % (
-                x["key"], x["state"], x["pid"], time.strftime("%Y-%m-%d %H:%M", time.localtime(x["since"])),
-                x["session_id"] or "-"))
+                x["key"], x.get("state", "-"), x["pid"], time.strftime("%Y-%m-%d %H:%M", time.localtime(x["since"])),
+                x.get("session_id") or "-"))
         return 0
     try:
         ask(folder, "shutdown")
@@ -1193,15 +1387,18 @@ def control(cmd, role, folder):
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] in ("status", "stop"):
+    if len(sys.argv) > 1 and sys.argv[1] in ("status", "changes", "stop"):
         p = argparse.ArgumentParser(prog="tools/claude-host.sh", description="the claude host of an slk role")
-        p.add_argument("cmd", choices=("status", "stop"))
+        p.add_argument("cmd", choices=("status", "changes", "stop"))
+        if sys.argv[1] == "changes":
+            p.add_argument("before", help="a file that holds an earlier `status --json`")
         p.add_argument("role", nargs="?", choices=("user", "agent"),
                        help="default: agent in an agent's session (CLAUDECODE set), else user")
+        p.add_argument("--json", action="store_true", help="status: the host's own answer on one line, null with no host")
         p.add_argument("--dir", help="the host's folder (tests)")
         a = p.parse_args()
         role = None if a.dir else a.role or ("agent" if os.environ.get("CLAUDECODE") else "user")
-        sys.exit(control(a.cmd, role, a.dir or host_dir(role)))
+        sys.exit(control(a.cmd, role, a.dir or host_dir(role), a.json, getattr(a, "before", None)))
     p = argparse.ArgumentParser(description="slk's claude host for one role")
     p.add_argument("--dir", required=True, help="the host's folder: its lock, secret and socket")
     p.add_argument("--claude", required=True, help="the one executable this host starts")

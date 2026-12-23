@@ -7,8 +7,13 @@
 # that write down every call: no docker, no slk and no launchd job is
 # touched. Both roles get a port of the test's own (the user role's through
 # a config.toml in the test's HOME), and the fake job's restart starts a
-# stand-in that answers there. What launchd itself does at a restart is
-# checked by hand on a test job (tools/gui-refresh.sh's header says how).
+# stand-in that answers there. The repository's tools/claude-host.sh is a
+# fake too, which writes down every call and answers from a file the
+# fake job's restart changes: no claude host is asked, but for one case at
+# the end, which runs the real tools/claude-host.sh against a host of the
+# test's own with the fake claude. What launchd itself does at a restart
+# is checked by hand on a test job (tools/gui-refresh.sh's header says
+# how).
 # tools/tools-test.sh runs it; alone: tools/gui-refresh-test.sh
 set -euo pipefail
 
@@ -29,7 +34,10 @@ stop_started() {
   rm "$state/started"
   echo "$launcher" >"$state/service"
 }
-trap 'stop_started; { kill "$launcher" && wait "$launcher"; } 2>/dev/null || true; rm -rf "$state"' EXIT
+# The last case's own claude host, by its pid, and its folder.
+real_host=
+short=
+trap 'stop_started; { kill "$launcher" && wait "$launcher"; } 2>/dev/null || true; [ -z "$real_host" ] || kill "$real_host" 2>/dev/null || true; rm -rf "$state" ${short:+"$short"}' EXIT
 
 mkdir -p "$state/fakes" "$state/empty" "$state/home/.config/slk" "$state/repo/tools" "$state/repo/cmd/slk" "$state/repo/internal"
 # free_port: a loopback port nothing listens at.
@@ -44,7 +52,9 @@ printf '[gui]\nport = %s\n' "$port" >"$state/home/.config/slk/config.toml"
 # minimum runtime is a second, so no case waits out a real job's 30. A
 # kickstart starts a stand-in for the app as the job's new pid: it answers
 # HTTP at the role's port, and its launch directory records the build the
-# app's binary is, as the launcher does.
+# app's binary is, as the launcher does. With LAUNCHCTL=fails the kickstart
+# fails and starts nothing; with LAUNCHCTL=other-build the launch records
+# another build than the app's binary.
 cat >"$state/fakes/launchctl" <<EOF
 #!/bin/sh
 echo "\$*" >>"$state/launchctl-calls"
@@ -59,12 +69,15 @@ case \$1 in
     fi
     ;;
   kickstart)
+    [ "\$LAUNCHCTL" != fails ] || exit 1
     python3 -m http.server "\${SLK_GUI_PORT:-$port}" --bind 127.0.0.1 --directory "$state/empty" >/dev/null 2>&1 &
     echo \$! >"$state/service"
     echo \$! >>"$state/started"
-    dir=$state/cache/slk-sandbox/slk-\${SLK_ROLE:-user}-backend/\$!-1
+    echo "the host after the restart" >"$state/host-now"
+    dir=\${XDG_CACHE_HOME:-$state/cache}/slk-sandbox/slk-\${SLK_ROLE:-user}-backend/\$!-1
     mkdir -p "\$dir"
     { cat "bin/\${SLK_GUI_BIN:-slk-linux-gui}.build"; echo "launcher_commit=\$(git rev-parse HEAD)"; } >"\$dir/gui-build"
+    [ "\$LAUNCHCTL" != other-build ] || echo "src=another" >"\$dir/gui-build"
     ;;
 esac
 EOF
@@ -114,6 +127,24 @@ chmod +x "$state/fakes/launchctl" "$state/fakes/docker" "$state/fakes/mv"
 
 cd "$state/repo"
 cp "$repo/tools/backend.sh" "$repo/tools/gui-refresh.sh" tools/
+# The fake tools/claude-host.sh: it answers with what $state/host-now
+# holds, which the fake job's restart rewrites, and for changes with the
+# status it was given beside it. With HOST=fails every call fails, as a
+# host that cannot be asked, and with HOST=no-read only the read kept for
+# the comparison does; with HOST=real it is this checkout's own
+# tools/claude-host.sh.
+cat >tools/claude-host.sh <<EOF
+#!/bin/sh
+echo "\$*" >>"$state/host-calls"
+[ "\$HOST" != fails ] || { echo "the host cannot be asked" >&2; exit 1; }
+[ "\$HOST \$1 \$3" != "no-read status --json" ] || { echo "half an answer"; exit 1; }
+[ "\$HOST" != real ] || exec "$repo/tools/claude-host.sh" "\$@"
+case \$1 in
+  status) echo "status of \$2\${3:+ \$3}: \$(cat "$state/host-now")" ;;
+  changes) echo "changes of \$3: from [\$(cat "\$2")] to [\$(cat "$state/host-now")]" ;;
+esac
+EOF
+chmod +x tools/claude-host.sh
 git init -q -b main
 git config user.name test
 git config user.email test@example.invalid
@@ -133,7 +164,8 @@ failed=0
 refresh() {
   local checkout=$1
   shift
-  rm -f "$state/launchctl-calls" "$state/docker-calls"
+  rm -f "$state/launchctl-calls" "$state/docker-calls" "$state/host-calls"
+  echo "the host before the restart" >"$state/host-now"
   rc=0
   env -i PATH="$state/fakes:/usr/bin:/bin" HOME="$state/home" XDG_CACHE_HOME="$state/cache" CLAUDECODE=1 "$@" \
     "$checkout/tools/gui-refresh.sh" ${flags[@]+"${flags[@]}"} >"$state/out" 2>&1 || rc=$?
@@ -154,6 +186,19 @@ expect() {
     echo "ok    $name"
   else
     echo "FAIL  $name: exit $rc (want $want_rc), docker called: $docker (want $want_docker), output '$out' (want it to contain '$want_out')"
+    failed=1
+  fi
+}
+
+# host_asked <name> <want calls, one a line>: what the refresh asked
+# tools/claude-host.sh, with the file it gave changes written FILE.
+host_asked() {
+  local got
+  got=$(sed 's|^changes [^ ]*|changes FILE|' "$state/host-calls" 2>/dev/null || true)
+  if [ "$got" = "$2" ]; then
+    echo "ok    $1"
+  else
+    echo "FAIL  $1: it asked the claude host '$got' (want '$2')"
     failed=1
   fi
 }
@@ -263,10 +308,12 @@ mkdir -p bin
 touch bin/slk-linux-gui.next bin/slk-linux-gui.next.src bin/slk-linux-gui.next.build
 refresh "$state/repo"
 expect "the app already runs this build" 0 "nothing to do" no
+host_asked "with nothing to restart the claude host is not asked" ""
 none_waits "the app already runs this build"
 printf 'src=other\n' >"$launches/$launcher-1/gui-build"
 refresh "$state/repo"
 expect "a build that fails" 1 "the build failed; T3Slack still runs its old build" yes
+host_asked "a build that fails asks the claude host nothing" ""
 refresh "$state/repo" DOCKER=version-fails
 expect "a build that does not run" 1 "the new build does not run" yes
 none_waits "a build that does not run"
@@ -314,8 +361,29 @@ fingerprint=$(repo=$state/repo bash -euo pipefail -c '. "$repo/tools/backend.sh"
 # over the app's binary with its records, then the job restarted.
 uid=$(id -u)
 refresh "$state/repo" DOCKER=builds
+said=$(cat "$state/out")
 expect "a build that runs goes live" 0 "T3Slack runs ${fingerprint:0:10}" yes "kickstart -k gui/$uid/slk-gui"
 none_waits "a build that runs goes live"
+# Around the restart: the host's status before it, then the app's line,
+# the status after, and what became of each session since the status
+# kept from before. It only asks for status and changes.
+before="Before the restart:
+status of user: the host before the restart
+T3Slack runs ${fingerprint:0:10}"
+after="After the restart:
+status of user: the host after the restart
+What became of the Claude Code sessions:
+changes of user: from [status of user --json: the host before the restart] to [the host after the restart]"
+if [[ "$said" == *"$before"*"$after" ]]; then
+  echo "ok    a refresh prints the claude host's status before and after the restart, and what became of its sessions"
+else
+  echo "FAIL  a refresh prints the claude host's status before and after the restart, and what became of its sessions: '$said'"
+  failed=1
+fi
+host_asked "a refresh only reads the claude host: status and changes" "status user --json
+status user
+changes FILE user
+status user"
 if [ "$(cat bin/slk-linux-gui.src)" = "$fingerprint" ] && [ "$(sed -n 's/^commit=//p' bin/slk-linux-gui.build)" = "$(git rev-parse HEAD)" ]; then
   echo "ok    the app's binary is recorded as this commit's build"
 else
@@ -323,8 +391,20 @@ else
   failed=1
 fi
 mkdir -p "$agent_launches/$launcher-1"
-refresh "$state/repo" SLK_ROLE=agent SLK_GUI_LABEL=slk-gui-test SLK_GUI_PORT="$agent_port" SLK_GUI_BIN=slk-linux-agent-gui DOCKER=builds
-expect "the agent role's test job goes the same way" 0 "T3Slack runs ${fingerprint:0:10}" yes "kickstart -k gui/$uid/slk-gui-test"
+refresh "$state/repo" SLK_ROLE=agent SLK_GUI_LABEL=slk-gui-test SLK_GUI_PORT="$agent_port" SLK_GUI_BIN=slk-linux-agent-gui DOCKER=builds HOST=fails
+said=$(cat "$state/out")
+expect "the agent role's test job goes the same way, with a claude host that cannot be asked" 0 "T3Slack runs ${fingerprint:0:10}" yes "kickstart -k gui/$uid/slk-gui-test"
+if [[ "$said" == *"What became of the Claude Code sessions:
+the host cannot be asked" ]]; then
+  echo "ok    it says the host could not be asked, and asked the agent role's"
+else
+  echo "FAIL  it says the host could not be asked: '$said'"
+  failed=1
+fi
+host_asked "it asks the role's own host" "status agent --json
+status agent
+changes FILE agent
+status agent"
 
 # The job's launcher dies during the build, before launchd shows another:
 # a stand-in of its own, started in a shell that has left, so the pid is
@@ -364,4 +444,107 @@ else
   echo "FAIL  the app's binary is this build: $(cat bin/slk-linux-gui.src 2>&1)"
   failed=1
 fi
+
+# A restart that fails after it was asked for prints the report too: that
+# is when whoever restarted the app most needs to know what the sessions
+# did. Each case has a build of its own to take live.
+# next_build: a commit that changes a build input.
+next_build() {
+  echo "// $1" >>cmd/slk/main.go
+  git commit -qam "$1"
+  fingerprint=$(repo=$state/repo bash -euo pipefail -c '. "$repo/tools/backend.sh"; source_fingerprint')
+}
+# reported <name> <the line before the report> <the status after>: the
+# output ends with that line and then the report.
+reported() {
+  local want="$2
+After the restart:
+status of user: $3
+What became of the Claude Code sessions:
+changes of user: from [status of user --json: the host before the restart] to [$3]"
+  if [[ "$said" == *"$want" ]]; then
+    echo "ok    $1"
+  else
+    echo "FAIL  $1: '$said'"
+    failed=1
+  fi
+}
+next_build "launchctl fails"
+refresh "$state/repo" DOCKER=builds LAUNCHCTL=fails
+said=$(cat "$state/out")
+expect "launchctl cannot restart the job" 1 "launchctl could not restart the job slk-gui" yes "kickstart -k gui/$uid/slk-gui"
+reported "a restart launchctl refuses prints what the sessions did" "tools/gui-refresh.sh: launchctl could not restart the job slk-gui" "the host before the restart"
+next_build "the launch records another build"
+refresh "$state/repo" DOCKER=builds LAUNCHCTL=other-build
+said=$(cat "$state/out")
+expect "the launch records another build" 1 "its launch records build 'another'" yes "kickstart -k gui/$uid/slk-gui"
+reported "a launch of another build prints what the sessions did" "tools/gui-refresh.sh: the app answers again, but its launch records build 'another', not ${fingerprint:0:10}" "the host after the restart"
+# The read before the restart fails: changes is given an empty file, which
+# it takes as "could not be read", never the null that means no host ran.
+next_build "the read before the restart fails"
+refresh "$state/repo" DOCKER=builds HOST=no-read
+said=$(cat "$state/out")
+expect "the read before the restart fails" 0 "T3Slack runs ${fingerprint:0:10}" yes "kickstart -k gui/$uid/slk-gui"
+if [[ "$said" == *"changes of user: from [] to [the host after the restart]" ]]; then
+  echo "ok    a read that failed before the restart leaves changes an empty file"
+else
+  echo "FAIL  a read that failed before the restart leaves changes an empty file: '$said'"
+  failed=1
+fi
+
+# The real tools/claude-host.sh with the refresh, against a claude host of
+# the test's own that runs one session of the fake claude: the session is
+# the same process after the restart. The host's folder is where the user
+# role's is under the cache the refresh is given, which is a short path of
+# its own: a unix socket's path holds about 100 characters.
+short=$(mktemp -d "${TMPDIR:-/tmp}/g.XXXXXX")
+host_folder=$short/slk-sandbox/claude-host-user
+[ "${#host_folder}" -le 90 ] || { rm -rf "$short"; short=$(mktemp -d /tmp/g.XXXXXX); host_folder=$short/slk-sandbox/claude-host-user; }
+mkdir -p "$short/slk-sandbox/slk-user-backend/$launcher-1" "$state/work"
+CLAUDECODE=1 CLAUDE_CONFIG_DIR="$state/claude-config" FAKE_CLAUDE_RECORD="$state/fake-record" \
+  python3 -I "$repo/tools/claude-host/host.py" --dir "$host_folder" --claude "$repo/tools/claude-host/fake_claude.py" --idle-exit 600 2>/dev/null &
+real_host=$!
+session_pid=$(python3 -I - "$repo/tools/claude-host/host.py" "$host_folder" "$state/work" <<'PY'
+import importlib.util, json, sys, time
+
+spec = importlib.util.spec_from_file_location("claude_host", sys.argv[1])
+host = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(host)
+for _ in range(200):
+    try:
+        host.ask(sys.argv[2], "status")
+        break
+    except (OSError, ValueError):
+        time.sleep(0.05)
+c = host.dial(sys.argv[2], 5)
+c.sendall((json.dumps({"op": "start", "id": 1, "key": "T1/C1/1700000000.000100", "argv": ["claude"], "folder": sys.argv[3],
+                       "first_message": "hello there", "session_id": "0f8fad5b-d9cb-469f-a165-70867728950e"}) + "\n").encode())
+f = c.makefile("rb")
+while True:
+    got = json.loads(f.readline())
+    if got.get("reply") == 1:
+        assert got.get("ok"), got
+        break
+c.close()
+print(host.ask(sys.argv[2], "status")["sessions"][0]["pid"])
+PY
+)
+next_build "with a real claude host"
+refresh "$state/repo" DOCKER=builds HOST=real XDG_CACHE_HOME="$short"
+said=$(cat "$state/out")
+expect "a refresh with the real tools/claude-host.sh and a host that runs a session" 0 "T3Slack runs ${fingerprint:0:10}" yes "kickstart -k gui/$uid/slk-gui"
+runs="The claude host for the user role runs: pid $real_host, 1 session, no slk attached."
+want="What became of the Claude Code sessions:
+  T1/C1/1700000000.000100  same process, untouched (pid $session_pid)
+1 session before: 1 same process, untouched; no slk attached."
+if [[ "$said" == *"Before the restart:
+$runs"*"After the restart:
+$runs"*"$want" ]] && kill -0 "$session_pid" 2>/dev/null; then
+  echo "ok    its session is the same process after the restart, and the report says so"
+else
+  echo "FAIL  its session is the same process after the restart, and the report says so: '$said'"
+  failed=1
+fi
+kill "$real_host" 2>/dev/null && wait "$real_host" 2>/dev/null || true
+real_host=
 exit "$failed"
