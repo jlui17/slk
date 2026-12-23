@@ -21,19 +21,21 @@ const names = (dir, sub) => fs.readdirSync(path.join(dir, sub));
 // A stand-in taker, a process of its own: it takes a slot of dir under
 // the cap max, writes its pid and how many slots it then saw held to
 // dir/log, holds for holdMs (or until it is killed), and gives it back.
-// It is a landing's when PAGE_TEST_LANDING=1 says so, as a check is.
+// It is a landing's when PAGE_TEST_LANDING=1 says so, and asks for a
+// quiet slot when PAGE_TEST_QUIET=1 does, as a check is and does.
 if (process.argv[2] === 'taker') {
   const [dir, max, holdMs] = process.argv.slice(3);
-  const slot = await take({ dir, max: Number(max), what: 'a stand-in taker' });
+  const slot = await take({ dir, max: Number(max), quiet: process.env.PAGE_TEST_QUIET === '1', what: 'a stand-in taker' });
   fs.appendFileSync(path.join(dir, 'log'), `${process.pid} ${names(dir, 'held').length}\n`);
   await sleep(holdMs === 'forever' ? 2 ** 31 - 1 : Number(holdMs));
   slot.release();
   process.exit(0);
 }
 
-// Run by a landing's gate, the takers here are still a landing's only
-// where a row says so.
+// Run by a landing's gate, or as its second run, the takers here are
+// still a landing's or quiet only where a row says so.
 delete process.env.PAGE_TEST_LANDING;
+delete process.env.PAGE_TEST_QUIET;
 const { check, done } = await import('./lib.mjs');
 const self = new URL(import.meta.url).pathname;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-slots-'));
@@ -43,8 +45,8 @@ const folder = (name) => {
   return dir;
 };
 const takers = [];
-const taker = (dir, max, holdMs, { landing = false } = {}) => {
-  const child = spawn(process.execPath, [self, 'taker', dir, String(max), String(holdMs)], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...(landing && { PAGE_TEST_LANDING: '1' }) } });
+const taker = (dir, max, holdMs, { landing = false, quiet = false } = {}) => {
+  const child = spawn(process.execPath, [self, 'taker', dir, String(max), String(holdMs)], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...(landing && { PAGE_TEST_LANDING: '1' }), ...(quiet && { PAGE_TEST_QUIET: '1' }) } });
   child.ended = new Promise((r) => child.on('exit', (code, signal) => r(code ?? signal)));
   takers.push(child);
   return child;
@@ -280,6 +282,29 @@ const next = (dir) => status(dir).waiting[0]?.pid;
     waits && !!q && q.others === QUIET_OTHERS - 1 && !!b && b.others === QUIET_OTHERS, { waits, quietOthers: q && q.others, waiterOthers: b && b.others, status: status(dir) });
   for (const s of [...others, q, b]) s?.release?.();
 }
+// The second run a landing's gate gives a failed check
+// (tools/page-test.sh) asks as a landing's and for a quiet slot.
+{
+  const WAITERS = 5;
+  const dir = folder('landing-second-run');
+  const max = QUIET_OTHERS + 3;
+  const holders = [];
+  for (let i = 0; i < max; i++) holders.push(await take({ dir, max }));
+  const waiters = [];
+  for (let i = 0; i < WAITERS; i++) {
+    waiters.push(taker(dir, max, 0));
+    await until(() => names(dir, 'queue').length === i + 1);
+  }
+  const second = taker(dir, max, 300, { landing: true, quiet: true });
+  const first = (await until(() => names(dir, 'queue').length === WAITERS + 1)) && next(dir) === second.pid;
+  while (holders.length > QUIET_OTHERS) holders.pop().release();
+  const waits = !(await until(() => log(dir).length > 0, 700));
+  holders.pop().release();
+  const codes = await ends([second, ...waiters]);
+  check(`a landing's second run, asked for quiet with all ${max} slots held and ${WAITERS} waiters in line, is first in line: with ${QUIET_OTHERS} holders left and ${max - QUIET_OTHERS} slots free no waiter takes one, at ${QUIET_OTHERS - 1} it takes its own, and each waiter takes one after it`,
+    first && waits && codes.every((c) => c === 0) && pids(dir)[0] === second.pid && log(dir).length === WAITERS + 1 && !names(dir, 'queue').length, { first, waits, codes, second: second.pid, log: log(dir), status: status(dir) });
+  for (const h of holders) h.release();
+}
 
 // ---------- only a landing asks to go first ----------
 {
@@ -289,7 +314,7 @@ const next = (dir) => status(dir).waiting[0]?.pid;
     return fs.statSync(file).isFile() && fs.readFileSync(file, 'utf8').includes('PAGE_TEST_LANDING');
   }).sort();
   const sets = fs.readFileSync(path.join(tools, 'land.sh'), 'utf8').split('\n').filter((l) => l.includes('PAGE_TEST_LANDING'));
-  check("tools/land.sh sets PAGE_TEST_LANDING=1 for its gate, on one line, and no other file under tools/ names it but slots.mjs, which reads it, and the two tests", sets.length === 1 && sets[0].includes('export SLK_ROLE=agent PAGE_TEST_LANDING=1 && exec sh -c "$gate"') && same(naming, ['land-test.sh', 'land.sh', 'pagetest/slots-test.mjs', 'pagetest/slots.mjs']), { sets, naming });
+  check("tools/land.sh sets PAGE_TEST_LANDING=1 for its gate, on one line, and no other file under tools/ names it but slots.mjs, page-test.sh and tools-test.sh, which read it, and the four tests", sets.length === 1 && sets[0].includes('export SLK_ROLE=agent PAGE_TEST_LANDING=1 && exec sh -c "$gate"') && same(naming, ['land-test.sh', 'land.sh', 'page-test-test.sh', 'page-test.sh', 'pagetest/slots-test.mjs', 'pagetest/slots.mjs', 'tools-test-test.sh', 'tools-test.sh']), { sets, naming });
 }
 
 // ---------- a folder that cannot be written ----------

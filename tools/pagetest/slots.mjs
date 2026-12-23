@@ -53,10 +53,11 @@ export const DIR = path.join(os.homedir(), '.cache', 'slk-sandbox', 'page-test-s
 // How many page checks run at once on the machine. Measured (docs/fork.md,
 // "Running the page checks at once").
 export const MACHINE_MAX = 16;
-// A quiet taker (the runner's alone runs, PAGE_TEST_QUIET=1) waits at the
-// head of the queue until this many others at most hold a slot, and while
-// it holds its own nobody else takes one above that. A first number, not
-// measured: TIMING_ROWS is the data to set it from.
+// A quiet taker (PAGE_TEST_QUIET=1: the runner's alone runs, and the
+// second run a landing's gate gives a failed check, tools/page-test.sh)
+// waits at the head of the queue until this many others at most hold a
+// slot, and while it holds its own nobody else takes one above that. A
+// first number, not measured: TIMING_ROWS is the data to set it from.
 export const QUIET_OTHERS = 3;
 // Every row that failed on the runner's lanes and passed alone, a line
 // each (tools/page-test-run.mjs writes them).

@@ -2,7 +2,8 @@
 # Tests tools/tools-test.sh in a throwaway repo that holds a copy of it,
 # with a stand-in for each suite's command that writes its suite's name
 # down: which suites a change runs under --changed, what a failing suite
-# and a test no suite runs make it say, and the role the suites run in.
+# and a test no suite runs make it say, the role the suites run in, and
+# the second run a landing's gate gives a suite that failed.
 # The stand-ins are made from the runner's own --list, so a new suite is
 # a new stand-in with no edit here. tools/tools-test.sh runs it.
 set -uo pipefail
@@ -18,7 +19,9 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 export RAN=$tmp/ran
-unset FAIL_SUITE
+# A landing's gate runs this suite with PAGE_TEST_LANDING set: the runs
+# here set it themselves.
+unset FAIL_SUITE FAIL_ONCE PAGE_TEST_LANDING
 
 checks=0 failed=0
 is() {
@@ -47,7 +50,9 @@ git init -q -b main "$r"
 cp "$here/tools-test.sh" "$r/tools/tools-test.sh"
 # Each file a suite tests, and in place of each suite's command a
 # stand-in: it writes the suite's name and the role it runs in to $RAN,
-# says a line, and fails when $FAIL_SUITE is its suite.
+# says a line, and fails when $FAIL_SUITE is its suite, or on its first
+# run when $FAIL_ONCE is: with a FAIL line as its kind of test prints it,
+# and the python one with none.
 all=''
 while IFS=$'\t' read -r name cmd files; do
   all="$all$name "
@@ -61,13 +66,13 @@ while IFS=$'\t' read -r name cmd files; do
     'python3 -I -m unittest discover -s '*)
       dir=${cmd#python3 -I -m unittest discover -s }
       dir=${dir%% *}
-      printf 'import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        with open(os.environ["RAN"], "a") as f:\n            f.write("%s " + os.environ["SLK_ROLE"] + "\\n")\n        print("said by %s")\n        self.assertNotEqual(os.environ.get("FAIL_SUITE"), "%s")\n' "$name" "$name" "$name" >"$r/$dir/test_standin.py"
+      printf 'import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        with open(os.environ["RAN"], "a") as f:\n            f.write("%s " + os.environ["SLK_ROLE"] + "\\n")\n        print("said by %s")\n        once = os.environ["RAN"] + ".once"\n        if os.environ.get("FAIL_ONCE") == "%s" and not os.path.exists(once):\n            open(once, "w").close()\n            self.fail("the first time")\n        self.assertNotEqual(os.environ.get("FAIL_SUITE"), "%s")\n' "$name" "$name" "$name" "$name" >"$r/$dir/test_standin.py"
       ;;
     'python3 '*)
-      printf 'import os\nimport sys\nwith open(os.environ["RAN"], "a") as f:\n    f.write("%s " + os.environ["SLK_ROLE"] + "\\n")\nprint("said by %s")\nsys.exit(os.environ.get("FAIL_SUITE") == "%s")\n' "$name" "$name" "$name" >"$r/${cmd#python3 }"
+      printf 'import os\nimport sys\nwith open(os.environ["RAN"], "a") as f:\n    f.write("%s " + os.environ["SLK_ROLE"] + "\\n")\nprint("said by %s")\nonce = os.environ["RAN"] + ".once"\nif os.environ.get("FAIL_ONCE") == "%s" and not os.path.exists(once):\n    open(once, "w").close()\n    sys.exit(1)\nsys.exit(os.environ.get("FAIL_SUITE") == "%s")\n' "$name" "$name" "$name" "$name" >"$r/${cmd#python3 }"
       ;;
     *)
-      printf '#!/bin/sh\necho "%s $SLK_ROLE" >>"$RAN"\necho "said by %s"\n[ "${FAIL_SUITE:-}" != %s ]\n' "$name" "$name" "$name" >"$r/$cmd"
+      printf '#!/bin/sh\necho "%s $SLK_ROLE" >>"$RAN"\necho "said by %s"\nif [ "${FAIL_ONCE:-}" = %s ] && [ ! -e "$RAN.once" ]; then\n  touch "$RAN.once"\n  echo "  FAIL  %s, the first time"\n  echo "          got:  late"\n  exit 1\nfi\n[ "${FAIL_SUITE:-}" != %s ]\n' "$name" "$name" "$name" "$name" "$name" >"$r/$cmd"
       chmod +x "$r/$cmd"
       ;;
   esac
@@ -80,7 +85,7 @@ git -C "$r" commit -q -m base
 # run <args>: the throwaway's runner; $out, $rc, and $ran: the suites
 # whose stand-ins ran, in order.
 run() {
-  rm -f "$RAN"
+  rm -f "$RAN" "$RAN.once"
   out=$("$r/tools/tools-test.sh" "$@" 2>&1)
   rc=$?
   ran=$(cut -d' ' -f1 "$RAN" 2>/dev/null | tr '\n' ' ')
@@ -147,6 +152,31 @@ is "the last line names a folder that holds its whole output, and no passing sui
 FAIL_SUITE=claude-host run
 has "a failing unittest suite fails too" "$rc $out" '1 tools-test: '
 has "and is named" "$out" 'tools-test: FAIL  claude-host '
+
+echo "a suite that fails once"
+on_a_branch
+FAIL_ONCE=backend run
+is "in a builder's own run it fails the run, and no suite runs twice" "$rc $ran" "1 $all"
+PAGE_TEST_LANDING=1 FAIL_ONCE=backend run
+is "in a landing's gate it runs once more, after the others, and the run passes; no other suite ran twice" "$rc $ran" "0 ${all}backend "
+has "its first run's line says FAIL" "$out" 'tools-test: FAIL  backend '
+has "a line says which suites run again" "$out" 'tools-test: second run of: backend'
+is "one line names the suite and the line that failed first" "$(printf '%s\n' "$out" | grep 'passed on a second run')" 'tools-test: passed on a second run: backend (first run failed: backend, the first time)'
+has "the last line says all passed" "$(printf '%s\n' "$out" | tail -n 1)" "suites passed"
+PAGE_TEST_LANDING=1 FAIL_ONCE=claude-host run
+has "a unittest suite's failing line is the test that failed" "$rc $out" '0 '
+has "and is named" "$out" 'tools-test: passed on a second run: claude-host (first run failed: test_it (test_standin.T'
+PAGE_TEST_LANDING=1 FAIL_ONCE=host-bridge run
+has "a suite that failed with no FAIL line is named with its last line" "$rc $out" 'tools-test: passed on a second run: host-bridge (first run failed: said by host-bridge)'
+
+echo "a landing's gate: a suite that fails twice"
+PAGE_TEST_LANDING=1 FAIL_SUITE=backend run
+is "it fails the run after one second run, never a third" "$rc $ran" "1 ${all}backend "
+is "both runs' FAIL lines are shown, and nothing says it passed" "$(printf '%s\n' "$out" | grep -c '^tools-test: FAIL  backend ')|$(printf '%s\n' "$out" | grep -c 'passed on a second run')" '2|0'
+kept=$(printf '%s\n' "$out" | sed -n 's/.*Their whole output: //p')
+is "the last line names a folder that holds both runs' output" "$(ls "$kept" 2>&1 | tr '\n' ' ')" 'backend.log backend.second.log '
+PAGE_TEST_LANDING=1 run
+is "a landing's gate where every suite passes: none runs twice" "$rc $ran" "0 $all"
 
 echo "a test no suite runs"
 on_a_branch

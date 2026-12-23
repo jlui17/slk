@@ -15,6 +15,11 @@
 # It fails, before it runs anything, on a test file under tools/ that no
 # suite runs. A failed suite's last lines are printed, and its whole
 # output is kept in the folder the last line names.
+#
+# In a landing's gate (tools/land.sh sets PAGE_TEST_LANDING=1) a suite that
+# fails runs a second time, after the others, and counts as passed if that
+# run passes: a line "tools-test: passed on a second run: NAME (first run
+# failed: its FAIL lines)" says so.
 set -uo pipefail
 
 # name | the command, run from the repo's root | the files it tests: when
@@ -30,6 +35,7 @@ gui-status|tools/gui-status-test.sh|tools/gui-status.sh tools/backend.sh tools/g
 gui-refresh|tools/gui-refresh-test.sh|tools/gui-refresh.sh tools/backend.sh tools/gui-refresh-test.sh
 host-bridge|python3 tools/host-bridge-test.py|tools/host-bridge.py tools/host-bridge-test.py tools/claude-host/host.py
 fork-boundary|python3 tools/fork-boundary-test.py|tools/fork-boundary.py tools/fork-boundary-test.py
+page-test|tools/page-test-test.sh|tools/page-test.sh tools/page-test-test.sh
 prove|tools/prove-test.sh|tools/prove.py tools/prove-test.sh
 land|tools/land-test.sh|tools/land.sh tools/land-test.sh
 land-faults|tools/land-fault-test.sh|tools/land.sh tools/land-fault-test.sh
@@ -118,7 +124,22 @@ touched() {
 }
 
 logs=$(mktemp -d "${TMPDIR:-/tmp}/slk-tools-test.XXXXXX")
-ran=0 failed=0 start=$SECONDS
+# run_suite <name> <command> <log>: runs it and prints its line, and the
+# last lines of one that failed.
+run_suite() {
+  local t=$SECONDS
+  # shellcheck disable=SC2086  # the command, one word each
+  if $2 >"$3" 2>&1 </dev/null; then
+    printf 'tools-test: ok    %-12s %ss\n' "$1" "$((SECONDS - t))"
+    rm -f "$3"
+  else
+    printf 'tools-test: FAIL  %-12s %ss  run it alone: %s\n' "$1" "$((SECONDS - t))" "$2"
+    tail -n 30 "$3" | sed 's/^/tools-test:   | /'
+    return 1
+  fi
+}
+
+ran=0 again=() start=$SECONDS
 set -f # a command's words are taken as written: test_*.py is unittest's pattern
 while IFS='|' read -r name cmd files <&3; do
   if [ ${#wanted[@]} -gt 0 ]; then
@@ -130,17 +151,28 @@ while IFS='|' read -r name cmd files <&3; do
     continue
   fi
   ran=$((ran + 1))
-  t=$SECONDS
-  # shellcheck disable=SC2086  # the command, one word each
-  if $cmd >"$logs/$name.log" 2>&1 </dev/null; then
-    printf 'tools-test: ok    %-12s %ss\n' "$name" "$((SECONDS - t))"
-    rm -f "$logs/$name.log"
-  else
-    failed=$((failed + 1))
-    printf 'tools-test: FAIL  %-12s %ss  run it alone: %s\n' "$name" "$((SECONDS - t))" "$cmd"
-    tail -n 30 "$logs/$name.log" | sed 's/^/tools-test:   | /'
-  fi
+  run_suite "$name" "$cmd" "$logs/$name.log" || again+=("$name|$cmd")
 done 3< <(suites)
+
+failed=${#again[@]}
+# In a landing's gate a suite that failed runs once more, after the others,
+# and passes if that run does: never a third time, and nowhere else.
+if [ "${PAGE_TEST_LANDING:-}" = 1 ] && [ "$failed" -gt 0 ]; then
+  failed=0
+  echo "tools-test: second run of: $(printf '%s\n' "${again[@]}" | cut -d'|' -f1 | tr '\n' ' ')"
+  for suite in "${again[@]}"; do
+    name=${suite%%|*}
+    # The lines of the first run that start with FAIL or ERROR, or its last.
+    rows=$(awk '/^ *(FAIL|ERROR)[: ]/ { sub(/^ *(FAIL|ERROR):? */, ""); printf "%s%s", sep, $0; sep = "; " }' "$logs/$name.log")
+    [ -n "$rows" ] || rows=$(tail -n 1 "$logs/$name.log")
+    if run_suite "$name" "${suite#*|}" "$logs/$name.second.log"; then
+      echo "tools-test: passed on a second run: $name (first run failed: $rows)"
+      rm -f "$logs/$name.log"
+    else
+      failed=$((failed + 1))
+    fi
+  done
+fi
 
 if [ "$failed" -gt 0 ]; then
   echo "tools-test: $failed of $ran suites FAILED ($((SECONDS - start))s). Their whole output: $logs"

@@ -62,13 +62,15 @@ chmod +x "$tmp/shim/git"
 someone_else='cd "$MAIN_CHECKOUT" && echo x >>other.txt && git add other.txt && git commit -q -m "someone else'"'"'s commit"'
 
 # The stand-in gate. It runs where land.sh runs the gate, and writes that
-# folder and the tree it found there to $GATE_RUNS, one line a run.
+# folder and the tree it found there to $GATE_RUNS, one line a run. It
+# also says $GATE_SAYS, as a gate's page checks say their lines.
 cat >"$tmp/gate.sh" <<'EOF'
 #!/bin/sh
 echo "$(pwd -P) $(git rev-parse 'HEAD^{tree}')" >>"$GATE_RUNS"
 echo "${SLK_ROLE:-none}" >"$GATE_RUNS.role"
 echo "${PAGE_TEST_LANDING:-none}" >"$GATE_RUNS.landing"
 echo "stand-in gate: ${GATE_MODE:-pass}"
+[ -z "${GATE_SAYS:-}" ] || printf '%s\n' "$GATE_SAYS"
 someone_else_commits() {
   (cd "$MAIN_CHECKOUT" && echo x >>other.txt && git add other.txt &&
     git commit -q -m "someone else's commit")
@@ -232,6 +234,7 @@ has "it prints the push command" "$out" 'not pushed. To push: git push --no-foll
 has "it says, loudly, that the gate was not the repo's" "$out" "land: WARNING: --gate was given, so the repo's gate (the tools' tests, go-check and the page checks) does NOT run. In its place: sh $tmp/gate.sh"
 is "the gate ran in the agent role" "$(cat "$GATE_RUNS.role")" agent
 is "the gate ran as a landing's, so its page checks go ahead of the checks that wait for a slot" "$(cat "$GATE_RUNS.landing")" 1
+hasnt "it says nothing of a second run" "$out" 'second run'
 new_repo started-in-the-user-role
 branch feat a.txt 'a, changed'
 out=$(env -u CLAUDECODE SLK_ROLE=user "$r/tools/land.sh" --gate "sh $tmp/gate.sh" -F "$tmp/feat.msg" feat 2>&1)
@@ -262,6 +265,32 @@ has "it says where the gate's output is, and the file holds it" "$(cat "$log" 2>
 rm -f "$log"
 is "but for that file: main, the main checkout, the marks, the worktrees and origin are as they were; no lock" "$(state)" "$before"
 is "no tree is recorded as passed" "$(names "$r/.git/slk-checks" 2>/dev/null)" ''
+
+echo "a gate whose checks needed a second run"
+new_repo second-run
+branch feat a.txt 'a, changed'
+branch next b.txt 'b, changed'
+list=$r/.git/slk-land/second-runs.tsv
+# What tools/tools-test.sh says of each such suite and tools/page-test.sh
+# of each such check, among their other lines.
+GATE_SAYS='tools-test: ok    land         158s
+tools-test: passed on a second run: claude-host (first run failed: test_a_host_that_does_not_answer (test_host.Host.test_a_host_that_does_not_answer))
+tools-test: all 2 suites passed (900s)
+static   173 passed, 0 failed
+passed on a second run: session (first run failed: y about 250 ms after Ctrl+E (a card hidden and shown again) allows nothing; Undo names the move)
+passed on a second run: box-contract (first run failed: the box keeps its height)
+all passed' land -F "$tmp/feat.msg" feat
+is "exit 0" "$rc" 0
+is "the landing's last lines name each suite and check and the rows that failed first, and the list they are added to" "$(printf '%s\n' "$out" | tail -n 4)" "land: checks of the gate that failed and passed on their second run (the rows to fix, listed in $list):
+land:   tools-test: claude-host (first run failed: test_a_host_that_does_not_answer (test_host.Host.test_a_host_that_does_not_answer))
+land:   session (first run failed: y about 250 ms after Ctrl+E (a card hidden and shown again) allows nothing; Undo names the move)
+land:   box-contract (first run failed: the box keeps its height)"
+is "the list has a line for each: the branch landed, the check, and its rows" "$(cut -f2- "$list")" "feat	tools-test: claude-host	test_a_host_that_does_not_answer (test_host.Host.test_a_host_that_does_not_answer)
+feat	session	y about 250 ms after Ctrl+E (a card hidden and shown again) allows nothing; Undo names the move
+feat	box-contract	the box keeps its height"
+is "each line starts with the date and the time" "$(cut -f1 "$list" | grep -c '^20[0-9][0-9]-[01][0-9]-[0-3][0-9] [0-2][0-9]:[0-5][0-9]$')" 3
+GATE_MODE=fail GATE_SAYS='passed on a second run: views (first run failed: a row)' land -F "$tmp/next.msg" next
+is "a gate that fails after a check passed on its second run: exit 1, and the list has that check too, after the others" "$rc|$(wc -l <"$list" | tr -d ' ')|$(tail -n 1 "$list" | cut -f2-)" "1|4|next	views	a row"
 
 echo "two landings started at once"
 new_repo two-at-once

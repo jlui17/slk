@@ -105,11 +105,16 @@ lock=$common/slk-land/lock
 # A tree that passed a gate has a file here named by its hash, one line
 # per gate command that passed on it.
 passed_dir=$common/slk-checks
+# The page checks, and the suites of the tools' tests, that failed in a
+# landing's gate and passed on their second run, a line each: the date,
+# the branches landed, the check and the rows that failed first, with
+# tabs between. The rows to fix.
+second_runs_list=$common/slk-land/second-runs.tsv
 # The landing worktree, under the main checkout as every other worktree
 # is, so tools/go.sh runs its go in the shared backend.
 wt=$(dirname "$common")/.claude/worktrees/_land
 
-have_lock='' made_wt='' gate_pid='' gate_log='' moved=''
+have_lock='' made_wt='' gate_pid='' gate_log='' moved='' second_runs=''
 
 remove_wt() {
   made_wt=''
@@ -391,6 +396,16 @@ run_gate() {
   set +m
   wait "$gate_pid" || rc=$?
   gate_pid=''
+  # What tools/page-test.sh said of each check, and tools/tools-test.sh of
+  # each suite, that it ran a second time and saw pass, whether the gate
+  # then passed or not.
+  second_runs=$(sed -En 's/^(tools-test: )?passed on a second run: /\1/p' "$gate_log")
+  [ -z "$second_runs" ] ||
+    awk -v at="$(date '+%Y-%m-%d %H:%M')" -v of="${branches[*]}" '{
+      sub(/ \(first run failed: /, "\t")
+      sub(/\)$/, "")
+      print at "\t" of "\t" $0
+    }' <<<"$second_runs" >>"$second_runs_list"
   if [ "$rc" -ne 0 ]; then
     {
       tail -n 20 "$gate_log" | sed 's/^/land:   | /'
@@ -580,6 +595,11 @@ if [ -n "$push" ]; then
   fi
 else
   say "not pushed. To push: $push_cmd"
+fi
+
+if [ -n "$second_runs" ]; then
+  say "checks of the gate that failed and passed on their second run (the rows to fix, listed in $second_runs_list):"
+  printf '%s\n' "$second_runs" | sed 's/^/land:   /'
 fi
 
 # Nothing else runs after a landing. A step that reaches the running app

@@ -525,10 +525,10 @@ deadlineIn(DEADLINE_MS);
 // shortaddress.mjs, and the behavior tests' page (behavior/harness/page.mjs).
 // Nothing
 // resolves at APP_PORT, whatever the host. It waits
-// first for one of the machine's slots (slots.mjs), a quiet one when the
-// runner asks (PAGE_TEST_QUIET=1, its alone runs), and says how long it
-// waited; the time waited is not the check's, so the deadline starts
-// again from there.
+// first for one of the machine's slots (slots.mjs), a quiet one when
+// asked (PAGE_TEST_QUIET=1: the runner's alone runs, and a landing's
+// second run of a failed check), and says how long it waited; the time
+// waited is not the check's, so the deadline starts again from there.
 export async function browser({ width = 760, height = 900, flags = [], loopbackNames = [] } = {}) {
   const bin = chromePath();
   if (!bin) throw new Error('no Chrome found: install Google Chrome, or set CHROME to a Chrome or Chromium binary');

@@ -150,6 +150,20 @@ each of them. `tools/land-test.sh` holds each refusal and exit status, and
 runs it again. The landed mark, `git config branch.<name>.landed
 <commit>`, is there for reaping to read.
 
+In a landing's gate, and nowhere else, a page check that failed under
+`tools/page-test.sh NAME…` and a suite that failed under
+`tools/tools-test.sh` run a second time, once the others have finished,
+and pass if that run does; one that fails both runs fails the gate, with
+both runs' FAIL lines in its log. A page check's second run asks for a
+quiet slot (Timing rows, below), as a landing's: it is first in the line
+of waiters, and no waiter takes a slot until it has its own. Each check
+or suite that passed only on its second run is named in the landing's
+last lines and is one line of `slk-land/second-runs.tsv` in the git dir
+(the date, the branches landed, the check, the rows that failed first),
+written whether the gate then passed or not: the list of timing rows to
+fix. The lanes (`--per-commit`) have their own second run, in every run,
+and their own list (Timing rows, below).
+
 Why: landings were made by hand in the checkout on main, in three shapes,
 and nothing ran the checks on the merged tree. A half-applied merge there
 was what the app built from at its next start, and main held trees nobody

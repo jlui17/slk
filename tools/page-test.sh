@@ -8,6 +8,11 @@
 #   tools/page-test.sh            every check
 #   tools/page-test.sh edit list  only these
 #
+# In a landing's gate (tools/land.sh) a check that fails runs a second
+# time, after the others and on a quiet slot (slots.mjs), and counts as
+# passed if that run passes: a line "passed on a second run: NAME (first
+# run failed: its rows)" says so.
+#
 # However a check is started (here, on the lanes below, or node NAME.mjs),
 # its Chrome waits for one of the machine's 16 slots for page checks, in
 # the order asked (a landing's gate first: tools/land.sh), so runs from
@@ -62,15 +67,44 @@ if [ -z "${PAGE_TEST_SHOTS:-}" ]; then
 fi
 export PAGE_TEST_SHOTS
 
-names=${*:-$(ls *.mjs | grep -Ev '^(lib|slots)\.mjs$' | sed 's/\.mjs$//')}
-failed=""
-for n in $names; do
-	out=$(node "$n.mjs" 2>&1)
+# run NAME: runs the check and prints its lines. $rows is the rows that
+# failed, on one line.
+run() {
+	out=$(node "$1.mjs" 2>&1)
 	code=$?
-	printf '%s\n' "$out" | grep -E "^(FAIL|ERROR${PAGE_TEST_ROWS:+|PASS})" | sed "s/^/$n: /"
-	printf '%-8s %s\n' "$n" "$(printf '%s\n' "$out" | tail -1)"
-	[ "$code" -eq 0 ] || failed="$failed $n"
+	printf '%s\n' "$out" | grep -E "^(FAIL|ERROR${PAGE_TEST_ROWS:+|PASS})" | sed "s/^/$1: /"
+	printf '%-8s %s\n' "$1" "$(printf '%s\n' "$out" | tail -1)"
+	rows=$(printf '%s\n' "$out" | awk '/^(FAIL|ERROR)/ { sub(/^(FAIL|ERROR) +/, ""); sub(/  .*/, ""); printf "%s%s", sep, $0; sep = "; " }')
+	return "$code"
+}
+
+names=${*:-$(ls *.mjs | grep -Ev '^(lib|slots)\.mjs$' | sed 's/\.mjs$//')}
+tab=$(printf '\t')
+failed=""
+# Each failed check's name and rows, a line each with a tab between.
+first=""
+for n in $names; do
+	run "$n" && continue
+	failed="$failed $n"
+	first="$first$n$tab${rows:-no FAIL or ERROR line}
+"
 done
+# In a landing's gate a check that failed runs once more, after the others
+# and on a quiet slot (slots.mjs), and passes if that run does: never a
+# third time, and nowhere else.
+if [ "${PAGE_TEST_LANDING:-}" = 1 ] && [ -n "$failed" ]; then
+	echo "second run of:$failed"
+	export PAGE_TEST_QUIET=1
+	again=$failed
+	failed=""
+	for n in $again; do
+		if run "$n"; then
+			echo "passed on a second run: $n (first run failed: $(printf '%s' "$first" | awk -F "$tab" -v n="$n" '$1 == n { print $2 }'))"
+		else
+			failed="$failed $n"
+		fi
+	done
+fi
 if [ -n "${shots:-}" ]; then
 	echo "screenshots: removed (PAGE_TEST_KEEP=1 keeps them)"
 else
