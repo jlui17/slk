@@ -365,18 +365,24 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 .box.on { display: block; padding: 10px 10px 8px 14px; border-color: var(--ink-muted); }
 /* The thread's box holds a theme's decoration (themes.js) in a band on
    its top edge: the box's width (its 1 px border too), as tall as the
-   chosen theme's picture stands over the edge (--decor-room, which
-   keepRoom in themes.js measures: 64 px at most, and no height with no
-   picture), taking no press, clipping all it holds, so nothing drawn in
-   it reaches past it or makes anything scroll. The host, the lane, is
-   the band's bottom edge, the box's top: T3 Code's bottom: 100% puts a
-   picture on it. */
+   chosen theme's picture draws over the edge as it rests (--decor-room,
+   which keepRoom in themes.js measures: 64 px at most, and no height
+   with no picture) and, for a pose that draws higher (--decor-over), at
+   most the fade more: a taller pose stands over the fade, never over
+   what is read. It takes no press and clips all it holds, so nothing
+   drawn in it reaches past it or makes anything scroll. The host, the
+   lane, is the band's bottom edge, the box's top: T3 Code's bottom: 100%
+   puts a picture on it. */
 #box-shell { position: relative; }
-.decor { position: absolute; left: -1px; right: -1px; bottom: calc(100% + 1px); height: var(--decor-room, 0px); overflow: clip; pointer-events: none; }
+/* It is drawn over the typing line's ground (live.css), which would cut
+   a taller pose flat, and under the new-messages button (toend.css). */
+.decor { position: absolute; z-index: 1; left: -1px; right: -1px; bottom: calc(100% + 1px); height: calc(var(--decor-room, 0px) + min(var(--decor-over, 0px), var(--fade))); overflow: clip; pointer-events: none; }
 .decor > [data-chat-composer-form] { position: absolute; left: 0; right: 0; top: 100%; height: 0; }
-/* The box keeps the band's height clear above itself, so no message, and
-   nothing slk puts above the box (the draft preview, the session's
-   line), lies under a picture. */
+/* The box keeps the resting picture's height clear above itself, so no
+   message, and nothing slk puts above the box (the draft preview, the
+   session's line), lies under it; a taller pose reaches at most the fade
+   over that, where those keep 8 px of margin and their own padding
+   under their text. */
 #compose #box-shell { margin-top: var(--decor-room, 0px); }
 .box.off { border-color: var(--line); cursor: default; }
 .box textarea {

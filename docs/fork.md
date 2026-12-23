@@ -16028,29 +16028,59 @@ rule on a real element.
 **The reserve.** A picture in the band could lie over the newest
 message (an app's Approve and Hold buttons sat under it at the thread's
 end), and a press went through to the button under a picture that read
-otherwise. So the box keeps the band's height clear above itself: the
-band's height and `#box-shell`'s top margin are one number, the room
-(`--decor-room` on the root). The band lies over that empty room, never
-the thread, and never what slk puts above the box (the draft preview,
-Ctrl+R; a waiting session's line), at any scroll, width, look and view.
-(The dock's padding was tried first: the preview and the line then sat
-inside the band.)
+otherwise. So the box keeps the resting picture's height clear above
+itself: `#box-shell`'s top margin is the room (`--decor-room` on the
+root), and the band is the room, or for a sprite with a taller pose at
+most the fade (12 px) more. The resting picture lies over that empty
+room, never the thread, and never what slk puts above the box (the
+draft preview, Ctrl+R; a waiting session's line), at any scroll, width,
+look and view. (The dock's padding was tried first: the preview and the
+line then sat inside the band.)
 
-The room is how far the chosen theme's picture stands over the box's
-top edge as it rests, 64 px at most: 48 px for a 48 px sprite, and none
-for Light, Dark, a theme without css, or one whose css draws nothing on
-the box. `keepRoom` in `themes.js` measures it when a theme's sheet is
-adopted: the used `top` of the lane's `::before` and `::after`, the
-taller of the two, and nothing for one with no `content` (it makes no
-box). (A fixed 64 px came first: under a 48 px sprite it left an empty
-strip taller than the sprite.) Because the band is as tall as the room,
+The room is how far the chosen theme's picture draws over the box's
+top edge as it rests, 64 px at most, and none for Light, Dark, a theme
+without css, or one whose css draws nothing on the box. `keepRoom` in
+`themes.js` measures it when a theme's sheet is adopted, for the lane's
+`::before` and `::after`, the taller of the two, and nothing for one
+with no `content` (it makes no box): the used `top` gives how far the
+picture's box stands over the edge, and the picture's pixels how much
+of that it draws. A sprite's frame is as tall as its tallest pose, and
+the rows it leaves empty over the resting pose read as a gap between
+the thread and the picture (a 48 px frame whose resting pose draws 36
+px kept 12 px of nothing). So the page reads the image once on a canvas
+(the one `cutImages` measured; plain JavaScript) and takes the first
+row the resting pose draws in its box. The resting pose is the
+`background-position` the sheet's rules give before any animation: it
+is read from a twin of the lane that is never shown, where no animation
+runs, so the room is one number whatever pose shows, and nothing moves
+as the picture moves. Every other `background-position` the sheet
+names, in a rule or a keyframe, is a pose too: `--decor-over` is how
+much higher the tallest draws than the rest, and the band is the room
+plus that, the fade at most. A taller pose then stands over the dock's
+padding and the fade over the stream's foot, where text is fading out;
+it reaches no text: at its end a stream keeps 28 px under its last
+message, and the draft preview and a session's line keep 8 px of margin
+and their own padding. The band is drawn over the typing line, whose
+ground would cut a taller pose flat while it shows (it shows while the
+agent works, when a sprite sits up): the pose's top lies over that
+line's ground where the picture stands, and over its words only if
+they run that far. It is drawn under the new-messages button, a control,
+which a pose may reach by 4 px. Past the fade it is clipped, as is
 what a theme lifts above its picture's rest (a `translate` up in an
-animation, a taller picture for a state of the page) is clipped there
-and never lies over a message. Rejected: the measured room under a band
-left 64 px tall (a lifted picture then lies over the thread), and
-reading the height from the sheet's rules (`bottom`, `height` and `top`
-may sit in different rules, under `@media` and `:has()`, and only the
-cascade says which hold). The measure needs the box laid out, so
+animation). A picture is read only when it is one image, not repeated,
+sized and placed in px over no colour, neither turned, flipped nor
+moved up or down; any other keeps the room of its box, as does one the
+canvas cannot read. (A fixed 64 px came first: under a 48 px sprite it
+left an empty strip taller than the sprite. Then the box's height: the
+empty strip was the frame's.) Rejected: the room of the tallest pose,
+with nothing ever over the fade (for a sprite whose walk fills its
+frame that is the frame again, the gap unchanged); the room following
+the pose shown (the thread would move as the picture moves); the
+measured room under a band left 64 px tall (a lifted picture then lies
+over the thread); and reading the height from the sheet's rules
+(`bottom`, `height` and `top` may sit in different rules, under
+`@media` and `:has()`, and only the cascade says which hold). The
+measure needs the box laid out, so
 `keepRoom` runs again whenever the box changes size (a
 `ResizeObserver`): a theme applied before the box first shows gets its
 room when it does. A theme checked earlier in the load gets its room in

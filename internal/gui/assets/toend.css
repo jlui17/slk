@@ -6,6 +6,8 @@
    While the typing line shows, the pill is placed from the dock instead,
    8 px above that line: live.css stands it on the dock's top edge, 19 px
    tall (its 18 px line and 1 px under it).
+   It lies over a theme's picture where a tall pose of one reaches it
+   (page.css, .decor).
    It is drawn as what is raised over the page is in each look, opaque,
    with a 1 px edge and a small shadow; under the pointer its ground goes
    a step toward the ink and its edge to full strength. With the cursor
@@ -15,7 +17,7 @@
 .to-end[hidden] { display: none; }
 .to-end > button {
   --raised: var(--float);
-  position: absolute; bottom: 8px; display: inline-flex; align-items: center; gap: 6px;
+  position: absolute; z-index: 2; bottom: 8px; display: inline-flex; align-items: center; gap: 6px;
   height: 28px; padding: 0 7px 0 9px; white-space: nowrap;
   background: var(--raised); border: 1px solid var(--line-strong); border-radius: 14px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);

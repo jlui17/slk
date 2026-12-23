@@ -208,9 +208,11 @@
   // cutImages drops each declaration that names an image over imageMax
   // either way, one that does not load, or one past the sheet's first
   // imagesMax images. An image is measured from its header (an Image's
-  // natural size), never drawn.
+  // natural size); one that passes is kept (pictures), for the room to
+  // read what it draws (drawnOf).
   // It fails closed: a declaration goes unless every url( in it was read
   // and its image measured and passed.
+  const pictures = new Map(); // an image's address -> its Image, measured and passed
   async function cutImages(sheet) {
     const uses = []; // [style, property, images, url( count]
     const walk = (rules) => {
@@ -228,12 +230,13 @@
     const images = [...new Set(uses.flatMap(([, , urls]) => urls.filter((u) => u !== null)))].slice(0, imagesMax);
     const sizeOf = (url) => new Promise((done) => {
       const img = new Image();
-      img.onload = () => done([img.naturalWidth, img.naturalHeight]);
+      img.onload = () => done([img.naturalWidth, img.naturalHeight, img]);
       img.onerror = () => done([Infinity, Infinity]);
       img.src = url;
     });
     const sizes = await Promise.all(images.map(sizeOf));
-    const fits = new Set(images.filter((_, i) => sizes[i].every((n) => n <= imageMax)));
+    const fits = new Set(images.filter((_, i) => sizes[i][0] <= imageMax && sizes[i][1] <= imageMax));
+    images.forEach((url, i) => fits.has(url) && pictures.set(url, sizes[i][2]));
     for (const [style, name, urls, n] of uses) if (urls.length !== n || !urls.every((u) => fits.has(u))) style.removeProperty(name);
   }
 
@@ -276,22 +279,110 @@
     }
     keepRoom();
   }
+  // drawnOf is which pixels of a kept image draw (an alpha above 0), read
+  // once on a canvas; null for an image the canvas cannot read.
+  const drawn = new Map();
+  function drawnOf(url) {
+    if (!drawn.has(url)) {
+      let mask = null;
+      try {
+        const img = pictures.get(url);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const g = canvas.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const rgba = g.getImageData(0, 0, canvas.width, canvas.height).data;
+        mask = { w: canvas.width, h: canvas.height, alpha: rgba.filter((_, i) => i % 4 === 3) };
+      } catch {}
+      drawn.set(url, mask);
+    }
+    return drawn.get(url);
+  }
+  // emptyOver is how many px from the top of a w x h box a pose of a
+  // picture draws nothing: its image mask, each pixel [sx, sy] px, placed
+  // at [x, y] in the box. h for a pose that draws nothing in the box.
+  function emptyOver(mask, [sx, sy], [x, y], w, h) {
+    const x0 = Math.max(0, Math.floor(-x / sx));
+    const x1 = Math.min(mask.w, Math.ceil((w - x) / sx));
+    const y1 = Math.min(mask.h, Math.ceil((h - y) / sy));
+    for (let iy = Math.max(0, Math.floor(-y / sy)); iy < y1; iy++) {
+      for (let ix = x0; ix < x1; ix++) if (mask.alpha[iy * mask.w + ix]) return Math.max(0, y + iy * sy);
+    }
+    return h;
+  }
+  // pxPair reads a background-position or background-size of two px
+  // lengths (0% is 0 px); null for any other form.
+  const pxPair = (v) => {
+    const at = v.split(' ').map((n) => (n === '0%' ? 0 : /^-?[\d.]+px$/.test(n) ? parseFloat(n) : NaN));
+    return at.length === 2 && at.every(Number.isFinite) ? at : null;
+  };
+  // posesOf is every background-position the adopted sheet names, in a
+  // rule or a keyframe: the poses a sprite may show. null when one is in
+  // a form pxPair does not read.
+  function posesOf(sheet) {
+    const poses = [];
+    const walk = (rules) => {
+      for (const r of rules) {
+        const v = r.style?.getPropertyValue('background-position');
+        if (v) poses.push(pxPair(v));
+        if (r.cssRules) walk(r.cssRules);
+      }
+    };
+    walk(sheet.cssRules);
+    return poses.every((at) => at) ? poses : null;
+  }
   // keepRoom gives the thread's box the room its picture needs (page.css,
-  // --decor-room): how far the adopted sheet's ::before and ::after stand
+  // --decor-room): how far the adopted sheet's ::before and ::after draw
   // over the box's top edge as they rest, decorHeight at most, and none
-  // when it draws none. The band is as tall, so a picture that an
-  // animation or a state of the page lifts higher is clipped there and
-  // never lies over a message. The measure needs the box laid out, so it
+  // when it draws none. What a picture draws is read from its pixels: a
+  // sprite's frame holds every pose, and the rows it leaves empty over
+  // the resting one are no room to keep. The resting pose is the one the
+  // sheet's rules give before any animation, read from a twin of the lane
+  // that is never shown, so nothing runs on it and the room does not
+  // change as the picture moves. --decor-over is how much higher the
+  // tallest pose the sheet names draws: the band is the room and at most
+  // the fade more (page.css), so a taller pose stands over the fade and
+  // one an animation or a state of the page lifts higher is clipped
+  // there and never lies over a message. A picture is read when it is
+  // one kept image, not repeated, sized and placed in px over no colour,
+  // neither turned nor flipped or moved up or down; any other keeps the
+  // room of its box (reach). The measure needs the box laid out, so it
   // is taken again whenever the box changes size, as when it first shows.
   // The stream keeps its place as for any change of its height: what was
   // at its bottom edge stays there (page.js, its ResizeObserver).
   const shell = document.getElementById('box-shell');
   const lane = shell.querySelector(decorHost);
+  const twin = lane.cloneNode(false);
+  twin.hidden = true;
+  lane.after(twin);
+  // reach is how far a pseudo-element of the lane draws over the box's
+  // top edge: [as it rests, in its tallest pose].
+  function reach(pseudo) {
+    const s = getComputedStyle(lane, pseudo);
+    if (s.content === 'none') return [0, 0];
+    const over = -parseFloat(s.top) || 0;
+    const rest = getComputedStyle(twin, pseudo);
+    const [url, ...more] = urlsOf(rest.backgroundImage);
+    const mask = url && !more.length && rest.backgroundImage.startsWith('url(') && drawnOf(url);
+    const still = rest.rotate === 'none' && (rest.scale === 'none' || rest.scale.split(' ')[1] === '1') && [undefined, '0px'].includes(rest.translate.split(' ')[1]);
+    const at = pxPair(rest.backgroundPosition);
+    if (!mask || !still || !at || rest.backgroundRepeat !== 'no-repeat' || rest.backgroundColor !== 'rgba(0, 0, 0, 0)') return [over, over];
+    const size = rest.backgroundSize === 'auto' ? [mask.w, mask.h] : pxPair(rest.backgroundSize);
+    if (!size) return [over, over];
+    const [w, h] = [parseFloat(s.width), parseFloat(s.height)];
+    const empty = (pose) => emptyOver(mask, [size[0] / mask.w, size[1] / mask.h], pose, w, h);
+    if (empty(at) >= h) return [over, over];
+    const poses = adopted && posesOf(adopted);
+    return [over - empty(at), over - (poses ? Math.min(...[at, ...poses].map(empty)) : 0)];
+  }
   function keepRoom() {
-    const over = ['::before', '::after'].map((p) => getComputedStyle(lane, p)).map((s) => (s.content === 'none' ? 0 : -parseFloat(s.top) || 0));
-    const room = Math.min(decorHeight, Math.max(0, ...over));
+    const reaches = ['::before', '::after'].map(reach);
+    const [room, tall] = [0, 1].map((i) => Math.min(decorHeight, Math.ceil(Math.max(0, ...reaches.map((r) => r[i])))));
     if (room) root.style.setProperty('--decor-room', `${room}px`);
     else root.style.removeProperty('--decor-room');
+    if (tall > room) root.style.setProperty('--decor-over', `${tall - room}px`);
+    else root.style.removeProperty('--decor-over');
   }
   new ResizeObserver(keepRoom).observe(shell);
   // applyCSS shows theme's decoration: at once when its sheet was checked

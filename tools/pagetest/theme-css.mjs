@@ -26,18 +26,25 @@ const chunk = (type, data) => {
   crc.writeUInt32BE(zlib.crc32(td));
   return Buffer.concat([len, td, crc]);
 };
-// png is a w x h PNG of one colour, as a data: URL.
+// png is a w x h PNG as a data: URL: of one colour, or of what rgba
+// gives for each pixel (x, y).
 function png(w, h, rgba) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);
   ihdr[8] = 8;
   ihdr[9] = 6;
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, () => rgba).flat())]);
-  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  const row = (y) => Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, (_, x) => (typeof rgba === 'function' ? rgba(x, y) : rgba)).flat())]);
+  const raw = Buffer.concat(Array.from({ length: h }, (_, y) => row(y)));
   return 'data:image/png;base64,' + Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
 }
 const MAGENTA = png(1, 1, [255, 0, 255, 255]);
+// A sprite sheet of three 24 x 20 frames, drawn at twice its size (48 x
+// 40 px a frame): each frame draws magenta from a row down to its foot
+// and nothing above. The first, its resting pose, leaves 16 px empty
+// over 24 px drawn; the second draws 34 px; the third fills its frame.
+const SPRITE_TOPS = [8, 3, 0];
+const SPRITE = png(72, 20, (x, y) => (y >= SPRITE_TOPS[Math.floor(x / 24)] ? [255, 0, 255, 255] : [0, 0, 0, 0]));
 const isMagenta = (p) => p[0] > 230 && p[1] < 30 && p[2] > 230;
 // webp is a lossless WebP of w x h pixels of one colour whose five prefix
 // codes each hold one symbol: no bits per pixel, so 16383 x 16383 pixels
@@ -157,6 +164,7 @@ const extra = [
 // (room, below): its css, the room the box keeps for it, and whether the
 // picture shows at each [px left of the box's right edge, px above its
 // top edge].
+const SPRITE_CSS = `${H}::after{content:'';position:absolute;bottom:100%;right:24px;width:48px;height:40px;background-image:url(${SPRITE});background-size:144px 40px;background-repeat:no-repeat;background-position:0 0;image-rendering:pixelated}@keyframes r-sit{50%{background-position:-48px 0}}`;
 const ROOMS = [
   // T3 Code's shape of a walking sprite: 76 x 48 on the edge, 24 px from
   // the right, walked 220 px left across the text column.
@@ -175,7 +183,21 @@ const ROOMS = [
   // rule for a picture with no content, which makes no box.
   ['r-dropped', 'css that draws nothing on the box', 0, 'button{opacity:.5}@keyframes r-none{to{opacity:1}}', [[62, 8, false]]],
   ['r-unborn', 'a picture with no content, so no box', 0, `${H}::after{top:-64px;right:24px;width:76px;height:64px;background-image:url(${MAGENTA})}`, [[62, 8, false], [62, 32, false]]],
-].map(([id, what, room, css, pixels]) => ({ what, room, pixels, theme: { id, name: id, appearance: 'dark', vars: { '--ground': '#202020' }, css } }));
+  // The sprite (SPRITE) in a 48 x 40 frame on the edge: the room is what
+  // its resting pose draws, 24 px, whatever pose it holds, and the band
+  // is as tall as its tallest pose draws, the fade (12 px) over the room
+  // at most.
+  ['r-sprite', 'a sprite at rest that draws 24 px of its 40 px frame, with a pose of 34 px', 24, `${SPRITE_CSS}`, [[48, 12, true], [48, 22, true], [48, 28, false], [48, 38, false]], 34],
+  ['r-sprite-sit', 'the same sprite held in its pose of 34 px', 24, `${SPRITE_CSS}${H}::after{animation:r-sit 4s step-end infinite paused;animation-delay:-2s}`, [[48, 22, true], [48, 30, true], [48, 36, false]], 34],
+  ['r-sprite-up', 'the same sprite held in a pose that fills its frame, 16 px over its rest', 24, `${SPRITE_CSS}${H}::after{animation:r-up 4s step-end infinite paused;animation-delay:-2s}@keyframes r-up{50%{background-position:-96px 0}}`, [[48, 30, true], [48, 34, true], [48, 38, false]], 36],
+  // A picture the page does not read keeps the room of its frame: one
+  // over a colour, and one that repeats.
+  ['r-sprite-ground', 'the same sprite over a background colour', 40, `${SPRITE_CSS}${H}::after{background-color:#203040}`, [[48, 12, true], [48, 46, false]]],
+  ['r-sprite-repeat', 'the same sprite repeated', 40, `${SPRITE_CSS}${H}::after{background-repeat:repeat}`, [[48, 12, true], [48, 46, false]]],
+].map(([id, what, room, css, pixels, band = room]) => ({ what, room, band, pixels, theme: { id, name: id, appearance: 'dark', vars: { '--ground': '#202020' }, css } }));
+// The sprite in the middle of the box, held in the pose that fills its
+// frame: under the new-messages button.
+const spriteMid = { id: 'r-sprite-mid', name: 'r-sprite-mid', appearance: 'dark', vars: { '--ground': '#202020' }, css: `${SPRITE_CSS}${H}::after{right:auto;left:calc(50% - 24px);animation:r-up 4s step-end infinite paused;animation-delay:-2s}@keyframes r-up{50%{background-position:-96px 0}}` };
 const plain = { id: 'm-plain', name: 'Plain', appearance: 'dark', vars: { '--ground': '#202020' } };
 const probe = { id: 'probe', name: 'Probe', appearance: 'dark', vars: { '--ground': '#202020' }, css: DECOR };
 let served = null;
@@ -189,6 +211,7 @@ const parts = {
   pinned: () => quiet('pinned'),
   'thread-state': () => (state.tsFile ? read(...state.tsFile) : read('threadstate', state.threadState, 'thread-state.html')),
   session: () => (state.session ? read('session', state.session, 'session.html') : ''),
+  live: () => `<div class="live"><p data-place="T1 ${OPEN}">${state.live || ''}</p></div>`,
 };
 const s = await stub({
   part: (n) => parts[n]?.(),
@@ -385,20 +408,23 @@ const appMsg = read('merged', 'thread', 'channel.html').match(/<article class="m
 const filler = quiet('thread').match(/<article class="msg"[\s\S]*?<\/article>/)[0];
 const withApp = quiet('thread').replace(/<\/div>\s*$/, '') + Array.from({ length: 12 }, (_, i) => filler.replace(/id="m-[^"]*"/, `id="m-179683${String(9000 + i)}.000100"`)).join('') + appMsg + '</div>';
 // UNDER is every message row, reaction and button of the thread that
-// shows (inside the stream) and has a pixel under the band.
-const UNDER = `(() => {
+// shows (inside the stream) and has a pixel under the band; UNDER_CLEAR,
+// those with one under it above the fade over the stream's foot.
+const underBand = (fade) => `(() => {
   const b = document.querySelector('#box-shell .decor').getBoundingClientRect();
   const st = document.getElementById('stream').getBoundingClientRect();
   const out = [];
   for (const el of document.querySelectorAll('#thread .msg, #thread .msg button, #thread .msg .react')) {
     if (!el.getClientRects().length) continue;
     const r = el.getBoundingClientRect();
-    const top = Math.max(r.top, st.top, b.top), bottom = Math.min(r.bottom, st.bottom, b.bottom);
+    const top = Math.max(r.top, st.top, b.top), bottom = Math.min(r.bottom, st.bottom - ${fade}, b.bottom);
     const left = Math.max(r.left, b.left), right = Math.min(r.right, b.right);
     if (bottom > top && right > left) out.push((el.id || el.className) + ' ' + el.textContent.trim().slice(0, 20) + ' ' + Math.round(bottom - top) + ' px');
   }
   return out;
 })()`;
+const UNDER = underBand(0);
+const UNDER_CLEAR = underBand(12);
 const APPROVE = `(() => { const e = [...document.querySelectorAll('#thread .msg button')].filter((x) => x.textContent.trim() === 'Approve').at(-1); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`;
 const atEnd = () => js(`(() => { const st = document.getElementById('stream'); return st.scrollTop + st.clientHeight >= st.scrollHeight - 2; })()`);
 // reserve: while a theme with css is chosen the dock keeps the band clear
@@ -566,15 +592,17 @@ async function reserve(look) {
 }
 
 // room: the box keeps clear above itself the height the chosen theme's
-// picture stands over its top edge, 64 px at most, and none for a theme
-// that draws nothing there. The band that clips the picture is as tall,
-// so a picture lifted higher is cut there, and no message lies under the
-// band at the thread's end or scrolled up from it. A theme chosen before
-// the box shows gets its room when it does. The fade over the messages'
-// foot is one height at every box, picture or none.
+// picture draws over its top edge as it rests, 64 px at most, and none
+// for a theme that draws nothing there. The band that clips the picture
+// is as tall, and for a sprite with a taller pose as tall as that pose
+// draws, the fade over the room at most: a picture lifted higher is cut
+// there, no message lies under the band at the thread's end, and
+// scrolled up from it none lies under it above the fade. A theme chosen
+// before the box shows gets its room when it does. The fade over the
+// messages' foot is one height at every box, picture or none.
 async function room(look) {
   state.thread = withApp;
-  served = themesNow(ROOMS.map((r) => r.theme));
+  served = themesNow([...ROOMS.map((r) => r.theme), spriteMid]);
   await page.open(s.url);
   await page.endHold();
   const ROOM = `(() => {
@@ -592,15 +620,40 @@ async function room(look) {
       for (const up of [0, 10, 30, 60]) {
         await js(`(() => { const st = document.getElementById('stream'); st.scrollTop = st.scrollHeight - st.clientHeight - ${up}; })()`);
         await sleep(150);
-        under.push(...(await js(UNDER)));
+        under.push(...(await js(up ? UNDER_CLEAR : UNDER)));
       }
       const m = await js(ROOM);
       const pixels = [];
       for (const [left, above, drawn] of r.pixels) pixels.push({ left, above, drawn, shows: isMagenta(await pixelAt(m.right - left, m.top - above)) });
-      check(`${look}, ${v} view, ${r.what}: the box keeps ${r.room} px clear above itself and the band is as tall, the picture shows inside it and nowhere above, and no message lies under it at the end or 10, 30 and 60 px up`,
-        none.room === 0 && none.band === 0 && m.room === r.room && m.band === r.room && m.dock - none.dock === r.room && under.length === 0 && pixels.every((p) => p.drawn === p.shows), { none, m, under, pixels });
+      check(`${look}, ${v} view, ${r.what}: the box keeps ${r.room} px clear above itself and the band is ${r.band === r.room ? 'as tall' : `${r.band} px`}, the picture shows inside it and nowhere above, no message lies under it at the end, and none above the fade 10, 30 and 60 px up`,
+        none.room === 0 && none.band === 0 && m.room === r.room && m.band === r.band && m.dock - none.dock === r.room && under.length === 0 && pixels.every((p) => p.drawn === p.shows), { none, m, under, pixels });
     }
   }
+  // A pose taller than the resting one stands over the typing line where
+  // both are, so that line's ground does not cut it flat, and under the
+  // new-messages button, which is a control.
+  await view(look === 't3' ? 'thread' : 'slack');
+  await pick('r-sprite-sit');
+  state.live = 'Claude is thinking...';
+  await push('live');
+  const typing = await js(`(() => { const l = document.querySelector('#compose .live-line:not([hidden])')?.getBoundingClientRect(); return l ? [l.top, l.bottom] : null; })()`);
+  const sit = await js(ROOM);
+  const overLine = { typing, at: sit.top - 30, shows: isMagenta(await pixelAt(sit.right - 48, sit.top - 30)) };
+  check(`${look}: the sprite held in its pose of 34 px while the typing line shows: the pose is drawn over the line where it reaches into it`, !!typing && typing[0] < overLine.at && overLine.at < typing[1] && overLine.shows, overLine);
+  state.live = '';
+  await push('live');
+  await pick('r-sprite-mid');
+  await js(`(() => { const st = document.getElementById('stream'); st.scrollTop = st.scrollHeight - st.clientHeight - 300; })()`);
+  await sleep(150);
+  state.thread = withApp.replace(/<\/div>$/, filler.replace(/id="m-[^"]*"/, 'id="m-1796840999.000100"') + '</div>');
+  await push('thread');
+  const mid = await js(ROOM);
+  const pill = await js(`(() => { const b = document.querySelector('#compose .to-end:not([hidden]) > button')?.getBoundingClientRect(); return b ? [b.left + b.width / 2, b.top, b.bottom] : null; })()`);
+  const underPill = pill && { pill, inPill: isMagenta(await pixelAt(pill[0], pill[2] - 2)), below: isMagenta(await pixelAt(pill[0], pill[2] + 2)), bandTop: mid.top - 1 - mid.band };
+  check(`${look}: the sprite in the box's middle, held in the pose that fills its frame, under the new-messages button: the button is drawn over the pose's top, and the pose shows below the button`,
+    !!pill && underPill.bandTop < pill[2] - 2 && !underPill.inPill && underPill.below, underPill);
+  state.thread = withApp;
+  await push('thread');
   // A theme chosen while the box does not show, as at a load before a
   // thread is open, cannot be measured: the room comes when the box shows.
   await pick('m-plain');
