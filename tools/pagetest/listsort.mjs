@@ -132,16 +132,16 @@ const overlap = await js(`(() => {
 })()`);
 check('the folded section\'s count shows to the left of the control', overlap, await js(`JSON.stringify([...document.querySelectorAll('#list .lsec[data-key=dms] .agg, #list .lsort, #list .lsec[data-key=dms] > .lhead')].map(e => [e.className, e.getBoundingClientRect().left, e.getBoundingClientRect().right, getComputedStyle(e).display]))`));
 await shot('listsort-folded-760.png');
-// Past the multi-click time of the fold's click (the fold drew the
-// header again: a second click would be refused).
+// Past the multi-click time of the fold's click: a click of its own.
 await sleep(550);
 await page.click('#list .lsec[data-key=dms] > .lhead');
 
 // ---------- a double click on the header folds and opens it again ----------
-// As in the Slack app, both clicks act. Known to fail: the first click
-// turns the header's aria-expanded, part of its identity (page.js,
-// slk.identity), so the multi-click rule refuses the second ("The page
-// moved. Click again.") on the very header it folded.
+// As in the Slack app, both clicks act. The first click turns the
+// header's aria-expanded, part of its identity (page.js, slk.identity):
+// the header his own click changed in place is still the one he aimed
+// at (clickChangedAim). Before, the multi-click rule refused the second
+// ("The page moved. Click again.") on the very header it folded.
 {
   const reps = [];
   for (let i = 0; i < 5; i++) {

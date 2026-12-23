@@ -1828,13 +1828,20 @@ function pinOf(el, seen) {
 // scroll: its record, left where it was, then differs from the control at
 // a press, which measures and refuses it (stillLeft).
 const pinned = (r, holder) => !!r.pin && r.pin !== holder && holder.contains(r.pin);
-const changed = (list, cause) => {
+const measureFor = (list, cause) => {
   for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) fresh.add(n);
   if (list.length) measureSoon(cause);
   // A switch of the look (Ctrl+E) shows and hides by its rules alone:
   // measured at each switch, so a control one look hides and the next
   // shows again in place came at that switch, however soon they follow.
   if (list.some((m) => m.target === document.documentElement && m.attributeName === 'data-look')) measure(performance.now());
+};
+// changed takes in what changed in the page that slk's apply did not
+// put there (slkApplies asks measureFor itself): his click's own change
+// keeps its aim (clickChangedAim).
+const changed = (list, cause) => {
+  clickChangedAim(list);
+  measureFor(list, cause);
 };
 const domWatch = new MutationObserver((list) => changed(list));
 domWatch.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -1868,7 +1875,7 @@ const slkApplies = (apply, his) => {
   if (!mine) for (const [el, top] of scrolls) slkScrolls.set(el, top);
   inSlkApply = slks;
   try {
-    changed(list);
+    measureFor(list);
   } finally {
     inSlkApply = false;
   }
@@ -2287,6 +2294,22 @@ function offAim(e, aim) {
 // its place is not: the press's element left the page, and a press is
 // refused once for that, mouse or finger.
 const isAim = (c, aim) => c === aim.el && slk.identity(c) === aim.id;
+// clickChangedAim keeps a control his own click changed in place the
+// control he aimed at: a section header's fold turns its aria-expanded
+// and a toggle its aria-pressed, both part of its identity, and the next
+// click of a double click is his on that control, as both clicks act in
+// the Slack app. list is the page's own changes, never slk's apply, and
+// counts only once the click was let through; the control keeps its
+// record too, so it has not moved for the still rule. One drawn again is
+// another element and stays refused.
+function clickChangedAim(list) {
+  const aim = act?.kind === 'press' && act.clicked && act.admitted && !act.closed && !act.refused ? act.aim : null;
+  if (!aim?.el?.isConnected || !list.some((m) => aim.el.contains(m.target))) return;
+  const id = slk.identity(aim.el);
+  const r = records.get(aim.el);
+  if (r?.id === aim.id) r.id = id;
+  aim.id = id;
+}
 // spaceOff says whether the control a Space's keydown was on (aim) left
 // the page, even if put back (Chrome then clicks nothing at the keyup),
 // or changed since: no field where Space types (a check box or a radio

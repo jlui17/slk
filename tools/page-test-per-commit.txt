@@ -77,6 +77,10 @@ pending-stamp
 pins
 paint-merge
 listfilter
+list
+listsort
+more
+draftpreview
 searchhere
 press-into-view
 fold
@@ -107,6 +111,3 @@ session-work
 # mark-prompts, menus-outside, own-jump-cause, placement, press-after-answer,
 # press-double, press-into, question-stays,
 # questions-lost, rows, still-anchor, still-scrollers, targets, toasts.
-# Left out too, because they fail for a known cause: more, list,
-# listsort and draftpreview, whose second press can fall inside the
-# browser's 500 ms multi-click window.

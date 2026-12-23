@@ -5833,6 +5833,30 @@ The frame (`index.html`, `page.css`, `page.js`):
     the control the first one hit. Otherwise the rest of the act does
     nothing and the toast says "The page moved. Click again." ("Press
     again." for a key).
+    A control his own click changed in place is still the control he
+    aimed at (`clickChangedAim`): a list section's header turns its
+    `aria-expanded` as it folds, and the draft preview's button its
+    `aria-pressed`, both part of the identity. The change counts when
+    the page made it after the click was let through, on the element
+    he pressed, with the act still open; slk's apply never counts, and
+    a control drawn again is another element. The control keeps its
+    record, and with it the box it stood still in: the still time
+    holds for what moved under the pointer, not for the thing just
+    pressed that stayed under it. A second press acts at once where
+    that box and the control's box now both hold the point (a pinned
+    group's header ends 3 px lower after its own fold and still holds
+    the point pressed), and waits the still time anywhere else: a
+    control its own change took elsewhere (the Snoozed shelf's header,
+    which opens upward from the sidebar's foot and ends 165 px higher;
+    a sticky header, a list that scrolls to keep its header in view)
+    is pressed at a point its still box does not hold. The point is
+    all that tells the two apart (`groups.mjs` holds both). Both clicks of a
+    double click on a section header now act, as in the Slack app.
+    Before, the second was refused with the toast on the very header
+    the first had folded (`listsort.mjs`, 0 of 5 double clicks, now 5
+    of 5), and a second click on the draft preview's button was
+    refused whenever it came inside the browser's 500 ms multi-click
+    time (`draftpreview.mjs`, 3 runs of 7).
     *When a change showed* (`page.js`, `whenShown`) is the time every
     still, hold and "has he seen it" rule reads: when a control moved,
     when the hold's banner, the first paint or a draft painted. It is
@@ -6083,11 +6107,11 @@ The frame (`index.html`, `page.css`, `page.js`):
     "His scroll keys"). The cost: everything his own act draws or
     moves under the pointer waits 400 ms (the hover bar's React, the
     Delete his d opens, a row the page scrolls under the pointer for
-    his j), and so does a control his own click changes in place: a
-    second click on a section header (the section folds) and the
-    viewer's Next after his step acted 3 to 20 ms after the first on
-    b64afe4d and wait 404 to 420 ms since 6a035705, whose message named
-    them only through its general sentence. His scroll's
+    his j), and so does the viewer's Next after his step, which acted
+    3 to 20 ms after the first on b64afe4d and waits 404 to 420 ms
+    since 6a035705, whose message named it only through its general
+    sentence. A second click on a section header waited the same way
+    until `clickChangedAim` (above). His scroll's
     delta is taken from where each scroller stood at the last measure,
     which records every scroller's position again (`scrollers`): a
     scroll put back within one frame sends no scroll event (slk takes

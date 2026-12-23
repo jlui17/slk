@@ -9,8 +9,9 @@
 // Icon… open a field whose letters are never the sidebar's keys and whose
 // Enter does not end an input method's word; Ungroup… asks first. The
 // press rule holds: a header or row slk drew in a new place is refused
-// for 400 ms, the reader's own fold is judged as the reader's shelf toggle is,
-// and a menu or the field that closes uncovers what it covered. The slk look draws none of
+// for 400 ms, the reader's own fold is judged by what it moved (the header
+// that stayed acts at once, what moved waits), and a menu or the field
+// that closes uncovers what it covered. The slk look draws none of
 // it. Run on lib.mjs's stub with fixture/merged/thread and headless
 // Chrome; every name is invented.
 //
@@ -529,17 +530,25 @@ check('a click 600 ms after it opens the row now under the pointer', late.opened
 await show(groups);
 await unfoldAll();
 
-// The reader's own fold is judged as every act of the reader's is (page.js,
-// still rule A; pointer.mjs): what it changed is dated at the frame that
-// shows it. The header the reader pressed now reads otherwise (aria-expanded, its
-// words), so it is another control; the rows below it moved. A press on
-// either waits the still time, exactly as on the Snoozed shelf's header
-// right after the reader's press on it, and then acts.
+// The reader's own fold is judged by what it moved (page.js, still rule A
+// and clickChangedAim; pointer.mjs): every move is dated at the frame that
+// shows it, his own act's too. The header the reader pressed reads
+// otherwise now (aria-expanded, its words) and still holds the point he
+// pressed (here it ends 3 px lower): it is still the control he aimed at,
+// and a second press there acts at once, as both clicks of a double click
+// do in the Slack app. What the fold moved from under the pointer waits
+// the still time and then acts: the rows below it, and a header its own
+// toggle took elsewhere (the Snoozed shelf's, which opens upward from the
+// sidebar's foot). The two headers are told apart by the point alone: a
+// press acts at once where the box the header stood still in and its box
+// now both hold it (the record the header keeps), and waits anywhere else.
 await leaveAll();
 await page.asReader("slk.pinned.view('thread')");
 const below = await js("document.querySelectorAll('#pinned .pn-list > .pn-row')[0].dataset.key");
 const headBox = await pointAt('#pinned .pn-ghead[data-group="1"]');
 await page.click('#pinned .pn-ghead[data-group="1"]');
+const headTo = await pointAt('#pinned .pn-ghead[data-group="1"]');
+const headHolds = await js(`!!document.elementFromPoint(${headBox[0]}, ${headBox[1]})?.closest('#pinned .pn-ghead[data-group="1"]')`);
 const movedTo = await pointAt(`#pinned .pn-row[data-key="${below}"]`);
 const own = await js(`({ head: slk.clickWaits(${headBox[0]}, ${headBox[1]}), row: slk.clickWaits(${movedTo[0]}, ${movedTo[1]}), folded: document.querySelector('#pinned .pn-group[data-group="1"]').classList.contains('folded') })`);
 const shelfHead = await pointAt('#pinned .pn-shelf[data-shelf="snoozed"] > .pn-shead');
@@ -555,8 +564,8 @@ await sleep(250);
 const ownOpened = posted(from, 'open-pinned-thread').map((p) => `${p.channel}/${p.thread}`);
 await page.click('#pinned .pn-ghead[data-group="1"]');
 const unfolded = await js(`!document.querySelector('#pinned .pn-group[data-group="1"]').classList.contains('folded')`);
-check('the reader\'s own fold is judged as the reader\'s shelf toggle is: the header the reader folded and a row it moved wait the still time, as the Snoozed header does after the reader\'s press, and then a press opens that row and unfolds the group',
-  own.folded && own.head > 300 && own.row > 300 && shelf > 300 && headBox[1] < movedTo[1] && ownOpened.length === 1 && ownOpened[0] === below && unfolded, { own, shelf, shelfHead, shelfTo, movedTo, ownOpened, unfolded });
+check('the reader\'s own fold is judged by what it moved: the header the reader folded still holds the point pressed and a second press there acts at once, a row the fold moved waits the still time, and so does the Snoozed header, which its own toggle took elsewhere; then a press opens that row and unfolds the group',
+  own.folded && headHolds && own.head === 0 && own.row > 300 && Math.abs(shelfTo[1] - shelfHead[1]) > 20 && shelf > 300 && headBox[1] < movedTo[1] && ownOpened.length === 1 && ownOpened[0] === below && unfolded, { own, headBox, headTo, headHolds, shelf, shelfHead, shelfTo, movedTo, ownOpened, unfolded });
 await unfoldAll();
 
 // A menu or the field that closes uncovers what it covered: a press
