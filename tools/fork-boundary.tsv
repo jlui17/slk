@@ -871,6 +871,7 @@ internal/ui/app.go	hook	func App.Update	.keepFocusOffHiddenMessages
 internal/ui/app.go	hook	func App.Update	.notePageStep		
 internal/ui/app.go	hook	func App.Update	.pageAnswers		
 internal/ui/app.go	hook	func App.Update	.pinnedOwed	the pin writes an update queued leave with that update's Cmd	TestPinnedTwoSlks_EveryOrderKeepsTheSentences
+internal/ui/app.go	hook	func App.Update	.sendStep	a list of the drafts must not put back text whose send is on its way, and a late answer must not show a message twice: the fork sees each message before the reducers do (sendstep_fork.go)	TestSendWalk_FixedBreachesStayFixed
 internal/ui/app.go	hook	func App.View	.beginFrame		
 internal/ui/app.go	hook	func App.View	.rememberLastView		
 internal/ui/app.go	hook	func App.View	.signalPlanSpin		
@@ -914,6 +915,7 @@ internal/ui/app.go	hook	func App.update	reduceWorkspaceCached
 internal/ui/app.go	hook	func NewApp	builtinEmojiEntries x2		
 internal/ui/app.go	hook	func NewApp	usernames.NewStore		
 internal/ui/app.go	member	type App	appFork		
+internal/ui/app.go	member	type App	draftSends	the conversations a message is on its way from (drafts_sending_fork.go)	TestSendWalk_FixedBreachesStayFixed
 internal/ui/app.go	member	type App	threadsBadgeCounts		
 internal/ui/app.go	member	type App	threadsRefreshKeepsOlder		
 internal/ui/app.go	member	type App	userNames		

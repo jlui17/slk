@@ -36,6 +36,7 @@ func (a *App) pageReply(act gui.Action) (tea.Cmd, pageOutcome) {
 	case next == pageUploadFiles:
 		return a.pageUpload(&a.threadCompose, r.Broadcast)
 	}
+	a.draftSendBegan(key) // drafts_sending_fork.go
 	cmd, _ := reduceThreads(a, SendThreadReplyMsg{ChannelID: act.ChannelID, ThreadTS: act.ThreadTS, Text: text, Broadcast: r.Broadcast})
 	return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: a.selfSend.lastLocalTS()}
 }

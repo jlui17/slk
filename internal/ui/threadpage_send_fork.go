@@ -33,6 +33,7 @@ func (a *App) pageSend(act gui.Action) (tea.Cmd, pageOutcome) {
 	case next == pageUploadFiles:
 		return a.pageUpload(&a.compose, false)
 	}
+	a.draftSendBegan(key) // drafts_sending_fork.go
 	cmd, _ := reduceSend(a, SendMessageMsg{ChannelID: act.ChannelID, Text: text})
 	return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: a.selfSend.lastLocalTS()}
 }

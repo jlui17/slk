@@ -2678,6 +2678,124 @@ Rejected:
   send path, the same hooks for no gain; the draw callers were fewer and
   mostly in fork files already.
 
+## Sends and drafts, checked by a walk
+
+What he types must never be lost, sent twice, or sent to the wrong
+place. Three checks in the Go suite hold that on the real code, and
+none of them reaches Slack: every call goes to a fake inside the test.
+
+- **The walk** (`internal/ui/sendwalk_fork_test.go`,
+  `TestSendWalk_HisWordsAreWhereTheModelSays`). A seeded run makes
+  random moves of his on the real `App` (typing, Enter, Alt+Enter, Esc,
+  Ctrl+U, a switch of conversation, thread or workspace, a thread of a
+  conversation that is not the one on screen, an edit of his own
+  message, the page's box, its sends and its edits, a send posted
+  twice under one id, quitting and starting again) between random moves
+  of Slack's (each call taken, refused, or taken and answered with an
+  error; answers and echoes in any order; the draft tick; a list of the
+  drafts). Every word he types is a new one, so the model is a few
+  maps that say where each word must be, and the walk compares the
+  `App` with them after every move. A failing run prints its seed, the
+  command that runs it again, and the shortest run that still fails.
+  150 seeds of 120 moves run in about 2.5 s, and the test fails when
+  those seeds stop reaching a case the walk is for
+  (`sendWalkMustReach`).
+- **Two slks in every order** (`internal/ui/sendwalk_twoslks_fork_test.go`,
+  `TestSendWalk_TwoSlksInEveryOrder`). A draft is not in the cache
+  (`TestCacheHoldsNoUnsentText`): each slk holds its boxes in memory
+  and two slks meet only at Slack, which a slk lists when it connects
+  or switches workspace. Two real `App`s on one fake Slack run every
+  order of two short runs (95 orders, about 2 s).
+- **The engine's walk** (`cmd/slk/draftwalk_fork_test.go`,
+  `TestDraftWalk_TheEngineDoesWhatTheModelSays`). The two checks above
+  run the `App` against `internal/draftmodel`, which says what a save,
+  a discard, a send and a list leave at Slack and which drafts the
+  engine that made the call then knows of. This walk holds the real
+  `draftEngine` and `sendWithDraft` to that model: two engines, seeded
+  random calls, a fake of Slack's drafts API with the same three
+  answers (300 seeds of 60 calls, under 0.1 s).
+
+The sentences the walk holds are its `check*` functions: slk shows the
+place he opened and each box is that place's box (`checkPlace`); each
+box holds exactly the words he typed there and neither sent nor
+deleted (`checkBoxes`); an edit stays the edit of the message he began
+it on (`checkEdit`); every send and every saved edit of his makes one
+call, to the workspace, conversation and thread he was in, with the
+text his box held, and slk makes no other (`checkCalls`); a message
+Slack took shows once (`checkShown`); and at rest Slack's draft of
+every conversation is what its box holds, nothing still shows as
+sending, and the page was told where each of its sends stands
+(`checkQuiet`).
+
+Two breaches it found are fixed, and `TestSendWalk_FixedBreachesStayFixed`
+keeps the runs that showed them, each run once as the walk runs and
+once with a browser reading the page, when slk wraps the terminal's
+sends and their answers on the way to the reducers:
+
+- **A list of the drafts that landed while a send was on its way put
+  the sent text back in the box.** Slack's draft still holds the text
+  until the post marks it sent. slk now keeps the conversations a
+  message is on its way from (`internal/ui/drafts_sending_fork.go`),
+  and a list restores into none of them, nor does a list asked for
+  before Slack said the message was taken. A send is ended by its own
+  answer, found by the placeholder's id: the answer names no workspace,
+  and two workspaces can share a conversation id.
+- **A send answered more than fifteen seconds late showed twice**: the
+  echo was no longer dropped, and the answer swapped the placeholder
+  for the same message (`internal/ui/selfsend_once_fork.go`).
+
+The breaches it found that are not fixed, because the fix changes what
+he sees, are the rows of `sendWalkKnown`. With a row listed the model
+expects what slk does today; `TestSendWalk_KnownBreachesAreStillThere`
+runs each row's shortest run and fails once slk no longer does it, so a
+fixed breach cannot stay listed.
+
+Four tests keep the walk whole
+(`internal/ui/sendwalk_complete_fork_test.go`): each fails, and says
+where to add the row, when `internal/ui` gains a place that sends
+(`TestSendWalk_KnowsEverySendSite`), a service a send or a draft goes
+through gains a call (`TestSendWalk_KnowsEveryServiceCall`), the page
+gains an action (`TestSendWalk_KnowsEveryPageAction`), or the state a
+draft lives in gains a field (`TestSendWalk_KnowsEveryFieldOfADraft`).
+`TestCallsNameTheirWorkspace` (`cmd/slk/activeworkspace_fork_test.go`)
+holds the calls that read `router.Active()` when they start to a list
+that only shrinks.
+
+A known limit: the send call has no deadline (`cmd/slk/main.go` calls
+`sendWithDraft` with `context.Background()`), so a send whose answer
+never comes stays "sending", keeps lists out of that one box, and
+holds the draft engine's lock on the conversation, until slk restarts.
+A deadline belongs on the call itself, where the answer then always
+comes, as a failure; it is not part of this change.
+
+Left out of the walk, each with its row in those tables: a send with
+files, a slash command, the Drafts view's delete, and what goes to a
+Claude Code session. The walk's workspace router is a stand-in for
+`cmd/slk`'s (one string, set before the `App` hears of a switch).
+
+Rejected:
+
+- **One walk under the real `App`, engine and client, with a fake of
+  Slack's HTTP API.** The services that join them are closures in
+  `cmd/slk/main.go`, upstream's, inside `main`; reaching them from a
+  test means moving that wiring. Two walks that share one model cost
+  no upstream line.
+- **A time limit on a send that is on its way**, after which a list may
+  restore again: tried at two minutes, it puts the sent text back when
+  the send is answered later than the limit. The gate's 150 seeds do
+  not reach that (the first seed that does is 391), so a written run
+  holds it: a list that lands minutes after Enter.
+- **Marking a conversation as not in step when its send fails**, so the
+  tick settles it: with the terminal's box emptied at Enter, the tick
+  would discard Slack's draft, the only copy of the text left.
+- **The switch of workspace as two moves while a send can go to the
+  wrong workspace**: a misplaced send marks the other workspace's draft
+  sent and leaves this one's behind, which is not worth a model. The
+  walk makes the switch in one move until that row leaves
+  `sendWalkKnown`.
+- **`tools/behavior-test.sh` for this**: a container per run, seconds
+  each, where the walk makes 150 runs in the time of one.
+
 ## Key collisions kept on the fork's side
 
 Upstream bound keys the fork already used. Each collision keeps the

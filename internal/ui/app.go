@@ -622,6 +622,7 @@ type App struct {
 	// memory only, and :drafts refuses.
 	draftSvc      core.DraftService
 	drafts        *draftSync
+	draftSends    draftSends // fork: drafts_sending_fork.go
 	currentUserID string
 
 	// editing tracks in-progress message edit state. See
@@ -1232,6 +1233,7 @@ func (a *App) Init() tea.Cmd {
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	a.threadPage.updateAt = a.now() // fork: threadpage_commit_fork.go
 	a.gui.notePageStep(msg)         // fork: gui_fork.go
+	a.sendStep(msg)                 // fork: sendstep_fork.go
 	m, cmd := a.update(msg)
 	cmd = a.pinnedOwed(cmd)       // fork: pinnedthreads_moves_fork.go
 	cmd = a.pageAnswers(msg, cmd) // fork: threadpage_closelater_fork.go
