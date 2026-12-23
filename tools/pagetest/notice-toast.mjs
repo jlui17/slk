@@ -529,7 +529,7 @@ await show(another(noticeRow, notice.id + 230, 'Settled'));
 const both = await js(`(() => {
   const n = document.getElementById('stream-down');
   if (!n) return null;
-  n.textContent = 'slk stopped. This page comes back when slk does; until then nothing you press is sent.';
+  n.textContent = 'slk stopped. Until it is back, nothing you press is sent.';
   n.hidden = false;
   const o = document.querySelector('.copy-offer');
   if (o) {

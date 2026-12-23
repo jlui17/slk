@@ -4,7 +4,9 @@
 // press on that control within the still time after it goes is refused; a key that acts while it shows sends slk nothing, and
 // nothing it held back reaches slk once slk is back; when slk answers at
 // the same address again the notice goes and the page catches up; an
-// address that answers as something else says so. Run on lib.mjs's stub
+// address that answers as something else says so; the notice is one line,
+// clear of the window's sides and of the header's lower edge, in a wide
+// window and a narrow one. Run on lib.mjs's stub
 // and headless Chrome, slk's quit played by closing the stub's server;
 // every name is invented.
 //
@@ -53,6 +55,25 @@ const notice = () => js(`(() => {
 // controls is where every control of the page is, by its place in the
 // page's order.
 const controls = () => js(`JSON.stringify([...document.querySelectorAll('button, a[href], [data-action], input, textarea, select, [tabindex]')].filter((e) => e.getClientRects().length && e.id !== 'stream-down').map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(','); }))`);
+// fit is how the notice sits: the lines its words take, how far it is
+// from the window's left and right edges, its lower edge, and the lower
+// edge of each header that shows.
+const fit = () => js(`(() => {
+  const n = document.getElementById('stream-down');
+  const r = n.getBoundingClientRect();
+  const words = document.createRange();
+  words.selectNodeContents(n);
+  return {
+    lines: new Set([...words.getClientRects()].map((q) => Math.round(q.top))).size,
+    sides: [Math.round(r.left), Math.round(document.documentElement.clientWidth - r.right)],
+    bottom: Math.round(r.bottom),
+    heads: [...document.querySelectorAll('header.head')].filter((h) => h.getClientRects().length).map((h) => Math.round(h.getBoundingClientRect().bottom)),
+  };
+})()`);
+// fits: one line, 24 px or more of the window left at each side (nearer,
+// slivers of what lies under it show past its ends), and ending above
+// every header's lower edge, so it reaches over no row under a header.
+const fits = (f) => f.lines === 1 && f.sides.every((v) => v >= 24) && f.heads.length > 0 && f.heads.every((h) => f.bottom <= h);
 const toasts = () => js(`[...document.querySelectorAll('.toast')].filter((t) => t.getClientRects().length).map((t) => t.textContent.trim())`);
 const actions = (server, type) => server.posts.filter((p) => p.type === type);
 
@@ -134,6 +155,15 @@ if (look === 't3') {
   check('e says nothing was sent', said.some((t) => t.includes('slk is not running, so nothing was sent.')), said);
 }
 
+// ---------- the notice fits a wide window and a narrow one ----------
+for (const w of [1440, 520]) {
+  await page.size(w, 900);
+  const f = await fit();
+  check(`${w} px: the notice is one line, 24 px or more from each side of the window, and ends above the header's lower edge`, fits(f), f);
+  if (w === 520) await page.shot(`stream-down-narrow-${look}.png`);
+}
+await page.size(1440, 900);
+
 // ---------- slk is back at the same address ----------
 for (const h of held) h.c.destroy();
 hung.close();
@@ -175,6 +205,14 @@ const other = http.createServer((req, res) => {
 await new Promise((r) => setTimeout(r, 100));
 await new Promise((r) => other.listen(port, '127.0.0.1', r));
 check('an address that answers as something else: the notice says to open the page again', await until(async () => /no longer answers at this address/.test((await notice())?.text || ''), 4000), await notice());
+check('it says to open the page again from slk', (await notice())?.text === 'slk no longer answers at this address. Open the page again from slk.', await notice());
+for (const w of [1440, 520]) {
+  await page.size(w, 900);
+  const f = await fit();
+  check(`${w} px: that notice is one line too, 24 px or more from each side of the window, and ends above the header's lower edge`, fits(f), f);
+  if (w === 520) await page.shot(`stream-gone-narrow-${look}.png`);
+}
+await page.size(1440, 900);
 other.close();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

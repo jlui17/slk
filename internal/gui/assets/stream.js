@@ -4,7 +4,9 @@
 // goes, and what the page shows catches up (page.js, pull). The notice
 // sits over the page out of the layout, so it moves no control; a press
 // on it lands on it and does nothing, as on the hold's banner, and what it
-// hid is new to the pointer when it goes (page.js, measure).
+// hid is new to the pointer when it goes (page.js, measure). Its words are
+// short enough for one line in a 520 px window: on two it reaches below
+// the header, over the first row under it.
 //
 // Its names stay inside it: every script shares one global scope.
 (() => {
@@ -14,10 +16,10 @@
   notice.hidden = true;
   const says = {
     // The browser redials: the page comes back by itself.
-    down: 'slk stopped. This page comes back when slk does; until then nothing you press is sent.',
+    down: 'slk stopped. Until it is back, nothing you press is sent.',
     // The address answered, but not as slk (another token, another
     // program): the browser stops redialing.
-    gone: 'slk no longer answers at this address. Open the page again from slk once it runs.',
+    gone: 'slk no longer answers at this address. Open the page again from slk.',
   };
   let down = false;
   // leaving: the page itself goes away (a reload, a closed tab). The

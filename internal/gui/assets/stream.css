@@ -3,10 +3,13 @@
    does, it takes a press on it itself and does nothing with it, so no
    press reaches a control it hides; what it hid counts as come into
    sight when it goes (page.js, measure). Its meaning is its words; the
-   amber edge only marks it out. */
+   amber edge only marks it out. It is as wide as its words, on one line
+   while the window leaves it 24 px at each side: sized to the room right
+   of its left edge, the window's middle, it was half the window wide at
+   most and wrapped. */
 #stream-down {
   position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2147483000;
-  max-width: min(560px, calc(100vw - 32px)); box-sizing: border-box;
+  width: max-content; max-width: min(560px, calc(100vw - 48px)); box-sizing: border-box;
   padding: 8px 14px; border: 1px solid var(--amber); border-radius: 10px;
   background: var(--float); color: var(--ink-name);
   font: 500 13px/18px var(--label-face); text-align: center;

@@ -1593,7 +1593,14 @@ address and its Claude Code sessions.
   at the same address the notice goes and the page applies slk's
   snapshot. A 404 at the address
   (another token) ends the stream, and the notice says to open the page
-  again from slk.
+  again from slk. The notice is as wide as its words and one line
+  wherever the window leaves it 24 px at each side, which its words are
+  short enough for from 520 px up ("slk stopped. Until it is back,
+  nothing you press is sent."). Before, it was sized to the room right
+  of the window's middle, so it was half the window wide at most: 260 px
+  on three lines at 520 px, down over the first row under the header.
+  Its sentence was also a few pixels longer than its 560 px cap in the
+  t3 look's face, so there it took two lines in a wide window too.
 - **It comes back where it was.** slk gui keeps the saved place every
   pane keeps (workspace, conversation, open thread; `[restore]`) under a
   key of its own, `gui` (`guiPaneStateKey`, through `paneStateKey`),
