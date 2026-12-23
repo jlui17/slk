@@ -343,25 +343,117 @@ func itemSection(state *mdState, buf buffer) (slack.RichTextElement, mdErr) {
 // follows its closing fence on the same line: that text goes on as the
 // line it is in, a section or another fence, and starts no list item
 // and no quote. (The line break after a closing fence is read with the
-// block, so a place past column 0 is in the fence's line.) A fence at
-// a line's start is upstream's: the text after it is parsed as a
-// line's start, as it was.
+// block, so the line goes on where the block read none: midLine.) A
+// fence at a line's start is upstream's: the text after it is parsed as
+// a line's start, as it was.
+//
+// A quote's line stays in its quote to its end (lateQuote, the quote's
+// depth). A block opened after text there ("> a ```x``` b") is sent
+// with the quote's border, where it had none, and the text after a
+// block's closing fence, that block's or one that starts the line
+// ("> ```x``` b"), is sent as a quote, where it was a paragraph of the
+// sender's own beside the quote. A line break met there is the line's
+// end and no quote of its own (the second block on a line reads none).
 func restOfFenceLine(p parserElement) parserElement {
 	rest := parsec.Choice("expected the rest of a fence's line", try(fenced), try(section))
 	return func(state *mdState, buf buffer) (slack.RichTextElement, mdErr) {
-		late, after := state.lateFence, state.afterLateBlock
-		state.lateFence, state.afterLateBlock = false, false
+		late, after, quoted := state.lateFence, state.afterLateBlock, state.lateQuote
+		state.lateFence, state.afterLateBlock, state.lateQuote = false, false, 0
 		element := p
 		if after && !buf.IsEOF() {
 			element = rest
 		}
 		e, err := element(state, buf)
-		if _, block := e.(*slack.RichTextPreformatted); err == nil && block && late && buf.Position().Column() != 0 {
-			state.afterLateBlock = true
+		if err != nil {
+			return e, err
+		}
+		if quoted > 0 && !isLineBreak(e) {
+			e = inQuoteOfItsLine(e, quoted, state, buf)
+		}
+		if !midLine(state) {
+			return e, err
+		}
+		pre, block := e.(*slack.RichTextPreformatted)
+		switch {
+		case block && late:
+			state.afterLateBlock, state.lateQuote = true, quoted
+		case block:
+			state.lateQuote = pre.Border
+		case state.lateFence:
+			state.lateQuote = quoteDepth(e)
 		}
 		return e, err
 	}
 }
+
+// midLine reports whether the line being parsed goes on: the token
+// read last is no line break. The buffer's column does not say it: it
+// is 0 after "\n" alone, and upstream's lexer ends a line at "\r" too.
+func midLine(state *mdState) bool {
+	return state.prevTokenKind != nil && *state.prevTokenKind != kindNewline
+}
+
+// isLineBreak reports whether e is a line break alone (newlineSection).
+func isLineBreak(e slack.RichTextElement) bool {
+	s, ok := e.(*slack.RichTextSection)
+	if !ok || len(s.Elements) != 1 {
+		return false
+	}
+	t, ok := s.Elements[0].(*slack.RichTextSectionTextElement)
+	return ok && (t.Text == "\n" || t.Text == "\r")
+}
+
+// quoteDepth is how many quotes deep e is, as quote counts borders: a
+// quote's border is one less than its depth, a list's is its depth.
+func quoteDepth(e slack.RichTextElement) int {
+	switch t := e.(type) {
+	case *slack.RichTextQuote:
+		return t.Border + 1
+	case *slack.RichTextList:
+		return t.Border
+	}
+	return 0
+}
+
+// inQuoteOfItsLine puts e in the quote its line is in, depth deep: e is
+// a block opened after text on a quote's line, or what follows a block
+// on that line. A block gets the quote's border. Text becomes a quote,
+// and ends its line as a quote's text does (quote): the line break is
+// read with it, so the next quoted line joins it. Both characters of
+// "\r\n" are read, where quote reads the first and the "\n" left
+// parts the two lines' quotes. A list item, which only the text after
+// a block at the line's start can be, gets the quote's border too.
+func inQuoteOfItsLine(e slack.RichTextElement, depth int, state *mdState, buf buffer) slack.RichTextElement {
+	switch t := e.(type) {
+	case *slack.RichTextPreformatted:
+		if t.Border == 0 {
+			t.Border = depth
+		}
+	case *slack.RichTextList:
+		if t.Border == 0 {
+			t.Border = depth
+		}
+	case *slack.RichTextSection:
+		if len(t.Elements) == 0 {
+			return e // the text's end
+		}
+		if !state.lateFence { // no other block follows on the line
+			if nl, _ := optionalNewline(state, buf); nl == "\r" {
+				_, _ = try(lineFeed)(state, buf)
+			}
+		}
+		return &slack.RichTextQuote{Type: slack.RTEQuote, Elements: t.Elements, Border: depth - 1}
+	}
+	return e
+}
+
+// lineFeed is the newline that reads "\n".
+var lineFeed = parsec.Cast(newline, func(nl string) (string, error) {
+	if nl != "\n" {
+		return "", errors.New("expected a line feed")
+	}
+	return nl, nil
+})
 
 // untilFence is p, which parses one element of a section, failing
 // where a fenced block starts. Upstream's parser tries a fenced block

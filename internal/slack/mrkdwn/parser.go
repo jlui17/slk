@@ -22,6 +22,7 @@ type mdState struct {
 	memo          *parseMemo // fork: parser_fork.go
 	// fork: parser_fork.go (untilFence, restOfFenceLine)
 	lateFence, afterLateBlock bool
+	lateQuote                 int // fork: parser_fork.go (restOfFenceLine)
 }
 
 type parserToken = parsec.Combinator[rune, pstrings.Position, mdToken, *mdState]

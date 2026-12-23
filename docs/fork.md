@@ -739,8 +739,8 @@ section:
   `untilFence` and `notingLinks`, `fenced` notes where a block's
   text is (`notingCode`), a list item's text is parsed by
   `itemSection`, and `block` parses each element through
-  `restOfFenceLine` (with two members of `mdState`, `lateFence` and
-  `afterLateBlock`); `textToMarkdown` writes code through
+  `restOfFenceLine` (with three members of `mdState`, `lateFence`,
+  `afterLateBlock` and `lateQuote`); `textToMarkdown` writes code through
   `codeSpanOfSomething`, since the parser no longer drops an empty pair
   of ticks. A rule upstream adds for where a mention
   starts belongs beside `nameIsText`, and an element of a section that
@@ -3050,6 +3050,30 @@ and upstream's converter (`TranslateMentionsForSend`, then
   text or one more block, so "use ```foo()``` - it works" ends in the
   text " - it works" and not in a bullet. A block that starts its line
   keeps upstream's reading of what follows it.
+- **A fence on a quote's line.** A quote's line is in the quote to its
+  end. "> a ```x``` b" sent the quote "a ", the code with no border
+  and " b" as a paragraph, so part of what he quoted went out as his
+  own words beside the quote; "> ```x``` b", whose fence starts the
+  line and was a quoted block already, sent " b" the same way. Now the
+  block has the quote's border and the text after its closing fence is
+  a quote, at the quote's depth (`lateQuote`, `inQuoteOfItsLine`,
+  `TestAQuotesLineStaysInTheQuoteToItsEnd`); a list item after a block
+  that starts the line gets the border too. The code is what is
+  between the fences as typed: a "> " at the start of a line inside
+  the block is part of the code, as in a block that starts a quote's
+  line. A choice: the block is the quote's whole, its closing line
+  too, so in "> ```", "code", "``` my own reply" on three lines the
+  " my own reply" after the closing fence is sent in the quote, though
+  that line has no ">". The line ends at its line break: "\n", "\r",
+  or the two of "\r\n" after the text (`midLine`,
+  `TestALineAfterABlockAndACarriageReturnIsTheNextLine`,
+  `TestAQuotesLineEndsAtBothCharactersOfItsLineBreak`). A line break
+  on its own is never a quote
+  (`TestALineBreakAfterAQuotesBlockIsNoQuote`). Limits: a block reads
+  one character of "\r\n", as upstream's does, so the "\n" is sent as a
+  line break of the sender's own after it; and the line break after the
+  second block on a line starts the paragraph below, with or without a
+  quote.
 - **A fence that starts a list item.** "- ```x```" (and `*`, `1.`) is
   a bullet holding the code x, as upstream sends it: `itemSection`
   reads a fence that starts an item and closes on its line as code in
@@ -3174,8 +3198,8 @@ pings no one (the address goes on through the comma and the name), and
 `_it_@owen` is text while `*b*@owen` pings (the `_` before a name is
 part of a word).
 
-Limits: a block opened after text in a quoted line or a list item ends
-the quote or the item, and is drawn outside it. A name the loop writes
+Limits: a block opened after text in a list item ends the item, and is
+drawn outside it. A name the loop writes
 can still be taken into something else by the parser and mention no
 one: between two colons with no space (`:@here:`) it is sent as an
 emoji of that name, and after an `<address` typed with no `>` the `>`

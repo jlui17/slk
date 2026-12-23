@@ -886,6 +886,7 @@ internal/slack/mrkdwn/parser.go	hook	var urlHostPart	memoSome
 internal/slack/mrkdwn/parser.go	hook	var urlUsername	asString		
 internal/slack/mrkdwn/parser.go	hook	var urlUsername	memoSome		
 internal/slack/mrkdwn/parser.go	member	type mdState	lateFence		
+internal/slack/mrkdwn/parser.go	member	type mdState	lateQuote	how many quotes deep the line being parsed is, where a block or the text after one is on a quote's line: restOfFenceLine keeps both in the quote (parser_fork.go)	TestAQuotesLineStaysInTheQuoteToItsEnd
 internal/slack/mrkdwn/parser.go	member	type mdState	memo		
 internal/slack/mrkdwn/parser.go	inplace	func angledToken			
 internal/slack/mrkdwn/parser.go	inplace	func link			
