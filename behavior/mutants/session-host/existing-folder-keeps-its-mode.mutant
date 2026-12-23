@@ -1,0 +1,7 @@
+breaks: a folder that exists keeps the mode it had
+kills: session-host/folder-and-files-are-the-users-alone | the modes of
+file: tools/claude-host/host.py
+--- find
+    os.chmod(a.dir, 0o700)
+--- replace
+    pass

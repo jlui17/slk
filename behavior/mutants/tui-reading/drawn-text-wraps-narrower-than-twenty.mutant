@@ -1,0 +1,7 @@
+breaks: text wraps as narrow as 5 cells, where it should never wrap narrower than 20
+kills: tui-reading/text-wraps-at-the-cap | the text still wraps at 20 cells
+file: internal/ui/messages/layout_fork.go
+--- find
+const minTextWidth = 20
+--- replace
+const minTextWidth = 5

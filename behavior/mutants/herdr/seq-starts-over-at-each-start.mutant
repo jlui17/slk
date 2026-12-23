@@ -1,0 +1,7 @@
+breaks: a seq counts up from one at each start of slk, where it starts from the clock
+kills: herdr/seq-always-rises | the first seq of the slk started again in the pane is newer than the last of the one before
+file: internal/herdr/client.go
+--- find
+next := time.Now().UnixNano()
+--- replace
+		next := prev + 1

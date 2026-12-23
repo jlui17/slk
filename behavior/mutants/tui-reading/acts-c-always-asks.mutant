@@ -1,0 +1,7 @@
+breaks: c on a message with one thing to copy opens the dialog instead of copying it
+kills: tui-reading/c-copies-a-block-or-a-link | "Copied 22 chars" in the status bar
+file: internal/ui/copy_from_message.go
+--- find
+	case 1:
+--- replace
+	case -1:

@@ -1,0 +1,7 @@
+breaks: a thread loaded again puts the cursor back only when it was on the parent: from a reply it goes to the newest reply
+kills: tui-reading/thread-reload-keeps-the-cursor | after the reload, the cursor is on the reply it was on
+file: internal/ui/thread/select.go
+--- find
+	} else if prev.ts != "" && !m.SelectByTS(prev.ts) {
+--- replace
+	} else if false {

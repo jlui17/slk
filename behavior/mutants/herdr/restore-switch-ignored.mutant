@@ -1,0 +1,7 @@
+breaks: [restore] disabled = true is not read
+kills: herdr/restore-off-by-config | the last conversation visited, #agents, not the place saved for the pane
+file: cmd/slk/panestate_writer.go
+--- find
+if restore.Disabled {
+--- replace
+	if false {

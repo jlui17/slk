@@ -1,0 +1,7 @@
+breaks: a title the reader asked for with :retitle is held back like an automatic one
+kills: herdr/forced-rename-claims-the-tab | the tab renamed after :retitle, over the name the reader gave it
+file: internal/ui/agentthread_retitle.go
+--- find
+if m.RetitleGen != 0 && a.agentSidebar.forceNameTab != nil {
+--- replace
+	if false {

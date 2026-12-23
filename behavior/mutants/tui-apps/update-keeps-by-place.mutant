@@ -1,0 +1,7 @@
+breaks: an update of the modal keeps each input's text, choice and the focus by its place among the inputs, not by its block and action ids
+kills: tui-apps/form-updated-keeps-input | the title keeps what was typed, under its own label
+file: internal/ui/appshortcuts/form.go
+--- find
+j, ok := old[inputID{n.block.BlockID, n.block.Element.ActionID}]
+--- replace
+		j, ok := i, i < len(f.fields)

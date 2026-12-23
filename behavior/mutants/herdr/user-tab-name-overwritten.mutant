@@ -1,0 +1,7 @@
+breaks: slk renames a tab whatever name it carries
+kills: herdr/never-renames-a-tab-the-user-named | no tab.rename for a tab the reader named, with no record of slk's own
+file: internal/herdr/client.go
+--- find
+if !owned && !isDefaultTabLabel(current) && !r.cachedTabLabel(current) {
+--- replace
+			if !owned && false {

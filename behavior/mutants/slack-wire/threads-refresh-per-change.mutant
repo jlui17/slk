@@ -1,0 +1,11 @@
+breaks: every change Slack reports asks for the Threads view's first page, a refresh already waiting or not
+kills: slack-wire/threads-view-refresh-coalesced | one subscriptions.thread.getView for the three changes did not stay so
+file: internal/ui/reducer_threads.go
+--- find
+if a.threadsListFetchScheduled {
+return nil, true
+}
+--- replace
+		if false {
+			return nil, true
+		}

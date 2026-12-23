@@ -1,0 +1,7 @@
+breaks: the thread of a pane herdr no longer has is pinned too
+kills: herdr/cli-pin-open-threads | a dry run says what it would pin
+file: cmd/slk/herdr_pin_fork.go
+--- find
+case !live[s.PaneKey]:
+--- replace
+		case !live[s.PaneKey] && false:

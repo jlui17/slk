@@ -1,0 +1,7 @@
+breaks: a write of the pinned threads never moves agent_thread_marks_version
+kills: shared-cache/pinned-threads-version-moves-with-each-change-and-only-then | the version moved by the pin
+file: internal/cache/pinnedthreads_fork.go
+--- find
+if !changed {
+--- replace
+	if true || !changed {

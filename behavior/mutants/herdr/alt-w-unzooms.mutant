@@ -1,0 +1,7 @@
+breaks: alt+w takes the zoom off where it should put it on, and W the reverse
+kills: herdr/alt-w-fills-tab-with-page | a pane split to the right of slk's, with focus, and zoomed
+file: internal/ui/threadpage_paneswitch_fork.go
+--- find
+if err := p.Zoom(paneID, full); err != nil {
+--- replace
+	if err := p.Zoom(paneID, !full); err != nil {

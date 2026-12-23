@@ -1,0 +1,11 @@
+breaks: a clipboard read that lands after the reader left insert mode is put in the box all the same
+kills: tui-reading/slow-paste-does-not-freeze-the-keys | a read that lands after the reader left insert mode attaches nothing
+file: internal/ui/paste_async_fork.go
+--- find
+if a.mode != ModeInsert {
+return nil, true
+}
+--- replace
+	if false {
+		return nil, true
+	}

@@ -1,0 +1,11 @@
+breaks: the boot waits for client.counts' answer before it opens the channel
+kills: slack-wire/boot-overlap-order | all sent while none of them is answered
+file: internal/bootstrap/bootstrap_fork.go
+--- find
+wg.Add(2)
+go func() {
+defer wg.Done()
+--- replace
+	wg.Add(2)
+	func() {
+		defer wg.Done()

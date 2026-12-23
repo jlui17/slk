@@ -1,0 +1,15 @@
+breaks: the starred conversations are waited for only the section list's 15 seconds, and a boot slower than that shows none
+kills: slack-wire/boot-starred-survives-a-slow-boot | #launch under Starred
+file: cmd/slk/connect_fork.go
+--- find
+func (c bootStarredClient) GetStarredConversations(context.Context) ([]string, error) {
+select {
+case <-c.ready:
+case <-c.boot.Done():
+return nil, c.boot.Err()
+--- replace
+func (c bootStarredClient) GetStarredConversations(sctx context.Context) ([]string, error) {
+	select {
+	case <-c.ready:
+	case <-sctx.Done():
+		return nil, sctx.Err()

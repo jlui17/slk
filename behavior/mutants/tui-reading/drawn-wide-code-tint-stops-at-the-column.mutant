@@ -1,0 +1,7 @@
+breaks: a selected message with a code block wider than the column is tinted to the column's right edge only, so the block sticks out of the tint
+kills: tui-reading/selected-wide-code-is-one-rectangle | one rectangle
+file: internal/ui/messages/column_fork.go
+--- find
+if widest+3 > end {
+--- replace
+	if widest+3 > end && m < 0 {

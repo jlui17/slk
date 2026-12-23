@@ -1,0 +1,7 @@
+breaks: a pending task draws the complete task's filled dot
+kills: tui-reading/task-status-has-a-shape | a pending task is ○
+file: internal/ui/messages/blockkit/plan_fork.go
+--- find
+return mutedStyle().Render("○")
+--- replace
+	return mutedStyle().Render("●")

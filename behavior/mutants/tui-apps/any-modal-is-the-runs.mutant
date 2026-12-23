@@ -1,0 +1,7 @@
+breaks: a waiting run takes a modal with any token as its form
+kills: tui-apps/shortcut-form-claimed-by-token | the box still waiting, with no form, after a modal with another token
+file: internal/ui/appshortcuts.go
+--- find
+if !s.model.Waiting() || m.ClientToken != s.token || m.TeamID != s.teamID {
+--- replace
+	if !s.model.Waiting() || m.TeamID != s.teamID {

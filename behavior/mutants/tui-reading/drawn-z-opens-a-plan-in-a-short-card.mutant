@@ -1,0 +1,8 @@
+breaks: z toggles the cards and plans of a message that has nothing to fold, so a plan nested in a short card opens
+kills: tui-reading/plan-inside-a-card-is-limited | a plan nested in a card too short to fold stays folded after z on its message
+file: internal/ui/messages/attachmentfold_fork.go
+--- find
+if entries[i].Ref != m.selected || len(e.AttachmentFoldRows) == 0 {
+--- replace
+		_ = e
+		if entries[i].Ref != m.selected {

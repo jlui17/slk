@@ -1,0 +1,7 @@
+breaks: a start makes no inbox_done table in the cache
+kills: shared-cache/new-cache-gets-every-fork-table | holds the fork table inbox_done
+file: internal/cache/db_fork.go
+--- find
+CREATE TABLE IF NOT EXISTS inbox_done (
+--- replace
+	CREATE TABLE IF NOT EXISTS inbox_done_not_made (

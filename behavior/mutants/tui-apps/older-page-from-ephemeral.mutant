@@ -1,0 +1,9 @@
+breaks: the older history is asked from the oldest message on screen, reader-only or not
+kills: tui-apps/ephemeral-older-paging | the history before the oldest loaded message that is a real one (entry 21), not before the reader-only message
+file: internal/ui/messages/ephemeral_fork.go
+--- find
+if !m.Ephemeral {
+return m.TS
+--- replace
+		if !m.Ephemeral || true {
+			return m.TS

@@ -1,0 +1,7 @@
+breaks: text typed in the editor is drawn without escaping its < > &
+kills: tui-reading/typed-angle-brackets-draw-as-typed | in plain text the characters show as typed
+file: internal/ui/messages/blockkit/richtext_draw_fork.go
+--- find
+return textToMrkdwn(escapeLiteralText(v.Text), v.Style)
+--- replace
+		return textToMrkdwn(v.Text, v.Style)

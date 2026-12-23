@@ -1,0 +1,7 @@
+breaks: a deny tells claude "The reader denied this." whatever words came with it
+kills: session-host/deny-carries-the-readers-words | claude repeating the reader's words as the reason
+file: tools/claude-host/host.py
+--- find
+            result = {"behavior": "deny", "message": text or "The reader denied this."}
+--- replace
+            result = {"behavior": "deny", "message": "The reader denied this."}

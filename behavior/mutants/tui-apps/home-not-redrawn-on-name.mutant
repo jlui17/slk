@@ -1,0 +1,7 @@
+breaks: the Home is not laid out again when slk learns a name
+kills: tui-apps/home-name-resolves | the mention drawn with the person's name once slk learned it
+file: internal/ui/apphome.go
+--- find
+CtxVersion: a.messagepane.Version(),
+--- replace
+		CtxVersion: 0,

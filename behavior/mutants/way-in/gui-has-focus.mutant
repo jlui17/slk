@@ -1,0 +1,7 @@
+breaks: slk gui counts as a terminal with focus: what arrives in the conversation and the thread it shows is marked read with nobody looking
+kills: way-in/arrivals-wait-for-a-look | no read mark for either arrival while no page is looked at
+file: internal/ui/gui_fork.go
+--- find
+a.terminalFocused = false
+--- replace
+	a.terminalFocused = true

@@ -1,0 +1,9 @@
+breaks: a config.toml that does not decode is refused in words of slk's own, without toml's
+kills: config/config-that-does-not-load-stops-the-start-and-says-why | the reason for a file that is not TOML is toml's own words
+file: internal/config/config.go
+--- find
+	if err := toml.Unmarshal(data, &cfg); err != nil {
+		return cfg, err
+--- replace
+	if err := toml.Unmarshal(data, &cfg); err != nil {
+		return cfg, errors.New("config.toml could not be read")

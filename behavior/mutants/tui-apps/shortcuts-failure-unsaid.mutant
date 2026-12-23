@@ -1,0 +1,7 @@
+breaks: a failed load of the shortcuts leaves the box loading
+kills: tui-apps/shortcuts-menu-states | the box saying "Could not load shortcuts"
+file: internal/ui/appshortcuts.go
+--- find
+if s.model.Loading() && s.teamID == m.teamID {
+--- replace
+			if s.model.Loading() && s.teamID == m.teamID && false {

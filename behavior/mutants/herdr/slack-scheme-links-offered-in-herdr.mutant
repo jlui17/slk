@@ -1,0 +1,7 @@
+breaks: O and alt+o offer slack:// links too
+kills: herdr/only-slk-links-open-in-herdr | the picker offers two of the message's four links
+file: internal/ui/mode_linkpicker_fork.go
+--- find
+if a.linkOpensInApp(l.URL) && !isSlackSchemeLink(l.URL) {
+--- replace
+			if a.linkOpensInApp(l.URL) {

@@ -1,0 +1,12 @@
+breaks: a change of place while an agent thread is tracked is not told to herdr
+kills: herdr/resume-rides-every-agent-report | pane.report_agent_session for the place with the thread closed
+file: internal/herdr/resume.go
+--- find
+default:
+seq := nextSeq()
+--- replace
+	default:
+		if r.row.Agent != "" {
+			return
+		}
+		seq := nextSeq()

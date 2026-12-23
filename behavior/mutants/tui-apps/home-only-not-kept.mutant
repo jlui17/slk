@@ -1,0 +1,7 @@
+breaks: an app with no Messages tab is drawn as one that has it
+kills: tui-apps/home-only-app | the tab row reads "Home" alone
+file: internal/ui/apphome.go
+--- find
+s.model.SetHomeOnly(!m.home.MessagesTab)
+--- replace
+	s.model.SetHomeOnly(false)

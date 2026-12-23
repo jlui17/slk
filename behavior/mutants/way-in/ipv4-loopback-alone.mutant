@@ -1,0 +1,10 @@
+breaks: slk gui listens at 127.0.0.1 alone and leaves [::1] to whoever takes it
+kills: way-in/both-loopbacks-and-nothing-else | slk gui answers at [::1]
+file: internal/gui/server.go
+--- find
+case err == nil:
+	return []net.Listener{v4, v6}, nil
+--- replace
+		case err == nil:
+			v6.Close()
+			return []net.Listener{v4}, nil

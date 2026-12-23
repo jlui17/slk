@@ -1,0 +1,7 @@
+breaks: the edit box marks a style's edge with U+2063, which the cursor counts as a cell
+kills: tui-reading/invisible-edge-takes-no-cell | the X typed after the up arrow, between "to" and "day": under the end of the second line
+file: internal/slack/mrkdwn/style_edge_fork.go
+--- find
+const StyleEdge = "\ufeff"
+--- replace
+const StyleEdge = "\u2063"

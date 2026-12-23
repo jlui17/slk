@@ -1,0 +1,7 @@
+breaks: a line of claude's that is not a JSON object goes to no client
+kills: session-host/every-line-goes-on-unchanged | the line that is not JSON, as a text event
+file: tools/claude-host/host.py
+--- find
+            self.host.emit(self.key, {"text": raw.decode("utf-8", "replace")})
+--- replace
+

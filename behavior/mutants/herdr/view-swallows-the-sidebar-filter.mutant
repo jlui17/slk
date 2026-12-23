@@ -1,0 +1,7 @@
+breaks: a view swallows / in the sidebar too
+kills: herdr/view-over-messages-swallows-message-keys | the channel list filtered by / over the Threads view: #launch alone
+file: internal/ui/hiddenpane_fork.go
+--- find
+sidebarFilter := a.focusedPanel == PanelSidebar && a.sidebarVisible && key.Matches(msg, a.keys.SearchMode)
+--- replace
+	sidebarFilter := a.focusedPanel == PanelSidebar && a.sidebarVisible && false && key.Matches(msg, a.keys.SearchMode)

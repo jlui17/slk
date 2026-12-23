@@ -1,0 +1,8 @@
+breaks: a link on the command line does not set the saved place aside
+kills: herdr/command-line-link-beats-saved-place | the link's conversation and thread open, not the saved #launch
+file: cmd/slk/main_fork.go
+--- find
+if startupLink != nil {
+paneRestore = nil
+--- replace
+	if startupLink != nil {

@@ -1,0 +1,10 @@
+breaks: a redraw keeps the focus at its place in the list, not on its control
+kills: tui-apps/home-redraw-keeps-focus | the focus stays on the control with the same block and action ids, though a control came before it
+file: internal/ui/apphome/model.go
+--- find
+case hadFocus:
+m.focus = m.find(key)
+--- replace
+	case hadFocus:
+		_ = m.find(key)
+		m.focus = min(m.focus, len(m.stops)-1)

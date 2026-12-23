@@ -1,0 +1,9 @@
+breaks: W shows the page's pane and leaves herdr's zoom as it is
+kills: herdr/W-unzooms-to-side-by-side | pane.zoom after W, with the page filling the tab
+file: internal/ui/threadpage_fork.go
+--- find
+		if focus {
+			return pane.zoomed(id, full) // threadpage_paneswitch_fork.go
+--- replace
+		if focus && full {
+			return pane.zoomed(id, full) // threadpage_paneswitch_fork.go

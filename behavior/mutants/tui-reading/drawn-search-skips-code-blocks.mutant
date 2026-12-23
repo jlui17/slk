@@ -1,0 +1,8 @@
+breaks: a search term inside a code block is not highlighted
+kills: tui-reading/search-terms-highlight-in-the-text | every cell of "kiosk" in a code block is highlighted
+file: internal/ui/messages/render_fork.go
+--- find
+rows[i] = ReapplyBgAfterResets(hl.highlight(row), surface)
+--- replace
+		_ = hl.highlight
+		rows[i] = ReapplyBgAfterResets(row, surface)

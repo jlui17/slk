@@ -1,0 +1,10 @@
+breaks: when the last client leaves, every session is stopped
+kills: session-host/client-leaving-stops-nothing | the turn, finished with no client attached
+file: tools/claude-host/host.py
+--- find
+                self.detach(client)
+--- replace
+                self.detach(client)
+                left = [] if self.clients else list(self.sessions.values())
+            for s in left:
+                s.stop()

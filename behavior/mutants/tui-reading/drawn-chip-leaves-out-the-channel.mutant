@@ -1,0 +1,7 @@
+breaks: the chip of a link to a Slack message never names the channel
+kills: tui-reading/permalink-draws-as-a-chip | the bare link reads "↳ <author> in #channel"
+file: internal/ui/messages/permalinkchip_fork.go
+--- find
+label += " in " + channel
+--- replace
+			_ = channel

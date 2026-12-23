@@ -1,0 +1,7 @@
+breaks: the cursor's message in the channel pane keeps the short time on its name row
+kills: tui-reading/selected-message-shows-its-full-time | the cursor's message shows its long date and time in place of the short time on its name row
+file: internal/ui/messages/layout_fork.go
+--- find
+return SelectedHeader(r.Content, r.Header, msg.TS, msg.Timestamp, r.HeaderBudget)
+--- replace
+		return r.Content

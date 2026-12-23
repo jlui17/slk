@@ -1,0 +1,7 @@
+breaks: a pane herdr cannot answer for is passed over, and the others are launched
+kills: herdr/cli-reboot-plan | the command ends with 1
+file: cmd/slk/herdr_cli_fork.go
+--- find
+return nil, fmt.Errorf("pane %s: %w", s.PaneKey, err)
+--- replace
+			continue

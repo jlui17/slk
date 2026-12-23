@@ -1,0 +1,7 @@
+breaks: slk never shows the page's pane again: it closes it and opens another
+kills: herdr/alt-w-fills-tab-with-page | the pane that shows the page is given focus and zoomed, and no second pane is made
+file: internal/ui/threadpage_fork.go
+--- find
+if holds == paneBrowser && p.Reveal(paneID, focus) == nil {
+--- replace
+		if holds == paneBrowser && false && p.Reveal(paneID, focus) == nil {

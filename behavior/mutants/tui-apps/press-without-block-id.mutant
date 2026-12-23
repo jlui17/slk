@@ -1,0 +1,7 @@
+breaks: a press does not carry its block's block_id
+kills: tui-apps/home-enter-presses-button | actions is a list of one: the button as the app published it, with its block's block_id
+file: internal/ui/apphome/model.go
+--- find
+fields["block_id"] = id
+--- replace
+	_ = id

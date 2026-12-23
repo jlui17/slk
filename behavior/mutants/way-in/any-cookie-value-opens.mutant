@@ -1,0 +1,7 @@
+breaks: a cookie of the right name opens the app whatever its value
+kills: way-in/no-cookie-is-not-found | a cookie with a wrong value, GET /: 404
+file: internal/gui/apphost.go
+--- find
+return err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(cookieValue(s.token))) == 1
+--- replace
+	return err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(c.Value)) == 1

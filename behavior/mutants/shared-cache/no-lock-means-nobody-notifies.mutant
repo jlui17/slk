@@ -1,0 +1,9 @@
+breaks: a slk that cannot open notify.lock stays quiet, so with no lock to take nobody notifies
+kills: shared-cache/lock-that-cannot-be-taken-means-every-slk-notifies | a notification from each of the two slks
+file: internal/notify/leader.go
+--- find
+// duplicates are the lesser failure.
+return true
+--- replace
+		// duplicates are the lesser failure.
+		return false

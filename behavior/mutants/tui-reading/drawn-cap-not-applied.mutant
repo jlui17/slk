@@ -1,0 +1,7 @@
+breaks: the message_width cap is not applied to the text's width, so text wraps at what the pane leaves
+kills: tui-reading/text-wraps-at-the-cap | the text wraps at 120 cells
+file: internal/ui/messages/layout_fork.go
+--- find
+w = min(w, messageWidth)
+--- replace
+		w = min(w, messageWidth+1000)

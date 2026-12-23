@@ -1,0 +1,7 @@
+breaks: the id slk found its pane under is not saved
+kills: herdr/moved-pane-found-after-restart | the moved pane's id saved in the cache under the launch id
+file: internal/herdr/focuswatch.go
+--- find
+r.persistPaneID(pane.PaneID)
+--- replace
+	// not saved

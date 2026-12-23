@@ -1,0 +1,7 @@
+breaks: Esc on a form does not close the modal in Slack
+kills: tui-apps/form-esc-closes-in-slack | a views.close for the modal
+file: internal/ui/appshortcuts.go
+--- find
+closeView = a.closeAppViewCmd(s.teamID, f.ViewID(), f.RootViewID())
+--- replace
+		_ = f

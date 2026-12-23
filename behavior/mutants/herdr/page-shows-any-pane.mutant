@@ -1,0 +1,7 @@
+breaks: the page's show-pane is taken whatever pane it names
+kills: herdr/page-shows-terminal | a show-pane for another pane is refused in these words
+file: internal/ui/threadpage_paneswitch_fork.go
+--- find
+case act.Args.(*gui.ShowPane).Pane != gui.PaneTerminal:
+--- replace
+	case act.Args.(*gui.ShowPane).Pane != gui.PaneTerminal && false:

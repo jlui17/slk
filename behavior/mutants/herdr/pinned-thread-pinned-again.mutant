@@ -1,0 +1,7 @@
+breaks: a thread already pinned is counted as pinned again
+kills: herdr/cli-pin-open-threads | a second run leaves the pinned threads as they are
+file: cmd/slk/herdr_pin_fork.go
+--- find
+case marked:
+--- replace
+		case marked && false:

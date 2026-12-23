@@ -1,0 +1,7 @@
+breaks: status says no slk is attached, however many are
+kills: session-host/status-says-what-runs-and-no-text | clients is the slks attached
+file: tools/claude-host/host.py
+--- find
+            clients = len(self.clients)
+--- replace
+            clients = 0

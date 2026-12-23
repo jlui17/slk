@@ -1,0 +1,7 @@
+breaks: slk never asks again where its pane is unless herdr sends an event
+kills: herdr/focus-moved-without-event | pane.get and workspace.get again with no event from herdr, thirty seconds after the subscription
+file: internal/herdr/focuswatch.go
+--- find
+const watchPollInterval = 30 * time.Second
+--- replace
+const watchPollInterval = 3000 * time.Second

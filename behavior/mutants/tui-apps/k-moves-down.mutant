@@ -1,0 +1,9 @@
+breaks: k and Up move the Home's focus down
+kills: tui-apps/home-j-k-move | the focus on "Earlier" after k
+file: internal/ui/apphome/model.go
+--- find
+case "k", "up":
+m.move(-1)
+--- replace
+	case "k", "up":
+		m.move(1)

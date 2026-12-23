@@ -1,0 +1,7 @@
+breaks: a card folds only from 60 lines of body
+kills: tui-reading/long-card-folds | a card of 6 lines shows its first 3
+file: internal/ui/messages/blockkit/attachments_fork.go
+--- find
+foldMinBodyLines = 6
+--- replace
+	foldMinBodyLines = 60

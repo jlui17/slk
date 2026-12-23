@@ -1,0 +1,7 @@
+breaks: an id inside a web address is hoisted like any other
+kills: herdr/tab-label-hoists-task-id | an id inside a web address is not hoisted
+file: internal/ui/agenttablabel.go
+--- find
+flat = urlRe.ReplaceAllString(flat, "")
+--- replace
+	_ = urlRe

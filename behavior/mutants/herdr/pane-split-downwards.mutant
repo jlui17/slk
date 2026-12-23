@@ -1,0 +1,7 @@
+breaks: alt+o splits the pane downwards
+kills: herdr/alt-o-opens-link-in-pane-to-the-right | slk's own pane split to the right, the new pane taking focus
+file: internal/herdr/paneopen.go
+--- find
+Direction:    "right",
+--- replace
+		Direction:    "down",

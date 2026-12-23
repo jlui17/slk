@@ -1,0 +1,7 @@
+breaks: a word after claude is refused only when it starts with a dash
+kills: session-host/start-takes-only-the-word-claude | argv ["claude","mcp"] is refused
+file: tools/claude-host/host.py
+--- find
+    if argv[1:]:
+--- replace
+    if any(a.startswith("-") for a in argv[1:]):

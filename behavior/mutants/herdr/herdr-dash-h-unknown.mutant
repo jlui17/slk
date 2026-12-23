@@ -1,0 +1,7 @@
+breaks: slk herdr -h is taken for an unknown command
+kills: herdr/cli-help-and-unknown | slk herdr -h ends with 0
+file: cmd/slk/herdr_cli_fork.go
+--- find
+case "", "help", "--help", "-h":
+--- replace
+	case "", "help", "--help":

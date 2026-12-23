@@ -1,0 +1,7 @@
+breaks: something new to read is told as idle twice, with no working report before
+kills: herdr/completion-is-working-then-idle | the agent working, then idle with the message, then the metadata
+file: internal/herdr/client.go
+--- find
+State:      "working",
+--- replace
+				State:      "idle",

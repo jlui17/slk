@@ -1,0 +1,7 @@
+breaks: w in a terminal slk opens its own page though slk gui runs
+kills: way-in/w-opens-the-running-app | the app's way in handed to the browser through the spool, at the w key
+file: internal/ui/gui_fork.go
+--- find
+if m.running {
+--- replace
+		if m.running && a.gui.on {

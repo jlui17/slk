@@ -1,0 +1,18 @@
+breaks: an app known to have no Home is read from Slack again at every choice of its row, behind the direct message
+kills: tui-apps/app-without-home-opens-messages | one conversations.info at the second choice of an app with no Home
+file: internal/ui/apphome.go
+--- find
+if s.svc == nil || s.noHome[channelID] {
+return nil
+}
+--- replace
+	if s.svc != nil && s.noHome[channelID] {
+		svc, teamID := s.svc, a.activeTeamID
+		return func() tea.Msg {
+			_, _ = svc.Load(context.Background(), teamID, channelID)
+			return nil
+		}
+	}
+	if s.svc == nil {
+		return nil
+	}

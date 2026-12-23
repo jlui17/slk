@@ -1,0 +1,9 @@
+breaks: a command may start with any program: only the words after the first are checked
+kills: config/try-environment-command-with-another-word-starts-nothing | the pinned thread's follow control reading "Set [claude_code] in config.toml to follow threads", with the command sh
+file: internal/config/config_claudecode_fork.go
+--- find
+	if words[0] != "claude" {
+		return refuse(words[0])
+	}
+--- replace
+	_ = refuse

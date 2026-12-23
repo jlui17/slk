@@ -1,0 +1,10 @@
+breaks: the picker's filter reads the text of a linked message once slk has fetched it
+kills: tui-reading/picker-window-and-filter | "no matching rows" for the filter "quarterly"
+file: internal/bubbles/linkpicker/model_fork.go
+--- find
+		m.items[index].Display = display
+		m.items[index].previewed = true
+--- replace
+		m.items[index].Display = display
+		m.items[index].FilterText += " " + display
+		m.items[index].previewed = true

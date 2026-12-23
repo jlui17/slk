@@ -1,0 +1,7 @@
+breaks: a slk the docker launcher started comes back through the configured open command
+kills: herdr/resume-command-names-launcher-and-thread | env, the role this slk runs in and the docker launcher's path, whatever open command is configured
+file: cmd/slk/herdr_wiring.go
+--- find
+if launcher := getenv("SLK_HOST_LAUNCHER"); launcher != "" {
+--- replace
+	if launcher := getenv("SLK_HOST_LAUNCHER"); launcher == "never" {

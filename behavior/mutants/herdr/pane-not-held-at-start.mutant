@@ -1,0 +1,7 @@
+breaks: slk reports no idle row of its own: the pane is held only once an agent thread is tracked
+kills: herdr/idle-slk-row-holds-the-pane | slk's report of its pane at the start
+file: internal/herdr/resume.go
+--- find
+const holdPaneAtStartup = true
+--- replace
+const holdPaneAtStartup = false

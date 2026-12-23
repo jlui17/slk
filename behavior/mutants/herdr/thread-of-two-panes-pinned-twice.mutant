@@ -1,0 +1,7 @@
+breaks: a thread two panes show is taken twice
+kills: herdr/cli-pin-open-threads | a dry run says what it would pin
+file: cmd/slk/herdr_pin_fork.go
+--- find
+case !seen[s.State]:
+--- replace
+		case !seen[s.State] || true:

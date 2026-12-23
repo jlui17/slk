@@ -1,0 +1,8 @@
+breaks: an edit in place folds a reply's cards and plans again in the thread pane
+kills: tui-reading/fold-survives-an-edit | in the thread pane the reply's opened plan stays open after the edit
+file: internal/ui/thread/model.go
+--- find
+m.replies[i].ApplyChange(item)
+--- replace
+			m.replies[i].ApplyChange(item)
+			delete(m.expandedAttachments, item.TS)

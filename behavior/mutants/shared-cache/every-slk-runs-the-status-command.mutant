@@ -1,0 +1,7 @@
+breaks: a slk runs the status command whether or not it holds notify.lock
+kills: shared-cache/status-command-run-by-one-slk | one run of the status command for the new unread message, with two slks
+file: internal/notify/status.go
+--- find
+if !r.leader.IsLeader() {
+--- replace
+	if false {

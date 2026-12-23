@@ -1,0 +1,7 @@
+breaks: a reply in a thread whose row is in thread_subscriptions asks Slack all the same, where the row should answer
+kills: slack-wire/thread-reply-notify-lookup | the notification of the reply in the thread whose row says the reader follows it
+file: cmd/slk/followed_threads_fork.go
+--- find
+if known {
+--- replace
+	if known && false {

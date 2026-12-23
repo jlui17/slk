@@ -1,0 +1,12 @@
+breaks: the token file is made readable by everyone
+kills: way-in/token-file-owner-only | gui-token is a plain file of mode 0600
+file: cmd/slk/gui_fork.go
+--- find
+	return "", fmt.Errorf("writing the app's token: %w", err)
+}
+return token, nil
+--- replace
+		return "", fmt.Errorf("writing the app's token: %w", err)
+	}
+	os.Chmod(filepath.Join(dataDir, guiTokenFile), 0o644)
+	return token, nil

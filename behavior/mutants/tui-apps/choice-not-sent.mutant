@@ -1,0 +1,9 @@
+breaks: a select's press does not carry the option chosen
+kills: tui-apps/home-select | with selected_option set to the option chosen
+file: internal/ui/apphome/model.go
+--- find
+if selected != nil {
+fields["selected_option"] = selected
+--- replace
+	if selected != nil && false {
+		fields["selected_option"] = selected

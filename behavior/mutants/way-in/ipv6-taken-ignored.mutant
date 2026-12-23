@@ -1,0 +1,7 @@
+breaks: with [::1] taken by another program slk gui starts all the same, at 127.0.0.1 alone
+kills: way-in/port-taken-does-not-start | slk gui giving up, ::1:7740 being taken
+file: internal/gui/server.go
+--- find
+case noIPv6Loopback(err):
+--- replace
+		case err != nil:

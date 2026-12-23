@@ -1,0 +1,7 @@
+breaks: the bracketed suffix of an author name is drawn in the name's colour, not muted
+kills: tui-reading/bot-task-name-is-muted | the bracketed part is in the muted colour
+file: internal/ui/messages/layout_fork.go
+--- find
+out += lipgloss.NewStyle().Background(styles.Background).Foreground(styles.TextMuted).Render(tag)
+--- replace
+		out += styles.Username(msg.UserID, rc.ColoredUsernames).Render(tag)

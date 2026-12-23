@@ -1,0 +1,15 @@
+breaks: a session follows each row of an agent's thread, though the row carried the command
+kills: herdr/resume-rides-every-agent-report | no pane.report_agent_session after the thread opened
+file: internal/herdr/client.go
+--- find
+r.row = reportAgentParams{Agent: agent, State: state, Message: statusMessage}
+r.rowMeta = reportMetadataParams{DisplayAgent: displayName, Title: title}
+r.sendRow()
+--- replace
+	r.row = reportAgentParams{Agent: agent, State: state, Message: statusMessage}
+	r.rowMeta = reportMetadataParams{DisplayAgent: displayName, Title: title}
+	r.sendRow()
+	if agent != paneAgent {
+		seq := nextSeq()
+		r.send(request{ID: fmt.Sprintf("slk:%d", seq), Method: "pane.report_agent_session", Params: reportAgentSessionParams{PaneID: r.paneID, Source: source, Agent: agent, Seq: seq, ResumeArgv: r.resumeArgv}})
+	}

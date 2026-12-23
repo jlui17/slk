@@ -1,0 +1,7 @@
+breaks: a welcome's replay goes out last event first
+kills: session-host/events-in-order-on-every-connection | a session's events come in the order of their count, with no gap
+file: tools/claude-host/host.py
+--- find
+            client.send((json.dumps(head, separators=(",", ":")) + "\n").encode() + b"".join(replay))
+--- replace
+            client.send((json.dumps(head, separators=(",", ":")) + "\n").encode() + b"".join(reversed(replay)))

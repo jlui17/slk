@@ -1,0 +1,7 @@
+breaks: the open event names the reader's team, not the team the answer says the app is installed in
+kills: slack-wire/app-home-requests | the open event names the conversation, type home, and the team the answer says the app is installed in
+file: internal/ui/apphome.go
+--- find
+s.appID, s.appTeam = m.home.AppID, m.home.TeamID
+--- replace
+	s.appID, s.appTeam = m.home.AppID, s.teamID

@@ -1,0 +1,7 @@
+breaks: a 24-hour timestamp_format too long for the gutter falls back to the 12-hour hour and minute
+kills: tui-reading/gutter-time-is-hour-and-minute | a 24-hour timestamp_format too long for the gutter falls back to "14:15"
+file: internal/ui/messages/layout_fork.go
+--- find
+return t.Format("15:04")
+--- replace
+		return t.Format("3:04")

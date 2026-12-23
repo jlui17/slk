@@ -1,0 +1,7 @@
+breaks: every cell of the message box's rows counts as the box, the margin beside it too
+kills: tui-reading/click-beside-the-message-box-does-nothing | after a click in the margin beside the box: the box did not take the key
+file: internal/ui/panellayout_fork.go
+--- find
+return b.w == 0 || px >= b.x && px < b.x+b.w
+--- replace
+	return true

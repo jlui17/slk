@@ -1,0 +1,19 @@
+breaks: with a config.toml that does not load, --add-workspace does not keep the new token
+kills: config/config-that-does-not-load-stops-the-start-and-says-why | --add-workspace kept the new token
+file: cmd/slk/onboarding.go
+--- find
+	if err := tokenStore.Save(tok); err != nil {
+		return fmt.Errorf("saving token for %s: %w", tok.TeamName, err)
+	}
+	configPath := filepath.Join(xdgConfig(), "config.toml")
+	cfg, err := config.Load(configPath)
+	if err != nil {
+--- replace
+	configPath := filepath.Join(xdgConfig(), "config.toml")
+	cfg, err := config.Load(configPath)
+	if err == nil {
+		if err := tokenStore.Save(tok); err != nil {
+			return fmt.Errorf("saving token for %s: %w", tok.TeamName, err)
+		}
+	}
+	if err != nil {

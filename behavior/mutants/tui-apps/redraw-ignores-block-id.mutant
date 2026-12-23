@@ -1,0 +1,7 @@
+breaks: a redraw finds the focused control by its action id alone, never by its block id
+kills: tui-apps/home-redraw-keeps-focus | the focus stays on the second of two rows whose buttons share an action id
+file: internal/ui/apphome/model.go
+--- find
+if k == key {
+--- replace
+		if k == key && false {

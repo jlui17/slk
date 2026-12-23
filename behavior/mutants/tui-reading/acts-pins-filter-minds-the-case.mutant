@@ -1,0 +1,7 @@
+breaks: the dialog's filter matches only in the case typed
+kills: tui-reading/pins-dialog-filter | the title's "1 match" for the filter "RUNBOOK"
+file: internal/ui/pinsbookmarks/model.go
+--- find
+	want := text.Fold(m.filter)
+--- replace
+	want := m.filter

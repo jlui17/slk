@@ -1,0 +1,7 @@
+breaks: a message with web links alone is answered as one with no link
+kills: herdr/only-slk-links-open-in-herdr | "No slk-openable links in message"
+file: internal/ui/mode_linkpicker_fork.go
+--- find
+if hadLinks {
+--- replace
+		if hadLinks && false {

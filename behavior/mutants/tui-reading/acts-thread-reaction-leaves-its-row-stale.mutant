@@ -1,0 +1,7 @@
+breaks: a reaction on a message of the open thread does not draw its row again
+kills: tui-reading/thread-update-equals-a-fresh-draw | the thread after its updates, drawn as a freshly started slk draws it
+file: internal/ui/thread/model.go
+--- find
+	m.invalidateReplies(messageTS) // fork: invalidate_fork.go
+--- replace
+	m.invalidateLayout() // fork: invalidate_fork.go

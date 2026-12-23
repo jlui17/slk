@@ -1,0 +1,7 @@
+breaks: a token file that group or others can read is kept, token and all
+kills: way-in/unsafe-token-file-replaced | gui-token readable by group: a new token, not the text the file held
+file: cmd/slk/gui_fork.go
+--- find
+if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > 256 {
+--- replace
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 256 {

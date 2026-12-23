@@ -1,0 +1,7 @@
+breaks: the thread pane marks no message edited
+kills: tui-reading/edited-mark-follows-the-text | in the thread pane a reply that was edited before slk loaded it shows "(edited)" after its text
+file: internal/ui/thread/grouping_fork.go
+--- find
+return messages.RenderOptions{IsSelected: isSelected, ImageHits: true, SixelRows: true, TimeMargin: true, EditedMark: true}
+--- replace
+	return messages.RenderOptions{IsSelected: isSelected, ImageHits: true, SixelRows: true, TimeMargin: true, EditedMark: false}

@@ -1,0 +1,10 @@
+breaks: o on a message with several links opens the first one and asks nothing
+kills: tui-reading/o-opens-the-messages-links | the dialog titled "Open link"
+file: internal/ui/mode_linkpicker_fork.go
+--- find
+	default:
+		return a.openLinkPickerForLinks(links, inHerdr)
+--- replace
+	default:
+		url := links[0].URL
+		return func() tea.Msg { return OpenLinkMsg{URL: url, InHerdr: inHerdr} }

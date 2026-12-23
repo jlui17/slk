@@ -1,0 +1,7 @@
+breaks: a modal with a section that has a control beside it is taken as one slk can draw and send
+kills: tui-apps/form-needs-slack | the box saying "This form needs Slack" for a modal with a section with a button beside it
+file: internal/ui/appshortcuts/view.go
+--- find
+if b.Accessory != nil && b.Accessory.Type != "image" {
+--- replace
+			if b.Accessory != nil && b.Accessory.Type != "image" && false {

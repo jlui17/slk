@@ -1,0 +1,7 @@
+breaks: the typing line starts at the pane's left edge, not in the column
+kills: tui-reading/rows-around-the-message-box-sit-in-the-column | the typing line sits in the column
+file: internal/ui/view_messages.go
+--- find
+typingLine := indentRows(a.renderTypingLine(), boxIndent, msgWidth-2) // fork: view_column_fork.go
+--- replace
+	typingLine := indentRows(a.renderTypingLine(), 0, msgWidth-2)

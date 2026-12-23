@@ -1,0 +1,10 @@
+breaks: a thread opened by a link to a reply puts the cursor on that reply on every load, also after the user moved
+kills: tui-reading/thread-reload-keeps-the-cursor | the reload did not pull the cursor back to the linked reply
+file: internal/ui/thread/select.go
+--- find
+	if m.pendingSelectTS != "" && m.SelectByTS(m.pendingSelectTS) {
+		m.pendingSelectTS = ""
+		return
+--- replace
+	if m.pendingSelectTS != "" && m.SelectByTS(m.pendingSelectTS) {
+		return

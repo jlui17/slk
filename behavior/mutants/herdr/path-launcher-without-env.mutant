@@ -1,0 +1,7 @@
+breaks: a launcher given by path is not run through env
+kills: herdr/resume-command-names-launcher-and-thread | the words of the configured open command, env in front of the path
+file: internal/herdr/resume.go
+--- find
+if strings.Contains(command[0], "/") {
+--- replace
+	if strings.Contains(command[0], "/never/") {

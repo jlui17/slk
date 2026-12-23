@@ -1,0 +1,7 @@
+breaks: a start's folder may be relative
+kills: session-host/start-refused-for-folder-or-first-message | the folder "." is refused
+file: tools/claude-host/host.py
+--- find
+        if not isinstance(folder, str) or not os.path.isabs(folder) or not os.path.isdir(folder):
+--- replace
+        if not isinstance(folder, str) or not os.path.isdir(folder):

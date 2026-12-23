@@ -1,0 +1,7 @@
+breaks: a host with a session and no client exits after its idle time, stopping the session
+kills: session-host/idle-host-exits | the host, while a session runs and no client is attached
+file: tools/claude-host/host.py
+--- find
+            if self.sessions or self.clients:
+--- replace
+            if self.clients:

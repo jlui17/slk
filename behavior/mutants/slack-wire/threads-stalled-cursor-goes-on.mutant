@@ -1,0 +1,7 @@
+breaks: a page of the Threads view whose cursor did not move is not the end of the list
+kills: slack-wire/threads-view-next-page | no page asked for after the one whose cursor did not move
+file: internal/slack/client.go
+--- find
+if resp.HasMore && next != "" && next != cursor {
+--- replace
+	if resp.HasMore && next != "" {

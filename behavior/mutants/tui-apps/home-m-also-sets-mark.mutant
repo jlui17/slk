@@ -1,0 +1,10 @@
+breaks: m on an app's Home, back from its Messages tab, is also taken as the key that starts a mark
+kills: tui-apps/home-m-takes-mark-key | no mark is asked for
+file: internal/ui/apphome.go
+--- find
+case ViewChannels:
+return a.showHomeTab(), true
+--- replace
+		case ViewChannels:
+			a.showHomeTab()
+			return nil, false

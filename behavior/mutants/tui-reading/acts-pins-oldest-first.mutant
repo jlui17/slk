@@ -1,0 +1,7 @@
+breaks: the pins are listed first pinned first
+kills: tui-reading/pins-dialog-rows | the last pinned is first: author, day, text
+file: internal/slack/pinsbookmarks_fork.go
+--- find
+	sort.SliceStable(pins, func(i, j int) bool { return pins[i].Created > pins[j].Created })
+--- replace
+	sort.SliceStable(pins, func(i, j int) bool { return pins[i].Created < pins[j].Created })

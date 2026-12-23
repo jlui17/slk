@@ -1,0 +1,7 @@
+breaks: an app with no Home tab is not remembered: its Home is asked for on every choice of its row
+kills: tui-apps/app-without-home-opens-messages | the app's direct message at once when its row is chosen again, with no loading line
+file: internal/ui/apphome.go
+--- find
+s.noHome[m.channelID] = true
+--- replace
+		s.noHome[m.channelID] = false

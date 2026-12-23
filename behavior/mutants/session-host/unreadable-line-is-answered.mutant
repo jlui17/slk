@@ -1,0 +1,8 @@
+breaks: a line that is not JSON is answered with an error
+kills: session-host/unreadable-request-is-skipped | the host wrote nothing for
+file: tools/claude-host/host.py
+--- find
+                except (ValueError, RecursionError):
+--- replace
+                except (ValueError, RecursionError):
+                    client.send(b'{"ok":false,"error":"unreadable"}\n')

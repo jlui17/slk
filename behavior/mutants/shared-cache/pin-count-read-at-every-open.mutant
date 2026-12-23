@@ -1,0 +1,7 @@
+breaks: a slk reads one message of a conversation's history for its pin count at every open that reads no history, where it read it once
+kills: shared-cache/one-slks-reconnect-leaves-the-others-cache-fresh | no conversations.history at a slk's second open of a conversation the cache holds
+file: internal/ui/pinsbookmarks.go
+--- find
+	if l.pinCount < 0 && !m.history {
+--- replace
+	if !m.history {

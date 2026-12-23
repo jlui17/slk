@@ -1,0 +1,7 @@
+breaks: slk --add-workspace writes its block though another slk holds config.toml.lock
+kills: shared-cache/add-workspace-refused-while-another-slk-holds-the-config-lock | the config file is as it was
+file: cmd/slk/add_workspace_config.go
+--- find
+if !held {
+--- replace
+	if false && !held {

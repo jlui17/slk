@@ -1,0 +1,7 @@
+breaks: a reader-only reply is not laid back into a thread that is opened again
+kills: tui-apps/ephemeral-in-thread | the reader-only reply in the thread's panel again, when the thread is opened again
+file: internal/ui/ephemeral_fork.go
+--- find
+return m.ThreadTS == threadTS && m.TS != threadTS
+--- replace
+		return m.ThreadTS == threadTS && m.TS != threadTS && false

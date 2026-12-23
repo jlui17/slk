@@ -1,0 +1,7 @@
+breaks: a single quote in the link is typed as it is
+kills: herdr/link-typed-as-one-quoted-word | a shell reads the typed line
+file: internal/herdr/tabopen.go
+--- find
+command := openCommand + " '" + strings.ReplaceAll(rawURL, "'", `'\''`) + "'"
+--- replace
+	command := openCommand + " '" + strings.ReplaceAll(rawURL, "'", "'") + "'"

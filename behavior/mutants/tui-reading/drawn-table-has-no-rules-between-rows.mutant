@@ -1,0 +1,7 @@
+breaks: a table draws no rule between its rows
+kills: tui-reading/table-draws-as-a-grid | a rule lies between every two of its three rows
+file: internal/ui/messages/blockkit/render_fork.go
+--- find
+if r < len(rendered)-1 {
+--- replace
+		if r < -1 {

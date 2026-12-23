@@ -1,0 +1,7 @@
+breaks: a later pane that did not come up is not counted as failed
+kills: herdr/cli-reboot-waits-and-failures | the command ends with 1 when a later pane does not come up
+file: cmd/slk/herdr_cli_fork.go
+--- find
+failed = append(failed, pane)
+--- replace
+			failed = append(failed[:0], failed...)

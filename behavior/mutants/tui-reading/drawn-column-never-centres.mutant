@@ -1,0 +1,7 @@
+breaks: no pane centres its column, however wide
+kills: tui-reading/column-centred-in-a-wide-pane | cells wide the column of 130 cells is centred
+file: internal/ui/messages/column_fork.go
+--- find
+if m := (width - ColumnWidth()) / 2; m >= minColumnMargin {
+--- replace
+	if m := (width - ColumnWidth()) / 2; m >= minColumnMargin+1000 {

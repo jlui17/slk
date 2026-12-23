@@ -1,0 +1,9 @@
+breaks: the text sent beside an edit's blocks is the text slk draws
+kills: tui-reading/sent-text-has-no-drawing-marks | the list goes out with plain markers, the text after it on its own line
+file: internal/slack/client.go
+--- find
+	mr := blockkit.RichTextToMrkdwn(blockkit.RichTextBlock{Elements: block.Elements})
+	opts := []slack.MsgOption{slack.MsgOptionText(mr, false)}
+--- replace
+	mr := blockkit.RichTextToDrawnMrkdwn(blockkit.RichTextBlock{Elements: block.Elements})
+	opts := []slack.MsgOption{slack.MsgOptionText(mr, false)}

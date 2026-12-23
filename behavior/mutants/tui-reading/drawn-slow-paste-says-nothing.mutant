@@ -1,0 +1,7 @@
+breaks: a paste from a slow clipboard shows no status while it is read
+kills: tui-reading/slow-paste-does-not-freeze-the-keys | the status bar saying "Pasting from clipboard…"
+file: internal/ui/paste_async_fork.go
+--- find
+toastUntilReplaced(a, pastingToast) // the paste result replaces it
+--- replace
+	_ = pastingToast

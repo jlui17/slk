@@ -1,0 +1,11 @@
+breaks: the 15 seconds are the whole walk's, not each page's, so a walk slower than that loses its last pages
+kills: slack-wire/boot-conversations-walk-bounded-per-page | #launch in the list, which the walk's third page named
+file: internal/slack/client.go
+--- find
+var allChannels []slack.Channel
+cursor := ""
+--- replace
+	var allChannels []slack.Channel
+	cursor := ""
+	ctx, stop := context.WithTimeout(ctx, c.pageTimeout)
+	defer stop()

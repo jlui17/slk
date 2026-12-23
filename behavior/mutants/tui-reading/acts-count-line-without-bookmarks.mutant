@@ -1,0 +1,7 @@
+breaks: the count line leaves the bookmarks out
+kills: tui-reading/count-line-under-the-channel-name | "📌 2 pins" and "🔖 4 bookmarks" under the conversation's name
+file: internal/ui/pinsbookmarks.go
+--- find
+		case bookmarks > 0:
+--- replace
+		case false && bookmarks > 0:

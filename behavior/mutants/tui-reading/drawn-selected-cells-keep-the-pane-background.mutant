@@ -1,0 +1,7 @@
+breaks: the cells a selected message paints (its text, a table's cells and rules, a card's box) keep the pane's background; only the padding takes the selection tint
+kills: tui-reading/selected-message-has-no-bare-cells | no cell of the column on a row of the selected message shows the terminal's own background or the pane's
+file: internal/ui/messages/render.go
+--- find
+s = substituteBgSGR(s, from, to)
+--- replace
+	s = substituteBgSGR(s, from, from)

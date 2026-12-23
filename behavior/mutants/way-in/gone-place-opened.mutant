@@ -1,0 +1,7 @@
+breaks: a saved place with a thread is opened whether or not the workspace still lists its conversation
+kills: way-in/saved-place-gone-falls-back | the saved place becoming #general
+file: internal/ui/reducer_workspace_fork.go
+--- find
+if !found {
+--- replace
+	if false && !found {

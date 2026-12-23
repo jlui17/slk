@@ -1,0 +1,7 @@
+breaks: a followed link to a message with replies selects it and opens no thread
+kills: tui-reading/following-a-link-opens-the-thread | the thread of the linked message
+file: internal/ui/reducer_links_fork.go
+--- find
+	if !p.openParentThread || a.threadVisible {
+--- replace
+	if true {

@@ -1,0 +1,7 @@
+breaks: slk gui --new-token says the address is new and keeps the token
+kills: way-in/new-token-rotates | gui-token holds a new token
+file: cmd/slk/gui_fork.go
+--- find
+if _, err := writeGUIToken(dataDir); err != nil {
+--- replace
+		if _, err := guiToken(dataDir); err != nil {

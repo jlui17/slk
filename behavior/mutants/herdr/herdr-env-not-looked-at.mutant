@@ -1,0 +1,7 @@
+breaks: slk speaks to herdr whatever HERDR_ENV says
+kills: herdr/found-from-environment | herdr is sent nothing by a slk with HERDR_ENV not 1
+file: internal/herdr/client.go
+--- find
+if os.Getenv("HERDR_ENV") != "1" {
+--- replace
+	if os.Getenv("HERDR_ENV") == "never" {

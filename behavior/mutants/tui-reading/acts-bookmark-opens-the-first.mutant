@@ -1,0 +1,7 @@
+breaks: any bookmark opens the first bookmark's link
+kills: tui-reading/bookmark-opens-its-link | the dialog closed and #launch open in slk
+file: internal/ui/pinsbookmarks.go
+--- find
+	link := l.bookmarks[act.Index].Link
+--- replace
+	link := l.bookmarks[0].Link

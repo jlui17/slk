@@ -1,0 +1,7 @@
+breaks: a slk started again in a moved pane leaves its row under the launch id herdr no longer knows
+kills: herdr/moved-pane-found-after-restart | the row and title of the slk started again, sent again under the id it found its pane by
+file: internal/herdr/focuswatch.go
+--- find
+if unknown {
+--- replace
+	if false && unknown {

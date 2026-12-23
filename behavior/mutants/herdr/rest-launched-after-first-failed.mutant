@@ -1,0 +1,7 @@
+breaks: the rest are launched though the first pane did not come up
+kills: herdr/cli-reboot-waits-and-failures | the command ends with 1 when the first pane does not come up
+file: cmd/slk/herdr_cli_fork.go
+--- find
+return fmt.Errorf("pane %s did not reach NORMAL (read the pane for the error): %w", first, err)
+--- replace
+		fmt.Fprintf(w, "pane %s did not reach NORMAL: %v\n", first, err)

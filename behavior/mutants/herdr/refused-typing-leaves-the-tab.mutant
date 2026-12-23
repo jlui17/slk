@@ -1,0 +1,7 @@
+breaks: a tab or pane herdr would not type into is left open
+kills: herdr/failed-open-leaves-nothing-behind | tab.close for the tab slk made and could not type into
+file: internal/herdr/tabopen.go
+--- find
+if errors.As(err, &serverError{}) {
+--- replace
+		if errors.As(err, &serverError{}) && false {

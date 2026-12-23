@@ -1,0 +1,7 @@
+breaks: the channel list is drawn at its old border width after :compact
+kills: tui-reading/sidebar-update-equals-a-fresh-draw | every row of the frame 160 cells wide with :compact on
+file: internal/ui/view_sidebar.go
+--- find
+	sbLayoutKey := themeVer<<4 | int64(sidebarBorder)<<2 | boolToInt(filtering)<<1 | boolToInt(sbFocused) // fork: border width, for the kept-border shortcut
+--- replace
+	sbLayoutKey := themeVer<<4 | int64(sidebarBorder*0)<<2 | boolToInt(filtering)<<1 | boolToInt(sbFocused) // fork: border width, for the kept-border shortcut

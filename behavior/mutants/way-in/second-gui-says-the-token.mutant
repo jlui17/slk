@@ -1,0 +1,10 @@
+breaks: a second slk gui says where the first runs with its token
+kills: way-in/token-in-no-output | a second slk gui: the token is in its stdout or stderr
+file: cmd/slk/gui_fork.go
+--- find
+where = "http://" + a + "/"
+--- replace
+			where = "http://" + a + "/"
+			if t, ok := readGUIToken(dataDir); ok {
+				where += t + "/"
+			}

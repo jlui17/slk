@@ -1,0 +1,7 @@
+breaks: after a subscription herdr did not acknowledge, slk does not try again for minutes
+kills: herdr/reconnects-after-herdr-restart | slk subscribing again after herdr answered the subscription with something else
+file: internal/herdr/focuswatch.go
+--- find
+case <-time.After(r.retryDelay):
+--- replace
+			case <-time.After(r.retryDelay * 100):

@@ -1,0 +1,7 @@
+breaks: slk says nothing and exits 0 when it cannot open the cache
+kills: shared-cache/cache-that-cannot-be-opened-stops-slk | stderr starts "Error: opening cache: opening database: " on a file that is no database
+file: cmd/slk/main.go
+--- find
+return fmt.Errorf("opening cache: %w", err)
+--- replace
+		return nil

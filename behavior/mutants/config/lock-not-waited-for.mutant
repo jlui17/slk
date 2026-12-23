@@ -1,0 +1,7 @@
+breaks: a save does not wait for another writer's lock: it writes at once, without it
+kills: config/saves-of-two-slks-both-survive | the theme's save, made once the other writer let the lock go
+file: cmd/slk/config_lock.go
+--- find
+if time.Now().After(deadline) {
+--- replace
+		if true || time.Now().After(deadline) {

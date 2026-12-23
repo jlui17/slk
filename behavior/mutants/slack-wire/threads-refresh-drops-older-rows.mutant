@@ -1,0 +1,7 @@
+breaks: a refresh of the Threads view drops the rows its page does not hold, and the selection with them
+kills: slack-wire/threads-page-opens-no-thread | the selection still on the thread the reader is reading
+file: internal/ui/reducer_threads.go
+--- find
+a.threadsRefreshKeepsOlder = true
+--- replace
+		a.threadsRefreshKeepsOlder = false

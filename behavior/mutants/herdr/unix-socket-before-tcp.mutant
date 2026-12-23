@@ -1,0 +1,7 @@
+breaks: with a unix socket named, slk leaves the TCP address unused
+kills: herdr/found-from-environment | a report from the slk given a TCP address and a unix socket
+file: internal/herdr/client.go
+--- find
+if addr := os.Getenv("SLK_HERDR_ADDR"); addr != "" {
+--- replace
+	if addr := os.Getenv("SLK_HERDR_ADDR"); addr != "" && os.Getenv("HERDR_SOCKET_PATH") == "" {

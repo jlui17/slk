@@ -1,0 +1,7 @@
+breaks: behind a relay slk gui names itself at [gui] port, where nothing listens
+kills: way-in/address-behind-a-relay | gui-address names the app's name at the relay's port
+file: cmd/slk/gui_fork.go
+--- find
+if relay := os.Getenv(gui.AddrEnv); relay != "" {
+--- replace
+	if relay := os.Getenv(gui.AddrEnv); relay != "" && port < 0 {

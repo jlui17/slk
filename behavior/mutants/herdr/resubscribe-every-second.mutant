@@ -1,0 +1,7 @@
+breaks: slk tries the subscription again every second, not every five
+kills: herdr/reconnects-after-herdr-restart | each try comes five seconds after the one before, not sooner
+file: internal/herdr/focuswatch.go
+--- find
+const watchRetryDelay = 5 * time.Second
+--- replace
+const watchRetryDelay = 1 * time.Second

@@ -1,0 +1,7 @@
+breaks: with the sidebar focused a view lets the message keys through
+kills: herdr/view-over-messages-swallows-message-keys | the screen as it was after the message keys, the sidebar focused over the Threads view
+file: internal/ui/hiddenpane_fork.go
+--- find
+if a.focusedPanel == PanelThread || a.viewOwnsKey(msg) {
+--- replace
+	if a.focusedPanel == PanelThread || a.focusedPanel == PanelSidebar || a.viewOwnsKey(msg) {

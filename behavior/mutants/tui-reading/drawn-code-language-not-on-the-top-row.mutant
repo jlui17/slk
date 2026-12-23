@@ -1,0 +1,7 @@
+breaks: a code block's top row never names the language
+kills: tui-reading/code-block-is-a-filled-box | the top row has the language slk knows on the left and "copy" on the right
+file: internal/ui/messages/render_fork.go
+--- find
+label = lexer.Config().Name
+--- replace
+		label = ""

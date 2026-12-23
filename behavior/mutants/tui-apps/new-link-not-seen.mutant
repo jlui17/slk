@@ -1,0 +1,7 @@
+breaks: a redraw's new link is not seen by the press that waits for it
+kills: tui-apps/home-o-waits-for-new-link | the one new link opened in the browser when the app's redraw added it
+file: internal/ui/apphome/model.go
+--- find
+added = m.wait.before.newLinkURLs(v)
+--- replace
+	added = m.wait.before.newLinkURLs(v)[:0]

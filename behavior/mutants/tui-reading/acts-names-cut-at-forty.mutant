@@ -1,0 +1,7 @@
+breaks: a picker row's name is cut at 40 cells, not 28
+kills: tui-reading/picker-rows-are-named-by-their-row | a name takes at most 28 cells
+file: internal/ui/mode_linkpicker_fork.go
+--- find
+const linkLabelWidth = 28
+--- replace
+const linkLabelWidth = 40

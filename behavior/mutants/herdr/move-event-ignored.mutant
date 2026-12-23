@@ -1,0 +1,7 @@
+breaks: herdr's move event is not read
+kills: herdr/follows-a-moved-pane | slk asking for the workspace its pane moved to
+file: internal/herdr/focuswatch.go
+--- find
+case "pane_moved":
+--- replace
+	case "pane_moved_never":

@@ -1,0 +1,10 @@
+breaks: a cache that holds no conversation is painted too, as a workspace with one made-up channel, in place of the "connecting" overlay
+kills: slack-wire/cache-first-nothing-cached-keeps-the-overlay | the overlay "Connecting to Kiosk..."
+file: cmd/slk/cachefirst_fork.go
+--- find
+if err != nil || len(rows) == 0 {
+--- replace
+	if len(rows) == 0 {
+		rows = []cache.Channel{{ID: "C0NOTHING", Name: "nothing-cached", Type: "channel", IsMember: true}}
+	}
+	if err != nil {

@@ -1,0 +1,7 @@
+breaks: opening the Activity view leaves the thread zoomed over it
+kills: tui-reading/zoom-lifts-for-a-list-view | the Activity view drawn with the focus on it: the zoom ended
+file: internal/ui/reducer_activity.go
+--- find
+		a.threadFullscreen = false // fork: lift the thread zoom (threadzoom.go), which covers the feed
+--- replace
+		a.threadFullscreen = a.threadFullscreen

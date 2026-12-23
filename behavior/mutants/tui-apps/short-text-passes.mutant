@@ -1,0 +1,7 @@
+breaks: a text shorter than the modal allows passes the form's check
+kills: tui-apps/form-checks-before-sending | "! At least 3 characters" under a text of two
+file: internal/ui/appshortcuts/form.go
+--- find
+return "At least " + characters(el.MinLength)
+--- replace
+		return ""

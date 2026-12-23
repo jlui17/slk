@@ -1,0 +1,7 @@
+breaks: the status command prints none, not -, for a session with no session id
+kills: session-host/status-command-prints-what-runs | the line of the session with no session id
+file: tools/claude-host/host.py
+--- find
+                x.get("session_id") or "-"))
+--- replace
+                x.get("session_id") or "none"))

@@ -1,0 +1,7 @@
+breaks: a placeholder longer than the box is not cut
+kills: tui-reading/message-box-placeholder-is-one-row | the long placeholder is cut with "…" to one row
+file: internal/ui/compose/model_fork.go
+--- find
+return ansi.Truncate(text, limit, "…")
+--- replace
+	return ansi.Truncate(text, limit+1000, "…")

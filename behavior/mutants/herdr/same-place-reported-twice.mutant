@@ -1,0 +1,7 @@
+breaks: the same place twice in a row is reported twice
+kills: herdr/idle-slk-row-holds-the-pane | no second report of the same place
+file: internal/ui/panestate.go
+--- find
+if a.lastPaneReport == next {
+--- replace
+	if a.lastPaneReport == next && false {

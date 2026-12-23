@@ -1,0 +1,7 @@
+breaks: a /me line continues its author's group, with no name row
+kills: tui-reading/messages-group-by-author | a /me line starts a group
+file: internal/core/grouping_fork.go
+--- find
+msg.Subtype == "thread_broadcast" || msg.Subtype == "me_message" ||
+--- replace
+		msg.Subtype == "thread_broadcast" ||

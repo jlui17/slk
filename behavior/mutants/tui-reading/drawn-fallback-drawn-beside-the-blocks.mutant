@@ -1,0 +1,7 @@
+breaks: Slack's fallback text is drawn beside blocks that carry the body
+kills: tui-reading/message-body-appears-once | nor beside a plan
+file: internal/ui/messages/render_message.go
+--- find
+hasBody := !BlocksCarryBody(msg)
+--- replace
+	hasBody := true || !BlocksCarryBody(msg)

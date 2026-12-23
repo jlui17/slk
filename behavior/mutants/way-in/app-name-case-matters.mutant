@@ -1,0 +1,7 @@
+breaks: the app's name is taken in lower case alone
+kills: way-in/cookie-serves-the-app-at-root | T3SLACK-AGENT.LOCALHOST: GET / as a document the reader opened answers 200
+file: internal/gui/apphost.go
+--- find
+func (s *Server) isApp(host string) bool { return s.app != "" && strings.EqualFold(host, s.app) }
+--- replace
+func (s *Server) isApp(host string) bool { return s.app != "" && strings.EqualFold(host, s.app) && host == s.app }

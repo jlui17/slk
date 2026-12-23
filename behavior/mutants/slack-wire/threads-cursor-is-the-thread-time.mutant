@@ -1,0 +1,9 @@
+breaks: the next page's cursor is the time of the last thread's first message, not of its latest reply
+kills: slack-wire/threads-view-next-page | current_ts is the latest_reply of the last thread of the page before
+file: internal/slack/client.go
+--- find
+next = root.LatestReply
+if next == "" {
+--- replace
+		next = root.ThreadTimestamp
+		if next == "" {

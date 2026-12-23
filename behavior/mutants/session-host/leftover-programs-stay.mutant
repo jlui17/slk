@@ -1,0 +1,9 @@
+breaks: what a session left running in its group stays when claude exits
+kills: session-host/leftover-children-go-with-the-session | the program left behind by the session that exited by itself, gone
+file: tools/claude-host/host.py
+--- find
+            o.closed.wait(max(0.0, until - time.time()))
+        self.signal(signal.SIGKILL)
+--- replace
+            o.closed.wait(max(0.0, until - time.time()))
+        pass

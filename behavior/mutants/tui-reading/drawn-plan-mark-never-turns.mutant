@@ -1,0 +1,7 @@
+breaks: the in-progress mark has one shape in every frame
+kills: tui-reading/plan-mark-turns | the header's mark showing each of ◐ ◓ ◑ ◒ and changing six times between two reads
+file: internal/ui/messages/blockkit/plan_fork.go
+--- find
+var PlanSpinFrames = [...]string{"◐", "◓", "◑", "◒"}
+--- replace
+var PlanSpinFrames = [...]string{"◐", "◐", "◐", "◐"}

@@ -1,0 +1,7 @@
+breaks: a link button's link is not opened
+kills: tui-apps/home-link-button | the link given to the browser by Enter
+file: internal/ui/apphome/model.go
+--- find
+in.URL = e.URL
+--- replace
+		in.URL = ""

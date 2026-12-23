@@ -1,0 +1,7 @@
+breaks: :agent on a thread that is not pinned says it marked the thread and writes no pin
+kills: shared-cache/pinned-threads-version-moves-with-each-change-and-only-then | the version moved by :agent
+file: internal/ui/agentthread_mark.go
+--- find
+pinCmd, err = a.pinMarkMove(pinned.MovePin, k)
+--- replace
+		pinCmd, err = nil, nil

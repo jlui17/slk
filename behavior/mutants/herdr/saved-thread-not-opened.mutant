@@ -1,0 +1,7 @@
+breaks: a launch opens the saved conversation without its saved thread
+kills: herdr/relaunch-opens-saved-place | #launch and its thread open again in the pane they were saved for, not the default #general
+file: cmd/slk/main_fork.go
+--- find
+if paneRestore.ThreadTS != "" {
+--- replace
+			if paneRestore.ThreadTS == "never" {

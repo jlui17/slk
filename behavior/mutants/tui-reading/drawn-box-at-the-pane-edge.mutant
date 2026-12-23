@@ -1,0 +1,7 @@
+breaks: the channel pane's message box starts at the pane's left edge, not under the column
+kills: tui-reading/message-box-covers-the-column | the message box's bar sits under the messages' bar
+file: internal/ui/view_messages.go
+--- find
+composeView = indentRows(composeView, boxIndent, msgWidth-2) // fork
+--- replace
+	composeView = indentRows(composeView, 0, msgWidth-2)

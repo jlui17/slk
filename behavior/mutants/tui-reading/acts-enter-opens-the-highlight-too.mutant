@@ -1,0 +1,18 @@
+breaks: Enter in a marked dialog opens the marked rows and the highlighted row too, marked or not
+kills: tui-reading/picker-marks-rows | the status bar says "Opened 2 herdr tabs"
+file: internal/ui/mode_linkpicker_fork.go
+--- find
+		for i, it := range marked {
+			urls[i] = it.URL
+		}
+--- replace
+		for i, it := range marked {
+			urls[i] = it.URL
+		}
+		highlighted, among := a.linkPicker.Items()[a.linkPicker.Selected()].URL, false
+		for _, u := range urls {
+			among = among || u == highlighted
+		}
+		if !among {
+			urls = append(urls, highlighted)
+		}

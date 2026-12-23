@@ -1,0 +1,7 @@
+breaks: the picker's filter reads the day a linked message's row shows
+kills: tui-reading/picker-window-and-filter | "no matching rows" for the filter "today"
+file: internal/ui/copy_from_message.go
+--- find
+		item.FilterText = whole + " " + item.Side
+--- replace
+		item.FilterText = whole + " " + item.Side + " " + item.Display

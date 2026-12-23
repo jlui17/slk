@@ -1,0 +1,7 @@
+breaks: a [gui] port over 65535 is taken as it is, not as 7740
+kills: way-in/port-from-config | slk gui serving at port 7740, [gui] port being a number over 65535, 70000
+file: internal/config/config_gui_fork.go
+--- find
+if g.Port <= 0 || g.Port > 65535 {
+--- replace
+	if g.Port <= 0 {

@@ -1,0 +1,8 @@
+breaks: a failed page of the Threads view empties the rows
+kills: slack-wire/threads-view-failed-page-keeps-rows | the rows already shown stay
+file: internal/ui/reducer_threads.go
+--- find
+a.threadsView.PageFailed(m.Cursor)
+--- replace
+			a.threadsView.PageFailed(m.Cursor)
+			a.threadsView.SetFirstPage(nil, "", false)

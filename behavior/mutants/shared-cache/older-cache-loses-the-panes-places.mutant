@@ -1,0 +1,8 @@
+breaks: a start empties the table of each pane's saved place
+kills: shared-cache/cache-from-the-older-build-gains-one-column-and-loses-nothing | every row of pane_state is as the older slk left it
+file: internal/cache/db_fork.go
+--- find
+if err := db.migratePinnedThreads(); err != nil { // pinnedthreads_fork.go
+--- replace
+	_, _ = db.conn.Exec(`DELETE FROM pane_state`)
+	if err := db.migratePinnedThreads(); err != nil { // pinnedthreads_fork.go

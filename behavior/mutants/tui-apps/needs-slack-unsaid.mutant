@@ -1,0 +1,7 @@
+breaks: Enter on a control slk cannot act on says nothing
+kills: tui-apps/home-control-needs-slack | the toast "This control needs Slack" after Enter
+file: internal/ui/apphome.go
+--- find
+return func() tea.Msg { return ToastMsg{Text: "This control needs Slack"} }
+--- replace
+		return nil

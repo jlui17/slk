@@ -1,0 +1,9 @@
+breaks: coming back into view sends the held read mark at once, with no wait
+kills: herdr/held-read-mark-goes-on-return | the wait started again at the return
+file: internal/ui/agentthread.go
+--- find
+if m.Viewed {
+return a.scheduleMarkFlush(), true
+--- replace
+		if m.Viewed {
+			return a.flushPendingMarks(), true

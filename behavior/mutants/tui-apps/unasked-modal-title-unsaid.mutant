@@ -1,0 +1,8 @@
+breaks: the toast for a modal nothing asked for does not name it
+kills: tui-apps/unasked-modal-toast | the toast "Remind me opened a dialog slk can't show yet"
+file: internal/ui/appshortcuts.go
+--- find
+text = title + " opened a dialog slk can't show yet"
+--- replace
+		text = "A dialog opened that slk can't show yet"
+		_ = title

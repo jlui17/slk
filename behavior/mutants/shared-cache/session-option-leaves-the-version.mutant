@@ -1,0 +1,7 @@
+breaks: a session option's choice is written and agent_thread_marks_version stays
+kills: shared-cache/pinned-threads-version-moves-with-each-change-and-only-then | the first choice of a session option moves the version
+file: internal/cache/sessionoptions_fork.go
+--- find
+return err == nil, err
+--- replace
+		return false, err

@@ -1,0 +1,7 @@
+breaks: a session's last 2,500 events are kept, not 2,000
+kills: session-host/kept-events-are-bounded-and-lost-is-counted | the replay is the session's last 2,000 events
+file: tools/claude-host/host.py
+--- find
+BUFFER_EVENTS = 2000
+--- replace
+BUFFER_EVENTS = 2500

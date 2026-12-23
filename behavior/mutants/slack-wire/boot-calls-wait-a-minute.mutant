@@ -1,0 +1,7 @@
+breaks: a boot call Slack never answers is waited for a minute, not 15 seconds
+kills: slack-wire/boot-call-gives-up-after-15s | given up by slk within 15 s of asking it
+file: cmd/slk/boot_timeouts_fork.go
+--- find
+const bootCallTimeout = 15 * time.Second
+--- replace
+const bootCallTimeout = 60 * time.Second

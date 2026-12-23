@@ -1,0 +1,8 @@
+breaks: the one-time changes to the cache run again at every start
+kills: shared-cache/opening-again-changes-nothing | every row and every column as it was after the first start on the cache
+kills: shared-cache/cache-from-the-older-build-gains-one-column-and-loses-nothing | every row of agent_thread_marks is as the older slk left it
+file: internal/cache/db_fork.go
+--- find
+if applied > 0 {
+--- replace
+	if applied > 1000 {

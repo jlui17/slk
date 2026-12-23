@@ -1,0 +1,7 @@
+breaks: [claude_code] chrome is read under another name, so the wiki's line is ignored
+kills: config/every-fork-key-is-read-under-its-documented-name | [claude_code] chrome = "off", alone in the file, stops the start
+file: internal/config/config_claudecode_fork.go
+--- find
+	Chrome *bool `toml:"chrome"`
+--- replace
+	Chrome *bool `toml:"claude_in_chrome"`

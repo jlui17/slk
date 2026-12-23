@@ -1,0 +1,9 @@
+breaks: tracking an agent thread names no tab
+kills: herdr/tab-named-after-agent-thread | tab.rename after the agent's thread was opened
+file: internal/ui/agentthread.go
+--- find
+if a.agentSidebar.nameTab != nil {
+a.agentSidebar.nameTab(agentTabLabel(stripped))
+--- replace
+	if false {
+		a.agentSidebar.nameTab(agentTabLabel(stripped))

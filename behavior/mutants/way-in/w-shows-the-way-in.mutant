@@ -1,0 +1,7 @@
+breaks: w in a terminal slk says the app's way in, token and all, in a message on its screen
+kills: way-in/token-in-no-output | w in a pane, with the app running: the token is nowhere on the pane's screen
+file: internal/ui/gui_fork.go
+--- find
+return a.openGUIPage(url, true), true
+--- replace
+				return tea.Batch(a.openGUIPage(url, true), toastCmd("Opening "+url)), true

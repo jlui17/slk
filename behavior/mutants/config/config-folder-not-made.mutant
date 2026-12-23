@@ -1,0 +1,7 @@
+breaks: a save makes the folder above the config folder and not the config folder itself
+kills: config/first-save-makes-the-config-folder | config.toml in a config folder slk made
+file: cmd/slk/config_lock.go
+--- find
+if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
+--- replace
+	if err := os.MkdirAll(filepath.Dir(filepath.Dir(configPath)), 0755); err != nil {

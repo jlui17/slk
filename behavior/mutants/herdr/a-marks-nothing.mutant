@@ -1,0 +1,7 @@
+breaks: a in the picker marks nothing
+kills: herdr/picker-for-several-links | every row marked by a
+file: internal/ui/mode_linkpicker_fork.go
+--- find
+case "a":
+--- replace
+	case "ctrl+a":

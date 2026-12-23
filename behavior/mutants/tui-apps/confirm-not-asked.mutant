@@ -1,0 +1,7 @@
+breaks: a button that asks for confirmation is pressed at once
+kills: tui-apps/home-confirm-box | the confirm box: the app's title, its text and "enter Cancel them  esc Keep them"
+file: internal/ui/apphome/model.go
+--- find
+if e.Confirm != nil {
+--- replace
+	if e.Confirm != nil && false {

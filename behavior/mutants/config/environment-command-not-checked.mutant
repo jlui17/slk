@@ -1,0 +1,7 @@
+breaks: a command from the environment is used whatever words it holds
+kills: config/try-environment-command-with-another-word-starts-nothing | the pinned thread's follow control reading "Set [claude_code] in config.toml to follow threads", with the command sh
+file: cmd/slk/claudehost_wiring.go
+--- find
+	if !cc.Configured() || cc.CommandError() != nil {
+--- replace
+	if !cc.Configured() {

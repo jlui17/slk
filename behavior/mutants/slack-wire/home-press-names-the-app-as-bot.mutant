@@ -1,0 +1,7 @@
+breaks: a press on an app's Home names the app where Slack wants the view's bot
+kills: slack-wire/app-home-click-request | the view's bot, its app, and the team it is installed in
+file: internal/slack/apphome_fork.go
+--- find
+"service_id":      {a.BotID},
+--- replace
+		"service_id":      {a.AppID},

@@ -1,0 +1,9 @@
+breaks: when the app's opener cannot open the page, w stops at a message and opens nothing
+kills: way-in/w-falls-back-when-app-cannot-open | BROWSER run with the terminal slk's own page, the app having no opener
+file: internal/ui/gui_fork.go
+--- find
+case guiOpenFailedMsg:
+	return a.openOwnThreadPage(), true
+--- replace
+	case guiOpenFailedMsg:
+		return toastCmd("Failed to open the page"), true

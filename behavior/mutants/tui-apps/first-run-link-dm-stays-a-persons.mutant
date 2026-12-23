@@ -1,0 +1,10 @@
+breaks: a direct message's peer that resolves as an app is taken as a person: its row and the conversation opened before slk had read who it is with stay a person's, with no tab row and no Home read
+kills: tui-apps/link-into-app-dm-opens-messages | from the command line on an empty data folder
+file: internal/ui/reducer_workspace.go
+--- find
+	case DMNameResolvedMsg:
+		items := a.sidebar.Items()
+--- replace
+	case DMNameResolvedMsg:
+		m.IsBot = false
+		items := a.sidebar.Items()

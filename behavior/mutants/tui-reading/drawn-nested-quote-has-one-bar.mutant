@@ -1,0 +1,7 @@
+breaks: a nested quote draws one bar whatever its level
+kills: tui-reading/quote-has-a-bar | a nested quote draws a bar per level
+file: internal/ui/messages/render_fork.go
+--- find
+for l := level; l > 0; l-- {
+--- replace
+	for l := min(level, 1); l > 0; l-- {

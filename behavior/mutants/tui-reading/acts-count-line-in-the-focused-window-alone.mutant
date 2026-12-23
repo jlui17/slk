@@ -1,0 +1,9 @@
+breaks: the count line is set in the window with the focus alone, not in the conversation's other windows
+kills: tui-reading/count-line-under-the-channel-name | "📌 1 pin" and "🔖 4 bookmarks" in both windows once a pin is removed
+file: internal/ui/pinsbookmarks.go
+--- find
+		if ch, ok := a.wins.Channel(id); ok && ch.ID == key.channelID && a.winModels[id] != nil {
+			a.winModels[id].SetHeaderRow(messages.HeaderCounts, row)
+--- replace
+		if ch, ok := a.wins.Channel(id); ok && ch.ID == key.channelID && a.winModels[id] != nil && false {
+			a.winModels[id].SetHeaderRow(messages.HeaderCounts, row)

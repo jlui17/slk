@@ -1,0 +1,9 @@
+breaks: a browser that cannot be started is not said
+kills: tui-reading/browser-failure-is-said | "Failed to open link" in the status bar
+file: internal/ui/app.go
+--- find
+			log.Printf("browser launch failed: %v", err)
+			return ToastMsg{Text: "Failed to open link"}
+--- replace
+			log.Printf("browser launch failed: %v", err)
+			return nil

@@ -1,0 +1,7 @@
+breaks: slk gui --new-token rewrites the token while the app runs
+kills: way-in/new-token-refused-while-running | slk gui --new-token while slk gui runs: exit 1
+file: cmd/slk/gui_fork.go
+--- find
+if !held {
+--- replace
+	if !held && !newToken {

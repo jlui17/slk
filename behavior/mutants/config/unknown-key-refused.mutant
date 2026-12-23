@@ -1,0 +1,7 @@
+breaks: a key or a section slk does not know stops the start
+kills: config/unknown-key-or-section-is-ignored | slk gui starts on a file with keys and sections slk does not know
+file: internal/config/config.go
+--- find
+	if err := toml.Unmarshal(data, &cfg); err != nil {
+--- replace
+	if err := toml.NewDecoder(strings.NewReader(string(data))).DisallowUnknownFields().Decode(&cfg); err != nil {

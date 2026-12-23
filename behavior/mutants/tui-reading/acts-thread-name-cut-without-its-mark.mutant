@@ -1,0 +1,7 @@
+breaks: a thread header too wide for its pane cuts the conversation's name with no "…"
+kills: tui-reading/thread-header | the conversation's name cut with "…", "Thread" kept
+file: internal/ui/thread/breadcrumb_fork.go
+--- find
+			channel = ansi.Truncate(channel, room, "…")
+--- replace
+			channel = ansi.Truncate(channel, room, "")

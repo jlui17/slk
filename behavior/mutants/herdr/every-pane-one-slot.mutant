@@ -1,0 +1,7 @@
+breaks: every slk saves its place in the one shared slot, whatever pane it runs in
+kills: herdr/each-pane-has-its-own-place | each pane's place under its own pane id, and the shared slot of the slk outside herdr
+file: cmd/slk/panestate_writer.go
+--- find
+if id := os.Getenv("HERDR_PANE_ID"); id != "" {
+--- replace
+	if id := os.Getenv("HERDR_PANE_ID"); id == "never" {

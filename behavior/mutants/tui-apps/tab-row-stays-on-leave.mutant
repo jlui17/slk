@@ -1,0 +1,7 @@
+breaks: the tab row stays over the conversation chosen after an app's
+kills: tui-apps/home-closes-on-leave | the Home and the tab row are gone
+file: internal/ui/apphome.go
+--- find
+a.messagepane.SetHeaderRow(messages.HeaderTabs, nil)
+--- replace
+	_ = messages.HeaderTabs

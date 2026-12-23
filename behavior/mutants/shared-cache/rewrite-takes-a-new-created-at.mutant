@@ -1,0 +1,8 @@
+breaks: a message written to the cache again takes the time of the rewrite as its created_at
+kills: shared-cache/history-batch-writes-what-single-writes-would | the updated message keeps its created_at
+file: internal/cache/messages.go
+--- find
+text=excluded.text,
+--- replace
+			text=excluded.text,
+			created_at=excluded.created_at,

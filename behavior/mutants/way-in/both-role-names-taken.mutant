@@ -1,0 +1,9 @@
+breaks: an app takes the other role's name as its own
+kills: way-in/each-role-own-name-and-cookie | under the other role's name, GET / with no cookie: 403
+file: internal/gui/apphost.go
+--- find
+func (s *Server) isApp(host string) bool { return s.app != "" && strings.EqualFold(host, s.app) }
+--- replace
+func (s *Server) isApp(host string) bool {
+	return s.app != "" && (strings.EqualFold(host, s.app) || strings.HasPrefix(host, AppHost+":"))
+}

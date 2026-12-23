@@ -1,0 +1,29 @@
+breaks: a slk that once found notify.lock held never asks for it again, so nobody notifies once the holder is gone
+kills: shared-cache/another-slk-notifies-once-the-notifier-is-gone | the other slk's notification once the notifier is gone
+file: internal/notify/leader.go
+--- find
+held, err := l.lock.TryLock()
+if err != nil {
+// An unwritable data directory or a filesystem without locking
+// must not leave the user with no notifications at all;
+// duplicates are the lesser failure.
+return true
+}
+l.held = held
+return held
+}
+--- replace
+	if gaveUp {
+		return false
+	}
+	held, err := l.lock.TryLock()
+	if err != nil {
+		return true
+	}
+	l.held = held
+	gaveUp = !held
+	return held
+}
+
+// gaveUp says this slk asked for the lock once and did not get it.
+var gaveUp bool

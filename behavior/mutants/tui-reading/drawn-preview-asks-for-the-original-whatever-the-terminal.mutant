@@ -1,0 +1,7 @@
+breaks: the preview picks the original whenever it is bigger than the thumbnails, whatever the terminal's size
+kills: tui-reading/picture-preview-picks-its-source | a small terminal never asks for the original
+file: internal/image/fetcher_fork.go
+--- find
+(budget.X > largest.W || budget.Y > largest.H) {
+--- replace
+		(true || budget.X > largest.W || budget.Y > largest.H) {

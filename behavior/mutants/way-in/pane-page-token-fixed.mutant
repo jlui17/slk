@@ -1,0 +1,8 @@
+breaks: every terminal slk serves its page under the same token
+kills: way-in/pane-page-address | a new token for each slk
+file: internal/gui/server.go
+--- find
+return ServeAt(store, images, rand.Text(), 0, "")
+--- replace
+	_ = rand.Text()
+	return ServeAt(store, images, "ABCDEFGHIJKLMNOPQRSTUVWX23", 0, "")

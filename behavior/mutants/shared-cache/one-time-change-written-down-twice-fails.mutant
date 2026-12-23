@@ -1,0 +1,7 @@
+breaks: a start fails when the one-time change it has just run was written down by another slk meanwhile
+kills: shared-cache/two-slks-start-at-once-on-an-old-cache | no slk says "Error: opening cache" on a cache that lacks the names of its one-time changes
+file: internal/cache/db_fork.go
+--- find
+_, err := db.conn.Exec(`INSERT OR IGNORE INTO fork_migrations (name, applied_at) VALUES (?, ?)`, name, time.Now().Unix())
+--- replace
+	_, err := db.conn.Exec(`INSERT INTO fork_migrations (name, applied_at) VALUES (?, ?)`, name, time.Now().Unix())

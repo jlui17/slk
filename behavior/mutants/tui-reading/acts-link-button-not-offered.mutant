@@ -1,0 +1,15 @@
+breaks: a link button is not among the links o offers
+kills: tui-reading/links-offered-are-the-links-drawn | one row per URL, in the order the message draws them
+file: internal/ui/messages/links_fork.go
+--- find
+			for _, e := range v.Elements {
+				if e.URL != "" {
+					below = append(below, Link{URL: e.URL, Label: e.Label})
+				}
+			}
+--- replace
+			for _, e := range v.Elements {
+				if e.URL != "" && false {
+					below = append(below, Link{URL: e.URL, Label: e.Label})
+				}
+			}

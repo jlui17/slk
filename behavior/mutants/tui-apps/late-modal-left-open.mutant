@@ -1,0 +1,7 @@
+breaks: the modal of a run slk gave up on is not closed in Slack
+kills: tui-apps/shortcut-late-modal-closed | a views.close for the modal of the run Esc gave up
+file: internal/ui/appshortcuts.go
+--- find
+return a.closeAppViewCmd(m.TeamID, v.ID, v.RootViewID)
+--- replace
+		return nil

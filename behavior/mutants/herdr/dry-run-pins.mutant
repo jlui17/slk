@@ -1,0 +1,7 @@
+breaks: --dry-run pins like a plain run
+kills: herdr/cli-pin-open-threads | a dry run says what it would pin
+file: cmd/slk/herdr_pin_fork.go
+--- find
+case dryRun:
+--- replace
+		case dryRun && false:

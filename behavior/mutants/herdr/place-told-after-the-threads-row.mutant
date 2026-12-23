@@ -1,0 +1,14 @@
+breaks: opening an agent's thread tells herdr the place after the thread's row, so the row carries the command of the place before
+kills: herdr/resume-rides-every-agent-report | every pane.report_agent of the thread carries the command of the place slk is in, from the first one on
+file: internal/ui/agentthread.go
+--- find
+a.reportPaneState(channelID, threadTS)
+a.updateAgentThread(parent, replies, channelID, threadTS)
+a.snapshotAgentThreadLast(parent, replies, channelID, threadTS)
+return a.maybeRequestAgentTabLabel(parent, replies, channelID, threadTS)
+--- replace
+	a.updateAgentThread(parent, replies, channelID, threadTS)
+	a.snapshotAgentThreadLast(parent, replies, channelID, threadTS)
+	labelCmd := a.maybeRequestAgentTabLabel(parent, replies, channelID, threadTS)
+	a.reportPaneState(channelID, threadTS)
+	return labelCmd

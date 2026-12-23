@@ -1,0 +1,7 @@
+breaks: the card of a linked message of a thread names the channel alone
+kills: tui-reading/linked-message-card-has-a-header | a message of a thread reads "Thread in #channel"
+file: internal/ui/messages/blockkit/attachments_fork.go
+--- find
+if link.ThreadTS != "" || strings.HasPrefix(a.Footer, "Thread in ") {
+--- replace
+	if false && (link.ThreadTS != "" || strings.HasPrefix(a.Footer, "Thread in ")) {

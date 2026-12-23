@@ -1,0 +1,13 @@
+breaks: a lock that was taken is never let go: its file stays open and locked
+kills: config/saves-of-two-slks-both-survive | the lock on config.toml.lock free again after the start's save
+file: internal/filelock/filelock_unix.go
+--- find
+// Closing the descriptor drops the flock; there is no window where
+// the lock outlives the handle.
+return f.Close()
+--- replace
+	go func() {
+		<-make(chan struct{})
+		f.Close()
+	}()
+	return nil

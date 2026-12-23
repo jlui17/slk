@@ -1,0 +1,9 @@
+breaks: the line under a thread's parent reads "1 replies"
+kills: tui-reading/thread-parent-and-replies-line | "1 reply" under the parent of a thread with one reply
+file: internal/ui/messages/layout_fork.go
+--- find
+	label := "replies"
+	if count == 1 {
+--- replace
+	label := "replies"
+	if count == 0 {

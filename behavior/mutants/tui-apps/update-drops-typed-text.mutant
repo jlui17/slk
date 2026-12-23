@@ -1,0 +1,7 @@
+breaks: an update of the modal drops what was typed
+kills: tui-apps/form-updated-keeps-input | the title keeps what was typed
+file: internal/ui/appshortcuts/form.go
+--- find
+n.input.SetValue(o.input.Value())
+--- replace
+			_ = o.input.Value()

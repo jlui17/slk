@@ -1,0 +1,7 @@
+breaks: a report with no message carries an empty one
+kills: herdr/report-shape | message is left out when there is none
+file: internal/herdr/client.go
+--- find
+Message string `json:"message,omitempty"`
+--- replace
+	Message string `json:"message"`

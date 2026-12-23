@@ -1,0 +1,9 @@
+breaks: slk takes a tab herdr would not answer for as one that carries herdr's default name, and renames it
+kills: herdr/tab-named-after-agent-thread | no tab.rename when herdr answers tab.get with an error
+file: internal/herdr/client.go
+--- find
+debuglog.Notify("herdr: tab.get: %v", err)
+return
+--- replace
+			debuglog.Notify("herdr: tab.get: %v", err)
+			current = "1"

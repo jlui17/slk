@@ -1,0 +1,7 @@
+breaks: the status bar's "● Connected" is drawn in the theme's error colour, red
+kills: tui-reading/meaning-is-blue-against-yellow | the status bar's "● Connected" is blue
+file: internal/ui/statusbar/model.go
+--- find
+lipgloss.NewStyle().Foreground(styles.Online).Background(styles.StatusBarBackground).Render("● Connected"))
+--- replace
+			lipgloss.NewStyle().Foreground(styles.Error).Background(styles.StatusBarBackground).Render("● Connected"))

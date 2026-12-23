@@ -1,0 +1,7 @@
+breaks: closing a thread does not save the place again
+kills: herdr/place-saved-as-it-changes | the thread taken off the saved place when the reader closed it
+file: internal/ui/app.go
+--- find
+a.reportPaneState(a.activeChannelID, "")
+--- replace
+		_ = a.activeChannelID

@@ -1,0 +1,13 @@
+breaks: m on an app's Home does not show its Messages tab
+kills: tui-apps/home-tabs-m-switches | the Messages tab: the app's direct message
+file: internal/ui/apphome.go
+--- find
+if !s.model.HomeOnly() {
+return a.showMessagesTab(), true
+}
+return nil, true
+--- replace
+			if !s.model.HomeOnly() && false {
+				return a.showMessagesTab(), true
+			}
+			return nil, true

@@ -1,0 +1,7 @@
+breaks: nine sessions may run
+kills: session-host/at-most-8-sessions | the start for a ninth key
+file: tools/claude-host/host.py
+--- find
+MAX_SESSIONS = 8
+--- replace
+MAX_SESSIONS = 9

@@ -1,0 +1,14 @@
+breaks: a link to a conversation of this workspace is handed to the browser
+kills: tui-reading/link-to-a-conversation-opens-in-slk | #launch open in slk, with its message
+kills: tui-reading/o-opens-the-messages-links | #launch open in slk from the row with the [slk] badge
+file: internal/ui/channel_link_fork.go
+--- find
+	channelID, ok := a.channelLink(rawURL)
+	if !ok {
+		return nil, false
+	}
+--- replace
+	channelID, ok := a.channelLink(rawURL)
+	if ok || !ok {
+		return nil, false
+	}

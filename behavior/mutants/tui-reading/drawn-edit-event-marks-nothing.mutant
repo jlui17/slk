@@ -1,0 +1,7 @@
+breaks: an edit that arrives changes the text and never marks the message edited
+kills: tui-reading/edited-mark-follows-the-text | a continuation that an arriving edit changed shows "(edited)" after its text on the last row
+file: internal/slack/events.go
+--- find
+edited := msg.Message.Edited != nil
+--- replace
+			edited := false

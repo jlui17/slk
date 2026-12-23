@@ -1,0 +1,7 @@
+breaks: a pending task no longer makes its plan in progress
+kills: tui-reading/plan-header-mark-follows-its-tasks | a plan with a pending task is in progress
+file: internal/ui/messages/blockkit/plan_fork.go
+--- find
+case string(slack.TaskCardStatusInProgress), string(slack.TaskCardStatusPending):
+--- replace
+		case string(slack.TaskCardStatusInProgress):

@@ -1,0 +1,7 @@
+breaks: Ctrl+X on a message hands $EDITOR the text as the pane draws it
+kills: tui-reading/editor-shows-the-message-as-text | the list message as text
+file: internal/ui/editor.go
+--- find
+		text := messages.MessageEditorText(target) // fork: messages/editortext_fork.go
+--- replace
+		text := messages.MessageCopyText(target)

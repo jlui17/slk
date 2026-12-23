@@ -1,0 +1,7 @@
+breaks: the new-messages line starts two cells right of the text column
+kills: tui-reading/new-messages-line | the line starts on the text column
+file: internal/ui/messages/layout_fork.go
+--- find
+line := st.Render(strings.Repeat("─", max(tw-4, 1))) + st.Bold(true).Render(" new")
+--- replace
+	line := "  " + st.Render(strings.Repeat("─", max(tw-4, 1))) + st.Bold(true).Render(" new")

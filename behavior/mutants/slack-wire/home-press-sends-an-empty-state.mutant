@@ -1,0 +1,7 @@
+breaks: a press on an app's Home sends an empty state, whatever the view's field values are
+kills: slack-wire/app-home-click-request | the view's field values: the choice just made
+file: internal/slack/apphome_fork.go
+--- find
+state := a.State
+--- replace
+	state := json.RawMessage(nil)

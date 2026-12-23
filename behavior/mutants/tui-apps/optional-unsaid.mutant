@@ -1,0 +1,7 @@
+breaks: an optional input is not marked
+kills: tui-apps/form-draws | "optional" beside the label of an optional input
+file: internal/ui/appshortcuts/form.go
+--- find
+optional = " optional"
+--- replace
+		optional = ""

@@ -1,0 +1,7 @@
+breaks: every start of slk gui makes a new token
+kills: way-in/same-address-after-restart | after SIGINT: gui-token holds the same bytes
+file: cmd/slk/gui_fork.go
+--- find
+if token, ok := readGUIToken(dataDir); ok {
+--- replace
+	if token, ok := readGUIToken(dataDir); ok && token == "" {

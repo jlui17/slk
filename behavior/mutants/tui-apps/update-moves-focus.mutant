@@ -1,0 +1,7 @@
+breaks: an update of the modal puts the focus on the first input, not on the input it was on
+kills: tui-apps/form-updated-keeps-input | the focus stays on its input, though it moved in the form
+file: internal/ui/appshortcuts/form.go
+--- find
+if j == f.focus {
+--- replace
+		if j == f.focus && false {

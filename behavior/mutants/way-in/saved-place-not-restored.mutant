@@ -1,0 +1,8 @@
+breaks: a start reads no saved place: every slk starts where a first start does
+kills: way-in/comes-back-where-it-was | slk gui back in #launch with the same thread open
+file: cmd/slk/panestate_writer.go
+--- find
+return w, &st
+--- replace
+	_ = st
+	return w, nil

@@ -1,0 +1,7 @@
+breaks: every agent checkout's host lives in one folder, whatever the checkout's path
+kills: session-host/folder-per-role-and-checkout | status agent in checkout a finds the host in its folder
+file: tools/claude-host/host.py
+--- find
+    return os.path.join(base, "claude-host-agent-" + hashlib.sha256(checkout.encode()).hexdigest()[:8])
+--- replace
+    return os.path.join(base, "claude-host-agent-" + hashlib.sha256(b"").hexdigest()[:8])

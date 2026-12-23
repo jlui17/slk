@@ -1,0 +1,7 @@
+breaks: a shortcut's run does not say which message it is run on
+kills: slack-wire/shortcut-run-request | context names the conversation and the message
+file: internal/slack/appactions_fork.go
+--- find
+}{channelID, messageTS})
+--- replace
+	}{channelID, ""})

@@ -1,0 +1,7 @@
+breaks: a styled run that starts or ends inside a word is written with its marker right against the word, where it does not pair
+kills: tui-reading/part-of-a-word-can-be-styled | the words read whole, with no stray marker and no gap
+file: internal/ui/messages/blockkit/richtext_runs_fork.go
+--- find
+if (styled || prevStyled) && b.Len() > 0 && out != "" && markerMeetsWord(b.String(), out) {
+--- replace
+		if false && (styled || prevStyled) && b.Len() > 0 && out != "" && markerMeetsWord(b.String(), out) {

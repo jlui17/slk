@@ -1,0 +1,7 @@
+breaks: a record of any label slk once wrote lets it rename the tab, whatever the tab carries now
+kills: herdr/never-renames-a-tab-the-user-named | no tab.rename for a tab the reader named, while slk's mark on the pane names another label
+file: internal/herdr/client.go
+--- find
+return ok && last == current
+--- replace
+	return ok && last != ""

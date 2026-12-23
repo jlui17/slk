@@ -1,0 +1,21 @@
+breaks: a turn swaps the mark only in the first pane drawn; a later pane keeps the shape of its last full draw, which a redraw at the same frame would not draw
+kills: tui-reading/a-turn-equals-a-redraw | each of the four shapes on a mark of the channel pane and on a mark of the thread pane
+file: internal/ui/planspin_fork.go
+--- find
+for _, d := range a.planSpin.drawn {
+if !d.pane.PlanSpinShown() {
+continue
+}
+turned = true
+d.turnTo(next)
+--- replace
+	for n, d := range a.planSpin.drawn {
+		if !d.pane.PlanSpinShown() {
+			continue
+		}
+		turned = true
+		if n > 0 {
+			d.pane.SetPlanSpinFrame(next)
+			continue
+		}
+		d.turnTo(next)

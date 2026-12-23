@@ -1,0 +1,7 @@
+breaks: outside herdr, a mention of an unknown user calls the user lookup slk has none of
+kills: tui-reading/unknown-mention-keeps-its-id | "@UNOBODY has the rollback steps" in the pins
+file: internal/ui/agentthread.go
+--- find
+			if userInfo == nil {
+--- replace
+			if false {

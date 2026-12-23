@@ -1,0 +1,7 @@
+breaks: the focused pane's border is the rounded one every other pane has
+kills: tui-reading/focused-pane-has-a-thick-border | at the start the channel pane has focus: it alone has the thick border
+file: internal/ui/styles/styles.go
+--- find
+BorderStyle(lipgloss.ThickBorder()).BorderForeground(FocusBorderColor).BorderBackground(Background).Background(Background)
+--- replace
+		BorderStyle(lipgloss.RoundedBorder()).BorderForeground(FocusBorderColor).BorderBackground(Background).Background(Background)

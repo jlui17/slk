@@ -1,0 +1,7 @@
+breaks: a message that arrives behind an app's Home counts as on screen, and is marked read
+kills: tui-apps/home-behind-stays-unread | the arrival behind the Home stays unread
+file: internal/ui/app.go
+--- find
+channelDrawn := f.MsgWidth > 0 && a.view != ViewAppHome
+--- replace
+	channelDrawn := f.MsgWidth > 0

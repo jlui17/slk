@@ -1,0 +1,7 @@
+breaks: Slack's answer about a person fills the card whoever it shows by then
+kills: tui-apps/card-fetch | the card of Ben as it was after Slack's answer about Cleo arrived
+file: internal/ui/profilecard.go
+--- find
+if a.mode != ModeProfileCard || m.teamID != s.teamID || m.userID != s.model.Profile().UserID {
+--- replace
+	if a.mode != ModeProfileCard || m.teamID != s.teamID {

@@ -1,0 +1,7 @@
+breaks: a view event that carries no view is dropped
+kills: tui-apps/view-without-body-is-fetched | a views.get for the view the event named
+file: cmd/slk/rtm_handler_fork.go
+--- find
+view = h.fetchViewFor(evt.ViewID)
+--- replace
+		view = nil

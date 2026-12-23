@@ -1,0 +1,10 @@
+breaks: the open command is slk whatever [herdr] open_command says
+kills: config/open-command-is-what-a-new-tab-pane-or-reboot-runs | O types the open command, the link in single quotes, and Enter, into the new tab
+file: internal/config/config_herdr.go
+--- find
+	if h.OpenCommand != "" {
+		return h.OpenCommand
+	}
+	return "slk"
+--- replace
+	return "slk"

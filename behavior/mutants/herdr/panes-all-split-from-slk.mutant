@@ -1,0 +1,7 @@
+breaks: every pane of a batch is split from slk's own pane
+kills: herdr/picker-for-several-links | each pane is split to the right of the one opened before it, none taking focus
+file: internal/ui/reducer_links_fork.go
+--- find
+split = paneID
+--- replace
+				split = paneID[:0]

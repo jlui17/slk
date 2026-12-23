@@ -1,0 +1,7 @@
+breaks: a batch that opened only some links says it opened all
+kills: herdr/partial-batch-says-how-many-opened | "Opened 2 of 3 herdr tabs"
+file: internal/ui/reducer_links_fork.go
+--- find
+case opened < total:
+--- replace
+		case opened < 0:

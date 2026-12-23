@@ -1,0 +1,7 @@
+breaks: [claude_code] chrome = false is read from the file and then dropped: a session starts as if the key were not set
+kills: config/every-fork-key-is-read-under-its-documented-name | [claude_code] chrome = false starts the session with Claude in Chrome off, on a machine that has it
+file: cmd/slk/claudehost_wiring.go
+--- find
+	case cc.Chrome != nil:
+--- replace
+	case cc.Chrome != nil && false:

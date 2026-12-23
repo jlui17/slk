@@ -1,0 +1,7 @@
+breaks: an ended session is kept a thousand times its time
+kills: session-host/ended-session-forgotten-after-30-minutes | a welcome that no longer names the ended session
+file: tools/claude-host/host.py
+--- find
+            for k in [k for k, b in self.buffers.items() if b.ended_at is not None and now - b.ended_at >= self.ended_keep]:
+--- replace
+            for k in [k for k, b in self.buffers.items() if b.ended_at is not None and now - b.ended_at >= self.ended_keep * 1000]:

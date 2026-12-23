@@ -1,0 +1,9 @@
+breaks: a staged read mark is sent when its wait runs out, in view or not
+kills: herdr/unviewed-pane-marks-nothing-read | no read mark while the tab is not in view
+file: internal/ui/app.go
+--- find
+if !a.PaneViewed() {
+// Parked in a background herdr tab: the slots stay staged, and
+--- replace
+	if false {
+		// Parked in a background herdr tab: the slots stay staged, and

@@ -1,0 +1,21 @@
+breaks: a picture is written to its file in the image cache in place, in two halves, where it was written beside and renamed
+kills: shared-cache/image-cache-entry-is-whole-or-old-never-partial | every read of the picture's file got the whole picture
+file: internal/image/cache_fork.go
+--- find
+f, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+if err != nil {
+return err
+}
+tmp := f.Name()
+defer os.Remove(tmp)
+--- replace
+	f, err := os.OpenFile(filepath.Join(filepath.Dir(path), filepath.Base(path)), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	tmp := path
+	f.Write(data[:len(data)/2])
+	for i := 0; i < 200000; i++ {
+		os.Stat(path)
+	}
+	data = data[len(data)/2:]

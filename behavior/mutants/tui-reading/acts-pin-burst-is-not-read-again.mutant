@@ -1,0 +1,7 @@
+breaks: pins that changed while they were read are not read again when the read lands
+kills: tui-reading/pins-dialog-reads-both-lists-each-time | one more pins.list once the read on its way landed
+file: internal/ui/pinsbookmarks.go
+--- find
+	if r.stale && a.dialogShows(m.key) {
+--- replace
+	if false && r.stale && a.dialogShows(m.key) {

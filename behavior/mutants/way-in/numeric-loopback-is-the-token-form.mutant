@@ -1,0 +1,7 @@
+breaks: a Host of 127.0.0.1 at any port is served as the token form, as localhost at the page's port is
+kills: way-in/wrong-host-refused | Host 127.0.0.1:<port>, GET of the way in: 403 "Wrong host."
+file: internal/gui/server.go
+--- find
+case r.Host == s.public:
+--- replace
+		case r.Host == s.public, strings.HasPrefix(r.Host, "127.0.0.1:"):

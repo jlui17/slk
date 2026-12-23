@@ -1,0 +1,8 @@
+breaks: a mention of a user is drawn as plain text, with no hyperlink to the profile
+kills: tui-reading/mention-is-a-link-to-the-profile | is a hyperlink to Ben's profile in the workspace
+file: internal/ui/messages/profilelink_fork.go
+--- find
+return osc8Hyperlink(slackurl.ProfileURL(domain, userID), drawn)
+--- replace
+	_ = slackurl.ProfileURL(domain, userID)
+	return drawn

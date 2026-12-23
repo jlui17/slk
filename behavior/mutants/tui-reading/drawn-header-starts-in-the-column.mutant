@@ -1,0 +1,11 @@
+breaks: the channel pane's header starts on the column's left edge, not on the pane's
+kills: tui-reading/pane-header-and-scrollbar-stay-at-the-edges | the header row stays at the pane's left edge
+file: internal/ui/messages/model.go
+--- find
+Bold(true).
+Padding(0, 1)
+title := headerStyle.Render(fmt.Sprintf("%s %s", ChannelGlyph(m.channelType), m.channelName))
+--- replace
+			Bold(true).
+			Padding(0, 1, 0, 1+ColumnMargin(width))
+		title := headerStyle.Render(fmt.Sprintf("%s %s", ChannelGlyph(m.channelType), m.channelName))

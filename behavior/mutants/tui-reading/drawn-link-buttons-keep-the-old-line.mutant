@@ -1,0 +1,7 @@
+breaks: a message whose controls are all link buttons keeps upstream's line
+kills: tui-reading/link-button-says-o-to-open | under buttons that all open a link the line reads "o to open"
+file: internal/ui/messages/links_fork.go
+--- find
+return "o to open"
+--- replace
+		return InteractiveHint(msg)

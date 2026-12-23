@@ -1,0 +1,7 @@
+breaks: a client that read nothing for the send wait gets no more events, and its connection stays open
+kills: session-host/connection-that-reads-nothing-is-dropped | the connection that read nothing, closed by the host
+file: tools/claude-host/host.py
+--- find
+                self.close()
+--- replace
+

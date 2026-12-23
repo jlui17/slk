@@ -1,0 +1,11 @@
+breaks: after its pane moved slk goes on naming the tab it was launched in: it names the tab the pane left
+kills: herdr/follows-a-moved-pane | slk asks for the tab the pane moved to, and renames that one
+file: internal/herdr/client.go
+--- find
+if p.TabID != "" {
+r.tabID = p.TabID
+}
+--- replace
+	if p.TabID == "never" {
+		r.tabID = p.TabID
+	}

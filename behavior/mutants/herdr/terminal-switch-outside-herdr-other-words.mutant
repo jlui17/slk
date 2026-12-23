@@ -1,0 +1,7 @@
+breaks: alt+w outside herdr is not refused as a switch
+kills: herdr/switch-refusals | the terminal's words outside herdr
+file: internal/ui/threadpage_paneswitch_fork.go
+--- find
+case a.threadPage.pane.Zoom == nil:
+--- replace
+	case a.threadPage.pane.Zoom == nil && false:

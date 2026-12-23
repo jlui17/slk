@@ -1,0 +1,7 @@
+breaks: a mark from before pinned threads gets no pinned_at
+kills: shared-cache/agent-marks-from-before-pinned-threads-become-pins | each mark pinned at the time it was marked
+file: internal/cache/pinnedthreads_fork.go
+--- find
+`UPDATE agent_thread_marks SET pinned_at = marked_at WHERE pinned_at = 0`)
+--- replace
+		`UPDATE agent_thread_marks SET pinned_at = pinned_at WHERE pinned_at = 0`)

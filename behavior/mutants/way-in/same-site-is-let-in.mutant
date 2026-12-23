@@ -1,0 +1,7 @@
+breaks: a request another page of the same site made (another port of the app's name) is served
+kills: way-in/only-the-pages-own-requests | Sec-Fetch-Site: same-site, GET /: 403 "Only the app's own page may ask this."
+file: internal/gui/apphost.go
+--- find
+case site == "same-origin":
+--- replace
+	case site == "same-origin", site == "same-site":

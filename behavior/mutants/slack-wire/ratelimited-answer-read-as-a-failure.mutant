@@ -1,0 +1,7 @@
+breaks: an answer of ratelimited to pins.list or bookmarks.list is said as any other refusal, not as a rate limit
+kills: slack-wire/pins-bookmarks-refusals | Wait a few seconds, then press r to retry
+file: internal/slack/pinsbookmarks_fork.go
+--- find
+if errors.As(err, &refused) && refused.Err == "ratelimited" {
+--- replace
+		if errors.As(err, &refused) && refused.Err == "rate limited" {

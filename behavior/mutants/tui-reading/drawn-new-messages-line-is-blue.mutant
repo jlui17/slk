@@ -1,0 +1,7 @@
+breaks: the new-messages line is drawn in the theme's primary colour, blue
+kills: tui-reading/meaning-is-blue-against-yellow | the new-messages line is yellow or orange
+file: internal/ui/messages/layout_fork.go
+--- find
+st := lipgloss.NewStyle().Background(styles.Background).Foreground(styles.NewMessages)
+--- replace
+	st := lipgloss.NewStyle().Background(styles.Background).Foreground(styles.Primary)

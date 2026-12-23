@@ -1,0 +1,13 @@
+breaks: a host that starts after a kill ends every pid children.json lists, whatever its start time
+kills: session-host/host-after-a-kill-ends-only-what-it-left | the program listed with another start time and the one not listed still run
+file: tools/claude-host/host.py
+--- find
+                and isinstance(r.get("started"), str) and r["started"] and started_at(r["pid"]) == r["started"]]
+        for sig, wait in ((signal.SIGTERM, STOP_TERM_AFTER), (signal.SIGKILL, 0)):
+            # A pid freed since the last pass may be another process's now.
+            left = [r for r in left if started_at(r["pid"]) == r["started"]]
+--- replace
+                and isinstance(r.get("started"), str) and r["started"]]
+        for sig, wait in ((signal.SIGTERM, STOP_TERM_AFTER), (signal.SIGKILL, 0)):
+            # A pid freed since the last pass may be another process's now.
+            left = list(left)

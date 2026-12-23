@@ -1,0 +1,7 @@
+breaks: a redraw that adds two links warns of nothing
+kills: tui-apps/home-o-several-links-warns | the toast "! relay added 2 links: pick one on the Home"
+file: internal/ui/apphome.go
+--- find
+case len(added) > 1:
+--- replace
+	case len(added) > 2:

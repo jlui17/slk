@@ -1,0 +1,7 @@
+breaks: a form taller than the terminal stays at its top
+kills: tui-apps/form-fits-terminal | the focus on the input "Team" (› before its label)
+file: internal/ui/appshortcuts/model.go
+--- find
+start := min(max(end-room, 0), top)
+--- replace
+		start := min(max(end-room, 0), top) * 0

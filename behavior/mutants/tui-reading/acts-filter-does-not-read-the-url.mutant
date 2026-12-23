@@ -1,0 +1,7 @@
+breaks: the picker's filter does not read the URL a row draws
+kills: tui-reading/picker-window-and-filter | the title's "1 match" for the filter "doc/7"
+file: internal/ui/copy_from_message.go
+--- find
+	item := linkpicker.Item{URL: l.URL, Label: label, FilterText: whole + " " + l.URL, InApp: a.opensInSlk(l.URL)}
+--- replace
+	item := linkpicker.Item{URL: l.URL, Label: label, FilterText: whole + " ", InApp: a.opensInSlk(l.URL)}

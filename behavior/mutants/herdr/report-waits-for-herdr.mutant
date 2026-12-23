@@ -1,0 +1,23 @@
+breaks: a report is sent on the caller's goroutine and tried again until herdr answers
+kills: herdr/herdr-down-does-not-stall-slk | the thread opened by Enter, while herdr refuses every connection
+file: internal/herdr/client.go
+--- find
+if !r.draining {
+r.draining = true
+go r.drain()
+}
+return answered
+--- replace
+	for len(r.outbox) > 0 {
+		next := r.outbox[0]
+		r.outbox = r.outbox[1:]
+		_, err := r.exchange(next.line, sendTimeout)
+		for err != nil {
+			time.Sleep(sendTimeout)
+			_, err = r.exchange(next.line, sendTimeout)
+		}
+		if next.answered != nil {
+			close(next.answered)
+		}
+	}
+	return answered

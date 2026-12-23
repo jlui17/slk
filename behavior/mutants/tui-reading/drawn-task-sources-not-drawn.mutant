@@ -1,0 +1,7 @@
+breaks: an opened task draws no sources
+kills: tui-reading/open-plan-shows-its-tasks | and a task's details, output and sources come under its title
+file: internal/ui/messages/blockkit/plan_fork.go
+--- find
+rows = append(rows, renderTextLinesMuted("Sources: "+strings.Join(links, ", "), ctx, bodyW)...)
+--- replace
+		_ = links

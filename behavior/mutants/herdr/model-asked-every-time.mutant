@@ -1,0 +1,7 @@
+breaks: slk asks the label model each time the tracked thread's replies load
+kills: herdr/one-automatic-model-label-per-agent-thread | one request to the label model for the thread, also after a reply came and it was closed and opened again
+file: internal/ui/agenttablabel.go
+--- find
+a.agentSidebar.labelRequested = true
+--- replace
+	a.agentSidebar.labelRequested = false

@@ -1,0 +1,7 @@
+breaks: the pins are listed oldest pinned first
+kills: slack-wire/pins-and-bookmarks-reads | the pins most recently pinned first
+file: internal/slack/pinsbookmarks_fork.go
+--- find
+sort.SliceStable(pins, func(i, j int) bool { return pins[i].Created > pins[j].Created })
+--- replace
+	sort.SliceStable(pins, func(i, j int) bool { return pins[i].Created < pins[j].Created })

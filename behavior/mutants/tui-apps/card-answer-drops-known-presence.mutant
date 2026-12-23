@@ -1,0 +1,9 @@
+breaks: an answer that carries no presence takes away the presence the card showed
+kills: tui-apps/card-fetch | the presence slk knew, after an answer whose presence request failed, and the local time from the answer
+file: internal/ui/profilecard/model.go
+--- find
+if fetched.Presence == "" {
+fetched.Presence = m.p.Presence
+}
+--- replace
+	_ = m.p.Presence

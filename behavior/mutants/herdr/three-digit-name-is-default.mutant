@@ -1,0 +1,7 @@
+breaks: a tab named with a number of three or four digits (100, 2024) is taken for herdr's default name and renamed
+kills: herdr/never-renames-a-tab-the-user-named | no tab.rename for a tab the reader named, a number of three digits
+file: internal/herdr/client.go
+--- find
+if len(label) > 2 {
+--- replace
+	if len(label) > 4 {

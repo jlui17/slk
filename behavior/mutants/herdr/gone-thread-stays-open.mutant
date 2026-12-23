@@ -1,0 +1,7 @@
+breaks: a thread Slack no longer has stays open
+kills: herdr/saved-place-gone-falls-back | the gone thread closed, slk in its conversation #general
+file: internal/ui/reducer_threads_fork.go
+--- find
+if !m.Gone {
+--- replace
+	if !m.Gone || true {

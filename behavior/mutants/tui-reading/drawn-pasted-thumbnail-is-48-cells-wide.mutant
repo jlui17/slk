@@ -1,0 +1,7 @@
+breaks: a pasted picture's thumbnail may be 48 cells wide, where 32 is the most
+kills: tui-reading/pasted-pictures-show-above-the-box | is drawn 32 cells wide, no wider
+file: internal/ui/compose_preview_fork.go
+--- find
+pastePreviewMaxCols = 32
+--- replace
+	pastePreviewMaxCols = 48

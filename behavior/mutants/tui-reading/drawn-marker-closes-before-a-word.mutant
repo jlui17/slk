@@ -1,0 +1,8 @@
+breaks: a marker closes a style though a letter or a digit follows it, so "*half*way" draws "half" styled and without its markers
+kills: tui-reading/bold-and-strike-pair-as-slack-pairs-them | a marker with a word character right after it closes nothing
+file: internal/ui/messages/emphasis_fork.go
+--- find
+if j >= len(runes) || runes[j] != delim || j == i+1 || !runHugsText(runes, i, j) ||
+(j+1 < len(runes) && isDelimWordRune(runes[j+1])) {
+--- replace
+		if j >= len(runes) || runes[j] != delim || j == i+1 || !runHugsText(runes, i, j) {

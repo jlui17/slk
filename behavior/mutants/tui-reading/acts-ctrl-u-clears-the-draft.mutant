@@ -1,0 +1,11 @@
+breaks: Ctrl+U in a message box clears the whole draft
+kills: tui-reading/editor-is-ctrl-x | the second line cut to what follows the cursor, the first line whole
+file: internal/ui/mode_insert.go
+--- find
+	pickerActive := target.PickerActive()
+--- replace
+	if code == 'u' && mod == tea.ModCtrl {
+		target.SetValue("")
+		return nil
+	}
+	pickerActive := target.PickerActive()

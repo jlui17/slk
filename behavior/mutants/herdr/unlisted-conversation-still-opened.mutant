@@ -1,0 +1,7 @@
+breaks: a saved conversation is opened whether the workspace still lists it or not
+kills: herdr/saved-place-gone-falls-back | the last conversation visited that is still listed, #agents, in place of the saved #launch
+file: cmd/slk/panestate_writer.go
+--- find
+if !channelIDSet(wctx.Channels)[ch] {
+--- replace
+	if false {

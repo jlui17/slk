@@ -1,0 +1,8 @@
+breaks: a thread whose replies finish loading is marked read at once though the tab is not in view
+kills: herdr/unviewed-pane-marks-nothing-read | no read mark for the thread's replies that finished loading while the tab is not in view
+kills: herdr/held-read-mark-goes-on-return | no read mark before the return for the thread's replies that finished loading while the tab was away
+file: internal/ui/reducer_threads_fork.go
+--- find
+if !a.PaneViewed() || !a.terminalFocused {
+--- replace
+	if !a.terminalFocused {

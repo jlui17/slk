@@ -1,0 +1,7 @@
+breaks: a pinned top-level message opens as its permalink does, thread and all
+kills: tui-reading/pin-opens-at-its-message | its thread is not opened
+file: internal/ui/pinsbookmarks.go
+--- find
+	return link, link != "" && (reply || p.TS == "" || a.herdrOpener(target) != nil)
+--- replace
+	return link, link != "" && (reply || true)

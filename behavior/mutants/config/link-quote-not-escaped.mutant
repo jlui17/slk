@@ -1,0 +1,7 @@
+breaks: a single quote in the link is typed into the new tab's or pane's shell as it is, not escaped
+kills: config/open-command-is-what-a-new-tab-pane-or-reboot-runs | O types the link with its single quote escaped for the shell
+file: internal/herdr/tabopen.go
+--- find
+	command := openCommand + " '" + strings.ReplaceAll(rawURL, "'", `'\''`) + "'"
+--- replace
+	command := openCommand + " '" + strings.ReplaceAll(rawURL, "'", "'") + "'"

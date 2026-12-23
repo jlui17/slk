@@ -1,0 +1,7 @@
+breaks: a refreshed list of the Threads view puts the selection on its first row, not on the thread it was on
+kills: slack-wire/threads-page-opens-no-thread | the selection still on the thread the reader is reading
+file: internal/ui/threadsview/model.go
+--- find
+newSel = i
+--- replace
+				newSel = 0 * i

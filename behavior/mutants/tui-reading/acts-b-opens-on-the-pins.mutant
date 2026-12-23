@@ -1,0 +1,7 @@
+breaks: B opens the dialog with the cursor in the pins
+kills: tui-reading/pins-dialog-opens | the dialog after B, the cursor on the first bookmark
+file: internal/ui/pinsbookmarks.go
+--- find
+		return a.openPinsBookmarks(pinsbookmarks.Bookmarks)
+--- replace
+		return a.openPinsBookmarks(pinsbookmarks.Pins)

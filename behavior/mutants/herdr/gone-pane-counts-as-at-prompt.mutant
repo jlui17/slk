@@ -1,0 +1,7 @@
+breaks: a pane herdr no longer has is typed into like one at its prompt
+kills: herdr/cli-reboot-types-only-at-a-bare-prompt | the open command and Enter typed into the panes at their prompt, and into no other pane
+file: cmd/slk/herdr_cli_fork.go
+--- find
+plan = append(plan, paneAction{s.PaneKey, paneStale})
+--- replace
+			plan = append(plan, paneAction{s.PaneKey, paneLaunch})

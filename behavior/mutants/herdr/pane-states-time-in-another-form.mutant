@@ -1,0 +1,7 @@
+breaks: slk herdr pane states prints the time in another form
+kills: herdr/cli-pane-states | the time the place was saved
+file: cmd/slk/herdr_cli_fork.go
+--- find
+r.UpdatedAt.Local().Format(time.DateTime))
+--- replace
+			r.UpdatedAt.Local().Format(time.RFC1123))

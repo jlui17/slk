@@ -1,0 +1,8 @@
+breaks: a conversation that stays on screen has its pins read from pins.list
+kills: tui-reading/pin-count-costs-no-pins-list | no pins.list
+file: internal/ui/pinsbookmarks.go
+--- find
+	if l.pinCount < 0 && !m.history {
+--- replace
+	cmds = append(cmds, a.readList(m.key, pinsbookmarks.Pins))
+	if l.pinCount < 0 && !m.history {

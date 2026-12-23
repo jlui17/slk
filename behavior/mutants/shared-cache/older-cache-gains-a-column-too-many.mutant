@@ -1,0 +1,8 @@
+breaks: this build adds one more column to the older slk's groups than its place
+kills: shared-cache/cache-from-the-older-build-gains-one-column-and-loses-nothing | the columns this build adds to the older slk's tables are first_prompt and place_at in agent_thread_marks, place_at in pinned_thread_groups, fast in pinned_thread_session_options, and fast, question, continued_at, continue_open, halt_why, ended_by and end_written_for in pinned_thread_sessions, and no other
+file: internal/cache/pinnedthreadplace_fork.go
+--- find
+		`ALTER TABLE pinned_thread_groups ADD COLUMN place_at INTEGER NOT NULL DEFAULT 0`,
+--- replace
+		`ALTER TABLE pinned_thread_groups ADD COLUMN place_at INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE pinned_thread_groups ADD COLUMN placed_by INTEGER NOT NULL DEFAULT 0`,

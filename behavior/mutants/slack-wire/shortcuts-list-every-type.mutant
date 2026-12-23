@@ -1,0 +1,11 @@
+breaks: the message shortcuts offered include the shortcuts that are no message's
+kills: slack-wire/shortcut-list-request | a shortcut that is no message's is left out
+file: internal/slack/appactions_fork.go
+--- find
+if a.Type != "message_action" {
+continue
+}
+--- replace
+			if false {
+				continue
+			}

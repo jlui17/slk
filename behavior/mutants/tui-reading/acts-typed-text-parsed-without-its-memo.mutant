@@ -1,0 +1,7 @@
+breaks: typed text is converted without the memo that keeps the conversion linear
+kills: tui-reading/send-returns-at-once-on-any-text | the message of unclosed markers sent
+file: internal/slack/mrkdwn/parser.go
+--- find
+	blk, _ := block(&mdState{parseAngled: parseAngled, memo: newParseMemo(src)}, buf)
+--- replace
+	blk, _ := block(&mdState{parseAngled: parseAngled, memo: nil}, buf)

@@ -1,0 +1,7 @@
+breaks: a row's title carries a seq a millisecond older than the row's
+kills: herdr/seq-always-rises | the seq of every request is not older than the seq of the request before it
+file: internal/herdr/client.go
+--- find
+meta.Seq = nextSeq()
+--- replace
+	meta.Seq = agent.Seq - 1000000

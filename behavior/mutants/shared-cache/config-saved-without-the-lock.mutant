@@ -1,0 +1,7 @@
+breaks: a slk saves its config without waiting for config.toml.lock
+kills: shared-cache/config-saves-of-two-slks-both-survive | both saves in the file: the theme one slk saved and the rule the other saved
+file: cmd/slk/config_lock.go
+--- find
+held = acquireConfigLock(lock)
+--- replace
+	held = false

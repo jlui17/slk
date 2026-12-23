@@ -1,0 +1,7 @@
+breaks: an app's replacement of its reader-only message is dropped, as upstream drops it
+kills: tui-apps/ephemeral-replaced-in-place | the new content in the old one's place
+file: internal/slack/events.go
+--- find
+dispatchChangedEphemeral(data, msg, handler) // fork: events_fork.go
+--- replace
+				_ = data

@@ -1,0 +1,7 @@
+breaks: a fetched message's text never replaces its row's day
+kills: tui-reading/picker-shows-where-a-slack-link-goes | the two messages' texts in their rows
+file: internal/ui/reducer_links_fork.go
+--- find
+	a.linkPicker.SetDisplay(m.Index, text)
+--- replace
+	_ = text

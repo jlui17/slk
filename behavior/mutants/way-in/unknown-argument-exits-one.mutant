@@ -1,0 +1,9 @@
+breaks: an unknown argument of slk gui exits 1, as any failure does
+kills: way-in/help-and-unknown-argument | an unknown argument exits 2
+file: cmd/slk/gui_fork.go
+--- find
+guiUsage(os.Stderr)
+return 2
+--- replace
+			guiUsage(os.Stderr)
+			return 1

@@ -1,0 +1,8 @@
+breaks: a slk that reconnects marks every conversation of the shared cache stale, for every slk
+kills: shared-cache/one-slks-reconnect-leaves-the-others-cache-fresh | channels.synced_at of #launch is untouched by the reconnect
+file: cmd/slk/reconnect_sync_fork.go
+--- find
+r.program.Send(ui.CacheStaleBeforeMsg{WorkspaceID: r.workspaceID, Before: time.Now()})
+--- replace
+	_ = r.db.MarkChannelsStale(r.workspaceID, "")
+	r.program.Send(ui.CacheStaleBeforeMsg{WorkspaceID: r.workspaceID, Before: time.Now()})

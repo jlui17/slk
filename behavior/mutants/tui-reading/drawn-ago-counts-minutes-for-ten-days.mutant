@@ -1,0 +1,7 @@
+breaks: {ago} counts in minutes up to ten days
+kills: tui-reading/date-token-ago | {ago} reads in its largest whole unit
+file: internal/ui/messages/datetoken_fork.go
+--- find
+case d < time.Hour:
+--- replace
+	case d < 240*time.Hour:

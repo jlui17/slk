@@ -1,0 +1,8 @@
+breaks: a page of history written to the cache writes its first message only
+kills: shared-cache/history-batch-writes-what-single-writes-would | a row for each message of the page
+kills: shared-cache/deleted-cache-is-rebuilt-and-loses-only-what-slk-alone-held | the messages of #general in the new cache
+file: internal/cache/messages_fork.go
+--- find
+for _, m := range msgs {
+--- replace
+	for _, m := range msgs[:1] {

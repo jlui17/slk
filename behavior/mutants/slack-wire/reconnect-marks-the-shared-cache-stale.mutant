@@ -1,0 +1,7 @@
+breaks: a reconnect writes into the cache every slk shares that no conversation was ever synced
+kills: slack-wire/reconnect-leaves-the-shared-cache-alone | the cache says #launch was synced when it was
+file: cmd/slk/reconnect_sync.go
+--- find
+r.sendCacheWatermark()
+--- replace
+	_ = r.db.MarkChannelsStale(r.workspaceID, active)

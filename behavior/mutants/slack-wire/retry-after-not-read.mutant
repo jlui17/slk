@@ -1,0 +1,7 @@
+breaks: the retry_after of an error frame is not read, and slk dials again after its own wait
+kills: slack-wire/retry-after-on-error-frame | slk waits the 5 s of retry_after
+file: internal/slack/websocket_fork.go
+--- find
+o.retryAfter = time.Duration(secs * float64(time.Second))
+--- replace
+		o.retryAfter = time.Duration(secs * 0)

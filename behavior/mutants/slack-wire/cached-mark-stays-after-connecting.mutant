@@ -1,0 +1,9 @@
+breaks: "cached · syncing" stays in the status bar after the workspace connected
+kills: slack-wire/cache-first-gives-way-to-slack | "Connected" with "cached · syncing" gone, once Slack answers
+file: internal/ui/cachefirst_fork.go
+--- find
+provisional := a.provisionalTeamID != "" && a.provisionalTeamID == m.TeamID
+a.clearProvisional()
+--- replace
+	provisional := a.provisionalTeamID != "" && a.provisionalTeamID == m.TeamID
+	a.provisionalTeamID, a.provisionalTeamName = "", ""

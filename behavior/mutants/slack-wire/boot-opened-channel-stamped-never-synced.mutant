@@ -1,0 +1,7 @@
+breaks: the channel the boot opened is stamped as never synced, so slk reads its messages again when it shows it
+kills: slack-wire/boot-opened-channel-not-fetched-twice | of one message: the pin count's read, not a second read of the messages
+file: cmd/slk/bootstrap_history_fork.go
+--- find
+if err := stampSyncedIfKept(db, res.OpenedChannelID, now, keepFetched(db, res.OpenedChannelID, batch)); err != nil { // history_fork.go
+--- replace
+	if err := stampSyncedIfKept(db, res.OpenedChannelID, 0, keepFetched(db, res.OpenedChannelID, batch)); err != nil { // history_fork.go

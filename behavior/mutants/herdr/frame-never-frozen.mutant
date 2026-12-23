@@ -1,0 +1,7 @@
+breaks: slk draws every frame, in view or not
+kills: herdr/frozen-frame-while-not-in-view | the frame slk drew last, after a message arrived and Ctrl+B was pressed while its tab is not in view
+file: internal/ui/viewgate_fork.go
+--- find
+return a.lastView.view, true
+--- replace
+	return tea.View{}, false

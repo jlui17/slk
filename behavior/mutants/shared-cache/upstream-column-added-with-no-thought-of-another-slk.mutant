@@ -1,0 +1,7 @@
+breaks: a start that finds a column of upstream's missing fails when another slk has added it by the time its own add runs
+kills: shared-cache/two-slks-start-at-once-on-an-old-cache | no slk says "Error: opening cache" on a cache that lacks
+file: internal/cache/db.go
+--- find
+if err := db.addColumn(ddl); err != nil { // fork: db_fork.go; another slk starting at once may have added it
+--- replace
+	if _, err := db.conn.Exec(ddl); err != nil {

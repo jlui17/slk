@@ -1,0 +1,7 @@
+breaks: with no relay slk gui listens at every IPv4 address of the machine
+kills: way-in/both-loopbacks-and-nothing-else | a connection to the port at another address of the machine
+file: internal/gui/server.go
+--- find
+v4, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+--- replace
+		v4, err := net.Listen("tcp4", net.JoinHostPort("0.0.0.0", strconv.Itoa(port)))

@@ -1,0 +1,7 @@
+breaks: the share of several files lists the first file alone
+kills: slack-wire/upload-one-message-all-files | one files.completeUploadExternal that lists every file
+file: internal/slack/upload.go
+--- find
+Files:   summaries,
+--- replace
+		Files:   summaries[:1],

@@ -1,0 +1,7 @@
+breaks: a reader-only message Slack deleted is still remembered
+kills: tui-apps/ephemeral-deleted-stays-gone | the deleted reader-only message not coming back when the conversation is loaded again
+file: internal/ui/ephemeral_fork.go
+--- find
+e[channelID] = slices.DeleteFunc(e[channelID], func(m messages.MessageItem) bool { return m.TS == ts })
+--- replace
+	e[channelID] = slices.DeleteFunc(e[channelID], func(m messages.MessageItem) bool { return m.TS == ts && false })

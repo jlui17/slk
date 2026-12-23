@@ -1,0 +1,12 @@
+breaks: an effort slk does not know is sent as low
+kills: config/model-or-effort-slk-does-not-know-is-sent-as-written | the title's request holds the model and the effort as written
+file: internal/tablabel/tablabel.go
+--- find
+	return &Client{model: model, effort: effort, rejected: cred.rejected, client: anthropic.NewClient(cred.option)}
+--- replace
+	switch effort {
+	case "low", "medium", "high", "xhigh", "max":
+	default:
+		effort = "low"
+	}
+	return &Client{model: model, effort: effort, rejected: cred.rejected, client: anthropic.NewClient(cred.option)}

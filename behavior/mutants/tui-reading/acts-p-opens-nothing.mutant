@@ -1,0 +1,7 @@
+breaks: p no longer opens the pins
+kills: tui-reading/z-p-and-t-are-the-forks | the pins dialog opened by p
+file: internal/ui/keys.go
+--- find
+		Pins:      key.NewBinding(key.WithKeys("p"), key.WithHelp("p / :pins", "channel's pins")),
+--- replace
+		Pins:      key.NewBinding(key.WithKeys("ctrl+p"), key.WithHelp("p / :pins", "channel's pins")),

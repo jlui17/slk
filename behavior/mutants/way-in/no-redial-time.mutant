@@ -1,0 +1,7 @@
+breaks: the event stream sets no redial time, so the browser waits its own three seconds
+kills: way-in/page-comes-back-by-itself | at the first start, the event stream's first line at the short address is "retry: 250"
+file: internal/gui/server.go
+--- find
+fmt.Fprintf(w, "retry: %d\n\n", redial.Milliseconds())
+--- replace
+	_ = redial

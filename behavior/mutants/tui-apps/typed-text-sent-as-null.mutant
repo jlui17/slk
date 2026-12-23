@@ -1,0 +1,7 @@
+breaks: a form's typed text is sent as null
+kills: tui-apps/form-submit | state holds each input by block and action id: a text's value, the option chosen, null for an empty text and for no choice
+file: internal/ui/appshortcuts/form.go
+--- find
+if s := fl.input.Value(); s != "" {
+--- replace
+			if s := fl.input.Value(); s == "" {

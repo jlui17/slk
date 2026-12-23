@@ -1,0 +1,7 @@
+breaks: y copies the zero-width spaces slk keeps beside a mid-word style
+kills: tui-reading/copied-text-has-no-zero-width-space | "Copied 21 chars" in the status bar
+file: internal/ui/app.go
+--- find
+	text = messages.DropZeroWidthSpaces(text) // fork: emphasis_fork.go
+--- replace
+	text = messages.DropZeroWidthSpaces("") + text // fork: emphasis_fork.go

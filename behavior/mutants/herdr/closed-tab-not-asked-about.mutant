@@ -1,0 +1,7 @@
+breaks: a tab closing or a workspace being made does not make slk ask where its pane is
+kills: herdr/viewed-state-from-herdr | pane.get and workspace.get again after a tab closed
+file: internal/herdr/focuswatch.go
+--- find
+case "tab_closed", "pane_exited", "pane_closed", "workspace_closed", "workspace_created":
+--- replace
+	case "pane_exited", "pane_closed", "workspace_closed":

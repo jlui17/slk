@@ -1,0 +1,7 @@
+breaks: a launch id herdr no longer knows is not looked up in the cache
+kills: herdr/moved-pane-found-after-restart | the slk started again asking for the moved pane's workspace
+file: internal/herdr/focuswatch.go
+--- find
+if cached, ok := r.loadPaneID(); ok && cached != id.PaneID {
+--- replace
+			if cached, ok := r.loadPaneID(); ok && cached == id.PaneID {

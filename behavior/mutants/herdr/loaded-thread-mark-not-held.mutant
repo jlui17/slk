@@ -1,0 +1,9 @@
+breaks: a thread whose replies finish loading while the tab is not in view is not held to be marked on return
+kills: herdr/held-read-mark-goes-on-return | the read mark of the thread whose replies loaded while the tab was away, sent once the tab is back in view
+file: internal/ui/reducer_threads_fork.go
+--- find
+a.recordThreadMark(channelID, threadTS, latestTS)
+return a.schedulePageMarkFlush()
+--- replace
+		_ = latestTS
+		return a.schedulePageMarkFlush()

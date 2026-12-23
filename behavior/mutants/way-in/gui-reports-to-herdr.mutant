@@ -1,0 +1,7 @@
+breaks: slk gui leaves herdr on, and reports to the pane it was started from
+kills: way-in/no-notifications-no-herdr | herdr is asked nothing
+file: cmd/slk/gui_fork.go
+--- find
+cfg.Herdr.Disabled = true
+--- replace
+	cfg.Herdr.Disabled = false

@@ -1,0 +1,7 @@
+breaks: a shortcut's run does not carry the time of the message it ran on
+kills: tui-apps/shortcut-run | context names the conversation and the time of the selected message
+file: internal/ui/appshortcuts.go
+--- find
+s.teamID, s.channelID, s.messageTS = a.activeTeamID, channelID, ts
+--- replace
+	s.teamID, s.channelID, s.messageTS = a.activeTeamID, channelID, ""

@@ -1,0 +1,7 @@
+breaks: a click on a person's mention is not taken as a click on their profile: no card opens
+kills: tui-apps/mention-click-opens-card | the card of Ben Okafor after a click on his mention
+file: internal/ui/profilecard.go
+--- find
+if !ok || inHerdr != HerdrNone || !a.isActiveWorkspaceSubdomain(sub) {
+--- replace
+	if true || !ok || inHerdr != HerdrNone || !a.isActiveWorkspaceSubdomain(sub) {

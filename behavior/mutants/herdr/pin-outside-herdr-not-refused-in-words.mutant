@@ -1,0 +1,7 @@
+breaks: slk herdr pin open threads outside herdr fails with other words
+kills: herdr/cli-refused-outside-herdr | slk herdr pin open threads outside herdr
+file: cmd/slk/herdr_pin_fork.go
+--- find
+return errors.New("not running inside a herdr pane")
+--- replace
+		return errors.New("herdr was not found")

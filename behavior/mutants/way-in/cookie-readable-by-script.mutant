@@ -1,0 +1,7 @@
+breaks: the cookie is set without HttpOnly, so the page's script can read it
+kills: way-in/way-in-sets-cookie-and-redirects | the cookie has Path=/, Max-Age=34560000, HttpOnly, Secure, SameSite=Strict and no Domain
+file: internal/gui/apphost.go
+--- find
+http.SetCookie(w, &http.Cookie{Name: appCookie, Value: cookieValue(s.token), Path: "/", MaxAge: int(appCookieDays * 24 * time.Hour / time.Second), HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+--- replace
+	http.SetCookie(w, &http.Cookie{Name: appCookie, Value: cookieValue(s.token), Path: "/", MaxAge: int(appCookieDays * 24 * time.Hour / time.Second), HttpOnly: false, Secure: true, SameSite: http.SameSiteStrictMode})

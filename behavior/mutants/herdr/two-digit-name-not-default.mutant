@@ -1,0 +1,7 @@
+breaks: a tab named with a number of two digits is not taken for one that carries herdr's default name
+kills: herdr/tab-named-after-agent-thread | tab.rename for a tab named with two digits
+file: internal/herdr/client.go
+--- find
+if len(label) > 2 {
+--- replace
+	if len(label) > 1 {

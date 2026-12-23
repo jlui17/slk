@@ -1,0 +1,7 @@
+breaks: a failed answer about the person on the card is not said
+kills: tui-apps/card-fetch | the toast "Failed to load profile" after Slack refused the answer
+file: internal/ui/profilecard.go
+--- find
+return func() tea.Msg { return ToastMsg{Text: "Failed to load profile"} }, true
+--- replace
+		return nil, true

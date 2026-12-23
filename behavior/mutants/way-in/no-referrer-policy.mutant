@@ -1,0 +1,6 @@
+breaks: no response says Referrer-Policy: no-referrer, so a link in a message sends its site the token
+kills: way-in/every-response-headers | the page under the token (200): Referrer-Policy: no-referrer
+file: internal/gui/server.go
+--- find
+h.Set("Referrer-Policy", "no-referrer")
+--- replace

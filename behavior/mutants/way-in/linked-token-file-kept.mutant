@@ -1,0 +1,7 @@
+breaks: a token file that is a link is followed, and the token of the file it names is kept
+kills: way-in/unsafe-token-file-replaced | gui-token a link to another file: a new token, not the text the file held
+file: cmd/slk/gui_fork.go
+--- find
+info, err := os.Lstat(path)
+--- replace
+	info, err := os.Stat(path)

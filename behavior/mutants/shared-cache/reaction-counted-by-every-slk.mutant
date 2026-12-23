@@ -1,0 +1,13 @@
+breaks: each slk adds one to a reaction's stored count, whoever is already listed
+kills: shared-cache/reaction-kept-once-per-user-however-many-slks | the user once with count 1
+file: internal/cache/reactions_fork.go
+--- find
+		if listed < 0 {
+			users = append(users, userID)
+			count++
+		}
+--- replace
+		if listed < 0 {
+			users = append(users, userID)
+		}
+		count++

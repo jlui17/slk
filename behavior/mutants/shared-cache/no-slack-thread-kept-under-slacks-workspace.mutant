@@ -1,0 +1,7 @@
+breaks: a thread with no Slack thread is written under Slack's workspace id, where a Slack thread's rows are
+kills: shared-cache/rows-of-a-thread-with-no-slack-thread-sit-apart | the typed title in the thread's row under t3:T0KIOSK
+file: internal/cache/threadworkspace_fork.go
+--- find
+return noSlackWorkspace + workspaceID
+--- replace
+		return workspaceID

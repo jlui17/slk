@@ -1,0 +1,7 @@
+breaks: a marker opens a style right after a letter or a digit
+kills: tui-reading/bold-and-strike-pair-as-slack-pairs-them | markers that do not pair draw as characters
+file: internal/ui/messages/emphasis_fork.go
+--- find
+if i > 0 && isDelimWordRune(runes[i-1]) {
+--- replace
+		if false {

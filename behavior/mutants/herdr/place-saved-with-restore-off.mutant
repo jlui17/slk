@@ -1,0 +1,9 @@
+breaks: with [restore] disabled = true slk opens no saved place but goes on saving one
+kills: herdr/restore-off-by-config | no place saved with [restore] disabled = true
+file: cmd/slk/panestate_writer.go
+--- find
+if restore.Disabled {
+return nil, nil
+--- replace
+	if restore.Disabled {
+		return newPaneStateWriter(db, paneStateKey()), nil

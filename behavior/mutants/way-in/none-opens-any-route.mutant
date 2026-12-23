@@ -1,0 +1,7 @@
+breaks: a document the browser opened itself may be any route, not / alone
+kills: way-in/only-the-pages-own-requests | Sec-Fetch-Site: none, GET /themes as a navigation to a document: 403 "Only the app's own page may ask this."
+file: internal/gui/apphost.go
+--- find
+case site == "none" && navigate && r.Method == http.MethodGet && r.URL.Path == "/":
+--- replace
+	case site == "none" && navigate && r.Method == http.MethodGet:

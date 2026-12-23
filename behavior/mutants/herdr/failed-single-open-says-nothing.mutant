@@ -1,0 +1,8 @@
+breaks: a single link that fails to open is not told to the reader
+kills: herdr/partial-batch-says-how-many-opened | "Failed to open herdr tab"
+kills: herdr/failed-open-leaves-nothing-behind | "Failed to open herdr tab"
+file: internal/ui/reducer_links_fork.go
+--- find
+return ToastMsg{Text: "Failed to open herdr " + target.String()}
+--- replace
+			return nil

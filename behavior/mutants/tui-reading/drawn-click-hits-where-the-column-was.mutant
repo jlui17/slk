@@ -1,0 +1,7 @@
+breaks: what a message draws is hit as many cells left of where it is drawn as the centred column's margin: where it was before the column moved
+kills: tui-reading/clicks-land-where-things-are-drawn | after a click where the "copy" label was before the column moved
+file: internal/ui/messages/render_message.go
+--- find
+contentColBase := TextCol + ColumnMargin(width) // fork: layout_fork.go, column_fork.go
+--- replace
+	contentColBase := TextCol

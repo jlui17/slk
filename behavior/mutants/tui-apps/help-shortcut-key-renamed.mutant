@@ -1,0 +1,7 @@
+breaks: the help does not say what . does
+kills: tui-apps/help-lists-keys | the help's row ".  run an app's shortcut on message"
+file: internal/ui/keys.go
+--- find
+MessageActions: key.NewBinding(key.WithKeys("."), key.WithHelp(".", "run an app's shortcut on message")),
+--- replace
+		MessageActions: key.NewBinding(key.WithKeys("."), key.WithHelp(".", "message actions")),

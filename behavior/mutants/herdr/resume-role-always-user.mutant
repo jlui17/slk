@@ -1,0 +1,7 @@
+breaks: a slk the docker launcher started gives herdr SLK_ROLE=user whatever role it runs in, so an agent's pane comes back on the user's state
+kills: herdr/resume-command-names-launcher-and-thread | env, the role this slk runs in and the docker launcher's path
+file: cmd/slk/herdr_wiring.go
+--- find
+return []string{"env", "SLK_ROLE=" + getenv("SLK_ROLE"), launcher}
+--- replace
+		return []string{"env", "SLK_ROLE=user", launcher}

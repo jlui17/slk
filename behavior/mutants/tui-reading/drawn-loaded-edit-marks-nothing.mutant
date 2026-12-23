@@ -1,0 +1,7 @@
+breaks: a message that was already edited when slk loaded it is never marked edited
+kills: tui-reading/edited-mark-follows-the-text | a continuation that was edited before slk loaded it shows "(edited)" after its text on the last row
+file: cmd/slk/history_edited_fork.go
+--- find
+func editedBySlack(m slack.Message) bool { return m.Edited != nil }
+--- replace
+func editedBySlack(m slack.Message) bool { return false }

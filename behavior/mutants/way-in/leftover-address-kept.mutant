@@ -1,0 +1,8 @@
+breaks: w leaves the gui-address of a slk gui that was killed where it is
+kills: way-in/w-without-app-opens-own-page | the gui-address left behind is removed
+file: cmd/slk/gui_fork.go
+--- find
+if free {
+	os.Remove(filepath.Join(g.dataDir, guiAddressFile))
+--- replace
+	if free {

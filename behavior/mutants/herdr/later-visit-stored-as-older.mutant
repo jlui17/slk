@@ -1,0 +1,8 @@
+breaks: a visit is stored as older than every visit before it, so the conversation visited first counts as the last
+kills: herdr/saved-place-gone-falls-back | the last conversation visited, #launch, in the second pane
+kills: herdr/restore-off-by-config | the last conversation visited, #agents, not the place saved for the pane
+file: internal/cache/channelvisits_fork.go
+--- find
+VALUES (?, ?, MAX(?, 1 + COALESCE((SELECT MAX(last_visited) FROM channel_visits), 0)))
+--- replace
+		VALUES (?, ?, MIN(?, COALESCE((SELECT MIN(last_visited) FROM channel_visits), 9999999999) - 1))

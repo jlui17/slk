@@ -1,0 +1,7 @@
+breaks: a click on any link of a message is taken as a click on a person's mention, and opens a card
+kills: tui-apps/mention-click-neighbours-unchanged | the browser opened by a click on the link beside the mention
+file: internal/ui/profilecard.go
+--- find
+if !ok || inHerdr != HerdrNone || !a.isActiveWorkspaceSubdomain(sub) {
+--- replace
+	if (!ok && false) || inHerdr != HerdrNone || (!a.isActiveWorkspaceSubdomain(sub) && false) {

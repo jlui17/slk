@@ -1,0 +1,8 @@
+breaks: a start drops a column of a table the pinned threads are not in: when the Inbox's asks were marked done
+kills: shared-cache/cache-from-the-older-build-gains-one-column-and-loses-nothing | inbox_done keeps every column it had
+file: internal/cache/db_fork.go
+--- find
+if err := db.migratePinnedThreads(); err != nil { // pinnedthreads_fork.go
+--- replace
+	_, _ = db.conn.Exec(`ALTER TABLE inbox_done DROP COLUMN done_at`)
+	if err := db.migratePinnedThreads(); err != nil { // pinnedthreads_fork.go

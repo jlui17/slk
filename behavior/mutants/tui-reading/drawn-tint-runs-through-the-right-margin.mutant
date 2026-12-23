@@ -1,0 +1,14 @@
+breaks: the tint of a selected message, and a mention's highlight, run through the right margin to the pane's edge
+kills: tui-reading/selected-tint-covers-the-column | the selection tint covers the column and no cell of the margins
+file: internal/ui/messages/column_fork.go
+--- find
+end := width - 1 - m
+if m == 0 {
+return end
+}
+end -= m
+--- replace
+	end := width - 1 - m
+	if m == 0 {
+		return end
+	}

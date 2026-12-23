@@ -1,0 +1,9 @@
+breaks: slk gui --no-open opens the browser all the same
+kills: way-in/opens-browser-at-start | the spool folder empty, slk gui serving with --no-open
+file: cmd/slk/gui_fork.go
+--- find
+case "--no-open":
+	open = false
+--- replace
+		case "--no-open":
+			open = true

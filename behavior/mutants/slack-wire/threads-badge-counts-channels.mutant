@@ -1,0 +1,8 @@
+breaks: the Threads badge counts the channels with unread threads, not the threads
+kills: slack-wire/threads-badge-is-slacks-count | the Threads badge 3, the sum of Slack's counts by channel
+file: internal/slack/client.go
+--- find
+a.UnreadThreads += n
+--- replace
+		_ = n
+		a.UnreadThreads++

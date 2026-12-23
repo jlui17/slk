@@ -1,0 +1,7 @@
+breaks: a write whose body is text/plain, which any page can send without asking first, is taken
+kills: way-in/token-form-write-from-the-page-only | POST action from the page's Origin with text/plain: 415
+file: internal/gui/actions.go
+--- find
+if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != mediaType {
+--- replace
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || (mt != mediaType && mt != "text/plain") {

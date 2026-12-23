@@ -1,0 +1,13 @@
+breaks: g g in a thread selects the first reply, not the parent
+kills: tui-reading/gg-selects-the-parent | the parent scrolled into view after g g (side by side)
+file: internal/ui/thread/model.go
+--- find
+	if m.selected != parentSelected {
+		m.selected = parentSelected
+		m.dirty()
+	}
+--- replace
+	if m.selected != 0 {
+		m.selected = 0
+		m.dirty()
+	}

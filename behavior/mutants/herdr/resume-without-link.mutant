@@ -1,0 +1,8 @@
+breaks: the command that brings the pane back never carries a link
+kills: herdr/resume-command-names-launcher-and-thread | the launcher and a link to the open thread as the command
+file: cmd/slk/herdr_wiring.go
+--- find
+hr.ReportResume(herdr.ResumeArgv(launcher, link), title)
+--- replace
+		_ = link
+		hr.ReportResume(herdr.ResumeArgv(launcher, ""), title)

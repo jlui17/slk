@@ -1,0 +1,7 @@
+breaks: entities in a code block are drawn as Slack sent them
+kills: tui-reading/code-is-literal | "&lt;" in a code block shows as "<"
+file: internal/ui/messages/render_fork.go
+--- find
+code = expandTabs(slackEntityDecoder.Replace(code))
+--- replace
+	code = expandTabs(code)

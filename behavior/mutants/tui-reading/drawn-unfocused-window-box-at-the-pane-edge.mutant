@@ -1,0 +1,7 @@
+breaks: an unfocused window of a split draws its message box at the pane's left edge, not in its column
+kills: tui-reading/unfocused-window-box-does-not-move | the box of the window with the draft is in the same cells unfocused as focused
+file: internal/ui/view_column_fork.go
+--- find
+return indentRows(c.DraftView(teamID, ch.ID, "", ch.Name, width), indent, paneWidth)
+--- replace
+	return indentRows(c.DraftView(teamID, ch.ID, "", ch.Name, width), indent-indent, paneWidth)

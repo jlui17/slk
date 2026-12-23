@@ -1,0 +1,7 @@
+breaks: a served picture says Cache-Control: public, max-age=86400, so a cache between the page and slk may keep a Slack picture for anyone
+kills: way-in/every-response-headers | a picture the page shows, under the token (200): Cache-Control: private, max-age=86400
+file: internal/gui/server.go
+--- find
+w.Header().Set("Cache-Control", "private, max-age=86400")
+--- replace
+	w.Header().Set("Cache-Control", "public, max-age=86400")

@@ -1,0 +1,7 @@
+breaks: the same author's next message continues the group for 50 minutes, not 5
+kills: tui-reading/messages-group-by-author | the same author five minutes later starts a group, with a name row
+file: internal/core/grouping_fork.go
+--- find
+const GroupGap = 5 * time.Minute
+--- replace
+const GroupGap = 50 * time.Minute

@@ -1,0 +1,8 @@
+breaks: one route of the page is served outside the token's path
+kills: way-in/token-form-needs-the-token | Host localhost:<port>, a path without the token, GET /themes: 404 and nothing of the page
+file: internal/gui/server.go
+--- find
+mux := s.routes("/" + s.token + "/")
+--- replace
+	mux := s.routes("/" + s.token + "/")
+	mux.HandleFunc("GET /themes", s.themes)

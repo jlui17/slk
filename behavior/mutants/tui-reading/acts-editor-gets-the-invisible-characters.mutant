@@ -1,0 +1,7 @@
+breaks: the file handed to $EDITOR from the edit box keeps its invisible characters
+kills: tui-reading/editor-round-trip-keeps-the-style | the file the editor gets has no invisible character
+file: internal/ui/editor.go
+--- find
+		messages.StripStyleEdges(target.Value()), // fork: messages/edit_source_fork.go
+--- replace
+		target.Value(),

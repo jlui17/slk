@@ -1,0 +1,7 @@
+breaks: t leaves the thread beside its conversation
+kills: tui-reading/t-zooms-the-thread | the thread drawn with no conversation beside it
+file: internal/ui/threadzoom.go
+--- find
+	a.threadFullscreen = !a.threadFullscreen
+--- replace
+	a.threadFullscreen = false

@@ -1,0 +1,7 @@
+breaks: a link inside a styled run is written as its URL
+kills: tui-reading/a-style-survives-what-is-inside-it | on its first row each inner thing is drawn as itself and the phrase goes on after it
+file: internal/ui/messages/blockkit/richtext_runs_fork.go
+--- find
+body.WriteString(linkToMrkdwn(v.URL, v.Text))
+--- replace
+			body.WriteString(v.URL)

@@ -1,0 +1,7 @@
+breaks: a conversation that stays on screen is asked for its bookmarks on every visit, also when slk has them
+kills: tui-reading/lists-are-read-only-where-he-stops | no second bookmarks.list for #atrium, whose bookmarks slk has, on a later visit
+file: internal/ui/pinsbookmarks.go
+--- find
+	if r := l.lists[pinsbookmarks.Bookmarks]; !r.loading && (!r.loaded || r.err != nil || a.now().Sub(r.readAt) > bookmarksFresh) {
+--- replace
+	if r := l.lists[pinsbookmarks.Bookmarks]; !r.loading {

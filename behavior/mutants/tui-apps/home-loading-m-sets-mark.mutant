@@ -1,0 +1,7 @@
+breaks: while an app's Home is loading m is left to normal mode, where it starts "set mark"
+kills: tui-apps/home-esc | no mark asked for by m while the Home loads
+file: internal/ui/apphome.go
+--- find
+if s.model.Loading() && key.Matches(msg, a.keys.AppHomeTab) {
+--- replace
+	if false && s.model.Loading() && key.Matches(msg, a.keys.AppHomeTab) {

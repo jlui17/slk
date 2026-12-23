@@ -1,0 +1,7 @@
+breaks: a slk that reconnects goes on trusting what the cache held before its socket dropped
+kills: shared-cache/one-slks-reconnect-leaves-the-others-cache-fresh | conversations.history for #launch from the slk that reconnected
+file: cmd/slk/reconnect_sync_fork.go
+--- find
+r.program.Send(ui.CacheStaleBeforeMsg{WorkspaceID: r.workspaceID, Before: time.Now()})
+--- replace
+	r.program.Send(ui.CacheStaleBeforeMsg{WorkspaceID: r.workspaceID, Before: time.Time{}})

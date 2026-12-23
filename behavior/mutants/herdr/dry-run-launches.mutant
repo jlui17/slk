@@ -1,0 +1,13 @@
+breaks: --dry-run launches like a plain reboot
+kills: herdr/cli-reboot-plan | the plan, one line a saved pane with its status and id, and what a dry run would launch
+file: cmd/slk/herdr_cli_fork.go
+--- find
+if dryRun {
+fmt.Fprintf(w, "dry run: %s would be launched with %q\n", plural(len(launch), "pane"), command)
+return nil
+}
+--- replace
+	if dryRun && len(launch) == 0 {
+		fmt.Fprintf(w, "dry run: %s would be launched with %q\n", plural(len(launch), "pane"), command)
+		return nil
+	}

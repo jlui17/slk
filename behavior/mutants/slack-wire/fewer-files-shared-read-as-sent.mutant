@@ -1,0 +1,7 @@
+breaks: a share Slack answers with fewer files than it was sent is read as sent
+kills: slack-wire/upload-one-message-all-files | a send of which Slack shared one file of two is not said to be sent
+file: internal/slack/upload_fork.go
+--- find
+if len(shared) != len(sent) {
+--- replace
+	if len(shared) > len(sent) {

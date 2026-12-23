@@ -1,0 +1,7 @@
+breaks: a pane herdr would not type into is left open
+kills: herdr/failed-open-leaves-nothing-behind | pane.close for the pane slk made and could not type into
+file: internal/herdr/paneopen.go
+--- find
+_ = r.call("pane.close", paneCloseParams{PaneID: paneID}, openTabTimeout, nil)
+--- replace
+		_ = paneCloseParams{PaneID: paneID}

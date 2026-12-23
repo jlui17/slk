@@ -1,0 +1,11 @@
+breaks: a views.submit Slack answers with ok false and no field errors is read as accepted
+kills: slack-wire/form-submit-and-close-requests | "! ratelimited" under the form
+file: internal/slack/appactions_fork.go
+--- find
+if !resp.OK {
+res.Error = cmp.Or(resp.Error, "refused")
+}
+--- replace
+	if false {
+		res.Error = cmp.Or(resp.Error, "refused")
+	}

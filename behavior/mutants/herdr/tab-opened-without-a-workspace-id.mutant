@@ -1,0 +1,7 @@
+breaks: a slk that was given no workspace id asks herdr for a tab all the same
+kills: herdr/O-opens-link-in-new-tab | the link opened in the slk that knows no workspace id
+file: internal/herdr/tabopen.go
+--- find
+	return r.identity().WorkspaceID != ""
+--- replace
+	return true

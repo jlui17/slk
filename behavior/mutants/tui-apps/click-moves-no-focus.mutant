@@ -1,0 +1,7 @@
+breaks: a click on a control's row of an app's Home leaves the focus where it was
+kills: tui-apps/home-mouse | the focus on "Earlier" after a click on its row
+file: internal/ui/apphome/render.go
+--- find
+if len(l.stops) > 0 {
+--- replace
+	if len(l.stops) > 0 && false {

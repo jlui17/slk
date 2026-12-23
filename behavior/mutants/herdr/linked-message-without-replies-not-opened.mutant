@@ -1,0 +1,7 @@
+breaks: a link to a message with no replies opens no thread at the start
+kills: herdr/new-slk-opens-the-linked-thread | #launch and the thread of the linked message, which has no replies
+file: internal/ui/reducer_links_fork.go
+--- find
+a.startupLinkNav = &pendingLinkNav{Location: Location{ChannelID: ids.ChannelID(channelID), MessageTS: ids.MessageTS(messageTS), ThreadTS: ids.ThreadTS(threadTS)}, openParentThread: true, openEmptyThread: true}
+--- replace
+	a.startupLinkNav = &pendingLinkNav{Location: Location{ChannelID: ids.ChannelID(channelID), MessageTS: ids.MessageTS(messageTS), ThreadTS: ids.ThreadTS(threadTS)}, openParentThread: true, openEmptyThread: false}

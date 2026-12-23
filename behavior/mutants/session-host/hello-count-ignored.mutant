@@ -1,0 +1,7 @@
+breaks: a hello is sent every kept event, whatever count it names
+kills: session-host/hello-replays-what-was-missed-once | the events after the count it had, each once
+file: tools/claude-host/host.py
+--- find
+                    n = given.get("n") if isinstance(given, dict) and given.get("run") == b.run else 0
+--- replace
+                    n = 0

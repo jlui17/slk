@@ -1,0 +1,7 @@
+breaks: bookmarks whose read failed are not read again on the conversation's next visit
+kills: tui-reading/lists-are-read-only-where-he-stops | a second bookmarks.list for #yard, whose first one failed
+file: internal/ui/pinsbookmarks.go
+--- find
+	if r := l.lists[pinsbookmarks.Bookmarks]; !r.loading && (!r.loaded || r.err != nil || a.now().Sub(r.readAt) > bookmarksFresh) {
+--- replace
+	if r := l.lists[pinsbookmarks.Bookmarks]; !r.loading && !r.loaded && r.err == nil {

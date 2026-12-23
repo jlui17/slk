@@ -1,0 +1,8 @@
+breaks: the converter reads the edit box's invisible character as part of the word, so a marker beside it opens no style
+kills: tui-reading/edit-keeps-a-mid-word-style | the styled run is kept when another word changes
+kills: tui-reading/edit-around-an-edge-sends-what-is-seen | the markers still pair: the style is kept, around what was typed
+file: internal/slack/mrkdwn/lexer.go
+--- find
+	punctChars := "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~" + StyleEdge
+--- replace
+	punctChars := "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"

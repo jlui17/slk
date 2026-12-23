@@ -1,0 +1,7 @@
+breaks: a temporary file of the image cache is deleted once it is ten seconds old, though another slk may be writing it
+kills: shared-cache/stranded-image-temp-files-are-reaped-after-ten-minutes | the temporary file nine minutes old stays
+file: internal/image/cache_fork.go
+--- find
+const staleTempAge = 10 * time.Minute
+--- replace
+const staleTempAge = 10 * time.Second

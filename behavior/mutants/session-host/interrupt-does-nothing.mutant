@@ -1,0 +1,7 @@
+breaks: an interrupt is answered ok and claude is told nothing
+kills: session-host/interrupt-ends-the-turn-not-the-session | the result says the turn was cut
+file: tools/claude-host/host.py
+--- find
+            return None if s.control({"subtype": "interrupt"}) else "the session's input is closed"
+--- replace
+            return None

@@ -1,0 +1,7 @@
+breaks: a table draws as a grid down to 5 cells a column, where it should say it is too wide under 6
+kills: tui-reading/table-draws-as-a-grid | a table of 6 columns in a pane one cell short of 6 cells a column draws that line too
+file: internal/ui/messages/blockkit/render_fork.go
+--- find
+tableMinCellW = 6
+--- replace
+	tableMinCellW = 5

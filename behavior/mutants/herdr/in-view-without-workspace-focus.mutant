@@ -1,0 +1,7 @@
+breaks: a tab counts as in view whenever it is its workspace's active tab, focused workspace or not
+kills: herdr/viewed-state-from-herdr | the message off the screen while another workspace has focus
+file: internal/herdr/focuswatch.go
+--- find
+func (l paneLocation) viewed() bool { return l.wsFocused && l.tabFocused }
+--- replace
+func (l paneLocation) viewed() bool { return l.tabFocused }

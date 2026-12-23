@@ -1,0 +1,7 @@
+breaks: an allow of the number 1 allows
+kills: session-host/only-true-allows | allow the number 1 is a deny
+file: tools/claude-host/host.py
+--- find
+            return s.answer(rid, req.get("allow") is True, text)
+--- replace
+            return s.answer(rid, req.get("allow") == True, text)

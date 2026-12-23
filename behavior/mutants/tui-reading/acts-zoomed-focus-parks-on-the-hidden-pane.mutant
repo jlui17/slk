@@ -1,0 +1,7 @@
+breaks: with a thread zoomed, an act that puts the focus on the conversation (a window split) leaves it there, on a pane that is not drawn
+kills: tui-reading/zoomed-focus-skips-the-hidden-pane | the focus on the zoomed thread after a window split (Ctrl+W s)
+file: internal/ui/threadzoom.go
+--- find
+	if a.threadVisible && a.threadFullscreen && a.focusedPanel == PanelMessages {
+--- replace
+	if false && a.threadVisible && a.threadFullscreen && a.focusedPanel == PanelMessages {

@@ -1,0 +1,7 @@
+breaks: a code block never grows past the text width, so a longer line wraps
+kills: tui-reading/code-block-grows-past-the-cap | is drawn whole on one row, not wrapped
+file: internal/ui/messages/layout_fork.go
+--- find
+return max(room, TextWidth(width))
+--- replace
+	return TextWidth(width)

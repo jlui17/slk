@@ -1,0 +1,10 @@
+breaks: a press Slack refused is not said
+kills: tui-apps/home-press-fails | the toast "relay failed: app_unavailable"
+file: internal/ui/apphome.go
+--- find
+text := s.model.AppName() + " failed: " + m.err.Error()
+return func() tea.Msg { return ToastMsg{Text: text} }, true
+--- replace
+		text := s.model.AppName() + " failed: " + m.err.Error()
+		_ = text
+		return nil, true

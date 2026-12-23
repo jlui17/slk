@@ -1,0 +1,7 @@
+breaks: a click on any "copy" label of a message copies the message's first code block
+kills: tui-reading/copy-label-copies-its-block | Copied 199 chars
+file: internal/ui/messages/codeblocks_fork.go
+--- find
+return blocks[block].Code, true
+--- replace
+		return blocks[0].Code, true

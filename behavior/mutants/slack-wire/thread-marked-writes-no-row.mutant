@@ -1,0 +1,9 @@
+breaks: a thread_marked frame for a thread the cache has no row of writes none
+kills: slack-wire/thread-read-cursor-cache | the thread's row in thread_subscriptions
+file: cmd/slk/markread.go
+--- find
+write = h.db.UpdateThreadLastRead
+writer = "UpdateThreadLastRead"
+--- replace
+			write = h.db.UpdateThreadLastReadIfExists
+			writer = "UpdateThreadLastRead"

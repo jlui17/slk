@@ -1,0 +1,7 @@
+breaks: a link to a message in an app's direct message, followed into the conversation, shows the app's Home over it
+kills: tui-apps/link-into-app-dm-opens-messages | the Messages tab with the linked message selected, from the command line
+file: internal/ui/apphome.go
+--- find
+linkNav := a.pendingLinkNav != nil && string(a.pendingLinkNav.ChannelID) == m.ID
+--- replace
+	linkNav := a.pendingLinkNav != nil && string(a.pendingLinkNav.ChannelID) == m.ID && false

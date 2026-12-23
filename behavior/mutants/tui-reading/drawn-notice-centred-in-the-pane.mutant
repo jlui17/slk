@@ -1,0 +1,7 @@
+breaks: a system notice is centred over the pane's width and then moved into the column, so it sits right of the column's middle
+kills: tui-reading/system-notice-centred-in-the-column | the notice is centred in the column
+file: internal/ui/messages/render_message.go
+--- find
+rowWidth := width - 1 - 2*ColumnMargin(width) // fork: centred in the reading column, column_fork.go
+--- replace
+		rowWidth := width - 1

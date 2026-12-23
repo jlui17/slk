@@ -1,0 +1,7 @@
+breaks: a modal for a Home press opens whatever mode slk is in
+kills: tui-apps/home-modal-closed-when-busy | a views.close for the modal nobody sees
+file: internal/ui/apphome.go
+--- find
+if sc.model.IsVisible() || a.mode != ModeNormal {
+--- replace
+	if sc.model.IsVisible() {

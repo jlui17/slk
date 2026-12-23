@@ -1,0 +1,7 @@
+breaks: space in the picker marks nothing
+kills: herdr/picker-for-several-links | the first and the third row marked
+file: internal/ui/mode_linkpicker_fork.go
+--- find
+case "space":
+--- replace
+	case "ctrl+space":

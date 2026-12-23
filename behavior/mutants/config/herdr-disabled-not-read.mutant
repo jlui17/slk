@@ -1,0 +1,7 @@
+breaks: a slk in a herdr pane talks to herdr with [herdr] disabled = true
+kills: config/herdr-disabled-makes-slk-act-as-outside-herdr | the notice "The thread page opens in a herdr pane: run slk inside herdr"
+file: cmd/slk/herdr_wiring.go
+--- find
+	if hr == nil || cfg.Disabled {
+--- replace
+	if hr == nil {

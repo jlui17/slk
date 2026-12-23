@@ -1,0 +1,7 @@
+breaks: a run waits a thousand seconds for its form
+kills: tui-apps/shortcut-no-form-in-ten-seconds | the toast "Relay did not open a form" once ten seconds passed
+file: internal/ui/appshortcuts.go
+--- find
+const appViewWait = 10 * time.Second
+--- replace
+const appViewWait = 1000 * time.Second

@@ -1,0 +1,9 @@
+breaks: the picker reads from Slack the message of every row, on screen or not
+kills: tui-reading/picker-fetches-only-the-rows-in-view | as many reads of #archive as rows on screen
+file: internal/bubbles/linkpicker/model_fork.go
+--- find
+	for _, i := range m.window() {
+		out = append(out, m.items[i])
+	}
+--- replace
+	out = append(out, m.items...)

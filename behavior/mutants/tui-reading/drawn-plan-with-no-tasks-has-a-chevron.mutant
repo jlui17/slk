@@ -1,0 +1,7 @@
+breaks: a plan with no tasks wears the chevron
+kills: tui-reading/plan-draws-as-a-header | a plan with no tasks has no chevron
+file: internal/ui/messages/blockkit/plan_fork.go
+--- find
+if len(p.Tasks) > 0 {
+--- replace
+	if true || len(p.Tasks) > 0 {

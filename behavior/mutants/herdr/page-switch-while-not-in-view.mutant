@@ -1,0 +1,9 @@
+breaks: the page's show-pane is not refused while the tab is not in view
+kills: herdr/switch-refusals | the page's words when the tab is not in view
+file: internal/ui/threadpage_paneswitch_fork.go
+--- find
+case !a.PaneViewed():
+return nil, refused("slk's tab in herdr is not on screen, so the terminal was not shown.")
+--- replace
+	case false:
+		return nil, refused("slk's tab in herdr is not on screen, so the terminal was not shown.")

@@ -1,0 +1,7 @@
+breaks: a thread loaded again does not put the cursor back on its message
+kills: tui-reading/thread-reload-keeps-the-cursor | after the read of its replies, the cursor is on the parent
+file: internal/ui/thread/select.go
+--- find
+	if !prev.sameThread {
+--- replace
+	if true {

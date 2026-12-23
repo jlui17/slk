@@ -1,0 +1,17 @@
+breaks: a host that starts after a kill also kills every running claude that children.json does not list
+kills: session-host/host-after-a-kill-ends-only-what-it-left | which children.json does not list, still runs
+file: tools/claude-host/host.py
+--- find
+                time.sleep(0.1)
+        self.write_children()
+--- replace
+                time.sleep(0.1)
+        for d in glob.glob("/proc/[0-9]*"):
+            try:
+                with open(d + "/cmdline", "rb") as f:
+                    words = f.read().split(b"\0")
+                if self.claude.encode() in words[:2]:
+                    os.kill(int(d[6:]), signal.SIGKILL)
+            except (OSError, ValueError):
+                pass
+        self.write_children()

@@ -1,0 +1,7 @@
+breaks: a reaction on a message of the conversation does not draw its row again
+kills: tui-reading/channel-update-equals-a-fresh-draw | the conversation after its updates, drawn as a freshly started slk draws it
+file: internal/ui/messages/model.go
+--- find
+			m.markStale(messageTS) // fork: only its entry
+--- replace
+			m.markStale(messageTS[:0]) // fork: only its entry

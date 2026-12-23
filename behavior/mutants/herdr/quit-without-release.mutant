@@ -1,0 +1,7 @@
+breaks: a clean quit releases nothing
+kills: herdr/quit-releases-the-pane | pane.release_agent for slk's pane at the quit
+file: internal/herdr/client.go
+--- find
+released := r.release()
+--- replace
+	var released <-chan struct{}

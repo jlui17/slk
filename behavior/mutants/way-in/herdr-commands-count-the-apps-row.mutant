@@ -1,0 +1,7 @@
+breaks: the herdr commands read the app's saved place as one more pane's
+kills: way-in/herdr-commands-skip-the-apps-place | prints one row, the pane's
+file: cmd/slk/herdr_cli_fork.go
+--- find
+return slices.DeleteFunc(rows, func(r cache.PaneStateRow) bool { return r.PaneKey == guiPaneStateKey }), nil
+--- replace
+	return slices.DeleteFunc(rows, func(r cache.PaneStateRow) bool { return false && r.PaneKey == guiPaneStateKey }), nil

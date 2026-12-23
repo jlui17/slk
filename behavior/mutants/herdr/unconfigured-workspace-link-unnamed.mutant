@@ -1,0 +1,7 @@
+breaks: the refusal of a link to a workspace that is not configured does not say which workspace
+kills: herdr/command-line-link-beats-saved-place | the error names the link's workspace
+file: cmd/slk/main_fork.go
+--- find
+return "", "", nil, fmt.Errorf("link is for %s.slack.com, which is not a configured workspace (see slk --list-workspaces)", startupLink.Subdomain)
+--- replace
+			return "", "", nil, fmt.Errorf("the link is for a workspace that is not configured (%d letters)", len(startupLink.Subdomain))

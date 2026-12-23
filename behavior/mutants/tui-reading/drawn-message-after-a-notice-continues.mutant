@@ -1,0 +1,7 @@
+breaks: a message after a system notice continues the group of its author's message above the notice
+kills: tui-reading/messages-group-by-author | nothing continues a system notice
+file: internal/core/grouping_fork.go
+--- find
+IsSystemNoticeSubtype(prev.Subtype) || IsSystemNoticeSubtype(msg.Subtype) {
+--- replace
+		IsSystemNoticeSubtype(msg.Subtype) {

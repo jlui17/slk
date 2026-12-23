@@ -1,0 +1,7 @@
+breaks: quotes around the model's label are kept
+kills: herdr/model-label-is-cleaned | the label of the model's answer: its first line, without the quotes
+file: internal/ui/agenttablabel.go
+--- find
+s = strings.Trim(s, "\"'`“”‘’")
+--- replace
+	s = strings.Trim(s, "")

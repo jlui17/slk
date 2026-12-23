@@ -1,0 +1,7 @@
+breaks: every depth of a bullet list wears the same bullet
+kills: tui-reading/lists-draw-as-slack-draws-them | bullets cycle by depth through •, ◦ and ▪
+file: internal/ui/messages/blockkit/richtext_lists_fork.go
+--- find
+return []string{"•", "◦", "▪"}[indent%3]
+--- replace
+	return []string{"•", "•", "•"}[indent%3]

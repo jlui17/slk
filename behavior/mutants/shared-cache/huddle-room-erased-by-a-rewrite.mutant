@@ -1,0 +1,7 @@
+breaks: a huddle's message written again without its room loses the room the cache held
+kills: shared-cache/history-batch-writes-what-single-writes-would | the huddle's message written again without its room keeps the room it had
+file: internal/cache/messages.go
+--- find
+AND json_type(messages.raw_json, '$.room') = 'object'
+--- replace
+					AND json_type(messages.raw_json, '$.room') = 'never'

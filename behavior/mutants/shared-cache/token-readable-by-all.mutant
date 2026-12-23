@@ -1,0 +1,8 @@
+breaks: the token file is left readable by every user of the machine
+kills: shared-cache/token-file-is-whole-or-old-never-partial | the token file is mode 600: its owner's alone
+file: internal/slack/auth.go
+--- find
+if err := os.Rename(tmp, path); err != nil {
+--- replace
+	os.Chmod(tmp, 0644)
+	if err := os.Rename(tmp, path); err != nil {

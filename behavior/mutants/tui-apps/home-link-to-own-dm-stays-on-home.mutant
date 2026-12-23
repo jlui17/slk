@@ -1,0 +1,7 @@
+breaks: a link on the Home to a message of the app's own direct message does not show the Messages tab
+kills: tui-apps/link-into-app-dm-opens-messages | the Messages tab with the linked message selected, from the link on the Home
+file: internal/ui/apphome.go
+--- find
+if ok && string(pl.ChannelID) == a.appHome.channelID && a.permalinkBelongsToActiveWorkspace(pl) && !a.appHome.model.HomeOnly() {
+--- replace
+	if ok && string(pl.ChannelID) == a.appHome.channelID && a.permalinkBelongsToActiveWorkspace(pl) && !a.appHome.model.HomeOnly() && false {

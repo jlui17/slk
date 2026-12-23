@@ -1,0 +1,7 @@
+breaks: the words after a --model or an --effort are not checked, so "claude --model opus --add-dir /" is taken
+kills: config/try-environment-command-with-another-word-starts-nothing | the pinned thread's follow control reading "Set [claude_code] in config.toml to follow threads", with the command claude --model opus --add-dir /
+file: internal/config/config_claudecode_fork.go
+--- find
+			i++ // its value
+--- replace
+			i = len(words)

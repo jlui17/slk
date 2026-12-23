@@ -1,0 +1,9 @@
+breaks: the app is not told when m shows its Home again
+kills: tui-apps/home-tells-app-each-time-shown | a second apps.home.dispatchOpenEvent when m shows the Home again
+file: internal/ui/apphome.go
+--- find
+a.view = ViewAppHome
+return a.appHomeOpenedCmd()
+--- replace
+	a.view = ViewAppHome
+	return nil

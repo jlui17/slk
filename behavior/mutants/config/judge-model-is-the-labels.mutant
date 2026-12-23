@@ -1,0 +1,10 @@
+breaks: a verdict is asked of tab_name_model whatever agent_status_judge_model says
+kills: config/judge-model-is-its-own-or-the-label-models | the verdict's request names agent_status_judge_model when it is set
+file: internal/config/config_herdr.go
+--- find
+	if h.AgentStatusJudgeModel != "" {
+		return h.AgentStatusJudgeModel
+	}
+	return h.TabNameModel
+--- replace
+	return h.TabNameModel

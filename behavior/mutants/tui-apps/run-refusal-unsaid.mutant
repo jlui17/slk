@@ -1,0 +1,9 @@
+breaks: a run Slack refused leaves the box waiting and says nothing
+kills: tui-apps/shortcut-run-fails | the toast "File a ticket failed: not_in_channel"
+file: internal/ui/appshortcuts.go
+--- find
+if m.token == s.token && s.model.Waiting() {
+text := s.running.Name + " failed: " + m.err.Error()
+--- replace
+		if m.token != s.token && s.model.Waiting() {
+			text := s.running.Name + " failed: " + m.err.Error()

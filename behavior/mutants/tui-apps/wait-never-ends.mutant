@@ -1,0 +1,7 @@
+breaks: a press that waits for a link waits a thousand seconds
+kills: tui-apps/home-o-no-answer | the toast "! relay did not answer" once ten seconds passed
+file: internal/ui/apphome.go
+--- find
+const appHomeWait = 10 * time.Second
+--- replace
+const appHomeWait = 1000 * time.Second

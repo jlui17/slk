@@ -1,0 +1,9 @@
+breaks: alt+w is not refused while the tab is not in view
+kills: herdr/switch-refusals | the terminal's words when the tab is not in view
+file: internal/ui/threadpage_paneswitch_fork.go
+--- find
+case !a.PaneViewed():
+return toastCmd("slk's herdr tab is not on screen, so the web page was not shown")
+--- replace
+	case false:
+		return toastCmd("slk's herdr tab is not on screen, so the web page was not shown")

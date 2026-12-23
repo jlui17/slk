@@ -1,0 +1,8 @@
+breaks: the host logs the first three words of each answer's words
+kills: session-host/log-holds-no-session-text | the log holds no
+file: tools/claude-host/host.py
+--- find
+            return s.answer(rid, req.get("allow") is True, text)
+--- replace
+            log("answer", key, " ".join(text.split()[:3]))
+            return s.answer(rid, req.get("allow") is True, text)

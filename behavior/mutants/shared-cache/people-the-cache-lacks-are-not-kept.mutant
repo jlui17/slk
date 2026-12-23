@@ -1,0 +1,10 @@
+breaks: a person the cache does not hold, whom Slack names when slk asks, is never written to it
+kills: shared-cache/deleted-cache-is-rebuilt-and-loses-only-what-slk-alone-held | the people who wrote in #general, ben and cleo, in the new cache
+file: internal/cache/edge_sync.go
+--- find
+func (db *DB) UpsertUserFromEdge(workspaceID string, u EdgeUserUpdate) error {
+--- replace
+func (db *DB) UpsertUserFromEdge(workspaceID string, u EdgeUserUpdate) error {
+	if u.ID != "" {
+		return nil
+	}

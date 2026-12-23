@@ -1,0 +1,7 @@
+breaks: a write at the app's name passes when its Origin only starts as the app's
+kills: way-in/app-write-needs-exact-origin | POST /action with the app's Origin with a slash after it: 403 "Only the app's own page may write."
+file: internal/gui/apphost.go
+--- find
+if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("Origin") != "http://"+s.app {
+--- replace
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && !strings.HasPrefix(r.Header.Get("Origin"), "http://"+s.app) {

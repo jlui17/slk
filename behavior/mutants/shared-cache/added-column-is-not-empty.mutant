@@ -1,0 +1,7 @@
+breaks: the column this build adds to agent_thread_marks comes filled in every row the older slk left
+kills: shared-cache/cache-from-the-older-build-gains-one-column-and-loses-nothing | the column this build added, agent_thread_marks.first_prompt, is empty in every row
+file: internal/cache/threadworkspace_fork.go
+--- find
+return db.addColumn(`ALTER TABLE agent_thread_marks ADD COLUMN first_prompt TEXT NOT NULL DEFAULT ''`)
+--- replace
+	return db.addColumn(`ALTER TABLE agent_thread_marks ADD COLUMN first_prompt TEXT NOT NULL DEFAULT 'x'`)

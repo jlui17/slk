@@ -1,0 +1,7 @@
+breaks: a page of the Threads view that lands opens the selected thread, which marks it read
+kills: slack-wire/threads-page-opens-no-thread | no thread opened and none marked read by the pages that landed did not stay so
+file: internal/ui/reducer_threads.go
+--- find
+return a.loadMoreThreadsCmd(), true
+--- replace
+		return tea.Batch(a.loadMoreThreadsCmd(), a.openSelectedThreadCmd(false)), true

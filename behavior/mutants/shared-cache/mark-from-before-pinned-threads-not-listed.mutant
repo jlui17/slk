@@ -1,0 +1,7 @@
+breaks: a mark a binary from before pinned threads made, whose pinned_at is 0, is left out of the pinned threads slk lists
+kills: shared-cache/cache-from-the-older-build-gains-one-column-and-loses-nothing | the pinned list showing each of the five threads the older slk had pinned
+file: internal/cache/pinnedthreads_fork.go
+--- find
+ORDER BY pinned, channel_id, thread_ts`, slack, noSlack)
+--- replace
+		AND pinned_at <> 0 ORDER BY pinned, channel_id, thread_ts`, slack, noSlack)

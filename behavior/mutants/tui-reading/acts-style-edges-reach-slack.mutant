@@ -1,0 +1,7 @@
+breaks: the invisible characters of the edit box are left in what is sent
+kills: tui-reading/invisible-edge-never-reaches-slack | no request to Slack carries U+FEFF
+file: internal/slack/mrkdwn/style_edge_fork.go
+--- find
+		if strings.Contains(*s, StyleEdge) {
+--- replace
+		if false && strings.Contains(*s, StyleEdge) {

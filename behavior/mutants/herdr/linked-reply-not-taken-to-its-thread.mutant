@@ -1,0 +1,7 @@
+breaks: a link to a reply that was also sent to the conversation opens a thread of the reply's own, not the one it answers
+kills: herdr/new-slk-opens-the-linked-thread | the thread of the message the linked reply answers
+file: internal/ui/reducer_links_fork.go
+--- find
+if m.ThreadTS != "" {
+--- replace
+		if m.ThreadTS != "" && false {

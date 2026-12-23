@@ -1,0 +1,10 @@
+breaks: with no spool slk opens the app's way in through BROWSER, the token in its argument list
+kills: way-in/no-opener-does-not-open | no program run with the way in, at slk gui's start
+file: cmd/slk/gui_fork.go
+--- find
+return errGUINoOpener
+--- replace
+	if b := os.Getenv("BROWSER"); b != "" {
+		return exec.Command(b, url).Run()
+	}
+	return errGUINoOpener

@@ -1,0 +1,7 @@
+breaks: every slk that receives a mention adds one to the conversation's mention_count
+kills: shared-cache/mention-badged-once-however-many-slks | the badge 1 beside #launch on every slk's screen
+file: internal/cache/channels_read_state_fork.go
+--- find
+if n, err := res.RowsAffected(); err != nil || n == 0 {
+--- replace
+	if n, err := res.RowsAffected(); err != nil || n < 0 {

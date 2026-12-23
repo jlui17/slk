@@ -1,0 +1,7 @@
+breaks: the shortcuts of a workspace are asked of Slack on every .
+kills: tui-apps/shortcuts-menu-opens | no second apps.actions.list in the session
+file: internal/ui/appshortcuts.go
+--- find
+if list, ok := s.lists[s.teamID]; ok {
+--- replace
+	if list, ok := s.lists[s.teamID]; ok && false {

@@ -1,0 +1,8 @@
+breaks: the start's save of version_ts rewrites the file's first line too
+kills: config/saves-change-one-setting-and-leave-the-rest-as-written | after the start, the file differs from the owner's in version_ts alone
+file: cmd/slk/save_version_ts.go
+--- find
+lines[j] = "version_ts = " + tomlString(versionTS)
+--- replace
+				lines[j] = "version_ts = " + tomlString(versionTS)
+				lines[0] = "# rewritten"

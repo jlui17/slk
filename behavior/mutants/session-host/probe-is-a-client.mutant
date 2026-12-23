@@ -1,0 +1,7 @@
+breaks: a connection that only asks status is an attached client
+kills: session-host/probe-is-no-client | the unanswered ask interrupted while only a probe is connected
+file: tools/claude-host/host.py
+--- find
+                if not live and op not in ("about", "status", "shutdown"):
+--- replace
+                if not live:

@@ -1,0 +1,7 @@
+breaks: the welcome carries no open ask's line
+kills: session-host/welcome-names-each-session-as-it-stands | carries the ask's line as claude wrote it
+file: tools/claude-host/host.py
+--- find
+                live[s.key] = (s, s.in_turn, list(s.ask_lines.values()))
+--- replace
+                live[s.key] = (s, s.in_turn, [])

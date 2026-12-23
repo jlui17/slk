@@ -1,0 +1,7 @@
+breaks: a pane herdr has said nothing about counts as not in view
+kills: herdr/outside-herdr-pane-counts-as-viewed | the message drawn by a slk outside herdr
+file: internal/ui/agentthread.go
+--- find
+return !a.herdrTabViewKnown || a.herdrTabViewed
+--- replace
+	return a.herdrTabViewed

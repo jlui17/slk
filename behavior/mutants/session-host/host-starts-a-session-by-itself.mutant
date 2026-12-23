@@ -1,0 +1,10 @@
+breaks: a host that starts in a folder an earlier host used starts a session by itself
+kills: session-host/nothing-runs-until-a-start | a host started in a folder where an earlier host ran sessions
+file: tools/claude-host/host.py
+--- find
+    host.reap_children()
+--- replace
+    again = os.path.exists(host.children_path)
+    host.reap_children()
+    if again:
+        host.start("T1/C1/1700000009.000100", {"argv": ["claude"], "folder": "/tmp", "first_message": "please ask"})

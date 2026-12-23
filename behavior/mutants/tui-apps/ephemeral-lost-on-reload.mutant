@@ -1,0 +1,7 @@
+breaks: a reader-only message is not laid back into a conversation that is loaded again
+kills: tui-apps/ephemeral-stays-for-session | the reader-only message still at its place by time after the reader left the conversation and came back
+file: internal/ui/ephemeral_fork.go
+--- find
+return m.ThreadTS == "" || m.ThreadTS == m.TS
+--- replace
+		return (m.ThreadTS == "" || m.ThreadTS == m.TS) && false

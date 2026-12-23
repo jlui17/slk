@@ -1,0 +1,8 @@
+breaks: one opening of an app's direct message reads the app's Home from Slack twice
+kills: slack-wire/app-home-requests | two conversations.info and one apps.home.dispatchOpenEvent for one opening
+file: cmd/slk/apphome_wiring.go
+--- find
+h, err := c.GetAppHomeTab(ctx, channelID)
+--- replace
+	_, _ = c.GetAppHomeTab(ctx, channelID)
+	h, err := c.GetAppHomeTab(ctx, channelID)

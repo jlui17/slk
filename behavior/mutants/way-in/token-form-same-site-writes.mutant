@@ -1,0 +1,7 @@
+breaks: a write in the token form with no Origin passes unless the browser calls it cross-site
+kills: way-in/token-form-write-from-the-page-only | POST action with no Origin and no Sec-Fetch-Site: 403 "Only the thread page may write."
+file: internal/gui/actions.go
+--- find
+case origin == "" && !app && r.Header.Get("Sec-Fetch-Site") == "same-origin":
+--- replace
+	case origin == "" && !app && r.Header.Get("Sec-Fetch-Site") != "cross-site":

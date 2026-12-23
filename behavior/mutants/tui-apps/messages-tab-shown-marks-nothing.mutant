@@ -1,0 +1,9 @@
+breaks: showing an app's Messages tab marks nothing read
+kills: tui-apps/home-behind-stays-unread | a conversations.mark for the arrival once m shows the Messages tab
+file: internal/ui/apphome.go
+--- find
+	a.view = ViewChannels
+	return a.markAppMessagesRead()
+--- replace
+	a.view = ViewChannels
+	return nil

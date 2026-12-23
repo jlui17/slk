@@ -1,0 +1,7 @@
+breaks: an update of the modal forgets that its submit is on its way
+kills: tui-apps/form-submit-once | one views.submit, though Ctrl+S was pressed twice more while the first was unanswered
+file: internal/ui/appshortcuts/form.go
+--- find
+nf.sending = f.sending
+--- replace
+	nf.sending = false

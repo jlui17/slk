@@ -1,0 +1,11 @@
+breaks: after its pane moved slk goes on naming the workspace it was launched in: a new tab is made in the workspace the pane left
+kills: herdr/follows-a-moved-pane | the new tab is made in the workspace the pane moved to
+file: internal/herdr/client.go
+--- find
+if p.WorkspaceID != "" {
+r.workspaceID = p.WorkspaceID
+}
+--- replace
+	if p.WorkspaceID == "never" {
+		r.workspaceID = p.WorkspaceID
+	}

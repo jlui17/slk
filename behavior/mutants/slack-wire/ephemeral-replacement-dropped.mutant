@@ -1,0 +1,7 @@
+breaks: an app's replacement of a message only the reader sees is dropped
+kills: slack-wire/ephemeral-replacement-delivered | the replacement in place of the first
+file: internal/slack/events.go
+--- find
+dispatchChangedEphemeral(data, msg, handler) // fork: events_fork.go
+--- replace
+				// dropped

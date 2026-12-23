@@ -1,0 +1,8 @@
+breaks: a reader-only message counts as one of the conversation's cached messages
+kills: tui-apps/ephemeral-not-read-mark | Slack is told the conversation is read up to its newest real message
+kills: tui-apps/ephemeral-uncached-conversation-loads | the loading line while Slack has not answered, as for a conversation never opened
+file: internal/ui/reducer_channels.go
+--- find
+cached := a.channels.ReadCache(ids.ChannelID(m.ID))
+--- replace
+	cached := a.ephemerals.inChannel(m.ID, a.channels.ReadCache(ids.ChannelID(m.ID)))

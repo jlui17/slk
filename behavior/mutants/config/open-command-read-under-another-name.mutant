@@ -1,0 +1,7 @@
+breaks: [herdr] open_command is read under another name, so the wiki's line is ignored
+kills: config/every-fork-key-is-read-under-its-documented-name | [herdr] open_command = 7, alone in the file, stops the start
+file: internal/config/config_herdr.go
+--- find
+	OpenCommand string `toml:"open_command"`
+--- replace
+	OpenCommand string `toml:"opencommand"`

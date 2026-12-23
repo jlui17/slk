@@ -1,0 +1,7 @@
+breaks: the idle row carries no title
+kills: herdr/idle-slk-row-holds-the-pane | titled with the open conversation
+file: internal/herdr/resume.go
+--- find
+r.rowMeta = reportMetadataParams{DisplayAgent: paneAgent, Title: title}
+--- replace
+		r.rowMeta = reportMetadataParams{DisplayAgent: paneAgent, Title: ""}

@@ -1,0 +1,7 @@
+breaks: a task id in the first message is left where it is
+kills: herdr/tab-label-hoists-task-id | the label with the task id hoisted in brackets
+file: internal/ui/agenttablabel.go
+--- find
+if id := hoistTaskID(label); id != "" {
+--- replace
+	if id := hoistTaskID(label); id == "never" {

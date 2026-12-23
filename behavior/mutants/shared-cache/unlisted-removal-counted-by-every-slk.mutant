@@ -1,0 +1,11 @@
+breaks: each slk takes one off a reaction's stored count for a removal another slk has counted
+kills: shared-cache/unlisted-reaction-removal-takes-one-off-not-one-per-slk | one off the stored count of 30 for one removal by a user the list does not name, with three slks
+file: internal/cache/reactions_fork.go
+--- find
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+--- replace
+		if _, err := res.RowsAffected(); err != nil {
+			return err
+		}

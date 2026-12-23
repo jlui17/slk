@@ -1,0 +1,8 @@
+breaks: the cookie's value is the token itself
+kills: way-in/way-in-sets-cookie-and-redirects | the cookie's value is not the token and does not contain it
+file: internal/gui/apphost.go
+--- find
+return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+--- replace
+	_ = base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+	return token

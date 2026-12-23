@@ -1,0 +1,7 @@
+breaks: a pane centres its column on a margin of 3 cells
+kills: tui-reading/column-centred-in-a-wide-pane | a pane whose margin would be 3 cells does not centre
+file: internal/ui/messages/column_fork.go
+--- find
+const minColumnMargin = 4
+--- replace
+const minColumnMargin = 3

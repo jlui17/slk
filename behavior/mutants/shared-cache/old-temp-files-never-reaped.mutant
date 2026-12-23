@@ -1,0 +1,7 @@
+breaks: a temporary file of the image cache is kept until it is ten hours old
+kills: shared-cache/stranded-image-temp-files-are-reaped-after-ten-minutes | the temporary file left eleven minutes ago deleted
+file: internal/image/cache_fork.go
+--- find
+const staleTempAge = 10 * time.Minute
+--- replace
+const staleTempAge = 10 * time.Hour

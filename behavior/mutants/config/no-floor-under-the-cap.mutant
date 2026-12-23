@@ -1,0 +1,7 @@
+breaks: a message_width under 20 is taken as it is, with no floor of 20
+kills: config/message-width-caps-the-text-column | with message_width 7, the widest row of text is 20 cells or less than a word short of it
+file: internal/ui/messages/layout_fork.go
+--- find
+	return max(w, minTextWidth)
+--- replace
+	return max(w, 1)

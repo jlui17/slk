@@ -1,0 +1,12 @@
+breaks: Enter on a selected thumbnail is the message box's Enter: it sends the message
+kills: tui-reading/thumbnail-row-takes-the-keys | the picture shown full screen after Enter on its thumbnail
+file: internal/ui/compose_preview_focus_fork.go
+--- find
+drawn := f.drawn[m]
+switch {
+--- replace
+	drawn := f.drawn[m]
+	if code == tea.KeyEnter {
+		return nil, false
+	}
+	switch {

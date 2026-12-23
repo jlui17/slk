@@ -1,0 +1,7 @@
+breaks: status says working, not asks, for a session with an open ask
+kills: session-host/status-says-what-runs-and-no-text | each session's key, session id and state
+file: tools/claude-host/host.py
+--- find
+        return "asks" if asks else "working" if self.in_turn else "following"
+--- replace
+        return "working" if self.in_turn else "following"

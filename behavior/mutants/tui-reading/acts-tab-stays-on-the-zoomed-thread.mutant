@@ -1,0 +1,7 @@
+breaks: with a thread zoomed, Tab and Shift+Tab never leave the thread for the sidebar
+kills: tui-reading/zoomed-focus-skips-the-hidden-pane | the focus on the sidebar after Tab
+file: internal/ui/threadzoom.go
+--- find
+	if a.sidebarVisible && (a.focusedPanel == PanelThread || forward && a.focusedPanel == PanelWorkspace) {
+--- replace
+	if false && a.sidebarVisible && (a.focusedPanel == PanelThread || forward && a.focusedPanel == PanelWorkspace) {

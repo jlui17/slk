@@ -1,0 +1,7 @@
+breaks: a block slk cannot draw is named by nothing
+kills: tui-reading/unsupported-block-says-so | the badge names the block, between the blocks around it
+file: internal/ui/messages/blockkit/render.go
+--- find
+label := "[unsupported block: " + typeName + "]"
+--- replace
+	label := typeName[:0]

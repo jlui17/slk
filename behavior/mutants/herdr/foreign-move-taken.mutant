@@ -1,0 +1,8 @@
+breaks: slk takes any pane's move for its own
+kills: herdr/follows-a-moved-pane | after somebody else's pane moved, slk's report names its own pane as before
+file: internal/herdr/focuswatch.go
+--- find
+if (id.TerminalID == "" || d.Pane.TerminalID != id.TerminalID) &&
+d.PreviousID != id.PaneID && d.Pane.PaneID != id.PaneID {
+--- replace
+		if id.PaneID == "" {

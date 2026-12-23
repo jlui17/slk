@@ -1,0 +1,7 @@
+breaks: saved places are listed in the order they were saved, not by pane id
+kills: herdr/cli-pane-states | one line a pane, sorted by pane id: pane, workspace, conversation, thread
+file: internal/cache/panestate.go
+--- find
+ORDER BY pane_key`)
+--- replace
+		ORDER BY updated_at, pane_key DESC`)

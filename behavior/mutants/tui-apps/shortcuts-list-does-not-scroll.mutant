@@ -1,0 +1,7 @@
+breaks: the shortcuts list does not scroll down to its marked row
+kills: tui-apps/shortcuts-menu-keys-and-scroll | the mark on row 31 after 28 more j
+file: internal/ui/appshortcuts/model.go
+--- find
+return max(min(m.top, m.selected, len(m.shortcuts)-rows), m.selected-rows+1, 0)
+--- replace
+	return max(min(m.top, m.selected, len(m.shortcuts)-rows), 0)

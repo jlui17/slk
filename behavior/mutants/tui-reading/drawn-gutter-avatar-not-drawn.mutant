@@ -1,0 +1,7 @@
+breaks: the channel pane's gutter never draws the avatar it was given, so it stays blank
+kills: tui-reading/gutter-holds-avatar-or-time | the avatar in the gutter of the group's first row
+file: internal/ui/messages/layout_fork.go
+--- find
+avatar := opt.Avatar
+--- replace
+		avatar := ""

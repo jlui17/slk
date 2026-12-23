@@ -1,0 +1,7 @@
+breaks: a slk hands out the path of a picture in its list though another slk deleted the file
+kills: shared-cache/image-deleted-by-another-slk-is-a-miss | the picture drawn by the slk whose list still held the deleted file
+file: internal/image/cache.go
+--- find
+if err := os.Chtimes(it.path, now, now); errors.Is(err, os.ErrNotExist) {
+--- replace
+	if err := os.Chtimes(it.path, now, now); false && errors.Is(err, os.ErrNotExist) {

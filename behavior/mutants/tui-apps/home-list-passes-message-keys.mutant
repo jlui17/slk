@@ -1,0 +1,7 @@
+breaks: with the keyboard in the channel list, the keys of a selected message reach the direct message an app's Home covers
+kills: tui-apps/home-message-keys-held | the channel list taking the key after i
+file: internal/ui/apphome.go
+--- find
+return nil, a.view == ViewAppHome && !sidebarFilter && a.homeSwallows(msg)
+--- replace
+		return nil, a.view == ViewAppHome && !sidebarFilter && false

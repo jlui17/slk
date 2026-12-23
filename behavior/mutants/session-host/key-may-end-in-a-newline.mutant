@@ -1,0 +1,7 @@
+breaks: a key may end in a line end
+kills: session-host/unknown-op-or-bad-key-refused | a start for the key
+file: tools/claude-host/host.py
+--- find
+        if not isinstance(key, str) or not KEY_RE.fullmatch(key):
+--- replace
+        if not isinstance(key, str) or not KEY_RE.match(key):

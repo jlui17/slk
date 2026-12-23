@@ -1,0 +1,7 @@
+breaks: a modal that answers a press on the Home is not taken as the Home's
+kills: tui-apps/home-modal-opens-form | the modal that answers the press, open as a form ("File a ticket", with the focus on "Title")
+file: internal/ui/apphome.go
+--- find
+if m.Updated || i < 0 {
+--- replace
+	if m.Updated || i < 0 || i >= 0 {

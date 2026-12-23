@@ -1,0 +1,10 @@
+breaks: a rename is not written to the cache's record of slk's last label
+kills: herdr/renames-own-label-again | the cache's record of the label slk wrote last
+file: internal/herdr/client.go
+--- find
+r.recordTabLabel(id.PaneID, label)
+r.saveTabLabelCache(label)
+}()
+--- replace
+		r.recordTabLabel(id.PaneID, label)
+	}()

@@ -1,0 +1,7 @@
+breaks: q does not close the card
+kills: tui-apps/card-keys | the card closed by q
+file: internal/ui/profilecard.go
+--- find
+case "esc", "q":
+--- replace
+	case "esc":

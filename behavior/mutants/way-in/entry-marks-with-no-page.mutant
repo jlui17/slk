@@ -1,0 +1,8 @@
+breaks: in slk gui every entry of a conversation marks it read, as in a terminal slk, whether or not a page asked for it
+kills: way-in/only-a-pages-open-marks-read | no read mark for #general, which slk gui entered with no page asking
+kills: way-in/coming-back-marks-nothing-read | no read mark for the conversation or the thread slk gui came back to
+file: internal/ui/gui_fork.go
+--- find
+asked := g.entries[channelID]
+--- replace
+	asked := true

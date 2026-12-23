@@ -1,0 +1,7 @@
+breaks: slk gui leaves gui-address behind when it ends
+kills: way-in/port-taken-does-not-start | gui-address is gone once it has exited
+kills: way-in/address-file-while-running | after the interrupt, gui-address is gone
+file: cmd/slk/gui_fork.go
+--- find
+defer os.Remove(addressPath)
+--- replace

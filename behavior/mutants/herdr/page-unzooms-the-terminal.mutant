@@ -1,0 +1,7 @@
+breaks: the page's show-pane takes the zoom off slk's pane
+kills: herdr/page-shows-terminal | herdr is asked to zoom slk's own pane
+file: internal/ui/threadpage_paneswitch_fork.go
+--- find
+return func() tea.Msg { return pagePaneShownMsg{id: id, err: zoom("", true)} },
+--- replace
+	return func() tea.Msg { return pagePaneShownMsg{id: id, err: zoom("", false)} },

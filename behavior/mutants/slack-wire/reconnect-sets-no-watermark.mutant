@@ -1,0 +1,7 @@
+breaks: a reconnect marks nothing for a fresh look, and a conversation synced just before it is shown as up to date
+kills: slack-wire/reconnect-leaves-the-shared-cache-alone | one request for #launch at its next opening
+file: cmd/slk/reconnect_sync_fork.go
+--- find
+r.program.Send(ui.CacheStaleBeforeMsg{WorkspaceID: r.workspaceID, Before: time.Now()})
+--- replace
+	r.program.Send(ui.CacheStaleBeforeMsg{WorkspaceID: r.workspaceID, Before: time.Time{}})

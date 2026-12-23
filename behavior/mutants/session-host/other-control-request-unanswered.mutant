@@ -1,0 +1,9 @@
+breaks: a control request of claude's that is no permission ask gets no answer
+kills: session-host/other-control-requests-get-an-error | the host's answer to the control request that is no permission ask
+file: tools/claude-host/host.py
+--- find
+                self.write({"type": "control_response", "response": {
+                    "subtype": "error", "request_id": rid,
+                    "error": "slk's claude host does not answer %s" % req.get("subtype")}})
+--- replace
+                pass

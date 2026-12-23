@@ -1,0 +1,7 @@
+breaks: any name of one or two characters is taken for herdr's default name and renamed, digits or not
+kills: herdr/never-renames-a-tab-the-user-named | no tab.rename for a tab the reader named, two letters
+file: internal/herdr/client.go
+--- find
+if r < '0' || r > '9' {
+--- replace
+		if r < '0' && r > '9' {

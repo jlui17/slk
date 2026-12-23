@@ -1,0 +1,7 @@
+breaks: a page of the Threads view is asked for with limit 50
+kills: slack-wire/threads-view-first-page-on-open | the first page, with no current_ts
+file: internal/slack/client.go
+--- find
+form.Set("limit", threadsViewPageLimit)
+--- replace
+	form.Set("limit", "50")

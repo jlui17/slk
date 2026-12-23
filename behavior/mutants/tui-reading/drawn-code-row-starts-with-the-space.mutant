@@ -1,0 +1,10 @@
+breaks: a wrapped code row starts with the space its break was made at
+kills: tui-reading/code-wraps-at-spaces | the next row starts at the next word, never with the space the break took
+file: internal/ui/messages/codewrap_fork.go
+--- find
+for next < len(spaces) && spaces[next] {
+next++
+}
+break
+--- replace
+				break

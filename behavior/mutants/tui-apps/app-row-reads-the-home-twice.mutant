@@ -1,0 +1,8 @@
+breaks: one choice of an app's row reads the app's Home from Slack twice
+kills: tui-apps/home-opens-on-app-row | two conversations.info for one choice of the app's row
+file: cmd/slk/apphome_wiring.go
+--- find
+h, err := c.GetAppHomeTab(ctx, channelID)
+--- replace
+	_, _ = c.GetAppHomeTab(ctx, channelID)
+	h, err := c.GetAppHomeTab(ctx, channelID)

@@ -1,0 +1,7 @@
+breaks: a window just made by a split is given no count line until a pin or a bookmark changes
+kills: tui-reading/count-line-under-the-channel-name | "📌 2 pins" and "🔖 4 bookmarks" in the window just split
+file: internal/ui/windows.go
+--- find
+	a.setPinsCountRow(a.activePinsKey()) // fork: pinsbookmarks.go, the new window's count line
+--- replace
+	// The new window waits for the next change.

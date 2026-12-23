@@ -1,0 +1,7 @@
+breaks: a slk that does not hold notify.lock notifies all the same
+kills: shared-cache/one-notification-per-message-among-slks | one run of the notify command for the first message, with three slks
+file: internal/notify/leader.go
+--- find
+return held
+--- replace
+	return true

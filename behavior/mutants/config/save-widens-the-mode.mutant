@@ -1,0 +1,7 @@
+breaks: a save gives the file the default mode's bits on top of its own, so 0600 becomes 0644
+kills: config/save-keeps-the-files-mode | after the start's save the file's mode is still 0600
+file: cmd/slk/save_theme.go
+--- find
+perm = fi.Mode().Perm()
+--- replace
+		perm = fi.Mode().Perm() | defaultConfigPerm

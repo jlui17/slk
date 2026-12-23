@@ -1,0 +1,7 @@
+breaks: a turn puts a space after the mark it swaps in, which a redraw does not draw
+kills: tui-reading/a-turn-equals-a-redraw | from turn to turn the screens differ only in the cells of the marks in progress
+file: internal/ui/planspin_fork.go
+--- find
+d.cache.output = spliceRows(d.cache.output, rows, blockkit.PlanSpinFrames[drawn], blockkit.PlanSpinFrames[f])
+--- replace
+	d.cache.output = spliceRows(d.cache.output, rows, blockkit.PlanSpinFrames[drawn], blockkit.PlanSpinFrames[f]+" ")

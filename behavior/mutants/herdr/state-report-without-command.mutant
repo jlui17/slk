@@ -1,0 +1,14 @@
+breaks: a plain report of the agent thread's state (not the something-new pair) carries no command
+kills: herdr/resume-rides-every-agent-report | every pane.report_agent of the thread carries the command of the place slk is in, from the first one on
+file: internal/herdr/client.go
+--- find
+r.row = reportAgentParams{Agent: agent, State: state, Message: statusMessage}
+r.rowMeta = reportMetadataParams{DisplayAgent: displayName, Title: title}
+r.sendRow()
+--- replace
+	r.row = reportAgentParams{Agent: agent, State: state, Message: statusMessage}
+	r.rowMeta = reportMetadataParams{DisplayAgent: displayName, Title: title}
+	kept := r.resumeArgv
+	r.resumeArgv = nil
+	r.sendRow()
+	r.resumeArgv = kept

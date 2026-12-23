@@ -1,0 +1,7 @@
+breaks: a conversation that stays on screen is not asked for its bookmarks
+kills: tui-reading/lists-are-read-only-where-he-stops | bookmarks.list for the conversation slk opened on, which stayed on screen
+file: internal/ui/pinsbookmarks.go
+--- find
+	if r := l.lists[pinsbookmarks.Bookmarks]; !r.loading && (!r.loaded || r.err != nil || a.now().Sub(r.readAt) > bookmarksFresh) {
+--- replace
+	if r := l.lists[pinsbookmarks.Bookmarks]; false && !r.loading {

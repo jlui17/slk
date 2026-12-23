@@ -1,0 +1,8 @@
+breaks: the host logs the first three words of each prompt
+kills: session-host/log-holds-no-session-text | the log holds no
+file: tools/claude-host/host.py
+--- find
+            self.emit(key, {"prompt": {"text": text}})  # every client shows it
+--- replace
+            log("send", key, " ".join(text.split()[:3]))
+            self.emit(key, {"prompt": {"text": text}})  # every client shows it

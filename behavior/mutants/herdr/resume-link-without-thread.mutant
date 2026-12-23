@@ -1,0 +1,7 @@
+breaks: the link of the command names the conversation's message but not the thread
+kills: herdr/resume-command-names-launcher-and-thread | the launcher and a link to the open thread as the command
+file: cmd/slk/herdr_wiring.go
+--- find
+link := slackurl.ThreadPermalink(domains[teamID], channelID, threadTS)
+--- replace
+		link := strings.Replace(slackurl.ThreadPermalink(domains[teamID], channelID, threadTS), "thread_ts", "ts", 1)

@@ -1,0 +1,7 @@
+breaks: Ctrl+D in the channel list moves 12 rows
+kills: tui-reading/half-page-in-the-channel-list | the cursor 6 rows down, on #room-05, after Ctrl+D
+file: internal/ui/halfpage_fork.go
+--- find
+const sidebarHalfPageRows = 6
+--- replace
+const sidebarHalfPageRows = 12

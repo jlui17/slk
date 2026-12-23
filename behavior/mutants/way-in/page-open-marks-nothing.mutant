@@ -1,0 +1,7 @@
+breaks: in slk gui no entry marks a conversation read, not even one a page asked for
+kills: way-in/only-a-pages-open-marks-read | one read mark for #launch, which the page opened
+file: internal/ui/gui_fork.go
+--- find
+g.entries[channelID] = g.pageStep
+--- replace
+	g.entries[channelID] = false

@@ -1,0 +1,7 @@
+breaks: a card's pretext is not drawn above its box
+kills: tui-reading/attachment-is-a-round-box | the pretext is above the box
+file: internal/ui/messages/blockkit/attachments_fork.go
+--- find
+if a.Pretext != "" {
+--- replace
+	if false && a.Pretext != "" {

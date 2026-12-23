@@ -1,0 +1,7 @@
+breaks: a Home published while an empty Home shows is ignored
+kills: tui-apps/home-unpublished-then-published | the published blocks ("Deliveries")
+file: internal/ui/apphome.go
+--- find
+if s.channelID == "" || m.TeamID != s.teamID || head.AppID != s.appID || s.model.Loading() {
+--- replace
+	if s.channelID == "" || m.TeamID != s.teamID || head.AppID != s.appID || s.model.Loading() || s.model.View() == nil {

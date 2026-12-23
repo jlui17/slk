@@ -1,0 +1,7 @@
+breaks: a view over the messages lets every key through to the hidden message
+kills: herdr/view-over-messages-swallows-message-keys | the screen as it was after the message keys, the Threads view's list focused
+file: internal/ui/hiddenpane_fork.go
+--- find
+return !sidebarFilter && key.Matches(msg, messageActingKeys(a.keys)...)
+--- replace
+	return !sidebarFilter && false && key.Matches(msg, messageActingKeys(a.keys)...)

@@ -1,0 +1,9 @@
+breaks: a change of speaker gets one blank row, like one person's messages
+kills: tui-reading/blank-rows-instead-of-rules | two blank rows separate a change of speaker
+file: internal/ui/messages/layout_fork.go
+--- find
+if SpeakerChanges(prev, msg) {
+return 2
+--- replace
+	if SpeakerChanges(prev, msg) {
+		return 1

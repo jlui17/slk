@@ -1,0 +1,10 @@
+breaks: a jump to a message of the main flow leaves the open thread where it is
+kills: tui-reading/followed-link-lands-where-he-can-see-it | the thread closed by the jump
+file: internal/ui/reducer_links_fork.go
+--- find
+		if a.threadVisible {
+			a.CloseThread()
+		}
+		if a.threadPage.linkNav != p {
+--- replace
+		if a.threadPage.linkNav != p {

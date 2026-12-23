@@ -1,0 +1,7 @@
+breaks: a request made while handling a frame is waited for a minute, not 10 seconds, and the frames behind it wait too
+kills: slack-wire/event-reads-give-up-after-10s | once slk gave the lookup up after 10 s
+file: cmd/slk/rtm_handler_fork.go
+--- find
+var eventFetchTimeout = 10 * time.Second
+--- replace
+var eventFetchTimeout = 60 * time.Second

@@ -1,0 +1,7 @@
+breaks: the host takes any absolute path as its claude, executable or not, there or not
+kills: session-host/host-refuses-a-claude-that-is-no-executable | --claude "/no/such/claude" is refused
+file: tools/claude-host/host.py
+--- find
+    if not (os.path.isabs(a.claude) and os.access(a.claude, os.X_OK)):
+--- replace
+    if not os.path.isabs(a.claude):

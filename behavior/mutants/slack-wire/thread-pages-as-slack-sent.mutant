@@ -1,0 +1,7 @@
+breaks: a thread's pages are shown in the order Slack sent them, newest page first and the first message once per page
+kills: slack-wire/long-thread-in-order | the thread's eight messages each once
+file: internal/slack/client.go
+--- find
+return inThreadOrder(allMessages), nil // fork: client_fork.go
+--- replace
+	return allMessages, nil

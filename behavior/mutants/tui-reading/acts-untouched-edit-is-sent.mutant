@@ -1,0 +1,7 @@
+breaks: Enter in an edit left as it opened saves it, as a changed edit is saved
+kills: tui-reading/edit-keeps-a-mid-word-style | the edit left as it opened sends no chat.update
+file: internal/ui/app.go
+--- find
+	if a.closesEditLeftAsOpened(rawValue) { // fork: edit_open_fork.go
+--- replace
+	if false && a.closesEditLeftAsOpened(rawValue) { // fork: edit_open_fork.go

@@ -1,0 +1,10 @@
+breaks: an answer that is not ok to a shortcut's run or to a press on an app's Home is read as done
+kills: slack-wire/shortcut-run-request | the refusal said: "File a ticket failed: ratelimited"
+kills: slack-wire/app-home-click-request | the refusal said with Slack's code
+file: internal/slack/appactions_fork.go
+--- find
+if !resp.Ok {
+return slack.SlackErrorResponse{Err: cmp.Or(resp.Error, "refused")}
+--- replace
+	if false {
+		return slack.SlackErrorResponse{Err: cmp.Or(resp.Error, "refused")}

@@ -1,0 +1,7 @@
+breaks: every marked link opens with focus
+kills: herdr/picker-for-several-links | the marked links opened in the order of the list, no tab taking focus
+file: internal/ui/reducer_links_fork.go
+--- find
+if err := opener(l.url, l.label, false); err != nil {
+--- replace
+			if err := opener(l.url, l.label, true); err != nil {

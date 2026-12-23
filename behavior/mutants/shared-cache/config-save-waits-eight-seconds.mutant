@@ -1,0 +1,7 @@
+breaks: a slk that saves its config waits eight seconds for config.toml.lock before it writes anyway
+kills: shared-cache/config-save-goes-ahead-when-the-lock-is-stuck | the theme in the file while a hung slk holds the lock
+file: cmd/slk/config_lock.go
+--- find
+const configLockWait = 250 * time.Millisecond
+--- replace
+const configLockWait = 8 * time.Second

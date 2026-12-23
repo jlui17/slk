@@ -1,0 +1,8 @@
+breaks: a client that says hello again is sent each later event twice
+kills: session-host/hello-again-on-a-live-connection | each later event once
+file: tools/claude-host/host.py
+--- find
+        if client not in self.clients:
+            self.clients.append(client)
+--- replace
+        self.clients.append(client)

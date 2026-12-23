@@ -1,0 +1,13 @@
+breaks: w looks whether slk gui runs by asking the app's port, so whatever listens there hears of it
+kills: way-in/w-opens-the-running-app | the program at the app's port was sent nothing
+file: cmd/slk/gui_fork.go
+--- find
+return g.address() != ""
+--- replace
+	if _, port, err := net.SplitHostPort(g.address()); err == nil {
+		if c, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", port)); err == nil {
+			fmt.Fprintf(c, "GET / HTTP/1.0\r\n\r\n")
+			c.Close()
+		}
+	}
+	return g.address() != ""

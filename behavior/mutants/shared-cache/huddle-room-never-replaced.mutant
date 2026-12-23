@@ -1,0 +1,7 @@
+breaks: a huddle's message keeps the room the cache held, also when Slack names a newer one
+kills: shared-cache/history-batch-writes-what-single-writes-would | a newer room replaces the room the huddle's message had
+file: internal/cache/messages.go
+--- find
+AND json_type(excluded.raw_json, '$.room') IS NULL
+--- replace
+					AND 1

@@ -1,0 +1,8 @@
+breaks: zooming a thread closes every window of the conversation but the one with the focus
+kills: tui-reading/t-zooms-the-thread | the two windows have the sizes they had before the zoom
+file: internal/ui/threadzoom.go
+--- find
+	a.threadFullscreen = !a.threadFullscreen
+--- replace
+	a.threadFullscreen = !a.threadFullscreen
+	a.onlyWindow()

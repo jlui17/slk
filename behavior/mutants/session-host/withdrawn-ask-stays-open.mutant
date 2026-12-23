@@ -1,0 +1,8 @@
+breaks: an ask claude withdrew stays open
+kills: session-host/answer-only-for-an-open-ask | an answer to the withdrawn ask
+file: tools/claude-host/host.py
+--- find
+                self.pending.pop(obj.get("request_id"), None)
+                self.ask_closed(obj.get("request_id"))
+--- replace
+                pass

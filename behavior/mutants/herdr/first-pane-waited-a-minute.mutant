@@ -1,0 +1,7 @@
+breaks: the first pane is allowed 60 seconds like the rest
+kills: herdr/cli-reboot-waits-and-failures | the first pane is launched alone and waited for up to 180 seconds, then the rest, each allowed 60 seconds
+file: cmd/slk/herdr_cli_fork.go
+--- find
+firstLaunchTimeout = 180 * time.Second
+--- replace
+	firstLaunchTimeout = 60 * time.Second

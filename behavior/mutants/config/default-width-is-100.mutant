@@ -1,0 +1,7 @@
+breaks: with [appearance] message_width not set the cap is 100 cells
+kills: config/no-file-or-no-fork-section-means-the-defaults | with no config.toml, the widest row of message text is 120 cells or less than a word short of it
+file: internal/config/config.go
+--- find
+			MessageWidth:     120,
+--- replace
+			MessageWidth:     100,

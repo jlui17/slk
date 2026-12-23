@@ -1,0 +1,7 @@
+breaks: counted_mentions rows are kept an hour of message time, not a day
+kills: shared-cache/counted-mentions-kept-a-day | the row 20 hours older than the counted message kept
+file: internal/cache/channels_read_state_fork.go
+--- find
+const countedMentionsKeep = 24 * 60 * 60
+--- replace
+const countedMentionsKeep = 60 * 60

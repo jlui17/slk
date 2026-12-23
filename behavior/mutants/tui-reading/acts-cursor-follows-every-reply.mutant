@@ -1,0 +1,7 @@
+breaks: the thread's cursor goes to a new reply wherever it was
+kills: tui-reading/live-reply-keeps-the-readers-place | the cursor still on the reply it was on
+file: internal/ui/thread/select.go
+--- find
+	if !wasOnNewest {
+--- replace
+	if !wasOnNewest && false {

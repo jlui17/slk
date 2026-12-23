@@ -1,0 +1,8 @@
+breaks: a page's report that someone looks at it counts for nothing: no page ever sees what slk shows
+kills: way-in/arrivals-wait-for-a-look | both read marks, once a page looked at shows the arrivals
+kills: way-in/coming-back-marks-nothing-read | the thread's read mark, up to its newest reply, once a page looked at shows the thread
+file: internal/ui/threadpage_look_fork.go
+--- find
+return seen
+--- replace
+	return false

@@ -1,0 +1,13 @@
+breaks: at localhost the cookie opens the short paths, as at the app's name
+kills: way-in/token-form-needs-the-token | Host localhost:<port>, the short path / with the valid cookie, as the page's own: 404 and nothing of the page
+file: internal/gui/server.go
+--- find
+case r.Host == s.public:
+	mux.ServeHTTP(w, r)
+--- replace
+		case r.Host == s.public:
+			if s.hasAppCookie(r) {
+				s.appMux.ServeHTTP(w, r)
+				return
+			}
+			mux.ServeHTTP(w, r)

@@ -1,0 +1,11 @@
+breaks: a row under a drag is highlighted to the pane's edge, through the centred column's right margin
+kills: tui-reading/drag-highlight-stays-in-the-column | to the column's right edge
+file: internal/ui/messages/column_fork.go
+--- find
+if m == 0 {
+return plain
+}
+--- replace
+	if m >= 0 {
+		return plain
+	}

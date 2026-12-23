@@ -1,0 +1,13 @@
+breaks: with agent_status_judge_effort not set a verdict runs at tab_name_effort
+kills: config/each-effort-defaults-to-low-on-its-own | the verdict's request does not take tab_name_effort's value: it carries low
+file: internal/config/config_herdr.go
+--- find
+	if h.AgentStatusJudgeEffort != "" {
+		return h.AgentStatusJudgeEffort
+	}
+	return "low"
+--- replace
+	if h.AgentStatusJudgeEffort != "" {
+		return h.AgentStatusJudgeEffort
+	}
+	return h.ResolveTabNameEffort()

@@ -1,0 +1,7 @@
+breaks: a message changed while a thread was open beside the conversation is not drawn again when the conversation widens
+kills: tui-reading/opening-a-thread-restores-the-conversation | the reaction that came while the thread was open, shown when the conversation widens
+file: internal/ui/messages/widthcache_fork.go
+--- find
+	m.staleEntries = alt.stale
+--- replace
+	m.staleEntries = nil

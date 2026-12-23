@@ -1,0 +1,7 @@
+breaks: the host logs the first three words of each start's first message
+kills: session-host/log-holds-no-session-text | the log holds no
+file: tools/claude-host/host.py
+--- find
+        log("resume" if resume else "start", key, s.sid, s.proc.pid)
+--- replace
+        log("resume" if resume else "start", key, s.sid, s.proc.pid, " ".join((first or "").split()[:3]))

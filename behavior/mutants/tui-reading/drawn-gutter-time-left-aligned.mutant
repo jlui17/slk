@@ -1,0 +1,7 @@
+breaks: a time in the gutter starts at the gutter's left edge, where it should be right-aligned
+kills: tui-reading/gutter-holds-avatar-or-time | right-aligned
+file: internal/ui/messages/layout_fork.go
+--- find
+stamp := g.timeStyle.Render(strings.Repeat(" ", max(GutterCols-1-ansi.StringWidth(t), 0))+t) + g.space
+--- replace
+	stamp := g.timeStyle.Render(t+strings.Repeat(" ", max(GutterCols-1-ansi.StringWidth(t), 0))) + g.space

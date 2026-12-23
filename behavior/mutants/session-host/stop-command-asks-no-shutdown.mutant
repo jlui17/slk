@@ -1,0 +1,10 @@
+breaks: the stop command does not tell the host to shut down
+kills: session-host/stop-command-stops-host-and-sessions | stop with 2 sessions
+file: tools/claude-host/host.py
+--- find
+    try:
+        ask(folder, "shutdown")
+    except (OSError, ValueError):
+        pass
+--- replace
+

@@ -1,0 +1,7 @@
+breaks: the app's message for a field is not put under the field
+kills: tui-apps/form-submit-refused | under the field it is about
+file: internal/ui/appshortcuts/form.go
+--- find
+if fl.block.BlockID == id {
+--- replace
+			if fl.block.BlockID == id && false {

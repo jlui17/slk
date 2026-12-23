@@ -1,0 +1,7 @@
+breaks: tracking another agent thread does not ask the label model again
+kills: herdr/one-automatic-model-label-per-agent-thread | the tab renamed with the model's label for the second thread
+file: internal/ui/agentthread.go
+--- find
+a.agentSidebar.labelRequested = false
+--- replace
+	a.agentSidebar.labelRequested = a.agentSidebar.labelRequested

@@ -1,0 +1,8 @@
+breaks: a pane where another program runs counts as sitting at its prompt
+kills: herdr/cli-reboot-plan | the plan, one line a saved pane with its status and id, and what a dry run would launch
+kills: herdr/cli-reboot-types-only-at-a-bare-prompt | the open command and Enter typed into the panes at their prompt, and into no other pane
+file: cmd/slk/herdr_cli_fork.go
+--- find
+return paneBusy
+--- replace
+			return paneLaunch

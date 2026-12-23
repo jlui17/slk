@@ -1,0 +1,8 @@
+breaks: the debug log says the page's address with its token
+kills: way-in/token-in-no-output | a clean start: the token is in a file, an argument list or a variable that is neither gui-token nor the spool's url- file
+file: internal/ui/threadpage_fork.go
+--- find
+p.store, p.server = store, server
+--- replace
+	p.store, p.server = store, server
+	debuglog.Notify("thread page: serving at %s", server.URL())

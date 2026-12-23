@@ -1,0 +1,7 @@
+breaks: Ctrl+E in a message box opens $EDITOR, as upstream's does
+kills: tui-reading/editor-is-ctrl-x | no editor called by Ctrl+E
+file: internal/ui/mode_insert.go
+--- find
+	if code == 'x' && mod == tea.ModCtrl { // fork: ctrl+e is the textarea's LineEnd (see keys.go)
+--- replace
+	if (code == 'x' || code == 'e') && mod == tea.ModCtrl { // fork: ctrl+e is the textarea's LineEnd (see keys.go)

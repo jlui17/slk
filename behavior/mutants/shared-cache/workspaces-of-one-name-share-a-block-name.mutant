@@ -1,0 +1,7 @@
+breaks: slk --add-workspace names a new block after its workspace though a block has that name already
+kills: shared-cache/two-add-workspace-runs-get-distinct-names | each workspace's block has a name of its own
+file: cmd/slk/add_workspace_config.go
+--- find
+if !existing[base] {
+--- replace
+	if true || !existing[base] {

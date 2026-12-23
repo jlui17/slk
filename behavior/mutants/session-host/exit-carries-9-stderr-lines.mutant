@@ -1,0 +1,7 @@
+breaks: an exit carries claude's last 9 lines of stderr, not 8
+kills: session-host/exit-says-why-with-last-stderr | its last 8 lines of stderr that are not blank, each cut at 300 characters
+file: tools/claude-host/host.py
+--- find
+STDERR_KEEP = 8
+--- replace
+STDERR_KEEP = 9

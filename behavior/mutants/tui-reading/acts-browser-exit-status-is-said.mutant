@@ -1,0 +1,8 @@
+breaks: slk waits for the browser command and says a failure when it ends with a status that is not 0
+kills: tui-reading/browser-failure-is-said | a status bar that says no failure after a command that started and ended with status 1
+file: cmd/slk/launch_fork.go
+--- find
+		go func() { _ = cmd.Wait() }()
+		return nil
+--- replace
+		return cmd.Wait()

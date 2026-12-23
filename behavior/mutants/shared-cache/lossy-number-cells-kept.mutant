@@ -1,0 +1,7 @@
+breaks: the one-time change leaves messages whose number cells lost their text as they are
+kills: shared-cache/lossy-table-messages-blanked-once | raw_json is empty in the two rows whose table cells lost their text, and kept in the others
+file: internal/cache/db_fork.go
+--- find
+OR raw_json LIKE '%"type":"raw_number","elements"%'`)
+--- replace
+		   OR raw_json LIKE '%"type":"raw_number","elements-kept"%'`)

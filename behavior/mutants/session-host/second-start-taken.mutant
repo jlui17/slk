@@ -1,0 +1,7 @@
+breaks: a start for a key whose session runs is taken
+kills: session-host/one-session-per-key | a second start from the client that started it
+file: tools/claude-host/host.py
+--- find
+            if key in self.sessions:
+--- replace
+            if False:

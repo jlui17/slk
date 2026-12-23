@@ -1,0 +1,7 @@
+breaks: the page is not told that herdr failed to show the terminal
+kills: herdr/switch-refusals | the page's words when herdr fails
+file: internal/ui/threadpage_paneswitch_fork.go
+--- find
+failed = "herdr did not show the terminal."
+--- replace
+		failed = ""

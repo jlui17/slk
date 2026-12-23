@@ -1,0 +1,29 @@
+// The entries of groups A to D of tui-reading that have no test, each
+// with what is missing or with what slk did where the entry says
+// otherwise. The harness reads the terminal's screen as text and
+// presses keys; the tests of this area also read each cell's colours
+// and hyperlink, the clipboard and the mouse through the terminal's own
+// seat (drawn-screen.mjs). Still out of reach: the exact colours of a
+// theme (the terminal keeps 256), the bytes slk writes to the terminal
+// (which a picture protocol is), and slk's memory.
+import { behavior } from '../../harness/behavior.mjs';
+
+// Group A: the reading layout.
+behavior.todo('tui-reading/pane-notes-start-on-the-text-column', 'a pane\'s notes ("-- more below --", "Loading older messages...", "No messages yet", "Loading messages...", "No replies yet") start on the cell message text starts on, and move left in a pane too narrow to stay whole on one row', 'slk did not for one note: in a pane 20 cells wide "No messages yet" stayed 7 cells in and wrapped onto two rows, "No messages" over "yet", where the entry has it move left and stay whole. The rest was seen to hold: "-- more below --" moves left there (to the pane\'s width less 17 cells), and in a pane with a margin and in one without "-- more below --", "No messages yet" and the thread\'s "No replies yet" start on the text column. The two loading notes were not looked at');
+behavior.todo('tui-reading/list-views-do-not-centre', 'the Drafts view, the Activity view and an app\'s Home draw at the pane\'s width, the same with the cap on and off', 'needs a Drafts view and an Activity view with rows in them, and an app with a Home: the fake Slack lists no draft and no activity, an empty view draws only "no drafts" or "no activity" in the middle of the pane, which reads the same centred in a column or not, and this area\'s worlds have no app');
+behavior.todo('tui-reading/theme-roles-fall-back', 'a theme that sets none of the eight optional colours draws each in the colour slk used for that job before; a colour set in config\'s [theme] beats the theme\'s own, which beats the fallback', 'the cells\' colours can be read (drawn-screen.mjs, lit), but as the terminal keeps them, one of 256: two theme colours that differ can land on the same one, so which of a theme\'s colours a cell has cannot be told');
+behavior.todo('tui-reading/coffee-theme-reads', 'in the built-in coffee theme every text colour is at least 4.5:1 against what it sits on, and every pill\'s text is the better of white and the theme\'s background', 'the cells\' colours can be read (drawn-screen.mjs, lit), but as the terminal keeps them, one of 256: a contrast of 4.5:1 between two theme colours cannot be measured on what is left of them');
+
+// Group B: how text is drawn.
+behavior.todo('tui-reading/code-is-coloured-from-the-theme', 'the tokens of a code block tagged with a language slk knows are coloured from the theme\'s colours and follow a theme change, and the text itself is unchanged', 'the cells\' colours can be read (drawn-screen.mjs, lit), but as the terminal keeps them, one of 256: that a token has a colour of its own could be told, that it is the theme\'s colour for that token could not; and no test here changes the theme while slk runs');
+
+// Group C: cards and plans.
+behavior.todo('tui-reading/plan-mark-turns-only-while-on-screen', 'slk writes nothing to the terminal as time passes while no in-progress mark is on screen, and the turning starts again by itself when one comes back', 'needs the bytes slk writes to the terminal over time: the harness reads the screen, which looks the same whether slk wrote nothing or wrote the same cells again');
+
+// Group D: pictures.
+behavior.todo('tui-reading/kitty-uploads-only-what-is-on-screen', 'in a kitty terminal slk sends only the pictures of the messages on screen, a frame that shows nothing new writes no picture, and a picture that scrolls back into view after the terminal dropped it is sent once more', 'needs the bytes slk writes to the terminal and a terminal that takes pictures by the kitty protocol: the harness reads the screen tmux drew, as text');
+behavior.todo('tui-reading/kitty-picture-is-sent-again-after-the-budget', 'a picture slk sent the terminal earlier is sent again before it is drawn once more than 48 MiB of pictures went out after it', 'needs the bytes slk writes to the terminal and a terminal that takes pictures by the kitty protocol: the harness reads the screen tmux drew, as text');
+behavior.todo('tui-reading/emoji-in-a-table-cell-is-uploaded', 'in a kitty terminal the picture of a custom emoji in a table cell is sent with the message\'s other pictures, in a channel message, a reply and a thread\'s parent', 'needs the bytes slk writes to the terminal and a terminal that takes pictures by the kitty protocol: the harness reads the screen tmux drew, as text');
+behavior.todo('tui-reading/drawn-pictures-hold-no-decoded-copy', 'slk keeps no decoded copy of a drawn picture at screen size, so a pane that walked a thread of 105 pictures stays well under its memory limit', 'needs the memory slk holds after drawing: the harness has no door for it');
+behavior.todo('tui-reading/terminal-probes-ignore-stray-bytes', 'at start slk accepts only the terminal\'s reply that carries the id it sent, skips a stray keystroke among the bytes, and on no reply falls back to no kitty pictures and no cell size', 'needs a terminal whose replies to slk\'s probes the test writes, byte by byte and late: the harness\'s terminal is tmux, which answers for itself');
+behavior.todo('tui-reading/sixel-erase-leaves-the-text', 'in a sixel terminal the cells a picture covered show what the frame draws there once the picture goes away, and an unchanged frame is not painted again', 'needs a terminal that draws sixel pictures and the bytes slk writes to it: the harness reads the screen tmux drew, as text');

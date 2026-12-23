@@ -1,0 +1,7 @@
+breaks: a conversation coming to the front does not save the place
+kills: herdr/place-saved-as-it-changes | the conversation slk opened at its start saved for the pane, with no thread
+file: internal/ui/reducer_channels.go
+--- find
+a.reportPaneState(m.ID, "")
+--- replace
+	_ = m.ID

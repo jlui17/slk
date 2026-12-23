@@ -1,0 +1,7 @@
+breaks: slk gui saves its place under the key of the pane it was started from, as a terminal slk does
+kills: way-in/comes-back-where-it-was | row gui of pane_state
+file: cmd/slk/panestate_writer.go
+--- find
+if guiMode != nil {
+--- replace
+	if false {

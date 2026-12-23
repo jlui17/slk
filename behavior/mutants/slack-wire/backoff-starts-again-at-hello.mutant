@@ -1,0 +1,7 @@
+breaks: the wait starts again at a second after every socket Slack said hello on, however soon it ended
+kills: slack-wire/rejected-socket-backs-off | each wait is longer than the one before
+file: internal/slack/connection_fork.go
+--- find
+if healthy {
+--- replace
+	if !o.helloAt.IsZero() {

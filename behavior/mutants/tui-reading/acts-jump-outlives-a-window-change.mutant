@@ -1,0 +1,13 @@
+breaks: a jump whose read lands after the focus moved to another window stays armed and lands on the next visit to its conversation
+kills: tui-reading/abandoned-jump-never-replays | the cursor on the newest message on a visit after the focus moved away from the jump
+file: internal/ui/reducer_channels.go
+--- find
+		if m.ChannelID != a.activeChannelID {
+			if navMatches {
+				a.pendingLinkNav = nil
+			}
+--- replace
+		if m.ChannelID != a.activeChannelID {
+			if navMatches && false {
+				a.pendingLinkNav = nil
+			}

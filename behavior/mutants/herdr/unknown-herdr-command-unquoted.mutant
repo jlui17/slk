@@ -1,0 +1,7 @@
+breaks: the error for unknown words does not quote them
+kills: herdr/cli-help-and-unknown | the error quotes the words
+file: cmd/slk/herdr_cli_fork.go
+--- find
+return errors.New("unknown herdr command " + strconv.Quote(strings.Join(args, " ")) + "\n" + herdrUsage)
+--- replace
+	return errors.New("unknown herdr command (" + strconv.Itoa(len(args)) + " words)\n" + herdrUsage)

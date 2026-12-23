@@ -1,0 +1,7 @@
+breaks: o on a form that needs Slack opens no browser
+kills: tui-apps/form-needs-slack | the browser opened by o
+file: internal/ui/appshortcuts.go
+--- find
+return tea.Batch(a.dismissAppShortcuts(), a.openMessageInBrowser(s.channelID, s.messageTS))
+--- replace
+			return tea.Batch(a.dismissAppShortcuts())

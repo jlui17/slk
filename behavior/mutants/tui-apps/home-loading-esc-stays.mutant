@@ -1,0 +1,9 @@
+breaks: while an app's Home is loading Esc does nothing, like the Home's other keys
+kills: tui-apps/home-esc | the keyboard in the channel list after Esc, the Home still loading
+file: internal/ui/apphome.go
+--- find
+if s.model.Loading() {
+if k == "esc" {
+--- replace
+	if s.model.Loading() {
+		if k == "esc" && false {

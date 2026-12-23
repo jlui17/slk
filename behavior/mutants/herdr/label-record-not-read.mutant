@@ -1,0 +1,7 @@
+breaks: the cache's record of slk's last label is never taken as proof the name is slk's own
+kills: herdr/renames-own-label-again | the tab renamed again after herdr forgot the mark on the pane
+file: internal/herdr/client.go
+--- find
+return ok && last == current
+--- replace
+	return ok && last == current && false

@@ -1,0 +1,7 @@
+breaks: a click on a link in the text of an app's Home opens nothing
+kills: tui-apps/home-mouse | the browser opened by a click on the link in the Home's text
+file: internal/ui/apphome.go
+--- find
+if url := a.appHome.model.ClickAt(x, y); url != "" {
+--- replace
+	if url := a.appHome.model.ClickAt(x, y); url != "" && false {

@@ -1,0 +1,7 @@
+breaks: a second slk gui does not stop at the lock: it rewrites gui-address and tries to start
+kills: way-in/second-gui-refused | stderr says where the first runs
+file: cmd/slk/gui_fork.go
+--- find
+if !held {
+--- replace
+	if !held && newToken {

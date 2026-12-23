@@ -1,0 +1,13 @@
+breaks: the saved place leaves the open thread out
+kills: herdr/place-saved-as-it-changes | the thread the reader opened saved for the pane
+file: cmd/slk/main.go
+--- find
+ChannelID:   channelID,
+ThreadTS:    threadTS,
+})
+})
+--- replace
+					ChannelID:   channelID,
+					ThreadTS:    "",
+				})
+			})

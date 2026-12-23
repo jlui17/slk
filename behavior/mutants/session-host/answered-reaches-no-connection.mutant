@@ -1,0 +1,7 @@
+breaks: an answer to an ask makes no answered event
+kills: session-host/prompt-and-answer-reach-every-connection | got the answer once
+file: tools/claude-host/host.py
+--- find
+        self.host.emit(self.key, {"answered": {"request_id": request_id, "allow": allow, "text": "" if allow else text}})
+--- replace
+        pass

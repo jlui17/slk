@@ -1,0 +1,7 @@
+breaks: a session that starts again for a key goes on in the earlier run: its id, its count and its events
+kills: session-host/new-run-counts-from-one | each run has an id of its own
+file: tools/claude-host/host.py
+--- find
+            self.buffers[key] = Buffer({"session_id": s.sid, "folder": folder, "worktree": worktree,
+--- replace
+            self.buffers[key] = self.buffers.get(key) or Buffer({"session_id": s.sid, "folder": folder, "worktree": worktree,

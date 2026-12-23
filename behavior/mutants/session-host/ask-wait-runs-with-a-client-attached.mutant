@@ -1,0 +1,9 @@
+breaks: an ask nobody answered for the ask wait is interrupted while a client is attached too
+kills: session-host/unanswered-ask-interrupted-when-nobody-is-attached | the ask, open while a client is attached
+file: tools/claude-host/host.py
+--- find
+        if alone is None:
+            return
+--- replace
+        if alone is None:
+            alone = 0

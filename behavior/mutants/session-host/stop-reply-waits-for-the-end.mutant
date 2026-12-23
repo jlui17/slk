@@ -1,0 +1,10 @@
+breaks: a stop is answered only once the session has ended, not at once
+kills: session-host/stop-ends-the-session | the stop was answered before the session ended
+file: tools/claude-host/host.py
+--- find
+        s.stop()
+        return None
+--- replace
+        s.stop()
+        s.ended.wait(STOP_KILL_AFTER + 2)
+        return None

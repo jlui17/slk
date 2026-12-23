@@ -1,0 +1,7 @@
+breaks: a view_updated frame that carries no view is not read from Slack
+kills: slack-wire/form-events-in | the form as views.get answered it
+file: cmd/slk/rtm_handler_fork.go
+--- find
+if viewID == "" || h.fetchView == nil {
+--- replace
+	if true || h.fetchView == nil {

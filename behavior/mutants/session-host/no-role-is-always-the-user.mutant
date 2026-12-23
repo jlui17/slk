@@ -1,0 +1,7 @@
+breaks: with no role the command acts on the user role's host, also when CLAUDECODE is set
+kills: session-host/command-usage-and-default-role | with no role and CLAUDECODE set
+file: tools/claude-host/host.py
+--- find
+        role = None if a.dir else a.role or ("agent" if os.environ.get("CLAUDECODE") else "user")
+--- replace
+        role = None if a.dir else a.role or "user"

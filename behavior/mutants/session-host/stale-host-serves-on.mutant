@@ -1,0 +1,7 @@
+breaks: a host whose file changed serves on after its last session ended
+kills: session-host/changed-host-file-exits-once-no-session-runs | the host that runs older code gone once its last session ended
+file: tools/claude-host/host.py
+--- find
+            if self.sessions or not stale():
+--- replace
+            if True:

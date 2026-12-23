@@ -1,0 +1,7 @@
+breaks: a second host for a folder says so on stderr and exits with status 1
+kills: session-host/one-host-per-folder | the second host exits with status 0 and prints nothing
+file: tools/claude-host/host.py
+--- find
+        return  # another host runs for this folder
+--- replace
+        sys.exit("claude-host: another host runs for this folder")

@@ -1,0 +1,7 @@
+breaks: slk gui never opens the browser as it starts
+kills: way-in/opens-browser-at-start | the way in handed to the browser, as a file in the spool folder
+file: internal/ui/gui_fork.go
+--- find
+if !a.gui.open {
+--- replace
+		if !a.gui.open || a.gui.on {

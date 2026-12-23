@@ -1,0 +1,7 @@
+breaks: j on the last pin does not go on to the bookmarks
+kills: tui-reading/pins-dialog-keys | the cursor on the first bookmark after one more j
+file: internal/ui/pinsbookmarks/model.go
+--- find
+	case delta > 0 && m.section == Pins:
+--- replace
+	case false && delta > 0 && m.section == Pins:

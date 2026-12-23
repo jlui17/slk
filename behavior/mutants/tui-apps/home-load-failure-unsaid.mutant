@@ -1,0 +1,8 @@
+breaks: a Home that could not be loaded is not said
+kills: tui-apps/home-load-fails | the toast "Could not load relay's Home"
+file: internal/ui/apphome.go
+--- find
+return tea.Batch(mark, func() tea.Msg { return ToastMsg{Text: "Could not load " + app + "'s Home"} })
+--- replace
+		_ = app
+		return mark

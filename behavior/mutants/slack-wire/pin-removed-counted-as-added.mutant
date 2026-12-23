@@ -1,0 +1,7 @@
+breaks: a pin_removed frame adds one to the number of pins, as a pin_added does
+kills: slack-wire/pin-count-and-events | "📌 4 pins" again, after the pin_removed frame
+file: internal/slack/pinsbookmarks_fork.go
+--- find
+h.OnPinsChanged(evt.ChannelID, evt.Type == "pin_added")
+--- replace
+	h.OnPinsChanged(evt.ChannelID, true)

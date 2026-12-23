@@ -1,0 +1,7 @@
+breaks: a config.toml slk creates itself gets mode 0600
+kills: config/save-keeps-the-files-mode | a file slk creates itself has mode 0644
+file: cmd/slk/save_theme.go
+--- find
+const defaultConfigPerm os.FileMode = 0644
+--- replace
+const defaultConfigPerm os.FileMode = 0600

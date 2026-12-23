@@ -1,0 +1,9 @@
+breaks: PgDn on the Home pages a row too far, keeping no row of context
+kills: tui-apps/home-paging-keys | a page down keeps one row of context: the last row is now the first
+file: internal/ui/apphome.go
+--- find
+case key.Matches(msg, k.PageDown):
+m.Scroll(a.pageSize())
+--- replace
+	case key.Matches(msg, k.PageDown):
+		m.Scroll(a.pageSize() + 1)

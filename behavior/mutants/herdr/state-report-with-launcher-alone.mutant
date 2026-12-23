@@ -1,0 +1,16 @@
+breaks: a plain report that the agent is working carries the launcher alone, whatever thread is open
+kills: herdr/resume-rides-every-agent-report | a plain report of the thread's state carries the command of the place slk is in
+file: internal/herdr/client.go
+--- find
+r.row = reportAgentParams{Agent: agent, State: state, Message: statusMessage}
+r.rowMeta = reportMetadataParams{DisplayAgent: displayName, Title: title}
+r.sendRow()
+--- replace
+	r.row = reportAgentParams{Agent: agent, State: state, Message: statusMessage}
+	r.rowMeta = reportMetadataParams{DisplayAgent: displayName, Title: title}
+	kept := r.resumeArgv
+	if state == "working" {
+		r.resumeArgv = kept[:min(1, len(kept))]
+	}
+	r.sendRow()
+	r.resumeArgv = kept

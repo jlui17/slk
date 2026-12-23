@@ -1,0 +1,7 @@
+breaks: the channel list keeps what it drew when a row of it changes
+kills: tui-reading/sidebar-update-equals-a-fresh-draw | #room-11 with one mention waiting in the channel list
+file: internal/ui/view_sidebar.go
+--- find
+	if c.hit(c.panelVersion, sidebarWidth, contentHeight, sbLayoutKey) && sidebarView == a.renderCache.sidebarView {
+--- replace
+	if c.hit(c.panelVersion, sidebarWidth, contentHeight, sbLayoutKey) && (sidebarView == a.renderCache.sidebarView || true) {

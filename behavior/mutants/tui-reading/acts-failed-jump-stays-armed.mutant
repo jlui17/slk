@@ -1,0 +1,13 @@
+breaks: a jump whose read failed stays armed and lands when the conversation is read again
+kills: tui-reading/abandoned-jump-never-replays | no second read around the linked message after the reconnect
+file: internal/ui/reducer_channels.go
+--- find
+		if m.Err != nil || len(m.Messages) == 0 {
+			if navMatches {
+				a.pendingLinkNav = nil
+			}
+--- replace
+		if m.Err != nil || len(m.Messages) == 0 {
+			if navMatches && false {
+				a.pendingLinkNav = nil
+			}

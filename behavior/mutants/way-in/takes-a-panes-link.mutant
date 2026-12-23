@@ -1,0 +1,7 @@
+breaks: slk gui starts the control socket a terminal slk starts, and takes slk --open
+kills: way-in/takes-no-open-requests | slk --open with slk gui alone finds no slk to take the link
+file: cmd/slk/gui_fork.go
+--- find
+return nil, nil
+--- replace
+		return startControlSocket(path, send)

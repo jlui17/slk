@@ -1,0 +1,7 @@
+breaks: slk waits thirty seconds, not three, for the shell of a tab or pane it opened
+kills: herdr/O-opens-link-in-new-tab | a wait of up to three seconds for the new shell to print something
+file: internal/herdr/tabopen.go
+--- find
+		TimeoutMS: shellReadyTimeout.Milliseconds(),
+--- replace
+		TimeoutMS: 10 * shellReadyTimeout.Milliseconds(),

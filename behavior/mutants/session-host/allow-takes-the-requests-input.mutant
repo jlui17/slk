@@ -1,0 +1,9 @@
+breaks: an allow tells claude to go on with the input the answer carries, when it carries one
+kills: session-host/allow-runs-exactly-what-was-asked | what claude was told to run is what it asked for
+file: tools/claude-host/host.py
+--- find
+            return s.answer(rid, req.get("allow") is True, text)
+--- replace
+            if req.get("updatedInput") is not None and rid in s.pending:
+                s.pending[rid] = req.get("updatedInput")
+            return s.answer(rid, req.get("allow") is True, text)

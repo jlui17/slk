@@ -1,0 +1,7 @@
+breaks: Slack's answer that the reader does not follow a thread is not kept, and every reply in it asks again
+kills: slack-wire/thread-reply-notify-lookup | no second lookup for the thread the reader does not follow
+file: cmd/slk/followed_threads_fork.go
+--- find
+l.answers[key] = followed
+--- replace
+	l.answers[key+"?"] = followed

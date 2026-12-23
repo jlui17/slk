@@ -1,0 +1,7 @@
+breaks: a task's title keeps its control characters
+kills: tui-reading/task-title-cannot-restyle-the-screen | the title is one row of plain characters
+file: internal/ui/messages/blockkit/plan_fork.go
+--- find
+if unicode.IsControl(r) {
+--- replace
+		if false && unicode.IsControl(r) {

@@ -1,0 +1,7 @@
+breaks: Space chooses nothing in a form's radio buttons
+kills: tui-apps/form-keys-stay-in-form | "High" chosen by j and Space
+file: internal/ui/appshortcuts/form.go
+--- find
+case "space", " ", "enter":
+--- replace
+	case "enter":

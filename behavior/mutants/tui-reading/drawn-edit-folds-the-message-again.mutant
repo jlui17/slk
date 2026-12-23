@@ -1,0 +1,8 @@
+breaks: an edit in place folds the message's cards and plans again
+kills: tui-reading/fold-survives-an-edit | the opened plan stays open after the edit
+file: internal/ui/messages/model.go
+--- find
+m.messages[i].ApplyChange(item)
+--- replace
+			m.messages[i].ApplyChange(item)
+			delete(m.expandedAttachments, item.TS)

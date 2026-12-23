@@ -1,0 +1,7 @@
+breaks: the card shows an away person as a dot alone
+kills: tui-apps/card-rows | the card of Cleo saying "○ Away": the word beside the dot, and no time for a zone slk does not know
+file: internal/ui/profilecard/model.go
+--- find
+dot, here = "○", append(here, "Away")
+--- replace
+		dot = "○"

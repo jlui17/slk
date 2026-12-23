@@ -1,0 +1,7 @@
+breaks: the first message is also among the words claude is started with
+kills: session-host/start-runs-the-hosts-own-claude-in-the-folder | the first message is not among claude's words
+file: tools/claude-host/host.py
+--- find
+            s.proc = subprocess.Popen([self.claude] + option_flags(options, worktree, resume) + ids + argv[1:], cwd=cwd, env=env,
+--- replace
+            s.proc = subprocess.Popen([self.claude] + option_flags(options, worktree, resume) + ids + argv[1:] + ([first] if first else []), cwd=cwd, env=env,

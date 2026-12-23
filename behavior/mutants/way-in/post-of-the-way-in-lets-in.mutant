@@ -1,0 +1,7 @@
+breaks: a POST of the way in sets the cookie, as a GET does
+kills: way-in/no-cookie-is-not-found | a POST of the way in, with no cookie: 404
+file: internal/gui/apphost.go
+--- find
+if (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+--- replace
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodPost) &&

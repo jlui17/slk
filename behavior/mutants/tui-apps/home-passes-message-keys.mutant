@@ -1,0 +1,7 @@
+breaks: the Home's pane passes the keys of a selected message on to slk
+kills: tui-apps/home-message-keys-held | the Home taking the key after i
+file: internal/ui/apphome.go
+--- find
+if s.model.BoxOpen() || a.appHomePage(msg) || a.homeSwallows(msg) {
+--- replace
+		if s.model.BoxOpen() || a.appHomePage(msg) {

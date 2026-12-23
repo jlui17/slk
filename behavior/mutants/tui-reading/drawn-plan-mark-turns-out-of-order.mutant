@@ -1,0 +1,7 @@
+breaks: the in-progress mark flips ◐ ◑ ◓ ◒ and no longer turns through ◐ ◓ ◑ ◒
+kills: tui-reading/plan-mark-turns | in that order: each change between two reads less than 200 ms apart is to the next shape
+file: internal/ui/messages/blockkit/plan_fork.go
+--- find
+var PlanSpinFrames = [...]string{"◐", "◓", "◑", "◒"}
+--- replace
+var PlanSpinFrames = [...]string{"◐", "◑", "◓", "◒"}

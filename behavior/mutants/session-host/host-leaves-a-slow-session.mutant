@@ -1,0 +1,7 @@
+breaks: a host that ends waits 3 s for its sessions, not until each is gone
+kills: session-host/signal-or-shutdown-stops-every-session | the stopping host gone, and no claude left
+file: tools/claude-host/host.py
+--- find
+            s.ended.wait(STOP_KILL_AFTER + 2 * OUTPUT_WAIT + 1)
+--- replace
+            s.ended.wait(3)

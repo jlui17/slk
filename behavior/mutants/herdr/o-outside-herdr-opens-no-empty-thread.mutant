@@ -1,0 +1,7 @@
+breaks: O and alt+o with no herdr to open in select a linked message that has no replies, as o does, and open no thread
+kills: herdr/outside-herdr-O-opens-in-place | the thread of the linked message, which has no replies, opened by O
+file: internal/ui/reducer_links.go
+--- find
+		openEmptyThread:  inHerdr != HerdrNone,
+--- replace
+		openEmptyThread:  false,

@@ -1,0 +1,7 @@
+breaks: the reader's own name is not known when a workspace connects, only once a message of theirs is loaded
+kills: tui-reading/own-message-draws-like-a-fresh-load | the sent message headed by his name while Slack has not answered
+file: cmd/slk/bootstrap_adapters.go
+--- find
+	nameBootSelf(bootNames, res.Self) // fork: bootstrap_self_fork.go
+--- replace
+	// The reader is named with nobody.

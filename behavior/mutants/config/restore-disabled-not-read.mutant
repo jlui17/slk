@@ -1,0 +1,7 @@
+breaks: the place is saved and restored with [restore] disabled = true
+kills: config/restore-disabled-saves-and-restores-nothing | no thread open after a start with [restore] disabled = true
+file: cmd/slk/panestate_writer.go
+--- find
+	if restore.Disabled {
+--- replace
+	if restore.Disabled && db == nil {

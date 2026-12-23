@@ -1,0 +1,9 @@
+breaks: cancelling the quit prompt over a form lands in normal mode
+kills: tui-apps/quit-prompt-over-overlay | the keys going to the form again after the prompt: "Screen 4 is dark"
+file: internal/ui/appshortcuts.go
+--- find
+a.appShortcuts.quitPrompt = false
+return ModeAppShortcuts
+--- replace
+		a.appShortcuts.quitPrompt = false
+		return ModeNormal

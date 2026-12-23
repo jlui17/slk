@@ -1,0 +1,9 @@
+breaks: a tab's label is cut at 40 cells, not 30
+kills: herdr/tab-named-after-agent-thread | the label is the start of the first message, without the mention, 30 cells wide
+kills: herdr/tab-label-hoists-task-id | at most 30 cells after the id
+kills: herdr/model-label-is-cleaned | the text is cut to 30 cells
+file: internal/ui/agenttablabel.go
+--- find
+const maxTabLabel = 30
+--- replace
+const maxTabLabel = 40

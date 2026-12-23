@@ -1,0 +1,7 @@
+breaks: the sent message is drawn from the typed text until Slack answers, not from the blocks that went out
+kills: tui-reading/own-message-draws-like-a-fresh-load | the sent message drawn as a message of its lines while Slack has not answered
+file: internal/ui/selfsent_blocks_fork.go
+--- find
+	if block == nil {
+--- replace
+	if block == nil || true {

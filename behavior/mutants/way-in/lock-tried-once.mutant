@@ -1,0 +1,7 @@
+breaks: slk gui tries its lock once and gives up
+kills: way-in/gui-waits-out-a-panes-look | slk gui serving, once the other program let go of the lock
+file: cmd/slk/gui_fork.go
+--- find
+if held || err != nil || try == 10 {
+--- replace
+		if held || err != nil || try == 0 {

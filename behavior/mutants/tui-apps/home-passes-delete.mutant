@@ -1,0 +1,7 @@
+breaks: D (delete) on an app's Home is passed on to the direct message it covers
+kills: tui-apps/home-message-keys-held | the Home taking the key after D
+file: internal/ui/apphome.go
+--- find
+return key.Matches(msg, messageActingKeys(k)...) || key.Matches(msg, k.SaveThread, k.ZoomThread)
+--- replace
+	return !key.Matches(msg, k.Delete) && (key.Matches(msg, messageActingKeys(k)...) || key.Matches(msg, k.SaveThread, k.ZoomThread))

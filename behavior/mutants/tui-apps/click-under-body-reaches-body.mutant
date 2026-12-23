@@ -1,0 +1,7 @@
+breaks: a click on the hint line or the blank row under an app's Home is taken as a click on the row of the Home that would stand there
+kills: tui-apps/home-mouse | the Home as it was after clicks under its body
+file: internal/ui/apphome/render.go
+--- find
+if m.box != boxNone || y < bodyTop || y >= bodyTop+bodyH || i >= len(m.cache.body) {
+--- replace
+	if m.box != boxNone || y < bodyTop || y >= bodyTop+bodyH+9 || i >= len(m.cache.body) {

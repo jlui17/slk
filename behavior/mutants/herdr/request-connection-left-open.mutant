@@ -1,0 +1,8 @@
+breaks: slk does not close a request's connection once it is answered
+kills: herdr/one-request-per-connection | one connection of slk's to herdr left open
+file: internal/herdr/client.go
+--- find
+defer conn.Close()
+conn.SetDeadline(time.Now().Add(timeout))
+--- replace
+	conn.SetDeadline(time.Now().Add(timeout))

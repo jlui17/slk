@@ -1,0 +1,7 @@
+breaks: claude loses the SLK_ variables the host knows by name, and keeps every other
+kills: session-host/session-gets-none-of-slks-variables | the names that start with SLK_
+file: tools/claude-host/host.py
+--- find
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE" and not k.startswith("SLK_")}
+--- replace
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE" and k not in ("SLK_CLAUDE_HOST_TOKEN", "SLK_CLAUDE_HOST_ADDR") and not k.startswith("SLK_HOST_CONFIG_")}

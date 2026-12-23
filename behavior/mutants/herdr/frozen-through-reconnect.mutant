@@ -1,0 +1,7 @@
+breaks: a change of the connection state is not drawn while the tab is not in view
+kills: herdr/frozen-frame-exceptions | the lost connection in the status bar, with the tab not in view
+file: internal/ui/viewgate_fork.go
+--- find
+if a.screenSettling() || a.PaneViewed() || !a.lastView.valid || a.lastView.w != a.width || a.lastView.h != a.height || a.lastView.conn != a.statusbar.ConnectionState() {
+--- replace
+	if a.screenSettling() || a.PaneViewed() || !a.lastView.valid || a.lastView.w != a.width || a.lastView.h != a.height {

@@ -1,0 +1,8 @@
+breaks: a start whose claude could not be run keeps its key taken
+kills: session-host/claude-that-cannot-start-says-so | start number 2 for the key says why claude could not start
+file: tools/claude-host/host.py
+--- find
+            with self.lock:
+                del self.sessions[key]
+--- replace
+

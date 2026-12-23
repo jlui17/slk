@@ -1,0 +1,7 @@
+breaks: [herdr] disabled = true is not looked at
+kills: herdr/disabled-by-config | herdr is sent nothing with [herdr] disabled = true
+file: cmd/slk/herdr_wiring.go
+--- find
+if hr == nil || cfg.Disabled {
+--- replace
+	if hr == nil {

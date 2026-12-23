@@ -1,0 +1,7 @@
+breaks: with no block of the workspace's in the file, the start's save writes the new block alone and drops every line the file held
+kills: config/saves-change-one-setting-and-leave-the-rest-as-written | the block the start adds comes after the owner's lines, each as written
+file: cmd/slk/save_version_ts.go
+--- find
+	lines = append(lines, commentLine, legacyHeader, "version_ts = "+tomlString(versionTS))
+--- replace
+	lines = []string{commentLine, legacyHeader, "version_ts = " + tomlString(versionTS)}

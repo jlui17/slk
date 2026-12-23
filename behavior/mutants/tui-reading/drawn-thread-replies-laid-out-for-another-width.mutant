@@ -1,0 +1,10 @@
+breaks: the thread pane lays its replies out for a pane 137 cells wide, whatever its own width
+kills: tui-reading/every-pane-centres-on-its-own | the zoomed thread centres in the
+file: internal/ui/thread/invalidate_fork.go
+--- find
+opt := threadOptions(i == m.selected)
+opt.Continuation = m.continues(i)
+--- replace
+	width = min(width, 137)
+	opt := threadOptions(i == m.selected)
+	opt.Continuation = m.continues(i)

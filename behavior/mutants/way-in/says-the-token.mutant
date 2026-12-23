@@ -1,0 +1,8 @@
+breaks: slk gui's line on stdout names the way in, token and all
+kills: way-in/gui-serves-and-says-its-address | stdout holds the one line, with nothing before or after it
+kills: way-in/token-in-no-output | the app, interrupted: the token is in its stdout or stderr
+file: cmd/slk/gui_fork.go
+--- find
+fmt.Printf("slk gui: T3Slack is at http://%s/ (open it with w in any slk). Ctrl+C stops it.\n", address)
+--- replace
+	fmt.Printf("slk gui: T3Slack is at http://%s/%s/ (open it with w in any slk). Ctrl+C stops it.\n", address, token)

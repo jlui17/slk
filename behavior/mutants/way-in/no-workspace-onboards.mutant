@@ -1,0 +1,7 @@
+breaks: with no workspace slk gui starts the terminal's sign-in, which nobody sees
+kills: way-in/no-workspace-exits | stderr says to add a workspace, and nothing else
+file: cmd/slk/main.go
+--- find
+if guiMode != nil { // fork: gui_fork.go, no terminal to onboard in
+--- replace
+		if guiMode == nil {

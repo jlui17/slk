@@ -1,0 +1,7 @@
+breaks: the help gives t other words than the fork's
+kills: tui-reading/help-names-the-forks-keys | the help row "t  zoom thread"
+file: internal/ui/keys.go
+--- find
+		ZoomThread:      key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "zoom thread")),
+--- replace
+		ZoomThread:      key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "toggle zoom of the thread")),

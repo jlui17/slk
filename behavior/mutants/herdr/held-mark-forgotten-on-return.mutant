@@ -1,0 +1,9 @@
+breaks: coming back into view sends no held read mark
+kills: herdr/held-read-mark-goes-on-return | the held read marks of the conversation and of the thread, sent once the tab is back in view
+file: internal/ui/agentthread.go
+--- find
+if m.Viewed {
+return a.scheduleMarkFlush(), true
+--- replace
+		if false {
+			return a.scheduleMarkFlush(), true

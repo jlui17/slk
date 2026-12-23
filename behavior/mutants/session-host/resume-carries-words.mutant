@@ -1,0 +1,7 @@
+breaks: a start that resumes a session may hold words after claude, which go to claude's command line
+kills: session-host/start-takes-only-the-word-claude | is refused on a start that resumes
+file: tools/claude-host/host.py
+--- find
+        bad = command_error(argv)
+--- replace
+        bad = command_error(argv) if resume is None else None

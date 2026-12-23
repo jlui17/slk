@@ -1,0 +1,7 @@
+breaks: a click on a card's fold row or a plan's header no longer folds: it is a click on the message
+kills: tui-reading/click-on-a-fold-row-folds | the card open after a click on its fold row
+file: internal/ui/messages/attachmentfold_fork.go
+--- find
+if slices.Contains(e.AttachmentFoldRows, line-offsets[i]) {
+--- replace
+		if false && slices.Contains(e.AttachmentFoldRows, line-offsets[i]) {

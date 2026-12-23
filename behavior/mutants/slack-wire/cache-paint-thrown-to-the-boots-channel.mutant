@@ -1,0 +1,7 @@
+breaks: when Slack answers, a reader who moved while slk showed the cache is put back on the channel the boot opened
+kills: slack-wire/cache-first-gives-way-to-slack | #launch still in front once Slack has answered
+file: internal/ui/cachefirst_fork.go
+--- find
+if !provisional || a.activeChannelID == "" || a.startupLinkNav != nil {
+--- replace
+	if provisional || a.activeChannelID == "" || a.startupLinkNav != nil {

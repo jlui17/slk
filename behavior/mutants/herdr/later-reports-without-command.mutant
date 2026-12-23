@@ -1,0 +1,11 @@
+breaks: the working report of something new to read carries no command
+kills: herdr/resume-rides-every-agent-report | a report of something new to read in the thread carries the command of the place slk is in
+file: internal/herdr/client.go
+--- find
+State:      "working",
+Seq:        seq,
+ResumeArgv: r.resumeArgv,
+--- replace
+			State:      "working",
+			Seq:        seq,
+			ResumeArgv: r.resumeArgv[:0],

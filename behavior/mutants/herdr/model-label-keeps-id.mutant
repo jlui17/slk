@@ -1,0 +1,7 @@
+breaks: the task id the label carries in brackets is left in the model's text
+kills: herdr/model-label-is-cleaned | the id is in brackets and out of the text
+file: internal/ui/agenttablabel.go
+--- find
+s = strings.Replace(s, taskID, "", 1)
+--- replace
+		s = strings.Replace(s, taskID, taskID, 1)

@@ -1,0 +1,10 @@
+breaks: the page's pane runs terminal-browser open whatever [herdr] browser_command says
+kills: config/browser-command-is-what-the-page-pane-runs | W types the browser command and the page's address in single quotes
+file: internal/config/config_herdr.go
+--- find
+	if h.BrowserCommand != "" {
+		return h.BrowserCommand
+	}
+	return "terminal-browser open"
+--- replace
+	return "terminal-browser open"

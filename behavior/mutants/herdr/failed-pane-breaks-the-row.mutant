@@ -1,0 +1,7 @@
+breaks: after a pane that failed the next is split from slk's own pane
+kills: herdr/partial-batch-says-how-many-opened | the pane after the one that failed is split from the last pane that did open
+file: internal/ui/reducer_links_fork.go
+--- find
+if err == nil {
+--- replace
+			if err == nil || true {
