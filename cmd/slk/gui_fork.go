@@ -149,10 +149,7 @@ func guiMain(args []string) int {
 	}
 	defer os.Remove(addressPath)
 
-	// No terminal: nothing reads stdin, and the terminal probes find none.
-	if null, err := os.Open(os.DevNull); err == nil {
-		os.Stdin = null
-	}
+	stdinFromNull()
 	guiMode = &guiSettings{token: token, port: port, host: host, open: open}
 	fmt.Printf("slk gui: T3Slack is at http://%s/ (open it with w in any slk). Ctrl+C stops it.\n", address)
 	if err := run(nil); err != nil {
@@ -412,3 +409,19 @@ func (g guiPeer) Open(url string) error {
 }
 
 var errGUINoOpener = errors.New("slk opens the app only through a launch's spool or a Mac's osascript, which keep its address out of command lines")
+
+// startStdin is the standard input slk gui started with, kept so that
+// descriptor 0 stays open: a file nothing refers to is closed when its
+// memory is collected, and the next open in the process then gets
+// descriptor 0. SQLite uses no descriptor under 3: handed 0 for the
+// cache file it closes it at once, and a close of any descriptor of a
+// file drops every lock the process holds on that file.
+var startStdin *os.File
+
+// stdinFromNull makes os.Stdin the null device: slk gui has no terminal,
+// so nothing reads stdin, and the terminal probes find none.
+func stdinFromNull() {
+	if null, err := os.Open(os.DevNull); err == nil {
+		startStdin, os.Stdin = os.Stdin, null
+	}
+}

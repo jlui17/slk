@@ -1171,6 +1171,26 @@ Their test applies the event through several handlers on one cache file
 (`TestOnMessage_MentionCountsEachMessageOnce`; with upstream's
 increment, 17 handlers badged one DM as 17).
 
+A slk keeps descriptors 0, 1 and 2 open for as long as it runs, because
+its lock on the cache file depends on it. A close of any descriptor of a
+file drops every lock the process holds on that file, and SQLite makes
+such a close itself when an open hands it a descriptor under 3: it
+closes it, puts `/dev/null` at that number and opens again. `slk gui`
+let go of its standard input (`os.Stdin` became `/dev/null`, and Go
+closes a file nothing refers to when it next collects memory). When the
+next open in the process was SQLite's of `cache.db` for a second
+connection (7 of 45 starts in the behaviour test's container), slk's
+lock on `cache.db` was gone for the rest of its run. The next process
+to close its connection (an slk that quits, an `slk herdr` call,
+`sqlite3`) then checkpointed and deleted `cache.db-wal` under it, and
+every later write of that slk went into the deleted file with no error:
+a thread pinned from the page answered done and was in no other slk and
+gone at the next start. `stdinFromNull` keeps the file it replaces
+(`startStdin`; `TestStdinFromNull_KeepsTheStandardInputOpen`). Not
+tried: the driver's OFD locks (`sqlite.OFDLocking`), which no stray
+close drops. They are Linux-only and change how every slk locks the
+cache, and this cause was one dropped file.
+
 ## Several builds of slk on one cache
 
 The app (`slk gui`) and the panes are separate slks on one `cache.db`,
@@ -1385,7 +1405,9 @@ address and its Claude Code sessions.
   the program has no renderer and no input (`tea.WithoutRenderer`,
   `tea.WithInput(nil)`, a fixed 160x48 size), and `GUIStartMsg` starts
   the page as the program starts. Every page action keeps running slk's
-  own path. stdin is `/dev/null`, so the terminal probes find none.
+  own path. `os.Stdin` is `/dev/null`, so the terminal probes find
+  none; descriptor 0 stays the one slk started with (Many slks, one
+  cache).
 - **The address.** `[gui] port` (default 7740). In docker the launcher
   reads it from the host's config.toml for the user role and takes a
   free port for the agent role; the bridge binds `127.0.0.1` and `::1`

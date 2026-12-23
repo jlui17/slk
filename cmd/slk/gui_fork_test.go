@@ -366,3 +366,35 @@ func TestGUIUsage_NamesTheShortAddress(t *testing.T) {
 		}
 	}
 }
+
+// slk gui reads nothing from its standard input, and still keeps that
+// descriptor open: once it closed, the next open in the process got
+// descriptor 0, and when that was SQLite's of the cache file SQLite
+// closed it again at once, which dropped slk's lock on the cache file.
+// Here a pipe stands for the standard input; a write to it fails once
+// its reading end has closed.
+func TestStdinFromNull_KeepsTheStandardInputOpen(t *testing.T) {
+	stdin := os.Stdin
+	t.Cleanup(func() { os.Stdin, startStdin = stdin, nil })
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	os.Stdin = r
+	r = nil
+
+	stdinFromNull()
+
+	if n, err := os.Stdin.Read(make([]byte, 1)); n != 0 || err != io.EOF {
+		t.Fatalf("a read of os.Stdin gave %d bytes and %v, want none and the end of the file", n, err)
+	}
+	// A file nothing refers to is closed when its memory is collected.
+	for range 10 {
+		runtime.GC()
+		time.Sleep(5 * time.Millisecond)
+		if _, err := w.Write([]byte{0}); err != nil {
+			t.Fatalf("the standard input slk gui started with was closed once os.Stdin read from the null device: a write to it: %v", err)
+		}
+	}
+}
