@@ -8459,12 +8459,33 @@ Replying from the page (`threadpage_reply_fork.go`, `internal/gui/reply.go`, `bo
   message selected under the open box, `D` and then `y` does not delete
   it, `E`, `r`, `U`, `j` and `k` do nothing, and Enter in the channel's
   box presses the button and does not open the selected message's
-  thread. One listener in `box.js`, on window in the capture phase,
-  stops every key without Ctrl, Cmd or Alt but Tab and Esc; Enter and
-  Space still press the button, which the browser does. `box.js` loads
-  ahead of every part's script, so it is ahead of their listeners too
-  (`layers-keys-fields.mjs` walks every page key on a button of each
-  box; `edit.mjs`, `channel.mjs`). Rejected: stopping the key as it
+  thread. An edit's Save and Cancel are in the edit the same way
+  ("Editing and deleting your own message", below). One listener in
+  `page.js`, on window in the capture phase, stops every key but Tab
+  and Esc that comes from a button of a box or of an edit; Enter and
+  Space still press the button, which the browser does. A key with Cmd
+  goes on (the browser's). A key with Ctrl or Alt goes on from a box's
+  button as from any other button (Ctrl+R reloads the connections
+  there; in the box's text it shows the preview), and goes no further
+  from an edit's, as from the edit's text: Ctrl+], Ctrl+H and Ctrl+A
+  leave the thread or the conversation, which ends the edit and drops
+  what was typed in it with no word, and Alt+O acts on the message
+  under it. A box's text is a draft slk keeps, so nothing is lost
+  there. Alt+W (the switch to slk's terminal), a held key's repeats and
+  Enter or Space with Ctrl, Alt or Shift are taken by the guards ahead
+  of the listener, as everywhere.
+  `page.js` loads ahead of every part's script (`server.go`, held by
+  `TestServerPageLoadsEveryAsset`), so the listener is ahead of theirs.
+  `layers-keys-fields.mjs` walks every one-character page key on a
+  button of each box, and on Save and Cancel of an edit in each column
+  those, every page key with Ctrl and Alt+O (`edit.mjs`, `channel.mjs`
+  too); the arrows, Home, End, PgUp and PgDn scroll the pane from a
+  button, which the browser does, and are not walked.
+  Before, the listener was in `box.js`, ahead of the
+  parts only by its file's name, and covered no edit: Tab to Save and
+  then `D`, `y` deleted the message being edited, and Enter on Save in
+  the channel's column opened the message's thread in place of saving.
+  Rejected: stopping the key as it
   bubbles from the box, which is after the capture listeners of the
   parts (the picker's pin key is one); counting a button as a field
   (`inField`), which the press rules read as a place that takes typed
@@ -8922,7 +8943,13 @@ Editing and deleting your own message (`threadpage_edit_fork.go`,
 - **In place, as in the Slack app.** `E` on the page's selected message,
   or Edit in its bar, turns the message into a box with an amber EDITING
   tag; Enter saves, Shift+Enter starts a new line, Esc cancels, and text
-  saved unchanged sends nothing. An edit saved with no text asks the
+  saved unchanged sends nothing. Tab goes from the text to Save and
+  Cancel, which are in the edit as its text is: Enter or Space presses
+  the one the cursor is on, Esc cancels the edit, no key of the page's
+  acts on the message under it, alone or with Ctrl or Alt (one listener
+  for both: "The box", above), and the key line names the button ("↵ Save, Tab Next
+  button, Esc Cancel"; on Cancel "Tab Leave the edit, ↵ Esc Cancel").
+  An edit saved with no text asks the
   delete question below instead of sending it, as the Slack app does:
   Delete deletes the message and ends the edit, Keep puts the cursor
   back in the edit's box; while it asks, the edit's own Save and Cancel

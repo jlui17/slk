@@ -6140,6 +6140,29 @@ addEventListener('keydown', (e) => slk.switchKey?.(e), true);
 // Next, a layer whose message is lost ends on the key or press that
 // finds it so, which does nothing else (target.js).
 for (const type of ['keydown', 'pointerdown']) addEventListener(type, (e) => slk.guard?.(e), true);
+// A button of a message box, and Save and Cancel of an edit, are in that
+// box, which has the keys: a key from one goes no further than the box,
+// so no page key acts on the message under a box that looks open (D and
+// then y deleted it, Enter in the channel's column opened its thread).
+// Enter and Space still press the button, which is the browser's doing
+// and no listener's; Tab moves on, and Esc ends the writing or the edit
+// (box.js, edit.js). With Ctrl or Alt a key from an edit's buttons goes
+// no further either, as from its text: Ctrl+], Ctrl+H and Ctrl+A leave
+// the thread or the conversation, which ends the edit and drops what was
+// typed in it, and Alt+O is the message's. From a message box's buttons
+// those go on as from any other button (its text is a draft slk keeps):
+// Ctrl+R there reloads the connections, where in the box's text it shows
+// the preview. A key with Cmd is the browser's, and Alt+W and the guards
+// above come first. On window, in the capture phase, and ahead of every
+// part's script, which load after this file (server.go): the listeners
+// that would act are the page's own keys, below, and capture listeners
+// of parts (the picker's pin key). Under an open layer the keys are the
+// layer's.
+addEventListener('keydown', (e) => {
+  const edit = e.target.closest?.('.editor');
+  if (!(edit || e.target.closest?.('.box')) || e.target.matches('textarea') || e.metaKey || (!edit && (e.ctrlKey || e.altKey)) || e.key === 'Tab' || e.key === 'Escape' || slk.top()) return;
+  e.stopImmediatePropagation();
+}, true);
 
 // inField: the cursor is in a field, which takes every key itself.
 function inField(el = document.activeElement) {

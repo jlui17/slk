@@ -138,7 +138,7 @@ const ownGot = await keyline();
 const besideSidebar = (await js("document.getElementById('pinned').offsetWidth")) > 0;
 check('... and E Edit, D Delete in the key line', besideSidebar ? ownGot.length >= 6 && q(ownGot) === q(ownLine.slice(0, ownGot.length)) : q(ownGot) === q(ownLine.slice(0, { slk: 8, t3: 9 }[(await lookOf(tab)).look])), ownGot);
 await shot('760-own-selected.png');
-// On a button of the reply box the box has the keys (box.js): D, E, r,
+// On a button of the reply box the box has the keys (page.js): D, E, r,
 // U, j and k are not the selected message's there, though it is his own
 // and the line above offered them.
 await key('i');
@@ -179,6 +179,29 @@ check('the box opens on the message with slk\'s text, the cursor at its end', e.
 check('an amber EDITING tag beside the name', (await tagOf('3.0')) === 'EDITING', await tagOf('3.0'));
 check('editing: the key line offers Save, New line, Cancel', q(await keyline()) === q(['↵ Save', 'Shift+↵ New line', 'Esc Cancel']), await keyline());
 await shot('760-edit.png');
+// Save and Cancel are in the edit, which has the keys (page.js): on
+// either, D, E, r, U, j and k are not the message's under the edit (D
+// and then y deleted it), and the line names what Enter, Tab and Esc do
+// there.
+await key('Tab');
+const onRow = () => js(`document.activeElement?.closest('.editor-btns') ? document.activeElement.textContent.trim().split(' ')[0] : ''`);
+const saveLine = await keyline();
+const ne = posts.length;
+const acted = [];
+for (const k of ['D', 'y', 'E', 'r', 'U', 'j', 'k']) {
+  await key(k);
+  await settle();
+  const now = { key: k, ask: (await confirmState()).open, edit: (await ed()).on, sel: (await sel()).ids[0], on: await onRow(), layers: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)') };
+  if (now.ask || now.edit !== 'm-3.0' || now.sel !== 'm-3.0' || now.on !== 'Save' || now.layers.length) acted.push(now);
+}
+check('on Save of the edit, D then y, E, r, U, j and k do nothing to the message being edited and post nothing', posts.length === ne && !acted.length, { acted, posts: posts.slice(ne).map((x) => x.body.type) });
+check('... and the key line names what Enter, Tab and Esc do there', q(saveLine) === q(['↵ Save', 'Tab Next button', 'Esc Cancel']), saveLine);
+await key('Tab');
+check('on its Cancel, where Enter and Esc both cancel, the line says Cancel once, Esc last', (await onRow()) === 'Cancel' && q(await keyline()) === q(['Tab Leave the edit', '↵Esc Cancel']), { on: await onRow(), line: await keyline() });
+await key('Tab', { shift: true });
+await key('Tab', { shift: true });
+e = await ed();
+check('Shift+Tab from the row is back in the text, which is as it was', e.focused && e.value === source && e.start === source.length, e);
 
 // The box keeps its text and caret across a swap of every part.
 await type(' Nice.');
@@ -393,7 +416,10 @@ settleAction(p.id, 'done', '', 'edit');
 await settle();
 check('a run\'s later message: EDITING on a line of its own', (await tagOf('6.5')) === 'EDITING' && (await ed()).on === 'm-6.5', await tagOf('6.5'));
 await shot('760-edit-run.png');
+await key('Tab');
+const escFrom = await onRow();
 await key('Escape');
+check('Esc on Save cancels the edit, as in its text, and its message stays selected in the thread', escFrom === 'Save' && !(await ed()).open && (await sel()).ids[0] === 'm-6.5', { escFrom, e: await ed(), s: await sel() });
 check('... which leaves with the edit', await js(`!document.querySelector('#m-6\\\\.5 .who')`), null);
 
 // The bar's Edit button does what E does.

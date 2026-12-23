@@ -83,6 +83,19 @@
     ],
   });
 
+  // On Save or Cancel the line names what Enter does there, as a message
+  // box's does on its buttons (box.js). Tab from Cancel, the last, leaves
+  // the edit, which stays open; Esc cancels it from both, and a narrow
+  // line keeps that Esc (keepsEsc; page.js, keyline).
+  slk.mode({
+    keepsEsc: true,
+    active: () => form.contains(document.activeElement) && document.activeElement !== area,
+    hints: () => {
+      const last = document.activeElement.matches('.cancel');
+      return [{ keys: ['↵'], label: last ? 'Cancel' : 'Save', dismisses: last }, { keys: ['Tab'], label: last ? 'Leave the edit' : 'Next button' }, { keys: ['Esc'], label: 'Cancel', run: cancel }];
+    },
+  });
+
   async function begin(msg) {
     if (asking) return;
     const id = newID();
@@ -193,9 +206,11 @@
     slk.fitToText(area);
   }
 
-  area.addEventListener('keydown', (e) => {
+  // Enter in the text saves. Esc cancels from the text and from Save and
+  // Cancel, which are in the edit as its text is.
+  form.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
-    if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (e.target === area && e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       save();
     } else if (e.key === 'Escape') {

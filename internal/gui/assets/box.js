@@ -596,22 +596,6 @@ function makeBox(dock, o) {
 // The thread's reply box.
 const compose = document.getElementById('compose');
 const box = document.getElementById('box');
-// A button of a box is in the box, which has the keys: a key from one
-// goes no further than the box, so no page key acts on the message
-// selected under a box that looks open (D and then y deleted it, Enter in
-// the channel's box opened its thread). Enter and Space still press the
-// button, which is the browser's doing and no listener's; Tab moves on
-// and Esc leaves the box (the shell's listener, in makeBox), and a key
-// with Ctrl, Cmd or Alt is the page's as it is in the text. On window, in
-// the capture phase, and this file loads ahead of every part's: the
-// listeners that would act are the page's own keys (page.js, on document)
-// and capture listeners of parts that come later (the picker's pin key).
-// Under an open layer the keys are the layer's.
-addEventListener('keydown', (e) => {
-  if (!e.target.closest?.('.box') || e.target.matches('textarea') || e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab' || e.key === 'Escape' || slk.top()) return;
-  e.stopImmediatePropagation();
-}, true);
-
 const replyBox = makeBox(compose, { part: 'box', type: 'reply', also: true, what: 'reply', where: 'thread' });
 
 // Reply: the button on a thread's message and the i key in the thread put
