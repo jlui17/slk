@@ -262,3 +262,39 @@ func TestRestoreStyleEdges(t *testing.T) {
 		t.Errorf("RestoreStyleEdges without edges = %q", got)
 	}
 }
+
+// A stored message whose code holds nothing, only white space, or a
+// blank line (the Slack app can make these) gets no tick it never had
+// when an edit of it is saved untouched, or when it is read as a Slack
+// draft and sent: a pair of ticks with nothing between them is sent as
+// two ticks.
+func TestEditSource_CodeHoldingNothingAddsNoTicks(t *testing.T) {
+	for _, tc := range []struct{ name, elements, want string }{
+		{"a space of code between code", `[{"type":"rich_text_section","elements":[
+			{"type":"text","text":"a","style":{"bold":true,"code":true}},{"type":"text","text":" ","style":{"code":true}},
+			{"type":"text","text":"b","style":{"bold":true,"code":true}}]}]`,
+			`[{"type":"rich_text_section","elements":[{"type":"text","text":"a","style":{"bold":true,"code":true}},{"type":"text","text":" "},{"type":"text","text":"b","style":{"bold":true,"code":true}}]}]`},
+		{"code that is one space", `[{"type":"rich_text_section","elements":[
+			{"type":"text","text":"a"},{"type":"text","text":" ","style":{"code":true}},{"type":"text","text":"b"}]}]`,
+			`[{"type":"rich_text_section","elements":[{"type":"text","text":"a b"}]}]`},
+		{"code with a blank line", `[{"type":"rich_text_section","elements":[
+			{"type":"text","text":"a\n\nb","style":{"code":true}}]}]`,
+			`[{"type":"rich_text_section","elements":[{"type":"text","text":"a","style":{"code":true}},{"type":"text","text":"\n\n"},{"type":"text","text":"b","style":{"code":true}}]}]`},
+		{"code that holds nothing", `[{"type":"rich_text_section","elements":[
+			{"type":"text","text":"a"},{"type":"text","text":"","style":{"code":true}},{"type":"text","text":"b"}]}]`,
+			`[{"type":"rich_text_section","elements":[{"type":"text","text":"ab"}]}]`},
+	} {
+		stored := storedBlock(t, tc.elements)
+		msg := MessageItem{Blocks: []blocks.Block{blockkit.RichTextBlock{Elements: stored.Elements}}}
+		for path, seed := range map[string]string{"the edit box": EditBoxSource(msg), "a draft": EditSource(msg)} {
+			sent := mrkdwn.Convert(seed)
+			if sent == nil {
+				t.Errorf("%s, %s: seed %q converts to no block", tc.name, path, seed)
+				continue
+			}
+			if got, _ := json.Marshal(sent.Elements); string(got) != tc.want {
+				t.Errorf("%s, %s: seed %q\n got  %s\n want %s", tc.name, path, seed, got, tc.want)
+			}
+		}
+	}
+}

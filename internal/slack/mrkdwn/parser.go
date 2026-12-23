@@ -587,6 +587,7 @@ func fenced(state *mdState, buf buffer) (slack.RichTextElement, mdErr) {
 			Elements: []slack.RichTextSectionElement{slack.NewRichTextSectionTextElement(strings.TrimSuffix(s, "\n"), nil)},
 		}, nil
 	})
+	block = notingCode(block) // fork: parser_fork.go
 	return parsec.Between(parsec.Skip(fence, optionalNewline), block, fence)(state, buf)
 }
 

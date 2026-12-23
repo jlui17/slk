@@ -1,6 +1,7 @@
 package mrkdwn
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -42,6 +43,7 @@ type parseMemo struct {
 	styled    map[styledKey]styledResult
 	depth     int // how many styled runs the parse is inside
 	runs      map[runKey]runEnd
+	code      [][2]int // see CodeSpans
 }
 
 func newParseMemo(src string) *parseMemo {
@@ -195,6 +197,7 @@ func (*runRef) RichTextSectionElementType() slack.RichTextSectionElementType { r
 // the position and the state as they were (styledWith restores both),
 // so only a run that succeeds moves them.
 func memoStyled(delim styleDelim, styled parserInline) parserInline {
+	styled = runHoldingSomething(delim, styled)
 	return func(state *mdState, buf buffer) ([]slack.RichTextSectionElement, mdErr) {
 		m := state.memo
 		if m == nil {
@@ -237,11 +240,106 @@ func memoStyled(delim styleDelim, styled parserInline) parserInline {
 			}
 			return []slack.RichTextSectionElement{ref}, nil
 		}
-		if r.elements == nil {
-			return nil, nil
-		}
+		m.noteCode(key)
 		var out []slack.RichTextSectionElement
 		return m.expand(out, r.elements, state.style), nil
+	}
+}
+
+// runHoldingSomething is styled, failing where the run holds nothing,
+// and for ticks also a fence closed on its line. Upstream's parser
+// takes two markers side by side for an empty run and drops them: "**"
+// was sent as nothing, and three ticks no fence closes as one tick.
+// The Slack app sends such markers as the text they are. memoStyled
+// wraps the run in it above the memo, so a parse without a memo has
+// the rule too.
+//
+// The fence is here because "see ```x``` this" was code by way of the
+// two empty runs around the x, and stays code: fenced is only tried
+// where a line starts. Like a run it opens only after a non-word.
+func runHoldingSomething(delim styleDelim, styled parserInline) parserInline {
+	return try(func(state *mdState, buf buffer) ([]slack.RichTextSectionElement, mdErr) {
+		if delim == codeDelim && (state.prevTokenKind == nil || *state.prevTokenKind != kindWord) {
+			if code, err := try(lineFence)(state, buf); err == nil {
+				style := slack.RichTextSectionTextStyle{}
+				if state.style != nil {
+					style = *state.style
+				}
+				style.Code = true
+				return []slack.RichTextSectionElement{slack.NewRichTextSectionTextElement(code, &style)}, nil
+			}
+		}
+		elements, err := styled(state, buf)
+		if err == nil && len(elements) == 0 {
+			return nil, parsec.NewParseError(buf.Position(), "expected a run that holds something")
+		}
+		return elements, err
+	})
+}
+
+var codeFence = tokenS("```")
+
+// lineFence is the text between a fence and the next one on its line.
+// It fails where there is none, so that try goes back to before the
+// fence: six ticks in a row are text, not a fence that holds nothing.
+var lineFence = parsec.Between(codeFence, parsec.Cast(parsec.ManyTill(0, "fenced content", nonNewline, lookAhead(codeFence)), func(ts []mdToken) (string, error) {
+	if len(ts) == 0 {
+		return "", errors.New("a fence that holds nothing")
+	}
+	return toStrings(ts)
+}), codeFence)
+
+// CodeSpans is where text holds code as Convert reads it: the byte
+// range of the text of each run between ticks and of each fenced block,
+// without their ticks, in the order they come.
+func CodeSpans(text string) [][2]int {
+	if !strings.Contains(text, "`") {
+		return nil
+	}
+	memo := newParseMemo(text)
+	_, _ = block(&mdState{parseAngled: true, memo: memo}, pstrings.Buffer(memo.runes))
+	return memo.code
+}
+
+// noteCode adds to m.code the code in the run at key, which the parse
+// keeps: a run outside every other run is parsed once and never given
+// up, and so is a fenced block (notingCode).
+func (m *parseMemo) noteCode(key styledKey) {
+	r := m.styled[key]
+	if key.delim == codeDelim {
+		start, end := m.offsets[key.at], m.offsets[r.end]
+		ticks := 1
+		if strings.HasPrefix(m.src[start:end], "```") { // lineFence
+			ticks = 3
+		}
+		m.code = append(m.code, [2]int{start + ticks, end - ticks})
+		return
+	}
+	for _, e := range r.elements {
+		if ref, ok := e.(*runRef); ok {
+			m.noteCode(ref.key)
+		}
+	}
+}
+
+// notingCode is p, which parses the text of a fenced block, noting in
+// the memo where that text is. p takes the rest of the text where no
+// fence closes the block, and fenced fails after it: only text a fence
+// follows is a block's.
+func notingCode[O any](p parsec.Combinator[rune, pstrings.Position, O, *mdState]) parsec.Combinator[rune, pstrings.Position, O, *mdState] {
+	return func(state *mdState, buf buffer) (O, mdErr) {
+		m := state.memo
+		if m == nil {
+			return p(state, buf)
+		}
+		start := m.index(buf.Position())
+		code, err := p(state, buf)
+		if err == nil {
+			if _, open := lookAhead(codeFence)(state, buf); open == nil {
+				m.code = append(m.code, [2]int{m.offsets[start], m.offsets[m.index(buf.Position())]})
+			}
+		}
+		return code, err
 	}
 }
 

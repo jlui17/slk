@@ -699,6 +699,18 @@ section:
   wrapped too, and a change upstream makes to its merges must be made
   to the linear ones (`TestLinearMergesMatchUpstream` fails until it
   is). See "Typed text converts in time linear in its length".
+- `internal/ui/compose/model.go`, `internal/slack/mrkdwn/parser.go`,
+  `internal/ui/messages/blockkit/richtext_mrkdwn_user.go` —
+  a name inside a word or in code is sent as text:
+  `TranslateMentionsForSend` hides the code's `@` and `#` before
+  upstream's loop and puts them back in what it returns
+  (`hideCodeMentions`), and the loop's test of a name it found also asks
+  `nameIsText`; `MentionsForEdit` leaves a token in either place in
+  wire form (`textMentions.ifMention`); `fenced` notes where a block's
+  text is (`notingCode`); `textToMarkdown` writes code through
+  `codeSpanOfSomething`, since the parser no longer drops an empty pair
+  of ticks. A rule upstream adds for where a mention starts belongs
+  beside `nameIsText`. See "Markers and names sent as text".
 - `internal/cache/messages.go` — `UpsertMessage`'s statement is the
   const `upsertMessageSQL`, which the fork's batched `UpsertMessages`
   (`messages_fork.go`) runs too, so a rule upstream adds to it reaches
@@ -2900,6 +2912,89 @@ Rejected:
 Limits: a parse without a memo (`TypesAsBareUrl`) takes upstream's own
 steps, which is fine for one URL. The memo holds about 100 bytes a
 character, and its maps, for the length of one conversion.
+
+## Markers and names sent as text
+
+Three things the Slack app sends as the characters typed, which
+upstream's converter (`TranslateMentionsForSend`, then
+`mrkdwn.Convert`) sent as something else:
+
+- **Markers with nothing between them.** Upstream's parser reads two
+  of a style marker side by side as an empty run and drops both: two
+  ticks alone converted to nothing and could not be sent, and three
+  ticks that no fence closes were sent as one tick. `memoStyled` wraps every
+  styled run in `runHoldingSomething` (`parser_fork.go`), which fails
+  an empty run, so its markers are text. It sits above the memo, so a
+  parse without one has the rule too. "see ```x``` this" was code only
+  by way of the two empty runs around the x, so the same wrapper reads
+  a fence closed on its line as code (`lineFence`), where the fence
+  holds something: six ticks in a row are text. The text an edit or a
+  Slack draft puts in the box is written to match: code that holds
+  nothing (only white space, or a blank line inside code, which the
+  Slack app can store) gets no ticks (`codeSpanOfSomething`,
+  `richtext_mrkdwn_user_fork.go`), where upstream wrote an empty pair
+  and relied on the parser dropping it.
+- **A name inside a word.** `me@here.com` was sent as an `@here`
+  broadcast: upstream's loop tests the character after a name, not the
+  one before. Its test also asks `nameIsText`: a name is text when the
+  nearest letter before it, back over the marks on that letter and the
+  digits after it, is a letter of a script that puts spaces between
+  its words (`café@here.com` with its accent as a mark of its own,
+  `v2@owen`), and when digits and no letter come before it (`+1@owen`).
+  One `_`, `+` or `-` right before the name is part of the word when a
+  letter, a digit or a mark comes before it (`bob+@here.com`). A letter
+  written with no space between words does not make a word (Han,
+  Hiragana, Katakana, Hangul, Thai, Lao, Khmer and Myanmar by Go's
+  `unicode` tables, any rune with Unicode's Ideographic property, and
+  the Japanese long vowel mark ー, which is in none of them): a name
+  after it is a mention, as before, with digits between or not
+  (`資料2@owen`). The rule's price: `cc@owen`, `thanks@here` and
+  `@owen@here`, typed with no space, pinged before and are text now.
+- **A name in code.** `@channel` in a fenced block or between ticks
+  was sent as the text `<!channel>`: the loop wrote the wire form and
+  the parser kept it as code. `mrkdwn.CodeSpans` gives where the typed
+  text holds code, from the parser itself: the memo notes each code run
+  the parse keeps (`noteCode`, at a run outside every other run, which
+  is never given up) and each fenced block's text (`notingCode`).
+  `hideCodeMentions` swaps each `@` and `#` in code for a rune the
+  text does not hold before upstream's loop runs, and puts them back in
+  what the loop returns.
+
+`MentionsForEdit` leaves a token inside a word or in code in wire form
+(`textMentions.ifMention`), since its name would be sent as text. A
+group's token in wire form holds its `@handle` as a label, which the
+loop took for a mention and wrapped in a second token; `nameIsText`
+leaves it alone too.
+
+Tests: `TestMarkersWithNothingBetweenStayText`,
+`TestFenceClosedOnItsLineIsCode`, `TestMentionInsideAWordIsText`,
+`TestTicksInARowBeforeCodeStayText`,
+`TestEditSource_CodeHoldingNothingAddsNoTicks`,
+`TestMentionInCodeIsText`, `TestMentionsForEditKeepsWhatWouldBeText`,
+`TestGroupTokenInWireFormIsSentAsItIs`, and
+`TestCodeSpansAreTheCodeConvertMakes`, which compares, text by text,
+the spans with the code in the converted block on generated texts
+(ticks in a row of every length up to ten among them) and counts that
+no tick of those is dropped.
+
+Rejected:
+
+- **Finding code in the box's package, by scanning for ticks.** It
+  would repeat the parser's rules for which tick opens and which
+  closes, and drift from them.
+- **Cutting the text at its code and translating each piece.**
+  Upstream's loop would run once per piece, from a fork wrapper every
+  caller would have to call, and a name beside a tick would end at the
+  cut where the loop reads the next character.
+- **Testing each name against the code in the text as it stands.**
+  What the loop writes moves the text after it, so the code would be
+  parsed again after every name written.
+
+Limits: a fence opened after text on its line, with its code on the
+lines below, is no code to the parser. It is sent as typed, ticks
+included, where the Slack app makes a block, and a name in it is still
+a mention; before, each of its fences was sent as one tick. A name at
+the end of a URL (`/@here`) is still a mention.
 
 ## Drawn text and sent text
 

@@ -2,11 +2,15 @@ package compose
 
 import (
 	"slices"
+	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/gammons/slk/internal/slack/mrkdwn"
 	"github.com/gammons/slk/internal/ui/styles"
 )
 
@@ -115,4 +119,133 @@ func (c textColumn) chips(width int, render func(width int) string) string {
 		rows[i] = pad + r
 	}
 	return strings.Join(rows, "\n")
+}
+
+// A mention is text, and mentions no one, inside a word (the @here of
+// me@here.com) and in code, which keeps what was typed: as in the Slack
+// app. TranslateMentionsForSend leaves both as typed, and
+// MentionsForEdit leaves a token in either place in wire form.
+
+// mentionInWord reports whether a mention that starts at byte i of text
+// is inside a word: the nearest letter before it, back over the marks
+// on that letter and the digits after it, is one of a script that puts
+// spaces between its words, or there are digits and no letter (+1@owen).
+// One _, + or - right before the name is part of the word when a
+// letter, a digit or a mark comes before it (bob+@here.com). After a
+// letter written with no space between words the name is a mention, as
+// upstream sends it.
+func mentionInWord(text string, i int) bool {
+	before := text[:i]
+	r, size := utf8.DecodeLastRuneInString(before)
+	if r == '_' || r == '+' || r == '-' {
+		before = before[:len(before)-size]
+		r, size = utf8.DecodeLastRuneInString(before)
+	}
+	digits := false
+	for size > 0 && (unicode.IsDigit(r) || unicode.IsMark(r)) {
+		digits = digits || unicode.IsDigit(r)
+		before = before[:len(before)-size]
+		r, size = utf8.DecodeLastRuneInString(before)
+	}
+	if size == 0 || !unicode.IsLetter(r) {
+		return digits
+	}
+	return !unicode.In(r, spaceless...) && r != 'ー' && r != 'ｰ'
+}
+
+// spaceless are the letters written with no space between words: those
+// of these scripts, and the ideographs Unicode gives to no one script
+// (〆). The long vowel mark of Japanese (ー, and its half-width form)
+// ends many of its words and is in none of the tables.
+var spaceless = []*unicode.RangeTable{
+	unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul,
+	unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar,
+	unicode.Ideographic,
+}
+
+// nameIsText reports whether a name TranslateMentionsForSend found at
+// byte i of text is text: it is inside a word, or it is the @handle in
+// the label of a group's token, <!subteam^S…|@handle>, which
+// MentionsForEdit left in wire form and which is sent as it is.
+func nameIsText(text string, i int) bool {
+	if mentionInWord(text, i) {
+		return true
+	}
+	if i == 0 || text[i-1] != '|' {
+		return false
+	}
+	const group = "<!subteam^"
+	open := strings.LastIndex(text[:i], group)
+	return open >= 0 && !strings.ContainsAny(text[open+len(group):i-1], "<>| \n")
+}
+
+// inCode reports whether byte i of a text is in code, given the text's
+// mrkdwn.CodeSpans.
+func inCode(code [][2]int, i int) bool {
+	n := sort.Search(len(code), func(n int) bool { return code[n][1] > i })
+	return n < len(code) && code[n][0] <= i
+}
+
+// textMentions says where a mention in one text is text.
+type textMentions struct {
+	text string
+	code [][2]int // mrkdwn.CodeSpans(text)
+}
+
+func textMentionsOf(text string) textMentions {
+	return textMentions{text, mrkdwn.CodeSpans(text)}
+}
+
+// ifMention is typed, the name MentionsForEdit writes for the token at
+// byte i, or "" where the name would be sent as text.
+func (t textMentions) ifMention(i int, typed string) string {
+	if mentionInWord(t.text, i) || inCode(t.code, i) {
+		return ""
+	}
+	return typed
+}
+
+// hideCodeMentions hides the code of text from TranslateMentionsForSend:
+// it gives text with each @ and # in code swapped for a rune text does
+// not hold, so that no name is found there, and show, which puts them
+// back in the translated text. The code is found once, in the text as
+// typed: what TranslateMentionsForSend writes moves every byte after it.
+func hideCodeMentions(text string) (hidden string, show func(string) string) {
+	show = func(s string) string { return s }
+	if !strings.ContainsAny(text, "@#") {
+		return text, show
+	}
+	var at []int
+	for _, span := range mrkdwn.CodeSpans(text) {
+		for i := span[0]; i < span[1]; i++ {
+			if text[i] == '@' || text[i] == '#' {
+				at = append(at, i)
+			}
+		}
+	}
+	if len(at) == 0 {
+		return text, show
+	}
+	mask := '\ue000'
+	for strings.ContainsRune(text, mask) {
+		mask++
+	}
+	var b strings.Builder
+	last := 0
+	for _, i := range at {
+		b.WriteString(text[last:i])
+		b.WriteRune(mask)
+		last = i + 1
+	}
+	b.WriteString(text[last:])
+	return b.String(), func(s string) string {
+		next := 0
+		return strings.Map(func(r rune) rune {
+			if r == mask && next < len(at) {
+				r = rune(text[at[next]])
+				next++
+			}
+			return r
+		}, s)
+	}
 }

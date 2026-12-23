@@ -91,7 +91,7 @@ func textToMarkdown(text string, style *slack.RichTextSectionTextStyle) string {
 		start := strings.Index(line, core)
 		lead, trail := line[:start], line[start+len(core):]
 		if style.Code {
-			core = codeSpan(core)
+			core = codeSpanOfSomething(core) // fork: richtext_mrkdwn_user_fork.go
 		}
 		core = emphasize(core, style)
 		lines[i] = lead + core + trail

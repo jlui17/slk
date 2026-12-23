@@ -1715,6 +1715,7 @@ func endsMention(text string, end int) bool {
 // must be tried before a shorter one with the same prefix, and a user
 // named "here" (if such a thing existed) must not match inside @heretic.
 func (m *Model) TranslateMentionsForSend(text string) string {
+	text, show := hideCodeMentions(text) // fork: model_fork.go
 	for _, e := range m.sendMentions() {
 		mention := string(e.trigger) + e.name
 		searchFrom := 0
@@ -1725,7 +1726,7 @@ func (m *Model) TranslateMentionsForSend(text string) string {
 			}
 			idx := searchFrom + rel
 			end := idx + len(mention)
-			if !endsMention(text, end) {
+			if !endsMention(text, end) || nameIsText(text, idx) { // fork: model_fork.go
 				searchFrom = end
 				continue
 			}
@@ -1734,7 +1735,7 @@ func (m *Model) TranslateMentionsForSend(text string) string {
 		}
 	}
 
-	return text
+	return show(text)
 }
 
 // wireMentionRe matches the mention tokens TranslateMentionsForSend
@@ -1755,6 +1756,7 @@ func (m *Model) MentionsForEdit(text string) string {
 		return text
 	}
 	entries := m.sendMentions()
+	plain := textMentionsOf(text) // fork: model_fork.go
 	userNames := make(map[string]string, len(m.reverseNames))
 	for name, id := range m.reverseNames {
 		userNames[id] = name
@@ -1794,6 +1796,7 @@ func (m *Model) MentionsForEdit(text string) string {
 				typed, want = "@"+handle, "<!subteam^"+group(5)+"|@"+handle+">"
 			}
 		}
+		typed = plain.ifMention(loc[0], typed) // fork: model_fork.go
 		if typed == "" || !translatesTo(entries, typed+text[loc[1]:], want) {
 			continue
 		}

@@ -861,6 +861,7 @@ internal/slack/mrkdwn/parser.go	hook	func angledToken	asString
 internal/slack/mrkdwn/parser.go	hook	func angledToken	asToken		
 internal/slack/mrkdwn/parser.go	hook	func angledToken	memoSome x2		
 internal/slack/mrkdwn/parser.go	hook	func bareLinkURL	bareHostMayLink		
+internal/slack/mrkdwn/parser.go	hook	func fenced	notingCode		
 internal/slack/mrkdwn/parser.go	hook	func link	asToken		
 internal/slack/mrkdwn/parser.go	hook	func link	memoSome		
 internal/slack/mrkdwn/parser.go	hook	func parseBlock	newParseMemo		
@@ -1222,7 +1223,11 @@ internal/ui/compose/draft_view_test.go	decl		func TestDraftViewCutsALongPlacehol
 internal/ui/compose/model.go	hook	func Model.DraftView	.box		
 internal/ui/compose/model.go	hook	func Model.DraftView	.frame		
 internal/ui/compose/model.go	hook	func Model.DraftView	.wrapWidth		
+internal/ui/compose/model.go	hook	func Model.MentionsForEdit	.ifMention		
+internal/ui/compose/model.go	hook	func Model.MentionsForEdit	textMentionsOf		
 internal/ui/compose/model.go	hook	func Model.SetWidth	.wrapWidth		
+internal/ui/compose/model.go	hook	func Model.TranslateMentionsForSend	hideCodeMentions		
+internal/ui/compose/model.go	hook	func Model.TranslateMentionsForSend	nameIsText		
 internal/ui/compose/model.go	hook	func Model.View	.box		
 internal/ui/compose/model.go	hook	func Model.View	.frame		
 internal/ui/compose/model.go	hook	func Model.insertChannel	.picked		
@@ -1234,6 +1239,7 @@ internal/ui/compose/model.go	member	type Model	picks
 internal/ui/compose/model.go	member	type draftViewEntry	column		
 internal/ui/compose/model.go	inplace	func Model.DraftView			
 internal/ui/compose/model.go	inplace	func Model.SetWidth			
+internal/ui/compose/model.go	inplace	func Model.TranslateMentionsForSend		a name inside a word, in code or in the label of a group's token is text, as in the Slack app: the loop's test of a name it found also asks nameIsText, and the return puts back (show) each @ and # of code that hideCodeMentions swapped out above the loop. The loop stays upstream's, and what it writes moves the bytes after it, so the code is found before the loop and put back after it	TestMentionInsideAWordIsText
 internal/ui/compose/model.go	inplace	func Model.View			
 internal/ui/compose/preview.go	hook	func Model.PreviewBody	blockkit.RichTextToDrawnMrkdwn		
 internal/ui/compose/preview.go	inplace	func Model.PreviewBody			
@@ -1349,6 +1355,8 @@ internal/ui/messages/blockkit/render.go	inplace	func renderTextLines
 internal/ui/messages/blockkit/render.go	inplace	func renderUnsupported			
 internal/ui/messages/blockkit/render_test.go	hook	func TestRenderRichTextProducesNoOutput	RenderMessageBlocks		
 internal/ui/messages/blockkit/render_test.go	inplace	func TestRenderRichTextProducesNoOutput			
+internal/ui/messages/blockkit/richtext_mrkdwn_user.go	hook	func textToMarkdown	codeSpanOfSomething		
+internal/ui/messages/blockkit/richtext_mrkdwn_user.go	inplace	func textToMarkdown		the line that wrapped a line's code in ticks (codeSpan) calls codeSpanOfSomething in its place, which writes no ticks around nothing: the converter keeps an empty pair of ticks as text, where upstream's dropped it. The call is the whole change; it replaces upstream's call on its own line	TestEditSource_CodeHoldingNothingAddsNoTicks
 internal/ui/messages/blockkit/types.go	member	type Context	Card		
 internal/ui/messages/blockkit/types.go	member	type Context	RenderMutedText		
 internal/ui/messages/blockkit/types.go	member	type Context	RenderTextForWidth		
