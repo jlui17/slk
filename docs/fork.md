@@ -12599,6 +12599,87 @@ only (start, resume, stop, exit, key, session id, pid), never message
 text or stderr; a launch that starts a host moves a log over 1 MB to
 `host.log.1` first.
 
+**A session ends when claude's process does.** The host waits on the
+process (`Session.wait`), not on its output: a process claude started
+inherits claude's stdout and stderr unless claude gives it others, and
+holds them open after claude died. A host that waited for the output
+to close kept such a session listed with a dead claude: the panel said
+"Working" with no end, or "Following" while the reader's next message
+was written to nobody. So the host learns of claude's exit without
+reaping it (`exited`), and from then on:
+
+- A message for the session is refused ("the session ended"), and a
+  stop stops nothing: the exit keeps the cause it had, where a stop in
+  that moment made a kill read "Stopped by you."
+- What claude left in its process group has `OUTPUT_WAIT` (2 s) to
+  write its last, or less: until the output closes. Then the group gets
+  SIGKILL, as at every session's end, and only after that is claude
+  reaped. While claude is not reaped its id, which is the group's too,
+  is given to no other process, so that signal cannot reach a stranger;
+  once it is reaped the host sends the group nothing (`Session.signal`),
+  and a stop's later steps (SIGTERM at 5 s, SIGKILL at 10 s) end when
+  claude's process is gone. Where the watch on claude's exit cannot be
+  set (it takes a descriptor, and the host may have none left), or
+  answers with an error other than "already ended", the host waits in
+  the way that reaps claude, as it did before this change, and sends the
+  group nothing after: what claude left in its group then runs on as a
+  process outside it would.
+- Every byte written to the output until then goes to slk, however slow
+  a client is: each pipe is read by bytes and counted (`Output`), the
+  host asks the pipe how many bytes are still in it, and the exit waits
+  until that many went out. The time the host spends delivering counts
+  toward no limit. (One client that reads slowly holds every client's
+  events back, up to 10 s before it is dropped, and so does the replay
+  to an slk that just reconnected.)
+- Output that then stays open for `OUTPUT_WAIT`, with nothing of it on
+  its way, is held by a process outside the group (one claude started
+  in a session of its own). The host never signals such a process: it
+  may be work the reader wants, and the host cannot tell. The session
+  ends without it, the exit says `output_held`, and the stopped card's
+  sentence ends "A process it started was still running then."
+  (`stoppedWhy`): of that moment, because slk is not told when the
+  process ends and keeps the sentence with the session's record. An
+  end by the host itself (`by_host`) is no stopped session but a lost
+  one that comes back, so it has no card and says nothing of such a
+  process. A last line claude wrote with no newline goes out as it
+  stands.
+- What that process writes to the output from then on belongs to no
+  session: the host reads it and keeps none of it, by bytes, so a
+  holder that never writes a newline costs no memory. Reading on
+  matters: a pipe nobody reads would end the process at its next write.
+  Each output read on costs the host a thread and a pipe until its
+  holder ends; the host reads on for 8 outputs at most (`HELD_MAX`),
+  which is 4 sessions where a holder has both of a session's pipes, and
+  one more lets go of the oldest. Letting go only closes the host's end
+  of that pipe; nothing is signalled. The holder's next write to it then
+  ends the holder, and one that writes nothing lives on.
+
+So a session whose claude left nothing behind ends at once, one with a
+writer in claude's group within 2 s of claude's exit plus the delivery,
+and one whose output a process outside the group holds after about 4 s.
+
+Rejected: ending whatever holds the output (the host would have to
+find it by its open files, and would end work the reader may want);
+closing the host's end of the pipes at the exit (the holder's next
+write then ends it, SIGPIPE); one limit of 2 s from claude's exit for
+all of it, built first: it also counted the host's own delivery, so
+with one slow client a healthy session lost its last lines, the turn's
+result among them, and the card said a process still ran; ending the
+group at claude's exit, built first: a process in the group that wrote
+as claude ended was cut off before a line; signalling the group after
+the reaping, as before this change: the id may be another process's by
+then. Limits: once the host itself exits (no session and no client for
+60 s) nobody reads that output, so a holder that still writes to it is
+ended by its next write; one that writes nothing lives on. Measured
+with Claude Code 2.1.355: a background shell gets `/dev/null` as its
+input and its task's own file as its output, so it does not hold
+claude's output, and after a SIGKILL of claude both pipes closed at
+once while the shell ran on. Something else claude starts would have
+to inherit the output for this to happen; the tests do it with
+stand-in claudes (`test_host.py`, from `test_a_claude_that_dies_…` to
+`test_the_host_reads_on_…`). The exit line's fields are held to slk's
+`Exit` by one file both sides test, `tools/claude-host/exit-line.json`.
+
 **What a restart of the app did to the sessions.** `status` also says
 how many slks are attached to the host (the connections that get its
 events; a probe such as `status` itself is none), `status --json`
@@ -12611,9 +12692,13 @@ session:
 - "same process, untouched": the key runs under the same pid since the
   same second, and that process lives now (`ps`) with the start time
   the host recorded. The host's list alone is not enough: it keeps a
-  session until its output closes, so a claude that was killed while a
-  child of it holds its output is still listed, and reads "its process
-  is gone, though the host still lists it". Nor is the start time `ps`
+  session for some seconds after its claude ended, while what claude
+  left behind writes its last and the output goes out ("A session ends
+  when claude's process does", above). Such a session reads "its
+  process is gone, though the host still lists it": until the host
+  reaped it `ps` still lists the dead claude, with the start it had
+  and the state `Z`, which counts as gone (`process_start`), and after
+  that the pid is free. Nor is the start time `ps`
   gave at the first read: under a pid another process took by then,
   both reads see that process and agree.
 - "its process could not be checked": `ps` failed or took over 5 s
@@ -12759,10 +12844,12 @@ message too), `answered {request_id, allow, text}`, `line` (one object
 claude wrote, unchanged), `text` (a line that is not a JSON object),
 `options` (a change claude took, in claude's words, with `names`, the
 same as the host's table names it), `note` (the host's own words),
-`exit {code, signal, by_stop, by_host, by_request, reason, stderr}`
+`exit {code, signal, by_stop, by_host, by_request, reason, stderr,
+output_held}`
 (`by_stop`: a client's stop ended it; `by_host`: the host's own end
 did, which is nobody's stop; `by_request`: and that end was asked for
-with `tools/claude-host.sh stop`, where a signal's was not). A
+with `tools/claude-host.sh stop`, where a signal's was not;
+`output_held`: a process claude started still held its output). A
 connection gets
 events from its first request other than `status` or `shutdown` on.
 The host reads claude's lines only to answer what it must: a permission

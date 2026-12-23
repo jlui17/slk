@@ -188,10 +188,23 @@ var sessionItemKind = map[claudesession.ItemKind]gui.SessionItemKind{
 	claudesession.ItemWorkEnd: gui.SessionItemWork,
 }
 
-// stoppedWhy says why a session stopped: the reader stopped it, claude
+// stoppedWhy says why a session stopped (stoppedCause) and, when a
+// process it started still held its output then, that this one was
+// running: the host did not end it, and it may be work the reader wants.
+// The sentence is of that moment, since slk is not told when the process
+// ends, and it is kept with the session's record as written.
+func stoppedWhy(e *claudesession.Exit) string {
+	why := stoppedCause(e)
+	if e != nil && e.OutputHeld {
+		why += " A process it started was still running then."
+	}
+	return why
+}
+
+// stoppedCause says why a session stopped: the reader stopped it, claude
 // could not start, exited or was killed, or slk's own reason, which
 // slk words as a sentence.
-func stoppedWhy(e *claudesession.Exit) string {
+func stoppedCause(e *claudesession.Exit) string {
 	switch {
 	case e == nil:
 		return "Claude Code is not running."

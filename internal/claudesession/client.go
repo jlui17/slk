@@ -155,6 +155,10 @@ type Exit struct {
 	ByRequest bool     `json:"by_request"`
 	Reason    string   `json:"reason"`
 	Stderr    []string `json:"stderr"`
+	// OutputHeld says a process claude started, outside its process
+	// group, still held claude's output when the session ended and ran
+	// on: the host did not signal that process.
+	OutputHeld bool `json:"output_held"`
 	// Words is slk's own sentence for a session it restored from its
 	// cache (Restored), never the host's.
 	Words string `json:"-"`

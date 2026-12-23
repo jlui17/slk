@@ -87,12 +87,19 @@
 #     {key, seq, models: {<alias>: {id}}}       the models claude listed to this session
 #     {key, seq, line: <one JSON object claude wrote>}
 #     {key, seq, text: <a line claude wrote that is not a JSON object>}
-#     {key, seq, exit: {code, signal, by_stop, by_host, by_request, reason, stderr: [last lines]}}
+#     {key, seq, exit: {code, signal, by_stop, by_host, by_request, reason, stderr: [last lines], output_held}}
+#                                               when claude's process is gone, whatever holds
+#                                               its output, after every line written to it
+#                                               until what claude left in its process group
+#                                               was ended (Session.wait).
 #                                               by_stop: a client's stop ended it;
 #                                               by_host: the host's own end did;
 #                                               by_request: and that end was asked
 #                                               for (the shutdown request), where a
-#                                               signal's was not
+#                                               signal's was not; output_held (a
+#                                               session that ran): a process it started
+#                                               outside that group still held the output
+#                                               then and ran on
 #
 # The host reads claude's lines only to answer what it must: a permission
 # ask (can_use_tool) waits for the reader's answer, a cancel withdraws it,
@@ -102,6 +109,7 @@
 # Stdlib only, Python 3.9: python3 is Apple-signed, so Santa leaves it be.
 import argparse
 import collections
+import errno
 import fcntl
 import glob
 import hashlib
@@ -110,11 +118,13 @@ import json
 import os
 import re
 import secrets
+import select
 import signal
 import socket
 import struct
 import subprocess
 import sys
+import termios
 import threading
 import time
 
@@ -408,6 +418,17 @@ COMMAND_ONLY = "the command may hold only claude: %s is not allowed (the options
 KEY_RE = re.compile(r"^[A-Za-z0-9._/-]{1,200}$")
 STOP_TERM_AFTER = 5.0
 STOP_KILL_AFTER = 10.0
+# OUTPUT_WAIT bounds two waits at a session's end (Session.wait), each
+# over at once where claude left nothing behind: how long what claude
+# left in its process group may go on once claude's process is gone, and
+# then how long its output may stay open, with all of it delivered and
+# the host delivering nothing, before a process outside the group is said
+# to hold it. Neither counts the time the host takes to deliver.
+OUTPUT_WAIT = 2.0
+# HELD_MAX is how many outputs of ended sessions the host reads on for
+# their holders (Host.read_on): 4 sessions' where a holder has both of a
+# session's pipes.
+HELD_MAX = 8
 STDERR_KEEP = 8
 STDERR_LINE_MAX = 300
 SECRET_WAIT = 5.0
@@ -451,16 +472,20 @@ PS_WAIT = 5.0
 
 def process_start(pid):
     """A process's start time as ps says it, '' when there is no such
-    process (ps's exit 1 with nothing said), and None when ps could not
-    say: it did not run, failed another way, or took longer than PS_WAIT."""
+    process (ps's exit 1 with nothing said) or it ended and nobody reaped
+    it yet (ps's state Z: ps still lists it with the start it had, and
+    nothing runs under it; the host leaves a claude that ended so until
+    it ended its group, Session.wait), and None when ps could not say: it
+    did not run, failed another way, or took longer than PS_WAIT."""
     try:
-        p = subprocess.run([PS, "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+        p = subprocess.run([PS, "-o", "stat=", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
                            env=dict(os.environ, LC_ALL="C"), timeout=PS_WAIT)
     except (OSError, subprocess.SubprocessError):
         return None
-    said = p.stdout.strip()
+    state, _, said = p.stdout.strip().partition(" ")
+    said = said.strip()
     if p.returncode == 0 and said:
-        return said
+        return "" if state.startswith("Z") else said
     return "" if p.returncode == 1 and not said and not p.stderr.strip() else None
 
 
@@ -503,6 +528,108 @@ class Buffer:
         return [d for m, d in self.events if m > n], max(0, first - n - 1)
 
 
+def exited(pid):
+    """Returns once the host's child pid has ended, and leaves it unreaped:
+    until it is reaped its id, which names its process group too, is given
+    to no other process, so a signal to that group reaches only what the
+    child left in it."""
+    if hasattr(os, "waitid"):
+        os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+        return
+    kq = select.kqueue()  # macOS's python3 has no waitid before 3.13
+    try:
+        got = kq.control([select.kevent(pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 1)[0]
+        # A child that ended before the watch was set is answered with
+        # the error ESRCH. Any other error says nothing of the child:
+        # read as its end, it would have a live claude's group killed.
+        if got.flags & select.KQ_EV_ERROR and got.data != errno.ESRCH:
+            raise OSError(got.data, os.strerror(got.data))
+    finally:
+        kq.close()
+
+
+class Output:
+    """One of the two pipes claude writes to, read to its end. Its bytes
+    are counted as they are read, so that a session's end can ask how many
+    were written by a given moment (written) and wait until that many went
+    to take, however long a slow client makes that. Once the session ended
+    with the pipe still open (drop) what it brings is read and kept
+    nowhere, so that the process holding it is not ended by a pipe nobody
+    reads, until the host lets go of it (shut)."""
+
+    def __init__(self, pipe, take):
+        self.pipe = pipe
+        self.take = take  # gets each whole line, without its newline
+        self.lock = threading.Lock()  # a read with its count, and the end's look at both
+        self.count = 0  # the bytes read
+        self.rest = b""  # those after the last newline: a line still to end
+        self.busy = False  # bytes it read are on their way to take
+        self.drop = False
+        self.shut = False
+        self.closed = threading.Event()  # it reached its end, or the host let go of it
+
+    def read(self):
+        fd = self.pipe.fileno()
+        try:
+            while not self.shut:
+                # (A wait with an end, so that shut is seen while nothing comes.)
+                if not select.select([fd], [], [], 1.0)[0]:
+                    continue
+                with self.lock:
+                    chunk = os.read(fd, 1 << 16)
+                    self.count += len(chunk)
+                    keep = self.busy = not self.drop
+                if not chunk:
+                    break
+                if not keep:
+                    continue
+                *lines, self.rest = (self.rest + chunk).split(b"\n")
+                for line in lines:
+                    self.take(line)
+                self.busy = False
+            if self.rest and not self.drop:
+                self.take(self.rest)
+        finally:
+            with self.lock:
+                self.pipe.close()
+            self.closed.set()
+
+    def written(self):
+        """How many bytes were written to it by now: those read and those
+        still in the pipe."""
+        with self.lock:
+            if self.pipe.closed:
+                return self.count
+            return self.count + struct.unpack("i", fcntl.ioctl(self.pipe.fileno(), termios.FIONREAD, bytes(4)))[0]
+
+
+def left_open(outputs):
+    """Waits for outputs to close once every byte written to them by now
+    went out, and says whether one was left open: it stood open for
+    OUTPUT_WAIT with all of those delivered and nothing on its way. That
+    one drops what it reads from then on; a last line of it that had no
+    newline goes out as it stands."""
+    owed = {o: o.written() for o in outputs}
+    quiet = {o: time.time() for o in outputs}
+    held, waiting = False, list(outputs)
+    while waiting:
+        waiting[0].closed.wait(0.02)
+        now = time.time()
+        for o in list(waiting):
+            with o.lock:
+                if o.closed.is_set():
+                    waiting.remove(o)
+                elif o.busy or o.count < owed[o]:
+                    quiet[o] = now
+                elif now - quiet[o] >= OUTPUT_WAIT:
+                    o.drop = held = True
+                    waiting.remove(o)
+            if o.drop and o.rest:
+                o.take(o.rest)
+                o.rest = b""
+    return held
+
+
 class Session:
     def __init__(self, host, key, options, sid):
         self.host = host
@@ -519,6 +646,13 @@ class Session:
         self.stopping = False
         self.by_host = False  # the host's own end stopped it, not a client's stop
         self.by_request = False  # and that end was asked for (the shutdown request)
+        # Claude's end, one step at a time under end_lock: a stop is taken
+        # (stopping), claude's process ended (gone; wait ends what it
+        # left), a signal goes to its group, claude is reaped (reaped: its
+        # id may be another process's from then on, and no signal goes to it).
+        self.end_lock = threading.Lock()
+        self.gone = threading.Event()
+        self.reaped = False
         self.ended = threading.Event()
         self.next_request = 0
         self.ask_lines = {}  # request_id -> the open ask's line, for a client that comes back
@@ -615,17 +749,16 @@ class Session:
         waiter["answer"] = resp
         waiter["done"].set()
 
-    def read_stdout(self):
-        for raw in self.proc.stdout:
-            try:
-                obj = json.loads(raw)
-            except ValueError:
-                obj = None
-            if not isinstance(obj, dict):
-                self.host.emit(self.key, {"text": raw.decode("utf-8", "replace").rstrip("\n")})
-                continue
-            self.watch(obj)
-            self.host.emit(self.key, {"line": obj})
+    def take(self, raw):
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            obj = None
+        if not isinstance(obj, dict):
+            self.host.emit(self.key, {"text": raw.decode("utf-8", "replace")})
+            return
+        self.watch(obj)
+        self.host.emit(self.key, {"line": obj})
 
     def watch(self, obj):
         kind = obj.get("type")
@@ -669,11 +802,10 @@ class Session:
                 self.listed_ids = listed_ids(models)
                 self.host.listed(self.key, listed)
 
-    def read_stderr(self):
-        for raw in self.proc.stderr:
-            line = raw.decode("utf-8", "replace").rstrip("\n")
-            if line.strip() and line.strip() not in DENIED_WARNINGS:
-                self.stderr.append(line[:STDERR_LINE_MAX])
+    def take_stderr(self, raw):
+        line = raw.decode("utf-8", "replace")
+        if line.strip() and line.strip() not in DENIED_WARNINGS:
+            self.stderr.append(line[:STDERR_LINE_MAX])
 
     def ask_closed(self, request_id):
         """Forgets a closed ask's line (the caller holds the lock)."""
@@ -702,8 +834,10 @@ class Session:
         return None
 
     def stop(self, by_host=False, by_request=False):
-        with self.lock:
-            if self.stopping:
+        with self.end_lock:
+            # A stop that comes once claude's process is gone stops
+            # nothing: the end stays what it was.
+            if self.stopping or self.gone.is_set():
                 return
             self.stopping = True
             self.by_host, self.by_request = by_host, by_host and by_request
@@ -716,42 +850,82 @@ class Session:
                 self.proc.stdin.close()
             except OSError:
                 pass
-        if self.ended.wait(STOP_TERM_AFTER):
+        # Once claude's process is gone, wait ends what it left.
+        if self.gone.wait(STOP_TERM_AFTER):
             return
         self.signal(signal.SIGTERM)
-        if self.ended.wait(STOP_KILL_AFTER - STOP_TERM_AFTER):
+        if self.gone.wait(STOP_KILL_AFTER - STOP_TERM_AFTER):
             return
         self.signal(signal.SIGKILL)
 
     def signal(self, sig):
-        try:
-            os.killpg(self.proc.pid, sig)
-        except OSError:
-            pass
+        """Signals claude's process group, while claude's process is not
+        reaped: until then the group's id is given to no other process
+        (exited); after, it may be another's, and nothing is sent."""
+        with self.end_lock:
+            if self.reaped:
+                return
+            try:
+                os.killpg(self.proc.pid, sig)
+            except OSError:
+                pass
 
     def wait(self, out, err):
-        code = self.proc.wait()
-        out.join()
-        err.join()
-        # Its process group may still hold children (a shell the session
-        # left behind): they go with it.
+        """Ends the session once claude's process is gone. The end is the
+        process's, not its output's: a process claude started can hold
+        that output open long after claude died. Every line written to
+        the output until what claude left in its group was ended goes out
+        before the exit, however slowly the clients read."""
+        try:
+            exited(self.proc.pid)
+        except OSError as e:
+            # The watch could not be set (the host has no descriptor left,
+            # say): wait as a host without it would, which reaps claude,
+            # so nothing is signalled after and what claude left in its
+            # group runs on as a process outside it would.
+            log("no watch on claude's exit, its group is not ended:", self.key, self.proc.pid, e)
+            self.proc.wait()
+            with self.end_lock:
+                self.reaped = True
+        with self.end_lock:
+            self.gone.set()
+            stopped, by_host, by_request = self.stopping, self.by_host, self.by_request
+        # What claude left in its process group (a shell, a server that
+        # saves as it shuts down) may be writing its last: it has until
+        # the output closes, OUTPUT_WAIT at most, and is ended then.
+        until = time.time() + OUTPUT_WAIT
+        for o in (out, err):
+            o.closed.wait(max(0.0, until - time.time()))
         self.signal(signal.SIGKILL)
+        with self.end_lock:
+            code = self.proc.wait()
+            self.reaped = True
+        # Where the output then stays open, a process outside the group
+        # holds it (one claude started in a session of its own, which the
+        # host never signals): it runs on, the exit says so (output_held),
+        # and the host reads on for it (Host.read_on).
+        held = left_open((out, err))
+        self.host.read_on([o for o in (out, err) if o.drop])
         sig = -code if code < 0 else None
-        if self.by_request:
+        if by_request:
             reason = "the claude host was stopped"
-        elif self.by_host:
+        elif by_host:
             reason = "the claude host stopped"
-        elif self.stopping:
+        elif stopped:
             reason = "stopped"
         elif sig:
             reason = "killed by signal %d" % sig
         else:
             reason = "exited with code %d" % code
-        self.host.ended(self, {"code": None if sig else code, "signal": sig, "by_stop": self.stopping and not self.by_host,
-                               "by_host": self.by_host, "by_request": self.by_request, "reason": reason,
-                               "stderr": list(self.stderr)})
+        self.host.ended(self, {"code": None if sig else code, "signal": sig, "by_stop": stopped and not by_host,
+                               "by_host": by_host, "by_request": by_request, "reason": reason,
+                               "stderr": list(self.stderr), "output_held": held})
         self.ended.set()
         with self.lock:
+            try:
+                self.proc.stdin.close()
+            except OSError:
+                pass
             waiting, self.waiting = list(self.waiting.values()), {}
             self.changing = None
         for w in waiting:
@@ -785,6 +959,7 @@ class Host:
         self.alone_since = time.time()  # no client since then; None while one is attached
         self.host_id = secrets.token_hex(4)
         self.buffers = {}  # key -> Buffer, of each session running or ended within ENDED_KEEP
+        self.held = []  # the outputs of ended sessions the host reads on, oldest first (read_on)
         self.ask_wait = ASK_WAIT
         self.ended_keep = ENDED_KEEP
         self.send_wait = SEND_WAIT
@@ -996,6 +1171,18 @@ class Host:
             for c in clients:
                 c.send(data)
 
+    def read_on(self, outputs):
+        """outputs, which their session's end left open, are read on for
+        the processes that hold them: HELD_MAX at most. One more lets go
+        of the oldest: the host closes its end and signals nothing, and
+        the holder's next write to it then ends the holder, as it would
+        have with no host."""
+        with self.lock:
+            self.held = [o for o in self.held if not o.closed.is_set()] + outputs
+            over, self.held = self.held[:-HELD_MAX], self.held[-HELD_MAX:]
+        for o in over:
+            o.shut = True
+
     def ended(self, session, exit_info):
         log("exit", session.key, session.sid, session.proc.pid, exit_info["reason"])
         # Its exit goes in its own buffer before a start for the key can
@@ -1030,6 +1217,10 @@ class Host:
             return "no session for %s" % key
         if s.proc is None:
             return "the session is starting"
+        if s.gone.is_set():
+            # Claude's process is gone and the session's exit is on its
+            # way: nothing would read a message, and a stop stops nothing.
+            return None if op == "stop" else "the session ended"
         if op == "send":
             text = req.get("text")
             if not isinstance(text, str) or not text.strip():
@@ -1133,10 +1324,9 @@ class Host:
             run = self.buffers[key].run
         self.emit(key, {"started": {"folder": folder, "options": options, "worktree": worktree, "session_id": s.sid,
                                     "run": run}})
-        out = threading.Thread(target=s.read_stdout, daemon=True)
-        err = threading.Thread(target=s.read_stderr, daemon=True)
-        out.start()
-        err.start()
+        out, err = Output(s.proc.stdout, s.take), Output(s.proc.stderr, s.take_stderr)
+        for o in (out, err):
+            threading.Thread(target=o.read, daemon=True).start()
         threading.Thread(target=s.wait, args=(out, err), daemon=True).start()
         s.control({"subtype": "initialize"})
         # A resume with no message waits for the reader's prompt.
@@ -1233,7 +1423,7 @@ class Host:
         for s in sessions:
             s.stop(by_host=True, by_request=self.asked)
         for s in sessions:
-            s.ended.wait(STOP_KILL_AFTER + 2)
+            s.ended.wait(STOP_KILL_AFTER + 2 * OUTPUT_WAIT + 1)
         with self.lock:
             clients = list(self.clients)
         for c in clients:
@@ -1463,9 +1653,10 @@ def changes(before, after):
     A session is the same process only when its key runs under the same
     pid since the same second and that process lives now with the start
     time the host recorded as it started it (started): the host lists a
-    session until its output closes, so a claude that was killed while a
-    child holds its output is still in the list, and its pid may by then
-    be another process's. Where ps cannot say, or the host kept no start
+    session for some seconds after its claude ended (Session.wait), with
+    a claude that ps then lists as a zombie, which is gone
+    (process_start), or one that is reaped, whose pid may by then be
+    another process's. Where ps cannot say, or the host kept no start
     to hold the process to, it could not be checked, which is neither.
     Under another pid it was lost; with the same session id a new process
     resumed it, with another id a new session runs in its place. A key

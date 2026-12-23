@@ -60,6 +60,28 @@ func TestSessionPanelOf(t *testing.T) {
 	}
 }
 
+// A claude that died while a process it started, outside its process
+// group, held its output: the host ends the session and leaves that
+// process running (output_held), and the card's sentence says, after why
+// the session stopped, that it was running then: true for as long as the
+// sentence is kept.
+func TestStoppedWhy_SaysAProcessItStartedWasStillRunning(t *testing.T) {
+	for line, want := range map[string]string{
+		`{"code":null,"signal":9,"by_stop":false,"reason":"killed by signal 9","stderr":[],"output_held":true}`:  "Claude Code was killed by signal 9. A process it started was still running then.",
+		`{"code":null,"signal":9,"by_stop":false,"reason":"killed by signal 9","stderr":[],"output_held":false}`: "Claude Code was killed by signal 9.",
+		`{"code":1,"signal":null,"by_stop":false,"reason":"exited with code 1","stderr":[],"output_held":true}`:  "Claude Code exited with code 1. A process it started was still running then.",
+		`{"code":null,"signal":9,"by_stop":false,"reason":"killed by signal 9","stderr":[]}`:                     "Claude Code was killed by signal 9.", // an older host
+	} {
+		var e claudesession.Exit
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatal(err)
+		}
+		if got := stoppedWhy(&e); got != want {
+			t.Errorf("%s: %q, want %q", line, got, want)
+		}
+	}
+}
+
 // A long transcript draws its last sessionPanelItems items and counts
 // the rest, those the transcript dropped among them.
 func TestSessionPanelOf_DrawsTheLastItems(t *testing.T) {

@@ -1,0 +1,13 @@
+{
+ "code": 3,
+ "signal": null,
+ "by_stop": false,
+ "by_host": false,
+ "by_request": false,
+ "reason": "exited with code 3",
+ "stderr": [
+  "fake: something broke <here>",
+  "fake: second line"
+ ],
+ "output_held": false
+}

@@ -1,9 +1,11 @@
 # Checks for the claude host against the fake claude. No model call, no
 # real claude. tools/tools-test.sh runs it; alone:
 #   python3 -I -m unittest discover -s tools/claude-host -p 'test_*.py'
+import errno
 import importlib.util
 import json
 import os
+import select
 import signal
 import socket
 import subprocess
@@ -1083,7 +1085,460 @@ class HostTest(unittest.TestCase):
         self.assertFalse(e["by_stop"])
         self.assertEqual(e["reason"], "exited with code 3")
         self.assertEqual(e["stderr"], ["fake: something broke <here>", "fake: second line"])
+        self.assertIs(e["output_held"], False)
         self.assertTrue(self.start(c)["ok"], "a key whose session ended can start again")
+
+    def claude_that_leaves(self, own_session, writes="for _ in range(3):\n    sys.stdout.write('a line after the end\\n')\n"):
+        """A stand-in claude that starts a child which holds its output
+        (its stdout and stderr), in claude's process group or, as a shell
+        a session of its own, outside it, and then waits. The child writes
+        its pid to the file this returns second; once the file "write"
+        stands beside it, it writes to that output (three lines, or what
+        writes says) and the word "wrote" to its own file."""
+        child_file = os.path.join(self.dir, "child.pid")
+        child = ("import os, sys, time\n"
+                 "open(%r, 'w').write(str(os.getpid()))\n"
+                 "while not os.path.exists(%r):\n    time.sleep(0.05)\n"
+                 "%ssys.stdout.flush()\n"
+                 "open(%r, 'w').write('wrote')\n"
+                 "time.sleep(600)\n" % (child_file, child_file + ".write", writes, child_file + ".wrote"))
+        path = os.path.join(self.dir, "claude-that-leaves-a-child")
+        with open(path, "w") as f:
+            f.write("#!%s\nimport subprocess, sys, time\n"
+                    "subprocess.Popen([sys.executable, '-c', %r], start_new_session=%r)\n"
+                    "sys.stdout.write('{\"type\":\"system\",\"subtype\":\"last words\"}\\na line with no end')\nsys.stdout.flush()\n"
+                    "time.sleep(600)\n" % (sys.executable, child, own_session))
+        os.chmod(path, 0o755)
+        return path, child_file
+
+    def killed_with_a_child(self, own_session, **how):
+        """Starts a session of the stand-in above, kills its claude with
+        SIGKILL once the child runs, and returns the connection, the key,
+        claude's pid, the child's pid and the child's file."""
+        claude, child_file = self.claude_that_leaves(own_session, **how)
+        self.host_of(claude)
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(self.start(c)["ok"])
+        c.line(k, lambda l: l.get("subtype") == "last words")
+        for _ in range(100):
+            if os.path.exists(child_file) and open(child_file).read():
+                break
+            time.sleep(0.05)
+        child = int(open(child_file).read())
+        self.addCleanup(lambda: alive(child) and os.kill(child, signal.SIGKILL))
+        pid = c.request("status")["sessions"][0]["pid"]
+        os.kill(pid, signal.SIGKILL)
+        return c, k, pid, child, child_file
+
+    def test_a_claude_that_dies_is_ended_though_a_process_outside_its_group_holds_its_output(self):
+        # The host learns the end from claude's process, not from its
+        # output closing: what claude started in a session of its own (as
+        # Claude Code starts a background shell) runs on, and the exit
+        # says that it holds the output. The end comes after the two
+        # waits of OUTPUT_WAIT (2 s each).
+        c, k, pid, child, child_file = self.killed_with_a_child(own_session=True)
+        t = time.time()
+        e = c.exit(k, timeout=8)
+        self.assertLess(time.time() - t, 6)
+        # What claude wrote last had no newline: it came, before the exit.
+        self.assertEqual([ev["text"] for ev in c.events if ev.get("key") == k and "text" in ev], ["a line with no end"])
+        c.events = [ev for ev in c.events if "text" not in ev]
+        self.assertEqual((e["signal"], e["code"], e["by_stop"], e["reason"]), (9, None, False, "killed by signal 9"))
+        self.assertIs(e["output_held"], True)
+        self.assertEqual(c.request("status")["sessions"], [])
+        self.assertTrue(alive(child), "the host ended a process outside claude's group")
+        self.assertEqual(c.request("send", key=k, text="are you there")["error"], "no session for " + k)
+        # What that process writes after the end belongs to no session:
+        # no client gets it, and the host goes on reading it, so the
+        # process is not ended by a pipe nobody reads.
+        open(child_file + ".write", "w").close()
+        for _ in range(100):
+            if os.path.exists(child_file + ".wrote"):
+                break
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(child_file + ".wrote"), "the process could not write to the output it holds")
+        self.assertTrue(alive(child))
+        self.assertTrue(c.request("status")["ok"])
+        self.assertEqual([ev for ev in c.events if ev.get("key") == k and ("text" in ev or "line" in ev)], [])
+
+    def test_a_claude_that_dies_takes_its_process_group_with_it_though_one_of_it_holds_its_output(self):
+        # A child in claude's own group goes with it, as at any session's
+        # end, and no longer keeps the end back by holding the output.
+        c, k, pid, child, _ = self.killed_with_a_child(own_session=False)
+        e = c.exit(k, timeout=6)
+        self.assertEqual((e["signal"], e["reason"]), (9, "killed by signal 9"))
+        self.assertIs(e["output_held"], False)
+        self.assertEqual(c.request("status")["sessions"], [])
+        for _ in range(100):
+            if not alive(child):
+                break
+            time.sleep(0.05)
+        self.assertFalse(alive(child), "a child in claude's group outlived it")
+
+    def stand_in(self, name, body):
+        """A stand-in claude: a script of this Python with body."""
+        path = os.path.join(self.dir, name)
+        with open(path, "w") as f:
+            f.write("#!%s\n%s" % (sys.executable, body))
+        os.chmod(path, 0o755)
+        return path
+
+    def host_of(self, claude, extra=()):
+        """Ends the test's host and starts one that runs claude."""
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(15)
+        self.host = self.start_host(claude, extra=extra)
+
+    def claude_with_last_lines(self, n, size=1000, backlog=0):
+        """A stand-in claude that writes n lines of size bytes and a
+        result line, which together fit in a pipe, and exits at once. With
+        a backlog it first writes that many lines of 1,000 bytes and waits
+        for the file this returns second."""
+        go = os.path.join(self.dir, "go")
+        return self.stand_in("claude-with-last-lines", (
+            "import os, sys, time\n"
+            "for i in range(%d):\n    sys.stdout.write('{\"type\":\"assistant\",\"backlog\":%%d,\"pad\":\"%%s\"}\\n' %% (i, 'x' * 1000))\n"
+            "sys.stdout.flush()\n"
+            "while %d and not os.path.exists(%r):\n    time.sleep(0.02)\n"
+            "for i in range(%d):\n    sys.stdout.write('{\"type\":\"assistant\",\"i\":%%d,\"pad\":\"%%s\"}\\n' %% (i, 'x' * %d))\n"
+            "sys.stdout.write('{\"type\":\"result\",\"subtype\":\"success\"}\\n')\n"
+            "sys.stdout.flush()\n"
+            "os._exit(0)\n" % (backlog, backlog, go, n, size))), go
+
+    def slow_client(self, every=None):
+        """A client that gets every event and reads one every `every`
+        seconds, or none: its socket holds about one of the stand-in's
+        lines, so the host's next send to it waits for it to read."""
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
+        s.connect(self.sock)
+        s.sendall((json.dumps({"secret": self.secret}) + "\n" + json.dumps({"op": "hello", "id": 1, "since": {}}) + "\n").encode())
+        done = threading.Event()
+
+        def drip():
+            f = s.makefile("rb")
+            while not done.is_set() and f.readline():
+                time.sleep(every)
+
+        if every:
+            threading.Thread(target=drip, daemon=True).start()
+        self.addCleanup(s.close)
+        self.addCleanup(done.set)
+        return s
+
+    def last_lines_got(self, c, k, n):
+        """Waits for the session's exit on c and asserts that c got the
+        stand-in's n last lines in order and its result line before it."""
+        e = c.exit(k, timeout=40)
+        lines = [ev["line"] for ev in c.events if ev.get("key") == k and "line" in ev]
+        self.assertEqual([l["i"] for l in lines if "i" in l], list(range(n)))
+        self.assertEqual(len([l for l in lines if l.get("type") == "result"]), 1, "the result line did not come")
+        self.assertEqual((e["code"], e["reason"]), (0, "exited with code 0"))
+        self.assertIs(e["output_held"], False, "no process held the output")
+
+    def test_a_client_that_reads_slowly_as_claude_exits_costs_the_others_no_line(self):
+        # The host delivers each line to every client in turn, so one
+        # that reads slowly holds the others' lines back. The session's
+        # end waits for the delivery, however long: every line claude
+        # wrote before it exited reaches the client that reads.
+        claude, _ = self.claude_with_last_lines(30)
+        self.host_of(claude)
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.slow_client(every=0.15)
+        time.sleep(0.2)
+        self.assertTrue(self.start(c)["ok"])
+        self.last_lines_got(c, k, 30)
+
+    def test_a_client_that_reads_nothing_as_claude_exits_costs_the_others_no_line(self):
+        # The same with a client that reads nothing: the host drops it
+        # after --send-wait, and the lines that waited behind it go out.
+        claude, _ = self.claude_with_last_lines(5, size=10000)
+        self.host_of(claude, extra=("--send-wait", "3"))
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.slow_client()
+        time.sleep(0.2)
+        self.assertTrue(self.start(c)["ok"])
+        self.last_lines_got(c, k, 5)
+
+    def test_a_replay_to_a_client_that_comes_back_as_claude_exits_costs_the_others_no_line(self):
+        # An slk that reconnects gets the session's events again in one
+        # send, and no live event goes out before it is whole: claude's
+        # last lines wait behind it, and reach the client that reads.
+        claude, go = self.claude_with_last_lines(5, size=10000, backlog=300)
+        self.host_of(claude, extra=("--send-wait", "3"))
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(self.start(c)["ok"])
+        c.line(k, lambda l: l.get("backlog") == 299)
+        self.slow_client()  # its hello's replay is 300 kB, and it reads none of it
+        time.sleep(0.3)
+        open(go, "w").close()
+        self.last_lines_got(c, k, 5)
+
+    def test_a_send_or_a_stop_once_claude_is_gone_is_not_answered_as_if_it_lived(self):
+        # Claude's process is gone and the session's exit is on its way
+        # (a process outside the group holds the output): a message is
+        # refused with words and shown to nobody, and a stop does not
+        # turn the end into "stopped".
+        c, k, pid, child, _ = self.killed_with_a_child(own_session=True)
+        time.sleep(0.3)
+        r = c.request("send", key=k, text="are you there")
+        self.assertEqual((r["ok"], r.get("error")), (False, "the session ended"))
+        self.assertTrue(c.request("stop", key=k)["ok"])
+        e = c.exit(k, timeout=8)
+        self.assertEqual((e["signal"], e["by_stop"], e["reason"]), (9, False, "killed by signal 9"))
+        self.assertEqual([ev for ev in c.events if ev.get("key") == k and "prompt" in ev and ev["prompt"]["text"] == "are you there"], [])
+
+    def claude_whose_child_writes(self, lines):
+        """A stand-in claude that starts a child in its own process group
+        and exits. Once claude is gone the child writes to claude's output:
+        that many lines at once, or (0) a line every 0.05 s for ever.
+        Returns the stand-in and the file the child's pid is in."""
+        pid_file = os.path.join(self.dir, "writer.pid")
+        child = ("import itertools, os, sys, time\n"
+                 "while os.getppid() == int(sys.argv[1]):\n    time.sleep(0.01)\n"
+                 "for i in (range(%d) if %d else itertools.count()):\n"
+                 "    sys.stdout.write('child line %%d\\n' %% i)\n    sys.stdout.flush()\n    time.sleep(0 if %d else 0.05)\n" % (lines, lines, lines))
+        return self.stand_in("claude-whose-child-writes", (
+            "import os, subprocess, sys\n"
+            "p = subprocess.Popen([sys.executable, '-c', %r, str(os.getpid())])\n"
+            "open(%r, 'w').write(str(p.pid))\n"
+            "os._exit(0)\n" % (child, pid_file))), pid_file
+
+    def child_lines(self, c, k):
+        return [int(ev["text"].split()[-1]) for ev in c.events if ev.get("key") == k and ev.get("text", "").startswith("child line ")]
+
+    def test_what_claude_left_in_its_group_writes_its_last_before_the_session_ends(self):
+        # A process in claude's group that writes once claude is gone (a
+        # server that saves as it shuts down) is given until the output
+        # closes: its lines reach slk, then the exit.
+        claude, _ = self.claude_whose_child_writes(20)
+        self.host_of(claude)
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(self.start(c)["ok"])
+        e = c.exit(k)
+        self.assertEqual(self.child_lines(c, k), list(range(20)))
+        self.assertEqual((e["code"], e["output_held"]), (0, False))
+
+    def test_what_claude_left_in_its_group_is_ended_after_two_seconds_and_what_it_wrote_is_kept(self):
+        # One that never stops writing has OUTPUT_WAIT (2 s) after
+        # claude's exit: then the group is ended, every line it wrote
+        # until then reaches slk, and the exit says nothing holds the output.
+        claude, pid_file = self.claude_whose_child_writes(0)
+        self.host_of(claude)
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(self.start(c)["ok"])
+        e = c.exit(k)
+        child = int(open(pid_file).read())
+        self.addCleanup(lambda: alive(child) and os.kill(child, signal.SIGKILL))
+        got = self.child_lines(c, k)
+        self.assertGreater(len(got), 3, "the group did not have its two seconds")
+        self.assertEqual(got, list(range(len(got))), "a line it wrote before its end was lost")
+        self.assertEqual((e["code"], e["output_held"]), (0, False))
+        for _ in range(40):
+            if not alive(child):
+                break
+            time.sleep(0.05)
+        self.assertFalse(alive(child), "a child in claude's group outlived the session")
+
+    def test_what_holds_an_ended_sessions_output_and_writes_no_newline_costs_the_host_no_memory(self):
+        # The host reads on what a process outside the group writes to an
+        # ended session's output, and keeps none of it: 64 MB with no
+        # newline leave the host as large as it was.
+        c, k, pid, child, child_file = self.killed_with_a_child(
+            own_session=True, writes="for _ in range(64):\n    sys.stdout.write('x' * (1 << 20))\n")
+        c.exit(k, timeout=8)
+
+        def rss():  # kB
+            return int(subprocess.run(["/bin/ps", "-o", "rss=", "-p", str(self.host.pid)], capture_output=True, text=True).stdout)
+
+        before = rss()
+        open(child_file + ".write", "w").close()
+        for _ in range(600):
+            if os.path.exists(child_file + ".wrote"):
+                break
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(child_file + ".wrote"), "the process could not write to the output it holds")
+        self.assertLess(rss() - before, 16 << 10, "the host kept what it read")
+
+    def host_here(self, claude, **consts):
+        """A host in this process that runs claude, for a test that looks
+        inside it, with the constants named set for the test."""
+        for name, value in dict(consts, log=lambda *words: None).items():
+            self.addCleanup(setattr, claude_host, name, getattr(claude_host, name, None))
+            setattr(claude_host, name, value)
+        return claude_host.Host(claude, "a secret", self.dir)
+
+    def test_no_signal_goes_to_claudes_group_once_claude_is_reaped(self):
+        # From the moment claude is reaped its id, the group's too, can be
+        # another process's. A stop's later steps (SIGTERM, SIGKILL) stop
+        # once claude's process is gone, and the group is ended before the
+        # reaping, never after. Here claude ends by itself 0.5 s into a
+        # stop whose SIGTERM is due at 1 s and SIGKILL at 1.5 s, while a
+        # process outside the group holds its output.
+        holder_file = os.path.join(self.dir, "holder.pid")
+        claude = self.stand_in("claude-slow-to-stop", (
+            "import subprocess, sys, time\n"
+            "h = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], start_new_session=True)\n"
+            "open(%r, 'w').write(str(h.pid))\n"
+            "sys.stdin.read()\n"
+            "time.sleep(0.5)\n" % holder_file))
+        h = self.host_here(claude, STOP_TERM_AFTER=1.0, STOP_KILL_AFTER=1.5)
+        k = "T1/C1/1700000000.000100"
+        self.assertIsNone(h.start(k, {"argv": ["claude"], "folder": self.folder, "first_message": "hi"}))
+        s = h.sessions[k]
+        for _ in range(100):
+            if os.path.exists(holder_file) and open(holder_file).read():
+                break
+            time.sleep(0.05)
+        holder = int(open(holder_file).read())
+        self.addCleanup(lambda: alive(holder) and os.kill(holder, signal.SIGKILL))
+        sent, killpg = [], os.killpg
+
+        def recorded(pgid, sig):
+            sent.append((sig, "reaped" if s.proc.returncode is not None else "not reaped"))
+            return killpg(pgid, sig)
+
+        self.addCleanup(setattr, os, "killpg", killpg)
+        os.killpg = recorded
+        self.assertIsNone(h.handle(None, {"op": "stop", "key": k}))
+        self.assertTrue(s.ended.wait(15))
+        time.sleep(1.5)  # past both of the stop's steps
+        s.signal(signal.SIGTERM)
+        self.assertEqual(sent, [(signal.SIGKILL, "not reaped")])
+
+    def test_the_host_reads_on_for_so_many_holders_and_lets_go_of_the_oldest(self):
+        # An ended session's output that a process still holds costs the
+        # host a thread and a pipe until that process ends. HELD_MAX of
+        # them at most (2 here, one session's two): the next session that
+        # ends so closes the oldest, whose holder's next write fails.
+        child = ("import os, sys, time\n"
+                 "me = os.path.join(%r, 'holder.%%d' %% os.getpid())\n"
+                 "open(me, 'w').close()\n"
+                 "while not os.path.exists(me + '.write'):\n    time.sleep(0.05)\n"
+                 "try:\n    sys.stdout.write('x\\n')\n    sys.stdout.flush()\n    how = '.wrote'\n"
+                 "except OSError:\n    how = '.failed'\n"
+                 "open(me + how, 'w').close()\n"
+                 "time.sleep(60)\n" % self.dir)
+        claude = self.stand_in("claude-that-leaves-a-holder", (
+            "import os, subprocess, sys\n"
+            "subprocess.Popen([sys.executable, '-c', %r], start_new_session=True)\n"
+            "os._exit(0)\n" % child))
+        h = self.host_here(claude, HELD_MAX=2, OUTPUT_WAIT=0.3)
+        holders = []
+        for n in (1, 2):
+            k = "T1/C1/1700000000.000%d00" % n
+            self.assertIsNone(h.start(k, {"argv": ["claude"], "folder": self.folder, "first_message": "hi"}))
+            s = h.sessions[k]
+            self.assertTrue(s.ended.wait(15))
+            self.assertIs(h.buffers[k].exit["output_held"], True)
+            new = [int(f.split(".")[1]) for f in os.listdir(self.dir) if f.startswith("holder.") and f.count(".") == 1
+                   and int(f.split(".")[1]) not in holders]
+            self.assertEqual(len(new), 1)
+            holders += new
+            self.addCleanup(lambda pid=new[0]: alive(pid) and os.kill(pid, signal.SIGKILL))
+        time.sleep(1.5)  # the readers look once a second for the host letting go
+        how = []
+        for pid in holders:
+            me = os.path.join(self.dir, "holder.%d" % pid)
+            open(me + ".write", "w").close()
+            for _ in range(100):
+                if os.path.exists(me + ".wrote") or os.path.exists(me + ".failed"):
+                    break
+                time.sleep(0.05)
+            how.append("wrote" if os.path.exists(me + ".wrote") else "failed" if os.path.exists(me + ".failed") else "nothing")
+        self.assertEqual(how, ["failed", "wrote"])
+
+    def signals_to_groups(self):
+        """The signals sent to a process group from here on, as they go."""
+        sent, killpg = [], os.killpg
+
+        def recorded(pgid, sig):
+            sent.append(sig)
+            return killpg(pgid, sig)
+
+        self.addCleanup(setattr, os, "killpg", killpg)
+        os.killpg = recorded
+        return sent
+
+    def test_a_session_ends_though_the_host_cannot_watch_for_claudes_exit(self):
+        # The watch on claude's exit takes a descriptor, and with none
+        # left it cannot be set. The session then ends as it did before
+        # there was a watch, on a wait that reaps claude: its group gets
+        # no signal, since its id is free from then on.
+        def none_left(*args):
+            raise OSError(errno.EMFILE, "Too many open files")
+
+        watch = "waitid" if hasattr(os, "waitid") else "kqueue"
+        module = os if watch == "waitid" else select
+        self.addCleanup(setattr, module, watch, getattr(module, watch))
+        setattr(module, watch, none_left)
+        claude = self.stand_in("claude-that-fails", "import sys, time\nprint('{}', flush=True)\ntime.sleep(0.3)\nsys.exit(3)\n")
+        h = self.host_here(claude)
+        k = "T1/C1/1700000000.000100"
+        sent = self.signals_to_groups()
+        self.assertIsNone(h.start(k, {"argv": ["claude"], "folder": self.folder, "first_message": "hi"}))
+        s = h.sessions[k]
+        self.assertTrue(s.ended.wait(10), "the session did not end")
+        self.assertEqual(h.buffers[k].exit["reason"], "exited with code 3")
+        self.assertEqual(sent, [])
+        self.assertNotIn(k, h.sessions)
+
+    @unittest.skipIf(hasattr(os, "waitid"), "the host watches with waitid here, which answers with no event to misread")
+    def test_an_error_from_the_watch_on_claudes_exit_is_not_read_as_its_exit(self):
+        # The watch answers a child that already ended with the error
+        # ESRCH, which is its end. Any other error says nothing of claude:
+        # here claude lives 1.5 s past one, and the session must not end
+        # before it, nor its group be killed.
+        answers = [errno.EINVAL]
+
+        class Watch:
+            def control(self, changes, n, timeout=None):
+                return [select.kevent(changes[0].ident, select.KQ_FILTER_PROC, select.KQ_EV_ADD | select.KQ_EV_ERROR,
+                                      select.KQ_NOTE_EXIT, answers[0])]
+
+            def close(self):
+                pass
+
+        self.addCleanup(setattr, select, "kqueue", select.kqueue)
+        select.kqueue = Watch
+        claude = self.stand_in("claude-that-lives-on", "import time\nprint('{}', flush=True)\ntime.sleep(1.5)\n")
+        h = self.host_here(claude, OUTPUT_WAIT=0.3)
+        k = "T1/C1/1700000000.000100"
+        sent = self.signals_to_groups()
+        self.assertIsNone(h.start(k, {"argv": ["claude"], "folder": self.folder, "first_message": "hi"}))
+        s = h.sessions[k]
+        self.assertFalse(s.ended.wait(1.0), "the session ended while claude lived: %r" % (h.buffers[k].exit,))
+        self.assertTrue(s.ended.wait(10), "the session did not end")
+        self.assertEqual(h.buffers[k].exit["reason"], "exited with code 0")
+        self.assertEqual(sent, [])
+        # ESRCH is the answer for a child that ended before the watch.
+        answers[0] = errno.ESRCH
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.assertIsNone(claude_host.exited(child.pid))
+
+    def test_the_exit_line_is_the_one_slk_reads(self):
+        # exit-line.json is a real exit line of this host, and
+        # internal/claudesession's TestSlkReadsEveryFieldOfTheHostsExitLine
+        # reads the same file: a field one side adds or drops fails on
+        # that side. WRITE_EXIT_LINE=1 writes the file anew.
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c, first="crash now")
+        e = c.exit(k)
+        path = os.path.join(HERE, "exit-line.json")
+        if os.environ.get("WRITE_EXIT_LINE"):
+            with open(path, "w") as f:
+                f.write(json.dumps(e, indent=1) + "\n")
+        with open(path) as f:
+            self.assertEqual(json.load(f), e)
 
     def test_unknown_lines_pass_through_and_the_session_goes_on(self):
         c = self.conn()
@@ -1377,39 +1832,54 @@ class HostTest(unittest.TestCase):
         self.assertEqual(self.pids(), now)
 
     def test_changes_looks_at_the_process_not_only_at_the_hosts_list(self):
-        # A claude that is killed while a child of it holds its output: the
-        # host lists the session until that output closes, under the pid
-        # and the start it had.
-        self.host.send_signal(signal.SIGTERM)
-        self.host.wait(15)
+        # A claude that was killed while what it left in its group holds
+        # its output: the host lists the session until that output closes,
+        # OUTPUT_WAIT at most (8 s here), under the pid and the start it
+        # had, and has not reaped claude yet. ps still lists such a
+        # process, with its start time and the state Z, and nothing runs
+        # under it: it is gone.
         child_file = os.path.join(self.dir, "child.pid")
-        leaves_a_child = os.path.join(self.dir, "claude-that-leaves-a-child")
-        with open(leaves_a_child, "w") as f:
-            f.write("#!%s\nimport subprocess, time\np = subprocess.Popen(['/bin/sleep', '60'])\n"
-                    "open(%r, 'w').write(str(p.pid))\ntime.sleep(600)\n" % (sys.executable, child_file))
-        os.chmod(leaves_a_child, 0o755)
-        self.host = self.start_host(leaves_a_child)
-        c, _ = self.hello()
+        claude = self.stand_in("claude-that-leaves-a-child", (
+            "import subprocess, time\np = subprocess.Popen(['/bin/sleep', '60'])\n"
+            "open(%r, 'w').write(str(p.pid))\ntime.sleep(600)\n" % child_file))
+        h = self.host_here(claude, OUTPUT_WAIT=8.0)
         k = "T1/C1/1700000000.000100"
-        self.assertTrue(self.start(c)["ok"])
+        self.assertIsNone(h.start(k, {"argv": ["claude"], "folder": self.folder, "first_message": "hi"}))
+        s = h.sessions[k]
         for _ in range(100):
             if os.path.exists(child_file) and open(child_file).read():
                 break
             time.sleep(0.05)
         child = int(open(child_file).read())
         self.addCleanup(lambda: alive(child) and os.kill(child, signal.SIGTERM))
-        before = self.before_file()
-        pid = self.pids()[k]
-        self.assertEqual(self.cli("changes", before).stdout.splitlines()[0], "  %s  same process, untouched (pid %d)" % (k, pid))
+
+        def status():
+            st = h.status()
+            for x in st["sessions"]:
+                x["started"] = s.started
+            return st
+
+        before, pid = status(), s.proc.pid
+        self.assertTrue(s.started)
+        self.assertEqual(claude_host.changes(before, status())[0], "  %s  same process, untouched (pid %d)" % (k, pid))
         os.kill(pid, signal.SIGKILL)
-        for _ in range(100):
-            if not claude_host.started_at(pid):
-                break
-            time.sleep(0.05)
-        self.assertEqual(self.pids(), {k: pid})  # the host still lists it
-        self.assertEqual(self.cli("changes", before).stdout.splitlines(), [
+        self.assertTrue(s.gone.wait(5))
+        said = claude_host.changes(before, status())
+        self.assertFalse(s.reaped, "the test looked too late: claude is reaped")
+        self.assertEqual(said, [
             "  %s  its process is gone, though the host still lists it (was pid %d)" % (k, pid),
-            "1 session before: 1 whose process is gone, though the host still lists it; 1 slk attached."])
+            "1 session before: 1 whose process is gone, though the host still lists it; no slk attached."])
+        self.assertEqual(claude_host.started_at(pid), "")
+        self.assertTrue(s.ended.wait(15))
+
+    def test_a_process_that_ended_and_is_not_reaped_has_no_start(self):
+        # ps lists a zombie with the start time it had. It is no process
+        # any more: process_start says so, as for a pid nothing has.
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        self.addCleanup(p.wait)
+        claude_host.exited(p.pid)
+        self.assertEqual(claude_host.process_start(p.pid), "")
+        self.assertTrue(claude_host.process_start(os.getpid()))
 
     def test_changes_with_no_host_before_or_after(self):
         self.assertEqual(claude_host.changes(None, None), ["No session ran before; no claude host runs now."])

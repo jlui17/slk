@@ -1,6 +1,8 @@
 package claudesession
 
 import (
+	"bytes"
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -122,5 +124,39 @@ func TestSessionIDIsTheHostsPattern(t *testing.T) {
 	// The host matches the whole id (fullmatch); slk's pattern says so itself.
 	if want := "^" + m[1] + "$"; sessionIDRE.String() != want {
 		t.Errorf("slk makes session ids matching %s (sessionIDRE, record.go) and the host takes ids matching %s (SESSION_ID_RE, tools/claude-host/host.py): the host refuses an id of slk's unless the two are the same", sessionIDRE, want)
+	}
+}
+
+// tools/claude-host/exit-line.json is a real exit line of the host
+// (test_host.py holds it to what host.py writes). Exit reads every field
+// of it and no field the host does not write: a field one side drops or
+// adds fails on that side.
+func TestSlkReadsEveryFieldOfTheHostsExitLine(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "tools", "claude-host", "exit-line.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e Exit
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&e); err != nil {
+		t.Fatalf("the host's exit line has a field Exit does not read: %v", err)
+	}
+	var line map[string]json.RawMessage
+	if err := json.Unmarshal(b, &line); err != nil {
+		t.Fatal(err)
+	}
+	rt := reflect.TypeOf(e)
+	for i := 0; i < rt.NumField(); i++ {
+		name, _, _ := strings.Cut(rt.Field(i).Tag.Get("json"), ",")
+		if name == "-" {
+			continue
+		}
+		if _, ok := line[name]; !ok {
+			t.Errorf("Exit reads %q (%s), which the host's exit line does not carry", name, rt.Field(i).Name)
+		}
+	}
+	if e.Code == nil || *e.Code != 3 || e.Signal != nil || e.ByStop || e.Reason != "exited with code 3" || len(e.Stderr) != 2 || e.OutputHeld {
+		t.Errorf("the host's exit line read as %+v", e)
 	}
 }
