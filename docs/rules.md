@@ -29,6 +29,7 @@ lose its sentence in `CLAUDE.md`; its row stays.
 | A key, click or view with a counterpart in the Slack app behaves as Slack's does | prose: the repo holds no record of how Slack behaves to compare with; a person who knows Slack judges | |
 | slk takes away none of Slack's functionality | prose: what counts as Slack's functionality is a judgement of scope | |
 | Ask Justin before building a change that gives up something Slack can do, or behaves differently | prose: permission | |
+| Every message box of the page (the reply box, the channel's, the edit box, the Claude Code panel's) keeps the same rules as Slack's: its height follows its text, a press on its own control leaves the caret in it, its send control keeps its corner, and in a small window it is whole or gone | check: `tools/pagetest/box-contract.mjs`, the same rows over every box of `tools/pagetest/boxes/table.mjs`, and `tools/pagetest/static.mjs` "add a message box to messageBoxes with the line that makes it", which fails on a text box the table lacks | Page gate |
 
 ## Fix bugs found along the way without asking
 

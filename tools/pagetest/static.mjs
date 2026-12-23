@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { assets, check, done, here } from './lib.mjs';
 import { scrollers } from './scrollers/table.mjs';
 import { redOrGreenIn } from './color/rule.mjs';
+import { messageBoxes, otherTextBoxes } from './boxes/table.mjs';
 
 // code is a script with its comments taken out, line for line (a line
 // comment, and a block comment's lines), so line numbers stay true.
@@ -824,6 +825,29 @@ const holds = (sel, box) => sel.split(',').some((s) => {
 });
 const pinnedAbove = scrollers.filter((r) => r.above).flatMap((r) => r.above.flatMap((box) => pinRules.filter(([, sel]) => holds(sel, box)).map(([f, sel]) => `${r.css} ${r.rule}: ${box} by ${f} ${sel}`)));
 check("a scroller's row that says no fixed or sticky box holds it names every box from it up to the page, and no rule of the stylesheets makes one of them fixed or sticky", scrollers.every((r) => !r.above || (r.above.at(-1) === 'body' && r.none)) && !pinnedAbove.length, { pinnedAbove, rows: scrollers.filter((r) => r.above).map((r) => r.rule) });
+// Every text box the page's code makes is a row of the boxes' table
+// (boxes/table.mjs): a message box, which box-contract.mjs holds to every
+// row of its contract, or another text box with why the rows are not its.
+// A text box is made by a <textarea (a script's, the markup's, or a Go
+// file's that writes the page's HTML), a textarea element a script
+// creates, a contenteditable, or a call of makeBox (box.js).
+{
+  const makes = /<textarea\b|createElement\(\s*['"`]textarea|\bmake\(\s*['"`]textarea|(?<!function )\bmakeBox\(|\bcontenteditable\s*=|\.contentEditable\s*=(?!=)/;
+  const sites = [];
+  for (const [f, lines] of scripts) lines.forEach((l, i) => makes.test(l) && sites.push({ file: f, n: i + 1, line: l }));
+  const goDir = path.join(assets, '..');
+  for (const f of fs.readdirSync(goDir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).sort()) {
+    fs.readFileSync(path.join(goDir, f), 'utf8').split('\n').forEach((l, i) => makes.test(l) && sites.push({ file: `../${f}`, n: i + 1, line: l }));
+  }
+  const made = [...messageBoxes.map((b) => [b.name, b.made]), ...otherTextBoxes.map((b) => [b.field, b.made])]
+    .flatMap(([name, list]) => list.map((m) => ({ name, file: m.slice(0, m.indexOf(' ')), text: m.slice(m.indexOf(' ') + 1) })));
+  const rowsOf = (s) => made.filter((r) => r.file === s.file && s.line.includes(r.text));
+  rule('every text box the page\'s code makes is a row of the boxes\' table (tools/pagetest/boxes/table.mjs): add a message box to messageBoxes with the line that makes it (made), and box-contract.mjs holds it to every row; add any other text box to otherTextBoxes with why', [
+    ...sites.filter((s) => rowsOf(s).length !== 1).map((s) => `${s.file}:${s.n}: ${s.line.trim().slice(0, 90)}: ${rowsOf(s).length ? 'more than one row names it' : 'no row names it'}`),
+    ...made.filter((r) => !sites.some((s) => s.file === r.file && s.line.includes(r.text))).map((r) => `the row ${r.name}: no line of ${r.file} makes a text box with "${r.text}"`),
+  ]);
+  check('the rule above finds a text box made each way', ['<textarea rows="1">', "document.createElement('textarea')", "make('textarea', 'x')", 'const b = makeBox(dock, {', 'el.contentEditable = true;', '<div contenteditable="true">'].every((l) => makes.test(l)) && !makes.test('function makeBox(dock, o) {') && !makes.test("if (t.isContentEditable) return;"), '');
+}
 rule('no script makes a box scroll (an overflow of auto or scroll)', find(/\.overflow[XY]?\s*=(?!=)|setProperty\(\s*['"`]overflow|overflow(-[xy])?\s*:[^;'"`]*\b(auto|scroll)\b/));
 const scrollWriters = [
   // A stream's.

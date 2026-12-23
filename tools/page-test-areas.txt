@@ -35,6 +35,7 @@ haskeys
 [session] the Claude Code panel beside a pinned thread
 session
 session-composer
+box-contract
 session-groups
 session-markdown
 session-options
@@ -44,6 +45,7 @@ haskeys
 
 [composer] the reply box and every act that sends: drafts, completion, commands, edits, files, reactions, forms
 composer
+box-contract
 writes
 results
 complete
