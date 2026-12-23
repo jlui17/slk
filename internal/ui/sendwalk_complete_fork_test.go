@@ -340,6 +340,8 @@ var sendWalkDraftState = map[string]string{
 	"editSaves.saved":      "the same: the edit begun again has sent no save",
 	"editSaves.text":       "swType between swEnter in an edit and the answer: the edit stays open with what he typed",
 	"editSaves.refused":    "two swEnter in one edit, the second refused and its answer heard first: the first save's answer leaves the edit open (sendWalkFixed)",
+	"editSaves.openedWith": "swBeginEdit, then swEnter: the edit closes and Slack gets no save (checkEdit, and checkCalls for the save); with swType between them the save goes out",
+	"editSaves.picks":      swLeftOut + "a name picked from a picker: the walk types words and picks none. TestEditNamePickedSinceItOpened_EnterSaves holds it",
 
 	// An edit in the terminal.
 	"editController.active":       "checkEdit",

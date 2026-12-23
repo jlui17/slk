@@ -24,6 +24,16 @@ func (m *Model) RemoveAttachmentAt(i int) {
 	m.dirty()
 }
 
+// picked runs when a name he took from the mention picker or the
+// channel picker is written into the box.
+func (m *Model) picked() { m.picks++ }
+
+// Picks counts the names he took from the mention picker and the
+// channel picker and that were written into the box. A name picked is
+// a mention he means, also where the same characters stood in the box
+// as text: an edit asks whether one was picked since it opened.
+func (m *Model) Picks() int { return m.picks }
+
 // textColumn puts the box's text in the messages' text column: inset
 // cells right of the box's bar, wrapping at width cells. The zero value
 // is the box as upstream draws it.

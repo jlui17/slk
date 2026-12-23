@@ -4898,6 +4898,7 @@ func (a *App) beginEditOfSelected() tea.Cmd {
 	}
 
 	a.editing.Begin(channelID, ts, panel, stashed)
+	a.editOpened() // fork: edit_open_fork.go
 	a.SetMode(ModeInsert)
 	a.focusedPanel = panel
 	if panel == PanelThread {
@@ -5271,6 +5272,9 @@ func hasPreviewThumb(att messages.Attachment) bool {
 // submitEdit emits an EditMessageMsg if the edit text is non-empty.
 // Empty text refuses with an inline toast and keeps edit mode open.
 func (a *App) submitEdit(rawValue, translated string) tea.Cmd {
+	if a.closesEditLeftAsOpened(rawValue) { // fork: edit_open_fork.go
+		return nil
+	}
 	if strings.TrimSpace(rawValue) == "" {
 		return func() tea.Msg {
 			return editEmptyToastMsg{}

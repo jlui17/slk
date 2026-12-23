@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gammons/slk/internal/ui/compose"
 	"github.com/gammons/slk/internal/ui/statusbar"
 )
 
@@ -25,6 +28,18 @@ import (
 // heard first. The first save's answer then comes with no other on its
 // way and the box as the last save left it, and that save is the one
 // Slack refused.
+//
+// Enter in an edit left as it opened sends nothing and closes the edit
+// as a taken save does, as the Slack app and the page's edit box do
+// (edit.js). slk saved it: Slack marked the message as edited, and the
+// text went back as slk had read it from the message and written it
+// again, which is not always the message as it was. An edit is left as
+// it opened while its box holds the text it opened with, it has sent no
+// save, and no name was picked from a picker in it. After a save Slack
+// may hold another text, whatever its answer said or will say, so the
+// opening text put back is a change to save. A name picked is a mention
+// he means: where the message holds "@Nadia" as text, picking her
+// leaves the same text in the box and makes it a mention.
 
 // editedMessage names a message a save is of.
 type editedMessage struct{ channelID, ts string }
@@ -37,13 +52,47 @@ type editSaves struct {
 	// open is the edit saved and text are of: the one open when the
 	// last message came in, zero when none was.
 	open editedMessage
-	// saved reports whether the open edit sent a save, and text is its
-	// last save's text as it went to Slack.
+	// saved reports whether the open edit sent a save, from his Enter
+	// on, and text is its last save's text as it went to Slack, from
+	// when the save's message reaches the reducer.
 	saved bool
 	text  string
 	// refused reports whether a save of the open edit's message was
 	// answered with an error since the last Enter in the edit.
 	refused bool
+	// openedWith is the text the box of the edit begun last opened
+	// with, and picks its box's count of names picked then.
+	openedWith string
+	picks      int
+}
+
+// editBox is the box the open edit is in.
+func (a *App) editBox() *compose.Model {
+	if a.editing.Panel() == PanelThread {
+		return &a.threadCompose
+	}
+	return &a.compose
+}
+
+// editOpened runs when an edit has begun, its box holding the
+// message's text.
+func (a *App) editOpened() {
+	s, box := &a.editSaves, a.editBox()
+	s.openedWith, s.picks, s.saved = box.Value(), box.Picks(), false
+}
+
+// closesEditLeftAsOpened runs on Enter in the edit, whose box holds
+// text. It closes the edit, and reports that it did, when the edit is
+// left as it opened: there is nothing to save. Otherwise submitEdit
+// goes on, and saves any text but one of only white space.
+func (a *App) closesEditLeftAsOpened(text string) bool {
+	s := &a.editSaves
+	if s.saved || text != s.openedWith || a.editBox().Picks() != s.picks {
+		s.saved = s.saved || strings.TrimSpace(text) != ""
+		return false
+	}
+	a.cancelEdit()
+	return true
 }
 
 // editSaveStep runs before each update (sendStep). It forgets the last
@@ -90,10 +139,7 @@ func (a *App) editStaysOpen(m MessageEditedMsg) (cmd tea.Cmd, stays bool) {
 	if !a.editing.Matches(m.ChannelID, m.TS) {
 		return nil, false
 	}
-	box := &a.compose
-	if a.editing.Panel() == PanelThread {
-		box = &a.threadCompose
-	}
+	box := a.editBox()
 	if m.Err == nil && left == 0 && s.saved && !s.refused && box.TranslateMentionsForSend(box.Value()) == s.text {
 		return nil, false // Slack has what the box holds
 	}

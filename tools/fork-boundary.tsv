@@ -920,6 +920,7 @@ internal/ui/app.go	hook	func App.View	.rememberLastView
 internal/ui/app.go	hook	func App.View	.signalPlanSpin		
 internal/ui/app.go	hook	func App.View	.unviewedLastView		
 internal/ui/app.go	hook	func App.applyThreadMarkUnread	.markAgentThreadUnread		
+internal/ui/app.go	hook	func App.beginEditOfSelected	.editOpened		
 internal/ui/app.go	hook	func App.beginEditOfSelected	messages.EditBoxSource		
 internal/ui/app.go	hook	func App.closeModal	HerdrNone		
 internal/ui/app.go	hook	func App.copyMessageText	messages.DropZeroWidthSpaces		
@@ -941,6 +942,7 @@ internal/ui/app.go	hook	func App.previewFetchCmd	.fetch
 internal/ui/app.go	hook	func App.previewFetchCmd	.pickPreviewSource		
 internal/ui/app.go	hook	func App.scheduleMarkFlush	.schedulePageMarkFlush		
 internal/ui/app.go	hook	func App.scrollFocusedPanel	.loadMoreThreadsCmd		
+internal/ui/app.go	hook	func App.submitEdit	.closesEditLeftAsOpened		
 internal/ui/app.go	hook	func App.toggleReactionOnMessageItem	.reactionsHere	a reaction goes to the workspace slk shows at the key or the click: the service is taken on the update loop, where the closure used to read the App's when it ran	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/app.go	hook	func App.update	.linkPreviewsInView		
 internal/ui/app.go	hook	func App.update	reduceAgentTabRelabel		
@@ -1223,9 +1225,12 @@ internal/ui/compose/model.go	hook	func Model.DraftView	.wrapWidth
 internal/ui/compose/model.go	hook	func Model.SetWidth	.wrapWidth		
 internal/ui/compose/model.go	hook	func Model.View	.box		
 internal/ui/compose/model.go	hook	func Model.View	.frame		
+internal/ui/compose/model.go	hook	func Model.insertChannel	.picked		
+internal/ui/compose/model.go	hook	func Model.insertMention	.picked		
 internal/ui/compose/model.go	hook	func setTextareaColors	CursorBlinkSpeed		
 internal/ui/compose/model.go	member	type Model	column		
 internal/ui/compose/model.go	member	type Model	draftColumn		
+internal/ui/compose/model.go	member	type Model	picks		
 internal/ui/compose/model.go	member	type draftViewEntry	column		
 internal/ui/compose/model.go	inplace	func Model.DraftView			
 internal/ui/compose/model.go	inplace	func Model.SetWidth			

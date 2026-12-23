@@ -60,6 +60,7 @@ type Model struct {
 	width       int        // display width, set by SetWidth
 	column      textColumn // fork: model_fork.go
 	draftColumn textColumn // fork: model_fork.go
+	picks       int        // fork: model_fork.go
 
 	// Mention picker state
 	mentionPicker   mentionpicker.Model
@@ -893,6 +894,7 @@ func (m *Model) insertMention(result *mentionpicker.MentionResult) {
 		after = val[pos:]
 	}
 	inserted := "@" + result.DisplayName + " "
+	m.picked() // fork: model_fork.go
 	m.input.SetValue(before + inserted + after)
 	// SetValue parks the cursor at the end of the whole draft.
 	m.setInputCursor(len(before) + len(inserted))
@@ -991,6 +993,7 @@ func (m *Model) insertChannel(result *channelpicker.ChannelResult) {
 		after = val[pos:]
 	}
 	inserted := "#" + result.Name + " "
+	m.picked() // fork: model_fork.go
 	m.input.SetValue(before + inserted + after)
 	// SetValue parks the cursor at the end of the whole draft.
 	m.setInputCursor(len(before) + len(inserted))

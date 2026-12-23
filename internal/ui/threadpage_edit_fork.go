@@ -46,7 +46,13 @@ func (a *App) pageBeginEdit(act gui.Action) (tea.Cmd, pageOutcome) {
 }
 
 // pageEdit is the Enter key's save of an edit (submitEdit) for the page:
-// the same rule for an empty text, the same mention translation, and the
+// a text an edit of the message opens with now is done with nothing
+// sent, as Enter in slk's edit left as it opened is
+// (closesEditLeftAsOpened; the page's script closes an edit left with
+// the text it opened with and asks nothing). slk keeps no opening text
+// for the page: any number of pages edit at once, and one kept text
+// answered for another page's change. Then the same rule for an empty text,
+// the same mention translation, and the
 // same EditMessageMsg into the same reducer, which calls Slack. The edit
 // stays Pending until Slack answers this save, and the answer goes to
 // the page under the action's id, so two saves of one message settle
@@ -68,6 +74,8 @@ func (a *App) pageEdit(act gui.Action) (tea.Cmd, pageOutcome) {
 		// The terminal's Enter waits for an upload too
 		// (handleInsertMode).
 		return nil, refused("slk is uploading a file. Save again when it finishes.")
+	case text == a.composerFor(act.ThreadTS).MentionsForEdit(messages.EditBoxSource(msg)):
+		return nil, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
 	case strings.TrimSpace(text) == "":
 		return nil, refused("An edit needs some text. To remove the message, delete it.")
 	}

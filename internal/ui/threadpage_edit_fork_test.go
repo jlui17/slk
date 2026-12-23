@@ -380,7 +380,8 @@ func editParityMessage(t *testing.T, app *App) {
 // The page's edit runs the E key's: the page's box starts with the text
 // slk's edit box starts with, and saving it, unchanged or changed, or
 // with nothing in it, leaves the same call to Slack as Enter in slk's
-// edit box. The style edges go back as slk's box sends them.
+// edit box: none for the text unchanged or with nothing in it. The
+// style edges go back as slk's box sends them.
 func TestPageEditMatchesTheEKey(t *testing.T) {
 	for name, change := range map[string]func(string) string{
 		"unchanged":   func(s string) string { return s },
@@ -429,9 +430,35 @@ func TestPageEditMatchesTheEKey(t *testing.T) {
 			if !reflect.DeepEqual(page, key) {
 				t.Errorf("the page's edit differs from the E key's:\npage %+q\nE    %+q", page, key)
 			}
-			if name != "emptied" && len(key.calls) != 1 {
-				t.Errorf("Enter saved %+v, want one call", key.calls)
+			if want := map[string]int{"a word more": 1}[name]; len(key.calls) != want {
+				t.Errorf("Enter saved %+v, want %d calls", key.calls, want)
 			}
 		})
+	}
+}
+
+// A save from the page is done with nothing sent only when its text is
+// what an edit of the message opens with now. slk kept the text of the
+// edit a page began last, by the message alone: with two pages open,
+// one page's opening text answered for the other's change.
+func TestPageEdit_AnotherPagesOpeningTextIsAChange(t *testing.T) {
+	app, calls, pageURL := ownPageApp(t, nil)
+	changed := func(text string) {
+		app.Update(NewMessageMsg{TeamID: "T1", ChannelID: "C1", Changed: true, Message: messages.MessageItem{TS: "2.0", ThreadTS: "1.0", UserID: "U1", UserName: "Owen", Text: text}})
+	}
+	update(app, pageAct(t, app, pageBeginEditOf("p1", "2.0"))) // one page opens with "looking"
+	changed("looking now")                                     // edited elsewhere
+	update(app, pageAct(t, app, pageBeginEditOf("q1", "2.0"))) // another opens with "looking now"
+	changed("found it")                                        // edited elsewhere again
+	// The first page saves "looking now": not what the message holds.
+	update(app, pageAct(t, app, saveEdit("p2", "2.0", "looking now")))
+	if len(*calls) != 1 || (*calls)[0].text != "looking now" {
+		t.Errorf("the message holds %q and a page saved %q: calls %+v, outcome %q; want the save sent", "found it", "looking now", *calls, pageOutcomeOf(t, pageURL, "p2"))
+	}
+	// What the message holds now, saved: nothing to send.
+	*calls = nil
+	update(app, pageAct(t, app, saveEdit("p3", "2.0", "found it")))
+	if got := pageOutcomeOf(t, pageURL, "p3"); len(*calls) != 0 || !strings.HasPrefix(got, "done") {
+		t.Errorf("a page saved %q, which the message holds: calls %+v, outcome %q; want done with nothing sent", "found it", *calls, got)
 	}
 }

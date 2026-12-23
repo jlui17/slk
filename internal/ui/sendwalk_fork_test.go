@@ -70,6 +70,7 @@ var sendWalkMustReach = []string{
 	"a send answered with an error",
 	"an edit answered with an error",
 	"typed in an edit after Enter",
+	"Enter in an edit left as it opened",
 	"a word typed that begins as the text of an earlier send from its box",
 	"a send while a workspace switch is on its way", "an edit saved while a workspace switch is on its way",
 	"a switch of workspace between Enter and its message",
@@ -380,6 +381,8 @@ type swEdit struct {
 	panel             Panel
 	team, channel, ts string
 	words             []string
+	// opened is the text its box opened with.
+	opened string
 	// saved is the words of his last Enter in it, nil before one.
 	saved []string
 	// refused: a save of its message was answered with an error since
@@ -1209,6 +1212,13 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 		}
 		said = fmt.Sprintf("he presses %s", name)
 		switch {
+		case m.editingIn(b.panel) && text == m.edit.opened && m.edit.saved == nil:
+			// Nothing to save: slk sends nothing and closes the edit.
+			// After a save Slack may hold another text, and the
+			// opening text is one more save.
+			said += fmt.Sprintf(" in the edit of %s, which holds %q as it opened", m.edit.ts, text)
+			m.edit = nil
+			w.reached["Enter in an edit left as it opened"]++
 		case m.editingIn(b.panel):
 			if strings.TrimSpace(text) != "" {
 				m.saves = append(m.saves, &swEditSave{team: w.callTeam(), channel: m.edit.channel, ts: m.edit.ts, text: text, terminal: true})
@@ -1413,7 +1423,7 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 		if a.focusedPanel == PanelThread {
 			channel = m.thread.channel
 		}
-		m.edit = &swEdit{panel: a.focusedPanel, team: m.team, channel: channel, ts: ts, words: []string{swWord(ts)}}
+		m.edit = &swEdit{panel: a.focusedPanel, team: m.team, channel: channel, ts: ts, words: []string{swWord(ts)}, opened: w.box().c.Value()}
 		return fmt.Sprintf("he presses E on his message %s", ts), true
 
 	case swTick:

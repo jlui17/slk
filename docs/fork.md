@@ -3128,6 +3128,37 @@ terminal's sends and their answers on the way to the reducers:
   its own and was not affected. The walk holds this with a sentence
   that asks its model nothing (`swWorld.deliver`): an edit that an
   answer closes held text Slack took.
+- **Enter in an edit left as it opened saved it.** The edit box opens
+  with the message's text as slk reads it back from the stored
+  message, and Enter sent that text to Slack whether he had changed it
+  or not: Slack marked the message as edited, and where reading a
+  message and writing it again does not give the same message (a name
+  typed as text beside a stored mention, a line break before a code
+  block), the save changed it. Enter in an edit left as it opened now
+  sends nothing and closes the edit as a taken save does, with the
+  draft that was put aside back in the box and slk in normal mode
+  (`closesEditLeftAsOpened`), as the Slack app does and as the page's
+  edit box already did (`edit.js` closes it and posts nothing). An edit
+  is left as it opened while three things hold. Its box holds the text
+  it opened with, compared as it is: a box changed and changed back
+  holds it. The edit has sent no save: after one, Slack may hold
+  another text whatever its answer says, and the opening text put back
+  is a change to save. And no name was picked from the mention picker
+  or the channel picker in it (`compose.Model.Picks`): where the
+  message holds "@Nadia" as text, picking her leaves the same text in
+  the box and means a mention, so Enter saves; the same text typed and
+  not picked is the box as it opened. On the page, a save of the text
+  an edit of the message opens with now is done with nothing sent
+  (`pageEdit`), so the page's action still does what the key does. slk
+  keeps no opening text for the page: one kept text answered for the
+  change of another page. The page does not know a picked name from a
+  typed one: its script closes an edit whose text is what it opened
+  with, so a name picked over the same name as text sends nothing
+  there. `TestEditLeftAsOpened_EnterSendsNothingAndCloses`,
+  `TestEditSavedThenPutBack_EnterSavesTheOpeningText`,
+  `TestEditNamePickedSinceItOpened_EnterSaves`,
+  `TestPageEdit_AnotherPagesOpeningTextIsAChange`, and the walk's
+  "Enter in an edit left as it opened".
 - **A click that moved the focus while he typed dropped his keys.** In
   insert mode his keys go to the box of the pane that has the focus,
   and a box takes keys only while it has the cursor. A click that
@@ -8219,7 +8250,8 @@ Editing and deleting your own message (`threadpage_edit_fork.go`,
   under the action's id so only the page that asked opens it. No
   message's source rides on the thread part.
 - **The terminal's paths, without the terminal's state.** `pageEdit`
-  runs `submitEdit`'s rule (a text of only spaces is refused), the
+  runs `submitEdit`'s rules (a text an edit of the message opens with
+  is done with nothing sent, a text of only spaces is refused), the
   `TranslateMentionsForSend` of the box for the message's column, and
   sends `EditMessageMsg` into `reduceSend`; `pageDelete` sends
   `DeleteMessageMsg` there, which slk's prompt would. Neither touches
