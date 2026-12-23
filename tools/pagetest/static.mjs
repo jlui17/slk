@@ -935,7 +935,7 @@ rule('no script makes a box scroll (an overflow of auto or scroll)', find(/\.ove
 // (sets, the words before .height) where it is no such box.
 {
   const heightWriters = [
-    { file: 'box.js', line: "area.style.height = '';", why: "the message box gives its height back to its stylesheet before it is fitted, and keeps the stylesheet's one line as a draft's row" },
+    { file: 'box.js', line: "area.style.height = '';", why: "the message box showing a draft gives its height back to its stylesheet, whose one line is a draft's row" },
     { file: 'session.js', sets: 'menu.style', why: "the session's option menu, as tall as the room between its button and what it must leave whole: a menu, no box he writes in" },
   ];
   const sets = /([\w.$[\]]+\.style)\.(?:height\s*=(?!=)|setProperty\(\s*['"`]height['"`])/;
@@ -987,6 +987,7 @@ const scrollWriters = [
   ['page.js', 'slk.ownScroll(stream, (s) => { s.scrollTop = s.scrollHeight; });', 'swap: another thread or conversation opens at its newest message'],
   ['page.js', 'slk.ownScroll(stream, (s) => { s.scrollTop = top; });', 'keepScroll itself'],
   ['columns.js', 'slk.ownScroll(s, (el) => { el.scrollTop = keep ? p.top : el.scrollHeight; });', "a column's place given back as it shows again (keepPlaces), or another conversation at its newest message"],
+  ['select.js', 'slk.toEnd = (s) => slk.ownScroll(s, (x) => { x.scrollTop = x.scrollHeight; });', 'G, j onto the newest message, a press on the new-messages button, or his own message sent: the column at its end, where it follows what comes in'],
   ['search.js', "slk.ownScroll(body.closest('.stream'), (s) => { s.scrollTop = 0; });", 'new search results show from their first'],
   ['views.js', 'slk.ownScroll(vstream, (s) => { s.scrollTop = top; });', 'a view opens at its top, or where he left it'],
   // Not a stream's.

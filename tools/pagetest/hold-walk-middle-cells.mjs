@@ -208,20 +208,27 @@ for (const [name, box, at, col, mixed] of [
 
 // A click on a thread message's text from the reply box while slk's
 // keyboard column is the channel selects the message he clicked: his next
-// Enter opens nothing of the channel's.
+// Enter opens nothing of the channel's. He looks at the thread's first
+// messages before it: the reply he sent two cells up took the thread to
+// its end (box.js, send), where the message he clicks is above the view,
+// and the row says what was under the point it pressed (aimed).
 {
+  await reset({ thread: true });
+  await sel(`m-${P}`);
+  await page.endHold();
   await startIn('#box', 'c-5.0');
   const target = await js(`(() => { const m = [...document.querySelectorAll('#thread article.msg')].find((x) => x.id !== 'm-${P}') || document.getElementById('m-${P}'); return m.id; })()`);
   const r = await centre(`[id="${target}"] .body p`);
+  const aimed = await js(`document.elementFromPoint(${r[0]}, ${r[1]})?.closest('article.msg')?.id || ''`);
   await page.mouse(r[0], r[1], true);
   await sleep(150);
   const n0 = s.posts.length;
-  const got = { selected: await js("document.querySelector('#thread .msg.sel, #thread article.msg[aria-selected=\"true\"]')?.id || ''"), col: await js('slk.col?.id'), held: await held() };
+  const got = { aimed, selected: await js("document.querySelector('#thread .msg.sel, #thread article.msg[aria-selected=\"true\"]')?.id || ''"), col: await js('slk.col?.id'), held: await held() };
   await page.key('Enter');
   await sleep(200);
   got.opened = posts(n0, 'open-thread').map((p) => `${p.channel}/${p.thread}/${p.message}`);
   check('a click on a thread message\'s text from the reply box (slk\'s column the channel) selects that message, and Enter opens no channel message\'s thread',
-    got.selected === target && got.col === 'thread' && !got.held && got.opened.every((o) => o.includes(P)), { target, ...got });
+    got.aimed === target && got.selected === target && got.col === 'thread' && !got.held && got.opened.every((o) => o.includes(P)), { target, ...got });
 }
 
 // A press on a message's text that selects nothing: the browser lets go

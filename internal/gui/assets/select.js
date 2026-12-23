@@ -63,8 +63,21 @@ slk.focusColumn = (col, since = null) => {
   return true;
 };
 
+// toEnd puts stream s at its end, all that is under its newest message
+// in view, where it follows what comes in (page.js, keepPlace). A box
+// calls it as slk takes his message (box.js, send).
+slk.toEnd = (s) => slk.ownScroll(s, (x) => { x.scrollTop = x.scrollHeight; });
+// newest selects col's newest message and puts the column at its end: G,
+// and a press on the column's new-messages button (toend.js).
+slk.newest = (col) => {
+  if (select([...col.querySelectorAll('article.msg')].at(-1))) slk.toEnd(col.closest('.stream'));
+};
+
 // move steps the selection by d messages, to the ends with ±Infinity.
-// With none selected it starts at the newest, where the page opens.
+// With none selected it starts at the newest, where the page opens. A
+// step onto the newest message puts the column at its end too, unless
+// the message is taller than the column shows: then its top stays in
+// view, to read it from there.
 function move(d) {
   const all = messageEls();
   if (!all.length) return;
@@ -72,7 +85,10 @@ function move(d) {
   if (d === Infinity || i < 0) i = all.length - 1;
   else if (d === -Infinity) i = 0;
   else i = Math.max(0, Math.min(all.length - 1, i + d));
-  select(all[i]);
+  if (d === Infinity) return slk.newest(slk.col);
+  if (!select(all[i]) || i < all.length - 1) return;
+  const s = slk.col.closest('.stream');
+  if (all[i].getBoundingClientRect().top - s.getBoundingClientRect().top >= s.scrollHeight - s.scrollTop - s.clientHeight) slk.toEnd(s);
 }
 
 slk.key(['j', 'ArrowDown'], () => move(1), { label: 'Down', group: 'Move' });

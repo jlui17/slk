@@ -622,6 +622,10 @@ for (const [name, [k, mods]] of Object.entries({ down: ['ArrowDown', {}], 'shift
     await sleep(300);
     await page.key(k, mods);
     r.key = await js(lastKey);
+    // His ArrowDown is slk's j: it selects the newest message and puts
+    // the column at its end (select.js), where the script's scroll that
+    // follows would move nothing. He is back above the end first.
+    await page.asReader("(() => { const s = document.querySelector('#chan-stream'); s.scrollTop = s.scrollHeight - s.clientHeight - 120; })()");
     return r.key?.key === k && r.key.target.startsWith('chan-stream') && r.key.prevented;
   }, { settle: 500 });
 }

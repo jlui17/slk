@@ -2081,17 +2081,75 @@ function scrollsSeen(t) {
 // putting back each one the browser moved.
 let batchPlaces = null; // a shown stream -> 'end' or a scroll top, while a batch runs
 const streamPlace = (s) => (s.scrollTop + s.clientHeight >= s.scrollHeight - 4 ? 'end' : s.scrollTop);
+// Whether a stream of messages follows its end is a thing the page
+// keeps, not a thing it reads off the layout when it needs it: a layout
+// read after the content grew, the stream's box shrank or the browser
+// held the scroll in range says "not at the end" of a reader who never
+// left it, and the newest message is then cut off or kept out of view.
+// follows holds it for each stream of messages (page.js's keepers):
+// true once the stream is put at its end (another conversation opens, a
+// scroll of the page's or the reader's ends there), false once a scroll
+// ends anywhere else. The browser holding the scroll in range (what the
+// stream holds got shorter, or its box taller) is no scroll of anyone's
+// and changes nothing. followTops is the scroll top each was last judged
+// at, so a scroll is judged once: a scroll of the page's as it is made
+// (slk.ownScroll), any other at its scroll event, or before that by
+// whoever asks first (a keep in the frame of his wheel's tick).
+const follows = new Map(); // a stream of messages -> whether it follows its end
+const followTops = new Map(); // such a stream -> the scroll top it was last judged at
+const unshown = new Set(); // those not shown when last asked: shown again, their scroll top is no scroll
+const atEndNow = (s) => s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
+// judgeScroll takes s's scroll top as judged, and with end (whether the
+// scroll that left it there ended at the stream's end) sets what s
+// follows.
+function judgeScroll(s, end) {
+  if (!follows.has(s) || !s.clientHeight) return;
+  followTops.set(s, s.scrollTop);
+  if (end !== undefined) follows.set(s, end);
+}
+// seeScroll judges a scroll of s that nothing judged yet: his, or the
+// browser's. His wheel may have reached the end the stream had before
+// what it holds grew in the same frame (its scroll height as last
+// noted, keptPlaces): that is the end he scrolled to. While s's height
+// is another than its observer last saw (slk.heightDue) nothing is
+// judged: the browser pulled the scroll into the range of a layout the
+// page has not kept yet, which may leave it short of the end of the
+// range (the view taller and a little shorter again in one task), and
+// the observer judges where it then leaves the stream.
+function seeScroll(s) {
+  if (!follows.has(s)) return;
+  if (!s.clientHeight) return void unshown.add(s);
+  if (!unshown.has(s) && slk.heightDue(s)) return;
+  const top = s.scrollTop;
+  const was = followTops.get(s);
+  if (unshown.delete(s) || top === was) return void followTops.set(s, top);
+  followTops.set(s, top);
+  if (top < was && top >= s.scrollHeight - s.clientHeight - 1) return; // held in range
+  follows.set(s, top + s.clientHeight >= Math.min(s.scrollHeight, keptPlaces.get(s)?.scrollHeight ?? Infinity) - 4);
+}
+// followsEnd says whether s follows its end; a stream the page keeps no
+// place of (a view's) is where the layout says.
+const followsEnd = (s) => (follows.has(s) ? (seeScroll(s), follows.get(s)) : atEndNow(s));
 function notePlaces() {
-  batchPlaces ??= new Map([...document.querySelectorAll('.stream')].filter((s) => s.clientHeight).map((s) => [s, streamPlace(s)]));
+  batchPlaces ??= new Map([...document.querySelectorAll('.stream')].filter((s) => s.clientHeight).map((s) => [s, followsEnd(s) ? 'end' : s.scrollTop]));
 }
 function givePlacesBack() {
   const kept = batchPlaces;
   batchPlaces = null;
   for (const [s, want] of kept || []) {
-    if (!s.clientHeight || (want === 'end' ? streamPlace(s) === 'end' : Math.abs(s.scrollTop - want) < 1)) continue;
-    slk.keepScroll(s, want === 'end' ? s.scrollHeight : want);
+    if (!s.clientHeight) continue;
+    if (want === 'end' ? streamPlace(s) !== 'end' : Math.abs(s.scrollTop - want) >= 1) {
+      slk.keepScroll(s, want === 'end' ? s.scrollHeight : want);
+    }
+    // The batch's layouts in between judged nothing: the stream is
+    // where the batch leaves it.
+    judgeScroll(s, want === 'end');
   }
 }
+// atEnd says whether stream s is at its newest message, where it follows
+// what comes in; through a batch, whether the batch leaves it there
+// (the layout in the middle of one is not the one he sees).
+slk.atEnd = (s) => (batchPlaces?.has(s) ? batchPlaces.get(s) === 'end' : followsEnd(s));
 
 // ownScroll runs scroll(el), a scroll the page makes itself (of el, or of
 // what holds el: scrollIntoView, a focus that scrolls), and notes by how
@@ -2101,7 +2159,10 @@ function givePlacesBack() {
 slk.ownScroll = (el, scroll) => {
   if (!el) return;
   const was = [];
-  for (let n = el; n; n = n.parentElement) was.push([n, n.scrollLeft, n.scrollTop]);
+  for (let n = el; n; n = n.parentElement) {
+    seeScroll(n); // a scroll of his not judged yet is judged before the page's goes on top of it
+    was.push([n, n.scrollLeft, n.scrollTop]);
+  }
   scroll(el);
   for (const [n, x, y] of was) {
     const by = [n.scrollLeft - x, n.scrollTop - y];
@@ -2109,6 +2170,7 @@ slk.ownScroll = (el, scroll) => {
     const m = ownMoved.get(n) || [0, 0];
     ownMoved.set(n, [m[0] + by[0], m[1] + by[1]]);
     if (batchPlaces?.has(n)) batchPlaces.set(n, streamPlace(n));
+    judgeScroll(n, atEndNow(n));
   }
 };
 
@@ -5740,6 +5802,11 @@ slk.swap = function swap(container, stream, html, ids) {
     if (next) for (const el of next.children) asDrawn(el);
     container.replaceChildren(html);
     slk.ownScroll(stream, (s) => { s.scrollTop = s.scrollHeight; });
+    // It follows its end from here, moved by that or not, shown now or
+    // not (a stream that is not shown has no scroll to judge), and the
+    // batch this is in leaves it there.
+    if (follows.has(stream)) follows.set(stream, true);
+    if (batchPlaces?.has(stream)) batchPlaces.set(stream, 'end');
     notePlace(stream);
     return;
   }
@@ -5753,12 +5820,12 @@ slk.swap = function swap(container, stream, html, ids) {
 // that the page moved it, not the reader: a scroll up the page makes
 // asks for no older messages (channel.js, pageScrolled).
 const pageScrolls = new Map(); // stream -> the scrollTop the page last set
-const pageScrollsToNewest = new Map(); // stream -> that scrollTop, when it put the stream at its newest message
 slk.keepScroll = (stream, top) => {
   slk.ownScroll(stream, (s) => { s.scrollTop = top; });
+  // Where the page keeps a stream is its place, moved or not: a top the
+  // browser held in range, which the page takes as it is (more.js).
+  judgeScroll(stream, atEndNow(stream));
   pageScrolls.set(stream, stream.scrollTop);
-  if (stream.scrollTop + stream.clientHeight >= stream.scrollHeight - 4) pageScrollsToNewest.set(stream, stream.scrollTop);
-  else pageScrollsToNewest.delete(stream);
   applyScrolls?.push([stream, stream.scrollTop]);
 };
 // pageScrolled says whether stream's scroll event is the page's own, once.
@@ -5791,7 +5858,7 @@ slk.pageScrolled = (stream) => pageScrolls.get(stream) === stream.scrollTop && p
 // scroll in the frame a growth came in, before its keep, only whether the
 // stream is at its newest is noted: the places in the content are still
 // those from before the growth, which the keep measures against.
-const keptPlaces = new Map(); // stream -> { at: id -> y in the content, anchor, newest, top, height }
+const keptPlaces = new Map(); // stream -> { at: id -> y in the content, anchor, height, scrollHeight }
 const anchorOf = (s, at) => {
   const layered = slk.layers.map((l) => l.open() && l.target?.() && slk.find(l.target())?.el).find((el) => el && at.has(el.id));
   // select.js loads after this script: a keep at the page's first
@@ -5816,26 +5883,20 @@ function notePlace(s) {
     at.set(msgs[i].id, b.top - r.top + s.scrollTop);
     if (!first && b.top >= r.top && b.bottom <= r.bottom) first = msgs[i].id;
   }
-  const newest = s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
-  keptPlaces.set(s, { at, anchor: anchorOf(s, at) || first, newest, top: s.scrollTop, height: s.firstElementChild.getBoundingClientRect().height, scrollHeight: s.scrollHeight });
+  keptPlaces.set(s, { at, anchor: anchorOf(s, at) || first, height: s.firstElementChild.getBoundingClientRect().height, scrollHeight: s.scrollHeight });
 }
 slk.keepPlace = (s) => {
   const p = keptPlaces.get(s);
-  // A stream not shown (a thread taking its column) has no place: the one
-  // noted before it hid is kept, to measure against once it shows again.
+  // A scroll of his lands before its scroll event: in a frame with a
+  // growth the keep runs before the listener sees it, and judges it
+  // here. A stream not shown (a thread taking its column) has no place:
+  // the one noted before it hid is kept, to measure against once it
+  // shows again, and it follows its end then if it did before.
+  const end = followsEnd(s);
   if (!s.clientHeight) return;
   if (!p) return notePlace(s);
   const top = s.scrollTop;
-  // A scroll of his lands before its scroll event: in a frame with a
-  // growth the keep runs before the listener notes it. So the stream is
-  // at its newest when the view's bottom is at the bottom of the content
-  // as noted (it grew below that), or, the content having shrunk, at its
-  // bottom now and noted there, or noted there and not scrolled since:
-  // its view got shorter while it was not shown (the window's height,
-  // with a thread in its column), so the scroll top that reached the
-  // bottom then no longer does.
-  const bottom = s.scrollTop + s.clientHeight;
-  if (bottom >= p.scrollHeight - 4 || (p.newest && (bottom >= s.scrollHeight - 4 || Math.abs(top - p.top) < 1))) {
+  if (end) {
     // A layer hung below the newest message (the reactions picker) reaches
     // past it: placed first, the bottom is that of all the stream shows.
     for (const l of slk.layers) if (l.place && l.open()) l.place();
@@ -5847,6 +5908,9 @@ slk.keepPlace = (s) => {
     const el = id && document.getElementById(id);
     const by = el ? el.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop - p.at.get(id) : 0;
     if (Math.abs(by) >= 1) slk.keepScroll(s, s.scrollTop + by);
+    // Kept where he reads, or held in range there by the browser: at
+    // the stream's end, it follows it.
+    judgeScroll(s, atEndNow(s));
   }
   notePlace(s);
   // The scroll this makes went through slk.ownScroll (keepScroll): no
@@ -5909,43 +5973,31 @@ const heightSeen = new Map();
 slk.heightDue = (s) => s.clientHeight !== heightSeen.get(s);
 for (const s of document.querySelectorAll('.stream')) {
   new ResizeObserver(() => slk.keepPlace(s)).observe(s.firstElementChild);
+  follows.set(s, true); // nothing in it yet: at its end
+  followTops.set(s, s.scrollTop);
   s.addEventListener('scroll', () => {
-    const p = keptPlaces.get(s);
-    // The page's own scroll of a stream to its newest message (keepScroll)
-    // is no scroll of his away from it, whatever made room under that
-    // message before this event came: a window getting narrower hangs the
-    // selected newest message's bar under it (select.js, placeBar), 6 px
-    // past the bottom the keep had just scrolled to. A scroll of the
-    // page's that left the stream short of its newest says nothing: it can
-    // come after his wheel and before the wheel's scroll event, and his
-    // scroll away stands.
-    const own = p?.newest && pageScrollsToNewest.get(s) === s.scrollTop;
-    if (s.firstElementChild.getBoundingClientRect().height === p?.height) notePlace(s);
-    else if (p) p.newest = s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
-    if (own) keptPlaces.get(s).newest = true;
+    seeScroll(s);
+    if (s.firstElementChild.getBoundingClientRect().height === keptPlaces.get(s)?.height) notePlace(s);
   }, { passive: true });
   heightSeen.set(s, s.clientHeight);
-  const atNewest = () => s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
-  let newest = atNewest();
   // top is where the last scroll at this height left the stream.
   let top = s.scrollTop;
   s.addEventListener('scroll', () => {
     if (slk.heightDue(s)) return;
-    newest = atNewest();
     top = s.scrollTop;
   }, { passive: true });
   new ResizeObserver(() => {
+    const end = followsEnd(s); // asked of one that went out of view too: shown again, the scroll top it has then is no scroll
     const height = heightSeen.get(s);
     if (height && s.clientHeight) {
       // A scroll top at the end of the range and short of top is the
       // browser's clamp; any other is a scroll of the page's in this
       // layout (keepPlace), which stands.
       const from = s.scrollTop < top && s.scrollTop >= s.scrollHeight - s.clientHeight - 1 ? top : s.scrollTop;
-      const atBottom = newest || from + height >= s.scrollHeight - 4;
+      const atBottom = end || from + height >= s.scrollHeight - 4;
       slk.keepScroll(s, atBottom ? s.scrollHeight : from + height - s.clientHeight);
     }
     heightSeen.set(s, s.clientHeight);
-    newest = atNewest();
     top = s.scrollTop;
   }).observe(s);
 }

@@ -1,0 +1,33 @@
+/* The new-messages button (toend.js): a pill just over a column's box,
+   centred on the box, where the messages are already fading. Its holder
+   has no height and is the first thing in the dock's column, above the
+   box and the band a theme's picture stands in, so the pill's bottom
+   edge is 8 px above whichever is there, however tall either grows.
+   While the typing line shows, the pill is placed from the dock instead,
+   8 px above that line: live.css stands it on the dock's top edge, 19 px
+   tall (its 18 px line and 1 px under it).
+   It is drawn as what is raised over the page is in each look, opaque,
+   with a 1 px edge and a small shadow; under the pointer its ground goes
+   a step toward the ink and its edge to full strength. With the cursor
+   on it, it has the ring each look gives a button (button.btn): the
+   neutral bright in the slk look, the blue in the t3 look. */
+.to-end { position: relative; height: 0; display: flex; justify-content: center; }
+.to-end[hidden] { display: none; }
+.to-end > button {
+  --raised: var(--float);
+  position: absolute; bottom: 8px; display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 7px 0 9px; white-space: nowrap;
+  background: var(--raised); border: 1px solid var(--line-strong); border-radius: 14px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  font: 500 13px/1 var(--label-face); color: var(--ink-name);
+}
+.dock:has(> .live-line:not([hidden])) .to-end { position: static; }
+.dock:has(> .live-line:not([hidden])) .to-end > button { bottom: calc(100% + 19px + 8px); }
+.to-end > button:hover { background: color-mix(in srgb, var(--ink-name) 14%, var(--raised)); border-color: var(--ink-muted); }
+.to-end > button:focus-visible { outline: 2px solid var(--ink-name); outline-offset: 2px; }
+.to-end svg.i { width: 14px; height: 14px; color: var(--ink-muted); }
+.to-end kbd[hidden] { display: none; }
+/* No cap: the words keep the same room at each end. */
+.to-end > button:has(kbd[hidden]) { padding-right: 11px; }
+[data-look="t3"] .to-end > button { --raised: var(--card); height: 26px; border-radius: 13px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); font-size: 12.5px; }
+[data-look="t3"] .to-end > button:focus-visible { outline-color: var(--blue); }

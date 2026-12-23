@@ -8032,6 +8032,36 @@ The frame (`index.html`, `page.css`, `page.js`):
   takes as a change), and leaving the rows in place in threadstate.js's
   mark (the header's `.x` comes off in columns.js's mark too, and any
   mark added later that takes room would bring the pull back).
+- **Whether a stream follows its end is kept, not read off the layout.**
+  Each stream of messages has one answer (`follows`, page.js): true once
+  it is put at its end (another conversation or thread opens in it, a
+  scroll of the page's or the reader's ends within 4 px of it), false
+  once a scroll ends anywhere else. Only a scroll changes it: the page's
+  is judged as it is made (`slk.ownScroll`, `slk.keepScroll`), any other
+  at its scroll event, or before that by the first keeper that asks. The
+  browser holding the scroll in range (the content got shorter, the box
+  taller) is nobody's scroll and changes nothing, and a batch leaves the
+  answer it noted at its start. Nor is anything judged while a stream's
+  height is another than its observer last saw (`slk.heightDue`): a
+  view that gets taller and a little shorter again in one task (the box
+  closing as a hold's banner comes in) leaves the pulled scroll short of
+  the range's end, which read as a scroll of his away from the newest
+  message, and the stream was kept 60 px short of it (`channel.mjs`,
+  "the view growing and getting a little shorter again"). The content's keep, the box's keep, the
+  batch and the new-messages button all ask it. Before, each keeper had
+  its own memory, read off the layout at its own moment (`keepPlace`'s
+  noted place, a variable of the box's observer that scroll events set,
+  the batch's `streamPlace`), and a layout read after the content grew
+  or the box shrank says "not at the end" of a reader who never left
+  it: a thread opened from one he had scrolled up in, its stream's box
+  changing size in the same frame, landed 33 px short of its end at
+  1440 px and 442 px at 760 (the Claude Code panel under the thread),
+  and nothing that came in was followed from there. Rejected: putting a
+  stream that follows its end back there at every scroll event that was
+  not the reader's (a scroll the browser makes for him with no input the
+  page hears, its own find in page, reads the same and would be undone);
+  a scroll to the end on a timer after a change (it moves a reader who
+  left in between, and the cut-off frame still shows).
 - **Measuring a box's text leaves each stream where it was.**
   `slk.fitToText` reads the height of a box's text with the box at its
   least height, which is the same pull: for that layout the stream over
@@ -8050,7 +8080,69 @@ The frame (`index.html`, `page.css`, `page.js`):
   page to measure in (a second box to keep in step with the first's
   width, font and text), and working the least height out from the
   stylesheet so that the layout never changes (the page would repeat
-  the browser's own sum).
+  the browser's own sum). The place it notes of a stream of messages
+  is the kept answer above (`follows`), so a reader at the end stays
+  there and one above it is not taken to it. A second routine that
+  held the places round the reply box's own measure
+  (`slk.holdPlaces`, written for the same fault before this one
+  landed) is gone: every box measures through `fitToText`, so one
+  routine holds them all. The reply box changes its height nowhere
+  but inside it: `fit` (box.js) gave the height back to the stylesheet
+  before the call, the note then read a layout with the stream
+  already taller, and a reader 30 px above the end with four lines in
+  the box was left 68 px above it at the next key, what he read 38 px
+  lower (`follows-latest.mjs`, "a reader 30 px above the end").
+- **The keys to the newest message reach the end.** G, and j onto the
+  newest message, select it and put the column at its end
+  (`slk.newest` and `move`, select.js). Before, they scrolled the
+  message into view by the smallest scroll, which stopped 28 px short
+  of the end (the stream's bottom padding): the message's last line
+  under the fade above the box, and the column not at its end. A j
+  onto a newest message taller than the column shows keeps the
+  message's top in view, as before, to read it from there; G goes to
+  the end whatever its height. Rejected: a wider margin for "at its
+  end" than 4 px, which would leave the line under the fade and move a
+  reader who stopped just above the end.
+- **His own message takes its column to the end.** As slk takes a send
+  from the reply box or the conversation's box, the box's column goes
+  to its end and follows again, however far up he had read, as
+  Slack's does (`slk.toEnd`, called from `send` in box.js): his
+  message, and what comes after it, come in there in view. An edit he
+  saves from above the end moves nothing.
+- **A reader above the end is told what came in.** While a column does
+  not follow its end, what comes in below moves nothing he reads, and a
+  button just over the column's box counts what came in since he left
+  the end, his own and one still sending left out: a down arrow, "2 new
+  replies" in a thread and "2 new messages" in a conversation, and G's
+  cap while G would go there (the keyboard in that column: not in a
+  box, the sidebar or the Claude Code panel) (toend.js). A press on it
+  is G in that column; pressed by Enter with the cursor on it, the
+  cursor leaves it in the press, since a button that went from under
+  the cursor would read as a move that is not his and hold his keys at
+  the next arrival. The count drops as his own scroll brings each
+  new message's last line into view, and the button goes when the
+  column is at its end, however he got there: the button, G, his own
+  scroll, his own message sent. It comes and goes with no animation.
+  Its holder has no height and is the first thing in the dock's
+  column, above the box and the band a theme's picture stands in, so
+  its bottom edge is 8 px above whichever is there and it is centred
+  on the box at every width, with no count of either's height; while
+  the typing line shows it is 8 px above that line (toend.css names
+  the line's 19 px, and the check measures against the line itself).
+  It is opaque, on the ground each look raises over the page, with a
+  1 px edge and a small shadow, and with the cursor on it it has the
+  ring each look gives a button. It shows only when something came in:
+  shown whenever he is above the end, as T3 Code's "Scroll to end" is,
+  its appearing would say nothing. Rejected: a holder on the stream's
+  bottom edge with the button a fixed count above it, which sat inside
+  the messages and off the box's axis in the slk look. `follows-latest.mjs`
+  checks all of it: 18 changes with the reader at the end by his wheel
+  in the thread view (the Claude Code panel beside the thread and under
+  it) and the Slack view, three of them after each other way to the
+  end; the button's count, cap, place (both looks, the typing line, a
+  theme's band, a taller box), ring and ways out in both columns; his
+  own message and edit; and a key typed in a tall box by a reader just
+  above the end.
 - **What he reads stays where it is** when a stream's content grows or
   shrinks by anything but his scroll: a photo or an emoji image loading,
   a message edited, deleted or put in, older history coming in at the
@@ -8077,18 +8169,19 @@ The frame (`index.html`, `page.css`, `page.js`):
   delta leaves it out. His
   own scrolls note the place again, but only while the content is the
   size the last keep saw, so a wheel tick in the frame something grows
-  keeps both. At a scroll in that frame only whether the stream is at
-  its newest message is noted, so his first scroll away from its bottom
-  ends that whatever the content's size: before, a tick and a growth in
-  one frame left the stream marked at its newest, and the next keep took
-  him back to the bottom. The keep's own scroll of a stream to its
-  newest message ends it for no scroll event either: the event comes
-  after the scroll, and what made room under the newest message in
-  between is no scroll of his. Only a scroll of the page's that reached
-  the newest message counts: one that left the stream short of it can
-  come between his wheel and the wheel's scroll event, and his scroll
-  away from the newest stands (`stay-at-end.mjs`, "t3-thread not at the
-  end: a new reply"). Before, in the slk look, a window
+  keeps both. Whether the stream is at its newest message is the kept
+  answer (`follows`, above), and each scroll of his is judged into it
+  whatever the content's size, so his first scroll away from its bottom
+  ends that: before, a tick and a growth in one frame left the stream
+  marked at its newest, and the next keep took him back to the bottom.
+  The keep's own scroll of a stream to its newest message is judged as
+  it is made, so its scroll event, which comes after, judges nothing,
+  and what made room under the newest message in between is no scroll
+  of his. A scroll of his not judged yet is judged before a scroll of
+  the page's goes on top of it, so his scroll away from the newest
+  stands when the page's comes between his wheel and the wheel's
+  scroll event (`stay-at-end.mjs`, "t3-thread not at the end: a new
+  reply"). Before, in the slk look, a window
   narrowed from 1440 to 800 px with the keyboard on the thread's newest
   reply kept the thread at its newest reply while the columns were still
   side by side (619 px of replies), the resize hung that reply's bar
@@ -8098,14 +8191,12 @@ The frame (`index.html`, `page.css`, `page.js`):
   in the middle: the thread stood 29 px from its top, 104 px short of
   its newest reply, and the page told slk nobody saw it, there and at
   1440 px again (`read.mjs` in the slk look failed 47/6 since 759159b2).
-  A tick's scroll also lands before its scroll
-  event, so the keep can run in that frame before the listener notes it:
-  the keep judges "at its newest" from where the stream is when it runs,
-  its view's bottom at the bottom of the content as noted (it grew below
-  that), or, the content having shrunk, at its bottom now and noted
-  there, or noted there and not scrolled since: a view that got shorter
-  while the stream was not shown leaves the scroll top that reached the
-  bottom short of it. Before, a conversation at its newest message
+  A tick's scroll also lands before its scroll event, so the keep, run
+  in that frame before the listener, judges it first, against the
+  content's bottom as last noted (it grew below that). A stream that is
+  not shown keeps its answer: a view that got shorter while the stream
+  was not shown leaves the scroll top that reached the bottom short of
+  it. Before, a conversation at its newest message
   whose column a thread took as the window went from 1440 by 440 px to
   760 by 340 came back, when the thread closed or the window widened to
   900 px, 100 px short of its newest message and was kept there as if

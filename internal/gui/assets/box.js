@@ -386,6 +386,9 @@ function makeBox(dock, o) {
     }, { after: draftChain, field: area });
     if (res?.status === 202) {
       sends.set(id, { text, also, key: target.key, cleared: false, upload: files.length > 0 });
+      // His message goes to the foot of its column, as Slack's does: the
+      // column goes to its end, however far up he had read, and follows.
+      if (to?.key === target.key) slk.toEnd(dock.closest('.col').querySelector('.stream'));
       // Where it stands may have reached the page before this answer did.
       slk.track(id, (state, reason) => {
         settle(id, state, reason);
@@ -498,12 +501,18 @@ function makeBox(dock, o) {
   }
 
   // fit grows the box with its text, up to the height the stylesheet
-  // allows.
+  // allows. Its height changes only inside slk.fitToText, which notes
+  // the streams' places first: a height given back before that note
+  // lays the stream out taller, and the note takes the scroll the
+  // browser pulled into range as the place of a reader just above the
+  // end.
   function fit() {
     look();
     if (!shell.clientWidth) return;
-    area.style.height = '';
-    if (shell.classList.contains('draft')) return; // one line, as the stylesheet sets it
+    if (shell.classList.contains('draft')) {
+      area.style.height = ''; // one line, as the stylesheet sets it
+      return;
+    }
     slk.fitToText(area);
   }
 
