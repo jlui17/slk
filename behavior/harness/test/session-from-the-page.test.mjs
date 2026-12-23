@@ -42,11 +42,7 @@ test('in a world with a claude host, s on a pinned thread starts a session of th
   await act(() => page.press('Who is on site to sign for the delivery?'), async () => (await labels()).includes('Follow with Claude Code'), 'the pinned thread\'s own view, with Follow with Claude Code');
 
   // s shows the panel; s again, on a Start that has been still, starts.
-  // The first s has up to 75 s: slk draws the panel of a thread that was
-  // pinned while it was open only when its clock's minute next changes,
-  // and until then s does nothing there (seen in 2 of 4 runs, reported
-  // 2026-12-22).
-  await act(() => page.key('s'), async () => (await labels()).includes('Start\ns'), 'the panel with its Start', 3000, 75_000);
+  await act(() => page.key('s'), async () => (await labels()).includes('Start\ns'), 'the panel with its Start');
   const client = w.claude.client();
   const welcome = await client.ask({ op: 'hello', since: {} });
   assert.deepEqual(welcome.sessions, [], 'the host runs no session before the key');
