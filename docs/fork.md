@@ -13388,7 +13388,11 @@ opening the thread with its panel.
   and message boxes, an edit, this one), each up to its own stylesheet's
   max-height, and each box calls it after every change of its text, his
   or the page's, and of its width (this one's changes with the buttons
-  beside it), so no box keeps the height of text that is gone. Under
+  beside it), so no box keeps the height of text that is gone.
+  `static.mjs` holds it: a line of a script that sets an element's
+  height outside that function fails unless a row of `heightWriters`
+  names it with why it is no fit of its own (the message box giving
+  its height back to its stylesheet, the option menu's height). Under
   the thread in a short window the panel has less room than 208 px: the
   box takes the whole lines the transcript has left and no more, so the
   options row and the foot stay in the panel, and its text scrolls

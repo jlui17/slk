@@ -850,6 +850,37 @@ check("a scroller's row that says no fixed or sticky box holds it names every bo
   check('the rule above finds a text box made each way', ['<textarea rows="1">', "document.createElement('textarea')", "make('textarea', 'x')", 'const b = makeBox(dock, {', 'el.contentEditable = true;', '<div contenteditable="true">'].every((l) => makes.test(l)) && !makes.test('function makeBox(dock, o) {') && !makes.test("if (t.isContentEditable) return;"), '');
 }
 rule('no script makes a box scroll (an overflow of auto or scroll)', find(/\.overflow[XY]?\s*=(?!=)|setProperty\(\s*['"`]overflow|overflow(-[xy])?\s*:[^;'"`]*\b(auto|scroll)\b/));
+// One routine sets the height of a box he writes in: slk.fitToText
+// (page.js), the height of its text up to its stylesheet's max-height.
+// Every other line of a script that sets an element's height is a row of
+// heightWriters, with why it is no fit of its own: by its file and the
+// line itself (line) where the element is a box he writes in, so another
+// height set on the same box still fails, or by the element it sets
+// (sets, the words before .height) where it is no such box.
+{
+  const heightWriters = [
+    { file: 'box.js', line: "area.style.height = '';", why: "the message box gives its height back to its stylesheet before it is fitted, and keeps the stylesheet's one line as a draft's row" },
+    { file: 'session.js', sets: 'menu.style', why: "the session's option menu, as tall as the room between its button and what it must leave whole: a menu, no box he writes in" },
+  ];
+  const sets = /([\w.$[\]]+\.style)\.(?:height\s*=(?!=)|setProperty\(\s*['"`]height['"`])/;
+  const fit = block('page.js', /^slk\.fitToText = \(area, room = null\) => \{$/);
+  const sites = [];
+  for (const [f, lines] of scripts) lines.forEach((l, i) => sets.test(l) && !(f === 'page.js' && fit && i >= fit[0] && i <= fit[1]) && sites.push({ file: f, n: i + 1, line: l.trim(), sets: l.match(sets)[1] }));
+  const names = (r, x) => r.file === x.file && (r.line ? r.line === x.line : r.sets === x.sets);
+  const words = (r) => `${r.file} ${r.line ? `"${r.line}"` : r.sets}`;
+  const breaches = (rows, found) => [
+    ...(fit ? [] : ['page.js: no slk.fitToText = (area, room = null) => {']),
+    ...found.filter((x) => !rows.some((r) => names(r, x))).map((x) => `${x.file}:${x.n}: ${x.line.slice(0, 90)}: no row names it`),
+    ...rows.filter((r) => !found.some((x) => names(r, x))).map((r) => `the row ${words(r)}: no such line now: take the row out`),
+    ...rows.filter((r) => !r.line === !r.sets || !r.why).map((r) => `the row ${words(r)}: give it line or sets, one of them, and why`),
+  ];
+  rule('a box he writes in gets its height from slk.fitToText (page.js) and from nowhere else: call slk.fitToText(area) after its text or its width changes, and set no height beside it; a height that is no box\'s gets a row of heightWriters (static.mjs) with why', breaches(heightWriters, sites));
+  // The rule's own check: a fit written beside the one routine fails it
+  // though its box has a row for another line, and so does a row no line
+  // has.
+  const own = { file: 'box.js', n: 1, line: 'area.style.height = `${area.scrollHeight}px`;', sets: 'area.style' };
+  check('the height rule fails on a second height set on a box that has a row, and on a row no line has', breaches(heightWriters, [...sites, own]).length === 1 && breaches([...heightWriters, { file: 'edit.js', sets: 'area.style', why: 'x' }], sites).length === 1, { second: breaches(heightWriters, [...sites, own]), stale: breaches([...heightWriters, { file: 'edit.js', sets: 'area.style', why: 'x' }], sites) });
+}
 // One routine puts a layer on screen: slk.placeLayer (target.js), for a
 // message's layer and for one opened from a control. A line of a script
 // that sets where an element is (its left, top, right, bottom, inset or
