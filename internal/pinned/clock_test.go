@@ -55,13 +55,13 @@ func TestTheSnoozeMenuIsTheSpecs(t *testing.T) {
 
 func TestEveryTimeReadsInNowsLocation(t *testing.T) {
 	utc := th("a", asks("Two lines or one?", at(9, 58, 0).UTC()))
-	if got := sentence(SentenceOf(utc, now, Options{})); got != "Waits for you. Claude asked you a question at 9:58 AM." {
+	if got := sentence(SentenceOf(utc, now, Options{})); got != "Waits for you. Claude in Slack asked you a question at 9:58 AM." {
 		t.Errorf("sentence %q", got)
 	}
 	// 11:30 PM on his clock is the next day in UTC; it is still today.
 	late := time.Date(2026, 12, 9, 23, 30, 0, 0, loc)
 	d := th("a", func(t *Thread) { t.Facts.AgentName = "Claude"; t.Facts.AgentDoneAt = at(23, 0, 0).UTC() })
-	if got := sentence(SentenceOf(d, late, Options{})); got != "Done. Claude finished at 11:00 PM." {
+	if got := sentence(SentenceOf(d, late, Options{})); got != "Done. Claude in Slack finished at 11:00 PM." {
 		t.Errorf("sentence %q", got)
 	}
 }

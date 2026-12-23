@@ -134,7 +134,7 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			threads[th.Key] = th
 		}
 		th := day[6]
-		v := fixSidebar(day, gui.PinnedKey(th.Key), nil, o)
+		v := fixSidebarHeld(day, gui.PinnedKey(th.Key), fixHeldQuiet(open, o), nil, o)
 		v.Sessions = pinnedSessionsFrom([]followRow{{Key: open, Session: th.Session}}, threads, fixNow)
 		store.SetPinned(v)
 		st := gui.ThreadState{

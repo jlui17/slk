@@ -67,9 +67,9 @@ func TestRenderThreadStateFollowControl(t *testing.T) {
 // The line above the box says what the session asks and shows its
 // panel; without a session that asks the slot is empty.
 func TestRenderThreadStateSessionLine(t *testing.T) {
-	ask := followState(FollowChip, pinned.Word{}, pinned.SessionLine{Lead: "Your session asks:", Text: "May it run Bash: git push?", Button: "Answer"})
+	ask := followState(FollowChip, pinned.Word{}, pinned.SessionLine{Lead: "Your Claude Code session asks:", Text: "May it run Bash: git push?", Button: "Answer"})
 	got := between(renderThreadState(ask), `data-slot="line">`, `</div></div>`)
-	for _, h := range []string{"<b>Your session asks:</b> May it run Bash: git push?", `data-action="panel"`, `data-key="session"`, ">Answer</button>"} {
+	for _, h := range []string{"<b>Your Claude Code session asks:</b> May it run Bash: git push?", `data-action="panel"`, `data-key="session"`, ">Answer</button>"} {
 		if !strings.Contains(got, h) {
 			t.Errorf("the line has no %s: %s", h, got)
 		}

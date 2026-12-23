@@ -401,11 +401,17 @@ func fixFifty() []pinned.Thread {
 // slk does (pinned.Order, pinnedSidebarOf), with the thread of key open
 // ("" for none) and notice n.
 func fixSidebar(ts []pinned.Thread, open string, n *gui.PinnedNotice, o pinned.Options) gui.PinnedSidebar {
+	return fixSidebarHeld(ts, open, nil, n, o)
+}
+
+// fixSidebarHeld is fixSidebar with the open thread's row in the slot
+// held names, as slk keeps it while the thread is open (pinned.Held).
+func fixSidebarHeld(ts []pinned.Thread, open string, held *pinned.Held, n *gui.PinnedNotice, o pinned.Options) gui.PinnedSidebar {
 	threads := map[pinned.Key]pinned.Thread{}
 	for _, t := range ts {
 		threads[t.Key] = t
 	}
-	v := pinnedSidebarOf(pinned.Order(ts, nil, fixNow, o), threads, nil, pinned.Key{}, fixNow, o)
+	v := pinnedSidebarOf(pinned.Order(ts, held, fixNow, o), threads, nil, pinned.Key{}, fixNow, o)
 	v.TeamID, v.Workspace, v.SlackCount, v.Open, v.Notice = "T1", "Tidewater Bikes", 4, open, n
 	name := "slk"
 	for _, t := range ts {
@@ -415,6 +421,15 @@ func fixSidebar(ts []pinned.Thread, open string, n *gui.PinnedNotice, o pinned.O
 	}
 	v.Titles.Thread = pinned.TabTitle(ts, name, fixNow)
 	return v
+}
+
+// fixHeldQuiet is the slot the quiet thread of the day, at key open,
+// had when he opened it: slk keeps its row there while it is open,
+// whatever the thread and its session do since.
+func fixHeldQuiet(open pinned.Key, o pinned.Options) *pinned.Held {
+	day := fixDay()
+	day[6].Key = open
+	return pinned.HoldAt(pinned.Order(day, nil, fixNow, o), open)
 }
 
 // fixNotice is the notice of move m on t, in slk's words.

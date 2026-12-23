@@ -73,7 +73,7 @@ const threadHTML = () => {
 };
 const stateHTML = () => {
   const h = ts(st.ts, 'thread-state');
-  return st.sessionLine ? h.replace('<div class="ts-line" data-slot="line"></div>', '<div class="ts-line" data-slot="line"><div class="ts-sline"><span class="t"><b>Your session asks:</b> May it run Bash: make build?</span><button type="button" class="ts-act" data-action="panel" data-key="session">Answer</button></div></div>') : h;
+  return st.sessionLine ? h.replace('<div class="ts-line" data-slot="line"></div>', '<div class="ts-line" data-slot="line"><div class="ts-sline"><span class="t"><b>Your Claude Code session asks:</b> May it run Bash: make build?</span><button type="button" class="ts-act" data-action="panel" data-key="session">Answer</button></div></div>') : h;
 };
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel', 'channel-box'].map((n) => [n, () => base(n)])),

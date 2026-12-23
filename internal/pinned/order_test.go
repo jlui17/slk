@@ -22,7 +22,11 @@ func TestAThreadIsInTheGroupOfTheFirstRuleThatMatches(t *testing.T) {
 		{"a halted session needs him", th("a", halted("the Mac went to sleep", at(16, 0, 1))), Needs},
 		{"needing him beats working", th("a", agent(AgentWorking), mention("Ines Okafor", "can you sign off?", at(9, 12, 0))), Needs},
 		{"Slack's agent working", th("a", agent(AgentWorking)), Working},
-		{"a session working alone is not Working", th("a", session(StateWorking, at(10, 0, 0))), List},
+		{"a session working puts its thread under Working", th("a", session(StateWorking, at(10, 0, 0))), Working},
+		{"Slack's needing him beats a working session", th("a", session(StateWorking, at(10, 0, 0)), mention("Ines Okafor", "can you sign off?", at(9, 12, 0))), Needs},
+		{"his snooze stands while its session asks, until the ask wakes it (Returns)", th("a", snoozedUntil(at(13, 0, 0)), session(StateAsks, at(10, 0, 0))), Snoozed},
+		{"his settle stands while its session asks, until the ask brings it back (Returns)", th("a", settledAt(at(9, 0, 1)), session(StateAsks, at(10, 0, 0))), Settled},
+		{"a turn that ended unseen is in the list", th("a", session(StateFollowing, at(10, 0, 0)), func(t *Thread) { t.Session.DoneAt = at(10, 0, 0) }), List},
 		{"everything else is the list", th("a", agent(AgentIdle), unread(2)), List},
 		{"a pending verdict keeps the list", th("a", agent(AgentWorking), pending(List, at(10, 1, 0))), List},
 		{"a pending verdict keeps Working", th("a", agent(AgentWorking), pending(Working, at(10, 1, 0))), Working},
@@ -57,6 +61,7 @@ func TestCausesComeInTheirOrder(t *testing.T) {
 		{"a mention while the verdict is pending", th("a", pending(List, at(10, 1, 0)), m), Mentioned},
 		{"an ask while slk is checking", th("a", asks("Two lines or one?", at(9, 58, 0)), notChecked()), NoCause},
 		{"a session that works, reads, follows or stopped", th("a", session(StateWorking, at(10, 0, 0))), NoCause},
+		{"a mention while its session works", th("a", session(StateWorking, at(10, 0, 0)), m), Mentioned},
 	}
 	for _, c := range cases {
 		if got := CauseOf(c.t); got != c.want {
@@ -183,10 +188,13 @@ func TestWhatMovesARow(t *testing.T) {
 		ts = with(ts, "middle", session(StateAsks, now))
 		assertWhere(t, order(ts), "bottom", "needs", 0)
 	})
-	t.Run("its session working, reading or following does not move the row", func(t *testing.T) {
-		for _, st := range []SessionState{StateCatchingUp, StateFollowing, StateReading, StateWorking, StateStopped} {
+	t.Run("its session reading or following does not move the row", func(t *testing.T) {
+		for _, st := range []SessionState{StateCatchingUp, StateFollowing, StateReading, StateStopped} {
 			assertWhere(t, order(with(day(), "bottom", session(st, now))), "bottom", "list", 2)
 		}
+	})
+	t.Run("its session starting a turn moves it to Working, as Slack's agent does", func(t *testing.T) {
+		assertWhere(t, order(with(day(), "bottom", session(StateWorking, now))), "bottom", "working", 0)
 	})
 	t.Run("his own message updates the row's time", func(t *testing.T) {
 		assertWhere(t, order(with(day(), "bottom", newest(now))), "bottom", "list", 0)

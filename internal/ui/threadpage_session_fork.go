@@ -496,9 +496,10 @@ func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	gen := t.Gen
+	gen, prev := t.Gen, t.State
 	t.Apply(e, a.now())
 	if t.Gen != gen {
+		a.sessionMoved(k, prev, e) // threadpage_unitstatus_fork.go
 		a.followChanged()
 	}
 	kept := a.keepSession(k) // threadpage_sessionrecord_fork.go

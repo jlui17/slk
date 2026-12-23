@@ -403,6 +403,7 @@ const passive = {
   load: 'an image that loaded may move controls: the click guard measures',
   transitionend: 'a transition that ended may have moved controls: the click guard measures',
   animationend: 'an animation that ended may have moved controls: the click guard measures',
+  animationstart: 'an arc that starts to turn is put in step with the others (spin.js): it moves no control and writes nothing',
   loadingdone: 'a font that loaded may move controls: the click guard measures',
   mouseleave: 'the pointer leaving a column ends its hover',
   selectionchange: 'the caret in a box, for the completion list',

@@ -105,6 +105,14 @@ type Session struct {
 	Missed    int
 	Folder    string
 	StartedAt time.Time
+	// TurnEndAt is when its newest finished turn ended, as this slk saw
+	// it end: zero before one has, and after a restart of slk, which
+	// keeps it in memory only. The unit's activity counts it (ActivityAt).
+	TurnEndAt time.Time
+	// DoneAt is TurnEndAt while he has not opened the thread since:
+	// "Done", as Facts.AgentDoneAt is for Slack's agent. Zero once he
+	// opened it.
+	DoneAt time.Time
 }
 
 // Thread is one pinned thread: what he did, what Slack says, and its

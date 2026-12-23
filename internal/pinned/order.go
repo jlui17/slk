@@ -61,10 +61,10 @@ func CauseOf(t Thread) Cause {
 }
 
 // GroupOf is where the thread sits, by the first rule that matches:
-// snoozed, settled, needs him, Slack's agent works, else the list.
-// While the newest post waits for its verdict the thread keeps the
-// group it had (Facts.GroupBefore), unless something that needs no
-// verdict needs him.
+// snoozed, settled, needs him, either side works (UnitKind), else the
+// list. While the newest post waits for its verdict and neither side
+// works, the thread keeps the group it had (Facts.GroupBefore), unless
+// something that needs no verdict needs him.
 func GroupOf(t Thread, now time.Time) Group {
 	if snoozed(t, now) {
 		return Snoozed
@@ -72,27 +72,31 @@ func GroupOf(t Thread, now time.Time) Group {
 	if !t.SettledAt.IsZero() {
 		return Settled
 	}
-	cause := CauseOf(t)
-	if t.Facts.VerdictPending && cause == NoCause {
+	if CauseOf(t) != NoCause {
+		return Needs
+	}
+	if unitKind(t, now) == KindWorking {
+		return Working
+	}
+	if t.Facts.VerdictPending {
 		switch t.Facts.GroupBefore {
 		case Needs, Working:
 			return t.Facts.GroupBefore
 		}
 		return List
 	}
-	if cause != NoCause {
-		return Needs
-	}
+	// Slack's agent works under the word Checking.
 	if t.Facts.Agent == AgentWorking {
 		return Working
 	}
 	return List
 }
 
-// ActivityAt is the thread's newest activity: a message (his own
-// included, an agent's post only once its verdict lands), pinning,
-// waking, coming back from Settled, a verdict landing.
-func ActivityAt(t Thread) time.Time {
+// slackActivityAt is the newest activity of the thread alone, whatever
+// its session does: a message (his own included, an agent's post only
+// once its verdict lands), pinning, waking, coming back from Settled, a
+// verdict landing. Readers take the unit's (ActivityAt).
+func slackActivityAt(t Thread) time.Time {
 	at := t.Facts.NewestAt
 	for _, c := range []time.Time{t.PinnedAt, t.WokeAt, t.UnsettledAt, t.Facts.VerdictAt} {
 		if c.After(at) {
@@ -108,11 +112,11 @@ func ActivityAt(t Thread) time.Time {
 }
 
 // HasNews says the thread came back with something to read: a post
-// waiting for its verdict, a snooze that ran out, an agent that
-// finished since he looked, or unread replies.
+// waiting for its verdict, a snooze that ran out, an agent or a
+// session's turn that finished since he looked, or unread replies.
 func HasNews(t Thread, now time.Time) bool {
 	return t.Facts.VerdictPending || !wokeAt(t, now).IsZero() ||
-		!t.Facts.AgentDoneAt.IsZero() || t.Facts.Unread > 0
+		!t.Facts.AgentDoneAt.IsZero() || !t.Session.DoneAt.IsZero() || t.Facts.Unread > 0
 }
 
 // causeRank sorts rows that need him; a row kept among them only by a

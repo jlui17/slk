@@ -198,6 +198,27 @@ const shotAll = async (name, widths = [1440, 1100, 760]) => {
   return cuts;
 };
 
+// geo is where the line under the title and what follows it sit: the
+// sentence's height and how many lines it takes, the top of its label's
+// words and of its sentence's first words (one font size, so one top is
+// one baseline), and the top of the day divider and the first message.
+const geo = () => js(`(() => {
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const words = (el) => { if (!el) return null; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n = w.nextNode(); while (n && !n.data.trim()) n = w.nextNode(); if (!n) return null;
+    const r = document.createRange(); r.selectNodeContents(n); const b = r.getClientRects()[0]; return b ? r1(b.top) : null; };
+  const p = document.querySelector('.ts-row .ts-sentence');
+  if (!p?.getClientRects().length) return null;
+  const tx = p.querySelector('.tx');
+  // The lines the sentence takes: its words' own (a Range gives a box a
+  // line, the element one box), and one more when it sits under its label.
+  const range = document.createRange(); range.selectNodeContents(tx);
+  const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+  const w = p.querySelector('.w');
+  if (w && tx.getBoundingClientRect().top >= w.getBoundingClientRect().bottom - 1) tops.add('under its label');
+  const top = (sel) => { const el = document.querySelector(sel); return el?.getClientRects().length ? r1(el.getBoundingClientRect().top) : null; };
+  return { height: r1(p.getBoundingClientRect().height), lines: tops.size, label: words(p.querySelector('.w')), text: words(tx), button: !!p.querySelector('.ts-act'), day: top('#thread .day'), first: top('#thread .msg') };
+})()`);
+const geos = {};
 const seen = {};
 for (const st of states) {
   await show(st);
@@ -205,12 +226,33 @@ for (const st of states) {
   await inThread();
   const d = await drawn();
   seen[st] = d;
+  const g = await geo();
+  if (g) geos[st] = g;
   const kindsAgree = st === 'none' || st === 'not-pinned' || (d.kind === (d.row === 'time' ? '' : d.row));
   const words = st === 'none' ? d.none === 'No thread is open. Press n for New thread, or pick a row in the sidebar.' && !d.sentence && !d.controls.length
     : d.sentence === sentenceOf(st) + caps(st) && d.for === keyOf(st) && JSON.stringify(d.controls) === JSON.stringify(wantControls(st));
   check(`${st}: the sentence is slk's ("${sentenceOf(st) || d.none}"), the controls are ${wantControls(st).join(', ') || 'none'}${st === 'none' || st === 'not-pinned' ? '' : ', and the sentence says what the open row says'}`, kindsAgree && words, { d, want: sentenceOf(st) });
   const cuts = await shotAll(st);
   check(`${st}: at 1440, 1100 and 760 nothing of the header, its controls or the sentence is cut or covered`, !Object.keys(cuts).length, cuts);
+}
+
+// ---------- one height, one baseline ----------
+// A state changes the line's words, not where the messages sit: every
+// sentence that fits one line (at 1440 all but a parked thread's, which
+// is long and ends in a button) is one height, with a label, a chip or
+// neither, so the day divider and the first message keep their y when
+// the status changes, as it does at each start and end of a session's
+// turn. And the label's words sit on the baseline of the sentence's.
+{
+  const one = Object.entries(geos).filter(([, g]) => g.lines === 1 && !g.button);
+  // The thread that is not pinned has the agent's strip over its messages.
+  const of = (k, but = '') => [...new Set(one.filter(([st]) => st !== but).map(([, g]) => g[k]))];
+  check(`the line under the title is one height in each of the ${one.length} states whose sentence fits one line, and the day divider and the first message sit at one y`,
+    one.length >= 12 && of('height').length === 1 && of('day', 'not-pinned').length === 1 && of('first', 'not-pinned').length === 1, Object.fromEntries(one.map(([st, g]) => [st, [g.height, g.day, g.first]])));
+  const labelled = Object.entries(geos).filter(([, g]) => g.label !== null);
+  check(`in each of the ${labelled.length} states with a label, the label's words and the sentence's sit on one baseline`,
+    labelled.length >= 10 && labelled.every(([, g]) => Math.abs(g.label - g.text) <= 0.5), Object.fromEntries(labelled.map(([st, g]) => [st, [g.label, g.text]])));
+  if (process.env.PAGE_TEST_GEO) console.log('GEO ' + JSON.stringify(geos));
 }
 
 // ---------- the rank: messages first, one calm line, quiet icons ----------

@@ -107,9 +107,9 @@ func TestEverySentenceUnderTheHeaderIsTheSpecs(t *testing.T) {
 		button string
 	}{
 		{"Slack's agent asks", th("a", asks("Two lines or one?", at(9, 58, 0))), Options{},
-			"Waits for you. Claude asked you a question at 9:58 AM.", ""},
+			"Waits for you. Claude in Slack asked you a question at 9:58 AM.", ""},
 		{"Slack's agent asked yesterday", th("a", asks("Two lines or one?", at(16, 10, 1))), Options{},
-			"Waits for you. Claude asked you a question yesterday at 4:10 PM.", ""},
+			"Waits for you. Claude in Slack asked you a question yesterday at 4:10 PM.", ""},
 		{"its session asks", th("a", session(StateAsks, at(10, 3, 0))), Options{},
 			"Waits for you. Your Claude Code session asked you a question at 10:03 AM.", ""},
 		{"a mention", th("a", mention("Ines Okafor", "can you sign off?", at(9, 12, 0))), Options{},
@@ -117,19 +117,19 @@ func TestEverySentenceUnderTheHeaderIsTheSpecs(t *testing.T) {
 		{"its session halted", th("a", halted("the Mac went to sleep", at(16, 2, 1))), Options{},
 			"Halted 18 h. Your Claude Code session is not following this thread.", ""},
 		{"a post waits for its verdict", th("a", pending(List, at(10, 1, 0))), Options{},
-			"1 new. Claude posted at 10:01 AM. slk is reading whether it asks you something.", ""},
+			"1 new. Claude in Slack posted at 10:01 AM. slk is reading whether it asks you something.", ""},
 		{"Slack's agent works", th("a", agent(AgentWorking), func(t *Thread) { t.Facts.AgentSince = at(9, 50, 0) }), Options{},
-			"Working. Claude has been working since 9:50 AM.", ""},
+			"Working. Claude in Slack has been working since 9:50 AM.", ""},
 		{"Slack's agent has worked since yesterday", th("a", agent(AgentWorking), func(t *Thread) { t.Facts.AgentSince = at(16, 10, 1) }), Options{},
-			"Working. Claude has been working since yesterday at 4:10 PM.", ""},
+			"Working. Claude in Slack has been working since yesterday at 4:10 PM.", ""},
 		{"Slack's agent has worked for days", th("a", agent(AgentWorking), func(t *Thread) { t.Facts.AgentSince = at(16, 10, 3) }), Options{},
-			"Working. Claude has been working for 3 days.", ""},
+			"Working. Claude in Slack has been working for 3 days.", ""},
 		{"Slack's agent finished today", th("a", func(t *Thread) { t.Facts.AgentName = "Claude"; t.Facts.AgentDoneAt = at(9, 44, 0) }), Options{},
-			"Done. Claude finished at 9:44 AM.", ""},
+			"Done. Claude in Slack finished at 9:44 AM.", ""},
 		{"Slack's agent finished yesterday", th("a", func(t *Thread) { t.Facts.AgentName = "Claude"; t.Facts.AgentDoneAt = at(16, 40, 1) }), Options{},
-			"Done. Claude finished yesterday at 4:40 PM.", ""},
+			"Done. Claude in Slack finished yesterday at 4:40 PM.", ""},
 		{"Slack's agent finished days ago", th("a", func(t *Thread) { t.Facts.AgentName = "Claude"; t.Facts.AgentDoneAt = at(16, 40, 3) }), Options{},
-			"Done. Claude finished 3 days ago.", ""},
+			"Done. Claude in Slack finished 3 days ago.", ""},
 		{"its snooze ended", th("a", func(t *Thread) { t.WokeAt = at(9, 0, 0) }), Options{},
 			"Woke. Its snooze ended at 9:00 AM.", ""},
 		{"three replies since he looked", th("a", unread(3)), Options{},
@@ -185,7 +185,7 @@ func TestThirdLinesSayWhatARowNeeds(t *testing.T) {
 		want ThirdLine
 	}{
 		{"Slack's agent asks", th("a", asks("Should this ship in 4.8.2, or wait for 4.9?", at(9, 58, 0))),
-			ThirdLine{Text: "Should this ship in 4.8.2, or wait for 4.9?", Lines: 2}},
+			ThirdLine{By: "Claude:", Text: "Should this ship in 4.8.2, or wait for 4.9?", Lines: 2}},
 		{"a mention, by first name", th("a", mention("Mei-Lin Castell", "can you look at this before the stand-up?", at(9, 12, 0))),
 			ThirdLine{By: "Mei-Lin:", Text: "can you look at this before the stand-up?", Lines: 2}},
 		{"its session asks", th("a", session(StateAsks, at(10, 0, 0)), func(t *Thread) {
@@ -212,7 +212,7 @@ func TestTheRowWhereSlackWaitsAndTheSessionIsHaltedShowsBoth(t *testing.T) {
 		word     Kind
 		sentence string
 	}{
-		{"Slack's agent waits", asks("Two lines or one?", at(9, 58, 0)), KindAgentWaits, "Waits for you. Claude asked you a question at 9:58 AM."},
+		{"Slack's agent waits", asks("Two lines or one?", at(9, 58, 0)), KindAgentWaits, "Waits for you. Claude in Slack asked you a question at 9:58 AM."},
 		{"a mention", mention("Ines Okafor", "can you sign off?", at(9, 12, 0)), KindMentioned, "Mentioned you. Ines Okafor mentioned you at 9:12 AM."},
 	} {
 		both := th("both", slack.opt, halted("the Mac went to sleep", at(16, 2, 1)))
@@ -304,7 +304,7 @@ func TestTheSessionsWordsAreTheSpecs(t *testing.T) {
 
 func TestTheLineAboveTheBoxShowsOnlyAnAskOrAHalt(t *testing.T) {
 	ask := th("a", session(StateAsks, now), func(t *Thread) { t.Session.Question = "May I clear the test queue on this Mac?" })
-	if got, want := SessionLineOf(ask, now), (SessionLine{"Your session asks:", "May I clear the test queue on this Mac?", "Answer"}); got != want {
+	if got, want := SessionLineOf(ask, now), (SessionLine{"Your Claude Code session asks:", "May I clear the test queue on this Mac?", "Answer"}); got != want {
 		t.Errorf("asks: %+v", got)
 	}
 	halt := th("a", halted("the Mac went to sleep", at(16, 2, 1)))
@@ -331,7 +331,7 @@ func TestTheSessionMarkShowsWhileItFollowsAndNeedsNothing(t *testing.T) {
 }
 
 func TestASessionThatNeedsNothingNeverTakesTheRowsWord(t *testing.T) {
-	for _, st := range []SessionState{StateCatchingUp, StateFollowing, StateReading, StateWorking, StateStopped} {
+	for _, st := range []SessionState{StateCatchingUp, StateFollowing, StateReading, StateStopped} {
 		for _, base := range []Thread{th("a"), th("a", unread(2)), th("a", agent(AgentWorking))} {
 			with := base
 			session(st, now)(&with)

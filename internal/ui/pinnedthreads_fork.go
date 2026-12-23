@@ -135,6 +135,11 @@ type pinnedEntry struct {
 	groupBefore  pinned.Group
 	verdictAt    time.Time
 	workingSince time.Time
+	// sessionTurnEndAt is when the newest finished turn of its session
+	// ended, as this slk saw it end (threadpage_unitstatus_fork.go):
+	// the unit's activity counts it. sessionDoneAt is that time while
+	// the thread has not been opened since: "Done". Both in memory only.
+	sessionTurnEndAt, sessionDoneAt time.Time
 }
 
 // pinnedReply is one reply as the unread count reads it: counts says it
@@ -712,7 +717,7 @@ func (a *App) pinnedThreadOf(e *pinnedEntry) pinned.Thread {
 		}
 	}
 	f.NewestAt = pinnedTSTime(newest)
-	return a.withGroupPlace(pinned.Thread{Pin: a.pinnedKnownGroup(e.pin), Facts: f, Session: a.followSession(e.pin.Key)}) // threadpage_session_fork.go
+	return a.withGroupPlace(pinned.Thread{Pin: a.pinnedKnownGroup(e.pin), Facts: f, Session: a.unitSession(e)}) // threadpage_unitstatus_fork.go
 }
 
 // pinnedChannel is a conversation's name and kind as slk's sidebar has

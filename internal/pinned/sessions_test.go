@@ -56,7 +56,7 @@ func TestASessionThatAsksSomethingSlkCannotReadSaysWhereItIs(t *testing.T) {
 	if got, want := ThirdLineOf(ask, now), (ThirdLine{By: "Session:", Text: "asks you something in its pane.", Lines: 2}); got != want {
 		t.Errorf("third line: %+v", got)
 	}
-	if got, want := SessionLineOf(ask, now), (SessionLine{Lead: "Your session asks you something in its pane.", Button: "Show"}); got != want {
+	if got, want := SessionLineOf(ask, now), (SessionLine{Lead: "Your Claude Code session asks you something in its pane.", Button: "Show"}); got != want {
 		t.Errorf("line above the box: %+v", got)
 	}
 	if got := WordOf(ask, now); got.Kind != KindSessionWaits || got.Text != "Waits for you" {

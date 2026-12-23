@@ -100,17 +100,22 @@
   .frame[data-view="thread"] .ts-row:not(:empty) {
     display: block; flex: none; max-width: var(--content); width: 100%; margin: 0 auto; padding: 0 var(--pad); box-sizing: border-box;
   }
+  /* One height whatever it says, with a label, a chip or neither, so a
+     change of status (each start and end of a session's turn) moves no
+     message: the label's baseline is its words', not its icon's, which
+     an inline-flex would take from its first item, and the chip's edge
+     takes no room in the line. */
   .ts-sentence {
     display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 4px;
-    margin: 0; padding: 2px 0 11px; border-bottom: 1px solid var(--line);
+    margin: 0; padding: 3px 0 12px; border-bottom: 1px solid var(--line);
     font: 400 13px/19px var(--label-face); color: var(--ink-muted);
   }
-  .ts-sentence .w { display: inline-flex; align-items: center; gap: 5px; flex: none; color: var(--ink-name); font-weight: 600; white-space: nowrap; }
-  .ts-sentence .w svg.i { width: 13px; height: 13px; position: relative; top: 1px; }
+  .ts-sentence .w { display: inline-flex; align-items: baseline; gap: 5px; flex: none; color: var(--ink-name); font-weight: 600; white-space: nowrap; }
+  .ts-sentence .w svg.i { width: 13px; height: 13px; align-self: center; position: relative; top: 1px; }
   .ts-sentence .w[data-tone="amber"] { color: var(--pn-amber); }
   .ts-sentence .w[data-tone="blue"] { color: var(--blue); }
   .ts-sentence .w[data-tone="grey"] { color: var(--ink-muted); font-weight: 500; }
-  .ts-sentence .w[data-chip] { padding: 0 7px; border: 1px solid var(--pn-amber-edge); border-radius: 6px; background: var(--pn-amber-wash); font-weight: 650; }
+  .ts-sentence .w[data-chip] { margin: -1px 0; padding: 0 7px; border: 1px solid var(--pn-amber-edge); border-radius: 6px; background: var(--pn-amber-wash); font-weight: 650; }
   .ts-sentence .w .spin { animation: ts-spin 1.2s linear infinite; transform-origin: 50% 50%; }
   .ts-sentence .tx { flex: 1 1 16em; min-width: 0; }
   /* Wake or Un-settle: a small button at the line's end. */

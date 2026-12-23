@@ -34,12 +34,39 @@ func newCount(k Kind, n int) Word { return newWord(k, NewCount(n), ShapeDot, Ton
 // row says them the same way.
 func NewCount(n int) string { return fmt.Sprintf("%d new", n) }
 
-// WordOf is the one slot on the row's first line: the first match of
-// the snooze time, settled, Checking, Waits for you (Slack), Mentioned
-// you, the Halted chip, Waits for you (session), 1 new (verdict
-// pending), Working, Woke, Done, N new, and the time since its
-// activity.
+// WordOf is the one slot on the row's first line: the word of the
+// thread and its session as one unit (UnitKind). Its session's Waits
+// for you comes first, Working stands while either side works, a halted
+// session wears its chip, a turn that ended unseen reads Done, and the
+// rest is the Slack thread's own word (slackWord).
 func WordOf(t Thread, now time.Time) Word {
+	slack := slackWord(t, now)
+	switch unitKind(t, now) {
+	case KindSessionWaits:
+		return sessionWaitsWord()
+	case KindHalted:
+		return haltedWord(t.Session, now)
+	case KindWorking:
+		return workingWord()
+	case KindDone:
+		return doneWord()
+	case KindTime:
+		return timeWord(t, now)
+	}
+	return slack
+}
+
+// timeWord is the word of a thread nothing happens in: the time since
+// its activity.
+func timeWord(t Thread, now time.Time) Word {
+	return newWord(KindTime, rowAge(ActivityAt(t), now), ShapeNone, ToneGrey, 400)
+}
+
+// slackWord is the word of the Slack thread alone, whatever its session
+// does: the first match of the snooze time, settled, Checking, Waits for
+// you, Mentioned you, 1 new (verdict pending), Working, Woke, Done, N
+// new, and the time since its activity.
+func slackWord(t Thread, now time.Time) Word {
 	f := t.Facts
 	switch {
 	case snoozed(t, now):
@@ -59,10 +86,6 @@ func WordOf(t Thread, now time.Time) Word {
 		return mentionedWord()
 	}
 	switch {
-	case t.Session.State == StateHalted:
-		return haltedWord(t.Session, now)
-	case t.Session.State == StateAsks:
-		return sessionWaitsWord()
 	case f.VerdictPending:
 		return pendingWord()
 	case f.Agent == AgentWorking:
@@ -74,7 +97,7 @@ func WordOf(t Thread, now time.Time) Word {
 	case f.Unread > 0:
 		return newCount(KindNew, f.Unread)
 	}
-	return newWord(KindTime, rowAge(ActivityAt(t), now), ShapeNone, ToneGrey, 400)
+	return timeWord(t, now)
 }
 
 // sentenceWord is a row word as the sentence's first words.
@@ -83,23 +106,74 @@ func sentenceWord(w Word) Word {
 	return w
 }
 
-func agentName(f Facts) string {
+// agentInSlack is how a sentence names Slack's agent, apart from his
+// Claude Code session ("your Claude Code session"), so the sentence and
+// the session's chip read as two sides and not two statuses: "Claude in
+// Slack".
+func agentInSlack(f Facts) string {
 	if f.AgentName == "" {
-		return "The agent"
+		return "The agent in Slack"
 	}
-	return f.AgentName
+	return f.AgentName + " in Slack"
+}
+
+// agentBy is Slack's agent as the writer on a row's third line, as
+// "Session:" and a mention's "Mei-Lin:" are.
+func agentBy(f Facts) string {
+	if f.AgentName == "" {
+		return "Agent:"
+	}
+	return f.AgentName + ":"
 }
 
 // SentenceOf is the line under the open thread's header: the row's
 // word as a sentence, in the same order of precedence, then its cause.
+// The cause names its side the same way everywhere: "Claude in Slack"
+// for Slack's agent, "your Claude Code session" for the session, both
+// while both work. With nothing pending it says the unit's newest
+// activity (ActivityAt): the session's last turn when that is the
+// later, else the Slack thread's newest message.
 func SentenceOf(t Thread, now time.Time, o Options) Sentence {
-	f := t.Facts
-	switch {
-	case t.PinnedAt.IsZero():
+	if t.PinnedAt.IsZero() {
 		return Sentence{
 			Word: newWord(KindNotPinned, "Not pinned.", ShapePin, ToneInk, 600),
 			Text: "It is not in your sidebar.",
 		}
+	}
+	slack := slackWord(t, now).Kind
+	switch unitKind(t, now) {
+	case KindSessionWaits:
+		return Sentence{Word: sentenceWord(sessionWaitsWord()), Text: "Your Claude Code session asked you a question " + atWhen(t.Session.Since, now) + "."}
+	case KindHalted:
+		return Sentence{Word: sentenceWord(haltedWord(t.Session, now)), Text: "Your Claude Code session is not following this thread."}
+	case KindWorking:
+		switch {
+		case slack != KindWorking:
+			return Sentence{Word: sentenceWord(workingWord()), Text: "Your Claude Code session has been working " + sinceOrFor(t.Session.Since, now) + "."}
+		case t.Session.State == StateWorking:
+			since := t.Facts.AgentSince
+			if t.Session.Since.Before(since) {
+				since = t.Session.Since
+			}
+			return Sentence{Word: sentenceWord(workingWord()), Text: agentInSlack(t.Facts) + " and your Claude Code session have been working " + sinceOrFor(since, now) + "."}
+		}
+	case KindDone:
+		if slack != KindDone {
+			return Sentence{Word: sentenceWord(doneWord()), Text: "Your Claude Code session finished a turn " + atWhen(t.Session.DoneAt, now) + "."}
+		}
+	case KindTime:
+		if end := t.Session.TurnEndAt; end.After(quietSince(t)) {
+			return Sentence{Text: "Your Claude Code session finished a turn " + atWhen(end, now) + "."}
+		}
+	}
+	return slackSentence(t, now, o)
+}
+
+// slackSentence is the sentence of the Slack thread alone, pinned,
+// whatever its session does (slackWord's order).
+func slackSentence(t Thread, now time.Time, o Options) Sentence {
+	f := t.Facts
+	switch {
 	case snoozed(t, now):
 		w := "Snoozed until you wake it."
 		if !t.UntilWoken {
@@ -125,33 +199,34 @@ func SentenceOf(t Thread, now time.Time, o Options) Sentence {
 	}
 	switch slackCause(t) {
 	case AgentAsks:
-		return Sentence{Word: sentenceWord(agentWaitsWord()), Text: agentName(f) + " asked you a question " + atWhen(f.AgentAskAt, now) + "."}
+		return Sentence{Word: sentenceWord(agentWaitsWord()), Text: agentInSlack(f) + " asked you a question " + atWhen(f.AgentAskAt, now) + "."}
 	case Mentioned:
 		return Sentence{Word: sentenceWord(mentionedWord()), Text: f.Mention.Name + " mentioned you " + atWhen(f.Mention.At, now) + "."}
 	}
 	switch {
-	case t.Session.State == StateHalted:
-		return Sentence{Word: sentenceWord(haltedWord(t.Session, now)), Text: "Your Claude Code session is not following this thread."}
-	case t.Session.State == StateAsks:
-		return Sentence{Word: sentenceWord(sessionWaitsWord()), Text: "Your Claude Code session asked you a question " + atWhen(t.Session.Since, now) + "."}
 	case f.VerdictPending:
-		return Sentence{Word: sentenceWord(pendingWord()), Text: agentName(f) + " posted " + atWhen(f.PendingAt, now) + ". slk is reading whether it asks you something."}
+		return Sentence{Word: sentenceWord(pendingWord()), Text: agentInSlack(f) + " posted " + atWhen(f.PendingAt, now) + ". slk is reading whether it asks you something."}
 	case f.Agent == AgentWorking:
-		return Sentence{Word: sentenceWord(workingWord()), Text: agentName(f) + " has been working " + sinceOrFor(f.AgentSince, now) + "."}
+		return Sentence{Word: sentenceWord(workingWord()), Text: agentInSlack(f) + " has been working " + sinceOrFor(f.AgentSince, now) + "."}
 	case !wokeAt(t, now).IsZero():
 		return Sentence{Word: sentenceWord(wokeWord()), Text: "Its snooze ended at " + clock(wokeAt(t, now), now) + "."}
 	case !f.AgentDoneAt.IsZero():
-		return Sentence{Word: sentenceWord(doneWord()), Text: agentName(f) + " finished " + atWhen(f.AgentDoneAt, now) + "."}
+		return Sentence{Word: sentenceWord(doneWord()), Text: agentInSlack(f) + " finished " + atWhen(f.AgentDoneAt, now) + "."}
 	case f.Unread == 1:
 		return Sentence{Word: sentenceWord(newCount(KindNew, 1)), Text: "One reply since you last looked, under the New line."}
 	case f.Unread > 1:
 		return Sentence{Word: sentenceWord(newCount(KindNew, f.Unread)), Text: fmt.Sprintf("%d replies since you last looked, under the New line.", f.Unread)}
 	}
-	since := f.NewestAt
-	if since.IsZero() {
-		since = ActivityAt(t)
+	return Sentence{Text: "Nothing new " + sinceOrFor(quietSince(t), now) + "."}
+}
+
+// quietSince is since when the Slack thread has had nothing new: its
+// newest message, or its own activity with none.
+func quietSince(t Thread) time.Time {
+	if !t.Facts.NewestAt.IsZero() {
+		return t.Facts.NewestAt
 	}
-	return Sentence{Text: "Nothing new " + sinceOrFor(since, now) + "."}
+	return slackActivityAt(t)
 }
 
 func haltText(s Session, lead string) string {
@@ -188,7 +263,7 @@ func ThirdLineOf(t Thread, now time.Time) ThirdLine {
 		}
 		return ThirdLine{By: "Session:", Text: t.Session.Question, Lines: 2}
 	case AgentAsks:
-		return ThirdLine{Text: f.AgentAsk, Lines: 2}
+		return ThirdLine{By: agentBy(f), Text: f.AgentAsk, Lines: 2}
 	case Mentioned:
 		return ThirdLine{By: firstName(f.Mention.Name) + ":", Text: f.Mention.Text, Lines: 2}
 	}
@@ -275,9 +350,9 @@ func SessionLineOf(t Thread, now time.Time) SessionLine {
 	switch s.State {
 	case StateAsks:
 		if s.Question == "" {
-			return SessionLine{Lead: "Your session asks you something in its pane.", Button: "Show"}
+			return SessionLine{Lead: "Your Claude Code session asks you something in its pane.", Button: "Show"}
 		}
-		return SessionLine{Lead: "Your session asks:", Text: s.Question, Button: "Answer"}
+		return SessionLine{Lead: "Your Claude Code session asks:", Text: s.Question, Button: "Answer"}
 	case StateHalted:
 		return SessionLine{Lead: "Your session halted " + ageWords(s.Since, now) + " ago.", Text: haltText(s, "It stopped by itself"), Button: "Continue"}
 	}

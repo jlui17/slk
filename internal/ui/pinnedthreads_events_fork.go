@@ -382,6 +382,7 @@ func (a *App) notePinnedOpen(parent messages.MessageItem, replies []messages.Mes
 		pin.WokeAt = time.Time{}
 		a.changePinned(e, pin)
 	}
+	e.sessionDoneAt = time.Time{} // he sees what its session's turn left
 	a.pinnedThreads.changed()
 	a.publishPinnedHerdr()
 }

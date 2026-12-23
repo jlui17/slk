@@ -25,7 +25,7 @@ func (a *App) noSlackThreadOf(e *pinnedEntry) pinned.Thread {
 	return pinned.Thread{
 		Pin:     a.pinnedKnownGroup(e.pin),
 		Facts:   pinned.Facts{Checked: true, Title: pinned.TitleOf(e.pin, root), Root: root},
-		Session: a.followSession(e.pin.Key), // threadpage_session_fork.go
+		Session: a.unitSession(e), // threadpage_unitstatus_fork.go
 	}
 }
 
