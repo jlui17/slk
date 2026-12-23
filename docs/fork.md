@@ -11899,6 +11899,15 @@ opening the thread with its panel.
   at once, with no question; a new session starts fresh, with no memory
   of the one before (no `claude --resume`). It stays in the header,
   away from the box, so it is never where the turn's Interrupt is.
+- **When slk draws it again.** The feeder draws the part when its key
+  (`sessionPanelFed`) moves and looks at nothing else, so the key holds
+  everything the draw (`buildSessionPanel`) reads that changes while slk
+  runs: the open thread, the sessions' generation, the minute (the
+  ages), the pinned threads' generation (the draw asks whether the
+  thread is pinned, so a thread pinned while it is open gets its Start
+  in that update), whether a start of the thread waits on Slack's link
+  (Continue is not offered meanwhile), and whether the host found Claude
+  in Chrome. What the draw reads newly goes in the key.
 - A hidden panel stays hidden for that thread until a session starts
   on it again; which threads are hidden is the page's own and is
   forgotten on a reload.
@@ -11908,13 +11917,21 @@ would take every key the reader types into the box as a layer's); a
 question before Stop (asked of main and declined: the gate on a still
 Stop is the guard, and a second key costs every stop); a panel of its
 own column beside `#col-main` (its box would be in no ground part, and
-the gate would hold every key typed into it).
+the gate would hold every key typed into it); drawing the part on every
+update and letting the store keep it when its HTML differs, which no
+input left out of a key could break (with a 200-item session, 13 µs to
+build the panel, 31 µs to build it and compare it with the last, 210 µs
+to build and render it, on every update with the thread open, a cursor
+move among them, where comparing the key takes 9 ns; with no session
+68 ns to build: `testing.Benchmark` over `buildSessionPanel` and
+`Store.SetSessionPanel` in `tools/go.sh`'s container).
 
 Checks: `session.mjs` shoots every state at 1600, 1200 and 800 px in
 light and dark, checks where the panel sits and that nothing of it is
 cut, its words, stderr shown as text, and every key and gate above;
 `followpage.mjs` checks that the chip and the line's Answer send slk
-nothing.
+nothing; `TestSessionPanel_Follows...` hold the key to a pin of the open
+thread, a start that waits on Slack and the Chrome row.
 
 ### Titles of pinned threads
 

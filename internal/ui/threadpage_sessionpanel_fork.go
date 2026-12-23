@@ -21,13 +21,21 @@ import (
 const sessionPanelItems = 200
 
 // sessionPanelFed is what the part was last fed from: the open thread,
-// the sessions' generation and the minute (the age in the foot). A
-// cursor move changes none of it.
+// the sessions' generation and the minute (the age in the foot), then
+// what the draw reads that moves without the sessions' generation:
+// whether the thread is pinned (the pinned threads' generation), whether
+// a start of it waits on Slack's link, and whether the host found Claude
+// in Chrome. A cursor move changes none of it. What buildSessionPanel
+// reads newly goes here: drawing on every update instead was measured
+// and rejected (docs/fork.md, "Claude Code beside the thread").
 type sessionPanelFed struct {
-	team   string
-	ch, ts string
-	gen    uint64
-	minute int64
+	team     string
+	ch, ts   string
+	gen      uint64
+	minute   int64
+	pins     uint64
+	starting bool
+	chrome   bool
 }
 
 // sessionPanelPart feeds the session part.
@@ -44,6 +52,8 @@ func (g *sessionPanelPart) feed(a *App) {
 	if a.pinnedActive() && a.threadVisible && !a.threadPanel.IsEmpty() {
 		key.ch, key.ts = a.threadPanel.ChannelID(), a.threadPanel.ThreadTS()
 	}
+	key.pins, key.chrome = a.pinnedThreads.gen, a.follows.chrome
+	key.starting = a.follows.starting[pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts}]
 	if g.fed && key == g.key {
 		return
 	}

@@ -7,9 +7,12 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/gammons/slk/internal/claudesession"
 	"github.com/gammons/slk/internal/gui"
 	"github.com/gammons/slk/internal/pinned"
+	"github.com/gammons/slk/internal/ui/messages"
 )
 
 // replayed is a transcript of thread k with the first n events of the
@@ -93,6 +96,97 @@ func TestSessionPanel_TheAppFeedsTheOpenThreadsSession(t *testing.T) {
 	}
 	if app.followGen() == gen {
 		t.Error("the host's events did not move the sessions' generation, which keys the part")
+	}
+}
+
+// sessionPartOf opens thread k in slk's thread panel and returns a read
+// of the page's session part as slk has fed it, which fails the test
+// when the part is another thread's.
+func sessionPartOf(t *testing.T, app *App, pageURL string, k pinned.Key) func() string {
+	t.Helper()
+	app.threadPanel.SetThread(messages.MessageItem{TS: k.Thread, UserID: "UHUMAN", Text: "the dock lights stay on all night"}, nil, k.Channel, k.Thread)
+	app.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	return func() string {
+		t.Helper()
+		part := pageParts(t, pageURL, "session")
+		if !strings.Contains(part, `data-thread="`+k.Channel+"/"+k.Thread+`"`) {
+			t.Fatalf("the part is not the open thread's:\n%s", part)
+		}
+		return part
+	}
+}
+
+// The part follows whether the open thread is pinned at once, not when
+// the minute next changes: pinned while it is open, its panel offers a
+// session to start, and unpinned it offers none.
+func TestSessionPanel_FollowsAPinOfTheOpenThread(t *testing.T) {
+	app, _, _, pageURL, _ := followApp(t, true, true)
+	svc := app.pinnedThreads.svc.(*fakePinnedService)
+	k := pinKey(pinnedAgo(120))
+	svc.mu.Lock()
+	svc.threads[k] = CachedThread{Root: messages.MessageItem{TS: k.Thread, UserID: "UHUMAN", Text: "the dock lights stay on all night"}, LastRead: k.Thread}
+	svc.mu.Unlock()
+	part := sessionPartOf(t, app, pageURL, k)
+	offersStart := func() bool { return strings.Contains(part(), `data-prestart="true"`) }
+	if offersStart() {
+		t.Fatal("a thread that is not pinned offers a session to start")
+	}
+	if state, reason := pinThread(t, app, pageURL, "p1", k.Team, k, false); state != "done" {
+		t.Fatalf("pin: %s %q", state, reason)
+	}
+	if !offersStart() {
+		t.Error("pinned while it is open, the thread's panel offers no session to start")
+	}
+	if got := followAct(t, app, pageURL, gui.ActionUnpinThread, "u1", k); got != "done " {
+		t.Fatalf("unpin: %q", got)
+	}
+	if panelThread(app) == k.Channel+"/"+k.Thread && offersStart() {
+		t.Error("unpinned while it is open, the thread's panel still offers a session to start")
+	}
+}
+
+// The part follows a start that waits on Slack's link: the stopped
+// session's Continue is not offered while it waits, and is offered again
+// once Slack gave no link.
+func TestSessionPanel_FollowsAStartThatWaitsOnSlack(t *testing.T) {
+	app, fakes, _, k, pageURL := restoredApp(t, pinned.StateWorking, ranWith)
+	part := sessionPartOf(t, app, pageURL, k)
+	offersContinue := func() bool { return strings.Contains(part(), `data-action="`+gui.ActionContinueSession+`"`) }
+	if !offersContinue() {
+		t.Fatalf("the stopped session offers no Continue:\n%s", part())
+	}
+	readOptions(t, app, pageURL, k)
+	fakes.mu.Lock()
+	fakes.link = func(string, string) (string, error) { return "", os.ErrDeadlineExceeded }
+	fakes.mu.Unlock()
+	cmd, out := app.pageStartSession(gui.Action{Type: gui.ActionStartSession, ID: "f0", Target: gui.Target{TeamID: k.Team, ChannelID: k.Channel, ThreadTS: k.Thread}, Args: &gui.SessionStart{Shown: app.follows.shownChoice(k).String()}})
+	if out.State != gui.Pending {
+		t.Fatalf("the start %+v; want pending", out)
+	}
+	app.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	if offersContinue() {
+		t.Error("while a start waits on Slack's link, the panel still offers Continue")
+	}
+	settleMoves(app, drainCmds(cmd))
+	if !offersContinue() {
+		t.Error("once Slack gave no link, the panel offers no Continue")
+	}
+}
+
+// The part follows what the host finds of Claude in Chrome: a later
+// read's answer that finds it, for a thread whose options slk has read,
+// draws the thread's Chrome row again.
+func TestSessionPanel_FollowsWhatTheHostFindsOfChrome(t *testing.T) {
+	app, _, k, pageURL, _ := followApp(t, true, true)
+	part := sessionPartOf(t, app, pageURL, k)
+	readOptions(t, app, pageURL, k)
+	const none = "extension is not set up on this Mac"
+	if !strings.Contains(part(), none) {
+		t.Fatalf("with no Chrome on this Mac the row does not say so:\n%s", part())
+	}
+	app.Update(sessionReplyMsg{key: k, op: "read", opts: app.follows.choice[k], chrome: true})
+	if strings.Contains(part(), none) {
+		t.Error("the host found Claude in Chrome, and the row still says " + none)
 	}
 }
 
