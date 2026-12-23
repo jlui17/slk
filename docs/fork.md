@@ -4856,6 +4856,26 @@ The frame (`index.html`, `page.css`, `page.js`):
     layer's own scroll from a list scrolling its row into view. Not
     covered: the edit box is not a layer and keeps its own scroll; a
     resize while a layer is open is not walked.
+  - **A kind of control looks one way: menus** (`controlKinds`,
+    `static.mjs`). A menu is a card of rows, the same card and row
+    whichever script opens it: the card's fill, border, 12 px corners
+    and shadow, a row 32 px high with 8 px corners, the row under the
+    pointer and the row the keys are on. Its look is written in three
+    stylesheets (the list in `look-t3-panels.css`, `.pn-menu`,
+    `.sp-menu`), so the rule is on what they say: `static.mjs` reads
+    the default look's rules and fails a menu that lacks one of the
+    kind's declarations or has a second height, with what to write.
+    Every layer of the menus' rank is a menu there or says why it is
+    no card of rows (a field, the emoji picker), so a new menu cannot
+    be left out. Found when it landed: the workspaces menu's rows are
+    34 px high (a row of `kindsKnown`: its fix moves each row). Not
+    read: a rule for a size of window (`@media`), the slk look, and
+    what a row holds (its icon, its key cap). Rejected: one rule in
+    one stylesheet that lists every menu, which is the stronger form
+    and waits for the three files to leave other branches; and a read
+    of computed styles in Chrome, which costs a browser for what the
+    stylesheets say outright. Other kinds (a main button, a panel) are
+    not in the table yet.
   - **One function puts a layer on screen** (`slk.placeLayer`,
     `target.js`). Besides a message's layer it places a layer opened
     from a control: `slk.placeLayer(layer, { beside, side, align, gap })`
