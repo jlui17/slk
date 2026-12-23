@@ -514,6 +514,22 @@ var reduceAppHome reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	return nil, false
 }
 
+// setAppTabsRow puts the tab row of an app DM's Messages tab on mm.
+func setAppTabsRow(mm *messages.Model) {
+	mm.SetHeaderRow(messages.HeaderTabs, func(w int) string { return apphome.TabRow(w, false) })
+}
+
+// appHomeSplit gives mm, the pane of a window being split from the one
+// in front, the tab row that one shows: the open app DM's, once its
+// Home has loaded with a Messages tab. A Home still loading brings the
+// row to both windows when it has (applyAppHome).
+func (a *App) appHomeSplit(mm *messages.Model) {
+	s := &a.appHome
+	if s.channelID != "" && s.channelID == a.activeChannelID && !s.model.Loading() && !s.model.HomeOnly() {
+		setAppTabsRow(mm)
+	}
+}
+
 // applyAppHome shows the loaded Home tab, or the DM when the app has
 // none or it could not be read: the DM then takes the place of the
 // loading Home, and is marked read as m marks it.
@@ -549,7 +565,10 @@ func (a *App) applyAppHome(m appHomeLoadedMsg) tea.Cmd {
 	s.model.SetHomeOnly(!m.home.MessagesTab)
 	s.model.SetView(v)
 	if m.home.MessagesTab {
-		a.messagepane.SetHeaderRow(messages.HeaderTabs, func(w int) string { return apphome.TabRow(w, false) })
+		// Every window that shows the DM: a split of it shows it too.
+		for _, mm := range a.modelsForChannel(m.channelID) {
+			setAppTabsRow(mm)
+		}
 	}
 	if a.view == ViewAppHome {
 		return a.appHomeOpenedCmd()

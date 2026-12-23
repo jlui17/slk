@@ -78,6 +78,7 @@ func (a *App) splitWindow(dir wintree.Dir) tea.Cmd {
 	m := a.newWindowModel(srcCh.Name)
 	a.presence.setChannelHeader(a, m, srcCh.Name, srcCh.ID)
 	m.SetChannelType(srcCh.Type)
+	a.appHomeSplit(m) // fork: apphome.go, an app DM's tab row
 	if src != nil {
 		// Messages() exposes the source's internal slice; the seed
 		// must be a deep copy (see cloneMessageItems in winmodels.go

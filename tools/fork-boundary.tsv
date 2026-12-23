@@ -2363,6 +2363,7 @@ internal/ui/windows.go	hook	func App.focusWindow	.appHomeChannelSelected
 internal/ui/windows.go	hook	func App.focusWindow	.closeAppHome x2		
 internal/ui/windows.go	hook	func App.focusWindow	.pinsChannelOpened		
 internal/ui/windows.go	hook	func App.splitWindow	.activePinsKey		
+internal/ui/windows.go	hook	func App.splitWindow	.appHomeSplit	a window split from an app's direct message shows the Home and Messages tab row as the window it was split from does; the row is set on a window's model, and a new one had none	TestAppHome_SplitFromMessagesKeepsTheTabRow
 internal/ui/windows.go	hook	func App.splitWindow	.setPinsCountRow	a window made by a split shows its channel's pin and bookmark count line from its first draw; the row is set on a window's model, and a new one had none until the next pin or bookmark change	TestPinsBookmarks_CountLineInANewSplitPane
 internal/ui/windows.go	inplace	func App.focusWindow			
 internal/ui/windows.go	inplace	func App.windowBounds			
