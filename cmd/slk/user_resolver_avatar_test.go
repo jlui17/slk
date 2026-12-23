@@ -293,6 +293,7 @@ func TestRequestAvatar_DoesNotBlockTheCaller(t *testing.T) {
 	for i := 0; i < requests; i++ {
 		<-arrived
 	}
+	waitForAvatarBackfills(r) // fork: user_resolver_avatar_fork_test.go
 }
 
 // A webhook sender's own icon, from its messages, is its avatar ahead of

@@ -493,6 +493,7 @@ cmd/slk/user_resolver.go	inplace	func userResolver.resolveOneContext
 cmd/slk/user_resolver.go	inplace	type userResolver			
 cmd/slk/user_resolver.go	removed		const userResolverBatchWindow		
 cmd/slk/user_resolver.go	decl		var userResolverBatchWindow		
+cmd/slk/user_resolver_avatar_test.go	hook	func TestRequestAvatar_DoesNotBlockTheCaller	waitForAvatarBackfills		
 cmd/slk/user_resolver_test.go	hook	func TestResolveDMNames	usernames.NewStore		
 cmd/slk/user_resolver_test.go	hook	func TestResolveDMNames_FallbackPersistsStatusAndEmitsMessage	usernames.NewStore		
 cmd/slk/user_resolver_test.go	inplace	func TestResolveDMNames			
