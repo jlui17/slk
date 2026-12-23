@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,6 +218,9 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 	// build draws the thread with session tr; a nil tr is the thread before
 	// its first session, with its options read or, with reading, not yet.
 	reading, cont, hostNote := false, false, ""
+	// drawn, when set, is the session part as an App drew it for another
+	// thread: the fixture shows it for the open one.
+	var drawn *gui.SessionPanel
 	build := func(tr *claudesession.Transcript) sessionPageFixture {
 		day := fixDay()
 		day[6].Key = open
@@ -241,19 +245,33 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		store.SetThreadState(st)
 		base := gui.SessionPanel{TeamID: "T1", ChannelID: open.Channel, ThreadTS: open.Thread}
 		switch {
+		case drawn != nil:
+			v := *drawn
+			v.TeamID, v.ChannelID, v.ThreadTS = "T1", open.Channel, open.Thread
+			store.SetSessionPanel(v)
 		case tr == nil && reading:
 			base.Prestart, base.Loading, base.Folder, base.Placeholder = true, true, "/work/project", "Start the session to write to it"
 			store.SetSessionPanel(base)
 		case tr == nil:
 			base.Prestart, base.Folder, base.Placeholder = true, "/work/project", "Start the session to write to it"
-			store.SetSessionPanel(sessionOptionsPanel(base, nil, fixtureChoice, fixtureChrome))
+			base.OptionsNote = fixtureNote
+			store.SetSessionPanel(sessionOptionsPanel(base, nil, fixtureChoice, fixtureChrome, fixtureModels))
 		default:
+			// The fake claude names no model of Claude Code's: the session
+			// says the one the thread chose, as a real init line does.
+			if tr.Options.Model == "fake-model" {
+				onModel(tr, open, fixtureModels[fixtureChoice.Model].ID)
+			}
 			v := sessionPanelOf(base, tr, fixNow)
 			v.HostNote = hostNote
 			if v.Stopped != nil {
 				v.Stopped.Continue = cont
 			}
-			store.SetSessionPanel(sessionOptionsPanel(v, tr, fixtureChoice, fixtureChrome))
+			v = sessionOptionsPanel(v, tr, fixtureChoice, fixtureChrome, fixtureModels)
+			if cont {
+				v.Continues = v.Choice // Continue resumes with what the row shows
+			}
+			store.SetSessionPanel(v)
 		}
 		return sessionPageFixture{pinned: part("pinned"), state: part("thread-state"), session: part("session")}
 	}
@@ -271,7 +289,38 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 	for _, e := range hostEvents(t, "steps", open)[27:32] {
 		stepsAnswered.Apply(e, fixAgo(time.Minute))
 	}
+	// The reader's use of Bypass permissions on one thread, step by step
+	// (threadpage_sessionbypass_fork_test.go).
+	bypass := playBypassSteps(t)
+	step := func(v gui.SessionPanel, tr *claudesession.Transcript) sessionPageFixture {
+		drawn = &v
+		defer func() { drawn = nil }()
+		if tr != nil {
+			at := *tr // its App's clock is not the sidebar's: started as v says, a moment ago
+			at.StartedAt = fixNow
+			tr = &at
+		}
+		return build(tr)
+	}
+	// A session on a model with fast mode, started with this speed, whose
+	// claude said this of fast mode ("" when it has not answered yet).
+	fastRunning := func(asked, said string) sessionPageFixture {
+		defer func(was claudesession.Options) { fixtureChoice = was }(fixtureChoice)
+		fixtureChoice.Model, fixtureChoice.Fast = "fable", asked
+		tr := onModel(replayed(t, "plain", open, 10), open, "claude-fable-5-2")
+		tr.Apply(claudesession.Event{Key: sessionKey(open), Options: map[string]string{"fast": asked}}, fixNow)
+		if said != "" {
+			tr.Apply(claudesession.Event{Key: sessionKey(open), Line: json.RawMessage(`{"type":"control_response","response":{"subtype":"success","request_id":"init","response":{"fast_mode_state":"` + said + `"}}}`)}, fixNow)
+		}
+		return build(tr)
+	}
 	all := map[string]sessionPageFixture{
+		"bypass-picked":  step(bypass.picked, nil),
+		"bypass-running": step(bypass.running, bypass.runningT),
+		"bypass-stored":  step(bypass.stored, bypass.storedT),
+		"bypass-next":    step(bypass.next, nil),
+		"bypass-default": step(bypass.byConfig, nil),
+
 		"working":   build(replayed(t, "plain", open, 6)),
 		"following": build(replayed(t, "plain", open, 10)),
 		"long":      build(long),
@@ -279,10 +328,16 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		"replaced":  build(replayed(t, "replaced", open, 9)),
 		"crashed":   build(replayed(t, "crash", open, -1)),
 		"stopped":   build(replayed(t, "plain", open, -1)),
-		"options":   build(replayed(t, "options", open, 16)),
-		"worktree":  build(inWorktree(replayed(t, "plain", open, 10), open)),
-		"prestart":  build(nil),
-		"reading":   func() sessionPageFixture { reading = true; defer func() { reading = false }(); return build(nil) }(),
+		// A session whose model, effort and mode were each set as it ran:
+		// the thread's choice is what claude took, as slk keeps each.
+		"options": func() sessionPageFixture {
+			defer func(was claudesession.Options) { fixtureChoice = was }(fixtureChoice)
+			fixtureChoice.Model, fixtureChoice.Effort, fixtureChoice.Mode = "sonnet", "low", "acceptEdits"
+			return build(onModel(replayed(t, "options", open, 16), open, "claude-sonnet-5-5"))
+		}(),
+		"worktree": build(inWorktree(replayed(t, "plain", open, 10), open)),
+		"prestart": build(nil),
+		"reading":  func() sessionPageFixture { reading = true; defer func() { reading = false }(); return build(nil) }(),
 		// slk quit while the session worked: after the restart it shows
 		// the items slk kept, stopped, with Continue.
 		"quit": func() sessionPageFixture {
@@ -301,6 +356,54 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		"nochrome": func() sessionPageFixture {
 			fixtureChrome = false
 			defer func() { fixtureChrome = true }()
+			return build(nil)
+		}(),
+		// Before any session listed Claude Code's models: the names alone.
+		"unnamed": func() sessionPageFixture {
+			named := fixtureModels
+			fixtureModels = nil
+			defer func() { fixtureModels = named }()
+			return build(nil)
+		}(),
+		// A session whose claude names a model of Claude Code's own.
+		"named": build(onModel(replayed(t, "plain", open, 10), open, "claude-opus-5-6")),
+		// Fast mode: a model Claude Code lists with it, at standard speed
+		// and fast; a session that asked for it and whose claude says it
+		// is on; and the row after a model without it turned it off.
+		"fast-off": func() sessionPageFixture {
+			defer func(was claudesession.Options) { fixtureChoice = was }(fixtureChoice)
+			fixtureChoice.Model = "fable"
+			return build(nil)
+		}(),
+		"fast-on": func() sessionPageFixture {
+			defer func(was claudesession.Options) { fixtureChoice = was }(fixtureChoice)
+			fixtureChoice.Model, fixtureChoice.Fast = "fable", "on"
+			return build(nil)
+		}(),
+		"fast-running": fastRunning("on", "on"),
+		// What else a session on that model says of its speed: fast mode
+		// paused, asked for and not on, asked for with no answer yet, and
+		// never asked for.
+		"fast-paused":      fastRunning("on", "cooldown"),
+		"fast-unavailable": fastRunning("on", "off"),
+		"fast-pending":     fastRunning("on", ""),
+		"fast-standard":    fastRunning("off", "off"),
+		"fast-went-off": func() sessionPageFixture {
+			fixtureNote = "Fast mode is off: Opus 5.6 has none."
+			defer func() { fixtureNote = "" }()
+			return build(nil)
+		}(),
+		// That line with Bypass permissions chosen: the line, then the
+		// warning before Start.
+		"fast-went-off-bypass": func() sessionPageFixture {
+			defer func(was claudesession.Options) { fixtureChoice, fixtureNote = was, "" }(fixtureChoice)
+			fixtureChoice.Mode, fixtureNote = claudesession.ModeBypass, "Fast mode is off: Opus 5.6 has none."
+			return build(nil)
+		}(),
+		// The thread's choice is Claude Code's own default model.
+		"default-model": func() sessionPageFixture {
+			defer func(was claudesession.Options) { fixtureChoice = was }(fixtureChoice)
+			fixtureChoice.Model = "default"
 			return build(nil)
 		}(),
 		// The fake's Markdown reply alone, as it works; then its replies of
@@ -355,38 +458,105 @@ func inWorktree(tr *claudesession.Transcript, k pinned.Key) *claudesession.Trans
 
 // fixtureChoice is the thread's choice in the fixtures: a stopped
 // session's row shows it for the next one.
-var fixtureChoice = claudesession.Options{Model: "opus", Effort: "high", Mode: "auto", Where: "folder", Chrome: "on"}
+var fixtureChoice = claudesession.Options{Model: "opus", Effort: "high", Mode: "auto", Where: "folder", Chrome: "on", Fast: "off"}
 
 // fixtureChrome says the fixtures' Mac has Claude in Chrome; the
 // "nochrome" state draws one that has not.
 var fixtureChrome = true
+
+// fixtureModels is the models Claude Code listed in the fixtures; the
+// "unnamed" state draws a panel before any session listed them.
+var fixtureModels = claudesession.ModelList{
+	"default": {ID: "claude-fable-5-2", Fast: true}, "opus": {ID: "claude-opus-5-6"}, "sonnet": {ID: "claude-sonnet-5-5"},
+	"haiku": {ID: "claude-haiku-5-5"}, "fable": {ID: "claude-fable-5-2", Fast: true},
+}
+
+// fixtureNote is the line the options row says in the "fast-went-off"
+// state.
+var fixtureNote string
+
+// onModel is tr once its claude said it runs on the model with this id,
+// as a real Claude Code's init line does (the fake says "fake-<alias>"),
+// at the effort the fixtures' thread chose.
+func onModel(tr *claudesession.Transcript, k pinned.Key, id string) *claudesession.Transcript {
+	tr.Apply(claudesession.Event{Key: sessionKey(k), Options: map[string]string{"model": id, "effort": fixtureChoice.Effort}}, fixNow)
+	return tr
+}
 
 // The fixtures are in the states they are named for, and the two asks
 // are different requests.
 func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 	all := sessionPageFixtures(t)
 	for name, want := range map[string][]string{
-		"working":       {`data-state="session-working"`, `class="sp-working"`, `data-action="stop-session"`},
-		"following":     {`data-state="following"`, "Worked for 0 s", `<span class="sp-on">Model</span> <b>fake-model</b>`, `<span class="sp-on">Mode</span> <b>Auto</b>`, `data-value="high" aria-checked="true"`},
-		"long":          {`data-state="following"`},
-		"asks":          {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
-		"replaced":      {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
-		"crashed":       {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;"},
-		"quit":          {`data-state="stopped"`, "<b>Stopped while slk was away. It was working when slk last saw it.</b> <kbd>c</kbd> continues it, <kbd>s</kbd> starts a new session.", `data-action="continue-session" data-key="c"`, "slk last saw it here.", "Reading the thread first."},
-		"reconnecting":  {`data-state="session-working"`, `<span class="sp-host">· Reconnecting to the claude host…</span>`},
-		"stopped":       {`data-state="stopped"`, "<b>Stopped by you.</b> <kbd>s</kbd> starts a new session.", `<span class="sp-next">Next session</span>`, `<span class="sp-on">Effort</span> <b>High</b>`},
-		"steps-running": {`data-state="session-working"`, `<span class="sp-sumw">Read 3 files, searched 1 time</span>`, `class="sp-todos"`, "<b>Bash</b> <code>go test ./internal/cache/</code></p>"},
-		"steps-asks":    {`data-state="session-waits"`, "May it run <b>Bash</b> <code>git push origin fix-cache</code>?"},
-		"steps":         {"Read 3 files, edited 1 file, ran 2 commands, searched 1 time, updated the to-do list, used 1 other tool", "1 failed</span>", "Ran 1 command, updated the to-do list", "4 of 4 done", `<p class="sp-answer">Allowed · <b>Bash</b>`, `data-state="following"`, "Worked for 0 s"},
-		"prestart":      {`data-prestart="true"`, "<b>No session yet.</b>", `data-action="start-session" data-key="session">Start`, `<span class="sp-next">Next session</span>`},
-		"reading":       {`data-prestart="true"`, "Reading this thread"},
-		"nochrome":      {`<span class="sp-on">Chrome</span> <b>not available on this machine</b>`, `data-fixed="true"`},
-		"worktree":      {`<span class="sp-on">Where</span> <b>Worktree slack-`, `data-fixed="true"`, `.claude/worktrees/slack-`},
-		"options":       {`<span class="sp-on">Model</span> <b>fake-sonnet</b>`, `<span class="sp-on">Effort</span> <b>Low</b>`, `<span class="sp-on">Mode</span> <b>Accept edits</b>`},
+		"working":              {`data-state="session-working"`, `class="sp-working"`, `data-action="stop-session"`},
+		"following":            {`data-state="following"`, "Worked for 12 s", `<span class="sp-on">Model</span> <b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `data-option="model" data-value="opus" aria-checked="true"`, `<span class="sp-on">Mode</span> <b>Auto</b>`, `data-value="high" aria-checked="true"`, `<span class="sp-age">· started 25 min ago</span>`, `title="Where is set at start"><span class="sp-on">Where</span> <b>In the folder</b></button><span class="sp-fix">set at start</span>`, `<span class="sp-on">Chrome</span> <b>Off</b></button></span></div>`},
+		"long":                 {`data-state="following"`},
+		"asks":                 {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
+		"replaced":             {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
+		"crashed":              {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;"},
+		"quit":                 {`data-state="stopped"`, `data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"`, "<span><b>Stopped while slk was away. It was working when slk last saw it.</b></span></p>", `data-action="continue-session" data-key="c"`, "slk last saw it here.", "Reading the thread first."},
+		"reconnecting":         {`data-state="session-working"`, `<span class="sp-host">· Reconnecting to the claude host…</span>`},
+		"stopped":              {`data-state="stopped"`, "<span><b>Stopped by you.</b></span></p>", `<span class="sp-folder">/work/project</span></p>`, `<span class="sp-next">Next session</span>`, `<span class="sp-on">Model</span> <b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`},
+		"steps-running":        {`data-state="session-working"`, `<span class="sp-sumw">Read 3 files, searched 1 time</span>`, `class="sp-todos"`, "<b>Bash</b> <code>go test ./internal/cache/</code></p>"},
+		"steps-asks":           {`data-state="session-waits"`, "May it run <b>Bash</b> <code>git push origin fix-cache</code>?"},
+		"steps":                {"Read 3 files, edited 1 file, ran 2 commands, searched 1 time, updated the to-do list, used 1 other tool", "1 failed</span>", "Ran 1 command, updated the to-do list", "4 of 4 done", `<p class="sp-answer">Allowed · <b>Bash</b>`, `data-state="following"`, "Worked for 12 s"},
+		"prestart":             {`data-prestart="true"`, `<div class="sp-talk" data-slot="talk"></div>`, "<span><b>No session yet.</b></span></p>", `data-action="start-session" data-key="session">Start`, `<span class="sp-next">Next session</span>`},
+		"reading":              {`data-prestart="true"`, "Reading this thread"},
+		"nochrome":             {`<span class="sp-on">Chrome</span> <b>Not available on this Mac</b><kbd>b</kbd>`, `data-fixed="true"`},
+		"worktree":             {`<span class="sp-on">Where</span> <b>Worktree slack-`, `data-fixed="true"`, `.claude/worktrees/slack-`},
+		"options":              {`title="Model and effort (m)"><span class="sp-on">Model</span> <b>Sonnet 5.5</b> <span class="sp-also" data-option="effort">Low</span>`, `data-option="model" data-value="sonnet" aria-checked="true"`, `data-option="effort" data-value="low" aria-checked="true"`, `data-option="mode" data-value="acceptEdits" aria-checked="true"`, `<div class="sp-optmenu" data-option="effort" data-in="model" aria-label="Effort" hidden>`, `<span class="sp-on">Mode</span> <b>Accept edits</b>`},
+		"named":                {`<span class="sp-on">Model</span> <b>Opus 5.6</b>`, `<span class="sp-oil">Default · Fable 5.2</span>`, `<span class="sp-oil">Sonnet 5.5</span>`, `<span class="sp-oil">Haiku 5.5</span>`, `<span class="sp-oil">Fable 5.2</span>`},
+		"unnamed":              {`<span class="sp-on">Model</span> <b>Opus</b>`, `<span class="sp-oil">Default</span>`, `<span class="sp-oil">Sonnet</span>`, `<span class="sp-oil">Haiku</span>`, `<span class="sp-oil">Fable</span>`},
+		"fast-off":             {`data-choice="fable/high/auto/folder/on"`, `title="Model, effort and speed (m)"><span class="sp-on">Model</span> <b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `<div class="sp-optmenu" data-option="fast" data-in="model" aria-label="Speed" hidden>`, `data-option="fast" data-value="off" aria-checked="true"><span class="sp-oil"><span class="sp-ois"></span>Standard</span>`, `Faster answers, at a higher price per token.`},
+		"fast-on":              {`data-choice="fable/high/auto/folder/on/fast"`, `<span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast"><svg class="i" viewBox="0 0 16 16" aria-hidden="true">`, `</svg>Fast</span><kbd>m</kbd>`, `data-option="fast" data-value="on" aria-checked="true"`},
+		"fast-running":         {`title="Model and effort (m)"><span class="sp-on">Model</span> <b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, `</svg>Fast</span><kbd>m</kbd>`, `data-option="model" data-value="fable" aria-checked="true"`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"><svg`, `</svg></span>Fast</span><span class="sp-fix">set at start</span></p>`},
+		"fast-paused":          {`</svg>Fast paused</span><kbd>m</kbd>`, `</svg></span>Fast paused</span><span class="sp-fix">set at start</span></p>`},
+		"fast-unavailable":     {`</svg>Fast unavailable</span><kbd>m</kbd>`, `</svg></span>Fast unavailable</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code did not turn it on.</span></p>`},
+		"fast-pending":         {`</svg>Fast pending</span><kbd>m</kbd>`, `</svg></span>Fast pending</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code has not confirmed it yet.</span></p>`},
+		"fast-standard":        {`<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"></span>Standard</span><span class="sp-fix">set at start</span></p>`},
+		"default-model":        {`data-choice="default/high/auto/folder/on"`, `<span class="sp-on">Model</span> <b>Default · Fable 5.2</b>`, `data-option="model" data-value="default" aria-checked="true"`, `data-option="fast" data-value="off" aria-checked="true"`},
+		"fast-went-off":        {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `title="Model and effort (m)"`},
+		"fast-went-off-bypass": {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `<div class="sp-press"><span class="sp-warn">`, bypassMarkHTML},
+		// Bypass permissions: chosen before Start and running, each with its
+		// mark on the button and its warning once; stored, the row on the
+		// thread's own mode and the card saying what Continue resumes; the
+		// thread's next panel without any of it.
+		"bypass-picked":  {`data-prestart="true"`, `data-choice="fable/high/bypassPermissions/folder/on/fast"`, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, bypassMarkHTML, `<div class="sp-press"><span class="sp-warn">`, bypassWarningHTML + `<div class="sp-acts"><button type="button" class="sp-btn sp-main" data-action="start-session"`},
+		"bypass-running": {`data-running="true"`, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, bypassMarkHTML, `</div><span class="sp-warn">Claude Code acts without asking.</span></span><span class="sp-og">`, `<b>In the folder</b></button><span class="sp-fix">set at start</span>`, `<span class="sp-on">Chrome</span> <b>On</b></button></span></div>`},
+		"bypass-stored":  {`data-state="stopped"`, `data-action="continue-session"`, `data-choice="fable/high/auto/folder/on/fast" data-continues="fable/high/bypassPermissions/folder/on/fast"`, `<span class="sp-on">Mode</span> <b>Auto</b>`, `<div class="sp-stopped"><p class="sp-warn sp-warnline"><svg`, `</svg><span><span>Continue resumes it in Bypass permissions:</span> <span>Claude Code acts without asking.</span></span></p><p class="sp-why">`, `</b></span></p><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session"`, `<span class="sp-on">Chrome</span> <b>On</b><kbd>b</kbd>`},
+		"bypass-next":    {`data-prestart="true"`, `data-choice="fable/high/auto/folder/on/fast"`, `<span class="sp-on">Mode</span> <b>Auto</b>`},
+		"bypass-default": {`data-prestart="true"`, `/bypassPermissions/`, `<b>Bypass permissions</b>`, `data-option="mode" data-value="bypassPermissions" aria-checked="false"`},
 	} {
 		for _, w := range want {
 			if !strings.Contains(all[name].session, w) {
 				t.Errorf("%s: no %s", name, w)
+			}
+		}
+	}
+	// The warning shows once where a session runs, starts or continues in
+	// Bypass permissions (or where the row shows it from config.toml, and
+	// slk refuses the start), and nowhere else; the mark is on the button that
+	// names the mode, and with it the panel has one triangle outside its
+	// menus, not two. Chrome is on before, during and after that run.
+	for name, fx := range all {
+		warns, marks := 0, 0
+		switch name {
+		case "bypass-picked", "bypass-running", "bypass-default", "fast-went-off-bypass":
+			warns, marks = 1, 1
+		case "bypass-stored":
+			warns = 1
+		}
+		if got, mark := strings.Count(fx.session, `class="sp-warn`), strings.Count(fx.session, `class="sp-mark"`); got != warns || mark != marks {
+			t.Errorf("%s: the warning shows %d times, the mark %d", name, got, mark)
+		}
+		if strings.HasPrefix(name, "bypass-") && !strings.Contains(fx.session, `<span class="sp-on">Chrome</span> <b>On</b>`) {
+			t.Errorf("%s: Chrome is not On", name)
+		}
+		// A running session says "set at start" once in its row, and once
+		// more in its menu's Speed list when it has one.
+		if strings.Contains(fx.session, `data-running="true"`) {
+			if got, want := strings.Count(fx.session, "set at start</span>"), 1+strings.Count(fx.session, `class="sp-oset"`); got != want {
+				t.Errorf("%s: \"set at start\" shows %d times, want %d", name, got, want)
 			}
 		}
 	}
@@ -395,6 +565,14 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		t.Errorf("the asks' requests %q and %q", a, b)
 	}
 }
+
+// bypassWarningHTML is the warning's words, after its shape, in the card
+// before Start's button.
+const bypassWarningHTML = `</svg>Claude Code acts without asking.</span>`
+
+// bypassMarkHTML is the end of the Mode button that names Bypass
+// permissions: its mark, then the value.
+const bypassMarkHTML = `</svg></span><b>Bypass permissions</b><kbd>p</kbd>`
 
 // between is the text of s after the first from, up to the next to.
 func between(s, from, to string) string {

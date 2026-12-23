@@ -142,6 +142,7 @@ func (a *App) claudeDialed(m claudeDialedMsg) tea.Cmd {
 func (a *App) sessionWelcomed(w claudesession.Welcome) tea.Cmd {
 	f := &a.follows
 	f.lostAt, f.gaveUp, f.hostStale, f.welcomed = time.Time{}, false, w.Stale, w.Sessions
+	a.modelsListed(w.Models) // threadpage_sessionmodels_fork.go
 	present := map[pinned.Key]bool{}
 	var cmds []tea.Cmd
 	for _, s := range w.Sessions {
@@ -257,20 +258,28 @@ func (a *App) sessionsGone(present map[pinned.Key]bool) tea.Cmd {
 // one was away), or a new transcript for one another slk started; only
 // for a thread pinned in the active workspace, and an ended one only as
 // slk's copy of it. The record takes the options the welcome names.
+// Whether or not slk takes it up, a session it did not hold already
+// withdraws the reader's choice of Bypass permissions for the thread,
+// which was not made beside it (threadpage_sessionbypass_fork.go).
 func (a *App) sessionJoined(k pinned.Key, s claudesession.HostSession) tea.Cmd {
 	f := &a.follows
 	t, r := f.byKey[k], f.records[k]
 	_, launching := f.launching[k]
 	ours := t != nil && r.SessionID == s.SessionID
 	switch {
-	case launching || f.starting[k] || k.Team != a.activeTeamID:
+	case launching || f.starting[k]:
 		return nil
 	case t != nil && t.State != pinned.StateStopped && t.Run == s.Run:
 		t.Rejoined(s, a.now()) // its own: the replay goes on
 		return nil
 	case t != nil && s.Exit != nil && t.Run == s.Run && t.Seen >= s.N:
 		return nil // it has all of it
-	case s.Exit != nil && !ours:
+	}
+	if f.bypassChosen(k) {
+		f.bypassSpent(k) // threadpage_sessionbypass_fork.go
+		a.followChanged()
+	}
+	if k.Team != a.activeTeamID || (s.Exit != nil && !ours) {
 		return nil
 	}
 	if _, pinnedHere := a.pinnedThread(k); !pinnedHere {

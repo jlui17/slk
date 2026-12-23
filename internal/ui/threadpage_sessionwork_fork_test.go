@@ -243,13 +243,18 @@ func sessionWorkStates(t *testing.T, k pinned.Key) map[string]*claudesession.Tra
 }
 
 // workWhat is what a task is as the panel draws it: in the code face,
-// each word in its own span.
-func workWhat(what string) string {
+// each word in its own span. workAgentTask is an agent's task on the
+// background line and in its rows: the same words in the line's own face.
+func workWhat(what string) string { return `<code>` + workWords(what) + `</code>` }
+
+func workAgentTask(what string) string { return `<span class="sp-task">` + workWords(what) + `</span>` }
+
+func workWords(what string) string {
 	var words []string
 	for _, w := range strings.Split(what, " ") {
 		words = append(words, `<span class="sp-w">`+html.EscapeString(w)+`</span>`)
 	}
-	return `<code>` + strings.Join(words, " ") + `</code>`
+	return strings.Join(words, " ")
 }
 
 // The fixtures of background work are in the states they are named for:
@@ -268,7 +273,11 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 		if age != "" {
 			age = ` <span class="sp-n">` + age + `</span>`
 		}
-		return toolIcon + says + words + `</span><span class="sp-what">` + age + ` ` + workWhat(what) + `</span></summary></details>`
+		name := workWhat(what)
+		if words == "agent " {
+			name = workAgentTask(what)
+		}
+		return toolIcon + says + words + `</span><span class="sp-what">` + age + ` ` + name + `</span></summary></details>`
 	}
 	// More than one: the chevron and no icon, then the counts.
 	counts := func(n string) string {
@@ -278,7 +287,11 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 		if age != "" {
 			age = ` <span class="sp-n">` + age + `</span>`
 		}
-		return `<p class="sp-tool">` + toolIcon + `<b>` + kind + `</b> ` + workWhat(what) + age + `</p>`
+		name := workWhat(what)
+		if kind == "Agent" {
+			name = workAgentTask(what)
+		}
+		return `<p class="sp-tool">` + toolIcon + `<b>` + kind + `</b> ` + name + age + `</p>`
 	}
 	hostile := `echo "<img src=x onerror=alert(1)>" && cat '</code></p><script>alert(1)</script>' && sleep 600`
 	// An end that did not fail: the tool icon, the words, a colon, what it was.

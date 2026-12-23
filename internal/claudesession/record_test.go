@@ -99,6 +99,25 @@ func TestRestored(t *testing.T) {
 	}
 }
 
+// What claude said of the last run is not said of the one Continue
+// starts: a session that ran fast says nothing of its speed, continued,
+// until claude answers again (the row then says what was asked).
+func TestContinued_ForgetsWhatClaudeSaidOfTheLastRun(t *testing.T) {
+	at := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	tr := NewTranscript("T1/C1/1.2", "/w", "first", at)
+	tr.Apply(Event{Key: "T1/C1/1.2", N: 1, Started: &Started{Folder: "/w", Run: "r1", Options: map[string]string{"model": "fable", "fast": "on"}}}, at)
+	tr.Apply(Event{Key: "T1/C1/1.2", N: 2, Line: []byte(`{"type":"control_response","response":{"subtype":"success","response":{"fast_mode_state":"on"}}}`)}, at)
+	tr.Apply(Event{Key: "T1/C1/1.2", N: 3, Line: []byte(`{"type":"system","subtype":"init","model":"claude-fable-5-2","mcp_servers":[{"name":"claude-in-chrome","status":"connected"}]}`)}, at)
+	tr.Apply(Event{Key: "T1/C1/1.2", N: 4, Exit: &Exit{}}, at)
+	if tr.State != pinned.StateStopped || tr.Fast != "on" || tr.Chrome != "connected" {
+		t.Fatalf("the stopped session: %s, fast %q, chrome %q", tr.State, tr.Fast, tr.Chrome)
+	}
+	tr.Continued("", at)
+	if tr.Fast != "" || tr.Chrome != "" || tr.Init {
+		t.Errorf("continued: fast %q, chrome %q, init %v; want nothing said yet", tr.Fast, tr.Chrome, tr.Init)
+	}
+}
+
 // Continue brings a stopped session back: waiting for a prompt, or
 // working on the message slk sends with it. A running one is left be.
 func TestContinued(t *testing.T) {

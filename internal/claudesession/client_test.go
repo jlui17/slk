@@ -118,18 +118,23 @@ func TestClient_RequestsCarryTheirFieldsAndTakeTheHostsAnswer(t *testing.T) {
 	}
 
 	// about: the host's answer carries what this Mac offers.
+	// Of the models it lists, the client keeps an alias slk offers with an
+	// id of letters, digits, dots and dashes, and nothing else.
 	type about struct {
 		chrome bool
+		models ModelList
 		err    error
 	}
 	got := make(chan about, 1)
-	go func() { c, err := c.About(ctx(t)); got <- about{c, err} }()
+	go func() { c, m, err := c.About(ctx(t)); got <- about{c, m, err} }()
 	req = h.next(t)
 	if req["op"] != "about" {
 		t.Errorf("about request %v", req)
 	}
-	h.send(map[string]any{"reply": req["id"], "ok": true, "chrome": true})
-	if a := <-got; !a.chrome || a.err != nil {
+	h.send(map[string]any{"reply": req["id"], "ok": true, "chrome": true, "models": map[string]any{
+		"opus": map[string]any{"id": "claude-opus-5-6"}, "sonnet": map[string]any{"id": "<b>sonnet</b>", "fast": true}, "gpt": map[string]any{"id": "claude-opus-5-6"},
+		"fable": map[string]any{"id": "claude-fable-5-2", "fast": true}}})
+	if a := <-got; !a.chrome || a.err != nil || len(a.models) != 2 || a.models["opus"] != (ModelInfo{ID: "claude-opus-5-6"}) || a.models["fable"] != (ModelInfo{ID: "claude-fable-5-2", Fast: true}) {
 		t.Errorf("about: %+v", a)
 	}
 

@@ -170,8 +170,8 @@ func TestNoSlackThread_KeptAsAPinnedSlackThreadIs(t *testing.T) {
 	v = pinnedVersion(t, db)
 
 	// Its session's options, record and items.
-	must(db.SaveSessionOption(k.Team, k.Channel, k.Thread, "model", "opus", "high", "plan", "worktree", "on"))
-	if model, effort, mode, where, chrome, ok, err := db.SessionOptions(k.Team, k.Channel, k.Thread); err != nil || !ok ||
+	must(db.SaveSessionOption(k.Team, k.Channel, k.Thread, "model", "opus", "high", "plan", "worktree", "on", ""))
+	if model, effort, mode, where, chrome, _, ok, err := db.SessionOptions(k.Team, k.Channel, k.Thread); err != nil || !ok ||
 		model != "opus" || effort != "high" || mode != "plan" || where != "worktree" || chrome != "on" {
 		t.Errorf("its options read %q %q %q %q %q %v %v", model, effort, mode, where, chrome, ok, err)
 	}

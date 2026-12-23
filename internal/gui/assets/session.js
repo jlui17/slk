@@ -14,9 +14,9 @@
 // session follows that thread, and he has not hidden it (s, its chip,
 // the panel's hide button); it shows again for a session that starts.
 // A pinned thread with no session shows it only when he asks (s, or the
-// header's Follow): before its first session it says none runs yet,
-// asks slk for the thread's kept options (read-session-options) and
-// then shows them in the row with Start, so he chooses them before
+// header's Follow): before its first session its card says none runs
+// yet, it asks slk for the thread's kept options (read-session-options)
+// and then shows them in the row with Start, so he chooses them before
 // anything starts. s again, or a click on Start, starts it with what the
 // row shows (never Enter, which a menu takes); hiding it starts nothing
 // and keeps his choice.
@@ -37,15 +37,23 @@
 // nothing. An answer names the ask it was drawn for, which slk and the
 // claude host check again. Only his own key or click starts a session.
 //
-// Under the box, the options row (sessionoptions.go) shows the model,
-// the effort, the permission mode, where the session runs and Chrome (or,
-// with none running, what the next one starts with); m, e, p, w and b in the
-// panel, or a click on one, open its menu, a layer: j and k move, Enter
-// or a click chooses, Esc closes. Where is set when a session starts:
-// while one runs its button opens nothing and says so. A choice acts only inside his own act, on
-// an item that has been still for the still time, and only with a name
-// the page offers (offered); the row changes once slk shows the host's
-// word for it.
+// Under the box, the options row (sessionoptions.go) shows the model
+// with its effort and speed, the permission mode, where the session runs
+// and Chrome (or, with none running, what the next one starts with); m,
+// p, W and b in the panel, or a click on one, open its menu, a layer: j
+// and k move, Enter or a click chooses, Esc closes. Where, Chrome and
+// the speed are set when a session starts: while one runs W and b open
+// nothing and say so, and the model's menu says the speed in a row that
+// cannot be chosen. A choice acts only inside his own act, on an item
+// that has been still for the still time, and only with a name the page
+// offers (offered); the row changes once slk shows the host's word for
+// it.
+//
+// The box, the options row, the foot and the card's buttons with what it
+// says of them are on screen in a window of any height (fit): a panel
+// too short for its whole card puts the card's first line beside its
+// buttons and drops claude's stderr, then takes the height it needs from
+// the thread above it.
 //
 // Its names stay inside it: every script shares one global scope.
 (() => {
@@ -179,8 +187,32 @@
     drawPrimary(true);
     if (fresh && shownFor) closeMenu();
     shownFor = k;
+    fit();
     drawMenu();
   }
+  // fit keeps what the reader acts on in view when the panel is short
+  // (under the thread, in a short window): the box, the options row, the
+  // foot, and the card's buttons with what it says of them. A stopped or
+  // not yet started session's card becomes one row, why it stopped at
+  // the left of its buttons, without claude's stderr (.sp-short), and if
+  // that is not enough the panel takes the height it needs. An ask's
+  // card stays whole. A
+  // transcript left with less than a line's height is not shown
+  // (.sp-tight).
+  const lineHeight = 22; // px, a line of the transcript (session.css, .sp-scroll)
+  function fit() {
+    if (!shownFor) return;
+    const card = cardSlot.querySelector('.sp-stopped');
+    card?.classList.remove('sp-short');
+    panel.style.minHeight = '';
+    const over = () => panel.scrollHeight > panel.clientHeight;
+    if (over() && card?.querySelector('.sp-acts')) card.classList.add('sp-short');
+    if (over()) panel.style.minHeight = `${panel.scrollHeight}px`;
+    const pad = getComputedStyle(talk);
+    panel.classList.toggle('sp-tight', talk.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) < lineHeight);
+  }
+  new ResizeObserver(fit).observe(document.getElementById('col-main'));
+  for (const el of [fieldRow, optsSlot]) new ResizeObserver(fit).observe(el);
   // The transcript's folds (sessiongroups.go: a run of tool calls, a
   // command's output, an edit's lines) are drawn shut; opened holds the
   // ones the reader opened, by thread and key, and each draw opens them again
@@ -233,7 +265,7 @@
   // anywhere in the transcript, and folds it when the line was in view
   // and open.
   const fitWork = () => {
-    const lines = [...talk.querySelectorAll('details.sp-workfold[data-one], details.sp-workend, details.sp-workfold[open] .sp-calls > .sp-tool')].map((d) => [d, d.querySelector('code')]).filter(([, what]) => what);
+    const lines = [...talk.querySelectorAll('details.sp-workfold[data-one], details.sp-workend, details.sp-workfold[open] .sp-calls > .sp-tool')].map((d) => [d, d.querySelector('code, .sp-task')]).filter(([, what]) => what);
     for (const [d] of lines) d.removeAttribute('data-cut');
     const cut = lines.map(([d, what]) => {
       if (what.scrollWidth <= what.clientWidth) return '';
@@ -416,6 +448,12 @@
     }
     send('stop-session');
   }
+  // What a start or a continue says when the page refuses it because
+  // the row was just drawn again: the sentence slk refuses the same press
+  // with when the row it names is not the thread's (startChanged and
+  // continueSession, internal/ui), so the reader meets one sentence.
+  const startChanged = "The thread's options changed as it started, so nothing was started. Look at them, then start again.";
+  const continueChanged = "The session's options changed as you pressed Continue, so nothing was continued. Look at them, then continue again.";
   // start starts a new session for a stopped one: only his own key or
   // click (slk.inAct), and only once its button has been still. s hides
   // the panel while the session runs and starts one once it stopped: an
@@ -435,16 +473,17 @@
     // start names what it shows, which slk starts with only if it is
     // still the thread's.
     if ([...optsSlot.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
-      slk.toast(`The options just changed. Look at them, then ${again(keys.session)}.`, 'refused');
+      slk.toast(startChanged, 'refused');
       return;
     }
     send('start-session', { shown: root.dataset.choice || '' });
   }
-  // cont continues the stopped session where it stopped, with the options
-  // its row shows: only his own key or click, only on a Continue that has
-  // been still, so a c pressed as the card appears continues nothing. As
-  // with Start, the row must have held still too, and the continue names
-  // what it shows.
+  // cont continues the stopped session where it stopped: only his own key
+  // or click, only on a Continue that has been still, so a c pressed as
+  // the card appears continues nothing. As with Start, the row must have
+  // held still too, and the continue names what the part says Continue
+  // resumes with (data-continues: the row's options, but in Bypass
+  // permissions when the session ran in it, which the card says).
   function cont(t = stillAt()) {
     const b = contBtn();
     if (!b || !slk.inAct() || running()) return;
@@ -453,10 +492,10 @@
       return;
     }
     if ([...optsSlot.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
-      slk.toast(`The options just changed. Look at them, then ${again('c')}.`, 'refused');
+      slk.toast(continueChanged, 'refused');
       return;
     }
-    send('continue-session', { shown: root.dataset.choice || '' });
+    send('continue-session', { shown: root.dataset.continues || '' });
   }
 
   // submit sends the box's text: a prompt, or with an ask open, its
@@ -673,9 +712,14 @@
       { keys: ['X'], label: 'End the session' },
       { keys: [keys.session], label: 'Hide the panel, or start a session' },
       { keys: ['c'], label: 'Continue a session that stopped' },
-      { keys: ['m', 'e', 'p', 'w', 'b'], label: 'Choose the model, the effort, the permission mode, where it runs, Chrome' },
+      { keys: ['m'], label: 'Model, effort and speed' },
+      { keys: ['p'], label: 'Permission mode' },
+      { keys: ['W', 'b'], label: 'Where it runs and Chrome, before a session starts' },
       { keys: ['Esc'], label: 'Back to the thread' },
     ],
+    // The session's own acts come first: a line too narrow for every hint
+    // drops hints whole from its end (page.js, keyline), Esc and Scroll
+    // before a key that acts on the session.
     hints: () => {
       const out = [];
       if (askBtn(true)) {
@@ -683,15 +727,19 @@
         out.push({ keys: ['n'], label: 'Deny', run: () => here() && answer(false) });
       }
       if (running()) out.push({ keys: ['i'], label: 'Write', run: () => here() && slk.cursor(field) });
-      out.push({ keys: ['j', 'k'], label: 'Scroll' });
       if (workFold()) out.push({ keys: ['r'], label: 'Background work', run: () => here() && toggleWork() });
       if (root?.dataset.state === 'session-working') out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
-      if (running()) out.push({ keys: ['X'], label: 'End session', run: () => here() && stop() });
-      out.push({ keys: ['m', 'e', 'p', 'w', 'b'], label: 'Model, effort, mode, where, Chrome' });
-      if (contBtn() && !running()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
-      out.push(running()
-        ? { keys: [keys.session], label: 'Hide', run: () => here() && toggle(key()) }
-        : { keys: [keys.session], label: hasSession() ? 'Start a new session' : 'Start', run: () => here() && start() });
+      if (running()) {
+        out.push({ keys: ['X'], label: 'End session', run: () => here() && stop() });
+        // While it runs W and b change nothing (set at start).
+        out.push({ keys: ['m', 'p'], label: 'Model, mode' });
+        out.push({ keys: [keys.session], label: 'Hide', run: () => here() && toggle(key()) });
+      } else {
+        if (contBtn()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
+        out.push({ keys: [keys.session], label: hasSession() ? 'Start a new session' : 'Start', run: () => here() && start() });
+        out.push({ keys: ['m', 'p', 'W', 'b'], label: 'Model, mode, where, Chrome' });
+      }
+      out.push({ keys: ['j', 'k'], label: 'Scroll' });
       out.push({ keys: ['Esc'], label: 'Back to the thread', run: back });
       return out;
     },
@@ -711,16 +759,22 @@
   // offered is every name the page sends for each option: slk's table
   // (internal/claudesession/options.go) and the claude host's (host.py)
   // hold the same, and each refuses any other. bypassPermissions is
-  // not one.
+  // sent only as the reader's own choice in the mode's menu; slk holds
+  // it for the thread's next start or continue alone (docs/fork.md,
+  // "Bypass permissions is chosen for one session").
   const offered = {
     model: ['default', 'opus', 'sonnet', 'haiku', 'fable'],
     effort: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
-    mode: ['default', 'acceptEdits', 'plan', 'auto'],
+    mode: ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'],
     where: ['folder', 'worktree'],
     chrome: ['on', 'off'],
+    fast: ['off', 'on'],
   };
-  // The key that opens each option's menu in the panel.
-  const optionKeys = { m: 'model', e: 'effort', p: 'mode', w: 'where', b: 'chrome' };
+  // The key that opens each option's menu in the panel. None is a key
+  // that acts on a thread in the sidebar (slk.pinned.keys: e settles, w
+  // snoozes; tools/pagetest/static.mjs holds the two apart): the effort
+  // is reached through m, and where it runs is W.
+  const optionKeys = { m: 'model', p: 'mode', W: 'where', b: 'chrome' };
 
   const menu = make('div', 'sp-menu');
   menu.hidden = true;
@@ -730,56 +784,165 @@
   let menuFor = ''; // the option whose menu is open
   let menuClosedAt = -Infinity; // when the menu last closed, a choice included
   const stillAfterMenu = 400; // ms: the press's still time (page.js, clickStill)
-  const menuKb = slk.rows('session options', () => [...menu.querySelectorAll('.sp-oi')], (i) => i.dataset.value, { wrap: true });
+  const menuKb = slk.rows('session options', () => [...menu.querySelectorAll('.sp-oi')], (i) => `${i.dataset.option} ${i.dataset.value}`, { wrap: true });
   const optBtn = (o) => optsSlot.querySelector(`.sp-opt[data-option="${o}"]`);
+  // menuOf is the option whose button and menu hold option: its own, or
+  // the one slk drew it in (the effort is in the model's, as in T3
+  // Code's composer). columns is the open menu's options, in order.
+  const menuOf = (o) => optsSlot.querySelector(`.sp-optmenu[data-option="${o}"]`)?.dataset.in || o;
+  const columns = () => [...new Set([...menu.querySelectorAll('.sp-oi')].map((i) => i.dataset.option))];
+  const offeredNoun = (o) => optsSlot.querySelector(`.sp-optmenu[data-option="${o}"]`)?.getAttribute('aria-label') || '';
+  // toColumn puts the keyboard on option's choice in the open menu.
+  // reveal brings the keyboard's row into view in a menu that scrolls (a
+  // window too short for it whole): a list's first row with its heading.
+  const reveal = () => {
+    const at = menuKb.el();
+    if (!at || menu.scrollHeight <= menu.clientHeight) return;
+    for (const el of [at, at.previousElementSibling]) if (el === at || el?.matches('.sp-ml')) slk.ownScroll(el, (e) => e.scrollIntoView({ block: 'nearest' }));
+  };
+  const toColumn = (o) => {
+    menuKb.set(menu.querySelector(`.sp-oi[data-option="${o}"][aria-checked="true"]`) || menu.querySelector(`.sp-oi[data-option="${o}"]`));
+    reveal();
+  };
 
-  // openMenu opens option's menu with the keyboard on the thread's
-  // choice, inside his act.
+  // openMenu opens the menu that holds option, with the keyboard on the
+  // thread's choice of it, inside his act.
   function openMenu(option) {
-    if (!shows() || !optBtn(option)) return;
+    const of = menuOf(option);
+    if (!shows() || !optBtn(of)) return;
     // A fixed option (Where or Chrome while a session runs, Chrome on a
-    // Mac without it) opens nothing; its title says why.
-    if (optBtn(option).dataset.fixed) {
-      slk.toast(`${optBtn(option).title.replace(/ \(\w\)$/, '')}.`, 'refused');
+    // Mac without it) opens nothing; its title says why, and its key says
+    // the same, plainly: nothing is wrong.
+    if (optBtn(of).dataset.fixed) {
+      slk.toast(`${optBtn(of).title.replace(/ \(\w\)$/, '')}.`);
       return;
     }
     closeMenu();
-    menuFor = option;
+    menuFor = of;
     menu.hidden = false;
     drawMenu();
-    menuKb.set(menu.querySelector('.sp-oi[aria-checked="true"]') || menu.querySelector('.sp-oi'));
+    toColumn(option);
     slk.keyline();
   }
   function closeMenu() {
     if (menu.hidden) return;
     menuClosedAt = performance.now();
     menu.hidden = true;
+    field.placeholder = root?.dataset.placeholder || '';
     optBtn(menuFor)?.removeAttribute('aria-expanded');
     menuFor = '';
     slk.keyline();
+  }
+  // cuttable is what a menu's side may not cut, each as a box: the box's
+  // and the card's buttons, the row's other buttons with "Next session"
+  // (a menu of the row's second line lies over its first; a button of the
+  // row counts from its first word, since its ground hangs left of the
+  // box with nothing in it), and every line of the card's words.
+  function cuttable() {
+    const out = [...fieldRow.querySelectorAll('.sp-send, .sp-int'), ...cardSlot.querySelectorAll('.sp-btn'), ...optsSlot.querySelectorAll('.sp-next')].map((b) => b.getBoundingClientRect());
+    for (const o of optsSlot.querySelectorAll('.sp-opt:not([aria-expanded="true"])')) {
+      const r = o.getBoundingClientRect();
+      out.push({ left: o.firstElementChild.getBoundingClientRect().left, right: r.right, top: r.top, bottom: r.bottom });
+    }
+    const words = document.createRange();
+    for (const el of cardSlot.querySelectorAll('.sp-why > span, .sp-warn, .sp-cnote, .sp-stderr, .sp-lab, .sp-q, .sp-hint')) {
+      const clip = el.getBoundingClientRect();
+      words.selectNodeContents(el);
+      for (const r of words.getClientRects()) out.push({ left: Math.max(r.left, clip.left), right: Math.min(r.right, clip.right), top: r.top, bottom: r.bottom });
+    }
+    return out.filter((r) => r.right > r.left && r.bottom > r.top);
   }
   // drawMenu draws the open menu from the items slk drew last; an item
   // drawn as before keeps its element, and so its still time.
   function drawMenu() {
     if (menu.hidden) return;
     const btn = optBtn(menuFor);
-    const src = optsSlot.querySelector(`.sp-optmenu[data-option="${menuFor}"]`);
-    if (!btn || !src) return closeMenu();
-    const lab = make('p', 'sp-ml');
-    lab.dataset.key = `lab-${menuFor}`;
-    lab.textContent = src.getAttribute('aria-label') || '';
-    slk.keyed(menu, [lab, ...[...src.children].map((c) => c.cloneNode(true))]);
-    menu.setAttribute('aria-label', lab.textContent);
+    const srcs = [...optsSlot.querySelectorAll(`.sp-optmenu[data-option="${menuFor}"], .sp-optmenu[data-in="${menuFor}"]`)];
+    if (!btn || !srcs.length) return closeMenu();
+    const list = (src) => {
+      const lab = make('p', 'sp-ml');
+      lab.dataset.key = `lab-${src.dataset.option}`;
+      lab.textContent = src.getAttribute('aria-label') || '';
+      return [lab, ...[...src.children].map((c) => c.cloneNode(true))];
+    };
+    // One option: its list. More (the model, its effort, and the speed
+    // when the model has fast mode): a list each, the first the menu's
+    // own; session.css puts the first two side by side and the rest under.
+    const cols = srcs.length > 1;
+    menu.classList.toggle('sp-cols', cols);
+    if (!cols) slk.keyed(menu, list(srcs[0]));
+    else {
+      slk.keyed(menu, srcs.map((src) => {
+        const col = make('div', 'sp-mc');
+        col.setAttribute('role', 'group');
+        col.setAttribute('aria-label', src.getAttribute('aria-label') || '');
+        col.append(...list(src));
+        return col;
+      }), undefined, (el) => el.classList.contains('sp-mc'));
+    }
+    menu.setAttribute('aria-label', btn.title.replace(/ \(\w\)$/, ''));
     btn.setAttribute('aria-expanded', 'true');
     menuKb.mark();
-    // Over its button when there is room (the row is the panel's
-    // last), else under it; 8 px inside the window.
+    // Over its button, ending 4 px above it (the row is the panel's
+    // last, and stays in view under its menu); 8 px inside the window
+    // and 4 px under the thread's header where that is over it, and a
+    // menu taller than that room scrolls inside itself. Its top
+    // edge cuts no box near its top, and lies along none within 3 px:
+    // the thread's reply box, and the card (a menu never starts inside
+    // the card). Such a box is under the
+    // menu whole, 3 px past its edge, and the menu is the taller for it:
+    // the height it gains is under its last line (of several lists, the
+    // last list's: session.css), so its heading starts where every
+    // menu's does. Its left edge is its
+    // button's, or the box's for a button whose ground hangs left of the
+    // box, and it does not pass the box's right edge where it has room.
+    // It is as wide as its rows, but leaves no piece of a button or of
+    // the card's words showing beside it: an edge that would cut one is
+    // the box's edge on that side instead, so the menu covers it whole.
+    // The box's edges are the card's while the box is not shown (a short
+    // window's stopped card, session.css).
+    // The model's menu, of several lists, is the box's width wherever
+    // the box is the wider, so it has one size whatever is behind it.
+    // A side put at the box's edge lies 3 px past it (past): the card's
+    // border is under it, and so are the ends of the thread's lines,
+    // which reach 2.5 px past the box when the panel is under the
+    // thread; then the other side, if it is at the box's edge, lies as
+    // far past it. The box has no hint while a menu lies over it: the
+    // menu's edge would cut its words.
+    menu.style.width = '';
+    menu.style.height = '';
+    menu.style.maxHeight = '';
     const a = btn.getBoundingClientRect();
-    const left = Math.max(8, Math.min(a.left, innerWidth - 8 - menu.offsetWidth));
-    let top = a.top - 4 - menu.offsetHeight;
-    if (top < 8) top = Math.min(a.bottom + 4, innerHeight - 8 - menu.offsetHeight);
+    const box = (fieldRow.getClientRects().length ? fieldRow : cardSlot).getBoundingClientRect();
+    const edge = { left: Math.max(8, box.left), right: Math.min(box.right, innerWidth - 8) };
+    const past = { left: Math.max(8, edge.left - 3), right: Math.min(edge.right + 3, innerWidth - 8) };
+    let left = Math.max(8, Math.min(Math.max(a.left, box.left), edge.right - menu.offsetWidth));
+    let right = left + menu.offsetWidth;
+    const bottom = a.top - 4;
+    const rows = menu.offsetHeight;
+    let top = bottom - rows;
+    const over = (el) => { const r = el.getBoundingClientRect(); return r.left < Math.max(right, past.right) && Math.min(left, past.left) < r.right ? r : null; };
+    const reply = over(document.getElementById('box-shell'));
+    const whole = reply ? [[reply.top, reply.bottom]] : [];
+    const card = cardSlot.querySelector('.sp-ask, .sp-stopped');
+    if (card) whole.unshift([card.getBoundingClientRect().top, card.getBoundingClientRect().bottom]);
+    for (const [from, to] of whole) if (from - 3 < top && top < to + 3) top = from - 3;
+    top = Math.max(8, (over(document.getElementById('head'))?.bottom ?? 0) + 4, top);
+    if (bottom - top < rows) menu.style.maxHeight = `${bottom - top}px`;
+    else if (bottom - top > rows) menu.style.height = `${bottom - top}px`;
+    if (cols && edge.right - edge.left > right - left) ({ left, right } = past);
+    for (const r of cuttable()) {
+      if (r.bottom <= top || r.top >= bottom) continue;
+      if (r.left < left && left < r.right) left = Math.min(left, past.left);
+      if (r.left < right && right < r.right) right = Math.max(right, past.right);
+    }
+    if (right === past.right && Math.abs(left - edge.left) < 0.5) left = past.left;
+    if (left === past.left && Math.abs(right - edge.right) < 0.5) right = past.right;
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
+    if (right - left !== menu.offsetWidth) menu.style.width = `${right - left}px`;
+    const f = field.getBoundingClientRect();
+    field.placeholder = f.left < right && left < f.right && f.top < bottom && top < f.bottom ? '' : root?.dataset.placeholder || '';
   }
   addEventListener('resize', () => drawMenu());
 
@@ -787,15 +950,34 @@
   // only a name the page offers, and only once the item has been still
   // for the still time, so a key or a click as the menu opens or changes
   // chooses nothing (a mode that asks less included).
+  // A choice in the menu's first column of several (a model) keeps the
+  // menu open and takes the keyboard to the next (its effort), as T3
+  // Code's picker does; every other choice closes it. The choice the
+  // thread already has sends nothing.
   function choose(item, t = stillAt()) {
-    const option = menuFor;
-    if (!item || !slk.inAct() || !offered[option]?.includes(item.dataset.value) || item.dataset.option !== option) return;
+    const option = item?.dataset.option;
+    if (!item || !slk.inAct() || menuOf(option) !== menuFor || !offered[option]?.includes(item.dataset.value)) return;
     if (!slk.keyStill(item, t)) {
       slk.toast(`The menu just opened or changed. Look, then ${again('Enter')}.`, 'refused');
       return;
     }
-    closeMenu();
-    send('set-session-option', { option, value: item.dataset.value });
+    const next = option === menuFor && columns()[1];
+    if (next) toColumn(next);
+    else closeMenu();
+    if (item.getAttribute('aria-checked') !== 'true') send('set-session-option', { option, value: item.dataset.value });
+  }
+  // moveRow moves the keyboard d rows in its column, round its ends;
+  // moveColumn to the column d on, on that option's choice.
+  function moveRow(d) {
+    const at = menuKb.el();
+    const all = [...menu.querySelectorAll('.sp-oi')].filter((i) => !at || i.dataset.option === at.dataset.option);
+    if (all.length) menuKb.set(all[at ? (all.indexOf(at) + d + all.length) % all.length : d > 0 ? 0 : all.length - 1]);
+    reveal();
+  }
+  function moveColumn(d) {
+    const all = columns();
+    const to = all[all.indexOf(menuKb.el()?.dataset.option) + d];
+    if (to) toColumn(to);
   }
   menu.addEventListener('click', (e) => choose(e.target.closest('.sp-oi'), e.timeStamp));
   menu.addEventListener('mousedown', (e) => e.preventDefault());
@@ -808,22 +990,29 @@
     active: () => !menu.hidden,
     hints: () => [
       { keys: ['↑', '↓'], label: 'Move' },
+      ...(columns().length > 1 ? [{ keys: ['←', '→'], label: columns().map((o, i) => (i ? offeredNoun(o).toLowerCase() : offeredNoun(o))).join(', ').replace(/, ([^,]*)$/, ' or $1') }] : []),
       { keys: ['↵'], label: 'Choose', run: () => choose(menuKb.el()) },
       { keys: ['Esc'], label: 'Close', run: closeMenu },
     ],
   });
-  // Its keys, ahead of every other while it is open: ↑ ↓ (or j k) move,
-  // Enter chooses, Esc closes; any other key closes it and does nothing
-  // else (y and n answer no ask from here). Cmd and Alt keys are the
-  // browser's and the page's.
+  // Its keys, ahead of every other while it is open: ↑ ↓ (or j k) move
+  // in a list, ← → (or h l) between the lists of a menu that has
+  // several, Enter chooses, Esc closes; any other key closes it and does
+  // nothing else (y and n answer no ask from here). Cmd and Alt keys are
+  // the browser's and the page's.
   addEventListener('keydown', (e) => {
     if (slk.top() !== menuLayer || e.isComposing || e.metaKey || e.altKey) return;
     if (e.key === 'Tab') return;
+    const cols = columns().length > 1;
     const own = {
-      ArrowDown: () => menuKb.move(1),
-      j: () => menuKb.move(1),
-      ArrowUp: () => menuKb.move(-1),
-      k: () => menuKb.move(-1),
+      ArrowDown: () => moveRow(1),
+      j: () => moveRow(1),
+      ArrowUp: () => moveRow(-1),
+      k: () => moveRow(-1),
+      ArrowRight: cols && (() => moveColumn(1)),
+      l: cols && (() => moveColumn(1)),
+      ArrowLeft: cols && (() => moveColumn(-1)),
+      h: cols && (() => moveColumn(-1)),
       Enter: () => choose(menuKb.el(), e.timeStamp),
       Escape: closeMenu,
     };

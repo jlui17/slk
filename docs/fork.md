@@ -11317,7 +11317,9 @@ dispatcher keeps them from a box and from a layer: Esc closes a menu
 or a question, lets go of the box, then leaves the thread, one level a
 press. The key line names it ("Esc Sidebar") just before "? All keys",
 as a sibling of `#keyline-right`, which stays page.js's and the
-toasts' (scenes.mjs reads it whole, in every look). No move moves the
+toasts' (scenes.mjs reads it whole, in every look). While the session
+panel holds the keys its own hints name Esc, so "Esc Sidebar" is not
+shown then, as it is not with a menu open: one Esc on the line. No move moves the
 keyboard, the cursor or the selection, when it is sent or when slk
 answers, early or late; a refusal says slk's reason in a toast. While
 the snooze menu the header's Snooze opened is open, the Snooze shows
@@ -12082,10 +12084,93 @@ Continue rows.
 
 The panel's composer row, under its box as in T3 Code's composer,
 shows the session's model, effort, permission mode and where it runs,
-each a button with its key (`m`, `e`, `p`, `w` while the keys are in
+each a button with its key (`m`, `p`, `W`, `b` while the keys are in
 the panel) that opens
 its menu, a layer (`session-option`): j and k move, Enter or a click
 chooses, Esc closes, any other key closes it and does nothing else.
+While a session runs, Where and Chrome cannot change: their buttons have
+no key cap, "set at start" is said once, after Where, and `W`
+and `b` only say so in a toast, in the row's words ("Where is set at
+start.", "Chrome is set at start."): a plain toast, since nothing was
+refused and amber here is the Bypass warning's.
+All keys names `m` as "Model, effort and speed", `p` as "Permission
+mode", and `W` `b` as "Where it runs and Chrome, before a session
+starts".
+
+**No option key is a sidebar key.** A key that opens an option's menu
+is never one that acts on a thread in the sidebar (`slk.pinned.keys`:
+`e` settles, `w` snoozes), so no letter means two things a column
+apart. The effort has no key: it is in the model's menu (`m`, then →).
+Where it runs is `W` (it was `w`): no key of the sidebar, of the panel,
+or of the page anywhere else, and capital as the panel's `X` is. In the
+panel `e` and `w` now do nothing. `tools/pagetest/static.mjs` fails
+when a key of the page's `optionKeys` is one of `slk.pinned.keys`, or
+when slk's rows name other keys than the page's. The panel's `n` (Deny)
+and the sidebar's `n` (New thread) stay as they were.
+
+**The model and its effort are one control**, as in T3 Code's composer
+(its `ComposerControlsBar` gives the model picker the effort as a
+suffix of its trigger and a column of its popup). The button says the
+model and then the effort ("Model Opus 5.6 High"; Claude Code's own
+effort is not named), and its menu lists both side by side, Model then
+Effort, in the same layer: ← → (or h l) move between the lists, ↑ ↓ (or
+j k) inside one. A model chosen keeps the menu open and takes the
+keyboard to the effort, as T3 Code's does; an effort chosen closes it,
+where T3 Code's stays open until Esc: slk draws the chosen row again
+with its check, and a row drawn again under the keyboard holds the keys
+(the still rule), so the menu ends on the choice instead. The choice the
+thread already has sends nothing. Left out, since one provider with
+five models needs none of it: T3 Code's provider rail, search field,
+favourites, "New" badges and jump keys; and → does not choose the model
+it leaves, since the efforts are the same for every model here. The
+mode, place and Chrome menus are as they were, one list each.
+
+**A menu leaves no piece of a word beside it** (`drawMenu` in
+`session.js`). It opens over its button, inside the box's left and right
+edges. The model's menu is as wide as the box wherever the box is wider
+than the menu's own 418 px, so it is one size in every state. A menu of
+one list keeps its own width unless one of its sides would run through a
+button of the box, the card or the options row, through "Next session",
+or through a line of the card's words (`cuttable`): that side then goes
+out to the box's edge, so the thing is covered whole. A side put at the
+box's edge lies 3 px past it: with the panel under the thread the
+thread's lines reach 2.5 px past the box, and a menu that ended at the
+box left a sliver of each line it covered. The box's hint is not drawn
+while a menu lies over the box.
+
+**A menu ends above its button and cuts no box near its top.** Its
+bottom edge is 4 px above its button at every window size, so the
+options row it belongs to stays in view under it; it was put under the
+button, over the row, the path line and the key line, in a window with
+too little room above (960x520). It keeps 8 px from the window's top
+and starts 4 px under the thread's header where the header is over it,
+and a menu taller than that room scrolls inside itself, with the
+keyboard's row kept in view (`reveal`). In a window up to 560 px tall
+its rows are 28 px, not 32, and a list's heading has no space around
+it, so the model's three lists are whole between the header and the row
+at 960x520. Its top edge does not run through the thread's reply box or
+along it within 3 px, and it never starts inside the card: such a box
+is under the menu whole, 3 px past its edge, and the menu is the taller
+for it. Chrome's menu, of two rows, started under a stopped card's first
+line and left the card's border and "Stopped by you." over it, the rest
+of the card cut by its edge. The height a menu gains is under its last
+line (of the model's lists, under the last row of them), so every
+menu's heading starts at one place under its top edge. Rejected: the
+height above and under a single list's rows, half each, which put
+Chrome's heading 39 px under its menu's edge over a stopped card and
+70 px over a crashed one, where the Mode menu's is 17 px.
+Rejected: ending the menu below the reply box, inside the panel, which
+at 760x900 left a running session's model menu about 320 px for its
+345 px of rows, so that every open of it scrolled; a menu that keeps its
+height and lies away from its button, which shows a strip of the box
+between them; and a menu over the thread's header, which hid the
+thread's title in a short window. The `session-options` check looks at
+every picture it takes with a menu open (`cuts`, `lies`), at each of
+the row's menus over each kind of card at four window sizes, and at the
+thread's lines beside the model's menu in a short window (`slivers`).
+Not held: the transcript's lines and the thread's beside a menu narrower
+than the box or wider than it (1200 px), text typed in the box, and the
+top edge through a line of the thread or of the transcript.
 
 **The values** are names from one fixed set per option: model
 `default` (no flag: Claude Code's own), `opus`, `sonnet`, `haiku`,
@@ -12093,9 +12178,108 @@ chooses, Esc closes, any other key closes it and does nothing else.
 list does not go stale; Claude Code lists its models only to a running
 session); effort `default` (no flag), `low`, `medium`, `high`, `xhigh`,
 `max`; permission mode `default` ("Ask first"), `acceptEdits`, `plan`,
-`auto`; where `folder` ("In the folder") or `worktree` ("In a new
+`auto`, `bypassPermissions` ("Bypass permissions", last, and under a
+rule of its own: "Bypass permissions is chosen for one session" below);
+where `folder` ("In the folder") or `worktree` ("In a new
 worktree"). A session with no choice starts in `auto`, in the folder,
 as before.
+
+**The models' names.** The menu and the button name the model each
+alias means ("Opus 5.6", "Default · Fable 5.2"), and a running or stored
+session reads as the model it said it ran on. The names are Claude
+Code's own: its answer to the `initialize` request the host sends every
+session lists each alias with the model id it stands for
+(`models[].value` and `resolvedModel`). The host keeps what the lists
+said (`models.json` in its folder), answers it in `about` and in its
+welcome, and sends slk a `models` event; slk makes the name from the id
+(`claudesession.ModelName`: `claude-opus-5-6` is "Opus 5.6"). An id is
+kept only when it is letters, digits, dots and dashes
+(`[A-Za-z0-9][A-Za-z0-9.-]{0,79}`, checked by the host and again in Go),
+and it is only shown: the value sent stays the alias. Until a session
+has answered once on a Mac the row reads as the plain alias ("Opus"),
+and an id slk cannot name shows as it is, never with a guessed version.
+
+One list does not say it all (Claude Code 2.1.355, read from real
+sessions). Where the reader's own Claude Code settings name a model, a
+session started with no `--model` runs on that model, and its list names
+that model by its id in place of the alias that resolves to it (`fable`
+was gone from it) and gives as `default` the account's default, which is
+not what the session runs on. So the host keeps an alias a list leaves
+out as the last list said it; it takes a list's `default` only while it
+knows none; and a session started on Default says what Default is, in
+its init line's `model`, when its list has a row for that model (the
+row's `supportsFastMode` is then Default's). Only while it is still on
+Default: Claude Code prints an init line at every turn, and after a
+model change that line names the model set, so a set claude took changes
+the model the host holds for the session (`Session.took`). Until a
+session has run on Default on such a Mac, Default still reads as the
+account's default. The `models` event is the host's list, not a
+session's: it is sent to every slk and not kept in the session's buffer,
+so a replay after a welcome never puts an older list back.
+Rejected: the newest list alone (a session on Default took Fable's name
+and its fast mode from the panel, and Default read "Opus 5.5" while its
+sessions ran Fable 5.2); never taking `default` from a list (Default
+would have no version and no fast mode until a session ran on it).
+
+Rejected for the names: a table in slk's code (an alias moved from Opus 5.5 to 5.6
+with no new Claude Code release, and Claude Code's docs and its own
+catalog named different Sonnets the same day); reading Claude Code's
+catalog cache (a private file format, one file per account); a claude
+started only to ask, as T3 Code does (a process the reader did not ask
+for). Claude Code has no command that lists models without a session.
+
+**Fast mode.** Claude Code's fast mode is the same model answering
+faster at a higher price per token, so it is off unless the reader turns
+it on for a thread, and the row says so in words when it is on: the
+model's button reads "Model Fable 5.2 High ⚡ Fast" (a bolt and the
+word, never a colour alone), and the model's menu has a third list,
+Speed, with Standard and Fast ("Faster answers, at a higher price per
+token."). It has no key of its own: `m` opens the menu it is in. It is
+one more name checked in the three places (`fast`: `off` or `on`), kept
+per thread as the model and the effort are (the thread's row in the
+cache; a thread with none is off, and config.toml has no key for it),
+and kept in the session's record, so Continue resumes at the speed the
+row shows.
+
+It is set when a session starts and at no other time: the host puts
+`"fastMode": true` in the session's `--settings` value, the way Claude
+Code's docs give for a session started with `-p`, and `"fastMode":
+false` otherwise, so that a `/fast` the reader once typed in a terminal
+(Claude Code keeps it across sessions) never makes a session of slk's
+fast. The host writes that one key from its own table and nothing else
+of the settings changes. While a session runs the speed is not offered
+(the page's `/fast` is a prompt to an interactive session, which slk's
+is not); the button then says what claude last said of it
+(`fast_mode_state`, in its answer to `initialize` and at the top of
+every init and result line, which is where a change shows): "Fast",
+"Fast paused" (its cooldown), "Fast unavailable" when it was asked for
+and claude says off, "Fast pending" until claude has answered. The
+model's menu keeps its Speed heading with that one row, which cannot be
+chosen and says "set at start" where "chosen" goes; under the last two
+a quiet line says why ("Claude Code did not turn it on.", "Claude Code
+has not confirmed it yet."). A session at standard speed
+on a model with fast mode says "Standard" there and nothing on the
+button. A session set to a model without fast mode says off from its
+next turn, and then names no speed. A continued session forgets what
+claude said of the run before.
+
+It is offered only for a model Claude Code lists with it
+(`models[].supportsFastMode`, kept beside the model's id as `fast`), so
+with no list yet there is no Speed list at all. Choosing a model without
+it turns it off, in what the thread keeps too, and the row says "Fast
+mode is off: Opus 5.6 has none." until the next choice; going back to a
+model with it leaves it off. If the list stops naming the thread's model
+with it, the row shows no speed and the start is at standard speed. A
+start goes out only if the row still shows the speed, the model and the
+effort the press named, as it does for the mode (`followLinked`,
+`startChanged`, "Bypass permissions is chosen for one session" below):
+a choice of any of them made while the start waits for Slack's link, or
+a list come in that wait that takes fast mode from the model, refuses
+the start with a sentence.
+Rejected: typing `/fast` into the running session (a prompt the reader
+did not write, and no answer to check); a key in config.toml (a default
+that bills more for every thread); leaving `fastMode` out when off (the
+reader's saved `/fast` would then decide the price of slk's sessions).
 
 **Three allowlists, one per place.** The page is the least trusted
 piece, so nothing from it becomes a command-line word. The page's
@@ -12114,15 +12298,14 @@ characters, or a flag inside it is refused at each of the three
 `test_hostile_sets_are_refused_and_change_nothing`, the
 `session-options` page check).
 
-**No bypassPermissions.** No session slk starts skips the permission
-asks: `bypassPermissions` is in none of the three tables, and the host
-still refuses `--dangerously-skip-permissions` and
-`--allow-dangerously-skip-permissions` in the command. Adding a mode
-later is one row in each table.
+**No skip-permissions flag.** The host still refuses
+`--dangerously-skip-permissions` and
+`--allow-dangerously-skip-permissions` in the command, and adds neither
+itself. Adding a mode later is one row in each table.
 
 **What applies when.** At start the host adds `--permission-mode`,
 `--model` and `--effort` from its table. While the session runs, each
-option changes for its next turn through Claude Code's own control
+option changes through Claude Code's own control
 requests (the Agent SDK's `setPermissionMode`, `setModel`,
 `applyFlagSettings`): `set_permission_mode {mode}`, `set_model {model}`
 (`"default"` for default), `apply_flag_settings {settings:
@@ -12132,7 +12315,11 @@ answer (8 s at most), and only then answers slk and sends `options`,
 naming what claude says it took (a mode can differ from the one asked:
 Claude Code drops auto to default on a model without it). A change
 claude refuses is refused, and nothing is kept. A mode change while an
-ask waits answers nothing: the ask stays open.
+ask waits answers nothing: the ask stays open. A model change does not
+wait for the next turn: sent while a turn ran a tool, the rest of that
+turn's answer came from the new model (one real session, Claude Code
+2.1.355; the mode and the effort were not measured inside a turn). So
+the panel says nothing of when a change applies.
 
 **What the row shows** is what the session runs with, in words, never
 what was asked: the model from claude's init line and each turn's
@@ -12149,7 +12336,11 @@ as slk draws it again changed chooses nothing (and the page holds the
 keys when the keyboard's row is drawn again). The menus open only from
 the panel's keys or a click on the row, never from the box, where m, e
 and p are text. Nothing chooses on a redraw, a restart or another
-thread's choice.
+thread's choice. The reader's own trusted event is enforced by the page
+(`slk.inAct`, the event's `isTrusted`). The server accepts a pick and a
+start from anything that holds the page's token and sends the right
+Origin, the same boundary as sending a prompt to a session: it does not
+prove a keypress.
 
 **Where it runs** is set when a session starts, as T3 Code's
 "Current checkout" or "New worktree" is: while one runs, its button
@@ -12180,7 +12371,17 @@ come first and in one order (`test_the_hosts_flags_come_in_one_order`).
 **What starts is what the row showed.** The part names the row's
 options (`data-choice`), and Start sends them back: slk starts only when
 they are still the thread's options as it holds them, else refuses
-("The thread's options changed as you pressed Start"). A thread's
+(`startChanged`: "The thread's options changed as it started, so
+nothing was started. Look at them, then start again."). The page says
+the same sentence of a start it refuses itself, because the row was
+drawn again within the still time of the press, so the reader meets one
+sentence for a start refused over the row; it said "The options just
+changed" there, which read as another refusal. Continue sends
+what the part says it resumes with (`data-continues`: the row's options,
+but in Bypass permissions when the stopped session ran in it, which its
+card says), checked the same way. A new session beside a stopped one
+takes its options before slk marks the thread as starting, so it starts
+with what its row showed. A thread's
 options are read before its first session (`read-session-options`,
 when its panel shows) and again whenever the pins' version moves, which
 every write of them moves, so another slk's change redraws the row; the
@@ -12254,10 +12455,12 @@ inherited variable decides it), set when a session starts. Its default is on whe
 Chrome's native messaging host
 (`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.anthropic.claude_code_browser_extension.json`;
 the host answers slk's `about`, since slk in docker cannot see the
-Mac), else off, and the row then says "not available on this machine";
+Mac), else off, and the row then says "Not available on this Mac";
 `[claude_code] chrome = true|false` sets it for every thread with no
 choice of the reader's. The row says "On" only when claude's init lists
-the `claude-in-chrome` server, else "asked, not offered". Claude Code
+the `claude-in-chrome` server, else "Asked, not offered" ("Asked"
+before the init). The menu says under On what the word alone does not:
+"Claude Code can use your browser for this session." Claude Code
 loads the tools whether or not Chrome runs; whether a browser answers is
 known only when a tool runs. Still different from a terminal, and not
 forced: `mcp__claude-artifacts__*` is off in SDK sessions with no switch
@@ -12301,6 +12504,8 @@ taken out and makes a new worktree the default (its name dropped: slk
 names each thread's worktree). A
 value slk does not offer, from config.toml or the cache, refuses the
 start with a sentence; it is never swapped for another value.
+`bypassPermissions` as a default or a kept choice refuses it too (next
+section).
 
 Rejected: options as free text checked by a pattern (a pattern lets a
 flag through that a fixed set never does); a restart of claude for
@@ -12308,6 +12513,149 @@ each change, as T3 Code does for the permission mode (the control
 requests change it in place and keep the conversation); the options as
 columns of `agent_thread_marks` (other changes add columns there, and a
 table of its own keeps an older binary's writes untouched).
+
+### Bypass permissions is chosen for one session
+
+In `bypassPermissions` Claude Code asks for nothing, and the session
+reads a Slack thread other people wrote. So a session runs in it only
+when the reader chose it for that session, in the panel's Mode menu.
+The mode is last in the menu, "Bypass permissions", with one line under
+it: "Claude Code acts without asking." (`sessionBypassWarning` in
+`internal/gui/sessionoptions.go`).
+
+**The mark** is the warning triangle, amber, wherever the mode is
+named: before its value on the Mode button, and in its row of the Mode
+menu, in the slot the other rows leave empty (the way the bolt marks
+Fast).
+
+**The warning** is that sentence, amber, shown once for as long as
+the row's mode is Bypass permissions, where the reader acts
+(`sessionWarningHTML`): with its triangle in the card beside Start;
+while the session runs, in words alone after the mode in the options
+row, since the button beside it has the triangle. A stopped session
+that ran in it has the warning for Continue alone, on a line of its
+own, the card's first at every width and height (it came after why the
+session stopped in a tall window and before it in a short one), starting
+at the card's text edge:
+"Continue resumes it in Bypass permissions: Claude Code acts without
+asking." (`sessionWarningLineHTML`), two parts that never wrap inside,
+so the line breaks after the colon or not at all; the same line carries
+the plain sentence when the reader chose the mode on that row. The
+card's buttons, their
+warning, the options row and the path line stay on screen in a short
+window ("In a short window", below). The `session-options` page check
+holds all of it on screen at 960x520 and 760x600.
+
+**The rule, and where each part is held**
+(`internal/ui/threadpage_sessionbypass_fork.go`):
+
+- *Never where a new session's row starts.* The reader's choice of it
+  is held in memory in the slk that took it (`follows.bypassNext`),
+  until the start or the continue it was made for. It is never written
+  to the thread's kept options (`keepChoice`), so the next session,
+  another slk and a restart all start on the mode kept before it.
+- *Withdrawn when it no longer stands.* Another mode chosen withdraws
+  it, and so does a session this slk did not start that comes to the
+  thread, whether slk takes it up or not (`sessionJoined`: one the
+  host's welcome names, running or already ended, or one a `started`
+  event names).
+- *Never a default, and never swapped for another mode.*
+  `permission_mode = "bypassPermissions"` in `[claude_code]`, or a kept
+  row that names it (slk writes none), is shown in the row as what it
+  says, and refuses the start with a sentence that names the key
+  (`bypassRefusal`) until the reader chooses a mode for the session in
+  the Mode menu. It does not fall back to another mode: a reader who
+  set the key would get a session in a mode they did not ask for, with
+  nothing said. The menu marks no mode as chosen there
+  (`bypassToChoose`): the page sends no choice of the item marked
+  chosen, and Bypass permissions is one of the modes the refusal asks
+  the reader to choose from.
+- *Only in a start or a continue the reader pressed, with the row still
+  showing it.* The mode goes to the host in the `start` request of
+  `start-session` and of `continue-session`. A start waits for Slack's
+  link to the thread, up to 5 s; when the link comes the start goes out
+  only if the row still shows the options the press named
+  (`followLinked`, `startChanged`), so a choice made in that wait is
+  never ignored: the session does not start in a mode the row no longer
+  shows, this one or any other. A running session is never changed to
+  it: slk refuses the choice with a sentence, the running session's
+  menu leaves the mode out unless it is what runs, and the host refuses
+  it in `set` (`START_ONLY`) and never names it as what a set took, so
+  an `options` event another slk's set caused cannot carry it. A
+  session that runs in it can be changed to another mode.
+- *A record holds it only once the session started in it.* Continue
+  resumes a session as it ran, and the card of a stopped session that
+  ran in it says so in its first line. Its row, headed "Next session",
+  serves "Start a new session", and a new session does not take the
+  mode from the record: the row shows the mode the thread would
+  otherwise have (`shownChoice`), and the new session starts in that,
+  with no refusal and no step in between. The part names the two apart
+  (`data-choice` for a start, `data-continues` for Continue). Chosen on
+  the row of a stopped session, it is held as any choice of it is,
+  shown with the warning over both buttons, and used by the Continue or
+  the start the reader then presses; the record takes it when the host
+  says that run started (`sessionStarted`). Until then another slk on
+  the same cache, and this one after a restart, continue the session in
+  the mode it ran in. A `started` event that names another session
+  (another slk's start reached the host first, and the host refuses
+  this one's) does not store the record slk held for its own launch.
+- *The row says what was asked from the press on.* Between Start or
+  Continue and the host's first event the running row names the mode
+  slk asked for, with the warning.
+- *Nothing the host sends sets it.* What claude and the host report
+  (`started`, the init and `system/status` lines, `options`) changes
+  only what the row shows of a session that already runs. A record
+  written from the host's answer to a set (`sessionTook`) never takes
+  this mode. A session another slk started in it is recorded as the
+  host names it (`RecordOf`): the host's name for a session's mode is
+  the one its start request carried, changed only by a set's answer,
+  which never holds this mode.
+
+**The command line.** The host adds `--permission-mode
+bypassPermissions` and nothing else for it: Claude Code takes that as
+the launch flag. Without `--allow-dangerously-skip-permissions` a
+session started in another mode cannot be switched to it, which is the
+rule above held by Claude Code too.
+
+**Held by** `TestBypass_*` (internal/ui), the `bypass` tests of
+`tools/claude-host/test_host.py`, and the "Bypass permissions" rows of
+the `session-options` page check, on the fixtures `bypass-picked`,
+`bypass-running`, `bypass-stored`, `bypass-next` and `bypass-default`
+(config.toml names the mode), which
+`playBypassSteps` makes by pressing the same steps on a thread whose
+choice is Fable at high effort in fast mode: the widest the model's
+button reads, beside the warning. Chrome is on before, during and after
+the run.
+
+Rejected: keeping the choice with the thread's other options (the next
+session would start on it with no press); `bypassPermissions` as a
+`[claude_code]` default (every thread's first session would); a new
+session beside a stopped one taking it from the record (a mode chosen
+once for one session would carry to another), and refusing that press
+until the reader chose a mode (a step the row can spare by showing the
+mode the new session starts in); starting every session
+with `--allow-dangerously-skip-permissions` so the mode could be set
+while it runs (every session could then be switched to it by one
+control request, from any slk at the host); a confirm dialog on Start
+(the warning beside the button says the same before the press, with no
+new layer); the warning only beside the mode (it belongs where the
+reader presses; when this was decided a short window also hid the
+options row), and the
+warning both there and in the card (the same sentence twice); Continue's
+warning beside the two buttons (at some widths it sat beside "Start a
+new session", which does not start in the mode); the
+choice on a stopped session's row written to its record (it would
+outlive the slk that took it: Continue would run with it after a
+restart and in every slk on the cache, for a session that never ran in
+it); a config key or kept row naming it read as no mode set (a refusal
+turned into a silent start in another mode).
+
+Not verified against Claude Code itself (no session is run in a check;
+the checks use the fake): that `-p` takes the mode with no dialog
+recorded before, and what it does when managed settings disable the
+mode or it runs as root. Claude Code's documentation says it refuses
+the mode in the last two cases; the session would then stop at start
+with claude's own words in the card.
 
 ### Claude Code beside the thread (P3, the page)
 
@@ -12345,8 +12693,12 @@ opening the thread with its panel.
   build`?", Deny `n`, Allow `y`, and that Enter in the box denies in his
   words) or the stopped card (why, in slk's words: "Stopped by you.",
   "Claude Code exited with code 3.", "Claude Code was killed by signal
-  9.", or slk's own reason; "`s` starts a new session."; claude's last stderr lines; Start a new session). The foot
-  names the folder and when it started. The box is the page's own and
+  9.", or slk's own reason; claude's last stderr lines; Start a new
+  session: the card does not say its keys in a sentence, the buttons and
+  the key line do). Before a session the card says "No session yet." and
+  has Start. The foot names the folder, and when the session started
+  while it runs: under "Next session" a start time would read as the
+  next one's. The box is the page's own and
   keeps its text across slk's redraws.
 - **Keys**, while the keyboard is in the panel (`l` from the thread, a
   click in it; `h` or Esc back): `j` `k` scroll, `i` or Enter the box,
@@ -12405,6 +12757,48 @@ opening the thread with its panel.
 - A hidden panel stays hidden for that thread until a session starts
   on it again; which threads are hidden is the page's own and is
   forgotten on a reload.
+- **In a short window** (the panel under the thread, 960x520, 760x600)
+  what the reader acts on stays on screen: the box, the options row,
+  the path line, and the card's buttons with their warning (`fit` in
+  `session.js`, run at each draw and when the column, the box or the
+  row changes size). The card of a stopped session first gives up
+  claude's stderr, and its bold first words ("Stopped by you.", "Claude
+  Code exited with code 3.") move to the left of the buttons' row, cut
+  with an ellipsis where the row is too narrow, so a short card still
+  says which card it is. Its parts keep the order of the tall card (the
+  warning's line, why, a note, the buttons): fewer rows, never another
+  order. The box under such a card is not shown: it would say "The
+  session stopped" under a card that says why. If that is not enough
+  the panel takes the height it needs from the thread. The card before
+  a first start is that one row at every height, "No session yet."
+  beside Start: on two rows it had an empty band between them. An ask's
+  card stays whole. A transcript left with
+  less than one line's height is not shown, so no line is cut in half.
+  It is done in the script because the nested flex boxes' automatic
+  minimums cannot say "these parts first".
+- **One left edge under the box**: the "Next session" label, the
+  buttons' words, the row's note, the warning line and the folder icon
+  start at the box's left edge (the row hangs 9 px left, the width of a
+  button's padding, so a button's ground reaches past the edge and its
+  word does not).
+- **The menus.** The model's menu has one size in every state (two
+  columns of 240 and 176 px; the Speed list under them); the other
+  menus are as wide as their longest row. A menu opens at its button's
+  left edge, never passes the box's right edge, and stays inside the
+  window: at 1200 the box is narrower than the model's menu, which then
+  ends at the box's right edge and starts left of the panel. A list in
+  which any row has a shape gives every row the slot for it, so the
+  rows' words start at one edge. The keyboard's row is drawn by the
+  page's one rule for the row the keys are on (the selection's fill and
+  the mark's bar, `haskeys.css`), with no ring of its own.
+- **A hint on the key line is whole or gone.** The panel's hints go
+  through the page's one key line (`slk.keyline` in `page.js`): a line
+  too narrow for all of them drops hints whole from its end, never a
+  hint's words alone, since a key with no words says nothing. The
+  session's own acts come first and stay longest, Scroll and Esc go
+  first; while a session runs the options are `m` `p` "Model, mode".
+  (The hints once kept their keys and gave up words, which left a bare
+  "Esc" at 1100 px.)
 
 Rejected: the panel as a layer over the page (the gate's layer rules
 would take every key the reader types into the box as a layer's); a
@@ -12693,7 +13087,13 @@ other items folded under one quiet row that says what happened.
   or folds the newest fold in view. The press rule is the page's: a
   press on a row that opening a fold just moved is refused.
 - **The turn's end** reads as T3 Code's footer: "Worked for 42 s",
-  "Interrupted after 3 s", "Failed after 1 min 2 s: …".
+  "Interrupted after 3 s", "Failed after 1 min 2 s: …". A turn that
+  ended well in under half a second has no such line: a command Claude
+  Code answers itself did no work to time (`/context` in a session of
+  2.1.355 run for this: `duration_ms` 317, `num_turns` 0), and "Worked
+  for 0 s" said it had. The fake claude answers at once, so it says its
+  turn took 12 s longer than it did (`TURN_MS`), and its recordings in
+  `internal/claudesession/testdata` say the same.
 
 A code block's Copy (in the Markdown, a text's first 100 blocks) puts
 its code on the clipboard with `slk.copy`, inside the reader's press.
@@ -12729,6 +13129,12 @@ the box**.
   line does not count it. A task that is not a command has its kind
   before its name: "Running in the background: agent Write the cache
   tests" (likewise monitor, task).
+- **A command is in the code face, an agent's task is words.** On the
+  line and in the rows under it an agent's task is set in the line's own
+  face (`sp-task`), as the list of lost work sets it, with its own
+  spaces between its words; a command, a monitor and a task keep the
+  code face. The line of work that ended is not told the kind, so what
+  ended there is in the code face.
 - **The name comes before the time.** When both do not fit, the time
   goes from the shut line and the name has the line to its end; the name
   is cut only when it still does not fit. The page finds this by

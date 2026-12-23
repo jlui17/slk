@@ -77,11 +77,15 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 	if v.Stopped != nil {
 		v.Stopped.Continue = a.followConfigured() && a.follows.canContinue(k) // threadpage_sessionrecord_fork.go
 		if v.Stopped.Continue {
-			_, v.Stopped.Notes = a.follows.continueOptions(k)
+			var with claudesession.Options
+			with, v.Stopped.Notes = a.follows.continueOptions(k)
+			v.Continues, v.Stopped.ContinueBypass = with.String(), with.Mode == claudesession.ModeBypass
 		}
 	}
-	v.HostNote = a.follows.hostNote(v.Running)                                   // threadpage_sessionhost_fork.go
-	return sessionOptionsPanel(v, t, a.follows.shownChoice(k), a.follows.chrome) // threadpage_sessionoptions_fork.go
+	v.HostNote = a.follows.hostNote(v.Running)                                                  // threadpage_sessionhost_fork.go
+	v.OptionsNote = a.follows.fastWentOff[k]                                                    // threadpage_sessionfast_fork.go
+	v = sessionOptionsPanel(v, t, a.follows.shownChoice(k), a.follows.chrome, a.follows.models) // threadpage_sessionoptions_fork.go
+	return a.follows.bypassToChoose(k, v)                                                       // threadpage_sessionbypass_fork.go
 }
 
 // sessionPanelOf fills v with the transcript t at now.

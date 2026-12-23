@@ -145,8 +145,9 @@ func (t *Transcript) Continued(message string, now time.Time) {
 	if t.State != pinned.StateStopped {
 		return
 	}
-	// The host keeps a new run's events from 1.
-	t.Exit, t.Asks, t.Init, t.Chrome, t.Unconfirmed, t.Seen, t.Run = nil, nil, false, "", nil, 0, ""
+	// The host keeps a new run's events from 1. What claude said of the
+	// last run (Chrome, fast mode) is not said of this one.
+	t.Exit, t.Asks, t.Init, t.Chrome, t.Fast, t.Unconfirmed, t.Seen, t.Run = nil, nil, false, "", "", nil, 0, ""
 	t.workTrack = workTrack{} // a new process runs none of the old one's work
 	if message == "" {
 		t.add(Item{Kind: ItemInfo, Text: "Continued. It waits for your prompt.", At: now})

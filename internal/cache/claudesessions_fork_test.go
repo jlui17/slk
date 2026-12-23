@@ -28,7 +28,7 @@ func TestSessionRecords_KeptPerThreadAcrossSlks(t *testing.T) {
 	defer b.Close()
 	at := time.Unix(1_800_000_000, 0)
 	r := claudesession.Record{Team: "T1", Channel: "C1", Thread: "1.000100", SessionID: claudesession.NewSessionID(),
-		Folder: "/src/kiosk", Worktree: "slack-c1-1000100", Options: claudesession.Options{Model: "opus", Effort: "high", Mode: "plan", Where: "worktree", Chrome: "off"},
+		Folder: "/src/kiosk", Worktree: "slack-c1-1000100", Options: claudesession.Options{Model: "opus", Effort: "high", Mode: "plan", Where: "worktree", Chrome: "off", Fast: "on"},
 		StartedAt: at, State: pinned.StateWorking, StateAt: at.Add(time.Minute)}
 	version := func() int64 { v, _ := b.PinnedThreadsVersion(); return v }
 	v0 := version()
@@ -124,6 +124,14 @@ func TestSessionRecords_StateAndOptionWritesLeaveTheRest(t *testing.T) {
 	r.Options.Mode, r.State, r.StateAt = "plan", pinned.StateFollowing, at.Add(time.Minute)
 	if len(got) != 1 || got[0] != r {
 		t.Errorf("%+v, want %+v", got, r)
+	}
+	// Fast mode goes off in a stopped session's record as its model changes
+	// to one without it.
+	if err := db.SaveSessionRecordOption("T1", "C1", "1.000100", r.SessionID, claudesession.OptionFast, "on"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := db.SessionRecords("T1"); len(got) != 1 || got[0].Options.Fast != "on" || got[0].Options.Mode != "plan" {
+		t.Errorf("after fast on: %+v", got)
 	}
 	if err := db.SaveSessionRecordOption("T1", "C1", "1.000100", r.SessionID, claudesession.OptionWhere, "worktree"); err == nil {
 		t.Error("where changed after the start")

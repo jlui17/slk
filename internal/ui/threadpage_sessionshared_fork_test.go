@@ -109,8 +109,13 @@ func TestContinueSession_RunsWithWhatTheRowShows(t *testing.T) {
 	if got := optionRow(panelOf(other, k), claudesession.OptionMode); got != "Ask first" {
 		t.Errorf("another slk's row: mode %q", got)
 	}
-	if got := followAct(t, app, pageURL, gui.ActionContinueSession, "c0", k, `"shown":"sonnet/high/plan/folder/on"`); !strings.HasPrefix(got, "refused The session's options changed as you pressed Continue") {
+	got := followAct(t, app, pageURL, gui.ActionContinueSession, "c0", k, `"shown":"sonnet/high/plan/folder/on"`)
+	if !strings.HasPrefix(got, "refused The session's options changed as you pressed Continue") {
 		t.Errorf("a continue from the row before the change: %q", got)
+	}
+	// The page says the same sentence of a continue it refuses itself.
+	if want := `const continueChanged = "` + strings.TrimPrefix(got, "refused ") + `";`; !strings.Contains(sessionScript(t), want) {
+		t.Errorf("session.js has no %s", want)
 	}
 	if got := followAct(t, app, pageURL, gui.ActionContinueSession, "c1", k); got != "done " {
 		t.Fatalf("continue: %q", got)
@@ -125,7 +130,7 @@ func TestContinueSession_RunsWithWhatTheRowShows(t *testing.T) {
 // row shows it.
 func TestContinueSession_AModeNoLongerOfferedFallsToAskFirstAndTheCardSaysSo(t *testing.T) {
 	gone := ranWith
-	gone.Mode = "bypassPermissions"
+	gone.Mode = "dontAsk"
 	app, fakes, _, k, pageURL := restoredApp(t, pinned.StateWorking, gone)
 	v := panelOf(app, k)
 	if v.Stopped == nil || !slices.Equal(v.Stopped.Notes, []string{"slk no longer offers its permission mode, so it continues with Ask first."}) {

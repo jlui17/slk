@@ -123,13 +123,13 @@ func sessionWorkHTML(v SessionPanel) string {
 			words += kind + " "
 		}
 		return `<details class="sp-group sp-workfold" data-fold="work" data-one="true"><summary class="sp-sum sp-work">` + chev + icon +
-			`<span class="sp-sumw">` + words + `</span><span class="sp-what">` + sessionWorkAge(w) + sessionWorkWhatHTML(w.What) + `</span></summary></details>`
+			`<span class="sp-sumw">` + words + `</span><span class="sp-what">` + sessionWorkAge(w) + sessionWorkWhatHTML(w) + `</span></summary></details>`
 	}
 	var b strings.Builder
 	b.WriteString(`<details class="sp-group sp-workfold" data-fold="work"><summary class="sp-sum sp-work">` + chev +
 		`<span class="sp-sumw">` + esc(says+sessionWorkCount(rows)) + `</span></summary><div class="sp-calls">`)
 	for _, w := range rows {
-		b.WriteString(`<p class="sp-tool">` + icon + `<b>` + sessionWorkLabel(w.Kind) + `</b>` + sessionWorkWhatHTML(w.What) + sessionWorkAge(w) + `</p>`)
+		b.WriteString(`<p class="sp-tool">` + icon + `<b>` + sessionWorkLabel(w.Kind) + `</b>` + sessionWorkWhatHTML(w) + sessionWorkAge(w) + `</p>`)
 	}
 	b.WriteString(`</div></details>`)
 	return b.String()
@@ -144,17 +144,24 @@ func sessionWorkLabel(kind string) string {
 	return ""
 }
 
-// sessionWorkWhatHTML is what a task is, in the code face, each word in
-// its own span: where the name wraps, the page breaks it between words
-// only (session-work.css), where a browser left to itself breaks a
-// command after a hyphen or a slash.
-func sessionWorkWhatHTML(what string) string {
-	if what == "" {
+// sessionWorkWhatHTML is what a task is, each word in its own span: where
+// the name wraps, the page breaks it between words only
+// (session-work.css), where a browser left to itself breaks a command
+// after a hyphen or a slash. An agent's task is the words it is, in the
+// line's own face (sp-task); any other is in the code face, as the
+// command it is. The end of work (sessionWorkEndHTML) is not told the
+// kind, so what ended there is in the code face.
+func sessionWorkWhatHTML(w SessionWork) string {
+	if w.What == "" {
 		return ""
 	}
+	open, end := ` <code>`, `</code>`
+	if sessionWorkKind(w.Kind) == "agent" {
+		open, end = ` <span class="sp-task">`, `</span>`
+	}
 	var b strings.Builder
-	b.WriteString(` <code>`)
-	for i, word := range strings.Split(what, " ") {
+	b.WriteString(open)
+	for i, word := range strings.Split(w.What, " ") {
 		if i > 0 {
 			b.WriteString(" ")
 		}
@@ -162,7 +169,7 @@ func sessionWorkWhatHTML(what string) string {
 			b.WriteString(`<span class="sp-w">` + esc(word) + `</span>`)
 		}
 	}
-	b.WriteString(`</code>`)
+	b.WriteString(end)
 	return b.String()
 }
 
@@ -185,7 +192,7 @@ func sessionWorkEndHTML(it SessionItem, at int) string {
 	if it.Failed {
 		mark, words, failed = pinnedIcon(string(pinned.ShapeTriangle), ""), `<span class="sp-endw sp-failed">`, ` data-failed="true"`
 	}
-	text, what := esc(it.Text), sessionWorkWhatHTML(it.Detail)
+	text, what := esc(it.Text), sessionWorkWhatHTML(SessionWork{What: it.Detail})
 	if what != "" {
 		text += ":"
 	}

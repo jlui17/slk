@@ -104,7 +104,7 @@ export const messageBoxes = [
     send: { sel: '#session .sp-send', then: 'empties', changes: 'working' },
     controls: [
       { sel: '#session .sp-int', what: 'Interrupt', press: 'stays', scene: 'working' },
-      ...['model', 'effort', 'mode'].map((o) => ({ sel: `#session .sp-opt[data-option="${o}"]`, what: `the ${o} option`, press: 'menu' })),
+      ...['model', 'mode'].map((o) => ({ sel: `#session .sp-opt[data-option="${o}"]`, what: `the ${o} option`, press: 'menu' })),
       // Set when a session starts: while one runs a press opens nothing
       // and says so.
       ...['where', 'chrome'].map((o) => ({ sel: `#session .sp-opt[data-option="${o}"]`, what: `the ${o} option`, press: 'stays' })),

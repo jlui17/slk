@@ -185,12 +185,12 @@ await size(1600);
 // ---------- slk's words are text ----------
 await show('crashed');
 let d = await drawn();
-check('crashed: the card says why and how to start again, and the stderr lines show as text, "<here>" and all',
-  d.card.startsWith('Claude Code exited with code 3. s starts a new session.') && d.stderr === 'fake: something broke <here>\nfake: second line' && !d.tags.includes('here'), d);
+check('crashed: the card says why and its button starts again, and the stderr lines show as text, "<here>" and all',
+  d.card.startsWith('Claude Code exited with code 3. fake: something broke') && d.card.includes('Start a new session s') && d.stderr === 'fake: something broke <here>\nfake: second line' && !d.tags.includes('here'), d);
 check('crashed: the box takes nothing, and says why', d.disabled && d.placeholder === 'The session stopped', d);
 await show('stopped');
 d = await drawn();
-check('stopped: the card reads "Stopped by you. s starts a new session."', d.card.startsWith('Stopped by you. s starts a new session.'), d.card);
+check('stopped: the card reads "Stopped by you." and its button starts a new session', d.card.startsWith('Stopped by you. ') && d.card.includes('Start a new session s'), d.card);
 await show('asks');
 d = await drawn();
 check('asks: the card asks "May it run Bash make build?" with Deny n and Allow y', d.card.startsWith('Waits for you May it run Bash make build ? Deny n Allow y'), d.card);
@@ -204,17 +204,18 @@ await inThread();
 await page.key('l');
 d = await drawn();
 check('l from the thread moves the keyboard into the panel, and the key line names its keys', d.keys && d.col === 'thread' && d.hints.includes('X End session') && d.hints.includes('s Hide') && d.hints.includes('Esc Back to the thread') && !d.hints.some((h) => h.startsWith('x ')), d.hints);
-// At 1100 px the line has no room for all of them. A hint that does not
-// fit goes whole: none is cut at the line's edge and no key stays without
+// At 760 px the line has no room for all of them (at 1100 px it has, with
+// the options' short hint "m p Model, mode"). A hint that does not fit
+// goes whole: none is cut at the line's edge and no key stays without
 // its label, so "Esc Back to the thread" is whole or gone.
-await size(1100);
+await size(760);
 const narrow = await js(`(() => {
   const h = document.getElementById('hints');
   const right = h.getBoundingClientRect().right;
   return [...h.children].filter((c) => c.getClientRects().length).map((c) => ({ text: c.textContent.replace(/\\s+/g, ' ').trim(), keys: [...c.querySelectorAll('kbd')].map((k) => k.textContent).join(''), cut: c.getBoundingClientRect().right > right + 1 }));
 })()`);
-check('at 1100 px, with the keyboard in the panel, a hint the key line has no room for goes whole: none is cut at the line\'s edge and no key stays without its label',
-  narrow.length > 0 && narrow.length < d.hints.length && narrow.every((h) => !h.cut && h.text.length > h.keys.length) && !narrow.some((h) => h.keys === 'Esc' && h.text !== 'Esc Back to the thread'), { at1600: d.hints, at1100: narrow });
+check('at 760 px, with the keyboard in the panel, a hint the key line has no room for goes whole: none is cut at the line\'s edge and no key stays without its label',
+  narrow.length > 0 && narrow.length < d.hints.length && narrow.every((h) => !h.cut && h.text.length > h.keys.length) && !narrow.some((h) => h.keys === 'Esc' && h.text !== 'Esc Back to the thread'), { at1600: d.hints, at760: narrow });
 await size(1600);
 await page.key('h');
 d = await drawn();
@@ -427,8 +428,8 @@ await sleep(250);
 check('no continue-session on a click or key the page made itself', !posted(from, 'continue-session').length, posted(from));
 await page.key('l');
 d = await drawn();
-check('quit: the card says it stopped while slk was away, working when slk last saw it, c continues it, s starts a new one; the key line names "c Continue"',
-  d.card.includes('Stopped while slk was away. It was working when slk last saw it. c continues it, s starts a new session.') && d.card.includes('Continue c') && d.hints.includes('c Continue') && d.talk.includes('slk last saw it here.'), d);
+check('quit: the card says it stopped while slk was away, working when slk last saw it, with Continue c and Start a new session s; the key line names "c Continue"',
+  d.card.includes('Stopped while slk was away. It was working when slk last saw it.') && !d.card.includes('continues it') && d.card.includes('Continue c') && d.card.includes('Start a new session s') && d.hints.includes('c Continue') && d.talk.includes('slk last saw it here.'), d);
 await page.shot('session-quit.png');
 await page.key('c');
 await sleep(250);
@@ -441,13 +442,17 @@ sent = sessionPosts(from);
 check('quit: a click on Continue continues it', sent.length === 1 && sent[0].type === 'continue-session' && targetAnd(sent[0], 'shown'), sent);
 // The row drawn again with another mode: c just then continues nothing
 // and says the options changed; c once it held still names the new row.
+// (At 1700 the row is one line with either word, with 50 px to spare. At
+// 1600 it fits by 1 px with Plan and wraps with Auto, which moves the
+// card and its Continue, and c then says the session just stopped.)
 {
+  await size(1700);
   await sleep(450);
   await toasts();
   from = s.posts.length;
-  const changed = fx('quit', 'session').replace('data-choice="opus/high/auto/folder/on"', 'data-choice="opus/high/default/folder/on"')
-    .replace('<span class="sp-on">Mode</span> <b>Auto</b>', '<span class="sp-on">Mode</span> <b>Ask first</b>');
-  const rowChanged = js("new Promise((ok) => { const t0 = performance.now(); const tick = () => { if ((document.querySelector('#session .sp-opt[data-option=\"mode\"] b')?.textContent || '') === 'Ask first') return ok(true); if (performance.now() - t0 > 3000) return ok(false); requestAnimationFrame(tick); }; tick(); })");
+  const changed = fx('quit', 'session').replace('data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"', 'data-choice="opus/high/plan/folder/on" data-continues="opus/high/plan/folder/on"')
+    .replace('<span class="sp-on">Mode</span> <b>Auto</b>', '<span class="sp-on">Mode</span> <b>Plan</b>');
+  const rowChanged = js("new Promise((ok) => { const t0 = performance.now(); const tick = () => { if ((document.querySelector('#session .sp-opt[data-option=\"mode\"] b')?.textContent || '') === 'Plan') return ok(true); if (performance.now() - t0 > 3000) return ok(false); requestAnimationFrame(tick); }; tick(); })");
   state.session = changed;
   s.push('session');
   const rowRedrawn = await rowChanged;
@@ -459,9 +464,10 @@ check('quit: a click on Continue continues it', sent.length === 1 && sent[0].typ
   await page.key('c');
   await sleep(250);
   sent = posted(from, 'continue-session');
-  check('quit: the row drawn again changed: c just then continues nothing and says the options changed; c once it held still names the new row',
-    rowRedrawn && !early.length && said.includes('The options just changed') && sent.length === 1 && sent[0].shown === 'opus/high/default/folder/on', { rowRedrawn, early, said, sent });
+  check('quit: the row drawn again changed: c just then continues nothing and says so in the sentence slk refuses such a continue with; c once it held still names the new row',
+    rowRedrawn && !early.length && said.includes("The session's options changed as you pressed Continue, so nothing was continued.") && sent.length === 1 && sent[0].shown === 'opus/high/plan/folder/on', { rowRedrawn, early, said, sent });
   state.session = null;
+  await size(1600);
 }
 await show('stopped');
 await inThread();
@@ -715,9 +721,10 @@ for (const h of [900, 600]) {
 // 500 px wide, the panel under the thread, the thread at its newest
 // message and a reaction pill 4 px under the thread's top edge. The
 // session asks: the state line reads "Waits for you…" on three lines, the
-// thread's top edge goes down 42 px and the pill, where it stood, is
-// clipped under the line. The ask ends: the line is one row again and
-// the pill is back in its box. A press on it about 40, 160 and 350 ms
+// thread's top edge goes down 42 px, the panel takes the height its ask
+// needs from the thread's bottom, and the pill is clipped above the
+// thread, the line over where it stood. The ask ends: the line is one
+// row again and the pill is back where it stood. A press on it about 40, 160 and 350 ms
 // after posts no react; after the still time it does. The window's
 // height is set so the pill lands there.
 for (const d of [40, 160, 350]) {
@@ -744,14 +751,15 @@ for (const d of [40, 160, 350]) {
       await page.size(500, H);
       await sleep(250);
     }
+    const pill = await js(`(() => { const sr = thread.closest('.stream').getBoundingClientRect();
+      const pl = [...thread.querySelectorAll('article.msg .react')].find((p) => Math.round(p.getBoundingClientRect().top - sr.top) === ${at.off});
+      if (!pl) return null; const b = pl.getBoundingClientRect();
+      return { id: pl.closest('article').id, x: Math.round(b.left + Math.min(20, b.width / 2)), y: Math.round((b.top + b.bottom) / 2) }; })()`);
     state.name = 'asks';
     s.push('pinned', 'thread-state', 'session');
     await until(() => js(`thread.closest('.stream').getBoundingClientRect().top > ${at.top + 5}`), 2000);
     await sleep(700);
-    const under = await js(`(() => { const sr = thread.closest('.stream').getBoundingClientRect();
-      const pl = [...thread.querySelectorAll('article.msg .react')].find((p) => { const b = p.getBoundingClientRect(); return b.top >= ${at.top} && b.bottom <= sr.top; });
-      if (!pl) return null; const b = pl.getBoundingClientRect(); const x = Math.round(b.left + Math.min(20, b.width / 2)), y = Math.round((b.top + b.bottom) / 2);
-      return { id: pl.closest('article').id, x, y, covered: !pl.contains(document.elementFromPoint(x, y)) }; })()`);
+    const under = pill && { ...pill, covered: await js(`!document.elementFromPoint(${pill.x}, ${pill.y})?.closest('.react') && ${pill.y} < thread.closest('.stream').getBoundingClientRect().top`) };
     await js(`(() => {
       const g = window.__g = { toasts: [] };
       const st = thread.closest('.stream');
@@ -787,7 +795,7 @@ for (const d of [40, 160, 350]) {
     r.late = posted(n0, 'react').length - r.soon;
   }
   measured[`uncovered-500-react-${d}`] = r;
-  check(`500 px, the panel under the thread: the session asks and the ask ends, and a press on the reaction pill the state line covered and uncovered in its box, about ${d} ms after, posts no react; after the still time it does`,
+  check(`500 px, the panel under the thread: the session asks and the ask ends, and a press on the reaction pill the state line stood over and gave back, about ${d} ms after, posts no react; after the still time it does`,
     !!r.p && r.p.covered && r.sent < 390 && r.soon === 0 && r.toasts.includes('The page moved. Click again.') && r.late === 1, r);
 }
 state.name = 'following';

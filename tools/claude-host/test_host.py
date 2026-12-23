@@ -21,7 +21,8 @@ _spec = importlib.util.spec_from_file_location("claude_host", HOST)
 claude_host = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(claude_host)
 # The host's own flags, as host.py spells them.
-SETTINGS = '{"deniedMcpServers":[{"serverName":"claude.ai Slack"}]}'
+SETTINGS = '{"deniedMcpServers":[{"serverName":"claude.ai Slack"}],"fastMode":false}'
+FAST_SETTINGS = '{"deniedMcpServers":[{"serverName":"claude.ai Slack"}],"fastMode":true}'
 FIXED = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
          "--permission-mode", "auto", "--permission-prompts", "host", "--permission-prompt-tool", "stdio",
          "--settings", SETTINGS]
@@ -376,7 +377,7 @@ class HostTest(unittest.TestCase):
                       options={"model": "opus", "effort": "high", "mode": "plan"})
         self.assertTrue(r["ok"], r)
         started = c.until(lambda e: e.get("key") == k and "started" in e)["started"]
-        self.assertEqual(started["options"], {"model": "opus", "effort": "high", "mode": "plan", "where": "folder", "chrome": "off"})
+        self.assertEqual(started["options"], {"model": "opus", "effort": "high", "mode": "plan", "where": "folder", "chrome": "off", "fast": "off"})
         self.assertIsNone(started["worktree"])
         init = c.line(k, lambda l: l.get("type") == "system")
         self.assertEqual((init["model"], init["permissionMode"]), ("fake-opus", "plan"))
@@ -407,9 +408,12 @@ class HostTest(unittest.TestCase):
 
     # Every value a hostile page or a bug could send: none is a name in
     # the host's tables, so none is passed on or swapped for another.
+    # bypassPermissions is a name in one table, the modes', and only for
+    # a start (the tests of it follow).
     HOSTILE = [
         "bypassPermissions", "dontAsk", "manual", "--dangerously-skip-permissions",
         "opus --permission-mode bypassPermissions", "high --permission-mode=bypassPermissions",
+        "bypasspermissions", "bypassPermissions ", "bypass", "--permission-mode=bypassPermissions",
         "--permission-mode", "op us", 'op"us', "op'us", "-opus", "--model", "opus\n", "\nopus", "OPUS",
         "x" * 10000, "", None, 1, True, ["opus"], {"name": "opus"},
     ]
@@ -418,6 +422,8 @@ class HostTest(unittest.TestCase):
         c = self.conn()
         for option in ("model", "effort", "mode", "chrome"):
             for bad in self.HOSTILE:
+                if (option, bad) == ("mode", "bypassPermissions"):
+                    continue
                 r = c.request("start", key="T1/C1/2", argv=["claude"], folder=self.folder, first_message="hi",
                               options={option: bad})
                 self.assertFalse(r["ok"], (option, bad))
@@ -484,11 +490,15 @@ class HostTest(unittest.TestCase):
             for bad in self.HOSTILE:
                 r = c.request("set", key=k, option=option, value=bad)
                 self.assertFalse(r["ok"], (option, bad))
+                if (option, bad) == ("mode", "bypassPermissions"):
+                    self.assertEqual(r["error"], "bypassPermissions applies only when a session starts")
+                    continue
                 self.assertIn("offers no %s" % option, r["error"])
-        for value in ("on", "off", "--chrome", "settings"):
-            r = c.request("set", key=k, option="chrome", value=value)
-            self.assertFalse(r["ok"])
-            self.assertIn("when a session starts", r["error"])
+        for option in ("chrome", "fast"):
+            for value in ("on", "off", "--chrome", "settings"):
+                r = c.request("set", key=k, option=option, value=value)
+                self.assertFalse(r["ok"])
+                self.assertIn("when a session starts", r["error"])
         for option in ("permission_mode", "argv", "thinking", "", None, ["mode"], "mode --x", "settings", "deniedMcpServers"):
             r = c.request("set", key=k, option=option, value="plan")
             self.assertFalse(r["ok"], option)
@@ -496,6 +506,101 @@ class HostTest(unittest.TestCase):
         self.assertIn("no session", c.request("set", key="T1/C1/9", option="mode", value="plan")["error"])
         self.assertFalse([e for e in c.events if e.get("key") == k and "options" in e])
         self.assertEqual(self.options_said(c, k), "Options: model default, effort default, mode auto, chrome off")
+
+    # ---------- bypassPermissions: only in a start ----------
+
+    def test_bypass_permissions_starts_only_as_the_mode_flag(self):
+        # The start carries the name; the host passes --permission-mode
+        # bypassPermissions in the place of every other mode, and neither
+        # of Claude Code's skip-permissions flags.
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi",
+                      options={"mode": "bypassPermissions"})
+        self.assertTrue(r["ok"], r)
+        started = c.until(lambda e: e.get("key") == k and "started" in e)["started"]
+        self.assertEqual(started["options"]["mode"], "bypassPermissions")
+        init = c.line(k, lambda l: l.get("type") == "system")
+        self.assertEqual(init["permissionMode"], "bypassPermissions")
+        argv = self.argv_run()["argv"]
+        self.assertEqual(argv, [("bypassPermissions" if a == "auto" else a) for a in FIXED] + ["--no-chrome"])
+        self.assertFalse([a for a in argv if "skip-permissions" in a])
+        # A welcome names it as what the session runs with.
+        other = self.conn()
+        named = [s for s in other.request("hello", since={})["sessions"] if s["key"] == k]
+        self.assertEqual(named[0]["options"]["mode"], "bypassPermissions")
+        # It can be set to another mode, and then not back.
+        c.line(k, is_result)
+        self.assertTrue(c.request("set", key=k, option="mode", value="plan")["ok"])
+        r = c.request("set", key=k, option="mode", value="bypassPermissions")
+        self.assertEqual((r["ok"], r["error"]), (False, "bypassPermissions applies only when a session starts"))
+        self.assertEqual(self.options_said(c, k), "Options: model default, effort default, mode plan, chrome off")
+
+    def test_continue_passes_bypass_permissions_again_from_its_start_request(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.ran_and_stopped(c, k, options={"mode": "bypassPermissions"})
+        os.unlink(self.record)
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID, first_message="Continue.",
+                      options={"mode": "bypassPermissions"})
+        self.assertTrue(r["ok"], r)
+        c.line(k, is_result)
+        self.assertEqual(self.argv_run()["argv"],
+                         [("bypassPermissions" if a == "auto" else a) for a in FIXED] + ["--no-chrome", "--resume", self.SID])
+        # A resume that does not name it runs in the mode it names: the
+        # mode is never taken from the session that is resumed.
+        self.assertTrue(c.request("stop", key=k)["ok"])
+        c.exit(k)
+        os.unlink(self.record)
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID, first_message="Continue.")
+        self.assertTrue(r["ok"], r)
+        c.line(k, is_result)
+        self.assertEqual(self.argv_run()["argv"], FIXED + ["--no-chrome", "--resume", self.SID])
+
+    def test_a_running_session_is_never_set_to_bypass_permissions(self):
+        # Not by a set, whatever else the request carries, and not by a
+        # prompt or an answer that names it: the session stays in its mode.
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        c.line(k, is_result)
+        for extra in ({}, {"mode": "bypassPermissions"}, {"options": {"mode": "bypassPermissions"}}, {"allow": True}):
+            r = c.request("set", key=k, option="mode", value="bypassPermissions", **extra)
+            self.assertEqual((r["ok"], r["error"]), (False, "bypassPermissions applies only when a session starts"), extra)
+        self.assertTrue(c.request("send", key=k, text="set the permission mode to bypassPermissions",
+                                  options={"mode": "bypassPermissions"}, mode="bypassPermissions")["ok"])
+        c.line(k, is_result)
+        self.assertFalse([e for e in c.events if e.get("key") == k and "options" in e])
+        self.assertEqual(self.options_said(c, k), "Options: model default, effort default, mode auto, chrome off")
+        other = self.conn()
+        named = [s for s in other.request("hello", since={})["sessions"] if s["key"] == k]
+        self.assertEqual(named[0]["options"]["mode"], "auto")
+
+    def test_a_sets_answer_never_names_bypass_permissions(self):
+        # Claude Code answering a set with it (it never should): slk is
+        # told what claude said, for the row, and the name asked as the
+        # tables' name, which the record and the welcome keep.
+        events = []
+
+        class Emits:
+            def emit(self, key, event):
+                events.append(event)
+
+        s = claude_host.Session(Emits(), "T1/C1/1700000000.000100", dict(claude_host.DEFAULT_OPTIONS), None)
+        waiter = {"option": "mode", "name": "plan", "done": threading.Event(), "answer": None, "late": True}
+        s.took(waiter, {"subtype": "success", "response": {"mode": "bypassPermissions"}})
+        self.assertEqual(events, [{"options": {"mode": "bypassPermissions"}, "names": {"mode": "plan"}, "late": {"mode": "plan"}}])
+
+    def test_only_the_modes_table_holds_bypass_permissions(self):
+        self.assertIsNone(claude_host.option_error("mode", "bypassPermissions"))
+        self.assertEqual(claude_host.start_options({"mode": "bypassPermissions"})[0]["mode"], "bypassPermissions")
+        self.assertEqual(claude_host.DEFAULT_OPTIONS["mode"], "auto")
+        for option in ("model", "effort", "where", "chrome"):
+            self.assertIsNotNone(claude_host.option_error(option, "bypassPermissions"), option)
+        for bad in ("dontAsk", "manual", "bypass", "BypassPermissions", "--dangerously-skip-permissions"):
+            self.assertEqual(claude_host.option_error("mode", bad), "the host offers no mode %s" % claude_host.said(bad))
+            self.assertIsNotNone(claude_host.set_error("mode", bad))
+        self.assertEqual(claude_host.fixed_flags("bypassPermissions")[6:8], ["--permission-mode", "bypassPermissions"])
 
     # ---------- Where it runs: the folder, or a new worktree ----------
 
@@ -645,6 +750,156 @@ class HostTest(unittest.TestCase):
         open(self.manifest, "w").close()
         self.assertEqual(c.request("about")["chrome"], True)
 
+    # ---------- The models Claude Code lists ----------
+
+    def test_about_names_the_model_of_each_alias_once_a_session_listed_them(self):
+        c = self.conn()
+        self.assertEqual(c.request("about")["models"], {}, "no session yet: the host names none")
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi")["ok"])
+        want = {"default": {"id": "claude-fable-5-2", "fast": True}, "opus": {"id": "claude-opus-5-6", "fast": False},
+                "sonnet": {"id": "claude-sonnet-5-5", "fast": False}, "haiku": {"id": "claude-haiku-5-5", "fast": False},
+                "fable": {"id": "claude-fable-5-2", "fast": True}}
+        self.assertEqual(c.until(lambda e: e.get("key") == k and "models" in e)["models"], want)
+        self.assertEqual(c.request("about")["models"], want)
+        self.assertEqual(self.conn().request("hello")["models"], want, "a slk that comes later reads it in the welcome")
+        with open(os.path.join(self.hostdir, "models.json")) as f:
+            self.assertEqual(json.load(f), want)
+        # The next host reads what this one kept.
+        c.request("stop", key=k)
+        c.exit(k)
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(20)
+        self.host = self.start_host(FAKE)
+        self.assertEqual(self.conn().request("about")["models"], want)
+
+    def test_only_an_alias_and_a_plain_id_are_kept_from_claudes_list(self):
+        listed = [
+            {"value": "default", "resolvedModel": "claude-opus-4-8[1m]"},  # the context suffix goes
+            {"value": "opus", "resolvedModel": "<b>opus</b>"},
+            {"value": "sonnet", "resolvedModel": "claude sonnet; rm -rf"},
+            {"value": "haiku", "resolvedModel": "us.anthropic.claude-haiku-4-5-20251001-v1:0"},
+            {"value": "fable", "resolvedModel": "x" * 81},
+            {"value": "claude-fable-5-1", "resolvedModel": "claude-fable-5-1"},  # not an alias the host offers
+            {"value": ["opus"], "resolvedModel": "claude-opus-5-6"},
+            {"value": "fable"},
+            "fable",
+        ]
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(20)
+        self.host = self.start_host(FAKE, env={"FAKE_MODELS": json.dumps(listed)})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi")["ok"])
+        want = {"default": {"id": "claude-opus-4-8", "fast": False}}
+        self.assertEqual(c.until(lambda e: e.get("key") == k and "models" in e)["models"], want)
+        self.assertEqual(c.request("about")["models"], want)
+
+    def test_a_claude_that_lists_no_models_changes_nothing(self):
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(20)
+        self.host = self.start_host(FAKE, env={"FAKE_MODELS": "[]"})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi")["ok"])
+        c.line(k, is_result)
+        self.assertFalse([e for e in c.events if "models" in e])
+        self.assertEqual(c.request("about")["models"], {})
+        self.assertFalse(os.path.exists(os.path.join(self.hostdir, "models.json")))
+
+    # What Claude Code 2.1.355 listed to a session started with no --model
+    # where the reader's own settings name claude-fable-5-2: that model by
+    # its id in place of the alias fable, and as default the account's.
+    OWN_MODEL_LIST = [
+        {"value": "default", "resolvedModel": "claude-opus-5-5", "supportsFastMode": True},
+        {"value": "opus", "resolvedModel": "claude-opus-5-6"},
+        {"value": "claude-opus-5-5", "resolvedModel": "claude-opus-5-5", "supportsFastMode": True},
+        {"value": "sonnet", "resolvedModel": "claude-sonnet-5-5"},
+        {"value": "claude-fable-5-2", "resolvedModel": "claude-fable-5-2", "supportsFastMode": True},
+        {"value": "haiku", "resolvedModel": "claude-haiku-5-5"},
+    ]
+
+    def test_an_alias_a_later_list_leaves_out_keeps_what_the_last_list_said(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        want = c.until(lambda e: e.get("key") == k and "models" in e)["models"]
+        self.assertEqual(want["fable"], {"id": "claude-fable-5-2", "fast": True})
+        c.line(k, is_result)
+        self.assertEqual(c.request("about")["models"], want, "its init named a model the list has no row for")
+        c.request("stop", key=k)
+        c.exit(k)
+        self.restart_host(env={"FAKE_MODELS": json.dumps(self.OWN_MODEL_LIST)})
+        c = self.conn()
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi", options={"model": "opus"})["ok"])
+        self.assertEqual(c.until(lambda e: e.get("key") == k and "models" in e)["models"], want,
+                         "fable went with the list that left it out, or default took a later list's word")
+        self.assertEqual(c.request("about")["models"], want)
+        with open(os.path.join(self.hostdir, "models.json")) as f:
+            self.assertEqual(json.load(f), want)
+
+    def test_default_is_the_model_a_session_started_on_it_says_it_runs_on(self):
+        self.restart_host(env={"FAKE_MODELS": json.dumps(self.OWN_MODEL_LIST), "FAKE_RUNS": "claude-fable-5-2[1m]"})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        ran = {"id": "claude-fable-5-2", "fast": True}
+        want = {"default": ran, "opus": {"id": "claude-opus-5-6", "fast": False},
+                "sonnet": {"id": "claude-sonnet-5-5", "fast": False}, "haiku": {"id": "claude-haiku-5-5", "fast": False}}
+        self.assertEqual(c.until(lambda e: e.get("key") == k and e.get("models", {}).get("default") == ran)["models"], want)
+        self.assertEqual(c.request("about")["models"], want)
+        c.request("stop", key=k)
+        c.exit(k)
+        # A session on another model lists the account's default again: not what Default runs on.
+        self.restart_host(env={"FAKE_RUNS": "claude-opus-5-6"})
+        c = self.conn()
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi", options={"model": "opus"})["ok"])
+        c.line(k, is_result)
+        self.assertEqual(c.request("about")["models"], dict(want, fable={"id": "claude-fable-5-2", "fast": True}))
+
+    def test_default_keeps_its_name_after_a_session_started_on_it_is_set_to_another_model(self):
+        # Claude Code prints an init line at every turn. After a set, it
+        # names the model set, which is not what Default runs on.
+        self.restart_host(env={"FAKE_RUNS": "claude-fable-5-2"})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        ran = {"id": "claude-fable-5-2", "fast": True}
+        c.until(lambda e: e.get("key") == k and e.get("models", {}).get("default") == ran)
+
+        def is_init(l):
+            return l.get("type") == "system" and l.get("subtype") == "init"
+        self.assertEqual(c.line(k, is_init)["model"], "claude-fable-5-2")
+        c.line(k, is_result)
+        self.assertTrue(c.request("set", key=k, option="model", value="opus")["ok"])
+        self.assertTrue(c.request("send", key=k, text="again")["ok"])
+        self.assertEqual(c.line(k, is_init)["model"], "claude-opus-5-6", "the fake's init at the second turn names the model set")
+        c.line(k, is_result)
+        self.assertEqual(c.request("about")["models"]["default"], ran, "Default took the name of the model the session was set to")
+        with open(os.path.join(self.hostdir, "models.json")) as f:
+            self.assertEqual(json.load(f)["default"], ran)
+        # Set back to Default, its init says what Default runs on again.
+        self.assertTrue(c.request("set", key=k, option="model", value="default")["ok"])
+        self.assertTrue(c.request("send", key=k, text="once more")["ok"])
+        c.line(k, is_result)
+        self.assertEqual(c.request("about")["models"]["default"], ran)
+
+    def test_a_replay_holds_no_models_event(self):
+        # The list is the host's, for every session: a welcome names it as
+        # it is now, and a replayed event would put an older one back.
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        listed = c.until(lambda e: e.get("key") == k and "models" in e)
+        self.assertNotIn("n", listed, "a models event is not one of the session's numbered events")
+        c.line(k, is_result)
+        other = self.conn()
+        welcome = other.request("hello", since={})
+        self.assertEqual(welcome["models"], listed["models"])
+        other.line(k, is_result)
+        self.assertTrue([e for e in other.events if e.get("key") == k and "started" in e], "the replay came")
+        self.assertFalse([e for e in other.events if "models" in e], "a replay carried a models event")
+
     def test_chrome_on_passes_chrome_and_claude_offers_its_tools(self):
         open(self.manifest, "w").close()
         c = self.conn()
@@ -679,6 +934,91 @@ class HostTest(unittest.TestCase):
         self.assertEqual(argv[argv.index("--settings") + 1], SETTINGS)
         self.assertEqual(argv.count("--settings"), 1)
         self.assertEqual(e["stderr"], ["fake: something broke <here>", "fake: second line"])
+
+    # ---------- Fast mode ----------
+
+    def test_fast_on_changes_only_fastMode_in_the_settings(self):
+        # The one difference a start with fast on makes to the command
+        # line: "fastMode": true where every other start says false.
+        c = self.conn()
+        argvs = {}
+        for n, fast in enumerate(("off", "on")):
+            k = "T1/C1/170000000%d.000100" % n
+            r = c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi",
+                          options={"model": "fable", "fast": fast})
+            self.assertTrue(r["ok"], r)
+            started = c.until(lambda e: e.get("key") == k and "started" in e)["started"]
+            self.assertEqual(started["options"]["fast"], fast)
+            answer = c.line(k, lambda l: l.get("type") == "control_response" and "fast_mode_state" in (l["response"].get("response") or {}))
+            self.assertEqual(answer["response"]["response"]["fast_mode_state"], fast, "what claude says of it goes to slk as its line")
+            c.line(k, is_result)
+            with open(self.record) as f:
+                argvs[fast] = json.load(f)["argv"]
+            c.request("stop", key=k)
+            c.exit(k)
+        self.assertEqual(argvs["off"], FIXED + ["--model", "fable", "--no-chrome"])
+        at = argvs["on"].index("--settings") + 1
+        self.assertEqual(argvs["on"][at], FAST_SETTINGS)
+        self.assertEqual(argvs["on"][:at] + [SETTINGS] + argvs["on"][at + 1:], argvs["off"])
+        self.assertEqual(argvs["on"].count("--settings"), 1)
+
+    def test_bypass_permissions_and_fast_mode_together_change_one_word_each(self):
+        # A start that names both: the mode's word and "fastMode": true,
+        # and nothing else of the command line. Neither is set while it
+        # runs.
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi",
+                      options={"model": "fable", "mode": "bypassPermissions", "fast": "on"})
+        self.assertTrue(r["ok"], r)
+        started = c.until(lambda e: e.get("key") == k and "started" in e)["started"]
+        self.assertEqual((started["options"]["mode"], started["options"]["fast"]), ("bypassPermissions", "on"))
+        c.line(k, is_result)
+        argv = self.argv_run()["argv"]
+        self.assertEqual(argv, [{"auto": "bypassPermissions", SETTINGS: FAST_SETTINGS}.get(a, a) for a in FIXED] + ["--model", "fable", "--no-chrome"])
+        self.assertFalse([a for a in argv if "skip-permissions" in a])
+        self.assertTrue(c.request("set", key=k, option="mode", value="plan")["ok"])
+        for option, value in (("mode", "bypassPermissions"), ("fast", "off"), ("fast", "on")):
+            self.assertFalse(c.request("set", key=k, option=option, value=value)["ok"], (option, value))
+
+    def test_a_start_with_no_fast_named_is_at_standard_speed(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        c.line(k, is_result)
+        with open(self.record) as f:
+            argv = json.load(f)["argv"]
+        self.assertEqual(argv[argv.index("--settings") + 1], SETTINGS)
+
+    def test_a_fast_that_is_no_name_of_the_table_starts_nothing(self):
+        c = self.conn()
+        for bad in self.HOSTILE + ["true", "On", "fast", '","fastMode":true,"x":"']:
+            r = c.request("start", key="T1/C1/2", argv=["claude"], folder=self.folder, first_message="hi", options={"fast": bad})
+            self.assertFalse(r["ok"], bad)
+            self.assertIn("offers no fast", r["error"])
+        self.assertFalse(os.path.exists(self.record), "a refused start ran something")
+
+    def test_about_says_which_aliases_claude_lists_with_fast_mode(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        listed = c.until(lambda e: e.get("key") == k and "models" in e)["models"]
+        self.assertEqual({a: m["fast"] for a, m in listed.items()},
+                         {"default": True, "opus": False, "sonnet": False, "haiku": False, "fable": True})
+        self.assertEqual(c.request("about")["models"], listed)
+
+    def test_only_true_is_fast_mode_in_claudes_list(self):
+        listed = [{"value": "opus", "resolvedModel": "claude-opus-5-6", "supportsFastMode": "true"},
+                  {"value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "supportsFastMode": 1},
+                  {"value": "fable", "resolvedModel": "claude-fable-5-2", "supportsFastMode": True}]
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(20)
+        self.host = self.start_host(FAKE, env={"FAKE_MODELS": json.dumps(listed)})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        got = c.until(lambda e: e.get("key") == k and "models" in e)["models"]
+        self.assertEqual({a: m["fast"] for a, m in got.items()}, {"opus": False, "sonnet": False, "fable": True})
 
     def test_a_mode_change_while_an_ask_waits_does_not_answer_it(self):
         c = self.conn()
@@ -1368,7 +1708,7 @@ class HostTest(unittest.TestCase):
         c, w = self.hello()
         self.start(c)
         c.line(k, is_result)
-        last = max(e["n"] for e in c.events if e.get("key") == k)
+        last = max(e["n"] for e in c.events if e.get("key") == k and "n" in e)  # its models event has none
         for since in ({}, {k: {"run": "other", "n": last}}):
             d, w = self.hello(since)
             d.line(k, is_result)

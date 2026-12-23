@@ -32,7 +32,12 @@
 [data-look="t3"] #session .sp-workfold[data-one]:not([data-cut]) > summary { cursor: default; color: var(--ink-muted); }
 /* Shut: the name, then the time at the line's end; cut, the name alone. */
 [data-look="t3"] #session .sp-what { flex: 1 1 auto; display: flex; align-items: baseline; gap: 7px; min-width: 0; }
-[data-look="t3"] #session .sp-what > code { order: 1; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; color: inherit; }
+[data-look="t3"] #session .sp-what > :is(code, .sp-task) { order: 1; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; color: inherit; }
+/* An agent's task (.sp-task) is words, in the line's own face, where a
+   command is in the code face. It lies, is cut and wraps as the code
+   does: on the line here, and in a row as a tool call's detail does
+   (session.css, .sp-tool code). */
+[data-look="t3"] #session .sp-workfold .sp-tool > .sp-task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); }
 [data-look="t3"] #session .sp-what > .sp-n { order: 2; flex: none; margin-left: auto; white-space: nowrap; }
 [data-look="t3"] #session .sp-workfold[data-cut]:not([open]) .sp-what > .sp-n { display: none; }
 /* Open, the time under the name, at the name's start: the name fits the
@@ -49,26 +54,28 @@
 [data-look="t3"] #session .sp-workfold .sp-tool[data-cut~="below"] { flex-wrap: wrap; row-gap: 0; }
 [data-look="t3"] #session .sp-workfold[data-cut~="below"][open] .sp-what,
 [data-look="t3"] #session .sp-workend[data-cut~="below"][open] code,
-[data-look="t3"] #session .sp-workfold .sp-tool[data-cut~="below"] > code { order: 1; flex: 0 0 calc(100% - 20px); margin-left: 20px; }
+[data-look="t3"] #session .sp-workfold .sp-tool[data-cut~="below"] > :is(code, .sp-task) { order: 1; flex: 0 0 calc(100% - 20px); margin-left: 20px; }
 /* Open, the name cut: the name whole under its own start, and where
    they fit one line, around the time at its first line's end. The time
    and the name's lines share one line height, so the time sits on the
    words' baseline whatever the faces. */
 [data-look="t3"] #session .sp-workfold[data-cut~="name"][open] .sp-what { line-height: 18px; }
-[data-look="t3"] #session .sp-workfold[data-cut~="name"][open] .sp-what > code { overflow: visible; white-space: pre-wrap; overflow-wrap: normal; }
+[data-look="t3"] #session .sp-workfold[data-cut~="name"][open] .sp-what > :is(code, .sp-task) { overflow: visible; white-space: pre-wrap; overflow-wrap: normal; }
 [data-look="t3"] #session .sp-workfold[data-cut="name"][open] .sp-what { display: block; }
 [data-look="t3"] #session .sp-workfold[data-cut="name"][open] .sp-what > .sp-n { float: right; margin-left: 7px; }
 /* A row's name that does not fit its line (data-cut, as for the lines)
    wraps under its own start; its age stays on the first line. */
 [data-look="t3"] #session .sp-workfold .sp-tool > .sp-n { flex: none; margin-left: auto; white-space: nowrap; }
-[data-look="t3"] #session .sp-workfold .sp-tool[data-cut] code { overflow: visible; white-space: pre-wrap; overflow-wrap: normal; }
+[data-look="t3"] #session .sp-workfold .sp-tool[data-cut] :is(code, .sp-task) { overflow: visible; white-space: pre-wrap; overflow-wrap: normal; }
 /* Where a name wraps, each word is one piece: the line breaks between
    words, and inside one only when it is wider than the line. */
 [data-look="t3"] #session .sp-workfold .sp-tool[data-cut] .sp-w,
 [data-look="t3"] #session :is(.sp-workfold, .sp-workend)[data-cut~="name"][open] .sp-w { display: inline-block; max-width: 100%; vertical-align: top; overflow-wrap: anywhere; }
 /* On one line, the space between two words is the second word's margin
    and the space itself has no width: a name cut after a word has its "…"
-   at the word, with no space before it, as a tool call's line has. */
+   at the word, with no space before it, as a tool call's line has. That
+   is for the code face, where a space is one character wide: an agent's
+   task keeps its own spaces. */
 [data-look="t3"] #session :is(.sp-workfold[data-one], .sp-workend):not([data-cut~="name"][open]) > summary code { word-spacing: -1ch; }
 [data-look="t3"] #session :is(.sp-workfold[data-one], .sp-workend):not([data-cut~="name"][open]) > summary code .sp-w + .sp-w { margin-left: 1ch; }
 /* An end, in the same two shapes: the tool icon (the failure's triangle,

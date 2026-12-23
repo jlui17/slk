@@ -161,7 +161,7 @@ func sharedCache(t *testing.T) (newer *DB, older *olderDB, group int64) {
 		must(newer.SaveSessionRecord(claudesession.Record{Team: p.Team, Channel: p.Channel, Thread: p.Thread, SessionID: "session-of-" + p.Thread,
 			Folder: "/src/kiosk", Options: claudesession.DefaultOptions, StartedAt: olderMade, State: pinned.StateWorking, StateAt: time.Now()}))
 		must(newer.SaveSessionItems(p.Team, p.Channel, p.Thread, "session-of-"+p.Thread, []byte(`{"v":1,"items":[]}`), "a1b2c3d4", 7))
-		must(newer.SaveSessionOption(p.Team, p.Channel, p.Thread, "model", "opus", "high", "plan", "folder", ""))
+		must(newer.SaveSessionOption(p.Team, p.Channel, p.Thread, "model", "opus", "high", "plan", "folder", "", ""))
 	}
 	group, err = newer.NewPinnedThreadGroup(olderNoSlack, "Kiosk", olderMade)
 	must(err)
@@ -302,7 +302,7 @@ func TestOlderSlk_ItsWritesLeaveAThreadWithNoSlackThreadAsItWas(t *testing.T) {
 	if err != nil || len(recs) != 1 || recs[0].SessionID != "session-of-"+k.Thread || recs[0].State != pinned.StateWorking {
 		t.Errorf("the newer slk reads the sessions with no Slack thread %+v %v; want the thread's own, still working", recs, err)
 	}
-	if model, effort, _, _, _, ok, err := newer.SessionOptions(k.Team, k.Channel, k.Thread); err != nil || !ok || model != "opus" || effort != "high" {
+	if model, effort, _, _, _, _, ok, err := newer.SessionOptions(k.Team, k.Channel, k.Thread); err != nil || !ok || model != "opus" || effort != "high" {
 		t.Errorf("the newer slk reads its options %q %q %v %v; want opus, high", model, effort, ok, err)
 	}
 }
@@ -454,10 +454,11 @@ func TestMigrateNoSlackThreads_FromMainsSchema(t *testing.T) {
 	defer newer.Close()
 	// Each row is as it was, with the new columns at their defaults, last:
 	// first_prompt, and before it the places' place_at
-	// (pinnedthreadplace_fork.go), which a thread's row and a group's have.
+	// (pinnedthreadplace_fork.go), which a thread's row and a group's have;
+	// fast on a session's record and its options.
 	after := allThreadRows(t, newer.conn)
 	for i := range after {
-		after[i] = strings.TrimSuffix(strings.TrimSuffix(after[i], " first_prompt="), " place_at=0")
+		after[i] = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(after[i], " first_prompt="), " place_at=0"), " fast=")
 	}
 	if !slices.Equal(after, before) {
 		t.Fatalf("the migration changed a row.\nbefore:\n%s\nafter:\n%s", strings.Join(before, "\n"), strings.Join(after, "\n"))

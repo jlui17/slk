@@ -29,6 +29,7 @@ var notInTheRepo = map[string]string{
 	"config.toml":   "slk's config on the reader's machine",
 	"session.json":  "herdr's own file",
 	"children.json": "the claude host's record of what it runs, in its folder on the Mac",
+	"models.json":   "the claude host's record of the models Claude Code named, in its folder on the Mac",
 
 	// Upstream's files and tests that the fork deleted: docs/fork.md,
 	// "Upstream files the fork deletes or leaves uncalled", names each so a

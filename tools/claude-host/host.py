@@ -16,7 +16,8 @@
 # folder), secret (0600, a new one at each start), host.sock (0600),
 # children.json (each claude it runs: pid, start time, key, session id;
 # a host started after a crash ends those whose start time still
-# matches), host.log (lifecycle lines only, never message text).
+# matches), models.json (the model of each alias, as Claude Code last
+# said it to a session), host.log (lifecycle lines only, never message text).
 #
 # A connection is taken only from a process of the host's own user (the
 # socket's peer credentials) whose first line is {"secret": ...}, the
@@ -40,7 +41,9 @@
 #     interrupt {key}
 #     answer    {key, request_id, allow, text}   a permission ask still open
 #     set       {key, option, value}            one option of a running session
-#     about     {}                              answered {chrome: bool}: what this Mac offers
+#     about     {}                              answered {chrome: bool, models: {<alias>: {id, fast: bool}}}: what
+#                                               this Mac offers, and the model Claude Code last
+#                                               said each alias resolves to
 #     stop      {key}
 #     status    {}                              answered {protocol, code, pid, claude, clients (the slks
 #                                               attached), sessions: [{key, session_id, pid, since,
@@ -48,7 +51,8 @@
 #     shutdown  {}                              every session stops, then the host exits
 #     hello     {since: {key: {run, n}}}         answered {protocol, host_id, code, stale, sessions: [{key, run,
 #                                               session_id, folder, worktree, options, started_at, n,
-#                                               in_turn, asks: [open asks' lines] | exit, lost}]},
+#                                               in_turn, asks: [open asks' lines] | exit, lost}],
+#                                               models: as about's},
 #                                               then each session's buffered events after n (all
 #                                               of them when run is not the session's), then live
 #   A client gets events from its first request on, but for about, status
@@ -73,6 +77,7 @@
 #                                               words are not one); late after the set's wait
 #     {key, seq, option_waiting: {option}}      a set's wait ended with no answer: not confirmed
 #     {key, seq, option_refused: {option, error}}  a late answer that refused it
+#     {key, seq, models: {<alias>: {id}}}       the models claude listed to this session
 #     {key, seq, line: <one JSON object claude wrote>}
 #     {key, seq, text: <a line claude wrote that is not a JSON object>}
 #     {key, seq, exit: {code, signal, by_stop, reason, stderr: [last lines]}}
@@ -173,27 +178,46 @@ CHROMES = {"on": "--chrome", "off": "--no-chrome"}
 CHROME_MANIFEST = os.path.expanduser(
     "~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.anthropic.claude_code_browser_extension.json")
 
+# Fast mode: the same model answering faster at a higher price per token,
+# Claude Code's "fastMode" setting, which a session started by a program
+# takes in its --settings (Claude Code's docs, "Speed up responses with
+# fast mode"). A word both ways, so what the reader saved with /fast in a
+# terminal does not decide it: a session is fast only when slk asked.
+# Set when it starts.
+FASTS = {"off": False, "on": True}
+
+
+def settings(fast):
+    """The --settings value of a session with this speed: SETTINGS and fastMode."""
+    return json.dumps(dict(json.loads(SETTINGS), fastMode=FASTS[fast]), separators=(",", ":"))
+
 
 # The session's options, each a name slk sends and the value the host
 # passes to claude for it: every flag and control request is built from
 # these tables, never from the text a request carried. None is no flag
 # (Claude Code's own default). internal/claudesession/options.go and the
 # page's session.js hold the same names (a Go test holds the three
-# together). bypassPermissions is left out on purpose: no session slk
-# starts skips the permission asks. Adding a mode is one row here and
-# one in each of the other two.
+# together). Adding a mode is one row here and one in each of the other
+# two.
 MODELS = {"default": None, "opus": "opus", "sonnet": "sonnet", "haiku": "haiku", "fable": "fable"}
 EFFORTS = {"default": None, "low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max"}
-MODES = {"default": "default", "acceptEdits": "acceptEdits", "plan": "plan", "auto": "auto"}
+MODES = {"default": "default", "acceptEdits": "acceptEdits", "plan": "plan", "auto": "auto", "bypassPermissions": "bypassPermissions"}
+# bypassPermissions (Claude Code asks for nothing) comes only in a start,
+# which the reader pressed with it chosen: a set never changes a running
+# session to it, and the host never names it as what a set took. Claude
+# Code takes it as --permission-mode alone; the host adds no
+# --dangerously-skip-permissions and no --allow-dangerously-skip-permissions,
+# so a session started in another mode cannot be switched to it.
+START_ONLY = {"mode": ("bypassPermissions",)}
 # Where it runs: in the folder, or in a new git worktree of it, which
 # Claude Code makes under <folder>/.claude/worktrees/<name> (--worktree);
 # a start that names a worktree slk made before lands in it again. Only
 # at the start: a running session stays where it is.
 WHERES = {"folder": False, "worktree": True}
-OPTIONS = {"model": MODELS, "effort": EFFORTS, "mode": MODES, "where": WHERES, "chrome": CHROMES}
-DEFAULT_OPTIONS = {"model": "default", "effort": "default", "mode": "auto", "where": "folder", "chrome": "off"}
+OPTIONS = {"model": MODELS, "effort": EFFORTS, "mode": MODES, "where": WHERES, "chrome": CHROMES, "fast": FASTS}
+DEFAULT_OPTIONS = {"model": "default", "effort": "default", "mode": "auto", "where": "folder", "chrome": "off", "fast": "off"}
 # The options set only when a session starts.
-AT_START = ("where", "chrome")
+AT_START = ("where", "chrome", "fast")
 # A worktree's name, which slk makes from the thread's key: no dot, no
 # slash, no leading dash, no upper case, so it is one path component and
 # never a flag.
@@ -202,6 +226,22 @@ WORKTREE_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 # What claude says it took: a mode or model name, which slk shows as
 # words. Anything else is not shown; the name asked for is.
 SAID_RE = re.compile(r"^[A-Za-z0-9._\[\]-]{1,80}$")
+# The models Claude Code lists: its answer to the initialize request the
+# host sends every session names, for each alias, the model it resolves
+# to (the Agent SDK's ModelInfo: value, resolvedModel). The host keeps
+# what the lists said (models.json), answers it in about and tells every
+# slk as one comes, so the panel names each alias's model. An id is kept
+# only as letters, digits, dots and dashes; a context suffix ("[1m]") is
+# dropped.
+# A list does not name every alias, and its default is not what a session
+# with no --model runs on where the reader's own Claude Code settings name
+# a model: there Claude Code 2.1 lists that model by its id in place of
+# the alias that resolves to it, and as default the account's. So an alias
+# a list leaves out keeps what the last list said of it, a list's default
+# is kept only while the host knows none, and a session started on
+# default says what default is: the model its init line names, when its
+# list has a row for it (Host.listed, Session.watch).
+MODEL_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,79}")
 # How long a set waits for claude's answer.
 CONTROL_WAIT = 8.0
 
@@ -211,6 +251,43 @@ def said(v):
     return s if len(s) <= 40 else s[:37] + "..."
 
 
+def checked_models(rows):
+    """The rows (alias, model id, has fast mode) that name an alias of
+    MODELS and an id the panel may show: {alias: {"id": id, "fast": bool}}.
+    Fast only when the row says exactly true."""
+    out = {}
+    for alias, model, fast in rows:
+        if isinstance(alias, str) and alias in MODELS and model_id(model):
+            out[alias] = {"id": model_id(model), "fast": fast is True}
+    return out
+
+
+def model_id(model):
+    """model without its context suffix, when that is an id the panel may show."""
+    if not isinstance(model, str):
+        return None
+    model = re.sub(r"\[[^\]]*\]$", "", model)
+    return model if MODEL_ID_RE.fullmatch(model) else None
+
+
+def listed_models(models):
+    """What claude's list (its initialize answer's models) says of the aliases."""
+    if not isinstance(models, list):
+        return {}
+    return checked_models((m.get("value"), m.get("resolvedModel"), m.get("supportsFastMode")) for m in models if isinstance(m, dict))
+
+
+def listed_ids(models):
+    """Every model claude's list has a row for, and whether a row of it
+    has fast mode: {id: bool}."""
+    out = {}
+    for m in models if isinstance(models, list) else []:
+        mid = model_id(m.get("resolvedModel")) if isinstance(m, dict) else None
+        if mid:
+            out[mid] = out.get(mid, False) or m.get("supportsFastMode") is True
+    return out
+
+
 def option_error(option, value):
     """Why value is not a name in option's table, or None."""
     if not isinstance(option, str) or option not in OPTIONS:
@@ -218,6 +295,14 @@ def option_error(option, value):
     if not isinstance(value, str) or value not in OPTIONS[option]:
         return "the host offers no %s %s" % (option, said(value))
     return None
+
+
+def set_error(option, value):
+    """Why a set may not change option to value, or None."""
+    bad = option_error(option, value)
+    if bad is None and value in START_ONLY.get(option, ()):
+        bad = "%s applies only when a session starts" % value
+    return bad
 
 
 def start_options(given):
@@ -256,6 +341,7 @@ def option_flags(options, worktree, resume=None):
     if WHERES[options["where"]] and resume is None:
         flags.append("--worktree=" + worktree)
     flags.append(CHROMES[options["chrome"]])
+    flags[flags.index("--settings") + 1] = settings(options["fast"])
     return flags
 
 
@@ -409,7 +495,7 @@ class Session:
     def __init__(self, host, key, options, sid):
         self.host = host
         self.key = key
-        self.options = options  # the names it started with
+        self.options = options  # the names it started with; the model as last set
         self.sid = sid  # Claude Code's session id, slk's (None: none given)
         self.since = time.time()
         self.in_turn = False  # a prompt went in and its result has not come
@@ -427,6 +513,7 @@ class Session:
         self.ask_timed_out = False  # the host interrupted the open asks' turn
         self.waiting = {}  # request_id -> the change (set_option's waiter) waiting for claude's answer
         self.changing = None  # the change in flight: one at a time
+        self.listed_ids = {}  # the models its claude's list has a row for (listed_ids)
 
     def prompt(self, text):
         self.in_turn = True
@@ -501,7 +588,11 @@ class Session:
             field = {"mode": "mode", "model": "model"}.get(option)
             if field and isinstance(given, dict) and isinstance(given.get(field), str) and SAID_RE.match(given[field]):
                 took = given[field]
-            event = {"options": {option: took}, "names": {option: took if option_error(option, took) is None else name}}
+            event = {"options": {option: took}, "names": {option: took if set_error(option, took) is None else name}}
+            if option == "model":
+                # Its init lines name this model from here on, not what
+                # Default runs on (watch).
+                self.options = dict(self.options, model=name)
             if waiter["late"]:
                 event["late"] = {option: name}
             self.host.emit(self.key, event)
@@ -526,6 +617,10 @@ class Session:
         kind = obj.get("type")
         if kind == "result":
             self.in_turn = False
+        elif kind == "system" and obj.get("subtype") == "init" and self.options["model"] == "default":
+            ran = model_id(obj.get("model"))
+            if ran in self.listed_ids:
+                self.host.listed(self.key, {"default": {"id": ran, "fast": self.listed_ids[ran]}}, ran_default=True)
         elif kind == "control_request":
             req = obj.get("request") if isinstance(obj.get("request"), dict) else {}
             rid = obj.get("request_id")
@@ -553,6 +648,12 @@ class Session:
                     self.changing = None
                 if waiter is not None:
                     self.took(waiter, resp)
+            # The answer to initialize is the one that lists models.
+            models = resp["response"].get("models") if isinstance(resp.get("response"), dict) else None
+            listed = listed_models(models)
+            if resp.get("subtype") == "success" and listed:
+                self.listed_ids = listed_ids(models)
+                self.host.listed(self.key, listed)
 
     def read_stderr(self):
         for raw in self.proc.stderr:
@@ -644,6 +745,8 @@ class Host:
         self.secret = secret.encode()
         self.children_path = os.path.join(folder, "children.json")
         self.children_lock = threading.Lock()  # one write of children.json at a time
+        self.models_path = os.path.join(folder, "models.json")
+        self.models = self.read_models()  # what its sessions' claudes said of the aliases (listed)
         self.lock = threading.Lock()
         # send_lock keeps the events' order on every connection: each event
         # goes out in the order it was counted, and a welcome's replay goes
@@ -730,7 +833,7 @@ class Host:
                     sessions.append(entry)
                     replay += events
                 head = {"reply": req.get("id"), "ok": True, "protocol": PROTOCOL, "host_id": self.host_id, "code": CODE,
-                        "stale": stale(), "sessions": sessions}
+                        "stale": stale(), "sessions": sessions, "models": self.models}
                 self.attach(client)
             # Out of the host's lock: a slow reader holds back only the sends.
             client.send((json.dumps(head, separators=(",", ":")) + "\n").encode() + b"".join(replay))
@@ -768,6 +871,35 @@ class Host:
             except OSError as e:
                 log("children.json not written:", e)
 
+    def read_models(self):
+        try:
+            with open(self.models_path) as f:
+                kept = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(kept, dict):
+            return {}
+        return checked_models((alias, m.get("id"), m.get("fast")) for alias, m in kept.items() if isinstance(m, dict))
+
+    def listed(self, key, said, ran_default=False):
+        """Keeps what key's claude said of the aliases over what was kept,
+        and tells every slk. Of default it keeps a list's word only while
+        it has none; a session that ran on default has the last
+        (ran_default)."""
+        with self.lock:
+            models = dict(self.models)
+            models.update((alias, m) for alias, m in said.items() if alias != "default" or ran_default or alias not in models)
+            if models != self.models:
+                self.models = models
+                tmp = self.models_path + ".tmp"
+                try:
+                    with open(tmp, "w") as f:
+                        json.dump(models, f)
+                    os.replace(tmp, self.models_path)
+                except OSError as e:
+                    log("models.json not written:", e)
+        self.emit(key, {"models": models}, kept=False)
+
     def reap_children(self):
         """Ends the claude processes a host before this one left running (it
         was killed): each listed pid whose start time still matches, its
@@ -793,20 +925,27 @@ class Host:
                 time.sleep(0.1)
         self.write_children()
 
-    def emit(self, key, event):
+    def emit(self, key, event, kept=True):
+        """Sends key's event to every slk and keeps it in key's buffer for
+        a replay. Not kept: what the host holds for every session (its
+        models), which a welcome names as it is now; a replay of an older
+        one would put that back."""
         with self.send_lock:
             with self.lock:
                 self.seq += 1
-                b = self.buffers.get(key)
-                if b is None:
-                    b = self.buffers[key] = Buffer({})
-                event = dict(event, key=key, seq=self.seq, n=b.n + 1)
+                event = dict(event, key=key, seq=self.seq)
+                if kept:
+                    b = self.buffers.get(key)
+                    if b is None:
+                        b = self.buffers[key] = Buffer({})
+                    event = dict(event, n=b.n + 1)
                 data = (json.dumps(event, separators=(",", ":")) + "\n").encode()
-                b.add(b.n + 1, data)
-                if "exit" in event:
-                    b.exit, b.ended_at = event["exit"], time.time()
-                if "names" in event:  # a welcome names what the session runs with now
-                    b.info["options"] = dict(b.info.get("options") or {}, **event["names"])
+                if kept:
+                    b.add(b.n + 1, data)
+                    if "exit" in event:
+                        b.exit, b.ended_at = event["exit"], time.time()
+                    if "names" in event:  # a welcome names what the session runs with now
+                        b.info["options"] = dict(b.info.get("options") or {}, **event["names"])
                 clients = list(self.clients)
             for c in clients:
                 c.send(data)
@@ -863,8 +1002,8 @@ class Host:
             return s.answer(rid, req.get("allow") is True, text)
         if op == "set":
             if req.get("option") in AT_START:
-                return "where a session runs, and Chrome, apply when a session starts"
-            bad = option_error(req.get("option"), req.get("value"))
+                return "where a session runs, Chrome and the speed apply when a session starts"
+            bad = set_error(req.get("option"), req.get("value"))
             return bad or s.set_option(req["option"], req["value"])
         log("stop", key, s.sid)
         s.stop()
@@ -1017,7 +1156,7 @@ class Host:
         # about: what this Mac offers, which slk cannot see from docker.
         # status: what runs, for tools/claude-host.sh and a bridge.
         if op in ("about", "status"):
-            given = {"chrome": self.chrome_available()} if op == "about" else self.status()
+            given = {"chrome": self.chrome_available(), "models": self.models} if op == "about" else self.status()
             client.send((json.dumps(dict(given, reply=req.get("id"), ok=True), separators=(",", ":")) + "\n").encode())
             return
         if op == "shutdown":

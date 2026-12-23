@@ -48,6 +48,9 @@ type Event struct {
 	// option is not confirmed. OptionRefused is claude's late refusal.
 	OptionWaiting *OptionWaiting `json:"option_waiting,omitempty"`
 	OptionRefused *OptionRefused `json:"option_refused,omitempty"`
+	// Models is the models claude listed to the session, by alias
+	// (models.go): the host's, whichever session it came from.
+	Models ModelList `json:"models,omitempty"`
 }
 
 // Prompt is a prompt the host put in.
@@ -103,6 +106,9 @@ type Welcome struct {
 	// exits once no session runs, and the next dial runs the new code.
 	Stale    bool          `json:"stale"`
 	Sessions []HostSession `json:"sessions"`
+	// Models is the host's list of what each alias means (models.go),
+	// as it sent it: not yet checked.
+	Models ModelList `json:"models"`
 }
 
 // HostSession is one session in a Welcome. A running one has InTurn and
@@ -329,13 +335,15 @@ func (c *Client) Resume(ctx context.Context, key string, argv []string, folder, 
 }
 
 // About asks the host what this Mac offers: whether it has Claude in
-// Chrome's extension host.
-func (c *Client) About(ctx context.Context) (chrome bool, err error) {
+// Chrome's extension host, and the models Claude Code last listed to a
+// session (models.go), checked.
+func (c *Client) About(ctx context.Context) (chrome bool, models ModelList, err error) {
 	var got struct {
-		Chrome bool `json:"chrome"`
+		Chrome bool      `json:"chrome"`
+		Models ModelList `json:"models"`
 	}
 	err = c.requestInto(ctx, "about", map[string]any{}, &got)
-	return got.Chrome, err
+	return got.Chrome, got.Models.Checked(), err
 }
 
 // Set asks the host to change one option of key's running session to

@@ -28,8 +28,13 @@ func TestSessionWorkHTML_OneTaskByNameMoreCountedByKind(t *testing.T) {
 	const head = `<details class="sp-group sp-workfold" data-fold="work" data-one="true"><summary class="sp-sum sp-work">`
 	for kind, words := range map[string]string{"command": "", "agent": "agent ", "monitor": "monitor ", "task": "task ", "unheard of": "task "} {
 		one := sessionWorkHTML(workPanel(SessionWork{Kind: kind, What: "Review  the cache", Started: "started 3 min ago"}))
+		// A command is in the code face; an agent's task is words.
+		open, end := `<code>`, `</code>`
+		if kind == "agent" {
+			open, end = `<span class="sp-task">`, `</span>`
+		}
 		if want := head + chev + icon + `<span class="sp-sumw">Running in the background: ` + words + `</span><span class="sp-what"> <span class="sp-n">started 3 min ago</span>` +
-			` <code><span class="sp-w">Review</span>  <span class="sp-w">the</span> <span class="sp-w">cache</span></code></span></summary></details>`; one != want {
+			` ` + open + `<span class="sp-w">Review</span>  <span class="sp-w">the</span> <span class="sp-w">cache</span>` + end + `</span></summary></details>`; one != want {
 			t.Errorf("one %s:\n%s\nwant\n%s", kind, one, want)
 		}
 		if strings.Contains(one, "spin") {
@@ -47,7 +52,7 @@ func TestSessionWorkHTML_OneTaskByNameMoreCountedByKind(t *testing.T) {
 	}
 	var rows []string
 	for _, r := range strings.Split(got, `<p class="sp-tool">`)[1:] {
-		rows = append(rows, strings.NewReplacer("<b>", "", "</b>", "", "<code>", "", "</code>", "", `<span class="sp-w">`, "", "</span>", "").Replace(r[strings.Index(r, "<b>"):strings.Index(r, "</p>")]))
+		rows = append(rows, strings.NewReplacer("<b>", "", "</b>", "", "<code>", "", "</code>", "", `<span class="sp-task">`, "", `<span class="sp-w">`, "", "</span>", "").Replace(r[strings.Index(r, "<b>"):strings.Index(r, "</p>")]))
 	}
 	if strings.Join(rows, ", ") != "Command c, Command d, Agent b, Monitor e, Task a, Task f" {
 		t.Errorf("rows: %q", rows)

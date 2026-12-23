@@ -23,7 +23,7 @@ func TestRenderSessionPanel_NoSession(t *testing.T) {
 		t.Errorf("no thread draws %q", got)
 	}
 	got := renderSessionPanel(SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100"})
-	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-placeholder="" data-prestart="false" data-choice=""></div>`; got != want {
+	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-placeholder="" data-prestart="false" data-choice="" data-continues=""></div>`; got != want {
 		t.Errorf("no session draws\n%s\nwant\n%s", got, want)
 	}
 }
@@ -92,10 +92,15 @@ func TestRenderSessionPanel_Stopped(t *testing.T) {
 	v := sessionPanelOf(pinned.StateStopped)
 	v.Stopped = &SessionStopped{Why: "Claude Code exited with code 3.", Stderr: []string{"fake: something broke", "fake: second line"}}
 	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><p class="sp-foot"`)
-	for _, h := range []string{"<b>Claude Code exited with code 3.</b> <kbd>s</kbd> starts a new session.", ">fake: something broke\nfake: second line</pre>", `data-action="start-session" data-key="session">Start a new session<kbd>s</kbd>`} {
+	for _, h := range []string{"<span><b>Claude Code exited with code 3.</b></span></p>", ">fake: something broke\nfake: second line</pre>", `data-action="start-session" data-key="session">Start a new session<kbd>s</kbd>`} {
 		if !strings.Contains(card, h) {
 			t.Errorf("the card has no %s:\n%s", h, card)
 		}
+	}
+	// Its first line is why and nothing else, and its foot is the folder
+	// alone: the row under it is headed "Next session".
+	if got := renderSessionPanel(v); strings.Contains(got, "<kbd>s</kbd> starts") || strings.Contains(got, "sp-age") || !strings.Contains(got, `<span class="sp-folder">/src/kiosk</span></p>`) {
+		t.Errorf("a stopped panel names its keys in its first line, or says when it started:\n%s", got)
 	}
 }
 

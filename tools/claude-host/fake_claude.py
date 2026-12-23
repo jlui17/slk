@@ -30,7 +30,8 @@
 #
 # It takes --model, --effort and --permission-mode as Claude Code does
 # (an unknown mode exits 2, an unknown effort is warned of and dropped),
-# names them in its init line ("fake-<model>", permissionMode), and takes
+# names them in its init line ("fake-<model>", permissionMode), which it
+# prints at the start of every turn as Claude Code does, and takes
 # set_permission_mode, set_model and apply_flag_settings{effortLevel}
 # while it runs, answering with what it took: on haiku, auto mode is
 # default, as on a model without auto mode. FAKE_REFUSE_MODEL=<name>
@@ -39,8 +40,17 @@
 # --worktree <name>) runs it in <folder>/.claude/worktrees/<name>, which
 # its init names as its cwd (it makes no worktree); outside a git
 # repository it exits 1 with Claude Code's words, as the real flag does.
-# It takes --settings only as the host's deny of claude.ai Slack (and then
-# writes Claude Code's warning for it on stderr), and --chrome or
+# It answers initialize as Claude Code does, with the models it lists (the
+# Agent SDK's ModelInfo: each alias and the id it resolves to); with
+# FAKE_MODELS=<a JSON list> it lists those instead, an empty list as a
+# Claude Code that names none. FAKE_RUNS=<id> is the model its init line
+# names instead, as the real one names the model it runs on; after a
+# set_model its init names the id the model set resolves to here.
+# It takes --settings only as the host's deny of claude.ai Slack with
+# fastMode true or false (and then writes Claude Code's warning for the
+# deny on stderr); its initialize answer says fast_mode_state "on" when
+# fastMode is true and the model it runs lists supportsFastMode (fable
+# and the default here), else "off". It takes --chrome or
 # --no-chrome: with --chrome its init lists the claude-in-chrome server
 # and a tool of it, unless FAKE_CHROME_ABSENT=1.
 #
@@ -78,10 +88,19 @@ SESSION = str(uuid.uuid4())
 # Claude Code 2.1's --permission-mode choices, and the default alias.
 CLI_MODES = ("acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan", "default")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# The models its initialize answer lists: every alias the host offers.
+MODELS = [
+    {"value": "default", "resolvedModel": "claude-fable-5-2", "displayName": "Default (recommended)", "description": "Fable 5.2", "supportsFastMode": True},
+    {"value": "opus", "resolvedModel": "claude-opus-5-6", "displayName": "Opus", "description": "Opus 5.6", "supportsFastMode": False},
+    {"value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "displayName": "Sonnet", "description": "Sonnet 5.5"},
+    {"value": "haiku", "resolvedModel": "claude-haiku-5-5", "displayName": "Haiku", "description": "Haiku 5.5"},
+    {"value": "fable", "resolvedModel": "claude-fable-5-2", "displayName": "Fable", "description": "Fable 5.2", "supportsFastMode": True},
+]
 # What it runs with: None is no flag, Claude Code's default.
-opts = {"model": None, "effort": None, "mode": None, "chrome": None}
-HOST_SETTINGS = '{"deniedMcpServers":[{"serverName":"claude.ai Slack"}]}'
+opts = {"model": None, "effort": None, "mode": None, "chrome": None, "fast": False}
+HOST_SETTINGS = {"deniedMcpServers": [{"serverName": "claude.ai Slack"}]}
 start_effort = [None]  # --effort, which a null effortLevel falls back to
+init_model = [os.environ.get("FAKE_RUNS")]  # the model id its init line names, when given
 inbox = queue.Queue()
 out_lock = threading.Lock()
 counter = [0]
@@ -124,8 +143,15 @@ def result_of(tid, content, is_error=False, parent=None):
         "parent_tool_use_id": parent, "uuid": uid(), "session_id": SESSION})
 
 
+# The fake answers at once, where a real turn takes seconds: it says its
+# turn took this much longer than it did, so slk words the turn's end
+# ("Worked for 12 s") as it does for a real one. slk gives a turn under
+# half a second no such line (turnEnd in internal/claudesession).
+TURN_MS = 12000
+
+
 def finish(started, subtype="success", result="", is_error=False):
-    r = {"type": "result", "subtype": subtype, "duration_ms": int((time.time() - started) * 1000),
+    r = {"type": "result", "subtype": subtype, "duration_ms": TURN_MS + int((time.time() - started) * 1000),
          "duration_api_ms": 1, "is_error": is_error, "num_turns": 1, "stop_reason": "end_turn",
          "total_cost_usd": 0, "usage": {"input_tokens": 1, "output_tokens": 1}, "modelUsage": {},
          "permission_denials": [], "uuid": uid(), "session_id": SESSION}
@@ -155,6 +181,12 @@ def control(m):
     rid = m.get("request_id")
     req = m.get("request", {})
     sub = req.get("subtype")
+    if sub == "initialize":
+        given = os.environ.get("FAKE_MODELS")
+        models = MODELS if given is None else json.loads(given)
+        runs = [m for m in MODELS if m["value"] == (opts["model"] or "default")]
+        fast = opts["fast"] and bool(runs) and runs[0].get("supportsFastMode") is True
+        return control_ok(rid, {"models": models, "fast_mode_state": "on" if fast else "off"})
     if sub == "set_permission_mode":
         if req.get("mode") not in CLI_MODES:
             return control_error(rid, "fake: no permission mode %r" % req.get("mode"))
@@ -172,6 +204,8 @@ def control(m):
         if model == os.environ.get("FAKE_REFUSE_MODEL"):
             return control_error(rid, "fake: %s is not available here" % model)
         opts["model"] = None if model == "default" else model
+        if init_model[0]:
+            init_model[0] = next((m["resolvedModel"] for m in MODELS if m["value"] == model), init_model[0])
         return control_ok(rid, {"model": "fake-" + (opts["model"] or "model")})
     if sub == "apply_flag_settings":
         settings = req.get("settings")
@@ -592,9 +626,14 @@ def main():
         sys.exit(2)
     settings = flag(argv, "--settings")
     if settings is not None:
-        if settings != HOST_SETTINGS:
+        try:
+            given = json.loads(settings)
+        except ValueError:
+            given = None
+        if not isinstance(given, dict) or given.get("fastMode") not in (True, False) or given != dict(HOST_SETTINGS, fastMode=given["fastMode"]):
             sys.stderr.write("fake: unexpected --settings %r\n" % settings)
             sys.exit(2)
+        opts["fast"] = given["fastMode"]
         sys.stderr.write("Warning: claude.ai MCP server blocked by enterprise policy: claude.ai Slack\n")
         sys.stderr.flush()
     if "--chrome" in argv and "--no-chrome" in argv:
@@ -637,7 +676,6 @@ def main():
     if config_dir():
         register()
     threading.Thread(target=read_stdin, daemon=True).start()
-    inited = False
     stubborn = False
     while True:
         m = inbox.get()
@@ -661,14 +699,12 @@ def main():
         p = prompt_text(m)
         keep_prompt(kept, p)
         started = time.time()
-        if not inited:
-            inited = True
-            say({"type": "system", "subtype": "init", "session_id": SESSION, "cwd": opts["cwd"],
-                 "model": "fake-" + (opts["model"] or "model"), "permissionMode": opts["mode"],
-                 "tools": ["Bash", "Read", "Edit"] + (["mcp__claude-in-chrome__navigate"] if chrome_offered() else []),
-                 "mcp_servers": [{"name": "claude-in-chrome", "status": "connected"}] if chrome_offered() else [], "slash_commands": [], "skills": [], "plugins": [],
-                 "claude_code_version": "fake", "apiKeySource": "none", "output_style": "default",
-                 "uuid": uid()})
+        say({"type": "system", "subtype": "init", "session_id": SESSION, "cwd": opts["cwd"],
+             "model": init_model[0] or "fake-" + (opts["model"] or "model"), "permissionMode": opts["mode"],
+             "tools": ["Bash", "Read", "Edit"] + (["mcp__claude-in-chrome__navigate"] if chrome_offered() else []),
+             "mcp_servers": [{"name": "claude-in-chrome", "status": "connected"}] if chrome_offered() else [], "slash_commands": [], "skills": [], "plugins": [],
+             "claude_code_version": "fake", "apiKeySource": "none", "output_style": "default",
+             "uuid": uid()})
         if remembered is not None:
             text("Resumed. The last prompt I kept: " + remembered[:60])
             remembered = None

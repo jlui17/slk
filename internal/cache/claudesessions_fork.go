@@ -43,7 +43,11 @@ func (db *DB) migrateClaudeSessions() error {
 		return err
 	}
 	// A table an earlier build of this branch made lacks it.
-	return db.addColumn(`ALTER TABLE pinned_thread_sessions ADD COLUMN unpinned_at INTEGER NOT NULL DEFAULT 0`)
+	if err := db.addColumn(`ALTER TABLE pinned_thread_sessions ADD COLUMN unpinned_at INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	// Fast mode came later: '' is a session from before it (standard speed).
+	return db.addColumn(`ALTER TABLE pinned_thread_sessions ADD COLUMN fast TEXT NOT NULL DEFAULT ''`)
 }
 
 // SessionRecords is every pinned thread's latest session in workspaceID,
@@ -51,7 +55,7 @@ func (db *DB) migrateClaudeSessions() error {
 func (db *DB) SessionRecords(workspaceID string) ([]claudesession.Record, error) {
 	slack, noSlack := bothWorkspaces(workspaceID) // threadworkspace_fork.go
 	rows, err := db.conn.Query(`
-		SELECT channel_id, thread_ts, session_id, folder, worktree, model, effort, permission_mode, chrome,
+		SELECT channel_id, thread_ts, session_id, folder, worktree, model, effort, permission_mode, chrome, fast,
 			started_at, state, state_at, ended_why, items_run, items_n
 		FROM pinned_thread_sessions WHERE `+workspaceThreads+`
 		ORDER BY channel_id, thread_ts`, slack, noSlack)
@@ -65,7 +69,7 @@ func (db *DB) SessionRecords(workspaceID string) ([]claudesession.Record, error)
 		var started, stateAt int64
 		var state string
 		if err := rows.Scan(&r.Channel, &r.Thread, &r.SessionID, &r.Folder, &r.Worktree, &r.Options.Model, &r.Options.Effort,
-			&r.Options.Mode, &r.Options.Chrome, &started, &state, &stateAt, &r.Ended, &r.ItemsRun, &r.ItemsN); err != nil {
+			&r.Options.Mode, &r.Options.Chrome, &r.Options.Fast, &started, &state, &stateAt, &r.Ended, &r.ItemsRun, &r.ItemsN); err != nil {
 			return nil, err
 		}
 		r.Options.Where = "folder"
@@ -88,21 +92,21 @@ func (db *DB) SaveSessionRecord(r claudesession.Record) error {
 	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
 			INSERT INTO pinned_thread_sessions (workspace_id, channel_id, thread_ts, session_id, folder, worktree,
-				model, effort, permission_mode, chrome, started_at, state, state_at, ended_why)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				model, effort, permission_mode, chrome, fast, started_at, state, state_at, ended_why)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (workspace_id, channel_id, thread_ts) DO UPDATE SET
 				items_json = CASE WHEN session_id = excluded.session_id THEN items_json ELSE '' END,
 				items_run = CASE WHEN session_id = excluded.session_id THEN items_run ELSE '' END,
 				items_n = CASE WHEN session_id = excluded.session_id THEN items_n ELSE 0 END,
 				session_id = excluded.session_id, folder = excluded.folder, worktree = excluded.worktree,
 				model = excluded.model, effort = excluded.effort, permission_mode = excluded.permission_mode,
-				chrome = excluded.chrome, started_at = excluded.started_at, state = excluded.state,
+				chrome = excluded.chrome, fast = excluded.fast, started_at = excluded.started_at, state = excluded.state,
 				state_at = excluded.state_at, ended_why = excluded.ended_why
-			WHERE (session_id, folder, worktree, model, effort, permission_mode, chrome, started_at, state, state_at, ended_why)
+			WHERE (session_id, folder, worktree, model, effort, permission_mode, chrome, fast, started_at, state, state_at, ended_why)
 				IS NOT (excluded.session_id, excluded.folder, excluded.worktree, excluded.model, excluded.effort,
-				excluded.permission_mode, excluded.chrome, excluded.started_at, excluded.state, excluded.state_at, excluded.ended_why)`,
+				excluded.permission_mode, excluded.chrome, excluded.fast, excluded.started_at, excluded.state, excluded.state_at, excluded.ended_why)`,
 			r.Team, r.Channel, r.Thread, r.SessionID, r.Folder, r.Worktree, r.Options.Model, r.Options.Effort, r.Options.Mode,
-			r.Options.Chrome, r.StartedAt.Unix(), string(r.State), r.StateAt.Unix(), r.Ended)
+			r.Options.Chrome, r.Options.Fast, r.StartedAt.Unix(), string(r.State), r.StateAt.Unix(), r.Ended)
 		if err != nil {
 			return false, err
 		}
@@ -133,11 +137,11 @@ func (db *DB) SaveSessionState(workspaceID, channelID, threadTS, sessionID strin
 }
 
 // SaveSessionRecordOption keeps one option of session sessionID of the thread
-// (model, effort, mode or chrome), as claude took it or the reader chose
-// it while the session is stopped. Moves the version when it changes.
+// (model, effort, mode, chrome or fast), as claude took it or the reader
+// chose it while the session is stopped. Moves the version when it changes.
 func (db *DB) SaveSessionRecordOption(workspaceID, channelID, threadTS, sessionID string, opt claudesession.Option, value string) error {
 	column := map[claudesession.Option]string{claudesession.OptionModel: "model", claudesession.OptionEffort: "effort",
-		claudesession.OptionMode: "permission_mode", claudesession.OptionChrome: "chrome"}[opt]
+		claudesession.OptionMode: "permission_mode", claudesession.OptionChrome: "chrome", claudesession.OptionFast: "fast"}[opt]
 	if column == "" {
 		return errors.New("a session's " + string(opt) + " is set when it starts")
 	}

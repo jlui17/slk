@@ -16,10 +16,14 @@ import (
 //
 // "default" is no flag: Claude Code's own default. The models are Claude
 // Code's aliases, which follow its latest model, so the list does not go
-// stale; Claude Code lists its models only to a session that runs.
-// bypassPermissions is left out on purpose: no session slk starts skips
-// the permission asks. Adding a mode is one row in Modes, in host.py's
-// MODES and in session.js's offered.
+// stale; the version each means is Claude Code's to say (models.go).
+// Adding a mode is one row in Modes, in host.py's MODES and in
+// session.js's offered.
+//
+// bypassPermissions (ModeBypass) is offered, and is the one name with a
+// rule of its own: a session runs with it only when the reader chose it
+// for that session (docs/fork.md, "Bypass permissions is chosen for one
+// session"; internal/ui/threadpage_sessionbypass_fork.go).
 
 // Option names one of a session's options.
 type Option string
@@ -30,10 +34,11 @@ const (
 	OptionMode   Option = "mode"
 	OptionWhere  Option = "where"
 	OptionChrome Option = "chrome"
+	OptionFast   Option = "fast"
 )
 
 // AllOptions is every option, in the panel's order.
-var AllOptions = []Option{OptionModel, OptionEffort, OptionMode, OptionWhere, OptionChrome}
+var AllOptions = []Option{OptionModel, OptionEffort, OptionMode, OptionWhere, OptionChrome, OptionFast}
 
 // Choice is one value of an option: its name and the word the panel
 // shows for it.
@@ -51,7 +56,7 @@ var (
 		{"default", "Default"}, {"low", "Low"}, {"medium", "Medium"}, {"high", "High"}, {"xhigh", "Extra high"}, {"max", "Max"},
 	}
 	Modes = []Choice{
-		{"default", "Ask first"}, {"acceptEdits", "Accept edits"}, {"plan", "Plan"}, {"auto", "Auto"},
+		{"default", "Ask first"}, {"acceptEdits", "Accept edits"}, {"plan", "Plan"}, {"auto", "Auto"}, {ModeBypass, "Bypass permissions"},
 	}
 	// Wheres: in [claude_code]'s folder, or in a new git worktree of it
 	// (Claude Code's --worktree), named by WorktreeName.
@@ -59,22 +64,33 @@ var (
 	// Chromes: Claude in Chrome on or off (--chrome or --no-chrome), set
 	// when it starts; on only where the claude host finds the extension.
 	Chromes = []Choice{{"on", "On"}, {"off", "Off"}}
+	// Fasts: Claude Code's fast mode, the same model answering faster at
+	// a higher price per token ("fastMode" in the session's --settings),
+	// set when it starts. Off unless the reader turns it on, and offered
+	// only for a model Claude Code lists with it (models.go).
+	Fasts = []Choice{{"off", "Standard"}, {"on", "Fast"}}
 )
 
+// ModeBypass is the permission mode in which Claude Code asks for
+// nothing: the last of Modes.
+const ModeBypass = "bypassPermissions"
+
 // OptionChoices is each option's values.
-var OptionChoices = map[Option][]Choice{OptionModel: Models, OptionEffort: Efforts, OptionMode: Modes, OptionWhere: Wheres, OptionChrome: Chromes}
+var OptionChoices = map[Option][]Choice{OptionModel: Models, OptionEffort: Efforts, OptionMode: Modes, OptionWhere: Wheres, OptionChrome: Chromes, OptionFast: Fasts}
 
 // OptionNoun is how a sentence names each option.
-var OptionNoun = map[Option]string{OptionModel: "model", OptionEffort: "effort", OptionMode: "permission mode", OptionWhere: "place to run", OptionChrome: "Chrome setting"}
+var OptionNoun = map[Option]string{OptionModel: "model", OptionEffort: "effort", OptionMode: "permission mode", OptionWhere: "place to run", OptionChrome: "Chrome setting", OptionFast: "speed"}
 
 // Options is a session's options, by name.
 type Options struct {
 	Model, Effort, Mode, Where, Chrome string
+	Fast                               string
 }
 
 // DefaultOptions is a thread's options when neither the reader nor
-// [claude_code] chose any: Claude Code's model and effort, in auto mode.
-var DefaultOptions = Options{Model: "default", Effort: "default", Mode: "auto", Where: "folder", Chrome: "off"}
+// [claude_code] chose any: Claude Code's model and effort, in auto mode,
+// at standard speed.
+var DefaultOptions = Options{Model: "default", Effort: "default", Mode: "auto", Where: "folder", Chrome: "off", Fast: "off"}
 
 // Get is o's value of option.
 func (o Options) Get(option Option) string {
@@ -87,6 +103,8 @@ func (o Options) Get(option Option) string {
 		return o.Where
 	case OptionChrome:
 		return o.Chrome
+	case OptionFast:
+		return o.Fast
 	}
 	return o.Mode
 }
@@ -104,19 +122,32 @@ func (o Options) With(option Option, name string) Options {
 		o.Where = name
 	case OptionChrome:
 		o.Chrome = name
+	case OptionFast:
+		o.Fast = name
 	}
 	return o
 }
 
 // String is o as the panel's part names what its row shows, and a start
-// sends back: "opus/high/auto/folder".
+// sends back: "opus/high/auto/folder/on", and with fast mode on,
+// "opus/high/auto/folder/on/fast".
 func (o Options) String() string {
-	return o.Model + "/" + o.Effort + "/" + o.Mode + "/" + o.Where + "/" + o.Chrome
+	s := o.Model + "/" + o.Effort + "/" + o.Mode + "/" + o.Where + "/" + o.Chrome
+	if o.Fast == "on" {
+		s += "/fast"
+	}
+	return s
 }
 
-// Map is o as the host's start request names it.
+// Map is o as the host's start request names it. Fast mode is named
+// only when on: a host from before it refuses the name, and standard
+// speed is what every host starts with.
 func (o Options) Map() map[string]string {
-	return map[string]string{string(OptionModel): o.Model, string(OptionEffort): o.Effort, string(OptionMode): o.Mode, string(OptionWhere): o.Where, string(OptionChrome): o.Chrome}
+	m := map[string]string{string(OptionModel): o.Model, string(OptionEffort): o.Effort, string(OptionMode): o.Mode, string(OptionWhere): o.Where, string(OptionChrome): o.Chrome}
+	if o.Fast == "on" {
+		m[string(OptionFast)] = o.Fast
+	}
+	return m
 }
 
 // Check says why o holds a value slk does not offer, nil when it holds
@@ -164,7 +195,7 @@ func LabelOf(option Option, name string) string {
 
 // otherModes are the modes Claude Code may report that slk does not
 // offer: "manual" is its other name for default.
-var otherModes = map[string]string{"manual": "Ask first", "dontAsk": "Don't ask", "bypassPermissions": "Bypass permissions"}
+var otherModes = map[string]string{"manual": "Ask first", "dontAsk": "Don't ask"}
 
 // worktreeName is the pattern every worktree name matches, here and in
 // the claude host (WORKTREE_RE): one path component that is never a

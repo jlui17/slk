@@ -316,6 +316,28 @@ func TestContinueSession_Refusals(t *testing.T) {
 	}
 }
 
+// A new session started beside a stopped one runs with the options its
+// row showed, the stopped session's, where the thread has kept others:
+// the options are taken at the press, and are the same when Slack's link
+// comes back.
+func TestStartSession_BesideAStoppedOneRunsWithWhatItsRowShowed(t *testing.T) {
+	options, records := newFakeOptions(), newFakeRecords()
+	k := pinKey(pinnedAgo(300)) // followApp's pinned thread
+	options.rows[k.Team+"/"+k.Channel+"/"+k.Thread] = claudesession.Options{Model: "opus", Effort: "low", Mode: "plan", Where: "folder", Chrome: "off", Fast: "off"}
+	records.recs[k] = claudesession.Record{Team: k.Team, Channel: k.Channel, Thread: k.Thread, SessionID: claudesession.NewSessionID(),
+		Folder: "/src/kiosk", Options: ranWith, StartedAt: pinClock.Add(-time.Hour), State: pinned.StateFollowing, StateAt: pinClock.Add(-time.Minute)}
+	app, fakes, _, pageURL := bypassApp(t, options, records)
+	if got, kept := panelOf(app, k).Choice, app.follows.choiceOf(k); got != "sonnet/high/plan/folder/on" || kept.Model != "opus" {
+		t.Fatalf("the row shows %q, the thread's own choice %+v", got, kept)
+	}
+	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != "done " {
+		t.Fatalf("the new session: %q", got)
+	}
+	if calls := hostCalls(fakes); len(calls) != 1 || !strings.HasPrefix(calls[0], "start ") || !strings.HasSuffix(calls[0], " sonnet/high/plan") {
+		t.Errorf("the new session: %v", calls)
+	}
+}
+
 // A host that will not continue it says why on the card, and Continue
 // stays offered; the record keeps what the session was doing.
 func TestContinueSession_TheHostsRefusalShowsOnTheCard(t *testing.T) {

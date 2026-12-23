@@ -106,15 +106,15 @@ const work = () => js(`(() => {
     return { own: Math.round(10 * Math.max(0, ...own)) / 10, gaps: [Math.min(...gaps), Math.max(...gaps)] };
   };
   const rowOf = (r) => {
-    const b = r.getBoundingClientRect(), code = r.querySelector('code'), age = r.querySelector('.sp-n');
+    const b = r.getBoundingClientRect(), code = r.querySelector('code, .sp-task'), age = r.querySelector('.sp-n');
     return { cells: [...r.children].filter((c) => c.tagName !== 'svg').map(txt), lines: lines(code),
       whole: code.scrollWidth <= code.clientWidth + 1, ageFirst: !age || age.getBoundingClientRect().top - b.top < 6, ageRight: !age || Math.abs(age.getBoundingClientRect().right - b.right) < 1,
       kindX: x(r.querySelector('b')), nameX: x(code), below: code.getBoundingClientRect().top >= r.querySelector('b').getBoundingClientRect().bottom - 1, nameRight: round(b.right - code.getBoundingClientRect().right),
-      icon: r.querySelector('svg path')?.getAttribute('d'), face: getComputedStyle(code).fontFamily, x: x(r.querySelector('svg')), broken: broken(code) };
+      icon: r.querySelector('svg path')?.getAttribute('d'), face: getComputedStyle(code).fontFamily, kindFace: getComputedStyle(r.querySelector('b')).fontFamily, x: x(r.querySelector('svg')), broken: broken(code) };
   };
   const calls = [...t.querySelectorAll('details:not(.sp-workfold) .sp-calls > .sp-tool, .sp-scroll > .sp-tool')].filter(vis).map(rowOf);
   const ends = [...t.querySelectorAll('.sp-workend')].filter(vis);
-  const says = line?.querySelector('.sp-sumw'), code = line?.querySelector('code'), age = line?.querySelector('.sp-n');
+  const says = line?.querySelector('.sp-sumw'), code = line?.querySelector('code, .sp-task'), age = line?.querySelector('.sp-n');
   const chev = line?.querySelector(':scope > .sp-chev'), icon = line?.querySelector(':scope > svg:not(.sp-chev)');
   // The transcript's own shapes: a tool fold's header, a tool call's line, the Working line's word.
   const sum = [...t.querySelectorAll('details:not(.sp-workfold) > summary.sp-sum')].filter(vis).at(-1);
@@ -127,7 +127,7 @@ const work = () => js(`(() => {
     line: vis(line) ? [says, code, age].filter(vis).map(txt).join(' ') : '', says: vis(says) ? txt(says) : '',
     tone: vis(line) ? tone(line) : '', weight: vis(line) ? getComputedStyle(line).fontWeight : '', turns: !!line?.querySelector('svg.spin'),
     glyph: [vis(chev) && 'chevron', vis(icon) && 'icon'].filter(Boolean).join('+'), icon: vis(icon) ? icon.querySelector('path').getAttribute('d') : '', iconSize: vis(icon) ? icon.getBoundingClientRect().width : 0,
-    glyphX: x(vis(chev) ? chev : icon), wordsX: x(says), nameX: x(code),
+    glyphX: x(vis(chev) ? chev : icon), wordsX: x(says), nameX: x(code), nameFace: vis(code) ? getComputedStyle(code).fontFamily : '', saysFace: vis(says) ? getComputedStyle(says).fontFamily : '',
     gap: vis(line) ? round(whole.getBoundingClientRect().top - whole.previousElementSibling.getBoundingClientRect().bottom) : 0,
     cut: vis(code) && code.scrollWidth > code.clientWidth, nameLines: vis(code) ? lines(code) : 0, nameBroken: vis(code) ? broken(code) : [],
     age: vis(age), ageRight: vis(age) && Math.abs(age.getBoundingClientRect().right - line.getBoundingClientRect().right) < 1, ageFirst: vis(age) && age.getBoundingClientRect().top - line.getBoundingClientRect().top < 6,
@@ -233,6 +233,8 @@ await show('work-one');
 await inPanel();
 d = await work();
 const one = d;
+// The code face, as the one command's name wears it.
+const CODE_FACE = one.nameFace;
 check('one command left in the background: a line at the transcript\'s end says "Running in the background:", the command and, at its right end, when it started',
   d.line === LINE + 'npm run dev started 11 min ago' && d.last && d.atEnd && d.lineInView && d.ageRight && !d.cut, d);
 check('the line is a rank under Working: grey, regular weight, nothing turning; the session reads Following', still(d) && d.word === 'Following' && !d.working, d);
@@ -439,9 +441,12 @@ await show('work-agents');
 await js(`(() => { for (const x of document.querySelectorAll('#session details[data-fold]')) x.open = true; return true; })()`);
 await sleep(200);
 d = await work();
-check('two agents: their rows wear the icon and the face of the transcript\'s own Agent tool calls, shown above them',
+// An agent's task is words: it is in the face of the row's kind beside
+// it, where a tool call's detail, a command, is in the code face.
+check('two agents: their rows wear the icon of the transcript\'s own Agent tool calls, shown above them, and each agent\'s task is in the face of its row\'s words, not in the code face',
   d.line === LINE + '2 agents' && JSON.stringify(cells(d)) === JSON.stringify([['Agent', 'Review the cache code', 'started 17 min ago'], ['Agent', 'Write the cache tests', 'started 15 min ago']])
-  && d.calls.length === 2 && d.calls.every((c) => c.cells[0] === 'Agent' && c.icon === TOOL && c.icon === d.fold.rows[0].icon && c.face === d.fold.rows[0].face), { fold: d.fold, calls: d.calls });
+  && d.calls.length === 2 && d.calls.every((c) => c.cells[0] === 'Agent' && c.icon === TOOL && c.icon === d.fold.rows[0].icon)
+  && d.fold.rows.every((r) => r.face === r.kindFace && r.face !== CODE_FACE), { fold: d.fold, calls: d.calls });
 check('the two folds line up: chevron under chevron, words under words, rows under rows', d.glyphX === d.sum.glyphX && d.wordsX === d.sum.wordsX && d.fold.rows.every((r) => r.x === d.calls[0].x),
   { line: [d.glyphX, d.wordsX, d.fold.rows.map((r) => r.x)], sum: d.sum, calls: d.calls.map((c) => c.x) });
 await shots('agents');
@@ -449,11 +454,13 @@ await shots('agents');
 await show('work-reconnected');
 await inPanel();
 d = await work();
-check('one of two agents ended with the list open: the line is the other agent\'s, and stays open since it holds back its time, which shows under its name',
-  d.fold.open && d.line === LINE + 'agent Write the cache tests started 15 min ago' && opens(d) && d.nameLines === 1 && d.ageUnder && d.ageX === d.nameX, d);
+// Its task, as words, and its time fit the line at 1440 (in the code
+// face the time was held back, and the line stayed open for it).
+check('one of two agents ended with the list open: the line is the other agent\'s, its name and its time on it; it holds nothing back, so it is shut and opens nothing',
+  !d.fold.open && plain(d) && d.line === LINE + 'agent Write the cache tests started 15 min ago' && d.ageRight && !hasR(d), d);
 await narrow();
 d = await work();
-check('760 wide, where its name and time fit the line: it holds nothing back, so it is shut and opens nothing', !d.fold.open && plain(d) && d.line === LINE + 'agent Write the cache tests started 15 min ago' && !hasR(d), d);
+check('760 wide, the same: it is shut and opens nothing', !d.fold.open && plain(d) && d.line === LINE + 'agent Write the cache tests started 15 min ago' && !hasR(d), d);
 await wide();
 await shut();
 
@@ -628,16 +635,12 @@ await inPanel();
 d = await work();
 check('slk restarted while two agents ran, and one ended meanwhile: the other still shows, named with its kind before its name, and the first one\'s end is a line',
   d.says === LINE + 'agent' && d.line.startsWith(LINE + 'agent Write the cache tests') && d.last && d.ends.length === 1 && d.ends[0].text === 'Background agent finished: Review the cache code', d);
-check('1440 wide, its name and time do not both fit: the name is whole, the time is off the line, and the line opens', d.line === LINE + 'agent Write the cache tests' && !d.cut && !d.age && opens(d) && hasR(d) && d.wordsX === one.wordsX, d);
-await page.key('r');
-await until(async () => (await work()).fold?.open);
-d = await work();
-check('r opens it for its time: the same words, the name whole on its one line as it was, and the time slk saw it start on the next line, at the name\'s start, in the grey and size it has on a wide line',
-  d.line === LINE + 'agent Write the cache tests started 15 min ago' && d.nameLines === 1 && !d.cut && d.ageUnder && d.ageX === d.nameX && d.ageTone === one.ageTone && d.ageSize === one.ageSize && d.lineInView && !d.wide, d);
-await sleep(150);
-await page.shot('session-work-1440-reconnected-open.png');
-await page.key('r');
-await until(async () => !(await work()).fold?.open);
+check('the one agent\'s task is in the face of the line\'s words, where the one command\'s name was in the code face', d.nameFace === d.saysFace && one.nameFace !== one.saysFace && d.nameFace !== CODE_FACE, { agent: [d.nameFace, d.saysFace], command: [one.nameFace, one.saysFace] });
+// In the code face this name and its time did not both fit at 1440; as
+// words they do. A line whose time is off it, and what r opens then, is
+// held for a command in the narrowest panel (above).
+check('1440 wide, both fit: kind, name and time on a line that opens nothing, the task\'s words a space apart as the line\'s own are',
+  d.line === LINE + 'agent Write the cache tests started 15 min ago' && plain(d) && d.ageRight && !hasR(d) && d.wordsX === one.wordsX && d.spaces.gaps[1] < 0.75, d);
 await narrow();
 d = await work();
 check('760 wide, both fit: kind, name and time on a line that opens nothing', d.line === LINE + 'agent Write the cache tests started 15 min ago' && plain(d) && d.ageRight && !hasR(d), d);

@@ -39,7 +39,7 @@ type SessionHost interface {
 	Answer(ctx context.Context, key, requestID string, allow bool, text string) error
 	Stop(ctx context.Context, key string) error
 	Set(ctx context.Context, key string, option claudesession.Option, name string) error // threadpage_sessionoptions_fork.go
-	About(ctx context.Context) (chrome bool, err error)                                  // threadpage_sessionoptions_fork.go
+	About(ctx context.Context) (chrome bool, models claudesession.ModelList, err error)  // threadpage_sessionoptions_fork.go
 }
 
 // SessionConfig is [claude_code]: the command as words (its first must
@@ -89,9 +89,21 @@ type follows struct {
 	// chrome says the claude host found Claude in Chrome on this Mac, as
 	// it last said (about); false until it said so.
 	chrome bool
+	// models is the models Claude Code last listed to a session, as the
+	// host last said (about, or its models event): the panel names each
+	// alias's model from it (threadpage_sessionmodels_fork.go).
+	models claudesession.ModelList
+	// fastWentOff is, by thread, the line its row says after a model the
+	// reader chose turned fast mode off, until the next choice or start
+	// (threadpage_sessionfast_fork.go).
+	fastWentOff map[pinned.Key]string
 	// changes counts each thread's choices made here: a re-read that
 	// began before one does not overwrite it (rereadChoices).
 	changes map[pinned.Key]uint64
+	// bypassNext marks each thread the reader chose Bypass permissions
+	// for, for its next session: held here alone, never kept
+	// (threadpage_sessionbypass_fork.go).
+	bypassNext map[pinned.Key]bool
 	// Each thread's latest session as slk keeps it in the cache
 	// (threadpage_sessionrecord_fork.go).
 	sessionRecords
@@ -209,16 +221,15 @@ func (a *App) pageStartSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	if why := f.startRefusal(k, act.Args); why != "" { // threadpage_sessionoptions_fork.go
 		return nil, refused(why)
 	}
+	// The options its row showed (startRefusal checked them), taken before
+	// the start is under way: from then on a stopped session beside it
+	// cannot be continued, and the row would show the thread's own.
+	svc, id, opts := a.messageSvc, act.ID, f.startOptions(k) // threadpage_sessionoptions_fork.go
 	if f.starting == nil {
 		f.starting = map[pinned.Key]bool{}
 	}
 	f.starting[k] = true
-	// The options its row showed (startRefusal checked them), Chrome off
-	// where the host found none (the row said "not available").
-	svc, id, opts := a.messageSvc, act.ID, f.shownChoice(k) // threadpage_sessionoptions_fork.go
-	if !f.chrome {
-		opts.Chrome = "off"
-	}
+	delete(f.fastWentOff, k) // threadpage_sessionfast_fork.go
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -250,6 +261,8 @@ type sessionReplyMsg struct {
 	opts   claudesession.Options
 	all    map[pinned.Key]claudesession.Options
 	chrome bool // a read's: the host found Claude in Chrome on this Mac
+	// models is a read's too: the models Claude Code last listed.
+	models claudesession.ModelList
 	// began is a reread's: each thread's count of choices when it began.
 	began map[pinned.Key]uint64
 }
@@ -262,7 +275,8 @@ type ClaudeEventMsg struct{ Event claudesession.Event }
 type ClaudeHostLostMsg struct{}
 
 // followLinked starts the session once Slack's link names the thread,
-// and the thread is still pinned with no session following it. Only the
+// and the thread is still pinned with no session following it, with its
+// row still showing the options the reader pressed Start on. Only the
 // config and the link reach the host.
 func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	f := &a.follows
@@ -279,6 +293,10 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 		why = "That thread is not pinned, so nothing was started."
 	case f.running(m.key):
 		why = "Claude Code already follows this thread, so nothing was started."
+	case m.opts != f.startOptions(m.key): // threadpage_sessionoptions_fork.go
+		// Bypass permissions among them: startRefusal passed these options
+		// at the press, and a choice withdrawn since changes the row.
+		why = startChanged
 	default:
 		why = optionsRefusal(m.opts)
 	}
@@ -299,6 +317,10 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	// may reach slk before its answer does. Its record is kept once the
 	// host says it started (threadpage_sessionrecord_fork.go).
 	f.byKey[m.key] = claudesession.NewTranscript(sessionKey(m.key), c.Folder, first, a.now())
+	// The row names the mode slk asks for until the host's first event
+	// does: the thread's choice no longer says it when it is Bypass
+	// permissions, and its warning shows from the press on.
+	f.byKey[m.key].Options.Mode = m.opts.Mode
 	sid := claudesession.NewSessionID()
 	delete(f.records, m.key)
 	delete(f.restored, m.key)
@@ -307,7 +329,10 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	if f.choice == nil {
 		f.choice = map[pinned.Key]claudesession.Options{}
 	}
-	f.choice[m.key] = m.opts
+	// Bypass permissions was chosen for this session alone: the thread's
+	// choice keeps its mode (threadpage_sessionbypass_fork.go).
+	f.choice[m.key] = withoutBypass(m.opts, f.choiceOf(m.key))
+	f.bypassSpent(m.key)
 	a.followChanged()
 	host, key, argv, opts := f.host, sessionKey(m.key), slices.Clone(c.Argv), m.opts
 	return func() tea.Msg {
@@ -492,6 +517,7 @@ func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 		return nil
 	}
 	a.sessionStartedElsewhere(k, e) // threadpage_sessionhost_fork.go
+	a.modelsListed(e.Models)        // threadpage_sessionmodels_fork.go
 	t := a.follows.byKey[k]
 	if t == nil {
 		return nil
@@ -504,7 +530,7 @@ func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 	}
 	kept := a.keepSession(k) // threadpage_sessionrecord_fork.go
 	if e.Started != nil {
-		kept = a.sessionStarted(k)
+		kept = a.sessionStarted(k, e.Started.SessionID)
 	}
 	if e.Options != nil {
 		kept = tea.Batch(kept, a.sessionTook(k, eventNames(e)))

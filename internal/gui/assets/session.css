@@ -104,7 +104,7 @@
 [data-look="t3"] #session .sp-q { margin: 3px 0 0; font: 500 14px/21px var(--label-face); color: var(--ink-bold); overflow-wrap: anywhere; }
 [data-look="t3"] #session .sp-q code { white-space: normal; }
 [data-look="t3"] #session .sp-hint { margin-top: 6px; font: 400 12px/18px var(--label-face); color: var(--ink-muted); }
-[data-look="t3"] #session .sp-why { display: flex; align-items: baseline; gap: 7px; font: 400 13.5px/20px var(--label-face); color: var(--ink); }
+[data-look="t3"] #session .sp-why { display: flex; align-items: baseline; gap: 7px; margin-top: 0; font: 400 13.5px/20px var(--label-face); color: var(--ink); }
 [data-look="t3"] #session .sp-why svg.i { position: relative; top: 1px; color: var(--ink-muted); }
 [data-look="t3"] #session .sp-why b { color: var(--ink-bold); font-weight: 600; }
 [data-look="t3"] #session .sp-cnote { margin: 4px 0 0 21px; font: 400 13px/20px var(--label-face); color: var(--ink); }
@@ -118,7 +118,7 @@
 [data-look="t3"] #session .sp-btn:hover { background: var(--hover); }
 [data-look="t3"] #session .sp-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 [data-look="t3"] #session .sp-btn.sp-main { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
-[data-look="t3"] #session .sp-btn.sp-main:hover { background: var(--primary); opacity: 0.92; }
+[data-look="t3"] #session .sp-btn.sp-main:hover { background: var(--primary); }
 [data-look="t3"] #session .sp-btn > kbd { min-width: 16px; height: 16px; font-size: 10px; }
 [data-look="t3"] #session .sp-btn.sp-main > kbd { background: none; border-color: color-mix(in srgb, var(--on-primary) 55%, transparent); color: var(--on-primary); }
 
@@ -153,7 +153,7 @@
 [data-look="t3"] #session .sp-int[hidden] { display: none; }
 [data-look="t3"] #session .sp-end .nm { font-weight: 400; } /* a stopped session takes nothing: its card says how to start again */
 [data-look="t3"] #session .sp-send > kbd { min-width: 16px; height: 16px; font-size: 10px; background: none; border-color: color-mix(in srgb, var(--on-primary) 55%, transparent); color: var(--on-primary); }
-[data-look="t3"] #session .sp-foot { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 7px 4px 0; font: 400 12px/16px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-foot { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 7px 0 0; font: 400 12px/16px var(--label-face); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-foot svg.i { width: 12px; height: 12px; }
 [data-look="t3"] #session .sp-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11.5px/16px var(--code-face); }
 [data-look="t3"] #session .sp-age { flex: none; white-space: nowrap; }
@@ -163,10 +163,15 @@
    Under the box, as T3 Code's composer footer: each option a button
    that says its noun and its value in words, with its key; "Next
    session" in front while none runs. Its menu (.sp-menu) is a layer
-   over the page, under or over its button. */
-[data-look="t3"] #session .sp-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 0; }
+   over the page, under or over its button.
+   One left edge under the box, the box's own: "Next session", each
+   line's first word, the row's line and its warning on a line of their
+   own, and the foot's folder. A button's ground and edge (9 px before
+   its word) hang left of it, so the row sits 9 px left and what has no
+   ground is put back. */
+[data-look="t3"] #session .sp-opts { position: relative; left: -9px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 0; }
 [data-look="t3"] #session .sp-og { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0; }
-[data-look="t3"] #session .sp-next { margin-right: 4px; font: 600 12px/18px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-next { margin: 0 4px 0 9px; font: 600 12px/18px var(--label-face); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-opt {
   display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 5px 0 8px; min-width: 0;
   border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer;
@@ -176,13 +181,61 @@
 [data-look="t3"] #session .sp-opt:hover, [data-look="t3"] #session .sp-opt[aria-expanded="true"] { background: var(--hover); border-color: var(--line); }
 [data-look="t3"] #session .sp-opt:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 [data-look="t3"] #session .sp-opt > kbd { min-width: 16px; height: 16px; font-size: 10px; }
+/* What the button says after its value: the model's effort, then Fast
+   with its bolt, as the words and the bolt after the model's name in T3
+   Code's model control. Fast costs more: its word and shape, no colour. */
+[data-look="t3"] #session .sp-also { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-name); }
+[data-look="t3"] #session .sp-also[data-option="fast"] { font-weight: 600; }
+[data-look="t3"] #session .sp-also svg.i { width: 11px; height: 11px; }
+/* A line the row says after its buttons (fast mode went off). */
+[data-look="t3"] #session .sp-onote { flex-basis: 100%; margin: 2px 8px 0 9px; font: 400 12px/17px var(--label-face); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-opt[data-fixed] { cursor: default; }
 [data-look="t3"] #session .sp-fix { font-size: 11.5px; color: var(--ink-muted); }
+/* Bypass permissions, amber with the warning triangle as an ask's label
+   is. The triangle is on the Mode button before the value (.sp-mark) and
+   on the mode's row of its menu. What it means is said once: in the card
+   beside Start, on the line above it when the card is too narrow for
+   both; on a stopped session's card in a line of its own, the card's
+   first at every width and height (.sp-warnline), its triangle over the
+   next line's square and its words at that line's text edge, each
+   sentence whole, so it breaks only between them; while the session
+   runs, in words beside the mode in the mode's group. */
+[data-look="t3"] #session .sp-mark { display: inline-flex; color: var(--pn-amber); }
+[data-look="t3"] #session .sp-warn { display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 0 9px; font: 600 12px/18px var(--label-face); color: var(--pn-amber); white-space: nowrap; }
+[data-look="t3"] #session .sp-press { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: 8px; }
+[data-look="t3"] #session .sp-press > .sp-warn { margin: 10px 4px 0 0; }
+[data-look="t3"] #session .sp-warnline { display: flex; align-items: baseline; gap: 7px; margin: 0 0 6px; white-space: normal; }
+[data-look="t3"] #session .sp-warnline svg.i { position: relative; top: 2px; }
+[data-look="t3"] #session .sp-warnline > span > span { white-space: nowrap; }
+/* A window too short for the whole card (session.js, fit): the card is
+   one row, its first line (why it stopped, cut with an ellipsis) at the
+   left of its buttons, under the warning's line; claude's stderr goes,
+   and a note has a line of its own between the two. Its parts keep the
+   order they have in a tall window: fewer rows, never another order. The
+   first line has a line of its own only in a card too narrow for it
+   beside the buttons. The box under a stopped session's short card goes
+   too: it would say "The session stopped" under a card that says why.
+   The card before a first start (.sp-prestart) is that one row at every
+   height: "No session yet." beside Start, with no empty band between. A
+   transcript left with less than a line's height shows nothing, not a
+   line cut through its middle. */
+[data-look="t3"] #session .sp-short, [data-look="t3"] #session .sp-prestart { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 10px; }
+[data-look="t3"] #session .sp-short > .sp-stderr { display: none; }
+[data-look="t3"] #session .sp-short > .sp-why, [data-look="t3"] #session .sp-prestart > .sp-why { flex: 1 1 0; min-width: 6em; margin: 0; }
+[data-look="t3"] #session .sp-short > .sp-why > span, [data-look="t3"] #session .sp-prestart > .sp-why > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-look="t3"] #session .sp-short > .sp-cnote { flex: 1 1 100%; margin-top: 0; }
+[data-look="t3"] #session .sp-short > .sp-warnline { flex: 1 1 100%; margin: 0; }
+[data-look="t3"] #session .sp-short > .sp-acts, [data-look="t3"] #session .sp-short > .sp-press, [data-look="t3"] #session .sp-prestart > .sp-acts, [data-look="t3"] #session .sp-prestart > .sp-press { flex: none; max-width: 100%; margin-left: auto; row-gap: 6px; }
+[data-look="t3"] #session .sp-short .sp-acts, [data-look="t3"] #session .sp-short .sp-press > .sp-warn, [data-look="t3"] #session .sp-prestart .sp-acts, [data-look="t3"] #session .sp-prestart .sp-press > .sp-warn { margin-top: 0; }
+[data-look="t3"] #session .sp-cardslot:has(> .sp-short:not(.sp-prestart)) + .sp-boxrow { display: none; }
+[data-look="t3"] #session.sp-tight .sp-scroll { visibility: hidden; }
 [data-look="t3"] #session .sp-optmenu { display: none; }
 [data-look="t3"] .sp-menu {
-  position: fixed; z-index: 50; width: max-content; min-width: 180px; padding: 4px;
+  position: fixed; z-index: 50; box-sizing: border-box; width: max-content; min-width: 180px; padding: 4px;
   background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--pop-shadow);
   font-family: var(--label-face); outline: none;
+  /* Taller than the room over its button, it scrolls inside itself (session.js, drawMenu). */
+  overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
 }
 [data-look="t3"] .sp-menu[hidden] { display: none; }
 [data-look="t3"] .sp-menu .sp-ml { padding: 6px 9px 4px; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
@@ -195,17 +248,69 @@
 [data-look="t3"] .sp-menu .sp-oi[aria-checked="true"]::before { content: "✓"; }
 [data-look="t3"] .sp-menu .sp-oi[aria-checked="true"]::after { content: "chosen"; margin-left: auto; padding-left: 16px; font-size: 12px; color: var(--ink-muted); }
 [data-look="t3"] .sp-menu .sp-oi:hover { background: var(--hover); }
-[data-look="t3"] .sp-menu .sp-oi:has(.sp-oin) { flex-wrap: wrap; height: auto; padding: 6px 9px; row-gap: 0; }
-[data-look="t3"] .sp-menu .sp-oin { order: 3; flex-basis: 100%; padding-left: 23px; font: 400 12px/17px var(--label-face); color: var(--ink-muted); }
+/* An item that says more under its name: the check, the name and
+   "chosen" on its first line, the rest under the name. A grid, so the
+   menu is as wide as its longest row, not as the two lines end to end. */
+[data-look="t3"] .sp-menu .sp-oi:has(.sp-oin) { display: grid; grid-template-columns: 14px 1fr auto; column-gap: 9px; height: auto; padding: 6px 9px; }
+[data-look="t3"] .sp-menu .sp-oi:has(.sp-oin)::before { grid-area: 1 / 1; }
+[data-look="t3"] .sp-menu .sp-oi:has(.sp-oin) .sp-oil { grid-area: 1 / 2; }
+[data-look="t3"] .sp-menu .sp-oi:has(.sp-oin)::after { grid-area: 1 / 3; }
+[data-look="t3"] .sp-menu .sp-oin { grid-area: 2 / 2 / 3 / 4; font: 400 12px/17px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] .sp-menu .sp-oi:has(.sp-ois) .sp-oin { padding-left: 18px; }
 [data-look="t3"] .sp-menu .sp-oi.at { background: var(--sel); }
-/* Before a thread's first session: nothing runs yet, in words. */
-[data-look="t3"] #session .sp-before { margin: 18px auto; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); text-align: center; }
+/* A shape before a name (Fast's bolt, Bypass permissions' triangle) sits
+   in a slot every row of its list has, so the names start at one edge. */
+[data-look="t3"] .sp-menu .sp-ois { display: inline-flex; justify-content: center; flex: none; width: 13px; }
+[data-look="t3"] .sp-menu .sp-oi[data-option="mode"] .sp-ois { color: var(--pn-amber); }
+/* What a running session cannot change (its speed): a row of the menu
+   that is no item, its value and "set at start" where "chosen" goes,
+   and under the value a line that says why it reads so when it needs
+   one, as an item's (.sp-oin). */
+[data-look="t3"] .sp-menu .sp-oset { display: flex; align-items: center; gap: 9px; height: 32px; margin: 0; padding: 0 9px; font: 400 13.5px/20px var(--label-face); color: var(--ink-bold); }
+[data-look="t3"] .sp-menu .sp-oset::before { content: ""; width: 14px; flex: none; }
+[data-look="t3"] .sp-menu .sp-oset:has(.sp-oin) { display: grid; grid-template-columns: 14px 1fr auto; column-gap: 9px; height: auto; padding: 6px 9px; }
+[data-look="t3"] .sp-menu .sp-oset:has(.sp-oin)::before { grid-area: 1 / 1; }
+[data-look="t3"] .sp-menu .sp-oset:has(.sp-oin) .sp-oil { grid-area: 1 / 2; }
+[data-look="t3"] .sp-menu .sp-oset:has(.sp-oin) .sp-fix { grid-area: 1 / 3; }
+[data-look="t3"] .sp-menu .sp-oset .sp-oin { padding-left: 18px; }
+[data-look="t3"] .sp-menu .sp-fix { margin-left: auto; padding-left: 16px; font-size: 12px; color: var(--ink-muted); }
+/* A menu of several options (the model, its effort, and the speed when
+   the model has fast mode): the first two a column each, side by side as
+   in T3 Code's model picker, the second on a quieter ground behind a
+   line; the speed under both, behind a line, as that picker's footer.
+   One under the other in a window too narrow for two columns. Its
+   columns have one width whatever is chosen and whichever lists it has,
+   so a choice moves nothing in the open menu; the first takes what a
+   menu made wider gets, and its last row of lists what one made taller
+   gets (session.js, drawMenu), so the lists above it stay where they
+   are. */
+[data-look="t3"] .sp-menu.sp-cols { display: grid; grid-template-columns: minmax(240px, 1fr) 176px; padding: 0; }
+[data-look="t3"] .sp-menu.sp-cols:has(> .sp-mc:nth-child(3)) { grid-template-rows: auto 1fr; }
+[data-look="t3"] .sp-menu.sp-cols[hidden] { display: none; }
+[data-look="t3"] .sp-menu .sp-mc { padding: 4px; }
+[data-look="t3"] .sp-menu .sp-mc + .sp-mc { border-left: 1px solid var(--line); background: color-mix(in srgb, var(--hover) 45%, transparent); }
+[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); background: none; }
+[data-look="t3"] .sp-menu .sp-oil { display: inline-flex; align-items: center; gap: 5px; }
+/* A short window: closer rows and no space around a list's heading, so
+   the model's menu at its tallest (three lists) is whole between the
+   thread's header and its button down to a window about 500 px tall. */
+@media (max-height: 560px) {
+  [data-look="t3"] .sp-menu .sp-ml { margin: 0; padding: 4px 9px 2px; }
+  [data-look="t3"] .sp-menu .sp-oi, [data-look="t3"] .sp-menu .sp-oset { height: 28px; }
+  [data-look="t3"] .sp-menu .sp-oi:has(.sp-oin), [data-look="t3"] .sp-menu .sp-oset:has(.sp-oin) { height: auto; padding: 4px 9px; }
+}
+[data-look="t3"] .sp-menu svg.i { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 479px) {
+  [data-look="t3"] .sp-menu.sp-cols { grid-template-columns: minmax(240px, 1fr); grid-template-rows: auto 1fr; }
+  [data-look="t3"] .sp-menu.sp-cols:has(> .sp-mc:nth-child(3)) { grid-template-rows: auto auto 1fr; }
+  [data-look="t3"] .sp-menu .sp-mc + .sp-mc { border-left: 0; border-top: 1px solid var(--line); }
+}
 /* A narrow panel (resize.js lets it be 360 px): the box keeps 160 px, and
    its buttons go to a line of their own, at the right, when it would not. */
 [data-look="t3"] #session .sp-boxrow { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
 [data-look="t3"] #session .sp-field { flex: 1 1 160px; }
 /* A narrow panel: each option stays whole and the row wraps between
-   them; under 440 px End session keeps its power shape and its name in
+   them; under 410 px End session keeps its power shape and its name in
    its title and aria-label, so "Claude Code" and the state word keep
    their room. */
 [data-look="t3"] .frame.session-open #session { container-type: inline-size; }
@@ -215,6 +320,6 @@
   [data-look="t3"] #session .sp-opt { flex: none; }
   [data-look="t3"] #session .sp-opt b { max-width: none; }
 }
-@container (max-width: 440px) {
+@container (max-width: 409px) {
   [data-look="t3"] #session .sp-end .nm { display: none; }
 }

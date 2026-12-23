@@ -34,6 +34,9 @@ export const scrollers = [
   // The Claude Code panel's transcript (session.js): slk's words, and the
   // links of the assistant's Markdown.
   { css: 'session.css', rule: '[data-look="t3"] #session .sp-scroll', none: 'NOT COVERED by a cell: the Claude Code panel\'s transcript holds the links of its Markdown (session-markdown.css), which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet' },
+  // Its options menus (session.js, drawMenu), in a window with less room
+  // over the options row than the menu has rows.
+  { css: 'session.css', rule: '[data-look="t3"] .sp-menu', none: 'NOT COVERED by a cell: an options menu of the Claude Code panel scrolls only in a window too short for it over its button; its rows are buttons, which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet' },
   // Its Markdown's code blocks and tables scroll sideways inside it.
   { css: 'session-markdown.css', rule: '[data-look="t3"] #session .sp-text .md-code pre', none: 'a code block in the Claude Code panel: text, it holds no control' },
   { css: 'session-markdown.css', rule: '[data-look="t3"] #session .sp-text .md-table', none: 'NOT COVERED by a cell: a table in the Claude Code panel scrolls sideways and may hold links, which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet' },

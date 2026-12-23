@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -29,9 +30,10 @@ type followFakes struct {
 	asked  []string // Permalink: "channel ts thread_ts"
 	host   []string // the host's requests, one line each
 	link   func(channel, ts string) (string, error)
-	fail   map[string]error // the host's answer by op
-	chrome bool             // the host's about: Claude in Chrome on this Mac
-	ids    []string         // each start's session id
+	fail   map[string]error        // the host's answer by op
+	chrome bool                    // the host's about: Claude in Chrome on this Mac
+	models claudesession.ModelList // the host's about: the models Claude Code last listed
+	ids    []string                // each start's session id
 	// connects is each Connect's since, apart from host: a connect asks
 	// the host for nothing to run.
 	connects []map[string]claudesession.Since
@@ -61,18 +63,25 @@ func (h fakeSessionHost) Start(_ context.Context, key string, argv []string, fol
 	if opts.Where != "folder" || worktree != "" {
 		line += fmt.Sprintf(" where %s %q", opts.Where, worktree)
 	}
+	if opts.Fast == "on" {
+		line += " fast"
+	}
 	h.f.mu.Lock()
 	h.f.ids = append(h.f.ids, sessionID)
 	h.f.mu.Unlock()
 	return h.f.record("start", line)
 }
 func (h fakeSessionHost) Resume(_ context.Context, key string, argv []string, folder, message string, opts claudesession.Options, worktree, sessionID string) error {
-	return h.f.record("resume", fmt.Sprintf("resume %s %s %q %s %q %s/%s/%s/%s %q", key, sessionID, argv, folder, message, opts.Model, opts.Effort, opts.Mode, opts.Chrome, worktree))
+	line := fmt.Sprintf("resume %s %s %q %s %q %s/%s/%s/%s %q", key, sessionID, argv, folder, message, opts.Model, opts.Effort, opts.Mode, opts.Chrome, worktree)
+	if opts.Fast == "on" {
+		line += " fast"
+	}
+	return h.f.record("resume", line)
 }
-func (h fakeSessionHost) About(context.Context) (bool, error) {
+func (h fakeSessionHost) About(context.Context) (bool, claudesession.ModelList, error) {
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()
-	return h.f.chrome, nil
+	return h.f.chrome, h.f.models, nil
 }
 func (h fakeSessionHost) Set(_ context.Context, key string, option claudesession.Option, name string) error {
 	return h.f.record("set", fmt.Sprintf("set %s %s %q", key, option, name))
@@ -150,15 +159,19 @@ func followAct(t *testing.T, app *App, pageURL, typ, id string, k pinned.Key, ex
 	if len(extra) > 0 {
 		more = "," + extra[0]
 	}
-	// A start or continue the page sends names what its row showed: the
+	// A start or continue the page sends names what its panel showed: the
 	// thread's options as slk shows them, read first as its panel reads
-	// them.
+	// them; for a continue, what Continue resumes with.
 	if (typ == gui.ActionStartSession || typ == gui.ActionContinueSession) && len(extra) == 0 {
 		if _, read := app.follows.choice[k]; !read && app.followConfigured() {
 			postAction(t, app, pageURL, fmt.Sprintf(`{"type":%q,"id":%q,"team":%q,"channel":%q,"thread":%q,"message":""}`, gui.ActionReadSessionOptions, "read-"+id, k.Team, k.Channel, k.Thread))
 			pageOutcomeOf(t, pageURL, "read-"+id)
 		}
-		more = fmt.Sprintf(`,"shown":%q`, app.follows.shownChoice(k).String())
+		shown := app.follows.shownChoice(k)
+		if typ == gui.ActionContinueSession {
+			shown, _ = app.follows.continueOptions(k)
+		}
+		more = fmt.Sprintf(`,"shown":%q`, shown.String())
 	}
 	postAction(t, app, pageURL, fmt.Sprintf(`{"type":%q,"id":%q,"team":%q,"channel":%q,"thread":%q,"message":""%s}`, typ, id, k.Team, k.Channel, k.Thread, more))
 	return pageOutcomeOf(t, pageURL, id)
@@ -175,8 +188,14 @@ func followStarted(t *testing.T) (*App, *followFakes, pinned.Key, *time.Time) {
 	return app, fakes, k, now
 }
 
+// recordedLink is the link of the thread the fake's scenarios were
+// recorded on, whole or cut: the fake echoes its prompt's first 60
+// characters, which end inside the link.
+var recordedLink = regexp.MustCompile(`https://example\.slack\.com/archives/C1/p\d*`)
+
 // hostEvents is a scenario the fake claude played, as the claude host
-// sent it (internal/claudesession/testdata), re-keyed to k.
+// sent it (internal/claudesession/testdata), re-keyed to k: its key, and
+// k's link, whole, where a line names the recording's.
 func hostEvents(t *testing.T, name string, k pinned.Key) []claudesession.Event {
 	t.Helper()
 	f, err := os.Open(filepath.Join("..", "claudesession", "testdata", name+".jsonl"))
@@ -193,6 +212,9 @@ func hostEvents(t *testing.T, name string, k pinned.Key) []claudesession.Event {
 			t.Fatal(err)
 		}
 		e.Key = sessionKey(k)
+		if e.Line != nil {
+			e.Line = recordedLink.ReplaceAll(e.Line, []byte(followLinkOf(k)))
+		}
 		out = append(out, e)
 	}
 	return out

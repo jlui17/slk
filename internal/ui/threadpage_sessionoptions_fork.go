@@ -25,10 +25,10 @@ import (
 // Each method may block, so slk calls them from commands.
 type SessionOptionsStore interface {
 	// SessionOptions is the thread's choice; ok is false with none.
-	SessionOptions(workspaceID, channelID, threadTS string) (model, effort, mode, where, chrome string, ok bool, err error)
+	SessionOptions(workspaceID, channelID, threadTS string) (model, effort, mode, where, chrome, fast string, ok bool, err error)
 	// SaveSessionOption keeps option of the thread's choice: only that
 	// option changes in a kept row; a thread with none gets all four.
-	SaveSessionOption(workspaceID, channelID, threadTS, option, model, effort, mode, where, chrome string) error
+	SaveSessionOption(workspaceID, channelID, threadTS, option, model, effort, mode, where, chrome, fast string) error
 }
 
 // SetSessionOptionsStore installs where the choices are kept. Without
@@ -37,7 +37,9 @@ func (a *App) SetSessionOptionsStore(s SessionOptionsStore) { a.follows.store = 
 
 // defaultChoice is [claude_code]'s options, each unset one Claude Code's
 // own (claudesession.DefaultOptions); Chrome, unset, is on where the
-// claude host found it.
+// claude host found it. A permission_mode of Bypass permissions is taken
+// as it is, and refuses the start of a thread whose row shows it from
+// here (bypassRefusal, threadpage_sessionbypass_fork.go).
 func (f *follows) defaultChoice() claudesession.Options {
 	o := f.cfg.Defaults
 	if o.Chrome == "" && f.chrome {
@@ -61,34 +63,49 @@ func (f *follows) choiceOf(k pinned.Key) claudesession.Options {
 }
 
 // shownChoice is the options k's row shows for what starts next, which
-// Start and Continue run with: while its stopped session can be
-// continued, what Continue runs with (continueOptions), with where a new
-// session runs as the thread's choice; else the thread's choice.
+// a new session starts with: while its stopped session can be continued,
+// what Continue runs with (continueOptions), with where a new session
+// runs as the thread's choice, and with the thread's own mode when the
+// stopped session ran in Bypass permissions, which no new session takes
+// from it (Continue alone resumes it so, and its card says that); else
+// the thread's choice, at the speed slk offers its model. Either is in
+// Bypass permissions when the reader chose that for it.
 func (f *follows) shownChoice(k pinned.Key) claudesession.Options {
 	o := f.choiceOf(k)
 	if f.canContinue(k) {
 		c, _ := f.continueOptions(k) // threadpage_sessionrecord_fork.go
 		c.Where = o.Where
+		if c.Mode == claudesession.ModeBypass && !f.bypassChosen(k) { // threadpage_sessionbypass_fork.go
+			c.Mode = o.Mode
+		}
 		return c
 	}
-	return o
+	if f.bypassChosen(k) { // threadpage_sessionbypass_fork.go
+		o.Mode = claudesession.ModeBypass
+	}
+	return f.atOfferedSpeed(o) // threadpage_sessionfast_fork.go
 }
 
 // readChoice is thread k's kept choice, read off the update loop when a
 // start is pressed: the defaults when none is kept. Only k's own row is
-// read, so another thread's choice never starts this one.
+// read, so another thread's choice never starts this one. A row that
+// names Bypass permissions (slk writes none) is read as it is, and
+// refuses the start (bypassRefusal, threadpage_sessionbypass_fork.go).
 func readChoice(store SessionOptionsStore, k pinned.Key, defaults claudesession.Options) (claudesession.Options, error) {
 	if store == nil {
 		return defaults, nil
 	}
-	model, effort, mode, where, chrome, ok, err := store.SessionOptions(k.Team, k.Channel, k.Thread)
+	model, effort, mode, where, chrome, fast, ok, err := store.SessionOptions(k.Team, k.Channel, k.Thread)
 	if err != nil || !ok {
 		return defaults, err
 	}
 	if chrome == "" { // a row kept before Chrome was an option
 		chrome = defaults.Chrome
 	}
-	return claudesession.Options{Model: model, Effort: effort, Mode: mode, Where: where, Chrome: chrome}, nil
+	if fast == "" { // a row kept before fast mode was one
+		fast = defaults.Fast
+	}
+	return claudesession.Options{Model: model, Effort: effort, Mode: mode, Where: where, Chrome: chrome, Fast: fast}, nil
 }
 
 // worktreeOf is the worktree a start of thread k with o runs in, "" for
@@ -120,6 +137,8 @@ func optionsRefusal(o claudesession.Options) string {
 // changes it, and the choice is kept once it did; else the choice is
 // kept for the thread's next session, and, while a stopped session can
 // be continued, in its record too: Continue runs with what the row shows.
+// Bypass permissions is set only before a session starts, and held, not
+// kept (chooseBypass, threadpage_sessionbypass_fork.go).
 func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 	k := pinnedKeyOf(act.Target)
 	args := act.Args.(*gui.SessionOption)
@@ -137,9 +156,16 @@ func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 	if f.running(k) && opt == claudesession.OptionChrome {
 		return nil, refused("Chrome is set when a session starts: stop this one, choose, then start a new one.")
 	}
+	if f.running(k) && opt == claudesession.OptionMode && name == claudesession.ModeBypass {
+		return nil, refused(bypassWhileRunning)
+	}
 	if opt == claudesession.OptionChrome && name == "on" && !f.chrome {
 		return nil, refused("Claude in Chrome is not set up on this Mac, so nothing changed.")
 	}
+	if why := f.fastRefusal(k, opt, name); why != "" { // threadpage_sessionfast_fork.go
+		return nil, refused(why)
+	}
+	delete(f.fastWentOff, k)
 	if f.running(k) {
 		if f.host == nil {
 			return nil, refused(followNoHost)
@@ -152,18 +178,29 @@ func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 			return sessionReplyMsg{id: id, key: k, op: "set", option: opt, name: name, err: host.Set(ctx, key, opt, name)}
 		}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
 	}
+	if opt == claudesession.OptionMode {
+		if name == claudesession.ModeBypass {
+			return a.chooseBypass(k)
+		}
+		f.bypassSpent(k)
+	}
+	off := a.fastOffWith(k, opt, name) // threadpage_sessionfast_fork.go: before the model changes
 	kept := a.keepChoice(act.ID, k, opt, name)
 	if f.canContinue(k) && opt != claudesession.OptionWhere {
 		kept = tea.Batch(kept, a.keepRecordOption(k, opt, name)) // threadpage_sessionrecord_fork.go
 	}
-	return kept, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	return tea.Batch(kept, off), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
 }
 
 // keepChoice sets k's option to name and writes that option to the
 // store; the action id settles once it is written, and a write that
-// fails puts the option back as it was (keepFailed).
+// fails puts the option back as it was (keepFailed). Bypass permissions
+// is never kept, whoever names it (a late answer of the host's).
 func (a *App) keepChoice(id string, k pinned.Key, opt claudesession.Option, name string) tea.Cmd {
 	f := &a.follows
+	if opt == claudesession.OptionMode && name == claudesession.ModeBypass {
+		return nil
+	}
 	if f.choice == nil {
 		f.choice = map[pinned.Key]claudesession.Options{}
 	}
@@ -179,7 +216,7 @@ func (a *App) keepChoice(id string, k pinned.Key, opt claudesession.Option, name
 	return func() tea.Msg {
 		var err error
 		if store != nil {
-			err = store.SaveSessionOption(k.Team, k.Channel, k.Thread, string(opt), o.Model, o.Effort, o.Mode, o.Where, o.Chrome)
+			err = store.SaveSessionOption(k.Team, k.Channel, k.Thread, string(opt), o.Model, o.Effort, o.Mode, o.Where, o.Chrome, o.Fast)
 		}
 		return sessionReplyMsg{id: id, key: k, op: "keep", option: opt, name: name, opts: was, err: err}
 	}
@@ -235,6 +272,7 @@ func (a *App) sessionOptionReplied(m sessionReplyMsg) (tea.Cmd, bool) {
 		}
 		f := &a.follows
 		f.chrome = m.chrome
+		a.modelsListed(m.models) // threadpage_sessionmodels_fork.go
 		if _, known := f.choice[m.key]; !known {
 			if f.choice == nil {
 				f.choice = map[pinned.Key]claudesession.Options{}
@@ -269,20 +307,41 @@ func (a *App) sessionOptionReplied(m sessionReplyMsg) (tea.Cmd, bool) {
 // sessionOptionsPanel fills the composer row of v: the options the
 // session runs with, or with none running the thread's choice for its
 // next session; each with its menu, the thread's choice checked.
-func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice claudesession.Options, chrome bool) gui.SessionPanel {
+func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice claudesession.Options, chrome bool, models claudesession.ModelList) gui.SessionPanel {
 	v.OptionsNext = !v.Running
 	v.Choice = choice.String()
 	for _, row := range []struct {
 		opt       claudesession.Option
 		noun, key string
-	}{{claudesession.OptionModel, "Model", "m"}, {claudesession.OptionEffort, "Effort", "e"}, {claudesession.OptionMode, "Mode", "p"}, {claudesession.OptionWhere, "Where", "w"}, {claudesession.OptionChrome, "Chrome", "b"}} {
+	}{{claudesession.OptionModel, "Model", "m"}, {claudesession.OptionEffort, "Effort", ""}, {claudesession.OptionFast, "Speed", ""}, {claudesession.OptionMode, "Mode", "p"}, {claudesession.OptionWhere, "Where", "W"}, {claudesession.OptionChrome, "Chrome", "b"}} {
 		shown := choice.Get(row.opt)
 		if v.Running && t.Options.Get(row.opt) != "" {
 			shown = t.Options.Get(row.opt)
 		}
-		r := gui.SessionOptionRow{Option: string(row.opt), Noun: row.noun, Key: row.key, Value: claudesession.LabelOf(row.opt, shown)}
+		// Bypass permissions, chosen or running, has its warning beside it.
+		bypass := row.opt == claudesession.OptionMode && shown == claudesession.ModeBypass
+		r := gui.SessionOptionRow{Option: string(row.opt), Noun: row.noun, Key: row.key, Value: claudesession.LabelOf(row.opt, shown), Warn: bypass}
+		if row.opt == claudesession.OptionModel {
+			r.Value = modelLabel(models, shown, choice.Model) // threadpage_sessionmodels_fork.go
+		}
 		if v.Running && t.Unconfirmed[row.opt] {
 			r.Value = "not confirmed"
+		}
+		// The effort is in the model's button and menu, as in T3 Code:
+		// the button says it after the model unless it is Claude Code's own.
+		if row.opt == claudesession.OptionEffort {
+			r.In, r.Said = string(claudesession.OptionModel), shown != claudesession.DefaultOptions.Effort
+			if r.Value == "not confirmed" {
+				r.Value, r.Said = "effort not confirmed", true
+			}
+		}
+		// Fast mode is in the model's too, under its two lists: offered
+		// only for a model Claude Code lists with it, set at start.
+		if row.opt == claudesession.OptionFast {
+			if r, shows := fastRow(r, v.Running, t, choice, models); shows { // threadpage_sessionfast_fork.go
+				v.Options = append(v.Options, r)
+			}
+			continue
 		}
 		// Chrome: what claude offers while it runs, set at start; with no
 		// extension on this Mac, not available.
@@ -303,7 +362,22 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 			continue
 		}
 		for _, c := range claudesession.OptionChoices[row.opt] {
-			r.Choices = append(r.Choices, gui.SessionOptionChoice{Name: c.Name, Label: c.Label, Chosen: c.Name == choice.Get(row.opt)})
+			isBypass := row.opt == claudesession.OptionMode && c.Name == claudesession.ModeBypass
+			// A running session is never changed to Bypass permissions: its
+			// menu lists it only when that is what runs, and then as chosen
+			// (the thread's kept choice never is it).
+			if isBypass && v.Running && !bypass {
+				continue
+			}
+			chosen := c.Name == choice.Get(row.opt)
+			if v.Running && bypass {
+				chosen = isBypass
+			}
+			label := c.Label
+			if row.opt == claudesession.OptionModel {
+				label = models.Label(c.Name)
+			}
+			r.Choices = append(r.Choices, gui.SessionOptionChoice{Name: c.Name, Label: label, Chosen: chosen, Warn: isBypass})
 		}
 		v.Options = append(v.Options, r)
 	}
@@ -340,13 +414,13 @@ func (a *App) pageReadSessionOptions(act gui.Action) (tea.Cmd, pageOutcome) {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), sessionHostTimeout)
 		defer cancel()
-		chrome, err := host.About(ctx)
+		chrome, models, err := host.About(ctx)
 		if err != nil {
 			return sessionReplyMsg{id: id, key: k, op: "read", err: err}
 		}
 		f2.chrome, f2.cfg.Defaults.Chrome = chrome, cfgChrome
 		opts, err := readChoice(store, k, f2.defaultChoice())
-		return sessionReplyMsg{id: id, key: k, op: "read", opts: opts, chrome: chrome, err: err}
+		return sessionReplyMsg{id: id, key: k, op: "read", opts: opts, chrome: chrome, models: models, err: err}
 	}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: id}
 }
 
@@ -360,17 +434,20 @@ func (a *App) sessionPrestart(v gui.SessionPanel) gui.SessionPanel {
 		return v
 	}
 	v.Prestart, v.Folder, v.Placeholder = true, a.follows.cfg.Folder, "Start the session to write to it"
-	o, read := a.follows.choice[k]
-	if !read {
+	if _, read := a.follows.choice[k]; !read {
 		v.Loading = true
 		return v
 	}
-	return sessionOptionsPanel(v, nil, o, a.follows.chrome)
+	v.OptionsNote = a.follows.fastWentOff[k]
+	v = sessionOptionsPanel(v, nil, a.follows.shownChoice(k), a.follows.chrome, a.follows.models)
+	return a.follows.bypassToChoose(k, v) // threadpage_sessionbypass_fork.go
 }
 
 // startRefusal is why a start the page sent is refused: slk has not
-// read the thread's options, or they are not what the row showed when
-// the reader pressed Start (args' Shown, the part's data-choice).
+// read the thread's options, they are not what the row showed when the
+// reader pressed Start (args' Shown, the part's data-choice), or the row
+// shows Bypass permissions and the reader did not choose it for this
+// session (bypassRefusal, threadpage_sessionbypass_fork.go).
 func (f *follows) startRefusal(k pinned.Key, args any) string {
 	shown := ""
 	if a, ok := args.(*gui.SessionStart); ok && a != nil {
@@ -381,10 +458,28 @@ func (f *follows) startRefusal(k pinned.Key, args any) string {
 	case !read:
 		return "slk has not read this thread's options yet, so nothing was started. Show its Claude Code panel first."
 	case shown != f.shownChoice(k).String():
-		return "The thread's options changed as you pressed Start, so nothing was started. Look at them, then start again."
+		return startChanged
 	}
-	return ""
+	return f.bypassRefusal(k)
 }
+
+// startOptions is what a start of k pressed now runs with: the options
+// its row shows, Chrome off where the host found none (the row said "not
+// available").
+func (f *follows) startOptions(k pinned.Key) claudesession.Options {
+	o := f.shownChoice(k)
+	if !f.chrome {
+		o.Chrome = "off"
+	}
+	return o
+}
+
+// startChanged refuses a start whose row is not the one the reader's
+// press named, and one whose row changed between the press and Slack's
+// link: a choice made in that wait is not ignored. One sentence for
+// both, and the page says it of a start it refuses itself because the
+// row was just drawn again (session.js).
+const startChanged = "The thread's options changed as it started, so nothing was started. Look at them, then start again."
 
 // sessionLateChoice keeps the choice a late answer says claude took (the
 // set's own reply had said it was not answered). One line in
@@ -411,9 +506,9 @@ func chromeRow(r gui.SessionOptionRow, running bool, t *claudesession.Transcript
 		case t.Options.Chrome != "on":
 			r.Value = "Off"
 		case !t.Init:
-			r.Value = "asked"
+			r.Value = "Asked"
 		case t.Chrome == "":
-			r.Value = "asked, not offered"
+			r.Value = "Asked, not offered"
 		case t.Chrome == "connected":
 			r.Value = "On"
 		default:
@@ -421,7 +516,7 @@ func chromeRow(r gui.SessionOptionRow, running bool, t *claudesession.Transcript
 		}
 		return r, true
 	case !available:
-		r.Fixed, r.Value, r.Note = true, "not available on this machine", "Claude in Chrome's extension is not set up on this Mac"
+		r.Fixed, r.Value, r.Note = true, "Not available on this Mac", "Claude in Chrome's extension is not set up on this Mac"
 		return r, true
 	}
 	return r, false

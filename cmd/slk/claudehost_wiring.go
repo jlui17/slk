@@ -225,10 +225,10 @@ func (h *claudeHost) Resume(ctx context.Context, key string, argv []string, fold
 	return c.Resume(ctx, key, argv, folder, message, opts, worktree, sessionID)
 }
 
-func (h *claudeHost) About(ctx context.Context) (bool, error) {
+func (h *claudeHost) About(ctx context.Context) (bool, claudesession.ModelList, error) {
 	c, err := h.client()
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	return c.About(ctx)
 }

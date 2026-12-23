@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +13,25 @@ import (
 	"github.com/gammons/slk/internal/gui"
 	"github.com/gammons/slk/internal/pinned"
 )
+
+// sessionScript is the page's script for the Claude Code panel.
+func sessionScript(t *testing.T) string {
+	t.Helper()
+	js, err := os.ReadFile("../gui/assets/session.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(js)
+}
+
+// The page refuses a start itself when the row was drawn again as the
+// reader pressed, in the sentence slk refuses a start with when its row
+// is not the thread's: one sentence for a start refused over the row.
+func TestSessionOptions_ThePageRefusesAStartInSlksSentence(t *testing.T) {
+	if want := `const startChanged = "` + startChanged + `";`; !strings.Contains(sessionScript(t), want) {
+		t.Errorf("session.js has no %s", want)
+	}
+}
 
 // fakeOptionsStore is the cache's pinned_thread_session_options, in
 // memory, recording every read and write.
@@ -22,15 +42,15 @@ type fakeOptionsStore struct {
 	fail error // every write's answer while set
 }
 
-func (s *fakeOptionsStore) SessionOptions(team, ch, ts string) (string, string, string, string, string, bool, error) {
+func (s *fakeOptionsStore) SessionOptions(team, ch, ts string) (string, string, string, string, string, string, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.log = append(s.log, "read "+ts)
 	o, ok := s.rows[team+"/"+ch+"/"+ts]
-	return o.Model, o.Effort, o.Mode, o.Where, o.Chrome, ok, nil
+	return o.Model, o.Effort, o.Mode, o.Where, o.Chrome, o.Fast, ok, nil
 }
 
-func (s *fakeOptionsStore) SaveSessionOption(team, ch, ts, option, model, effort, mode, where, chrome string) error {
+func (s *fakeOptionsStore) SaveSessionOption(team, ch, ts, option, model, effort, mode, where, chrome, fast string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.log = append(s.log, fmt.Sprintf("save %s %s/%s/%s/%s", ts, model, effort, mode, where))
@@ -40,9 +60,9 @@ func (s *fakeOptionsStore) SaveSessionOption(team, ch, ts, option, model, effort
 	key := team + "/" + ch + "/" + ts
 	o, ok := s.rows[key]
 	if !ok {
-		o = claudesession.Options{Model: model, Effort: effort, Mode: mode, Where: where, Chrome: chrome}
+		o = claudesession.Options{Model: model, Effort: effort, Mode: mode, Where: where, Chrome: chrome, Fast: fast}
 	}
-	given := claudesession.Options{Model: model, Effort: effort, Mode: mode, Where: where, Chrome: chrome}
+	given := claudesession.Options{Model: model, Effort: effort, Mode: mode, Where: where, Chrome: chrome, Fast: fast}
 	s.rows[key] = o.With(claudesession.Option(option), given.Get(claudesession.Option(option)))
 	return nil
 }
@@ -110,7 +130,7 @@ func TestSessionOptions_AStartTakesOnlyItsThreadsChoice(t *testing.T) {
 	if calls := hostCalls(fakes); len(calls) != 1 || !strings.HasSuffix(calls[0], " sonnet/high/plan") {
 		t.Errorf("with its own choice kept: %v", calls)
 	}
-	if got := app.follows.choiceOf(k); got != (claudesession.Options{Model: "sonnet", Effort: "high", Mode: "plan", Where: "folder", Chrome: "off"}) {
+	if got := app.follows.choiceOf(k); got != (claudesession.Options{Model: "sonnet", Effort: "high", Mode: "plan", Where: "folder", Chrome: "off", Fast: "off"}) {
 		t.Errorf("slk's choice %+v", got)
 	}
 }
@@ -120,10 +140,10 @@ func TestSessionOptions_AStartTakesOnlyItsThreadsChoice(t *testing.T) {
 // swapped for another value.
 func TestSessionOptions_AStartWithAValueSlkDoesNotOfferIsRefused(t *testing.T) {
 	app, fakes, store, k, pageURL := optionsApp(t)
-	store.rows[sessionKey(k)] = claudesession.Options{Model: "opus", Effort: "high", Mode: "bypassPermissions", Where: "folder"}
+	store.rows[sessionKey(k)] = claudesession.Options{Model: "opus", Effort: "high", Mode: "dontAsk", Where: "folder"}
 	want := "failed The thread's options are not ones slk offers (that is not a permission mode slk offers; see [claude_code] in config.toml), so nothing was started."
 	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != want {
-		t.Errorf("a kept bypassPermissions: %q", got)
+		t.Errorf("a kept dontAsk: %q", got)
 	}
 	app2, fakes2, k2, pageURL2, _ := followApp(t, true, false)
 	c := testSessionConfig
@@ -227,6 +247,11 @@ func TestSessionOptions_HostileChoicesAreRefused(t *testing.T) {
 			"-opus", "opus\n", "OPUS", strings.Repeat("x", 10000), ""} {
 			got := setOption(t, app, pageURL, id(), k, option, bad)
 			want := "refused That is not a " + claudesession.OptionNoun[claudesession.Option(option)] + " slk offers, so nothing changed."
+			// The one mode a running session is never changed to
+			// (threadpage_sessionbypass_fork_test.go).
+			if option == "mode" && bad == claudesession.ModeBypass {
+				want = "refused " + bypassWhileRunning
+			}
 			if got != want {
 				t.Errorf("%s %.40q: %q", option, bad, got)
 			}
@@ -448,7 +473,7 @@ func TestSessionOptions_AStartSendsExactlyWhatTheRowShowed(t *testing.T) {
 	if before != "opus/default/auto/folder/off" || after != "fable/max/auto/worktree/off" {
 		t.Fatalf("the row went %q to %q", before, after)
 	}
-	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k, fmt.Sprintf(`"shown":%q`, before)); got != "refused The thread's options changed as you pressed Start, so nothing was started. Look at them, then start again." {
+	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k, fmt.Sprintf(`"shown":%q`, before)); got != "refused "+startChanged {
 		t.Errorf("a start naming the old row: %q", got)
 	}
 	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f2", k, `"shown":""`); !strings.HasPrefix(got, "refused The thread's options changed") {
@@ -505,7 +530,7 @@ func rowOf(app *App, k pinned.Key) map[string]gui.SessionOptionRow {
 func TestSessionOptions_ChromeFollowsWhatTheHostFinds(t *testing.T) {
 	app, fakes, _, k, pageURL := optionsApp(t)
 	readOptions(t, app, pageURL, k)
-	if r := rowOf(app, k)["chrome"]; !r.Fixed || r.Value != "not available on this machine" || len(r.Choices) != 0 {
+	if r := rowOf(app, k)["chrome"]; !r.Fixed || r.Value != "Not available on this Mac" || len(r.Choices) != 0 {
 		t.Errorf("no Chrome on this Mac: %+v", r)
 	}
 	if got := setOption(t, app, pageURL, "c1", k, "chrome", "on"); got != "refused Claude in Chrome is not set up on this Mac, so nothing changed." {
@@ -533,11 +558,11 @@ func TestSessionOptions_ChromeFollowsWhatTheHostFinds(t *testing.T) {
 	}
 	key := sessionKey(k)
 	app.Update(ClaudeEventMsg{Event: claudesession.Event{Key: key, Seq: 1, Started: &claudesession.Started{Folder: "/src/kiosk", Options: map[string]string{"chrome": "on"}}}})
-	if r := rowOf(app, k)["chrome"]; r.Value != "asked" {
+	if r := rowOf(app, k)["chrome"]; r.Value != "Asked" {
 		t.Errorf("before claude's init: %+v", r)
 	}
 	app.Update(ClaudeEventMsg{Event: claudesession.Event{Key: key, Seq: 2, Line: []byte(`{"type":"system","subtype":"init","model":"m","permissionMode":"auto","mcp_servers":[]}`)}})
-	if r := rowOf(app, k)["chrome"]; r.Value != "asked, not offered" {
+	if r := rowOf(app, k)["chrome"]; r.Value != "Asked, not offered" {
 		t.Errorf("an init with no Chrome server: %+v", r)
 	}
 	app.Update(ClaudeEventMsg{Event: claudesession.Event{Key: key, Seq: 3, Line: []byte(`{"type":"system","subtype":"init","model":"m","permissionMode":"auto","mcp_servers":[{"name":"claude-in-chrome","status":"connected"}]}`)}})
@@ -586,5 +611,29 @@ func TestSessionOptions_AStaleRereadKeepsTheNewestChoice(t *testing.T) {
 	app.Update(fresh)
 	if got := app.follows.choiceOf(k).Chrome; got != "off" {
 		t.Errorf("a fresh re-read: Chrome %q", got)
+	}
+}
+
+// The effort has no button and no key: it is in the model's, which says
+// it after the model unless it is Claude Code's own.
+func TestSessionOptions_TheEffortIsInTheModelsButton(t *testing.T) {
+	app, _, _, k, pageURL := optionsApp(t)
+	readOptions(t, app, pageURL, k)
+	effort := func() gui.SessionOptionRow {
+		for _, r := range prestartPanel(app, k).Options {
+			if r.Option == "effort" {
+				return r
+			}
+		}
+		return gui.SessionOptionRow{}
+	}
+	if r := effort(); r.In != "model" || r.Key != "" || r.Said || len(r.Choices) != len(claudesession.Efforts) {
+		t.Errorf("with Claude Code's own effort: %+v", r)
+	}
+	if got := setOption(t, app, pageURL, "o1", k, "effort", "xhigh"); got != "done " {
+		t.Fatalf("choosing xhigh: %q", got)
+	}
+	if r := effort(); r.In != "model" || !r.Said || r.Value != "Extra high" {
+		t.Errorf("with an effort chosen: %+v", r)
 	}
 }

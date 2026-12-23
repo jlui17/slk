@@ -284,13 +284,34 @@ func TestTranscript_DropsTheOldestPastItsBound(t *testing.T) {
 	}
 }
 
+// A turn that did no work ends with no "Worked for" line: the result of
+// a command Claude Code answers itself, as a real session wrote it
+// (/context, Claude Code 2.1.355). The session still comes to rest.
+func TestTranscript_ATurnThatDidNoWorkHasNoTurnLine(t *testing.T) {
+	tr := NewTranscript(fixtureKey, "/work/project", "/context", t0)
+	tr.Apply(lineEvent(t, map[string]any{"type": "result", "subtype": "success", "duration_ms": 317, "duration_api_ms": 0, "is_error": false, "num_turns": 0}), t0)
+	if tr.State != pinned.StateFollowing {
+		t.Errorf("state %s", tr.State)
+	}
+	for _, it := range tr.Items {
+		if it.Kind == ItemTurnEnd {
+			t.Errorf("a turn line: %q", it.Text)
+		}
+	}
+	tr.Apply(lineEvent(t, map[string]any{"type": "result", "subtype": "success", "duration_ms": 41600, "is_error": false}), t0)
+	if last := tr.Items[len(tr.Items)-1]; last.Kind != ItemTurnEnd || last.Text != "Worked for 42 s" {
+		t.Errorf("a turn that worked ends with %+v", last)
+	}
+}
+
 func TestTurnEnd_WordsATurnByHowItEnded(t *testing.T) {
 	for _, c := range []struct {
 		l    line
 		want string
 	}{
 		{line{Subtype: "success", DurationMS: 41600}, "Worked for 42 s"},
-		{line{Subtype: "success", DurationMS: 200}, "Worked for 0 s"},
+		{line{Subtype: "success", DurationMS: 317}, ""},
+		{line{Subtype: "success", DurationMS: 540}, "Worked for 1 s"},
 		{line{Subtype: "error_during_execution", IsError: true, DurationMS: 2600}, "Interrupted after 3 s"},
 		{line{Subtype: "success", IsError: true, DurationMS: 1000}, "Failed after 1 s: success"},
 		{line{Subtype: "error_max_budget_usd", IsError: true}, "Failed after 0 s: error_max_budget_usd"},

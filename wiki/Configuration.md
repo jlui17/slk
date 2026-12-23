@@ -317,6 +317,9 @@ first_message = ""   # must hold {link}, e.g. "/follow-slack-thread {link}"
 model = ""   # default, opus, sonnet, haiku or fable
 effort = ""   # default, low, medium, high, xhigh or max
 permission_mode = ""   # default (ask first), acceptEdits, plan or auto
+# (bypassPermissions cannot be set here: slk then refuses to start a
+# session until you choose a mode in the panel's Mode menu. Bypass
+# permissions is chosen there, for one session at a time.)
 worktree = false   # true: run in a new git worktree of folder, one per thread, under folder/.claude/worktrees (slk never deletes them)
 # chrome = false   # Claude in Chrome off for every thread; unset: on where the Mac has the extension
 # Continue (c in the panel) resumes a stopped session; one that stopped in

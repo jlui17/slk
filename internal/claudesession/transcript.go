@@ -92,6 +92,11 @@ type Transcript struct {
 	// on only when claude offers it.
 	Init   bool
 	Chrome string
+	// Fast is what claude last said of fast mode, in its answer to the
+	// host's initialize request and then on every init and result line
+	// (a model set to one without it turns it off, a rate limit pauses
+	// it): "on", "off", "cooldown", or "" before it said any.
+	Fast string
 	// Seen is the N of the last host event applied in the run Run: an
 	// event the transcript has already seen (a replay) changes nothing.
 	Seen  uint64
@@ -300,11 +305,19 @@ type line struct {
 	IsError        bool     `json:"is_error"`
 	DurationMS     int64    `json:"duration_ms"`
 	Errors         []string `json:"errors"`
-	Request        *struct {
+	// system/init, result: a value of any other shape is not a word and
+	// must not cost the line.
+	FastModeState json.RawMessage `json:"fast_mode_state"`
+	Request       *struct {
 		Subtype  string         `json:"subtype"`
 		ToolName string         `json:"tool_name"`
 		Input    map[string]any `json:"input"`
 	} `json:"request"`
+	Response *struct {
+		Response *struct {
+			FastModeState json.RawMessage `json:"fast_mode_state"`
+		} `json:"response"`
+	} `json:"response"` // control_response: the answer to the host's initialize
 }
 
 type message struct {
@@ -332,6 +345,7 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 	case "system":
 		if l.Subtype == "init" {
 			t.took(map[string]string{string(OptionModel): l.Model, string(OptionMode): l.PermissionMode})
+			t.saidFast(l.FastModeState)
 			t.Init = true
 			for _, s := range l.MCPServers {
 				if s.Name == "claude-in-chrome" {
@@ -387,7 +401,10 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 			}
 		}
 	case "result":
-		t.add(Item{Kind: ItemTurnEnd, Text: turnEnd(l), At: now})
+		t.saidFast(l.FastModeState)
+		if words := turnEnd(l); words != "" {
+			t.add(Item{Kind: ItemTurnEnd, Text: words, At: now})
+		}
 		t.settle(now, false)
 	case "control_request":
 		if l.Request != nil && l.Request.Subtype == "can_use_tool" && l.RequestID != "" && !t.asked(l.RequestID) {
@@ -398,6 +415,27 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 	case "control_cancel_request":
 		t.dropAsk(l.RequestID)
 		t.settle(now, true)
+	case "control_response":
+		// Its answer to initialize says whether fast mode is on.
+		if l.Response != nil && l.Response.Response != nil {
+			t.saidFast(l.Response.Response.FastModeState)
+		}
+	}
+}
+
+// saidFast takes what claude said of fast mode, a JSON value: one of
+// three words, and any other is not taken.
+func (t *Transcript) saidFast(raw json.RawMessage) {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return
+	}
+	switch s {
+	case "on", "off", "cooldown":
+		if t.Fast != s {
+			t.Fast = s
+			t.Gen++
+		}
 	}
 }
 
@@ -487,7 +525,10 @@ func (t *Transcript) add(it Item) {
 
 // turnEnd words a result line as T3 Code's turn footer does: "Worked
 // for 42 s", "Interrupted after 3 s", or a failed turn with claude's own
-// errors.
+// errors. A turn that ended well in under half a second did no work to
+// time, and has no words: a command Claude Code answers itself is one
+// (/context in a real session of 2.1.355: duration_ms 317, num_turns
+// 0), and "Worked for 0 s" said it worked.
 func turnEnd(l line) string {
 	secs := int((time.Duration(l.DurationMS) * time.Millisecond).Round(time.Second) / time.Second)
 	took := fmt.Sprintf("%d s", secs)
@@ -496,6 +537,9 @@ func turnEnd(l line) string {
 	}
 	switch {
 	case l.Subtype == "success" && !l.IsError:
+		if secs == 0 {
+			return ""
+		}
 		return "Worked for " + took
 	case l.Subtype == "error_during_execution":
 		return "Interrupted after " + took

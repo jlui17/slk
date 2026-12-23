@@ -38,9 +38,10 @@ type SessionPanel struct {
 	Ask *SessionAsk
 	// Stopped says why the session stopped, nil while it runs.
 	Stopped *SessionStopped
-	// Folder is where claude runs; Started its age ("started 12 min ago");
-	// HostNote slk's word on the claude host ("Reconnecting to the claude
-	// host…"), "" for none.
+	// Folder is where claude runs; Started its age ("started 12 min ago"),
+	// shown while it runs (under "Next session" it would read as that
+	// one's); HostNote slk's word on the claude host ("Reconnecting to
+	// the claude host…"), "" for none.
 	Folder, Started, HostNote string
 	// Placeholder is the box's words in this state.
 	Placeholder string
@@ -49,13 +50,19 @@ type SessionPanel struct {
 	// session.
 	Options     []SessionOptionRow
 	OptionsNext bool
+	// OptionsNote is a line the row says after its buttons ("Fast mode
+	// is off: Opus 5.6 has none."), "" for none.
+	OptionsNote string
 	// Prestart is the panel of a pinned thread with no session yet
 	// (sessionoptions.go): its options row and Start, once Loading is
 	// over (slk has read the thread's kept options).
 	Prestart, Loading bool
 	// Choice is what the row shows as the next session's options
-	// ("opus/high/auto/folder"), which Start sends back.
-	Choice string
+	// ("opus/high/auto/folder"), which Start sends back. Continues is what
+	// Continue resumes the stopped session with, which Continue sends
+	// back: the row's options but for the mode of a session that ran in
+	// Bypass permissions, which its card says (SessionStopped).
+	Choice, Continues string
 }
 
 // SessionItem is one line of the transcript.
@@ -96,11 +103,14 @@ type SessionAsk struct {
 // last lines claude wrote to its stderr. Continue says slk can resume
 // it (continue-session); Notes say what Continue runs with other than
 // what the session ran with (an option slk no longer offers).
+// ContinueBypass says Continue resumes it in Bypass permissions: the
+// session ran in it, or the reader chose it on the row.
 type SessionStopped struct {
-	Why      string
-	Stderr   []string
-	Continue bool
-	Notes    []string
+	Why            string
+	Stderr         []string
+	Continue       bool
+	Notes          []string
+	ContinueBypass bool
 }
 
 // SetSessionPanel renders v into the session part and keeps it when it
@@ -116,6 +126,7 @@ var sessionShapes = map[string]string{
 	"folder": `<path d="M2.5 4.5A1 1 0 0 1 3.5 3.5h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/>`,
 	"hide":   `<path d="m6 3.5 4.5 4.5L6 12.5"/>`,
 	"end":    `<path d="M8 2.5v5M5 4.2a5 5 0 1 0 6 0"/>`,
+	"fast":   `<path d="M9.2 1.8 3.6 9h4l-.8 5.2L12.4 7h-4z"/>`,
 }
 
 // sessionIcon is the svg of one of the panel's icons or of the pinned
@@ -144,8 +155,8 @@ func renderSessionPanel(v SessionPanel) string {
 	if v.Ask != nil {
 		ask = v.Ask.Request
 	}
-	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-placeholder="%s" data-prestart="%t" data-choice="%s">`,
-		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, esc(v.Placeholder), v.Prestart, esc(v.Choice))
+	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-placeholder="%s" data-prestart="%t" data-choice="%s" data-continues="%s">`,
+		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, esc(v.Placeholder), v.Prestart, esc(v.Choice), esc(v.Continues))
 	if v.Prestart { // sessionoptions.go
 		return b.String() + sessionPrestartHTML(v) + `</div>`
 	}
@@ -174,10 +185,10 @@ func renderSessionPanel(v SessionPanel) string {
 	case v.Ask != nil:
 		b.WriteString(sessionAskHTML(*v.Ask))
 	case v.Stopped != nil:
-		b.WriteString(sessionStoppedHTML(*v.Stopped))
+		b.WriteString(sessionStoppedHTML(*v.Stopped, sessionRowWarns(v))) // sessionoptions.go
 	}
 	b.WriteString(`</div>` + sessionOptionsHTML(v) + `<p class="sp-foot" data-slot="foot">` + sessionIcon("folder", "") + `<span class="sp-folder">` + esc(v.Folder) + `</span>`)
-	if v.Started != "" {
+	if v.Running && v.Started != "" {
 		b.WriteString(`<span class="sp-age">· ` + esc(v.Started) + `</span>`)
 	}
 	if v.HostNote != "" {
@@ -238,15 +249,28 @@ func sessionAskHTML(a SessionAsk) string {
 	return b.String()
 }
 
-// sessionStoppedHTML is why the session stopped, how to continue it or
-// start a new one, and claude's last stderr lines.
-func sessionStoppedHTML(s SessionStopped) string {
+// sessionStoppedHTML is why the session stopped, alone in its line (the
+// buttons name their keys), claude's last stderr lines, and the buttons
+// that continue it or start a new one. With rowWarns (the row's mode, a
+// new session's, is Bypass permissions) the warning sits with the
+// buttons. A card with Continue has it on a line of its own, the card's
+// first: when only Continue runs in Bypass permissions (the session ran
+// in it, and a new one starts in the row's mode), the line says that it
+// is Continue's (sessionoptions.go). The card's parts come in this
+// order at every height of the window: the page gives them fewer rows
+// in a short one and never another order.
+func sessionStoppedHTML(s SessionStopped, rowWarns bool) string {
 	var b strings.Builder
-	how := `<kbd>s</kbd> starts a new session.`
+	b.WriteString(`<div class="sp-stopped">`)
 	if s.Continue {
-		how = `<kbd>c</kbd> continues it, <kbd>s</kbd> starts a new session.`
+		switch {
+		case rowWarns:
+			b.WriteString(sessionWarningLineHTML(sessionBypassWarning))
+		case s.ContinueBypass:
+			b.WriteString(sessionWarningLineHTML(sessionContinueBypassLead, sessionBypassWarning))
+		}
 	}
-	b.WriteString(`<div class="sp-stopped"><p class="sp-why">` + pinnedIcon(string(pinned.ShapeSquare), "") + `<span><b>` + esc(s.Why) + `</b> ` + how + `</span></p>`)
+	b.WriteString(`<p class="sp-why">` + pinnedIcon(string(pinned.ShapeSquare), "") + `<span><b>` + esc(s.Why) + `</b></span></p>`)
 	if len(s.Stderr) > 0 {
 		b.WriteString(`<pre class="sp-stderr" aria-label="The last lines Claude Code wrote to stderr">` + esc(strings.Join(s.Stderr, "\n")) + `</pre>`)
 	}
@@ -254,11 +278,15 @@ func sessionStoppedHTML(s SessionStopped) string {
 		b.WriteString(`<p class="sp-cnote">` + esc(n) + `</p>`)
 	}
 	if s.Continue {
-		b.WriteString(`<div class="sp-acts"><button type="button" class="sp-btn" data-action="` + ActionStartSession + `" data-key="session">Start a new session<kbd>s</kbd></button>`)
-		b.WriteString(`<button type="button" class="sp-btn sp-main" data-action="` + ActionContinueSession + `" data-key="c" title="Continue this session where it stopped (c)">Continue<kbd>c</kbd></button></div></div>`)
+		b.WriteString(sessionActsHTML("", `<button type="button" class="sp-btn" data-action="`+ActionStartSession+`" data-key="session">Start a new session<kbd>s</kbd></button>`+
+			`<button type="button" class="sp-btn sp-main" data-action="`+ActionContinueSession+`" data-key="c" title="Continue this session where it stopped (c)">Continue<kbd>c</kbd></button>`) + `</div>`)
 		return b.String()
 	}
-	b.WriteString(`<div class="sp-acts"><button type="button" class="sp-btn sp-main" data-action="` + ActionStartSession + `" data-key="session">Start a new session<kbd>s</kbd></button></div></div>`)
+	warning := ""
+	if rowWarns {
+		warning = sessionWarningHTML(true)
+	}
+	b.WriteString(sessionActsHTML(warning, `<button type="button" class="sp-btn sp-main" data-action="`+ActionStartSession+`" data-key="session">Start a new session<kbd>s</kbd></button>`) + `</div>`)
 	return b.String()
 }
 

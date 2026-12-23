@@ -41,7 +41,10 @@ class Recorder:
         self.s.settimeout(30)  # a scenario that no longer plays fails here
         while True:
             e = json.loads(self.f.readline())
-            if "reply" in e:
+            # A scenario is one session's events, the numbered ones a replay
+            # gives again; what the host holds for every session (its models)
+            # is not one of them.
+            if "reply" in e or "n" not in e:
                 continue
             self.events.append(e)
             if pred(e):

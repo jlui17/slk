@@ -60,7 +60,8 @@ func TestTranscript_ClaudesOwnModeChangeShows(t *testing.T) {
 }
 
 // Every value outside the tables is refused, without repeating it: the
-// names a hostile page could send, bypassPermissions first.
+// names a hostile page could send. bypassPermissions is a permission mode
+// and nothing else: no model, effort, place or Chrome setting.
 func TestCheckOption_RefusesEveryOtherValue(t *testing.T) {
 	for opt, choices := range OptionChoices {
 		for _, c := range choices {
@@ -70,7 +71,11 @@ func TestCheckOption_RefusesEveryOtherValue(t *testing.T) {
 		}
 		for _, bad := range []string{"bypassPermissions", "dontAsk", "manual", "--dangerously-skip-permissions",
 			"opus --permission-mode bypassPermissions", "high --permission-mode=bypassPermissions", "--permission-mode",
+			"bypasspermissions", "bypassPermissions ", "bypass", "--permission-mode=bypassPermissions",
 			"op us", `op"us`, "-opus", "opus\n", "OPUS", strings.Repeat("x", 10000), ""} {
+			if opt == OptionMode && bad == ModeBypass {
+				continue
+			}
 			err := CheckOption(opt, bad)
 			if err == nil {
 				t.Errorf("%s %q was taken", opt, bad)
@@ -84,8 +89,17 @@ func TestCheckOption_RefusesEveryOtherValue(t *testing.T) {
 	if err := CheckOption("permission_mode", "plan"); err == nil {
 		t.Error("an unknown option was taken")
 	}
-	if err := (Options{Model: "opus", Effort: "high", Mode: "bypassPermissions"}).Check(); err == nil {
-		t.Error("Options.Check took bypassPermissions")
+	// The mode is the last one offered, by its own label; the same options
+	// with a mode slk does not offer are refused.
+	if last := Modes[len(Modes)-1]; last.Name != ModeBypass || last.Label != "Bypass permissions" || LabelOf(OptionMode, ModeBypass) != "Bypass permissions" {
+		t.Errorf("the last mode is %+v", last)
+	}
+	with := Options{Model: "opus", Effort: "high", Mode: ModeBypass, Where: "folder", Chrome: "off", Fast: "off"}
+	if err := with.Check(); err != nil {
+		t.Errorf("Options.Check refused bypassPermissions: %v", err)
+	}
+	if err := with.With(OptionMode, "dontAsk").Check(); err == nil {
+		t.Error("Options.Check took dontAsk")
 	}
 	if err := DefaultOptions.Check(); err != nil || DefaultOptions.Mode != "auto" {
 		t.Errorf("the default options %+v: %v", DefaultOptions, err)
@@ -124,7 +138,7 @@ func TestOptionTablesAgree(t *testing.T) {
 	for _, row := range []struct {
 		opt       Option
 		hostTable string
-	}{{OptionModel, "MODELS"}, {OptionEffort, "EFFORTS"}, {OptionMode, "MODES"}, {OptionWhere, "WHERES"}, {OptionChrome, "CHROMES"}} {
+	}{{OptionModel, "MODELS"}, {OptionEffort, "EFFORTS"}, {OptionMode, "MODES"}, {OptionWhere, "WHERES"}, {OptionChrome, "CHROMES"}, {OptionFast, "FASTS"}} {
 		want := names(OptionChoices[row.opt])
 		if got := keys(host, `(?m)^`+row.hostTable+` = \{(.*)\}$`); !slices.Equal(got, want) {
 			t.Errorf("host.py's %s %v, Go's %v", row.hostTable, got, want)
@@ -168,5 +182,98 @@ func TestWorktreePatternAgrees(t *testing.T) {
 	m := regexp.MustCompile(`WORKTREE_RE = re\.compile\(r"([^"]+)"\)`).FindSubmatch(b)
 	if m == nil || "^"+string(m[1])+"$" != worktreeName.String() {
 		t.Errorf("host.py's %q, Go's %q", m, worktreeName.String())
+	}
+}
+
+// Fast mode is named only when it is on: in what the row shows and a
+// start sends back, and in the host's start request, so a session at
+// standard speed is asked for as it was before slk offered fast mode.
+func TestOptions_FastIsNamedOnlyWhenOn(t *testing.T) {
+	o := Options{Model: "fable", Effort: "high", Mode: "auto", Where: "folder", Chrome: "on", Fast: "off"}
+	if got := o.String(); got != "fable/high/auto/folder/on" {
+		t.Errorf("at standard speed the row reads %q", got)
+	}
+	if _, named := o.Map()["fast"]; named || len(o.Map()) != 5 {
+		t.Errorf("at standard speed the start names %v", o.Map())
+	}
+	o = o.With(OptionFast, "on")
+	if got := o.String(); got != "fable/high/auto/folder/on/fast" {
+		t.Errorf("with fast on the row reads %q", got)
+	}
+	if m := o.Map(); m["fast"] != "on" || len(m) != 6 || o.Get(OptionFast) != "on" {
+		t.Errorf("with fast on the start names %v", m)
+	}
+	if DefaultOptions.Fast != "off" {
+		t.Errorf("fast mode is %q by default", DefaultOptions.Fast)
+	}
+}
+
+// What claude says of fast mode in its answer to the host's initialize
+// request is kept when it is one of its three states, and nothing else
+// is: the panel says it on the session's button.
+func TestTranscript_FastIsWhatClaudeSaidOfIt(t *testing.T) {
+	for said, want := range map[string]string{`"on"`: "on", `"off"`: "off", `"cooldown"`: "cooldown", `"<b>on</b>"`: "", `"ON"`: "", `true`: "", `""`: ""} {
+		tr := NewTranscript(fixtureKey, "/w", "first", t0)
+		tr.Apply(Event{Key: fixtureKey, Started: &Started{Folder: "/w", Options: map[string]string{"model": "fable", "fast": "on"}}}, t0)
+		if tr.Options.Fast != "on" || tr.Fast != "" {
+			t.Fatalf("at the start: asked %q, said %q", tr.Options.Fast, tr.Fast)
+		}
+		tr.Apply(Event{Key: fixtureKey, Line: []byte(`{"type":"control_response","response":{"subtype":"success","response":{"fast_mode_state":` + said + `}}}`)}, t0)
+		if tr.Fast != want {
+			t.Errorf("claude said %s: kept %q, want %q", said, tr.Fast, want)
+		}
+	}
+}
+
+// Claude Code says it again at the top of every init and result line,
+// and that is where a change shows: a session that runs fast and is set
+// to a model without fast mode says "off" from the next turn (lines as a
+// real session wrote them, Claude Code 2.1.355), and a rate limit pauses
+// it. A value that is no word costs neither the line nor what was kept.
+func TestTranscript_FastFollowsWhatEveryTurnSays(t *testing.T) {
+	tr := NewTranscript(fixtureKey, "/w", "first", t0)
+	tr.Apply(Event{Key: fixtureKey, Started: &Started{Folder: "/w", Options: map[string]string{"model": "fable", "fast": "on"}}}, t0)
+	line := func(raw string) {
+		t.Helper()
+		tr.Apply(Event{Key: fixtureKey, Line: []byte(raw)}, t0)
+	}
+	line(`{"type":"control_response","response":{"subtype":"success","response":{"fast_mode_state":"on"}}}`)
+	line(`{"type":"system","subtype":"init","model":"claude-fable-5-2","permissionMode":"auto","fast_mode_state":"on"}`)
+	line(`{"type":"result","subtype":"success","is_error":false,"duration_ms":1203,"fast_mode_state":"on"}`)
+	if tr.Fast != "on" {
+		t.Fatalf("after the first turn: %q, want on", tr.Fast)
+	}
+	// set_model opus: its answer names the model alone.
+	line(`{"type":"control_response","response":{"subtype":"success","response":{"model":"claude-opus-5-6"}}}`)
+	if tr.Fast != "on" {
+		t.Errorf("after the answer to a model set, which says nothing of it: %q, want on", tr.Fast)
+	}
+	gen := tr.Gen
+	line(`{"type":"system","subtype":"init","model":"claude-opus-5-6","permissionMode":"auto","fast_mode_state":"off"}`)
+	if tr.Fast != "off" || tr.Gen == gen || tr.Options.Model != "claude-opus-5-6" {
+		t.Errorf("after the next turn's init on a model without fast mode: said %q, model %q, redrawn %v; want off", tr.Fast, tr.Options.Model, tr.Gen != gen)
+	}
+	line(`{"type":"result","subtype":"success","is_error":false,"duration_ms":1313,"fast_mode_state":"cooldown"}`)
+	if tr.Fast != "cooldown" {
+		t.Errorf("after a result that says cooldown: %q", tr.Fast)
+	}
+	turns := 0
+	for _, it := range tr.Items {
+		if it.Kind == ItemTurnEnd {
+			turns++
+		}
+	}
+	for _, odd := range []string{`true`, `"ON"`, `{"state":"on"}`, `"<b>on</b>"`} {
+		line(`{"type":"result","subtype":"success","is_error":false,"duration_ms":1405,"fast_mode_state":` + odd + `}`)
+		turns++
+		got := 0
+		for _, it := range tr.Items {
+			if it.Kind == ItemTurnEnd {
+				got++
+			}
+		}
+		if tr.Fast != "cooldown" || got != turns {
+			t.Errorf("a result that says %s: kept %q (want cooldown), %d turn ends (want %d: the line still counts)", odd, tr.Fast, got, turns)
+		}
 	}
 }

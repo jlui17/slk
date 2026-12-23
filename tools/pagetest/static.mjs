@@ -2050,6 +2050,24 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   walk(here);
   rule("no check reads a record's moved as a number: a record taken from records.get gives its time as .moved.at", asNumber);
 }
+// A key that opens one of the session panel's options is no key that
+// acts on a thread in the sidebar (slk.pinned.keys: e settles, w
+// snoozes): the same letter would do two things a column apart. The
+// page's table (session.js, optionKeys) and slk's rows
+// (threadpage_sessionoptions_fork.go) hold the same keys.
+{
+  const pinnedSrc = fs.readFileSync(path.join(assets, 'look-t3-pinned.js'), 'utf8');
+  const sidebar = [...(pinnedSrc.match(/\n  keys: \{([\s\S]*?)\n  \},/)?.[1] || '').matchAll(/^\s*(\w+): '([^']+)'/gm)].map((m) => [m[2], m[1]]);
+  const sessionSrc = fs.readFileSync(path.join(assets, 'session.js'), 'utf8');
+  const panel = [...(sessionSrc.match(/const optionKeys = \{([^}]*)\};/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]);
+  const goSrc = fs.readFileSync(path.join(here, '..', '..', 'internal', 'ui', 'threadpage_sessionoptions_fork.go'), 'utf8');
+  const rows = [...goSrc.matchAll(/\{claudesession\.Option(\w+), "\w+", "(\w*)"\}/g)].filter((m) => m[2]).map((m) => [m[2], m[1].toLowerCase()]);
+  const same = JSON.stringify(panel.map((p) => p.join(' ')).sort()) === JSON.stringify(rows.map((p) => p.join(' ')).sort());
+  check('the sidebar\'s keys and the session panel\'s option keys are read (9 and at least 3), and slk\'s rows name the keys the page opens them with', sidebar.length === 9 && panel.length >= 3 && same, { sidebar, panel, rows });
+  const taken = new Map(sidebar);
+  rule('no key that opens a session option\'s menu is a key that acts on a thread in the sidebar (slk.pinned.keys)',
+    panel.filter(([k]) => taken.has(k)).map(([k, option]) => `${k} opens the session's ${option} and is the sidebar's ${taken.get(k)}`));
+}
 // A file a comment names is in the repo: a comment of the page's assets,
 // or of a script under tools/, that names a .md file, or a .json file in
 // a folder, names one git tracks, by its path from the root or by the

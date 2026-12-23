@@ -164,12 +164,16 @@ func (a *App) sessionWrite(write func(SessionRecordStore) error) tea.Cmd {
 
 // sessionStarted keeps the record of k's session as the host says it
 // started: the one its start or continue launched, written whole by this
-// slk alone, or one slk took up.
-func (a *App) sessionStarted(k pinned.Key) tea.Cmd {
+// slk alone, or one slk took up. A started event that names another
+// session (sid: another slk's start reached the host first, and the host
+// then refuses this one's) is not this slk's launch: its record, which
+// may hold Bypass permissions for a session that never ran, is not
+// kept.
+func (a *App) sessionStarted(k pinned.Key, sid string) tea.Cmd {
 	f := &a.follows
 	r, ok := f.launching[k]
 	t := f.byKey[k]
-	if !ok || t == nil {
+	if !ok || t == nil || (sid != "" && sid != r.SessionID) {
 		return a.keepSession(k)
 	}
 	delete(f.launching, k)
@@ -182,7 +186,9 @@ func (a *App) sessionStarted(k pinned.Key) tea.Cmd {
 // sessionTook keeps the options claude took (an options event's names,
 // or a welcome's) in k's record, each that changed: every slk attached
 // gets the event and writes the same, so the record says what runs
-// whichever slk asked. A name slk does not offer is not kept.
+// whichever slk asked. A name slk does not offer is not kept, and neither
+// is Bypass permissions: a record holds it only from the start or the
+// continue the reader pressed (threadpage_sessionbypass_fork.go).
 func (a *App) sessionTook(k pinned.Key, names map[string]string) tea.Cmd {
 	f := &a.follows
 	if f.restored[k] {
@@ -190,7 +196,7 @@ func (a *App) sessionTook(k pinned.Key, names map[string]string) tea.Cmd {
 	}
 	var cmds []tea.Cmd
 	for _, opt := range claudesession.AllOptions {
-		if name, ok := names[string(opt)]; ok && opt != claudesession.OptionWhere && claudesession.CheckOption(opt, name) == nil {
+		if name, ok := names[string(opt)]; ok && opt != claudesession.OptionWhere && name != claudesession.ModeBypass && claudesession.CheckOption(opt, name) == nil {
 			cmds = append(cmds, a.keepRecordOption(k, opt, name))
 		}
 	}
@@ -231,7 +237,7 @@ func (a *App) readSessionRecords() tea.Cmd {
 	if f.recordStore == nil || a.activeTeamID == "" {
 		return nil
 	}
-	team, store, choices, now := a.activeTeamID, f.recordStore, f.store, a.now()
+	team, store, choices, now, defaults := a.activeTeamID, f.recordStore, f.store, a.now(), f.defaultChoice()
 	shown, chosen := map[pinned.Key]claudesession.Record{}, map[pinned.Key]bool{}
 	for k, t := range f.byKey {
 		if k.Team == team && t != nil {
@@ -260,7 +266,9 @@ func (a *App) readSessionRecords() tea.Cmd {
 				m.items[k], m.work[k] = items, work
 			}
 			if !chosen[k] {
-				if o, err := readChoice(choices, k, r.Options); err == nil {
+				// As this one ran, but for Bypass permissions, which no next
+				// session takes over (threadpage_sessionbypass_fork.go).
+				if o, err := readChoice(choices, k, withoutBypass(r.Options, defaults)); err == nil {
 					m.choice[k] = o
 				}
 			}
@@ -377,11 +385,19 @@ func (f *follows) canContinue(k pinned.Key) bool {
 // as its row shows them: the record's options, each one slk no longer
 // offers replaced, with a note for each. The permission mode falls to
 // the narrowest, Ask first, never a wider one; another option to the
-// thread's defaults.
+// thread's defaults. The mode is Bypass permissions when the reader chose
+// that on its row, which the record holds only once the session started
+// in it (threadpage_sessionbypass_fork.go).
 func (f *follows) continueOptions(k pinned.Key) (claudesession.Options, []string) {
 	opts := f.records[k].Options
+	if f.bypassChosen(k) {
+		opts.Mode = claudesession.ModeBypass
+	}
 	var notes []string
 	defaults := f.defaultChoice()
+	if opts.Fast == "" { // a session from before fast mode was an option
+		opts.Fast = defaults.Fast
+	}
 	for _, opt := range claudesession.AllOptions {
 		if opt == claudesession.OptionWhere || claudesession.CheckOption(opt, opts.Get(opt)) == nil {
 			continue
@@ -393,6 +409,10 @@ func (f *follows) continueOptions(k pinned.Key) (claudesession.Options, []string
 		opts = opts.With(opt, to)
 		notes = append(notes, "slk no longer offers its "+claudesession.OptionNoun[opt]+", so it continues with "+claudesession.LabelOf(opt, to)+".")
 	}
+	if at := f.atOfferedSpeed(opts); at != opts { // threadpage_sessionfast_fork.go
+		opts = at
+		notes = append(notes, "Its model has no fast mode now, so it continues at standard speed.")
+	}
 	return opts, notes
 }
 
@@ -401,8 +421,9 @@ const narrowestMode = "default"
 
 // pageContinueSession is Continue on a stopped session: slk asks the
 // host to resume it (claude --resume, the id slk made), in its folder or
-// worktree, with the options its row shows (continueOptions), only if
-// they are still what the row showed as the reader pressed. A session
+// worktree, with continueOptions, only if they are still what its panel
+// showed as the reader pressed (the part's data-continues: the row's
+// options, and Bypass permissions as the card says it). A session
 // that stopped in a turn (working, or waiting for an answer) gets
 // [claude_code]'s continue_message as its prompt; one that stopped
 // between turns waits for the reader's.
@@ -422,11 +443,12 @@ func (a *App) pageContinueSession(act gui.Action) (tea.Cmd, pageOutcome) {
 		return nil, refused("Claude Code already follows this thread, so nothing was continued.")
 	case !f.canContinue(k):
 		return nil, refused("This thread has no session slk can continue. Start a new one.")
-	case shown != f.shownChoice(k).String():
+	}
+	opts, notes := f.continueOptions(k)
+	if shown != opts.String() {
 		return nil, refused("The session's options changed as you pressed Continue, so nothing was continued. Look at them, then continue again.")
 	}
 	r, t, now := f.records[k], f.byKey[k], a.now()
-	opts, notes := f.continueOptions(k)
 	message := ""
 	if r.State == pinned.StateWorking || r.State == pinned.StateAsks {
 		message = f.cfg.ContinueMessage
@@ -441,7 +463,11 @@ func (a *App) pageContinueSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	for _, n := range notes {
 		t.Noted(n, now)
 	}
+	// The row names the mode slk asks for until the host's first event
+	// does, as at a start (followLinked).
+	t.Options.Mode = opts.Mode
 	delete(f.restored, k)
+	f.bypassSpent(k) // threadpage_sessionbypass_fork.go
 	r.Options = opts
 	setRecord(&f.launching, k, r)
 	a.followChanged()
@@ -450,7 +476,7 @@ func (a *App) pageContinueSession(act gui.Action) (tea.Cmd, pageOutcome) {
 		ctx, cancel := context.WithTimeout(context.Background(), sessionHostTimeout)
 		defer cancel()
 		// Chrome only where the host finds it, as a start (pageStartSession).
-		if chrome, err := host.About(ctx); err != nil || !chrome {
+		if chrome, _, err := host.About(ctx); err != nil || !chrome {
 			opts.Chrome = "off"
 		}
 		return sessionReplyMsg{id: id, key: k, op: "continue", err: host.Resume(ctx, key, argv, r.Folder, message, opts, r.Worktree, r.SessionID)}
