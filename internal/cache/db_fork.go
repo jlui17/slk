@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,8 +92,10 @@ func (db *DB) migrateFork() error {
 }
 
 // runOnce applies a data migration the first time this database sees
-// name; every slk instance sharing the file runs migrateFork, so the
-// statement must tolerate a concurrent first run.
+// name. Every slk sharing the file runs migrateFork, two of them at
+// once on a restart, so the statement must stand a second run beside
+// the first (db_starts_fork_test.go starts eight at once), and an older
+// slk still running must stand what it does (TestAcrossBinaries).
 func (db *DB) runOnce(name, stmt string) error {
 	var applied int
 	if err := db.conn.QueryRow(`SELECT COUNT(*) FROM fork_migrations WHERE name = ?`, name).Scan(&applied); err != nil {
@@ -111,14 +114,58 @@ func (db *DB) runOnce(name, stmt string) error {
 // addColumn runs an ALTER TABLE ... ADD COLUMN and treats "duplicate
 // column name" as success: a fresh database already has the column from
 // CREATE TABLE, and two instances opening an old database at once race
-// the same ALTER. Unlike addColumnIfMissing's probe-then-add, this has
-// no window between the check and the write.
+// the same ALTER. Upstream's addColumnIfMissing looks for the column
+// first and then adds it through this, since another slk may add it
+// between the look and the add.
 func (db *DB) addColumn(stmt string) error {
 	_, err := db.conn.Exec(stmt)
 	if err != nil && strings.Contains(err.Error(), "duplicate column name") {
 		return nil
 	}
 	return err
+}
+
+// migrateSearchOnce is upstream's migrateSearch, asked again when
+// another slk made the search index meanwhile. migrateSearch looks for
+// the index and then makes it, so of several slks starting at once
+// every one after the first failed with "already exists" and searched
+// by LIKE until its next start. Asked again, it finds the index and
+// makes nothing.
+func (db *DB) migrateSearchOnce() error {
+	err := db.migrateSearch()
+	if err != nil && strings.Contains(err.Error(), "already exists") {
+		return db.migrateSearch()
+	}
+	return err
+}
+
+// newFileWait is how long a start waits for a cache file another slk is
+// making: busy_timeout's five seconds.
+const newFileWait = 5 * time.Second
+
+// openWhenFree makes conn's first connection, waiting while SQLite calls
+// the file busy. A connection switches a new cache file to WAL as it
+// opens (dsnPragmas), and while another connection is making that
+// switch SQLite answers SQLITE_BUSY at once, with no wait for
+// busy_timeout: of several slks starting together on a new file, one
+// did not come up. A file already in WAL needs no switch, so this waits
+// only on a file no slk has finished making.
+//
+// It answers the error the file still gives after wait, and any other
+// error at once, and New returns it: on a file another process keeps
+// locked the connection itself has waited busy_timeout by then, and the
+// first migration would wait it again. Busy is SQLite's plain code 5,
+// which the driver words SQLITE_BUSY; its extended busy codes (261, a
+// recovery; 517, a snapshot) are not waited on.
+func openWhenFree(conn *sql.DB, wait time.Duration) error {
+	deadline := time.Now().Add(wait)
+	for pause := time.Millisecond; ; pause = min(2*pause, 50*time.Millisecond) {
+		err := conn.Ping()
+		if err == nil || !strings.Contains(err.Error(), "SQLITE_BUSY") || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(pause)
+	}
 }
 
 // removeThreadSweepLocks deletes the lock files the retired

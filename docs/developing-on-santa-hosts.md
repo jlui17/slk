@@ -233,6 +233,12 @@ claude host), and the state of the launchd job that keeps the app up. It
 only reads, so any session may run it. `--against <ref>` compares with
 another commit than main.
 
+When the build is older than every build main's check of older builds on
+one cache covers (`TestAcrossBinaries`; `docs/fork.md`, "Several builds
+of slk on one cache"), a `cache` line says so and says to restart the
+app on a new build. The status reads that set from the test's own file
+as main holds it.
+
 Each build writes `bin/<bin>.build` beside `bin/<bin>.src`: the
 fingerprint, the commit the checkout held, and `dirty=yes` when the
 build's inputs were not that commit's. A `slk gui` launch copies that

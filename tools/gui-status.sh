@@ -5,11 +5,12 @@
 #   tools/gui-status.sh [user|agent] [--against REF]
 #
 # Prints the build the running app was started with, how many commits REF
-# (default main) is ahead of that build and what each of them changes, the
-# build that waits beside the app's binary when one does
-# (tools/gui-refresh.sh), and the state of the launchd job that keeps the
-# app up: slk-gui for the user role, $SLK_GUI_LABEL for the agent role,
-# which has no job of its own.
+# (default main) is ahead of that build and what each of them changes,
+# whether the build is older than every build REF's check of older builds
+# on one cache covers, the build that waits beside the app's binary when
+# one does (tools/gui-refresh.sh), and the state of the launchd job that
+# keeps the app up: slk-gui for the user role, $SLK_GUI_LABEL for the
+# agent role, which has no job of its own.
 #
 # The build is read from the record the app's launcher wrote for that
 # launch (tools/run-docker.sh, gui-build in the launch's directory), never
@@ -245,4 +246,31 @@ git log --first-parent -m --no-renames --name-only --format='commit %H %s' "$com
     }'
 own=$(git rev-list --count "$against_commit..$commit")
 [ "$own" -eq 0 ] || echo "           (the build's commit holds $own commit(s) $against does not)"
+
+# The older builds TestAcrossBinaries runs beside REF's on one cache
+# (docs/fork.md, "Several builds of slk on one cache") are the newest
+# acrossNewest commits of REF's first-parent line that changed
+# acrossPaths, none from before acrossSince. The three are read from the
+# test's file as REF holds it, their one place. A build from before the
+# oldest of those commits shares the cache with REF's slk unchecked.
+checked_file=internal/cache/acrossbinaries_fork_test.go
+if checked=$(git show "$against_commit:$checked_file" 2>/dev/null); then
+  # checked_value <name>: the value of the file's line "const <name> = ...".
+  checked_value() {
+    sed -n "s/^const $1 = \"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" <<<"$checked"
+  }
+  newest=$(checked_value acrossNewest)
+  since=$(checked_value acrossSince)
+  read -ra paths <<<"$(checked_value acrossPaths)"
+  if [ -z "$newest" ] || [ -z "$since" ] || [ ${#paths[@]} -eq 0 ]; then
+    echo "  cache    cannot tell whether a check covers this build: this script reads the lines 'const acrossNewest = ', 'const acrossSince = ' and 'const acrossPaths = ' of $checked_file, and $against's has not all three"
+  elif ! git cat-file -e "$since^{commit}" 2>/dev/null; then
+    echo "  cache    cannot tell whether a check covers this build: acrossSince in $checked_file names commit ${since:0:8}, which this repository does not hold"
+  else
+    oldest=$(git log --first-parent --format=%H -n "$newest" "$since^..$against_commit" -- "${paths[@]}" | tail -1)
+    if [ -n "$oldest" ] && ! git merge-base --is-ancestor "$oldest" "$commit"; then
+      echo "  cache    no check covers this build: it is older than $(one_line "$oldest"), the oldest build TestAcrossBinaries runs beside $against's on one cache. Restart the app on a new build: tools/gui-refresh.sh"
+    fi
+  fi
+fi
 waiting_and_service

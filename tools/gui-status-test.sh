@@ -207,6 +207,63 @@ record "$(with_backend 'commit_fingerprint HEAD')" "$(git rev-parse HEAD)" no "$
 git mv cmd/slk/helper.go cmd/slk/helper_test.go
 git commit -qm "a Go file renamed into a test"
 status_says "a build input renamed out of the build" "1 commit ahead of the build, 1 changes what runs: Go" --
+
+# The builds main's TestAcrossBinaries checks beside main's on one cache,
+# as its file names them: here the newest two commits that changed
+# internal/cache, test files apart. A build from before them is said.
+# status_lacks <name> <word>: the status does not hold <word>.
+status_lacks() {
+  local out
+  out=$(PATH="$state/fakes:/usr/bin:/bin" XDG_CACHE_HOME="$state/cache" tools/gui-status.sh 2>&1) || true
+  case $out in
+    *"$2"*)
+      fail "$1: '$2' in:"
+      sed 's/^/        /' <<<"$out"
+      ;;
+    *) ok "$1" ;;
+  esac
+}
+# build_at <commit>: the running app is a build of that commit.
+build_at() {
+  record "$(with_backend "commit_fingerprint $1")" "$1" no "$1"
+}
+# checked <newest> <since> <paths>: main's test file names that set.
+checked() {
+  printf 'package cache\n\nconst acrossNewest = %s\n\nconst acrossSince = "%s"\n\nconst acrossPaths = "%s"\n' "$1" "$2" "$3" \
+    >internal/cache/acrossbinaries_fork_test.go
+  git add -A
+  git commit -qm "the set the cache check names"
+}
+mkdir -p internal/cache
+commit "cache one" internal/cache/store.go
+cache1=$(git rev-parse HEAD)
+build_at "$cache1"
+status_lacks "main has no check of older builds on one cache" "  cache    "
+commit "cache two" internal/cache/store.go
+cache2=$(git rev-parse HEAD)
+commit "a cache test only" internal/cache/store_test.go
+cache_test=$(git rev-parse HEAD)
+commit "cache three" internal/cache/store.go
+checked 2 "$cache1" "internal/cache :(exclude)*_test.go"
+status_says "a build older than the oldest build the cache check covers" \
+  "cache    no check covers this build: it is older than ${cache2:0:7} cache two" \
+  "Restart the app on a new build: tools/gui-refresh.sh" --
+build_at "$cache2"
+status_lacks "the oldest build the cache check covers" "  cache    "
+build_at "$cache_test"
+status_lacks "a build between two the cache check covers" "  cache    "
+checked 5 "$cache2" "internal/cache :(exclude)*_test.go"
+build_at "$cache1"
+status_says "the cache check covers no build from before the commit it names" \
+  "cache    no check covers this build: it is older than ${cache2:0:7} cache two" --
+checked 5 "$cache2" ""
+status_says "a set the status cannot read" \
+  "cache    cannot tell whether a check covers this build" "const acrossPaths" --
+cp "$repo/internal/cache/acrossbinaries_fork_test.go" internal/cache/acrossbinaries_fork_test.go
+git add -A
+git commit -qm "the cache check's own file"
+status_says "the cache check's file has the three lines the status reads" \
+  "cache    cannot tell whether a check covers this build" "which this repository does not hold" --
 kill "$launcher"
 wait "$launcher" 2>/dev/null || true
 rm "$state/service"

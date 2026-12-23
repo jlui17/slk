@@ -71,6 +71,11 @@ func New(dsn string) (*DB, error) {
 
 	db := &DB{conn: conn}
 	removeThreadSweepLocks(filepath.Dir(dsn)) // fork: db_fork.go
+	// fork: db_fork.go; a file still busy after the wait is the start's error.
+	if err := openWhenFree(conn, newFileWait); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("opening database: %w", err)
+	}
 	if err := db.migrate(); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("running migrations: %w", err)
@@ -235,9 +240,6 @@ func (db *DB) migrate() error {
 	if _, err := db.conn.Exec(schema); err != nil {
 		return err
 	}
-	if err := db.migrateFork(); err != nil {
-		return err
-	}
 
 	// Idempotent column-level migrations for existing databases.
 	// SQLite's ADD COLUMN has no IF NOT EXISTS, so we probe first.
@@ -381,10 +383,16 @@ func (db *DB) migrate() error {
 		return err
 	}
 
+	// fork: after upstream's column adds, since the fork's migration names
+	// upstream's columns (an index on channels.has_unread).
+	if err := db.migrateFork(); err != nil {
+		return err
+	}
+
 	// Full-text search index. FTS5 may be unavailable in unusual
 	// driver builds; search degrades to LIKE rather than failing
 	// startup.
-	if err := db.migrateSearch(); err != nil {
+	if err := db.migrateSearchOnce(); err != nil { // fork: db_fork.go
 		debuglog.Cache("migrateSearch failed, degrading to LIKE search: %v", err)
 		db.ftsDisabled = true
 	}
@@ -440,7 +448,7 @@ func (db *DB) addColumnIfMissing(table, column, ddl string) error {
 	if has {
 		return nil // already present
 	}
-	if _, err := db.conn.Exec(ddl); err != nil {
+	if err := db.addColumn(ddl); err != nil { // fork: db_fork.go; another slk starting at once may have added it
 		return fmt.Errorf("adding %s.%s: %w", table, column, err)
 	}
 	return nil

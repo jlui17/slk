@@ -533,10 +533,17 @@ internal/bubbles/scrollbar/bench_test.go	decl		func BenchmarkCacheOverlay
 internal/bubbles/scrollbar/scrollbar.go	hook	func Overlay	overlay		
 internal/bubbles/scrollbar/scrollbar.go	inplace	func Overlay			
 internal/bubbles/scrollbar/scrollbar.go	decl		func overlay		
-internal/cache/db.go	hook	func DB.migrate	.migrateFork		
+internal/cache/db.go	hook	func DB.addColumnIfMissing	.addColumn		
+internal/cache/db.go	hook	func DB.migrate	.migrateFork	called after upstream's column adds, not before: the fork's migration names a column upstream adds (an index on channels.has_unread), and a file from before that column did not start	TestNew_StartsOnAFileFromBeforeAColumnTheForkIndexes
+internal/cache/db.go	hook	func DB.migrate	.migrateSearchOnce		
+internal/cache/db.go	hook	func New	newFileWait		
+internal/cache/db.go	hook	func New	openWhenFree	a start waits while another slk is making a new cache file: SQLite refuses the switch to WAL at once, with no wait for busy_timeout, while another connection makes it	TestOpenWhenFree_WaitsWhileTheFileIsBusy
 internal/cache/db.go	hook	func New	removeThreadSweepLocks		
 internal/cache/db.go	member	type DB	pinnedOwn	the handle keeps the pins version its own latest write moved to, so a slk tells its write from another slk's	TestPinnedTwoSlks_AnothersWriteDuringASaveThatChangesNothingIsRead
 internal/cache/db.go	inplace	const dsnPragmas			
+internal/cache/db.go	inplace	func DB.addColumnIfMissing		the ALTER goes through the fork's addColumn, which takes "duplicate column name" as done: of several slks starting at once on a cache that lacks the column, each looked, saw none and added it, and all but the first did not start	TestNew_SlksStartingAtOnceAllAddAColumnTheFileLacks
+internal/cache/db.go	inplace	func DB.migrate		two changes. The search index is made through the fork's migrateSearchOnce, which asks upstream's migrateSearch again when another slk made the index meanwhile: of several slks starting at once, all but the first searched by LIKE until their next start. And the call of the fork's migrateFork moved from before upstream's column adds to after them, since it names a column upstream adds (an index on channels.has_unread): a file from before that column did not start (TestNew_StartsOnAFileFromBeforeAColumnTheForkIndexes, the test of the .migrateFork row)	TestNew_SlksStartingAtOnceAllSearchByTheIndex
+internal/cache/db.go	inplace	func New		New returns the error openWhenFree gives up with and runs no migration: on a file another process keeps locked the connection has waited busy_timeout by then, and the first migration waited it a second time before the start failed	TestNew_AnswersTheErrorOfOpeningTheFile
 internal/cache/db_test.go	inplace	func seedUsersTable			
 internal/cache/messages.go	hook	func DB.UpsertMessage	upsertMessageSQL		
 internal/cache/messages.go	inplace	func DB.UpsertMessage			
