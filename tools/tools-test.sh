@@ -104,10 +104,12 @@ done
 
 # With --changed: the paths that differ from where this tree left BASE,
 # with the changes not committed and the files git does not track yet.
+# Of the whole tree: a suite may test a file outside tools/ (gui-status
+# reads the cache test's constants).
 changed=''
 if [ -n "$base" ]; then
   from=$(git merge-base "$base" HEAD) || { echo "tools-test: --changed $base: git finds no commit this tree shares with it" >&2; exit 2; }
-  changed=$(git diff --name-only "$from" -- tools && git ls-files --others --exclude-standard -- tools) || exit 2
+  changed=$(git diff --name-only "$from" && git ls-files --others --exclude-standard) || exit 2
 fi
 # touched <files>: whether one of them changed.
 touched() {

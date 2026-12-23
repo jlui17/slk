@@ -112,12 +112,17 @@ has "and a skip line names a suite" "$out" 'tools-test: skip  backend '
 echo more >>"$r/notes.md"
 git -C "$r" commit -q -am 'notes'
 run --changed main
-is "a commit that changes nothing under tools/: no suite ran" "$rc $ran" '0 '
+is "a commit that changes no file a suite tests: no suite ran" "$rc $ran" '0 '
 on_a_branch
 echo changed >>"$r/tools/backend.sh"
 git -C "$r" commit -q -am 'backend.sh'
 run --changed main
 is "a commit that changes backend.sh: the five suites that read it" "$rc $ran" '0 backend backend-role backend-ensure gui-status gui-refresh '
+on_a_branch
+echo changed >>"$r/internal/cache/acrossbinaries_fork_test.go"
+git -C "$r" commit -q -am 'the cache test gui-status.sh reads'
+run --changed main
+is "a commit that changes a suite's file outside tools/: that suite" "$rc $ran" '0 gui-status '
 on_a_branch
 echo changed >>"$r/tools/land.sh"
 run --changed main

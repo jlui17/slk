@@ -229,8 +229,12 @@ this Mac at a load average of 20 to 60, where each process start is slow:
 all eleven suites take about 6 min 45 s (claude-host 103 s, land-faults
 83 s, land 69 s, the runner's own 47 s, backend-role 25 s, fork-boundary
 23 s, gui-refresh 19 s, host-bridge 14 s, gui-status 12 s, backend 5 s,
-backend-ensure 4 s), and a landing that changes nothing under `tools/`
-pays under a second. In a Linux container the eight of them measured
+backend-ensure 4 s), and a landing that changes no file a suite tests
+pays under a second. A suite's files may lie outside `tools/`
+(gui-status reads the constants of
+`internal/cache/acrossbinaries_fork_test.go`), so the changed paths are
+the whole tree's: taken under `tools/` alone, a change to that test
+ran no suite. In a Linux container the eight of them measured
 there take 2 min, land-faults 4 s of it. Rejected: every suite at every
 landing, which adds those minutes to a gate of 17 to 20 for scripts most
 landings do not touch.
