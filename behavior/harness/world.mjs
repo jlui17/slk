@@ -6,7 +6,8 @@
 //
 //   const w = await world(t);          // made, checked by the doctor
 //   const tui = await w.terminal();    // slk, the terminal app, in a pty
-//   const app = await w.gui();         // slk gui, its way in, app.http()
+//   const app = await w.gui();         // slk gui, its way in, app.http(),
+//                                      // app.stream()
 //   const herdr = await w.herdr();     // a stand-in for herdr (herdr.mjs)
 //   await w.slk(['gui', '--help']);    // one slk command: code, stdout, stderr
 //   w.slack                            // the fake Slack and its record
@@ -568,7 +569,9 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     });
     await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
     const page = { port, host: PAGE_HOST, into, running: false };
+    const streams = new Set();
     page.close = () => {
+      for (const stream of streams) stream.close();
       server.close();
       for (const child of passing) child.kill();
     };
@@ -594,6 +597,60 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
           res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
         });
         req.on('error', reject);
+        req.end(body);
+      });
+    // stream sends one request as http does, for an answer that does not
+    // end (slk gui's /events): it answers once the answer's head is
+    // there, or gives the request up after timeout ms, with
+    //   status, headers
+    //   lines     every whole line of the body so far, without its end
+    //   ended     true once the answer ended, from either side
+    //   until(check, what, timeout = 15 s)   waits until check(lines)
+    //             answers something truthy, and answers it; fails when
+    //             the time is up or the stream ended first
+    //   close()   ends it from this end. The world closes what a test
+    //             leaves open.
+    page.stream = ({ method = 'GET', path: urlPath = '/', headers = {}, body, host = PAGE_HOST } = {}, timeout = 15_000) =>
+      new Promise((resolve, reject) => {
+        const stream = { lines: [], ended: false };
+        const last = () => stream.lines.slice(-8).join('\n') || '(none)';
+        const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { Host: `${host}:${port}`, ...headers } }, (res) => {
+          clearTimeout(givenUp);
+          Object.assign(stream, { status: res.statusCode, headers: res.headers });
+          let rest = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            const lines = (rest + chunk).split('\n');
+            rest = lines.pop();
+            stream.lines.push(...lines.map((line) => line.replace(/\r$/, '')));
+          });
+          res.on('close', () => {
+            if (rest) stream.lines.push(rest);
+            rest = '';
+            stream.ended = true;
+            streams.delete(stream);
+          });
+          res.on('error', () => {});
+          resolve(stream);
+        });
+        stream.close = () => req.destroy();
+        stream.until = async (check, what, wait = 15_000) => {
+          const end = Date.now() + wait;
+          for (;;) {
+            const got = await check(stream.lines);
+            if (got) return got;
+            if (stream.ended) throw new Error(`the stream ended before ${what}. Its last lines:\n${last()}`);
+            if (Date.now() > end) throw new Error(`the stream of ${urlPath} was read for ${wait / 1000} s and ${what} did not come. Its last lines:\n${last()}`);
+            await new Promise((r) => setTimeout(r, 25));
+          }
+        };
+        streams.add(stream);
+        const givenUp = setTimeout(() => req.destroy(new Error(`${urlPath} sent no head of an answer within ${timeout / 1000} s`)), timeout);
+        req.on('error', (e) => {
+          clearTimeout(givenUp);
+          streams.delete(stream);
+          reject(e);
+        });
         req.end(body);
       });
     w.page = page;
@@ -636,7 +693,7 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
       const cookies = (await page.http({ path: `/${page.token}/` })).headers['set-cookie'] || [];
       return { Cookie: cookies.map((c) => c.split(';')[0]).join('; '), 'Sec-Fetch-Site': 'same-origin', Origin: `http://${host}` };
     };
-    return { wayIn: `http://${host}/${page.token}/`, appUrl: `http://${host}/`, port, token: page.token, log, stop, http: page.http, pageHeaders };
+    return { wayIn: `http://${host}/${page.token}/`, appUrl: `http://${host}/`, port, token: page.token, log, stop, http: page.http, stream: page.stream, pageHeaders };
   };
 
   say(`world ${run} ready in ${((Date.now() - w.started) / 1000).toFixed(1)} s`);

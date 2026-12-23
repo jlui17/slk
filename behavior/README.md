@@ -45,7 +45,8 @@ checkout shares: minutes a run (8 to 15 on a busy evening), and the same
 again for each mutant that names a test in the file. An entry that can be
 observed in the terminal, in what slk says to Slack, in the cache, or by a
 request made by hand (`app.http`: a route, a status, a header, an action's
-refusal) is tested there, with no Chrome. Only what a reader sees or
+refusal; `app.stream`: the event stream, line by line) is tested there,
+with no Chrome. Only what a reader sees or
 presses in the browser needs one, and an area keeps those tests in as few
 files as it can: a file takes one Chrome however many tests it holds.
 
@@ -156,6 +157,7 @@ area.
 | two slks on one data folder | a second `w.terminal()`; in a container of its own: `world(t, { slks: 2 })` and `w.second.terminal()` |
 | a terminal's slk and its page | `const tui = await w.terminal({ page: true })`, then `chrome.open(w, await tui.openPage())` |
 | a request no page would make | `await app.http({ method, path, headers, body, host })`; `await app.pageHeaders()` is what the page's own requests carry |
+| an answer that does not end (slk gui's `/events`) | `const stream = await app.stream({ path: '/events', headers })`: `stream.status`, `stream.headers`, `stream.lines` so far, `await stream.until((lines) => …, what)` (15 s unless a third argument says otherwise), `stream.close()`. `app.http` answers only when a response ends |
 | one slk command to its end | `await w.slk(args, { input })`: its exit code and output |
 | a row of slk's cache | `await w.cache('select … from …')` (read-only) |
 | a file in the volume | `w.write(file, text)`, `w.read(file)`, under `w.paths` |
