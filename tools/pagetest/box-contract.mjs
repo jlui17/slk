@@ -28,6 +28,10 @@
 //   controls     every control in it is one the table names
 //   press ...    a press on each control leaves the caret in the box
 //   whole WxH    in that window the box and its hints are whole or gone
+//   stream ...   every stream stays at its newest message while lines are
+//                typed into the box a frame per key, while they are
+//                deleted, and when the page fills the box; the message
+//                then sent shows whole above the box
 //
 // A row that main breaks today is in known, with the fault and the branch
 // that fixes it: it passes while the breach is there and fails once the
@@ -53,6 +57,7 @@ const known = [
   { box: 'session', row: 'keeps switch', branch: 'session-box-keeps-text', fault: 'what he typed is thrown away when slk shows another thread' },
   { box: 'session', row: 'keeps reload', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload' },
   { box: 'session', row: 'fills', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload, so no text comes back to stand at its height' },
+  { box: 'session', row: 'stream filled', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload, so no text comes back for the streams to be measured under' },
   { box: 'session', row: 'send-state', branch: 'session-box-keeps-text', fault: 'after a send the button keeps the word it had with text in the box until slk next draws the panel' },
 ];
 
@@ -92,6 +97,12 @@ function draftSide() {
 const msgHTML = (prefix, self) => ([ts, uid, who, t, body]) => `<article class="msg${uid === self ? ' own' : ''}" id="${prefix}${esc(ts)}"><time class="time" title="Today at ${t} AM">${t}<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">${esc(who)}</span></div><div class="body">${body}</div></div></article>`;
 const outcomesHTML = (list) => '<div>' + list.map(([id, st]) => `<i data-id="${esc(id)}" data-state="${st}"></i>`).join('') + '</div>';
 const placeholderAttr = (text) => (text ? ` data-placeholder="${esc(text)}"` : '');
+// earlier is n messages from before the stream's last ones: with them a
+// stream holds more than its view shows (a scene's long).
+const earlier = (n) => Array.from({ length: n }, (_, i) => [`0.${String(i + 1).padStart(2, '0')}`, 'U3', 'Owen Pike', `9:${String(10 + i).padStart(2, '0')}`, `<p>An earlier look at the totals, number ${i + 1}.</p>`]);
+// sending is the message he just sent as slk draws it until Slack has it,
+// '' with no text.
+const sending = (prefix, who, text) => (text ? `<article class="msg pending own" id="${prefix}local:9"><span class="time sending">Sending</span><div class="main"><div class="who"><span class="name">${esc(who)}</span></div><div class="body"><p>${text.split('\n').map(esc).join('<br>')}</p></div></div></article>` : '');
 // answering answers every action 202, a draft write once slk's box took
 // it, with the box part after it.
 const answering = (side, boxPart, slk) => (b, res) => {
@@ -110,10 +121,11 @@ const answering = (side, boxPart, slk) => (b, res) => {
 // The thread: the reply box, and a message of his own to edit. ts is the
 // thread slk shows, open whether it shows one, more how many messages came
 // in since.
-const th = { placeholder: '', outcomes: [], edit: ['', '', ''], draft: draftSide(), ts: '1.0', open: true, more: 0 };
+const th = { placeholder: '', outcomes: [], edit: ['', '', ''], draft: draftSide(), ts: '1.0', open: true, more: 0, above: 0, landed: '' };
 const thKey = () => `C1/${th.ts}`;
 const thMsgs = () => [
   ['1.0', 'U1', 'Nadia Brook', '9:41', "<p>The receipts screen still shows last week's totals. Can someone look?</p>"],
+  ...earlier(th.above),
   ['2.0', 'U3', 'Owen Pike', '9:58', '<p>I can take it after the standup.</p>'],
   ['3.0', 'U2', 'Rafa Linde', '10:12', '<p>I turned the flag on for the test group.</p>'],
   ...Array.from({ length: th.more }, (_, i) => [`${4 + i}.0`, 'U3', 'Owen Pike', `10:${20 + i}`, `<p>One more look at the totals, number ${i + 1}.</p>`]),
@@ -122,7 +134,7 @@ const NO_THREAD = '<div class="msgs" data-team="" data-thread=""><p class="empty
 const NO_HEAD = '<div class="head-in" data-title="slk"><span class="chan">slk</span></div>';
 const thParts = {
   head: () => (th.open ? '<div class="head-in" data-title="Thread in #field-ops"><span class="where">#field-ops</span><span class="chan">Thread from Nadia Brook</span><span class="count">2 replies</span></div>' : NO_HEAD),
-  thread: () => (th.open ? `<div class="msgs" data-team="T1" data-thread="${thKey()}"><div class="day" id="d-1.0">Today</div>` + thMsgs().map(msgHTML('m-', 'U2')).join('') + '</div>' : NO_THREAD),
+  thread: () => (th.open ? `<div class="msgs" data-team="T1" data-thread="${thKey()}"><div class="day" id="d-1.0">Today</div>` + thMsgs().map(msgHTML('m-', 'U2')).join('') + sending('m-', 'Rafa Linde', th.landed) + '</div>' : NO_THREAD),
   box: () => (th.open ? `<div data-team="T1" data-thread="${thKey()}" ${th.draft.attrs(thKey())} data-also="Also send to #field-ops"${placeholderAttr(th.placeholder)}></div>` : '<div data-thread=""></div>'),
   edit: () => `<div data-id="${esc(th.edit[0])}" data-message="${esc(th.edit[1])}">${esc(th.edit[2])}</div>`,
   outcomes: () => outcomesHTML(th.outcomes),
@@ -137,10 +149,11 @@ const threadSlk = await stub({
 // The channel, with no thread open: its message box. conv is the
 // conversation slk shows, open whether its box shows, more how many
 // messages came in since.
-const ch = { placeholder: 'Message #field-ops', outcomes: [], draft: draftSide(), conv: 'C1', open: true, more: 0 };
+const ch = { placeholder: 'Message #field-ops', outcomes: [], draft: draftSide(), conv: 'C1', open: true, more: 0, above: 0, landed: '' };
 const chKey = () => `${ch.conv}/`;
 const chMsgs = () => [
   ['10.0', 'U1', 'Ines Okafor', '9:41', '<p>Kiosks at Dockside lose queued rentals when they are offline for more than ten minutes.</p>'],
+  ...earlier(ch.above),
   ['11.0', 'U2', 'Rowan Ashby', '10:06', '<p>Please try a card payment and a pass scan before Friday.</p>'],
   ...Array.from({ length: ch.more }, (_, i) => [`${12 + i}.0`, 'U2', 'Rowan Ashby', `10:${20 + i}`, `<p>One more field report, number ${i + 1}.</p>`]),
 ];
@@ -149,7 +162,7 @@ const chParts = {
   thread: () => NO_THREAD,
   box: () => '<div data-thread=""></div>',
   'channel-head': () => '<div class="head-in" data-title="#field-ops"><span class="chan"><span class="hash">#</span>field-ops</span><span class="topic">Field reports for the rental kiosks</span></div>',
-  channel: () => `<div class="msgs" data-team="T1" data-thread="${chKey()}"><div class="day" id="cd-10.0">Today</div>` + chMsgs().map(msgHTML('c-', 'U9')).join('') + '</div>',
+  channel: () => `<div class="msgs" data-team="T1" data-thread="${chKey()}"><div class="day" id="cd-10.0">Today</div>` + chMsgs().map(msgHTML('c-', 'U9')).join('') + sending('c-', 'Rafa Linde', ch.landed) + '</div>',
   'channel-box': () => (ch.open ? `<div data-team="T1" data-thread="${chKey()}" ${ch.draft.attrs(chKey())}${placeholderAttr(ch.placeholder)}></div>` : '<div data-thread=""></div>'),
   outcomes: () => outcomesHTML(ch.outcomes),
 };
@@ -168,7 +181,7 @@ const OPEN = quiet('thread-state').match(/data-thread="([^"]*)"/)[1];
 // name is the fixture's state; other, that slk shows another pinned
 // thread with a session of its own: the same parts under another
 // thread's time stamp.
-const se = { name: 'following', placeholder: '', other: false };
+const se = { name: 'following', placeholder: '', other: false, above: 0 };
 const OTHER = OPEN.replace(/[^/]*$/, '1796835999.000100');
 const seKey = () => (se.other ? OTHER : OPEN);
 const there = (html) => (se.other ? html.replaceAll(OPEN.split('/')[1], OTHER.split('/')[1]) : html);
@@ -176,7 +189,7 @@ const fx = (n) => there(read('session', se.name, `${n}.html`));
 const seParts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
   head: () => there(quiet('head')),
-  thread: () => there(quiet('thread')),
+  thread: () => there(quiet('thread')).replace('</article>', () => '</article>' + earlier(se.above).map(msgHTML('m-', '')).join('')),
   box: () => there(quiet('box')),
   pinned: () => fx('pinned'),
   'thread-state': () => fx('thread-state'),
@@ -238,6 +251,11 @@ const posted = (slk, from, type) => until(() => slk.posts.slice(from).find((p) =
 //   redraw()     slk draws the box's part again, changed
 //   go(n)        slk shows another thread or conversation (1), or the
 //                first again (0)
+//   long()       slk shows more messages than the stream's view holds,
+//                the ones the scene began with still its last
+//   lands(text)  slk draws the message a send posts in the stream, with
+//                its answer to the send (sent); absent where a send adds
+//                no message over the box
 const boxOf = (name) => messageBoxes.find((b) => b.name === name);
 // reloaded reloads the page and waits until the new one is drawn.
 const reloaded = () => page.reload();
@@ -258,7 +276,8 @@ const drafted = (name, slk, st, key, boxPart, sendType, moves) => ({
     if (!p) throw new Error(`no ${sendType} was posted`);
     st.draft.slots[key()] = '';
     st.outcomes.push([p.id, 'pending']);
-    slk.push(boxPart, 'outcomes');
+    // The message drawn in the stream comes in the same change (lands).
+    slk.push(...(st.landed ? [moves.of(slk, st).lands(st.landed)] : []), boxPart, 'outcomes');
   },
   placeholder(text) {
     st.placeholder = text;
@@ -290,6 +309,14 @@ const threadMoves = (slk, st) => ({
     st.ts = n ? '7.0' : '1.0';
     slk.push('head', 'thread', 'box');
   },
+  long() {
+    st.above = 30;
+    slk.push('head', 'thread', 'box', 'outcomes', 'edit');
+  },
+  lands(text) {
+    st.landed = text;
+    return 'thread';
+  },
 });
 // beginEdit presses E on his message and has slk serve text for the edit.
 async function beginEdit(text) {
@@ -309,9 +336,9 @@ const showSession = async (name) => {
   await sleep(250);
 };
 const scenes = {
-  reply: drafted('reply', threadSlk, th, thKey, 'box', 'reply', { first: { ts: '1.0', open: true, more: 0 }, of: threadMoves }),
+  reply: drafted('reply', threadSlk, th, thKey, 'box', 'reply', { first: { ts: '1.0', open: true, more: 0, above: 0, landed: '' }, of: threadMoves }),
   channel: drafted('channel', channelSlk, ch, chKey, 'channel-box', 'send', {
-    first: { conv: 'C1', open: true, more: 0 },
+    first: { conv: 'C1', open: true, more: 0, above: 0, landed: '' },
     of: (slk, st) => ({
       hide() {
         st.open = false;
@@ -329,12 +356,20 @@ const scenes = {
         st.conv = n ? 'C2' : 'C1';
         slk.push('channel-head', 'channel', 'channel-box');
       },
+      long() {
+        st.above = 30;
+        slk.push('channel-head', 'channel', 'channel-box');
+      },
+      lands(text) {
+        st.landed = text;
+        return 'channel';
+      },
     }),
   }),
   edit: {
     async open() {
       th.draft.reset();
-      Object.assign(th, { ts: '1.0', open: true, more: 0 });
+      Object.assign(th, { ts: '1.0', open: true, more: 0, above: 0, landed: '' });
       await page.open(threadSlk.url);
       await loaded('#m-3\\.0');
       await calm();
@@ -361,7 +396,7 @@ const scenes = {
   },
   session: {
     async open(state = 'following') {
-      Object.assign(se, { name: state, other: false }); // the page's first draw is of this state
+      Object.assign(se, { name: state, other: false, above: 0 }); // the page's first draw is of this state
       await page.open(sessionSlk.url);
       await calm();
       await page.asReader("slk.pinned.view('thread')");
@@ -396,6 +431,10 @@ const scenes = {
     async go(n) {
       se.other = n === 1;
       await showSession(se.name);
+    },
+    long() {
+      se.above = 30;
+      sessionSlk.push('head', 'thread', 'box');
     },
   },
 };
@@ -460,6 +499,56 @@ async function typeLines(n) {
     await page.type(`Line ${i + 1}`);
   }
 }
+
+// frame waits until the page drew a frame, as it does between any two
+// keys he types: the keys of a check come faster than frames.
+const frame = () => js('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(0))))');
+// streams is every stream the page shows: how far it is from its end
+// (its newest message), whether it scrolls, and by how much its last
+// message reaches under the top of box's frame, when the stream is over
+// the box.
+const streams = (box) => js(`(() => {
+  const frame = document.querySelector(${q(box.frame)})?.getBoundingClientRect();
+  const round = (n) => Math.round(n * 10) / 10;
+  return [...document.querySelectorAll('.stream')].filter((s) => s.clientHeight).map((s) => {
+    const last = [...s.querySelectorAll('article.msg')].at(-1)?.getBoundingClientRect();
+    const over = !!frame && s.getBoundingClientRect().bottom <= frame.top + 1;
+    return { id: s.id, fromEnd: round(s.scrollHeight - s.scrollTop - s.clientHeight), scrolls: s.scrollHeight > s.clientHeight + 100, last: [...s.querySelectorAll('article.msg')].at(-1)?.id, under: over && last ? round(Math.max(0, last.bottom - frame.top)) : 0 };
+  });
+})()`);
+const atEnd = (list) => list.some((s) => s.scrolls) && list.every((s) => s.fromEnd < 1 && s.under < 1);
+// atNewest brings box up over a stream that scrolls, every stream at its
+// newest message.
+async function atNewest(box) {
+  await fresh(box);
+  staged = '';
+  await scenes[box.name].long();
+  await until(async () => (await streams(box)).some((s) => s.scrolls));
+  await js(`(() => { for (const s of document.querySelectorAll('.stream')) s.scrollTop = s.scrollHeight; return 0; })()`);
+  await frame();
+  await settle();
+  if (!(await measure(box))?.focused) await page.click(box.field);
+  return streams(box);
+}
+// typeLinesSlowly types n lines as typeLines does, a frame after each
+// key, and answers the streams after each.
+async function typeLinesSlowly(box, n) {
+  const seen = [];
+  for (let i = 0; i < n; i++) {
+    if (i) {
+      await page.key('Enter', { shift: true });
+      await frame();
+      seen.push({ after: `the new line ${i + 1}`, streams: await streams(box) });
+    }
+    await page.type(`Line ${i + 1}`);
+    await frame();
+    seen.push({ after: `the text of line ${i + 1}`, streams: await streams(box) });
+  }
+  return seen;
+}
+// firstOff is the first step of seen that left a stream off its end, for
+// a failure to print.
+const firstOff = (seen) => seen.find((x) => !atEnd(x.streams)) || null;
 
 // narrower makes the window narrower until the box's width is another
 // than in wide, and answers the box there; null when no window did.
@@ -715,6 +804,100 @@ const rows = [
       return {
         ok: typed.h > rest(box, typed) + 1 && !!filled && filled.value === WRAP && filled.focused && near(filled.h, typed.h) && filled.scrolled <= 1,
         detail: { typed: brief(typed), filled: brief(filled) },
+      };
+    },
+  },
+  // The rows of the streams: a box changes its height under a reader at
+  // the newest message, and a layout that makes a stream's view taller or
+  // its content shorter for a moment (a box measured a line high to read
+  // its text's height) has the browser pull the stream back into range,
+  // where it stays once the heights are back. The keys of a check come
+  // faster than frames, and the pull then shares a frame with a height
+  // that changed, which the page's keepers undo: these rows draw a frame
+  // after each key, as his typing does.
+  {
+    id: 'stream typing',
+    name: (box) => `typing lines into the box, a frame after each key, leaves every stream at its newest message and the newest message whole above the box${box.send.then === 'empties' && scenes[box.name].lands ? ', and the message then sent shows whole above the box' : ''}`,
+    async run(box) {
+      const lines = box.rests + 3;
+      const before = await atNewest(box);
+      const seen = await typeLinesSlowly(box, lines);
+      const typed = await measure(box);
+      const off = firstOff(seen);
+      const sc = scenes[box.name];
+      if (box.send.then !== 'empties' || !sc.lands) return { ok: atEnd(before) && near(typed.h, high(typed, lines)) && !off, detail: { before, box: brief(typed), firstOff: off, typed: seen.at(-1).streams } };
+      const from = slkOf(box).posts.length;
+      await page.key('Enter');
+      sc.lands(typed.value);
+      await sc.sent(from);
+      const drawn = await until(() => js(`!!document.querySelector('.stream [id$="local:9"]')`));
+      await until(async () => (await measure(box))?.value === '');
+      await frame();
+      await settle();
+      const sent = await streams(box);
+      return {
+        ok: atEnd(before) && near(typed.h, high(typed, lines)) && !off && !!drawn && atEnd(sent) && sent.some((s) => s.last?.endsWith('local:9')),
+        detail: { before, box: brief(typed), firstOff: off, typed: seen.at(-1).streams, sent },
+      };
+    },
+  },
+  {
+    id: 'stream deleting',
+    name: () => 'deleting lines from the box, a frame after each key, leaves every stream at its newest message and the newest message whole above the box',
+    async run(box) {
+      const lines = box.rests + 3;
+      await atNewest(box);
+      await typeLines(lines);
+      // Whatever the typing left, the streams start the deleting at their
+      // ends.
+      await js(`(() => { for (const s of document.querySelectorAll('.stream')) s.scrollTop = s.scrollHeight; return 0; })()`);
+      await frame();
+      await settle();
+      const before = await streams(box);
+      const full = await measure(box);
+      const seen = [];
+      const keys = `\nLine ${lines - 1}\nLine ${lines}`.length;
+      for (let i = 0; i < keys; i++) {
+        await page.key('Backspace');
+        await frame();
+        seen.push({ after: `Backspace ${i + 1} of ${keys}`, streams: await streams(box) });
+      }
+      const m = await measure(box);
+      const off = firstOff(seen);
+      return { ok: atEnd(before) && near(full.h, high(full, lines)) && near(m.h, high(m, lines - 2)) && !off, detail: { before, full: brief(full), box: brief(m), firstOff: off, deleted: seen.at(-1).streams } };
+    },
+  },
+  {
+    id: 'stream filled',
+    name: (box) => (box.fills === 'reload' ? 'a draft of several lines put back in the box at load leaves every stream at its newest message, and so does the cursor coming into the box'
+      : 'opened holding several lines, the box leaves every stream at its newest message'),
+    async run(box) {
+      if (typeof box.fills !== 'string') return { na: box.fills.none };
+      const lines = box.rests + 3;
+      const text = Array.from({ length: lines }, (_, i) => `Line ${i + 1}`).join('\n');
+      const before = await atNewest(box);
+      const sc = scenes[box.name];
+      let loaded = null;
+      if (box.fills === 'open') await sc.fill(text);
+      else {
+        await typeLines(lines);
+        await sc.saved(text);
+        await sc.reload();
+        await until(async () => (await measure(box))?.value === text, 3000);
+        await until(async () => (await streams(box)).some((s) => s.scrolls));
+        await frame();
+        await settle();
+        loaded = await streams(box);
+        await page.click(box.field);
+      }
+      await until(async () => (await measure(box))?.focused);
+      await frame();
+      await settle();
+      const m = await measure(box);
+      const filled = await streams(box);
+      return {
+        ok: atEnd(before) && (!loaded || atEnd(loaded)) && !!m && m.value === text && near(m.h, high(m, lines)) && atEnd(filled),
+        detail: { before, ...(loaded ? { loaded } : {}), box: brief(m), filled },
       };
     },
   },

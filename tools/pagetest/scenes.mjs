@@ -519,12 +519,21 @@ if (run('sendshrink')) {
   await js(`(() => { const s = document.getElementById('chan-stream'); s.scrollTop = s.scrollHeight; })()`);
   await click('#col-chan .dock textarea');
   autoAnswer = false;
+  // The page draws a frame after each key, as it does between any two
+  // keys he types: this check's keys come faster than frames, and a
+  // stream the box's measure pulled off its end was then put back with
+  // the next line's growth (box-contract's stream rows hold every box
+  // to it).
+  const frame = () => js('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(0))))');
   await type('first line of a longer note');
+  await frame();
   for (const l of ['second line', 'third line', 'fourth line']) {
     await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8 });
     await cdp('Input.dispatchKeyEvent', { type: 'char', key: 'Enter', text: '\r', modifiers: 8 });
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8 });
+    await frame();
     await type(l);
+    await frame();
   }
   await sleep(300);
   const before = await js(`({ rows: document.querySelector('#col-chan .dock textarea').value.split('\\n').length, dockTop: Math.round(document.querySelector('#col-chan .dock').getBoundingClientRect().top) })`);

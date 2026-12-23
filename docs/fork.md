@@ -7950,6 +7950,25 @@ The frame (`index.html`, `page.css`, `page.js`):
   takes as a change), and leaving the rows in place in threadstate.js's
   mark (the header's `.x` comes off in columns.js's mark too, and any
   mark added later that takes room would bring the pull back).
+- **Measuring a box's text leaves each stream where it was.**
+  `slk.fitToText` reads the height of a box's text with the box at its
+  least height, which is the same pull: for that layout the stream over
+  the box is taller (the stream an edit is in, shorter). Each key typed
+  into a box of two lines or more left a reader at the newest message a
+  line more short of it, 68 px at four lines, and the message then sent
+  landed wholly under the box. It showed only when a frame was drawn
+  between two keys, as between any two a person types: a check's keys
+  come faster, and the pull then shared a frame with a line's growth,
+  which the height observer undoes. `fitToText` notes the streams'
+  places before the measure and gives them back after it (the batch's
+  `notePlaces` and `givePlacesBack`; inside a batch the batch gives
+  them back). `box-contract.mjs` holds every message box to it (its
+  stream rows: typing, deleting, a box the page fills). Not taken, and
+  not measured: a copy of the box off the
+  page to measure in (a second box to keep in step with the first's
+  width, font and text), and working the least height out from the
+  stylesheet so that the layout never changes (the page would repeat
+  the browser's own sum).
 - **What he reads stays where it is** when a stream's content grows or
   shrinks by anything but his scroll: a photo or an emoji image loading,
   a message edited, deleted or put in, older history coming in at the

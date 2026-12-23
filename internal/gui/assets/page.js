@@ -5363,11 +5363,23 @@ slk.caret = (el, start, end, dir) => {
 // height: its placeholder is not text, however many lines it wraps to
 // (the browser counts it in scrollHeight). room(), if given, is the most
 // the box has room for, asked while the box is at its least height.
+// The measure lays the page out with the box at its least height: for
+// that layout a stream over the box is taller (one the box is in,
+// shorter), and the browser pulls a stream at its newest message back
+// into range. With the box's height back no size is another by the next
+// frame, so no keeper ran, and each key typed into a box of several lines
+// left the stream a line more short of its end: the newest message under
+// the box, and the message then sent. The streams' places are kept
+// through the measure as through a batch of marks (notePlaces), which
+// gives them back itself when the measure is part of one.
 slk.fitToText = (area, room = null) => {
+  const inBatch = !!batchPlaces;
+  notePlaces();
   area.style.height = 'auto';
   const text = area.value ? area.scrollHeight + area.offsetHeight - area.clientHeight : area.offsetHeight;
   area.style.height = `${room ? Math.min(text, room()) : text}px`;
   slk.textAbove(area);
+  if (!inBatch) givePlacesBack();
 };
 // textAbove marks a box whose text is scrolled out of view above it
 // (text-above: page.css fades the top of its text), so a box that hides
