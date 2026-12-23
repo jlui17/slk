@@ -53,12 +53,6 @@ import { messageBoxes, otherTextBoxes } from './boxes/table.mjs';
 // none does).
 const known = [
   { box: 'edit', row: 'text-above', branch: '', fault: 'text scrolled out of view above the edit box shows no fade: its textarea draws its own border and background, which the fade would take with the text' },
-  { box: 'session', row: 'keeps hidden', branch: 'session-box-keeps-text', fault: 'what he typed is thrown away when the panel is hidden and shown again' },
-  { box: 'session', row: 'keeps switch', branch: 'session-box-keeps-text', fault: 'what he typed is thrown away when slk shows another thread' },
-  { box: 'session', row: 'keeps reload', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload' },
-  { box: 'session', row: 'fills', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload, so no text comes back to stand at its height' },
-  { box: 'session', row: 'stream filled', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload, so no text comes back for the streams to be measured under' },
-  { box: 'session', row: 'send-state', branch: 'session-box-keeps-text', fault: 'after a send the button keeps the word it had with text in the box until slk next draws the panel' },
 ];
 
 const q = JSON.stringify;

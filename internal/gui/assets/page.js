@@ -1307,6 +1307,8 @@ function shownStamp() {
   });
   return s;
 }
+// For a still rule a part keeps of its own (session.js: the box's button).
+slk.shownStamp = shownStamp;
 let controlSel = 'a[href], button, input, select, textarea, label, summary';
 let outsideMsgSel = '';
 // The stylesheet's own controls: every rule that gives the pointer cursor.

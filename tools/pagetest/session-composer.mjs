@@ -21,8 +21,15 @@ const read = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
 const fx = (st, n) => read('session', st, `${n}.html`);
 const OPEN = quiet('thread-state').match(/data-thread="([^"]*)"/)[1];
+// Another thread with a session of its own: every part as drawn for the
+// open one, under another thread's name (state.other), or the same
+// thread in another workspace (state.team). state.refuses has the stub
+// answer a send 409 (slk did not take it). Real slk takes a session send
+// (202) and refuses it later in the outcomes part: state.outcomes.
+const OTHER = `${OPEN.slice(0, -1)}7`;
+const TS = OPEN.split('/')[1];
 
-const state = { name: 'following', refuses: false };
+const state = { name: 'following', refuses: false, outcomes: [], team: '' };
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
   head: () => quiet('head'),
@@ -31,11 +38,17 @@ const parts = {
   pinned: () => fx(state.name, 'pinned'),
   'thread-state': () => fx(state.name, 'thread-state'),
   session: () => fx(state.name, 'session'),
-  outcomes: () => '<div></div>',
+  outcomes: () => `<div>${state.outcomes.map(([id, why, st = 'refused']) => `<i data-id="${id}" data-state="${st}">${why}</i>`).join('')}</div>`,
 };
 const s = await stub({
-  part: (n) => parts[n]?.(),
+  part: (n) => {
+    let html = parts[n]?.();
+    if (html && state.other) html = html.replaceAll(TS, (state.other === true ? OTHER : state.other).split('/')[1]);
+    if (html && state.team) html = html.replaceAll('data-team="T1"', `data-team="${state.team}"`);
+    return html;
+  },
   parts: Object.keys(parts),
+  answersMovers: () => state.slow,
   action(b, res) {
     if (state.refuses && b.type === 'send-to-session') {
       res.statusCode = 409;
@@ -54,10 +67,16 @@ const until = async (fn, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
   return false;
 };
-const show = async (name) => {
+// applied waits until the page applied commit c (page.js, version). A
+// row that waits for a state to come must first see the state before it
+// on the page: one that began before the page applied the push before
+// took the old state for the new one, and timed its press from then.
+const applied = (c) => until(() => js(`typeof version === 'number' && version >= ${c.version}`));
+const show = async (name, other = false) => {
   state.name = name;
-  s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
-  await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(OPEN)} && !!document.querySelector('#session .sp-opts')`));
+  state.other = other;
+  await applied(s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session'));
+  await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(other === true ? OTHER : other || OPEN)} && !!document.querySelector('#session .sp-opts')`));
   await sleep(250);
 };
 const intoPanel = async () => {
@@ -180,11 +199,12 @@ const swapThen = async (how, at) => {
   const [x, y] = await centre('#session .sp-send');
   if (how === 'click') await page.mouse(x, y);
   else await page.asReader("(document.getElementById('session-box').focus(), true)");
+  const first = await js(`document.querySelector('#session .sp-ask')?.dataset.request === ${JSON.stringify(requestOf('asks'))}`);
   const swapped = page.whenTrue(`document.querySelector('#session .sp-ask')?.dataset.request === ${JSON.stringify(requestOf('replaced'))}`);
   state.name = 'replaced';
   s.push('session', 'thread-state', 'pinned');
   const swapAt = await swapped;
-  if (swapAt == null) return { swapped: false };
+  if (swapAt == null || !first) return { swapped: false, first };
   const from = s.posts.length;
   if (how === 'click') {
     page.refusedPress(`a click ${at} ms after the question changed`, { at: swapAt + at });
@@ -216,6 +236,548 @@ for (const how of ['click', 'Enter']) {
   sent = posts(from);
   check('a click on Deny after the still time denies the question now shown, with the words', sent.length === 1 && sent[0].type === 'answer-session' && sent[0].request === requestOf('replaced') && sent[0].allow === false && sent[0].text === 'Not that one', sent);
 }
+
+// ---------- The box keeps what he typed until he sends it ----------
+// Each thread's box holds what he wrote there and did not send: the panel
+// hidden and shown again, slk drawing the panel again, another thread's
+// panel and back, and a reload lose none of it. A send empties the box,
+// and the button says at once what a press does now; a send slk refuses
+// gives the words back.
+const boxHolds = () => js("(() => { const f = document.getElementById('session-box'); return { value: f.value, caret: f.selectionStart, shown: !!f.getClientRects().length, thread: document.querySelector('#thread > .msgs')?.dataset.thread }; })()");
+// hideAndShow hides the panel with s on the thread and shows it again; it
+// says whether the panel went.
+const hideAndShow = async () => {
+  await page.asReader('(slk.session.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
+  await page.key('s');
+  await sleep(400);
+  const went = !(await js("document.getElementById('session').getClientRects().length"));
+  await page.key('s');
+  await sleep(500);
+  return went;
+};
+const WORDS = 'Check the logs first, then the build';
+const THERE = 'Only for the other thread';
+await show('working');
+await intoPanel();
+await setBox(WORDS);
+await js("(document.getElementById('session-box').setSelectionRange(9, 9), true)");
+let went = await hideAndShow();
+let bx = await boxHolds();
+check('the panel hidden and shown again: the box still holds what he typed, the caret where he left it', went && bx.shown && bx.value === WORDS && bx.caret === 9, { went, bx });
+await show('following');
+await show('working');
+bx = await boxHolds();
+check('slk draws the panel again (a turn ends, another begins): the box still holds what he typed', bx.shown && bx.value === WORDS, bx);
+await show('working', true);
+await page.endHold();
+bx = await boxHolds();
+check("another thread's panel shows: its box is its own, empty, with none of the first thread's words", bx.shown && bx.thread === OTHER && bx.value === '', bx);
+await setBox(THERE);
+await show('working');
+await page.endHold();
+bx = await boxHolds();
+check("back on the first thread: its box holds the words he typed there, not the other thread's", bx.shown && bx.thread === OPEN && bx.value === WORDS, bx);
+await show('working', true);
+await page.endHold();
+bx = await boxHolds();
+check('and on the other thread again: its box holds its own words', bx.shown && bx.thread === OTHER && bx.value === THERE, bx);
+await page.open(s.url);
+await page.asReader("slk.pinned.view('thread')");
+await show('working');
+await page.endHold();
+bx = await boxHolds();
+check('after a reload the box holds what he typed on that thread and did not send', bx.shown && bx.thread === OPEN && bx.value === WORDS, bx);
+
+// A send empties the box, and the button is right at once: Interrupt,
+// with no small Interrupt beside it, before slk draws anything.
+await intoPanel();
+await setBox(WORDS);
+await page.key('i');
+b = await button();
+const asked = b.word === 'Queue ↵' && b.int === 'Interrupt';
+from = s.posts.length;
+await sleep(450);
+await page.key('Enter');
+await sleep(120);
+b = await button();
+bx = await boxHolds();
+sent = posts(from);
+check('a send while it works empties the box, and at once the button is Interrupt x with no small Interrupt beside it', asked && sent.length === 1 && sent[0].text === WORDS && bx.value === '' && b.word === 'Interrupt x' && b.square && !b.int, { asked, sent, bx, b });
+await page.key('Escape');
+went = await hideAndShow();
+bx = await boxHolds();
+check('what he sent does not come back: the panel hidden and shown again, the box is empty', went && bx.shown && bx.value === '', { went, bx });
+// What he sent is gone from every place it was kept: another thread's
+// panel and back, and a reload, bring none of it back.
+const there = async () => {
+  await show('working', true);
+  await page.endHold();
+};
+const here = async () => {
+  await show('working');
+  await page.endHold();
+};
+const reload = async () => {
+  await page.open(s.url);
+  await page.asReader("slk.pinned.view('thread')");
+  await here();
+};
+await there();
+await here();
+bx = await boxHolds();
+const backEmpty = bx.thread === OPEN && bx.value === '';
+await reload();
+bx = await boxHolds();
+check("what he sent does not come back: another thread's panel and back, and a reload, leave the box empty", backEmpty && bx.shown && bx.thread === OPEN && bx.value === '', { backEmpty, bx });
+
+// A send slk refuses. slk takes a session send (202) and refuses it
+// later, in the outcomes part: refuse does that to the send posted since
+// from, and waits until the page said why.
+const refuseSend = async (id, why) => {
+  state.outcomes.push([id, why]);
+  s.push('outcomes');
+  return until(() => js(`[...document.querySelectorAll('.toast, .toast-card')].some((t) => t.textContent.includes(${JSON.stringify(why)}))`));
+};
+const refuse = async (from, why) => (await until(() => posts(from).length > 0)) && refuseSend(posts(from).at(-1).id, why);
+// sendBox types text into the box and presses Enter once the button
+// held still; it gives where the posts stood before.
+const sendBox = async (text) => {
+  await intoPanel();
+  await setBox(text);
+  await page.key('i');
+  await sleep(450);
+  const from = s.posts.length;
+  await page.key('Enter');
+  return from;
+};
+from = await sendBox('Not yet');
+let said = await refuse(from, 'Not now (an invented refusal).');
+b = await button();
+bx = await boxHolds();
+check('a send slk refuses gives the words back, and at once the button is Queue with the small Interrupt beside it', said && posts(from).length === 1 && bx.value === 'Not yet' && b.word === 'Queue ↵' && b.int === 'Interrupt', { said, bx, b });
+await page.key('Escape');
+await there();
+await here();
+bx = await boxHolds();
+const backHolds = bx.thread === OPEN && bx.value === 'Not yet';
+await reload();
+bx = await boxHolds();
+check("the words a refusal gave back are kept too: another thread's panel and back, and a reload, and the box holds them", backHolds && bx.shown && bx.thread === OPEN && bx.value === 'Not yet', { backHolds, bx });
+
+// A refusal that comes after he went on to another thread gives the words
+// back to the thread he sent them on, and nothing to the box that shows:
+// the other thread's box keeps its own words, or none, and Enter there
+// can never send the first thread's.
+const kept = () => js("JSON.parse(sessionStorage.getItem('slk.session.typed') || '[]')");
+const LATE = 'For the first thread only';
+from = await sendBox(LATE);
+await until(() => posts(from).length > 0);
+await page.key('Escape');
+await there();
+const thereBefore = await boxHolds();
+said = await refuse(from, 'Too late (an invented refusal).');
+let thereAfter = await boxHolds();
+let k = await kept();
+await here();
+bx = await boxHolds();
+check("a refusal that comes once another thread's panel shows, its box holding words of its own: that box keeps its words, and the refused words are back in the box of the thread he sent them on",
+  said && thereBefore.thread === OTHER && thereBefore.value === THERE && thereAfter.value === THERE && bx.thread === OPEN && bx.value === LATE && k.some(([at, text]) => at.endsWith(OPEN) && text === LATE) && !k.some(([at, text]) => at.endsWith(OTHER) && text === LATE),
+  { said, thereBefore, thereAfter, bx, k });
+await there();
+await setBox('');
+await here();
+from = await sendBox(LATE);
+await until(() => posts(from).length > 0);
+await page.key('Escape');
+await there();
+said = await refuse(from, 'Later still (an invented refusal).');
+thereAfter = await boxHolds();
+k = await kept();
+await reload();
+bx = await boxHolds();
+check("the same with the other thread's box empty: it stays empty and nothing is kept for it, and after a reload the first thread's box holds the refused words",
+  said && posts(from).length === 1 && posts(from)[0].text === LATE && thereAfter.thread === OTHER && thereAfter.value === '' && !k.some(([at]) => at.endsWith(OTHER)) && bx.thread === OPEN && bx.value === LATE,
+  { said, sent: posts(from), thereAfter, k, bx });
+
+// Words the page puts in the box (another thread's kept words, a
+// refusal's) start the still time for every press on the box: a press
+// that came less than the still time after the reader could first see
+// them sends nothing, interrupts nothing and keeps them: Enter, a click
+// on Queue, a click on the small Interrupt (timed presses, lib.mjs:
+// each carries its time, however late it reaches the page). The page
+// stops a press dated before it painted the change at its gate (a
+// hold); these rows are for the panel's own still time (session.js,
+// primarySlkAt), which counts from that paint, so each press is dated
+// 50 ms after it (pressTime) and the panel must be what refuses it.
+//
+// Each row measures what its press is judged by, on the page's clock,
+// and says it, passed or failed: when the page put the words in the box
+// (wordsInBoxAt: the box's own value, as the page sets it), when the
+// reader could first see them (the page's own whenShown, asked in the
+// step that set them, so it is the time the page's stamp gets), the
+// time the page read on the press (pressAt, its event's timeStamp; none
+// when the gate stopped it), and the still time (pressStillMs,
+// session.js). A press that did something inside the still time is the
+// page's fault; a row whose press the panel did not judge (the words
+// were in the box before it began, the gate held the press) is not
+// aimed, and fails as that. watchPress(late) holds the page's next
+// frame back late ms after the words are set, as a busy machine does.
+const STILL = 400;
+const pressTime = ({ paintedAt }) => (paintedAt == null ? null : paintedAt + 50);
+const watchPress = (late = 0) => js(`(() => {
+  const f = document.getElementById('session-box');
+  const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  window.boxSets = [];
+  Object.defineProperty(f, 'value', { configurable: true, get() { return own.get.call(this); }, set(v) {
+    const set = [performance.now(), String(v), null];
+    window.boxSets.push(set);
+    whenShown((t) => { set[2] = t; });
+    if (${late}) queueMicrotask(() => { for (const end = performance.now() + ${late}; performance.now() < end;); });
+    own.set.call(this, v);
+  } });
+  window.pressAt = null;
+  window.pressSeen = (e) => { if ((e.type === 'click' || e.key === 'Enter') && window.pressAt == null) window.pressAt = e.timeStamp; };
+  for (const type of ['keydown', 'click']) addEventListener(type, window.pressSeen, true);
+  window.pressToasts = [];
+  window.ownToast = slk.toast;
+  slk.toast = (...a) => { window.pressToasts.push(String(a[0])); return window.ownToast(...a); };
+  return true;
+})()`);
+const wordsIn = async (words = THERE) => {
+  await until(() => js(`window.boxSets.some(([, v, painted]) => v === ${JSON.stringify(words)} && painted != null)`));
+  const sets = (await js('window.boxSets')).filter(([, v]) => v === words);
+  return { timesSet: sets.length, arrivedAt: sets.at(-1)?.[0] ?? null, paintedAt: sets.at(-1)?.[2] ?? null };
+};
+// told ends the watch and gives what the row measured: on is the thread
+// whose words came into the box, from where the posts stood at the press.
+const told = async ({ what, mineFirst, timesSet, arrivedAt, paintedAt, from, on, under = '', words = THERE }) => {
+  const seen = await js(`(() => {
+    for (const type of ['keydown', 'click']) removeEventListener(type, window.pressSeen, true);
+    delete document.getElementById('session-box').value;
+    slk.toast = window.ownToast;
+    return { pressAt: window.pressAt, toasts: window.pressToasts };
+  })()`);
+  const held = !!(await page.banner());
+  if (held) await page.endHold();
+  const bx = await boxHolds();
+  const after = arrivedAt == null || seen.pressAt == null ? null : Math.round(seen.pressAt - arrivedAt);
+  const r = {
+    what, wordsInBoxAt: arrivedAt == null ? null : Math.round(arrivedAt), paintedAfterWords: arrivedAt == null || paintedAt == null ? null : Math.round(paintedAt - arrivedAt), pressAt: seen.pressAt == null ? null : Math.round(seen.pressAt), pressAfterWords: after, still: STILL,
+    refusedBy: seen.toasts.some((t) => /just (changed|came)/.test(t)) ? 'the panel' : held ? 'the gate (a hold)' : '', toasts: seen.toasts, timesSet, mineFirst, under, bx, sent: posts(from),
+  };
+  r.sinceShown = paintedAt == null || seen.pressAt == null ? null : Math.round(seen.pressAt - paintedAt);
+  r.aimed = mineFirst && timesSet === 1 && r.sinceShown != null && r.sinceShown >= 0 && r.sinceShown < STILL;
+  r.ok = r.aimed && r.refusedBy === 'the panel' && bx.thread === on && bx.value === words && !r.sent.length;
+  console.log(`INFO a press as another thread's words arrive: ${JSON.stringify({ ...r, bx: undefined, toasts: undefined, sent: r.sent.length })}`);
+  return r;
+};
+const mineShows = () => until(async () => { const x = await boxHolds(); return x.thread === OPEN && x.value === LATE; });
+
+// Two sends slk refuses, one after the other: both come back, the later
+// under the earlier on a new line, in the order he sent them; and words
+// he wrote since stay where they are, his caret in them, the refused
+// ones under them. Nothing he typed or sent is thrown away.
+const FIRST = 'First, look at the logs';
+const SECOND = 'Second, run the build';
+const sendTwo = async () => {
+  const from = await sendBox(FIRST);
+  await until(() => posts(from).length === 1);
+  await sendBox(SECOND);
+  await until(() => posts(from).length === 2);
+  return posts(from).map((p) => p.id);
+};
+let ids = await sendTwo();
+said = ids.length === 2 && (await refuseSend(ids[0], 'Not the first (an invented refusal).')) && (await refuseSend(ids[1], 'Not the second (an invented refusal).'));
+bx = await boxHolds();
+check('two sends slk refuses, one after the other: the box holds both, the later under the earlier on a new line', said && bx.thread === OPEN && bx.value === `${FIRST}\n${SECOND}`, { said, bx });
+ids = await sendTwo();
+await page.key('Escape');
+await there();
+said = ids.length === 2 && (await refuseSend(ids[0], 'Nor the first (an invented refusal).')) && (await refuseSend(ids[1], 'Nor the second (an invented refusal).'));
+thereAfter = await boxHolds();
+await here();
+bx = await boxHolds();
+check("the same two refused once another thread's panel shows: its box takes neither, and back on the first thread the box holds both in that order", said && thereAfter.thread === OTHER && thereAfter.value === '' && bx.thread === OPEN && bx.value === `${FIRST}\n${SECOND}`, { said, thereAfter, bx });
+const SINCE = 'Written since';
+from = await sendBox(FIRST);
+await until(() => posts(from).length === 1);
+await setBox(SINCE);
+await js("(document.getElementById('session-box').setSelectionRange(3, 3), true)");
+await watchPress();
+said = await refuse(from, 'Not that either (an invented refusal).');
+bx = await boxHolds();
+check('a send slk refuses after he wrote more in the box: his words stay, his caret where it was in them, and the refused words are under them on a new line', said && bx.value === `${SINCE}\n${FIRST}` && bx.caret === 3, { said, bx });
+{
+  // The box's words changed under his Enter: one inside the still time
+  // sends nothing of them.
+  const words = await wordsIn(`${SINCE}\n${FIRST}`);
+  const sentFrom = s.posts.length;
+  await page.key('Enter', { unseen: true, at: pressTime(words) });
+  await sleep(300);
+  const r = await told({ what: 'Enter', mineFirst: said, ...words, from: sentFrom, on: OPEN, words: `${SINCE}\n${FIRST}` });
+  check('the refused words came under his own as he pressed Enter: an Enter less than the still time after sends nothing and keeps both', r.ok, r);
+}
+{
+  // The same with the frame that shows them held 450 ms back.
+  from = await sendBox(FIRST);
+  await until(() => posts(from).length === 1);
+  await setBox(SINCE);
+  await watchPress(450);
+  said = await refuse(from, 'Nor that (an invented refusal).');
+  const words = await wordsIn(`${SINCE}\n${FIRST}`);
+  const sentFrom = s.posts.length;
+  await page.key('Enter', { unseen: true, at: pressTime(words) });
+  await sleep(300);
+  const r = await told({ what: 'Enter', mineFirst: said, ...words, from: sentFrom, on: OPEN, words: `${SINCE}\n${FIRST}` });
+  check("the page paints the refused words 450 ms late: an Enter 50 ms after they were on screen, more than the still time after they were set, sends nothing", r.ok && r.paintedAfterWords >= STILL, r);
+}
+await intoPanel();
+await setBox(LATE);
+
+// Enter, with the keyboard in the box: slk shows the other thread.
+const enterAsWordsArrive = async (late = 0) => {
+  await there();
+  await setBox(THERE);
+  await here();
+  const mineFirst = await mineShows();
+  await intoPanel();
+  await page.key('i');
+  await watchPress(late);
+  await show('working', true);
+  const words = await wordsIn();
+  await page.endHold();
+  await intoPanel();
+  await page.key('i');
+  from = s.posts.length;
+  await page.key('Enter', { unseen: true, at: pressTime(words) });
+  await sleep(300);
+  const r = await told({ what: 'Enter', mineFirst, ...words, from, on: OTHER });
+  await setBox('');
+  await here();
+  return r;
+};
+let entered = await enterAsWordsArrive();
+check("an Enter less than the still time after another thread's kept words came into the box sends nothing and keeps them", entered.ok, entered);
+// The still time counts from the paint, not from the draw: with the
+// frame held 450 ms back, an Enter 50 ms after the words were on screen
+// is more than the still time after the page drew them.
+entered = await enterAsWordsArrive(450);
+check("the page paints another thread's kept words 450 ms late: an Enter 50 ms after they were on screen, more than the still time after they were set, sends nothing", entered.ok && entered.paintedAfterWords >= STILL, entered);
+
+// A refusal and a question in one commit: slk refuses his message as the
+// session asks. The words come back under a button that now denies the
+// question: an Enter inside the still time denies nothing with them.
+{
+  await show('working');
+  await page.endHold();
+  const ASKED = 'Stop and show me the diff';
+  from = await sendBox(ASKED);
+  const went = await until(() => posts(from).length === 1);
+  await watchPress();
+  state.name = 'asks';
+  state.outcomes.push([posts(from)[0]?.id, 'It is asking you something (an invented refusal).']);
+  s.push('session', 'thread-state', 'pinned', 'outcomes');
+  const words = await wordsIn(ASKED);
+  const mode = await js("document.querySelector('#session .sp-send').dataset.mode");
+  from = s.posts.length;
+  await page.key('Enter', { unseen: true, at: pressTime(words) });
+  await sleep(300);
+  const r = await told({ what: 'Enter', mineFirst: went, ...words, from, on: OPEN, words: ASKED });
+  check('slk refuses his message in the commit that brings a question: the words are back under Deny, and an Enter less than the still time after denies nothing with them', r.ok && mode === 'deny', { mode, ...r });
+  await show('working');
+  await page.endHold();
+  await intoPanel();
+  await setBox(LATE);
+}
+
+// A click, as it happens to him: he clicks a pinned thread's row in the
+// sidebar, slk is slow to answer, he rests the pointer on the box's
+// button; slk's answer shows that thread, its kept words now in the box
+// under the same button, and his click comes inside the still time.
+const PINNED = await js("document.querySelector('#pinned .pn-row').dataset.key");
+const clickAsWordsArrive = async (what, sel) => {
+  await show('working', PINNED);
+  await page.endHold();
+  await intoPanel();
+  await setBox(THERE);
+  await here();
+  const mineFirst = await mineShows();
+  state.slow = true;
+  await page.asReader('(slk.session.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
+  const asked = s.posts.length;
+  await page.mouse(...(await centre(`#pinned .pn-row[data-key="${PINNED}"]`)), true);
+  await until(() => s.posts.slice(asked).some((p) => p.type === 'open-pinned-thread'));
+  const ask = s.posts.slice(asked).find((p) => p.type === 'open-pinned-thread');
+  const point = await centre(sel);
+  await page.mouse(...point);
+  await watchPress();
+  state.other = PINNED;
+  state.outcomes.push([ask?.id, '', 'done']);
+  s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session', 'outcomes', { by: ask?.id });
+  state.slow = false;
+  const words = await wordsIn();
+  const from = s.posts.length;
+  const under = await js(`document.elementFromPoint(${point[0]}, ${point[1]})?.closest(${JSON.stringify(sel)})?.textContent.trim() || ''`);
+  page.refusedPress("a click less than the still time after another thread's words came into the box", { at: pressTime(words) });
+  await page.mouse(...point, true);
+  await sleep(300);
+  const r = await told({ what, mineFirst: mineFirst && !!ask, ...words, from, on: PINNED, under });
+  await intoPanel();
+  await setBox('');
+  await here();
+  return r;
+};
+let clicked = await clickAsWordsArrive('a click on Queue', '#session .sp-send');
+check("a click on Queue less than the still time after another thread's kept words came under it sends nothing and keeps them", clicked.ok && /^Queue/.test(clicked.under), clicked);
+clicked = await clickAsWordsArrive('a click on the small Interrupt', '#session .sp-int');
+check("a click on the small Interrupt less than the still time after another thread's panel came under it interrupts nothing", clicked.ok && clicked.under === 'Interrupt', clicked);
+
+// His move to a thread whose panel he hid: the panel stays hidden, and
+// the box in it is not his to press. s shows the panel: the box holds
+// that thread's words, none of the first thread's, and the still time
+// starts then.
+const toThread = () => page.asReader('(slk.session.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
+const panelShows = () => js("!!document.getElementById('session').getClientRects().length");
+{
+  await there();
+  await intoPanel();
+  await setBox(THERE);
+  await toThread();
+  await page.key('s');
+  const hid = await until(async () => !(await panelShows()));
+  await here();
+  const mineFirst = await mineShows();
+  await there();
+  const stillHid = !(await panelShows());
+  const focusIn = await js("document.activeElement === document.getElementById('session-box')");
+  await watchPress();
+  await toThread();
+  await page.key('s');
+  const words = await wordsIn();
+  bx = await boxHolds();
+  await page.key('i');
+  from = s.posts.length;
+  await page.key('Enter', { unseen: true, at: pressTime(words) });
+  await sleep(300);
+  const r = await told({ what: 'Enter', mineFirst: mineFirst && hid && stillHid && !focusIn, ...words, from, on: OTHER });
+  check("his move to a thread whose panel he hid, and s shows it: the box holds that thread's words, none of the first thread's, and an Enter less than the still time after sends nothing", r.ok && bx.value === THERE, { hid, stillHid, focusIn, shown: bx, ...r });
+  await setBox('');
+  await here();
+}
+
+// The panel hidden when slk refuses his message in the commit that brings
+// a question: s shows it later, the words back under Deny, and the still
+// time starts as it shows.
+{
+  await show('working');
+  await page.endHold();
+  const WAIT = 'Wait, show me the plan first';
+  from = await sendBox(WAIT);
+  const went = await until(() => posts(from).length === 1);
+  await toThread();
+  await page.key('s');
+  const hid = await until(async () => !(await panelShows()));
+  state.name = 'asks';
+  state.outcomes.push([posts(from)[0]?.id, 'It is asking you something else (an invented refusal).']);
+  await applied(s.push('session', 'thread-state', 'pinned', 'outcomes'));
+  await sleep(600);
+  const stillHid = !(await panelShows());
+  await watchPress();
+  await js(`(window.panelShownAt = null, new MutationObserver((l, o) => {
+    if (!frameEl.classList.contains('session-open')) return;
+    o.disconnect();
+    whenShown((t) => { window.panelShownAt = t; });
+  }).observe(frameEl, { attributes: true, attributeFilter: ['class'] }), true)`);
+  await page.key('s');
+  await until(() => js('window.panelShownAt != null'));
+  const shownAt = await js('window.panelShownAt');
+  const mode = await js("document.querySelector('#session .sp-send').dataset.mode");
+  await page.key('i');
+  from = s.posts.length;
+  await page.key('Enter', { unseen: true, at: shownAt == null ? null : shownAt + 50 });
+  await sleep(300);
+  const r = await told({ what: 'Enter', mineFirst: went && hid && stillHid, timesSet: 1, arrivedAt: shownAt, paintedAt: shownAt, from, on: OPEN, words: WAIT });
+  check('the panel hidden when slk refuses his message in the commit that brings a question: s shows it, the words back under Deny, and an Enter less than the still time after denies nothing', r.ok && mode === 'deny', { mode, ...r });
+  await show('working');
+  await page.endHold();
+  await intoPanel();
+  await setBox(LATE);
+}
+
+// A double click on Queue: his first click sends the words and turns the
+// button into Interrupt under the pointer; the second click interrupts
+// nothing. Enter held down, the key repeating, sends once too.
+await js("(window.clickAts = [], addEventListener('click', (e) => window.clickAts.push(e.timeStamp), true), true)");
+for (const gap of [60, 150, 300]) {
+  await show('working');
+  await intoPanel();
+  await setBox('Check the logs first');
+  const [x, y] = await centre('#session .sp-send');
+  await js('(window.clickAts.length = 0, true)');
+  from = s.posts.length;
+  await page.mouse(x, y, true);
+  await until(() => posts(from).length > 0);
+  const firstAt = (await js('window.clickAts'))[0] ?? null;
+  const turned = await js("document.querySelector('#session .sp-send').dataset.mode");
+  page.refusedPress(`the second click of a double click, ${gap} ms after the first`, { at: firstAt == null ? null : firstAt + gap });
+  await page.mouse(x, y, true);
+  await sleep(300);
+  const types = posts(from).map((p) => p.type);
+  check(`a double click on Queue, the second click ${gap} ms after the first: the words are sent once and the turn is not interrupted`, firstAt != null && turned === 'interrupt' && JSON.stringify(types) === '["send-to-session"]', { gap, turned, types });
+}
+{
+  await show('working');
+  await intoPanel();
+  await setBox('Check the logs first');
+  await page.key('i');
+  await sleep(450);
+  from = s.posts.length;
+  const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r' };
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...enter });
+  for (let i = 0; i < 4; i++) {
+    await sleep(40);
+    await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...enter, autoRepeat: true });
+  }
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+  await sleep(300);
+  const types = posts(from).map((p) => p.type);
+  check('Enter held down in the box, the key repeating: the words are sent once and nothing is interrupted', JSON.stringify(types) === '["send-to-session"]', types);
+  await page.key('Escape');
+  await show('working');
+  await intoPanel();
+  await setBox(LATE);
+}
+
+// The same thread's name in another workspace is another thread: its box
+// has none of this one's words.
+await intoPanel();
+await setBox(LATE);
+const inTeam = async (team) => {
+  state.team = team === 'T1' ? '' : team;
+  s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
+  // The panel shows only while the thread part and the session part
+  // name one workspace, so shown under team's thread it is team's.
+  const ok = await until(() => js(`document.querySelector('#thread > .msgs')?.dataset.team === ${JSON.stringify(team)} && !!document.getElementById('session').getClientRects().length`));
+  await sleep(250);
+  await page.endHold();
+  return ok;
+};
+const otherTeam = await inTeam('T2');
+bx = await boxHolds();
+const backHere = await inTeam('T1');
+const mine = await boxHolds();
+check("a thread of the same name in another workspace shows: its box has none of this thread's words; back here they are in the box", otherTeam && backHere && bx.shown && bx.value === '' && mine.value === LATE, { otherTeam, backHere, bx, mine });
+
+// The browser's storage full (every write refused): what he sends then
+// does not come back after a reload.
+await js("(Storage.prototype.setItem = function () { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); }, true)");
+from = await sendBox(LATE);
+await until(() => posts(from).length > 0);
+await page.key('Escape');
+await reload();
+bx = await boxHolds();
+check('with the browser refusing every write to its storage, words he sent do not come back after a reload', posts(from).length === 1 && bx.shown && bx.thread === OPEN && bx.value === '', { sent: posts(from), bx });
+await setBox('');
 
 // ---------- At the narrowest panel the reader can drag to ----------
 // resize.js keeps the panel at 360 px at least: the options row, the box
@@ -345,14 +907,25 @@ state.refuses = true;
 await intoBox();
 await page.type(prompt(2));
 const whole = await boxNow();
+// The box as the page left it when it gave the words back, before any
+// frame: read in a microtask of the task that says the refusal.
+await js(`(() => { const toast = slk.toast; window.atRefusal = null; slk.toast = (...a) => {
+  slk.toast = toast;
+  queueMicrotask(() => { const f = document.getElementById('session-box'); window.atRefusal = { len: f.value.length, h: f.offsetHeight }; });
+  return toast(...a);
+}; return true; })()`);
+from = s.posts.length;
 await page.key('Enter');
-await sleep(400);
+await until(() => posts(from).length > 0);
+await until(async () => (await boxNow()).len === whole.len);
 state.refuses = false;
+const atRefusal = await js('window.atRefusal');
 now = await boxNow();
 check('a send slk refuses gives the text back, and the box is the height of that text again', now.len === whole.len && now.h === whole.h && fitted(now), { whole, now });
+check('the box is that height as soon as the words are back in it, the button beside it already Queue: no frame has it at another', atRefusal?.len === whole.len && atRefusal?.h === whole.h, { whole: { len: whole.len, h: whole.h }, atRefusal });
 
-// Hidden and shown again: the box is as tall as what it holds then (the
-// page empties the box of a panel it shows again).
+// Hidden and shown again: the box holds what it held, as tall as that
+// is (the page keeps the box's words through it).
 await page.key('Escape');
 await page.asReader('(slk.session.leave(), slk.focusColumn(thread), true)');
 await page.key('s');
@@ -361,7 +934,7 @@ const gone = !(await js("document.getElementById('session').getClientRects().len
 await page.key('s');
 await sleep(500);
 now = await boxNow();
-check('the panel hidden and shown again: the box is the height of what it holds, two lines when that is nothing', gone && fitted(now) && (now.len > 0 || now.h === TWO), { gone, whole, now });
+check('the panel hidden and shown again: the box holds what it held, at the height of that text', gone && now.len === whole.len && now.h === whole.h && fitted(now), { gone, whole, now });
 
 // The panel dragged narrower and wider: the text wraps anew, and the box
 // is the height the text needs at each width.
@@ -410,9 +983,10 @@ await emptyBox();
 now = await boxNow();
 check('a placeholder that wraps to more lines than two, a letter typed and deleted: the empty box is still two lines tall', now.len === 0 && now.h === TWO, now);
 
-// Text the page itself puts in the box (as a kept draft would be put
-// back) has its height at slk's next change; and after a reload the box
-// is as tall as what it holds (the page keeps no draft of this box).
+// Text the page itself puts in the box has its height at slk's next
+// change. That text was set with no input of his, so the page keeps none
+// of it: after a reload the box is empty and two lines tall. Text he
+// typed is kept, and after a reload the box holds it at its height.
 await js(`(document.getElementById('session-box').value = ${JSON.stringify(prompt(2))}, true)`);
 await show('following');
 now = await boxNow();
@@ -421,7 +995,17 @@ await page.open(s.url);
 await page.asReader("slk.pinned.view('thread')");
 await show('working');
 now = await boxNow();
-check('after a reload the box holds nothing and is two lines tall', now.len === 0 && now.h === TWO, now);
+check('after a reload the box holds none of the text set with no input of his, and is two lines tall', now.len === 0 && now.h === TWO, now);
+await intoBox();
+await page.type(prompt(2));
+const typedTall = await boxNow();
+await page.open(s.url);
+await page.asReader("slk.pinned.view('thread')");
+await show('working');
+now = await boxNow();
+check('after a reload the box holds the text he typed, at the height of that text', now.len === typedTall.len && now.h === typedTall.h && fitted(now), { typedTall, now });
+await intoBox();
+await emptyBox();
 
 // The transcript, longer than its view, with the reader above its end.
 await show('long');

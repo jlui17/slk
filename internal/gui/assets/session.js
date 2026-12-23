@@ -104,7 +104,14 @@
   let sendBtn = make('button', 'sp-send');
   let primaryMode = '';
   let primarySlk = ''; // what of slk's the button's meaning came from
-  let primarySlkAt = -Infinity; // when slk last changed it
+  // primarySlkAt is when the reader could first see the last change of
+  // what a press on the box does that no key of his made in it: slk's
+  // (an ask, a turn), another thread's words or a refusal's in the box,
+  // the button his click's send turned. A stamp of the page's
+  // (slk.shownStamp): no time until the frame that shows the change is
+  // on screen, so a press before that, or less than the still time
+  // after it, does nothing, however long the page took to paint.
+  let primarySlkAt = { at: -Infinity };
   const pressStillMs = 400; // the press's still time (page.js, clickStill)
   const intBtn = make('button', 'sp-int');
   intBtn.type = 'button';
@@ -154,6 +161,45 @@
   // panel of the one before.
   const stateOf = new Map();
 
+  // typed is what he wrote in each thread's box and has not sent, by
+  // workspace and thread (boxKey); boxFor is the thread whose words the
+  // box holds. The box holds the open thread's words: its panel hidden
+  // and shown again, another thread's panel and back, a reload
+  // (sessionStorage keeps typed where the browser lets it) lose none of
+  // them. Only a send empties it. keep stores a thread's words, or
+  // forgets them when there are none; a write the storage refuses (it is
+  // full) takes the stored copy away, so a reload never brings back
+  // words he sent since. boxChanged follows each change of the box's
+  // words, his (input) or the page's own (a send empties it, a refusal
+  // gives the words back): typed has them, and the box's button says
+  // what Enter does with them now.
+  const typedKey = 'slk.session.typed';
+  const typed = new Map();
+  try {
+    for (const [k, text] of JSON.parse(sessionStorage.getItem(typedKey)) || []) typed.set(k, text);
+  } catch {
+    // A page with no storage keeps them until a reload.
+  }
+  const boxKey = () => (key() ? `${root.dataset.team || ''} ${key()}` : '');
+  let boxFor = '';
+  function keep(k, text) {
+    if (text) typed.set(k, text);
+    else typed.delete(k);
+    try {
+      sessionStorage.setItem(typedKey, JSON.stringify([...typed]));
+    } catch {
+      try {
+        sessionStorage.removeItem(typedKey);
+      } catch {
+        // No storage, as above.
+      }
+    }
+  }
+  function boxChanged() {
+    if (boxFor) keep(boxFor, field.value);
+    drawPrimary(false);
+  }
+
   // draw places the part's slots in the panel when it shows. A slot
   // drawn as before keeps its elements (slk.keyed), so a control slk
   // drew again unchanged keeps its still time. The transcript stays at
@@ -199,7 +245,15 @@
     fitPlaceholder();
     field.disabled = !takes();
     panel.classList.toggle('sp-connecting', connecting());
-    if (fresh) field.value = '';
+    // Another thread's words come into the box: an Enter or a click that
+    // comes as they arrive would send words he has not looked at, or
+    // interrupt a turn that is not the one he saw, so it waits as after
+    // any change of what the button does (primarySlkAt).
+    if (boxFor !== boxKey()) {
+      boxFor = boxKey();
+      field.value = typed.get(boxFor) || '';
+      primarySlkAt = slk.shownStamp();
+    }
     drawPrimary(true);
     if (fresh && shownFor) closeMenu();
     shownFor = k;
@@ -646,11 +700,13 @@
     const text = field.value.trim();
     if (!text || !takes()) return;
     const ask = root.dataset.ask;
-    // Enter in the box is his own key: only slk changing the button's
-    // meaning just then (an ask, a turn) refuses it. A click must land on
-    // a button that held still.
+    // Enter in the box is his own key: only slk changing what it sends
+    // just then (an ask, a turn, another thread's words in the box:
+    // primarySlkAt) refuses it. That refuses a click too, which must
+    // also land on a button that held still: the button is the same one
+    // over another thread's words.
     const byKey = window.event?.type?.startsWith('key');
-    if (byKey ? t - primarySlkAt < pressStillMs : !slk.keyStill(sendBtn, t)) {
+    if (t - primarySlkAt.at < pressStillMs || (!byKey && !slk.keyStill(sendBtn, t))) {
       slk.toast(ask ? `A question just came. Read it, then ${again('Enter')}.` : `The panel just changed. Look, then ${again('Enter')}.`, 'refused');
       return;
     }
@@ -664,13 +720,38 @@
     }
     field.value = '';
     fitField();
+    // A refusal gives the words back to the thread he sent them on: into
+    // the box while it still holds that thread's words, else into what is
+    // kept for that thread, never into the box of the thread shown since.
+    // They go under the words that are there by then (what he wrote
+    // since, an earlier refusal's), on a new line, his caret where it
+    // was: nothing he typed or sent is thrown away.
+    const sentOn = boxFor;
+    const under = (above) => (above ? `${above}\n${text}` : text);
     const giveBack = () => {
-      if (!field.value) field.value = text;
+      if (boxFor !== sentOn) {
+        keep(sentOn, under(typed.get(sentOn) || ''));
+        return;
+      }
+      const caret = field.value ? [field.selectionStart, field.selectionEnd] : null;
+      field.value = under(field.value);
+      if (caret) slk.caret(field, ...caret);
+      // The box's words changed with no key of his: a press that comes
+      // just then would send words he has not looked at.
+      primarySlkAt = slk.shownStamp();
+      boxChanged(); // the button first: its width is the box's
       fitField();
     };
     if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack);
     else if (wakes) send('send-to-session', { text, shown: root.dataset.continues || '' }, giveBack);
     else send('send-to-session', { text }, giveBack);
+    // His click's send emptied the box, which turns the button under his
+    // pointer (Queue to Interrupt): a second click, the rest of a double
+    // click, interrupts nothing. The page's own rule would let it through
+    // (a control his click changed in place stays his aim).
+    const mode = primaryMode;
+    boxChanged();
+    if (!byKey && primaryMode !== mode) primarySlkAt = slk.shownStamp();
   }
 
   // The box: Enter sends, Shift+Enter starts a new line, Esc leaves it
@@ -691,7 +772,7 @@
     }
   });
   field.addEventListener('input', () => {
-    drawPrimary(false);
+    boxChanged();
     fitField(field.selectionStart === field.value.length);
   });
   // The box's height, as T3 Code's composer's: two lines at least (its
@@ -753,8 +834,13 @@
   function drawPrimary(bySlk) {
     const mode = modeNow();
     const slkNow = `${running()} ${resumes()} ${root?.dataset.ask || ''} ${working()}`;
+    // A change of the box's words inside a batch that also changed what
+    // slk says (a refusal in the commit that brings a question) draws
+    // nothing: draw follows in that batch, with the new button and its
+    // still time, which this call would have taken from it.
+    if (!bySlk && slkNow !== primarySlk) return;
     if (bySlk && slkNow !== primarySlk && primarySlk !== '') {
-      primarySlkAt = performance.now();
+      primarySlkAt = slk.shownStamp();
       // A new meaning, or Deny for another question (the question is
       // part of what it answers, as the card's own buttons carry it): a
       // new button, so a press aimed at the old one does nothing.
@@ -785,11 +871,17 @@
     sendBtn.append(`${p.word} `, slk.keyCap(p.key));
   }
   // interruptPress is a press on Interrupt (the box's button, or the small
-  // one beside it): only one that has held still, only while it works.
+  // one beside it): only one that has held still, only while it works,
+  // and not as another thread's panel came under it (primarySlkAt: the
+  // button is the same one, the turn another thread's).
   function interruptPress(b, t) {
     if (!working()) return;
     if (!slk.keyStill(b, t)) {
       slk.toast('The button just changed. Look, then click again.', 'refused');
+      return;
+    }
+    if (t - primarySlkAt.at < pressStillMs) {
+      slk.toast('The panel just changed. Look, then click again.', 'refused');
       return;
     }
     send('interrupt-session');

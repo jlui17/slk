@@ -14549,6 +14549,60 @@ opening the thread with its panel.
   at once, with no question; a new session starts fresh, with no memory
   of the one before (no `claude --resume`). It stays in the header,
   away from the box, so it is never where the turn's Interrupt is.
+- **The box keeps what he typed until he sends it**, by workspace and
+  thread (`typed`, session.js): the panel hidden and shown again, slk
+  drawing the panel again, another thread's panel and back, and a
+  reload (the page's sessionStorage, where the browser lets it) lose
+  none of it. Only a send empties the box. A send slk refuses gives the
+  words back to the thread they were sent on: into its box while it
+  shows, and into that thread's kept words when another thread's panel
+  shows by then, so the box that shows keeps its own words or none and
+  a press there never sends the first thread's. They go under whatever
+  is there by then, on a new line: words he wrote on that thread since
+  the send stay where they are with his caret in them, and two sends
+  refused one after the other both come back, in the order he sent
+  them. Nothing he typed or sent is thrown away, with one exception: a
+  refusal that arrives after a reload gives nothing back and shows no
+  note, because the new page does not know the send (`slk.track` is the
+  page's own, and the words left the box when he sent them).
+  After a send or a refusal the box's button says at once what a press
+  does with the box as it is then (Interrupt over an empty box while a
+  turn runs, Queue with words in it), where it waited for slk to draw
+  the panel again. It does not draw at once when the same commit
+  changed what slk says of the session (a refusal that comes with a
+  question): `draw` follows in that commit with a new button and its
+  still time, which the refusal's own draw would have taken from it,
+  and Enter would have denied the question with the refused words.
+  Words the page puts in the box start the still time (`primarySlkAt`)
+  for every press on the box (Enter, a click on its button, a click on
+  Interrupt): another thread's kept words, and a refusal's words coming
+  back, which may come under words he is about to send. The button is
+  the same one over another thread's words, so its own still record
+  says nothing of them; a click that came as his own request's answer
+  showed that thread would send words he had not read, or interrupt a
+  turn he had not seen. The still time counts from the frame that shows
+  the change (`slk.shownStamp`, the stamp the page's own still records
+  take), not from the draw: a page that paints the words 450 ms late
+  still gives him the whole still time to see them. A click on Queue
+  starts it too: the send empties the box, which turns the button into
+  Interrupt under his pointer, and the page's rule keeps a control his
+  own click changed in place as his aim, so the second click of a
+  double click would have interrupted the turn. Enter starts none by a
+  send: held down, its repeats find the box empty and send nothing, and
+  a message typed and sent right after another is not refused.
+  A panel he hid draws nothing: the box keeps the words of the thread
+  it last showed and no press reaches it, and when `s` shows the panel
+  the same draw swaps in the open thread's words and starts the still
+  time. A refusal that comes while the panel is hidden leaves the
+  button as it is when slk's state changed meanwhile, so the draw that
+  shows the panel finds the change and starts the still time. A write
+  the browser's storage refuses removes the stored copy, so a reload
+  brings back nothing older than what the page holds; the page keeps
+  every thread's words until then. A new or resumed session on a thread
+  gets the words typed for the session before it. Words typed as a
+  message and found again once the session asked a question are sent
+  by Enter as a denial with those words, as the button's word and the
+  key line say then.
 - **When slk draws it again.** The feeder draws the part when its key
   (`sessionPanelFed`) moves and looks at nothing else, so the key holds
   everything the draw (`buildSessionPanel`) reads that changes while slk
