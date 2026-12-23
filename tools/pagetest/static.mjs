@@ -825,9 +825,7 @@ check(`every layer has an el or says it draws nothing (drawsNothing), never both
     'pinned-rename': 'a field on the title it renames',
     react: 'the emoji picker: a grid of emoji under a field',
   };
-  const kindsKnown = [
-    { breach: 'workspaces: .wsrow has a height other than 32px in the t3 look: "height: 34px" (controlKinds.menu.row)', sees: "the workspaces menu's rows are 34 px high where every other menu's are 32", waits: 'a look at the pictures: its fix moves each row by 2 px' },
-  ];
+  const kindsKnown = [];
   // t3 is every rule of the stylesheets that holds in the t3 look alone:
   // [selector, its declarations], a rule inside a [data-look="t3"] block
   // or one whose selector starts with it.

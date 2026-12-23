@@ -34,7 +34,7 @@
   /* A command's name in the code face sits on the label's baseline. */
   .cmd-item { align-items: baseline; }
   .cmd-item .said { font-size: 11.5px; }
-  .wsrow { height: 34px; padding: 0 10px; font-weight: 400; }
+  .wsrow { height: 32px; padding: 0 10px; font-weight: 400; }
   .wsrow.unread { font-weight: 600; }
   .wsrow .ini { width: 22px; height: 22px; border-color: var(--line-strong); border-radius: 6px; background: var(--card); font-size: 10px; }
 

@@ -4965,8 +4965,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     kind's declarations or has a second height, with what to write.
     Every layer of the menus' rank is a menu there or says why it is
     no card of rows (a field, the emoji picker), so a new menu cannot
-    be left out. Found when it landed: the workspaces menu's rows are
-    34 px high (a row of `kindsKnown`: its fix moves each row). Not
+    be left out. Found when it landed: the workspaces menu's rows were
+    34 px high; they are 32 now, and `kindsKnown` is empty. Not
     read: a rule for a size of window (`@media`), the slk look, and
     what a row holds (its icon, its key cap). Rejected: one rule in
     one stylesheet that lists every menu, which is the stronger form
