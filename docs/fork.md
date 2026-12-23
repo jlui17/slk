@@ -2098,11 +2098,16 @@ How a turn reaches the screen, with no message rendered:
    pane's bordered output (`renderMessagesTop`, `renderThreadTop`,
    `renderUnfocusedWindow`) add their pane and its cache, on a cache hit
    as on a miss. A window drawn as a blank block, a pane the threads view
-   or the preview replaces, and a closed thread are never in it.
+   or the preview replaces, and a closed thread are never in it. The same
+   call gives the pane the turn's frame (`turnTo`), in its kept output
+   too: a tick reaches only the panes that show a mark, so a thread just
+   opened, a plan scrolled into the window and a pane no `View` drew for
+   a while would else show the frame they were last given (`◐` for a new
+   pane) until the next tick, a step apart from the marks beside them.
 4. **A tick swaps it in the App's kept output.** `turnPlanSpin`
    (`planspin_fork.go`) gives each recorded pane that showed a mark the
-   next frame, and `spliceRows` swaps the glyph in that pane's cached
-   bordered output. No pane version moves, so no pane is drawn again and
+   next frame (`turnTo`), and `spliceRows` swaps the glyph in that pane's
+   cached bordered output. No pane version moves, so no pane is drawn again and
    no entry is rendered.
 
 **The rule that keeps the tick honest: the chain lives only while a mark
@@ -2115,9 +2120,10 @@ or whose pane closes or shrinks to a blank block costs nothing per
 second. "On screen" means the last `View` drew it, by construction. What
 this adds to every frame: an `Update` gets one more arm in the reducer
 chain's type switches; a `View` appends one record per drawn pane to a
-reused slice and, while no chain runs, checks the parked state and reads
-one bool per recorded pane (no allocations; `BenchmarkAppViewIdle`
-moved within noise). The chain does not pause on terminal blur or after a time limit, as
+reused slice, sets each one's frame and, while no chain runs, checks
+the parked state and reads one bool per recorded pane (no allocations
+with no mark on screen, one per pane that shows a mark;
+`BenchmarkAppViewIdle` moved within noise). The chain does not pause on terminal blur or after a time limit, as
 Slack's does not in a visible window. A pane parked in a background herdr
 tab is not on screen (`PaneViewed`), so a tick there ends the chain and
 the first draw after the tab is shown again starts it.

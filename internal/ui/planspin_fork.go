@@ -48,10 +48,29 @@ type drawnPane struct {
 // before any path that returns without drawing them.
 func (s *planSpinState) beginFrame() { s.drawn = s.drawn[:0] }
 
-// drew records that this View drew pane, whose bordered output c keeps.
-// Each pane renderer calls it, on a cache hit as on a miss.
+// drew records that this View drew pane, whose bordered output c keeps,
+// and gives the pane the turn's frame. Each pane renderer calls it before
+// it draws, on a cache hit as on a miss. A tick reaches only the panes
+// that show a mark, so a pane made since, one whose marks were off screen
+// and one no View drew come here with the frame they were last given.
 func (s *planSpinState) drew(pane planSpinPane, c *panelCache) {
-	s.drawn = append(s.drawn, drawnPane{pane, c})
+	d := drawnPane{pane, c}
+	s.drawn = append(s.drawn, d)
+	d.turnTo(s.frame)
+}
+
+// turnTo gives the pane frame f for its next draws and swaps the glyph in
+// its kept bordered output (a top border row above the pane's rows), so
+// the pane is not drawn again.
+func (d drawnPane) turnTo(f int) {
+	drawn, rows := d.pane.SetPlanSpinFrame(f)
+	if drawn == f {
+		return // the pane shows this frame already
+	}
+	for i := range rows {
+		rows[i]++ // the top border
+	}
+	d.cache.output = spliceRows(d.cache.output, rows, blockkit.PlanSpinFrames[drawn], blockkit.PlanSpinFrames[f])
 }
 
 func (s *planSpinState) startCh() chan struct{} {
@@ -119,10 +138,8 @@ var reducePlanSpin reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 
 // turnPlanSpin advances the plan marks on screen one frame, or ends the
 // chain when none is on screen. Each pane the last View drew that showed
-// a mark gets the new frame for its next draw, and its kept bordered
-// output (a top border row above the pane's rows) has the glyph swapped
-// in place, so the pane is not drawn again. A tab parked in a background
-// herdr tab is not on screen, so it ends the chain too.
+// a mark is turned to the new frame (turnTo). A tab parked in a
+// background herdr tab is not on screen, so it ends the chain too.
 func (a *App) turnPlanSpin() tea.Cmd {
 	if !a.PaneViewed() {
 		a.planSpin.running = false
@@ -135,11 +152,7 @@ func (a *App) turnPlanSpin() tea.Cmd {
 			continue
 		}
 		turned = true
-		drawn, rows := d.pane.SetPlanSpinFrame(next)
-		for i := range rows {
-			rows[i]++ // the top border
-		}
-		d.cache.output = spliceRows(d.cache.output, rows, blockkit.PlanSpinFrames[drawn], blockkit.PlanSpinFrames[next])
+		d.turnTo(next)
 	}
 	if !turned {
 		a.planSpin.running = false

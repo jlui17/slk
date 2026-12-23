@@ -307,3 +307,91 @@ func TestSpliceRows(t *testing.T) {
 		t.Errorf("a row without the glyph, or past the end, must be left alone: %q", got)
 	}
 }
+
+const threadPlanTitle = "Rolling back the release (0 of 2 done)"
+
+func threadPlanItem(ts string) messages.MessageItem {
+	item := runningPlanItem(ts)
+	item.Blocks = blockkittest.Plan(threadPlanTitle, "in_progress", "pending")
+	return item
+}
+
+// Every mark on screen shows the same frame. A pane's marks come on
+// screen two ticks into the turn of the channel's plan (◑): a thread just
+// opened, a plan scrolled into the window, a thread shown again with the
+// output slk kept of it. Each showed the frame the pane had last been
+// given (◐ for a new pane) until the next tick.
+func TestPlanSpinMarksThatComeOnScreenMidTurnShowTheTurnsFrame(t *testing.T) {
+	parent := chatItems(1)[0]
+	twoTicksIn := func(t *testing.T, a *App) {
+		t.Helper()
+		screen(a)
+		if !startedByDraw(t, a) {
+			t.Fatal("the channel's plan did not start the chain")
+		}
+		for range 2 {
+			if spinTick(a) == nil {
+				t.Fatal("no next tick")
+			}
+			screen(a)
+		}
+	}
+	bothShow := func(t *testing.T, a *App, want string) {
+		t.Helper()
+		s := screen(a)
+		channel, thread := markBeside(t, s, runningPlanTitle), markBeside(t, s, threadPlanTitle)
+		if channel != want || thread != want {
+			t.Errorf("channel's mark %q, thread's mark %q, want %q on both", channel, thread, want)
+		}
+	}
+	cases := []struct {
+		name           string
+		before, during func(a *App)
+	}{
+		{
+			name: "a thread opened",
+			during: func(a *App) {
+				a.threadPanel.SetThread(parent, []messages.MessageItem{threadPlanItem("1700000000.000200")}, "C1", parent.TS)
+				a.threadVisible = true
+			},
+		},
+		{
+			name: "a plan scrolled into the window",
+			before: func(a *App) {
+				replies := append([]messages.MessageItem{threadPlanItem("1700000000.000200")}, chatItems(61)[1:]...)
+				a.threadPanel.SetThread(parent, replies, "C1", parent.TS)
+				a.threadVisible = true
+				a.threadPanel.GoToBottom()
+			},
+			during: func(a *App) { a.threadPanel.GoToTop() },
+		},
+		{
+			name: "a thread shown again with its kept output",
+			before: func(a *App) {
+				a.threadPanel.SetThread(parent, []messages.MessageItem{threadPlanItem("1700000000.000200")}, "C1", parent.TS)
+				a.threadVisible = true
+				screen(a)
+				a.threadVisible = false
+			},
+			during: func(a *App) { a.threadVisible = true },
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := planSpinApp(t, append(chatItems(3), runningPlanItem("1800000000.000100"))...)
+			if c.before != nil {
+				c.before(a)
+			}
+			twoTicksIn(t, a)
+			if s := screen(a); strings.Contains(s, threadPlanTitle) {
+				t.Fatalf("the thread's plan must be off screen during the two ticks:\n%s", s)
+			}
+			c.during(a)
+			bothShow(t, a, "◑")
+			if spinTick(a) == nil {
+				t.Fatal("no next tick")
+			}
+			bothShow(t, a, "◒")
+		})
+	}
+}
