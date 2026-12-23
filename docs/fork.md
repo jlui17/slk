@@ -855,6 +855,24 @@ section:
   Every one is held to a full rebuild by `invalidate_oracle_fork_test.go`;
   the four upstream tests that asserted a nil cache after
   `PatchUserName` assert the re-resolved mention instead.
+- `internal/ui/messages/model.go`, `internal/ui/thread/model.go` — a row
+  whose author is still shown by id takes the name the pane's store
+  holds as it enters the pane (`WithKnownNames`,
+  `messages/knownnames_fork.go`; hooked in `SetMessages`,
+  `AppendMessage`, `SetThread` and `AddReply`, and in the fork's
+  `prependOlder`). A fetch gives a row the id as its name while the
+  author is unknown and asks the resolver for the name; the answer and
+  the rows reach the App on their own, and `PatchUserName` names only
+  the rows a pane holds, so rows that came after the answer kept the id
+  until the conversation was loaded again. The answer comes first
+  whenever the fetch is still writing the cache as it lands: in 20 of 20
+  fetches with another connection writing for 150 ms, and in none of 20
+  on a quiet cache. Rejected: resolving at draw only (marks, prompts,
+  the suppress rules, the page and the thread's breadcrumb read the
+  row's name too), and naming the rows in the fetch as it returns them
+  (the answer can still land between that and the rows' arrival). Held
+  by `TestNameArrivedBeforeItsRows`, and with slk's own fetch and
+  resolver by `TestUserResolved_BeforeTheRowsThatAskedForIt`.
 - `internal/ui/messages/model.go` — the channel pane keeps the render
   cache of the width it was drawn at before (`widthSlot`,
   `widthcache_fork.go`), so a thread opening and closing switches

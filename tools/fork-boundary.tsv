@@ -1420,6 +1420,7 @@ internal/ui/messages/links_test.go	inplace	func TestMessageLinks
 internal/ui/messages/model.go	hook	func BlocksCarryBody	blockkit.RichTextToDrawnMrkdwn		
 internal/ui/messages/model.go	hook	func MessageTextSource	blockkit.RichTextToDrawnMrkdwn		
 internal/ui/messages/model.go	hook	func Model.AppendMessage	.markRelayout		
+internal/ui/messages/model.go	hook	func Model.AppendMessage	WithKnownName	as in SetMessages, for a message that arrives	TestNameArrivedBeforeItsRows
 internal/ui/messages/model.go	hook	func Model.ClampReactionNav	.markNavStale		
 internal/ui/messages/model.go	hook	func Model.EnterReactionNav	.markNavStale		
 internal/ui/messages/model.go	hook	func Model.ExitReactionNav	.markNavStale		
@@ -1437,6 +1438,7 @@ internal/ui/messages/model.go	hook	func Model.RemoveLocalSent	.markRelayout
 internal/ui/messages/model.go	hook	func Model.RemoveMessageByTS	.markRelayout		
 internal/ui/messages/model.go	hook	func Model.SetLastReadTS	.markRelayout		
 internal/ui/messages/model.go	hook	func Model.SetMessages	.markChangedStale		
+internal/ui/messages/model.go	hook	func Model.SetMessages	WithKnownNames	a row whose author is still shown by id takes the name the pane's store holds as it enters the pane: the name a fetch asked for can reach the App before the fetch's rows, and PatchUserName names only the rows a pane holds, so those rows kept the id	TestNameArrivedBeforeItsRows
 internal/ui/messages/model.go	hook	func Model.SetUserNames	ShowsUser		
 internal/ui/messages/model.go	hook	func Model.SetUserNames	usernames.Store		
 internal/ui/messages/model.go	hook	func Model.SwapLocalSent	.markRelayout		
@@ -2079,6 +2081,7 @@ internal/ui/thread/huddle_render_test.go	hook	func TestThreadParentHuddleShowsSt
 internal/ui/thread/huddle_render_test.go	inplace	func TestThreadParentHuddleNoRepliesIsNotice			
 internal/ui/thread/huddle_render_test.go	inplace	func TestThreadParentHuddleShowsStarter			
 internal/ui/thread/model.go	hook	func Model.AddReply	.relayoutReplies		
+internal/ui/thread/model.go	hook	func Model.AddReply	messages.WithKnownName	as in messages/model.go's SetMessages, for a reply that arrives	TestNameArrivedBeforeItsRows
 internal/ui/thread/model.go	hook	func Model.ClampReactionNav	.invalidateNav		
 internal/ui/thread/model.go	hook	func Model.EnterReactionNav	.invalidateNav		
 internal/ui/thread/model.go	hook	func Model.ExitReactionNav	.invalidateNav		
@@ -2093,6 +2096,8 @@ internal/ui/thread/model.go	hook	func Model.SetThread	.invalidateLayout
 internal/ui/thread/model.go	hook	func Model.SetThread	.reconcileReplies		
 internal/ui/thread/model.go	hook	func Model.SetThread	.restoreSelection		
 internal/ui/thread/model.go	hook	func Model.SetThread	.snapshotSelection		
+internal/ui/thread/model.go	hook	func Model.SetThread	messages.WithKnownName	as in messages/model.go's SetMessages, for the thread's first message	TestNameArrivedBeforeItsRows
+internal/ui/thread/model.go	hook	func Model.SetThread	messages.WithKnownNames	as in messages/model.go's SetMessages, for the thread's replies	TestNameArrivedBeforeItsRows
 internal/ui/thread/model.go	hook	func Model.SetUserNames	usernames.Store		
 internal/ui/thread/model.go	hook	func Model.SwapLocalSentReply	.relayoutReplies		
 internal/ui/thread/model.go	hook	func Model.UpdateMessageInPlace	.invalidateReplies		

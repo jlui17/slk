@@ -290,6 +290,7 @@ func (m *Model) SetThread(parent messages.MessageItem, replies []messages.Messag
 	m.channelID = channelID
 	m.threadTS = threadTS
 	replies, _, _ = messages.Visible(m.hide, replies)
+	parent, replies = messages.WithKnownName(m.userNames, parent), messages.WithKnownNames(m.userNames, replies) // fork: messages/knownnames_fork.go
 	// fork: invalidate_fork.go keeps the render of every reply that is
 	// unchanged, which covers the refetch that returns the same replies.
 	m.reconcileReplies(parent, replies, sameThread)
@@ -380,6 +381,7 @@ func (m *Model) AddReply(msg messages.MessageItem) {
 			}
 		}
 	}
+	msg = messages.WithKnownName(m.userNames, msg) // fork: messages/knownnames_fork.go
 	m.replies = append(m.replies, msg)
 	m.relayoutReplies() // fork: invalidate_fork.go
 	m.selected = len(m.replies) - 1

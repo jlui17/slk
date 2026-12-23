@@ -23,6 +23,7 @@ func oldestNonEphemeralTS(msgs []MessageItem) string {
 // ephemerals ahead of that message laid among older by ts. The
 // selection stays on its message.
 func (m *Model) prependOlder(older []MessageItem) {
+	older = WithKnownNames(m.userNames, older) // knownnames_fork.go
 	lead := slices.IndexFunc(m.messages, func(msg MessageItem) bool { return !msg.Ephemeral })
 	if lead < 0 {
 		lead = len(m.messages)

@@ -926,7 +926,8 @@ func (m *Model) SetMessages(msgs []MessageItem) {
 			m.channelName, oldSummary, newSummary)
 	}
 	msgs, m.hiddenOldest, m.hiddenNewest = Visible(m.hide, msgs)
-	m.markChangedStale(msgs) // fork: invalidate_fork.go
+	msgs = WithKnownNames(m.userNames, msgs) // fork: knownnames_fork.go
+	m.markChangedStale(msgs)                 // fork: invalidate_fork.go
 	m.messages = msgs
 	m.ClearSelection()
 	// Force the next View() to re-snap yOffset to the new selection -- without
@@ -963,6 +964,7 @@ func (m *Model) AppendMessage(msg MessageItem) {
 			}
 		}
 	}
+	msg = WithKnownName(m.userNames, msg) // fork: knownnames_fork.go
 	m.messages = append(m.messages, msg)
 	m.markRelayout() // fork: only the new entry is rendered
 	m.dirty()
