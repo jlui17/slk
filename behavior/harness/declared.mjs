@@ -23,7 +23,7 @@ const TESTS = 'behavior/tests';
 
 // A string literal: quoted one way, with no ${} in it.
 const LITERAL = String.raw`(?:'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)"|` + '`((?:\\\\.|[^`\\\\$])*)`)';
-const CALL = new RegExp(String.raw`\bbehavior(\.todo)?\(\s*${LITERAL}\s*,\s*${LITERAL}\s*,(?:\s*${LITERAL})?`, 'g');
+const CALL = new RegExp(String.raw`(?<!\.)\bbehavior(\.todo)?\(\s*${LITERAL}\s*,\s*${LITERAL}\s*,(?:\s*${LITERAL})?`, 'g');
 const text = (...quoted) => quoted.find((q) => q !== undefined).replace(/\\(.)/gs, (_, c) => (c === 'n' ? '\n' : c));
 
 export function testFiles(area) {
@@ -32,9 +32,8 @@ export function testFiles(area) {
   return fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.test.mjs')).map((f) => path.join(TESTS, area || '', f)).sort();
 }
 
-// declarations answers { found, unread } for one file's source: unread
-// counts the calls of behavior( whose id and sentence are not plain
-// literals.
+// declarations answers one file's tests, read from its source. A call of
+// another thing's behavior (o.behavior(…)) is none.
 export function declarations(source, file) {
   const found = [];
   const chrome = /\bchromeForThisFile\s*\(/.test(source);
@@ -42,11 +41,11 @@ export function declarations(source, file) {
     const id = text(m[2], m[3], m[4]);
     found.push({ id, area: id.split('/')[0], sentence: text(m[5], m[6], m[7]), todo: m[1] ? (m[8] ?? m[9] ?? m[10] ?? '') && text(m[8], m[9], m[10]) : undefined, file, chrome });
   }
-  return { found, unread: (source.match(/\bbehavior(\.todo)?\(/g) || []).length - found.length };
+  return found;
 }
 
 export function declared(area) {
-  return testFiles(area).flatMap((file) => declarations(fs.readFileSync(path.join(repo, file), 'utf8'), file).found);
+  return testFiles(area).flatMap((file) => declarations(fs.readFileSync(path.join(repo, file), 'utf8'), file));
 }
 
 // entries is the ids of a catalogue file's entries.

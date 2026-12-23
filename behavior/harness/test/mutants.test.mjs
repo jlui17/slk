@@ -31,11 +31,11 @@ test('a change is made at the one place that reads as the lines to find, whateve
 test('the tests of a file are listed from its text, and a file that breaks a writer\'s rule is found', () => {
   const file = 'behavior/tests/slack-wire/x.test.mjs';
   const ok = `import assert from 'node:assert/strict';\nimport { behavior } from '../../harness/behavior.mjs';\nimport { helper } from './helper.mjs';\nbehavior('slack-wire/a-b', 'it\\'s so', async (t) => {});\nbehavior.todo(\n  "slack-wire/c",\n  \`later\`,\n  'needs the clock',\n);\n`;
-  assert.deepEqual(declarations(ok, file).found.map((d) => [d.id, d.sentence, d.todo]), [['slack-wire/a-b', 'it\'s so', undefined], ['slack-wire/c', 'later', 'needs the clock']]);
+  assert.deepEqual(declarations(ok, file).map((d) => [d.id, d.sentence, d.todo]), [['slack-wire/a-b', 'it\'s so', undefined], ['slack-wire/c', 'later', 'needs the clock']]);
   assert.deepEqual(testFileFindings(file, ok), []);
   // A file that takes a Chrome marks every test in it.
-  assert.deepEqual(declarations(ok, file).found.map((d) => d.chrome), [false, false]);
-  assert.deepEqual(declarations(`import { chromeForThisFile } from '../../harness/page.mjs';\nconst chrome = chromeForThisFile();\n${ok}`, file).found.map((d) => d.chrome), [true, true]);
+  assert.deepEqual(declarations(ok, file).map((d) => d.chrome), [false, false]);
+  assert.deepEqual(declarations(`import { chromeForThisFile } from '../../harness/page.mjs';\nconst chrome = chromeForThisFile();\n${ok}`, file).map((d) => d.chrome), [true, true]);
 
   const finds = (source, what) => assert.ok(testFileFindings(file, source, new Map([['slack-wire/taken', 'another file']])).some((f) => f.includes(what)), `a finding with "${what}"`);
   finds(`import fs from 'node:fs';\n${ok}`, 'loads node:fs');

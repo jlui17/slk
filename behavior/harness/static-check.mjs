@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { declarations } from './declared.mjs';
+import { areaFile, mutantFile, resolved } from './writers-file.mjs';
 
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 // This file is the one place the names are written down.
@@ -71,9 +72,18 @@ export function findings() {
 }
 
 // What a file under behavior/tests may load: node's assert, the four
-// files of the harness that are meant for tests, and files beside it.
-// docker.mjs, doctor.mjs and the rest are the harness's own.
-const LOADS = /^(node:assert(\/strict)?|\.\.\/\.\.\/harness\/(world|behavior|page|terminal)\.mjs|\.\/[A-Za-z0-9_.\/-]+)$/;
+// files of the harness that are meant for tests, and files of its own
+// area. docker.mjs, doctor.mjs and the rest are the harness's own. A
+// name of a file holds letters, digits, . _ - and / and ends as code
+// does, and is judged by the file it resolves to from the file that
+// loads it.
+const FOR_TESTS = ['world', 'behavior', 'page', 'terminal'].map((name) => `behavior/harness/${name}.mjs`);
+const mayLoad = (file, from) => /^node:assert(\/strict)?$/.test(from) || (/^\.\.?\/[A-Za-z0-9_.\/-]+\.[cm]?js$/.test(from) && (FOR_TESTS.includes(resolved(file, from)) || resolved(file, from).startsWith(`${file.split('/').slice(0, 3).join('/')}/`)));
+// What an area's folder holds, by ending, and nothing else: code, which
+// is read as JavaScript, and data. node runs other endings too
+// (TypeScript), which the check does not read.
+const JAVASCRIPT = /\.[cm]?js$/;
+const DATA = /\.(json|md|tsv|txt)$/;
 
 // A writer's own JavaScript (a file of an area, a mutant of the fake)
 // runs on the Mac as the owner. These are the ways it would reach past
@@ -81,36 +91,63 @@ const LOADS = /^(node:assert(\/strict)?|\.\.\/\.\.\/harness\/(world|behavior|pag
 // network, and the ones that lead to every other module. A check in the
 // same process catches a mistake, not an attack.
 const REACHES = ['fetch', 'WebSocket', 'EventSource', 'process', 'globalThis', 'global', 'require', 'Function', 'eval'].map((name) => [new RegExp(`\\b${name}\\b`), name]);
+// The catalogue's own words are not code, and an entry may be named for
+// one of these ("another-users-process-is-refused"). So no check reads
+// the literals that are an entry's id and sentence and a todo's reason,
+// nor, in a mutant of the fake, what it breaks and the tests and words
+// it kills. Everywhere else in the file, code, string or comment, the
+// words are found as before. The catalogue is not in the repo, so an id
+// and a sentence are not compared with it.
+//
+// Which literals those are, what a file loads and what it declares come
+// from the file read as JavaScript (writers-file.mjs, where each rule
+// is), not from its text.
+const blanked = (source, spans) => spans.reduce((text, [from, to]) => text.slice(0, from) + ' '.repeat(to - from) + text.slice(to), source);
 const reaches = (file, source) => REACHES.filter(([re]) => re.test(source)).map(([, name]) => `${file} uses ${name}: a writer's file speaks to slk and to the fake Slack through the harness, and to nothing else`);
 
 // mutantFileFindings is what a mutant of the fake (<name>.mutant.mjs)
 // breaks of the writers' rules: it is given the fake Slack and loads
 // nothing.
 export function mutantFileFindings(file, source) {
-  const out = reaches(file, source);
-  if (/^\s*import\b|\bimport\s*\(|\bfrom\s*['"]/m.test(source)) out.push(`${file} loads a file: a mutant of the fake is given the fake Slack (answer, adjust, http) and loads nothing`);
+  const facts = mutantFile(source);
+  const out = reaches(file, blanked(source, facts.unread));
+  if (facts.error) out.push(`${file} does not read as JavaScript: ${facts.error}`);
+  if (facts.loads.length) out.push(`${file} loads a file: a mutant of the fake is given the fake Slack (answer, adjust, http) and loads nothing`);
   return out;
 }
 
 // testFileFindings is what one file under behavior/tests breaks of the
-// writers' rules. ids collects every id declared so far, by file.
+// writers' rules. ids collects every id declared so far, by file. A data
+// file holds no load, timer or declaration, and the refused words no
+// more than code does.
 export function testFileFindings(file, source, ids = new Map()) {
+  if (!JAVASCRIPT.test(file)) return DATA.test(file) ? reaches(file, source) : [`${file} is not a file an area holds: its code is .mjs, .js or .cjs, and its data .json, .md, .tsv or .txt`];
   const out = [];
   const area = file.split('/')[2];
-  for (const m of source.matchAll(/\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]/g)) {
-    const what = m[1] || m[2];
-    if (!LOADS.test(what) || what.includes('..', 1) && !what.startsWith('../../harness/')) out.push(`${file} loads ${what}: a file of an area loads node:assert, the harness's world.mjs, behavior.mjs, page.mjs and terminal.mjs, and files of its own area`);
+  const facts = areaFile(source, file);
+  const read = blanked(source, facts.unread);
+  for (const from of facts.loads) {
+    if (from === null) out.push(`${file} loads a file whose name is not written out`);
+    else if (!mayLoad(file, from)) out.push(`${file} loads ${from}: a file of an area loads node:assert, the harness's world.mjs, behavior.mjs, page.mjs and terminal.mjs, and files of its own area`);
   }
-  out.push(...reaches(file, source));
-  if (/\bimport\s*\(\s*[^'"\s]/.test(source)) out.push(`${file} loads a file whose name is not written out`);
-  if (/\bset(Timeout|Interval)\b/.test(source)) out.push(`${file} uses a timer: a test waits on what it can observe (until), or says what must stay so and for how long (stays)`);
+  out.push(...reaches(file, read));
+  if (facts.error) out.push(`${file} does not read as JavaScript: ${facts.error}`);
+  if (facts.own.length) out.push(`${file} holds the name behavior, or the harness's behavior.mjs, where it is not the harness's (${facts.own.join(', ')}): a file of an area takes behavior from the harness's behavior.mjs by import { behavior, … }, under that name, calls it, behavior(…) and behavior.todo(…), and uses the name for nothing else but a property`);
+  if (/\bset(Timeout|Interval)\b/.test(read)) out.push(`${file} uses a timer: a test waits on what it can observe (until), or says what must stay so and for how long (stays)`);
   if (!file.endsWith('.test.mjs')) {
-    if (/\bbehavior(\.todo)?\(/.test(source)) out.push(`${file} declares a test and is not named <name>.test.mjs`);
+    if (facts.calls) out.push(`${file} declares a test and is not named <name>.test.mjs`);
     return out;
   }
-  const { found, unread } = declarations(source, file);
-  if (unread) out.push(`${file} declares ${unread} tests whose id and sentence are not plain string literals, so they cannot be listed`);
-  if (!found.length && !unread) out.push(`${file} declares no test: a test is behavior('<area>/<entry-id>', '<sentence>', …)`);
+  if (file.split('/').length !== 4) out.push(`${file} is a test file in a folder under behavior/tests/${area}: an entry's test lives in its own area's folder`);
+  // What the file declares (the parse) against what the listing reads
+  // from its text (declared.mjs), id by id: a call whose id or sentence
+  // is not written out, and one the listing cannot read (a comment
+  // inside the call).
+  const found = declarations(source, file);
+  const missed = facts.declared.filter((id) => !found.some((d) => d.id === id));
+  const unread = facts.calls - facts.declared.length + missed.length;
+  if (unread) out.push(`${file} declares ${unread} tests whose id and sentence are not plain string literals, so they cannot be listed${missed.length ? `: ${missed.join(', ')}` : ''}`);
+  if (!found.length && !facts.calls) out.push(`${file} declares no test: a test is behavior('<area>/<entry-id>', '<sentence>', …)`);
   for (const d of found) {
     if (!/^[a-z-]+\/[a-z0-9-]+$/.test(d.id)) out.push(`${file} declares "${d.id}": an id is <area>/<entry-id>`);
     else if (d.area !== area) out.push(`${file} declares ${d.id}, an entry of another area`);

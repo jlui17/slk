@@ -98,9 +98,24 @@ The rules. `harness/static-check.mjs` holds the ones a program can check.
 
 - A test reads no Go and loads only `node:assert`, the harness's
   `world.mjs`, `behavior.mjs`, `page.mjs` and `terminal.mjs`, and files of
-  its own area. It speaks to slk and to the fake Slack through those and
-  through nothing else: no `fetch`, `WebSocket`, `process`, `globalThis` or
-  `require`. A `.mutant.mjs` loads nothing at all.
+  its own area; what an import names is judged by the file it resolves
+  to, and the name holds letters, digits, `.`, `_`, `-` and `/` and ends
+  in `.mjs`, `.js` or `.cjs`. It speaks to slk and to the fake Slack
+  through those and through nothing else: no `fetch`, `WebSocket`,
+  `process`, `globalThis` or `require`. A `.mutant.mjs` loads nothing at
+  all. An area's folder holds code as `.mjs`, `.js` or `.cjs` and data as
+  `.json`, `.md`, `.tsv` or `.txt`, and no other file (node runs
+  TypeScript, which the check does not read). Data is not read as code,
+  is not loaded by an import, and holds those words no more than code
+  does. A test file sits in its area's folder itself, not in a folder
+  under it. The catalogue's own words may hold them: an entry's id
+  and sentence and a todo's reason, in a `behavior(…)` or
+  `behavior.todo(…)` that is a statement of the file itself (not inside a
+  function or a block), and a `.mutant.mjs`'s `breaks` and `kills`,
+  written as plain strings. In exchange the name `behavior` is the
+  harness's alone: a file of an area takes it from `behavior.mjs` by
+  `import { behavior, … }` and in no other way, calls it, and gives the
+  name to nothing else (a property named `behavior` is fine).
 - One behavior per test, declared with `behavior(id, sentence, fn)`, both
   written out as plain strings, in the catalogue's words. An id is declared
   once in the repo.
@@ -341,8 +356,30 @@ lives, is not touched; nor is one whose runner `ps` could not answer for
 - The page driver loads `tools/pagetest/lib.mjs`, which reads Go source
   when it loads.
 - The doctor looks before slk starts and at the test's end, not in between.
-- The static check finds whole names only. A name put together from parts,
-  or one that arrives in a variable, passes it.
+- The static check is not a wall. It stops a writer who reaches outside
+  the harness by mistake or by the nearest shortcut (a `fetch`, an import
+  of `node:fs`, a timer), and it makes the harness's way the easy one. A
+  writer who sets out to get round it does, on the first try:
+  `[].constructor.constructor('return pro' + 'cess')()` passes it and
+  answers node's `process`, as does any name put together from parts or
+  arriving in a variable. What a file means to do is for the independent
+  reader of each wave to judge, and for the sealing of the test's node
+  process when it runs (today its emptied environment and nothing more);
+  a check that reads a file sees neither. It does not see what a file
+  does to node's own objects either: one that replaces
+  `String.prototype.trim`, `RegExp.prototype.exec` or `Set.prototype.add`
+  before it declares a test is handed the id and the sentence the check
+  left unread, and a `.mutant.mjs` that replaces `Object.keys` or
+  `Object.assign` is handed its own `breaks` and `kills`. Two plainer
+  ways are left open on purpose, because closing them cost an honest
+  writer more than it kept out: a test is given node's own context, so
+  `t.name` holds its id and sentence, and a `.mutant.mjs`'s code may read
+  its own `breaks` and `kills`.
+  It reads a writer's file with acorn, the parser node carries for its
+  own REPL and does not offer to programs (`harness/writers-file.mjs`
+  takes its source from node's table of built-in sources): a node that
+  no longer holds it stops every run until the check is given another
+  parser.
 - The doctor's two trust lines that ask the fake over HTTPS measure curl.
   That slk itself refuses a certificate of another authority is measured by
   `harness/test/untrusted-certificate.test.mjs`.
