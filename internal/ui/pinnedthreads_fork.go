@@ -41,6 +41,10 @@ type pinnedThreads struct {
 	team    string
 	entries map[pinned.Key]*pinnedEntry
 	groups  []pinned.ThreadGroup // the workspace's thread groups (pinnedthreads_groups_fork.go)
+	// groupsListFailed says the last read of the groups failed: groups is
+	// none, and a group slk does not know may be there all the same
+	// (pinnedGroupLeft).
+	groupsListFailed bool
 	// version is the store's version the entries were read at.
 	version int64
 	// gen moves with every change to a pin, a thread or the order:
@@ -554,8 +558,12 @@ func reducePinnedMsg(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		return a.pinnedTick(m), true
 	case pinnedLoadRetryMsg:
 		return a.pinnedLoadRetry(m), true // pinnedthreads_loadretry_fork.go
+	case pinnedWroteMsg:
+		a.threadPage.pinnedWriteEnded(m.action, nil) // threadpage_pinnedwrites_fork.go
+		return nil, true
 	case pinnedWriteFailedMsg:
-		return tea.Batch(toastWithClear(a, "slk could not save that change to a pinned thread: "+m.err.Error(), 4*time.Second),
+		a.threadPage.pinnedWriteEnded(m.action, m.err)
+		return tea.Batch(toastWithClear(a, pinnedWriteFailure(m.err), 4*time.Second),
 			a.pinnedVersionMoved(-1)), true
 	case pinnedChangeFailedMsg:
 		return a.pinnedChangeFailed(), true // pinnedthreads_moves_fork.go
@@ -581,7 +589,7 @@ func (a *App) pinnedLoaded(m PinnedThreadsLoadedMsg) tea.Cmd {
 	if wait := a.waitForPinnedUsers(m, threads...); wait != nil {
 		return wait
 	}
-	p.team, p.version, p.groups = m.Team, m.Version, m.Groups
+	p.team, p.version, p.groups, p.groupsListFailed = m.Team, m.Version, m.Groups, m.GroupsListFailed
 	missed := p.missed
 	p.missed = 0
 	p.loadErr, p.loadRetry = nil, 0

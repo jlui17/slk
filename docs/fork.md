@@ -10392,6 +10392,63 @@ a thread; `pinnedThread`; `pinnedOptions`; `pinnedOffline`;
   could land swapped. Pins keep whole seconds in memory as the store
   does, so a pin read back equals the pin written and Undo still finds
   the row as its move left it.
+- **The page's answer waits for the write.** A write is queued, so as
+  a page action's `do` returns nothing is stored yet. The action's
+  outcome is Pending until the store answered every write its `do`
+  queued through `pinnedWrite` (`doPageAction` counts them), then Done
+  with what the `do` said it did (`:agent` answers "Marked agent thread
+  (@Pilot)."); the first write the store refuses makes it Failed, with
+  the reason, through `settleOutcome`, and takes down the notice of the
+  action's move: "Settled" with Undo beside the failure would say two
+  opposite things, and that Undo would take back a move that was not
+  made. Only that notice: one shown while the `do` ran whose ID no
+  move's record has is another thread's (a rename ends another
+  thread's Auto rename, which says "Auto rename failed") and stays. The row
+  still moves at once, and slk reads the pins again after a refused
+  write, so the page draws what is stored. The reason is the
+  terminal's toast (`pinnedWriteFailure`). A group that is gone is the
+  one refusal he can meet in normal use, another slk having ungrouped
+  it a moment ago (`pinned.ErrThreadGroupGone`), and is said plainly,
+  in the words of the move: "That group is gone, so the thread was not
+  moved.", "… so the move was not undone." for Undo, "… so nothing was
+  done." for an action on the group itself. A move into a group slk
+  already knows is gone is refused before any write in the same words
+  as the store's refusal of it (`refuseMoveInto`). Any other refusal is "slk
+  could not save that change to a pinned thread: …" with the store's
+  reason, which he sees nowhere else. It
+  used to answer Done as slk took the action, and a refused write
+  reached the page only as a toast after that answer: Undo of a move
+  out of a group another slk had just ungrouped answered done and
+  undid nothing. A write's `tea.Cmd` carries the store's answer, so a
+  caller hands it on; an outcome whose Cmd was dropped would stay
+  Pending. Not counted: a change slk makes on its own while a `do`
+  runs (`changePinned`: an opened thread no longer reads "Woke"),
+  which is no part of his move, and the session tables' writes
+  (`sessionWrite`), whose failure is only logged. While an action is
+  Pending the same action again is refused, as for every Pending
+  action ("The same change once"). On the page the keys wait while a
+  request that may move them is Pending, and of the actions that write
+  here two are such: the picker's pin (`pin-thread`) and the command
+  line (`command`, for `:agent`). The wait is for the store's answer;
+  a write waits at most the cache's 5 s `busy_timeout` on another
+  slk's write lock. A key pressed meanwhile does nothing and the key line says "Opening…",
+  with Esc to stop waiting, as for every such request; Failed gives
+  the keys back where they were and the sender says the reason in a
+  toast (the `picker` page check's row "pending, then failed").
+  `TestPinnedPage_AnActionIsPendingUntilTheStoreAnsweredItsWrite`,
+  `TestPinnedPage_AWriteTheStoreRefusesFailsTheAction` and
+  `TestPinnedPage_ARefusedWriteTakesTheActionsNoticeDown` post each
+  action that writes on a store that takes the write and on one that
+  refuses it; `TestPinnedPage_AgentStillSaysWhatItDidOnceItsPinIsStored`
+  and `TestPinnedPage_ARefusedRenameLeavesAnotherThreadsNotice` hold
+  the reason and the other thread's notice;
+  `threadpage_pinnedwrites_cases_fork_test.go` holds two actions
+  pending at once, an action of two writes and the writes that are no
+  action's; `TestPlaceThread_AGroupAnotherSlkUngroupedFailsInPlainWords`
+  holds the words on the real cache. Rejected: writing on the update loop so that `do` knows
+  the answer, which would hold every key behind a busy database; and
+  answering Done and correcting it later, which the page cannot hear,
+  an outcome that settled being read once.
 - **Limits.** A mark-unread counts its boundary reply as unread, as the
   tracked thread does. A thread found by a reply's bot mention has no
   earlier messages for the judge until it is read again. The 120 s
@@ -11009,8 +11066,19 @@ terminal show no groups.
       so the move was not undone."), and makes no such group again.
       When the ungroup was another slk's and slk has not read the store
       yet, its write names the group by id alone, the store refuses it,
-      and the reason reaches the page as a toast after the action
-      answered done.
+      and the page's Undo fails with the same sentence ("The page's
+      answer waits for the write").
+    - *A group slk does not know* is one that is gone, whose id a row
+      still holds: Undo of an unpin writes the row as it was, and its
+      group, having kept a thread, may have been ungrouped meanwhile.
+      slk draws such a thread in no group, so a move of it leaves no
+      group, and Undo puts it back in none, with the place it had. Undo
+      used to write the gone id, which the store refuses. That holds
+      only while slk's last read of the groups worked. When it failed
+      (`groupsListFailed`) slk knows no group though each may be there, so
+      the move's record keeps the id and Undo writes it back: the store
+      puts the thread in its group again, or refuses when the group
+      really went.
     - *Accepted.* A group made again can share its name with a group
       made meanwhile, as a rename can already make two of one name. It
       returns under the name it had at the move, though it was renamed
@@ -11019,7 +11087,9 @@ terminal show no groups.
 
     `TestPlaceThread_UndoIntoAGroupThatIsGone`,
     `TestPlaceThread_UndoPutsTheThreadBackInAGroupAnotherSlkDeleted`,
-    `TestPlaceThread_UndoDoesNotBringBackAGroupAnotherSlkUngrouped` and
+    `TestPlaceThread_UndoDoesNotBringBackAGroupAnotherSlkUngrouped`,
+    `TestPlaceThread_UndoOfADragOfAThreadWhoseRowHoldsAGoneGroup`,
+    `TestPlaceThread_UndoOfADragWhileTheGroupsWereNotRead` and
     `TestUnpin_UndoPutsTheThreadBackInTheGroupTheUnpinEmptied` hold it
     for slks of this build, and `TestAcrossBinaries`'s Undo sentence
     beside each older build, for a place and for an unpin.

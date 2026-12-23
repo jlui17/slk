@@ -56,23 +56,25 @@ func (a *App) pinnedGroupService() PinnedThreadGroupService {
 
 // loadThreadGroups is team's groups, read off the update loop; none when
 // the store keeps none or the read failed (their threads then draw
-// ungrouped until the next read).
-func loadThreadGroups(svc PinnedThreadService, team string) []pinned.ThreadGroup {
+// ungrouped until the next read), and listFailed says the read failed.
+func loadThreadGroups(svc PinnedThreadService, team string) (groups []pinned.ThreadGroup, listFailed bool) {
 	g, ok := svc.(PinnedThreadGroupService)
 	if !ok {
-		return nil
+		return nil, false
 	}
 	groups, err := g.ThreadGroups(team)
 	if err != nil {
 		debuglog.General("pinned threads: thread groups of %s: %v", team, err)
-		return nil
+		return nil, true
 	}
-	return groups
+	return groups, false
 }
 
-// pinnedGroupsReloaded takes the groups a read of the store found.
-func (a *App) pinnedGroupsReloaded(groups []pinned.ThreadGroup) {
+// pinnedGroupsReloaded takes the groups a read of the store found, or
+// that the read of them failed (listFailed).
+func (a *App) pinnedGroupsReloaded(groups []pinned.ThreadGroup, listFailed bool) {
 	p := &a.pinnedThreads
+	p.groupsListFailed = listFailed
 	if !slices.Equal(p.groups, groups) {
 		p.groups = groups
 		p.changed()
@@ -90,14 +92,23 @@ func (a *App) pinnedGroup(id int64) (pinned.ThreadGroup, bool) {
 }
 
 // pinnedGroupLeft is what a move's record keeps, for Undo, of the group
-// id it takes the pinned thread k out of: the group as slk knows it now
-// (its id alone when slk does not know it), and whether the move
-// empties it, k being the last pinned thread slk knows in it. Undo
-// makes an emptied group again when its row is gone; a group that kept
-// a thread and is gone was ungrouped, and stays gone (undoPinnedMove).
+// id it takes the pinned thread k out of: the group as slk knows it
+// now, and whether the move empties it, k being the last pinned thread
+// slk knows in it. Undo makes an emptied group again when its row is
+// gone; a group that kept a thread and is gone was ungrouped, and stays
+// gone (undoPinnedMove). A group slk does not know, its last read of
+// the groups having worked, is no group: the row holds the id of one
+// that is gone (Undo of an unpin writes the row as it was), slk draws
+// the thread in none (pinnedKnownGroup), and Undo puts it back in none,
+// where writing the id again would be refused by the store. When that
+// read failed (groupsListFailed) slk knows no group and each may be there
+// all the same: the record keeps the id, which Undo writes back.
 func (a *App) pinnedGroupLeft(k pinned.Key, id int64) (g pinned.ThreadGroup, emptied bool) {
 	g, ok := a.pinnedGroup(id)
-	if !ok {
+	switch {
+	case !ok && !a.pinnedThreads.groupsListFailed:
+		return pinned.ThreadGroup{}, false
+	case !ok:
 		g = pinned.ThreadGroup{ID: id}
 	}
 	for other, e := range a.pinnedThreads.entries {
@@ -183,9 +194,23 @@ func (a *App) refuseThreadGroup(id int64) string {
 		return refuseNoGroups
 	}
 	if _, ok := a.pinnedGroup(id); !ok {
-		return "That group is gone, so nothing was done."
+		return refuseGroupGone
 	}
 	return ""
+}
+
+// refuseGroupGone refuses an action on a group that is gone.
+const refuseGroupGone = "That group is gone, so nothing was done."
+
+// refuseMoveInto says why slk will not move a thread into the active
+// workspace's group id, or "": for a group that is gone, the words the
+// store's refusal of the same move has (errPinnedMoveGroupGone).
+func (a *App) refuseMoveInto(id int64) string {
+	why := a.refuseThreadGroup(id)
+	if why == refuseGroupGone {
+		return pinnedRefusal(errPinnedMoveGroupGone)
+	}
+	return why
 }
 
 // pageSetThreadGroup puts the action's pinned thread in the group it
@@ -194,7 +219,7 @@ func (a *App) refuseThreadGroup(id int64) string {
 func (a *App) pageSetThreadGroup(act gui.Action) (tea.Cmd, pageOutcome) {
 	id := act.Args.(*gui.SetThreadGroup).Group
 	if id != 0 {
-		if why := a.refuseThreadGroup(id); why != "" {
+		if why := a.refuseMoveInto(id); why != "" {
 			return nil, refused(why)
 		}
 	} else if a.pinnedGroupService() == nil {

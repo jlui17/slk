@@ -38,6 +38,10 @@ const noticeOf = (k, id) => {
 const state = {
   pinned: day, preview: fx('preview-none.html'), channel: fx('channel.html'), thread: base('thread'), head: base('head'),
   outcomes: [], answer: {}, delay: {}, loading: new Set(),
+  // held: the next answer reads pending until the check calls
+  // state.settleHeld, as slk's does while its store has not answered the
+  // write.
+  held: false, settleHeld: null,
 };
 const parts = {
   box: () => base('box'),
@@ -59,7 +63,7 @@ const s = await stub({
   part: (n) => parts[n]?.(),
   parts: Object.keys(parts),
   // A pin given a delay is answered late, by the outcomes part alone.
-  answersMovers: () => !!state.delay['pin-thread'],
+  answersMovers: () => !!state.delay['pin-thread'] || state.held,
   action(b, res) {
     res.statusCode = 202;
     res.end();
@@ -80,6 +84,17 @@ const s = await stub({
     if (b.type === 'undo-thread-move' && st === 'done') {
       state.pinned = day;
       s.push('pinned');
+    }
+    if (state.held) {
+      const o = [b.id, 'pending', ''];
+      state.outcomes.push(o);
+      s.push('outcomes');
+      state.held = false;
+      state.settleHeld = () => {
+        o.splice(1, 2, st, why);
+        s.push('outcomes');
+      };
+      return;
     }
     setTimeout(() => {
       state.outcomes.push([b.id, st, why]);
@@ -370,6 +385,39 @@ await sleep(800);
 w = await where();
 check('a pin answered after the reader stopped waiting and moved on opens no view and takes no keyboard', w.view === 'pick' && w.col === 'channel' && w.sel === tss[2], w);
 delete state.delay['pin-thread'];
+await reset();
+
+// A pin slk holds pending, then fails: slk answers a pin once its store
+// took the write, and failed when the store refused it (internal/ui,
+// doPageAction). While it is pending the keys wait, as for every request
+// that opens something; the failure gives them back where they were, and
+// the picker says slk's reason.
+const unsaved = 'slk could not save that change to a pinned thread: database is locked.';
+await page.key('n');
+await selectMsg(3);
+await until(async () => (await where()).pv === key(3));
+state.held = true;
+state.answer['pin-thread'] = ['failed', unsaved];
+from = s.posts.length;
+await page.key('Enter');
+await until(async () => !!state.settleHeld && (await js('!!slk.chosen()?.waiting')));
+await sleep(150); // the page has heard the pin is pending
+await page.key('k');
+await sleep(150);
+const waiting = { ...(await where()), waits: await js('!!slk.chosen()?.waiting') };
+check('a pin slk has not answered yet (pending): a key moves nothing, and the key line says "Opening…"',
+  posted(from, 'pin-thread').length === 1 && waiting.waits && waiting.view === 'pick' && waiting.sel === tss[3] && waiting.hints[0] === 'Opening…', waiting);
+const failureSaid = () => js(`(() => { const t = document.querySelector('#keyline-right > .toast'); return !!t && !t.hidden && t.dataset.kind === 'failed' && t.title === ${JSON.stringify(unsaved)}; })()`);
+state.settleHeld();
+state.settleHeld = null;
+await until(failureSaid, 2000);
+const failed = { ...(await where()), said: await failureSaid(), waits: await js('!!slk.chosen()?.waiting'), held: await js('slk.holding()'), notice: await js("!!document.querySelector('#pn-toast .pn-undo')?.getClientRects().length") };
+await page.key('k');
+await sleep(150);
+w = await where();
+check('pending, then failed: the keys come back and the failure is said',
+  failed.said && !failed.waits && !failed.held && !failed.notice && failed.view === 'pick' && failed.col === 'channel' && failed.sel === tss[3] && w.view === 'pick' && w.sel === tss[2], { failed, after: w });
+delete state.answer['pin-thread'];
 await reset();
 
 // ---------- The mouse ----------

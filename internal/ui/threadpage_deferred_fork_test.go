@@ -65,6 +65,7 @@ var deferredNotMoves = []struct{ field, why string }{
 	{"scrollFlushScheduled", "a held key's coalesced scroll, which moves the selection, not the place"},
 	{"channelFetchInFlight", "the conversation whose load is still expected: slk has switched already, and the load replaces its messages and says whether a jump into it is final"},
 	{"drafts.inflight", "drafts on their way to Slack"},
+	{"threadPage.pinnedWrites.queued", "a count, while a page action's do runs, of the writes it queued to the pinned threads' store"},
 	{"asyncPaste.inFlight", "a clipboard read: its paste goes into the box"},
 	{"agentSidebar.workingJudge.inFlightState", "the agent row's verdict being asked for"},
 }

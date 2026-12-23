@@ -350,7 +350,7 @@ func TestThreadGroups_Refusals(t *testing.T) {
 		{gui.ActionNewThreadGroup, "T1", k, `,"name":"   "`, "A group needs a name, so nothing was done."},
 		{gui.ActionNewThreadGroup, "T2", k, `,"name":"Dock"`, "slk has switched to another workspace, so nothing was done."},
 		{gui.ActionNewThreadGroup, "T1", notPinned, `,"name":"Dock"`, "That thread is not pinned, so nothing was done."},
-		{gui.ActionSetThreadGroup, "T1", k, `,"group":9`, "That group is gone, so nothing was done."},
+		{gui.ActionSetThreadGroup, "T1", k, `,"group":9`, "That group is gone, so the thread was not moved."},
 		{gui.ActionSetThreadGroup, "T1", notPinned, `,"group":1`, "That thread is not pinned, so nothing was done."},
 		{gui.ActionEditThreadGroup, "T1", pinned.Key{}, `,"group":1,"icon":"abc"`, "A group's icon is one emoji, or one or two letters or digits, so nothing was done."},
 		{gui.ActionEditThreadGroup, "T1", pinned.Key{}, `,"group":1,"name":"a\nb"`, "A group's name cannot hold a tab, a new line or another control character, so nothing was done."},
@@ -617,39 +617,5 @@ func TestThreadGroups_TheHeaderShowsItsNewestMembersTime(t *testing.T) {
 		if m := word.FindStringSubmatch(html); m == nil || m[1] != "1d" {
 			t.Errorf("%s: the second group's header shows %q; want 1d, the time of its member with the newest activity", name, m)
 		}
-	}
-}
-
-// A group write the store refuses (another slk held the cache too long)
-// is said on the page, in the toasts slk keeps for it, and the sidebar
-// draws what the store holds again: the move the page drew at once is
-// taken back.
-func TestThreadGroups_AFailedWriteIsSaidOnThePageAndTakenBack(t *testing.T) {
-	svc := newGroupsService()
-	k300 := personPin(svc.fakePinnedService, 300, "who has the van keys?")
-	k200 := personPin(svc.fakePinnedService, 200, "the label printer jams")
-	a, pageURL := groupsPageApp(t, svc)
-	if st, why := postPinned(t, a, pageURL, "g1", gui.ActionNewThreadGroup, "T1", k300, `,"name":"Dock"`); st != "done" {
-		t.Fatalf("new-thread-group: %s %q", st, why)
-	}
-	before := listOrder(t, a)
-	svc.mu.Lock()
-	svc.fail = fmt.Errorf("database is locked (5) (SQLITE_BUSY)")
-	svc.mu.Unlock()
-	keepToasts(t)
-	act := groupAction(k200, &gui.SetThreadGroup{Group: 1})
-	act.Type, act.ID = gui.ActionSetThreadGroup, "g2"
-	cmd, out := a.pageSetThreadGroup(act)
-	if out.State != gui.Done {
-		t.Fatalf("set-thread-group: %+v", out)
-	}
-	runToEnd(a, causedBy(cmd, causeOf(act)))
-	a.Update(threadPageNoopMsg{})
-	said := pageToastsOf(t, pageURL)
-	if !slices.ContainsFunc(said, func(s string) bool { return strings.Contains(s, "could not save") }) {
-		t.Errorf("after the failed write the page's toasts are %q; want slk's \"could not save\"", said)
-	}
-	if got := listOrder(t, a); got != before {
-		t.Errorf("after the failed write the list is %q; want what the store holds, %q", got, before)
 	}
 }

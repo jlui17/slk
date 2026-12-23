@@ -320,7 +320,9 @@ func (a *App) placePinnedThread(k pinned.Key, group int64, at time.Time, room ..
 	a.lastMoveRecord(pinnedMoveRecord{move: pinned.MovePlace, key: k, before: &before, beforeGroup: left, emptiedGroup: emptied, after: e.pin, room: room, roomBefore: roomBefore})
 	t := a.pinnedThreadOf(e)
 	what, name, title, tail := pinned.PlaceNotice(t, a.pinnedGroupName(was), a.pinnedGroupName(group), pinned.GroupOf(t, now) == pinned.Needs)
-	cmd := a.pinnedGroupWrite(func(g PinnedThreadGroupService) error { return g.PlaceThread(k, group, at, room...) })
+	cmd := a.pinnedGroupWrite(func(g PinnedThreadGroupService) error {
+		return groupGoneSays(g.PlaceThread(k, group, at, room...), errPinnedMoveGroupGone) // threadpage_pinnedwrites_fork.go
+	})
 	return gui.PinnedNotice{ID: p.lastMove, What: what, Group: name, Title: title, Tail: tail, Ring: gui.PinnedKey(k), Undo: true}, cmd
 }
 
@@ -337,7 +339,8 @@ func (a *App) pinnedGroupName(id int64) string {
 // the record holds it, when its row is gone since. A group that kept a
 // thread is written by its id alone, so the store makes none again: the
 // caller refused the Undo if slk knows no thread in it any more, and
-// the store refuses it if another slk ungrouped it a moment ago.
+// the store refuses it if another slk ungrouped it a moment ago, which
+// slk says in the caller's words.
 func (a *App) undoPinnedPlace(e *pinnedEntry, r pinnedMoveRecord) tea.Cmd {
 	group, at := r.beforeGroup, r.before.pin.PlaceAt
 	if !r.emptiedGroup {
@@ -348,7 +351,9 @@ func (a *App) undoPinnedPlace(e *pinnedEntry, r pinnedMoveRecord) tea.Cmd {
 	a.makePinnedRoom(back)
 	a.notePinnedEdit(r.key)
 	a.holdOpenAgain(a.now())
-	return a.pinnedGroupWrite(func(g PinnedThreadGroupService) error { return g.PlaceThreadBack(r.key, group, at, back...) })
+	return a.pinnedGroupWrite(func(g PinnedThreadGroupService) error {
+		return groupGoneSays(g.PlaceThreadBack(r.key, group, at, back...), errPinnedUndoGroupGone) // threadpage_pinnedwrites_fork.go
+	})
 }
 
 // setPinnedGroupPlace gives the group id the place at at once and stores
@@ -419,7 +424,7 @@ func (a *App) undoPinnedGroupPlace(r pinnedMoveRecord) (tea.Cmd, error) {
 func (a *App) pagePlaceThread(act gui.Action) (tea.Cmd, pageOutcome) {
 	args := act.Args.(*gui.PlaceThread)
 	if args.Group != 0 {
-		if why := a.refuseThreadGroup(args.Group); why != "" {
+		if why := a.refuseMoveInto(args.Group); why != "" { // pinnedthreads_groups_fork.go
 			return nil, refused(why)
 		}
 	} else if a.pinnedGroupService() == nil {

@@ -1892,7 +1892,8 @@ func TestPinnedTwoSlks_KnowsEveryServiceMethod(t *testing.T) {
 // the pinned writer, with the event of the check that makes it, or why
 // the check leaves it out.
 var twoSlkWriters = map[string]string{
-	"pinnedWrite":         "the writer itself: every write below goes through it",
+	"pinnedWrite":         "the writer itself: every write of a move of his below goes through it",
+	"queuePinnedWrite":    "the writer itself: pinnedWrite and changePinned go through it",
 	"savePinned":          "the writer itself: every save of a move of his goes through it",
 	"changePinned":        "the writer itself: every change slk makes on its own goes through it",
 	"pinnedGroupWrite":    "the writer itself: every group write below goes through it",
@@ -1925,7 +1926,7 @@ func TestPinnedTwoSlks_KnowsEveryWriter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	queues := map[string]bool{"savePinned": true, "changePinned": true, "pinnedWrite": true, "pinnedGroupWrite": true, "sessionWrite": true, "enqueue": true}
+	queues := map[string]bool{"savePinned": true, "changePinned": true, "pinnedWrite": true, "queuePinnedWrite": true, "pinnedGroupWrite": true, "sessionWrite": true, "enqueue": true}
 	found := map[string]bool{}
 	for _, file := range pkgs["ui"].Files {
 		for _, d := range file.Decls {
@@ -1978,26 +1979,27 @@ var twoSlkFields = map[string]string{
 	"pinnedWriter.running":    "always true: the check runs the queue's jobs itself",
 	"pinnedWriter.mu":         "no state",
 
-	"pinnedThreads.gen":           "empty: counts changes for the view's cache",
-	"pinnedThreads.held":          "empty: where a row is drawn",
-	"pinnedThreads.viewOpen":      "empty: where a row is drawn",
-	"pinnedThreads.frozen":        "empty: where a row is drawn",
-	"pinnedThreads.holdUntil":     "empty: where a row is drawn",
-	"pinnedThreads.offline":       "empty: where a row is drawn",
-	"pinnedThreads.offlineAt":     "empty: where a row is drawn",
-	"pinnedThreads.moves":         "empty: Undo's records; Undo is left out (twoSlkWriters)",
-	"pinnedThreads.lastMove":      "empty: Undo's records",
-	"pinnedThreads.failedAsk":     "empty: which verdict to ask for, no write of a pin",
-	"pinnedThreads.loadErr":       "empty: the store of the check never fails a read",
-	"pinnedThreads.changeRetryAt": "empty: the store of the check never fails a write",
-	"pinnedThreads.changeRetry":   "empty: the store of the check never fails a write",
-	"pinnedThreads.loadRetry":     "empty: the store of the check never fails a read",
-	"pinnedThreads.tickGen":       "empty: the check fires the tick of the generation the state holds",
-	"pinnedThreads.tickAt":        "empty: the check fires the tick itself",
-	"pinnedThreads.herdrSent":     "empty: what herdr was told",
-	"pinnedThreads.users":         "empty: user names, no write of a pin",
-	"pinnedThreads.wantUsers":     "empty: user names, no write of a pin",
-	"pinnedThreads.memo":          "empty: the view's cache",
+	"pinnedThreads.gen":              "empty: counts changes for the view's cache",
+	"pinnedThreads.held":             "empty: where a row is drawn",
+	"pinnedThreads.viewOpen":         "empty: where a row is drawn",
+	"pinnedThreads.frozen":           "empty: where a row is drawn",
+	"pinnedThreads.holdUntil":        "empty: where a row is drawn",
+	"pinnedThreads.offline":          "empty: where a row is drawn",
+	"pinnedThreads.offlineAt":        "empty: where a row is drawn",
+	"pinnedThreads.moves":            "empty: Undo's records; Undo is left out (twoSlkWriters)",
+	"pinnedThreads.lastMove":         "empty: Undo's records",
+	"pinnedThreads.failedAsk":        "empty: which verdict to ask for, no write of a pin",
+	"pinnedThreads.loadErr":          "empty: the store of the check never fails a read",
+	"pinnedThreads.groupsListFailed": "empty: the store of the check never fails a read",
+	"pinnedThreads.changeRetryAt":    "empty: the store of the check never fails a write",
+	"pinnedThreads.changeRetry":      "empty: the store of the check never fails a write",
+	"pinnedThreads.loadRetry":        "empty: the store of the check never fails a read",
+	"pinnedThreads.tickGen":          "empty: the check fires the tick of the generation the state holds",
+	"pinnedThreads.tickAt":           "empty: the check fires the tick itself",
+	"pinnedThreads.herdrSent":        "empty: what herdr was told",
+	"pinnedThreads.users":            "empty: user names, no write of a pin",
+	"pinnedThreads.wantUsers":        "empty: user names, no write of a pin",
+	"pinnedThreads.memo":             "empty: the view's cache",
 }
 
 func TestPinnedTwoSlks_KnowsEveryField(t *testing.T) {

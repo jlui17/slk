@@ -7,6 +7,13 @@ import (
 	"unicode"
 )
 
+// ErrThreadGroupGone is the store's refusal of a write that names a
+// thread group that is not there: one of another workspace, or one that
+// went since the slk that writes read the store, another slk having
+// ungrouped it. slk says it in its own words (internal/ui,
+// pinnedWriteFailure).
+var ErrThreadGroupGone = errors.New("that group is gone")
+
 // ThreadGroup is a named set of pinned threads that the reader made: the
 // sidebar draws its members in the list as one block under a header
 // (docs/fork.md, "Thread groups"). A thread is in one group at most

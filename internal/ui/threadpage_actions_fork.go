@@ -278,6 +278,13 @@ type pageOutcome struct {
 	// change names the change a Pending action makes (pageChange, or the
 	// action's own), so the same change is refused while it is pending.
 	change string
+	// writes is how many of a Pending action's writes to the pinned
+	// threads' store are still to be answered (pinnedWriteEnded,
+	// threadpage_pinnedwrites_fork.go).
+	writes int
+	// notice is the ID of the pinned notice of the move the action
+	// made, 0 for none: a write the store refuses takes it down.
+	notice int
 }
 
 // changePending says whether an action making change to Slack is still
@@ -413,7 +420,7 @@ func (a *App) reducePageAction(act gui.Action) tea.Cmd {
 		p.noteOutcome(pageOutcome{Outcome: gui.Outcome{ID: act.ID, State: gui.Refused, Reason: sameChangeWaits}})
 		return nil
 	}
-	cmd, out := h.do(a, act)
+	cmd, out := a.doPageAction(h, act) // threadpage_pinnedwrites_fork.go
 	if h.quiet {
 		return cmd
 	}

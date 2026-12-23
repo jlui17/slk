@@ -106,20 +106,37 @@ func (w *pinnedWriter) drain() {
 
 // pinnedWriteFailedMsg says a write to the store failed: slk tells the
 // user and reads the pins again, so what it shows is what is stored.
-type pinnedWriteFailedMsg struct{ err error }
+// action is the page action that queued it, "" for none.
+type pinnedWriteFailedMsg struct {
+	err    error
+	action string
+}
 
-// pinnedWrite queues a write to the store and answers the Cmd that
-// reports its failure. The version the write moved the store to is this
-// slk's own: its echo reads nothing.
+// pinnedWrite queues a write of a move of his to the store and answers
+// the Cmd that reports how it ended. Made in a page action's do, the
+// action's outcome waits for it (doPageAction,
+// threadpage_pinnedwrites_fork.go), so a caller hands the Cmd on: the
+// outcome stays Pending for a Cmd that is dropped.
 func (a *App) pinnedWrite(write func(PinnedThreadService) error) tea.Cmd {
+	return a.queuePinnedWrite(a.threadPage.pinnedWrites.queue(), write)
+}
+
+// queuePinnedWrite queues a write to the store and answers the Cmd that
+// reports its failure, and for a write the page action action waits on
+// ("": none) that the store took it. The version the write moved the
+// store to is this slk's own: its echo reads nothing.
+func (a *App) queuePinnedWrite(action string, write func(PinnedThreadService) error) tea.Cmd {
 	svc, w := a.pinnedThreads.svc, a.pinnedThreads.writes()
 	return w.enqueue(func() tea.Msg {
 		if err := write(svc); err != nil {
 			debuglog.General("pinned threads: write: %v", err)
-			return pinnedWriteFailedMsg{err}
+			return pinnedWriteFailedMsg{err: err, action: action}
 		}
 		w.wrote(svc.OwnVersion())
-		return nil
+		if action == "" {
+			return nil
+		}
+		return pinnedWroteMsg{action}
 	})
 }
 
@@ -144,14 +161,15 @@ func (a *App) savePinned(e *pinnedEntry, pin pinned.Pin) tea.Cmd {
 // and those columns hold what this slk read (ChangePin). When it does
 // not, the other slk's write moved the version, and the read of it
 // puts right what this slk shows. Its callers have no Cmd to answer
-// with, so the write's goes out with the update's (pinnedOwed).
+// with, so the write's goes out with the update's (pinnedOwed). No page
+// action waits on it: made while one's do runs, it is still slk's own.
 func (a *App) changePinned(e *pinnedEntry, pin pinned.Pin) {
 	p := &a.pinnedThreads
 	was := e.pin
 	pin = withTitlesOf(pinnedWholeSeconds(pin), was) // pinnedthreads_titles_fork.go
 	e.pin = pin
 	a.notePinnedEdit(pin.Key)
-	write := a.pinnedWrite(func(s PinnedThreadService) error { return s.ChangePin(was, pin) })
+	write := a.queuePinnedWrite("", func(s PinnedThreadService) error { return s.ChangePin(was, pin) })
 	p.owed = append(p.owed, func() tea.Msg {
 		if _, failed := write().(pinnedWriteFailedMsg); failed {
 			return pinnedChangeFailedMsg{}
@@ -243,7 +261,8 @@ type pinnedMoveRecord struct {
 	before *pinnedEntry // nil: not pinned before (a pin)
 	after  pinned.Pin   // zero: not pinned after (an unpin)
 	// beforeGroup is the group a place or an unpin took the thread out
-	// of, as slk knew it then, and emptiedGroup says the move took the
+	// of, as slk knew it then (none for a group slk did not know, which
+	// it drew the thread out of), and emptiedGroup says the move took the
 	// last thread out of it (pinnedGroupLeft): Undo makes such a group
 	// again when its row is gone.
 	beforeGroup  pinned.ThreadGroup
@@ -276,6 +295,7 @@ var (
 	errPinnedUndoMoved      = errors.New("that thread changed since, so the move was not undone")
 	errPinnedUndoGroupMoved = errors.New("that group changed since, so the move was not undone")
 	errPinnedUndoGroupGone  = errors.New("that group is gone, so the move was not undone")
+	errPinnedMoveGroupGone  = errors.New("that group is gone, so the thread was not moved")
 )
 
 // pinnedMove makes the user's move m on k (choice is the snooze menu's item,
@@ -445,7 +465,7 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 		return nil, errPinnedUndoMoved
 	}
 	if ok && r.before != nil && r.move == pinned.MovePlace {
-		if g := r.before.pin.ThreadGroup; g != 0 && !r.emptiedGroup && !a.pinnedGroupHeld(g) { // pinnedthreads_groups_fork.go
+		if g := r.beforeGroup.ID; g != 0 && !r.emptiedGroup && !a.pinnedGroupHeld(g) { // pinnedthreads_groups_fork.go
 			return nil, errPinnedUndoGroupGone
 		}
 	}
@@ -467,7 +487,9 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 			// own row may be gone since, and this write, queued after
 			// the save, makes it again.
 			group, at := r.beforeGroup, restored.pin.PlaceAt
-			cmd = tea.Batch(cmd, a.pinnedGroupWrite(func(g PinnedThreadGroupService) error { return g.PlaceThreadBack(r.key, group, at) }))
+			cmd = tea.Batch(cmd, a.pinnedGroupWrite(func(g PinnedThreadGroupService) error {
+				return groupGoneSays(g.PlaceThreadBack(r.key, group, at), errPinnedUndoGroupGone) // threadpage_pinnedwrites_fork.go
+			}))
 		}
 	case r.move == pinned.MovePlace:
 		cmd = a.undoPinnedPlace(e, r) // pinnedthreads_place_fork.go
@@ -556,7 +578,7 @@ func (a *App) pinnedVersionMoved(v int64) tea.Cmd {
 	return p.writes().enqueue(func() tea.Msg {
 		pins, err := svc.Pins(team)
 		m := pinnedReloadedMsg{team: team, stamp: stamp, pins: pins, err: err, threads: map[pinned.Key]CachedThread{}}
-		m.groups = loadThreadGroups(svc, team)
+		m.groups, m.groupsListFailed = loadThreadGroups(svc, team)
 		for _, pin := range pins {
 			if !known[pin.Key] && pin.HasSlack() { // pinnedthreads_noslack_fork.go
 				if th, err := svc.CachedThread(pin.Key); err == nil {
@@ -576,7 +598,9 @@ type pinnedReloadedMsg struct {
 	pins    []pinned.Pin
 	threads map[pinned.Key]CachedThread
 	groups  []pinned.ThreadGroup
-	err     error
+	// groupsListFailed says the read of the groups failed: groups is none.
+	groupsListFailed bool
+	err              error
 }
 
 // pinnedReloaded takes the store's pins: a thread another slk pinned
@@ -601,7 +625,7 @@ func (a *App) pinnedReloaded(m pinnedReloadedMsg) tea.Cmd {
 		debuglog.General("pinned threads: reload %s: %v", m.team, m.err)
 	} else {
 		now := a.now()
-		a.pinnedGroupsReloaded(m.groups)
+		a.pinnedGroupsReloaded(m.groups, m.groupsListFailed)
 		stored := make(map[pinned.Key]pinned.Pin, len(m.pins))
 		for _, pin := range m.pins {
 			if pin.Team == p.team {

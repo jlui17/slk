@@ -251,10 +251,10 @@ type Outcome struct {
 type OutcomeState string
 
 const (
-	Pending OutcomeState = "pending" // slk did it and waits on Slack's answer; a reply shows as sending
+	Pending OutcomeState = "pending" // slk did it and waits on Slack's answer, or on its own store's; a reply shows as sending
 	Done    OutcomeState = "done"
 	Refused OutcomeState = "refused" // slk did nothing: what the page showed is gone, or slk could not
-	Failed  OutcomeState = "failed"  // Slack did not take it
+	Failed  OutcomeState = "failed"  // Slack, or slk's store, did not take it
 )
 
 const partOutcomes = "outcomes"

@@ -59,6 +59,9 @@ type threadPage struct {
 	// statusFailed is Slack's failures of status changes not yet laid at
 	// one of the page's (threadpage_presence_fork.go).
 	statusFailed []string
+	// pinnedWrites counts the writes to the pinned threads' store of the
+	// action whose do is running (threadpage_pinnedwrites_fork.go).
+	pinnedWrites pagePinnedWrites
 	// place is what the page's keys act on as of the last commit, and
 	// placeGen moves with it (threadpage_commit_fork.go).
 	place    pagePlace

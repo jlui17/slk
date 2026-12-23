@@ -1,12 +1,15 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/gammons/slk/internal/gui"
 	"github.com/gammons/slk/internal/pinned"
@@ -92,7 +95,7 @@ func TestPlaceThread_Refusals(t *testing.T) {
 	}
 	// On the header of a group slk does not know: the row joins nothing.
 	before := listOrder(t, a)
-	if st, why := postPinned(t, a, pageURL, "a group that is gone", gui.ActionPlaceThread, "T1", k400, placeFields(9, "", "")); st != "refused" || why != "That group is gone, so nothing was done." {
+	if st, why := postPinned(t, a, pageURL, "a group that is gone", gui.ActionPlaceThread, "T1", k400, placeFields(9, "", "")); st != "refused" || why != "That group is gone, so the thread was not moved." {
 		t.Errorf("a group that is gone: %s %q; want refused, the group is gone", st, why)
 	}
 	if got := listOrder(t, a); got != before || len(svc.saved()) != 0 || a.pinnedThreads.entries[k400].pin.ThreadGroup != 0 {
@@ -724,5 +727,67 @@ func TestPlaceThread_AGroupsDropAndItsUndo(t *testing.T) {
 	}
 	if got := svc.stored(k300).PlaceAt; !got.Equal(tight) || !svc.groups[0].PlaceAt.Equal(first) {
 		t.Errorf("after Undo the store has m300 at %v and the group at %v; want %v and %v", got, svc.groups[0].PlaceAt, tight, first)
+	}
+}
+
+// unlistedGroups is groupsService whose listing of the groups can fail.
+type unlistedGroups struct {
+	*groupsService
+	listFails bool
+}
+
+func (s *unlistedGroups) ThreadGroups(team string) ([]pinned.ThreadGroup, error) {
+	s.mu.Lock()
+	fails := s.listFails
+	s.mu.Unlock()
+	if fails {
+		return nil, errors.New("database is locked (5) (SQLITE_BUSY)")
+	}
+	return s.groupsService.ThreadGroups(team)
+}
+
+// A read of the store gets the pins but not the groups, so slk knows no
+// group and draws every thread in none, while the store still holds each
+// thread's group. He drags a thread that is in a group, then presses
+// Undo: the thread is back in its group. A group slk could not read is
+// not a group that is gone.
+func TestPlaceThread_UndoOfADragWhileTheGroupsWereNotRead(t *testing.T) {
+	svc := &unlistedGroups{groupsService: newGroupsService()}
+	k300 := personPin(svc.fakePinnedService, 300, "who has the van keys?")
+	k200 := personPin(svc.fakePinnedService, 200, "the label printer jams")
+	personPin(svc.fakePinnedService, 100, "order more inner tubes")
+	a, _, pageURL := pageApp(t, nil)
+	now := pinClock
+	a.SetNowFunc(func() time.Time { return now })
+	a.channelNames = map[string]string{"C1": "kiosk-app"}
+	a.currentUserID = "USELF"
+	a.pinnedThreads.after = func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return nil }
+	a.SetPinnedThreadService(svc)
+	runPinned(a, reducePinnedOnly(a, loadPinnedThreadsFrom(svc, "T1")))
+	a.Update(threadPageNoopMsg{})
+	if st, why := postPinned(t, a, pageURL, "dock", gui.ActionNewThreadGroup, "T1", k300, `,"name":"Dock"`); st != "done" {
+		t.Fatalf("new group: %s %q", st, why)
+	}
+	if st, why := postPinned(t, a, pageURL, "join", gui.ActionSetThreadGroup, "T1", k200, `,"group":1`); st != "done" {
+		t.Fatalf("join: %s %q", st, why)
+	}
+	svc.mu.Lock()
+	svc.listFails = true
+	svc.mu.Unlock()
+	runPinned(a, a.pinnedVersionMoved(-1))
+	svc.mu.Lock()
+	svc.listFails = false
+	svc.mu.Unlock()
+	if n, g := len(a.pinnedThreads.groups), a.pinnedThreads.entries[k200].pin.ThreadGroup; n != 0 || g != 1 || svc.stored(k200).ThreadGroup != 1 {
+		t.Fatalf("after the read whose listing failed slk knows %d groups and holds the thread in group %d, the store in group %d: this test is for no group known and the thread in group 1", n, g, svc.stored(k200).ThreadGroup)
+	}
+	a.Update(threadPageNoopMsg{})
+	if st, why := postPinned(t, a, pageURL, "drag", gui.ActionPlaceThread, "T1", k200, toListTop(a, rowName(k200))); st != "done" {
+		t.Fatalf("the drag: %s %q", st, why)
+	}
+	_, drag := shownNotice(a)
+	st, why := undoMove(t, a, pageURL, "undo", k200, drag)
+	if g := svc.stored(k200).ThreadGroup; st != "done" || g != 1 {
+		t.Errorf("after Undo of the drag (%s %q) the store has the thread in group %d; want group 1, where it was before the drag", st, why, g)
 	}
 }

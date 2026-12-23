@@ -31,7 +31,7 @@ import (
 
 var (
 	errThreadGroupNotPinned = errors.New("that thread is not pinned")
-	errThreadGroupGone      = errors.New("that group is gone")
+	errThreadGroupGone      = pinned.ErrThreadGroupGone
 )
 
 // migrateThreadGroups adds the group column and table. It runs after
