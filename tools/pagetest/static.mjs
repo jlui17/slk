@@ -2325,9 +2325,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
     'Shift+': ['⇧', 'shift+'], 'Ctrl+': ['⌃', 'Control+', 'ctrl+'], 'Alt+': ['⌥', 'Option+', 'Opt+', 'alt+'], '⌘+': ['Cmd+', 'Command+', 'Meta+'],
     '↵': ['Enter', 'Return', '⏎'], Esc: ['Escape', 'ESC'], '⌫': ['Backspace'], Tab: ['⇥'], '↑': ['Up'], '↓': ['Down'], '←': ['Left'], '→': ['Right'],
   };
-  const capsKnown = [
-    { file: 'session.js', cap: '⇧↵', waits: 'the session files, which session-resume is changing' },
-  ];
+  const capsKnown = [];
   const capsOf = (text) => [
     ...[...text.matchAll(/<kbd[^>]*>([^<`$%]+)<\/kbd>/g), ...text.matchAll(/\bkeyCap\('((?:[^'\\]|\\.)+)'\)/g)].map((m) => m[1]),
     ...[...text.matchAll(/\bkeys: \[((?:'(?:[^'\\]|\\.)*'|[\s,])*)\]/g)].flatMap((m) => [...m[1].matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((k) => k[1])),

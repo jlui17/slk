@@ -5120,11 +5120,11 @@ The frame (`index.html`, `page.css`, `page.js`):
     and a plus (Shift+↵, Ctrl+P, Alt+O; the Mac's command key by its
     sign, ⌘+↵), Enter as ↵, Escape as Esc.
     Why: the reply box and an edit said Shift+↵ where the Claude Code
-    panel's box says ⇧↵ for the same key. `static.mjs` reads every key
+    panel's box said ⇧↵ for the same key. `static.mjs` reads every key
     a script or a Go template writes in a cap (`<kbd>`, `slk.keyCap`, a
     hint's keys; 310 when this landed) and fails on another spelling.
-    The panel's ⇧↵ is the one row of `capsKnown`, until the session
-    files are free to change. Rejected for now: one helper for every
+    `capsKnown` is a cap that still spells its key another way (none
+    now). Rejected for now: one helper for every
     cap and no `<kbd>` written by hand (about 40 are, in 21 scripts
     that other branches were changing, most inside a line of markup):
     the spelling is what drifted, and the rule reads both.

@@ -1039,7 +1039,7 @@
     active: () => document.activeElement === field,
     hints: () => [
       { keys: ['↵'], label: root?.dataset.ask ? 'Deny with these words' : 'Send', run: () => submit() },
-      { keys: ['⇧↵'], label: 'New line' },
+      { keys: ['Shift+↵'], label: 'New line' },
       { keys: ['Esc'], label: 'Stop writing', run: () => field.blur() },
     ],
   });
