@@ -146,6 +146,8 @@ if (look !== 't3') {
   done();
 }
 
+await page.timedPresses();
+
 // ---------- every state, at every width ----------
 await view('thread');
 const measured = {};
@@ -262,13 +264,18 @@ check('working: x interrupts the turn (interrupt-session, the Target only)', sen
 
 // ---------- X stops only on a Stop that held still ----------
 // s hides the panel; s on the thread shows it again with the keyboard in
-// it, and X right then (its Stop is new) does nothing.
+// it, and X right then (its Stop is new) does nothing. A frame shows the
+// panel hidden before the second s: hidden and shown again with no frame
+// between, the Stop never left the screen, and X stops the session.
 await page.key('s');
 d = await drawn();
 const hid = !d.shows && !d.keys;
+await js('new Promise((r) => requestAnimationFrame(() => r(0)))');
 from = s.posts.length;
+const panelBack = page.whenTrue("document.getElementById('session').getClientRects().length > 0");
 await page.key('s');
-await page.key('X', { unseen: true });
+const backAt = await panelBack;
+await page.key('X', { unseen: true, at: backAt == null ? null : backAt + 20 });
 await sleep(150);
 const early = sessionPosts(from);
 const toast = await js("[...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | ')");
@@ -283,15 +290,16 @@ check('s hides the panel and sends nothing; s shows it again, X as it appears st
 await show('following');
 await inThread();
 await page.key('l');
-// pressAsItShows sends key the moment the card for request shows.
+// pressAsItShows sends key at the moment the page draws the card for
+// request (a timed press, lib.mjs).
 const pressAsItShows = async (name, k) => {
   const req = requestOf(name);
-  const shown = js(`new Promise((done) => { const t0 = performance.now(); const tick = () => { if (document.querySelector('#session .sp-ask[data-request="${req}"]')) return done(true); if (performance.now() - t0 > 3000) return done(false); requestAnimationFrame(tick); }; tick(); })`);
+  const shown = page.whenTrue(`!!document.querySelector('#session .sp-ask[data-request="${req}"]')`);
   state.name = name;
   s.push('pinned', 'thread-state', 'session');
-  const ok = await shown;
-  await page.key(k, { unseen: true });
-  return ok;
+  const at = await shown;
+  await page.key(k, { unseen: true, at });
+  return at != null;
 };
 from = s.posts.length;
 const first = await pressAsItShows('asks', 'y');
@@ -362,22 +370,31 @@ await js(`(() => { window.__keyAt = {}; window.addEventListener('keydown', (e) =
 // toasts gives the toasts the page raised since the last call.
 await js("(() => { window.__toasts = []; const own = slk.toast; slk.toast = (...a) => { window.__toasts.push(a[0]); return own(...a); }; return true; })()");
 const toasts = () => js("window.__toasts.splice(0).join(' | ')");
-// changeThenKey pushes state name, waits until the page draws what
-// drawnNow tests for, and presses k about at ms later; it gives how long
-// after the draw the key came, in ms (null: the draw never came).
-const changeThenKey = async (name, drawnNow, k, at) => {
-  const shown = js(`new Promise((done) => { const t0 = performance.now(); const tick = () => { if (${drawnNow}) { window.__shownAt = performance.now(); return done(true); } if (performance.now() - t0 > 3000) return done(false); requestAnimationFrame(tick); }; tick(); })`);
+// changeThenKey pushes state name, waits until the page's document holds
+// what drawnNow tests for, and presses k at ms after that on the page's
+// clock (a timed press, lib.mjs). With still, an expression of the
+// page's, it presses k once that holds instead: the page's own word that
+// the still time is over, which it counts from its paint of the change.
+// It gives how long after the change the key came, by the key's own
+// timeStamp, in ms (a string: the change never came).
+const changeThenKey = async (name, drawnNow, k, at, still = '') => {
+  const shown = page.whenTrue(drawnNow);
   state.name = name;
   s.push('pinned', 'thread-state', 'session');
-  if (!(await shown)) return js(`'never drawn: ' + JSON.stringify({ start: !!document.querySelector('#session [data-action="start-session"]'), chip: document.querySelector('#head .ts-chip')?.dataset.action ?? null, panel: !!document.getElementById('session').getClientRects().length })`);
-  if (at > 25) await sleep(at - 15);
-  await page.key(k, { unseen: true });
+  const shownAt = await shown;
+  if (shownAt == null) return js(`'never drawn: ' + JSON.stringify({ start: !!document.querySelector('#session [data-action="start-session"]'), chip: document.querySelector('#head .ts-chip')?.dataset.action ?? null, panel: !!document.getElementById('session').getClientRects().length })`);
+  if (still) await until(() => js(still));
+  await page.key(k, { unseen: true, at: still ? null : shownAt + at });
   await sleep(50);
-  return Math.round(await js(`window.__keyAt[${JSON.stringify(k)}] - window.__shownAt`));
+  return Math.round(await js(`window.__keyAt[${JSON.stringify(k)}] - ${shownAt}`));
 };
+// stillNow is the page's word that a key on the control sel finds would
+// act now: it and the options row have been still for the still time.
+const stillNow = (sel) => `(() => { const b = document.querySelector(${JSON.stringify(sel)}); return !!b && [b, ...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now())); })()`;
 const stoppedNow = `document.querySelector('#session [data-action="start-session"]') && document.querySelector('#head .ts-chip')?.dataset.s === 'stopped'`;
 // sAfterStop runs one cell: the session runs, the keyboard in the panel
-// or in the thread, the session stops or crashes, s about at ms after.
+// or in the thread, the session stops or crashes, s at ms after (still:
+// once the page says a key on its Start would act).
 const sAfterStop = async (how, where, at) => {
   await show('following');
   await inThread();
@@ -385,11 +402,11 @@ const sAfterStop = async (how, where, at) => {
   await sleep(450);
   await toasts();
   const from = s.posts.length;
-  const after = await changeThenKey(how, stoppedNow, 's', at);
+  const after = await changeThenKey(how, stoppedNow, 's', at, at === 'still' ? stillNow('#session [data-action="start-session"]') : '');
   await sleep(300);
   // From the thread s hid the panel: s shows it again with the keys in
   // it, and s on its Start, once still, starts.
-  if (where === 'thread' && at >= 400) {
+  if (where === 'thread' && at === 'still') {
     await page.key('s');
     await until(() => js("(() => { const b = document.querySelector('#session [data-action=\"start-session\"]'); return !!b && b.getClientRects().length > 0 && slk.keyStill(b, performance.now()); })()"));
     await page.key('s');
@@ -405,8 +422,8 @@ for (const how of ['stopped', 'crashed']) {
       check(`${how}, keyboard in the ${where}: s about ${at} ms after the session stopped starts nothing${where === 'panel' ? ' and says why' : ' (it hides the panel)'}`,
         typeof r.after === 'number' && r.after < 400 && r.starts === 0 && (where === 'thread' || r.toast.includes('The session just stopped. Look, then press s again.')), r);
     }
-    const r = await sAfterStop(how, where, 600);
-    check(`${how}, keyboard in the ${where}: s after the still time starts one session`, r.after >= 400 && r.starts === 1, r);
+    const r = await sAfterStop(how, where, 'still');
+    check(`${how}, keyboard in the ${where}: s after the still time starts one session`, typeof r.after === 'number' && r.starts === 1, r);
   }
 }
 
@@ -458,11 +475,12 @@ check('ended: a click on Continue continues it', sent.length === 1 && sent[0].ty
   from = s.posts.length;
   const changed = fx('ended', 'session').replace('data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"', 'data-choice="opus/high/plan/folder/on" data-continues="opus/high/plan/folder/on"')
     .replace('<span class="sp-on">Mode</span> <b>Auto</b>', '<span class="sp-on">Mode</span> <b>Plan</b>');
-  const rowChanged = js("new Promise((ok) => { const t0 = performance.now(); const tick = () => { if ((document.querySelector('#session .sp-opt[data-option=\"mode\"] b')?.textContent || '') === 'Plan') return ok(true); if (performance.now() - t0 > 3000) return ok(false); requestAnimationFrame(tick); }; tick(); })");
+  const rowChanged = page.whenTrue("(document.querySelector('#session .sp-opt[data-option=\"mode\"] b')?.textContent || '') === 'Plan'");
   state.session = changed;
   s.push('session');
-  const rowRedrawn = await rowChanged;
-  await page.key('c', { unseen: true });
+  const rowAt = await rowChanged;
+  const rowRedrawn = rowAt != null;
+  await page.key('c', { unseen: true, at: rowAt });
   await sleep(200);
   const early = posted(from, 'continue-session');
   const said = await toasts();
@@ -492,7 +510,7 @@ const cAfterQuit = async (at) => {
   await sleep(450);
   await toasts();
   const from = s.posts.length;
-  const after = await changeThenKey('ended', contNow, 'c', at);
+  const after = await changeThenKey('ended', contNow, 'c', at, at === 'still' ? stillNow('#session [data-action="continue-session"]') : '');
   await sleep(300);
   return { after, continues: posted(from, 'continue-session').length, toast: await toasts() };
 };
@@ -503,7 +521,7 @@ for (const at of [20, 120, 250]) {
     typeof r.after === 'number' && r.after < 400 && r.continues === 0 && r.toast.includes('The session just stopped. Look, then press c again.'), r);
 }
 {
-  const r = await cAfterQuit(600);
+  const r = await cAfterQuit('still');
   check('c after the still time continues it once', r.after >= 400 && r.continues === 1, r);
 }
 
@@ -559,11 +577,10 @@ const yAfterLookSwitch = async (at) => {
   const from = s.posts.length;
   await page.key('e', { ctrl: true });
   await page.key('e', { ctrl: true });
-  // at counts from the second Ctrl+E's keydown, on the page's clock.
-  const since = await js('performance.now() - window.__keyAt.e');
+  // at counts from the second Ctrl+E's keydown, on the page's clock (a
+  // timed press, lib.mjs).
   if (at === 'still') await page.untilClickActs(await js(`(() => { const r = document.querySelector('#session .sp-ask .sp-main').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
-  else if (at - since > 15) await sleep(at - since - 10);
-  await page.key('y', { unseen: true });
+  await page.key('y', { unseen: true, at: at === 'still' ? null : (await js('window.__keyAt.e')) + at });
   const back = (await js('document.documentElement.dataset.look')) === 't3';
   await sleep(300);
   const after = Math.round(await js("window.__keyAt.y - window.__keyAt.e"));
@@ -634,19 +651,17 @@ for (const h of [900, 600]) {
 // stood a moment ago: a press there about 40, 160 and 350 ms after the
 // thread grew selects nothing, and one on a reaction pill posts no react;
 // once the still time has passed, the same press acts. Every message
-// carries a pill (invented). The press's time is when it was sent: a
-// press the page refuses never reaches the window. The page's keepDue is
-// counted while the panel shows (due): no keep of the content is due
-// then, so no measure leaves the messages that went out for the next to
-// judge. A round whose press went out too late is run again.
+// carries a pill (invented). The press is a timed press (lib.mjs): it
+// has its time on the page's clock, so long after the thread grew,
+// however late it gets to the page. The page's keepDue is counted while
+// the panel shows (due): no keep of the content is due then, so no
+// measure leaves the messages that went out for the next to judge.
 const PILL = '<div class="reacts"><button type="button" class="react" data-emoji="thumbsup" title=":thumbsup:" aria-pressed="false"><span class="emoji">👍</span>1</button></div>';
 for (const h of [900, 600]) {
   for (const what of ['message', 'react']) {
     for (const d of [40, 160, 350]) {
       let r = null;
-      // A soon press that reached the page at 380 ms or later (pd) missed
-      // its moment: the page dates the change a frame after grew.
-      for (let tries = 0; tries < 3 && !(r?.p && r.sent < 390 && !(r.pd >= 380)); tries++) {
+      round: {
         await page.size(800, h);
         await sleep(200);
         state.thread = longThread().replaceAll('</div></div></article>', `</div>${PILL}</div></article>`);
@@ -665,19 +680,21 @@ for (const h of [900, 600]) {
           const g = window.__g;
           slk.keepDue = g.own;
           const st = thread.closest('.stream');
-          const h0 = st.clientHeight;
           g.boxes = new Map([...st.querySelectorAll('article.msg, article.msg .react')].map((el) => { const r = el.getBoundingClientRect(); return [el, [r.left, r.top, r.right, r.bottom]]; }));
           const toast = slk.toast;
           slk.toast = function (text, kind) { g.toasts.push(String(text)); return toast.call(this, text, kind); };
           addEventListener('pointerdown', (e) => { g.pd ??= e.timeStamp; }, { capture: true, once: true });
-          const tick = () => { if (st.clientHeight !== h0) g.grew = performance.now(); else requestAnimationFrame(tick); };
-          requestAnimationFrame(tick);
           return true;
         })()`);
         const n0 = s.posts.length;
+        const grew = page.whenTrue(`thread.closest('.stream').clientHeight !== ${await js("thread.closest('.stream').clientHeight")}`, 1000);
         await page.key('s');
-        await until(() => js('window.__g.grew != null'), 1000);
+        const grewAt = await grew;
         const hidden = !(await drawn()).shows;
+        // The page puts the thread back 120 px above its newest message a
+        // frame after it grew, and the messages stand 120 px higher until
+        // then: the point is chosen once it has.
+        await until(async () => near((await placeOf()).fromEnd, 120), 1000);
         // The point: in what came back, outside the box it had while the
         // panel showed, on no message already selected.
         const p = await js(`(() => {
@@ -695,16 +712,13 @@ for (const h of [900, 600]) {
           return null;
         })()`);
         const acted = () => (what === 'react' ? s.posts.slice(n0).filter((q) => q.type === 'react').length : js(`document.querySelector('#thread .sel')?.id === ${JSON.stringify(p?.id)}`));
-        r = { shown, hidden, p, due: await js('window.__g.due'), calls: await js('window.__g.calls') };
-        if (!p || !shown || !hidden) break;
-        const wait = d - Math.round(await js('performance.now() - window.__g.grew'));
-        if (wait > 0) await sleep(wait);
-        r.sent = Math.round(await js('performance.now() - window.__g.grew'));
-        page.refusedPress(`a press on the ${what} the panel's hiding brought back, about ${d} ms after`);
+        r = { shown, hidden, p, grew: grewAt != null, due: await js('window.__g.due'), calls: await js('window.__g.calls') };
+        if (!p || !shown || !hidden || grewAt == null) break round;
+        page.refusedPress(`a press on the ${what} the panel's hiding brought back, about ${d} ms after`, { at: grewAt + d });
         await page.mouse(p.x, p.y, true);
         await sleep(200);
         r.soon = await acted();
-        r.pd = await js('window.__g.pd == null ? null : Math.round(window.__g.pd - window.__g.grew)');
+        r.pd = await js(`window.__g.pd == null ? null : Math.round(window.__g.pd - ${grewAt})`);
         r.toasts = await js('window.__g.toasts.slice()');
         await sleep(600);
         await page.endHold();
@@ -718,7 +732,7 @@ for (const h of [900, 600]) {
       const refused = what === 'react' ? r.soon === 0 : r.soon === false;
       const acts = what === 'react' ? r.late === 1 : r.late === true;
       check(`800x${h}, s shows the panel under the thread and s hides it: a press on a ${what === 'react' ? 'reaction pill' : 'message'} that came back to its box, about ${d} ms after, is refused${what === 'react' ? ' (no react)' : ''}; after the still time it acts`,
-        r.shown && r.hidden && !!r.p && r.sent < 390 && refused && r.toasts.includes('The page moved. Click again.') && acts, r);
+        r.shown && r.hidden && !!r.p && r.grew && refused && r.toasts.includes('The page moved. Click again.') && acts, r);
     }
   }
 }
@@ -735,7 +749,7 @@ for (const h of [900, 600]) {
 // height is set so the pill lands there.
 for (const d of [40, 160, 350]) {
   let r = null;
-  for (let tries = 0; tries < 3 && !(r?.p && r.sent < 390 && !(r.pd >= 380)); tries++) {
+  round: {
     await page.size(500, 900);
     await sleep(200);
     state.thread = longThread().replaceAll('</div></div></article>', `</div>${PILL}</div></article>`);
@@ -768,31 +782,25 @@ for (const d of [40, 160, 350]) {
     const under = pill && { ...pill, covered: await js(`!document.elementFromPoint(${pill.x}, ${pill.y})?.closest('.react') && ${pill.y} < thread.closest('.stream').getBoundingClientRect().top`) };
     await js(`(() => {
       const g = window.__g = { toasts: [] };
-      const st = thread.closest('.stream');
-      const h0 = st.clientHeight;
       const toast = slk.toast;
       slk.toast = function (text, kind) { g.toasts.push(String(text)); return toast.call(this, text, kind); };
       addEventListener('pointerdown', (e) => { g.pd ??= e.timeStamp; }, { capture: true, once: true });
-      const tick = () => { if (st.clientHeight !== h0) g.grew = performance.now(); else requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
       return true;
     })()`);
     const n0 = s.posts.length;
+    const grew = page.whenTrue(`thread.closest('.stream').clientHeight !== ${await js("thread.closest('.stream').clientHeight")}`, 2000);
     state.name = 'following';
     s.push('pinned', 'thread-state', 'session');
-    await until(() => js('window.__g.grew != null'), 2000);
+    const grewAt = await grew;
     if (under) await until(() => js(`!!document.elementFromPoint(${under.x}, ${under.y})?.closest('.react')`), 300);
     const p = under && (await js(`document.elementFromPoint(${under.x}, ${under.y})?.closest('article')?.id`)) === under.id ? under : null;
-    r = { H, at, under, p };
-    if (!p || !p.covered) break;
-    const wait = d - Math.round(await js('performance.now() - window.__g.grew'));
-    if (wait > 0) await sleep(wait);
-    r.sent = Math.round(await js('performance.now() - window.__g.grew'));
-    page.refusedPress(`a press on the pill the state line uncovered, about ${d} ms after`);
+    r = { H, at, under, p, grew: grewAt != null };
+    if (!p || !p.covered || grewAt == null) break round;
+    page.refusedPress(`a press on the pill the state line uncovered, about ${d} ms after`, { at: grewAt + d });
     await page.mouse(p.x, p.y, true);
     await sleep(200);
     r.soon = posted(n0, 'react').length;
-    r.pd = await js('window.__g.pd == null ? null : Math.round(window.__g.pd - window.__g.grew)');
+    r.pd = await js(`window.__g.pd == null ? null : Math.round(window.__g.pd - ${grewAt})`);
     r.toasts = await js('window.__g.toasts.slice()');
     await sleep(600);
     await page.endHold();
@@ -802,7 +810,7 @@ for (const d of [40, 160, 350]) {
   }
   measured[`uncovered-500-react-${d}`] = r;
   check(`500 px, the panel under the thread: the session asks and the ask ends, and a press on the reaction pill the state line stood over and gave back, about ${d} ms after, posts no react; after the still time it does`,
-    !!r.p && r.p.covered && r.sent < 390 && r.soon === 0 && r.toasts.includes('The page moved. Click again.') && r.late === 1, r);
+    !!r.p && r.p.covered && r.grew && r.soon === 0 && r.toasts.includes('The page moved. Click again.') && r.late === 1, r);
 }
 state.name = 'following';
 if ((await drawn()).shows) await page.key('s');
@@ -813,12 +821,12 @@ if ((await drawn()).shows) await page.key('s');
 // held and the banner, drawn over the bottom of the reading area and
 // taking no room, covers a reaction pill of the new thread whole. A
 // second later Escape ends the hold and the banner goes; the pill never
-// left its box. A press on it sent about 40, 160 and 250 ms after posts
-// no react; after the still time it does. The page takes a press here
-// about 100 ms after it is sent, so 250 is a press inside the still time.
+// left its box. A press on it 40, 160 and 250 ms after, on the page's
+// clock (a timed press, lib.mjs), posts no react; after the still time
+// it does.
 for (const d of [40, 160, 250]) {
   let r = null;
-  for (let tries = 0; tries < 3 && !(r?.p && r.sent < 390 && !(r.pd >= 380)); tries++) {
+  round: {
     await page.size(800, 900);
     await sleep(200);
     state.thread = longThread().replaceAll('</div></div></article>', `</div>${PILL}</div></article>`);
@@ -839,30 +847,26 @@ for (const d of [40, 160, 250]) {
         if (b.top >= st.top && b.bottom <= st.bottom && b.top >= hb.top && b.bottom <= hb.bottom && b.left >= hb.left && b.right <= hb.right) return { id: pl.closest('article').id, x: Math.round((b.left + b.right) / 2), y: Math.round((b.top + b.bottom) / 2) }; }
       return null; })()`);
     r = { held, p };
-    if (!p) break;
+    if (!p) break round;
     await js(`(() => {
       const g = window.__g = { toasts: [] };
-      const el = document.getElementById('held');
       const toast = slk.toast;
       slk.toast = function (text, kind) { g.toasts.push(String(text)); return toast.call(this, text, kind); };
       addEventListener('pointerdown', (e) => { g.pd ??= e.timeStamp; }, { capture: true, once: true });
-      const tick = () => { if (el.hidden || !el.getClientRects().length) g.gone = performance.now(); else requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
       return true;
     })()`);
     const n0 = s.posts.length;
+    const gone = page.whenTrue("(() => { const el = document.getElementById('held'); return el.hidden || !el.getClientRects().length; })()", 1000);
     await page.key('Escape');
-    await until(() => js('window.__g.gone != null'), 1000);
+    const goneAt = await gone;
+    r.gone = goneAt != null;
     r.under = await js(`document.elementFromPoint(${p.x}, ${p.y})?.closest('.react')?.closest('article')?.id ?? null`);
-    if (r.under !== p.id) break;
-    const wait = d - Math.round(await js('performance.now() - window.__g.gone'));
-    if (wait > 0) await sleep(wait);
-    r.sent = Math.round(await js('performance.now() - window.__g.gone'));
-    page.refusedPress(`a press on the pill the hold banner uncovered, about ${d} ms after`);
+    if (r.under !== p.id || goneAt == null) break round;
+    page.refusedPress(`a press on the pill the hold banner uncovered, about ${d} ms after`, { at: goneAt + d });
     await page.mouse(p.x, p.y, true);
     await sleep(200);
     r.soon = posted(n0, 'react').length;
-    r.pd = await js('window.__g.pd == null ? null : Math.round(window.__g.pd - window.__g.gone)');
+    r.pd = await js(`window.__g.pd == null ? null : Math.round(window.__g.pd - ${goneAt})`);
     r.toasts = await js('window.__g.toasts.slice()');
     await sleep(600);
     await page.endHold();
@@ -872,7 +876,7 @@ for (const d of [40, 160, 250]) {
   }
   measured[`banner-800-react-${d}`] = r;
   check(`800 px, slk shows another thread and the keys are held: a press on the reaction pill the banner covered, about ${d} ms after Escape ends the hold, posts no react; after the still time it does`,
-    !!r.p && r.under === r.p.id && r.sent < 390 && r.soon === 0 && r.toasts.includes('The page moved. Click again.') && r.late === 1, r);
+    !!r.p && r.under === r.p.id && r.gone && r.soon === 0 && r.toasts.includes('The page moved. Click again.') && r.late === 1, r);
 }
 await page.endHold();
 state.thread = null;

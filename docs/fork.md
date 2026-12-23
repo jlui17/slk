@@ -10738,6 +10738,36 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   text (`<shots>/contrast.jsonl` keeps each lowest ratio).
   `PAGE_TEST_ASSETS` serves another folder of assets, as an older
   commit's, to compare screenshots of two versions.
+- **A press meant for a moment carries its time** (a timed press,
+  `lib.mjs`). A row that presses so long after a change (a click 30 ms
+  after the button changed, a key 250 ms after a card opened) names the
+  moment on the page's clock: `page.whenTrue(test)` gives the time the
+  document first held the change, and `page.key(k, { unseen: true, at })`
+  or `page.refusedPress(why, { at })` sends the press with that time.
+  Chrome gives the event the named time as its `timeStamp`, which is
+  what the page judges a press by, so the press is inside the still
+  time however late it reaches the page; the press goes out once the
+  page's clock is at its moment, and the row sleeps nothing before it
+  (`static.mjs`). A row that says a press acts after the still time
+  waits on the page's own word (`untilClickActs`, `slk.keyStill`): the
+  page counts the still time from its paint of the change, later than
+  the change itself. Before, a row slept on Node's clock and then
+  pressed, and beside other checks the press went out 400 to 750 ms
+  late, past the 400 ms it was for. `page.timedPresses()` is the first
+  row of a check that times presses: a key sent with a time 300 ms back
+  must reach the page with that time, so a Chrome that stops keeping it
+  fails that one row. `PAGE_TEST_LATE=500` sends every press a check
+  times itself 500 ms late; a row that fails under it still counts on
+  the press arriving in time. `session.mjs` and `session-composer.mjs`
+  are converted, and `resize.mjs`'s two clicks after a drag, which
+  count from the page's own time for the control's last move
+  (`slk.movedAt`). Nothing in the page changed for it, so only a
+  debugger's client can name a press's time. Rejected: reading back
+  what the page saw and running a late row again, which still races and
+  on a loaded machine runs until the check's deadline; and a clock in
+  the page that the checks step, because the still time compares the
+  event's `timeStamp` with paint times, both Chrome's, so the page
+  would need a seam for each and a guard to keep all but checks out.
 
 Running the page checks at once (`tools/page-test.sh --fast`,
 `--area NAME`, `--per-commit`, `--all`, `--lanes N NAME…`;

@@ -1752,6 +1752,24 @@ const stillSleeps = {
   rule('no check waits out the still time with a sleep of its own (stillSleeps lists the ones allowed, each with its reason): it waits with untilClickActs', margins);
   rule('every sleep stillSleeps allows is one the rule finds, at its line', Object.keys(stillSleeps).filter((at) => !found.has(at)));
 }
+// A timed press (lib.mjs: a key or a refusedPress with at) goes out when
+// the page's clock is at its moment, so no sleep stands before it: a
+// sleep on this side's clock is the race the named time takes away.
+{
+  const hits = [];
+  const walk = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) walk(p);
+      else if (f.name.endsWith('.mjs') && !/^zz[_-]/.test(f.name) && f.name !== 'lib.mjs' && f.name !== 'static.mjs') {
+        const lines = fs.readFileSync(p, 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l));
+        lines.forEach((l, i) => /\b(?:key|refusedPress)\([^\n]*\bat: /.test(l) && /\bsleep\(/.test(lines[i - 1] || '') && hits.push(`${path.relative(here, p)}: ${l.trim()}`));
+      }
+    }
+  };
+  walk(here);
+  rule('no check sleeps before a timed press (a key or a refusedPress with at): lib.mjs sends it once the page\'s clock is at its moment', hits);
+}
 // The quiet (page.js, quietUntil) starts at the first paint or a reload's
 // (paintFirst) and at the paint after slk's terminal moved the page
 // (stampPaint's quiet, which one call passes), and after no other answer

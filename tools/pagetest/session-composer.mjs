@@ -77,6 +77,8 @@ if (look !== 't3') {
 }
 await page.asReader("slk.pinned.view('thread')");
 
+await page.timedPresses();
+
 // ---------- Its words, by state ----------
 await show('following');
 await intoPanel();
@@ -115,9 +117,9 @@ await page.key('Escape');
 
 // ---------- The button changes under the pointer ----------
 // flipThenClick rests the pointer on the button in state before (with
-// text in the box), has slk draw state after, and clicks there about at
-// ms after the new button shows; it gives what was posted and how long
-// after the change the click came.
+// text in the box), has slk draw state after, and clicks there at ms
+// after the page drew the new button, on the page's clock (a timed
+// press, lib.mjs); it gives what was posted.
 const flipThenClick = async (before, after, text, at) => {
   await show(before);
   await intoPanel();
@@ -125,23 +127,20 @@ const flipThenClick = async (before, after, text, at) => {
   const [x, y] = await centre('#session .sp-send');
   await page.mouse(x, y);
   const was = await js("document.querySelector('#session .sp-send').dataset.mode");
-  const flipped = js(`new Promise((ok) => { const t0 = performance.now(); const tick = () => { const m = document.querySelector('#session .sp-send')?.dataset.mode; if (m && m !== ${JSON.stringify(was)}) { window.__flipAt = performance.now(); return ok(true); } if (performance.now() - t0 > 3000) return ok(false); requestAnimationFrame(tick); }; tick(); })`);
+  const flipped = page.whenTrue(`(document.querySelector('#session .sp-send')?.dataset.mode || ${JSON.stringify(was)}) !== ${JSON.stringify(was)}`);
   state.name = after;
   s.push('session', 'thread-state', 'pinned');
   const from = s.posts.length;
-  if (!(await flipped)) return { flipped: false };
-  if (at > 25) await sleep(at - 15);
-  page.refusedPress(`a click ${at} ms after the button changed`);
+  const flipAt = await flipped;
+  if (flipAt == null) return { flipped: false };
+  page.refusedPress(`a click ${at} ms after the button changed`, { at: flipAt + at });
   await page.mouse(x, y, true);
-  // The press came before this, on the page's clock: an upper bound (the
-  // gate may stop its click before any listener of the check's).
-  const upTo = Math.round(await js('performance.now() - window.__flipAt'));
   await sleep(250);
-  return { flipped: true, after: upTo, sent: posts(from) };
+  return { flipped: true, sent: posts(from) };
 };
 for (const at of [30, 120]) {
   const r = await flipThenClick('working', 'following', '', at);
-  check(`the pointer rests on Interrupt and the turn ends: a click about ${at} ms later sends nothing and interrupts nothing`, r.flipped && r.after < 400 && !r.sent.length, r);
+  check(`the pointer rests on Interrupt and the turn ends: a click about ${at} ms later sends nothing and interrupts nothing`, r.flipped && !r.sent.length, r);
 }
 {
   // Once the new Send held still, a click with the box empty does
@@ -165,7 +164,7 @@ for (const at of [30, 120]) {
 }
 for (const at of [30, 120]) {
   const r = await flipThenClick('following', 'working', 'Run the build', at);
-  check(`the pointer rests on Send with text typed and a turn begins: a click about ${at} ms later neither sends nor interrupts`, r.flipped && r.after < 400 && !r.sent.length, r);
+  check(`the pointer rests on Send with text typed and a turn begins: a click about ${at} ms later neither sends nor interrupts`, r.flipped && !r.sent.length, r);
 }
 
 // ---------- Deny is for the question shown ----------
@@ -181,27 +180,26 @@ const swapThen = async (how, at) => {
   const [x, y] = await centre('#session .sp-send');
   if (how === 'click') await page.mouse(x, y);
   else await page.asReader("(document.getElementById('session-box').focus(), true)");
-  const swapped = js(`new Promise((ok) => { const t0 = performance.now(); const tick = () => { if (document.querySelector('#session .sp-ask')?.dataset.request === ${JSON.stringify(requestOf('replaced'))}) { window.__swapAt = performance.now(); return ok(true); } if (performance.now() - t0 > 3000) return ok(false); requestAnimationFrame(tick); }; tick(); })`);
+  const swapped = page.whenTrue(`document.querySelector('#session .sp-ask')?.dataset.request === ${JSON.stringify(requestOf('replaced'))}`);
   state.name = 'replaced';
   s.push('session', 'thread-state', 'pinned');
-  if (!(await swapped)) return { swapped: false };
+  const swapAt = await swapped;
+  if (swapAt == null) return { swapped: false };
   const from = s.posts.length;
-  if (at > 25) await sleep(at - 15);
   if (how === 'click') {
-    page.refusedPress(`a click ${at} ms after the question changed`);
+    page.refusedPress(`a click ${at} ms after the question changed`, { at: swapAt + at });
     await page.mouse(x, y, true);
   } else {
-    await page.key('Enter', { unseen: true });
+    await page.key('Enter', { unseen: true, at: swapAt + at });
   }
-  const upTo = Math.round(await js('performance.now() - window.__swapAt'));
   await sleep(250);
-  return { swapped: true, after: upTo, sent: posts(from), box: await js("document.getElementById('session-box').value") };
+  return { swapped: true, sent: posts(from), box: await js("document.getElementById('session-box').value") };
 };
 for (const how of ['click', 'Enter']) {
   for (const at of [50, 110, 200]) {
     const r = await swapThen(how, at);
     check(`the words typed for one question, slk replaces it: ${how === 'click' ? 'a click on Deny' : 'Enter'} about ${at} ms later sends nothing and keeps the words`,
-      r.swapped && r.after < 400 && !r.sent.length && r.box === 'Not that one', r);
+      r.swapped && !r.sent.length && r.box === 'Not that one', r);
   }
 }
 {

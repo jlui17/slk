@@ -117,6 +117,22 @@ async function drag(x0, y, x1, { steps = 8, release = 'up', esc = false, y1 = y,
   await page.ended();
   return mid;
 }
+// movedAt waits until the page shows the last move of the control at x,
+// y, and gives the page's own time for it (slk.movedAt): the time its
+// still time counts from. A click a row means for just after a drag
+// names its time from it. NaN: no stamp came in 3 s.
+const movedAt = async (x, y) =>
+  (await js(`new Promise((done) => {
+    const end = performance.now() + 3000;
+    const look = () => {
+      slk.clickWaits(${x}, ${y});
+      const at = slk.movedAt(slk.acting(document.elementFromPoint(${x}, ${y})));
+      if (Number.isFinite(at)) return done(at);
+      if (performance.now() > end) return done(null);
+      setTimeout(look, 10);
+    };
+    look();
+  })`)) ?? NaN;
 const sideEdge = async () => (await box('#pinned'))[2];
 const panelEdge = async () => (await box('#session'))[0];
 async function dblclick(x, y) {
@@ -143,6 +159,7 @@ async function section(name, fn) {
 
 await section("the sidebar's divider and its closing", async () => {
   await fresh();
+  await page.timedPresses();
   const def = await width('#pinned');
   const hit = await js('(() => { const e = document.elementFromPoint(256, 450); return e?.className || ""; })()');
   const sep = await js("(() => { const d = document.querySelector('.rz-pinned'); return d && { role: d.getAttribute('role'), orientation: d.getAttribute('aria-orientation'), label: d.getAttribute('aria-label') }; })()");
@@ -177,15 +194,13 @@ await section("the sidebar's divider and its closing", async () => {
   const opener = await js("(() => { const b = document.querySelector('.rz-open'); return { label: b.getAttribute('aria-label'), title: b.title, tag: b.tagName }; })()");
   check('the Open button is a button with a label and a tooltip that names its key', opener.tag === 'BUTTON' && opener.label === 'Open the sidebar' && /Ctrl\+\./.test(opener.title), opener);
   // The button came under the pointer the drag let go at: a click on it
-  // at once is refused; once it has been still, it opens.
+  // 60 ms after is refused; once it has been still, it opens.
   const [ox, oy] = [Math.round((shut.open[0] + shut.open[2]) / 2), Math.round((shut.open[1] + shut.open[3]) / 2)];
-  const waits = await js(`slk.clickWaits(${ox}, ${oy})`);
-  page.refusedPress('a click on the Open button the moment it came');
+  page.refusedPress('a click on the Open button the moment it came', { at: (await movedAt(ox, oy)) + 60 });
   await page.mouse(ox, oy, true);
   const still = await js("frameEl.classList.contains('pinned-closed')");
-  console.log(`INFO the Open button, just after the drag closed the sidebar: clickWaits ${waits} ms`);
   const said = await toasted();
-  check(`a click on the Open button the moment it came under the pointer is refused (clickWaits ${waits} ms): the sidebar stays closed, and the page says it moved`, waits > 0 && still && said.includes('The page moved. Click again.'), { waits, still, said });
+  check('a click on the Open button 60 ms after it came under the pointer is refused: the sidebar stays closed, and the page says it moved', still && said.includes('The page moved. Click again.'), { still, said });
   const waited = await page.untilClickActs([ox, oy]);
   await page.mouse(ox, oy, true);
   await sleep(100);
@@ -269,13 +284,11 @@ await section('the still rule after a drag', async () => {
   await drag(256, 450, 336);
   const zb = await box('#head .zoom');
   const [zx, zy] = [Math.round((zb[0] + zb[2]) / 2), Math.round((zb[1] + zb[3]) / 2)];
-  const zWaits = await js(`slk.clickWaits(${zx}, ${zy})`);
-  page.refusedPress('a click on the full-screen button the drag just moved');
+  page.refusedPress('a click on the full-screen button the drag just moved', { at: (await movedAt(zx, zy)) + 60 });
   await page.mouse(zx, zy, true);
   const zoomedEarly = await js("frameEl.classList.contains('thread-zoom')");
-  console.log(`INFO a press on a control the drag moved, just after the release: clickWaits ${zWaits} ms`);
   const zSaid = await toasted();
-  check(`a click on the header's full-screen button that the drag moved, right after the release, is refused (clickWaits ${zWaits} ms) and the page says it moved`, !sameBox(zoomBtn, zb) && zWaits > 0 && !zoomedEarly && zSaid.includes('The page moved. Click again.'), { zoomBtn, zb, zWaits, zoomedEarly, zSaid });
+  check("a click on the header's full-screen button 60 ms after the drag last moved it is refused, and the page says it moved", !sameBox(zoomBtn, zb) && !zoomedEarly && zSaid.includes('The page moved. Click again.'), { zoomBtn, zb, zoomedEarly, zSaid });
   await page.untilClickActs([zx, zy]);
   await page.mouse(zx, zy, true);
   check('once it held still, the same click acts: full screen', await js("frameEl.classList.contains('thread-zoom')"), {});

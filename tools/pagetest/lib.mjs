@@ -24,6 +24,9 @@ export const assets = process.env.PAGE_TEST_ASSETS || path.resolve(here, '../../
 export const shots = process.env.PAGE_TEST_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-shots-'));
 fs.mkdirSync(shots, { recursive: true });
 export const fixture = (...p) => path.join(here, 'fixture', ...p);
+// LATE (PAGE_TEST_LATE, ms): how late a press a cell times itself goes
+// out (browser, refusedPress).
+const LATE = Number(process.env.PAGE_TEST_LATE) || 0;
 // BLANK is a key of his that acts on nothing: F24 with Cmd, which every
 // layer lets by (a key with Cmd is the browser's) and no listener of the
 // page acts on. A modifier alone is no act at all (page.js, the gate).
@@ -619,10 +622,69 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   // held at its start says why before it (b.refusedPress(why)): that press
   // is sent at once and judged by the cell. presses counts them for the
   // file's tally (done).
+  //
+  // A timed press: one a cell means for a moment, so long after a change.
+  // The cell names the moment, at, a time on the page's clock
+  // (performance.now(); b.whenTrue gives the change's), for refusedPress
+  // (the press b.mouse sends next) and for a key. Chrome gives the event
+  // that time as its timeStamp, which is what the page judges a press by,
+  // however late the press gets there; a sleep on this side's clock sent
+  // it late on a loaded machine, past the moment it was for. The press
+  // goes out once the page's clock is at its moment (stamp), so the cell
+  // sleeps nothing before it. PAGE_TEST_LATE=500 sends every press a cell
+  // times itself (one refusedPress names, an unseen key) 500 ms late, to
+  // find a cell that still counts on it arriving in time.
   let refusedNext = '';
-  b.refusedPress = (why) => {
+  let pressAt = null;
+  b.refusedPress = (why, { at = null } = {}) => {
     refusedNext = why;
+    pressAt = at;
   };
+  // stamp waits until the page's clock is at at, and gives at as the
+  // protocol's timestamp (nothing for a press with no time of its own).
+  let timeKept = false;
+  const stamp = async (at) => {
+    if (at == null) return {};
+    if (!Number.isFinite(at)) throw new Error(`a timed press with no time (at: ${at}): the change it counts from never came`);
+    if (!timeKept) throw new Error('a timed press before b.timedPresses(): the check runs that row first, which proves Chrome keeps the time a press names');
+    const origin = await b.js(`new Promise((r) => setTimeout(() => r(performance.timeOrigin), Math.max(0, ${at} - performance.now())))`);
+    return { timestamp: (origin + at) / 1000 };
+  };
+  const late = () => (LATE ? sleep(LATE) : null);
+  // timedPresses is the row a check that times presses runs first, where
+  // no hold stands (a hold stops the key before this listener): a key
+  // sent with a time 300 ms back reaches the page with that timeStamp. A
+  // Chrome that no longer keeps the named time fails this one row. The
+  // key waits until 300 ms back is past what the page holds input for
+  // (slk.shownUntil): a key the page dates inside the quiet after its
+  // first paint is one it did not let by, and it raised a hold for it.
+  b.timedPresses = async () => {
+    await b.seen();
+    await b.js(`new Promise((r) => { const t = () => (typeof slk === 'undefined' || !slk.shownUntil || performance.now() - slk.shownUntil() > 320 ? r(0) : setTimeout(t, 20)); t(); })`);
+    const [origin, now] = await b.js(`(window.__namedKey = null, addEventListener('keydown', function f(e) { if (e.key !== ${JSON.stringify(BLANK.key)}) return; removeEventListener('keydown', f, true); window.__namedKey = e.timeStamp; }, true), [performance.timeOrigin, performance.now()])`);
+    const named = now - 300;
+    await b.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...BLANK, timestamp: (origin + named) / 1000 });
+    await b.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...BLANK, timestamp: (origin + named) / 1000 });
+    await b.ended();
+    const got = await b.js('window.__namedKey');
+    timeKept = true;
+    check('Chrome gives a key the time the check names for it (300 ms back): a timed press is judged by its own time, however late it arrives', got != null && Math.abs(got - named) <= 1, { named: Math.round(named * 10) / 10, got });
+  };
+  // whenTrue starts watching the page for test, an expression of the
+  // page's, and answers the time on the page's clock at which it first
+  // held: now when it holds already, else in the change of the document
+  // that made it hold (a MutationObserver's call: before the page paints
+  // the change, and before a frame's tick would see it), or null when it
+  // did not hold within ms. Call it before what brings the change, and
+  // await it after; a timed press is so long after its answer.
+  b.whenTrue = (test, ms = 3000) => b.js(`new Promise((done) => {
+    const holds = () => (${test}
+);
+    if (holds()) return done(performance.now());
+    const o = new MutationObserver(() => { if (!holds()) return; o.disconnect(); clearTimeout(t); done(performance.now()); });
+    const t = setTimeout(() => { o.disconnect(); done(null); }, ${ms});
+    o.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  })`);
   // untilClickActs waits until the page says a press at each point would
   // act by the still rule (slk.clickWaits answers 0 at all of them), as a
   // reader who looks before he clicks. It asks again after each wait: the
@@ -654,6 +716,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     refusedNext = '';
     presses.sent++;
     if (why) {
+      await late();
       presses.named.set(why, (presses.named.get(why) || 0) + 1);
       return rawCdp(method, params);
     }
@@ -721,18 +784,20 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   // key presses k, a key name or one character; a capital is shifted.
   // repeat holds it down for that many of the keyboard's auto-repeats
   // before it comes up.
-  b.key = async (k, { shift = false, ctrl = false, meta = false, alt = false, repeat = 0, unseen = false, inQuiet = false } = {}) => {
+  b.key = async (k, { shift = false, ctrl = false, meta = false, alt = false, repeat = 0, unseen = false, inQuiet = false, at = null } = {}) => {
     if (!unseen) await b.seen({ inQuiet });
+    else await late();
+    const when = await stamp(at);
     let [code, vk, text] = KEYS[k] || [/^\d$/.test(k) ? `Digit${k}` : `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0), k];
     if (ctrl || meta || (alt && k.length === 1 && k !== ' ')) text = '';
     const modifiers = (shift || (k.length === 1 && k !== k.toLowerCase()) ? 8 : 0) | (ctrl ? 2 : 0) | (meta ? 4 : 0) | (alt ? 1 : 0);
-    const down = { type: text ? 'keyDown' : 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, text, unmodifiedText: text, modifiers };
+    const down = { type: text ? 'keyDown' : 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, text, unmodifiedText: text, modifiers, ...when };
     await b.cdp('Input.dispatchKeyEvent', down);
     for (let i = 0; i < repeat; i++) {
       await new Promise((r) => setTimeout(r, 40));
       await b.cdp('Input.dispatchKeyEvent', { ...down, autoRepeat: true });
     }
-    await b.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
+    await b.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers, ...when });
     await b.ended();
     await b.keepsLayerRule(`key ${k}`);
   };
@@ -873,16 +938,19 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   // last click left it there, so a page that moved under it since
   // (page.js, "A click after the page moved") takes the click as aimed.
   // A mouse moved there without a press rests there: the next click is
-  // a resting pointer's.
+  // a resting pointer's. A press refusedPress named a moment for (at) has
+  // that time, its move and its release with it.
   let clickedAt = null;
   b.mouse = async (x, y, press, modifiers = 0) => {
-    if (press && clickedAt && clickedAt[0] === x && clickedAt[1] === y) await b.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 1, y });
+    const when = await stamp(press ? pressAt : null);
+    if (press) pressAt = null;
+    if (press && clickedAt && clickedAt[0] === x && clickedAt[1] === y) await b.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 1, y, ...when });
     clickedAt = press ? [x, y] : null;
-    await b.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await b.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, ...when });
     if (!press) return;
     // Its press waits as the reader does (b.cdp, b.seen).
-    await b.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, modifiers });
-    await b.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1, modifiers });
+    await b.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, modifiers, ...when });
+    await b.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1, modifiers, ...when });
     await b.ended();
     await b.keepsLayerRule(`press at ${Math.round(x)},${Math.round(y)}`);
   };

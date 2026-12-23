@@ -38,6 +38,9 @@
 #     look also measures its text: under 4.5:1 fails (contrast.jsonl)
 #   PAGE_TEST_ROWS=1 tools/page-test.sh NAME  also prints each row that
 #     passed (tools/prove.py reads them)
+#   PAGE_TEST_LATE=500 tools/page-test.sh NAME  sends every press a
+#     check times itself 500 ms late, as a loaded machine does: a row
+#     that fails then counts on the press arriving in time
 set -u
 cd "$(dirname "$0")/pagetest" || exit 2
 
