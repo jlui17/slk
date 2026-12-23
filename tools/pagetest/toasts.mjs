@@ -58,6 +58,9 @@ check('of two new toasts the newest shows', (await T()).text === 'Marked unread.
 await sleep(4300);
 check('it is gone after a few seconds', !(await T()).shown, await T());
 
+await js("slk.toast('Unknown command: frob.')");
+check('slk.toast shows words the same way', (await T()).text === 'Unknown command: frob.', await T());
+
 await page.size(760, 900);
 toasts = [...toasts, [5, 'Tab labeling not configured (herdr.tab_name_model + a key or the ant login).']];
 s.push('toasts');
@@ -75,9 +78,6 @@ await page.asReader("(() => { select(document.getElementById('m-1.0')); slk.keyl
 const keys = await js("[...document.getElementById('hints').children].filter((h) => h.getClientRects().length && h.getBoundingClientRect().right <= document.querySelector('#keyline .toast').getBoundingClientRect().left + 1).map((h) => h.textContent.trim())");
 check('at 760 px a long toast leaves the hints room for three keys', keys.length >= 3 && (await T()).shown, keys);
 await page.shot('toasts-760.png');
-
-await js("slk.toast('Unknown command: frob.')");
-check('slk.toast shows words the same way', (await T()).text === 'Unknown command: frob.');
 
 // A toast takes room from the hints: one that shows takes whole hints
 // off the line, never part of one, and they are back when it goes, also

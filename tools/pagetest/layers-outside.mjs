@@ -23,7 +23,7 @@
 // act), and that one Esc then closes the top layer. Invented content.
 import { check, done, deadlineIn, sleep, assets } from './lib.mjs';
 import { reset, caughtUp, reload } from './holdwalk/table.mjs';
-import { layers, page, js, s, state, isOpen } from './layers/setup.mjs';
+import { layers, page, js, s, state, isOpen, t3 } from './layers/setup.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -527,7 +527,12 @@ check('a press on the key line closes no layer and takes no cursor, and a press 
 check(`a press the page refuses, as it refuses it with no layer open, closes no layer, sends nothing and leaves the cursor in the top layer (${refusedCells.length} cells: ${[...new Set(refusedCells.map((r) => `${r.target} | ${r.way}`))].join('; ') || 'none'})`, !bad.refused.length, bad.refused.slice(0, 10));
 check('no hold names a change when only his cursor moved: a press outside that only closes the layer never holds; one that closes it and acts holds only naming the part it lands in as it is now (never what was under the layer), and again after that hold closes and acts; none holds after a hold he ended in a layer over every part', !bad.falseCause.length, bad.falseCause.slice(0, 10));
 check('a press that held does nothing: when the hold ends the same layers are open over the same target, nothing sent and no tab', !bad.heldDid.length, bad.heldDid.slice(0, 10));
-check(`the window to 760 wide and back: a width that closes the layer holds, saying the page's size changed and closed it, with his keys where the banner names once the hold ends; one that leaves it open holds nothing; nothing is sent (${rows.filter((r) => r.target === 'the window to 760 wide and back' && r.outcome === 'closed, held saying so').length} closed it)`, !bad.resize.length && (only || rows.some((r) => r.outcome === 'closed, held saying so')), bad.resize.slice(0, 10));
+// The t3 look at 760 keeps the column his keys are in on screen, so no
+// layer closes there and every one stays open (layers-resize-held.mjs
+// walks the closing, in the slk look); the slk look closes some.
+const resized = rows.filter((r) => r.target === 'the window to 760 wide and back' && !r.na && !r.error);
+const closedByWidth = resized.filter((r) => r.outcome === 'closed, held saying so');
+check(`the window to 760 wide and back: a width that closes the layer holds, saying the page's size changed and closed it, with his keys where the banner names once the hold ends; one that leaves it open holds nothing; nothing is sent (${resized.length} cells, ${closedByWidth.length} closed it; in the t3 look none does)`, !bad.resize.length && (only || (t3 ? resized.length > 0 && !closedByWidth.length : closedByWidth.length > 0)), bad.resize.slice(0, 10));
 check(`a layer that draws nothing keeps its key line prompt and the cursor where it was, through a hold too (${ran.filter((r) => r.nothing).length} cells, ${ran.filter((r) => r.nothing && r.heldNothing).length} through a hold)`, !bad.nothing.length, bad.nothing.slice(0, 10));
 check('after each press and each hold it raised, a layer still open has the cursor', !bad.rule.length, bad.rule.slice(0, 10));
 check('one Esc then closes the top layer and holds nothing', !bad.esc.length, bad.esc.slice(0, 10));
@@ -540,6 +545,7 @@ check('(listed for reading) the ways a kind never met outside it', true, gaps('l
 const mayNotRun = [
   { why: "the layer's shade covers the target: a press there is a press on the layer", is: (r) => r.na === 'the layer covers it' },
   { why: "the Drafts view or the App Home takes the channel's column: no channel message, link or box to press", is: (r) => (r.layer === 'view-question' || r.layer === 'apphome-confirm') && /^nothing at #col-chan /.test(r.na) },
+  { why: "the thread view, where the Claude Code panel is, shows no channel column and no channel list", is: (r) => r.layer === 'session-option' && (/^nothing at #col-chan /.test(r.na) || r.na === 'no point in the channel list') },
 ];
 const notRun = rows.filter((r) => r.na);
 const unlisted = notRun.filter((r) => !mayNotRun.some((x) => x.is(r)));

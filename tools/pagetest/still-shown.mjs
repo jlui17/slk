@@ -399,7 +399,11 @@ const burstRows = async (tag) => {
 // A button in view longer than the still time, hidden (display: none)
 // while the page measures, then shown again where it was: it came now,
 // as one drawn anew does (page.js, measure). A press at once is refused
-// and its click never runs; one after the still time acts.
+// and its click never runs; one after the still time acts. Its times are
+// read on the page's clock, from the moment it showed again (since, sent):
+// the still time left is all of it but what passed since then, however
+// long this check's round trips took, and a round whose press went out
+// past the still time (the machine busy) runs again.
 {
   const shownAgain = async (waitMs) => {
     // As the reader's own acts (a key that shows a panel), so no hold
@@ -408,23 +412,26 @@ const burstRows = async (tag) => {
     await sleep(700);
     await page.asReader("(document.getElementById('probe-again').style.display = 'none', 0)");
     await sleep(200);
-    await page.asReader("(document.getElementById('probe-again').style.display = '', 0)");
+    await page.asReader("(document.getElementById('probe-again').style.display = '', window.__againAt = performance.now(), 0)");
     await sleep(50);
-    const waits = await js('slk.clickWaits(760, 440)');
+    const [waits, since] = await js('[slk.clickWaits(760, 440), performance.now() - window.__againAt]');
     await js("(document.querySelectorAll('#keyline .toast').forEach((t) => (t.hidden = true)), 0)");
     await sleep(waitMs);
     if (waitMs < 400) page.refusedPress('a press on a control shown again in place, inside the still time');
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 760, y: 440 });
     await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: 760, y: 440, button: 'left', clickCount: 1 });
+    // The press reached the page before this read.
+    const sent = await js('performance.now() - window.__againAt');
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 760, y: 440, button: 'left', clickCount: 1 });
     await sleep(200);
-    const r = { waitMs, waits, clicks: await js('window.__againClicks'), toast: await js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')") };
+    const r = { waitMs, waits, since, sent, clicks: await js('window.__againClicks'), toast: await js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')") };
     await page.asReader("(document.getElementById('probe-again')?.remove(), 0)");
     await page.endHold();
     return r;
   };
-  const soon = await shownAgain(0);
-  check('a button hidden and shown again in place, pressed at once: refused ("The page moved. Click again."), its click does not run', soon.waits > 300 && soon.clicks === 0 && /The page moved/.test(soon.toast), soon);
+  let soon;
+  for (let tries = 0; tries < 3 && !(soon?.sent < 380); tries++) soon = await shownAgain(0);
+  check('a button hidden and shown again in place, pressed at once: refused ("The page moved. Click again."), its click does not run', soon.sent < 380 && soon.waits > 0 && soon.waits >= 400 - soon.since - 1 && soon.clicks === 0 && /The page moved/.test(soon.toast), soon);
   const later = await shownAgain(600);
   check('the same, pressed after the still time: its click runs', later.clicks === 1, later);
 }

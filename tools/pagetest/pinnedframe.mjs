@@ -44,7 +44,7 @@ check(`${look}: the empty #pinned slot takes no room and the frame is born in th
   before.pinned === null && before.view === 'slack' && before.list?.[0] === 0 && before.chan && before.main, before);
 const keys = await js('slk.pinned && Object.values(slk.pinned.keys)');
 check(`${look}: the design's keys are one table of distinct single keys`,
-  Array.isArray(keys) && keys.length === 7 && new Set(keys).size === 7 && keys.every((k) => k.length === 1), keys);
+  Array.isArray(keys) && keys.length === 9 && new Set(keys).size === 9 && keys.every((k) => k.length === 1), keys);
 
 // What pinned.js will put in the slot.
 await js(`(() => { const n = document.createElement('nav'); n.textContent = 'Pinned'; n.style.width = '256px'; document.getElementById('pinned').append(n); })()`);

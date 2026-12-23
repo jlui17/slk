@@ -271,6 +271,11 @@ check('Enter opens the item through slk', lastPost().type === 'activity-open' &&
 await page.size(1440, 900);
 await sleep(200);
 await page.shot('views-activity-1440.png');
+// A mention in a row's text is a chip there, with no card to open: a
+// click on it is a click on the row.
+await page.click('.vin .vrow[data-key="k1"] .body .mention');
+await settle();
+check("a click on a mention in an item's text opens the item through slk", lastPost().type === 'activity-open' && lastPost().key === 'k1' && await selected() === 'k1', lastPost());
 
 // ---------- Drafts ----------
 await page.size(760, 900);

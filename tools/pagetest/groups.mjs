@@ -366,23 +366,43 @@ await page.key('Enter');
 await sleep(150);
 const twice = { posts: posted(from).map((p) => p.type), menu: await menu('group') };
 check('two Enters on Ungroup… back to back ungroup nothing: the question opens on "Keep the group" and the second Enter keeps the group', !twice.posts.length && !twice.menu, twice);
-await sleep(450);
-await enterAt('group:1');
-await page.key('T');
-await page.key('k');
-await page.key('Enter');
-const askAt = (await menu('group'))?.at;
-await clearToasts();
-await page.key('y');
-await sleep(120);
-const quickY = { posts: posted(from).map((p) => p.type), open: !!(await menu('group')), toast: await toastNow() };
-await page.key('k');
-const onUngroup = (await menu('group'))?.at;
-await page.key('Enter');
-await sleep(120);
-const quickEnter = { posts: posted(from).map((p) => p.type), open: !!(await menu('group')) };
+// The y and the Enter are meant inside the question's still time, and
+// about eight round trips of this check stand between the question
+// opening and the Enter: on a busy machine a key goes out after the still
+// time and rightly ungroups. So a round whose key acted 380 ms or more
+// after the Enter that opened the question, on the page's clock
+// (slk.actedAt), is no round of this row and runs again, three times at
+// most.
+let askAt, quickY, onUngroup, quickEnter;
+for (let tries = 0; tries < 3; tries++) {
+  quickEnter = undefined;
+  await sleep(450);
+  await enterAt('group:1');
+  await page.key('T');
+  await page.key('k');
+  from = s.posts.length;
+  await page.key('Enter');
+  askAt = (await menu('group'))?.at;
+  const opened = await js("(document.querySelectorAll('#keyline .toast').forEach((t) => (t.hidden = true)), slk.actedAt())");
+  await page.key('y');
+  await sleep(120);
+  const [toast, yAt] = await js("[[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|'), slk.actedAt()]");
+  quickY = { posts: posted(from).map((p) => p.type), open: !!(await menu('group')), toast, after: Math.round(yAt - opened) };
+  if (quickY.posts.length && quickY.after >= 380) {
+    console.log('INFO the y went out after the still time, the round runs again:', JSON.stringify(quickY));
+    continue;
+  }
+  await page.key('k');
+  onUngroup = (await menu('group'))?.at;
+  await page.key('Enter');
+  const after = Math.round((await js('slk.actedAt()')) - opened);
+  await sleep(120);
+  quickEnter = { posts: posted(from).map((p) => p.type), open: !!(await menu('group')), after };
+  if (!(quickEnter.posts.length && after >= 380)) break;
+  console.log('INFO the Enter went out after the still time, the round runs again:', JSON.stringify(quickEnter));
+}
 check('the question opens with the keyboard on "Keep the group"; a y or an Enter on "Ungroup" within the still time of the question is refused, says why, and ungroups nothing',
-  askAt === 'Keep the group' && !quickY.posts.length && quickY.open && /just opened/.test(quickY.toast) && onUngroup === 'Ungroup' && !quickEnter.posts.length && quickEnter.open, { askAt, quickY, onUngroup, quickEnter });
+  askAt === 'Keep the group' && !quickY.posts.length && quickY.open && /just opened/.test(quickY.toast) && onUngroup === 'Ungroup' && quickEnter && !quickEnter.posts.length && quickEnter.open, { askAt, quickY, onUngroup, quickEnter });
 await page.untilClickActs(await answerAt('ungroup-yes'));
 await page.key('Enter');
 await sleep(150);
@@ -541,6 +561,10 @@ await unfoldAll();
 
 // A menu or the field that closes uncovers what it covered: a press
 // there right after is refused, as on anything that came into sight.
+// The still time left is read on the page's clock, with the time since
+// his Esc (since) and whether the page dates what it uncovered at his Esc
+// or after (dated): the wait is all of the still time but what passed
+// since his Esc, however long this check's round trips took.
 const uncovered = async (open, name) => {
   await leaveAll();
   await page.asReader("slk.pinned.view('thread')");
@@ -556,9 +580,13 @@ const uncovered = async (open, name) => {
     return hit;
   })()`);
   await page.key('Escape');
-  const waits = under ? await js(`slk.clickWaits(${under[0]}, ${under[1]})`) : null;
+  const [waits, since, dated] = under ? await js(`(() => {
+    const waits = slk.clickWaits(${under[0]}, ${under[1]});
+    const at = slk.movedAt(slk.acting(document.elementFromPoint(${under[0]}, ${under[1]})));
+    return [waits, Math.round(performance.now() - slk.actedAt()), at !== null && at >= slk.actedAt()];
+  })()`) : [null, null, false];
   const later = under ? (await page.untilClickActs(under)) : null;
-  return { box, under, waits, later };
+  return { box, under, waits, since, dated, later };
 };
 for (const [label, name, open] of [
   ["the thread's group menu", 'groups', async () => { await enterAt(loose); await page.key('T'); }],
@@ -566,7 +594,7 @@ for (const [label, name, open] of [
   ['the group field', 'field', async () => { await enterAt(loose); await page.key('T'); await page.key('k'); await page.key('Enter'); }],
 ]) {
   const u = await uncovered(open, name);
-  check(`${label} closing (Esc) uncovers what it covered: a press there right after waits the still time, and later acts`, u.under && u.waits > 300 && u.later.left === 0 && u.later.waited <= 1000, u);
+  check(`${label} closing (Esc) uncovers what it covered: a press there right after waits the still time, and later acts`, u.under && u.dated && u.waits >= 400 - u.since - 1 && u.later.left === 0 && u.later.waited <= 1000, u);
 }
 
 // A press outside the field closes it, as a press outside a menu

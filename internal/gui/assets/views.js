@@ -308,10 +308,12 @@
 
   // A click on a row selects it, brings the keyboard here and opens it,
   // as in the Slack app; a click on a link or a button in it does only
-  // what that does. A row of a cover is the cover's (inbox.js).
+  // what that does. A mention in the row's text is a chip there, with no
+  // card to open (people.js opens one in a message): a click on it is a
+  // click on the row. A row of a cover is the cover's (inbox.js).
   vin.addEventListener('click', (e) => {
     const row = e.target.closest('.vrow');
-    if (!row || !shown || e.target.closest('a, button, .vask')) return;
+    if (!row || !shown || e.target.closest('a, button:not(.mention), .vask')) return;
     slk.list?.leave();
     slk.focusColumn(channel);
     open(row);

@@ -185,10 +185,10 @@
   }
 
   // A click on a row selects it, brings the keyboard here and opens it,
-  // as in slk's views.
+  // as in slk's views, a click on a mention in its text too (views.js).
   list.addEventListener('click', (e) => {
     const row = e.target.closest('.irow');
-    if (!row || e.target.closest('a, button')) return;
+    if (!row || e.target.closest('a, button:not(.mention)')) return;
     slk.list?.leave();
     slk.focusColumn(channel);
     open(row);

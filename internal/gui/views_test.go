@@ -175,10 +175,10 @@ func TestActivityView(t *testing.T) {
 
 func draftsViewOf() DraftsView {
 	return DraftsView{TeamID: "T1", Drafts: []DraftsRow{
-		{ID: "Dr1", Where: "#kiosk-app", Age: "5m", Text: "I checked the labels at 80%, they read fine but the pier names wrap", Openable: true, Shown: "s1"},
-		{ID: "Dr2", Where: "#launch-checklist › thread", Age: "2h", Text: "I can sign off on the payment tests once staging is green", Openable: true},
-		{ID: "Dr3", Where: "Ines Okafor", Age: "Dec 1", Marker: "scheduled Dec 4 9:00 AM", Text: "Morning! Screens are in the van.", Openable: true},
-		{ID: "Dr4", Where: "(no recipient)", Age: "3d", Marker: "saved", Text: "<b>notes</b> for the Friday review", Shown: "s4"},
+		{ID: "Dr1", Where: "#kiosk-app", Age: "5m", Text: "I checked the labels at 80%, they read fine but the pier names wrap", Openable: true, Shown: "s-Dr1"},
+		{ID: "Dr2", Where: "#launch-checklist › thread", Age: "2h", Text: "I can sign off on the payment tests once staging is green", Openable: true, Shown: "s-Dr2"},
+		{ID: "Dr3", Where: "Ines Okafor", Age: "Dec 1", Marker: "scheduled Dec 4 9:00 AM", Text: "Morning! Screens are in the van.", Openable: true, Shown: "s-Dr3"},
+		{ID: "Dr4", Where: "(no recipient)", Age: "3d", Marker: "saved", Text: "<b>notes</b> for the Friday review", Shown: "s-Dr4"},
 	}}
 }
 
@@ -189,9 +189,9 @@ func TestDraftsView(t *testing.T) {
 	got := renderDraftsView(draftsViewOf())
 	for _, want := range []string{
 		`<span class="count">4 drafts</span>`,
-		`<article class="vrow drow" data-key="Dr1" data-shown="s1"><div class="where"><span class="conv"><span class="cn">#kiosk-app</span></span><span class="when">5m</span></div>`,
+		`<article class="vrow drow" data-key="Dr1" data-shown="s-Dr1"><div class="where"><span class="conv"><span class="cn">#kiosk-app</span></span><span class="when">5m</span></div>`,
 		`<span class="tag">scheduled Dec 4 9:00 AM</span>`,
-		`<article class="vrow drow" data-key="Dr4" data-shown="s4" data-closed="1">`,
+		`<article class="vrow drow" data-key="Dr4" data-shown="s-Dr4" data-closed="1">`,
 		`&lt;b&gt;notes&lt;/b&gt; for the Friday review`,
 	} {
 		if !strings.Contains(got, want) {

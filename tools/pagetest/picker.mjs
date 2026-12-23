@@ -213,27 +213,38 @@ await sleep(150);
 // ---------- n opens the picker ----------
 await selectMsg(4);
 let from = s.posts.length;
+// When the page asks for a preview, on its own clock: how long after the
+// reader's last key (slk.actedAt). Read after the fact, so the time this
+// check's round trips take is no part of it.
+await js("(window.__pvAfter = [], slk.post = ((post) => function (b) { if (b?.type === 'preview-thread') window.__pvAfter.push(Math.round(performance.now() - slk.actedAt())); return post.apply(this, arguments); })(slk.post), 0)");
 await page.key('n');
 await sleep(60);
 let w = await where();
 check('n opens the picker with the keyboard on the message it was on', w.view === 'pick' && w.col === 'channel' && w.sel === tss[4] && !w.list && !w.pinned, w);
 check('the key line names the picker\'s keys', ['↵ Open', 'f Unpin', 'Esc Cancel'].every((t) => w.hints.join(' | ').includes(t)), w.hints);
-check('no preview is asked for before the cursor rests 150 ms', posted(from, 'preview-thread').length === 0, posted(from));
 await until(async () => (await where()).pv === key(4));
+const pvAfter = await js('window.__pvAfter');
+check('no preview is asked for before the cursor rests 150 ms', pvAfter.length === 1 && pvAfter[0] >= 150, pvAfter);
 w = await where();
 check('after 150 ms the preview shows the thread under the cursor, and its draft row its title', w.pv === key(4) && w.draft?.startsWith('Already pinned:') && posted(from, 'preview-thread').length === 1, { w, posts: posted(from, 'preview-thread') });
 check('the preview takes no keyboard and no cursor', w.col === 'channel' && !w.preview && w.cursor === 'body', w);
 await shotAll('pick-already-pinned');
 
-// The preview rests: j j j fast asks once, for where the cursor stops.
+// The preview rests: k k k fast asks once, for where the cursor stops. On a
+// busy machine this check's keys can come more than 150 ms apart, and the
+// page then rightly asks for a row between: so each ask is held to the rest
+// before it on the page's clock, and to a row asked once.
 from = s.posts.length;
+await js('(window.__pvAfter = [], 0)');
 await page.key('k');
 await page.key('k');
 await page.key('k');
 await sleep(400);
+await until(async () => (await where()).pv === key(1));
 w = await where();
 const asked = posted(from, 'preview-thread').map((p) => `${p.channel}/${p.thread}`);
-check('a run of moves asks once, for the row the cursor stops on', asked.length === 1 && asked[0] === key(1) && w.pv === key(1), { asked, w });
+const rested = await js('window.__pvAfter');
+check('a run of moves asks only for a row the cursor rested 150 ms on, each once, and last for the row it stops on', asked.at(-1) === key(1) && new Set(asked).size === asked.length && rested.length === asked.length && rested.every((ms) => ms >= 150) && w.pv === key(1), { asked, rested, w });
 // A cursor move never has slk open a thread: the preview is the only ask.
 check('the moves sent slk nothing but the preview: no thread opens in slk', posted(from).every((p) => p.type === 'preview-thread'), posted(from));
 

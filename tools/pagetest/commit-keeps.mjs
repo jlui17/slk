@@ -21,8 +21,12 @@
 //    reaction, a Block Kit button; in a view: a row, a row's button; in
 //    the list: a row and the Jump to button the page puts in its top) while each commit lands, released after it: where
 //    the target kept its element under the pointer, the press does what it
-//    does with no commit; where it did not, it is refused with "The page
-//    moved. Click again." and sends nothing.
+//    does with no commit; where it did not, it is refused and sends
+//    nothing. A refused press says one thing (page.js, refuse): "The page
+//    moved. Click again.", or, where slk's commit moved his keys (the row
+//    they were on in a layer drawn anew), the hold with its cause.
+//    The t3 look's Slack view hides the list's Jump to button (the
+//    sidebar has Jump, picker.css): the button is pressed in the slk look.
 // The presence menu's rows and the message shortcuts, layers drawn from a
 // part of slk's, are kept the same way.
 // CK_STREAMS (channel|thread|threads|activity|drafts|inbox|list|presence|shortcuts) and
@@ -30,7 +34,7 @@
 // Invented content, the stub of layers/setup.mjs, headless Chrome.
 import fs from 'node:fs';
 import { check, reset, caughtUp, reload } from './holdwalk/table.mjs';
-import { done, deadlineIn, sleep, fixture } from './lib.mjs';
+import { done, deadlineIn, sleep, fixture, lookOf } from './lib.mjs';
 import { page, js, s, state, until, showView, THREAD, layers } from './layers/setup.mjs';
 
 deadlineIn(+(process.env.CK_DEADLINE || 3_600_000));
@@ -42,6 +46,7 @@ const VIEWS = { threads: 'view-threads', activity: 'view-activity', drafts: 'vie
 const W = 1440, H = 900;
 const live0 = state.live, list0 = state.list;
 const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'older'];
+const { look } = await lookOf(page);
 
 // ---------- Content ----------
 const bk = (id) => `<button type="button" class="btn press" data-index="0" data-block="b${id}" data-action="ok-${id}" data-drawn="d${id}">Approve</button>`;
@@ -163,8 +168,9 @@ function streamOf(name) {
         { name: 'a message lands in the thread', go: () => { state.extra = { ...state.extra, thread: state.extra.thread + later('m-') }; return ['thread']; }, landed: has('[id="m-992.0"]'), touches: [] },
         { name: `control: the pressed row ${pressedId} counted`, go: () => { state.list = listFx.replace(new RegExp(`(data-id="${pressedId}"[^>]*>)`), '$1<span class="lbadge" aria-label="1 mention">1</span>'); return ['list']; }, landed: has(`#list .lrow[data-id="${pressedId}"] .lbadge`), touches: [pressedId], control: true },
       ],
-      // The Jump to button: the page's own, in the list's top.
-      targets: { row: `#list .lrow[data-id="${pressedId}"]`, 'the Jump to button': '#list .jump-to' },
+      // The Jump to button: the page's own, in the list's top, where the
+      // look shows it.
+      targets: { row: `#list .lrow[data-id="${pressedId}"]`, ...(look === 't3' ? {} : { 'the Jump to button': '#list .jump-to' }) },
     };
   }
   if (name === 'presence') {
@@ -397,8 +403,10 @@ if (PARTS.has('press')) {
   const kept = p.filter((r) => r.under && !r.tgtGone);
   check(`a press whose target kept its element under the pointer through the commit does what it does with no commit (${kept.length} cells)`, kept.length > 0 && kept.every(same), kept.filter((r) => !same(r)).map((r) => [r.stream, r.target, r.change, `sent ${JSON.stringify(r.sent)} vs ${JSON.stringify(r.base.sent)}`, `sel ${r.after.sel}/${r.after.row} vs ${r.base.after.sel}/${r.base.after.row}`, `tabs ${r.tabs} vs ${r.base.tabs}`, `toasts ${JSON.stringify(r.toasts)}`]));
   const lost = p.filter((r) => !(r.under && !r.tgtGone));
-  const refused = (r) => moved(r) && !r.sent.length && !r.tabs;
-  check(`a press whose target the commit took out or moved from under the pointer is refused: "The page moved. Click again.", nothing sent (${lost.length} cells, ${lost.filter((r) => r.control).length} of them the control)`, lost.every(refused) && STREAMS.every((n) => lost.some((r) => r.stream === n && r.control)), lost.filter((r) => !refused(r)).map((r) => [r.stream, r.target, r.change, `sent ${JSON.stringify(r.sent)}`, `toasts ${JSON.stringify(r.toasts)}`]));
+  // In a layer his keys are on the row he pressed, and the commit that
+  // draws it anew moved them: the refusal is the hold, with no toast.
+  const refused = (r) => (r.before.layer ? r.after.held && !moved(r) : moved(r)) && !r.sent.length && !r.tabs;
+  check(`a press whose target the commit took out or moved from under the pointer is refused, saying one thing, "The page moved. Click again." or in a layer the hold, nothing sent (${lost.length} cells, ${lost.filter((r) => r.control).length} of them the control)`, lost.every(refused) && STREAMS.every((n) => lost.some((r) => r.stream === n && r.control)), lost.filter((r) => !refused(r)).map((r) => [r.stream, r.target, r.change, `sent ${JSON.stringify(r.sent)}`, `toasts ${JSON.stringify(r.toasts)}`]));
   const bases = presses.filter((r) => !r.base && !r.error);
   check('(control) with no commit each press acts: it sends, opens, selects or asks', bases.length > 0 && bases.every((r) => r.sent.length || r.tabs || r.after.sel || r.after.row || r.after.asking || r.after.layer), bases.filter((r) => !(r.sent.length || r.tabs || r.after.sel || r.after.row || r.after.asking || r.after.layer)).map((r) => [r.stream, r.target]));
 }

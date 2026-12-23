@@ -10,6 +10,10 @@
 //               paragraph's new line breaks push One under the pointer
 //   transition  a box's height transition ends and pushes One under it
 // Each also runs with no nudge (the pointer at rest throughout): refused.
+// A rep whose press acted and may have gone out past the still time (the
+// page's clock since the shift began read 380 ms or more right after the
+// press: the machine busy) tested nothing and runs again, REPS times at
+// most per case; after that it counts as it came out.
 // SR_CASES picks cases (default image): font and transition moved nothing
 // in this harness (a local() face changed no line; no transitionend came).
 import { setup, state, check, sleep } from './questions/stub.mjs';
@@ -118,13 +122,14 @@ for (const [name, c] of Object.entries(cases).filter(([n]) => only.includes(n)))
   await c.end();
   for (const nudge of [true, false]) {
     const k = `${name}${nudge ? '' : ' (no nudge)'}`;
-    const t = (tally[k] = { reps: 0, acted: 0, refusedWithToast: 0, other: 0, gaps: [], notUnder: 0 });
+    const t = (tally[k] = { reps: 0, acted: 0, refusedWithToast: 0, other: 0, gaps: [], notUnder: 0, late: 0 });
     for (let i = 0; i < REPS; i++) {
       target = await c.ready();
       await watchMoves();
       await move(lands.x - 1, lands.y);
       await sleep(600);
       const before = await js(`document.elementFromPoint(${lands.x}, ${lands.y})?.textContent.trim().slice(0, 20) || ''`);
+      await js('(window.__srShift = performance.now(), 0)');
       await c.shift(true);
       if (nudge) await move(lands.x, lands.y);
       await c.shift(false);
@@ -135,16 +140,25 @@ for (const [name, c] of Object.entries(cases).filter(([n]) => only.includes(n)))
       await clearToast();
       const n = h.s.posts.length;
       await press(nudge ? lands : { x: lands.x - 1, y: lands.y });
+      const sent = await js('Math.round(performance.now() - window.__srShift)');
       await sleep(150);
       const acted = await c.acted(n);
       const toast = await toastNow();
+      if (acted && sent >= 380 && t.late < REPS) {
+        t.late++;
+        console.log('INFO', k, JSON.stringify({ late: true, sent, gap }));
+        await c.end();
+        await sleep(450);
+        i--;
+        continue;
+      }
       t.reps++;
       if (!under) t.notUnder++;
       if (acted) t.acted++;
       else if (toast === SAID) t.refusedWithToast++;
       else t.other++;
       t.gaps.push(gap);
-      console.log('INFO', k, JSON.stringify({ before, under, gap, acted, toast }));
+      console.log('INFO', k, JSON.stringify({ before, under, gap, sent, acted, toast }));
       await c.end();
       await sleep(450);
     }

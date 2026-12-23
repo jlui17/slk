@@ -6627,7 +6627,24 @@ The frame (`index.html`, `page.css`, `page.js`):
   its newest message is noted, so his first scroll away from its bottom
   ends that whatever the content's size: before, a tick and a growth in
   one frame left the stream marked at its newest, and the next keep took
-  him back to the bottom. A tick's scroll also lands before its scroll
+  him back to the bottom. The keep's own scroll of a stream to its
+  newest message ends it for no scroll event either: the event comes
+  after the scroll, and what made room under the newest message in
+  between is no scroll of his. Only a scroll of the page's that reached
+  the newest message counts: one that left the stream short of it can
+  come between his wheel and the wheel's scroll event, and his scroll
+  away from the newest stands (`stay-at-end.mjs`, "t3-thread not at the
+  end: a new reply"). Before, in the slk look, a window
+  narrowed from 1440 to 800 px with the keyboard on the thread's newest
+  reply kept the thread at its newest reply while the columns were still
+  side by side (619 px of replies), the resize hung that reply's bar
+  under it (`select.js`, `placeBar`: 6 px of room past the bottom), the
+  keep's scroll event then read the stream as 6 px short of its end, and
+  once the thread took the channel's place the next keep held a message
+  in the middle: the thread stood 29 px from its top, 104 px short of
+  its newest reply, and the page told slk nobody saw it, there and at
+  1440 px again (`read.mjs` in the slk look failed 47/6 since 759159b2).
+  A tick's scroll also lands before its scroll
   event, so the keep can run in that frame before the listener notes it:
   the keep judges "at its newest" from where the stream is when it runs,
   its view's bottom at the bottom of the content as noted (it grew below
@@ -7870,7 +7887,13 @@ Threads, Activity and Drafts on the page (`threadpage_views_fork.go`,
   `activity-open` the same `ActivitySelectedMsg`, `drafts-open`
   `jumpToDraft`. slk's focus stays where it was. Each is refused while
   slk is busy in the terminal. The `*MatchesThe…Enter` tests run both
-  ways through `App.Update` and compare what slk shows.
+  ways through `App.Update` and compare what slk shows. A click on a
+  mention in a row's text is a click on the row, in the Inbox too: slk
+  draws a person's mention as a button, which opens the person's card
+  only in a message (`people.js`), and the row's click left out every
+  button, so a click on "@Rowan Ashby" at the start of an Activity row
+  did nothing (`commit-keeps.mjs`, the Activity row pressed with no
+  commit, once the fixture drew the mention as slk does).
 - **The views' other keys** are actions where slk has them: in
   Activity `U` (`activity-read`, toward the state the page asks for,
   Pending until Slack answers, put back on its refusal) and `u`
@@ -10529,10 +10552,13 @@ shows the Inbox as before. The Slack row's grey count is
   newest message (`keepPlaces`, `columns.js`), since a hidden column
   loses its scroll; and a change of column tells slk what is seen at
   once (`look.js`). A view in the middle column (Threads, Drafts,
-  Activity) keeps its keys while a thread is open beside or over it
-  (`views.js`, `here`): before, under 1280 px `j` there moved a message
-  of the conversation the view covers, and the key line named that
-  conversation's keys. Esc in the conversation moves the keyboard to the
+  Activity, an app's Home) keeps its keys while a thread is open beside
+  or over it (`views.js`, `here`): before, under 1280 px `j` there moved
+  a message of the conversation the view covers, the key line named that
+  conversation's keys, and narrowing the window to 760 px ended a
+  question under a row of an app's Home and held the next key saying
+  "slk moved on its own" (`layers-outside.mjs`, the `apphome-confirm`
+  layer). Esc in the conversation moves the keyboard to the
   sidebar only when nothing on the page took it (Esc ends a search in
   the conversation first).
 - **Slack's list** is the channel list, 13rem (208 px) as in the mock

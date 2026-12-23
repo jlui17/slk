@@ -5644,9 +5644,12 @@ slk.swap = function swap(container, stream, html, ids) {
 // that the page moved it, not the reader: a scroll up the page makes
 // asks for no older messages (channel.js, pageScrolled).
 const pageScrolls = new Map(); // stream -> the scrollTop the page last set
+const pageScrollsToNewest = new Map(); // stream -> that scrollTop, when it put the stream at its newest message
 slk.keepScroll = (stream, top) => {
   slk.ownScroll(stream, (s) => { s.scrollTop = top; });
   pageScrolls.set(stream, stream.scrollTop);
+  if (stream.scrollTop + stream.clientHeight >= stream.scrollHeight - 4) pageScrollsToNewest.set(stream, stream.scrollTop);
+  else pageScrollsToNewest.delete(stream);
   applyScrolls?.push([stream, stream.scrollTop]);
 };
 // pageScrolled says whether stream's scroll event is the page's own, once.
@@ -5791,8 +5794,18 @@ for (const s of document.querySelectorAll('.stream')) {
   new ResizeObserver(() => slk.keepPlace(s)).observe(s.firstElementChild);
   s.addEventListener('scroll', () => {
     const p = keptPlaces.get(s);
+    // The page's own scroll of a stream to its newest message (keepScroll)
+    // is no scroll of his away from it, whatever made room under that
+    // message before this event came: a window getting narrower hangs the
+    // selected newest message's bar under it (select.js, placeBar), 6 px
+    // past the bottom the keep had just scrolled to. A scroll of the
+    // page's that left the stream short of its newest says nothing: it can
+    // come after his wheel and before the wheel's scroll event, and his
+    // scroll away stands.
+    const own = p?.newest && pageScrollsToNewest.get(s) === s.scrollTop;
     if (s.firstElementChild.getBoundingClientRect().height === p?.height) notePlace(s);
     else if (p) p.newest = s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
+    if (own) keptPlaces.get(s).newest = true;
   }, { passive: true });
   let height = s.clientHeight;
   const atNewest = () => s.scrollTop + s.clientHeight >= s.scrollHeight - 4;

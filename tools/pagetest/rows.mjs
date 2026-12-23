@@ -13,6 +13,7 @@ import { stub, browser, check, done, sleep, esc, fixture, unreadable } from './l
 
 const fx = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const merged = (name) => fx('merged', 'nothread', name);
+const quiet = (name) => fx('threadstate', 'quiet', `${name}.html`);
 const HASH = '<span class="g" aria-hidden="true">#</span>';
 
 // ---------- what slk shows ----------
@@ -36,6 +37,7 @@ const base = {
   'view-apphome': fx('apps', 'apphome.html'),
   inbox: fx('inbox', 'inbox.html'),
   pinned: fx('pinned', 'day.html'),
+  session: fx('session', 'following', 'session.html'),
 };
 // The answers to a field's search, by the field's GET: four rows each.
 const names = ['launches', 'field-ops', 'kiosk-app', 'dock-four'];
@@ -46,16 +48,18 @@ const answers = {
   emoji: () => ({ used: 0, emoji: ['bike', 'coffee', 'zap', 'eyes'].map((n) => ({ name: n, react: n, html: `<b>${n}</b>` })) }),
   complete: () => ['Nadia Brook', 'Owen Pike', 'Rafa Linde', 'Ada Moss'].map((n) => ({ name: n, insert: `@${n} `, glyph: '@' })),
 };
-const state = { view: '', html: { ...base }, json: {}, gens: {}, outcomes: [] };
+const state = { view: '', session: false, html: { ...base }, json: {}, gens: {}, outcomes: [] };
 const gen = (n) => `<i data-team="T1" data-box="channel" data-gen="${state.gens[n] || 0}" data-wait="300"></i>`;
 const parts = {
   list: () => (state.view ? fx('views', `list-${state.view === 'apphome' ? 'channel' : state.view}.html`) : merged('list.html')),
   'channel-head': () => (state.view ? '<div class="head-in" data-title="slk"><span class="chan">slk</span></div>' : merged('channel-head.html')),
   channel: () => (state.view ? `<div class="msgs" data-team="" data-thread=""><p class="empty">slk is showing ${state.view}.</p></div>` : merged('channel.html')),
   'channel-box': () => (state.view ? '<div data-thread=""></div>' : merged('channel-box.html')),
-  head: () => merged('head.html'),
-  thread: () => merged('thread.html'),
-  box: () => merged('box.html'),
+  head: () => (state.session ? quiet('head') : merged('head.html')),
+  thread: () => (state.session ? quiet('thread') : merged('thread.html')),
+  box: () => (state.session ? quiet('box') : merged('box.html')),
+  'thread-state': () => (state.session ? fx('session', 'following', 'thread-state.html') : ''),
+  session: () => (state.session ? state.html.session : ''),
   outcomes: () => '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>',
   commands: () => '<div data-workspace="Tidewater Bikes"><i data-col="channel" data-place="T1 C1/" data-where="in #kiosk-app"></i></div>',
   workspaces: () => state.html.workspaces,
@@ -266,6 +270,27 @@ const cases = {
     },
     part: 'pinned', row: '.pn-ghead .pn-ri', attr: 'data-action',
   },
+  // The Claude Code panel's option menus (session.js), on a thread whose
+  // session follows it (fixture/session/following): m in the panel opens
+  // the model menu, whose items slk draws in the session part.
+  'session options': {
+    t3: true,
+    mark: '.sp-menu .sp-oi.at',
+    open: async () => {
+      await page.asReader("slk.pinned.view('thread')");
+      state.session = true;
+      state.html.pinned = fx('session', 'following', 'pinned.html');
+      s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
+      await until(() => js("!!document.querySelector('#session .sp-opts')"));
+      await sleep(250);
+      // slk showed another thread where the keys were: he goes on.
+      await page.endHold();
+      await page.asReader('(slk.session.leave(), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
+      await page.key('l');
+      await page.key('m');
+    },
+    part: 'session', row: '.sp-optmenu[data-option="model"] .sp-oi', attr: 'data-value', move: 'j',
+  },
 };
 // Lists nothing draws again while they are open, with the reason.
 const once = { more: 'More draws its rows once per open and per view: no part redraws them while it is open' };
@@ -324,6 +349,11 @@ const closeAll = async () => {
     state.view = '';
     s.push('list', 'channel-head', 'channel', 'channel-box', 'view-drafts', 'view-activity', 'view-threads', 'view-apphome');
     await until(() => js("!document.querySelector('.vin .vw') && !!document.querySelector('#channel article.msg')"));
+  }
+  if (state.session) {
+    state.session = false;
+    s.push('head', 'thread', 'box', 'thread-state', 'session');
+    await until(() => js("!document.querySelector('#session .sp-opts')"));
   }
   await sleep(150);
   // slk taking the view away moved the keys: he goes on.

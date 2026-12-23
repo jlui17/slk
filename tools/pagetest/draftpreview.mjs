@@ -6,7 +6,7 @@
 //
 //   node tools/pagetest/draftpreview.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
-import { stub, browser, check, done, sleep, esc, fixture } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, fixture, lookOf } from './lib.mjs';
 
 const fx = (name) => fs.readFileSync(fixture('merged', 'nothread', name), 'utf8');
 const THREAD = 'C1/1.0';
@@ -105,6 +105,10 @@ await page.click('#compose .dp-tool');
 await sleep(300);
 p = await P();
 check('the Preview button shows it too, and leaves the cursor in the box', p.shown && (await js("document.activeElement === document.getElementById('box')")), p);
+// Past the browser's multi-click time: a second press sooner is a double
+// click's, judged against the first (page.js, aimed), and the first
+// turned the button's aria-pressed, so the page refuses it.
+await sleep(550);
 await page.click('#compose .dp-tool');
 await sleep(100);
 check('... and hides it', !(await P()).shown);
@@ -121,14 +125,24 @@ await page.key('r', { ctrl: true });
 await sleep(200);
 check('outside a box Ctrl+R is still Reload connections', s.posts.some((x) => x.type === 'command' && x.name === 'reload'), s.posts.map((x) => x.type));
 
-// His keys were in the channel, which 760 hides: the width moves them to
-// the thread, his next act (a click into the thread's box) holds to say
-// so, and he ends that hold.
+// His keys were in the channel. In the slk look 760 hides it: the width
+// moves them to the thread, his next act (a click into the thread's box)
+// holds to say so, and he ends that hold. In the t3 look 760 keeps the
+// column his keys are in (picker.js, the rooms): nothing moved, nothing
+// holds, and l takes him to the thread.
 await page.size(760, 900);
 await sleep(300);
-if (!(await js('slk.holding()'))) await page.click('#box');
-check('at 760 px his next act holds, saying the page\'s size changed', await js("slk.holding() && document.getElementById('held').dataset.text.includes(\"The page's size changed\")"));
-await page.endHold();
+const held = () => js("({ holding: slk.holding(), text: document.getElementById('held').dataset.text || '', channel: document.getElementById('col-chan').getClientRects().length > 0, thread: document.getElementById('col-main').getClientRects().length > 0 })");
+if ((await lookOf(page)).look === 't3') {
+  const h = await held();
+  check('at 760 px the channel his keys were in still shows, and nothing holds', !h.holding && h.channel && !h.thread, h);
+  await page.key('l');
+} else {
+  if (!(await js('slk.holding()'))) await page.click('#box');
+  const h = await held();
+  check('at 760 px his next act holds, saying the page\'s size changed', h.holding && h.text.includes("The page's size changed"), h);
+  await page.endHold();
+}
 await page.click('#box');
 await page.key('r', { ctrl: true });
 await sleep(300);

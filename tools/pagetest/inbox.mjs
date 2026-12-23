@@ -326,6 +326,13 @@ state.inbox = fx('inbox.html');
 s.push('inbox');
 await page.click('#list [data-view="inbox"]');
 await settle();
+// A mention in a row's text is a chip there, with no card to open: a
+// click on it is a click on the row.
+await page.click('.ilist .irow[data-key="C2/"] .body .mention');
+await sleep(400);
+check("a click on a mention in a row's text opens the row through slk", lastPost().type === 'inbox-open' && lastPost().key === 'C2/', lastPost());
+await page.click('#list [data-view="inbox"]');
+await settle();
 await page.click('.ilist .irow[data-channel="D1"] .where');
 await sleep(400);
 check('a click on a conversation\'s row opens it through slk, with no thread', lastPost().type === 'inbox-open' && lastPost().channel === 'D1' && lastPost().thread === '' && lastPost().key === 'D1/', lastPost());
