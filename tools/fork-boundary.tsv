@@ -646,6 +646,8 @@ internal/demo/services.go	hook	func Demo.services	usernames.FromMap
 internal/demo/services.go	inplace	func Demo.services			
 internal/demo/services_test.go	inplace	func TestSearchAndThreadsList			
 internal/demo/services_test.go	inplace	func TestWorkspaceSwitch			
+internal/editor/editor.go	hook	func Edit	execProcess		TestEdit_ScreenIsDrawnAgainAfterAnEditorThatEndsAtOnce
+internal/editor/editor.go	inplace	func Edit		the editor's process starts through the fork's execProcess, which first waits for the render goroutine bubbletea stopped to end: the callee of the one upstream line that called tea.ExecProcess	TestEdit_ScreenIsDrawnAgainAfterAnEditorThatEndsAtOnce
 internal/emoji/imagemode_test.go	inplace	func TestImageMode_ClampsCells			
 internal/emoji/imagemode_test.go	inplace	func TestImageMode_SetActivates			
 internal/emoji/testdata/slack_urls.json	changed				

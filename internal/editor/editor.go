@@ -32,7 +32,7 @@ func WriteDraft(text string) (string, error) {
 
 // Edit returns a Cmd that suspends the TUI while argv edits path.
 func Edit(argv []string, path string, done func(err error) core.Msg) core.Cmd {
-	c := tea.ExecProcess(command(argv, path), func(err error) tea.Msg { return done(err) })
+	c := execProcess(command(argv, path), func(err error) tea.Msg { return done(err) }) // fork: editor_fork.go
 	return func() core.Msg { return c() }
 }
 
