@@ -1,0 +1,6 @@
+breaks: the script's usage line names stop before status (host-mutant.test.mjs)
+file: tools/claude-host.sh
+--- find
+echo "usage: tools/claude-host.sh status [user|agent] [--json] | changes FILE [user|agent] | stop [user|agent]" >&2
+--- replace
+	echo "usage: tools/claude-host.sh stop [user|agent] | status [user|agent] [--json] | changes FILE [user|agent]" >&2

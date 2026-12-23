@@ -61,10 +61,12 @@ done
 # and holds nothing of the caller's shell but what is named here (where
 # programs, the home folder and temporary files are; which docker; the
 # harness's own switches; which Chrome). A world refuses a process that
-# holds more (behavior/harness/world.mjs).
+# holds more (behavior/harness/world.mjs). What names a mutant to a world
+# (SLK_BEHAVIOR_BREAK, SLK_BEHAVIOR_HOST_BREAK) is not passed on: only
+# the mutants run sets those, for the tests it judges.
 sealed_node() {
   local keep=("PATH=$PATH" "HOME=$HOME" "TMPDIR=${TMPDIR:-/tmp}") v
-  for v in DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG SLK_BEHAVIOR_BIN SLK_BEHAVIOR_RUN_DIR SLK_BEHAVIOR_BREAK CHROME; do
+  for v in DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG SLK_BEHAVIOR_BIN SLK_BEHAVIOR_RUN_DIR CHROME; do
     [ -z "${!v+set}" ] || keep+=("$v=${!v}")
   done
   env -i "${keep[@]}" node "$@"

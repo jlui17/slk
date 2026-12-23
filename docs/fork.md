@@ -13596,8 +13596,11 @@ writers of different areas edit no file in common.
 runs the area's tests on slk as it is, then under each mutant of
 `behavior/mutants/<area>/`: a small change to slk's source, applied to a
 copy inside a build container with no network and no capability and
-built there on the shared Go caches, or a change to what the fake Slack
-says. Each mutant names the
+built there on the shared Go caches, a change to the claude host's
+`host.py` or `claude-host.sh` (those two and no other file outside slk's
+Go source, `behavior/harness/mutant-file.mjs`), which a world with a
+claude host then holds in the checkout's place and its doctor holds it
+to, or a change to what the fake Slack says. Each mutant names the
 tests that must fail and the words the failure must say, and the command
 fails on a mutant that survives, a failure for another reason, and a test
 no mutant kills (`behavior/harness/mutants.mjs`).

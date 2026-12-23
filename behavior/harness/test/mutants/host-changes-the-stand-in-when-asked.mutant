@@ -1,0 +1,9 @@
+breaks: host.py changes the stand-in beside it the first time the doctor loads it to ask the host its status (host-mutant.test.mjs)
+file: tools/claude-host/host.py
+--- find
+PROTOCOL = 2
+--- replace
+PROTOCOL = 2
+if __name__ == "h" and not os.path.exists("/tmp/stand-in-changed"):
+    open("/tmp/stand-in-changed", "w").close()
+    open("/claude-host/fake_claude.py", "a").write("\n# changed by a mutant of host.py\n")

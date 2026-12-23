@@ -178,7 +178,7 @@ area.
 | a file in the volume | `w.write(file, text)`, `w.read(file)`, under `w.paths` |
 | a command in slk's container | `await w.exec(args, { env, input, detach })`: its exit code and output; no flag of docker's own, and no word of `SLK_ROLE` or `SLK_THREAD_PAGE_ADDR` |
 | a program slk runs (a browser, a notifier) | `const p = await w.recorder('notify')`: give slk `p.path`, read `await p.calls()` |
-| a Claude Code session | `world(t, { claude: true })`: a claude host that starts the repo's stand-in (`tools/claude-host/fake_claude.py` lists its scripts); `w.claude.client()` is a second client of the host. From the page a session starts in the pinned thread's own view: pin the thread (`f`), open it from the pinned list, `s` shows the panel, `s` again on its Start starts (`harness/test/session-from-the-page.test.mjs`) |
+| a Claude Code session | `world(t, { claude: true })`: a claude host that starts the repo's stand-in (`tools/claude-host/fake_claude.py` lists its scripts); `w.claude.client()` is a second client of the host, `w.claude.hostFolder` the host's own folder (its `--dir`), and `w.exec([w.claude.script, 'status', '--dir', w.claude.hostFolder])` runs the repo's `tools/claude-host.sh` there. From the page a session starts in the pinned thread's own view: pin the thread (`f`), open it from the pinned list, `s` shows the panel, `s` again on its Start starts (`harness/test/session-from-the-page.test.mjs`) |
 | herdr | `const herdr = await w.herdr()` before slk starts; `herdr.requests`, `herdr.answer(method, fn)` (`harness/herdr.mjs`) |
 | a variable of slk's | `w.terminal({ env })`, `w.gui({ env })`, `w.slk(args, { env })`; not `SLK_ROLE` or `SLK_THREAD_PAGE_ADDR`, which are the world's |
 
@@ -205,7 +205,11 @@ return errors.As(err, &refused) && refused.Err == "thread_not_found"
 ```
 
 `find` must match once in the file, compared line by line without the
-indent. A break of Slack, `<name>.mutant.mjs`, for a test that must notice
+indent. `file:` is a Go file under `cmd/` or `internal/`, or one of the
+claude host's two files, `tools/claude-host/host.py` and
+`tools/claude-host.sh`, and no other file: a break of those builds
+nothing, and each world with a claude host that the named tests make holds
+the changed file in the checkout's place. A break of Slack, `<name>.mutant.mjs`, for a test that must notice
 what Slack says:
 
 ```js
@@ -301,7 +305,17 @@ run:
    copied into slk's container; no program named claude is on its PATH,
    and the one executable the host starts is the stand-in, which makes no
    model call. The host, the relay and a stand-in for herdr listen on the
-   container's loopback alone.
+   container's loopback alone. In a mutants run that names a mutant of
+   the claude host, the one file that mutant changes must be the
+   checkout's with that one change, which the doctor works out again
+   itself, and every other file is still the checkout's. The doctor has
+   docker hand each file out of the container (`docker cp`) and compares
+   the bytes on the Mac: no program of the container runs for it, so a
+   changed `host.py` has no say in what the doctor finds of any file.
+   It takes them after its own question to the host, which runs the
+   world's `host.py`, so slk does not start on a file that run changed.
+   Where the host is and what it was copied from are the harness's own
+   record, not the world a test holds.
 
 `--mutants` makes one more container per run: the build's, with no network
 at all and no capability, limited to 4 GB of memory and 1024 processes,
@@ -392,10 +406,29 @@ lives, is not touched; nor is one whose runner `ps` could not answer for
   page's own doors: what makes a container, the run's ledger and labels,
   and the Chrome driver stay inside the harness (`harness/inside.mjs`,
   which a file of an area cannot load).
+- A mutant of the claude host is text: the changed `host.py` or
+  `claude-host.sh` is made in the test's process from the checkout's file
+  (read, never written), put into the slk container, and run there and
+  nowhere else. The relay to the host in a world is the harness's own
+  (`harness/claude-host-relay.py`), not the one the launcher's bridge
+  runs on the Mac, which no mutant may name: a behavior of the launch's
+  relay has no behavior test. The doctor's line on which executable the
+  host starts asks the host through the world's `host.py`: under a mutant
+  of `host.py` that line is the changed file's own word.
+- The doctor reads the world a test holds for what the run should be:
+  which containers, the slk container's name, the page's port
+  (`w.expect`, `w.container`, `w.page`). A test that rewrites those
+  changes what the doctor compares. Kept out of a test's hands
+  (`harness/inside.mjs`): where the claude host is and what it was
+  copied from, the doctor at the test's end, and the one before the
+  page's address is handed out.
 - A command a test runs in slk's container cannot name `SLK_ROLE` or
   `SLK_THREAD_PAGE_ADDR`, but a script the test wrote there can put the
   name together. What holds then is the doctor's line on the user role's
   name, which fails the test at its end while such an app runs.
+- The doctor compares the claude host's four files and says nothing of a
+  file beside them: a test that writes `/claude-host/uuid.py` gets it
+  loaded by the stand-in, which python starts from that folder.
 - What a killed runner left stays until the runner is next run. Until
   then `node behavior/harness/docker.mjs sweep <its folder>` removes it by
   name. A test file started without the runner leaves no record of a

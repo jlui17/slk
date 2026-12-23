@@ -18,6 +18,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { docker } from './docker.mjs';
+import { inside as harnessSide } from './inside.mjs';
+import { hostBreak } from './mutant-file.mjs';
 
 // Public addresses, names of Slack's the fake does not answer to, and
 // the names and the address a container may know the Mac by.
@@ -40,6 +42,26 @@ const MAC = ['host.docker.internal', 'gateway.docker.internal', 'host.orb.intern
 // slk gui's names, by role (internal/gui/apphost.go).
 const USER_ROLE_HOST = 't3slack.localhost';
 const AGENT_ROLE_HOST = 't3slack-agent.localhost';
+
+// held is the bytes of the file a container holds at a path, taken out
+// by docker itself (docker cp, which answers a tar), and undefined for
+// anything else there: nothing, a link, a folder.
+async function held(container, file) {
+  const tar = await docker(['cp', `${container}:${file}`, '-'], { allowFail: true, encoding: 'buffer' });
+  if (tar.code !== 0) return undefined;
+  let found;
+  for (let at = 0; at + 512 <= tar.stdout.length && tar.stdout[at] !== 0;) {
+    const size = parseInt(tar.stdout.toString('latin1', at + 124, at + 136), 8) || 0;
+    const type = String.fromCharCode(tar.stdout[at + 156]);
+    // x and g are tar's own notes on the entry that follows.
+    if (type !== 'x' && type !== 'g') {
+      if (found || (type !== '0' && type !== '\0')) return undefined;
+      found = tar.stdout.subarray(at + 512, at + 512 + size);
+    }
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return found;
+}
 
 // doctor answers { ok, lines }: one PASS or FAIL line per check.
 export async function doctor(w, { full = true, systemTrust, image, state, binary, ownerAppPort }) {
@@ -183,16 +205,32 @@ echo "fake_without $(env -u SSL_CERT_FILE -u SSL_CERT_DIR curl -sS -m 5 -o /dev/
   }
 
   // ---- the claude host, in a world that asked for one (world.mjs, claude) ----
-  if (w.claude) {
-    const { at, files, root } = w.claude;
+  // Where the host is and what it was copied from are the harness's own
+  // record (inside.mjs), not the world a test holds.
+  const claude = harnessSide(w).claude;
+  if (claude) {
+    const { at, files, root, broken } = claude;
+    const mutated = broken ? hostBreak(root, broken) : undefined;
+    // These two ask the container. The second loads the world's host.py
+    // to ask the host: under a mutant of host.py it is the changed
+    // file's own word, and it runs the changed file.
     const script = `
-cd ${at} && sha256sum ${Object.keys(files).join(' ')} | awk '{print "sha " $2 " " $1}'
 echo "on_path $(command -v claude)"
 echo "status $(python3 -I -c 'import importlib.util as u, json; s = u.spec_from_file_location("h", "${at}/host.py"); h = u.module_from_spec(s); s.loader.exec_module(h); print(json.dumps(h.ask("${at}/run", "status")))' 2>&1)"`;
     const out = (await docker(['exec', w.container, 'bash', '-c', script], { allowFail: true })).stdout;
     const got = (key) => out.split('\n').filter((l) => l.startsWith(`${key} `) || l === key).map((l) => l.slice(key.length + 1).trim());
-    const differ = Object.entries(files).filter(([to, from]) => !got('sha').includes(`${to} ${crypto.createHash('sha256').update(fs.readFileSync(path.join(root, from))).digest('hex')}`)).map(([to]) => to);
-    check('claude', `what the slk container holds as the claude host (${Object.keys(files).join(', ')} in ${at}) is the checkout's own ${Object.values(files).join(', ')}, byte for byte, and no program named claude is on its PATH`, !differ.length && got('on_path')[0] === '', differ.length ? `differ: ${differ.join(' ')}` : got('on_path')[0]);
+    // The files the world copied, each against the checkout's own; in a
+    // run that names a mutant of the claude host, the one file it changes
+    // against what that mutant makes of the checkout's, worked out here
+    // again. docker itself hands each file over (held): no program of
+    // the container runs for it, so nothing a changed file prints or
+    // puts there answers in a file's place. They are taken after the
+    // script above, the doctor's one act that runs the world's host.py,
+    // so what that run changed is found in this look.
+    const wanted = (from) => (mutated?.file === from ? Buffer.from(mutated.text) : fs.readFileSync(path.join(root, from)));
+    const matches = await Promise.all(Object.entries(files).map(async ([to, from]) => (await held(w.container, to))?.equals(wanted(from))));
+    const differ = Object.keys(files).filter((to, i) => !matches[i]);
+    check('claude', `what the slk container holds as the claude host (${Object.keys(files).join(', ')}) is the checkout's own ${Object.values(files).join(', ')}, byte for byte${mutated ? `, but for ${mutated.file}, which is the checkout's with the one change of ${broken} (SLK_BEHAVIOR_HOST_BREAK)` : ''}, and no program named claude is on its PATH`, !differ.length && got('on_path')[0] === '', differ.length ? `differ: ${differ.join(' ')}` : got('on_path')[0]);
     let status = {};
     try { status = JSON.parse(got('status')[0]); } catch { /* the line below says what came instead */ }
     check('claude', `the claude host there answers, and the one executable it starts is the stand-in, ${at}/fake_claude.py, which makes no model call`, status.claude === `${at}/fake_claude.py`, status.claude || (got('status')[0] || '').slice(0, 200));

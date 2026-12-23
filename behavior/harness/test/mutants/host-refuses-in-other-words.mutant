@@ -1,0 +1,6 @@
+breaks: the host refuses a program that is not claude in other words (host-mutant.test.mjs)
+file: tools/claude-host/host.py
+--- find
+return "the host starts only claude, not %r" % argv[0]
+--- replace
+            return "the host starts nothing but claude, and not %r" % argv[0]

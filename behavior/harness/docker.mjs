@@ -23,10 +23,11 @@ export function endClients() {
 }
 
 // docker runs the docker CLI. A non-zero exit rejects unless allowFail,
-// which answers { code, stdout, stderr } instead.
-export function docker(args, { input, allowFail = false, timeout = 60_000 } = {}) {
+// which answers { code, stdout, stderr } instead. encoding 'buffer'
+// answers what it printed as bytes.
+export function docker(args, { input, allowFail = false, timeout = 60_000, encoding = 'utf8' } = {}) {
   return new Promise((resolve, reject) => {
-    const child = tracked(execFile('docker', args, { timeout, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const child = tracked(execFile('docker', args, { timeout, maxBuffer: 32 * 1024 * 1024, encoding }, (err, stdout, stderr) => {
       const code = err ? (typeof err.code === 'number' ? err.code : 1) : 0;
       if (err && !allowFail) return reject(new Error(`docker ${args.join(' ')}: exit ${code}\n${stderr || err.message}`));
       resolve({ code, stdout, stderr });

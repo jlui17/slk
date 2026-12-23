@@ -11,7 +11,7 @@ test('a world with a claude host: the doctor names the stand-in, slk holds a con
   const lines = w.doctor.lines.filter((l) => l.includes(' claude: '));
   assert.equal(lines.length, 2);
   assert.ok(lines.every((l) => l.startsWith('PASS')), lines.join('\n'));
-  assert.match(lines[0], /is the checkout's own tools\/claude-host\/host\.py, tools\/claude-host\/fake_claude\.py, behavior\/harness\/claude-host-relay\.py, byte for byte, and no program named claude is on its PATH/);
+  assert.match(lines[0], /is the checkout's own tools\/claude-host\/host\.py, tools\/claude-host\/fake_claude\.py, behavior\/harness\/claude-host-relay\.py, tools\/claude-host\.sh, byte for byte, and no program named claude is on its PATH/);
   assert.match(lines[1], /the one executable it starts is the stand-in, \/claude-host\/fake_claude\.py/);
 
   // slk gui, told of the host as a launch tells it, connects on its own:
@@ -52,7 +52,7 @@ test('a wrong token gets nothing from the claude host, and the doctor fails anot
   // A stand-in that is not the checkout's.
   const standIn = await w.read('/claude-host/fake_claude.py');
   await w.write('/claude-host/fake_claude.py', `${standIn}# changed\n`);
-  assert.match((await fails()).join('\n'), /byte for byte.*\(differ: fake_claude\.py\)/);
+  assert.match((await fails()).join('\n'), /byte for byte.*\(differ: \/claude-host\/fake_claude\.py\)/);
   await w.write('/claude-host/fake_claude.py', standIn);
   assert.deepEqual(await fails(), []);
 });

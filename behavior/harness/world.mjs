@@ -22,7 +22,9 @@
 //                 header lists its scripts and switches), and slk told
 //                 of it as a launch tells it. w.claude.folder is the
 //                 folder its sessions work in, w.claude.log() the host's
-//                 log, w.claude.client() a second client of the host
+//                 log, w.claude.hostFolder the host's own folder (its
+//                 --dir), w.claude.script the repo's tools/claude-host.sh
+//                 there, w.claude.client() a second client of the host
 //                 (claude-host.mjs).
 //   hosts         host names beside Slack's that resolve to the fake on
 //                 the run's network, under the run's certificate and
@@ -56,6 +58,7 @@ import { Terminal } from './terminal.mjs';
 import { connectFakeSlack } from './fake-slack/remote.mjs';
 import { fakeHerdr } from './herdr.mjs';
 import { hostClient } from './claude-host.mjs';
+import { hostBreak } from './mutant-file.mjs';
 import { kiosk } from './fake-slack/workspaces/kiosk.mjs';
 
 // The invented workspace a world holds when a test states none; a test's
@@ -99,7 +102,7 @@ export const slackNames = (domain) => ['slack.com', `${domain}.slack.com`, 'edge
 // (page.mjs sets that one), the two node's test runner adds and the one
 // macOS gives every process. tools/behavior-test.sh starts node with
 // these and no other.
-const NAMED = /^(PATH|HOME|TMPDIR|DOCKER_(HOST|CONTEXT|CONFIG)|SLK_BEHAVIOR_(BIN|RUN_DIR|BREAK)|CHROME|PAGE_TEST_SHOTS|NODE_TEST_(CONTEXT|WORKER_ID)|__CF_USER_TEXT_ENCODING)$/;
+const NAMED = /^(PATH|HOME|TMPDIR|DOCKER_(HOST|CONTEXT|CONFIG)|SLK_BEHAVIOR_(BIN|RUN_DIR|BREAK|HOST_BREAK)|CHROME|PAGE_TEST_SHOTS|NODE_TEST_(CONTEXT|WORKER_ID)|__CF_USER_TEXT_ENCODING)$/;
 export const unnamedVariables = () => Object.keys(process.env).filter((k) => !NAMED.test(k)).sort();
 
 // How many worlds stand at once on this machine, whichever checkout or
@@ -200,6 +203,11 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
   const breakFile = process.env.SLK_BEHAVIOR_BREAK;
   if (breakFile && !BREAK_FILE.test(breakFile)) throw new Error(`SLK_BEHAVIOR_BREAK names a mutant of the fake Slack by its path, behavior/mutants/<area>/<name>.mutant.mjs, not ${breakFile}`);
   const breakFake = breakFile ? (await import(path.join(repo, breakFile))).default : undefined;
+  // SLK_BEHAVIOR_HOST_BREAK names a mutant of the claude host
+  // (mutant-file.mjs): a world with a claude host then holds what the
+  // mutant makes of the checkout's file, in that file's place.
+  const hostBreakFile = process.env.SLK_BEHAVIOR_HOST_BREAK;
+  const hostBroken = hostBreakFile ? hostBreak(repo, hostBreakFile) : undefined;
   // The runner gives every test of a run one folder and removes it at the
   // run's end; a test started without the runner makes its own. A run
   // that has ended or was interrupted gets no new world: its folder is
@@ -250,8 +258,8 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
       problems.push(...w.problems());
       say(`fake Slack was asked: ${w.slack.summary()}`);
     }
-    if (w.doctor?.ok) {
-      const again = await w.examine({ full: false }).catch((e) => ({ lines: [`FAIL  the doctor could not look again: ${e.message}`] }));
+    if (own.doctor?.ok) {
+      const again = await own.examine({ full: false }).catch((e) => ({ lines: [`FAIL  the doctor could not look again: ${e.message}`] }));
       const failed = again.lines.filter((l) => !l.startsWith('PASS'));
       for (const line of failed) say(line);
       if (failed.length) problems.push(`at the test's end the doctor found:\n${failed.join('\n')}`);
@@ -508,9 +516,16 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
   if (claude) {
     const switches = claude.env || {};
     for (const key of Object.keys(switches)) if (!key.startsWith('FAKE_')) throw new Error(`claude.env holds the stand-in's switches (FAKE_...), not ${key}`);
-    const files = { 'host.py': 'tools/claude-host/host.py', 'fake_claude.py': 'tools/claude-host/fake_claude.py', 'relay.py': 'behavior/harness/claude-host-relay.py' };
-    await Promise.all(Object.entries(files).map(([to, from]) => w.write(`${CLAUDE_HOST}/${to}`, fs.readFileSync(path.join(repo, from)))));
-    await w.exec(['chmod', '+x', `${CLAUDE_HOST}/fake_claude.py`]);
+    // tools/claude-host.sh sits beside the folder, as it does in the
+    // repo: it runs the host.py in claude-host/ beside itself.
+    const script = `${CLAUDE_HOST}.sh`;
+    const files = { [`${CLAUDE_HOST}/host.py`]: 'tools/claude-host/host.py', [`${CLAUDE_HOST}/fake_claude.py`]: 'tools/claude-host/fake_claude.py', [`${CLAUDE_HOST}/relay.py`]: 'behavior/harness/claude-host-relay.py', [script]: 'tools/claude-host.sh' };
+    await Promise.all(Object.entries(files).map(([to, from]) => w.write(to, hostBroken?.file === from ? hostBroken.text : fs.readFileSync(path.join(repo, from)))));
+    await w.exec(['chmod', '+x', `${CLAUDE_HOST}/fake_claude.py`, script]);
+    // What the doctor compares the container's files with stays out of
+    // the test's hands (inside.mjs).
+    own.claude = { at: CLAUDE_HOST, files, root: repo, broken: hostBreakFile };
+    if (hostBroken) say(`BROKEN ON PURPOSE: the claude host's ${hostBroken.file}, by ${hostBreakFile} (SLK_BEHAVIOR_HOST_BREAK)`);
     const run = `${CLAUDE_HOST}/run`;
     await w.exec(['python3', '-I', `${CLAUDE_HOST}/relay.py`, run], { detach: true, env: { HOME: `${CLAUDE_HOST}/home`, CLAUDE_CONFIG_DIR: `${CLAUDE_HOST}/claude-config`, ...switches } });
     const end = Date.now() + 15_000;
@@ -519,15 +534,20 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
       if (Date.now() > end) throw new Error(`the claude host's relay did not start within 15 s. The host's log:\n${await w.read(`${run}/host.log`)}`);
       await new Promise((r) => setTimeout(r, 50));
     }
-    w.claude = { ...JSON.parse(told), at: CLAUDE_HOST, files, root: repo, folder: `${STATE}/work/claude-folder`, log: async () => (await w.read(`${run}/host.log`)) || '' };
+    w.claude = { ...JSON.parse(told), at: CLAUDE_HOST, script, hostFolder: run, folder: `${STATE}/work/claude-folder`, log: async () => (await w.read(`${run}/host.log`)) || '' };
     w.claude.client = () => hostClient(w.container, w.claude);
   }
 
   // The doctor proves each barrier before slk starts, or stops the run.
-  w.examine = ({ full = true } = {}) => doctor(w, { full, systemTrust: SYSTEM_TRUST, image: IMAGE, state: STATE, binary: BIN, ownerAppPort: OWNER_APP_PORT });
-  w.doctor = await w.examine();
-  for (const line of w.doctor.lines) say(line);
-  if (!w.doctor.ok) throw new Error(`the doctor refused to start slk:\n${w.doctor.lines.filter((l) => l.startsWith('FAIL')).join('\n')}`);
+  // A test may ask the doctor again (w.examine) and read what it found
+  // (w.doctor); the doctor at the test's end and the one before the
+  // page's address is handed out are the harness's own (inside.mjs).
+  own.examine = ({ full = true } = {}) => doctor(w, { full, systemTrust: SYSTEM_TRUST, image: IMAGE, state: STATE, binary: BIN, ownerAppPort: OWNER_APP_PORT });
+  own.doctor = await own.examine();
+  w.examine = own.examine;
+  w.doctor = own.doctor;
+  for (const line of own.doctor.lines) say(line);
+  if (!own.doctor.ok) throw new Error(`the doctor refused to start slk:\n${own.doctor.lines.filter((l) => l.startsWith('FAIL')).join('\n')}`);
 
   // The volume's contents before slk first starts: an invented token, and
   // the config files the test gave. With none, slk starts as on a machine
@@ -676,7 +696,7 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
       if (Date.now() > end) throw new Error(`slk gui did not serve at ${host} within 20 s. Its output:\n${await log()}`);
       await new Promise((r) => setTimeout(r, 50));
     }
-    const lines = (await w.examine({ full: false })).lines.filter((l) => l.includes(' page: '));
+    const lines = (await own.examine({ full: false })).lines.filter((l) => l.includes(' page: '));
     for (const line of lines) say(line);
     if (!lines.length || lines.some((l) => !l.startsWith('PASS'))) throw new Error(`the doctor refused to hand out the page's address:\n${lines.filter((l) => !l.startsWith('PASS')).join('\n')}`);
     // stop ends slk gui by a signal (TERM, as a launcher's stop; KILL, as

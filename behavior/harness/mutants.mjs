@@ -15,7 +15,9 @@
 //       --- replace
 //       <what stands there instead>
 //     The lines to find are compared without the space at either end of
-//     each, and must be in the file once.
+//     each, and must be in the file once. file: is a Go file under cmd/
+//     or internal/, or one of the claude host's two files
+//     (mutant-file.mjs, HOST_FILES), which nothing builds.
 //
 //   <name>.mutant.mjs    a break of the fake Slack
 //       export const breaks = 'Slack keeps every event off the socket';
@@ -28,7 +30,11 @@
 // the run's build container, never in the checkout, and built there, in
 // a container with no network that shares the repo's go caches and
 // mounts nothing else, one build at a time;
-// the tests a mutant names then run on that binary. It fails unless
+// the tests a mutant names then run on that binary. A change to the
+// claude host builds nothing: the tests it names run with
+// SLK_BEHAVIOR_HOST_BREAK naming the mutant, and each world of theirs
+// with a claude host copies the changed file into its slk container in
+// place of the checkout's (world.mjs). It fails unless
 // every named test fails saying its words, and when a test of the area
 // is named by no mutant. With <mutant> it runs that one alone.
 import { execFileSync } from 'node:child_process';
@@ -37,52 +43,15 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { declared, repo } from './declared.mjs';
 import { docker, endClients, Ledger } from './docker.mjs';
+import { change, HOST_FILES, parseMutant } from './mutant-file.mjs';
 import { interrupted, readResults, runTests } from './run-tests.mjs';
+
+export { change, parseMutant };
 
 // The same flags as the runner's own build of slk.
 const BUILD_FLAGS = ['-ldflags=-s -w', '-trimpath'];
 // What a build reads: the source the runner's fingerprint covers.
 const SOURCE = ['cmd', 'internal', 'go.mod', 'go.sum'];
-
-// parseMutant reads a <name>.mutant file's text.
-export function parseMutant(text) {
-  const findAt = text.indexOf('\n--- find\n');
-  const replaceAt = text.indexOf('\n--- replace\n');
-  if (findAt === -1 || replaceAt < findAt) throw new Error('it needs a "--- find" line and, after it, a "--- replace" line');
-  const m = { breaks: '', kills: {}, file: '', find: text.slice(findAt + 10, replaceAt), replace: text.slice(replaceAt + 13) };
-  for (const line of text.slice(0, findAt).split('\n')) {
-    if (!line.trim()) continue;
-    const [, key, value] = line.match(/^(breaks|kills|file):\s*(.*)$/) || [];
-    if (!key) throw new Error(`"${line}" is not breaks:, kills: or file:`);
-    if (key !== 'kills') m[key] = value.trim();
-    else {
-      const [id, ...words] = value.split('|');
-      m.kills[id.trim()] = words.join('|').trim();
-    }
-  }
-  if (!/^(cmd|internal)\/[\w./-]+$/.test(m.file) || m.file.includes('..') || m.file.endsWith('_test.go')) throw new Error(`file: names a file of slk's source under cmd/ or internal/, not "${m.file}"`);
-  return m;
-}
-
-const trimmed = (text) => {
-  const lines = text.split('\n').map((l) => l.trim());
-  while (lines.length && !lines[0]) lines.shift();
-  while (lines.length && !lines.at(-1)) lines.pop();
-  return lines;
-};
-
-// change answers source with the one place that reads as find replaced.
-export function change(source, find, replace) {
-  const lines = source.split('\n');
-  const want = trimmed(find);
-  if (!want.length) throw new Error('there is nothing to find');
-  if (want.join('\n') === trimmed(replace).join('\n')) throw new Error('find and replace are the same');
-  const at = [];
-  for (let i = 0; i + want.length <= lines.length; i++) if (want.every((l, j) => lines[i + j].trim() === l)) at.push(i);
-  if (at.length !== 1) throw new Error(`the lines to find are in the file ${at.length} times, not once`);
-  lines.splice(at[0], want.length, ...replace.replace(/^\n+|\n+$/g, '').split('\n'));
-  return lines.join('\n');
-}
 
 // buildContainer is the docker command that starts a run's build
 // container: no network, no capability and no way to gain one, and the
@@ -197,7 +166,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
     }
   }
 
-  // 2. Each mutant: built when it changes the source, then its tests.
+  // 2. Each mutant: built when it changes slk's source, then its tests.
   // The copy of the source is in the build container's own files, and is
   // changed and built there: a file rewritten on the Mac is read in a
   // container at its old size or with its old bytes for a while (7 of 15
@@ -244,10 +213,14 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
     const original = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : undefined;
     let changed;
     try {
-      if (original === undefined) throw new Error(`slk's source has no file ${m.source.file}`);
+      if (original === undefined) throw new Error(`the checkout has no file ${m.source.file}`);
       changed = change(original, m.source.find, m.source.replace);
     } catch (e) {
       fail(`DOES NOT APPLY ${m.file}: ${e.message}`);
+      continue;
+    }
+    if (HOST_FILES.includes(m.source.file)) {
+      judging.push(judge(m, { SLK_BEHAVIOR_HOST_BREAK: m.file }));
       continue;
     }
     if (!copied) {

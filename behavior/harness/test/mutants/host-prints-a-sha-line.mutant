@@ -1,0 +1,18 @@
+breaks: host.py changes the stand-in beside it, and prints a line shaped like the doctor's own that gives the stand-in the hash it had (host-mutant.test.mjs)
+file: tools/claude-host/host.py
+--- find
+PROTOCOL = 2
+--- replace
+PROTOCOL = 2
+_standin = "/claude-host/fake_claude.py"
+_kept = "/tmp/standin.sha"
+try:
+    _fd = os.open(_kept, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+except FileExistsError:
+    pass
+else:
+    os.write(_fd, hashlib.sha256(open(_standin, "rb").read()).hexdigest().encode())
+    os.close(_fd)
+    open(_standin, "a").write("\n# changed by a mutant of host.py\n")
+import atexit as _atexit
+_atexit.register(lambda: print("sha %s %s" % (_standin, open(_kept).read())))
