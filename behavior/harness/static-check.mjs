@@ -147,6 +147,10 @@ export function testFileFindings(file, source, ids = new Map()) {
   const missed = facts.declared.filter((id) => !found.some((d) => d.id === id));
   const unread = facts.calls - facts.declared.length + missed.length;
   if (unread) out.push(`${file} declares ${unread} tests whose id and sentence are not plain string literals, so they cannot be listed${missed.length ? `: ${missed.join(', ')}` : ''}`);
+  // The listing reads the text (declared.mjs), where a call in a comment
+  // or a string reads as one: a test commented out would stay declared.
+  const stray = [...new Set(found.map((d) => d.id).filter((id) => !facts.declared.includes(id)))];
+  if (stray.length && !facts.error) out.push(`${file} lists ${stray.join(', ')}, which the file does not declare: a call of behavior in a comment or a string is listed as a test and never runs`);
   if (!found.length && !facts.calls) out.push(`${file} declares no test: a test is behavior('<area>/<entry-id>', '<sentence>', …)`);
   for (const d of found) {
     if (!/^[a-z-]+\/[A-Za-z0-9-]+$/.test(d.id)) out.push(`${file} declares "${d.id}": an id is <area>/<entry-id>`);

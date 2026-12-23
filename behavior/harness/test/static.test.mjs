@@ -260,6 +260,25 @@ test('a call whose id is not written out is refused by itself, and a declared id
   refuses(`${HEAD}${commented}behavior.todo('slack-wire/a', \`a ${'${1}'} sentence\`, 'why');\n`, 'declares 1 tests whose id and sentence are not plain string literals');
 });
 
+// The listing reads a file's text (declared.mjs), so the same words in a
+// comment are listed as a test: one that was commented out would still
+// count as declared, and never run.
+test('a call of behavior in a comment or a string, which the listing would count and nothing runs, is refused', () => {
+  const one = "behavior('slack-wire/a', 'one', async () => {});\n";
+  const two = "behavior('slack-wire/b', 'two', async () => {});\n";
+  assert.deepEqual(testFileFindings(FILE, `${HEAD}${one}${two}`), []);
+  const listed = 'lists slack-wire/b, which the file does not declare: a call of behavior in a comment or a string is listed as a test and never runs';
+  refuses(`${HEAD}${one}// ${two}`, listed);
+  refuses(`${HEAD}${one}/*\n${two}*/\n`, listed);
+  refuses(`${HEAD}${one}const text = \`\n${two}\`;\n`, listed);
+  // S2. With a second mistake in the file the first is still named: a
+  // count against a count came out even.
+  const commented = "// behavior('slack-wire/old-entry', 'the old thing still holds', async (t) => {\n//   assert.ok(false);\n// });\n";
+  refuses(`${HEAD}${commented}const id = 'slack-wire/new-entry';\nbehavior(id, 'the new thing', async (t) => {});\n`, 'lists slack-wire/old-entry, which the file does not declare');
+  refuses(`${HEAD}// as in behavior('slack-wire/example', 'an example', fn)\nbehavior(/* the id */ 'slack-wire/a', 'a sentence', async () => {});\n`, 'lists slack-wire/example, which the file does not declare');
+  refuses(`${HEAD}// ${one}// ${two}behavior('slack-wire/c', 'three', async () => {});\n`, 'lists slack-wire/a, slack-wire/b, which the file does not declare');
+});
+
 test('a call of something else\'s behavior is no declaration, and the harness\'s behavior.mjs is taken by its names alone', () => {
   // A property or a method named behavior is the file's own business.
   assert.deepEqual(testFileFindings(FILE, entry('a', 'a sentence', "const o = { behavior() { return 1; } };\n  o.behavior('x', 'y');\n  o.behavior('x', 'y', 1);")), []);
