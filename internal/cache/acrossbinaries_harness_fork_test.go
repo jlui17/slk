@@ -634,8 +634,17 @@ func (f *acrossFile) version(t *testing.T) int64 {
 // acrossStarted is the second the test binary started. The cache writes
 // the clock's time into many rows; two runs of one call write two
 // times. The walk's own times are in 2023 (the driver's drawnTimes), so
-// any time from acrossStarted on is the clock's.
-var acrossStarted = time.Now().Unix() - 5
+// any time from acrossStarted on is the clock's, up to acrossEnded, an
+// hour on: the test is over long before, and a time the cache stores
+// may be ahead of the clock (a visit's stamp is one second past the
+// newest visit stored, so each visit made inside one second puts it a
+// second further ahead). The end is fixed at the start, not a moment
+// after now: a row is masked each time it is read, and a time ahead of
+// the clock must read the same at every one of them.
+var (
+	acrossStarted = time.Now().Unix() - 5
+	acrossEnded   = acrossStarted + 60*60
+)
 
 var (
 	acrossDigits = regexp.MustCompile(`\d{10,}`)
@@ -650,17 +659,40 @@ var (
 func acrossMask(s string) string {
 	units := map[int]string{10: "<now>", 13: "<now in milliseconds>", 16: "<now in microseconds>", 19: "<now in nanoseconds>"}
 	s = acrossDigits.ReplaceAllStringFunc(s, func(d string) string {
-		if n, err := strconv.ParseInt(d[:10], 10, 64); err == nil && n >= acrossStarted && n <= time.Now().Unix()+5 && units[len(d)] != "" {
+		if n, err := strconv.ParseInt(d[:10], 10, 64); err == nil && n >= acrossStarted && n <= acrossEnded && units[len(d)] != "" {
 			return units[len(d)]
 		}
 		return d
 	})
 	return acrossStamp.ReplaceAllStringFunc(s, func(d string) string {
-		if at, err := time.Parse(time.RFC3339Nano, d); err == nil && at.Unix() >= acrossStarted && at.Unix() <= time.Now().Unix()+5 {
+		if at, err := time.Parse(time.RFC3339Nano, d); err == nil && at.Unix() >= acrossStarted && at.Unix() <= acrossEnded {
 			return "<now as a date>"
 		}
 		return d
 	})
+}
+
+// A visit's stamp runs ahead of the clock (RecordChannelVisitAt), and a
+// row is read and masked more than once in a walk, seconds apart: what
+// the mask makes of a time must not turn on when it is asked. A time 30
+// seconds ahead read as its digits until the clock came within 5
+// seconds of it and as "<now>" after, so a call that touched no visit
+// was reported as changing channel_visits.last_visited.
+func TestAcrossMask_ATimeAheadOfTheClockIsMaskedFromTheStart(t *testing.T) {
+	now := time.Now().Unix()
+	for _, ahead := range []int64{0, 4, 30, 600} {
+		if got := acrossMask(strconv.FormatInt(now+ahead, 10)); got != "<now>" {
+			t.Errorf("a time %d s ahead of the clock is masked as %q, want <now>", ahead, got)
+		}
+		if got := acrossMask(time.Unix(now+ahead, 0).UTC().Format(time.RFC3339)); got != "<now as a date>" {
+			t.Errorf("a date %d s ahead of the clock is masked as %q, want <now as a date>", ahead, got)
+		}
+	}
+	for _, kept := range []string{"1700000000", strconv.FormatInt(now+25*60*60, 10), "2023-11-14T22:13:20Z"} {
+		if got := acrossMask(kept); got != kept {
+			t.Errorf("%s, a time the walk drew or a day ahead, is masked as %q, want it kept", kept, got)
+		}
+	}
 }
 
 // acrossAnswerText is a call's answer as text two runs of the call can

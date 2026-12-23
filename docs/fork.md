@@ -1395,6 +1395,14 @@ commit again.
 - **Limits.** What an older slk does with a value it reads is not run:
   the cache hands the value over as stored. A method only this tree
   has, writing an old column in a new form, is compared with nothing.
+  A time the cache took from the clock is compared as `<now>`, and so
+  is any time up to an hour after the test's start (a visit's stamp
+  runs ahead of the clock), so two builds that store different times
+  inside that hour compare as equal. The hour is fixed when the test
+  starts: with an end five seconds after each reading's own moment, a
+  stamp further ahead read as its digits first and as `<now>` once the
+  clock caught up, and a call that touched no visit was reported as
+  changing `channel_visits.last_visited`, in some runs and not others.
   The calls are in turn, never at the same instant, and nothing
   measures how long a start takes or what it locks: a start that ran
   `VACUUM`, rewriting the whole file under a lock while a running slk's
