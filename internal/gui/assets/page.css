@@ -18,6 +18,7 @@
   --gap-msg: 32px;          /* between messages */
   --gap-run: 8px;           /* between lines of a run by one person */
   --gap-block: 12px;        /* between blocks inside one message */
+  --fade: 12px;             /* how far above a box the messages fade out */
 
   color-scheme: dark;
   --ground: #2f2824;        /* the page */
@@ -329,13 +330,18 @@ kbd {
 }
 kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap */
 .dock { flex: none; position: relative; z-index: 4; background: var(--ground); }
-/* Messages fade out above the box instead of being cut. */
+/* Messages fade out above the box instead of being cut, over --fade
+   (:root). The ramp is eased, slow at both ends: a straight one reads
+   as a bar of colour laid over a line of text. */
 .dock::before {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 20px;
-  background: linear-gradient(to bottom, transparent, var(--ground)); pointer-events: none;
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--fade); pointer-events: none;
+  background: linear-gradient(to bottom, transparent,
+    color-mix(in srgb, var(--ground) 10%, transparent) 20%, color-mix(in srgb, var(--ground) 28%, transparent) 35%,
+    color-mix(in srgb, var(--ground) 50%, transparent) 50%, color-mix(in srgb, var(--ground) 72%, transparent) 65%,
+    color-mix(in srgb, var(--ground) 90%, transparent) 80%, var(--ground));
 }
 /* A note scrolled into view (note, page.js) stops above that fade. */
-.note { scroll-margin-bottom: 20px; }
+.note { scroll-margin-bottom: var(--fade); }
 .dock-in {
   max-width: var(--content);
   margin: 0 auto;
@@ -352,18 +358,20 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 }
 .box.on { display: block; padding: 10px 10px 8px 14px; border-color: var(--ink-muted); }
 /* The thread's box holds a theme's decoration (themes.js) in a band on
-   its top edge: the box's width (its 1 px border too), 64 px tall
-   (decorHeight in themes.js), taking no press, clipping all it holds, so
-   nothing drawn in it reaches past it or makes anything scroll. The
-   host, the lane, is the band's bottom edge, the box's top: T3 Code's
-   bottom: 100% puts a picture on it. */
+   its top edge: the box's width (its 1 px border too), as tall as the
+   chosen theme's picture stands over the edge (--decor-room, which
+   keepRoom in themes.js measures: 64 px at most, and no height with no
+   picture), taking no press, clipping all it holds, so nothing drawn in
+   it reaches past it or makes anything scroll. The host, the lane, is
+   the band's bottom edge, the box's top: T3 Code's bottom: 100% puts a
+   picture on it. */
 #box-shell { position: relative; }
-.decor { position: absolute; left: -1px; right: -1px; bottom: calc(100% + 1px); height: 64px; overflow: clip; pointer-events: none; }
+.decor { position: absolute; left: -1px; right: -1px; bottom: calc(100% + 1px); height: var(--decor-room, 0px); overflow: clip; pointer-events: none; }
 .decor > [data-chat-composer-form] { position: absolute; left: 0; right: 0; top: 100%; height: 0; }
-/* While a theme with css is chosen (themes.js), the box keeps the band's
-   height clear above itself, so no message, and nothing slk puts above
-   the box (the draft preview, the session's line), lies under a picture. */
-[data-theme-decor] #compose #box-shell { margin-top: 64px; }
+/* The box keeps the band's height clear above itself, so no message, and
+   nothing slk puts above the box (the draft preview, the session's
+   line), lies under a picture. */
+#compose #box-shell { margin-top: var(--decor-room, 0px); }
 .box.off { border-color: var(--line); cursor: default; }
 .box textarea {
   flex: 1; min-width: 0; display: block; width: 100%;

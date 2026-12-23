@@ -497,7 +497,7 @@ if (run('boxgrow')) {
     await scene('nothread');
     await js(`(() => { const s = document.getElementById('chan-stream'); s.scrollTop = s.scrollHeight; })()`);
     await sleep(300);
-    const m = `(() => { const s = document.getElementById('chan-stream'); const last = [...document.querySelectorAll('#channel article.msg')].at(-1).querySelector('.body').getBoundingClientRect(); const dock = document.querySelector('#col-chan .dock').getBoundingClientRect(); return { lastBottom: Math.round(last.bottom), dockTop: Math.round(dock.top), atBottom: s.scrollTop + s.clientHeight >= s.scrollHeight - 4 }; })()`;
+    const m = `(() => { const s = document.getElementById('chan-stream'); const last = [...document.querySelectorAll('#channel article.msg')].at(-1).querySelector('.body').getBoundingClientRect(); const dockEl = document.querySelector('#col-chan .dock'), dock = dockEl.getBoundingClientRect(); return { lastBottom: Math.round(last.bottom), dockTop: Math.round(dock.top), fade: parseFloat(getComputedStyle(dockEl, '::before').height), atBottom: s.scrollTop + s.clientHeight >= s.scrollHeight - 4 }; })()`;
     const rest = await js(m);
     await click('#col-chan .dock textarea');
     await sleep(300);
@@ -505,7 +505,7 @@ if (run('boxgrow')) {
     await type('one line');
     await sleep(200);
     const typed = await js(m);
-    check(`${w}: the newest message stays clear of the box (fade 20px) as the box starts writing`, writing.lastBottom <= writing.dockTop - 20 && typed.lastBottom <= typed.dockTop - 20, { rest, writing, typed });
+    check(`${w}: the newest message stays clear of the box and of its fade as the box starts writing`, writing.fade > 0 && writing.lastBottom <= writing.dockTop - writing.fade && typed.lastBottom <= typed.dockTop - typed.fade, { rest, writing, typed });
     await shot(`${w}-box-writing-newest.png`);
     await reload();
   }

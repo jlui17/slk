@@ -7230,8 +7230,10 @@ Replying from the page (`threadpage_reply_fork.go`, `internal/gui/reply.go`, `bo
   DRAFT tag) while it holds text and another place has the keyboard,
   writing with the checkbox and Send (amber once there is text) only
   while it has the keyboard, an
-  amber caret, 220px at most, the messages fading over the 20px above
-  it.
+  amber caret, 220px at most, the messages fading over the 12px above
+  it (`--fade` in `page.css`, one number for every column's box and for
+  a note's scroll margin; the ramp is eased. 20px on a straight ramp
+  dimmed a whole line of text).
 - **The page sends actions, never keys.** `POST <token>/action` takes a
   JSON action naming its target: the team, channel and thread the page
   shows, the text and the broadcast flag. The handler reads nothing of slk's state: it queues the action
@@ -12767,7 +12769,7 @@ and the CSP keeps `style-src 'self'`. What stays:
   goes.
 - On each such rule the page forces `position: absolute`,
   `pointer-events: none`, `max-width: 128px` and `max-height: 64px`
-  (the band's height), all `!important`: out of the flow (nothing
+  (the band's tallest), all `!important`: out of the flow (nothing
   moves) and never takes a press.
 - In it and in a keyframe, only `content`, `top`, `right`, `bottom`,
   `left`, `width`, `height`, `opacity`, `image-rendering`,
@@ -12812,16 +12814,17 @@ box could be moved by `top`, `left` or `translate` over any control on
 the page (the session's Allow and Deny, a pinned row, Send), and a
 click on it acted on the control under it. So the thread's box
 (`#box-shell`) holds a band (`.decor` in `index.html` and `page.css`):
-the box's width with its 1 px border, 64 px tall, standing on the box's
+the box's width with its 1 px border, as tall as the chosen theme's
+picture stands (the room, below: 64 px at most), standing on the box's
 top edge, `overflow: clip` and `pointer-events: none`. Nothing drawn in
 it shows outside it or makes any box scrollable (`clip-path` was
 tried: it left the overflow, and a picture 5000 px off made the frame
 scrollable). The host is the band's empty child, the lane: the box's
 width and no height, on the box's top edge, so T3 Code's
 `bottom: 100%` (or `calc(100% - 0px)`) puts a picture on the edge and
-`right: 24px` measures from the box's right. 64 px is the ruling: the
+`right: 24px` measures from the box's right. 64 px is the cap: the
 dock has no empty zone of 48 px or more above the box to use (its
-padding and fade are about 24 px). The channel's box, a copy of the
+padding and fade are about 16 px). The channel's box, a copy of the
 thread's, drops the band, so there is one picture, in the Slack view
 and the thread view, in both looks. The page draws nothing of its own
 in the band, so a theme restyles nothing of the page's; `#box-shell`
@@ -12833,22 +12836,43 @@ rule on a real element.
 **The reserve.** A picture in the band could lie over the newest
 message (an app's Approve and Hold buttons sat under it at the thread's
 end), and a press went through to the button under a picture that read
-otherwise. So while the chosen theme has css, the root carries
-`data-theme-decor` and the box keeps the band's height clear above
-itself (`#box-shell` margin of 64 px): the band lies over that empty
-room, never the thread, and never what slk puts above the box (the
-draft preview, Ctrl+R; a waiting session's line), at any scroll, width,
-look and view. (The dock's padding was tried first: the preview and the
-line then sat inside the band.) `themes.js` sets it in the same step as the colours, not after
-the images are measured, so the thread moves once; with Light, Dark or
-a theme without css nothing changes. The cost: about 60 px of thread
-height while a decorated theme is chosen. A reader at the thread's end
+otherwise. So the box keeps the band's height clear above itself: the
+band's height and `#box-shell`'s top margin are one number, the room
+(`--decor-room` on the root). The band lies over that empty room, never
+the thread, and never what slk puts above the box (the draft preview,
+Ctrl+R; a waiting session's line), at any scroll, width, look and view.
+(The dock's padding was tried first: the preview and the line then sat
+inside the band.)
+
+The room is how far the chosen theme's picture stands over the box's
+top edge as it rests, 64 px at most: 48 px for a 48 px sprite, and none
+for Light, Dark, a theme without css, or one whose css draws nothing on
+the box. `keepRoom` in `themes.js` measures it when a theme's sheet is
+adopted: the used `top` of the lane's `::before` and `::after`, the
+taller of the two, and nothing for one with no `content` (it makes no
+box). (A fixed 64 px came first: under a 48 px sprite it left an empty
+strip taller than the sprite.) Because the band is as tall as the room,
+what a theme lifts above its picture's rest (a `translate` up in an
+animation, a taller picture for a state of the page) is clipped there
+and never lies over a message. Rejected: the measured room under a band
+left 64 px tall (a lifted picture then lies over the thread), and
+reading the height from the sheet's rules (`bottom`, `height` and `top`
+may sit in different rules, under `@media` and `:has()`, and only the
+cascade says which hold). The measure needs the box laid out, so
+`keepRoom` runs again whenever the box changes size (a
+`ResizeObserver`): a theme applied before the box first shows gets its
+room when it does. A theme checked earlier in the load gets its room in
+the same step as its colours, and one chosen for the first time once
+its images are measured, a moment later; the thread moves once either
+way, and twice from one decorated theme to another not yet checked (the
+room goes, then comes). The cost: the picture's height of thread while
+a decorated theme is chosen. A reader at the thread's end
 stays there when the reserve comes or goes, and the press rule takes
 the rows it moved as moved (a press on them waits out the still time).
 A reader scrolled up keeps his place by the page's rule for any change
 of the stream's height (the box growing as he writes, the Claude Code
 panel): what sat at the view's bottom edge stays there, so the top
-message moves up by the reserve's 64 px. Keeping the top instead would
+message moves up by the room. Keeping the top instead would
 fight that rule's observer in `page.js` (`notePlaces` and
 `givePlacesBack` were tried: the observer moves the stream again after
 them); it happens only on a theme change, so it is left.
@@ -12948,6 +12972,10 @@ at 800, 1440 and 1600 px, both looks and views, the thread at its end
 and 10, 30, 60 px up, nothing of the thread under the band, the end
 kept and the move seen by the press rule, a reader scrolled up keeping
 his place; the draft preview and the session's line clear of the band;
+the room: none, 48 and 64 px for a picture of no height, 48 px, and 64
+px or more, a picture placed or lifted higher cut at the band, the room
+of a theme chosen before the box shows, and the fade's one height at
+both boxes;
 quoted images dropped; css of nested blocks, selectors and conditions
 refused on the page).
 

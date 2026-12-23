@@ -87,7 +87,7 @@
   ];
   const decorHost = '[data-chat-composer-form]';
   const decorWidth = 128; // px: a decoration's widest
-  const decorHeight = 64; // px: its tallest, the band's height (page.css, .decor)
+  const decorHeight = 64; // px: its tallest, and the most room the box keeps for one (keepRoom)
   const forced = { position: 'absolute', 'pointer-events': 'none', 'max-width': `${decorWidth}px`, 'max-height': `${decorHeight}px` };
   const decorProps = /^(content|top|right|bottom|left|width|height|opacity|image-rendering|transform-origin|translate|rotate|scale|background-[a-z-]+|animation-[a-z-]+)$/;
   const dataImage = /^data:image\/(png|gif|webp|jpeg)[;,]/;
@@ -274,7 +274,26 @@
       document.adoptedStyleSheets = others;
       adopted = null;
     }
+    keepRoom();
   }
+  // keepRoom gives the thread's box the room its picture needs (page.css,
+  // --decor-room): how far the adopted sheet's ::before and ::after stand
+  // over the box's top edge as they rest, decorHeight at most, and none
+  // when it draws none. The band is as tall, so a picture that an
+  // animation or a state of the page lifts higher is clipped there and
+  // never lies over a message. The measure needs the box laid out, so it
+  // is taken again whenever the box changes size, as when it first shows.
+  // The stream keeps its place as for any change of its height: what was
+  // at its bottom edge stays there (page.js, its ResizeObserver).
+  const shell = document.getElementById('box-shell');
+  const lane = shell.querySelector(decorHost);
+  function keepRoom() {
+    const over = ['::before', '::after'].map((p) => getComputedStyle(lane, p)).map((s) => (s.content === 'none' ? 0 : -parseFloat(s.top) || 0));
+    const room = Math.min(decorHeight, Math.max(0, ...over));
+    if (room) root.style.setProperty('--decor-room', `${room}px`);
+    else root.style.removeProperty('--decor-room');
+  }
+  new ResizeObserver(keepRoom).observe(shell);
   // applyCSS shows theme's decoration: at once when its sheet was checked
   // before, else once it is, if the theme is still the one shown.
   function applyCSS(theme) {
@@ -320,11 +339,6 @@
     root.dataset.theme = theme.appearance;
     for (const n of names) root.style.removeProperty(n);
     root.style.removeProperty('color-scheme');
-    // The box keeps the band clear of messages while a theme with css is
-    // chosen (page.css), set with the colours so the thread moves once.
-    // The stream keeps its place as for any change of its height: what
-    // was at its bottom edge stays there (page.js, its ResizeObserver).
-    root.toggleAttribute('data-theme-decor', !!theme.css);
     applyCSS(theme);
     if (!theme.vars) return;
     const fill = builtin(theme.appearance);

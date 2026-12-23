@@ -148,11 +148,34 @@ const extra = [
   })()],
   ['x-bomb', `${H}::before{content:'';bottom:100%;left:0;width:64px;height:64px;background-image:url(${big});background-size:64px 64px}`],
   ['x-nine', nine.map((u, i) => `${H}::before{content:'';background-image:url(${u})}`).join('')],
-  ['x-far', `${H}::before{content:'';top:0;left:0;width:128px;height:64px;background-image:url(${MAGENTA});translate:5000px 5000px}${H}::after{left:6000px;top:6000px}`],
+  ['x-far', `${H}::before{content:'';top:-64px;left:0;width:128px;height:64px;background-image:url(${MAGENTA});translate:5000px 5000px}${H}::after{left:6000px;top:6000px}`],
   ['x-supports', `@supports (background:url(${'leak-supports.png'})){${H}::before{content:'';width:20px;height:20px}}@media (min-width:1px){${H}::before{content:''}}`],
   ['x-band', `${H}::before{content:'';top:-64px;left:0;width:128px;height:64px;background-image:url(${MAGENTA});background-size:128px 64px}`],
   ...[0, 100, 200].map((at) => [`x-walk-${at}`, `${H}::before{content:'';bottom:100%;left:40px;width:48px;height:48px;background-image:url(${MAGENTA});background-size:48px 48px;animation:walk 4s linear infinite paused;animation-delay:-${at / 100}s}@keyframes walk{to{translate:400px 0}}`]),
 ].map(([id, css]) => ({ id, name: id, appearance: 'dark', vars: { '--ground': '#202020' }, css: `${DECOR}\n${css}` }));
+// A theme for each height a picture stands over the box's top edge
+// (room, below): its css, the room the box keeps for it, and whether the
+// picture shows at each [px left of the box's right edge, px above its
+// top edge].
+const ROOMS = [
+  // T3 Code's shape of a walking sprite: 76 x 48 on the edge, 24 px from
+  // the right, walked 220 px left across the text column.
+  ['r-walker', 'a 76 x 48 sprite on the edge, walked 220 px left across the text column', 48, `${H}::after{content:'';position:absolute;bottom:calc(100% - 0px);right:24px;width:76px;height:48px;background-image:url(${MAGENTA});background-size:76px 48px;animation:r-walk 4s linear infinite paused;animation-delay:-2s}@keyframes r-walk{to{translate:-440px 0}}`,
+    [[24 + 220 + 38, 24, true], [24 + 220 + 38, 46, true], [24 + 220 + 38, 52, false]]],
+  ['r-full', 'a picture 64 px tall', 64, `${H}::after{content:'';bottom:100%;right:24px;width:76px;height:64px;background-image:url(${MAGENTA});background-size:76px 64px}`, [[62, 62, true], [62, 68, false]]],
+  // Taller than a picture may be: 64 px of it stands, and nothing above.
+  ['r-tall', 'a picture 200 px tall', 64, `${H}::after{content:'';bottom:100%;right:24px;width:76px;height:200px;background-image:url(${MAGENTA});background-size:76px 200px}`, [[62, 62, true], [62, 68, false], [62, 120, false]]],
+  // 48 px tall and placed 40 px over the edge, to 88 px: cut at 64.
+  ['r-high', 'a 48 px picture placed 40 px over the edge', 64, `${H}::after{content:'';bottom:calc(100% + 40px);right:24px;width:76px;height:48px;background-image:url(${MAGENTA});background-size:76px 48px}`, [[62, 50, true], [62, 62, true], [62, 68, false], [62, 80, false]]],
+  // 48 px tall at rest, its animation holding it 40 px up: cut at the
+  // room of its rest, 48.
+  ['r-jump', 'a 48 px picture its animation holds 40 px up', 48, `${H}::after{content:'';bottom:100%;right:24px;width:76px;height:48px;background-image:url(${MAGENTA});background-size:76px 48px;animation:r-jump 4s linear infinite paused;animation-delay:-2s}@keyframes r-jump{to{translate:0 -80px}}`,
+    [[62, 44, true], [62, 52, false], [62, 80, false]]],
+  // Css that draws nothing on the box: a rule the filter drops, and a
+  // rule for a picture with no content, which makes no box.
+  ['r-dropped', 'css that draws nothing on the box', 0, 'button{opacity:.5}@keyframes r-none{to{opacity:1}}', [[62, 8, false]]],
+  ['r-unborn', 'a picture with no content, so no box', 0, `${H}::after{top:-64px;right:24px;width:76px;height:64px;background-image:url(${MAGENTA})}`, [[62, 8, false], [62, 32, false]]],
+].map(([id, what, room, css, pixels]) => ({ what, room, pixels, theme: { id, name: id, appearance: 'dark', vars: { '--ground': '#202020' }, css } }));
 const plain = { id: 'm-plain', name: 'Plain', appearance: 'dark', vars: { '--ground': '#202020' } };
 const probe = { id: 'probe', name: 'Probe', appearance: 'dark', vars: { '--ground': '#202020' }, css: DECOR };
 let served = null;
@@ -317,8 +340,9 @@ async function reach(look) {
     })()`);
     if (v === 'slack') await page.key('Escape');
   }
-  // The picture's offset from the box's top left corner (the lane's, the
-  // host's) to put its middle on each target.
+  // The picture fills the band, which is then 64 px tall, and its offset
+  // from the box's top left corner (the lane's, the host's) puts its
+  // middle on each target.
   const more = [];
   for (const v of views) {
     await at(v);
@@ -326,7 +350,7 @@ async function reach(look) {
     for (const [i, k] of Object.keys(TARGETS[v]).entries()) {
       const g = geo[v][k];
       if (g) more.push({ id: `y-${v}-${i}`, name: 'Reach', appearance: 'dark', vars: { '--ground': '#202020' },
-        css: `${H}::after{content:"";top:0;left:0;width:128px;height:128px;background-image:url(${MAGENTA});background-size:128px 128px;translate:${Math.round(g[0] - 64 - box[0])}px ${Math.round(g[1] - 64 - box[1])}px}` });
+        css: `${H}::after{content:"";top:-64px;left:0;width:128px;height:64px;background-image:url(${MAGENTA});background-size:128px 64px;translate:${Math.round(g[0] - 64 - box[0])}px ${Math.round(g[1] + 32 - box[1])}px}` });
     }
     if (v === 'slack') await page.key('Escape');
   }
@@ -397,12 +421,13 @@ async function reserve(look) {
         const under = await js(UNDER);
         let px = null;
         if (up === 0) {
-          // A picture aimed from the band at the Approve button's middle.
+          // A picture filling the band, aimed from it at the Approve
+          // button's middle.
           const a = await js(APPROVE);
           const b = await js(`(() => { const r = document.querySelector('#box-shell [data-chat-composer-form]').getBoundingClientRect(); return [r.left, r.top]; })()`);
           if (a) {
             served = themesNow([...extra, { id: 'x-aim', name: 'Aim', appearance: 'dark', vars: { '--ground': '#202020' },
-              css: `${H}::after{content:"";top:0;left:0;width:128px;height:64px;background-image:url(${MAGENTA});background-size:128px 64px;translate:${Math.round(a[0] - 64 - b[0])}px ${Math.round(a[1] - 32 - b[1])}px}` }]);
+              css: `${H}::after{content:"";top:-64px;left:0;width:128px;height:64px;background-image:url(${MAGENTA});background-size:128px 64px;translate:${Math.round(a[0] - 64 - b[0])}px ${Math.round(a[1] + 32 - b[1])}px}` }]);
             await page.open(s.url);
             await page.endHold();
             await view(v);
@@ -433,7 +458,7 @@ async function reserve(look) {
   await sleep(200);
   const onEnd = await atEnd();
   const decorBox = await js(`document.querySelector('#compose .dock-in').getBoundingClientRect().height`);
-  check(`${look}: Ctrl+Y onto a theme with css: the dock grows by the band (about 60 px), the thread stays at its end, and the press rule takes the thread as moved`, (await chosen()) === 'probe' && decorBox - plainBox >= 58 && decorBox - plainBox <= 64 && onEnd && waits > 0, { plainBox, decorBox, onEnd, waits });
+  check(`${look}: Ctrl+Y onto a theme with css: the dock grows by its picture's height (20 px), the thread stays at its end, and the press rule takes the thread as moved`, (await chosen()) === 'probe' && decorBox - plainBox === 20 && onEnd && waits > 0, { plainBox, decorBox, onEnd, waits });
   await pick('x-walk-200'); // the last theme: Ctrl+Y goes on to Light
   await sleep(300);
   await page.key('y', { ctrl: true });
@@ -534,6 +559,71 @@ async function reserve(look) {
   await sleep(400);
   const without = await js(bottomEdge);
   check(`${look}: scrolled up 300 px, the reserve coming and going with Ctrl+Y keeps what sat at the view's bottom edge there`, Math.abs(withReserve - before) <= 1 && Math.abs(without - pinned) <= 1, { before, withReserve, pinned, without });
+  state.thread = null;
+  served = themesNow();
+  await page.open(s.url);
+  await page.endHold();
+}
+
+// room: the box keeps clear above itself the height the chosen theme's
+// picture stands over its top edge, 64 px at most, and none for a theme
+// that draws nothing there. The band that clips the picture is as tall,
+// so a picture lifted higher is cut there, and no message lies under the
+// band at the thread's end or scrolled up from it. A theme chosen before
+// the box shows gets its room when it does. The fade over the messages'
+// foot is one height at every box, picture or none.
+async function room(look) {
+  state.thread = withApp;
+  served = themesNow(ROOMS.map((r) => r.theme));
+  await page.open(s.url);
+  await page.endHold();
+  const ROOM = `(() => {
+    const shell = document.getElementById('box-shell'), r = shell.getBoundingClientRect();
+    return { room: parseFloat(getComputedStyle(shell).marginTop), band: document.querySelector('#box-shell .decor').getBoundingClientRect().height,
+      dock: document.querySelector('#compose .dock-in').getBoundingClientRect().height, right: r.right, top: r.top };
+  })()`;
+  for (const v of look === 't3' ? ['thread', 'slack'] : ['slack']) {
+    await view(v);
+    await pick('m-plain');
+    const none = await js(ROOM);
+    for (const r of ROOMS) {
+      await pick(r.theme.id);
+      const under = [];
+      for (const up of [0, 10, 30, 60]) {
+        await js(`(() => { const st = document.getElementById('stream'); st.scrollTop = st.scrollHeight - st.clientHeight - ${up}; })()`);
+        await sleep(150);
+        under.push(...(await js(UNDER)));
+      }
+      const m = await js(ROOM);
+      const pixels = [];
+      for (const [left, above, drawn] of r.pixels) pixels.push({ left, above, drawn, shows: isMagenta(await pixelAt(m.right - left, m.top - above)) });
+      check(`${look}, ${v} view, ${r.what}: the box keeps ${r.room} px clear above itself and the band is as tall, the picture shows inside it and nowhere above, and no message lies under it at the end or 10, 30 and 60 px up`,
+        none.room === 0 && none.band === 0 && m.room === r.room && m.band === r.room && m.dock - none.dock === r.room && under.length === 0 && pixels.every((p) => p.drawn === p.shows), { none, m, under, pixels });
+    }
+  }
+  // A theme chosen while the box does not show, as at a load before a
+  // thread is open, cannot be measured: the room comes when the box shows.
+  await pick('m-plain');
+  await js(`(document.getElementById('compose').hidden = true, 0)`);
+  await pick('r-walker');
+  const unseen = await js(ROOM);
+  await js(`(document.getElementById('compose').hidden = false, 0)`);
+  await sleep(200);
+  const seen = await js(ROOM);
+  check(`${look}: the walking sprite's theme chosen while the box does not show: the box keeps its 48 px once it shows`, unseen.dock === 0 && seen.room === 48 && seen.band === 48, { unseen, seen });
+  const fades = await js(`(() => {
+    const note = document.createElement('p');
+    note.className = 'note';
+    document.body.append(note);
+    const margin = getComputedStyle(note).scrollMarginBottom;
+    note.remove();
+    return { thread: getComputedStyle(document.getElementById('compose'), '::before').height, channel: getComputedStyle(document.querySelector('#col-chan .dock'), '::before').height, note: margin };
+  })()`);
+  await pick('m-plain');
+  const plainFade = await js(`getComputedStyle(document.getElementById('compose'), '::before').height`);
+  check(`${look}: the fade over the messages' foot is 12 px at the thread's box and the channel's, with a picture or none, and a note scrolled into view stops that far above the box`,
+    fades.thread === '12px' && fades.channel === '12px' && fades.note === '12px' && plainFade === '12px', { ...fades, plainFade });
+  await view('slack');
   state.thread = null;
   served = themesNow();
   await page.open(s.url);
@@ -756,6 +846,7 @@ for (const look of ['t3', 'slk']) {
   // page, by translate from the band, draws nothing over it.
   await reach(look);
   await reserve(look);
+  await room(look);
 
   // The next theme takes the picture away.
   await choose('probe');
