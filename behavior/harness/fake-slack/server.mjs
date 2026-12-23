@@ -32,7 +32,7 @@ export async function loadMethods() {
 }
 
 // Everyone's picture: one grey pixel.
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOor68HAAL+AX7vOF2TAAAAAElFTkSuQmCC', 'base64');
+export const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOor68HAAL+AX66JXAlAAAAAElFTkSuQmCC', 'base64');
 
 // serveFakeSlack serves workspace under the run's certificate and tells
 // report(event, data) what happens:

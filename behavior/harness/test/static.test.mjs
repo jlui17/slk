@@ -6,7 +6,7 @@ import test from 'node:test';
 import * as check from '../static-check.mjs';
 import { findings, FORBIDDEN, BINARY_SAMPLES, testFileFindings } from '../static-check.mjs';
 import { behavior } from '../behavior.mjs';
-import { declarations } from '../declared.mjs';
+import { declarations, entries, showsAt } from '../declared.mjs';
 
 test('no file of the harness names the launcher, a shared backend, a signed-in volume or the owner\'s folders, and behavior/tests holds only areas of the catalogue', () => {
   assert.deepEqual(findings(), []);
@@ -282,4 +282,25 @@ test('a call of something else\'s behavior is no declaration, and the harness\'s
     refuses(`${HEAD}${second}\n${todo}`, 'where it is not the harness\'s');
     refuses(`${HEAD}${second}\n${todo}`, 'uses process');
   }
+});
+
+// Keys are case-sensitive, so an entry's id may hold a capital letter:
+// O is not o. An area's name is a folder's, and stays in lower case.
+test('an id whose entry part holds a capital letter is declared, listed and read from the catalogue; an area\'s name stays in lower case', (t) => {
+  const source = entry('O-opens-link-in-new-tab', 'O opens the link in a new tab (no fetch of the page)');
+  assert.deepEqual(testFileFindings(FILE, source), []);
+  assert.deepEqual(declarations(source, FILE).map((d) => d.id), ['slack-wire/O-opens-link-in-new-tab']);
+  assert.deepEqual(check.mutantFileFindings('behavior/mutants/slack-wire/planted.mutant.mjs', "export const breaks = 'O opens nothing';\nexport const kills = { 'slack-wire/O-opens-link-in-new-tab': 'no fetch of the page' };\nexport default (slack) => slack;\n"), []);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slk-behavior-catalogue-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const catalogue = path.join(dir, 'catalogue.md');
+  fs.writeFileSync(catalogue, '### slack-wire/O-opens-link-in-new-tab\n- **Shows at:** the terminal\n\n### slack-wire/o-opens-link\n- **Shows at:** the page\n\n### Slack-wire/o-opens-link\n');
+  assert.deepEqual(entries(catalogue), ['slack-wire/O-opens-link-in-new-tab', 'slack-wire/o-opens-link']);
+  assert.deepEqual([...showsAt(catalogue)], [['slack-wire/O-opens-link-in-new-tab', 'the terminal'], ['slack-wire/o-opens-link', 'the page']]);
+  refuses(`${HEAD}behavior('Slack-wire/o-opens-link', 'o opens the link', async (t) => {});\n`, 'declares "Slack-wire/o-opens-link": an id is <area>/<entry-id>');
+  assert.throws(() => behavior('Test/o-opens-link', 'o opens the link', () => {}), /a behavior's id is <area>\/<entry-id>/);
+});
+
+behavior('test/O-is-not-o', 'an entry\'s id may hold a capital letter, as the name of a key does', (t) => {
+  assert.equal(t.name, 'test/O-is-not-o: an entry\'s id may hold a capital letter, as the name of a key does');
 });

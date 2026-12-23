@@ -38,7 +38,7 @@ function parse(source) {
 }
 
 const HARNESS = 'behavior/harness/behavior.mjs';
-const ID = /^[a-z-]+\/[a-z0-9-]+$/;
+const ID = /^[a-z-]+\/[A-Za-z0-9-]+$/;
 const isNode = (v) => v && typeof v.type === 'string';
 // A string written out: a literal, or a template with nothing put in.
 const written = (n) => isNode(n) && ((n.type === 'Literal' && typeof n.value === 'string') || (n.type === 'TemplateLiteral' && !n.expressions.length));

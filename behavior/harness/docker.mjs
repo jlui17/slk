@@ -213,7 +213,14 @@ export function reapRuns(temporary) {
     const pid = record.match(/^(\d+) \S.*\n$/)?.[1];
     const runs = pid && runnerOf(pid);
     if (!pid || runs === undefined || runs === record) continue;
-    fs.writeFileSync(path.join(dir, ENDED), '', { flag: 'a' });
+    try {
+      fs.writeFileSync(path.join(dir, ENDED), '', { flag: 'a' });
+    } catch (e) {
+      // Another runner reaped this run while ps was asked: it is that
+      // runner's to report.
+      if (e.code === 'ENOENT') continue;
+      throw e;
+    }
     const { removed, refused } = sweepFolder(dir);
     if (!refused.length) fs.rmSync(dir, { recursive: true, force: true });
     out.push({ dir, removed, refused });

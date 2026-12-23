@@ -170,6 +170,8 @@ area.
 | slk's config and theme files | `world(t, { config: { 'config.toml': text, 'themes/dusk.toml': text } })` |
 | slk stopped and started on the same data | `await tui.stop()` or `await app.stop('KILL')`, then `w.terminal()` or `w.gui()` again |
 | two slks on one data folder | a second `w.terminal()`; in a container of its own: `world(t, { slks: 2 })` and `w.second.terminal()` |
+| a cell's colours and attributes, a hyperlink's address | `await tui.coloured()`: the screen with the escape sequences that set them |
+| what slk copied to the clipboard | `await tui.copied()`: the last thing copied, `''` for nothing |
 | a terminal's slk and its page | `const tui = await w.terminal({ page: true })`, then `chrome.open(w, await tui.openPage())` |
 | a request no page would make | `await app.http({ method, path, headers, body, host })`; `await app.pageHeaders()` is what the page's own requests carry |
 | an answer that does not end (slk gui's `/events`) | `const stream = await app.stream({ path: '/events', headers })`: `stream.status`, `stream.headers`, `stream.lines` so far, `await stream.until((lines) => …, what)` (15 s unless a third argument says otherwise), `stream.close()`. `app.http` answers only when a response ends |

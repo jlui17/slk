@@ -50,7 +50,7 @@ export function declared(area) {
 
 // entries is the ids of a catalogue file's entries.
 export function entries(file) {
-  return [...fs.readFileSync(file, 'utf8').matchAll(/^### ([a-z-]+\/[a-z0-9-]+)[ \t]*$/gm)].map((m) => m[1]);
+  return [...fs.readFileSync(file, 'utf8').matchAll(/^### ([a-z-]+\/[A-Za-z0-9-]+)[ \t]*$/gm)].map((m) => m[1]);
 }
 
 // showsAt is, for each entry of a catalogue file, what its "Shows at"
@@ -58,7 +58,7 @@ export function entries(file) {
 export function showsAt(file) {
   const out = new Map();
   for (const part of fs.readFileSync(file, 'utf8').split(/^(?=### )/m)) {
-    const id = /^### ([a-z-]+\/[a-z0-9-]+)[ \t]*$/m.exec(part)?.[1];
+    const id = /^### ([a-z-]+\/[A-Za-z0-9-]+)[ \t]*$/m.exec(part)?.[1];
     const field = /^- \*\*Shows at:?\*\*:?\s*([\s\S]*?)(?=^- \*\*|^#|(?![\s\S]))/m.exec(part)?.[1];
     if (id && field) out.set(id, field.replace(/\s+/g, ' ').trim());
   }

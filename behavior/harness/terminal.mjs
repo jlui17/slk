@@ -3,6 +3,10 @@
 // comes out as the text tmux holds for it. Nothing here knows how slk
 // draws. Each terminal of a container has a tmux of its own, so two slks
 // run side by side in one.
+//
+// A test presses and reads through keys, type, screen, until, coloured
+// and copied, which hold tmux's flags so that no test does; tmux() is
+// this file's own way to them.
 export class Terminal {
   // seat is the slk container's (world.mjs), slack the fake Slack, name
   // this terminal's among its container's.
@@ -20,12 +24,13 @@ export class Terminal {
 
   // start runs argv in the pty, with env beside the container's own
   // variables. The pane stays after the program ends, so its last screen
-  // can still be read. exec is the world's own way to run a command in
+  // can still be read, and the terminal keeps what the program copies
+  // (copied). exec is the world's own way to run a command in
   // the seat: env may hold the page's address, which a test's exec
   // refuses (world.mjs).
   async start(argv, cwd, env = {}, exec = this.seat.exec) {
     await exec(
-      ['tmux', '-L', this.name, '-f', '/dev/null', 'new-session', '-d', '-s', 'slk', '-x', String(this.cols), '-y', String(this.rows), '-c', cwd, ...argv, ';', 'set-option', '-g', 'remain-on-exit', 'on'],
+      ['tmux', '-L', this.name, '-f', '/dev/null', 'new-session', '-d', '-s', 'slk', '-x', String(this.cols), '-y', String(this.rows), '-c', cwd, ...argv, ';', 'set-option', '-g', 'remain-on-exit', 'on', ';', 'set-option', '-s', 'set-clipboard', 'on'],
       { env: { TERM: 'xterm-256color', ...env } },
     );
   }
@@ -46,6 +51,19 @@ export class Terminal {
   // screen is what the terminal shows now, as lines of text.
   async screen() {
     return (await this.tmux(['capture-pane', '-p', '-t', 'slk'])).stdout;
+  }
+
+  // coloured is the screen with what each cell holds beyond its text, as
+  // the escape sequences that set it: its colours and attributes, and a
+  // hyperlink's address.
+  async coloured() {
+    return (await this.tmux(['capture-pane', '-e', '-p', '-t', 'slk'])).stdout;
+  }
+
+  // copied is what the program last copied: a program copies by asking
+  // its terminal to (OSC 52). '' when it has copied nothing.
+  async copied() {
+    return (await this.tmux(['show-buffer'], { allowFail: true })).stdout;
   }
 
   // exited says whether the program in the pty has ended.

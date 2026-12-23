@@ -109,6 +109,34 @@ test('a run whose runner is gone is reaped: what its ledgers name, then its fold
   assert.equal(fs.existsSync(path.join(temporary, 'slk-behavior-living', ENDED)), false, 'a living run is not marked as ended');
 });
 
+// Two runners that start at once both find a killed run. The one that
+// comes second to a folder finds it gone, between reading its record and
+// marking it as ended.
+test('a dead run that another runner removes while this one asks after its runner is left to that runner, and the reap goes on', (t) => {
+  const temporary = fs.mkdtempSync(path.join(ownFolder(t), 'reap-twice-'));
+  const real = process.env.PATH;
+  t.after(() => (process.env.PATH = real));
+  const [taken, other] = ['slk-behavior-taken', 'slk-behavior-other'].map((name) => {
+    const dir = path.join(temporary, name);
+    fs.mkdirSync(dir);
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    fs.writeFileSync(path.join(dir, RUNNER), `${gone} Mon Dec 21 10:00:00 2026\n`);
+    return { dir, gone };
+  });
+  assert.notEqual(taken.gone, other.gone);
+  // The other runner, standing in for ps: asked after the first run's
+  // runner, it removes that run's folder before ps answers.
+  const bin = path.join(temporary, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'ps'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = "${taken.gone}" ] && rm -rf "${taken.dir}"; done\nexec /bin/ps "$@"\n`, { mode: 0o755 });
+  process.env.PATH = `${bin}:${real}`;
+
+  const reaped = reapRuns(temporary);
+
+  assert.deepEqual(reaped, [{ dir: other.dir, removed: [], refused: [] }]);
+  assert.deepEqual([fs.existsSync(taken.dir), fs.existsSync(other.dir)], [false, false]);
+});
+
 // The process table is asked through ps, and on a machine where two dozen
 // runs press on it ps can fail. A ps that could not answer has not said
 // the runner is gone.

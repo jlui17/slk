@@ -21,13 +21,15 @@
 import path from 'node:path';
 import test from 'node:test';
 
-const ID = /^([a-z-]+)\/([a-z0-9-]+)$/;
+// An entry's id may hold a capital letter: keys are case-sensitive, and
+// an entry about O is not the one about o.
+const ID = /^([a-z-]+)\/([A-Za-z0-9-]+)$/;
 const area = path.basename(path.dirname(process.argv[1] || ''));
 const seen = new Set();
 
 function name(id, sentence) {
   const m = ID.exec(id);
-  if (!m) throw new Error(`a behavior's id is <area>/<entry-id>, in lower case with hyphens, not "${id}"`);
+  if (!m) throw new Error(`a behavior's id is <area>/<entry-id>, in letters, digits and hyphens with the area in lower case, not "${id}"`);
   if (m[1] !== area) throw new Error(`${id} is declared in behavior/tests/${area}: an entry's test lives in its own area's folder`);
   if (seen.has(id)) throw new Error(`${id} is declared twice in this file`);
   seen.add(id);

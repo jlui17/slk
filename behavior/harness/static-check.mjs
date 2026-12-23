@@ -149,7 +149,7 @@ export function testFileFindings(file, source, ids = new Map()) {
   if (unread) out.push(`${file} declares ${unread} tests whose id and sentence are not plain string literals, so they cannot be listed${missed.length ? `: ${missed.join(', ')}` : ''}`);
   if (!found.length && !facts.calls) out.push(`${file} declares no test: a test is behavior('<area>/<entry-id>', '<sentence>', …)`);
   for (const d of found) {
-    if (!/^[a-z-]+\/[a-z0-9-]+$/.test(d.id)) out.push(`${file} declares "${d.id}": an id is <area>/<entry-id>`);
+    if (!/^[a-z-]+\/[A-Za-z0-9-]+$/.test(d.id)) out.push(`${file} declares "${d.id}": an id is <area>/<entry-id>`);
     else if (d.area !== area) out.push(`${file} declares ${d.id}, an entry of another area`);
     if (ids.has(d.id)) out.push(`${d.id} is declared twice: in ${ids.get(d.id)} and in ${file}`);
     ids.set(d.id, file);
