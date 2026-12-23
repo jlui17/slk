@@ -276,8 +276,10 @@
 
   /* ---------- The selected message and its bar ---------- */
   .msg::before { inset: -5px -10px; border-radius: 10px; }
-  /* A message scrolled to shows its bar whole, half above it. */
-  .msg { scroll-margin-top: 20px; }
+  /* A message scrolled to shows its bar whole, half above it, and is
+     clear of the typing line above the box (19 px, over the fade) with
+     its fill, 5 px under it. */
+  .msg { scroll-margin-top: 20px; scroll-margin-bottom: calc(19px + 5px); }
   .msg.sel.act::after, .msg.sel.editing::after { left: -10px; top: 3px; bottom: 3px; width: 2px; background: var(--ink-name); }
   .acts {
     right: 8px; top: -15px; gap: 1px; padding: 2px;

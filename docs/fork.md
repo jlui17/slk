@@ -8326,6 +8326,29 @@ The frame (`index.html`, `page.css`, `page.js`):
   the end whatever its height. Rejected: a wider margin for "at its
   end" than 4 px, which would leave the line under the fade and move a
   reader who stopped just above the end.
+- **A message the keys select is whole.** `select` scrolls the message
+  into view by the smallest scroll, which stops its bottom on the
+  stream's bottom edge, and the box's fade (`--fade`, 12 px) lies over
+  that edge: j down to a message left the last line of its text 8 px
+  under the fade and the selection's fill 17 px under it. A message has
+  a `scroll-margin-bottom` of the typing line's height (19 px, live.css)
+  and the fill's reach under the message (7 px, 5 px in the t3 look), so
+  the same scroll stops with all of it above what stands over the
+  column's foot, in every theme: a theme's picture stands in room the
+  box keeps, under the fade, and covers no message. The typing line
+  stands over the fade while it shows and is 7 px taller: a margin of
+  the fade left the fill 7 px under that line. The margin is the same
+  whether the line shows or not, so a line that comes up after the
+  selection covers nothing either. At the column's top the margin is
+  the bar's reach over the message (17 px; the t3 look had its 20 px):
+  in the slk look k up to a message left its bar 17 px over the
+  stream's top edge, cut by the header. `selected-whole.mjs` reads it:
+  the selected message's text, box, fill and bar against the first
+  thing over the column's foot (the stream's edge, the box, the fade,
+  the typing line, the new-messages button, a toast), for the last
+  message and the one before it, by G and by j, in both columns, at
+  four sizes, with each kind of message, with and without a theme's
+  picture. A last message taller than the column shows its start.
 - **His own message takes its column to the end.** As slk takes a send
   from the reply box or the conversation's box, the box's column goes
   to its end and follows again, however far up he had read, as

@@ -342,6 +342,12 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 }
 /* A note scrolled into view (note, page.js) stops above that fade. */
 .note { scroll-margin-bottom: var(--fade); }
+/* A message the keys select (select.js) stops above the typing line
+   (live.css), which stands 19 px tall over that fade while it shows,
+   and the selection's fill with it, which reaches 7 px under the
+   message; at the column's top it stops with its bar whole, 17 px
+   above it. */
+.msg { scroll-margin: 17px 0 calc(19px + 7px); }
 .dock-in {
   max-width: var(--content);
   margin: 0 auto;
