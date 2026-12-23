@@ -9,6 +9,9 @@ set -uo pipefail
 verbose=''
 [ "${1:-}" != -v ] || verbose=1
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+# A landing's gate runs this suite with the variable set: the landings
+# here must set it themselves.
+unset PAGE_TEST_LANDING
 
 here=$(cd "$(dirname "$0")" && pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/slk-land-test.XXXXXX")
@@ -64,6 +67,7 @@ cat >"$tmp/gate.sh" <<'EOF'
 #!/bin/sh
 echo "$(pwd -P) $(git rev-parse 'HEAD^{tree}')" >>"$GATE_RUNS"
 echo "${SLK_ROLE:-none}" >"$GATE_RUNS.role"
+echo "${PAGE_TEST_LANDING:-none}" >"$GATE_RUNS.landing"
 echo "stand-in gate: ${GATE_MODE:-pass}"
 someone_else_commits() {
   (cd "$MAIN_CHECKOUT" && echo x >>other.txt && git add other.txt &&
@@ -227,6 +231,7 @@ is "origin was not pushed" "$(git -C "$origin" rev-parse main)" "$base"
 has "it prints the push command" "$out" 'not pushed. To push: git push --no-follow-tags origin refs/heads/main:refs/heads/main'
 has "it says, loudly, that the gate was not the repo's" "$out" "land: WARNING: --gate was given, so the repo's gate (the tools' tests, go-check and the page checks) does NOT run. In its place: sh $tmp/gate.sh"
 is "the gate ran in the agent role" "$(cat "$GATE_RUNS.role")" agent
+is "the gate ran as a landing's, so its page checks go ahead of the checks that wait for a slot" "$(cat "$GATE_RUNS.landing")" 1
 new_repo started-in-the-user-role
 branch feat a.txt 'a, changed'
 out=$(env -u CLAUDECODE SLK_ROLE=user "$r/tools/land.sh" --gate "sh $tmp/gate.sh" -F "$tmp/feat.msg" feat 2>&1)

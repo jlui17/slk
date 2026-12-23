@@ -381,9 +381,12 @@ run_gate() {
   # everything the gate started; in the background, so the signal is seen
   # at once and not when the gate ends. In the agent role whoever starts
   # the landing, so tools/go.sh never runs the gate's go in the backend
-  # the owner's own sessions run in.
+  # the owner's own sessions run in. And as a landing's: the gate's page
+  # checks take the next free slot ahead of every check that waits for
+  # one (tools/pagetest/slots.mjs), since every other landing waits on
+  # this one. Nothing else may ask for that (slots-test.mjs).
   set -m
-  (cd "$wt" && export SLK_ROLE=agent && exec sh -c "$gate") </dev/null >"$gate_log" 2>&1 &
+  (cd "$wt" && export SLK_ROLE=agent PAGE_TEST_LANDING=1 && exec sh -c "$gate") </dev/null >"$gate_log" 2>&1 &
   gate_pid=$!
   set +m
   wait "$gate_pid" || rc=$?

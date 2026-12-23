@@ -9408,7 +9408,20 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   Only the waiter with the lowest ticket takes a slot, so nothing needs
   a lock; a waiter picks its ticket's number while a file in `choosing/`
   says so, or a ticket written late with a lower number would come up
-  after another waiter had seen itself first. `node
+  after another waiter had seen itself first. A landing's checks go
+  ahead of every check that waits: `tools/land.sh` sets
+  `PAGE_TEST_LANDING=1` for its gate and nothing else may
+  (`slots-test.mjs`), and their tickets count up from 1, under every
+  other ticket, whose number is a time, so a waiter that runs an older
+  copy of `slots.mjs` lets them by too (measured: 6 of them, asked
+  behind 24 such waiters, were the next 6 served). Such a ticket is the
+  one kind written below a ticket already there, so the waiter that was
+  first may be taking a slot at that moment: a landing's check counts it
+  as holding one and takes a slot when two are free, but not as a quiet
+  one, which would hold a landing to 3 slots for as long as a quiet
+  waiter is first of the others (5 of 36 waiters were quiet when
+  measured), so a quiet check that was taking its slot at that moment
+  can run with one more beside it. `node
   tools/pagetest/slots.mjs status` prints who holds a slot and who
   waits. A check that cannot write the folder fails and says so: it
   never runs without a slot. A check's time in the runner's table, and
