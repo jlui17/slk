@@ -471,6 +471,187 @@ func TestOlderSlk_AStartLeavesTheSessionItRunsAsItIs(t *testing.T) {
 	}
 }
 
+// An older slk's next session on a thread whose record this tree wrote.
+// Its write updates the row (ON CONFLICT DO UPDATE) and leaves the
+// columns it does not know as this tree wrote them for the session
+// before: who ended that one, its question, slk's continues of it and
+// slk's decision to leave it. The row names the session those are of
+// (end_written_for), so this tree reads none of them for the older
+// slk's session: it reads as a row from before ended_by does, ended and
+// never lost, whatever the session before was. (They were read as the
+// new session's: one after a lost session read lost, and this tree
+// continued it by itself when its process went.) When the claude host's
+// welcome names the session, this tree's write of its state makes the
+// row that session's, with nothing of the one before; until then no
+// continue of slk's is kept on it.
+func TestOlderSlk_ItsNextSessionReadsNothingOfTheSessionBefore(t *testing.T) {
+	k := olderSlackKey
+	at := olderMade.Add(time.Hour)
+	record := func(id string) claudesession.Record {
+		return claudesession.Record{Team: k.Team, Channel: k.Channel, Thread: k.Thread, SessionID: id,
+			Folder: "/src/kiosk", Options: claudesession.DefaultOptions, StartedAt: at, State: pinned.StateWorking, StateAt: at}
+	}
+	one := func(t *testing.T, db *DB) claudesession.Record {
+		t.Helper()
+		got, err := db.SessionRecords(k.Team)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range got {
+			if r.Thread == k.Thread {
+				return r
+			}
+		}
+		t.Fatalf("no record of %v in %+v", k, got)
+		return claudesession.Record{}
+	}
+	for name, before := range map[string]func(r *claudesession.Record){
+		"lost in a turn":             func(r *claudesession.Record) {},
+		"lost, and continued by slk": func(r *claudesession.Record) { r.AutoContinued[2], r.AutoContinueOpen = at.Unix(), true },
+		"lost at a question, left waiting": func(r *claudesession.Record) {
+			r.State, r.Question, r.HaltWhy = pinned.StateAsks, "May it run Bash: make?", "it waited for your answer"
+		},
+		"lost with a host stopped on request": func(r *claudesession.Record) { r.EndedBy = claudesession.EndedByHost },
+		"one Claude Code no longer has": func(r *claudesession.Record) {
+			r.EndedBy, r.Ended = claudesession.EndedGone, "Claude Code no longer has this session."
+		},
+		"ended by the reader": func(r *claudesession.Record) { r.EndedBy, r.Ended = claudesession.EndedByReader, "Stopped by you." },
+	} {
+		t.Run(name, func(t *testing.T) {
+			newer, older, _ := sharedCache(t)
+			was := record("the-session-before")
+			before(&was)
+			if err := newer.SaveSessionRecord(was); err != nil {
+				t.Fatal(err)
+			}
+			if got := one(t, newer); got.EndedBy != was.EndedBy || got.Question != was.Question || got.HaltWhy != was.HaltWhy || got.AutoContinued != was.AutoContinued {
+				t.Fatalf("the session before reads %+v, want as written %+v", got, was)
+			}
+			next := record("the-older-slks-session")
+			if err := older.SaveSessionRecord(next); err != nil {
+				t.Fatal(err)
+			}
+			got := one(t, newer)
+			if got.SessionID != next.SessionID || got.Ended != sessionEndedUnseen || got.EndedBy != claudesession.EndedByClaude || got.Lost() != claudesession.NotLost {
+				t.Errorf("the older slk's session reads %+v; want it ended by Claude Code, %q, and not lost", got, sessionEndedUnseen)
+			}
+			if got.Question != "" || got.HaltWhy != "" || got.AutoContinued != [claudesession.AutoContinueCap]int64{} || got.AutoContinueOpen {
+				t.Errorf("the older slk's session reads question %q, halt %q, continues %v (open %v): those are the session's before", got.Question, got.HaltWhy, got.AutoContinued, got.AutoContinueOpen)
+			}
+			// No continue of slk's is kept on it, whatever a copy of the
+			// row in some slk says.
+			lost := next
+			lost.AutoContinued[2], lost.AutoContinueOpen = at.Add(time.Minute).Unix(), true
+			if kept, err := newer.SaveSessionContinuedIfUndecided(lost); err != nil || kept {
+				t.Errorf("a continue of the older slk's session was kept (%v, err %v)", kept, err)
+			}
+			// Nor a decision of slk's to leave it: either write would make
+			// the end of the session before this session's own.
+			halted := next
+			halted.HaltWhy = "it waited for your answer"
+			if err := newer.SaveSessionContinued(halted); err != nil {
+				t.Fatal(err)
+			}
+			if after := one(t, newer); after != got {
+				t.Errorf("after a decision of slk's about the older slk's session it reads %+v; want it as it read, %+v", after, got)
+			}
+			// The welcome names it: it runs, and nobody ended it.
+			if err := newer.SaveSessionState(next); err != nil {
+				t.Fatal(err)
+			}
+			if got := one(t, newer); got.Ended != "" || got.EndedBy != "" || got.Question != "" || got.HaltWhy != "" || got.AutoContinued != [claudesession.AutoContinueCap]int64{} || got.AutoContinueOpen {
+				t.Errorf("after the welcome it reads %+v; want it running, ended by nobody, with no question, continue or decision", got)
+			}
+			if kept, err := newer.SaveSessionContinuedIfUndecided(lost); err != nil || !kept {
+				t.Errorf("after the welcome a continue of it was not kept (%v, err %v)", kept, err)
+			}
+		})
+	}
+}
+
+// An unpin by this tree of a thread whose session an older slk started on
+// a row written for the session before. The unpin ends the session as
+// the reader's, whoever ended the one before and whatever slk had decided
+// of it: the row is that session's from then on, with "Stopped by you."
+// and none of the question, continues or decision of the session before.
+// (The unpin decided by the session before's ended_by: after one the
+// reader had ended it wrote nothing, and the older slk's session read
+// "Stopped while slk was away.") One the older slk wrote an end sentence
+// for keeps that end, and its row stays as it was.
+func TestOlderSlk_AnUnpinEndsItsNextSessionAsTheReaders(t *testing.T) {
+	k := olderSlackKey
+	at := olderMade.Add(time.Hour)
+	record := func(id string) claudesession.Record {
+		return claudesession.Record{Team: k.Team, Channel: k.Channel, Thread: k.Thread, SessionID: id,
+			Folder: "/src/kiosk", Options: claudesession.DefaultOptions, StartedAt: at, State: pinned.StateWorking, StateAt: at}
+	}
+	one := func(t *testing.T, db *DB) (r claudesession.Record, named string) {
+		t.Helper()
+		got, err := db.SessionRecords(k.Team)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.conn.QueryRow(`SELECT end_written_for FROM pinned_thread_sessions WHERE channel_id = ? AND thread_ts = ?`, k.Channel, k.Thread).Scan(&named); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range got {
+			if r.Thread == k.Thread {
+				return r, named
+			}
+		}
+		t.Fatalf("no record of %v in %+v", k, got)
+		return r, named
+	}
+	for name, before := range map[string]func(r *claudesession.Record){
+		"after one the reader ended": func(r *claudesession.Record) { r.EndedBy, r.Ended = claudesession.EndedByReader, "Stopped by you." },
+		"after a lost one":           func(r *claudesession.Record) {},
+		"after one lost at a question, continued and left waiting": func(r *claudesession.Record) {
+			r.State, r.Question, r.HaltWhy, r.AutoContinued[2] = pinned.StateAsks, "May it run Bash: make?", "it waited for your answer", at.Unix()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			newer, older, _ := sharedCache(t)
+			was := record("the-session-before")
+			before(&was)
+			if err := newer.SaveSessionRecord(was); err != nil {
+				t.Fatal(err)
+			}
+			next := record("the-older-slks-session")
+			if err := older.SaveSessionRecord(next); err != nil {
+				t.Fatal(err)
+			}
+			if err := newer.UnpinThread(k.Team, k.Channel, k.Thread); err != nil {
+				t.Fatal(err)
+			}
+			got, named := one(t, newer)
+			if got.Ended != "Stopped by you." || got.EndedBy != claudesession.EndedByReader || got.Lost() != claudesession.NotLost || named != next.SessionID {
+				t.Errorf("after the unpin it reads ended %q by %q (lost %v) and the row names %q; want \"Stopped by you.\" by the reader, and the row naming %q",
+					got.Ended, got.EndedBy, got.Lost(), named, next.SessionID)
+			}
+			if got.Question != "" || got.HaltWhy != "" || got.AutoContinued != [claudesession.AutoContinueCap]int64{} || got.AutoContinueOpen {
+				t.Errorf("after the unpin it reads question %q, halt %q, continues %v (open %v): those are the session's before", got.Question, got.HaltWhy, got.AutoContinued, got.AutoContinueOpen)
+			}
+		})
+	}
+	t.Run("one the older slk ended keeps its end", func(t *testing.T) {
+		newer, older, _ := sharedCache(t)
+		if err := newer.SaveSessionRecord(record("the-session-before")); err != nil {
+			t.Fatal(err)
+		}
+		next := record("the-older-slks-session")
+		next.Ended = "Claude Code exited with code 1."
+		if err := older.SaveSessionRecord(next); err != nil {
+			t.Fatal(err)
+		}
+		if err := newer.UnpinThread(k.Team, k.Channel, k.Thread); err != nil {
+			t.Fatal(err)
+		}
+		if got, named := one(t, newer); got.Ended != next.Ended || got.EndedBy != claudesession.EndedByClaude || named != "the-session-before" {
+			t.Errorf("after the unpin it reads ended %q by %q and the row names %q; want its own end, by Claude Code, and the row as it was", got.Ended, got.EndedBy, named)
+		}
+	})
+}
+
 // allThreadRows is every row of the four tables.
 func allThreadRows(t *testing.T, conn *sql.DB) []string {
 	t.Helper()
@@ -505,10 +686,11 @@ func TestMigrateNoSlackThreads_FromMainsSchema(t *testing.T) {
 	// have; fast on a session's record and its options. A session's record
 	// has more, after fast: what slk keeps of a lost session, and who
 	// ended it, which a row from before that column does not say
-	// (sessionEndedByUnwritten).
+	// (sessionEndedByUnwritten), and the session that is of, which it
+	// does not name.
 	after := allThreadRows(t, newer.conn)
 	for i := range after {
-		after[i] = strings.TrimSuffix(after[i], " question= continued_at= continue_open=0 halt_why= ended_by="+sessionEndedByUnwritten)
+		after[i] = strings.TrimSuffix(after[i], " question= continued_at= continue_open=0 halt_why= ended_by="+sessionEndedByUnwritten+" end_written_for=")
 		after[i] = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(after[i], " first_prompt="), " place_at=0"), " fast=")
 	}
 	if !slices.Equal(after, before) {

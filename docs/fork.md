@@ -12927,8 +12927,9 @@ Chrome), when it started, its last running state (working, waits for
 you, following) and when that began, why it ended (slk's words, ''
 while it runs or when nobody ended it), who ended it (`ended_by`), the
 question it waited on, the times slk continued it by itself (the
-last three, and whether the last is still open), and why slk decided
-not to (`halt_why`). slk writes it
+last three, and whether the last is still open), why slk decided
+not to (`halt_why`), and the session those five from `ended_by` on are
+of (`end_written_for`, "A cache from before this" below). slk writes it
 through `writePinnedThreads`, so the version moves and every slk reads
 it again. The slk that started or continued the session writes the
 whole row when the host says it started; after that every slk attached
@@ -13466,15 +13467,38 @@ for the file. Once is still under whichever slks run then, and
 `TestAcrossBinaries` holds that a start changes no row of an older
 build's.
 
-A limit, not yet closed: the default reaches only a row an older slk
-inserts. On a thread whose row this build has written, an older slk's
-next session updates that row and leaves `ended_by` as this build wrote
-it for the session before. `reader` or `claude` reads ended, which is
-safe; `gone` shows the card of a session Claude Code no longer has until
-a welcome names the new one; `host` waits for the reader; and '' reads
-lost, so this build continues that session by itself when its process
-goes. The fix is to tie `ended_by` to the session id it was written
-for.
+The default reaches only a row an older slk inserts. On a thread whose
+row a newer slk has written, an older slk's next session updates that
+row and leaves `ended_by`, `question`, `continued_at`, `continue_open`
+and `halt_why` as they were written for the session before: a session
+after a lost one read lost, and slk continued it by itself when its
+process went. So the row names the session those five are of,
+`end_written_for`, which every write of one of them sets to the
+row's own session (the four in `claudesessions_fork.go` and the unpin's,
+`UnpinThread`). A row that names another session than its own reads
+as an `unwritten` one, with none of the five, and neither a continue of
+slk's nor its decision to leave the session is kept on it. Two writes
+make the row that session's, with nothing of the one before: the
+welcome's write of its state, and an unpin, which ends a session with no
+end sentence as the reader's
+(`TestOlderSlk_ItsNextSessionReadsNothingOfTheSessionBefore`,
+`TestOlderSlk_AnUnpinEndsItsNextSessionAsTheReaders`). Rejected,
+not built: a table of its own for the five, keyed by the session's id.
+It says the same by its key, but the slks of the builds between the two
+columns write the five in this table and would go on writing them here.
+
+Limits: '' there (no slk that knows the column has written the row) is
+read as the row's own session, because a slk from between the two
+columns wrote `ended_by` for it and a start fills no row
+(`TestSessionRecords_ARowFromBeforeItsEndNamedItsSessionReadsAsWritten`).
+So an older slk's next session on a row only such a slk wrote is still
+read by the session before. And a session that a slk from between the
+two columns starts on a row this build wrote reads ended, with Continue,
+until the host's welcome names it; this build's write then drops what
+that slk had continued of it. It can last one change of the session's
+state longer: a write of the state that comes before the other slk's
+row has the session's id changes nothing, and this build writes the
+state again only when it changes.
 
 **The thread's id.** The record's three key columns are the id of the
 thing the session belongs to, never a Slack address: nothing in the

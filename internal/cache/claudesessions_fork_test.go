@@ -428,6 +428,99 @@ func TestSessionRecords_ARowFromBeforeEndedByReadsEnded(t *testing.T) {
 	}
 }
 
+// A row from before end_written_for (a slk that knew ended_by wrote it,
+// and no slk since) reads as written: a lost session is still lost, with
+// its question, its continues and slk's decision. The start that adds the
+// column writes no row, and each write of the session's end names the
+// session: slk's decision to leave it, a continue of slk's, and an unpin.
+// It does not reproduce the fault the column is for: it holds what a row
+// that names no session reads as.
+func TestSessionRecords_ARowFromBeforeItsEndNamedItsSessionReadsAsWritten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cache.db")
+	db, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Unix(1_800_000_000, 0)
+	was := map[string]claudesession.Record{}
+	for _, thread := range []string{"1.000100", "1.000200", "1.000300"} {
+		r := claudesession.Record{Team: "T1", Channel: "C1", Thread: thread, SessionID: claudesession.NewSessionID(), Folder: "/src",
+			Options: claudesession.DefaultOptions, StartedAt: at, State: pinned.StateAsks, StateAt: at, Question: "May it run Bash: make?"}
+		r.AutoContinued[2] = at.Unix()
+		if err := db.SavePinnedThread(pinned.Pin{Key: pinned.Key{Team: "T1", Channel: "C1", Thread: thread}, PinnedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.SaveSessionRecord(r); err != nil {
+			t.Fatal(err)
+		}
+		was[thread] = r
+	}
+	if _, err := db.conn.Exec(`ALTER TABLE pinned_thread_sessions DROP COLUMN end_written_for`); err != nil {
+		t.Fatal(err)
+	}
+	v0, _ := db.PinnedThreadsVersion()
+	db.Close()
+	db, err = New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	named := func(thread string) (id string) {
+		if err := db.conn.QueryRow(`SELECT end_written_for FROM pinned_thread_sessions WHERE thread_ts = ?`, thread).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	read := func(thread string) claudesession.Record {
+		t.Helper()
+		got, err := db.SessionRecords("T1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range got {
+			if r.Thread == thread {
+				return r
+			}
+		}
+		t.Fatalf("no record of %s", thread)
+		return claudesession.Record{}
+	}
+	if v, _ := db.PinnedThreadsVersion(); v != v0 {
+		t.Errorf("the start moved the pins' version from %d to %d", v0, v)
+	}
+	for thread, w := range was {
+		if got := read(thread); got.Lost() != claudesession.LostAsk || got.EndedBy != "" || got.Question != w.Question || got.AutoContinued != w.AutoContinued || named(thread) != "" {
+			t.Fatalf("%s reads %+v and names %q; want it lost at its question, as written (%+v), and naming no session", thread, got, named(thread), w)
+		}
+	}
+
+	// slk's decision to leave it.
+	halted := read("1.000100")
+	halted.HaltWhy = "it waited for your answer"
+	if err := db.SaveSessionContinued(halted); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("1.000100"); got.HaltWhy != halted.HaltWhy || got.Lost() != claudesession.LostAsk || named("1.000100") != got.SessionID {
+		t.Errorf("after slk's decision it reads %+v and names %q; want the decision kept, the session lost, and the row naming its session", got, named("1.000100"))
+	}
+	// A continue of slk's.
+	continued := read("1.000200")
+	continued.AutoContinued[1], continued.AutoContinueOpen = at.Add(time.Minute).Unix(), true
+	if kept, err := db.SaveSessionContinuedIfUndecided(continued); err != nil || !kept {
+		t.Fatalf("slk's continue was not kept (%v, err %v)", kept, err)
+	}
+	if got := read("1.000200"); !got.AutoContinueOpen || named("1.000200") != got.SessionID {
+		t.Errorf("after slk's continue it reads %+v and names %q; want the continue open and the row naming its session", got, named("1.000200"))
+	}
+	// An unpin.
+	if err := db.UnpinThread("T1", "C1", "1.000300"); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("1.000300"); got.EndedBy != claudesession.EndedByReader || got.Ended != "Stopped by you." || named("1.000300") != got.SessionID {
+		t.Errorf("after the unpin it reads ended %q by %q and names %q; want the reader's end and the row naming its session", got.Ended, got.EndedBy, named("1.000300"))
+	}
+}
+
 // An unpin ends the thread's session as the reader's, whichever slk shows
 // it: its record says so, so nothing brings it back when the thread is
 // pinned again. One that had ended already keeps its own end; one lost to

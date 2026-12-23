@@ -165,7 +165,9 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 // record notes when (PruneSessionRecords), and that the reader ended the
 // session unless it had ended already: an unpin stops the session, so
 // nothing brings it back by itself when the thread is pinned again,
-// whichever slk showed it (claudesessions_fork.go).
+// whichever slk showed it (claudesessions_fork.go). That write names the
+// session it is for (end_written_for), as every write of a session's end
+// does.
 func (db *DB) UnpinThread(workspaceID, channelID, threadTS string) error {
 	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
@@ -180,10 +182,23 @@ func (db *DB) UnpinThread(workspaceID, channelID, threadTS string) error {
 		if err != nil || n == 0 {
 			return false, err
 		}
+		// ends: the unpin is what ends the session. On a row whose end is
+		// its session's own, one nobody ended; on a row written for the
+		// session before (an older slk started this one,
+		// sessionEndIsItsOwn), one with no end sentence, and the row
+		// becomes this session's with nothing of the one before, as
+		// SaveSessionState makes it.
+		const ends = `ended_why = '' AND (NOT ` + sessionEndIsItsOwn + ` OR ended_by IN ('', 'host'))`
+		const ofTheSessionBefore = ends + ` AND NOT ` + sessionEndIsItsOwn
 		_, err = tx.Exec(`
 			UPDATE pinned_thread_sessions SET unpinned_at = ?,
-				ended_why = CASE WHEN ended_why = '' AND ended_by IN ('', 'host') THEN 'Stopped by you.' ELSE ended_why END,
-				ended_by = CASE WHEN ended_why = '' AND ended_by IN ('', 'host') THEN 'reader' ELSE ended_by END
+				ended_why = CASE WHEN `+ends+` THEN 'Stopped by you.' ELSE ended_why END,
+				ended_by = CASE WHEN `+ends+` THEN 'reader' ELSE ended_by END,
+				question = CASE WHEN `+ofTheSessionBefore+` THEN '' ELSE question END,
+				continued_at = CASE WHEN `+ofTheSessionBefore+` THEN '' ELSE continued_at END,
+				continue_open = CASE WHEN `+ofTheSessionBefore+` THEN 0 ELSE continue_open END,
+				halt_why = CASE WHEN `+ofTheSessionBefore+` THEN '' ELSE halt_why END,
+				end_written_for = CASE WHEN `+ends+` THEN session_id ELSE end_written_for END
 			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
 			time.Now().Unix(), workspaceID, channelID, threadTS)
 		return true, err
