@@ -8,12 +8,15 @@
 //         { event, data }                       what server.mjs reports,
 //                                               and "workspace": the model
 //                                               after a change to it
+//         { ask, kind, name, request, fields,   a request the test said it
+//           standard }                          answers itself; the test
+//                                               answers with the command
+//                                               "said"
 //
 // When its input closes, the test is gone, and it ends.
 import readline from 'node:readline';
-import { serveFakeSlack } from './server.mjs';
+import { loadMethods, serveFakeSlack } from './server.mjs';
 import { Workspace } from './workspace.mjs';
-import { breaks } from './breaks.mjs';
 
 const say = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 let workspace;
@@ -26,24 +29,50 @@ const tellModel = () => {
   told = model;
 };
 
+// What the test answers itself, by kind ('answer', 'adjust') and name,
+// and the questions it has not answered yet.
+const asks = { answer: new Set(), adjust: new Set() };
+const asking = new Map();
+let seq = 0;
+const ask = (kind, name, request, fields, standard) => {
+  if (!asks[kind].has(name)) return undefined;
+  const n = ++seq;
+  say({ ask: n, kind, name, request, fields, standard });
+  return new Promise((resolve) => asking.set(n, resolve));
+};
+
 const commands = {
-  // start serves the workspace made from data (workspace.mjs), broken as
-  // the break named, and answers the model.
-  async start({ key, cert, data, names, token, cookie, run, broken }) {
+  // start serves the workspace made from data (workspace.mjs) and answers
+  // the model.
+  async start({ key, cert, data, names, others, token, cookie, run }) {
     workspace = new Workspace(data);
     slack = await serveFakeSlack({
-      key, cert, workspace, names, token, cookie, run,
+      key, cert, workspace, names, others, token, cookie, run, ask,
+      methods: await loadMethods(),
       report: (event, data) => {
         if (event === 'request') tellModel();
         say({ event, data });
       },
     });
-    if (broken) breaks[broken](slack);
     told = JSON.stringify(workspace.model());
     return workspace.model();
   },
+  // asks is every name the test answers itself from now on.
+  asks({ answer, adjust }) {
+    asks.answer = new Set(answer);
+    asks.adjust = new Set(adjust);
+  },
+  // said is the test's answer to one question: nothing (the fake's own
+  // answer stands), { body } or { http }.
+  said({ ask: n, value }) {
+    asking.get(n)?.(value ?? undefined);
+    asking.delete(n);
+  },
   post: ({ channel, message }) => workspace.post(channel, message),
   react: ({ channel, ts, reaction }) => workspace.react(channel, ts, reaction),
+  send: ({ frame }) => slack.send(frame),
+  sendBytes: ({ hex }) => slack.sendBytes(hex),
+  dropSockets: () => slack.dropSockets(),
   useCertificate: ({ key, cert }) => slack.useCertificate({ key, cert }),
   // sync answers once everything reported before it has been written.
   sync: () => null,

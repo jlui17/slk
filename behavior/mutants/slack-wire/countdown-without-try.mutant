@@ -1,0 +1,7 @@
+breaks: the status bar's wait does not say which try it is
+kills: slack-wire/reconnect-countdown-shown | a wait that counts down by a second, in a try numbered 2 or more
+file: internal/ui/statusbar/model_fork.go
+--- find
+if attempt > 1 {
+--- replace
+	if attempt > 1000 {

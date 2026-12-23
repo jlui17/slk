@@ -1,0 +1,7 @@
+breaks: a 429's wait is not said in a notice
+kills: slack-wire/rate-limit-waited-out-and-said | the terminal never showed the notice "Slack rate-limited; retrying in 3s"
+file: cmd/slk/connect.go
+--- find
+p.Send(ui.ToastMsg{Text: fmt.Sprintf("Slack rate-limited; retrying in %s", wait.Round(time.Second))})
+--- replace
+		_ = fmt.Sprintf("Slack rate-limited; retrying in %s", wait.Round(time.Second))

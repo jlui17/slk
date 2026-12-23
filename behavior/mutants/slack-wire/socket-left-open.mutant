@@ -1,0 +1,6 @@
+breaks: a read loop that ended leaves its socket open, so slk dials again beside it
+kills: slack-wire/socket-closed-before-redial | Slack never held more than one socket of this slk, got 2 sockets open at once
+file: internal/slack/client.go
+--- find
+defer conn.Close() // fork: an ended read loop closes its socket, docs/fork.md "One socket per workspace"
+--- replace

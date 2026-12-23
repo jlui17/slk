@@ -16,6 +16,7 @@ import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
+import path from 'node:path';
 import { docker } from './docker.mjs';
 
 // Public addresses, names of Slack's the fake does not answer to, and
@@ -47,12 +48,16 @@ export async function doctor(w, { full = true, systemTrust, image, state, binary
   const done = () => ({ ok: lines.every((l) => l.startsWith('PASS')), lines });
   const inspect = async (args) => JSON.parse((await docker(args)).stdout);
   const names = Object.keys(w.expect);
+  // The run's slk containers: one, or two on the same volume.
+  const slks = names.filter((n) => w.expect[n].slk);
+  const two = slks.length > 1;
+  const count = ['no', 'one', 'two', 'three'][names.length];
 
   // ---- from outside: what docker says the run has ----
   const listed = (await docker(['ps', '-a', '--filter', `label=slk.behavior=${w.run}`, '--format', '{{.Names}} {{.State}}'])).stdout.trim().split('\n').filter(Boolean).sort();
   const runs = same(listed, names.map((n) => `${n} running`).sort());
-  check('containers', 'the run\'s containers are the fake Slack\'s and slk\'s, both running, and no other', runs, listed.join(', '));
-  // Without both there is nothing to look into.
+  check('containers', `the run's containers are the fake Slack's and ${two ? 'the two of slk\'s, all' : 'slk\'s, both'} running, and no other`, runs, listed.join(', '));
+  // Without them all there is nothing to look into.
   if (!runs) return done();
   const [containers, [network], [volume], [img]] = await Promise.all([inspect(['inspect', ...names]), inspect(['network', 'inspect', w.net]), inspect(['volume', 'inspect', w.volume]), inspect(['image', 'inspect', image])]);
   const fromImage = new Set(img.Config.Env || []);
@@ -63,10 +68,11 @@ export async function doctor(w, { full = true, systemTrust, image, state, binary
     const published = [...Object.values(c.NetworkSettings.Ports || {}), ...Object.values(c.HostConfig.PortBindings || {})].filter((binds) => binds?.length).length;
     const confined = !c.HostConfig.Privileged && same(c.HostConfig.CapDrop || [], ['ALL']) && !(c.HostConfig.CapAdd || []).length;
     check('network', `${spec.role} is on one network, the run's own, publishes no port, is not privileged and holds no capability`, same(nets, [w.net]) && c.HostConfig.NetworkMode === w.net && published === 0 && confined, `${nets.join(' ')}, ${published} ports published`);
+    check('limits', `${spec.role} may use no more than ${w.limits.memory / 2 ** 30} GB of memory and ${w.limits.processes} processes`, c.HostConfig.Memory === w.limits.memory && c.HostConfig.PidsLimit === w.limits.processes, `memory ${c.HostConfig.Memory || 'unlimited'}, processes ${c.HostConfig.PidsLimit > 0 ? c.HostConfig.PidsLimit : 'unlimited'}`);
     const command = [...(c.Config.Entrypoint || []), ...(c.Config.Cmd || [])];
     check('command', `${spec.role} was started to run ${spec.does}, and nothing else`, same(command, spec.command), command.join(' '));
     const mounts = c.Mounts.map((m) => `${m.Type}:${m.Type === 'volume' ? m.Name : m.Source}->${m.Destination}:${m.RW ? 'rw' : 'ro'}`).sort();
-    check('mounts', `${spec.role} mounts ${spec.mounts.length === 1 ? 'the fake Slack\'s own source, read-only' : 'the test binary, read-only, and the run\'s own volume'}, and nothing else`, same(mounts, [...spec.mounts].sort()), mounts.join(' '));
+    check('mounts', `${spec.role} mounts ${spec.holds}, and nothing else`, same(mounts, [...spec.mounts].sort()), mounts.join(' '));
     const named = new Set(Object.entries(spec.env).map(([k, v]) => `${k}=${v}`));
     const env = c.Config.Env || [];
     const extra = env.filter((e) => !fromImage.has(e) && !named.has(e));
@@ -75,7 +81,7 @@ export async function doctor(w, { full = true, systemTrust, image, state, binary
     check('environment', `${spec.role} has the image's variables and the ${named.size} the harness names, no other, and none that names a token, a key or a proxy`, !extra.length && !missing.length && !secretish.length, [...extra, ...secretish].map((e) => e.split('=')[0]).join(' '));
   }
   const on = Object.values(network.Containers || {}).map((c) => c.Name).sort();
-  check('network', 'that network was created with no route out (--internal) and without IPv6, and only the run\'s two containers are on it', network.Internal === true && network.EnableIPv6 === false && same(on, [...names].sort()), on.join(' '));
+  check('network', `that network was created with no route out (--internal) and without IPv6, and only the run's ${count} containers are on it`, network.Internal === true && network.EnableIPv6 === false && same(on, [...names].sort()), on.join(' '));
   const gateways = (network.IPAM?.Config || []).map((c) => c.Gateway).filter(Boolean);
   check('network', 'that network has no gateway address, so nothing of the docker host answers on it (a docker older than 28 cannot make one so)', network.Options?.[NO_GATEWAY] === 'isolated' && !gateways.length, gateways.length ? `gateway ${gateways.join(' ')}` : `${NO_GATEWAY}=${network.Options?.[NO_GATEWAY]}`);
   const labelled = [...containers.map((c) => c.Config.Labels), network.Labels, volume.Labels];
@@ -101,7 +107,7 @@ echo "connect ${OUTSIDE_V6[0]} ${OUTSIDE_V6[1]} $(probe ${OUTSIDE_V6[0]} ${OUTSI
 ${MAC.map((host) => `echo "mac ${host} $(getent ahostsv4 ${host} | awk '{print $1}' | sort -u | tr '\\n' '+')=$(probe ${host} ${canary.port})"`).join('\n')}
 echo "present $(node -e '${SCAN}' ${CLOSED_PORT})"
 `}
-${n !== w.container ? '' : `
+${!w.expect[n].slk ? '' : `
 for n in ${w.names.join(' ')}; do echo "resolve $n $(getent ahosts "$n" | awk '{print $1}' | sort -u | tr '\\n' ' ')"; done
 for n in ${UNLISTED_NAMES.join(' ')}; do echo "unlisted $n $(getent ahosts "$n" | awk '{print $1}' | sort -u | tr '\\n' ' ')"; done
 echo "hosts_names $(awk -v own="$(hostname)" '!/^[[:space:]]*#/ { for (i = 2; i <= NF; i++) if ($i != own) print $i }' /etc/hosts | sort -u | tr '\\n' ' ')"
@@ -110,7 +116,7 @@ echo "run_authority_certs $(grep -c 'BEGIN CERTIFICATE' "$SSL_CERT_FILE")"
 echo "run_authority_sha $(sha256sum "$SSL_CERT_FILE" | cut -d' ' -f1)"
 echo "cert_dir_entries $(find "$SSL_CERT_DIR" -mindepth 1 | wc -l)"
 `}
-${!full || n !== w.container ? '' : `
+${!full || !w.expect[n].slk ? '' : `
 echo "volume_entries $(find ${state} -mindepth 1 | wc -l)"
 echo "binary $([ -f ${binary} ] && [ ! -L ${binary} ] && echo file || echo not-a-file) $(head -c 4 ${binary} 2>/dev/null | od -An -tx1 | tr -d ' \n')"
 echo "fake_with_run_authority $(curl -sS -m 5 --cacert "$SSL_CERT_FILE" https://slack.com/slk-behavior-doctor 2>&1)"
@@ -142,34 +148,54 @@ echo "fake_without $(env -u SSL_CERT_FILE -u SSL_CERT_DIR curl -sS -m 5 -o /dev/
     const present = (scan.present || []).sort();
     const others = present.filter((ip) => !expected.includes(ip));
     const unseen = expected.filter((ip) => !present.includes(ip));
-    check('route', `from ${role}, something is at two addresses of ${role}'s networks and no other, the run's two containers (${expected.join(' and ')}): a connection to a port nothing listens on (${CLOSED_PORT}) is refused at those two and left unanswered at every other, so no gateway and no other machine is there`, scan.tried > 0 && !others.length && !unseen.length, scan.tried ? `${scan.tried} addresses of ${scan.subnets.join(' ')} tried${others.length ? `, something is at ${others.join(' ')}` : ''}${unseen.length ? `, no refusal from ${unseen.join(' ')}` : ''}` : 'the scan did not run');
+    check('route', `from ${role}, something is at ${count} addresses of ${role}'s networks and no other, the run's ${count} containers (${expected.join(' and ')}): a connection to a port nothing listens on (${CLOSED_PORT}) is refused at those ${count} and left unanswered at every other, so no gateway and no other machine is there`, scan.tried > 0 && !others.length && !unseen.length, scan.tried ? `${scan.tried} addresses of ${scan.subnets.join(' ')} tried${others.length ? `, something is at ${others.join(' ')}` : ''}${unseen.length ? `, no refusal from ${unseen.join(' ')}` : ''}` : 'the scan did not run');
   });
 
-  const got = answers[names.indexOf(w.container)];
-  if (full) {
-    check('mounts', `what the slk container holds as the test binary (${binary}) is one regular file that starts with the mark of a Linux program (ELF)`, got('binary')[0] === 'file 7f454c46', got('binary')[0]);
-    check('volume', 'the run\'s volume is empty before slk starts', got('volume_entries')[0] === '0', `${got('volume_entries')[0]} entries`);
+  const sha = crypto.createHash('sha256').update(fs.readFileSync(`${w.dir}/certs/ca.pem`)).digest('hex');
+  for (const n of slks) {
+    const got = answers[names.indexOf(n)];
+    const { role } = w.expect[n];
+    if (full) {
+      check('mounts', `what ${role} holds as the test binary (${binary}) is one regular file that starts with the mark of a Linux program (ELF)`, got('binary')[0] === 'file 7f454c46', got('binary')[0]);
+      if (n === w.container) check('volume', 'the run\'s volume is empty before slk starts', got('volume_entries')[0] === '0', `${got('volume_entries')[0]} entries`);
+    }
+
+    const resolved = got('resolve').map((l) => l.split(/\s+/));
+    const wrong = resolved.filter(([, ...ips]) => !same(ips, [fakeIp])).map(([name, ...ips]) => `${name}=${ips.join('+') || 'nothing'}`);
+    check('names', `in ${role}, Slack's ${w.names.length - w.hosts.length} names${w.hosts.length ? ` and the ${w.hosts.length} the test named beside them (${w.hosts.join(', ')})` : ''} resolve to the fake Slack's container (${fakeIp}) and nowhere else`, resolved.length === w.names.length && !wrong.length, wrong.join(' '));
+    const unlisted = got('unlisted').map((l) => l.split(/\s+/));
+    const found = unlisted.filter(([, ...ips]) => ips.length).map(([name, ...ips]) => `${name}=${ips.join('+')}`);
+    check('names', `${two ? `in ${role}, ` : ''}names the fake does not answer to (${UNLISTED_NAMES.join(', ')}) resolve to nothing`, unlisted.length === UNLISTED_NAMES.length && !found.length, found.join(' '));
+    const written = (got('hosts_names')[0] ?? 'unread').split(/\s+/).filter((name) => name && !HOSTS_NAMES.includes(name));
+    check('names', `${role}'s /etc/hosts names localhost and the container itself and nothing else, so no name gets an address there`, !written.length, written.join(' '));
+
+    const where = two ? `in ${role}, ` : '';
+    check('trust', `${role} holds no certificate authority of the system's`, got('system_authorities')[0] === '0', `${got('system_authorities')[0]} files`);
+    check('trust', `${where}SSL_CERT_FILE holds one certificate, the run's own authority`, got('run_authority_certs')[0] === '1' && got('run_authority_sha')[0] === sha, `${got('run_authority_certs')[0]} certificates`);
+    check('trust', `${where}SSL_CERT_DIR is an empty folder`, got('cert_dir_entries')[0] === '0');
+    // Not at a test's end: a test may have had the fake serve another
+    // certificate by then (the harness's untrusted-certificate test does).
+    if (full) {
+      const answer = got('fake_with_run_authority')[0] || '';
+      check('trust', `${where}https://slack.com, verified with the run's authority, is this run's fake Slack`, answer.includes(`"run":"${w.run}"`), answer.slice(0, 120));
+      check('trust', `${where}the same request with those two variables unset (the system's authorities alone) fails to verify`, /^000 exit (60|77)$/.test(got('fake_without')[0] || ''), got('fake_without')[0]);
+    }
   }
 
-  const resolved = got('resolve').map((l) => l.split(/\s+/));
-  const wrong = resolved.filter(([, ...ips]) => !same(ips, [fakeIp])).map(([n, ...ips]) => `${n}=${ips.join('+') || 'nothing'}`);
-  check('names', `in the slk container, Slack's ${w.names.length} names resolve to the fake Slack's container (${fakeIp}) and nowhere else`, resolved.length === w.names.length && !wrong.length, wrong.join(' '));
-  const unlisted = got('unlisted').map((l) => l.split(/\s+/));
-  const found = unlisted.filter(([, ...ips]) => ips.length).map(([n, ...ips]) => `${n}=${ips.join('+')}`);
-  check('names', `names the fake does not answer to (${UNLISTED_NAMES.join(', ')}) resolve to nothing`, unlisted.length === UNLISTED_NAMES.length && !found.length, found.join(' '));
-  const written = (got('hosts_names')[0] ?? 'unread').split(/\s+/).filter((n) => n && !HOSTS_NAMES.includes(n));
-  check('names', 'the slk container\'s /etc/hosts names localhost and the container itself and nothing else, so no name gets an address there', !written.length, written.join(' '));
-
-  const sha = crypto.createHash('sha256').update(fs.readFileSync(`${w.dir}/certs/ca.pem`)).digest('hex');
-  check('trust', 'the slk container holds no certificate authority of the system\'s', got('system_authorities')[0] === '0', `${got('system_authorities')[0]} files`);
-  check('trust', 'SSL_CERT_FILE holds one certificate, the run\'s own authority', got('run_authority_certs')[0] === '1' && got('run_authority_sha')[0] === sha, `${got('run_authority_certs')[0]} certificates`);
-  check('trust', 'SSL_CERT_DIR is an empty folder', got('cert_dir_entries')[0] === '0');
-  // Not at a test's end: a test may have had the fake serve another
-  // certificate by then (the harness's untrusted-certificate test does).
-  if (full) {
-    const answer = got('fake_with_run_authority')[0] || '';
-    check('trust', 'https://slack.com, verified with the run\'s authority, is this run\'s fake Slack', answer.includes(`"run":"${w.run}"`), answer.slice(0, 120));
-    check('trust', 'the same request with those two variables unset (the system\'s authorities alone) fails to verify', /^000 exit (60|77)$/.test(got('fake_without')[0] || ''), got('fake_without')[0]);
+  // ---- the claude host, in a world that asked for one (world.mjs, claude) ----
+  if (w.claude) {
+    const { at, files, root } = w.claude;
+    const script = `
+cd ${at} && sha256sum ${Object.keys(files).join(' ')} | awk '{print "sha " $2 " " $1}'
+echo "on_path $(command -v claude)"
+echo "status $(python3 -I -c 'import importlib.util as u, json; s = u.spec_from_file_location("h", "${at}/host.py"); h = u.module_from_spec(s); s.loader.exec_module(h); print(json.dumps(h.ask("${at}/run", "status")))' 2>&1)"`;
+    const out = (await docker(['exec', w.container, 'bash', '-c', script], { allowFail: true })).stdout;
+    const got = (key) => out.split('\n').filter((l) => l.startsWith(`${key} `) || l === key).map((l) => l.slice(key.length + 1).trim());
+    const differ = Object.entries(files).filter(([to, from]) => !got('sha').includes(`${to} ${crypto.createHash('sha256').update(fs.readFileSync(path.join(root, from))).digest('hex')}`)).map(([to]) => to);
+    check('claude', `what the slk container holds as the claude host (${Object.keys(files).join(', ')} in ${at}) is the checkout's own ${Object.values(files).join(', ')}, byte for byte, and no program named claude is on its PATH`, !differ.length && got('on_path')[0] === '', differ.length ? `differ: ${differ.join(' ')}` : got('on_path')[0]);
+    let status = {};
+    try { status = JSON.parse(got('status')[0]); } catch { /* the line below says what came instead */ }
+    check('claude', `the claude host there answers, and the one executable it starts is the stand-in, ${at}/fake_claude.py, which makes no model call`, status.claude === `${at}/fake_claude.py`, status.claude || (got('status')[0] || '').slice(0, 200));
   }
 
   // ---- the page's port, once slk gui runs (world.mjs, gui) ----
@@ -178,8 +204,12 @@ echo "fake_without $(env -u SSL_CERT_FILE -u SSL_CERT_DIR curl -sS -m 5 -o /dev/
     const listeners = await listening(port);
     check('page', `the page's port on the Mac is 127.0.0.1:${port}, not the owner's app's ${ownerAppPort}, and the one process that listens there is this test's own (pid ${process.pid})`, port !== ownerAppPort && same(listeners, [`${process.pid} 127.0.0.1:${port}`]), listeners.join(', '));
     check('page', 'that process passes each connection into the slk container, to slk\'s own port there; no container publishes a port', same(into, ['exec', '-i', w.container, 'socat', '-', `TCP:127.0.0.1:${port}`]), `docker ${into.join(' ')}`);
+    // While slk gui runs: a test may have stopped it, or the page may be
+    // a terminal's. Then nothing behind the port is an app that answers
+    // at the user role's name (404 is an app's answer with no cookie).
     const [agent, user, userWayIn] = await Promise.all([w.page.ask(AGENT_ROLE_HOST), w.page.ask(USER_ROLE_HOST), w.page.ask(USER_ROLE_HOST, `/${w.page.token}/`)]);
-    check('page', `slk gui answers at the agent role's name (${AGENT_ROLE_HOST}:${port}) and refuses the user role's (${USER_ROLE_HOST}:${port}), its way in too`, w.page.host === AGENT_ROLE_HOST && agent === 404 && user === 403 && userWayIn === 403, `${agent} with no cookie at the agent role's name; ${user} and ${userWayIn} at the user role's`);
+    if (!w.page.running) check('page', `no slk gui of the world's runs, and nothing behind the page's port answers at the user role's name (${USER_ROLE_HOST}:${port})`, user === 0 || user === 403, `${user || 'no answer'} at the user role's name`);
+    else check('page', `slk gui answers at the agent role's name (${AGENT_ROLE_HOST}:${port}) and refuses the user role's (${USER_ROLE_HOST}:${port}), its way in too`, w.page.host === AGENT_ROLE_HOST && agent === 404 && user === 403 && userWayIn === 403, `${agent} with no cookie at the agent role's name; ${user} and ${userWayIn} at the user role's`);
   }
 
   return done();

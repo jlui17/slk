@@ -9,6 +9,13 @@
 // WorkspaceReader is the model as both sides read it: { team, self, users,
 // channels: [{ id, name, created, lastRead, messages }] }, messages as
 // Slack's JSON.
+//
+// The model is small on purpose. What Slack's JSON holds for a person, a
+// channel or a message beyond it, a test's data gives as is, under
+// `slack` (a message's blocks or files, a channel's topic, a person's
+// is_bot), and it is laid over the JSON the fake answers with. What the
+// model does not hold at all (pins, bookmarks, drafts, an app's commands)
+// a test answers itself (remote.mjs, answer and adjust).
 export class WorkspaceReader {
   constructor(model) {
     Object.assign(this, model);
@@ -40,18 +47,19 @@ export class WorkspaceReader {
 
 export class Workspace extends WorkspaceReader {
   // data is { team: { id, name, domain }, self, users: [{ id, name,
-  // real_name }], channels: [{ id, name, messages: [{ from, text,
-  // reactions: [{ name, from: [user] }], replies: [{ from, text }] }] }] }.
+  // real_name, slack }], channels: [{ id, name, slack, messages: [{ from,
+  // text, slack, reactions: [{ name, from: [user] }], replies: [{ from,
+  // text, slack }] }] }] }.
   constructor(data) {
     super({ team: data.team, self: data.self, users: data.users, channels: [] });
     this.listeners = [];
     this.clock = Math.floor(Date.now() / 1000) - 3600;
-    this.channels = data.channels.map((c) => ({ id: c.id, name: c.name, created: this.clock - 86400, messages: [], lastRead: '0000000000.000000' }));
+    this.channels = data.channels.map((c) => ({ id: c.id, name: c.name, created: this.clock - 86400, messages: [], lastRead: '0000000000.000000', slack: c.slack }));
     for (const c of data.channels) {
       for (const m of c.messages || []) {
-        const parent = this.add(c.id, { from: m.from, text: m.text });
+        const parent = this.add(c.id, { from: m.from, text: m.text, slack: m.slack });
         if (m.reactions) parent.reactions = m.reactions.map((r) => ({ name: r.name, users: r.from.map((u) => this.user(u).id), count: r.from.length }));
-        for (const r of m.replies || []) this.add(c.id, { from: r.from, text: r.text, thread: parent.ts });
+        for (const r of m.replies || []) this.add(c.id, { from: r.from, text: r.text, slack: r.slack, thread: parent.ts });
       }
       // What is there at the start has been read.
       const channel = this.channel(c.id);
@@ -79,9 +87,9 @@ export class Workspace extends WorkspaceReader {
 
   // add stores a message (a reply when thread names its parent's ts) and
   // answers it as Slack's JSON. It sends no event.
-  add(channelId, { from, text, thread, clientMsgId }) {
+  add(channelId, { from, text, thread, clientMsgId, slack }) {
     const channel = this.channel(channelId);
-    const m = { type: 'message', user: this.user(from).id, text, ts: this.nextTs(), team: this.team.id };
+    const m = { type: 'message', user: this.user(from).id, text, ts: this.nextTs(), team: this.team.id, ...slack };
     if (clientMsgId) m.client_msg_id = clientMsgId;
     if (thread) {
       const parent = channel.messages.find((p) => p.ts === thread);
@@ -99,9 +107,9 @@ export class Workspace extends WorkspaceReader {
 
   // post is someone posting in a channel: the message is stored and every
   // connected client hears of it.
-  post(channelId, { from, text, thread, clientMsgId }) {
+  post(channelId, { from, text, thread, clientMsgId, slack }) {
     const channel = this.channel(channelId);
-    const m = this.add(channelId, { from, text, thread, clientMsgId });
+    const m = this.add(channelId, { from, text, thread, clientMsgId, slack });
     this.emit({ ...m, channel: channel.id, event_ts: m.ts, channel_type: 'channel', suppress_notification: false });
     return m;
   }

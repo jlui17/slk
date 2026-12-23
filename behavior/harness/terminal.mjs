@@ -1,25 +1,46 @@
-// The terminal a test drives slk in: a pty that tmux keeps inside the slk
+// The terminal a test drives slk in: a pty that tmux keeps inside an slk
 // container. Keys go in as tmux sends them to the pty, and the screen
 // comes out as the text tmux holds for it. Nothing here knows how slk
-// draws.
+// draws. Each terminal of a container has a tmux of its own, so two slks
+// run side by side in one.
 export class Terminal {
-  constructor(w, { cols, rows }) {
-    this.w = w;
+  // seat is the slk container's (world.mjs), slack the fake Slack, name
+  // this terminal's among its container's.
+  constructor(seat, slack, { cols, rows, name }) {
+    this.seat = seat;
+    this.slack = slack;
     this.cols = cols;
     this.rows = rows;
+    this.name = name;
   }
 
   tmux(args, opts) {
-    return this.w.exec(['tmux', '-L', 'slk', ...args], opts);
+    return this.seat.exec(['tmux', '-L', this.name, ...args], opts);
   }
 
-  // start runs argv in the pty. The pane stays after the program ends,
-  // so its last screen can still be read.
-  async start(argv, cwd) {
-    await this.w.exec(
-      ['tmux', '-L', 'slk', '-f', '/dev/null', 'new-session', '-d', '-s', 'slk', '-x', String(this.cols), '-y', String(this.rows), '-c', cwd, ...argv, ';', 'set-option', '-g', 'remain-on-exit', 'on'],
-      { flags: ['-e', 'TERM=xterm-256color'] },
+  // start runs argv in the pty, with env beside the container's own
+  // variables. The pane stays after the program ends, so its last screen
+  // can still be read. exec is the world's own way to run a command in
+  // the seat: env may hold the page's address, which a test's exec
+  // refuses (world.mjs).
+  async start(argv, cwd, env = {}, exec = this.seat.exec) {
+    await exec(
+      ['tmux', '-L', this.name, '-f', '/dev/null', 'new-session', '-d', '-s', 'slk', '-x', String(this.cols), '-y', String(this.rows), '-c', cwd, ...argv, ';', 'set-option', '-g', 'remain-on-exit', 'on'],
+      { env: { TERM: 'xterm-256color', ...env } },
     );
+  }
+
+  // stop ends the program in the pty by a signal (TERM, as closing its
+  // pane; KILL, as a crash) and answers once it is gone. The volume keeps
+  // what it wrote: the container's next terminal() is slk started again.
+  async stop(signal = 'TERM') {
+    const pid = (await this.tmux(['display-message', '-p', '-t', 'slk', '#{pane_pid}'])).stdout.trim();
+    await this.seat.exec(['kill', `-${signal}`, pid], { allowFail: true });
+    const end = Date.now() + 10_000;
+    while (!(await this.exited())) {
+      if (Date.now() > end) throw new Error(`slk did not end within 10 s of SIG${signal}. The screen:\n${await this.screen()}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
   }
 
   // screen is what the terminal shows now, as lines of text.
@@ -52,7 +73,7 @@ export class Terminal {
       const screen = await this.screen();
       if (fn(screen)) return screen;
       if (Date.now() > end || (await this.exited())) {
-        throw new Error(`the terminal never showed ${what} (${(await this.exited()) ? 'slk exited' : `waited ${timeout / 1000} s`}). The screen:\n${screen.replace(/\s+$/gm, '').replace(/\n+$/, '')}\nThe fake Slack was asked: ${this.w.slack.summary()}`);
+        throw new Error(`the terminal never showed ${what} (${(await this.exited()) ? 'slk exited' : `waited ${timeout / 1000} s`}). The screen:\n${screen.replace(/\s+$/gm, '').replace(/\n+$/, '')}\nThe fake Slack was asked: ${this.slack.summary()}`);
       }
       await new Promise((r) => setTimeout(r, 50));
     }

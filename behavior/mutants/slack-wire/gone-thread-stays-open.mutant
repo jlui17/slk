@@ -1,0 +1,7 @@
+breaks: thread_not_found is read as any other failure, and the thread stays open
+kills: slack-wire/gone-thread-closes | the thread's side gone
+file: cmd/slk/history_fork.go
+--- find
+return errors.As(err, &refused) && refused.Err == "thread_not_found"
+--- replace
+	return errors.As(err, &refused) && refused.Err == "thread_never_found"

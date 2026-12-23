@@ -1,0 +1,10 @@
+breaks: slk paints nothing from the cache before Slack answers
+kills: slack-wire/cache-first-paint | the terminal never showed the cached #general
+file: cmd/slk/cachefirst_fork.go
+--- find
+l.teamID.Store(msg.TeamID)
+send(msg)
+return
+--- replace
+		_ = msg
+		return

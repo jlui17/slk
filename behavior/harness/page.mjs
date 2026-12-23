@@ -14,10 +14,20 @@
 // control's role and label. It does not select by class name and does not
 // call the page's own script.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { after, before } from 'node:test';
 import { repo } from './world.mjs';
+
+// shotsFolder makes the folder the driver keeps Chrome's pictures in
+// (lib.mjs wants one when it loads, which is before the wait for a
+// Chrome). It is in the run's folder, which goes with the run however
+// the run ends, and nowhere else: a file started without the runner
+// would leave it in the temporary folder for as long as it waits, and
+// for good when it is killed there.
+export function shotsFolder() {
+  if (!process.env.SLK_BEHAVIOR_RUN_DIR) throw new Error('a page test runs through tools/behavior-test.sh: Chrome\'s pictures are kept in the run\'s folder, and this process was given none (SLK_BEHAVIOR_RUN_DIR)');
+  return fs.mkdtempSync(path.join(process.env.SLK_BEHAVIOR_RUN_DIR, 'slk-behavior-shots-'));
+}
 
 // chromeForThisFile is called once, at a test file's top. Before the
 // file's first test it waits for a slot and starts Chrome; after its last
@@ -29,10 +39,7 @@ export function chromeForThisFile({ width = 1400, height = 900 } = {}) {
   let b;
   let shots;
   before(async () => {
-    // lib.mjs makes a folder for screenshots when it loads; this one is
-    // removed with Chrome. It sits in the run's folder when the runner
-    // gave one, which goes with the run also after an interrupt.
-    shots = fs.mkdtempSync(path.join(process.env.SLK_BEHAVIOR_RUN_DIR || os.tmpdir(), 'slk-behavior-shots-'));
+    shots = shotsFolder();
     process.env.PAGE_TEST_SHOTS = shots;
     const { browser } = await import(path.join(repo, 'tools/pagetest/lib.mjs'));
     b = await browser({ width, height, loopbackNames: ['t3slack-agent.localhost'] });
@@ -53,8 +60,16 @@ export function chromeForThisFile({ width = 1400, height = 900 } = {}) {
 //                        text of the message it belongs to
 //   key(k, opts)         a key, as lib.mjs's browser() presses one
 //   url()                the address shown
-async function openPage(b, w, app) {
-  const page = { b };
+//
+// Chrome runs on the Mac, and the way in may come from slk (a terminal's
+// own page): it is opened only when it is the world's page, slk gui's at
+// the agent role's name or a terminal's at localhost, at the world's one
+// page port. What a page anywhere else shows is not printed.
+export async function openPage(b, w, app) {
+  const pages = [`http://t3slack-agent.localhost:${w.page?.port}/`, `http://localhost:${w.page?.port}/`];
+  const ours = (address) => pages.some((start) => String(address).startsWith(start));
+  if (!ours(app.wayIn)) throw new Error(`${app.wayIn} is not this world's page (${pages.join(', ')}): Chrome is not sent there`);
+  const page = {};
   page.text = () => b.js('document.body ? document.body.innerText : ""');
   page.url = () => b.js('location.href');
   page.until = async (fn, what, timeout = 20_000) => {
@@ -63,7 +78,9 @@ async function openPage(b, w, app) {
       const text = await page.text();
       if (await fn(text)) return text;
       if (Date.now() > end) {
-        throw new Error(`the page never showed ${what} (waited ${timeout / 1000} s) at ${await page.url()}. It shows:\n${text.replace(/\n{2,}/g, '\n').slice(0, 3000)}\nThe fake Slack was asked: ${w.slack.summary()}\nslk gui said:\n${await app.log()}`);
+        const at = await page.url();
+        const shows = ours(at) ? `. It shows:\n${text.replace(/\n{2,}/g, '\n').slice(0, 3000)}` : ', which is not this world\'s page: what it shows is not printed';
+        throw new Error(`the page never showed ${what} (waited ${timeout / 1000} s) at ${at}${shows}\nThe fake Slack was asked: ${w.slack.summary()}\nslk gui said:\n${await app.log()}`);
       }
       await new Promise((r) => setTimeout(r, 50));
     }

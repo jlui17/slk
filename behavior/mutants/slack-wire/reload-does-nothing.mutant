@@ -1,0 +1,8 @@
+breaks: Ctrl+R says it reloads and closes no socket
+kills: slack-wire/reload-reconnects-now | a new socket
+file: internal/ui/reducer_io_fork.go
+--- find
+a.reloader()
+cmds := []tea.Cmd{toastWithClear(a, "Reloading connections…", 2*time.Second)}
+--- replace
+	cmds := []tea.Cmd{toastWithClear(a, "Reloading connections…", 2*time.Second)}

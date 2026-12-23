@@ -7,8 +7,19 @@
 #   tools/behavior-test.sh harness      the harness's own tests
 #                                       (behavior/harness/test)
 #   tools/behavior-test.sh --doctor     only prove the barriers, start no slk
-#   tools/behavior-test.sh --list       name the test files
 #   tools/behavior-test.sh --lanes N    test files run at once (default 4)
+#
+#   tools/behavior-test.sh --list [AREA ...]   every test, by its id, without
+#                                       running any; "chrome" marks a
+#                                       test whose file takes a Chrome
+#   tools/behavior-test.sh --missing FILE      the entries of a catalogue file
+#                                       (its "### <area>/<id>" headings) that
+#                                       no test declares yet, each with
+#                                       its "Shows at"
+#   tools/behavior-test.sh --mutants AREA      see each test of AREA fail: its
+#                                       tests as slk is, then under each
+#                                       mutant of behavior/mutants/AREA
+#   tools/behavior-test.sh --mutants AREA/NAME one mutant alone
 #
 # SLK_BEHAVIOR_BIN=<path> tests another linux build of slk than this
 # checkout's (an older one, a broken one, a rewrite) and builds nothing.
@@ -29,35 +40,22 @@ bin=bin/slk-linux-behavior
 lanes=4
 doctor=
 list=
+missing=
+mutants=
 areas=()
 while [ $# -gt 0 ]; do
   case $1 in
     --doctor) doctor=1 ;;
     --list) list=1 ;;
     --lanes) lanes=$2; shift ;;
-    -h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --missing) missing=$2; shift ;;
+    --mutants) mutants=$2; shift ;;
+    -h | --help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "behavior-test: unknown option $1" >&2; exit 2 ;;
     *) areas+=("$1") ;;
   esac
   shift
 done
-
-files=()
-if [ ${#areas[@]} -eq 0 ]; then
-  while IFS= read -r f; do files+=("$f"); done < <(find behavior/harness/test behavior/tests -name '*.test.mjs' | LC_ALL=C sort)
-else
-  for area in "${areas[@]}"; do
-    dir=behavior/tests/$area
-    [ "$area" != harness ] || dir=behavior/harness/test
-    [ -d "$dir" ] || { echo "behavior-test: no area $dir" >&2; exit 2; }
-    while IFS= read -r f; do files+=("$f"); done < <(find "$dir" -name '*.test.mjs' | LC_ALL=C sort)
-  done
-fi
-if [ -n "$list" ]; then
-  printf '%s\n' ${files[@]+"${files[@]}"}
-  exit 0
-fi
-[ ${#files[@]} -gt 0 ] || { echo "behavior-test: no test files, nothing ran" >&2; exit 1; }
 
 # node runs with an emptied environment: a test's process is on this Mac,
 # and holds nothing of the caller's shell but what is named here (where
@@ -72,9 +70,36 @@ sealed_node() {
   env -i "${keep[@]}" node "$@"
 }
 
+# The tests are the catalogue: these two read the test files and run
+# nothing.
+if [ -n "$list" ]; then
+  sealed_node behavior/harness/declared.mjs list ${areas[@]+"${areas[@]}"}
+  exit
+fi
+if [ -n "$missing" ]; then
+  sealed_node behavior/harness/declared.mjs missing "$missing"
+  exit
+fi
+
+files=()
+if [ -n "$mutants" ]; then
+  [ -d "behavior/tests/${mutants%%/*}" ] || { echo "behavior-test: no area behavior/tests/${mutants%%/*}" >&2; exit 2; }
+elif [ ${#areas[@]} -eq 0 ]; then
+  while IFS= read -r f; do files+=("$f"); done < <(find behavior/harness/test behavior/tests -name '*.test.mjs' | LC_ALL=C sort)
+else
+  for area in "${areas[@]}"; do
+    dir=behavior/tests/$area
+    [ "$area" != harness ] || dir=behavior/harness/test
+    [ -d "$dir" ] || { echo "behavior-test: no area $dir" >&2; exit 2; }
+    while IFS= read -r f; do files+=("$f"); done < <(find "$dir" -name '*.test.mjs' | LC_ALL=C sort)
+  done
+fi
+[ -n "$mutants" ] || [ ${#files[@]} -gt 0 ] || { echo "behavior-test: no test files, nothing ran" >&2; exit 1; }
+
 # Before anything is started: no file of the harness names the launcher,
 # a shared backend, a signed-in volume or the owner's folders, and
-# behavior/tests holds only the catalogue's areas.
+# behavior/tests holds only the catalogue's areas, written by the
+# writers' rules.
 sealed_node behavior/harness/static-check.mjs
 
 command -v docker >/dev/null || { echo "behavior-test: docker is required" >&2; exit 1; }
@@ -126,6 +151,11 @@ export SLK_BEHAVIOR_BIN
 # its own; whatever a killed test left is removed here, by the names in
 # its ledger, and then the run's folder. The run is first marked as ended,
 # so a test process that is still alive makes nothing more.
+#
+# A runner that is killed outright (kill -9) runs none of this. Its
+# folder says who its runner was, and the next run, at its start, removes
+# what the folder's ledgers name and the folder itself once that process
+# is gone (behavior/harness/docker.mjs, begin).
 SLK_BEHAVIOR_RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/slk-behavior-XXXXXX")
 export SLK_BEHAVIOR_RUN_DIR
 finish() {
@@ -137,6 +167,7 @@ trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
+sealed_node behavior/harness/docker.mjs begin "$SLK_BEHAVIOR_RUN_DIR" $$
 
 # A status is taken with ||, so that an interrupt ends the script by its
 # trap (130) and not by node's own exit status. A shell started with the
@@ -146,6 +177,11 @@ trap 'exit 129' HUP
 status=0
 if [ -n "$doctor" ]; then
   sealed_node behavior/harness/doctor-only.mjs || status=$?
+elif [ -n "$mutants" ]; then
+  case $mutants in
+    */*) sealed_node behavior/harness/mutants.mjs "$go_image" "$lanes" "${mutants%%/*}" "${mutants#*/}" || status=$? ;;
+    *) sealed_node behavior/harness/mutants.mjs "$go_image" "$lanes" "$mutants" || status=$? ;;
+  esac
 else
   # No timeout on a whole test: a page test may wait minutes in the
   # machine's queue for a Chrome. Each wait inside a test has its own.

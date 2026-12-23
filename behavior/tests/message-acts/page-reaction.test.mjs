@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { behavior } from '../../harness/behavior.mjs';
 import { world } from '../../harness/world.mjs';
 import { chromeForThisFile } from '../../harness/page.mjs';
 
 const chrome = chromeForThisFile();
 
-test('slk gui\'s page shows the open channel, and a click on a reaction sends it to Slack once', async (t) => {
+behavior('message-acts/react-click-adds-or-takes-off', 'a click on a reaction someone else left adds the reader\'s own: Slack gets one reactions.add, and the page counts it and marks it as his', async (t) => {
   const w = await world(t);
   const general = w.workspace.channel('general');
   const newest = w.workspace.history('general')[0];

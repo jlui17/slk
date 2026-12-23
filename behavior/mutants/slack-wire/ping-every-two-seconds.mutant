@@ -1,0 +1,7 @@
+breaks: slk pings a quiet socket after 2 seconds, not after 15 to 25
+kills: slack-wire/keepalive-ping | no ping sooner than 15 s after the socket opened
+file: internal/slack/keepalive_fork.go
+--- find
+return timeout/4 + rand.N(timeout/6)
+--- replace
+	return timeout/30 + rand.N(timeout/600)

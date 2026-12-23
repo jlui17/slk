@@ -7,6 +7,7 @@ const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
 // accept answers the upgrade on socket and returns the connection:
 //   send(text)        one text frame to the client
+//   bytes(buffer)     bytes as they are, which need be no frame
 //   close()           a close frame, then the socket's end
 //   onText(fn)        fn(text) for each text message the client sends
 //   onClose(fn)       fn() once, when the socket is gone
@@ -31,6 +32,8 @@ export function accept(req, socket, head) {
     if (conn.open) socket.write(Buffer.concat([header, payload]));
   };
   conn.send = (text) => frame(1, Buffer.from(text, 'utf8'));
+  // bytes writes bytes as they are: a frame no client can read.
+  conn.bytes = (buffer) => conn.open && socket.write(buffer);
   conn.close = () => {
     frame(8, Buffer.alloc(0));
     socket.end();

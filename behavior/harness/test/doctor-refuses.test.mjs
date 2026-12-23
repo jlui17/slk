@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { world, IMAGE } from '../world.mjs';
 import { docker } from '../docker.mjs';
+import { inside } from '../inside.mjs';
 import { makeCerts } from '../certs.mjs';
 
 test('the doctor fails each barrier that is broken', async (t) => {
@@ -16,7 +17,7 @@ test('the doctor fails each barrier that is broken', async (t) => {
   // A network with a route out, made for this test and removed with the
   // world: joining it is how a container of the run would get a way out.
   const out = `slk-behavior-${w.run}-out`;
-  await w.make('network', out, ['network', 'create', ...w.labels, out]);
+  await inside(w).make('network', out, ['network', 'create', ...inside(w).labels, out]);
 
   for (const [container, role] of [[w.container, 'the slk container'], [w.fake, 'the fake Slack\'s container']]) {
     await t.test(`a route out of ${role}`, async () => {
@@ -36,9 +37,20 @@ test('the doctor fails each barrier that is broken', async (t) => {
     });
   }
 
+  for (const [container, role] of [[w.container, 'the slk container'], [w.fake, 'the fake Slack\'s container']]) {
+    await t.test(`${role} with no limit on its processes`, async () => {
+      await docker(['update', '--pids-limit', '-1', container]);
+      const lines = await fails();
+      const again = await fails({ full: false });
+      await docker(['update', '--pids-limit', String(w.limits.processes), container]);
+      for (const found of [lines, again]) expectFail(found, `${role} may use no more than`);
+      assert.deepEqual(await fails({ full: false }), [], 'with the limit back, the lines pass again');
+    });
+  }
+
   await t.test('a third container with the run\'s label', async () => {
     const third = `slk-behavior-${w.run}-third`;
-    await w.make('container', third, ['run', '-d', '--name', third, ...w.labels, '--network', 'none', IMAGE, 'sleep', 'infinity']);
+    await inside(w).make('container', third, ['run', '-d', '--name', third, ...inside(w).labels, '--network', 'none', IMAGE, 'sleep', 'infinity']);
     const again = await fails({ full: false });
     await docker(['rm', '-f', third]);
     expectFail(again, 'the run\'s containers are the fake Slack\'s and slk\'s, both running, and no other');

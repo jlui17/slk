@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { world } from '../../harness/world.mjs';
-import { saidBy } from '../../harness/terminal.mjs';
+import { world } from '../world.mjs';
+import { saidBy } from '../terminal.mjs';
 
+// The terminal driver and the fake's socket, end to end, as a test of
+// the harness: the tests of slk's own behaviors are under behavior/tests.
 test('a message Slack sends on the socket shows in the terminal, and a typed message goes to Slack once', async (t) => {
   const w = await world(t);
   const tui = await w.terminal();

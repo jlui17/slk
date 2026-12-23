@@ -157,21 +157,101 @@ export function sweepLedger(file, { settled = false } = {}) {
   return { removed, refused };
 }
 
-// node behavior/harness/docker.mjs sweep <run folder>: removes what every
-// ledger in the folder names. tools/behavior-test.sh runs it at its end,
-// for a test process that was killed before it could clean up.
-if (process.argv[1] === new URL(import.meta.url).pathname) {
-  const [cmd, dir] = process.argv.slice(2);
-  if (cmd !== 'sweep' || !dir) {
-    console.error('usage: node behavior/harness/docker.mjs sweep <run folder>');
-    process.exit(2);
-  }
-  let failed = false;
+// sweepFolder removes what every ledger in a run's folder names.
+function sweepFolder(dir) {
+  const out = { removed: [], refused: [] };
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith('.ledger')) : []) {
     const { removed, refused } = sweepLedger(path.join(dir, name));
+    out.removed.push(...removed);
+    out.refused.push(...refused);
+  }
+  return out;
+}
+
+// The file in a run's folder that names its runner: the runner's pid and
+// when that process started. A runner that was killed outright (kill -9,
+// a command that timed out) sweeps nothing; the next run finds its
+// folder by this record.
+export const RUNNER = 'runner';
+// runnerOf answers the record of the process pid as it runs now, '' when
+// no such process runs, and undefined when ps could not say: ps says "no
+// such process" by ending with status 1 and no word, and anything else
+// (it could not be started, was killed, ended otherwise, or complained)
+// is no answer. The time a process started tells it from a later one
+// that was given the same pid.
+export function runnerOf(pid) {
+  try {
+    const started = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { ...quiet, env: { PATH: process.env.PATH, LC_ALL: 'C', TZ: 'UTC' } }).trim();
+    return started ? `${pid} ${started}\n` : undefined;
+  } catch (e) {
+    return e.status === 1 && !e.stdout && !e.stderr ? '' : undefined;
+  }
+}
+
+// reapRuns removes what killed runs left: for each run folder in
+// temporary (the runner's own slk-behavior-XXXXXX folders) whose record
+// names a runner that no longer runs, what its ledgers name in docker,
+// as every sweep does it, and then the folder, which holds each world's
+// certificate authority's key. The run is first marked as ended, for a
+// test process of it that is still alive. A folder with no record, or
+// whose runner lives, or whose runner ps could not answer for, is not
+// touched; nothing is found by a pattern in docker. It answers
+// [{ dir, removed, refused }].
+export function reapRuns(temporary) {
+  const out = [];
+  for (const name of fs.readdirSync(temporary).filter((n) => n.startsWith('slk-behavior-'))) {
+    const dir = path.join(temporary, name);
+    let record;
+    try {
+      const is = fs.lstatSync(dir);
+      if (!is.isDirectory() || is.uid !== process.getuid()) continue;
+      record = fs.readFileSync(path.join(dir, RUNNER), 'utf8');
+    } catch {
+      continue;
+    }
+    const pid = record.match(/^(\d+) \S.*\n$/)?.[1];
+    const runs = pid && runnerOf(pid);
+    if (!pid || runs === undefined || runs === record) continue;
+    fs.writeFileSync(path.join(dir, ENDED), '', { flag: 'a' });
+    const { removed, refused } = sweepFolder(dir);
+    if (!refused.length) fs.rmSync(dir, { recursive: true, force: true });
+    out.push({ dir, removed, refused });
+  }
+  return out;
+}
+
+// node behavior/harness/docker.mjs, for tools/behavior-test.sh:
+//   sweep <run folder>         removes what every ledger in the folder
+//                              names: the runner's end, for a test
+//                              process that was killed before it could
+//                              clean up
+//   begin <run folder> <pid>   the runner's start: writes down the
+//                              runner (pid) in its folder, and reaps the
+//                              run folders beside it whose runner is gone
+if (process.argv[1] === new URL(import.meta.url).pathname) {
+  const [cmd, dir, pid] = process.argv.slice(2);
+  const said = ({ removed, refused }) => {
     for (const r of removed) console.error(`behavior-test: removed leftover ${r}`);
     for (const r of refused) console.error(`behavior-test: NOT removed: ${r}`);
-    failed ||= refused.length > 0;
+  };
+  if (cmd === 'sweep' && dir) {
+    const swept = sweepFolder(dir);
+    said(swept);
+    process.exit(swept.refused.length ? 1 : 0);
   }
-  process.exit(failed ? 1 : 0);
+  const runner = cmd === 'begin' && dir ? runnerOf(pid) : undefined;
+  if (cmd === 'begin' && dir && pid && !runner) {
+    console.error(`behavior-test: ps did not say when the runner (pid ${pid}) started, so the run cannot name its runner and does not start`);
+    process.exit(1);
+  }
+  if (runner) {
+    fs.writeFileSync(path.join(dir, RUNNER), runner);
+    for (const reaped of reapRuns(path.dirname(dir))) {
+      console.error(`behavior-test: a run whose runner is gone left ${reaped.dir}${reaped.refused.length ? ', which is kept' : ': removed, with what it held in docker'}`);
+      said(reaped);
+    }
+    process.exit(0);
+  }
+  console.error('usage: node behavior/harness/docker.mjs sweep <run folder> | begin <run folder> <runner pid>');
+  process.exit(2);
 }

@@ -1,0 +1,11 @@
+breaks: slk says a 429's wait and asks again at once
+kills: slack-wire/rate-limit-waited-out-and-said | the page is asked again no sooner than the 3 s Slack named
+file: internal/slack/ratelimit_fork.go
+--- find
+		c.rateLimitNotify(wait)
+	}
+	return wait
+--- replace
+		c.rateLimitNotify(wait)
+	}
+	return wait / 100

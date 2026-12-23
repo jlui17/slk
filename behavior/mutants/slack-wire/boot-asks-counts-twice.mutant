@@ -1,0 +1,8 @@
+breaks: the boot asks Slack for the unread counts twice
+kills: slack-wire/boot-same-requests-as-serial | one client.counts in a boot, got 2
+file: internal/bootstrap/bootstrap_fork.go
+--- find
+if counts, err := deps.Counts.Counts(ctx); err != nil {
+--- replace
+		deps.Counts.Counts(ctx)
+		if counts, err := deps.Counts.Counts(ctx); err != nil {

@@ -34,6 +34,28 @@ test('a request with the run\'s token and cookie is answered, and the test it co
   assert.equal(end, '');
 });
 
+// The client's GET methods (chat.getPermalink) carry the token in the
+// Authorization header and not among the fields.
+const PERMALINK = (w) => `https://slack.com/api/chat.getPermalink?channel=C0GENERAL&message_ts=${w.workspace.channel('C0GENERAL').messages[0].ts}`;
+
+test('a request that carries the run\'s token as the Authorization header\'s bearer is answered, and the test it comes in passes', async () => {
+  const { said, end } = await asked((w) => ['-H', `Cookie: d=${w.cookie}`, '-H', `Authorization: Bearer ${w.token}`, PERMALINK(w)]);
+  assert.match(JSON.parse(said).permalink, /^https:\/\/kiosk-behavior\.slack\.com\/archives\/C0GENERAL\/p\d{16}$/);
+  assert.equal(end, '');
+});
+
+test('a request whose bearer is not the run\'s token is refused, and fails the test it comes in', async () => {
+  const { said, end } = await asked((w) => ['-H', `Cookie: d=${w.cookie}`, '-H', 'Authorization: Bearer xoxc-not-this-runs', PERMALINK(w)]);
+  assert.deepEqual(JSON.parse(said), REFUSED);
+  assert.match(end, FAILS);
+});
+
+test('a request with the run\'s token as a field and another token as its bearer is refused, and fails the test it comes in', async () => {
+  const { said, end } = await asked((w) => ['-H', `Cookie: d=${w.cookie}`, '-H', 'Authorization: Bearer xoxc-not-this-runs', '-d', `token=${w.token}&channel=C0GENERAL&text=with two tokens`, POST]);
+  assert.deepEqual(JSON.parse(said), REFUSED);
+  assert.match(end, FAILS);
+});
+
 test('a request with no token is refused, and fails the test it comes in', async () => {
   const { said, end } = await asked((w) => ['-H', `Cookie: d=${w.cookie}`, '-d', 'channel=C0GENERAL&text=with no token', POST]);
   assert.deepEqual(JSON.parse(said), REFUSED);

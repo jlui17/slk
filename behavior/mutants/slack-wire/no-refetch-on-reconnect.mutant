@@ -1,0 +1,7 @@
+breaks: a socket that comes back fetches nothing for the open thread
+kills: slack-wire/reconnect-refetches-the-open-thread | the reply sent while the socket was down
+file: internal/ui/reducer_io_fork.go
+--- find
+return tea.Batch(pinnedReads, a.refetchOpenThreadCmd())
+--- replace
+	return pinnedReads
