@@ -30,6 +30,7 @@ gui-status|tools/gui-status-test.sh|tools/gui-status.sh tools/backend.sh tools/g
 gui-refresh|tools/gui-refresh-test.sh|tools/gui-refresh.sh tools/backend.sh tools/gui-refresh-test.sh
 host-bridge|python3 tools/host-bridge-test.py|tools/host-bridge.py tools/host-bridge-test.py tools/claude-host/host.py
 fork-boundary|python3 tools/fork-boundary-test.py|tools/fork-boundary.py tools/fork-boundary-test.py
+prove|tools/prove-test.sh|tools/prove.py tools/prove-test.sh
 land|tools/land-test.sh|tools/land.sh tools/land-test.sh
 land-faults|tools/land-fault-test.sh|tools/land.sh tools/land-fault-test.sh
 claude-host|python3 -I -m unittest discover -s tools/claude-host -p test_*.py|tools/claude-host/ tools/host-bridge.py

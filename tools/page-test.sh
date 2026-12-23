@@ -30,6 +30,8 @@
 #   PAGE_TEST_THEME=dark tools/page-test.sh   with the system set to dark
 #   PAGE_TEST_CONTRAST=1 tools/page-test.sh   every screenshot in the t3
 #     look also measures its text: under 4.5:1 fails (contrast.jsonl)
+#   PAGE_TEST_ROWS=1 tools/page-test.sh NAME  also prints each row that
+#     passed (tools/prove.py reads them)
 set -u
 cd "$(dirname "$0")/pagetest" || exit 2
 
@@ -64,7 +66,7 @@ failed=""
 for n in $names; do
 	out=$(node "$n.mjs" 2>&1)
 	code=$?
-	printf '%s\n' "$out" | grep -E '^(FAIL|ERROR)' | sed "s/^/$n: /"
+	printf '%s\n' "$out" | grep -E "^(FAIL|ERROR${PAGE_TEST_ROWS:+|PASS})" | sed "s/^/$n: /"
 	printf '%-8s %s\n' "$n" "$(printf '%s\n' "$out" | tail -1)"
 	[ "$code" -eq 0 ] || failed="$failed $n"
 done
