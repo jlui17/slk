@@ -128,7 +128,7 @@ if (look === 't3') {
 // A copy at / reaches the clipboard (copy.js): the app's host is a secure
 // context, where Chrome gives the page the Clipboard API.
 await page.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
-const { read: clip, mark } = await clipboardOf(page);
+const { read: clip, mark } = clipboardOf(page);
 check('(the clipboard is marked before the copy at /)', (await mark('before the copy at /')) === 'ok');
 await page.asReader("(window.__copied = slk.copy('copied at the short address'), true)");
 const copiedWhy = await js('window.__copied');

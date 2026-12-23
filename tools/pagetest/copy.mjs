@@ -1,14 +1,14 @@
 // A copy on the page reaches the browser's clipboard: each copy of a
 // message (Copy link on the bar, Copy text and Copy link in More, y, C,
-// and c's code block or URL) puts on the clipboard what slk copied, read
-// back in the page with navigator.clipboard.readText(), and the page says
-// "Copied" only then. Chrome takes a write only inside the reader's
-// press, for about 5 s, so a link slk gives later still lands only
-// because the write started in the press (copy.js). With the browser's
-// write refused, the page says so, never "Copied", and offers the text to
-// take by hand. Chrome's permissions are its defaults but in the rows
-// of the refusal. slk's answers are the stub's; every person and
-// message is invented.
+// and c's code block or URL) puts on the clipboard what slk copied, and
+// the page says "Copied" only then. The clipboard is the checks' stand-in
+// (lib.mjs, clipboardOf), never the Mac's: it takes a write as Chrome
+// does, only inside the reader's press, for about 5 s, so a link slk
+// gives later still lands only because the write started in the press
+// (copy.js). With the browser's write refused, the page says so, never
+// "Copied", and offers the text to take by hand. The write permission is
+// Chrome's default but in the rows of the refusal. slk's answers are the
+// stub's; every person and message is invented.
 //
 //   node tools/pagetest/copy.mjs   (tools/page-test.sh runs every check)
 import { stub, browser, check, done, sleep, esc, clipboardOf } from './lib.mjs';
@@ -99,7 +99,6 @@ const slk = await stub({
 // ---------- the page ----------
 const tab = await browser({ width: 760, height: 900 });
 const { cdp, js, key } = tab;
-const origin = new URL(slk.url).origin;
 const until = async (fn, ms = 3000) => {
   for (let t = 0; t < ms; t += 25) {
     if (await fn()) return true;
@@ -113,9 +112,8 @@ const pick = async (ts) => {
   await tab.click(`#m-${ts.replace('.', '\\.')} .body p`);
   await until(async () => (await js(`document.querySelector('${q(ts)}')?.classList.contains('sel')`)));
 };
-// The clipboard, read and marked from a tab of the check's own
-// (clipboardOf): no row but the refusals overrides a permission.
-const { read: clip, mark } = await clipboardOf(tab);
+// The clipboard: no row but the refusals denies its write.
+const { read: clip, mark, denyWrites, copyKey } = clipboardOf(tab);
 const sent = (what) => posts.filter((p) => p.type === 'copy' && p.what === what);
 const offer = () => js(`(() => { const o = document.querySelector('.copy-offer'); return o && !o.hidden ? { text: o.querySelector('.copy-offer-text')?.textContent || '', why: o.querySelector('.copy-offer-why')?.textContent || '' } : null; })()`);
 
@@ -167,6 +165,10 @@ await until(async () => (await noteOf('2.0')) === 'Getting the link from Slack�
 const early = { clip: await clip(), note: await noteOf('2.0') };
 check('while Slack has not given the link, the clipboard keeps what it had and nothing says Copied', early.clip === 'before a late link' && !early.note.includes('Copied'), early);
 await sleep(6000);
+// The stand-in's own rule, which is Chrome's: a write the page starts now,
+// with no press of his in the last 5 s, is refused.
+const outside = await js(`navigator.clipboard.writeText('outside a press').then(() => 'taken', (e) => e.name + ': ' + e.message)`);
+check('(the stand-in refuses a write with no press behind it, as Chrome does, and keeps what it had)', outside === "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied." && (await clip()) === 'before a late link', { outside, clip: await clip() });
 hold = false;
 release();
 const lateSaid = await until(async () => (await noteOf('2.0')) === 'Copied the link to this message');
@@ -175,7 +177,7 @@ check('the link that came 6 s after the press is on the clipboard, and then the 
 
 // ---------- the browser refuses the write ----------
 check('(the clipboard is marked before the refusal)', (await mark('before the refusal')) === 'ok', '');
-await cdp('Browser.setPermission', { origin, permission: { name: 'clipboard-write' }, setting: 'denied' });
+denyWrites(true);
 await pick('1.0');
 await tab.click(`#m-1\\.0 > .acts button[data-action="copy"]`);
 await until(async () => !!(await offer()));
@@ -192,9 +194,7 @@ await tab.click('.copy-offer .copy-offer-text');
 await until(async () => (await toast()).startsWith('The browser refused again'));
 const chosen = { selected: await js('getSelection().toString()'), toast: await toast(), clip: await clip() };
 check('a click on the offered link tries again, and with the write still refused selects all of it and says so', chosen.selected === COPIES['1.0'].link && chosen.toast.startsWith('The browser refused again') && chosen.clip === 'before the refusal', chosen);
-await tab.seen();
-await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 4, commands: ['copy'] });
-await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 4 });
+await copyKey();
 await until(async () => !(await offer()));
 const taken = { clip: await clip(), offer: await offer(), toast: await toast() };
 check('... his own ⌘C puts it on the clipboard, the offer goes, and the page says Copied', taken.clip === COPIES['1.0'].link && !taken.offer && taken.toast === 'Copied', taken);
@@ -204,11 +204,20 @@ check('... his own ⌘C puts it on the clipboard, the offer goes, and the page s
 await key('y');
 await until(async () => (await offer())?.text === COPIES['1.0'].text);
 check('y refused: the note says not copied, and the offer holds the text, every line', (await noteOf('1.0')).startsWith('Not copied') && (await offer())?.text === COPIES['1.0'].text, { note: await noteOf('1.0'), offer: await offer() });
-await cdp('Browser.resetPermissions', {});
+denyWrites(false);
 await tab.click('.copy-offer .copy-offer-text');
 await until(async () => !(await offer()));
 const again = { clip: await clip(), offer: await offer(), toast: await toast() };
 check('... with the write allowed again, a click on the offer copies the text and says Copied', again.clip === COPIES['1.0'].text && !again.offer && again.toast === 'Copied', again);
 
 check('no script errors', tab.scriptErrors().length === 0, tab.scriptErrors());
+
+// A page that is no secure context has no clipboard, in Chrome and here.
+await cdp('Page.navigate', { url: 'data:text/html,<p>plain</p>' });
+await until(() => js(`document.body?.textContent === 'plain'`).catch(() => false));
+const plain = await js('[isSecureContext, typeof navigator.clipboard]');
+check('(a page that is not a secure context has no navigator.clipboard, as in Chrome)', plain.join() === 'false,undefined', plain);
+await js('(getSelection().selectAllChildren(document.body), 0)');
+const ran = await tab.asReader(`document.execCommand('copy')`);
+check(`(document.execCommand('copy') in his key puts the selection on the stand-in, there too)`, ran === true && (await clip()) === 'plain', { ran, clip: await clip() });
 done();

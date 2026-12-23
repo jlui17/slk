@@ -1484,6 +1484,31 @@ rule('a key during a press that began with a layer open is dropped until its cli
   if (!/const mouse = method === 'Input\.dispatchMouseEvent' && params\.type === 'mousePressed';\n\s+const finger = method === 'Input\.dispatchTouchEvent' && params\.type === 'touchStart';/.test(lib)) own.push('lib.mjs: b.cdp no longer judges each press at its start');
   rule('every press a check sends starts through lib.mjs (b.cdp: the still time waited, the press admitted, or refused by name)', own);
 }
+// No check works on the Mac's clipboard, which the person at this Mac is
+// using: the page's clipboard in a check is lib.mjs's stand-in
+// (clipboardStandIn, clipboardOf). So no file here sends Chrome a copy,
+// cut or paste command (Chrome runs those on the Mac's clipboard), runs
+// pbcopy or pbpaste, asks for the Mac's pasteboard, or sets Chrome's own
+// clipboard permission, which the stand-in does not ask. lib.mjs is held
+// to the same, and to the two lines that keep it so for what no pattern
+// sees: b.cdp refuses such a command, and browser() puts the stand-in in
+// every document.
+{
+  const real = /commands\s*:\s*\[[^\]]*\b(copy|cut|paste)|\bpbcopy\b|\bpbpaste\b|NSPasteboard|clipboard-(read|write)|clipboardReadWrite|clipboardSanitizedWrite/i;
+  const hits = [];
+  const walk = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) walk(p);
+      else if (f.name.endsWith('.mjs') && p !== path.join(here, 'static.mjs')) fs.readFileSync(p, 'utf8').split('\n').forEach((l, i) => real.test(l) && hits.push(`${path.relative(here, p)}:${i + 1}: ${l.trim().slice(0, 160)}`));
+    }
+  };
+  walk(here);
+  const lib = fs.readFileSync(path.join(here, 'lib.mjs'), 'utf8');
+  if (!/const toMac = method === 'Input\.dispatchKeyEvent' && \(params\.commands \|\| \[\]\)\.find\(\(c\) => \/copy\|cut\|paste\/i\.test\(c\)\);\n\s+if \(toMac\) throw /.test(lib)) hits.push("lib.mjs: b.cdp no longer refuses Chrome's copy, cut and paste commands");
+  if (!/await b\.cdp\('Page\.addScriptToEvaluateOnNewDocument', \{ source: `\(\$\{clipboardStandIn\}\)\(/.test(lib)) hits.push('lib.mjs: browser() no longer puts the stand-in clipboard in every document');
+  rule("a check uses the stand-in clipboard (clipboardOf), never the Mac's", hits);
+}
 // A check waits for the still rule only through lib.mjs's untilClickActs,
 // which asks slk.clickWaits again after each wait: a press after one
 // sleep of its answer can land inside the still time (the sleep's clock

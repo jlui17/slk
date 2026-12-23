@@ -567,6 +567,16 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   }
   if (!port) throw new Error(`Chrome (${bin}) did not start`);
   const b = { consoleLines: [] };
+  // The clipboard of this Chrome's page is the stand-in's (clipboardStandIn):
+  // its text and whether a write is denied are kept here, so they outlast
+  // each document, and the page asks for them.
+  const clip = { text: '', denied: false };
+  const clipboardAsked = ({ payload, executionContextId }) => {
+    const { id, op, text } = JSON.parse(payload);
+    if (op === 'write') clip.text = text;
+    // The document that asked may be gone by now: nothing waits there.
+    b.cdp('Runtime.evaluate', { contextId: executionContextId, expression: `${CLIPBOARD_PAGE}.answer(${id}, ${op === 'denied' && clip.denied})` }).catch(() => {});
+  };
   // tabs is every tab Chrome has open.
   b.tabs = async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter((t) => t.type === 'page');
   const ws = new WebSocket((await b.tabs())[0].webSocketDebuggerUrl);
@@ -582,6 +592,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     if (m.method === 'Runtime.exceptionThrown') b.consoleLines.push('EXCEPTION ' + JSON.stringify(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
     if (m.method === 'Runtime.consoleAPICalled') b.consoleLines.push(m.params.type + ' ' + m.params.args.map((a) => a.value ?? a.description).join(' '));
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') b.consoleLines.push('log ' + m.params.entry.text + ' ' + (m.params.entry.url || ''));
+    if (m.method === 'Runtime.bindingCalled' && m.params.name === CLIPBOARD_NODE) clipboardAsked(m.params);
   };
   b.cdp = (method, params = {}) => {
     const id = ++seq;
@@ -623,6 +634,9 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   };
   const rawCdp = b.cdp;
   b.cdp = async (method, params = {}) => {
+    // Chrome's own copy, cut and paste commands work on the Mac's clipboard.
+    const toMac = method === 'Input.dispatchKeyEvent' && (params.commands || []).find((c) => /copy|cut|paste/i.test(c));
+    if (toMac) throw new Error(`key not sent: ${CLIPBOARD_RULE} (Chrome's ${toMac} command works on the Mac's)`);
     const mouse = method === 'Input.dispatchMouseEvent' && params.type === 'mousePressed';
     const finger = method === 'Input.dispatchTouchEvent' && params.type === 'touchStart';
     if (!mouse && !finger) return rawCdp(method, params);
@@ -923,6 +937,23 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   await b.cdp('Runtime.enable');
   await b.cdp('Log.enable');
   await b.cdp('Page.enable');
+  await b.cdp('Runtime.addBinding', { name: CLIPBOARD_NODE });
+  await b.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${clipboardStandIn})(${JSON.stringify(CLIPBOARD_NODE)}, ${JSON.stringify(CLIPBOARD_PAGE)})` });
+  b.clipboard = {
+    read: async () => clip.text,
+    mark: async (s) => {
+      clip.text = s;
+      return 'ok';
+    },
+    denyWrites: (on) => {
+      clip.denied = on;
+    },
+    copyKey: async () => {
+      await b.js(`(() => { window.__copyKeyF = function f(e) { if (e.key !== 'c' || !e.metaKey) return; removeEventListener('keydown', f); if (!e.defaultPrevented) ${CLIPBOARD_PAGE}.command('copy'); }; addEventListener('keydown', window.__copyKeyF); })()`);
+      await b.key('c', { meta: true });
+      await b.js("(removeEventListener('keydown', window.__copyKeyF), 0)");
+    },
+  };
   await b.size(width, height);
   await presetLook(b);
   return b;
@@ -943,49 +974,89 @@ async function presetLook(b) {
   if (theme) await b.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
 }
 
-// clipboardOf reads and marks the clipboard of b's Chrome through a blank
-// tab of the check's own: a paste into its field (⌘V) and a copy from it
-// (⌘C), which Chrome takes with no permission and the page's own gate
-// never sees. A check that reads the clipboard so overrides no
-// permission: with any override standing, Chrome takes the page's write
-// with no press behind it, as it does not in a fresh profile.
-//   read()   the clipboard's text
-//   mark(s)  puts s on it; says 'ok' once it is there
-export async function clipboardOf(b) {
-  const { targetId } = await b.cdp('Target.createTarget', { url: 'about:blank', background: true });
-  const t = (await b.tabs()).find((x) => x.id === targetId);
-  const ws = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
-  let n = 0;
+// No check works on the Mac's clipboard: a run would put its text where
+// the person at this Mac copies and pastes, and print what he had copied
+// in a failing row. The page's clipboard in every check is this stand-in,
+// which browser() runs in each document before the page's scripts: its
+// navigator.clipboard keeps its text in the check's own process, and
+// refuses a write as Chrome does: with the document not focused, with
+// the permission denied (denyWrites), and with no press of the reader's
+// behind the call (in headless Chrome a write with no click, or 6 s after
+// one, got "Write permission denied": docs/fork.md, "Copy goes through
+// slk's copy"). The text may come later than the press (a ClipboardItem's
+// promise): the call is what Chrome judges. No part of the page reads the
+// clipboard, and a read is refused. A page that is not a secure context
+// has no navigator.clipboard, as in Chrome. document.execCommand's copy
+// and cut go to the stand-in too, on every page, and its paste does
+// nothing, as Chrome answers a page.
+const CLIPBOARD_RULE = "a check uses the stand-in clipboard (clipboardOf), never the Mac's";
+const CLIPBOARD_NODE = '__clipboardNode'; // the page's call to this process (a binding)
+const CLIPBOARD_PAGE = '__clipboardStandIn'; // this process's calls to the page
+function clipboardStandIn(toNode, name) {
   const waiting = new Map();
-  ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (waiting.has(m.id)) waiting.get(m.id)(m.result);
-  };
-  const send = (method, params = {}) => new Promise((r) => {
-    waiting.set(++n, r);
-    ws.send(JSON.stringify({ id: n, method, params }));
+  let asked = 0;
+  const ask = (op, text) => new Promise((r) => {
+    waiting.set(++asked, r);
+    window[toNode](JSON.stringify({ id: asked, op, text }));
   });
-  const run = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
-  const cmd = async (k, command) => {
-    const key = { key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0), modifiers: 4 };
-    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key, commands: [command] });
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+  const refused = (method, why) => new DOMException(`Failed to execute '${method}' on 'Clipboard': ${why}`, 'NotAllowedError');
+  async function write(method, text) {
+    if (!document.hasFocus()) throw refused(method, 'Document is not focused.');
+    const pressed = navigator.userActivation.isActive;
+    if ((await ask('denied')) || !pressed) throw refused(method, 'Write permission denied.');
+    await ask('write', await text());
+  }
+  const read = (method) => async () => {
+    throw refused(method, 'Read permission denied.');
   };
-  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await run(`document.body.innerHTML = '<textarea id="t"></textarea>'`);
-  const read = async () => {
-    await run(`(() => { const t = document.getElementById('t'); t.value = ''; t.focus(); })()`);
-    await cmd('v', 'paste');
-    return run(`document.getElementById('t').value`);
+  const clipboard = {
+    writeText: (s) => write('writeText', () => String(s)),
+    write: ([item]) => write('write', async () => (item.types.includes('text/plain') ? new Response(await item.getType('text/plain')).text() : '')),
+    readText: read('readText'),
+    read: read('read'),
   };
-  const mark = async (s) => {
-    await run(`(() => { const t = document.getElementById('t'); t.value = ${JSON.stringify(s)}; t.focus(); t.select(); })()`);
-    await cmd('c', 'copy');
-    return (await read()) === s ? 'ok' : 'the mark did not land';
+  if (isSecureContext) Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => clipboard, configurable: true });
+  // command is Chrome's copy or cut: the event, on what is selected, then
+  // what the page left to the browser, the selection's text.
+  function command(type) {
+    const a = document.activeElement;
+    const sel = getSelection();
+    // A field's selection is the one, unless the page selected text outside it.
+    const field = a && typeof a.selectionStart === 'number' && a.selectionStart !== a.selectionEnd && sel.isCollapsed ? a : null;
+    const at = field || (sel.rangeCount ? sel.getRangeAt(0).startContainer : null);
+    const data = new DataTransfer();
+    const left = ((at && (at.nodeType === 1 ? at : at.parentElement)) || document.body).dispatchEvent(new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true, composed: true }));
+    const text = left ? (field ? field.value.slice(field.selectionStart, field.selectionEnd) : sel.toString()) : data.getData('text/plain');
+    if (text) ask('write', text);
+    if (left && text && type === 'cut') exec.call(document, 'delete');
+    return true;
+  }
+  const exec = Document.prototype.execCommand;
+  Document.prototype.execCommand = function (c, ...rest) {
+    const type = String(c).toLowerCase();
+    if (type === 'paste') return false;
+    if (type === 'copy' || type === 'cut') return navigator.userActivation.isActive && command(type);
+    return exec.call(this, c, ...rest);
   };
-  return { read, mark };
+  window[name] = {
+    answer(id, value) {
+      waiting.get(id)?.(value);
+      waiting.delete(id);
+    },
+    command,
+  };
 }
+
+// clipboardOf is the clipboard of b's Chrome, the stand-in's:
+//   read()          its text
+//   mark(s)         puts s on it; says 'ok'
+//   denyWrites(on)  the page's write permission denied, or as Chrome
+//                   starts with again
+//   copyKey()       the reader's own ⌘C: the key, and when the page lets
+//                   it by, the copy Chrome runs from it (the copy event,
+//                   then the selection's text on the clipboard), which
+//                   asks no permission
+export const clipboardOf = (b) => b.clipboard;
 
 // lookOf is the look and theme the page in b shows (look-t3.js), for a
 // check whose expected sizes or colours are the look's own.

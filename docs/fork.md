@@ -8671,9 +8671,10 @@ The message's More menu (`threadpage_more_fork.go`, `threadpage_copy_fork.go`,
   for ⌘C. Header `H` and the card's Copy huddle link copy the same way;
   Copy email writes the email the card shows, which stays out of the
   outcomes. With a terminal beside the page both copies land, with the
-  same text. `tools/pagetest/copy.mjs` reads the clipboard back from a
-  tab of its own (`clipboardOf`), with no override, so a write outside
-  the press fails there as it does for the reader.
+  same text. `tools/pagetest/copy.mjs` runs on the checks' stand-in
+  clipboard ("Checking the page in a browser", below), which refuses a
+  write as Chrome was measured to here, so a write outside the press
+  fails there as it does for the reader.
 - **Open in herdr** (`open-link-in`) runs `O`'s and `alt+o`'s path
   (`reduceLinks` with `OpenLinkMsg.InHerdr`), for a link slk itself
   found in the message. Outside herdr it is refused, and the menu has
@@ -9334,6 +9335,26 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
 - **Adding a check**: a file in `tools/pagetest/` that calls `stub()`
   and `browser()` from `lib.mjs`, then `check(name, ok, detail)` for
   each expectation, and ends with `done()`.
+- **The clipboard in a check is a stand-in, never the Mac's.** Headless
+  Chrome on a Mac works on the system pasteboard: a check that copied
+  put its text where the person at the Mac pastes from, a failing row
+  printed what he had copied, and two such checks at once failed each
+  other's rows. So `browser()` puts a stand-in (`clipboardStandIn`,
+  `lib.mjs`) in every document of the check's tab before the page's
+  scripts: `navigator.clipboard`, and `document.execCommand`'s copy,
+  cut and paste. Its text is kept in the check's own process, where
+  `clipboardOf` reads it, marks it, denies the page's write
+  (`denyWrites`) and presses the reader's own ⌘C (`copyKey`). It refuses
+  a write as Chrome does: with the document not focused, with the
+  permission denied, and with no press of the reader's behind the call
+  (measured: "Copy goes through slk's copy", above); a page that is not
+  a secure context has no clipboard. `b.cdp` refuses Chrome's own copy,
+  cut and paste commands, and `static.mjs` fails on a check file that
+  reaches for the Mac's clipboard. The limit: no check exercises
+  Chrome's own clipboard permission, its prompt or the real pasteboard,
+  so a change in how Chrome judges a write shows in no check. A second
+  tab (a link the page opened) has Chrome's own clipboard still; no
+  check sends input there, and Chrome took no write without a press.
 - **Each look and theme is a run of its own**: `tools/page-test.sh`,
   then `PAGE_TEST_THEME=dark`, then `PAGE_TEST_LOOK=slk`, with
   `PAGE_TEST_CONTRAST=1` on the t3 runs to measure every screenshot's

@@ -125,7 +125,7 @@ const s = await stub({
 
 const page = await browser({ width: 1440, height: 900 });
 const { js } = page;
-const clipboard = await clipboardOf(page);
+const clipboard = clipboardOf(page);
 await page.open(s.url);
 await sleep(600);
 

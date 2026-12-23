@@ -219,7 +219,7 @@ check("H in the menu copies the conversation's huddle link through slk, and clos
   (await js(`document.querySelector('.cmd-menu').hidden`)), last());
 // slk gives the page the link it copied (data-copied).
 state.answers['command huddle'] = ['done', 'Copied huddle link.', 'https://app.slack.com/huddle/T1/C1'];
-const clipboard = await clipboardOf(tab);
+const clipboard = clipboardOf(tab);
 check('(the clipboard is marked before H)', (await clipboard.mark('before H')) === 'ok', '');
 await tab.key('H');
 await settle();
