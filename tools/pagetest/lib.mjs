@@ -714,10 +714,25 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     return { waited, left };
   };
   const rawCdp = b.cdp;
+  // view is the size of the view a check last set (b.size, or the
+  // protocol's own call), null before the first.
+  let view = null;
   b.cdp = async (method, params = {}) => {
     // Chrome's own copy, cut and paste commands work on the Mac's clipboard.
     const toMac = method === 'Input.dispatchKeyEvent' && (params.commands || []).find((c) => /copy|cut|paste/i.test(c));
     if (toMac) throw new Error(`key not sent: ${CLIPBOARD_RULE} (Chrome's ${toMac} command works on the Mac's)`);
+    // A picture of the whole view is asked for as a clip of the whole
+    // view. The view is drawn at two pixels a point in a window that has
+    // one, and Chrome takes a picture with no clip by drawing the page
+    // at twice its size for that moment: a pointer at rest at x, y is then
+    // over what the page has at x/2, y/2, so the page gets a mouseover
+    // there and one back at x, y after, each a move of the pointer to it
+    // (page.js, slk.pointerMoved), and what the pointer rested on is no
+    // longer under it. A clip is drawn at the picture's scale with the
+    // page's size as it was: the same picture, and the pointer stays
+    // (picture-pointer.mjs holds both).
+    if (method === 'Emulation.setDeviceMetricsOverride') view = { width: params.width, height: params.height };
+    if (method === 'Page.captureScreenshot' && !params.clip && view) params = { ...params, clip: { x: 0, y: 0, ...view, scale: 1 } };
     const mouse = method === 'Input.dispatchMouseEvent' && params.type === 'mousePressed';
     const finger = method === 'Input.dispatchTouchEvent' && params.type === 'touchStart';
     if (!mouse && !finger) return rawCdp(method, params);

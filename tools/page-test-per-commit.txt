@@ -25,6 +25,7 @@ hold-notes
 press-under-blur
 press-removed-held
 pointer
+picture-pointer
 choice
 press-key-commit
 hold-walk-middle-cells
