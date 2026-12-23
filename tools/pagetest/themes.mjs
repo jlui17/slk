@@ -137,14 +137,25 @@ r = await now(['--ground']);
 check('a name with markup shows as its text, and makes no element', (await named()) === 'Theme: <img src=x id=injected> Marked.' && !(await js(`!!document.getElementById('injected')`)) && r.vars['--ground'] === '#202020', [await named(), r]);
 
 // Many files skipped: the line names three, each name cut short, and
-// counts the rest, so its length has a bound and the page stays quick.
+// counts the rest, so its length has a bound and the page stays quick:
+// fitting the line to the key line (toasts.js, fit) measures it once for
+// each of its words at most, and the words do not grow with the files.
+// The row counts those measures. It was a time (under 50 ms), which a
+// busy machine failed with the same work done.
 served = { ...ANSWER, themes: [], skipped: Array.from({ length: 2000 }, (_, i) => ({ file: `${'a-long-theme-file-name-'.repeat(4)}${i}.json`, why: 'Its JSON does not parse.' })) };
-const t0 = Date.now();
 await load();
 const line = await toast();
-const took = await js(`(() => { const t = performance.now(); document.querySelector('.toast').title; dispatchEvent(new Event('resize')); return performance.now() - t; })()`);
+const fitted = await js(`(() => {
+  const words = document.querySelector('.toast > span');
+  const width = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollWidth').get;
+  let measures = 0;
+  Object.defineProperty(words, 'scrollWidth', { configurable: true, get() { measures++; return width.call(this); } });
+  dispatchEvent(new Event('resize'));
+  delete words.scrollWidth;
+  return { measures, words: document.querySelector('.toast').title.split(' ').length };
+})()`);
 check('2,000 files skipped: the line names three, each name cut to 40 characters, and the rest as a count', line.startsWith('Theme files skipped. ') && line.endsWith(' And 1997 more.') && line.length < 300 && (line.match(/…: /g) || []).length === 3, [line.length, line]);
-check('... and fitting it to the key line takes under 50 ms', took < 50, [took, Date.now() - t0]);
+check('... and fitting it to the key line measures the line once for each of its words at most, 40 words or fewer however many files were skipped', fitted.measures >= 1 && fitted.measures <= fitted.words && fitted.words <= 40, fitted);
 
 // No theme route (an older slk): Light and Dark alone, as before.
 served = null;
