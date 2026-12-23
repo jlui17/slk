@@ -185,7 +185,10 @@ func TestPruneSessionRecords(t *testing.T) {
 	if got, want := kept(), "1.000100 1.000200 1.000300 1.000500"; got != want {
 		t.Errorf("within Undo kept %q, want %q", got, want)
 	}
-	if err := db.PruneSessionRecords(now.Add(time.Second), idle); err != nil {
+	// The clock is read again: an unpin is stamped with the second it
+	// was made in, which is the one after now's when a second ended
+	// between the two.
+	if err := db.PruneSessionRecords(time.Now().Add(time.Second), idle); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := kept(), "1.000200 1.000300 1.000500"; got != want {
