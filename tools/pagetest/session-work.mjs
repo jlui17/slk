@@ -177,8 +177,8 @@ const toEnd = () => js(`(() => { const t = document.querySelector('#session .sp-
 const toTop = () => js(`(() => { const t = document.querySelector('#session .sp-scroll'); t.scrollTop = 0; return true; })()`);
 // narrow and wide set the window 760 and 1440 wide, the keys in the panel
 // and the transcript at its end.
-const sized = async (w) => {
-  await page.size(w, 900);
+const sized = async (w, h = 900) => {
+  await page.size(w, h);
   await page.endHold(); // a window made narrower holds the reader's next key
   await inPanel();
   await toEnd();
@@ -510,8 +510,11 @@ d = await work();
 check('o opens the newest fold in view, which is the monitor\'s end: the tool folds above it and the older ends stay shut', d.ends[2].open && !d.ends[0].open && !d.ends[1].open && d.toolsOpen === 0, [d.toolsOpen, d.ends.map((e) => e.open)]);
 await page.key('o');
 await until(async () => !(await work()).ends[2].open);
-// 760 wide, the transcript at its end: the monitor's end is the view's first line.
-await narrow();
+// 760 wide, the transcript at its end: the monitor's end is the view's
+// first line. The window is 950 px tall for it: at 900 the box's two lines
+// leave the transcript 22 px less than its one line did, and the end is
+// the line above the view.
+await sized(760, 950);
 d = await work();
 const shutPlace = d.place;
 check('760 wide, the transcript at its end: the monitor\'s end is in view, cut and shut', d.atEnd && d.ends[2].inView && d.ends[2].cut && !d.ends[2].open, d.ends[2]);
@@ -780,7 +783,7 @@ const allKeys = await js(`(() => {
   return rows.map((r) => r.querySelector('.keys').textContent.replace(/\\s+/g, '') + ' ' + r.querySelector('.what').textContent);
 })()`);
 check('All keys lists r among the panel\'s keys: "Open or fold what runs in the background"', allKeys.includes('r Open or fold what runs in the background'), allKeys);
-check('and says of o that it opens an end too: "Open or fold the newest tool calls or background end in view"', allKeys.includes('o Open or fold the newest tool calls or background end in view'), allKeys);
+check('and says of o that it opens an end too: "Open or fold the newest tool calls, background end or message of slk\'s in view"', allKeys.includes('o Open or fold the newest tool calls, background end or message of slk\'s in view'), allKeys);
 await sleep(150);
 await page.shot('session-work-1440-all-keys.png');
 await page.key('Escape');

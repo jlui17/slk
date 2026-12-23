@@ -3,6 +3,8 @@ package cache
 import (
 	"database/sql"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gammons/slk/internal/claudesession"
@@ -16,6 +18,10 @@ import (
 // own beside agent_thread_marks, keyed like it; a new session of the
 // thread replaces the row. Unpinning keeps it for the unpin's Undo and
 // notes when (unpinned_at); PruneSessionRecords deletes it after.
+//
+// The three key columns are the id of the thing the session belongs to,
+// never a Slack address to look a message up by: nothing here reads them
+// as a channel or a timestamp.
 func (db *DB) migrateClaudeSessions() error {
 	_, err := db.conn.Exec(`
 		CREATE TABLE IF NOT EXISTS pinned_thread_sessions (
@@ -47,7 +53,81 @@ func (db *DB) migrateClaudeSessions() error {
 		return err
 	}
 	// Fast mode came later: '' is a session from before it (standard speed).
-	return db.addColumn(`ALTER TABLE pinned_thread_sessions ADD COLUMN fast TEXT NOT NULL DEFAULT ''`)
+	if err := db.addColumn(`ALTER TABLE pinned_thread_sessions ADD COLUMN fast TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	// Who ended it, the question it waited on, and the times slk continued
+	// it by itself came with "a session comes back" (docs/fork.md).
+	for _, add := range []string{
+		`ALTER TABLE pinned_thread_sessions ADD COLUMN question TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE pinned_thread_sessions ADD COLUMN continued_at TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE pinned_thread_sessions ADD COLUMN continue_open INTEGER NOT NULL DEFAULT 0`,
+	} {
+		if err := db.addColumn(add); err != nil {
+			return err
+		}
+	}
+	// Why slk decided not to continue a lost turn by itself: kept so that
+	// no slk that starts later decides the same loss again.
+	if err := db.addColumn(`ALTER TABLE pinned_thread_sessions ADD COLUMN halt_why TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	// Who ended it. Its default marks a row no slk that knows the column
+	// has written (sessionEndedByUnwritten): the start changes no row.
+	return db.addColumn(`ALTER TABLE pinned_thread_sessions ADD COLUMN ended_by TEXT NOT NULL DEFAULT '` + sessionEndedByUnwritten + `'`)
+}
+
+// sessionEndedByUnwritten is ended_by's default, "unwritten": no slk
+// that knows the column has written this row. The word says nothing of
+// the session, which may run: it is one from before slk could bring a
+// session back, or one an older slk on the cache started on a thread
+// whose row it inserted. SessionRecords reads such a row ended, as it
+// read before: by the reader where slk wrote "Stopped by you." (a host
+// that stopped by itself wrote the same then, which cannot be told apart
+// now, so it stays ended), else by Claude Code, with the sentence slk
+// showed for it where it has none (sessionEndedUnseen). So slk starts no
+// such session again by itself, however its row looks; one the host
+// still runs is taken up at its welcome, which writes who ended it:
+// nobody (sessionJoined).
+//
+// It is a default and not a fill of the old rows: several slks share the
+// cache, and a statement that rewrote them at a start would end, under a
+// slk still running, the record of a session that slk runs.
+//
+// A limit: the default reaches only a row an older slk inserts. On a
+// thread whose row this build has written, an older slk's next session
+// updates that row (its SaveSessionRecord is ON CONFLICT DO UPDATE) and
+// leaves ended_by as this build wrote it for the session before: reader
+// or claude reads ended, which is safe; gone shows the card of a session
+// Claude Code no longer has until a welcome names the new one; host
+// waits for the reader; and ” reads lost, so this build continues that
+// session by itself when its process goes. ended_by is not yet tied to
+// the session id it was written for.
+const (
+	sessionEndedByUnwritten = "unwritten"
+	sessionEndedUnseen      = "Stopped while slk was away."
+)
+
+// continuedAt is a record's AutoContinued as its column holds it: the
+// times that are set, in seconds, with spaces between.
+func continuedAt(at [claudesession.AutoContinueCap]int64) string {
+	var words []string
+	for _, t := range at {
+		if t != 0 {
+			words = append(words, strconv.FormatInt(t, 10))
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+// continuedAtOf reads continuedAt's words back, the newest last.
+func continuedAtOf(s string) (at [claudesession.AutoContinueCap]int64) {
+	words := strings.Fields(s)
+	words = words[max(0, len(words)-len(at)):]
+	for i, w := range words {
+		at[len(at)-len(words)+i], _ = strconv.ParseInt(w, 10, 64)
+	}
+	return at
 }
 
 // SessionRecords is every pinned thread's latest session in workspaceID,
@@ -56,7 +136,7 @@ func (db *DB) SessionRecords(workspaceID string) ([]claudesession.Record, error)
 	slack, noSlack := bothWorkspaces(workspaceID) // threadworkspace_fork.go
 	rows, err := db.conn.Query(`
 		SELECT channel_id, thread_ts, session_id, folder, worktree, model, effort, permission_mode, chrome, fast,
-			started_at, state, state_at, ended_why, items_run, items_n
+			started_at, state, state_at, ended_why, items_run, items_n, ended_by, question, continued_at, continue_open, halt_why
 		FROM pinned_thread_sessions WHERE `+workspaceThreads+`
 		ORDER BY channel_id, thread_ts`, slack, noSlack)
 	if err != nil {
@@ -67,11 +147,22 @@ func (db *DB) SessionRecords(workspaceID string) ([]claudesession.Record, error)
 	for rows.Next() {
 		r := claudesession.Record{Team: workspaceID}
 		var started, stateAt int64
-		var state string
+		var state, continued string
 		if err := rows.Scan(&r.Channel, &r.Thread, &r.SessionID, &r.Folder, &r.Worktree, &r.Options.Model, &r.Options.Effort,
-			&r.Options.Mode, &r.Options.Chrome, &r.Options.Fast, &started, &state, &stateAt, &r.Ended, &r.ItemsRun, &r.ItemsN); err != nil {
+			&r.Options.Mode, &r.Options.Chrome, &r.Options.Fast, &started, &state, &stateAt, &r.Ended, &r.ItemsRun, &r.ItemsN,
+			&r.EndedBy, &r.Question, &continued, &r.AutoContinueOpen, &r.HaltWhy); err != nil {
 			return nil, err
 		}
+		if r.EndedBy == sessionEndedByUnwritten {
+			r.EndedBy = claudesession.EndedByClaude
+			switch r.Ended {
+			case "Stopped by you.":
+				r.EndedBy = claudesession.EndedByReader
+			case "":
+				r.Ended = sessionEndedUnseen
+			}
+		}
+		r.AutoContinued = continuedAtOf(continued)
 		r.Options.Where = "folder"
 		if r.Worktree != "" {
 			r.Options.Where = "worktree"
@@ -92,8 +183,9 @@ func (db *DB) SaveSessionRecord(r claudesession.Record) error {
 	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
 			INSERT INTO pinned_thread_sessions (workspace_id, channel_id, thread_ts, session_id, folder, worktree,
-				model, effort, permission_mode, chrome, fast, started_at, state, state_at, ended_why)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				model, effort, permission_mode, chrome, fast, started_at, state, state_at, ended_why,
+				ended_by, question, continued_at, continue_open, halt_why)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (workspace_id, channel_id, thread_ts) DO UPDATE SET
 				items_json = CASE WHEN session_id = excluded.session_id THEN items_json ELSE '' END,
 				items_run = CASE WHEN session_id = excluded.session_id THEN items_run ELSE '' END,
@@ -101,12 +193,17 @@ func (db *DB) SaveSessionRecord(r claudesession.Record) error {
 				session_id = excluded.session_id, folder = excluded.folder, worktree = excluded.worktree,
 				model = excluded.model, effort = excluded.effort, permission_mode = excluded.permission_mode,
 				chrome = excluded.chrome, fast = excluded.fast, started_at = excluded.started_at, state = excluded.state,
-				state_at = excluded.state_at, ended_why = excluded.ended_why
-			WHERE (session_id, folder, worktree, model, effort, permission_mode, chrome, fast, started_at, state, state_at, ended_why)
+				state_at = excluded.state_at, ended_why = excluded.ended_why, ended_by = excluded.ended_by,
+				question = excluded.question, continued_at = excluded.continued_at, continue_open = excluded.continue_open,
+				halt_why = excluded.halt_why
+			WHERE (session_id, folder, worktree, model, effort, permission_mode, chrome, fast, started_at, state, state_at, ended_why,
+					ended_by, question, continued_at, continue_open, halt_why)
 				IS NOT (excluded.session_id, excluded.folder, excluded.worktree, excluded.model, excluded.effort,
-				excluded.permission_mode, excluded.chrome, excluded.fast, excluded.started_at, excluded.state, excluded.state_at, excluded.ended_why)`,
+				excluded.permission_mode, excluded.chrome, excluded.fast, excluded.started_at, excluded.state, excluded.state_at, excluded.ended_why,
+					excluded.ended_by, excluded.question, excluded.continued_at, excluded.continue_open, excluded.halt_why)`,
 			r.Team, r.Channel, r.Thread, r.SessionID, r.Folder, r.Worktree, r.Options.Model, r.Options.Effort, r.Options.Mode,
-			r.Options.Chrome, r.Options.Fast, r.StartedAt.Unix(), string(r.State), r.StateAt.Unix(), r.Ended)
+			r.Options.Chrome, r.Options.Fast, r.StartedAt.Unix(), string(r.State), r.StateAt.Unix(), r.Ended,
+			r.EndedBy, r.Question, continuedAt(r.AutoContinued), r.AutoContinueOpen, r.HaltWhy)
 		if err != nil {
 			return false, err
 		}
@@ -115,25 +212,79 @@ func (db *DB) SaveSessionRecord(r claudesession.Record) error {
 	})
 }
 
-// SaveSessionState keeps where session sessionID of the thread is: its
-// state and when it began, and why it ended ("" while it runs). Its
-// options and the rest of the row stay as written: another slk on the
-// cache writes them, and a copy of them here may be older. Moves the
-// version when it changes the row.
-func (db *DB) SaveSessionState(workspaceID, channelID, threadTS, sessionID string, state pinned.SessionState, stateAt time.Time, ended string) error {
-	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
+// SaveSessionState keeps where r's session is, while it is its thread's
+// latest: its state and when it began, the question it waits on, and why
+// and by whom it ended ("" while it runs, and when its process went with
+// nobody ending it). Its options and the rest of the row stay as written:
+// another slk on the cache writes them, and a copy of them here may be
+// older. Moves the version when it changes the row.
+func (db *DB) SaveSessionState(r claudesession.Record) error {
+	r.Team = threadWorkspace(r.Team, r.Channel) // threadworkspace_fork.go
 	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
 		res, err := tx.Exec(`
-			UPDATE pinned_thread_sessions SET state = ?, state_at = ?, ended_why = ?
+			UPDATE pinned_thread_sessions SET state = ?, state_at = ?, ended_why = ?, ended_by = ?, question = ?
 			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ? AND session_id = ?
-				AND (state, state_at, ended_why) IS NOT (?, ?, ?)`,
-			string(state), stateAt.Unix(), ended, workspaceID, channelID, threadTS, sessionID, string(state), stateAt.Unix(), ended)
+				AND (state, state_at, ended_why, ended_by, question) IS NOT (?, ?, ?, ?, ?)`,
+			string(r.State), r.StateAt.Unix(), r.Ended, r.EndedBy, r.Question, r.Team, r.Channel, r.Thread, r.SessionID,
+			string(r.State), r.StateAt.Unix(), r.Ended, r.EndedBy, r.Question)
 		if err != nil {
 			return false, err
 		}
 		n, err := res.RowsAffected()
 		return n > 0, err
 	})
+}
+
+// SaveSessionContinued keeps what slk decided about r's lost turn, while
+// the session is its thread's latest: when slk continued it by itself and
+// whether the last of those has started (r.AutoContinued,
+// r.AutoContinueOpen), or why it did not (r.HaltWhy). slk writes a
+// continue before it asks the host, so a slk that restarts in between
+// does not send a second message on top of the first; and it writes a
+// decision to wait, so a slk that starts later does not decide the same
+// loss again. Moves the version when it changes the row.
+func (db *DB) SaveSessionContinued(r claudesession.Record) error {
+	r.Team = threadWorkspace(r.Team, r.Channel) // threadworkspace_fork.go
+	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
+		res, err := tx.Exec(`
+			UPDATE pinned_thread_sessions SET continued_at = ?, continue_open = ?, halt_why = ?
+			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ? AND session_id = ?
+				AND (continued_at, continue_open, halt_why) IS NOT (?, ?, ?)`,
+			continuedAt(r.AutoContinued), r.AutoContinueOpen, r.HaltWhy, r.Team, r.Channel, r.Thread, r.SessionID,
+			continuedAt(r.AutoContinued), r.AutoContinueOpen, r.HaltWhy)
+		if err != nil {
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		return n > 0, err
+	})
+}
+
+// SaveSessionContinuedIfUndecided keeps that slk continues r's lost turn
+// by itself (r.AutoContinued, r.AutoContinueOpen), only while the stored
+// row of that session still reads lost and undecided: nobody ended it, no
+// slk decided to leave it waiting, and no continue of slk's own is open.
+// kept says the row was written. Every slk on the cache holds its own
+// copy of the row, which may be older than another's End session or
+// decision, so the one that continues is the one whose write this lets
+// through: the cache's row decides, whichever slk asks. Moves the version
+// when it writes.
+func (db *DB) SaveSessionContinuedIfUndecided(r claudesession.Record) (kept bool, err error) {
+	r.Team = threadWorkspace(r.Team, r.Channel) // threadworkspace_fork.go
+	err = db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
+		res, err := tx.Exec(`
+			UPDATE pinned_thread_sessions SET continued_at = ?, continue_open = ?
+			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ? AND session_id = ?
+				AND ended_why = '' AND ended_by = '' AND halt_why = '' AND continue_open = 0`,
+			continuedAt(r.AutoContinued), r.AutoContinueOpen, r.Team, r.Channel, r.Thread, r.SessionID)
+		if err != nil {
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		kept = n > 0
+		return kept, err
+	})
+	return kept && err == nil, err
 }
 
 // SaveSessionRecordOption keeps one option of session sessionID of the thread
@@ -163,9 +314,10 @@ func (db *DB) SaveSessionRecordOption(workspaceID, channelID, threadTS, sessionI
 // continue: a thread's unpinned before unpinnedBefore (its unpin is past
 // Undo) and not pinned again, and any that ended (a slk saw why) with
 // its state unmoved since idleBefore (Claude Code deletes its own session
-// files after 30 days, so Continue could not work). A session that may
-// still run (no slk saw it end) keeps its record however old: deleting it
-// would leave its later writes nothing to change. Moves the version when
+// files after 30 days, so Continue could not work). A session nobody
+// ended (it runs, or its process went and slk brings it back) keeps its
+// record however old: deleting it would leave its later writes nothing to
+// change. Moves the version when
 // it deletes one.
 func (db *DB) PruneSessionRecords(unpinnedBefore, idleBefore time.Time) error {
 	return db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {

@@ -54,6 +54,7 @@ var deferredNotMoves = []struct{ field, why string }{
 	{"pendingChannelSearchGen", "the channel finder's search"},
 	{"emojiInvalidatePending", "the emoji cache's refresh"},
 	{"stayInInsertAfterSend", "a setting"},
+	{"follows.cfg.ContinueAfterRestart", "a setting"},
 	{"pendingTheme", "a theme's save"},
 	{"selfSend.pendingByChannel", "slk's own sends waiting for their echo"},
 	{"drag.pendingX", "a drag's coalesced moves: a selection or a scroll"},

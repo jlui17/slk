@@ -109,6 +109,17 @@ type Welcome struct {
 	// Models is the host's list of what each alias means (models.go),
 	// as it sent it: not yet checked.
 	Models ModelList `json:"models"`
+	// Stopped names each session a stop of the host that was asked for
+	// ended (tools/claude-host.sh stop), this host's or one before it,
+	// until a session starts for its key again: slk may not have been
+	// attached to see the exit.
+	Stopped []StoppedSession `json:"stopped"`
+}
+
+// StoppedSession is one session in a Welcome's Stopped.
+type StoppedSession struct {
+	Key       string `json:"key"`
+	SessionID string `json:"session_id"`
 }
 
 // HostSession is one session in a Welcome. A running one has InTurn and
@@ -133,14 +144,23 @@ type HostSession struct {
 // ended it, ByStop when slk's stop did; Reason is the host's words and
 // Stderr the last lines claude wrote there.
 type Exit struct {
-	Code   *int     `json:"code"`
-	Signal *int     `json:"signal"`
-	ByStop bool     `json:"by_stop"`
-	Reason string   `json:"reason"`
-	Stderr []string `json:"stderr"`
+	Code   *int `json:"code"`
+	Signal *int `json:"signal"`
+	ByStop bool `json:"by_stop"`
+	// ByHost says the host's own end stopped it (a signal, or the
+	// shutdown request), not a client's stop: nobody ended the session.
+	// ByRequest says that end was asked for (tools/claude-host.sh stop),
+	// so slk does not continue the session by itself.
+	ByHost    bool     `json:"by_host"`
+	ByRequest bool     `json:"by_request"`
+	Reason    string   `json:"reason"`
+	Stderr    []string `json:"stderr"`
 	// Words is slk's own sentence for a session it restored from its
 	// cache (Restored), never the host's.
 	Words string `json:"-"`
+	// Gone says Claude Code no longer has the session, as the host said
+	// when slk asked it to resume: nothing continues it.
+	Gone bool `json:"-"`
 }
 
 // RefusedError is the host's refusal of a request, in its words.

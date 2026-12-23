@@ -54,6 +54,10 @@ type SessionConfig struct {
 	// ContinueMessage is the prompt Continue sends a session that stopped
 	// in a turn (threadpage_sessionrecord_fork.go).
 	ContinueMessage string
+	// ContinueAfterRestart is [claude_code] continue_after_restart: slk
+	// continues by itself a session whose turn was lost
+	// (threadpage_sessionlost_fork.go).
+	ContinueAfterRestart bool
 }
 
 // SetSessionHost installs the claude host and [claude_code]. Without a
@@ -109,6 +113,8 @@ type follows struct {
 	sessionRecords
 	// The connection to the host (threadpage_sessionhost_fork.go).
 	hostLink
+	// The sessions whose process is gone (threadpage_sessionlost_fork.go).
+	lostSessions
 }
 
 // followRow is one session in the sessions list.
@@ -168,7 +174,7 @@ func (a *App) followSessions() []followRow {
 			rows = append(rows, followRow{Key: k, Session: t.Session()})
 		}
 	}
-	rank := map[pinned.SessionState]int{pinned.StateAsks: 0, pinned.StateWorking: 1, pinned.StateFollowing: 2, pinned.StateStopped: 3}
+	rank := map[pinned.SessionState]int{pinned.StateHalted: -1, pinned.StateAsks: 0, pinned.StateWorking: 1, pinned.StateFollowing: 2, pinned.StateStopped: 3}
 	slices.SortFunc(rows, func(x, y followRow) int {
 		if r := rank[x.Session.State] - rank[y.Session.State]; r != 0 {
 			return r
@@ -324,6 +330,9 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	sid := claudesession.NewSessionID()
 	delete(f.records, m.key)
 	delete(f.restored, m.key)
+	// An End session pressed for the session before is not for this one
+	// (threadpage_sessionlost_fork.go).
+	delete(f.stopAsked, m.key)
 	setRecord(&f.launching, m.key, claudesession.Record{Team: m.key.Team, Channel: m.key.Channel, Thread: m.key.Thread,
 		SessionID: sid, Folder: c.Folder, Worktree: worktree, Options: m.opts, StartedAt: a.now()})
 	if f.choice == nil {
@@ -392,8 +401,12 @@ func (a *App) sessionRequest(id string, k pinned.Key, op string, call func(ctx c
 
 // pageSendToSession sends the reader's prompt to the thread's session.
 // The prompt shows in the transcript at once; a prompt the host did not
-// take is followed by why.
+// take is followed by why. A session that comes back starts again with
+// it (pageWakeSession, threadpage_sessionlost_fork.go).
 func (a *App) pageSendToSession(act gui.Action) (tea.Cmd, pageOutcome) {
+	if t := a.follows.byKey[pinnedKeyOf(act.Target)]; t != nil && t.ComesBack() {
+		return a.pageWakeSession(act)
+	}
 	t, k, why := a.sessionOf(act)
 	text := strings.TrimSpace(act.Args.(*gui.SessionPrompt).Text)
 	switch {
@@ -453,15 +466,21 @@ func (a *App) pageInterruptSession(act gui.Action) (tea.Cmd, pageOutcome) {
 }
 
 // pageStopSession ends the thread's session. It reads Stopped once the
-// host says claude exited.
+// host says claude exited; slk keeps that the reader ended it from the
+// press on (endedByReader, threadpage_sessionlost_fork.go), and a session
+// that comes back is ended here, with no process to stop.
 func (a *App) pageStopSession(act gui.Action) (tea.Cmd, pageOutcome) {
+	if k := pinnedKeyOf(act.Target); a.follows.comesBack(k) {
+		return a.endedByReader(k), pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
+	}
 	_, k, why := a.sessionOf(act)
 	if why != "" {
 		return nil, refused(why)
 	}
-	return a.sessionRequest(act.ID, k, "stop", func(ctx context.Context, h SessionHost, key string) error {
+	kept := a.endedByReader(k)
+	return tea.Batch(kept, a.sessionRequest(act.ID, k, "stop", func(ctx context.Context, h SessionHost, key string) error {
 		return h.Stop(ctx, key)
-	}), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	})), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
 }
 
 // stopFollowOnUnpin stops k's session as k is unpinned: a session
@@ -470,20 +489,26 @@ func (a *App) pageStopSession(act gui.Action) (tea.Cmd, pageOutcome) {
 // stopped), and the host says "no session" harmlessly; one that does not
 // reach the host is stopped at the next welcome (sessionsUnpinned). One
 // line in pinnedMove.
+//
+// The reader ended it: slk keeps that from the unpin on, so a session
+// whose stop did not reach the host, or that was lost already, stays
+// ended when its thread is pinned again (endedByReader,
+// threadpage_sessionlost_fork.go).
 func (a *App) stopFollowOnUnpin(k pinned.Key) tea.Cmd {
+	kept := a.endedByReader(k)
 	if a.follows.host == nil {
-		return nil
+		return kept
 	}
-	return a.sessionRequest("", k, "stop", func(ctx context.Context, h SessionHost, key string) error {
+	return tea.Batch(kept, a.sessionRequest("", k, "stop", func(ctx context.Context, h SessionHost, key string) error {
 		return h.Stop(ctx, key)
-	})
+	}))
 }
 
 // sessionReplied takes the host's answer to a request.
 func (a *App) sessionReplied(m sessionReplyMsg) tea.Cmd {
 	failed := ""
 	if m.err != nil {
-		failed = "The claude host did not take it: " + strings.TrimPrefix(m.err.Error(), "the claude host refused: ") + "."
+		failed = "The claude host did not take it: " + strings.TrimSuffix(strings.TrimPrefix(m.err.Error(), "the claude host refused: "), ".") + "."
 	}
 	var cmd tea.Cmd
 	if t := a.follows.byKey[m.key]; t != nil && m.err != nil {
@@ -491,10 +516,37 @@ func (a *App) sessionReplied(m sessionReplyMsg) tea.Cmd {
 		case "start":
 			delete(a.follows.launching, m.key)
 			t.Ended("The claude host did not start it: "+strings.TrimPrefix(m.err.Error(), "the claude host refused: "), a.now())
+			// Nothing started, so an End session pressed meanwhile has
+			// nothing to end, and is not kept for the thread's next session.
+			delete(a.follows.stopAsked, m.key)
 		case "continue":
-			var takenUp bool
-			if cmd, takenUp = a.continueFailed(m.key, m.err); takenUp { // threadpage_sessionrecord_fork.go
+			var takenUp, unsent bool
+			cmd, takenUp, unsent = a.continueFailed(m.key, m.err) // threadpage_sessionrecord_fork.go
+			switch {
+			case unsent:
+				// The action fails, so the page gives his words back.
+				failed = "The session still runs, so your message was not sent. Send it again."
+			case takenUp:
 				failed = ""
+			}
+			// His End session, pressed while this continue was on its way,
+			// stands now that nothing started: a session that comes back
+			// is ended as his, one that had ended stays so. The press ends
+			// here either way, and is not kept for a later run
+			// (threadpage_sessionlost_fork.go).
+			if !takenUp && a.follows.stopAsked[m.key] {
+				if a.follows.comesBack(m.key) {
+					cmd = tea.Batch(cmd, a.lostEndedByReader(m.key))
+				}
+				delete(a.follows.stopAsked, m.key)
+			}
+		case "stop":
+			var stands bool
+			switch cmd, stands = a.stopFailed(m.key, m.err); { // threadpage_sessionlost_fork.go
+			case stands:
+				failed = ""
+			case a.follows.stopAsked[m.key]:
+				failed += " " + endKept
 			}
 		case "send":
 			t.Unsent(m.name)
@@ -528,9 +580,15 @@ func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 		a.sessionMoved(k, prev, e) // threadpage_unitstatus_fork.go
 		a.followChanged()
 	}
+	if prev != pinned.StateStopped && t.ComesBack() {
+		// The host's own end stopped it: lost, not ended.
+		return a.sessionLost(k, e.Exit != nil && e.Exit.ByRequest) // threadpage_sessionlost_fork.go
+	}
 	kept := a.keepSession(k) // threadpage_sessionrecord_fork.go
 	if e.Started != nil {
-		kept = a.sessionStarted(k, e.Started.SessionID)
+		// It runs at the host now: an End session he pressed while it was
+		// on its way there is sent (endAsked).
+		kept = tea.Batch(a.sessionStarted(k, e.Started.SessionID), a.endAsked(k)) // threadpage_sessionlost_fork.go
 	}
 	if e.Options != nil {
 		kept = tea.Batch(kept, a.sessionTook(k, eventNames(e)))
@@ -561,6 +619,8 @@ func reduceFollow(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		return a.claudeDialed(m), true
 	case sessionRecordsMsg:
 		return a.sessionRecordsRead(m), true // threadpage_sessionrecord_fork.go
+	case continueKeptMsg:
+		return a.continueKept(m), true // threadpage_sessionlost_fork.go
 	}
 	return nil, false
 }

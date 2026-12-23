@@ -330,7 +330,7 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 			`<span class="sp-endw sp-failed">Background monitor failed:</span> ` + workWhat("tail -f deploy.log | grep --line-buffered ERROR"), "The monitor failed: the deploy log is gone.",
 			ended("Background command stopped", "npm run dev")},
 		"work-endthentools": {`data-state="following"`, ended("Background command finished", workLongCommand), "Now look at the cache", `Read 3 files`},
-		"work-reconnected": {`data-state="following"`, "slk last saw it here.", ended("Background agent finished", "Review the cache code"),
+		"work-reconnected": {`data-state="following"`, ended("Background agent finished", "Review the cache code"),
 			one, oneLine("agent ", "Write the cache tests", "started 15 min ago")},
 		"work-unknown": {`data-state="following"`, "40 lines while slk was away are not shown.", `<p class="sp-work" data-known="false"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/>`, says + `not known, slk missed lines</span></p>`},
 	} {

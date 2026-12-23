@@ -68,34 +68,20 @@ func TestItems_KeptAndReadBack(t *testing.T) {
 	}
 }
 
-// A session slk restores is stopped. One no slk saw stop says what it
-// was doing when slk last saw it, and ends with a line there; one that had
-// stopped keeps slk's sentence for it.
+// A session slk restores runs in no process of this slk's. One that was
+// ended keeps slk's sentence for it; lost_test.go has the ones nobody
+// ended.
 func TestRestored(t *testing.T) {
 	at := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
 	items := []Item{{Kind: ItemPrompt, Text: "fix it", At: at}}
-	rec := Record{SessionID: NewSessionID(), Folder: "/work", Worktree: "slack-c1-1", StartedAt: at, State: pinned.StateWorking, StateAt: at.Add(time.Minute)}
-	for state, want := range map[pinned.SessionState]string{
-		pinned.StateWorking:   "Stopped while slk was away. It was working when slk last saw it.",
-		pinned.StateAsks:      "Stopped while slk was away. It was waiting for you when slk last saw it.",
-		pinned.StateFollowing: "Stopped while slk was away. It was between turns when slk last saw it.",
-	} {
-		rec.State = state
-		tr := Restored("T1/C1/1.2", rec, append([]Item(nil), items...), at.Add(time.Hour))
-		if tr.State != pinned.StateStopped || tr.Exit == nil || tr.Exit.Words != want || !tr.Since.Equal(rec.StateAt) {
-			t.Errorf("%s: %s %+v %v", state, tr.State, tr.Exit, tr.Since)
-		}
-		if n := len(tr.Items); n != 2 || tr.Items[1].Kind != ItemInfo || tr.Items[1].Text != "slk last saw it here." {
-			t.Errorf("%s: items %+v", state, tr.Items)
-		}
-		if tr.Folder != "/work/.claude/worktrees/slack-c1-1" {
-			t.Errorf("folder %q", tr.Folder)
-		}
+	rec := Record{SessionID: NewSessionID(), Folder: "/work", Worktree: "slack-c1-1", StartedAt: at, State: pinned.StateWorking, StateAt: at.Add(time.Minute),
+		Ended: "Stopped by you.", EndedBy: EndedByReader}
+	tr := Restored("T1/C1/1.2", rec, items, at.Add(time.Hour))
+	if tr.State != pinned.StateStopped || tr.Exit == nil || tr.Exit.Words != "Stopped by you." || !tr.Since.Equal(rec.StateAt) || len(tr.Items) != 1 || tr.ComesBack() {
+		t.Errorf("%s %+v %v %+v", tr.State, tr.Exit, tr.Since, tr.Items)
 	}
-	rec.Ended = "Stopped by you."
-	tr := Restored("T1/C1/1.2", rec, items, at)
-	if tr.Exit.Words != "Stopped by you." || len(tr.Items) != 1 {
-		t.Errorf("%+v %+v", tr.Exit, tr.Items)
+	if tr.Folder != "/work/.claude/worktrees/slack-c1-1" {
+		t.Errorf("folder %q", tr.Folder)
 	}
 }
 
@@ -112,7 +98,7 @@ func TestContinued_ForgetsWhatClaudeSaidOfTheLastRun(t *testing.T) {
 	if tr.State != pinned.StateStopped || tr.Fast != "on" || tr.Chrome != "connected" {
 		t.Fatalf("the stopped session: %s, fast %q, chrome %q", tr.State, tr.Fast, tr.Chrome)
 	}
-	tr.Continued("", at)
+	tr.Continued("", false, at)
 	if tr.Fast != "" || tr.Chrome != "" || tr.Init {
 		t.Errorf("continued: fast %q, chrome %q, init %v; want nothing said yet", tr.Fast, tr.Chrome, tr.Init)
 	}
@@ -122,18 +108,20 @@ func TestContinued_ForgetsWhatClaudeSaidOfTheLastRun(t *testing.T) {
 // working on the message slk sends with it. A running one is left be.
 func TestContinued(t *testing.T) {
 	at := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
-	tr := Restored("T1/C1/1.2", Record{State: pinned.StateFollowing}, nil, at)
-	tr.Continued("", at)
+	ended := Record{State: pinned.StateFollowing, Ended: "Stopped by you.", EndedBy: EndedByReader}
+	tr := Restored("T1/C1/1.2", ended, nil, at)
+	tr.Continued("", false, at)
 	if tr.State != pinned.StateFollowing || tr.Exit != nil || tr.Items[len(tr.Items)-1].Text != "Continued. It waits for your prompt." {
 		t.Errorf("%s %+v %+v", tr.State, tr.Exit, tr.Items)
 	}
 	n := len(tr.Items)
-	tr.Continued("again", at)
+	tr.Continued("again", false, at)
 	if len(tr.Items) != n {
 		t.Errorf("a running session continued again")
 	}
-	tr = Restored("T1/C1/1.2", Record{State: pinned.StateWorking, ItemsRun: "r1", ItemsN: 40}, nil, at)
-	tr.Continued("Continue.", at)
+	ended.State, ended.ItemsRun, ended.ItemsN = pinned.StateWorking, "r1", 40
+	tr = Restored("T1/C1/1.2", ended, nil, at)
+	tr.Continued("Continue.", false, at)
 	last := tr.Items[len(tr.Items)-2:]
 	if tr.State != pinned.StateWorking || last[0].Text != "Continued." || last[1].Kind != ItemPrompt || last[1].Text != "Continue." {
 		t.Errorf("%s %+v", tr.State, last)

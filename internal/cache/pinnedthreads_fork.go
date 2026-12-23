@@ -162,7 +162,10 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 
 // UnpinThread deletes the thread's row, which is also its :agent mark,
 // and moves the version when there was one. Its Claude Code session's
-// record notes when (PruneSessionRecords).
+// record notes when (PruneSessionRecords), and that the reader ended the
+// session unless it had ended already: an unpin stops the session, so
+// nothing brings it back by itself when the thread is pinned again,
+// whichever slk showed it (claudesessions_fork.go).
 func (db *DB) UnpinThread(workspaceID, channelID, threadTS string) error {
 	workspaceID = threadWorkspace(workspaceID, channelID) // threadworkspace_fork.go
 	err := db.writePinnedThreads(func(tx *sql.Tx) (bool, error) {
@@ -178,7 +181,9 @@ func (db *DB) UnpinThread(workspaceID, channelID, threadTS string) error {
 			return false, err
 		}
 		_, err = tx.Exec(`
-			UPDATE pinned_thread_sessions SET unpinned_at = ?
+			UPDATE pinned_thread_sessions SET unpinned_at = ?,
+				ended_why = CASE WHEN ended_why = '' AND ended_by IN ('', 'host') THEN 'Stopped by you.' ELSE ended_why END,
+				ended_by = CASE WHEN ended_why = '' AND ended_by IN ('', 'host') THEN 'reader' ELSE ended_by END
 			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
 			time.Now().Unix(), workspaceID, channelID, threadTS)
 		return true, err

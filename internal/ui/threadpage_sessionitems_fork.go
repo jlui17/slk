@@ -7,8 +7,11 @@ import (
 
 // sessionItemOf is a transcript item as the session part draws it.
 func sessionItemOf(it claudesession.Item) gui.SessionItem {
-	out := gui.SessionItem{Kind: sessionItemKind[it.Kind], Text: it.Text, Tool: it.Tool, Detail: it.Detail, Failed: it.Failed,
-		Output: it.Output, HasOutput: it.HasOutput, Added: it.Added, Removed: it.Removed, Diff: it.Diff}
+	out := gui.SessionItem{Kind: sessionItemKind[it.Kind], Text: it.Text, Tool: it.Tool, Detail: it.Detail, Failed: it.Failed, BySlk: it.BySlk,
+		Output: it.Output, HasOutput: it.HasOutput, Added: it.Added, Removed: it.Removed, Diff: it.Diff, Note: it.Note, WorkUnknown: it.WorkUnknown}
+	for _, w := range it.Work {
+		out.Work = append(out.Work, gui.SessionWork{Kind: string(w.Kind), What: w.What})
+	}
 	if it.Todos != nil {
 		out.Todos = []gui.SessionTodo{}
 		for _, t := range it.Todos {

@@ -2,6 +2,7 @@ package cache
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,11 +110,13 @@ func TestSessionRecords_StateAndOptionWritesLeaveTheRest(t *testing.T) {
 	if err := db.SaveSessionRecordOption("T1", "C1", "1.000100", r.SessionID, claudesession.OptionMode, "plan"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SaveSessionState("T1", "C1", "1.000100", r.SessionID, pinned.StateFollowing, at.Add(time.Minute), ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.SaveSessionState("T1", "C1", "1.000100", r.SessionID, pinned.StateFollowing, at.Add(time.Minute), ""); err != nil {
-		t.Fatal(err)
+	moved := r
+	moved.State, moved.StateAt = pinned.StateFollowing, at.Add(time.Minute)
+	moved.Options.Mode = "auto" // a state write's own copy of the options, older than the row's: not written
+	for range 2 {
+		if err := db.SaveSessionState(moved); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Another session's writes reach nothing.
 	db.SaveSessionRecordOption("T1", "C1", "1.000100", claudesession.NewSessionID(), claudesession.OptionMode, "auto")
@@ -221,5 +224,248 @@ func TestSessionRecords_ATableWithoutUnpinnedAtGainsIt(t *testing.T) {
 	}
 	if err := db.PruneSessionRecords(time.Now(), time.Now()); err != nil {
 		t.Errorf("prune: %v", err)
+	}
+}
+
+// Who ended a session, the question it waited on, slk's own continues and
+// its decision to leave a lost turn waiting are kept: a state write keeps
+// the first two, SaveSessionContinued the rest, and neither touches the
+// other's columns nor another session's row.
+func TestSessionRecords_KeepWhoEndedItAndSlksContinues(t *testing.T) {
+	db, err := New(filepath.Join(t.TempDir(), "cache.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	at := time.Unix(1_800_000_000, 0)
+	r := claudesession.Record{Team: "T1", Channel: "C1", Thread: "1.000100", SessionID: claudesession.NewSessionID(), Folder: "/src/kiosk",
+		Options: claudesession.Options{Model: "opus", Effort: "high", Mode: "auto", Where: "folder", Chrome: "off"}, StartedAt: at, State: pinned.StateWorking, StateAt: at}
+	if err := db.SaveSessionRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	version := func() int64 { v, _ := db.PinnedThreadsVersion(); return v }
+	v0 := version()
+	r.State, r.Question = pinned.StateAsks, "May it run Bash: ls?"
+	if err := db.SaveSessionState(r); err != nil {
+		t.Fatal(err)
+	}
+	r = r.ContinuedByItself(at.Add(time.Minute)).ContinuedByItself(at.Add(2 * time.Minute))
+	for range 2 {
+		if err := db.SaveSessionContinued(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.HaltWhy = "slk did not continue it by itself, because it already did so 3 times in 5 minutes and lost the session each time."
+	for range 2 {
+		if err := db.SaveSessionContinued(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := r
+	other.SessionID = claudesession.NewSessionID()
+	other.AutoContinueOpen, other.EndedBy, other.HaltWhy = false, claudesession.EndedByReader, ""
+	db.SaveSessionContinued(other)
+	db.SaveSessionState(other)
+	if v := version(); v != v0+3 {
+		t.Errorf("version moved %d; want 3", v-v0)
+	}
+	if got, _ := db.SessionRecords("T1"); len(got) != 1 || got[0] != r {
+		t.Errorf("%+v, want %+v", got, r)
+	}
+	r.Ended, r.EndedBy, r.Question = "Stopped by you.", claudesession.EndedByReader, ""
+	if err := db.SaveSessionState(r); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := db.SessionRecords("T1"); len(got) != 1 || got[0] != r {
+		t.Errorf("%+v, want %+v", got, r)
+	}
+	// A new session of the thread starts with none of it.
+	next := claudesession.Record{Team: "T1", Channel: "C1", Thread: "1.000100", SessionID: claudesession.NewSessionID(), Folder: "/src/kiosk",
+		Options: r.Options, StartedAt: at.Add(time.Hour), State: pinned.StateWorking, StateAt: at.Add(time.Hour)}
+	if err := db.SaveSessionRecord(next); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := db.SessionRecords("T1"); len(got) != 1 || got[0] != next {
+		t.Errorf("%+v, want %+v", got, next)
+	}
+}
+
+// slk's own continue is kept only while the stored row still reads lost
+// and undecided, whatever the copy the asking slk holds: not once the
+// reader ended it, a slk decided to leave it waiting, a continue of slk's
+// own is open, or the thread has another session.
+func TestSessionRecords_SlksContinueIsKeptOnlyWhileTheRowIsUndecided(t *testing.T) {
+	at := time.Unix(1_800_000_000, 0)
+	lost := claudesession.Record{Team: "T1", Channel: "C1", Thread: "1.000100", SessionID: claudesession.NewSessionID(), Folder: "/src/kiosk",
+		Options: claudesession.Options{Model: "opus", Effort: "high", Mode: "auto", Where: "folder", Chrome: "off"}, StartedAt: at, State: pinned.StateWorking, StateAt: at}
+	for _, c := range []struct {
+		name string
+		// stored changes the row after the asking slk took its copy.
+		stored func(db *DB, r claudesession.Record)
+		kept   bool
+	}{
+		{"nothing changed", func(*DB, claudesession.Record) {}, true},
+		{"the reader ended it", func(db *DB, r claudesession.Record) {
+			r.Ended, r.EndedBy = "Stopped by you.", claudesession.EndedByReader
+			db.SaveSessionState(r)
+		}, false},
+		{"its host was stopped on request", func(db *DB, r claudesession.Record) {
+			r.EndedBy = claudesession.EndedByHost
+			db.SaveSessionState(r)
+		}, false},
+		{"a slk decided to leave it waiting", func(db *DB, r claudesession.Record) {
+			r.HaltWhy = claudesession.SettingOff
+			db.SaveSessionContinued(r)
+		}, false},
+		{"a continue of another slk is open", func(db *DB, r claudesession.Record) {
+			db.SaveSessionContinued(r.ContinuedByItself(at.Add(time.Minute)))
+		}, false},
+		{"the thread has another session", func(db *DB, r claudesession.Record) {
+			r.SessionID = claudesession.NewSessionID()
+			db.SaveSessionRecord(r)
+		}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			db, err := New(filepath.Join(t.TempDir(), "cache.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if err := db.SaveSessionRecord(lost); err != nil {
+				t.Fatal(err)
+			}
+			c.stored(db, lost)
+			before, _ := db.SessionRecords("T1")
+			v0, _ := db.PinnedThreadsVersion()
+			mine := lost.ContinuedByItself(at.Add(2 * time.Minute))
+			kept, err := db.SaveSessionContinuedIfUndecided(mine)
+			if err != nil || kept != c.kept {
+				t.Fatalf("kept %t, %v; want %t", kept, err, c.kept)
+			}
+			after, _ := db.SessionRecords("T1")
+			v, _ := db.PinnedThreadsVersion()
+			switch {
+			case c.kept && (len(after) != 1 || after[0] != mine || v != v0+1):
+				t.Errorf("the row reads %+v (version moved %d), want %+v", after, v-v0, mine)
+			case !c.kept && (len(after) != 1 || after[0] != before[0] || v != v0):
+				t.Errorf("a continue that was not kept changed the row: %+v (version moved %d), was %+v", after, v-v0, before)
+			}
+		})
+	}
+}
+
+// A row from before ended_by reads ended, each time it is read: by the
+// reader where slk wrote "Stopped by you.", by Claude Code for any other
+// sentence, and with "Stopped while slk was away." where it has none. So
+// slk brings none of them back by itself. The start that adds the column
+// writes no row (the rows are as they were stored, ended_by at its
+// default), and a row a slk that knows the column wrote reads as written.
+func TestSessionRecords_ARowFromBeforeEndedByReadsEnded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cache.db")
+	db, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Unix(1_800_000_000, 0)
+	for thread, ended := range map[string]string{"1.000100": "Stopped by you.", "1.000200": "The claude host stopped.", "1.000300": "Claude Code exited with code 1.", "1.000400": ""} {
+		if err := db.SaveSessionRecord(claudesession.Record{Team: "T1", Channel: "C1", Thread: thread, SessionID: claudesession.NewSessionID(),
+			Folder: "/src", Options: claudesession.DefaultOptions, StartedAt: at, State: pinned.StateWorking, StateAt: at, Ended: ended}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.conn.Exec(`ALTER TABLE pinned_thread_sessions DROP COLUMN ended_by`); err != nil {
+		t.Fatal(err)
+	}
+	stored := func(db *DB) (out []string) {
+		rows, err := db.conn.Query(`SELECT thread_ts, ended_why, ended_by FROM pinned_thread_sessions ORDER BY thread_ts`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var thread, why, by string
+			if err := rows.Scan(&thread, &why, &by); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, thread+" "+why+"|"+by)
+		}
+		return out
+	}
+	v0, _ := db.PinnedThreadsVersion()
+	db.Close()
+	want := map[string][2]string{"1.000100": {"Stopped by you.", "reader"}, "1.000200": {"The claude host stopped.", "claude"}, "1.000300": {"Claude Code exited with code 1.", "claude"}, "1.000400": {"Stopped while slk was away.", "claude"}}
+	wantStored := []string{"1.000100 Stopped by you.|unwritten", "1.000200 The claude host stopped.|unwritten", "1.000300 Claude Code exited with code 1.|unwritten", "1.000400 |unwritten"}
+	for pass := range 2 {
+		db, err = New(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := db.SessionRecords("T1")
+		if len(got) != len(want) {
+			t.Fatalf("pass %d: %d records", pass, len(got))
+		}
+		for _, r := range got {
+			if w := want[r.Thread]; r.Ended != w[0] || r.EndedBy != w[1] || (r.Thread != "1.000400" || pass == 0) && r.Lost() != claudesession.NotLost {
+				t.Errorf("pass %d, %s: ended %q by %q (lost %v), want %q by %q and not lost", pass, r.Thread, r.Ended, r.EndedBy, r.Lost(), w[0], w[1])
+			}
+		}
+		if got := stored(db); !slices.Equal(got, wantStored) {
+			t.Errorf("pass %d: the rows are stored as %q, want %q: a start writes no row", pass, got, wantStored)
+		}
+		if v, _ := db.PinnedThreadsVersion(); v != v0 {
+			t.Errorf("pass %d: the start moved the pins' version from %d to %d", pass, v0, v)
+		}
+		// A row a slk that knows the column wrote says nobody ended it, and
+		// the next start leaves that as written.
+		if pass == 0 {
+			if _, err := db.conn.Exec(`UPDATE pinned_thread_sessions SET ended_why = '', ended_by = '' WHERE thread_ts = '1.000400'`); err != nil {
+				t.Fatal(err)
+			}
+			want["1.000400"] = [2]string{"", ""}
+			wantStored[3] = "1.000400 |"
+		}
+		db.Close()
+	}
+}
+
+// An unpin ends the thread's session as the reader's, whichever slk shows
+// it: its record says so, so nothing brings it back when the thread is
+// pinned again. One that had ended already keeps its own end; one lost to
+// a claude host stopped on request had not ended, and is the reader's too.
+func TestUnpinThread_EndsItsSessionAsTheReaders(t *testing.T) {
+	db, err := New(filepath.Join(t.TempDir(), "cache.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	at := time.Unix(1_800_000_000, 0)
+	for thread, r := range map[string]claudesession.Record{
+		"1.000100": {State: pinned.StateWorking},
+		"1.000200": {State: pinned.StateFollowing, Ended: "Claude Code exited with code 1.", EndedBy: claudesession.EndedByClaude},
+		"1.000300": {State: pinned.StateWorking, EndedBy: claudesession.EndedByHost},
+	} {
+		if err := db.SavePinnedThread(pinned.Pin{Key: pinned.Key{Team: "T1", Channel: "C1", Thread: thread}, PinnedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+		r.Team, r.Channel, r.Thread, r.SessionID, r.Folder, r.Options, r.StartedAt, r.StateAt = "T1", "C1", thread, claudesession.NewSessionID(), "/src", claudesession.DefaultOptions, at, at
+		if err := db.SaveSessionRecord(r); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.UnpinThread("T1", "C1", thread); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := db.SessionRecords("T1")
+	if len(got) != 3 {
+		t.Fatalf("%d records", len(got))
+	}
+	if r := got[0]; r.Ended != "Stopped by you." || r.EndedBy != claudesession.EndedByReader || r.Lost() != claudesession.NotLost {
+		t.Errorf("the running one: ended %q by %q", r.Ended, r.EndedBy)
+	}
+	if r := got[1]; r.Ended != "Claude Code exited with code 1." || r.EndedBy != claudesession.EndedByClaude {
+		t.Errorf("the ended one: ended %q by %q", r.Ended, r.EndedBy)
+	}
+	if r := got[2]; r.Ended != "Stopped by you." || r.EndedBy != claudesession.EndedByReader || r.Lost() != claudesession.NotLost {
+		t.Errorf("the one lost to an asked stop of the host: ended %q by %q", r.Ended, r.EndedBy)
 	}
 }

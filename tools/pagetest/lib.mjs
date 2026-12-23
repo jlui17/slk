@@ -219,7 +219,7 @@ export const movedReason = 'slk moved; nothing was sent.';
 const slowStart = Number(process.env.PAGE_TEST_SLOW_START) || 0;
 // rows is types a check adds as a feature would, each with the row slk
 // would have for it (one that moves nothing).
-export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [], appHost = '' }) {
+export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [], appHost = '', firstView = false }) {
   const s = { versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process: crypto.randomBytes(8).toString('hex'), url: '', appSeen: [] };
   s.requests = []; // every request the stub got, as 'METHOD /path', in order
   s.counter = () => ({ process: s.process, n: s.place });
@@ -380,7 +380,10 @@ export async function stub({ part: served, action, other, parts = [], versions =
     let out; // a part's HTML, read once
     if (req.method === 'GET' && req.url === base) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.end(index);
+      // firstView: the frame starts in the thread view when the pinned
+      // part names an open thread, as slk serves it (internal/gui/firstview.go).
+      const inThread = firstView && /class="pn"[^>]* data-open="[^"]+"/.test(part('pinned') || '');
+      res.end(inThread ? index.replace('id="frame" data-view="slack"', 'id="frame" data-view="thread"') : index);
     } else if (req.method === 'GET' && (styles.includes(name) || scripts.includes(name) || icons.includes(name))) {
       res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css; charset=utf-8' : name.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript; charset=utf-8');
       res.end(fs.readFileSync(path.join(assets, name)));

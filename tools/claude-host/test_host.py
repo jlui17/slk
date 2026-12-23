@@ -1105,6 +1105,7 @@ class HostTest(unittest.TestCase):
         self.assertTrue(c.request("stop", key=k)["ok"])
         e = c.exit(k)
         self.assertTrue(e["by_stop"])
+        self.assertFalse(e["by_host"])
         self.assertEqual(e["reason"], "stopped")
         self.assertLess(time.time() - t0, 3)
 
@@ -1149,9 +1150,65 @@ class HostTest(unittest.TestCase):
         with open(self.record) as f:
             pid = json.load(f)["pid"]
         self.host.send_signal(signal.SIGTERM)
+        # The reader did not end it: the exit says the host did, so slk
+        # brings the session back at his next message.
+        e = c.exit(k)
+        self.assertFalse(e["by_stop"])
+        self.assertTrue(e["by_host"])
+        self.assertFalse(e["by_request"])
+        self.assertEqual(e["reason"], "the claude host stopped")
         self.host.wait(15)
         self.assertFalse(alive(pid))
         self.assertFalse(os.path.exists(self.sock))
+
+    def test_a_stop_that_was_asked_for_says_so_and_the_next_host_remembers_it(self):
+        k, other = "T1/C1/1700000000.000100", "T1/C1/1700000000.000200"
+        sid, sid2 = "0f8fad5b-d9cb-469f-a165-70867728950e", "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        c, w = self.hello()
+        self.assertEqual(w["stopped"], [])
+        for key, s in ((k, sid), (other, sid2)):
+            c.request("start", key=key, argv=["claude"], folder=self.folder, first_message="hello there", session_id=s)
+            c.line(key, is_result)
+        subprocess.run([sys.executable, "-I", HOST, "stop", "--dir", self.hostdir], capture_output=True, timeout=30)
+        # The tool's stop is the one that was asked for: the exit says so,
+        # and slk continues no such session by itself.
+        e = c.exit(k, timeout=15)
+        self.assertEqual((e["by_stop"], e["by_host"], e["by_request"]), (False, True, True))
+        self.assertEqual(e["reason"], "the claude host was stopped")
+        self.host.wait(15)
+        # A host started later says it too, to an slk that was not there
+        # to see the exit.
+        self.host = self.start_host(FAKE)
+        want = [{"key": k, "session_id": sid}, {"key": other, "session_id": sid2}]
+        c, w = self.hello()
+        self.assertEqual((w["sessions"], w["stopped"]), ([], want))
+        # Until a session runs for the key again.
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="go on", resume=sid)["ok"])
+        c.line(k, is_result)
+        _, w = self.hello()
+        self.assertEqual(w["stopped"], want[1:])
+        # A signal is no asked stop: nothing is added for it, and what an
+        # asked stop left before it stays.
+        self.host.send_signal(signal.SIGTERM)
+        e = c.exit(k, timeout=15)
+        self.assertEqual((e["by_host"], e["by_request"]), (True, False))
+        self.host.wait(15)
+        self.host = self.start_host(FAKE)
+        _, w = self.hello()
+        self.assertEqual(w["stopped"], want[1:])
+
+    def test_a_session_the_reader_stopped_stays_his_when_the_host_ends_too(self):
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c, first="ignore stop")
+        c.line(k, is_result)
+        self.assertTrue(c.request("stop", key=k)["ok"])
+        self.host.send_signal(signal.SIGTERM)
+        e = c.exit(k, timeout=15)
+        self.assertTrue(e["by_stop"])
+        self.assertFalse(e["by_host"])
+        self.assertEqual(e["reason"], "stopped")
+        self.host.wait(15)
 
     def test_it_exits_once_idle_and_never_while_a_session_runs_or_a_client_is_attached(self):
         self.host.send_signal(signal.SIGTERM)
@@ -1619,7 +1676,7 @@ class HostTest(unittest.TestCase):
         pids = [s["pid"] for s in c.request("status")["sessions"]]
         out = subprocess.run([sys.executable, "-I", HOST, "stop", "--dir", self.hostdir], capture_output=True,
                              text=True, timeout=30).stdout
-        self.assertIn("Stopped the claude host for %s and its 2 sessions (Continue brings each back)." % self.hostdir, out)
+        self.assertIn("Stopped the claude host for %s and its 2 sessions (each stays stopped until you continue it or write to it in its panel)." % self.hostdir, out)
         self.host.wait(5)
         self.assertFalse(any(alive(p) for p in pids))
         self.assertFalse(os.path.exists(self.sock))

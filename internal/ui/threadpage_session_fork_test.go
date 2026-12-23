@@ -34,6 +34,9 @@ type followFakes struct {
 	chrome bool                    // the host's about: Claude in Chrome on this Mac
 	models claudesession.ModelList // the host's about: the models Claude Code last listed
 	ids    []string                // each start's session id
+	// resumed is each resume's message whole, as the session gets it:
+	// with slk's note on what the lost process ran in the background.
+	resumed []string
 	// connects is each Connect's since, apart from host: a connect asks
 	// the host for nothing to run.
 	connects []map[string]claudesession.Since
@@ -71,7 +74,22 @@ func (h fakeSessionHost) Start(_ context.Context, key string, argv []string, fol
 	h.f.mu.Unlock()
 	return h.f.record("start", line)
 }
+
+// plainRestartNote is slk's note to a lost session it resumes when it saw
+// nothing running in the background (claudesession.RestartNote), word
+// for word.
+const plainRestartNote = "Note from slk, the app that runs this session, not from the user: the process that ran this session ended, and a new process continues it. " +
+	"Nothing the old process ran in the background (a background command, a subagent, a monitor) can be reached from here, and no output of it will arrive, so do not wait for any. " +
+	"slk saw nothing running in the background."
+
+// Resume records the message without the plain note after it, so a test
+// of what else a resume carries names the message alone; resumed holds
+// it whole.
 func (h fakeSessionHost) Resume(_ context.Context, key string, argv []string, folder, message string, opts claudesession.Options, worktree, sessionID string) error {
+	h.f.mu.Lock()
+	h.f.resumed = append(h.f.resumed, message)
+	h.f.mu.Unlock()
+	message = strings.TrimSuffix(message, "\n\n"+plainRestartNote)
 	line := fmt.Sprintf("resume %s %s %q %s %q %s/%s/%s/%s %q", key, sessionID, argv, folder, message, opts.Model, opts.Effort, opts.Mode, opts.Chrome, worktree)
 	if opts.Fast == "on" {
 		line += " fast"

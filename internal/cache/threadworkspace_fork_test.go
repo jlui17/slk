@@ -178,9 +178,18 @@ func TestNoSlackThread_KeptAsAPinnedSlackThreadIs(t *testing.T) {
 	rec := claudesession.Record{Team: "T1", Thread: k.Thread, SessionID: claudesession.NewSessionID(), Folder: "/src/kiosk",
 		Options: claudesession.DefaultOptions, StartedAt: made, State: pinned.StateWorking, StateAt: made}
 	must(db.SaveSessionRecord(rec))
-	must(db.SaveSessionState(k.Team, k.Channel, k.Thread, rec.SessionID, pinned.StateAsks, made.Add(time.Minute), ""))
+	must(db.SaveSessionState(claudesession.Record{Team: k.Team, Channel: k.Channel, Thread: k.Thread, SessionID: rec.SessionID, State: pinned.StateAsks, StateAt: made.Add(time.Minute)}))
 	must(db.SaveSessionRecordOption(k.Team, k.Channel, k.Thread, rec.SessionID, claudesession.OptionModel, "sonnet"))
 	moved("its options, its session's record, state and option", 4)
+	// What slk decided about its lost turn: a continue of its own while
+	// the row is undecided, then that it started.
+	rec.AutoContinued[claudesession.AutoContinueCap-1], rec.AutoContinueOpen = made.Add(2*time.Minute).Unix(), true
+	if kept, err := db.SaveSessionContinuedIfUndecided(rec); err != nil || !kept {
+		t.Errorf("slk's own continue of it: kept %v, %v", kept, err)
+	}
+	rec.AutoContinueOpen = false
+	must(db.SaveSessionContinued(rec))
+	moved("slk's continue of it, and that it started", 2)
 	must(db.SaveSessionItems(k.Team, k.Channel, k.Thread, rec.SessionID, []byte(`{"v":1}`), "a1b2c3d4", 12))
 	moved("its session's items", 0)
 	rec.State, rec.StateAt, rec.Options.Model, rec.ItemsRun, rec.ItemsN = pinned.StateAsks, made.Add(time.Minute), "sonnet", "a1b2c3d4", 12

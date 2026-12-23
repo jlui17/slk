@@ -23,10 +23,24 @@ var chromeOff = false
 func TestSessionConfig(t *testing.T) {
 	cc := config.ClaudeCode{Folder: "/src/kiosk", Command: " claude  --model opus ", FirstMessage: "/follow-slack-thread {link}"}
 	got := sessionConfig(cc)
-	want := ui.SessionConfig{Argv: []string{"claude"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}", Defaults: claudesession.Options{Model: "opus"}, ContinueMessage: "Continue."}
+	want := ui.SessionConfig{Argv: []string{"claude"}, Folder: "/src/kiosk", FirstMessage: "/follow-slack-thread {link}", Defaults: claudesession.Options{Model: "opus"},
+		ContinueMessage: defaultContinueMessage, ContinueAfterRestart: true}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v; want %+v", got, want)
 	}
+	// continue_after_restart = false turns slk's own continue off; unset
+	// and true leave it on.
+	off, on := false, true
+	for _, c := range []struct {
+		set  *bool
+		want bool
+	}{{nil, true}, {&on, true}, {&off, false}} {
+		cc.ContinueAfterRestart = c.set
+		if got := sessionConfig(cc).ContinueAfterRestart; got != c.want {
+			t.Errorf("continue_after_restart %v: %t, want %t", c.set, got, c.want)
+		}
+	}
+	cc.ContinueAfterRestart = nil
 	// continue_message, when set, is Continue's prompt.
 	cc.ContinueMessage = " Go on where you stopped. "
 	if got := sessionConfig(cc); got.ContinueMessage != "Go on where you stopped." {

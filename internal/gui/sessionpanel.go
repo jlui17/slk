@@ -36,8 +36,22 @@ type SessionPanel struct {
 	WorkUnknown bool
 	// Ask is the open permission ask, nil with none.
 	Ask *SessionAsk
-	// Stopped says why the session stopped, nil while it runs.
+	// Stopped says why the session stopped, nil while it runs and while it
+	// comes back.
 	Stopped *SessionStopped
+	// ComesBack says no process runs the session and nobody ended it
+	// (docs/fork.md, "A session comes back when its thread is opened"): the
+	// box takes the reader's message, which starts it again with what the
+	// row shows. Halted is its card when a turn or a question of it was
+	// lost, nil for one that went between turns.
+	ComesBack bool
+	Halted    *SessionHalted
+	// Connecting says slk has not heard from the claude host whether the
+	// session still runs: the panel draws what slk kept of it and nothing
+	// slk does not know (no card, no line where it was lost, no row that
+	// says it works), its box says it is connecting and takes nothing,
+	// and no key but scrolling and hiding does anything.
+	Connecting bool
 	// Folder is where claude runs; Started its age ("started 12 min ago"),
 	// shown while it runs (under "Next session" it would read as that
 	// one's); HostNote slk's word on the claude host ("Reconnecting to
@@ -61,7 +75,9 @@ type SessionPanel struct {
 	// ("opus/high/auto/folder"), which Start sends back. Continues is what
 	// Continue resumes the stopped session with, which Continue sends
 	// back: the row's options but for the mode of a session that ran in
-	// Bypass permissions, which its card says (SessionStopped).
+	// Bypass permissions, which its card says (SessionStopped). A session
+	// that comes back has it too, for Continue and for the reader's
+	// message, which resumes it.
 	Choice, Continues string
 }
 
@@ -72,6 +88,17 @@ type SessionItem struct {
 	Tool   string // SessionItemTool, SessionItemAnswer: the tool's name
 	Detail string // SessionItemTool, SessionItemAnswer: what it acts on
 	Failed bool   // SessionItemTool: its result was an error
+	// BySlk marks a SessionItemYou slk sent by itself: the message that
+	// continues a session whose turn was lost.
+	BySlk bool
+	// Note is what slk added to a SessionItemYou as the session got it,
+	// after the message's own text: its note on what the lost process ran
+	// in the background.
+	Note string
+	// SessionItemLost: the work the session ran in the background when
+	// slk lost it, and whether slk had missed lines of it.
+	Work        []SessionWork
+	WorkUnknown bool
 	// SessionItemTool, past its line (sessiongroups.go): a command's
 	// output, an edit's counts and lines, the to-do list.
 	Output         string
@@ -92,6 +119,7 @@ const (
 	SessionItemError  SessionItemKind = "error"  // an error claude or slk reported
 	SessionItemNote   SessionItemKind = "note"   // a line of claude's that is no JSON
 	SessionItemAnswer SessionItemKind = "answer" // the reader's answer to an ask
+	SessionItemLost   SessionItemKind = "lost"   // where slk lost the session's process
 )
 
 // SessionAsk is the open ask: May it run Tool on Detail?
@@ -100,17 +128,33 @@ type SessionAsk struct {
 }
 
 // SessionStopped is why the session stopped, in slk's words, and the
-// last lines claude wrote to its stderr. Continue says slk can resume
-// it (continue-session); Notes say what Continue runs with other than
-// what the session ran with (an option slk no longer offers).
-// ContinueBypass says Continue resumes it in Bypass permissions: the
-// session ran in it, or the reader chose it on the row.
+// last lines claude wrote to its stderr. More is a second, smaller line
+// under Why, "" for none. Continue says slk can resume it
+// (continue-session); Notes say what Continue runs with other than what
+// the session ran with (an option slk no longer offers). ContinueBypass
+// says Continue resumes it in Bypass permissions: the session ran in it,
+// or the reader chose it on the row.
 type SessionStopped struct {
 	Why            string
+	More           string
 	Stderr         []string
 	Continue       bool
 	Notes          []string
 	ContinueBypass bool
+}
+
+// SessionHalted is the card of a session slk lost in a turn or at a
+// question, which waits for the reader: Asked is the question it waited
+// on ("" for a lost turn), Why slk's sentence for why it did not continue
+// it by itself ("" when the loss is the reason), Notes what Continue runs
+// with other than what the session ran with.
+type SessionHalted struct {
+	Asked string
+	Why   string
+	Notes []string
+	// Work says it was lost between turns while it ran work in the
+	// background, not in a turn.
+	Work bool
 }
 
 // SetSessionPanel renders v into the session part and keeps it when it
@@ -155,8 +199,8 @@ func renderSessionPanel(v SessionPanel) string {
 	if v.Ask != nil {
 		ask = v.Ask.Request
 	}
-	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-placeholder="%s" data-prestart="%t" data-choice="%s" data-continues="%s">`,
-		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, esc(v.Placeholder), v.Prestart, esc(v.Choice), esc(v.Continues))
+	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-resumes="%t" data-connecting="%t" data-placeholder="%s" data-prestart="%t" data-choice="%s" data-continues="%s">`,
+		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, v.ComesBack, v.Connecting, esc(v.Placeholder), v.Prestart, esc(v.Choice), esc(v.Continues))
 	if v.Prestart { // sessionoptions.go
 		return b.String() + sessionPrestartHTML(v) + `</div>`
 	}
@@ -165,9 +209,10 @@ func renderSessionPanel(v SessionPanel) string {
 		return b.String()
 	}
 	b.WriteString(`<div class="sp-head" data-slot="head"><span class="sp-ttl">` + pinnedIcon("claude", "") + `<span class="sp-ttlw">Claude Code</span></span>` + sessionWordHTML(v.Word) + `<span class="sp-gap"></span>`)
-	if v.Running {
+	if v.Running || v.ComesBack {
 		// Ending the session is not interrupting a turn (the box's own
-		// button, session.js): its own words, a power shape, quiet.
+		// button, session.js): its own words, a power shape, quiet. A
+		// session that comes back is ended the same way: it stays ended.
 		b.WriteString(`<button type="button" class="sp-ctl sp-end" data-action="` + ActionStopSession + `" data-key="X" title="End the session: Claude Code exits, and a new session starts fresh (X)" aria-label="End the session">` + sessionIcon("end", "") + `<span class="nm">End session</span></button>`)
 	}
 	b.WriteString(`<button type="button" class="sp-ctl" data-action="panel" data-key="s" title="Hide the panel. The session goes on." aria-label="Hide the panel">` + sessionIcon("hide", "") + `</button></div>`)
@@ -184,6 +229,8 @@ func renderSessionPanel(v SessionPanel) string {
 	switch {
 	case v.Ask != nil:
 		b.WriteString(sessionAskHTML(*v.Ask))
+	case v.Halted != nil:
+		b.WriteString(sessionHaltedHTML(*v.Halted, sessionRowWarns(v))) // sessionoptions.go
 	case v.Stopped != nil:
 		b.WriteString(sessionStoppedHTML(*v.Stopped, sessionRowWarns(v))) // sessionoptions.go
 	}
@@ -219,12 +266,83 @@ func sessionItemHTML(it SessionItem) string {
 		return `<p class="sp-turn">` + esc(it.Text) + `</p>`
 	case SessionItemError:
 		return `<p class="sp-error">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `<span>` + esc(it.Text) + `</span></p>`
+	case SessionItemLost:
+		return sessionLostHTML(it, false)
 	case SessionItemNote:
 		return `<pre class="sp-note">` + esc(it.Text) + `</pre>`
 	case SessionItemAnswer:
 		return `<p class="sp-answer">` + esc(it.Text) + ` · <b>` + esc(it.Tool) + `</b>` + sessionDetailHTML(it.Detail) + `</p>`
 	}
 	return ""
+}
+
+// sessionBySlkHTML is a message slk sent by itself, the item at index at:
+// in the reader's bubble's place, outlined where his are filled, on one
+// line that starts with whose it is. The page marks a line that cuts the
+// message (session.js, fitBySlk), and it is then a fold: its chevron
+// shows, and a click or o opens it to the message whole.
+func sessionBySlkHTML(it SessionItem, at int) string {
+	return fmt.Sprintf(`<details class="sp-you sp-byslk" data-fold="s%d"><summary>%s<span class="sp-by">slk sent this by itself:</span> <span class="sp-said">%s</span></summary></details>`,
+		at, pinnedIcon("chevron", "sp-chev"), esc(it.Text))
+}
+
+// sessionYouHTML is a message to the session, the item at index at, with
+// what slk added to it (it.Note) as slk's: one slk sent by itself is one
+// fold with the note after its own words, as the session got it; the
+// reader's is his bubble, then the note as a message slk sent by itself.
+func sessionYouHTML(it SessionItem, at int) string {
+	switch {
+	case it.BySlk && it.Note != "":
+		it.Text += "\n\n" + it.Note
+		return sessionBySlkHTML(it, at)
+	case it.BySlk:
+		return sessionBySlkHTML(it, at)
+	case it.Note != "":
+		return sessionItemHTML(SessionItem{Kind: SessionItemYou, Text: it.Text}) + sessionBySlkHTML(SessionItem{Text: it.Note}, at)
+	}
+	return sessionItemHTML(it)
+}
+
+// sessionLostHTML is the line where slk lost the session. waits says the
+// session is halted there and waits for the reader: the line is amber, as
+// everything that needs him. Once the session went on from it (slk or he
+// continued it) the line only marks the place, in the quiet ink.
+func sessionLostHTML(it SessionItem, waits bool) string {
+	cls := "sp-lost"
+	if waits {
+		cls += " sp-lost-waits"
+	}
+	return `<p class="` + cls + `">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `<span>` + esc(it.Text) + `</span></p>` + sessionLostWorkHTML(it)
+}
+
+// sessionLostWorkHTML is the work the session ran in the background when
+// slk lost it, under the line of the loss: one row for each, its kind
+// and what it was, as the open background line lists them. "" with none.
+func sessionLostWorkHTML(it SessionItem) string {
+	if len(it.Work) == 0 {
+		return ""
+	}
+	head := "It ran this in the background, which the session that comes back cannot reach:"
+	if it.WorkUnknown {
+		head = "It ran this in the background, and slk missed lines, so there may be more. The session that comes back cannot reach it:"
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="sp-lostwork"><p>` + head + `</p><ul>`)
+	for _, w := range it.Work {
+		b.WriteString(`<li><b>` + sessionWorkLabel(w.Kind) + `</b>` + sessionLostWhatHTML(w) + `</li>`)
+	}
+	b.WriteString(`</ul></div>`)
+	return b.String()
+}
+
+// sessionLostWhatHTML is what a lost task was: an agent's task as the
+// words it is, in the list's own face, and any other in the code face,
+// as the command it is.
+func sessionLostWhatHTML(w SessionWork) string {
+	if sessionWorkKind(w.Kind) == "agent" && w.What != "" {
+		return ` <span>` + esc(w.What) + `</span>`
+	}
+	return sessionDetailHTML(w.What)
 }
 
 // sessionDetailHTML is a tool's detail, in the code face, after its name.
@@ -246,6 +364,41 @@ func sessionAskHTML(a SessionAsk) string {
 	fmt.Fprintf(&b, `<div class="sp-acts"><button type="button" class="sp-btn" data-action="%s" data-allow="false" data-request="%s">Deny<kbd>n</kbd></button>`, ActionAnswerSession, esc(a.Request))
 	fmt.Fprintf(&b, `<button type="button" class="sp-btn sp-main" data-action="%s" data-allow="true" data-request="%s">Allow<kbd>y</kbd></button></div>`, ActionAnswerSession, esc(a.Request))
 	b.WriteString(`<p class="sp-hint">Or write in the box below: Enter denies it with your words.</p></div>`)
+	return b.String()
+}
+
+// sessionHaltedHTML is the card of a session slk lost in a turn or at a
+// question: what was lost, why slk did not continue it by itself, and
+// Continue, which sends [claude_code]'s continue_message; the box under
+// it takes the reader's own words instead, and says so itself. It has
+// the Stopped card's shape (sessionStoppedHTML): the state's shape before
+// the bold sentence, here the amber triangle, the lines under it, and
+// the buttons as its last row. The word Halted is in the panel's head.
+// The row is this session's own, so with rowWarns (its mode, which
+// Continue resumes it in, is Bypass permissions) the warning sits beside
+// Continue.
+func sessionHaltedHTML(h SessionHalted, rowWarns bool) string {
+	var b strings.Builder
+	b.WriteString(`<div class="sp-halted" role="group" aria-label="The session halted"><p class="sp-why">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `<span>`)
+	if h.Asked != "" {
+		b.WriteString(`<b>slk lost the session while it waited for your answer to:</b> ` + esc(h.Asked) + `</span></p>`)
+		b.WriteString(`<p class="sp-cnote">The question is gone too. Continue, and it asks again if it still needs to.</p>`)
+	} else if h.Work {
+		b.WriteString(`<b>slk lost the session while it ran work in the background.</b></span></p>`)
+	} else {
+		b.WriteString(`<b>slk lost the session in the middle of a turn.</b></span></p>`)
+	}
+	if h.Why != "" {
+		b.WriteString(`<p class="sp-cnote">` + esc(h.Why) + `</p>`)
+	}
+	for _, n := range h.Notes {
+		b.WriteString(`<p class="sp-cnote">` + esc(n) + `</p>`)
+	}
+	warning := ""
+	if rowWarns {
+		warning = sessionWarningHTML(true)
+	}
+	b.WriteString(sessionActsHTML(warning, `<button type="button" class="sp-btn sp-main" data-action="`+ActionContinueSession+`" data-key="c" title="Continue this session where it was lost (c)">Continue<kbd>c</kbd></button>`) + `</div>`)
 	return b.String()
 }
 
@@ -271,6 +424,9 @@ func sessionStoppedHTML(s SessionStopped, rowWarns bool) string {
 		}
 	}
 	b.WriteString(`<p class="sp-why">` + pinnedIcon(string(pinned.ShapeSquare), "") + `<span><b>` + esc(s.Why) + `</b></span></p>`)
+	if s.More != "" {
+		b.WriteString(`<p class="sp-cnote">` + esc(s.More) + `</p>`)
+	}
 	if len(s.Stderr) > 0 {
 		b.WriteString(`<pre class="sp-stderr" aria-label="The last lines Claude Code wrote to stderr">` + esc(strings.Join(s.Stderr, "\n")) + `</pre>`)
 	}

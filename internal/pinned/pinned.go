@@ -101,10 +101,21 @@ type Session struct {
 	State     SessionState
 	Since     time.Time // start of State: "Halted 18 h"
 	HaltCause string    // "the Mac went to sleep", "it could not reach the API"
-	Question  string
-	Missed    int
-	Folder    string
-	StartedAt time.Time
+	// HaltSentence is the whole sentence for why it halted, where its
+	// source has one of its own ("slk lost its session in the middle of
+	// a turn."); it stands in place of "… stopped by itself when
+	// HaltCause."
+	HaltSentence string
+	Question     string
+	Missed       int
+	Folder       string
+	StartedAt    time.Time
+	// Connecting says slk has not heard from the claude host whether the
+	// session still runs. State is then what slk last saw of it, which it
+	// does not know to hold now, so the session's own word says
+	// "Connecting" in its place (SessionWord). The thread's place and its
+	// row's word still go by State: they do not jump for a few seconds.
+	Connecting bool
 	// TurnEndAt is when its newest finished turn ended, as this slk saw
 	// it end: zero before one has, and after a restart of slk, which
 	// keeps it in memory only. The unit's activity counts it (ActivityAt).
@@ -176,6 +187,7 @@ const (
 	KindReading        Kind = "reading"
 	KindSessionWorking Kind = "session-working"
 	KindStopped        Kind = "stopped"
+	KindConnecting     Kind = "connecting"
 )
 
 // Shape is the name of the glyph drawn beside a word.

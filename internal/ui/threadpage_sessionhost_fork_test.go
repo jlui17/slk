@@ -66,34 +66,43 @@ func TestHostLost_TheSessionRunsOnWhileSlkReconnects(t *testing.T) {
 	}
 }
 
-// 30 s without the host: each session slk ran reads stopped with it, and
-// offers Continue; so does one a welcome no longer names.
-func TestHostLost_After30sOrAWelcomeWithoutItTheSessionStopped(t *testing.T) {
-	app, _, k, now := followStarted(t)
+// 30 s without the host: each session slk ran shows lost, not stopped
+// (one in a turn reads Halted, with Continue), and so does one a welcome
+// no longer names. A host that comes back with the session takes it up
+// again, and the line that said it was lost goes.
+func TestHostLost_After30sOrAWelcomeWithoutItTheSessionIsLost(t *testing.T) {
+	app, fakes, k, now := followStarted(t)
 	play(t, app, counted(t, "plain", k, "r1")[:4])
+	calls := len(fakes.host)
 	app.Update(ClaudeHostLostMsg{})
 	*now = now.Add(reconnectFor)
 	runPinned(app, reducePinnedOnly(app, claudeReconnectMsg{}))
 	tr := app.followTranscript(k)
-	if tr.State != pinned.StateStopped || tr.Exit.Reason != hostStopped {
-		t.Fatalf("%s %+v", tr.State, tr.Exit)
+	if tr.State != pinned.StateStopped || !tr.Halted() || tr.Exit != nil {
+		t.Fatalf("%s lost %d %+v", tr.State, tr.Lost, tr.Exit)
 	}
-	if v := panelOf(app, k); v.HostNote != "" || v.Stopped == nil || v.Stopped.Why != "The claude host stopped." {
-		t.Errorf("foot %q stopped %+v", v.HostNote, v.Stopped)
+	if v := panelOf(app, k); v.HostNote != "Reconnecting to the claude host…" || v.Stopped != nil || v.Halted == nil || !v.ComesBack {
+		t.Errorf("foot %q stopped %+v halted %+v", v.HostNote, v.Stopped, v.Halted)
+	}
+	if got := len(fakes.host); got != calls {
+		t.Errorf("with no host slk asked it for something: %q", fakes.host[calls:])
 	}
 	// The host comes back after all: its welcome takes the session up
 	// again, with what slk showed.
 	items := len(tr.Items)
 	welcome(app, claudesession.HostSession{Key: sessionKey(k), Run: "r1", SessionID: app.follows.records[k].SessionID, N: 9, InTurn: true})
-	if tr := app.followTranscript(k); tr.State != pinned.StateWorking || len(tr.Items) < items {
+	if tr := app.followTranscript(k); tr.State != pinned.StateWorking || len(tr.Items) != items-1 {
 		t.Errorf("the host back: %s, %d items of %d", tr.State, len(tr.Items), items)
 	}
 
 	app, _, k, _ = followStarted(t)
 	play(t, app, counted(t, "plain", k, "r1")[:4])
 	welcome(app)
-	if tr := app.followTranscript(k); tr.State != pinned.StateStopped || tr.Exit.Reason != hostStopped {
-		t.Errorf("a welcome without it: %s %+v", tr.State, tr.Exit)
+	if tr := app.followTranscript(k); tr.State != pinned.StateStopped || !tr.Halted() {
+		t.Errorf("a welcome without it: %s lost %d", tr.State, tr.Lost)
+	}
+	if v := panelOf(app, k); v.Halted == nil || v.Stopped != nil {
+		t.Errorf("a welcome without it: stopped %+v halted %+v", v.Stopped, v.Halted)
 	}
 }
 
@@ -112,8 +121,8 @@ func TestRestart_TheWelcomeTakesUpTheSessionThatRanOn(t *testing.T) {
 		t.Fatalf("connects %v", fakes.connects)
 	}
 	tr := again.followTranscript(k)
-	if tr.State != pinned.StateStopped {
-		t.Fatalf("before the welcome: %s", tr.State)
+	if tr.State != pinned.StateStopped || !tr.AwaitsHost {
+		t.Fatalf("before the welcome: %s awaits %t", tr.State, tr.AwaitsHost)
 	}
 	r := store.recs[k]
 	welcome(again, claudesession.HostSession{Key: sessionKey(k), Run: "r1", SessionID: r.SessionID, N: 16, InTurn: true})

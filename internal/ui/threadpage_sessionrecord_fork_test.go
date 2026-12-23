@@ -22,6 +22,8 @@ type fakeRecordStore struct {
 	log   []string
 	// prunes is each PruneSessionRecords's arguments.
 	prunes [][2]time.Time
+	// failContinued is SaveSessionContinued's error, nil for none.
+	failContinued error
 }
 
 func newFakeRecords() *fakeRecordStore {
@@ -69,18 +71,52 @@ func (s *fakeRecordStore) SaveSessionRecord(r claudesession.Record) error {
 	return nil
 }
 
-func (s *fakeRecordStore) SaveSessionState(team, ch, ts, id string, state pinned.SessionState, at time.Time, ended string) error {
+func (s *fakeRecordStore) SaveSessionState(st claudesession.Record) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k := pinned.Key{Team: team, Channel: ch, Thread: ts}
+	k := recordKey(st)
 	r, ok := s.recs[k]
-	if !ok || r.SessionID != id {
+	if !ok || r.SessionID != st.SessionID {
 		return nil
 	}
-	r.State, r.StateAt, r.Ended = state, at, ended
+	r.State, r.StateAt, r.Ended, r.EndedBy, r.Question = st.State, st.StateAt, st.Ended, st.EndedBy, st.Question
 	s.recs[k] = r
-	s.log = append(s.log, strings.TrimSpace(fmt.Sprintf("record %s %s", state, ended)))
+	s.log = append(s.log, strings.TrimSpace(fmt.Sprintf("record %s %s", st.State, st.Ended)))
 	return nil
+}
+
+// SaveSessionContinued fails with failContinued, for the test of a write
+// slk's own continue waits on.
+func (s *fakeRecordStore) SaveSessionContinued(c claudesession.Record) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failContinued != nil {
+		return s.failContinued
+	}
+	k := recordKey(c)
+	r, ok := s.recs[k]
+	if !ok || r.SessionID != c.SessionID {
+		return nil
+	}
+	r.AutoContinued, r.AutoContinueOpen, r.HaltWhy = c.AutoContinued, c.AutoContinueOpen, c.HaltWhy
+	s.recs[k] = r
+	s.log = append(s.log, strings.TrimSpace(fmt.Sprintf("continued open=%t %s", c.AutoContinueOpen, c.HaltWhy)))
+	return nil
+}
+
+// SaveSessionContinuedIfUndecided holds the cache's condition (its own
+// test is in internal/cache), and fails as SaveSessionContinued does.
+func (s *fakeRecordStore) SaveSessionContinuedIfUndecided(c claudesession.Record) (bool, error) {
+	s.mu.Lock()
+	r, ok := s.recs[recordKey(c)]
+	s.mu.Unlock()
+	if s.failContinued != nil {
+		return false, s.failContinued
+	}
+	if !ok || r.SessionID != c.SessionID || r.Ended != "" || r.EndedBy != "" || r.HaltWhy != "" || r.AutoContinueOpen {
+		return false, nil
+	}
+	return true, s.SaveSessionContinued(c)
 }
 
 func (s *fakeRecordStore) SaveSessionRecordOption(team, ch, ts, id string, opt claudesession.Option, value string) error {
@@ -192,10 +228,11 @@ func TestSessionRecord_KeptAtStartAndAtEachStateNotAtEachLine(t *testing.T) {
 	}
 }
 
-// A session slk was running when it quit comes back after a restart as
-// a stopped session that says so, with the items it kept, and Continue;
-// slk asks the host for nothing.
-func TestSessionRecord_ARestartShowsTheSessionStoppedWithContinue(t *testing.T) {
+// After a restart a session nobody ended shows as it was, with the items
+// slk kept, and asks the host for nothing; the welcome that lacks it
+// shows it lost where slk last saw it (threadpage_sessionlost_fork_test.go
+// has what happens then).
+func TestSessionRecord_ARestartShowsTheSessionAsItWas(t *testing.T) {
 	store := newFakeRecords()
 	app, _, k, pageURL, now := recordApp(t, store)
 	followAct(t, app, pageURL, gui.ActionStartSession, "f1", k)
@@ -206,24 +243,28 @@ func TestSessionRecord_ARestartShowsTheSessionStoppedWithContinue(t *testing.T) 
 
 	again, fakes, _, _, _ := recordApp(t, store)
 	tr := again.followTranscript(k)
-	if tr == nil || tr.State != pinned.StateStopped || tr.Exit.Words != "Stopped while slk was away. It was working when slk last saw it." {
+	if tr == nil || tr.State != pinned.StateStopped || tr.Lost != claudesession.LostTurn || !tr.AwaitsHost {
 		t.Fatalf("restored %+v", tr)
 	}
 	if got := fakes.calls(); got != "permalink [] host []" {
 		t.Errorf("a restart asked %s", got)
 	}
-	if s := again.followSession(k); s.State != pinned.StateStopped {
-		t.Errorf("the pinned thread's session reads %s", s.State)
+	if s := again.followSession(k); s.State != pinned.StateWorking {
+		t.Errorf("before the welcome the pinned thread's session reads %s", s.State)
+	}
+	welcome(again)
+	if s := again.followSession(k); s.State != pinned.StateHalted {
+		t.Errorf("after the welcome the pinned thread's session reads %s", s.State)
 	}
 	v := again.buildSessionPanel(sessionPanelFed{team: k.Team, ch: k.Channel, ts: k.Thread}, pinClock)
-	if v.Stopped == nil || v.Stopped.Why != "Stopped while slk was away. It was working when slk last saw it." || !v.Stopped.Continue {
-		t.Errorf("panel %+v", v.Stopped)
+	if v.Stopped != nil || v.Halted == nil || !v.ComesBack {
+		t.Errorf("panel stopped %+v halted %+v", v.Stopped, v.Halted)
 	}
 	texts := []string{}
 	for _, it := range v.Items {
 		texts = append(texts, it.Text)
 	}
-	if got := strings.Join(texts, " | "); !strings.Contains(got, "/follow-slack-thread") || !strings.Contains(got, "Reading the thread first.") || !strings.HasSuffix(got, "slk last saw it here.") {
+	if got := strings.Join(texts, " | "); !strings.Contains(got, "/follow-slack-thread") || !strings.Contains(got, "Reading the thread first.") || !strings.HasSuffix(got, "slk lost the session here. What it did after this is not shown.") {
 		t.Errorf("items %s", got)
 	}
 	// Its options row shows the thread's next session as this one ran.
@@ -249,14 +290,17 @@ func TestSessionRecord_AStoppedSessionKeepsItsWords(t *testing.T) {
 	}
 }
 
-// restoredApp is an App after a restart whose thread's session stopped
-// when slk quit in state, with options.
+// restoredApp is an App after a restart whose thread's session the
+// reader ended while it was in state, with options: it reads Stopped,
+// with Continue. lostApp (threadpage_sessionlost_fork_test.go) is one
+// nobody ended.
 func restoredApp(t *testing.T, state pinned.SessionState, opts claudesession.Options) (*App, *followFakes, *fakeRecordStore, pinned.Key, string) {
 	t.Helper()
 	store := newFakeRecords()
 	k := pinKey(pinnedAgo(300)) // followApp's pinned thread
 	store.recs[k] = claudesession.Record{Team: k.Team, Channel: k.Channel, Thread: k.Thread, SessionID: claudesession.NewSessionID(),
-		Folder: "/src/kiosk", Options: opts, StartedAt: pinClock.Add(-time.Hour), State: state, StateAt: pinClock.Add(-time.Minute)}
+		Folder: "/src/kiosk", Options: opts, StartedAt: pinClock.Add(-time.Hour), State: state, StateAt: pinClock.Add(-time.Minute),
+		Ended: stoppedByReader, EndedBy: claudesession.EndedByReader}
 	app, fakes, _, pageURL, _ := recordApp(t, store)
 	return app, fakes, store, k, pageURL
 }
@@ -346,11 +390,46 @@ func TestContinueSession_TheHostsRefusalShowsOnTheCard(t *testing.T) {
 	followAct(t, app, pageURL, gui.ActionContinueSession, "c1", k)
 	waitPinnedWrites(app)
 	v := app.buildSessionPanel(sessionPanelFed{team: k.Team, ch: k.Channel, ts: k.Thread}, pinClock)
-	if v.Stopped == nil || v.Stopped.Why != "Claude Code no longer has this session (its file is gone, perhaps past its 30 days), so it cannot continue." || !v.Stopped.Continue {
+	// Claude Code no longer has it: no Continue is offered again, only a
+	// new session (the fixture resume-refused shows its transcript stays).
+	// The card says what it means for him, and the host's reason under
+	// it; the record keeps the host's words.
+	const why = "Claude Code no longer has this session (its file is gone, perhaps past its 30 days), so it cannot continue."
+	gone := func(s *gui.SessionStopped) bool {
+		return s != nil && s.Why == "Claude Code no longer has this session, so it cannot continue." && s.More == "Its file is gone, perhaps past its 30 days." && !s.Continue
+	}
+	if !gone(v.Stopped) {
 		t.Errorf("%+v", v.Stopped)
 	}
-	if r := store.recs[k]; r.State != pinned.StateWorking || !strings.HasPrefix(r.Ended, "Claude Code no longer has") {
+	if r := store.recs[k]; r.State != pinned.StateWorking || r.Ended != why || r.EndedBy != claudesession.EndedGone {
 		t.Errorf("record %+v", r)
+	}
+	calls := len(fakes.host)
+	if got := followAct(t, app, pageURL, gui.ActionContinueSession, "c2", k); got != "refused This thread has no session slk can continue. Start a new one." || len(fakes.host) != calls {
+		t.Errorf("a second continue: %q, host calls %q", got, fakes.host[calls:])
+	}
+	// And after a restart of slk.
+	again, f, _, _, _ := recordApp(t, store)
+	welcome(again)
+	if v := panelOf(again, k); !gone(v.Stopped) {
+		t.Errorf("after a restart: %+v", v.Stopped)
+	}
+	if got := f.calls(); got != noHostCalls {
+		t.Errorf("the restarted slk asked %s", got)
+	}
+}
+
+// A worktree that is gone can be put back, so that refusal keeps Continue.
+func TestContinueSession_AWorktreeThatIsGoneKeepsContinue(t *testing.T) {
+	app, fakes, store, k, pageURL := restoredApp(t, pinned.StateWorking, ranWith)
+	fakes.fail["resume"] = claudesession.RefusedError{Reason: "The worktree slack-1 is gone, so it was not continued"}
+	followAct(t, app, pageURL, gui.ActionContinueSession, "c1", k)
+	waitPinnedWrites(app)
+	if v := panelOf(app, k); v.Stopped == nil || v.Stopped.Why != "The worktree slack-1 is gone, so it was not continued." || !v.Stopped.Continue {
+		t.Errorf("%+v", v.Stopped)
+	}
+	if r := store.recs[k]; r.EndedBy != claudesession.EndedByClaude {
+		t.Errorf("record ended by %q", r.EndedBy)
 	}
 }
 

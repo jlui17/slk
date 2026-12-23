@@ -1913,7 +1913,14 @@ var twoSlkWriters = map[string]string{
 	"pageEditThreadGroup": "left out: writes a group's name and icon, no pin",
 	"setPinnedTitles":     "left out: writes the title columns, which no whole-pin save carries (withTitlesOf)",
 	"pageRenameThread":    "left out: writes the title columns, which no whole-pin save carries (withTitlesOf)",
-	"sessionWrite":        "left out: writes the session tables, which move the pins' version and hold no pin",
+	"sessionWriteThen":    "left out: writes the session tables, which move the pins' version and hold no pin",
+	"sessionWrite":        "left out: writes the session tables",
+	"continueByItself":    "left out: writes the session tables",
+	"continueFailed":      "left out: writes the session tables",
+	"decisionOver":        "left out: writes the session tables",
+	"lostEndedByReader":   "left out: writes the session tables",
+	"lostToAskedStop":     "left out: writes the session tables",
+	"waits":               "left out: writes the session tables",
 	"keepSession":         "left out: writes the session tables",
 	"keepRecordOption":    "left out: writes the session tables",
 	"sessionStarted":      "left out: writes the session tables",
@@ -1926,7 +1933,7 @@ func TestPinnedTwoSlks_KnowsEveryWriter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	queues := map[string]bool{"savePinned": true, "changePinned": true, "pinnedWrite": true, "queuePinnedWrite": true, "pinnedGroupWrite": true, "sessionWrite": true, "enqueue": true}
+	queues := map[string]bool{"savePinned": true, "changePinned": true, "pinnedWrite": true, "queuePinnedWrite": true, "pinnedGroupWrite": true, "sessionWrite": true, "sessionWriteThen": true, "enqueue": true}
 	found := map[string]bool{}
 	for _, file := range pkgs["ui"].Files {
 		for _, d := range file.Decls {

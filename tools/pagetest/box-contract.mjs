@@ -54,7 +54,6 @@ const known = [
   { box: 'session', row: 'keeps reload', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload' },
   { box: 'session', row: 'fills', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload, so no text comes back to stand at its height' },
   { box: 'session', row: 'send-state', branch: 'session-box-keeps-text', fault: 'after a send the button keeps the word it had with text in the box until slk next draws the panel' },
-  { box: 'session', row: 'placeholder', branch: '', fault: 'a placeholder too long for one line wraps to the box\'s two lines and is cut there, with no ellipsis' },
 ];
 
 const q = JSON.stringify;

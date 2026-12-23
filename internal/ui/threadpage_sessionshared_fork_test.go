@@ -355,8 +355,8 @@ func TestHostLost_AfterGivingUpSlkDialsOnAndContinueTakesARunningSessionUp(t *te
 		t.Errorf("continue: %q", got)
 	}
 	tr = app.followTranscript(k)
-	if v := panelOf(app, k); tr.State != pinned.StateStopped || v.Stopped == nil || v.Stopped.Why != "The claude host stopped." || len(fakes.connects) != dials+1 {
-		t.Fatalf("after the refusal: %s %+v, hellos %d -> %d", tr.State, v.Stopped, dials, len(fakes.connects))
+	if v := panelOf(app, k); tr.State != pinned.StateStopped || !tr.Halted() || v.Halted == nil || len(fakes.connects) != dials+1 {
+		t.Fatalf("after the refusal: %s halted %+v, hellos %d -> %d", tr.State, v.Halted, dials, len(fakes.connects))
 	}
 	welcome(app, claudesession.HostSession{Key: sessionKey(k), Run: "r1", SessionID: fakes.ids[0], N: 9, InTurn: true})
 	if tr = app.followTranscript(k); tr.State != pinned.StateWorking {

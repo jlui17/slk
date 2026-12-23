@@ -17,14 +17,18 @@ import (
 //     continue it was made for (follows.bypassNext). It is never written
 //     to the thread's kept options nor to a stopped session's record, so
 //     no later session, no other slk and no restart runs with it.
-//   - It is withdrawn when the reader chooses another mode, and when a
-//     session this slk did not start comes to the thread.
+//   - It is withdrawn when the reader chooses another mode, when a
+//     session this slk did not start comes to the thread, and when slk
+//     continues the thread's lost turn by itself: that continue runs with
+//     the record's options, never with the choice (resumeSession).
 //   - [claude_code] cannot make it a default and a kept row cannot hold
 //     it: a row that shows it from either refuses the start
 //     (bypassRefusal).
 //   - It goes to the host only in a start or a continue the reader
-//     pressed, with the row still showing it as the request goes out. A
-//     running session is never changed to it.
+//     pressed, with the row still showing it as the request goes out, or
+//     in the resume of a session that already ran in it and comes back
+//     (threadpage_sessionlost_fork.go): at his message, or in slk's own
+//     continue of a lost turn. A running session is never changed to it.
 //   - A session's record holds it only once the session started in it:
 //     Continue resumes that session as it ran, and its card says so
 //     above the buttons. A new session started beside a stopped one does
@@ -82,9 +86,12 @@ func (f *follows) bypassRefusal(k pinned.Key) string {
 // choose it for the session ([claude_code] or a kept row names it). The
 // start is refused then until the reader chooses a mode, and the page
 // sends no choice of an item marked chosen: so the one the refusal asks
-// for stays one a press can choose.
+// for stays one a press can choose. A session that comes back, or one
+// slk has not heard about from the claude host yet, is as one that
+// runs: its row is its own, and Bypass permissions there is the mode it
+// started in, which the reader chose for it.
 func (f *follows) bypassToChoose(k pinned.Key, v gui.SessionPanel) gui.SessionPanel {
-	if v.Running || f.bypassChosen(k) {
+	if v.Running || v.ComesBack || v.Connecting || f.bypassChosen(k) {
 		return v
 	}
 	for i, r := range v.Options {

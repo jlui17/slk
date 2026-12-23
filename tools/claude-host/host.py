@@ -9,6 +9,8 @@
 # ends. A client leaving stops nothing. The host exits by itself once no
 # session runs and no client is attached for 60 s, on SIGTERM, and on the
 # shutdown op (tools/claude-host.sh stop); each way stops every session.
+# Only the shutdown op is a stop that was asked for: its exits say so
+# (by_request), and slk continues none of those sessions by itself.
 # Once host.py changed on disk it also exits as soon as no session runs,
 # so the clients' next dial starts the new code.
 #
@@ -16,8 +18,10 @@
 # folder), secret (0600, a new one at each start), host.sock (0600),
 # children.json (each claude it runs: pid, start time, key, session id;
 # a host started after a crash ends those whose start time still
-# matches), models.json (the model of each alias, as Claude Code last
-# said it to a session), host.log (lifecycle lines only, never message text).
+# matches), stopped.json (each session a stop that was asked for ended,
+# by key, until a session starts for the key again: the next host names
+# them in its welcome), models.json (the model of each alias, as Claude
+# Code last said it to a session), host.log (lifecycle lines only, never message text).
 #
 # A connection is taken only from a process of the host's own user (the
 # socket's peer credentials) whose first line is {"secret": ...}, the
@@ -52,7 +56,7 @@
 #     hello     {since: {key: {run, n}}}         answered {protocol, host_id, code, stale, sessions: [{key, run,
 #                                               session_id, folder, worktree, options, started_at, n,
 #                                               in_turn, asks: [open asks' lines] | exit, lost}],
-#                                               models: as about's},
+#                                               models: as about's, stopped: [{key, session_id}]},
 #                                               then each session's buffered events after n (all
 #                                               of them when run is not the session's), then live
 #   A client gets events from its first request on, but for about, status
@@ -62,7 +66,10 @@
 #   connection gets a session's events in the order of n. Each session
 #   keeps its last 2,000 events or 8 MB; an ended one's, and its exit,
 #   stay 30 min. lost counts the events after n that fell out. stale says
-#   host.py changed on disk since this host started. A client that reads
+#   host.py changed on disk since this host started. stopped names each
+#   session a shutdown request ended (this host's or one before it), for
+#   which no session started since: its client was not attached to see
+#   the exit, or was. A client that reads
 #   nothing for 10 s while events wait for it is dropped.
 #   events, to every connection (n counts the session's own events, from 1)
 #     {key, seq, n, started: {folder, options, worktree, session_id, run}}   run names this run's n
@@ -80,7 +87,12 @@
 #     {key, seq, models: {<alias>: {id}}}       the models claude listed to this session
 #     {key, seq, line: <one JSON object claude wrote>}
 #     {key, seq, text: <a line claude wrote that is not a JSON object>}
-#     {key, seq, exit: {code, signal, by_stop, reason, stderr: [last lines]}}
+#     {key, seq, exit: {code, signal, by_stop, by_host, by_request, reason, stderr: [last lines]}}
+#                                               by_stop: a client's stop ended it;
+#                                               by_host: the host's own end did;
+#                                               by_request: and that end was asked
+#                                               for (the shutdown request), where a
+#                                               signal's was not
 #
 # The host reads claude's lines only to answer what it must: a permission
 # ask (can_use_tool) waits for the reader's answer, a cancel withdraws it,
@@ -505,6 +517,8 @@ class Session:
         self.pending = collections.OrderedDict()  # request_id -> input, oldest first
         self.stderr = collections.deque(maxlen=STDERR_KEEP)
         self.stopping = False
+        self.by_host = False  # the host's own end stopped it, not a client's stop
+        self.by_request = False  # and that end was asked for (the shutdown request)
         self.ended = threading.Event()
         self.next_request = 0
         self.ask_lines = {}  # request_id -> the open ask's line, for a client that comes back
@@ -687,11 +701,12 @@ class Session:
         self.host.emit(self.key, {"answered": {"request_id": request_id, "allow": allow, "text": "" if allow else text}})
         return None
 
-    def stop(self):
+    def stop(self, by_host=False, by_request=False):
         with self.lock:
             if self.stopping:
                 return
             self.stopping = True
+            self.by_host, self.by_request = by_host, by_host and by_request
         threading.Thread(target=self.stop_steps, daemon=True).start()
 
     def stop_steps(self):
@@ -722,14 +737,19 @@ class Session:
         # left behind): they go with it.
         self.signal(signal.SIGKILL)
         sig = -code if code < 0 else None
-        if self.stopping:
+        if self.by_request:
+            reason = "the claude host was stopped"
+        elif self.by_host:
+            reason = "the claude host stopped"
+        elif self.stopping:
             reason = "stopped"
         elif sig:
             reason = "killed by signal %d" % sig
         else:
             reason = "exited with code %d" % code
-        self.host.ended(self, {"code": None if sig else code, "signal": sig, "by_stop": self.stopping,
-                               "reason": reason, "stderr": list(self.stderr)})
+        self.host.ended(self, {"code": None if sig else code, "signal": sig, "by_stop": self.stopping and not self.by_host,
+                               "by_host": self.by_host, "by_request": self.by_request, "reason": reason,
+                               "stderr": list(self.stderr)})
         self.ended.set()
         with self.lock:
             waiting, self.waiting = list(self.waiting.values()), {}
@@ -745,6 +765,9 @@ class Host:
         self.secret = secret.encode()
         self.children_path = os.path.join(folder, "children.json")
         self.children_lock = threading.Lock()  # one write of children.json at a time
+        self.stopped_path = os.path.join(folder, "stopped.json")
+        self.stopped = self.read_stopped()  # key -> session id: what an asked stop ended
+        self.asked = False  # the shutdown request asked this host to stop
         self.models_path = os.path.join(folder, "models.json")
         self.models = self.read_models()  # what its sessions' claudes said of the aliases (listed)
         self.lock = threading.Lock()
@@ -833,7 +856,8 @@ class Host:
                     sessions.append(entry)
                     replay += events
                 head = {"reply": req.get("id"), "ok": True, "protocol": PROTOCOL, "host_id": self.host_id, "code": CODE,
-                        "stale": stale(), "sessions": sessions, "models": self.models}
+                        "stale": stale(), "sessions": sessions, "models": self.models,
+                        "stopped": [{"key": k, "session_id": sid} for k, sid in sorted(self.stopped.items())]}
                 self.attach(client)
             # Out of the host's lock: a slow reader holds back only the sends.
             client.send((json.dumps(head, separators=(",", ":")) + "\n").encode() + b"".join(replay))
@@ -870,6 +894,28 @@ class Host:
                 os.replace(tmp, self.children_path)
             except OSError as e:
                 log("children.json not written:", e)
+
+    def read_stopped(self):
+        """What a stop that was asked for ended, as the last host kept it."""
+        try:
+            with open(self.stopped_path) as f:
+                kept = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(kept, dict):
+            return {}
+        return {k: sid for k, sid in kept.items() if isinstance(k, str) and isinstance(sid, str)}
+
+    def write_stopped(self):
+        """Keeps stopped.json. Called with the host's lock held, or at the
+        host's end."""
+        tmp = self.stopped_path + ".tmp"
+        try:
+            with open(tmp, "w") as f:
+                json.dump(self.stopped, f)
+            os.replace(tmp, self.stopped_path)
+        except OSError as e:
+            log("stopped.json not written:", e)
 
     def read_models(self):
         try:
@@ -1078,6 +1124,10 @@ class Host:
             return reason
         s.started = started_at(s.proc.pid)
         self.write_children()
+        # A session runs for the key again: the asked stop is over for it.
+        with self.lock:
+            if self.stopped.pop(key, None) is not None:
+                self.write_stopped()
         log("resume" if resume else "start", key, s.sid, s.proc.pid)
         with self.lock:
             run = self.buffers[key].run
@@ -1161,6 +1211,7 @@ class Host:
             return
         if op == "shutdown":
             log("shutdown asked")
+            self.asked = True
             client.send((json.dumps({"reply": req.get("id"), "ok": True}, separators=(",", ":")) + "\n").encode())
             self.done.set()
             return
@@ -1174,8 +1225,13 @@ class Host:
         self.shutting.set()
         with self.lock:
             sessions = list(self.sessions.values())
+            # A stop that was asked for is kept, for the host that starts
+            # next: slk continues none of these by itself.
+            if self.asked:
+                self.stopped.update({s.key: s.sid for s in sessions if s.sid})
+                self.write_stopped()
         for s in sessions:
-            s.stop()
+            s.stop(by_host=True, by_request=self.asked)
         for s in sessions:
             s.ended.wait(STOP_KILL_AFTER + 2)
         with self.lock:
@@ -1520,7 +1576,7 @@ def control(cmd, role, folder, as_json=False, before_file=None):
         print("The claude host for %s did not stop in %d s." % (where, STOP_KILL_AFTER + 5))
         return 1
     n = len(st["sessions"])
-    print("Stopped the claude host for %s%s." % (where, "" if not n else " and its %d session%s (Continue brings each back)" % (
+    print("Stopped the claude host for %s%s." % (where, "" if not n else " and its %d session%s (each stays stopped until you continue it or write to it in its panel)" % (
         n, "" if n == 1 else "s")))
     return 0
 

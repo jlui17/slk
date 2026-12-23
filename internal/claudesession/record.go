@@ -13,8 +13,11 @@ import (
 // A session belongs to its pinned thread (docs/fork.md, "A session
 // belongs to its pinned thread"): slk keeps a Record of each thread's
 // latest session in its cache, and the last items the panel showed, so
-// after slk restarts the panel shows them and Continue resumes the
-// conversation (claude --resume) with the id slk gave it.
+// after slk restarts the panel shows them and the session comes back
+// (claude --resume, with the id slk gave it): lost.go.
+//
+// Team, Channel and Thread together are the id of the thing the session
+// belongs to. Nothing here reads them as a Slack address.
 
 // Record is what slk keeps of a pinned thread's latest session.
 type Record struct {
@@ -33,9 +36,27 @@ type Record struct {
 	// or asks), since StateAt.
 	State   pinned.SessionState
 	StateAt time.Time
-	// Ended is slk's sentence for why it stopped ("Stopped by you."); ""
-	// while it runs, and so also when it stopped with no slk to see it.
-	Ended string
+	// Ended is slk's sentence for why it ended ("Stopped by you."), and
+	// EndedBy who ended it: EndedByReader, EndedByClaude or EndedGone.
+	// Both are "" while it runs, and when its process went with nobody
+	// ending it (the claude host died, the Mac restarted): Lost says how
+	// such a session went, and slk brings it back (lost.go). EndedByHost,
+	// with Ended "", is one lost to a claude host stopped on request.
+	Ended, EndedBy string
+	// Question is what it asks while State is asks ("May it run Bash:
+	// ls?"), so a question lost with its process can still be read.
+	Question string
+	// AutoContinued is when slk last continued it by itself after a turn
+	// of it was lost, in Unix seconds, the newest last and zeros before;
+	// AutoContinueOpen says slk has not seen the last of those start.
+	AutoContinued    [AutoContinueCap]int64
+	AutoContinueOpen bool
+	// HaltWhy is why slk decided not to continue its lost turn by itself,
+	// "" until it decides so. The decision is made once, by the slk that
+	// finds the loss first: AfterLoss reads it before anything else that
+	// could change (the time, a snooze that ended, the setting), and the
+	// session starting again clears it.
+	HaltWhy string
 	// ItemsN is the N of the last host event in the items slk kept, in
 	// the run ItemsRun: a Hello after a restart asks for what came after.
 	ItemsN   uint64
@@ -94,18 +115,12 @@ func DecodeItems(b []byte) ([]Item, WorkState, error) {
 	return s.Items, s.Work, nil
 }
 
-// awayWhile is how the card says what a session that stopped unseen was
-// doing when slk last saw it. The host outlives slk, so slk cannot tell
-// when such a session stopped: when the host stopped, or later, on its own.
-var awayWhile = map[pinned.SessionState]string{
-	pinned.StateWorking:   "Stopped while slk was away. It was working when slk last saw it.",
-	pinned.StateAsks:      "Stopped while slk was away. It was waiting for you when slk last saw it.",
-	pinned.StateFollowing: "Stopped while slk was away. It was between turns when slk last saw it.",
-}
-
-// Restored is the session r records, as slk shows it after a restart:
-// stopped, with items, the last ones slk kept of it. A session no slk saw
-// stop ends with a line where slk last saw it.
+// Restored is the session r records, as slk shows it after a restart,
+// with items, the last ones slk kept of it: no process of this slk's runs
+// it. One the reader or Claude Code ended reads Stopped with r's
+// sentence. One nobody ended is lost (lost.go), with a line where slk
+// last saw it when that was in a turn or at a question; until the claude
+// host says whether it still runs, it shows as r left it (AwaitsHost).
 func Restored(key string, r Record, items []Item, now time.Time) *Transcript {
 	folder := r.Folder
 	if r.Worktree != "" {
@@ -113,24 +128,34 @@ func Restored(key string, r Record, items []Item, now time.Time) *Transcript {
 	}
 	t := &Transcript{Key: key, Folder: folder, StartedAt: r.StartedAt, Worktree: r.Worktree, Options: r.Options, Items: items, tools: map[string]int{}}
 	if n := len(items); n > 0 && items[n-1].Kind == ItemPrompt {
-		t.keptEcho = items[n-1].Text
+		t.keptEcho = withNote(items[n-1].Text, items[n-1].Note)
 	}
-	words := r.Ended
-	if words == "" {
-		words = awayWhile[r.State]
-		if words == "" {
-			words = "Stopped while slk was away."
-		}
-		t.add(Item{Kind: ItemInfo, Text: "slk last saw it here.", At: r.StateAt})
-	}
-	t.Exit = &Exit{Words: words}
 	t.Seen, t.Run = r.ItemsN, r.ItemsRun
 	t.State, t.Since = pinned.StateStopped, r.StateAt
 	if t.Since.IsZero() {
 		t.Since = now
 	}
+	if lost := r.Lost(); lost != NotLost {
+		t.lose(lost, r.Question, r.StateAt)
+		t.lostWithWork() // lostwork.go: its kept line of the loss may hold work
+		t.HaltWhy = r.HaltWhy
+		t.AwaitsHost = true
+		return t
+	}
+	t.Exit = &Exit{Words: r.Ended, Gone: r.EndedBy == EndedGone}
 	t.Gen++
 	return t
+}
+
+// HostSaid records that the claude host answered, or that there is none
+// to: a restored session it does not run shows lost from here, and the
+// work slk kept of it is what it lost (lostwork.go).
+func (t *Transcript) HostSaid() {
+	if t.AwaitsHost {
+		t.AwaitsHost = false
+		t.workLost(t.Since)
+		t.Gen++
+	}
 }
 
 // Noted records slk's own word on the session.
@@ -138,26 +163,42 @@ func (t *Transcript) Noted(words string, now time.Time) {
 	t.add(Item{Kind: ItemInfo, Text: cut(words, maxText), At: now})
 }
 
-// Continued records that slk asked the host to continue this stopped
-// session: it runs again, and waits for the reader's prompt or, with a
-// message, works on it.
-func (t *Transcript) Continued(message string, now time.Time) {
+// Continued records that slk asked the host to run this session again,
+// which no process runs: it waits for the reader's prompt or, with a
+// message, works on it. bySlk says slk sends the message by itself (the
+// continue of a lost turn), not the reader. A session the reader or
+// Claude Code ended gets a line saying it was continued; a lost one
+// carries on where its transcript is, and its message carries slk's note
+// on what the process that went ran in the background (RestartNote).
+// sent is the prompt the host is to give the session: the message, with
+// the note after it.
+func (t *Transcript) Continued(message string, bySlk bool, now time.Time) (sent string) {
 	if t.State != pinned.StateStopped {
-		return
+		return message
+	}
+	lost := t.Lost != NotLost
+	note := ""
+	if message != "" {
+		note = t.RestartNote()
 	}
 	// The host keeps a new run's events from 1. What claude said of the
 	// last run (Chrome, fast mode) is not said of this one.
 	t.Exit, t.Asks, t.Init, t.Chrome, t.Fast, t.Unconfirmed, t.Seen, t.Run = nil, nil, false, "", "", nil, 0, ""
+	t.Lost, t.LostQuestion, t.HaltWhy, t.AwaitsHost = NotLost, "", "", false
 	t.workTrack = workTrack{} // a new process runs none of the old one's work
 	if message == "" {
 		t.add(Item{Kind: ItemInfo, Text: "Continued. It waits for your prompt.", At: now})
 		t.setState(pinned.StateFollowing, now)
-		return
+		return ""
 	}
-	t.add(Item{Kind: ItemInfo, Text: "Continued.", At: now})
-	t.add(Item{Kind: ItemPrompt, Text: cut(message, maxText), At: now})
-	t.echo = append(t.echo, message)
+	if !lost {
+		t.add(Item{Kind: ItemInfo, Text: "Continued.", At: now})
+	}
+	sent = withNote(message, note)
+	t.add(Item{Kind: ItemPrompt, Text: cut(message, maxText), Note: note, BySlk: bySlk, At: now})
+	t.echo = append(t.echo, sent)
 	t.setState(pinned.StateWorking, now)
+	return sent
 }
 
 // Adopted takes up a session the host ran on while slk was away: the
@@ -166,6 +207,15 @@ func (t *Transcript) Continued(message string, now time.Time) {
 // if it ended. Lost of them the host no longer had: a line says so.
 func (t *Transcript) Adopted(s HostSession, now time.Time) {
 	t.Exit, t.Asks, t.Unconfirmed = nil, nil, nil
+	// It runs: nothing of it was lost, and the line that said so goes.
+	// The work that line held runs on in the same process.
+	if t.Lost != NotLost && t.endsLost() {
+		if last := t.Items[len(t.Items)-1]; t.Run == s.Run && (len(last.Work) > 0 || last.WorkUnknown) {
+			t.Work = WorkState{Tasks: last.Work, Unknown: last.WorkUnknown}
+		}
+		t.Items = t.Items[:len(t.Items)-1]
+	}
+	t.Lost, t.LostQuestion, t.HaltWhy, t.AwaitsHost = NotLost, "", "", false
 	t.took(s.Options) // what it runs with now: a set while slk was away changed it
 	if t.Run != s.Run {
 		t.Run, t.Seen = s.Run, 0

@@ -93,6 +93,9 @@
   // While it works with text typed, a small Interrupt sits beside it.
   const primaries = {
     send: { action: 'send-to-session', word: 'Send', key: '↵' },
+    // A session that comes back (no process runs it, nobody ended it):
+    // his message starts it again, with what the row shows.
+    wake: { action: 'send-to-session', word: 'Send', key: '↵', title: 'Claude Code starts again and takes it' },
     queue: { action: 'send-to-session', word: 'Queue', key: '↵', title: 'Claude Code takes it when its turn ends' },
     deny: { action: 'answer-session', word: 'Deny', key: '↵' },
     interrupt: { action: 'interrupt-session', word: 'Interrupt', key: 'x', title: 'Interrupt its turn' },
@@ -129,6 +132,14 @@
   const key = () => root?.dataset.thread || '';
   const hasSession = () => drawn() && !!root.dataset.state;
   const running = () => hasSession() && root.dataset.running === 'true';
+  // resumes says no process runs the session and nobody ended it: the box
+  // takes his message, which starts it again. takes says the box takes one.
+  const resumes = () => hasSession() && root.dataset.resumes === 'true';
+  const takes = () => running() || resumes();
+  // connecting says slk has not heard from the claude host whether the
+  // session still runs: nothing in the panel but scrolling and hiding
+  // does anything, and the key line names no other key.
+  const connecting = () => hasSession() && root.dataset.connecting === 'true';
   // prestart says the part is the panel of the thread before its first
   // session; wanted holds the threads ("C/ts") whose panel he showed so.
   const prestart = () => drawn() && root.dataset.prestart === 'true';
@@ -179,10 +190,14 @@
       slk.keyed(h, next);
     }
     fitWork();
+    fitBySlk();
     if (fresh || atEnd) toEnd();
-    // A stopped session's box takes nothing: s starts a new one.
-    field.placeholder = root.dataset.placeholder || '';
-    field.disabled = !running();
+    oMoved();
+    // A stopped session's box takes nothing: s starts a new one. One that
+    // comes back takes his message.
+    fitPlaceholder();
+    field.disabled = !takes();
+    panel.classList.toggle('sp-connecting', connecting());
     if (fresh) field.value = '';
     drawPrimary(true);
     if (fresh && shownFor) closeMenu();
@@ -213,30 +228,77 @@
   }
   new ResizeObserver(fit).observe(document.getElementById('col-main'));
   for (const el of [fieldRow, optsSlot]) new ResizeObserver(fit).observe(el);
+  // The placeholder is one line whatever the field's width (session.css):
+  // a placeholder never makes the box tall. Where the field is narrower
+  // than slk's words it shows as many as fit, cut at a word's end, and an
+  // ellipsis, measured in the field's own type (a textarea's placeholder
+  // takes no text-overflow), and the field's title holds them whole. The
+  // reply box cuts its placeholder the same way (box.js, fitPlaceholder).
+  // Under an open menu the box shows none (underMenu, set by drawMenu):
+  // the menu would cut its words. Nothing else writes the placeholder.
+  const ruler = document.createElement('canvas').getContext('2d');
+  let underMenu = false;
+  function fitPlaceholder() {
+    const whole = root?.dataset.placeholder || '';
+    let shown = underMenu ? '' : whole;
+    if (shown && field.clientWidth) {
+      const cs = getComputedStyle(field);
+      const room = field.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 1;
+      ruler.font = cs.font;
+      ruler.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+      const fits = (text) => ruler.measureText(text).width <= room;
+      const words = whole.split(' ');
+      let n = words.length;
+      const cut = () => `${words.slice(0, n).join(' ').replace(/[,;:.]$/, '')}…`;
+      if (!fits(shown)) {
+        n--;
+        while (n > 1 && !fits(cut())) n--;
+        shown = cut();
+      }
+    }
+    if (field.placeholder !== shown) field.placeholder = shown;
+    field.title = whole;
+  }
+  new ResizeObserver(fitPlaceholder).observe(field);
   // The transcript's folds (sessiongroups.go: a run of tool calls, a
   // command's output, an edit's lines) are drawn shut; opened holds the
   // ones the reader opened, by thread and key, and each draw opens them again
   // before the transcript keeps to its end. o opens or folds the newest
-  // fold in view.
+  // fold in view (foldOfO), and the key line names o while there is one:
+  // "Open", or "Fold" when it is open. What is in view changes with his
+  // scroll, a fold he turns, a draw and the panel's width, and oMoved
+  // draws the key line again when o's hint is no longer the one it shows.
   const opened = new Set();
   const foldKey = (d) => `${key()} ${d.dataset.fold}`;
   talk.addEventListener('toggle', (e) => {
     if (!e.target.dataset?.fold) return;
     if (e.target.open) opened.add(foldKey(e.target));
     else opened.delete(foldKey(e.target));
+    oMoved();
   }, true);
   const keepFolds = (els) => {
     for (const el of els) for (const d of [el, ...el.querySelectorAll('details[data-fold]')]) if (d.dataset.fold) d.open = opened.has(foldKey(d));
   };
-  const foldInView = () => {
+  const foldOfO = () => {
     const t = talk.getBoundingClientRect();
-    const rows = [...talk.querySelectorAll('details[data-fold]:not(.sp-workfold):not(.sp-workend:not([data-cut])) > summary')].filter((r) => {
+    const rows = [...talk.querySelectorAll('details[data-fold]:not(.sp-workfold):not(:is(.sp-workend, .sp-byslk):not([data-cut])) > summary')].filter((r) => {
       const b = r.getBoundingClientRect();
       return b.height > 0 && b.top >= t.top && b.bottom <= t.bottom;
     });
-    const d = rows.at(-1)?.parentElement;
-    if (d?.matches('.sp-workend')) turnWork(d, !d.open);
+    return rows.at(-1)?.parentElement;
+  };
+  const foldInView = () => {
+    const d = foldOfO();
+    if (d?.matches('.sp-workend, .sp-byslk')) turnWork(d, !d.open);
     else if (d) d.open = !d.open;
+  };
+  const oSays = () => {
+    const d = foldOfO();
+    return !d ? '' : d.open ? 'Fold' : 'Open';
+  };
+  let oSaid = '';
+  const oMoved = () => {
+    if (here() && !inField() && oSays() !== oSaid) slk.keyline();
   };
   // What the session runs in the background (sessionwork.go): its line at
   // the transcript's end is a fold when it counts more than one task, and
@@ -281,6 +343,18 @@
       else if (d.open) d.open = false;
     });
   };
+  // A message slk sent by itself (sessionpanel.go) is one line. fitBySlk
+  // marks it data-cut when that line cuts it, after each draw and each
+  // change of width, and it is then a fold as an end's line is: a click
+  // or o opens it to the message whole. One that fits opens nothing.
+  const fitBySlk = () => {
+    for (const d of talk.querySelectorAll('details.sp-byslk')) {
+      d.removeAttribute('data-cut');
+      const said = d.querySelector('.sp-said');
+      if (said.scrollWidth > said.clientWidth) d.dataset.cut = 'true';
+      else if (d.open) d.open = false;
+    }
+  };
   const workFold = () => talk.querySelector('details.sp-workfold:not([data-one]), details.sp-workfold[data-cut]');
   const turnWork = (d, open, toIt = atEnd) => {
     d.open = open;
@@ -301,7 +375,7 @@
     turnWork(d, !(d.open && line.top >= view.top && line.bottom <= view.bottom), true);
   };
   talk.addEventListener('click', (e) => {
-    const d = e.target.closest?.('details:is(.sp-workfold, .sp-workend) > summary')?.parentElement;
+    const d = e.target.closest?.('details:is(.sp-workfold, .sp-workend, .sp-byslk) > summary')?.parentElement;
     if (!d) return;
     e.preventDefault(); // a line that holds nothing back opens nothing
     if (d.matches('.sp-workfold:not([data-one]), [data-cut]')) turnWork(d, !d.open);
@@ -327,11 +401,14 @@
   const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });
   const seeEnd = () => {
     atEnd = talk.scrollTop + talk.clientHeight >= talk.scrollHeight - 4;
+    oMoved();
   };
   talk.addEventListener('scroll', seeEnd, { passive: true });
   new ResizeObserver(() => {
     fitWork();
+    fitBySlk();
     if (atEnd && shownFor) toEnd();
+    oMoved();
   }).observe(talk);
 
   // After every batch of parts, once the thread's part and this one are
@@ -435,13 +512,13 @@
     send('answer-session', { request: b.dataset.request, allow, text: '' });
   }
   function interrupt() {
-    if (root?.dataset.state === 'session-working') send('interrupt-session');
+    if (running() && root.dataset.state === 'session-working') send('interrupt-session');
   }
   // stop stops the session at once, with no question: only by a Stop
   // that has been still for the still time.
   function stop(t = stillAt()) {
     const b = stopBtn();
-    if (!b || !running()) return;
+    if (!b || !takes()) return;
     if (!slk.keyStill(b, t)) {
       slk.toast('The panel just changed. Look, then press X again.', 'refused');
       return;
@@ -504,7 +581,7 @@
   // (the Send button's word changed) sends nothing and keeps the text.
   function submit(t = stillAt()) {
     const text = field.value.trim();
-    if (!text || !running()) return;
+    if (!text || !takes()) return;
     const ask = root.dataset.ask;
     // Enter in the box is his own key: only slk changing the button's
     // meaning just then (an ask, a turn) refuses it. A click must land on
@@ -514,6 +591,14 @@
       slk.toast(ask ? `A question just came. Read it, then ${again('Enter')}.` : `The panel just changed. Look, then ${again('Enter')}.`, 'refused');
       return;
     }
+    // His message starts a session that comes back with what the row
+    // shows: the row, too, must have held still, and the message names
+    // what the part says it resumes with, as Continue does.
+    const wakes = resumes();
+    if (wakes && [...optsSlot.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
+      slk.toast(`The options just changed. Look at them, then ${again('Enter')}.`, 'refused');
+      return;
+    }
     field.value = '';
     fitField();
     const giveBack = () => {
@@ -521,6 +606,7 @@
       fitField();
     };
     if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack);
+    else if (wakes) send('send-to-session', { text, shown: root.dataset.continues || '' }, giveBack);
     else send('send-to-session', { text }, giveBack);
   }
 
@@ -593,7 +679,7 @@
   // working says a turn runs now.
   const working = () => running() && root?.dataset.state === 'session-working';
   function modeNow() {
-    if (!running()) return 'send';
+    if (!running()) return resumes() ? 'wake' : 'send';
     if (root.dataset.ask) return 'deny';
     if (working()) return field.value.trim() ? 'queue' : 'interrupt';
     return 'send';
@@ -603,7 +689,7 @@
   // typing did.
   function drawPrimary(bySlk) {
     const mode = modeNow();
-    const slkNow = `${running()} ${root?.dataset.ask || ''} ${working()}`;
+    const slkNow = `${running()} ${resumes()} ${root?.dataset.ask || ''} ${working()}`;
     if (bySlk && slkNow !== primarySlk && primarySlk !== '') {
       primarySlkAt = performance.now();
       // A new meaning, or Deny for another question (the question is
@@ -617,7 +703,7 @@
       }
     }
     primarySlk = slkNow;
-    sendBtn.disabled = !running();
+    sendBtn.disabled = !takes();
     intBtn.hidden = mode !== 'queue';
     // Its words change only with its mode: a change of what a control
     // says counts as a change for the press's still time.
@@ -727,7 +813,7 @@
     else if (k === 'X') fn = () => stop(e.timeStamp);
     else if (k === 'y') fn = () => answer(true, e.timeStamp);
     else if (k === 'n') fn = () => answer(false, e.timeStamp);
-    else if (k === keys.session) fn = () => (running() ? toggle(key()) : start(e.timeStamp));
+    else if (k === keys.session) fn = () => (takes() || connecting() ? toggle(key()) : start(e.timeStamp));
     else if (k === 'c') fn = () => cont(e.timeStamp);
     else if (optionKeys[k]) fn = () => openMenu(optionKeys[k]);
     else if (k === 'Escape') fn = back;
@@ -747,7 +833,7 @@
     all: () => [
       { keys: ['j', 'k'], label: 'Scroll' },
       { keys: ['i'], label: 'Write to Claude Code' },
-      { keys: ['o'], label: 'Open or fold the newest tool calls or background end in view' },
+      { keys: ['o'], label: 'Open or fold the newest tool calls, background end or message of slk\'s in view' },
       { keys: ['r'], label: 'Open or fold what runs in the background' },
       { keys: ['y', 'n'], label: 'Allow or deny what it asks' },
       { keys: ['x'], label: 'Interrupt its turn' },
@@ -760,28 +846,35 @@
       { keys: ['Esc'], label: 'Back to the thread' },
     ],
     // The session's own acts come first: a line too narrow for every hint
-    // drops hints whole from its end (page.js, keyline), Esc and Scroll
+    // drops hints whole from its end (page.js, keyline), Esc, Scroll and o
     // before a key that acts on the session.
     hints: () => {
+      oSaid = oSays();
+      const o = oSaid ? [{ keys: ['o'], label: oSaid, run: () => here() && foldInView() }] : [];
+      if (connecting()) {
+        return [...o, { keys: ['j', 'k'], label: 'Scroll' }, { keys: [keys.session], label: 'Hide', run: () => here() && toggle(key()) }, { keys: ['Esc'], label: 'Back to the thread', run: back }];
+      }
       const out = [];
       if (askBtn(true)) {
         out.push({ keys: ['y'], label: 'Allow', run: () => here() && answer(true) });
         out.push({ keys: ['n'], label: 'Deny', run: () => here() && answer(false) });
       }
-      if (running()) out.push({ keys: ['i'], label: 'Write', run: () => here() && slk.cursor(field) });
+      if (takes()) out.push({ keys: ['i'], label: 'Write', run: () => here() && slk.cursor(field) });
       if (workFold()) out.push({ keys: ['r'], label: 'Background work', run: () => here() && toggleWork() });
-      if (root?.dataset.state === 'session-working') out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
-      if (running()) {
+      if (working()) out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
+      if (takes()) {
         out.push({ keys: ['X'], label: 'End session', run: () => here() && stop() });
-        // While it runs W and b change nothing (set at start).
-        out.push({ keys: ['m', 'p'], label: 'Model, mode' });
+        if (contBtn() && !running()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
+        // While it runs W and b change nothing (set at start); for one
+        // that comes back, W alone.
+        out.push(running() ? { keys: ['m', 'p'], label: 'Model, mode' } : { keys: ['m', 'p', 'b'], label: 'Model, mode, Chrome' });
         out.push({ keys: [keys.session], label: 'Hide', run: () => here() && toggle(key()) });
       } else {
         if (contBtn()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
         out.push({ keys: [keys.session], label: hasSession() ? 'Start a new session' : 'Start', run: () => here() && start() });
         out.push({ keys: ['m', 'p', 'W', 'b'], label: 'Model, mode, where, Chrome' });
       }
-      out.push({ keys: ['j', 'k'], label: 'Scroll' });
+      out.push(...o, { keys: ['j', 'k'], label: 'Scroll' });
       out.push({ keys: ['Esc'], label: 'Back to the thread', run: back });
       return out;
     },
@@ -851,7 +944,7 @@
   // thread's choice of it, inside his act.
   function openMenu(option) {
     const of = menuOf(option);
-    if (!shows() || !optBtn(of)) return;
+    if (!shows() || !optBtn(of) || connecting()) return;
     // A fixed option (Where or Chrome while a session runs, Chrome on a
     // Mac without it) opens nothing; its title says why, and its key says
     // the same, plainly: nothing is wrong.
@@ -870,7 +963,8 @@
     if (menu.hidden) return;
     menuClosedAt = performance.now();
     menu.hidden = true;
-    field.placeholder = root?.dataset.placeholder || '';
+    underMenu = false;
+    fitPlaceholder();
     optBtn(menuFor)?.removeAttribute('aria-expanded');
     menuFor = '';
     slk.keyline();
@@ -984,7 +1078,8 @@
     menu.style.top = `${top}px`;
     if (right - left !== menu.offsetWidth) menu.style.width = `${right - left}px`;
     const f = field.getBoundingClientRect();
-    field.placeholder = f.left < right && left < f.right && f.top < bottom && top < f.bottom ? '' : root?.dataset.placeholder || '';
+    underMenu = f.left < right && left < f.right && f.top < bottom && top < f.bottom;
+    fitPlaceholder();
   }
   addEventListener('resize', () => drawMenu());
 

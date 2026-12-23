@@ -101,6 +101,7 @@ reach
 still-clock
 session-options
 session-composer
+session-comes-back
 session-work
 #
 # These hold the only checks of their rule or look and run only in the

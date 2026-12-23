@@ -87,6 +87,19 @@
 [data-look="t3"] #session .sp-turn::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 [data-look="t3"] #session .sp-error { display: flex; align-items: baseline; gap: 7px; margin: 6px auto; font: 500 13px/20px var(--label-face); color: var(--pn-amber); }
 [data-look="t3"] #session .sp-error svg.i { position: relative; top: 2px; }
+/* Where slk lost the session: the place, in the quiet ink. Amber only
+   while the session is halted there and waits for him. */
+[data-look="t3"] #session .sp-lost { display: flex; align-items: baseline; gap: 7px; margin: 6px auto; font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-lost svg.i { position: relative; top: 2px; }
+[data-look="t3"] #session .sp-lost.sp-lost-waits { font-weight: 500; color: var(--pn-amber); }
+/* What the lost session ran in the background, under the line of the
+   loss, in from its triangle: each row its kind, then its name whole. */
+[data-look="t3"] #session .sp-lostwork { margin: -2px 0 8px 20px; font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-lostwork ul { margin: 2px 0 0; padding: 0; list-style: none; }
+[data-look="t3"] #session .sp-lostwork li { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+[data-look="t3"] #session .sp-lostwork li b { flex: none; font-weight: 500; color: var(--ink); }
+[data-look="t3"] #session .sp-lostwork li code { min-width: 0; background: none; padding: 0; color: var(--ink-muted); white-space: pre-wrap; }
+[data-look="t3"] #session .sp-lostwork li span { min-width: 0; }
 [data-look="t3"] #session .sp-note { color: var(--ink-muted); }
 [data-look="t3"] #session .sp-answer { margin: 6px auto; font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-answer b { color: var(--ink-name); font-weight: 600; }
@@ -95,11 +108,32 @@
 /* ---------- The dock: the card, the box, the foot ---------- */
 [data-look="t3"] #session .sp-dock { flex: none; padding: 4px 18px 10px; }
 [data-look="t3"] #session .sp-dock > * { max-width: var(--measure); margin-left: auto; margin-right: auto; }
-[data-look="t3"] #session .sp-ask, [data-look="t3"] #session .sp-stopped {
+[data-look="t3"] #session .sp-ask, [data-look="t3"] #session .sp-stopped, [data-look="t3"] #session .sp-halted {
   margin-bottom: 8px; padding: 12px 12px 10px 14px; border-radius: 14px; background: var(--card);
 }
 [data-look="t3"] #session .sp-ask { border: 1px solid var(--pn-amber-edge); }
 [data-look="t3"] #session .sp-stopped { border: 1px solid var(--line-strong); }
+/* A halted session's card wears the ask's amber edge: both wait for him.
+   It is built as the Stopped card, its triangle amber where that one's
+   square is grey. */
+[data-look="t3"] #session .sp-halted { border: 1px solid var(--pn-amber-edge); }
+[data-look="t3"] #session .sp-halted .sp-why svg.i { color: var(--pn-amber); }
+/* slk's own message: his bubble's place, an outline in place of its fill,
+   on one line that starts with whose it is. A line that cuts the message
+   is a fold (session.js marks it data-cut): its chevron shows, and it
+   opens to the message whole, its lines as slk sent them. */
+[data-look="t3"] #session .sp-you.sp-byslk { background: none; border: 1px dashed var(--line-strong); }
+[data-look="t3"] #session .sp-byslk > summary { display: flex; align-items: baseline; gap: 6px; min-width: 0; list-style: none; cursor: default; border-radius: 6px; }
+[data-look="t3"] #session .sp-byslk > summary::-webkit-details-marker { display: none; }
+[data-look="t3"] #session .sp-byslk > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+[data-look="t3"] #session .sp-byslk > summary > .sp-chev { color: var(--ink-muted); }
+[data-look="t3"] #session .sp-byslk:not([data-cut]) > summary > .sp-chev { display: none; }
+[data-look="t3"] #session .sp-byslk[data-cut] > summary { cursor: pointer; }
+[data-look="t3"] #session .sp-by { flex: none; font: 600 11px/16px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-said { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-look="t3"] #session .sp-byslk[data-cut][open] > summary { display: block; }
+[data-look="t3"] #session .sp-byslk[data-cut][open] > summary > .sp-chev { margin-right: 6px; }
+[data-look="t3"] #session .sp-byslk[data-cut][open] .sp-said { overflow: visible; white-space: pre-wrap; }
 [data-look="t3"] #session .sp-lab { display: flex; align-items: center; gap: 6px; font: 600 12px/18px var(--label-face); color: var(--pn-amber); }
 [data-look="t3"] #session .sp-q { margin: 3px 0 0; font: 500 14px/21px var(--label-face); color: var(--ink-bold); overflow-wrap: anywhere; }
 [data-look="t3"] #session .sp-q code { white-space: normal; }
@@ -131,7 +165,11 @@
   flex: 1; min-width: 0; min-height: 22px; max-height: 208px; resize: none; border: 0; padding: 1px 0; background: none;
   font: 400 14px/22px var(--body-face); color: var(--ink-bold); outline: none;
 }
-[data-look="t3"] #session .sp-field::placeholder { color: var(--ink-muted); opacity: 1; }
+/* The placeholder is one line at every width of the field: a placeholder
+   alone never makes the box taller than its two lines. Where its words do
+   not fit, session.js cuts them at a word's end and ends them in an
+   ellipsis (fitPlaceholder). */
+[data-look="t3"] #session .sp-field::placeholder { color: var(--ink-muted); opacity: 1; white-space: nowrap; }
 [data-look="t3"] #session .sp-field:disabled { cursor: default; }
 [data-look="t3"] #session .sp-send {
   flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 5px 0 10px;
@@ -190,6 +228,11 @@
 /* A line the row says after its buttons (fast mode went off). */
 [data-look="t3"] #session .sp-onote { flex-basis: 100%; margin: 2px 8px 0 9px; font: 400 12px/17px var(--label-face); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-opt[data-fixed] { cursor: default; }
+/* Before the claude host answered the row only says what the session ran
+   with: no option opens, so none looks pressable or shows its key. */
+[data-look="t3"] #session.sp-connecting .sp-opt { cursor: default; }
+[data-look="t3"] #session.sp-connecting .sp-opt:hover { background: none; border-color: transparent; }
+[data-look="t3"] #session.sp-connecting .sp-opt > kbd { display: none; }
 [data-look="t3"] #session .sp-fix { font-size: 11.5px; color: var(--ink-muted); }
 /* Bypass permissions, amber with the warning triangle as an ask's label
    is. The triangle is on the Mode button before the value (.sp-mark) and

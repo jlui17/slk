@@ -104,7 +104,7 @@ const drawn = () => js(`(() => { ${SEEN}
     head: seen(p.querySelector('.sp-head')), card: seen(p.querySelector('.sp-cardslot')), foot: seen(p.querySelector('.sp-foot')),
     talk: seen(talk), atEnd: !!talk && talk.scrollTop + talk.clientHeight >= talk.scrollHeight - 4, talkTop: talk?.scrollTop ?? 0,
     stderr: p.querySelector('.sp-stderr')?.textContent ?? null, tags: [...p.querySelectorAll('*')].map((e) => e.tagName.toLowerCase()).filter((t) => !['div', 'p', 'span', 'b', 'code', 'pre', 'button', 'kbd', 'svg', 'path', 'rect', 'circle', 'textarea', 'br'].includes(t)),
-    placeholder: p.querySelector('#session-box').placeholder, disabled: p.querySelector('#session-box').disabled,
+    placeholder: p.querySelector('#session-box').title /* slk's words whole: the placeholder is cut where the field is narrow */, disabled: p.querySelector('#session-box').disabled,
     line: seen(document.querySelector('.ts-linerow')),
     keys: slk.session.active(), cursor: a === document.body ? 'body' : a.id || a.tagName, col: slk.col.id,
     hints: [...document.querySelectorAll('#hints > *')].map((h) => seen(h)),
@@ -185,18 +185,18 @@ await size(1600);
 // ---------- slk's words are text ----------
 await show('crashed');
 let d = await drawn();
-check('crashed: the card says why and its button starts again, and the stderr lines show as text, "<here>" and all',
-  d.card.startsWith('Claude Code exited with code 3. fake: something broke') && d.card.includes('Start a new session s') && d.stderr === 'fake: something broke <here>\nfake: second line' && !d.tags.includes('here'), d);
+check('crashed: the card says why and how to start again, and the stderr lines show as text, "<here>" and all',
+  d.card.startsWith('Claude Code exited with code 3.') && !d.card.includes('starts a new session.') && d.card.endsWith('Start a new session s') && d.stderr === 'fake: something broke <here>\nfake: second line' && !d.tags.includes('here'), d);
 check('crashed: the box takes nothing, and says why', d.disabled && d.placeholder === 'The session stopped', d);
 await show('stopped');
 d = await drawn();
-check('stopped: the card reads "Stopped by you." and its button starts a new session', d.card.startsWith('Stopped by you. ') && d.card.includes('Start a new session s'), d.card);
+check('stopped: the card reads "Stopped by you." and its button carries the key', d.card === 'Stopped by you. Start a new session s', d.card);
 await show('asks');
 d = await drawn();
 check('asks: the card asks "May it run Bash make build?" with Deny n and Allow y', d.card.startsWith('Waits for you May it run Bash make build ? Deny n Allow y'), d.card);
 await show('working');
 d = await drawn();
-check('working: the transcript ends on Working, and the box says what a prompt does now', d.talk.endsWith('Working') && d.placeholder === 'It is working. What you send now waits for its turn to end.' && !d.disabled, d);
+check('working: the transcript ends on Working, and the box says what a prompt does now', d.talk.endsWith('Working') && d.placeholder === 'It is working. Your message waits for its turn.' && !d.disabled, d);
 
 // ---------- l in, h and Esc out ----------
 await show('following');
@@ -204,18 +204,24 @@ await inThread();
 await page.key('l');
 d = await drawn();
 check('l from the thread moves the keyboard into the panel, and the key line names its keys', d.keys && d.col === 'thread' && d.hints.includes('X End session') && d.hints.includes('s Hide') && d.hints.includes('Esc Back to the thread') && !d.hints.some((h) => h.startsWith('x ')), d.hints);
-// At 760 px the line has no room for all of them (at 1100 px it has, with
-// the options' short hint "m p Model, mode"). A hint that does not fit
-// goes whole: none is cut at the line's edge and no key stays without
-// its label, so "Esc Back to the thread" is whole or gone.
-await size(760);
-const narrow = await js(`(() => {
-  const h = document.getElementById('hints');
-  const right = h.getBoundingClientRect().right;
-  return [...h.children].filter((c) => c.getClientRects().length).map((c) => ({ text: c.textContent.replace(/\\s+/g, ' ').trim(), keys: [...c.querySelectorAll('kbd')].map((k) => k.textContent).join(''), cut: c.getBoundingClientRect().right > right + 1 }));
-})()`);
-check('at 760 px, with the keyboard in the panel, a hint the key line has no room for goes whole: none is cut at the line\'s edge and no key stays without its label',
-  narrow.length > 0 && narrow.length < d.hints.length && narrow.every((h) => !h.cut && h.text.length > h.keys.length) && !narrow.some((h) => h.keys === 'Esc' && h.text !== 'Esc Back to the thread'), { at1600: d.hints, at760: narrow });
+// Under some width the line has no room for all of them: the check looks
+// for it from 1100 px down, since the room changes with what else the
+// line holds. A hint that does not fit goes whole: none is cut at the
+// line's edge and no key stays without its label, so "Esc Back to the
+// thread" is whole or gone.
+let narrow = [];
+let narrowAt = 1100;
+for (; narrowAt >= 700; narrowAt -= 50) {
+  await size(narrowAt);
+  narrow = await js(`(() => {
+    const h = document.getElementById('hints');
+    const right = h.getBoundingClientRect().right;
+    return [...h.children].filter((c) => c.getClientRects().length).map((c) => ({ text: c.textContent.replace(/\\s+/g, ' ').trim(), keys: [...c.querySelectorAll('kbd')].map((k) => k.textContent).join(''), cut: c.getBoundingClientRect().right > right + 1 }));
+  })()`);
+  if (narrow.length < d.hints.length) break;
+}
+check('in a window too narrow for all the panel\'s hints, one the key line has no room for goes whole: none is cut at the line\'s edge and no key stays without its label',
+  narrow.length > 0 && narrow.length < d.hints.length && narrow.every((h) => !h.cut && h.text.length > h.keys.length) && !narrow.some((h) => h.keys === 'Esc' && h.text !== 'Esc Back to the thread'), { at1600: d.hints, narrowAt, narrow });
 await size(1600);
 await page.key('h');
 d = await drawn();
@@ -415,12 +421,12 @@ d = await drawn();
 }
 
 // ---------- Continue: c, only on a Continue that held still ----------
-// A session no slk saw stop shows the items slk kept, stopped, with
-// Continue. c in the panel or a click on Continue continues it, naming
+// A session the reader ended shows, after a restart, the items slk kept,
+// stopped, with Continue. c in the panel or a click on Continue continues it, naming
 // the row it showed; a c the page made, a c on a stopped card with no
 // Continue, a c pressed just as the card with Continue appears, and one
 // just as the row changes continue nothing.
-await show('quit');
+await show('ended');
 await inThread();
 from = s.posts.length;
 await js(`(() => { document.querySelector('#session [data-action="continue-session"]').click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true })); return true; })()`);
@@ -428,18 +434,18 @@ await sleep(250);
 check('no continue-session on a click or key the page made itself', !posted(from, 'continue-session').length, posted(from));
 await page.key('l');
 d = await drawn();
-check('quit: the card says it stopped while slk was away, working when slk last saw it, with Continue c and Start a new session s; the key line names "c Continue"',
-  d.card.includes('Stopped while slk was away. It was working when slk last saw it.') && !d.card.includes('continues it') && d.card.includes('Continue c') && d.card.includes('Start a new session s') && d.hints.includes('c Continue') && d.talk.includes('slk last saw it here.'), d);
-await page.shot('session-quit.png');
+check('ended: the card says he stopped it, and its buttons continue it (c) or start a new one (s); the key line names "c Continue"; its box takes nothing',
+  d.card === 'Stopped by you. Start a new session s Continue c' && d.hints.includes('c Continue') && d.disabled, d);
+await page.shot('session-ended.png');
 await page.key('c');
 await sleep(250);
 sent = sessionPosts(from);
-check('quit: c in the panel continues it (continue-session, the Target and the row it showed)', sent.length === 1 && sent[0].type === 'continue-session' && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/on', sent);
+check('ended: c in the panel continues it (continue-session, the Target and the row it showed)', sent.length === 1 && sent[0].type === 'continue-session' && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/on', sent);
 from = s.posts.length;
 await page.click('#session [data-action="continue-session"]');
 await sleep(250);
 sent = sessionPosts(from);
-check('quit: a click on Continue continues it', sent.length === 1 && sent[0].type === 'continue-session' && targetAnd(sent[0], 'shown'), sent);
+check('ended: a click on Continue continues it', sent.length === 1 && sent[0].type === 'continue-session' && targetAnd(sent[0], 'shown'), sent);
 // The row drawn again with another mode: c just then continues nothing
 // and says the options changed; c once it held still names the new row.
 // (At 1700 the row is one line with either word, with 50 px to spare. At
@@ -450,7 +456,7 @@ check('quit: a click on Continue continues it', sent.length === 1 && sent[0].typ
   await sleep(450);
   await toasts();
   from = s.posts.length;
-  const changed = fx('quit', 'session').replace('data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"', 'data-choice="opus/high/plan/folder/on" data-continues="opus/high/plan/folder/on"')
+  const changed = fx('ended', 'session').replace('data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"', 'data-choice="opus/high/plan/folder/on" data-continues="opus/high/plan/folder/on"')
     .replace('<span class="sp-on">Mode</span> <b>Auto</b>', '<span class="sp-on">Mode</span> <b>Plan</b>');
   const rowChanged = js("new Promise((ok) => { const t0 = performance.now(); const tick = () => { if ((document.querySelector('#session .sp-opt[data-option=\"mode\"] b')?.textContent || '') === 'Plan') return ok(true); if (performance.now() - t0 > 3000) return ok(false); requestAnimationFrame(tick); }; tick(); })");
   state.session = changed;
@@ -464,7 +470,7 @@ check('quit: a click on Continue continues it', sent.length === 1 && sent[0].typ
   await page.key('c');
   await sleep(250);
   sent = posted(from, 'continue-session');
-  check('quit: the row drawn again changed: c just then continues nothing and says so in the sentence slk refuses such a continue with; c once it held still names the new row',
+  check('ended: the row drawn again changed: c just then continues nothing and says so in the sentence slk refuses such a continue with; c once it held still names the new row',
     rowRedrawn && !early.length && said.includes("The session's options changed as you pressed Continue, so nothing was continued.") && sent.length === 1 && sent[0].shown === 'opus/high/plan/folder/on', { rowRedrawn, early, said, sent });
   state.session = null;
   await size(1600);
@@ -486,7 +492,7 @@ const cAfterQuit = async (at) => {
   await sleep(450);
   await toasts();
   const from = s.posts.length;
-  const after = await changeThenKey('quit', contNow, 'c', at);
+  const after = await changeThenKey('ended', contNow, 'c', at);
   await sleep(300);
   return { after, continues: posted(from, 'continue-session').length, toast: await toasts() };
 };

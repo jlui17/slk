@@ -26,7 +26,9 @@ slk.pinned.views = ['thread', 'slack', 'pick'];
 // view is the one place the frame's view changes (its data-view): one of
 // slk.pinned.views, or null, which shows the frame as it was before
 // pinned threads, with nothing in #pinned. The frame is born in 'slack'
-// (index.html): its first state, which moves nothing. A view hides what
+// (index.html), or in 'thread' when slk has a pinned thread open as the
+// page loads (internal/gui/firstview.go): its first state, which moves
+// nothing. A view hides what
 // the keyboard or the cursor may be in, so it changes as the selection
 // does: inside the reader's act, or with since, the token of the request
 // whose answer asks for it, while the reader did nothing after that

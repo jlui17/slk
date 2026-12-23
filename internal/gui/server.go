@@ -281,7 +281,7 @@ func (s *Server) SetMoves(types []string) {
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(*s.indexPage.Load())
+	_, _ = w.Write(s.firstView(*s.indexPage.Load())) // firstview.go
 }
 
 // asset serves one of the page's stylesheets, scripts or icons.

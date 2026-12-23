@@ -22,7 +22,7 @@ var kindsByGroup = map[Group][]Kind{
 // kindsNoRowShows are the kinds WordOf never gives a pinned row: the
 // sentence's word for a thread that is not pinned, and the session's own
 // words, which SessionWord gives its chip.
-var kindsNoRowShows = []Kind{KindNotPinned, KindCatchingUp, KindFollowing, KindReading, KindSessionWorking, KindStopped}
+var kindsNoRowShows = []Kind{KindNotPinned, KindCatchingUp, KindFollowing, KindReading, KindSessionWorking, KindStopped, KindConnecting}
 
 func TestEveryRowsWordIsOneItsGroupAllows(t *testing.T) {
 	got := map[Group]map[Kind]bool{}

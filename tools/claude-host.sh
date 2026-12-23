@@ -16,8 +16,9 @@
 #
 # status and changes only read: they attach to nothing and change nothing.
 # The role defaults to agent in an agent's session (CLAUDECODE set), else
-# user; the agent role's host is this checkout's. A stopped session comes
-# back with Continue in its panel.
+# user; the agent role's host is this checkout's. A session the stop
+# ended stays stopped until you continue it or write to it in its panel:
+# slk continues none of them by itself, as it does after a host that died.
 case "${1:-}" in
 status | changes | stop) ;;
 *)

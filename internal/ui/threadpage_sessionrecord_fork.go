@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -23,9 +23,13 @@ import (
 // stops) and as an option changes; the items as it comes to rest and at
 // most every itemsEvery while a turn runs. After a restart, and when
 // another slk on the cache writes one, a record of a session this slk
-// does not run shows as a stopped session with those items, and
-// Continue (continue-session) resumes it with claude --resume. Nothing
-// resumes a session but the reader's press.
+// does not run shows with those items: stopped, with Continue
+// (continue-session, claude --resume), when the reader or Claude Code
+// ended it; as it was when nobody did, and it comes back
+// (threadpage_sessionlost_fork.go).
+//
+// The record's key is the id of the thing the session belongs to, never a
+// Slack address: nothing here looks a message up by it.
 //
 // Every slk attached to the host writes the record, so each writes only
 // what it knows: the slk that started the session the whole row, then
@@ -40,7 +44,9 @@ type SessionRecordStore interface {
 	SessionRecords(workspaceID string) ([]claudesession.Record, error)
 	SessionItems(workspaceID, channelID, threadTS, sessionID string) ([]byte, error)
 	SaveSessionRecord(r claudesession.Record) error
-	SaveSessionState(workspaceID, channelID, threadTS, sessionID string, state pinned.SessionState, stateAt time.Time, ended string) error
+	SaveSessionState(r claudesession.Record) error
+	SaveSessionContinued(r claudesession.Record) error // threadpage_sessionlost_fork.go
+	SaveSessionContinuedIfUndecided(r claudesession.Record) (kept bool, err error)
 	SaveSessionRecordOption(workspaceID, channelID, threadTS, sessionID string, opt claudesession.Option, value string) error
 	PruneSessionRecords(unpinnedBefore, idleBefore time.Time) error
 	SaveSessionItems(workspaceID, channelID, threadTS, sessionID string, items []byte, run string, n uint64) error
@@ -82,11 +88,15 @@ type sessionRecords struct {
 	beforeContinue map[pinned.Key]shownBefore
 }
 
-// shownBefore is a stopped session as slk showed it: its transcript, and
-// whether it was restored from the cache.
+// shownBefore is a session no process ran as slk showed it: its
+// transcript, whether it was restored from the cache, whether slk
+// continues it by itself (not the reader), and whether the continue
+// carries a message the reader typed (pageWakeSession).
 type shownBefore struct {
 	t        claudesession.Transcript
 	restored bool
+	bySlk    bool
+	typed    bool
 }
 
 // setRecord keeps r as k's in m, made on first use.
@@ -98,8 +108,11 @@ func setRecord(m *map[pinned.Key]claudesession.Record, k pinned.Key, r claudeses
 }
 
 // keepSession writes what changed of k's session to the cache: its
-// state and end when they moved, its items when due. One line wherever a
-// session of this slk's changes.
+// state, its question and its end when they moved, its items when due.
+// One line wherever a session of this slk's changes. A session whose
+// process went with nobody ending it keeps the state it had; one the
+// reader asked to end is his from the press on
+// (threadpage_sessionlost_fork.go).
 func (a *App) keepSession(k pinned.Key) tea.Cmd {
 	f := &a.follows
 	t, was := f.byKey[k], f.records[k]
@@ -110,17 +123,20 @@ func (a *App) keepSession(k pinned.Key) tea.Cmd {
 		return nil
 	}
 	r, now := was, a.now()
-	if t.State == pinned.StateStopped {
-		r.Ended = stoppedWhy(t.Exit)
-	} else {
-		r.State, r.StateAt, r.Ended = t.State, t.Since, ""
+	switch {
+	case t.ComesBack():
+	case t.State == pinned.StateStopped:
+		r.Ended, r.EndedBy, r.Question = stoppedWhy(t.Exit), endedBy(t.Exit), ""
+		delete(f.stopAsked, k)
+	case f.stopAsked[k]:
+		r.State, r.StateAt, r.Ended, r.EndedBy, r.Question = t.State, t.Since, stoppedByReader, claudesession.EndedByReader, ""
+	default:
+		r.State, r.StateAt, r.Ended, r.EndedBy, r.Question = t.State, t.Since, "", "", t.Session().Question
 	}
 	var cmds []tea.Cmd
 	if r != was {
 		f.records[k] = r
-		cmds = append(cmds, a.sessionWrite(func(s SessionRecordStore) error {
-			return s.SaveSessionState(r.Team, r.Channel, r.Thread, r.SessionID, r.State, r.StateAt, r.Ended)
-		}))
+		cmds = append(cmds, a.sessionWrite(func(s SessionRecordStore) error { return s.SaveSessionState(r) }))
 	}
 	resting := t.State != pinned.StateWorking
 	if f.itemsGen[k] != t.Gen && (resting || now.Sub(f.itemsAt[k]) >= itemsEvery) {
@@ -146,6 +162,12 @@ func (a *App) keepSession(k pinned.Key) tea.Cmd {
 // is this slk's own, whose echo reads nothing. A failure is logged:
 // the session runs on, and the next write puts the record right.
 func (a *App) sessionWrite(write func(SessionRecordStore) error) tea.Cmd {
+	return a.sessionWriteThen(write, func(error) tea.Msg { return nil })
+}
+
+// sessionWriteThen is sessionWrite, with then's message once the write
+// is done or failed: for a write something waits on.
+func (a *App) sessionWriteThen(write func(SessionRecordStore) error, then func(error) tea.Msg) tea.Cmd {
 	store, svc, w := a.follows.recordStore, a.pinnedThreads.svc, a.pinnedThreads.writes()
 	if store == nil {
 		return nil
@@ -153,12 +175,12 @@ func (a *App) sessionWrite(write func(SessionRecordStore) error) tea.Cmd {
 	return w.enqueue(func() tea.Msg {
 		if err := write(store); err != nil {
 			debuglog.General("claude sessions: write: %v", err)
-			return nil
+			return then(err)
 		}
 		if svc != nil {
 			w.wrote(svc.OwnVersion())
 		}
-		return nil
+		return then(nil)
 	})
 }
 
@@ -174,11 +196,14 @@ func (a *App) sessionStarted(k pinned.Key, sid string) tea.Cmd {
 	r, ok := f.launching[k]
 	t := f.byKey[k]
 	if !ok || t == nil || (sid != "" && sid != r.SessionID) {
-		return a.keepSession(k)
+		return tea.Batch(a.decisionOver(k), a.keepSession(k)) // threadpage_sessionlost_fork.go
 	}
 	delete(f.launching, k)
 	delete(f.beforeContinue, k)
-	r.State, r.StateAt, r.Ended = t.State, t.Since, ""
+	// It started: nobody ended it, a continue of slk's own is no longer
+	// open, and no decision to leave it waiting stands
+	// (threadpage_sessionlost_fork.go).
+	r.State, r.StateAt, r.Ended, r.EndedBy, r.Question, r.AutoContinueOpen, r.HaltWhy = t.State, t.Since, "", "", t.Session().Question, false, ""
 	setRecord(&f.records, k, r)
 	return tea.Batch(a.sessionWrite(func(s SessionRecordStore) error { return s.SaveSessionRecord(r) }), a.keepSession(k))
 }
@@ -290,7 +315,8 @@ type sessionRecordsMsg struct {
 }
 
 // sessionRecordsRead shows each record of a session this slk does not
-// run as a stopped session: a new one, or one the cache changed. A
+// run, a new one or one the cache changed: stopped when it was ended,
+// else as it was, to come back (claudesession.Restored). A
 // session this slk runs, or ran and still shows, is its own (a stopped
 // one takes the record's options, which a row in another slk changes);
 // one it shows stopped gives way to a session another slk started after
@@ -316,9 +342,13 @@ func (a *App) sessionRecordsRead(m sessionRecordsMsg) tea.Cmd {
 		kept[k] = true
 		t, had := f.byKey[k], f.records[k]
 		_, launching := f.launching[k]
+		// A session this slk lost that the cache now says was ended (in
+		// another slk) is shown ended: nothing here brings it back.
+		endedElsewhere := t != nil && t.ComesBack() && had.SessionID == r.SessionID && r.Lost() == claudesession.NotLost
 		switch {
 		case launching || f.starting[k]:
 			continue
+		case endedElsewhere:
 		case t != nil && !f.restored[k] && t.State == pinned.StateStopped && had.SessionID == r.SessionID:
 			if had.Options != r.Options {
 				had.Options = r.Options
@@ -337,6 +367,7 @@ func (a *App) sessionRecordsRead(m sessionRecordsMsg) tea.Cmd {
 		f.byKey[k] = claudesession.Restored(sessionKey(k), r, items, a.now())
 		f.byKey[k].Work = m.work[k] // what it ran as of those items: the host's replay goes on from them
 		setRecord(&f.records, k, r)
+		a.restoredLost(k, t) // threadpage_sessionlost_fork.go
 		if f.restored == nil {
 			f.restored = map[pinned.Key]bool{}
 		}
@@ -370,29 +401,41 @@ func (a *App) sessionRecordsRead(m sessionRecordsMsg) tea.Cmd {
 	if a.welcomedUntaken(m.team) { // threadpage_sessionhost_fork.go
 		return a.connectHost()
 	}
-	return nil
+	// A lost session read only now, after the host's welcome, is decided
+	// at the welcome of a new hello.
+	return a.helloForLosses() // threadpage_sessionlost_fork.go
 }
 
-// canContinue says k's session stopped and slk can resume it: it
-// started, with an id slk made, and nothing launches for it now.
+// canContinue says no process runs k's session and slk can resume it:
+// it started, with an id slk made, and nothing launches for it now.
 func (f *follows) canContinue(k pinned.Key) bool {
 	t, r := f.byKey[k], f.records[k]
 	_, launching := f.launching[k]
-	return t != nil && t.State == pinned.StateStopped && claudesession.ValidSessionID(r.SessionID) && !launching && !f.starting[k]
+	gone := t != nil && t.Exit != nil && t.Exit.Gone
+	return t != nil && t.State == pinned.StateStopped && !gone && claudesession.ValidSessionID(r.SessionID) && !launching && !f.starting[k]
 }
 
-// continueOptions is what Continue on k's stopped session runs with,
-// as its row shows them: the record's options, each one slk no longer
-// offers replaced, with a note for each. The permission mode falls to
-// the narrowest, Ask first, never a wider one; another option to the
-// thread's defaults. The mode is Bypass permissions when the reader chose
-// that on its row, which the record holds only once the session started
-// in it (threadpage_sessionbypass_fork.go).
+// continueOptions is what the reader's Continue on k's stopped session,
+// or his message to one that comes back, runs with, as its row shows
+// them: the record's options (recordOptions), and Bypass permissions as
+// the mode when he chose that on its row, which the record holds only
+// once the session started in it (threadpage_sessionbypass_fork.go).
 func (f *follows) continueOptions(k pinned.Key) (claudesession.Options, []string) {
-	opts := f.records[k].Options
+	opts, notes := f.recordOptions(k)
 	if f.bypassChosen(k) {
 		opts.Mode = claudesession.ModeBypass
 	}
+	return opts, notes
+}
+
+// recordOptions is what k's session ran with, as its record says, each
+// option slk no longer offers replaced, with a note for each. The
+// permission mode falls to the narrowest, Ask first, never a wider one;
+// another option to the thread's defaults. It holds nothing the reader
+// chose and did not yet use: slk's own continue of a lost turn runs with
+// exactly this (resumeSession).
+func (f *follows) recordOptions(k pinned.Key) (claudesession.Options, []string) {
+	opts := f.records[k].Options
 	var notes []string
 	defaults := f.defaultChoice()
 	if opts.Fast == "" { // a session from before fast mode was an option
@@ -419,14 +462,17 @@ func (f *follows) continueOptions(k pinned.Key) (claudesession.Options, []string
 // narrowestMode is the permission mode that asks before every change.
 const narrowestMode = "default"
 
-// pageContinueSession is Continue on a stopped session: slk asks the
-// host to resume it (claude --resume, the id slk made), in its folder or
-// worktree, with continueOptions, only if they are still what its panel
-// showed as the reader pressed (the part's data-continues: the row's
-// options, and Bypass permissions as the card says it). A session
+// pageContinueSession is Continue on a session no process runs, stopped
+// or halted: slk asks the host to resume it (resumeSession,
+// threadpage_sessionlost_fork.go) with continueOptions, only if they are
+// still what its panel showed as the reader pressed (the part's
+// data-continues: the row's options, and Bypass permissions as the
+// stopped card says it). A session
 // that stopped in a turn (working, or waiting for an answer) gets
-// [claude_code]'s continue_message as its prompt; one that stopped
-// between turns waits for the reader's.
+// [claude_code]'s continue_message as its prompt, and one lost between
+// turns with work in the background slk's own words for that
+// (continueMessage); any other that stopped between turns waits for the
+// reader's.
 func (a *App) pageContinueSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	k := pinnedKeyOf(act.Target)
 	f := &a.follows
@@ -434,86 +480,127 @@ func (a *App) pageContinueSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	if s, ok := act.Args.(*gui.SessionStart); ok && s != nil {
 		shown = s.Shown
 	}
-	switch {
-	case !a.followHost():
-		return nil, refused(followNoHost)
-	case !a.followConfigured():
-		return nil, refused("Set [claude_code] in config.toml to follow threads.")
-	case f.starting[k] || f.running(k):
-		return nil, refused("Claude Code already follows this thread, so nothing was continued.")
-	case !f.canContinue(k):
-		return nil, refused("This thread has no session slk can continue. Start a new one.")
+	switch why := a.resumeRefusal(k); {
+	case why != "":
+		return nil, refused(why)
+	case f.byKey[k].AwaitsHost:
+		return nil, refused("slk is still connecting to the claude host, so nothing was continued. Look, then continue again.")
 	}
-	opts, notes := f.continueOptions(k)
-	if shown != opts.String() {
+	if opts, _ := f.continueOptions(k); shown != opts.String() {
 		return nil, refused("The session's options changed as you pressed Continue, so nothing was continued. Look at them, then continue again.")
 	}
-	r, t, now := f.records[k], f.byKey[k], a.now()
 	message := ""
-	if r.State == pinned.StateWorking || r.State == pinned.StateAsks {
-		message = f.cfg.ContinueMessage
+	// A lost turn or question, and a session lost with work running in the background.
+	if r := f.records[k]; r.State == pinned.StateWorking || r.State == pinned.StateAsks || f.byKey[k].Lost == claudesession.LostWork {
+		message = f.continueMessage(k)
 	}
-	if f.beforeContinue == nil {
-		f.beforeContinue = map[pinned.Key]shownBefore{}
-	}
-	before := shownBefore{t: *t, restored: f.restored[k]}
-	before.t.Items = slices.Clone(t.Items)
-	f.beforeContinue[k] = before
-	t.Continued(message, now)
-	for _, n := range notes {
-		t.Noted(n, now)
-	}
-	// The row names the mode slk asks for until the host's first event
-	// does, as at a start (followLinked).
-	t.Options.Mode = opts.Mode
-	delete(f.restored, k)
-	f.bypassSpent(k) // threadpage_sessionbypass_fork.go
-	r.Options = opts
-	setRecord(&f.launching, k, r)
-	a.followChanged()
-	host, key, argv, id := f.host, sessionKey(k), slices.Clone(f.cfg.Argv), act.ID
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), sessionHostTimeout)
-		defer cancel()
-		// Chrome only where the host finds it, as a start (pageStartSession).
-		if chrome, _, err := host.About(ctx); err != nil || !chrome {
-			opts.Chrome = "off"
-		}
-		return sessionReplyMsg{id: id, key: k, op: "continue", err: host.Resume(ctx, key, argv, r.Folder, message, opts, r.Worktree, r.SessionID)}
-	}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	return a.resumeSession(k, message, false, act.ID), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
 }
 
-// continueFailed ends k's continue the host did not take, in its words:
-// the record stays as it was, so Continue can be pressed again. A host
-// that says the session already runs (slk showed it stopped while the
-// host ran it) gets a hello: slk shows the session as before the press,
-// and the welcome takes it up (takenUp).
-func (a *App) continueFailed(k pinned.Key, err error) (hello tea.Cmd, takenUp bool) {
+// continueFailed takes back k's continue the host did not take: slk shows
+// the session as before it, so it can be continued again, with a line
+// that says why (the host's words), and the record stays as it was. A
+// continue of slk's own then waits Halted with that reason: slk does not
+// try it again. A host that says the session cannot come back (Claude
+// Code no longer has it, its worktree is gone) ends it: it reads Stopped
+// with those words, and its record says Claude Code ended it. A host that
+// says the session already runs (slk showed it stopped while the host ran
+// it, or another slk continued it first) gets a hello, and the welcome
+// takes it up (takenUp); a message the reader typed with that continue
+// reached nobody (unsent).
+func (a *App) continueFailed(k pinned.Key, err error) (hello tea.Cmd, takenUp, unsent bool) {
 	f := &a.follows
 	delete(f.launching, k)
 	before, had := f.beforeContinue[k]
 	delete(f.beforeContinue, k)
 	why := "The claude host did not continue it: " + err.Error()
 	var refused claudesession.RefusedError
+	alreadyRuns, gone := false, false
 	if errors.As(err, &refused) {
-		if had && strings.HasPrefix(refused.Reason, hostAlreadyRuns) {
-			if t := f.byKey[k]; t != nil {
-				before.t.Gen = t.Gen + 1
-			}
-			f.byKey[k] = &before.t
-			if before.restored {
-				f.restored[k] = true
-			}
-			return a.connectHost(), true
+		alreadyRuns = strings.HasPrefix(refused.Reason, hostAlreadyRuns)
+		gone = strings.HasPrefix(refused.Reason, hostSessionGone) || strings.HasPrefix(refused.Reason, hostWorktreeGone)
+		why = "The claude host did not continue it: " + strings.TrimSuffix(refused.Reason, ".")
+	}
+	t := f.byKey[k]
+	if !had {
+		if t != nil {
+			t.Ended(why, a.now())
 		}
-		why = capital(strings.TrimSuffix(refused.Reason, "."))
+		return nil, false, false
 	}
-	if t := f.byKey[k]; t != nil {
-		t.Ended(why, a.now())
+	if t != nil {
+		before.t.Gen = t.Gen + 1
 	}
-	return nil, false
+	f.byKey[k] = &before.t
+	if gone {
+		// This slk's word on it now: its record is written (keepSession).
+		// A session Claude Code no longer has is not offered Continue
+		// again (canContinue); a worktree can be put back, so that one is.
+		before.t.EndedWith(claudesession.Exit{Reason: capital(strings.TrimSuffix(refused.Reason, ".")),
+			Gone: strings.HasPrefix(refused.Reason, hostSessionGone)})
+		return nil, false, false
+	}
+	if before.restored {
+		f.restored[k] = true
+	}
+	if alreadyRuns {
+		// It runs, so a continue of slk's own is not open: another slk
+		// sent it first, and its message went once.
+		if r := f.records[k]; before.bySlk && r.AutoContinueOpen {
+			r.AutoContinueOpen = false
+			f.records[k] = r
+			return tea.Batch(a.sessionWrite(func(s SessionRecordStore) error { return s.SaveSessionContinued(r) }), a.connectHost()), true, false
+		}
+		return a.connectHost(), true, before.typed
+	}
+	switch {
+	case before.bySlk:
+		before.t.HaltedFor(hostDidNotContinue(err))
+	default:
+		before.t.Failed("Not continued. "+why+".", a.now())
+	}
+	return nil, false, false
+}
+
+// hostSessionsFull matches the host's refusal at its cap of sessions
+// ("8 sessions run already; stop one first.", host.py).
+var hostSessionsFull = regexp.MustCompile(`^(\d+) sessions run already`)
+
+// hostDidNotContinue is slk's reason when the claude host did not take
+// its own continue (err): the host's cap in slk's words, anything else
+// with the host's.
+func hostDidNotContinue(err error) string {
+	var refused claudesession.RefusedError
+	if !errors.As(err, &refused) {
+		return claudesession.NotContinued("the claude host did not take it: " + err.Error() + ".")
+	}
+	if m := hostSessionsFull.FindStringSubmatch(refused.Reason); m != nil {
+		return claudesession.NotContinued("the claude host already runs " + m[1] + " sessions. Stop one first.")
+	}
+	return claudesession.NotContinued("the claude host did not take it: " + strings.TrimSuffix(refused.Reason, ".") + ".")
+}
+
+// stoppedByReader is slk's sentence for a session the reader ended.
+const stoppedByReader = "Stopped by you."
+
+// endedBy is who ended the session e ended: the reader when his stop
+// did, else Claude Code (it exited, was killed, or could not start).
+func endedBy(e *claudesession.Exit) string {
+	switch {
+	case e != nil && e.ByStop:
+		return claudesession.EndedByReader
+	case e != nil && e.Gone:
+		return claudesession.EndedGone
+	}
+	return claudesession.EndedByClaude
 }
 
 // hostAlreadyRuns begins the host's refusal of a start or continue for a
-// key it runs a session for.
-const hostAlreadyRuns = "a session already runs for "
+// key it runs a session for; hostSessionGone and hostWorktreeGone begin
+// its refusals of a continue that no later try can make work (host.py,
+// resume_error and Host.start).
+const (
+	hostAlreadyRuns  = "a session already runs for "
+	hostSessionGone  = "Claude Code no longer has this session"
+	hostWorktreeGone = "The worktree "
+)

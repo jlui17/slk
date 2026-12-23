@@ -341,7 +341,7 @@ def protocol_refusal(theirs):
         return ("This slk is older than the claude host on this Mac, so it cannot use it. Restart this slk "
                 "(for T3Slack, restart slk gui) to run the new code.")
     return ("The claude host on this Mac is from an older slk; it updates once no session runs. To update it now, "
-            "stop it with tools/claude-host.sh stop (its sessions stop; Continue brings each back).")
+            "stop it with tools/claude-host.sh stop (its sessions stop, each until you continue it or write to it).")
 
 
 def refuse_requests(conn, rest, why):
@@ -397,7 +397,7 @@ def relay_claude_host(conn, token, folder, claude):
     # another (the fake claude, or the real one) does not use it.
     if status.get("claude") != claude:
         refuse_requests(conn, rest, "The claude host for this role runs %s, not %s. Stop it with tools/claude-host.sh "
-                                    "stop (its sessions stop; Continue brings each back)." % (status.get("claude"), claude))
+                                    "stop (its sessions stop, each until you continue it or write to it)." % (status.get("claude"), claude))
         conn.close()
         return
     try:

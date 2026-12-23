@@ -36,10 +36,19 @@ type ClaudeCode struct {
 	// choice of the reader's; unset, it is on where the claude host finds
 	// the extension on the Mac. false turns it off for every thread.
 	Chrome *bool `toml:"chrome"`
-	// ContinueMessage is the prompt the panel's Continue sends a session
-	// that stopped in the middle of a turn; unset, "Continue.". One that
-	// stopped between turns gets none and waits for the reader's.
+	// ContinueMessage is the prompt that continues a session that stopped
+	// in the middle of a turn, from the panel's Continue or from slk itself
+	// (ContinueAfterRestart); unset, slk's own careful wording
+	// (cmd/slk/claudehost_wiring.go). One that stopped between turns gets
+	// none and waits for the reader's.
 	ContinueMessage string `toml:"continue_message"`
+	// ContinueAfterRestart says slk continues by itself a session whose
+	// turn was cut off when its process went (the claude host stopped, the
+	// Mac restarted), by sending it ContinueMessage, or that then ran work
+	// in the background, by its own words for that (internal/ui,
+	// continueBetweenTurns); unset, true. false: such a session reads
+	// Halted until the reader continues it.
+	ContinueAfterRestart *bool `toml:"continue_after_restart"`
 }
 
 // Configured says every key is set: an absolute folder, a command, and

@@ -230,6 +230,9 @@ func quietSince(t Thread) time.Time {
 }
 
 func haltText(s Session, lead string) string {
+	if s.HaltSentence != "" {
+		return s.HaltSentence
+	}
 	if s.HaltCause == "" {
 		return lead + "."
 	}
@@ -253,6 +256,9 @@ func ThirdLineOf(t Thread, now time.Time) ThirdLine {
 	switch CauseOf(t) {
 	case SessionHalted:
 		l := ThirdLine{Text: haltText(t.Session, "Its session stopped by itself"), Continue: true, Lines: 3}
+		if t.Session.HaltSentence != "" {
+			l.Lines = 2 // a sentence made to fit two lines, as every other row
+		}
 		if slackCause(t) != NoCause {
 			l.Chip = haltedWord(t.Session, now)
 		}
@@ -317,6 +323,10 @@ func Notice(m Move, t Thread, g Group, now time.Time) (what, title string) {
 // SessionWord is the session's state word on the thread header's chip,
 // the panel's header and the sessions list; zero with no session.
 func SessionWord(s Session, now time.Time) Word {
+	if s.Connecting && s.State != NoSession {
+		// Grey, with Checking's dotted ring: slk does not know yet.
+		return newWord(KindConnecting, "Connecting", ShapeDottedRing, ToneGrey, 500)
+	}
 	switch s.State {
 	case StateHalted:
 		return haltedWord(s, now)

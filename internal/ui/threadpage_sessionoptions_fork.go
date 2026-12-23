@@ -69,13 +69,16 @@ func (f *follows) choiceOf(k pinned.Key) claudesession.Options {
 // stopped session ran in Bypass permissions, which no new session takes
 // from it (Continue alone resumes it so, and its card says that); else
 // the thread's choice, at the speed slk offers its model. Either is in
-// Bypass permissions when the reader chose that for it.
+// Bypass permissions when the reader chose that for it. The row of a
+// session that comes back is that session's own, with no new one to
+// start beside it: it shows the mode it ran in, Bypass permissions too,
+// which is what his message or Continue resumes it in.
 func (f *follows) shownChoice(k pinned.Key) claudesession.Options {
 	o := f.choiceOf(k)
 	if f.canContinue(k) {
 		c, _ := f.continueOptions(k) // threadpage_sessionrecord_fork.go
 		c.Where = o.Where
-		if c.Mode == claudesession.ModeBypass && !f.bypassChosen(k) { // threadpage_sessionbypass_fork.go
+		if c.Mode == claudesession.ModeBypass && !f.bypassChosen(k) && !f.comesBack(k) { // threadpage_sessionbypass_fork.go, threadpage_sessionlost_fork.go
 			c.Mode = o.Mode
 		}
 		return c
@@ -308,7 +311,10 @@ func (a *App) sessionOptionReplied(m sessionReplyMsg) (tea.Cmd, bool) {
 // session runs with, or with none running the thread's choice for its
 // next session; each with its menu, the thread's choice checked.
 func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice claudesession.Options, chrome bool, models claudesession.ModelList) gui.SessionPanel {
-	v.OptionsNext = !v.Running
+	// A session that comes back is this session still, not the next one:
+	// the row shows what it starts again with. So is one slk has not
+	// heard about from the claude host yet.
+	v.OptionsNext = !v.Running && !v.ComesBack && !v.Connecting
 	v.Choice = choice.String()
 	for _, row := range []struct {
 		opt       claudesession.Option
@@ -353,7 +359,7 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 		}
 		// Where is set when the session starts: while it runs, the row
 		// names the worktree it runs in, and offers no menu.
-		if row.opt == claudesession.OptionWhere && v.Running {
+		if row.opt == claudesession.OptionWhere && (v.Running || v.ComesBack) {
 			r.Fixed = true
 			if t.Worktree != "" {
 				r.Value = "Worktree " + t.Worktree

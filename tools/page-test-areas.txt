@@ -39,6 +39,8 @@ box-contract
 session-groups
 session-markdown
 session-options
+session-comes-back
+reload-view
 session-work
 followpage
 haskeys

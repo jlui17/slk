@@ -127,12 +127,13 @@ func sessionOptionsHTML(v SessionPanel) string {
 	}
 	// The warning is here only with no Start or Continue to sit beside.
 	warning := ""
-	if !v.Prestart && v.Stopped == nil && sessionRowWarns(v) {
+	if !v.Prestart && v.Stopped == nil && v.Halted == nil && sessionRowWarns(v) {
 		warning = sessionWarningHTML(false)
 	}
 	// The row says "set at start" once, after the first option that is
-	// set then: Where. Chrome, set then too while a session runs, has no
-	// key cap and says so in its title.
+	// set then: Where, while a session runs and for one that comes back.
+	// Chrome, set then too while a session runs, has no key cap and says
+	// so in its title.
 	set := false
 	b.WriteString(`<span class="sp-og">`)
 	for _, r := range v.Options {

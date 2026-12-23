@@ -195,6 +195,10 @@ func TestThirdLinesSayWhatARowNeeds(t *testing.T) {
 			ThirdLine{Text: "Its session stopped by itself when the Mac went to sleep.", Continue: true, Lines: 3}},
 		{"its session halted off the API", th("a", halted("it could not reach the API", at(9, 20, 0))),
 			ThirdLine{Text: "Its session stopped by itself when it could not reach the API.", Continue: true, Lines: 3}},
+		// A halt whose source has a sentence of its own says that, in two lines as every other row.
+		{"its session halted with a sentence of its own", th("a", session(StateHalted, at(16, 2, 1)), func(t *Thread) {
+			t.Session.HaltSentence = "slk lost its session in the middle of a turn."
+		}), ThirdLine{Text: "slk lost its session in the middle of a turn.", Continue: true, Lines: 2}},
 		{"a row that does not need him has none", th("a", unread(3)), ThirdLine{}},
 		{"a snoozed row has none until it comes back", th("a", untilWoken(), mention("Ines Okafor", "can you sign off?", at(9, 12, 0))), ThirdLine{}},
 	}
@@ -302,6 +306,29 @@ func TestTheSessionsWordsAreTheSpecs(t *testing.T) {
 	}
 }
 
+// A session slk has not heard about from the claude host says Connecting
+// as its own word, grey with the dotted ring, whatever slk last saw it
+// do. The thread's row and its place still go by what slk last saw: they
+// do not jump for the few seconds it lasts.
+func TestSessionWord_ConnectingUntilTheHostAnswers(t *testing.T) {
+	want := Word{Kind: KindConnecting, Text: "Connecting", Shape: ShapeDottedRing, Tone: ToneGrey, Weight: 500}
+	for _, st := range []SessionState{StateFollowing, StateWorking, StateAsks} {
+		if got := SessionWord(Session{State: st, Since: now, Connecting: true}, now); got != want {
+			t.Errorf("%s: %+v", st, got)
+		}
+		was, is := th("a", session(st, now)), th("a", session(st, now), func(t *Thread) { t.Session.Connecting = true })
+		if WordOf(was, now) != WordOf(is, now) || GroupOf(was, now) != GroupOf(is, now) {
+			t.Errorf("%s: the row reads %+v in %d while connecting, %+v in %d otherwise", st, WordOf(is, now), GroupOf(is, now), WordOf(was, now), GroupOf(was, now))
+		}
+		if _, top := SessionsLine([]Session{{State: st, Connecting: true}}, now); top != want {
+			t.Errorf("%s: the sessions line says %+v", st, top)
+		}
+	}
+	if got := SessionWord(Session{Connecting: true}, now); got != (Word{}) {
+		t.Errorf("no session: %+v", got)
+	}
+}
+
 func TestTheLineAboveTheBoxShowsOnlyAnAskOrAHalt(t *testing.T) {
 	ask := th("a", session(StateAsks, now), func(t *Thread) { t.Session.Question = "May I clear the test queue on this Mac?" })
 	if got, want := SessionLineOf(ask, now), (SessionLine{"Your Claude Code session asks:", "May I clear the test queue on this Mac?", "Answer"}); got != want {
@@ -310,6 +337,10 @@ func TestTheLineAboveTheBoxShowsOnlyAnAskOrAHalt(t *testing.T) {
 	halt := th("a", halted("the Mac went to sleep", at(16, 2, 1)))
 	if got, want := SessionLineOf(halt, now), (SessionLine{"Your session halted 18 h ago.", "It stopped by itself when the Mac went to sleep.", "Continue"}); got != want {
 		t.Errorf("halted: %+v", got)
+	}
+	own := th("a", session(StateHalted, at(16, 2, 1)), func(t *Thread) { t.Session.HaltSentence = "slk lost its session while it waited for your answer." })
+	if got, want := SessionLineOf(own, now), (SessionLine{"Your session halted 18 h ago.", "slk lost its session while it waited for your answer.", "Continue"}); got != want {
+		t.Errorf("halted, with a sentence of its own: %+v", got)
 	}
 	for _, st := range []SessionState{NoSession, StateCatchingUp, StateFollowing, StateReading, StateWorking, StateStopped} {
 		if got := SessionLineOf(th("a", session(st, now)), now); got != (SessionLine{}) {

@@ -322,9 +322,22 @@ permission_mode = ""   # default (ask first), acceptEdits, plan or auto
 # permissions is chosen there, for one session at a time.)
 worktree = false   # true: run in a new git worktree of folder, one per thread, under folder/.claude/worktrees (slk never deletes them)
 # chrome = false   # Claude in Chrome off for every thread; unset: on where the Mac has the extension
-# Continue (c in the panel) resumes a stopped session; one that stopped in
-# the middle of a turn (slk quit while it worked) gets this as its prompt.
-continue_message = "Continue."   # default
+# A session whose process went with nobody ending it (slk's claude host
+# stopped, the Mac restarted) comes back: an idle one at your next message,
+# and one that was in the middle of a turn is continued by slk itself, which
+# sends it continue_message. false: such a session reads Halted until you
+# press Continue (c in the panel) or write to it. slk never continues by
+# itself a session you ended, one that waited for your answer, one whose
+# thread is snoozed or settled, or the same session more than 3 times in 5
+# minutes.
+continue_after_restart = true   # default
+# The prompt for a session continued in the middle of a turn, by slk or by
+# Continue. Unset, it tells Claude Code that its last turn was cut short and
+# to check what a command it started did before it repeats one that changes
+# state.
+# (A session lost between turns while it ran work in the background gets
+# "Continue where you left off." instead: no turn of it was cut.)
+# continue_message = "..."
 # command may hold only "claude" (and --model, --effort, --worktree, taken as
 # the defaults above); slk refuses any other word when it starts.
 # A thread's worktree is on branch worktree-<name>, made from the remote's

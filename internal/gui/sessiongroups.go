@@ -35,21 +35,35 @@ func sessionItemsHTML(v SessionPanel) string {
 	// A turn runs: its last call, at the transcript's end, runs now (or
 	// waits on the ask).
 	live := v.Word.Kind == pinned.KindSessionWorking || v.Ask != nil
-	todo := -1
+	// No process runs a halted or stopped session: nothing of it is in
+	// progress, and the line where slk lost it waits for the reader.
+	idle := v.Halted != nil || v.Stopped != nil
+	todo, lost := -1, -1
 	for i, it := range items {
 		if it.Kind == SessionItemTool && it.Todos != nil {
 			todo = i
+		}
+		if it.Kind == SessionItemLost {
+			lost = i
 		}
 	}
 	var b strings.Builder
 	for i := 0; i < len(items); {
 		switch {
 		case i == todo:
-			b.WriteString(sessionTodosHTML(items[i].Todos))
+			b.WriteString(sessionTodosHTML(items[i].Todos, idle))
+			i++
+			continue
+		case i == lost:
+			b.WriteString(sessionLostHTML(items[i], v.Halted != nil))
 			i++
 			continue
 		case items[i].Kind == SessionItemWork:
 			b.WriteString(sessionWorkEndHTML(items[i], i)) // sessionwork.go
+			i++
+			continue
+		case items[i].Kind == SessionItemYou && (items[i].BySlk || items[i].Note != ""):
+			b.WriteString(sessionYouHTML(items[i], v.Earlier+i)) // sessionpanel.go
 			i++
 			continue
 		case items[i].Kind != SessionItemTool:
@@ -150,7 +164,10 @@ func sessionDiffHTML(diff string) string {
 
 // sessionTodosHTML is the to-do list: each entry with its state's shape
 // (a check done, an open arc in progress, a ring to do) and its words.
-func sessionTodosHTML(todos []SessionTodo) string {
+// idle says no process runs the session: the entry it left in progress
+// is one still to do, so nothing in a halted or stopped panel wears the
+// mark of work going on.
+func sessionTodosHTML(todos []SessionTodo, idle bool) string {
 	done := 0
 	for _, t := range todos {
 		if t.Status == "completed" {
@@ -160,14 +177,16 @@ func sessionTodosHTML(todos []SessionTodo) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div class="sp-todos" role="group" aria-label="To-do list"><p class="sp-todoh">To-do list <span class="sp-n">%d of %d done</span></p><ul>`, done, len(todos))
 	for _, t := range todos {
-		shape, word := pinned.ShapeRing, "To do"
-		switch t.Status {
-		case "completed":
+		shape, word, status := pinned.ShapeRing, "To do", t.Status
+		switch {
+		case status == "completed":
 			shape, word = pinned.ShapeCheck, "Done"
-		case "in_progress":
+		case status == "in_progress" && idle:
+			status = "pending"
+		case status == "in_progress":
 			shape, word = pinned.ShapeArc, "In progress"
 		}
-		fmt.Fprintf(&b, `<li data-status="%s"><span class="sp-todomark" role="img" aria-label="%s">%s</span><span>%s</span></li>`, esc(t.Status), word, pinnedIcon(string(shape), ""), esc(t.Text))
+		fmt.Fprintf(&b, `<li data-status="%s"><span class="sp-todomark" role="img" aria-label="%s">%s</span><span>%s</span></li>`, esc(status), word, pinnedIcon(string(shape), ""), esc(t.Text))
 	}
 	b.WriteString(`</ul></div>`)
 	return b.String()

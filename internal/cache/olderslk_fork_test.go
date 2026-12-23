@@ -424,6 +424,53 @@ func mainSchemaDB(t *testing.T) (dsn string, older *olderDB) {
 	return dsn, older
 }
 
+// A session an older slk runs stays its own when a slk of this tree
+// starts on the cache: its record reads to the older slk as it did, the
+// pins' version is where it was (so no slk reads the records again), and
+// the older slk's prune of ended records leaves it. This tree reads the
+// row ended, by Claude Code while slk was away, without writing that: it
+// brings no such session back by itself, and takes it up when the claude
+// host's welcome names it. (The start once wrote that sentence into every
+// row with none: it ended, under the slk that ran it, the record of a
+// working session, which that slk's prune deleted once its state was old
+// enough.)
+func TestOlderSlk_AStartLeavesTheSessionItRunsAsItIs(t *testing.T) {
+	dsn, older := mainSchemaDB(t)
+	team := olderSlackKey.Team
+	before, err := older.SessionRecords(team)
+	if err != nil || len(before) != 1 || before[0].Ended != "" || before[0].State != pinned.StateAsks {
+		t.Fatalf("main's record: %+v %v; want one session that waits for an answer, with no end", before, err)
+	}
+	version, err := older.PinnedThreadsVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newer, err := New(dsn)
+	if err != nil {
+		t.Fatalf("the newer slk's start on main's database: %v", err)
+	}
+	defer newer.Close()
+	if after, err := older.SessionRecords(team); err != nil || !slices.Equal(after, before) {
+		t.Errorf("after the newer slk's start the older slk reads %+v %v; want %+v", after, err, before)
+	}
+	if v, err := older.PinnedThreadsVersion(); err != nil || v != version {
+		t.Errorf("the newer slk's start moved the pins' version from %d to %d (err %v)", version, v, err)
+	}
+	// The older slk's prune, when the record's state is long unmoved: it
+	// deletes ended records only.
+	if err := older.PruneSessionRecords(olderMade.Add(-time.Hour), olderMade.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := older.SessionRecords(team); err != nil || !slices.Equal(after, before) {
+		t.Errorf("after its prune the older slk reads %+v %v; want %+v", after, err, before)
+	}
+	got, err := newer.SessionRecords(team)
+	if err != nil || len(got) != 1 || got[0].Ended != sessionEndedUnseen || got[0].EndedBy != claudesession.EndedByClaude || got[0].Lost() != claudesession.NotLost {
+		t.Errorf("the newer slk reads %+v %v; want it ended by Claude Code, %q, and not lost", got, err, sessionEndedUnseen)
+	}
+}
+
 // allThreadRows is every row of the four tables.
 func allThreadRows(t *testing.T, conn *sql.DB) []string {
 	t.Helper()
@@ -453,11 +500,15 @@ func TestMigrateNoSlackThreads_FromMainsSchema(t *testing.T) {
 	}
 	defer newer.Close()
 	// Each row is as it was, with the new columns at their defaults, last:
-	// first_prompt, and before it the places' place_at
-	// (pinnedthreadplace_fork.go), which a thread's row and a group's have;
-	// fast on a session's record and its options.
+	// first_prompt on a pin, and before it the places' place_at
+	// (pinnedthreadplace_fork.go), which a thread's row and a group's
+	// have; fast on a session's record and its options. A session's record
+	// has more, after fast: what slk keeps of a lost session, and who
+	// ended it, which a row from before that column does not say
+	// (sessionEndedByUnwritten).
 	after := allThreadRows(t, newer.conn)
 	for i := range after {
+		after[i] = strings.TrimSuffix(after[i], " question= continued_at= continue_open=0 halt_why= ended_by="+sessionEndedByUnwritten)
 		after[i] = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(after[i], " first_prompt="), " place_at=0"), " fast=")
 	}
 	if !slices.Equal(after, before) {

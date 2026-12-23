@@ -23,7 +23,7 @@ func TestRenderSessionPanel_NoSession(t *testing.T) {
 		t.Errorf("no thread draws %q", got)
 	}
 	got := renderSessionPanel(SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100"})
-	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-placeholder="" data-prestart="false" data-choice="" data-continues=""></div>`; got != want {
+	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-resumes="false" data-connecting="false" data-placeholder="" data-prestart="false" data-choice="" data-continues=""></div>`; got != want {
 		t.Errorf("no session draws\n%s\nwant\n%s", got, want)
 	}
 }
@@ -133,5 +133,93 @@ func TestRenderSessionPanel_Escapes(t *testing.T) {
 		if strings.Contains(got, b) {
 			t.Errorf("the part holds %s unescaped:\n%s", b, got)
 		}
+	}
+}
+
+// The line of the loss lists the work the session ran in the background
+// under it, each row its kind and its name, escaped; slk's note to the
+// session shows as slk's: after its own message's words in one fold,
+// under the reader's message as a fold of its own; and a session lost
+// with work running says so on its Halted card.
+func TestRenderSessionPanel_WhatALostSessionRanInTheBackground(t *testing.T) {
+	v := SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100", Word: pinned.Word{Kind: pinned.KindSessionWorking, Text: "Working"}, Running: true,
+		Items: []SessionItem{
+			{Kind: SessionItemLost, Text: "slk lost the session here.", Work: []SessionWork{{Kind: "command", What: "npm run dev <x>"}, {Kind: "agent", What: "Review & fix"}}},
+			{Kind: SessionItemYou, Text: "Continue.", BySlk: true, Note: "Note from slk: <b>"},
+			{Kind: SessionItemYou, Text: "mine", Note: "Note two"},
+			{Kind: SessionItemLost, Text: "slk lost the session here."},
+		}}
+	got := renderSessionPanel(v)
+	for _, want := range []string{
+		`<span>slk lost the session here.</span></p><div class="sp-lostwork"><p>It ran this in the background, which the session that comes back cannot reach:</p><ul><li><b>Command</b> <code>npm run dev &lt;x&gt;</code></li><li><b>Agent</b> <span>Review &amp; fix</span></li></ul></div>`,
+		"<span class=\"sp-said\">Continue.\n\nNote from slk: &lt;b&gt;</span></summary></details>",
+		`<div class="sp-you"><p>mine</p></div><details class="sp-you sp-byslk" data-fold="s2"><summary><svg`,
+		`<span class="sp-by">slk sent this by itself:</span> <span class="sp-said">Note two</span></summary></details>`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in\n%s", want, got)
+		}
+	}
+	if n := strings.Count(got, `class="sp-lostwork"`); n != 1 {
+		t.Errorf("%d lists of lost work, want 1: a line with no work has none", n)
+	}
+	v.Items[0].WorkUnknown = true
+	if got := renderSessionPanel(v); !strings.Contains(got, `<div class="sp-lostwork"><p>It ran this in the background, and slk missed lines, so there may be more. The session that comes back cannot reach it:</p>`) {
+		t.Errorf("lines missed is not said:\n%s", got)
+	}
+	v.Running, v.ComesBack, v.Halted = false, true, &SessionHalted{Work: true, Why: "why"}
+	if got := renderSessionPanel(v); !strings.Contains(got, `<b>slk lost the session while it ran work in the background.</b></span></p><p class="sp-cnote">why</p>`) {
+		t.Errorf("the halted card:\n%s", got)
+	}
+}
+
+// A session that comes back says so on its root, keeps End session, and
+// draws no Stopped card; one lost in a turn draws the Halted card with
+// Continue, its question when it had one, and why slk did not continue
+// it. slk's own message says whose it is.
+func TestRenderSessionPanel_ASessionThatComesBack(t *testing.T) {
+	v := SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100", Word: pinned.Word{Kind: pinned.KindFollowing, Text: "Following"}, ComesBack: true,
+		Items: []SessionItem{{Kind: SessionItemLost, Text: "slk lost the session here <b>"}, {Kind: SessionItemYou, Text: "Continue.", BySlk: true}, {Kind: SessionItemYou, Text: "mine"}}}
+	got := renderSessionPanel(v)
+	for _, want := range []string{`data-running="false" data-resumes="true"`, `data-action="` + ActionStopSession + `"`, `<div class="sp-card" data-slot="card"></div>`,
+		`<p class="sp-lost"><svg`, `slk lost the session here &lt;b&gt;`, `<details class="sp-you sp-byslk" data-fold="s1"><summary><svg class="i sp-chev"`, `<span class="sp-by">slk sent this by itself:</span> <span class="sp-said">Continue.</span></summary></details>`, `<div class="sp-you"><p>mine</p></div>`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "sp-stopped") || strings.Contains(got, "sp-halted") {
+		t.Errorf("a card is drawn:\n%s", got)
+	}
+	v.Halted = &SessionHalted{Asked: "May it run Bash: rm <x>?", Why: "slk continued it by itself 3 times.", Notes: []string{"a note"}}
+	got = renderSessionPanel(v)
+	for _, want := range []string{`<div class="sp-halted" role="group"`, `<p class="sp-lost sp-lost-waits">`, `<b>slk lost the session while it waited for your answer to:</b> May it run Bash: rm &lt;x&gt;?</span></p>`, `<p class="sp-cnote">slk continued it by itself 3 times.</p>`,
+		`<p class="sp-cnote">a note</p>`, `data-action="` + ActionContinueSession + `" data-key="c"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, ActionStartSession) {
+		t.Errorf("the halted card starts a new session:\n%s", got)
+	}
+	// The card is built as the Stopped card: no title row (the word is in
+	// the panel's head), no line that repeats the box, Continue last.
+	for _, gone := range []string{`Halted</p>`, `sp-lab`, `Or write what it should do`} {
+		if strings.Contains(got, gone) {
+			t.Errorf("the halted card still has %s:\n%s", gone, got)
+		}
+	}
+	if !strings.Contains(got, `Continue<kbd>c</kbd></button></div></div></div>`) {
+		t.Errorf("Continue is not the halted card's last row:\n%s", got)
+	}
+	v.Halted = &SessionHalted{}
+	if got = renderSessionPanel(v); !strings.Contains(got, `<p class="sp-why"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 14.2 13H1.8z"/><path d="M8 6.6v3M8 11.3v.1"/></svg><span><b>slk lost the session in the middle of a turn.</b></span></p>`) {
+		t.Errorf("a lost turn's card:\n%s", got)
+	}
+	// One that ran in Bypass permissions says what that means once,
+	// beside Continue, which resumes it in that mode.
+	v.Options = []SessionOptionRow{{Option: "mode", Noun: "Mode", Key: "p", Value: "Bypass permissions", Warn: true}}
+	got = renderSessionPanel(v)
+	if strings.Count(got, `class="sp-warn`) != 1 || !strings.Contains(got, `Claude Code acts without asking.</span><div class="sp-acts"><button type="button" class="sp-btn sp-main" data-action="`+ActionContinueSession+`"`) {
+		t.Errorf("a halted Bypass session's warning is not once, beside Continue:\n%s", got)
 	}
 }

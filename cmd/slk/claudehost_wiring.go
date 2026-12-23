@@ -52,11 +52,18 @@ func wireClaudeHost(app *ui.App, cc config.ClaudeCode, store sessionStore, geten
 // scratch folder needs no edit of a config.toml. The page never reaches
 // either.
 func claudeCodeOrTry(cc config.ClaudeCode, getenv func(string) string) config.ClaudeCode {
-	if (cc != config.ClaudeCode{ContinueMessage: cc.ContinueMessage}) {
+	if (cc != config.ClaudeCode{ContinueMessage: cc.ContinueMessage, ContinueAfterRestart: cc.ContinueAfterRestart}) {
 		return cc
 	}
-	return config.ClaudeCode{Folder: getenv("SLK_CLAUDE_CODE_FOLDER"), Command: getenv("SLK_CLAUDE_CODE_COMMAND"), FirstMessage: getenv("SLK_CLAUDE_CODE_FIRST_MESSAGE"), ContinueMessage: cc.ContinueMessage}
+	return config.ClaudeCode{Folder: getenv("SLK_CLAUDE_CODE_FOLDER"), Command: getenv("SLK_CLAUDE_CODE_COMMAND"), FirstMessage: getenv("SLK_CLAUDE_CODE_FIRST_MESSAGE"),
+		ContinueMessage: cc.ContinueMessage, ContinueAfterRestart: cc.ContinueAfterRestart}
 }
+
+// defaultContinueMessage is the prompt that continues a session cut off
+// in the middle of a turn, T3 Code's wording (its RestartContinuation.ts,
+// CONTINUE_PROMPT): what the turn started may have finished, may still
+// run, or may not have happened, and only Claude Code can look.
+const defaultContinueMessage = "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it."
 
 // sessionConfig is [claude_code] as the session host takes it: the
 // command split into words (no shell reads it; quotes are not
@@ -93,9 +100,10 @@ func sessionConfig(cc config.ClaudeCode) ui.SessionConfig {
 	}
 	cont := strings.TrimSpace(cc.ContinueMessage)
 	if cont == "" {
-		cont = "Continue."
+		cont = defaultContinueMessage
 	}
-	return ui.SessionConfig{Argv: argv, Folder: cc.Folder, FirstMessage: cc.FirstMessage, Defaults: d, ContinueMessage: cont}
+	return ui.SessionConfig{Argv: argv, Folder: cc.Folder, FirstMessage: cc.FirstMessage, Defaults: d, ContinueMessage: cont,
+		ContinueAfterRestart: cc.ContinueAfterRestart == nil || *cc.ContinueAfterRestart}
 }
 
 // liftOptionFlags takes --model and --effort (each as two words or with

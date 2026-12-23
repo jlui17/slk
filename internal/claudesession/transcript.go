@@ -35,6 +35,9 @@ const (
 	// ItemWorkEnd is the end of work in the background (work.go): Text
 	// says what ended and how, Detail what it was, Failed that it failed.
 	ItemWorkEnd
+	// ItemLost is where slk lost the session's process, in the middle of a
+	// turn or at a question (lost.go).
+	ItemLost
 )
 
 // Item is one entry of the transcript.
@@ -44,6 +47,9 @@ type Item struct {
 	Tool   string // ItemTool: the tool's name, "Bash", "Read", "slack send_message"
 	Detail string // ItemTool: what it acts on, one line
 	Failed bool   // ItemTool: its result was an error
+	// BySlk marks an ItemPrompt slk sent by itself: the message that
+	// continues a session whose turn was lost (lost.go).
+	BySlk  bool
 	At     time.Time
 	toolID string
 	// ItemTool, past its line (toolfacts.go): Bash's output, an edit's
@@ -53,6 +59,13 @@ type Item struct {
 	Added, Removed int
 	Diff           string
 	Todos          []Todo
+	// ItemLost: the work the session ran in the background when slk lost
+	// it, and whether slk had missed lines of it (lostwork.go).
+	Work        []Work `json:",omitempty"`
+	WorkUnknown bool   `json:",omitempty"`
+	// ItemPrompt: what slk added to the message, as the session got it
+	// after the message's own text (lostwork.go, RestartNote).
+	Note string `json:",omitempty"`
 }
 
 // Ask is a permission ask claude waits on: May it run Tool on Detail?
@@ -66,7 +79,7 @@ type Ask struct {
 // Transcript is what slk keeps of one session, built from the host's
 // events in order. Its State is the session's: Working while a turn
 // runs, Asks while a permission ask is open, Following between turns,
-// Stopped once claude exited.
+// Stopped once no process runs it: claude exited, or slk lost it (Lost).
 type Transcript struct {
 	Key       string
 	Folder    string
@@ -77,6 +90,18 @@ type Transcript struct {
 	Dropped   int   // items dropped from the start, past maxItems
 	Asks      []Ask // open, oldest first
 	Exit      *Exit // set once claude exited
+	// Lost says how the session went when its process is gone and nobody
+	// ended it (lost.go): State is Stopped, and Session shows it Following
+	// (lost between turns) or Halted. LostQuestion is what it asked when
+	// it went at a question; HaltWhy why slk does not continue it by
+	// itself, "" when the loss is the reason.
+	Lost         Lost
+	LostQuestion string
+	HaltWhy      string
+	// AwaitsHost says slk restored it from its record and the claude host
+	// has not yet said whether it still runs: Session shows it as the
+	// record left it until the host's welcome says.
+	AwaitsHost bool
 	// Options is what the session runs with, as the host and claude said:
 	// the names the host started it with, then claude's own words (the
 	// init's model and permission mode, each turn's model, a change it
@@ -136,6 +161,15 @@ func NewTranscript(key, folder, first string, now time.Time) *Transcript {
 // Session is the transcript's state as the pinned thread's session.
 func (t *Transcript) Session() pinned.Session {
 	s := pinned.Session{State: t.State, Since: t.Since, Folder: t.Folder, StartedAt: t.StartedAt}
+	switch {
+	case t.ComesBack() && t.AwaitsHost:
+		s.State = map[Lost]pinned.SessionState{LostIdle: pinned.StateFollowing, LostWork: pinned.StateFollowing, LostTurn: pinned.StateWorking, LostAsk: pinned.StateAsks}[t.Lost]
+		s.Question, s.Connecting = t.LostQuestion, true
+	case t.Asleep():
+		s.State = pinned.StateFollowing
+	case t.Halted():
+		s.State, s.HaltSentence = pinned.StateHalted, haltSentence(t.Lost)
+	}
 	if a := t.OpenAsk(); a != nil {
 		s.Question = "May it run " + a.Tool + ": " + a.Detail + "?"
 		if a.Detail == "" {
@@ -274,6 +308,9 @@ func (t *Transcript) Apply(e Event, now time.Time) {
 		t.add(Item{Kind: ItemInfo, Text: cut("Claude Code refused the change late: "+e.OptionRefused.Error, maxText), At: now})
 	case e.Text != nil:
 		t.add(Item{Kind: ItemNote, Text: cut(*e.Text, maxText), At: now})
+	case e.Exit != nil && e.Exit.ByHost:
+		// The host's own end stopped it: nobody ended the session.
+		t.LoseNow(now)
 	case e.Exit != nil:
 		t.Exit = e.Exit
 		t.Asks = nil

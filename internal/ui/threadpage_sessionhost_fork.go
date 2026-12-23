@@ -14,13 +14,14 @@ import (
 // The claude host outlives slk (docs/fork.md, "The claude host outlives
 // slk"): slk says hello as it connects, naming what it has of each
 // session, and the host's welcome names every session it runs, followed
-// by the events slk missed. slk takes up a session it shows stopped from
-// its cache, or one another slk started; a session slk ran that the
-// welcome lacks stopped with the host, and one whose thread is pinned
+// by the events slk missed. slk takes up a session it restored from its
+// cache, or one another slk started; a session the welcome lacks is lost
+// (its process went with the host that ran it) and comes back
+// (threadpage_sessionlost_fork.go), and one whose thread is pinned
 // nowhere is stopped. A lost connection stops nothing: slk dials again
 // every second, and only after 30 s without the host does it show its
-// sessions stopped; it dials on every 10 s, so a host that comes back
-// has its sessions taken up.
+// sessions lost; it dials on every 10 s, so a host that comes back has
+// its sessions taken up.
 
 // ClaudeWelcomeMsg is the host's welcome as slk connects. The events slk
 // missed follow it, then the live ones.
@@ -53,8 +54,10 @@ type hostLink struct {
 	hostStale bool
 	// dialed says slk connected once, as it read its records.
 	dialed bool
-	// welcomed is the sessions the host's last welcome named.
-	welcomed []claudesession.HostSession
+	// welcomed is the sessions the host's last welcome named; welcomedOnce
+	// says there was one.
+	welcomed     []claudesession.HostSession
+	welcomedOnce bool
 }
 
 // sessionSince is what slk has of each session's events, for the hello.
@@ -109,8 +112,8 @@ func (a *App) claudeHostLost() tea.Cmd {
 }
 
 // claudeReconnect dials again. 30 s after the loss every session slk ran
-// reads stopped with the host; slk dials on, slowly, and the welcome of
-// a host that comes back takes up the sessions it still runs.
+// shows lost; slk dials on, slowly, and the welcome of a host that comes
+// back takes up the sessions it still runs and decides about the rest.
 func (a *App) claudeReconnect() tea.Cmd {
 	f := &a.follows
 	if f.lostAt.IsZero() {
@@ -127,6 +130,9 @@ func (a *App) claudeReconnect() tea.Cmd {
 // once it gave up, in 10.
 func (a *App) claudeDialed(m claudeDialedMsg) tea.Cmd {
 	f := &a.follows
+	if m.err != nil {
+		a.hostSilent() // threadpage_sessionlost_fork.go
+	}
 	switch {
 	case m.err == nil || f.lostAt.IsZero():
 		return nil
@@ -137,11 +143,16 @@ func (a *App) claudeDialed(m claudeDialedMsg) tea.Cmd {
 }
 
 // sessionWelcomed takes the host's welcome: each session it names is
-// taken up, each session slk ran that it does not name stopped with the
-// host, and each it runs whose thread is pinned nowhere stopped.
+// taken up, each session slk ran that it does not name is lost, each
+// lost session is decided about (it comes back at the reader's message,
+// slk continues it by itself, or it waits: afterLosses), and each the
+// host runs whose thread is pinned nowhere is stopped.
 func (a *App) sessionWelcomed(w claudesession.Welcome) tea.Cmd {
 	f := &a.follows
-	f.lostAt, f.gaveUp, f.hostStale, f.welcomed = time.Time{}, false, w.Stale, w.Sessions
+	if !f.welcomedOnce || !f.lostAt.IsZero() {
+		f.hostBackAt = a.now() // threadpage_sessionlost_fork.go
+	}
+	f.lostAt, f.gaveUp, f.hostStale, f.welcomed, f.welcomedOnce = time.Time{}, false, w.Stale, w.Sessions, true
 	a.modelsListed(w.Models) // threadpage_sessionmodels_fork.go
 	present := map[pinned.Key]bool{}
 	var cmds []tea.Cmd
@@ -152,8 +163,13 @@ func (a *App) sessionWelcomed(w claudesession.Welcome) tea.Cmd {
 		}
 		present[k] = true
 		cmds = append(cmds, a.sessionJoined(k, s))
+		if s.Exit == nil {
+			cmds = append(cmds, a.endAsked(k), a.decisionOver(k)) // threadpage_sessionlost_fork.go
+		}
 	}
-	cmds = append(cmds, a.sessionsGone(present), a.sessionsUnpinned(w.Sessions))
+	// In this order: what went is lost, what an asked stop ended is
+	// marked, and only then is each lost session decided about.
+	cmds = append(cmds, a.sessionsGone(present), a.stoppedOnRequest(w.Stopped), a.afterLosses(present), a.sessionsUnpinned(w.Sessions)) // threadpage_sessionlost_fork.go
 	a.followChanged()
 	return tea.Batch(cmds...)
 }
@@ -233,8 +249,9 @@ func (a *App) welcomedUntaken(team string) bool {
 	return false
 }
 
-// sessionsGone stops each session slk runs that the host does not
-// (present lacks it), with the host's going as its reason.
+// sessionsGone loses each session slk runs that the host does not
+// (present lacks it): its process went with the host that ran it, and
+// nobody ended it (sessionLost, threadpage_sessionlost_fork.go).
 func (a *App) sessionsGone(present map[pinned.Key]bool) tea.Cmd {
 	f := &a.follows
 	var cmds []tea.Cmd
@@ -242,8 +259,8 @@ func (a *App) sessionsGone(present map[pinned.Key]bool) tea.Cmd {
 		if _, on := f.launching[k]; on || f.starting[k] || present[k] || t.State == pinned.StateStopped {
 			continue
 		}
-		t.Ended(hostStopped, a.now())
-		cmds = append(cmds, a.keepSession(k))
+		t.LoseNow(a.now())
+		cmds = append(cmds, a.sessionLost(k, false))
 	}
 	if len(cmds) > 0 {
 		a.followChanged()
@@ -295,6 +312,7 @@ func (a *App) sessionJoined(k pinned.Key, s claudesession.HostSession) tea.Cmd {
 		setRecord(&f.records, k, claudesession.RecordOf(k.Team, k.Channel, k.Thread, s, now))
 	}
 	delete(f.restored, k)
+	delete(f.undecided, k) // it runs: nothing was lost
 	t.Adopted(s, now)
 	a.followChanged()
 	return tea.Batch(a.sessionTook(k, s.Options), a.keepSession(k)) // threadpage_sessionrecord_fork.go
@@ -316,7 +334,8 @@ func (a *App) sessionStartedElsewhere(k pinned.Key, e claudesession.Event) {
 
 // hostNote is the panel foot's word on the host: slk is reconnecting to
 // it, or it runs older code than its file on disk (and exits once no
-// session runs).
+// session runs). Before the host's first answer the box says slk is
+// connecting, and the foot says nothing more.
 func (f *follows) hostNote(running bool) string {
 	switch {
 	case !f.lostAt.IsZero() && running:

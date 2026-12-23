@@ -977,8 +977,12 @@ await page.shot('session-crashed-1440.png');
 // ---------- A hint on the key line is whole or gone at every width ----------
 // Each state's keys, in the panel: the session's own acts first. A line
 // too narrow for every hint drops hints whole from its end, never a
-// hint's words alone.
+// hint's words alone. Before Scroll the line names o, "Open", while a
+// fold of the transcript is whole in its view (oOf, measured here).
 const line = () => js("[...document.querySelectorAll('#hints > *')].map((h) => ({ keys: [...h.querySelectorAll('kbd')].map((k) => k.textContent).join(' '), word: [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('') }))");
+const oOf = () => js(`(() => { const t = document.querySelector('#session .sp-scroll'); if (!t?.getClientRects().length) return ''; const v = t.getBoundingClientRect();
+  const d = [...t.querySelectorAll('details[data-fold] > summary')].filter((r) => { const b = r.getBoundingClientRect(); return b.height > 0 && b.top >= v.top && b.bottom <= v.bottom; }).at(-1)?.parentElement;
+  return !d ? '' : d.open ? 'Fold' : 'Open'; })()`);
 const START = ['m p W b', 'Model, mode, where, Chrome'], RUNS = [['X', 'End session'], ['m p', 'Model, mode'], ['s', 'Hide']], LAST = [['j k', 'Scroll'], ['Esc', 'Back to the thread']];
 const LINES = {
   'before a start': [['s', 'Start'], START, ...LAST],
@@ -1001,19 +1005,24 @@ for (const [w, h] of [[1440, 900], [1200, 900], [960, 520], [760, 900]]) {
       await page.endHold();
       await intoPanel();
     }
-    (got[st] ??= {})[`${w}x${h}`] = await line();
+    (got[st] ??= {})[`${w}x${h}`] = { line: await line(), o: await oOf() };
     if (await escRight()) twoEsc.push(`${st} ${w}x${h}`);
     if (w === 760 || (w === 960 && st === 'bypass-stored')) await page.shot(`session-keyline-${st.replace(/ /g, '-')}-${w}x${h}.png`);
   }
 }
-for (const [st, full] of Object.entries(LINES)) {
-  const wide = got[st]['1440x900'].map((x) => [x.keys, x.word]);
+for (const [st, keys] of Object.entries(LINES)) {
+  // The state's full line where o has a fold: o before Scroll.
+  const fullOf = (o) => (o ? [...keys.slice(0, -LAST.length), ['o', o], ...LAST] : keys);
+  const wide = got[st]['1440x900'].line.map((x) => [x.keys, x.word]);
   // At each width the line is the first hints of the full line, each with its keys and its words.
-  const whole = Object.values(got[st]).every((l) => l.length > 0 && JSON.stringify(l.map((x) => [x.keys, x.word])) === JSON.stringify(full.slice(0, l.length)));
-  const shown = Object.fromEntries(Object.entries(got[st]).map(([size, l]) => [size, l.map((x) => `${x.keys} ${x.word}`.trim())]));
-  check(`${st}: the key line names ${full.map(([k]) => k).join(', ')} with every word at 1440; at 1200, 960x520 and 760 a line too narrow drops hints whole from its end, never a hint's words alone`,
-    JSON.stringify(wide) === JSON.stringify(full) && whole, { wide, shown });
+  const whole = Object.values(got[st]).every(({ line: l, o }) => l.length > 0 && JSON.stringify(l.map((x) => [x.keys, x.word])) === JSON.stringify(fullOf(o).slice(0, l.length)));
+  const shown = Object.fromEntries(Object.entries(got[st]).map(([size, { line: l, o }]) => [size, { o, line: l.map((x) => `${x.keys} ${x.word}`.trim()) }]));
+  check(`${st}: the key line names ${keys.map(([k]) => k).join(', ')} with every word at 1440, and o before Scroll where a fold is in view; at 1200, 960x520 and 760 a line too narrow drops hints whole from its end, never a hint's words alone`,
+    JSON.stringify(wide) === JSON.stringify(fullOf(got[st]['1440x900'].o)) && whole, { wide, shown });
 }
+check('at 1440 the key line names "o Open" where the transcript shows a fold (following, stopped) and no o where it holds none (working, asks, before a start)',
+  ['following', 'stopped'].every((st) => got[st]['1440x900'].o === 'Open') && ['working', 'asks', 'before a start'].every((st) => got[st]['1440x900'].o === ''),
+  Object.fromEntries(Object.entries(got).map(([st, g]) => [st, g['1440x900'].o])));
 check('with the keys in the panel the line has one Esc, its own "Back to the thread": "Esc Sidebar" is not at its right, in any of those states at any of those sizes', !twoEsc.length, twoEsc);
 await page.size(1440, 900);
 // Esc from the panel goes to the thread, where "Esc Sidebar" shows

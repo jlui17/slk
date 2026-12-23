@@ -49,8 +49,8 @@ func (g *sessionPanelPart) forget() { g.fed = false }
 func (g *sessionPanelPart) feed(a *App) {
 	now := a.threadPage.now
 	key := sessionPanelFed{team: a.activeTeamID, gen: a.followGen(), minute: now.Unix() / 60}
-	if a.pinnedActive() && a.threadVisible && !a.threadPanel.IsEmpty() {
-		key.ch, key.ts = a.threadPanel.ChannelID(), a.threadPanel.ThreadTS()
+	if open, ok := a.openThread(); ok {
+		key.ch, key.ts = open.Channel, open.Thread
 	}
 	key.pins, key.chrome = a.pinnedThreads.gen, a.follows.chrome
 	key.starting = a.follows.starting[pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts}]
@@ -59,6 +59,19 @@ func (g *sessionPanelPart) feed(a *App) {
 	}
 	g.fed, g.key = true, key
 	a.threadPage.store.SetSessionPanel(a.buildSessionPanel(key, now))
+}
+
+// openThread is the id of the thread that is open, if one is. A thread's
+// session shows, and comes back, for the thread this names, and nothing
+// else in the sessions' code asks which thread is open. Today a thread is
+// open when slk's thread panel shows it; a thread with no Slack thread
+// gets its answer here (the key is the thread's id, never a Slack
+// address to open).
+func (a *App) openThread() (pinned.Key, bool) {
+	if !a.pinnedActive() || !a.threadVisible || a.threadPanel.IsEmpty() {
+		return pinned.Key{}, false
+	}
+	return pinned.Key{Team: a.activeTeamID, Channel: a.threadPanel.ChannelID(), Thread: a.threadPanel.ThreadTS()}, true
 }
 
 // buildSessionPanel is the part for the open thread key names: its
@@ -74,15 +87,30 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 	}
 	k := pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts}
 	v = sessionPanelOf(v, t, now)
+	canContinue := a.followConfigured() && a.follows.canContinue(k) // threadpage_sessionrecord_fork.go
 	if v.Stopped != nil {
-		v.Stopped.Continue = a.followConfigured() && a.follows.canContinue(k) // threadpage_sessionrecord_fork.go
-		if v.Stopped.Continue {
-			var with claudesession.Options
-			with, v.Stopped.Notes = a.follows.continueOptions(k)
-			v.Continues, v.Stopped.ContinueBypass = with.String(), with.Mode == claudesession.ModeBypass
+		v.Stopped.Continue = canContinue
+	}
+	// A session that comes back takes his message only where slk can
+	// resume it; where it cannot, it reads stopped, with why.
+	if v.ComesBack && !canContinue {
+		v.ComesBack, v.Halted = false, nil
+		v.Stopped = &gui.SessionStopped{Why: "Claude Code is not running, and slk cannot start it again here."}
+		v.Placeholder = sessionPlaceholder(pinned.StateStopped)
+	}
+	// What Continue, or his message to a session that comes back, resumes
+	// it with: the page names it back as he presses.
+	if canContinue {
+		with, notes := a.follows.continueOptions(k)
+		v.Continues = with.String()
+		switch {
+		case v.Halted != nil:
+			v.Halted.Notes = notes
+		case v.Stopped != nil:
+			v.Stopped.Notes, v.Stopped.ContinueBypass = notes, with.Mode == claudesession.ModeBypass
 		}
 	}
-	v.HostNote = a.follows.hostNote(v.Running)                                                  // threadpage_sessionhost_fork.go
+	v.HostNote = a.follows.hostNote(v.Running || v.ComesBack)                                   // threadpage_sessionhost_fork.go
 	v.OptionsNote = a.follows.fastWentOff[k]                                                    // threadpage_sessionfast_fork.go
 	v = sessionOptionsPanel(v, t, a.follows.shownChoice(k), a.follows.chrome, a.follows.models) // threadpage_sessionoptions_fork.go
 	return a.follows.bypassToChoose(k, v)                                                       // threadpage_sessionbypass_fork.go
@@ -107,15 +135,45 @@ func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Ti
 	if ask := t.OpenAsk(); ask != nil {
 		v.Ask = &gui.SessionAsk{Request: ask.RequestID, Tool: ask.Tool, Detail: ask.Detail}
 	}
-	if !v.Running {
+	v.Placeholder = sessionPlaceholder(t.State)
+	switch {
+	case v.Running:
+	case t.ComesBack() && t.AwaitsHost:
+		// Until the host says whether it runs: what slk kept of it, with
+		// nothing to press and nothing slk does not know yet
+		// (threadpage_sessionlost_fork.go). The line where slk lost it is
+		// drawn once the host said it is gone. The box alone says slk is
+		// connecting.
+		v.Connecting = true
+		v.Placeholder = "Connecting to the claude host…"
+		if n := len(v.Items); n > 0 && v.Items[n-1].Kind == gui.SessionItemLost {
+			v.Items = v.Items[:n-1]
+		}
+	case t.Halted():
+		v.ComesBack = true
+		v.Halted = &gui.SessionHalted{Asked: t.LostQuestion, Why: t.HaltWhy, Work: t.Lost == claudesession.LostWork}
+		v.Placeholder = "Write what it should do, or press c to continue"
+	case t.Asleep():
+		v.ComesBack = true
+		v.Placeholder = sessionPlaceholder(pinned.StateFollowing)
+	case t.Exit != nil && t.Exit.Gone:
+		v.Stopped = &gui.SessionStopped{Why: sessionGone, More: sessionGoneMore}
+	default:
 		v.Stopped = &gui.SessionStopped{Why: stoppedWhy(t.Exit)}
 		if t.Exit != nil {
 			v.Stopped.Stderr = t.Exit.Stderr
 		}
 	}
-	v.Placeholder = sessionPlaceholder(t.State)
 	return sessionWorkOf(v, t, now) // threadpage_sessionwork_fork.go
 }
+
+// The card of a session Claude Code no longer has (the host refused its
+// resume with hostSessionGone, threadpage_sessionrecord_fork.go): what
+// that means for him in the bold sentence, the host's reason under it.
+const (
+	sessionGone     = "Claude Code no longer has this session, so it cannot continue."
+	sessionGoneMore = "Its file is gone, perhaps past its 30 days."
+)
 
 var sessionItemKind = map[claudesession.ItemKind]gui.SessionItemKind{
 	claudesession.ItemPrompt:  gui.SessionItemYou,
@@ -126,6 +184,7 @@ var sessionItemKind = map[claudesession.ItemKind]gui.SessionItemKind{
 	claudesession.ItemNote:    gui.SessionItemNote,
 	claudesession.ItemAnswer:  gui.SessionItemAnswer,
 	claudesession.ItemInfo:    gui.SessionItemTurn,
+	claudesession.ItemLost:    gui.SessionItemLost,
 	claudesession.ItemWorkEnd: gui.SessionItemWork,
 }
 
@@ -139,7 +198,7 @@ func stoppedWhy(e *claudesession.Exit) string {
 	case e.Words != "": // a session slk restored (threadpage_sessionrecord_fork.go)
 		return e.Words
 	case e.ByStop:
-		return "Stopped by you."
+		return stoppedByReader // threadpage_sessionrecord_fork.go
 	case e.Code != nil && *e.Code == 0:
 		return "Claude Code exited."
 	case e.Code != nil:
@@ -158,7 +217,7 @@ func stoppedWhy(e *claudesession.Exit) string {
 func sessionPlaceholder(s pinned.SessionState) string {
 	switch s {
 	case pinned.StateWorking:
-		return "It is working. What you send now waits for its turn to end."
+		return "It is working. Your message waits for its turn."
 	case pinned.StateAsks:
 		return "Write why to deny it, or press y or n"
 	case pinned.StateStopped:

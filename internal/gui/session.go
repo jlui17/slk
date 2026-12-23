@@ -47,6 +47,12 @@ type SessionOption struct {
 // SessionPrompt is a send-to-session's own field: the reader's prompt.
 type SessionPrompt struct {
 	Text string `json:"text"`
+	// Shown is the options the row showed as the reader sent it, for a
+	// session that comes back (SessionPanel.ComesBack): his message starts
+	// it again only with what he saw, as Start and Continue do
+	// (SessionStart.Shown). "" for a running session, which it changes
+	// nothing of.
+	Shown string `json:"shown,omitempty"`
 }
 
 // SessionAnswer is an answer-session's own fields: the ask the page
