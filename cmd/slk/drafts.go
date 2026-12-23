@@ -82,6 +82,9 @@ type draftEngine struct {
 	// sentAtQuit: the conversations whose draft the save at quit found
 	// sent from another device (drafts_sent_fork.go).
 	sentAtQuit []draftDest
+	// unansweredUpdates: per conversation, the text of each update of
+	// its draft that went unanswered (drafts_changed_fork.go).
+	unansweredUpdates map[draftDest][]string
 }
 
 func newDraftEngine(api draftAPI, teamID string) *draftEngine {
@@ -467,12 +470,13 @@ func sendWithDraft(ctx context.Context, client draftSender, drafts *draftEngine,
 	var refusal slack.SlackErrorResponse
 	if errors.As(err, &refusal) && strings.HasPrefix(refusal.Err, "draft_") {
 		debuglog.General("chat.postMessage: draft refused (%s), sending without it", refusal.Err)
+		drafts.forgetChanged(dest, refusal.Err) // fork: drafts_changed_fork.go
 		ts, mr, block, err = plain()
 		if err == nil {
 			// Best-effort: a failed delete here just means the next
 			// Save/Load self-heals through the attached_draft_exists /
 			// draft_already_sent recovery paths already in place.
-			_ = drafts.api.DeleteDraft(ctx, ref.ID)
+			drafts.deleteUnlessChanged(ctx, dest, ref.ID, refusal.Err) // fork: drafts_changed_fork.go
 			drafts.drop(dest)
 		}
 		done(false)

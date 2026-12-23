@@ -39,10 +39,12 @@ type Message struct {
 }
 
 // Draft is one draft at Slack. Its ID tells it from a later draft of
-// the same conversation.
+// the same conversation, and its Rev counts the saves Slack took of it:
+// a device that holds an older Rev does not have its present text.
 type Draft struct {
 	ID   int
 	Text string
+	Rev  int
 }
 
 // Slack is one account: the draft each conversation has, and the
@@ -54,6 +56,11 @@ type Slack struct {
 	// write to one of them from a write to a draft that was deleted.
 	sent   map[int]bool
 	lastID int
+	// SentBesideDraft is the messages sent from a device that held an
+	// older text of its conversation's draft than Slack did, because
+	// another device had saved it since: the draft stayed, with all it
+	// held, and so holds what the message said beside what it did not.
+	SentBesideDraft []Message
 }
 
 func New() *Slack { return &Slack{Drafts: map[core.DraftKey]Draft{}, sent: map[int]bool{}} }
@@ -64,6 +71,14 @@ func New() *Slack { return &Slack{Drafts: map[core.DraftKey]Draft{}, sent: map[i
 // made a new one.
 type Device struct {
 	Knows map[core.DraftKey]int
+	// Seen is the Rev of each of those drafts when the device listed it
+	// or heard Slack's answer to its own save of it.
+	Seen map[core.DraftKey]int
+	// Unanswered is, per conversation, the text of each save over a
+	// draft Slack had whose answer never came, since the last save that
+	// was answered: Slack's draft may hold one of them, at a Rev the
+	// device has not seen.
+	Unanswered map[core.DraftKey][]string
 	// Unheard is the conversations where the device does not know
 	// whether Slack's draft is one it wrote: the answer never came to a
 	// save of a draft it did not know before (a new one, or one it
@@ -74,7 +89,7 @@ type Device struct {
 }
 
 func NewDevice() *Device {
-	return &Device{Knows: map[core.DraftKey]int{}, Unheard: map[core.DraftKey][]string{}}
+	return &Device{Knows: map[core.DraftKey]int{}, Seen: map[core.DraftKey]int{}, Unanswered: map[core.DraftKey][]string{}, Unheard: map[core.DraftKey][]string{}}
 }
 
 // hearUnheard runs before a discard or a send: after an unanswered
@@ -145,6 +160,12 @@ func (s *Slack) Save(d *Device, key core.DraftKey, text string, how Outcome) Sav
 		// makes a new one.
 		delete(d.Knows, key)
 	}
+	switch {
+	case how == Took:
+		delete(d.Unanswered, key)
+	case exists && !slices.Contains(d.Unanswered[key], text):
+		d.Unanswered[key] = append(d.Unanswered[key], text)
+	}
 	if how == Refused {
 		return SaveFailed
 	}
@@ -153,11 +174,12 @@ func (s *Slack) Save(d *Device, key core.DraftKey, text string, how Outcome) Sav
 		cur.ID = s.lastID
 	}
 	cur.Text = text
+	cur.Rev++
 	s.Drafts[key] = cur
 	if how == TookThenError {
 		return SaveFailed // of a new draft: the engine does not know the draft it made
 	}
-	d.Knows[key] = cur.ID
+	d.Knows[key], d.Seen[key] = cur.ID, cur.Rev
 	if wroteOver {
 		return SaveWroteOver
 	}
@@ -189,15 +211,44 @@ func (s *Slack) Discard(d *Device, key core.DraftKey, how Outcome) (ok bool) {
 // Send is a message sent through sendWithDraft. The draft the device
 // knows of is marked sent with the message; one it does not know stays.
 // After an unanswered save it lists the drafts first, to know.
+//
+// A draft the device knows at an older Rev than Slack's changed under
+// it. Slack refuses to mark it sent, and the message goes out without
+// it. When another device made the change the draft stays, with what
+// that device typed (SentBesideDraft). When the change was a save of
+// the device's own whose answer never came, the device lists the drafts
+// and deletes the draft: it holds text of the box the message came
+// from. With the message's answer lost the device does neither. The
+// device forgets a draft that changed under it whatever becomes of the
+// message: it is another device's from then on.
 func (s *Slack) Send(d *Device, key core.DraftKey, text string, how Outcome) (ok bool) {
 	s.hearUnheard(d, key)
+	cur, knows := s.Drafts[key], s.knowsIt(d, key)
+	changed := knows && d.Seen[key] != cur.Rev
+	if changed {
+		delete(d.Knows, key)
+	}
 	if how == Refused {
 		return false
 	}
 	s.Messages = append(s.Messages, Message{Key: key, Text: text})
-	if s.knowsIt(d, key) {
-		s.sent[s.Drafts[key].ID] = true
+	switch {
+	case !knows:
+	case !changed:
+		s.sent[cur.ID] = true
 		delete(s.Drafts, key)
+	case how == TookThenError:
+	default:
+		texts := d.Unanswered[key]
+		delete(d.Unanswered, key)
+		if len(texts) > 0 {
+			s.List(d, key.TeamID)
+		}
+		if slices.Contains(texts, cur.Text) {
+			delete(s.Drafts, key)
+		} else {
+			s.SentBesideDraft = append(s.SentBesideDraft, Message{Key: key, Text: text})
+		}
 	}
 	if how == TookThenError {
 		return false // the engine still believes what it believed
@@ -216,7 +267,7 @@ func (s *Slack) List(d *Device, team string) (keys []core.DraftKey) {
 	}
 	for key, draft := range s.Drafts {
 		if key.TeamID == team {
-			d.Knows[key] = draft.ID
+			d.Knows[key], d.Seen[key] = draft.ID, draft.Rev
 			keys = append(keys, key)
 		}
 	}

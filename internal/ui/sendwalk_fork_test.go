@@ -98,13 +98,11 @@ var sendWalkMustReach = []string{
 // it, so a fixed breach cannot stay listed. docs/fork.md, "Sends and
 // drafts, checked by a walk", has the evidence for each.
 var sendWalkKnown = map[string]string{
-	swKnownSentWithOlderText:   "a draft he typed on in one slk, saved, and then sent from another slk, or another device, that still showed its older text takes what he typed on with it: Slack marks the whole draft sent, the box he typed in holds exactly what Slack last held, and the next list of the drafts empties it. The words he typed on are then in no message, no box and no draft. Where the other device has begun a new draft by then the box is not emptied, and keeps the sent text beside those words",
 	swKnownGoneDraftSavedAgain: "the text of a draft sent from another slk, or another device, that stands in a box here with what he typed after it is saved as a new draft for as long as slk has not seen the message it went out as: the socket is late, or the conversation is not on screen. Slack does not say whether a draft that is gone was sent or deleted, so slk keeps saving what the box holds. Another slk that lists the drafts meanwhile gets the sent text in its box, and Enter there sends it a second time",
 }
 
 const (
-	// Both take two slks to show (sendwalk_twoslks_fork_test.go).
-	swKnownSentWithOlderText   = "a draft typed on here and sent elsewhere as its older text loses what he typed on"
+	// It takes two slks to show (sendwalk_twoslks_fork_test.go).
 	swKnownGoneDraftSavedAgain = "a draft sent elsewhere is saved again here until its message shows"
 )
 

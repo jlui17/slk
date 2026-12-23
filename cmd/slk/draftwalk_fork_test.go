@@ -183,6 +183,10 @@ func (s *walkSlack) post(channelID, threadTS, text string, with *slackclient.Dra
 			// Nothing is posted: Slack refuses a message whose draft is gone.
 			return "", "", nil, fmt.Errorf("sending message: %w", slack.SlackErrorResponse{Err: "draft_already_sent"})
 		}
+		if with.LastUpdatedTS != d.wire().LastUpdatedTS {
+			// Nor one whose draft is newer than the caller holds it.
+			return "", "", nil, fmt.Errorf("sending message: %w", slack.SlackErrorResponse{Err: "draft_has_conflict"})
+		}
 	}
 	how := s.outcome()
 	if how == draftmodel.Refused {

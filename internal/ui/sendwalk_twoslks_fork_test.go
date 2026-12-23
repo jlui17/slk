@@ -167,16 +167,30 @@ var swTwoCases = []swTwoCase{
 		a:    []swStep{swTypes, swSlackSaves, swHearsSaved},
 		b:    []swStep{swTypes, swSlackSaves, swHearsSaved},
 	},
-	// The second slk typed on in the draft the first then sent, and its
-	// save of the box came after Slack took the message: Slack refuses
-	// it, and the sent text leaves the box when the message shows
-	// (drafts_sentelsewhere_fork.go). The orders in which the save came
-	// first are swKnownSentWithOlderText's.
+	// The second slk typed on in the draft the first then sent. Where
+	// its save of the box came after Slack took the message, Slack
+	// refuses it, and the sent text leaves the box when the message
+	// shows (drafts_sentelsewhere_fork.go). Where the save came first,
+	// the first slk sent older text than the draft held: the message
+	// goes out and the draft stays, with the words typed on in the
+	// second slk (cmd/slk/drafts_changed_fork.go). The second slk lists
+	// after the first saved: before that there is no draft to list, and
+	// the two type in one conversation, where the last to save wins.
 	{
 		name: "one slk sends a draft the other listed, shows and types on",
 		a:    []swStep{swTypesAndSlackSaves, swPressesEnter, swSlackTakesPost, swHearsPost},
 		b:    []swStep{swListsAndTypes, swSlackSaves, swHearsSaved},
-		only: swBefore(2, 1),
+		only: swBefore(0, 0),
+	},
+	// The same from the other side: the first slk typed on, saved and
+	// started again, and the second, which listed the draft before,
+	// sends its older text and begins a new draft over the one that
+	// stayed.
+	{
+		name:  "one slk sends a draft the other typed on, saved and shows again, and starts a new one",
+		a:     []swStep{swTypesAndSlackSaves, swTypesAndSlackSaves, swQuitsAndStarts},
+		b:     []swStep{swListsDrafts, swSendsIt, swTypesAndSlackSaves},
+		order: []bool{false, true, false, false, true, true},
 	},
 	// The same, where a list of the drafts told the second slk that the
 	// draft was gone before its save.
@@ -216,28 +230,6 @@ var swTwoCases = []swTwoCase{
 // swTwoKnownCases is the breaches of sendWalkKnown that take two slks to
 // show: some order of each case breaks a sentence today.
 var swTwoKnownCases = map[string][]swTwoCase{
-	swKnownSentWithOlderText: {
-		// The second slk's save of what he typed on reached Slack before
-		// the first slk's message: the draft held both slks' words when
-		// the message marked it sent.
-		{
-			name:   "one slk sends a draft the other typed on and saved",
-			a:      []swStep{swTypesAndSlackSaves, swPressesEnter, swSlackTakesPost, swHearsPost},
-			b:      []swStep{swListsAndTypes, swSlackSaves, swHearsSaved},
-			order:  []bool{false, true, true, true, false, false, false},
-			breaks: "t501, which he neither sent nor deleted, is in no box and in no draft: it is lost",
-		},
-		// The same, where the slk that typed on started again and the
-		// other began a new draft: the box keeps the sent text beside
-		// the words that were in no message.
-		{
-			name:   "one slk sends a draft the other typed on, saved and shows again, and starts a new one",
-			a:      []swStep{swTypesAndSlackSaves, swTypesAndSlackSaves, swQuitsAndStarts},
-			b:      []swStep{swListsDrafts, swSendsIt, swTypesAndSlackSaves},
-			order:  []bool{false, true, false, false, true, true},
-			breaks: "t001 is in a message and still in the first slk's box",
-		},
-	},
 	swKnownGoneDraftSavedAgain: {
 		// A list told the second slk the draft was gone, and the socket
 		// had not brought it the message yet: its save made a new draft
@@ -376,18 +368,35 @@ func swTwoCheck(c swTwoCase, worlds []*swWorld, slack *swSlack) string {
 			inMessages[word]++
 		}
 	}
+	// A message sent from a slk that held older text of its
+	// conversation's draft than Slack did leaves that draft as it was
+	// (cmd/slk/drafts_changed_fork.go): the draft, and each box that
+	// shows it, keeps the words the message said beside the ones it did
+	// not. Those words are in their place there, and nowhere else.
+	beside := map[string]core.DraftKey{}
+	for _, m := range slack.account.SentBesideDraft {
+		words, _ := swWords(m.Text)
+		for _, word := range words {
+			beside[word] = m.Key
+		}
+	}
 	// Where every word is now.
 	where := map[string][]string{}
+	place := func(word string, k core.DraftKey, what string) {
+		if key, stays := beside[word]; !stays || key != k {
+			where[word] = append(where[word], what)
+		}
+	}
 	for k, d := range slack.drafts {
 		words, _ := swWords(d.text)
 		for _, word := range words {
-			where[word] = append(where[word], "Slack's draft of "+swKeyName(k))
+			place(word, k, "Slack's draft of "+swKeyName(k))
 		}
 	}
 	for _, w := range worlds {
 		for k, words := range swBoxesOf(w) {
 			for _, word := range words {
-				where[word] = append(where[word], fmt.Sprintf("%s's box of %s", w.name, swKeyName(k)))
+				place(word, k, fmt.Sprintf("%s's box of %s", w.name, swKeyName(k)))
 			}
 		}
 	}

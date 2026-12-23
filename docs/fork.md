@@ -2854,8 +2854,8 @@ none of them reaches Slack: every call goes to a fake inside the test.
   and two slks meet only at Slack, which a slk lists when it connects
   or switches workspace. Two real `App`s on one fake Slack run every
   order of two short runs, and each slk hears the other's messages on
-  its socket, in one run at once and in another late (244 orders over
-  eleven cases, about 9 s).
+  its socket, in one run at once and in another late (252 orders over
+  twelve cases, about 9 s).
 - **The engine's walk** (`cmd/slk/draftwalk_fork_test.go`,
   `TestDraftWalk_TheEngineDoesWhatTheModelSays`). The two checks above
   run the `App` against `internal/draftmodel`, which says what a save,
@@ -3239,6 +3239,54 @@ terminal's sends and their answers on the way to the reducers:
   (`TestShutdown_ADraftSentElsewhereIsSavedAgainAtQuitAndToldToTheApp`).
   `internal/draftmodel` tells a sent draft from a deleted one
   (`SaveSent`), and the engine's walk holds the engine to it.
+- **A draft he typed on in one slk and saved, then sent from another
+  slk that still showed its older text, took what he typed on with
+  it.** The post names the draft and the stamp slk holds of it
+  (`current_draft_last_updated_ts`). The engine took any refusal of
+  those fields the same way: it posted the message without them and
+  deleted the draft, the words typed on the other slk with it, and
+  that slk's box, which held exactly what Slack last held, was emptied
+  by its next list. The order of two slks that showed it ended "t501,
+  which he neither sent nor deleted, is in no box and in no draft: it
+  is lost". He pressed Enter on text he could see, so the message
+  still goes out, and a draft that changed under it now stays
+  (`deleteUnlessChanged` in `cmd/slk/drafts_changed_fork.go`); a draft
+  that is gone or sent is deleted as before. The draft, and each box
+  that shows it, keeps the words that went out beside the ones that
+  did not, and he cuts them: the walk's sentence that no box holds a
+  word of a message Slack took allows these words there and nowhere
+  else (`SentBesideDraft` in `internal/draftmodel`). The engine
+  forgets the draft, so a later save from the slk that sent meets it
+  as another device's and says "Replaced a newer draft from another
+  device" when it writes over it. It forgets the draft as soon as the
+  fields are refused, whatever the post without them answers
+  (`forgetChanged`): where that post's answer was lost, the text went
+  back in the box, the message's echo emptied it, and the tick's
+  discard deleted a draft the engine still knew, by its id
+  (`TestSendWithDraft_ADraftChangedElsewhereIsForgottenAlsoWhenThePostFails`).
+  One change is slk's own: a save of
+  the draft whose answer never came. Slack's draft then holds text of
+  the box the message came from, and left there it would come back
+  into the box, so the engine remembers the text of each update that
+  went unanswered and, when the post is refused after one, lists the
+  drafts and deletes the draft when it reads as one of them
+  (`TestSendWithDraft_ADraftChangedByAnUnansweredSaveOfSlksOwnIsDeleted`).
+  A list that fails leaves the draft. Assumed and never captured:
+  Slack answers a post whose stamp is older than the draft's with
+  `draft_has_conflict` and posts nothing. The code is from Slack's
+  public `chat.postMessage` docs, as
+  `docs/superpowers/specs/2026-11-25-slack-drafts-sync-design.md`
+  says; the engine's tests and both walks' fakes answer that way. If
+  Slack marks the draft sent whatever the stamp says, this change does
+  nothing and the loss is as it was. If Slack answers
+  `draft_has_conflict` where nothing he typed changed the draft (a
+  stamp Slack moves itself, or one the Slack app moves without
+  typing), the sent text now stays as a draft and the next list puts
+  it back in the box, to be sent a second time: upstream's delete hid
+  that. The engine logs each refusal with its code
+  ("chat.postMessage: draft refused (draft_has_conflict), sending
+  without it"), so the debug log of a slk in use says whether it
+  happens.
 - **A reaction, a status text, a press of a button on an attachment,
   a join, or a mark as read or unread made while a switch of workspace
   was on its way went through the workspace being switched to**, as
@@ -3268,18 +3316,9 @@ The breaches it found that are not fixed yet are the rows of
 `sendWalkKnown`. With a row listed the model
 expects what slk does today; `TestSendWalk_KnownBreachesAreStillThere`
 runs each row's shortest run and fails once slk no longer does it, so a
-fixed breach cannot stay listed. Two rows are listed, both found by
-the orders of two slks once a save to a sent draft made no draft:
+fixed breach cannot stay listed. One row is listed, found by the
+orders of two slks once a save to a sent draft made no draft:
 
-- **A draft he typed on in one slk and saved, then sent from another
-  slk that still showed its older text, takes what he typed on with
-  it.** Slack marks the whole draft sent. The box he typed in holds
-  exactly what Slack last held, so the next list of the drafts empties
-  it, and the words he typed on are in no message, no box and no
-  draft. Where the other device has begun a new draft by then the box
-  is not emptied, and keeps the sent text beside those words. The
-  order that shows it ends "t501, which he neither sent nor deleted,
-  is in no box and in no draft: it is lost".
 - **The text of a draft sent elsewhere is saved again here until its
   message shows.** With the socket late, or the conversation not on
   screen, slk has not seen the message the draft went out as, and a
@@ -3313,6 +3352,14 @@ Claude Code session. The walk's workspace router is a stand-in for
 
 Rejected:
 
+- **Not sending when the draft changed under the send**, and putting
+  the newer text in the box with a line that says so: he pressed Enter
+  on text he could see, and a send that does not happen is the larger
+  harm. The newer text is not lost either way once the draft stays.
+- **Deleting the draft when all it holds is in the message**, with no
+  memory of slk's own saves: a save of slk's whose answer never came,
+  followed by a delete in the box and Enter, leaves a draft with text
+  he deleted, and the next list would put it back.
 - **Taking the text out of the box as soon as Slack says the draft
   was sent.** The other device may have written its own text over the
   draft before sending it; the text in this box was then never sent,

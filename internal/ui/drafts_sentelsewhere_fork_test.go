@@ -334,3 +334,58 @@ func TestDraftSentElsewhere_AListThatLandsWhileASaveIsOnItsWayStartsTheWatch(t *
 		}
 	})
 }
+
+// The second slk typed on the draft and saved it; he presses Enter in
+// the first, on the older text. Slack refuses the draft's fields, takes
+// the message without them, and the answer to that post is lost: the
+// text is back in the first slk's box. Then the echo comes, the box is
+// empty, and the first slk's tick discards. The draft stays at Slack,
+// with the words typed on the second slk: the first slk forgot it when
+// its fields were refused.
+func TestDraftChangedElsewhere_StaysWhenThePostsAnswerIsLost(t *testing.T) {
+	first, second, slack := goneTwoSlks(t)
+	goneDo(first, swTypesAndSlackSaves)
+	goneDo(second, swListsAndTypes)
+	goneDo(second, swSlackSaves, swHearsSaved)
+	for _, mv := range []swMove{swHe(swEnter), swSlackTakesAndErrors("post"), swSlkHears("post")} {
+		if _, ok := first.do(mv); !ok {
+			t.Fatalf("no place for %+v", mv)
+		}
+	}
+	if n := len(slack.posts); n != 1 {
+		t.Fatalf("Slack holds %d messages", n)
+	}
+	if got, d := landedBox(first), slack.account.Drafts[goneKey].Text; got != " t001" || d != " t001 t501" {
+		t.Fatalf("after the lost answer the first slk's box holds %q and Slack's draft %q", got, d)
+	}
+	goneHears(first, slack)
+	for range 3 {
+		first.clock = first.clock.Add(2 * time.Minute)
+		first.update(draftTickMsg{})
+		first.letAllIn()
+	}
+	if got := landedBox(first); got != "" {
+		t.Errorf("after the echo the first slk's box holds %q, want it empty", got)
+	}
+	if d, has := slack.account.Drafts[goneKey]; !has || d.Text != " t001 t501" {
+		t.Errorf("the message %q went out, and Slack's draft is %q (there: %v), want %q: it holds the words typed on the second slk (draftmodel.Slack.Send, as cmd/slk's forgetChanged)", slack.posts[0].text, d.Text, has, " t001 t501")
+	}
+}
+
+// The same with the post's answer heard.
+func TestDraftChangedElsewhere_StaysWhenThePostIsAnswered(t *testing.T) {
+	first, second, slack := goneTwoSlks(t)
+	goneDo(first, swTypesAndSlackSaves)
+	goneDo(second, swListsAndTypes)
+	goneDo(second, swSlackSaves, swHearsSaved)
+	goneDo(first, swSendsIt)
+	goneHears(first, slack)
+	for range 3 {
+		first.clock = first.clock.Add(2 * time.Minute)
+		first.update(draftTickMsg{})
+		first.letAllIn()
+	}
+	if d, has := slack.account.Drafts[goneKey]; !has || d.Text != " t001 t501" {
+		t.Errorf("the message %q went out, and Slack's draft is %q (there: %v), want %q", slack.posts[0].text, d.Text, has, " t001 t501")
+	}
+}

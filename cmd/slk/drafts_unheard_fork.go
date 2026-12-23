@@ -68,6 +68,9 @@ func draftReadsAs(text string) string {
 func (e *draftEngine) noteSaveAnswer(dest draftDest, w slackclient.DraftWrite, err error, opens bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if !opens || err == nil {
+		e.noteUpdateAnswer(dest, w, err) // an update, or any save Slack answered: drafts_changed_fork.go
+	}
 	if err == nil {
 		delete(e.unheardSaves, dest)
 		return

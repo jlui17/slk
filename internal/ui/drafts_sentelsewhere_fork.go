@@ -43,10 +43,10 @@ import (
 // refused, and the text leaves the box in the same update: the new
 // draft never holds it.
 //
-// Not covered: a draft he typed on here and saved, sent from a device
-// that still showed its older text. Slack marks the whole draft sent,
-// the box here holds exactly what Slack last held, and the next list
-// empties it, with the words that were in no message (sendWalkKnown).
+// A draft he typed on here and saved, sent from another slk that still
+// showed its older text, is not this case: that slk's message goes out
+// and the draft stays, with the words typed on here
+// (cmd/slk/drafts_changed_fork.go).
 
 // draftSentElsewhere is the save reducer's case for a save Slack
 // refused because the draft was sent, and reports whether m is one.
