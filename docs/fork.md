@@ -1816,6 +1816,55 @@ address and its Claude Code sessions.
   on three lines at 520 px, down over the first row under the header.
   Its sentence was also a few pixels longer than its 560 px cap in the
   t3 look's face, so there it took two lines in a wide window too.
+- **The page says when slk was updated under it** (`build.go`,
+  `stream.js`). A tab keeps the scripts and styles it loaded. After a
+  refresh the tab redials by itself and goes on drawing the new slk's
+  parts with the old build's page code, and until now nothing said so.
+  The frame names the build that served it (`<meta name="build">`) and
+  every commit event names the build that sends it (`"build"` beside
+  `"version"`). When an event names another build than the frame, the
+  page shows "slk was updated." with one button, Reload page, on one
+  line, where the notice that slk stopped sits, in its shape and sized
+  by the same rule. It
+  names slk as the page's other notices do, and says no more than that:
+  the button says what to do. The page never reloads by itself, and it
+  keeps working as far as the old code can. The notice stays until he
+  reloads, with three exceptions, in which it is hidden: while slk is
+  stopped that notice has the place; while his keys are held (a restart
+  with his cursor in a box holds them: "Keys held · slk restarted."),
+  when nothing but the hold's banner and the key line takes a press, so
+  the button would look pressable, take no press, and stand beside "Esc
+  Go on"; and while he types in a box that lies under it. An event that
+  names the frame's build again (the update taken back) removes it. The
+  button has no key: the page has none of its own for a reload. It is a
+  control as any other to the press rule, so a press where it just came
+  into sight waits the still time and no click meant for what was there
+  reloads the page.
+  What he wrote in a Slack box and did not send is there after the
+  reload: its text is its draft, which the page that goes away writes
+  to slk (`box.js`). The Claude Code panel's box has no draft at slk,
+  and this change keeps nothing of it: a reload loses what he typed
+  there unless that box keeps its text itself, and the notice shows
+  whether or not it holds any.
+
+  The build is 16 hex digits of the hash of the program that runs
+  (`/proc/self/exe`, read as the server starts; a refresh puts the next
+  build at the same path while this one still serves). It was picked
+  for never staying silent: any rebuild that changed the program changes
+  it, so it also says "updated" after a change the page cannot see (a
+  fix in the terminal's code). A restart of the same build keeps it, and
+  so does a rebuild of the same commit, which gives the same program.
+  Rejected: a hash of the embedded assets, which never speaks without
+  cause but stays silent when only the Go that renders a part changed
+  (new markup drawn by old scripts and styles, the case that breaks);
+  and the commit of the build, which slk's builds do not carry (they
+  run with `-buildvcs=false`), is the same for two builds of a checkout
+  with uncommitted changes, and speaks for every commit just as the
+  program's hash does.
+  Limits: a tab loaded before this change has no such code and says
+  nothing at the first refresh that brings it; the notice says a build
+  differs, not what changed or whether the old page code still works
+  with it.
 - **It comes back where it was.** slk gui keeps the saved place every
   pane keeps (workspace, conversation, open thread; `[restore]`) under a
   key of its own, `gui` (`guiPaneStateKey`, through `paneStateKey`),
@@ -1873,8 +1922,8 @@ Rejected:
   says plainly what holds.
 
 Code: `cmd/slk/gui_fork.go`, `internal/ui/gui_fork.go`,
-`internal/config/config_gui_fork.go`, `gui.ServeAt`, `stream.js` and
-`stream.css`. Hooks: in `main.go` the `gui` arm, `applyGUIConfig`, the
+`internal/config/config_gui_fork.go`, `gui.ServeAt`, `build.go`,
+`stream.js` and `stream.css`. Hooks: in `main.go` the `gui` arm, `applyGUIConfig`, the
 onboarding refusal, `wireGUI`, `programOptions` and `startGUIPage`,
 `startControlSocketUnlessGUI` and the fetch's `entryMayMark`
 (`TestTheFetchsEntryMarkAsksEntryMayMark` reads `main.go` for it, a

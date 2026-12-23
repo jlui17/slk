@@ -6,12 +6,20 @@
    amber edge only marks it out. It is as wide as its words, on one line
    while the window leaves it 24 px at each side: sized to the room right
    of its left edge, the window's middle, it was half the window wide at
-   most and wrapped. */
-#stream-down {
+   most and wrapped. The notice that slk was updated (#page-updated)
+   takes the same place, shape and sizing, with its button after its
+   words. */
+#stream-down, #page-updated {
   position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2147483000;
   width: max-content; max-width: min(560px, calc(100vw - 48px)); box-sizing: border-box;
   padding: 8px 14px; border: 1px solid var(--amber); border-radius: 10px;
   background: var(--float); color: var(--ink-name);
   font: 500 13px/18px var(--label-face); text-align: center;
 }
-#stream-down[hidden] { display: none; }
+#stream-down[hidden], #page-updated[hidden] { display: none; }
+#page-updated { display: flex; align-items: center; gap: 12px; text-align: left; }
+#page-updated button {
+  flex: none; padding: 2px 10px; border: 1px solid var(--line-strong); border-radius: 6px;
+  background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
+}
+#page-updated button:hover { background: var(--hover); }

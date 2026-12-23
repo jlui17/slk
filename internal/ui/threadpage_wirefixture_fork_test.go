@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -25,8 +26,9 @@ import (
 // sent it: the request the page posted (none for a step slk or Slack
 // made), the last commit event the stream sent after it, and the answer
 // to the page's fetch of every commit since the version before it. The
-// server's token and address read TOKEN and HOST, and slk's process id
-// in every place counter PROCESS (wireClean).
+// server's token and address read TOKEN and HOST, slk's process id in
+// every place counter PROCESS (clean), and the build an event names BUILD
+// (wireBuild).
 type wireStep struct {
 	Step    string `json:"step"`
 	Request string `json:"request,omitempty"`
@@ -120,18 +122,22 @@ func newWireScene(t *testing.T, w *parityWorld) *wireScene {
 // lastEvent is the stream's event for the store's last commit.
 func (s *wireScene) lastEvent(t *testing.T) string {
 	t.Helper()
-	want := fmt.Sprintf(`data: {"version":%d}`, s.w.app.threadPage.store.Version())
+	want := fmt.Sprintf(`data: {"version":%d,`, s.w.app.threadPage.store.Version())
 	for {
 		select {
 		case e := <-s.events:
-			if strings.Contains(e, want+"\n") {
-				return e
+			if strings.Contains(e, want) {
+				return wireBuild.ReplaceAllString(e, `"build":"BUILD"`)
 			}
 		case <-time.After(3 * time.Second):
 			t.Fatalf("no event %s", want)
 		}
 	}
 }
+
+// wireBuild is the build a commit event names: the hash of the program
+// that ran, another for each build of the tests.
+var wireBuild = regexp.MustCompile(`"build":"[0-9a-f]{16}"`)
 
 // step runs do, and records the event and the commits it made.
 func (s *wireScene) step(t *testing.T, name, request string, do func()) {

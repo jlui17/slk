@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -194,15 +195,37 @@ func TestServerEventsFollowTheStore(t *testing.T) {
 	if got := next(); got != "data: {}" {
 		t.Errorf("first event %q, want no parts", got)
 	}
-	if got := next(); got != `data: {"version":0}` {
-		t.Errorf("first commit event %q, want version 0", got)
+	// Each commit event names slk's build beside the version (build.go).
+	if got, want := next(), `data: {"version":0,"build":"`+pageBuild()+`"}`; got != want {
+		t.Errorf("first commit event %q, want %q", got, want)
 	}
 	store.SetThread(testThread())
 	if got := next(); got != `data: {"head":1,"thread":1}` {
 		t.Errorf("after a change %q, want the header and messages at version 1", got)
 	}
-	if got := next(); got != `data: {"version":1}` {
-		t.Errorf("commit event after a change %q, want version 1", got)
+	if got, want := next(), `data: {"version":1,"build":"`+pageBuild()+`"}`; got != want {
+		t.Errorf("commit event after a change %q, want %q", got, want)
+	}
+}
+
+// The frame names the build that served it, the one its commit events
+// name: a tab compares the two after a reconnect (stream.js). A build is
+// 16 hex digits of its program's hash, so another program is another
+// build and the same one the same.
+func TestServerNamesItsBuildInTheFrame(t *testing.T) {
+	_, srv := serveTest(t, nil)
+	_, body := get(t, srv.URL())
+	if want := `<meta name="build" content="` + pageBuild() + `">`; !strings.Contains(body, want) {
+		t.Errorf("the frame lacks %s", want)
+	}
+	if !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(pageBuild()) {
+		t.Errorf("build %q", pageBuild())
+	}
+	a, _ := buildOf(strings.NewReader("one program"))
+	again, _ := buildOf(strings.NewReader("one program"))
+	b, _ := buildOf(strings.NewReader("another program"))
+	if a != again || a == b || len(a) != 16 {
+		t.Errorf("builds %q %q %q", a, again, b)
 	}
 }
 

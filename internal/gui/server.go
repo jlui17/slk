@@ -123,6 +123,7 @@ func ServeAt(store *Store, images ImageSource, token string, port int, appHost s
 	}
 	s.SetMoves(nil)
 	s.srv = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
+	go pageBuild() // build.go: read the program now, while its file is this build's
 	for _, ln := range lns {
 		go func() { _ = s.srv.Serve(ln) }()
 	}
@@ -266,7 +267,7 @@ var indexTemplate = template.Must(template.ParseFS(assets, "assets/index.html"))
 // no act of the reader's and those that may move slk's place.
 func indexPage(moves []string) []byte {
 	var b bytes.Buffer
-	if err := indexTemplate.Execute(&b, map[string][]string{"Styles": styles, "Scripts": scripts, "PostedAlone": PostedAloneTypes(), "Moves": moves}); err != nil {
+	if err := indexTemplate.Execute(&b, map[string][]string{"Styles": styles, "Scripts": scripts, "PostedAlone": PostedAloneTypes(), "Moves": moves, "Build": {pageBuild()}}); err != nil {
 		panic(err)
 	}
 	return b.Bytes()
@@ -341,7 +342,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	send := func() {
 		versions, _ := json.Marshal(s.store.Versions())
 		fmt.Fprintf(w, "data: %s\n\n", versions)
-		fmt.Fprintf(w, "event: commit\ndata: {\"version\":%d}\n\n", s.store.Version())
+		fmt.Fprintf(w, "event: commit\ndata: {\"version\":%d,\"build\":%q}\n\n", s.store.Version(), pageBuild()) // build.go
 	}
 	fmt.Fprintf(w, "retry: %d\n\n", redial.Milliseconds())
 	send()

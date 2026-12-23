@@ -221,9 +221,11 @@ export const placeParts = ['channel', 'thread', 'box', 'channel-box', 'form', 'v
 export const movedReason = 'slk moved; nothing was sent.';
 const slowStart = Number(process.env.PAGE_TEST_SLOW_START) || 0;
 // rows is types a check adds as a feature would, each with the row slk
-// would have for it (one that moves nothing).
-export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [], appHost = '', firstView = false }) {
-  const s = { versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process: crypto.randomBytes(8).toString('hex'), url: '', appSeen: [] };
+// would have for it (one that moves nothing). build is slk's build, which
+// the frame and every commit event name (s.build): a stub with another
+// plays a slk that was updated.
+export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [], appHost = '', firstView = false, build = '0123456789abcdef' }) {
+  const s = { build, versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process: crypto.randomBytes(8).toString('hex'), url: '', appSeen: [] };
   s.requests = []; // every request the stub got, as 'METHOD /path', in order
   s.counter = () => ({ process: s.process, n: s.place });
   const part = (n) => served(n) ?? (n === 'pinned' ? pinnedDay : undefined);
@@ -265,7 +267,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
   let states = new Map();
   const statesOf = (html) => new Map([...(html || '').matchAll(/data-id="([^"]*)" data-state="([^"]*)"/g)].map((m) => [m[1], m[2]]));
   const tell = () => {
-    for (const res of s.streams) res.write(`event: commit\ndata: ${JSON.stringify({ version: s.version })}\n\n`);
+    for (const res of s.streams) res.write(`event: commit\ndata: ${JSON.stringify({ version: s.version, build: s.build })}\n\n`);
   };
   // placeOf is the stub's place: what its place parts show (of pagePlace,
   // internal/ui), read from them as rendered now.
@@ -386,7 +388,8 @@ export async function stub({ part: served, action, other, parts = [], versions =
       // firstView: the frame starts in the thread view when the pinned
       // part names an open thread, as slk serves it (internal/gui/firstview.go).
       const inThread = firstView && /class="pn"[^>]* data-open="[^"]+"/.test(part('pinned') || '');
-      res.end(inThread ? index.replace('id="frame" data-view="slack"', 'id="frame" data-view="thread"') : index);
+      const page = index.replace(/\{\{range \.Build\}\}.*?\{\{end\}\}/s, s.build);
+      res.end(inThread ? page.replace('id="frame" data-view="slack"', 'id="frame" data-view="thread"') : page);
     } else if (req.method === 'GET' && (styles.includes(name) || scripts.includes(name) || icons.includes(name))) {
       res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css; charset=utf-8' : name.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript; charset=utf-8');
       res.end(fs.readFileSync(path.join(assets, name)));
@@ -406,7 +409,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
     } else if (req.method === 'GET' && name === 'events') {
       res.setHeader('Content-Type', 'text/event-stream');
       // retry: how long after the stream drops the page dials again.
-      res.write(`retry: 250\nevent: commit\ndata: ${JSON.stringify({ version: s.version })}\n\n`);
+      res.write(`retry: 250\nevent: commit\ndata: ${JSON.stringify({ version: s.version, build: s.build })}\n\n`);
       s.streams.add(res);
       // As slk does when the last page stops reading: the log goes and the
       // version moves on, so a page that comes back gets a snapshot.
