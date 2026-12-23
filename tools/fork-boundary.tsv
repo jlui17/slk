@@ -88,6 +88,8 @@ cmd/slk/connect.go	hook	func connectWorkspace	sharedmap.FromMap
 cmd/slk/connect.go	hook	func connectWorkspace	sharedmap.New		
 cmd/slk/connect.go	hook	func connectWorkspace	usernames.NewStore		
 cmd/slk/connect.go	hook	func rtmEventHandler.OnConnect	.BeginBootstrap		
+cmd/slk/connect.go	hook	func rtmEventHandler.OnConnect	.mayHaveMissedMessages	the handler notes when the socket came up: a channel's synced stamp from before it is not kept by a message that arrives (keepSyncedOnArrival)	TestArrival_DoesNotMakeAChannelFreshThatWasLastReadBeforeTheSocketCameUp
+cmd/slk/connect.go	hook	func rtmEventHandler.syncOnReconnect	.mayHaveMissedMessages	as in OnConnect, for a wake, which comes here with no OnConnect	TestArrival_DoesNotMakeAChannelFreshThatWasLastReadBeforeAWake
 cmd/slk/connect.go	hook	func rtmEventHandler.syncOnReconnect	threadsBadge		
 cmd/slk/connect.go	inplace	func connectWorkspace			
 cmd/slk/connect.go	inplace	func rtmEventHandler.OnConnect			
@@ -373,9 +375,12 @@ cmd/slk/reconnect_sync_test.go	decl		func TestReconnect_ThreadStateEventMidReque
 cmd/slk/reconnect_sync_test.go	decl		func TestSyncOnReconnect_RefreshesThreadsBadgeWithoutTheThreadsView		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnAssistantStatus	.sendAssistantStatus		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.CountChannelMention		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.advanceLatestIfKept	latest_synced_ts advances for an arrival only when the cache kept its row; upstream advances it whatever the write did	TestArrival_ThatTheCacheDidNotKeepLeavesTheChannelUnstamped
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.apply		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.cacheEdited	an edit that arrives as an event stamps the cached row edited; upstream's cacheChange writes the new content and not that it was edited	TestEditedMark_LiveEditIsMarkedWhenReadBackFromTheCache
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.dispatchBackgroundThreadReply		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.keepArrived	the arrival's row is written through keepArrived, which logs a write the cache refused and hands its answer to the marks below: an arrival the cache did not keep leaves the channel with no synced stamp, where upstream dropped the error and stamped it, and for 30 s an opening drew the cache without the message and asked nothing	TestArrival_ThatTheCacheDidNotKeepLeavesTheChannelUnstamped
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.keepSyncedOnArrival	a message that arrives moves the channel's synced stamp only when the channel was read since the socket came up; upstream stamps every channel a message arrives in, and one last read before that, or never, was drawn for 30 s from a cache without what was sent meanwhile, with nothing asked of Slack	TestArrival_DoesNotMakeAChannelFreshThatWasLastReadBeforeTheSocketCameUp
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.shouldNotify		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	newUserNameFill		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionAdded	.cacheReaction		
@@ -384,6 +389,7 @@ cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionRemoved	.cacheReactio
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionRemoved	.reactionReachesUI		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.messageItemFromEvent	.apply		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.messageItemFromEvent	newUserNameFill		
+cmd/slk/rtm_handler.go	member	type rtmEventHandler	everyMessageSince	the instant mayHaveMissedMessages records, read by keepSyncedOnArrival	TestArrival_DoesNotMakeAChannelFreshThatWasLastReadBeforeTheSocketCameUp
 cmd/slk/rtm_handler.go	member	type rtmEventHandler	fetchView		
 cmd/slk/rtm_handler.go	member	type rtmEventHandler	followedThreads		
 cmd/slk/rtm_handler.go	member	type rtmEventHandler	presenceDedupe		

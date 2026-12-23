@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/gammons/slk/internal/cache"
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/debuglog"
 	slackclient "github.com/gammons/slk/internal/slack"
@@ -147,4 +148,54 @@ func (h *rtmEventHandler) cacheReaction(channelID, ts, userID, emoji string, rem
 // every handler, and off a grid it returns nil.
 func (h *rtmEventHandler) onGrid() bool {
 	return h.gridSiblings != nil && len(h.gridSiblings()) > 0
+}
+
+// mayHaveMissedMessages records that the socket may have missed
+// messages up to now: it just came up (it does not replay what was sent
+// while it was down), or the machine woke. From now on slk has every
+// message that arrives.
+func (h *rtmEventHandler) mayHaveMissedMessages() {
+	h.everyMessageSince.Store(time.Now().Unix())
+}
+
+// keepArrived writes a message that arrived to the cache and answers
+// what the cache answered. A write the cache refused is logged here,
+// once, as keepFetched logs a fetch's; the arrival's marks on the
+// channel (keepSyncedOnArrival, advanceLatestIfKept) read the answer.
+// The message is drawn either way.
+func (h *rtmEventHandler) keepArrived(msg cache.Message) error {
+	err := h.db.UpsertMessage(msg)
+	if err != nil {
+		log.Printf("warning: the cache did not keep the message that arrived in %s, which is left with no synced stamp: %v", msg.ChannelID, err)
+	}
+	return err
+}
+
+// keepSyncedOnArrival moves channelID's synced stamp to now for a
+// message that arrived, when the channel was read since
+// mayHaveMissedMessages: its cache was whole then and has had every
+// message since. Upstream stamps every channel a message arrives in. A
+// channel last read before the socket came up, or never, was then taken
+// as fresh for 30 s, and an opening drew its cache, without what was
+// sent while slk was away, and asked Slack nothing.
+//
+// With keepErr, what keepArrived answered, the cache is known to lack
+// the message, so the stamp is taken away: left as it was, a stamp of
+// the last 30 s would still have the next opening draw the cache
+// without the message and ask nothing.
+func (h *rtmEventHandler) keepSyncedOnArrival(channelID string, keepErr error) error {
+	if keepErr != nil {
+		return h.db.SetChannelSyncedAt(channelID, 0)
+	}
+	return h.db.KeepChannelSynced(channelID, time.Now().Unix(), h.everyMessageSince.Load())
+}
+
+// advanceLatestIfKept is the cache's AdvanceChannelLatestSyncedTS for a
+// message that arrived, when keepArrived kept it: latest_synced_ts says
+// the cache has every message up to it.
+func (h *rtmEventHandler) advanceLatestIfKept(channelID, ts string, keepErr error) (string, error) {
+	if keepErr != nil {
+		return "", nil
+	}
+	return h.db.AdvanceChannelLatestSyncedTS(channelID, ts)
 }

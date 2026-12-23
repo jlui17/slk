@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gammons/slk/internal/cache"
@@ -34,6 +35,10 @@ type rtmEventHandler struct {
 	connected        bool
 	sectionRefreshAt time.Time
 	isActive         func() bool
+
+	// fork: the Unix second since which every message reached this
+	// handler (mayHaveMissedMessages, rtm_handler_fork.go).
+	everyMessageSince atomic.Int64
 
 	presenceDedupe presenceDedupe
 
@@ -253,7 +258,7 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 			}}
 			rawBytes, _ := json.Marshal(synthetic)
 			rawBytes = slackclient.MergeRoom(rawBytes, room)
-			h.db.UpsertMessage(cache.Message{
+			keepErr := h.keepArrived(cache.Message{ // fork: rtm_handler_fork.go
 				TS:          ts,
 				ChannelID:   channelID,
 				WorkspaceID: h.workspaceID,
@@ -264,7 +269,7 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 				RawJSON:     string(rawBytes),
 				CreatedAt:   time.Now().Unix(),
 			})
-			if err := h.db.SetChannelSyncedAt(channelID, time.Now().Unix()); err != nil {
+			if err := h.keepSyncedOnArrival(channelID, keepErr); err != nil { // fork: rtm_handler_fork.go
 				debuglog.Cache("OnMessage: SetChannelSyncedAt %s: %v", channelID, err)
 			}
 			// Advance the per-channel ts watermark used by reconnect
@@ -274,7 +279,7 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 			// invariant latest_synced_ts encodes. AdvanceChannelLatestSyncedTS
 			// is no-regress, so out-of-order replay (e.g., a delayed
 			// duplicate after reconnect) won't move the cursor backward.
-			if _, err := h.db.AdvanceChannelLatestSyncedTS(channelID, ts); err != nil {
+			if _, err := h.advanceLatestIfKept(channelID, ts, keepErr); err != nil { // fork: rtm_handler_fork.go
 				debuglog.Cache("OnMessage: AdvanceChannelLatestSyncedTS %s ts=%s: %v", channelID, ts, err)
 			}
 		}

@@ -294,7 +294,13 @@ section:
   `messages_fork.go`) and marks the channel only when that write kept
   the messages: synced through `stampSyncedIfKept`, and whole up to its
   newest message through `noteFetchedLatestIfKept` (Many slks, one
-  cache). `main.go` also loads the
+  cache). A message that arrives is written through `keepArrived` and
+  moves the channel's synced stamp through `keepSyncedOnArrival` and
+  its `latest_synced_ts` through `advanceLatestIfKept`
+  (`rtm_handler_fork.go`, hooked in `rtm_handler.go`'s `OnMessage`):
+  only when its row was kept, and the stamp only for a channel read
+  since `mayHaveMissedMessages` (hooked in `connect.go`'s `OnConnect`
+  and `syncOnReconnect`; same section). `main.go` also loads the
   Threads view's pages through `threadsViewerFor`
   (`threads_grid_fork.go`, which keeps the Enterprise Grid org-session
   fallback upstream put inside its boot sweep) and hands `OnView` its
@@ -1391,9 +1397,8 @@ refused was logged and dropped while the batch answered nil.
   rule does not make this one idle: the stamp cannot tell a conversation
   Slack said is empty from one that a build before this on the same
   cache stamped without keeping, one whose read failed (a failed read
-  answers no rows), or one stamped by a thread reply's arrival
-  (upstream's `OnMessage` stamps the channel for every message that
-  arrives, and a reply is no row of the channel's pane).
+  answers no rows), or one whose stamp a thread reply's arrival kept
+  (a reply is no row of the channel's pane).
 - An empty conversation this slk itself asked Slack for is the
   exception. `fetchedEmpty` (`internal/ui/fetchedempty_fork.go`) holds,
   in memory, when this process's own fetch of a conversation answered
@@ -1407,10 +1412,41 @@ refused was logged and dropped while the batch answered nil.
   note, and so does a reconnect
   (`TestChannelOpen_EmptyConversationIsAskedForAgain`). It is not
   written to the cache: no other slk's stamp can speak for it.
-- Limit: `OnMessage`'s stamp also covers a channel never fetched, so one
-  opened within 30 s of a top-level message's arrival there draws only
-  the messages that arrived, and asks nothing, until an opening after
-  the stamp aged out.
+- A message that arrives keeps a channel's stamp and does not make one.
+  `keepSyncedOnArrival` (`cmd/slk/rtm_handler_fork.go`, through
+  `KeepChannelSynced`) moves the stamp to now only when the stamp it
+  replaces is from since the socket last came up or the machine last
+  woke (`mayHaveMissedMessages`, called in `OnConnect` and
+  `syncOnReconnect`): the cache was whole at that stamp and slk has had
+  every message since. Upstream stamps every channel a message arrives
+  in, and its reconnect only marks channels stale, it does not fetch
+  them. So an arrival made a channel fresh that was last read before
+  the socket came up, or never read, and for 30 s an opening drew its
+  cache, the messages of the last read and the one that arrived without
+  those sent between, and asked Slack nothing
+  (`TestArrival_DoesNotMakeAChannelFreshThatWasLastReadBeforeTheSocketCameUp`,
+  with slk's handler and App). The cost: such a channel's first opening
+  after an arrival asks `conversations.history`, with the cache drawn
+  meanwhile, where it asked nothing; its fetch stamps it, and arrivals
+  keep that stamp. The boot's history is read before the socket is up,
+  so arrivals do not keep the stamp of the conversation slk starts on
+  either, until it is next read. Rejected: the same rule in the opening
+  (it cannot tell an arrival's stamp from a fetch's), and a second
+  column for the arrival's stamp (a schema change to a file several
+  builds share). Limits: a build before this on the same cache stamps on
+  every arrival; and the stamp is in whole seconds, so a read in the
+  second the socket came up counts as since (as in
+  `syncedAfterWatermark`).
+- An arrival whose row the cache refused takes the channel's stamp
+  away and does not advance `latest_synced_ts`: `keepArrived`
+  (`rtm_handler_fork.go`) logs the refusal once, as `keepFetched` does,
+  and the arrival's marks read its answer. Upstream drops the write's
+  error and stamps, so for 30 s an opening drew the cache without the
+  message that arrived and asked nothing
+  (`TestArrival_ThatTheCacheDidNotKeepLeavesTheChannelUnstamped`). The
+  stamp is zeroed, not left: one from the last 30 s would still stand
+  for a cache now known to lack a message. Every slk on the cache then
+  asks at its next opening of the channel, once.
 - Limit: `persistBootstrapHistory` skips a message of the boot's
   history that it cannot decode, or that has no ts, and stamps the
   channel all the same, as it did before these rules.

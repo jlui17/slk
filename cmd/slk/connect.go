@@ -536,6 +536,7 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 }
 
 func (h *rtmEventHandler) OnConnect() {
+	h.mayHaveMissedMessages() // fork: rtm_handler_fork.go
 	// connected doubles as "has this handler ever connected". It is
 	// never cleared on disconnect, deliberately: what the catch-up
 	// below needs to know is whether bootstrap.Run has already covered
@@ -649,6 +650,7 @@ func (h *rtmEventHandler) refreshActiveMembership() {
 // Returns true if the pass was started, false if the gate suppressed
 // it.
 func (h *rtmEventHandler) syncOnReconnect(trigger string) bool {
+	h.mayHaveMissedMessages() // fork: rtm_handler_fork.go; a wake comes here with no OnConnect
 	if h.wsCtx == nil || h.db == nil || h.wsCtx.Client == nil {
 		return false
 	}
