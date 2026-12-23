@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { take } from './slots.mjs';
+import { wholeKnown } from './whole/known.mjs';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
 export const assets = process.env.PAGE_TEST_ASSETS || path.resolve(here, '../../internal/gui/assets');
@@ -892,6 +893,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   b.shot = async (name) => {
     const r = await b.cdp('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shots, name), Buffer.from(r.data, 'base64'));
+    await wholeOrGone(b, name);
     if (process.env.PAGE_TEST_CONTRAST) await contrast(b, name);
   };
   // size sets the viewport, then has the browser draw a frame, which is
@@ -1208,6 +1210,147 @@ async function contrast(b, name) {
   check(`${name}, t3 ${theme}: every text is 4.5:1 or more (lowest ${low?.ratio})`, m.every((x) => x.ratio >= 4.5), m.filter((x) => !(x.ratio >= 4.5)).slice(0, 6));
 }
 
+// ---------- whole or gone ----------
+
+// WHOLE reads what the page shows and returns each breach of one rule:
+// what is on screen is whole or gone.
+//
+//   hint     a hint of the key line has a label beside its key, and it
+//            and every key cap on the page lie whole in what clips them
+//   control  a button or a field lies whole in the window and in every
+//            box that clips it
+//   toast    a toast likewise, and none lies over the selected message
+//            or its bar of actions
+//   layer    an open layer (slk.layers) likewise
+//
+// A box that clips is an ancestor with overflow hidden or clip; one that
+// scrolls (auto, scroll, or hidden and scrolled by a script) cuts
+// nothing, since what it hides is a scroll away, and neither does the
+// window of a page that scrolls. What lies wholly outside its clip is
+// gone. A breach is worded by what is cut and what cuts it, by id or
+// first class, never by text or a message's id, so the same fault reads
+// the same in every check.
+const WHOLE = `(() => {
+  if (typeof slk === 'undefined' || !document.body) return [];
+  const W = innerWidth, H = innerHeight, out = [], styles = new Map();
+  const cs = (e) => styles.get(e) || (styles.set(e, getComputedStyle(e)), styles.get(e));
+  const own = (e) => (e.id && !/[0-9]/.test(e.id) ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(' ')[0] : '');
+  const name = (e) => e.tagName.toLowerCase() + own(e);
+  // where names e and the nearest part above it that has an id.
+  const where = (e) => {
+    if (e.parentElement?.id === 'hints') return 'a hint of the key line';
+    let a = e.parentElement;
+    const near = !own(e) && a && a !== document.body ? name(a) + ' > ' : '';
+    while (a && !(a.id && !/[0-9]/.test(a.id))) a = a.parentElement;
+    return near + name(e) + (a && !near.includes('#' + a.id) ? ' in #' + a.id : '');
+  };
+  // said is what e says, for a failure to tell one hint or button from
+  // the next; the breach's own words leave it out.
+  const said = (e) => (e.textContent || e.getAttribute('aria-label') || e.getAttribute('placeholder') || '').replace(/ +/g, ' ').trim().slice(0, 40);
+  const seen = (e) => e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true });
+  const sides = (v, c) => [v[0] < c[0] - 1 && 'left', v[1] < c[1] - 1 && 'top', v[2] > c[2] + 1 && 'right', v[3] > c[3] + 1 && 'bottom'].filter(Boolean);
+  const scrolls = document.scrollingElement.scrollHeight > H + 1 || document.scrollingElement.scrollWidth > W + 1;
+  // cut is what cuts e and on which sides, or null: whole, gone, or
+  // only scrolled out.
+  const cut = (e) => {
+    const r = e.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.right <= 0 || r.bottom <= 0 || r.left >= W || r.top >= H || !seen(e)) return null;
+    const v = [r.left, r.top, r.right, r.bottom];
+    // An ancestor clips e only if it holds e's place: every ancestor of
+    // a box in the flow, the nearest placed one of an absolute box, none
+    // of a fixed one.
+    let place = cs(e).position;
+    for (let a = e.parentElement; a && a !== document.documentElement && place !== 'fixed'; a = a.parentElement) {
+      const s = cs(a);
+      if (place === 'absolute' && s.position === 'static' && s.transform === 'none') continue;
+      place = s.position;
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const b = a.getBoundingClientRect();
+      const c = [b.left + a.clientLeft, b.top + a.clientTop, b.left + a.clientLeft + a.clientWidth, b.top + a.clientTop + a.clientHeight];
+      const lets = [s.overflowX === 'visible', s.overflowY === 'visible'];
+      const scroller = [/auto|scroll/.test(s.overflowX) || a.scrollLeft !== 0, /auto|scroll/.test(s.overflowY) || a.scrollTop !== 0];
+      for (const x of [0, 1]) {
+        if (lets[x]) continue;
+        if (v[x + 2] <= c[x] || v[x] >= c[x + 2]) return null;
+        const over = sides(v, c).filter((side) => (x ? /top|bottom/ : /left|right/).test(side));
+        if (over.length && !scroller[x]) return { by: name(a), sides: over, box: v.map(Math.round), clip: c.map(Math.round) };
+        v[x] = Math.max(v[x], c[x]);
+        v[x + 2] = Math.min(v[x + 2], c[x + 2]);
+      }
+    }
+    const over = scrolls ? [] : sides(v, [0, 0, W, H]);
+    return over.length ? { by: 'the window', sides: over, box: v.map(Math.round), clip: [0, 0, W, H] } : null;
+  };
+  const whole = (rule, e) => {
+    const c = cut(e);
+    if (c) out.push({ breach: rule + ': ' + where(e) + ' is cut by ' + c.by, of: said(e), sides: c.sides, box: c.box, clip: c.clip });
+  };
+  for (const h of document.querySelectorAll('#hints > *')) {
+    if (!seen(h)) continue;
+    const keys = [...h.querySelectorAll('kbd')];
+    const label = [...h.childNodes].filter((n) => n.nodeName !== 'KBD').map((n) => n.textContent).join('').trim();
+    if (keys.length && !label) out.push({ breach: 'hint: the key ' + keys.map((k) => k.textContent).join(' ') + ' of the key line has no label', of: said(h), sides: [], box: [], clip: [] });
+    whole('hint', h);
+  }
+  for (const k of document.querySelectorAll('kbd')) if (!k.closest('#hints')) whole('hint', k);
+  for (const c of document.querySelectorAll('button, [role="button"], input:not([type="hidden"]), textarea, select')) if (!c.closest('#hints')) whole('control', c);
+  const sel = document.querySelector('.msg.sel');
+  const bar = sel && sel.querySelector(':scope > .acts');
+  for (const t of document.querySelectorAll('#pn-toast, .toast')) {
+    whole('toast', t);
+    const r = t.getBoundingClientRect();
+    if (!sel || r.width < 4 || r.height < 4 || !seen(t)) continue;
+    for (const [what, m] of [['the selected message', sel], ["the selected message's bar", bar]]) {
+      const b = m && seen(m) && m.getBoundingClientRect();
+      if (b && b.width && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) out.push({ breach: 'toast: ' + where(t) + ' lies over ' + what, of: said(t), sides: [], box: [r.left, r.top, r.right, r.bottom].map(Math.round), clip: [b.left, b.top, b.right, b.bottom].map(Math.round) });
+    }
+  }
+  for (const l of slk.layers || []) {
+    const e = l.open() && l.el?.();
+    if (e) whole('layer', e);
+  }
+  return out;
+})()`;
+
+// wholeOrGone runs WHOLE at a screenshot (b.shot). done judges what it
+// found against whole/known.mjs; with PAGE_TEST_WHOLE=record nothing is
+// judged and every screenshot's breaches go in whole.jsonl beside the
+// screenshots, which is how the known list is made.
+const whole = { shots: new Set(), read: 0, ms: 0, slowest: 0, found: [] };
+const wholeRecord = process.env.PAGE_TEST_WHOLE === 'record';
+async function wholeOrGone(b, shot) {
+  const from = performance.now();
+  const found = await b.js(WHOLE);
+  const ms = performance.now() - from;
+  whole.shots.add(shot);
+  whole.read++;
+  whole.ms += ms;
+  whole.slowest = Math.max(whole.slowest, ms);
+  for (const f of found) if (!whole.found.some((x) => x.shot === shot && x.breach === f.breach)) whole.found.push({ shot, ...f });
+  if (!wholeRecord) return;
+  const size = await b.js('[innerWidth, innerHeight, document.documentElement.dataset.look || ""]');
+  fs.appendFileSync(path.join(shots, 'whole.jsonl'), JSON.stringify({ file: path.basename(process.argv[1], '.mjs'), run: process.pid, shot, size, ms: Math.round(ms), found }) + '\n');
+}
+
+// wholeDone judges the file's screenshots. A breach fails unless a row
+// of whole/known.mjs names it at that screenshot of this check; a row's
+// breach that its screenshot no longer has fails too, and says to take
+// the row out, unless the row says why the breach does not show every
+// run (sometimes). Only the default look is judged: the list is made in
+// it.
+function wholeDone() {
+  if (!whole.read) return;
+  const file = path.basename(process.argv[1], '.mjs');
+  const rows = wholeKnown.filter((k) => k.check === file);
+  const listed = (f) => rows.some((k) => k.shot === f.shot && k.breach === f.breach);
+  const fresh = whole.found.filter((f) => !listed(f));
+  const gone = rows.filter((k) => !k.sometimes && whole.shots.has(k.shot) && !whole.found.some((f) => f.shot === k.shot && f.breach === k.breach));
+  const judged = !wholeRecord && !process.env.PAGE_TEST_LOOK;
+  if (judged && fresh.length) check('at every screenshot each hint, control, toast and open layer is whole or gone, and no toast lies over the selected message (lib.mjs, WHOLE): fix the page, or, for a fault main already has, add a row to tools/pagetest/whole/known.mjs', false, fresh.slice(0, 12).map((f) => `${f.breach}${f.sides.length ? `, on its ${f.sides.join(' and ')}` : ''}, at ${f.shot}: "${f.of}", its box ${JSON.stringify(f.box)} in ${JSON.stringify(f.clip)}`));
+  if (judged) for (const k of gone) check(`the known breach "${k.breach}" is still at ${k.shot}`, false, 'this screenshot no longer has it: if it is fixed, take its row out of tools/pagetest/whole/known.mjs');
+  console.log(`INFO whole or gone: ${whole.read} screenshots read, ${Math.round(whole.ms / whole.read)} ms each (${Math.round(whole.slowest)} ms the slowest); ${whole.found.length - fresh.length} known breaches seen${judged ? '' : `, ${fresh.length} not listed and not judged (${wholeRecord ? 'recording' : 'not the default look'})`}`);
+}
+
 // ---------- checks ----------
 
 // windowAway has his window lose the focus as when he goes to another
@@ -1283,6 +1426,7 @@ export function done() {
     repeatCheck = false;
   }
   if (layerBreaks.length) check('with a layer open, the cursor is inside the top layer after every act and hold (page.js, cursorToTop)', false, layerBreaks.slice(0, 12));
+  wholeDone();
   if (presses.sent) console.log(`INFO presses: ${presses.sent} sent, ${presses.waited} waited for the still time, named as refused at the start: ${JSON.stringify(Object.fromEntries(presses.named))}`);
   console.log(`${passes} passed, ${failures} failed`);
   // On macOS a pipe takes writes asynchronously: exit once they are out, or
