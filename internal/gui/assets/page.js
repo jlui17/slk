@@ -799,7 +799,8 @@ const slk = {
   // has one (every key, whatever the state), else hints(), which must
   // then answer while it is not active. With ahead it is asked before
   // the modes registered earlier (the picker's, over the view in its
-  // middle column).
+  // middle column). With keepsEsc the Esc that ends its line is never
+  // dropped for room (keyline).
   mode(m) {
     if (m.ahead) this.modes.unshift(m);
     else this.modes.push(m);
@@ -1040,7 +1041,12 @@ const slk = {
   },
 
   // keyline draws the keys that work now, as many as fit whole: the
-  // hints at the line's end, the least used, go first.
+  // hints at the line's end, the least used, go first. The line's first
+  // hint never goes. Nor does an Esc that ends the line and closes
+  // something open over the page: an open layer's, and a mode's that says
+  // keepsEsc (a message box's, on its buttons); the hints before it give
+  // way, from the end. Any other mode's line drops from the end, its Esc
+  // too (the Claude Code panel's, the typing line's).
   keyline() {
     // The line's own width, which a toast takes its share of (toasts.css):
     // the side lists beside it make it narrower than the window.
@@ -1048,8 +1054,11 @@ const slk = {
     line.style.setProperty('--line-w', `${line.clientWidth}px`);
     if (holding) return heldLine();
     if (opening && choice.chosen()?.waiting) return openingLine();
-    hints.replaceChildren(...currentHints().map(hintElement));
-    while (hints.childElementCount > 1 && hints.scrollWidth > hints.clientWidth) hints.lastElementChild.remove();
+    const mode = currentMode();
+    const now = saidOnce(currentHints());
+    hints.replaceChildren(...now.map(hintElement));
+    const kept = (slk.top() || mode?.keepsEsc) && now.at(-1)?.keys.includes('Esc') ? 1 : 0;
+    while (hints.childElementCount > 1 + kept && hints.scrollWidth > hints.clientWidth) hints.children[hints.childElementCount - 1 - kept].remove();
   },
 };
 
@@ -6179,19 +6188,37 @@ document.addEventListener('keydown', (e) => {
 
 const hints = document.getElementById('hints');
 
+// currentMode is the mode whose line shows: the open layer's, else the
+// first active one.
+function currentMode() {
+  const top = slk.top()?.mode;
+  return top?.active() ? top : slk.modes.find((m) => m.active());
+}
+
 // A hint is { keys: ['j', 'k'], label, run }: with run it is a button.
 // Move comes first and the actions follow in their order, whether or not
 // a message is selected, so a key keeps its place on the line. Actions
 // of one hint share it, as in All keys (h and l): a hint of two keys is
 // no button.
 function currentHints() {
-  const top = slk.top()?.mode;
-  const mode = top?.active() ? top : slk.modes.find((m) => m.active());
+  const mode = currentMode();
   if (mode) return mode.hints();
   const msg = slk.target.message?.() || null;
   const move = slk.col.querySelector('article.msg') ? [{ keys: ['j', 'k'], label: 'Move' }] : [];
   const place = (a) => a.line ?? a.order;
   return [...move, ...actionHints(slk.actions.filter((x) => x.applies(msg)).sort((x, y) => place(x) - place(y)))];
+}
+
+// saidOnce is hints with what Enter and the closing Esc both do named
+// once, in Esc's place: "Tab Join, ↵ Esc Cancel" with the cursor on a
+// question's Cancel, where the line read "↵ Cancel, Tab Join, Esc Cancel".
+// The hint's maker says its ↵ is the dismissal (dismisses): two buttons
+// that read the same are still two acts.
+function saidOnce(hints) {
+  const esc = hints.at(-1);
+  const enter = hints.find((h) => h !== esc && h.dismisses);
+  if (!enter || esc.keys.join() !== 'Esc') return hints;
+  return [...hints.filter((h) => h !== enter && h !== esc), { ...esc, keys: ['↵', 'Esc'] }];
 }
 
 // actionHints is the hints of actions, in their order: actions of one

@@ -17,6 +17,10 @@
 }
 .editor textarea:read-only { color: var(--ink-muted); }
 .editor-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* An edit saved with no text asks whether to delete the message
+   (edit.js): while it asks, Delete and Keep are the block's only
+   buttons, and ↵ and Esc theirs alone. */
+.msg:has(.ask-delete) .editor-btns { display: none; }
 /* The box and its own buttons stand for the bar's while it is open. */
 .msg.editing > .acts { display: none; }
 

@@ -4685,6 +4685,35 @@ The frame (`index.html`, `page.css`, `page.js`):
   the files' keys, Copy link). At 760 px wide, with the list shown, the
   line holds four or five hints (`scenes.mjs` checks it with a
   message selected and in a box).
+  What a line gives up for room, in order: under 900 px the name in
+  front of the hints, whole ("The name", below, `haskeys.css`); then the
+  hints from the end, whole. The line's first hint never goes (`keyline()`
+  in `page.js`): it is the cursor's own action where it has one ("↵ Send
+  report" on a form's button, "↵ Emoji" on a box's). The never-drop rule
+  for Esc is for a line whose Esc closes something that is open over the
+  page: an open layer (`slk.top()`; every layer's line ends with Esc,
+  `layers-keys.mjs`) and the line of a message box's buttons, by a flag
+  on that mode (`keepsEsc`); there the hints before the Esc give way
+  first. A mode's line (the Claude Code panel, the typing line) drops
+  from the end, its Esc too, which is why a mode puts first what must
+  stay ("A hint on the key line is whole or gone", below:
+  `session-options.mjs` holds the panel's narrow line to the first hints
+  of its full line). Why: Esc last reads the same in every layer, and
+  dropped from the end it was the first hint a narrow line lost (the
+  marks list at 760 px ended at "↵ Jump" and named no way out;
+  `marks.mjs` holds it to "Esc Close", `composer.mjs` a box's button
+  line to its first hint and Esc).
+  Where Enter and the closing Esc do the same thing, the line says it
+  once, in Esc's place: "Tab Join, ↵ Esc Cancel" on the Join question,
+  which opens on Cancel, "Tab Next field, ↵ Esc Cancel" on a form's
+  Cancel, "y Delete, ↵ Esc Keep" on the delete question's Keep (one
+  place, `saidOnce` in `page.js`, for every line; `apps.mjs`,
+  `edit.mjs`, `layers-keys.mjs`). Before, the line named the one action
+  twice ("↵ Cancel, Tab Join, Esc Cancel"). The hint's maker says its ↵
+  is the dismissal (`dismisses`; `ask.js`, `forms.js`): the line never
+  goes by the words, since an app may give its confirming button and its
+  dismissal the same text, and "↵ Esc Ship" on the button that ships
+  would be false (`button.mjs`, `apps.mjs`).
 - **Layers take the keys.** A question under a message (a Block Kit
   button's confirmation too), a menu, a
   picker, Jump, All keys and the image viewer each register with
@@ -4790,9 +4819,13 @@ The frame (`index.html`, `page.css`, `page.js`):
     letter answers only in the case the terminal binds (`Y` is not
     `y`); Tab and the arrows move between its buttons and stay in it;
     Esc and any other key dismiss it. The key line shows ↵ exactly for
-    the focused button's answer, each other answer's letter, and Tab
+    the focused button's answer, each other answer's letter, Tab
     named for the button it goes to when an answer has no letter (Join,
-    a Block Kit OK); each button's own key cap says the same, and a
+    a Block Kit OK), and Esc for the dismissal, last, whichever button
+    has the focus (the Join question opens on Cancel: its line read "↵
+    Cancel, Tab Join" and named no Esc; it reads "Tab Join, ↵ Esc
+    Cancel", the one action named once); each button's own key cap says
+    the same, and a
     click on a hint does what its key does (a hint keeps the focus where
     it is on a press, since the line redraws on every focus change; under
     the forward picker's shade the line is dimmed and the shade takes the
@@ -8361,7 +8394,32 @@ Replying from the page (`threadpage_reply_fork.go`, `internal/gui/reply.go`, `bo
   amber caret, 220px at most, the messages fading over the 12px above
   it (`--fade` in `page.css`, one number for every column's box and for
   a note's scroll margin; the ramp is eased. 20px on a straight ramp
-  dimmed a whole line of text).
+  dimmed a whole line of text). It has the keyboard while the cursor is
+  anywhere in it, on its
+  buttons too: Tab goes from the text through Emoji, Mention, Attach,
+  Preview, the checkbox and Send, Enter or Space presses the one it is
+  on, and Esc on one leaves the box as Esc in the text does. On a
+  button the key line names it, as a form's line does: "↵ Emoji, Tab
+  Next button, Esc Stop writing", the first hint by the button's own
+  name ("↵ Attach a file", "↵ Send"), "Space Also send to #channel" on
+  the checkbox, and "Tab Leave the box" on Send, the last
+  (`composer.mjs`). Before, only the text counted, so Tab
+  folded the box and hid the button it was going to, and Attach and the
+  checkbox had no key at all.
+  A key from one of its buttons goes no further than the box: with a
+  message selected under the open box, `D` and then `y` does not delete
+  it, `E`, `r`, `U`, `j` and `k` do nothing, and Enter in the channel's
+  box presses the button and does not open the selected message's
+  thread. One listener in `box.js`, on window in the capture phase,
+  stops every key without Ctrl, Cmd or Alt but Tab and Esc; Enter and
+  Space still press the button, which the browser does. `box.js` loads
+  ahead of every part's script, so it is ahead of their listeners too
+  (`layers-keys-fields.mjs` walks every page key on a button of each
+  box; `edit.mjs`, `channel.mjs`). Rejected: stopping the key as it
+  bubbles from the box, which is after the capture listeners of the
+  parts (the picker's pin key is one); counting a button as a field
+  (`inField`), which the press rules read as a place that takes typed
+  text.
 - **The page sends actions, never keys.** `POST <token>/action` takes a
   JSON action naming its target: the team, channel and thread the page
   shows, the text and the broadcast flag. The handler reads nothing of slk's state: it queues the action
@@ -8583,7 +8641,13 @@ One composer: the page's boxes are slk's boxes
   (`pageCompose`): the page writes its last change and sends after it.
 - **Completion uses slk's own lists.** `@`, `#` and `:` (two letters
   after `:`, or none from the button) open a list over the box, as do
-  the box's emoji and mention buttons. Opening one posts
+  the box's emoji and mention buttons; a second click on the button
+  whose list is open, with nothing typed after its trigger, closes the
+  list and takes the trigger back out, as the Preview button beside
+  them hides what it showed (before, it typed a second `:` or `@`).
+  While its list is open the button has Preview's look of a button that
+  is on, however the list was opened.
+  Opening one posts
   `complete-list`, which takes `compose.Completer()` on the update loop
   (slk's mention list rebuilt for the box's conversation, then copies of
   its people, groups, channels, emoji and frecency) and hands it to the
@@ -8592,7 +8656,10 @@ One composer: the page's boxes are slk's boxes
   `channelpicker` and `emojipicker` models, so the rows and their order
   are slk's own. A pick inserts what slk's Tab inserts (`@Name `,
   `#name `, `:name: `). ↑ ↓ (and Ctrl+P, Ctrl+N) move, Enter or Tab
-  picks, Esc closes. A press anywhere outside the list and its box
+  picks, Esc closes. The mouse moving onto a row puts the keyboard's
+  row there, as in Jump (the marks list the same): before, the row
+  under the mouse lit up beside the keyboard's and Enter took the
+  keyboard's. A press anywhere outside the list and its box
   closes it and leaves the text as typed, as in the Slack app; the key
   line's Choose and Close are the list's own keys, pressed. Why its own
   listener: the list is no layer (the box keeps its keys), it closed as
@@ -8806,12 +8873,25 @@ Editing and deleting your own message (`threadpage_edit_fork.go`,
 - **In place, as in the Slack app.** `E` on the page's selected message,
   or Edit in its bar, turns the message into a box with an amber EDITING
   tag; Enter saves, Shift+Enter starts a new line, Esc cancels, and text
-  saved unchanged sends nothing. `D`, or Delete in the bar, asks under
+  saved unchanged sends nothing. An edit saved with no text asks the
+  delete question below instead of sending it, as the Slack app does:
+  Delete deletes the message and ends the edit, Keep puts the cursor
+  back in the edit's box; while it asks, the edit's own Save and Cancel
+  row is hidden, so ↵ and Esc show on Delete and Keep alone, and the row
+  is back on Keep (before, the page sent the empty edit and slk
+  refused it with "An edit needs some text. To remove the message,
+  delete it.", which slk still answers to an empty edit that reaches
+  it). `D`, or Delete in the bar, asks under
   the message ("Delete this message? It goes away for everyone and
   cannot be brought back.") with Delete focused, as slk's prompt
   highlights its yes: Enter or `y` deletes, Esc, `n` or any other key
   keeps, Tab moves to Keep. Only messages slk marks as the reader's own
-  (`own`) have the two buttons. One edit at a time; the reply box keeps
+  (`own`) have the two buttons. One edit at a time: `E`, or Edit, on
+  another of the reader's messages meanwhile says under it "You are
+  editing another message. Save or cancel that edit first." (before, it
+  did nothing and that message had no Edit button), and the words go
+  when that edit ends, under every message `E` was pressed on. The reply
+  box keeps
   its text throughout.
 - **slk serves the edit's text when the edit starts.** The page sends
   `begin-edit`; slk checks the message and answers in the `edit` part
@@ -9588,7 +9668,8 @@ Files on the page (`internal/gui/files.go`, `filesrender.go`,
   cache key), falling back to the inline image when that does not
   load. `h`/`l` (or the arrows) step and wrap, `d` downloads, Esc or `q`
   closes; every other key waits, as the terminal's preview takes every
-  key. Opened from a selected message (the cursor on the body), its
+  key. The key line names the arrows with `h` and `l` ("← → h l
+  Previous, next"), as every other layer names its arrows. Opened from a selected message (the cursor on the body), its
   close lets go of the cursor on its Close button inside his act:
   before, the browser moved it off the hidden button only at its next
   frame, after his act was judged, and his next key after a click on
@@ -9624,7 +9705,12 @@ The draft preview (`threadpage_draftpreview_fork.go`, `internal/gui/draftpreview
 
 - **Ctrl+R in a box, or its Preview button (an eye), shows above the
   box what its text will look like once sent**, as slk's Ctrl+R does,
-  and hides it again; while it shows it follows the text. All keys
+  and hides it again; while it shows it follows the text, typed or
+  put there by the page (a send that empties the box, a failed send
+  that puts the text back, text typed in the terminal): the box tells
+  its extensions of those (`ext.changes`), which raise no input event.
+  Before, the preview went on showing a reply that was just sent, over
+  the empty box, until the next key. All keys
   lists it under Write. The box keeps Ctrl+R from the browser, whose
   own Ctrl+R reloads the page; outside a box Ctrl+R is still Reload
   connections.
@@ -10201,7 +10287,13 @@ slk's marks (`threadpage_marks_fork.go`, `internal/gui/marks.go`,
   deletes (`delete-mark`), as slk's list does, without asking. The delete names the
   place the row showed and slk refuses it when the letter now names
   another (the terminal set it again since). j and k are letters there,
-  as in slk: ↑ ↓ move.
+  as in slk: ↑ ↓ move. Its key line names Esc last, as every layer's
+  does (`layers-keys.mjs` holds each layer to it); before, Esc sat
+  third of six. The line reads "a–z A–Z Jump to that mark, ↑ ↓ Move, ↵
+  Jump, ⌫ Delete, ' Back, Esc Close": a line too narrow for all six
+  keeps Esc and drops the hints before it (above, "A hint's place is its
+  rank"), so Back and Delete go before Enter's jump, the list's main
+  act (`marks.mjs`, at 760 px).
 - **The marks part reads slk's store only when asked**: when the list
   opens, after a change the page made, and once listed when the
   terminal's mode or its pending `m` changes (the terminal sets and
@@ -10435,7 +10527,12 @@ Apps on the page (`internal/gui/form.go`, `threadpage_forms_fork.go`,
   in a one-line field does nothing, as in the terminal's form; in a box
   of several lines it is a new line. The panel is a layer over
   everything: Tab stays in it, and a key while the keyboard is outside
-  it goes back to where it was in the form.
+  it goes back to where it was in the form. While a button of the form
+  has the cursor the key line names what Enter does there, first ("↵
+  Send report", "↵ Open in Slack"), as a question's line does; on
+  Cancel, where Enter and Esc do the same, it says so once ("Tab Next
+  field, ↵ Esc Cancel"). Before, the line read "Tab Next field, Esc
+  Cancel" on Submit too, and nothing said Enter sent the form there.
 - **Message shortcuts** (`shortcut-list`, `shortcut-run`,
   `threadpage_shortcuts_fork.go`, `shortcuts.js`): `.` on a message, or
   Message shortcuts in its More menu, opens a panel listing the
@@ -15588,7 +15685,8 @@ still say which rows take keys, and draw no part's mark.
   ("Jump", "Emoji picker", "Question"), every menu as "Menu". It is the
   one word that sits in the same place whatever has the keys, and it
   backs the colour with a label. The hints fit beside it: the line still
-  drops them from its end. Under 900 px the name is out of the line,
+  drops them from its end, as "A hint's place is its rank" says, which
+  has the whole order of what gives way. Under 900 px the name is out of the line,
   whole, and the hints are those the line showed before it had a name
   (at 760 px it holds five and the name took one); from 900 px up the
   name stays. Rejected: the name out wherever it costs a hint, since

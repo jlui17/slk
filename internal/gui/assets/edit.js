@@ -2,8 +2,10 @@
 // selected message, or Edit in its bar, asks slk for the text slk's own
 // edit box starts with (served in the edit part, for this edit only) and
 // turns the message into a box holding it. Enter saves, Shift+Enter
-// starts a new line, Esc cancels. One edit at a time; the reply box keeps
-// its text meanwhile. A save shows "Saving" beside the name until Slack
+// starts a new line, Esc cancels; an edit saved with no text asks whether
+// to delete the message (delete.js). One edit at a time: E on another of the
+// reader's messages meanwhile says so under it. The reply box keeps its
+// text meanwhile. A save shows "Saving" beside the name until Slack
 // answers it, and Slack's echo of the change brings the new text, as the
 // terminal shows it; a refused or failed save puts the box back with
 // the text typed, and says why under the message.
@@ -41,6 +43,9 @@
   // says how to take it.
   let hadCursor = false;
   let away = false;
+  // elsewhere is what E on other messages said under each while this edit
+  // was open, { id, note } each: all taken back when the edit ends.
+  const elsewhere = [];
 
   const redrawAll = () => {
     slk.redrawMarks();
@@ -54,8 +59,18 @@
     order: 40,
     group: 'On the selected message',
     icon: '<path d="M10.6 2.9l2.5 2.5-7.2 7.2-3.2.7.7-3.2z"/>',
-    applies: (msg) => !!msg && msg.own && !msg.pending && !msg.el.matches('.saving, .deleting') && (!editor || editor.msg.id === msg.id),
-    run: (msg) => (editor ? (focusSince = late.ask(), notes.delete(editor.msg.id), redrawAll()) : begin(msg)),
+    applies: (msg) => !!msg && msg.own && !msg.pending && !msg.el.matches('.saving, .deleting'),
+    run: (msg) => {
+      if (!editor) return begin(msg);
+      // One edit at a time: on another message it says so.
+      if (editor.msg.id !== msg.id) {
+        elsewhere.push({ id: msg.id, note: note(msg.id, 'refused', 'You are editing another message. Save or cancel that edit first.') });
+        return;
+      }
+      focusSince = late.ask();
+      notes.delete(editor.msg.id);
+      redrawAll();
+    },
   });
 
   // Writing in the box: the key line names its keys.
@@ -119,6 +134,15 @@
     const text = area.value;
     // Saved as it started, it changes nothing, as in Slack.
     if (text === ed.source) return cancel();
+    // Saved with no text, it asks whether to delete the message, as in
+    // Slack: Keep gives the box the cursor back; Delete ends the edit,
+    // which leaves his keys on the message (select declares it: the box
+    // they were in is gone from under the question).
+    if (!text.trim()) {
+      const own = () => select(slk.find(ed.msg)?.el);
+      if (own()) slk.askDelete(ed.msg, { yes: () => { cancel(); own(); }, no: () => { focusSince = late.ask(); redrawAll(); } });
+      return;
+    }
     const id = newID();
     ed.waiting = id;
     area.readOnly = true;
@@ -234,6 +258,10 @@
       }
       if (el || !editor) focusSince = null;
       if (!editor) away = false;
+      if (!editor && elsewhere.length) {
+        for (const x of elsewhere.splice(0)) if (notes.get(x.id) === x.note) notes.delete(x.id);
+        redraw();
+      }
       hadCursor = false;
       for (const [key, s] of saving) {
         // slk keeps only its last outcomes: a save whose outcome it let

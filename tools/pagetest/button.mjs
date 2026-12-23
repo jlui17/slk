@@ -122,9 +122,27 @@ await click(btn(P, 1));
 await settle();
 await key('Tab');
 check('Tab moves to its dismiss', (await focused()) === 'answer:dismiss', await focused());
+check('... where Enter and Esc both dismiss, and the key line says it once', JSON.stringify(await keyline()) === JSON.stringify(['Tab Ship', '↵Esc Not yet']), await keyline());
 await key('Enter');
 await settle();
 check('Enter on dismiss sends nothing', (await notice()) === null && posts.length === before, posts.length);
+// Enter is folded into Esc only on the dismissal: an app whose two
+// answers read the same still has Enter confirm on its OK, named apart.
+// slk draws the button again with the keyboard off it: a button that
+// changed under his keys would hold the next press.
+await tab.asReader('document.activeElement.blur()');
+parts.thread = parts.thread.replace('data-confirm-dismiss="Not yet"', 'data-confirm-dismiss="Ship"');
+push('thread');
+await sleep(800);
+await click(btn(P, 1));
+await settle();
+check('a confirmation whose two answers read the same names Enter on its OK apart from Esc', (await focused()) === 'answer:ok' && JSON.stringify(await keyline()) === JSON.stringify(['↵ Ship', 'Esc Ship']), [await focused(), await keyline()]);
+await key('Escape');
+await settle();
+await tab.asReader('document.activeElement.blur()');
+parts.thread = parts.thread.replace('data-confirm-dismiss="Ship"', 'data-confirm-dismiss="Not yet"');
+push('thread');
+await sleep(800);
 await click(btn(P, 1));
 await settle();
 await click('.notice.confirm [data-answer="ok"]');

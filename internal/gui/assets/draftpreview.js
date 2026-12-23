@@ -63,6 +63,10 @@
       clearTimeout(b.timer);
       b.timer = setTimeout(() => ask(b), 120);
     });
+    // Text the page puts in the box raises no input event.
+    api.ext.changes.push(() => {
+      if (b.on) ask(b);
+    });
     // A box that moves to another thread or conversation asks again.
     api.ext.parts.push((html, to) => {
       const was = b.to?.key;

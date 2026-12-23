@@ -186,7 +186,7 @@ if (run('keyline')) {
   check('? opens All keys with its groups', all && all.groups.join() === "Move,Write,On the selected message,Image viewer,Thread,Threads, Activity and Drafts,Inbox,slk's commands,Marks,Pins and bookmarks,Search in the conversation,Look,Pinned threads,New thread,Claude Code panel,Widths", all);
   const want = ['j ↓ Down', 'g g First', 'h l Move between columns', 'Ctrl+B Show or hide the list; in the thread view, the pinned sidebar', 'i Reply, Write', '↵ Choose, Send', 'Shift+↵ New line', 'Esc Close, Stop writing', '@ Mention', ': Emoji', 'r React', '↵ Open thread', 'E Edit', 'D Delete', 'b Respond', 'Ctrl+] q Close thread',
     // Each round-3 feature's keys: files, the More menu, the headers, moving.
-    'Alt+↵ Send to channel too', '/ Commands, in an empty box', 'd Download', 'v View image', 'I Load images', 'h l Previous, next', 'Esc Close, Stop writing',
+    'Alt+↵ Send to channel too', '/ Commands, in an empty box', 'd Download', 'v View image', 'I Load images', '← → h l Previous, next', 'Esc Close, Stop writing',
     'M More', 'y Copy text', 'C Y Copy link', 'c Copy a code block or URL', 'O Open a link in a new herdr tab', 'Alt+O Open a link in a herdr pane to the right', 'L Who reacted', 'F Forward', 'x Remove a link preview', 'U Mark unread',
     ': slk\'s command line', 'H Copy the huddle link', 'S Save the thread as a file', 'Ctrl+R Reload connections',
     'a Next unread conversation', 'A Previous unread conversation', 'Z Previous conversation with a mention', 'Ctrl+H Back', 'Ctrl+L Forward', 'Ctrl+A Open or leave Activity', 'P Open a pasted Slack link'];

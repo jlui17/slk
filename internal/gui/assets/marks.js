@@ -367,6 +367,15 @@
     slk.ownScroll(at, (e) => e.scrollIntoView({ block: 'nearest' }));
   }
 
+  // The mouse moves the keyboard's row, as in Jump.
+  rowsEl.addEventListener('mouseover', (e) => {
+    const row = e.target.closest('.marks-row');
+    if (!row || row === kb.el() || !slk.pointerMoved()) return;
+    kb.set(row);
+    for (const r of rowsEl.querySelectorAll('.marks-row')) r.setAttribute('aria-selected', String(r === row));
+    slk.keyline();
+  });
+
   function jumpFromList(letter) {
     jump(letter, { done: closeList, tell: sayHere });
   }
@@ -391,11 +400,11 @@
       group,
       hints: () => [
         { keys: ['a–z', 'A–Z'], label: 'Jump to that mark' },
-        ...(kbMark() ? [{ keys: ['⌫'], label: 'Delete', run: () => remove(kbMark()) }] : []),
-        { keys: ['Esc'], label: 'Close', run: closeList },
         ...(marks.rows.length ? [{ keys: ['↑', '↓'], label: 'Move' }] : []),
         ...(kbMark() ? [{ keys: ['↵'], label: 'Jump', run: () => jumpFromList(kbMark().letter) }] : []),
+        ...(kbMark() ? [{ keys: ['⌫'], label: 'Delete', run: () => remove(kbMark()) }] : []),
         { keys: ["'"], label: 'Back', run: () => jump('', { done: closeList, tell: sayHere }) },
+        { keys: ['Esc'], label: 'Close', run: closeList },
       ],
       all: () => [
         { keys: ['a–z'], label: 'After m: a mark that lasts until slk quits' },

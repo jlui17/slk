@@ -138,6 +138,22 @@ const ownGot = await keyline();
 const besideSidebar = (await js("document.getElementById('pinned').offsetWidth")) > 0;
 check('... and E Edit, D Delete in the key line', besideSidebar ? ownGot.length >= 6 && q(ownGot) === q(ownLine.slice(0, ownGot.length)) : q(ownGot) === q(ownLine.slice(0, { slk: 8, t3: 9 }[(await lookOf(tab)).look])), ownGot);
 await shot('760-own-selected.png');
+// On a button of the reply box the box has the keys (box.js): D, E, r,
+// U, j and k are not the selected message's there, though it is his own
+// and the line above offered them.
+await key('i');
+await key('Tab');
+const onEmoji = () => js(`document.activeElement?.matches('#box-shell .tool[data-list="emoji"]')`);
+const nb = posts.length;
+const live = [];
+for (const k of ['D', 'y', 'E', 'r', 'U', 'j', 'k']) {
+  await key(k);
+  await settle();
+  const now = { key: k, ask: (await confirmState()).open, edit: (await ed()).open, sel: (await sel()).ids[0], on: await onEmoji(), layers: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)') };
+  if (now.ask || now.edit || now.sel !== 'm-3.0' || !now.on || now.layers.length) live.push(now);
+}
+check('on a button of the reply box, over a selected message of his own, D then y, E, r, U, j and k do nothing to it and post nothing', (await onEmoji()) && posts.length === nb && !live.length, { live, posts: posts.slice(nb).map((x) => x.body.type) });
+await key('Escape');
 await key('j');
 s = await sel();
 check('someone else\'s message: Reply only', s.ids[0] === 'm-4.0' && q(s.bar[0]) === q(['react', 'reply', 'copy', 'more']), s);
@@ -214,21 +230,31 @@ await settle();
 e = await ed();
 check('... E on its message puts the cursor back in the box, and the note goes', e.focused && (await noteOf('3.0')) === '', { e, note: await noteOf('3.0') });
 
-// One edit at a time: no Edit on another of your messages meanwhile.
+// One edit at a time: E on another of your messages says so under it.
 await tab.asReader(`document.querySelector('.editor textarea').blur()`);
 await click('#m-6\\.0 .body p');
 await mouse(5, 5, false);
 await settle();
 s = await sel();
-check('while one edit is open, another own message has no Edit', s.ids[0] === 'm-6.0' && q(s.bar[0]) === q(['react', 'reply', 'delete', 'copy', 'more']), s);
+check('while one edit is open, another own message keeps its Edit', s.ids[0] === 'm-6.0' && q(s.bar[0]) === q(['react', 'reply', 'edit', 'delete', 'copy', 'more']), s);
 const n0 = posts.length;
 await key('E');
 await settle();
-check('... and E there starts nothing', posts.length === n0 && (await ed()).on === 'm-3.0', await ed());
+check('... and E there starts nothing, and says why under that message', posts.length === n0 && (await ed()).on === 'm-3.0' && (await noteOf('6.0')) === 'You are editing another message. Save or cancel that edit first.', { e: await ed(), note: await noteOf('6.0') });
 await click('#m-3\\.0 .time');
 await key('E');
 await settle();
 check('E on the message being edited puts the cursor back in its box', (await ed()).focused && posts.length === n0, await ed());
+// ... and on a third: each message E was pressed on says so, and all of
+// them stop saying it when the edit ends (below).
+await tab.asReader(`document.querySelector('.editor textarea').blur()`);
+await click('#m-6\\.5 .body p');
+await key('E');
+await settle();
+check('E on a third own message says the same under it, the first still saying it', posts.length === n0 && (await noteOf('6.5')) === 'You are editing another message. Save or cancel that edit first.' && (await noteOf('6.0')) === (await noteOf('6.5')), { a: await noteOf('6.0'), b: await noteOf('6.5') });
+await click('#m-3\\.0 .time');
+await key('E');
+await settle();
 
 // Save: Enter posts the text; the box waits; taken, it closes and the message says Saving.
 await key('Enter');
@@ -239,6 +265,7 @@ check('until slk answers, the box keeps the text and takes no typing', (await ed
 settleAction(p.id, 'pending');
 await settle();
 check('taken: the box closes, the message is back with Saving beside the name', !(await ed()).open && (await tagOf('3.0')) === 'SAVING' && (await bodyText('3.0')).startsWith('I turned'), { e: await ed(), t: await tagOf('3.0') });
+check('... and what E said under the other messages goes with the edit, under each of them', (await noteOf('6.0')) === '' && (await noteOf('6.5')) === '', { a: await noteOf('6.0'), b: await noteOf('6.5') });
 await click('#m-3\\.0 .time');
 await mouse(5, 5, false);
 await settle();
@@ -279,15 +306,15 @@ p = lastPost();
 state.edit = [p.id, '3.0', 'old text'];
 settleAction(p.id, 'done', '', 'edit');
 await settle();
-await js(`(() => { const a = document.querySelector('.editor textarea'); a.value = '   '; a.dispatchEvent(new Event('input')); })()`);
+await js(`(() => { const a = document.querySelector('.editor textarea'); a.value = 'a text slk refuses'; a.dispatchEvent(new Event('input')); })()`);
 await key('Enter');
 await settle();
 p = lastPost();
-settleAction(p.id, 'refused', 'An edit needs some text. To remove the message, delete it.');
+settleAction(p.id, 'refused', 'slk is uploading a file. Save again when it finishes.');
 await settle();
 e = await ed();
-check('a refused save keeps the box and its text, and takes typing again', e.open && e.value === '   ' && !e.readOnly && e.focused, e);
-check('... and says why under the message', (await noteOf('3.0')) === 'An edit needs some text. To remove the message, delete it.', await noteOf('3.0'));
+check('a refused save keeps the box and its text, and takes typing again', e.open && e.value === 'a text slk refuses' && !e.readOnly && e.focused, e);
+check('... and says why under the message', (await noteOf('3.0')) === 'slk is uploading a file. Save again when it finishes.', await noteOf('3.0'));
 await shot('760-edit-refused.png');
 
 // Failed after slk took it: the box comes back with the text typed.
@@ -319,6 +346,42 @@ const n1 = posts.length;
 await key('Enter');
 await settle();
 check('Enter on text unchanged closes the box and sends nothing', !(await ed()).open && posts.length === n1, { e: await ed(), p: posts.slice(n1) });
+
+// Saved with no text: the page asks whether to delete the message, as
+// Slack does, with the question D asks; Keep goes back to the edit.
+await key('E');
+await settle();
+p = lastPost();
+state.edit = [p.id, '3.0', 'unchanged'];
+settleAction(p.id, 'done', '', 'edit');
+await settle();
+await js(`(() => { const a = document.querySelector('.editor textarea'); a.value = '  '; a.dispatchEvent(new Event('input')); })()`);
+const nEmpty = posts.length;
+await key('Enter');
+await settle();
+let asked = await confirmState();
+check('Enter on an edit with no text asks whether to delete the message, under it, and posts nothing', asked.open && asked.on === 'm-3.0' && asked.focus === 'yes' && posts.length === nEmpty && (await ed()).open && q(await keyline()) === q(['↵ Delete', 'Esc Keep']), { asked, e: await ed(), posts: posts.slice(nEmpty), line: await keyline() });
+// While it asks, the edit's own Save and Cancel are out of the block:
+// Delete and Keep are its only buttons, and ↵ and Esc theirs alone.
+const editRow = () => js(`!!document.querySelector('.editor-btns').getClientRects().length`);
+const capped = () => js(`[...document.getElementById('m-3.0').querySelectorAll('button')].filter((b) => b.getClientRects().length && b.querySelector('kbd')).map((b) => b.textContent.trim().replace(/\\s+/g, ' '))`);
+check('... and while it asks, the edit\'s Save and Cancel row is hidden: Delete and Keep are the only buttons with a key', !(await editRow()) && q(await capped()) === q(['Delete ↵', 'Keep Esc']), { row: await editRow(), capped: await capped() });
+await shot('760-edit-empty-asks.png');
+await key('Escape');
+await settle();
+e = await ed();
+check('Keep goes back to the edit: its box has the cursor, its text as it was', !(await confirmState()).open && e.open && e.on === 'm-3.0' && e.focused && e.value === '  ' && posts.length === nEmpty, { e, c: await confirmState() });
+check('... and the edit\'s Save and Cancel row is back', await editRow(), await capped());
+await key('Enter');
+await settle();
+await key('Enter');
+await settle();
+p = lastPost();
+check('Delete there sends the delete and ends the edit', p?.type === 'delete' && p.message === '3.0' && posts.length === nEmpty + 1 && !(await ed()).open && (await tagOf('3.0')) === 'DELETING', { p, e: await ed(), t: await tagOf('3.0') });
+settleAction(p.id, 'refused', 'Slack did not delete the message.');
+await settle();
+await key('k');
+check('... and his keys stay on the messages: the next one moves the selection', !(await js('slk.holding()')) && (await sel()).ids[0] === 'm-2.0', await sel());
 
 // A message in a run (no name line) gets the tag on a line of its own.
 await click('#m-6\\.5 .body p');
@@ -363,6 +426,10 @@ await settle();
 let c = await confirmState();
 check('D asks in place under the message, with Delete focused, as slk highlights it', c.open && c.on === 'm-6.0' && c.focus === 'yes' && c.text === 'Delete this message? It goes away for everyone and cannot be brought back.', c);
 check('asking: the key line offers Delete and Keep', q(await keyline()) === q(['↵ Delete', 'Esc Keep']), await keyline());
+// With the cursor on Keep, Enter and Esc both keep: the line says it once.
+await key('Tab');
+check('... and with the cursor on Keep, where Enter and Esc both keep, it says Keep once, Esc last', q(await keyline()) === q(['y Delete', '↵Esc Keep']), await keyline());
+await key('Tab', { shift: true });
 check('asking sends nothing', posts.length === n2, posts.slice(n2));
 check('D asks before the note of an earlier refusal', (await noteOf('6.0')) === '', await noteOf('6.0'));
 await shot('760-delete.png');

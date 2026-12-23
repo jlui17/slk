@@ -208,6 +208,24 @@ await key('Enter');
 check('... and a pick lands there', (await boxState('#col-chan textarea')).value === '@Nadia Brook ', await boxState('#col-chan textarea'));
 await key('Escape');
 
+// ---------- the mouse on a row ----------
+// The mouse moves the keyboard's row, as in Jump: one row is lit, and
+// Enter takes the one pointed at.
+await tab.click('#box');
+await typeKeys('@');
+await settle();
+const row3 = await js(`(() => { const r = document.querySelectorAll('.complete .row')[2].getBoundingClientRect(); return [Math.round(r.left + 60), Math.round(r.top + r.height / 2)]; })()`);
+await tab.mouse(row3[0] - 4, row3[1], false);
+await tab.mouse(row3[0], row3[1], false);
+const lit = await js(`[...document.querySelectorAll('.complete .row')].map((r, i) => (getComputedStyle(r).backgroundColor !== 'rgba(0, 0, 0, 0)' ? i : -1)).filter((i) => i >= 0)`);
+l = await list();
+check('the mouse moving onto a row of the list puts the keyboard\'s row there: one row is lit', l.at === 2 && JSON.stringify(lit) === '[2]', { at: l.at, lit });
+await key('Enter');
+b = await boxState();
+check('... and Enter takes the row pointed at', b.value === '@ops-team ' && b.focused, b);
+await js(`(() => { const a = document.getElementById('box'); a.value = ''; a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+await tab.mouse(5, 5, false);
+
 // ---------- the box's buttons ----------
 await tab.click('#box');
 await js(`(() => { const a = document.getElementById('box'); a.value = 'thanks'; a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -218,12 +236,33 @@ await settle();
 l = await list();
 b = await boxState();
 check('the mention button puts @ in at the caret, after a space, and opens the list', b.value === 'thanks @' && b.focused && l.open && l.lab === 'People and groups', { b, l });
+// While its list is open the button looks on, as Preview does.
+const toolsOn = () => js(`(() => { const bg = (b) => getComputedStyle(b).backgroundColor; const off = bg(document.querySelector('#box-shell .dp-tool')); return [...document.querySelectorAll('#box-shell .tool[data-list]')].filter((b) => b.classList.contains('on') && bg(b) !== off).map((b) => b.dataset.list).join(); })()`);
+check('... and while its list is open the mention button looks on', (await toolsOn()) === 'mention', await toolsOn());
+// A second click on the button closes what the first opened.
+await tab.click('#box-shell .tool[data-list="mention"]');
+await settle();
+l = await list();
+b = await boxState();
+check('a second click on the mention button closes its list and takes the @ back out', b.value === 'thanks' && b.focused && !l.open, { b, l });
+check('... and the button no longer looks on', (await toolsOn()) === '', await toolsOn());
+await tab.click('#box-shell .tool[data-list="mention"]');
+await settle();
 await key('Escape');
 await tab.click('#box-shell .tool[data-list="emoji"]');
 await settle();
 l = await list();
 b = await boxState();
 check('the emoji button puts a colon in and opens the emoji list before two letters', b.value === 'thanks @ :' && l.open && l.lab === 'Emoji' && l.rows.length === 4, { b, l });
+check('... and while its list is open the emoji button looks on, and the mention button does not', (await toolsOn()) === 'emoji', await toolsOn());
+await tab.click('#box-shell .tool[data-list="emoji"]');
+await settle();
+l = await list();
+b = await boxState();
+check('a second click on the emoji button closes its list and takes the colon back out', b.value === 'thanks @' && b.focused && !l.open, { b, l });
+check('... and the emoji button no longer looks on', (await toolsOn()) === '', await toolsOn());
+await tab.click('#box-shell .tool[data-list="emoji"]');
+await settle();
 await type('th');
 await settle();
 await key('Enter');

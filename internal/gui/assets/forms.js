@@ -309,7 +309,11 @@
     active: () => !shade.hidden,
     hints: () => {
       const close = slot.querySelector('.form-cancel')?.firstChild?.textContent.trim() || 'Cancel';
-      return [{ keys: ['Tab'], label: 'Next field' }, { keys: ['Esc'], label: close, run: cancel }];
+      // On a button, Enter presses it: the line names it, as a
+      // question's does (ask.js). Submit takes no press while it sends.
+      const on = document.activeElement;
+      const press = on?.matches('.form-do button:not([aria-disabled])') ? [{ keys: ['↵'], label: on.firstChild.textContent.trim(), dismisses: on.matches('.form-cancel') }] : [];
+      return [...press, { keys: ['Tab'], label: 'Next field' }, { keys: ['Esc'], label: close, run: cancel }];
     },
   });
 

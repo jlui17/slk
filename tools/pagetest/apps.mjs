@@ -118,6 +118,22 @@ await js(`(() => { const s = document.querySelector('.ff[data-block="where"] sel
 await key('Tab');
 await key('Tab');
 check('Tab past Cancel lands on Submit', (await focused()).includes('form-submit'), await focused());
+check('on Submit the key line names what Enter does there, first', JSON.stringify(await keyline()) === JSON.stringify(['↵ Send report', 'Tab Next field', 'Esc Cancel']), await keyline());
+// Enter is folded into Esc only on the button that cancels: a form whose
+// two buttons read the same still names Enter first on Submit.
+const sameWords = await js(`(() => {
+  const c = document.querySelector('.form-cancel').firstChild, was = c.textContent;
+  c.textContent = document.querySelector('.form-submit').firstChild.textContent;
+  slk.keyline();
+  const line = [...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '));
+  c.textContent = was;
+  slk.keyline();
+  return line;
+})()`);
+check('... also in a form whose Cancel reads as its Submit does: on Submit Enter sends, named first, and Esc closes, named last', JSON.stringify(sameWords) === JSON.stringify(['↵ Send report', 'Tab Next field', 'Esc Send report']), sameWords);
+await key('Tab', { shift: true });
+check('... and on Cancel, where Enter and Esc both cancel, the key line says it once, Esc last', (await focused()).includes('form-cancel') && JSON.stringify(await keyline()) === JSON.stringify(['Tab Next field', '↵Esc Cancel']), { on: await focused(), line: await keyline() });
+await key('Tab');
 await key('Tab');
 check('and past Submit goes round to the first field', (await focused()) === 'title', await focused());
 
@@ -289,6 +305,7 @@ await until(formOpen);
 await page.endHold(); // it came over the reader's place: he goes on first
 await key('Tab');
 check('a form slk cannot draw says so, with Open in Slack focused and no Submit', (await js(`document.querySelector('.form-needs').textContent`)).startsWith('This form needs Slack.') && (await focused()).includes('form-slack') && !(await js(`!!document.querySelector('.form-submit')`)), await focused());
+check('... and the key line names Enter for Open in Slack', JSON.stringify(await keyline()) === JSON.stringify(['↵ Open in Slack', 'Tab Next field', 'Esc Cancel']), await keyline());
 await shot('760-form-needs-slack.png');
 await key('Enter');
 await sleep(150);

@@ -66,8 +66,9 @@
 //     stay in it; Esc and any other key dismiss it; a key with Ctrl, Alt
 //     or Cmd is not the question's, and Enter or Space with Ctrl, Alt or
 //     Shift on its button does nothing. The key line shows ↵ exactly for the
-//     focused button's answer, else each answer's letter, and Tab named
-//     for the button it goes to when an answer has no letter; each
+//     focused button's answer, else each answer's letter, Tab named
+//     for the button it goes to when an answer has no letter, and Esc
+//     for the dismissal, last, whichever button has the focus; each
 //     button's own key cap says the same.
 (() => {
   let current = null; // the open question
@@ -217,14 +218,17 @@
     const on = document.activeElement;
     const out = [];
     for (const a of [...q.answers, q.dismiss]) {
-      const keys = a.button && a.button === on ? ['↵'] : a === q.dismiss ? ['Esc'] : a.key ? [a.key] : [];
-      if (keys.length) out.push({ keys, label: a.label, run: () => (a === q.dismiss ? dismiss(q) : choose(q, a)) });
+      const keys = a.button && a.button === on ? ['↵'] : a === q.dismiss ? [] : a.key ? [a.key] : [];
+      if (keys.length) out.push({ keys, label: a.label, dismisses: a === q.dismiss, run: () => (a === q.dismiss ? dismiss(q) : choose(q, a)) });
     }
     if (q.answers.some((a) => !a.key && a.button && a.button !== on)) {
       const all = buttons(q);
       const next = all[(all.indexOf(on) + 1) % all.length];
       out.push({ keys: ['Tab'], label: answerOf(q, next).label, run: () => slk.cursor(next) });
     }
+    // Esc dismisses whichever button has the focus: named last, as in
+    // every layer, also while the dismissal shows ↵.
+    out.push({ keys: ['Esc'], label: q.dismiss.label, run: () => dismiss(q) });
     return out;
   }
 

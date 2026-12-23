@@ -11,6 +11,7 @@ import { stub, browser, check, done, sleep, esc, fixture, lookOf } from './lib.m
 const fx = (name) => fs.readFileSync(fixture('merged', 'nothread', name), 'utf8');
 const THREAD = 'C1/1.0';
 let preview = '';
+let outcomes = ''; // slk's outcomes, as the part holds them
 const parts = {
   list: () => fx('list.html'),
   'channel-head': () => fx('channel-head.html'),
@@ -19,7 +20,7 @@ const parts = {
   head: () => '<div class="head-in" data-title="Thread in #kiosk-app"><span class="where">#kiosk-app</span><span class="chan">Thread from Ines Okafor</span></div>',
   thread: () => `<div class="msgs" data-team="T1" data-thread="${THREAD}"><article class="msg" id="m-1.0"><time class="time">9:41<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Ines Okafor</span></div><div class="body"><p>The kiosk build is up.</p></div></div></article></div>`,
   box: () => `<div data-team="T1" data-thread="${THREAD}" data-draft="" data-hold="" data-acks="" data-blocked="" data-also="Also send to #kiosk-app"></div>`,
-  outcomes: () => '<div></div>',
+  outcomes: () => `<div>${outcomes}</div>`,
   commands: () => `<div data-workspace="Tidewater Bikes"><i data-col="channel" data-place="T1 C1/" data-where="in #kiosk-app"></i><i data-col="thread" data-place="T1 ${THREAD}" data-where="in #kiosk-app"></i></div>`,
   'draft-preview': () => preview,
 };
@@ -91,6 +92,18 @@ check('an answer to an older ask is not shown', (await P()).text.endsWith('at no
 await js("(() => { const a = document.getElementById('box'); a.value = '/remind me'; a.dispatchEvent(new Event('input', { bubbles: true })); })()");
 await sleep(400);
 check('a slash command shows slk\'s note instead', (await P()).text === 'slash command, not a message', await P());
+
+// A send empties the box with no input event: the preview follows.
+await js("(() => { const a = document.getElementById('box'); a.value = 'On *my* way'; a.dispatchEvent(new Event('input', { bubbles: true })); })()");
+await sleep(400);
+await page.key('Enter');
+await sleep(300);
+const reply = s.posts.find((x) => x.type === 'reply');
+outcomes = `<i data-id="${reply?.id}" data-state="pending"></i>`;
+s.push('outcomes');
+await sleep(400);
+p = await P();
+check('a send with the preview open empties the box, and the preview follows: slk\'s note for an empty box, not the reply just sent', reply?.text === 'On *my* way' && (await js("document.getElementById('box').value")) === '' && p.shown && p.text === 'nothing to preview' && asks().at(-1).text === '', { reply, p, last: asks().at(-1) });
 
 await page.key('r', { ctrl: true });
 await sleep(150);

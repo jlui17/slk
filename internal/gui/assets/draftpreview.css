@@ -8,4 +8,4 @@
 .dpreview .dp-title kbd { margin-left: 6px; }
 .dpreview .dp-note { margin: 0; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
 .dpreview .body > :first-child { margin-top: 0; }
-.box .dp-tool.on { color: var(--ink-name); background: var(--blue-wash); }
+.box .tool.on { color: var(--ink-name); background: var(--blue-wash); }

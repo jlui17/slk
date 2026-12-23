@@ -70,14 +70,17 @@ for (const kind of kinds) {
   await h.reset(startOf(o));
   await opened(h, kind);
   const nButtons = await h.keep();
+  // Esc for the dismissal is always there, last; with the cursor on the
+  // dismissal Enter does the same, and the line says it once ("↵ Esc").
   const want = (focus) => {
     const out = [];
     for (const a of all) {
+      if (a.dismiss) continue;
       if (focus === a.label) out.push(`↵ ${a.label}`);
-      else if (a.dismiss) out.push(`Esc ${a.label}`);
       else if (a.key) out.push(`${a.key} ${a.label}`);
     }
-    return out;
+    const no = all.find((a) => a.dismiss);
+    return [...out, `${focus === no.label ? '↵' : ''}Esc ${no.label}`];
   };
   const bad = [];
   const seen = new Set();
@@ -99,7 +102,7 @@ for (const kind of kinds) {
   const back = (await h.focus()).replace(/^answer:/, '');
   const backLine = await h.line();
   if (back !== lastOn || JSON.stringify(backLine.filter((l) => !l.startsWith('Tab '))) !== JSON.stringify(want(lastOn))) bad.push({ blurred: true, was: lastOn, back, line: backLine });
-  check(`${kind}: the key line, and each button's key cap, name ↵ for the focused button's answer only, each letter, Esc, and Tab where it goes; Tab never leaves the question, and his act that lets go of the cursor leaves it on the button it was on`, !bad.length && seen.size === nButtons, { bad, seen: [...seen], nButtons });
+  check(`${kind}: the key line, and each button's key cap, name ↵ for the focused button's answer only, each letter, Esc last (with ↵ on the dismissal), and Tab where it goes; Tab never leaves the question, and his act that lets go of the cursor leaves it on the button it was on`, !bad.length && seen.size === nButtons, { bad, seen: [...seen], nButtons });
 
   // Enter and Space with Ctrl, Alt or Shift on any of its buttons do
   // nothing: the question stays and nothing is sent.

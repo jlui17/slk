@@ -33,6 +33,9 @@
 //                box read it; to is where the box sends ({ key, team,
 //                channel, ts }) or null
 //   look()       draws the box again
+//   changes      functions run after the page changed the box's text
+//                (slk's box, a send that empties it, a failed send that
+//                puts it back): no input event says so
 // Every box made is in slk.boxes.
 
 // draftPage names this page in its draft writes until it reloads, and
@@ -131,7 +134,7 @@ function movedCaret(old, text, pos) {
 slk.boxes = [];
 
 function makeBox(dock, o) {
-  const ext = { files: () => [], adding: () => '', parts: [], look: () => look() };
+  const ext = { files: () => [], adding: () => '', parts: [], look: () => look(), changes: [] };
   const shell = dock.querySelector('.box');
   const area = dock.querySelector('textarea');
   const sendButton = dock.querySelector('.send');
@@ -208,6 +211,21 @@ function makeBox(dock, o) {
       // left as it is. Not with files, which go to the thread only.
       ...(o.also && !ext.files().length ? [{ keys: ['Alt+↵'], label: 'Send to channel too', run: () => send(true) }] : []),
     ],
+  });
+
+  // On one of the box's buttons the line names what Enter does there, as
+  // a form's does (forms.js); on the tick, Space. Tab from Send, the
+  // last, leaves the box. The box is open over the page while the cursor
+  // is on a button, and Esc closes it: a narrow line keeps that Esc
+  // (keepsEsc; page.js, keyline).
+  slk.mode({
+    keepsEsc: true,
+    active: () => shell.contains(document.activeElement) && document.activeElement !== area,
+    hints: () => {
+      const on = document.activeElement;
+      const press = on === broadcast ? { keys: ['Space'], label: alsoLabel.textContent } : { keys: ['↵'], label: on.getAttribute('aria-label') || on.firstChild?.textContent.trim() || '' };
+      return [press, { keys: ['Tab'], label: on === sendButton ? 'Leave the box' : 'Next button' }, { keys: ['Esc'], label: 'Stop writing', run: () => on.blur() }];
+    },
   });
 
   // show points the box at another thread or conversation, or at none.
@@ -289,6 +307,7 @@ function makeBox(dock, o) {
     cur.text = text;
     slk.caret(area, movedCaret(old, text, a), movedCaret(old, text, b), dir);
     fit();
+    for (const f of ext.changes) f();
   }
 
   // schedule writes the box into slk's box once writeEvery has passed
@@ -436,7 +455,9 @@ function makeBox(dock, o) {
   // once there is text to send, or saying Sending until slk answers a
   // send.
   function look() {
-    const focused = document.activeElement === area;
+    // Writing is the cursor anywhere in the box: on its buttons too, so
+    // Tab from the text reaches them.
+    const focused = shell.contains(document.activeElement);
     const n = ext.files().length;
     shell.classList.toggle('off', area.disabled);
     shell.classList.toggle('on', !area.disabled && focused);
@@ -529,8 +550,16 @@ function makeBox(dock, o) {
     if (state) follow(state);
     schedule();
   });
-  area.addEventListener('focus', () => slk.afterPress(fit));
-  area.addEventListener('blur', () => slk.afterPress(fit));
+  shell.addEventListener('focusin', () => slk.afterPress(fit));
+  // The cursor going on to another part of the box is no leaving: the
+  // box folded now would hide the button it goes to.
+  shell.addEventListener('focusout', (e) => shell.contains(e.relatedTarget) || slk.afterPress(fit));
+  // Esc on one of the box's buttons leaves the box, as Esc in its text.
+  shell.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.target === area || e.defaultPrevented) return;
+    e.preventDefault();
+    e.target.blur();
+  });
   // A click anywhere on the box writes in it; the checkbox and Send take
   // their click without taking the cursor out of the box.
   shell.addEventListener('mousedown', (e) => {
@@ -567,6 +596,22 @@ function makeBox(dock, o) {
 // The thread's reply box.
 const compose = document.getElementById('compose');
 const box = document.getElementById('box');
+// A button of a box is in the box, which has the keys: a key from one
+// goes no further than the box, so no page key acts on the message
+// selected under a box that looks open (D and then y deleted it, Enter in
+// the channel's box opened its thread). Enter and Space still press the
+// button, which is the browser's doing and no listener's; Tab moves on
+// and Esc leaves the box (the shell's listener, in makeBox), and a key
+// with Ctrl, Cmd or Alt is the page's as it is in the text. On window, in
+// the capture phase, and this file loads ahead of every part's: the
+// listeners that would act are the page's own keys (page.js, on document)
+// and capture listeners of parts that come later (the picker's pin key).
+// Under an open layer the keys are the layer's.
+addEventListener('keydown', (e) => {
+  if (!e.target.closest?.('.box') || e.target.matches('textarea') || e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab' || e.key === 'Escape' || slk.top()) return;
+  e.stopImmediatePropagation();
+}, true);
+
 const replyBox = makeBox(compose, { part: 'box', type: 'reply', also: true, what: 'reply', where: 'thread' });
 
 // Reply: the button on a thread's message and the i key in the thread put

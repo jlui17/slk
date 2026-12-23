@@ -46,6 +46,13 @@ for (const L of layers) {
   for (const k of ['c', 'a', 'Enter']) await page.key(k, { meta: true });
   const prevented = await js('metaPrevented.slice()');
   check(`over ${L.name}, Cmd+C, Cmd+A and Cmd+Enter are the browser's`, (await isOpen(L.name)) && !prevented.length, { open: await isOpen(L.name), prevented });
+  // Every layer's key line ends with the key that leaves it.
+  const line = await js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
+  check(`over ${L.name}, the key line names Esc, last`, /^↵?Esc /.test(line.at(-1) || ''), line);
+  // The Join question opens with the cursor on Cancel: Enter and Esc both
+  // cancel, and the line says it once.
+  if (L.name === 'join') check('over join, the key line names Cancel once, under Enter and Esc', JSON.stringify(line) === JSON.stringify(['Tab Join', '↵Esc Cancel']), line);
+  if (L.name === 'viewer') check('over viewer, the key line names the arrows that step, with h and l', line[0] === '←→hl Previous, next', line);
 }
 // The forward picker's question too.
 await closeAll();

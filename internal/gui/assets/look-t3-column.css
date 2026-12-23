@@ -81,7 +81,7 @@
   .dpreview { margin: 0 0 8px; padding: 10px 16px 12px; border: 1px dashed var(--line-strong); border-radius: 16px; background: var(--soft); }
   .dpreview .dp-title { font: 500 12px/18px var(--label-face); }
   .dpreview .dp-note { font: 400 13px/20px var(--label-face); }
-  .box .dp-tool.on { background: var(--blue-wash); color: var(--blue); }
+  .box .tool.on { background: var(--blue-wash); color: var(--blue); }
 
   /* ---------- Files in the box ---------- */
   /* Words stay at full strength: "Sending to Slack" says the state, and

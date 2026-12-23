@@ -30,10 +30,12 @@
   const lab = pop.querySelector('.lab');
   const rows = pop.querySelector('.rows');
 
-  // at is the open list: { area, list, start, end, sticky, box, target,
+  // at is the open list: { area, list, start, end, sticky, put, box, target,
   // rows, i, said }: the box, which list, where what was typed after the
   // trigger starts and where the caret ended it, whether a button opened
-  // it (an emoji list a button opened stays open under two letters),
+  // it (an emoji list a button opened stays open under two letters), how
+  // many characters opened it (the trigger, and the space a button put
+  // before it),
   // which of slk's boxes it completes for ('thread' or 'channel') and
   // what that box shows, slk's rows and the text they are for (q), and
   // what to say with no rows. null when closed.
@@ -57,19 +59,27 @@
     return { start: i, q: v.slice(i, pos) };
   }
 
-  function open(area, list, start, sticky) {
+  function open(area, list, start, sticky, put = 1) {
     const col = area.closest('.col');
     const box = col?.id === 'col-chan' ? 'channel' : 'thread';
     const [team, where] = slk.place(col?.querySelector('.msgs')).split(' ');
     const [channel, thread] = (where || '/').split('/');
-    at = { area, list, start, end: area.selectionStart, sticky, box, target: { team, channel, thread }, rows: [], q: null, said: '' };
+    at = { area, list, start, end: area.selectionStart, sticky, put, box, target: { team, channel, thread }, rows: [], q: null, said: '' };
+    lit();
     ask();
     search();
+  }
+
+  // lit gives the button of the open list the look of a button that is
+  // on, as Preview's (draftpreview.css): its second click closes the list.
+  function lit() {
+    for (const b of document.querySelectorAll('.box .tool[data-list]')) b.classList.toggle('on', !!at && at.list === b.dataset.list && b.closest('.box').contains(at.area));
   }
 
   function close() {
     if (!at) return;
     at = null;
+    lit();
     results.reset();
     pop.hidden = true;
     slk.keyline();
@@ -263,6 +273,12 @@
     const row = e.target.closest('.row');
     if (row) pick(Number(row.dataset.i));
   });
+  // The mouse moves the keyboard's row, as in Jump: one row is lit, and
+  // Enter takes the one pointed at.
+  rows.addEventListener('mouseover', (e) => {
+    const row = e.target.closest('.row');
+    if (row && row !== kb.el() && slk.pointerMoved()) kb.set(row);
+  });
   // The hold taking the cursor while it stands (page.js) is no leaving:
   // the list is there when it gives the cursor back.
   document.addEventListener('focusout', (e) => {
@@ -280,11 +296,17 @@
   document.addEventListener('selectionchange', () => {
     if (at && document.activeElement === at.area && (at.area.selectionStart !== at.end || at.area.selectionEnd !== at.end)) close();
   });
-  // A box's buttons open its lists (box.js keeps the cursor in the box).
+  // A box's buttons open its lists (box.js keeps the cursor in the box),
+  // and a click on the button whose list is open, with nothing typed
+  // after its trigger, closes it and takes the trigger back out.
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('.box .tool[data-list]');
     const area = b?.closest('.box').querySelector('textarea');
-    if (area && !area.disabled) slk.complete(area, b.dataset.list);
+    if (!area || area.disabled) return;
+    if (at?.area !== area || at.list !== b.dataset.list || area.selectionStart !== at.start || area.selectionEnd !== at.start) return slk.complete(area, b.dataset.list);
+    area.setRangeText('', at.start - at.put, at.start, 'end');
+    // The input closes the list: its trigger is gone.
+    area.dispatchEvent(new Event('input', { bubbles: true }));
   });
   addEventListener('resize', place);
   document.addEventListener('scroll', place, true);
@@ -313,6 +335,6 @@
     area.setRangeText(t, pos, area.selectionEnd, 'end');
     if (at) close();
     area.dispatchEvent(new Event('input', { bubbles: true }));
-    open(area, list, pos + t.length, true);
+    open(area, list, pos + t.length, true, t.length);
   };
 })();

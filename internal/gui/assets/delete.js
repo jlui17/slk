@@ -40,16 +40,21 @@
     group: 'On the selected message',
     icon: '<path d="M2.8 4.4h10.4M6.3 4.4V2.8h3.4v1.6M4.3 4.4l.6 8.8h6.2l.6-8.8"/>',
     applies: (msg) => !!msg && msg.own && !msg.pending && !msg.el.matches('.saving, .deleting'),
-    run: (msg) => {
-      notes.delete(msg.id);
-      redraw();
-      ask({
-        msg, el, focus: yes,
-        answers: [{ key: 'y', label: 'Delete', button: yes, sends: 'delete', run: () => confirm(msg) }],
-        dismiss: { label: 'Keep', button: no },
-      });
-    },
+    run: (msg) => slk.askDelete(msg),
   });
+
+  // askDelete asks whether to delete msg. An edit saved with no text
+  // asks it too (edit.js): on.yes runs as Delete is answered, on.no as
+  // Keep is.
+  slk.askDelete = (msg, on = {}) => {
+    notes.delete(msg.id);
+    redraw();
+    ask({
+      msg, el, focus: yes,
+      answers: [{ key: 'y', label: 'Delete', button: yes, sends: 'delete', run: () => (on.yes?.(), confirm(msg)) }],
+      dismiss: { label: 'Keep', button: no, run: on.no },
+    });
+  };
 
   async function confirm(a) {
     deleting.set(a.id, a);

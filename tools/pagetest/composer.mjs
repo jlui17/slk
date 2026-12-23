@@ -281,6 +281,55 @@ push('box');
 await sleep(250);
 check('another page\'s write shows in this page\'s box', (await boxState()).value === other.text, await boxState());
 
+// ---------- Tab walks the box's buttons ----------
+// The box stays open while the cursor is on one of its buttons, so the
+// keyboard reaches each of them: Tab from the text, Enter or Space
+// presses, Esc leaves the box.
+const boxAt = () => js(`(() => {
+  const a = document.activeElement, shell = document.getElementById('box-shell');
+  return { on: a === box ? 'text' : a.id === 'broadcast' ? 'also' : a.dataset?.list || (a.dataset && 'attach' in a.dataset ? 'attach' : '') || (a.classList.contains('dp-tool') ? 'preview' : '') || (a.id === 'send' ? 'send' : a.localName),
+    open: shell.classList.contains('on'), tools: !!shell.querySelector('.tools').getClientRects().length,
+    line: [...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' ')) };
+})()`);
+// A message is selected under the box throughout: Enter on a button is
+// the button's, never the message's.
+await tab.click('#m-2\\.0 .body p');
+const selected = () => js("document.querySelector('.msg.sel')?.id || ''");
+await tab.click('#box');
+const walk = [];
+for (let i = 0; i < 6; i++) {
+  await tab.key('Tab');
+  walk.push(await boxAt());
+}
+check('Tab from the box\'s text walks its buttons, the box open all the way: Emoji, Mention, Attach, Preview, Also send to, Send', walk.map((x) => x.on).join(' ') === 'emoji mention attach preview also send' && walk.every((x) => x.open && x.tools), walk);
+// On a button the key line names it, as a form's does on its buttons:
+// what Enter presses (Space, on the tick), then Tab and Esc. Tab from
+// Send, the last, leaves the box, and the line says so.
+const named = ['↵ Emoji', '↵ Mention someone', '↵ Attach a file', '↵ Preview the draft', `Space ${await js('document.getElementById("also-label").textContent')}`, '↵ Send'];
+check('on each of the box\'s buttons the key line names it, then Tab and Esc: "↵ Emoji, Tab Next button, Esc Stop writing", Space on the tick, and "Tab Leave the box" on Send', JSON.stringify(walk.map((x) => x.line)) === JSON.stringify(named.map((first, i) => [first, i === 5 ? 'Tab Leave the box' : 'Tab Next button', 'Esc Stop writing'])) && named[4].startsWith('Space Also send to #'), walk.map((x) => x.line));
+// A line a few pixels short of the three keeps the button and Esc: Tab
+// gives way.
+await js("(() => { const h = document.getElementById('hints'); h.style.maxWidth = `${h.lastElementChild.getBoundingClientRect().right - h.getBoundingClientRect().left - 8}px`; slk.keyline(); })()");
+const tight = (await boxAt()).line;
+await js("(() => { document.getElementById('hints').style.maxWidth = ''; slk.keyline(); })()");
+check('a key line too narrow for the three keeps the button\'s hint and Esc, whole, and drops Tab', JSON.stringify(tight) === JSON.stringify(['↵ Send', 'Esc Stop writing']), tight);
+await tab.key('Tab', { shift: true });
+await tab.key(' ');
+b = await js('({ also: document.getElementById("broadcast").checked, at: document.activeElement.id, open: document.getElementById("box-shell").classList.contains("on") })');
+check('Space on "Also send to" ticks it, the box still open', b.also && b.at === 'broadcast' && b.open, b);
+await tab.key(' ');
+await js('(() => { window.picks = 0; document.querySelector("#compose input[type=file]").click = () => { picks++; }; })()');
+for (let i = 0; i < 2; i++) await tab.key('Tab', { shift: true });
+await tab.key('Enter');
+check('Enter on Attach a file opens the file dialog, sends nothing, and leaves the selected message as it is', (await boxAt()).on === 'attach' && (await js('picks')) === 1 && sends(mark).every((p) => p.type !== 'reply') && (await selected()) === 'm-2.0', { at: await boxAt(), picks: await js('picks'), sends: sends(mark), sel: await selected() });
+// j and k on a button move no selection: the box has the keys.
+await tab.key('j');
+await tab.key('k');
+check('j and k on a button of the box move no selection and keep the cursor on the button', (await boxAt()).on === 'attach' && (await selected()) === 'm-2.0', { at: await boxAt(), sel: await selected() });
+await tab.key('Escape');
+b = await boxAt();
+check('Esc on a button of the box leaves the box, as Esc in its text does', b.on === 'body' && !b.open, b);
+
 await shot('760-composer.png');
 
 // ---------- text scrolled out of view above the box ----------

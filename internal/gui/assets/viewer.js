@@ -130,7 +130,7 @@
       group: 'Image viewer',
       active: () => !!shown,
       hints: () => [
-        ...(!shown || shown.list.length > 1 ? [{ keys: ['h', 'l'], label: 'Previous, next' }] : []),
+        ...(!shown || shown.list.length > 1 ? [{ keys: ['←', '→', 'h', 'l'], label: 'Previous, next' }] : []),
         ...(!shown || !dl.hidden ? [{ keys: ['d'], label: 'Download', run: download }] : []),
         { keys: ['Esc'], label: 'Close', run: close },
       ],

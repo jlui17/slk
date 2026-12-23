@@ -195,6 +195,37 @@ await key('i');
 cb = await chanBoxState();
 check('i puts the cursor in the channel box', cb.focused, cb);
 check('writing: Send, New line, Stop writing, Mention, Emoji', JSON.stringify(await keyline()) === JSON.stringify(['↵ Send', 'Shift+↵ New line', 'Esc Stop writing', '@ Mention', ': Emoji']), await keyline());
+// On a button of the box Enter presses that button (box.js): it is not
+// the selected message's Enter, which opens its thread.
+const openThreads = () => posts.filter((x) => x.body.type === 'open-thread').length;
+const opened = openThreads();
+await js(`(() => { window.picks = 0; document.querySelector('#col-chan input[type=file]').click = () => { picks++; }; })()`);
+const enters = {};
+for (const [name, q, did] of [
+  ['Emoji', '.tool[data-list="emoji"]', `${box2}.value === ':'`],
+  ['Mention someone', '.tool[data-list="mention"]', `${box2}.value === '@'`],
+  ['Attach a file', '.tool[data-attach]', 'picks === 1'],
+  ['Preview the draft', '.dp-tool', `document.querySelector('#col-chan .dp-tool').classList.contains('on')`],
+  ['Send', '.send', `${box2}.value === ''`],
+]) {
+  await tab.asReader(`${box2}.focus()`); // the box open, its buttons shown
+  await tab.asReader(`document.querySelector('#col-chan ${q}').focus()`);
+  await key('Enter');
+  await settle();
+  enters[name] = { did: await js(did), opened: openThreads() - opened, sel: (await sel()).ids[0] };
+  if (name === 'Preview the draft') await key('Enter');
+  if (q.includes('data-list')) await key('Escape'); // the list it opened
+  await js(`(() => { const a = ${box2}; a.value = ''; a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+}
+check('Enter on each button of the channel box presses that button, and opens no thread of the selected message', Object.values(enters).every((x) => x.did && !x.opened && x.sel === 'c-20.0'), enters);
+// j, k and r on a button are not the selected message's either.
+await tab.asReader(`${box2}.focus()`);
+await tab.asReader(`document.querySelector('#col-chan .tool[data-list="emoji"]').focus()`);
+const sentBefore = posts.length;
+for (const k of ['j', 'k', 'r']) await key(k);
+await settle();
+check('... and j, k and r on a button move no selection, open nothing and post nothing', (await sel()).ids[0] === 'c-20.0' && posts.length === sentBefore && !(await js('slk.layers.filter((l) => l.open()).length')) && (await js(`document.activeElement === document.querySelector('#col-chan .tool[data-list="emoji"]')`)), { sel: await sel(), posts: posts.slice(sentBefore).map((x) => x.body.type) });
+await tab.asReader(`${box2}.focus()`);
 await type('I can look at the screen dimming after lunch.');
 await settle();
 await shot('760-channel-typing.png');

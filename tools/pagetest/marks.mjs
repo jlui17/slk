@@ -235,6 +235,9 @@ const listLine = await keyline();
 check("' opens the marks list, asks slk for the marks and shows them", await isOpen('marks-list') && lastPost().type === 'marks-list'
   && (await js("[...document.querySelectorAll('.marks-row')].map((r) => r.querySelector('kbd').textContent).join('')")) === 'acB', listLine);
 check("the list's key line: a letter jumps, Backspace deletes, Esc closes", ['Jump to that mark', 'Delete', 'Close'].every((w) => listLine.some((h) => h.includes(w))), listLine);
+// Its order is its rank: moving and Enter's jump before Backspace's
+// delete, so a narrow line gives up Delete first.
+check("the list's key line, in order: the letters, Move, ↵ Jump, ⌫ Delete, ' Back, Esc Close", JSON.stringify(listLine) === JSON.stringify(['a–zA–Z Jump to that mark', '↑↓ Move', '↵ Jump', '⌫ Delete', "' Back", 'Esc Close']), listLine);
 check("the list's shade is its own: a script that finds Jump's shade finds only Jump's", await js("document.querySelectorAll('.jump-shade').length === 1 && !document.querySelector('.marks-shade').hidden"));
 check('the list over the columns: the page reports nothing seen', s.looks.at(-1)?.seen.length === 0, s.looks.at(-1));
 check("a message's text stays text in the list", await js("!document.querySelector('.marks-shade img') && [...document.querySelectorAll('.marks-row .sub')][1].textContent.startsWith('Ines Okafor: <img')"));
@@ -305,6 +308,13 @@ await page.asReader("document.querySelector('#head .cmd-more').click()");
 await page.asReader("[...document.querySelectorAll('.cmd-menu .cmd-item')].find((b) => b.textContent.startsWith('Marks'))?.click()");
 await settle();
 check("the ⋯ menu's Marks row opens the list", await isOpen('marks-list') && !(await isOpen('commands')));
+// The mouse moves the keyboard's row, as in Jump: one row is lit.
+const other = await js("(() => { const rows = [...document.querySelectorAll('.marks-row')]; const i = rows.findIndex((r) => !r.classList.contains('at')); const r = rows[i].getBoundingClientRect(); return { i, x: Math.round(r.left + 80), y: Math.round(r.top + r.height / 2) }; })()");
+await page.mouse(5, 5, false); // it comes from outside the row: a mouse that rests on a row and moves within it enters none
+await page.mouse(other.x, other.y, false);
+const litMarks = await js("[...document.querySelectorAll('.marks-row')].map((r, i) => ({ i, at: r.classList.contains('at'), sel: r.getAttribute('aria-selected'), lit: getComputedStyle(r).backgroundColor !== 'rgba(0, 0, 0, 0)' })).filter((r) => r.at || r.lit || r.sel === 'true')");
+check("the mouse moving onto another row of the marks list puts the keyboard's row there: one row is lit", litMarks.length === 1 && litMarks[0].i === other.i && litMarks[0].at && litMarks[0].lit && litMarks[0].sel === 'true', { other, litMarks });
+await page.mouse(5, 5, false);
 await page.key('Escape');
 check('Esc closes the list', !(await isOpen('marks-list')));
 await page.key('?');
@@ -350,6 +360,11 @@ await page.key('Escape');
 await page.key("'");
 await settle();
 check('at 760 the list fits the window', await js("(() => { const p = document.querySelector('.marks-shade .jump-panel').getBoundingClientRect(); return p.left >= 0 && p.right <= innerWidth; })()"));
+// A layer's Esc is the last hint a narrow line drops: the hints before
+// it give way first.
+const narrowList = await keyline();
+check('at 760 the list\'s key line has no room for all six hints, and still ends with "Esc Close"', narrowList.length < 6 && narrowList.at(-1) === 'Esc Close', narrowList);
+check('... and keeps "↵ Jump": Delete and Back give way first', narrowList.includes('↵ Jump') && !narrowList.includes('⌫ Delete'), narrowList);
 await page.shot('marks-list-760.png');
 await page.key('Escape');
 

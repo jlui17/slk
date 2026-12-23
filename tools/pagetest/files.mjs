@@ -664,7 +664,7 @@ await sleep(400);
 const viewer = () => js(`(() => { const v = document.querySelector('.viewer'); const i = v.querySelector('img'); return { open: !v.hidden, src: i.getAttribute('src'), name: v.querySelector('.vname').textContent, count: v.querySelector('.vcount').textContent, w: i.naturalWidth, dl: !v.querySelector('.vdl').hidden }; })()`);
 let v = await viewer();
 check('v opens the message\'s first image at full size, over the page', v.open && v.src === 'img/F1-preview-orig' && v.name === 'pier9-payment.png' && v.count === '1 of 2' && v.w === 720 && v.dl, v);
-check('... and the key line has its keys', q(await keyline()) === q(['hl Previous, next', 'd Download', 'Esc Close']), await keyline());
+check('... and the key line has its keys', q(await keyline()) === q(['←→hl Previous, next', 'd Download', 'Esc Close']), await keyline());
 await shot('760-viewer.png');
 await size(1440, 900);
 await shot('1440-viewer.png');
