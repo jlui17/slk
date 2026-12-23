@@ -4895,9 +4895,22 @@ function holdUnapprovedPress(e, a) {
   const outside = !!top && a.outsideOf === top;
   if (outside && outsidePress[top.name] !== 'closes it and acts') return;
   const parts = partsNow();
+  const partApproved = (q) => (choice.approved()[q] || '') === (parts[q] || '');
   let p = pressedPart(e.target);
-  if (p === '*') p = Object.keys(parts).filter(groundPart).find((q) => (choice.approved()[q] || '') !== (parts[q] || '')) || '';
-  if (!p || (choice.approved()[p] || '') === (parts[p] || '')) return;
+  if (p === '*') p = Object.keys(parts).filter(groundPart).find((q) => !partApproved(q)) || '';
+  // A layer whose acts work on no ground part (layerActs) is judged only
+  // against itself while it is open: a hold he ended in it approved
+  // nothing under it. His press that closes it and takes his keys nowhere
+  // leaves them in the ground they go back to (groundBack): a press on
+  // the channel list's empty ground, or outside every column (the pinned
+  // sidebar, where the title field lives, the page's margin). That
+  // ground is the part judged here, before the layer goes. Judged at the
+  // press's end (judgeEnd), the hold came with the layer closed and named
+  // what was under it. A press on a row or a header of the list acts in
+  // the list and is judged by the list alone: a row's click replaces the
+  // conversation.
+  if (outside && !actsOnParts(top).length && (!p || (p === 'list' && a.emptyGround && partApproved(p)))) p = groundBack().focus.part;
+  if (!p || partApproved(p)) return;
   // With a layer open his keys stay in it: the press the hold stops
   // leaves nothing behind (the gate prevents its mousedown's focus step),
   // so the banner's "Your keys are now in" the layer is where the cursor

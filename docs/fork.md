@@ -5016,7 +5016,20 @@ The frame (`index.html`, `page.css`, `page.js`):
       part changed since he approved it, the press holds naming the part
       as it is now (never what was under the layer), the layer stays and
       nothing is sent, and once the hold ends the same press closes the
-      layer and acts. Ending a hold with his keys in a layer approves the
+      layer and acts. A layer that acts on no ground part (the pinned
+      title field is the one such layer a press outside closes and acts
+      on) approved nothing under it when a hold ended in it, so its press
+      outside is also judged by the ground his keys go back to
+      (`groundBack`) where the press takes them nowhere: on the channel
+      list's empty ground, or outside every column (another row of the
+      pinned sidebar, the page's margin). Before, that press was let
+      through, closed the field and acted (a sidebar row opened its
+      thread), and the page then held with the field gone, saying what
+      was under it had changed. A press on a row or a header of the
+      channel list is judged by the list alone, as with no layer open:
+      a row's click replaces the conversation, so it acts at once
+      (`layers-outside` has the title field's cells on the list's empty
+      ground, on a list row and on a sidebar row). Ending a hold with his keys in a layer approves the
       parts the layer acts on (the command line: every part), so no
       second hold comes for a change he has seen; "What was under the …
       changed" is only for an act inside a layer that sends. The end of a

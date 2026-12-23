@@ -500,6 +500,67 @@ for (const [li, l] of layers.entries()) {
     }
   }
 }
+// The title field's own cells (pinned-rename, in the t3 look). It is the
+// one layer that acts on no ground part and that a press outside closes
+// and acts on: a hold he ended in it approved nothing under it, so its
+// press outside is judged at its start by the ground his keys go back to
+// where the press takes them nowhere (page.js, holdUnapprovedPress). The
+// cells above hold that for the channel list's empty ground. Here, after
+// slk moved to #launches and with a title typed in the field:
+//   another row of the channel list  the click replaces the conversation:
+//       it holds nothing, the field closes, one open-conversation goes
+//   another row of the pinned sidebar  outside every column: it holds
+//       before it acts, naming #launches; the field stays open with what
+//       he typed and nothing is sent; once the hold ends the same click
+//       closes the field and opens the row's thread, and holds nothing
+const rename = layers.find((l) => l.name === 'pinned-rename');
+if (rename && (!only || only.includes('pinned-rename'))) {
+  const TYPED = 'Receipts at Dockside, second look';
+  const typed = () => js("document.querySelector('.pn-rename')?.value ?? null");
+  const stage = async () => {
+    await fresh();
+    await rename.open();
+    await caughtUp();
+    await sleep(120);
+    for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
+    await page.type(TYPED);
+    await changeChannel();
+    return { open: await isOpen('pinned-rename'), typed: await typed() };
+  };
+  const click = async (xy) => {
+    const n0 = s.posts.length;
+    await page.untilClickActs(xy);
+    page.refusedPress('after slk moved the channel, a press outside may hold at its start');
+    await page.mouse(xy[0], xy[1], true);
+    await sleep(200);
+    await caughtUp();
+    const held = await js('slk.holding()');
+    return { held, banner: held ? (await page.banner())?.text?.slice(0, 160) || '' : '', open: await isOpen('pinned-rename'), typed: await typed(), sent: s.posts.slice(n0).filter((p) => !quiet.has(p.type)).map((p) => p.type).sort() };
+  };
+  try {
+    const staged = await stage();
+    const got = await click(await at('#list button.lrow:not([aria-current])'));
+    if (got.held) await page.endHold();
+    check('the title field, after slk moved to #launches: a left click on another row of the channel list holds nothing, closes the field and opens that conversation, as with no field open', staged.open && staged.typed === TYPED && !got.held && !got.open && JSON.stringify(got.sent) === '["open-conversation"]', { staged, got });
+  } catch (e) {
+    check('the title field, after slk moved to #launches: a left click on another row of the channel list (the cell ran)', false, String(e?.message || e).slice(0, 300));
+  }
+  try {
+    const staged = await stage();
+    // A row of the sidebar the field does not cover, at a point on no
+    // button of it.
+    const xy = await js(`(() => { const b = slk.top()?.el?.()?.getBoundingClientRect(); for (const r of [...document.querySelectorAll('#pinned .pn-row')].reverse()) { const q = r.getBoundingClientRect(); if (!q.height || (b && q.top < b.bottom + 8 && q.bottom > b.top - 8)) continue; const x = Math.round(q.left + 40), y = Math.round(q.top + q.height / 2); const e = document.elementFromPoint(x, y); if (e && r.contains(e) && !e.closest('button')) return [x, y]; } return null; })()`);
+    if (!xy) throw new Error('no row of the pinned sidebar is clear of the field');
+    const first = await click(xy);
+    check('the title field, after slk moved to #launches: a left click on another row of the pinned sidebar, outside every column, holds before it acts and names #launches as it is now; the field stays open with what he typed, and nothing is sent', staged.open && staged.typed === TYPED && first.held && / is now #launches/.test(first.banner) && !/was under/.test(first.banner) && first.open && first.typed === TYPED && !first.sent.length, { staged, first });
+    if (first.held) await page.endHold();
+    const again = await click(xy);
+    if (again.held) await page.endHold();
+    check('once he ends that hold, the same click closes the field and opens the row\'s thread, and holds nothing', !again.held && !again.open && JSON.stringify(again.sent) === '["open-pinned-thread"]', { again });
+  } catch (e) {
+    check('the title field, after slk moved to #launches: a left click on another row of the pinned sidebar (the cell ran)', false, String(e?.message || e).slice(0, 300));
+  }
+}
 const ran = rows.filter((r) => !r.na && !r.error);
 const outside = ran.filter((r) => r.hit === 'outside' && r.outcome && !r.outcome.startsWith('refused'));
 const refusedCells = ran.filter((r) => r.outcome?.startsWith('refused'));
