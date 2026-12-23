@@ -3128,7 +3128,11 @@ the same question.
   written once, as a function of a row of the table, and run over every
   box: the box rests at its lines, grows as text wraps, shrinks when it
   is deleted, and is back at rest after a send; a placeholder alone
-  never makes it tall; it fits its text again when its width changes;
+  never makes it tall, and its words fit the line or are cut at a
+  word's end with an ellipsis (`fitPlaceholder`, box.js: Chrome draws
+  no ellipsis of its own in a field that has the cursor, and counts a
+  placeholder that wraps in the height the box is fitted to); it fits
+  its text again when its width changes;
   text, caret and cursor are kept as its height changes; a draft comes
   back as high as it was typed; it keeps what he typed when its part is
   hidden and shown, drawn again, switched away from and back, and

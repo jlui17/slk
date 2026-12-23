@@ -239,8 +239,10 @@ function makeBox(dock, o) {
     fit();
     alsoLabel.textContent = state.also || '';
     if (state.placeholder) {
+      placeholderWords = state.placeholder;
       area.placeholder = state.placeholder;
       area.setAttribute('aria-label', state.placeholder);
+      fitPlaceholder();
     }
     refocus?.back();
     refocus = null;
@@ -448,6 +450,32 @@ function makeBox(dock, o) {
     alsoLabel.parentElement.classList.toggle('no-files', n > 0);
   }
 
+  // fitPlaceholder shows the placeholder on one line: all of its words
+  // where the field has room for them, else as many as fit, cut at a
+  // word's end, and an ellipsis. The aria-label keeps them all. The
+  // stylesheet keeps it to one line (page.css); the words are measured
+  // in the field's own type.
+  let placeholderWords = '';
+  const ruler = document.createElement('canvas').getContext('2d');
+  function fitPlaceholder() {
+    if (!placeholderWords || !area.clientWidth) return;
+    const cs = getComputedStyle(area);
+    const room = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 1;
+    ruler.font = cs.font;
+    ruler.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+    const fits = (text) => ruler.measureText(text).width <= room;
+    const words = placeholderWords.split(' ');
+    let n = words.length;
+    const cut = () => `${words.slice(0, n).join(' ').replace(/[,;:.]$/, '')}…`;
+    let text = placeholderWords;
+    if (!fits(text)) {
+      n--;
+      while (n > 1 && !fits(cut())) n--;
+      text = cut();
+    }
+    if (area.placeholder !== text) area.placeholder = text;
+  }
+
   // fit grows the box with its text, up to the height the stylesheet
   // allows.
   function fit() {
@@ -476,6 +504,7 @@ function makeBox(dock, o) {
     if (shell.clientWidth === width) return;
     width = shell.clientWidth;
     if (width) fit();
+    fitPlaceholder();
   }).observe(shell);
   area.addEventListener('input', (e) => {
     fit();

@@ -371,7 +371,12 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
   font: 400 var(--body-size)/var(--body-lh) var(--body-face); color: var(--ink); caret-color: var(--amber);
   max-height: 220px; overflow-y: auto;
 }
-.box textarea::placeholder { color: var(--ink-muted); opacity: 1; }
+/* A placeholder is one line and never makes the empty box taller: Chrome
+   counts a placeholder that wraps in the field's scroll height, which the
+   box's height is fitted to. box.js cuts words too long for the line at
+   a word's end, with an ellipsis (fitPlaceholder): Chrome draws none of
+   its own in a field that has the cursor. */
+.box textarea::placeholder { color: var(--ink-muted); opacity: 1; white-space: nowrap; overflow: hidden; }
 .box.on > .rest, .box.off > .rest { display: none; }
 /* Resting with a draft: the draft's first line in --ink-quote and an
    amber DRAFT tag beside the i key cap. Only the box with the keyboard

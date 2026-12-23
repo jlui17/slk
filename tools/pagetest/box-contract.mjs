@@ -46,8 +46,6 @@ import { messageBoxes, otherTextBoxes } from './boxes/table.mjs';
 // row, the fault as he sees it, and the branch that fixes it ('' while
 // none does).
 const known = [
-  { box: 'reply', row: 'placeholder', branch: '', fault: 'a placeholder that wraps makes the empty box as tall as the placeholder\'s lines' },
-  { box: 'channel', row: 'placeholder', branch: '', fault: 'a placeholder that wraps makes the empty box as tall as the placeholder\'s lines' },
   { box: 'edit', row: 'refits', branch: 'session-box-height', fault: 'made narrower, the edit box keeps its height and its last lines scroll out of it' },
   { box: 'session', row: 'after-send', branch: 'session-box-height', fault: 'after a send the box keeps the height of the text that is gone' },
   { box: 'session', row: 'refits', branch: 'session-box-height', fault: 'made narrower, the box keeps its height and its last lines scroll out of it' },
@@ -602,7 +600,7 @@ const rows = [
   },
   {
     id: 'placeholder',
-    name: () => 'a placeholder too long for one line never makes the box taller than its resting height: empty with the cursor in it, after text typed and deleted, and once the cursor left it',
+    name: () => 'a placeholder too long for one line never makes the box taller than its resting height (empty with the cursor in it, after text typed and deleted, and once the cursor left it), and its words fit the line: all of them, or cut at a word\'s end with an ellipsis',
     async run(box) {
       if (box.placeholder !== true) return { na: box.placeholder.none };
       const sc = scenes[box.name];
@@ -610,17 +608,29 @@ const rows = [
       staged = '';
       try {
         const empty = await fresh(box);
-        const says = await js(`document.querySelector(${q(box.field)}).placeholder`);
+        // shown is the placeholder as drawn and whether it fits the field's
+        // line, measured in the field's own type.
+        const shown = await js(`(() => {
+          const f = document.querySelector(${q(box.field)});
+          const cs = getComputedStyle(f);
+          const c = document.createElement('canvas').getContext('2d');
+          c.font = cs.font;
+          c.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+          return { says: f.placeholder, wide: Math.round(c.measureText(f.placeholder).width), room: f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+        })()`);
+        const says = shown.says;
+        const words = says === LONG_PLACEHOLDER || (says.endsWith('…') && says.length > 20 && LONG_PLACEHOLDER.startsWith(says.slice(0, -1)) && /[ ,;:.]/.test(LONG_PLACEHOLDER[says.length - 1]));
         await page.type('x');
         await page.key('Backspace');
         await settle();
         const deleted = await measure(box);
+        await page.shot(`box-contract-${box.name}-placeholder.png`);
         await page.key('Escape');
         await settle();
         const left = await measure(box);
         return {
-          ok: says === LONG_PLACEHOLDER && near(empty.h, rest(box, empty)) && near(deleted.h, rest(box, deleted)) && !!left && !left.focused && near(left.h, rest(box, left)),
-          detail: { says: says.slice(0, 40), empty: brief(empty), deleted: brief(deleted), left: brief(left) },
+          ok: words && shown.wide <= shown.room && near(empty.h, rest(box, empty)) && near(deleted.h, rest(box, deleted)) && !!left && !left.focused && near(left.h, rest(box, left)),
+          detail: { says: `${says.slice(0, 30)} … ${says.slice(-24)}`, wide: shown.wide, room: shown.room, empty: brief(empty), deleted: brief(deleted), left: brief(left) },
         };
       } finally {
         sc.placeholder(box.name === 'channel' ? 'Message #field-ops' : '');
