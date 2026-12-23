@@ -6,7 +6,8 @@
 // Chrome; every name is invented.
 //
 //   node tools/pagetest/cmdline.mjs   (tools/page-test.sh runs every check)
-import { stub, browser, check, done, sleep, movers } from './lib.mjs';
+import fs from 'node:fs';
+import { stub, browser, check, done, sleep, movers, fixture } from './lib.mjs';
 
 // slk's table, as threadpage_cmdline_fork.go renders it (sorted).
 const table = { activity: 'route', agent: 'route', bookmarks: 'route', compact: 'refuse', delmarks: 'run', drafts: 'route', help: 'route', huddle: 'route', marks: 'route', on: 'refuse', only: 'refuse', pins: 'route', q: 'refuse', reload: 'route', retitle: 'route', sp: 'refuse', suppress: 'route', suppressed: 'route', version: 'run', vsp: 'refuse', ws: 'route' };
@@ -29,7 +30,12 @@ const parts = {
     + '<section class="plist" data-list="pins" data-state="ready"><div class="prows"><div class="prow" data-i="0" data-key="1.0" data-fold="kiosk"><div class="who">A pin</div></div></div></section>'
     + '<section class="plist" data-list="bookmarks" data-state="ready"><div class="prows"><div class="prow" data-i="0" data-key="https://wiki.example/k" data-href="https://wiki.example/k" data-fold="wiki"><div class="who">A bookmark</div></div></div></section></div>',
   'command-line': () => '<div>' + Object.entries(table).map(([n, k]) => `<i data-name="${n}" data-kind="${k}"></i>`).join('') + '</div>',
+  // The channel list (the fixture slk drew) and a second workspace, for
+  // :ws at the end: no row before it has a list.
+  list: () => (twoWorkspaces ? fs.readFileSync(fixture('merged', 'nothread', 'list.html'), 'utf8') : ''),
+  workspaces: () => (twoWorkspaces ? '<div class="wss">' + [['T1', 'Tidewater Bikes', 'TB'], ['T2', 'Harbor Co-op', 'HC']].map(([id, name, ini], i) => `<button type="button" class="wsrow" tabindex="-1" data-team="${id}" data-key="${i + 1}"${i ? '' : ' aria-current="true"'}><span class="ini" aria-hidden="true">${ini}</span><span class="nm">${name}</span><kbd>${i + 1}</kbd></button>`).join('') + '</div>' : ''),
 };
+let twoWorkspaces = false;
 const s = await stub({
   part: (n) => parts[n]?.(),
   parts: Object.keys(parts),
@@ -233,6 +239,38 @@ from = s.posts.length;
 await run('agent');
 c = await C();
 check(':agent with no thread open sends nothing and says what slk says', !s.posts.slice(from).some((p) => p.type === 'command') && c.toast === 'Open a thread first.' && c.kind === 'refused', c);
+
+// :ws opens the workspace menu from any column, as slk's does. The menu
+// hangs under the list's header, and under 900 px the list shows only
+// while the keyboard is in it (picker.css): typed in the conversation at
+// 760 px, the command goes to the list and opens the menu there.
+twoWorkspaces = true;
+s.push('list', 'workspaces');
+await sleep(300);
+const wsMenu = () => js(`(() => {
+  const m = document.querySelector('.ws-menu'), r = m.getBoundingClientRect();
+  return { open: !m.hidden, rows: m.querySelectorAll('.wsrow').length, inWindow: r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
+    list: !!document.querySelector('#list .ws-pick')?.getClientRects().length, room: document.querySelector('.frame').dataset.room || '', toast: document.querySelector('#keyline .toast:not([hidden])')?.title || '' };
+})()`);
+for (const w of [1440, 760]) {
+  await page.size(w, 900);
+  await sleep(200);
+  await run('ws');
+  const m = await wsMenu();
+  check(`:ws typed in the conversation at ${w} px opens the workspace menu, whole in the window, under the list's header`, m.open && m.rows === 2 && m.inWindow && m.list && !m.toast.startsWith('The workspace menu'), m);
+  await page.key('Escape');
+  await page.endHold();
+}
+await page.size(1440, 900);
+await sleep(200);
+// With the list hidden by his Ctrl+B the command leaves it hidden and
+// says why no menu opened.
+await page.key('b', { ctrl: true });
+await sleep(4200); // an earlier check's toast has gone
+await run('ws');
+c = await C();
+check(':ws with the list hidden by Ctrl+B opens nothing and says the list is hidden', !(await wsMenu()).open && c.toast === 'The workspace menu opens from the channel list, which is hidden now.' && c.kind === 'refused', c);
+await page.key('b', { ctrl: true });
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

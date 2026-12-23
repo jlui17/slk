@@ -44,10 +44,15 @@
   // :bookmarks, as their keys open them
   // (TestPageCommandLineRoutesAreThePages holds them to slk's table).
   const routes = {
+    // The menu hangs under the list's header, and under 900 px the list
+    // shows only while the keyboard is in it (picker.css): the command
+    // takes the keyboard to the list first, where the menu opens.
     ws: () => {
       const pick = document.querySelector('#list .ws-pick');
-      if (pick?.getClientRects().length) pick.click();
-      else slk.toast('The workspace menu shows when slk is signed in to more than one workspace.', 'refused');
+      if (!pick) return slk.toast('The workspace menu shows when slk is signed in to more than one workspace.', 'refused');
+      if (!pick.getClientRects().length) slk.list.enter();
+      if (!pick.getClientRects().length) return slk.toast('The workspace menu opens from the channel list, which is hidden now.', 'refused');
+      pick.click();
     },
     activity: () => slk.openView('activity', say),
     drafts: () => slk.openView('drafts', say),
