@@ -190,6 +190,7 @@ type ThreadServiceFuncs struct {
 	CacheRead      ThreadCacheReadFunc
 	Mark           ThreadMarkFunc
 	SendReply      ThreadReplySendFunc
+	SendReplyIn    ThreadReplySendInFunc // fork: workspace_calls_fork.go
 	ListFetch      ThreadsListFetchFunc
 	ThreadLastRead func(channelID ids.ChannelID, threadTS ids.ThreadTS) string
 }
@@ -295,6 +296,10 @@ type MessageServiceFuncs struct {
 	Forward MessageForwardFunc
 	Edit    MessageEditFunc
 	Delete  MessageDeleteFunc
+	// fork: workspace_calls_fork.go
+	SendIn   MessageSendInFunc
+	EditIn   MessageEditInFunc
+	DeleteIn MessageDeleteInFunc
 	// RemoveAttachment may be nil: the service then no-ops.
 	RemoveAttachment MessageRemoveAttachmentFunc
 	MarkUnread       MarkUnreadFunc

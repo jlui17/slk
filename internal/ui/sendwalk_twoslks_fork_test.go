@@ -48,6 +48,7 @@ var (
 		swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds), swSlackTakes("discard"), swSlkHears("discard"),
 	}}
 	swTypes          = swStep{"he types a word", []swMove{swHe(swInsert), swHe(swType)}}
+	swSaveNeverLands = swStep{"the draft tick saves it, and the save never reaches Slack", []swMove{swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds), swSlackRefuses("save"), swSlkHears("save")}}
 	swSlackSaves     = swStep{"the draft tick saves it and Slack takes the save", []swMove{swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds), swSlackTakes("save")}}
 	swHearsSaved     = swStep{"slk hears the save", []swMove{swSlkHears("save")}}
 	swLooksAway      = swStep{"he opens the conversation C2, and slk asks for the drafts", []swMove{swHe(swOpenConv, swC2), swHe(swList, swT1)}}
@@ -90,11 +91,35 @@ var swTwoCases = []swTwoCase{
 		deleted:  []string{"t001"},
 		oneTypes: true,
 	},
+	// The other slk shows the conversation: the draft that is gone from
+	// Slack leaves its box too (drafts_gone_fork.go).
+	{
+		name:     "one slk sends a draft the other listed and shows",
+		a:        []swStep{swTypesAndSlackSaves, swPressesEnter, swSlackTakesPost, swHearsPost},
+		b:        []swStep{swAsksList, swSlackLists, swHearsList},
+		oneTypes: true,
+	},
+	{
+		name:     "one slk deletes a draft the other listed and shows",
+		a:        []swStep{swTypesAndSlackSaves, swDeletesText, swDiscards},
+		b:        []swStep{swAsksList, swSlackLists, swHearsList},
+		deleted:  []string{"t001"},
+		oneTypes: true,
+	},
 	{
 		name:     "each slk types in its own conversation",
 		a:        []swStep{swTypes, swSlackSaves, swHearsSaved},
 		b:        []swStep{swTypesInOther, swSlackSaves, swHearsSaved},
 		oneTypes: true,
+	},
+	// The first slk's save never reached Slack, so the draft Slack has
+	// when it empties its box is the second slk's, and stays
+	// (cmd/slk/drafts_unheard_fork.go).
+	{
+		name:    "one slk's first save never reaches Slack and it deletes the text, and the other saves a draft there",
+		a:       []swStep{swTypes, swSaveNeverLands, swDeletesText, swDiscards},
+		b:       []swStep{swTypes, swSlackSaves, swHearsSaved, swQuitsAndStarts},
+		deleted: []string{"t001"},
 	},
 	{
 		name: "both slks type in one conversation",
@@ -106,7 +131,16 @@ var swTwoCases = []swTwoCase{
 // swTwoKnownCases is the breaches of sendWalkKnown that take two slks to
 // show: some order of each case breaks a sentence today.
 var swTwoKnownCases = map[string][]swTwoCase{
-	swKnownOtherSlkSentMyDraft: {
+	swKnownTypedOnGoneDraft: {
+		{
+			name: "one slk sends a draft the other listed, shows and types on",
+			a:    []swStep{swTypesAndSlackSaves, swPressesEnter, swSlackTakesPost, swHearsPost},
+			b:    []swStep{swListsAndTypes, swSlackSaves, swHearsSaved},
+		},
+		// The first slk typed on in its draft after the second sent it
+		// and began a new one. Its save writes over the second's new
+		// draft (TestSendWalk_ASaveAfterAnotherSlkSentTheDraftWritesOverItsNewOne),
+		// so the word typed on is kept, with the sent text before it.
 		{
 			name: "one slk sends the other's draft and starts a new one, and the other types on and quits",
 			a:    []swStep{swTypesAndSlackSaves, swTypesAndSlackSaves, swQuitsAndStarts},
@@ -114,27 +148,7 @@ var swTwoKnownCases = map[string][]swTwoCase{
 			// The second slk lists, sends and types between the first
 			// slk's two saves.
 			order:  []bool{false, true, true, true, false, false},
-			breaks: "t002, which he neither sent nor deleted, is in no box and in no draft: it is lost",
-		},
-	},
-	swKnownShownBoxKeepsGoneDraft: {
-		{
-			name:     "one slk sends a draft the other listed and shows",
-			a:        []swStep{swTypesAndSlackSaves, swPressesEnter, swSlackTakesPost, swHearsPost},
-			b:        []swStep{swAsksList, swSlackLists, swHearsList},
-			oneTypes: true,
-		},
-		{
-			name:     "one slk deletes a draft the other listed and shows",
-			a:        []swStep{swTypesAndSlackSaves, swDeletesText, swDiscards},
-			b:        []swStep{swAsksList, swSlackLists, swHearsList},
-			deleted:  []string{"t001"},
-			oneTypes: true,
-		},
-		{
-			name: "one slk sends a draft the other listed, shows and types on",
-			a:    []swStep{swTypesAndSlackSaves, swPressesEnter, swSlackTakesPost, swHearsPost},
-			b:    []swStep{swListsAndTypes, swSlackSaves, swHearsSaved},
+			breaks: "t001 is in a message and still in",
 		},
 	},
 }
@@ -331,5 +345,53 @@ func TestSendWalk_TwoSlksInEveryOrder(t *testing.T) {
 			}
 			t.Logf("%d orders", orders)
 		})
+	}
+}
+
+// TestSendWalk_ASaveAfterAnotherSlkSentTheDraftWritesOverItsNewOne: the
+// second slk sent the first slk's draft and began a new one in the same
+// conversation. The first slk's next save found its draft gone and
+// Slack holding another, and gave up: slk kept its hands off the
+// conversation, and what he typed there was gone when he quit. The
+// engine now lists the drafts and writes over the new one
+// (draftEngine.update in cmd/slk/drafts.go), as it does for a draft
+// another device made first: the text of the slk he typed in last wins
+// at Slack, that slk says it replaced a draft, and the other slk keeps
+// its own text in its box.
+func TestSendWalk_ASaveAfterAnotherSlkSentTheDraftWritesOverItsNewOne(t *testing.T) {
+	slack := newSendSlack()
+	first := newSendWorldWith(t, slack, sendWalkKnownAll(), swPageOff)
+	second := newSendWorldWith(t, slack, sendWalkKnownAll(), swPageOff)
+	first.name, second.name, second.words = "the first slk", "the second slk", 500
+	defer first.close()
+	defer second.close()
+	do := func(w *swWorld, steps ...swStep) {
+		for _, step := range steps {
+			for _, mv := range step.moves {
+				w.do(mv)
+			}
+		}
+	}
+	key := core.DraftKey{TeamID: "T1", ChannelID: "C1"}
+	do(first, swTypesAndSlackSaves)                            // t001
+	do(second, swListsDrafts, swSendsIt, swTypesAndSlackSaves) // sends t001, drafts t501
+	do(first, swTypesAndSlackSaves)                            // t002 after t001
+
+	if words, _ := swWords(slack.account.Drafts[key].Text); !swSame(words, []string{"t001", "t002"}) {
+		t.Errorf("Slack's draft of T1/C1 holds %v, want the first slk's text [t001 t002]: he typed there last", words)
+	}
+	if got, want := first.app.statusbar.Toast(), "Replaced a newer draft from another device"; got != want {
+		t.Errorf("the first slk's toast is %q, want %q", got, want)
+	}
+	if first.app.drafts.handsOff[key] {
+		t.Error("the first slk keeps its hands off T1/C1: it saves there no more")
+	}
+	if words := swBoxesOf(second)[key]; !swSame(words, []string{"t501"}) {
+		t.Errorf("the second slk's box of T1/C1 holds %v, want its own [t501]", words)
+	}
+	do(first, swQuitsAndStarts)
+	first.rest()
+	if words := swBoxesOf(first)[key]; !slices.Contains(words, "t002") {
+		t.Errorf("after he quits and starts the first slk, its box of T1/C1 holds %v: t002, which he neither sent nor deleted, is lost", words)
 	}
 }

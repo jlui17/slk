@@ -97,9 +97,18 @@ cmd/slk/conversation_finder_test.go	inplace	func TestConversationOpenRefreshesFi
 cmd/slk/conversations.go	inplace	func rtmEventHandler.upsertFinderItem			
 cmd/slk/demo_test.go	hook	func runDemoCmd	skipDemoTimer		
 cmd/slk/demo_test.go	inplace	func runDemoCmd			
+cmd/slk/drafts.go	hook	func draftEngine.Discard	.listIfSaveUnheard	after a save whose answer was lost Slack may hold a draft the engine does not know: it lists the drafts first, so the discard deletes that draft and the next list does not put deleted text back; a draft that does not hold a text slk saved is another device's and stays	TestDraftEngine_DiscardAfterAnUnansweredCreateDeletesTheDraftSlackMade
+cmd/slk/drafts.go	hook	func draftEngine.beginSend	.listIfSaveUnheard	after a save whose answer was lost Slack may hold a draft the engine does not know: it lists the drafts first, so the send marks that draft sent and the next list does not put sent text back; a draft that does not hold a text slk saved is another device's and stays	TestSendWithDraft_AfterAnUnansweredCreateMarksTheDraftSent
+cmd/slk/drafts.go	hook	func draftEngine.create	.noteSaveAnswer x2	remembers a create, or the write over a draft listed for it, whose answer was lost, with its text: the list before the next discard or send knows slk's draft by it	TestDraftEngine_DiscardAfterAWriteOverThatNeverReachedSlackLeavesAnotherDevicesDraft
+cmd/slk/drafts.go	hook	func draftEngine.create	adoptedIn	the update of a draft create has just listed is marked, so that a create reached from it does not list and update again without end	TestDraftEngine_ADraftSlackListsAndWillNotUpdateEndsTheSaveAfterOneList
+cmd/slk/drafts.go	hook	func draftEngine.update	.noteSaveAnswer	an update Slack took settles which draft is slk's, and one whose answer was lost adds its text to the ones slk's draft may hold	TestDraftEngine_DiscardAfterUnansweredSavesDeletesTheDraftThatHoldsALaterText
+cmd/slk/drafts.go	hook	func draftEngine.update	mayAdopt	a save whose draft is gone writes over the one another device made since, once: under create's own adopt it gives up, as upstream did	TestDraftEngine_ADraftSlackListsAndWillNotUpdateEndsTheSaveAfterOneList
+cmd/slk/drafts.go	member	type draftEngine	unheardSaves	the conversations with a save of their draft that went unanswered (drafts_unheard_fork.go)	TestDraftEngine_ListsOnceAfterAnUnansweredCreate
 cmd/slk/drafts.go	member	type draftSender	SendDraft		
 cmd/slk/drafts.go	member	type draftSender	SendMessage		
 cmd/slk/drafts.go	member	type draftSender	SendReply		
+cmd/slk/drafts.go	inplace	func draftEngine.create		the context of the update create makes for a draft it listed carries the mark that it adopted (adoptedIn), the one argument of an upstream call	TestDraftEngine_ADraftSlackListsAndWillNotUpdateEndsTheSaveAfterOneList
+cmd/slk/drafts.go	inplace	func draftEngine.update		a save whose draft is gone, where another device made a new one since, lists the drafts and writes over that one, as a first save does; upstream gave up there, and slk saved that conversation no more until the next list, so what he typed was gone at quit	TestDraftWalk_TheEngineDoesWhatTheModelSays
 cmd/slk/drafts.go	inplace	func sendWithDraft			
 cmd/slk/drafts.go	inplace	type draftSender			
 cmd/slk/drafts_test.go	inplace	func TestSendWithDraft_CancelledCtxWhileBusyPostsPlain			
@@ -227,6 +236,7 @@ cmd/slk/main.go	hook	func run	.SetPinsBookmarksService
 cmd/slk/main.go	hook	func run	.SetProfileCardService		
 cmd/slk/main.go	hook	func run	.SetReloader		
 cmd/slk/main.go	hook	func run	.SetStartupLink		
+cmd/slk/main.go	hook	func run	.SetUploadIn	a send with files is uploaded to the workspace slk shows at Enter: the App reads it when the key asks for the upload, on the update loop	TestUploadNamesTheWorkspaceHeIsIn
 cmd/slk/main.go	hook	func run	.WatchFocus		
 cmd/slk/main.go	hook	func run	.apply		
 cmd/slk/main.go	hook	func run	.readCache		
@@ -237,6 +247,8 @@ cmd/slk/main.go	hook	func run	applyGUIConfig
 cmd/slk/main.go	hook	func run	blockkit.ParseSent x2		
 cmd/slk/main.go	hook	func run	browserLauncher		
 cmd/slk/main.go	hook	func run	cache.PaneState		
+cmd/slk/main.go	hook	func run	deleteIn	a delete goes to the workspace its caller names, as sendIn; upstream's Delete stays as upstream wrote it and is no longer reached	TestCallsNameTheirWorkspace
+cmd/slk/main.go	hook	func run	editIn	an edit goes to the workspace its caller names, as sendIn; upstream's Edit stays as upstream wrote it and is no longer reached	TestCallsNameTheirWorkspace
 cmd/slk/main.go	hook	func run	endDNDError		
 cmd/slk/main.go	hook	func run	entryMayMark		
 cmd/slk/main.go	hook	func run	errGUINoWorkspace		
@@ -259,6 +271,8 @@ cmd/slk/main.go	hook	func run	readyChannelFor
 cmd/slk/main.go	hook	func run	reportStatusChangeFailure		
 cmd/slk/main.go	hook	func run	resolveImageCapabilities		
 cmd/slk/main.go	hook	func run	resolveStartupWorkspace		
+cmd/slk/main.go	hook	func run	sendIn	a send goes to the workspace its caller names (router.ByID); upstream's Send beside it asks the router for the active one when the call runs, stays as upstream wrote it, and is no longer reached	TestCallsNameTheirWorkspace
+cmd/slk/main.go	hook	func run	sendReplyIn	a reply goes to the workspace its caller names, as sendIn; upstream's SendReply stays as upstream wrote it and is no longer reached	TestCallsNameTheirWorkspace
 cmd/slk/main.go	hook	func run	startControlSocketUnlessGUI		
 cmd/slk/main.go	hook	func run	startGUIPage		
 cmd/slk/main.go	hook	func run	startPinnedVersionPoll		
@@ -267,6 +281,7 @@ cmd/slk/main.go	hook	func run	threadLastRead
 cmd/slk/main.go	hook	func run	threadsViewerFor		
 cmd/slk/main.go	hook	func run	ui.HerdrConnectedMsg		
 cmd/slk/main.go	hook	func run	ui.HerdrTabViewMsg		
+cmd/slk/main.go	hook	func run	uploadIn	the upload goes to the workspace its caller names (router.ByID); upstream's upload beside it asks the router for the active one when the upload runs, stays as upstream wrote it, and is no longer reached	TestCallsNameTheirWorkspace
 cmd/slk/main.go	hook	func run	viewFetcherFor		
 cmd/slk/main.go	hook	func run	wireAgentTabLabeler		
 cmd/slk/main.go	hook	func run	wireClaudeHost		
@@ -594,7 +609,11 @@ internal/config/config.go	member	type Config	GUI
 internal/config/config.go	member	type Config	Herdr		
 internal/config/config.go	member	type Config	Restore		
 internal/config/config.go	inplace	func Default			
+internal/core/adapters.go	member	type MessageServiceFuncs	DeleteIn	a call that carries what he typed names its workspace (workspace_calls_fork.go): beside upstream's field and not in its place, which every fake of upstream's tests writes out	TestCallsNameTheWorkspaceHeIsIn
+internal/core/adapters.go	member	type MessageServiceFuncs	EditIn	a call that carries what he typed names its workspace (workspace_calls_fork.go): beside upstream's field and not in its place, which every fake of upstream's tests writes out	TestCallsNameTheWorkspaceHeIsIn
 internal/core/adapters.go	member	type MessageServiceFuncs	Preview		
+internal/core/adapters.go	member	type MessageServiceFuncs	SendIn	a call that carries what he typed names its workspace (workspace_calls_fork.go): beside upstream's field and not in its place, which every fake of upstream's tests writes out	TestCallsNameTheWorkspaceHeIsIn
+internal/core/adapters.go	member	type ThreadServiceFuncs	SendReplyIn	a call that carries what he typed names its workspace (workspace_calls_fork.go): beside upstream's field and not in its place, which every fake of upstream's tests writes out	TestCallsNameTheWorkspaceHeIsIn
 internal/core/adapters.go	inplace	func threadAdapter.ListFetch			
 internal/core/adapters.go	inplace	type ThreadServiceFuncs			
 internal/core/adapters.go	inplace	type ThreadsListFetchFunc			
@@ -874,11 +893,13 @@ internal/ui/app.go	hook	func App.Init	.listenPlanSpin
 internal/ui/app.go	hook	func App.Init	paintTick		
 internal/ui/app.go	hook	func App.SetUserNames	usernames.Store		
 internal/ui/app.go	hook	func App.Update	.followThreadPage		
+internal/ui/app.go	hook	func App.Update	.keepCursorInInsertBox	a click that opens or closes a thread, or one on the other pane, moves the focus while he types: the cursor follows to the box his keys go to, where they were dropped until he pressed Esc	TestClickOpensAThreadWhileHeTypes_TheCursorGoesToTheThreadsBox
 internal/ui/app.go	hook	func App.Update	.keepFocusOffHiddenMessages		
 internal/ui/app.go	hook	func App.Update	.notePageStep		
 internal/ui/app.go	hook	func App.Update	.pageAnswers		
 internal/ui/app.go	hook	func App.Update	.pinnedOwed	the pin writes an update queued leave with that update's Cmd	TestPinnedTwoSlks_EveryOrderKeepsTheSentences
-internal/ui/app.go	hook	func App.Update	.sendStep	a list of the drafts must not put back text whose send is on its way, and a late answer must not show a message twice: the fork sees each message before the reducers do (sendstep_fork.go)	TestSendWalk_FixedBreachesStayFixed
+internal/ui/app.go	hook	func App.Update	.sendOwed	his own message that slk kept while a send was on its way, and that no answer accounted for, reaches slk again after the update that answered the send (sends_landed_fork.go)	TestOwnMessageDuringASend_ShowsOnceTheSendIsAnswered
+internal/ui/app.go	hook	func App.Update	.sendStep	a list of the drafts must not put back text whose send is on its way, a late answer must not show a message twice, and a send Slack took and answered with an error is heard as taken: the fork sees each message before the reducers do, and may hand them another in its place (sendstep_fork.go)	TestSendWalk_FixedBreachesStayFixed
 internal/ui/app.go	hook	func App.View	.beginFrame		
 internal/ui/app.go	hook	func App.View	.rememberLastView		
 internal/ui/app.go	hook	func App.View	.signalPlanSpin		
@@ -923,6 +944,7 @@ internal/ui/app.go	hook	func NewApp	builtinEmojiEntries x2
 internal/ui/app.go	hook	func NewApp	usernames.NewStore		
 internal/ui/app.go	member	type App	appFork		
 internal/ui/app.go	member	type App	draftSends	the conversations a message is on its way from (drafts_sending_fork.go)	TestSendWalk_FixedBreachesStayFixed
+internal/ui/app.go	member	type App	editSaves	the terminal's saves of an edit that Slack has yet to answer (edit_open_fork.go)	TestSendWalk_FixedBreachesStayFixed
 internal/ui/app.go	member	type App	threadsBadgeCounts		
 internal/ui/app.go	member	type App	threadsRefreshKeepsOlder		
 internal/ui/app.go	member	type App	userNames		
@@ -940,6 +962,7 @@ internal/ui/app.go	inplace	func App.Update
 internal/ui/app.go	inplace	func App.View			
 internal/ui/app.go	inplace	func App.applyThreadMarkListState			
 internal/ui/app.go	inplace	func App.applyThreadMarkUnread			
+internal/ui/app.go	inplace	func App.beginDeleteOfSelected		the delete reads the workspace at the key that picks the message, beside the conversation, and sets it on DeleteMessageMsg; the message is made in the closure upstream passes to the prompt and taken an update after the confirming key, when a switch of workspace can have reached slk	TestDeleteNamesTheWorkspaceOfTheKeyThatPickedTheMessage
 internal/ui/app.go	inplace	func App.beginEditOfSelected			
 internal/ui/app.go	inplace	func App.closeModal			
 internal/ui/app.go	inplace	func App.finalizeSixelView			
@@ -962,6 +985,7 @@ internal/ui/app.go	inplace	func App.scheduleMarkFlush
 internal/ui/app.go	inplace	func App.scrollFocusedPanel			
 internal/ui/app.go	inplace	func App.seedNewMessagePicker			
 internal/ui/app.go	inplace	func App.setChannelNames			
+internal/ui/app.go	inplace	func App.submitEdit		the edit reads the workspace at Enter, beside the conversation, and sets it on EditMessageMsg; the message is made in the closure upstream returns and taken an update later, when a switch of workspace can have reached slk	TestSendWalk_FixedBreachesStayFixed
 internal/ui/app.go	inplace	func App.threadDrawnAlone			
 internal/ui/app.go	inplace	func App.threadInFront			
 internal/ui/app.go	inplace	func App.update			
@@ -1203,6 +1227,9 @@ internal/ui/draft_preview_test.go	hook	func TestDraftPreviewWrapsLikeASentMessag
 internal/ui/draft_preview_test.go	inplace	func TestDraftPreviewMentionsUseNames			
 internal/ui/draft_preview_test.go	inplace	func TestDraftPreviewRewrapsWhenAvatarArrives			
 internal/ui/draft_preview_test.go	inplace	func TestDraftPreviewWrapsLikeASentMessage			
+internal/ui/drafts.go	hook	func App.reduceDraftSaved	.draftSaveFailed	a save that failed may have reached Slack: where slk knew of no draft it marks the draft as not known, so the tick discards at Slack when he empties the box and no list puts the text back meanwhile	TestSendWalk_FixedBreachesStayFixed
+internal/ui/drafts.go	hook	func App.reduceDraftsLoaded	.emptyShownBoxesOfGoneDrafts	a draft sent or deleted somewhere else leaves the box on screen too, where upstream empties only a box that is not on screen: Enter on the text left there sends it a second time (docs/fork.md, Sends and drafts, checked by a walk)	TestDraftsLoaded_GoneDraftLeavesTheBoxOnScreen
+internal/ui/drafts.go	hook	func App.syncDrafts	.sendOnItsWayFrom	no draft is saved from a conversation while a send from it is on its way: a save that reaches the engine before the send is the draft the send marks sent, and what he typed after Enter is then in no draft (docs/fork.md, Sends and drafts, checked by a walk)	TestDraftTick_SavesNothingWhileASendIsOnItsWayFromTheBox
 internal/ui/drafts_list.go	inplace	func App.openDraftsView			
 internal/ui/drafts_test.go	hook	func TestDraftSync_MentionsTranslatedWithTheirOwnWorkspacesNames	usernames.FromMap x2		
 internal/ui/drafts_test.go	inplace	func TestDraftSync_MentionsTranslatedWithTheirOwnWorkspacesNames			
@@ -1612,7 +1639,7 @@ internal/ui/mode_handlers.go	hook	var modeHandlers	handlePinsBookmarksMode
 internal/ui/mode_handlers.go	hook	var modeHandlers	handleProfileCardMode		
 internal/ui/mode_insert.go	hook	func handleInsertMode	.handlePasteThumbKey		
 internal/ui/mode_insert.go	hook	func handleInsertMode	.pasteAsync		
-internal/ui/mode_insert.go	inplace	func handleInsertMode			
+internal/ui/mode_insert.go	inplace	func handleInsertMode		the editor is on ctrl+x since ctrl+e is the textarea's LineEnd; no ctrl+u clear, so ctrl+u reaches the textarea's delete-before-cursor; a send and a reply read the workspace at Enter, beside the conversation, and set it on their message, which is made in upstream's closure and taken an update later, when a switch of workspace can have reached slk	TestSendWalk_FixedBreachesStayFixed
 internal/ui/mode_insert_keys_test.go	inplace	func TestInsertModeKeys			
 internal/ui/mode_linkpicker.go	hook	func handleLinkPickerMode	.copyPickedCopyable		
 internal/ui/mode_linkpicker.go	hook	func handleLinkPickerMode	.handleLinkPickerMarkKeys		
@@ -1650,11 +1677,15 @@ internal/ui/msgs.go	member	type ConnectionStateMsg	Attempt
 internal/ui/msgs.go	member	type ConnectionStateMsg	RetryAt		
 internal/ui/msgs.go	member	type ConnectionStateMsg	State		
 internal/ui/msgs.go	member	type ConnectionStateMsg	TeamID		
+internal/ui/msgs.go	member	type DeleteMessageMsg	TeamID	the workspace the message was picked in, read at the key; the reducer binds the call to it	TestCallsNameTheWorkspaceHeIsIn
+internal/ui/msgs.go	member	type EditMessageMsg	TeamID	the workspace Enter was pressed in, read at the key; the reducer binds the call to it	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/msgs.go	member	type MessagesLoadedMsg	KeepLastRead		
 internal/ui/msgs.go	member	type NewMessageMsg	TeamID		
 internal/ui/msgs.go	member	type OpenLinkMsg	InHerdr		
 internal/ui/msgs.go	member	type ReactionAddedMsg	TeamID		
 internal/ui/msgs.go	member	type ReactionRemovedMsg	TeamID		
+internal/ui/msgs.go	member	type SendMessageMsg	TeamID	the workspace Enter was pressed in, read at the key; the reducer binds the call to it	TestCallsNameTheWorkspaceHeIsIn
+internal/ui/msgs.go	member	type SendThreadReplyMsg	TeamID	the workspace Enter was pressed in, read at the key; the reducer binds the call to it	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/msgs.go	member	type ThreadMarkedRemoteMsg	Read		
 internal/ui/msgs.go	member	type ThreadMarkedRemoteMsg	TeamID		
 internal/ui/msgs.go	member	type ThreadRepliesLoadedMsg	Gone		
@@ -1800,9 +1831,12 @@ internal/ui/reducer_reactions.go	hook	var reduceReactions	.noteAgentThreadReacti
 internal/ui/reducer_reactions.go	inplace	var reduceReactions			
 internal/ui/reducer_send.go	hook	func reduceNewMessage	.AddIncomingReply		
 internal/ui/reducer_send.go	hook	func reduceNewMessage	.applyThreadsReply		
+internal/ui/reducer_send.go	hook	func reduceSendMessage	.messageServiceOf	a send goes to the workspace its message names, the one slk showed at Enter: bound on the update loop, where the call used to ask cmd/slk's router when it ran, after a switch could have named another	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/reducer_send.go	hook	func reduceSendMessage	convertForPlaceholder		
 internal/ui/reducer_send.go	hook	var reduceSend	.dropAgentThreadReply		
+internal/ui/reducer_send.go	hook	var reduceSend	.editStaysOpen	an edit stays open while its box holds text Slack has not taken: a save Slack refused, or text typed between Enter and the answer; upstream closes the edit on any answer and the text is gone	TestEditSlackRefuses_StaysOpenWithHisTextAndSaysWhy
 internal/ui/reducer_send.go	hook	var reduceSend	.forget		
+internal/ui/reducer_send.go	hook	var reduceSend	.messageServiceOf x2	an edit and a delete go to the workspace their message names, the one slk showed at the key, as a send does	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadActivity		
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadDeleted		
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadReply		
@@ -1823,6 +1857,7 @@ internal/ui/reducer_threads.go	hook	var reduceThreads	.markAgentThreadRead
 internal/ui/reducer_threads.go	hook	var reduceThreads	.markFetchedThreadRead x2		
 internal/ui/reducer_threads.go	hook	var reduceThreads	.setThreadPanel		
 internal/ui/reducer_threads.go	hook	var reduceThreads	.threadMarkedRemoteFork		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.threadServiceOf	a reply goes to the workspace its message names, the one slk showed at Enter, as a send does	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/reducer_threads.go	hook	var reduceThreads	convertForPlaceholder		
 internal/ui/reducer_threads.go	arm	var reduceThreads	case ThreadsBadgeUpdatedMsg:		
 internal/ui/reducer_threads.go	inplace	func App.markOpenThreadRead			

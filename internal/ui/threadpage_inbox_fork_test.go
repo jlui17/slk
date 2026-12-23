@@ -600,6 +600,7 @@ func TestPageInbox_Refusals(t *testing.T) {
 		a.focusedPanel = PanelThread
 		a.threadVisible = true
 		a.SetMode(ModeInsert)
+		a.threadCompose.Focus() // insert mode has the cursor in its box
 		a.threadCompose.SetValue("half a thought")
 	}
 	picker := func(a *App) { a.SetMode(ModeChannelFinder) }

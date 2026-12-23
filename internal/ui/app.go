@@ -623,6 +623,7 @@ type App struct {
 	draftSvc      core.DraftService
 	drafts        *draftSync
 	draftSends    draftSends // fork: drafts_sending_fork.go
+	editSaves     editSaves  // fork: edit_open_fork.go
 	currentUserID string
 
 	// editing tracks in-progress message edit state. See
@@ -1233,12 +1234,14 @@ func (a *App) Init() tea.Cmd {
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	a.threadPage.updateAt = a.now() // fork: threadpage_commit_fork.go
 	a.gui.notePageStep(msg)         // fork: gui_fork.go
-	a.sendStep(msg)                 // fork: sendstep_fork.go
+	msg = a.sendStep(msg)           // fork: sendstep_fork.go
 	m, cmd := a.update(msg)
+	cmd = a.sendOwed(cmd)         // fork: sends_landed_fork.go
 	cmd = a.pinnedOwed(cmd)       // fork: pinnedthreads_moves_fork.go
 	cmd = a.pageAnswers(msg, cmd) // fork: threadpage_closelater_fork.go
 	a.keepFocusOffHiddenMessages()
-	a.followThreadPage(msg) // fork: threadpage_fork.go
+	cmd = a.keepCursorInInsertBox(cmd) // fork: insert_cursor_fork.go
+	a.followThreadPage(msg)            // fork: threadpage_fork.go
 	if a.focusedPanel == PanelMessages || a.focusedPanel == PanelThread {
 		a.stackFront = a.focusedPanel
 	}
@@ -5112,11 +5115,12 @@ func (a *App) beginDeleteOfSelected() tea.Cmd {
 		preview = string(runes[:maxPreview]) + "…"
 	}
 
+	teamID := a.activeTeamID // fork: workspace_calls_fork.go
 	a.openConfirmPrompt(
 		"Delete message?",
 		preview,
 		func() tea.Msg {
-			return DeleteMessageMsg{ChannelID: channelID, TS: ts}
+			return DeleteMessageMsg{ChannelID: channelID, TS: ts, TeamID: teamID}
 		},
 	)
 	return nil
@@ -5268,11 +5272,13 @@ func (a *App) submitEdit(rawValue, translated string) tea.Cmd {
 	}
 	chID := a.editing.ChannelID()
 	ts := a.editing.TS()
+	teamID := a.activeTeamID // fork: workspace_calls_fork.go
 	return func() tea.Msg {
 		return EditMessageMsg{
 			ChannelID: chID,
 			TS:        ts,
 			NewText:   translated,
+			TeamID:    teamID, // fork: workspace_calls_fork.go
 		}
 	}
 }

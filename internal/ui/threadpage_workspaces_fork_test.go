@@ -144,6 +144,7 @@ func TestPageSwitchWorkspace_Refusals(t *testing.T) {
 		{"writing", switchTo("s1", "T1", "T2"), func(a *App) {
 			a.focusedPanel = PanelMessages
 			a.SetMode(ModeInsert)
+			a.compose.Focus() // insert mode has the cursor in its box
 			a.compose.SetValue("half a thought")
 		}, "refused slk is writing a message in the terminal. Send it or press Esc there first."},
 		{"picker", switchTo("s1", "T1", "T2"), func(a *App) { a.SetMode(ModeChannelFinder) }, "refused slk has a prompt or picker open. Close it there first."},

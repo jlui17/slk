@@ -95,6 +95,180 @@ func init() {
 	}
 }
 
+// A send from the terminal that Slack refused emptied the box, and the
+// text was gone (internal/ui/drafts_sending_fork.go, putBackUnsent).
+func init() {
+	const fix = "internal/ui/drafts_sending_fork.go, putBackUnsent"
+	for name, moves := range map[string][]swMove{
+		"a send from the terminal that Slack refuses puts the text back in its box": {
+			swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackRefuses("post"), swSlkHears("post"),
+		},
+		"a reply from the terminal that Slack refuses puts the text back in its box": {
+			swHe(swOpenThread), swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackRefuses("post"), swSlkHears("post"),
+		},
+		// He typed on after Enter: both stay.
+		"a refused send's text comes back beside what he typed since": {
+			swHe(swInsert), swHe(swType), swHe(swEnter), swHe(swInsert), swHe(swType),
+			swSlackRefuses("post"), swSlkHears("post"),
+		},
+		// Slack's draft holds less than he sent: a list after the
+		// refusal leaves the box as the refusal left it.
+		"a refused send's text comes back, and a list of the drafts does not put an older draft in its place": append(append([]swMove{}, swSavedDraftThenEnter[:5]...),
+			swHe(swType), swHe(swEnter),
+			swSlackRefuses("post"), swSlkHears("post"),
+			swHe(swList, swT1), swSlackTakes("load"), swSlkHears("load"),
+		),
+		// Slack's draft holds text he deleted before he typed what he sent.
+		"a refused send's text comes back, and a list of the drafts does not bring back a draft he deleted": append(append([]swMove{}, swSavedDraftThenEnter[:5]...),
+			swHe(swClear), swHe(swType), swHe(swEnter),
+			swSlackRefuses("post"), swSlkHears("post"),
+			swHe(swList, swT1), swSlackTakes("load"), swSlkHears("load"),
+		),
+		// The draft tick's save reached Slack and its answer came after
+		// Enter, so slk does not know Slack holds a draft; the send is
+		// refused, the text comes back and he deletes it. Slack's draft
+		// must go too, or the next list puts the text back.
+		"a refused send's text comes back, he deletes it, and Slack's draft of it goes too": {
+			swHe(swInsert), swHe(swType), swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds),
+			swSlackTakes("save"), swHe(swEnter), swSlkHears("save"),
+			swSlackRefuses("post"), swHe(swInsert), swSlkHears("post"), swHe(swClear),
+		},
+		// The same, and he leaves the conversation before the tick: the
+		// tick still reaches the box he emptied and left.
+		"a refused send's text comes back, he deletes it and leaves, and Slack's draft of it goes too": {
+			swHe(swInsert), swHe(swType), swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds),
+			swSlackTakes("save"), swHe(swEnter), swSlkHears("save"),
+			swSlackRefuses("post"), swHe(swInsert), swSlkHears("post"), swHe(swClear), swHe(swOpenConv, swC2), swHe(swRestart),
+		},
+		// Two sends from one conversation, the second refused and its
+		// answer heard first: the second's text comes back, not the
+		// first's.
+		"the second of two sends is refused and answered first: its own text comes back": {
+			swHe(swInsert), swHe(swType), swHe(swEnter), swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackTakes("post"), swSlackRefuses("post"), {kind: swDeliver, a: 1},
+		},
+		// Slack holds the text as a draft, and a list lands between
+		// Enter and the refusal: the list leaves the box empty, and the
+		// refusal fills it, with no wait for the next list.
+		"a send refused after a list of the drafts landed has its text back at once": append(append([]swMove{}, swSavedDraftThenEnter...),
+			swHe(swList, swT1), swSlackTakes("load"), swSlkHears("load"),
+			swSlackRefuses("post"), swSlkHears("post"),
+		),
+		// He is in another workspace when the refusal is heard, and
+		// quits there: the text is saved as a draft all the same.
+		"a send refused while he is in another workspace keeps its text through a quit": {
+			swHe(swInsert), swHe(swType), swHe(swEnter), swHe(swSwitchLand),
+			swSlackRefuses("post"), swHe(swRestart),
+		},
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name] = moves, fix
+	}
+}
+
+// A draft whose first save reached Slack and was answered with an error
+// was one slk did not know Slack held: deleting or sending the text left
+// the draft at Slack, and the next list put the text back
+// (cmd/slk/drafts_unheard_fork.go, internal/ui/drafts_unheard_fork.go).
+func init() {
+	const fix = "cmd/slk/drafts_unheard_fork.go lists the drafts before the discard or the send, internal/ui/drafts_unheard_fork.go makes the tick discard"
+	unheard := []swMove{
+		swHe(swInsert), swHe(swType), swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds),
+		swSlackTakesAndErrors("save"), swSlkHears("save"),
+	}
+	for name, moves := range map[string][]swMove{
+		"a draft saved with an error for an answer, then deleted, does not come back": append(append([]swMove{}, unheard...),
+			swHe(swClear), swHe(swList, swT1), swSlackTakes("load"), swSlkHears("load"),
+		),
+		"a draft saved with an error for an answer, then sent, does not come back": append(append([]swMove{}, unheard...),
+			swHe(swEnter), swSlackTakes("post"), swSlkHears("post"),
+			swHe(swList, swT1), swSlackTakes("load"), swSlkHears("load"),
+		),
+		// He deletes the text and leaves before the tick: the tick still
+		// reaches the box he emptied and left.
+		"a draft saved with an error for an answer, then deleted and left, does not come back": append(append([]swMove{}, unheard...),
+			swHe(swClear), swHe(swOpenConv, swC2), swHe(swRestart),
+		),
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name] = moves, fix
+	}
+}
+
+// A send Slack took and answered with an error was reported as failed:
+// the message did not show, and with the text put back he would send it
+// again (internal/ui/sends_landed_fork.go).
+func init() {
+	const fix = "internal/ui/sends_landed_fork.go"
+	for name, moves := range map[string][]swMove{
+		"a send Slack took and answered with an error, echoed first, shows and its text is not put back": {
+			swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swHe(swEcho), swSlkHears("post"),
+		},
+		"a reply Slack took and answered with an error, echoed first, shows and its text is not put back": {
+			swHe(swOpenThread), swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swHe(swEcho), swSlkHears("post"),
+		},
+		"a send Slack took and answered with an error, echoed after, shows and its text leaves the box again": {
+			swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swEcho),
+		},
+		"a reply Slack took and answered with an error, echoed after, shows and its text leaves the box again": {
+			swHe(swOpenThread), swHe(swInsert), swHe(swType), swHe(swAltEnter),
+			swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swEcho),
+		},
+		// He typed on after the text that came back: the echo takes the
+		// sent text out and leaves what he typed.
+		"a send echoed after its error leaves the box he has typed in since, and what he typed stays": {
+			swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swInsert), swHe(swType), swHe(swEcho),
+		},
+		// He deleted the text that came back and typed a word that begins
+		// as it did: the echo took the sent text's letters off his word.
+		"a send echoed after its error takes nothing from a word he typed in place of the text that came back": {
+			swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swInsert), swHe(swClear), swHe(swType, 0, 1), swHe(swEcho),
+		},
+		// The same with text typed between Enter and the error, which
+		// stands under the text that came back.
+		"a send echoed after its error leaves the box, and what he typed before and after the error stays": {
+			swHe(swInsert), swHe(swType), swHe(swEnter), swHe(swInsert), swHe(swType),
+			swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swType), swHe(swEcho),
+		},
+		// A refused send, sent again: the first send is still remembered
+		// as failed when the second's echo comes, and the echo is the
+		// second's. Taken for the first, it left the second's error to
+		// put the text back, with the message at Slack.
+		"a refused send, sent again, taken and answered with an error, echoed first, shows and its text is not put back": {
+			swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackRefuses("post"), swHe(swInsert), swSlkHears("post"),
+			swHe(swInsert), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swHe(swEcho), swSlkHears("post"),
+		},
+		// The text of a send answered with an error is back in the box,
+		// he types under it and presses Enter on both; the first send's
+		// echo comes, and Slack refuses the second. Only what he typed
+		// since comes back.
+		"a failed send's text, sent again with more and echoed before that send is refused, does not come back with it": {
+			swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swHe(swInsert), swHe(swType), swSlkHears("post"),
+			swHe(swEnter), swHe(swEcho), swSlackRefuses("post"), swSlkHears("post"),
+		},
+		"a refused send, sent again, taken and answered with an error, echoed after, shows and its text leaves the box": {
+			swHe(swInsert), swHe(swType), swHe(swEnter),
+			swSlackRefuses("post"), swHe(swInsert), swSlkHears("post"),
+			swHe(swInsert), swHe(swEnter),
+			swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swEcho),
+		},
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name] = moves, fix
+	}
+}
+
+// sendWalkFixedIn is where each fixed breach's fix is, for the failure
+// that says it is back.
+var sendWalkFixedIn = map[string]string{}
+
 // swSlackTakesNth lets in the nth call Slack may take now, counted from
 // 0 in the order they were made.
 func swSlackTakesNth(n int) swMove { return swMove{kind: swLetIn, a: n, b: 0} }
@@ -121,6 +295,21 @@ func init() {
 	sendWalkFixedReaches[name] = "a thread of a conversation that is not on screen"
 }
 
+// A save and a send are each their own command, and the engine takes
+// them in the order they reach its lock. A save made after Enter that
+// got there first became the draft the send marked sent, and what he
+// typed after Enter was in no draft.
+func init() {
+	const name = "what he types after Enter is saved once the send is answered, not while it is on its way"
+	sendWalkFixed[name], sendWalkFixedIn[name] = []swMove{
+		swHe(swInsert), swHe(swType), swHe(swEnter), swHe(swInsert), swHe(swType),
+		swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds),
+		swSlackTakes("post"), swSlkHears("post"),
+		swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds), swSlackTakes("save"),
+	}, "internal/ui/drafts_sending_fork.go, sendOnItsWayFrom"
+	sendWalkFixedReaches[name] = "the draft tick with text in a box a send is on its way from"
+}
+
 // sendWalkFixedReaches is, for a fixed run that is about one case, the
 // case it must reach (a name of swWorld.reached): a run that no longer
 // gets there shows nothing.
@@ -145,33 +334,158 @@ func init() {
 	}
 }
 
-var sendWalkKnownRuns = map[string][]swMove{
-	swKnownFailedSendLosesText: {
-		swHe(swInsert), swHe(swType), swHe(swEnter),
+// An answer to an edit's save closed the edit whatever it said, and the
+// draft put aside went back in the box: a save Slack refused took the
+// text he typed with it, and so did an answer that came after he typed
+// on (internal/ui/edit_open_fork.go).
+func init() {
+	const fix = "internal/ui/edit_open_fork.go"
+	for name, moves := range map[string][]swMove{
+		"an edit Slack refuses stays open with his text": {
+			swHe(swBeginEdit), swHe(swType), swHe(swEnter),
+			swSlackRefuses("edit"), swSlkHears("edit"),
+		},
+		"an edit Slack took and answered with an error stays open with his text": {
+			swHe(swBeginEdit), swHe(swType), swHe(swEnter),
+			swSlackTakesAndErrors("edit"), swSlkHears("edit"),
+		},
+		"an edit he typed on in after Enter stays open when the answer comes": {
+			swHe(swBeginEdit), swHe(swType), swHe(swEnter), swHe(swType),
+			swSlackTakes("edit"), swSlkHears("edit"),
+		},
+		// Two saves of one edit: the answer to the first does not close
+		// the edit while the second, which Slack refuses, is on its way.
+		"an edit saved twice, the second save refused, stays open with his text": {
+			swHe(swBeginEdit), swHe(swType), swHe(swEnter), swHe(swType), swHe(swEnter),
+			swSlackTakes("edit"), swSlkHears("edit"), swSlackRefuses("edit"), swSlkHears("edit"),
+		},
+		// The same two saves, Slack takes the first and refuses the
+		// second, and the refusal is heard first: the first save's
+		// answer, with no other on its way, does not close the edit over
+		// the text Slack refused.
+		"an edit saved twice, the second save refused and heard first, stays open with his text": {
+			swHe(swBeginEdit), swHe(swType), swHe(swEnter), swHe(swType), swHe(swEnter),
+			swSlackTakes("edit"), swSlackRefuses("edit"), {kind: swDeliver, a: 1}, {kind: swDeliver, a: 0},
+		},
+		// He gave the edit up after Enter and began it again: the answer
+		// to the first edit's save leaves the second open.
+		"an edit begun again after Enter and Esc stays open when the first one's answer comes": {
+			swHe(swBeginEdit), swHe(swType), swHe(swEnter), swHe(swEsc), swHe(swBeginEdit), swHe(swType),
+			swSlackTakes("edit"), swSlkHears("edit"),
+		},
+		// The edit Slack took closes, as before.
+		"an edit Slack took closes": {
+			swHe(swBeginEdit), swHe(swType), swHe(swEnter),
+			swSlackTakes("edit"), swSlkHears("edit"),
+		},
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name] = moves, fix
+	}
+}
+
+// A click that moved the focus while he typed left the cursor where it
+// was, or in no box, and slk dropped his keys until he pressed Esc
+// (internal/ui/insert_cursor_fork.go).
+func init() {
+	const fix = "internal/ui/insert_cursor_fork.go"
+	const reaches = "a thread opened or closed while he types"
+	for name, moves := range map[string][]swMove{
+		"a thread opened while he types takes what he types next in its box": {
+			swHe(swInsert), swHe(swOpenThread), swHe(swType),
+		},
+		"a thread closed while he types in its box leaves what he types next in the conversation's box": {
+			swHe(swOpenThread), swHe(swInsert), swHe(swType), swHe(swCloseThread), swHe(swType),
+		},
+		"a thread closed while he types in the conversation's box leaves him typing there": {
+			swHe(swOpenThread), swHe(swFocus), swHe(swFocus), swHe(swFocus), swHe(swInsert), swHe(swType), swHe(swCloseThread), swHe(swType),
+		},
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name], sendWalkFixedReaches[name] = moves, fix, reaches
+	}
+	const name = "a click on the other pane while he types takes what he types next in that pane's box"
+	sendWalkFixed[name], sendWalkFixedIn[name] = []swMove{
+		swHe(swOpenThread), swHe(swInsert), swHe(swType), swHe(swFocus), swHe(swType), swHe(swFocus), swHe(swType),
+	}, fix
+	sendWalkFixedReaches[name] = "a click on the other pane while he types"
+}
+
+// A send, a reply or an edit made while a switch of workspace was on
+// its way went through the workspace being switched to: cmd/slk's
+// closures asked its router for the active workspace when the call
+// started (internal/core/workspace_calls_fork.go).
+func init() {
+	const fix = "internal/core/workspace_calls_fork.go; internal/ui/workspace_calls_fork.go binds the call, cmd/slk/workspace_calls_fork.go's sendIn, editIn, deleteIn and sendReplyIn take the workspace"
+	for name, run := range map[string]struct {
+		moves   []swMove
+		reaches string
+	}{
+		"a send made while a workspace switch is on its way goes to the workspace he is in": {
+			[]swMove{swHe(swInsert), swHe(swType), swHe(swSwitchAsk), swHe(swEnter)},
+			"a send while a workspace switch is on its way"},
+		"a reply made while a workspace switch is on its way goes to the workspace he is in": {
+			[]swMove{swHe(swOpenThread), swHe(swInsert), swHe(swType), swHe(swSwitchAsk), swHe(swEnter)},
+			"a send while a workspace switch is on its way"},
+		"an edit saved while a workspace switch is on its way goes to the workspace he is in": {
+			[]swMove{swHe(swBeginEdit), swHe(swType), swHe(swSwitchAsk), swHe(swEnter)},
+			"an edit saved while a workspace switch is on its way"},
+		// The switch reaches slk before Slack's answer does.
+		"a send made while a workspace switch is on its way, answered after the switch, is one message in its own workspace": {
+			[]swMove{swHe(swInsert), swHe(swType), swHe(swSwitchAsk), swHe(swEnter), swHe(swSwitchLand), swSlackTakes("post"), swSlkHears("post")},
+			"a send while a workspace switch is on its way"},
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name], sendWalkFixedReaches[name] = run.moves, fix, run.reaches
+	}
+}
+
+// The key's message is taken one update after the key, and a switch of
+// workspace that reached slk in between bound the call to the workspace
+// switched to: the binding read the workspace slk showed when the
+// message was taken, not at the key.
+func init() {
+	const fix = "internal/ui/workspace_calls_fork.go: the key reads the workspace and the message carries it (TeamID)"
+	const reaches = "a switch of workspace between Enter and its message"
+	for name, moves := range map[string][]swMove{
+		"a send goes to the workspace he pressed Enter in when the switch reaches slk before the key's message": {
+			swHe(swInsert), swHe(swType), swHe(swSwitchAsk), swHe(swEnter, 0, 1), swSlackTakes("post"), swSlkHears("post")},
+		"a reply goes to the workspace he pressed Enter in when the switch reaches slk before the key's message": {
+			swHe(swOpenThread), swHe(swInsert), swHe(swType), swHe(swSwitchAsk), swHe(swEnter, 0, 1), swSlackTakes("post"), swSlkHears("post")},
+		"an edit goes to the workspace he pressed Enter in when the switch reaches slk before the key's message": {
+			swHe(swBeginEdit), swHe(swType), swHe(swSwitchAsk), swHe(swEnter, 0, 1), swSlackTakes("edit"), swSlkHears("edit")},
+	} {
+		sendWalkFixed[name], sendWalkFixedIn[name], sendWalkFixedReaches[name] = moves, fix, reaches
+	}
+}
+
+func init() {
+	// Not a breach: the page's box keeps the text of a send Slack
+	// refused, and the page is not run here. slk stopped following
+	// Slack's draft when the page sent, Slack still holds it, and a list
+	// puts its text back in slk's box. Since a draft saved with an error
+	// for an answer no longer comes back, the seeds seldom get here, so
+	// this run holds the walk's words for it.
+	const name = "a send of the page's that Slack refuses leaves Slack's draft, and a list puts its text back in slk's box"
+	sendWalkFixed[name] = []swMove{
+		swHe(swInsert), swHe(swOpenConv, swC2),
+		swHe(swType), swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds), swSlackTakes("save"), swSlkHears("save"),
+		swHe(swPageLook), swHe(swPageSend, 0, 1),
 		swSlackRefuses("post"), swSlkHears("post"),
+		swHe(swList, swT1), swSlackTakes("load"), swSlkHears("load"),
+	}
+	sendWalkFixedReaches[name] = "a word in limbo came back to its box"
+}
+
+var sendWalkKnownRuns = map[string][]swMove{
+	swKnownMergeKeepsSent: {
+		swHe(swInsert), swHe(swType), swHe(swPageLook), swHe(swType), swHe(swEnter),
+		swSlackTakesAndErrors("post"), swSlkHears("post"), swHe(swPageType), swHe(swEcho),
 	},
-	swKnownFailedEditLosesText: {
-		swHe(swBeginEdit), swHe(swType), swHe(swEnter),
-		swSlackRefuses("edit"), swSlkHears("edit"),
-	},
-	swKnownEditTypedAfterSave: {
-		swHe(swBeginEdit), swHe(swType), swHe(swEnter), swHe(swType),
-		swSlackTakes("edit"), swSlkHears("edit"),
-	},
-	swKnownSwitchMovesSend: {
-		swHe(swInsert), swHe(swType), swHe(swSwitchAsk), swHe(swEnter),
-	},
-	swKnownKeysDropped: {
-		swHe(swInsert), swHe(swOpenThread), swHe(swType),
-	},
-	swKnownLandedSendUnseen: {
+	swKnownQuitBeforeEcho: {
 		swHe(swInsert), swHe(swType), swHe(swEnter),
-		swSlackTakesAndErrors("post"), swHe(swEcho), swSlkHears("post"),
+		swSlackTakesAndErrors("post"), swHe(swRestart),
 	},
-	swKnownUnheardDraft: {
-		swHe(swInsert), swHe(swType), swHe(swTick, swTwoSeconds), swHe(swTick, swTwoSeconds),
-		swSlackTakesAndErrors("save"), swSlkHears("save"),
-		swHe(swClear), swHe(swList, swT1), swSlackTakes("load"), swSlkHears("load"),
+	swKnownEchoElsewhere: {
+		swHe(swInsert), swHe(swType), swHe(swEnter), swHe(swSwitchLand),
+		swSlackTakesAndErrors("post"), swHe(swEcho), swSlkHears("post"),
 	},
 }
 
@@ -202,7 +516,11 @@ func TestSendWalk_FixedBreachesStayFixed(t *testing.T) {
 					t.Fatalf("the run made %d of its %d moves, so it no longer shows the breach: a move has no place in the world (internal/ui/sendwalk_found_fork_test.go, sendWalkFixed)\n%s", len(run.said), len(moves), swTold(run))
 				}
 				if run.failed != "" {
-					t.Fatalf("this breach was fixed (internal/ui/drafts_sending_fork.go for a list of the drafts, internal/ui/selfsend_once_fork.go for a message shown twice; internal/ui/sendstep_fork.go hands both each message, unwrapped) and is back, where %s:\n%s", with, swTold(run))
+					fix := sendWalkFixedIn[name]
+					if fix == "" {
+						fix = "internal/ui/drafts_sending_fork.go for a list of the drafts, internal/ui/selfsend_once_fork.go for a message shown twice"
+					}
+					t.Fatalf("this breach was fixed (%s; internal/ui/sendstep_fork.go hands each fix every message, unwrapped) and is back, where %s:\n%s", fix, with, swTold(run))
 				}
 				if must := sendWalkFixedReaches[name]; must != "" && run.reached[must] == 0 {
 					t.Fatalf("the run is about %q and never got there, so it shows nothing (sendWalkFixedReaches in internal/ui/sendwalk_found_fork_test.go):\n%s", must, swTold(run))

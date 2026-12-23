@@ -20,7 +20,7 @@ func (a *App) pageDelete(act gui.Action) (tea.Cmd, pageOutcome) {
 	if why != "" {
 		return nil, refused(why)
 	}
-	cmd, _ := reduceSend(a, DeleteMessageMsg{ChannelID: act.ChannelID, TS: msg.TS})
+	cmd, _ := reduceSend(a, DeleteMessageMsg{TeamID: a.activeTeamID, ChannelID: act.ChannelID, TS: msg.TS})
 	return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: messageAwaits(gui.ActionDelete, act.ChannelID, msg.TS, act.ID)}
 }
 

@@ -146,12 +146,16 @@ var reduceSend reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	case EditMessageMsg:
 		a.selfSend.MarkInFlight(m.ChannelID)
 		messageSvc := a.messageSvc
+		messageSvc = a.messageServiceOf(m.TeamID) // fork: workspace_calls_fork.go
 		chID, ts, text := ids.ChannelID(m.ChannelID), ids.MessageTS(m.TS), m.NewText
 		return func() tea.Msg {
 			return messageSvc.Edit(chID, ts, text)
 		}, true
 
 	case MessageEditedMsg:
+		if cmd, stays := a.editStaysOpen(m); stays { // fork: edit_open_fork.go
+			return cmd, true
+		}
 		// Only exit edit mode if this result matches the edit
 		// that's currently in flight. A stale result from a
 		// previously cancelled or replaced edit must not clobber
@@ -169,6 +173,7 @@ var reduceSend reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 
 	case DeleteMessageMsg:
 		messageSvc := a.messageSvc
+		messageSvc = a.messageServiceOf(m.TeamID) // fork: workspace_calls_fork.go
 		chID, ts := ids.ChannelID(m.ChannelID), ids.MessageTS(m.TS)
 		return func() tea.Msg {
 			return messageSvc.Delete(chID, ts)
@@ -517,6 +522,7 @@ func reduceSendMessage(a *App, m SendMessageMsg) tea.Cmd {
 		})
 	}
 	messageSvc := a.messageSvc
+	messageSvc = a.messageServiceOf(m.TeamID) // fork: workspace_calls_fork.go
 	chID, text := ids.ChannelID(m.ChannelID), m.Text
 	return func() tea.Msg {
 		result := messageSvc.Send(chID, text)

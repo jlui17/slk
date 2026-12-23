@@ -17,6 +17,7 @@ import (
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/draftmodel"
 	slackclient "github.com/gammons/slk/internal/slack"
+	"github.com/gammons/slk/internal/slack/mrkdwn"
 )
 
 // The walk of the draft engine. internal/ui's walk of sends and drafts
@@ -96,8 +97,12 @@ func (s *walkSlack) remove(d *walkDraft) {
 }
 
 func (d *walkDraft) wire() slackclient.Draft {
-	return slackclient.Draft{ID: d.id, LastUpdatedTS: fmt.Sprintf("%d.0", d.rev),
+	out := slackclient.Draft{ID: d.id, LastUpdatedTS: fmt.Sprintf("%d.0", d.rev),
 		Destinations: []slackclient.DraftDestination{{ChannelID: d.dest.channelID, ThreadTS: d.dest.threadTS}}}
+	if block := mrkdwn.Convert(d.text); block != nil {
+		out.Blocks = slack.Blocks{BlockSet: []slack.Block{block}}
+	}
+	return out
 }
 
 func (s *walkSlack) ListDrafts(context.Context) ([]slackclient.Draft, error) {
@@ -214,12 +219,15 @@ func draftWalkRun(seed int64, steps int) (said []string, failed string) {
 		switch rng.Intn(8) {
 		case 0, 1, 2:
 			op = fmt.Sprintf("saves %q for %s", text, swDestName(dest))
-			_, err := engines[i].Save(ctx, dest, text, time.Unix(int64(n), 0), nil)
+			res, err := engines[i].Save(ctx, dest, text, time.Unix(int64(n), 0), nil)
 			got = draftmodel.SaveWorked
-			if errors.Is(err, core.ErrDraftHandsOff) {
+			switch {
+			case errors.Is(err, core.ErrDraftHandsOff):
 				got = draftmodel.SaveHandsOff
-			} else if err != nil {
+			case err != nil:
 				got = draftmodel.SaveFailed
+			case res.Replaced:
+				got = draftmodel.SaveWroteOver
 			}
 			want = model.Save(devices[i], key, text, how)
 		case 3:
@@ -238,7 +246,7 @@ func draftWalkRun(seed int64, steps int) (said []string, failed string) {
 		}
 		said = append(said, fmt.Sprintf("slk %d %s, and Slack %s", i+1, op, how))
 		if got != want {
-			return said, fmt.Sprintf("the engine's answer to its caller was %v (for a save: 0 worked, 1 failed, 2 hands off) and the model's is %v", got, want)
+			return said, fmt.Sprintf("the engine's answer to its caller was: %v; the model's is: %v", got, want)
 		}
 		if why := draftWalkDiff(real, model, engines, devices, dests); why != "" {
 			return said, why

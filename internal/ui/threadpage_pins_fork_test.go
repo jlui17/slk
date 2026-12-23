@@ -247,6 +247,7 @@ func TestPagePinsOpenRefusesAndMovesNothing(t *testing.T) {
 		{"a link to the web", nil, pinsOpen("x", gui.ListBookmarks, 0, "https://wiki.acme.com/runbook", ""), "slk does not open this link itself, so the page opens it."},
 		{"text typed in the terminal", func(a *App) {
 			a.SetMode(ModeInsert)
+			a.compose.Focus() // insert mode has the cursor in its box
 			a.compose.SetValue("half a thought")
 		}, pinsOpen("x", gui.ListPins, 1, pinReplyTS, ""), "slk is writing a message in the terminal. Send it or press Esc there first."},
 		{"a picker open in the terminal", func(a *App) { a.SetMode(ModeReactionPicker) }, pinsOpen("x", gui.ListPins, 0, pinTS, ""), "slk has a prompt or picker open. Close it there first."},

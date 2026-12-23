@@ -353,6 +353,7 @@ var reduceThreads reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 			}
 		}
 		threads := a.threads
+		threads = a.threadServiceOf(m.TeamID) // fork: workspace_calls_fork.go
 		chID := ids.ChannelID(m.ChannelID)
 		ts := ids.ThreadTS(m.ThreadTS)
 		text := m.Text

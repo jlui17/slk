@@ -229,6 +229,7 @@ func handleInsertMode(a *App, msg tea.KeyMsg) tea.Cmd {
 				a.threadCompose.Reset()
 				threadTS := a.threadPanel.ThreadTS()
 				channelID := a.threadPanel.ChannelID()
+				teamID := a.activeTeamID // fork: workspace_calls_fork.go
 				a.noteDraftSent(core.DraftKey{TeamID: a.activeTeamID, ChannelID: channelID, ThreadTS: threadTS})
 				a.exitInsertAfterSend()
 				send := func() tea.Msg {
@@ -237,6 +238,7 @@ func handleInsertMode(a *App, msg tea.KeyMsg) tea.Cmd {
 						ThreadTS:  threadTS,
 						Text:      text,
 						Broadcast: broadcast,
+						TeamID:    teamID, // fork: workspace_calls_fork.go
 					}
 				}
 				return tea.Batch(send, a.tryOpenActionPrompt())
@@ -291,6 +293,7 @@ func handleInsertMode(a *App, msg tea.KeyMsg) tea.Cmd {
 			// a.activeChannelID may mutate before the deferred cmd
 			// runs, so the send must use this local snapshot.
 			channelID := a.activeChannelID
+			teamID := a.activeTeamID // fork: workspace_calls_fork.go
 			a.compose.Reset()
 			a.noteDraftSent(core.DraftKey{TeamID: a.activeTeamID, ChannelID: channelID})
 			a.exitInsertAfterSend()
@@ -298,6 +301,7 @@ func handleInsertMode(a *App, msg tea.KeyMsg) tea.Cmd {
 				return SendMessageMsg{
 					ChannelID: channelID,
 					Text:      text,
+					TeamID:    teamID, // fork: workspace_calls_fork.go
 				}
 			}
 			return tea.Batch(send, a.tryOpenActionPrompt())

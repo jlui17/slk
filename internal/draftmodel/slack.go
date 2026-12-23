@@ -12,7 +12,11 @@
 // engine is held to. Only tests import it.
 package draftmodel
 
-import "github.com/gammons/slk/internal/core"
+import (
+	"slices"
+
+	"github.com/gammons/slk/internal/core"
+)
 
 // Outcome is how Slack answers the one call of an operation that would
 // change something there.
@@ -57,9 +61,35 @@ func New() *Slack { return &Slack{Drafts: map[core.DraftKey]Draft{}} }
 // made a new one.
 type Device struct {
 	Knows map[core.DraftKey]int
+	// Unheard is the conversations where the device does not know
+	// whether Slack's draft is one it wrote: the answer never came to a
+	// save of a draft it did not know before (a new one, or one it
+	// listed only to write over it). It holds the text of each save
+	// that went unanswered since, which is how the device tells a draft
+	// it wrote from one another device made.
+	Unheard map[core.DraftKey][]string
 }
 
-func NewDevice() *Device { return &Device{Knows: map[core.DraftKey]int{}} }
+func NewDevice() *Device {
+	return &Device{Knows: map[core.DraftKey]int{}, Unheard: map[core.DraftKey][]string{}}
+}
+
+// hearUnheard runs before a discard or a send: after an unanswered
+// save of key's draft, the device lists the drafts first. It then knows
+// key's draft when that holds the text of such a save, and no draft
+// there otherwise: a draft with other text is another device's, and the
+// device neither deletes it nor marks it sent.
+func (s *Slack) hearUnheard(d *Device, key core.DraftKey) {
+	texts, unheard := d.Unheard[key]
+	if !unheard {
+		return
+	}
+	delete(d.Unheard, key)
+	s.List(d, key.TeamID)
+	if cur, exists := s.Drafts[key]; exists && !slices.Contains(texts, cur.Text) {
+		delete(d.Knows, key)
+	}
+}
 
 // knowsIt reports whether d knows the draft key has now.
 func (s *Slack) knowsIt(d *Device, key core.DraftKey) bool {
@@ -72,27 +102,37 @@ func (s *Slack) knowsIt(d *Device, key core.DraftKey) bool {
 type Saved int
 
 const (
-	SaveWorked   Saved = iota
-	SaveFailed         // an error: the caller tries again later
-	SaveHandsOff       // core.ErrDraftHandsOff: the conversation has a draft slk will not write over
+	SaveWorked    Saved = iota
+	SaveFailed          // an error: the caller tries again later
+	SaveHandsOff        // core.ErrDraftHandsOff: the conversation has a draft slk will not write over. Nothing here answers it: no draft of this Slack is one slk may not write
+	SaveWroteOver       // it worked, over a draft another device made (DraftSaveResult.Replaced)
 )
+
+func (v Saved) String() string {
+	return [...]string{"worked", "failed", "hands off", "worked, over another device's draft"}[v]
+}
 
 // Save is DraftService.Save with text that is not empty.
 func (s *Slack) Save(d *Device, key core.DraftKey, text string, how Outcome) Saved {
 	cur, exists := s.Drafts[key]
-	_, knows := d.Knows[key]
+	wroteOver := false
+	if _, open := d.Unheard[key]; how == Took {
+		delete(d.Unheard, key)
+	} else if open || !s.knowsIt(d, key) {
+		d.Unheard[key] = append(d.Unheard[key], text)
+	}
 	switch {
-	case knows && !s.knowsIt(d, key):
-		// The draft it knew is gone: the engine forgets it and makes a
-		// new one, and when another device made one first it gives up.
-		delete(d.Knows, key)
-		if exists {
-			return SaveHandsOff
-		}
-	case !knows && exists:
-		// Slack says the conversation has a draft: the engine lists the
-		// drafts and writes over that one.
+	case exists && !s.knowsIt(d, key):
+		// Slack has a draft of the conversation that the engine does not
+		// know: it never knew one, or the one it knew is gone and another
+		// device made this one since. Slack refuses a second draft, so
+		// the engine lists the drafts and writes over that one.
 		s.List(d, key.TeamID)
+		wroteOver = true
+	case !exists:
+		// The draft it knew, if any, is gone: the engine forgets it and
+		// makes a new one.
+		delete(d.Knows, key)
 	}
 	if how == Refused {
 		return SaveFailed
@@ -104,17 +144,19 @@ func (s *Slack) Save(d *Device, key core.DraftKey, text string, how Outcome) Sav
 	cur.Text = text
 	s.Drafts[key] = cur
 	if how == TookThenError {
-		// A new draft's id comes with the answer: without it the engine
-		// does not know the draft it made.
-		return SaveFailed
+		return SaveFailed // of a new draft: the engine does not know the draft it made
 	}
 	d.Knows[key] = cur.ID
+	if wroteOver {
+		return SaveWroteOver
+	}
 	return SaveWorked
 }
 
 // Discard is DraftService.Discard. It deletes only the draft the device
-// knows of.
+// knows of, which after an unanswered save it lists the drafts to learn.
 func (s *Slack) Discard(d *Device, key core.DraftKey, how Outcome) (ok bool) {
+	s.hearUnheard(d, key)
 	if _, knows := d.Knows[key]; !knows {
 		return true
 	}
@@ -135,7 +177,9 @@ func (s *Slack) Discard(d *Device, key core.DraftKey, how Outcome) (ok bool) {
 
 // Send is a message sent through sendWithDraft. The draft the device
 // knows of is marked sent with the message; one it does not know stays.
+// After an unanswered save it lists the drafts first, to know.
 func (s *Slack) Send(d *Device, key core.DraftKey, text string, how Outcome) (ok bool) {
+	s.hearUnheard(d, key)
 	if how == Refused {
 		return false
 	}

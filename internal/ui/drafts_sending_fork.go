@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gammons/slk/internal/core"
+	"github.com/gammons/slk/internal/ui/messages"
 )
 
 // Between Enter and Slack's answer, Slack's draft of the conversation
@@ -34,68 +35,183 @@ import (
 // slow send's text back into the box, and the cost of none is that
 // another device's draft for that one conversation waits for a restart.
 
-type draftSends struct{ onTheirWay []draftSend }
+type draftSends struct {
+	onTheirWay []draftSend
+	// echoes and failed are for a send Slack took and answered with an
+	// error (sends_landed_fork.go).
+	echoes map[core.DraftKey][]messages.MessageItem
+	failed []failedSend
+	owed   []tea.Msg
+}
 
-// draftSend is one message on its way: the box it left, and the id of
-// its placeholder, which its answer carries (LocalTS).
+// draftSend is one message on its way: the box it left, the id of its
+// placeholder, which its answer carries (LocalTS), its text as it goes
+// to Slack, and whether the page sent it. The page keeps the text of
+// its own send and puts it back itself. back is what goes back in the
+// box if Slack refuses the send: its text, less the text of an earlier
+// failed send that stood in it and that Slack turned out to have
+// (takeOutPutBack).
 type draftSend struct {
 	key     core.DraftKey
 	localTS string
+	text    string
+	page    bool
+	back    string
 }
 
 // draftSendBegan notes that a message is on its way from key's box. It
 // runs just before the reducer that gives the send its placeholder, so
 // the placeholder's id is the next one selfSend mints. A send noted
 // under that id already never reached its reducer, and is forgotten.
-func (a *App) draftSendBegan(key core.DraftKey) {
+func (a *App) draftSendBegan(key core.DraftKey, text string, page bool) {
 	s := &a.draftSends
 	localTS := fmt.Sprintf("local:%d", a.selfSend.localTSCounter+1)
 	s.onTheirWay = slices.DeleteFunc(s.onTheirWay, func(send draftSend) bool { return send.localTS == localTS })
-	s.onTheirWay = append(s.onTheirWay, draftSend{key, localTS})
+	s.onTheirWay = append(s.onTheirWay, draftSend{key, localTS, text, page, text})
+	if !page {
+		s.putBackRidesIn(key, localTS)
+	}
+}
+
+// sendOnItsWayFrom says whether a message is on its way from key's box.
+// The draft tick saves nothing of that conversation until the send is
+// answered.
+//
+// A save and a send are each their own command, and cmd/slk's draft
+// engine takes the calls of a conversation in the order they reach its
+// lock, whichever was made first. A save made after Enter that got
+// there first became the conversation's draft, the send marked that
+// draft sent with its message, and what he typed after Enter was in no
+// draft, while slk believed Slack held it: gone at the next restart,
+// and from the box at the next list of the drafts
+// (drafts_gone_fork.go). With no save made, none can get there first.
+//
+// The save on quit (UnsyncedDrafts) is not held back: it is the last
+// chance the text has. A send whose answer never comes holds the saves
+// of its conversation until slk restarts, as it holds the engine's lock.
+func (a *App) sendOnItsWayFrom(key core.DraftKey) bool {
+	return slices.ContainsFunc(a.draftSends.onTheirWay, func(send draftSend) bool { return send.key == key })
 }
 
 // draftSendStep runs before each update (sendStep). It sees a send
 // begin (the page's sends call draftSendBegan themselves, since they do
-// not pass through Update as a message), a list of the drafts land, and
-// a send's answer.
-func (a *App) draftSendStep(msg tea.Msg) {
+// not pass through Update as a message), a list of the drafts land, a
+// send's answer, and his own message come in on the socket. It answers
+// the message slk hears in msg's place, when that is another one
+// (sends_landed_fork.go).
+func (a *App) draftSendStep(msg tea.Msg) (heardAs tea.Msg, replaced bool) {
+	a.putBackStep()
 	switch m := msg.(type) {
 	case SendMessageMsg:
-		a.draftSendBegan(core.DraftKey{TeamID: a.activeTeamID, ChannelID: m.ChannelID})
+		a.draftSendBegan(core.DraftKey{TeamID: a.workspaceTypedIn(m.TeamID), ChannelID: m.ChannelID}, m.Text, false)
 	case SendThreadReplyMsg:
-		a.draftSendBegan(core.DraftKey{TeamID: a.activeTeamID, ChannelID: m.ChannelID, ThreadTS: m.ThreadTS})
+		a.draftSendBegan(core.DraftKey{TeamID: a.workspaceTypedIn(m.TeamID), ChannelID: m.ChannelID, ThreadTS: m.ThreadTS}, m.Text, false)
 	case draftsLoadedMsg:
 		for _, send := range a.draftSends.onTheirWay {
 			if send.key.TeamID == m.teamID && !a.drafts.handsOff[send.key] {
 				a.drafts.touch(send.key)
 			}
 		}
+	case NewMessageMsg:
+		return a.ownEchoStep(m)
 	case MessageSentMsg:
-		a.draftSendAnswered(m.LocalTS, true)
+		a.draftSendTook(m.LocalTS, m.Message.TS)
 	case MessageSendFailedMsg:
-		a.draftSendAnswered(m.LocalTS, false)
+		if echo, landed := a.draftSendFailed(m.LocalTS); landed {
+			return MessageSentMsg{ChannelID: m.ChannelID, LocalTS: m.LocalTS, Message: echo}, true
+		}
 	case ThreadReplySentMsg:
-		a.draftSendAnswered(m.LocalTS, true)
+		a.draftSendTook(m.LocalTS, m.Message.TS)
 	case ThreadReplySendFailedMsg:
-		a.draftSendAnswered(m.LocalTS, false)
+		if echo, landed := a.draftSendFailed(m.LocalTS); landed {
+			return ThreadReplySentMsg{ChannelID: m.ChannelID, ThreadTS: m.ThreadTS, LocalTS: m.LocalTS, Message: echo, Broadcast: m.Broadcast}, true
+		}
 	}
+	return nil, false
 }
 
-// draftSendAnswered ends the send an answer is to: the one with its
-// placeholder's id. An answer names its conversation and thread but not
-// its workspace, and two workspaces can share a conversation (a channel
-// of an Enterprise Grid), so the conversation does not say which send
-// was answered. When Slack took the message its draft is marked sent, so
-// a list asked for before now is older than that. A refused send leaves
-// the draft at Slack as it was, and a later list may put it back.
-func (a *App) draftSendAnswered(localTS string, took bool) {
+// draftSendAnswered ends the send an answer is to, and returns it: the
+// one with its placeholder's id. An answer names its conversation and
+// thread but not its workspace, and two workspaces can share a
+// conversation (a channel of an Enterprise Grid), so the conversation
+// does not say which send was answered; nor does it tell two sends from
+// one conversation apart, which are answered in either order.
+func (a *App) draftSendAnswered(localTS string) (draftSend, bool) {
 	s := &a.draftSends
 	i := slices.IndexFunc(s.onTheirWay, func(send draftSend) bool { return send.localTS == localTS })
 	if i < 0 {
+		return draftSend{}, false
+	}
+	send := s.onTheirWay[i]
+	s.onTheirWay = slices.Delete(s.onTheirWay, i, i+1)
+	return send, true
+}
+
+// draftSendTook is Slack's answer that it took a message, as ts. Its
+// draft is marked sent, so a list asked for before now is older than
+// that.
+func (a *App) draftSendTook(localTS, ts string) {
+	send, ok := a.draftSendAnswered(localTS)
+	if !ok {
 		return
 	}
-	if key := s.onTheirWay[i].key; took && !a.drafts.handsOff[key] {
-		a.drafts.touch(key)
+	if !a.drafts.handsOff[send.key] {
+		a.drafts.touch(send.key)
 	}
-	s.onTheirWay = slices.Delete(s.onTheirWay, i, i+1)
+	a.draftSends.putBackRodeIn(localTS, false)
+	a.ownEchoAnswered(send.key, ts)
+}
+
+// draftAtSlackUnknown stands in draftSync.synced, the text slk believes
+// Slack's draft of a conversation holds, when slk does not know: a send
+// from the conversation was answered with an error, and Slack either
+// kept the draft or marked it sent. It is the text of no box. So until
+// a save or a discard of the conversation is answered, the tick and the
+// save on quit act on it whatever its box holds, a box emptied and left
+// too (eachDraftSlot visits every conversation synced names), and no
+// list of the drafts writes into the box or empties it.
+//
+// draftSync.unknown, upstream's mark for the same doubt, is not enough:
+// it does not make the tick visit a conversation whose box is empty and
+// not on screen, and that conversation's draft would stay at Slack.
+const draftAtSlackUnknown = "\x00not known"
+
+// putBackUnsent puts the text of a send Slack refused back in the box
+// it was sent from, so the toast that says the send failed is not all
+// that is left of it. Enter emptied that box; what he typed there since
+// stays, on the lines under the text that came back. While he edits a
+// message in that box the text goes to the draft the edit put aside.
+//
+// slk stopped following Slack's draft of the conversation at Enter, and
+// Slack kept it, as it last was saved. So the conversation is marked as
+// one whose draft at Slack slk does not know (draftAtSlackUnknown): no
+// list of the drafts writes into its box, and the next tick saves what
+// the box holds over Slack's draft, or discards that draft when he has
+// emptied the box by then. No older draft comes back in its place.
+//
+// The text comes back as he would type it ("@name") in a box of the
+// workspace he is in. In a box of another workspace it comes back as it
+// went to Slack ("<@U…>"), since the names to write it with are that
+// workspace's; the draft tick is told that form (draftWire), or it
+// would not save the box until he is back in that workspace.
+//
+// It returns the text as it stands at the top of the box (put).
+func (a *App) putBackUnsent(send draftSend) (put string) {
+	key, text, wire, wireKnown := send.key, send.back, send.back, true
+	here := key.TeamID == a.activeTeamID
+	if here {
+		text = a.composerFor(key.ThreadTS).MentionsForEdit(text)
+	}
+	put = text
+	if since, _ := a.pageDraftText(key); draftText(since) != "" {
+		text += "\n" + since
+		e, ok := a.drafts.wire[key]
+		wire, wireKnown = wire+"\n"+e.wire, ok && e.text == since
+	}
+	a.putPageDraft(key, text)
+	a.drafts.synced[key] = draftAtSlackUnknown
+	if !here && wireKnown {
+		a.drafts.wire[key] = draftWireEntry{text: text, wire: wire}
+	}
+	return put
 }

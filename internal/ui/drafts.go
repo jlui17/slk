@@ -318,6 +318,9 @@ func (a *App) syncDrafts(now time.Time) []tea.Cmd {
 		if !d.syncable(key) {
 			return
 		}
+		if a.sendOnItsWayFrom(key) { // fork: drafts_sending_fork.go
+			return
+		}
 		if text == d.synced[key] && !d.unknown[key] {
 			delete(d.observed, key)
 			return
@@ -571,6 +574,7 @@ func (a *App) reduceDraftsLoaded(m draftsLoadedMsg) tea.Cmd {
 		delete(d.observed, key)
 		d.touch(key)
 	}
+	a.emptyShownBoxesOfGoneDrafts(m) // fork: drafts_gone_fork.go
 	a.draftRowsChanged()
 	return a.startDraftTick()
 }
@@ -669,6 +673,7 @@ func (a *App) reduceDraftSaved(m draftSavedMsg) tea.Cmd {
 		d.touch(m.key)
 		return toastWithClear(a, "Slack already has a draft here that slk won't overwrite", 4*time.Second)
 	default:
+		a.draftSaveFailed(m.key) // fork: drafts_unheard_fork.go
 		r := d.retry[m.key]
 		r.n++
 		wait := draftBackoff(draftTickInterval, draftRetryMax, r.n)

@@ -2825,7 +2825,7 @@ none of them reaches Slack: every call goes to a fake inside the test.
   (`TestCacheHoldsNoUnsentText`): each slk holds its boxes in memory
   and two slks meet only at Slack, which a slk lists when it connects
   or switches workspace. Two real `App`s on one fake Slack run every
-  order of two short runs (95 orders, about 2 s).
+  order of two short runs (150 orders, about 2.5 s).
 - **The engine's walk** (`cmd/slk/draftwalk_fork_test.go`,
   `TestDraftWalk_TheEngineDoesWhatTheModelSays`). The two checks above
   run the `App` against `internal/draftmodel`, which says what a save,
@@ -2847,10 +2847,10 @@ every conversation is what its box holds, nothing still shows as
 sending, and the page was told where each of its sends stands
 (`checkQuiet`).
 
-Two breaches it found are fixed, and `TestSendWalk_FixedBreachesStayFixed`
-keeps the runs that showed them, each run once as the walk runs and
-once with a browser reading the page, when slk wraps the terminal's
-sends and their answers on the way to the reducers:
+The breaches it found that are fixed, with the runs that showed them
+kept by `TestSendWalk_FixedBreachesStayFixed`, each run once as the
+walk runs and once with a browser reading the page, when slk wraps the
+terminal's sends and their answers on the way to the reducers:
 
 - **A list of the drafts that landed while a send was on its way put
   the sent text back in the box.** Slack's draft still holds the text
@@ -2863,9 +2863,186 @@ sends and their answers on the way to the reducers:
 - **A send answered more than fifteen seconds late showed twice**: the
   echo was no longer dropped, and the answer swapped the placeholder
   for the same message (`internal/ui/selfsend_once_fork.go`).
+- **A send from the terminal that Slack refused emptied the box, and
+  the text was gone.** The text now goes back in the box it was sent
+  from (`putBackUnsent` in `internal/ui/drafts_sending_fork.go`), above
+  anything he typed there since, and the conversation is marked as one
+  whose draft at Slack slk does not know, so the tick saves the box
+  over the draft Slack kept and no list puts an older draft in its
+  place. An answer is matched to its send by the placeholder's id,
+  since two sends from one conversation are answered in either order.
+  The page's send is left as it was: the page keeps its own text.
+  Slack's draft of the conversation is marked as not known
+  (`draftAtSlackUnknown`), which, unlike upstream's `unknown` mark,
+  also makes the tick reach a box he emptied and left.
+- **A send Slack took and answered with an error was reported as
+  failed**: the message did not show, and with the text put back he
+  would send it again. The socket's echo of the message is the proof
+  that Slack has it (`internal/ui/sends_landed_fork.go`). slk drops
+  his own messages that come while a send is on its way from their
+  conversation, as that send's echo; the fork keeps them. An error for
+  a send whose echo is kept is heard as Slack's answer that it took
+  the message. An echo that comes after the error is heard as that
+  answer, late, and the text that was put back leaves the box again:
+  it is taken out where it begins a line, and what he typed after it
+  stays (`takeOutPutBack`). Once he has deleted or changed the text
+  that came back, slk forgets it (`putBackStep`, before each update):
+  a line he types afterwards that begins as it did is his and stays
+  whole, where the echo took its first letters. When he pressed Enter
+  on the box with the text still
+  in it, the text is taken out of what that send puts back, should
+  Slack refuse that one. An echo
+  is matched to a send by conversation, thread and text as a person
+  would type it, white space and the labels of links aside, and to a
+  send still on its way before one that failed: the text of a refused
+  send, sent again, is the second send's when its echo comes. A kept
+  message that no answer accounted for (another device's, or an echo
+  Slack rewrote past that) reaches slk again once no send is on its
+  way, so it shows
+  (`TestOwnMessageDuringASend_ShowsOnceTheSendIsAnswered`). The walk
+  holds this with a sentence that asks its model nothing
+  (`checkSentOnce`): with slk at rest, no box holds a word of a message
+  Slack took. What stays is three rows of `sendWalkKnown`, each a way
+  the text of such a send is in a box with nothing to show slk that
+  Slack has it: the echo came for a workspace he is not in, he quit
+  before the echo came, or the page still showed the text and its copy
+  was merged back into the box.
+- **A draft sent or deleted somewhere else stayed in the box of a slk
+  that showed the conversation**, even once that slk listed the drafts
+  again, and Enter there sent the text a second time. This departs
+  from upstream, which empties a box whose draft is gone from Slack
+  only when the box is not on screen and never changes text on screen.
+  The fork empties the box on screen too
+  (`internal/ui/drafts_gone_fork.go`), when it holds exactly the text
+  slk last knew Slack to hold and he is not typing in it (insert mode
+  with the cursor in that box): nothing typed since the last save is
+  taken, and no box empties under a key on its way. What stays is a row of `sendWalkKnown`: he typed on in the box
+  before this slk listed the drafts again, so the box holds the sent
+  text and his new words together, and slk cannot tell them apart.
+- **A slk whose draft another slk sent stopped saving that
+  conversation.** The other slk sent the draft and began a new one;
+  this slk's next save found its own draft gone and Slack holding
+  another, answered "Slack already has a draft here that slk won't
+  overwrite", and saved there no more until the next list, so what he
+  typed was gone if he quit first. The engine now does what it does
+  for a first save that meets another device's draft: it lists the
+  drafts and writes over that one (`draftEngine.update` in
+  `cmd/slk/drafts.go` passes `adopt` to `create`). It does so once in
+  a save: `create`'s own update of the draft it listed is marked
+  (`cmd/slk/drafts_adopt_fork.go`), and a create reached under that
+  mark gives up, as upstream's did. Without the mark the two called
+  each other until the caller's fifteen seconds ran out, when Slack
+  listed a draft, refused its update as gone and refused a new one as
+  existing. The text of the slk
+  he typed in last wins at Slack, that slk says "Replaced a newer
+  draft from another device", and the other slk keeps its own text in
+  its box (`TestSendWalk_ASaveAfterAnotherSlkSentTheDraftWritesOverItsNewOne`).
+  `internal/draftmodel` says the same, and the engine's walk holds the
+  engine to it.
+- **A draft whose first save reached Slack and was answered with an
+  error came back after he deleted or sent the text.** The id of a new
+  draft comes with the answer, so the engine did not know the draft: a
+  discard deleted nothing, a send marked nothing sent, and the next
+  list put the text back in the box. The engine now remembers a create
+  whose answer was lost and lists the drafts before the conversation's
+  next discard or send (`cmd/slk/drafts_unheard_fork.go`); a list that
+  fails stops a discard, which slk tries again, and never a send. In
+  the `App`, a save that failed where slk knew of no draft marks
+  Slack's draft as not known (`draftSaveFailed`), so the tick discards
+  when he empties the box and no list restores into it meanwhile.
+  The discard and the send act on the listed draft only when it is one
+  slk wrote. The save may never have reached Slack, and the draft the
+  list shows may be one he typed on another device, which slk never
+  showed him. The answer that would carry the draft's id is the one
+  that was lost, so the draft is known by its text: it is slk's when it
+  reads as the text of a save of slk's that went unanswered since. That
+  goes for a create and for the write over a draft the engine listed
+  only to write over it; a draft the engine knew before the save is
+  the same draft whatever the answer. Any other draft stays, and the
+  next list puts it in the box. `internal/draftmodel` says the same,
+  so the engine's walk, with its two devices, fails on an engine that
+  deletes another device's draft. Not used: the client message id of
+  the create. `internal/slack` makes it inside the call and reads none
+  back from a list, and whether Slack's list carries it was not
+  checked against Slack.
+- **An answer to an edit's save closed the edit whatever it said.**
+  Enter in the edit box sends the save and leaves the edit open until
+  Slack answers; the answer then closed it and put the draft that was
+  put aside back in the box. A save Slack refused took the text he
+  typed with it, and so did an answer that came after he typed on. The
+  edit now closes only when Slack took a save, no other save of that
+  message is on its way (an answer names the message, not the save),
+  none was answered with an error since his last Enter in the edit
+  (with two saves on their way the refusal can be heard first, and the
+  other's answer does not say which one Slack took), and the box holds
+  the text this edit last saved (`internal/ui/edit_open_fork.go`).
+  Otherwise it stays open as it is, with the failure's toast when there
+  was one: Enter saves again, Esc gives the text up. The page's edit is
+  its own and was not affected. The walk holds this with a sentence
+  that asks its model nothing (`swWorld.deliver`): an edit that an
+  answer closes held text Slack took.
+- **A click that moved the focus while he typed dropped his keys.** In
+  insert mode his keys go to the box of the pane that has the focus,
+  and a box takes keys only while it has the cursor. A click that
+  opened or closed a thread, or one on the other pane, moved the focus
+  and left the cursor where it was, or in no box; slk stayed in insert
+  mode and what he typed went nowhere until he pressed Esc. After
+  every update the cursor is now in the box his keys go to
+  (`keepCursorInInsertBox` in `internal/ui/insert_cursor_fork.go`), as
+  Slack puts it in the thread's box when a thread opens. When that box
+  is the conversation's and he may not post there, slk leaves insert
+  mode and says why, as it does when a box turns read-only under him.
+  The rule is one step after `Update` and not a line at each click, so
+  a new way to move the focus cannot miss it.
+- **A send, a reply, an edit or a delete made while a switch of
+  workspace was on its way went through the workspace being switched
+  to.** `cmd/slk`'s switch names the new workspace in its router before
+  the `App` hears of it, and the service closures asked the router for
+  the active workspace when the call ran. The four calls now name
+  their workspace, as Forward does. The key reads the workspace slk
+  shows, beside the conversation, and its message carries it (`TeamID`
+  on `SendMessageMsg`, `SendThreadReplyMsg`, `EditMessageMsg` and
+  `DeleteMessageMsg`): the message is taken one update after the key,
+  and a switch that reached slk in between sent through the new
+  workspace when the workspace was read there. The reducer binds its
+  service to the message's workspace, on the update loop
+  (`messageServiceOf`, `threadServiceOf`), and `cmd/slk` sets
+  `SendIn`, `EditIn`, `DeleteIn` and `SendReplyIn`, which take the
+  workspace as their first argument and ask `router.ByID`
+  (`internal/core/workspace_calls_fork.go`,
+  `cmd/slk/workspace_calls_fork.go`). Those four were written from
+  upstream's `Send`, `Edit`, `Delete` and `SendReply` closures, which
+  stay in `main.go` as upstream wrote them and are no longer reached:
+  one hook line each, where a parameter added to upstream's closures in
+  place would conflict whenever upstream touched them.
+  `TestUpstreamsClosuresAreAsWorkspaceCallsForkCopiedThem` fails when
+  upstream changes one, so the change is carried over. An edit or a
+  delete for a workspace removed since the key answers with an error,
+  where upstream's answers nothing. A send with files is uploaded the
+  same way: the key asks the file service for the upload on the update
+  loop, `SetUploadIn` wraps that service so the workspace slk shows is
+  read then, and `uploadIn` asks `router.ByID` where upstream's
+  `upload` asks the router when the upload runs.
+  `TestMessagesOfTheFourCallsNameTheirWorkspace` fails on a message
+  made with no workspace, `TestCallsThatNameTheirWorkspaceAreBound` on
+  a call made on the unbound service, and `TestCallsNameTheirWorkspace`
+  on a `main.go` that sets no such field.
+- **What he typed after Enter could be marked sent with the message.**
+  A save and a send are each their own command, and `cmd/slk`'s draft
+  engine takes a conversation's calls in the order they reach its lock,
+  whichever was made first. A save made after Enter that got there
+  first became the conversation's draft, the send marked that draft
+  sent, and the text was in no draft while slk believed Slack held it:
+  gone at the next restart, and from the box at the next list. The
+  tick now saves nothing of a conversation while a send from it is on
+  its way (`sendOnItsWayFrom`), so no such save exists to get there
+  first, and the walk fails on one. The save on quit is not held back.
+  The order needs the save's goroutine to pass one started at least a
+  key press earlier, so it was never seen outside the walk; the engine's
+  lock alone does not rule it out.
 
-The breaches it found that are not fixed, because the fix changes what
-he sees, are the rows of `sendWalkKnown`. With a row listed the model
+The breaches it found that are not fixed yet are the rows of
+`sendWalkKnown`. With a row listed the model
 expects what slk does today; `TestSendWalk_KnownBreachesAreStillThere`
 runs each row's shortest run and fails once slk no longer does it, so a
 fixed breach cannot stay listed.
@@ -2905,14 +3082,15 @@ Rejected:
   the send is answered later than the limit. The gate's 150 seeds do
   not reach that (the first seed that does is 391), so a written run
   holds it: a list that lands minutes after Enter.
-- **Marking a conversation as not in step when its send fails**, so the
-  tick settles it: with the terminal's box emptied at Enter, the tick
-  would discard Slack's draft, the only copy of the text left.
-- **The switch of workspace as two moves while a send can go to the
-  wrong workspace**: a misplaced send marks the other workspace's draft
-  sent and leaves this one's behind, which is not worth a model. The
-  walk makes the switch in one move until that row leaves
-  `sendWalkKnown`.
+- **Marking a conversation as not in step when its send fails, without
+  putting the text back**, so the tick settles it: with the terminal's
+  box emptied at Enter, the tick would discard Slack's draft, the only
+  copy of the text left. It is marked now that the text goes back.
+- **A workspace argument on upstream's `Send`, `Edit`, `Delete` and
+  `SendReply`**: every fake in upstream's tests writes those signatures
+  out, and each upstream merge would meet the change. The fork's
+  fields sit beside them, and a bundle that sets only upstream's field
+  is called as before (the demo, the tests).
 - **`tools/behavior-test.sh` for this**: a container per run, seconds
   each, where the walk makes 150 runs in the time of one.
 

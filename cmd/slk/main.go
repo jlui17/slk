@@ -1159,6 +1159,9 @@ func run(startupLink *slackurl.Permalink) error {
 		}))
 
 		app.SetMessageService(core.NewMessageService(core.MessageServiceFuncs{
+			SendIn:   sendIn(router, tsFormat), // fork: workspace_calls_fork.go
+			EditIn:   editIn(router),           // fork: workspace_calls_fork.go
+			DeleteIn: deleteIn(router),         // fork: workspace_calls_fork.go
 			Forward: func(ctx context.Context, teamID string, sourceChannelID ids.ChannelID, ts ids.MessageTS, threadTS ids.ThreadTS, destinationChannelID ids.ChannelID) (core.ForwardResult, error) {
 				// The user may have switched workspaces since starting the action.
 				wctx := router.ByID(teamID)
@@ -1389,9 +1392,11 @@ func run(startupLink *slackurl.Permalink) error {
 			}
 		}
 		app.SetFileService(core.NewFileService(upload, fileDownloader.Download))
-		app.SetPageFiles(fileDownloader) // fork: threadpage_files_fork.go
+		app.SetUploadIn(uploadIn(router, func(msg tea.Msg) { p.Send(msg) })) // fork: workspace_calls_fork.go
+		app.SetPageFiles(fileDownloader)                                     // fork: threadpage_files_fork.go
 
 		app.SetThreadService(core.NewThreadService(core.ThreadServiceFuncs{
+			SendReplyIn: sendReplyIn(router, tsFormat), // fork: workspace_calls_fork.go
 			Fetch: func(channelID ids.ChannelID, threadTS ids.ThreadTS) core.Msg {
 				chIDStr, threadTSStr := string(channelID), string(threadTS)
 				wctx := router.Active()

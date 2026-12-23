@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/gui"
 )
 
@@ -36,6 +37,11 @@ type parityRow struct {
 	// changes them, on purpose; nil is parityLeaves. follows is fields
 	// of parityLeaves the page moves as the key does, compared.
 	leaves, follows []string
+	// differs is the fields the two sides end with differently on
+	// purpose, for the reason the row's comment gives. The table does
+	// not compare them: the row's check holds what each side ends with
+	// (TestParityRowsThatDifferSayHow).
+	differs []string
 	// toastOnly says the key tells its reason in a toast where the page
 	// tells it under the message: the toast is not compared, and both
 	// must say something.
@@ -105,6 +111,7 @@ func runParityRow(t *testing.T, r parityRow) {
 	ks, ps := k.state(), p.state()
 	for _, f := range sortedKeys(ks) {
 		switch {
+		case slices.Contains(r.differs, f):
 		case slices.Contains(leaves, f):
 			if ps[f] != before[f] && !(f == "toast" && r.toastOnly) {
 				diffs = append(diffs, fmt.Sprintf("%s: the page moved it from %q to %q; it leaves it alone", f, before[f], ps[f]))
@@ -225,8 +232,44 @@ func sendRows(thread bool) []parityRow {
 		{name: "a mention, a channel, an emoji and a code block", key: keyed(parityRich), page: paged(parityRich), follows: follows},
 		{name: "an empty box", key: keyed(""), page: paged(""), outcome: gui.Refused},
 		{name: "only spaces and new lines", key: keyed("  \n  "), page: paged("  \n  "), follows: follows},
+		// The text of a refused send comes back in the box it was typed
+		// in. slk puts it back in its own box for the key and marks
+		// Slack's draft of the conversation as not known
+		// (putBackUnsent); the page puts it back in the page's box
+		// (box.js, settle) and writes it from there into slk's as typing
+		// does, which this table does not run. So slk's box and its
+		// draft state differ here, and the row's check says how.
 		{name: "Slack refuses it", fail: map[string]string{"chat.postMessage": "channel_not_found"},
-			key: keyed("on it"), page: paged("on it"), outcome: gui.Failed, follows: follows},
+			key: keyed("on it"), page: paged("on it"), outcome: gui.Failed, follows: follows, differs: []string{"boxes", "drafts"},
+			check: func(t *testing.T, key, page *parityWorld) {
+				box := func(w *parityWorld) string {
+					if thread {
+						return w.app.threadCompose.Value()
+					}
+					return w.app.compose.Value()
+				}
+				if k, p := box(key), box(page); k != "on it" || p != "" {
+					t.Errorf("after the send was refused the key's box holds %q and the page's side of slk's box %q, want the text back for the key (%q) and nothing for the page, which writes it back itself", k, p, "on it")
+				}
+				// The drafts differ in one thing: for the key slk holds
+				// Slack's draft of the conversation as not known, so its
+				// next tick saves the text it put back; for the page it
+				// holds none, having put nothing back.
+				from := core.DraftKey{TeamID: "T1", ChannelID: "C1"}
+				if thread {
+					from.ThreadTS = "1.0"
+				}
+				if at, held := key.app.drafts.synced[from]; !held || at != draftAtSlackUnknown {
+					t.Errorf("after the key's send was refused slk holds Slack's draft of the conversation as %q (held: %v), want not known, so the text put back is saved", at, held)
+				}
+				if at, held := page.app.drafts.synced[from]; held {
+					t.Errorf("after the page's send was refused slk holds Slack's draft of the conversation as %q, want none: slk put nothing back", at)
+				}
+				k, p := key.state()["drafts"], page.state()["drafts"]
+				if asPage := strings.Replace(k, "synced true", "synced false", 1); asPage != p {
+					t.Errorf("the drafts differ in more than whether slk holds Slack's draft of the conversation:\n  key:  %s\n  page: %s", k, p)
+				}
+			}},
 		// The page sends an action again under its id when slk's answer
 		// to it was lost; slk takes it once, as one Enter.
 		{name: "the same send twice", key: keyed("on it"), page: func(w *parityWorld) string {
@@ -246,6 +289,18 @@ func sendRows(thread bool) []parityRow {
 		}, page: func(w *parityWorld) string { return send(w, "on it", true) }, follows: []string{fThreadCursor, fChannelCursor}})
 	}
 	return rows
+}
+
+// A field a row takes out of the comparison is held by the row's own
+// check, so no field is compared by nothing.
+func TestParityRowsThatDifferSayHow(t *testing.T) {
+	for _, group := range parityTable() {
+		for _, r := range group.rows {
+			if len(r.differs) > 0 && r.check == nil {
+				t.Errorf("%s / %s: the row says %v differ between the key and the page, and has no check that says how. Give it one that holds what each side ends with.", group.name, r.name, r.differs)
+			}
+		}
+	}
 }
 
 func parityTable() []parityGroup {

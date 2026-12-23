@@ -76,6 +76,9 @@ type draftEngine struct {
 	// waiting on loadLock (create's adopt path) can never deadlock
 	// against a reload waiting on that same lock -- reload doesn't.
 	loadLock chan struct{}
+	// unheardSaves: the conversations with a save of their draft that
+	// went unanswered (drafts_unheard_fork.go).
+	unheardSaves map[draftDest]*unheardSaves
 }
 
 func newDraftEngine(api draftAPI, teamID string) *draftEngine {
@@ -279,6 +282,7 @@ func (e *draftEngine) Save(ctx context.Context, dest draftDest, text string, edi
 // overwrite it. Without adopt that answer means a slot slk cannot use.
 func (e *draftEngine) create(ctx context.Context, dest draftDest, w slackclient.DraftWrite, adopt bool) (core.DraftSaveResult, error) {
 	d, err := e.api.CreateDraft(ctx, w)
+	e.noteSaveAnswer(dest, w, err, true) // fork: drafts_unheard_fork.go
 	if err == nil {
 		e.put(dest, d)
 		return core.DraftSaveResult{Draft: coreDraft(e.teamID, d)}, nil
@@ -299,7 +303,8 @@ func (e *draftEngine) create(ctx context.Context, dest draftDest, w slackclient.
 		e.markHandsOff(dest)
 		return core.DraftSaveResult{}, core.ErrDraftHandsOff
 	}
-	res, err := e.update(ctx, dest, ent.id, w)
+	res, err := e.update(adoptedIn(ctx), dest, ent.id, w) // fork: drafts_adopt_fork.go
+	e.noteSaveAnswer(dest, w, err, true)                  // fork: drafts_unheard_fork.go
 	if err == nil {
 		res.Replaced = true
 	}
@@ -315,6 +320,7 @@ func (e *draftEngine) update(ctx context.Context, dest draftDest, id string, w s
 		d, err = e.api.UpdateDraft(ctx, id, w)
 		replaced = true
 	}
+	e.noteSaveAnswer(dest, w, err, false) // fork: drafts_unheard_fork.go
 	switch slackclient.DraftRejectionCode(err) {
 	case "":
 		if err != nil {
@@ -322,7 +328,7 @@ func (e *draftEngine) update(ctx context.Context, dest draftDest, id string, w s
 		}
 	case "draft_not_found", "draft_already_deleted", "draft_already_sent":
 		e.drop(dest)
-		return e.create(ctx, dest, w, false)
+		return e.create(ctx, dest, w, mayAdopt(ctx)) // fork: drafts_adopt_fork.go
 	case "draft_update_invalid":
 		// Remembered hands-off, not dropped: the next Save short-circuits
 		// instead of repeating this refused update.
@@ -356,6 +362,9 @@ func (e *draftEngine) Discard(ctx context.Context, dest draftDest) error {
 		return err
 	}
 	defer unlock()
+	if err := e.listIfSaveUnheard(ctx, dest); err != nil { // fork: drafts_unheard_fork.go
+		return err
+	}
 	ent, ok := e.entry(dest)
 	if !ok || ent.handsOff {
 		return nil
@@ -405,6 +414,7 @@ func (e *draftEngine) beginSend(ctx context.Context, dest draftDest) (*slackclie
 	if err != nil {
 		return nil, func(bool) {}, err
 	}
+	_ = e.listIfSaveUnheard(ctx, dest) // fork: drafts_unheard_fork.go; a list that fails never stops a send
 	var ref *slackclient.DraftRef
 	if ent, ok := e.entry(dest); ok && !ent.handsOff {
 		ref = &slackclient.DraftRef{ID: ent.id, LastUpdatedTS: ent.lastUpdatedTS}

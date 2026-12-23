@@ -166,15 +166,19 @@ func TestSendWalk_KnowsEverySendSite(t *testing.T) {
 // sendWalkServiceCalls is every call to Slack of the services a send or
 // a draft goes through.
 var sendWalkServiceCalls = map[string]string{
-	"MessageServiceFuncs.Send":             "the fake Slack's post (swSlack.take)",
-	"MessageServiceFuncs.Edit":             "the fake Slack's edit",
+	"MessageServiceFuncs.Send":             swLeftOut + "names no workspace: slk's sends go through SendIn",
+	"MessageServiceFuncs.SendIn":           "the fake Slack's post (swSlack.take), in the workspace the call names",
+	"MessageServiceFuncs.Edit":             swLeftOut + "names no workspace: slk's edits go through EditIn",
+	"MessageServiceFuncs.EditIn":           "the fake Slack's edit, in the workspace the call names",
 	"MessageServiceFuncs.Forward":          swLeftOut + "forwards a message that exists: no text he typed",
 	"MessageServiceFuncs.Delete":           swLeftOut + "deletes a message: no text he typed",
+	"MessageServiceFuncs.DeleteIn":         swLeftOut + "deletes a message: no text he typed. TestCallsNameTheWorkspaceHeIsIn holds its workspace",
 	"MessageServiceFuncs.RemoveAttachment": swLeftOut + "removes a preview from a message: no text he typed",
 	"MessageServiceFuncs.MarkUnread":       swLeftOut + "read state",
 	"MessageServiceFuncs.Permalink":        swLeftOut + "reads",
 	"MessageServiceFuncs.Preview":          swLeftOut + "reads",
-	"ThreadServiceFuncs.SendReply":         "the fake Slack's post, with a thread",
+	"ThreadServiceFuncs.SendReply":         swLeftOut + "names no workspace: slk's replies go through SendReplyIn",
+	"ThreadServiceFuncs.SendReplyIn":       "the fake Slack's post, with a thread, in the workspace the call names",
 	"ThreadServiceFuncs.Fetch":             swLeftOut + "reads",
 	"ThreadServiceFuncs.CacheRead":         swLeftOut + "reads",
 	"ThreadServiceFuncs.Mark":              swLeftOut + "read state",
@@ -292,13 +296,13 @@ var sendWalkDraftState = map[string]string{
 	// internal/ui's draftSync: what slk believes Slack holds.
 	"draftSync.ticking":         "swTick stands in for the timer",
 	"draftSync.loaded":          "swList and swSwitchLand: a workspace's first list",
-	"draftSync.synced":          "checkQuiet: Slack's draft of each conversation is what its box holds",
+	"draftSync.synced":          "checkQuiet: Slack's draft of each conversation is what its box holds; a send Slack refuses, then swClear and swOpenConv: Slack's draft of the text goes too (sendWalkFixed)",
 	"draftSync.observed":        "swTick: the box he types in is saved once he has paused",
 	"draftSync.inflight":        "swLetIn of a save: a list that lands while one is on its way",
-	"draftSync.wire":            swLeftOut + "the mentions of a box that is not shown: the walk types no mention",
+	"draftSync.wire":            "a send refused while he is in another workspace, then swRestart: the text put back is saved (sendWalkFixed)",
 	"draftSync.gen":             "swEnter and swClear while a save is on its way: its late answer is dropped",
 	"draftSync.retry":           "swLetIn of a save Slack refuses, then swTick with seventy seconds",
-	"draftSync.handsOff":        "TestSendWalk_AListDuringASendStillLiftsHandsOff sets it (the fake Slack has no draft slk may not write over), and the two slks reach it by a save",
+	"draftSync.handsOff":        "TestSendWalk_AListDuringASendStillLiftsHandsOff sets it: the fake Slack has no draft slk may not write over",
 	"draftSync.rows":            swLeftOut + "the Drafts view's rows: the walk opens no view",
 	"draftSync.seq":             "swList after a move of his: a list issued before it does not undo it",
 	"draftSync.touched":         "the same, per conversation; the fixed breach of sendWalkFixed turns on it",
@@ -309,6 +313,25 @@ var sendWalkDraftState = map[string]string{
 	"draftSync.loadSeq":         "swDeliver of two lists in either order",
 	"draftSync.lastLoadApplied": "the same",
 	"draftSends.onTheirWay":     "swList between swEnter and the answer to its send (sendWalkFixed)",
+	"draftSends.echoes":         "swEcho between swEnter and an answer with an error: the message shows and the text is not put back",
+	"draftSends.failed":         "swEcho after an answer with an error: the text put back leaves the box again",
+	"draftSends.owed":           swLeftOut + "a message of his no answer accounted for: every word of the walk reads as it was sent, and its fake Slack has no other device. TestOwnMessageDuringASend_ShowsOnceTheSendIsAnswered holds it",
+	// One send on its way, and one Slack refused.
+	"draftSend.key":        "swList between swEnter and the answer to its send: the box the list leaves alone",
+	"draftSend.localTS":    "two swEnter in one conversation, the second answered first: each answer ends its own send (sendWalkFixed)",
+	"draftSend.text":       "a send Slack refuses: the text that goes back in its box",
+	"draftSend.page":       "swPageSend that Slack refuses: the page puts its own text back, and slk's box stays as it is",
+	"draftSend.back":       "swEnter on a box that holds a failed send's text, swEcho of that send, then a refusal: the text Slack has stays out of the box (sendWalkFixed)",
+	"failedSend.draftSend": "swEcho after an answer with an error: the send the echo is of",
+	"failedSend.put":       "swType after an answer with an error, then swEcho: the text put back leaves the box and what he typed stays",
+	"failedSend.left":      "swClear on the text put back, swType of a word that begins as it did, then swEcho: the word is his and stays whole (sendWalkFixed)",
+	"failedSend.rides":     "swEnter on a box that holds a failed send's text, swEcho of that send, then a refusal: the text Slack has stays out of the box (sendWalkFixed)",
+	// The terminal's saves of an edit that Slack has yet to answer.
+	"editSaves.onTheirWay": "two swEnter in one edit, the first answered while the second is on its way: the edit stays open (sendWalkFixed)",
+	"editSaves.open":       "swEnter in an edit, swEsc, swBeginEdit: the answer to the first edit's save leaves the second open (sendWalkFixed)",
+	"editSaves.saved":      "the same: the edit begun again has sent no save",
+	"editSaves.text":       "swType between swEnter in an edit and the answer: the edit stays open with what he typed",
+	"editSaves.refused":    "two swEnter in one edit, the second refused and its answer heard first: the first save's answer leaves the edit open (sendWalkFixed)",
 
 	// An edit in the terminal.
 	"editController.active":       "checkEdit",
@@ -334,7 +357,7 @@ var sendWalkDraftState = map[string]string{
 	"Draft.FileCount":          swLeftOut + "a draft with files is no box's draft (Draft.Writable)",
 	"Draft.Saved":              swLeftOut + "a draft kept with Save as draft is no box's draft (Draft.Writable)",
 	"DraftSaveResult.Draft":    "the fake Slack's answer to a save",
-	"DraftSaveResult.Replaced": swLeftOut + "a draft another device made first: the fake Slack is one device's",
+	"DraftSaveResult.Replaced": "TestSendWalk_ASaveAfterAnotherSlkSentTheDraftWritesOverItsNewOne: the toast of the slk whose save wrote over another slk's draft",
 	"DraftChange.Key":          "swRestart: what the quit saves",
 	"DraftChange.Text":         "swRestart",
 	"DraftChange.Edited":       swLeftOut + "a time Slack orders devices by: the walk has one device",
@@ -344,7 +367,7 @@ var sendWalkDraftState = map[string]string{
 // an edit lives in gains a field the walk has no word on.
 func TestSendWalk_KnowsEveryFieldOfADraft(t *testing.T) {
 	found := map[string]bool{}
-	for _, v := range []any{draftSync{}, draftSends{}, editController{}, compose.Slot{}, core.Draft{}, core.DraftKey{}, core.DraftSaveResult{}, core.DraftChange{}} {
+	for _, v := range []any{draftSync{}, draftSends{}, draftSend{}, failedSend{}, editController{}, editSaves{}, compose.Slot{}, core.Draft{}, core.DraftKey{}, core.DraftSaveResult{}, core.DraftChange{}} {
 		typ := reflect.TypeOf(v)
 		for i := range typ.NumField() {
 			name := typ.Name() + "." + typ.Field(i).Name

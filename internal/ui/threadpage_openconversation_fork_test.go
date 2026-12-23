@@ -114,6 +114,7 @@ func TestPageOpenConversation_LeavesTheTerminalAlone(t *testing.T) {
 		{"writing", func(a *App) {
 			a.focusedPanel = PanelMessages
 			a.SetMode(ModeInsert)
+			a.compose.Focus() // insert mode has the cursor in its box
 			a.compose.SetValue("half a thought")
 		}, "slk is writing a message in the terminal. Send it or press Esc there first."},
 		{"picker", func(a *App) { a.SetMode(ModeChannelFinder) }, "slk has a prompt or picker open. Close it there first."},

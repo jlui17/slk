@@ -70,45 +70,40 @@ var sendWalkMustReach = []string{
 	"a send answered with an error",
 	"an edit answered with an error",
 	"typed in an edit after Enter",
+	"a word typed that begins as the text of an earlier send from its box",
+	"a send while a workspace switch is on its way", "an edit saved while a workspace switch is on its way",
+	"a switch of workspace between Enter and its message",
+	"a thread opened or closed while he types", "a click on the other pane while he types",
+	"an edit answered while another save of it is on its way",
 	"a page send slk took", "a page send slk refused", "the page's send posted twice under one id",
 	"the page typed into a box that changed since it looked",
-	"Slack holds a draft slk does not know, of text he sent or deleted",
-	"a word in limbo came back to its box",
-	"a message Slack took that slk does not show",
+	"a send answered with an error whose echo came first",
+	"an echo that came after its send was answered with an error",
 	"a send that reached Slack before a save made before it",
+	"the draft tick with text in a box a send is on its way from",
 	"a thread of a conversation that is not on screen",
 }
 
 // sendWalkKnown is every breach of the sentences that the walk found and
-// that is not fixed, because the fix would change what he sees: with a
+// that is not fixed yet: with a
 // row here the model expects what slk does today, and
 // TestSendWalk_KnownBreachesAreStillThere fails once slk no longer does
 // it, so a fixed breach cannot stay listed. docs/fork.md, "Sends and
 // drafts, checked by a walk", has the evidence for each.
 var sendWalkKnown = map[string]string{
-	swKnownFailedSendLosesText:    "a send from the terminal that Slack refuses empties the box and the text is gone (the page's box gets it back)",
-	swKnownFailedEditLosesText:    "an edit from the terminal that Slack refuses closes the edit and the text typed in it is gone",
-	swKnownEditTypedAfterSave:     "what he types in the edit box between Enter and Slack's answer is gone when the answer closes the edit",
-	swKnownSwitchMovesSend:        "a send or an edit made while a workspace switch is on its way goes through the workspace being switched to (cmd/slk reads router.Active() when the call starts)",
-	swKnownKeysDropped:            "a thread opened or closed by a click while he types leaves slk in insert mode with the cursor in no box, and his keys are dropped until he presses Esc",
-	swKnownLandedSendUnseen:       "a send Slack took and answered with an error is reported as failed; when its echo came before that answer slk dropped the echo, and the message, which is in Slack, is not shown until the conversation is fetched again",
-	swKnownOtherSlkSentMyDraft:    "when another slk sent this slk's draft and began a new one in the same conversation, this slk's next save is answered \"Slack already has a draft here that slk won't overwrite\", and it saves that conversation no more, on the tick or at quit, until it lists the drafts again: what he types there is gone if he quits first",
-	swKnownShownBoxKeepsGoneDraft: "a draft sent or deleted from another slk, or another device, stays in the box of a slk that shows the conversation, even once that slk lists the drafts again: a list empties only a box that is not on screen. Typed on or sent from there, the text goes out a second time",
-	swKnownUnheardDraft:           "a draft whose first save reached Slack but was answered with an error is one slk does not know Slack holds: a send or a delete of the text leaves it at Slack, and the next list of the drafts puts the text back in the box",
+	swKnownEchoElsewhere:    "a send Slack took and answered with an error has its text put back in the box when the message's echo came while he was in another workspace: slk hears nothing the socket brings for a workspace he is not in (cmd/slk does not pass a channel's messages on), so nothing shows it that Slack has the message. Sent from there, the text goes out a second time",
+	swKnownQuitBeforeEcho:   "a send Slack took and answered with an error has its text put back in the box, and saved as a draft when he quits. Only the message's echo shows slk that Slack has it, and a slk started after the quit does not know the send failed, so the echo, or the message in the conversation, takes nothing out of the box. Sent from there, the text goes out a second time",
+	swKnownMergeKeepsSent:   "the page types into a box that changed since the page last showed it, and the two texts cannot be merged: slk keeps both, one under the other (compose.MergeText), so the words both hold stand in the box twice. When the terminal's text is that of a send answered with an error and the message's echo takes it out again, the page's copy of those words stays. Sent from there, they go out a second time",
+	swKnownTypedOnGoneDraft: "a draft sent from another slk, or another device, and typed on in this slk before it listed the drafts again keeps the sent text: the box no longer holds what Slack last held, so no list empties it, and the tick saves the sent text with what he typed after it as a new draft. Sent from there, the text goes out a second time",
 }
 
 const (
-	swKnownFailedSendLosesText = "a failed terminal send loses the text"
-	swKnownFailedEditLosesText = "a failed terminal edit loses the text"
-	swKnownEditTypedAfterSave  = "typing in an edit after Enter is lost"
-	swKnownSwitchMovesSend     = "a workspace switch on its way moves a send"
-	swKnownKeysDropped         = "a thread opened or closed while he types drops his keys"
-	swKnownUnheardDraft        = "a draft saved with an error for an answer comes back"
-	swKnownLandedSendUnseen    = "a send Slack took and answered with an error is not shown"
-	// swKnownShownBoxKeepsGoneDraft takes two slks to show
+	swKnownEchoElsewhere  = "a send Slack took and answered with an error, echoed while he is in another workspace, has its text back"
+	swKnownQuitBeforeEcho = "a send Slack took and answered with an error, with slk quit before its echo, has its text back as a draft"
+	swKnownMergeKeepsSent = "text of a failed send that the page still showed stays in the box, in the page's copy, when the echo takes the send's text out"
+	// swKnownTypedOnGoneDraft takes two slks to show
 	// (sendwalk_twoslks_fork_test.go).
-	swKnownShownBoxKeepsGoneDraft = "a box on screen keeps a draft that is gone from Slack"
-	swKnownOtherSlkSentMyDraft    = "a slk whose draft another slk sent stops saving that conversation"
+	swKnownTypedOnGoneDraft = "a draft sent elsewhere and typed on here keeps the sent text"
 )
 
 // ---- the world's fixed parts: two workspaces, their conversations ----
@@ -134,7 +129,9 @@ func swOwnReply(team, conv string) string { return team[1:] + conv[1:] + "60.000
 // digits of its ts.
 func swWord(ts string) string { return "m" + ts[:4] }
 
-var swWordPattern = regexp.MustCompile(`^[tpm][0-9]{3,4}$`)
+// A word he types may begin as the one word of an earlier send did
+// (swType): two of the walk's words run together.
+var swWordPattern = regexp.MustCompile(`^[tpm][0-9]{3,4}(t[0-9]{3,4})?$`)
 
 // swWords is the words of text, sorted, each once; ok is false when it
 // holds anything that is not one of the walk's words.
@@ -197,7 +194,10 @@ type swPost struct {
 	ts                          string
 	echoed                      bool
 	failed                      bool     // Slack took it and answered with an error
+	elsewhere                   bool     // its echo came while he was in another workspace
+	quit                        bool     // he quit slk before its echo came
 	by                          *swWorld // the slk whose call it was
+	send                        *swSend  // the send of his it is
 }
 
 func (p swPost) where() string { return swPlace(p.team, p.channel, p.thread) }
@@ -298,15 +298,26 @@ type sendModel struct {
 	// still does, and the next list of the drafts puts them back.
 	limbo map[core.DraftKey][]string
 	// forgot is the conversations whose Slack draft slk no longer
-	// follows though Slack still holds it: a send from there failed.
-	forgot map[core.DraftKey]bool
-	// unheard is the conversations whose draft Slack made from a save it
-	// answered with an error: slk does not know Slack holds one.
-	unheard   map[core.DraftKey]bool
+	// follows though Slack still holds it: a send of the page's from
+	// there failed.
+	forgot    map[core.DraftKey]bool
 	broadcast bool    // "also send to the channel" is on in the thread's box
 	edit      *swEdit // the edit he has open in the terminal
 	sends     []*swSend
 	saves     []*swEditSave
+	// What shows slk that Slack has a message whose send was answered
+	// with an error (sends_landed_fork.go): echoes is his messages the
+	// socket brought while a send was on its way from their
+	// conversation, and failed the sends answered with an error, oldest
+	// first.
+	echoes map[core.DraftKey][]swEchoKept
+	failed []*swSend
+}
+
+// onItsWayFrom reports whether a send of his from the conversation
+// conv, or a thread of it, has no answer slk has heard.
+func (m *sendModel) onItsWayFrom(conv core.DraftKey) bool {
+	return slices.ContainsFunc(m.sends, func(s *swSend) bool { return s.team == conv.TeamID && s.channel == conv.ChannelID && !s.heard })
 }
 
 type swThread struct{ channel, ts string }
@@ -319,6 +330,9 @@ type swEdit struct {
 	words             []string
 	// saved is the words of his last Enter in it, nil before one.
 	saved []string
+	// refused: a save of its message was answered with an error since
+	// that Enter.
+	refused bool
 }
 
 // swSend is one send of his: what he pressed Enter on (or the page's
@@ -330,7 +344,16 @@ type swSend struct {
 	broadcast             bool
 	terminal              bool // from the terminal's box, not the page's
 	call                  *swCall
+	heard                 bool // its answer reached slk
+	// landed is the words of his in it that an echo showed Slack to
+	// have, as the message of an earlier send, while this one was on its
+	// way: they do not come back with its text if Slack refuses it.
+	landed []string
 }
+
+// swEchoKept is a message of his the socket brought while a send was on
+// its way from its conversation.
+type swEchoKept struct{ thread, text, ts string }
 
 // swEditSave is one Enter of his in an edit.
 type swEditSave struct {
@@ -338,6 +361,7 @@ type swEditSave struct {
 	text              string
 	terminal          bool // from the terminal's edit box, not the page's
 	call              *swCall
+	heard             bool // slk heard Slack's answer to it, or quit before it could
 }
 
 func (m *sendModel) key(thread bool) core.DraftKey {
@@ -393,6 +417,10 @@ type swWorld struct {
 	// reached counts the cases the walk is for, by name.
 	reached map[string]int
 	fault   string // a fault found inside a move
+	// mergeKept is the words of a failed send that stayed in its box
+	// when the echo took the send's text out, in the copy a merge of
+	// the page's text left there (swKnownMergeKeepsSent).
+	mergeKept map[string]bool
 	// paneFrom is how many messages Slack held when the conversation's
 	// pane last began to show its conversation: the ones taken since
 	// must be in it.
@@ -425,8 +453,8 @@ func newSendWorldWith(t testing.TB, slack *swSlack, known map[string]bool, page 
 	w := &swWorld{
 		pageUse: page,
 		t:       t, name: "slk", slack: slack, clock: time.Unix(1_800_000_000, 0), router: "T1",
-		arrive: make(chan *swCall), device: draftmodel.NewDevice(), known: known, reached: map[string]int{},
-		model: &sendModel{team: "T1", conv: map[string]string{"T1": "C1", "T2": "C1"}, boxes: map[core.DraftKey][]string{}, limbo: map[core.DraftKey][]string{}, forgot: map[core.DraftKey]bool{}, unheard: map[core.DraftKey]bool{}},
+		arrive: make(chan *swCall), device: draftmodel.NewDevice(), known: known, reached: map[string]int{}, mergeKept: map[string]bool{},
+		model: &sendModel{team: "T1", conv: map[string]string{"T1": "C1", "T2": "C1"}, boxes: map[core.DraftKey][]string{}, limbo: map[core.DraftKey][]string{}, forgot: map[core.DraftKey]bool{}, echoes: map[core.DraftKey][]swEchoKept{}},
 	}
 	w.boot()
 	return w
@@ -446,23 +474,24 @@ func (w *swWorld) boot() {
 	a.now = func() time.Time { return w.clock }
 	a.selfSend.now = a.now
 	a.messageSvc = core.NewMessageService(core.MessageServiceFuncs{
-		Send: func(ch ids.ChannelID, text string) core.Msg {
-			c := &swCall{kind: "post", team: w.router, channel: string(ch), text: text}
+		// The calls name their workspace, as cmd/slk's do (router.ByID).
+		SendIn: func(team string, ch ids.ChannelID, text string) core.Msg {
+			c := &swCall{kind: "post", team: team, channel: string(ch), text: text}
 			res := w.call(c)
 			if ts, ok := res.(string); ok {
 				return MessageSentMsg{ChannelID: c.channel, Message: messages.MessageItem{TS: ts, UserID: swUser, UserName: "you", Text: text}}
 			}
 			return MessageSendFailedMsg{ChannelID: c.channel, Reason: res.(error).Error()}
 		},
-		Edit: func(ch ids.ChannelID, ts ids.MessageTS, text string) core.Msg {
-			c := &swCall{kind: "edit", team: w.router, channel: string(ch), ts: string(ts), text: text}
+		EditIn: func(team string, ch ids.ChannelID, ts ids.MessageTS, text string) core.Msg {
+			c := &swCall{kind: "edit", team: team, channel: string(ch), ts: string(ts), text: text}
 			err, _ := w.call(c).(error)
 			return MessageEditedMsg{ChannelID: c.channel, TS: c.ts, Err: err}
 		},
 	})
 	a.threads = core.NewThreadService(core.ThreadServiceFuncs{
-		SendReply: func(ch ids.ChannelID, thread ids.ThreadTS, text string, broadcast bool) core.Msg {
-			c := &swCall{kind: "post", team: w.router, channel: string(ch), thread: string(thread), text: text, broadcast: broadcast}
+		SendReplyIn: func(team string, ch ids.ChannelID, thread ids.ThreadTS, text string, broadcast bool) core.Msg {
+			c := &swCall{kind: "post", team: team, channel: string(ch), thread: string(thread), text: text, broadcast: broadcast}
 			res := w.call(c)
 			if ts, ok := res.(string); ok {
 				sub := ""
@@ -660,6 +689,13 @@ func (w *swWorld) settle() {
 	}
 }
 
+// called runs what slk does after every update. The walk calls a few
+// functions of the App's directly, where slk calls them from the
+// handler of a key or a click, inside an update: a message that means
+// nothing goes through Update, so the steps after it run as they do
+// there.
+func (w *swWorld) called() { w.update(struct{}{}) }
+
 // run runs a command the walk got from a function of the App's it
 // called directly, as the key handler that calls it returns it.
 func (w *swWorld) run(cmd tea.Cmd) {
@@ -669,7 +705,8 @@ func (w *swWorld) run(cmd tea.Cmd) {
 
 // noteCall ties a call that reached Slack's door to the send or edit of
 // his it is: the newest one with no call yet. A call no send of his
-// explains is a fault (checkCalls).
+// explains is a fault (checkCalls), and so is a save of a conversation
+// a send is on its way from.
 func (w *swWorld) noteCall(c *swCall) {
 	switch c.kind {
 	case "post":
@@ -686,18 +723,26 @@ func (w *swWorld) noteCall(c *swCall) {
 				return
 			}
 		}
+	case "save":
+		// The send marks the conversation's draft sent when Slack takes
+		// the message. A save that reaches Slack first is that draft, so
+		// what he typed after Enter is marked sent and no draft holds it.
+		if w.fault == "" && slices.ContainsFunc(w.parked, func(o *swCall) bool { return o.kind == "post" && o.key == c.key }) {
+			w.fault = fmt.Sprintf("slk saves a draft of %s while a send from it is on its way: the save can reach Slack first, and the send then marks what he typed since as sent", swKeyName(c.key))
+		}
 	}
 }
 
 // mayEnter says whether Slack can take c now. The engine makes one call
 // at a time for a conversation, in the order the calls reach it: his
-// sends keep their order, the saves and discards keep theirs (the App
-// has one on its way at a time), and a save waits for a send made
-// before it, which holds the conversation until Slack answers. One
-// order is open: a save and a send are each their own command, and a
-// send made just after a save can reach the engine first. The save
-// then finds the conversation changed and does nothing (its current()).
-// A list waits for none.
+// sends keep their order, and the saves and discards keep theirs (the
+// App has one on its way at a time). Nothing orders a save and a send:
+// each is its own command, on its own goroutine, and the one that
+// reaches the engine's lock first goes first. A send that passes a save
+// made before it is harmless: the save then finds the conversation
+// changed and does nothing (its current()). A save that passes a send
+// made before it is not, so slk makes none (noteCall). A list waits for
+// none.
 func (w *swWorld) mayEnter(c *swCall) bool {
 	class := func(kind string) int {
 		switch kind {
@@ -715,7 +760,7 @@ func (w *swWorld) mayEnter(c *swCall) bool {
 		if o == c || o.n > c.n || o.key != c.key || class(o.kind) == 0 {
 			continue
 		}
-		if class(o.kind) == class(c.kind) || class(c.kind) == 2 {
+		if class(o.kind) == class(c.kind) {
 			return false
 		}
 	}
@@ -734,11 +779,28 @@ func (w *swWorld) letIn(c *swCall, how swOutcome) {
 }
 
 // deliver hands slk the answer at i.
+//
+// An edit that an answer closes held text Slack took. This sentence asks
+// the model nothing: it reads the edit box before the answer and the
+// edits Slack took. An edit closed over other text loses that text.
 func (w *swWorld) deliver(i int) {
 	ans := w.answers[i]
 	w.answers = slices.Delete(w.answers, i, i+1)
+	a := w.app
+	open, channel, ts, text := a.editing.IsActive(), a.editing.ChannelID(), a.editing.TS(), ""
+	if open {
+		text = a.compose.Value()
+		if a.editing.Panel() == PanelThread {
+			text = a.threadCompose.Value()
+		}
+	}
 	w.modelAnswer(ans)
 	w.update(ans.msg)
+	if open && !a.editing.IsActive() && w.fault == "" && !slices.ContainsFunc(w.slack.edits, func(e swEditCall) bool {
+		return e.channel == channel && e.ts == ts && e.text == text
+	}) {
+		w.fault = fmt.Sprintf("an answer closed his edit of %s, whose box held %q, and Slack has not taken that text: what he typed is gone", ts, text)
+	}
 }
 
 // letAllIn lets every call in, in order, and delivers every answer,
@@ -771,7 +833,7 @@ func (s *swSlack) take(w *swWorld, c *swCall, how swOutcome) any {
 		}
 		s.nextTS++
 		ts := fmt.Sprintf("9%03d.000001", s.nextTS)
-		s.posts = append(s.posts, swPost{team: c.team, channel: c.channel, thread: c.thread, text: c.text, broadcast: c.broadcast, ts: ts, by: w, failed: how == swTakenThenError})
+		s.posts = append(s.posts, swPost{team: c.team, channel: c.channel, thread: c.thread, text: c.text, broadcast: c.broadcast, ts: ts, by: w, failed: how == swTakenThenError, send: c.send})
 		if how == swTakenThenError {
 			return errSlack
 		}
@@ -789,27 +851,19 @@ func (s *swSlack) take(w *swWorld, c *swCall, how swOutcome) any {
 		if c.current != nil && !c.current() {
 			return core.ErrDraftStale
 		}
-		_, existed := s.account.Drafts[key]
-		switch s.account.Save(w.device, key, c.text, how) {
-		case draftmodel.SaveHandsOff:
-			return core.ErrDraftHandsOff
+		saved := s.account.Save(w.device, key, c.text, how)
+		switch saved {
 		case draftmodel.SaveFailed:
 			if how == swTakenThenError {
 				s.at[key] = w.clock
 				delete(w.model.forgot, key)
-				if !existed {
-					// The engine learns a new draft's id from the answer:
-					// slk does not know Slack holds this one.
-					w.model.unheard[key] = true
-				}
 			}
 			return errSlack
 		}
 		s.at[key] = w.clock
 		delete(w.model.forgot, key)
-		delete(w.model.unheard, key)
 		d := s.account.Drafts[key]
-		return core.DraftSaveResult{Draft: core.Draft{ID: swDraftID(d.ID), Key: key, Text: d.Text, Updated: s.at[key]}}
+		return core.DraftSaveResult{Draft: core.Draft{ID: swDraftID(d.ID), Key: key, Text: d.Text, Updated: s.at[key]}, Replaced: saved == draftmodel.SaveWroteOver}
 	case "discard":
 		if !s.account.Discard(w.device, key, how) {
 			return errSlack
@@ -959,13 +1013,8 @@ func (w *swWorld) keys(ks ...tea.KeyMsg) {
 func (m *sendModel) editingIn(p Panel) bool { return m.edit != nil && m.edit.panel == p }
 
 // callTeam is the workspace a call made now must go to: the one he is
-// in. With the known breach it is the one cmd/slk's router names.
-func (w *swWorld) callTeam() string {
-	if w.knowsOf(swKnownSwitchMovesSend) {
-		return w.router
-	}
-	return w.model.team
-}
+// in, whatever workspace cmd/slk's router names.
+func (w *swWorld) callTeam() string { return w.model.team }
 
 // do makes one move. said is what it did, in a line; ok is false when
 // the world had no place for it.
@@ -985,6 +1034,19 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 		}
 		b := w.box()
 		word := w.newWord("t")
+		if !m.editingIn(b.panel) && mv.b%4 == 1 {
+			// A word that begins as the text of an earlier send from
+			// this box did: a line of his can begin as text that came
+			// back does, and is still his.
+			key := m.key(b.thread)
+			for _, s := range m.sends {
+				if s.terminal && len(s.words) == 1 && s.team == key.TeamID && s.channel == key.ChannelID && s.thread == key.ThreadTS {
+					word = s.words[0] + word
+					w.reached["a word typed that begins as the text of an earlier send from its box"]++
+					break
+				}
+			}
+		}
 		for _, r := range " " + word {
 			w.keys(keyPress(r))
 		}
@@ -1015,7 +1077,10 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 		case m.editingIn(b.panel):
 			if strings.TrimSpace(text) != "" {
 				m.saves = append(m.saves, &swEditSave{team: w.callTeam(), channel: m.edit.channel, ts: m.edit.ts, text: text, terminal: true})
-				m.edit.saved = slices.Clone(m.edit.words)
+				if w.router != m.team {
+					w.reached["an edit saved while a workspace switch is on its way"]++
+				}
+				m.edit.saved, m.edit.refused = slices.Clone(m.edit.words), false
 				said += fmt.Sprintf(" in the edit of %s, which holds %q", m.edit.ts, text)
 			}
 		case text != "":
@@ -1031,6 +1096,15 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 			if w.router != m.team {
 				w.reached["a send while a workspace switch is on its way"]++
 			}
+		}
+		if w.router != m.team && mv.b%2 == 1 {
+			// The key returns the command that carries its message, and
+			// the switch reaches slk before that message does.
+			_, cmd := a.Update(k)
+			w.switchTo(w.router)
+			w.run(cmd)
+			w.reached["a switch of workspace between Enter and its message"]++
+			return said + fmt.Sprintf(", and the switch to %s reaches slk before the key's message does", m.team), true
 		}
 		w.keys(k)
 		return said, true
@@ -1090,12 +1164,8 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 		return fmt.Sprintf("he opens the conversation %s", conv), true
 
 	case swOpenThread:
-		// With Enter on a message, which is a key of normal mode. A click
-		// opens a thread in insert mode too, and then no box takes his
-		// keys (the known breach).
-		if a.mode != ModeNormal && w.knowsOf(swKnownKeysDropped) {
-			return "", false
-		}
+		// With Enter on a message in normal mode, and with a click while
+		// he types: the cursor then goes to the thread's box.
 		// One time in three it is a thread of another conversation of the
 		// workspace, as a permalink, a notification or the Threads view
 		// opens one: the thread's box then sends to a conversation other
@@ -1107,7 +1177,12 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 		}
 		ts := swParent(m.team, conv)
 		parent := messages.MessageItem{TS: ts, UserID: "U2", UserName: "Nadia", Text: swWord(ts)}
+		typing := a.mode == ModeInsert
 		w.run(a.openThreadPanel(parent, conv, ts))
+		w.called()
+		if typing {
+			w.reached["a thread opened or closed while he types"]++
+		}
 		a.threadPanel.AddReply(messages.MessageItem{TS: swOwnReply(m.team, conv), ThreadTS: ts, UserID: swUser, UserName: "you", Text: swWord(swOwnReply(m.team, conv))})
 		m.thread = &swThread{conv, ts}
 		w.threadFrom = len(w.slack.posts)
@@ -1119,31 +1194,42 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 		return fmt.Sprintf("he opens the thread %s of %s%s", ts, conv, how), true
 
 	case swCloseThread:
-		// With q, a key of normal mode; a click on the thread's × closes
-		// it in insert mode too (the same known breach).
-		if m.thread == nil || (a.mode != ModeNormal && w.knowsOf(swKnownKeysDropped)) {
+		// With q in normal mode, and from the page while he types: the
+		// cursor then goes to the conversation's box.
+		if m.thread == nil {
 			return "", false
 		}
+		if a.mode == ModeInsert {
+			w.reached["a thread opened or closed while he types"]++
+		}
 		a.closeThreadByUser()
+		w.called()
 		w.observePlace()
 		return "he closes the thread", true
 
 	case swFocus:
+		if a.mode == ModeInsert && a.threadVisible && !a.editing.IsActive() {
+			// A click on the other pane while he types moves the focus
+			// there, as the click's handler does first (reduceMouse), and
+			// the cursor follows to that pane's box.
+			a.focusedPanel = map[Panel]Panel{PanelMessages: PanelThread, PanelThread: PanelMessages}[a.focusedPanel]
+			w.called()
+			w.reached["a click on the other pane while he types"]++
+			return fmt.Sprintf("he clicks %s while he types", swPanelName(a.focusedPanel)), true
+		}
 		if a.mode != ModeNormal {
 			return "", false
 		}
 		a.FocusNext()
+		w.called()
 		w.observePlace()
 		return fmt.Sprintf("he moves the focus on, to %s", swPanelName(a.focusedPanel)), true
 
 	case swSwitchAsk:
 		// cmd/slk's router names the new workspace before slk hears of
-		// the switch, and a send made in between goes through the new
-		// one (the known breach). While it is listed the walk makes the
-		// switch in one move, since what a misplaced send does next (the
-		// other workspace's draft marked sent, this one's left behind) is
-		// not worth a model.
-		if w.router != m.team || w.knowsOf(swKnownSwitchMovesSend) {
+		// the switch. A send or an edit made in between still goes to
+		// the workspace he is in.
+		if w.router != m.team {
 			return "", false
 		}
 		w.router = swTeams[(slices.Index(swTeams, m.team)+1)%len(swTeams)]
@@ -1151,9 +1237,7 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 
 	case swSwitchLand:
 		if w.router == m.team {
-			if !w.knowsOf(swKnownSwitchMovesSend) {
-				return "", false
-			}
+			// Asked for and heard of with no move between.
 			w.switchTo(swTeams[(slices.Index(swTeams, m.team)+1)%len(swTeams)])
 			return fmt.Sprintf("he switches to the workspace %s, which shows %s", m.team, m.conv[m.team]), true
 		}
@@ -1202,6 +1286,9 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 	case swTick:
 		dt := []time.Duration{2 * time.Second, 2 * time.Second, 5 * time.Second, 70 * time.Second}[mv.a%4]
 		w.clock = w.clock.Add(dt)
+		if slices.ContainsFunc(w.parked, func(o *swCall) bool { return o.kind == "post" && len(w.model.boxes[o.key]) > 0 }) {
+			w.reached["the draft tick with text in a box a send is on its way from"]++
+		}
 		w.update(draftTickMsg{})
 		return fmt.Sprintf("%s pass and the draft tick runs", dt), true
 
@@ -1273,11 +1360,12 @@ func (w *swWorld) do(mv swMove) (said string, ok bool) {
 		}
 		i := waiting[mv.a%len(waiting)]
 		p := &w.slack.posts[i]
-		p.echoed = true
+		p.echoed, p.elsewhere = true, p.team != w.model.team
 		sub := ""
 		if p.broadcast {
 			sub = "thread_broadcast"
 		}
+		w.modelEcho(p)
 		w.update(NewMessageMsg{TeamID: p.team, ChannelID: p.channel, Message: messages.MessageItem{TS: p.ts, ThreadTS: p.thread, UserID: swUser, UserName: "you", Text: p.text, Subtype: sub}})
 		return fmt.Sprintf("the socket brings the message %q of %s", p.text, p.where()), true
 
@@ -1553,27 +1641,59 @@ func (w *swWorld) modelAnswer(ans swAnswer) {
 	m, c := w.model, ans.call
 	switch c.kind {
 	case "post":
-		if c.took == swOK || c.send == nil {
+		if c.send == nil {
+			return
+		}
+		c.send.heard = true
+		conv := core.DraftKey{TeamID: c.send.team, ChannelID: c.send.channel}
+		defer func() {
+			if !m.onItsWayFrom(conv) {
+				// None is the echo of a send still to be answered: slk
+				// hears each again, as a message the socket brings.
+				kept := m.echoes[conv]
+				delete(m.echoes, conv)
+				for _, e := range kept {
+					w.modelOwnMessage(conv, e)
+				}
+			}
+		}()
+		if c.took == swOK {
+			ts, _ := c.result.(string)
+			m.echoes[conv] = slices.DeleteFunc(m.echoes[conv], func(e swEchoKept) bool { return e.ts == ts })
 			return
 		}
 		w.reached["a send answered with an error"]++
 		if c.took == swTakenThenError {
 			w.reached["a send Slack took and answered with an error"]++
 		}
-		key := core.DraftKey{TeamID: c.send.team, ChannelID: c.send.channel, ThreadTS: c.send.thread}
-		if c.send.terminal && !w.knowsOf(swKnownFailedSendLosesText) {
-			// Reported as failed, with his text kept: back in its box.
-			m.boxes[key] = append(m.boxes[key], c.send.words...)
+		if i := slices.IndexFunc(m.echoes[conv], func(e swEchoKept) bool { return e.thread == c.send.thread && e.text == c.text }); i >= 0 {
+			// The echo showed that Slack has the message: slk hears the
+			// error as Slack's answer that it took it.
+			m.echoes[conv] = slices.Delete(m.echoes[conv], i, i+1)
+			w.reached["a send answered with an error whose echo came first"]++
 			return
 		}
-		// The terminal's box does not get the text back (the known
-		// breach), and the page's box gets it back in the page, which
-		// this walk does not run. slk stopped following Slack's draft of
-		// the conversation when he pressed Enter, and Slack still holds
-		// it as it last was saved: the next list of the drafts puts that
-		// text in slk's box, the sent text or an older one.
+		m.failed = append(m.failed, c.send)
+		key := core.DraftKey{TeamID: c.send.team, ChannelID: c.send.channel, ThreadTS: c.send.thread}
+		if c.send.terminal {
+			// Reported as failed, with his text kept: back in its box.
+			for _, word := range c.send.words {
+				if !slices.Contains(c.send.landed, word) {
+					m.boxes[key] = append(m.boxes[key], word)
+				}
+			}
+			return
+		}
+		// The page's box gets the text back in the page, which this walk
+		// does not run. slk stopped following Slack's draft of the
+		// conversation when the page sent, and Slack still holds it as
+		// it last was saved: the next list of the drafts puts that text
+		// in slk's box, the sent text or an older one.
 		m.forgot[key] = true
 	case "edit":
+		if c.save != nil {
+			c.save.heard = true
+		}
 		// The answer to a save from the page leaves the terminal's edit
 		// of the same message alone.
 		if m.edit == nil || m.edit.channel != c.channel || m.edit.ts != c.ts || c.save == nil || !c.save.terminal {
@@ -1583,13 +1703,96 @@ func (w *swWorld) modelAnswer(ans swAnswer) {
 		if failed {
 			w.reached["an edit answered with an error"]++
 		}
-		if failed && !w.knowsOf(swKnownFailedEditLosesText) {
-			return // reported as failed, the edit still open with his text
+		// An answer names the message, not the save: while another save
+		// of the message is on its way slk cannot tell whose it is.
+		others := slices.ContainsFunc(m.saves, func(s *swEditSave) bool {
+			return s.terminal && !s.heard && s.channel == c.channel && s.ts == c.ts
+		})
+		if others {
+			w.reached["an edit answered while another save of it is on its way"]++
 		}
-		if !swSame(m.edit.words, m.edit.saved) && !w.knowsOf(swKnownEditTypedAfterSave) && !failed {
-			return // he typed on after Enter: the edit stays open with that
+		// The edit closes when Slack took a save and the box holds what
+		// this edit last saved. Otherwise it stays open with his text:
+		// refused, typed on after Enter, or begun again since the save.
+		// An answer names the message and not the save, so after an
+		// error slk cannot tell which save Slack took, and the edit
+		// stays open until he presses Enter again.
+		if failed {
+			m.edit.refused = true
+		}
+		if failed || others || m.edit.refused || m.edit.saved == nil || !swSame(m.edit.words, m.edit.saved) {
+			return
 		}
 		m.edit = nil
+	}
+}
+
+// modelEcho is what a message of his coming in on the socket does to
+// where his words must be. slk hears it only for the workspace he is in
+// (the known breach), and not once Slack's answer named the message.
+func (w *swWorld) modelEcho(p *swPost) {
+	m := w.model
+	if p.by != w || (m.team != p.team && w.knowsOf(swKnownEchoElsewhere)) || (p.send != nil && p.send.heard && !p.failed) {
+		return
+	}
+	w.modelOwnMessage(core.DraftKey{TeamID: p.team, ChannelID: p.channel}, swEchoKept{p.thread, p.text, p.ts})
+}
+
+// modelOwnMessage is slk hearing a message of his in the conversation
+// conv. It shows slk that Slack has the message. While a send that reads
+// as it does is on its way from its conversation and thread, it is that
+// send's: slk keeps it for the send's answer. Otherwise a send of the
+// same text from the same place that was answered with an error landed
+// after all, and the text that was put back leaves the box again; what
+// he typed there since stays. Nor does it come back with a send made
+// from the box since, if Slack refuses that. Otherwise, while any send is on its way
+// from the conversation, slk keeps the message for that send's answer.
+func (w *swWorld) modelOwnMessage(conv core.DraftKey, e swEchoKept) {
+	m := w.model
+	same := func(s *swSend) bool {
+		return s.team == conv.TeamID && s.channel == conv.ChannelID && s.thread == e.thread && s.call != nil && s.call.text == e.text
+	}
+	i := slices.IndexFunc(m.failed, same)
+	if slices.ContainsFunc(m.sends, func(s *swSend) bool { return !s.heard && same(s) }) || (i < 0 && m.onItsWayFrom(conv)) {
+		m.echoes[conv] = append(m.echoes[conv], e)
+		return
+	}
+	if i < 0 {
+		return
+	}
+	s := m.failed[i]
+	m.failed = slices.Delete(m.failed, i, i+1)
+	w.reached["an echo that came after its send was answered with an error"]++
+	key := core.DraftKey{TeamID: s.team, ChannelID: s.channel, ThreadTS: s.thread}
+	if s.terminal {
+		// A word the box holds more often than the send's text does
+		// stays: the page typed into the box after it changed, and the
+		// merge kept both texts.
+		now, _ := w.app.pageDraftText(key)
+		times := func(text, word string) (n int) {
+			for _, f := range strings.Fields(text) {
+				if f == word {
+					n++
+				}
+			}
+			return n
+		}
+		twice := func(word string) bool { return times(now, word) > times(s.call.text, word) }
+		m.boxes[key] = slices.DeleteFunc(m.boxes[key], func(word string) bool {
+			if !slices.Contains(s.words, word) {
+				return false
+			}
+			if twice(word) {
+				w.mergeKept[word] = true
+				return false
+			}
+			return true
+		})
+		for _, later := range m.sends {
+			if !later.heard && later.terminal && later.team == s.team && later.channel == s.channel && later.thread == s.thread {
+				later.landed = append(later.landed, s.words...)
+			}
+		}
 	}
 }
 
@@ -1599,6 +1802,11 @@ func (w *swWorld) modelAnswer(ans swAnswer) {
 // active one's first and the other's when he switches to it.
 func (w *swWorld) restart() {
 	w.letAllIn()
+	for i := range w.slack.posts {
+		if p := &w.slack.posts[i]; p.by == w && !p.echoed {
+			p.quit = true
+		}
+	}
 	for _, ch := range w.app.UnsyncedDrafts() {
 		c := &swCall{kind: "save", key: ch.Key, team: ch.Key.TeamID, text: ch.Text}
 		if ch.Text == "" {
@@ -1608,6 +1816,10 @@ func (w *swWorld) restart() {
 	}
 	m := w.model
 	m.thread, m.edit, m.broadcast = nil, nil, false
+	m.echoes, m.failed = map[core.DraftKey][]swEchoKept{}, nil // the new slk holds no echo and no failed send
+	for _, save := range m.saves {
+		save.heard = true // the new slk waits for no answer
+	}
 	w.page = swPage{}
 	w.device = draftmodel.NewDevice()
 	w.router = m.team
@@ -1726,10 +1938,9 @@ func (w *swWorld) checkBoxes() string {
 		// A word in limbo that is in the box came back, and is his text
 		// again; one Slack's draft no longer holds cannot come back.
 		atSlack, _ := swWords(w.slack.drafts[k].text)
-		if _, held := w.slack.drafts[k]; held && (m.forgot[k] || m.unheard[k] && w.knowsOf(swKnownUnheardDraft)) {
-			// By the known breaches, a draft Slack holds and slk does not
-			// know of, or one slk stopped following for a send that then
-			// failed, stays there, and its words may come back.
+		if _, held := w.slack.drafts[k]; held && m.forgot[k] {
+			// A draft slk stopped following for a send of the page's that
+			// then failed stays at Slack, and its words may come back.
 			for _, word := range atSlack {
 				if !slices.Contains(m.boxes[k], word) && !slices.Contains(m.limbo[k], word) {
 					m.limbo[k] = append(m.limbo[k], word)
@@ -1979,12 +2190,36 @@ func (w *swWorld) checkShown() string {
 			panes = append(panes, pane{"the thread " + swPlace(m.team, p.channel, p.thread), times(a.threadPanel.Replies(), p.ts), w.threadFrom})
 		}
 		for _, in := range panes {
-			if in.n == 0 && i >= in.from && p.failed && w.knowsOf(swKnownLandedSendUnseen) {
-				w.reached["a message Slack took that slk does not show"]++
-				continue
-			}
 			if in.n > 1 || (in.n == 0 && i >= in.from) {
 				return fmt.Sprintf("with every answer and echo heard, %s shows the message %q, which Slack took, %d times", in.name, p.text, in.n)
+			}
+		}
+	}
+	return ""
+}
+
+// checkSentOnce: a message Slack holds is not also text in a box. It is
+// checked with slk at rest, and asks the model nothing: it reads the
+// messages Slack took and the boxes slk has. Text that is in both goes
+// out a second time when he presses Enter.
+func (w *swWorld) checkSentOnce() string {
+	a := w.app
+	for _, p := range w.slack.posts {
+		if p.by != w || (p.elsewhere && w.knowsOf(swKnownEchoElsewhere)) || (p.quit && w.knowsOf(swKnownQuitBeforeEcho)) {
+			continue
+		}
+		sent, _ := swWords(p.text)
+		if w.knowsOf(swKnownMergeKeepsSent) {
+			sent = slices.DeleteFunc(sent, func(word string) bool { return w.mergeKept[word] })
+		}
+		for _, slots := range [][]compose.Slot{a.compose.Slots(), a.threadCompose.Slots()} {
+			for _, s := range slots {
+				held, _ := swWords(s.Text)
+				for _, word := range sent {
+					if slices.Contains(held, word) {
+						return fmt.Sprintf("with slk at rest, Slack holds the message %q of %s, and the box of %s holds %s: Enter there sends it a second time", p.text, p.where(), swPlace(s.TeamID, s.ChannelID, s.ThreadTS), word)
+					}
+				}
 			}
 		}
 	}
@@ -2065,6 +2300,10 @@ func sendWalkRunWith(t testing.TB, moves []swMove, known map[string]bool, page s
 		return run
 	}
 	if why := w.checkQuiet(); why != "" {
+		run.failed, run.at = why, len(moves)
+		return run
+	}
+	if why := w.checkSentOnce(); why != "" {
 		run.failed, run.at = why, len(moves)
 	}
 	return run

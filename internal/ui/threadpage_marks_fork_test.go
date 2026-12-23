@@ -294,6 +294,7 @@ func TestPageJumpToMarkRefusals(t *testing.T) {
 		{"writing", "a", "T1", func(a *App) {
 			a.focusedPanel = PanelMessages
 			a.SetMode(ModeInsert)
+			a.compose.Focus() // insert mode has the cursor in its box
 			a.compose.SetValue("half a thought")
 		}, "slk is writing a message in the terminal. Send it or press Esc there first."},
 		{"editing", "a", "T1", func(a *App) { a.editing.Begin("C1", "0.5", PanelMessages, "") },

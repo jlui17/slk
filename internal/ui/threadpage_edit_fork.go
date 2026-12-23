@@ -71,7 +71,7 @@ func (a *App) pageEdit(act gui.Action) (tea.Cmd, pageOutcome) {
 	case strings.TrimSpace(text) == "":
 		return nil, refused("An edit needs some text. To remove the message, delete it.")
 	}
-	save, _ := reduceSend(a, EditMessageMsg{ChannelID: act.ChannelID, TS: msg.TS, NewText: a.composerFor(act.ThreadTS).TranslateMentionsForSend(text)})
+	save, _ := reduceSend(a, EditMessageMsg{TeamID: a.activeTeamID, ChannelID: act.ChannelID, TS: msg.TS, NewText: a.composerFor(act.ThreadTS).TranslateMentionsForSend(text)})
 	key := act.ID
 	return func() tea.Msg {
 		answer := save()

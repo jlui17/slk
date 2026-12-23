@@ -1,0 +1,83 @@
+package core
+
+import "github.com/gammons/slk/internal/ids"
+
+// A call that carries what he typed, or deletes a message of his, goes
+// to the workspace he was in when he pressed the key.
+//
+// cmd/slk's switch of workspace names the new one in its router before
+// the App hears of it, so a closure that asks the router for the active
+// workspace when the call starts sends through the workspace being
+// switched to. Forward and RemoveAttachment take the workspace as an
+// argument. Send, Edit, Delete and SendReply do too, through the fields
+// below: the App binds its service to the workspace the key was pressed
+// in (MessageServiceIn, ThreadServiceIn) on the update loop, before the
+// call leaves it. The upload of a send with files does through
+// FileUploadInFunc, which the App is given beside its file service.
+//
+// The fields sit beside upstream's (MessageServiceFuncs.Send and the
+// rest, which name no workspace) instead of changing their signatures,
+// which every fake in upstream's tests writes out. A bundle that sets
+// only upstream's field is called as before.
+
+type (
+	// MessageSendInFunc is MessageSendFunc in the workspace teamID.
+	MessageSendInFunc func(teamID string, channelID ids.ChannelID, text string) Msg
+	// MessageEditInFunc is MessageEditFunc in the workspace teamID.
+	MessageEditInFunc func(teamID string, channelID ids.ChannelID, ts ids.MessageTS, newText string) Msg
+	// MessageDeleteInFunc is MessageDeleteFunc in the workspace teamID.
+	MessageDeleteInFunc func(teamID string, channelID ids.ChannelID, ts ids.MessageTS) Msg
+	// FileUploadInFunc is FileService's Upload in the workspace teamID.
+	FileUploadInFunc func(teamID, channelID, threadTS, caption string, attachments []PendingAttachment) Cmd
+	// ThreadReplySendInFunc is ThreadReplySendFunc in the workspace teamID.
+	ThreadReplySendInFunc func(teamID string, channelID ids.ChannelID, threadTS ids.ThreadTS, text string, broadcast bool) Msg
+)
+
+// MessageServiceIn is svc with Send, Edit and Delete made in the
+// workspace teamID.
+func MessageServiceIn(svc MessageService, teamID string) MessageService {
+	return messageServiceIn{svc, teamID}
+}
+
+type messageServiceIn struct {
+	MessageService
+	teamID string
+}
+
+func (s messageServiceIn) Send(channelID ids.ChannelID, text string) Msg {
+	if a, ok := s.MessageService.(messageAdapter); ok && a.fns.SendIn != nil {
+		return a.fns.SendIn(s.teamID, channelID, text)
+	}
+	return s.MessageService.Send(channelID, text)
+}
+
+func (s messageServiceIn) Edit(channelID ids.ChannelID, ts ids.MessageTS, newText string) Msg {
+	if a, ok := s.MessageService.(messageAdapter); ok && a.fns.EditIn != nil {
+		return a.fns.EditIn(s.teamID, channelID, ts, newText)
+	}
+	return s.MessageService.Edit(channelID, ts, newText)
+}
+
+func (s messageServiceIn) Delete(channelID ids.ChannelID, ts ids.MessageTS) Msg {
+	if a, ok := s.MessageService.(messageAdapter); ok && a.fns.DeleteIn != nil {
+		return a.fns.DeleteIn(s.teamID, channelID, ts)
+	}
+	return s.MessageService.Delete(channelID, ts)
+}
+
+// ThreadServiceIn is svc with SendReply made in the workspace teamID.
+func ThreadServiceIn(svc ThreadService, teamID string) ThreadService {
+	return threadServiceIn{svc, teamID}
+}
+
+type threadServiceIn struct {
+	ThreadService
+	teamID string
+}
+
+func (s threadServiceIn) SendReply(channelID ids.ChannelID, threadTS ids.ThreadTS, text string, broadcast bool) Msg {
+	if a, ok := s.ThreadService.(threadAdapter); ok && a.fns.SendReplyIn != nil {
+		return a.fns.SendReplyIn(s.teamID, channelID, threadTS, text, broadcast)
+	}
+	return s.ThreadService.SendReply(channelID, threadTS, text, broadcast)
+}

@@ -166,6 +166,7 @@ type (
 	SendMessageMsg struct {
 		ChannelID string
 		Text      string
+		TeamID    string // fork: workspace_calls_fork.go
 	}
 	ThreadOpenedMsg struct {
 		ChannelID string
@@ -197,6 +198,7 @@ type (
 		// (reply_broadcast=true; Slack echoes it with the
 		// thread_broadcast subtype).
 		Broadcast bool
+		TeamID    string // fork: workspace_calls_fork.go
 	}
 	ThreadReplySentMsg struct {
 		ChannelID string
@@ -856,12 +858,14 @@ type EditMessageMsg struct {
 	ChannelID string
 	TS        string
 	NewText   string
+	TeamID    string // fork: workspace_calls_fork.go
 }
 
 // DeleteMessageMsg is emitted when the user confirms a delete.
 type DeleteMessageMsg struct {
 	ChannelID string
 	TS        string
+	TeamID    string // fork: workspace_calls_fork.go
 }
 
 // MessageEditedMsg carries the result of the chat.update API call.

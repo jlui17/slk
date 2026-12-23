@@ -146,6 +146,12 @@ func messageRows() []parityGroup {
 			// opens slk's (docs/fork.md, "Editing and deleting").
 			r.toastOnly, r.leaves = true, append(slices.Clone(parityLeaves), "edit", "boxes")
 		}
+		if e.outcome == gui.Failed {
+			// The same when Slack refuses the save: the key's edit stays
+			// open with his text (edit_open_fork.go), and the page keeps
+			// its own.
+			r.leaves = append(slices.Clone(parityLeaves), "edit", "boxes")
+		}
 		editRows = append(editRows, r)
 	}
 	editRows = append(editRows, parityRow{name: "someone else's message", toastOnly: true, outcome: gui.Refused,
