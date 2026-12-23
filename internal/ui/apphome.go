@@ -266,6 +266,11 @@ func (a *App) appHomeKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 	if a.view != ViewAppHome {
 		return nil, false
 	}
+	if s.model.Loading() && key.Matches(msg, a.keys.AppHomeTab) {
+		// The tab key waits for the Home like its other keys; left to
+		// normal mode it would start "set mark".
+		return nil, true
+	}
 	k := normalizeFinderKey(msg)
 	switch k {
 	case "j", "k", "up", "down", "enter", "o", "O", "esc":
