@@ -178,6 +178,23 @@ await key('Enter', { shift: true });
 await type('Second line.');
 e = await ed();
 check('Shift+Enter starts a new line', e.value === `${source} Nice.\nSecond line.`, e);
+// The window narrower: the text wraps to more lines, and the box is the
+// height the text needs at its width (measured on a twin with no most
+// height), as it is when he types.
+const edBox = () => js(`(() => { const a = document.querySelector('.editor textarea'); const twin = a.cloneNode(); twin.style.cssText = 'position:absolute;visibility:hidden;height:auto;max-height:none;width:' + a.offsetWidth + 'px';
+  a.after(twin); twin.value = a.value; const text = twin.scrollHeight + twin.offsetHeight - twin.clientHeight; twin.remove(); return { h: a.offsetHeight, text, w: a.offsetWidth }; })()`);
+const edWide = await edBox();
+await size(520, 900);
+await settle();
+const edThin = await edBox();
+await size(760, 900);
+await settle();
+const edBack = await edBox();
+check('the window narrower with an edit open: its text wraps to more lines and the box is the height the text needs; wide again, the box is as it was',
+  edWide.h === edWide.text && edThin.w < edWide.w && edThin.text > edWide.text && edThin.h === edThin.text && edBack.h === edWide.h && edBack.w === edWide.w, { edWide, edThin, edBack });
+await tab.endHold();
+e = await ed();
+check('... and the edit keeps its text and the cursor', e.open && e.value === `${source} Nice.\nSecond line.` && e.focused, e);
 
 // A moment with no thread (a reconnect) keeps the edit; the same thread back shows it again.
 state.open = false;

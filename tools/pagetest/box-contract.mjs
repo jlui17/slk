@@ -23,6 +23,8 @@
 //   send-state   once a send emptied it, its controls are at once as
 //                they were before he typed
 //   corner       its send control keeps its corner at every height
+//   text-above   text scrolled out of view above it fades at the box's
+//                top, and nothing fades with the text at its top
 //   controls     every control in it is one the table names
 //   press ...    a press on each control leaves the caret in the box
 //   whole WxH    in that window the box and its hints are whole or gone
@@ -46,15 +48,13 @@ import { messageBoxes, otherTextBoxes } from './boxes/table.mjs';
 // row, the fault as he sees it, and the branch that fixes it ('' while
 // none does).
 const known = [
-  { box: 'edit', row: 'refits', branch: 'session-box-height', fault: 'made narrower, the edit box keeps its height and its last lines scroll out of it' },
-  { box: 'session', row: 'after-send', branch: 'session-box-height', fault: 'after a send the box keeps the height of the text that is gone' },
-  { box: 'session', row: 'refits', branch: 'session-box-height', fault: 'made narrower, the box keeps its height and its last lines scroll out of it' },
+  { box: 'edit', row: 'text-above', branch: '', fault: 'text scrolled out of view above the edit box shows no fade: its textarea draws its own border and background, which the fade would take with the text' },
   { box: 'session', row: 'keeps hidden', branch: 'session-box-keeps-text', fault: 'what he typed is thrown away when the panel is hidden and shown again' },
   { box: 'session', row: 'keeps switch', branch: 'session-box-keeps-text', fault: 'what he typed is thrown away when slk shows another thread' },
   { box: 'session', row: 'keeps reload', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload' },
   { box: 'session', row: 'fills', branch: 'session-box-keeps-text', fault: 'what he typed is gone after a reload, so no text comes back to stand at its height' },
   { box: 'session', row: 'send-state', branch: 'session-box-keeps-text', fault: 'after a send the button keeps the word it had with text in the box until slk next draws the panel' },
-  { box: 'session', row: 'placeholder', branch: '', fault: 'a placeholder that wraps is cut to one line while the box is fresh, and makes the box as tall as its lines once text was typed and deleted' },
+  { box: 'session', row: 'placeholder', branch: '', fault: 'a placeholder too long for one line wraps to the box\'s two lines and is cut there, with no ellipsis' },
 ];
 
 const q = JSON.stringify;
@@ -430,6 +430,20 @@ const near = (a, b) => Math.abs(a - b) <= 1;
 // many lines as its row of the table says.
 const high = (m, n) => n * m.line + m.edge;
 const rest = (box, m) => high(m, box.rests);
+// fade is what the box's text fades by at its top: how far its text is
+// scrolled (above), how much of it does not fit (scrolled), how deep the
+// fade is in px (0: none), a line's height and the whole lines it shows.
+const fade = (box) => js(`(() => {
+  const f = document.querySelector(${q(box.field)});
+  const cs = getComputedStyle(f);
+  const mask = cs.webkitMaskImage || cs.maskImage || 'none';
+  const line = parseFloat(cs.lineHeight);
+  return {
+    above: Math.round(f.scrollTop), scrolled: f.scrollHeight - f.clientHeight, line,
+    deep: mask === 'none' ? 0 : parseFloat((mask.match(/([\\d.]+)px\\)$/) || [])[1]),
+    lines: Math.floor((f.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / line),
+  };
+})()`);
 // brief is a measure as a failure prints it.
 const brief = (m) => m && { h: m.h, line: m.line, edge: m.edge, max: m.max, scrolled: m.scrolled, text: `${m.value.length} chars`, caret: [m.start, m.end], cursor: m.focused };
 const layersOpen = () => js('slk.layers.filter((l) => l.open()).map((l) => l.name)');
@@ -814,6 +828,23 @@ const rows = [
       return {
         ok: gaps.every((g) => g.hit && g.left >= -1 && g.right >= -1 && g.bottom >= -1 && g.top >= -1) && same('bottom') && (same('left') || same('right')) && near(tall.h, tall.max),
         detail: { gaps, heights: all.map((m) => m.h), max: tall.max },
+      };
+    },
+  },
+  {
+    id: 'text-above',
+    name: () => 'with more text than the box shows, its first lines scrolled out of view above, the top of its text fades, a line deep (8 px in a box that shows one line), and nothing fades once the text is scrolled back to its top',
+    async run(box) {
+      await fresh(box);
+      await page.type(TALL);
+      await settle();
+      const end = await fade(box);
+      await page.asReader(`(document.querySelector(${q(box.field)}).scrollTop = 0, true)`);
+      await settle();
+      const top = await fade(box);
+      return {
+        ok: end.above > 0 && end.deep === (end.lines >= 2 ? end.line : 8) && top.scrolled > 1 && top.above === 0 && top.deep === 0,
+        detail: { atItsEnd: end, atItsTop: top },
       };
     },
   },

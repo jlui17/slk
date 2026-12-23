@@ -385,6 +385,20 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
    a word's end, with an ellipsis (fitPlaceholder): Chrome draws none of
    its own in a field that has the cursor. */
 .box textarea::placeholder { color: var(--ink-muted); opacity: 1; white-space: nowrap; overflow: hidden; }
+/* A box whose text is scrolled out of view above it says so: the top
+   line of its text fades out (text-above, page.js), with no colour of
+   its own. A box that shows a single line (one-line) fades its top 8 px
+   only: that line is the one he is typing, and it keeps its ink. For the
+   boxes whose textarea paints nothing but its text; an edit's textarea
+   draws its own border and background, which a mask would fade too. */
+.box textarea.text-above, #session .sp-field.text-above {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1lh);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1lh);
+}
+.box textarea.text-above.one-line, #session .sp-field.text-above.one-line {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+}
 .box.on > .rest, .box.off > .rest { display: none; }
 /* Resting with a draft: the draft's first line in --ink-quote and an
    amber DRAFT tag beside the i key cap. Only the box with the keyboard

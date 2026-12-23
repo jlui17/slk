@@ -5354,6 +5354,36 @@ slk.caret = (el, start, end, dir) => {
   if (document.activeElement === el) el.setSelectionRange(start, end, dir);
 };
 
+// fitToText gives a box he writes in (a textarea) the height of its text:
+// a line more for each line of it, a line less for each one taken out, up
+// to the max-height its stylesheet sets, past which the text scrolls
+// inside the box. Every such box calls it after each change of its text
+// or its width (the reply and message boxes, an edit, the Claude Code
+// panel's box): none keeps a height of its own. An empty box is its least
+// height: its placeholder is not text, however many lines it wraps to
+// (the browser counts it in scrollHeight). room(), if given, is the most
+// the box has room for, asked while the box is at its least height.
+slk.fitToText = (area, room = null) => {
+  area.style.height = 'auto';
+  const text = area.value ? area.scrollHeight + area.offsetHeight - area.clientHeight : area.offsetHeight;
+  area.style.height = `${room ? Math.min(text, room()) : text}px`;
+  slk.textAbove(area);
+};
+// textAbove marks a box whose text is scrolled out of view above it
+// (text-above: page.css fades the top of its text), so a box that hides
+// text never looks like one that shows all it holds, and marks the one
+// among them that shows a single line (one-line: a fade a line deep would
+// dim the line he is typing). It is asked after each fit and each scroll
+// of the box.
+slk.textAbove = (area) => {
+  const above = area.scrollTop > 0;
+  area.classList.toggle('text-above', above);
+  area.classList.toggle('one-line', above && area.clientHeight < 2 * parseFloat(getComputedStyle(area).lineHeight));
+};
+addEventListener('scroll', (e) => {
+  if (e.target instanceof HTMLTextAreaElement) slk.textAbove(e.target);
+}, { capture: true, passive: true });
+
 // keep notes that the cursor is in el now, for back() to put it back
 // there, caret and all, after the page took el off and put it (or the
 // same thing drawn again: to, of el's tag and text, once el is gone) back:

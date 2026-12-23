@@ -80,7 +80,7 @@
   const dock = make('div', 'sp-dock');
   const field = make('textarea', 'sp-field');
   field.id = 'session-box';
-  field.rows = 1;
+  field.rows = 2; // its least height, T3 Code's composer's: two lines (fitField)
   field.setAttribute('aria-label', 'Tell Claude Code');
   // The box's button, where T3 Code's composer has its own: Interrupt
   // while the session works and the box is empty (x's move, its square
@@ -515,8 +515,10 @@
       return;
     }
     field.value = '';
+    fitField();
     const giveBack = () => {
       if (!field.value) field.value = text;
+      fitField();
     };
     if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack);
     else send('send-to-session', { text }, giveBack);
@@ -541,9 +543,49 @@
   });
   field.addEventListener('input', () => {
     drawPrimary(false);
-    field.style.height = 'auto';
-    field.style.height = `${Math.min(field.scrollHeight, 160)}px`;
+    fitField(field.selectionStart === field.value.length);
   });
+  // The box's height, as T3 Code's composer's: two lines at least (its
+  // rows), then the height of its text (slk.fitToText) up to the
+  // stylesheet's max-height, past which the text scrolls inside it; no
+  // handle drags it. fitField sets it after every change of the text (his
+  // typing, a send that empties it, a refusal that gives the text back,
+  // another thread's panel) and of the room it has (the panel's size, a
+  // card over the box, the buttons beside it), so it never keeps the
+  // height of text that is gone. In a panel too short for it (under the
+  // thread, in a short window) it takes the whole lines the transcript
+  // has left and no more (fieldRoom), so the options row stays in the
+  // panel, and gives a line up when even two do not fit. The
+  // transcript stays where he has it, at its end or at the line he
+  // scrolled to, and so does the box's own text (the measure moves both).
+  // After his own change with the caret at the text's end, the end is
+  // what the box shows (showEnd): the browser showed the caret before the
+  // button changed (Interrupt to Queue) and narrowed the box, which wraps
+  // the text to more lines than it showed the last of.
+  // fieldRoom is asked with the box at its least height: that height, and
+  // a line more for each whole line the transcript can give up (all but
+  // its padding), or a line less for each the panel lacks already.
+  const fieldRoom = () => {
+    const pad = getComputedStyle(talk);
+    const spare = talk.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) - Math.max(0, panel.scrollHeight - panel.clientHeight);
+    const line = parseFloat(getComputedStyle(field).lineHeight);
+    return field.offsetHeight + Math.floor(spare / line) * line;
+  };
+  function fitField(showEnd = false) {
+    if (!field.clientWidth) return; // the panel is hidden: it fits when it shows
+    const inside = field.scrollTop;
+    slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd ? t.scrollHeight : top; });
+    slk.ownScroll(field, (f) => { f.scrollTop = showEnd ? f.scrollHeight : inside; });
+  }
+  slk.marks.push({ clear() {}, apply: () => fitField() }); // after draw's (above): what slk drew is in the panel
+  new ResizeObserver(() => fitField()).observe(panel);
+  // Its own width changes with the buttons beside it, whoever draws them.
+  let fieldWidth = 0;
+  new ResizeObserver(() => {
+    if (field.clientWidth === fieldWidth) return;
+    fieldWidth = field.clientWidth;
+    fitField();
+  }).observe(field);
   field.addEventListener('focus', () => {
     inPanel = true;
     frameEl.classList.add('session-keys');

@@ -3564,7 +3564,8 @@ the same question.
   back as high as it was typed; it keeps what he typed when its part is
   hidden and shown, drawn again, switched away from and back, and
   across a reload; after a send its controls are at once as before he
-  typed; the send control keeps its corner at every height; a press on
+  typed; the send control keeps its corner at every height; text
+  scrolled out of view above it fades at the box's top; a press on
   each control leaves the caret where it was; and at 960 by 520 and 760
   wide the box, its controls and its hints are whole or gone. It also
   fails on a control in a box that the table does not name. A new box,
@@ -13093,6 +13094,39 @@ opening the thread with its panel.
   denies the ask) and never interrupts; an Enter within the still time
   of slk's change sends nothing and keeps the text. `x` interrupts only
   while a turn runs and only with the keys in the panel, not in the box.
+- **The box's height**, as T3 Code's composer's
+  (ComposerPromptEditorTiptap.tsx: at least two lines, `max-h-52`,
+  `overflow-y-auto`, and nothing to drag): two lines when empty,
+  whatever its placeholder says; then the height of its text, a line
+  more for each line and a line less for each one deleted, up to 208 px,
+  past which the text scrolls inside the box. A send leaves it at two
+  lines, and a refusal that gives the text back gives its height back.
+  One function sizes every box he writes in (`slk.fitToText`: the reply
+  and message boxes, an edit, this one), each up to its own stylesheet's
+  max-height, and each box calls it after every change of its text, his
+  or the page's, and of its width (this one's changes with the buttons
+  beside it), so no box keeps the height of text that is gone. Under
+  the thread in a short window the panel has less room than 208 px: the
+  box takes the whole lines the transcript has left and no more, so the
+  options row and the foot stay in the panel, and its text scrolls
+  inside from there. Where the transcript has no line to give (a window
+  520 px tall) the box is one line, as it was. The transcript stays at
+  its end, or at the line the reader scrolled to, while the box changes
+  height. After a change of his with the caret at the text's end, the
+  box shows that end: the browser shows the caret before the page hears
+  of the change, and the first text in an empty box then changes the
+  button, which narrows the box and wraps the text to more lines (a
+  long prompt pasted into the empty box showed its middle). A box whose
+  text is scrolled out of view above it fades the top line of its text
+  (`slk.textAbove`, a mask with no colour of its own, asked after each
+  fit and each scroll), so a box that hides text never looks like one
+  that shows all it holds: this box and the reply and message boxes. A
+  box that shows a single line fades its top 8 px only: a fade a line
+  deep would dim the line he is typing (8 px alone, tried on every box
+  first, reached only the tips of the tall letters where the hidden text
+  ends at the box's top edge, and showed nothing).
+  Not an edit's box, whose textarea draws its own border and background
+  and would fade them too.
 - **Ending the session is not interrupting a turn**: the header's
   control reads **End session** (`X`, a power shape, quiet), and ends it
   at once, with no question; a new session starts fresh, with no memory

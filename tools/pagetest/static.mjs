@@ -869,6 +869,8 @@ const scrollWriters = [
   ['pinneddrag.js', 'if (by) slk.ownScroll(list, (l) => { l.scrollTop += by; });', "the pinned sidebar's list: a row held near its top or bottom edge scrolls it, a few pixels a frame"],
   ['picker.js', 'if (s) slk.ownScroll(s, (x) => { x.scrollTop = top; });', "the picker's preview: the place it had, given back when slk draws the same thread again"],
   ['session.js', 'const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });', "the Claude Code panel's transcript: at its newest line while he has it there"],
+  ['session.js', 'slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd ? t.scrollHeight : top; });', "the Claude Code panel's transcript: at its newest line, or at the line he has it at, while the box under it changes height"],
+  ['session.js', 'slk.ownScroll(field, (f) => { f.scrollTop = showEnd ? f.scrollHeight : inside; });', "the Claude Code panel's box: its own text where he has it, or its end after he wrote at the end, while the box changes height"],
   ['session.js', "if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });", "the Claude Code panel's transcript: his j"],
   ['session.js', "else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });", "the Claude Code panel's transcript: his k"],
   ['session.js', 'if (above() > 0) slk.ownScroll(talk, (t) => { t.scrollTop -= above(); });', "the Claude Code panel's transcript: his r, click or o on a line of background work, its first line at the view's top when what it opened is taller than the view"],

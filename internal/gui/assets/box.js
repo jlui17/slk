@@ -483,8 +483,7 @@ function makeBox(dock, o) {
     if (!shell.clientWidth) return;
     area.style.height = '';
     if (shell.classList.contains('draft')) return; // one line, as the stylesheet sets it
-    area.style.height = 'auto';
-    area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`;
+    slk.fitToText(area);
   }
 
   area.addEventListener('keydown', (e) => {

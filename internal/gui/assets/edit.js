@@ -166,8 +166,7 @@
   }
 
   function fit() {
-    area.style.height = 'auto';
-    area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`;
+    slk.fitToText(area);
   }
 
   area.addEventListener('keydown', (e) => {
@@ -181,6 +180,15 @@
     }
   });
   area.addEventListener('input', fit);
+  // The box fits again when its width changes (the window, a column
+  // dragged, the Claude Code panel shown beside the thread): its text
+  // wraps anew.
+  let width = 0;
+  new ResizeObserver(() => {
+    if (form.clientWidth === width) return;
+    width = form.clientWidth;
+    if (width) fit();
+  }).observe(form);
   // The buttons take their click without taking the cursor out of the box.
   for (const b of form.querySelectorAll('button')) b.addEventListener('mousedown', (e) => e.preventDefault());
   form.querySelector('.save').addEventListener('click', save);

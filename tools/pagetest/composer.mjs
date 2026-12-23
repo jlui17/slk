@@ -282,6 +282,42 @@ await sleep(250);
 check('another page\'s write shows in this page\'s box', (await boxState()).value === other.text, await boxState());
 
 await shot('760-composer.png');
+
+// ---------- text scrolled out of view above the box ----------
+// A box that hides text above it fades the top of its text, a line deep
+// (text-above, page.js), so it never looks like a box that shows all it
+// holds; with the text at its top, and once a send empties the box, the
+// fade is gone.
+const fade = async () => {
+  await sleep(200);
+  return js('(() => { const cs = getComputedStyle(box); const mask = cs.webkitMaskImage || cs.maskImage || "none"; return { top: Math.round(box.scrollTop), most: box.scrollHeight - box.clientHeight, fades: mask !== "none", deep: parseFloat((mask.match(/([\\d.]+)px\\)$/) || [])[1]), line: parseFloat(cs.lineHeight), len: box.value.length }; })()');
+};
+await tab.key('i');
+await js('box.value = ""; box.dispatchEvent(new Event("input"))');
+await sleep(400);
+let faded = await fade();
+check('the box empty: nothing fades', faded.len === 0 && faded.top === 0 && !faded.fades, faded);
+await type(Array.from({ length: 16 }, (_, i) => `line ${i + 1} of a long reply`).join('\n'));
+faded = await fade();
+check('more lines than the box shows, the first ones scrolled out above: the top of its text fades', faded.most > 0 && faded.top > 0 && faded.fades, faded);
+check('the box shows more than one line of it: the fade is one line deep', faded.deep === faded.line, faded);
+await tab.asReader('(box.scrollTop = 0, true)');
+faded = await fade();
+check('the same text scrolled back to its top: nothing fades', faded.most > 0 && faded.top === 0 && !faded.fades, faded);
+await tab.asReader('(box.scrollTop = box.scrollHeight, true)');
+faded = await fade();
+check('scrolled down again, it fades again', faded.top > 0 && faded.fades, faded);
+mark = posts.length;
+await sleep(450);
+await tab.key('Enter');
+await sleep(400);
+const long = posts.slice(mark).find((x) => x.type === 'reply');
+slots['C1/1.0'] = '';
+if (long) state.outcomes.push([long.id, 'pending']);
+push('box', 'outcomes');
+faded = await fade();
+check('a send empties the box, and nothing fades', !!long && faded.len === 0 && faded.top === 0 && !faded.fades, { sent: !!long, faded });
+
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();

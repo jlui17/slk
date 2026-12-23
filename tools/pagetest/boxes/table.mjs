@@ -98,7 +98,7 @@ export const messageBoxes = [
     made: ["session.js make('textarea', 'sp-field')"],
     look: 't3',
     field: '#session-box',
-    rests: 1,
+    rests: 2,
     frame: '#session .sp-boxrow',
     regions: ['#session .sp-boxrow', '#session .sp-opts'],
     send: { sel: '#session .sp-send', then: 'empties', changes: 'working' },

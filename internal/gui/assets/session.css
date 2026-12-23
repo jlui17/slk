@@ -128,7 +128,7 @@
 }
 [data-look="t3"] #session .sp-boxrow:focus-within { border-color: var(--keys-mark); }
 [data-look="t3"] #session .sp-field {
-  flex: 1; min-width: 0; min-height: 22px; max-height: 160px; resize: none; border: 0; padding: 1px 0; background: none;
+  flex: 1; min-width: 0; min-height: 22px; max-height: 208px; resize: none; border: 0; padding: 1px 0; background: none;
   font: 400 14px/22px var(--body-face); color: var(--ink-bold); outline: none;
 }
 [data-look="t3"] #session .sp-field::placeholder { color: var(--ink-muted); opacity: 1; }
