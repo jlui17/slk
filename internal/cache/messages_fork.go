@@ -44,3 +44,24 @@ func (db *DB) UpsertMessages(msgs []Message) error {
 	debuglog.Cache("UpsertMessages: count=%d channel=%s", len(msgs), msgs[0].ChannelID)
 	return nil
 }
+
+// MarkMessageEdited records that Slack stamped a cached message edited:
+// raw_json gets an `edited` object, the key a fetched message carries
+// and the one a reader of the row looks for. An object already there
+// (Slack's, with the editor and the time) is kept; a message_changed
+// event hands slk only the fact, so a row first stamped here gets an
+// empty one. A message that is not cached, or was deleted, is left
+// alone, as ApplyMessageChange leaves it, and one already stamped is
+// not written again: Slack sends the event for every edit.
+func (db *DB) MarkMessageEdited(channelID, ts string) error {
+	_, err := db.conn.Exec(`
+		UPDATE messages SET
+			raw_json = json_patch(CASE WHEN json_valid(raw_json) THEN raw_json ELSE '{}' END, '{"edited":{}}')
+		WHERE channel_id = ? AND ts = ? AND is_deleted = 0
+			AND CASE WHEN json_valid(raw_json) THEN json_type(raw_json, '$.edited') END IS NOT 'object'
+	`, channelID, ts)
+	if err != nil {
+		return fmt.Errorf("marking message edited: %w", err)
+	}
+	return nil
+}

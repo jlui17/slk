@@ -356,7 +356,7 @@ func RenderMessage(msg MessageItem, width int, rc *RenderContext, opt RenderOpti
 	}
 
 	var editedMark string
-	if opt.EditedMark && msg.IsEdited {
+	if opt.EditedMark && msg.ShowsEditedMark() { // fork: core/edited_mark_fork.go
 		editedMark = " " + styles.Timestamp.Render("(edited)")
 	}
 	// Blocks that render the body suppress Slack's notification-fallback

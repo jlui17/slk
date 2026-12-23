@@ -236,6 +236,7 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 		// skip the fetch of what was missed.
 		if changed {
 			h.cacheChange(channelID, ts, text, threadTS, files, blocks, attachments, room)
+			h.cacheEdited(channelID, ts, edited) // fork: history_edited_fork.go
 		} else {
 			synthetic := slack.Message{Msg: slack.Msg{
 				Type:            "message",

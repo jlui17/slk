@@ -193,11 +193,14 @@ cmd/slk/grid_classification_test.go	inplace	func TestNotifyOnce
 cmd/slk/grid_dedupe.go	inplace	var gridPerWorkspaceFrames			
 cmd/slk/history.go	hook	func convertAndCacheHistory	.UpsertMessages		
 cmd/slk/history.go	hook	func convertAndCacheHistory	.apply		
+cmd/slk/history.go	hook	func convertAndCacheHistory	editedBySlack	a message already edited when slk fetched it carries Slack's edited object and is marked (edited), as the Slack app marks it; upstream set the mark only from a message_changed event	TestEditedMark_OnMessagesEditedBeforeTheyWereLoaded
 cmd/slk/history.go	hook	func convertAndCacheHistory	newUserNameFill		
 cmd/slk/history.go	hook	func convertAndCacheHistory	usernames.Store		
+cmd/slk/history.go	hook	func enrichCachedRow	editedInRawJSON	a cached message reads back edited when its raw_json carries Slack's edited object, so a restart and a second slk on the cache draw the mark	TestEditedMark_OnMessagesEditedBeforeTheyWereLoaded
 cmd/slk/history.go	hook	func enrichCachedRow	userNameFill		
 cmd/slk/history.go	hook	func fetchChannelMessages	.UpsertMessages		
 cmd/slk/history.go	hook	func fetchChannelMessages	.apply		
+cmd/slk/history.go	hook	func fetchChannelMessages	editedBySlack	as in convertAndCacheHistory	TestEditedMark_OnMessagesEditedBeforeTheyWereLoaded
 cmd/slk/history.go	hook	func fetchChannelMessages	newUserNameFill		
 cmd/slk/history.go	hook	func fetchChannelMessages	usernames.Store		
 cmd/slk/history.go	hook	func fetchMessagesAround	usernames.Store		
@@ -365,6 +368,7 @@ cmd/slk/reconnect_sync_test.go	decl		func TestSyncOnReconnect_RefreshesThreadsBa
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnAssistantStatus	.sendAssistantStatus		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.CountChannelMention		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.apply		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.cacheEdited	an edit that arrives as an event stamps the cached row edited; upstream's cacheChange writes the new content and not that it was edited	TestEditedMark_LiveEditIsMarkedWhenReadBackFromTheCache
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.dispatchBackgroundThreadReply		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.shouldNotify		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	newUserNameFill		
@@ -1570,6 +1574,7 @@ internal/ui/messages/render_body_only_test.go	hook	func TestDraftRenderContextHa
 internal/ui/messages/render_body_only_test.go	hook	func TestRenderMessageBodyOnly	GutterCols		
 internal/ui/messages/render_body_only_test.go	inplace	func TestDraftRenderContextHasNoImages			
 internal/ui/messages/render_body_only_test.go	inplace	func TestRenderMessageBodyOnly			
+internal/ui/messages/render_message.go	hook	func RenderMessage	.ShowsEditedMark	"(edited)" is drawn only on a message a person edited, as in Slack: an app's message and a system notice carry Slack's edited stamp and show no label; the rule is one function the panes and the page share	TestEditedMarkOnlyOnAPersonsMessage
 internal/ui/messages/render_message.go	hook	func RenderMessage	BlockkitContextFork		
 internal/ui/messages/render_message.go	hook	func RenderMessage	CodeWidth x2		
 internal/ui/messages/render_message.go	hook	func RenderMessage	ColumnMargin x4		

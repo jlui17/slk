@@ -174,6 +174,7 @@ var reduceThreads reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 						if parentMsg.Subtype == "" {
 							parentMsg.Subtype = cached[0].Subtype
 						}
+						parentMsg.IsEdited = cached[0].IsEdited // fork: the summary has no edited stamp either
 					}
 				}
 			}

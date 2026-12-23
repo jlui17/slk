@@ -199,7 +199,7 @@ func (r *renderer) message(m core.MessageItem, cont bool) string {
 	}
 	text += r.blocks(m.Blocks)
 	r.marking = false
-	if m.IsEdited {
+	if m.ShowsEditedMark() {
 		const mark = `<span class="edited">(edited)</span>`
 		if i := strings.LastIndex(text, editedSpot); i >= 0 {
 			text = text[:i] + mark + text[i:]

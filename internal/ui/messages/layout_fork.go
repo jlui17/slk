@@ -318,7 +318,7 @@ func placeBlockRows(out *RenderedMessage, sixel []SixelImage, buttons []entrylis
 // body text, on the last row when it fits and on a row of its own when
 // not, as Slack draws it after the text.
 func editedAfterBody(wrapped string, msg MessageItem, opt RenderOptions, width int) string {
-	if !opt.Continuation || !opt.EditedMark || !msg.IsEdited || wrapped == "" {
+	if !opt.Continuation || !opt.EditedMark || !msg.ShowsEditedMark() || wrapped == "" {
 		return wrapped
 	}
 	mark := styles.Timestamp.Render("(edited)")

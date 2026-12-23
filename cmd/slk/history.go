@@ -129,6 +129,7 @@ func convertAndCacheHistory(client *slackclient.Client, channelID string, histor
 			Attachments:       extractAttachments(m.Files),
 			Blocks:            extractBlocks(m.Blocks),
 			LegacyAttachments: extractLegacyAttachments(m.Attachments),
+			IsEdited:          editedBySlack(m), // fork: history_edited_fork.go
 			BotID:             m.BotID,
 			HuddleRoom:        resolveHuddleUsers(huddleRoom, fill, db, userRequesterFor(router, client.TeamID())),
 		}
@@ -505,6 +506,7 @@ func enrichCachedRow(
 		Attachments:       attachments,
 		Blocks:            blocks,
 		LegacyAttachments: legacy,
+		IsEdited:          editedInRawJSON(m.RawJSON), // fork: history_edited_fork.go
 		BotID:             botID,
 		HuddleRoom:        resolveHuddleUsers(roomFromRawJSON(m.RawJSON), fill, db, userRequesterFor(router, m.WorkspaceID)),
 	}
@@ -678,6 +680,7 @@ func fetchChannelMessages(client *slackclient.Client, channelID string, db *cach
 			Attachments:       extractAttachments(m.Files),
 			Blocks:            extractBlocks(m.Blocks),
 			LegacyAttachments: extractLegacyAttachments(m.Attachments),
+			IsEdited:          editedBySlack(m), // fork: history_edited_fork.go
 			BotID:             m.BotID,
 			HuddleRoom:        resolveHuddleUsers(huddleRoom, fill, db, userRequesterFor(router, client.TeamID())),
 		}
@@ -801,6 +804,7 @@ func fetchThreadRepliesErr(client *slackclient.Client, channelID, threadTS strin
 			Attachments:       extractAttachments(m.Files),
 			Blocks:            extractBlocks(m.Blocks),
 			LegacyAttachments: extractLegacyAttachments(m.Attachments),
+			IsEdited:          editedBySlack(m), // fork: history_edited_fork.go
 			BotID:             m.BotID,
 			HuddleRoom:        resolveHuddleUsers(huddleRoom, fill, db, userRequesterFor(router, client.TeamID())),
 		}
