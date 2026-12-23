@@ -58,10 +58,13 @@ import (
 //     which is as it was.
 //
 // The older builds are derived, not listed: the newest acrossNewest
-// commits of HEAD's first-parent line that changed the cache package's
-// code, none from before acrossSince, and the upstream commit the fork
-// last merged (tools/fork-boundary.tsv). A commit that changes the
-// cache is in the set from the next commit on.
+// commits that changed the cache package's code on the first-parent
+// line of the newest commit HEAD shares with main (acrossFrom), none
+// from before acrossSince, and the upstream commit the fork last merged
+// (tools/fork-boundary.tsv). They are main's builds, the ones the
+// owner's slks run; a branch's own commits are checked only when
+// -acrossbinaries.commits names them by hash. A commit that changes the
+// cache is in the set once it is on main.
 //
 // What it does not see: what an older slk's own code does with a value
 // it reads (the cache hands it over as stored), a method only the
@@ -87,6 +90,16 @@ import (
 // cache is not. Each costs the test about a third of a second.
 const acrossNewest = 20
 
+// acrossSeeds is the seeds of the calls, each a walk of its own for
+// every older build. A walk reaches only the rows its calls happen to
+// leave, and one seed left six builds with no session row that had no
+// end sentence, so a start that rewrote such rows passed them; the same
+// builds fail at seed 2. Each seed costs the test as long again as one
+// (7 s for 21 builds; the walks are the cost, a build is made once), so
+// there are two: with three the test took 25 s, and 46 s on a busy
+// machine.
+var acrossSeeds = []uint64{1, 2}
+
 // acrossSince is the oldest commit checked: the fork's merge of
 // upstream's 9ae12fb0. Builds from before it do not hold beside this
 // tree, by migrations no change here takes back: upstream's migration
@@ -109,8 +122,8 @@ const acrossPaths = "internal/cache :(exclude)*_test.go :(exclude)internal/cache
 // the app's build is older than every build of the set.
 
 var (
-	acrossCommits = flag.String("acrossbinaries.commits", "", "the older commits to check, by hash and comma; or a number, for that many of the newest commits that changed the cache's code; or all")
-	acrossSeed    = flag.Uint64("acrossbinaries.seed", 1, "the seed of the calls")
+	acrossCommits = flag.String("acrossbinaries.commits", "", "the older commits to check, by hash and comma; or a number, for that many of main's newest commits that changed the cache's code; or all, for every one of main's")
+	acrossSeed    = flag.Uint64("acrossbinaries.seed", 0, "the one seed of the calls; 0 for the set's seeds (acrossSeeds)")
 	acrossSteps   = flag.Int("acrossbinaries.steps", 600, "how many calls each build makes")
 )
 
@@ -881,21 +894,25 @@ func (r *acrossRun) emptiedGroupUndo(t *testing.T) {
 // -acrossbinaries.commits names.
 func acrossOlderCommits(t *testing.T) (commits []string, theSet bool) {
 	t.Helper()
+	from, where := acrossFrom()
 	switch flag := *acrossCommits; {
 	case flag == "":
-		commits = acrossChanged(t, acrossNewest, acrossSince)
+		t.Log(where)
+		commits = acrossChanged(t, from, acrossNewest, acrossSince)
 		if len(commits) == 0 {
-			t.Fatalf("git names no commit of HEAD's history since %.8s (acrossSince) that changed the cache's code, so no older build would be checked: acrossChanged in acrossbinaries_harness_fork_test.go asks git for them by the cache package's path", acrossSince)
+			t.Fatalf("git names no commit of %.8s's history since %.8s (acrossSince) that changed the cache's code, so no older build would be checked: acrossChanged in acrossbinaries_harness_fork_test.go asks git for them by the cache package's path", from, acrossSince)
 		}
 		if base := acrossUpstreamBase(t); !slices.Contains(commits, base) {
 			commits = append(commits, base)
 		}
 		return commits, true
 	case flag == "all":
-		return acrossChanged(t, 0, ""), false
+		t.Log(where)
+		return acrossChanged(t, from, 0, ""), false
 	default:
 		if n, err := strconv.Atoi(flag); err == nil && n > 0 && n < 1000 {
-			return acrossChanged(t, n, ""), false
+			t.Log(where)
+			return acrossChanged(t, from, n, ""), false
 		}
 		for _, c := range strings.Split(flag, ",") {
 			full, err := acrossGit("rev-parse", "--verify", c+"^{commit}")
@@ -919,7 +936,14 @@ func TestAcrossBinaries(t *testing.T) {
 	if len(commits) == 0 {
 		t.Fatal("-acrossbinaries.commits names no commit, so nothing is checked")
 	}
-	newerAlone := acrossWalkAlone(t, newer, *acrossSeed, *acrossSteps)
+	seeds := acrossSeeds
+	if *acrossSeed != 0 {
+		seeds = []uint64{*acrossSeed}
+	}
+	newerAlone := map[uint64]*acrossAlone{}
+	for _, seed := range seeds {
+		newerAlone[seed] = acrossWalkAlone(t, newer, seed, *acrossSteps)
+	}
 	newFile := acrossOpenFile(t, filepath.Join(dir, "new.db"))
 	if err := newer.start(t).open(newFile.path); err != nil {
 		t.Fatalf("this tree cannot start on a new file: %v", err)
@@ -935,49 +959,54 @@ func TestAcrossBinaries(t *testing.T) {
 				if err != nil {
 					t.Fatalf("building the cache of %s: %v", commit[:8], err)
 				}
-				r := &acrossRun{older: older, newer: newer, newerAlone: newerAlone, newCols: newCols, newMade: newMade, seed: *acrossSeed, steps: *acrossSteps}
-				r.found.older = older
-				if olderAlone := r.migrated(t); olderAlone != nil {
-					r.inTurn(t, olderAlone)
-				}
-				// In a test of its own: when the case's own calls are
-				// refused it stops, and what the walks found still prints.
-				t.Run("Undo", r.emptiedGroupUndo)
-				mu.Lock()
-				for id := range r.found.known {
-					known[id] = true
-				}
-				mu.Unlock()
-				found := r.found.sorted()
-				if len(found) == 0 {
-					return
-				}
-				var b strings.Builder
-				fmt.Fprintf(&b, "a slk built from %s (%s) and a slk built from this tree, on one cache: what does not hold, in %d places. Run it again with: tools/go.sh test ./internal/cache/ -run TestAcrossBinaries -acrossbinaries.commits=%s -acrossbinaries.seed=%d -acrossbinaries.steps=%d\n",
-					older.name, older.what, len(found), older.name, r.seed, r.steps)
-				advised := map[string]bool{}
-				for i, f := range found {
-					if i == 12 {
-						fmt.Fprintf(&b, "  and %d more.\n", len(found)-i)
-						break
+				for i, seed := range seeds {
+					r := &acrossRun{older: older, newer: newer, newerAlone: newerAlone[seed], newCols: newCols, newMade: newMade, seed: seed, steps: *acrossSteps}
+					r.found.older = older
+					if olderAlone := r.migrated(t); olderAlone != nil {
+						r.inTurn(t, olderAlone)
 					}
-					fmt.Fprintf(&b, "  %s [%s: %s]", f.sentence, f.sentence, f.key)
-					if f.count > 1 {
-						fmt.Fprintf(&b, " (%d times; the first)", f.count)
+					// In a test of its own: when the case's own calls are
+					// refused it stops, and what the walks found still prints.
+					// Its calls are fixed, so it runs with one seed's walks.
+					if i == 0 {
+						t.Run("Undo", r.emptiedGroupUndo)
 					}
-					fmt.Fprintf(&b, ":\n    %s\n", f.first)
-					if !advised[f.sentence] {
-						advised[f.sentence] = true
-						fmt.Fprintf(&b, "    %s\n", acrossAdvice[f.sentence])
+					mu.Lock()
+					for id := range r.found.known {
+						known[id] = true
 					}
+					mu.Unlock()
+					found := r.found.sorted()
+					if len(found) == 0 {
+						continue
+					}
+					var b strings.Builder
+					fmt.Fprintf(&b, "a slk built from %s (%s) and a slk built from this tree, on one cache: what does not hold, in %d places. Run it again with: tools/go.sh test ./internal/cache/ -run TestAcrossBinaries -acrossbinaries.commits=%s -acrossbinaries.seed=%d -acrossbinaries.steps=%d\n",
+						older.name, older.what, len(found), older.name, r.seed, r.steps)
+					advised := map[string]bool{}
+					for i, f := range found {
+						if i == 12 {
+							fmt.Fprintf(&b, "  and %d more.\n", len(found)-i)
+							break
+						}
+						fmt.Fprintf(&b, "  %s [%s: %s]", f.sentence, f.sentence, f.key)
+						if f.count > 1 {
+							fmt.Fprintf(&b, " (%d times; the first)", f.count)
+						}
+						fmt.Fprintf(&b, ":\n    %s\n", f.first)
+						if !advised[f.sentence] {
+							advised[f.sentence] = true
+							fmt.Fprintf(&b, "    %s\n", acrossAdvice[f.sentence])
+						}
+					}
+					t.Error(b.String())
 				}
-				t.Error(b.String())
 			})
 		}
 	})
 	// The list is judged by a whole run of the set: not by hand on other
 	// commits or other calls, and not when a build's run stopped early.
-	if !theSet || *acrossSeed != 1 || *acrossSteps != 600 || t.Failed() {
+	if !theSet || *acrossSeed != 0 || *acrossSteps != 600 || t.Failed() {
 		return
 	}
 	for id, k := range acrossKnown {

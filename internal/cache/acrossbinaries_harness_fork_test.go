@@ -74,18 +74,72 @@ func acrossHistory(t *testing.T) {
 	}
 }
 
-// acrossChanged is the newest n commits of HEAD's first-parent line
+// acrossMainRefs is where main is looked for, in this order: the local
+// branch, then the remote's (a clone that has not checked main out).
+var acrossMainRefs = []string{"refs/heads/main", "refs/remotes/origin/main"}
+
+// acrossFrom is the commit whose first-parent line the older builds are
+// taken from: the newest commit HEAD shares with main. The slks on the
+// owner's machine are built from main, so main's commits are the older
+// builds; a branch's own commits were never one. On main that commit is
+// HEAD. In a worktree it is where the branch left main or last merged
+// it (a worktree reads the repository's refs). In the landing gate's
+// worktree, squashed commits on top of main, it is main's tip. where
+// says which, for the test's log.
+//
+// With no main to be found (a clone of one branch alone) it is HEAD,
+// as it was before, and where says so: on a branch the older builds
+// are then the branch's own commits, and a fault in what main's builds
+// stored can pass.
+func acrossFrom() (commit, where string) {
+	for _, ref := range acrossMainRefs {
+		if _, err := acrossGit("rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil {
+			continue
+		}
+		base, err := acrossGit("merge-base", "HEAD", ref)
+		if err != nil || base == "" {
+			continue
+		}
+		return base, fmt.Sprintf("the older builds are main's: the commits of the first-parent line of %.8s, the newest commit HEAD shares with %s", base, ref)
+	}
+	return "HEAD", fmt.Sprintf("NO MAIN FOUND: none of %s is a commit HEAD shares history with, so the older builds are the commits of HEAD's own first-parent line. On a branch those are the branch's own commits and not the builds the owner's slks run, so this run does not show that this tree holds beside them. Fetch main (git fetch origin main) and run it again",
+		strings.Join(acrossMainRefs, ", "))
+}
+
+// The older builds come from main's line wherever HEAD is, and with no
+// main to be found from HEAD's own, said in words a reader cannot miss
+// in the test's log.
+func TestAcrossFrom_MainsLineOrSaysThereIsNoMain(t *testing.T) {
+	acrossHistory(t)
+	refs := acrossMainRefs
+	defer func() { acrossMainRefs = refs }()
+
+	if from, where := acrossFrom(); from != "HEAD" {
+		if _, err := acrossGit("merge-base", "--is-ancestor", from, "HEAD"); err != nil {
+			t.Errorf("the older builds are taken from %s, which is not in HEAD's history: %v", from, err)
+		}
+		if !strings.Contains(where, "the older builds are main's") {
+			t.Errorf("with main found, the test's log says %q, want that the older builds are main's", where)
+		}
+	}
+	acrossMainRefs = []string{"refs/heads/no-branch-of-this-name"}
+	if from, where := acrossFrom(); from != "HEAD" || !strings.HasPrefix(where, "NO MAIN FOUND") {
+		t.Errorf("with no main, the older builds are taken from %q and the test's log says %q, want HEAD and a line that starts NO MAIN FOUND", from, where)
+	}
+}
+
+// acrossChanged is the newest n commits of from's first-parent line
 // that changed the cache package's code (acrossPaths), newest first,
 // back to the commit since when since is one; every one when n is 0.
-func acrossChanged(t *testing.T, n int, since string) []string {
+func acrossChanged(t *testing.T, from string, n int, since string) []string {
 	t.Helper()
 	args := []string{"log", "--first-parent", "--format=%H"}
 	if n > 0 {
 		args = append(args, "-n", strconv.Itoa(n))
 	}
-	revs := "HEAD"
+	revs := from
 	if since != "" {
-		revs = since + "^..HEAD"
+		revs = since + "^.." + from
 	}
 	args = append(append(args, revs, "--"), strings.Fields(acrossPaths)...)
 	out, err := acrossGit(args...)
