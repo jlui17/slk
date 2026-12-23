@@ -114,6 +114,11 @@ def relay(tcp_conn, unix_path):
     # herdr answers a request that is already waiting when it accepts the
     # connection at once, and one that lands even 1ms later about 250ms
     # late, so the relay connects only once slk's request is here.
+    # The request follows the connect in a call of its own (a sendto that
+    # connects is refused on a stream socket), so a herdr that reads the
+    # moment it accepts can still be ahead of it and answer that one late:
+    # 63 of 3000 requests against a stand-in process that does, on a busy
+    # machine, and 2 of 3000 against one that starts a thread first.
     tcp_conn.settimeout(HERDR_FIRST_BYTES_TIMEOUT)
     try:
         first = tcp_conn.recv(65536)

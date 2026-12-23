@@ -272,28 +272,51 @@ class HerdrRelay(unittest.TestCase):
         self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.server.bind(("127.0.0.1", 0))
         self.server.listen()
-        threading.Thread(target=bridge.serve_herdr, args=(self.server, self.sock), daemon=True).start()
+        self.relay = threading.Thread(target=self.serve, daemon=True)
+        self.relay.start()
+
+    def serve(self):
+        # serve_herdr ends when its listener closes, by the error of its
+        # accept: taken here, and waited for in tearDown, so that no thread
+        # is left writing a traceback as the interpreter exits.
+        try:
+            bridge.serve_herdr(self.server, self.sock)
+        except OSError:
+            pass
 
     def tearDown(self):
         self.herdr.close()
         self.server.close()
+        self.relay.join(5)
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def connect(self):
         return socket.create_connection(self.server.getsockname(), timeout=2)
 
-    def test_request_reaches_herdr_before_it_accepts(self):
+    def ask(self, c):
+        """Sends one request on c and answers herdr's reply."""
+        c.sendall(b'{"id":"1","method":"pane.get","params":{}}\n')
+        c.shutdown(socket.SHUT_WR)
+        reply = c.makefile("rb").readline()
+        c.close()
+        return reply
+
+    def test_connects_to_herdr_only_once_the_request_is_here(self):
+        # The relay connects to herdr once it has slk's request and not
+        # before (relay), so a client that has sent nothing has no
+        # connection to herdr: not even after a client that came later has
+        # had its whole answer, by when a relay that connected as it
+        # accepted would have. Counted in connections, not timed: herdr
+        # takes a connection the moment the relay makes it, so on a busy
+        # machine it can look before the request, sent a call later, is
+        # there, and answer 250 ms late through a relay that is right.
         self.herdr = FakeHerdr(self.sock)
-        for _ in range(3):
-            c = self.connect()
-            start = time.monotonic()
-            c.sendall(b'{"id":"1","method":"pane.get","params":{}}\n')
-            c.shutdown(socket.SHUT_WR)
-            reply = c.makefile("rb").readline()
-            took = time.monotonic() - start
-            c.close()
-            self.assertEqual(reply, b'{"id":"1","result":{"type":"ok"}}\n')
-            self.assertLess(took, 0.15, "herdr saw the request only after it accepted")
+        ok = b'{"id":"1","result":{"type":"ok"}}\n'
+        silent = self.connect()
+        self.assertEqual(self.ask(self.connect()), ok)
+        self.assertEqual(self.herdr.accepted, 1, "the relay connected to herdr for a client that had sent nothing")
+        self.assertEqual(self.ask(silent), ok)
+        self.assertEqual(self.herdr.accepted, 2)
 
     def test_drops_a_client_that_sends_nothing(self):
         self.herdr = FakeHerdr(self.sock)
