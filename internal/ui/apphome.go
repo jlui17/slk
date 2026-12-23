@@ -19,7 +19,6 @@ import (
 	"github.com/gammons/slk/internal/ui/messages"
 	"github.com/gammons/slk/internal/ui/overlay"
 	"github.com/gammons/slk/internal/ui/styles"
-	"github.com/gammons/slk/internal/ui/wintree"
 )
 
 // appHomeWait is how long o or O on a button waits for the app's
@@ -147,33 +146,6 @@ func (a *App) openAppDM(channelID, name string, onHome bool) tea.Cmd {
 		home, err := svc.Load(ctx, teamID, channelID)
 		return appHomeLoadedMsg{teamID: teamID, channelID: channelID, home: home, err: err}
 	})
-}
-
-// appDMResolved takes the peer of the DM on screen resolving as an app
-// when slk opened the DM as a person's. On a first run slk has read no
-// one, and a link on the command line opens the DM before its peer is
-// read; the sidebar row turns into the app's on this message, and so
-// does the open conversation: its name and kind in the header, the
-// status bar, the message box and its windows, the probe of whether
-// the app takes messages, and its Home, as a select of the app's row
-// brings them. The messages stay on screen, as for a link into the DM.
-func (a *App) appDMResolved(m DMNameResolvedMsg) tea.Cmd {
-	if !m.IsBot || m.ChannelID != a.activeChannelID || a.messagepane.ChannelType() != "dm" {
-		return nil
-	}
-	for _, id := range a.wins.Leaves() {
-		if ch, ok := a.wins.Channel(id); ok && ch.ID == m.ChannelID {
-			a.wins.SetChannel(id, wintree.Channel{ID: ch.ID, Name: m.DisplayName, Type: "app"})
-		}
-	}
-	for _, mm := range a.modelsForChannel(m.ChannelID) {
-		a.presence.setChannelHeader(a, mm, m.DisplayName, m.ChannelID)
-		mm.SetChannelType("app")
-	}
-	a.statusbar.SetChannel(m.DisplayName)
-	a.statusbar.SetChannelType("app")
-	a.compose.SetChannel(m.DisplayName)
-	return tea.Batch(teaCmd(a.channels.MessagingCapability(ids.ChannelID(m.ChannelID))), a.openAppDM(m.ChannelID, m.DisplayName, false))
 }
 
 // closeAppHome leaves the app DM: the Home tab, if shown, gives way to

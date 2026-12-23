@@ -130,7 +130,7 @@ var reduceWorkspace reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 			break
 		}
 		a.SetChannels(items)
-		return a.appDMResolved(m), true // fork: apphome.go, the DM on screen turns into the app's
+		return a.shownDMResolved(m), true // fork: dm_resolved_fork.go, the DM on screen follows its row
 
 	case ChannelResolvedMsg:
 		if m.TeamID != a.activeTeamID {

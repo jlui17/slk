@@ -1943,8 +1943,8 @@ internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.applyActiveC
 internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.closeAppHome		
 internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.dismissAppShortcuts		
 internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.setWorkspaceDomain		
-internal/ui/reducer_workspace.go	hook	var reduceWorkspace	.appDMResolved	a DM opened before slk had read its peer (a first run, a link on the command line) turns into the app's DM on screen when the peer resolves as an app: its name, its tab row and m for its Home; upstream turns only the sidebar row	TestAppHome_DMResolvedAsAnAppGetsItsTabs
 internal/ui/reducer_workspace.go	hook	var reduceWorkspace	.noteAgentThreadUserResolved		
+internal/ui/reducer_workspace.go	hook	var reduceWorkspace	.shownDMResolved	a DM opened before slk had read its peer (a first run, a link on the command line) follows its row when the peer resolves: the name in its header, status bar, message box and windows, and for an app its tab row and m for its Home; upstream renames only the sidebar row	TestShownDM_TakesThePersonsNameWhenItResolves
 internal/ui/reducer_workspace.go	hook	var reduceWorkspace	usernames.NewStore		
 internal/ui/reducer_workspace.go	inplace	func reduceWorkspaceReady			
 internal/ui/reducer_workspace.go	inplace	func reduceWorkspaceSwitched			
