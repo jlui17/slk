@@ -15144,6 +15144,30 @@ opening the thread with its panel.
   message and found again once the session asked a question are sent
   by Enter as a denial with those words, as the button's word and the
   key line say then.
+- **A press as another thread's panel comes does nothing.** slk draws
+  the part again in place when the open thread changes, so the panel's
+  controls are the same elements with the same words over another
+  thread's session. The panel names its thread for the page's identity
+  rule (`data-of`, as a layer names the message it was opened for:
+  `slk.identity`), so each control there is one that just came: a click
+  on it, or a key that acts through it (X, y, n, s as a start, c, by
+  `slk.keyStill`), waits the still time, and a press that began on one
+  thread's panel and ends on another's is refused. s as Hide waits
+  nothing: it hides the panel that came and sends nothing. Before, a
+  click on End session that came as his own request's answer showed
+  another thread ended that thread's session. Enter on a focused End
+  session is a click the browser makes with no pointer press, so the
+  page's still rule never judges it: the panel's own check of the
+  button refuses it. The key x presses no control: it takes the box's
+  still time (`primarySlkAt`), which starts when another thread's panel
+  comes, when a turn begins or ends, when an ask opens or closes, when
+  a refusal puts words back in the box and after his own click's send
+  turned the button; before, it interrupted a turn he had not seen. The
+  options menu lies outside the panel, so its rows do not name the
+  thread: it closes when the panel shows another thread, the same
+  thread's name in another workspace included (`fresh` in `draw`
+  compared the thread alone, and Enter in the open menu set the option
+  on the workspace that had just come).
 - **When slk draws it again.** The feeder draws the part when its key
   (`sessionPanelFed`) moves and looks at nothing else, so the key holds
   everything the draw (`buildSessionPanel`) reads that changes while slk

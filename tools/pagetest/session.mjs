@@ -257,6 +257,9 @@ await page.key('x');
 await sleep(200);
 check('following: x sends nothing (no turn to interrupt)', !sessionPosts(from).length, posted(from));
 await show('working');
+// x waits the still time of the turn's beginning, as a click on
+// Interrupt does: the page's word for it is the button's.
+await until(() => js("(() => { const b = document.querySelector('#session .sp-send'); return !!b && slk.keyStill(b, performance.now()); })()"));
 await page.key('x');
 await sleep(250);
 sent = sessionPosts(from);

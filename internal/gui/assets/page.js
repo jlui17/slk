@@ -1452,8 +1452,10 @@ slk.acting = (el) => {
   return c && c !== document.body && c !== document.documentElement ? c : null;
 };
 // identity names an acting control by what it would do and the words the
-// reader reads on it: what it belongs to (a message with its place, a
-// row by its key, a layer or a column by its id), everything it carries
+// reader reads on it: what it belongs to (a message with its place, or
+// what the part it is in was opened or drawn for: a layer's message, the
+// Claude Code panel's thread; a row by its key, a layer or a column by
+// its id), everything it carries
 // that its handler reads (its data-* attributes, its link, its name and
 // type), whether it is pressed or current, and its label. Two controls
 // that would do the same thing are the same control; one slk drew again
@@ -2216,6 +2218,9 @@ slk.clickWaits = (x, y) => {
 };
 // messageOf is the message el acts in: the one it is part of, or the one
 // the layer it is in was opened for (data-of, slk.layerOf); '' for none.
+// The Claude Code panel names its thread the same way (session.js), so a
+// press that began on one thread's panel and ends on another's is in
+// another place.
 const messageOf = (el) => el?.closest?.('article.msg')?.id || el?.closest?.('[data-of]')?.dataset.of || '';
 // slk.layerOf names on a layer's element el the message msg (as
 // slk.message gives it) it was opened for, null when it closes: a

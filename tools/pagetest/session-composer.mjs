@@ -420,9 +420,13 @@ check("the same with the other thread's box empty: it stays empty and nothing is
 // session.js). A press that did something inside the still time is the
 // page's fault; a row whose press the panel did not judge (the words
 // were in the box before it began, the gate held the press) is not
-// aimed, and fails as that. watchPress(late) holds the page's next
+// aimed, and fails as that. A click is refused by the panel or, before
+// it gets there, by the page's still rule: the panel's controls name
+// their thread (slk.identity), so one over another thread's session is
+// a control that just came. watchPress(late) holds the page's next
 // frame back late ms after the words are set, as a busy machine does.
 const STILL = 400;
+const MOVED = 'The page moved. Click again.';
 const pressTime = ({ paintedAt }) => (paintedAt == null ? null : paintedAt + 50);
 const watchPress = (late = 0) => js(`(() => {
   const f = document.getElementById('session-box');
@@ -436,7 +440,7 @@ const watchPress = (late = 0) => js(`(() => {
     own.set.call(this, v);
   } });
   window.pressAt = null;
-  window.pressSeen = (e) => { if ((e.type === 'click' || e.key === 'Enter') && window.pressAt == null) window.pressAt = e.timeStamp; };
+  window.pressSeen = (e) => { if ((e.type === 'click' || ['Enter', 'x', 'X'].includes(e.key)) && window.pressAt == null) window.pressAt = e.timeStamp; };
   for (const type of ['keydown', 'click']) addEventListener(type, window.pressSeen, true);
   window.pressToasts = [];
   window.ownToast = slk.toast;
@@ -450,7 +454,7 @@ const wordsIn = async (words = THERE) => {
 };
 // told ends the watch and gives what the row measured: on is the thread
 // whose words came into the box, from where the posts stood at the press.
-const told = async ({ what, mineFirst, timesSet, arrivedAt, paintedAt, from, on, under = '', words = THERE }) => {
+const told = async ({ what, mineFirst, timesSet, arrivedAt, paintedAt, from, on, under = '', words = THERE, named = null }) => {
   const seen = await js(`(() => {
     for (const type of ['keydown', 'click']) removeEventListener(type, window.pressSeen, true);
     delete document.getElementById('session-box').value;
@@ -460,14 +464,18 @@ const told = async ({ what, mineFirst, timesSet, arrivedAt, paintedAt, from, on,
   const held = !!(await page.banner());
   if (held) await page.endHold();
   const bx = await boxHolds();
+  // A click the page's still rule refuses stops at its pointerdown and
+  // reaches no listener of the check's: its toast says the page judged
+  // it, at the time the check named for it.
+  if (seen.pressAt == null && seen.toasts.includes(MOVED)) seen.pressAt = named;
   const after = arrivedAt == null || seen.pressAt == null ? null : Math.round(seen.pressAt - arrivedAt);
   const r = {
     what, wordsInBoxAt: arrivedAt == null ? null : Math.round(arrivedAt), paintedAfterWords: arrivedAt == null || paintedAt == null ? null : Math.round(paintedAt - arrivedAt), pressAt: seen.pressAt == null ? null : Math.round(seen.pressAt), pressAfterWords: after, still: STILL,
-    refusedBy: seen.toasts.some((t) => /just (changed|came)/.test(t)) ? 'the panel' : held ? 'the gate (a hold)' : '', toasts: seen.toasts, timesSet, mineFirst, under, bx, sent: posts(from),
+    refusedBy: seen.toasts.some((t) => /just (changed|came)/.test(t)) ? 'the panel' : seen.toasts.includes(MOVED) ? 'the still rule' : held ? 'the gate (a hold)' : '', toasts: seen.toasts, timesSet, mineFirst, under, bx, sent: posts(from),
   };
   r.sinceShown = paintedAt == null || seen.pressAt == null ? null : Math.round(seen.pressAt - paintedAt);
   r.aimed = mineFirst && timesSet === 1 && r.sinceShown != null && r.sinceShown >= 0 && r.sinceShown < STILL;
-  r.ok = r.aimed && r.refusedBy === 'the panel' && bx.thread === on && bx.value === words && !r.sent.length;
+  r.ok = r.aimed && (r.refusedBy === 'the panel' || (what.startsWith('a click') && r.refusedBy === 'the still rule')) && bx.thread === on && bx.value === words && !r.sent.length;
   console.log(`INFO a press as another thread's words arrive: ${JSON.stringify({ ...r, bx: undefined, toasts: undefined, sent: r.sent.length })}`);
   return r;
 };
@@ -617,11 +625,12 @@ const clickAsWordsArrive = async (what, sel) => {
   state.slow = false;
   const words = await wordsIn();
   const from = s.posts.length;
-  const under = await js(`document.elementFromPoint(${point[0]}, ${point[1]})?.closest(${JSON.stringify(sel)})?.textContent.trim() || ''`);
-  page.refusedPress("a click less than the still time after another thread's words came into the box", { at: pressTime(words) });
+  const under = await js(`(() => { const b = document.elementFromPoint(${point[0]}, ${point[1]})?.closest(${JSON.stringify(sel)}); return b?.textContent.trim() || b?.getAttribute('aria-label') || ''; })()`);
+  const named = pressTime(words);
+  page.refusedPress("a click less than the still time after another thread's words came into the box", { at: named });
   await page.mouse(...point, true);
   await sleep(300);
-  const r = await told({ what, mineFirst: mineFirst && !!ask, ...words, from, on: PINNED, under });
+  const r = await told({ what, mineFirst: mineFirst && !!ask, ...words, from, on: PINNED, under, named });
   await intoPanel();
   await setBox('');
   await here();
@@ -631,6 +640,85 @@ let clicked = await clickAsWordsArrive('a click on Queue', '#session .sp-send');
 check("a click on Queue less than the still time after another thread's kept words came under it sends nothing and keeps them", clicked.ok && /^Queue/.test(clicked.under), clicked);
 clicked = await clickAsWordsArrive('a click on the small Interrupt', '#session .sp-int');
 check("a click on the small Interrupt less than the still time after another thread's panel came under it interrupts nothing", clicked.ok && clicked.under === 'Interrupt', clicked);
+// The panel's other controls are the same elements over another
+// thread's session (slk draws the part again in place, and its words
+// are the same): End session in the header.
+clicked = await clickAsWordsArrive('a click on End session', '#session .sp-head [data-action="stop-session"]');
+check("a click on End session less than the still time after another thread's panel came under it ends nothing", clicked.ok && clicked.under === 'End session', clicked);
+// Enter on End session with the cursor on it is a click the browser
+// makes with no pointer press: the page's still rule never judges it,
+// and the panel's own check of the button is what refuses it.
+{
+  const END = '#session .sp-head [data-action="stop-session"]';
+  const focusEnd = () => page.asReader(`(slk.session.leave(), document.querySelector(${JSON.stringify(END)}).focus(), document.activeElement?.matches(${JSON.stringify(END)}))`);
+  await there();
+  await setBox(THERE);
+  await here();
+  const mineFirst = await mineShows();
+  await focusEnd();
+  await watchPress();
+  await show('working', true);
+  const words = await wordsIn();
+  await page.endHold();
+  const focused = await focusEnd();
+  from = s.posts.length;
+  await page.key('Enter', { unseen: true, at: pressTime(words) });
+  await sleep(300);
+  const r = await told({ what: 'Enter on End session', mineFirst: mineFirst && focused, ...words, from, on: OTHER });
+  check("Enter on End session, the cursor on it, less than the still time after another thread's panel came ends nothing: the panel's own check of the button refuses it", r.ok, r);
+  await setBox('');
+  await here();
+}
+
+// The panel's keys, with the keyboard in it as slk shows the other
+// thread, its turn running too: x would interrupt a turn he has not
+// seen, X end a session he has not seen.
+for (const k of ['x', 'X']) {
+  await there();
+  await setBox(THERE);
+  await here();
+  const mineFirst = await mineShows();
+  await intoPanel();
+  await watchPress();
+  await show('working', true);
+  const words = await wordsIn();
+  await page.endHold();
+  await intoPanel();
+  from = s.posts.length;
+  await page.key(k, { unseen: true, at: pressTime(words) });
+  await sleep(300);
+  const r = await told({ what: k, mineFirst, ...words, from, on: OTHER });
+  check(`${k}, with the keys in the panel, less than the still time after another thread's panel came ${k === 'x' ? 'interrupts nothing' : 'ends nothing'}`, r.ok, r);
+  await setBox('');
+  await here();
+}
+// x as a turn begins on the thread he reads: the same still time, which
+// a click on Interrupt has by its new button. shownWhen is the time the
+// reader could first see the change that made test hold (the page's own
+// whenShown, asked in that change).
+const shownWhen = (test) => js(`new Promise((done) => {
+  const holds = () => (${test});
+  const o = new MutationObserver(() => { if (!holds()) return; o.disconnect(); clearTimeout(t); whenShown(done); });
+  const t = setTimeout(() => { o.disconnect(); done(null); }, 3000);
+  o.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+})`);
+{
+  await show('following');
+  await page.endHold();
+  await intoPanel();
+  await watchPress();
+  const began = shownWhen("['queue', 'interrupt'].includes(document.querySelector('#session .sp-send')?.dataset.mode)");
+  state.name = 'working';
+  s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
+  const beganAt = await began;
+  from = s.posts.length;
+  await page.key('x', { unseen: true, at: beganAt == null ? null : beganAt + 50 });
+  await sleep(300);
+  const r = await told({ what: 'x', mineFirst: true, timesSet: 1, arrivedAt: beganAt, paintedAt: beganAt, from, on: OPEN, words: LATE });
+  check('x, with the keys in the panel, less than the still time after a turn began interrupts nothing', r.ok, r);
+  await show('working');
+  await page.endHold();
+}
 
 // His move to a thread whose panel he hid: the panel stays hidden, and
 // the box in it is not his to press. s shows the panel: the box holds
@@ -767,6 +855,34 @@ bx = await boxHolds();
 const backHere = await inTeam('T1');
 const mine = await boxHolds();
 check("a thread of the same name in another workspace shows: its box has none of this thread's words; back here they are in the box", otherTeam && backHere && bx.shown && bx.value === '' && mine.value === LATE, { otherTeam, backHere, bx, mine });
+// The options menu lies outside the panel, so its rows do not name the
+// thread: it closes when the same thread's name in another workspace
+// comes, and Enter then sets no option there. The box is empty for it:
+// with words in this thread's box the menu's own still time refused the
+// key as the other workspace's empty box came, on the old page too.
+{
+  await intoPanel();
+  await setBox('');
+  await page.key('p');
+  await until(() => js("!document.querySelector('.sp-menu').hidden"));
+  await page.key('j');
+  await until(() => js("(() => { const i = document.querySelector('.sp-menu .sp-oi.at'); return !!i && slk.keyStill(i, performance.now()); })()"));
+  const onRow = await js("(() => { const i = document.querySelector('.sp-menu .sp-oi.at'); return i ? `${i.dataset.option}=${i.dataset.value} chosen=${i.getAttribute('aria-checked')}` : ''; })()");
+  const came = shownWhen("document.querySelector('#thread > .msgs')?.dataset.team === 'T2' && !!document.getElementById('session').getClientRects().length");
+  state.team = 'T2';
+  s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
+  const cameAt = await came;
+  const open = await js("!document.querySelector('.sp-menu').hidden");
+  await page.endHold();
+  from = s.posts.length;
+  await page.key('Enter', { unseen: true, at: cameAt == null ? null : cameAt + 50 });
+  await sleep(300);
+  check("the options menu open, the keyboard on a row not chosen, as the same thread's name in another workspace comes: the menu closes, and Enter less than the still time after sets no option there",
+    cameAt != null && onRow.endsWith('chosen=false') && !open && !posts(from).length, { onRow, cameAt, open, sent: posts(from) });
+  await page.key('Escape');
+  await inTeam('T1');
+  await setBox(LATE);
+}
 
 // The browser's storage full (every write refused): what he sends then
 // does not come back after a reload.

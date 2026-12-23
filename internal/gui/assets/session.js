@@ -34,8 +34,9 @@
 // time (slk.keyStill): a key pressed as the card or the panel appears, as
 // one card replaces another, as the session stops (the start button is new)
 // or as an ask opens or closes (the Send button's word changes) does
-// nothing. An answer names the ask it was drawn for, which slk and the
-// claude host check again. Only his own key or click starts a session.
+// nothing. x presses no control and waits the box's still time
+// (primarySlkAt). An answer names the ask it was drawn for, which slk and
+// the claude host check again. Only his own key or click starts a session.
 //
 // Under the box, the options row (sessionoptions.go) shows the model
 // with its effort and speed, the permission mode, where the session runs
@@ -228,7 +229,9 @@
       return;
     }
     const k = key();
-    const fresh = shownFor !== k;
+    // Another thread than the last draw showed: the same thread's name
+    // in another workspace is one (boxFor still names the last draw's).
+    const fresh = shownFor !== k || boxFor !== boxKey();
     const slots = [[headSlot, 'head'], [talk, 'talk'], [cardSlot, 'card'], [optsSlot, 'opts'], [footSlot, 'foot']];
     for (const [h, name] of slots) {
       const src = root.querySelector(`[data-slot="${name}"]`);
@@ -255,6 +258,12 @@
       field.value = typed.get(boxFor) || '';
       primarySlkAt = slk.shownStamp();
     }
+    // Every control in the panel acts on this thread's session: the
+    // thread is part of what each one is (page.js, slk.identity), so over
+    // another thread's session it is a control that just came, though
+    // slk drew the same element with the same words, and a press aimed at
+    // the first thread's (End session, Allow, Start) waits the still time.
+    panel.dataset.of = `session ${boxFor}`;
     drawPrimary(true);
     if (fresh && shownFor) closeMenu();
     shownFor = k;
@@ -629,8 +638,16 @@
     }
     send('answer-session', { request: b.dataset.request, allow, text: '' });
   }
-  function interrupt() {
-    if (running() && root.dataset.state === 'session-working') send('interrupt-session');
+  // interrupt is the key x: only while it works, and not as another
+  // thread's panel came or a turn began (primarySlkAt), which would stop
+  // a turn he has not seen.
+  function interrupt(t = stillAt()) {
+    if (!running() || root.dataset.state !== 'session-working') return;
+    if (t - primarySlkAt.at < pressStillMs) {
+      slk.toast(`The panel just changed. Look, then ${again('x')}.`, 'refused');
+      return;
+    }
+    send('interrupt-session');
   }
   // stop stops the session at once, with no question: only by a Stop
   // that has been still for the still time.
@@ -963,7 +980,7 @@
     if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });
     else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });
     else if (k === 'i' || k === 'Enter') fn = () => !field.disabled && slk.cursor(field);
-    else if (k === 'x') fn = interrupt;
+    else if (k === 'x') fn = () => interrupt(e.timeStamp);
     else if (k === 'o') fn = foldInView;
     else if (k === 'r') fn = toggleWork;
     else if (k === 'X') fn = () => stop(e.timeStamp);
