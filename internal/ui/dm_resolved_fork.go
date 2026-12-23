@@ -47,3 +47,31 @@ func (a *App) shownDMResolved(m DMNameResolvedMsg) tea.Cmd {
 	a.statusbar.SetChannelType("app")
 	return tea.Batch(teaCmd(a.channels.MessagingCapability(ids.ChannelID(m.ChannelID))), a.openAppDM(m.ChannelID, m.DisplayName, false))
 }
+
+// selectionAsListed is m with the name and kind its conversation's row
+// in the channel list has now. A selection carries a copy of both, made
+// when it was asked for (a link taken, a key on the row), and lands an
+// update or more later. A peer that resolved in between renamed the
+// row, and turned an app's, while shownDMResolved found no window to
+// turn: the conversation then opened under the peer's user id, as a
+// person's, and stayed so, since a peer resolves once.
+//
+// The row is read here, on the update loop, where the resolve wrote it:
+// a.channels.Lookup answers from cmd/slk's own list, which a resolve
+// reaches at another time. A conversation with no row, and a row that
+// names nothing, leave m as it came.
+func (a *App) selectionAsListed(m ChannelSelectedMsg) ChannelSelectedMsg {
+	for _, row := range a.sidebar.Items() {
+		if row.ID != m.ID {
+			continue
+		}
+		if row.Name != "" {
+			m.Name = row.Name
+		}
+		if row.Type != "" {
+			m.Type = row.Type
+		}
+		break
+	}
+	return m
+}

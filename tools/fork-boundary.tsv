@@ -1812,6 +1812,7 @@ internal/ui/reducer_channels.go	hook	var reduceChannels	.appHomeChannelSelected
 internal/ui/reducer_channels.go	hook	var reduceChannels	.inChannel x2		
 internal/ui/reducer_channels.go	hook	var reduceChannels	.noteEntry		
 internal/ui/reducer_channels.go	hook	var reduceChannels	.pinsBookmarksChannelSelected		
+internal/ui/reducer_channels.go	hook	var reduceChannels	.selectionAsListed	a selection takes its row's name and kind when it lands: it carries a copy made when it was asked for, and a peer that resolved in between left the conversation open under a user id, as a person's, for good	TestSelection_TakesItsRowsNameAndKindWhenItLands
 internal/ui/reducer_channels.go	hook	var reduceChannels	loadedLastRead		
 internal/ui/reducer_channels.go	hook	var reduceChannels	paintTick x2		
 internal/ui/reducer_channels.go	arm	func reduceChannelSelected	case syncedAt> 0&&age< cacheFreshThreshold&&a.syncedAfterWatermark(syncedAt)&&(len(cached)> 0|| a.fetchedEmptyLately(m.ID)):	a stamp is taken as fresh only after the reconnect watermark, and only with cached rows or this slk's own word that the conversation is empty (fetchedEmptyLately): otherwise the opening asks Slack, since the stamp cannot tell an empty conversation from one whose messages were not kept or not read	TestChannelOpen_SyncedWithNoCachedMessagesAsksSlack

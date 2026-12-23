@@ -75,6 +75,7 @@ var reduceChannels reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 			// Queued in a workspace the user has since left.
 			return nil, true
 		}
+		m = a.selectionAsListed(m) // fork: dm_resolved_fork.go
 		refused := a.compose.Uploading() || a.threadCompose.Uploading()
 		cmd, fetchFired := reduceChannelSelected(a, m)
 		cmd = tea.Batch(cmd, a.appHomeChannelSelected(m)) // fork: apphome.go; before the link nav completes, which it reads
