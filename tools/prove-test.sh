@@ -85,6 +85,8 @@ while args:
     a = args.pop(0)
     if a == "--lanes":
         args.pop(0)
+    elif a == "--failed-again":
+        pass
     elif a == "--area":
         area = args.pop(0)
         block = re.search(rf"^\[{area}\].*\n((?:[^\[\n].*\n?)*)", open("tools/page-test-areas.txt").read(), re.M)
@@ -343,10 +345,10 @@ has "the second proves nothing" "$out" '  UNPROVEN  pagetest/edit: the box still
 hasnt "a row the change did not touch is not judged" "$out" 'pagetest/edit: the box takes a key'
 is "the branch's check ran once on the base's page files, off the lanes; then on the branch's, and no area ran" \
   "$(grep page-test "$RUNS" | sed "s|_prove-[0-9]*|_prove-N|")" "page-test edit in $w on $r/.claude/worktrees/_prove-N/internal/gui/assets
-page-test --lanes 8 edit in $w"
+page-test --lanes 8 --failed-again edit in $w"
 prove --lanes 2 --allow-unproven 'pagetest/edit: the box still=pins the key before the box moves'
 is "let through by the start of its name, on the lanes asked for: exit 0" "$rc" 0
-has "(the lanes)" "$(tail -1 "$RUNS")" 'page-test --lanes 2 edit'
+has "(the lanes)" "$(tail -1 "$RUNS")" 'page-test --lanes 2 --failed-again edit'
 
 new_repo
 echo 'box kept wide' >"$w/internal/gui/assets/edit.js"
@@ -355,10 +357,10 @@ prove
 is "a page file changed and no check: exit 0" "$rc" 0
 is "the check of the file's name ran on the base's page files and on the branch's, and no area" \
   "$(grep page-test "$RUNS" | sed "s|_prove-[0-9]*|_prove-N|")" "page-test edit in $w on $r/.claude/worktrees/_prove-N/internal/gui/assets
-page-test --lanes 8 edit in $w"
+page-test --lanes 8 --failed-again edit in $w"
 has "a check the change did not touch is no test of it" "$out" 'no test is new or changed'
 prove --area side
-has "--area adds a whole area on the branch" "$(tail -1 "$RUNS")" "page-test --lanes 8 --area side edit in $w"
+has "--area adds a whole area on the branch" "$(tail -1 "$RUNS")" "page-test --lanes 8 --failed-again --area side edit in $w"
 
 new_repo
 echo 'box kept more' >"$w/internal/gui/assets/edit.js"
@@ -409,13 +411,13 @@ has "it names the file and both ways out" "$out" "prove: the change touches page
 is "and nothing ran" "$(cat "$RUNS")" ''
 prove --area side
 is "with an area: exit 0" "$rc" 0
-is "the area's checks ran on the branch, and nothing on the base's page files" "$(cat "$RUNS" | grep page-test)" "page-test --lanes 8 --area side in $w"
+is "the area's checks ran on the branch, and nothing on the base's page files" "$(cat "$RUNS" | grep page-test)" "page-test --lanes 8 --failed-again --area side in $w"
 : >"$RUNS"
 prove --check rows
 is "with the check that covers it: exit 0" "$rc" 0
 is "that check ran on the base's page files and on the branch's" \
   "$(grep page-test "$RUNS" | sed "s|_prove-[0-9]*|_prove-N|")" "page-test rows in $w on $r/.claude/worktrees/_prove-N/internal/gui/assets
-page-test --lanes 8 rows in $w"
+page-test --lanes 8 --failed-again rows in $w"
 prove --check nope
 is "a check that is not one: refused, exit 2" "$rc" 2
 has "it says where checks are" "$out" 'prove: --check nope: no such page check (tools/pagetest/nope.mjs)'

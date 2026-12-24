@@ -5,7 +5,9 @@
 // holds nobody up, a quiet taker waits for a quiet moment and keeps it,
 // a landing's taker goes ahead of the waiters and breaks none of those
 // rules, a quiet waiter that a landing's slots leave no quiet moment for
-// is passed by the waiters behind it until they do, a waiter that runs
+// is passed by the waiters behind it until they do, a quiet waiter
+// holds the others up for so long and then takes its slot beside those
+// that are left, a waiter that runs
 // the copy of slots.mjs from before that keeps every rule beside one
 // that runs this one, and a folder that cannot be written fails the
 // taker instead of letting it run. No Chrome and no page: it takes no
@@ -281,13 +283,14 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   await until(() => names(dir, 'queue').length === 1);
   const quiet = take({ dir, max, quiet: true, landing: true });
   others.pop().release();
-  others.pop().release();
   const waits = !(await settles(Promise.race([quiet, behind]), 700));
   others.pop().release();
-  const q = (await settles(quiet, 3000)) && (await quiet);
-  const b = (await settles(behind, 3000)) && (await behind);
-  check(`a landing's quiet taker waits first in line for its quiet moment: with ${QUIET_OTHERS} others held and slots free the waiter it asked behind takes none, and it takes its own at ${QUIET_OTHERS - 1} others, which leaves the waiter the last slot beside it`,
-    waits && !!q && q.others === QUIET_OTHERS - 1 && !!b && b.others === QUIET_OTHERS, { waits, quietOthers: q && q.others, waiterOthers: b && b.others, status: status(dir) });
+  const q = await got(quiet);
+  const behindWaits = !(await settles(behind, 700));
+  others.pop().release();
+  const b = await got(behind);
+  check(`a landing's quiet taker waits first in line for its quiet moment, the same one as any quiet taker's: with ${QUIET_OTHERS + 1} others held and a slot free the waiter it asked behind takes none, it takes its own at ${QUIET_OTHERS} others, and the waiter takes one once ${QUIET_OTHERS - 1} are left beside it`,
+    waits && !!q && q.others === QUIET_OTHERS && behindWaits && !!b && b.others === QUIET_OTHERS, { waits, quietOthers: q && q.others, behindWaits, waiterOthers: b && b.others, status: status(dir) });
   for (const s of [...others, q, b]) s?.release?.();
 }
 // The second run a landing's gate gives a failed check
@@ -305,11 +308,11 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   }
   const second = taker(dir, max, 300, { landing: true, quiet: true });
   const first = (await until(() => names(dir, 'queue').length === WAITERS + 1)) && next(dir) === second.pid;
-  while (holders.length > QUIET_OTHERS) holders.pop().release();
+  while (holders.length > QUIET_OTHERS + 1) holders.pop().release();
   const waits = !(await until(() => log(dir).length > 0, 700));
   holders.pop().release();
   const codes = await ends([second, ...waiters]);
-  check(`a landing's second run, asked for quiet with all ${max} slots held and ${WAITERS} waiters in line, is first in line: with ${QUIET_OTHERS} holders left and ${max - QUIET_OTHERS} slots free no waiter takes one, at ${QUIET_OTHERS - 1} it takes its own, and each waiter takes one after it`,
+  check(`a landing's second run, asked for quiet with all ${max} slots held and ${WAITERS} waiters in line, is first in line: with ${QUIET_OTHERS + 1} holders left and ${max - QUIET_OTHERS - 1} slots free no waiter takes one, at ${QUIET_OTHERS} (as three long checks hold theirs) it takes its own, and each waiter takes one after it`,
     first && waits && codes.every((c) => c === 0) && pids(dir)[0] === second.pid && log(dir).length === WAITERS + 1 && !names(dir, 'queue').length, { first, waits, codes, second: second.pid, log: log(dir), status: status(dir) });
   for (const h of holders) h.release();
 }
@@ -392,6 +395,57 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   const q = await got(quiet, 5000);
   check(`a landing's holders that were killed hold no slot: a quiet waiter that was passed while ${holders.length} of them held one takes its slot within 5 s, beside the one waiter that passed it, and their files are gone`, !!plain && !!q && q.others === 1 && names(dir, 'held').length === 2, { passed: !!plain, quiet: q ? { others: q.others } : false, held: names(dir, 'held') });
   for (const s of [plain, q]) s?.release?.();
+}
+
+// ---------- a quiet waiter holds the others up for QUIET_WAIT_MS at most ----------
+{
+  const WAIT = 800;
+  const dir = folder('quiet-waits-so-long');
+  const max = MACHINE_MAX;
+  const long = [];
+  for (let i = 0; i < QUIET_OTHERS + 1; i++) long.push(await take({ dir, max }));
+  const asked = Date.now();
+  const quiet = take({ dir, max, quiet: true, landing: true, quietWaitMs: WAIT });
+  const behind = take({ dir, max });
+  const waits = !(await settles(Promise.race([quiet, behind]), WAIT - 300));
+  const q = await got(quiet);
+  const after = Date.now() - asked;
+  check(`a quiet waiter that has been first in line for its whole wait (here ${WAIT} ms) with ${QUIET_OTHERS + 1} long checks holding slots takes its own beside them, and answers that ${QUIET_OTHERS + 1} others held one: until then it and the waiter behind it wait`, waits && !!q && q.others === QUIET_OTHERS + 1 && after >= WAIT, { waits, others: q && q.others, after, status: status(dir) });
+  check(`while it holds that slot the waiter behind it takes none, with ${max - QUIET_OTHERS - 2} free`, !(await settles(behind, 700)), status(dir));
+  q?.release?.();
+  const b = await got(behind);
+  check('and takes one once the quiet slot is given back', !!b && b.others === QUIET_OTHERS + 1, b ? { others: b.others } : status(dir));
+  for (const s of [...long, b]) s?.release?.();
+}
+{
+  const WAIT = 600;
+  const dir = folder('quiet-wait-counts-from-first');
+  const max = QUIET_OTHERS + 3;
+  const held = [];
+  for (let i = 0; i < max; i++) held.push(await take({ dir, max }));
+  const ahead = take({ dir, max });
+  const quiet = take({ dir, max, quiet: true, quietWaitMs: WAIT });
+  await sleep(WAIT + 300);
+  held.pop().release();
+  const a = await got(ahead);
+  const first = Date.now();
+  held.pop().release();
+  const notYet = !(await settles(quiet, WAIT - 300));
+  const q = await got(quiet);
+  check(`its wait counts from when it is first in line: behind another waiter for longer than the wait (here ${WAIT} ms), it does not take a slot as it comes first with ${max - 1} held, and does once it has been first that long`, !!a && notYet && !!q && q.others === max - 1 && Date.now() - first >= WAIT, { ahead: !!a, notYet, others: q && q.others, first: Date.now() - first, status: status(dir) });
+  for (const s of [...held, a, q]) s?.release?.();
+}
+{
+  const WAIT = 500;
+  const dir = folder('quiet-wait-not-while-passed');
+  const max = MACHINE_MAX;
+  const landing = [];
+  for (let i = 0; i < QUIET_OTHERS + 1; i++) landing.push(await take({ dir, max, landing: true }));
+  const quiet = take({ dir, max, quiet: true, quietWaitMs: WAIT });
+  const passes = await got(take({ dir, max }));
+  check(`a quiet waiter that is passed while a landing holds ${QUIET_OTHERS + 1} slots holds nobody up, so its wait does not run: after twice the wait (here ${WAIT} ms) it has taken no slot beside the landing's`, !!passes && !(await settles(quiet, 2 * WAIT)), status(dir));
+  for (const s of [...landing, passes]) s?.release?.();
+  (await got(quiet))?.release?.();
 }
 
 // ---------- beside a waiter that runs the copy from before ----------
@@ -492,7 +546,7 @@ const next = (dir) => status(dir).waiting[0]?.pid;
     return fs.statSync(file).isFile() && fs.readFileSync(file, 'utf8').includes('PAGE_TEST_LANDING');
   }).sort();
   const sets = fs.readFileSync(path.join(tools, 'land.sh'), 'utf8').split('\n').filter((l) => l.includes('PAGE_TEST_LANDING'));
-  check("tools/land.sh sets PAGE_TEST_LANDING=1 for its gate, on one line, and no other file under tools/ names it but slots.mjs, page-test.sh, tools-test.sh and behavior-test.sh, which read it, and the five tests", sets.length === 1 && sets[0].includes('export SLK_ROLE=agent PAGE_TEST_LANDING=1 && exec sh -c "$gate"') && same(naming, ['behavior-test.sh', 'land-test.sh', 'land.sh', 'page-test-run-test.sh', 'page-test-test.sh', 'page-test.sh', 'pagetest/slots-test.mjs', 'pagetest/slots.mjs', 'tools-test-test.sh', 'tools-test.sh']), { sets, naming });
+  check("tools/land.sh sets PAGE_TEST_LANDING=1 for its gate, on one line, and no other file under tools/ names it but slots.mjs, page-test.sh, page-test-run.mjs, tools-test.sh and behavior-test.sh, which read it, and the five tests", sets.length === 1 && sets[0].includes('export SLK_ROLE=agent PAGE_TEST_LANDING=1 && exec sh -c "$gate"') && same(naming, ['behavior-test.sh', 'land-test.sh', 'land.sh', 'page-test-run-test.sh', 'page-test-run.mjs', 'page-test-test.sh', 'page-test.sh', 'pagetest/slots-test.mjs', 'pagetest/slots.mjs', 'tools-test-test.sh', 'tools-test.sh']), { sets, naming });
 }
 
 // ---------- a folder that cannot be written ----------

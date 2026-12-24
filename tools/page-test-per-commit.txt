@@ -10,10 +10,12 @@
 #   full        rarely, before a merge: tools/page-test.sh --all
 #
 # The runner (tools/page-test-run.mjs) runs a list on lanes, longest
-# first, then the checks that say "// page-test: alone" (still-clock,
-# which times its presses to a few ms) one at a time, then each check
-# that failed on the lanes again alone, and reports which rows passed
-# only alone.
+# first. In a landing's gate it then runs the checks that say
+# "// page-test: alone" (still-clock, which times its presses to a few
+# ms) one at a time, then each check that failed on the lanes again
+# alone, and reports which rows passed only alone. Any other run of a
+# list leaves those checks out and says so, and runs a failed check
+# again only when asked (--failed-again).
 #
 static
 no-wasm

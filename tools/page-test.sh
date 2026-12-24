@@ -17,7 +17,9 @@
 # its Chrome waits for one of the machine's 16 slots for page checks, in
 # the order asked (a landing's gate first: tools/land.sh; a check on a
 # quiet slot after those behind it while a landing holds more than 3),
-# so runs from every checkout share one cap. A check
+# so runs from every checkout share one cap. A check on a quiet slot
+# waits first in line for 3 others at most, 5 minutes at most: then it
+# runs beside those still held, and the lanes mark it NOT QUIET. A check
 # that cannot write the slots folder fails; it never runs without one.
 #
 #   node tools/pagetest/slots.mjs status   who holds a slot, who waits
@@ -29,6 +31,24 @@
 #   tools/page-test.sh --per-commit   before a landing
 #   tools/page-test.sh --all          every check
 #   tools/page-test.sh --lanes 4 edit list
+#   tools/page-test.sh --failed-again --fast   and each check that failed,
+#                                     again alone, on a quiet slot
+#
+# On the lanes a check that fails is not run again, outside a landing's
+# gate: it fails the run, and a line says how to run it again alone. A
+# second run holds a quiet slot, which holds the machine to 4 checks at
+# a time for as long as it runs, and with many builders at once most
+# runs fail on purpose (a test written before its fix), where a second
+# run says nothing. --failed-again asks for it: a row that fails on the
+# lanes and passes alone is then a timing row, counted and not a failure
+# of the run. A landing's gate always asks.
+#
+# For the same reason a list's run (--fast, --area, --per-commit, --all)
+# leaves out the checks that say "// page-test: alone" (still-clock,
+# 7 minutes on a quiet slot), outside a landing's gate, and a line names
+# them and how to run them. Named, such a check runs, alone on a quiet
+# slot: tools/page-test.sh --lanes 1 still-clock, or its name after the
+# list's flag. A landing's gate runs every one of its list.
 #
 # Screenshots go to PAGE_TEST_SHOTS, which is kept. Without it they go
 # to a new temporary folder, removed at the end unless PAGE_TEST_KEEP=1.

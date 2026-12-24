@@ -7,21 +7,43 @@
 //   tools/page-test.sh --per-commit     tools/page-test-per-commit.txt
 //   tools/page-test.sh --all            every check
 //   tools/page-test.sh --lanes 6 NAME…  these, on 6 lanes
+//   tools/page-test.sh --failed-again --fast   and each check that
+//                                       failed, again alone
 //
 // The parallel part runs the longest first (by this machine's last
 // times, kept in $TMPDIR/page-test-times.json). Then the serial tail, one
 // check at a time: each check that says it runs alone (a line
-// "// page-test: alone" in its file), then each check that failed in the
-// parallel part, again. A check that fails in the parallel part and
-// passes alone is reported as such, with its rows, and counted: it is
-// not a failure of the run, but it is never hidden. A check that fails
-// alone too fails the run. Each check has its own screenshots folder,
+// "// page-test: alone" in its file; of a list's, only in a landing's
+// gate, below), then, in a landing's gate
+// (tools/land.sh sets PAGE_TEST_LANDING=1) and in a run that asks with
+// --failed-again, each check that failed in the parallel part, again. A
+// check that fails in the parallel part and passes alone is reported as
+// such, with its rows, and counted: it is not a failure of the run, but
+// it is never hidden. A check that fails alone too fails the run. In any
+// other run a check that failed in the parallel part is not run again:
+// it fails the run, and a line says how to run it again alone. That is
+// the default because a second run holds a quiet slot, which holds the
+// machine to QUIET_OTHERS + 1 checks at a time for as long as it runs,
+// and with many builders at once most runs fail on purpose (a test
+// written before its fix), where a second run says nothing: some run's
+// second run nearly always held the quiet slot (docs/fork.md, "Running
+// the page checks at once"). For the same reason a list's run (--fast,
+// --area, --per-commit, --all) leaves out the checks that say they run
+// alone, outside a landing's gate, and a line names them and says how
+// to run them: one named on the command line runs, alone on a quiet
+// slot, and so does every one of a landing's lists. Each builder's
+// --per-commit held a quiet slot for the 7 minutes still-clock runs.
+// Each check has its own screenshots folder,
 // stub port and Chrome profile (lib.mjs: port 0, a fresh temporary
 // profile), so runs from other checkouts at the same time do not meet;
 // they wait in the machine's one queue of slots for page checks
 // (tools/pagetest/slots.mjs: each check's Chrome takes one, so the cap
 // is not this runner's to keep), and an alone run waits there for a
-// quiet slot, with QUIET_OTHERS other checks at most. A check's time
+// quiet slot, with QUIET_OTHERS other checks at most. One that was
+// first in line for QUIET_WAIT_MS with more than that held takes its
+// slot beside them (slots.mjs): its line says NOT QUIET, and if it fails
+// its result says so and a line says to run it again alone, as the
+// failure may be the machine's. A check's time
 // here leaves out its wait for a slot. Every row that failed on the
 // lanes and passed alone is written to TIMING_ROWS with the slots held
 // and the load when its check failed, when both runs read the same files
@@ -34,26 +56,35 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { status as slots, QUIET_OTHERS, TIMING_ROWS } from './pagetest/slots.mjs';
+import { status as slots, QUIET_OTHERS, QUIET_WAIT_MS, TIMING_ROWS } from './pagetest/slots.mjs';
 
 const tools = path.dirname(new URL(import.meta.url).pathname);
 const dir = path.join(tools, 'pagetest');
-const usage = 'usage: tools/page-test.sh [--lanes N] (--fast | --area NAME | --per-commit | --all | NAME...)';
+const usage = 'usage: tools/page-test.sh [--lanes N] [--failed-again] (--fast | --area NAME | --per-commit | --all | NAME...)';
 
 // ---------- what to run ----------
 const argv = process.argv.slice(2);
 // Measured (docs/fork.md, "Running the page checks at once").
 let lanes = 8;
+const landing = process.env.PAGE_TEST_LANDING === '1';
+// Whether a check that failed in the parallel part runs again, alone.
+let failedAgain = landing;
 const names = [];
+// The checks named on the command line, not by a list.
+const named = new Set();
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--lanes' || a === '-j') lanes = Number(argv[++i]);
+  else if (a === '--failed-again') failedAgain = true;
   else if (a === '--fast') names.push(...listFile('page-test-fast.txt'));
   else if (a === '--area') names.push(...areaChecks(argv[++i]));
   else if (a === '--per-commit') names.push(...listFile('page-test-per-commit.txt'));
   else if (a === '--all') names.push(...fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs' && f !== 'slots.mjs').map((f) => f.slice(0, -4)).sort());
   else if (a.startsWith('-')) die(`unknown flag ${a}\n${usage}`);
-  else names.push(path.basename(a, '.mjs'));
+  else {
+    names.push(path.basename(a, '.mjs'));
+    named.add(names.at(-1));
+  }
 }
 if (!names.length || !(lanes >= 1)) die(usage);
 for (const n of names) if (!fs.existsSync(path.join(dir, `${n}.mjs`))) die(`no check ${n} (tools/pagetest/${n}.mjs)`);
@@ -79,8 +110,12 @@ function die(msg) {
   process.exit(2);
 }
 
-const checks = [...new Set(names)];
-const alone = new Set(checks.filter((n) => /^\/\/ page-test: alone\b/m.test(fs.readFileSync(path.join(dir, `${n}.mjs`), 'utf8'))));
+const saysAlone = (n) => /^\/\/ page-test: alone\b/m.test(fs.readFileSync(path.join(dir, `${n}.mjs`), 'utf8'));
+// A list's checks that say they run alone are left out, outside a
+// landing's gate.
+const leftOut = landing ? [] : [...new Set(names)].filter((n) => !named.has(n) && saysAlone(n));
+const checks = [...new Set(names)].filter((n) => !leftOut.includes(n));
+const alone = new Set(checks.filter(saysAlone));
 const timesFile = path.join(os.tmpdir(), 'page-test-times.json');
 const times = (() => {
   try {
@@ -141,15 +176,18 @@ function run(name, part) {
         fails, tally: lines.findLast((l) => /^\d+ passed, \d+ failed$/.test(l)) || '',
       };
       r.ok = r.code === 0 && !r.fail;
-      // What the machine held when a check failed on the lanes, for its
-      // rows if they turn out to be timing rows: the slots others held as
+      // An alone run whose slot was not quiet: it waited QUIET_WAIT_MS
+      // first in line and took one beside more than QUIET_OTHERS.
+      r.notQuiet = part === 'alone' && !!slot && Number(slot[2]) > QUIET_OTHERS;
+      // What the machine held when a check that will run again failed on
+      // the lanes, for its rows if they turn out to be timing rows: the slots others held as
       // it took its own and as it ended, the checks then waiting, the
       // page checks' Chromes and the load.
-      if (!r.ok && part === 'parallel' && !stopping) {
+      if (!r.ok && part === 'parallel' && failedAgain && !stopping) {
         const now = slots();
         r.machine = { othersAtStart: slot ? Number(slot[2]) : null, othersAtEnd: now.held.length, waitingAtEnd: now.waiting.length, chromesAtEnd: pageChromes(), load: os.loadavg().map((n) => Math.round(n * 100) / 100), cpus: os.cpus().length };
       }
-      const beside = slot && (part === 'alone' || waited >= 1000) ? ` (${part === 'alone' ? `${slot[2]} others held a slot, ${QUIET_OTHERS} at most; ` : ''}waited ${secs(waited)} s for its slot)` : '';
+      const beside = slot && (part === 'alone' || waited >= 1000) ? ` (${part === 'alone' ? `${r.notQuiet ? 'NOT QUIET: ' : ''}${slot[2]} others held a slot, ${QUIET_OTHERS} at most${r.notQuiet ? ' on a quiet one' : ''}; ` : ''}waited ${secs(waited)} s for its slot)` : '';
       console.log(`${r.ok ? 'pass' : stopping ? 'stop' : 'FAIL'}  ${name.padEnd(32)} ${String(r.pass).padStart(4)}/${r.fail}  ${String(secs(r.ms)).padStart(6)} s  ${part}${beside}${r.ok ? '' : `  (${folder}.log)`}`);
       resolve(r);
     });
@@ -203,7 +241,7 @@ function stop() {
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, stop);
 
 // ---------- the run ----------
-console.log(`${checks.length} checks: ${parallel.length} on ${Math.min(lanes, parallel.length)} lanes, then ${alone.size} alone${alone.size ? ` (${[...alone].join(', ')})` : ''} and any that failed. Logs: ${shots}`);
+console.log(`${checks.length} checks: ${parallel.length} on ${Math.min(lanes, parallel.length)} lanes, then ${alone.size} alone${alone.size ? ` (${[...alone].join(', ')})` : ''}${failedAgain ? ' and any that failed' : ''}. Logs: ${shots}`);
 const results = new Map();
 const queue = [...parallel];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -229,7 +267,7 @@ await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, async ()
   }
 }));
 const parallelMs = performance.now() - t0;
-const retried = parallel.filter((n) => !results.get(n)?.ok);
+const retried = failedAgain ? parallel.filter((n) => !results.get(n)?.ok) : [];
 const tail = [...alone, ...retried];
 if (tail.length && !stopping) console.log(`serial tail: ${tail.join(' ')}`);
 const alones = new Map();
@@ -248,6 +286,7 @@ try {
 
 const rowName = (l) => l.replace(/^(FAIL|ERROR)\s+/, '').split('  ')[0];
 const real = [];
+const once = []; // failed in the parallel part and not run again
 const timing = [];
 const changed = [];
 const table = [];
@@ -255,11 +294,13 @@ for (const n of checks) {
   const p = results.get(n);
   const a = alones.get(n);
   let status;
-  if (alone.has(n)) status = a.ok ? 'pass (alone)' : 'FAIL (alone)';
+  if (alone.has(n)) status = a.ok ? 'pass (alone)' : a.notQuiet ? 'FAIL (alone, not quiet)' : 'FAIL (alone)';
   else if (p.ok) status = 'pass';
+  else if (!a) status = 'FAIL in parallel, not run again';
   else if (a.ok) status = a.read === p.read ? 'pass alone, failed in parallel: timing' : 'pass alone on changed files, failed in parallel';
-  else status = 'FAIL in parallel and alone';
+  else status = a.notQuiet ? 'FAIL in parallel, alone not quiet' : 'FAIL in parallel and alone';
   if (a && !a.ok) real.push({ name: n, rows: a.fails });
+  if (!a && !p.ok) once.push({ name: n, rows: p.fails });
   if (p && !p.ok && a) {
     const aloneRows = new Set(a.fails.map(rowName));
     const rows = p.fails.filter((l) => !aloneRows.has(rowName(l)));
@@ -291,6 +332,14 @@ if (changed.length) {
 if (real.length) {
   console.log(`\nfailed alone too:`);
   for (const t of real) for (const l of t.rows.length ? t.rows : ['(no FAIL line: see its log)']) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
+  const crowded = real.map((t) => t.name).filter((n) => alones.get(n).notQuiet);
+  if (crowded.length) console.log(`failed beside more than ${QUIET_OTHERS} others, as no quiet slot came in ${QUIET_WAIT_MS / 60_000} minutes first in line, which may be the machine's doing: ${crowded.join(', ')}. To run them again alone: tools/page-test.sh --lanes 1 ${crowded.join(' ')}`);
 }
-console.log(`\n${checks.length} checks in ${secs(performance.now() - t0)} s (parallel part ${secs(parallelMs)} s on ${Math.min(lanes, parallel.length)} lanes, serial tail ${tail.length} checks; ${secs([...results.values(), ...alones.values()].reduce((k, r) => k + r.waited, 0))} s of the checks' waits for a slot, left out of their times); ${real.length} failed, ${rows} timing rows passed alone. Logs and tallies (run.txt): ${shots}`);
-process.exitCode = real.length ? 1 : 0;
+if (once.length) {
+  console.log(`\nfailed in the parallel part, and not run again:`);
+  for (const t of once) for (const l of t.rows.length ? t.rows : ['(no FAIL line: see its log)']) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
+  console.log(`to run them again alone, each on a quiet slot: tools/page-test.sh --failed-again ${once.map((t) => t.name).join(' ')}`);
+}
+if (leftOut.length) console.log(`\nleft out, as each runs alone on a quiet slot (a landing's gate runs them): ${leftOut.join(', ')}. To run them: tools/page-test.sh --lanes 1 ${leftOut.join(' ')}`);
+console.log(`\n${checks.length} checks in ${secs(performance.now() - t0)} s (parallel part ${secs(parallelMs)} s on ${Math.min(lanes, parallel.length)} lanes, serial tail ${tail.length} checks; ${secs([...results.values(), ...alones.values()].reduce((k, r) => k + r.waited, 0))} s of the checks' waits for a slot, left out of their times); ${real.length + once.length} failed, ${rows} timing rows passed alone. Logs and tallies (run.txt): ${shots}`);
+process.exitCode = real.length + once.length ? 1 : 0;

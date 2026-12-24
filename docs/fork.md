@@ -11321,7 +11321,9 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   `tools/pagetest/`, one after another; `tools/page-test.sh edit list`
   runs those two. `still-clock` measures on a quiet machine and times
   its presses to a few ms, so a run that splits the checks into
-  streams runs it alone, never beside another check. Each check serves
+  streams runs it alone, never beside another check, and a list's run
+  runs it only in a landing's gate ("Running the page checks at once").
+  Each check serves
   the page's real assets from `internal/gui/assets` through a stub
   that plays slk (`lib.mjs`: the parts, their versions on the event
   stream, every action POST recorded and answered, never sent
@@ -11521,7 +11523,29 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   one, which would hold a landing to 3 slots for as long as a quiet
   waiter is first of the others (5 of 36 waiters were quiet when
   measured), so a quiet check that was taking its slot at that moment
-  can run with one more beside it. A quiet waiter (an alone run, under
+  can run with one more beside it. A landing's quiet check counts that
+  waiter toward the cap and, for the same reason, not toward the 3: it
+  takes its slot with 3 others held, as any quiet waiter does. Counted
+  there it took one only with 2, and three long checks of builders
+  (`press-commit` runs 58 minutes, `commit-keeps` 41) kept a landing's
+  quiet check first in line for 7 minutes with 13 slots empty and 28
+  checks waiting, until one of the three was ended by hand. A quiet
+  waiter that is first holds up everyone behind it for 5 minutes at
+  most (`QUIET_WAIT_MS`): once it has been first that long, and not
+  passed, it takes its slot beside the checks still held and says how
+  many they are, and nobody takes a slot beside it then, as beside any
+  quiet slot. 89% of the 198 checks with a time on this machine run
+  under 5 minutes, so what is held by then is the long checks, which a
+  longer wait would not see end; the wait of those behind it is 5
+  minutes and the quiet check's own time, where it was the longest
+  check's. Left out: letting the waiters behind it take slots while 3
+  or fewer are held (it lets nobody through: the quiet waiter takes its
+  own at that count); letting them pass while more than 3 are held, as
+  behind a landing (short checks keep coming, and the quiet waiter, a
+  landing's too, would never see 3); and letting through only a check
+  expected to end before the long ones do (the times are the runner's,
+  a check started by its name has none, and on a loaded machine they
+  are a guess). A quiet waiter (an alone run, under
   "Timing rows") holds up the waiters behind it only while their ending
   could bring its quiet moment: while a landing's checks hold more than
   3 slots it can have none whatever the others do, so a waiter that is
@@ -11576,19 +11600,54 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   anyone's work: the page's own 13 ms of work ran at a p99 of 16 ms with
   about 13 checks on the machine, 26 ms at 22, and 265 ms at 24 with
   short checks starting often; pointer's cost rows failed with no other
-  check of the run beside it while other work held the load at 50. The
-  runner runs a check that failed on the lanes again alone, after the
-  lanes, and reports each row that failed on the lanes and passed alone
-  as a timing row, counted, not as a failure of the run. That holds
+  check of the run beside it while other work held the load at 50. In
+  a landing's gate, and in a run that asks with `--failed-again`
+  (`tools/prove.py` asks, for its run of the branch, where every check
+  is to pass), the runner runs a check that failed on the lanes again
+  alone, after the lanes, and reports each row that failed on the lanes
+  and passed alone as a timing row, counted, not as a failure of the
+  run. Any other run reports the check as failed, runs it no more, and
+  says in a line how to run it again alone. That is the default because
+  a second run holds a quiet slot, which holds the machine to 4 checks
+  at a time for as long as the check runs (a hold walk runs 7 minutes),
+  and with about twenty builders at once most runs fail on purpose (a
+  test written before its fix), where a second run says nothing: read
+  every 15 s for ten minutes, the slots had a quiet one held 66% of the
+  time, by one builder's second run of a hold walk, with 4 slots held
+  and 24 checks waiting, where 16 were held and 14 waited once it
+  ended. Left out: a second run on an ordinary slot, which holds
+  nobody up and says nothing either, as a row that passes beside 15
+  other checks may still fail beside them, and one that fails may be a
+  timing row. That holds
   only when both runs read the same files: the runner hashes
   `tools/pagetest` and the page's files as each run starts, and a check
   that passed alone after they changed (a builder mended it while the
   run went on) is reported as that, and writes no timing row. A check that
   needs a quiet machine says `// page-test: alone` (still-clock) and
-  runs only in that tail. An alone run waits at the head of the queue
+  runs only in that tail. A list's run (`--fast`, `--area`,
+  `--per-commit`, `--all`) runs such a check only in a landing's gate:
+  any other leaves it out, with a line that names it and says how to
+  run it, and the run's result is that of the checks it ran. Named on
+  the command line it runs, alone on a quiet slot
+  (`tools/page-test.sh --lanes 1 still-clock`, or its name after the
+  list's flag). still-clock runs 7 minutes, and each builder's
+  `--per-commit` held a quiet slot, and so the machine to 4 checks at a
+  time, for that long; a landing still runs it for every change. Left
+  out: making still-clock short or free of the quiet slot. Its 7
+  minutes are 36 tries or more that each reload the page and wait out the real
+  still time, a minute for the machine to settle, and 200 changes
+  compared with Chrome's own presentation times; a made clock would
+  stand in for the paint times it measures, and fewer tries would
+  change what it holds, with no run on a quiet machine to show that it
+  still holds. An alone run waits at the head of the queue
   of slots for a quiet one: until 3 other checks at most hold a slot
   (`QUIET_OTHERS`, a first number, not measured), and nobody takes one
-  above that while it runs. While a landing's checks hold more than 3
+  above that while it runs. One that has been first in line for 5
+  minutes with more held takes its slot beside them (the queue of
+  slots, above): the runner's line for it says NOT QUIET and how many
+  held a slot, and if it fails its result says so and a line says to
+  run it again alone, as the failure may be the machine's; the run
+  fails all the same. While a landing's checks hold more than 3
   slots the checks behind it take theirs and it waits for the landing
   (the queue of slots, above). So a row that fails alone too was not
   crowded out by the checks that take slots, and many runs failing at

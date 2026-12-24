@@ -390,8 +390,8 @@ try:
                     got[name] = go_results(go_test([name])).get(name, "none")
                 go_base[f"{pkg}.{name}"] = got[name]
         if page_run:
-            # One after another, each once: on the lanes a check that fails
-            # runs again alone, and here a failure is what is looked for.
+            # One after another, each once, off the lanes: here a failure is
+            # what is looked for.
             page_base = run(["tools/page-test.sh"] + page_run, REPO,
                             {"PAGE_TEST_ASSETS": os.path.join(scratch, ASSETS.rstrip("/")), "PAGE_TEST_ROWS": "1"})[1]
         for cmd in suites:
@@ -420,7 +420,9 @@ try:
     page_static = ["static"] if is_check("static") and "static" not in page_run else []
     if page_run or areas_given:
         shots = os.path.join(logs, "page-branch")
-        check(["tools/page-test.sh", "--lanes", lanes] + [w for a in areas_given for w in ("--area", a)] + page_static + page_run,
+        # --failed-again: here every check is to pass, so one that fails on
+        # the lanes and passes alone failed on the machine's load.
+        check(["tools/page-test.sh", "--lanes", lanes, "--failed-again"] + [w for a in areas_given for w in ("--area", a)] + page_static + page_run,
               {"PAGE_TEST_SHOTS": shots})
         for c in page_covers:
             was, now = page_base_rows(page_base, c)[0], page_rows(shots, c)
