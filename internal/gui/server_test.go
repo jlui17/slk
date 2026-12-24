@@ -195,15 +195,17 @@ func TestServerEventsFollowTheStore(t *testing.T) {
 	if got := next(); got != "data: {}" {
 		t.Errorf("first event %q, want no parts", got)
 	}
-	// Each commit event names slk's build beside the version (build.go).
-	if got, want := next(), `data: {"version":0,"build":"`+pageBuild()+`"}`; got != want {
+	// Each commit event names, beside the version, the slk that counts it
+	// (its process: a page that held the same number of another slk asks
+	// anyway) and slk's build (build.go).
+	if got, want := next(), `data: {"version":0,"process":"`+process+`","build":"`+pageBuild()+`"}`; got != want {
 		t.Errorf("first commit event %q, want %q", got, want)
 	}
 	store.SetThread(testThread())
 	if got := next(); got != `data: {"head":1,"thread":1}` {
 		t.Errorf("after a change %q, want the header and messages at version 1", got)
 	}
-	if got, want := next(), `data: {"version":1,"build":"`+pageBuild()+`"}`; got != want {
+	if got, want := next(), `data: {"version":1,"process":"`+process+`","build":"`+pageBuild()+`"}`; got != want {
 		t.Errorf("commit event after a change %q, want %q", got, want)
 	}
 }

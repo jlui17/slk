@@ -318,8 +318,11 @@ func (s *Server) part(w http.ResponseWriter, r *http.Request) {
 
 // events tells the page every part's version now and at every change, as
 // one JSON object of part name to version; the page fetches the parts
-// whose version it has not seen. Its first line sets the browser's redial
-// time (redial).
+// whose version it has not seen. Each commit event names the last
+// commit's version and the slk that counts it (its process): the page
+// asks when either is not what it holds, as the same number of another
+// slk is another commit. Its first line sets the browser's redial time
+// (redial).
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -343,7 +346,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	send := func() {
 		versions, _ := json.Marshal(s.store.Versions())
 		fmt.Fprintf(w, "data: %s\n\n", versions)
-		fmt.Fprintf(w, "event: commit\ndata: {\"version\":%d,\"build\":%q}\n\n", s.store.Version(), pageBuild()) // build.go
+		fmt.Fprintf(w, "event: commit\ndata: {\"version\":%d,\"process\":%q,\"build\":%q}\n\n", s.store.Version(), process, pageBuild()) // commits.go, build.go
 	}
 	fmt.Fprintf(w, "retry: %d\n\n", redial.Milliseconds())
 	send()

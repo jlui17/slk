@@ -21,9 +21,10 @@ import http from 'node:http';
 import { stub, check, done, fixture, slashText, moves, staleExempt, anyCounterTypes, quietTypes, movedReason, actionsFile } from './lib.mjs';
 
 const { steps: scene, slash } = JSON.parse(fs.readFileSync(fixture('wire', 'scene.json'), 'utf8'));
-// frame is an event frame with its version and its build taken out (the
-// fixture writes BUILD for slk's build, the hash of the program that ran).
-const frame = (f) => f.replace(/"version":\d+/, '"version":N').replace(/"build":"[^"]*"/, '"build":"BUILD"');
+// frame is an event frame with its version, its process and its build
+// taken out (the fixture writes PROCESS for slk's process id, which is
+// random, and BUILD for slk's build, the hash of the program that ran).
+const frame = (f) => f.replace(/"version":\d+/, '"version":N').replace(/"process":"[^"]*"/, '"process":"PROCESS"').replace(/"build":"[^"]*"/, '"build":"BUILD"');
 const isCounter = (c) => !!c && typeof c === 'object' && /^[0-9a-f]{16}$/.test(c.process) && Number.isInteger(c.n) && Object.keys(c).sort().join() === 'n,process';
 // The fixture writes PROCESS for slk's process id, which is random.
 const isFixtureCounter = (c) => isCounter(c ? { ...c, process: c.process === 'PROCESS' ? '0123456789abcdef' : c.process } : c);

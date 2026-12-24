@@ -3,7 +3,9 @@
 // press where it shows lands on it, not on the control it hides, and a
 // press on that control within the still time after it goes is refused; a key that acts while it shows sends slk nothing, and
 // nothing it held back reaches slk once slk is back; when slk answers at
-// the same address again the notice goes and the page catches up; an
+// the same address again the notice goes and the page catches up, from
+// the same slk (the stream broke) and from another (slk started again,
+// which holds his keys); an
 // address that answers as something else says so; the notice is one line,
 // clear of the window's sides and of the header's lower edge, in a wide
 // window and a narrow one.
@@ -39,10 +41,11 @@ const parts = {
   box: () => fx('box').replace('data-draft=""', `data-draft="${esc(drafted)}"`),
   outcomes: () => '<div>' + outcomes.map(([id, st]) => `<i data-id="${esc(id)}" data-state="${st}"></i>`).join('') + '</div>',
 };
-const slkLike = (build) => stub({
+const slkLike = (build, process) => stub({
   part: (n) => parts[n]?.(),
   parts: Object.keys(parts),
   build,
+  process,
   action(b, res) {
     res.statusCode = 202;
     res.end();
@@ -231,18 +234,33 @@ const front = async (t) => {
     },
   };
 };
-const s2 = await slkLike();
-let fronted = await front(s2);
-check('slk back: the notice goes', await until(async () => (await notice()) === null, 4000), await notice());
+// The same slk answers again: the stream broke and slk never stopped. The
+// page has every commit of it, so it asks for nothing and holds no keys,
+// and the still rule alone keeps a press off the control the notice hid.
+const again = await slkLike(undefined, s.process);
+let fronted = await front(again);
+check('the same slk back: the notice goes', await until(async () => (await notice()) === null, 4000), await notice());
 await sleep(50);
-const waits = await js(`slk.clickWaits(${under[0]}, ${under[1]})`);
-check('the control the notice hid is new to the pointer: a press on it right after the notice goes waits', waits > 150, waits);
-await js("(document.getElementById('under-notice').remove(), true)");
-check('slk back: the page shows the thread again', await until(() => js(`!!document.querySelector('#thread > .msgs article')`), 2000));
+const waits = await js(`slk.holding() ? 'held' : slk.clickWaits(${under[0]}, ${under[1]})`);
+check('the same slk back: the control the notice hid takes no press right after the notice goes: it is new to the pointer and a press on it waits', waits > 150, waits);
+check('the same slk back: the page shows the thread', await until(() => js(`!!document.querySelector('#thread > .msgs article')`), 2000));
 await sleep(1000);
-check('nothing held back reaches slk once it is back', actions(s2, 'settle-thread').length === 0, s2.posts.map((p) => p.type));
+check('nothing held back reaches slk once it is back', actions(again, 'settle-thread').length === 0, again.posts.map((p) => p.type));
+
+// Another slk answers: slk started again. The page takes its snapshot
+// whatever the two commit numbers are (here both are 1), and holds his
+// keys ("slk restarted."), under which nothing but the hold's banner
+// takes a press.
+await fronted.quit();
+check('slk gone a second time: the notice shows', await until(async () => !!(await notice()), 2000), await notice());
+const s2 = await slkLike();
+fronted = await front(s2);
+check('another slk back: the notice goes', await until(async () => (await notice()) === null, 4000), await notice());
+check('another slk back: his keys are held because slk restarted', await until(async () => JSON.parse((await page.holdSig()) || '{}').cause === 'slkRestarted', 4000), await page.holdSig());
+await js("(document.getElementById('under-notice').remove(), true)");
+check('another slk back: the page shows the thread again', await until(() => js(`!!document.querySelector('#thread > .msgs article')`), 2000));
+await page.endHold();
 if (look === 't3') {
-  await page.endHold();
   await page.asReader("(document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)");
   await page.key('e');
   check('slk back: e sends again', await until(async () => actions(s2, 'settle-thread').length === 1, 2000), s2.posts.map((p) => p.type));
@@ -264,16 +282,15 @@ check('slk gone again: the notice that it stopped shows', await until(async () =
 const newBuild = 'fedcba9876543210';
 const s3 = await slkLike(newBuild);
 fronted = await front(s3);
-// slk restarted with his cursor in a box, so the t3 look's page holds his
-// keys (page.js, the hold): everything but the hold's banner and the key
-// line takes no press, so the notice is hidden for as long. What he wrote
+// slk restarted with his cursor in a box, so the page holds his keys
+// (page.js, the hold): everything but the hold's banner and the key line
+// takes no press, so the notice is hidden for as long. What he wrote
 // stays; when he goes on, the cursor is in the box again and the notice
-// shows. The slk look's page holds none here (it does further down), and
-// its notice shows from the start.
-if (look === 't3') await until(() => js('slk.holding()'), 4000);
+// shows.
+await until(() => js('slk.holding()'), 4000);
 const heldNow = await js('slk.holding()');
 check('slk restarted under his cursor: what he wrote is still in the box', (await boxNow()).value === 'half a thought', await boxNow());
-if (look === 't3') check('slk restarted under his cursor: his keys are held', heldNow, await boxNow());
+check('slk restarted under his cursor: his keys are held', heldNow, await boxNow());
 if (heldNow) {
   // Long enough for slk's first change, which names its build, to come.
   await sleep(400);
@@ -369,12 +386,6 @@ check('slk is the build the page loaded again: the notice goes', await until(asy
 // next frame, and a notice back before that never left.
 await sleep(200);
 await page.shot(`page-updated-taken-back-${look}.png`);
-// The slk look's page learns only at slk's next change, the one above,
-// that slk is another process, and holds his keys for it then ("slk
-// restarted."). The other build is named while they are held: the notice
-// stays hidden until he goes on, and shows then with no further word
-// from slk.
-const heldBeforeBack = await js('slk.holding()');
 // Reload page comes under the pointer as the notice shows: a press there
 // waits the still time, as on any control that came into sight, so no
 // click meant for what was there reloads the page. The page itself reads
@@ -403,19 +414,13 @@ await js(`(window.__back = new Promise((done) => {
 }), true)`);
 s3.build = newBuild;
 s3.push('outcomes');
-if (heldBeforeBack) {
-  await sleep(400);
-  check('slk names the other build while his keys are held: the notice is hidden', (await updated()) === null && (await js('slk.holding()')), [await updated(), await js('slk.holding()')]);
-  await page.shot(`page-updated-keys-held-${look}.png`);
-  await page.endHold();
-}
 const back = await js('window.__back');
 check('slk is the other build again: the notice is back', !!back && !!(await updated()), [back, await updated()]);
 const reloadAt = back?.at || [0, 0];
 // The still time (400 ms) counts from when the page first measured it
 // there: what is left of it and what has passed since it showed make up
 // most of it or more.
-check('Reload page is new to the pointer as the notice shows: a press where it came waits the still time', back?.waits > 0 && back.waits + back.after >= 350, { back, heldBeforeBack, held: await js('slk.holding()') });
+check('Reload page is new to the pointer as the notice shows: a press where it came waits the still time', back?.waits > 0 && back.waits + back.after >= 350, { back, held: await js('slk.holding()') });
 check('once it has been still that long a press on Reload page acts', await until(async () => (await js(`slk.clickWaits(${reloadAt[0]}, ${reloadAt[1]})`)) === 0, 1000), await js(`slk.clickWaits(${reloadAt[0]}, ${reloadAt[1]})`));
 
 // slk stops while the notice shows: the notice that slk stopped has the
@@ -432,9 +437,9 @@ await page.size(1440, 900);
 const s4 = await slkLike(newBuild);
 fronted = await front(s4);
 check('slk back: the notice that slk stopped goes', await until(async () => (await notice()) === null, 4000), await notice());
-// This restart holds his keys in the t3 look, and the notice is hidden
-// for as long (above): he goes on.
-if (look === 't3') await until(() => js('slk.holding()'), 3000);
+// This restart holds his keys, and the notice is hidden for as long
+// (above): he goes on.
+await until(() => js('slk.holding()'), 3000);
 await page.endHold();
 check('slk back: the notice that it was updated returns', await until(async () => !!(await updated()), 4000), await updated());
 

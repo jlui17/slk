@@ -7,7 +7,9 @@ import (
 
 // Toast is something slk said in its status bar about an action the page
 // sent, that the page shows nowhere else (toasts.js). ID moves on with
-// every toast, so the page shows each one once.
+// every toast, so the page shows each one once. Every slk counts from 1,
+// so the part writes the id after this slk's process (commits.go): a
+// page left open over a restart has shown no toast of the new slk.
 type Toast struct {
 	ID   uint64
 	Text string
@@ -28,7 +30,7 @@ func renderToasts(ts []Toast) string {
 	var b strings.Builder
 	b.WriteString(`<div>`)
 	for _, t := range ts {
-		fmt.Fprintf(&b, `<i data-id="%d">%s</i>`, t.ID, esc(t.Text))
+		fmt.Fprintf(&b, `<i data-id="%s-%d">%s</i>`, process, t.ID, esc(t.Text))
 	}
 	b.WriteString(`</div>`)
 	return b.String()

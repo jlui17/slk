@@ -16,7 +16,7 @@ import (
 func pageToastsOf(t *testing.T, pageURL string) []string {
 	t.Helper()
 	var out []string
-	for _, m := range regexp.MustCompile(`<i data-id="\d+">([^<]*)</i>`).FindAllStringSubmatch(fetchPart(t, pageURL, "toasts"), -1) {
+	for _, m := range regexp.MustCompile(`<i data-id="[0-9a-f]{16}-\d+">([^<]*)</i>`).FindAllStringSubmatch(fetchPart(t, pageURL, "toasts"), -1) {
 		out = append(out, m[1])
 	}
 	return out

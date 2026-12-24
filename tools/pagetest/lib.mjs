@@ -181,10 +181,14 @@ const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
 // that is loaded and that slk has not fed yet, as a busy machine shows
 // it for a while; a check passes under it when it waits for the page's
 // first draw and not for a time (b.drawn). The page hears of each
-// commit on the event stream (event: commit) and fetches every commit
-// after the last it applied (GET commits?since=N); the log keeps the last
-// 16, and a page further behind gets a snapshot of every part, by no one,
-// as does one that comes back after the last page stopped reading.
+// commit on the event stream (event: commit, which names the stub's
+// process beside the version) and fetches every commit after the last it
+// applied, naming the process that made it (GET
+// commits?since=N&process=P); the log keeps the last 16, and a page
+// further behind gets a snapshot of every part, by no one, as does one
+// that comes back after the last page stopped reading, and one that
+// names another process than the stub's (its slk started again),
+// whatever the two numbers are.
 // versions is each part's version: the commit that last changed it, which
 // a part the page applied carries as its seen. gets counts each part the
 // page fetched in a commit.
@@ -236,9 +240,11 @@ const slowStart = Number(process.env.PAGE_TEST_SLOW_START) || 0;
 // rows is types a check adds as a feature would, each with the row slk
 // would have for it (one that moves nothing). build is slk's build, which
 // the frame and every commit event name (s.build): a stub with another
-// plays a slk that was updated.
-export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, answersSends = false, refusesStale = true, splitSettle = false, rows = [], appHost = '', firstView = false, build = '0123456789abcdef' }) {
-  const s = { build, versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process: crypto.randomBytes(8).toString('hex'), url: '', appSeen: [] };
+// plays a slk that was updated. process is the run of slk the stub is
+// (one drawn per stub): a second stub with the first's plays the same slk
+// answering again.
+export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, answersSends = false, refusesStale = true, splitSettle = false, rows = [], appHost = '', firstView = false, build = '0123456789abcdef', process = crypto.randomBytes(8).toString('hex') }) {
+  const s = { build, versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process, url: '', appSeen: [] };
   s.requests = []; // every request the stub got, as 'METHOD /path', in order
   s.counter = () => ({ process: s.process, n: s.place });
   const part = (n) => served(n) ?? (n === 'pinned' ? pinnedDay : undefined);
@@ -281,7 +287,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
   let states = new Map();
   const statesOf = (html) => new Map([...(html || '').matchAll(/data-id="([^"]*)" data-state="([^"]*)"/g)].map((m) => [m[1], m[2]]));
   const tell = () => {
-    for (const res of s.streams) res.write(`event: commit\ndata: ${JSON.stringify({ version: s.version, build: s.build })}\n\n`);
+    for (const res of s.streams) res.write(`event: commit\ndata: ${JSON.stringify({ version: s.version, process: s.process, build: s.build })}\n\n`);
   };
   // placeOf is the stub's place: what its place parts show (of pagePlace,
   // internal/ui), read from them as rendered now.
@@ -349,11 +355,11 @@ export async function stub({ part: served, action, other, parts = [], versions =
     return s.push(...args, { ...opts, place: s.place + 1 });
   };
   s.push(...parts, ...(parts.includes('pinned') || versions.pinned ? [] : ['pinned']), { by: '' });
-  // commitsSince answers GET commits?since=N.
-  const commitsSince = (q) => {
+  // commitsSince answers GET commits?since=N&process=P (of: P).
+  const commitsSince = (q, of) => {
     const since = /^\d+$/.test(q ?? '') ? Number(q) : NaN;
     const first = s.commits[0]?.version ?? s.version + 1;
-    if (Number.isNaN(since) || since > s.version || since < first - 1) {
+    if (Number.isNaN(since) || since > s.version || since < first - 1 || (of && of !== s.process)) {
       const all = {};
       for (const n of Object.keys(s.versions)) {
         const html = render(n);
@@ -409,12 +415,13 @@ export async function stub({ part: served, action, other, parts = [], versions =
       res.end(fs.readFileSync(path.join(assets, name)));
     } else if (req.method === 'GET' && name.startsWith('commits')) {
       const answer = () => {
-        const a = commitsSince(new URL(name, 'http://x/').searchParams.get('since'));
+        const asked = new URL(name, 'http://x/').searchParams;
+        const a = commitsSince(asked.get('since'), asked.get('process'));
         for (const c of a.commits) for (const n of Object.keys(c.parts)) s.gets[n] = (s.gets[n] || 0) + 1;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(a));
       };
-      const late = s.slowCommits || (name === 'commits?since=0' ? slowStart : 0);
+      const late = s.slowCommits || (name === 'commits?since=0&process=' ? slowStart : 0);
       if (late) setTimeout(answer, late);
       else answer();
     } else if (req.method === 'GET' && name.startsWith('part/') && (out = render(name.slice(5))) !== undefined) {
@@ -423,7 +430,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
     } else if (req.method === 'GET' && name === 'events') {
       res.setHeader('Content-Type', 'text/event-stream');
       // retry: how long after the stream drops the page dials again.
-      res.write(`retry: 250\nevent: commit\ndata: ${JSON.stringify({ version: s.version, build: s.build })}\n\n`);
+      res.write(`retry: 250\nevent: commit\ndata: ${JSON.stringify({ version: s.version, process: s.process, build: s.build })}\n\n`);
       s.streams.add(res);
       // As slk does when the last page stops reading: the log goes and the
       // version moves on, so a page that comes back gets a snapshot.

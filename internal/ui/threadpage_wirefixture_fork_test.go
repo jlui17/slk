@@ -27,8 +27,8 @@ import (
 // made), the last commit event the stream sent after it, and the answer
 // to the page's fetch of every commit since the version before it. The
 // server's token and address read TOKEN and HOST, slk's process id in
-// every place counter PROCESS (clean), and the build an event names BUILD
-// (wireBuild).
+// every place counter and event PROCESS (clean), and the build an event
+// names BUILD (wireBuild).
 type wireStep struct {
 	Step    string `json:"step"`
 	Request string `json:"request,omitempty"`
@@ -127,7 +127,7 @@ func (s *wireScene) lastEvent(t *testing.T) string {
 		select {
 		case e := <-s.events:
 			if strings.Contains(e, want) {
-				return wireBuild.ReplaceAllString(e, `"build":"BUILD"`)
+				return s.clean(wireBuild.ReplaceAllString(e, `"build":"BUILD"`))
 			}
 		case <-time.After(3 * time.Second):
 			t.Fatalf("no event %s", want)
@@ -156,7 +156,7 @@ func (s *wireScene) step(t *testing.T, name, request string, do func()) {
 
 // clean is text from the server with what changes from run to run
 // named: its token TOKEN, its address HOST, and slk's process id, which
-// every place counter carries, PROCESS.
+// every place counter and event carries, PROCESS.
 func (s *wireScene) clean(text string) string {
 	u, _ := url.Parse(s.w.url)
 	token := strings.Trim(u.Path, "/")

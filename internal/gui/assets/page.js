@@ -980,8 +980,9 @@ const slk = {
     // it waits for after: slk refuses a request that names another
     // (slkMoved, internal/ui). One posted with no act behind it (a read, a save, a look)
     // is about what the page shows, not where he chose: it names the
-    // counter of the last commit the page applied, so a hold does not
-    // stop the page reading or saving.
+    // counter of the last commit the page applied (the one being applied,
+    // from inside its apply), so a hold does not stop the page reading or
+    // saving.
     const place = (slk.inAct() || since ? choice.chosen()?.gen : lastSeen?.after || choice.chosen()?.gen) || null;
     const res = (async () => {
       try {
@@ -4616,7 +4617,11 @@ let refusing = null;
 // to the request chosen waits for (slk.askedOn): a refusal so answered
 // is settled by it.
 let answeredByQuestion = false;
-let lastSeen = null; // the last commit applied, as choice.look noted it
+// lastSeen is the last commit applied, as choice.look noted it; while a
+// commit's parts are applied it is that commit already, so what a part
+// asks slk for as it is applied (an emptied list's part asking again)
+// names the counter of the commit that emptied it.
+let lastSeen = null;
 // keysMovedBySlk counts slk's commits whose apply moved his keys: after
 // the apply, before a writer takes the commit (no writer moves his
 // keys), his keys' place with its letters, or the ground his next key
@@ -4654,6 +4659,7 @@ slk.watchTyping = (apply, commit, t0 = performance.now()) => {
   const by = commit.snapshot ? '' : commit.by || '';
   const textWas = fieldText();
   const fieldsWas = new Map([...document.querySelectorAll('textarea')].map((f) => [f, f.value]));
+  lastSeen = seen;
   slkApplies(() => {
     apply();
     letGo();
@@ -4664,7 +4670,6 @@ slk.watchTyping = (apply, commit, t0 = performance.now()) => {
   giveFocusBack();
   answeredByQuestion = false;
   choice.applied(seen);
-  lastSeen = seen;
   // The app's answer to a press of his last act took the button his keys
   // were on: they go to the message he pressed in, where it still shows.
   const pressed = !by && answeredPress && c?.at === actedAt && (answeredPress.id === c.waiting || c.sent.includes(answeredPress.id)) ? answeredPress : null;
@@ -5683,29 +5688,42 @@ new MutationObserver(() => {
 // slk.watchTyping, in order, with the time it asked (t0, taken right
 // before each fetch, for that fetch's answer only: a terminal commit's age
 // is reckoned from it). A page too far behind gets a snapshot: every
-// part, by no one. The first paint after slk's store is fed sets where
-// the reader chose (choice.firstPaint), and no input acts for quietMs
-// after it.
+// part, by no one. So does a page whose slk started again: a commit's
+// number counts only in the slk that made it, so the stream names its
+// slk beside the number, the page asks when either differs from what it
+// applied, and its ask names the slk its number is of. The first paint
+// after slk's store is fed sets where the reader chose
+// (choice.firstPaint), and no input acts for quietMs after it.
 let version = 0; // the last commit applied
+let versionProcess = ''; // the slk that made it (its process), '' before the first
 let told = 0; // the last commit the event stream named
+let toldProcess = ''; // the slk whose stream named it
 let pulling = false;
 async function pull() {
   if (pulling) return;
   pulling = true;
   try {
-    while (told > version || told < version) {
+    while (told !== version || toldProcess !== versionProcess) {
       const want = told;
       const t0 = performance.now();
-      const res = await fetch(`commits?since=${version}`, { cache: 'no-store' }).catch(() => null);
+      const res = await fetch(`commits?since=${version}&process=${versionProcess}`, { cache: 'no-store' }).catch(() => null);
       if (!res?.ok) break;
       const { snapshot, commits } = await res.json();
       for (const c of commits) {
+        // Another slk's snapshot holds only the parts that slk has set. A
+        // part the page has seen that it lacks (a finder's list, which slk
+        // feeds when asked) is the old slk's: it is applied empty after
+        // the snapshot's own, as slk empties a part it let go, so what
+        // shows it asks the new slk again.
+        const lacks = snapshot && versionProcess && versionProcess !== (c.place?.process || '')
+          ? [...slk.parts].filter(([name, part]) => part.seen !== undefined && !(name in (c.parts || {}))).map(([name]) => [name, ''])
+          : [];
         slk.watchTyping(() => {
           // Where the cursor is before any part changes, for the marks to
           // put it back (slk.keep, slk.marksOn).
           keptCursor ??= slk.keep();
           notePlaces();
-          for (const [name, html] of Object.entries(c.parts || {})) {
+          for (const [name, html] of [...Object.entries(c.parts || {}), ...lacks]) {
             const part = slk.parts.get(name);
             if (!part) continue;
             part.seen = c.version;
@@ -5725,6 +5743,7 @@ async function pull() {
           settleLost(c.place?.process || '');
         }, snapshot ? { ...c, by: '', snapshot: true } : c, t0);
         version = c.version;
+        versionProcess = c.place?.process || '';
         if (!choice.chosen()) paintFirst();
       }
       slk.keyline();
@@ -6488,11 +6507,13 @@ document.addEventListener('DOMContentLoaded', () => {
   slk.keyline();
   const events = new EventSource('events');
   slk.watchStream(events); // stream.js: the notice that slk stopped
-  // A reconnect to a slk that started again names an older commit than
-  // the page applied: the page asks from its own, and slk answers with a
+  // A reconnect to a slk that started again names another slk, at
+  // whatever number: the page asks from its own, and slk answers with a
   // snapshot.
   events.addEventListener('commit', (e) => {
-    told = JSON.parse(e.data).version;
+    const last = JSON.parse(e.data);
+    told = last.version;
+    toldProcess = last.process;
     pull();
   });
 });

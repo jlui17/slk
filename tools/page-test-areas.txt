@@ -228,6 +228,7 @@ wire
 reach
 shortaddress
 stream
+restarted-slk
 no-wasm
 postguard
 writes

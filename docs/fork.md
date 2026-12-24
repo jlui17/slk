@@ -2129,7 +2129,8 @@ address and its Claude Code sessions.
   back. The browser redials every quarter second (`events` starts with
   `retry: 250`; the browser's own time is about 3 s); when slk answers
   at the same address the notice goes and the page applies slk's
-  snapshot. A 404 at the address
+  snapshot (its ask names the slk it spoke to before, and the slk that
+  answers is another: "One update is one commit"). A 404 at the address
   (another token) ends the stream, and the notice says to open the page
   again from slk. The notice is as wide as its words and one line
   wherever the window leaves it 24 px at each side, which its words are
@@ -5155,14 +5156,16 @@ How it runs:
   what changed as commits: each is one update of slk's, with every
   part it changed, slk's place counter, and who made it (`by`: the id
   of a request of the page's, `terminal`, or nothing). The event
-  stream (`events`, server-sent events) names the last commit
-  (`event: commit`, `{"version":12}`); the page fetches every commit
-  after the last it applied in one request (`commits?since=N`) and
-  applies each in its own `slk.watchTyping`, in order, so one update's
-  parts are never split across applies and no part rendered before a
-  change lands after it. A page further behind than slk's log (16
-  commits), or one that comes back after the last page stopped
-  reading, gets a snapshot: every part, by no one. Before this, the
+  stream (`events`, server-sent events) names the last commit and the
+  slk that counts it (`event: commit`, `{"version":12,"process":"…"}`);
+  the page fetches every commit after the last it applied in one
+  request, naming the slk that made it (`commits?since=N&process=P`),
+  and applies each in its own `slk.watchTyping`, in order, so one
+  update's parts are never split across applies and no part rendered
+  before a change lands after it. A page further behind than slk's log
+  (16 commits), one that comes back after the last page stopped
+  reading, or one whose slk started again, gets a snapshot: every part,
+  by no one. Before this, the
   page fetched each part on its own (`part/<name>`) as the stream named
   its version, so one switch of slk's woke the stream ten times and
   the page could apply its request's outcome in one batch and the new
@@ -5205,7 +5208,48 @@ How it runs:
   in order, from a log of the last 16 that exists only while a page
   reads, or one snapshot of every part with no author when the log does
   not reach back (a reconnect after the last reader left moves the
-  version past the log). Measured in the parity world: a conversation
+  version past the log). A version counts only in the slk that made
+  it. Every slk counts its commits from 1, so a page left open over a
+  restart holds a number the new slk may be past, at or behind, and
+  only behind did the numbers alone give it a snapshot: past it (the
+  first slk had made few commits, so the new one's first few passed
+  the page's number before its ask arrived), the page got the new
+  slk's later commits without the conversation its first commit held,
+  and kept the old slk's messages for good; at it, the page asked
+  nothing. So the event names slk's process beside the version, the
+  page asks when either is not what it applied, and its ask names the
+  process of the last commit it applied (`&process=P`): slk answers a
+  page that names another process with a snapshot, whatever the
+  numbers (`TestServerGivesASnapshotToAPageOfAnotherSlk`,
+  `restarted-slk.mjs`). A page that names none has applied nothing and
+  asks from 0, which the numbers answer in full. Rejected: the page
+  dropping its number when the stream names another process, with slk
+  deciding by numbers as before, since an ask sent on the old
+  stream's word can reach the new slk (a tab frozen over the
+  restart). The new slk's snapshot holds only the parts it has set:
+  what its feeder sets for a page that joins, and none of the lists
+  slk feeds when asked (the finder's `jump`, `emoji`, `complete`,
+  `forward`, `people`, and `hidden`, `pins`, `draft-preview`). A page
+  that had one open kept the old slk's copy: the finder open over a
+  restart showed the old rows, and typing changed nothing, since
+  `jump?q=` answers 404 until the new slk is asked for its list. So on
+  a snapshot of another slk the page applies an empty fragment to each
+  part it has seen and the snapshot lacks, after the snapshot's own,
+  which is what slk does to its parts when the last page stops
+  reading: each part's owner treats it as let go, and an open finder,
+  emoji picker or completion list asks the new slk again. That ask is
+  posted from inside the apply with no act behind it, and names the
+  counter of the commit being applied, not of the one before (the old
+  slk's, which the new slk refuses with "slk moved; nothing was
+  sent."). `restarted-slk.mjs` holds both, on the finder and the emoji
+  picker. Not covered, and the same when the same slk empties the
+  part: `forward-list` and `people-list` are not reads, so the page
+  may not post them with no act (`postedAlone`), and an open forward
+  finder or people picker says "The page sends this only for your own
+  key or click." until he opens it again; the hidden people menu and
+  the pins view have no ask of their own on an emptied part, and show
+  no one hidden, and "Asking slk…", until he opens them again.
+  Measured in the parity world: a conversation
   switch from the page was 10 wakes and 11 part fetches over six
   updates, and is now 2 commits; the largest part, a channel of 1,000
   messages, is 114 KB at the page's window of 200 and 568 KB scrolled
@@ -11506,7 +11550,10 @@ slk's toasts (`threadpage_toasts_fork.go`, `internal/gui/toasts.go`, `toasts.js`
   profile card's copy, a search step's "Search wrapped"). slk
   keeps the last 4 with an id each, and the page shows only ids it has
   not seen; the first toasts part a page reads only fills that set, so
-  a reload says nothing again.
+  a reload says nothing again. An id is slk's process and the toast's
+  number (`data-id="<process>-3"`): every slk counts from 1, and with
+  the number alone a page left open over a restart took the new slk's
+  first toasts for ones it had shown and said none of them.
 - **Cost**: `notePageToast` compares the status bar's toast counter on
   every step while the page's server runs and returns when it has not
   moved; the toasts part renders only when a toast is kept.

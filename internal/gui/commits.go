@@ -15,10 +15,12 @@ import (
 // App.Update changed, and who made it. slk's feeder batches the store
 // (Batch) and commits once at the end of every Update (Commit), so a
 // commit never holds half an update, and the event stream wakes once
-// for it. The page asks for every commit after the version it has
-// (GET commits?since=N) and applies each as its own; the store keeps the
-// last commitsKept for that, while a page reads. A page further behind,
-// or with no version, gets one snapshot of every part with no author.
+// for it. The page asks for every commit after the version it has, and
+// names the slk that version is of (GET commits?since=N&process=P), and
+// applies each as its own; the store keeps the last commitsKept for
+// that, while a page reads. A page further behind, with no version, or
+// with a version of another slk (it was open while slk restarted), gets
+// one snapshot of every part with no author.
 
 // commitsKept is how many commits the store keeps for a page that is
 // behind. A page fetches as soon as the stream says a commit is out, so
@@ -173,15 +175,22 @@ func (s *Store) Commits(since uint64, has bool) (cs []Commit, snapshot bool) {
 	return []Commit{c}, true
 }
 
-// commits serves Commits: GET commits?since=N, or with no since for a
-// snapshot. A terminal commit's age is reckoned here, as the answer is
-// written, on the same clock as its key time: the page reads it against
-// the time it sent this request, so an age kept from an earlier answer,
-// or served from a cache, would make the key look later than it was.
+// commits serves Commits: GET commits?since=N&process=P, or with no
+// since for a snapshot. A version counts only in the slk that made it:
+// a page that names another process held its version across a restart,
+// and gets a snapshot whatever the two numbers are (this slk's commits
+// after that number are not what the page lacks). An ask that names no
+// process is answered by its number: the page has applied no commit and
+// asks from 0. A terminal commit's age is reckoned here, as the answer
+// is written, on the same clock as its key time: the page reads it
+// against the time it sent this request, so an age kept from an earlier
+// answer, or served from a cache, would make the key look later than it
+// was.
 func (s *Server) commits(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("since")
 	since, err := strconv.ParseUint(q, 10, 64)
-	cs, snapshot := s.store.Commits(since, q != "" && err == nil)
+	of := r.URL.Query().Get("process")
+	cs, snapshot := s.store.Commits(since, q != "" && err == nil && (of == "" || of == process))
 	now := s.store.clock()
 	for i := range cs {
 		if !cs[i].keyAt.IsZero() {

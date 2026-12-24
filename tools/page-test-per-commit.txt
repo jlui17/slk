@@ -59,6 +59,7 @@ read
 header
 postguard
 lost-outcome
+restarted-slk
 moves
 presence
 inbox

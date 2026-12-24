@@ -236,3 +236,54 @@ func TestPlaceCounterNamesThisProcess(t *testing.T) {
 		t.Errorf("process id %q, want 16 lowercase hex characters", process)
 	}
 }
+
+// A page that was open while slk restarted asks from the commit it
+// holds and names the slk that made it. The slk that answers is another,
+// so it answers with a snapshot whatever the two numbers are: its own
+// count past the page's (the page of a slk that had made few commits),
+// the same, or behind it. Asked by its own page, it answers by the
+// numbers.
+func TestServerGivesASnapshotToAPageOfAnotherSlk(t *testing.T) {
+	const made = 3 // the commits of the slk that answers
+	store, srv := serveTest(t, nil)
+	store.Batch()
+	store.SetThread(testThread())
+	store.SetLinks(Links{Domains: []string{"acme"}})
+	store.Commit("", time.Time{}, 0, 0)
+	for i := 1; i < made; i++ {
+		store.SetToasts([]Toast{{ID: uint64(i), Text: fmt.Sprint("toast ", i)}})
+		store.Commit("", time.Time{}, 0, 0)
+	}
+	ask := func(held int, of string) (snapshot bool, commits []Commit) {
+		t.Helper()
+		_, body := get(t, fmt.Sprintf("%scommits?since=%d&process=%s", srv.URL(), held, of))
+		var got struct {
+			Snapshot bool     `json:"snapshot"`
+			Commits  []Commit `json:"commits"`
+		}
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatalf("%v: %.300s", err, body)
+		}
+		return got.Snapshot, got.Commits
+	}
+	const before = "0123456789abcdef" // the slk the page spoke to, gone now
+	for _, c := range []struct {
+		name string
+		held int // the last commit the page applied, of the slk before
+		own  int // how many commits this slk's own page at that number gets
+	}{
+		{"this slk has made more commits than the page holds", made - 2, 2},
+		{"this slk has made as many commits as the page holds", made, 0},
+		{"this slk has made fewer commits than the page holds", made + 4, 1},
+	} {
+		snapshot, cs := ask(c.held, before)
+		if !snapshot || len(cs) != 1 {
+			t.Errorf("%s (%d to its %d): snapshot %v, %d commits, want one snapshot", c.name, made, c.held, snapshot, len(cs))
+		} else if want := []string{"head", "links", "thread", "toasts"}; !slices.Equal(partNames(cs[0]), want) || cs[0].Version != made || cs[0].Place != PlaceCounterAt(0) {
+			t.Errorf("%s: the snapshot is commit %d of %s with %v, want commit %d of this slk with %v", c.name, cs[0].Version, cs[0].Place.Process, partNames(cs[0]), made, want)
+		}
+		if snapshot, cs := ask(c.held, process); snapshot != (c.held > made) || len(cs) != c.own {
+			t.Errorf("the page of this slk at commit %d of %d: snapshot %v, %d commits, want %v, %d", c.held, made, snapshot, len(cs), c.held > made, c.own)
+		}
+	}
+}
