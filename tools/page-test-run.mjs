@@ -31,8 +31,7 @@
 // --area, --per-commit, --all) leaves out the checks that say they run
 // alone, outside a landing's gate, and a line names them and says how
 // to run them: one named on the command line runs, alone on a quiet
-// slot, and so does every one of a landing's lists. Each builder's
-// --per-commit held a quiet slot for the 7 minutes still-clock runs.
+// slot, and so does every one of a landing's lists.
 // Each check has its own screenshots folder,
 // stub port and Chrome profile (lib.mjs: port 0, a fresh temporary
 // profile), so runs from other checkouts at the same time do not meet;

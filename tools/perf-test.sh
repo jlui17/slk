@@ -67,7 +67,7 @@ kept=$r/.git/slk-perf
 
 echo "--list"
 out=$("$r/tools/perf.sh" --list 2>&1)
-is "it lists the measures, one a line" "$(printf '%s\n' "$out" | awk '{print $1}' | tr '\n' ' ')" 'command page-check page-list go-test gate '
+is "it lists the measures, one a line" "$(printf '%s\n' "$out" | awk '{print $1}' | tr '\n' ' ')" 'command page-check page-list go-test gate quiet-loss '
 
 echo "a delay put in on purpose"
 out=$("$r/tools/perf.sh" command --base same --runs 4 -- sh work.sh 2>&1)
@@ -171,6 +171,22 @@ has "the last gate only, with --runs 1" "$out" 'step  50 (50 to 50)'
 out=$("$r/tools/perf.sh" gate 2>&1)
 has "a step's median over the gates" "$out" 'step  45 (40 to 50)'
 has "a check's, and its wait apart" "$out" 'check 595 (590 to 600)           late (waited 15 (10 to 20))'
+
+echo "the waits behind a quiet slot"
+# Logs as the runner leaves them, each made as its check starts (touch -t
+# sets that time too, and no later than now) and last written as it
+# ends, in the hour before this one (h, the day before at midnight):
+# still-clock held a quiet slot h:00:10 to h:01:40; late waited h:00:00
+# to h:01:00, 50 s of it behind still-clock; tables waited after it.
+t=$r/tmp && mkdir -p "$t/page-test-run-a"
+h=$(date -v-1H +%Y%m%d%H)
+log() { echo "INFO slot: waited $3 s for a $4slot, 3 others held" >"$t/page-test-run-a/$1.log"; touch -t "$h$2" "$t/page-test-run-a/$1.log"; touch -m -t "$h$5" "$t/page-test-run-a/$1.log"; }
+log still-clock.alone 00.00 10 'quiet ' 01.40
+log late 00.00 60 '' 02.00
+log tables 01.40 5 '' 01.50
+out=$(TMPDIR=$t "$r/tools/perf.sh" quiet-loss 2>&1)
+has "the total" "$out" "3 page checks' logs; seconds checks waited for a slot while a quiet one was held: 50"
+has "by the check that held it" "$out" '50 s waited behind still-clock (1 quiet runs, 90 s held)'
 
 if [ "$failed" -gt 0 ]; then
   echo "perf-test: $failed of $checks checks FAILED"

@@ -12283,14 +12283,11 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
 
 - **One command, by hand.** `tools/page-test.sh` runs every check in
   `tools/pagetest/`, one after another; `tools/page-test.sh edit list`
-  runs those two. `still-clock` measures on a quiet machine and times
-  its presses to a few ms, so a run that splits the checks into
-  streams runs it alone, never beside another check, and a list's run
-  runs it only in a landing's gate ("Running the page checks at once").
-  `pointer-cost`, which times single measures of the click guard in
-  wall time, says the same line and is not in the per-commit tier, the
-  default gate's list: run it by name ("A click acts only on what the
-  reader aimed at" says why).
+  runs those two. `pointer-cost`, which times single measures of the
+  click guard in wall time, runs alone, never beside another check, and
+  is not in the per-commit tier, the default gate's list: run it by
+  name ("A click acts only on what the reader aimed at" says why;
+  "Running the page checks at once" says how a check runs alone).
   Each check serves
   the page's real assets from `internal/gui/assets` through a stub
   that plays slk (`lib.mjs`: the parts, their versions on the event
@@ -12591,24 +12588,34 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   `tools/pagetest` and the page's files as each run starts, and a check
   that passed alone after they changed (a builder mended it while the
   run went on) is reported as that, and writes no timing row. A check that
-  needs a quiet machine says `// page-test: alone` (still-clock, and
-  pointer-cost, which the per-commit tier leaves out) and
-  runs only in that tail. A list's run (`--fast`, `--area`,
+  needs a quiet machine says `// page-test: alone` (pointer-cost, which
+  the per-commit tier leaves out) and runs only in that tail. A list's run (`--fast`, `--area`,
   `--per-commit`, `--all`) runs such a check only in a landing's gate:
   any other leaves it out, with a line that names it and says how to
   run it, and the run's result is that of the checks it ran. Named on
   the command line it runs, alone on a quiet slot
-  (`tools/page-test.sh --lanes 1 still-clock`, or its name after the
-  list's flag). still-clock runs 7 minutes, and each builder's
-  `--per-commit` held a quiet slot, and so the machine to 4 checks at a
-  time, for that long; a landing still runs it for every change. Left
-  out: making still-clock short or free of the quiet slot. Its 7
-  minutes are 36 tries or more that each reload the page and wait out the real
-  still time, a minute for the machine to settle, and 200 changes
-  compared with Chrome's own presentation times; a made clock would
-  stand in for the paint times it measures, and fewer tries would
-  change what it holds, with no run on a quiet machine to show that it
-  still holds. An alone run waits at the head of the queue
+  (`tools/page-test.sh --lanes 1 pointer-cost`, or its name after the
+  list's flag). still-clock, which times its presses to a few ms, said
+  it too until 23 December, and in every landing held a quiet slot,
+  and so the machine to 4 checks, for its 8 minutes, and up to 5
+  minutes before them while the line drained: that day from noon,
+  checks waited 8,169 s behind its 8 quiet runs, with slots empty, of
+  17,693 s behind every quiet slot (`tools/perf.sh quiet-loss`). It
+  runs on the lanes now, and alone on a quiet slot only when it fails
+  there, as any check: every timed press checks its own moment, so a
+  busy machine makes a try miss or a row fail, never pass, and its
+  compare holds each stamp both ways against Chrome's presentationTime.
+  On the lanes its pending row allows a stamp 640 ms, the over-hold its
+  press rows accept; the 255 ms bound runs only on a quiet slot, so
+  only on the rerun after the lanes failed.
+  It had passed in all 19 of its runs from 21 to 23 December, five of
+  them before the slots' queue, at load 18 to 25 with no cap on
+  others. Left out: making it short. Its 8 minutes are 36 tries or
+  more that each reload the page and wait out the real still time, a
+  minute for the machine to settle, and 200 changes compared with
+  Chrome's own presentation times; a made clock would stand in for the
+  paint times it measures, and fewer tries would change what it
+  holds. An alone run waits at the head of the queue
   of slots for a quiet one: until 3 other checks at most hold a slot
   (`QUIET_OTHERS`, a first number, not measured), and nobody takes one
   above that while it runs. One that has been first in line for 5
@@ -12620,7 +12627,7 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   alone and failed on such a slot runs once more, told to wait for a
   quiet slot however long (`PAGE_TEST_QUIET=wait`), and that run is
   its result: a landing that fails for the machine's reason costs an
-  hour in the landing line, and still-clock has no other second run.
+  hour in the landing line, and such a check has no other second run.
   Its rows that failed and then passed are named, as no failure of the
   run; a failure on a quiet slot stands at once. That second wait
   holds up the checks behind it until 3 or fewer are held, and ends as

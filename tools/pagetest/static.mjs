@@ -1712,7 +1712,7 @@ const stillSleeps = {
   'press-still.mjs:659': 'owed to the still-time waits commit',
   'press-still.mjs:707': 'owed to the still-time waits commit',
   'press-under-blur.mjs:254': 'owed to the still-time waits commit',
-  'still-clock.mjs:185':'the mention long still in the middle of the stream before the cell\'s change moves it',
+  'still-clock.mjs:195':'the mention long still in the middle of the stream before the cell\'s change moves it',
 };
 {
   const sleeps = [];

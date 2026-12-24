@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { take } from './slots.mjs';
+import { take, QUIET_OTHERS } from './slots.mjs';
 import { wholeKnown } from './whole/known.mjs';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
@@ -625,7 +625,8 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     } catch {}
   }
   if (!port) throw new Error(`Chrome (${bin}) did not start`);
-  const b = { consoleLines: [] };
+  // quietSlot: whether it runs on a quiet slot, QUIET_OTHERS others at most.
+  const b = { consoleLines: [], quietSlot: quiet && slot.others <= QUIET_OTHERS };
   // The clipboard of this Chrome's page is the stand-in's (clipboardStandIn):
   // its text and whether a write is denied are kept here, so they outlast
   // each document, and the page asks for them.

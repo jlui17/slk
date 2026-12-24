@@ -110,6 +110,10 @@ const MEASURES = {
     arg: '',
     what: `the landing gates' timings land.sh kept (slk-land/timings.tsv in the git dir): each step's and check's median over the last --runs gates; runs nothing`,
   },
+  'quiet-loss': {
+    arg: '',
+    what: "the last 24 hours' page check logs of tools/page-test.sh (page-test-run-* in the temp folder): the seconds checks waited for a slot while a quiet one was held, by the check that held it; runs nothing",
+  },
 };
 
 // ---------- the numbers ----------
@@ -214,6 +218,42 @@ if (measure === 'gate') {
   const checks = rows.filter((x) => x.what === 'check').sort((p, q) => median(q.ran) - median(p.ran));
   say(`  the ${Math.min(15, checks.length)} slowest of ${checks.length} page checks, ran (waited for a slot):`);
   for (const r of checks.slice(0, 15)) say(`  check ${spread(r.ran).padEnd(26)} ${r.name} (waited ${r.waited.length ? spread(r.waited) : '-'})`);
+  process.exit(0);
+}
+if (measure === 'quiet-loss') {
+  // Each log is made as its check starts, says how long it waited for a
+  // slot and whether a quiet one, and is last written as it ends. Checks
+  // run without the runner (node NAME.mjs, the behaviour tests) leave no
+  // log here, so the waits are a floor.
+  const since = Date.now() - 24 * 3600_000;
+  const runs = [];
+  for (const d of fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('page-test-run-'))) {
+    const dir = path.join(os.tmpdir(), d);
+    if (fs.statSync(dir).mtimeMs < since) continue;
+    for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.log'))) {
+      const st = fs.statSync(path.join(dir, f));
+      const slot = fs.readFileSync(path.join(dir, f), 'utf8').match(/^INFO slot: waited ([\d.]+) s for a (quiet )?slot/m);
+      if (st.birthtimeMs < since || !slot) continue;
+      const took = st.birthtimeMs + Number(slot[1]) * 1000;
+      runs.push({ name: f.replace(/(\.alone)?(\.quiet)?\.log$/, ''), quiet: !!slot[2], waited: [st.birthtimeMs, took], held: [took, st.mtimeMs] });
+    }
+  }
+  // behind is the seconds the others waited inside [a, b].
+  const behind = ([a, b]) => runs.filter((r) => !r.quiet).reduce((k, r) => k + Math.max(0, Math.min(b, r.waited[1]) - Math.max(a, r.waited[0])) / 1000, 0);
+  const by = new Map();
+  for (const r of runs.filter((x) => x.quiet)) {
+    const t = by.get(r.name) || { n: 0, held: 0, behind: 0 };
+    by.set(r.name, { n: t.n + 1, held: t.held + (r.held[1] - r.held[0]) / 1000, behind: t.behind + behind(r.held) });
+  }
+  // The total counts once a wait behind two quiet slots held at once.
+  const spans = [];
+  for (const [a, b] of runs.filter((x) => x.quiet).map((x) => x.held).sort((p, q) => p[0] - q[0])) {
+    if (spans.length && a <= spans.at(-1)[1]) spans.at(-1)[1] = Math.max(spans.at(-1)[1], b);
+    else spans.push([a, b]);
+  }
+  const rows = [...by].sort((p, q) => q[1].behind - p[1].behind);
+  say(`perf: quiet-loss, the last 24 hours: ${runs.length} page checks' logs; seconds checks waited for a slot while a quiet one was held: ${Math.round(spans.reduce((k, x) => k + behind(x), 0))}`);
+  for (const [name, t] of rows) say(`  ${String(Math.round(t.behind)).padStart(7)} s waited behind ${name} (${t.n} quiet runs, ${Math.round(t.held)} s held)`);
   process.exit(0);
 }
 if (m.heavy && !heavy) die(`${measure} is heavy (a list takes from minutes to an hour a run): ask for it with --heavy`);
