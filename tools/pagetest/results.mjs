@@ -31,7 +31,10 @@ const parts = {
 };
 // What slk feeds a field's list on its open, and the part that says so.
 const feeds = { 'emoji-list': 'emoji', 'status-emoji-list': 'emoji', 'people-list': 'people', 'jump-list': 'jump', 'forward-list': 'forward', 'complete-list': 'complete' };
-const housekeeping = new Set([...Object.keys(feeds), 'look', 'draft', 'presence-open']);
+// draft-preview is the box's ask of how its text will read (a read:
+// box.js asks as he types, one text at a time, so the ask for the text a
+// case left in the box may go out during the next).
+const housekeeping = new Set([...Object.keys(feeds), 'look', 'draft', 'draft-preview', 'presence-open']);
 
 // Every answer names the text it is for, so a check can tell which
 // answer an action came from: q "ab" finds "ab-row".

@@ -1,10 +1,11 @@
 // A request slk took and will never name again settles as failed (page.js,
 // settleLost), so nothing waits for it for good: slk started again before
 // it said how the request ended (its outcomes went with it), or it let go
-// of an outcome the page had seen. The reply box takes text and sends
-// again, E opens an edit again, his keys act again, and each says why
-// under what he pressed. One slk has not named yet, with slk still the
-// same, waits on: slk may not have taken it from its queue.
+// of an outcome the page had seen. A reply's message says nothing says
+// how it ended and keeps his words on it, the box as it was (box.js: an
+// unknown end); E opens an edit again, his keys act again, and each says
+// why under what he pressed. One slk has not named yet, with slk still
+// the same, waits on: slk may not have taken it from its queue.
 // Run on lib.mjs's stub and headless Chrome; every person and message is
 // invented.
 //
@@ -70,7 +71,19 @@ async function until(test) {
 const applied = (process) => until(`choice.counter()?.process === ${JSON.stringify(process)}`);
 const seenVersion = () => until(`version === ${s.version}`);
 const boxNow = () => js(`({ value: box.value, readOnly: box.readOnly, note: document.getElementById('box-note').textContent, send: document.getElementById('send').firstChild.textContent.trim(), waits: slk.chosen()?.waiting || '' })`);
-const editNow = () => js(`(() => { const a = document.querySelector('.editor textarea'); const m = a?.closest('article.msg'); return { open: !!a, value: a?.value ?? null, readOnly: a?.readOnly, tags: [...document.getElementById('m-3.0').querySelectorAll('.tag')].map((t) => t.textContent).join(' '), note: document.getElementById('m-3.0').querySelector(':scope > .main > .note')?.textContent || '' }; })()`);
+// unsentNow is the messages the page itself shows for his sends: one on
+// its way that slk has not named, and one that was not sent or that
+// nothing says the end of, with what it says where its time would be and
+// under his words.
+const unsentNow = () => js(`[...document.querySelectorAll('#thread .unsent-msgs > .msg')].map((m) => ({ words: m.querySelector('.body').innerText, mark: m.querySelector('.time').textContent, why: m.querySelector('.note')?.textContent ?? '' }))`);
+const editNow = () => js(`(() => { const a = document.querySelector('.editor textarea'); const m = document.getElementById('m-3.0'); return { open: !!a, value: a?.value ?? null, readOnly: a?.readOnly, saving: m.querySelector(':scope > .saving-mark')?.textContent || '', note: m.querySelector(':scope > .main > .note')?.textContent || '' }; })()`);
+// again is a page loaded anew that waits for nothing and kept nothing: a
+// send nothing says the end of stays in the tab over a reload (box.js).
+async function again() {
+  await js('(sessionStorage.clear(), 0)');
+  await page.reload();
+  await page.endHold();
+}
 // saveEdit opens the edit of his message, as slk serves it, and saves it
 // as text; it gives the save's request.
 async function saveEdit(text) {
@@ -91,6 +104,10 @@ async function saveEdit(text) {
 const noteUnder = (id) => js(`document.getElementById(${JSON.stringify(id)})?.querySelector(':scope > .main > .note')?.textContent || ''`);
 const restartWords = 'slk started again before it said how this ended. It may have gone through: check before you do it again.';
 const lostWords = 'slk did not say how this ended. It may have gone through: check before you do it again.';
+// A send and a save of text say their own sentence for an end nothing
+// tells, whatever kept it from being told (box.js, edit.js).
+const unknownSend = "slk can't tell whether this was sent. Look for it in the thread before you send it again.";
+const unknownSave = "slk can't tell whether this was saved. Look at the message before you save it again.";
 
 // ---------- one slk has not named yet waits on ----------
 await key('i');
@@ -100,13 +117,14 @@ await sleep(100);
 const first = sent('reply')[0];
 snapshot();
 await seenVersion();
-const waiting = await boxNow();
-check('a snapshot of the same slk that does not name the reply yet (slk has not taken it from its queue) settles nothing: the box still waits', !!first && waiting.readOnly && waiting.send === 'Sending' && waiting.note === '', waiting);
+const waiting = { box: await boxNow(), msgs: await unsentNow() };
+check('a snapshot of the same slk that does not name the reply yet (slk has not taken it from its queue) settles nothing: his message still says Sending, and nothing is said',
+  !!first && waiting.box.value === '' && waiting.box.note === '' && JSON.stringify(waiting.msgs) === JSON.stringify([{ words: 'One more thing.', mark: 'Sending', why: '' }]), waiting);
 state.outcomes.push([first?.id, 'pending', '']);
 s.push('outcomes');
 await seenVersion();
-const taken = await boxNow();
-check('and slk naming it then empties the box, as for any reply', !taken.readOnly && taken.value === '' && taken.note === '', taken);
+const taken = { box: await boxNow(), msgs: await unsentNow() };
+check('and slk naming it then takes the page\'s message away, as for any reply: the message is slk\'s to show', taken.box.value === '' && taken.box.note === '' && taken.msgs.length === 0, taken);
 
 await key('Escape');
 
@@ -146,33 +164,34 @@ await seenVersion();
 // ---------- a reply, and slk starts again before it said how it ended ----------
 // Each scene starts from a page that waits for nothing: the one before
 // it leaves main's page waiting for good.
-await page.reload();
-await page.endHold();
+await again();
 await key('i');
 await type('Shipping the copy fix today.');
 await key('Enter');
 await sleep(100);
-const before = await boxNow();
-check('a reply slk took and has not answered keeps the box as it was, read-only, and Send reads Sending', sent('reply').length === 2 && before.readOnly && before.send === 'Sending' && before.value === 'Shipping the copy fix today.', { posts: sent('reply').length, before });
+const before = { box: await boxNow(), msgs: await unsentNow() };
+check('a reply slk took and has not named shows as his message, marked Sending, the box empty and taking text', sent('reply').length === 2 && !before.box.readOnly && before.box.value === '' && JSON.stringify(before.msgs) === JSON.stringify([{ words: 'Shipping the copy fix today.', mark: 'Sending', why: '' }]), { posts: sent('reply').length, before });
 restart();
 await applied(s.process);
-const lost = await boxNow();
-check('slk started again before it said how the reply ended: the box takes text again, keeps what he typed, and Send reads Send', !lost.readOnly && lost.value === 'Shipping the copy fix today.' && lost.send === 'Send', lost);
-check('the box says so under it, in the words every sender gets', lost.note === restartWords, lost.note);
+const lost = { box: await boxNow(), msgs: await unsentNow() };
+check('slk started again before it said how the reply ended: his message says No answer, never Not sent, and under his words that it may have gone through, in the words every sender gets',
+  JSON.stringify(lost.msgs) === JSON.stringify([{ words: 'Shipping the copy fix today.', mark: 'No answer', why: unknownSend }]), lost.msgs);
+check('the box is as it was: his words are not put back by themselves, one Enter from a second message', !lost.box.readOnly && lost.box.value === '' && lost.box.send === 'Send' && lost.box.note === '', lost.box);
 await page.endHold();
-if (!(await js('document.activeElement === box'))) await key('i');
+await page.click('#thread .unsent-msgs .putback');
+await sleep(450);
+if (!(await js('document.activeElement === box'))) await page.click('#box');
 await key('Enter');
 await sleep(100);
-check('Enter sends the reply again', sent('reply').length === 3 && sent('reply')[2].text === 'Shipping the copy fix today.', sent('reply').map((p) => p.text));
+check('Put back in the box, then Enter, sends the reply again, under its first id', sent('reply').length === 3 && sent('reply')[2].text === 'Shipping the copy fix today.' && sent('reply')[2].id === sent('reply')[1].id, sent('reply').map((p) => [p.id, p.text]));
 state.outcomes.push([sent('reply')[2]?.id, 'done', '']);
 s.push('outcomes');
 await seenVersion();
 
 // ---------- a reply slk named, and then slk starts again ----------
-// The likeliest way to send twice: his words are back in the box, and
-// the box says it may have gone through.
-await page.reload();
-await page.endHold();
+// The likeliest way to send twice: his words stay out of the box, on a
+// message that says it may have gone through.
+await again();
 await key('i');
 await type('The flag is on for everyone now.');
 await key('Enter');
@@ -181,22 +200,22 @@ const named = sent('reply').at(-1);
 state.outcomes.push([named?.id, 'pending', '']);
 s.push('outcomes');
 await seenVersion();
-const going = await boxNow();
-check('(control) a reply slk named pending leaves the box empty', going.value === '' && !going.readOnly, going);
+const going = { box: await boxNow(), msgs: await unsentNow() };
+check('(control) a reply slk named pending leaves the box empty, and the message is slk\'s to show', going.box.value === '' && !going.box.readOnly && going.msgs.length === 0, going);
 restart();
 await applied(s.process);
-const back = await boxNow();
-check('slk started again while the reply it had named was going out: his words are back in the box', back.value === 'The flag is on for everyone now.' && !back.readOnly, back);
-check('... and the box says it may have gone through', back.note === restartWords, back.note);
+const back = { box: await boxNow(), msgs: await unsentNow() };
+check('slk started again while the reply it had named was going out: his words stand on a message that says No answer and that it may have gone through',
+  JSON.stringify(back.msgs) === JSON.stringify([{ words: 'The flag is on for everyone now.', mark: 'No answer', why: unknownSend }]), back.msgs);
+check('... and not in the box', back.box.value === '' && !back.box.readOnly && back.box.note === '', back.box);
 
 // ---------- a reply and an edit's save, let go of on the same slk ----------
-await page.reload();
-await page.endHold();
+await again();
 const save = await saveEdit('I turned the flag on for the whole test group.');
 state.outcomes.push([save?.id, 'pending', '']);
 s.push('outcomes');
 await seenVersion();
-check('(control) an edit\'s save slk named pending says Saving', /Saving/i.test((await editNow()).tags), await editNow());
+check('(control) an edit\'s save slk named pending says Saving', (await editNow()).saving === 'Saving', await editNow());
 await key('i');
 await type('Two things at once.');
 await key('Enter');
@@ -208,28 +227,27 @@ await seenVersion();
 state.outcomes = state.outcomes.filter(([id]) => id !== both?.id && id !== save?.id);
 s.push('outcomes');
 await seenVersion();
-const let1 = await boxNow();
+const let1 = { box: await boxNow(), msgs: await unsentNow() };
 const let2 = await editNow();
-check('slk let go of both: the reply is back in the box, which says it may have gone through', let1.value === 'Two things at once.' && !let1.readOnly && let1.note === lostWords, let1);
-check('... and the edit\'s save just stops saying Saving, with no box and no words: the message\'s text shows whether it took', !let2.open && !/Saving/i.test(let2.tags) && let2.note === '', let2);
+check('slk let go of both: the reply\'s words stand on a message that says No answer and that it may have gone through, the box empty',
+  let1.box.value === '' && !let1.box.readOnly && JSON.stringify(let1.msgs) === JSON.stringify([{ words: 'Two things at once.', mark: 'No answer', why: unknownSend }]), let1);
+check('... and the edit\'s save just stops saying Saving, with no box and no words: the message\'s text shows whether it took', !let2.open && let2.saving === '' && let2.note === '', let2);
 
 // ---------- an edit's save, and slk starts again before it named it ----------
-await page.reload();
-await page.endHold();
+await again();
 const unnamed = await saveEdit('I turned the flag off again.');
 const saving = await editNow();
-check('(control) a save slk has not named keeps its box, read-only', !!unnamed && saving.open && saving.readOnly, saving);
+check('(control) a save slk has not named closes its box and says Saving on its message', !!unnamed && !saving.open && saving.saving === 'Saving', saving);
 restart();
 await applied(s.process);
 const unsaved = await editNow();
-check('slk started again before it named the save: the edit\'s box takes text again with what he typed, and says it may have gone through', unsaved.open && !unsaved.readOnly && unsaved.value === 'I turned the flag off again.' && unsaved.note.startsWith(restartWords), unsaved);
+check('slk started again before it named the save: the edit\'s box is back with what he typed, and says slk can\'t tell whether it was saved, never Not saved', unsaved.open && !unsaved.readOnly && unsaved.value === 'I turned the flag off again.' && unsaved.saving === '' && unsaved.note === unknownSave, unsaved);
 
 // ---------- slk empties its parts, and feeds the page again ----------
 // The last page stopped reading (this page's stream dropped): slk serves
 // every part empty until it feeds a page again, on the same process and
 // place. A reply still going out is not lost, and nothing gives it back.
-await page.reload();
-await page.endHold();
+await again();
 await key('i');
 await type('Still going out.');
 await key('Enter');
@@ -246,8 +264,8 @@ await seenVersion();
 state.emptied = false;
 s.push(...served, { by: '', place: s.place });
 await seenVersion();
-const fed = await boxNow();
-check('a reply still going out while slk served its parts empty, then fed the page again: nothing comes back into the box and nothing is said', fed.value === '' && fed.note === '', fed);
+const fed = { ...(await boxNow()), msgs: await unsentNow() };
+check('a reply still going out while slk served its parts empty, then fed the page again: nothing comes back into the box and nothing is said', fed.value === '' && fed.note === '' && fed.msgs.length === 0, fed);
 state.outcomes = state.outcomes.map(([id, st, why]) => (id === out?.id ? [id, 'done', ''] : [id, st, why]));
 s.push('outcomes');
 await seenVersion();

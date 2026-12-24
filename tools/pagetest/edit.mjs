@@ -7,24 +7,36 @@
 import { lookOf, stub, browser, check, done, sleep, esc } from './lib.mjs';
 
 // ---------- the stub slk ----------
+// drawn is a text as slk draws a message's text; REACTS what stands under
+// the third message's text, after slk's mark of where the text ends
+// (render.go, textEnd).
+const drawn = (text, edited) => `<p>${esc(text).replace(/\n/g, '<br>')}${edited ? '<span class="edited">(edited)</span>' : ''}</p>`;
+const underText = (body) => body.slice(body.indexOf('<!--text-end-->'));
+const REACTS = '<!--text-end--><div class="reacts"><span class="react" title=":tada:"><span class="emoji">🎉</span>2</span></div>';
 const state = {
   team: 'T1', channel: 'C1', ts: '1.0', chan: 'design-review', draft: '', blocked: '', open: true, self: 'U2',
   msgs: [
     ['1.0', 'U1', 'Nadia Brook', '9:41', 'AM', '<p>The new onboarding screens are in the review file. <strong>Can someone check the copy</strong> before Friday?</p>'],
     ['2.0', 'U3', 'Owen Pike', '9:58', 'AM', '<p>I can take the header copy. The second screen still says <code>signup_v2</code> in one place.</p>'],
-    ['3.0', 'U2', 'Rafa Linde', '10:12', 'AM', '<p>I turned the flag on for the test group and replayed yesterday\'s run. <strong>All 14 sign-ups went through.</strong></p><div class="reacts"><span class="react" title=":tada:"><span class="emoji">🎉</span>2</span></div>'],
+    ['3.0', 'U2', 'Rafa Linde', '10:12', 'AM', '<p>I turned the flag on for the test group and replayed yesterday\'s run. <strong>All 14 sign-ups went through.</strong></p>' + REACTS],
     ['4.0', 'U4', 'Ines Kato', '2:30', 'PM', '<p>Thank you. Then we can turn it on for everyone on Monday. Any objection?</p><div class="reacts"><span class="react mine" title=":white_check_mark:"><span class="emoji">✅</span>1<span class="you">you</span></span></div>'],
     ['5.0', 'U3', 'Owen Pike', '2:41', 'PM', '<p>None from me. I\'ll write the rollout note.</p>'],
     ['6.0', 'U2', 'Rafa Linde', '2:50', 'PM', '<p>Great. I will draft the note for the channel.</p>'],
     ['6.5', 'U2', 'Rafa Linde', '2:51', 'PM', '<p>And ping the support team.</p>'],
   ],
-  outcomes: [], // [id, state, reason]
+  outcomes: [], // [id, state, reason, blocks]
   edit: ['', '', ''], // the edit part: [id, message ts, text]
   gone: false,
 };
 const versions = {};
 const gets = {}; // part -> count
 const posts = [];
+// asks is each ask of how a text will read (draft-preview): slk answers
+// with the text drawn as a message's body (drawn), with its edited mark
+// for an edit, unless previews is off.
+const asks = [];
+let previews = true;
+let preview = '<div></div>';
 let answer = { status: 202, body: '', delay: 0 };
 
 function msgHTML([ts, uid, who, t, ap, body], cont) {
@@ -54,19 +66,29 @@ const parts = {
     return state.gone ? '<div><p class="empty gone"><strong>This thread was deleted.</strong> Its first message was deleted, which deletes the whole thread. Open another thread in slk and it shows here.</p></div>' : '<div></div>';
   },
   outcomes() {
-    return '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>';
+    return '<div>' + state.outcomes.map(([id, st, why, blocks]) => `<i data-id="${esc(id)}" data-state="${st}"${blocks ? ' data-blocks="1"' : ''}>${esc(why || '')}</i>`).join('') + '</div>';
   },
+  'draft-preview': () => preview,
 };
 // push moves the named parts' versions and tells every page.
 function push(...names) {
   slk.push(...names);
 }
-const served = ['head', 'thread', 'box', 'outcomes', 'edit', 'gone'];
+const served = ['head', 'thread', 'box', 'outcomes', 'edit', 'gone', 'draft-preview'];
 
 const slk = await stub({
   answersMovers: true, // each begin-edit and save, with the edit it changes
   part: (n) => parts[n]?.(),
   action: (body, res, req) => {
+    if (body.type === 'draft-preview') {
+      asks.push(body);
+      res.statusCode = 202;
+      res.end();
+      if (!previews || !body.text.trim()) return;
+      preview = `<div data-team="${body.team}" data-channel="${body.channel}" data-thread="${body.thread}" data-seq="${body.seq}"><div class="body">${drawn(body.text, body.edited)}</div></div>`;
+      slk.push('draft-preview');
+      return;
+    }
     posts.push({ origin: req.headers.origin, type: req.headers['content-type'], body });
     const a = answer;
     setTimeout(() => { res.statusCode = a.status; res.end(a.body); }, a.delay);
@@ -106,6 +128,42 @@ const confirmState = () => js(`(() => { const c = document.querySelector('.ask-d
 const noteOf = (ts) => js(`document.querySelector('#m-${ts.replace('.', '\\\\.')} .main > .note')?.textContent || ''`);
 const tagOf = (ts) => js(`[...document.querySelectorAll('#m-${ts.replace('.', '\\\\.')} .tag')].map((t) => getComputedStyle(t).textTransform === 'uppercase' ? t.textContent.toUpperCase() : t.textContent).join(' ')`);
 const bodyText = (ts) => js(`document.querySelector('#m-${ts.replace('.', '\\\\.')} .main > .body')?.textContent || ''`);
+// reads is what the message shows as its text: the words of each body
+// that is displayed (slk's own drawing, and what the page shows of a save
+// in its place), and whether the page's is there.
+const reads = (ts) => js(`(() => {
+  const m = document.getElementById('m-${ts}');
+  const body = m.querySelector(':scope > .main > .body');
+  const shown = getComputedStyle(body).display !== 'none';
+  const words = [];
+  for (let n = body.firstChild; n && !(n.nodeType === 8 && n.data === 'text-end'); n = n.nextSibling) if (n.nodeType === 1) words.push(n);
+  return {
+    text: shown ? words.map((n) => n.innerText).join('\\n') : '', saved: words.some((n) => n.classList.contains('saved-words')),
+    quiet: shown && words.length > 0 && words.every((n) => getComputedStyle(n).color === getComputedStyle(m.querySelector('.time')).color),
+    under: shown ? body.querySelectorAll(':scope > .reacts').length : 0,
+  };
+})()`);
+// savingOf is the mark of a save on its way on a message: what it says,
+// its ring, where it stands in the message, and whether the message's
+// time shows; timeOf where the time stands.
+const savingOf = (ts) => js(`(() => {
+  const m = document.getElementById('m-${ts}');
+  const at = (el) => { const a = el.getBoundingClientRect(); const b = m.getBoundingClientRect(); return [Math.round(a.right - b.left), Math.round(a.top - b.top)]; };
+  const k = m.querySelector(':scope > .saving-mark');
+  const t = m.querySelector(':scope > time.time');
+  return { says: k ? k.textContent : '', ring: !!k?.querySelector('svg circle[stroke-dasharray]'), at: k ? at(k) : null, time: getComputedStyle(t).display !== 'none', timeAt: getComputedStyle(t).display !== 'none' ? at(t) : null };
+})()`);
+// under is where the message after ts stands under it, and where each
+// line of its own words stands in it.
+const under = (ts, next) => js(`(() => {
+  const m = document.getElementById('m-${ts}');
+  const top = m.getBoundingClientRect().top;
+  const r = document.createRange();
+  const body = m.querySelector(':scope > .main > .body');
+  const lines = [];
+  for (let n = body.firstChild; n && !(n.nodeType === 8 && n.data === 'text-end'); n = n.nextSibling) { r.selectNodeContents(n); for (const b of r.getClientRects()) lines.push([Math.round(b.left * 2) / 2, Math.round((b.top - top) * 2) / 2, Math.round(b.width * 2) / 2]); }
+  return { next: Math.round((document.getElementById('m-${next}').getBoundingClientRect().top - top) * 2) / 2, lines };
+})()`);
 const lastPost = () => posts.at(-1)?.body;
 // As slk does, a done outcome comes in the same change as the parts it
 // changed (the edit part, for a begin-edit or a save).
@@ -279,26 +337,63 @@ await click('#m-3\\.0 .time');
 await key('E');
 await settle();
 
-// Save: Enter posts the text; the box waits; taken, it closes and the message says Saving.
+// Save: Enter posts the text and the message reads as saved at once, the
+// box closed; slk taking it changes nothing he sees.
+const timeAt = (await savingOf('3.0')).timeAt;
 await key('Enter');
 await settle();
 p = lastPost();
 check('Enter posts the edit with the typed text', p?.type === 'edit' && p.message === '3.0' && p.text === `${source} Nice.\nSecond line.`, p);
-check('until slk answers, the box keeps the text and takes no typing', (await ed()).readOnly && (await ed()).open, await ed());
+let r = await reads('3.0');
+let sv = await savingOf('3.0');
+check('Enter closes the box at once, before slk answers, and the message reads as saved: the text he typed as slk draws it, with its edited mark, in the quiet ink',
+  !(await ed()).open && r.saved && r.text === `${source} Nice.\nSecond line.(edited)` && r.quiet, { e: await ed(), r });
+check('... with Saving and the ring where its time stood, as a reply being sent says Sending, and no tag of its own beside the name',
+  sv.says === 'Saving' && sv.ring && !sv.time && q(sv.at) === q(timeAt) && (await tagOf('3.0')) === '', { sv, timeAt, t: await tagOf('3.0') });
+check('... and what stands under its text, its reactions, stays', r.under === underText(state.msgs[2][5]).split('class="reacts"').length - 1 && r.under > 0, r);
+check('... with his keys on the message the box was on', (await sel()).ids[0] === 'm-3.0' && (await js('document.activeElement === document.body')), { s: await sel(), on: await js('document.activeElement?.tagName') });
 settleAction(p.id, 'pending');
 await settle();
-check('taken: the box closes, the message is back with Saving beside the name', !(await ed()).open && (await tagOf('3.0')) === 'SAVING' && (await bodyText('3.0')).startsWith('I turned'), { e: await ed(), t: await tagOf('3.0') });
+r = await reads('3.0');
+check('taken: nothing he sees changes, the message still reads as saved and says Saving', !(await ed()).open && (await savingOf('3.0')).says === 'Saving' && r.text === `${source} Nice.\nSecond line.(edited)`, { e: await ed(), t: await savingOf('3.0'), r });
 check('... and what E said under the other messages goes with the edit, under each of them', (await noteOf('6.0')) === '' && (await noteOf('6.5')) === '', { a: await noteOf('6.0'), b: await noteOf('6.5') });
 await click('#m-3\\.0 .time');
 await mouse(5, 5, false);
 await settle();
 check('... and has neither Edit nor Delete while it saves', (await sel()).ids[0] === 'm-3.0' && q((await sel()).bar[0]) === q(['react', 'reply', 'copy', 'more']), await sel());
 await shot('760-saving.png');
-state.msgs[2][5] = "<p>I turned the flag on for the test group and replayed yesterday's run. <strong>All 14 sign-ups went through.</strong> Nice.<br>Second line. <span class=\"edited\">(edited)</span></p>";
+const whileSaving = await under('3.0', '4.0');
+state.msgs[2][5] = drawn(p.text, true) + underText(state.msgs[2][5]);
 state.outcomes.at(-1)[1] = 'done';
 push('thread', 'outcomes');
 await settle();
-check('Slack\'s echo: the new text, and Saving goes', (await tagOf('3.0')) === '' && (await bodyText('3.0')).includes('Second line.'), { t: await tagOf('3.0'), b: await bodyText('3.0') });
+r = await reads('3.0');
+sv = await savingOf('3.0');
+check('Slack\'s echo: slk\'s own drawing of the new text takes the place of the page\'s, and Saving gives way to the time', sv.says === '' && sv.time && !r.saved && r.text.includes('Second line.') && r.text.includes('(edited)'), { sv, r });
+check('... and nothing moved: each line of its words, and the message under it, stand where they stood while it saved', q(await under('3.0', '4.0')) === q(whileSaving), { whileSaving, now: await under('3.0', '4.0') });
+
+// Slack answers the save before its echo of the change reaches slk: the
+// message goes on reading as saved, never as it was, until slk draws it.
+await click('#m-3\\.0 .body p');
+await key('E');
+await settle();
+p = lastPost();
+state.edit = [p.id, '3.0', 'old text'];
+settleAction(p.id, 'done', '', 'edit');
+await settle();
+await js(`(() => { const a = document.querySelector('.editor textarea'); a.value = 'a text whose echo comes late'; a.dispatchEvent(new Event('input')); })()`);
+await key('Enter');
+await settle();
+p = lastPost();
+settleAction(p.id, 'done');
+await settle();
+r = await reads('3.0');
+check('a save Slack took whose change slk has not drawn yet: Saving goes, and the message reads as saved, in the body ink', (await savingOf('3.0')).says === '' && r.saved && r.text === 'a text whose echo comes late(edited)' && !r.quiet, { t: await savingOf('3.0'), r });
+state.msgs[2][5] = '<p>a text whose echo comes late <span class="edited">(edited)</span></p>';
+push('thread');
+await settle();
+r = await reads('3.0');
+check('... and slk\'s drawing takes its place when the echo comes', !r.saved && r.text === 'a text whose echo comes late (edited)', r);
 
 // A save slk took whose outcome slk let go of before the page heard how
 // it ended (slk keeps only its last outcomes): Saving goes.
@@ -315,11 +410,11 @@ await settle();
 p = lastPost();
 settleAction(p.id, 'pending');
 await settle();
-check('(control) the save is taken: Saving', (await tagOf('3.0')) === 'SAVING', await tagOf('3.0'));
+check('(control) the save is taken: Saving', (await savingOf('3.0')).says === 'Saving', await savingOf('3.0'));
 state.outcomes = state.outcomes.filter(([id]) => id !== p.id);
 push('outcomes');
 await settle();
-check('its outcome pushed out of slk\'s last outcomes: Saving goes', (await tagOf('3.0')) === '', await tagOf('3.0'));
+check('its outcome pushed out of slk\'s last outcomes: Saving goes', (await savingOf('3.0')).says === '', await savingOf('3.0'));
 
 // Refused: the box stays with the text, the reason under the message.
 await click('#m-3\\.0 .body p');
@@ -336,8 +431,8 @@ p = lastPost();
 settleAction(p.id, 'refused', 'slk is uploading a file. Save again when it finishes.');
 await settle();
 e = await ed();
-check('a refused save keeps the box and its text, and takes typing again', e.open && e.value === 'a text slk refuses' && !e.readOnly && e.focused, e);
-check('... and says why under the message', (await noteOf('3.0')) === 'slk is uploading a file. Save again when it finishes.', await noteOf('3.0'));
+check('a refused save puts the box back with the text he typed, the cursor in it, and the message reads as saved no more', e.open && e.value === 'a text slk refuses' && e.focused && !(await reads('3.0')).saved, { e, r: await reads('3.0') });
+check('... and says why under the message: Not saved. and slk\'s reason', (await noteOf('3.0')) === 'Not saved. slk is uploading a file. Save again when it finishes.', await noteOf('3.0'));
 await shot('760-edit-refused.png');
 
 // Failed after slk took it: the box comes back with the text typed.
@@ -350,15 +445,49 @@ settleAction(p.id, 'pending');
 await settle();
 check('pending: the box is closed', !(await ed()).open, await ed());
 state.outcomes.at(-1)[1] = 'failed';
-state.outcomes.at(-1)[2] = 'Slack did not take the edit (edit_window_closed).';
+state.outcomes.at(-1)[2] = 'This text is too long for one message.';
 push('outcomes');
 await settle();
 e = await ed();
-check('failed: the box is back with the text typed, the reason under it', e.open && e.value === 'a better text' && (await noteOf('3.0')) === 'Slack did not take the edit (edit_window_closed).' && (await tagOf('3.0')) === 'EDITING', { e, n: await noteOf('3.0') });
+const editableInk = await js(`getComputedStyle(document.querySelector('.editor textarea')).color`);
+check('failed: the box is back with the text typed, the reason under it', e.open && e.value === 'a better text' && (await noteOf('3.0')) === 'Not saved. This text is too long for one message.' && (await tagOf('3.0')) === 'EDITING' && !e.readOnly, { e, n: await noteOf('3.0') });
 
-// Esc cancels; saving the text unchanged sends nothing.
-await key('Escape');
-check('Esc cancels the edit and leaves the message as it was', !(await ed()).open && (await bodyText('3.0')).includes('Second line.'), await ed());
+// Failed in a way Slack would repeat (the outcome blocks): the box is back
+// with his text to read and copy, and Save is no next step.
+await js(`(() => { const a = document.querySelector('.editor textarea'); a.value = 'a text Slack takes no more'; a.dispatchEvent(new Event('input')); })()`);
+await key('Enter');
+await settle();
+p = lastPost();
+settleAction(p.id, 'pending');
+await settle();
+state.outcomes.at(-1)[1] = 'failed';
+state.outcomes.at(-1)[2] = 'Slack no longer lets you edit this message.';
+state.outcomes.at(-1)[3] = true;
+push('outcomes');
+await settle();
+e = await ed();
+// offNow is that edit: what it shows of his text and how, its buttons,
+// and where the cursor is.
+const offNow = await js(`(() => {
+  const f = document.querySelector('.editor');
+  const t = f?.querySelector('.unsaved');
+  const shown = (x) => !!x && getComputedStyle(x).display !== 'none';
+  const on = document.activeElement;
+  return {
+    off: f?.classList.contains('off'), text: shown(t) ? t.textContent : null, tag: t?.tagName, ink: t && getComputedStyle(t).color,
+    field: !!f?.querySelector('textarea')?.getClientRects().length, takesCursor: [...(f?.querySelectorAll('textarea, input, [tabindex], [contenteditable]') || [])].filter((x) => x.getClientRects().length).length,
+    buttons: [...(f?.querySelectorAll('button') || [])].filter(shown).map((b) => b.textContent.trim().replace(/\\s+/g, ' ')), on: on?.className || on?.tagName,
+  };
+})()`);
+check('failed in a way Slack would repeat: his text is back, to read and not to change, and the reason in words under it', e.open && offNow.off && offNow.text === 'a text Slack takes no more' && (await noteOf('3.0')) === 'Not saved. Slack no longer lets you edit this message.', { e, offNow, n: await noteOf('3.0') });
+check('... as text of the page in the quiet ink, in no field: nothing there takes a cursor, so it has no caret and no ring', offNow.tag === 'DIV' && !offNow.field && offNow.takesCursor === 0 && offNow.ink !== editableInk, { offNow, editableInk });
+check('... with no Save: Cancel is its one button, his keys are on it, and the key line offers Cancel alone', offNow.buttons.length === 1 && offNow.buttons[0].includes('Cancel') && /\bcancel\b/.test(offNow.on) && q(await keyline()) === q(['Esc Cancel']), { offNow, line: await keyline() });
+await shot('760-edit-off.png');
+const nOff = posts.length;
+await key('Enter');
+await settle();
+r = await reads('3.0');
+check('... and Enter there cancels: nothing is posted, and the message is as it was, slk\'s own drawing with nothing of the page\'s in its place', posts.length === nOff && !(await ed()).open && !r.saved && r.text === 'a text whose echo comes late (edited)', { sent: posts.slice(nOff).map((x) => x.body), e: await ed(), r });
 await key('E');
 await settle();
 p = lastPost();
@@ -447,6 +576,75 @@ settleAction(p.id, 'refused', 'slk is editing this message. Finish or cancel the
 await settle();
 check('a refused begin opens no box and says why', !(await ed()).open && (await noteOf('6.0')).startsWith('slk is editing this message'), await noteOf('6.0'));
 check('... and, slk\'s place as it was, holds nothing', !(await js('slk.holding()')), null);
+
+// ---------- a save nothing says the end of, and one pressed twice ----------
+const UNKNOWN_SAVE = "slk can't tell whether this was saved. Look at the message before you save it again.";
+const openEdit = async (text) => {
+  await click('#m-3\\.0 .body p');
+  await key('E');
+  await settle();
+  p = lastPost();
+  state.edit = [p.id, '3.0', 'old text'];
+  settleAction(p.id, 'done', '', 'edit');
+  await settle();
+  await js(`(() => { const a = document.querySelector('.editor textarea'); a.value = ${q(text)}; a.dispatchEvent(new Event('input')); })()`);
+  await settle();
+};
+const edits = (from) => posts.slice(from).filter((x) => x.body.type === 'edit');
+// closeEdit cancels the open edit as he would: the cursor in its box, Esc.
+// A box the page put back with no act of his holds his first press on it
+// (the keys go where he chose): he goes on, and presses again.
+const closeEdit = async () => {
+  await click('.editor textarea');
+  if (await tab.endHold()) await click('.editor textarea');
+  await key('Escape');
+  await settle();
+};
+// Enter pressed twice: the second lands on the message, the box closed.
+await openEdit('a text saved by two presses');
+let from = posts.length;
+await key('Enter');
+await key('Enter');
+await settle();
+check('Enter pressed twice posts the edit once', edits(from).length === 1 && edits(from)[0].body.text === 'a text saved by two presses', { sent: edits(from), e: await ed(), n: await noteOf('3.0') });
+p = edits(from)[0]?.body || {};
+state.msgs[2][5] = drawn(p.text, true) + REACTS;
+settleAction(p.id, 'done', '', 'thread');
+await settle();
+r = await reads('3.0');
+check('... and its echo shows it saved', !r.saved && r.text === 'a text saved by two presses(edited)' && !(await ed()).open, r);
+// slk's answer is lost: a 502 with no words, from what stands before slk.
+await openEdit('a text whose answer is lost');
+answer = { status: 502, body: '', delay: 0 };
+from = posts.length;
+await key('Enter');
+await settle();
+answer = { status: 202, body: '', delay: 0 };
+e = await ed();
+check('a save whose answer is lost puts the box back with the text he typed, and says it may have been saved, never Not saved',
+  e.open && e.value === 'a text whose answer is lost' && (await noteOf('3.0')).startsWith(UNKNOWN_SAVE) && !(await noteOf('3.0')).includes('Not saved') && edits(from).length === 1, { e, n: await noteOf('3.0'), sent: edits(from) });
+await closeEdit();
+// An answer with words that slk's handler does not write is no refusal.
+await openEdit('a text a proxy answers');
+answer = { status: 502, body: 'Bad Gateway', delay: 0 };
+await key('Enter');
+await settle();
+answer = { status: 202, body: '', delay: 0 };
+check('an answer slk\'s handler does not write (502 with words) is no refusal: the end is unknown', (await noteOf('3.0')).startsWith(UNKNOWN_SAVE), await noteOf('3.0'));
+await closeEdit();
+// slk queued the save (202) and never names it.
+await openEdit('a text slk never names');
+await js('(slk.unnamedWait = 600, 0)');
+from = posts.length;
+await key('Enter');
+await settle();
+check('slk queued the save: the message says Saving', (await savingOf('3.0')).says === 'Saving' && !(await ed()).open, await savingOf('3.0'));
+await sleep(700);
+e = await ed();
+check('slk never names it: once the wait has passed the box is back with the text, and the message says it may have been saved', e.open && e.value === 'a text slk never names' && (await savingOf('3.0')).says === '' && (await noteOf('3.0')).startsWith(UNKNOWN_SAVE) && edits(from).length === 1, { e, n: await noteOf('3.0'), sent: edits(from) });
+await js('(slk.unnamedWait = 30000, 0)');
+await closeEdit();
+check('the edit is closed again, with nothing held', !(await ed()).open && !(await js('slk.holding()')), await ed());
 
 // ---------- delete ----------
 await click('#m-6\\.0 .body p');
@@ -567,6 +765,7 @@ push('head', 'thread', 'box', 'gone');
 await settle();
 await shot('1440-gone.png');
 
-const errors = consoleLines.filter((l) => !/404 \(Not Found\)/.test(l));
+// The 502s are the check's own: the answers it lost for a save.
+const errors = consoleLines.filter((l) => !/404 \(Not Found\)|502 \(Bad Gateway\)/.test(l));
 check('no script errors', errors.length === 0, consoleLines);
 done();

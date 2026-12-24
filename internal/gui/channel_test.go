@@ -55,7 +55,7 @@ func TestChannelHead(t *testing.T) {
 func TestChannelMessages(t *testing.T) {
 	html, _ := renderChannel(testChannel())
 	for _, want := range []string{
-		`<div class="msgs" data-team="T1" data-thread="C1/" data-more="1">`,
+		`<div class="msgs" data-team="T1" data-thread="C1/" data-more="1" data-you="">`,
 		`<div class="day" id="cd-` + chanTS(1, 16, 0) + `">Yesterday</div>`,
 		`<div class="day" id="cd-` + chanTS(0, 8, 40) + `">Today</div>`,
 		`<article class="msg" id="c-` + chanTS(0, 9, 2) + `">`,

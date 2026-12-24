@@ -250,9 +250,11 @@ for (theme of ['light', 'dark']) {
     await click('#col-chan .dock textarea');
     await tab.type('A message that Slack will refuse.');
     await key('Enter');
-    answer(slk.posts.at(-1).id, 'failed', 'Slack did not take the message (channel_not_found).');
+    // The send goes behind the box's write into slk's box.
+    await sleep(200);
+    answer(slk.posts.filter((p) => p.type === 'send').at(-1).id, 'failed', 'Slack did not take the message (channel_not_found).');
     await sleep(300);
-    check(`${tag}: the failed send says why under the box`, (await js(`document.querySelector('#col-chan .note[data-kind="failed"]')?.textContent || ''`)).includes('channel_not_found'), null);
+    check(`${tag}: the failed send says why over the box, which has its words again`, (await js(`document.querySelector('#col-chan .box-said .note[data-kind="failed"]')?.textContent || ''`)).includes('channel_not_found'), null);
     await measure(`${tag}, a failed send`);
     await pic('failed');
     await js(`document.activeElement.blur()`);

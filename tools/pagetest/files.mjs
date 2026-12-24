@@ -181,7 +181,9 @@ const slk = await stub({
   },
 });
 const posts = slk.posts;
-const sent = (from) => posts.slice(from).filter((p) => p.type !== 'draft' && p.type !== 'complete-list');
+// sent is what the page posted but the box's writes, its asks for a list
+// and its asks of how a text will read (draft-preview, a read).
+const sent = (from) => posts.slice(from).filter((p) => p.type !== 'draft' && p.type !== 'complete-list' && p.type !== 'draft-preview');
 // progress and finish play slk's upload of the files a send named.
 function progress(n) {
   state.uploading[state.sending.key].sent = n;
@@ -248,6 +250,7 @@ const boxOf = (dock) => js(`(() => { const d = document.querySelector(${q(dock)}
   value: a.value, readOnly: a.readOnly, send: s.firstChild.textContent.trim(), ready: s.classList.contains('ready'),
   chips: [...d.querySelectorAll('.fchip')].map((c) => [c.className.replace('fchip', '').trim(), c.querySelector('.fname').textContent, c.querySelector('.fmeta').textContent, !!c.querySelector('.fx')]),
   status: d.querySelector('.fstatus')?.textContent || '', note: d.querySelector('.box ~ .note:not(.fnote)')?.textContent || '', fnote: d.querySelector('.fnote').textContent,
+  fnoteUnder: d.querySelector('.fnote').getClientRects().length > 0 && d.querySelector('.fnote').getBoundingClientRect().top >= d.querySelector('.box').getBoundingClientRect().bottom,
   tick: d.querySelector('.also input').disabled, tickLabel: getComputedStyle(d.querySelector('.also > span:last-child'), '::after').content,
   attach: !!d.querySelector('.tool[data-attach]'), imgs: d.querySelectorAll('.fchips img').length,
 }; })()`);
@@ -319,6 +322,7 @@ slk.push('box');
 await wait();
 b = await boxOf(THREAD_DOCK);
 check('a file slk no longer holds: the box says so under it, and shows slk\'s files', b.fnote === "That file is no longer in slk's message box." && b.chips.length === 2, b);
+check('... in a note that shows, under the box', b.fnoteUnder, b);
 // A chip's × reads slk's files at the press, where a menu row keeps what
 // it showed: slk draws the chips again in the commit that changes its
 // box, so the chip under × and what it names agree. slk takes the first
@@ -508,7 +512,7 @@ await wait();
 finish('Slack did not take the files (upload failed: HTTP 500). They are still in the box.');
 await wait();
 b = await boxOf(THREAD_DOCK);
-check('a failed upload keeps the text and the files, with remove, and says why under the box', b.value === 'Week 49' && q(b.chips) === q([['', 'rentals-week-49.csv', '36 B', true]]) && b.note === 'Slack did not take the files (upload failed: HTTP 500). They are still in the box.' && !b.readOnly, b);
+check('a failed upload keeps the text and the files, with remove, and says why under the box', b.value === 'Week 49' && q(b.chips) === q([['', 'rentals-week-49.csv', '36 B', true]]) && b.note === 'Not sent. Slack did not take the files (upload failed: HTTP 500). They are still in the box.' && !b.readOnly, b);
 await shot('760-files-failed.png');
 
 // Two files of one message keep the chips' gap between them, side by

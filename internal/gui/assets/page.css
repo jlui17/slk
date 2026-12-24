@@ -320,9 +320,51 @@ th { font-weight: 600; color: var(--ink-name); }
 td p, th p { margin: 0; }
 .input { padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink-muted); }
 
-/* ---------- A reply still being sent: "Sending" where its time will be ---------- */
+/* ---------- A reply still being sent: "Sending" where its time will be ----------
+   The word stands beside a still dotted ring, the page's one mark for a
+   message that has not gone yet (the Claude Code panel's too). slk draws
+   it on its own message (render.go), and the page on the one it shows
+   until slk does (box.js, .msg.unsent): the same words in the same
+   place, drawn by the same renderer, all of them in the quiet ink, a
+   bold word and a code chip too. The column of times is as wide as a
+   time, so the word stands there alone; the ring shows where the time
+   stands beside the name (look-t3.css). The page's own message keeps
+   that column at its one width, so its name and its words stand where
+   they stood while it was being sent, whatever the label says: "No
+   answer", wider than a time in a narrow column, takes two lines there,
+   4px clear of the name at the least, and "Not sent" one. */
 .time.sending { color: var(--ink-muted); }
-.msg.pending .body { color: var(--ink-muted); }
+.msg.unsent > .time.sending.notsent { white-space: normal; padding-right: 4px; }
+.time.sending > svg.i { display: none; width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; }
+.stream-in .msg.pending .body, .stream-in .msg.pending .body * { color: var(--ink-muted); }
+/* The page's own takes no action of a message's: no ground under the
+   pointer, and its name opens nothing. */
+.msg.unsent:hover::before { background: none; }
+.stream-in .msg.unsent > .main > .who .name { cursor: default; text-decoration: none; }
+/* One that was not sent keeps its shape. Where Sending was it says so in
+   the warning's ink, beside the warning's shape; why stands under the
+   words, as a note says it; and under that, at the left, the button that
+   puts the words back in the box and the quiet one that lets them go.
+   The key line names their keys while the message is the selected one:
+   the buttons carry none, so nothing moves when it is selected. */
+.time.sending.notsent { color: var(--amber); }
+.unsent-foot { margin-top: var(--gap-block); }
+.unsent-foot > .note { margin: 0; }
+.unsent-acts { display: flex; flex-wrap: wrap; gap: 8px 19px; margin-top: 8px; }
+/* Dismiss is its word alone, with no room of a button's at its sides:
+   where the row has no room for both and it stands under the button, the
+   word starts at the button's left edge (its own edge is 1px, clear);
+   beside the button the gap keeps the word where a button's padding put
+   it. */
+.unsent-acts > button.btn.dismiss { padding: 0; margin-left: -1px; }
+button.btn.dismiss { border-color: transparent; background: none; box-shadow: none; color: var(--ink-muted); }
+button.btn.dismiss:hover { color: var(--ink); }
+/* The line over the box: why a send failed whose words are in the box,
+   and under the sentence, at the left, Dismiss, where it stands on a
+   message: the sentence has the box's whole width at every width. */
+.box-said { margin-bottom: 6px; }
+.box-said > .note { margin: 0; }
+.box-said > button.btn.dismiss { display: block; margin-top: 4px; padding-left: 0; }
 
 /* ---------- The reply box: outside #thread, on the text column ---------- */
 kbd {
@@ -449,15 +491,25 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 .send kbd { color: inherit; border-color: currentColor; }
 /* Under the box or a message: why the last action went nowhere, amber
    with a mark and words; or why the box is off, plain with its own
-   mark. */
-.note { margin: 8px 0 0; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
+   mark. One that wraps has lines of about one length (balance), so no
+   word stands alone on its last line, and its lines are one height
+   apart: the mark hangs 4px under a line of words, and its margin
+   takes that out of the first line's height. The note has that room
+   under its last line instead (below), so a note of one line is as
+   tall as the mark made it. */
+.note { margin: 8px 0 0; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); text-wrap: balance; }
 .note:empty { display: none; }
 .note[data-kind="failed"], .note[data-kind="refused"] { color: var(--amber); }
 .note::before {
-  display: inline-block; width: 15px; height: 15px; margin-right: 7px;
+  display: inline-block; box-sizing: border-box; width: 18px; height: 18px; margin: 0 7px -4px 0;
   border: 1.5px solid currentColor; border-radius: 50%;
-  font: 700 10px/12px var(--label-face); text-align: center; vertical-align: -2px;
+  font: 700 10px/12px var(--label-face); text-align: center; vertical-align: -2px; text-indent: 0;
 }
+/* A note that wraps goes on under its words, not under its mark: the
+   mark hangs in the note's left padding, which is the mark's width and
+   its margin (the mark's box is sized with its border, which a screen
+   draws 1 or 1.5 px wide). */
+.note:is([data-kind="failed"], [data-kind="refused"], [data-kind="blocked"], [data-kind="info"]) { padding: 0 0 4px 25px; text-indent: -25px; }
 .note[data-kind="failed"]::before, .note[data-kind="refused"]::before { content: "!"; }
 .note[data-kind="blocked"]::before { content: "\2013"; }
 
@@ -510,6 +562,9 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 .keyline .hints kbd + kbd { margin-left: -2px; }
 .keyline button:hover { color: var(--ink-name); }
 .keyline .right:empty { display: none; }
+/* A line too narrow for the hints that stay (page.js, keyline): All keys
+   gives them its room. Its key works on. */
+.keyline.tight .all-keys { display: none; }
 /* While the keys are held (page.js, the hold) the key line shows Esc Go
    on only; the banner (.hold-banner, below) says the rest. */
 .keyline .hints > .held-go { color: var(--ink-name); }

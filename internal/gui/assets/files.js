@@ -260,8 +260,9 @@
     const fnote = document.createElement('p');
     fnote.className = 'note fnote';
     fnote.setAttribute('role', 'status');
-    // After the box's own note, which stays the dock's first.
-    api.dock.querySelector('.note').after(fnote);
+    // After the box's own note (the dock's first note is the line over
+    // the box).
+    api.note.after(fnote);
     // b is the box's files: to, where it sends; files, slk's files for it;
     // uploading, { sent, of } while slk uploads them; adding, files on
     // their way or refused, each { id, key, to, name, size, part, error,

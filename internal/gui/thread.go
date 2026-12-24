@@ -41,6 +41,10 @@ type Thread struct {
 	// SelfID is the reader's user ID: their own messages are marked, for
 	// the actions that apply only to them.
 	SelfID string
+	// SelfName is the reader's name as slk puts it on a message of
+	// theirs: the page draws it over one it shows before slk has a
+	// message for it (render.go, ownNext).
+	SelfName string
 	// Images is slk's image_loading policy: an image it holds back is
 	// drawn as a line that asks to load it (filesrender.go). Nil loads
 	// every image.

@@ -23,6 +23,10 @@ const ActionDraftPreview = "draft-preview"
 type DraftPreviewAsk struct {
 	Seq  uint64 `json:"seq"`
 	Text string `json:"text"`
+	// Edited asks for the text as an edit's save will read: a message's
+	// text whatever it starts with, with the edited mark where slk
+	// draws it (edit.js shows it while the save is on its way).
+	Edited bool `json:"edited"`
 }
 
 // DraftPreview is the preview of one box's text: its place, the ask it
@@ -32,6 +36,7 @@ type DraftPreviewAsk struct {
 type DraftPreview struct {
 	TeamID, ChannelID, ThreadTS string
 	Seq                         uint64
+	Edited                      bool
 	Note                        string
 	Message                     core.MessageItem
 	UserNames                   map[string]string
@@ -58,13 +63,7 @@ func renderDraftPreview(p DraftPreview) (string, map[string]imageRef) {
 	if p.Note != "" {
 		fmt.Fprintf(&b, `<p class="dp-note">%s</p>`, esc(p.Note))
 	} else {
-		m := p.Message
-		var text string
-		if !blocksCarryBody(m.Blocks) && m.Text != "" {
-			text = r.mrkdwn(m.Text)
-		}
-		text += r.blocks(m.Blocks)
-		b.WriteString(`<div class="body">` + strings.ReplaceAll(text, editedSpot, "") + `</div>`)
+		b.WriteString(`<div class="body">` + r.bodyText(p.Message, p.Edited) + `</div>`)
 	}
 	b.WriteString(`</div>`)
 	return b.String(), r.images

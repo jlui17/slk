@@ -65,7 +65,10 @@ const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) =
 // where: the keyboard's place: 'list', 'channel' or 'thread'.
 const where = () => js(`document.getElementById('frame').classList.contains('list-keys') ? 'list' : slk.col.id`);
 const sel = () => js(`[...document.querySelectorAll('.msg.sel')].map((e) => e.id + (e.classList.contains('act') ? '*' : '') + ':' + [...e.querySelectorAll(':scope > .acts button')].map((b) => b.dataset.action).join(','))`);
-const last = () => posts.at(-1);
+// last is the page's last post but an ask of how a text will read
+// (draft-preview, a read: an edit's save asks once more for words slk
+// has not drawn yet).
+const last = () => posts.filter((p) => p.type !== 'draft-preview').at(-1);
 function answer(id, st, why = '') { state.outcomes.push([id, st, why]); push('outcomes'); }
 async function scene(name) { state.scene = name; push(...ALL); await sleep(400); }
 

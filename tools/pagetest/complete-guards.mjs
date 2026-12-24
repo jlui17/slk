@@ -82,7 +82,9 @@ const slk = await stub({
   },
 });
 const posts = slk.posts;
-const sent = () => posts.filter((p) => p.type !== 'draft' && p.type !== 'complete-list');
+// sent is what the page posted but the box's writes, its asks for a list
+// and its asks of how a text will read (draft-preview, a read).
+const sent = () => posts.filter((p) => p.type !== 'draft' && p.type !== 'complete-list' && p.type !== 'draft-preview');
 
 // ---------- headless Chrome over the DevTools protocol ----------
 const tab = await browser({ width: 1440, height: 900 });

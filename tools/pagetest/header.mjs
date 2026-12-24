@@ -156,7 +156,10 @@ check('at 1440 both columns carry their own line', (await liveOf('#col-chan')).t
 await shot('live-1440.png');
 
 // ---------- slk's commands on the headers ----------
-const posted = () => slk.posts.filter((p) => !['write', 'seen', 'draft'].includes(p.type));
+// posted is what the page posted but the box's own: its writes, and its
+// asks of how a text will read (draft-preview, a read: box.js asks as he
+// types).
+const posted = () => slk.posts.filter((p) => !['write', 'seen', 'draft', 'draft-preview'].includes(p.type));
 const last = () => posted().at(-1);
 const has = (p, want) => !!p && Object.entries(want).every(([k, v]) => p[k] === v);
 const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);

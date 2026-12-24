@@ -1,0 +1,82 @@
+[
+  {
+    "name": "plain",
+    "text": "Fixed, the totals are right now.",
+    "html": "\u003cp\u003eFixed, the totals are right now.\u003c/p\u003e"
+  },
+  {
+    "name": "two lines",
+    "text": "The totals are right now.\nThe export is next.",
+    "html": "\u003cp\u003eThe totals are right now.\u003cbr\u003eThe export is next.\u003c/p\u003e"
+  },
+  {
+    "name": "bold",
+    "text": "The fix is *live* now.",
+    "html": "\u003cp\u003eThe fix is \u003cstrong\u003elive\u003c/strong\u003e now.\u003c/p\u003e"
+  },
+  {
+    "name": "slanted",
+    "text": "It was _never_ the cache.",
+    "html": "\u003cp\u003eIt was \u003cem\u003enever\u003c/em\u003e the cache.\u003c/p\u003e"
+  },
+  {
+    "name": "struck",
+    "text": "Ship ~Thursday~ Friday.",
+    "html": "\u003cp\u003eShip \u003cdel\u003eThursday\u003c/del\u003e Friday.\u003c/p\u003e"
+  },
+  {
+    "name": "bold in slanted",
+    "text": "_It is *really* done._",
+    "html": "\u003cp\u003e\u003cem\u003eIt is \u003c/em\u003e\u003cstrong\u003e\u003cem\u003ereally\u003c/em\u003e\u003c/strong\u003e\u003cem\u003e done.\u003c/em\u003e\u003c/p\u003e"
+  },
+  {
+    "name": "inline code",
+    "text": "Run `make totals` once.",
+    "html": "\u003cp\u003eRun \u003ccode\u003emake totals\u003c/code\u003e once.\u003c/p\u003e"
+  },
+  {
+    "name": "code block",
+    "text": "```\nfmt.Println(total)\n```",
+    "html": "\u003cdiv class=\"code\"\u003e\u003cpre\u003e\u003cspan class=\"l\"\u003efmt.Println(total)\u003c/span\u003e\u003c/pre\u003e\u003c/div\u003e"
+  },
+  {
+    "name": "quote",
+    "text": "\u003e the totals are wrong\nNot any more.",
+    "html": "\u003cblockquote\u003ethe totals are wrong\u003c/blockquote\u003e\u003cp\u003eNot any more.\u003c/p\u003e"
+  },
+  {
+    "name": "numbered list",
+    "text": "1. Pier 9\n2. Dockside",
+    "html": "\u003col class=\"indent0\"\u003e\u003cli\u003e\u003cp\u003ePier 9\u003c/p\u003e\u003c/li\u003e\u003cli\u003e\u003cp\u003eDockside\u003c/p\u003e\u003c/li\u003e\u003c/ol\u003e"
+  },
+  {
+    "name": "bullet list",
+    "text": "- Pier 9\n- Dockside",
+    "html": "\u003cul class=\"indent0\"\u003e\u003cli\u003e\u003cp\u003ePier 9\u003c/p\u003e\u003c/li\u003e\u003cli\u003e\u003cp\u003eDockside\u003c/p\u003e\u003c/li\u003e\u003c/ul\u003e"
+  },
+  {
+    "name": "bare address",
+    "text": "See https://example.invalid/totals for more.",
+    "html": "\u003cp\u003eSee \u003ca href=\"https://example.invalid/totals\" target=\"_blank\" rel=\"noopener noreferrer\"\u003ehttps://example.invalid/totals\u003c/a\u003e for more.\u003c/p\u003e"
+  },
+  {
+    "name": "named link",
+    "text": "See [the totals](https://example.invalid/totals) for more.",
+    "html": "\u003cp\u003eSee \u003ca href=\"https://example.invalid/totals\" target=\"_blank\" rel=\"noopener noreferrer\"\u003ethe totals\u003c/a\u003e for more.\u003c/p\u003e"
+  },
+  {
+    "name": "emoji character",
+    "text": "Done 🎉",
+    "html": "\u003cp\u003eDone 🎉\u003c/p\u003e"
+  },
+  {
+    "name": "wraps",
+    "text": "The receipts screen read last week's totals because the export job wrote its file before the nightly close had finished, so the fix is to run the export after the close and to read the totals from the closed day only.",
+    "html": "\u003cp\u003eThe receipts screen read last week\u0026#39;s totals because the export job wrote its file before the nightly close had finished, so the fix is to run the export after the close and to read the totals from the closed day only.\u003c/p\u003e"
+  },
+  {
+    "name": "wraps with marks",
+    "text": "The export ran *before* the close, so `totals.csv` held _last week's_ numbers: run it after the close, read the closed day only, and the receipts screen shows the right totals again for every till in the shop.",
+    "html": "\u003cp\u003eThe export ran \u003cstrong\u003ebefore\u003c/strong\u003e the close, so \u003ccode\u003etotals.csv\u003c/code\u003e held \u003cem\u003elast week\u0026#39;s\u003c/em\u003e numbers: run it after the close, read the closed day only, and the receipts screen shows the right totals again for every till in the shop.\u003c/p\u003e"
+  }
+]

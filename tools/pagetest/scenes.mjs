@@ -184,7 +184,7 @@ if (run('keyline')) {
   await key('?');
   const all = await js(`(() => { const p = document.querySelector('.allkeys'); if (!p || p.hidden) return null; return { groups: [...p.querySelectorAll('h3')].map((h) => h.textContent), rows: [...p.querySelectorAll('.row')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()) }; })()`);
   check('? opens All keys with its groups', all && all.groups.join() === "Move,Write,On the selected message,Image viewer,Thread,Threads, Activity and Drafts,Inbox,slk's commands,Marks,Pins and bookmarks,Search in the conversation,Look,Pinned threads,New thread,Claude Code panel,Widths", all);
-  const want = ['j ↓ Down', 'g g First', 'h l Move between columns', 'Ctrl+B Show or hide the list; in the thread view, the pinned sidebar', 'i Reply, Write', '↵ Choose, Send', 'Shift+↵ In a list or a quote: the next item or quoted line, New line', 'Esc Close, Stop writing', '@ Mention', ': Emoji', 'r React', '↵ Open thread', 'E Edit', 'D Delete', 'b Respond', 'Ctrl+] q Close thread',
+  const want = ['j ↓ Down', 'g g First', 'h l Move between columns', 'Ctrl+B Show or hide the list; in the thread view, the pinned sidebar', 'i Reply, Write', '↵ Choose, Send', 'Shift+↵ In a list or a quote: the next item or quoted line, New line', 'Esc Close, Stop writing', '@ Mention', ': Emoji', 'r React', '↵ Open thread, Put a message that was not sent back in the box', 'E Edit', 'D Delete, Dismiss a message that was not sent', 'b Respond', 'Ctrl+] q Close thread',
     // Each round-3 feature's keys: files, the More menu, the headers, moving.
     'Alt+↵ Send to channel too', '/ Commands, in an empty box', 'd Download', 'v View image', 'I Load images', '← → h l Previous, next', 'Esc Close, Stop writing',
     'M More', 'y Copy text', 'C Y Copy link', 'c Copy a code block or URL', 'O Open a link in a new herdr tab', 'Alt+O Open a link in a herdr pane to the right', 'L Who reacted', 'F Forward', 'x Remove a link preview', 'U Mark unread',
@@ -589,9 +589,14 @@ if (run('sendshrink')) {
   await sleep(300);
   const before = await js(`({ rows: document.querySelector('#col-chan .dock textarea').value.split('\\n').length, dockTop: Math.round(document.querySelector('#col-chan .dock').getBoundingClientRect().top) })`);
   await key('Enter');
-  const id = posts.at(-1).id;
+  // The send goes behind the box's write into slk's box, and the words
+  // show plain once no drawing of slk's came for them (this stub draws
+  // none).
+  await sleep(200);
+  const id = posts.filter((p) => p.type === 'send').at(-1).id;
   const sendWord = await js(`(() => { const b = document.querySelector('#col-chan .dock .send'); return { text: b.textContent.replace(/\\s+/g, ' ').trim(), ready: b.classList.contains('ready') }; })()`);
-  check('until slk answers the send, the greyed Send says Sending', sendWord.text.startsWith('Sending') && !sendWord.ready, sendWord);
+  const own = await js(`(() => { const m = document.querySelector('#channel .unsent-msgs > .msg'); const s = document.getElementById('chan-stream'); return m ? { lines: m.querySelectorAll('.body br').length + 1, mark: m.querySelector('.time').textContent, hiddenPx: Math.max(0, Math.round(m.getBoundingClientRect().bottom - document.querySelector('#col-chan .dock').getBoundingClientRect().top)), atBottom: s.scrollHeight - s.scrollTop - s.clientHeight < 1 } : null; })()`);
+  check('Enter empties the box, whose Send rests, and the 4-line message shows whole above it at once, marked Sending', sendWord.text.startsWith('Send ') && !sendWord.ready && own?.lines === 4 && own.mark === 'Sending' && own.hiddenPx === 0 && own.atBottom, { sendWord, own });
   // slk shows the placeholder ("Sending") and says pending, in one batch.
   const chanHTML = fs.readFileSync(path.join(FIX, 'nothread', 'channel.html'), 'utf8');
   state.over.channel = chanHTML.slice(0, -'</div>'.length) + `<article class="msg pending own" id="c-local:9"><span class="time sending">Sending</span><div class="main"><div class="who"><span class="name">Person Delta</span></div><div class="body"><p>first line of a longer note<br>second line<br>third line<br>fourth line</p></div></div></article></div>`;

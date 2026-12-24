@@ -52,6 +52,8 @@ haskeys
 
 [composer] the reply box and every act that sends: drafts, completion, commands, edits, files, reactions, forms
 composer
+reply-at-once
+sent-looks
 box-contract
 typinghelp
 writes

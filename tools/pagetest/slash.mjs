@@ -88,7 +88,7 @@ const back = async () => {
   });
   await until(async () => !(await waiting()), 2000);
   const got = await settled();
-  const note = await js("document.querySelector('#col-chan .dock .note').textContent");
+  const note = await js("document.querySelector('#col-chan .dock .box ~ .note:not(.fnote)').textContent");
   check('/open #nowhere refused in its own commit, slk\'s place as it was: nothing held, the keys act where he was, and slk\'s reason shows under the box', !got.held && !got.waiting && got.same && (await placeKey()).includes('col-chan>textarea') && got.shown === 'C1/' && note === why, { ...got, note, id });
   await back();
 }

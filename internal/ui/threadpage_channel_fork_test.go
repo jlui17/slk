@@ -122,7 +122,7 @@ func TestChannelPage_WShowsTheChannel(t *testing.T) {
 	page := channelPage(t, calls.opens[0].url)
 	for _, want := range []string{
 		`<span class="chan"><span class="hash">#</span>general</span><span class="topic" title="Receipts &amp; refunds">Receipts &amp; refunds</span>`,
-		`<div class="msgs" data-team="T1" data-thread="C1/" data-more="1">`,
+		`<div class="msgs" data-team="T1" data-thread="C1/" data-more="1" data-you="">`,
 		`<article class="msg" id="c-1.0">`, `<span>2 replies</span>`,
 		`<article class="msg cont" id="c-3.0">`,
 		`data-draft="half typed"`, `data-placeholder="Message #general"`,

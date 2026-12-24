@@ -21,7 +21,7 @@ import { page, js, s, state, until, parts } from './layers/setup.mjs';
 deadlineIn(+(process.env.KP_DEADLINE || 600_000));
 state.refuse = () => false;
 const W = 1440, H = 900;
-const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'older', 'message-more', 'emoji-list', 'jump-list', 'complete-list', 'people-list'];
+const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'draft-preview', 'older', 'message-more', 'emoji-list', 'jump-list', 'complete-list', 'people-list'];
 const TYPED = 'My note for kiosk';
 
 const controls = {

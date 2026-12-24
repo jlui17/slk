@@ -245,6 +245,11 @@ type Outcome struct {
 	// Copied is what a copy put on slk's clipboard, for the page to put
 	// on the browser's: slk gui has no terminal to copy through.
 	Copied string
+	// Blocks says a Failed action fails the same way from now on (Slack
+	// no longer takes an edit of the message): the page turns the action
+	// off where he would press it again, as a conversation that takes no
+	// message turns its box off (Box.Blocked).
+	Blocks bool
 }
 
 // OutcomeState is an Outcome's progress.
@@ -276,7 +281,11 @@ func renderOutcomes(os []Outcome) string {
 		if o.Copied != "" {
 			copied = ` data-copied="` + esc(o.Copied) + `"`
 		}
-		fmt.Fprintf(&b, `<i data-id="%s" data-state="%s"%s>%s</i>`, esc(o.ID), esc(string(o.State)), copied, esc(o.Reason))
+		blocks := ""
+		if o.Blocks {
+			blocks = ` data-blocks="1"`
+		}
+		fmt.Fprintf(&b, `<i data-id="%s" data-state="%s"%s%s>%s</i>`, esc(o.ID), esc(string(o.State)), copied, blocks, esc(o.Reason))
 	}
 	b.WriteString(`</div>`)
 	return b.String()

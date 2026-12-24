@@ -78,8 +78,8 @@ func (a *App) pageDraftPreview(act gui.Action) (tea.Cmd, pageOutcome) {
 	box := a.composerFor(act.ThreadTS)
 	_, shown := box.SlotText(act.TeamID, act.ChannelID, act.ThreadTS)
 	p := gui.DraftPreview{
-		TeamID: act.TeamID, ChannelID: act.ChannelID, ThreadTS: act.ThreadTS, Seq: ask.Seq,
-		Note:         pageDraftPreviewNote(ask.Text, shown && len(box.Attachments()) > 0),
+		TeamID: act.TeamID, ChannelID: act.ChannelID, ThreadTS: act.ThreadTS, Seq: ask.Seq, Edited: ask.Edited,
+		Note:         pageDraftPreviewNote(ask.Text, shown && len(box.Attachments()) > 0, ask.Edited),
 		UserNames:    a.threadPanel.UserNames(),
 		ChannelNames: a.threadPanel.ChannelNames(),
 		UserGroups:   a.userGroups,
@@ -154,8 +154,10 @@ func (a *App) reducePagePreview(m pagePreviewMsg) tea.Cmd {
 // pageDraftPreviewNote is draftPreviewNote for the page's text: the
 // page's box never holds an edit (the page edits in place), so a slash
 // command is always one.
-func pageDraftPreviewNote(text string, files bool) string {
-	if _, _, ok := parseSlashCommand(text); ok {
+func pageDraftPreviewNote(text string, files, edited bool) string {
+	if edited { // an edit's text is a message's whatever it starts with, and the box's files are not its
+		files = false
+	} else if _, _, ok := parseSlashCommand(text); ok {
 		return "slash command, not a message"
 	}
 	if files {

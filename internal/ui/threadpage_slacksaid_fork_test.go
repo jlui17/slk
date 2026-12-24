@@ -70,8 +70,11 @@ func TestPageSaysSlacksOwnWordsOfAFailedWrite(t *testing.T) {
 			p.settleSend(MessageSendFailedMsg{ChannelID: "C1", LocalTS: "local:9", Reason: err.Error(), Err: err})
 		}, "This conversation is read-only."},
 		{"edit", "k", func(p *threadPage) {
+			p.settleEdit(pageEditedMsg{key: "k", answer: MessageEditedMsg{ChannelID: "C1", TS: "1.0", Err: refusedBySlack("editing message", "update_failed")}})
+		}, "Slack did not take the edit (update_failed)."},
+		{"an edit Slack has a code slk says in words for", "k", func(p *threadPage) {
 			p.settleEdit(pageEditedMsg{key: "k", answer: MessageEditedMsg{ChannelID: "C1", TS: "1.0", Err: refusedBySlack("editing message", "edit_window_closed")}})
-		}, "Slack did not take the edit (edit_window_closed)."},
+		}, "Slack no longer lets you edit this message."},
 		{"delete", messageAwaits(gui.ActionDelete, "C1", "1.0", "k"), func(p *threadPage) {
 			p.settleDelete(MessageDeletedMsg{ChannelID: "C1", TS: "1.0", Err: refusedBySlack("deleting message", "cant_delete_message")})
 		}, "Slack did not delete the message (cant_delete_message)."},

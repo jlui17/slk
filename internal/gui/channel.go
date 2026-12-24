@@ -49,6 +49,7 @@ type Channel struct {
 	Now          time.Time
 	Clock24      bool
 	SelfID       string
+	SelfName     string
 	Images       *imgpkg.LoadPolicy
 	Statuses     map[string]PersonStatus
 }
@@ -115,7 +116,7 @@ func renderChannel(c Channel) (string, map[string]imageRef) {
 	r := &renderer{t: Thread{
 		TeamID: c.TeamID, ChannelID: c.ChannelID,
 		UserNames: c.UserNames, ChannelNames: c.ChannelNames, UserGroups: c.UserGroups, EmojiCustoms: c.EmojiCustoms,
-		Now: c.Now, Clock24: c.Clock24, SelfID: c.SelfID, Images: c.Images, Statuses: c.Statuses,
+		Now: c.Now, Clock24: c.Clock24, SelfID: c.SelfID, SelfName: c.SelfName, Images: c.Images, Statuses: c.Statuses,
 	}, images: map[string]imageRef{}, channel: &c}
 	var b strings.Builder
 	switch {
@@ -133,7 +134,7 @@ func renderChannel(c Channel) (string, map[string]imageRef) {
 	if c.Wide {
 		attrs += ` data-wide="1"`
 	}
-	fmt.Fprintf(&b, `<div class="msgs" data-team="%s" data-thread="%s"%s>`, esc(c.TeamID), esc(c.ChannelID+"/"), attrs)
+	fmt.Fprintf(&b, `<div class="msgs" data-team="%s" data-thread="%s"%s%s>`, esc(c.TeamID), esc(c.ChannelID+"/"), attrs, r.ownNext(c.Messages))
 	// The thread's rules: a divider opens every day, the window's first
 	// message's too, and a message continues the run before it by the
 	// terminal's rule (core.Continues). The "New" line stands where slk's
@@ -149,7 +150,7 @@ func renderChannel(c Channel) (string, map[string]imageRef) {
 		if newLine {
 			b.WriteString(`<div class="newline" id="c-new">New</div>`)
 		}
-		b.WriteString(r.message(m, i > 0 && !newLine && core.Continues(c.Messages[i-1], m, loc)))
+		b.WriteString(r.message(m, i > 0 && !newLine && r.continues(c.Messages[i-1], m)))
 	}
 	b.WriteString(`</div>`)
 	return b.String(), r.images

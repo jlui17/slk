@@ -771,7 +771,8 @@ const slk = {
   // inside of a 16x16 SVG), order (place on the bar and in the key
   // line, and its priority there: the line drops hints from its end
   // until the rest fit), line (its place in the key line when that is
-  // not its order), group (in All keys), applies(msg), run(msg) }. msg is the message it acts on, as
+  // not its order), stays (its hint is not one the line drops: keyline),
+  // group (in All keys), applies(msg), run(msg) }. msg is the message it acts on, as
   // slk.message gives it, or null with no message selected; an action
   // that needs a message applies to no null. Actions that apply show as
   // buttons on the selected and the hovered message, if they have an
@@ -1016,9 +1017,21 @@ const slk = {
     this.postWatchers.push(watch);
   },
 
-  // track has settle(state, reason, copied) hear where the action id
-  // stands each time the outcomes part says so, until it is done, refused
-  // or failed; copied is what a copy gave the page to copy (copy.js).
+  // unnamedWait is how long a send or a save shown at once waits for slk
+  // to name it after slk queued it (box.js, edit.js) before it says that
+  // nothing says how it ended. slk names one in its next commit, and
+  // settleLost ends one whose slk started again; this is for what is left:
+  // slk stopped and no slk came back, or the same slk never took it from
+  // its queue. It is followed on all the same.
+  unnamedWait: 30000,
+  // track has settle(state, reason, copied, lost, blocks) hear where the
+  // action id stands each time the outcomes part says so, until it is
+  // done, refused or failed; copied is what a copy gave the page to copy
+  // (copy.js); lost says slk will never name it again (settleLost): it
+  // is failed for want of an answer, and may have gone through; blocks
+  // says slk's outcome marks the failure as one that comes again
+  // (Outcome.Blocks, actions.go: Slack takes no edit of the message any
+  // more), so its sender turns the action off.
   tracked: new Map(),
   track(id, settle) {
     this.tracked.set(id, settle);
@@ -1050,19 +1063,29 @@ const slk = {
   // something open over the page: an open layer's, and a mode's that says
   // keepsEsc (a message box's, on its buttons); the hints before it give
   // way, from the end. Any other mode's line drops from the end, its Esc
-  // too (the Claude Code panel's, the typing line's).
+  // too (the Claude Code panel's, the typing line's). While a hint says
+  // it stays (the keys of a message that was not sent, whose buttons
+  // name no key: box.js), those are the hints that never go, in place of
+  // the first: every other gives way to them, and in a line too narrow
+  // even for them alone (.tight) All keys gives them its room
+  // (page.css).
   keyline() {
     // The line's own width, which a toast takes its share of (toasts.css):
     // the side lists beside it make it narrower than the window.
     const line = hints.parentElement;
     line.style.setProperty('--line-w', `${line.clientWidth}px`);
+    line.classList.remove('tight');
     if (holding) return heldLine();
     if (opening && choice.chosen()?.waiting) return openingLine();
     const mode = currentMode();
     const now = saidOnce(currentHints());
-    hints.replaceChildren(...now.map(hintElement));
+    const els = now.map(hintElement);
+    hints.replaceChildren(...els);
     const kept = (slk.top() || mode?.keepsEsc) && now.at(-1)?.keys.includes('Esc') ? 1 : 0;
-    while (hints.childElementCount > 1 + kept && hints.scrollWidth > hints.clientWidth) hints.children[hints.childElementCount - 1 - kept].remove();
+    const some = now.some((h) => h.stays);
+    const over = () => hints.scrollWidth > hints.clientWidth;
+    for (let i = now.length - 1 - kept; i >= 0 && over(); i--) if (some ? !now[i].stays : i > 0) els[i].remove();
+    line.classList.toggle('tight', some && over());
   },
 };
 
@@ -6099,7 +6122,7 @@ let outcomesServed = false;
 slk.part('outcomes', (html) => {
   outcomesServed = !!html.firstElementChild;
   const was = new Map(outcomes.map((o) => [o.id, o.state]));
-  outcomes = [...(html.firstElementChild?.children || [])].map((el) => ({ id: el.dataset.id, state: el.dataset.state, reason: el.textContent, copied: el.dataset.copied || '' }));
+  outcomes = [...(html.firstElementChild?.children || [])].map((el) => ({ id: el.dataset.id, state: el.dataset.state, reason: el.textContent, copied: el.dataset.copied || '', blocks: el.dataset.blocks === '1' }));
   slk.settleAll();
   const c = choice.chosen();
   const r = c?.waiting && outcomes.find((o) => o.id === c.waiting);
@@ -6136,7 +6159,7 @@ slk.settleAll = function settleAll() {
     const settle = this.tracked.get(o.id);
     if (!settle) continue;
     if (o.state !== 'pending') this.tracked.delete(o.id);
-    settle(o.state, o.reason, o.copied);
+    settle(o.state, o.reason, o.copied, false, o.blocks);
   }
 };
 
@@ -6149,10 +6172,11 @@ const trackedUnder = new Map();
 // slk): one the outcomes part named and no longer does (slk keeps only
 // its last outcomes), and one tracked under another slk than this
 // commit's (slk started again, and its outcomes went with it). Its sender
-// hears it as any failure, so nothing waits for it for good (a box that
-// stays read-only, an edit that never opens). The words say it may have
-// gone through, as a send slk did not answer does (box.js): the page
-// does not know. One slk has not named yet waits on: slk may not have
+// hears it as a failure marked lost, so nothing waits for it for good (a
+// box that stays read-only, an edit that never opens). The words say it
+// may have gone through, as a send slk did not answer does (box.js): the
+// page does not know, and a sender that says "Not sent" of a failure
+// does not say it of this one. One slk has not named yet waits on: slk may not have
 // taken it from its queue. So does every request while the outcomes part
 // is emptied (outcomesServed): slk still has them, and names them again
 // when it feeds the page; giving a reply back to the box then would
@@ -6181,7 +6205,7 @@ function settleLost(process) {
     slk.tracked.delete(id);
     const reason = restarted ? restartWords : lostWords;
     if (choice.chosen()?.waiting === id) refusing = { id, state: 'failed', reason };
-    settle('failed', reason);
+    settle('failed', reason, '', true);
   }
 }
 
@@ -6447,7 +6471,7 @@ function actionHints(actions) {
     if (same) {
       same.keys.push(a.keyLabel || a.key);
       same.run = null;
-    } else acts.push({ keys: [a.keyLabel || a.key], label, run: () => slk.runAction(a) });
+    } else acts.push({ keys: [a.keyLabel || a.key], label, run: () => slk.runAction(a), stays: !!a.stays });
   }
   return acts;
 }

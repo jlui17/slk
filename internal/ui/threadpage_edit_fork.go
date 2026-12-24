@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -26,8 +25,17 @@ func (a *App) pageOwnMessage(t gui.Target, verb string) (messages.MessageItem, s
 		return msg, "That message is still being sent. Try again once it shows its time."
 	case a.editing.Matches(t.ChannelID, msg.TS):
 		return msg, "slk is editing this message. Finish or cancel the edit there first."
+	case verb == "edit" && a.threadPage.noEdit[a.noEditKey(t.ChannelID, msg.TS)] != "":
+		// Slack said so of an earlier save (settleEdit): it would say so
+		// again, so slk does not ask it.
+		return msg, a.threadPage.noEdit[a.noEditKey(t.ChannelID, msg.TS)]
 	}
 	return msg, ""
+}
+
+// noEditKey names a message in threadPage.noEdit.
+func (a *App) noEditKey(channelID, ts string) string {
+	return a.activeTeamID + "/" + channelID + "/" + ts
 }
 
 // pageBeginEdit is the E key's start of an edit (beginEditOfSelected)
@@ -80,10 +88,10 @@ func (a *App) pageEdit(act gui.Action) (tea.Cmd, pageOutcome) {
 		return nil, refused("An edit needs some text. To remove the message, delete it.")
 	}
 	save, _ := reduceSend(a, EditMessageMsg{TeamID: a.activeTeamID, ChannelID: act.ChannelID, TS: msg.TS, NewText: a.composerFor(act.ThreadTS).TranslateMentionsForSend(text)})
-	key := act.ID
+	key, message := act.ID, a.noEditKey(act.ChannelID, msg.TS)
 	return func() tea.Msg {
 		answer := save()
-		edited := func() tea.Msg { return pageEditedMsg{key: key, answer: answer} }
+		edited := func() tea.Msg { return pageEditedMsg{key: key, message: message, answer: answer} }
 		if m, ok := answer.(MessageEditedMsg); ok && m.Err != nil {
 			reason := m.Err.Error()
 			return tea.BatchMsg{func() tea.Msg { return statusbar.EditFailedMsg{Reason: reason} }, edited}
@@ -94,22 +102,41 @@ func (a *App) pageEdit(act gui.Action) (tea.Cmd, pageOutcome) {
 
 // pageEditedMsg is Slack's answer to a save from the page.
 type pageEditedMsg struct {
-	key    string
-	answer tea.Msg // the save's MessageEditedMsg
+	key     string
+	message string  // the message saved, as noEditKey names it
+	answer  tea.Msg // the save's MessageEditedMsg
 }
 
 // settleEdit ends a save's outcome from Slack's answer to it: Failed when
-// Slack refused it, Done otherwise.
+// Slack refused it, Done otherwise. A refusal Slack would give every
+// later edit of the message (editFailsAgain) marks the message for the
+// session, as a refused send marks a read-only conversation
+// (read_only.go): the outcome says so (Blocks), so the page turns Save
+// off, and E and a save of it are refused in the same words with nothing
+// asked of Slack (pageOwnMessage).
 func (p *threadPage) settleEdit(msg tea.Msg) {
 	m, ok := msg.(pageEditedMsg)
 	if !ok {
 		return
 	}
-	failed := ""
+	failed, again := "", false
 	if ans, ok := m.answer.(MessageEditedMsg); ok && ans.Err != nil {
-		failed = fmt.Sprintf("Slack did not take the edit (%s).", slackSaid(ans.Err))
+		failed = pageFailure("edit", ans.Err.Error(), ans.Err)
+		again = editFailsAgain(slackSaid(ans.Err))
 	}
 	p.settleOutcome(m.key, failed)
+	if !again {
+		return
+	}
+	if p.noEdit == nil {
+		p.noEdit = map[string]string{}
+	}
+	p.noEdit[m.message] = failed
+	for i := range p.outcomes {
+		if p.outcomes[i].awaits == m.key && p.outcomes[i].State == gui.Failed {
+			p.outcomes[i].Blocks = true
+		}
+	}
 }
 
 // editPart feeds the edit part: the text the last edit the page began

@@ -218,17 +218,54 @@ func TestPageEditAndDelete_RefuseWhatSlkMayNotChange(t *testing.T) {
 	}
 }
 
-// An edit Slack refuses ends as failed, with Slack's reason in words.
+// An edit Slack refuses ends as failed, with Slack's reason in words. A
+// refusal that may pass next time blocks nothing: the next save asks
+// Slack again.
 func TestPageEdit_FailureSaysWhy(t *testing.T) {
 	app, calls, pageURL := ownPageApp(t, func(c messageCall) tea.Msg {
-		return MessageEditedMsg{ChannelID: c.channel, TS: c.ts, Err: errors.New("edit_window_closed")}
+		return MessageEditedMsg{ChannelID: c.channel, TS: c.ts, Err: errors.New("update_failed")}
 	})
 	update(app, pageAct(t, app, saveEdit("e1", "3.0", "new text")))
 	if len(*calls) != 1 {
 		t.Fatalf("called %+v", *calls)
 	}
-	if o := pageOutcomeOf(t, pageURL, "e1"); o != "failed Slack did not take the edit (edit_window_closed)." {
+	if o := pageOutcomeOf(t, pageURL, "e1"); o != "failed Slack did not take the edit (update_failed)." {
 		t.Errorf("outcome %q", o)
+	}
+	if strings.Contains(fetchPart(t, pageURL, "outcomes"), "data-blocks") {
+		t.Errorf("a failure that may pass next time blocks the edit: %s", fetchPart(t, pageURL, "outcomes"))
+	}
+	update(app, pageAct(t, app, saveEdit("e2", "3.0", "new text")))
+	if len(*calls) != 2 {
+		t.Errorf("the next save did not ask Slack: %+v", *calls)
+	}
+}
+
+// A refusal Slack would give every later edit of the message turns the
+// edit of that message off for the session, as a refused send turns a
+// read-only conversation's box off: the outcome says so, and E and a
+// save of it are refused in the same words with nothing asked of Slack.
+func TestPageEdit_ARefusalSlackWouldRepeatTurnsTheEditOff(t *testing.T) {
+	const words = "Slack no longer lets you edit this message."
+	app, calls, pageURL := ownPageApp(t, func(c messageCall) tea.Msg {
+		return MessageEditedMsg{ChannelID: c.channel, TS: c.ts, Err: errors.New("edit_window_closed")}
+	})
+	update(app, pageAct(t, app, saveEdit("e1", "3.0", "new text")))
+	if o := pageOutcomeOf(t, pageURL, "e1"); o != "failed "+words {
+		t.Errorf("outcome %q", o)
+	}
+	if !strings.Contains(fetchPart(t, pageURL, "outcomes"), `<i data-id="e1" data-state="failed" data-blocks="1">`) {
+		t.Errorf("the outcome does not say the edit is off: %s", fetchPart(t, pageURL, "outcomes"))
+	}
+	update(app, pageAct(t, app, saveEdit("e2", "3.0", "other text")))
+	update(app, pageAct(t, app, pageBeginEditOf("b1", "3.0")))
+	if len(*calls) != 1 {
+		t.Errorf("slk asked Slack again: %+v", *calls)
+	}
+	for _, id := range []string{"e2", "b1"} {
+		if o := pageOutcomeOf(t, pageURL, id); o != "refused "+words {
+			t.Errorf("%s after the refusal: %q, want refused in the same words", id, o)
+		}
 	}
 }
 
@@ -251,7 +288,7 @@ func TestPageEdit_TwoSavesOfOneMessageSettleApart(t *testing.T) {
 	if o := pageOutcomeOf(t, pageURL, "e1"); o != "done " {
 		t.Errorf("first save %q, want done", o)
 	}
-	if o := pageOutcomeOf(t, pageURL, "e2"); o != "failed Slack did not take the edit (msg_too_long)." {
+	if o := pageOutcomeOf(t, pageURL, "e2"); o != "failed This text is too long for one message." {
 		t.Errorf("second save %q, want failed", o)
 	}
 }
@@ -269,7 +306,7 @@ func TestPageEdit_AnotherChangeSettlesNothing(t *testing.T) {
 		t.Errorf("after another change to the message: %q, want pending", o)
 	}
 	update(app, answers)
-	if o := pageOutcomeOf(t, pageURL, "e1"); o != "failed Slack did not take the edit (edit_window_closed)." {
+	if o := pageOutcomeOf(t, pageURL, "e1"); o != "failed Slack no longer lets you edit this message." {
 		t.Errorf("after Slack refused the save: %q, want failed", o)
 	}
 }

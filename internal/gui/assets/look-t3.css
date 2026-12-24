@@ -171,6 +171,19 @@
   .msg.cont > .main > .who { grid-column: 1; grid-row: 1; }
   .msg.cont > .time { grid-column: 2; grid-row: 1; margin-left: 12px; visibility: hidden; }
   .msg.cont:hover > .time, .msg.cont.sel > .time { visibility: visible; }
+  /* One still being sent says so where its time will be, whether or not
+     the pointer is on it. */
+  .msg.cont > .time.sending { visibility: visible; }
+  /* His own keeps its column as wide as the widest thing it says there
+     (No answer and its shape): his words keep their lines from Sending
+     to the time, and to Not sent. */
+  .msg.cont.own > .time { min-width: 76px; text-align: right; }
+  /* The page's own message says its label on one line beside the name,
+     where the time stands; why one was not sent, and its buttons, have
+     the row's whole width, beside no label. */
+  .msg.unsent > .time.sending.notsent { white-space: nowrap; padding-right: 0; }
+  .msg.unsent.cont > .main > .unsent-foot { grid-column: 1 / -1; }
+  .time.sending > svg.i { display: inline; }
 
   .time { font: 400 12px/1 var(--label-face); color: var(--ink-muted); }
   .time .ampm { font-size: 1em; letter-spacing: 0; margin-left: 0.25em; }
@@ -248,6 +261,9 @@
     font: 500 12.5px/1 var(--label-face); color: var(--ink-name);
   }
   button.btn:hover { background: var(--hover); border-color: var(--line-strong); }
+  /* Dismiss is the quiet one beside Put back in the box: words alone. */
+  button.btn.dismiss, button.btn.dismiss:hover { border-color: transparent; background: none; color: var(--ink-muted); }
+  button.btn.dismiss:hover { color: var(--ink-name); }
   button.btn.main, button.btn.main:hover {
     background: var(--primary); border-color: transparent; color: var(--on-primary);
     box-shadow: inset 0 1px rgba(255, 255, 255, 0.16);
@@ -473,6 +489,7 @@
     padding: 10px 14px; background: var(--card); border: 1px solid var(--line-strong); border-radius: 12px;
     font: 400 var(--body-size)/var(--body-lh) var(--body-face); color: var(--ink-name); caret-color: var(--ink-name);
   }
+  .editor.off > .unsaved { padding: 10px 14px; border-radius: 12px; }
   .editor-btns { margin-top: 8px; }
 }
 

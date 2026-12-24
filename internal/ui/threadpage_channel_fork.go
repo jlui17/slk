@@ -131,6 +131,7 @@ func (c *channelPart) feed(a *App) {
 		Now:          time.Now(),
 		Clock24:      messages.Clock24(),
 		SelfID:       a.currentUserID,
+		SelfName:     a.userNameFor(a.currentUserID),
 		Images:       a.imageCtx.Policy,
 		Statuses:     a.pageStatuses(core.MessageItem{}, window), // threadpage_status_fork.go
 	})

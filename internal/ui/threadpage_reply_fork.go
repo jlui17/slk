@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -116,9 +117,11 @@ func (p *threadPage) settleReply(msg tea.Msg) {
 }
 
 // pageFailure is a failed post's reason as the page says it; what is
-// what was posted ("reply"). reason is the failure's text as the
-// terminal's toast says it, and err the failure itself, nil when its
-// text is all slk has.
+// what was posted ("reply", "message", "edit"). reason is the failure's
+// text as the terminal's toast says it, and err the failure itself, nil
+// when its text is all slk has. A code slk has plain words for is said
+// in them, the same for a send and an edit's save; any other keeps
+// Slack's code.
 func pageFailure(what, reason string, err error) string {
 	if isReadOnlySendError(reason) {
 		return readOnlyToast + "."
@@ -126,7 +129,31 @@ func pageFailure(what, reason string, err error) string {
 	if err != nil {
 		reason = slackSaid(err)
 	}
+	switch {
+	case strings.Contains(reason, "is_archived"):
+		return "This conversation is archived."
+	case strings.Contains(reason, "msg_too_long"):
+		return "This text is too long for one message."
+	case strings.Contains(reason, "edit_window_closed"):
+		return "Slack no longer lets you edit this message."
+	case strings.Contains(reason, "cant_update_message"):
+		return "Slack does not let you edit this message."
+	case strings.Contains(reason, "message_not_found"):
+		return "This message is no longer in Slack."
+	}
 	return fmt.Sprintf("Slack did not take the %s (%s).", what, reason)
+}
+
+// editFailsAgain reports whether Slack's reason for refusing an edit
+// holds for every later edit of the same message: the workspace's time
+// to edit ran out, the message is not his to change, or it is gone.
+func editFailsAgain(reason string) bool {
+	for _, code := range []string{"edit_window_closed", "cant_update_message", "message_not_found"} {
+		if strings.Contains(reason, code) {
+			return true
+		}
+	}
+	return false
 }
 
 // lastLocalTS is the placeholder ts NextLocalTS handed out last.

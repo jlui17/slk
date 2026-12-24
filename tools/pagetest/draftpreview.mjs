@@ -67,13 +67,15 @@ await page.click('#box');
 check('the box has a Preview button among its tools', await js("!!document.querySelector('#compose .tools .dp-tool')?.getClientRects().length"));
 await page.type('Ship the *kiosk* build today');
 await sleep(400);
-check('nothing is asked of slk until the preview is on', !asks().length, asks());
+// The box itself asks how its text will read, to show a send in slk's
+// drawing at once (box.js): the preview shows none of it until it is on.
+check('the box asks slk how its text will read as he types, and no preview shows until it is on', asks().some((a) => a.text === 'Ship the *kiosk* build today') && !(await P()).shown && (await P()).text === '', { asks: asks(), p: await P() });
 await page.key('r', { ctrl: true });
 await sleep(300);
 let p = await P();
 const r = await js("ctrlRs.map((e) => ({ prevented: e.defaultPrevented, inBox: e.target.matches('textarea') }))");
 check('Ctrl+R in the box reaches the page, which keeps it from the browser (no reload)', r.length === 1 && r[0].prevented && r[0].inBox, r);
-check('Ctrl+R in the box sends slk the text and shows its answer above the box', asks().length === 1 && asks()[0].text === 'Ship the *kiosk* build today' && asks()[0].thread === '1.0' && p.shown && p.above && p.bold === 'kiosk' && p.pressed === 'true', { asks: asks(), p });
+check('Ctrl+R in the box sends slk the text and shows its answer above the box', asks().at(-1).text === 'Ship the *kiosk* build today' && asks().at(-1).thread === '1.0' && p.shown && p.above && p.bold === 'kiosk' && p.pressed === 'true', { asks: asks(), p });
 check('Ctrl+R in the box is not Reload connections', !s.posts.some((x) => x.type === 'command'), s.posts.map((x) => x.type));
 await page.shot('draftpreview-1440.png');
 
@@ -109,10 +111,10 @@ await page.key('r', { ctrl: true });
 await sleep(150);
 p = await P();
 check('Ctrl+R again hides it', !p.shown && p.pressed === 'false', p);
-const n = asks().length;
 await page.type('x');
 await sleep(300);
-check('hidden, it asks slk nothing', asks().length === n);
+p = await P();
+check('hidden, it shows nothing of what is typed next', !p.shown && p.text === '', p);
 
 await page.click('#compose .dp-tool');
 await sleep(300);

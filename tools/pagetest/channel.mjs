@@ -34,6 +34,9 @@ const state = {
   back: 'the channel',
   outcomes: [],
 };
+// YOU is the reader's name as slk puts it on a message of his, which
+// each column's messages carry for the page's own (render.go, ownNext).
+const YOU = 'Sam Reyes';
 const versions = {};
 const gets = {};
 const posts = [];
@@ -55,7 +58,7 @@ const parts = {
   },
   thread() {
     if (!state.open) return '<div class="msgs" data-team="" data-thread=""><p class="empty">No thread is open in slk. Open one and it shows here.</p></div>';
-    return `<div class="msgs" data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}"><div class="day" id="d-10.0">Thursday, December 3rd</div>` + state.threadMsgs.map((m, i) => msgHTML(m, i > 1 && state.threadMsgs[i - 1][1] === m[1], 'm-')).join('') + '</div>';
+    return `<div class="msgs" data-team="${state.team}" data-thread="${esc(state.channel + '/' + state.ts)}" data-you="${YOU}"><div class="day" id="d-10.0">Thursday, December 3rd</div>` + state.threadMsgs.map((m, i) => msgHTML(m, i > 1 && state.threadMsgs[i - 1][1] === m[1], 'm-')).join('') + '</div>';
   },
   box() {
     if (!state.open) return '<div data-thread=""></div>';
@@ -67,7 +70,7 @@ const parts = {
   },
   channel() {
     if (state.notice) return `<div class="msgs" data-team="" data-thread=""><p class="empty">${esc(state.notice)}</p></div>`;
-    let out = `<div class="msgs" data-team="${state.team}" data-thread="${state.channel}/"${state.more ? ' data-more="1"' : ''}${state.wide ? ' data-wide="1"' : ''}>`;
+    let out = `<div class="msgs" data-team="${state.team}" data-thread="${state.channel}/"${state.more ? ' data-more="1"' : ''}${state.wide ? ' data-wide="1"' : ''} data-you="${YOU}"${state.runUntil ? ` data-run-until="${state.runUntil}"` : ''}>`;
     state.chanMsgs.forEach((m, i) => {
       if (i === 0) out += `<div class="day" id="cd-${m[0]}">Thursday, December 3rd</div>`;
       if (m[7]) out += `<div class="day" id="cd-${m[0]}">${m[7]}</div>`;
@@ -235,6 +238,17 @@ await key('Enter');
 await settle();
 p = lastPost();
 check('Enter sends the message to the channel, with no thread and no broadcast', p?.type === 'send' && p.channel === 'C1' && p.thread === '' && p.text === 'I can look at the screen dimming after lunch.' && !('broadcast' in p), p);
+// The page's own message for it, until slk names the send: his name and
+// Sending where the time goes, as in a thread, so under someone else's
+// message it does not read as theirs.
+const sending = () => js(`(() => {
+  const m = document.querySelector('#channel .unsent-msgs > .msg');
+  const over = [...document.querySelectorAll('#channel .msgs > .msg')].at(-1);
+  return m && { name: m.querySelector('.who .name')?.textContent ?? null, mark: m.querySelector(':scope > .time')?.textContent.trim(), cont: m.classList.contains('cont'), words: m.querySelector('.body').innerText.trim(), over: over.querySelector('.who .name')?.textContent ?? over.id };
+})()`);
+let mine = await sending();
+check('at once the channel shows it as his message being sent: his name, Sending where the time goes, under the message of someone else',
+  mine?.name === YOU && mine.mark === 'Sending' && !mine.cont && mine.words === 'I can look at the screen dimming after lunch.' && mine.over !== YOU, mine);
 state.chanMsgs.push(['local:1', 'U9', 'Sam Reyes', '', '', '<p>I can look at the screen dimming after lunch.</p>']);
 state.outcomes.push([p.id, 'pending']);
 push('channel', 'outcomes');
@@ -246,7 +260,37 @@ state.outcomes.at(-1)[2] = 'Slack did not take the message (channel_not_found).'
 push('channel', 'outcomes');
 await settle();
 cb = await chanBoxState();
-check('failed: the text comes back with the reason under the channel box', cb.value === 'I can look at the screen dimming after lunch.' && cb.note === 'Slack did not take the message (channel_not_found).', cb);
+const q = JSON.stringify;
+const notSent = await js(`({ msgs: document.querySelectorAll('#channel .unsent-msgs > .msg').length, said: (() => { const s = document.querySelector('#col-chan .box-said'); return s && !s.hidden ? s.querySelector('.note').textContent : null; })() })`);
+check('failed: the text comes back into the empty channel box, which is the one place it stands, and the reason is the line over the box',
+  cb.value === 'I can look at the screen dimming after lunch.' && q(notSent) === q({ msgs: 0, said: 'Not sent. Slack did not take the message (channel_not_found).' }), { cb, notSent });
+await js(`(() => { const a = ${box2}; a.value = ''; a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+// Under his own message of a moment ago it continues his run, with no
+// name; someone else's message that comes in over it gives it his name.
+const before = state.chanMsgs.length;
+state.chanMsgs.push(['23.0', 'U9', YOU, '9:30', 'AM', '<p>I am at Pier 9 now.</p>']);
+state.runUntil = Math.floor(Date.now() / 1000) + 240;
+push('channel');
+await settle();
+await tab.endHold();
+await tab.asReader(`${box2}.focus()`);
+await type('The screen stays lit with the new build.');
+await key('Enter');
+await settle();
+const again = lastPost();
+mine = await sending();
+check('... under his own message of a moment ago it stands under no name, continuing his run', again?.type === 'send' && mine?.cont && mine.name === null && mine.mark === 'Sending' && mine.over === YOU, { again, mine });
+state.chanMsgs.push(['24.0', 'U6', 'Dario Whitlock', '9:31', 'AM', '<p>Good to hear.</p>']);
+state.runUntil = 0;
+push('channel');
+await settle();
+mine = await sending();
+check('... and under a message of someone else that came in since, it has his name', mine && !mine.cont && mine.name === YOU && mine.over === 'Dario Whitlock', mine);
+state.chanMsgs.length = before;
+state.outcomes.push([again.id, 'failed', 'Slack did not take the message (channel_not_found).']);
+push('channel', 'outcomes');
+await settle();
+await tab.endHold();
 await key('Escape');
 await js(`(() => { const a = ${box2}; a.value = ''; a.dispatchEvent(new Event('input')); })()`);
 check('the thread\'s reply box stays hidden with no thread', await js('compose.hidden'), null);
@@ -461,7 +505,9 @@ const flux = await js(`(() => {
   gap.style.flex = 'none';
   s.after(gap);
   let h = 0;
-  while (s.scrollHeight - s.clientHeight < 150 && h < 1000) gap.style.height = (h += 10) + 'px';
+  // At least 60: the view grows by that much below. The message that was
+  // not sent still stands at the channel's foot.
+  while ((s.scrollHeight - s.clientHeight < 150 || h < 60) && h < 1000) gap.style.height = (h += 10) + 'px';
   s.scrollTop = s.scrollHeight;
   return { h, top: s.scrollTop };
 })()`);

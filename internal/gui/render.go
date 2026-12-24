@@ -7,6 +7,7 @@ import (
 	"html"
 	"image"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/gammons/slk/internal/emoji"
 	imgpkg "github.com/gammons/slk/internal/image"
 	"github.com/gammons/slk/internal/linkscheme"
+	"github.com/gammons/slk/internal/pinned"
 )
 
 // imageRef is an image the page shows: the image cache key and the URL
@@ -110,20 +112,22 @@ func renderThread(t Thread) (string, map[string]imageRef) {
 		b.WriteString(`<div class="msgs" data-team="" data-thread=""><p class="empty">No thread is open in slk. Open one and it shows here.</p></div>`)
 		return b.String(), r.images
 	}
-	fmt.Fprintf(&b, `<div class="msgs" data-team="%s" data-thread="%s">`, esc(t.TeamID), esc(t.ChannelID+"/"+t.ThreadTS))
+	msgs := append([]core.MessageItem{t.Parent}, t.Replies...)
+	// The parent and the first reply never form a run, so only a reply
+	// can be continued.
+	fmt.Fprintf(&b, `<div class="msgs" data-team="%s" data-thread="%s"%s>`, esc(t.TeamID), esc(t.ChannelID+"/"+t.ThreadTS), r.ownNext(msgs[1:]))
 	// Every day opens with a divider naming it, the thread's first message
 	// too. A reply by the author of the one before it, soon after it and on
 	// the same day, continues it, by the terminal's rule; the parent and the
 	// first reply never form a run, as in slk's thread pane.
 	loc := t.Now.Location()
-	msgs := append([]core.MessageItem{t.Parent}, t.Replies...)
 	var last time.Time
 	for i, m := range msgs {
 		if day, ok := dayOf(m.TS, loc); ok && !day.Equal(last) {
 			fmt.Fprintf(&b, `<div class="day" id="d-%s">%s</div>`, esc(m.TS), esc(dayLabel(day, t.Now)))
 			last = day
 		}
-		b.WriteString(r.message(m, i > 1 && core.Continues(msgs[i-1], m, loc)))
+		b.WriteString(r.message(m, i > 1 && r.continues(msgs[i-1], m)))
 	}
 	b.WriteString(`</div>`)
 	return b.String(), r.images
@@ -132,6 +136,52 @@ func renderThread(t Thread) (string, map[string]imageRef) {
 // pendingPrefix starts the ts of a message slk shows while it is still
 // being sent (its placeholder), and only of those.
 const pendingPrefix = "local:"
+
+// sendingMark stands where a message's time will while it is still being
+// sent: the page's still dotted ring and the word. The page draws the
+// same on the message it shows before slk has one (box.js, sendingRing).
+var sendingMark = `<span class="time sending">` + pinnedIcon(string(pinned.ShapeDottedRing), "") + `Sending</span>`
+
+// sentNow is m with a placeholder's ts, which names no time, made the
+// second the page is rendered at: a message still being sent is one sent
+// now.
+func (r *renderer) sentNow(m core.MessageItem) core.MessageItem {
+	if strings.HasPrefix(m.TS, pendingPrefix) {
+		m.TS = strconv.FormatInt(r.t.Now.Unix(), 10)
+	}
+	return m
+}
+
+// continues is core.Continues with a placeholder taken as sent now, so
+// it has a name or none as the message that takes its place will, and
+// that message stands where it stood.
+func (r *renderer) continues(prev, m core.MessageItem) bool {
+	return core.Continues(r.sentNow(prev), r.sentNow(m), r.t.Now.Location())
+}
+
+// ownNext is what the page needs to show a message of the reader's
+// before slk has one for it (box.js), as attributes of the messages'
+// root: his name as his messages carry it (data-you), and the second
+// until which one he sends continues the newest of msgs, the messages a
+// new one can continue (data-run-until; none when it starts a group
+// whenever it is sent): the newest's own second plus core.GroupGap, and
+// no later than the end of its day.
+func (r *renderer) ownNext(msgs []core.MessageItem) string {
+	out := ` data-you="` + esc(r.t.SelfName) + `"`
+	if len(msgs) == 0 {
+		return out
+	}
+	last := r.sentNow(msgs[len(msgs)-1])
+	loc := r.t.Now.Location()
+	if !core.Continues(last, core.MessageItem{UserID: r.t.SelfID, UserName: r.t.SelfName, TS: last.TS}, loc) {
+		return out
+	}
+	day, _ := dayOf(last.TS, loc)
+	sec, _, _ := strings.Cut(last.TS, ".")
+	at, _ := strconv.ParseInt(sec, 10, 64)
+	until := min(at+int64(core.GroupGap/time.Second), day.AddDate(0, 0, 1).Unix())
+	return out + ` data-run-until="` + strconv.FormatInt(until, 10) + `"`
+}
 
 func replyCount(n int) string {
 	if n == 1 {
@@ -156,6 +206,29 @@ func (r *renderer) endOfText(h string) string {
 // message renders one message: the time in its own column, then the
 // author over the body. A message that continues a run (cont) has no
 // author and its time has no AM or PM, which the run's first carries.
+// bodyText is the text of m's body: its text or its blocks, with the
+// edited mark at the end of the text when edited. The draft preview
+// draws the same (draftpreview.go), so what the page shows for a
+// message before slk does is this, byte for byte.
+func (r *renderer) bodyText(m core.MessageItem, edited bool) string {
+	r.marking = true
+	var text string
+	if !blocksCarryBody(m.Blocks) && m.Text != "" {
+		text = r.endOfText(r.mrkdwn(m.Text))
+	}
+	text += r.blocks(m.Blocks)
+	r.marking = false
+	if edited {
+		const mark = `<span class="edited">(edited)</span>`
+		if i := strings.LastIndex(text, editedSpot); i >= 0 {
+			text = text[:i] + mark + text[i:]
+		} else {
+			text += `<p>` + mark + `</p>`
+		}
+	}
+	return strings.ReplaceAll(text, editedSpot, "")
+}
+
 func (r *renderer) message(m core.MessageItem, cont bool) string {
 	var b strings.Builder
 	r.press = pressingOf(m)
@@ -192,7 +265,7 @@ func (r *renderer) message(m core.MessageItem, cont bool) string {
 	fmt.Fprintf(&b, `<article class="%s" id="%s%s"%s>`, class, id, esc(m.TS), row)
 	switch {
 	case pending: // the word stands where its time will
-		b.WriteString(`<span class="time sending">Sending</span>`)
+		b.WriteString(sendingMark)
 	default:
 		fmt.Fprintf(&b, `<time class="time" title="%s">%s`, esc(when), esc(hm))
 		if !cont && ampm != "" {
@@ -215,46 +288,43 @@ func (r *renderer) message(m core.MessageItem, cont bool) string {
 	} else {
 		b.WriteString(`<div class="body">`)
 	}
-	r.marking = true
-	var text string
-	if !blocksCarryBody(m.Blocks) && m.Text != "" {
-		text = r.endOfText(r.mrkdwn(m.Text))
-	}
-	text += r.blocks(m.Blocks)
-	r.marking = false
-	if m.ShowsEditedMark() {
-		const mark = `<span class="edited">(edited)</span>`
-		if i := strings.LastIndex(text, editedSpot); i >= 0 {
-			text = text[:i] + mark + text[i:]
-		} else {
-			text += `<p>` + mark + `</p>`
-		}
-	}
-	b.WriteString(strings.ReplaceAll(text, editedSpot, ""))
+	b.WriteString(r.bodyText(m, m.ShowsEditedMark()))
+	// What stands under the text: files, reactions, the thread's replies.
+	var under strings.Builder
 	for _, la := range m.LegacyAttachments {
-		b.WriteString(r.legacyAttachment(la))
+		under.WriteString(r.legacyAttachment(la))
 	}
 	for _, f := range m.Attachments {
-		b.WriteString(r.file(f))
+		under.WriteString(r.file(f))
 	}
 	if len(m.Reactions) > 0 {
-		b.WriteString(`<div class="reacts">`)
+		under.WriteString(`<div class="reacts">`)
 		for _, re := range m.Reactions {
 			class, you := "react", ""
 			if re.HasReacted {
 				class, you = "react mine", `<span class="you">you</span>`
 			}
 			// A button: a click adds the reader's reaction or takes it off.
-			fmt.Fprintf(&b, `<button type="button" class="%s" data-emoji="%s" title=":%s:" aria-pressed="%t"><span class="emoji">%s</span>%d%s</button>`, class, esc(re.Emoji), esc(re.Emoji), re.HasReacted, r.emoji(re.Emoji), re.Count, you)
+			fmt.Fprintf(&under, `<button type="button" class="%s" data-emoji="%s" title=":%s:" aria-pressed="%t"><span class="emoji">%s</span>%d%s</button>`, class, esc(re.Emoji), esc(re.Emoji), re.HasReacted, r.emoji(re.Emoji), re.Count, you)
 		}
-		b.WriteString(`</div>`)
+		under.WriteString(`</div>`)
 	}
 	if r.channel != nil {
-		b.WriteString(r.replies(m))
+		under.WriteString(r.replies(m))
+	}
+	if under.Len() > 0 {
+		b.WriteString(textEnd)
+		b.WriteString(under.String())
 	}
 	b.WriteString(`</div></div></article>`)
 	return b.String()
 }
+
+// textEnd stands in a message's body between its text and what stands
+// under it, when something does: the page shows an edit he saved by
+// putting the new text in the old one's place (edit.js), and this says
+// where the text ends.
+const textEnd = `<!--text-end-->`
 
 // clock is a message's time as the time column shows it: the clock and
 // its AM or PM apart ("10:12", "AM"). A display time longer than a

@@ -73,6 +73,8 @@ press-kept-switch
 cmdline
 complete
 composer
+reply-at-once
+sent-looks
 box-contract
 typinghelp
 split-moves

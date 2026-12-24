@@ -191,6 +191,7 @@
 
   const button = document.createElement('button');
   button.type = 'button';
+  button.className = 'all-keys';
   button.innerHTML = '<kbd>?</kbd> All keys';
   button.addEventListener('click', toggle);
   document.getElementById('keyline-right').append(button);

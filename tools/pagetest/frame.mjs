@@ -233,7 +233,8 @@ state.outcomes.at(-1)[2] = 'Slack did not take the reply (channel_not_found).';
 push('thread', 'head', 'outcomes');
 await settle();
 b = await boxState();
-check('failed, the text comes back with the reason under the box', b.value === 'Ship it' && b.note === 'Slack did not take the reply (channel_not_found).', b);
+const notSent = await js(`({ msgs: document.querySelectorAll('#thread .unsent-msgs > .msg').length, said: (() => { const s = document.querySelector('#compose .box-said'); return s && !s.hidden ? s.querySelector('.note').textContent : null; })() })`);
+check('failed, the text comes back into the box and the line over it says why', b.value === 'Ship it' && JSON.stringify(notSent) === JSON.stringify({ msgs: 0, said: 'Not sent. Slack did not take the reply (channel_not_found).' }), { b, notSent });
 await key('Escape');
 await js(`box.value = ''; box.dispatchEvent(new Event('input'))`);
 

@@ -51,6 +51,24 @@ function select(el, since = null) {
   return true;
 }
 
+// selectInPlaceOf is for a message the reader's own act is about to take
+// out of its column (box.js, dismiss): when el is the selected message
+// his keys are on (its column the keyboard's, no field with the cursor),
+// the selection goes on, inside that act, to the message that takes el's
+// place, the one under it, else to the one over it. With his keys in a
+// field they stay there, and el's selection is let go as for a message
+// that leaves any other way (selection.apply).
+slk.selectInPlaceOf = (el) => {
+  const col = el?.closest('.stream-in');
+  if (!col || col !== slk.col || picked.get(col) !== el.id || inField()) return;
+  const all = messageEls();
+  const i = all.indexOf(el);
+  if (select(all[i + 1] || all[i - 1])) return;
+  // The only message of its column: his keys stay in the column.
+  picked.delete(col);
+  slk.lands(col.closest('#col-main') ? 'thread' : 'channel');
+};
+
 // focusColumn moves the keyboard to col (a .stream-in), where its
 // selection, if any, gets the bar back: inside the reader's act or with
 // since (slk.may), or when the keyboard's column no longer shows.

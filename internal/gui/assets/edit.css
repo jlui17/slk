@@ -5,9 +5,14 @@
 /* The keyboard is in the message's own box, so its bar stays. */
 .msg.sel.editing::after { content: ""; position: absolute; left: calc(6px - var(--pad)); top: -7px; bottom: -7px; width: 3px; border-radius: 2px; background: var(--ink-name); }
 .who .tag.editing { font-weight: 600; color: var(--amber); text-transform: uppercase; }
-/* "Saving" beside the name, grey, until Slack's echo brings the text. */
-.who .tag.busy { text-transform: uppercase; }
-.msg.saving .body { color: var(--ink-muted); }
+/* "Saving" where the message's time stands, with the ring a reply being
+   sent has (page.css, .time.sending), until Slack answers the save. What
+   he saved stands where the message's text was from his Enter
+   (.saved-words, slk's drawing of it) until slk draws the message with
+   the change: all of it in the quiet ink while it is being saved. What
+   stands under the text (files, reactions) stays as it is. */
+.msg.saving > time.time { display: none; }
+.stream-in .msg.saving .body > .saved-words, .stream-in .msg.saving .body > .saved-words * { color: var(--ink-muted); }
 .editor { margin-top: 4px; scroll-margin: 16px 0 40px; }
 .editor textarea {
   display: block; width: 100%; margin: 0; padding: 12px 16px; resize: none; outline: 0;
@@ -15,8 +20,20 @@
   font: 400 var(--body-size)/var(--body-lh) var(--body-face); color: var(--ink); caret-color: var(--amber);
   max-height: 320px; overflow-y: auto;
 }
-.editor textarea:read-only { color: var(--ink-muted); }
 .editor-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* An edit Slack takes no more of: his text stays to read and copy, as
+   text of the page in the quiet ink inside a quiet line, not a field: no
+   cursor goes there, so it has no caret and no ring. Cancel is the
+   block's one button, and his keys are on it. */
+.editor > .unsaved { display: none; }
+/* The field is the textarea, inside its rich view's wrapper once the
+   edit has opened (richview.js). The text is shown whole: the box it
+   takes the place of scrolled a long one. */
+.editor.off > textarea, .editor.off > .rv-wrap, .editor.off .save { display: none; }
+.editor.off > .unsaved {
+  display: block; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px;
+  color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: break-word;
+}
 /* An edit saved with no text asks whether to delete the message
    (edit.js): while it asks, Delete and Keep are the block's only
    buttons, and ↵ and Esc theirs alone. */

@@ -92,7 +92,9 @@ const slk = await stub({
 const push = slk.push;
 const posts = slk.posts;
 const writes = (from = 0) => posts.slice(from).filter((p) => p.type === 'draft');
-const sends = (from = 0) => posts.slice(from).filter((p) => p.type !== 'draft');
+// sends is what the page posted but its writes and its asks of how a
+// text will read (draft-preview, a read: box.js asks as he types).
+const sends = (from = 0) => posts.slice(from).filter((p) => p.type !== 'draft' && p.type !== 'draft-preview');
 
 // ---------- headless Chrome over the DevTools protocol ----------
 const tab = await browser({ width: 760, height: 900 });

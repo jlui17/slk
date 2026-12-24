@@ -36,6 +36,9 @@ type threadPage struct {
 	// to it.
 	outcomes    []pageOutcome
 	outcomesGen uint64
+	// noEdit is, for each message Slack said it takes no edit of any
+	// more, the words that say so (settleEdit), by noEditKey.
+	noEdit map[string]string
 	// taken is the ids of the page's last pageIDsKept actions, oldest
 	// first, and takenSet the same ids, for noteOutcome and took.
 	taken    []string
@@ -516,6 +519,7 @@ func (t *threadPart) feed(a *App) {
 		Now:          time.Now(),
 		Clock24:      messages.Clock24(),
 		SelfID:       a.currentUserID,
+		SelfName:     a.userNameFor(a.currentUserID),
 		Images:       a.imageCtx.Policy,
 		Statuses:     a.pageStatuses(a.threadPanel.ParentMsg(), a.threadPanel.Replies()), // threadpage_status_fork.go
 	})
