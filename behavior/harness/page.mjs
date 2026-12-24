@@ -58,7 +58,15 @@ export function chromeForThisFile({ width = 1400, height = 900 } = {}) {
 //   buttons()            the controls on screen a reader could press
 //   press(label, opts)   clicks the one button so labelled; opts.near is
 //                        text of the message it belongs to
-//   key(k, opts)         a key, as lib.mjs's browser() presses one
+//   hover(text)          rests the pointer on the one thing that shows
+//                        that text, with no press
+//   hoverButton(label)   rests it on the one button so labelled
+//   key(k, opts)         a key, as lib.mjs's browser() presses one; ⌘C
+//                        copies what is selected
+//   copied()             the text the page last copied, '' for none
+//   paste(text)          the reader's paste of text, where the cursor is
+//   size(width, height)  makes the window that wide and high
+//   reload()             loads the page again, as the browser's reload does
 //   fields()             the fields on screen a reader could type in
 //   pressField(label)    clicks the one field so labelled, which puts the
 //                        cursor in it
@@ -105,7 +113,81 @@ export async function openPage(b, w, app) {
     if (found.length !== 1) throw new Error(`${found.length} buttons labelled "${label}"${near ? ` in the message with "${near}"` : ''} are on screen, not one. Buttons there: ${(await page.buttons()).map((c) => JSON.stringify(c.label)).join(', ')}`);
     await b.mouse(found[0].x, found[0].y, true);
   };
-  page.key = (k, opts) => b.key(k, opts);
+  // rest moves the pointer to x, y with no press, and sees that the page
+  // was told. Chrome gave the page no mouseover for the second place its
+  // pointer ever came to, when that followed the first within a moment
+  // (three times of three at 100 to 150 ms; never from the third place
+  // on, nor at 1.5 s): the page then took the pointer to be where it had
+  // been. So a pointer that comes onto another element with no mouseover
+  // there goes to the window's corner and comes again.
+  const rest = async (x, y) => {
+    for (let tries = 1; ; tries++) {
+      await b.js(`(() => {
+        const to = document.elementFromPoint(${x}, ${y});
+        window.__behaviorCameOver = to === [...document.querySelectorAll(':hover')].pop() || new Promise((done) => {
+          const end = (came) => { removeEventListener('mouseover', over, true); done(came); };
+          const over = (e) => e.target === to && end(true);
+          addEventListener('mouseover', over, true);
+          setTimeout(() => end(false), 500);
+        });
+      })()`);
+      await b.mouse(x, y, false);
+      if (await b.js('window.__behaviorCameOver')) return;
+      if (tries === 3) throw new Error(`the pointer came to ${Math.round(x)},${Math.round(y)} three times and Chrome gave the page no mouseover there`);
+      await b.mouse(1, 1, false);
+    }
+  };
+  // hover rests the pointer, with no press, on the middle of the one
+  // thing on screen that shows text: the innermost one, so a message's
+  // text and not the column around it. The pointer stays there until the
+  // next hover or press.
+  page.hover = async (text) => {
+    const places = await b.js(`(() => {
+      const shows = [...document.querySelectorAll('body *')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility !== 'hidden' && (el.innerText || '').includes(${JSON.stringify(text)});
+      });
+      return shows.filter((el) => !shows.some((inner) => inner !== el && el.contains(inner))).map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    })()`);
+    if (places.length !== 1) throw new Error(`${places.length} places show "${text}", not one: the pointer was not moved`);
+    await rest(places[0].x, places[0].y);
+  };
+  page.hoverButton = async (label, { near = '' } = {}) => {
+    const found = (await page.buttons()).filter((c) => c.label === label && c.near.includes(near));
+    if (found.length !== 1) throw new Error(`${found.length} buttons labelled "${label}"${near ? ` in the message with "${near}"` : ''} are on screen, not one. Buttons there: ${(await page.buttons()).map((c) => JSON.stringify(c.label)).join(', ')}`);
+    await rest(found[0].x, found[0].y);
+  };
+  // No test reads or writes the Mac's clipboard. The page's clipboard is
+  // lib.mjs's stand-in, which is in each document before the page's
+  // scripts: what the page copies is kept in this process and passed on
+  // to nothing. A key reaches Chrome with none of Chrome's own commands,
+  // so ⌘C, ⌘V and ⌘X alone would do nothing: ⌘C is the stand-in's copy of
+  // what is selected, and the other two are refused.
+  page.key = async (k, opts = {}) => {
+    if (opts.meta && k === 'c') return b.clipboard.copyKey();
+    if (opts.meta && (k === 'v' || k === 'x')) throw new Error(`⌘${k.toUpperCase()} does nothing in a test's Chrome: ${k === 'v' ? 'a paste is page.paste(text)' : 'no door cuts yet'}`);
+    return b.key(k, opts);
+  };
+  // copied is the text the page last copied, '' when it has copied
+  // nothing.
+  page.copied = () => b.clipboard.read();
+  // paste is the reader's paste of text: a paste event made in the page
+  // with the text on it, at what holds the cursor (the page's body when
+  // nothing does), inside a key of the reader's own, so a page that
+  // stops his keys stops the paste. What the page leaves to the browser
+  // goes into the field that holds the cursor as typed text, where
+  // Chrome's own paste would say insertFromPaste.
+  page.paste = async (text) => {
+    const left = await b.asReader(`(() => { const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)}); return (document.activeElement || document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true, composed: true })); })()`);
+    if (left && (await page.fields()).some((f) => f.cursor)) await b.type(text);
+  };
+  // size makes the window width by height, in the page's px, while the
+  // page is open, as a reader who drags the window's edge does. A file's
+  // first size is chromeForThisFile's.
+  page.size = (width, height) => b.size(width, height);
+  // reload loads the page again, as the browser's reload does, and
+  // answers once the new page is drawn.
+  page.reload = () => b.reload();
   // fields is every field on screen a reader could type text in: its
   // label (aria-label, then placeholder, then its <label>'s text, then
   // title), the text it holds, its cursor (null without it; with it,

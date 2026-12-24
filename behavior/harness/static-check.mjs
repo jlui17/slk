@@ -3,7 +3,9 @@
 // his real tokens; the two shared backend containers and the go wrapper
 // that runs inside one; the two signed-in state volumes; and his config
 // and data folders on the Mac. A file that needs slk running uses the
-// harness's own container (world.mjs) instead.
+// harness's own container (world.mjs) instead. Nor may one name the
+// Mac's two commands for its clipboard: no test reads or writes it
+// (page.mjs's copied and paste, terminal.mjs's copied).
 //
 // It also keeps behavior/tests and behavior/mutants to the catalogue's
 // areas (a test of the harness itself lives in behavior/harness/test),
@@ -32,6 +34,7 @@ export const FORBIDDEN = [
   'slk-agent-backend', 'slk-user-backend',
   'slk-agent-state', 'slk-test-state',
   '.config/slk', '.local/share/slk',
+  'pbcopy', 'pbpaste',
 ];
 // Any slk binary under bin/ but the harness's own, slk-linux-behavior.
 export const OTHER_BINARY = /bin\/slk-linux(?!-behavior)/;
@@ -166,7 +169,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const found = findings();
   for (const f of found) console.error(`behavior-test: ${f}`);
   if (found.length) {
-    console.error('behavior-test: a behavior test never uses the launcher, a shared backend, a signed-in volume or the owner\'s folders (start slk through behavior/harness/world.mjs), and behavior/tests holds only the catalogue\'s areas and tests written by the rules of behavior/README.md, "Writing a test".');
+    console.error('behavior-test: a behavior test never uses the launcher, a shared backend, a signed-in volume or the owner\'s folders (start slk through behavior/harness/world.mjs) and never names the Mac\'s clipboard commands (page.copied() and page.paste(text), tui.copied()), and behavior/tests holds only the catalogue\'s areas and tests written by the rules of behavior/README.md, "Writing a test".');
     process.exit(1);
   }
 }

@@ -69,7 +69,21 @@ in. Find things by the text shown and by a control's role and label, never
 by class name or the page's own script. Text is typed where the cursor is:
 `await page.fields()` lists the fields on screen by label, each with the
 text it holds and its cursor, `await page.pressField(label)` clicks one, and
-`await page.type(text)` types (`harness/page.mjs` lists every call).
+`await page.type(text)` types. The pointer rests, with no press, on the one
+thing that shows a text (`await page.hover(text)`) or on a button
+(`await page.hoverButton(label)`). `await page.size(width, height)` makes
+the window that wide and high, and `await page.reload()` loads the page
+again. `await page.copied()` is the text the page last copied, `''` for
+nothing, and `await page.paste(text)` is the reader's paste of that text
+where the cursor is. `harness/page.mjs` lists every call.
+
+**The clipboard.** No test reads or writes the Mac's clipboard, and no file
+here names the Mac's two commands for it (the static check). The page's
+clipboard is a stand-in that `tools/pagetest/lib.mjs` puts in each document
+before the page's scripts run: what the page copies is kept in the test's
+own process and passed on to nothing, and a read is refused. A paste is an
+event made in the page with the text on it. A terminal's copy stays in its
+container's tmux.
 
 ```js
 import { chromeForThisFile } from '../../harness/page.mjs';
