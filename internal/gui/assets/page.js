@@ -2619,7 +2619,7 @@ const keyboardPart = () => (slk.list?.active() ? 'list' : slk.col?.closest?.('#c
 // a thread): his own act names where it goes, from a box or a layer.
 // tools/pagetest/static.mjs fails on a type with no entry.
 const landings = {
-  reply: 'channel|thread', send: 'channel|thread', 'open-thread': 'thread', 'close-thread': 'channel', older: 'stays', newest: 'stays',
+  reply: 'channel|thread', send: 'channel|thread', 'open-thread': 'thread', 'close-thread': 'channel|thread', older: 'stays', newest: 'stays',
   draft: 'stays', 'complete-list': 'stays', attach: 'stays', detach: 'stays',
   'open-conversation': 'list', 'jump-list': 'stays', jump: 'channel|thread', 'open-search-result': 'channel|thread',
   react: 'stays', 'emoji-list': 'stays', 'begin-edit': 'here', edit: 'here', delete: 'channel|thread', press: 'here', 'open-link': 'channel|thread',

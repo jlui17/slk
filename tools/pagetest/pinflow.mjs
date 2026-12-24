@@ -155,6 +155,9 @@ const s = await stub({
 
 const page = await browser({ width: 1440, height: 900 });
 await page.open(s.url);
+// The presses below that come so long after a change name their time
+// (soonThenLate): this row first, which proves Chrome keeps it.
+await page.timedPresses();
 const { js } = page;
 const { look } = await lookOf(page);
 const until = async (fn, ms = 3000) => {
@@ -582,8 +585,11 @@ await page.key('e', { ctrl: true });
 await until(async () => (await lookOf(page)).look === 't3');
 
 // A press soon after a change, then one after the still time, on p. The
-// soon one's time is when it was sent, from the anchor (the first frame
-// of the change, window.__a): a press the page refuses never reaches the
+// soon one is a timed press (lib.mjs): it carries the time d ms after the
+// anchor (the first frame of the change, window.__a) on the page's clock,
+// which is what the page judges it by however late a loaded machine
+// delivers it; a sleep on this side's clock sent it 110 to 180 ms late
+// there, past the still time. A press the page refuses never reaches the
 // window. arm notes the toasts and the anchor's frame, the first in which
 // changed() holds.
 const arm = (changed) => js(`(() => {
@@ -597,10 +603,8 @@ const arm = (changed) => js(`(() => {
   return true;
 })()`);
 const soonThenLate = async (p, d, why, acted) => {
-  const wait = d - Math.round(await js('performance.now() - window.__a.at'));
-  if (wait > 0) await sleep(wait);
-  const sent = Math.round(await js('performance.now() - window.__a.at'));
-  page.refusedPress(why);
+  const sent = d;
+  page.refusedPress(why, { at: (await js('window.__a.at')) + d });
   await page.mouse(p.x, p.y, true);
   await sleep(200);
   // pd: when the press reached the window, if the page let it (null: refused).
@@ -750,6 +754,30 @@ for (const keys of [['Enter'], ['Tab', 'Enter'], ['x']]) {
 }
 check('with a draft in the reply box and the caret in it, the header\'s Snooze then Enter (or Tab then Enter) posts the snooze and no reply, and a letter closes the menu and goes nowhere; the draft and its caret are kept each time',
   headSnooze.every((h) => h.opened === 'snooze' && !h.posts.includes('reply') && h.value === 'hello world' && JSON.stringify(h.caret) === '[5,5]' && !h.menu) && headSnooze.slice(0, 2).every((h) => h.posts.includes('snooze-thread')) && !headSnooze[2].posts.length, headSnooze);
+
+// q in the thread view: the thread closes and his keys stay his. The
+// view draws no conversation, so they stay in the thread's column, where
+// the view says no thread is open, and nothing holds them.
+for (let i = 0; i < 3; i++) await page.key('Escape');
+state.open = true;
+state.pinned = true;
+state.notice = 0;
+showSlk();
+await until(async () => (await where()).for === OPEN);
+await page.endHold();
+await page.asReader("(slk.pinned.view('thread'), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), slk.keyline(), true)");
+await page.endHold();
+await sleep(200);
+{
+  const from = s.posts.length;
+  await page.key('q');
+  await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ''`));
+  await sleep(300);
+  const w = await where();
+  const held = await js("slk.holding() ? document.getElementById('held').textContent.replace(/\\s+/g, ' ').slice(0, 160) : ''");
+  check('q in the thread view closes the thread and holds no keys: they stay in the thread\'s column, where the view says no thread is open',
+    posted(from, 'close-thread').length === 1 && held === '' && w.view === 'thread' && w.kb === 'thread' && w.drawn, { held, view: w.view, kb: w.kb, drawn: w.drawn });
+}
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

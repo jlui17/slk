@@ -42,7 +42,10 @@ const threadClosed = slk.late('thread close', { asks: ['close-thread'] });
 // thread does not take the channel's place and the keyboard stays.
 function keyboardColumn(s, opened) {
   if (!s.channel) return thread;
-  if (!s.thread) return channel;
+  // The thread view draws no conversation (look-t3-pinned.css): when its
+  // thread closes, his keys stay in the thread's column, where the view
+  // says no thread is open.
+  if (!s.thread) return frame.dataset.view === 'thread' && document.documentElement.dataset.look === 't3' ? thread : channel;
   if (opened || (!wideQuery.matches && !slk.picker?.slackLike())) return thread;
   return slk.col;
 }
