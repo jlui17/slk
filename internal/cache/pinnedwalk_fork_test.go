@@ -829,7 +829,10 @@ func pinnedWalkRun(t *testing.T, calls []pinnedWalkOp, moved map[string]bool) *p
 				if !slices.ContainsFunc(after.pins[ws], func(p pinned.Pin) bool { return p.ThreadGroup == g.ID }) {
 					return &pinnedWalkFailure{i, fmt.Sprintf("group %d of %s is listed and no pinned thread is in it", g.ID, ws)}
 				}
-				if !listed[g.ID] && g.ID <= highest {
+				// The walk's own Undo numbers a group itself (the
+				// PlacePinnedThreadBack op): the store numbered none
+				// of those, so its rule for a new id is not in play.
+				if !listed[g.ID] && g.ID <= highest && c.method != "PlacePinnedThreadBack" {
 					return &pinnedWalkFailure{i, fmt.Sprintf("a new group took id %d, and id %d was listed before it: a row restored with an old group's id would land in the new group", g.ID, highest)}
 				}
 			}
@@ -904,6 +907,30 @@ func TestPinnedWalk_TheStoreAnswersAsTheModel(t *testing.T) {
 		if !moved[m] {
 			t.Errorf("pinnedWalkVersionMoves lists %s (%s), and no walk saw it move the version for nothing: take it off the list", m, why)
 		}
+	}
+}
+
+// The walk's Undo names a group by a number the store may never have had
+// (PlacePinnedThreadBack, above), so it can make group 3 and then group 2.
+// Neither is a group the store numbered: no row holds an old group's id
+// that the second could take over, and the walk passes such a run.
+func TestPinnedWalk_AGroupTheWalkNumberedIsNotOneTheStoreNumbered(t *testing.T) {
+	one, two := pinnedWalkKeys[0], pinnedWalkKeys[1]
+	save := func(handle int, k pinned.Key) pinnedWalkOp {
+		p := pinned.Pin{Key: k, PinnedAt: time.Unix(1700000000, 0)}
+		return pinnedWalkOp{method: "SavePinnedThread", call: "SavePinnedThread(" + pinnedWalkPinText(p) + ")", handle: handle,
+			do: func(s pinnedWalkStore) string { return pinnedWalkErr(s.SavePinnedThread(p)) }}
+	}
+	back := func(k pinned.Key, id int64) pinnedWalkOp {
+		g := pinned.ThreadGroup{ID: id, Team: k.Team, Name: "DEPLOYS", PlaceAt: pinnedWalkPlace(1700000000000000001)}
+		return pinnedWalkOp{method: "PlacePinnedThreadBack", call: fmt.Sprintf("PlacePinnedThreadBack(%v, %+v)", k, g), handle: 1,
+			do: func(s pinnedWalkStore) string {
+				return pinnedWalkErr(s.PlacePinnedThreadBack(k, g, pinnedWalkPlace(1700000000000000001), time.Unix(1700000000, 0)))
+			}}
+	}
+	calls := []pinnedWalkOp{save(0, two), save(1, one), back(one, 3), back(two, 2)}
+	if f := pinnedWalkRun(t, calls, map[string]bool{}); f != nil {
+		t.Fatalf("the walk fails a run the store handles as it should:\n%sAt call %d: %s", pinnedWalkText(calls), f.step+1, f.why)
 	}
 }
 
