@@ -116,20 +116,28 @@ func TestPagePresenceMatchesTheCtrlSMenu(t *testing.T) {
 		name  string
 		setup func(app *App)
 	}
+	// One time for both halves, read once: each slk ends a snooze at its
+	// own clock plus the minutes, and presenceOf rounds the end to the
+	// minute, so the key's slk and the page's reading the wall clock
+	// either side of a half minute ended a minute apart.
+	at := time.Now().Truncate(time.Minute)
+	termAt, pageAt := at, at
+	clock := func(app *App, at time.Time) { app.presence.SetNowFunc(func() time.Time { return at }) }
 	states := []state{
 		{"active with a status", func(app *App) {
 			app.Update(UserStatusChangeMsg{TeamID: "T1", UserID: "U1", Emoji: ":coffee:", Text: "On a break"})
 		}},
 		{"away in do not disturb", func(app *App) {
-			app.Update(StatusChangeMsg{TeamID: "T1", Presence: "away", DNDEnabled: true, DNDEndTS: time.Now().Add(time.Hour)})
+			app.Update(StatusChangeMsg{TeamID: "T1", Presence: "away", DNDEnabled: true, DNDEndTS: at.Add(time.Hour)})
 		}},
 	}
 	seen := map[string]bool{}
 	for _, st := range states {
 		probe := newTestApp(t, withActiveTeam("T1"))
 		withPresenceService(t, probe)
+		clock(probe, at)
 		st.setup(probe)
-		for i, row := range probe.pagePresenceRows(time.Now()) {
+		for i, row := range probe.pagePresenceRows(at) {
 			if row.Kind == "set-status" {
 				continue // the form: TestPageSetStatusMatchesTheStatusDialog
 			}
@@ -137,6 +145,7 @@ func TestPagePresenceMatchesTheCtrlSMenu(t *testing.T) {
 			t.Run(st.name+"/"+row.Label, func(t *testing.T) {
 				term := newTestApp(t, withActiveTeam("T1"))
 				termCalls := withPresenceService(t, term)
+				clock(term, termAt)
 				st.setup(term)
 				pressKey(t, term, keyMod('s', tea.ModCtrl))
 				for range i {
@@ -149,6 +158,7 @@ func TestPagePresenceMatchesTheCtrlSMenu(t *testing.T) {
 				}
 
 				page, pageURL, pageCalls := presencePageApp(t)
+				clock(page, pageAt)
 				st.setup(page)
 				before := terminalOf(page)
 				msgs := pageAct(t, page, choose("p1", "T1", row.Kind, row.Label, 45))
