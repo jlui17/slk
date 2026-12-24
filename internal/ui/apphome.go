@@ -179,6 +179,7 @@ func (a *App) showMessagesTab() tea.Cmd {
 		return nil
 	}
 	a.view = ViewChannels
+	a.endUnreadHold(a.appHome.channelID, "") // the DM is entered: markunread_hold_fork.go
 	return a.markAppMessagesRead()
 }
 

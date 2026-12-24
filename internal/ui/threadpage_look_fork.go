@@ -133,6 +133,9 @@ func (a *App) pageSees(channelID, threadTS string) bool {
 // shows it. With neither the mark waits, and the dot, or the row unread,
 // shows while it does.
 func (a *App) arrivalSeen(channelID, threadTS string) bool {
+	if a.unreadHeld(channelID, threadTS) {
+		return false // marked unread and not entered again: markunread_hold_fork.go
+	}
 	return a.terminalFocused && a.autoMarkArmed() && a.PaneViewed() || a.pageSees(channelID, threadTS)
 }
 

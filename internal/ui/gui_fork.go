@@ -199,5 +199,9 @@ func (g *guiApp) entryMark(channelID string) bool {
 func (g *guiApp) stepMayMark() bool { return !g.on || g.pageStep }
 
 // EntryMarkAllowed is entryMark for the channel fetch, which marks the
-// conversation it fetched read on entry. Safe off the update loop.
-func (a *App) EntryMarkAllowed(channelID string) bool { return a.gui.entryMark(channelID) }
+// conversation it fetched read on entry. A conversation marked unread
+// since that entry is not marked (markunread_hold_fork.go); the entry
+// is used up all the same. Safe off the update loop.
+func (a *App) EntryMarkAllowed(channelID string) bool {
+	return a.gui.entryMark(channelID) && !a.unreadHeld(channelID, "")
+}

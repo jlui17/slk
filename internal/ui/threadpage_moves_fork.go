@@ -129,6 +129,7 @@ func (a *App) pageToggleActivity(gui.Action) (tea.Cmd, pageOutcome) {
 	done := pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
 	if a.view == ViewActivity {
 		a.view = ViewChannels
+		a.endUnreadHold(a.activeChannelID, "") // back in the conversation (markunread_hold_fork.go)
 		a.sidebar.ClearActiveView()
 		if a.activeChannelID != "" {
 			a.sidebar.SelectByID(a.activeChannelID)

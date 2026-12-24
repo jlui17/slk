@@ -176,6 +176,7 @@ func (a *App) focusWindow(id wintree.LeafID) tea.Cmd {
 	// The cursor follows focus only when it was pointing at the channel
 	// being left; anywhere else, the user put it there on purpose.
 	cursorFollows := a.activeChannelID != "" && a.sidebar.SelectedID() == a.activeChannelID
+	a.endUnreadHold(ch.ID, "") // fork: markunread_hold_fork.go, back in the window that shows it
 	cmd := a.retargetActiveChannel(ch.ID, ch.Name, ch.Type)
 	if cursorFollows {
 		a.sidebar.SelectByID(ch.ID)

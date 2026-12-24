@@ -166,6 +166,7 @@ func handleNormalMode(a *App, msg tea.KeyMsg) tea.Cmd {
 		// Activity. Mirrors :activity and clicking the sidebar row.
 		if a.view == ViewActivity {
 			a.view = ViewChannels
+			a.endUnreadHold(a.activeChannelID, "") // fork: markunread_hold_fork.go, back in the conversation
 			a.sidebar.ClearActiveView()
 			if a.activeChannelID != "" {
 				a.sidebar.SelectByID(a.activeChannelID)

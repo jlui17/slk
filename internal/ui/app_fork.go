@@ -30,6 +30,10 @@ type appFork struct {
 
 	agentSidebar agentSidebar
 
+	// unreadHolds is what the user marked unread and has not entered
+	// again: see markunread_hold_fork.go.
+	unreadHolds unreadHolds
+
 	// herdrTabViewed is the pane's viewed state from the herdr focus
 	// watcher; herdrTabViewKnown is false when nothing reports it (slk
 	// running outside herdr). Read through PaneViewed, never directly:

@@ -204,6 +204,10 @@ func (a *App) landPendingLinkNav(p *pendingLinkNav, authoritative bool) (tea.Cmd
 		if a.view != ViewAppHome {
 			a.view = ViewChannels
 			a.sidebar.ClearActiveView()
+			// A jump that lands in a conversation marked unread enters
+			// it (markunread_hold_fork.go). The jump from another
+			// conversation already did, where it selected this one.
+			a.endUnreadHold(string(p.ChannelID), "")
 		}
 		a.lastOpenedChannelID = ""
 		a.lastOpenedThreadTS = ""

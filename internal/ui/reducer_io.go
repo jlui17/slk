@@ -227,6 +227,7 @@ var reduceIO reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 				3*time.Second,
 			), true
 		}
+		a.ownFileSentEndsUnreadHold(mainUploading, threadUploading) // fork: markunread_hold_fork.go
 		// Success resets only the source composer.
 		if mainUploading {
 			a.compose.Reset()

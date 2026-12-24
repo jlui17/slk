@@ -187,6 +187,9 @@ func (a *App) SetAgentReporter(report AgentReportFunc, reportUnread AgentUnreadR
 // agent-thread detection and pane-state recording ride on it so no present or
 // future open path can skip them. The cmd is the tab label's fetch, if any.
 func (a *App) setThreadPanel(parent messages.MessageItem, replies []messages.MessageItem, channelID, threadTS string) tea.Cmd {
+	if a.threadPanel.ChannelID() != channelID || a.threadPanel.ThreadTS() != threadTS {
+		a.endUnreadHold(channelID, threadTS) // the panel comes to show it: markunread_hold_fork.go
+	}
 	a.threadPanel.SetThread(parent, a.ephemerals.inThread(channelID, threadTS, replies), channelID, threadTS)
 	a.notePinnedOpen(parent, replies, channelID, threadTS) // pinnedthreads_events_fork.go
 	// The place first: an agent thread's reports carry the command that

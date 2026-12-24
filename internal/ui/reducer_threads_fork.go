@@ -15,6 +15,9 @@ import (
 // laptop wake lands in every pane with a thread open, and Slack marks
 // read only what is viewed.
 func (a *App) markFetchedThreadRead(channelID, threadTS string, replies []messages.MessageItem) tea.Cmd {
+	if a.unreadHeld(channelID, threadTS) {
+		return nil // marked unread and not entered again: markunread_hold_fork.go
+	}
 	if !a.PaneViewed() || !a.terminalFocused {
 		latestTS := threadTS
 		if t := newestMarkableReplyTS(replies); t != "" {

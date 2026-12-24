@@ -87,6 +87,7 @@ var reduceSend reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		// WS echo. Reconcile the HTTP result without touching drafts or
 		// placeholders. AppendMessage deduplicates echoes that arrived first.
 		a.noteForwardStandIn(m.message.TS)
+		a.endUnreadHold(m.channelID, "") // fork: markunread_hold_fork.go, his forward is his own send
 		for _, mm := range a.modelsForChannel(m.channelID) {
 			mm.AppendMessage(cloneMessageItem(m.message))
 		}
@@ -123,7 +124,7 @@ var reduceSend reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 				mm.UpsertSelfSent(item)
 			}
 		}
-		return nil, true
+		return a.ownSendEndsUnreadHold(m.ChannelID, "", m.Message.TS, false), true // fork: markunread_hold_fork.go
 
 	case MessageSendFailedMsg:
 		// The chat.postMessage HTTP call failed; roll back the
@@ -182,6 +183,7 @@ var reduceSend reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	case MarkUnreadMsg:
 		messageSvc := a.messageSvc
 		messageSvc = a.marksUnreadIn(m.TeamID) // fork: workspace_calls_fork.go
+		a.holdUnread(m.ChannelID, m.ThreadTS)  // fork: markunread_hold_fork.go
 		chID := ids.ChannelID(m.ChannelID)
 		threadTS := ids.ThreadTS(m.ThreadTS)
 		boundaryTS := ids.MessageTS(m.BoundaryTS)

@@ -418,7 +418,7 @@ var reduceThreads reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 			mm.IncrementReplyCount(m.ThreadTS, m.Message.TS, m.Message.UserID)
 		}
 		a.applyThreadsReply(m.ChannelID, m.Message, true)
-		return nil, true
+		return a.ownSendEndsUnreadHold(m.ChannelID, m.ThreadTS, m.Message.TS, m.Broadcast), true // fork: markunread_hold_fork.go
 
 	case ThreadReplySendFailedMsg:
 		// chat.postMessage for the thread reply failed; roll back

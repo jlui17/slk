@@ -980,6 +980,8 @@ internal/ui/app.go	hook	func App.openSelectedThreadCmd	.setThreadPanel
 internal/ui/app.go	hook	func App.openThreadPanel	.setThreadPanel		
 internal/ui/app.go	hook	func App.previewFetchCmd	.fetch		
 internal/ui/app.go	hook	func App.previewFetchCmd	.pickPreviewSource		
+internal/ui/app.go	hook	func App.recordChannelMark	.unreadHeld	no read mark is staged for a conversation the user marked unread and has not entered again, as the Slack app keeps it unread while it stays open; upstream stages the next arrival's mark and marks it read past his mark unread	TestMarkedUnreadStaysUnreadWhileHeStays
+internal/ui/app.go	hook	func App.recordThreadMark	.unreadHeld	no read mark is staged for a thread the user marked unread and has not entered again, as for a conversation (recordChannelMark)	TestMarkedUnreadStaysUnreadWhileHeStays
 internal/ui/app.go	hook	func App.scheduleMarkFlush	.schedulePageMarkFlush		
 internal/ui/app.go	hook	func App.scrollFocusedPanel	.loadMoreThreadsCmd		
 internal/ui/app.go	hook	func App.submitEdit	.closesEditLeftAsOpened		
@@ -1746,6 +1748,7 @@ internal/ui/mode_linkpicker.go	inplace	func handleLinkPickerMode
 internal/ui/mode_normal.go	hook	func handleNormalMode	.ToggleThreadFullscreen		
 internal/ui/mode_normal.go	hook	func handleNormalMode	.appHomeKey		
 internal/ui/mode_normal.go	hook	func handleNormalMode	.copyFromSelectedMessage		
+internal/ui/mode_normal.go	hook	func handleNormalMode	.endUnreadHold	ctrl+a back from the Activity view to a conversation he marked unread enters it again, so its hold ends there; upstream's return selects no conversation, which is where the hold otherwise ends	TestComingBackToAConversationMarkedUnreadEndsTheHold
 internal/ui/mode_normal.go	hook	func handleNormalMode	.halfPageKeyStep x2		
 internal/ui/mode_normal.go	hook	func handleNormalMode	.openAppShortcuts		
 internal/ui/mode_normal.go	hook	func handleNormalMode	.openLinksOfSelectedIn x3		
@@ -1844,6 +1847,7 @@ internal/ui/reducer_activity.go	inplace	var reduceActivity
 internal/ui/reducer_app_home.go	deleted			upstream's App Home; the fork's is internal/ui/apphome, and both define apphome.Model (docs/fork.md, App Home: the fork's)	
 internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.applyCachedLastRead		
 internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.channelsHere	the mark as read of a conversation opened from a fresh cache goes to the workspace slk shows when it is opened	TestCallsThatNameTheirWorkspaceAreBound
+internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.endUnreadHold	entering a conversation ends the hold of a mark unread made there, so the entry and the arrivals after it mark as usual; placed after the refusal of a switch during an upload, which enters nothing	TestMarkedUnreadMarksAgainOnceEnteredAgain
 internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.entryMark		
 internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.inChannel		
 internal/ui/reducer_channels.go	hook	func reduceChannelSelected	.reportPaneState		
@@ -1873,6 +1877,7 @@ internal/ui/reducer_io.go	hook	var reduceIO	.applyConnState
 internal/ui/reducer_io.go	hook	var reduceIO	.clearReconnectTicker		
 internal/ui/reducer_io.go	hook	var reduceIO	.closeThreadAfterUpload x2		
 internal/ui/reducer_io.go	hook	var reduceIO	.dropAgentThreadTurnState		
+internal/ui/reducer_io.go	hook	var reduceIO	.ownFileSentEndsUnreadHold	his message with a file, once Slack took it, ends the hold of the conversation or thread he marked unread, as his plain message does; the upload's answer is upstream's and names no message	TestHisOwnFileOrForwardEndsTheMarkUnreadHold
 internal/ui/reducer_io.go	hook	var reduceIO	.storeConnState		
 internal/ui/reducer_io.go	hook	var reduceIO	.threadRefetchOnReconnect		
 internal/ui/reducer_io.go	hook	var reduceIO	connectionState		
@@ -1945,12 +1950,15 @@ internal/ui/reducer_send.go	hook	func reduceSendMessage	.messageServiceOf	a send
 internal/ui/reducer_send.go	hook	func reduceSendMessage	convertForPlaceholder		
 internal/ui/reducer_send.go	hook	var reduceSend	.dropAgentThreadReply		
 internal/ui/reducer_send.go	hook	var reduceSend	.editStaysOpen	an edit stays open while its box holds text Slack has not taken: a save Slack refused, or text typed between Enter and the answer; upstream closes the edit on any answer and the text is gone	TestEditSlackRefuses_StaysOpenWithHisTextAndSaysWhy
+internal/ui/reducer_send.go	hook	var reduceSend	.endUnreadHold	his forward into a conversation he marked unread ends its hold, as his plain message does; the forward's answer is upstream's arm	TestHisOwnFileOrForwardEndsTheMarkUnreadHold
 internal/ui/reducer_send.go	hook	var reduceSend	.forget		
+internal/ui/reducer_send.go	hook	var reduceSend	.holdUnread	a mark unread, at its press, drops the read mark staged for its conversation or thread (a tick before Slack's answer would send it after the mark unread) and holds: nothing more is staged for it until it is entered again; upstream leaves the mark staged and its flush undoes the mark unread	TestMarkUnreadDropsTheStagedReadMark
 internal/ui/reducer_send.go	hook	var reduceSend	.marksUnreadIn	a mark as unread goes to the workspace its message names, the one slk showed at the key, as a send does	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/reducer_send.go	hook	var reduceSend	.messageServiceOf x2	an edit and a delete go to the workspace their message names, the one slk showed at the key, as a send does	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadActivity		
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadDeleted		
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadReply		
+internal/ui/reducer_send.go	hook	var reduceSend	.ownSendEndsUnreadHold	his own message sent into a conversation he marked unread ends the hold and stages its read mark at his message, as entering again does: he answered, so he has read it; a send into what is not held stages nothing, as upstream's arm	TestHisOwnSendEndsTheMarkUnreadHold
 internal/ui/reducer_send.go	hook	var reduceSend	reduceEphemeral		
 internal/ui/reducer_send.go	arm	func reduceNewMessage	case a.arrivalSeen(m.ChannelID, ""):	an arrival draws no unread dot only while its mark can go out: a page looked at counts as the terminal's focus does, and the terminal's focus counts only once tmux has reported one and while slk's herdr tab is viewed; upstream takes the assumed focus alone and the dot waits for another repaint	TestAnArrivalNobodySeesShowsItsDot
 internal/ui/reducer_send.go	inplace	func reduceNewMessage			
@@ -1967,6 +1975,7 @@ internal/ui/reducer_threads.go	hook	var reduceThreads	.closeGoneThread
 internal/ui/reducer_threads.go	hook	var reduceThreads	.loadMoreThreadsCmd		
 internal/ui/reducer_threads.go	hook	var reduceThreads	.markAgentThreadRead		
 internal/ui/reducer_threads.go	hook	var reduceThreads	.markFetchedThreadRead x2		
+internal/ui/reducer_threads.go	hook	var reduceThreads	.ownSendEndsUnreadHold	his own reply sent into a thread he marked unread ends the thread's hold, and the conversation's too when it is also sent to the channel, as his message into a conversation does (reducer_send.go)	TestHisOwnSendEndsTheMarkUnreadHold
 internal/ui/reducer_threads.go	hook	var reduceThreads	.setThreadPanel		
 internal/ui/reducer_threads.go	hook	var reduceThreads	.threadMarkedRemoteFork		
 internal/ui/reducer_threads.go	hook	var reduceThreads	.threadServiceOf	a reply goes to the workspace its message names, the one slk showed at Enter, as a send does	TestCallsNameTheWorkspaceHeIsIn
@@ -2427,6 +2436,7 @@ internal/ui/view_window_region.go	hook	func App.renderUnfocusedWindow	.drew
 internal/ui/windows.go	hook	func App.focusWindow	.Batch x2		
 internal/ui/windows.go	hook	func App.focusWindow	.appHomeChannelSelected		
 internal/ui/windows.go	hook	func App.focusWindow	.closeAppHome x2		
+internal/ui/windows.go	hook	func App.focusWindow	.endUnreadHold	the focus coming back to the window that shows a conversation he marked unread enters it again, so its hold ends there; upstream's focus change selects no conversation, which is where the hold otherwise ends	TestComingBackToAConversationMarkedUnreadEndsTheHold
 internal/ui/windows.go	hook	func App.focusWindow	.pinsChannelOpened		
 internal/ui/windows.go	hook	func App.splitWindow	.activePinsKey		
 internal/ui/windows.go	hook	func App.splitWindow	.appHomeSplit	a window split from an app's direct message shows the Home and Messages tab row as the window it was split from does; the row is set on a window's model, and a new one had none	TestAppHome_SplitFromMessagesKeepsTheTabRow

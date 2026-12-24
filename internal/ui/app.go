@@ -3143,6 +3143,9 @@ func (a *App) recordChannelMark(channelID, ts string) {
 	if channelID == "" || ts == "" {
 		return
 	}
+	if a.unreadHeld(channelID, "") { // fork: markunread_hold_fork.go
+		return
+	}
 	if a.pendingChannelMark.channelID == channelID && a.pendingChannelMark.ts >= ts {
 		return
 	}
@@ -3153,6 +3156,9 @@ func (a *App) recordChannelMark(channelID, ts string) {
 // the same (channel, thread); a different thread replaces the slot.
 func (a *App) recordThreadMark(channelID, threadTS, ts string) {
 	if channelID == "" || threadTS == "" || ts == "" {
+		return
+	}
+	if a.unreadHeld(channelID, threadTS) { // fork: markunread_hold_fork.go
 		return
 	}
 	if a.pendingThreadMark.channelID == channelID &&

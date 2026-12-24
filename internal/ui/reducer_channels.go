@@ -493,6 +493,7 @@ func reduceChannelSelected(a *App, m ChannelSelectedMsg) (tea.Cmd, bool) {
 		a.pendingLinkNav = nil
 		return toastWithClear(a, "Upload in progress", 2*time.Second), false
 	}
+	a.endUnreadHold(m.ID, "") // fork: markunread_hold_fork.go
 	// Perf instrumentation: wall-clock the synchronous portion of the
 	// channel-switch reducer. This covers everything up to and including
 	// the tier decision, but NOT the subsequent View() (which triggers
