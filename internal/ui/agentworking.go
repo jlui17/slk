@@ -28,7 +28,7 @@ func isAgentTodoText(text string) bool {
 
 // sentUsingFooterRe matches the footer Slack's Claude connector puts at the
 // end of a message it posts under a person's account, which is how the
-// user's Claude Code posts: "*Sent using* <@U0AJPPX8SE8>" in the raw text,
+// user's Claude Code posts: "*Sent using* <@U0AJCK9LRLW>" in the raw text,
 // the mention naming the Claude app's user in that workspace, sometimes
 // followed by ", with interactive elements". Any app's mention matches,
 // so a post sent using ChatGPT counts too.

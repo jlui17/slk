@@ -14,13 +14,13 @@ import (
 )
 
 // reviewOpenRoot is a !review-open root as Slack sends it: the permalink
-// names the annotated message 1787864174.931459, a reply in thread
-// 1787794284.299719 of C0BCG30UGEP.
+// names the annotated message 1701464174.245618, a reply in thread
+// 1701394284.613878 of C0A7QK2M9VD.
 const reviewOpenRoot = "!review-open\n" +
-	"annotation: <https://colony-pyo1658.slack.com/archives/C0BCG30UGEP/p1787864174931459?thread_ts=1787794284.299719&cid=C0BCG30UGEP>\n" +
-	"author: Justin (U0BAY83R88M)\n" +
+	"annotation: <https://acme.slack.com/archives/C0A7QK2M9VD/p1701464174245618?thread_ts=1701394284.613878&cid=C0A7QK2M9VD>\n" +
+	"author: Justin (U0BAW3A659L)\n" +
 	"judge: <@UBOT|Claude>\n" +
-	"reason: epistemic batch 10-07"
+	"reason: sample batch 03-14"
 
 type previewCall struct {
 	channelID ids.ChannelID
@@ -65,7 +65,7 @@ func TestReviewOpenLabelWaitsForAnnotatedMessage(t *testing.T) {
 
 	_, _ = reduceAgentTabRelabel(a, cmd())
 
-	want := previewCall{"C0BCG30UGEP", "1787864174.931459", "1787794284.299719"}
+	want := previewCall{"C0A7QK2M9VD", "1701464174.245618", "1701394284.613878"}
 	if len(*previews) != 1 || (*previews)[0] != want {
 		t.Errorf("preview calls = %+v, want [%+v]", *previews, want)
 	}
@@ -132,7 +132,7 @@ func TestReviewOpenRetitleWaitsForAnnotatedMessage(t *testing.T) {
 func TestNonReviewOpenLabelSendsWithoutFetch(t *testing.T) {
 	roots := []string{
 		"<@UBOT> colony-562 fix the ingest retries",
-		"<@UBOT> look at this\nannotation: <https://colony-pyo1658.slack.com/archives/C0BCG30UGEP/p1787864174931459>",
+		"<@UBOT> look at this\nannotation: <https://acme.slack.com/archives/C0A7QK2M9VD/p1701464174245618>",
 		"!review-open\nannotation: <https://example.com/x>\njudge: <@UBOT|Claude>",
 	}
 	for _, root := range roots {
@@ -259,14 +259,14 @@ func TestReviewOpenAnnotation(t *testing.T) {
 		wantTS ids.MessageTS
 		ok     bool
 	}{
-		{reviewOpenRoot, "1787864174.931459", true},
-		{"  !review-open\nannotation: https://x.slack.com/archives/C1/p1787864174931459\n", "1787864174.931459", true},
-		{"!review-open\nannotation: <https://x.slack.com/archives/C1/p1787864174931459|the annotation>", "1787864174.931459", true},
-		{"!review-open annotation: <https://x.slack.com/archives/C1/p1787864174931459> author: Justin (U1)", "1787864174.931459", true},
-		{"!review-open\nwhere: <https://x.slack.com/archives/C1/p1787864174931459>\nauthor: Justin", "", false},
+		{reviewOpenRoot, "1701464174.245618", true},
+		{"  !review-open\nannotation: https://x.slack.com/archives/C1/p1701464174245618\n", "1701464174.245618", true},
+		{"!review-open\nannotation: <https://x.slack.com/archives/C1/p1701464174245618|the annotation>", "1701464174.245618", true},
+		{"!review-open annotation: <https://x.slack.com/archives/C1/p1701464174245618> author: Justin (U1)", "1701464174.245618", true},
+		{"!review-open\nwhere: <https://x.slack.com/archives/C1/p1701464174245618>\nauthor: Justin", "", false},
 		{"!review-open\nauthor: Justin", "", false},
 		{"!review-open\nannotation: <https://example.com/x>", "", false},
-		{"review this\nannotation: <https://x.slack.com/archives/C1/p1787864174931459>", "", false},
+		{"review this\nannotation: <https://x.slack.com/archives/C1/p1701464174245618>", "", false},
 	}
 	for _, c := range cases {
 		pl, ok := reviewOpenAnnotation(c.root)
@@ -285,18 +285,18 @@ func TestReviewOpenAnnotation(t *testing.T) {
 func TestReviewOpenNoteKickoffSendsNoteWithoutFetch(t *testing.T) {
 	roots := []string{
 		"!review-open\n" +
-			"where: <https://colony-pyo1658.slack.com/archives/C0BCG30UGEP/p1792011220998329?thread_ts=1791839396.887669&amp;cid=C0BCG30UGEP>\n" +
+			"where: <https://acme.slack.com/archives/C0A7QK2M9VD/p1705611220312488?thread_ts=1705439396.201828&amp;cid=C0A7QK2M9VD>\n" +
 			"author: Justin (UHUMAN)\n" +
 			"judge: <@UBOT>\n" +
 			"note:\n" +
 			"&gt; [negative]\n" +
-			"&gt; claude was overcomplicating the design.\n" +
-			"&gt; the work on pr 3019 pretty much covers this.",
-		"!review-open where: <https://colony-pyo1658.slack.com/archives/C0BCG30UGEP/p1792011220998329?thread_ts=1791839396.887669&amp;cid=C0BCG30UGEP> " +
-			"author: Justin (UHUMAN) judge: <@UBOT> again: <https://colony-pyo1658.slack.com/archives/C0C6ZMJJT1U/p1791935639036889> " +
-			"reason: rerun at Justin's ask note: &gt; [negative] &gt; claude was overcomplicating the design. the work on pr 3019 pretty much covers this.",
+			"&gt; the agent built far more than the task asked for.\n" +
+			"&gt; the change in pr 4471 already does most of it.",
+		"!review-open where: <https://acme.slack.com/archives/C0A7QK2M9VD/p1705611220312488?thread_ts=1705439396.201828&amp;cid=C0A7QK2M9VD> " +
+			"author: Justin (UHUMAN) judge: <@UBOT> again: <https://acme.slack.com/archives/C0D3HP6Y5ZE/p1705535639351048> " +
+			"reason: run again on request note: &gt; [negative] &gt; the agent built far more than the task asked for. the change in pr 4471 already does most of it.",
 	}
-	const wantLine = "justin: claude was overcomplicating the design. the work on pr 3019 pretty much covers this."
+	const wantLine = "justin: the agent built far more than the task asked for. the change in pr 4471 already does most of it."
 	for _, root := range roots {
 		parent := messages.MessageItem{TS: "100.0", Text: root, UserID: "UHUMAN"}
 		replies := []messages.MessageItem{{TS: "101.0", Text: "Blind judge: Justified.", UserID: "UBOT"}}

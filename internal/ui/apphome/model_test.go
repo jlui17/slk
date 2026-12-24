@@ -107,7 +107,7 @@ func TestUpdate_KeepsFocus(t *testing.T) {
 	// block moved. Drop the first start_review row from the redraw.
 	next := colonyView(t)
 	for i, b := range next.blocks {
-		if b.id == "start_review/C0BCG30UGEP/1790723734.808739" {
+		if b.id == "start_review/C0BC7PY4USG/1790723734.808739" {
 			next.blocks = append(next.blocks[:i], next.blocks[i+1:]...)
 			break
 		}
@@ -162,10 +162,10 @@ func TestUpdate_KeepsFocusByActionID(t *testing.T) {
 func TestEnter_LinkButtonClicksAndOpens(t *testing.T) {
 	m := opened(t)
 	in := m.Key("enter")
-	if in.Kind != IntentClick || in.URL != "https://example.slack.com/archives/C0C6ZMJJT1U/p1791343906925689" || in.Open == OpenInTab || in.WaitID != 0 {
+	if in.Kind != IntentClick || in.URL != "https://example.slack.com/archives/C0C6BG9E7AB/p1791343906925689" || in.Open == OpenInTab || in.WaitID != 0 {
 		t.Fatalf("intent = %+v", in)
 	}
-	if got := actionField(t, in.Action, "block_id"); got != `"open_review/C0BS6HBB3R6/1788218799.815259"` {
+	if got := actionField(t, in.Action, "block_id"); got != `"open_review/C0BSDBVFHJ6/1788218799.815259"` {
 		t.Errorf("block_id = %s", got)
 	}
 	if in := m.Key("O"); in.Open != OpenInTab || in.URL == "" {
@@ -202,7 +202,7 @@ func TestO_NonLinkButtonOpensTheNewLink(t *testing.T) {
 	next := colonyView(t)
 	newRow := next.blocks[3]
 	acc := *newRow.accessory
-	acc.URL = "https://example.slack.com/archives/C0C6ZMJJT1U/p1791999999000001"
+	acc.URL = "https://example.slack.com/archives/C0C6BG9E7AB/p1791999999000001"
 	newRow.accessory = &acc
 	newRow.id = "open_review/new"
 	next.blocks = append(next.blocks[:4], append([]block{newRow}, next.blocks[4:]...)...)
@@ -418,7 +418,7 @@ func TestClickAt_LinkOpensElseFocuses(t *testing.T) {
 	if y < 0 {
 		t.Fatalf("no open message link drawn:\n%s", out)
 	}
-	if url := m.ClickAt(x+2, y); !strings.HasPrefix(url, "https://example.slack.com/archives/C0BS6HBB3R6/p1788218799815259") {
+	if url := m.ClickAt(x+2, y); !strings.HasPrefix(url, "https://example.slack.com/archives/C0BSDBVFHJ6/p1788218799815259") {
 		t.Errorf("ClickAt(open message) = %q", url)
 	}
 	for i, r := range rows {
@@ -491,7 +491,7 @@ func TestO_RedrawWithANewViewIDKeepsTheWait(t *testing.T) {
 	next.ID = "V00000HOME3"
 	newRow := next.blocks[3]
 	acc := *newRow.accessory
-	acc.URL = "https://example.slack.com/archives/C0C6ZMJJT1U/p1791999999000001"
+	acc.URL = "https://example.slack.com/archives/C0C6BG9E7AB/p1791999999000001"
 	newRow.accessory = &acc
 	newRow.id = "open_review/new"
 	next.blocks = append(next.blocks[:4], append([]block{newRow}, next.blocks[4:]...)...)

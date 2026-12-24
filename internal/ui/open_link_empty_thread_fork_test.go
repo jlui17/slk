@@ -17,20 +17,20 @@ import (
 // replied to yet.
 const (
 	reviewLinkText = "!review-link\n" +
-		"annotation: <https://colony-pyo1658.slack.com/archives/C0BCG30UGEP/p1790979381013049?thread_ts=1790910827.409349&amp;cid=C0BCG30UGEP>\n" +
-		"thread: <https://colony-pyo1658.slack.com/archives/C0C5TD1LLQH/p1790979429246289>\n" +
-		"Orz 2 Sg P 1M · <https://claude.ai/claude-in-slack/T0AHVJD24BV/C0BCG30UGEP/configure|Configure>"
-	reviewLinkThreadTS = "1790910827.409349"
-	reviewLinkReplyTS  = "1790979457.552669"
-	judgeChannelID     = "C0C5TD1LLQH"
-	judgePostTS        = "1790979429.246289"
+		"annotation: <https://acme.slack.com/archives/C0A7QK2M9VD/p1704579381327208?thread_ts=1704510827.723508&amp;cid=C0A7QK2M9VD>\n" +
+		"thread: <https://acme.slack.com/archives/C0B4NX8R2TW/p1704579429560448>\n" +
+		"Orz 2 Sg P 1M · <https://claude.ai/claude-in-slack/T0E2LM7Q4XA/C0A7QK2M9VD/configure|Configure>"
+	reviewLinkThreadTS = "1704510827.723508"
+	reviewLinkReplyTS  = "1704579457.866828"
+	judgeChannelID     = "C0B4NX8R2TW"
+	judgePostTS        = "1704579429.560448"
 )
 
 // judgeHistory is the judge channel's history, the linked post without
 // replies.
 func judgeHistory() []messages.MessageItem {
 	return []messages.MessageItem{
-		{TS: "1790979234.579699", Text: "!review-open (an older one)", ReplyCount: 1},
+		{TS: "1704579234.893858", Text: "!review-open (an older one)", ReplyCount: 1},
 		{TS: judgePostTS, Text: "!review-open"},
 	}
 }
@@ -41,10 +41,10 @@ func judgeHistory() []messages.MessageItem {
 func reviewLinkApp(t *testing.T) (a *App, threadFetches *int) {
 	t.Helper()
 	a = newTestApp(t, withSize(200, 60), withActiveTeam("T1"))
-	a.workspaceDomains["T1"] = "colony-pyo1658"
+	a.workspaceDomains["T1"] = "acme"
 	a.setChannelLookupFuncForTest(func(id ids.ChannelID) (string, string, bool) {
 		switch id {
-		case "C0BCG30UGEP":
+		case "C0A7QK2M9VD":
 			return "eng", "channel", true
 		case judgeChannelID:
 			return "z-annotation-testing", "channel", true
@@ -56,7 +56,7 @@ func reviewLinkApp(t *testing.T) (a *App, threadFetches *int) {
 		*threadFetches++
 		return nil
 	})
-	a.activeChannelID = "C0BCG30UGEP"
+	a.activeChannelID = "C0A7QK2M9VD"
 	parent := messages.MessageItem{TS: reviewLinkThreadTS, ThreadTS: reviewLinkThreadTS, Text: "parent", ReplyCount: 1}
 	a.messagepane.SetMessages([]messages.MessageItem{parent})
 	a.messagepane.SelectByTS(parent.TS)
@@ -186,7 +186,7 @@ func TestStartupLink_MessageWithoutReplies_OpensItsThread(t *testing.T) {
 	a.activeChannelID = judgeChannelID
 	a.SetStartupLink(judgeChannelID, judgePostTS, "")
 	a.pendingLinkNav, a.startupLinkNav = a.startupLinkNav, nil
-	_, _ = a.Update(MessagesLoadedMsg{ChannelID: judgeChannelID, Messages: []messages.MessageItem{{TS: "1790990000.000100", Text: "newer"}}})
+	_, _ = a.Update(MessagesLoadedMsg{ChannelID: judgeChannelID, Messages: []messages.MessageItem{{TS: "1704590000.314259", Text: "newer"}}})
 	if a.pendingLinkNav == nil {
 		t.Fatal("nav retired before the window around the post landed")
 	}
@@ -201,7 +201,7 @@ func TestStartupLink_MessageWithoutReplies_OpensItsThread(t *testing.T) {
 // A startup link without thread_ts to a reply that was also sent to the
 // channel opens the reply's thread, cursor on the reply.
 func TestStartupLink_BroadcastReply_OpensItsParentsThread(t *testing.T) {
-	const replyTS = "1790979500.000100"
+	const replyTS = "1704579500.314259"
 	a := newTestApp(t, withSize(200, 60))
 	a.setThreadFetcherForTest(func(ids.ChannelID, ids.ThreadTS) core.Msg { return nil })
 	a.activeChannelID = judgeChannelID

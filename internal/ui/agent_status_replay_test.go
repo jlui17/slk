@@ -46,8 +46,8 @@ type agentStatusReplayEvent struct {
 // Tag's two ids in Justin's workspace: its bot_message posts carry the bot
 // id, its reactions and its replies the bot user's id.
 const (
-	tagBotID  = "B0AJJ4EGEMC"
-	tagUserID = "U0AJPPX8SE8"
+	tagBotID  = "B0AJS5QD6KE"
+	tagUserID = "U0AJCK9LRLW"
 )
 
 // replayAuthors maps a dataset author to the Slack id the layer sees. The

@@ -28,7 +28,7 @@ import (
 var reviewOpenAnnotationRe = regexp.MustCompile(`(?:^|\s)annotation:\s*<?(https://[^\s>|]+)`)
 
 // reviewOpenNoteRe captures a kickoff's note, its last field, and
-// reviewOpenAuthorRe the author's user id ("author: Justin (U0BAY83R88M)").
+// reviewOpenAuthorRe the author's user id ("author: Justin (U0BAW3A659L)").
 var (
 	reviewOpenNoteRe   = regexp.MustCompile(`(?s)(?:^|\s)note:\s*(.+)`)
 	reviewOpenAuthorRe = regexp.MustCompile(`(?:^|\s)author:[^\n]*?\b(U[A-Z0-9]+)\b`)

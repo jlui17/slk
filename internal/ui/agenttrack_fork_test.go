@@ -142,7 +142,7 @@ var agentThreadDayCalls = []string{
 	`unread slack-claude @Claude "#z-claude-dreams @Claude look at the night build of the kiosk" "2 new"`,
 	`report slack-claude @Claude "#z-claude-dreams @Claude look at the night build of the kiosk" working ""`,
 	`judge T1/C1/100.0 106.0|a|bff95241 agent "driver 4.2 is out" earlier=5 post=""`,
-	`judge T1/C1/100.0 107.0|c|859f0fba user's Claude Code "merged the driver bump *Sent using* @U0AJPPX8SE8" earlier=5 post="merged the driver bump *Sent using* @U0AJPPX8SE8"`,
+	`judge T1/C1/100.0 107.0|c|d0d6984c user's Claude Code "merged the driver bump *Sent using* @U0AJCK9LRLW" earlier=5 post="merged the driver bump *Sent using* @U0AJCK9LRLW"`,
 	`report slack-claude @Claude "#z-claude-dreams @Claude look at the night build of the kiosk" idle "3 new"`,
 	`unread slack-claude @Claude "#z-claude-dreams @Claude look at the night build of the kiosk" "2 new"`,
 	`report slack-claude @Claude "#z-claude-dreams nightly report: two kiosks offline" idle ""`,

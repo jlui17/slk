@@ -11,16 +11,16 @@ import (
 
 // colonyReviewURL is the !review-open post Colony's "Complete review"
 // button links: a top-level message of the judge channel, no replies.
-const colonyReviewURL = "https://colony-pyo1658.slack.com/archives/" + judgeChannelID + "/p1790979429246289"
+const colonyReviewURL = "https://acme.slack.com/archives/" + judgeChannelID + "/p1704579429560448"
 
 // colonyEphemeral is the ephemeral Colony posts after an annotation: its
 // section links the annotated reply, its button the review to complete.
 func colonyEphemeral() messages.MessageItem {
 	return messages.MessageItem{
-		TS:        "1790979500.000100",
+		TS:        "1704579500.314259",
 		UserName:  "Colony",
 		Text:      "Your annotation was sent.",
-		Blocks:    blockkittest.ColonyEphemeral("https://colony-pyo1658.slack.com/archives/C0BCG30UGEP/p1790979381013049?thread_ts=1790910827.409349&cid=C0BCG30UGEP", colonyReviewURL),
+		Blocks:    blockkittest.ColonyEphemeral("https://acme.slack.com/archives/C0A7QK2M9VD/p1704579381327208?thread_ts=1704510827.723508&cid=C0A7QK2M9VD", colonyReviewURL),
 		Ephemeral: true,
 	}
 }

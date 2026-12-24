@@ -69,7 +69,7 @@ func appHomeApp(t *testing.T) (*App, *fakeAppHomeService, *[]string) {
 	a := newTestApp(t, withActiveTeam("T1"), withChannelService(core.ChannelServiceFuncs{
 		ReadCache: func(ids.ChannelID) []messages.MessageItem { return svc.dm },
 		Lookup: func(id ids.ChannelID) (string, string, bool) {
-			return "annotation-review", "channel", id == "C0C6ZMJJT1U"
+			return "annotation-review", "channel", id == "C0C6BG9E7AB"
 		},
 	}))
 	a.workspaceDomains["T1"] = "example"
@@ -161,7 +161,7 @@ func TestAppHome_ONonLinkButtonOpensTheNewLinkInAHerdrTab(t *testing.T) {
 	if c.ViewID != "V00000HOME1" || c.BotID != "B00000BOT01" || c.AppID != "A00000APP01" || c.TeamID != "T00000TEAM1" || c.ClientToken != "web-1700000000000" {
 		t.Errorf("click = %+v", c)
 	}
-	if !strings.Contains(string(c.Action), `"action_id":"start_review"`) || !strings.Contains(string(c.Action), `"block_id":"start_review/C0BCG30UGEP/1790723734.808739"`) {
+	if !strings.Contains(string(c.Action), `"action_id":"start_review"`) || !strings.Contains(string(c.Action), `"block_id":"start_review/C0BC7PY4USG/1790723734.808739"`) {
 		t.Errorf("action = %s", c.Action)
 	}
 	if !strings.HasPrefix(string(c.State), `{"values":{"WbJB6":`) {
@@ -171,8 +171,8 @@ func TestAppHome_ONonLinkButtonOpensTheNewLinkInAHerdrTab(t *testing.T) {
 		t.Errorf("no wait shown:\n%s", out)
 	}
 
-	newURL := "https://example.slack.com/archives/C0C6ZMJJT1U/p1791999999000001"
-	redraw := strings.Replace(string(colonyHomeView(t)), "https://example.slack.com/archives/C0C6ZMJJT1U/p1791343906925689", newURL, 1)
+	newURL := "https://example.slack.com/archives/C0C6BG9E7AB/p1791999999000001"
+	redraw := strings.Replace(string(colonyHomeView(t)), "https://example.slack.com/archives/C0C6BG9E7AB/p1791343906925689", newURL, 1)
 	sendAll(a, AppViewMsg{TeamID: "T1", Updated: true, View: []byte(redraw)})
 	if len(tabs) != 1 || tabs[0] != "annotation-review "+newURL || len(*opened) != 0 {
 		t.Errorf("tabs %v, browser %v", tabs, *opened)
@@ -220,15 +220,15 @@ func TestAppHome_ORedrawWithSeveralLinksWarns(t *testing.T) {
 	}
 	blocks := view["blocks"].([]any)
 	for i, b := range blocks {
-		if b.(map[string]any)["block_id"] != "open_review/C0BS6HBB3R6/1788218799.815259" {
+		if b.(map[string]any)["block_id"] != "open_review/C0BSDBVFHJ6/1788218799.815259" {
 			continue
 		}
 		raw, _ := json.Marshal(b)
 		var second map[string]any
 		_ = json.Unmarshal(raw, &second)
-		b.(map[string]any)["accessory"].(map[string]any)["url"] = "https://example.slack.com/archives/C0C6ZMJJT1U/p1791999999000001"
+		b.(map[string]any)["accessory"].(map[string]any)["url"] = "https://example.slack.com/archives/C0C6BG9E7AB/p1791999999000001"
 		second["block_id"] = "open_review/second"
-		second["accessory"].(map[string]any)["url"] = "https://example.slack.com/archives/C0C6ZMJJT1U/p1791999999000002"
+		second["accessory"].(map[string]any)["url"] = "https://example.slack.com/archives/C0C6BG9E7AB/p1791999999000002"
 		blocks = append(blocks[:i+1], append([]any{second}, blocks[i+1:]...)...)
 		break
 	}
@@ -640,7 +640,7 @@ func TestAppHome_PermalinkIntoTheDMShowsMessages(t *testing.T) {
 		})
 		svc.home.MessagesTab = !homeOnly
 		svc.home.View = []byte(strings.Replace(string(colonyHomeView(t)),
-			"https://example.slack.com/archives/C0C6ZMJJT1U/p1791343906925689",
+			"https://example.slack.com/archives/C0C6BG9E7AB/p1791343906925689",
 			"https://example.slack.com/archives/D1/p1700000000000100", 1))
 		selectColony(a)
 		homeKey(a, "o") // Open review, the first stop

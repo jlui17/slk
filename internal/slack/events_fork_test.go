@@ -10,15 +10,15 @@ func TestDispatchAssistantStatus(t *testing.T) {
 
 	// Captured payloads: non-empty status (turn in progress), then the
 	// empty-status clear. status_type varies and must not affect dispatch.
-	set := []byte(`{"type":"ai_assistant_status","channel_id":"C0BS6HBB3R6","status":"is thinking…","bot_user_id":"U0AJPPX8SE8","thread_ts":"1787202220.875429","status_type":"banner","event_ts":"1787202222.003300","ts":"1787202222.003300"}`)
-	clear := []byte(`{"type":"ai_assistant_status","channel_id":"C0BS6HBB3R6","status":"","bot_user_id":"U0AJPPX8SE8","thread_ts":"1787202220.875429","status_type":"typing","event_ts":"1787202321.003500","ts":"1787202321.003500"}`)
+	set := []byte(`{"type":"ai_assistant_status","channel_id":"C0BSDBVFHJ6","status":"is thinking…","bot_user_id":"U0AJCK9LRLW","thread_ts":"1787202220.875429","status_type":"banner","event_ts":"1787202222.003300","ts":"1787202222.003300"}`)
+	clear := []byte(`{"type":"ai_assistant_status","channel_id":"C0BSDBVFHJ6","status":"","bot_user_id":"U0AJCK9LRLW","thread_ts":"1787202220.875429","status_type":"typing","event_ts":"1787202321.003500","ts":"1787202321.003500"}`)
 	dispatchWebSocketEvent(set, handler)
 	dispatchWebSocketEvent(clear, handler)
 
 	if len(handler.assistantStatuses) != 2 {
 		t.Fatalf("expected 2 assistant statuses, got %d", len(handler.assistantStatuses))
 	}
-	want := AssistantStatus{ChannelID: "C0BS6HBB3R6", ThreadTS: "1787202220.875429", BotUserID: "U0AJPPX8SE8", Status: "is thinking…"}
+	want := AssistantStatus{ChannelID: "C0BSDBVFHJ6", ThreadTS: "1787202220.875429", BotUserID: "U0AJCK9LRLW", Status: "is thinking…"}
 	if handler.assistantStatuses[0] != want {
 		t.Errorf("set: got %+v, want %+v", handler.assistantStatuses[0], want)
 	}
@@ -34,14 +34,14 @@ func TestDispatch_ThreadMarked_WireCapture_SubscribedOnFullyReadThread(t *testin
 	// on a live slk WS connection. active=true on a fully-read thread is
 	// the exact frame the old active->read inversion misclassified.
 	handler := &mockEventHandler{}
-	data := []byte(`{"type":"thread_marked","subscription":{"type":"thread","channel":"C0BS6HBB3R6","thread_ts":"1787352842.910909","date_create":1787352862,"active":true,"last_read":"1787352903.834189"},"event_ts":"1787353529.072900"}`)
+	data := []byte(`{"type":"thread_marked","subscription":{"type":"thread","channel":"C0BSDBVFHJ6","thread_ts":"1787352842.910909","date_create":1787352862,"active":true,"last_read":"1787352903.834189"},"event_ts":"1787353529.072900"}`)
 	dispatchWebSocketEvent(data, handler)
 
 	if len(handler.threadMarks) != 1 {
 		t.Fatalf("expected 1 threadMark, got %d", len(handler.threadMarks))
 	}
 	got := handler.threadMarks[0]
-	if got.channelID != "C0BS6HBB3R6" || got.threadTS != "1787352842.910909" || got.lastRead != "1787352903.834189" {
+	if got.channelID != "C0BSDBVFHJ6" || got.threadTS != "1787352842.910909" || got.lastRead != "1787352903.834189" {
 		t.Errorf("unexpected: %+v", got)
 	}
 	if !got.subscribed {

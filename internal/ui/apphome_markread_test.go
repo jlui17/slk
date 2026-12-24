@@ -185,7 +185,7 @@ func TestAppHome_HomeLinkIntoTheDMMarksItRead(t *testing.T) {
 	a, svc, _ := appHomeApp(t)
 	a.setChannelLookupFuncForTest(func(id ids.ChannelID) (string, string, bool) { return "Colony", "app", id == "D1" })
 	svc.home.View = []byte(strings.Replace(string(colonyHomeView(t)),
-		"https://example.slack.com/archives/C0C6ZMJJT1U/p1791343906925689",
+		"https://example.slack.com/archives/C0C6BG9E7AB/p1791343906925689",
 		"https://example.slack.com/archives/D1/p1700000000000100", 1))
 	marks := marksOf(a)
 	selectColony(a)

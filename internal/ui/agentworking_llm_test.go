@@ -914,7 +914,7 @@ func TestBlockedVerdictReportsBlocked(t *testing.T) {
 // account, and Slack's Sent using footer at the end of the raw text.
 func usersClaudeCodePost(ts, text string) NewMessageMsg {
 	return NewMessageMsg{ChannelID: "C1", Message: messages.MessageItem{
-		TS: ts, ThreadTS: "100.0", UserID: "UHUMAN", Text: text + " *Sent using* <@U0AJPPX8SE8>",
+		TS: ts, ThreadTS: "100.0", UserID: "UHUMAN", Text: text + " *Sent using* <@U0AJCK9LRLW>",
 	}}
 }
 
@@ -953,7 +953,7 @@ func TestJudgeReadsTheUsersClaudeCodePosts(t *testing.T) {
 	post := usersClaudeCodePost("101.0", "From Justin's local Claude Code: after the roll, I'll check the 08:55Z run.")
 	merged := agentReply("102.0", "#4300 is merged. The last step is your local Claude Code's check on the 08:55Z run.")
 	// The test's user cache has no name for the footer's mention.
-	wantPost := "From Justin's local Claude Code: after the roll, I'll check the 08:55Z run. *Sent using* @U0AJPPX8SE8"
+	wantPost := "From Justin's local Claude Code: after the roll, I'll check the 08:55Z run. *Sent using* @U0AJCK9LRLW"
 
 	t.Run("from live replies", func(t *testing.T) {
 		a, _, _ := newAgentTestApp(t)
@@ -1044,7 +1044,7 @@ func TestUsersClaudeCodePostEditedWithTheFooterKeepsItsNewText(t *testing.T) {
 	a.Update(edit)
 	a.Update(agentReply("103.0", "The last step is your local Claude Code's run of the steps file below."))
 	call := (*judged)[len(*judged)-1]
-	if want := "From Justin's local Claude Code: I've stopped following this thread. *Sent using* @U0AJPPX8SE8"; call.usersClaudeCodePost != want {
+	if want := "From Justin's local Claude Code: I've stopped following this thread. *Sent using* @U0AJCK9LRLW"; call.usersClaudeCodePost != want {
 		t.Errorf("judge call = %+v, want the post %q", call, want)
 	}
 }

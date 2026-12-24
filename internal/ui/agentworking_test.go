@@ -39,43 +39,43 @@ func TestIsAgentTodoText(t *testing.T) {
 			todo: true,
 		},
 		{
-			// C0BCG30UGEP 1794256160.311769, stamp as Slack sends it.
+			// C0BC7PY4USG 1794256160.311769, stamp as Slack sends it.
 			name: "in-progress todo post with a date-token stamp",
 			text: "Finding why the daily run times out\n✱ Reading the slack hydrator's import wait.\n○ Find what makes the import run past 30 minutes.\n○ Open the fix as a WIP PR.\n_todos as of <!date^1794256160^{time} ({ago})|20:29 UTC>_",
 			todo: true,
 		},
 		{
-			// C0AJAL5UV34, a review's opening todo post.
+			// C0AJXCVCE9C, a review's opening todo post.
 			name: "review todo post, all pending",
 			text: "Reviewing the QA un-flag stack.\n○ Check Justin's words in the hub thread.\n○ Review #4083.\n○ Post the verdict here and on both PRs.",
 			todo: true,
 		},
 		{
-			// C0AJAL5UV34, a review's todo post mid-way.
+			// C0AJXCVCE9C, a review's todo post mid-way.
 			name: "review todo post, in progress",
 			text: "Reviewing #4031, the dashboard history prune\n✱ Re-running the author's check on the live store.\n○ Post the review on the PR.",
 			todo: true,
 		},
 		{
-			// C0CD70UR7FF 1794300224.638899.
+			// C0CDUS8L5WA 1794300224.638899.
 			name: "finished report with a numbered done checklist",
 			text: "dbmate is gone.\n\n*Goal:* dbmate is no longer downloaded or run anywhere.\n1. ✓ Runner written.\n2. ✓ Prod data-api start.\n3. ✓ CI schema step is green.\n4. ✓ An independent review found nothing left.\n5. ✓ #4237 closed unmerged.\nThis thread is done on my side, and nothing more will post here unless someone asks.",
 			todo: false,
 		},
 		{
-			// C0BS88WB9C0 1794255367.502889.
+			// C0BS38R223L 1794255367.502889.
 			name: "finished report, four done items",
 			text: "Finding 13 is done.\n\nGoal: every answer key uses the same person placeholder.\n1. ✓ The cause.\n2. ✓ #4184 lets a bot root pass.\n3. ✓ c3 A, c3 B are rebuilt.\n4. ✓ One needed no rebuild.\nI need nothing from anyone. This thread waits on nothing and won't post again.",
 			todo: false,
 		},
 		{
-			// C0AJAL5UV34 1793839575.446109.
+			// C0AJXCVCE9C 1793839575.446109.
 			name: "finished review, unnumbered done items",
 			text: "Nothing left at `e8968200` for #4002.\n✓ The composed SQL is byte-identical to base.\n✓ Gate g passes.\n✓ The mutant turns a test red.\n✓ merge-tree is clean.\nThis thread is done. Nothing more will post here unless the head moves.",
 			todo: false,
 		},
 		{
-			// C0BS6HBB3R6 1793848925.663419.
+			// C0BSDBVFHJ6 1793848925.663419.
 			name: "pending mark in prose is not a todo post",
 			text: "That's all the work from this thread. What's left:\n• *Anyone, after the upload:* check that one live Tag session each post a ✓/○ status after a subagent finishes.\nNothing more will post here from me unless someone asks.",
 			todo: false,
@@ -182,7 +182,7 @@ func TestRemovingOneOfTwoFetchedAgentReactionsKeepsAck(t *testing.T) {
 
 // A root the agent posted as a bot_message carries only its bot_id, while
 // its reactions and assistant statuses carry its bot user's id (Tag's
-// "CI morning report" threads: B0AJJ4EGEMC and U0AJPPX8SE8).
+// "CI morning report" threads: B0AJS5QD6KE and U0AJCK9LRLW).
 func TestBotRootedThreadSeesAgentUsersAckAndTurn(t *testing.T) {
 	a, calls, _ := newAgentTestApp(t)
 	userInfo := a.agentSidebar.userInfo
@@ -374,14 +374,14 @@ func TestEndsWithSentUsingFooter(t *testing.T) {
 		text string
 		want bool
 	}{
-		{"footer", "From Justin's local Claude Code: I'm picking up the replicator check. *Sent using* <@U0AJPPX8SE8>", true},
-		{"footer after a code span", "Run it with `tools/go.sh test ./...` *Sent using* <@U0AJPPX8SE8>", true},
-		{"footer with interactive elements", "Swap estimate stays about Tuesday 11-03 evening PT. *Sent using* <@U0AJPPX8SE8>, with interactive elements", true},
-		{"footer on its own line", "Drive rebuild, hourly, 20:00 PT:\n\n *Sent using* <@U0AJPPX8SE8>, with interactive elements", true},
-		{"labeled mention, as the Slack tools show it", "nothing is left on #4300. *Sent using* <@U0AJPPX8SE8|Claude>", true},
+		{"footer", "From Justin's local Claude Code: I'm picking up the replicator check. *Sent using* <@U0AJCK9LRLW>", true},
+		{"footer after a code span", "Run it with `tools/go.sh test ./...` *Sent using* <@U0AJCK9LRLW>", true},
+		{"footer with interactive elements", "Swap estimate stays about Tuesday 11-03 evening PT. *Sent using* <@U0AJCK9LRLW>, with interactive elements", true},
+		{"footer on its own line", "Drive rebuild, hourly, 20:00 PT:\n\n *Sent using* <@U0AJCK9LRLW>, with interactive elements", true},
+		{"labeled mention, as the Slack tools show it", "nothing is left on #4300. *Sent using* <@U0AJCK9LRLW|Claude>", true},
 		{"another workspace's Claude app", "SDK calls in write approvals: <https://github.com/scorecard-ai/scorecard/pull/1294> *Sent using* <@U0A4D21RWBB>", true},
 		{"no footer", "From Justin's local Claude Code: I'm picking up the replicator check.", false},
-		{"footer in the middle", "Your message's merge word carries the *Sent using* <@U0AJPPX8SE8> footer, so it doesn't count as a merge word.", false},
+		{"footer in the middle", "Your message's merge word carries the *Sent using* <@U0AJCK9LRLW> footer, so it doesn't count as a merge word.", false},
 		{"footer named in prose", `Every message in this thread carries the "Sent using @Claude" footer, so none of them counts.`, false},
 		{"plain user message", "merge 4300", false},
 	} {

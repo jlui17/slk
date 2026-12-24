@@ -1108,8 +1108,8 @@ func TestGetUnreadCounts_ThreadsBadge(t *testing.T) {
 		flag = r.PostForm.Get("thread_counts_by_channel")
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"ok":true,"channels":[],"threads":{"has_unreads":true,"mention_count":50,"vip_count":0,
-			"mention_count_by_channel":{"C0BMHNZUH4G":6},
-			"unread_count_by_channel":{"C0AHZU5P0MC":1,"C0AJAL5UV34":9,"C0C6ZMJJT1U":27}},
+			"mention_count_by_channel":{"C0BMUXEMS5V":6},
+			"unread_count_by_channel":{"C0AHEGGHLTB":1,"C0AJXCVCE9C":9,"C0C6BG9E7AB":27}},
 			"channel_badges":{"thread_mentions":50,"thread_unreads":53}}`))
 	}))
 	defer srv.Close()

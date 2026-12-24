@@ -17,13 +17,13 @@
   },
   {
     "name": "todo post that asks for a merge word reads blocked",
-    "source": "https://colony-pyo1658.slack.com/archives/C0BCG30UGEP/p1790908723838439?thread_ts=1790897111.581609&cid=C0BCG30UGEP",
-    "note": "Guards b8ff8cdc (the #2382 merge ask read working for the 10 minutes it was newest): every agent post with a todo list read working and never went to the judge. A todo post goes to the judge, and a blocked verdict wins over the todo rule.",
+    "source": "made up (thread eval, 2026-12-23), the shape of a real thread",
+    "note": "Guards b8ff8cdc (a merge ask read working for the 10 minutes it was newest): every agent post with a todo list read working and never went to the judge. A todo post goes to the judge, and a blocked verdict wins over the todo rule.",
     "events": [
-      {"by": "user", "message": "<@UBOT> drive WS1", "want": "working"},
+      {"by": "user", "message": "<@UBOT> take the export queue move", "want": "working"},
       {"by": "agent", "message": "On it.", "want": "working"},
       {"judge": "working", "want": "working"},
-      {"by": "agent", "message": "#2382 is ready for a merge. *Type \"merge 2382\" and I merge it.* ✓ Review clean. ○ Your merge word for #2382. _todos as of 02:38 UTC_", "want": "working", "why": "A todo post reads working while its verdict is in flight."},
+      {"by": "agent", "message": "#731 is ready for a merge. *Type \"merge 731\" and I merge it.* ✓ Review clean. ○ Your merge word for #731. _todos as of 11:20 UTC_", "want": "working", "why": "A todo post reads working while its verdict is in flight."},
       {"judge": "blocked", "want": "blocked", "why": "It waits on the user's merge word. Before b8ff8cdc the judge was never asked."}
     ]
   },
@@ -122,25 +122,25 @@
   },
   {
     "name": "finished report with a ✓ checklist reads idle",
-    "source": "https://colony-pyo1658.slack.com/archives/C0CD70UR7FF/p1794300224638899?thread_ts=1794227138.064469&cid=C0CD70UR7FF",
+    "source": "made up (thread eval, 2026-12-23), the shape of a real thread",
     "note": "A done report written as a numbered ✓ checklist is finished work, not a todo list.",
     "events": [
-      {"by": "user", "message": "<@UBOT> remove dbmate", "want": "working"},
+      {"by": "user", "message": "<@UBOT> retire the old cron runner", "want": "working"},
       {"by": "agent", "message": "On it.", "want": "working"},
       {"judge": "working", "want": "working"},
-      {"by": "agent", "message": "dbmate is gone. 1. ✓ … 5. ✓ … This thread is done on my side, and nothing more will post here unless someone asks.", "want": "working"},
+      {"by": "agent", "message": "The old cron runner is retired. 1. ✓ … 5. ✓ … Nothing is left for me in this thread, and I won't post here again unless someone asks.", "want": "working"},
       {"judge": "idle", "want": "idle", "why": "Finished, and it says so."}
     ]
   },
   {
     "name": "finished report that names ✓/○ in prose reads idle",
-    "source": "https://colony-pyo1658.slack.com/archives/C0BS6HBB3R6/p1793848925663419?thread_ts=1793809060.151099&cid=C0BS6HBB3R6",
+    "source": "made up (thread eval, 2026-12-23), the shape of a real thread",
     "note": "A ○ inside prose (\"a ✓/○ status\") is no todo item.",
     "events": [
-      {"by": "user", "message": "<@UBOT> check the dream sessions", "want": "working"},
+      {"by": "user", "message": "<@UBOT> go over the nightly reports", "want": "working"},
       {"by": "agent", "message": "On it.", "want": "working"},
       {"judge": "working", "want": "working"},
-      {"by": "agent", "message": "That's all the work from this thread. … each post a ✓/○ status … Nothing more will post here from me unless someone asks.", "want": "working"},
+      {"by": "agent", "message": "That covers every report this thread named. … each one now carries a ✓/○ status … I won't post here again unless someone asks.", "want": "working"},
       {"judge": "idle", "want": "idle", "why": "Finished, and it says so."}
     ]
   },
@@ -161,16 +161,16 @@
   },
   {
     "name": "bot-rooted thread: the bot's user id acks",
-    "source": "https://colony-pyo1658.slack.com/archives/C0BCG30UGEP/p1790207694108909?thread_ts=1790204442.023449&cid=C0BCG30UGEP",
-    "note": "Tag's bot_message posts carry its bot id B0AJJ4EGEMC, and its reactions carry its user id U0AJPPX8SE8. A thread rooted by such a post, with no mention, tracks the B id, so a reaction from the U id must still ack.",
+    "source": "made up (thread eval, 2026-12-23), the shape of a real thread",
+    "note": "Tag's bot_message posts carry its bot id B0AJS5QD6KE, and its reactions carry its user id U0AJCK9LRLW. A thread rooted by such a post, with no mention, tracks the B id, so a reaction from the U id must still ack.",
     "events": [
-      {"by": "B0AJJ4EGEMC", "message": "Sim env issue 36: the model's processes run on into grading.", "want": "idle", "why": "Opening a thread is not news: the root's verdict is in flight and the thread holds what it read before."},
+      {"by": "B0AJS5QD6KE", "message": "Queue alert 12: the export workers keep running past their deadline.", "want": "idle", "why": "Opening a thread is not news: the root's verdict is in flight and the thread holds what it read before."},
       {"judge": "idle", "want": "idle"},
-      {"by": "user", "message": "option A seems like the most sane.", "want": "working"},
-      {"by": "U0AJPPX8SE8", "react": "+1", "want": "working", "why": "Acked by Tag: asked, in flight."},
+      {"by": "user", "message": "the first option looks right to me.", "want": "working"},
+      {"by": "U0AJCK9LRLW", "react": "+1", "want": "working", "why": "Acked by Tag: asked, in flight."},
       {"judge": "working", "want": "working", "why": "The choice gives the agent work."},
       {"by": "user", "message": "thanks!", "want": "working"},
-      {"by": "U0AJPPX8SE8", "react": "+1", "want": "working"},
+      {"by": "U0AJCK9LRLW", "react": "+1", "want": "working"},
       {"judge": "idle", "want": "idle"}
     ]
   },
@@ -247,16 +247,16 @@
     "source": "review 2026-11-10, finding 1",
     "note": "The user's Claude Code posts under the user's account, and slk knows its posts by the Sent using footer at the end of the raw text. With no bot reaction such a post read working by rule and was never judged, so \"blocked until Justin signs in\" read working for hours and \"I stopped following this thread\" for days. It now goes to the judge as an agent session's message, and its verdict decides, as for the agent's own reply. The 👀 rule still holds for it.",
     "events": [
-      {"by": "user", "message": "<@UBOT> re-review #4297 and run the live test", "want": "working"},
+      {"by": "user", "message": "<@UBOT> review #618 again and run the smoke test", "want": "working"},
       {"by": "agent", "message": "On it.", "want": "working"},
       {"judge": "working", "asked_as": "agent", "want": "working"},
-      {"by": "user", "message": "From Justin's local Claude Code: I'm picking up the re-review of #4297 at `144d8fe3` and the live test. The live test is blocked on Justin: my gcloud sign-in has expired. Justin needs to finish the Google sign-in that `scripts/gcloud-auth.sh` opened on this machine. *Sent using* <@U0AJPPX8SE8>", "want": "working", "why": "Judged, and working while in flight. Before, it read working by rule, with no judge."},
+      {"by": "user", "message": "From Justin's local Claude Code: I'll take the second review of #618 at `9b2e0c71` and the smoke test. The smoke test waits on Justin: my cloud login timed out, and Justin has to complete the browser login that `scripts/cloud-login.sh` opened here. *Sent using* <@U0AJCK9LRLW>", "want": "working", "why": "Judged, and working while in flight. Before, it read working by rule, with no judge."},
       {"judge": "blocked", "asked_as": "user's Claude Code", "want": "blocked", "why": "It waits on the user's sign-in."},
       {"by": "agent", "react": "eyes", "want": "working", "why": "The 👀 rule wins over the verdict, as on any newest message."},
       {"by": "agent", "unreact": "eyes", "want": "blocked", "why": "The verdict that answered it stands, with no new call."},
-      {"by": "user", "message": "From Justin's local Claude Code: I'm picking up the replicator check: the first run's status and log, and row counts for the 6 tables in the replica against the tracker. *Sent using* <@U0AJPPX8SE8>", "want": "working"},
+      {"by": "user", "message": "From Justin's local Claude Code: I'll take the mirror check: how the first sync went, its log, and the row totals of the 4 mirrored tables against the source. *Sent using* <@U0AJCK9LRLW>", "want": "working"},
       {"judge": "working", "asked_as": "user's Claude Code", "want": "working"},
-      {"by": "user", "message": "From Justin's local Claude Code: I've stopped following this thread, and nothing of mine is still running for it. If something here needs this machine again, Justin can hand his local Claude Code this thread. *Sent using* <@U0AJPPX8SE8>", "want": "working"},
+      {"by": "user", "message": "From Justin's local Claude Code: I no longer follow this thread, and nothing I started for it still runs. Should this machine be needed here again, Justin can give this thread to his local Claude Code. *Sent using* <@U0AJCK9LRLW>", "want": "working"},
       {"judge": "idle", "asked_as": "user's Claude Code", "want": "idle", "why": "Before, this read working for days."}
     ]
   },
@@ -265,9 +265,9 @@
     "source": "review 2026-11-10, finding 1",
     "note": "Only a post that ends with the Sent using footer counts as the user's Claude Code's. A message the user typed, with no bot reaction, still reads working without the judge: the agent owes a reply.",
     "events": [
-      {"by": "user", "message": "<@UBOT> find out who sends the 9-run jobs", "want": "working"},
-      {"by": "user", "message": "From Justin's local Claude Code, for Tag: the 9-run jobs are Eitan's, not a stray loop. It isn't a duplicate of ours, and nothing needs stopping. *Sent using* <@U0AJPPX8SE8>", "want": "working", "why": "Judged as the user's Claude Code's post, and working while in flight."},
-      {"by": "user", "message": "thanks, and stop them if they're ours", "want": "working", "why": "Typed by the user, unacked: working, no judge call."},
+      {"by": "user", "message": "<@UBOT> find out who starts the hourly batch jobs", "want": "working"},
+      {"by": "user", "message": "From Justin's local Claude Code, for Tag: the hourly batch jobs belong to Sam, not a runaway loop. They don't repeat any of ours, and none of them needs stopping. *Sent using* <@U0AJCK9LRLW>", "want": "working", "why": "Judged as the user's Claude Code's post, and working while in flight."},
+      {"by": "user", "message": "thanks, and halt them if they turn out to be ours", "want": "working", "why": "Typed by the user, unacked: working, no judge call."},
       {"judge": "idle", "want": "working", "why": "The verdict answers the Claude Code post, which is no longer the newest, so it is dropped."},
       {"by": "agent", "react": "+1", "want": "working", "why": "Acked, so the user's message goes to the judge now."},
       {"judge": "working", "asked_as": "user", "want": "working"}
@@ -278,13 +278,13 @@
     "source": "review 2026-11-10, findings 1 and 7",
     "note": "A bot reaction other than 👀 on a post from the user's Claude Code changes nothing: the post is judged either way, and its verdict stands. The agent's reply after it is judged as the agent's, with the post among its earlier messages.",
     "events": [
-      {"by": "user", "message": "<@UBOT> check the replicator", "want": "working"},
-      {"by": "user", "message": "From Justin's local Claude Code: I'm picking up the replicator check: the first run's status and log, and row counts for the 6 tables in the replica against the tracker. *Sent using* <@U0AJPPX8SE8>", "want": "working"},
+      {"by": "user", "message": "<@UBOT> check the mirror", "want": "working"},
+      {"by": "user", "message": "From Justin's local Claude Code: I'll take the mirror check: how the first sync went, its log, and the row totals of the 4 mirrored tables against the source. *Sent using* <@U0AJCK9LRLW>", "want": "working"},
       {"by": "agent", "react": "+1", "want": "working", "why": "The question is the same, so nothing new is asked."},
       {"judge": "working", "asked_as": "user's Claude Code", "want": "working", "why": "It holds the next step."},
-      {"by": "agent", "message": "Thanks. The last step is your local Claude Code's row counts, and I'll read them when they land.", "want": "working"},
+      {"by": "agent", "message": "Thanks. What remains is the row totals from your local Claude Code; I'll read them once they arrive.", "want": "working"},
       {"judge": "working", "asked_as": "agent", "want": "working"},
-      {"by": "user", "message": "From Justin's local Claude Code: I've stopped following this thread, and nothing of mine is still running for it. If something here needs this machine again, Justin can hand his local Claude Code this thread. *Sent using* <@U0AJPPX8SE8>", "want": "working"},
+      {"by": "user", "message": "From Justin's local Claude Code: I no longer follow this thread, and nothing I started for it still runs. Should this machine be needed here again, Justin can give this thread to his local Claude Code. *Sent using* <@U0AJCK9LRLW>", "want": "working"},
       {"judge": "idle", "asked_as": "user's Claude Code", "want": "idle"}
     ]
   }
