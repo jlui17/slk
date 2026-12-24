@@ -99,7 +99,7 @@ func (f *formPart) pageForm(a *App) gui.Form {
 	pf, fields := f.open.form.Page()
 	out := gui.Form{
 		TeamID: f.open.teamID, ViewID: pf.ViewID, Gen: f.gen, AppName: f.open.appName, Title: pf.Title,
-		Submit: pf.SubmitText, Close: pf.CloseText, Supported: pf.Supported, Sending: pf.Sending, FooterErr: pf.FooterErr,
+		Submit: pf.SubmitText, Close: pf.CloseText, Supported: pf.Supported, Sending: pf.Sending, FooterErr: pageSafeText(pf.FooterErr),
 		UserNames: a.threadPanel.UserNames(), ChannelNames: a.threadPanel.ChannelNames(), UserGroups: a.userGroups, EmojiCustoms: a.emojiCustoms,
 	}
 	text := func(t appshortcuts.Text) gui.FormText { return gui.FormText{Mrkdwn: t.Type == "mrkdwn", Text: t.Text} }

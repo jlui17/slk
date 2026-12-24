@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/gammons/slk/internal/slacktoken"
 	"github.com/gammons/slk/internal/ui/styles"
 )
 
@@ -87,6 +88,7 @@ type ReconnectTickMsg struct{}
 // toast that reports something went wrong; s carries a "!" so the color
 // is never the only sign.
 func (m *Model) SetWarningToast(s string) {
+	s = slacktoken.Mask(s) // as SetToast keeps it, so the two still match
 	m.warnToast = s
 	m.SetToast(s)
 }

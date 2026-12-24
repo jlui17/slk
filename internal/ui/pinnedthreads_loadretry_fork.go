@@ -80,7 +80,7 @@ func (a *App) pinnedInactiveSidebar() (pinnedFed, gui.PinnedSidebar) {
 	v := pinnedSidebarOf(pinned.Sidebar{}, nil, nil, pinned.Key{}, now, a.pinnedOptions())
 	v.Empty = ""
 	v.TeamID, v.Workspace, v.SlackCount = key.team, key.workspace, key.slack
-	v.Offline = pinnedLoadFailedWords(p.loadErr) + ". It keeps trying."
+	v.Offline = pageSafeText(pinnedLoadFailedWords(p.loadErr)) + ". It keeps trying."
 	v.Titles.Thread = pinned.TabTitle(nil, a.pinnedThreadViewName(nil), now)
 	return key, v
 }

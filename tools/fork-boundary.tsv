@@ -653,6 +653,7 @@ internal/core/ports.go	member	type ThreadService	ListFetch
 internal/core/ports.go	inplace	type ThreadService			
 internal/core/types.go	member	type Attachment	OriginalW		
 internal/core/types.go	member	type Theme	ThemeRoles		
+internal/debuglog/debuglog.go	hook	func Init	writeTokensMasked	a Slack token or cookie in a line of the debug log is masked whole: an error slk logs may carry one, and the log is the file a bug report carries	TestDebugLogMasksASlackToken
 internal/demo/demo.go	hook	func Demo.StartupMsgs	usernames.FromMap		
 internal/demo/demo.go	inplace	func Demo.StartupMsgs			
 internal/demo/demo_test.go	inplace	func TestStartupMsgs			
@@ -1984,6 +1985,7 @@ internal/ui/sidebar/model.go	inplace	func Model.pageBy
 internal/ui/sidebar/scroll_follow_test.go	inplace	func TestPageUpAtTopJumpsToFirstRow			
 internal/ui/sixelpaint_thread_test.go	hook	func TestSetAvatarService_SixelAvatarsReachEveryPane	inThread x2		
 internal/ui/sixelpaint_thread_test.go	inplace	func TestSetAvatarService_SixelAvatarsReachEveryPane			
+internal/ui/statusbar/model.go	hook	func Model.SetToast	slacktoken.Mask	a Slack token or cookie in a toast is masked whole on the status line: an error slk passes on may carry one	TestToastMasksASlackToken
 internal/ui/statusbar/model.go	hook	func Model.View	.syncPill		
 internal/ui/statusbar/model.go	hook	func Model.View	.toastColor		
 internal/ui/statusbar/model.go	hook	func Model.View	formatReconnect		

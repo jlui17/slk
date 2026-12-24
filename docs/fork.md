@@ -8869,7 +8869,24 @@ Actions and their targets (`threadpage_actions_fork.go`, `internal/gui/actions.g
   for a token, whatever error slk passes on; a failure slk words itself
   says the os error's cause only (`couldNot`: "slk could not hide Pilot
   (permission denied)."). Slack's ids stay: the page's data holds them
-  already (`TestPageSaysNoPathOrToken`).
+  already (`TestPageSaysNoPathOrToken`). An error a part shows in its
+  own words passes through it too: the pins dialog, the search's
+  answer, the profile card, a form's footer and the pinned sidebar's
+  status line (`TestPagePartsSayNoPathOrToken`).
+  A token is masked whole (`slacktoken.Mask`,
+  `TestMaskCoversATokenWhole`): its prefix (`xox` and a letter, or
+  `xapp`), wherever it starts, then every letter, digit, `-`, `_`, `/`,
+  `+`, `=`, backslash and percent escape that follows. The `d` cookie
+  is base64, raw, as a URL carries it or as JSON text does (`\/`,
+  `\u002b`), and a mask that stopped at the first character other than
+  a letter, digit or dash left most of one on the page. The same mask, and only it, is on the terminal's toast
+  (`SetToast`, `TestToastMasksASlackToken`) and on every line of the
+  debug log (`writeTokensMasked`, `TestDebugLogMasksASlackToken`):
+  both are on the machine their paths name, so paths stay. What the
+  terminal shows of an error outside a toast is not masked: a dialog
+  that says an error in its own words (search, the profile card, pins
+  and bookmarks, a form's footer), and what `slk` prints before its
+  screen opens.
 - **On the page**, `slk.message(el)` reads a message element into
   `{id, ts, own, place, col, ...}`, `slk.target(msg)` builds its target
   from the column it is in, and `slk.find(msg)` finds it again after a

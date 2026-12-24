@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/gammons/slk/internal/slacktoken"
 	"github.com/gammons/slk/internal/ui/styles"
 	"github.com/muesli/reflow/truncate"
 )
@@ -243,6 +244,7 @@ func (m *Model) SetCommandCandidates(names []string, idx int) {
 // toastWithClear, which also schedules the toast's clear, or
 // toastUntilReplaced (the toast rule in AGENTS.md).
 func (m *Model) SetToast(s string) {
+	s = slacktoken.Mask(s) // fork: no token of Slack's on the status line; an error may carry one
 	m.toastSeq++
 	if m.toast != s {
 		m.toast = s

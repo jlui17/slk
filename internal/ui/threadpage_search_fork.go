@@ -90,7 +90,7 @@ func pageSearchFound(query string, msg core.Msg) gui.SearchFound {
 	case !ok:
 		return gui.SearchFound{Err: "slk's search did not answer."}
 	case m.Err != nil:
-		return gui.SearchFound{Err: "Search failed: " + m.Err.Error()}
+		return gui.SearchFound{Err: pageSafeText("Search failed: " + m.Err.Error())}
 	}
 	terms := workspaceHighlightTerms(query)
 	found := gui.SearchFound{Total: m.Total, Hits: make([]gui.SearchHit, len(m.Items))}

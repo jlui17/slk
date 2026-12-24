@@ -184,7 +184,7 @@ func (p *profilePart) feed(a *App) {
 		Heading: rows.Name, Presence: rows.Presence, Line2: rows.Line2, Title: rows.Title,
 		Huddle: rows.Huddle, Status: rows.Status, DND: rows.DND, HuddleLink: rows.HuddleLink,
 		LocalTime: rows.LocalTime, Email: rows.Email, Phone: rows.Phone,
-		Loading: rows.Loading, Failed: rows.Failed,
+		Loading: rows.Loading, Failed: pageSafeText(rows.Failed),
 		SlackURL: slackurl.ProfileURL(a.activeWorkspaceDomain(), user),
 	})
 }

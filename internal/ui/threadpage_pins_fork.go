@@ -162,7 +162,7 @@ func pageListState(r listRead) gui.PinsState {
 	case r.loading:
 		return gui.PinsState{Loading: true}
 	case r.err != nil:
-		return gui.PinsState{Err: pinsBookmarksErrText(r.err)}
+		return gui.PinsState{Err: pageSafeText(pinsBookmarksErrText(r.err))}
 	}
 	return gui.PinsState{}
 }

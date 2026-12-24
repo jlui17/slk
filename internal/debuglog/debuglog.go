@@ -75,6 +75,7 @@ func Init() (*os.File, error) {
 	logger = log.New(f, "", flags)
 	log.SetOutput(f)
 	log.SetFlags(flags)
+	writeTokensMasked(f) // fork: mask_fork.go
 	enabled.Store(true)
 	return f, nil
 }
