@@ -67,6 +67,9 @@ type guiSettings struct {
 	host  string // the app's own host name (gui.AppHostFor)
 	open  bool
 	app   *ui.App
+	// t3slack is the socket a shell's commands come in by
+	// (t3slack_socket_fork.go), nil when slk gui could not listen.
+	t3slack io.Closer
 }
 
 var guiMode *guiSettings
@@ -76,6 +79,7 @@ var errGUINoWorkspace = errors.New("slk gui: no workspace is set up; add one wit
 func guiUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage: slk gui [--no-open]   serve T3Slack, slk's web page, with no terminal
        slk gui --new-token   give T3Slack a new address; the old one stops working
+       slk gui t3slack ...   act on the running T3Slack from a shell (slk gui t3slack --help)
 
 T3Slack is at http://t3slack.localhost:<port>/ ([gui] port in config.toml,
 7740 by default) once the browser came in through its way in,
@@ -87,6 +91,9 @@ data dir. w in any slk opens the way in, and so does slk gui as it starts
 
 // guiMain runs `slk gui` and returns its exit code.
 func guiMain(args []string) int {
+	if len(args) > 0 && args[0] == gui.CLIName {
+		return t3slack{socket: t3slackSocketPath(), out: os.Stdout, err: os.Stderr}.main(args[1:])
+	}
 	open := true
 	newToken := false
 	for _, a := range args {
@@ -152,7 +159,11 @@ func guiMain(args []string) int {
 	stdinFromNull()
 	guiMode = &guiSettings{token: token, port: port, host: host, open: open}
 	fmt.Printf("slk gui: T3Slack is at http://%s/ (open it with w in any slk). Ctrl+C stops it.\n", address)
-	if err := run(nil); err != nil {
+	err = run(nil)
+	if guiMode.t3slack != nil {
+		guiMode.t3slack.Close()
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
@@ -251,9 +262,17 @@ func programOptions(out io.Writer) []tea.ProgramOption {
 
 // startGUIPage starts slk gui's page once the program runs.
 func startGUIPage(send func(tea.Msg)) {
-	if guiMode != nil {
-		go send(ui.GUIStartMsg{})
+	if guiMode == nil {
+		return
 	}
+	// With no socket T3Slack still serves its page: only t3slack, the
+	// command for a shell, finds no app.
+	ln, err := startT3SlackSocket(t3slackSocketPath(), send)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "slk gui: t3slack will find no T3Slack: %v\n", err)
+	}
+	guiMode.t3slack = ln
+	go send(ui.GUIStartMsg{})
 }
 
 // startControlSocketUnlessGUI is startControlSocket, except in slk gui,

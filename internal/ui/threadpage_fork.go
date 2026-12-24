@@ -53,6 +53,7 @@ type threadPage struct {
 	linkNav *pendingLinkNav
 	header  pageHeader   // slk's commands on the headers (threadpage_commands_fork.go)
 	toasts  pageToasts   // slk's toasts about the page's actions (threadpage_toasts_fork.go)
+	cli     pageCLI      // the commands a shell sent (threadpage_cli_fork.go)
 	inbox   pageInbox    // the Inbox (threadpage_inbox_fork.go)
 	pinned  pagePinned   // the pinned threads' sidebar (threadpage_pinned_fork.go)
 	preview pagePreviews // the draft preview's conversions (threadpage_draftpreview_fork.go)
@@ -401,6 +402,13 @@ var reduceThreadPage reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		return a.reducePageInboxFeed(m), true
 	case threadPreviewMsg:
 		return a.reduceThreadPreview(m), true // threadpage_picker_fork.go
+	case CLIRequestMsg:
+		return a.reduceCLIRequest(m), true // threadpage_cli_fork.go
+	case cliStepMsg:
+		return a.cliStep(), true
+	case cliReadMsg:
+		a.reduceCLIRead(m)
+		return nil, true
 	}
 	return reduceFollow(a, msg) // threadpage_session_fork.go
 }

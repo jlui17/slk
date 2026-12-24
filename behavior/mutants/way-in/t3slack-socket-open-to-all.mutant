@@ -1,0 +1,7 @@
+breaks: gui.sock is left open to every user
+kills: way-in/t3slack-socket-is-its-users-alone | gui.sock is mode 600
+file: cmd/slk/t3slack_socket_fork.go
+--- find
+if err := os.Chmod(path, 0o600); err != nil {
+--- replace
+	if err := os.Chmod(path, 0o666); err != nil {

@@ -8,7 +8,7 @@
     {
       "name": "slk-herdr",
       "source": "./plugins/slk-herdr",
-      "description": "Manage live slk sessions in herdr: find them, refresh them, relaunch idle panes, move them between spaces."
+      "description": "Manage live slk sessions in herdr: find them, refresh them, relaunch idle panes, move them between spaces. And t3slack: pin Slack threads in T3Slack's sidebar from any shell."
     }
   ]
 }

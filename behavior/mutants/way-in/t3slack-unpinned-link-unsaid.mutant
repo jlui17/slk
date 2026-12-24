@@ -1,0 +1,6 @@
+breaks: slk answers nothing of a link it did not pin
+kills: way-in/t3slack-pin-names-a-link-it-cannot-pin | exit 1 when a link was not pinned
+file: internal/ui/threadpage_cli_fork.go
+--- find
+r.NotDone = append(r.NotDone, gui.CLINotDone{What: gui.CLINotPinned, Link: l.link, Why: l.why})
+--- replace

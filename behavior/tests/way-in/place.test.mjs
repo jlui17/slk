@@ -77,7 +77,7 @@ behavior('way-in/takes-no-open-requests', 'slk gui takes no slk --open: with no 
   assert.equal(alone.code, 1, `slk --open with slk gui alone finds no slk to take the link, and fails: ${alone.stdout}${alone.stderr}`);
   assert.match(alone.stderr, /no running slk/, 'it says that no slk runs');
   const sockets = (await w.exec(['find', w.paths.data, w.paths.work, '/tmp', '/run', '-type', 's'], { allowFail: true })).stdout.trim();
-  assert.equal(sockets, '', 'slk gui made no control socket');
+  assert.equal(sockets, dataFile(w, 'gui.sock'), 'slk gui made no control socket: its one socket is gui.sock, where t3slack asks it');
   await stays(async () => (await place(w)) === 'T0KIOSK C0GENERAL', 'slk gui\'s place, still #general after the link', 1000);
 
   const tui = await w.terminal();

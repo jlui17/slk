@@ -1,0 +1,7 @@
+breaks: t3slack with no slk gui running exits 1, as a link not pinned does
+kills: way-in/t3slack-with-no-app-exits-4 | t3slack threads: with no slk gui running, exit 4
+file: cmd/slk/t3slack_fork.go
+--- find
+return r, gui.CLIExitNotRunning
+--- replace
+		return r, gui.CLIExitNotDone

@@ -1,0 +1,7 @@
+breaks: a t3slack command that is not complete exits 1
+kills: way-in/t3slack-incomplete-command-prints-its-help | no command exits 2
+file: cmd/slk/t3slack_fork.go
+--- find
+return gui.CLIExitIncomplete
+--- replace
+	return gui.CLIExitNotDone

@@ -1,0 +1,7 @@
+breaks: a dry run of t3slack pin pins and groups as a run does
+kills: way-in/t3slack-pin-pins-and-groups | a dry run prints the plan
+file: internal/ui/threadpage_cli_fork.go
+--- find
+if op.dryRun {
+--- replace
+	if false {

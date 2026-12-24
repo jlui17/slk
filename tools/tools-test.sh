@@ -28,6 +28,7 @@ set -uo pipefail
 suites() {
   cat <<'EOF'
 tools-test|tools/tools-test-test.sh|tools/tools-test.sh tools/tools-test-test.sh
+t3slack|tools/t3slack-test.sh|tools/t3slack tools/t3slack-test.sh
 backend|tools/backend-test.sh|tools/backend.sh tools/backend-test.sh
 backend-role|tools/backend-role-test.sh|tools/backend.sh tools/backend-role-test.sh
 backend-ensure|tools/backend-ensure-test.sh|tools/backend.sh tools/backend-ensure-test.sh

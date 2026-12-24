@@ -296,15 +296,18 @@ func (p *threadPage) changePending(change string) bool {
 // noteOutcome records where an action of the page's stands, for the
 // page, and that slk took its id. With pageOutcomesKept kept, the oldest
 // that is no longer Pending goes, so a reply waiting on Slack keeps its
-// place while actions that settle at once come and go.
+// place while actions that settle at once come and go. The outcomes and
+// ids of a command from a shell are kept over those counts for as long
+// as the command needs them (cli.kept, threadpage_cli_fork.go), so they
+// push none of the page's out.
 func (p *threadPage) noteOutcome(o pageOutcome) {
-	if len(p.outcomes) == pageOutcomesKept {
+	if len(p.outcomes) >= pageOutcomesKept+p.cli.kept {
 		i := max(0, slices.IndexFunc(p.outcomes, func(o pageOutcome) bool { return o.State != gui.Pending }))
 		p.outcomes = slices.Delete(p.outcomes, i, i+1)
 	}
 	p.outcomes = append(p.outcomes, o)
 	p.outcomesGen++
-	if len(p.taken) == pageIDsKept {
+	if len(p.taken) >= pageIDsKept+p.cli.kept {
 		delete(p.takenSet, p.taken[0])
 		p.taken = slices.Delete(p.taken, 0, 1)
 	}

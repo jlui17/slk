@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# t3slack: act on the owner's running T3Slack (slk gui) from any shell.
+#
+#   tools/t3slack --help
+#   tools/t3slack pin --group reviews <slack link>...
+#   tools/t3slack threads
+#   tools/t3slack --test-app <command>   the agent role's app instead
+#
+# It runs `slk gui t3slack` (docs/fork.md, "t3slack: the app from a
+# shell") where the app's socket is: inside the user role's container,
+# with the binary the app itself runs. It names that container and that
+# binary here, whatever role the shell that runs it has, so an agent's
+# shell reaches the owner's app too; --test-app, as the first word, is
+# the one way to the agent role's. It builds nothing and starts nothing:
+# with no container, or no binary, it says so and exits 4, as the command
+# does when no T3Slack listens.
+#
+# On a host that runs slk with no container (no santactl) it runs the slk
+# on PATH, which talks to its own app.
+#
+# A link to this file from a folder on PATH works: it finds the checkout
+# through the link.
+#
+# Test: tools/t3slack-test.sh
+set -euo pipefail
+
+# Where the checkout and its app's binary are is this file's to say, not
+# the caller's shell's: a repository it names to git, or a folder to cd,
+# would send the command looking elsewhere.
+unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE CDPATH
+
+script=${BASH_SOURCE[0]}
+while [ -L "$script" ]; do
+  target=$(readlink "$script")
+  case $target in
+    /*) script=$target ;;
+    *) script=$(dirname "$script")/$target ;;
+  esac
+done
+repo=$(cd "$(dirname "$script")/.." && pwd -P)
+
+if ! command -v santactl >/dev/null 2>&1; then
+  if [ "${1:-}" = --test-app ]; then
+    echo "t3slack: --test-app needs slk's containers, and this host runs slk with none." >&2
+    exit 2
+  fi
+  exec slk gui t3slack "$@"
+fi
+
+# The app's binary is in the main checkout, which its container mounts at
+# the same path as the host's.
+backend=slk-user-backend
+bin=$(cd "$repo" && cd "$(git rev-parse --git-common-dir)/.." && pwd -P)/bin/slk-linux-gui
+if [ "${1:-}" = --test-app ]; then
+  backend=slk-agent-backend
+  bin=$repo/bin/slk-linux-agent
+  shift
+fi
+
+if [ ! -x "$bin" ]; then
+  echo "t3slack: T3Slack is not running here: its binary ${bin#"$repo"/} is not built, so nothing was done." >&2
+  exit 4
+fi
+if [ "$(docker inspect -f '{{.State.Running}}' "$backend" 2>/dev/null || true)" != true ]; then
+  echo "t3slack: T3Slack is not running: its container $backend is not up, so nothing was done." >&2
+  exit 4
+fi
+exec docker exec -e SLK_EXEC_ID=t3slack \
+  -e XDG_CONFIG_HOME=/state/xdg/config -e XDG_DATA_HOME=/state/xdg/data -e XDG_CACHE_HOME=/state/xdg/cache \
+  "$backend" "$bin" gui t3slack "$@"

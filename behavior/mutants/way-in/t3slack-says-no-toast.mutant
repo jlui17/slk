@@ -1,0 +1,6 @@
+breaks: a pin from a shell shows no toast on the page
+kills: way-in/t3slack-change-shows-on-the-open-page | a toast that names t3slack and says "pinned 2 threads, grouped 0, 0 already pinned."
+file: internal/ui/threadpage_cli_fork.go
+--- find
+a.threadPage.toasts.say(gui.CLIName + ": " + gui.CLIPinCounts(r) + ".")
+--- replace

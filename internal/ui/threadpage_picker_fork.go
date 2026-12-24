@@ -292,7 +292,9 @@ func (a *App) readPreviewFromSlack(g *threadPreviewPart) tea.Cmd {
 // refusePin says why slk will not pin k, or "": the active workspace's
 // (the action's targets checked that), in a conversation the user has
 // joined, and a root slk shows (the focused pane, the thread panel, an
-// Inbox row) or holds from the cache for its preview.
+// Inbox row) or holds from its read for the preview or for a command
+// from a shell (readForPin). A read whose root is a reply (a link to a
+// reply, before the command follows it to its thread) pins nothing.
 func (a *App) refusePin(k pinned.Key) string {
 	svc := a.pinnedThreads.svc
 	if svc == nil || !a.pinnedActive() {
@@ -308,7 +310,7 @@ func (a *App) refusePin(k pinned.Key) string {
 	if _, ok := a.shownRoot(k); ok {
 		return ""
 	}
-	if g := partOf[*threadPreviewPart](&a.threadPage); g != nil && g.got == k && g.th.Root.TS == k.Thread {
+	if th, ok := a.readForPin(k); ok && th.Root.TS == k.Thread && (th.Root.ThreadTS == "" || th.Root.ThreadTS == th.Root.TS) { // threadpage_cli_fork.go
 		return ""
 	}
 	return "slk does not show that message, so nothing was pinned."
@@ -349,16 +351,17 @@ func (a *App) pagePinThread(act gui.Action) (tea.Cmd, pageOutcome) {
 	return tea.Batch(cmd, openCmd), out
 }
 
-// seedPinFromPreview fills a thread just pinned from the preview's read
-// of it, when the screen had nothing of it (an Inbox row's thread), so
-// its row and notice have its title at once.
+// seedPinFromPreview fills a thread just pinned from the read slk made
+// for the pin (readForPin), when the screen had nothing of it (an Inbox
+// row's thread, a link from a shell), so its row and notice have its
+// title at once.
 func (a *App) seedPinFromPreview(k pinned.Key, n *gui.PinnedNotice) {
-	g := partOf[*threadPreviewPart](&a.threadPage)
+	th, ok := a.readForPin(k)
 	e := a.pinnedThreads.entries[k]
-	if g == nil || e == nil || g.got != k || e.title != "" {
+	if !ok || e == nil || e.title != "" {
 		return
 	}
-	a.seedPinned(e, g.th, false)
+	a.seedPinned(e, th, false)
 	a.pinnedThreads.changed()
 	t := a.pinnedThreadOf(e)
 	n.What, n.Title = pinned.Notice(pinned.MovePin, t, pinned.GroupOf(t, a.now()), a.now())

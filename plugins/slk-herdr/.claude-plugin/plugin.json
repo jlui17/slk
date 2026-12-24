@@ -1,7 +1,7 @@
 {
   "name": "slk-herdr",
-  "description": "Manage live slk sessions in herdr: find them, refresh them, relaunch idle panes, move them between spaces.",
-  "version": "0.6.0",
+  "description": "Manage live slk sessions in herdr: find them, refresh them, relaunch idle panes, move them between spaces. And t3slack: pin Slack threads in T3Slack's sidebar from any shell.",
+  "version": "0.7.0",
   "author": {
     "name": "Justin Lui"
   }

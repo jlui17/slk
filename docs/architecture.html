@@ -103,7 +103,7 @@
 <p class="lead">The terminal app and the T3Slack page are two fronts of one core. Both run the same App, share one cache, and each keeps its own connection to Slack.</p>
 
 <figure>
-<svg viewBox="0 0 1100 750" role="img" aria-label="The terminal app, one process per pane, and slk gui, which serves the T3Slack page to Chrome, both run the same App. Both read and write one SQLite cache, both connect to Slack and ask a model. The terminal app reports to herdr. slk gui reaches the claude host, which runs Claude Code sessions.">
+<svg viewBox="0 0 1340 750" role="img" aria-label="The terminal app, one process per pane, and slk gui, which serves the T3Slack page to Chrome, both run the same App. Both read and write one SQLite cache, both connect to Slack and ask a model. The terminal app reports to herdr. slk gui reaches the claude host, which runs Claude Code sessions. A shell reaches slk gui with the t3slack command, over a socket file.">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path class="head" d="M0 0 L10 5 L0 10 z"/>
@@ -152,6 +152,17 @@
   <rect class="core" x="650" y="344" width="320" height="40" rx="8"/>
   <text class="core-t" x="666" y="369">App</text>
   <text class="m" x="956" y="369" text-anchor="end" style="fill: var(--core-ink)">internal/ui</text>
+
+  <!-- A shell: t3slack -->
+  <rect class="box" x="1080" y="230" width="230" height="170" rx="12"/>
+  <text class="t" x="1100" y="260">A shell</text>
+  <text class="s" x="1100" y="280">you or an agent run a command</text>
+  <rect class="chip" x="1100" y="292" width="190" height="36" rx="8"/>
+  <text class="ct m" x="1116" y="315">t3slack pin &lt;link&gt;</text>
+  <text class="l" x="1100" y="352">one request, one reply,</text>
+  <text class="l" x="1100" y="369">over a socket file only</text>
+  <text class="l" x="1100" y="386">this user can open</text>
+  <path class="wire" d="M1078 310 H992" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
 
   <!-- The same App -->
   <path class="core-link" d="M456 364 H644"/>
@@ -217,6 +228,10 @@
   <div class="part">
     <h3>A press on the page is a request, and slk decides</h3>
     <p>The page posts an action. The server only queues it. The App takes it in its own loop, checks it against its own state (what you pressed may be gone), runs it, and writes the outcome (pending, done, refused, failed) into a part the page reads.</p>
+  </div>
+  <div class="part">
+    <h3>A shell asks the running app, and slk decides again</h3>
+    <p><code>t3slack</code> pins Slack links in the page's sidebar and lists the pinned threads. It sends one request over a socket file in slk's data dir, which only the user slk runs as can open. A request names a command, never a page action: the App runs a pin with the page's own pin and group actions and no others, so it sends nothing to Slack. <code>tools/t3slack</code> runs it from any shell, inside the user role's container.</p>
   </div>
   <div class="part">
     <h3>Many slks, one cache</h3>
@@ -297,6 +312,7 @@
   <tr><td>The App: state, keys, actions, the terminal's panes</td><td><code>internal/ui</code></td></tr>
   <tr><td>What the App renders for the page</td><td><code>internal/ui/threadpage_*_fork.go</code></td></tr>
   <tr><td>The page: store, server, HTML, scripts and styles</td><td><code>internal/gui</code>, <code>internal/gui/assets</code></td></tr>
+  <tr><td>t3slack: the command, its socket, its table of commands</td><td><code>cmd/slk/t3slack*_fork.go</code>, <code>internal/gui/cli*.go</code>, <code>tools/t3slack</code></td></tr>
   <tr><td>Slack: web API, websocket, sign-in</td><td><code>internal/slack</code>, <code>internal/slackhttp</code></td></tr>
   <tr><td>The cache</td><td><code>internal/cache</code></td></tr>
   <tr><td>Pinned threads: the rules, as one pure package</td><td><code>internal/pinned</code></td></tr>
@@ -312,6 +328,7 @@
 <ul class="more">
   <li><b>The thread page: slk as a web page of its own</b>: the page, its parts, its actions and its rules.</li>
   <li><b>slk gui: the page with no terminal</b>: the address, the token, restarts.</li>
+  <li><b>t3slack: the app from a shell</b>: the command, the socket, what a request can ask for.</li>
   <li><b>Many slks, one cache</b> and <b>Several builds of slk on one cache</b>.</li>
   <li><b>Pinned threads</b>: the sidebar, thread status, the model judge.</li>
   <li><b>One backend per role, one bridge per pane</b>: the docker layout.</li>

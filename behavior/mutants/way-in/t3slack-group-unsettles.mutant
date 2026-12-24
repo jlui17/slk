@@ -1,0 +1,7 @@
+breaks: putting a pinned thread in a group also clears its settled time
+kills: way-in/t3slack-pin-keeps-a-pinned-threads-state | the pin's row is as it was, but for its group
+file: internal/cache/pinnedthreadgroups_fork.go
+--- find
+_, err = tx.Exec(`UPDATE agent_thread_marks SET thread_group = ? WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
+--- replace
+	_, err = tx.Exec(`UPDATE agent_thread_marks SET thread_group = ?, settled_at = 0 WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,

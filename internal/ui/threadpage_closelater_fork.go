@@ -42,9 +42,9 @@ func (a *App) reduceThreadClosedLater(m threadClosedLaterMsg) {
 
 // pageAnswers is cmd, the commands of the update that handled msg, as
 // the page's commits need them: a terminal key's answers held as the
-// key's (terminalCaused), and a close the update put off
-// (closeThreadAfterUpload) after them, held by no one. App.Update calls
-// it.
+// key's (terminalCaused), a close the update put off
+// (closeThreadAfterUpload) after them, held by no one, and the next step
+// of a pin from a shell (cliDue). App.Update calls it.
 func (a *App) pageAnswers(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 	cmd = a.terminalCaused(msg, cmd)
 	if m := a.threadPage.closeLater; m != nil {
@@ -52,5 +52,5 @@ func (a *App) pageAnswers(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 		later := *m
 		cmd = tea.Batch(cmd, func() tea.Msg { return later })
 	}
-	return cmd
+	return a.cliDue(cmd) // threadpage_cli_fork.go
 }

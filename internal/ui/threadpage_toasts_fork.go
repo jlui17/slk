@@ -172,6 +172,11 @@ func (a *App) notePageToast() {
 			return
 		}
 	}
+	t.say(said)
+}
+
+// say keeps said as a toast for the page.
+func (t *pageToasts) say(said string) {
 	t.next++
 	t.kept = append(t.kept, gui.Toast{ID: t.next, Text: pageSafeText(said)})
 	if len(t.kept) > pageToastsKept {
