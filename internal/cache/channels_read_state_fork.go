@@ -41,6 +41,42 @@ func (db *DB) CountChannelMention(channelID, ts string) error {
 	return tx.Commit()
 }
 
+// UncountChannelMention takes off the channel's mention count the one
+// CountChannelMention added for the message at ts, which Slack deleted,
+// when the reader has not read it: ts is past the channel's
+// last_read_ts. It answers whether the count went down.
+//
+// Once, however many slks apply the deletion: the message's row in
+// counted_mentions goes with the count, and a slk that finds no row
+// takes nothing off. A message already read keeps its row, so a slk
+// that applies the message late still does not badge it. The count
+// stops at zero, where Slack's own count was written lower since.
+func (db *DB) UncountChannelMention(channelID, ts string) (bool, error) {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return false, fmt.Errorf("uncounting channel mention: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+
+	res, err := tx.Exec(`DELETE FROM counted_mentions WHERE channel_id = ? AND ts = ?
+		AND ts > (SELECT last_read_ts FROM channels WHERE id = ?)`, channelID, ts, channelID)
+	if err != nil {
+		return false, fmt.Errorf("uncounting channel mention: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	res, err = tx.Exec(`UPDATE channels SET mention_count = mention_count - 1 WHERE id = ? AND mention_count > 0`, channelID)
+	if err != nil {
+		return false, fmt.Errorf("uncounting channel mention: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, tx.Commit()
+}
+
 // countedMentionsCutoff is the ts countedMentionsKeep before ts. Slack
 // ts values share one width ("1700000000.000100"), so they compare as
 // strings, and the bare seconds sort before every ts of that second.

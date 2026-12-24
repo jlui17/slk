@@ -37,3 +37,12 @@ func (r *reconnectSync) sendCacheWatermark() {
 	}
 	r.program.Send(ui.CacheStaleBeforeMsg{WorkspaceID: r.workspaceID, Before: time.Now()})
 }
+
+// countsWritten tells whoever started this pass that Slack's counts
+// are in the cache: the read state of every conversation they name is
+// Slack's as of this connection.
+func (r *reconnectSync) countsWritten() {
+	if r.afterCountsWritten != nil {
+		r.afterCountsWritten()
+	}
+}

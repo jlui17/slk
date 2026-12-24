@@ -93,6 +93,10 @@ type reconnectSync struct {
 	// update_global_thread_state superseded it mid-request. Nil
 	// (tests) skips the Threads badge.
 	threadsBadge *threadsBadge
+
+	// fork: afterCountsWritten, when set, is called once this pass has
+	// written Slack's counts to the cache (reconnect_sync_fork.go).
+	afterCountsWritten func()
 }
 
 // run performs one catch-up pass.
@@ -183,6 +187,7 @@ func (r *reconnectSync) refreshUnreadState(ctx context.Context) {
 		debuglog.Backfill("team=%s reconnect-sync BatchUpdateChannelReadState err=%v", r.workspaceID, err)
 		return
 	}
+	r.countsWritten() // fork: reconnect_sync_fork.go
 	if r.program != nil {
 		r.program.Send(ui.ReadStateChangedMsg{WorkspaceID: r.workspaceID})
 	}

@@ -99,7 +99,11 @@ type WorkspaceContext struct {
 	// ThreadsBadge is the workspace's followed-threads state as Slack
 	// last reported it; see threadsBadge.
 	ThreadsBadge threadsBadge
-	Channels     []sidebar.ChannelItem
+	// fork: bootCountsWritten says boot wrote Slack's counts for this
+	// workspace to the cache: client.counts answered, named at least
+	// one conversation, and the cache took it (connectWorkspace).
+	bootCountsWritten bool
+	Channels          []sidebar.ChannelItem
 	// FinderItems is the list shown in the Ctrl+P finder: the channels
 	// the user has joined. Channels they have not joined are not held
 	// here at all — they arrive per query from the finder's debounced

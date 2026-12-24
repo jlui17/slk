@@ -496,6 +496,8 @@ func connectWorkspace(ctx context.Context, token slackclient.Token, db *cache.DB
 		}
 		if err := db.ReplaceWorkspaceReadState(client.TeamID(), updates); err != nil {
 			log.Printf("Warning: bootstrap ReplaceWorkspaceReadState for team=%s: %v", token.TeamName, err)
+		} else {
+			wctx.bootCountsWritten = len(updates) > 0 // fork: read on the first connect, rtm_handler_deleted_fork.go
 		}
 	}
 	mutedItemCount := 0
@@ -590,6 +592,7 @@ func (h *rtmEventHandler) OnConnect() {
 	// after boot had populated them.
 	if firstConnect {
 		debuglog.Backfill("team=%s first connect: skipping catch-up, bootstrap.Run already covered it", h.workspaceID)
+		h.bootCountsStand() // fork: rtm_handler_deleted_fork.go
 	} else {
 		h.syncOnReconnect("reconnect")
 		// emoji_changed events sent while the socket was down are lost;
@@ -667,6 +670,8 @@ func (h *rtmEventHandler) syncOnReconnect(trigger string) bool {
 		refreshChannel: h.refreshChannel,
 		badgeEvents:    h.wsCtx.BadgeEvents,
 		threadsBadge:   &h.wsCtx.ThreadsBadge,
+
+		afterCountsWritten: h.unreadRuns.countsAskedNow(), // fork: rtm_handler_deleted_fork.go
 	}
 	go func() {
 		if err := sync.run(context.Background()); err != nil {

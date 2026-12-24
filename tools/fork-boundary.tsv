@@ -87,7 +87,9 @@ cmd/slk/connect.go	hook	func connectWorkspace	sharedmap.FromMap
 cmd/slk/connect.go	hook	func connectWorkspace	sharedmap.New		
 cmd/slk/connect.go	hook	func connectWorkspace	usernames.NewStore		
 cmd/slk/connect.go	hook	func rtmEventHandler.OnConnect	.BeginBootstrap		
+cmd/slk/connect.go	hook	func rtmEventHandler.OnConnect	.bootCountsStand	on the first connect boot's counts are the connection's counts, when boot wrote them: only then does a message that turns a conversation unread get a record a deletion can read it again by	TestDeletedMessageLeavesUnreadWhatSlkDoesNotHold
 cmd/slk/connect.go	hook	func rtmEventHandler.OnConnect	.mayHaveMissedMessages	the handler notes when the socket came up: a channel's synced stamp from before it is not kept by a message that arrives (keepSyncedOnArrival)	TestArrival_DoesNotMakeAChannelFreshThatWasLastReadBeforeTheSocketCameUp
+cmd/slk/connect.go	hook	func rtmEventHandler.syncOnReconnect	.countsAskedNow	hands the pass what to call once its counts are in the cache; until then the cache's word that a conversation is read is not Slack's and no record is made on it	TestDeletedMessageReadsAgainAfterAReconnectsCounts
 cmd/slk/connect.go	hook	func rtmEventHandler.syncOnReconnect	.mayHaveMissedMessages	as in OnConnect, for a wake, which comes here with no OnConnect	TestArrival_DoesNotMakeAChannelFreshThatWasLastReadBeforeAWake
 cmd/slk/connect.go	hook	func rtmEventHandler.syncOnReconnect	threadsBadge		
 cmd/slk/connect.go	inplace	func connectWorkspace			
@@ -317,6 +319,7 @@ cmd/slk/main.go	arm	func main	case "gui":
 cmd/slk/main.go	arm	func main	case "herdr":		
 cmd/slk/main.go	inplace	func main			
 cmd/slk/main.go	inplace	func run			
+cmd/slk/markread.go	hook	func rtmEventHandler.OnChannelMarked	.forgetConversation	a mark from Slack can move the read cursor back over messages the cache does not hold, so the conversation's record of where its unread messages began is dropped	TestDeletedMessageLeavesUnreadWhatSlkDoesNotHold
 cmd/slk/markread.go	hook	func rtmEventHandler.OnThreadMarked	.ThreadNewestActivity		
 cmd/slk/markread.go	hook	func rtmEventHandler.OnThreadMarked	threadMarkReadState		
 cmd/slk/markread.go	inplace	func rtmEventHandler.OnThreadMarked			
@@ -361,8 +364,10 @@ cmd/slk/rail_unread_test.go	removed		func noThreadsUnread
 cmd/slk/rail_unread_test.go	removed		func seedSubscribedThread		
 cmd/slk/rail_unread_test.go	decl		func threadsUnreadWorkspace		
 cmd/slk/reconnect_sync.go	hook	func reconnectSync.refreshUnreadState	.apply		
+cmd/slk/reconnect_sync.go	hook	func reconnectSync.refreshUnreadState	.countsWritten	tells whoever started the pass that Slack's counts are in the cache; upstream writes them and tells only the UI	TestDeletedMessageReadsAgainAfterAReconnectsCounts
 cmd/slk/reconnect_sync.go	hook	func reconnectSync.run	.sendCacheWatermark		
 cmd/slk/reconnect_sync.go	member	type reconnectClient	GetUnreadCounts		
+cmd/slk/reconnect_sync.go	member	type reconnectSync	afterCountsWritten	what the pass calls once it wrote Slack's counts (countsWritten)	TestDeletedMessageReadsAgainAfterAReconnectsCounts
 cmd/slk/reconnect_sync.go	member	type reconnectSync	threadsBadge		
 cmd/slk/reconnect_sync.go	inplace	func reconnectSync.refreshUnreadState			
 cmd/slk/reconnect_sync.go	inplace	func reconnectSync.run			
@@ -385,8 +390,10 @@ cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.cacheEdited	an edit 
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.dispatchBackgroundThreadReply		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.keepArrived	the arrival's row is written through keepArrived, which logs a write the cache refused and hands its answer to the marks below: an arrival the cache did not keep leaves the channel with no synced stamp, where upstream dropped the error and stamped it, and for 30 s an opening drew the cache without the message and asked nothing	TestArrival_ThatTheCacheDidNotKeepLeavesTheChannelUnstamped
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.keepSyncedOnArrival	a message that arrives moves the channel's synced stamp only when the channel was read since the socket came up; upstream stamps every channel a message arrives in, and one last read before that, or never, was drawn for 30 s from a cache without what was sent meanwhile, with nothing asked of Slack	TestArrival_DoesNotMakeAChannelFreshThatWasLastReadBeforeTheSocketCameUp
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.noteUnreadRun	records the message that turns a read conversation unread, ahead of upstream's write of has_unread, so a later deletion can know every unread message of the conversation is in the cache	TestDeletedMessageGuards
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	.shouldNotify		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessage	newUserNameFill		
+cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnMessageDeleted	.uncountDeleted	a deleted message stops counting as a mention and as unread, as in the Slack app; upstream marks the cached message deleted and leaves the badge and the unread flag until the next mark	TestDeletedMentionLeavesTheBadge
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionAdded	.cacheReaction		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionAdded	.reactionReachesUI		
 cmd/slk/rtm_handler.go	hook	func rtmEventHandler.OnReactionRemoved	.cacheReaction		
@@ -397,6 +404,7 @@ cmd/slk/rtm_handler.go	member	type rtmEventHandler	everyMessageSince	the instant
 cmd/slk/rtm_handler.go	member	type rtmEventHandler	fetchView		
 cmd/slk/rtm_handler.go	member	type rtmEventHandler	followedThreads		
 cmd/slk/rtm_handler.go	member	type rtmEventHandler	presenceDedupe		
+cmd/slk/rtm_handler.go	member	type rtmEventHandler	unreadRuns	the conversations this handler saw turn unread, each with the message that turned it, read when a message is deleted	TestDeletedMessageGuards
 cmd/slk/rtm_handler.go	member	type rtmEventHandler	userNames		
 cmd/slk/rtm_handler.go	inplace	func rtmEventHandler.OnEphemeralMessage			
 cmd/slk/rtm_handler.go	inplace	func rtmEventHandler.OnMessage			
@@ -534,6 +542,7 @@ cmd/slk/users.go	inplace	func resolveUserCached
 cmd/slk/workspace.go	member	type WorkspaceContext	LastVisitedByChannel		
 cmd/slk/workspace.go	member	type WorkspaceContext	ThreadsBadge		
 cmd/slk/workspace.go	member	type WorkspaceContext	UserNames		
+cmd/slk/workspace.go	member	type WorkspaceContext	bootCountsWritten	whether boot wrote Slack's counts to the cache, which the handler reads on its first connect (bootCountsStand)	TestDeletedMessageLeavesUnreadWhatSlkDoesNotHold
 cmd/slk/workspace.go	member	type WorkspaceContext	selfStatus		
 cmd/slk/workspace.go	inplace	type WorkspaceContext			
 cmd/slk/workspace_bot_test.go	hook	func TestWorkspaceBotClassificationConcurrentDMSweep	usernames.FromMap		

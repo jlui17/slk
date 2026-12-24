@@ -39,6 +39,9 @@ type rtmEventHandler struct {
 	// fork: the Unix second since which every message reached this
 	// handler (mayHaveMissedMessages, rtm_handler_fork.go).
 	everyMessageSince atomic.Int64
+	// fork: the conversations this handler saw turn unread
+	// (rtm_handler_deleted_fork.go).
+	unreadRuns unreadRuns
 
 	presenceDedupe presenceDedupe
 
@@ -432,6 +435,7 @@ func (h *rtmEventHandler) OnMessage(channelID, userID, ts, text, threadTS, subty
 	// see it, so it must not draw them to the channel either.
 	shouldMarkChannel := channelEligible && !isSelfMessage && !changed && !hidden && !core.IsSystemNoticeSubtype(subtype)
 	if h.db != nil && shouldMarkChannel {
+		h.noteUnreadRun(channelID, ts) // fork: rtm_handler_deleted_fork.go, ahead of the write it reads
 		if err := h.db.UpdateChannelReadState(channelID, "", true); err != nil {
 			log.Printf("Warning: failed to set has_unread for %s: %v", channelID, err)
 		}
@@ -659,6 +663,7 @@ func (h *rtmEventHandler) OnMessageDeleted(channelID, ts string) {
 	if err := h.db.DeleteMessage(channelID, ts); err != nil {
 		log.Printf("Warning: failed to soft-delete cached message %s/%s: %v", channelID, ts, err)
 	}
+	h.uncountDeleted(channelID, ts) // fork: rtm_handler_deleted_fork.go
 	// Dispatched for every workspace, tagged (contract:
 	// ui.NewMessageMsg.TeamID): a deletion in a background workspace
 	// must retract from thread-scoped consumers what the tagged reply

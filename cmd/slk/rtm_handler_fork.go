@@ -156,6 +156,7 @@ func (h *rtmEventHandler) onGrid() bool {
 // message that arrives.
 func (h *rtmEventHandler) mayHaveMissedMessages() {
 	h.everyMessageSince.Store(time.Now().Unix())
+	h.unreadRuns.forget() // rtm_handler_deleted_fork.go
 }
 
 // keepArrived writes a message that arrived to the cache and answers
@@ -167,6 +168,7 @@ func (h *rtmEventHandler) keepArrived(msg cache.Message) error {
 	err := h.db.UpsertMessage(msg)
 	if err != nil {
 		log.Printf("warning: the cache did not keep the message that arrived in %s, which is left with no synced stamp: %v", msg.ChannelID, err)
+		h.unreadRuns.forget() // the cache lacks a message: rtm_handler_deleted_fork.go
 	}
 	return err
 }
