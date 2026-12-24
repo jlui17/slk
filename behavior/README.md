@@ -147,7 +147,11 @@ The rules. `harness/static-check.mjs` holds the ones a program can check.
 - A test that needs Chrome says so with `chromeForThisFile()` at its file's
   top and shares the file's Chrome. It runs through the runner only. Every test of that file waits for the
   Chrome, so a test that needs none lives in another file, and the area's
-  page tests share as few files as they can.
+  page tests share as few files as they can. A file whose tests need two
+  pages of one app at once calls `chromeForThisFile()` a second time, for a
+  second browser with a profile of its own, and waits for two Chromes
+  (`harness/test/page-second-chrome.test.mjs`); a tab behind another, or
+  two pages that share a cookie, has no door yet.
 - An entry the harness cannot test yet is declared with
   `behavior.todo(id, sentence, why)`.
 

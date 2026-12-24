@@ -29,10 +29,14 @@ export function shotsFolder() {
   return fs.mkdtempSync(path.join(process.env.SLK_BEHAVIOR_RUN_DIR, 'slk-behavior-shots-'));
 }
 
-// chromeForThisFile is called once, at a test file's top. Before the
-// file's first test it waits for a slot and starts Chrome; after its last
-// it closes Chrome, which lets the file's process end and give the slot
-// back. It answers
+// chromeForThisFile is called at a test file's top, once for each Chrome
+// the file needs: once, but for a file whose tests need two pages of one
+// app at the same time, which calls it again for a second browser of the
+// reader's (a profile of its own, in by the way in, and a second slot).
+// Two pages in one Chrome, a tab behind another or two that share a
+// cookie, have no door. Before the file's first test each call waits for
+// a slot and starts its Chrome; after its last it closes that Chrome,
+// which lets the file's process end and give the slot back. It answers
 //   open(w, app)   follows the way in (the token address of w.gui()) and
 //                  answers the page
 export function chromeForThisFile({ width = 1400, height = 900 } = {}) {
