@@ -2,7 +2,6 @@ package claudesession
 
 import (
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -48,6 +47,9 @@ type Item struct {
 	Tool   string // ItemTool: the tool's name, "Bash", "Read", "slack send_message"
 	Detail string // ItemTool: what it acts on, one line
 	Failed bool   // ItemTool: its result was an error
+	// ItemTool: it ran when the reader interrupted the turn, and was
+	// stopped; it did not fail.
+	Stopped bool `json:",omitempty"`
 	// ItemWorkEnd: the kind of the work that ended.
 	WorkKind WorkKind
 	// BySlk marks an ItemPrompt slk sent by itself: the message that
@@ -55,6 +57,10 @@ type Item struct {
 	BySlk  bool
 	At     time.Time
 	toolID string
+	// ItemTool: Claude went on after its failure (a line of its own came
+	// after the call's result): no later interrupt stopped it
+	// (stoppedCalls).
+	settled bool
 	// ItemTool, past its line (toolfacts.go): Bash's output, an edit's
 	// lines and counts, TodoWrite's list.
 	Output         string
@@ -62,6 +68,12 @@ type Item struct {
 	Added, Removed int
 	Diff           string
 	Todos          []Todo
+	// ItemTool: the command whole, when Detail's one line is not all of
+	// it (toolfacts.go).
+	Whole string `json:",omitempty"`
+	// ItemTurnEnd: how many items before it its turn's first item
+	// stands (turn.go), 0 when slk did not see the turn start.
+	Span int `json:",omitempty"`
 	// ItemLost: the work the session ran in the background when slk lost
 	// it, and whether slk had missed lines of it (lostwork.go).
 	Work        []Work `json:",omitempty"`
@@ -90,9 +102,16 @@ type Transcript struct {
 	State     pinned.SessionState
 	Since     time.Time
 	Items     []Item
-	Dropped   int   // items dropped from the start, past maxItems
-	Asks      []Ask // open, oldest first
-	Exit      *Exit // set once claude exited
+	Dropped   int // items dropped from the start, past maxItems
+	// Prompts counts the reader's prompts it has had, the dropped ones
+	// too: the page tells by it that a message he just sent is in the
+	// transcript slk drew (session.js, placeSent). slk keeps it with the
+	// items and a restored transcript counts on from it (EncodeItems): a
+	// page outlives a slk that starts again, and a count that began again
+	// at 0 never passed what the page had when he sent.
+	Prompts int
+	Asks    []Ask // open, oldest first
+	Exit    *Exit // set once claude exited
 	// Lost says how the session went when its process is gone and nobody
 	// ended it (lost.go): State is Stopped, and Session shows it Following
 	// (lost between turns) or Halted. LostQuestion is what it asked when
@@ -135,11 +154,14 @@ type Transcript struct {
 	// in (its prompt event), oldest first: their items are here already.
 	echo []string
 	// keptEcho is the prompt a restored transcript's kept items end
-	// with: slk kept it at the press, before its prompt event came, so the
-	// replay's next event may be that prompt's (Restored).
+	// with, or have before the call that ran when he sent it: slk kept
+	// it at the press, before its prompt event came, so the replay's
+	// next event may be that prompt's (Restored).
 	keptEcho string
 	// What it runs in the background (work.go).
 	workTrack
+	// The turn that runs (turn.go).
+	turnTrack
 }
 
 const (
@@ -155,6 +177,7 @@ const (
 // first message as its first prompt.
 func NewTranscript(key, folder, first string, now time.Time) *Transcript {
 	t := &Transcript{Key: key, Folder: folder, StartedAt: now, tools: map[string]int{}}
+	t.turnKnown()
 	t.setState(pinned.StateWorking, now)
 	t.add(Item{Kind: ItemPrompt, Text: cut(first, maxText), At: now})
 	t.echo = append(t.echo, first)
@@ -191,12 +214,28 @@ func (t *Transcript) OpenAsk() *Ask {
 	return &t.Asks[0]
 }
 
-// Prompted records the reader's prompt, sent to the session.
+// Prompted records the reader's prompt, sent to the session. One sent
+// while a call runs stands before that call: the call is the
+// transcript's last item while it runs (the panel's line that says what
+// runs now), so the prompt has from the start the place it keeps, and
+// nothing moves it when the call is done.
 func (t *Transcript) Prompted(text string, now time.Time) {
 	if t.State == pinned.StateStopped {
 		return
 	}
-	t.add(Item{Kind: ItemPrompt, Text: cut(text, maxText), At: now})
+	t.turnKnown()
+	it := Item{Kind: ItemPrompt, Text: cut(text, maxText), At: now}
+	if n := len(t.Items); t.State == pinned.StateWorking && n > 0 && t.Items[n-1].Kind == ItemTool && !t.Items[n-1].Failed {
+		call := t.Items[n-1]
+		t.Items[n-1] = it
+		t.Prompts++
+		t.add(call)
+		if _, ok := t.tools[call.toolID]; ok {
+			t.tools[call.toolID] = len(t.Items) - 1
+		}
+	} else {
+		t.add(it)
+	}
 	t.echo = append(t.echo, text)
 	t.settle(now, true)
 }
@@ -260,6 +299,11 @@ func (t *Transcript) Apply(e Event, now time.Time) {
 		t.Seen = e.N
 	}
 	t.live = e.N == 0 || e.N > t.replayTo
+	if t.live {
+		t.turnKnown()
+	} else {
+		t.turnTakenUp() // a turn the replay begins began while slk was away
+	}
 	kept := t.keptEcho
 	t.keptEcho = "" // only the next event can be the kept prompt's
 	if e.Prompt != nil && kept != "" && e.Prompt.Text == kept {
@@ -345,6 +389,9 @@ type line struct {
 	IsError        bool     `json:"is_error"`
 	DurationMS     int64    `json:"duration_ms"`
 	Errors         []string `json:"errors"`
+	// result: why the turn ended, in claude's word, "" from one that
+	// gives none; "aborted_tools" for an interrupt while calls ran.
+	TerminalReason string `json:"terminal_reason"`
 	// system/init, result: a value of any other shape is not a word and
 	// must not cost the line.
 	FastModeState json.RawMessage `json:"fast_mode_state"`
@@ -428,6 +475,9 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 			}
 		}
 		if own {
+			for i := len(t.Items) - 1; i >= 0 && t.Items[i].Kind == ItemTool; i-- {
+				t.Items[i].settled = t.Items[i].Failed
+			}
 			t.settle(now, true)
 		}
 	case "user":
@@ -442,9 +492,14 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 		}
 	case "result":
 		t.saidFast(l.FastModeState)
+		if l.Subtype == "error_during_execution" && (l.TerminalReason == "" || l.TerminalReason == "aborted_tools") {
+			t.stoppedCalls()
+		}
 		if words := turnEnd(l); words != "" {
 			t.add(Item{Kind: ItemTurnEnd, Text: words, At: now})
+			t.Items[len(t.Items)-1].Span = t.turnSpan()
 		}
+		t.turnEnded()
 		t.settle(now, false)
 	case "control_request":
 		if l.Request != nil && l.Request.Subtype == "can_use_tool" && l.RequestID != "" && !t.asked(l.RequestID) {
@@ -521,6 +576,7 @@ func (t *Transcript) settle(now time.Time, inTurn bool) {
 
 func (t *Transcript) setState(s pinned.SessionState, now time.Time) {
 	if t.State != s {
+		t.turnState(s, now) // turn.go
 		t.State, t.Since = s, now
 	}
 	t.Gen++
@@ -546,6 +602,9 @@ func (t *Transcript) dropAsk(id string) {
 }
 
 func (t *Transcript) add(it Item) {
+	if it.Kind == ItemPrompt && !it.BySlk {
+		t.Prompts++
+	}
 	t.Items = append(t.Items, it)
 	t.thin()
 	if len(t.Items) > maxItems {
@@ -563,6 +622,30 @@ func (t *Transcript) add(it Item) {
 	t.Gen++
 }
 
+// stoppedCalls marks the calls an interrupt stopped: the ones at the
+// transcript's end, which ran when the turn was interrupted. claude
+// gives each an error for its result (testdata/real-interrupted.jsonl),
+// which is no failure of the call's. A call that failed before the
+// turn went on to something else stays failed, and one that was done by
+// then (a command it started in the background) is as it was.
+//
+// A call whose failure Claude had gone on from is a failure still: a
+// line of Claude's own came after its result (settled), a thought with
+// no words too, so the command that failed while another still ran, and
+// the one he interrupts Claude's thinking about, keep their mark. An
+// interrupt that claude says aborted no call stops none (the caller:
+// its reason for the turn's end is another than "aborted_tools"). A
+// claude that gives no reason, interrupted before its first line after
+// a failure, reads as interrupted in that call (docs/fork.md, "His
+// interrupt is no failure").
+func (t *Transcript) stoppedCalls() {
+	for i := len(t.Items) - 1; i >= 0 && t.Items[i].Kind == ItemTool && t.Items[i].Failed; i-- {
+		if !t.Items[i].settled {
+			t.Items[i].Failed, t.Items[i].Stopped = false, true
+		}
+	}
+}
+
 // turnEnd words a result line as T3 Code's turn footer does: "Worked
 // for 42 s", "Interrupted after 3 s", or a failed turn with claude's own
 // errors. A turn that ended well in under half a second did no work to
@@ -571,10 +654,7 @@ func (t *Transcript) add(it Item) {
 // 0), and "Worked for 0 s" said it worked.
 func turnEnd(l line) string {
 	secs := int((time.Duration(l.DurationMS) * time.Millisecond).Round(time.Second) / time.Second)
-	took := fmt.Sprintf("%d s", secs)
-	if secs >= 60 {
-		took = fmt.Sprintf("%d min %d s", secs/60, secs%60)
-	}
+	took := Took(time.Duration(secs) * time.Second)
 	switch {
 	case l.Subtype == "success" && !l.IsError:
 		if secs == 0 {
@@ -592,12 +672,19 @@ func turnEnd(l line) string {
 }
 
 // toolLine is a tool call in one line: its name, and the one input field
-// that says what it acts on.
+// that says what it acts on. A search says what it looks for, and where
+// when it names a place: "func Hit in internal".
 func toolLine(name string, in map[string]any) (tool, detail string) {
 	tool = name
 	if rest, ok := strings.CutPrefix(name, "mcp__"); ok {
 		server, fn, _ := strings.Cut(rest, "__")
 		tool = strings.TrimSpace(server + " " + fn)
+	}
+	if pattern, _ := in["pattern"].(string); strings.TrimSpace(pattern) != "" {
+		if path, _ := in["path"].(string); strings.TrimSpace(path) != "" {
+			return tool, oneLine(strings.TrimSpace(pattern) + " in " + strings.TrimSpace(path))
+		}
+		return tool, oneLine(pattern)
 	}
 	for _, k := range []string{"command", "file_path", "notebook_path", "path", "pattern", "url", "query", "description", "prompt"} {
 		if v, ok := in[k].(string); ok && strings.TrimSpace(v) != "" {

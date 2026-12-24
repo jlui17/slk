@@ -1872,6 +1872,11 @@ const clockChanges = {
   'read.mjs:147': 'the skew: a minute with no input',
   'read.mjs:151': 'the skew: a minute more',
   'read.mjs:181': 'the skew: a minute with no input, in each box',
+  'session-sent.mjs:278': 'the page\'s 30 s wait for slk\'s word on a sent message made 700 ms; its other timers run as asked',
+  'session-stream.mjs:376': 'Date set to the second slk drew the frame at, so the page\'s clock agrees with slk\'s and the turn\'s line counts on',
+  'session-stream.mjs:379': 'Date three seconds on',
+  'session-stream.mjs:381': 'Date a minute on',
+  'session-stream.mjs:383': 'Date given back',
 };
 const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 {

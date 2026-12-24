@@ -86,34 +86,39 @@ func ValidSessionID(id string) bool { return sessionIDRE.MatchString(id) }
 // to it bumps V and an older copy is not shown. A copy from before Work
 // has none, which reads as no work known; an end from before WorkKind
 // has none, and the page sets what ended in the code face, as it did.
+// Prompts is the transcript's count of the reader's prompts as of those
+// items (Transcript.Prompts): the page tells by it that slk has a
+// message he sent, and a count that began again at 0 after a restart
+// said "Not sent" of one slk had taken. A copy from before it has 0.
 type savedItems struct {
-	V     int       `json:"v"`
-	Items []Item    `json:"items"`
-	Work  WorkState `json:"work"`
+	V       int       `json:"v"`
+	Items   []Item    `json:"items"`
+	Work    WorkState `json:"work"`
+	Prompts int       `json:"prompts,omitempty"`
 }
 
 const savedItemsV = 1
 
-// EncodeItems is items, and the work the session ran as of the last of
-// them, as slk keeps them.
-func EncodeItems(items []Item, work WorkState) ([]byte, error) {
-	return json.Marshal(savedItems{V: savedItemsV, Items: items, Work: work})
+// EncodeItems is items, and the work the session ran and the prompts
+// its transcript counted as of the last of them, as slk keeps them.
+func EncodeItems(items []Item, work WorkState, prompts int) ([]byte, error) {
+	return json.Marshal(savedItems{V: savedItemsV, Items: items, Work: work, Prompts: prompts})
 }
 
-// DecodeItems is the items and the work EncodeItems kept; a copy of
-// another version is none.
-func DecodeItems(b []byte) ([]Item, WorkState, error) {
+// DecodeItems is the items, the work and the count of prompts
+// EncodeItems kept; a copy of another version is none.
+func DecodeItems(b []byte) ([]Item, WorkState, int, error) {
 	if len(b) == 0 {
-		return nil, WorkState{}, nil
+		return nil, WorkState{}, 0, nil
 	}
 	var s savedItems
 	if err := json.Unmarshal(b, &s); err != nil {
-		return nil, WorkState{}, err
+		return nil, WorkState{}, 0, err
 	}
 	if s.V != savedItemsV {
-		return nil, WorkState{}, nil
+		return nil, WorkState{}, 0, nil
 	}
-	return s.Items, s.Work, nil
+	return s.Items, s.Work, s.Prompts, nil
 }
 
 // Restored is the session r records, as slk shows it after a restart,
@@ -128,8 +133,14 @@ func Restored(key string, r Record, items []Item, now time.Time) *Transcript {
 		folder += "/.claude/worktrees/" + r.Worktree
 	}
 	t := &Transcript{Key: key, Folder: folder, StartedAt: r.StartedAt, Worktree: r.Worktree, Options: r.Options, Items: items, tools: map[string]int{}}
-	if n := len(items); n > 0 && items[n-1].Kind == ItemPrompt {
-		t.keptEcho = withNote(items[n-1].Text, items[n-1].Note)
+	// The prompt slk kept at the press: the last item, or the one before
+	// the call that ran when he sent it (Prompted).
+	at := len(items) - 1
+	if at > 0 && items[at].Kind == ItemTool && !items[at].Failed {
+		at--
+	}
+	if at >= 0 && items[at].Kind == ItemPrompt {
+		t.keptEcho = withNote(items[at].Text, items[at].Note)
 	}
 	t.Seen, t.Run = r.ItemsN, r.ItemsRun
 	t.State, t.Since = pinned.StateStopped, r.StateAt
@@ -196,6 +207,7 @@ func (t *Transcript) Continued(message string, bySlk bool, now time.Time) (sent 
 		t.add(Item{Kind: ItemInfo, Text: "Continued.", At: now})
 	}
 	sent = withNote(message, note)
+	t.turnKnown()
 	t.add(Item{Kind: ItemPrompt, Text: cut(message, maxText), Note: note, BySlk: bySlk, At: now})
 	t.echo = append(t.echo, sent)
 	t.setState(pinned.StateWorking, now)
@@ -225,6 +237,7 @@ func (t *Transcript) Adopted(s HostSession, now time.Time) {
 	t.replayTo = s.N
 	t.missed(s.Lost, now) // work.go
 	t.setState(pinned.StateFollowing, now)
+	t.turnTakenUp() // a turn or an ask it is in began while slk was away
 	if s.InTurn {
 		t.setState(pinned.StateWorking, now)
 	}

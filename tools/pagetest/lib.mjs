@@ -213,6 +213,17 @@ const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
 // or a function that says it as each comes) and settles each in its
 // outcomes part, as slk would.
 //
+// A prompt to the Claude Code session (send-to-session) settles done the
+// same way, in a commit of the outcomes alone handledMs after its 202
+// answer, unless the check's outcomes part names it by then: slk says how
+// each ended once the host answered, and the page waits for that word by
+// the clock (session.js, sendWaitMs). A check that says how they end
+// itself, later, says so (answersSends, or a function that says it as
+// each comes). A prompt is no mover: a commit by one that moves slk's
+// place, after the stub settled it, is no split order and does not
+// throw (chosen-commits.mjs pushes one for every type that moves
+// nothing).
+//
 // As slk does for a reader with pinned threads, the stub serves the
 // pinned sidebar of a day of them (fixture/pinned/day.html), in its
 // first commit, unless the check serves its own pinned part ('' for
@@ -226,7 +237,7 @@ const slowStart = Number(process.env.PAGE_TEST_SLOW_START) || 0;
 // would have for it (one that moves nothing). build is slk's build, which
 // the frame and every commit event name (s.build): a stub with another
 // plays a slk that was updated.
-export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, refusesStale = true, splitSettle = false, rows = [], appHost = '', firstView = false, build = '0123456789abcdef' }) {
+export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, answersSends = false, refusesStale = true, splitSettle = false, rows = [], appHost = '', firstView = false, build = '0123456789abcdef' }) {
   const s = { build, versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process: crypto.randomBytes(8).toString('hex'), url: '', appSeen: [] };
   s.requests = []; // every request the stub got, as 'METHOD /path', in order
   s.counter = () => ({ process: s.process, n: s.place });
@@ -243,6 +254,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
   const handling = new Map(); // ids of movers being handled -> whether the check answers it
   const took = new Set(); // the ids slk took (all but quiet types')
   const settled = new Set(); // ids the stub settled done
+  const prompts = new Set(); // those of them that are prompts to the session, which move nothing
   const named = (id) => (part('outcomes') || '').includes(`data-id="${esc(id)}"`);
   const withSettled = (html) => {
     const more = [...settled].filter((id) => !(html || '').includes(`data-id="${esc(id)}"`)).map((id) => `<i data-id="${esc(id)}" data-state="done"></i>`).join('');
@@ -296,7 +308,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
       handling.delete(opts.by);
       settled.add(opts.by);
       names.add('outcomes');
-    } else if (moved && opts.by && settled.has(opts.by) && !s.splitSettle) {
+    } else if (moved && opts.by && settled.has(opts.by) && !prompts.has(opts.by) && !s.splitSettle) {
       throw new Error(`a commit by ${opts.by} moves slk's place after the stub settled it (slk settles a mover in the commit of its move): name splitSettle for slk's split order, or answersMovers`);
     }
     const c = { version: ++s.version, by: '', before, place: before, parts: {} };
@@ -466,6 +478,20 @@ export async function stub({ part: served, action, other, parts = [], versions =
               setTimeout(() => {
                 if (!handling.delete(b.id) || answers || named(b.id)) return;
                 settled.add(b.id);
+                s.push('outcomes', { by: b.id });
+              }, handledMs);
+            }
+            return end(...a);
+          };
+        }
+        if (b.type === 'send-to-session' && !(typeof answersSends === 'function' ? answersSends() : answersSends)) {
+          const end = res.end.bind(res);
+          res.end = (...a) => {
+            if (res.statusCode === 202) {
+              setTimeout(() => {
+                if (named(b.id)) return;
+                settled.add(b.id);
+                prompts.add(b.id);
                 s.push('outcomes', { by: b.id });
               }, handledMs);
             }

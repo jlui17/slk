@@ -23,16 +23,18 @@ func TestRenderSessionPanel_NoSession(t *testing.T) {
 		t.Errorf("no thread draws %q", got)
 	}
 	got := renderSessionPanel(SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100"})
-	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-resumes="false" data-connecting="false" data-placeholder="" data-prestart="false" data-choice="" data-continues=""></div>`; got != want {
+	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-resumes="false" data-connecting="false" data-placeholder="" data-prestart="false" data-choice="" data-continues="" data-prompts="0"></div>`; got != want {
 		t.Errorf("no session draws\n%s\nwant\n%s", got, want)
 	}
 }
 
-// Each item kind draws as its own line; Working adds its turning arc;
+// Each item kind draws as its own line; Working ends the transcript with
+// the line that says what it does now, under its turning arc;
 // a running session has Stop, and every session Hide.
 func TestRenderSessionPanel_Transcript(t *testing.T) {
 	v := sessionPanelOf(pinned.StateWorking)
 	v.Earlier = 3
+	v.Prompts = 7
 	v.Items = []SessionItem{
 		{Kind: SessionItemYou, Text: "/follow-slack-thread https://example.slack.com/archives/C1/p1000100"},
 		{Kind: SessionItemText, Text: "Reading the thread.\n\nRun `make build` then:\n```sh\ngo test ./...\n```"},
@@ -46,13 +48,17 @@ func TestRenderSessionPanel_Transcript(t *testing.T) {
 	got := renderSessionPanel(v)
 	for _, h := range []string{
 		`data-state="session-working"`, `data-running="true"`, `data-placeholder="Tell it what to do on this computer"`,
+		`data-prompts="7"`, // the reader's prompts in the whole transcript (session.js, placeSent)
 		`<p class="sp-earlier">3 earlier lines not shown.</p>`,
 		`<div class="sp-you"><p>/follow-slack-thread https://example.slack.com/archives/C1/p1000100</p></div>`,
 		`<p>Reading the thread.</p><p>Run <code>make build</code> then:</p><div class="md-code"><span class="md-lang">sh</span><pre><code>go <span class="hl-k">test</span> ./...</code></pre><button type="button" class="md-copy" title="Copy the code">Copy</button></div>`,
-		`<b>Bash</b> <code>git status --short</code></p>`,
-		`<b>Read</b> <code>/src/kiosk/notes.md</code><span class="sp-failed">`, `failed</span>`,
-		`<p class="sp-answer">Denied: not now · <b>Bash</b> <code>git push</code></p>`,
+		`<span class="sp-verb">Ran</span> <span class="sp-det" title="git status --short"><span class="sp-w">git</span> <span class="sp-w">status</span> <span class="sp-w">--short</span></span>` + sessionChevron + `</summary>`,
+		`<span class="sp-verb">Read</span> <span class="sp-det" title="/src/kiosk/notes.md"><span class="sp-w">notes.md</span></span> <span class="sp-failed">`, `failed</span>`,
+		// His answer to an ask is a quiet line in a call's shape: his mark,
+		// slk's word for the answer, then what was asked and his words.
+		`<p class="sp-tool sp-answer">` + pinnedIcon("person", "") + `<span class="sp-verb">Denied:</span> <span class="sp-det" title="run git push · not now">run git push · not now</span></p>`,
 		`<p class="sp-turn">Turn ended, 42 s</p>`, `<pre class="sp-note">not json</pre>`,
+		`<span class="sp-verb">Thinking</span></p></div><div class="sp-card"`,
 		`<p class="sp-working"><svg class="i spin"`, `data-action="stop-session" data-key="X"`, `data-action="panel" data-key="s"`,
 		`<span class="sp-folder">/src/kiosk</span><span class="sp-age">· started 12 min ago</span>`,
 	} {
@@ -152,9 +158,8 @@ func TestRenderSessionPanel_WhatALostSessionRanInTheBackground(t *testing.T) {
 	got := renderSessionPanel(v)
 	for _, want := range []string{
 		`<span>slk lost the session here.</span></p><div class="sp-lostwork"><p>It ran this in the background, which the session that comes back cannot reach:</p><ul><li><b>Command</b> <code>npm run dev &lt;x&gt;</code></li><li><b>Agent</b> <span>Review &amp; fix</span></li></ul></div>`,
-		"<span class=\"sp-said\">Continue.\n\nNote from slk: &lt;b&gt;</span></summary></details>",
-		`<div class="sp-you"><p>mine</p></div><details class="sp-you sp-byslk" data-fold="s2"><summary><svg`,
-		`<span class="sp-by">slk sent this by itself:</span> <span class="sp-said">Note two</span></summary></details>`,
+		"<span class=\"sp-said\">Continue.\n\nNote from slk: &lt;b&gt;</span>" + sessionChevron + "</summary></details>",
+		`<div class="sp-you"><p>mine</p></div><details class="sp-you sp-byslk" data-fold="s2"><summary><span class="sp-by">slk sent this by itself:</span> <span class="sp-said">Note two</span>` + sessionChevron + `</summary></details>`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %s in\n%s", want, got)
@@ -182,7 +187,7 @@ func TestRenderSessionPanel_ASessionThatComesBack(t *testing.T) {
 		Items: []SessionItem{{Kind: SessionItemLost, Text: "slk lost the session here <b>"}, {Kind: SessionItemYou, Text: "Continue.", BySlk: true}, {Kind: SessionItemYou, Text: "mine"}}}
 	got := renderSessionPanel(v)
 	for _, want := range []string{`data-running="false" data-resumes="true"`, `data-action="` + ActionStopSession + `"`, `<div class="sp-card" data-slot="card"></div>`,
-		`<p class="sp-lost"><svg`, `slk lost the session here &lt;b&gt;`, `<details class="sp-you sp-byslk" data-fold="s1"><summary><svg class="i sp-chev"`, `<span class="sp-by">slk sent this by itself:</span> <span class="sp-said">Continue.</span></summary></details>`, `<div class="sp-you"><p>mine</p></div>`} {
+		`<p class="sp-lost"><svg`, `slk lost the session here &lt;b&gt;`, `<details class="sp-you sp-byslk" data-fold="s1"><summary><span class="sp-by">slk sent this by itself:</span> <span class="sp-said">Continue.</span><svg class="i sp-chev"`, `<div class="sp-you"><p>mine</p></div>`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %s in\n%s", want, got)
 		}

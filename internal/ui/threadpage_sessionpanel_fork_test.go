@@ -60,6 +60,49 @@ func TestSessionPanelOf(t *testing.T) {
 	}
 }
 
+// The part draws each turn's line where the turn began: an ended turn's
+// under its prompt, with its words taken from where its end stands; the
+// running turn's with how long it has worked and the two times the page
+// counts on from; one that waits on an ask says how long it had worked
+// when it came to ask, with no times to count on from; and one that
+// began above what the panel shows has its line first.
+func TestSessionPanelOf_ATurnsLineStandsWhereTheTurnBegan(t *testing.T) {
+	k := pinned.Key{Team: "T1", Channel: "C1", Thread: "1700000000.000100"}
+	base := gui.SessionPanel{TeamID: "T1", ChannelID: k.Channel, ThreadTS: k.Thread}
+	v := sessionPanelOf(base, replayed(t, "plain", k, 10), fixNow)
+	if len(v.Turns) != 1 || v.Turns[0].At != 0 || !v.Turns[0].Under || !strings.HasPrefix(v.Turns[0].Text, "Worked for ") || v.Turns[0].Took != "" || v.Items[5].Kind != gui.SessionItemTurn || v.Items[5].Text != "" {
+		t.Errorf("an ended turn: %+v, its end %+v", v.Turns, v.Items[5])
+	}
+	v = sessionPanelOf(base, replayed(t, "plain", k, 6), fixNow)
+	want := gui.SessionTurn{At: 0, Under: true, Text: "Working for", Took: "25 min 0 s", Since: fixAgo(25 * time.Minute).Unix(), Now: fixNow.Unix()}
+	if len(v.Turns) != 1 || v.Turns[0] != want {
+		t.Errorf("a running turn: %+v, want %+v", v.Turns, want)
+	}
+	v = sessionPanelOf(base, replayed(t, "replaced", k, 9), fixNow)
+	if len(v.Turns) != 1 || v.Turns[0] != (gui.SessionTurn{At: 0, Under: true, Text: "Working for 24 min 0 s"}) {
+		t.Errorf("a turn that waits: %+v", v.Turns)
+	}
+	tr := claudesession.NewTranscript(sessionKey(k), "/work/project", "go", fixNow)
+	evs := hostEvents(t, "plain", k)
+	for range sessionPanelItems {
+		tr.Apply(evs[4], fixNow) // a call
+	}
+	tr.Apply(evs[9], fixNow) // the turn's result
+	v = sessionPanelOf(base, tr, fixNow)
+	if len(v.Turns) != 1 || v.Turns[0].At != 0 || v.Turns[0].Under || v.Earlier != 2 {
+		t.Errorf("a turn that began above the panel's items: %+v, %d earlier", v.Turns, v.Earlier)
+	}
+	// The reader's prompts are counted in the whole transcript: the one
+	// above the panel's items too, and the next one as one more.
+	if v.Items[0].Kind == gui.SessionItemYou || v.Prompts != 1 {
+		t.Errorf("the prompt above the panel's items: %d prompts, first item %+v", v.Prompts, v.Items[0])
+	}
+	tr.Prompted("and the docs", fixNow)
+	if v = sessionPanelOf(base, tr, fixNow); v.Prompts != 2 {
+		t.Errorf("after his next prompt: %d prompts", v.Prompts)
+	}
+}
+
 // A claude that died while a process it started, outside its process
 // group, held its output: the host ends the session and leaves that
 // process running (output_held), and the card's sentence says, after why
@@ -533,6 +576,9 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 	for name, tr := range sessionWorkStates(t, open) { // threadpage_sessionwork_fork_test.go
 		all[name] = build(tr)
 	}
+	for name, tr := range sessionStreamStates(t, open) { // threadpage_sessionstream_fork_test.go
+		all[name] = build(tr)
+	}
 	return all
 }
 
@@ -581,7 +627,13 @@ func lostWorkFixture(t *testing.T, open pinned.Key, unknown bool, work ...claude
 func TestSessionPageFixtures(t *testing.T) {
 	dir := filepath.Join("..", "..", "tools", "pagetest", "fixture", "session")
 	for name, fx := range sessionPageFixtures(t) {
-		for file, html := range map[string]string{"pinned.html": fx.pinned, "thread-state.html": fx.state, "session.html": fx.session} {
+		files := map[string]string{"pinned.html": fx.pinned, "thread-state.html": fx.state, "session.html": fx.session}
+		if strings.HasPrefix(name, "stream-") {
+			// A turn as it comes, line by line: the session part alone
+			// (threadpage_sessionstream_fork_test.go).
+			files = map[string]string{"session.html": fx.session}
+		}
+		for file, html := range files {
 			path := filepath.Join(dir, name, file)
 			if *writeFixtures {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -652,7 +704,7 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 			// The to-do entry it left in progress is one still to do.
 			`<li data-status="pending"><span class="sp-todomark" role="img" aria-label="To do">`},
 		"halted-why": {`data-state="halted"`, `<p class="sp-cnote">slk did not continue it by itself, because the claude host already runs 8 sessions. Stop one first.</p>`},
-		"continued":  {`data-state="session-working"`, `data-running="true"`, `<details class="sp-you sp-byslk" data-fold="s4"><summary><svg class="i sp-chev"`, `<span class="sp-by">slk sent this by itself:</span> <span class="sp-said">Continue where you left off.`, `<p class="sp-lost"><svg`, "slk lost the session here. What it did after this is not shown."},
+		"continued":  {`data-state="session-working"`, `data-running="true"`, `<details class="sp-you sp-byslk" data-fold="s4"><summary><span class="sp-by">slk sent this by itself:</span> <span class="sp-said">Continue where you left off.`, `<p class="sp-lost"><svg`, "slk lost the session here. What it did after this is not shown."},
 		"continued-work": {`data-state="session-working"`, `<span>slk lost the session here.</span></p><div class="sp-lostwork"><p>It ran this in the background, which the session that comes back cannot reach:</p><ul><li><b>Command</b> <code>npm run dev -- --port 5173</code></li><li><b>Agent</b> <span>Review the cache code</span></li></ul></div><details class="sp-you sp-byslk"`,
 			"slk saw these running in the background:\n- command: npm run dev -- --port 5173\n- agent: Review the cache code\nStart again what you still need."},
 		"halted-work": {`data-state="halted"`, `<p class="sp-lost sp-lost-waits">`, `<li><b>Command</b> <code>npm run dev -- --port 5173</code></li>`, "<span><b>slk lost the session while it ran work in the background.</b></span></p>",
@@ -665,26 +717,32 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		"continued-bypass-not-taken": {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, `<p class="sp-turn">slk continued it in Auto, the mode it ran in. Bypass permissions runs only in a start or a continue you press.</p>`, `<span class="sp-on">Mode</span> <b>Auto</b>`},
 		"reconnecting":               {`data-state="session-working"`, `<span class="sp-host">· Reconnecting to the claude host…</span>`},
 		"stopped":                    {`data-state="stopped"`, "<span><b>Stopped by you.</b></span></p>", `<span class="sp-folder">/work/project</span></p>`, `<span class="sp-next">Next session</span>`, `<span class="sp-on">Model</span> <b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`},
-		"steps-running":              {`data-state="session-working"`, `<span class="sp-sumw">Read 3 files, searched 1 time</span>`, `class="sp-todos"`, "<b>Bash</b> <code>go test ./internal/cache/</code></p>"},
-		"steps-asks":                 {`data-state="session-waits"`, "May it run <b>Bash</b> <code>git push origin fix-cache</code>?"},
-		"steps":                      {"Read 3 files, edited 1 file, ran 2 commands, searched 1 time, updated the to-do list, used 1 other tool", "1 failed</span>", "Ran 1 command, updated the to-do list", "4 of 4 done", `<p class="sp-answer">Allowed · <b>Bash</b>`, `data-state="following"`, "Worked for 12 s"},
-		"prestart":                   {`data-prestart="true"`, `<div class="sp-talk" data-slot="talk"></div>`, "<span><b>No session yet.</b></span></p>", `data-action="start-session" data-key="session">Start`, `<span class="sp-next">Next session</span>`},
-		"reading":                    {`data-prestart="true"`, "Reading this thread"},
-		"nochrome":                   {`<span class="sp-on">Chrome</span> <b>Not available on this Mac</b><kbd>b</kbd>`, `data-fixed="true"`},
-		"worktree":                   {`<span class="sp-on">Where</span> <b>Worktree slack-`, `data-fixed="true"`, `.claude/worktrees/slack-`},
-		"options":                    {`title="Model and effort (m)"><span class="sp-on">Model</span> <b>Sonnet 5.5</b> <span class="sp-also" data-option="effort">Low</span>`, `data-option="model" data-value="sonnet" aria-checked="true"`, `data-option="effort" data-value="low" aria-checked="true"`, `data-option="mode" data-value="acceptEdits" aria-checked="true"`, `<div class="sp-optmenu" data-option="effort" data-in="model" aria-label="Effort" hidden>`, `<span class="sp-on">Mode</span> <b>Accept edits</b>`},
-		"named":                      {`<span class="sp-on">Model</span> <b>Opus 5.6</b>`, `<span class="sp-oil">Default · Fable 5.2</span>`, `<span class="sp-oil">Sonnet 5.5</span>`, `<span class="sp-oil">Haiku 5.5</span>`, `<span class="sp-oil">Fable 5.2</span>`},
-		"unnamed":                    {`<span class="sp-on">Model</span> <b>Opus</b>`, `<span class="sp-oil">Default</span>`, `<span class="sp-oil">Sonnet</span>`, `<span class="sp-oil">Haiku</span>`, `<span class="sp-oil">Fable</span>`},
-		"fast-off":                   {`data-choice="fable/high/auto/folder/on"`, `title="Model, effort and speed (m)"><span class="sp-on">Model</span> <b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `<div class="sp-optmenu" data-option="fast" data-in="model" aria-label="Speed" hidden>`, `data-option="fast" data-value="off" aria-checked="true"><span class="sp-oil"><span class="sp-ois"></span>Standard</span>`, `Faster answers, at a higher price per token.`},
-		"fast-on":                    {`data-choice="fable/high/auto/folder/on/fast"`, `<span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast"><svg class="i" viewBox="0 0 16 16" aria-hidden="true">`, `</svg>Fast</span><kbd>m</kbd>`, `data-option="fast" data-value="on" aria-checked="true"`},
-		"fast-running":               {`title="Model and effort (m)"><span class="sp-on">Model</span> <b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, `</svg>Fast</span><kbd>m</kbd>`, `data-option="model" data-value="fable" aria-checked="true"`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"><svg`, `</svg></span>Fast</span><span class="sp-fix">set at start</span></p>`},
-		"fast-paused":                {`</svg>Fast paused</span><kbd>m</kbd>`, `</svg></span>Fast paused</span><span class="sp-fix">set at start</span></p>`},
-		"fast-unavailable":           {`</svg>Fast unavailable</span><kbd>m</kbd>`, `</svg></span>Fast unavailable</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code did not turn it on.</span></p>`},
-		"fast-pending":               {`</svg>Fast pending</span><kbd>m</kbd>`, `</svg></span>Fast pending</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code has not confirmed it yet.</span></p>`},
-		"fast-standard":              {`<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"></span>Standard</span><span class="sp-fix">set at start</span></p>`},
-		"default-model":              {`data-choice="default/high/auto/folder/on"`, `<span class="sp-on">Model</span> <b>Default · Fable 5.2</b>`, `data-option="model" data-value="default" aria-checked="true"`, `data-option="fast" data-value="off" aria-checked="true"`},
-		"fast-went-off":              {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `title="Model and effort (m)"`},
-		"fast-went-off-bypass":       {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `<div class="sp-press"><span class="sp-warn">`, bypassMarkHTML},
+		"steps-running": {`data-state="session-working"`, `>Read 3 files and searched 1 time</span>`, `<span class="sp-verb">Tasks 1/4</span> <span class="sp-det" title="· Fix the stale entry"><span class="sp-w">·</span> <span class="sp-w">Fix</span> <span class="sp-w">the</span> <span class="sp-w">stale</span> <span class="sp-w">entry</span></span>`,
+			`<span class="sp-verb">Edited</span> <span class="sp-det" title="/work/project/internal/cache/cache.go"><span class="sp-w">internal/cache/cache.go</span></span>`,
+			`<span class="sp-verb">Running</span> <span class="sp-det" title="go test ./internal/cache/">go test ./internal/cache/</span></p></div><div class="sp-card"`, `<p class="sp-turn"><span>Working for <span class="sp-took" data-since="`},
+		"steps-asks": {`data-state="session-waits"`, "May it run <b>Bash</b> <code>git push origin fix-cache</code>?"},
+		"steps": {`title="Read 3 files, searched 1 time"><span class="sp-counts" data-forms="[&#34;Read 3 files and searched 1 time&#34;,&#34;Performed 4 actions&#34;]">Read 3 files and searched 1 time</span></span>`,
+			`title="Edited 1 file, ran 2 commands, used 1 other tool"><span class="sp-counts" data-forms="[&#34;Edited 1 file, ran 2 commands and performed 1 other action&#34;,&#34;Edited 1 file and performed 3 other actions&#34;,&#34;Performed 4 actions&#34;]">Edited 1 file, ran 2 commands and performed 1 other action</span></span>`, "1 failed</span>",
+			`<span class="sp-verb">Tasks 4/4</span><svg class="i sp-chev"`,
+			// His answer stands before the call it allowed.
+			`<span class="sp-verb">Allowed:</span> <span class="sp-det" title="run git push origin fix-cache">run git push origin fix-cache</span></p><details class="sp-call" data-fold="c14" data-opens="true"><summary class="sp-sum">`, `data-state="following"`, `</p></div><p class="sp-turn">Worked for 12 s</p><div class="sp-text">`},
+		"prestart":             {`data-prestart="true"`, `<div class="sp-talk" data-slot="talk"></div>`, "<span><b>No session yet.</b></span></p>", `data-action="start-session" data-key="session">Start`, `<span class="sp-next">Next session</span>`},
+		"reading":              {`data-prestart="true"`, "Reading this thread"},
+		"nochrome":             {`<span class="sp-on">Chrome</span> <b>Not available on this Mac</b><kbd>b</kbd>`, `data-fixed="true"`},
+		"worktree":             {`<span class="sp-on">Where</span> <b>Worktree slack-`, `data-fixed="true"`, `.claude/worktrees/slack-`},
+		"options":              {`title="Model and effort (m)"><span class="sp-on">Model</span> <b>Sonnet 5.5</b> <span class="sp-also" data-option="effort">Low</span>`, `data-option="model" data-value="sonnet" aria-checked="true"`, `data-option="effort" data-value="low" aria-checked="true"`, `data-option="mode" data-value="acceptEdits" aria-checked="true"`, `<div class="sp-optmenu" data-option="effort" data-in="model" aria-label="Effort" hidden>`, `<span class="sp-on">Mode</span> <b>Accept edits</b>`},
+		"named":                {`<span class="sp-on">Model</span> <b>Opus 5.6</b>`, `<span class="sp-oil">Default · Fable 5.2</span>`, `<span class="sp-oil">Sonnet 5.5</span>`, `<span class="sp-oil">Haiku 5.5</span>`, `<span class="sp-oil">Fable 5.2</span>`},
+		"unnamed":              {`<span class="sp-on">Model</span> <b>Opus</b>`, `<span class="sp-oil">Default</span>`, `<span class="sp-oil">Sonnet</span>`, `<span class="sp-oil">Haiku</span>`, `<span class="sp-oil">Fable</span>`},
+		"fast-off":             {`data-choice="fable/high/auto/folder/on"`, `title="Model, effort and speed (m)"><span class="sp-on">Model</span> <b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `<div class="sp-optmenu" data-option="fast" data-in="model" aria-label="Speed" hidden>`, `data-option="fast" data-value="off" aria-checked="true"><span class="sp-oil"><span class="sp-ois"></span>Standard</span>`, `Faster answers, at a higher price per token.`},
+		"fast-on":              {`data-choice="fable/high/auto/folder/on/fast"`, `<span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast"><svg class="i" viewBox="0 0 16 16" aria-hidden="true">`, `</svg>Fast</span><kbd>m</kbd>`, `data-option="fast" data-value="on" aria-checked="true"`},
+		"fast-running":         {`title="Model and effort (m)"><span class="sp-on">Model</span> <b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, `</svg>Fast</span><kbd>m</kbd>`, `data-option="model" data-value="fable" aria-checked="true"`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"><svg`, `</svg></span>Fast</span><span class="sp-fix">set at start</span></p>`},
+		"fast-paused":          {`</svg>Fast paused</span><kbd>m</kbd>`, `</svg></span>Fast paused</span><span class="sp-fix">set at start</span></p>`},
+		"fast-unavailable":     {`</svg>Fast unavailable</span><kbd>m</kbd>`, `</svg></span>Fast unavailable</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code did not turn it on.</span></p>`},
+		"fast-pending":         {`</svg>Fast pending</span><kbd>m</kbd>`, `</svg></span>Fast pending</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code has not confirmed it yet.</span></p>`},
+		"fast-standard":        {`<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"></span>Standard</span><span class="sp-fix">set at start</span></p>`},
+		"default-model":        {`data-choice="default/high/auto/folder/on"`, `<span class="sp-on">Model</span> <b>Default · Fable 5.2</b>`, `data-option="model" data-value="default" aria-checked="true"`, `data-option="fast" data-value="off" aria-checked="true"`},
+		"fast-went-off":        {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `title="Model and effort (m)"`},
+		"fast-went-off-bypass": {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `<div class="sp-press"><span class="sp-warn">`, bypassMarkHTML},
 		// Bypass permissions: chosen before Start and running, each with its
 		// mark on the button and its warning once; stored, the row on the
 		// thread's own mode and the card saying what Continue resumes; the

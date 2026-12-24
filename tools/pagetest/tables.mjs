@@ -30,8 +30,15 @@ const CLEAR = 10;
 const read = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
 const OPEN = quiet('thread-state').match(/data-thread="([^"]*)"/)[1];
-// The session of the Markdown fixture, its replies the one reply with the table.
-const session = read('session', 'markdown', 'session.html').replace(/<div class="sp-text">[\s\S]*(?=<p class="sp-turn">)/, read('tables', 'reply.html'));
+// The session of the Markdown fixture, its replies the one reply with the
+// table: they run from the first to the transcript's end, under the line
+// that says how long the turn took. A session the reply did not go into
+// would have the rows below measure the Markdown fixture's own table.
+const REPLIES = /<div class="sp-text">[\s\S]*(?=<\/div><div class="sp-card" data-slot="card">)/;
+const reply = read('tables', 'reply.html'), markdown = read('session', 'markdown', 'session.html');
+const session = markdown.replace(REPLIES, reply);
+if (session === markdown) throw new Error(`the reply with the table did not go into the session: nothing of the Markdown fixture's session is ${REPLIES}`);
+const ROWS = reply.match(/<tbody>[\s\S]*<\/tbody>/)[0].split('<tr>').length - 1;
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
   head: () => quiet('head'),
@@ -60,6 +67,8 @@ if (look === 't3') {
   await page.asReader(`slk.pinned.view('thread')`);
   s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
   check('the panel shows the reply with the table', await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(OPEN)} && !!document.querySelector('#session .sp-text table')`)));
+  const rows = await js(`document.querySelector('#session .sp-text table')?.tBodies[0].rows.length ?? 0`);
+  if (rows !== ROWS) throw new Error(`the panel's table has ${rows} body rows where the tables fixture's reply has ${ROWS}: it is not that reply's table`);
   places.push({ name: 'transcript', root: '#session .sp-text', box: '.md-table', code: '.md-code', lines: [0, 0, 1, 0], said: 'a line under every cell and none at its side or above it, as T3 Code draws a table' });
 }
 

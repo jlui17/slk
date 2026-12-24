@@ -2,6 +2,8 @@ package gui
 
 import (
 	"fmt"
+	"hash/fnv"
+	"strconv"
 	"strings"
 
 	"github.com/gammons/slk/internal/pinned"
@@ -10,25 +12,37 @@ import (
 // What the session runs in the background (docs/fork.md, "What the
 // session runs in the background"), where T3 Code has it and in its
 // form: one quiet line at the transcript's end, above the box, while
-// anything runs there, a rank under the Working line (grey, nothing
-// turning). It has the transcript's own two shapes: a line that opens
-// nothing is a tool call's line (an icon, then the words), and a line
-// that opens is a tool fold's (the chevron, then the words). The icon
-// is the work's: the tool calls' for a command, a monitor and a task,
-// Claude's mark for an agent (sessionWorkIcon).
+// anything runs there, a rank under the line that says what runs now
+// (grey, nothing turning). It has the transcript's own shape: its
+// work's icon, then the words, and on a line that opens a chevron at
+// the line's end (sessiongroups.go). The icon is the work's kind's: the
+// tool calls' for a command, Claude's mark for an agent, a pulse for a
+// monitor, a box for a task (sessionWorkIcon).
 //
 // One task is on the line itself, by its name and when it started, its
 // kind before the name when it is not a command. When both do not fit,
 // the page drops the time, and the line opens to its time, under the
 // name or, when the name is cut too, beside the name whole (session.js,
-// data-cut). More are counted by kind and fold under the line, one row
-// each in the tool calls' grammar. r or a click opens it. The line goes
-// when the work ends, and the end is a line of the transcript that says
-// how it ended, in the same two shapes: it opens to its name whole when
-// the page finds the name cut.
+// data-cut). More are counted and fold under the line: the line is one
+// line whatever runs, as a run's row is, with two counts and how many
+// others ("3 commands, 2 agents and 4 others") and every kind in its
+// title. No count is cut: where the line is too narrow for that, the
+// page says the first shorter form that fits whole (sessionWorkCount).
+// Each has a row under it, which is a tool call's line
+// (sessiongroups.go): its kind, its name on that one line, cut at the
+// line's end, and when it started; a row whose name is cut opens in
+// place, its name wrapped whole around its time, to the row's end. A
+// row names its work's kind where a
+// call's line has a verb: it is a thing that runs, which the line above
+// it counted by that kind, and not an act that is done. r or a click
+// opens the list. The line goes when the work ends, and the end is a
+// line of the transcript that says how it ended, in the same shape: it
+// opens to its name whole when the page finds the name cut. A name is
+// in the line's own face and ink, as what a tool call acts on is, and
+// whole in its title.
 //
 // What and Detail are the session's text: every one is escaped, and none
-// is a tag, an attribute or an address.
+// is a tag or an address.
 
 // SessionWork is one thing the session runs in the background.
 type SessionWork struct {
@@ -37,6 +51,9 @@ type SessionWork struct {
 	// Started is its age ("started 12 min ago"), "" when it started while
 	// slk was away.
 	Started string
+	// ID tells it from the other work across draws (Claude Code's task
+	// id): a row the reader opened stays open by it.
+	ID string
 }
 
 // SessionItemWork is the end of work in the background: Text says what
@@ -67,10 +84,21 @@ func sessionWorkKind(kind string) string {
 	return "task"
 }
 
-// sessionWorkCount is the work counted by kind, "2 commands, 1 agent",
-// each count held together so the line wraps between counts only.
-func sessionWorkCount(work []SessionWork) string {
+// sessionWorkCount is the work counted by kind. whole names every kind:
+// "3 commands, 2 agents, 2 monitors, 2 tasks". forms are what the line
+// may say, the longest first, and the page says the first that fits the
+// line whole (session.js, fitForms), so no count is cut inside a clause:
+// the first two kinds and how many others, as a run's row says its
+// calls (sessionToolSummary), "3 commands, 2 agents and 4 others"; the
+// first kind and the others, "3 commands and 6 others"; the number
+// alone, "9". Each is shorter than the one before it (sessionShorter).
+//
+// The others are "others" here and "performed 4 other actions" in a
+// run's row: this line lists things, that one says acts, and each ends
+// its own list.
+func sessionWorkCount(work []SessionWork) (forms []string, whole string) {
 	var parts []string
+	var counts []int
 	for _, k := range sessionWorkKinds {
 		n := 0
 		for _, w := range work {
@@ -79,10 +107,19 @@ func sessionWorkCount(work []SessionWork) string {
 			}
 		}
 		if n > 0 {
-			parts = append(parts, strings.ReplaceAll(sessionPlural(n, k.kind), " ", "\u00a0"))
+			parts, counts = append(parts, sessionPlural(n, k.kind)), append(counts, n)
 		}
 	}
-	return strings.Join(parts, ", ")
+	whole = strings.Join(parts, ", ")
+	if len(parts) <= 2 {
+		forms = append(forms, strings.Join(parts, " and "))
+	} else {
+		forms = append(forms, parts[0]+", "+parts[1]+" and "+sessionPlural(len(work)-counts[0]-counts[1], "other"))
+	}
+	if len(parts) > 1 {
+		forms = append(forms, parts[0]+" and "+sessionPlural(len(work)-counts[0], "other"))
+	}
+	return sessionShorter(append(forms, strconv.Itoa(len(work)))), whole
 }
 
 // sessionWorkRows is the work in the line's order: commands, agents,
@@ -100,28 +137,33 @@ func sessionWorkRows(work []SessionWork) []SessionWork {
 }
 
 // sessionWorkIcon is the mark of work of one kind, on its line, its row
-// and its end. An agent is a Claude at work and no command: it wears
-// Claude's mark, the panel's own, where the rest wear the tool calls'
-// icon, which reads as a prompt. The transcript's own call that starts
-// an agent wears it too (sessionToolIcon).
+// and its end: a kind has its own, so a list of rows does not read as
+// so many commands. A command wears the tool calls' icon, which reads
+// as a prompt; an agent is a Claude at work and wears Claude's mark,
+// the panel's own; a monitor a pulse; a task a box. The transcript's
+// own calls that start an agent and a monitor wear the same
+// (sessionToolIcon).
 func sessionWorkIcon(kind string) string {
-	if sessionWorkKind(kind) == "agent" {
+	switch sessionWorkKind(kind) {
+	case "command":
+		return sessionIcon("tool", "")
+	case "agent":
 		return pinnedIcon("claude", "")
+	case "monitor":
+		return sessionIcon("monitor", "")
 	}
-	return sessionIcon("tool", "")
+	return sessionIcon("task", "")
 }
 
 // sessionWorkHTML is the line: nothing with nothing running or once the
 // session stopped; that slk does not know, after lines it missed.
 //
-// One task's line carries both shapes' marks, and the page shows the one
-// that fits: the icon while its name and time fit the line, the chevron
-// once it drops the time and so opens. Its time stands before its name in
-// the markup, so that open it sits at the first line's end with the name
-// wrapped around it.
+// A line of more than one wears the icon of the kind it counts first.
+// One task's line has its chevron only once the page drops its time and
+// it so opens. Its time stands before its name in the markup, so that
+// open it sits at the first line's end with the name wrapped around it.
 func sessionWorkHTML(v SessionPanel) string {
 	const says = "Running in the background: "
-	chev := pinnedIcon("chevron", "sp-chev")
 	switch {
 	case !v.Running:
 		return ""
@@ -136,17 +178,39 @@ func sessionWorkHTML(v SessionPanel) string {
 		if kind := sessionWorkKind(w.Kind); kind != "command" {
 			words += kind + " "
 		}
-		return `<details class="sp-group sp-workfold" data-fold="work" data-one="true"><summary class="sp-sum sp-work">` + chev + sessionWorkIcon(w.Kind) +
-			`<span class="sp-sumw">` + words + `</span><span class="sp-what">` + sessionWorkAge(w) + sessionWorkWhatHTML(w) + `</span></summary></details>`
+		return `<details class="sp-group sp-workfold" data-fold="work" data-one="true"><summary class="sp-sum sp-work">` + sessionWorkIcon(w.Kind) +
+			`<span class="sp-sumw">` + words + `</span><span class="sp-what">` + sessionWorkAge(w) + sessionWorkWhatHTML(w) + `</span>` + sessionChevron + `</summary></details>`
 	}
+	forms, whole := sessionWorkCount(rows)
 	var b strings.Builder
-	b.WriteString(`<details class="sp-group sp-workfold" data-fold="work"><summary class="sp-sum sp-work">` + chev +
-		`<span class="sp-sumw">` + esc(says+sessionWorkCount(rows)) + `</span></summary><div class="sp-calls">`)
+	b.WriteString(`<details class="sp-group sp-workfold" data-fold="work"><summary class="sp-sum sp-work">` + sessionWorkIcon(rows[0].Kind) +
+		`<span class="sp-sumw" title="` + esc(says+whole) + `">` + says + sessionFormsHTML(forms) + `</span>` + sessionChevron + `</summary><div class="sp-calls">`)
 	for _, w := range rows {
-		b.WriteString(`<p class="sp-tool">` + sessionWorkIcon(w.Kind) + `<b>` + sessionWorkLabel(w.Kind) + `</b>` + sessionWorkWhatHTML(w) + sessionWorkAge(w) + `</p>`)
+		b.WriteString(sessionWorkRowHTML(w))
 	}
 	b.WriteString(`</div></details>`)
 	return b.String()
+}
+
+// sessionWorkRowHTML is one row of the list: a tool call's line
+// (sessionCallHTML) that says the work's kind, its name and when it
+// started. It holds nothing its line does not say, so it opens only
+// when the page finds its name cut (session.js, fitCalls): then in
+// place, its name wrapped whole. Its time stands before its name in the
+// markup, as the one task's does on the line, so that open it sits at
+// the first line's end and the name's other lines run under it to the
+// row's end. Its fold's key is of the work's ID
+// (data-fold b…), so the row the reader opened is the one that stays
+// open as other work ends.
+func sessionWorkRowHTML(w SessionWork) string {
+	id := fnv.New32a()
+	id.Write([]byte(w.ID))
+	what := ""
+	if w.What != "" {
+		what = ` <span class="sp-det" title="` + esc(w.What) + `">` + sessionWordsHTML(w.What) + `</span>`
+	}
+	return fmt.Sprintf(`<details class="sp-call" data-fold="b%08x"><summary class="sp-sum">%s<span class="sp-verb">%s</span><span class="sp-what">%s%s</span>%s</summary></details>`,
+		id.Sum32(), sessionWorkIcon(w.Kind), sessionWorkLabel(w.Kind), sessionWorkAge(w), what, sessionChevron)
 }
 
 func sessionWorkLabel(kind string) string {
@@ -158,32 +222,14 @@ func sessionWorkLabel(kind string) string {
 	return ""
 }
 
-// sessionWorkWhatHTML is what a task is, each word in its own span: where
-// the name wraps, the page breaks it between words only
-// (session-work.css), where a browser left to itself breaks a command
-// after a hyphen or a slash. An agent's task is the words it is, in the
-// line's own face (sp-task); any other is in the code face, as the
-// command it is.
+// sessionWorkWhatHTML is what a task is, on the background line and on
+// an end's, in the line's own face (sp-task) and whole in its title,
+// each word in its own span (sessionWordsHTML).
 func sessionWorkWhatHTML(w SessionWork) string {
 	if w.What == "" {
 		return ""
 	}
-	open, end := ` <code>`, `</code>`
-	if sessionWorkKind(w.Kind) == "agent" {
-		open, end = ` <span class="sp-task">`, `</span>`
-	}
-	var b strings.Builder
-	b.WriteString(open)
-	for i, word := range strings.Split(w.What, " ") {
-		if i > 0 {
-			b.WriteString(" ")
-		}
-		if word != "" {
-			b.WriteString(`<span class="sp-w">` + esc(word) + `</span>`)
-		}
-	}
-	b.WriteString(end)
-	return b.String()
+	return ` <span class="sp-task" title="` + esc(w.What) + `">` + sessionWordsHTML(w.What) + `</span>`
 }
 
 func sessionWorkAge(w SessionWork) string {
@@ -199,10 +245,9 @@ func sessionWorkAge(w SessionWork) string {
 // background line has one, and what it was, set as that line sets it.
 // One that failed has the failure's triangle at the start of its words,
 // both in amber, as a failed tool call has it beside its word: that is
-// its one mark, whether its name fits the line or is cut. It carries
-// the chevron too: the page shows it in the icon's place when the name
-// is cut, and the line then opens to the name whole (session.js,
-// fitWork).
+// its one mark, whether its name fits the line or is cut. It ends with
+// the chevron, which the page leaves out until the name is cut: the
+// line then opens to the name whole (session.js, fitWork).
 func sessionWorkEndHTML(it SessionItem, at int) string {
 	mark, words, failed := sessionWorkIcon(it.WorkKind), `<span class="sp-endw">`, ""
 	if it.Failed {
@@ -212,6 +257,6 @@ func sessionWorkEndHTML(it SessionItem, at int) string {
 	if what != "" {
 		text += ":"
 	}
-	return fmt.Sprintf(`<details class="sp-group sp-workend" data-fold="w%d"%s><summary class="sp-sum">%s%s%s%s</span>%s</summary></details>`,
-		at, failed, pinnedIcon("chevron", "sp-chev"), mark, words, text, what)
+	return fmt.Sprintf(`<details class="sp-group sp-workend" data-fold="w%d"%s><summary class="sp-sum">%s%s%s</span>%s%s</summary></details>`,
+		at, failed, mark, words, text, what, sessionChevron)
 }

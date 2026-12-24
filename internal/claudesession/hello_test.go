@@ -87,7 +87,8 @@ func TestTranscript_APromptOrAnswerOfAnotherSlkShowsHere(t *testing.T) {
 // slk restarted within seconds of a prompt: its kept items end with the
 // prompt, kept before the host's prompt event came. The replay's prompt
 // event is that prompt, not a second one; the same words from another
-// slk after any other event are.
+// slk after any other event are. A prompt he sent while a call ran is
+// kept before that call, for as long as the call runs.
 func TestRestored_AKeptPromptIsNotShownAgainByTheReplay(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	r := Record{SessionID: "0f8fad5b-d9cb-469f-a165-70867728950e", Folder: "/work", State: pinned.StateWorking, StateAt: now, ItemsN: 7, ItemsRun: "r1"}
@@ -118,6 +119,30 @@ func TestRestored_AKeptPromptIsNotShownAgainByTheReplay(t *testing.T) {
 	tr.Apply(Event{N: 8, Prompt: &Prompt{Text: "fix it"}}, now)
 	if count(tr) != 2 {
 		t.Errorf("a prompt the host's events had answered, then the same words again: %d", count(tr))
+	}
+
+	// One he sent while a call ran stands before that call (Prompted),
+	// and is the kept prompt all the same; one before a call that failed,
+	// or before two calls, was there before them and had its event.
+	running := Item{Kind: ItemTool, Tool: "Bash", Detail: "sleep 600"}
+	tr = Restored("T/C/1.2", r, []Item{{Kind: ItemText, Text: "done"}, {Kind: ItemPrompt, Text: "fix it"}, running}, now)
+	tr.Adopted(HostSession{Key: "T/C/1.2", Run: "r1", N: 8, InTurn: true}, now)
+	tr.Apply(Event{N: 8, Prompt: &Prompt{Text: "fix it"}}, now)
+	if count(tr) != 1 {
+		t.Errorf("the prompt kept before the call that ran, and its replayed event, show %d times", count(tr))
+	}
+	failed := running
+	failed.Failed = true
+	for name, kept := range map[string][]Item{
+		"before a failed call": {{Kind: ItemPrompt, Text: "fix it"}, failed},
+		"before two calls":     {{Kind: ItemPrompt, Text: "fix it"}, running, running},
+	} {
+		tr = Restored("T/C/1.2", r, kept, now)
+		tr.Adopted(HostSession{Key: "T/C/1.2", Run: "r1", N: 8, InTurn: true}, now)
+		tr.Apply(Event{N: 8, Prompt: &Prompt{Text: "fix it"}}, now)
+		if count(tr) != 2 {
+			t.Errorf("%s, then the same words again: %d", name, count(tr))
+		}
 	}
 }
 

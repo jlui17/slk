@@ -184,10 +184,11 @@ await texts(3);
 await sleep(100);
 const grown = await talkAt();
 // More replies, as slk would draw them: copies of the first reply,
-// which slk rendered, before the turn's end.
+// which slk rendered, at the transcript's end.
 const full = fx('markdown', 'session');
 const reply = full.match(/<div class="sp-text">[\s\S]*?<\/div><div class="sp-text">/)[0].replace(/<div class="sp-text">$/, '');
-const more = (n) => full.replace('<p class="sp-turn">', reply.repeat(n) + '<p class="sp-turn">');
+const talkEnd = '</div><div class="sp-card"';
+const more = (n) => full.replace(talkEnd, reply.repeat(n) + talkEnd);
 const ends = [];
 for (const n of [1, 2, 3]) {
   state.session = more(n);

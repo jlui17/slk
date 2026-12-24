@@ -19,7 +19,7 @@ func sessionWorkOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Tim
 	}
 	v.WorkUnknown = t.Work.Unknown
 	for _, w := range t.Work.Running() {
-		v.Work = append(v.Work, gui.SessionWork{Kind: string(w.Kind), What: w.What, Started: pinned.SessionStarted(pinned.Session{StartedAt: w.Since}, now)})
+		v.Work = append(v.Work, gui.SessionWork{ID: w.ID, Kind: string(w.Kind), What: w.What, Started: pinned.SessionStarted(pinned.Session{StartedAt: w.Since}, now)})
 	}
 	return v
 }

@@ -30,6 +30,13 @@ type SessionPanel struct {
 	// many before them the panel does not show.
 	Items   []SessionItem
 	Earlier int
+	// Prompts counts the reader's prompts in the whole transcript, the
+	// ones the panel does not show too: the page tells by it that slk has
+	// drawn a message he just sent (session.js, placeSent).
+	Prompts int
+	// Turns are the turns' lines (sessionturns.go), in the order of the
+	// items they stand at.
+	Turns []SessionTurn
 	// Work is what the session runs in the background (sessionwork.go),
 	// oldest first; WorkUnknown says slk missed lines and does not know.
 	Work        []SessionWork
@@ -88,6 +95,12 @@ type SessionItem struct {
 	Tool   string // SessionItemTool, SessionItemAnswer: the tool's name
 	Detail string // SessionItemTool, SessionItemAnswer: what it acts on
 	Failed bool   // SessionItemTool: its result was an error
+	// SessionItemTool: it ran when the reader interrupted the turn, and
+	// was stopped; it did not fail.
+	Stopped bool
+	// denied marks a call the reader's answer denied, which has no line
+	// (sessionAnswersFirst).
+	denied bool
 	// SessionItemWork: the kind of the work that ended, a SessionWork's
 	// Kind ("agent", "command").
 	WorkKind string
@@ -109,6 +122,9 @@ type SessionItem struct {
 	Added, Removed int
 	Diff           string
 	Todos          []SessionTodo
+	// SessionItemTool: the command whole, when Detail's one line is not
+	// all of it.
+	Whole string
 }
 
 // SessionItemKind is what a SessionItem shows.
@@ -169,11 +185,21 @@ func (s *Store) SetSessionPanel(v SessionPanel) {
 
 // sessionShapes are the panel's own icons, beside pinnedShapes.
 var sessionShapes = map[string]string{
-	"tool":   `<path d="m3.5 5 3 3-3 3M8.5 11.5h4"/>`,
+	"tool": `<path d="m3.5 5 3 3-3 3M8.5 11.5h4"/>`,
+	// A tool call's icon by what it does (sessiongroups.go).
+	"eye":    `<path d="M1.8 8s2.3-4.2 6.2-4.2S14.2 8 14.2 8s-2.3 4.2-6.2 4.2S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.8"/>`,
+	"pen":    `<path d="m10.6 2.9 2.5 2.5-7.6 7.6-3 .5.5-3zM9.2 4.3l2.5 2.5"/>`,
+	"globe":  `<circle cx="8" cy="8" r="5.7"/><path d="M2.3 8h11.4M8 2.3c-2.2 2.2-2.2 9.2 0 11.4M8 2.3c2.2 2.2 2.2 9.2 0 11.4"/>`,
+	"list":   `<path d="m2.5 4.4 1 1 1.7-1.8M7.6 4.5h5.9M2.5 10.4l1 1 1.7-1.8M7.6 10.5h5.9"/>`,
+	"wrench": `<path d="M10.4 2.6a3.2 3.2 0 0 0-3.6 4.4l-4.3 4.3a1.3 1.3 0 0 0 1.9 1.9l4.3-4.3a3.2 3.2 0 0 0 4.4-3.6l-2 2-1.9-.5-.5-1.9z"/>`,
 	"folder": `<path d="M2.5 4.5A1 1 0 0 1 3.5 3.5h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/>`,
 	"hide":   `<path d="m6 3.5 4.5 4.5L6 12.5"/>`,
 	"end":    `<path d="M8 2.5v5M5 4.2a5 5 0 1 0 6 0"/>`,
 	"fast":   `<path d="M9.2 1.8 3.6 9h4l-.8 5.2L12.4 7h-4z"/>`,
+	// Work in the background that is no command and no agent
+	// (sessionwork.go): a monitor is a pulse, a task a box with a dot.
+	"monitor": `<path d="M1.8 8.5h2.6l1.7-4.3 3.2 7.6 1.6-3.3h3.3"/>`,
+	"task":    `<path d="M5 3h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><circle cx="8" cy="8" r="1.2"/>`,
 }
 
 // sessionIcon is the svg of one of the panel's icons or of the pinned
@@ -202,8 +228,8 @@ func renderSessionPanel(v SessionPanel) string {
 	if v.Ask != nil {
 		ask = v.Ask.Request
 	}
-	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-resumes="%t" data-connecting="%t" data-placeholder="%s" data-prestart="%t" data-choice="%s" data-continues="%s">`,
-		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, v.ComesBack, v.Connecting, esc(v.Placeholder), v.Prestart, esc(v.Choice), esc(v.Continues))
+	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-resumes="%t" data-connecting="%t" data-placeholder="%s" data-prestart="%t" data-choice="%s" data-continues="%s" data-prompts="%d">`,
+		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, v.ComesBack, v.Connecting, esc(v.Placeholder), v.Prestart, esc(v.Choice), esc(v.Continues), v.Prompts)
 	if v.Prestart { // sessionoptions.go
 		return b.String() + sessionPrestartHTML(v) + `</div>`
 	}
@@ -224,9 +250,6 @@ func renderSessionPanel(v SessionPanel) string {
 		fmt.Fprintf(&b, `<p class="sp-earlier">%s not shown.</p>`, esc(sessionPlural(v.Earlier, "earlier line")))
 	}
 	b.WriteString(sessionItemsHTML(v))
-	if v.Word.Kind == pinned.KindSessionWorking {
-		b.WriteString(`<p class="sp-working">` + pinnedIcon(string(pinned.ShapeArc), "spin") + `Working</p>`)
-	}
 	b.WriteString(sessionWorkHTML(v)) // sessionwork.go
 	b.WriteString(`</div><div class="sp-card" data-slot="card">`)
 	switch {
@@ -266,6 +289,10 @@ func sessionItemHTML(it SessionItem) string {
 	case SessionItemText:
 		return `<div class="sp-text">` + markdownhtml.Render(it.Text) + `</div>`
 	case SessionItemTurn:
+		// A turn's end with no words is drawn where its turn began (Turns).
+		if it.Text == "" {
+			return ""
+		}
 		return `<p class="sp-turn">` + esc(it.Text) + `</p>`
 	case SessionItemError:
 		return `<p class="sp-error">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `<span>` + esc(it.Text) + `</span></p>`
@@ -273,8 +300,6 @@ func sessionItemHTML(it SessionItem) string {
 		return sessionLostHTML(it, false)
 	case SessionItemNote:
 		return `<pre class="sp-note">` + esc(it.Text) + `</pre>`
-	case SessionItemAnswer:
-		return `<p class="sp-answer">` + esc(it.Text) + ` · <b>` + esc(it.Tool) + `</b>` + sessionDetailHTML(it.Detail) + `</p>`
 	}
 	return ""
 }
@@ -282,11 +307,12 @@ func sessionItemHTML(it SessionItem) string {
 // sessionBySlkHTML is a message slk sent by itself, the item at index at:
 // in the reader's bubble's place, outlined where his are filled, on one
 // line that starts with whose it is. The page marks a line that cuts the
-// message (session.js, fitBySlk), and it is then a fold: its chevron
-// shows, and a click or o opens it to the message whole.
+// message (session.js, fitBySlk), and it is then a fold: it has its
+// chevron, at its end as every line that opens has it, and a click or o
+// opens it to the message whole.
 func sessionBySlkHTML(it SessionItem, at int) string {
-	return fmt.Sprintf(`<details class="sp-you sp-byslk" data-fold="s%d"><summary>%s<span class="sp-by">slk sent this by itself:</span> <span class="sp-said">%s</span></summary></details>`,
-		at, pinnedIcon("chevron", "sp-chev"), esc(it.Text))
+	return fmt.Sprintf(`<details class="sp-you sp-byslk" data-fold="s%d"><summary><span class="sp-by">slk sent this by itself:</span> <span class="sp-said">%s</span>%s</summary></details>`,
+		at, esc(it.Text), sessionChevron)
 }
 
 // sessionYouHTML is a message to the session, the item at index at, with

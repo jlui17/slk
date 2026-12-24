@@ -188,8 +188,92 @@ func TestTranscript_AnInterruptedTurnSaysSo(t *testing.T) {
 	if got[len(got)-1].Kind != ItemTurnEnd || !strings.HasPrefix(got[len(got)-1].Text, "Interrupted after ") {
 		t.Errorf("last item %+v", got[len(got)-1])
 	}
-	if !got[2].Failed || got[2].Detail != "sleep 6" {
-		t.Errorf("the interrupted call %+v", got[2])
+	// The call that ran when he interrupted the turn was stopped: it
+	// did not fail.
+	if call := tr.Items[2]; call.Failed || !call.Stopped || call.Detail != "sleep 6" {
+		t.Errorf("the interrupted call %+v", call)
+	}
+}
+
+// A call that failed before the turn went on is a failure still when
+// the turn is interrupted later: only the calls at the turn's end, which
+// ran when it was interrupted, were stopped.
+func TestTranscript_ACallThatFailedBeforeTheInterruptStaysFailed(t *testing.T) {
+	tr := NewTranscript(fixtureKey, "/work/project", "first", t0)
+	call := func(id, cmd string) Event {
+		return lineEvent(t, map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]any{{"type": "tool_use", "id": id, "name": "Bash", "input": map[string]any{"command": cmd}}}}})
+	}
+	failed := func(id string) Event {
+		return lineEvent(t, map[string]any{"type": "user", "message": map[string]any{"content": []map[string]any{{"type": "tool_result", "tool_use_id": id, "is_error": true, "content": "exit 1"}}}})
+	}
+	tr.Apply(call("a", "go vet ./..."), t0)
+	tr.Apply(failed("a"), t0)
+	tr.Apply(textLine(t, "One line to fix."), t0)
+	tr.Apply(call("b", "sleep 30"), t0)
+	tr.Apply(call("c", "sleep 31"), t0)
+	tr.Apply(failed("b"), t0)
+	tr.Apply(failed("c"), t0)
+	tr.Apply(lineEvent(t, map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "duration_ms": 4000}), t0)
+	got := tr.Items
+	if !got[1].Failed || got[1].Stopped {
+		t.Errorf("the call that failed before the turn went on: %+v", got[1])
+	}
+	for _, it := range got[3:5] {
+		if it.Failed || !it.Stopped {
+			t.Errorf("a call that ran when the turn was interrupted: %+v", it)
+		}
+	}
+}
+
+// A command that failed by itself is a failure still when he interrupts
+// a Claude that thinks about it: no call ran then. The transcript knows
+// that by claude's reason for the turn's end where it gives one (any but
+// "aborted_tools", which testdata/real-interrupted.jsonl has for an
+// interrupt during a call), and by a line of Claude's own after the
+// call's result, a thought with no words too.
+func TestTranscript_ACallThatFailedIsNotStoppedByAnInterruptOfThinking(t *testing.T) {
+	call := lineEvent(t, map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]any{{"type": "tool_use", "id": "a", "name": "Bash", "input": map[string]any{"command": "go vet ./..."}}}}})
+	failed := lineEvent(t, map[string]any{"type": "user", "message": map[string]any{"content": []map[string]any{{"type": "tool_result", "tool_use_id": "a", "is_error": true, "content": "exit 1"}}}})
+	thought := lineEvent(t, map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]any{{"type": "thinking", "thinking": ""}}}})
+	end := func(reason string) Event {
+		l := map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "duration_ms": 4000}
+		if reason != "" {
+			l["terminal_reason"] = reason
+		}
+		return lineEvent(t, l)
+	}
+	for _, c := range []struct {
+		name    string
+		events  []Event
+		stopped bool
+	}{
+		{"claude says no call was aborted", []Event{call, failed, end("aborted_streaming")}, false},
+		{"Claude had gone on to think", []Event{call, failed, thought, end("")}, false},
+		{"claude says its calls were aborted", []Event{call, failed, end("aborted_tools")}, true},
+		{"nothing says", []Event{call, failed, end("")}, true},
+	} {
+		tr := NewTranscript(fixtureKey, "/work/project", "first", t0)
+		for _, e := range c.events {
+			tr.Apply(e, t0)
+		}
+		if it := tr.Items[1]; it.Stopped != c.stopped || it.Failed == c.stopped {
+			t.Errorf("%s: failed %v stopped %v, want stopped %v", c.name, it.Failed, it.Stopped, c.stopped)
+		}
+	}
+	// One that failed while another still ran, with Claude's next call
+	// after it: the interrupt stopped the two that ran, not it.
+	use := func(id string) Event {
+		return lineEvent(t, map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]any{{"type": "tool_use", "id": id, "name": "Bash", "input": map[string]any{"command": "sleep 30"}}}}})
+	}
+	fails := func(id string) Event {
+		return lineEvent(t, map[string]any{"type": "user", "message": map[string]any{"content": []map[string]any{{"type": "tool_result", "tool_use_id": id, "is_error": true, "content": "exit 1"}}}})
+	}
+	tr := NewTranscript(fixtureKey, "/work/project", "first", t0)
+	for _, e := range []Event{use("ran"), use("failed"), fails("failed"), use("next"), fails("ran"), fails("next"), end("aborted_tools")} {
+		tr.Apply(e, t0)
+	}
+	if ran, failed, next := tr.Items[1], tr.Items[2], tr.Items[3]; !ran.Stopped || !failed.Failed || failed.Stopped || !next.Stopped {
+		t.Errorf("ran %+v\nfailed %+v\nnext %+v", ran, failed, next)
 	}
 }
 

@@ -129,9 +129,11 @@ func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Ti
 		items = items[v.Earlier:]
 	}
 	v.Earlier += t.Dropped
+	v.Prompts = t.Prompts
 	for _, it := range items {
 		v.Items = append(v.Items, sessionItemOf(it))
 	}
+	v = sessionTurnsOf(v, t, len(t.Items)-len(items), now) // threadpage_sessionitems_fork.go
 	if ask := t.OpenAsk(); ask != nil {
 		v.Ask = &gui.SessionAsk{Request: ask.RequestID, Tool: ask.Tool, Detail: ask.Detail}
 	}

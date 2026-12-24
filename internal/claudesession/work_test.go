@@ -130,7 +130,7 @@ func TestWork_AnEndKeepsTheKindOfItsWork(t *testing.T) {
 // as the text it is.
 func TestWork_EveryKindShowsAndEndsInItsWords(t *testing.T) {
 	hostile := `echo "<img src=x onerror=alert(1)>" && cat '</code></p><script>alert(1)</script>' && sleep 600`
-	all := []string{"command npm run dev", "command " + hostile, "monitor tail -f deploy.log | grep --line-buffered ERROR", `agent Audit the <b>auth</b> module & its "tokens"`}
+	all := []string{"command npm run dev", "command " + hostile, "monitor tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR", `agent Audit the <b>auth</b> module & its "tokens"`}
 	results, starts := 0, 0
 	tr, _ := replay(t, "background-work", func(i int, e Event, tr *Transcript) {
 		switch {
@@ -148,7 +148,7 @@ func TestWork_EveryKindShowsAndEndsInItsWords(t *testing.T) {
 	sameItems(t, workEnds(tr), []shown{
 		{Kind: ItemWorkEnd, Text: "Background agent finished", Detail: `Audit the <b>auth</b> module & its "tokens"`},
 		{Kind: ItemWorkEnd, Text: "Background command failed", Detail: hostile, Failed: true},
-		{Kind: ItemWorkEnd, Text: "Background monitor finished", Detail: "tail -f deploy.log | grep --line-buffered ERROR"},
+		{Kind: ItemWorkEnd, Text: "Background monitor finished", Detail: "tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR"},
 		{Kind: ItemWorkEnd, Text: "Background command stopped", Detail: "npm run dev"},
 	})
 }
@@ -304,7 +304,7 @@ func midway(t *testing.T) (events []Event, at int, rec Record, kept []byte) {
 		}
 	}
 	sameWork(t, "kept", tr, "agent Review the cache code", "agent Write the cache tests")
-	kept, err := EncodeItems(tr.Items, tr.Work)
+	kept, err := EncodeItems(tr.Items, tr.Work, tr.Prompts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +316,7 @@ func midway(t *testing.T) (events []Event, at int, rec Record, kept []byte) {
 // first agent's end, which came while slk was away, takes it out.
 func TestWork_ComesBackAfterARestartAndTheReplayEndsIt(t *testing.T) {
 	events, at, rec, kept := midway(t)
-	its, w, err := DecodeItems(kept)
+	its, w, _, err := DecodeItems(kept)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestWork_AReplayedStartHasNoTime(t *testing.T) {
 // session slk kept showing across a lost connection.
 func TestWork_IsNotKnownAfterLostLinesUntilTheNextSet(t *testing.T) {
 	_, _, rec, kept := midway(t)
-	its, w, _ := DecodeItems(kept)
+	its, w, _, _ := DecodeItems(kept)
 	tr := Restored(fixtureKey, rec, its, t0)
 	tr.Work = w
 	tr.Adopted(HostSession{Key: fixtureKey, Run: rec.ItemsRun, N: 5000, Lost: 40}, t0)
@@ -408,7 +408,7 @@ func TestWork_IsNotKnownAfterLostLinesUntilTheNextSet(t *testing.T) {
 // work slk kept.
 func TestWork_AnotherRunHasNoneOfTheKeptWork(t *testing.T) {
 	_, _, rec, kept := midway(t)
-	its, w, _ := DecodeItems(kept)
+	its, w, _, _ := DecodeItems(kept)
 	tr := Restored(fixtureKey, rec, its, t0)
 	tr.Work = w
 	tr.Adopted(HostSession{Key: fixtureKey, Run: "another", N: 3}, t0)
@@ -487,6 +487,13 @@ func TestWork_RealInterruptLeavesTheBackgroundCommandRunning(t *testing.T) {
 				}
 				if tr.State != pinned.StateFollowing {
 					t.Errorf("interrupted: %s", tr.State)
+				}
+				// The command the turn waited for was stopped, and did
+				// not fail; the one it had put in the background was done.
+				for _, it := range tr.Items {
+					if it.Kind == ItemTool && (it.Failed || it.Stopped != (it.Detail == "sleep 30")) {
+						t.Errorf("interrupted: the call %q failed %t, stopped %t", it.Detail, it.Failed, it.Stopped)
+					}
 				}
 			}
 		}

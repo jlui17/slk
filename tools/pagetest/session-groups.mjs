@@ -1,12 +1,17 @@
 // The Claude Code panel's tool calls (internal/gui/sessiongroups.go,
 // session-tools.css, session.js), as T3 Code's timeline draws them: a
-// run of calls folds under a row that counts them by kind; a failed call
-// shows on the row by a triangle and a word; the call that runs now and
-// the ask's card stay out of every fold; a click on the row or o opens
-// and folds it; what the reader opened stays open as slk redraws the
-// panel and new calls come; a press on a row that the reader's own opening moved is
-// refused for the still time; and the transcript stays at its end while
-// a folded run's count grows. The sessions are the fake claude's "work
+// run of calls folds under a row that says two of its kinds and how
+// many other actions; the turn's to-do updates are its one tasks row, a
+// line of its own that ends the run before it; a
+// failed call shows on the row by a triangle and a word; the call that
+// runs now is the transcript's last line, and the ask's card stays out
+// of every fold; a click on the row or o opens and folds it; a call's
+// line opens to its output; what the reader opened stays open as slk
+// redraws the panel and new calls come; a press on a row that the
+// reader's own opening moved is refused for the still time; and the
+// transcript stays at its end while a folded run's count grows. How the
+// lines stand from one line of the session's to the next is
+// session-stream.mjs's. The sessions are the fake claude's "work
 // in steps" (fixture/session/steps*). Shot at 1440. Run on lib.mjs's
 // stub and headless Chrome; every name is invented.
 //
@@ -51,9 +56,9 @@ const show = async (name) => {
   s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
   return until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(OPEN)} && !!document.querySelector('#session .sp-head .st')`));
 };
-const seen = (sel) => js(`[...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => e.getClientRects().length).map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
+const seen = (sel) => js(`[...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => e.getClientRects().length && e.checkVisibility()).map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
 const talkAt = () => js(`(() => { const t = document.querySelector('#session .sp-scroll'); return { atEnd: t.scrollTop + t.clientHeight >= t.scrollHeight - 4, height: t.scrollHeight }; })()`);
-const groups = () => js(`[...document.querySelectorAll('#session details.sp-group')].map((d) => ({ key: d.dataset.fold, open: d.open, words: d.querySelector('.sp-sum').textContent.replace(/\\s+/g, ' ').trim(), calls: d.querySelectorAll('.sp-calls > .sp-tool').length }))`);
+const groups = () => js(`[...document.querySelectorAll('#session details.sp-group')].map((d) => ({ key: d.dataset.fold, open: d.open, words: d.querySelector('.sp-sum').textContent.replace(/\\s+/g, ' ').trim(), calls: d.querySelectorAll('.sp-calls > .sp-call').length }))`);
 const shownTexts = (n) => until(() => js(`document.querySelectorAll('#session .sp-scroll .sp-text').length === ${n}`));
 
 if (look !== 't3') {
@@ -68,16 +73,17 @@ await page.asReader(`slk.pinned.view('thread')`);
 await show('steps-early');
 await shownTexts(1);
 await sleep(150);
-const early = { groups: await groups(), at: await talkAt(), running: await seen('#session .sp-scroll > .sp-tool') };
+const early = { groups: await groups(), at: await talkAt(), running: await seen('#session .sp-scroll > .sp-working') };
 await show('steps-running');
 await until(async () => (await groups())[0]?.words.startsWith('Read 3 files'));
 await sleep(150);
-const running = { groups: await groups(), at: await talkAt(), running: await seen('#session .sp-scroll > .sp-tool'), todos: await seen('#session .sp-todos'), working: await seen('#session .sp-working') };
-check('while it reads, the reads before the one running fold under "Read 2 files", and the one running shows below', early.groups.length === 1 && early.groups[0].words === 'Read 2 files' && !early.groups[0].open
-  && early.running.length === 1 && early.running[0].includes('Read') && early.running[0].includes('cache_test.go'), early);
-check('as more calls come, the same fold (same key) counts them, the running command shows below it with the to-do list, and the panel stays at its end',
-  running.groups.length === 1 && running.groups[0].key === early.groups[0].key && running.groups[0].words === 'Read 3 files, searched 1 time'
-  && running.running.some((t) => t.includes('go test ./internal/cache/')) && running.todos.length === 1 && running.working.length === 1 && early.at.atEnd && running.at.atEnd, { early, running });
+const running = { groups: await groups(), at: await talkAt(), running: await seen('#session .sp-scroll > .sp-working'), todos: await seen('#session .sp-todos'), own: await seen('#session .sp-scroll > details.sp-call > summary') };
+check('while it reads, the reads before the one running fold under "Read 2 files", and the last line says the one running', early.groups.length === 1 && early.groups[0].words === 'Read 2 files' && !early.groups[0].open
+  && early.running.length === 1 && early.running[0] === 'Reading internal/cache/cache_test.go', early);
+check('as more calls come, the same fold (same key) counts on; the to-do update ends the run: it is the turn\'s tasks row, a line of its own under the fold with no list in view, the edit after it a line of its own; the last line says the command that runs, and the panel stays at its end',
+  running.groups.length === 1 && running.groups[0].key === early.groups[0].key && running.groups[0].words === 'Read 3 files and searched 1 time'
+  && JSON.stringify(running.own) === JSON.stringify(['Tasks 1/4 · Fix the stale entry', 'Edited internal/cache/cache.go +2 −1'])
+  && running.running.length === 1 && running.running[0] === 'Running go test ./internal/cache/' && running.todos.length === 0 && early.at.atEnd && running.at.atEnd, { early, running });
 await page.shot('session-groups-1440-running.png');
 
 // ---------- a run the reader opened stays open as calls join it ----------
@@ -93,7 +99,7 @@ await show('steps-running');
 await until(async () => (await groups())[0]?.words.startsWith('Read 3 files'));
 await sleep(150);
 const openLater = await groups();
-check('a run the reader opened stays open as slk draws it again with more calls in it', openEarly[0].open && openLater[0].key === openEarly[0].key && openLater[0].words === 'Read 3 files, searched 1 time' && openLater[0].open && (await talkAt()).atEnd, { openEarly, openLater });
+check('a run the reader opened stays open as slk draws it again with more calls in it', openEarly[0].open && openLater[0].key === openEarly[0].key && openLater[0].words === 'Read 3 files and searched 1 time' && openLater[0].open && (await talkAt()).atEnd, { openEarly, openLater });
 await page.shot('session-groups-1440-open-running.png');
 await page.endHold();
 await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]')) d.open = false; return true; })()`);
@@ -106,9 +112,9 @@ const asks = await js(`(() => {
   const p = document.getElementById('session');
   const card = p.querySelector('.sp-cardslot .sp-ask');
   const push = [...p.querySelectorAll('.sp-tool')].find((t) => t.textContent.includes('git push'));
-  return { card: card ? card.textContent.replace(/\\s+/g, ' ').trim() : '', cardShown: !!card?.getClientRects().length, inFold: !!push?.closest('details'), pushShown: !!push?.getClientRects().length, asksInFolds: p.querySelectorAll('details .sp-ask, details [data-action="answer-session"]').length };
+  return { card: card ? card.textContent.replace(/\\s+/g, ' ').trim() : '', cardShown: !!card?.getClientRects().length, inFold: !!push?.closest('details'), push: push ? push.textContent.replace(/\\s+/g, ' ').trim() : '', pushShown: !!push?.getClientRects().length, asksInFolds: p.querySelectorAll('details .sp-ask, details [data-action="answer-session"]').length };
 })()`);
-check('an ask: its card shows in the dock, never in a fold, and the call it asks about shows below the folds', asks.cardShown && asks.card.includes('May it run Bash git push origin fix-cache') && !asks.inFold && asks.pushShown && asks.asksInFolds === 0, asks);
+check('an ask: its card shows in the dock, never in a fold, and the call it asks about is the last line, "Wants to run" and the command', asks.cardShown && asks.card.includes('May it run Bash git push origin fix-cache') && !asks.inFold && asks.pushShown && asks.push === 'Wants to run git push origin fix-cache' && asks.asksInFolds === 0, asks);
 
 // ---------- the ended turn: folded runs, a failure through its fold ----------
 await show('steps');
@@ -116,11 +122,15 @@ await shownTexts(3);
 await sleep(150);
 const ended = await groups();
 const failure = await js(`(() => { const f = document.querySelector('#session details.sp-group .sp-sum .sp-failed'); return f && f.getClientRects().length ? { text: f.textContent.trim(), shape: !!f.querySelector('svg path') } : null; })()`);
-check('the ended turn folds each run under its counts', ended.length === 2 && ended.every((g) => !g.open)
-  && ended[0].words.startsWith('Read 3 files, edited 1 file, ran 2 commands, searched 1 time, updated the to-do list, used 1 other tool') && ended[0].calls === 9
-  && ended[1].words === 'Ran 1 command, updated the to-do list', ended);
+const titles = await js(`[...document.querySelectorAll('#session details.sp-group .sp-sumw')].map((e) => e.title)`);
+check('the ended turn folds each run under two of its kinds and its other actions, what changes something before what reads, and the row\'s title counts every kind; no row counts a to-do update', ended.length === 2 && ended.every((g) => !g.open)
+  && ended[0].words === 'Read 3 files and searched 1 time' && ended[0].calls === 4 && titles[0] === 'Read 3 files, searched 1 time'
+  && /^Edited 1 file, ran 2 commands and performed 1 other action ?1 failed$/.test(ended[1].words) && ended[1].calls === 4 && titles[1] === 'Edited 1 file, ran 2 commands, used 1 other tool', { ended, titles });
 check('a failed call shows on its folded row: a triangle and "1 failed"', failure?.text === '1 failed' && failure.shape, failure);
-check('the to-do list is one checklist, at its last update: 4 of 4 done', JSON.stringify(await seen('#session .sp-todoh')) === JSON.stringify(['To-do list 4 of 4 done']), await seen('#session .sp-todoh'));
+const tasks = await seen('#session .sp-scroll > details.sp-call > summary');
+check('the turn\'s tasks row is a line of its own between the two runs, "Tasks 4/4" as the last update left it, and no list shows until it is opened; the push he allowed is a line of its own too',
+  JSON.stringify(tasks) === JSON.stringify(['Tasks 4/4', 'Ran git push origin fix-cache']) && (await seen('#session .sp-todos')).length === 0
+  && (await js(`document.querySelectorAll('#session .sp-scroll .sp-todos').length`)) === 1, tasks);
 await js(`(() => { const t = document.querySelector('#session .sp-scroll'); t.scrollTop = 0; return true; })()`);
 await sleep(150);
 await page.shot('session-groups-1440-folded.png');
@@ -128,12 +138,17 @@ await page.shot('session-groups-1440-folded.png');
 // ---------- a click opens a fold; it stays open as slk redraws ----------
 await page.click('#session details.sp-group .sp-sum');
 await until(async () => (await groups())[0].open);
-const opened = await js(`(() => { const d = document.querySelector('#session details.sp-group'); return { open: d.open, lines: [...d.querySelectorAll('.sp-calls > .sp-tool')].filter((e) => e.getClientRects().length).length, outputs: d.querySelectorAll('details.sp-fold').length }; })()`);
-check('a click on the row opens it: its 9 calls show, each a line, with the output and changes folds under theirs', opened.open && opened.lines === 9 && opened.outputs >= 3, opened);
-await page.click('#session details.sp-group details.sp-fold[data-fold^="o"] > summary');
-await until(() => js(`document.querySelector('#session details.sp-group details.sp-fold[data-fold^="o"]').open`));
-const out = await js(`document.querySelector('#session details.sp-group details.sp-fold[data-fold^="o"] pre')?.textContent || ''`);
-check('a command\'s output opens under its line, as text', out.includes('--- PASS: TestHit_1') && out.includes('ok  \texample.com/project/internal/cache\t0.412s'), out);
+const opened = await js(`(() => { const d = document.querySelector('#session details.sp-group'); return { open: d.open, lines: [...d.querySelectorAll('.sp-calls > .sp-call > summary')].filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().height)), shut: [...d.querySelectorAll('.sp-calls > .sp-call')].every((c) => !c.open) }; })()`);
+check('a click on the row opens it: its 4 calls show, each one line, each shut', opened.open && opened.lines.length === 4 && opened.lines.every((h) => h === 20) && opened.shut, opened);
+// The second run, which the opening of the first moved.
+await page.click('#session details.sp-group[data-fold="g7"] > .sp-sum');
+await until(async () => (await groups())[1].open);
+const TEST = '#session details.sp-group details.sp-call[data-fold="c8"]';
+await sleep(450);
+await page.click(`${TEST} > summary`);
+await until(() => js(`document.querySelector('${TEST}').open`));
+const out = await js(`document.querySelector('${TEST} .sp-outtext')?.textContent || ''`);
+check('a click on a command\'s line opens its output under it, as text', out.includes('--- PASS: TestHit_1') && out.includes('ok  \texample.com/project/internal/cache\t0.412s'), out);
 await page.shot('session-groups-1440-open.png');
 const k0 = (await groups())[0].key;
 s.push('session');
@@ -141,8 +156,8 @@ await sleep(300);
 state.name = 'steps';
 s.push('pinned', 'thread-state', 'session');
 await sleep(300);
-const after = { groups: await groups(), out: await js(`!!document.querySelector('#session details.sp-group details.sp-fold[data-fold^="o"]')?.open`) };
-check('what the reader opened stays open as slk draws the panel again', after.groups[0].key === k0 && after.groups[0].open && !after.groups[1].open && after.out, after);
+const after = { groups: await groups(), out: await js(`!!document.querySelector('${TEST}')?.open`) };
+check('what the reader opened stays open as slk draws the panel again', after.groups[0].key === k0 && after.groups[0].open && after.groups[1].open && after.out, after);
 
 // ---------- o opens and folds the newest fold in view ----------
 await page.asReader('(slk.session.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
@@ -176,6 +191,26 @@ await until(() => js('window.__gToasts.length > 0'), 500);
 const moved = { waits: second.waits, toasts: await js('window.__gToasts.slice()'), open: (await groups())[1].open };
 check('a press on a row the reader\'s own opening of a fold just moved is refused, and the row stays folded', moved.waits > 0 && !moved.open && moved.toasts.includes('The page moved. Click again.'), moved);
 await page.endHold();
+
+// ---------- o turns what is in view, never a line under a shut row ----------
+// The turn waits on its ask: the newest fold in view is its second run's row.
+await show('steps-asks');
+await page.endHold(); // slk drew another state under the reader's keys
+await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]')) d.open = false; const t = document.querySelector('#session .sp-scroll'); t.scrollTop = t.scrollHeight; return true; })()`);
+await page.asReader('(slk.session.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
+await page.key('l');
+await until(() => js('slk.session.active()'), 1000);
+await sleep(450);
+const under = () => js(`[...document.querySelectorAll('#session details.sp-group details.sp-call')].filter((c) => c.open).map((c) => c.dataset.fold)`);
+await page.key('o');
+await sleep(150);
+const viaO = { row: (await groups())[1].open, under: await under() };
+await page.key('o');
+await sleep(150);
+const viaO2 = { row: (await groups())[1].open, under: await under() };
+check('with the run\'s row shut and its calls under it, o opens the row, the one fold in view, and no line hidden under it; with the row open, o turns the newest line that opens under it',
+  viaO.row && viaO.under.length === 0 && viaO2.row && viaO2.under.join() === 'c9', { viaO, viaO2 });
+await page.key('Escape');
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

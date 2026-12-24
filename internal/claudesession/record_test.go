@@ -39,12 +39,12 @@ func TestItems_KeptAndReadBack(t *testing.T) {
 		{Kind: ItemWorkEnd, Text: "Background agent finished", Detail: "Review the cache code", WorkKind: WorkAgent, At: at},
 	}
 	work := WorkState{Tasks: []Work{{ID: "b1", Kind: WorkCommand, What: "npm run dev", Since: at}}}
-	b, err := EncodeItems(items, work)
+	b, err := EncodeItems(items, work, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, gotWork, err := DecodeItems(b)
-	if err != nil || len(got) != 4 {
+	got, gotWork, prompts, err := DecodeItems(b)
+	if err != nil || len(got) != 4 || prompts != 3 {
 		t.Fatalf("%v %v", got, err)
 	}
 	if got[3].WorkKind != WorkAgent {
@@ -61,19 +61,19 @@ func TestItems_KeptAndReadBack(t *testing.T) {
 			t.Errorf("item %d\n got %s\nwant %s", i, g, w)
 		}
 	}
-	if got, _, err := DecodeItems([]byte(`{"v":99,"items":[{"Kind":1,"Text":"x"}]}`)); err != nil || got != nil {
+	if got, _, _, err := DecodeItems([]byte(`{"v":99,"items":[{"Kind":1,"Text":"x"}]}`)); err != nil || got != nil {
 		t.Errorf("another version: %v %v", got, err)
 	}
-	if got, _, err := DecodeItems(nil); err != nil || got != nil {
+	if got, _, _, err := DecodeItems(nil); err != nil || got != nil {
 		t.Errorf("none: %v %v", got, err)
 	}
 	// An end kept before ends carried their work's kind has none (the
 	// page then sets what ended in the code face, as it did).
-	if got, _, err := DecodeItems([]byte(fmt.Sprintf(`{"v":1,"items":[{"Kind":%d,"Text":"Background agent finished","Detail":"x"}]}`, ItemWorkEnd))); err != nil || len(got) != 1 || got[0].WorkKind != "" {
+	if got, _, _, err := DecodeItems([]byte(fmt.Sprintf(`{"v":1,"items":[{"Kind":%d,"Text":"Background agent finished","Detail":"x"}]}`, ItemWorkEnd))); err != nil || len(got) != 1 || got[0].WorkKind != "" {
 		t.Errorf("an end from before its kind: %+v %v", got, err)
 	}
 	// A copy kept before slk tracked work has none.
-	if got, w, err := DecodeItems([]byte(`{"v":1,"items":[{"Kind":1,"Text":"x"}]}`)); err != nil || len(got) != 1 || len(w.Tasks) != 0 || w.Unknown {
+	if got, w, n, err := DecodeItems([]byte(`{"v":1,"items":[{"Kind":1,"Text":"x"}]}`)); err != nil || len(got) != 1 || n != 0 || len(w.Tasks) != 0 || w.Unknown {
 		t.Errorf("a copy without work: %v %+v %v", got, w, err)
 	}
 }

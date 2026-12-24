@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -11,15 +12,16 @@ func workPanel(work ...SessionWork) SessionPanel {
 	return SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.2", Running: true, Word: pinned.Word{Text: "Following"}, Work: work}
 }
 
-// The line has the transcript's two shapes. One that opens nothing is a
-// tool call's line: the tool icon, then the words. One that opens is a
-// tool fold's: the chevron, then the words, and no icon. One task is on
-// the line by its name, its kind before the name when it is not a
-// command, and carries both marks for the page to show the one that
-// fits; its time stands before its name in the markup. More are counted
-// by kind in one order, whatever order they started in, and their rows
-// follow that order, the oldest first in each kind. Nothing running, and
-// a stopped session, draw no line.
+// The line has the transcript's shape: its work's icon, then the words,
+// and the chevron at its end, which the page shows on a line that
+// opens. One task is on the line by its name, its kind before the name
+// when it is not a command; its time stands before its name in the
+// markup. Its name is in the line's own face whatever its kind, and
+// whole in its title. More are counted on the one line: two kinds, in
+// one order whatever order they started in, and how many others, with
+// every kind in the title; the line wears the icon of the kind it
+// counts first, and their rows follow that order, the oldest first in
+// each kind. Nothing running, and a stopped session, draw no line.
 func TestSessionWorkHTML_OneTaskByNameMoreCountedByKind(t *testing.T) {
 	if got := sessionWorkHTML(workPanel()); got != "" {
 		t.Errorf("nothing running: %q", got)
@@ -28,14 +30,14 @@ func TestSessionWorkHTML_OneTaskByNameMoreCountedByKind(t *testing.T) {
 	const head = `<details class="sp-group sp-workfold" data-fold="work" data-one="true"><summary class="sp-sum sp-work">`
 	for kind, words := range map[string]string{"command": "", "agent": "agent ", "monitor": "monitor ", "task": "task ", "unheard of": "task "} {
 		one := sessionWorkHTML(workPanel(SessionWork{Kind: kind, What: "Review  the cache", Started: "started 3 min ago"}))
-		// A command is in the code face, under the tool calls' icon; an
-		// agent's task is words, under Claude's mark.
-		icon, open, end := sessionIcon("tool", ""), `<code>`, `</code>`
-		if kind == "agent" {
-			icon, open, end = pinnedIcon("claude", ""), `<span class="sp-task">`, `</span>`
+		// Each kind has its own icon: a command the tool calls', an
+		// agent's task Claude's mark, a monitor a pulse, any other a box.
+		icon := map[string]string{"command": sessionIcon("tool", ""), "agent": pinnedIcon("claude", ""), "monitor": sessionIcon("monitor", "")}[kind]
+		if icon == "" {
+			icon = sessionIcon("task", "")
 		}
-		if want := head + chev + icon + `<span class="sp-sumw">Running in the background: ` + words + `</span><span class="sp-what"> <span class="sp-n">started 3 min ago</span>` +
-			` ` + open + `<span class="sp-w">Review</span>  <span class="sp-w">the</span> <span class="sp-w">cache</span>` + end + `</span></summary></details>`; one != want {
+		if want := head + icon + `<span class="sp-sumw">Running in the background: ` + words + `</span><span class="sp-what"> <span class="sp-n">started 3 min ago</span>` +
+			` <span class="sp-task" title="Review  the cache"><span class="sp-w">Review</span>  <span class="sp-w">the</span> <span class="sp-w">cache</span></span></span>` + chev + `</summary></details>`; one != want {
 			t.Errorf("one %s:\n%s\nwant\n%s", kind, one, want)
 		}
 		if strings.Contains(one, "spin") {
@@ -47,19 +49,39 @@ func TestSessionWorkHTML_OneTaskByNameMoreCountedByKind(t *testing.T) {
 	}
 	many := workPanel(SessionWork{Kind: "task", What: "a"}, SessionWork{Kind: "agent", What: "b"}, SessionWork{Kind: "command", What: "c"}, SessionWork{Kind: "command", What: "d"}, SessionWork{Kind: "monitor", What: "e"}, SessionWork{Kind: "unheard of", What: "f"})
 	got := sessionWorkHTML(many)
-	// Each count is held together by a no-break space.
-	if !strings.Contains(got, `<details class="sp-group sp-workfold" data-fold="work"><summary class="sp-sum sp-work">`+chev+"<span class=\"sp-sumw\">Running in the background: 2\u00a0commands, 1\u00a0agent, 1\u00a0monitor, 2\u00a0tasks</span></summary>") {
+	if !strings.Contains(got, `<details class="sp-group sp-workfold" data-fold="work"><summary class="sp-sum sp-work">`+sessionIcon("tool", "")+
+		`<span class="sp-sumw" title="Running in the background: 2 commands, 1 agent, 1 monitor, 2 tasks">Running in the background: `+
+		`<span class="sp-counts" data-forms="[&#34;2 commands, 1 agent and 3 others&#34;,&#34;2 commands and 4 others&#34;,&#34;6&#34;]">2 commands, 1 agent and 3 others</span></span>`+chev+`</summary>`) {
 		t.Errorf("many: %s", got)
 	}
+	// The forms the page chooses from, the longest first: two kinds and
+	// the others, one kind and the others, the number alone. No form is
+	// there twice.
+	for work, want := range map[string]string{"agent,agent": "2 agents|2", "monitor,command": "1 command and 1 monitor|1 command and 1 other|2",
+		"task,agent,monitor": "1 agent, 1 monitor and 1 other|1 agent and 2 others|3"} {
+		var ws []SessionWork
+		for _, kind := range strings.Split(work, ",") {
+			ws = append(ws, SessionWork{Kind: kind, What: "x"})
+		}
+		if forms, _ := sessionWorkCount(ws); strings.Join(forms, "|") != want {
+			t.Errorf("%s: the line's forms are %q, want %q", work, forms, want)
+		}
+	}
 	var rows []string
-	for _, r := range strings.Split(got, `<p class="sp-tool">`)[1:] {
-		rows = append(rows, strings.NewReplacer("<b>", "", "</b>", "", "<code>", "", "</code>", "", `<span class="sp-task">`, "", `<span class="sp-w">`, "", "</span>", "").Replace(r[strings.Index(r, "<b>"):strings.Index(r, "</p>")]))
+	for _, r := range strings.Split(got, `<span class="sp-verb">`)[1:] {
+		kind, rest, _ := strings.Cut(r, `</span>`)
+		_, what, _ := strings.Cut(rest, `<span class="sp-w">`)
+		what, _, _ = strings.Cut(what, `</span>`)
+		rows = append(rows, kind+" "+what)
 	}
 	if strings.Join(rows, ", ") != "Command c, Command d, Agent b, Monitor e, Task a, Task f" {
 		t.Errorf("rows: %q", rows)
 	}
-	// The agent's row wears Claude's mark, every other the tool calls' icon.
-	if n := strings.Count(got, `<p class="sp-tool">`+sessionIcon("tool", "")+`<b>`); n != 5 || !strings.Contains(got, `<p class="sp-tool">`+pinnedIcon("claude", "")+`<b>Agent</b>`) {
+	// A row wears its kind's icon: two commands, a monitor, two tasks, and the agent Claude's mark.
+	icons := func(shape string) int {
+		return strings.Count(got, `<summary class="sp-sum">`+sessionIcon(shape, "")+`<span class="sp-verb">`)
+	}
+	if n := icons("tool"); n != 2 || icons("monitor") != 1 || icons("task") != 2 || !strings.Contains(got, `<summary class="sp-sum">`+pinnedIcon("claude", "")+`<span class="sp-verb">Agent</span>`) {
 		t.Errorf("the rows' icons (%d with the tool calls' icon): %s", n, got)
 	}
 	many.Running = false
@@ -73,15 +95,15 @@ func TestSessionWorkHTML_OneTaskByNameMoreCountedByKind(t *testing.T) {
 	}
 }
 
-// What ended is set as the background line sets it: an agent's task as
-// words, in the line's own face, under Claude's mark, and any other work
-// in the code face, under the tool calls' icon.
-func TestSessionWorkEndHTML_AnAgentsTaskIsWords(t *testing.T) {
-	words := `<span class="sp-w">Review</span> <span class="sp-w">the</span> <span class="sp-w">cache</span>`
+// What ended is set as the background line sets it, in the line's own
+// face whatever its kind, under its kind's icon.
+func TestSessionWorkEndHTML_ANameIsInTheLinesFace(t *testing.T) {
+	words := `<span class="sp-task" title="Review the cache"><span class="sp-w">Review</span> <span class="sp-w">the</span> <span class="sp-w">cache</span></span>` + pinnedIcon("chevron", "sp-chev") + `</summary></details>`
 	for kind, want := range map[string]string{
-		"agent":   pinnedIcon("claude", "") + `<span class="sp-endw">Background agent finished:</span> <span class="sp-task">` + words + `</span></summary></details>`,
-		"command": sessionIcon("tool", "") + `<span class="sp-endw">Background command finished:</span> <code>` + words + `</code></summary></details>`,
-		"monitor": sessionIcon("tool", "") + `<span class="sp-endw">Background monitor finished:</span> <code>` + words + `</code></summary></details>`,
+		"agent":   pinnedIcon("claude", "") + `<span class="sp-endw">Background agent finished:</span> ` + words,
+		"command": sessionIcon("tool", "") + `<span class="sp-endw">Background command finished:</span> ` + words,
+		"monitor": sessionIcon("monitor", "") + `<span class="sp-endw">Background monitor finished:</span> ` + words,
+		"task":    sessionIcon("task", "") + `<span class="sp-endw">Background task finished:</span> ` + words,
 	} {
 		got := sessionWorkEndHTML(SessionItem{Kind: SessionItemWork, Text: "Background " + kind + " finished", Detail: "Review the cache", WorkKind: kind}, 1)
 		if !strings.HasSuffix(got, want) {
@@ -90,25 +112,25 @@ func TestSessionWorkEndHTML_AnAgentsTaskIsWords(t *testing.T) {
 	}
 }
 
-// An end is a line in the same two shapes: the chevron for the page to
-// show when the name is cut, then the tool icon, then the words, a colon
-// and the name, each word its own span; with no name the words stand
-// alone. One that failed has the failure's triangle at the start of its
-// words, and the same two marks before them as any end. Its fold is
+// An end is a line in the same shape: its work's icon, then the words,
+// a colon and the name, each word its own span, and at its end the
+// chevron for the page to show when the name is cut; with no name the
+// words stand alone. One that failed has the failure's triangle at the
+// start of its words, and the same icon before them as any end. Its fold is
 // keyed by its place in the transcript.
 func TestSessionWorkEndHTML_HasTheLinesShapes(t *testing.T) {
 	chev := pinnedIcon("chevron", "sp-chev")
-	got := sessionWorkEndHTML(SessionItem{Kind: SessionItemWork, Text: "Background monitor finished", Detail: "tail -f x"}, 7)
-	if want := `<details class="sp-group sp-workend" data-fold="w7"><summary class="sp-sum">` + chev + sessionIcon("tool", "") +
-		`<span class="sp-endw">Background monitor finished:</span> <code><span class="sp-w">tail</span> <span class="sp-w">-f</span> <span class="sp-w">x</span></code></summary></details>`; got != want {
+	got := sessionWorkEndHTML(SessionItem{Kind: SessionItemWork, Text: "Background monitor finished", Detail: "tail -f x", WorkKind: "monitor"}, 7)
+	if want := `<details class="sp-group sp-workend" data-fold="w7"><summary class="sp-sum">` + sessionIcon("monitor", "") +
+		`<span class="sp-endw">Background monitor finished:</span> <span class="sp-task" title="tail -f x"><span class="sp-w">tail</span> <span class="sp-w">-f</span> <span class="sp-w">x</span></span>` + chev + `</summary></details>`; got != want {
 		t.Errorf("finished:\n%s\nwant\n%s", got, want)
 	}
-	got = sessionWorkEndHTML(SessionItem{Kind: SessionItemWork, Text: "Background command failed", Detail: "make", Failed: true}, 9)
-	if want := `<details class="sp-group sp-workend" data-fold="w9" data-failed="true"><summary class="sp-sum">` + chev + sessionIcon("tool", "") +
-		`<span class="sp-endw sp-failed">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `Background command failed:</span> <code><span class="sp-w">make</span></code></summary></details>`; got != want {
+	got = sessionWorkEndHTML(SessionItem{Kind: SessionItemWork, Text: "Background command failed", Detail: "make", Failed: true, WorkKind: "command"}, 9)
+	if want := `<details class="sp-group sp-workend" data-fold="w9" data-failed="true"><summary class="sp-sum">` + sessionIcon("tool", "") +
+		`<span class="sp-endw sp-failed">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `Background command failed:</span> <span class="sp-task" title="make"><span class="sp-w">make</span></span>` + chev + `</summary></details>`; got != want {
 		t.Errorf("failed:\n%s\nwant\n%s", got, want)
 	}
-	if got := sessionWorkEndHTML(SessionItem{Kind: SessionItemWork, Text: "Background command stopped"}, 2); !strings.HasSuffix(got, `<span class="sp-endw">Background command stopped</span></summary></details>`) {
+	if got := sessionWorkEndHTML(SessionItem{Kind: SessionItemWork, Text: "Background command stopped"}, 2); !strings.HasSuffix(got, `<span class="sp-endw">Background command stopped</span>`+chev+`</summary></details>`) {
 		t.Errorf("no name: %s", got)
 	}
 	panel := workPanel()
@@ -118,12 +140,13 @@ func TestSessionWorkEndHTML_HasTheLinesShapes(t *testing.T) {
 	}
 }
 
-// A run of tool calls names a Monitor call as it names a command and an
-// agent, where it was one more "other tool".
+// A run of tool calls names a Monitor call in its title as it names a
+// command and an agent, where it was one more "other tool"; the row
+// says the command and the agent, which rank before it.
 func TestSessionToolSummary_NamesAMonitor(t *testing.T) {
 	run := []SessionItem{{Kind: SessionItemTool, Tool: "Bash"}, {Kind: SessionItemTool, Tool: "Agent"}, {Kind: SessionItemTool, Tool: "Monitor"}, {Kind: SessionItemTool, Tool: "Monitor"}, {Kind: SessionItemTool, Tool: "mcp x"}}
-	if got := sessionToolSummary(run); got != "Ran 1 command, started 1 agent, started 2 monitors, used 1 other tool" {
-		t.Errorf("%q", got)
+	if forms, whole, icon := sessionToolSummary(run); whole != "Ran 1 command, started 1 agent, started 2 monitors, used 1 other tool" || forms[0] != "Ran 1 command, started 1 agent and performed 3 other actions" || icon != "tool" {
+		t.Errorf("%q, %q, %q", forms, whole, icon)
 	}
 }
 
@@ -141,5 +164,38 @@ func TestSessionWork_TheSessionsTextIsEscaped(t *testing.T) {
 		if strings.Contains(got, "<img") || strings.Contains(got, "<script") || !strings.Contains(text, "&lt;img src=x onerror=alert(1)&gt;") {
 			t.Errorf("%s: %s", name, got)
 		}
+	}
+}
+
+// A row of the list is a tool call's line: the work's icon, its kind,
+// its name on the one line, word by word, with its title, when it
+// started, and the chevron at its end for the page to show when the
+// name is cut. It holds nothing under its line: open, the line wraps to
+// the name whole. Its fold's key is of the work's ID: two rows of one name
+// have two keys, and a row keeps its key when the work before it ends.
+func TestSessionWorkHTML_ARowIsAToolCallsLine(t *testing.T) {
+	a := SessionWork{ID: "task-a", Kind: "command", What: "npm run dev", Started: "started 3 min ago"}
+	b := SessionWork{ID: "task-b", Kind: "command", What: "npm run dev"}
+	got := sessionWorkHTML(workPanel(a, b))
+	row := `<details class="sp-call" data-fold="b` + "KEY" + `"><summary class="sp-sum">` + sessionIcon("tool", "") +
+		`<span class="sp-verb">Command</span><span class="sp-what">AGE <span class="sp-det" title="npm run dev"><span class="sp-w">npm</span> <span class="sp-w">run</span> <span class="sp-w">dev</span></span></span>` + pinnedIcon("chevron", "sp-chev") + `</summary></details>`
+	keys := regexp.MustCompile(`data-fold="b([0-9a-f]{8})"`).FindAllStringSubmatch(got, -1)
+	if len(keys) != 2 || keys[0][1] == keys[1][1] {
+		t.Fatalf("the rows' keys: %v in %s", keys, got)
+	}
+	want := strings.NewReplacer("KEY", keys[0][1], "AGE", ` <span class="sp-n">started 3 min ago</span>`).Replace(row) + strings.NewReplacer("KEY", keys[1][1], "AGE", "").Replace(row)
+	if !strings.HasSuffix(got, `<div class="sp-calls">`+want+`</div></details>`) {
+		t.Errorf("rows:\n%s\nwant them\n%s", got, want)
+	}
+	// The first work ended and another started: the second keeps its key.
+	later := sessionWorkHTML(workPanel(b, SessionWork{ID: "task-c", Kind: "command", What: "make"}))
+	if !strings.Contains(later, `data-fold="b`+keys[1][1]+`"><summary class="sp-sum">`) || strings.Contains(later, keys[0][1]) {
+		t.Errorf("after the first ended: %s", later)
+	}
+	if strings.Contains(got, "<code") || strings.Contains(got, "<b>") {
+		t.Errorf("a row has a bold name or the code face: %s", got)
+	}
+	if strings.Contains(got, "sp-callbody") || strings.Contains(got, "sp-whole") {
+		t.Errorf("a row says its name again under its line: %s", got)
 	}
 }

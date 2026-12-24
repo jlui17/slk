@@ -534,7 +534,7 @@ def background_work_turn(started):
                how="stopped", summary='Background command "Start the dev server" was stopped', wake="I stopped the dev server.")
     background("Bash", {"command": HOSTILE_COMMAND, "run_in_background": True}, "local_bash", 2,
                how="failed", summary="Background command failed with exit code 1", wake="The echo failed: exit code 1.")
-    background("Monitor", {"description": "Watch the deploy log", "command": "tail -f deploy.log | grep --line-buffered ERROR", "timeout_ms": 600000}, "local_bash", 3,
+    background("Monitor", {"description": "Watch the deploy log", "command": "tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR", "timeout_ms": 600000}, "local_bash", 3,
                summary='Monitor "Watch the deploy log" stream ended', wake="The deploy log ended with no error.")
     background("Agent", {"description": "Audit the <b>auth</b> module & its \"tokens\"", "prompt": "Audit internal/auth.", "run_in_background": True}, "local_agent", 1,
                summary="Two findings.", wake="The audit has two findings.")

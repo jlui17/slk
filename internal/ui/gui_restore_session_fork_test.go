@@ -37,7 +37,7 @@ func TestGUIRestore_TheSessionIsBackBesideTheThreadSlkOpens(t *testing.T) {
 	r := lostRecord(k, pinned.StateFollowing, ranWith)
 	r.StartedAt, r.StateAt = time.Now().Add(-time.Hour), time.Now().Add(-time.Minute)
 	store.recs[k] = r
-	kept, err := claudesession.EncodeItems(replayed(t, "plain", k, 10).Items, claudesession.WorkState{})
+	kept, err := claudesession.EncodeItems(replayed(t, "plain", k, 10).Items, claudesession.WorkState{}, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,9 @@ func TestGUIRestore_TheSessionIsBackBesideTheThreadSlkOpens(t *testing.T) {
 
 	welcome(app)
 	got := session()
-	for _, want := range []string{`data-thread="C2/100.0"`, `data-state="following"`, `data-running="false"`, `data-resumes="true"`, `data-connecting="false"`,
+	// The count of his prompts goes on from what slk kept: the page tells
+	// by it that slk has a message he sent before the restart.
+	for _, want := range []string{`data-thread="C2/100.0"`, `data-state="following"`, `data-running="false"`, `data-resumes="true"`, `data-connecting="false"`, `data-prompts="7"`,
 		`data-placeholder="Tell it what to do on this computer"`, `data-continues="sonnet/high/plan/folder/on"`, `<div class="sp-card" data-slot="card"></div>`, "Reading the thread first."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("after the host answered the session part has no %s:\n%s", want, got)

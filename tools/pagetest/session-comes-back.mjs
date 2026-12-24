@@ -478,7 +478,7 @@ d = await drawn();
     word(c.panel) && word(c.chip) && word(c.line), c);
   check('connecting: the box alone says slk is connecting, and takes nothing; the panel says it nowhere else',
     d.disabled && d.sendOff === true && d.placeholder === 'Connecting to the claude host…' && c.says === 0 && !d.foot.includes('Connecting'), { placeholder: d.placeholder, says: c.says, foot: d.foot });
-  check('connecting: nothing slk does not know is drawn: no line where it lost the session, no "Working" row, no card, no End session, no "Next session"',
+  check('connecting: nothing slk does not know is drawn: no line where it lost the session, no line that says it works, no card, no End session, no "Next session"',
     !d.talk.includes('slk lost') && !d.talk.includes('Working') && !d.cards.length && !d.end && !d.opts.includes('Next session'), { talk: d.talk.slice(-160), cards: d.cards, opts: d.opts });
   check('connecting: the key line names only the keys that do something: Scroll, Hide and Back to the thread; the options show no key',
     JSON.stringify(d.hints) === JSON.stringify(['j k Scroll', 's Hide', 'Esc Back to the thread']) && c.keys === 0, { hints: d.hints, keys: c.keys });

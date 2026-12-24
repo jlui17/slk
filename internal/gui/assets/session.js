@@ -236,11 +236,17 @@
     for (const [h, name] of slots) {
       const src = root.querySelector(`[data-slot="${name}"]`);
       const next = src ? [...src.cloneNode(true).children] : [];
-      if (h === talk) keepFolds(next);
+      if (h === talk) {
+        keepFolds(next);
+        placeSent(next);
+      }
       slk.keyed(h, next);
     }
+    fitForms();
     fitWork();
     fitBySlk();
+    fitCalls();
+    countTurn();
     if (fresh || atEnd) toEnd();
     trimTop();
     oMoved();
@@ -269,6 +275,7 @@
     shownFor = k;
     fit();
     drawMenu();
+    overdue();
   }
   // fit keeps what the reader acts on in view when the panel is short
   // (under the thread, in a short window): the box, the options row, the
@@ -326,9 +333,11 @@
   }
   new ResizeObserver(fitPlaceholder).observe(field);
   // The transcript's folds (sessiongroups.go: a run of tool calls, a
-  // command's output, an edit's lines) are drawn shut; opened holds the
-  // ones the reader opened, by thread and key, and each draw opens them again
-  // before the transcript keeps to its end. o opens or folds the newest
+  // call's line) are drawn shut; opened holds the ones the reader
+  // opened, by thread and key, and each draw opens them again before the
+  // transcript keeps to its end. A run's row is open while a call's line
+  // under it is: a line he opened stays in view when the next call folds
+  // it under a row with that call, and a row he shuts shuts its lines. o opens or folds the newest
   // fold in view (foldOfO), and the key line names o while there is one:
   // "Open", or "Fold" when it is open. What is in view changes with his
   // scroll, a fold he turns, a draw and the panel's width, and oMoved
@@ -339,16 +348,28 @@
     if (!e.target.dataset?.fold) return;
     if (e.target.open) opened.add(foldKey(e.target));
     else opened.delete(foldKey(e.target));
+    if (e.target.matches('.sp-group')) {
+      if (e.target.open) fitCalls();
+      else for (const c of e.target.querySelectorAll('details.sp-call[open]')) c.open = false;
+    }
     oMoved();
   }, true);
   const keepFolds = (els) => {
-    for (const el of els) for (const d of [el, ...el.querySelectorAll('details[data-fold]')]) if (d.dataset.fold) d.open = opened.has(foldKey(d));
+    for (const el of els) {
+      for (const d of [el, ...el.querySelectorAll('details[data-fold]')]) {
+        if (!d.dataset.fold) continue;
+        if (d.matches('.sp-group') && [...d.querySelectorAll('details.sp-call')].some((c) => opened.has(foldKey(c)))) opened.add(foldKey(d));
+        d.open = opened.has(foldKey(d));
+      }
+    }
   };
   const foldOfO = () => {
     const t = talk.getBoundingClientRect();
-    const rows = [...talk.querySelectorAll('details[data-fold]:not(.sp-workfold):not(:is(.sp-workend, .sp-byslk):not([data-cut])) > summary')].filter((r) => {
+    const rows = [...talk.querySelectorAll('details[data-fold]:not(.sp-workfold):not(:is(.sp-workend, .sp-byslk):not([data-cut])):not(.sp-call:not([data-opens], [data-cut])) > summary')].filter((r) => {
+      // A line under a shut row has a box where it would lie: it is not
+      // in view (checkVisibility).
       const b = r.getBoundingClientRect();
-      return b.height > 0 && b.top >= t.top && b.bottom <= t.bottom;
+      return r.checkVisibility() && b.height > 0 && b.top >= t.top && b.bottom <= t.bottom;
     });
     return rows.at(-1)?.parentElement;
   };
@@ -381,9 +402,8 @@
   // under the words, the line's whole width. A line that fits both opens
   // nothing, so one drawn open is shut. The transcript's lines for work
   // that ended are fitted the same way: one whose name is cut is a fold,
-  // which a click or o opens to the name whole. So are the open list's
-  // rows: a name that does not fit its row's line wraps ("name"), under
-  // the row's first line where the room is that narrow ("below").
+  // which a click or o opens to the name whole. The open list's rows
+  // are tool calls' lines, which fitCalls fits.
   //
   // turnWork opens or folds one of these lines at the reader's key or
   // click. A line opened with the transcript at its end keeps it there,
@@ -392,7 +412,7 @@
   // anywhere in the transcript, and folds it when the line was in view
   // and open.
   const fitWork = () => {
-    const lines = [...talk.querySelectorAll('details.sp-workfold[data-one], details.sp-workend, details.sp-workfold[open] .sp-calls > .sp-tool')].map((d) => [d, d.querySelector('code, .sp-task')]).filter(([, what]) => what);
+    const lines = [...talk.querySelectorAll('details.sp-workfold[data-one], details.sp-workend')].map((d) => [d, d.querySelector('.sp-task')]).filter(([, what]) => what);
     for (const [d] of lines) d.removeAttribute('data-cut');
     const cut = lines.map(([d, what]) => {
       if (what.scrollWidth <= what.clientWidth) return '';
@@ -408,6 +428,28 @@
       else if (d.open) d.open = false;
     });
   };
+  // A row that counts (a run of calls, the background work) is one line
+  // whatever its width, and no clause on it is cut: slk gives the forms
+  // it may say, the longest first (sessionFormsHTML), and fitForms says
+  // the first that fits the line whole, after each draw and each change
+  // of width. Only the last form can end in an ellipsis. Every row is
+  // set to a form and then every row is measured, so a long transcript
+  // is laid out once for each form and not once for each row. The words'
+  // width is measured in parts of a pixel: scrollWidth is a whole
+  // number, and a form half a pixel too wide passed for one that fits
+  // and was drawn with an ellipsis.
+  const fitForms = () => {
+    const words = document.createRange();
+    let rows = [...talk.querySelectorAll('.sp-counts')].map((c) => [c, JSON.parse(c.dataset.forms)]);
+    for (let k = 0; rows.length; k++) {
+      for (const [c, forms] of rows) if (c.textContent !== forms[k]) c.textContent = forms[k];
+      rows = rows.filter(([c, forms]) => {
+        if (k + 1 === forms.length) return false;
+        words.selectNodeContents(c.parentElement);
+        return words.getBoundingClientRect().width > c.parentElement.getBoundingClientRect().width + 0.02;
+      });
+    }
+  };
   // A message slk sent by itself (sessionpanel.go) is one line. fitBySlk
   // marks it data-cut when that line cuts it, after each draw and each
   // change of width, and it is then a fold as an end's line is: a click
@@ -420,10 +462,50 @@
       else if (d.open) d.open = false;
     }
   };
+  // A tool call's line (sessiongroups.go) is one line: what it acts on is
+  // cut at the line's end. A call that holds more than its line opens to
+  // it (data-opens); fitCalls marks any other data-cut when its line cuts
+  // what it acts on, after each draw, each change of width and each run
+  // of calls he opens, and it is then a fold too, which opens in place:
+  // the line wraps to that whole. One that fits opens nothing. A line is
+  // measured without the mark, whose chevron takes room on it; an open
+  // one is cut while what it acts on is more than one line.
+  const fitCalls = () => {
+    const lines = [...talk.querySelectorAll('details.sp-call:not([data-opens])')].map((d) => [d, d.querySelector(':scope > summary .sp-det')]);
+    for (const [d] of lines) d.removeAttribute('data-cut');
+    const cut = lines.map(([d, det]) => !!det && (d.open ? det.getBoundingClientRect().height > 30 : det.scrollWidth > det.clientWidth));
+    lines.forEach(([d], i) => {
+      if (cut[i]) d.dataset.cut = 'true';
+      else if (d.open) d.open = false;
+    });
+  };
+  talk.addEventListener('click', (e) => {
+    const d = e.target.closest?.('details.sp-call > summary')?.parentElement;
+    if (d && !d.matches('[data-opens], [data-cut]')) e.preventDefault(); // a line that holds nothing back opens nothing
+  });
+  // A running turn's line (sessionturns.go) says how long the turn has
+  // worked, as slk drew it; countTurn counts on from there, each second
+  // and after each draw, in slk's words (claudesession.Took). It counts
+  // only on a line slk drew while the page's clock agreed with slk's, to
+  // within clockSlack: a page whose clock is elsewhere shows slk's own
+  // figure, which slk draws again at each of the session's lines and
+  // each minute.
+  const clockSlack = 90; // s
+  const took = (secs) => (secs >= 60 ? `${Math.floor(secs / 60)} min ${secs % 60} s` : `${secs} s`);
+  const counts = new WeakMap(); // a turn's time -> whether the page counts it on
+  const countTurn = () => {
+    const now = Math.floor(Date.now() / 1000);
+    for (const el of talk.querySelectorAll('.sp-turn .sp-took')) {
+      if (!counts.has(el)) counts.set(el, Math.abs(now - Number(el.dataset.now)) <= clockSlack);
+      const words = took(Math.max(0, now - Number(el.dataset.since)));
+      if (counts.get(el) && el.textContent !== words) el.textContent = words;
+    }
+  };
+  setInterval(countTurn, 1000);
   const workFold = () => talk.querySelector('details.sp-workfold:not([data-one]), details.sp-workfold[data-cut]');
   const turnWork = (d, open, toIt = atEnd) => {
     d.open = open;
-    fitWork(); // the rows it shows now, before the transcript is placed by their height
+    fitCalls(); // the rows it shows now: one whose name is cut opens
     if (open && toIt) {
       const line = d.querySelector('summary');
       const above = () => talk.getBoundingClientRect().top - line.getBoundingClientRect().top;
@@ -491,13 +573,16 @@
     if (endInView() && talk.scrollTop > 0) {
       const top = talk.getBoundingClientRect().top;
       const at = [...talk.children].find((c) => c.getBoundingClientRect().bottom > top);
-      const within = at ? [at, ...at.querySelectorAll('*')] : [];
+      // What is under a shut fold has a box where it would lie, and is
+      // no line of the transcript's (checkVisibility).
+      const within = at ? [at, ...at.querySelectorAll('*')].filter((e) => e.checkVisibility()) : [];
       // What a line is made of, each with the node it is of: its text,
       // the boxes set in it (a word of code, a failure's mark and word)
       // and its icons.
       const parts = [];
       if (at) {
         for (let w = document.createTreeWalker(at, NodeFilter.SHOW_TEXT), n; (n = w.nextNode());) {
+          if (!n.parentElement.checkVisibility()) continue;
           const r = document.createRange();
           r.selectNodeContents(n);
           for (const b of r.getClientRects()) parts.push([n, b]);
@@ -531,8 +616,10 @@
   };
   talk.addEventListener('scroll', seeEnd, { passive: true });
   new ResizeObserver(() => {
+    fitForms();
     fitWork();
     fitBySlk();
+    fitCalls();
     if (atEnd && shownFor) toEnd();
     trimTop();
     oMoved();
@@ -599,22 +686,127 @@
 
   // send posts an action on the thread the part was drawn for; a refusal
   // or failure says why in a toast, and failed(), if given, runs then.
-  async function send(type, fields = {}, failed = null) {
+  // heard(state, reason), if given, hears each word of slk's on it.
+  async function send(type, fields = {}, failed = null, heard = null) {
     const [channel, ts] = key().split('/');
     const id = newID();
     const res = await slk.post({ type, id, team: root.dataset.team, channel, thread: ts, message: '', ...fields });
     if (res?.status === 202) {
       slk.track(id, (state, reason) => {
+        heard?.(state, reason);
         if (state !== 'refused' && state !== 'failed') return;
         slk.toast(reason, state);
         failed?.();
       });
       return true;
     }
-    slk.toast(res?.text || 'slk did not answer. Look at slk, then try again.', 'failed');
+    const why = res?.text || 'slk did not answer. Look at slk, then try again.';
+    heard?.('failed', why);
+    slk.toast(why, 'failed');
     failed?.();
     return false;
   }
+
+  // ---------- His message, before slk has it ----------
+
+  // A prompt he sends shows at once where slk will draw it, at the
+  // transcript's end above the line that says what runs now: his bubble
+  // an outline with the quiet ink, a dotted ring at its left, outside
+  // its box (session.css): the ring the panel has for what slk does not
+  // know yet, grey and still, so one thing turns in the transcript while
+  // a turn works. slk's draw with the message in it takes the bubble's
+  // place, the same box at the same place: slk counts his prompts in the
+  // part (data-prompts), and the page's own bubble goes when that count
+  // has passed what it was when he sent it, or at slk's first draw after
+  // it said it took the message. When slk refuses it or fails (send
+  // hears it), the ring gives way, where it stood, to a triangle and
+  // "Not sent" in amber, with slk's reason in its title: nothing comes
+  // under the bubble, and no line moves. The reason is said once, in the
+  // key line under the box (send's toast), where submit gives the words
+  // back; so it goes when slk says
+  // nothing of it for sendWaitMs. slk gives the host 10 s to answer a
+  // request, so that long without a word is a slk that started again
+  // and will not name the request. A message slk has counted by then
+  // was sent, whatever slk said of the request or did not: its bubble is
+  // slk's, nothing says "Not sent", and no words go back into the box.
+  // The count is on the thread's part, so the wait's end is judged with
+  // that thread in the panel (overdue), and slk keeps the count across
+  // its own restart (claudesession.EncodeItems). A message that was not
+  // sent stays where it stood, as the session's lines come under it,
+  // until his next message on the thread.
+  const sent = new Map(); // thread -> his messages slk has not drawn: { text, state: 'sending' | 'taken' | 'failed', why, had, at, on, late, lost }
+  const sendWaitMs = 30000;
+  const lostWords = 'slk did not say whether it took your message. Look at the session before you send it again.';
+  const ringShape = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" stroke-dasharray="1.4 2.7"/></svg>';
+  const triangleShape = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 14.2 13H1.8z"/><path d="M8 6.6v3M8 11.3v.1"/></svg>';
+  const slkTalk = () => [...(root?.querySelector('[data-slot="talk"]')?.children || [])];
+  const prompts = () => Number(root?.dataset.prompts) || 0;
+  // What stands at the transcript's end whatever comes: the line that
+  // says what runs now, and the background line.
+  const endOf = (els) => {
+    let at = els.length;
+    while (at > 0 && els[at - 1].matches('.sp-working, .sp-wants, .sp-workfold, p.sp-work')) at--;
+    return at;
+  };
+  const sentEl = (m) => {
+    const failed = m.state === 'failed';
+    const you = make('div', failed ? 'sp-you sp-pending sp-unsent' : 'sp-you sp-pending');
+    const p = document.createElement('p');
+    m.text.split('\n').forEach((line, i) => p.append(...(i ? [document.createElement('br'), line] : [line])));
+    const mark = make('span', failed ? 'sp-sendmark sp-notsent' : 'sp-sendmark');
+    mark.innerHTML = failed ? triangleShape : ringShape;
+    if (failed) mark.append('Not sent');
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', failed ? `Not sent. ${m.why}` : 'Sending');
+    mark.title = failed ? `Not sent. ${m.why}` : 'Sending: slk has not said yet that it took this message';
+    you.append(p, mark);
+    return you;
+  };
+  // placeSent puts them among next, the transcript slk drew: one slk has
+  // drawn by now is left out for good.
+  const placeSent = (next) => {
+    const list = sent.get(key());
+    if (!list) return;
+    const left = list.filter((m) => prompts() <= m.had && !(m.state === 'taken' && root !== m.on));
+    for (const m of list) if (m.state === 'sending' && !left.includes(m)) m.state = 'taken'; // slk counted it
+    if (left.length) sent.set(key(), left);
+    else sent.delete(key());
+    const end = endOf(next);
+    left.forEach((m, added) => next.splice((m.state === 'failed' ? Math.min(m.at, end) : end) + added, 0, sentEl(m)));
+  };
+  // showSent keeps text as sent, for the draw that follows (submit's,
+  // with the transcript at its end); settleSent hears what slk says of
+  // it. lost() runs when slk says nothing in time.
+  const showSent = (text, lost) => {
+    const k = key();
+    const list = (sent.get(k) || []).filter((m) => m.state !== 'failed');
+    const m = { text, state: 'sending', why: '', had: prompts() + list.length, at: 0, on: null, late: false, lost };
+    sent.set(k, [...list, m]);
+    setTimeout(() => {
+      m.late = true;
+      if (key() === k) draw(); // which takes out what slk has counted, then gives up on the rest (overdue)
+    }, sendWaitMs);
+    return m;
+  };
+  // overdue gives up on the shown thread's messages slk said nothing of
+  // in time; draw runs it once placeSent has taken out the ones slk
+  // counted.
+  const overdue = () => {
+    for (const m of sent.get(key()) || []) {
+      if (m.state !== 'sending' || !m.late) continue;
+      settleSent(m, 'failed', lostWords);
+      slk.toast(lostWords, 'failed');
+      m.lost();
+    }
+  };
+  // slk's done is heard for a message the wait gave up on too: slk has
+  // it after all, and its own draw shows it.
+  const settleSent = (m, state, reason) => {
+    if (state === 'pending') return;
+    if (state === 'done') [m.state, m.on] = ['taken', root];
+    else if (m.state !== 'failed') [m.state, m.why, m.at] = ['failed', reason, endOf(slkTalk())];
+    draw();
+  };
 
   // The card's and the header's controls, as drawn now.
   const askBtn = (allow) => cardSlot.querySelector(`.sp-ask [data-action="answer-session"][data-allow="${allow}"]`);
@@ -746,7 +938,10 @@
     // was: nothing he typed or sent is thrown away.
     const sentOn = boxFor;
     const under = (above) => (above ? `${above}\n${text}` : text);
+    let back = false;
     const giveBack = () => {
+      if (back) return; // slk said nothing in time, then refused it: the words went back once
+      back = true;
       if (boxFor !== sentOn) {
         keep(sentOn, under(typed.get(sentOn) || ''));
         return;
@@ -761,8 +956,10 @@
       fitField();
     };
     if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack);
-    else if (wakes) send('send-to-session', { text, shown: root.dataset.continues || '' }, giveBack);
-    else send('send-to-session', { text }, giveBack);
+    else {
+      const m = showSent(text, giveBack);
+      send('send-to-session', wakes ? { text, shown: root.dataset.continues || '' } : { text }, giveBack, (state, reason) => settleSent(m, state, reason));
+    }
     // His click's send emptied the box, which turns the button under his
     // pointer (Queue to Interrupt): a second click, the rest of a double
     // click, interrupts nothing. The page's own rule would let it through
@@ -770,6 +967,12 @@
     const mode = primaryMode;
     boxChanged();
     if (!byKey && primaryMode !== mode) primarySlkAt = slk.shownStamp();
+    // His message shows now, after the lines above: the draw turns the
+    // button too, and they must see his click turn it.
+    if (!ask) {
+      draw();
+      toEnd();
+    }
   }
 
   // The box: Enter sends, Shift+Enter starts a new line, Esc leaves it

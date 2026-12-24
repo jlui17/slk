@@ -29,7 +29,7 @@ const OPEN = quiet('thread-state').match(/data-thread="([^"]*)"/)[1];
 const OTHER = `${OPEN.slice(0, -1)}7`;
 const TS = OPEN.split('/')[1];
 
-const state = { name: 'following', refuses: false, outcomes: [], team: '' };
+const state = { name: 'following', refuses: false, outcomes: [], team: '', mine: false };
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
   head: () => quiet('head'),
@@ -49,6 +49,9 @@ const s = await stub({
   },
   parts: Object.keys(parts),
   answersMovers: () => state.slow,
+  // sendBox's send is the check's to end, later (refuse, the outcomes
+  // part); the stub ends every other one as slk does.
+  answersSends: () => state.mine && !(state.mine = false),
   action(b, res) {
     if (state.refuses && b.type === 'send-to-session') {
       res.statusCode = 409;
@@ -347,6 +350,7 @@ const sendBox = async (text) => {
   await page.key('i');
   await sleep(450);
   const from = s.posts.length;
+  state.mine = true;
   await page.key('Enter');
   return from;
 };

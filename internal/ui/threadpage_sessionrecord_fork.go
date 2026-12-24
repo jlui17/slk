@@ -145,9 +145,9 @@ func (a *App) keepSession(k pinned.Key) tea.Cmd {
 		}
 		f.itemsAt[k], f.itemsGen[k] = now, t.Gen
 		items, run, n := slices.Clone(t.Items[max(0, len(t.Items)-sessionPanelItems):]), t.Run, t.Seen
-		work := claudesession.WorkState{Tasks: slices.Clone(t.Work.Tasks), Unknown: t.Work.Unknown}
+		work, prompts := claudesession.WorkState{Tasks: slices.Clone(t.Work.Tasks), Unknown: t.Work.Unknown}, t.Prompts
 		cmds = append(cmds, a.sessionWrite(func(s SessionRecordStore) error {
-			b, err := claudesession.EncodeItems(items, work)
+			b, err := claudesession.EncodeItems(items, work, prompts)
 			if err != nil {
 				return err
 			}
@@ -277,7 +277,7 @@ func (a *App) readSessionRecords() tea.Cmd {
 			debuglog.General("claude sessions: prune: %v", err)
 		}
 		recs, err := store.SessionRecords(team)
-		m := sessionRecordsMsg{team: team, recs: recs, err: err, items: map[pinned.Key][]claudesession.Item{}, work: map[pinned.Key]claudesession.WorkState{}, choice: map[pinned.Key]claudesession.Options{}}
+		m := sessionRecordsMsg{team: team, recs: recs, err: err, items: map[pinned.Key][]claudesession.Item{}, work: map[pinned.Key]claudesession.WorkState{}, prompts: map[pinned.Key]int{}, choice: map[pinned.Key]claudesession.Options{}}
 		for _, r := range recs {
 			k := pinned.Key{Team: r.Team, Channel: r.Channel, Thread: r.Thread}
 			if was, ok := shown[k]; ok && was == r {
@@ -287,8 +287,8 @@ func (a *App) readSessionRecords() tea.Cmd {
 			if err != nil {
 				debuglog.General("claude sessions: items of %s: %v", r.SessionID, err)
 			}
-			if items, work, err := claudesession.DecodeItems(b); err == nil {
-				m.items[k], m.work[k] = items, work
+			if items, work, prompts, err := claudesession.DecodeItems(b); err == nil {
+				m.items[k], m.work[k], m.prompts[k] = items, work, prompts
 			}
 			if !chosen[k] {
 				// As this one ran, but for Bypass permissions, which no next
@@ -303,15 +303,16 @@ func (a *App) readSessionRecords() tea.Cmd {
 }
 
 // sessionRecordsMsg is the workspace's records as the cache has them,
-// with the items, the work kept with them and the kept choice of those
-// slk read them for.
+// with the items, the work and the count of prompts kept with them and
+// the kept choice of those slk read them for.
 type sessionRecordsMsg struct {
-	team   string
-	recs   []claudesession.Record
-	items  map[pinned.Key][]claudesession.Item
-	work   map[pinned.Key]claudesession.WorkState
-	choice map[pinned.Key]claudesession.Options
-	err    error
+	team    string
+	recs    []claudesession.Record
+	items   map[pinned.Key][]claudesession.Item
+	work    map[pinned.Key]claudesession.WorkState
+	prompts map[pinned.Key]int
+	choice  map[pinned.Key]claudesession.Options
+	err     error
 }
 
 // sessionRecordsRead shows each record of a session this slk does not
@@ -366,6 +367,7 @@ func (a *App) sessionRecordsRead(m sessionRecordsMsg) tea.Cmd {
 		}
 		f.byKey[k] = claudesession.Restored(sessionKey(k), r, items, a.now())
 		f.byKey[k].Work = m.work[k] // what it ran as of those items: the host's replay goes on from them
+		f.byKey[k].Prompts = m.prompts[k]
 		setRecord(&f.records, k, r)
 		a.restoredLost(k, t) // threadpage_sessionlost_fork.go
 		if f.restored == nil {

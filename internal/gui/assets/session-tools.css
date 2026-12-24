@@ -1,29 +1,76 @@
 /* The session panel's tool calls (internal/gui/sessiongroups.go), in
-   T3 Code's timeline order: a run of calls folds under one quiet row
-   that says what happened; a command's output and an edit's lines fold
-   under its line; the to-do list is one checklist. Open is a chevron
-   turned down, a failure a triangle and a word, an edit's counts a sign
-   each (+ blue, − amber): no meaning rides on colour alone. */
-[data-look="t3"] #session :is(.sp-group, .sp-fold) { margin: 3px auto; }
-[data-look="t3"] #session :is(.sp-sum, .sp-foldsum) {
-  display: flex; align-items: baseline; gap: 7px; min-width: 0; width: fit-content; max-width: 100%; list-style: none; cursor: pointer;
-  border-radius: 6px; font: 400 13px/20px var(--label-face); color: var(--ink-muted);
+   T3 Code's timeline order. A call is one quiet line: the icon of what
+   it does, a verb, then what it acts on in the line's own face and ink,
+   on that one line, cut at its end with an ellipsis; no bold name, no
+   code face, no ground. The verb is never the part that is cut. A run
+   of calls folds under one row that says what happened, under the icon
+   of what it says first. Every line keeps its icon at its start. One
+   that opens (a row, a call that holds more than its line, or one whose
+   line the page found cut: session.js, fitCalls) has a chevron at its
+   end, which shows under the pointer, under the keys and while the line
+   is open, turned; it has its room on the line either way, so nothing
+   moves when it shows. Open, a call's line wraps in place to what it
+   acts on, whole, broken between words only, and under it is a
+   command's output, an edit's lines, the to-do list. The line that says
+   what runs now (.sp-working) and the one that waits on an ask
+   (.sp-wants) have a call's height and gaps: a call takes that line's
+   place when it is done, and nothing above moves. A failure is a
+   triangle and a word, an edit's counts a sign each (+ blue, − amber):
+   no meaning rides on colour alone. */
+[data-look="t3"] #session :is(.sp-group, .sp-call) { margin: 3px auto; }
+/* The line's box is 4 px wider than its words at the left and 6 px at
+   the right, outside the column the words stand in, so a line has the
+   column's whole width for its words: the focus ring has one shape on a
+   row and on a call, and no letter touches it. */
+[data-look="t3"] #session .sp-sum {
+  display: flex; align-items: baseline; gap: 7px; min-width: 0; width: fit-content; max-width: calc(100% + 10px); box-sizing: border-box; list-style: none; cursor: pointer;
+  margin: 0 -6px 0 -4px; padding: 0 6px 0 4px; border-radius: 6px; font: 400 13px/20px var(--label-face); color: var(--ink-muted);
 }
-[data-look="t3"] #session :is(.sp-sum, .sp-foldsum)::-webkit-details-marker { display: none; }
-[data-look="t3"] #session :is(.sp-sum, .sp-foldsum):hover { color: var(--ink-bold); }
-[data-look="t3"] #session :is(.sp-sum, .sp-foldsum):focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-[data-look="t3"] #session .sp-chev { flex: none; position: relative; top: 2px; transition: transform 0.12s; }
+[data-look="t3"] #session .sp-sum::-webkit-details-marker { display: none; }
+[data-look="t3"] #session .sp-sum:hover { color: var(--ink-bold); }
+[data-look="t3"] #session .sp-sum:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+[data-look="t3"] #session .sp-sum > svg.i { flex: none; position: relative; top: 2px; }
+[data-look="t3"] #session .sp-chev { opacity: 0; transition: transform 0.12s; }
+[data-look="t3"] #session summary:is(:hover, :focus-visible) > .sp-chev,
+[data-look="t3"] #session details[open] > summary > .sp-chev { opacity: 1; }
+@media (hover: none) { [data-look="t3"] #session .sp-chev { opacity: 1; } }
 [data-look="t3"] #session details[open] > summary > .sp-chev { transform: rotate(90deg); }
 [data-look="t3"] #session .sp-sumw { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-look="t3"] #session .sp-calls { margin: 2px 0 4px 7px; padding-left: 12px; border-left: 1px solid var(--line); }
-[data-look="t3"] #session .sp-fold { margin-left: 23px; }
-[data-look="t3"] #session .sp-foldsum { font-size: 12.5px; line-height: 18px; }
+[data-look="t3"] #session .sp-verb { flex: none; white-space: nowrap; }
+[data-look="t3"] #session .sp-det { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The verb and what it acts on read as one sentence: a word's space
+   between them, where the line's other pieces have its gap. */
+[data-look="t3"] #session .sp-verb + :is(.sp-det, .sp-what) { margin-left: -3px; }
+/* A failure's mark and an edit's counts sit on the words' baseline and
+   leave the line its height: the line is 20 px with or without them. */
+[data-look="t3"] #session .sp-sum > .sp-failed { align-items: baseline; }
+[data-look="t3"] #session .sp-sum > .sp-failed > svg.i { align-self: center; }
+/* A line that opens nothing has no chevron, and no hand over it. */
+[data-look="t3"] #session .sp-call:not([data-opens], [data-cut]) > summary > .sp-chev { display: none; }
+[data-look="t3"] #session .sp-call:not([data-opens], [data-cut]) > summary { cursor: default; color: var(--ink-muted); }
+/* Open, the line says what it acts on whole, in place: a command that
+   is more than its one line in that line's stead, each word one piece,
+   so the line breaks between words, and inside one only when it is
+   wider than the line. */
+[data-look="t3"] #session .sp-call:not([open]) > summary .sp-open,
+[data-look="t3"] #session .sp-call[open] > summary .sp-shut { display: none; }
+[data-look="t3"] #session .sp-call[open] > summary .sp-det { overflow: visible; white-space: pre-wrap; }
+[data-look="t3"] #session .sp-call[open] > summary .sp-det .sp-w { display: inline-block; max-width: 100%; vertical-align: top; overflow-wrap: anywhere; }
+/* Under the open line's words (the mark and its gap, 20 px). */
+[data-look="t3"] #session .sp-callbody { margin: 2px 0 6px 20px; }
 [data-look="t3"] #session .sp-n { color: var(--ink-muted); font-weight: 400; }
-[data-look="t3"] #session .sp-noout { margin: 0 0 3px 23px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-noout { margin: 0 0 3px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-outtext { margin: 4px 0 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--well); color: var(--ink); }
-[data-look="t3"] #session .sp-stat { flex: none; font: 500 12px/20px var(--code-face); }
+[data-look="t3"] #session .sp-stat { flex: none; font: 500 12px/18px var(--code-face); }
 [data-look="t3"] #session .sp-add { color: var(--blue); }
 [data-look="t3"] #session .sp-del { color: var(--amber); }
+/* What runs now: the turning arc and the verb in the blue of work going
+   on, what it acts on in the line's quiet ink. .sp-scroll in the
+   selector, so its gaps outrank the transcript's "p has no margin". */
+[data-look="t3"] #session .sp-scroll .sp-working { display: flex; align-items: baseline; gap: 7px; min-width: 0; margin: 3px auto; font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session .sp-working > svg.i { position: relative; top: 2px; color: var(--blue); }
+[data-look="t3"] #session .sp-working > .sp-verb { font-weight: 500; color: var(--blue); }
 
 /* An edit's lines: the Markdown's diff block, wrapped, as the panel's
    own output is. */
@@ -33,10 +80,9 @@
 [data-look="t3"] #session .sp-diff .d-add { background: var(--blue-wash); }
 [data-look="t3"] #session .sp-diff .d-del { background: var(--amber-wash); }
 
-/* The to-do list: a check done, an open arc in progress, a ring to do. */
-[data-look="t3"] #session .sp-todos { margin: 8px auto; padding: 8px 12px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
-[data-look="t3"] #session .sp-todoh { font: 600 12px/18px var(--label-face); color: var(--ink-bold); }
-[data-look="t3"] #session .sp-todos ul { margin: 4px 0 0; padding: 0; list-style: none; }
+/* The to-do list an opened update shows: a check done, an open arc in
+   progress, a ring to do. */
+[data-look="t3"] #session .sp-todos { margin: 0 0 2px; padding: 0; list-style: none; }
 [data-look="t3"] #session .sp-todos li { display: flex; align-items: baseline; gap: 7px; font: 400 13px/20px var(--label-face); color: var(--ink); }
 [data-look="t3"] #session .sp-todomark svg.i { position: relative; top: 2px; }
 [data-look="t3"] #session .sp-todos li[data-status="completed"] { color: var(--ink-muted); }

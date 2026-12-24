@@ -1650,7 +1650,7 @@ func agentsBetweenTurns(t *testing.T) (*fakeRecordStore, pinned.Key) {
 	if v := panelOf(app, k); len(v.Work) != 2 {
 		t.Fatalf("before the restart: %+v", v.Work)
 	}
-	if _, kept, _ := claudesession.DecodeItems(store.items[k]); len(kept.Tasks) != 2 {
+	if _, kept, _, _ := claudesession.DecodeItems(store.items[k]); len(kept.Tasks) != 2 {
 		t.Fatalf("the work slk kept: %+v", kept)
 	}
 	return store, k

@@ -20,6 +20,7 @@ const (
 	maxTodos       = 50
 	maxTodoRunes   = 200
 	maxRichItems   = 200
+	maxWhole       = 2000
 )
 
 // Todo is one entry of TodoWrite's list.
@@ -32,6 +33,12 @@ type Todo struct {
 // counts, the to-do list.
 func (it *Item) toolFacts(name string, in map[string]any) {
 	switch name {
+	case "Bash":
+		// The line has the command's first line, cut (toolLine): the
+		// command whole is kept beside it when that is not all of it.
+		if whole := cut(strings.TrimSpace(str(in["command"])), maxWhole); whole != it.Detail {
+			it.Whole = whole
+		}
 	case "Edit":
 		it.diff([][2]string{{str(in["old_string"]), str(in["new_string"])}})
 	case "MultiEdit":
@@ -186,7 +193,7 @@ func lineDiff(a, b []string) []string {
 func (t *Transcript) thin() {
 	if n := len(t.Items) - maxRichItems - 1; n >= 0 {
 		it := &t.Items[n]
-		it.Output, it.HasOutput, it.Diff, it.Todos = "", false, "", nil
+		it.Output, it.HasOutput, it.Diff, it.Todos, it.Whole = "", false, "", nil, ""
 	}
 }
 

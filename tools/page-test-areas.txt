@@ -38,6 +38,8 @@ session-composer
 box-contract
 typinghelp
 session-groups
+session-stream
+session-sent
 session-markdown
 tables
 session-options

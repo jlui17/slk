@@ -2,23 +2,27 @@
 // (internal/gui/sessionwork.go, session-work.css, session.js): one quiet
 // line at the transcript's end while anything runs there, a rank under
 // Working: grey, nothing turning, the turn rule's gap above it in every
-// form. It has the transcript's own two shapes: a line that opens nothing
-// is a tool call's line (the tool icon, then the words), a line that opens
-// is a tool fold's (the chevron, then the words). One task is on the line
+// form. It has the transcript's own shape: its work's icon, then the
+// words, and on a line that opens a chevron at the line's end. One task
+// is on the line
 // by its name, its kind before it when it is not a command, and when it
 // started; when both do not fit the time goes first, and the line opens
 // to it under the name; then the name is cut, at its last character that
 // fits, and the line opens to the name whole around its time. More are
 // counted by kind and fold under the line, a row each in the line's
-// order, a long name wrapped between its words, which r or a click opens
-// and o leaves alone; r brings the list into view from anywhere in the
+// order, each a tool call's line: its kind, its name on that one line in
+// the row's own face, cut at the row's end, whole in its title, and its
+// time; a row whose name is cut opens to it, and the row he opened stays
+// open as other work ends. r or a click opens the list, and o leaves it
+// alone; r brings the list into view from anywhere in the
 // transcript. It changes as work ends and goes when none is left; an end
 // is a line that starts its turn and says how, in the same two shapes (a
 // failed one by a triangle before its words and the word, the same
 // whether its name fits or is cut; one whose name is cut opens to it, by
 // a click or o, its first line kept in view); an agent's work wears
 // Claude's mark where a command's wears the tool calls' icon, and so does the
-// transcript's own Agent call; with the transcript at
+// transcript's own Agent call; a name is in its line's own face whatever
+// its kind; with the transcript at
 // its end no line of text is sliced by its top edge; it shows again
 // after slk restarted, and says it
 // does not know after lines slk missed, with a question mark for its
@@ -83,7 +87,10 @@ const show = async (name) => {
 const work = () => js(`(() => {
   const p = document.getElementById('session');
   const t = p.querySelector('.sp-scroll');
-  const vis = (e) => !!e && e.getClientRects().length > 0 && e.checkVisibility();
+  const vis = (e) => !!e && e.getClientRects().length > 0 && e.checkVisibility({ visibilityProperty: true });
+  // Where a line's words end: its box less the ring's room at its right (end), and before the chevron's place where it has one (before).
+  const end = (r) => r.getBoundingClientRect().right - parseFloat(getComputedStyle(r).paddingRight);
+  const before = (r) => { const c = r.querySelector(':scope > .sp-chev'); return c && c.getClientRects().length ? c.getBoundingClientRect().left - parseFloat(getComputedStyle(r).columnGap) : end(r); };
   const txt = (e) => e.innerText.replace(/\\s+/g, ' ').trim();
   const ink = (v) => { const i = document.createElement('i'); i.style.color = 'var(' + v + ')'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
   const tone = (e) => { const c = getComputedStyle(e).color; return c === ink('--pn-amber') ? 'amber' : c === ink('--blue') ? 'blue' : c === ink('--ink-muted') ? 'grey' : c; };
@@ -115,18 +122,45 @@ const work = () => js(`(() => {
     const gaps = ws.slice(1).map((w, i) => Math.round(10 * (w.left - ws[i].right) / one) / 10);
     return { own: Math.round(10 * Math.max(0, ...own)) / 10, gaps: [Math.min(...gaps), Math.max(...gaps)] };
   };
-  const rowOf = (r) => {
-    const b = r.getBoundingClientRect(), code = r.querySelector('code, .sp-task'), age = r.querySelector('.sp-n');
-    return { cells: [...r.children].filter((c) => c.tagName !== 'svg').map(txt), lines: lines(code),
-      whole: code.scrollWidth <= code.clientWidth + 1, ageFirst: !age || age.getBoundingClientRect().top - b.top < 6, ageRight: !age || Math.abs(age.getBoundingClientRect().right - b.right) < 1,
-      kindX: x(r.querySelector('b')), nameX: x(code), below: code.getBoundingClientRect().top >= r.querySelector('b').getBoundingClientRect().bottom - 1, nameRight: round(b.right - code.getBoundingClientRect().right),
-      icon: r.querySelector('svg path')?.getAttribute('d'), iconSize: r.querySelector('svg')?.getBoundingClientRect().width, iconTone: r.querySelector('svg') ? tone(r.querySelector('svg')) : '',
-      failed: r.querySelector('.sp-failed') ? { mark: r.querySelector('.sp-failed path')?.getAttribute('d'), tone: tone(r.querySelector('.sp-failed')), says: txt(r.querySelector('.sp-failed')) } : null, face: getComputedStyle(code).fontFamily, kindFace: getComputedStyle(r.querySelector('b')).fontFamily, x: x(r.querySelector('svg')), broken: broken(code) };
+  // A tool call's line (a row of the list is one): its summary r, with
+  // its icon, the one mark at its start (marks counts the marks there),
+  // whether it opens (glyph: 'chevron' when it has the chevron, which
+  // is then the last thing on the line: chevEnd), its verb or kind,
+  // what it acts on, and a row's time. A row of the list holds its name
+  // and its time in one piece (.sp-what): cells has them as he reads
+  // them, the name then the time.
+  // early is the lines of an opened name that end before they must: a
+  // line breaks only where its next word would not fit before the row's
+  // end, or, on the line the time stands on, before the time.
+  const early = (r, code, age) => {
+    const rows = [];
+    for (const b of [...code.querySelectorAll('.sp-w')].map((w) => w.getBoundingClientRect()).filter((b) => b.width > 0)) {
+      if (rows.length && Math.abs(rows.at(-1)[0].top - b.top) < 4) rows.at(-1).push(b); else rows.push([b]);
+    }
+    return rows.slice(0, -1).map((l, i) => {
+      const beside = vis(age) && Math.abs(age.getBoundingClientRect().top - l[0].top) < 6;
+      return { line: i + 1, ends: round(l.at(-1).right), next: round(rows[i + 1][0].width), limit: round(beside ? age.getBoundingClientRect().left - 7 : before(r)) };
+    }).filter((l) => l.ends + l.next + 5 <= l.limit);
   };
-  const calls = [...t.querySelectorAll('details:not(.sp-workfold) .sp-calls > .sp-tool, .sp-scroll > .sp-tool')].filter(vis).map(rowOf);
+  const rowOf = (r) => {
+    const b = r.getBoundingClientRect(), code = r.querySelector('.sp-det'), age = r.querySelector('.sp-n'), kind = r.querySelector('.sp-verb'), d = r.parentElement;
+    const marks = [...r.querySelectorAll(':scope > svg:not(.sp-chev)')].filter(vis), mark = marks[0], chev = r.querySelector(':scope > .sp-chev');
+    return { cells: [...r.children].flatMap((c) => c.matches('.sp-what') ? [code, age].filter(Boolean) : [c]).filter((c) => c.tagName !== 'svg' && !c.matches('.sp-failed')).map(txt), height: round(b.height), fold: d.dataset.fold,
+      cut: code.scrollWidth > code.clientWidth, title: code.title, ageRight: !age || Math.abs(age.getBoundingClientRect().right - before(r)) < 1, inside: b.right <= box.right + 1,
+      kindX: x(kind), nameX: x(code), marks: marks.length, glyph: vis(chev) ? 'chevron' : 'icon', iconFirst: mark === r.firstElementChild,
+      chevEnd: vis(chev) && chev === r.lastElementChild && [...r.children].every((e) => e === chev || !vis(e) || e.getBoundingClientRect().left < chev.getBoundingClientRect().left),
+      icon: r.querySelector(':scope > svg:not(.sp-chev) path')?.getAttribute('d'), iconSize: mark?.getBoundingClientRect().width, iconTone: mark ? tone(mark) : '',
+      failed: r.querySelector('.sp-failed') ? { mark: r.querySelector('.sp-failed path')?.getAttribute('d'), tone: tone(r.querySelector('.sp-failed')), says: txt(r.querySelector('.sp-failed')) } : null,
+      face: getComputedStyle(code).fontFamily, kindFace: getComputedStyle(kind).fontFamily, bold: r.querySelectorAll('b, code').length, x: x(mark),
+      // Open, the line shows its name whole, in place; under counts what else says it.
+      open: d.open, whole: d.open ? code.innerText : '', under: d.open ? d.innerText.split(code.title.slice(-16)).length - 2 : 0,
+      // Open, its name's lines (early: those that end before they must) and its time on the first of them.
+      nameLines: lines(code), early: d.open ? early(r, code, age) : [], ageFirst: !age || age.getBoundingClientRect().top - b.top < 6 };
+  };
+  const calls = [...t.querySelectorAll('details:not(.sp-workfold) .sp-calls > details.sp-call > summary, .sp-scroll > details.sp-call > summary')].filter(vis).map(rowOf);
   const textLines = [];
   for (let w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n; (n = w.nextNode());) {
-    if (!n.data.trim()) continue;
+    if (!n.data.trim() || !n.parentElement.checkVisibility()) continue; // under a shut fold it has a box where it would lie
     const r = document.createRange(); r.selectNodeContents(n);
     for (const b of r.getClientRects()) if (b.width > 0 && b.height > 0) textLines.push({ node: n, top: b.top, bottom: b.bottom, text: n.data.trim().slice(0, 40) });
   }
@@ -134,6 +168,7 @@ const work = () => js(`(() => {
   // through with none of its lines left under it, and less than a line
   // of itself: the foot of something gone.
   const feet = [...t.querySelectorAll('*')].filter((e) => {
+    if (!e.checkVisibility()) return false;
     const b = e.getBoundingClientRect(), cs = getComputedStyle(e);
     if (!(b.top < edge - 0.5 && b.bottom > edge + 0.5 && b.bottom - edge < 22)) return false;
     const faced = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || ['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(cs['border' + s + 'Width']) > 0);
@@ -142,9 +177,27 @@ const work = () => js(`(() => {
   const ends = [...t.querySelectorAll('.sp-workend')].filter(vis);
   const says = line?.querySelector('.sp-sumw'), code = line?.querySelector('code, .sp-task'), age = line?.querySelector('.sp-n');
   const chev = line?.querySelector(':scope > .sp-chev'), icon = line?.querySelector(':scope > svg:not(.sp-chev)');
-  // The transcript's own shapes: a tool fold's header, a tool call's line, the Working line's word.
-  const sum = [...t.querySelectorAll('details:not(.sp-workfold) > summary.sp-sum')].filter(vis).at(-1);
-  const call = [...t.querySelectorAll('.sp-scroll > .sp-tool')].filter(vis).at(-1);
+  // The forms slk gives a row that counts (the background line with
+  // more than one task, a run of calls), the longest first, each with
+  // whether it fits the row whole: its width on one line against the
+  // room from the words' start to what stands after them (a failure's
+  // mark, the chevron's place).
+  const formsOf = (row) => {
+    const words = row.querySelector('.sp-sumw'), counts = words?.querySelector('.sp-counts');
+    if (!counts) return [];
+    const after = [...row.children].slice([...row.children].indexOf(words) + 1).find((e) => e.getClientRects().length);
+    const room = (after ? after.getBoundingClientRect().left - parseFloat(getComputedStyle(row).columnGap) : end(row)) - words.getBoundingClientRect().left;
+    return JSON.parse(counts.dataset.forms).map((form) => {
+      const c = words.cloneNode(true); c.querySelector('.sp-counts').textContent = form; c.style.cssText = 'position:absolute;visibility:hidden;max-width:none;overflow:visible;flex:none'; row.append(c);
+      const w = c.getBoundingClientRect().width; c.remove();
+      return { says: form, fits: w <= room + 0.05 };
+    });
+  };
+  // The words' own width against their box's, in parts of a pixel: wider, and the line ends in an ellipsis.
+  const wordsWide = (e) => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(100 * (r.getBoundingClientRect().width - e.getBoundingClientRect().width)) / 100; };
+  // The transcript's own shapes: a run's row, a tool call's line, the line that says what runs now.
+  const sum = [...t.querySelectorAll('details.sp-group:not(.sp-workfold, .sp-workend) > summary.sp-sum')].filter(vis).at(-1);
+  const call = [...t.querySelectorAll('.sp-scroll > details.sp-call > summary')].filter(vis).at(-1);
   const working = t.querySelector('.sp-working');
   // The top of an element's own text, whatever its line's height.
   const textTop = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects()[0].top; };
@@ -152,12 +205,19 @@ const work = () => js(`(() => {
   return {
     line: vis(line) ? [says, code, age].filter(vis).map(txt).join(' ') : '', says: vis(says) ? txt(says) : '',
     tone: vis(line) ? tone(line) : '', weight: vis(line) ? getComputedStyle(line).fontWeight : '', turns: !!line?.querySelector('svg.spin'),
-    glyph: [vis(chev) && 'chevron', vis(icon) && 'icon'].filter(Boolean).join('+'), icon: vis(icon) ? icon.querySelector('path').getAttribute('d') : '', iconSize: vis(icon) ? icon.getBoundingClientRect().width : 0,
-    glyphX: x(vis(chev) ? chev : icon), wordsX: x(says), nameX: x(code), nameFace: vis(code) ? getComputedStyle(code).fontFamily : '', saysFace: vis(says) ? getComputedStyle(says).fontFamily : '',
+    // Its icon is at the line's start in every form; glyph says whether
+    // it opens ('chevron': it has the chevron, the last thing on it).
+    glyph: vis(chev) ? 'chevron' : 'icon', icon: vis(icon) ? icon.querySelector('path').getAttribute('d') : '', iconSize: vis(icon) ? icon.getBoundingClientRect().width : 0,
+    iconFirst: vis(icon) && icon === line.firstElementChild, chevEnd: vis(chev) && chev === line.lastElementChild && [...line.children].every((e) => e === chev || !vis(e) || e.getBoundingClientRect().left < chev.getBoundingClientRect().left),
+    saysTitle: says?.title ?? '', saysOver: vis(says) ? wordsWide(says) : 0, forms: vis(line) ? formsOf(line) : [],
+    // The runs of calls in view: what each row says, how far its words pass their box, its title and its forms.
+    runs: [...t.querySelectorAll('details.sp-group:not(.sp-workfold, .sp-workend) > summary.sp-sum')].filter(vis).map((r) => ({ says: txt(r.querySelector('.sp-sumw')), over: wordsWide(r.querySelector('.sp-sumw')), title: r.querySelector('.sp-sumw').title, forms: formsOf(r) })),
+    glyphX: x(icon), wordsX: x(says), nameX: x(code), nameFace: vis(code) ? getComputedStyle(code).fontFamily : '', saysFace: vis(says) ? getComputedStyle(says).fontFamily : '',
     gap: vis(line) ? round(whole.getBoundingClientRect().top - whole.previousElementSibling.getBoundingClientRect().bottom) : 0,
+    nameTitle: code?.title ?? '', bold: line ? line.querySelectorAll('b, code').length : 0, sumTitles: [...t.querySelectorAll('details.sp-group:not(.sp-workfold, .sp-workend) > summary .sp-sumw')].map((e) => e.title),
     cut: vis(code) && code.scrollWidth > code.clientWidth, nameLines: vis(code) ? lines(code) : 0, nameBroken: vis(code) ? broken(code) : [],
-    age: vis(age), ageRight: vis(age) && Math.abs(age.getBoundingClientRect().right - line.getBoundingClientRect().right) < 1, ageFirst: vis(age) && age.getBoundingClientRect().top - line.getBoundingClientRect().top < 6,
-    nameBelow: vis(code) && vis(says) && code.getBoundingClientRect().top >= says.getBoundingClientRect().bottom - 1, nameRight: vis(code) ? round(line.getBoundingClientRect().right - code.getBoundingClientRect().right) : null,
+    age: vis(age), ageRight: vis(age) && Math.abs(age.getBoundingClientRect().right - before(line)) < 1, ageFirst: vis(age) && age.getBoundingClientRect().top - line.getBoundingClientRect().top < 6,
+    nameBelow: vis(code) && vis(says) && code.getBoundingClientRect().top >= says.getBoundingClientRect().bottom - 1, nameRight: vis(code) ? round(end(line) - code.getBoundingClientRect().right) : null,
     ageDy: vis(age) ? round(textTop(age) - textTop(says)) : null, nameDy: vis(code) && vis(says) ? round(textTop(code) - textTop(says)) : null,
     ageUnder: vis(age) && vis(code) && age.getBoundingClientRect().top >= code.getBoundingClientRect().bottom - 1, ageX: x(age), ageTone: vis(age) ? tone(age) : '', ageSize: vis(age) ? getComputedStyle(age).fontSize : '',
     spaces: vis(code) && code.querySelectorAll('.sp-w').length > 1 ? spaces(code) : null, lineBottom: vis(line) ? round(box.bottom - whole.getBoundingClientRect().bottom) : null,
@@ -165,22 +225,24 @@ const work = () => js(`(() => {
     toolsInView: [...t.querySelectorAll('details[data-fold]:not(.sp-workfold):not(.sp-workend) > summary')].filter((x) => vis(x) && inView(x)).length,
     saysLines: vis(says) ? lines(says) : 0, saysWhole: vis(says) && says.scrollWidth <= says.clientWidth + 1,
     lineInView: vis(line) && inView(line), lineTop: vis(line) ? round(line.getBoundingClientRect().top - edge) : null, last: vis(line) && whole === t.lastElementChild,
-    sum: sum ? { glyphX: x(sum.querySelector('.sp-chev')), wordsX: x(sum.querySelector('.sp-sumw')), icons: sum.querySelectorAll('svg:not(.sp-chev)').length } : null,
-    call: call ? { glyphX: x(call.querySelector('svg')), wordsX: x(call.querySelector('b')) } : null,
-    working: vis(working), workingTone: vis(working) ? tone(working) : '', workingTurns: !!t.querySelector('.sp-working svg.spin'), workingWordX: vis(working) ? wordOf(working) : null,
-    fold: fold ? { open: fold.open, rows: [...fold.querySelectorAll('.sp-calls > .sp-tool')].filter(vis).map(rowOf),
-      rowsInView: [...fold.querySelectorAll('.sp-calls > .sp-tool')].every((r) => !vis(r) || inView(r)) } : null,
+    sum: sum ? { glyphX: x(sum.querySelector(':scope > svg:not(.sp-chev)')), wordsX: x(sum.querySelector('.sp-sumw')), icons: sum.querySelectorAll(':scope > svg:not(.sp-chev)').length, iconFirst: !!sum.firstElementChild?.matches('svg:not(.sp-chev)'), chevEnd: !!sum.lastElementChild?.matches('.sp-chev') } : null,
+    call: call ? { glyphX: x([...call.querySelectorAll(':scope > svg')].filter(vis)[0]), wordsX: x(call.querySelector('.sp-verb')) } : null,
+    working: vis(working), workingSays: vis(working) ? txt(working) : '', workingTone: vis(working) ? tone(working.querySelector('.sp-verb')) : '', workingTurns: !!t.querySelector('.sp-working svg.spin'), workingWordX: vis(working) ? x(working.querySelector('.sp-verb')) : null,
+    fold: fold ? { open: fold.open, rows: [...fold.querySelectorAll('.sp-calls > details.sp-call > summary')].filter(vis).map(rowOf),
+      rowsInView: [...fold.querySelectorAll('.sp-calls > details.sp-call > summary')].every((r) => !vis(r) || inView(r)) } : null,
     calls,
-    sums: [...t.querySelectorAll('details:not(.sp-workfold) > summary.sp-sum')].map(txt),
+    sums: [...t.querySelectorAll('details.sp-group:not(.sp-workfold, .sp-workend) > summary.sp-sum')].map(txt),
     ends: ends.map((e) => {
       const b = e.getBoundingClientRect(), code = e.querySelector('code, .sp-task'), c = code.getBoundingClientRect(), words = e.querySelector('.sp-endw');
-      const mark = [...e.querySelectorAll('summary > svg')].filter(vis);
+      const mark = [...e.querySelectorAll('summary > svg:not(.sp-chev)')].filter(vis), chev = e.querySelector('summary > .sp-chev'), sumEl = e.querySelector('summary');
       // The failure's own mark, with the words: the same on an end that fits and on a cut one.
       const fail = [...words.querySelectorAll('svg')].filter(vis)[0];
-      return { text: txt(e), says: txt(words), failed: e.dataset.failed === 'true', fold: e.dataset.fold, open: e.open, inView: inView(e), top: round(b.top - box.top),
+      return { text: txt(e), says: txt(words), title: code.title, failed: e.dataset.failed === 'true', fold: e.dataset.fold, open: e.open, inView: inView(e), top: round(b.top - box.top),
         nameBelow: c.top >= words.getBoundingClientRect().bottom - 1, nameRight: round(b.right - c.right),
         spaces: code.querySelectorAll('.sp-w').length > 1 ? spaces(code) : null,
-        glyph: mark.map((m) => m.classList.contains('sp-chev') ? 'chevron' : m.querySelector('path').getAttribute('d')).join('+'), glyphX: x(mark[0]), glyphTone: mark[0] ? tone(mark[0]) : '',
+        // Its work's icon is at its start; glyph is 'chevron' when it opens, else the icon's shape.
+        glyph: vis(chev) ? 'chevron' : mark.map((m) => m.querySelector('path').getAttribute('d')).join('+'), icon: mark[0]?.querySelector('path').getAttribute('d') ?? '', glyphX: x(mark[0]), glyphTone: mark[0] ? tone(mark[0]) : '',
+        iconFirst: mark.length === 1 && mark[0] === sumEl.firstElementChild, chevEnd: vis(chev) && chev === sumEl.lastElementChild,
         failMark: fail ? fail.querySelector('path').getAttribute('d') : '', failTone: fail ? tone(fail) : '', failX: fail ? x(fail) : null,
         wordsX: x(words), tone: tone(words), weight: getComputedStyle(words).fontWeight, nameX: x(code),
         nameFace: getComputedStyle(code).fontFamily, saysFace: getComputedStyle(words).fontFamily, nameTone: tone(code), nameDy: round(textTop(code) - textTop(words)),
@@ -265,11 +327,19 @@ const LINE = 'Running in the background: ';
 const TOOL = 'm3.5 5 3 3-3 3M8.5 11.5h4'; // the tool calls' icon (sessionpanel.go)
 const TRIANGLE = 'M8 2.4 14.2 13H1.8z'; // the failure's triangle (pinned.go)
 const CLAUDE = 'M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4'; // Claude's mark, an agent's (pinned.go)
+const MONITOR = 'M1.8 8.5h2.6l1.7-4.3 3.2 7.6 1.6-3.3h3.3'; // a monitor's pulse (sessionpanel.go)
+const TASK = 'M5 3h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z'; // a task's box (sessionpanel.go)
+// The line that counts more than one task says the first of slk's forms
+// that fits it whole, on one line: no count on it is cut.
+const saidWhole = (d) => d.saysOver <= 0.05 && d.saysLines === 1 && d.line === LINE + d.forms.find((f) => f.fits)?.says;
+const forms = (d) => ({ line: d.line, over: d.saysOver, lines: d.saysLines, forms: d.forms });
+// A run's row says the first of its forms that fits it whole: no clause on it is cut.
+const runWhole = (r) => r.over <= 0.05 && r.says === r.forms.find((f) => f.fits)?.says;
 const UNKNOWN = 'M6.4 6.6a1.6 1.6 0 1 1 2.4 1.4c-.5.3-.8.6-.8 1.2M8 11.3v.1'; // the question mark in its circle (sessionwork.go)
 const still = (d) => d.tone === 'grey' && d.weight === '400' && !d.turns;
 // The two shapes: a tool call's line, a tool fold's header.
-const plain = (d, icon = TOOL) => still(d) && d.glyph === 'icon' && d.icon === icon;
-const opens = (d) => still(d) && d.glyph === 'chevron';
+const plain = (d, icon = TOOL) => still(d) && d.glyph === 'icon' && d.icon === icon && d.iconFirst;
+const opens = (d) => still(d) && d.glyph === 'chevron' && d.iconFirst && d.chevEnd;
 const hasR = (d) => d.hints.includes('r Background work');
 
 // ---------- nothing runs: no line ----------
@@ -286,8 +356,6 @@ await show('work-one');
 await inPanel();
 d = await work();
 const one = d;
-// The code face, as the one command's name wears it.
-const CODE_FACE = one.nameFace;
 check('one command left in the background: a line at the transcript\'s end says "Running in the background:", the command and, at its right end, when it started',
   d.line === LINE + 'npm run dev started 11 min ago' && d.last && d.atEnd && d.lineInView && d.ageRight && !d.cut, d);
 check('the line is a rank under Working: grey, regular weight, nothing turning; the session reads Following', still(d) && d.word === 'Following' && !d.working, d);
@@ -323,10 +391,10 @@ d = await work();
 const cutLine = d;
 check('a name too long for the line: the time goes and the name has the line to its end, cut there; nothing is wider than the panel',
   d.line === LINE + LONG && !d.age && d.cut && !d.wide && !d.fold.open, d);
-check('it opens, so it has a tool fold\'s shape: the chevron in the icon\'s place and no icon, its words where the short name\'s start, the same gap above it, and "r Background work" in the key line',
+check('it opens, and keeps its shape: its icon where the short name\'s line has it, a chevron at the line\'s end, its words where the short name\'s start, the same gap above it, and "r Background work" in the key line',
   opens(d) && d.glyphX === one.glyphX && d.wordsX === one.wordsX && d.gap === one.gap && hasR(d), { long: [d.glyph, d.glyphX, d.wordsX, d.gap], one: [one.glyphX, one.wordsX, one.gap], hints: d.hints });
-check('the cut name is on one line with no space of its own width in it: the gap between two words is the second word\'s margin, one character wide, so a cut after a word has its "…" at the word',
-  d.spaces.own === 0 && d.spaces.gaps[0] === 1 && d.spaces.gaps[1] === 1, d.spaces);
+check('the cut name is on one line in the line\'s own face and ink, no bold and no code face in the line, its words a space apart as the line\'s own are; its title holds it whole',
+  d.nameFace === d.saysFace && d.bold === 0 && d.spaces.own > 0 && d.spaces.gaps[1] < 0.75 && d.nameTitle === LONG, { faces: [d.nameFace, d.saysFace], bold: d.bold, spaces: d.spaces, title: d.nameTitle });
 await shots('one-long');
 await sized(1100);
 d = await work();
@@ -370,8 +438,8 @@ await inPanel();
 d = await work();
 check('the last task ended while its line was open: the line is gone, no r in the key line, and the transcript says "Background command finished:" and the command',
   d.line === '' && !d.fold && !d.hints.some((h) => h.startsWith('r ')) && d.ends.length === 1 && d.ends[0].text === 'Background command finished: ' + LONG, d);
-check('the end\'s name is cut, so the end is a fold, shut: the chevron in the icon\'s place, its words where the background line\'s were',
-  d.ends[0].cut && !d.ends[0].open && d.ends[0].glyph === 'chevron' && d.ends[0].glyphX === one.glyphX && d.ends[0].wordsX === one.wordsX && !d.wide, d.ends);
+check('the end\'s name is cut, so the end is a fold, shut: its work\'s icon where the background line\'s was, a chevron at its end, its words where the background line\'s were',
+  d.ends[0].cut && !d.ends[0].open && d.ends[0].glyph === 'chevron' && d.ends[0].iconFirst && d.ends[0].icon === TOOL && d.ends[0].chevEnd && d.ends[0].glyphX === one.glyphX && d.ends[0].wordsX === one.wordsX && !d.wide, d.ends);
 await shots('one-long-ended');
 await page.key('o');
 await until(async () => (await work()).ends[0]?.open);
@@ -389,7 +457,7 @@ await shut();
 await show('work-endthentools');
 await inPanel();
 d = await work();
-check('a cut end with a later turn\'s tool calls under it, both in view and shut', d.ends.length === 1 && d.ends[0].cut && d.ends[0].inView && !d.ends[0].open && d.toolsInView > 0 && d.toolsOpen === 0 && d.sums.at(-1) === 'Read 3 files, searched 1 time', [d.ends, d.toolsInView, d.sums]);
+check('a cut end with a later turn\'s tool calls under it, both in view and shut', d.ends.length === 1 && d.ends[0].cut && d.ends[0].inView && !d.ends[0].open && d.toolsInView > 0 && d.toolsOpen === 0 && d.sums.at(-1) === 'Read 3 files and searched 1 time', [d.ends, d.toolsInView, d.sums]);
 await page.key('o');
 await until(async () => (await work()).toolsOpen === 1);
 await sleep(150);
@@ -403,7 +471,7 @@ await shut();
 // ---------- a long first word: no room for it beside the time ----------
 await show('work-onelongword');
 await inPanel();
-const LONGWORD = '/opt/kiosk/bin/kiosk-sync-all --since yesterday --verbose --dry-run --report /tmp/kiosk-sync.txt';
+const LONGWORD = '/opt/kiosk/bin/kiosk-sync-all-shelves --since yesterday --verbose --dry-run --report /tmp/kiosk-sync.txt';
 // The reader left the background line open (the click above, before its
 // task ended), and slk's page draws it as he left it.
 await until(async () => (await work()).fold?.open);
@@ -425,12 +493,14 @@ await shots('no-time');
 // ---------- several: counted by kind, folded; r and a click open it ----------
 await show('work-many');
 d = await work();
-check('two commands, a monitor and an agent: the line counts them by kind, and the list under it is folded',
-  d.line === LINE + '2 commands, 1 agent, 1 monitor' && d.fold && !d.fold.open && d.fold.rows.length === 0 && d.last, d);
-check('it has the shape of the tool fold above it: the chevron under that fold\'s chevron, no icon on either header, its words under that fold\'s words',
-  opens(d) && d.sum && d.sum.icons === 0 && d.glyphX === d.sum.glyphX && d.wordsX === d.sum.wordsX, { line: [d.glyph, d.glyphX, d.wordsX], sum: d.sum });
+check('two commands, a monitor and an agent: the line says two counts and how many others, its title every kind, and the list under it is folded',
+  d.line === LINE + '2 commands, 1 agent and 1 other' && d.saysTitle === LINE + '2 commands, 1 agent, 1 monitor' && d.fold && !d.fold.open && d.fold.rows.length === 0 && d.last, d);
+check('it has the shape of the row of calls above it: each header starts with the icon of what it says first (a command\'s on both), under one another, and ends with its chevron, its words under that row\'s words',
+  opens(d) && d.icon === TOOL && d.sum && d.sum.icons === 1 && d.sum.iconFirst && d.sum.chevEnd && d.glyphX === d.sum.glyphX && d.wordsX === d.sum.wordsX, { line: [d.glyph, d.glyphX, d.wordsX], sum: d.sum });
 check('in the one place: its words start where one task\'s do, under the same gap, which is the gap above the turn\'s "Worked for"', d.wordsX === one.wordsX && d.gap === one.gap && d.gap === 10, { many: [d.wordsX, d.gap], one: [one.wordsX, one.gap] });
-check('the tool calls above it name the monitor as they name commands and agents', d.sums.at(-1) === 'Ran 2 commands, started 1 agent, started 1 monitor', d.sums);
+check('the run of calls above it says two kinds and its other action, and its title names the monitor as it names commands and agents, the kinds in the order they came, as the row says its two (the monitor was started before the agent)',
+  d.sums.at(-1) === 'Ran 2 commands, started 1 agent and performed 1 other action' && d.sumTitles.at(-1) === 'Ran 2 commands, started 1 monitor, started 1 agent'
+  && d.sums.at(-2) === 'Started 1 agent and read 1 file' && d.sumTitles.at(-2) === 'Started 1 agent, read 1 file', [d.sums, d.sumTitles]);
 await shots('many');
 d = await work();
 check('with the keys in the panel, the key line names "r Background work"', hasR(d), d.hints);
@@ -447,33 +517,44 @@ const rows = [
   ['Command', 'npm run dev', 'started 13 min ago'],
   ['Command', HOSTILE, 'started 11 min ago'],
   ['Agent', 'Audit the <b>auth</b> module & its "tokens"', 'started 7 min ago'],
-  ['Monitor', 'tail -f deploy.log | grep --line-buffered ERROR', 'started 9 min ago'],
+  ['Monitor', 'tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR', 'started 9 min ago'],
 ];
 check('r opens it: a row for each in the line\'s order (commands, agents, monitors), the oldest first in a kind, with its kind, what it is and when it started', d.fold.open && JSON.stringify(cells(d)) === JSON.stringify(rows), d.fold);
 check('opened at the transcript\'s end, the whole list is in view, and no row is wider than the panel', d.atEnd && d.fold.rowsInView && d.lineInView && !d.wide, d);
-check('the agent\'s row wears Claude\'s mark, the commands\' and the monitor\'s the tool calls\' icon, all in the rows\' one column of icons',
-  JSON.stringify(d.fold.rows.map((r) => r.icon)) === JSON.stringify([TOOL, TOOL, CLAUDE, TOOL]) && d.fold.rows.every((r) => r.x === d.fold.rows[0].x), d.fold.rows.map((r) => [r.cells[0], r.icon, r.x]));
-const brokenIn = (w) => w.fold.rows.flatMap((r) => r.broken);
-check('a row\'s name wraps between its words: "--line-buffered" is whole on its line, and the one word broken is one wider than the row, which breaks where it must',
-  d.fold.rows[1].lines > 1 && d.fold.rows[3].lines > 1 && JSON.stringify(brokenIn(d)) === JSON.stringify([{ word: "'</code></p><script>alert(1)</script>'", needless: false }]), d.fold.rows.map((r) => [r.lines, r.broken]));
+check('each row wears its kind\'s icon, so the list does not read as four commands: the commands\' rows the tool calls\' icon, the agent\'s Claude\'s mark, the monitor\'s a pulse, all in the rows\' one column of icons',
+  JSON.stringify(d.fold.rows.map((r) => r.icon)) === JSON.stringify([TOOL, TOOL, CLAUDE, MONITOR]) && d.fold.rows.every((r) => r.x === d.fold.rows[0].x), d.fold.rows.map((r) => [r.cells[0], r.icon, r.x]));
+// A row is a tool call's line: one line, whatever its name's length.
+const oneLine = (r) => r.height === 20 && r.inside && r.ageRight && r.marks === 1 && r.iconFirst && r.glyph === (r.cut ? 'chevron' : 'icon') && (!r.cut || r.chevEnd) && r.face === r.kindFace && r.bold === 0 && r.title === r.cells[1];
+check('each row is one line: its kind, its name in the row\'s own face, cut at the row\'s end where it does not fit and whole in its title, and its time at the row\'s end; every row starts with its work\'s icon, and a cut one ends with the chevron',
+  d.fold.rows.every(oneLine) && !d.fold.rows[0].cut && d.fold.rows[1].cut && d.fold.rows.every((r) => !r.open), d.fold.rows);
 check('a command and a description of hostile marks show as their text: no element of theirs, and nothing ran', d.tags.length === 0 && d.alerts === 0, { tags: d.tags, alerts: d.alerts });
+// A click opens a cut row to its name whole, and does nothing on a row that fits.
+const rowSel = (r) => `#session details.sp-workfold details.sp-call[data-fold="${r.fold}"] > summary`;
+const HOSTILE_ROW = d.fold.rows[1].fold;
+await sleep(450);
+await page.click(rowSel(d.fold.rows[0]));
+await page.click(rowSel(d.fold.rows[1]));
+await until(async () => (await work()).fold.rows[1].open);
+await page.mouse(5, 5, false);
+await sleep(150);
+d = await work();
+check('a click on a cut row opens it in place: the row wraps to its name whole, said once, nothing under it; a click on a row that fits opens nothing; the hostile command is text there too',
+  d.fold.rows[1].open && d.fold.rows[1].whole === HOSTILE && d.fold.rows[1].height > 20 && d.fold.rows[1].under === 0 && !d.fold.rows[0].open && d.tags.length === 0 && d.alerts === 0 && d.atEnd && !d.wide, d.fold.rows.slice(0, 2));
+check('the opened row keeps its time on its first line, at the row\'s end, and the name is around it: no line of the name ends before its next word would pass the row\'s end (the first line: the time)',
+  d.fold.rows[1].ageFirst && d.fold.rows[1].ageRight && d.fold.rows[1].early.length === 0 && d.fold.rows[1].nameLines > 1, d.fold.rows[1]);
 await shots('many-open');
 await mid('many-open');
-// 760 wide the open list is about as tall as the view, and its line is the
-// view's first: the transcript's end would put the top of the line's
-// text a pixel or two above the view. The line's box may stand above
-// the edge by the blank over its text, under 3 px.
 await narrow();
 d = await work();
-check('760 wide, the list open at the transcript\'s end: its line is whole above its rows, no text of it sliced or taken off the top, and the transcript counts as at its end',
-  d.fold.open && d.atEnd && d.lineTop > -3 && d.fold.rowsInView && d.sliced.length === 0 && d.gone.length === 0 && d.clipTop === 0, { atEnd: d.atEnd, lineTop: d.lineTop, sliced: d.sliced, gone: d.gone, clipTop: d.clipTop, place: d.place });
+check('760 wide, the list open at the transcript\'s end: its line is whole in view above its rows, every row in view, and the transcript\'s top edge slices no line',
+  d.fold.open && d.atEnd && d.lineInView && d.fold.rowsInView && d.fold.rows.every((r) => r.open ? r.early.length === 0 && r.ageFirst : oneLine(r)) && d.sliced.length === 0, { atEnd: d.atEnd, lineTop: d.lineTop, sliced: d.sliced, gone: d.gone, clipTop: d.clipTop, place: d.place, rows: d.fold.rows });
 await wide();
 
 // ---------- it updates as work ends, and what the reader opened stays open ----------
 await show('work-some');
 d = await work();
-check('the agent ended with the list open: the line counts what still runs, the list stays open with its three rows, and a line of the transcript says "Background agent finished"',
-  d.line === LINE + '2 commands, 1 monitor' && d.fold?.open && d.fold.rows.length === 3 && cells(d).every((r) => r[0] !== 'Agent')
+check('the agent ended with the list open: the line counts what still runs, the list stays open with its three rows, the row he opened still open to its name, and a line of the transcript says "Background agent finished"',
+  d.line === LINE + '2 commands and 1 monitor' && d.fold?.open && d.fold.rows.length === 3 && cells(d).every((r) => r[0] !== 'Agent') && d.fold.rows.find((r) => r.fold === HOSTILE_ROW)?.whole === HOSTILE
   && d.ends.length === 1 && d.ends[0].text === 'Background agent finished: Audit the <b>auth</b> module & its "tokens"' && !d.ends[0].failed && d.last, d);
 await shots('many-open-one-ended', AGENT_END);
 await inPanel();
@@ -497,7 +578,7 @@ const before = await work();
 await show('work-some');
 d = await work();
 check('the agent ended with the list shut: the line is still the transcript\'s last line, shut, in view, and counts what still runs; the end and the session\'s words about it are lines above it',
-  before.line === LINE + '2 commands, 1 agent, 1 monitor' && !before.fold.open && d.line === LINE + '2 commands, 1 monitor' && !d.fold.open && d.last && d.atEnd && d.lineInView
+  before.line === LINE + '2 commands, 1 agent and 1 other' && !before.fold.open && d.line === LINE + '2 commands and 1 monitor' && !d.fold.open && d.last && d.atEnd && d.lineInView
   && d.glyphX === before.glyphX && d.wordsX === before.wordsX && d.ends.length === 1 && d.ends[0].inView, { before: brief(before), after: brief(d), bottoms: [before.lineBottom, d.lineBottom] });
 await shots('many-one-ended');
 
@@ -506,18 +587,19 @@ await show('work-agents');
 await js(`(() => { for (const x of document.querySelectorAll('#session details[data-fold]')) x.open = true; return true; })()`);
 await sleep(200);
 d = await work();
-// An agent's task is words: it is in the face of the row's kind beside
-// it, where a tool call's detail, a command, is in the code face.
-check('two agents: their rows wear Claude\'s mark, and each agent\'s task is in the face of its row\'s words, not in the code face',
+// An agent's task is in the face of the row's kind beside it, as what
+// any tool call acts on is.
+check('two agents: their rows wear Claude\'s mark, and each agent\'s task is in the face of its row\'s words',
   d.line === LINE + '2 agents' && JSON.stringify(cells(d)) === JSON.stringify([['Agent', 'Review the cache code', 'started 17 min ago'], ['Agent', 'Write the cache tests', 'started 15 min ago']])
-  && d.fold.rows.every((r) => r.icon === CLAUDE) && d.fold.rows.every((r) => r.face === r.kindFace && r.face !== CODE_FACE), d.fold);
-// The same "Agent Review the cache code" stands twice, a few lines apart:
-// the transcript's own call and the row of what it started.
-check('the transcript\'s own Agent calls above them wear the same mark, in the rows\' size, grey and place, with the task in the code face a tool call\'s detail has',
-  d.calls.length === 2 && d.calls.every((c, i) => c.cells[0] === 'Agent' && c.icon === CLAUDE && c.iconSize === d.fold.rows[i].iconSize && c.iconTone === 'grey' && d.fold.rows[i].iconTone === 'grey'
-    && c.x === d.fold.rows[i].x && c.kindX === d.fold.rows[i].kindX && c.face === CODE_FACE),
+  && d.fold.rows.every((r) => r.icon === CLAUDE) && d.fold.rows.every((r) => r.face === r.kindFace && r.bold === 0), d.fold);
+// The same task stands twice, a few lines apart: the transcript's own
+// call ("Ran an agent: Review the cache code") and the row of what it
+// started ("Agent Review the cache code").
+check('the transcript\'s own Agent calls above them wear the same mark, in the rows\' size, grey and place, with the task in the face a row has it in',
+  d.calls.length === 2 && d.calls.every((c, i) => c.cells[0] === 'Ran an agent:' && c.icon === CLAUDE && c.iconSize === d.fold.rows[i].iconSize && c.iconTone === 'grey' && d.fold.rows[i].iconTone === 'grey'
+    && c.x === d.fold.rows[i].x && c.kindX === d.fold.rows[i].kindX && c.face === d.fold.rows[i].face && c.bold === 0),
   { calls: d.calls.map((c) => [c.cells[0], c.icon, c.iconSize, c.iconTone, c.x, c.kindX]), rows: d.fold.rows.map((r) => [r.icon, r.iconSize, r.iconTone, r.x, r.kindX]) });
-check('the two folds line up: chevron under chevron, words under words, rows under rows', d.glyphX === d.sum.glyphX && d.wordsX === d.sum.wordsX && d.fold.rows.every((r) => r.x === d.calls[0].x),
+check('the two folds line up: icon under icon, words under words, rows under rows', d.glyphX === d.sum.glyphX && d.wordsX === d.sum.wordsX && d.fold.rows.every((r) => r.x === d.calls[0].x),
   { line: [d.glyphX, d.wordsX, d.fold.rows.map((r) => r.x)], sum: d.sum, calls: d.calls.map((c) => c.x) });
 await shots('agents');
 // The second of the two calls failed and started nothing. The tool
@@ -528,7 +610,7 @@ await js(`(() => { for (const x of document.querySelectorAll('#session details[d
 await sleep(200);
 d = await work();
 check('an Agent call that failed: Claude\'s mark, grey, as the call beside it that did not fail, then the failure\'s triangle and "failed" in amber after its task',
-  d.calls.length === 2 && d.calls.every((c) => c.cells[0] === 'Agent' && c.icon === CLAUDE && c.iconTone === 'grey' && c.x === d.calls[0].x) && !d.calls[0].failed
+  d.calls.length === 2 && d.calls.every((c) => c.cells[0] === 'Ran an agent:' && c.icon === CLAUDE && c.iconTone === 'grey' && c.x === d.calls[0].x) && !d.calls[0].failed
   && d.calls[1].failed?.mark === TRIANGLE && d.calls[1].failed.tone === 'amber' && d.calls[1].failed.says === 'failed' && d.line.startsWith(LINE + 'agent Review the cache code'),
   { calls: d.calls.map((c) => [c.cells, c.icon, c.iconTone, c.x, c.failed]), line: d.line });
 await shots('agent-failed');
@@ -554,9 +636,8 @@ check('all of it ended: the line is gone', d.line === '' && !d.fold, d);
 check('each end is a line of the transcript in words, then a colon as the background line has one, then what it was: finished, failed, finished, stopped',
   JSON.stringify(d.ends.map((e) => e.says)) === JSON.stringify(['Background agent finished:', 'Background command failed:', 'Background monitor finished:', 'Background command stopped:'])
   && d.ends[3].text === 'Background command stopped: npm run dev', d.ends);
-check('an ended agent\'s task is in the face of the line\'s words, where an ended command\'s and an ended monitor\'s are in the code face; all four are quiet grey',
-  d.ends[0].nameFace === d.ends[0].saysFace && d.ends[0].nameFace !== CODE_FACE && d.ends.slice(1).every((e) => e.nameFace === CODE_FACE && e.nameFace !== e.saysFace)
-  && d.ends.every((e) => e.nameTone === 'grey'), d.ends.map((e) => [e.says, e.nameFace, e.nameTone]));
+check('what ended is in the face of its line\'s words and the quiet grey, whatever its kind: an agent\'s task, a command, a monitor\'s command; each is whole in its title',
+  d.ends.every((e) => e.nameFace === e.saysFace && e.nameTone === 'grey' && e.title === e.text.slice(e.says.length + 1)), d.ends.map((e) => [e.says, e.nameFace, e.nameTone, e.title]));
 check('the failed one says "failed" in amber and bold, its colon with it, and its command; the others are quiet grey text',
   d.ends[1].failed && d.ends[1].tone === 'amber' && d.ends[1].weight === '600' && d.ends[1].text === 'Background command failed: ' + HOSTILE
   && d.ends.filter((e, i) => i !== 1).every((e) => !e.failed && e.tone === 'grey' && e.weight === '400'), d.ends);
@@ -564,12 +645,13 @@ check('every end starts where the background line does: its mark in that line\'s
   d.ends.every((e) => e.glyphX === one.glyphX && e.wordsX === one.wordsX), { ends: d.ends.map((e) => [e.glyphX, e.wordsX]), one: [one.glyphX, one.wordsX] });
 check('an end whose name fits opens nothing and has its work\'s mark, grey: the tool calls\' icon for the stopped command, and Claude\'s mark for the agent, whose task fits as words; one whose name is cut has the chevron in its place',
   d.ends[0].glyph === CLAUDE && d.ends[3].glyph === TOOL && [d.ends[0], d.ends[3]].every((e) => e.glyphTone === 'grey' && !e.cut) && d.ends.slice(1, 3).every((e) => e.cut && e.glyph === 'chevron'), d.ends.map((e) => [e.glyph, e.cut]));
-check('the failed end, its name cut, has the failure\'s triangle at the start of its words, in their amber; the chevron in its slot is the grey of a finished end\'s chevron, and no other end has a triangle',
+check('each end wears its kind\'s icon at its start: the agent\'s Claude\'s mark, the commands\' the tool calls\' icon, the monitor\'s a pulse', JSON.stringify(d.ends.map((e) => e.icon)) === JSON.stringify([CLAUDE, TOOL, MONITOR, TOOL]), d.ends.map((e) => [e.says, e.icon]));
+check('the failed end, its name cut, has the failure\'s triangle at the start of its words, in their amber; the icon in its slot is the grey of a finished end\'s icon, and no other end has a triangle',
   d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'grey' && d.ends[2].glyphTone === 'grey' && d.ends[1].failMark === TRIANGLE && d.ends[1].failTone === 'amber' && d.ends[1].failX === d.ends[1].wordsX
   && d.ends.filter((e, i) => i !== 1).every((e) => e.failMark === ''), d.ends.map((e) => [e.glyph, e.glyphTone, e.failMark, e.failTone, e.failX, e.wordsX]));
 const cutFailed = d.ends[1];
-check('a cut end\'s command has no space of its own width either; the agent\'s task keeps its words\' own spaces, narrower than a character',
-  d.ends.slice(1, 3).every((e) => e.spaces.own === 0 && e.spaces.gaps[0] === 1 && e.spaces.gaps[1] === 1) && d.ends[0].spaces.own > 0 && d.ends[0].spaces.gaps[1] < 0.75, d.ends.map((e) => e.spaces));
+check('every end\'s name keeps its words\' own spaces, as the line\'s words have them: a command\'s as an agent\'s task',
+  d.ends.every((e) => e.spaces.own > 0 && e.spaces.gaps[1] < 0.75), d.ends.map((e) => e.spaces));
 check('the failed line\'s words and its command sit on one baseline, as a finished line\'s do; the agent\'s task, in its words\' face, is on its words\' line, and every end is as tall',
   d.ends[1].codeTop === d.ends[2].codeTop && d.ends[0].nameDy === 0 && d.ends.every((e) => e.height === d.ends[1].height), d.ends.map((e) => [e.says, e.codeTop, e.nameDy, e.height]));
 check('an end starts the turn that reports it: 28 px above it, 16 px to the report below', d.ends.every((e) => e.above === 28 && e.below === 16), d.ends);
@@ -585,7 +667,7 @@ await page.mouse(5, 5, false);
 await sleep(150);
 d = await work();
 check('a click on a cut end opens it in place: its name whole under its own start, "--line-buffered" unbroken; a click on one that fits opens nothing',
-  d.ends[2].open && !d.ends[2].cut && d.ends[2].lines > 1 && d.ends[2].broken.length === 0 && d.ends[2].text === 'Background monitor finished: tail -f deploy.log | grep --line-buffered ERROR' && !d.ends[3].open && !d.wide, d.ends);
+  d.ends[2].open && !d.ends[2].cut && d.ends[2].lines > 1 && d.ends[2].broken.length === 0 && d.ends[2].text === 'Background monitor finished: tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR' && !d.ends[3].open && !d.wide, d.ends);
 await inPanel();
 await toEnd();
 await sleep(100);
@@ -602,10 +684,10 @@ check('o opens the newest fold in view, which is the monitor\'s end: the tool fo
 await page.key('o');
 await until(async () => !(await work()).ends[2].open);
 // 760 wide, the transcript at its end: the monitor's end is the view's
-// first line. The window is 950 px tall for it: at 900 the box's two lines
+// first line. The window is 954 px tall for it: at 900 the box's two lines
 // leave the transcript 22 px less than its one line did, and the end is
 // the line above the view.
-await sized(760, 950);
+await sized(760, 954);
 d = await work();
 const shutPlace = d.place;
 check('760 wide, the transcript at its end: the monitor\'s end is in view, cut and shut', d.atEnd && d.ends[2].inView && d.ends[2].cut && !d.ends[2].open, d.ends[2]);
@@ -642,7 +724,7 @@ await inPanel();
 await js(`(() => { document.querySelector('#session details.sp-workend[data-failed]').scrollIntoView({ block: 'start' }); return true; })()`);
 await sleep(150);
 d = await work();
-check('760 wide, the failed end in view: its name cut, the grey chevron in the slot, the triangle at the start of its words, amber and bold as they are',
+check('760 wide, the failed end in view: its name cut, its grey icon in the slot and a chevron at its end, the triangle at the start of its words, amber and bold as they are',
   d.ends[1].inView && d.ends[1].cut && d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'grey' && d.ends[1].failMark === TRIANGLE && d.ends[1].failTone === 'amber' && d.ends[1].tone === 'amber' && d.ends[1].weight === '600' && d.ends[1].glyphX === one.glyphX, d.ends[1]);
 await page.shot('session-work-760-failed-cut.png');
 await page.click('#session details.sp-workend[data-failed] > summary');
@@ -651,7 +733,7 @@ await page.mouse(5, 5, false);
 await inPanel();
 await sleep(150);
 d = await work();
-check('a click opens it: the command whole, the chevron and the triangle as they were, the words where they were', d.ends[1].open && !d.ends[1].cut && d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'grey' && d.ends[1].failMark === TRIANGLE && d.ends[1].failTone === 'amber' && d.ends[1].wordsX === one.wordsX && d.ends[1].inView && !d.wide && d.tags.length === 0 && d.alerts === 0, d.ends[1]);
+check('a click opens it: the command whole, the icon and the triangle as they were, the words where they were', d.ends[1].open && !d.ends[1].cut && d.ends[1].glyph === 'chevron' && d.ends[1].glyphTone === 'grey' && d.ends[1].failMark === TRIANGLE && d.ends[1].failTone === 'amber' && d.ends[1].wordsX === one.wordsX && d.ends[1].inView && !d.wide && d.tags.length === 0 && d.alerts === 0, d.ends[1]);
 await page.shot('session-work-760-failed-cut-open.png');
 await shut();
 await wide();
@@ -667,7 +749,7 @@ await page.mouse(5, 5, false);
 await inPanel();
 await sleep(150);
 d = await work();
-check('a click opens it to its name on its own lines: under the words, from the words\' x to the line\'s end, no word broken, the chevron and the words where they were',
+check('a click opens it to its name on its own lines: under the words, from the words\' x to the line\'s end, no word broken, the icon and the words where they were',
   d.ends[2].open && !d.ends[2].cut && d.ends[2].nameBelow && d.ends[2].nameX === d.ends[2].wordsX && d.ends[2].nameRight === 0 && d.ends[2].broken.length === 0 && d.ends[2].glyph === 'chevron'
   && d.ends[2].glyphX === one.glyphX && d.ends[2].wordsX === one.wordsX && d.ends[2].says === 'Background monitor finished:' && d.ends[2].inView && !d.wide, d.ends[2]);
 await page.shot('session-work-1100-ended-open.png');
@@ -694,7 +776,7 @@ await page.mouse(5, 5, false);
 await inPanel();
 await sleep(150);
 d = await work();
-check('a window 1100 wide, the failed agent\'s end opened: its grey chevron, its triangle and its amber words on the first line, its name whole on its own lines under them',
+check('a window 1100 wide, the failed agent\'s end opened: its grey icon, its triangle and its amber words on the first line, its name whole on its own lines under them',
   d.ends[0].open && d.ends[0].glyph === 'chevron' && d.ends[0].glyphTone === 'grey' && d.ends[0].failMark === TRIANGLE && d.ends[0].tone === 'amber' && d.ends[0].nameBelow && d.ends[0].nameX === d.ends[0].wordsX && d.ends[0].broken.length === 0
   && d.ends[0].text === 'Background agent failed: Audit the <b>auth</b> module & its "tokens"' && d.ends[0].inView && d.tags.length === 0 && !d.wide, d.ends[0]);
 await page.shot('session-work-1100-failures-open.png');
@@ -705,8 +787,8 @@ await wide();
 await show('work-taskended');
 await inPanel();
 d = await work();
-check('a task that is no command, agent or monitor ended while a command runs: its end says "Background task finished:" and its name in the code face, quiet grey, and the command is still the background line',
-  d.ends.length === 1 && d.ends[0].text === 'Background task finished: Nightly search index rebuild' && d.ends[0].nameFace === CODE_FACE && !d.ends[0].failed && d.ends[0].tone === 'grey'
+check('a task that is no command, agent or monitor ended while a command runs: its end says "Background task finished:" and its name in the line\'s own face, quiet grey, and the command is still the background line',
+  d.ends.length === 1 && d.ends[0].text === 'Background task finished: Nightly search index rebuild' && d.ends[0].nameFace === d.ends[0].saysFace && !d.ends[0].failed && d.ends[0].tone === 'grey'
   && d.line.startsWith(LINE + 'npm run dev') && d.last, d);
 await shots('task-ended');
 
@@ -725,7 +807,7 @@ await mid('failed');
 // ---------- while a turn works ----------
 await show('work-working');
 d = await work();
-check('while its turn works: Working, then the background line, last, under the same gap', d.working && d.last && d.line === LINE + '2 commands, 1 monitor' && d.word === 'Working' && d.gap === one.gap, d);
+check('while its turn works: Working, then the background line, last, under the same gap', d.working && d.last && d.line === LINE + '2 commands and 1 monitor' && d.word === 'Working' && d.gap === one.gap, d);
 check('Working is the one blue, turning thing: the background line under it is grey and still, its words under Working\'s word', d.workingTone === 'blue' && d.workingTurns && opens(d) && d.wordsX === d.workingWordX, d);
 await shots('working');
 await inPanel();
@@ -743,10 +825,9 @@ await inPanel();
 d = await work();
 check('slk restarted while two agents ran, and one ended meanwhile: the other still shows, named with its kind before its name, and the first one\'s end is a line',
   d.says === LINE + 'agent' && d.line.startsWith(LINE + 'agent Write the cache tests') && d.last && d.ends.length === 1 && d.ends[0].text === 'Background agent finished: Review the cache code', d);
-check('the one agent\'s task is in the face of the line\'s words, where the one command\'s name was in the code face', d.nameFace === d.saysFace && one.nameFace !== one.saysFace && d.nameFace !== CODE_FACE, { agent: [d.nameFace, d.saysFace], command: [one.nameFace, one.saysFace] });
-// In the code face this name and its time did not both fit at 1440; as
-// words they do. A line whose time is off it, and what r opens then, is
-// held for a command in the narrowest panel (above).
+check('the one agent\'s task is in the face of the line\'s words, as the one command\'s name is', d.nameFace === d.saysFace && one.nameFace === one.saysFace, { agent: [d.nameFace, d.saysFace], command: [one.nameFace, one.saysFace] });
+// A line whose time is off it, and what r opens then, is held for a
+// command in the narrowest panel (above).
 check('1440 wide, both fit: kind, name and time on a line that opens nothing, the task\'s words a space apart as the line\'s own are',
   d.line === LINE + 'agent Write the cache tests started 15 min ago' && plain(d, CLAUDE) && d.ageRight && !hasR(d) && d.wordsX === one.wordsX && d.spaces.gaps[1] < 0.75, d);
 check('the one agent\'s line wears Claude\'s mark in the slot, in the size and grey the tool calls\' icon has on the one command\'s line: an agent is no command',
@@ -775,7 +856,7 @@ d = await work();
 check('work that started days, hours, minutes and a moment ago: each row says so in the footer\'s words, at the row\'s end',
   JSON.stringify(cells(d)) === JSON.stringify([['Command', 'npm run dev', 'started 3 d ago'], ['Agent', 'Index the photo archive', 'started 5 h ago'],
     ['Monitor', 'Watch the staging queue for stuck jobs', 'started 59 min ago'], ['Task', 'Nightly search index rebuild', 'started a moment ago']])
-  && d.fold.rows.every((r) => r.ageRight && r.ageFirst && r.whole) && !d.wide, d.fold);
+  && d.fold.rows.every((r) => oneLine(r) && !r.cut) && !d.wide, d.fold);
 await shots('ages-open');
 await shut();
 
@@ -783,25 +864,46 @@ await shut();
 await show('work-counts');
 await inPanel();
 d = await work();
-const COUNTS = LINE + '22 commands, 14 agents, 12 monitors, 16 tasks';
-check('64 tasks, as many as slk tracks, every kind in two digits: at 1440 wide the counts are whole on the one line', d.line === COUNTS && d.saysLines === 1 && d.saysWhole && !d.wide && opens(d) && d.wordsX === one.wordsX, d);
+const COUNTS = LINE + '22 commands, 14 agents and 28 others';
+const COUNTED = LINE + '22 commands, 14 agents, 12 monitors, 16 tasks';
+const RUN_FORMS = ['Ran 2 commands, started 1 agent and performed 1 other action', 'Ran 2 commands and performed 2 other actions', 'Performed 4 actions'];
+const COUNT_FORMS = ['22 commands, 14 agents and 28 others', '22 commands and 42 others', '64'];
+check('64 tasks, as many as slk tracks, every kind in two digits: at 1440 wide the line says two counts and how many others, whole on the one line, and its title counts every kind', d.line === COUNTS && d.saysTitle === COUNTED && saidWhole(d) && !d.wide && opens(d) && d.wordsX === one.wordsX, d);
 await narrow();
 d = await work();
-check('760 wide: the same', d.line === COUNTS && d.saysLines === 1 && d.saysWhole && !d.wide, d);
+check('760 wide: the same', d.line === COUNTS && saidWhole(d) && !d.wide, d);
 await wide();
 await shots('counts');
 // The panel is at its narrowest beside the thread in a window 1100 wide.
 await sized(1100);
 d = await work();
-check('in a panel too narrow for them (a window 1100 wide) the counts wrap, between counts, under the words\' start: all of them shown, nothing cut, nothing wider than the panel',
-  d.line === COUNTS && d.saysLines === 2 && d.saysWhole && !d.wide && d.lineInView && d.wordsX === one.wordsX, d);
+check('in the narrowest panel (a window 1100 wide) the line is one line still, as every header of the transcript is, and no count on it is cut: too narrow for two counts and the others, and for one count and the others, it says how many run, whole; its title still counts every kind',
+  d.line === LINE + '64' && saidWhole(d) && !d.forms[0].fits && !d.forms[1].fits && d.saysTitle === COUNTED && !d.wide && d.lineInView && d.wordsX === one.wordsX, forms(d));
 await page.shot('session-work-1100-counts.png');
+s.push('session');
+await sleep(300);
+d = await work();
+check('slk draws the line again there: it says the number still', d.line === LINE + '64' && saidWhole(d), forms(d));
+// Every width between the narrowest panel and the widest: the line says
+// the first form that fits, whole, and the forms get longer with the room.
+const said = [];
+for (let w = 1100; w <= 1440; w += 20) {
+  await page.size(w, 900);
+  await sleep(120);
+  d = await work();
+  said.push({ w, says: d.line.slice(LINE.length), ok: saidWhole(d) && !d.wide, over: d.saysOver });
+}
+await page.endHold();
+const longer = said.map((x) => COUNT_FORMS.indexOf(x.says));
+check('from 1100 to 1440 wide, every 20 px: the line says the first of its three forms that fits it whole, never a cut count, each of the three at some width, and a longer one as the room grows',
+  said.every((x) => x.ok) && COUNT_FORMS.every((f) => said.some((x) => x.says === f)) && longer.every((n, i) => n >= 0 && (i === 0 || n <= longer[i - 1])), said);
+await sized(1100);
 await page.key('r');
 await until(async () => { const w = await work(); return w.fold?.open && w.lineInView; });
 await sleep(150);
 d = await work();
-check('r opens the 64 rows there: the list is taller than the view, so its line is at the view\'s top, both its lines whole, and no row is wider than the panel',
-  d.fold.open && d.fold.rows.length > 0 && d.line === COUNTS && d.saysLines === 2 && d.lineInView && !d.atEnd && !d.wide, brief(d));
+check('r opens the 64 rows there: the list is taller than the view, so its line is at the view\'s top, one line, and no row is wider than the panel',
+  d.fold.open && d.fold.rows.length > 0 && d.line === LINE + '64' && saidWhole(d) && d.lineInView && !d.atEnd && !d.wide, brief(d));
 await page.shot('session-work-1100-counts-open.png');
 await page.key('r');
 await until(async () => !(await work()).fold?.open);
@@ -816,7 +918,7 @@ await inPanel();
 await toTop();
 await sleep(100);
 d = await work();
-check('760 wide, nine tasks: the line counts every kind, tasks last', d.line === LINE + '3 commands, 2 agents, 2 monitors, 2 tasks' && !d.fold.open, d);
+check('760 wide, nine tasks: the line says two counts and the others, whole on one line, and its title counts every kind, tasks last', d.line === LINE + '3 commands, 2 agents and 4 others' && saidWhole(d) && d.saysTitle === LINE + '3 commands, 2 agents, 2 monitors, 2 tasks' && !d.fold.open, d);
 check('the reader is up in the transcript, the line out of view', d.scrolls && !d.lineInView && !d.atEnd, brief(d));
 await page.shot('session-work-760-out-of-view.png');
 await page.key('r');
@@ -829,7 +931,7 @@ const long = [
   ['Command', 'make watch'],
   ['Agent', 'Audit the <b>auth</b> module & its "tokens"', 'started 7 min ago'],
   ['Agent', 'Compare the three caching strategies in the design notes and say which one fits the kiosk\'s offline mode', 'started 5 min ago'],
-  ['Monitor', 'tail -f deploy.log | grep --line-buffered ERROR', 'started 9 min ago'],
+  ['Monitor', 'tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR', 'started 9 min ago'],
   ['Monitor', 'Watch the staging queue for stuck jobs', 'started 4 min ago'],
   ['Task', 'Nightly search index rebuild', 'started 3 min ago'],
   ['Task', 'Export the March orders to the warehouse sheet', 'started 2 min ago'],
@@ -837,8 +939,11 @@ const long = [
 check('r from up there opens the list and brings its line into view: at the top of the view, the list being taller than it', d.fold.open && d.lineInView && d.place[0] > 0, brief(d));
 await page.shot('session-work-760-out-of-view-r.png');
 check('its rows: every kind in the line\'s order, a task of a type slk has no name for as "Task", and no start time on the one slk did not see start', JSON.stringify(cells(d)) === JSON.stringify(long), d.fold);
-check('a long name wraps under its own start, whole, between its words, with its age on its first line at the row\'s end; nothing is wider than the panel',
-  !d.wide && d.fold.rows.every((r) => r.whole && r.ageFirst && r.ageRight) && d.fold.rows[4].lines > 1 && d.fold.rows[0].lines === 1 && brokenIn(d).every((b) => !b.needless), d.fold);
+check('each row wears its kind\'s icon, so nine rows do not read as nine commands: three with the tool calls\' icon, two with Claude\'s mark, two with a monitor\'s pulse, two with a task\'s box, in one column',
+  JSON.stringify(d.fold.rows.map((r) => r.icon)) === JSON.stringify([TOOL, TOOL, TOOL, CLAUDE, CLAUDE, MONITOR, MONITOR, TASK, TASK]) && d.fold.rows.every((r) => r.x === d.fold.rows[0].x && r.iconTone === 'grey' && r.iconSize === d.fold.rows[0].iconSize),
+  d.fold.rows.map((r) => [r.cells[0], r.icon, r.x, r.iconTone, r.iconSize]));
+check('every row is one line with its age at the row\'s end: a long name is cut at the row\'s end, whole in its title, and its row ends with the chevron; nothing is wider than the panel',
+  !d.wide && d.fold.rows.every(oneLine) && d.fold.rows[4].cut && !d.fold.rows[0].cut, d.fold);
 await toTop();
 await sleep(100);
 await page.key('r');
@@ -849,7 +954,7 @@ await page.key('r');
 await until(async () => !(await work()).fold?.open);
 d = await work();
 check('r with the list open and its line in view folds it', !d.fold.open, brief(d));
-// The narrowest panel: a long name has its own lines under its row's first line.
+// The narrowest panel: every row is still one line, and a cut one opens.
 await page.size(1100, 900);
 await page.endHold();
 await inPanel();
@@ -857,11 +962,21 @@ await page.key('r');
 await until(async () => { const w = await work(); return w.fold?.open && w.lineInView; });
 await sleep(150);
 d = await work();
-check('a window 1100 wide, the list open: a row whose name fits beside its kind is one line as before; a row whose name does not has its kind and its time on the first line and the name under it, from the kind\'s x to the row\'s end',
-  d.fold.open && JSON.stringify(cells(d)) === JSON.stringify(long) && !d.fold.rows[0].below && d.fold.rows[0].lines === 1 && !d.fold.rows[2].below
-  && [1, 3, 4, 5, 6, 7, 8].every((i) => d.fold.rows[i].below && d.fold.rows[i].nameX === d.fold.rows[i].kindX && d.fold.rows[i].nameRight === 0)
-  && d.fold.rows.every((r) => r.ageFirst && r.ageRight && r.whole) && !d.wide, d.fold.rows);
-check('the names break between words only: with the row\'s whole width no word is broken, and the longest name is three lines', brokenIn(d).length === 0 && d.fold.rows[4].lines <= 3, d.fold.rows.map((r) => [r.lines, r.broken]));
+check('a window 1100 wide, the list open: every row is one line, its kind, its name and its time; a name that does not fit is cut and its row opens, a short one opens nothing',
+  d.fold.open && JSON.stringify(cells(d)) === JSON.stringify(long) && d.fold.rows.every(oneLine) && !d.fold.rows[0].cut && !d.fold.rows[2].cut && [1, 4].every((i) => d.fold.rows[i].cut) && !d.wide, d.fold.rows);
+check('the line above them is too narrow there for its counts by kind: it says how many run, whole, and no count is cut', d.line === LINE + '9' && saidWhole(d), forms(d));
+check('the run of calls above it is too narrow there for its sentence: it says the first shorter form that fits, whole, and no clause of it is cut; the short run above fits and says its sentence',
+  d.runs.length === 2 && d.runs.every(runWhole) && d.runs[0].says === 'Started 1 agent and read 1 file' && d.runs[1].says === RUN_FORMS[1] && !d.runs[1].forms[0].fits, d.runs);
+await sleep(450);
+await page.click(rowSel(d.fold.rows[4]));
+await until(async () => (await work()).fold.rows[4].open);
+await page.mouse(5, 5, false);
+await sleep(150);
+d = await work();
+check('a click on the long task\'s row opens it in place: the row wraps to the task whole, said once, and nothing is wider than the panel',
+  d.fold.rows[4].open && d.fold.rows[4].whole === long[4][1] && d.fold.rows[4].height > 20 && d.fold.rows[4].under === 0 && !d.wide, d.fold.rows[4]);
+check('its time stays on its first line, at the row\'s end, and the task\'s other lines run under the time to the row\'s end: no line ends before its next word would pass the row\'s end, so the task is four lines, where the column between its start and the times made it six',
+  d.fold.rows[4].ageFirst && d.fold.rows[4].ageRight && d.fold.rows[4].early.length === 0 && d.fold.rows[4].nameLines === 4, d.fold.rows[4]);
 await page.shot('session-work-1100-long-open.png');
 await page.key('r');
 await until(async () => !(await work()).fold?.open);
@@ -880,6 +995,25 @@ await inPanel();
 await toEnd();
 await sleep(150);
 await page.shot('session-work-1440-long-open.png');
+// Every width between the narrowest panel and the widest: a run's row
+// says the first of its forms that fits, whole, and a longer one as the
+// room grows.
+const ran = [];
+for (let w = 1100; w <= 1440; w += 20) {
+  await page.size(w, 900);
+  await sleep(120);
+  d = await work();
+  ran.push({ w, says: d.runs.at(-1)?.says, ok: d.runs.length === 2 && d.runs.every(runWhole) && !d.wide, over: d.runs.at(-1)?.over });
+}
+await page.endHold();
+const runForm = ran.map((x) => RUN_FORMS.indexOf(x.says));
+check('from 1100 to 1440 wide, every 20 px: the run\'s row says the first of its forms that fits it whole, never a cut clause, and a longer one as the room grows: the first kind and the other actions in the narrowest panel, the whole sentence at 1440',
+  ran.every((x) => x.ok) && runForm.every((n, i) => n >= 0 && (i === 0 || n <= runForm[i - 1])) && runForm[0] === 1 && runForm.at(-1) === 0, ran);
+await page.size(1440, 900);
+await page.endHold();
+await inPanel();
+await toEnd();
+await sleep(150);
 
 // ---------- the transcript's top edge slices no line ----------
 // slk keeps the transcript at its end, so what its top edge runs through
@@ -899,18 +1033,18 @@ for (const w of [1440, 1100, 760]) {
   }
   check(`${w} wide, the transcript at its end in six sessions: its top edge runs through no line of text, and leaves no foot of a box whose lines are gone`, edges[w].every((e) => e.atEnd && e.sliced.length === 0 && e.feet.length === 0), edges[w]);
 }
-const everyEdge = Object.values(edges).flat();
-check('what is taken off the top is the one line the edge would run through, and the foot of its box: less than two lines\' height, and only where the transcript is taller than its view',
-  everyEdge.some((e) => e.clipTop > 0 && e.gone.length > 0) && everyEdge.every((e) => e.clipTop < 44 && (e.scrolls || e.clipTop === 0)), everyEdge);
 // A window height at which the edge would run through a line: the
 // first of a few, so the rows below do not hang on one layout.
-await show('work-many');
-for (let h = 900; h < 926; h += 2) {
+await show('work-ended');
+for (let h = 900; h < 940; h += 2) {
   await sized(760, h);
   d = await work();
   if (d.sliced.length || d.gone.length) break;
 }
 const trimmed = d;
+const everyEdge = [...Object.values(edges).flat(), { name: 'work-ended', atEnd: d.atEnd, scrolls: d.scrolls, sliced: d.sliced, feet: d.feet, gone: d.gone, clipTop: d.clipTop }];
+check('what is taken off the top is the one line the edge would run through, and the foot of its box: less than two lines\' height, and only where the transcript is taller than its view',
+  everyEdge.some((e) => e.clipTop > 0 && e.gone.length > 0) && everyEdge.every((e) => e.clipTop < 44 && (e.scrolls || e.clipTop === 0)), everyEdge);
 check('760 wide, a transcript taller than its view, at its end, its edge at a line: that line is gone and the first line left is whole',
   d.atEnd && d.scrolls && d.clipTop > 0 && d.gone.length > 0 && d.sliced.length === 0, { atEnd: d.atEnd, clipTop: d.clipTop, gone: d.gone, sliced: d.sliced });
 await page.shot('session-work-760-top-edge.png');

@@ -16030,62 +16030,300 @@ the thread panel's), left for now.
 ### The session panel's tool calls (T3 Code's work groups)
 
 The panel reads as T3 Code's chat timeline does: the reader's prompt as
-a bubble, the assistant's text open, and the tool calls between two
-other items folded under one quiet row that says what happened.
+a bubble, the assistant's text open, and each tool call one quiet line.
+What a turn does shows as it comes, and nothing above the transcript's
+end moves while it does.
 
-- **A run** is two or more tool calls with nothing else between them;
-  one call stays its own line. Its row counts every call by kind, in
-  Claude Code's tool names: "Read 3 files, edited 1 file, ran 2
-  commands, searched 1 time, fetched 1 page, searched the web 1 time,
-  started 1 agent, started 1 monitor, updated the to-do list, used 1
-  other tool" (Read, Edit/MultiEdit, Write and NotebookEdit count
-  distinct files; any tool without words, an MCP tool among them, is
-  "other", never dropped). Inside, each call is its line as before.
+- **A call is one line**, 20 px at every width: an icon for what it
+  does (a prompt for a command, an eye for a read, a pen for an edit, a
+  glass for a search, a globe for the web, a list for the to-dos,
+  Claude's mark for an agent, a pulse for a monitor, a wrench for the
+  rest), a verb in the
+  past ("Ran", "Read", "Edited", "Searched", "Ran an agent:"), then
+  what it acts on in the line's own face and ink, cut at the line's end
+  with an ellipsis and whole in its title. No bold name, no code face,
+  no ground: the verb is never the part that is cut. A file under the
+  session's folder is named from that folder; a search says what it
+  looks for ("Searched func Hit in internal"). The icon keeps its place
+  at the line's start on every line, whether the line opens or not, as
+  in T3 Code: a line is read by its icon first.
+- **A line that opens has a chevron at its end**, after its words:
+  shown under the pointer, under the keys' focus and while the line is
+  open, turned down then, and always where there is no pointer to hover
+  with. It has its room on the line while it is out of sight, so the
+  words do not move when it shows. A line that opens nothing has none.
+  A run's row has the same chevron (T3 Code's group header has none),
+  so one rule says "this opens" on every line of the panel.
+- **The focus ring has one shape.** A line's box reaches 4 px past its
+  icon at the left and 6 px past its last word at the right, outside the
+  column the words stand in, on a run's row and on a call alike: no
+  letter touches the ring, and a line keeps the column's whole width for
+  its words.
+- **One line says what runs now.** While a turn works, the transcript's
+  last line is its newest call in the present under the one arc that
+  turns ("Running go test ./internal/cache/"), held until the session's
+  next line comes, as T3 Code holds it; with no call, or after one that
+  failed, it says "Thinking". While the turn waits on an ask it says
+  "Wants to run …", with nothing turning. The call takes that line's
+  place when it is done, so nothing moves.
+- **A run** is two or more finished calls with nothing else between
+  them, folded under one row that says two of its kinds and how many
+  other actions ("Edited 1 file, ran 2 commands and performed 4 other
+  actions"); every kind is counted in its title, the kinds in the order
+  they came, as the row says its two. The two are chosen as
+  T3 Code chooses them (`sessionToolSummary`): what changes something
+  (a command, an edit, an agent) before what reads or searches, a tool
+  without words last, then whichever came first; they are said in the
+  order they came, and the row wears the icon of the one it says first.
+  The row is one line and no clause on it is cut: slk gives the forms
+  it may say, the longest first and each shorter than the one before
+  (`sessionFormsHTML`, in the row's `data-forms`), and the page says
+  the first that fits the row whole (`fitForms`, after each draw and
+  each change of width): the sentence; the first kind and the other
+  actions, "Edited 1 file and performed 6 other actions"; the actions
+  counted, "Performed 7 actions". Only the last can end in an ellipsis.
+  Before, the row was cut where its room ended ("Ran 2 commands,
+  started 1 agent and perform…" in the narrowest panel), and its title
+  listed the kinds in the table's order, reads first, beside a row that
+  said them as they came.
+  The row comes with the run's second call and counts on in place. One
+  call stays its own line. Read, Edit/MultiEdit, Write and NotebookEdit
+  count distinct files; a tool without words, an MCP tool among them,
+  is "other", never dropped.
 - **What needs the reader never folds.** The ask's card is in the dock;
-  an answer or an error ends a run; a failed call shows on its folded
-  row as a triangle and "N failed"; while a turn runs (or waits on the
-  ask) the call at the transcript's end stays below the fold of the
-  calls before it.
-- **Under a call**: a command's output (Bash's tool_result text, its
-  first 40 lines and 4,000 characters, folded as "Output N lines"), an
-  edit's counts on its line (+2 −1, blue and amber, each with its sign)
-  and its lines folded as "Changes" (a line diff of Edit's old and new
-  text, MultiEdit's edits, or Write's content: 60 lines, sides past 300
-  lines not compared). Output is text, never Markdown. Only the newest
-  200 items keep these (`claudesession.maxRichItems`): the panel draws
-  no more.
-- **The to-do list** (TodoWrite) is one checklist where its newest
-  update stands, each entry a shape and its words (a check done, an arc
-  in progress, a ring to do) and "N of M done"; an earlier update is a
-  call in its run. 50 entries of 200 characters.
+  an answer or an error ends a run; a failed call shows on its line and
+  on its folded row as a triangle and "failed" ("N failed" on the row).
+  His answer to an ask is a line in a call's shape: his mark, "Allowed:"
+  or "Denied:", then what was asked as the ask's line said it ("run git
+  push origin fix-cache") and, after a denial, his words. It stands
+  before the call it answered (`sessionAnswersFirst`; the transcript has
+  it after): "Allowed: run git push" takes the place of the line that
+  asked, and the push runs under it. A call he denied has no line: his
+  answer says what did not run. The call an answer belongs to is the
+  nearest one before it with its tool and what it acts on, not the item
+  before it: one message can make several calls, and the later ones
+  wait behind the one that asks.
+- **The line that waits is the ask's own.** While an ask is open the
+  transcript's last line says what the ask wants ("Wants to edit
+  a.go"), worded from the ask and not from the transcript's last call,
+  which may be another (the same message's next call, another agent's).
+  The call the ask is about and the calls straight after it have not
+  run and have no line (`sessionAskedAt`). Before, a message that
+  edited a.go and then b.go drew "Edited a.go" as done and "Wants to
+  edit b.go" while the card asked about a.go.
+- **His interrupt is no failure.** Claude Code reports the call it
+  stops at an interrupt with an error for its result. The transcript
+  keeps such a call as stopped (`Item.Stopped`, set at the turn's
+  interrupted end for the failed calls at its end), and its line says
+  "Stopped sleep 6" in the line's own ink, with no triangle, as T3 Code
+  says "Stopped" of a command; a tool that is no command says "Stopped
+  reading …" and the like. A call that failed by itself keeps its
+  failure when the turn is interrupted later: one Claude had gone on
+  from (a line of its own came after the call's result, a thought with
+  no words too), and every call of a turn whose end claude does not put
+  down to aborted calls (the result's `terminal_reason` is another than
+  `aborted_tools`, which an interrupt during a call has in
+  `testdata/real-interrupted.jsonl`). A limit: a claude that gives no
+  `terminal_reason`, interrupted after a command failed and before its
+  next line came, says nothing that tells that failure from a stopped
+  call, and the command reads "Stopped". A to-do update the interrupt
+  stopped is its turn's tasks row all the same.
+- **A line opens in place**: its words wrap to what it acts on, whole,
+  said once, broken between words only (each word is a span, an inline
+  block on the open line; a browser left to itself breaks a command
+  inside a flag, "-race -" / "count=1"). A command that is more than
+  its one line (`Item.Whole`, kept when its line cuts it, 2,000
+  characters) is there whole in that line's place, with its own line
+  ends. Under the open line is what the call holds past it: its output
+  (Bash's tool_result text, its first 40 lines and 4,000 characters;
+  text, never Markdown), an edit's lines (a line diff of Edit's old and
+  new text, MultiEdit's edits, or Write's content: 60 lines, sides past
+  300 lines not compared) with its counts on the line (+2 −1, blue and
+  amber, each with its sign), the to-do list. A call that holds nothing
+  more opens only when the page finds its line cut (session.js,
+  `fitCalls`, measured without the chevron's room).
+  Only the newest 200 items keep what they hold
+  (`claudesession.maxRichItems`).
+- **A turn has one tasks row** (`sessionTasksOf`): "Tasks 2/5" and the
+  step in progress, standing where the turn's first to-do update
+  (TodoWrite) came and saying the list as its last update left it. It
+  opens to the list (a check done, an arc in progress, a ring to do; 50
+  entries of 200 characters). It is a status: the one line of the
+  transcript whose words a later line of the session rewrites. No
+  update is a line of its own, none is under a run's row, no row counts
+  one, and the row ends the run before it. An update that runs is in
+  the row at once, and the line of what runs now says "Thinking".
 - **Folds are the page's own.** Each is a `<details>` (no script needed
   to open it) keyed in `data-fold` by its first item's place in the
   whole transcript, which earlier items dropping does not move.
   session.js keeps the folds the reader opened, by thread and key, and
   opens them again on every redraw before the transcript keeps to its
-  end. A click on a row opens it; `o`, with the keys in the panel, opens
-  or folds the newest fold in view. The press rule is the page's: a
-  press on a row that opening a fold just moved is refused.
-- **The turn's end** reads as T3 Code's footer: "Worked for 42 s",
-  "Interrupted after 3 s", "Failed after 1 min 2 s: …". A turn that
-  ended well in under half a second has no such line: a command Claude
-  Code answers itself did no work to time (`/context` in a session of
-  2.1.355 run for this: `duration_ms` 317, `num_turns` 0), and "Worked
-  for 0 s" said it had. The fake claude answers at once, so it says its
-  turn took 12 s longer than it did (`TURN_MS`), and its recordings in
-  `internal/claudesession/testdata` say the same.
+  end; a run's row is open while a line under it is, so a line he
+  opened stays open, in place, when the next call folds it under a row.
+  A click on a row opens it; `o`, with the keys in the panel, opens or
+  folds the newest fold in view. What lies under a shut fold has a box
+  where it would lie (the browser lays it out when asked): `o` and the
+  transcript's top edge count only what `checkVisibility` says shows.
+  The press rule is the page's: a press on a row that opening a fold
+  just moved is refused.
 
 A code block's Copy (in the Markdown, a text's first 100 blocks) puts
 its code on the clipboard with `slk.copy`, inside the reader's press.
 
+Judged and rejected (three judges on the replay's pictures): the
+chevron in the icon's place on a line that opens, which took the kind
+off just the lines worth opening; the opened line's words said again,
+whole, under the cut line; a to-do update as a line at each update,
+counted in a run's row as "1 other call" while it ran in a row and a
+line of its own at the turn's end; a run's row naming its two largest
+counts, so a turn that read ten files and pushed said nothing of the
+push; "Ran sleep 6 ▲ failed" for a command his own interrupt stopped;
+his answer under the run it allowed.
+
+Measured and rejected: a call as a bold tool name and its command in
+the code face (the answer's line had the same), with its output and
+changes as fold lines under it, the
+newest call a line of its own above a "Working" line, a run's row
+counting every kind, and the to-do list a card at its newest update.
+Replayed line by line on the fake's `work in steps`, lines above the
+end moved 45 px when a call joined a run and 157 px when a second
+to-do update moved the card and merged two runs, and a long command
+took three lines in the narrowest panel.
+
 Not built, for want of a field the transcript does not keep: thinking
 (the stream's `thinking` blocks), a command's exit code (Bash's result
-carries only `is_error`), file reads' excerpts.
+carries only `is_error`), file reads' excerpts, text as it arrives
+(claude is not started with `--include-partial-messages`).
 
-Checks: `internal/gui`'s `TestSessionGroups_*` and `internal/claudesession`'s
-`TestTranscript_ToolFacts*`; `session-groups.mjs` on the fake claude's
-`work in steps` (folds, counts, the running call, the ask, the failure,
-click and `o`, open state across redraws, the press rule, the end).
+Checks: `internal/gui`'s `TestSessionGroups_*` and `TestSessionCalls_*`,
+`internal/claudesession`'s `TestTranscript_ToolFacts*` and
+`TestToolLine_*`; `session-stream.mjs` replays `work in steps` one line
+of the session's at a time (29 frames: no line above the end moves or
+changes height, what follows a running call stands where it stood, one
+arc turns, the turn's one tasks row and its place, his answer before
+the call it allowed, a line he opened stays open when it is folded
+under a row, one line per call at 1440, 1100 and 760, the title, the
+icon on every line and the chevron at a line's end, a command opened
+in place and said once, a stopped call); `session-groups.mjs` (a run's
+counts, the tasks row between two runs, the ask, the failure, click
+and `o`, `o` under a shut row, open state across redraws, the press
+rule).
+
+### The session panel's turns (T3 Code's "Working for 12s")
+
+Each turn has one line, under the prompt that started it, as T3 Code
+has its "Working for 12s" header: "Working for 12 s" while it runs,
+counted on each second, standing still at how long it had worked while
+it waits on an ask (the header's word and the ask's card say that it
+waits; a third "Waits for you" in one view said nothing more), and
+at the same place once it ended "Worked for 12 s", "Interrupted after
+3 s" or "Failed after 1 min 2 s: …". The line is there from the turn's
+first moment, so the end of a turn adds no line and moves none.
+
+- **The transcript keeps where the turn began** (`claudesession`,
+  turn.go): a turn runs while the session works or waits on an ask,
+  from the act or event that set it working (the reader's prompt, or
+  claude's first line of a turn it starts by itself) to its result. It
+  keeps the turn's first item and when it started (`Turn`), and the
+  turn's end keeps how far back that item is (`Item.Span`). A prompt
+  sent while a turn runs starts no turn where it stands.
+- **The panel draws the line by those** (`sessionTurnsOf`,
+  sessionturns.go): under the turn's prompt, or above claude's first
+  line when the turn has no prompt. A turn slk did not see start (a
+  session taken up after a restart, a turn the host's replay tells of)
+  says "Working", with no time: the host's events carry no time of
+  their own, and a replay comes all at once when slk is back.
+- **The time has a space before its unit** ("12 s", "1 min 5 s"), as
+  every age T3Slack writes has ("12 min", "18 h"), where T3 Code writes
+  "12s": one spelling within the page.
+- **The page counts on, slk's clock ruling.** The line carries when the
+  turn started and when slk drew it (`data-since`, `data-now`, Unix
+  seconds). session.js counts on from there each second and after each
+  draw, in slk's words (`claudesession.Took`: "12 s", "1 min 5 s"),
+  only for a line slk drew while the page's clock agreed with slk's to
+  within 90 s: a page whose clock is elsewhere shows slk's own figure,
+  which slk draws again at each of the session's lines. Go and the page
+  both use whole seconds, so a draw does not step the figure back.
+- A turn that ended well in under half a second has no words: a
+  command Claude Code answers itself did no work to time (`/context` in
+  a session of 2.1.355 run for this: `duration_ms` 317, `num_turns` 0),
+  and "Worked for 0 s" said it had. The fake claude answers at once, so
+  it says its turn took 12 s longer than it did (`TURN_MS`), and its
+  recordings in `internal/claudesession/testdata` say the same.
+
+Measured and rejected: the time as a line after the turn's reply (it
+came only at the end, and a running turn said "Working" with no time),
+and a figure counted by the page alone from its own clock (a page on
+another machine, or one whose clock is off, would count a wrong time
+with nothing to say so).
+
+Checks: `internal/claudesession`'s `TestTurn_*`; `internal/gui`'s
+`TestSessionTurns_*`; `session-stream.mjs` (the line's place and words
+in every frame, an ended and an interrupted turn, the count on a page
+whose clock is slk's and on one whose clock is not).
+
+### The reader's message shows before slk has it
+
+A prompt sent from the panel's box is drawn at once, by the page, where
+slk will draw it: his bubble as an outline, in the quiet ink, with a
+dotted ring at its left, outside the bubble's box (session.js,
+`showSent`). A filled bubble is a message slk has; the outline is drawn
+inside the box, so the two are the same size, and the quiet ink on the
+filled ground measured 4.47:1 in the light theme. The ring is
+the one Connecting has, grey and still: slk has not said yet, and the
+one thing that turns in the transcript stays the line of what runs
+now. slk
+records a prompt when the request reaches it and draws the session
+then, so the page's bubble stands for the time between his press and
+that draw; before, nothing showed for that long.
+
+- **slk's own draw takes its place.** The page's bubble is slk's
+  markup and box, so the bubble slk draws stands at the same left, top,
+  width and height, and no line moves. slk counts the reader's prompts
+  in the whole transcript (`Transcript.Prompts`, the part's
+  `data-prompts`), and the page takes its own bubble away when that
+  count has passed what it was at his press, or at slk's first draw
+  after it said it took the message.
+- **Its place is the one it keeps.** It stands at the transcript's end
+  above the line that says what runs now and the background line. A
+  prompt sent while a call runs is kept before that call in the
+  transcript (`Transcript.Prompted`): the call is the last line while
+  it runs, so the prompt does not move when the call is done.
+- **A message that was not sent says so where the ring stood.** When
+  slk refuses the request (no host, no session, too long), slk recorded
+  nothing: the ring gives way, in its place at the bubble's left, to a
+  triangle and "Not sent" in amber, on one line whose middle is where
+  the ring's was, with slk's reason in its title and its label. Nothing
+  comes under the bubble and no line moves. In the narrowest panel the
+  mark is wider than the room left of the bubble and stands up to 10 px
+  into the transcript's own margin. The words go back into the box (`submit`'s `giveBack`), and
+  the reason is said once, in the key line under the box (the toast),
+  beside what he pressed. The
+  message keeps its place as the session's lines come under it, and
+  goes at his next message on the thread. When the host does not take
+  a prompt slk had recorded, slk's own transcript has the bubble and
+  its "Not sent: …" line, and the page's bubble has gone by the count.
+- **It never waits for good.** When slk says nothing of the request
+  for 30 s (`sendWaitMs`), the message settles as not sent, with the
+  words back in the box. slk gives the host 10 s to answer
+  (`sessionHostTimeout`), so that long without a word is a slk that
+  started again and will not name the request.
+
+Measured and rejected: telling that slk drew the message by counting
+his bubbles in the panel. The panel shows the transcript's newest 200
+items, so his oldest message leaves it as the new one comes, slk draws
+as many of his bubbles as before, and the page's bubble stood beside
+slk's.
+
+Judged and rejected: the reason as a line under the bubble, which said
+it a second time beside the toast and moved every line that came after.
+
+Checks: `internal/claudesession`'s `TestPrompted_*` and
+`TestPrompts_*`; `session-sent.mjs` (drawn before slk answers, the ring,
+slk's bubble at the same box at 1440, 1100 and 760, sent while a call
+runs and while the turn thinks, his oldest message leaving the panel, a
+refusal, a failure, slk refusing the request itself, no answer in time,
+the next message).
 
 ### What the session runs in the background (T3 Code's background work)
 
@@ -16098,32 +16336,29 @@ the box**.
   turning. "Working" stays the one blue, turning thing in the panel. The
   line shows only while the session runs and something runs in the
   background, and goes when the last task ends.
-- **It has the transcript's own two shapes, and no third.** A line that
-  opens nothing is a tool call's line: the tool icon where "Bash npm run
-  dev" has its icon, then the words. A line that opens is a tool fold's:
-  the chevron where "Started 2 agents" has its chevron, then the words,
-  and no icon on the header. The words start at one x in every form,
+- **It has the transcript's own shape, and no other.** Its work's icon
+  where a tool call's line has its icon, then the words, and on a line
+  that opens the chevron at the line's end, as every line of the
+  transcript that opens has it. A line of more than one wears the icon
+  of the kind it counts first. The words start at one x in every form,
   under the gap the turn's "Worked for" has above it.
 - **One task** is on the line by its name: "Running in the background:
   npm run dev", with "started 11 min ago" at the line's right end. The
   line does not count it. A task that is not a command has its kind
   before its name: "Running in the background: agent Write the cache
   tests" (likewise monitor, task).
-- **A command is in the code face, an agent's task is words.** On the
-  line, in the rows under it and on the line of work that ended, an
-  agent's task is set in the line's own face (`sp-task`), as the list
-  of lost work sets it, with its own spaces between its words; a
-  command, a monitor and a task keep the code face. The end's item
-  carries the kind of its work for that (`WorkKind`).
+- **A name is in the line's own face and ink**, whatever its kind
+  (`sp-task`), as what a tool call acts on is: on the line, in the rows
+  under it and on the line of work that ended, with its own spaces
+  between its words and whole in its title. A command in the code face
+  read as the loudest thing on a quiet line.
 - **The name comes before the time.** When both do not fit, the time
   goes from the shut line and the name has the line to its end; the name
   is cut only when it still does not fit. The page finds this by
   measuring the line with both on it (session.js, `fitWork`), after each
   draw and each change of width, and marks which of the two it is.
-- **A cut name ends at its last character that fits**, with no space
-  before the "…", as a tool call's line does. On one line the space
-  between two words has no width and the second word has a margin one
-  character wide, since `text-overflow` keeps a space that fits.
+- **A cut name ends at its last character that fits**, as a tool
+  call's line does.
 - **A line that hides its time opens in place**, the words where they
   were. When the name fits the line alone, it stays on its one line and
   the time is on the next line, at the name's start. When the name is
@@ -16138,28 +16373,53 @@ the box**.
   name's characters (the panel beside the thread in a window about 1100
   wide holds 14 to 19), the opened name has its own lines under the
   words, from the words' start to the line's end, and the time is on the
-  line after it at the same x. The same for an opened end, and for a row
-  of the list, whose first line keeps its icon, kind and time. Beside
+  line after it at the same x. The same for an opened end. Beside
   the words the name was a tower of a dozen short lines there. 28 is
   under what the panel holds at 1440 and at 760 wide (34 and up), so
   those keep the name beside the words. `fitWork` measures the room and
   the name's characters; no width is written down.
-- **More than one** are counted by kind in a fixed order, "Running in
-  the background: 2 commands, 1 agent, 1 monitor" (any other kind is a
-  task), and fold under the line. Counts that do not fit wrap under the
-  words' start, between counts only (a no-break space holds each
-  together). The most slk tracks, 64 tasks with every kind in two
-  digits, is one line in the panel at 1440 and at 760 wide.
-- **A row** is in the tool calls' grammar: Command, Agent, Monitor or
-  Task, what it is, when it started. Rows follow the line's order, the
-  oldest first in a kind. A name that does not fit its row's line wraps
-  under its own start (`fitWork` marks the row, as it marks the lines),
-  and the start time stays at the right of its first line.
-- **A name wraps between its words only.** Each word is its own span
-  (`sessionWorkWhatHTML`), an inline block where the name wraps, since a
-  browser left to itself breaks a command after a hyphen or a slash
-  ("--line-" / "buffered"). A word wider than the line breaks where it
-  must, and what follows it starts a new line.
+- **More than one** are counted on the one line, as a run's row counts
+  its calls: the first two kinds in a fixed order and how many others,
+  "Running in the background: 3 commands, 2 agents and 4 others" (any
+  other kind is a task), with every kind in the line's title, and fold
+  under the line. The line never wraps, and no count on it is cut:
+  slk gives the forms it may say, the longest first
+  (`sessionWorkCount`, in the line's `data-forms`), and the page says
+  the first that fits the line whole (`fitForms`, as for a run's row):
+  two kinds and the others; one kind and the
+  others, "3 commands and 6 others"; the number alone, "9", which is
+  what the panel beside the thread in a window 1100 wide holds. Only
+  the number can end in an ellipsis. Before, the line was cut where the
+  room ended, inside a clause ("22 commands, 14 …"); and before that it
+  named every kind and wrapped to a second line in the narrowest panel,
+  the one header of the transcript that did. The others are "others"
+  here and "performed 4 other actions" in a run's row: this line lists
+  things, that row says acts, and each ends its own list.
+- **A row** is a tool call's line (`sessionWorkRowHTML`): Command,
+  Agent, Monitor or Task, what it is on that one line, cut at the row's
+  end and whole in its title, and when it started at the row's end.
+  Rows follow the line's order, the oldest first in a kind. A row names
+  its work's kind where a call's line has a verb: it is a thing that
+  runs, which the line above it counted by that kind, and no act that
+  is done. A row whose name is cut has the chevron and opens in place,
+  its name wrapped whole (`fitCalls`): the time keeps its place at the
+  first line's end, the name wraps around it, and its other lines run
+  under the time to the row's end, as an opened call's lines do (the
+  time stands before the name in the markup and floats, as the one
+  task's does on the line). Before, the name wrapped in the column
+  between its start and the times, six short lines for an agent's task
+  in the narrowest panel. A row that opens nothing keeps
+  the chevron's place empty, so the rows' times end in one column;
+  its fold is keyed by the work's id, so the row the reader opened is
+  the one that stays open as other work ends. Rows that wrapped their
+  names while shut made the list a block of text taller than the
+  transcript's view in the narrowest panel.
+- **An opened name wraps between its words only**, on the line and on
+  an end. Each word is its own span (`sessionWorkWhatHTML`), an inline
+  block where the name wraps, since a browser left to itself breaks a
+  command after a hyphen or a slash ("--line-" / "buffered"). A word
+  wider than the line breaks where it must, and what follows it starts
+  a new line.
 - **`r` shows what the line folds**: it opens it and brings it into view
   from anywhere in the transcript (its line at the top of the view when
   the list is taller than the view), and folds it when its line was in
@@ -16168,10 +16428,10 @@ the box**.
 - **An end is a line of the transcript** that starts the turn Claude
   Code reports it in: "Background command finished:", "Background agent
   failed:", "Background monitor stopped:", then what it was, the colon
-  as the background line has one. It has the same two shapes, so its
+  as the background line has one. It has the same shape, so its
   words start where the background line's do: its work's icon in the
-  icon's slot, and an end whose name the line cuts is a fold: the
-  chevron takes the slot, and a click or `o` opens it to the name whole
+  icon's slot, and an end whose name the line cuts is a fold: it has
+  the chevron at its end, and a click or `o` opens it to the name whole
   under its own start. The page finds this by measuring, as for one
   task (`fitWork`); the fold is keyed by the item's place in the
   transcript.
@@ -16180,8 +16440,8 @@ the box**.
   failed tool call has the triangle beside its word. It is the same
   whether the name fits or is cut, and the slot's mark is grey on every
   end. Before, the triangle stood in the slot, and a cut end, whose slot
-  the chevron takes, had an amber chevron instead: failed lines in one
-  transcript carried two marks, and the chevron, which says "opens",
+  the chevron then took, had an amber chevron instead: failed lines in
+  one transcript carried two marks, and the chevron, which says "opens",
   carried the failure's colour.
 - **An opened line's first line stays in view.** A line of background
   work opened by `r`, a click or `o` with the transcript at its end
@@ -16195,18 +16455,19 @@ the box**.
   stays until Claude Code next sends the whole set. The reason stays on
   the line: the transcript's own "N lines while slk was away are not
   shown." scrolls away with the next turn while the line can stay.
-- **An agent's work wears Claude's mark**, the one in the panel's head:
-  on its line, on its row in the list and on its end
-  (`sessionWorkIcon`), and on the transcript's own Agent call that
-  started it (`sessionToolIcon`): an agent's row looks as the
-  transcript's own Agent call does, in its mark, its size, its grey and
-  its place. The call keeps its bold "Agent" and its task in the code
-  face, as every tool call's detail. A command, a monitor and a task
-  wear the tool calls' icon, and so does every other tool call. That
-  icon reads as a prompt, and an agent's task is set as words, so the
-  icon stood beside text that says it is no command. A fold of calls
-  has the chevron alone whatever it holds, so "Started 2 agents" has no
-  mark of its own to change. Rejected: Claude's mark on the work and
+- **Each kind of work has its own icon** (`sessionWorkIcon`), on its
+  line, on its row in the list and on its end: the tool calls' prompt
+  for a command, Claude's mark, the one in the panel's head, for an
+  agent, a pulse for a monitor, a box for a task. The transcript's own
+  call that started an agent or a monitor wears the same
+  (`sessionToolIcon`): an agent's row looks as the transcript's own
+  Agent call does, in its mark, its size, its grey and its place.
+  Before, a monitor and a task wore the prompt too, and a list under
+  "3 commands, 2 agents and 4 others" read as seven commands; the
+  prompt also stood beside an agent's task, text that says it is no
+  command. A fold of calls
+  wears the icon of the kind it says first, so "Started 2 agents" wears
+  Claude's mark too. Rejected: Claude's mark on the work and
   the prompt on the call, where the same "Agent Review the cache code"
   stands twice, a few lines apart, under two marks; and no mark at
   all, which leaves a hole in the list's column of icons.
@@ -16331,18 +16592,18 @@ Checks: `internal/claudesession`'s `TestWork_*`, `internal/gui`'s
 `test_background_work_*` and `test_a_client_back_in_the_middle_*` on the
 fake claude's `run in background`, `background fails`, `two agents` and
 `work in background`; `session-work.mjs` (one, several, counts, names,
-the two shapes against the transcript's own lines, the name before the
+its shape against the transcript's own lines, the name before the
 time, where a name is cut, the line that opens in place for its time and
 for its name, no start time, every age, counts wider than the panel, the
 fold by click and `r` and from out of view, a task ending with the list
 open and with it shut, the last task ending with its line open, the
-rows' order and wrapping between words, the ends, their colon and their
+rows' order, each one line and a cut one opened, the ends, their colon and their
 shapes, baseline and gaps, an end that opens and stays in view through a
 redraw, which fold `o` opens with an end below tool calls and with tool
 calls below an end, failed in words and by an amber mark for a command,
 an agent and a monitor, not known and its icon, both keys under All
 keys, a hostile command as text, nine tasks at 760 wide, and in the
-narrowest panel the opened name, end and rows under their words).
+narrowest panel the opened name and end under their words).
 
 ### A thread with no Slack thread
 

@@ -198,7 +198,7 @@ d = await drawn();
 check('asks: the card asks "May it run Bash make build?" with Deny n and Allow y', d.card.startsWith('Waits for you May it run Bash make build ? Deny n Allow y'), d.card);
 await show('working');
 d = await drawn();
-check('working: the transcript ends on Working, and the box says what a prompt does now', d.talk.endsWith('Working') && d.placeholder === 'It is working. Your message waits for its turn.' && !d.disabled, d);
+check('working: the transcript ends on what it does now, "Reading /tmp/fake-notes.md", and the box says what a prompt does now', d.talk.endsWith('Reading /tmp/fake-notes.md') && d.placeholder === 'It is working. Your message waits for its turn.' && !d.disabled, d);
 
 // ---------- l in, h and Esc out ----------
 await show('following');
