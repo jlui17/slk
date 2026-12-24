@@ -18,6 +18,7 @@ import { done } from './lib.mjs';
 
 const h = await setup('still-wheel-keep');
 const { js, page } = h;
+await page.timedPresses();
 const REPS = +(process.env.WK_REPS || 3);
 const SAID = 'The page moved. Click again.';
 const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'older', 'message-more', 'emoji-list'];
@@ -138,10 +139,8 @@ for (const kind of ['wheel', 'unsafe', OFF]) {
         if (!(await untilFast(near, 1500))) throw new Error(`the control did not come under the pointer: at ${await js("JSON.stringify([...Object.values(document.querySelector('[data-wk]').getBoundingClientRect().toJSON())].map(Math.round))")}, pointer ${xy}, inserted ${await js("String(document.querySelectorAll('#chan-stream .body > div:not([class])').length)")}`);
         const [arrive, w] = await js(`[performance.now(), slk.clickWaits(${xy[0]}, ${xy[1]})]`);
         r.waitsAtArrive = Math.round(w);
-        const now = await js('performance.now()');
-        if (150 - (now - arrive) > 0) await sleep(150 - (now - arrive));
         const n0 = h.s.posts.length;
-        page.refusedPress('still-wheel-keep: a click 150 ms after the control came under the pointer');
+        page.refusedPress('still-wheel-keep: a click 150 ms after the control came under the pointer', { at: arrive + 150 });
         await ptr('mousePressed', xy, pt, 1);
         await sleep(30);
         await ptr('mouseReleased', xy, pt, 0);

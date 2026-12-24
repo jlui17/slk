@@ -184,6 +184,16 @@ const untilItemStill = () => until(() => js("(() => { const i = document.querySe
 // afterMenu waits, on the page's clock, until a key would act again
 // after a menu's choice or close (session.js ignores the panel's keys for
 // the press's 400 ms after one), as a reader who looks first.
+// A key meant for just after a change carries its time (a timed press,
+// lib.mjs): so long after (after) the menu's next opening (menuOpens) or
+// the next choice in it (menuChooses: the menu closes, or the keyboard
+// goes on to the effort list, which a choice of a model leaves open), on
+// the page's clock (lib.mjs, whenTrue). A change that never came gives no
+// time, and lib.mjs refuses to send the press.
+const menuIsOpen = "(() => { const m = document.querySelector('.sp-menu'); return !!m && !m.hidden && m.getClientRects().length > 0; })()";
+const menuOpens = () => page.whenTrue(menuIsOpen);
+const menuChooses = () => page.whenTrue(`!${menuIsOpen} || document.querySelector('.sp-menu .sp-oi.at')?.dataset.option === 'effort'`);
+const after = (t, ms) => (t == null ? NaN : t + ms);
 const afterMenu = async () => { const t = await js('performance.now()'); await until(() => js(`performance.now() - ${t} > 420`)); };
 
 if (look !== 't3') {
@@ -193,6 +203,7 @@ if (look !== 't3') {
 
 // ---------- The row says what the session runs with ----------
 await page.asReader("slk.pinned.view('thread')");
+await page.timedPresses();
 await show('options');
 await intoPanel();
 let r = await row();
@@ -273,6 +284,7 @@ await intoPanel();
 
 // ---------- m opens the model menu; Enter as it opens chooses nothing ----------
 from = s.posts.length;
+const modelMenu = menuOpens();
 await page.key('m');
 m = await menu();
 const EFFORTS = (at) => ['default', 'low', 'medium', 'high', 'xhigh', 'max'].map((n) => 'effort:' + n + (at[n] || ''));
@@ -289,7 +301,7 @@ check('the model picker is two lists side by side, Model then Effort, and the sp
 let named = await names();
 check('the model menu names the model each alias means, as Claude Code listed them, and Default says which it is',
   JSON.stringify(named) === JSON.stringify(['Default · Fable 5.2', 'Opus 5.6', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2']), named);
-await page.key('Enter', { unseen: true });
+await page.key('Enter', { unseen: true, at: after(await modelMenu, 100) });
 await sleep(150);
 check('Enter as the menu opens chooses nothing and says why', !posts(from).length && (await toasts()).includes('The menu just opened') && (await menu()).open, { sent: posts(from), toasts: await toasts() });
 await page.shot('session-options-model-menu.png');
@@ -527,8 +539,9 @@ await page.shot('session-prestart-1440.png');
 
 await fresh();
 from = s.posts.length;
+const panelCame = page.whenTrue("document.getElementById('session').getClientRects().length > 0");
 await page.key('s');
-await page.key('s', { unseen: true });
+await page.key('s', { unseen: true, at: after(await panelCame, 20) });
 await sleep(300);
 const early = posts(from).filter((p) => p.type === 'start-session');
 const said = await toasts();
@@ -548,11 +561,12 @@ from = s.posts.length;
 const changed = fx('prestart', 'session').replace('data-choice="opus/high/auto/folder/on"', 'data-choice="fable/high/auto/folder/on"')
   .replace('aria-label="Model: Opus 5.6, High"', 'aria-label="Model: Fable, High"').replace('<b>Opus 5.6</b>', '<b>Fable</b>');
 if (changed === fx('prestart', 'session') || !changed.includes('<b>Fable</b>')) throw new Error('the prestart fixture no longer reads as this check changes it');
-const rowChanged = js("new Promise((ok) => { const t0 = performance.now(); const tick = () => { if ((document.querySelector('#session .sp-opt[data-option=\"model\"] b')?.textContent || '') === 'Fable') return ok(true); if (performance.now() - t0 > 3000) return ok(false); requestAnimationFrame(tick); }; tick(); })");
+const rowChanged = page.whenTrue("(document.querySelector('#session .sp-opt[data-option=\"model\"] b')?.textContent || '') === 'Fable'");
 state.session = changed;
 s.push('session');
-const rowRedrawn = await rowChanged;
-await page.key('s', { unseen: true });
+const rowAt = await rowChanged;
+const rowRedrawn = rowAt != null;
+await page.key('s', { unseen: true, at: rowAt });
 await sleep(200);
 const rowEarly = posts(from).filter((p) => p.type === 'start-session');
 await until(() => js("[...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now()))"));
@@ -599,9 +613,11 @@ await page.key('W');
 await page.shot('session-prestart-where-menu.png');
 await untilItemStill();
 await page.key('j');
+const whereChosen = menuChooses();
 await page.key('Enter');
-await page.key('Enter', { unseen: true });
-await page.key('s', { unseen: true });
+const chosenAt = await whereChosen;
+await page.key('Enter', { unseen: true, at: after(chosenAt, 20) });
+await page.key('s', { unseen: true, at: after(chosenAt, 40) });
 await sleep(300);
 sent = posts(from);
 check('before a start, W chooses where it runs; a second Enter or an s typed right after the choice starts nothing',
@@ -1185,8 +1201,9 @@ await page.key('m');
 await untilItemStill();
 from = s.posts.length;
 await page.key('j');
+const modelChosen = menuChooses();
 await page.key('Enter');
-await page.key('X', { unseen: true });
+await page.key('X', { unseen: true, at: after(await modelChosen, 20) });
 await sleep(200);
 const fastX = posts(from).filter((p) => p.type === 'stop-session');
 await afterMenu();

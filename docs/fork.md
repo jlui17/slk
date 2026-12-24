@@ -12500,7 +12500,11 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   the press arriving in time. `session.mjs` and `session-composer.mjs`
   are converted, and `resize.mjs`'s two clicks after a drag, which
   count from the page's own time for the control's last move
-  (`slk.movedAt`). Nothing in the page changed for it, so only a
+  (`slk.movedAt`); then `session-options.mjs`, `session-groups.mjs`,
+  `notice-toast.mjs`, `pinflow.mjs` and `still-wheel-keep.mjs`, each
+  row that failed under the knob. A press a check sends through
+  `page.cdp` (a pen's, one with no release) takes the named time as
+  `page.mouse`'s does. Nothing in the page changed for it, so only a
   debugger's client can name a press's time. Rejected: reading back
   what the page saw and running a late row again, which still races and
   on a loaded machine runs until the check's deadline; and a clock in

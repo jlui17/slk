@@ -68,6 +68,7 @@ if (look !== 't3') {
 }
 
 await page.asReader(`slk.pinned.view('thread')`);
+await page.timedPresses();
 
 // ---------- as calls come, the folded run grows and the panel keeps to its end ----------
 await show('steps-early');
@@ -182,10 +183,11 @@ await show('steps');
 await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]')) d.open = false; const t = document.querySelector('#session .sp-scroll'); t.scrollTop = 0; return true; })()`);
 await sleep(600);
 await js(`(() => { window.__gToasts = []; const own = slk.toast; slk.toast = function (t, k) { window.__gToasts.push(String(t)); return own.call(this, t, k); }; return true; })()`);
+const firstOpens = page.whenTrue("!!document.querySelector('#session details.sp-group')?.open");
 await page.click('#session details.sp-group .sp-sum');
-await until(async () => (await groups())[0].open);
+const openedAt = await firstOpens;
 const second = await js(`(() => { const s = document.querySelectorAll('#session details.sp-group > .sp-sum')[1]; s.scrollIntoView({ block: 'nearest' }); const r = s.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2, waits: slk.clickWaits(r.left + 20, r.top + r.height / 2) }; })()`);
-page.refusedPress('a press on the second fold\'s row, which the reader\'s opening of the first just moved');
+page.refusedPress('a press on the second fold\'s row, which the reader\'s opening of the first just moved', { at: openedAt == null ? null : openedAt + 150 });
 await page.mouse(second.x, second.y, true);
 await until(() => js('window.__gToasts.length > 0'), 500);
 const moved = { waits: second.waits, toasts: await js('window.__gToasts.slice()'), open: (await groups())[1].open };

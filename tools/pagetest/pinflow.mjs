@@ -615,21 +615,18 @@ const soonThenLate = async (p, d, why, acted) => {
   await sleep(300);
   return { soon, late: await acted() };
 };
-const refusedThenActs = (r) => !!r.p && r.soon.sent < 390 && !r.soon.acted && r.soon.toasts.includes('The page moved. Click again.') && r.late;
-// A soon press that reached the page at 380 ms or later missed its moment
-// (the page dates the change a frame after the anchor): the round runs again.
-const inTime = (r) => r?.p && r.soon.sent < 390 && !(r.soon.pd >= 380);
+const refusedThenActs = (r) => !!r.p && !r.soon.acted && r.soon.toasts.includes('The page moved. Click again.') && r.late;
 
 // At 760 a thread slk opens takes the conversation's column, and q gives
 // the conversation back at the place it had: each message comes back to
 // the box it had before the thread, where the thread stood a moment ago.
 // A press on one about 120, 180 and 350 ms after the conversation shows
 // again selects nothing; once the still time has passed, the same press
-// selects it. (A round whose soon press landed too late is run again.)
+// selects it.
 await page.size(760, 900);
 for (const d of [120, 180, 350]) {
   let r = null;
-  for (let tries = 0; tries < 3 && !inTime(r); tries++) {
+  do {
     await reset();
     await page.asReader(`(slk.pinnedList.leave(), slk.pinned.view('slack'), slk.focusColumn(channel), select(document.getElementById('c-${TS}')), slk.keyline(), true)`);
     await sleep(250);
@@ -667,7 +664,7 @@ for (const d of [120, 180, 350]) {
       break;
     }
     r = { opened, p, ...(await soonThenLate(p, d, `a press on a message q brought back, about ${d} ms after`, () => js(`slk.selected()?.id === ${JSON.stringify(p.id)}`))) };
-  }
+  } while (false);
   check(`760: q gives the conversation back, and a press on a message there about ${d} ms after selects nothing; after the still time it selects it`, !!r.soon && refusedThenActs(r), r);
 }
 
@@ -682,7 +679,7 @@ state.pills = true;
 const pillBoxes = () => js(`Object.fromEntries([...chanStream.querySelectorAll('article.msg .react')].map((el) => { const r = el.getBoundingClientRect(); const sr = chanStream.getBoundingClientRect(); return [el.closest('article').id, r.bottom > sr.top && r.top < sr.bottom ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null]; }))`);
 for (const d of [40, 160, 350]) {
   let r = null;
-  for (let tries = 0; tries < 3 && !inTime(r); tries++) {
+  do {
     await reset();
     await page.asReader(`(slk.pinnedList.leave(), slk.pinned.view('slack'), slk.focusColumn(channel), select(document.getElementById('c-${AFTER}')), slk.keyline(), true)`);
     await sleep(300);
@@ -707,7 +704,7 @@ for (const d of [40, 160, 350]) {
     r = { p, ...(await soonThenLate(p, d, `a press on a pill G brought back, about ${d} ms after`, async () => posted(from, 'react').length)) };
     r.soon.acted = r.soon.acted > 0;
     r.late = r.late === 1;
-  }
+  } while (false);
   check(`800: g g then G, and a press on a reaction pill back in its box about ${d} ms after posts no react; after the still time it posts one`, !!r.soon && refusedThenActs(r), r);
 }
 state.pills = false;

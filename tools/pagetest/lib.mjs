@@ -680,7 +680,8 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   // A timed press: one a cell means for a moment, so long after a change.
   // The cell names the moment, at, a time on the page's clock
   // (performance.now(); b.whenTrue gives the change's), for refusedPress
-  // (the press b.mouse sends next) and for a key. Chrome gives the event
+  // (the press sent next, b.mouse's or one the cell sends through b.cdp)
+  // and for a key. Chrome gives the event
   // that time as its timeStamp, which is what the page judges a press by,
   // however late the press gets there; a sleep on this side's clock sent
   // it late on a loaded machine, past the moment it was for. The press
@@ -785,6 +786,10 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     refusedNext = '';
     presses.sent++;
     if (why) {
+      // A press the cell sends itself takes the named time here;
+      // b.mouse's has it already (pressAt is null by now).
+      if (pressAt != null) params = { ...params, ...(await stamp(pressAt)) };
+      pressAt = null;
       await late();
       presses.named.set(why, (presses.named.get(why) || 0) + 1);
       return rawCdp(method, params);

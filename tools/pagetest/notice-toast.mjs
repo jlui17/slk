@@ -77,6 +77,7 @@ const s = await stub({
 const page = await browser({ width: 1440, height: 900 });
 await page.open(s.url);
 const { js } = page;
+await page.timedPresses();
 const { look } = await lookOf(page);
 const until = async (fn, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
@@ -367,9 +368,9 @@ const arrive = async (html, ms, { first = null } = {}) => {
   state.pinned = html;
   s.push('pinned');
   const drawn = await js('window.__drawn');
-  await sleep(ms);
   const from = s.posts.length;
-  if (ms < 400) page.refusedPress('a click inside the still time after a toast came under the pointer');
+  if (ms < 400) page.refusedPress('a click inside the still time after a toast came under the pointer', { at: drawn.at + ms });
+  else await sleep(ms);
   await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 1 });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 1 });
   await sleep(250);
@@ -417,9 +418,8 @@ if (at) {
     state.pinned = day;
     s.push('pinned');
     const gone = await js('window.__gone');
-    await sleep(ms);
     const from = s.posts.length;
-    page.refusedPress('a click inside the still time after the toast went from under the pointer');
+    page.refusedPress('a click inside the still time after the toast went from under the pointer', { at: gone.at + ms });
     await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 1 });
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 1 });
     await sleep(250);
@@ -433,11 +433,12 @@ if (at) {
   await away();
   await asReaderIn('(slk.pinnedList.leave(), slk.focusColumn(thread), true)');
   await clearSaid();
+  const toastShows = page.whenTrue("(() => { const t = document.getElementById('pn-toast'); return !!t && !t.hidden; })()");
   state.pinned = another(noticeRow, notice.id + 60, 'Settled');
   s.push('pinned');
-  await until(async () => !!(await toast()), 3000);
+  const toastAt = await toastShows;
   from = s.posts.length;
-  await page.key('u', { unseen: true });
+  await page.key('u', { unseen: true, at: toastAt == null ? null : toastAt + 150 });
   await sleep(150);
   const early = { sent: posted(from, 'undo-thread-move').length, said: await toastsSaid() };
   check('u pressed as a toast shows undoes nothing and says the notice just changed', !early.sent && /The notice just changed/.test(early.said), early);
