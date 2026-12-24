@@ -28,9 +28,13 @@
 //   - once a frame at most: two measures in one frame in two tries of
 //     four, in that run beside a landing's gate.
 // The two rows here still ask what pointer.mjs asks of the same
-// gestures. A clock that a stalled thread does not add to (the thread's
-// CPU time) would bring the check back into the gate. Until then run it
-// by name, alone, on a machine that is doing little else:
+// gestures. The first condition, for the arrivals, is in every landing's
+// gate on a clock a stalled thread does not add to, the page thread's CPU
+// time: pointer-thread-time.mjs. The wheel's slowest against its median,
+// the mean and the counts are here only: run it by name, alone, on a
+// machine that is doing little else. The mean, 12 references, passes a
+// guard made 3 times slower on every measure (9.8 and 10.0 references,
+// where the real page reads 3.7): it fails from about 3.2 times.
 // page-test: alone
 //
 //   tools/page-test.sh --lanes 1 pointer-cost

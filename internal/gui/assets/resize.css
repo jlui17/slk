@@ -26,7 +26,7 @@
     .frame.session-open.session-sized #session { flex: 0 0 clamp(360px, var(--session-w), calc(100% - 420px)); }
   }
 
-  .frame[data-view].pinned-closed:has(> #pinned > *) > .rz-rail {
+  .frame[data-view].pinned-closed.has-pinned > .rz-rail {
     display: flex; flex-direction: column; align-items: center; grid-column: 1; grid-row: 1 / -1;
     width: 32px; box-sizing: border-box; padding-top: 14px;
     background: var(--sunk); border-right: 1px solid var(--line);
@@ -46,7 +46,7 @@
   .rz:hover::after { background: var(--line-strong); }
   .rz:active::after { background: var(--blue); transition: none; }
   @media (min-width: 900px) {
-    .frame[data-view]:not(.pinned-closed):has(> #pinned > *) > .rz-pinned {
+    .frame[data-view]:not(.pinned-closed).has-pinned > .rz-pinned {
       display: block; position-anchor: --slk-pinned; left: calc(anchor(right) - 4px); top: anchor(top); bottom: anchor(bottom);
     }
   }

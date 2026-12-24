@@ -125,6 +125,9 @@ tables
 static
 pointer
 pointer-cost
+pointer-thread-time
+arrival-restyle
+gesture-restyle
 picture-pointer
 choice
 chosen

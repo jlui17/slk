@@ -34,6 +34,7 @@ const draftRow = (i) => `<article class="vrow drow" data-key="Dr${i}" data-shown
 
 const defaults = () => ({
   thread: true, // slk shows the thread
+  fillers: 30, // the conversation's filler messages above the questions' own
   view: '', // the view slk shows in place of the conversation: '', 'drafts', 'apphome', 'activity' or 'threads'
   under: false, // the conversation's messages stay in the channel part under the view
   conv: 'C1', // the conversation slk shows
@@ -89,7 +90,7 @@ const channelHTML = () => {
   const heldNow = state.heldHost ? held.replaceAll('tiles.example', state.heldHost) : held;
   const eyes = state.eyes ? mention.replace('</p></div>', `</p><div class="reacts"><button type="button" class="react" data-emoji="eyes" title=":eyes:" aria-pressed="${state.eyes}"><span class="emoji">👀</span>${state.eyes === 'true' ? 4 : 3}</button></div></div>`) : mention;
   const withPicture = eyes.replace('<div class="body">', '<div class="body">' + state.mentionAbove).replace('</p></div></div></article>', '</p>' + state.mentionBelow + '</div></div></article>');
-  let body = Array.from({ length: 30 }, (_, i) => filler(i)).join('') + withPicture + (state.grow ? ownPreview.replace('</p><div class="att">', '</p>' + state.grow + '<div class="att">') : ownPreview) + card + heldNow + ownCard;
+  let body = Array.from({ length: state.fillers }, (_, i) => filler(i)).join('') + withPicture + (state.grow ? ownPreview.replace('</p><div class="att">', '</p>' + state.grow + '<div class="att">') : ownPreview) + card + heldNow + ownCard;
   for (const id of state.drop) if (id.startsWith('c-')) body = body.replace(article(body, id), '');
   return fx('channel.html').replace(/<\/div>$/, body + '</div>');
 };
@@ -130,7 +131,7 @@ const parts = {
       .replace('<div class="hblock"><div class="context">', Array.from({ length: 30 }, (_, i) => `<div class="hblock"><div class="bk"><p>Report ${i} about a kiosk on the pier.</p></div></div>`).join('') + '<div class="hblock"><div class="context">')
     : ''),
 };
-const all = Object.keys(parts);
+const all = [...Object.keys(parts), 'session'];
 
 // The page's housekeeping, which is no answer to a question.
 const housekeeping = new Set(['look', 'draft', 'jump-list', 'complete-list', 'forward-list', 'message-more', 'emoji-list', 'shortcut-list', 'people-list']);
@@ -144,7 +145,9 @@ export async function setup(name) {
   const s = await stub({
     // state.pinned, once a check sets it, is the pinned sidebar slk
     // serves ('' for none); else the stub's day of pinned threads.
-    part: (n) => (n === 'pinned' && state.pinned !== undefined ? state.pinned : parts[n]?.()),
+    // state.session, once a check sets it, is the Claude Code panel's
+    // part; else slk serves none.
+    part: (n) => (n === 'session' && state.session !== undefined ? state.session : n === 'pinned' && state.pinned !== undefined ? state.pinned : parts[n]?.()),
     parts: all,
     answersMovers: true, // every action gets its outcome below, some late (state.delay)
     action(b, res) {

@@ -28,6 +28,9 @@ hold-notes
 press-under-blur
 press-removed-held
 pointer
+pointer-thread-time
+arrival-restyle
+gesture-restyle
 picture-pointer
 choice
 press-key-commit
@@ -135,8 +138,9 @@ session-work
 # slowest of the guard's measures against their median and their mean,
 # which are wall time, and wall time cannot tell a measure the machine
 # stalled from a guard that is slow; and at most one measure per arrival
-# and per frame, each of which failed in a run on a busy machine. A clock
-# a stalled thread does not add to (the thread's CPU time) would bring
-# it back. pointer, in this list, holds the rest: nothing measured while
-# nothing changes, and every measure asked by a cause. Run pointer-cost
+# and per frame, each of which failed in a run on a busy machine.
+# pointer-thread-time, in this list, holds the arrivals' slowest measure
+# against their median on a clock a stalled thread does not add to, the
+# page thread's CPU time. pointer, in this list, holds the rest: nothing
+# measured while nothing changes, and every measure asked by a cause. Run pointer-cost
 # by name: tools/page-test.sh --lanes 1 pointer-cost.

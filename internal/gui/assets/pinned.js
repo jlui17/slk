@@ -98,6 +98,7 @@
       drawNotice();
       lastOpen = null;
       slot.replaceChildren();
+      frameEl.classList.remove('has-pinned');
       closeMenus();
       leave();
       return;
@@ -114,6 +115,11 @@
     // only a row that changed or moved is new to the reader's press.
     slk.keyed(slot, [next], partKey, holdsRows);
     root = slot.firstElementChild;
+    // The frame says the sidebar is drawn (picker.css styles Slack's list
+    // by it, resize.css the sidebar's divider and rail). A :has() on the
+    // frame did the same, and every message that arrived, every j and
+    // every letter typed then restyled a large share of the page.
+    frameEl.classList.toggle('has-pinned', !!root);
     applyOwn();
     nameActs();
     const list = slot.querySelector('.pn-list');

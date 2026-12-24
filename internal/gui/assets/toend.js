@@ -92,7 +92,10 @@
     const cap = c.takesG();
     if (c.cap.hidden === cap) c.cap.hidden = !cap;
     const shows = n > 0 && shown;
-    if (c.at.hidden === shows) c.at.hidden = !shows;
+    if (c.at.hidden === shows) {
+      c.at.hidden = !shows;
+      c.s.classList.toggle('has-to-end', shows); // the stream fades out above it (toend.css)
+    }
   }
   const drawAll = () => places.forEach(draw);
 

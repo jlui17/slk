@@ -35,8 +35,10 @@
    dock, 53 to 55 px on the typing line, by the look and the place) and
    2 to 4 px of air. It is a mask, so whatever ground the place has
    shows, and it changes no layout: nothing moves when it comes and goes
-   with the button. */
-.colbody:has(.dock .to-end:not([hidden])) > .stream, #session:has(.sp-dock > .to-end:not([hidden])) .sp-scroll {
+   with the button. The stream's classes say that the button shows
+   (toend.js) and the typing line (live.js): a :has() on the column made
+   every message that came in restyle the whole stream. */
+.has-to-end {
   --clear: 34px;
   --fade-out: linear-gradient(to bottom, #000 calc(100% - var(--clear) - 16px),
     rgb(0 0 0 / 0.9) calc(100% - var(--clear) - 12.8px), rgb(0 0 0 / 0.72) calc(100% - var(--clear) - 10.4px),
@@ -44,7 +46,7 @@
     rgb(0 0 0 / 0.1) calc(100% - var(--clear) - 3.2px), transparent calc(100% - var(--clear)));
   -webkit-mask-image: var(--fade-out); mask-image: var(--fade-out);
 }
-.colbody:has(.dock > .live-line:not([hidden])) > .stream { --clear: 57px; }
+.has-to-end.has-live-line { --clear: 57px; }
 .dock:has(> .live-line:not([hidden])) .to-end { position: static; }
 .dock:has(> .live-line:not([hidden])) .to-end > button { bottom: calc(100% + 19px + 8px); }
 .to-end > button:hover { background: color-mix(in srgb, var(--ink-name) 14%, var(--raised)); border-color: var(--ink-muted); }

@@ -44,8 +44,9 @@
      Jump: Slack's list does not repeat them. With more than one
      workspace the list keeps its workspace menu, the one way to switch.
      The header's New message pencil (people.js) stays, at the right of
-     "Slack". */
-  .frame:is([data-view="slack"], [data-view="pick"]):has(#pinned .pn) {
+     "Slack". The frame has has-pinned while the sidebar is drawn
+     (pinned.js). */
+  .frame:is([data-view="slack"], [data-view="pick"]).has-pinned {
     #list .jump-to { display: none; }
     .ls:has(> .ws:not(:has(> .ws-pick))) { position: relative; }
     .ls > .ws:not(:has(> .ws-pick)) { position: static; height: 0; padding: 0; overflow: visible; font-size: 0; color: transparent; }
@@ -177,7 +178,7 @@
      beside it holds the workspace. Under 900 px the list takes the one
      column instead. */
   @media (min-width: 900px) {
-    .frame:is([data-view="slack"], [data-view="pick"]):has(#pinned .pn) .side { width: 13rem; }
+    .frame:is([data-view="slack"], [data-view="pick"]).has-pinned .side { width: 13rem; }
   }
   /* From 1180 px a thread shows beside its conversation. */
   @media (min-width: 1180px) {

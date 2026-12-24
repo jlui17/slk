@@ -38,6 +38,7 @@
         const text = (root?.dataset.thread && lines.get(slk.place(root))) || '';
         if (c.text.textContent !== text) c.text.textContent = text;
         c.line.hidden = text === '';
+        c.stream.parentElement.classList.toggle('has-live-line', text !== ''); // where the stream's fade ends (toend.css)
       }
     },
   });

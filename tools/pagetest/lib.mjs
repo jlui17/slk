@@ -650,6 +650,10 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   await new Promise((r) => (ws.onopen = r));
   let seq = 0;
   const waiting = new Map();
+  // b.listen(f) hands f every event the page's target sends (a trace's
+  // events, say), and gives back what stops it.
+  const listeners = new Set();
+  b.listen = (f) => (listeners.add(f), () => listeners.delete(f));
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) {
@@ -660,6 +664,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     if (m.method === 'Runtime.consoleAPICalled') b.consoleLines.push(m.params.type + ' ' + m.params.args.map((a) => a.value ?? a.description).join(' '));
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') b.consoleLines.push('log ' + m.params.entry.text + ' ' + (m.params.entry.url || ''));
     if (m.method === 'Runtime.bindingCalled' && m.params.name === CLIPBOARD_NODE) clipboardAsked(m.params);
+    if (m.method) for (const f of listeners) f(m);
   };
   b.cdp = (method, params = {}) => {
     const id = ++seq;

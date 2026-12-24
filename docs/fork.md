@@ -8190,7 +8190,33 @@ The frame (`index.html`, `page.css`, `page.js`):
     measured while nothing changes, every measure of the ten arrivals
     and of the wheel scroll in the check's log, and each measure of
     the wheel's asked by a cause the check heard. Those held in every
-    run named here. `pointer-cost.mjs` makes the same gestures and
+    run named here. `pointer-thread-time.mjs`, in every landing's gate
+    too, holds the slowest of 150 arrivals' measures under 3 times
+    their median in the page thread's CPU time (the thread ticks of a
+    `devtools.timeline` trace, between two `console.timeStamp` marks
+    around each measure), which a stalled thread does not add to. Each
+    try's first measure is left out of the ratio and printed: the
+    try's first arrival schedules a restyle of the whole frame (a
+    `:has()` invalidation on `#frame`, from `picker.css`'s
+    `.frame:has(#pinned .pn)`, with the arrival's append on the stack;
+    the frame's `has-pinned` class has since taken its place, see "The
+    picker and plain Slack (P1.5)"),
+    up to 36 ms of the thread on a median of 7.5 to 12, and it was
+    the slowest measure in 15 of 30 tries that counted it; a warm-up
+    arrival before each try's trace left it the slowest in 6 of 16. So
+    the row holds the arrivals that follow one another, and
+    `arrival-restyle.mjs` holds what an arrival after a quiet moment
+    restyles. A restyle can still land in one later measure, so the
+    arrivals are tried up to 2 times and the row fails only when both
+    tries do. Fifteen runs at loads of 11 to 28: every first try
+    passed, at 1.45 to 2.34 times the median in thread time, where
+    wall time in the same tries went to 17.7; measures every 30th 4
+    times and 5 times the median, and 40 more layouts every 30th,
+    failed both tries at 4.64 to 8.54. A guard slower on every measure
+    alike passes it, and passes `pointer-cost.mjs`'s mean (12
+    references, the real page at 3.7) below about 3.2 times: made 3
+    times slower on every measure the guard read 9.8 and 10.0
+    references and passed both rows. `pointer-cost.mjs` makes the same gestures and
     holds the rest, and a landing's gate does not run it (it is not in
     the per-commit tier, the default gate's list; it says
     `// page-test: alone` and runs by name,
@@ -9369,7 +9395,13 @@ The frame (`index.html`, `page.css`, `page.js`):
   24 px from the stream's foot (the button stands from 4 to 32 px over
   the foot, so a line still showed behind its upper half); a fade
   whenever he is above the end (it is there for the button, and comes
-  and goes with it by one selector, with no state of its own); a
+  and goes with it: toend.js sets the stream's `has-to-end` class in the
+  same step that shows or hides the button, and live.js its
+  `has-live-line`); `.colbody:has(.dock .to-end:not([hidden])) > .stream`
+  in the classes' place (every message that came in restyled the whole
+  stream, about 4,100 elements on 1,000 messages, where it restyles 94,
+  and a thread opening about 530, where it restyles about 210:
+  `arrival-restyle.mjs` and `gesture-restyle.mjs` hold both); a
   gradient of the ground's colour laid over the stream (it has to span
   the stream from a holder as wide as the box, and to know each place's
   ground). It shows only when something came in:
@@ -14880,6 +14912,32 @@ Measured: `BenchmarkThreadPreviewFeed` builds and renders the preview
 of a 1,000-reply thread in about 3.4 ms and skips an unchanged feed in
 about 2.7 ns; `BenchmarkThreadPageCursorMove` is 817 ns with the page
 open and 512 ns closed, against 824 and 539 at this package's base.
+
+The frame carries the class `has-pinned` while the sidebar is drawn:
+`pinned.js`'s `draw`, the one writer of `#pinned`, sets it in the same
+step that fills or empties the slot, and `picker.css` styles Slack's
+list by it, `resize.css` the sidebar's divider and its rail. It was `.frame:has(#pinned .pn)`, and while a message was
+under the pointer every message that arrived restyled the whole frame,
+about 4,430 elements on a stream of 1,000 messages (8 to 10 ms of the
+page thread in `arrival-restyle.mjs`, 20 to 70 ms with Chrome's
+invalidation tracking on); with the class an arrival restyles about 94
+in under 1 ms. `tools/pagetest/arrival-restyle.mjs` holds it: an
+arrival after a quiet moment and the next one each restyle fewer than
+500 elements, counted from a `devtools.timeline` trace. `resize.css`
+had `.frame:has(> #pinned > *)` for the divider and the rail. It cost
+an arrival little once picker.css's rule was gone, but a :has() whose
+subject is the frame puts the frame in every :has() invalidation, and
+Chrome then restyles every element that any :has() rule of the page
+styles below its subject (the buttons, `.nm`, `.ttl` and the rest):
+on 1,000 messages j restyled about 1,390 of the page's 10,100
+elements, a letter typed 514, a reaction arriving 1,642, a thread
+opening 776, a pinned row's state 496, a line in the Claude Code panel
+481. With the class, 120, 122, 160, 211, 122 and 159.
+`tools/pagetest/gesture-restyle.mjs` holds those, and the pointer onto
+the next message (58), each under 300 elements, the median of 3. A
+:has() stays fine where its subject is small (a message, a menu row):
+only an element that can hold the whole page makes every change under
+it a restyle of the page.
 
 Rejected: previewing through slk's thread panel (it marks a thread read
 and moves slk's focus); reading Slack for every preview (the cache
