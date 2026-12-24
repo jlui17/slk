@@ -56,13 +56,16 @@ class RecordFixturesTest(unittest.TestCase):
             self.assertEqual([e["key"] for e in got], [recorder.KEY] * len(got), name)
             self.assertEqual([e["n"] for e in got], list(range(1, len(got) + 1)), name)
 
-    def test_named_scenarios_alone_are_written(self):
+    def test_named_scenarios_alone_are_written_and_leave_no_folder_behind(self):
         out = tempfile.mkdtemp(prefix="rf-")
         self.addCleanup(shutil.rmtree, out, True)
-        subprocess.run([sys.executable, "-I", RECORDER, out, "crash"], check=True,
+        tmp = tempfile.mkdtemp(prefix="rf-tmp-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        subprocess.run([sys.executable, "-I", RECORDER, out, "crash"], check=True, env=dict(os.environ, TMPDIR=tmp),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
         self.assertEqual(os.listdir(out), ["crash.jsonl"])
         self.assertEqual(events(out, "crash")[-1]["exit"]["code"], 3)
+        self.assertEqual(os.listdir(tmp), [])
 
     def test_the_scenarios_are_the_files_of_testdata(self):
         # real-*.jsonl holds a real Claude Code's lines, which no scenario

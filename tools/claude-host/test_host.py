@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import select
+import shutil
 import signal
 import socket
 import subprocess
@@ -98,6 +99,7 @@ def texts(conn, key):
 class HostTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="ch-")
+        self.addCleanup(shutil.rmtree, self.dir, True)  # after tearDown stops the host
         self.hostdir = os.path.join(self.dir, "host")
         self.sock = os.path.join(self.hostdir, "host.sock")
         self.record = os.path.join(self.dir, "record.json")
@@ -2731,6 +2733,16 @@ class HostTest(unittest.TestCase):
         self.assertTrue(self.start(c)["ok"])
         c.line(k, is_result)
         self.assertIn("Done. You asked: hello there", texts(c, k))
+
+
+class HostTestFolders(unittest.TestCase):
+    def test_a_test_leaves_no_folder_behind(self):
+        t = HostTest("test_a_wrong_secret_gets_nothing")
+        r = unittest.TestResult()
+        t.run(r)
+        self.assertTrue(r.wasSuccessful(), r.failures + r.errors)
+        self.assertFalse(os.path.exists(t.dir), t.dir)
+
 
 if __name__ == "__main__":
     unittest.main()

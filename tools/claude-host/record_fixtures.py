@@ -12,6 +12,7 @@
 # runs in the background").
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -218,6 +219,7 @@ def record(name, play, out):
     finally:
         host.terminate()
         host.wait(20)
+        shutil.rmtree(tmp, True)
 
 
 SCENARIOS = (("plain", plain), ("allow", allow), ("replaced", replaced),

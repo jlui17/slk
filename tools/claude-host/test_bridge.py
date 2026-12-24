@@ -6,6 +6,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -43,6 +44,9 @@ class BridgeTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="cb-")
         self.dir = os.path.join(self.tmp, "claude-host-test")
         self.folder = tempfile.mkdtemp(prefix="cbw-")
+        # After tearDown stops the host.
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(shutil.rmtree, self.folder, True)
         self.record = os.path.join(self.tmp, "record.json")
         os.environ["FAKE_CLAUDE_RECORD"] = self.record
         os.environ["CLAUDE_CONFIG_DIR"] = os.path.join(self.tmp, "claude-config")
@@ -205,6 +209,15 @@ class BridgeTest(unittest.TestCase):
         s = self.dial(self.token)
         self.assertIn({"reply": 1, "ok": True}, self.start(s))
         s.close()
+
+
+class BridgeTestFolders(unittest.TestCase):
+    def test_a_test_leaves_no_folder_behind(self):
+        t = BridgeTest("test_a_wrong_token_never_reaches_the_host")
+        r = unittest.TestResult()
+        t.run(r)
+        self.assertTrue(r.wasSuccessful(), r.failures + r.errors)
+        self.assertEqual([os.path.exists(t.tmp), os.path.exists(t.folder)], [False, False], (t.tmp, t.folder))
 
 
 if __name__ == "__main__":
