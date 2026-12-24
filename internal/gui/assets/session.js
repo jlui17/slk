@@ -1455,12 +1455,13 @@
     if (e.target.closest('button')) e.preventDefault();
   });
   // A click outside the panel, or the cursor going into another field,
-  // takes the keyboard out.
+  // takes the keyboard out. The open menu's search field is the panel's
+  // own: the menu closes with the keyboard still in the panel.
   document.addEventListener('click', (e) => {
     if (inPanel && !panel.contains(e.target) && !menu.contains(e.target) && !e.target.closest('#keyline, .toast')) leave();
   });
   document.addEventListener('focusin', (e) => {
-    if (inPanel && inField() && e.target !== field) leave();
+    if (inPanel && inField() && e.target !== field && !menu.contains(e.target)) leave();
   });
 
   // ---------- Keys ----------
@@ -1619,7 +1620,7 @@
   let menuClosedAt = -Infinity; // when the menu last closed, a choice included
   const stillAfterMenu = 400; // ms: the press's still time (page.js, clickStill)
   const menuGap = 6; // px between a chip and its open menu
-  const menuKb = slk.rows('session options', () => [...menu.querySelectorAll('.sp-oi')], (i) => `${i.dataset.option} ${i.dataset.value}`, { wrap: true });
+  const menuKb = slk.rows('session options', () => [...menu.querySelectorAll('.sp-oi:not([hidden])')], (i) => `${i.dataset.option} ${i.dataset.value}`, { wrap: true });
   const optBtn = (o) => dock.querySelector(`.sp-opt[data-option="${o}"]`);
   // menuOf is the option whose button and menu hold option: its own, or
   // the one slk drew it in (the effort is in the model's, as in T3
@@ -1649,9 +1650,112 @@
   }
   menu.addEventListener('scroll', sayMore, { capture: true, passive: true }); // a scroll does not bubble: the lists' are heard on their way down
   const toColumn = (o) => {
-    menuKb.set(menu.querySelector(`.sp-oi[data-option="${o}"][aria-checked="true"]`) || menu.querySelector(`.sp-oi[data-option="${o}"]`));
+    menuKb.set(menu.querySelector(`.sp-oi[data-option="${o}"][aria-checked="true"]:not([hidden])`) || menu.querySelector(`.sp-oi[data-option="${o}"]:not([hidden])`));
     reveal();
   };
+
+  // The model's picker has a search field at its top, as T3 Code's has:
+  // / puts the cursor in it (a click too), and what he types leaves the
+  // models whose name holds each word of it, case aside, with the
+  // keyboard on the one he named (landOn); "No models found." when none
+  // does. It is the
+  // channel list's filter field (listfilter.js), as All keys' is
+  // (allkeys.js): in it ↑ and ↓ move among the models left, Enter chooses
+  // and every other key types; Esc clears the search and leaves the
+  // field, and Esc again closes the picker. The efforts and the speed
+  // are not searched. The picker opens with the cursor on it, not in the
+  // field: its keys move as in every other menu until / is pressed.
+  const searchBox = make('label', 'lfilter');
+  searchBox.id = 'sp-search';
+  searchBox.innerHTML = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg>'
+    + '<input type="text" placeholder="Search models" aria-label="Search models" autocomplete="off" spellcheck="false"><kbd>/</kbd><kbd>Esc</kbd>';
+  const searchField = searchBox.querySelector('input');
+  const noneFound = make('p', 'sp-nofind');
+  noneFound.textContent = 'No models found.';
+  const searchable = () => searchBox.parentElement === menu && !menu.hidden;
+  const typing = () => document.activeElement === searchField;
+  const searching = () => searchable() && (typing() || !!searchField.value);
+  const found = () => [...menu.querySelectorAll(`.sp-oi[data-option="${menuFor}"]:not([hidden])`)];
+  // narrow leaves the picker's models the field's text finds: a name is
+  // read whole, as its row's title says it where the row cuts it.
+  const typedWords = () => searchField.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const nameOf = (row) => (wholeOf.get(row.querySelector('.sp-oil')) || row.textContent).toLowerCase();
+  function narrow() {
+    if (!searchable()) return;
+    const words = typedWords();
+    for (const row of menu.querySelectorAll(`.sp-oi[data-option="${menuFor}"]`)) {
+      const name = nameOf(row);
+      row.hidden = !words.every((w) => name.includes(w));
+      // menuKb marks the rows left only: a row narrowed away is not the
+      // keyboard's when it comes back.
+      if (row.hidden) row.classList.remove('at');
+    }
+    noneFound.hidden = found().length > 0;
+  }
+  // landOn puts the keyboard on the model he named: the first one left
+  // whose name starts with what he typed ("fable" is Fable 5.2, not
+  // Default · Fable 5.2 above it), else the first one left; with nothing
+  // typed, the session's model, as the picker opens. The rows keep their
+  // order.
+  function landOn() {
+    const typed = typedWords().join(' ');
+    if (!typed) return toColumn(menuFor);
+    const rows = found();
+    menuKb.set(rows.find((row) => nameOf(row).startsWith(typed)) || rows[0] || null);
+    reveal();
+  }
+  // typedLeft is the models his own typing in the field left (every one,
+  // so the one landOn put the keyboard on and any ↑ or ↓ takes it to),
+  // each with the box it then had: Enter on one acts at once (choose),
+  // as Jump's and All keys' Enter does on what a search found, since the
+  // row is where his own letters put it. Only his input in the field
+  // writes it, and it holds for a row only while the row is where it was
+  // then.
+  // menuChangedAt is when the picker last opened, moved, or had a row
+  // drawn anew by slk (drawMenu), as the page's still rule counts it:
+  // from when the change is on screen (slk.shownStamp), not from the
+  // draw. None of those is his typing, and Enter inside the still time
+  // of one is refused as before, whatever he typed since.
+  let typedLeft = new WeakMap();
+  let menuChangedAt = { at: -Infinity };
+  const boxOf = (el) => {
+    const r = el.getBoundingClientRect();
+    return [r.left, r.top, r.width, r.height].map(Math.round).join(' ');
+  };
+  const leftByTyping = (item, t) => typedLeft.get(item) === boxOf(item) && t - menuChangedAt.at >= stillAfterMenu;
+  searchField.addEventListener('input', () => {
+    const his = slk.inAct();
+    narrow();
+    landOn();
+    typedLeft = new WeakMap();
+    if (his) for (const row of found()) typedLeft.set(row, boxOf(row));
+    slk.keyline();
+  });
+  // search puts the cursor in the field, with the keyboard among the
+  // models: on its row there, or on the session's model.
+  const search = () => {
+    if (menuKb.el()?.dataset.option !== menuFor) toColumn(menuFor);
+    slk.cursor(searchField, null, { all: true });
+  };
+  // endSearch clears the search and takes the cursor out of the field,
+  // to the picker; the keyboard stays on its row, or goes to the model
+  // chosen when the search left none.
+  function endSearch() {
+    searchField.value = '';
+    typedLeft = new WeakMap();
+    narrow();
+    if (!menuKb.el()) toColumn(menuFor);
+    slk.cursor(menu);
+  }
+  const escMenu = () => (searching() ? endSearch() : closeMenu());
+  // A click on the field's cap is its key, / or Esc (allkeys.js).
+  searchBox.addEventListener('click', (e) => {
+    const cap = e.target.closest('kbd');
+    if (!cap) return;
+    e.preventDefault(); // the label's own click puts the cursor in the field
+    (cap.textContent === 'Esc' ? escMenu : search)();
+    slk.keyline();
+  });
 
   // openMenu opens the menu that holds option, with the keyboard on the
   // thread's choice of it, inside his act.
@@ -1668,8 +1772,12 @@
     closeMenu();
     menuFor = of;
     menu.hidden = false;
+    searchField.value = '';
+    typedLeft = new WeakMap();
     drawMenu();
+    menuChangedAt = slk.shownStamp();
     toColumn(option);
+    if (searchable()) slk.cursor(menu); // where the page would put it in the field (page.js, placeIn)
     slk.keyline();
   }
   function closeMenu() {
@@ -1686,6 +1794,10 @@
   // drawn as before keeps its element, and so its still time.
   function drawMenu() {
     if (menu.hidden) return;
+    // What the picker is before the draw: where it is and which rows it
+    // has, by their elements (one drawn as before keeps its own).
+    const shape = () => [boxOf(menu), ...menu.querySelectorAll('.sp-oi')];
+    const was = shape();
     const btn = optBtn(menuFor);
     const srcs = [...dock.querySelectorAll(`.sp-optmenu[data-option="${menuFor}"], .sp-optmenu[data-in="${menuFor}"]`)];
     if (!btn || !srcs.length) return closeMenu();
@@ -1706,17 +1818,29 @@
     menu.classList.toggle('sp-cols', cols);
     if (!cols) slk.keyed(menu, list(srcs[0]));
     else {
-      slk.keyed(menu, srcs.map((src) => {
+      // The picker's search field is the page's own, first in it: slk's
+      // drawing of the lists leaves it, and the "No models found." line
+      // at the models' foot, as they are, and the search is applied to the
+      // rows drawn anew.
+      slk.keyed(menu, [searchBox, ...srcs.map((src) => {
         const col = make('div', 'sp-mc');
         col.setAttribute('role', 'group');
         col.setAttribute('aria-label', src.getAttribute('aria-label') || '');
         col.append(...list(src));
         return col;
-      }), undefined, (el) => el.classList.contains('sp-mc'));
+      })], undefined, (el) => el.classList.contains('sp-mc'));
+      menu.querySelector('.sp-mc').append(noneFound);
+      narrow();
     }
     menu.setAttribute('aria-label', btn.title.replace(/ \(\w\)$/, ''));
     btn.setAttribute('aria-expanded', 'true');
     menuKb.mark();
+    // A search keeps the keyboard on a model while one is left: when slk
+    // took its row away, it goes where what he typed puts it (landOn),
+    // not to none as in a list (slk.rows), where Enter would do nothing
+    // under a key line that says Choose. slk put that row there, so its
+    // still time holds for Enter.
+    if (searching() && !menuKb.el()) landOn();
     // A popover over its chip, 6 px above it (slk.placeLayer): its left
     // edge at the chip's where it then ends inside the box, else its
     // right edge at the box's, so every menu too wide for that ends at
@@ -1749,26 +1873,31 @@
     const f = field.getBoundingClientRect();
     underMenu = f.left < m.right && m.left < f.right && f.top < m.bottom && m.top < f.bottom;
     fitPlaceholder();
+    const now = shape();
+    if (now.length !== was.length || now.some((x, i) => x !== was[i])) menuChangedAt = slk.shownStamp();
   }
   addEventListener('resize', () => drawMenu());
 
   // choose sends the item's option and name: only inside his own act,
   // only a name the page offers, and only once the item has been still
   // for the still time, so a key or a click as the menu opens or changes
-  // chooses nothing (a mode that asks less included).
+  // chooses nothing (a mode that asks less included). Enter in the
+  // search field (typed) acts at once on a model his own typing left
+  // (leftByTyping): that one change he made himself.
   // A choice in the menu's first column of several (a model) keeps the
   // menu open and takes the keyboard to the next (its effort), as T3
   // Code's picker does; every other choice closes it. The choice the
   // thread already has sends nothing; any other shows on its chip at
   // once (showPick).
-  function choose(item, t = stillAt()) {
+  function choose(item, t = stillAt(), typed = false) {
     const option = item?.dataset.option;
     if (!item || !slk.inAct() || menuOf(option) !== menuFor || !offered[option]?.includes(item.dataset.value)) return;
-    if (!slk.keyStill(item, t)) {
+    if (!slk.keyStill(item, t) && !(typed && leftByTyping(item, t))) {
       slk.toast(`The menu just opened or changed. Look, then ${again('Enter')}.`, 'refused');
       return;
     }
     const next = option === menuFor && columns()[1];
+    if (searching()) endSearch();
     if (next) toColumn(next);
     else closeMenu();
     if (item.getAttribute('aria-checked') === 'true') return;
@@ -1848,7 +1977,8 @@
   // moveColumn to the column d on, on that option's choice.
   function moveRow(d) {
     const at = menuKb.el();
-    const all = [...menu.querySelectorAll('.sp-oi')].filter((i) => !at || i.dataset.option === at.dataset.option);
+    const of = typing() ? menuFor : at?.dataset.option; // from the search field, among the models it leaves
+    const all = [...menu.querySelectorAll('.sp-oi:not([hidden])')].filter((i) => !of || i.dataset.option === of);
     if (all.length) menuKb.set(all[at ? (all.indexOf(at) + d + all.length) % all.length : d > 0 ? 0 : all.length - 1]);
     reveal();
   }
@@ -1878,7 +2008,11 @@
     if (e.target === menu || e.target.classList.contains('sp-mc')) showHidden(e.target, e.clientY);
     else choose(e.target.closest('.sp-oi'), e.timeStamp);
   });
-  menu.addEventListener('mousedown', (e) => e.preventDefault());
+  // A press in the menu moves no cursor, but one in the search field,
+  // which takes it; a press on the field's cap leaves it where it is.
+  menu.addEventListener('mousedown', (e) => {
+    if (!e.target.closest('.lfilter') || e.target.closest('kbd')) e.preventDefault();
+  });
   menu.addEventListener('mouseover', (e) => {
     const item = e.target.closest('.sp-oi');
     if (item && slk.pointerMoved()) menuKb.set(item);
@@ -1886,21 +2020,33 @@
   const menuLayer = slk.layer({ name: 'session-option', label: "the session's option menu", rank: slk.rank.menu, open: () => !menu.hidden, el: () => menu, row: () => menuKb.el(), repeats: ['j', 'k'], close: closeMenu, origin: () => 'thread' });
   menuLayer.mode = slk.mode({
     active: () => !menu.hidden,
+    // In the search field the line names what each key does there: ← and
+    // → move its caret, Enter chooses only while a model is found, and
+    // Esc clears the search or, from an empty field, goes back to the
+    // picker (All keys' words, allkeys.js).
     hints: () => [
-      { keys: ['↑', '↓'], label: 'Move' },
-      ...(columns().length > 1 ? [{ keys: ['←', '→'], label: columns().map((o, i) => (i ? offeredNoun(o).toLowerCase() : offeredNoun(o))).join(', ').replace(/, ([^,]*)$/, ' or $1') }] : []),
-      { keys: ['↵'], label: 'Choose', run: () => choose(menuKb.el()) },
-      { keys: ['Esc'], label: 'Close', run: closeMenu },
+      ...(typing() && !found().length ? [] : [{ keys: ['↑', '↓'], label: 'Move' }]),
+      ...(columns().length > 1 && !typing() ? [{ keys: ['←', '→'], label: columns().map((o, i) => (i ? offeredNoun(o).toLowerCase() : offeredNoun(o))).join(', ').replace(/, ([^,]*)$/, ' or $1') }] : []),
+      ...(typing() && !found().length ? [] : [{ keys: ['↵'], label: 'Choose', run: () => choose(menuKb.el()) }]),
+      ...(searchable() && !typing() ? [{ keys: ['/'], label: 'Search', run: search }] : []),
+      { keys: ['Esc'], label: !searching() ? 'Close' : searchField.value ? 'Clear' : 'Back', run: escMenu },
     ],
   });
   // Its keys, ahead of every other while it is open: ↑ ↓ (or j k) move
   // in a list, ← → (or h l) between the lists of a menu that has
   // several, Enter chooses, Esc closes; any other key closes it and does
-  // nothing else (y and n answer no ask from here). Cmd and Alt keys are
-  // the browser's and the page's.
+  // nothing else (y and n answer no ask from here). In the model's
+  // picker any other key does nothing and the picker stays: a letter
+  // there may be one he meant for its search field, and closing on it
+  // would give the rest of the word to the panel (s shows or starts a
+  // session). Cmd and Alt keys are the browser's and the page's.
   addEventListener('keydown', (e) => {
     if (slk.top() !== menuLayer || e.isComposing || e.metaKey || e.altKey) return;
     if (e.key === 'Tab') return;
+    // In the search field ↑, ↓, Enter and Esc are the picker's, and every
+    // other key types.
+    const inField = typing();
+    if (inField && !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) return;
     const cols = columns().length > 1;
     const own = {
       ArrowDown: () => moveRow(1),
@@ -1911,10 +2057,11 @@
       l: cols && (() => moveColumn(1)),
       ArrowLeft: cols && (() => moveColumn(-1)),
       h: cols && (() => moveColumn(-1)),
-      Enter: () => choose(menuKb.el(), e.timeStamp),
-      Escape: closeMenu,
+      '/': searchable() && search,
+      Enter: () => choose(menuKb.el(), e.timeStamp, inField),
+      Escape: escMenu,
     };
-    const fn = (!e.ctrlKey && own[e.key]) || closeMenu;
+    const fn = (!e.ctrlKey && own[e.key]) || (inField || searchable() ? () => {} : closeMenu);
     e.preventDefault();
     e.stopImmediatePropagation();
     fn();

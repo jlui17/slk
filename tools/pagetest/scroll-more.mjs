@@ -233,7 +233,7 @@ const rows = [
   { name: "the Claude Code panel's mode menu, in a short window", t3: true, host: '.sp-menu', rows: '.sp-menu .sp-oi', end: 'bottom', more: async () => false,
     arrive: async () => { await page.size(1440, 260); await sleep(300); await page.endHold(); await toPanel(); await optionMenu('p', ':not(.sp-cols)'); },
     leave: () => page.key('Escape') },
-  { name: "the effort list of the Claude Code panel's model picker, in a short window", t3: true, host: '.sp-menu .sp-mc:nth-child(2)', hears: '.sp-menu', rows: '.sp-menu .sp-mc:nth-child(2) .sp-oi', end: 'bottom', more: async () => false,
+  { name: "the effort list of the Claude Code panel's model picker, in a short window", t3: true, host: '.sp-menu .sp-mc:nth-of-type(2)', hears: '.sp-menu', rows: '.sp-menu .sp-mc:nth-of-type(2) .sp-oi', end: 'bottom', more: async () => false,
     arrive: () => optionMenu('m', '.sp-cols'),
     leave: async () => { await page.key('Escape'); await page.size(1440, 600); await sleep(300); await page.endHold(); } },
 ];

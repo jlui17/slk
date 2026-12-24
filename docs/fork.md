@@ -16059,7 +16059,9 @@ box have no shape, so each says its noun, quiet, before its value
 menu is open, a chip has a ground and an edge (the strong line); the
 keyboard's focus is the blue ring. Each opens
 its menu, a layer (`session-option`): j and k move, Enter or a click
-chooses, Esc closes, any other key closes it and does nothing else.
+chooses, Esc closes, any other key closes it and does nothing else (in
+the model's picker it does nothing and the picker stays: "The model's
+picker is searched", below).
 What the panel has to say about the options is at the foot row's left,
 in words: "Next session" once the session stopped, a line when a choice
 turned fast mode off, the Bypass warning while a session runs in it.
@@ -16194,7 +16196,7 @@ keyboard's row kept in view (`reveal`). A list's heading stays in place
 over it (`position: sticky`). In the model's picker the speed's row
 keeps its height at the picker's foot and the two lists share the room
 over it, each scrolling on its own when it is longer than that: in a
-960x380 window the six efforts scroll and the five models, which fit, do
+960x428 window the six efforts scroll and the five models, which fit, do
 not move. As one scroller, the picker took the headings off its top and
 cut the switch through its middle at its edge. An edge of a list that
 hides rows says so: a small arrow on a band of the list's ground, ▴
@@ -16231,6 +16233,67 @@ which hid the thread's title in a short window. The `session-options`
 check looks at every picture it takes with a menu open (`lies`,
 `hintUnder`), and at each of the panel's menus over each kind of card
 at four window sizes.
+
+**The model's picker is searched** (`search`, `narrow`, `endSearch` in
+`session.js`), by the list filter's habits, as All keys is: a field
+across the picker's top (`label.lfilter`, the list filter's look) that
+says "Search models", with a cap at its end, `/` at rest and Esc while
+the cursor is in it; a click on the cap is its key. The picker opens as
+before, the cursor on the picker and the keyboard on the session's
+model, so `j`, `k`, `h`, `l` and the arrows move at once; `/` or a click
+puts the cursor in the field. Text there leaves the models whose whole
+name holds every word typed, case aside (a name the row cuts is read
+whole), in their order, and the keyboard goes to the one he named
+(`landOn`): the first one left whose name starts with what he typed,
+else the first one left. "fable" lands on Fable 5.2, not on Default ·
+Fable 5.2 above it, so "fable", Enter sets the model he named; "5.5",
+which no name starts with, lands on Sonnet 5.5. A field emptied again
+puts the keyboard on the session's model, as the picker opens: nothing
+is named, and Enter must not set the first row. When slk takes the
+keyboard's row out of the list during a search the keyboard goes to a
+model that is left by the same rule, where a list of the page leaves it
+on none (`slk.rows`): Enter did nothing there under a key line that said
+Choose. slk put that row under the keyboard, so Enter waits out its
+still time. When none is left the list says "No models found." and the
+key line names Esc alone. In the field ↑ and ↓ move among the models
+left and Enter chooses; every other key types. Esc in the field clears
+the search and leaves the field, with the picker open and every model
+back; the next Esc closes the picker. A model chosen ends the search and
+the keyboard goes on to the efforts, as with none. Enter in the field
+acts at once on a model his own typing left (`leftByTyping`), as Jump's
+and All keys' Enter does on what a search found: the row is where his
+own letters put it, and "son", Enter refused while "def", Enter chose
+(its row had not moved) was a difference no reader could predict. Only
+his input event in the field clears the still time, and only for a row
+that is still where that input left it; the input records every model it
+left (`typedLeft`), so the one the keyboard landed on and any that ↑ or
+↓ then takes it to. Every other cause keeps it (`menuChangedAt`, a shown
+stamp: the time counts from when the change is on screen, as the page's
+rule counts it, not from the draw): Enter inside the still time of the
+picker opening, of the picker moving (a resize), or of a row slk drew
+anew coming on screen is refused with the menu's toast whatever he typed
+since, and so is a click on a row the search moved under the pointer,
+which the page's own rule judges. Only the models are searched: the
+efforts and the speed's row stay as they are, so the picker keeps its
+size (the efforts' list is the taller). A key that is not the picker's
+does nothing in the model's picker, where in the other menus it closes
+the menu: a letter there may be one he meant for the field (he cleared
+the search with Esc and types the next name), and closing on its first
+letter gave the rest of the word to the panel, whose `s` hides the panel
+or starts a session. It starts no search either: `/` is the way in, and
+`j`, `k`, `h`, `l` move. The field is the panel's own, so the cursor in
+it leaves the keyboard in the panel (the panel's rule that the cursor in
+another field takes the keyboard out does not count the open menu), and
+the picker closes with the keys in the panel after a search as without
+one. The mode's, Where's and Chrome's menus have no field; `/` there
+closes the menu, as any key that is not the menu's does. While the
+cursor is in the field the keyboard's edge is the field's and the picker
+has none (`haskeys.css`), as All keys'. The field is the picker's first
+child, so the stylesheet and the checks count the picker's lists with
+`:nth-of-type`, not `:nth-child`.
+Rejected: the cursor in the field as the picker opens, which makes `j`
+and `k` letters where they move the list in every other menu of the
+panel.
 
 **The values** are names from one fixed set per option: model
 `default` (no flag: Claude Code's own), `opus`, `sonnet`, `haiku`,
@@ -18876,9 +18939,9 @@ still say which rows take keys, and draw no part's mark.
   every layer, and the part under it has no line: one mark on the page.
   The message a layer was opened for (`keys-target`) keeps its buttons,
   which the layer hangs from. The command line's edge is its field's,
-  and so is All keys' while the cursor is in its search field: the sheet
-  takes `j` as a scroll and the field as a letter, so the edge says
-  which of the two has the keys.
+  and so are All keys' and the model's picker's while the cursor is in
+  its search field: the layer takes `j` as a move and the field as a
+  letter, so the edge says which of the two has the keys.
 - **A box.** With the cursor in it, its edge is the mark's colour, in
   every part alike, and its part has the line. The box a message is
   edited in has it too, on its textarea, which is its frame (it had the

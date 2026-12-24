@@ -156,10 +156,10 @@ const lies = () => js(`(() => { const m = document.querySelector('.sp-menu').get
 // picture is of the pointer on something.
 const cutSeen = [];
 // headAt is how far under the open menu's top edge its first row starts
-// (its first list's heading, the box with the space around the word; the
-// first item of a menu with none, Where's and Chrome's), whatever the
-// menu is scrolled to.
-const headAt = () => js(`(() => { const m = document.querySelector('.sp-menu'), l = m.querySelector('.sp-ml, .sp-oi'); return Math.round(10 * (l.getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop)) / 10; })()`);
+// (the model's picker's search field; else its first list's heading, the
+// box with the space around the word; the first item of a menu with
+// none, Where's and Chrome's), whatever the menu is scrolled to.
+const headAt = () => js(`(() => { const m = document.querySelector('.sp-menu'), l = m.querySelector(':scope > .lfilter, .sp-ml, .sp-oi'); return Math.round(10 * (l.getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop)) / 10; })()`);
 // heads is that for every menu the check looks at: each picture's, and
 // each of the menus opened over a card. short: in a window up to 560 px
 // tall, where a heading has less space around it (session.css).
@@ -1195,7 +1195,9 @@ await page.shot('session-options-chrome-off.png');
 
 // ---------- A key typed right after a menu's choice acts nowhere ----------
 // X (Stop) pressed just after Enter chose a model was typed fast after
-// the choice: it stops nothing. Once the quiet time passed, it does.
+// the choice: it stops nothing, and the model's picker, where a key that
+// is not the picker's does nothing, stays open. X just after Esc closed
+// the picker stops nothing either. Once the quiet time passed, it does.
 await show('following');
 await intoPanel();
 await page.key('m');
@@ -1207,11 +1209,20 @@ await page.key('Enter');
 await page.key('X', { unseen: true, at: after(await modelChosen, 20) });
 await sleep(200);
 const fastX = posts(from).filter((p) => p.type === 'stop-session');
+const openAfterX = (await menu()).open;
+await page.endHold();
+const pickerCloses = page.whenTrue(`!${menuIsOpen}`);
+await page.key('Escape');
+await page.key('X', { unseen: true, at: after(await pickerCloses, 20) });
+await sleep(200);
+const closedX = posts(from).filter((p) => p.type === 'stop-session');
+await page.endHold();
 await afterMenu();
 await page.key('X');
 await sleep(250);
 const slowX = posts(from).filter((p) => p.type === 'stop-session');
-check('X typed right after a menu choice stops nothing; X after the quiet time stops the session', !fastX.length && slowX.length === 1, { fastX, slowX });
+check('X typed right after a model\'s choice stops nothing and leaves the picker open; X typed right after Esc closed the picker stops nothing; X after the quiet time stops the session',
+  !fastX.length && openAfterX && !closedX.length && slowX.length === 1, { fastX, openAfterX, closedX, slowX });
 
 // ---------- A key meant for the panel after it went ----------
 // slk draws no session for the thread with the keys in the panel: m, e,

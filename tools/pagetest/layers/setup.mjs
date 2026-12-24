@@ -390,8 +390,9 @@ const layers = [
   // every key types into it.
   { name: 'pinned-rename', t3: true, own: [], open: openRename },
   // The Claude Code panel's option menu (session.js), m with the keys in
-  // the panel beside the thread.
-  { name: 'session-option', t3: true, own: ['j', 'k'], open: async () => { await showSession(); await press('m'); } },
+  // the panel beside the thread: the model's picker, where / goes to its
+  // search field.
+  { name: 'session-option', t3: true, own: ['j', 'k', '/'], open: async () => { await showSession(); await press('m'); } },
 ].filter((l) => !l.t3 || t3);
 // The layers only the t3 look can open: its pinned sidebar's menus and
 // the session panel's.
@@ -508,6 +509,7 @@ const fields = [
   { name: "the channel list's filter", focus: async () => { await blur(); await page.asReader('slk.list.enter()'); await press('/'); } },
   { name: "All keys' search field", focus: async () => { await sel(`m-${P}`); await press('?'); await until(() => isOpen('all-keys')); await press('/'); } },
   ...(t3 ? [{ name: "a pinned row's title field", focus: openRename }] : []),
+  ...(t3 ? [{ name: "the model picker's search field", focus: async () => { await showSession(); await press('m'); await until(() => isOpen('session-option')); await press('/'); } }] : []),
   // A select takes no typed text (Space in it sends the choice).
   { name: "an App Home's select", text: false, focus: async () => { await showView('apphome'); await page.asReader("(slk.focusColumn(document.getElementById('channel')), document.querySelector('.vin .hrow select').focus())"); await page.endHold(); } },
 ];

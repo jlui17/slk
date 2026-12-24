@@ -65,7 +65,7 @@
 }
 /* On a half of the session's speed switch the bar stands 3 px inside the
    half: at the half's edge it reads as the line between the halves. */
-.has-keys:not(#pinned, #list, .colbody, #col-side, #session) .sp-mc:nth-child(n+3) .sp-oi.at { background-position: 3px 50%, 0 0; }
+.has-keys:not(#pinned, #list, .colbody, #col-side, #session) .sp-mc:nth-of-type(n+3) .sp-oi.at { background-position: 3px 50%, 0 0; }
 /* A sidebar card that needs the reader keeps its amber ground under the
    bar, and while it is the open one; where a card has an amber outline
    (halted, or open) the bar stands inside it. */
@@ -93,9 +93,10 @@
 
 /* ---------- A layer: an edge all round, the same for every layer ---------- */
 /* All keys' search field with the cursor has the edge, as the list's
-   filter has, and the sheet round it has none. */
-.has-keys:not(#pinned, #list, .colbody, #col-side, #session, .allkeys > .panel:has(.lfilter:focus-within)),
-.allkeys > .has-keys .lfilter:focus-within { outline: var(--keys-edge) solid var(--keys-mark); outline-offset: calc(-1 * var(--keys-edge)); }
+   filter has, and the sheet round it has none; the search field of the
+   Claude Code panel's model picker the same. */
+.has-keys:not(#pinned, #list, .colbody, #col-side, #session, .allkeys > .panel:has(.lfilter:focus-within), .sp-menu:has(> .lfilter:focus-within)),
+.allkeys > .has-keys .lfilter:focus-within, .sp-menu.has-keys > .lfilter:focus-within { outline: var(--keys-edge) solid var(--keys-mark); outline-offset: calc(-1 * var(--keys-edge)); }
 /* The command line is the key line itself: the edge is its field's. */
 #keyline .cmdline.has-keys { outline: none; }
 #keyline .cmdline.has-keys input { border-color: var(--keys-mark); box-shadow: none; }

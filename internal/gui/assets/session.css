@@ -404,7 +404,7 @@
    place over it, 4 px under the list's edge, and an arrow under that and
    at its foot where rows hide (--sp-more, below): a row brought into
    view stops short of all of it. */
-[data-look="t3"] .sp-menu:not(.sp-cols), [data-look="t3"] .sp-menu .sp-mc:nth-child(-n+2) {
+[data-look="t3"] .sp-menu:not(.sp-cols), [data-look="t3"] .sp-menu .sp-mc:nth-of-type(-n+2) {
   overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
   scroll-padding: calc(4px + var(--sp-head) + var(--sp-more)) 0 var(--sp-more);
 }
@@ -491,33 +491,46 @@
    list longer than that scrolls on its own, the other stays as it is. */
 [data-look="t3"] .sp-menu.sp-cols { display: grid; grid-template-columns: minmax(0, 1fr) clamp(130px, 36.5%, 190px); grid-template-rows: minmax(0, 1fr) auto; width: 552px; padding: 0; overflow: hidden; }
 [data-look="t3"] .sp-menu.sp-cols[hidden] { display: none; }
+/* The picker's search field (session.js): the channel list's filter
+   field (listfilter.css), across the picker's top, as T3 Code's picker
+   has its own; the lists share the room under it. Its cap names the key
+   that is its own now: / at rest, Esc with the cursor in it. A model the
+   search leaves out is not drawn, and the line that says none is found
+   stands where the models were. Its edges are where a row's ground
+   ends, 5 px inside the picker's, so it starts where every menu's first
+   row does. */
+[data-look="t3"] .sp-menu.sp-cols:has(> .lfilter) { grid-template-rows: auto minmax(0, 1fr) auto; }
+[data-look="t3"] .sp-menu > .lfilter { grid-column: 1 / -1; position: static; margin: 4px; }
+[data-look="t3"] .sp-menu > .lfilter:focus-within kbd:first-of-type, [data-look="t3"] .sp-menu > .lfilter:not(:focus-within) kbd:last-of-type { display: none; }
+[data-look="t3"] .sp-menu .sp-oi[hidden], [data-look="t3"] .sp-menu .sp-nofind[hidden] { display: none; }
+[data-look="t3"] .sp-menu .sp-nofind { margin: 0; padding: 6px 9px; font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
 [data-look="t3"] .sp-menu .sp-mc { min-width: 0; min-height: 0; padding: 4px; }
 [data-look="t3"] .sp-menu .sp-mc + .sp-mc .sp-ml, [data-look="t3"] .sp-menu .sp-mc + .sp-mc::before, [data-look="t3"] .sp-menu .sp-mc + .sp-mc::after { background: linear-gradient(color-mix(in srgb, var(--hover) 45%, transparent), color-mix(in srgb, var(--hover) 45%, transparent)), var(--float); }
 [data-look="t3"] .sp-menu .sp-mc + .sp-mc .sp-ml { box-shadow: 0 -4px 0 color-mix(in srgb, var(--hover) 45%, transparent), 0 -4px 0 var(--float); }
 [data-look="t3"] .sp-menu .sp-mc .sp-oil { overflow: hidden; }
 [data-look="t3"] .sp-menu .sp-mc .sp-oi > .sp-oil { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-look="t3"] .sp-menu .sp-mc + .sp-mc { border-left: 1px solid var(--line); background: color-mix(in srgb, var(--hover) 45%, transparent); }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) {
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) {
   grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; min-height: 48px; padding: 6px 12px;
   border-left: 0; border-top: 1px solid var(--line); background: var(--float);
 }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-ml { position: static; flex: none; padding: 0 12px 0 0; background: none; box-shadow: none; }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) :is(.sp-oi, .sp-ox) {
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-ml { position: static; flex: none; padding: 0 12px 0 0; background: none; box-shadow: none; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox) {
   flex: none; width: auto; height: 28px; gap: 5px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 0; font-size: 12.5px;
 }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) :is(.sp-oi, .sp-ox) > .sp-oil { display: inline-flex; gap: 4px; overflow: visible; }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) :is(.sp-oi, .sp-ox):first-of-type { border-radius: 8px 0 0 8px; }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) :is(.sp-oi, .sp-ox):last-of-type { margin: 0 12px 0 -1px; border-radius: 0 8px 8px 0; }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) :is(.sp-oi, .sp-ox)[aria-checked="true"] { background: var(--hover); font-weight: 600; }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-oi.at { background: var(--sel); }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-oi::after { display: none; }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) :is(.sp-oi, .sp-ox)[aria-checked="true"]::before { content: "✓"; color: var(--ink-name); }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-oi:active { background: color-mix(in srgb, var(--ink-bold) 13%, transparent); }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-ox { display: inline-flex; align-items: center; font: 400 12.5px/20px var(--label-face); color: var(--ink-bold); opacity: 0.5; cursor: default; }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-ois { width: auto; }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-ois:empty { display: none; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox) > .sp-oil { display: inline-flex; gap: 4px; overflow: visible; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox):first-of-type { border-radius: 8px 0 0 8px; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox):last-of-type { margin: 0 12px 0 -1px; border-radius: 0 8px 8px 0; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox)[aria-checked="true"] { background: var(--hover); font-weight: 600; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-oi.at { background: var(--sel); }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-oi::after { display: none; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox)[aria-checked="true"]::before { content: "✓"; color: var(--ink-name); }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-oi:active { background: color-mix(in srgb, var(--ink-bold) 13%, transparent); }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-ox { display: inline-flex; align-items: center; font: 400 12.5px/20px var(--label-face); color: var(--ink-bold); opacity: 0.5; cursor: default; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-ois { width: auto; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-ois:empty { display: none; }
 [data-look="t3"] .sp-menu .sp-oln { flex: 1 0 200px; min-width: 0; margin: 0; font: 400 12px/15px var(--label-face); color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-[data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-oset { flex: 1; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-oset { flex: 1; }
 /* A short window: closer rows, so the model's picker is whole between
    the thread's header and its chip down to a window about 460 px tall. */
 @media (max-height: 560px) {
@@ -525,8 +538,8 @@
   [data-look="t3"] .sp-menu .sp-ml { padding: 4px 9px 2px; }
   [data-look="t3"] .sp-menu .sp-oi { height: 28px; }
   [data-look="t3"] .sp-menu .sp-oi:has(.sp-oin) { height: auto; padding: 4px 9px; }
-  [data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) { min-height: 40px; padding: 4px 12px; }
-  [data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-ml { padding: 0 12px 0 0; }
+  [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) { min-height: 40px; padding: 4px 12px; }
+  [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-ml { padding: 0 12px 0 0; }
 }
 [data-look="t3"] .sp-menu svg.i { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 /* A narrow panel (resize.js lets it be 360 px): under 410 px End session

@@ -37,7 +37,7 @@ export const scrollers = [
   // Its options menus (session.js, drawMenu), in a window with less room
   // over the options row than the menu has rows: the menu's one list, or
   // each list of the model's picker on its own.
-  { css: 'session.css', rule: '[data-look="t3"] .sp-menu:not(.sp-cols), [data-look="t3"] .sp-menu .sp-mc:nth-child(-n+2)', none: 'NOT COVERED by a cell: a list of an options menu of the Claude Code panel scrolls only in a window too short for the menu over its button; its rows are buttons, which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet' },
+  { css: 'session.css', rule: '[data-look="t3"] .sp-menu:not(.sp-cols), [data-look="t3"] .sp-menu .sp-mc:nth-of-type(-n+2)', none: 'NOT COVERED by a cell: a list of an options menu of the Claude Code panel scrolls only in a window too short for the menu over its button; its rows are buttons, which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet' },
   // Its Markdown's code blocks and tables scroll sideways inside it.
   { css: 'session-markdown.css', rule: '[data-look="t3"] #session .sp-text .md-code pre', none: 'a code block in the Claude Code panel: text, it holds no control' },
   { css: 'session-markdown.css', rule: '[data-look="t3"] #session .sp-text .md-table', none: 'NOT COVERED by a cell: a table in the Claude Code panel scrolls sideways and may hold links, which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet' },

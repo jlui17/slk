@@ -430,15 +430,17 @@ const arrows = `(l, under, foot, a) => { const b = getComputedStyle(l, '::before
   return { above: say(b), below: say(f), hidAbove: l.scrollTop > 1, hidBelow: l.scrollHeight - l.clientHeight - l.scrollTop > 1, clear: !a || (a.top >= under + (say(b) ? tall : 0) - 0.5 && a.bottom <= foot - (say(f) ? tall : 0) + 0.5) }; }`;
 // shortPicker is the open picker: that it is whole in the window with
 // the speed's row whole at its foot, where the keyboard's row is, and of
-// each of its two lists its heading's place, how far it scrolled and its
-// arrows.
-const shortPicker = () => js(`(() => { const m = document.querySelector('.sp-menu'), r = m.getBoundingClientRect(), sp = m.querySelector('.sp-mc:nth-child(n+3)').getBoundingClientRect(), at = m.querySelector('.sp-oi.at'), a = at.getBoundingClientRect();
-  const lists = [...m.querySelectorAll('.sp-mc:nth-child(-n+2)')].map((l) => { const h = l.querySelector('.sp-ml'), hr = h.getBoundingClientRect();
-    return { name: h.textContent, head: Math.round(hr.top - r.top), scrolls: l.scrollHeight > l.clientHeight + 1, scrolled: Math.round(l.scrollTop), ...(${arrows})(l, hr.bottom, sp.top, l.contains(at) ? a : null) }; });
-  const under = Math.max(...[...m.querySelectorAll('.sp-mc:nth-child(-n+2) .sp-ml')].map((h) => h.getBoundingClientRect().bottom));
+// each of its two lists its heading's place under the list's top, how far
+// it scrolled and its arrows.
+const shortPicker = () => js(`(() => { const m = document.querySelector('.sp-menu'), r = m.getBoundingClientRect(), sp = m.querySelector('.sp-mc:nth-of-type(n+3)').getBoundingClientRect(), at = m.querySelector('.sp-oi.at'), a = at.getBoundingClientRect();
+  const lists = [...m.querySelectorAll('.sp-mc:nth-of-type(-n+2)')].map((l) => { const h = l.querySelector('.sp-ml'), hr = h.getBoundingClientRect();
+    return { name: h.textContent, head: Math.round(hr.top - l.getBoundingClientRect().top), scrolls: l.scrollHeight > l.clientHeight + 1, scrolled: Math.round(l.scrollTop), ...(${arrows})(l, hr.bottom, sp.top, l.contains(at) ? a : null) }; });
+  const under = Math.max(...[...m.querySelectorAll('.sp-mc:nth-of-type(-n+2) .sp-ml')].map((h) => h.getBoundingClientRect().bottom));
   return { inWindow: r.top >= 0 && r.bottom <= innerHeight && m.scrollHeight <= m.clientHeight + 1, speed: sp.top >= r.top - 0.5 && Math.abs(r.bottom - sp.bottom) <= 1.5 ? 'whole at the foot' : 'cut or not at the foot',
     at: at.dataset.option + ' ' + at.dataset.value + (a.top >= under - 0.5 && a.bottom <= sp.top + 0.5 ? ' whole' : ' cut'), model: lists[0], effort: lists[1] }; })()`);
-await page.size(960, 380);
+// 960x428: under the search field the six efforts are too many for the
+// room and the five models fit.
+await page.size(960, 428);
 await prestartOf('fast-on');
 await page.key('m');
 await until(menuOpen);
@@ -450,10 +452,10 @@ shortAt.push(await shortPicker());
 await page.key('j');
 shortAt.push(await shortPicker());
 await page.shot('session-chips-picker-short-window.png');
-check('the model\'s picker in a 960x380 window is whole in it, the speed\'s row whole at its foot all the while: the keyboard\'s row is whole between the headings and it on the model list\'s last row, on the effort list\'s last and, round to its first, on its first',
+check('the model\'s picker in a 960x428 window is whole in it, the speed\'s row whole at its foot all the while: the keyboard\'s row is whole between the headings and it on the model list\'s last row, on the effort list\'s last and, round to its first, on its first',
   shortAt.map((x) => `${x.inWindow} ${x.speed} ${x.at}`).join(' | ') === [['model', 'fable'], ['effort', 'max'], ['effort', 'default']].map(([o, v]) => `true whole at the foot ${o} ${v} whole`).join(' | '), shortAt);
-check('there the headings Model and Effort stay at the picker\'s top, and the list too long for the room scrolls on its own under its heading: the effort\'s scrolled for Max and came back for its first row, the models\', which fits, never moved',
-  shortAt.every((x) => x.model.name === 'Model' && x.effort.name === 'Effort' && x.model.head === 5 && x.effort.head === 5 && x.effort.scrolls && !x.model.scrolls && x.model.scrolled === 0) && shortAt[1].effort.scrolled > 8 && shortAt[0].effort.scrolled === 0 && shortAt[2].effort.scrolled === 0, shortAt);
+check('there the headings Model and Effort stay at the top of their lists, under the search field, and the list too long for the room scrolls on its own under its heading: the effort\'s scrolled for Max and came back for its first row, the models\', which fits, never moved',
+  shortAt.every((x) => x.model.name === 'Model' && x.effort.name === 'Effort' && x.model.head === 4 && x.effort.head === 4 && x.effort.scrolls && !x.model.scrolls && x.model.scrolled === 0) && shortAt[1].effort.scrolled > 8 && shortAt[0].effort.scrolled === 0 && shortAt[2].effort.scrolled === 0, shortAt);
 check('and an edge of a list that hides rows says so with a small arrow, the keyboard\'s row clear of it: under the effort\'s list an arrow down while Max is hidden, an arrow up and none down with the keyboard on Max, an arrow down and none up back on the first row, and none ever on the models\' list',
   shortAt.every((x) => [x.model, x.effort].every((l) => (l.above === '▴') === l.hidAbove && (l.below === '▾') === l.hidBelow && l.clear) && x.model.above === '' && x.model.below === '')
     && shortAt[0].effort.below === '▾' && shortAt[0].effort.above === '' && shortAt[1].effort.above === '▴' && shortAt[1].effort.below === '' && shortAt[2].effort.above === '' && shortAt[2].effort.below === '▾', shortAt);
@@ -617,8 +619,8 @@ await prestartOf('fast-on');
 await page.key('m');
 await until(menuOpen);
 await untilItemStill();
-const effortDown = await onArrow('.sp-menu .sp-mc:nth-child(2)', 'below');
-const modelUp = await onArrow('.sp-menu .sp-mc:nth-child(1)', 'above');
+const effortDown = await onArrow('.sp-menu .sp-mc:nth-of-type(2)', 'below');
+const modelUp = await onArrow('.sp-menu .sp-mc:nth-of-type(1)', 'above');
 check('a click on a list\'s arrow chooses nothing, leaves the menu open and shows the next row the arrow hid: the arrow down of the mode\'s menu in a 960x380 window, which stands over Bypass permissions, and its arrow up; in the model\'s picker at 960x350 the arrow down of the effort\'s list and the arrow up of the models\'',
   [modeDown, modeUp, effortDown, modelUp].every(tookNothing) && modeDown.now.lastWhole && !modeDown.now.down, { modeDown, modeUp, effortDown, modelUp });
 check('a second click 100 ms after the arrow\'s, on the row it brought under the pointer (Bypass permissions), chooses nothing; the row, whole and rested, takes a click',
@@ -750,5 +752,379 @@ check('the first interrupt fails after the second went: the second still shows o
 state.name = 'following';
 s.push('pinned', 'thread-state', 'session');
 await until(() => js("document.querySelector('#session .sp-send').title.startsWith('Send')"));
+
+// ---------- The model's picker is searched ----------
+// A field across the picker's top, the channel list's filter field
+// (listfilter.js), as All keys' is: / puts the cursor in it, a click
+// too, and what is typed leaves the models whose name holds it. The
+// picker opens with the cursor on it, and its keys move as before.
+const searchNow = () => js(`(() => {
+  const m = document.querySelector('.sp-menu'), box = m.querySelector(':scope > .lfilter'), f = box?.querySelector('input');
+  if (m.hidden || !f || !f.getClientRects().length) return null;
+  const b = box.getBoundingClientRect(), mr = m.getBoundingClientRect();
+  const shown = (o) => [...m.querySelectorAll('.sp-oi[data-option="' + o + '"]')].filter((r) => r.getClientRects().length).map((r) => r.querySelector('.sp-oil').textContent.trim());
+  const none = m.querySelector('.sp-nofind');
+  return { placeholder: f.placeholder, value: f.value, cursor: document.activeElement === f, onMenu: document.activeElement === m,
+    caps: [...box.querySelectorAll('kbd')].filter((k) => k.getClientRects().length).map((k) => k.textContent),
+    atTop: b.bottom <= m.querySelector('.sp-mc').getBoundingClientRect().top + 1 && b.left - mr.left <= 8 && mr.right - b.right <= 8 && b.top - mr.top <= 8,
+    models: shown('model'), efforts: shown('effort').length, at: m.querySelector('.sp-oi.at .sp-oil')?.textContent.trim() || '',
+    none: none && none.getClientRects().length ? none.textContent : '', size: [Math.round(mr.width), Math.round(mr.height)],
+    edges: [getComputedStyle(box).outlineStyle, getComputedStyle(m).outlineStyle] };
+})()`);
+const MODELS = ['Default · Fable 5.2', 'Opus 5.6', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2'];
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const sentOptions = (from) => posts(from).filter((p) => p.type === 'set-session-option').map((p) => `${p.option} ${p.value}`);
+const openPicker = async () => {
+  await show('following');
+  await page.endHold();
+  await intoPanel();
+  await sleep(450);
+  await page.key('m');
+  await until(menuOpen);
+  await untilItemStill();
+};
+await page.size(1440, 900);
+await openPicker();
+const atOpen = await searchNow();
+const lineAtOpen = await keyLine();
+await page.shot('session-chips-search-at-rest.png');
+await page.key('j');
+const afterJ = await searchNow();
+check('the model\'s picker has a search field across its top that says "Search models", with / in its cap; the picker opens with the cursor on it and the keyboard on the session\'s model, j moves the keyboard as before, and the key line names / Search before Esc Close',
+  !!atOpen && atOpen.placeholder === 'Search models' && same(atOpen.caps, ['/']) && atOpen.atTop && !atOpen.cursor && atOpen.onMenu && atOpen.at === 'Opus 5.6' && same(atOpen.models, MODELS)
+    && afterJ?.at === 'Sonnet 5.5' && afterJ.onMenu && lineAtOpen.indexOf('/ Search') >= 0 && lineAtOpen.indexOf('/ Search') === lineAtOpen.indexOf('Esc Close') - 1, { atOpen, afterJ, lineAtOpen });
+
+await page.key('/');
+const inField = await searchNow();
+const lineInField = await keyLine();
+await page.shot('session-chips-search-in-field.png');
+check('/ puts the cursor in the field: its cap says Esc, the field has the keyboard\'s edge and the picker none, the keyboard stays on its model, and the key line names ↑↓ Move, ↵ Choose and Esc Back',
+  !!inField && inField.cursor && same(inField.caps, ['Esc']) && inField.edges[0] === 'solid' && inField.edges[1] === 'none' && inField.at === 'Sonnet 5.5' && same(lineInField, ['↑↓ Move', '↵ Choose', 'Esc Back']), { inField, lineInField });
+
+await page.type('HAIKU');
+const narrowed = await searchNow();
+const lineNarrowed = await keyLine();
+await page.shot('session-chips-search-one-found.png');
+check('"HAIKU" typed there is the field\'s text, case aside (h, k and u type; none is the picker\'s key): Haiku 5.5 is the one model left, with the keyboard on it; the efforts and the picker\'s size are as they were, and Esc now says Clear',
+  !!narrowed && narrowed.value === 'HAIKU' && narrowed.cursor && same(narrowed.models, ['Haiku 5.5']) && narrowed.at === 'Haiku 5.5' && narrowed.efforts === atOpen?.efforts && same(narrowed.size, atOpen?.size) && !narrowed.none
+    && same(lineNarrowed, ['↑↓ Move', '↵ Choose', 'Esc Clear']), { narrowed, lineNarrowed });
+
+await page.key('Escape');
+const cleared = await searchNow();
+const lineCleared = await keyLine();
+await page.key('Escape');
+await afterMenu();
+check('Esc clears the search and leaves the field: every model is back, the cursor is on the picker, which stays open with the keyboard on its row; Esc again closes the picker',
+  !!cleared && cleared.value === '' && !cleared.cursor && cleared.onMenu && same(cleared.models, MODELS) && cleared.at === 'Haiku 5.5' && lineCleared.includes('/ Search') && lineCleared.includes('Esc Close') && !(await menuOpen()), { cleared, lineCleared });
+check('the picker closed after a search leaves the keys in the Claude Code panel, as one closed with no search does: the field is the panel\'s own, not another field the cursor left the panel for',
+  await js('slk.session.active()'), { active: await js('slk.session.active()'), place: await js('slk.columns.at()') });
+
+// A letter with the picker open and the cursor not in the field, as when
+// he cleared the search and types the next name without /: it does
+// nothing. It starts no search, and it does not close the picker, which
+// would give the rest of the word to the panel (its s hides the panel).
+await openPicker();
+await page.key('/');
+await page.type('son');
+await page.key('Escape');
+from = s.posts.length;
+for (const k of 'opus') {
+  await sleep(120);
+  await page.key(k);
+}
+await sleep(100);
+const lettered = { now: await searchNow(), panel: await js("!!document.getElementById('session').getClientRects().length"), posts: posts(from).length };
+await page.key('j');
+const letteredJ = await searchNow();
+await page.key('Escape');
+await afterMenu();
+const letteredEnd = { open: await menuOpen(), active: await js('slk.session.active()') };
+// A page that gave the letters to the panel hid it: the rows after this
+// one start from the panel shown, whatever this one found.
+if (!(await panelShows())) {
+  await toThread();
+  await page.key('s');
+  await until(panelShows);
+}
+check('"opus" typed with the picker open and the cursor on it, right after Esc cleared a search, does nothing: the picker stays open with every model, the field empty and the keyboard on its row, the panel still shows and nothing is sent; j then moves the keyboard, and Esc closes the picker with the keys in the panel',
+  !!lettered.now && lettered.now.value === '' && !lettered.now.cursor && lettered.now.onMenu && same(lettered.now.models, MODELS) && lettered.now.at === 'Sonnet 5.5' && lettered.panel && !lettered.posts
+    && letteredJ?.at === 'Haiku 5.5' && !letteredEnd.open && letteredEnd.active, { lettered, letteredJ, letteredEnd });
+
+await openPicker();
+await page.key('/');
+from = s.posts.length;
+await page.type('zz');
+const nothing = await searchNow();
+const lineNothing = await keyLine();
+await page.shot('session-chips-search-none-found.png');
+await page.key('ArrowDown');
+await page.key('Enter');
+await sleep(150);
+const stillNothing = await searchNow();
+check('a search no model\'s name holds says "No models found." where the models were, the key line names Esc Clear alone, and ↓ and Enter there do nothing: nothing is sent and the picker stays open with the cursor in the field',
+  !!nothing && same(nothing.models, []) && nothing.none === 'No models found.' && nothing.at === '' && same(lineNothing, ['Esc Clear']) && !!stillNothing && stillNothing.cursor && stillNothing.at === '' && !sentOptions(from).length, { nothing, lineNothing, stillNothing, sent: sentOptions(from) });
+
+await page.key('Backspace');
+const oneDeleted = await searchNow();
+await page.key('Backspace');
+const allDeleted = await searchNow();
+check('letters deleted after "No models found.": "z" still finds none and no row has the keyboard; the field emptied brings every model back with the keyboard on the session\'s model, Opus 5.6, as the picker opens, the cursor still in the field',
+  !!oneDeleted && oneDeleted.value === 'z' && oneDeleted.none === 'No models found.' && oneDeleted.at === '' && !!allDeleted && allDeleted.value === '' && allDeleted.cursor && same(allDeleted.models, MODELS) && allDeleted.at === 'Opus 5.6' && !allDeleted.none, { oneDeleted, allDeleted });
+await page.type('fable 5');
+const bothFables = await searchNow();
+await page.shot('session-chips-search-two-found.png');
+await page.key('ArrowDown');
+const second2 = await searchNow();
+await page.key('ArrowDown');
+const round = await searchNow();
+check('each word of the search is looked for: "fable 5" leaves Default · Fable 5.2 and Fable 5.2, in their order, with the keyboard on Fable 5.2, the one whose name starts with what was typed; ↓ in the field goes round to the first and then back to it, the cursor still in the field',
+  !!bothFables && same(bothFables.models, ['Default · Fable 5.2', 'Fable 5.2']) && bothFables.at === 'Fable 5.2' && second2?.at === 'Default · Fable 5.2' && round?.at === 'Fable 5.2' && round.cursor, { bothFables, second2, round });
+for (let i = 0; i < 'fable 5'.length; i++) await page.key('Backspace');
+await page.type('s');
+const startsS = await searchNow();
+await page.key('Backspace');
+await page.type('5.5');
+const noStart = await searchNow();
+check('"s" leaves Opus 5.6 and Sonnet 5.5 with the keyboard on Sonnet 5.5, whose name starts with it, under Opus 5.6; "5.5", which no name starts with, leaves Sonnet 5.5 and Haiku 5.5 with the keyboard on the first',
+  !!startsS && same(startsS.models, ['Opus 5.6', 'Sonnet 5.5']) && startsS.at === 'Sonnet 5.5' && !!noStart && same(noStart.models, ['Sonnet 5.5', 'Haiku 5.5']) && noStart.at === 'Sonnet 5.5', { startsS, noStart });
+
+// Enter acts at once on a model his own typing left: the row is where
+// his letters put it, as what Jump's or All keys' search finds is.
+for (let i = 0; i < '5.5'.length; i++) await page.key('Backspace');
+const refusals = async () => (await toasts()).split('The menu just opened or changed').length - 1;
+const refusedBefore = await refusals();
+const broughtAt = page.whenTrue(`document.querySelectorAll('.sp-menu .sp-oi[data-option="model"]:not([hidden])').length === 1`);
+from = s.posts.length;
+await page.type('son');
+const movedAt = await broughtAt;
+await page.key('Enter', { at: movedAt + 50 });
+await sleep(200);
+const chosen = await searchNow();
+const chosenSent = sentOptions(from);
+check('"son" typed, then Enter 50 ms after it brought Sonnet 5.5 under the keyboard, chooses it at once: the model is sent once and nothing is refused, the search is over with every model back and the cursor on the picker, and the keyboard is on the effort',
+  movedAt != null && same(chosenSent, ['model sonnet']) && (await refusals()) === refusedBefore && !!chosen && chosen.value === '' && !chosen.cursor && chosen.onMenu && same(chosen.models, MODELS) && chosen.at === 'High',
+  { movedAt, chosen, sent: chosenSent, says: await toasts() });
+// Esc until the picker is closed: the first clears a search still there.
+for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await afterMenu();
+// The same Enter on the row the keyboard landed on by the name's start:
+// "fable", Enter is Fable 5.2, not Default · Fable 5.2 above it.
+await openPicker();
+await page.key('/');
+const fablesLeft = page.whenTrue(`document.querySelectorAll('.sp-menu .sp-oi[data-option="model"]:not([hidden])').length === 2`);
+from = s.posts.length;
+await page.type('fable');
+const fablesAt = await fablesLeft;
+const fableAt = (await searchNow())?.at;
+await page.key('Enter', { at: fablesAt + 50 });
+await sleep(200);
+const fableSent = sentOptions(from);
+check('"fable" typed puts the keyboard on Fable 5.2, and Enter 50 ms after chooses it at once: model fable is sent, not Default above it, and nothing is refused',
+  fablesAt != null && fableAt === 'Fable 5.2' && same(fableSent, ['model fable']) && (await refusals()) === refusedBefore, { fablesAt, fableAt, sent: fableSent, says: await toasts() });
+for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await afterMenu();
+
+// Only his typing clears the still time. The picker that just opened is
+// one cause it does not clear: m, /, "son" and Enter, all inside 300 ms.
+await show('following');
+await page.endHold();
+await intoPanel();
+await sleep(450);
+const pickerOpens = page.whenTrue("(() => { const m = document.querySelector('.sp-menu'); return !!m && !m.hidden && m.getClientRects().length > 0; })()");
+await page.key('m');
+const openedAt = await pickerOpens;
+from = s.posts.length;
+await page.key('/', { unseen: true, at: openedAt + 40 });
+await page.type('son', { unseen: true });
+await page.key('Enter', { unseen: true, at: openedAt + 250 });
+await sleep(150);
+const justOpened = { sent: sentOptions(from), open: await menuOpen(), refused: (await refusals()) - refusedBefore, says: await toasts(), now: await searchNow() };
+check('the picker that just opened is still refused: m, then /, "son" and Enter all inside 300 ms of its opening choose nothing, and the toast says the menu just opened or changed; the picker stays open with "son" in the field',
+  openedAt != null && !justOpened.sent.length && justOpened.open && justOpened.refused === 1 && justOpened.now?.value === 'son' && same(justOpened.now?.models, ['Sonnet 5.5']), { openedAt, justOpened });
+
+// A row slk drew anew is another: the same model under a new name, while
+// he is in the field. Enter 100 ms after it shows is refused, and so is
+// Enter 150 ms after the next such change with a letter typed in between.
+for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await afterMenu();
+await openPicker();
+await page.key('/');
+await page.type('son');
+await untilItemStill();
+const drawnAnew = (word) => page.whenTrue(`[...document.querySelectorAll('.sp-menu .sp-oi[data-option="model"]')].some((r) => r.textContent.includes(${JSON.stringify(word)}))`);
+let anew = drawnAnew('(preview)');
+state.session = FOLLOWING.replaceAll('Sonnet 5.5', 'Sonnet 5.5 (preview)');
+s.push('session');
+const anewAt = await anew;
+from = s.posts.length;
+await page.key('Enter', { unseen: true, at: anewAt + 100 });
+await sleep(150);
+const afterAnew = { sent: sentOptions(from), open: await menuOpen(), now: await searchNow() };
+await page.endHold();
+await untilItemStill();
+anew = drawnAnew('(second preview)');
+state.session = FOLLOWING.replaceAll('Sonnet 5.5', 'Sonnet 5.5 (second preview)');
+s.push('session');
+const anewAgainAt = await anew;
+await page.type('n', { unseen: true });
+await page.key('Enter', { unseen: true, at: anewAgainAt + 150 });
+await sleep(150);
+const afterTyped = { sent: sentOptions(from), open: await menuOpen(), now: await searchNow() };
+await page.endHold();
+await untilItemStill();
+await page.key('Enter');
+await sleep(200);
+const anewRested = sentOptions(from);
+check('a model slk draws anew while he is in the field is still refused: with "son" typed, Enter 100 ms after slk drew Sonnet 5.5 under a new name chooses nothing; so does Enter 150 ms after slk drew it anew again with a letter typed in between; once the row has stood still Enter chooses it',
+  anewAt != null && !afterAnew.sent.length && afterAnew.open && same(afterAnew.now?.models, ['Sonnet 5.5 (preview)'])
+    && anewAgainAt != null && !afterTyped.sent.length && afterTyped.open && afterTyped.now?.value === 'sonn' && same(afterTyped.now?.models, ['Sonnet 5.5 (second preview)']) && same(anewRested, ['model sonnet']),
+  { anewAt, afterAnew, anewAgainAt, afterTyped, anewRested });
+state.session = null;
+for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await afterMenu();
+
+// The pointer: a click in the field, on a model it leaves, and on its cap.
+await openPicker();
+await page.click('.sp-menu > .lfilter input');
+const clicked = await searchNow();
+const fivesLeft = page.whenTrue(`document.querySelectorAll('.sp-menu .sp-oi[data-option="model"]:not([hidden])').length === 2`);
+await page.type('5.5');
+const fivesAt = await fivesLeft;
+const fives = await searchNow();
+// The pointer's rule is as it was: a click on a row 100 ms after the
+// search moved it under the pointer chooses nothing.
+from = s.posts.length;
+page.refusedPress('a click 100 ms after the search moved Haiku 5.5 under the pointer', { at: fivesAt == null ? null : fivesAt + 100 });
+await page.mouse(...(await centre('.sp-menu .sp-oi[data-option="model"][data-value="haiku"]')), true);
+await sleep(200);
+const earlyClick = { sent: sentOptions(from), open: await menuOpen(), now: await searchNow() };
+check('a click on Haiku 5.5 100 ms after the search moved it under the pointer chooses nothing, as before: only Enter in the field acts at once on what his typing left',
+  fivesAt != null && !earlyClick.sent.length && earlyClick.open && earlyClick.now?.value === '5.5' && same(earlyClick.now?.models, ['Sonnet 5.5', 'Haiku 5.5']), { fivesAt, earlyClick, says: await toasts() });
+from = s.posts.length;
+await page.click('.sp-menu .sp-oi[data-option="model"][data-value="haiku"]');
+await sleep(200);
+const picked = await searchNow();
+check('a click in the field puts the cursor there; "5.5" leaves Sonnet 5.5 and Haiku 5.5, and a click on Haiku 5.5 chooses it: the model is sent, the search is over and the cursor is on the picker',
+  !!clicked && clicked.cursor && !!fives && same(fives.models, ['Sonnet 5.5', 'Haiku 5.5']) && same(sentOptions(from), ['model haiku']) && !!picked && picked.value === '' && !picked.cursor && picked.onMenu && same(picked.models, MODELS), { clicked, fives, picked, sent: sentOptions(from) });
+await page.click('.sp-menu > .lfilter kbd:first-of-type');
+const byCap = await searchNow();
+await page.type('opus');
+await page.click('.sp-menu > .lfilter kbd:last-of-type');
+const capEsc = await searchNow();
+check('a click on the field\'s cap is its key: on / it puts the cursor in the field, and on Esc, with "opus" typed, it clears the search and leaves the field, the picker still open',
+  !!byCap && byCap.cursor && !!capEsc && capEsc.value === '' && !capEsc.cursor && capEsc.onMenu && same(capEsc.models, MODELS) && (await menuOpen()), { byCap, capEsc });
+await closeMenu();
+
+// / with the keyboard on an effort: the keyboard goes to the session's
+// model, among the rows the field narrows.
+await openPicker();
+await page.key('ArrowRight');
+await page.key('j');
+const onEffort = await searchNow();
+await page.key('/');
+const fromEffort = await searchNow();
+await page.type('5.5');
+const fromEffortTyped = await searchNow();
+await page.key('Escape');
+await page.key('Escape');
+await afterMenu();
+check('/ with the keyboard on an effort (Extra high) puts the cursor in the field and the keyboard on the session\'s model, Opus 5.6; "5.5" typed then leaves Sonnet 5.5 and Haiku 5.5 with the keyboard on the first',
+  onEffort?.at === 'Extra high' && !!fromEffort && fromEffort.cursor && fromEffort.at === 'Opus 5.6' && same(fromEffort.models, MODELS) && same(fromEffortTyped?.models, ['Sonnet 5.5', 'Haiku 5.5']) && fromEffortTyped.at === 'Sonnet 5.5' && !(await menuOpen()),
+  { onEffort, fromEffort, fromEffortTyped });
+
+// slk draws the rows anew while he is in the field: what he typed, its
+// caret, the models it leaves and the keyboard's row all hold.
+await openPicker();
+await page.key('/');
+await page.type('son');
+await page.key('ArrowLeft');
+const caret = () => js("document.querySelector('.sp-menu > .lfilter input').selectionStart");
+const heldBefore = { now: await searchNow(), caret: await caret() };
+const previewDrawn = page.whenTrue(`[...document.querySelectorAll('.sp-menu .sp-oi[data-option="model"]')].some((r) => r.textContent.includes('(preview)'))`);
+state.session = FOLLOWING.replaceAll('Sonnet 5.5', 'Sonnet 5.5 (preview)');
+s.push('session');
+const previewAt = await previewDrawn;
+await sleep(150);
+const heldAfter = { now: await searchNow(), caret: await caret() };
+await page.shot('session-chips-search-rows-drawn-anew.png');
+state.session = null;
+await page.endHold();
+for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await afterMenu();
+check('slk drawing the models anew with "son" in the field and the caret before its n keeps the text, the cursor and the caret, the one model left (under its new name) and the keyboard on it',
+  previewAt != null && heldBefore.now?.value === 'son' && heldBefore.caret === 2 && heldAfter.now?.value === 'son' && heldAfter.now.cursor && heldAfter.caret === 2 && same(heldAfter.now.models, ['Sonnet 5.5 (preview)']) && heldAfter.now.at === 'Sonnet 5.5 (preview)', { heldBefore, heldAfter });
+
+// The still time of a row slk drew counts from when the row is on
+// screen, as the page's rule counts it, not from the draw. The page is
+// kept busy for 250 ms from the draw on, so the row shows that much
+// later: Enter 405 ms after the draw is inside the row's still time.
+// lineSays is the key line's word while it shows; hush takes it away, so
+// the next one read is the next one said.
+const lineSays = () => js("(() => { const t = document.querySelector('.toast'); return t && !t.hidden && t.getClientRects().length ? t.title || t.textContent : ''; })()");
+const hush = () => js('(slk.untoast(), true)');
+await openPicker();
+await page.key('/');
+await page.type('son');
+await untilItemStill();
+const lateTest = `[...document.querySelectorAll('.sp-menu .sp-oi[data-option="model"]')].some((r) => r.textContent.includes('(late)'))`;
+const lateDrawn = page.whenTrue(lateTest);
+await js(`(() => { const o = new MutationObserver(() => { if (!(${lateTest})) return; o.disconnect(); const end = performance.now() + 250; while (performance.now() < end); }); o.observe(document.querySelector('.sp-menu'), { subtree: true, childList: true }); return true; })()`);
+state.session = FOLLOWING.replaceAll('Sonnet 5.5', 'Sonnet 5.5 (late)');
+s.push('session');
+const lateAt = await lateDrawn;
+from = s.posts.length;
+await hush();
+await page.type('n', { unseen: true });
+await page.key('Enter', { unseen: true, at: lateAt + 405 });
+await sleep(200);
+const lateShownAt = await js(`slk.movedAt(document.querySelector('.sp-menu .sp-oi[data-option="model"][data-value="sonnet"]'))`);
+const late = { sent: sentOptions(from), open: await menuOpen(), now: await searchNow(), drawnToShown: Math.round(lateShownAt - lateAt), says: await lineSays() };
+await page.endHold();
+state.session = null;
+for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await afterMenu();
+check('a model slk draws anew that comes on screen late (the page busy for 250 ms from the draw) is refused by when it showed, not by when it was drawn: "son" typed, the row drawn anew, "n" typed, and Enter 405 ms after the draw, under 400 ms after the row showed, chooses nothing and the toast says the menu just opened or changed',
+  lateAt != null && late.drawnToShown >= 150 && !late.sent.length && late.open && late.now?.value === 'sonn' && late.now.at === 'Sonnet 5.5 (late)' && late.says.includes('The menu just opened or changed'), { lateAt, late });
+
+// slk takes the keyboard's row out of the list while he searches: the
+// keyboard goes to a model that is left, where what he typed puts it,
+// and since slk put that row there Enter waits out its still time.
+await openPicker();
+await page.key('/');
+await page.type('5.5');
+await untilItemStill();
+const onSonnet = (await searchNow())?.at;
+const sonnetGone = page.whenTrue(`!document.querySelector('.sp-menu .sp-oi[data-option="model"][data-value="sonnet"]')`);
+const SONNET_ROW = '<button type="button" class="sp-oi" role="menuitemradio" data-option="model" data-value="sonnet" aria-checked="false"><span class="sp-oil">Sonnet 5.5</span></button>';
+state.session = FOLLOWING.replace(SONNET_ROW, '');
+s.push('session');
+const goneAt = await sonnetGone;
+from = s.posts.length;
+await hush();
+await page.key('Enter', { unseen: true, at: goneAt + 60 });
+await sleep(150);
+const afterGone = { now: await searchNow(), sent: sentOptions(from), says: await lineSays(), line: await keyLine() };
+await page.endHold();
+await untilItemStill();
+await page.key('Enter');
+await sleep(200);
+const goneRested = sentOptions(from);
+state.session = null;
+for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await afterMenu();
+check('slk taking Sonnet 5.5 out of the list, with "5.5" typed and the keyboard on it, puts the keyboard on Haiku 5.5, the model left: Enter 60 ms after is refused with the menu\'s toast, since slk put the row there, and Enter once the row has stood still chooses it',
+  FOLLOWING.includes(SONNET_ROW) && goneAt != null && onSonnet === 'Sonnet 5.5' && same(afterGone.now?.models, ['Haiku 5.5']) && afterGone.now.at === 'Haiku 5.5' && !afterGone.sent.length && afterGone.says.includes('The menu just opened or changed') && afterGone.line.includes('↵ Choose') && same(goneRested, ['model haiku']),
+  { goneAt, onSonnet, afterGone, goneRested });
+
+// The mode's menu has no models to search.
+await intoPanel();
+await sleep(450);
+await page.key('p');
+await until(menuOpen);
+const modeField = await js("!!document.querySelector('.sp-menu .lfilter')?.getClientRects().length");
+const modeLine = await keyLine();
+await page.key('/');
+await afterMenu();
+check('the mode\'s menu has no search field, its key line names no / Search, and / there closes it as any other key does', !modeField && !modeLine.includes('/ Search') && !(await menuOpen()), { modeField, modeLine });
 
 done();
