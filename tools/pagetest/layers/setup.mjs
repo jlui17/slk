@@ -232,7 +232,7 @@ await page.open(s.url);
 // What the page sends while a key is pressed, recorded in the page as it
 // calls slk.post, less its housekeeping (again by a check that loads the
 // page again).
-const housekeeping = ['look', 'draft', 'jump-list', 'complete-list', 'forward-list', 'message-more', 'people-list'];
+const housekeeping = ['look', 'draft', 'draft-preview', 'jump-list', 'complete-list', 'forward-list', 'message-more', 'people-list'];
 const recordSent = () => js(`(() => {
   window.sent = [];
   const post = slk.post.bind(slk);
