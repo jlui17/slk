@@ -340,9 +340,19 @@ func (p *threadPage) settleForm(msg tea.Msg) {
 		case m.err != nil:
 			open.SetSubmitError(m.err.Error(), nil)
 			p.settleOutcome(m.key, "Slack did not take the form ("+slackSaid(m.err)+").")
-		case m.result.Error != "" || len(m.result.FieldErrors) > 0:
-			open.SetSubmitError(m.result.Error, m.result.FieldErrors)
-			p.settleOutcome(m.key, "The app did not take the form. Look under its fields.")
+		case len(m.result.FieldErrors) > 0:
+			// The app's words, where the form shows them: under the
+			// fields it names, or under the form for a field it lacks.
+			where := "under the form"
+			if open.SetSubmitError(m.result.Error, m.result.FieldErrors) {
+				where = "under its fields"
+			}
+			p.settleOutcome(m.key, "The app did not take the form. Look "+where+".")
+		case m.result.Error != "":
+			// Slack's refusal, with no field named: its code, as an
+			// error's, which the form shows under itself too.
+			open.SetSubmitError(m.result.Error, nil)
+			p.settleOutcome(m.key, "Slack did not take the form ("+m.result.Error+").")
 		default:
 			f.open = pageForm{}
 			p.settleOutcome(m.key, "")

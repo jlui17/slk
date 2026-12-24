@@ -3,6 +3,7 @@ package ui
 import (
 	"regexp"
 
+	"github.com/gammons/slk/internal/slackbody"
 	"github.com/gammons/slk/internal/slacktoken"
 )
 
@@ -21,7 +22,9 @@ import (
 var machinePath = regexp.MustCompile(`(^|[\s("'=:])~?/[^\s/"'()]+(/[^\s"'():,]*[^\s"'():,.])+`)
 
 // pageSafeText is s with each path of the machine and each Slack token
-// replaced by words saying what was there.
+// replaced by words saying what was there, and without the body of
+// Slack's answer that the client puts in a refusal's text (slackbody):
+// the body first, since it can hold either.
 func pageSafeText(s string) string {
-	return machinePath.ReplaceAllString(slacktoken.Mask(s), "${1}(a file on this machine)")
+	return machinePath.ReplaceAllString(slacktoken.Mask(slackbody.Strip(s)), "${1}(a file on this machine)")
 }

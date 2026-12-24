@@ -342,8 +342,9 @@ func (f *Form) State() string {
 func (f *Form) SetSending() { f.sending = true }
 
 // SetSubmitError shows Slack's refusal of the submit: the app's message
-// under each field it names, or the error code in the footer.
-func (f *Form) SetSubmitError(code string, fieldErrors map[string]string) {
+// under each field it names, or the error code in the footer. It
+// reports whether a message went under a field.
+func (f *Form) SetSubmitError(code string, fieldErrors map[string]string) (underField bool) {
 	f.sending = false
 	f.footerErr = ""
 	var unplaced []string
@@ -357,6 +358,7 @@ func (f *Form) SetSubmitError(code string, fieldErrors map[string]string) {
 		if !placed {
 			unplaced = append(unplaced, msg)
 		}
+		underField = underField || placed
 	}
 	switch {
 	case len(unplaced) > 0:
@@ -364,6 +366,7 @@ func (f *Form) SetSubmitError(code string, fieldErrors map[string]string) {
 	case len(fieldErrors) == 0:
 		f.footerErr = code
 	}
+	return underField
 }
 
 var (

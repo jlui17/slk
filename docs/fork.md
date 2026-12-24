@@ -9053,6 +9053,36 @@ Actions and their targets (`threadpage_actions_fork.go`, `internal/gui/actions.g
   failed: sending reply: channel_not_found"); so does a sentence the
   page takes from a toast's text, which is the one for a status change
   ("Slack did not change your status (setting custom status: …).").
+  Some of the client's calls check Slack's answer themselves
+  (`parseOKResponse` and the calls written like it) and make the
+  refusal one text with nothing to unwrap: the method, Slack's code and
+  the answer's body, for the debug log ("blocks.actions: kiosk_closed
+  (body={…})"). Of that text `slackSaid` says Slack's code alone
+  (`slackbody.Code`), and `pageSafeText` cuts the body from any other
+  sentence that reaches the page (`slackbody.Strip`): the body can hold
+  what Slack echoed back of the request. The cut is made where the
+  page's sentence is made, on the text, because the client's errors are
+  upstream's and stay as they are for the log and the terminal; a test
+  against the client itself holds that each such call's refusal gives
+  its code and nothing of its body
+  (`TestARefusalGivesSlacksCodeWithoutItsBody`). A few calls write the
+  refusal with no body, the method then the code ("forwarding message:
+  chat.shareMessage: restricted_action"); `slackbody.Code` gives the
+  code alone for those too, by the methods the client writes that way,
+  named one by one. No shape of text is taken for a refusal, because a
+  cause that is none holds colons as well ("lookup slack.com: no such
+  host"). The client's own error types for a refusal
+  (`DraftRejectedError`, `CommandRejectedError`,
+  `AttachmentRejectedError`) write the same text and wrap nothing, and
+  are named there too ("Slack did not delete the draft:
+  draft_has_conflict"). `TestARefusalWrittenWithNoBodyGivesSlacksCode`
+  and `TestATypedRefusalGivesSlacksCode` read those calls and types in
+  the client's source, so one written later that `slackbody` does not
+  name fails there; the page's package may not name the client's types
+  (`boundary_test.go`), so the text is where it reads them. Rejected: a typed
+  error at each of the client's calls, which changes a dozen of
+  upstream's lines and still leaves the body in the text a toast
+  carries.
 - **No path or token in what slk says.** An outcome's reason and a toast
   kept for the page pass through `pageSafeText`, which puts "(a file on
   this machine)" for a path of two parts or more and "(a Slack token)"
@@ -11368,7 +11398,14 @@ Apps on the page (`internal/gui/form.go`, `threadpage_forms_fork.go`,
   Then the terminal form's own checks run (`ctrl+s`), and slk submits
   the form's state through the same `views.submit` as the terminal
   (`TestPageFormSubmitMatchesCtrlSInTheTerminal`). The app's errors
-  show under their fields; the form closes when Slack took it. Cancel
+  show under their fields, and the outcome says "The app did not take
+  the form. Look under its fields." only then; words for a field the
+  form does not hold show under the form ("Look under the form."). A
+  refusal that names no field is Slack's: its code shows under the
+  form, as in the terminal's, and the outcome is "Slack did not take
+  the form (code)."
+  (`TestPageFormSubmit_TheSentenceSaysWhereTheRefusalShows`). The form
+  closes when Slack took it. Cancel
   and Esc close it in Slack too (`form-close`, `views.close`), as Esc in
   the terminal.
 - **Only Submit submits**: a click on it, or Enter or Space on it. Enter
