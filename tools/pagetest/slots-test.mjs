@@ -18,7 +18,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { take, status, MACHINE_MAX, QUIET_OTHERS } from './slots.mjs';
+import { take, status, MACHINE_MAX, QUIET_OTHERS, TAKING_MS } from './slots.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const names = (dir, sub) => fs.readdirSync(path.join(dir, sub));
@@ -28,11 +28,12 @@ const names = (dir, sub) => fs.readdirSync(path.join(dir, sub));
 // dir/log, holds for holdMs (or until it is killed), and gives it back.
 // It is a landing's when PAGE_TEST_LANDING=1 says so, and asks for a
 // quiet slot when PAGE_TEST_QUIET=1 does, as a check is and does. It
-// takes its slot with the copy of slots.mjs at copy, when given one.
+// takes its slot with the copy of slots.mjs at copy, when given one, and
+// counts a waiter as taking a slot for takingMs (TAKING_MS when not given).
 if (process.argv[2] === 'taker') {
   const [dir, max, holdMs, copy] = process.argv.slice(3);
   const slots = copy ? await import(copy) : { take };
-  const slot = await slots.take({ dir, max: Number(max), quiet: process.env.PAGE_TEST_QUIET === '1', what: 'a stand-in taker' });
+  const slot = await slots.take({ dir, max: Number(max), quiet: process.env.PAGE_TEST_QUIET === '1', ...(process.env.SLOTS_TEST_TAKING_MS && { takingMs: Number(process.env.SLOTS_TEST_TAKING_MS) }), what: 'a stand-in taker' });
   fs.appendFileSync(path.join(dir, 'log'), `${process.pid} ${names(dir, 'held').length}\n`);
   await sleep(holdMs === 'forever' ? 2 ** 31 - 1 : Number(holdMs));
   slot.release();
@@ -52,8 +53,8 @@ const folder = (name) => {
   return dir;
 };
 const takers = [];
-const taker = (dir, max, holdMs, { landing = false, quiet = false, copy = '' } = {}) => {
-  const child = spawn(process.execPath, [self, 'taker', dir, String(max), String(holdMs), ...(copy ? [copy] : [])], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...(landing && { PAGE_TEST_LANDING: '1' }), ...(quiet && { PAGE_TEST_QUIET: '1' }) } });
+const taker = (dir, max, holdMs, { landing = false, quiet = false, copy = '', takingMs = null } = {}) => {
+  const child = spawn(process.execPath, [self, 'taker', dir, String(max), String(holdMs), ...(copy ? [copy] : [])], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...(landing && { PAGE_TEST_LANDING: '1' }), ...(quiet && { PAGE_TEST_QUIET: '1' }), ...(takingMs !== null && { SLOTS_TEST_TAKING_MS: String(takingMs) }) } });
   child.ended = new Promise((r) => child.on('exit', (code, signal) => r(code ?? signal)));
   takers.push(child);
   return child;
@@ -179,7 +180,9 @@ const next = (dir) => status(dir).waiting[0]?.pid;
     waiters.push(taker(dir, 2, 0));
     await until(() => names(dir, 'queue').length === i + 1);
   }
-  const landing = taker(dir, 2, 0, { landing: true });
+  // It counts the first waiter as taking a slot however long the row
+  // runs, so a busy machine cannot carry it past TAKING_MS here.
+  const landing = taker(dir, 2, 0, { landing: true, takingMs: Infinity });
   await until(() => names(dir, 'queue').length === 4);
   check("a landing's taker that asks behind three waiters has the first ticket, and status says whose it is", next(dir) === landing.pid && same(status(dir).waiting.map((w) => w.landing), [true, false, false, false]), { landing: landing.pid, queue: names(dir, 'queue').sort() });
   held.pop().release();
@@ -188,6 +191,25 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   held.pop().release();
   await ends([landing, ...waiters]);
   check('with two free it is served first, then the waiters in the order they asked', same(pids(dir), [landing, ...waiters].map((t) => t.pid)) && empty(dir), { asked: [...waiters, landing].map((t) => t.pid), served: pids(dir) });
+}
+{
+  // Past TAKING_MS no waiter can still be taking a slot it saw before the
+  // landing's ticket, so the landing's taker takes the last free one.
+  const dir = folder('landing-last-slot');
+  const held = [await take({ dir, max: 2 }), await take({ dir, max: 2 })];
+  const waiter = taker(dir, 2, 0);
+  await until(() => names(dir, 'queue').length === 1);
+  const landing = taker(dir, 2, 2000, { landing: true });
+  await until(() => names(dir, 'queue').length === 2);
+  await sleep(TAKING_MS + 300);
+  held.pop().release();
+  // Once both slots are held the waiter cannot take one, so the first
+  // taker in the log is the one that took the free slot.
+  await until(() => log(dir).length >= 1, 5000);
+  check(`with one slot free and its ticket older than ${TAKING_MS} ms, a landing's taker takes it, and the waiter does not`, same(pids(dir), [landing.pid]), { log: log(dir), status: status(dir) });
+  held.pop().release();
+  await ends([landing, waiter]);
+  check('and the waiter takes the next', same(pids(dir), [landing.pid, waiter.pid]) && empty(dir), { served: pids(dir) });
 }
 {
   // The landing's takers start as the waiters' first slots come free, so
@@ -247,7 +269,7 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   const held = [await take({ dir, max: 2 }), await take({ dir, max: 2 })];
   const waiter = taker(dir, 2, 0);
   await until(() => names(dir, 'queue').length === 1);
-  const landing = take({ dir, max: 2, landing: true });
+  const landing = take({ dir, max: 2, landing: true, takingMs: Infinity });
   held.pop().release();
   const left = !(await settles(landing, 700)) && !log(dir).length;
   waiter.kill('SIGKILL');
@@ -265,7 +287,7 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   const order = [];
   const behind = take({ dir, max }).then((s) => (order.push('waiter'), s));
   await until(() => names(dir, 'queue').length === 1);
-  const landing = take({ dir, max, landing: true }).then((s) => (order.push('landing'), s));
+  const landing = take({ dir, max, landing: true, takingMs: Infinity }).then((s) => (order.push('landing'), s));
   others.pop().release();
   const waits = !(await settles(Promise.race([landing, behind]), 700));
   others.pop().release();
@@ -374,7 +396,7 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   const passed = [await got(take({ dir, max })), await got(take({ dir, max }))];
   const order = [];
   const waiter = take({ dir, max }).then((s) => (order.push('waiter'), s));
-  const another = take({ dir, max, landing: true }).then((s) => (order.push('landing'), s));
+  const another = take({ dir, max, landing: true, takingMs: Infinity }).then((s) => (order.push('landing'), s));
   passed[0]?.release?.();
   const waits = !(await settles(Promise.race([another, waiter]), 700));
   passed[1]?.release?.();

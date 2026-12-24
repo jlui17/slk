@@ -37,8 +37,18 @@
 // ticket is the one kind written below a ticket already there, so the
 // waiter that was first may have seen itself first a moment before and
 // be taking a slot now. A landing's check counts that waiter as holding
-// one, for as long as anyone else waits: it takes a slot when two are
-// free, the other waiters take none until it has, and the cap holds.
+// one for TAKING_MS after it wrote its ticket, while anyone else waits:
+// it takes a slot then only when two are free, the other waiters take
+// none until it has, and the cap holds. After that it takes the last free
+// slot: a waiter's look at the queue and its write of its slot are a few
+// file operations, so one that looked before the landing's ticket was
+// there has taken its slot by then, and one that looks later sees the
+// ticket ahead of its own. A landing's check that finds one slot free
+// within those 3 s leaves it empty until they end. Counted for as long
+// as anyone waited, which on
+// this machine is always, one slot of the cap stood empty whenever a
+// landing's check was first (114 of 208 samples, 15 s apart, read in an
+// hour with landings running).
 // That waiter is not counted as quiet, which would hold the landing to
 // QUIET_OTHERS slots for as long as a quiet waiter is first of the
 // others: a quiet waiter that was taking its slot at that moment can
@@ -79,12 +89,12 @@
 // the same moment, when the landing's slot that made it QUIET_OTHERS
 // came back between their two looks: that quiet check too runs with one
 // more beside it (two, if a landing's ticket was also written at that
-// moment, as above). The cap still holds, as the quiet one takes its
-// slot only with QUIET_OTHERS or fewer held: those two, and a landing's
-// check that counted one waiter as taking a slot, go over the cap only
-// with MACHINE_MAX - QUIET_OTHERS - 1 slots held by a landing, 12, and
-// a landing runs 8 checks at once (the lanes of
-// tools/page-test-run.mjs).
+// moment, as above). Nor is the cap a ceiling: each waiter that takes
+// its slot on a look made before another's ticket or slot was written
+// takes one beyond it, so two at once take two. A quiet waiter whose
+// QUIET_WAIT_MS ran out takes its slot with up to MACHINE_MAX - 1 others
+// held, so it and a waiter passing it can make MACHINE_MAX + 1, and a
+// waiter stalled past TAKING_MS (below) one more.
 //
 // A slot goes back when its process exits. A process that was killed
 // leaves its files: whoever lists a folder next removes each file whose
@@ -120,6 +130,12 @@ export const TIMING_ROWS = path.join(DIR, 'timing-rows.jsonl');
 // times, in ms.
 const LANDING_BELOW = 1e12;
 const POLL_MS = 200;
+// How long a landing's waiter counts a waiter that may be taking a slot
+// (above). Each waiter stalled between those file operations for longer
+// takes one slot beyond the cap, for one check: two stalled at once take
+// two. Measured, a waiter's look at the queue to its write of its slot
+// took at most 25 ms in 600 takes at a load of 10 to 13.
+export const TAKING_MS = 3000;
 // A waiter still waiting after this fails, naming the holders: longer
 // than any queue of real checks, each of which ends at its deadline.
 const WAIT_MAX_MS = 30 * 60_000;
@@ -182,12 +198,13 @@ process.on('exit', () => drop(...mine));
 // take waits for a slot and holds it until release() or the end of the
 // process. quiet asks for a quiet one (QUIET_OTHERS), and quietWaitMs is
 // how long it holds the others up for it. landing is whether
-// a landing's gate runs the process. what says what the process runs,
-// for status. It answers how long it waited and how many others held a
+// a landing's gate runs the process, and takingMs how long after its
+// ticket a landing's counts a waiter as taking a slot (TAKING_MS). what
+// says what the process runs, for status. It answers how long it waited and how many others held a
 // slot when it took its own: more than QUIET_OTHERS for a quiet one
 // that waited its whole wait. It throws when it cannot write DIR: a
 // check never runs without a slot.
-export async function take({ dir = DIR, max = MACHINE_MAX, quiet = false, quietWaitMs = QUIET_WAIT_MS, landing = process.env.PAGE_TEST_LANDING === '1', what = '' } = {}) {
+export async function take({ dir = DIR, max = MACHINE_MAX, quiet = false, quietWaitMs = QUIET_WAIT_MS, takingMs = TAKING_MS, landing = process.env.PAGE_TEST_LANDING === '1', what = '' } = {}) {
   const id = `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   const mark = quiet ? '.quiet' : '';
   const since = Date.now();
@@ -209,6 +226,9 @@ export async function take({ dir = DIR, max = MACHINE_MAX, quiet = false, quietW
     const number = `${String(landing ? last + 1 : Math.max(Date.now(), last + 1)).padStart(15, '0')}.${id}${mark}`;
     ticket = path.join(dir, 'queue', number);
     write(ticket, note(since));
+    // The process's monotonic clock: a step of the wall clock cannot end
+    // TAKING_MS early.
+    const ticketAt = performance.now();
     drop(choosing);
     for (;;) {
       if (!live(dir, 'choosing').length) {
@@ -219,7 +239,7 @@ export async function take({ dir = DIR, max = MACHINE_MAX, quiet = false, quietW
         const holdsUp = quiet && !ahead.length && !(isPassable(number) && landingCrowds(dir, others));
         holdsUpSince = holdsUp ? holdsUpSince || Date.now() : 0;
         if (!ahead.length || (!quiet && ahead.every(isPassable) && landingCrowds(dir, others))) {
-          const taking = landing && !queue.every(isLanding) ? 1 : 0;
+          const taking = landing && performance.now() - ticketAt < takingMs && !queue.every(isLanding) ? 1 : 0;
           const quietMoment = quiet ? others.length <= QUIET_OTHERS || (holdsUp && Date.now() - holdsUpSince >= quietWaitMs) : !others.some(isQuiet) || others.length + taking <= QUIET_OTHERS;
           if (others.length + taking < max && quietMoment) {
             write(held, note(Date.now()));

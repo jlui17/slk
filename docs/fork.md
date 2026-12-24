@@ -12654,7 +12654,22 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   behind 24 such waiters, were the next 6 served). Such a ticket is the
   one kind written below a ticket already there, so the waiter that was
   first may be taking a slot at that moment: a landing's check counts it
-  as holding one and takes a slot when two are free, but not as a quiet
+  as holding one and takes a slot when two are free, for 3 s after its
+  ticket is written (`TAKING_MS`), and the last free one after that: a
+  waiter's look at the queue and its write of its slot are a few file
+  operations, so one that looked before the ticket was there has taken
+  its slot by then. Counted for as long as anyone waited, which here is
+  always, one slot stood empty whenever a landing's check was first: in
+  114 of 208 samples 15 s apart, in an hour with landings running, 15
+  were held with checks waiting. A landing's check that finds one slot
+  free within the 3 s leaves it empty until they end. Each waiter
+  stalled between those operations for longer than 3 s takes one slot
+  beyond the cap, for one check, so two stalled at once take two; a
+  waiter's look to its write took at most 25 ms in 600 takes at a load
+  of 10 to 13. The cap is not a ceiling without this either: a quiet
+  waiter whose 5 minutes ran out takes its slot with up to 15 others
+  held, and a waiter passing it at that moment makes 17. It counts that
+  waiter, but not as a quiet
   one, which would hold a landing to 3 slots for as long as a quiet
   waiter is first of the others (5 of 36 waiters were quiet when
   measured), so a quiet check that was taking its slot at that moment
