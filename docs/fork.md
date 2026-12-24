@@ -10594,8 +10594,17 @@ Reading on the page, and mark unread (`threadpage_look_fork.go`,
   arms no tick of its own, arms the page's (`schedulePageMarkFlush`), and
   the page's tick sends through `flushPendingMarks` only the staged marks
   a looked-at page shows (`flushPageSeenMarks`); the others stay staged.
-  The arrival's own check (`reduceNewMessage`) takes the look too, so a
-  looked-at arrival draws no unread dot, as a focused one draws none.
+  The arrival's own check (`reduceNewMessage`, `arrivalSeen`) takes the
+  look too, so a looked-at arrival draws no unread dot, as a focused one
+  draws none. It draws none only while the mark can go out: the
+  terminal's focus counts there as it counts for the flush (in tmux once
+  a focus report has come, and while the herdr tab is viewed), where
+  upstream takes the focus it assumes. An arrival nobody can see is
+  staged and its dot shows at once, in the page's list and the
+  terminal's (`TestAnArrivalNobodySeesShowsItsDot`). Before, an slk in
+  tmux that had no focus report yet, or one with focus in a hidden tab,
+  staged the mark and drew nothing: the dot waited for the next re-read
+  of read state, which for the page's list could be never.
   A thread opened from the page while the terminal has no focus is
   staged (`markFetchedThreadRead`) and sent the same way. The list's dot
   and count go with the mark's echo (`ChannelMarkedReadMsg`, then

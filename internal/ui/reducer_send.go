@@ -434,7 +434,7 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 			debuglog.Cache("NewMessageMsg: channel=%s ts=%s decision=active_hidden_stay_unread",
 				m.ChannelID, m.Message.TS)
 			a.notifyReadStateChanged()
-		case a.terminalFocused || a.pageSees(m.ChannelID, ""): // fork: a page looked at, threadpage_look_fork.go
+		case a.arrivalSeen(m.ChannelID): // fork: a focus a mark goes out on, or a page looked at, threadpage_look_fork.go
 			// On screen AND the user can actually see it: stage a read-
 			// cursor advance. No notifyReadStateChanged, so this event
 			// triggers no sidebar repaint -- the has_unread=true the WS

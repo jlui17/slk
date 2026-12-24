@@ -1927,7 +1927,7 @@ internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadActivity
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadDeleted		
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadReply		
 internal/ui/reducer_send.go	hook	var reduceSend	reduceEphemeral		
-internal/ui/reducer_send.go	arm	func reduceNewMessage	case a.terminalFocused|| a.pageSees(m.ChannelID, ""):		
+internal/ui/reducer_send.go	arm	func reduceNewMessage	case a.arrivalSeen(m.ChannelID):	an arrival draws no unread dot only while its mark can go out: a page looked at counts as the terminal's focus does, and the terminal's focus counts only once tmux has reported one and while slk's herdr tab is viewed; upstream takes the assumed focus alone and the dot waits for another repaint	TestAnArrivalNobodySeesShowsItsDot
 internal/ui/reducer_send.go	inplace	func reduceNewMessage			
 internal/ui/reducer_send.go	inplace	func reduceSendMessage			
 internal/ui/reducer_send.go	inplace	var reduceSend			
