@@ -243,9 +243,14 @@ async function one(tn, c, rep) {
       await js(`(window.__releaseCommits(), ${c.unmoved ? "window.__ev.push(['landed', Math.round(performance.now()), 'given', 0]), window.__landed = 1, " : ''}0)`);
       await until(() => js('window.__landed > 0'), 2000);
       await sleep(30);
-    } else await sleep(90);
+    } else await sleep(50);
     // The second press, within the page's 500 ms and 4 px of a multi-click:
-    // sent at its moment, whether what lies under it moved or not.
+    // sent at its moment, whether what lies under it moved or not. Its
+    // moment is inside the first press's act, which ends 100 ms after its
+    // release (page.js, actBackstop): a press later than that is a new
+    // act, which his keys' wait for the first click's answer stops with
+    // no mousedown and no mouseup, and the cell has missed its moment.
+    // The wait above leaves the machine half of those 100 ms to be late.
     page.refusedPress('the second press of a double click comes at its moment');
     await M('mousePressed', xy, 2);
     if (c.second) {
