@@ -95,6 +95,7 @@ groups
 layers-given-back
 threadkey
 numbered-lists
+tables
 zoom
 resize
 wire

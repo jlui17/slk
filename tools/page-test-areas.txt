@@ -39,6 +39,7 @@ box-contract
 typinghelp
 session-groups
 session-markdown
+tables
 session-options
 session-comes-back
 reload-view
@@ -106,6 +107,7 @@ commit-keeps
 scenes
 haskeys
 numbered-lists
+tables
 
 [hold-press] the hold, the gate and the press rules: where his keys go, what a press acts on, the still rule, layers and questions
 static

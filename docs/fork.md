@@ -15814,7 +15814,9 @@ Checks: `internal/markdownhtml`'s tests (each construct, the usual XSS
 corpus, every prefix, the bounds); `session-markdown.mjs` (every
 construct rendered from the fake claude's `write markdown`, hostile
 marks as text, a link's click and the still rule on a new one, wide
-blocks scroll inside, the transcript stays at its end);
+blocks scroll inside, the transcript stays at its end); `tables.mjs`
+(a table's lines, padding, row heights and the room around it, beside a
+Slack message's table);
 `no-wasm.mjs` (the page in a Chrome with V8's `--jitless`, which leaves
 no `WebAssembly`); a `static.mjs` row fails on any asset that names
 WebAssembly.
