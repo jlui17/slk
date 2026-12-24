@@ -34,8 +34,8 @@ type Press struct {
 }
 
 // Button is a button slk can press on a message: a Block Kit button in
-// one of an app's message's own actions blocks, or a legacy button on a
-// message only the user can see. It mirrors
+// one of an app's message's own actions blocks, in a container or not,
+// or a legacy button on a message only the user can see. It mirrors
 // internal/ui/messages.ButtonActions, which slk presses them through; a
 // test there holds the two together.
 type Button struct {
@@ -63,7 +63,7 @@ func Buttons(m core.MessageItem) []Button {
 	if m.BotID == "" {
 		return nil
 	}
-	for _, b := range m.Blocks {
+	for _, b := range blocks.All(m.Blocks) {
 		if v, ok := b.(blocks.ActionsBlock); ok {
 			for _, e := range v.Elements {
 				if e.Kind == "button" {
@@ -94,7 +94,7 @@ func ButtonsDrawn(m core.MessageItem) string {
 			src = append(src, att.ID, att.CallbackID, att.Actions)
 		}
 	} else {
-		for _, b := range m.Blocks {
+		for _, b := range blocks.All(m.Blocks) {
 			if v, ok := b.(blocks.ActionsBlock); ok {
 				src = append(src, v)
 			}

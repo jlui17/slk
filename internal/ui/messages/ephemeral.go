@@ -74,21 +74,7 @@ func ButtonActions(msg MessageItem) []ButtonAction {
 	if msg.BotID == "" {
 		return nil
 	}
-	card := ""
-	for _, b := range msg.Blocks {
-		switch v := b.(type) {
-		case blockkit.SectionBlock:
-			card = v.Text
-		case blockkit.ActionsBlock:
-			for i := range v.Elements {
-				if v.Elements[i].Kind == "button" {
-					out = append(out, ButtonAction{Block: &v.Elements[i], BlockID: v.BlockID, Card: card})
-				}
-			}
-			card = ""
-		}
-	}
-	return out
+	return blockButtons(msg.Blocks, nil) // fork: ephemeral_fork.go
 }
 
 // ButtonIndex is the index in ButtonActions(msg) of the Block Kit

@@ -75,7 +75,7 @@ func TestRenderPlanCollapsedIsTheHeaderOnly(t *testing.T) {
 		for i := range lines {
 			every = append(every, i)
 		}
-		if !slices.Equal(r.FoldRows, every) {
+		if !slices.Equal(foldRowsOf(r), every) {
 			t.Errorf("width %d: FoldRows = %v, want every header row %v", width, r.FoldRows, every)
 		}
 	}
@@ -89,7 +89,7 @@ func TestRenderPlanExpandedDrawsTheTasksOnAConnector(t *testing.T) {
 		if header < 1 || !strings.HasSuffix(lines[header-1], "(1 of 3 done) ▾") {
 			t.Fatalf("width %d: want the header ending in the expanded chevron, then one blank row:\n%s", width, strings.Join(lines, "\n"))
 		}
-		if len(r.FoldRows) != header || r.FoldRows[0] != 0 || r.FoldRows[header-1] != header-1 {
+		if len(r.FoldRows) != header || r.FoldRows[0].Row != 0 || r.FoldRows[header-1].Row != header-1 {
 			t.Errorf("width %d: FoldRows = %v, want exactly the %d header rows", width, r.FoldRows, header)
 		}
 		marks := []string{"●", "◐", "○"}
@@ -207,7 +207,7 @@ func TestRenderTaskTitleWhitespaceCollapses(t *testing.T) {
 
 func TestRenderPlanWithoutATitleStillHasAChevron(t *testing.T) {
 	r, lines := renderPlan(t, PlanBlock{Tasks: []TaskCardBlock{{Title: "t", Status: "complete"}}}, false, 40)
-	if len(lines) != 1 || lines[0] != "● ▸" || !slices.Equal(r.FoldRows, []int{0}) {
+	if len(lines) != 1 || lines[0] != "● ▸" || !slices.Equal(foldRowsOf(r), []int{0}) {
 		t.Errorf("lines = %q, FoldRows = %v, want the mark and the chevron to toggle", lines, r.FoldRows)
 	}
 }

@@ -54,6 +54,8 @@ func parseOne(b slack.Block) Block {
 		return parsePlan(v) // fork: plan_fork.go
 	case *slack.TaskCardBlock:
 		return parseTaskCard(v) // fork: plan_fork.go
+	case *slack.ContainerBlock:
+		return parseContainerBlock(v, 1) // fork: container_fork.go
 	default:
 		return UnknownBlock{Type: string(b.BlockType())}
 	}

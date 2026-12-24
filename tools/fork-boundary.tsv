@@ -924,9 +924,15 @@ internal/slack/view.go	decl		func Client.GetViewRaw
 internal/slackhttp/transport.go	hook	func BrowserTransport.RoundTrip	markIdempotent	a page of the boot's users.conversations walk written on a kept-alive connection the server closed is asked again on a new one, where the walk failed and the list stayed client.userBoot's subset until the next start	TestGetChannels_PageOnAConnectionTheServerClosedIsAskedAgain
 internal/slackurl/slackurl.go	inplace	func Parse			
 internal/ui/action_prompt.go	hook	func App.actionBody	messages.DropZeroWidthSpaces		
+internal/ui/action_prompt.go	hook	func App.actionChoice	.shownButtons		
+internal/ui/action_prompt.go	hook	func App.openActionPrompt	.shownButtons		
 internal/ui/action_prompt.go	hook	func App.pressAction	.interactionsHere	a press of a button on an attachment goes to the workspace slk shows at the key, as a press of a Block Kit button already does	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
+internal/ui/action_prompt.go	hook	func App.respondToSelected	.noButtonsText		
 internal/ui/action_prompt.go	inplace	func App.actionBody			
+internal/ui/action_prompt.go	inplace	func App.actionChoice		the buttons the dialog lists are the ones the pane showing the message draws (shownButtons), in place of upstream's every button of the message: a button inside a shut container is not offered until the container is opened, as in Slack	TestBListsTheButtonsOutsideAShutContainer
 internal/ui/action_prompt.go	inplace	func App.flatten			
+internal/ui/action_prompt.go	inplace	func App.openActionPrompt		the dialog opens only when the pane draws a button of the message (shownButtons), in place of upstream's any button: b on a message whose buttons are all inside shut containers opens nothing	TestBSkipsButtonsInAShutContainer
+internal/ui/action_prompt.go	inplace	func App.respondToSelected		the toast when b opens no dialog comes from noButtonsText, in place of upstream's one text: it says z opens the container when the message's buttons are all inside shut ones	TestBSkipsButtonsInAShutContainer
 internal/ui/action_prompt_queue_test.go	inplace	func TestEmptyComposerActivityShortcutDropsChannelDialog			
 internal/ui/action_prompt_queue_test.go	inplace	func TestEmptyComposerModalShortcutKeepsDialogWaiting			
 internal/ui/action_prompt_queue_test.go	inplace	func TestEmptyComposerNewMessageShortcutKeepsDialogWaiting			
@@ -1369,12 +1375,15 @@ internal/ui/messages/blockkit/image_fallback_width_test.go	hook	const legacyMinW
 internal/ui/messages/blockkit/image_fallback_width_test.go	inplace	const legacyMinWidth			
 internal/ui/messages/blockkit/integration_test.go	hook	func TestFixture_PagerDutyAlert	expandedCtx		
 internal/ui/messages/blockkit/integration_test.go	inplace	func TestFixture_PagerDutyAlert			
+internal/ui/messages/blockkit/parse.go	hook	func parseOne	parseContainerBlock		
 internal/ui/messages/blockkit/parse.go	hook	func parseOne	parsePlan		
 internal/ui/messages/blockkit/parse.go	hook	func parseOne	parseTable		
 internal/ui/messages/blockkit/parse.go	hook	func parseOne	parseTaskCard		
+internal/ui/messages/blockkit/parse.go	arm	func parseOne	case*slack.ContainerBlock:		
 internal/ui/messages/blockkit/parse.go	arm	func parseOne	case*slack.PlanBlock:		
 internal/ui/messages/blockkit/parse.go	arm	func parseOne	case*slack.TableBlock:		
 internal/ui/messages/blockkit/parse.go	arm	func parseOne	case*slack.TaskCardBlock:		
+internal/ui/messages/blockkit/render.go	hook	func appendBlock	appendContainer		
 internal/ui/messages/blockkit/render.go	hook	func appendBlock	appendPlan		
 internal/ui/messages/blockkit/render.go	hook	func appendBlock	appendRichText		
 internal/ui/messages/blockkit/render.go	hook	func appendBlock	appendTable		
@@ -1382,7 +1391,9 @@ internal/ui/messages/blockkit/render.go	hook	func appendBlock	appendTask
 internal/ui/messages/blockkit/render.go	hook	func appendContext	.renderMutedText		
 internal/ui/messages/blockkit/render.go	hook	func renderTextLines	.renderText		
 internal/ui/messages/blockkit/render.go	hook	func renderUnsupported	unsupportedStyle		
+internal/ui/messages/blockkit/render.go	arm	func RendersBody	case ContainerBlock:		
 internal/ui/messages/blockkit/render.go	arm	func RendersBody	case PlanBlock, TaskCardBlock:		
+internal/ui/messages/blockkit/render.go	arm	func appendBlock	case ContainerBlock:		
 internal/ui/messages/blockkit/render.go	arm	func appendBlock	case PlanBlock:		
 internal/ui/messages/blockkit/render.go	arm	func appendBlock	case TableBlock:		
 internal/ui/messages/blockkit/render.go	arm	func appendBlock	case TaskCardBlock:		
@@ -1400,6 +1411,7 @@ internal/ui/messages/blockkit/types.go	member	type Context	RenderMutedText
 internal/ui/messages/blockkit/types.go	member	type Context	RenderTextForWidth		
 internal/ui/messages/blockkit/types.go	member	type RenderResult	FoldRows		
 internal/ui/messages/blockkit/types.go	member	type RenderResult	SpinRows		
+internal/ui/messages/blockkit/types.go	member	type RenderResult	folds		
 internal/ui/messages/blockkit_integration_test.go	inplace	func TestRenderMessagePlainEmitsLegacyAttachment			
 internal/ui/messages/cache_drop_test.go	hook	func TestExpireStatuses_StalesHuddleStarter	usernames.FromMap		
 internal/ui/messages/cache_drop_test.go	hook	func TestPatchUserStatus_SkipsHuddleNotice	usernames.FromMap		
@@ -1417,6 +1429,8 @@ internal/ui/messages/datetoken.go	hook	func slackDateFormat	slackDateAgo
 internal/ui/messages/datetoken.go	arm	func slackDateFormat	case "{ago}":		
 internal/ui/messages/datetoken.go	inplace	func formatSlackDateTokenIn			
 internal/ui/messages/datetoken.go	inplace	var slackDateFormatRe			
+internal/ui/messages/ephemeral.go	hook	func ButtonActions	blockButtons		
+internal/ui/messages/ephemeral.go	inplace	func ButtonActions		its Block Kit buttons come from blockButtons, in place of upstream's loop over the top-level blocks: a button in a container is one b answers and a click presses, and its row is about its container, never a section outside it	TestButtonsInAContainerAreLabelledByTheContainer
 internal/ui/messages/highlight.go	hook	func HighlightSearchTerms	foldRune		
 internal/ui/messages/highlight.go	arm	func HighlightSearchTerms	case remaining> 0:		
 internal/ui/messages/highlight.go	arm	func HighlightSearchTerms	case sg.opaque:		
@@ -1434,6 +1448,8 @@ internal/ui/messages/huddle_render_test.go	inplace	func TestChannelHuddleSelecte
 internal/ui/messages/huddle_render_test.go	inplace	func TestHuddleWithRepliesIsNormalMessageByStarter			
 internal/ui/messages/image_gallery_test.go	hook	func TestGallery_NarrowPanePacksWithinTheContentWidth	GutterCols		
 internal/ui/messages/image_gallery_test.go	inplace	func TestGallery_NarrowPanePacksWithinTheContentWidth			
+internal/ui/messages/image_urls.go	hook	func blockImageURLs	containerImageURLs		
+internal/ui/messages/image_urls.go	arm	func blockImageURLs	case blocks.ContainerBlock:		
 internal/ui/messages/inline_sixel_test.go	hook	func TestRenderMessage_InlineEmojiBesideAvatar	TextCol x2		
 internal/ui/messages/inline_sixel_test.go	hook	func TestRenderMessage_InlineEmojiPlacement	TextCol x2		
 internal/ui/messages/inline_sixel_test.go	inplace	func TestRenderMessage_InlineEmojiBesideAvatar			
@@ -1632,8 +1648,9 @@ internal/ui/messages/render_message.go	hook	func RenderMessage	BlockkitContextFo
 internal/ui/messages/render_message.go	hook	func RenderMessage	CodeWidth x2		
 internal/ui/messages/render_message.go	hook	func RenderMessage	ColumnMargin x4		
 internal/ui/messages/render_message.go	hook	func RenderMessage	InteractHint		
-internal/ui/messages/render_message.go	hook	func RenderMessage	OffsetBlockRows x3		
+internal/ui/messages/render_message.go	hook	func RenderMessage	OffsetBlockRows		
 internal/ui/messages/render_message.go	hook	func RenderMessage	OffsetCodeBlockCopyLabels		
+internal/ui/messages/render_message.go	hook	func RenderMessage	OffsetFoldRows x2		
 internal/ui/messages/render_message.go	hook	func RenderMessage	PermalinkChips		
 internal/ui/messages/render_message.go	hook	func RenderMessage	PermalinkChipsOf		
 internal/ui/messages/render_message.go	hook	func RenderMessage	TextCol		
@@ -1900,7 +1917,7 @@ internal/ui/reducer_mouse.go	hook	func App.composerPopupRow	.holds
 internal/ui/reducer_mouse.go	hook	func reduceMiddleClick	.boxOf		
 internal/ui/reducer_mouse.go	hook	func reduceMiddleClick	.holds		
 internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.CodeBlockAt x2		
-internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.LinkURLAt x2		
+internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.LinkURLAt x4		
 internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.ToggleAttachmentFoldAt x2		
 internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.appHomeClick		
 internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.copyCode x2		

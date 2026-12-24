@@ -1,9 +1,23 @@
+/* ---------- The fold's mark (plans.js): one chevron for a plan's
+   title, a long card's fold row and a container's header. It points
+   right on a shut fold and down on an open one, in the colour of the
+   words beside it, lighter until the pointer is on what turns the fold.
+   Its shape is the pinned list's chevron (pinned.go), 14 px ---------- */
+.plan.folds > h3::after, .cb.folds > .cb-head .cb-title::after, .fold-row::before {
+  content: ""; display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
+  background: currentColor; opacity: 0.7; transform: rotate(90deg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.plan.folds.shut > h3::after, .cb.folds.shut > .cb-head .cb-title::after, .att.shut + .fold-row::before { transform: none; }
+.plan.folds > h3:hover::after, .cb.folds > .cb-head:hover .cb-title::after, .fold-row:hover::before { opacity: 1; }
+/* Its place: after a title's last word, and before a fold row's first. */
+.plan.folds > h3::after, .cb.folds > .cb-head .cb-title::after { margin-left: 6px; }
+.fold-row::before { margin-right: 6px; }
+
 /* ---------- A plan that folds (plans.js): its title carries the
-   chevron the terminal draws after it, and a folded plan shows only its
-   title ---------- */
+   fold's mark after it, and a folded plan shows only its title ---------- */
 .plan.folds > h3 { cursor: pointer; }
-.plan.folds > h3::after { content: "\25BE"; margin-left: 8px; font-weight: 400; color: var(--ink-muted); }
-.plan.folds.shut > h3::after { content: "\25B8"; }
 .plan.folds.shut > :not(h3) { display: none; }
 
 /* ---------- A long card that folds (plans.js): folded it shows its
@@ -15,3 +29,33 @@
   font: 400 13.5px/20px var(--label-face); color: var(--ink-muted);
 }
 .fold-row:hover { color: var(--ink); }
+
+/* ---------- A container (container.go): an app's titled group in a
+   frame, as Slack draws one, at the width Slack names (narrow 320 px,
+   standard 480, wide 640, full the message's), never wider than its
+   message. Its header is the icon, the title and the subtitle under it;
+   a line stands under the header where the app asked for one. One that
+   folds (plans.js) carries the fold's mark after its title, its header
+   is the click target and shades under the pointer, and shut it shows
+   only its header. In the message the keyboard is on the frame is a
+   step darker, where the message's tint would take the quiet one ---------- */
+.cb { --cb-line: var(--line); box-sizing: border-box; width: 480px; max-width: 100%; border: 1px solid var(--cb-line); border-radius: 10px; }
+.msg.sel .cb { --cb-line: var(--line-strong); }
+.cb.narrow { width: 320px; }
+.cb.wide { width: 640px; }
+.cb.full { width: 100%; }
+.cb-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 9px 9px 0 0; }
+.cb.shut > .cb-head { border-radius: 9px; }
+.cb.divided > .cb-head { border-bottom: 1px solid var(--cb-line); }
+.cb-icon { flex: none; width: 32px; height: 32px; border-radius: 6px; object-fit: cover; }
+.cb-titles { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cb-title { font-weight: 600; color: var(--ink-name); }
+.cb-sub { margin-top: 2px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.cb-title p { display: inline; }
+.cb-title p, .cb-sub p { margin: 0; }
+.cb-body { display: flex; flex-direction: column; gap: var(--gap-block); padding: 0 16px 12px; }
+.cb.divided > .cb-body { padding-top: 12px; }
+.cb-body > * { margin: 0; }
+.cb.folds > .cb-head { cursor: pointer; }
+.cb.folds > .cb-head:hover { background: color-mix(in srgb, var(--ink-name) 6%, transparent); }
+.cb.shut > .cb-body { display: none; }

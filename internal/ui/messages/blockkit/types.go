@@ -63,8 +63,9 @@ type RenderResult struct {
 	Hits        []HitRect               // clickable image footprints
 	ActionHits  []ActionHit             // rendered actions-block buttons (same row/col system as Lines)
 	Interactive bool                    // any interactive element rendered
-	FoldRows    []int                   // rows of Lines that hold a card's fold row (attachments_fork.go) or a plan's header
+	FoldRows    []FoldRow               // rows of Lines a click folds by (attachments_fork.go)
 	SpinRows    []int                   // rows of Lines whose plan mark turns while on screen (plan_fork.go)
+	folds       int                     // the containers that fold met so far (container_fork.go)
 }
 
 // ActionHit is the footprint of one element of an actions block, in the

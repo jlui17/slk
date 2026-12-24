@@ -110,7 +110,7 @@ behavior('tui-reading/editor-is-ctrl-x', 'in a message box in insert mode Ctrl+E
 // The fork's keys, the words the help gives each, and one of those
 // words to search the help by: its search takes no space.
 const FORKS = [
-  ['z', 'expand or collapse long cards and plans', 'collapse'],
+  ['z', 'expand or collapse folded parts', 'collapse'],
   ['t', 'zoom thread', 'zoom'],
   ['c', 'copy code block or link in message', 'block'],
   ['p / :pins', "channel's pins", 'pins'],

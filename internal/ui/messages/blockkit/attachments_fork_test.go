@@ -218,7 +218,7 @@ func TestCardFold(t *testing.T) {
 
 	r = RenderLegacy(card(6), makeCtx(), 60)
 	want = []string{"Heads up", "", "Deploy", "body line 1", "body line 2", "body line 3 …", "▸ 3 more lines · z to expand", ""}
-	if got := cells(r); !slices.Equal(got, want) || !slices.Equal(r.FoldRows, []int{6}) {
+	if got := cells(r); !slices.Equal(got, want) || !slices.Equal(foldRowsOf(r), []int{6}) {
 		t.Errorf("collapsed: card = %q folds %v, want %q folds [6]", got, r.FoldRows, want)
 	}
 	if muted := mutedStyle().Render("▸ 3 more lines · z to expand"); !strings.Contains(r.Lines[6], muted) {
@@ -227,7 +227,7 @@ func TestCardFold(t *testing.T) {
 
 	r = RenderLegacy(card(6), expandedCtx(), 60)
 	want = []string{"Heads up", "", "Deploy", "body line 1", "body line 2", "body line 3", "body line 4", "body line 5", "body line 6", "▾ z to collapse", ""}
-	if got := cells(r); !slices.Equal(got, want) || !slices.Equal(r.FoldRows, []int{9}) {
+	if got := cells(r); !slices.Equal(got, want) || !slices.Equal(foldRowsOf(r), []int{9}) {
 		t.Errorf("expanded: card = %q folds %v, want %q folds [9]", got, r.FoldRows, want)
 	}
 }
@@ -238,7 +238,7 @@ func TestEveryCardOfAMessageReportsItsFoldRow(t *testing.T) {
 	if len(r.FoldRows) != 2 {
 		t.Fatalf("FoldRows = %v, want two", r.FoldRows)
 	}
-	for _, row := range r.FoldRows {
+	for _, row := range foldRowsOf(r) {
 		if got := cells(r)[row]; got != "▸ 5 more lines · z to expand" {
 			t.Errorf("row %d is not a fold row: %q", row, got)
 		}

@@ -58,7 +58,7 @@ func appendPlan(out *RenderResult, p PlanBlock, ctx Context, width int) {
 	header := planHeaderLines(p.Title, chevron, ctx, max(width-taskIndent, 1))
 	if chevron != "" {
 		for i := range header {
-			out.FoldRows = append(out.FoldRows, len(out.Lines)+i)
+			out.FoldRows = append(out.FoldRows, FoldRow{Row: len(out.Lines) + i, Container: -1})
 		}
 	}
 	appendMarkedRows(out, planStatus(p.Tasks), mutedRows(header), " ")
@@ -238,14 +238,19 @@ func renderTextLinesMuted(text string, ctx Context, width int) []string {
 // so the text cannot add a row or restyle the screen, and runs of
 // whitespace become one space, so a leading newline leaves no gap.
 func wrapLiteral(s string, ctx Context, width int) []string {
-	s = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+	s = literalText(s)
+	if ctx.WrapText != nil {
+		s = ctx.WrapText(s, width)
+	}
+	return strings.Split(s, "\n")
+}
+
+// literalText is s on one line, as wrapLiteral wraps it.
+func literalText(s string) string {
+	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
 		}
 		return r
 	}, s)), " ")
-	if ctx.WrapText != nil {
-		s = ctx.WrapText(s, width)
-	}
-	return strings.Split(s, "\n")
 }

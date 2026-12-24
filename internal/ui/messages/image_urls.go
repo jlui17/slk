@@ -46,6 +46,8 @@ func blockImageURLs(bs []blocks.Block, add func(string)) {
 			if acc, ok := b.Accessory.(blocks.ImageAccessory); ok {
 				add(acc.URL)
 			}
+		case blocks.ContainerBlock:
+			containerImageURLs(b, add) // fork: image_urls_fork.go
 		}
 	}
 }

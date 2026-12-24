@@ -30,8 +30,9 @@ func ShowsUser(msg MessageItem, userID string) bool {
 }
 
 // walkForkBlock is walkBlocks for the block kinds the fork draws: the
-// text of each table cell and of each task's details, output and
-// sources. Titles are drawn as literal text, with no emoji image or
+// text of each table cell, of each task's details, output and sources,
+// and of a container's header and the blocks it holds. A plan's and a
+// task's titles are drawn as literal text, with no emoji image or
 // mention to resolve, so they are left out.
 func walkForkBlock(b blockkit.Block, fn func(string)) {
 	switch v := b.(type) {
@@ -49,6 +50,15 @@ func walkForkBlock(b blockkit.Block, fn func(string)) {
 		}
 	case blockkit.TaskCardBlock:
 		walkTaskCard(v, fn)
+	case blockkit.ContainerBlock:
+		// The plain title is drawn through RenderPlainText, which places
+		// emoji images in it.
+		for _, s := range []string{v.Title, blockkit.RichTextToMrkdwn(v.RichTitle), v.Subtitle} {
+			if s != "" {
+				fn(s)
+			}
+		}
+		walkBlocks(v.Children, fn)
 	}
 }
 

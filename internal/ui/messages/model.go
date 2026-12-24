@@ -84,7 +84,7 @@ type EntryPayload struct {
 
 	// AttachmentFoldRows are the rows of Lines that hold a card's fold
 	// row or a plan's header. See attachmentfold_fork.go.
-	AttachmentFoldRows []int
+	AttachmentFoldRows []blockkit.FoldRow
 
 	PlanSpinRows []int // rows of Lines whose plan mark turns (planspin_fork.go)
 

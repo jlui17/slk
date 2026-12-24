@@ -3,6 +3,9 @@ package messages
 import (
 	"slices"
 	"strings"
+
+	"github.com/gammons/slk/internal/core/blocks"
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
 )
 
 // oldestNonEphemeralTS is the ts of the oldest message of msgs that is
@@ -53,4 +56,54 @@ func (m *Model) ReplaceEphemeral(msg MessageItem) bool {
 	m.content++
 	m.dirty()
 	return true
+}
+
+// blockButtons is the Block Kit buttons of bs in the order drawn, each
+// with what its row is about (Card): the section just above the row. A
+// container is a card of its own. Inside one, a row with no section
+// above it is about the container, by its title, and no section from
+// outside reaches in; a section before a container is not the card of
+// a row after it.
+//
+// open says whether the container that is the fold'th of blocks.Folds
+// is open: the buttons inside a shut one are left out. A nil open leaves
+// none out.
+func blockButtons(bs []blockkit.Block, open func(fold int) bool) []ButtonAction {
+	var out []ButtonAction
+	fold := 0
+	var walk func(bs []blockkit.Block, title string)
+	walk = func(bs []blockkit.Block, title string) {
+		card := title
+		for _, b := range bs {
+			switch v := b.(type) {
+			case blockkit.SectionBlock:
+				card = v.Text
+			case blockkit.ActionsBlock:
+				for i := range v.Elements {
+					if v.Elements[i].Kind == "button" {
+						out = append(out, ButtonAction{Block: &v.Elements[i], BlockID: v.BlockID, Card: card})
+					}
+				}
+				card = title
+			case blockkit.ContainerBlock:
+				shut := false
+				if v.Collapsible {
+					shut = open != nil && !open(fold)
+					fold++
+				}
+				if shut {
+					fold += len(blocks.Folds(v.Children))
+				} else {
+					inner := blockkit.RichTextToDrawnMrkdwn(v.RichTitle)
+					if inner == "" {
+						inner = v.Title
+					}
+					walk(v.Children, inner)
+				}
+				card = title
+			}
+		}
+	}
+	walk(bs, "")
+	return out
 }

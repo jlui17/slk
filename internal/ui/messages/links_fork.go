@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gammons/slk/internal/core/blocks"
 	"github.com/gammons/slk/internal/ui/messages/blockkit"
 )
 
@@ -60,53 +61,70 @@ func (l *Link) learn(again Link) {
 func blockLinks(blocks []blockkit.Block) (body, below []Link) {
 	bodyAt, _ := blockkit.MessageBodyBlock(blocks)
 	for i, b := range blocks {
-		switch v := b.(type) {
-		case blockkit.RichTextBlock:
-			links := &below
-			if i == bodyAt {
-				links = &body
-			}
-			for _, l := range blockkit.RichTextLinks(v) {
-				*links = append(*links, Link{URL: l.URL, Label: l.Text, Context: l.ListItem})
-			}
-		case blockkit.SectionBlock:
-			below = append(below, ExtractLinks(v.Text)...)
-			for _, f := range v.Fields {
-				below = append(below, ExtractLinks(f)...)
-			}
-			if acc, ok := v.Accessory.(blockkit.LabelAccessory); ok && acc.URL != "" {
-				below = append(below, Link{URL: acc.URL, Label: acc.Label})
-			}
-		case blockkit.ActionsBlock:
-			for _, e := range v.Elements {
-				if e.URL != "" {
-					below = append(below, Link{URL: e.URL, Label: e.Label})
-				}
-			}
-		case blockkit.ContextBlock:
-			for _, e := range v.Elements {
-				below = append(below, ExtractLinks(e.Text)...)
-			}
-		case blockkit.PlanBlock:
-			for _, t := range v.Tasks {
-				below = append(below, taskCardLinks(t)...)
-			}
-		case blockkit.TaskCardBlock:
-			below = append(below, taskCardLinks(v)...)
-		case blockkit.TableBlock:
-			for _, row := range v.Rows {
-				for c, cell := range row {
-					for _, l := range ExtractLinks(cell) {
-						if c > 0 {
-							l.Context = row[0]
-						}
-						below = append(below, l)
-					}
-				}
-			}
+		if i == bodyAt {
+			body = append(body, linksOfBlock(b)...)
+		} else {
+			below = append(below, linksOfBlock(b)...)
 		}
 	}
 	return body, below
+}
+
+// linksOfBlock returns the links of one block, in reading order: a
+// container's are its title's, its subtitle's and those of each block
+// it holds, shut or open.
+func linksOfBlock(b blockkit.Block) []Link {
+	var links []Link
+	switch v := b.(type) {
+	case blockkit.RichTextBlock:
+		for _, l := range blockkit.RichTextLinks(v) {
+			links = append(links, Link{URL: l.URL, Label: l.Text, Context: l.ListItem})
+		}
+	case blockkit.SectionBlock:
+		links = append(links, ExtractLinks(v.Text)...)
+		for _, f := range v.Fields {
+			links = append(links, ExtractLinks(f)...)
+		}
+		if acc, ok := v.Accessory.(blockkit.LabelAccessory); ok && acc.URL != "" {
+			links = append(links, Link{URL: acc.URL, Label: acc.Label})
+		}
+	case blockkit.ActionsBlock:
+		for _, e := range v.Elements {
+			if e.URL != "" {
+				links = append(links, Link{URL: e.URL, Label: e.Label})
+			}
+		}
+	case blockkit.ContextBlock:
+		for _, e := range v.Elements {
+			links = append(links, ExtractLinks(e.Text)...)
+		}
+	case blockkit.PlanBlock:
+		for _, t := range v.Tasks {
+			links = append(links, taskCardLinks(t)...)
+		}
+	case blockkit.TaskCardBlock:
+		links = append(links, taskCardLinks(v)...)
+	case blockkit.TableBlock:
+		for _, row := range v.Rows {
+			for c, cell := range row {
+				for _, l := range ExtractLinks(cell) {
+					if c > 0 {
+						l.Context = row[0]
+					}
+					links = append(links, l)
+				}
+			}
+		}
+	case blockkit.ContainerBlock:
+		links = append(links, linksOfBlock(v.RichTitle)...)
+		if v.SubtitleMrkdwn {
+			links = append(links, ExtractLinks(v.Subtitle)...)
+		}
+		for _, child := range v.Children {
+			links = append(links, linksOfBlock(child)...)
+		}
+	}
+	return links
 }
 
 // taskCardLinks returns the links of a task's details, then its output,
@@ -131,9 +149,9 @@ func taskCardLinks(t blockkit.TaskCardBlock) []Link {
 // InteractiveHint: b presses a button (an ephemeral's legacy ones, or a
 // bot's Block Kit ones), anything else needs Slack.
 func InteractHint(msg MessageItem) string {
-	all, links := controls(msg.Blocks)
+	all, links := controls(blocks.All(msg.Blocks))
 	for _, a := range msg.LegacyAttachments {
-		n, _ := controls(a.Blocks)
+		n, _ := controls(blocks.All(a.Blocks))
 		all += n
 	}
 	if all > 0 && all == links && !(msg.Ephemeral && HasButtonActions(msg)) {
@@ -142,17 +160,17 @@ func InteractHint(msg MessageItem) string {
 	return InteractiveHint(msg)
 }
 
-// controls counts the controls blocks draw, a section's non-image
+// controls counts the controls bs draw, a section's non-image
 // accessory or an actions block's element, and the link buttons among
 // them.
-func controls(blocks []blockkit.Block) (all, links int) {
+func controls(bs []blockkit.Block) (all, links int) {
 	count := func(kind, url string) {
 		all++
 		if kind == "button" && url != "" {
 			links++
 		}
 	}
-	for _, b := range blocks {
+	for _, b := range bs {
 		switch v := b.(type) {
 		case blockkit.SectionBlock:
 			if acc, ok := v.Accessory.(blockkit.LabelAccessory); ok {

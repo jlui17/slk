@@ -16,7 +16,7 @@ import (
 func BlockkitContextFork(msg MessageItem, rc *RenderContext, emojiFlushes *[]func(io.Writer) error) blockkit.Context {
 	ctx := BlockkitContext(msg, rc, emojiFlushes)
 	channelNames := rc.ChannelNames
-	ctx.Card = CardContext(rc.ExpandedAttachments[msg.TS], channelNames)
+	ctx.Card = CardContext(rc.ExpandedAttachments, msg.TS, channelNames)
 	render := func(s string, un map[string]string, width int, textColor color.Color) string {
 		return RenderSlackMarkdownWith(s, RenderSlackMarkdownOpts{
 			UserNames:    un,

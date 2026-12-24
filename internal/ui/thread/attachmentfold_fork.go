@@ -1,6 +1,11 @@
 package thread
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/gammons/slk/internal/ui/messages"
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
+)
 
 // redraw runs View at the size it last drew when the cache is stale.
 // Events drop the cache between draws, and the cache is built inside
@@ -12,10 +17,17 @@ func (m *Model) redraw() {
 	}
 }
 
-// ToggleAttachmentFold expands or collapses every attachment card and
-// plan of the selected reply, or of the parent when it is selected. It
-// reports false, and does nothing, when that message has no card long
-// enough to fold and no plan.
+// ShownButtonActions is the buttons of msg this pane draws
+// (messages.ShownButtonActions).
+func (m *Model) ShownButtonActions(msg messages.MessageItem) []messages.ButtonAction {
+	return messages.ShownButtonActions(m.expandedAttachments, msg)
+}
+
+// ToggleAttachmentFold is z on the selected reply, or on the parent when
+// it is selected: it opens every card, plan and container of it that
+// folds when any is shut, and folds them all when every one is open
+// (messages.TurnFolds). It reports false, and does nothing, when that
+// message has nothing that folds.
 func (m *Model) ToggleAttachmentFold() bool {
 	m.redraw()
 	msg := m.SelectedReply()
@@ -29,13 +41,20 @@ func (m *Model) ToggleAttachmentFold() bool {
 		}
 		entry = &m.cache[m.selected]
 	}
-	if len(entry.AttachmentFoldRows) == 0 {
-		return false
-	}
+	return m.turnFolds(func() bool {
+		return messages.TurnFolds(m.expandedAttachments, *msg, entry.AttachmentFoldRows)
+	})
+}
+
+// turnFolds runs turn on the pane's fold state and, when it changed a
+// fold, draws the thread again.
+func (m *Model) turnFolds(turn func() bool) bool {
 	if m.expandedAttachments == nil {
 		m.expandedAttachments = map[string]bool{}
 	}
-	m.expandedAttachments[msg.TS] = !m.expandedAttachments[msg.TS]
+	if !turn() {
+		return false
+	}
 	// The message changes height: the next View brings it back into view.
 	m.list.ResetSnap()
 	m.InvalidateCache()
@@ -43,18 +62,35 @@ func (m *Model) ToggleAttachmentFold() bool {
 }
 
 // ToggleAttachmentFoldAt handles a click at pane-local row y, the frame
-// ClickAt takes: on a card's fold row or a plan's header it selects that
-// message and toggles its cards and plans.
+// ClickAt takes: on a fold row it selects that message and turns the
+// fold the row is of (messages.TurnFoldAt).
 func (m *Model) ToggleAttachmentFoldAt(y int) bool {
 	if y < m.chromeHeight {
 		return false
 	}
 	m.redraw()
 	line := y - m.chromeHeight + m.list.YOffset()
-	_, start, payload, ok := m.forkEntryAt(line)
-	if !ok || !slices.Contains(payload.AttachmentFoldRows, line-start) {
+	e, start, payload, ok := m.forkEntryAt(line)
+	if !ok {
 		return false
 	}
+	at := slices.IndexFunc(payload.AttachmentFoldRows, func(r blockkit.FoldRow) bool { return r.Row == line-start })
+	if at < 0 {
+		return false
+	}
+	row := payload.AttachmentFoldRows[at]
+	// The message is the clicked entry's, not the selection's: the click
+	// selects it too, where the pane lets a click select.
+	msg := &m.parent
+	if payload != &m.parentEntry {
+		if e.Ref >= len(m.replies) {
+			return false
+		}
+		msg = &m.replies[e.Ref]
+	}
 	m.ClickAt(y)
-	return m.ToggleAttachmentFold()
+	return m.turnFolds(func() bool {
+		messages.TurnFoldAt(m.expandedAttachments, *msg, row)
+		return true
+	})
 }

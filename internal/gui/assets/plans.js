@@ -1,10 +1,14 @@
-// Long cards and plans fold as in slk's terminal and in Slack. A plan
-// shows its title until a click on the title opens its tasks; a card
-// whose text runs long shows its first lines and a row under it saying
-// how many more there are. z on the selected message, a click on a
-// plan's title or on a card's fold row opens or folds every card and
-// plan of that message at once, as the terminal's z and its clicks do.
-// The fold is the page's own: slk is told nothing.
+// Long cards, plans and containers fold as in slk's terminal and in
+// Slack. A plan shows its title until a click on the title opens its
+// tasks; a card whose text runs long shows its first lines and a row
+// under it saying how many more there are; a container that folds
+// (container.go) shows its header, and what it holds when it is open.
+// z on the selected message opens every fold of the message when any is
+// shut and shuts them all otherwise, as the terminal's z does. A click
+// on a plan's title or on a card's fold row opens or folds every card
+// and plan of that message at once, as the terminal's click does; a
+// click on a container's header turns that container alone, as in
+// Slack. The fold is the page's own: slk is told nothing.
 //
 // Its names stay inside it: every script shares one global scope.
 (() => {
@@ -19,6 +23,15 @@
   // id: a thread's parent folds apart in the channel and in the thread,
   // as the terminal's z does in each pane.
   const opened = new Set();
+  // turned is the containers he opened or shut, by their message's
+  // element id and their place among the message's containers that
+  // fold: one he never turned shows as slk drew it, shut or open as its
+  // app asked. The place and not the block's id: Slack has an app give
+  // its blocks new ids when it updates its message, and a fold he opened
+  // stays open through that.
+  const turned = new Map(); // `${message's id} ${place}` -> open
+  const containers = (msg) => [...msg.querySelectorAll('.cb.folds')];
+  const shutFold = '.att.folds.shut, .plan.folds.shut, .cb.folds.shut';
 
   // A card's head is its author and title, its first children; the rest
   // is its body.
@@ -66,9 +79,9 @@
       }
       card.classList.add('shut');
       card.style.maxHeight = `${end - top}px`;
-      row.textContent = `▸ ${lines - shown} more lines · z to expand`;
+      row.textContent = `${lines - shown} more lines · z to expand`;
     } else {
-      row.textContent = '▾ z to collapse';
+      row.textContent = 'z to collapse';
     }
     card.classList.add('folds');
     card.after(row);
@@ -89,6 +102,13 @@
   // page under his press, and the stream's content changed size for a
   // moment. all (a resize of the window) folds every card again.
   function refold(all) {
+    // A container slk drew again comes shut or open as its app asked:
+    // what he chose goes back on it.
+    for (const [at, open] of turned) {
+      const [id, place] = at.split(' ');
+      const msg = document.getElementById(id);
+      if (msg) containers(msg)[place]?.classList.toggle('shut', !open);
+    }
     for (const row of document.querySelectorAll('.fold-row')) if (!row.previousElementSibling?.matches('.att.folds')) row.remove();
     for (const plan of document.querySelectorAll('article.msg .plan')) {
       const folds = !!plan.querySelector(':scope > h3') && !!plan.querySelector(':scope > .task');
@@ -128,19 +148,70 @@
     toggle(at.closest('article.msg').id);
   });
 
+  // held runs turn, which opens or shuts folds of the message at is in,
+  // and leaves at (the header he pressed, the message z is on) where it
+  // stood in the window, at y: a fold opens downward, under a header
+  // that stays under his pointer. Left alone, a stream at its newest
+  // message stays at its end and carries the header up (page.js,
+  // keepPlace), and the click's selection scrolls a message that
+  // reaches past the stream's edge into view. Where the stream has
+  // become too short for that (a fold shut near its end), the browser's
+  // pull into range stands, as the page's own scroll.
+  function held(at, y, turn) {
+    turn();
+    redraw();
+    const s = at.closest('.stream');
+    if (s) slk.keepScroll(s, s.scrollTop + at.getBoundingClientRect().top - y);
+  }
+
+  // A click on a container's header turns that container alone, as in
+  // Slack; a click on a link or a mention in its title, or one that ends
+  // a selection of its text, does what it does anywhere (pressSelects).
+  // Where the header stands is read as the click goes down the page, and
+  // the fold turns as it comes back up, after the column's own listeners
+  // (select.js selects the message there, and may scroll it).
+  let pressed = null; // { head, y }
+  document.addEventListener('click', (e) => {
+    const head = e.target.closest?.('.stream-in .cb.folds > .cb-head');
+    pressed = head && slk.pressSelects(e.target) ? { head, y: head.getBoundingClientRect().top } : null;
+  }, true);
+  document.addEventListener('click', () => {
+    if (!pressed) return;
+    const { head, y } = pressed;
+    pressed = null;
+    const c = head.parentElement;
+    const msg = c.closest('article.msg');
+    held(head, y, () => turned.set(`${msg.id} ${containers(msg).indexOf(c)}`, c.matches('.shut')));
+  });
+
   // z on the selected message, as in slk: it applies only to a message
-  // with a card long enough to fold, or a plan.
-  const folds = (msg) => !!msg?.el.querySelector('.att.folds, .plan.folds');
+  // with a card long enough to fold, a plan, or a container that folds.
+  // It opens them all when any is shut and shuts them all otherwise. Shut
+  // from under him (he had scrolled past the first fold's header, which
+  // is now wholly above the stream's edge), the message comes back into
+  // view, as a selection does; with that header in view nothing moves,
+  // so z and z again leave the stream where it was, at its end too.
+  const folds = (msg) => !!msg?.el.querySelector('.att.folds, .plan.folds, .cb.folds');
+  function turnAll(el) {
+    const open = !!el.querySelector(shutFold);
+    held(el, el.getBoundingClientRect().top, () => {
+      if (open) opened.add(el.id);
+      else opened.delete(el.id);
+      containers(el).forEach((c, i) => turned.set(`${el.id} ${i}`, open));
+    });
+    const head = el.querySelector('.cb.folds > .cb-head, .plan.folds > h3, .att.folds');
+    if (!open && head?.getBoundingClientRect().bottom <= el.closest('.stream')?.getBoundingClientRect().top) slk.ownScroll(el, (m) => m.scrollIntoView({ block: 'nearest' }));
+  }
   slk.action({
     name: 'fold',
-    label: 'Expand or collapse long cards and plans',
+    label: 'Expand or collapse folded parts',
     get hint() {
-      return opened.has(slk.target.message?.()?.id) ? 'Collapse' : 'Expand';
+      return slk.target.message?.()?.el.querySelector(shutFold) ? 'Expand' : 'Collapse';
     },
     key: 'z',
     order: 76,
     group: 'On the selected message',
     applies: folds,
-    run: (msg) => toggle(msg.id),
+    run: (msg) => turnAll(msg.el),
   });
 })();

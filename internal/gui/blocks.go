@@ -98,6 +98,8 @@ func (r *renderer) blocks(bs []blocks.Block) string {
 			b.WriteString(`</div>`)
 		case blocks.TaskCardBlock:
 			b.WriteString(`<div class="plan">` + r.task(v) + `</div>`)
+		case blocks.ContainerBlock:
+			b.WriteString(r.container(v)) // container.go
 		case blocks.InputBlock:
 			value := v.Value
 			if value == "" {

@@ -514,7 +514,7 @@ func reduceMouseClick(a *App, m tea.MouseClickMsg) tea.Cmd {
 		if code, hit := a.messagepane.CodeBlockAt(py, px); hit {
 			return a.copyCode(code)
 		}
-		if a.messagepane.ToggleAttachmentFoldAt(py) {
+		if a.messagepane.LinkURLAt(py, px) == "" && a.messagepane.ToggleAttachmentFoldAt(py) {
 			return nil
 		}
 		// Hit-test reactions and inline images first: a click
@@ -596,7 +596,7 @@ func reduceMouseClick(a *App, m tea.MouseClickMsg) tea.Cmd {
 		if code, hit := a.threadPanel.CodeBlockAt(py, px); hit {
 			return a.copyCode(code)
 		}
-		if a.threadPanel.ToggleAttachmentFoldAt(py) {
+		if a.threadPanel.LinkURLAt(py, px) == "" && a.threadPanel.ToggleAttachmentFoldAt(py) {
 			return nil
 		}
 		// Hit-test reactions and inline images first on the thread

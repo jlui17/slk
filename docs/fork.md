@@ -411,6 +411,76 @@ section:
   `FoldRows`), and its in-progress mark stays a still `◐` (the legacy
   branch of `render_message.go` takes no `SpinRows`); Slack lists the plan
   block for messages only, so both were left unbuilt.
+- `internal/ui/messages/blockkit/parse.go`, `render.go`, `types.go`,
+  `internal/ui/messages/render_message.go`, `model.go`, `ephemeral.go`,
+  `internal/ui/keys.go` — `container` blocks (type `ContainerBlock` in
+  `blocks_fork.go`, named so that it is not taken for
+  `block_action.go`'s `container`; parser and renderer in
+  `container_fork.go`; before, a container drew `[unsupported block:
+  container]`). Hooks: an arm in `parseOne`
+  (`case *slack.ContainerBlock: return parseContainerBlock(v)`; slack-go
+  v0.29.0 has the block, so the raw JSON goes through the one parse
+  path), an arm in `appendBlock` (`appendContainer`), and a
+  `ContainerBlock` case in `RendersBody` that returns true, which keeps
+  the `msg.Text` fallback from drawing beside the containers. The parser
+  keeps only what Slack applies: `default_collapsed` on a container that
+  folds, `has_header_divider` on one that does not, and a width that is
+  one of Slack's four (any other is standard).
+  The look is Slack's as far as cells go: the attachment card's frame
+  (`╭─╮`), the title bold with the subtitle muted under it, the blocks it
+  holds drawn by their own renderers at the inner width, and a `├──┤`
+  under the header where the app asked for the divider. A container that
+  folds carries the plan's chevron after its title (`▸` shut, `▾` open)
+  and shut is its header alone, title and subtitle, as Slack shows a
+  collapsed one. The icon is not drawn: an image the size of a cell says
+  nothing. Width: Slack's narrow, standard and wide are 320, 480 and 640
+  px, drawn as 40, 60 and 80 cells (8 px a cell), and full is the pane's
+  width; each is capped at the pane's, so in a pane narrower than 60
+  cells every container is as wide as the pane.
+  The fold is the attachment cards' own key and state. `z`
+  (`ToggleAttachmentFold`) opens every card, plan and container of the
+  selected message when any is shut and shuts them all otherwise
+  (`TurnFolds`); a click on a container's header turns that container
+  alone, as in Slack (`TurnFoldAt`), where a click on a card's fold row
+  or a plan's header still turns the cards and plans together.
+  `RenderResult.FoldRows` became `[]FoldRow`, a row and the container
+  it turns (-1 for a card's or a plan's row), and the pane's
+  `expandedAttachments` holds, beside each message's `ts`, a key per
+  container he turned (`ContainerFoldKey`: the `ts` and the container's
+  place among the message's containers that fold, in drawn order); a
+  container with no key shows as its block says. The place and not the
+  `block_id`: Slack tells an app to give a block a new id each time it
+  updates the message, so a fold keyed by id would shut under the reader
+  at every update of a report that is still being written. A host with
+  no fold (an app's Home through `HomeBlockKitContext`, a legacy
+  attachment's card: `ctx.Card.ContainerOpen` is nil) draws a container
+  open with no chevron, where a shut one could never be opened. A form
+  with a container is one slk does not draw (`View.supported`) and
+  offers in Slack, as before. Its
+  buttons are the message's: `ButtonActions` walks into containers
+  (`blockButtons`, `ephemeral_fork.go`), as the page's `Buttons` reads
+  `blocks.All`, so a button's place among the message's buttons is the
+  same whatever is shut, and a click presses the one under it. A row of
+  buttons inside a container is named by the section above it there, or
+  by the container's title, never by a section outside the container.
+  `b` lists the buttons the focused pane draws (`ShownButtonActions`,
+  `action_prompt_fork.go`): a button inside a shut container is not
+  among them, as on the page, and a message whose only buttons are shut
+  away says "Its buttons are in a collapsed container: z expands it".
+  The "b to respond" hint counts the controls inside containers too. A
+  click on a link in a folding container's header opens the link and
+  turns no fold (`reducer_mouse.go` asks `LinkURLAt` first). Its links
+  reach the link picker (`linksOfBlock`), its text the invalidation
+  walk (`walkForkBlock`), and its icon and the images inside it the
+  message's images (`containerImageURLs`), so `Load images` loads one
+  held there. Containers nest 4 deep at most (`containerDepthMost`): a
+  deeper one parses as a block slk cannot draw, so a message built to
+  nest without end costs a bounded walk. The `z` help text reads
+  "expand or collapse folded parts" (`golden/dialog_help.ansi`
+  re-blessed, that row only; the behavior test's row says it too). Not
+  built: the `layout` block, which slack-go v0.29.0 does not have (it
+  still draws `[unsupported block: layout]`), so a container inside a
+  layout, the one nesting Slack allows, is not reached.
 - `internal/ui/boundary_test.go` — the slack-go import check consults
   `tuiForkExempt` (`boundary_fork_test.go`), whose one entry is
   `blockkittest.go` → slack-go. The fork's other outside-world code lives in
@@ -9897,8 +9967,12 @@ Buttons, links and plans on the page (`internal/gui/press.go`,
 - **Long cards and plans fold on the page as in the terminal**
   (`plans.js`): a plan starts folded to its title with a chevron, and a
   card whose text runs to 6 lines or more (images not counted) shows its
-  first 3, up to its first image, with a fold row under it ("▸ 4 more
-  lines · z to expand"). `z` on the selected message, a click on a
+  first 3, up to its first image, with a fold row under it ("4 more
+  lines · z to expand", the chevron before it). The chevron is one mark
+  for every fold of the page, drawn by one rule at the head of
+  `plans.css`: the sidebar group's stroke chevron at 14 px, in the
+  colour of the words beside it at 70%, full under the pointer, pointing
+  right when shut and down when open. `z` on the selected message, a click on a
   plan's title or on a fold row opens or folds every card and plan of
   that message at once, and the click selects the message, as the
   terminal's z and its clicks do. The two numbers are blockkit's
@@ -9907,6 +9981,62 @@ Buttons, links and plans on the page (`internal/gui/press.go`,
   can fold on the page and not in a narrow terminal, or the other way.
   The fold is the page's own and starts folded on every page load; slk
   is told nothing.
+- **A container block is a titled group in a frame, and one that folds
+  opens in place** (`container.go`, `plans.js`, `plans.css`). Go draws
+  the header (the icon at 32 px, the title, the subtitle under it), a
+  line under it where the app asked for the divider, and what the
+  container holds through `r.blocks`, so a link, a mention and a button
+  inside it are the ones outside it (a button keeps its own block and
+  action ids and its place among the message's buttons: `Buttons` reads
+  `blocks.All`). The classes are the renderer's words, never the
+  block's. Width is Slack's: 320, 480 and 640 px for narrow, standard
+  and wide, the message's for full, and never wider than the message.
+  A container that folds carries the page's fold chevron after its
+  title, and its header shades under the pointer. Its frame is the
+  stronger line inside the selected message, whose tint is near the
+  quiet line in the light theme.
+  What a shut one holds is in the page and hidden, so the fold needs
+  nothing from slk and shows in the press's own frame. A click on the
+  header turns that container alone, as in Slack; `z` on the selected
+  message opens every fold when any is shut and shuts them all
+  otherwise, as the terminal's does, and the key line says which
+  (`z Expand`, `z Collapse`). What he chose is kept by the message's
+  element id and the container's place among those that fold
+  (`turned`), and goes back on the message each time slk draws it
+  again, so a reaction arriving shuts nothing he opened; a container he
+  never turned shows as the app asked. A fold opens downward: the
+  header pressed, or the message `z` is on, stays where it stood in the
+  window (`held`), in a stream at its newest message too, where the
+  page would otherwise stay at the end and carry the header up, and on
+  a message that reaches past the stream's edge, which the click's
+  selection would otherwise scroll into view under the pointer. `z`
+  that shuts a container whose header he had scrolled wholly past brings
+  the message back into view; with the header in view it moves nothing,
+  so `z` and `z` again leave a stream at its end where it was. Only a message's own container folds
+  (`r.marking`): one in an app's Home or in a legacy attachment's card
+  is drawn open, as in the terminal. `b`, Tab and the arrows skip a
+  button inside a shut container, which is not on the page to go to. A
+  link or a mention in a header takes its own click and turns no fold. `containers.mjs` holds
+  all of it on `fixture/containers`.
+
+Rejected for containers:
+
+- **The block's id as the fold's name.** Slack has an app give a block
+  a new `block_id` at each update of its message, so a fold he opened
+  in a report still being written would shut at every update. The
+  container's place among the message's containers survives that.
+- **`<details>` for the fold.** The browser would open it with no
+  script, but slk draws a changed message again whole, shut as the app
+  asked: the open state has to be kept outside the element and put back
+  either way, and the click would also need the same care with the
+  scroll.
+- **z turning only the container the keyboard is on.** The keyboard is
+  on a message, not on a part of one; the page's and the terminal's
+  folds already turn by message, and the pointer is there for one
+  container.
+- **Leaving the scroll to the page's place keeper.** At the stream's
+  end it keeps the end, so an opened container pushed its own header
+  up and out of view under the pointer.
 
 Rejected for buttons and links:
 

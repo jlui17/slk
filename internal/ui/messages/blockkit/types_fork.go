@@ -12,6 +12,8 @@ type (
 	TaskCardSource = blocks.TaskCardSource
 )
 
+type ContainerBlock = blocks.ContainerBlock
+
 func (ctx Context) renderText(s string, width int) string {
 	if ctx.RenderTextForWidth != nil {
 		return ctx.RenderTextForWidth(s, ctx.UserNames, width)

@@ -88,6 +88,7 @@ header-menu-place
 threadkey
 zoom
 fold
+containers
 read
 views
 jump

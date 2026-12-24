@@ -1021,6 +1021,7 @@ const keepCallers = [
   ['target.js', 'if (by) slk.keepScroll(stream, stream.scrollTop + by);', 'placeLayer: the smallest scroll that shows the layer his act opened'],
   ['more.js', 'if (s) slk.keepScroll(s, s.scrollTop);', 'More closed: the top the browser pulled back into range is the page\'s'],
   ['react.js', 'if (stream && !host) slk.keepScroll(stream, stream.scrollTop);', 'the emoji picker closed: the same'],
+  ['plans.js', 'if (s) slk.keepScroll(s, s.scrollTop + at.getBoundingClientRect().top - y);', "a fold turned (a click on a container's header, z): the header pressed, or the message z is on, stays where it stood, in a stream at its end too"],
   ['threadstate.js', 'if (top < 12) slk.keepScroll(stream, stream.scrollTop + top - 12);', "a pinned thread opened at its newest message: the smallest scroll that shows its New line, only while the stream is at its end"],
   ['page.js', "slk.keepScroll(s, want === 'end' ? s.scrollHeight : want);", 'givePlacesBack: a batch of parts and marks ends with each stream where it was, or at its end, where the browser pulled it back into range in the middle of the batch'],
 ];

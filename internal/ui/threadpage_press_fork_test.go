@@ -18,6 +18,7 @@ import (
 	"github.com/gammons/slk/internal/gui"
 	"github.com/gammons/slk/internal/ids"
 	"github.com/gammons/slk/internal/ui/messages"
+	"github.com/gammons/slk/internal/ui/messages/blockkit/blockkittest"
 )
 
 // pressThread is a thread whose parent is an app's card with two
@@ -276,10 +277,12 @@ func TestPageButtonsMatchTheTerminal(t *testing.T) {
 	bare.LegacyAttachments[0].Actions[1].Confirm = &blocks.ActionConfirm{}
 	bare.LegacyAttachments[0].Actions[2].ID = ""
 	bare.LegacyAttachments[0].Actions = append(bare.LegacyAttachments[0].Actions, blocks.LegacyAction{Name: "pick", Type: "select", Text: "Pick"})
+	// A button inside a container, and a row of buttons after it.
+	inContainer := messages.MessageItem{TS: "8.0", BotID: "B01", Blocks: append(blockkittest.ContainerWithButton("U1", "https://kiosk.example/runbook"), cardRow("after it", "later")...)}
 
 	drawn := regexp.MustCompile(`<button type="button" class="btn press[^"]*" data-index="(\d+)" data-block="([^"]*)" data-action="([^"]*)" data-drawn="[^"]*"([^>]*)>([^<]*)</button>`)
 	store := readStore(t)
-	for _, m := range []messages.MessageItem{parent, replies[0], twoCards, noBot, ephBlocks, legacyOnPost, accessory, nested, bare} {
+	for _, m := range []messages.MessageItem{parent, replies[0], twoCards, noBot, ephBlocks, legacyOnPost, accessory, nested, bare, inContainer} {
 		want := messages.ButtonActions(m)
 		store.SetThread(gui.Thread{ChannelID: "C1", ThreadTS: m.TS, Parent: m, Now: time.Unix(1, 0)})
 		page, _ := storePage(store)

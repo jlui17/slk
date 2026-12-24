@@ -23,9 +23,27 @@ const (
 	cardFrameCols = stripeCol
 )
 
+// FoldRow is a row of RenderResult.Lines a click folds by: a card's fold
+// row, a plan's header row, or a header row of a container that folds.
+type FoldRow struct {
+	Row int
+	// Container is the container the row is the header of, as its place
+	// in blocks.Folds of the message's blocks; -1 on a card's row and a
+	// plan's, which fold with the message's other cards and plans.
+	Container int
+}
+
 // CardContext is what the host knows and a card needs.
 type CardContext struct {
-	Expanded     bool              // the message's cards show in full
+	Expanded bool // the message's cards and plans show in full
+	// ContainerOpen is the reader's choice for a container of the
+	// message that folds, by its place in blocks.Folds: open or shut,
+	// and chosen false when he turned it neither way, which leaves it
+	// as its block says. Nil in a host with no key or click that folds
+	// (a Home view, a form): a container is then drawn open, with no
+	// chevron.
+	ContainerOpen func(fold int) (open, chosen bool)
+
 	ChannelNames map[string]string // channel ID -> name, for a linked message's header
 	Now          time.Time         // a linked message's time reads against it
 	TimeFormat   string            // the host's clock format, a time.Format layout
@@ -68,6 +86,9 @@ func appendCard(out *RenderResult, a LegacyAttachment, ctx Context, width int) {
 		a.Text = ""
 	}
 
+	// A container among the card's blocks is drawn open: the card's own
+	// fold is the fold here.
+	ctx.Card.ContainerOpen = nil
 	var inner RenderResult
 	appendLegacyAttachment(&inner, a, ctx, innerW+stripeCol)
 	stripe := lipgloss.NewStyle().Foreground(lipgloss.Color(ResolveAttachmentColor(a.Color))).Render(stripeGlyph) + " "
@@ -132,7 +153,7 @@ func appendCard(out *RenderResult, a LegacyAttachment, ctx Context, width int) {
 		out.Lines = append(out.Lines, boxed(l))
 	}
 	if foldRow != "" {
-		out.FoldRows = append(out.FoldRows, len(out.Lines))
+		out.FoldRows = append(out.FoldRows, FoldRow{Row: len(out.Lines), Container: -1})
 		out.Lines = append(out.Lines, boxed(mutedStyle().Render(foldRow)))
 	}
 	out.Lines = append(out.Lines, border.Render("╰"+rule+"╯"))

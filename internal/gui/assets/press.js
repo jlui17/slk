@@ -212,15 +212,17 @@
   // ---------- The keyboard on the buttons ----------
 
   // b puts the keyboard on the selected message's buttons, first one
-  // first, as b answers a message's buttons in slk.
+  // first, as b answers a message's buttons in slk. A button inside a
+  // container that is shut (plans.js) is not on the page to go to.
+  const shownButtons = (el) => pressButtons(el).filter((b) => !b.closest('.cb.shut'));
   slk.action({
     name: 'buttons',
     label: 'Respond',
     key: 'b',
     order: 60,
     group: 'On the selected message',
-    applies: (msg) => !!msg && pressButtons(msg.el).length > 0,
-    run: (msg) => slk.cursor(pressButtons(msg.el)[0]),
+    applies: (msg) => !!msg && shownButtons(msg.el).length > 0,
+    run: (msg) => slk.cursor(shownButtons(msg.el)[0]),
   });
 
   // On the buttons: Tab or the arrows move between them, Enter presses,
@@ -232,7 +234,7 @@
     const d = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : steps[e.key];
     if (d !== undefined) {
       e.preventDefault();
-      const all = pressButtons(t.closest('article.msg'));
+      const all = shownButtons(t.closest('article.msg'));
       slk.cursor(all[(all.indexOf(t) + d + all.length) % all.length]);
     } else if (e.key === 'Enter') {
       e.preventDefault();

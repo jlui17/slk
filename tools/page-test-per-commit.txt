@@ -91,6 +91,7 @@ draftpreview
 searchhere
 press-into-view
 fold
+containers
 groups
 layers-given-back
 threadkey

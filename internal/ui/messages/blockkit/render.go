@@ -67,6 +67,8 @@ func RendersBody(blocks []Block) bool {
 			}
 		case PlanBlock, TaskCardBlock:
 			return true // fork: plan_fork.go
+		case ContainerBlock:
+			return true // fork: container_fork.go
 		case InputBlock:
 			if v.Label != "" || v.Placeholder != "" || v.Value != "" {
 				return true
@@ -107,6 +109,8 @@ func appendBlock(out *RenderResult, b Block, ctx Context, width int, recordHits 
 		appendPlan(out, v, ctx, width) // fork: plan_fork.go
 	case TaskCardBlock:
 		appendTask(out, v, ctx, width, " ") // fork: plan_fork.go
+	case ContainerBlock:
+		appendContainer(out, v, ctx, width, recordHits) // fork: container_fork.go
 	case UnknownBlock:
 		out.Lines = append(out.Lines, renderUnsupported(v.Type, width))
 	default:

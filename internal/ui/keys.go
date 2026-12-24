@@ -236,7 +236,7 @@ func DefaultKeyMap() KeyMap {
 		// fills the terminal; f again returns to the panes.
 		ToggleFullscreen: key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "toggle fullscreen for focused pane")),
 		// fork: attachment_fold.go
-		ToggleAttachmentFold: key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "expand or collapse long cards and plans")),
+		ToggleAttachmentFold: key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "expand or collapse folded parts")),
 		// fork: appshortcuts.go
 		MessageActions: key.NewBinding(key.WithKeys("."), key.WithHelp(".", "run an app's shortcut on message")),
 		// fork: apphome.go

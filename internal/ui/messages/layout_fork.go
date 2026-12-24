@@ -11,6 +11,7 @@ import (
 
 	"github.com/gammons/slk/internal/bubbles/entrylist"
 	"github.com/gammons/slk/internal/core"
+	"github.com/gammons/slk/internal/ui/messages/blockkit"
 	"github.com/gammons/slk/internal/ui/styles"
 )
 
@@ -295,10 +296,10 @@ func placeBlockRows(out *RenderedMessage, sixel []SixelImage, buttons []entrylis
 		start[i+1] = start[i] + rows
 	}
 	at := func(row int) int { return start[row-base] }
-	var fold []int
+	var fold []blockkit.FoldRow
 	for _, r := range out.AttachmentFoldRows {
-		for y := at(r); y < at(r+1); y++ {
-			fold = append(fold, y)
+		for y := at(r.Row); y < at(r.Row+1); y++ {
+			fold = append(fold, blockkit.FoldRow{Row: y, Container: r.Container})
 		}
 	}
 	out.AttachmentFoldRows = fold

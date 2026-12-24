@@ -84,7 +84,7 @@ func (a *App) findActionMessage(ref actionPromptRef) (messages.MessageItem, bool
 // message is no longer shown or has no buttons.
 func (a *App) openActionPrompt(ref actionPromptRef) bool {
 	msg, ok := a.findActionMessage(ref)
-	if !ok || !messages.HasButtonActions(msg) {
+	if !ok || len(a.shownButtons(ref, msg)) == 0 { // fork: action_prompt_fork.go
 		return false
 	}
 	kept := a.actionQueue[:0]
@@ -140,7 +140,7 @@ func (a *App) resetActionPrompts() {
 // with more than one actions block), it first asks which card, labelled
 // with the card's first line, and then shows that card's buttons.
 func (a *App) actionChoice(ref actionPromptRef, msg messages.MessageItem) confirmprompt.Choice {
-	all := messages.ButtonActions(msg)
+	all := a.shownButtons(ref, msg) // fork: action_prompt_fork.go
 	groups := buttonGroups(all)
 	if len(groups) < 2 {
 		body := a.actionBody(msg)
@@ -450,7 +450,7 @@ func (a *App) selectedMessageInFocus() (messages.MessageItem, actionPromptRef, b
 func (a *App) respondToSelected() tea.Cmd {
 	msg, ref, ok := a.selectedMessageInFocus()
 	if !ok || !messages.HasButtonActions(msg) || !a.openActionPrompt(ref) {
-		return toastCmd("No buttons on this message")
+		return toastCmd(a.noButtonsText(ref, msg)) // fork: action_prompt_fork.go
 	}
 	return nil
 }

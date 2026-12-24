@@ -41,9 +41,11 @@ func (m *Model) headerRowLine(width int) string {
 
 // HomeBlockKitContext renders an app's Home tab the way this pane
 // renders a message's blocks: the same user, channel and emoji names.
-// Images draw as their links.
+// Images draw as their links, and a container is drawn open: the Home
+// keeps no folds.
 func (m *Model) HomeBlockKitContext() blockkit.Context {
 	ctx := BlockkitContextFork(MessageItem{}, m.renderContext(), nil)
 	ctx.Fetcher = nil
+	ctx.Card.ContainerOpen = nil
 	return ctx
 }

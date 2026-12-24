@@ -35,6 +35,7 @@ await sleep(600);
 
 const sel = (id) => page.asReader(`(() => { const el = document.getElementById(${JSON.stringify(id)}); slk.focusColumn?.(el.closest('.stream-in')); select(el); el.scrollIntoView({ block: 'center' }); document.activeElement?.blur?.(); slk.keyline(); })()`);
 const state = (id) => js(`(() => {
+  const mark = (el, pseudo) => { const c = el && getComputedStyle(el, pseudo); return c && c.content !== 'none' ? c.width + ' ' + (c.transform === 'none' ? 'right' : 'down') : ''; };
   const m = document.getElementById(${JSON.stringify(id)});
   const card = m.querySelector('.att');
   const plan = m.querySelector('.plan');
@@ -46,21 +47,24 @@ const state = (id) => js(`(() => {
     // The paragraphs whose line shows whole: each card line is one here.
     lines: card ? [...card.querySelectorAll('p')].filter((p) => p.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom + 1).length : 0,
     plan: plan ? (plan.classList.contains('shut') ? 'shut' : 'open') : '',
+    // The fold's mark (plans.css): its width, and where it points.
+    rowMark: mark(m.querySelector('.fold-row'), '::before'), planMark: mark(plan?.querySelector('h3'), '::after'),
   };
 })()`);
 const hints = () => js("[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim())");
 
 let st = await state('m-11.0');
-check('a long card shows folded, three lines of its body and a row saying how many more', st.folds && st.shut && st.lines === 3 && st.row === '▸ 4 more lines · z to expand', st);
+check('a long card shows folded, three lines of its body and a row saying how many more, the fold\'s mark before it pointing right', st.folds && st.shut && st.lines === 3 && st.row === '4 more lines · z to expand' && st.rowMark === '14px right', st);
 st = await state('m-12.0');
 check('a short card does not fold and has no fold row', !st.folds && !st.row, st);
-check('a plan shows folded', (await state('m-13.0')).plan === 'shut');
+st = await state('m-13.0');
+check('a plan shows folded, the same mark after its title', st.plan === 'shut' && st.planMark === '14px right', st);
 
 await sel('m-11.0');
 check('the key line offers z Expand on a message with a long card', (await hints()).includes('z Expand'), await hints());
 await page.key('z');
 st = await state('m-11.0');
-check('z opens the selected message\'s card whole, and its row says z folds it', st.folds && !st.shut && st.whole && st.row === '▾ z to collapse', st);
+check('z opens the selected message\'s card whole, and its row says z folds it, its mark pointing down', st.folds && !st.shut && st.whole && st.row === 'z to collapse' && st.rowMark === '14px down', st);
 check('the key line then offers z Collapse', (await hints()).includes('z Collapse'), await hints());
 s.push('thread');
 await sleep(400);
