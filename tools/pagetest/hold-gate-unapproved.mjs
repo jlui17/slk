@@ -13,8 +13,15 @@
 // before a hold (the page's own reads and saves, posted with no act,
 // aside), and that hold names the changed part (its name on the banner)
 // with a true cause (what changed under a layer when one was open, else
-// slk's move). At 760 one column shows, so neither start has the other
-// column on screen: those starts are listed, not walked. Invented content.
+// slk's move). At 760 one column shows. In the t3 look it is the
+// keyboard's (picker.css): from the reply box the channel is not on
+// screen, and that start is listed, not walked; from the message box the
+// thread slk puts takes the one column and his keys, with a hold that
+// names it. He has no hold to end from the box there, and ending that one
+// approves the thread, so each press comes while it stands, on each
+// control that shows (the hold makes the page inert: the pointer shows no
+// message's bar). In the slk look the thread covers the channel, and both
+// starts are listed. Invented content.
 import { check, page, reset, caughtUp } from './holdwalk/table.mjs';
 import { state, s, js, sel, until, P } from './layers/setup.mjs';
 import { done, sleep, deadlineIn } from './lib.mjs';
@@ -35,7 +42,9 @@ const starts = [
 // What can be pressed in roots, on screen and on top: [key, x, y]. One of
 // each kind: a control by its class and its words, a message's text, time
 // or author by its class alone (the same code takes each message's).
-const pressable = (roots) => js(`(() => {
+// under: a hold stands, the page is inert and no point of it answers
+// with its element, so a control that shows is taken as on top.
+const pressable = (roots, under = false) => js(`(() => {
   const seen = new Set(); const out = [];
   for (const root of ${JSON.stringify(roots)}.map((r) => document.querySelector(r)).filter(Boolean)) {
     if (!root.getClientRects().length) continue;
@@ -45,7 +54,7 @@ const pressable = (roots) => js(`(() => {
       if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
       const x = Math.round(r.left + Math.min(r.width / 2, 20)), y = Math.round(r.top + Math.min(r.height / 2, 10));
       const top = document.elementFromPoint(x, y);
-      if (!top || !(e === top || e.contains(top))) continue;
+      if (!${under} && (!top || !(e === top || e.contains(top)))) continue;
       const words = e.matches('button, [role=button], a[href], summary, select, .chan') ? (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 24) : '';
       const k = [e.tagName, (typeof e.className === 'string' ? e.className : '').split(' ').filter(Boolean).slice(0, 2).join('.'), words, e.closest('article.msg') ? 'of a message' : ''].join(' ');
       if (seen.has(k)) continue;
@@ -76,9 +85,9 @@ async function controlsOf(st) {
   }
   return list;
 }
-const pressKey = async (st, k, id) => {
+const pressKey = async (st, k, id, under = false) => {
   if (id && !(await hover(id))) throw new Error(`no point of ${id}`);
-  const hit = (await pressable(st.roots)).find(([x]) => x === k);
+  const hit = (await pressable(st.roots, under)).find(([x]) => x === k);
   if (!hit) throw new Error(`gone: ${k}`);
   await page.mouse(hit[1], hit[2], true);
 };
@@ -99,11 +108,15 @@ async function begin(st, w) {
   await page.endHold();
   return true;
 }
-async function change(st) {
+// keep: a hold that took his keys to the changed part (its head: "Your
+// keys are now in a different thread") is left standing, since ending it
+// approves the part.
+async function change(st, keep = false) {
   st.make();
   await caughtUp();
   await sleep(200);
   const said = await bannerText();
+  if (keep && (await page.banner())?.head === 'different') return said;
   for (let i = 0; i < 3 && (await held()); i++) { await page.endHold(); await sleep(80); }
   return said;
 }
@@ -134,6 +147,7 @@ const unreached = [];
 // judge presses with press() and reads what left the page and the hold.
 async function judge(r, st, pressIt) {
   const n0 = s.posts.length;
+  r.standing = await held(); // the hold slk's change raised, which took his keys to the changed part
   page.refusedPress('a press in the part slk changed holds at its start');
   await pressIt();
   await sleep(300);
@@ -156,8 +170,14 @@ for (const w of [1440, 760]) {
       const r = { w, start: st.name, press: id ? `${k} (on the bar of ${id})` : k };
       try {
         await begin(st, w);
-        r.first = await change(st);
-        await judge(r, st, () => pressKey(st, k, id));
+        r.first = await change(st, true);
+        const under = await held();
+        if (under && id) {
+          console.log('INFO', JSON.stringify({ ...r, left: 'no bar shows under the hold' }));
+          await tidy();
+          continue;
+        }
+        await judge(r, st, () => pressKey(st, k, id, under));
       } catch (e) {
         r.error = String(e).slice(0, 200);
       }
@@ -222,13 +242,31 @@ for (const w of [1440, 760]) {
     }
   }
 }
+// Once he ended the hold that took his keys to slk's thread, the thread
+// is where he approved his keys: a press there acts, on the thread the
+// hold named.
+const t3 = (await js('document.documentElement.dataset.look')) === 't3';
+if (t3) {
+  await begin(starts[1], 760);
+  const said = await change(starts[1]);
+  await page.endHold();
+  const n0 = s.posts.length;
+  await page.click('#head .where');
+  await sleep(300);
+  await caughtUp();
+  const sent = asked(n0);
+  check('at 760, after he ends the hold that named slk\'s thread, a press on its back link closes that thread and no other', /different thread/.test(said) && starts[1].name_.test(said) && sent.length === 1 && sent[0] === `close-thread C1/${OTHER}` && !(await held()), { said, sent });
+  await tidy();
+}
 await reset({ thread: true, w: 1440 });
 const pressed = out.filter((r) => !r.skipped && !r.error);
 check(`every press in the changed part holds before anything leaves the page, naming it with a true cause (${pressed.length} presses; ${out.filter((r) => r.skipped).length} items of ${new Set(out.filter((r) => r.skipped).map((r) => r.start + r.press.split(', then')[0])).size} layers the change closed)`,
   pressed.length > 0 && !pressed.some((r) => r.bad), pressed.filter((r) => r.bad).map((r) => [r.w, r.start, r.press, r.held, r.asked, r.opened, r.banner]));
-// At 760 one column shows: the other column, which slk changed, is not on
-// screen from either box (the channel under the open thread; the message
-// box under it too).
+// At 760 one column shows. A start is listed when the changed column is
+// not on screen (the channel, from the reply box; in the slk look the
+// thread covers the channel, and the message box under it does not show
+// either). Else slk's thread took the one column and his keys, and every
+// press of that start came while the hold that names it stood.
 // Every layer a press in the changed column opened before slk's change
 // is closed by that change: one opened for a message when its message is
 // no longer the target (target.js, settle, inside slk's apply), and the
@@ -239,7 +277,11 @@ const stayed = out.filter((r) => r.layer && !r.error && !r.skipped);
 const closedBy = [...new Set(out.filter((r) => r.skipped).map((r) => `${r.w} ${r.layer} from ${r.press.split(', then')[0].replace(/ \(on the bar of [^)]*\)/, '')}`))];
 console.log('INFO', JSON.stringify({ closedBy }));
 check(`every layer opened in the changed column before slk's change is closed by it (${closedBy.length} layers)`, closedBy.length > 0 && !stayed.length, stayed.map((r) => [r.w, r.start, r.press]));
-check('at 1440 both starts are walked, and at 760 neither shows the other column', starts.every((st) => out.some((r) => r.w === 1440 && r.start === st.name)) && unreached.length === 2 && unreached.every((u) => u.startsWith('760: ')), { unreached });
+const stood = out.filter((r) => r.w === 760);
+check(`at 1440 both starts are walked; at 760 ${t3 ? 'the reply box shows nothing of the changed channel, and the thread slk put takes the one column and his keys: every press there comes while the hold that names it stands' : 'neither shows the other column'} (${stood.length} presses)`,
+  starts.every((st) => out.some((r) => r.w === 1440 && r.start === st.name && !r.standing)) && unreached.every((u) => u.startsWith('760: ')) &&
+  (t3 ? unreached.length === 1 && unreached[0].includes(starts[0].name) && stood.length > 0 && stood.every((r) => r.start === starts[1].name && r.standing) : unreached.length === 2 && !stood.length),
+  { unreached, stood: stood.map((r) => [r.start, r.press, r.standing]) });
 console.log('INFO', JSON.stringify({ unreached }));
 check('no cell errors', !out.some((r) => r.error), out.filter((r) => r.error).map((r) => [r.w, r.start, r.press, r.error]));
 // The guard's own refusal (the cell above) is the one error expected.

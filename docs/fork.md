@@ -7325,8 +7325,13 @@ The frame (`index.html`, `page.css`, `page.js`):
       pointer), and every item of each layer a press there opens,
       opened before slk's change: no request leaves the page before a
       hold that names the changed part with a true cause. At 760 one
-      column shows, so neither start has the other column on screen;
-      the walk lists them. It presses no link to find layers: a link
+      column shows, the keyboard's in the t3 look: from the reply box
+      the changed channel is not on screen, and the walk lists that
+      start; from the message box the thread slk puts takes the one
+      column and his keys with a hold that names it, and the walk
+      presses each control while that hold stands, since ending it
+      approves the thread. In the slk look the thread covers the
+      channel and the walk lists both starts. It presses no link to find layers: a link
       opens nothing over the page, and one the browser opens in a tab
       of its own hides the page. The cells that need the mixed
       state make it by a focus that is no act of his.
