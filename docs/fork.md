@@ -4846,7 +4846,15 @@ How it runs:
   open); it fails with "slk went to another conversation before the link
   opened." when something else replaced it, and with "slk could not open
   the linked message." when slk dropped it unfound, where the terminal
-  toasts. A press on an app's Home settles when its answers do, the same
+  toasts. A link slk cannot open itself (a conversation it does not
+  have, a workspace it is not signed in to) goes to the browser, as in
+  the terminal, and moves nothing: it is `done` when the browser opened,
+  and fails with "slk could not open the link, in slk or in the
+  browser." when it did not (`ToastMsg.landFailed`: the opener's "Failed
+  to open link" as the move's last answer). The sentence names no
+  cause, because the opener's answer does not say why slk handed the
+  link over, and a link button on an app's Home ends there too. A press
+  on an app's Home settles when its answers do, the same
   as a link, and a link it opens into another workspace goes to the
   browser, as Enter's does, and moves nothing. A form slk ties to a
   request settles in the commit that opens it.

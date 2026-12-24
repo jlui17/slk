@@ -58,6 +58,17 @@ func (a *App) reducePageLanded(m pageLandedMsg) tea.Cmd {
 // did not.
 type landFailure interface{ landFailed() string }
 
+// landFailed is the one toast that says a move failed: the browser
+// opener's (openURLCmd), the last answer of a link slk cannot open
+// itself and handed to the browser, which did not open. A browser that
+// opens answers nothing, and the move is done.
+func (m ToastMsg) landFailed() string {
+	if m.Text != "Failed to open link" {
+		return ""
+	}
+	return "slk could not open the link, in slk or in the browser."
+}
+
 // A move that lands as a link's navigation (pendingLinkNav: a link, a
 // row of Activity or Drafts, a search result) moves slk's place again
 // when the navigation ends: its thread opens, or its message is found.
