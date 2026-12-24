@@ -295,8 +295,13 @@ func sessionItemHTML(it SessionItem) string {
 	case SessionItemYou:
 		return `<div class="sp-you"><p>` + strings.ReplaceAll(esc(it.Text), "\n", "<br>") + `</p></div>`
 	case SessionItemText:
-		// A text still coming is the Markdown of what has come so far.
+		// A text still coming is the Markdown of what has come so far
+		// (shown). With nothing of it to draw yet (it starts with a
+		// table's head) it has no element.
 		if it.Coming {
+			if strings.TrimSpace(it.shown()) == "" {
+				return ""
+			}
 			return `<div class="sp-text" data-coming="true">` + it.markdown() + `</div>`
 		}
 		return `<div class="sp-text">` + it.markdown() + `</div>` // sessiontexts.go

@@ -81,3 +81,33 @@ func TestRenderSessionPanel_ATextThatIsStillComing(t *testing.T) {
 		}
 	}
 }
+
+// While a text comes the line of what runs now says so: "Writing" under
+// the arc, in the element and the place "Thinking" has, which it says
+// again once the text is whole.
+func TestRenderSessionPanel_TheLineOfWhatRunsNowSaysWritingWhileATextComes(t *testing.T) {
+	line := func(word string) string {
+		return `<p class="sp-working">` + pinnedIcon(string(pinned.ShapeArc), "spin") + `<span class="sp-verb">` + word + `</span></p>`
+	}
+	v := sessionPanelOf(pinned.StateWorking)
+	v.Items = []SessionItem{{Kind: SessionItemYou, Text: "go"}, {Kind: SessionItemText, Coming: true, Text: "The build pas"}}
+	coming := renderSessionPanel(v)
+	if !strings.Contains(coming, line("Writing")) || strings.Contains(coming, "Thinking") {
+		t.Errorf("while a text comes the line does not say Writing alone:\n%s", coming)
+	}
+	v.Items[1] = SessionItem{Kind: SessionItemText, Text: "The build passes."}
+	whole := renderSessionPanel(v)
+	if !strings.Contains(whole, line("Thinking")) || strings.Contains(whole, "Writing") {
+		t.Errorf("after the text's whole line the line does not say Thinking alone:\n%s", whole)
+	}
+	// The same line in the same place: after the text, the transcript's last.
+	if at := strings.Index(coming, line("Writing")); at < strings.Index(coming, "The build pas") || strings.Replace(coming[at:], line("Writing"), line("Thinking"), 1) != whole[strings.Index(whole, line("Thinking")):] {
+		t.Errorf("what follows the text is not the same but for the word:\n%s\n%s", coming, whole)
+	}
+	// With an ask open the line is the ask's, whatever comes.
+	v.Items[1] = SessionItem{Kind: SessionItemText, Coming: true, Text: "The build pas"}
+	v.Ask = &SessionAsk{Tool: "Bash", Detail: "git push"}
+	if got := renderSessionPanel(v); strings.Contains(got, "Writing") {
+		t.Errorf("with an ask open the line says Writing:\n%s", got)
+	}
+}

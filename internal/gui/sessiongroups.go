@@ -126,7 +126,7 @@ func sessionItemsHTML(v SessionPanel) (lines, now string) {
 					// It has not run: it waits on the open ask, or behind
 					// the call that does. The line at the end says so.
 				case runs(k):
-					now = sessionNowHTML(v, &items[k])
+					now = sessionNowHTML(v, &items[k], false)
 				default:
 					run, ats = append(run, it), append(ats, v.Earlier+k)
 				}
@@ -140,7 +140,7 @@ func sessionItemsHTML(v SessionPanel) (lines, now string) {
 	b.WriteString(shut[len(items)])
 	b.WriteString(above[len(items)])
 	if now == "" && live {
-		now = sessionNowHTML(v, nil)
+		now = sessionNowHTML(v, nil, len(items) > 0 && items[len(items)-1].Coming)
 	}
 	return b.String(), now
 }
@@ -240,14 +240,15 @@ func sessionTasksOf(items []SessionItem) map[int]int {
 // sessionNowHTML is the line at the transcript's end that says what a
 // running turn does now: the call that runs (its sentence in the
 // present, as T3 Code holds it until the next line comes), or with none
-// that it thinks, each after the turning arc, the one thing that turns
-// in the transcript. While an ask is open the line says what the ask
+// that it thinks, or while a text comes (writes) that it writes, each
+// after the turning arc, the one thing that turns in the transcript.
+// While an ask is open the line says what the ask
 // wants to do, under that tool's icon, and nothing turns: the card in
 // the dock asks. It is worded from the ask, the one thing that says
 // which call waits: the transcript's last call may be another (a
 // message's later call, another agent's). It has a finished call's
 // height, which takes its place.
-func sessionNowHTML(v SessionPanel, call *SessionItem) string {
+func sessionNowHTML(v SessionPanel, call *SessionItem, writes bool) string {
 	arc := pinnedIcon(string(pinned.ShapeArc), "spin")
 	switch {
 	case v.Ask != nil:
@@ -256,7 +257,11 @@ func sessionNowHTML(v SessionPanel, call *SessionItem) string {
 	case call != nil:
 		return `<p class="sp-working">` + arc + sessionCallWords(v, *call, sessionCallRuns, false) + `</p>`
 	}
-	return `<p class="sp-working">` + arc + `<span class="sp-verb">Thinking</span></p>`
+	verb := "Thinking"
+	if writes {
+		verb = "Writing"
+	}
+	return `<p class="sp-working">` + arc + `<span class="sp-verb">` + verb + `</span></p>`
 }
 
 // sessionChevron is the mark of a line that opens, the last thing on it.

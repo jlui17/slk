@@ -45,6 +45,11 @@
 }
 [data-look="t3"] #session .sp-text .md-copy:hover { background: var(--hover); color: var(--ink-bold); }
 [data-look="t3"] #session .sp-text .md-copy:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+/* A code block that is still being written has no Copy: it shows once the
+   text has gone on past the block, or is whole. The block being written
+   is the last element of what it is in, and so is each thing it is in,
+   up to the text: a list's item, a quote. */
+[data-look="t3"] #session .sp-text[data-coming] .md-code:last-child:not(.sp-text :not(:last-child) *) .md-copy { visibility: hidden; }
 [data-look="t3"] #session .sp-text .md-code:not(:has(> .md-lang)) > pre { padding-top: 24px; }
 [data-look="t3"] #session .sp-text .md-lang { display: block; padding: 5px 10px 0; font: 400 11px/16px var(--code-face); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-text .md-code pre { margin: 0; padding: 6px 10px 8px; border-radius: 0; background: none; white-space: pre; overflow-wrap: normal; overflow-x: auto; }

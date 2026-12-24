@@ -42,6 +42,7 @@ box-contract
 typinghelp
 session-groups
 session-stream
+session-coming
 session-sent
 session-markdown
 tables

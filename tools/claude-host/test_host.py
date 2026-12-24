@@ -2813,6 +2813,79 @@ class HostTest(unittest.TestCase):
                          [l["event"]["type"] for l in lines if l.get("type") == "stream_event"][-3:],
                          ["message_start", "content_block_start", "content_block_stop", "message_delta", "message_stop"])
 
+    def test_the_fake_writes_a_reply_slowly_a_wait_before_each_piece(self):
+        # "write slowly" is a reply that comes over seconds, as a model
+        # writes one: a wait before each piece (FAKE_PIECE_SECONDS), the
+        # pieces together the whole text, which has a list, a code block
+        # and a table. Without the flag the whole line comes after as
+        # long a wait.
+        t = time.time()
+        lines, _, code = self.fake_says(FIXED, "write slowly", env={"FAKE_PIECE_SECONDS": "0.01"})
+        took = time.time() - t
+        self.assertEqual(code, 0)
+        count = self.written(lines)
+        self.assertGreater(count, 40)
+        self.assertGreater(took, count * 0.01)
+        whole, = [l["message"]["content"][0]["text"] for l in lines if l.get("type") == "assistant"]
+        for mark in ("\n- `cache.Put`", "\n```go\n", "\n| Read | Before | After |\n|---|---|---|\n"):
+            self.assertIn(mark, whole)
+        self.assertEqual([l["subtype"] for l in lines if l.get("type") == "result"], ["success"])
+        without = [a for a in FIXED if a != "--include-partial-messages"]
+        t = time.time()
+        lines, _, code = self.fake_says(without, "write slowly", env={"FAKE_PIECE_SECONDS": "0.01"})
+        self.assertGreater(time.time() - t, count * 0.01)
+        self.assertEqual([l for l in lines if l.get("type") == "stream_event"], [])
+        self.assertEqual([l["message"]["content"][0]["text"] for l in lines if l.get("type") == "assistant"], [whole])
+
+    def test_the_fake_writes_a_text_a_call_and_a_second_text(self):
+        # "write between calls": a text in pieces, a Bash call and its
+        # result, a second text in pieces.
+        lines, _, code = self.fake_says(FIXED, "write between calls", env={"FAKE_PIECE_SECONDS": "0.001"})
+        self.assertEqual(code, 0)
+        self.written(lines)
+        said = [(b["type"], b.get("name")) for l in lines if l.get("type") in ("assistant", "user") and isinstance(l["message"]["content"], list)
+                for b in l["message"]["content"]]
+        self.assertEqual(said, [("text", None), ("tool_use", "Bash"), ("tool_result", None), ("text", None)])
+        self.assertEqual([l["subtype"] for l in lines if l.get("type") == "result"], ["success"])
+
+    def test_an_interrupt_ends_a_reply_in_the_middle_of_a_text(self):
+        # As a real session's did (fake_claude.py's head): the text's
+        # whole line holds what was written, then the stops, the line
+        # that says he interrupted, and the result.
+        self.restart_host(env={"FAKE_PIECE_SECONDS": "0.02"})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c, first="write slowly")
+        piece = lambda l: l.get("type") == "stream_event" and l["event"]["type"] == "content_block_delta"
+        first = [c.line(k, piece) for _ in range(5)]
+        t0 = time.time()
+        self.assertTrue(c.request("interrupt", key=k)["ok"])
+        res = c.line(k, is_result)
+        self.assertEqual((res["subtype"], res["terminal_reason"]), ("error_during_execution", "aborted_streaming"))
+        self.assertLess(time.time() - t0, 2)
+        lines = [e["line"] for e in c.events if e.get("key") == k and "line" in e]
+        pieces = first + [l for l in lines if piece(l)]
+        self.assertLess(len(pieces), 40, "the reply went on after the interrupt")
+        whole, = [l["message"]["content"][0]["text"] for l in lines if l.get("type") == "assistant"]
+        self.assertEqual("".join(l["event"]["delta"]["text"] for l in pieces), whole)
+        self.assertTrue(whole.startswith("The fix is in."), whole)
+        self.assertNotIn("I will run the cache tests next.", whole)
+        self.assertEqual([l["event"]["type"] for l in lines if l.get("type") == "stream_event" and not piece(l)],
+                         ["message_start", "content_block_start", "content_block_stop", "message_delta", "message_stop"])
+        self.assertIsNone([l["event"]["delta"]["stop_reason"] for l in lines if l.get("type") == "stream_event" and l["event"]["type"] == "message_delta"][0])
+        self.assertEqual([l["message"]["content"][0]["text"] for l in lines if l.get("type") == "user"][-1:], ["[Request interrupted by user]"])
+        del c.events[:]
+        # A prompt sent while a text comes waits for its turn: the text
+        # comes whole first.
+        self.assertTrue(c.request("send", key=k, text="write slowly")["ok"])
+        c.line(k, lambda l: l.get("type") == "stream_event" and l["event"]["type"] == "message_start" and l["event"]["message"]["id"] == "msg_fake_2")
+        self.assertTrue(c.request("send", key=k, text="say options")["ok"])
+        for _ in range(2):
+            c.line(k, is_result, timeout=30)
+        said = texts(c, k)
+        self.assertEqual([t[:14] for t in said], ["The fix is in.", "Options: model"])
+        self.assertTrue(said[0].endswith("I will run the cache tests next."))
+
     def test_the_fake_writes_a_tool_call_and_an_agent_in_pieces_in_shapes_no_capture_shows(self):
         # Assumed, not captured: a tool call comes in pieces of its input
         # (input_json_delta), and an agent's lines name the agent's call.

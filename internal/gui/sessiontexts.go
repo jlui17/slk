@@ -16,9 +16,10 @@ import (
 var sessionMarkdown = markdownhtml.RenderInTime
 
 // sessionTexts is the HTML of the texts the session part showed at its
-// last draw, by the text: a text's HTML is made from the text and from
-// nothing else, but for the time its highlighting had, and a render
-// that ran out of that time is not kept.
+// last draw, by the text as it is drawn (shown: a text that comes is
+// drawn without a table's head that is no table yet): a text's HTML is
+// made from that and from nothing else, but for the time its
+// highlighting had, and a render that ran out of that time is not kept.
 type sessionTexts map[string]string
 
 // rendered is items with the HTML of each text, from the last draw where
@@ -31,15 +32,16 @@ func (c *sessionTexts) rendered(items []SessionItem) []SessionItem {
 		if it.Kind != SessionItemText {
 			continue
 		}
-		html, keep := shown[it.Text]
+		text := it.shown()
+		html, keep := shown[text]
 		if !keep {
-			html, keep = (*c)[it.Text]
+			html, keep = (*c)[text]
 		}
 		if !keep {
-			html, keep = sessionMarkdown(it.Text) // not one that ran out of time
+			html, keep = sessionMarkdown(text) // not one that ran out of time
 		}
 		if keep {
-			shown[it.Text] = html
+			shown[text] = html
 		}
 		items[i].html = &html
 	}
@@ -53,6 +55,6 @@ func (it SessionItem) markdown() string {
 	if it.html != nil {
 		return *it.html
 	}
-	html, _ := sessionMarkdown(it.Text)
+	html, _ := sessionMarkdown(it.shown())
 	return html
 }

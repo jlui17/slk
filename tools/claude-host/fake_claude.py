@@ -17,6 +17,10 @@
 #                  marks (raw HTML, script links) that must stay text, and one
 #                  with a long code block and a wide table
 #   "ignore stop"  ignores SIGTERM and the end of its input (only SIGKILL ends it)
+#   "write slowly" a reply of a paragraph, a list, a code block and a table
+#                  that comes over seconds, a pause before each piece, and
+#                  that an interrupt ends in the middle
+#   "write between calls" a text that comes so, a Bash call, a second text
 #   "say options"  says the model, effort and permission mode it runs with
 #   "run in background" a command left in the background, which ends after
 #                  the turn; Claude Code then starts a turn of its own
@@ -84,6 +88,12 @@
 # blocks, a thought at index 0 (one thinking_delta, one signature_delta)
 # and its text at index 1; every message here holds one block. That one is
 # in internal/claudesession/testdata/real-partial.jsonl.
+# "write slowly" and "write between calls" wait FAKE_PIECE_SECONDS (0.1)
+# before each piece of a text; without the flag they wait as long before
+# the whole line. A text an interrupt ends in the middle ends as a real
+# session's did (the same capture): its whole line with what was written,
+# the stops (the message's with no stop reason), the line that says he
+# interrupted, and a result whose terminal_reason is aborted_streaming.
 # FAKE_BEFORE_PARTIAL=1 makes it a Claude Code from before the flag: it
 # refuses it as an option it does not know and exits 1.
 #
@@ -145,18 +155,23 @@ def pieces(s):
         at += size
 
 
-def assistant(*content, parent=None, model=None):
+def assistant(*content, parent=None, model=None, pause=0):
     """A message of the session, or with parent (an Agent call's id) of
     that agent, which runs on its own model. In pieces first when it was
     started with --include-partial-messages: a text's as captured, a tool
-    call's and an agent's as assumed (the head of this file)."""
+    call's and an agent's as assumed (the head of this file). With pause
+    it waits that many seconds before each piece, and returns False when
+    an interrupt came in a wait: the message ends there, its block's
+    whole line holding what was written."""
     counter[0] += 1
     message = {"id": "msg_fake_%d" % counter[0], "type": "message", "role": "assistant",
                "model": model or "fake-" + (opts["model"] or "model"), "content": list(content),
                "stop_reason": None, "usage": {"input_tokens": 1, "output_tokens": 1}}
     if not opts["partial"]:
+        if pause and interrupted(pause * sum(len(list(pieces(b["text"]))) for b in content if b["type"] == "text")):
+            return False
         say({"type": "assistant", "message": message, "parent_tool_use_id": parent, "uuid": uid(), "session_id": SESSION})
-        return
+        return True
 
     def stream(event):
         say({"type": "stream_event", "event": event, "session_id": SESSION, "parent_tool_use_id": parent, "uuid": uid()})
@@ -168,18 +183,27 @@ def assistant(*content, parent=None, model=None):
         else:
             start, deltas = dict(block, input={}), [{"type": "input_json_delta", "partial_json": p} for p in pieces(json.dumps(block["input"]))]
         stream({"type": "content_block_start", "index": i, "content_block": start})
-        for d in deltas:
+        cut = False
+        for n, d in enumerate(deltas):
+            if pause and interrupted(pause):
+                block, cut = dict(block, text="".join(d["text"] for d in deltas[:n])), True
+                break
             stream({"type": "content_block_delta", "index": i, "delta": d})
         # The block's whole line comes before its stop.
         say({"type": "assistant", "message": dict(message, content=[block]), "parent_tool_use_id": parent, "uuid": uid(), "session_id": SESSION})
         stream({"type": "content_block_stop", "index": i})
+        if cut:
+            stream({"type": "message_delta", "delta": {"stop_reason": None, "stop_sequence": None}, "usage": {"output_tokens": 1}})
+            stream({"type": "message_stop"})
+            return False
     stream({"type": "message_delta", "delta": {"stop_reason": "tool_use" if content[-1]["type"] == "tool_use" else "end_turn", "stop_sequence": None},
             "usage": {"output_tokens": 1}})
     stream({"type": "message_stop"})
+    return True
 
 
-def text(t):
-    assistant({"type": "text", "text": t})
+def text(t, pause=0):
+    return assistant({"type": "text", "text": t}, pause=pause)
 
 
 def tool(name, inp, parent=None, model=None):
@@ -201,7 +225,7 @@ def result_of(tid, content, is_error=False, parent=None):
 TURN_MS = 12000
 
 
-def finish(started, subtype="success", result="", is_error=False):
+def finish(started, subtype="success", result="", is_error=False, terminal_reason=None):
     r = {"type": "result", "subtype": subtype, "duration_ms": TURN_MS + int((time.time() - started) * 1000),
          "duration_api_ms": 1, "is_error": is_error, "num_turns": 1, "stop_reason": "end_turn",
          "total_cost_usd": 0, "usage": {"input_tokens": 1, "output_tokens": 1}, "modelUsage": {},
@@ -210,6 +234,8 @@ def finish(started, subtype="success", result="", is_error=False):
         r["result"] = result
     else:
         r["errors"] = [result]
+    if terminal_reason:
+        r["terminal_reason"] = terminal_reason
     say(r)
 
 
@@ -329,6 +355,38 @@ def permission_turn(started, second):
         finish(started, result="denied")
 
 
+def interrupted(seconds):
+    """Waits seconds, and says whether an interrupt came in them: it is
+    answered. Another control request is answered too, and the wait goes
+    on. A prompt that comes in the wait, and the end of its input, are
+    kept for after the turn."""
+    end = time.time() + seconds
+    later = []
+    try:
+        while True:
+            try:
+                m = inbox.get(timeout=max(0.0, end - time.time()))
+            except queue.Empty:
+                return False
+            if m is None or m.get("type") != "control_request":
+                later.append(m)
+            elif m.get("request", {}).get("subtype") == "interrupt":
+                control_ok(m.get("request_id"))
+                return True
+            else:
+                control(m)
+    finally:
+        for m in later:
+            inbox.put(m)
+
+
+def finish_interrupted(started, terminal_reason=None):
+    say({"type": "user", "message": {"role": "user", "content": [
+        {"type": "text", "text": "[Request interrupted by user]"}]},
+        "parent_tool_use_id": None, "uuid": uid(), "session_id": SESSION})
+    finish(started, "error_during_execution", "interrupted", True, terminal_reason)
+
+
 def slow_turn(started):
     text("Starting a long job.")
     tid = tool("Bash", {"command": "sleep 6", "description": "Wait"})
@@ -343,14 +401,65 @@ def slow_turn(started):
         if m.get("type") == "control_request" and m.get("request", {}).get("subtype") == "interrupt":
             control_ok(m.get("request_id"))
             result_of(tid, "Interrupted.", True)
-            say({"type": "user", "message": {"role": "user", "content": [
-                {"type": "text", "text": "[Request interrupted by user]"}]},
-                "parent_tool_use_id": None, "uuid": uid(), "session_id": SESSION})
-            finish(started, "error_during_execution", "interrupted", True)
+            finish_interrupted(started)
             return
     result_of(tid, "")
     text("The long job finished.")
     finish(started, result="finished")
+
+
+# A reply as a model writes one, of the kinds of block a growing text
+# has to hold: a paragraph, a list, a code block with a line wider than
+# the panel, a table.
+WRITTEN = """The fix is in. A write now drops the cached price, so the next read takes the new one.
+
+What changed:
+
+- `cache.Put` drops the entry before it writes
+- the kiosk reads through `cache.Get` alone
+
+```go
+func (c *Cache) Put(key string, p Price) {
+\tc.drop(key)
+\tc.store.Write(key, p) // the store keeps one price for each key, and a read after this line takes it
+}
+```
+
+The timings, before and after:
+
+| Read | Before | After |
+|---|---|---|
+| cold | 41 ms | 41 ms |
+| warm | 9 ms | 2 ms |
+
+I will run the cache tests next."""
+
+
+def piece_seconds():
+    return float(os.environ.get("FAKE_PIECE_SECONDS", "0.1"))
+
+
+def write_slowly_turn(started):
+    if not text(WRITTEN, pause=piece_seconds()):
+        finish_interrupted(started, "aborted_streaming")
+        return
+    finish(started, result="written")
+
+
+def write_between_calls_turn(started):
+    if not text(WRITTEN, pause=piece_seconds()):
+        finish_interrupted(started, "aborted_streaming")
+        return
+    tid = tool("Bash", {"command": "go test ./internal/cache/", "description": "Run the cache tests"})
+    if interrupted(10 * piece_seconds()):
+        result_of(tid, "Interrupted.", True)
+        finish_interrupted(started)
+        return
+    result_of(tid, "ok  \texample.com/kiosk/internal/cache\t0.41s")
+    if not text("The cache tests pass. Nothing else reads the old entry.", pause=piece_seconds()):
+        finish_interrupted(started, "aborted_streaming")
+        return
+    finish(started, result="written between calls")
 
 
 MARKDOWN = """# Release notes
@@ -799,6 +908,10 @@ def main():
             background_work_turn(started)
         elif "write markdown" in p:
             markdown_turn(started)
+        elif "write slowly" in p:
+            write_slowly_turn(started)
+        elif "write between calls" in p:
+            write_between_calls_turn(started)
         else:
             plain_turn(started, p)
 

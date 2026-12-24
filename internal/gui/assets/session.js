@@ -287,7 +287,10 @@
       }
       began = keepFolds(next, fresh);
       placeSent(next);
+      const came = new Set(coming());
       slk.keyed(h, next, turnKey, turnHolds);
+      // A text that starts in this draw: its blocks fade in (grow).
+      if (!fresh) for (const t of coming()) if (!came.has(t)) for (const b of t.children) fadeIn(b);
     }
     fitForms();
     fitWork();
@@ -509,7 +512,53 @@
   const folding = new Map(); // a fold that closes now -> its animations
   const bySlk = (d) => !!(d.dataset.live || d.dataset.stopped); // open as slk draws it
   const turnKey = (el) => (el.matches('.sp-turnfold') ? el.dataset.fold : '');
-  const turnHolds = (el) => el.matches('.sp-turnfold, .sp-turnfold > summary, .sp-turnwork');
+  // A text grows in place (docs/fork.md, "A reply grows in place"). slk
+  // draws a text that is still coming again at each of its pieces, and
+  // the page makes the text it shows what slk drew (grow), where the
+  // keyed update would put a new element in its place: a node both have
+  // stays the node it was, a run of characters takes those that came,
+  // and what is new is put in after it. So a selection in the text, a
+  // code block he scrolled sideways and a press on a block's Copy are
+  // his through every draw. The text's whole line takes its place the
+  // same way, and changes nothing where it says what came.
+  //
+  // A block that starts while the text comes fades in (fadeMs, opacity
+  // alone, as T3 Code's does; in one step with reduced motion set): one
+  // put in after the text's last block, and each block of a text that
+  // starts in a draw (draw). A block that takes another's place ("1",
+  // a paragraph until the next piece makes it a list) does not fade:
+  // nothing he saw goes dark. A table is no such block: slk draws none
+  // of it until it is a table (internal/gui/sessioncoming.go). A text
+  // the panel first drew with words in it (a thread he opens, a reload)
+  // fades nothing.
+  const fadeMs = 600;
+  const fadeIn = (el) => {
+    if (!noMotion.matches) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fadeMs, easing: 'ease-out' });
+  };
+  function grow(old, next, block = (old.dataset.coming && next.dataset.coming ? fadeIn : null)) {
+    for (const a of [...old.attributes]) if (!next.hasAttribute(a.name)) old.removeAttribute(a.name);
+    for (const a of next.attributes) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+    let at = old.firstChild;
+    for (const n of [...next.childNodes]) {
+      if (!at) {
+        old.append(n);
+        if (n.nodeType === 1) block?.(n);
+        continue;
+      }
+      if (at.nodeType !== n.nodeType || at.nodeName !== n.nodeName) at.replaceWith(n);
+      else if (n.nodeType !== 1) {
+        if (at.data !== n.data) n.data.startsWith(at.data) ? at.appendData(n.data.slice(at.data.length)) : (at.data = n.data);
+      } else if (!at.isEqualNode(n)) grow(at, n, null);
+      at = (at.parentNode ? at : n).nextSibling;
+    }
+    while (at) {
+      const gone = at;
+      at = at.nextSibling;
+      gone.remove();
+    }
+  }
+  const turnHolds = (el) => el.matches('.sp-turnfold, .sp-turnfold > summary, .sp-turnwork') || (el.matches('.sp-text') && grow);
+  const coming = () => [...talk.querySelectorAll('.sp-text[data-coming]')];
   // keepTurn opens d, a fold slk drew, as the page has it, and says
   // whether d is a turn his message just began.
   const keepTurn = (d, fresh) => {

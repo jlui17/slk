@@ -5916,7 +5916,9 @@ const asDrawn = (el) => {
 // view's list, a section of the channel list), drawn with the same tag
 // and class, is kept, its attributes set to slk's and its children
 // applied the same way; what the page put in it (the Jump to button in
-// the list's top) stays where it is. What the page draws
+// the list's top) stays where it is. One the caller applies itself
+// (deep(el) is a function: a text that grows, session.js) is kept the
+// same way, and the function makes it what slk drew. What the page draws
 // on an element (a mark, a row's buttons) is no part of its drawing
 // (drawn).
 slk.keyed = function keyed(box, next, key = (el) => el.id, deep = () => false, merged = false) {
@@ -5928,11 +5930,15 @@ slk.keyed = function keyed(box, next, key = (el) => el.id, deep = () => false, m
     const old = kept.get(keyOf(el, n1));
     if (old && drawn.get(old)?.isEqualNode(el)) return old;
     const was = old && drawn.get(old);
-    if (!was || was.tagName !== el.tagName || was.className !== el.className || !deep(el)) return asDrawnAll(el, deep);
+    const how = deep(el);
+    if (!was || was.tagName !== el.tagName || was.className !== el.className || !how) return asDrawnAll(el, deep);
     const copy = el.cloneNode(true);
-    for (const a of [...old.attributes]) if (!el.hasAttribute(a.name)) old.removeAttribute(a.name);
-    for (const a of el.attributes) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
-    keyed(old, [...el.children], key, deep, true);
+    if (typeof how === 'function') how(old, el);
+    else {
+      for (const a of [...old.attributes]) if (!el.hasAttribute(a.name)) old.removeAttribute(a.name);
+      for (const a of el.attributes) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+      keyed(old, [...el.children], key, deep, true);
+    }
     drawn.set(old, copy);
     return old;
   });
@@ -5950,7 +5956,8 @@ slk.keyed = function keyed(box, next, key = (el) => el.id, deep = () => false, m
 // keyed update may keep (deep).
 function asDrawnAll(el, deep) {
   asDrawn(el);
-  if (deep(el)) for (const c of el.children) asDrawnAll(c, deep);
+  const how = deep(el);
+  if (how && typeof how !== 'function') for (const c of el.children) asDrawnAll(c, deep);
   return el;
 }
 slk.swap = function swap(container, stream, html, ids) {

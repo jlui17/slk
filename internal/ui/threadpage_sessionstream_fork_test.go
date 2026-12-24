@@ -200,6 +200,10 @@ func sessionStreamStates(t *testing.T, k pinned.Key) map[string]*claudesession.T
 		tr.Prompted(streamSent, fixNow)
 		out[name] = tr
 	}
+	// A reply as it is written (threadpage_sessioncomingframes_fork_test.go).
+	for name, tr := range sessionComingStates(t, k) {
+		out[name] = tr
+	}
 	return out
 }
 
