@@ -259,6 +259,7 @@ function makeBox(dock, o) {
     broadcast.checked = cur.also;
     fit();
     alsoLabel.textContent = state.also || '';
+    alsoLabel.title = state.also || '';
     alsoKey = state.alsoKey || '';
     if (state.placeholder) {
       placeholderWords = state.placeholder;

@@ -420,15 +420,20 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 .box.draft textarea { height: var(--body-lh); overflow: hidden; color: var(--ink-quote); }
 .box .tools { display: none; }
 .box.on .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 28px; margin-top: 6px; font-family: var(--label-face); }
+/* The tick's words take a row of the box's buttons to themselves before
+   they are cut; in a row narrower than they are they end in an ellipsis,
+   as a long name does elsewhere, and their title says them whole
+   (box.js). */
 .also {
-  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 28px;
+  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 28px; min-width: 0;
   font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); white-space: nowrap; cursor: pointer;
 }
 .also input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .also .chk {
-  width: 14px; height: 14px; border: 1px solid var(--line-strong); border-radius: 3px;
+  flex: none; width: 14px; height: 14px; border: 1px solid var(--line-strong); border-radius: 3px;
   display: inline-flex; align-items: center; justify-content: center;
 }
+.also > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .also .chk svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; display: none; }
 .also:has(input:checked) { color: var(--ink-name); }
 .also input:checked + .chk { border-color: var(--amber); background: var(--amber); color: #2f2824; }

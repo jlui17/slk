@@ -370,6 +370,27 @@ push('box', 'outcomes');
 faded = await fade();
 check('a send empties the box, and nothing fades', !!long && faded.len === 0 && faded.top === 0 && !faded.fades, { sent: !!long, faded });
 
+// ---------- "Also send to #channel" in a narrow box ----------
+// In a 400 px window the box's row of buttons is narrower than the
+// tick's words: they end in an ellipsis inside the box, as a long name
+// does elsewhere on the page, and their title says them whole. At 760
+// they read whole.
+const alsoAt = () => js(`(() => {
+  const l = document.getElementById('also-label');
+  const text = document.createRange();
+  text.selectNodeContents(l);
+  const right = (r) => Math.round(r.getBoundingClientRect().right);
+  return { words: l.textContent, title: l.title, label: right(l), text: right(text), row: right(l.closest('.tools')), cut: l.scrollWidth > l.clientWidth, ends: getComputedStyle(l).textOverflow };
+})()`);
+await size(400, 900);
+await tab.click('#box');
+let also = await alsoAt();
+check('400 wide: "Also send to #design-review" ends in an ellipsis inside the box, and its title says it whole', also.words === 'Also send to #design-review' && also.cut && also.ends === 'ellipsis' && also.label <= also.row && also.title === also.words, also);
+await shot('400-composer-also-send.png');
+await size(760, 900);
+also = await alsoAt();
+check('760 wide: it reads whole, its title the same words', !also.cut && also.text <= also.label && also.label <= also.row && also.title === also.words, also);
+
 // ---------- a thread in a direct message ----------
 // slk names a direct message without a #, and says so in the header, in
 // the tick's words and in the key line's words for Alt+Enter; the page
@@ -394,6 +415,13 @@ await tab.key('i');
 await sleep(300);
 check('... and the key line\'s Alt+↵ reads "Send as direct message too", as the tick beside the box says', (await keyline()).at(-1) === 'Alt+↵ Send as direct message too', await keyline());
 await shot('1440-composer-direct-message.png');
+await tab.key('Escape');
+// The tick's words for a direct message are cut the same way.
+await size(400, 900);
+await tab.click('#box');
+also = await alsoAt();
+check('400 wide, a direct message: "Also send as direct message" ends in an ellipsis inside the box, and its title says it whole', also.words === 'Also send as direct message' && also.cut && also.ends === 'ellipsis' && also.label <= also.row && also.title === also.words, also);
+await shot('400-composer-also-send-direct-message.png');
 await tab.key('Escape');
 await size(760, 900);
 
