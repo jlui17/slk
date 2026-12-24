@@ -940,7 +940,7 @@ func run(startupLink *slackurl.Permalink) error {
 				if wctx == nil {
 					return nil
 				}
-				return searchChannelsRemote(ctx, wctx.Edge, wctx.LastVisitedByChannel.Current(), query)
+				return rememberSearchedChannels(wctx.ChannelResolver, searchChannelsRemote(ctx, wctx.Edge, wctx.LastVisitedByChannel.Current(), query)) // fork: a found channel's name is known, channel_search_fork.go
 			},
 			MembershipFetch: func(channelID ids.ChannelID) {
 				wctx := router.Active()

@@ -10018,7 +10018,12 @@ Moving between conversations and workspaces (`threadpage_moves_fork.go`,
   `join`. The question names the channel by slk's own name, which the
   button carries as `data-name`, never by the mention's label: the
   label is the author's text, and `<#C7|announcements>` can point at
-  any channel. With no name of slk's the question says slk does not
+  any channel. slk's own name is one Slack gave slk: the sidebar's or
+  the finder's, a lookup's, or a row of Slack's channel search, whose
+  names `rememberSearchedChannels` (`channel_search_fork.go`) records as
+  a resolved mention's are, for the terminal's finder and the page's
+  Jump alike, with no row added anywhere and nothing written to the
+  cache. With no name of slk's the question says slk does not
   know it. The join carries the name the user said yes to, and slk
   refuses it ("That mention calls the channel #a, but slk knows it as
   #b. Nothing was joined.") unless that is still its own name for the

@@ -288,6 +288,7 @@ cmd/slk/main.go	hook	func run	previewFunc
 cmd/slk/main.go	hook	func run	profileService		
 cmd/slk/main.go	hook	func run	programOptions		
 cmd/slk/main.go	hook	func run	readyChannelFor		
+cmd/slk/main.go	hook	func run	rememberSearchedChannels	a channel Slack's channel search found is known by the name Slack gave, where slk learned the name of a channel the user is not in only from a mention with no label (channel_search_fork.go)	TestRememberSearchedChannels
 cmd/slk/main.go	hook	func run	reportStatusChangeFailure		
 cmd/slk/main.go	hook	func run	resolveImageCapabilities		
 cmd/slk/main.go	hook	func run	resolveStartupWorkspace		
