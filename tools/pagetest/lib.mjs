@@ -603,10 +603,19 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     `--user-data-dir=${profile}`, `--window-size=${width},${height}`, ...flags, 'about:blank',
   ], { stdio: 'ignore', detached: true });
   stopChrome = () => {
+    // Chrome keeps its socket in a folder it makes in the Mac's own temp
+    // folder (whatever TMPDIR says) and names in the profile; it removes
+    // it as it quits, and SIGKILL leaves it, so it goes here: this
+    // Chrome's own, never another's of the same name pattern.
+    let socket = '';
+    try {
+      socket = fs.readlinkSync(path.join(profile, 'SingletonSocket'));
+    } catch {}
     try {
       process.kill(-chrome.pid, 'SIGKILL');
     } catch {}
     fs.rmSync(profile, { recursive: true, force: true });
+    if (path.basename(path.dirname(socket)).startsWith('com.google.Chrome.')) fs.rmSync(path.dirname(socket), { recursive: true, force: true });
   };
   let port;
   for (let i = 0; i < 100 && !port; i++) {

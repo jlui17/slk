@@ -220,6 +220,7 @@ allkeys
 
 [server] what slk's server serves and the page's stream to it
 slots-test
+chrome-leaves-no-folder
 wire
 reach
 shortaddress
