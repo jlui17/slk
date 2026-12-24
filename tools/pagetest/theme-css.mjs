@@ -425,7 +425,10 @@ const underBand = (fade) => `(() => {
 })()`;
 const UNDER = underBand(0);
 const UNDER_CLEAR = underBand(12);
-const APPROVE = `(() => { const e = [...document.querySelectorAll('#thread .msg button')].filter((x) => x.textContent.trim() === 'Approve').at(-1); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`;
+// APPROVE is the middle of the newest message's Approve button, found by
+// its action: its text has the word "Sending" in it from a press until
+// the app answers (press.js), and this stub's app never does.
+const APPROVE = `(() => { const e = [...document.querySelectorAll('#thread .msg button.press[data-action="approve"]')].at(-1); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`;
 const atEnd = () => js(`(() => { const st = document.getElementById('stream'); return st.scrollTop + st.clientHeight >= st.scrollHeight - 2; })()`);
 // reserve: while a theme with css is chosen the dock keeps the band clear
 // of the thread, at each width, view and scroll; the end stays the end;
