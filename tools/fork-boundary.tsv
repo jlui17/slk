@@ -919,6 +919,7 @@ internal/slack/upload.go	hook	func Client.shareFiles	checkAllShared
 internal/slack/view.go	hook	func Client.GetView	.GetViewRaw		
 internal/slack/view.go	inplace	func Client.GetView			
 internal/slack/view.go	decl		func Client.GetViewRaw		
+internal/slackhttp/transport.go	hook	func BrowserTransport.RoundTrip	markIdempotent	a page of the boot's users.conversations walk written on a kept-alive connection the server closed is asked again on a new one, where the walk failed and the list stayed client.userBoot's subset until the next start	TestGetChannels_PageOnAConnectionTheServerClosedIsAskedAgain
 internal/slackurl/slackurl.go	inplace	func Parse			
 internal/ui/action_prompt.go	hook	func App.actionBody	messages.DropZeroWidthSpaces		
 internal/ui/action_prompt.go	hook	func App.pressAction	.interactionsHere	a press of a button on an attachment goes to the workspace slk shows at the key, as a press of a Block Kit button already does	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey

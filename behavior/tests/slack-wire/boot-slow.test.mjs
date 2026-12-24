@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { behavior } from '../../harness/behavior.mjs';
 import { world } from '../../harness/world.mjs';
-import { connected, DEBUG, held, logSays, of, statusBar } from './terminal.mjs';
+import { connected, DEBUG, held, logSays, of, statusBar, withLog } from './terminal.mjs';
 
 // worlds makes n worlds before any slk starts in one: while a world is
 // made the test answers nothing for seconds at a time, and an answer it
@@ -55,12 +55,15 @@ behavior('slack-wire/boot-conversations-walk-bounded-per-page', 'each page of us
     // client.userBoot names #general alone: #launch comes with the walk's last page.
     await w.slack.adjust('client.userBoot', (boot) => ({ ...boot, channels: boot.channels.filter((c) => c.name !== 'launch') }));
     const pages = { '': ['general', 'page-2'], 'page-2': ['', 'page-3'], 'page-3': ['launch', ''] };
+    // 6 s is also how long the fake Slack lets a connection idle before it
+    // closes it, so about one start in ten the second page is written on
+    // a connection as it closes. slk asks that page again.
     await w.slack.adjust('users.conversations', async (all, fields) => {
       await w.slack.late(6000);
       return page(all, ...pages[fields.cursor || '']);
     });
-    const tui = await w.terminal();
-    const screen = await tui.until((s) => /# launch/.test(s) && statusBar(s).includes('● Connected'), '#launch in the list, which the walk\'s third page named 18 s into it', 35_000);
+    const tui = await w.terminal({ env: DEBUG });
+    const screen = await withLog(w, /users\.conversations/, tui.until((s) => /# launch/.test(s) && statusBar(s).includes('● Connected'), '#launch in the list, which the walk\'s third page named 18 s into it', 35_000));
     assert.match(screen, /# general/, 'and #general, of its first page');
     assert.deepEqual(of(w.slack.requests, 'users.conversations').map((r) => r.fields.cursor || ''), ['', 'page-2', 'page-3'], 'the three pages, each asked once');
   })();

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/gammons/slk/internal/slackhttp"
 	"github.com/slack-go/slack"
 )
 
@@ -24,5 +25,8 @@ func (c *Client) conversationsPage(ctx context.Context, params *slack.GetConvers
 		ctx, cancel = context.WithTimeout(ctx, c.pageTimeout)
 		defer cancel()
 	}
-	return c.api.GetConversationsForUserContext(ctx, params)
+	// A page asked on a kept-alive connection the server closed is asked
+	// again, where the walk failed and boot kept userBoot's subset until
+	// the next start.
+	return c.api.GetConversationsForUserContext(slackhttp.Idempotent(ctx), params)
 }

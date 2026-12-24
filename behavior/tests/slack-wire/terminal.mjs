@@ -42,11 +42,27 @@ export function held() {
 // slk writes its log into its working folder when it is started with DEBUG.
 export const DEBUG = { SLK_DEBUG: '1' };
 
+const readLog = async (w) => (await w.read(`${w.paths.work}/slk-debug.log`)) || '';
+
+// withLog awaits a wait of a world whose slk was started with DEBUG and,
+// when the wait fails, adds the lines of slk's log that match about to
+// the failure. A screen that came out wrong does not say which way slk
+// went; its log does.
+export async function withLog(w, about, wait) {
+  try {
+    return await wait;
+  } catch (e) {
+    const log = await readLog(w).catch((err) => `(the log could not be read: ${err.message})`);
+    e.message += `\nslk's log on ${about}:\n${log.split('\n').filter((line) => about.test(line)).join('\n') || '(nothing)'}`;
+    throw e;
+  }
+}
+
 // logSays waits for a line of slk's log and answers the log.
 export async function logSays(w, pattern, what) {
   let log = '';
   try {
-    return await until(async () => pattern.test((log = (await w.read(`${w.paths.work}/slk-debug.log`)) || '')) && log, `slk's log to say ${what}`, 5000);
+    return await until(async () => pattern.test((log = await readLog(w))) && log, `slk's log to say ${what}`, 5000);
   } catch (e) {
     throw new Error(`${e.message}. Its last lines:\n${log.split('\n').slice(-12).join('\n')}`);
   }

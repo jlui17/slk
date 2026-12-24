@@ -144,6 +144,7 @@ func (t *BrowserTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 			}
 		}
 	}
+	req = markIdempotent(req) // fork: idempotent_fork.go
 	inner := t.Inner
 	if inner == nil {
 		inner = http.DefaultTransport
