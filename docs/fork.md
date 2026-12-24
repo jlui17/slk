@@ -183,6 +183,10 @@ Limits:
   landed, and no later run marks it.
 - The logs of failed gates pile up in `slk-land/` in the git dir. Nothing
   removes them.
+- Every gate, passing or not, adds its timings to `slk-land/timings.tsv`
+  in the git dir (a line per step, suite and page check; `tools/land.sh`
+  names the columns), which `tools/perf.sh gate` reads. Nothing removes
+  them either.
 - A landing lands the branch's tip and says nothing about work in the
   branch's worktree that is not committed. That work stays where it is.
 - A second landing cut from a branch that already landed (the same branch

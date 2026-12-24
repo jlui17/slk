@@ -39,6 +39,8 @@ fork-boundary|python3 tools/fork-boundary-test.py|tools/fork-boundary.py tools/f
 page-test|tools/page-test-test.sh|tools/page-test.sh tools/page-test-test.sh
 page-test-run|tools/page-test-run-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/page-test-run-test.sh
 prove|tools/prove-test.sh|tools/prove.py tools/prove-test.sh
+perf|tools/perf-test.sh|tools/perf.sh tools/perf.mjs tools/perf-test.sh tools/machine-has-room.sh
+machine-has-room|tools/machine-has-room-test.sh|tools/machine-has-room.sh tools/machine-has-room-test.sh
 land|tools/land-test.sh|tools/land.sh tools/land-test.sh
 land-faults|tools/land-fault-test.sh|tools/land.sh tools/land-fault-test.sh
 claude-host|python3 -I -m unittest discover -s tools/claude-host -p test_*.py|tools/claude-host/ tools/host-bridge.py

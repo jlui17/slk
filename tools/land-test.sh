@@ -227,7 +227,7 @@ is "the main checkout is clean" "$(git -C "$r" status --porcelain)" ''
 is "the branch is marked landed with its commit" "$(git -C "$r" config branch.feat.landed)" "$(git -C "$r" rev-parse main)"
 is "the branch is where it was" "$(git -C "$r" rev-parse feat)" "$feat_tip"
 is "the branch's worktree is still there, and the landing worktree is gone" "$(names "$r/.claude/worktrees")" 'feat '
-is "the lock and the gate's output are gone" "$(names "$r/.git/slk-land")" ''
+is "the lock and the gate's output are gone; its timings are kept" "$(names "$r/.git/slk-land")" 'timings.tsv '
 is "the gate ran once, in the landing worktree, on the tree that landed" "$(cat "$GATE_RUNS")" "$r/.claude/worktrees/_land $(git -C "$r" rev-parse 'main^{tree}')"
 is "origin was not pushed" "$(git -C "$origin" rev-parse main)" "$base"
 has "it prints the push command" "$out" 'not pushed. To push: git push --no-follow-tags origin refs/heads/main:refs/heads/main'
@@ -262,8 +262,8 @@ GATE_MODE=fail land -F "$tmp/feat.msg" feat
 is "exit 1" "$rc" 1
 log=$(printf '%s\n' "$out" | sed -n 's/.*Its whole output: //p')
 has "it says where the gate's output is, and the file holds it" "$(cat "$log" 2>&1)" 'FAIL some-check'
-rm -f "$log"
-is "but for that file: main, the main checkout, the marks, the worktrees and origin are as they were; no lock" "$(state)" "$before"
+rm -f "$log" "$r/.git/slk-land/timings.tsv"
+is "but for that file and the timings: main, the main checkout, the marks, the worktrees and origin are as they were; no lock" "$(state)" "$before"
 is "no tree is recorded as passed" "$(names "$r/.git/slk-checks" 2>/dev/null)" ''
 
 echo "a gate whose checks needed a second run"
@@ -292,6 +292,40 @@ is "each line starts with the date and the time" "$(cut -f1 "$list" | grep -c '^
 GATE_MODE=fail GATE_SAYS='passed on a second run: views (first run failed: a row)' land -F "$tmp/next.msg" next
 is "a gate that fails after a check passed on its second run: exit 1, and the list has that check too, after the others" "$rc|$(wc -l <"$list" | tr -d ' ')|$(tail -n 1 "$list" | cut -f2-)" "1|4|next	views	a row"
 
+echo "the gate's timings"
+new_repo timings
+branch feat a.txt 'a, changed'
+branch next b.txt 'b, changed'
+times=$r/.git/slk-land/timings.tsv
+out=$(GATE_SAYS='tools-test: ok    land         158s
+pass  static                            188/0    14.5 s  parallel
+FAIL  more                               63/2    43.5 s  parallel (waited 11.6 s for its slot)  (/x/more.log)
+pass  more                               65/0    43.2 s  alone (2 others held a slot, 3 at most; waited 8.9 s for its slot)
++ 3 a line a suite echoed, which is not a step
+pass  still-clock                        13/0   475.8 s  alone again (2 others held a slot, 3 at most; waited 8.7 s for its slot)
+stop  late                                0/0   223.2 s  alone  (/x/late.alone.log)' \
+  GATE_MODE=slow GATE_TIMES=$tmp/timing-times "$r/tools/land.sh" --gate "sh $tmp/gate.sh && sh $tmp/gate.sh" -F "$tmp/feat.msg" feat 2>&1)
+is "a gate of two steps lands" "$?" 0
+is "the list has a line for each suite, check and step (a line of a suite's that looks like the shell's is none), then the gate's, after the date and the branches landed (| for a tab, seconds left out)" "$(cut -f2-4,6- "$times" | tr '\t' '|')" "feat|suite|land||pass|
+feat|check|static|0|pass|parallel
+feat|check|more|11.6|FAIL|parallel
+feat|check|more|8.9|pass|alone
+feat|check|still-clock|8.7|pass|alone again
+feat|check|late|0|stop|alone
+feat|step|sh $tmp/gate.sh|||
+feat|suite|land||pass|
+feat|check|static|0|pass|parallel
+feat|check|more|11.6|FAIL|parallel
+feat|check|more|8.9|pass|alone
+feat|check|still-clock|8.7|pass|alone again
+feat|check|late|0|stop|alone
+feat|step|sh $tmp/gate.sh|||
+feat|gate|sh $tmp/gate.sh && sh $tmp/gate.sh||pass|"
+is "a suite's and a check's seconds are what they said" "$(awk -F '\t' '$3 != "step" && $3 != "gate" { print $5 }' "$times" | head -n 4 | tr '\n' ' ')" '158 14.5 43.5 43.2 '
+is "each step ran its 2 s, and the gate both" "$(awk -F '\t' '$3 == "step" { print ($5 >= 2) } $3 == "gate" { print ($5 >= 4) }' "$times" | tr '\n' ' ')" '1 1 1 '
+GATE_MODE=fail land -F "$tmp/next.msg" next
+is "a gate that fails adds its lines too, the gate's with its exit status" "$rc|$(tail -n 1 "$times" | cut -f2,3,7)" "1|next	gate	exit 7"
+
 echo "two landings started at once"
 new_repo two-at-once
 branch one a.txt 'a, changed'
@@ -315,7 +349,7 @@ hasnt "the one that waited merged on the main the first left, so it did not star
 is "the main checkout has both changes and is clean" "$(cat "$r/a.txt" "$r/b.txt")$(git -C "$r" status --porcelain)" 'a, changed
 b, changed'
 is "both are marked landed, each with its own commit" "$(printf '%s\n' "$(git -C "$r" config branch.one.landed)" "$(git -C "$r" config branch.two.landed)" | sort)" "$(git -C "$r" rev-list "$base..main" | sort)"
-is "no lock and no landing worktree are left" "$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" '|one two '
+is "no lock and no landing worktree are left, and the timings are kept" "$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" 'timings.tsv |one two '
 
 echo "a main checkout with changes to tracked files"
 new_repo local-changes
@@ -346,7 +380,7 @@ GATE_MODE=change-checkout land -F "$tmp/feat.msg" feat
 is "a change made there while the gate ran: exit 3" "$rc" 3
 has "it names the file and says the gate's pass is kept" "$out" "land:    M b.txt
 land: nothing landed (the gate passed on the merged tree and is recorded: the next run skips it)."
-is "main is unmoved, the change is as it was, nothing is marked, no lock or landing worktree is left" "$(git -C "$r" rev-parse main) $(cat "$r/b.txt")|$(git -C "$r" config branch.feat.landed)|$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" "$base b, mine|||feat "
+is "main is unmoved, the change is as it was, nothing is marked, no lock or landing worktree is left" "$(git -C "$r" rev-parse main) $(cat "$r/b.txt")|$(git -C "$r" config branch.feat.landed)|$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" "$base b, mine||timings.tsv |feat "
 git -C "$r" checkout -q b.txt
 land -F "$tmp/feat.msg" feat
 is "with the change gone it lands, and the gate is not run again" "$rc $(git -C "$r" rev-list --count "$base..main") $(gate_runs)" '0 1 1'
@@ -358,7 +392,7 @@ land -F "$tmp/feat.msg" feat
 is "a file git does not track, where the landing adds one: exit 3" "$rc" 3
 has "it says why and names the file" "$out" "the landing adds files where the checkout on main ($r) has files git does not track:
 land:   new.txt"
-is "main is unmoved, the file is as it was, nothing is marked, no lock or landing worktree is left" "$(git -C "$r" rev-parse main) $(cat "$r/new.txt")|$(git -C "$r" config branch.feat.landed)|$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" "$base mine|||feat "
+is "main is unmoved, the file is as it was, nothing is marked, no lock or landing worktree is left" "$(git -C "$r" rev-parse main) $(cat "$r/new.txt")|$(git -C "$r" config branch.feat.landed)|$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" "$base mine||timings.tsv |feat "
 is "the main checkout shows no change" "$(git -C "$r" status --porcelain --untracked-files=no)" ''
 
 new_repo ignored-in-the-way
@@ -461,7 +495,7 @@ branch feat a.txt 'a, changed'
 GATE_MODE=move-main-always land -F "$tmp/feat.msg" feat
 is "when main moves during each of three tries it refuses, exit 3" "$rc" 3
 has "and says so" "$out" 'main moved during each of 3 tries'
-is "main then holds the other commits only, and nothing is left behind" "$(landed_since "$base")$(git -C "$r" config branch.feat.landed)$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" "someone else's commit|someone else's commit|someone else's commit||feat "
+is "main then holds the other commits only, and nothing is left behind" "$(landed_since "$base")$(git -C "$r" config branch.feat.landed)$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" "someone else's commit|someone else's commit|someone else's commit|timings.tsv |feat "
 
 new_repo main-moves-at-the-swap
 branch feat a.txt 'a, changed'
@@ -671,7 +705,7 @@ land -F "$tmp/feat.msg" feat
 is "the next landing exits 0 and lands" "$rc $(git -C "$r" rev-list --count "$base..main")" '0 1'
 has "it says it took the lock over" "$out" 'took over the lock of a landing that is gone'
 has "it says it removed the worktree that was left" "$out" 'removing the landing worktree a killed landing left'
-is "no lock and no landing worktree are left; the killed landing's gate output is" "$(names "$r/.git/slk-land" | sed 's/gate-[0-9-]*\.log/gate-N.log/')|$(names "$r/.claude/worktrees")" 'gate-N.log |feat '
+is "no lock and no landing worktree are left; the killed landing's gate output is" "$(names "$r/.git/slk-land" | sed 's/gate-[0-9-]*\.log/gate-N.log/')|$(names "$r/.claude/worktrees")" 'gate-N.log timings.tsv |feat '
 
 echo "a lock left by a landing that is gone, and two landings started at once"
 new_repo stale-lock
@@ -696,7 +730,7 @@ said "$outs"
 is "both exit 0 and land" "$rc_one $rc_two $(git -C "$r" rev-list --count "$base..main")" '0 0 2'
 is "one of them took the lock over, not both" "$(printf '%s\n' "$outs" | grep -c 'took over the lock of a landing that is gone')" 1
 is "the second gate started after the first ended" "$(cut -d' ' -f1 "$GATE_TIMES" | tr '\n' ' ')" 'start end start end '
-is "no lock and no landing worktree are left" "$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" '|one two '
+is "no lock and no landing worktree are left, and the timings are kept" "$(names "$r/.git/slk-land")|$(names "$r/.claude/worktrees")" 'timings.tsv |one two '
 
 echo "a landing stopped by a signal (TERM) during the gate"
 new_repo stopped

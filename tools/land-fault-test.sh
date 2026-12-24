@@ -137,6 +137,9 @@ faulty() {
 }
 said() { [ -z "$verbose" ] || printf '%s\n' "$1" | sed 's/^/        > /'; }
 names() { find "$1" -mindepth 1 -maxdepth 1 -exec basename {} \; 2>/dev/null | sort | tr '\n' ' '; }
+# What a landing left in the git dir's slk-land, but the timings, which
+# every gate that ran adds to and which are kept.
+leftovers() { names "$r/.git/slk-land" | sed 's/timings\.tsv //'; }
 # What a landing that did not move main must leave as it found it.
 state() {
   git -C "$r" for-each-ref
@@ -144,7 +147,7 @@ state() {
   git -C "$r" status --porcelain
   git -C "$r" config --get-regexp '^branch\..*\.landed$'
   names "$r/.claude/worktrees"
-  names "$r/.git/slk-land"
+  leftovers
   names "$d/tmp"
   git -C "$origin" for-each-ref
 }
@@ -220,7 +223,7 @@ $(diff <(printf '%s\n' "$before") <(state) | sed 's/^/            /')"
     *) problem "the branch is not marked landed with main's commit: branch.feat.landed is '$mark'" ;;
   esac
   [ "$(git -C "$origin" rev-parse refs/heads/main)" = "$landed" ] || problem "origin's main is not main"
-  [ "$(names "$r/.git/slk-land")" = '' ] || problem "left in the git dir's slk-land: $(names "$r/.git/slk-land")"
+  [ "$(leftovers)" = '' ] || problem "left in the git dir's slk-land: $(leftovers)"
   [ "$(names "$r/.claude/worktrees")$(git -C "$r" worktree list --porcelain | grep -c '_land$')" = 'feat 0' ] ||
     problem "a landing worktree is left: $(names "$r/.claude/worktrees")"
   [ "$(names "$d")" = 'calls gate-runs msg origin.git pid repo tmp ' ] || problem "written beside the repo: $(names "$d")"
@@ -271,6 +274,41 @@ while IFS= read -r words; do
   done
 done <"$tmp/calls"
 wait
+
+# Keeping the gate's timings never fails or blocks a landing: not when
+# the file cannot be written, not when the gate's command holds a newline.
+timings_case() {
+  local name=$1 problems=''
+  problem() { problems="$problems
+          $1"; }
+  new_repo "$tmp/c/timings-$name"
+  case $name in
+    unwritable) mkdir -p "$r/.git/slk-land/timings.tsv" ;; # a folder where the file goes
+    newline) gate="$gate
+true" ;;
+  esac
+  land
+  [ "$rc" -eq 0 ] || problem "exit $rc: $(printf '%s\n' "$out" | tail -n 3)"
+  [ "$(git -C "$origin" rev-parse refs/heads/main)" = "$(git -C "$r" rev-parse refs/heads/main)" ] &&
+    [ "$(git -C "$r" rev-parse refs/heads/main)" != "$base" ] || problem "main did not land and go to origin"
+  case $name in
+    unwritable) case $out in *"could not keep the gate's timings"*) ;; *) problem "it does not say it could not keep the timings" ;; esac ;;
+    newline) [ "$(tail -n 1 "$r/.git/slk-land/timings.tsv" | cut -f3,4)" = "gate	FAULT_LOG= sh $tmp/gate.sh true" ] ||
+      problem "the gate's line is not one line with the newline as a space: $(tail -n 2 "$r/.git/slk-land/timings.tsv" | tr '\t' '|')" ;;
+  esac
+  if [ -z "$problems" ]; then
+    printf '  ok    timings %s: landed, exit 0\n' "$name"
+  else
+    printf '  FAIL  timings %s:%s\n' "$name" "$problems"
+  fi
+}
+if [ -z "$only_call" ]; then
+  echo "keeping the gate's timings, failed"
+  for name in unwritable newline; do
+    cases=$((cases + 1))
+    timings_case "$name" >"$tmp/said/zzz.timings-$name" 2>&1
+  done
+fi
 cat "$tmp/said"/* 2>/dev/null
 failed=$(cat "$tmp/said"/* 2>/dev/null | grep -c '^  FAIL  ')
 reported=$(cat "$tmp/said"/* 2>/dev/null | grep -c '^  \(ok  \|FAIL\)  ')

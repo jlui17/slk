@@ -110,6 +110,14 @@ passed_dir=$common/slk-checks
 # the branches landed, the check and the rows that failed first, with
 # tabs between. The rows to fix.
 second_runs_list=$common/slk-land/second-runs.tsv
+# Where each gate's minutes went, whether it passed or not, a line each:
+# the date, the branches landed, what (gate, step, suite or check), its
+# name, the seconds it ran, the seconds it waited for a page check's slot,
+# its result, and where a check ran (parallel, alone, alone again), with
+# tabs between. A step is each command the gate's shell ran (its set -x
+# lines); a suite is tools/tools-test.sh's line for it, a check
+# tools/page-test-run.mjs's.
+timings_list=$common/slk-land/timings.tsv
 # The landing worktree, under the main checkout as every other worktree
 # is, so tools/go.sh runs its go in the shared backend.
 wt=$(dirname "$common")/.claude/worktrees/_land
@@ -372,9 +380,40 @@ merge_all() {
   done
 }
 
+# keep_timings <seconds> <exit status>: adds the gate's lines to
+# $timings_list, from its log. A step runs until the next one starts, the
+# last until the gate ends. The gate's command comes in by the
+# environment, where a newline in it cannot break awk, and goes out on
+# one line.
+keep_timings() {
+  GATE=$gate awk -v at="$(date '+%Y-%m-%d %H:%M')" -v of="${branches[*]}" -v total="$1" -v rc="$2" '
+    BEGIN {
+      OFS = "\t"
+      gate = ENVIRON["GATE"]
+      gsub(/[\t\n]/, " ", gate)
+    }
+    /^\+ gate step at [0-9]+ s: / {
+      s = $5
+      sub(/^\+ gate step at [0-9]+ s: /, "")
+      if (n++) print at, of, "step", cmd, s - from, "", "", ""
+      cmd = $0
+      from = s
+      next
+    }
+    /^tools-test: (ok|FAIL) / { sub(/s$/, "", $4); print at, of, "suite", $3, $4, "", ($2 == "ok" ? "pass" : "FAIL"), ""; next }
+    $1 ~ /^(pass|FAIL|stop)$/ && $5 == "s" && ($6 == "parallel" || $6 == "alone") {
+      waited = match($0, /waited [0-9.]+ s for its slot/) ? substr($0, RSTART + 7, RLENGTH - 22) : 0
+      print at, of, "check", $2, $4, waited, $1, $6 ($7 == "again" ? " again" : "")
+    }
+    END {
+      if (n) print at, of, "step", cmd, total - from, "", "", ""
+      print at, of, "gate", gate, total, "", (rc ? "exit " rc : "pass"), ""
+    }' "$gate_log" >>"$timings_list"
+}
+
 # Runs the gate on the merged tree, unless that tree already passed it.
 run_gate() {
-  local tree=$1 rc=0
+  local tree=$1 rc=0 started
   if gate_passed_on "$tree"; then
     say "gate skipped: the merged tree $tree already passed it ($passed_dir/$tree)."
     return
@@ -390,12 +429,17 @@ run_gate() {
   # checks take the next free slot ahead of every check that waits for
   # one (tools/pagetest/slots.mjs), since every other landing waits on
   # this one. Nothing else may ask for that (slots-test.mjs).
+  # Its shell says each command as it starts it, with its own clock
+  # (set -x, PS4), for the timings.
   set -m
-  (cd "$wt" && export SLK_ROLE=agent PAGE_TEST_LANDING=1 && exec sh -c "$gate") </dev/null >"$gate_log" 2>&1 &
+  started=$SECONDS
+  (cd "$wt" && export SLK_ROLE=agent PAGE_TEST_LANDING=1 PS4='+ gate step at $SECONDS s: ' && exec sh -xc "$gate") </dev/null >"$gate_log" 2>&1 &
   gate_pid=$!
   set +m
   wait "$gate_pid" || rc=$?
   gate_pid=''
+  # Never a reason for a landing to fail.
+  keep_timings $((SECONDS - started)) "$rc" || say "could not keep the gate's timings in $timings_list; the landing goes on."
   # What tools/page-test.sh said of each check, and tools/tools-test.sh of
   # each suite, that it ran a second time and saw pass, whether the gate
   # then passed or not.
