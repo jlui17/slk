@@ -57,8 +57,16 @@ const parts = {
   'thread-preview': () => state.preview,
 };
 // later is slk's answer, lateMs after the ask: long enough for the
-// reader to go on first (a hold he ends waits 400 ms for his Esc).
+// reader to go on first (a hold he ends waits 400 ms for his Esc). It
+// counts from the end of the test's inputs under way when the request
+// came (the one that asked), as his next act can only come after that:
+// counted from the request, a loaded machine spent the 600 ms inside the
+// ask's own last key (its key up and lib's waits after it), and the cell
+// missed its moment. An input begun after the request does not move it.
 let lateMs = 600;
+// inputs are the test's inputs under way: sent, and lib's waits after
+// them not yet done (page's input calls, wrapped below).
+const inputs = new Set();
 // gate, while set, holds slk's late answers back: a cell that acts while
 // slk answers opens it once its act is done, so the answer comes at the
 // later of lateMs and the act, whatever the act waited for (lib's waits
@@ -69,11 +77,21 @@ const answered = new Set();
 // posts before it, and its id (jumpN counts them all).
 const jumpAsks = [];
 let jumpN = 0;
-const later = (b, fn) => setTimeout(async () => {
-  await gate;
-  fn();
-  answered.add(b.id);
-}, lateMs);
+// unpushed are the late answers not pushed yet: closeAll waits for them,
+// so none comes in the next cell, however slow the inputs before it.
+const unpushed = new Set();
+const later = (b, fn) => {
+  const ms = lateMs;
+  const pushed = (async () => {
+    await Promise.allSettled([...inputs]);
+    await sleep(ms);
+    await gate;
+    fn();
+    answered.add(b.id);
+  })();
+  unpushed.add(pushed);
+  pushed.finally(() => unpushed.delete(pushed));
+};
 // holdAnswer sets the gate for a reader who acts, and gives what opens it.
 const holdAnswer = (who) => {
   if (who === 'did nothing') return () => {};
@@ -187,6 +205,18 @@ const s = await stub({
 const page = await browser({ width: 1440, height: 900 });
 await page.open(s.url);
 const { js } = page;
+for (const input of ['key', 'type', 'mouse', 'click', 'asReader']) {
+  const send = page[input];
+  page[input] = async (...args) => {
+    const sent = send(...args);
+    inputs.add(sent);
+    try {
+      return await sent;
+    } finally {
+      inputs.delete(sent);
+    }
+  };
+}
 const until = async (fn, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
   return false;
@@ -195,6 +225,9 @@ await until(() => js("!!document.getElementById('c-7.0') && !!document.querySele
 const sel = (id) => page.asReader(`(() => { const el = document.getElementById(${JSON.stringify(id)}); slk.focusColumn(el.closest('.stream-in')); select(el); el.scrollIntoView({ block: 'center' }); document.activeElement?.blur?.(); slk.keyline(); })()`);
 const isOpen = (name) => js(`!!slk.layers.find((l) => l.name === ${JSON.stringify(name)})?.open()`);
 const closeAll = async () => {
+  // A cell that failed before it opened the gate leaves its answer
+  // unpushed: 10 s bounds the wait for that one.
+  await Promise.race([Promise.allSettled([...unpushed]), sleep(10_000)]);
   // A hold the last case left is ended first, as the reader would: its
   // Esc waits for the note's grace, and the Escs below then close what
   // is open.
