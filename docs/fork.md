@@ -10196,15 +10196,46 @@ Moving between conversations and workspaces (`threadpage_moves_fork.go`,
   names `rememberSearchedChannels` (`channel_search_fork.go`) records as
   a resolved mention's are, for the terminal's finder and the page's
   Jump alike, with no row added anywhere and nothing written to the
-  cache. With no name of slk's the question says slk does not
-  know it. The join carries the name the user said yes to, and slk
+  cache. For a channel slk has no name for, slk asks Slack what
+  it is called when the mention is opened, and only then
+  (`pageAskMentionName`; `channelResolver.nameAtSlack` in `cmd/slk`):
+  one `conversations.info` for the click. The open is Pending while
+  Slack is asked, and the page says so under the message; the answer is
+  the same refusal with the name in it (`gui.MentionJoinAskNamed`, "You
+  are not in #b. slk joins it only after you confirm."), which the page
+  reads the name from, so the first Join carries Slack's name. When
+  Slack gives no name the open fails with "Slack did not tell slk that
+  channel's name (code). Nothing was joined." and nothing is asked.
+  The lookup gives up after 8 s (`nameAtSlackWait`), inside the 10 s an
+  answer counts as the click's own, so the waiting line always ends. A
+  second click on the mention while its open is unanswered sends
+  nothing (the page), and slk would refuse it as a change it already
+  waits on: one question to Slack, one line under the message. The
+  open waits on the workspace and the channel together, so Slack's
+  answer for the same id in another workspace settles nothing here. An
+  answer that finds slk elsewhere (another workspace or conversation,
+  the thread closed, the message gone) asks for no yes: the open fails
+  with "slk no longer shows that message, so nothing was asked and
+  nothing was joined." On the page every mention shares one question
+  element, so the page writes the question's words where it puts the
+  question (`put`), which `slk.ask` runs only once it opens it: an
+  answer that comes after the reader went on opens none, and the
+  question open for another mention keeps its own words and its own
+  Join.
+  Rejected: asking for every labelled mention as messages load, which
+  costs a request for each channel a loaded message names where this
+  costs one for a click, and changes upstream's resolver, which asks
+  only for a mention with no label; and taking the label, for the
+  reason above. Where nothing can ask Slack (no door set) and slk has
+  no name, the question says slk does not know it. The join carries the name the user said yes to, and slk
   refuses it ("That mention calls the channel #a, but slk knows it as
   #b. Nothing was joined.") unless that is still its own name for the
   channel, taken in `openChannelLink`'s order: the finder's, the
-  workspace's, the resolved name. A join that carries a name while slk
-  has none says so ("That mention calls the channel #a, but slk does
-  not know that channel's name yet. Nothing was joined."), where it
-  printed an empty name. A join asked with no name, for a
+  workspace's, the resolved name. The channel is joined and listed
+  under that name, not under the mention's label. A join that carries a
+  name while slk has none says so ("That mention calls the channel #a,
+  but slk does not know that channel's name yet. Nothing was
+  joined."), where it printed an empty name. A join asked with no name, for a
   channel slk has learned the name of since it drew the mention, is
   refused with "slk now knows this channel as #b. Ask again."
   (`gui.MentionNowKnown`); the page reads the name back from it, so its

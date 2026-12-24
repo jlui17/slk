@@ -29,12 +29,15 @@ const state = {
 const joinAsk = 'You are not in that channel. slk joins it only after you confirm.';
 // A mention of a channel slk could not name when it drew the message.
 const unnamedMsg = '<article class="msg" id="c-5.1"><time class="time" title="Today">9:53<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Owen Pike</span></div><div class="body"><p>Also <button type="button" class="mention" data-channel="C8" data-name="">#C8</button>.</p></div></div></article>';
+// A mention of a channel slk has no name for, under the label its author
+// wrote: slk asks Slack what it is called when it is clicked.
+const labelledMsg = '<article class="msg" id="c-5.2"><time class="time" title="Today">9:54<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Owen Pike</span></div><div class="body"><p>Read <button type="button" class="mention" data-channel="C9" data-name="">#announcements</button>.</p></div></div></article>';
 const mentionMsg = '<article class="msg" id="c-5.0"><time class="time" title="Today">9:52<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Owen Pike</span></div><div class="body"><p>Notes are in <button type="button" class="mention" data-channel="C7" data-name="launch-retro">#announcements</button>, the plan in <button type="button" class="mention" data-channel="C2" data-name="launch-checklist">#launch-checklist</button>, the map in <a href="https://example.com/map" target="_blank" rel="noopener noreferrer">the map</a>.</p></div></div></article>';
 const other = '<div class="msgs" data-team="T2" data-thread="C20/"><article class="msg" id="c-7.0"><time class="time" title="Today">10:02<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Mara Quill</span></div><div class="body"><p>The dock schedule moved to Thursday.</p></div></div></article></div>';
 const parts = {
   list: () => (state.team === 'T1' ? fx('list.html') : fx('list.html').replace('data-team="T1"', 'data-team="T2"').replace('Tidewater Bikes', 'Harbor Loop Co-op')),
   'channel-head': () => (state.team === 'T1' ? fx('channel-head.html') : '<div class="head-in" data-title="#dock-schedule"><span class="chan"><span class="hash">#</span>dock-schedule</span></div>'),
-  channel: () => (state.team === 'T1' ? fx('channel.html').replace(/<\/div>$/, mentionMsg + unnamedMsg + '</div>') : other),
+  channel: () => (state.team === 'T1' ? fx('channel.html').replace(/<\/div>$/, mentionMsg + unnamedMsg + labelledMsg + '</div>') : other),
   'channel-box': () => (state.team === 'T1' ? fx('channel-box.html') : '<div data-team="T2" data-thread="C20/" data-draft="" data-blocked="" data-placeholder="Message #dock-schedule"></div>'),
   head: () => fx('head.html'),
   thread: () => fx('thread.html'),
@@ -64,6 +67,18 @@ const s = await stub({
       // As slk does when it learned the name after drawing the mention
       // (gui.MentionNowKnown).
       state.outcomes.push([b.id, 'refused', 'slk now knows this channel as #field-notes. Ask again.']);
+    } else if (b.type === 'open-mentioned-channel' && b.mentioned === 'C9' && !b.join) {
+      // As slk does for a channel it has no name for: the open waits
+      // while slk asks Slack what the channel is called, then is refused
+      // with the name (gui.MentionJoinAskNamed), or fails when Slack
+      // gives none. state.named settles it.
+      const o = [b.id, 'pending', ''];
+      state.outcomes.push(o);
+      state.named = (st, why) => {
+        o[1] = st;
+        o[2] = why;
+        s.push(...all);
+      };
     } else if (b.type === 'open-mentioned-channel' && b.mentioned === 'C7' && !b.join && !state.refuse) {
       // As slk does: the user is not in #launch-retro, and a join needs
       // their yes (gui.MentionJoinAsk).
@@ -254,6 +269,78 @@ await settle();
 p = mentionPosts().at(-1);
 check('a join slk refuses because it now knows the name says the name, holding nothing, and the next question names it and joins under it', unnamed === 'You are not in this channel, and slk does not know its name. Join it and open it?'
   && said === 'slk now knows this channel as #field-notes. Ask again.' && !saidHeld && named === 'You are not in #field-notes. Join it and open it?' && p.mentioned === 'C8' && p.join && p.name === 'field-notes', { unnamed, said, saidHeld, named, p });
+await page.asReader('document.activeElement.blur()');
+// A labelled mention of a channel slk has no name for: slk asks Slack
+// what it is called, the page says so while it waits, and the question
+// names the channel by the name slk then says, never the label; Join
+// carries that name. When Slack gives no name, slk's sentence shows and
+// nothing is asked.
+const L = () => js(`(() => { const m = document.getElementById('c-5.2'); return { note: m.querySelector(':scope > .main > .note')?.textContent || '', kind: m.querySelector(':scope > .main > .note')?.dataset.kind || '',
+  ask: m.querySelector('.notice.ask-join .txt')?.textContent || '' }; })()`);
+before = mentionPosts().length;
+await page.click('#channel button.mention[data-channel="C9"]', { scroll: true });
+await settle();
+const waiting = await L();
+check('a click on a labelled mention slk has no name for says slk is asking Slack, and asks him nothing yet', waiting.kind === 'busy' && waiting.note === 'Asking Slack what that channel is called…' && !waiting.ask
+  && mentionPosts().slice(before).map((x) => `${x.mentioned} ${x.join} ${x.name}`).join() === 'C9 false ', { waiting, posts: mentionPosts().slice(before) });
+await page.click('#channel button.mention[data-channel="C9"]', { scroll: true });
+await settle();
+const again = await js(`(() => { const ns = document.querySelectorAll('#c-5\\\\.2 > .main > .note'); return { notes: ns.length, text: ns[0]?.textContent || '', kind: ns[0]?.dataset.kind || '' }; })()`);
+check('... and a second click while slk is still asking sends nothing more and leaves the one line', mentionPosts().length === before + 1 && again.notes === 1 && again.kind === 'busy'
+  && again.text === 'Asking Slack what that channel is called…', { again, posts: mentionPosts().slice(before) });
+state.named('refused', 'You are not in #roof-deck. slk joins it only after you confirm.');
+await settle();
+const askedNamed = await L();
+check('... and once slk has Slack\'s name the question names the channel by it, not by the label, and the waiting words go', askedNamed.ask === 'You are not in #roof-deck. Join it and open it?' && !askedNamed.note, askedNamed);
+await page.click('#c-5\\.2 .notice.ask-join .yes');
+await settle();
+p = mentionPosts().at(-1);
+check('... and Join sends the open with the join flag and Slack\'s name', p.mentioned === 'C9' && p.join === true && p.name === 'roof-deck', p);
+await page.asReader('document.activeElement.blur()');
+await page.click('#channel button.mention[data-channel="C9"]', { scroll: true });
+await settle();
+state.named('failed', "Slack did not tell slk that channel's name (channel_not_found). Nothing was joined.");
+await settle();
+const noName = await L();
+check('when Slack gives no name, slk\'s sentence shows under the message and nothing is asked', noName.note === "Slack did not tell slk that channel's name (channel_not_found). Nothing was joined." && noName.kind === 'failed' && !noName.ask
+  && !(await js('slk.holding()')), noName);
+await page.asReader('document.activeElement.blur()');
+// Esc stops the page waiting for the open while slk still asks Slack:
+// the same mention clicked again sends nothing more and leaves the one
+// line.
+before = mentionPosts().length;
+await page.click('#channel button.mention[data-channel="C9"]', { scroll: true });
+await settle();
+await page.key('Escape');
+await settle();
+await page.click('#channel button.mention[data-channel="C9"]', { scroll: true });
+await settle();
+const afterEsc = await js(`(() => { const ns = document.querySelectorAll('#c-5\\\\.2 > .main > .note'); return { notes: ns.length, text: ns[0]?.textContent || '', kind: ns[0]?.dataset.kind || '' }; })()`);
+check('after Esc stops the page waiting, a click on the same mention sends nothing more and leaves the one line', mentionPosts().length === before + 1 && afterEsc.notes === 1
+  && afterEsc.kind === 'busy' && afterEsc.text === 'Asking Slack what that channel is called…', { afterEsc, posts: mentionPosts().slice(before) });
+// He goes on to another mention and its question opens; Slack's name for
+// the first then arrives. The open question is about its own channel
+// still, in its words and in what Join sends, and the first mention's
+// message says nothing was asked.
+await page.click('#channel button.mention[data-channel="C7"]', { scroll: true });
+await settle();
+const otherAsk = await Q();
+state.named('refused', 'You are not in #roof-deck. slk joins it only after you confirm.');
+await settle();
+const keptAsk = await Q();
+const keptLabel = await js("document.querySelector('#c-5\\\\.0 .notice.ask-join')?.getAttribute('aria-label') || ''");
+const lateName = await L();
+const lateHeld = await js('slk.holding()');
+state.refuse = 'Slack did not let you join it (not_allowed).';
+await page.click('#c-5\\.0 .notice.ask-join .yes');
+await settle();
+p = mentionPosts().at(-1);
+check('Slack\'s name for one mention, come after he opened the question on another, leaves that question naming its own channel, and its Join joins that one',
+  otherAsk.shows && otherAsk.text === 'You are not in #launch-retro. Join it and open it?' && keptAsk.shows && keptAsk.text === otherAsk.text && keptLabel === otherAsk.text
+  && p.mentioned === 'C7' && p.join === true && p.name === 'launch-retro', { otherAsk, keptAsk, keptLabel, p });
+check('... and the first mention\'s message says nothing was asked, with no question under it and the waiting words gone',
+  lateName.note === 'You went on before slk answered, so nothing was asked. Open the mention again to join it.' && !lateName.ask, lateName);
+check('... and nothing holds: the late answer moved nothing', !lateHeld);
 await page.asReader('document.activeElement.blur()');
 
 // ---------- the workspace switcher ----------

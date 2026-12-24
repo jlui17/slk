@@ -38,6 +38,15 @@ type OpenMentionedChannel struct {
 // as it shows a refusal.
 const MentionJoinAsk = "You are not in that channel. slk joins it only after you confirm."
 
+// MentionJoinAskNamed is MentionJoinAsk for a channel slk had no name
+// for when the mention was clicked: slk asked Slack what it is called
+// for that click, and says the name with the refusal, so the page's
+// question names the channel and its Join carries the name
+// (channelmention.js reads it with its joinAskNamed pattern).
+func MentionJoinAskNamed(name string) string {
+	return "You are not in #" + name + ". slk joins it only after you confirm."
+}
+
 // MentionNowKnown is slk's refusal of a join the page asked with no name
 // for a channel slk has since learned the name of: the user said yes to
 // a channel the question could not name. The page reads the name back

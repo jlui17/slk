@@ -246,6 +246,7 @@ cmd/slk/main.go	hook	func run	.ForceReconnect
 cmd/slk/main.go	hook	func run	.SendCachedWorkspace		
 cmd/slk/main.go	hook	func run	.SetAppShortcutService		
 cmd/slk/main.go	hook	func run	.SetCallsIn	a reaction, a status text, a press of a button on an attachment, a join and a mark as read or unread go to the workspace slk shows at the key: the App reads it on the update loop and makes the call through these, after SetPresenceService, whose service it wraps	TestCallsNameTheirWorkspace
+cmd/slk/main.go	hook	func run	.SetChannelNameAtSlack	a mention of a channel slk has no name for asks Slack what it is called when the reader opens it, where the page's join question could only say slk does not know the channel (channel_name_at_slack_fork.go)	TestPageChannelMentionClickAsksSlackForTheName
 cmd/slk/main.go	hook	func run	.SetLeader x2		
 cmd/slk/main.go	hook	func run	.SetPageFiles		
 cmd/slk/main.go	hook	func run	.SetPaneStateRecorder		
@@ -266,6 +267,7 @@ cmd/slk/main.go	hook	func run	blockkit.ParseSent x2
 cmd/slk/main.go	hook	func run	browserLauncher		
 cmd/slk/main.go	hook	func run	cache.PaneState		
 cmd/slk/main.go	hook	func run	callsIn	those calls go to the workspace their caller names (router.ByID); upstream's closures beside them ask the router for the active one when the call runs, stay as upstream wrote them, and are no longer reached	TestCallsNameTheirWorkspace
+cmd/slk/main.go	hook	func run	channelNameAtSlack	a mention of a channel slk has no name for asks Slack what it is called when the reader opens it, where the page's join question could only say slk does not know the channel (channel_name_at_slack_fork.go)	TestNameAtSlack_AsksOnceAndOnlyWhenAsked
 cmd/slk/main.go	hook	func run	deleteIn	a delete goes to the workspace its caller names, as sendIn; upstream's Delete stays as upstream wrote it and is no longer reached	TestCallsNameTheirWorkspace
 cmd/slk/main.go	hook	func run	editIn	an edit goes to the workspace its caller names, as sendIn; upstream's Edit stays as upstream wrote it and is no longer reached	TestCallsNameTheirWorkspace
 cmd/slk/main.go	hook	func run	endDNDError		

@@ -371,6 +371,8 @@ var reduceThreadPage reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		return tea.Batch(a.listenThreadPage(), a.reducePageAction(m.act)), true
 	case pageJumpJoinedMsg:
 		return a.reducePageJumpJoined(m), true
+	case pageMentionNamedMsg:
+		return a.reducePageMentionNamed(m), true
 	case pageCommandMsg:
 		return a.reducePageCommand(m), true
 	case pageMarkFlushMsg:

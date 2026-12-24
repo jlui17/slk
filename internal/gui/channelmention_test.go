@@ -62,4 +62,17 @@ func TestMentionJoinAskIsWhatThePageWaitsFor(t *testing.T) {
 	if got := regexp.MustCompile(string(m[1])).FindStringSubmatch(MentionNowKnown("field-notes")); len(got) != 2 || got[1] != "field-notes" {
 		t.Errorf("nowKnown /%s/ reads %q from %q, want field-notes", m[1], got, MentionNowKnown("field-notes"))
 	}
+	// And the name slk asked Slack for, from MentionJoinAskNamed with its
+	// joinAskNamed pattern, which the plain sentence does not match.
+	m = regexp.MustCompile(`const joinAskNamed = /(.*)/;`).FindSubmatch(js)
+	if m == nil {
+		t.Fatal("channelmention.js has no joinAskNamed pattern")
+	}
+	named := regexp.MustCompile(string(m[1]))
+	if got := named.FindStringSubmatch(MentionJoinAskNamed("roof-deck")); len(got) != 2 || got[1] != "roof-deck" {
+		t.Errorf("joinAskNamed /%s/ reads %q from %q, want roof-deck", m[1], got, MentionJoinAskNamed("roof-deck"))
+	}
+	if named.MatchString(MentionJoinAsk) {
+		t.Errorf("joinAskNamed /%s/ matches the sentence with no name, %q", m[1], MentionJoinAsk)
+	}
 }

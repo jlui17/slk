@@ -11,6 +11,10 @@ import (
 // appFork is the fork's App state, embedded in App so its fields read
 // as App's own.
 type appFork struct {
+	// channelNameAtSlack asks Slack what a channel of the workspace is
+	// called, for a mention the reader acted on
+	// (threadpage_mentionname_fork.go). Nil where nothing can ask.
+	channelNameAtSlack func(teamID, channelID string) (string, error)
 	// threadFullscreen zooms the thread over the whole messages
 	// region (the `t` toggle). Only meaningful while threadVisible.
 	// CloseThread resets it so a reopened thread starts unzoomed, and

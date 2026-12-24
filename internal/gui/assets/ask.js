@@ -343,6 +343,9 @@
   // with share) shows, for the marks wait (marks.js), which is no question.
   slk.ask.onScreen = onScreen;
   slk.ask.waiting = waiting;
+  // under is where a message's question goes, for a put that does more
+  // than place it.
+  slk.ask.under = underMessage;
   // current is the open question's kind and answers, for a check to read.
   slk.ask.current = () => current && { kind: current.layer.name, answers: current.answers, dismiss: current.dismiss, el: current.el };
   // end ends the open question if it is of kind, as a dismissal that does

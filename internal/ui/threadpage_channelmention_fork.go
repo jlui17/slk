@@ -45,12 +45,16 @@ func (a *App) pageOpenMentionedChannel(act gui.Action) (tea.Cmd, pageOutcome) {
 	if inFinder && it.Joined {
 		return a.pageOpenMention(id, name, true)
 	}
+	own := mentionJoinName(it.Name, localName, a.channelNames[id])
 	if !args.Join {
+		if own == "" && a.channelNameAtSlack != nil {
+			return a.pageAskMentionName(act.Target, id) // threadpage_mentionname_fork.go
+		}
 		return nil, refused(gui.MentionJoinAsk)
 	}
 	// The user said yes to the name the question showed; slk joins only
 	// the channel it still knows by that name.
-	if own := mentionJoinName(it.Name, localName, a.channelNames[id]); own != args.Name {
+	if own != args.Name {
 		if args.Name == "" {
 			return nil, refused(gui.MentionNowKnown(own))
 		}
@@ -58,6 +62,11 @@ func (a *App) pageOpenMentionedChannel(act gui.Action) (tea.Cmd, pageOutcome) {
 			return nil, refused("That mention calls the channel #" + args.Name + ", but slk does not know that channel's name yet. Nothing was joined.")
 		}
 		return nil, refused("That mention calls the channel #" + args.Name + ", but slk knows it as #" + own + ". Nothing was joined.")
+	}
+	// The channel is joined and listed under the name he said yes to,
+	// slk's own; the mention's label is its author's text.
+	if own != "" {
+		name = own
 	}
 	return a.pageOpenMention(id, name, false)
 }
