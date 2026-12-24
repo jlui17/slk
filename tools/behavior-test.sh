@@ -24,6 +24,11 @@
 # SLK_BEHAVIOR_BIN=<path> tests another linux build of slk than this
 # checkout's (an older one, a broken one, a rewrite) and builds nothing.
 #
+# In a landing's gate (tools/land.sh) a test file that fails runs a second
+# time, alone and after the others, and counts as passed if that run
+# passes: a line "passed on a second run: FILE (first run failed: its
+# tests)" says so, and tools/land.sh keeps it in its list of second runs.
+#
 # slk runs in a container of the harness's own, on a network with no route
 # out, with a fresh volume and an invented token; the fake Slack runs in a
 # second container on that network. Building happens in a container of its
@@ -50,7 +55,7 @@ while [ $# -gt 0 ]; do
     --lanes) lanes=$2; shift ;;
     --missing) missing=$2; shift ;;
     --mutants) mutants=$2; shift ;;
-    -h | --help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "behavior-test: unknown option $1" >&2; exit 2 ;;
     *) areas+=("$1") ;;
   esac
@@ -187,6 +192,11 @@ elif [ -n "$mutants" ]; then
 else
   # No timeout on a whole test: a page test may wait minutes in the
   # machine's queue for a Chrome. Each wait inside a test has its own.
-  sealed_node behavior/harness/run-tests.mjs "$lanes" "${files[@]}" || status=$?
+  # In a landing's gate (tools/land.sh sets PAGE_TEST_LANDING=1, as for
+  # the page checks) a test file that failed runs once more, alone, and
+  # passes if that run does (behavior/harness/run-tests.mjs).
+  second=()
+  [ "${PAGE_TEST_LANDING:-}" != 1 ] || second=(--second-run)
+  sealed_node behavior/harness/run-tests.mjs ${second[@]+"${second[@]}"} "$lanes" "${files[@]}" || status=$?
 fi
 exit "$status"

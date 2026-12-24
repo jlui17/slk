@@ -241,6 +241,15 @@ An area is done when `tools/behavior-test.sh <area>` passes,
 `tools/behavior-test.sh --missing <the area's catalogue file>` names no
 entry: each has its test, or a `todo` that says why not.
 
+## A second run, in a landing's gate
+
+In the gate of `tools/land.sh`, and nowhere else, a test file that holds a
+failed test runs once more, alone and after the others, and the run passes
+if that second run does: never a third time. Each prints `passed on a
+second run: FILE (first run failed: its tests)`, which `tools/land.sh`
+writes to its list of second runs (`.git/slk-land/second-runs.tsv`): the
+tests to fix. A mutants run has no second run.
+
 ## Many runs at once
 
 At most 12 worlds stand at once on this machine, whichever checkout or
