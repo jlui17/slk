@@ -7465,7 +7465,12 @@ The frame (`index.html`, `page.css`, `page.js`):
       channel list), groups, Drafts in two workspaces, searches, a file,
       forms of one title (two opened in one second, and one over B),
       a conversation he opened himself that then left the channel list,
-      a thread root shown only as a row of Threads, a message in the
+      a thread root shown only as a row of Threads (in a channel, in a
+      private channel, whose row draws a lock where the header writes
+      "#", and as an Inbox row of a group direct message, whose row
+      draws the group's count before its people: a row's conversation
+      is read as a thread's header names it, where the row's text was
+      read and those two never tied), a message in the
       channel column that reads as the root of the thread slk opens
       (never entered), ids shaped like
       Slack's, a reload in the middle, a sitting whose sessionStorage

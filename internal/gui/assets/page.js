@@ -3757,7 +3757,14 @@ function loadedRoots(me) {
     if (!ts || who !== me.who) continue;
     const t = row.closest('.vw')?.dataset.team || '';
     const words = plain(wordsIn(row.querySelector('.body')).replace(row.querySelector('.by')?.textContent || '', ''));
-    const name = plain(row.querySelector('.where .cn, .where')?.firstChild?.textContent);
+    // The row's conversation as a thread's header names it (render.go,
+    // threadWhere): a channel with its "#", whether the row's shape is
+    // the "#" or a private channel's lock (threadsview.go,
+    // conversationLabel; list.go, rowShape), any other by its name
+    // alone, without the count a group's shape shows.
+    const cn = plain(row.querySelector('.where .cn')?.textContent);
+    const g = row.querySelector('.where .g');
+    const name = cn && g && (g.textContent === '#' || g.getAttribute('aria-label') === 'private channel') ? `#${cn}` : cn;
     out.push({ key: `${t} ${row.dataset.channel}/${ts}`, pre: name ? `${name} › ` : '', who, ts, hm: '', words, quote: cutWords(words), none: !words, team: t, ws: workspaceName(t), conv: row.dataset.channel });
   }
   return out;

@@ -227,7 +227,10 @@ const drafts = (team) => () => (Object.assign(state, { view: 'drafts', team }), 
 // A's words, 7 seconds after A, never visited.
 const ROW_TS = '1796290867.000100';
 const threadsWithTwin = `<div class="vw" data-view="threads" data-team="T1"><header class="head-in" data-title="Threads"><span class="chan">Threads</span></header><div class="vlist"><article class="vrow trow" data-key="C1/${ROW_TS}" data-channel="C1" data-thread="${ROW_TS}"><div class="where"><span class="conv">${HASH}<span class="cn">kiosk-app</span></span><span class="when">9:41 AM</span></div><div class="who"><span class="name">Ines Okafor</span></div><div class="body"><p>The Dockside kiosks dropped rentals again overnight. Log attached.</p></div></article></div></div>`;
-const threads = () => () => (Object.assign(state, { view: 'threads', team: 'T1', threadsView: threadsWithTwin }), ['view-threads', 'channel-head', 'channel', 'channel-box', 'list']);
+const threads = (view = threadsWithTwin) => () => (Object.assign(state, { view: 'threads', team: 'T1', threadsView: view }), ['view-threads', 'channel-head', 'channel', 'channel-box', 'list']);
+// The same row as slk draws it for a private channel: a lock for its
+// shape, with no "#" to read (threadsview.go, conversationLabel).
+const LOCK = '<span class="g" role="img" aria-label="private channel"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7.5h8v6H4z"/><path d="M5.6 7.5V5.4a2.4 2.4 0 0 1 4.8 0v2.1"/></svg></span>';
 const form = (v) => () => ((state.form = v ? formOf(v) : ''), ['form']);
 
 const sittings = [];
@@ -240,6 +243,7 @@ async function run(name, body, { before } = {}) {
     // Nothing of the sitting before: the thread's workspace, the Threads
     // view's rows.
     state.thTeam = '';
+    state.thWhere = '';
     state.threadsView = '';
     await reset({ thread: true });
     state.list = listOf('T1');
@@ -319,6 +323,29 @@ await run('a root only in Threads', async (st) => {
   await inReplyBox(st);
   await slkShows(st, 'M', th('bare'));
   await slkShows(st, 'Threads', threads());
+  await slkShows(st, 'A', th(''));
+});
+// The same with the channel private: the thread's header names it with
+// its "#" (render.go, threadWhere), the row draws a lock.
+await run('a root only in Threads, in a private channel', async (st) => {
+  st.roots = [threadPlain['']];
+  await inReplyBox(st);
+  await slkShows(st, 'M', th('bare'));
+  await slkShows(st, 'Threads', threads(threadsWithTwin.replace(HASH, LOCK)));
+  await slkShows(st, 'A', th(''));
+});
+// A group direct message: the thread's header names it by its people
+// alone, and the Inbox's row draws the group's count before them
+// (inbox.go, list.go rowShape). The row is the Inbox's, in the view the
+// stub can draw.
+const GROUP = 'Dario Whitlock, Soren Vale';
+const inboxTwin = threadsWithTwin.replace('vrow trow', 'vrow irow').replace(`${HASH}<span class="cn">kiosk-app</span>`, `<span class="g" role="img" aria-label="group of 2"><span class="grp">2</span></span><span class="cn">${GROUP}</span>`);
+await run('a root only in an Inbox row, in a group direct message', async (st) => {
+  state.thWhere = GROUP;
+  st.roots = [threadPlain[''].replace('#kiosk-app', GROUP)];
+  await inReplyBox(st);
+  await slkShows(st, 'M', th('bare'));
+  await slkShows(st, 'Threads', threads(inboxTwin));
   await slkShows(st, 'A', th(''));
 });
 // A look-alike loaded, never entered: the channel column shows #launches,
