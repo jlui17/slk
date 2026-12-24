@@ -600,6 +600,9 @@ function actEnded(e) {
   // matches, or the rows under a question in a message, move once it goes.
   // The cursor stays where his press put it in the ground (the box he
   // clicked into): the layer's own Esc would give it back to its opener.
+  // A question his press itself asked since is another one of the same
+  // layer (which): it stays, and the cursor goes in it.
+  if (a.closesAtClick?.which && a.closesAtClick.which() !== a.closesWhich) a.closesAtClick = null;
   if (a.closesAtClick?.open() && ['click', 'auxclick', 'contextmenu'].includes(e.type)) {
     const at = document.activeElement;
     cursorKept = at && at !== document.body && !a.closesAtClick.el?.()?.contains(at) ? at : null;
@@ -5345,7 +5348,7 @@ addEventListener('pointerdown', (e) => {
     a.landsNothing = true;
   }
   if (does === 'closes it') closeOf(t)();
-  else if (does === 'closes it and acts') a.closesAtClick = t;
+  else if (does === 'closes it and acts') [a.closesAtClick, a.closesWhich] = [t, t.which?.()];
   slk.keyline();
 }, true);
 

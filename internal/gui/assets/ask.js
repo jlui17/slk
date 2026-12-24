@@ -335,6 +335,10 @@
     // The keys' place names the question by what it asks about (page.js,
     // partsNow).
     layer.ident = () => (current?.layer === layer ? current.target : '');
+    // Which of the kind's questions is open: every question of a kind is
+    // this one layer, and a press outside one closes that one, not one
+    // the press itself asks (page.js, closesAtClick).
+    layer.which = () => (current?.layer === layer ? current : null);
     kinds.set(name, layer);
     return (spec) => slk.ask({ ...spec, kind: name });
   };

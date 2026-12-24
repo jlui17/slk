@@ -6970,7 +6970,15 @@ The frame (`index.html`, `page.css`, `page.js`):
       confirm question leaves it in the box, not on the confirm's
       button); or it does nothing and the layer keeps the cursor
       (an app's form, which only slk closes). The layer staying while
-      the cursor leaves is no outcome. The key line is no outside: a
+      the cursor leaves is no outcome. What closes at the click is the
+      question that was open at the pointerdown: every question of a
+      kind is one layer, so the layer says which of its questions is
+      open (`which`), and a question his press itself asked since stays
+      open with the cursor in it (`questions-second.mjs`). Before, the
+      page asked only whether the layer was open, so one click on an
+      app's other button that asks first, on the same message or on
+      another, closed the open question and then the one it had just
+      asked. The key line is no outside: a
       press there closes no layer and takes no cursor, and a click on a
       hint is its key. A layer that draws nothing but its key line (the
       wait for a mark letter) says so (`drawsNothing`, the one kind
