@@ -426,5 +426,52 @@ await page.key('j');
 await settle();
 check('... so the next move asks again', asked() === 2, asked());
 
+// ---------- a press on a row's button, with the keyboard elsewhere ----------
+// A draft's Delete button pressed while the keyboard is in the pinned
+// sidebar (l out of Drafts with no thread open), in the channel list, in
+// the thread beside Drafts, or with the cursor in that thread's reply
+// box: the press brings the keyboard to Drafts, as a press on the row
+// does, so its question holds, and the question's Delete deletes that
+// draft once. The slk look draws no pinned sidebar.
+await page.size(1440, 900);
+const toDrafts = "slk.columns.go(document.getElementById('channel'))";
+const placeNow = () => page.js("(() => { const p = slk.columns.at(); const name = typeof p === 'string' ? p : p?.id || ''; return document.activeElement?.id === 'box' ? name + ', in its reply box' : name; })()");
+const elsewhere = { pinned: 'pinned', list: 'list', thread: 'thread', 'reply box': 'thread, in its reply box' };
+const fromElsewhere = {};
+for (const from of Object.keys(elsewhere)) {
+  state.view = 'drafts';
+  state.thread = from === 'thread' || from === 'reply box' ? threadKeys[0] : null;
+  s.push(...all);
+  await sleep(400);
+  // slk showed Drafts, and the thread, on its own: his first key in the
+  // view, and his first into the thread, holds, and he ends that hold.
+  const goThere = async () => {
+    await page.asReader(toDrafts);
+    if (from === 'pinned') await page.key('l');
+    else if (from === 'list') await page.asReader("slk.columns.go('list')");
+    else await page.asReader("slk.columns.go(document.getElementById('thread'))");
+    if (from === 'reply box') await page.asReader("slk.cursor(document.getElementById('box'))");
+  };
+  await page.asReader(toDrafts);
+  await page.endHold();
+  if (from === 'pinned' && !(await page.js('!!slk.pinnedList?.reachable()'))) continue;
+  await goThere();
+  if (await page.endHold()) await goThere();
+  const was = `${await placeNow()}${(await page.js('slk.holding()')) ? ', held' : ''}`;
+  const n0 = s.posts.length;
+  const row = await page.js(`(() => { const r = document.querySelector('.vin .vrow[data-key="Dr2"] .body').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`);
+  await page.mouse(row[0], row[1]); // over the row, where its buttons show
+  await page.click('.vin .vrow[data-key="Dr2"] .vact[aria-label="Delete draft"]');
+  await sleep(100);
+  const got = { was, now: await placeNow(), question: await visible('.vrow[data-key="Dr2"] .vask'), sentBeforeTheAnswer: s.posts.length - n0 };
+  if (got.question) await page.click('.vrow[data-key="Dr2"] .vask .yes');
+  await settle();
+  fromElsewhere[from] = { ...got, deleted: s.posts.slice(n0).filter((p) => p.type === 'drafts-delete').map((p) => p.draft).join() };
+}
+const sidebar = (await page.js('document.documentElement.dataset.look')) === 't3';
+const places = Object.keys(elsewhere).filter((from) => from !== 'pinned' || sidebar);
+check("a press on a draft's Delete button with the keyboard in the pinned sidebar, in the channel list, in the thread beside Drafts or in that thread's reply box brings the keyboard to Drafts and asks under the draft, and the question's Delete deletes that draft once",
+  JSON.stringify(fromElsewhere) === JSON.stringify(Object.fromEntries(places.map((from) => [from, { was: elsewhere[from], now: 'channel', question: true, sentBeforeTheAnswer: 0, deleted: 'Dr2' }]))), fromElsewhere);
+
 check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
 done();

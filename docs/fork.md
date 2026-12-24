@@ -10724,7 +10724,15 @@ Threads, Activity and Drafts on the page (`threadpage_views_fork.go`,
   and text, not its age) and slk refuses it when the draft no longer
   shows so: edited on another device after the page asked, the question
   was about other words. The Threads
-  view has no other keys in slk.
+  view has no other keys in slk. A press on a row's button for a key
+  (an item's Mark read, a draft's Delete) brings the keyboard to the
+  view first, wherever it was, as a press on the row does
+  (`slk.columns.go`): the question holds only while the keyboard is in
+  the view. The page's own rule brings it there at the mouse's release
+  only from the list or another column with the cursor on no control;
+  from the pinned sidebar, or with the cursor in the thread's reply
+  box, the draft's question was dropped as it was asked, and the press
+  did nothing (`views.mjs`).
 - **Cost**: a `j` / `k` in the Activity view with a full feed costs
   0.5 µs with no page and 8 to 11 µs with one reading (`PageRows`
   rebuilt and compared, all of it); in the Threads view a move also

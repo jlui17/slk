@@ -180,8 +180,12 @@
         b.title = `${k.hint?.(r) || k.label}   ${k.key}`;
         b.setAttribute('aria-label', k.hint?.(r) || k.label);
         b.innerHTML = `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${k.icon}</svg>`;
+        // Its press brings the keyboard here first, wherever it was (the
+        // pinned sidebar, the reply box of the thread beside the view),
+        // as a press on the row does: a question it asks holds only here.
         b.addEventListener('click', (e) => {
           e.stopPropagation();
+          slk.columns.go(channel);
           select(r, false);
           k.run(r, helpers);
           slk.keyline();
@@ -309,10 +313,12 @@
   }
 
   // A click on a row selects it, brings the keyboard here and opens it,
-  // as in the Slack app; a click on a link or a button in it does only
-  // what that does. A mention in the row's text is a chip there, with no
-  // card to open (people.js opens one in a message): a click on it is a
-  // click on the row. A row of a cover is the cover's (inbox.js).
+  // as in the Slack app; a click on a link in it does only what that
+  // does, and one on a button of a key (mark) brings the keyboard here
+  // and does what the key does. A mention in the row's text is a chip
+  // there, with no card to open (people.js opens one in a message): a
+  // click on it is a click on the row. A row of a cover is the cover's
+  // (inbox.js).
   vin.addEventListener('click', (e) => {
     const row = e.target.closest('.vrow');
     if (!row || !shown || e.target.closest('a, button:not(.mention), .vask')) return;
