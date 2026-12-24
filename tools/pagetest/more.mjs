@@ -57,10 +57,17 @@ const gets = {};
 const posts = []; // { type: content type, body }
 const forwardGets = [];
 // How slk settles the next write: 'ok' (done), 'fail' (failed with a
-// reason). A copy waits for release() when hold is set.
+// reason). While hold is set a write stays pending, as while Slack has
+// not answered, until release(): a row that reads what the page says
+// meanwhile holds the answer back until it has read it.
 let mode = 'ok';
 let hold = false;
-let release = () => {};
+const held = [];
+const release = () => {
+  hold = false;
+  for (const settleIt of held.splice(0)) settleIt();
+};
+let taken = 0; // the posts slk has taken
 
 function msgHTML(m, cont) {
   const cls = ['msg', cont && 'cont', m.uid === SELF && 'own'].filter(Boolean).join(' ');
@@ -109,6 +116,7 @@ function settle(id, type) {
   push('outcomes');
 }
 function slkTakes(b) {
+  taken++;
   if (b.type === 'message-more') {
     state.more = { id: b.id, ts: b.message };
     state.outcomes.push([b.id, 'done']);
@@ -124,8 +132,8 @@ function slkTakes(b) {
   if (!['copy', 'open-link-in', 'forward', 'remove-preview'].includes(b.type)) return;
   state.outcomes.push([b.id, 'pending']);
   push('outcomes');
-  if (b.type === 'copy' && hold) {
-    release = () => settle(b.id, b.type);
+  if (hold) {
+    held.push(() => settle(b.id, b.type));
     return;
   }
   setTimeout(() => settle(b.id, b.type), 150);
@@ -172,8 +180,29 @@ const pick = async (ts) => {
   await click(`${q(ts).replace(/\\\\/g, '\\')} .body p`);
   await wait();
 };
+// until waits for what a row reads, 6 s at most. slk's answer comes when
+// it comes (the stub takes a write 20 ms after it, settles it 150 ms
+// later, and the page then fetches the part), and a fixed wait after the
+// key missed it on a busy machine. A row that says something did not
+// happen still waits a fixed time: nothing can be waited for there.
+const until = async (fn, ms = 6000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
+  return false;
+};
+// answered: slk took every post, settled each write it does not hold,
+// and the page has seen every part slk changed.
+const answered = () => until(async () => taken === posts.length && (hold || !state.outcomes.some((o) => o[1] === 'pending'))
+  && (await js(`(() => { const told = ${JSON.stringify(versions)}; return [...slk.parts].every(([n, p]) => !(n in told) || p.seen >= told[n]); })()`)));
+// asks does act, which has the page post type to slk, and waits for that
+// post and for slk's answer to reach the page.
+const asks = async (type, act) => {
+  const n = sent(type).length;
+  await act();
+  return (await until(() => sent(type).length > n)) && (await answered());
+};
 // altO presses Alt+O, as a Mac keyboard sends it.
 const altO = async () => {
+  await tab.seen();
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ø', code: 'KeyO', windowsVirtualKeyCode: 79, text: 'ø', modifiers: 1 });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ø', code: 'KeyO', windowsVirtualKeyCode: 79, modifiers: 1 });
 };
@@ -185,8 +214,10 @@ const menu = () => js(`(() => { const p = document.getElementById('more-menu');
     order: [...p.children].map((e) => e.className.split(' ')[0]),
     reacted: [...p.querySelectorAll('.more-reacted')].map((r) => r.querySelector('.emoji').textContent + ' ' + r.querySelector('.who-reacted').textContent) }; })()`);
 const noteOf = (ts) => js(`document.querySelector('${q(ts)} .note')?.textContent || ''`);
+const noteSays = (ts, want) => until(async () => (await noteOf(ts)) === want);
 // done says the page's toast says want and nothing is said under ts.
 const doneSaid = async (ts, want) => (await confirms(tab, want)) && !(await noteOf(ts));
+const said = (ts, want) => until(() => doneSaid(ts, want));
 const doneShown = async (ts) => ({ toasts: await confirmed(tab), note: await noteOf(ts) });
 const bar = (ts) => js(`[...document.querySelectorAll('${q(ts)} > .acts button')].map((b) => b.dataset.action)`);
 const fwd = () => js(`(() => { const s = document.querySelector('.forward-shade'); const a = s.querySelector('.forward-ask');
@@ -195,13 +226,18 @@ const fwd = () => js(`(() => { const s = document.querySelector('.forward-shade'
     asking: !!a, ask: a?.querySelector('.txt').textContent || '', yesFocused: !!a && document.activeElement === a.querySelector('.yes') }; })()`);
 const asking = () => js(`(() => { const a = document.querySelector('.notice.ask-preview'); return a ? { under: a.closest('.msg')?.id, text: a.querySelector('.txt').textContent } : null; })()`);
 const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
+// menuAt waits for the menu to list something under back, the heading of
+// one of its lists ('': the menu itself).
+const menuAt = (back) => until(async () => { const m = await menu(); return m.open && m.back === back && m.rows.length + m.reacted.length > 0; });
+// forwardLists waits for the forward picker to list n conversations.
+const forwardLists = (n) => until(async () => (await fwd()).rows.length === n);
 const sent = (type) => posts.filter((p) => p.body.type === type);
 const last = (type) => sent(type).at(-1)?.body;
 const target = (b, ts) => b && b.team === 'T1' && b.channel === 'C1' && b.thread === '1.0' && b.message === ts;
 
 await size(760, 900);
-await cdp('Page.navigate', { url: slk.url });
-await sleep(1000);
+await tab.open(slk.url);
+await tab.seen();
 
 // ---------- the bar ----------
 await pick('1.0');
@@ -210,8 +246,8 @@ check('the selected message\'s bar holds Copy link and More', b1.includes('copy'
 check('nothing asks slk before the menu opens', posts.length === 0, posts);
 
 // ---------- the menu: from the bar ----------
-await click(`#m-1\\.0 > .acts button[data-action="more"]`);
-await wait(400);
+await asks('message-more', () => click(`#m-1\\.0 > .acts button[data-action="more"]`));
+await menuAt('');
 let m = await menu();
 check('More on the bar asks slk what the menu offers, naming the message', sent('message-more').length === 1 && target(last('message-more'), '1.0'), posts);
 check('the menu lists every row of the message with its key (a thread\'s first message has no Mark unread, as in slk)', JSON.stringify(m.rows.map((r) => r[0] + ' ' + r[1])) === JSON.stringify([
@@ -237,8 +273,8 @@ await wait();
 check('Esc closes it and sends nothing more', !(await menu()).open && posts.length === 1, posts);
 
 // ---------- the menu: M ----------
-await key('M');
-await wait(400);
+await asks('message-more', () => key('M'));
+await menuAt('');
 check('M opens it on the selected message', (await menu()).open && sent('message-more').length === 2, await menu());
 await key('j');
 await key('ArrowDown');
@@ -252,62 +288,53 @@ check('M again closes it', !(await menu()).open, await menu());
 // ---------- copy ----------
 // y: the text, said only once slk has written it.
 hold = true;
-await key('y');
-await wait(300);
+await asks('copy', () => key('y'));
 let p = last('copy');
 check('y has slk copy the message\'s text, naming the message', p?.what === 'text' && target(p, '1.0'), p);
 check('... while slk has not written it, the page does not say Copied', !(await noteOf('1.0')).includes('Copied') && !(await confirmed(tab)).some((t) => t.includes('Copied')), await doneShown('1.0'));
 release();
-hold = false;
-await wait(300);
-check('... once slk says it wrote it: "Copied the text", in a toast', (await doneSaid('1.0', 'Copied the text')), await doneShown('1.0'));
+check('... once slk says it wrote it: "Copied the text", in a toast', (await said('1.0', 'Copied the text')), await doneShown('1.0'));
 mode = 'fail';
 await key('y');
-await wait(500);
-check('a copy slk could not make shows its reason, never Copied', (await noteOf('1.0')) === REASON.copy, await noteOf('1.0'));
+check('a copy slk could not make shows its reason, never Copied', (await noteSays('1.0', REASON.copy)), await noteOf('1.0'));
 mode = 'ok';
-// Y and C: the link, from the menu's key and without it.
-await key('M');
-await wait(400);
-await key('Y');
-await wait(50);
+// Y and C: the link, from the menu's key and without it. slk holds its
+// answer to Y until the row has read what the page says meanwhile.
+await asks('message-more', () => key('M'));
+await menuAt('');
+hold = true;
+await asks('copy', () => key('Y'));
 check('Y in the menu closes it and says it asks Slack for the link', !(await menu()).open && (await noteOf('1.0')) === 'Getting the link from Slack…', await noteOf('1.0'));
-await wait(400);
+release();
 p = last('copy');
-check('... has slk copy the link to the message, and says so once done', p?.what === 'link' && target(p, '1.0') && (await doneSaid('1.0', 'Copied the link to this message')), { p, ...(await doneShown('1.0')) });
+check('... has slk copy the link to the message, and says so once done', p?.what === 'link' && target(p, '1.0') && (await said('1.0', 'Copied the link to this message')), { p, ...(await doneShown('1.0')) });
 const links = sent('copy').filter((x) => x.body.what === 'link').length;
-await key('C');
-await wait(400);
+await asks('copy', () => key('C'));
 check('C copies the link without the menu, as in slk', sent('copy').filter((x) => x.body.what === 'link').length === links + 1, sent('copy'));
-await click(`#m-1\\.0 > .acts button[data-action="copy"]`);
-await wait(400);
+await asks('copy', () => click(`#m-1\\.0 > .acts button[data-action="copy"]`));
 check('Copy link on the bar does the same', sent('copy').filter((x) => x.body.what === 'link').length === links + 2, sent('copy'));
 // c: several pieces are listed; one is copied at once.
 await key('c');
-await wait(400);
+await menuAt('Copy from this message');
 m = await menu();
 check('c on a message with a code block and a URL lists both, numbered', m.open && m.back === 'Copy from this message' && JSON.stringify(m.rows.map((r) => r[0] + ' ' + r[1])) === JSON.stringify(['Code block 1 · 1 line 1', 'URL 2']), m);
-await key('1');
-await wait(400);
+await asks('copy', () => key('1'));
 p = last('copy');
-check('... 1 copies the code block, naming the list it chose from', p?.what === 'piece' && p.piece === 0 && p.pieces === 'aa11' && target(p, '1.0') && (await doneSaid('1.0', 'Copied the code block')), { p, ...(await doneShown('1.0')) });
+check('... 1 copies the code block, naming the list it chose from', p?.what === 'piece' && p.piece === 0 && p.pieces === 'aa11' && target(p, '1.0') && (await said('1.0', 'Copied the code block')), { p, ...(await doneShown('1.0')) });
 await pick('2.0');
-await key('c');
-await wait(400);
+await asks('copy', () => key('c'));
 p = last('copy');
-check('c on a message with one URL copies it at once', p?.what === 'piece' && p.piece === 0 && p.pieces === 'bb22' && target(p, '2.0') && !(await menu()).open && (await doneSaid('2.0', 'Copied the URL')), { p, ...(await doneShown('2.0')) });
+check('c on a message with one URL copies it at once', p?.what === 'piece' && p.piece === 0 && p.pieces === 'bb22' && target(p, '2.0') && !(await menu()).open && (await said('2.0', 'Copied the URL')), { p, ...(await doneShown('2.0')) });
 
 // ---------- open in herdr ----------
 await pick('3.0');
-await key('O');
-await wait(400);
+await asks('open-link-in', () => key('O'));
 p = last('open-link-in');
 check('O opens the message\'s one Slack link in a new herdr tab', p?.in === 'tab' && p.url === 'https://acme.slack.com/archives/C2/p200' && target(p, '3.0'), p);
-check('... and says where, in a toast', (await doneSaid('3.0', 'Opened #launches in a new herdr tab')), await doneShown('3.0'));
-await altO();
-await wait(400);
+check('... and says where, in a toast', (await said('3.0', 'Opened #launches in a new herdr tab')), await doneShown('3.0'));
+await asks('open-link-in', altO);
 p = last('open-link-in');
-check('Alt+O opens it in a herdr pane to the right', p?.in === 'pane' && target(p, '3.0') && (await doneSaid('3.0', 'Opened #launches in a new herdr pane to the right')), { p, ...(await doneShown('3.0')) });
+check('Alt+O opens it in a herdr pane to the right', p?.in === 'pane' && target(p, '3.0') && (await said('3.0', 'Opened #launches in a new herdr pane to the right')), { p, ...(await doneShown('3.0')) });
 await pick('2.0');
 const opens = sent('open-link-in').length;
 await key('O');
@@ -317,7 +344,7 @@ check('O on a message with no Slack link opens nothing and says why', sent('open
 // ---------- who reacted ----------
 await pick('1.0');
 await key('L');
-await wait(400);
+await menuAt('Who reacted');
 m = await menu();
 check('L lists who reacted with each emoji, the emoji as the message draws it', m.open && m.back === 'Who reacted' && JSON.stringify(m.reacted) === JSON.stringify(['👀 Owen Pike, Ines Kato, and 1 more', '🎉 Rafa Linde']), m);
 check('... and its key line offers nothing to choose: the arrows scroll', JSON.stringify(await keyline()) === JSON.stringify(['↑↓ Scroll', 'Esc Back']), await keyline());
@@ -330,7 +357,7 @@ await shot('760-more-reacted.png');
   await key('Escape');
   await wait();
   await key('L');
-  await wait(400);
+  await until(async () => (await menu()).reacted.length === 30);
   const top = () => js("document.getElementById('more-menu').scrollTop");
   const tall = await js("(() => { const m = document.getElementById('more-menu'); return m.scrollHeight > m.clientHeight; })()");
   const steps = [];
@@ -356,12 +383,13 @@ await wait();
 // ---------- forward ----------
 const writes = posts.length;
 await key('F');
-await wait(500);
+await forwardLists(3);
 let f = await fwd();
 check('F opens the forward picker, its field focused, naming the message it forwards', f.open && f.focused && f.what === 'Forward this message' && f.of.startsWith('Nadia Brook: “The build is green again.'), f);
 check('... asks slk for its finder\'s list and shows what it offers', last('forward-list') && target(last('forward-list'), '1.0') && JSON.stringify(f.rows) === '["#launches","#field-ops","Lauren Okafor"]', f);
 await tab.type('launch');
-await wait(400);
+await until(() => forwardGets.at(-1) === 'launch');
+await forwardLists(1);
 f = await fwd();
 check('typing searches slk\'s list, never Slack', forwardGets.at(-1) === 'launch' && JSON.stringify(f.rows) === '["#launches"]', { forwardGets, f });
 await key('Enter');
@@ -376,37 +404,38 @@ f = await fwd();
 check('Esc goes back to the list, nothing forwarded', f.open && !f.asking && f.focused && !sent('forward').length, f);
 await key('Enter');
 await wait();
-await key('Enter');
-await wait(50);
+// slk holds its answer until the row has read what the page says while
+// Slack has not answered.
+hold = true;
+await asks('forward', () => key('Enter'));
 check('Enter on the question forwards, and the picker closes', !(await fwd()).open && (await noteOf('1.0')) === 'Forwarding to #launches…', await noteOf('1.0'));
-await wait(400);
+release();
 p = last('forward');
 check('... slk forwards the message to the one chosen', p?.to === 'C2' && target(p, '1.0') && sent('forward').length === 1, p);
-check('... and says so in a toast once Slack took it', (await doneSaid('1.0', 'Forwarded to #launches')), await doneShown('1.0'));
+check('... and says so in a toast once Slack took it', (await said('1.0', 'Forwarded to #launches')), await doneShown('1.0'));
 mode = 'fail';
 await key('F');
-await wait(500);
+await forwardLists(3);
 await key('ArrowDown');
 await key('Enter');
 await wait();
 check('the question names the row the keyboard is on', (await fwd()).ask.startsWith('Forward to #field-ops?'), await fwd());
-await key('Enter');
-await wait(500);
-check('a forward Slack refused shows its reason', (await noteOf('1.0')) === REASON.forward && last('forward').to === 'C4', await noteOf('1.0'));
+await asks('forward', () => key('Enter'));
+check('a forward Slack refused shows its reason', (await noteSays('1.0', REASON.forward)) && last('forward').to === 'C4', await noteOf('1.0'));
 mode = 'ok';
 
 // The message leaves the page while the picker asks: the picker ends,
 // as every layer whose message is no longer the target (target.js), and
 // forwards nothing; once the message is back, F forwards it again.
 await key('F');
-await wait(500);
+await forwardLists(3);
 await key('Enter');
 await wait();
 const asked = (await fwd()).asking;
 const kept = state.msgs;
 state.msgs = state.msgs.filter((m) => m.ts !== '1.0');
 push('thread');
-await wait(300);
+await until(async () => !(await fwd()).open);
 const forwards = sent('forward').length;
 await key('Enter');
 await key('Enter');
@@ -418,10 +447,10 @@ check('... and the keys hold, as slk moved them', await js('slk.holding()'), awa
 await tab.endHold();
 state.msgs = kept;
 push('thread');
-await wait(300);
+await until(() => js(`!!document.querySelector('${q('1.0')}')`));
 await pick('1.0'); // the selection went with the message
 await key('F');
-await wait(500);
+await forwardLists(3);
 await key('Enter');
 await wait();
 check('... and once it is back, F and Enter ask again', (await fwd()).asking, await fwd());
@@ -436,12 +465,12 @@ await wait(400);
 check('x on someone else\'s message removes nothing and says why', (await noteOf('1.0')) === 'You can only remove previews from your own messages.' && !sent('remove-preview').length, await noteOf('1.0'));
 await pick('2.0');
 await key('M');
-await wait(400);
+await menuAt('');
 m = await menu();
 check('a reply\'s menu offers Mark unread, through its own action', m.rows.some((r) => r[0] === 'Mark unread' && r[1] === 'U'), m.rows);
 check('on your own message with previews the menu offers removing one, apart and last', JSON.stringify(m.rows.slice(-2).map((r) => r[0] + ' ' + r[1] + ' ' + r[2])) === JSON.stringify(['Forward… F apart', 'Remove a link preview… x apart']), m.rows);
 await key('x');
-await wait(300);
+await menuAt('Remove which preview?');
 m = await menu();
 check('x lists the previews, numbered', m.back === 'Remove which preview?' && JSON.stringify(m.rows.map((r) => r[0] + ' ' + r[1] + ' ' + r[3])) === JSON.stringify(['Run 418 summary 1 https://example.com/run', 'https://example.org/log 2 ']), m.rows);
 await key('1');
@@ -454,16 +483,18 @@ await key('Escape');
 await wait();
 check('Esc keeps it: the question goes and nothing is sent', !(await asking()) && !sent('remove-preview').length, await asking());
 await key('x');
-await wait(400);
+await menuAt('Remove which preview?');
 await key('2');
 await wait(300);
-await key('Enter');
-await wait(50);
+// slk holds its answer until the row has read what the page says while
+// Slack answers.
+hold = true;
+await asks('remove-preview', () => key('Enter'));
 check('Enter removes it and says so while Slack answers', (await noteOf('2.0')) === 'Removing the preview…', await noteOf('2.0'));
-await wait(400);
+release();
 p = last('remove-preview');
 check('... slk removes the one chosen, by its id and URL', p?.preview === 2 && p.url === 'https://example.org/log' && target(p, '2.0') && sent('remove-preview').length === 1, p);
-check('... and says when it is done, in a toast', (await doneSaid('2.0', 'Preview removed. It goes once Slack sends the message again.')), await doneShown('2.0'));
+check('... and says when it is done, in a toast', (await said('2.0', 'Preview removed. It goes once Slack sends the message again.')), await doneShown('2.0'));
 
 // ---------- All keys ----------
 await key('?');
@@ -479,10 +510,10 @@ await wait();
 state.msgs[2].body += '<figure><div class="shot"><img src="img/F1-360" width="360" height="240" alt="pier-map.png" data-full="F1-orig" data-file="file-F1"></div></figure>'
   + '<div class="file"><span class="fname"><a class="dl" href="file/file-F2" download="pier-notes.csv">pier-notes.csv</a></span></div>';
 push('thread');
-await wait();
+await until(() => js(`!!document.querySelector('${q('3.0')} figure img')`));
 await pick('3.0');
 await key('M');
-await wait(400);
+await until(async () => (await menu()).rows.some((r) => r[0] === 'View image'));
 m = await menu();
 check('on a message with files the menu lists View image and Download with their keys', ['View image v', 'Download d'].every((r) => m.rows.some((x) => x[0] + ' ' + x[1] === r)), m.rows);
 await key('v');
@@ -495,15 +526,15 @@ await wait();
 await size(1440, 900);
 await pick('1.0');
 await key('M');
-await wait(400);
+await menuAt('');
 await shot('1440-more-menu.png');
 await key('L');
-await wait(300);
+await menuAt('Who reacted');
 await shot('1440-more-reacted.png');
 await key('Escape');
 await key('Escape');
 await key('F');
-await wait(500);
+await forwardLists(3);
 await key('Enter');
 await wait();
 await shot('1440-forward-ask.png');
@@ -512,7 +543,7 @@ await key('Escape');
 await wait();
 await pick('2.0');
 await key('x');
-await wait(400);
+await menuAt('Remove which preview?');
 await key('1');
 await wait(300);
 await shot('1440-preview-ask.png');
