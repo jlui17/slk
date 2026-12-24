@@ -89,7 +89,10 @@
 #pinned:not(.has-keys) :is(.pn-row:not([data-rank="needs"]), .pn-nav)[aria-current="true"] { background: var(--keys-quiet); border-color: transparent; }
 
 /* ---------- A layer: an edge all round, the same for every layer ---------- */
-.has-keys:not(#pinned, #list, .colbody, #col-side, #session) { outline: var(--keys-edge) solid var(--keys-mark); outline-offset: calc(-1 * var(--keys-edge)); }
+/* All keys' search field with the cursor has the edge, as the list's
+   filter has, and the sheet round it has none. */
+.has-keys:not(#pinned, #list, .colbody, #col-side, #session, .allkeys > .panel:has(.lfilter:focus-within)),
+.allkeys > .has-keys .lfilter:focus-within { outline: var(--keys-edge) solid var(--keys-mark); outline-offset: calc(-1 * var(--keys-edge)); }
 /* The command line is the key line itself: the edge is its field's. */
 #keyline .cmdline.has-keys { outline: none; }
 #keyline .cmdline.has-keys input { border-color: var(--keys-mark); box-shadow: none; }

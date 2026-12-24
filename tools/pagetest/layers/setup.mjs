@@ -349,7 +349,7 @@ const layers = [
   // put the keys on the first of them, which holds them (page.js).
   { name: 'forward', own: [], open: async () => { await sel(`m-${P}`); await press('F'); await until(() => js("!!document.querySelector('.forward-shade .jump-row')")); await blur(); } },
   { name: 'jump', own: [], open: async () => { await sel(`m-${P}`); await press('Ctrl+P'); await until(() => js("!!document.querySelector('.jump-shade .jump-row')")); await blur(); } },
-  { name: 'all-keys', own: ['?'], open: async () => { await sel(`m-${P}`); await press('?'); } },
+  { name: 'all-keys', own: ['?', '/'], open: async () => { await sel(`m-${P}`); await press('?'); } },
   { name: 'viewer', own: ['h', 'l', 'q', 'd'], open: async () => { await sel(`m-${R}`); await press('v'); } },
   // m and ' wait for a letter, and a letter in the marks list jumps.
   // Any other key ends the wait, Tab too.
@@ -501,6 +501,7 @@ const fields = [
   { name: "an app form's box", focus: async () => { await openFormAsked(); await page.asReader("document.querySelector('.form-shade textarea').focus()"); } },
   { name: 'the command line', focus: async () => { await sel(`m-${P}`); await press(':'); } },
   { name: "the channel list's filter", focus: async () => { await blur(); await page.asReader('slk.list.enter()'); await press('/'); } },
+  { name: "All keys' search field", focus: async () => { await sel(`m-${P}`); await press('?'); await until(() => isOpen('all-keys')); await press('/'); } },
   ...(t3 ? [{ name: "a pinned row's title field", focus: openRename }] : []),
   // A select takes no typed text (Space in it sends the choice).
   { name: "an App Home's select", text: false, focus: async () => { await showView('apphome'); await page.asReader("(slk.focusColumn(document.getElementById('channel')), document.querySelector('.vin .hrow select').focus())"); await page.endHold(); } },

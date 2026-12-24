@@ -13,7 +13,7 @@ const MENU = "not covered until the seen fix: no fixed or sticky box holds it or
 // onto the page after its cells were measured.
 const PINNED = "NOT COVERED by a cell: the pinned threads' prototype brought it after the cells were measured; it holds controls (rows, buttons), which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet";
 export const scrollers = [
-  { css: 'allkeys.css', rule: '.allkeys .panel', none: 'the list of all keys: text, it holds no control' },
+  { css: 'allkeys.css', rule: '.allkeys .panel', none: 'the list of all keys: its rows are text, and its one control, the search field, is in the sticky line at its top, which no scroll of it moves (allkeys.mjs: his wheel on the field, then a click at once)' },
   { css: 'draftpreview.css', rule: '.dpreview', cells: ['dpreview'] },
   { css: 'edit.css', rule: '.editor textarea', none: 'a text field: it holds no control' },
   { css: 'forms.css', rule: '.form-body', cells: ['form'] },

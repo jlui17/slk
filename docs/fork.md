@@ -9501,6 +9501,35 @@ The channel list (`threadpage_list_fork.go`, `sidebar/pagelist_fork.go`, `intern
   three ways to find a conversation each have one key, named in the key
   line: `/` narrows the list, `Ctrl+P` (Jump) asks slk's finder, `Ctrl+F`
   searches messages.
+- **`/` in All keys searches the sheet, by the list filter's habits**
+  (`allkeys.js`, `allkeys.mjs`). The sheet lists more keys than a window
+  shows, so `/` there puts the cursor in a field at its top, and every
+  letter leaves only the rows it finds and the groups that have one: a
+  row whose label or keys hold the text (case aside, the keys as shown
+  or run together, `g g` or `gg`, and `enter`, `up` or `backspace` for a
+  cap no key types), every row of a group that has a word starting with
+  it (`marks` is Marks, not Pins and bookmarks), and for one character
+  the rows of that key alone (`r`: `r`, `R` and `Ctrl+R`), since nearly
+  every label holds any one letter.
+  It is the list filter's field (its class, so one look), its key and
+  its Esc: Esc clears the search and leaves the field, and Esc again
+  closes the sheet. Three things differ, each because the sheet is not
+  a list of rows to open. The field is always drawn, with `/` in its cap
+  at rest and Esc with the cursor in it, so the mouse can reach it.
+  Enter has no row to open: it keeps the rows and gives the keys back
+  to the sheet ("↵ Done"), where `j` and `k` scroll them, and Esc there
+  still clears first. And in the field ↑ ↓ PgUp PgDn scroll, where the
+  list's move a row. The key line names only what a key does now: Enter
+  while a search shows rows (with none, or an empty field, it does
+  nothing), and Esc as Clear with text, Back from an empty field, Close
+  on the sheet. With the cursor in the field the blue edge is the
+  field's, as the list filter's is, and the sheet has none
+  (`haskeys.css`): two states that take `j` differently look different.
+  The sheet's name and field stay at its top while rows
+  scroll, and the panel hangs from the shade's top as Jump's does, so
+  the field does not move when a search leaves two rows. Opened with
+  the cursor on the sheet, not in the field: `open` puts it there, where
+  the page's rule for a layer (`placeIn`) would pick the field.
 - **Opening a conversation is the sidebar's Enter**
   (`pageOpenConversation`): slk's sidebar cursor goes to the row
   (`SelectByID`, as the finder does) and the same `ChannelSelectedMsg`
@@ -16769,7 +16798,10 @@ still say which rows take keys, and draw no part's mark.
 - **A layer.** A 1 px edge in the mark's colour all round, the same for
   every layer, and the part under it has no line: one mark on the page.
   The message a layer was opened for (`keys-target`) keeps its buttons,
-  which the layer hangs from. The command line's edge is its field's.
+  which the layer hangs from. The command line's edge is its field's,
+  and so is All keys' while the cursor is in its search field: the sheet
+  takes `j` as a scroll and the field as a letter, so the edge says
+  which of the two has the keys.
 - **A box.** With the cursor in it, its edge is the mark's colour, in
   every part alike, and its part has the line. The box a message is
   edited in has it too, on its textarea, which is its frame (it had the

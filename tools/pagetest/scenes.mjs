@@ -191,7 +191,7 @@ if (run('keyline')) {
     ': slk\'s command line', 'H Copy the huddle link', 'S Save the thread as a file', 'Ctrl+R Reload connections',
     'a Next unread conversation', 'A Previous unread conversation', 'Z Previous conversation with a mention', 'Ctrl+H Back', 'Ctrl+L Forward', 'Ctrl+A Open or leave Activity', 'P Open a pasted Slack link'];
   check('... listing the keys the page registers', all && want.every((w) => all.rows.includes(w)), { missing: all && want.filter((w) => !all.rows.includes(w)), rows: all?.rows });
-  check('... and the key line offers ↑↓ Scroll and Esc Close', (await keyline()).join() === '↑↓ Scroll,Esc Close', await keyline());
+  check('... and the key line offers ↑↓ Scroll, / Search and Esc Close', (await keyline()).join() === '↑↓ Scroll,/ Search,Esc Close', await keyline());
   await shot('760-all-keys.png');
   const n0 = posts.length;
   await key('r');

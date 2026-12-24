@@ -211,6 +211,7 @@ sidebar-drag
 session
 followpage
 pinflow
+allkeys
 
 [server] what slk's server serves and the page's stream to it
 slots-test
