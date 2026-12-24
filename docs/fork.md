@@ -9267,7 +9267,9 @@ The selection (`select.js`):
   `slk.chordDrops`), so the key that ends the hold and the next start
   afresh in the place the hold showed (`chord-hold.mjs`; before, a
   single `g` after Esc went to the top of the new place). With nothing
-  selected, `j` or `k` starts at the newest.
+  selected, `j` or `k` starts at the newest, and `g g` goes to the
+  first message, as the terminal's does (`channel.mjs`; before, the
+  first `g g` in a conversation slk had moved to selected the newest).
 - **It survives a swap of any part**, by message ts, and is let go when
   its message leaves its column. Marks (the selection, the bars, notes
   under a message) come off before a thread swap, so a message compares

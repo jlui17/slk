@@ -74,7 +74,8 @@ slk.newest = (col) => {
 };
 
 // move steps the selection by d messages, to the ends with ±Infinity.
-// With none selected it starts at the newest, where the page opens. A
+// With none selected a step starts at the newest, where the page opens;
+// g g goes to the first all the same, as the terminal's does. A
 // step onto the newest message puts the column at its end too, unless
 // the message is taller than the column shows: then its top stays in
 // view, to read it from there.
@@ -82,8 +83,8 @@ function move(d) {
   const all = messageEls();
   if (!all.length) return;
   let i = all.findIndex((el) => el.id === picked.get(slk.col));
-  if (d === Infinity || i < 0) i = all.length - 1;
-  else if (d === -Infinity) i = 0;
+  if (d === -Infinity) i = 0;
+  else if (d === Infinity || i < 0) i = all.length - 1;
   else i = Math.max(0, Math.min(all.length - 1, i + d));
   if (d === Infinity) return slk.newest(slk.col);
   if (!select(all[i]) || i < all.length - 1) return;

@@ -507,6 +507,41 @@ await settle();
 check('slk showing Threads: one plain line names it, and the box hides', (await js(`document.querySelector('#channel .empty')?.textContent`)) === state.notice && (await chanBoxState()).hidden, null);
 await shot('760-notice.png');
 
+// ---------- g g and G with no message selected ----------
+// A conversation or thread the page shows with no act of his has no
+// message selected. g g there goes to the first message, as the
+// terminal's g g does (the oldest it holds), and the scroll up asks slk
+// for older ones; G goes to the newest. Short enough that the channel's
+// messages overflow, wide enough for the thread beside them.
+Object.assign(state, { notice: '', open: true, more: true });
+await size(1440, 500);
+const ends = () => js(`Object.fromEntries(['channel', 'thread'].map((c) => { const all = [...document.querySelectorAll('#' + c + ' article.msg')]; return [c, [all[0]?.id, all.at(-1)?.id]]; }))`);
+const selectedIn = (c) => js(`document.querySelector('#${c} .msg.sel')?.id || ''`);
+const noneSelected = {};
+for (const keys of ['g g', 'G']) {
+  await cdp('Page.navigate', { url: pageURL });
+  await sleep(1000);
+  const got = { atFirst: (await sel()).ids };
+  const olderBefore = posts.filter((x) => x.body.type === 'older').length;
+  for (const c of ['channel', 'thread']) {
+    // The page came back on another conversation than it left: his first
+    // keys hold, and he ends each hold.
+    for (let i = 0; i < 4; i++) {
+      await tab.asReader(`slk.focusColumn(document.getElementById('${c}'))`);
+      if (!(await tab.endHold())) break;
+    }
+    const at = `${await js('slk.col.id')}${(await js('slk.holding()')) ? ', held' : ''}`;
+    for (const k of keys.split(' ')) await key(k);
+    await drawn();
+    got[c] = at === c ? await selectedIn(c) : `the keys were in ${at}`;
+  }
+  got.olderAsked = posts.filter((x) => x.body.type === 'older').length - olderBefore;
+  noneSelected[keys] = got;
+}
+const e = await ends();
+check('with no message selected, g g selects the first message of the channel and of the thread, and asks slk for the channel\'s older messages once; G selects the newest of each and asks for none',
+  JSON.stringify(noneSelected) === JSON.stringify({ 'g g': { atFirst: [], channel: e.channel[0], thread: e.thread[0], olderAsked: 1 }, G: { atFirst: [], channel: e.channel[1], thread: e.thread[1], olderAsked: 0 } }), { noneSelected, ends: e });
+
 const errors = consoleLines.filter((l) => !/404 \(Not Found\)/.test(l));
 check('no script errors', errors.length === 0, consoleLines);
 done();
