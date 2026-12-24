@@ -48,6 +48,8 @@ func blockImageURLs(bs []blocks.Block, add func(string)) {
 			}
 		case blocks.ContainerBlock:
 			containerImageURLs(b, add) // fork: image_urls_fork.go
+		case blocks.ContextBlock:
+			contextImageURLs(b, add) // fork: image_urls_fork.go
 		}
 	}
 }

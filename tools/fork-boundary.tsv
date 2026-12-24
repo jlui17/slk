@@ -1455,7 +1455,9 @@ internal/ui/messages/huddle_render_test.go	inplace	func TestHuddleWithRepliesIsN
 internal/ui/messages/image_gallery_test.go	hook	func TestGallery_NarrowPanePacksWithinTheContentWidth	GutterCols		
 internal/ui/messages/image_gallery_test.go	inplace	func TestGallery_NarrowPanePacksWithinTheContentWidth			
 internal/ui/messages/image_urls.go	hook	func blockImageURLs	containerImageURLs		
+internal/ui/messages/image_urls.go	hook	func blockImageURLs	contextImageURLs		
 internal/ui/messages/image_urls.go	arm	func blockImageURLs	case blocks.ContainerBlock:		
+internal/ui/messages/image_urls.go	arm	func blockImageURLs	case blocks.ContextBlock:		
 internal/ui/messages/inline_sixel_test.go	hook	func TestRenderMessage_InlineEmojiBesideAvatar	TextCol x2		
 internal/ui/messages/inline_sixel_test.go	hook	func TestRenderMessage_InlineEmojiPlacement	TextCol x2		
 internal/ui/messages/inline_sixel_test.go	inplace	func TestRenderMessage_InlineEmojiBesideAvatar			

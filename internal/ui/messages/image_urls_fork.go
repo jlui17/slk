@@ -8,3 +8,11 @@ func containerImageURLs(c blocks.ContainerBlock, add func(string)) {
 	add(c.IconURL)
 	blockImageURLs(c.Children, add)
 }
+
+// contextImageURLs adds the images of a context block: each image
+// element's URL, in the block's order.
+func contextImageURLs(c blocks.ContextBlock, add func(string)) {
+	for _, e := range c.Elements {
+		add(e.ImageURL)
+	}
+}
