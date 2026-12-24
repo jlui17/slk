@@ -189,6 +189,18 @@ const box = (name, field, into) => ({
     await page.key('Escape');
   },
 });
+// toPanel brings the reader's keys to the Claude Code panel, out of its
+// box; optionMenu opens one of its option menus with its key, after the
+// still time of what the keys came to.
+const toPanel = async () => {
+  await page.asReader("(slk.session.leave(), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)");
+  await page.key('l');
+};
+const optionMenu = async (key, kind) => {
+  await sleep(450);
+  await page.key(key);
+  await until(() => js(`!!document.querySelector('.sp-menu${kind}')?.getClientRects().length`));
+};
 const rows = [
   { name: 'the conversation, up to its oldest', host: '#chan-stream', rows: '#channel article.msg', end: 'top', go: 'channel.go', more: () => js("!!document.querySelector('#channel > .msgs')?.dataset.more"), arrive: async () => { state.view = ''; s.push(...all); await caughtUp(); } },
   { name: 'the conversation, back down to its newest', host: '#chan-stream', rows: '#channel article.msg', end: 'bottom', more: () => js("!!document.querySelector('#channel > .msgs')?.dataset.wide"), arrive: async () => {} },
@@ -214,6 +226,16 @@ const rows = [
   { name: 'the pinned sidebar', t3: true, host: '#pinned .pn-list', hears: '#pinned', rows: '#pinned .pn-row', end: 'bottom', more: async () => false, arrive: async () => { await closeCover(); await until(async () => (await count('#pinned .pn-row')) >= N); } },
   { name: 'the Claude Code panel', t3: true, host: '#session .sp-scroll', rows: '#session .sp-scroll > *', end: 'top', more: async () => false, arrive: async () => { state.session = true; s.push('session'); await caughtUp(); await page.asReader("slk.pinned.view('thread')"); await until(() => js("!!document.querySelector('#session .sp-scroll')?.getClientRects().length")); } },
   { ...box("the Claude Code panel's box", '#session-box', async () => { await page.asReader("(slk.session.leave(), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)"); await page.key('l'); await page.key('i'); }), t3: true },
+  // The panel's option menus, in a window too short for them (260 px:
+  // each then holds over 100 px more than it shows). The mode's menu
+  // scrolls itself; the model's picker scrolls its lists, and the menu
+  // hears their scroll to say which edge hides rows (session.js, sayMore).
+  { name: "the Claude Code panel's mode menu, in a short window", t3: true, host: '.sp-menu', rows: '.sp-menu .sp-oi', end: 'bottom', more: async () => false,
+    arrive: async () => { await page.size(1440, 260); await sleep(300); await page.endHold(); await toPanel(); await optionMenu('p', ':not(.sp-cols)'); },
+    leave: () => page.key('Escape') },
+  { name: "the effort list of the Claude Code panel's model picker, in a short window", t3: true, host: '.sp-menu .sp-mc:nth-child(2)', hears: '.sp-menu', rows: '.sp-menu .sp-mc:nth-child(2) .sp-oi', end: 'bottom', more: async () => false,
+    arrive: () => optionMenu('m', '.sp-cols'),
+    leave: async () => { await page.key('Escape'); await page.size(1440, 600); await sleep(300); await page.endHold(); } },
 ];
 
 // wheel scrolls host to its end with the wheel alone: the pointer comes

@@ -440,11 +440,13 @@ check('every message box of the table (boxes/table.mjs) has a scene here that br
 const state = (box) => js(`(() => {
   const f = document.querySelector(${q(box.field)});
   if (!f || !f.getClientRects().length) return null;
-  const cap = document.querySelector(${q(box.send.sel)})?.querySelector('kbd');
+  // The key that sends is a cap on the button, or, on a button that is a
+  // shape alone (the Claude Code panel's), the key its title names.
+  const send = document.querySelector(${q(box.send.sel)}), cap = send?.querySelector('kbd');
   return {
     text: f.value, sel: [f.selectionStart, f.selectionEnd], cursor: document.activeElement === f,
     hints: [...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' ')),
-    cap: cap && !cap.hidden ? cap.textContent : '',
+    cap: cap && !cap.hidden ? cap.textContent : send?.title.match(/\\(([^()]+)\\)$/)?.[1] ?? '',
     chips: [...(f.parentElement.querySelector('.rv-layer')?.querySelectorAll('.rv-chip') || [])].map((c) => c.textContent),
     list: !document.querySelector('.complete')?.hidden,
   };

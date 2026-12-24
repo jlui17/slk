@@ -477,7 +477,7 @@ check('ended: a click on Continue continues it', sent.length === 1 && sent[0].ty
   await toasts();
   from = s.posts.length;
   const changed = fx('ended', 'session').replace('data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"', 'data-choice="opus/high/plan/folder/on" data-continues="opus/high/plan/folder/on"')
-    .replace('<span class="sp-on">Mode</span> <b>Auto</b>', '<span class="sp-on">Mode</span> <b>Plan</b>');
+    .replace('aria-label="Mode: Auto"', 'aria-label="Mode: Plan"').replace('<b>Auto</b>', '<b>Plan</b>');
   const rowChanged = page.whenTrue("(document.querySelector('#session .sp-opt[data-option=\"mode\"] b')?.textContent || '') === 'Plan'");
   state.session = changed;
   s.push('session');

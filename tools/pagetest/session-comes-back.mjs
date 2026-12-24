@@ -87,8 +87,8 @@ const drawn = () => js(`(() => {
     cards: [...p.querySelectorAll('.sp-stopped, .sp-halted, .sp-ask')].filter((e) => e.getClientRects().length).map((e) => e.className),
     placeholder: box.title /* slk's words whole: the placeholder is cut where the field is narrow */, disabled: box.disabled, text: box.value, sendOff: p.querySelector('.sp-send')?.disabled ?? null,
     end: !!p.querySelector('[data-action="stop-session"]')?.getClientRects().length,
-    opts: [...p.querySelectorAll('.sp-opts .sp-next, .sp-opts .sp-opt')].filter((e) => e.getClientRects().length).map((e) => [...e.childNodes].map((n) => n.textContent.trim()).filter(Boolean).join(' ')),
-    warn: seen(p.querySelector('.sp-opts .sp-warn')),
+    opts: [...p.querySelectorAll('.sp-says .sp-next, .sp-opt')].filter((e) => e.getClientRects().length).map((e) => [...e.childNodes].map((n) => n.textContent.trim()).filter(Boolean).join(' ')),
+    warn: seen(p.querySelector('.sp-says .sp-warn')),
     hints: [...document.querySelectorAll('#hints > *')].map((h) => seen(h)),
     line: seen(document.querySelector('.ts-linerow')), chip: seen(document.querySelector('#head .ts-chip')),
     row: row ? { chip: seen(row.querySelector('.pn-chip')), triangle: (row.querySelector('.pn-chip svg')?.innerHTML || '').includes('M8 2.4 14.2 13H1.8z'), why: seen(row.querySelector('.why')), time: seen(row.querySelector('.st.time')) } : null,
@@ -137,11 +137,13 @@ let d = await drawn();
 check('asleep: the session reads Following, with no card in the way, its box ready and End session beside the word',
   d.word?.text === 'Following' && !d.cards.length && !d.disabled && d.sendOff === false && d.placeholder === 'Tell it what to do on this computer' && d.end && d.chip.includes('Following'), d);
 {
-  // Where it runs is set at start: no key cap, and "set at start" once,
-  // after it. Chrome, after that, can still be chosen.
-  const set = await js(`(() => { const f = [...document.querySelectorAll('#session .sp-opts .sp-fix')].filter((e) => e.getClientRects().length); return { count: f.length, after: f[0]?.previousElementSibling?.dataset.option || '', text: f[0]?.textContent || '' }; })()`);
-  check('asleep: the row is the session\'s own (no "Next session"), where it runs set at start and Chrome still to choose',
-    !d.opts.includes('Next session') && d.opts.includes('Where In the folder') && d.opts.includes('Chrome On b') && set.count === 1 && set.after === 'where' && set.text === 'set at start', { opts: d.opts, set });
+  // Where it runs is set at start: plain words after its noun, which say
+  // so in their title and draw no chevron. Chrome, after that, can still
+  // be chosen: it is a chip that opens its menu, and its chevron says so.
+  const set = await js(`(() => { const w = document.querySelector('#session .sp-opt[data-option="where"]'), c = document.querySelector('#session .sp-opt[data-option="chrome"]'); const opens = (e) => !!e.querySelector('.sp-opens')?.getClientRects().length;
+    return { says: document.querySelector('#session .sp-foot').textContent.includes('set at start'), where: w.title, whereOpens: opens(w), chrome: c.getAttribute('aria-haspopup') || '', chromeOpens: opens(c) }; })()`);
+  check('asleep: the options are the session\'s own (no "Next session"), where it runs set at start and Chrome still to choose',
+    !d.opts.includes('Next session') && d.opts.includes('Where In the folder') && d.opts.includes('Chrome On') && !set.says && set.where === 'Where is set at start' && !set.whereOpens && set.chrome === 'menu' && set.chromeOpens, { opts: d.opts, set });
 }
 check('asleep: the key line offers Write and End session, s hides the panel, and there is no Continue to press',
   d.hints.includes('i Write') && d.hints.includes('X End session') && d.hints.includes('s Hide') && !d.hints.some((h) => /^c |^x /.test(h)), d.hints);
@@ -169,7 +171,7 @@ check('asleep: Enter sends his message once (send-to-session, the Target, his te
   await toasts();
   from = s.posts.length;
   const changed = fx('asleep', 'session').replace('data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"', 'data-choice="opus/high/plan/folder/on" data-continues="opus/high/plan/folder/on"')
-    .replace('<span class="sp-on">Mode</span> <b>Auto</b>', '<span class="sp-on">Mode</span> <b>Plan</b>');
+    .replace('aria-label="Mode: Auto"', 'aria-label="Mode: Plan"').replace('<b>Auto</b>', '<b>Plan</b>');
   const rowChanged = js("new Promise((ok) => { const t0 = performance.now(); const tick = () => { if ((document.querySelector('#session .sp-opt[data-option=\"mode\"] b')?.textContent || '') === 'Plan') return ok(true); if (performance.now() - t0 > 3000) return ok(false); requestAnimationFrame(tick); }; tick(); })");
   state.session = changed;
   s.push('session');
@@ -199,7 +201,7 @@ check('asleep: X ends it (stop-session and the Target)', sent.length === 1 && se
 await show('asleep-bypass');
 await intoPanel();
 d = await drawn();
-check('asleep in Bypass permissions: the row says the mode and its warning before he sends', d.opts.includes('Mode Bypass permissions p') && d.warn === 'Claude Code acts without asking.', { opts: d.opts, warn: d.warn });
+check('asleep in Bypass permissions: the mode\'s chip says it and the box\'s foot row its warning before he sends', d.opts.includes('Bypass permissions') && d.warn === 'Claude Code acts without asking.', { opts: d.opts, warn: d.warn });
 await page.shot('comes-back-asleep-bypass.png');
 await write('Say hi');
 from = s.posts.length;
@@ -355,29 +357,34 @@ d = await drawn();
 }
 // The box's words while it works never make the box tall: at each width
 // the page is built for the empty box is its least height, two lines,
-// beside Interrupt, and the words are on one line of it. Its
+// over Interrupt at the box's right end, and the words are on one line
+// of it. Its
 // placeholder is slk's words whole where the field has room for them (a
 // block of the field's own font measures them), else as many of them as
 // fit with an ellipsis after them, and the field's title holds them
 // whole. Text typed and deleted leaves it at that height too.
+// (The field is the box's whole width, so slk's own words fit it at every
+// width the panel takes: the cut is the page's rule, held at 1100 on
+// words made longer than slk's.)
 const WAITS = 'It is working. Your message waits for its turn.';
+const LONG = `${WAITS} It reads what you write when this turn ends.`;
 for (const w of [760, 1100, 1440]) {
   await page.size(w, 900);
   await until(() => js("!!document.querySelector('#session-box')?.getClientRects().length"));
   await sleep(200);
-  const boxAt = () => js(`(() => { const f = document.getElementById('session-box'), cs = getComputedStyle(f), ph = getComputedStyle(f, '::placeholder'), r = f.getBoundingClientRect();
+  const boxAt = (says = WAITS) => js(`(() => { const f = document.getElementById('session-box'), cs = getComputedStyle(f), ph = getComputedStyle(f, '::placeholder'), r = f.getBoundingClientRect();
     const m = document.createElement('div'); m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;padding:0;border:0;width:max-content';
     m.style.font = [cs.fontStyle, cs.fontWeight, cs.fontSize, cs.fontFamily].join(' '); m.style.fontVariantNumeric = ph.fontVariantNumeric; document.body.append(m);
     const wide = (t) => { m.textContent = t; return m.getBoundingClientRect().width; };
-    const whole = ${JSON.stringify(WAITS)}, shown = f.placeholder, cut = shown.endsWith('…') ? shown.slice(0, -1) : shown;
+    const whole = ${JSON.stringify(says)}, shown = f.placeholder, cut = shown.endsWith('…') ? shown.slice(0, -1) : shown;
     // more is the cut one word longer: the next word's end is the next space, or the words' end.
     const next = whole.indexOf(' ', cut.length + 2);
     const need = wide(whole), has = wide(shown), more = wide(whole.slice(0, next < 0 ? whole.length : next).replace(/[,;:.]$/, '') + '…'); m.remove();
-    const stop = [...document.querySelectorAll('#session .sp-boxrow button')].find((b) => /Interrupt/.test(b.textContent) && b.getClientRects().length)?.getBoundingClientRect();
+    const stop = [...document.querySelectorAll('#session .sp-boxrow button')].find((b) => b.getAttribute('aria-label') === 'Interrupt' && b.getClientRects().length)?.getBoundingClientRect();
     return { words: shown, title: f.title, lines: (f.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight), width: f.clientWidth, need, has, more,
       // Whole where the whole fits; else a start of the words, cut at a word's end, with an ellipsis that fits, and one word more would not.
       fits: need <= f.clientWidth ? shown === whole : shown.endsWith('…') && whole.startsWith(cut) && /[ ,;:.]/.test(whole[cut.length]) && cut.length > 12 && has <= f.clientWidth + 0.5 && more > f.clientWidth - 1,
-      oneLine: ph.whiteSpace === 'nowrap', interrupt: !!stop && stop.left >= r.right && stop.bottom <= r.bottom + 12 && stop.top >= r.top - 12 }; })()`);
+      oneLine: ph.whiteSpace === 'nowrap', interrupt: !!stop && stop.top >= r.bottom - 0.5 && stop.right <= r.right + 0.5 && stop.right >= r.right - 14 }; })()`);
   const box = await boxAt();
   await intoPanel();
   await page.key('i');
@@ -386,9 +393,14 @@ for (const w of [760, 1100, 1440]) {
   await sleep(150);
   const after = await boxAt();
   await page.key('Escape');
-  check(`continued at ${w}: the box says "${WAITS}" on one line beside Interrupt, cut at a word's end with an ellipsis where it does not fit, whole in its title; the box is its two lines tall, also after text typed and deleted`,
-    box.fits && box.title === WAITS && Math.abs(box.lines - 2) < 0.2 && Math.abs(after.lines - 2) < 0.2 && after.fits && box.oneLine && box.interrupt && (w !== 1100 || box.need > box.width), { box, after });
+  check(`continued at ${w}: the box says "${WAITS}" on one line over Interrupt, whole where the field has room for it, and whole in its title; the box is its two lines tall, also after text typed and deleted`,
+    box.fits && box.title === WAITS && Math.abs(box.lines - 2) < 0.2 && Math.abs(after.lines - 2) < 0.2 && after.fits && box.oneLine && box.interrupt, { box, after });
   if (w === 1100) {
+    await show('continued', fx('continued', 'session').replace(`data-placeholder="${WAITS}"`, `data-placeholder="${LONG}"`));
+    await intoPanel();
+    const cut = await boxAt(LONG);
+    check('continued at 1100, words longer than the field: the box shows as many as fit on its one line, cut at a word\'s end with an ellipsis, whole in its title, and is its two lines tall',
+      cut.need > cut.width && cut.fits && cut.words.endsWith('…') && cut.title === LONG && Math.abs(cut.lines - 2) < 0.2 && cut.oneLine, cut);
     // The key line at 1100 px: a hint is whole (its keys and its words) or
     // gone, and the ones that went are the line's last.
     const line = await js("[...document.querySelectorAll('#hints > *')].map((h) => ({ keys: [...h.querySelectorAll('kbd')].map((k) => k.textContent).join(' '), word: [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('') }))");
@@ -410,9 +422,11 @@ for (const w of [760, 1100, 1440]) {
     await page.key('Escape');
     await until(() => js("document.querySelector('.sp-menu').hidden"));
     await sleep(200);
-    const closed = await boxAt();
+    const closed = await boxAt(LONG);
     check('continued at 1100: under the open model menu the box shows no words, also after the field changed its width; once the menu closes it shows them cut at a word\'s end again',
       open.over && open.words === '' && resized.over && resized.words === '' && closed.fits && closed.words.endsWith('…'), { open, resized, closed: { words: closed.words, fits: closed.fits } });
+    await show('continued');
+    await intoPanel();
   }
 }
 await page.size(1440, 900);

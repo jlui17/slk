@@ -107,7 +107,7 @@ export const messageBoxes = [
     marks: 'markdown',
     rests: 2,
     frame: '#session .sp-boxrow',
-    regions: ['#session .sp-boxrow', '#session .sp-opts'],
+    regions: ['#session .sp-boxrow', '#session .sp-foot'],
     send: { sel: '#session .sp-send', then: 'empties', changes: 'working' },
     controls: [
       { sel: '#session .sp-int', what: 'Interrupt', press: 'stays', scene: 'working' },

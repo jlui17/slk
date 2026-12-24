@@ -453,14 +453,19 @@
   slk.modes.unshift(mode);
 
   // caps writes the key that sends on the button of the box that has the
-  // cursor: ⌘+↵ where plain Enter is the block's.
+  // cursor, and on the Claude Code panel's note of what that key does
+  // (.sp-does): ⌘+↵ where plain Enter is the block's.
   function caps() {
     const h = here();
-    for (const cap of document.querySelectorAll('.box .send kbd, .editor .save kbd, .sp-boxrow .sp-send kbd')) {
+    for (const cap of document.querySelectorAll('.box .send kbd, .editor .save kbd, .sp-boxrow .sp-does kbd')) {
       const held = !!h?.held && cap.closest('.box, .editor, .sp-boxrow').contains(h.view.area);
       if (held && cap.textContent === '↵') cap.textContent = '⌘+↵';
       else if (!held && cap.textContent === '⌘+↵') cap.textContent = '↵';
     }
+    // The Claude Code panel's send control has no cap: its title ends in
+    // the key.
+    const send = document.querySelector('.sp-boxrow .sp-send');
+    if (send?.title) send.title = send.title.replace(/\((?:⌘\+)?↵\)$/, h?.held && send.closest('.sp-boxrow').contains(h.view.area) ? '(⌘+↵)' : '(↵)');
   }
   // place draws the key line and the cap again when the caret came into
   // another kind of place.
@@ -479,5 +484,5 @@
   document.addEventListener('focusin', place);
   document.addEventListener('focusout', () => queueMicrotask(place));
 
-  slk.typingHelp = { sends, keyEdit, pasteEdit, startsLine };
+  slk.typingHelp = { sends, keyEdit, pasteEdit, startsLine, caps };
 })();

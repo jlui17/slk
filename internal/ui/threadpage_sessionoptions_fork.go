@@ -18,8 +18,10 @@ import (
 // thread starts with it in every slk and after a restart, and
 // [claude_code] gives a thread with no choice its defaults. A choice made
 // while the session runs changes it at once, through the claude host,
-// and is kept once the host says claude took it; the panel shows what
-// the session really runs with, never what was asked.
+// and is kept once the host says claude took it; what slk draws is what
+// the session really runs with, never what was asked. The page shows a
+// choice on its chip, dim, from the press until slk answers, and a
+// refusal there says what the option still is.
 
 // SessionOptionsStore keeps each pinned thread's choice: *cache.DB.
 // Each method may block, so slk calls them from commands.
@@ -326,7 +328,7 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 		}
 		// Bypass permissions, chosen or running, has its warning beside it.
 		bypass := row.opt == claudesession.OptionMode && shown == claudesession.ModeBypass
-		r := gui.SessionOptionRow{Option: string(row.opt), Noun: row.noun, Key: row.key, Value: claudesession.LabelOf(row.opt, shown), Warn: bypass}
+		r := gui.SessionOptionRow{Option: string(row.opt), Noun: row.noun, Key: row.key, Value: claudesession.LabelOf(row.opt, shown), Name: shown, Warn: bypass}
 		if row.opt == claudesession.OptionModel {
 			r.Value = modelLabel(models, shown, choice.Model) // threadpage_sessionmodels_fork.go
 		}

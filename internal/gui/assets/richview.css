@@ -14,7 +14,7 @@
 /* The wrapper takes the textarea's place in its box. */
 .rv-wrap { position: relative; display: block; min-width: 0; }
 .box > .rv-wrap { flex: 1; }
-[data-look="t3"] #session .sp-boxrow > .rv-wrap { flex: 1 1 160px; }
+[data-look="t3"] #session .sp-boxrow > .rv-wrap { flex: none; }
 .rv-wrap > textarea { position: relative; display: block; width: 100%; -webkit-text-fill-color: transparent; }
 /* Figures of one width, so the words of a list's items start at one
    place. A look sets a box's type with the font shorthand, which puts

@@ -21,6 +21,5 @@ export const placers = [
   { file: 'header.js', sets: 'menu.el.style', known: "a head's commands menu, under its button" + WAITS('command-palette') },
   { file: 'pinned.js', sets: 'el.style', known: "a pinned row's menu, under what opened it or over it (placePinnedMenu)" + WAITS('command-palette', 'enter-key-setting', 'menu-dismiss', 'settings-themes', 'ux-sidebar-2') },
   { file: 'presence.js', sets: 'menu.style', known: 'the presence menu, over the control at the foot of the list' + WAITS('command-palette') },
-  { file: 'session.js', sets: 'menu.style', known: "the session's option menu, over its button or under it" + WAITS('session-box-height', 'session-box-keeps-text', 'enter-key-setting') },
   { file: 'workspaces.js', sets: 'menu.style', known: "the workspaces menu, under the workspace's name" + WAITS('command-palette', 'ux-fix-list') },
 ];

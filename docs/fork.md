@@ -14962,8 +14962,8 @@ a record, while `[claude_code]` is set. One nobody ended is lost, and
 comes back (the next section).
 
 **Continue** (page action `continue-session`, the `Target` and, as
-for Start, `shown`, what the options row showed; the page's still gate
-and `slk.inAct` rule as for Start, the row held still too, the key `c`
+for Start, `shown`, what the options' chips showed; the page's still gate
+and `slk.inAct` rule as for Start, the chips held still too, the key `c`
 in the panel). slk refuses it with no host, with `[claude_code]` unset,
 while a session starts or runs on the thread, without a record, and
 when the row changed as the reader pressed. Continue runs with exactly
@@ -14999,7 +14999,7 @@ notice, its Undo and the session's stop
 (`TestAgentUnmarkOfAPinnedThread_IsItsUnpin`); before, its unmark
 removed the pin with none of them.
 
-**Keys.** `c` is Continue in the panel; the options row's Chrome
+**Keys.** `c` is Continue in the panel; the options' Chrome
 moved from `c` to `b`.
 
 Checks: `internal/claudesession/record_test.go` (the id, the kept
@@ -15168,7 +15168,7 @@ name, and that nobody ended, is lost:
 
 **Nothing starts when the thread is opened.** An idle session's process
 starts at his next message (`send-to-session`, which then carries
-`shown`, the options row as he sent it; `pageWakeSession`): `claude
+`shown`, the options' chips as he sent it; `pageWakeSession`): `claude
 --resume <id>` in the record's folder or worktree, with the options the
 row shows, his message as the prompt. The page sends only once the row
 held still, and slk refuses a message whose `shown` is not what the row
@@ -15568,23 +15568,103 @@ and `tools/pagetest/session-comes-back.mjs`.
 
 ### The session's options
 
-The panel's composer row, under its box as in T3 Code's composer,
-shows the session's model, effort, permission mode and where it runs,
-each a button with its key (`m`, `p`, `W`, `b` while the keys are in
-the panel) that opens
+The panel's composer has its controls where T3 Code's composer has its
+own (`ComposerControlsBar`, in the composer's foot row): at the right
+end of the box's foot row, before Send, a chip for the model with its
+effort and one for the permission mode; under the box, on the folder's
+line, where it runs and Chrome (together on a line of their own where
+the panel is too narrow for the folder and them; the two lines are 6 px
+apart, the gap a menu opens over its chip with, so a menu over those
+chips covers the folder's line whole, where at 2 px its edge ran
+through the folder's letters). A chip says its value
+alone ("Opus 5.6
+High", "Auto") behind a small shape (Claude's mark, the mode's own),
+and ends in a 12 px chevron, which says it opens a menu:
+its noun and its key are in its title and its aria-label ("Model and
+effort (m)", "Model: Opus 5.6, High"), and the key line names the keys
+(`m`, `p`, `W`, `b` while the keys are in the panel). The two under the
+box have no shape, so each says its noun, quiet, before its value
+("Where In the folder", "Chrome Off"). Under the pointer, and while its
+menu is open, a chip has a ground and an edge (the strong line); the
+keyboard's focus is the blue ring. Each opens
 its menu, a layer (`session-option`): j and k move, Enter or a click
 chooses, Esc closes, any other key closes it and does nothing else.
-While a session runs, Where and Chrome cannot change: their buttons have
-no key cap, "set at start" is said once, after Where, and `W`
-and `b` only say so in a toast, in the row's words ("Where is set at
-start.", "Chrome is set at start."): a plain toast, since nothing was
-refused and amber here is the Bypass warning's.
+What the panel has to say about the options is at the foot row's left,
+in words: "Next session" once the session stopped, a line when a choice
+turned fast mode off, the Bypass warning while a session runs in it.
+While a session runs, Where and Chrome cannot change: they are plain
+words with no ground and no chevron, each has "set at start" in its
+title, and `W` and `b` say so in a toast, in the panel's words ("Where
+is set at start.", "Chrome is set at start."): a plain toast, since
+nothing was refused and amber here is the Bypass warning's. The line
+itself does not say "set at start" (it did, once, after Where: beside
+the session's age and Chrome's value the phrase read as a third value),
+and without it the folder, Where and Chrome are one line in the 517 px
+panel.
 A session that comes back ("A session comes back when its thread is
-opened" above) has Where alone set so: the words follow Where, and
-Chrome, after them, keeps its key and its menu.
+opened" above) has Where alone set so, and Chrome, after it, keeps its
+menu and its chevron.
 All keys names `m` as "Model, effort and speed", `p` as "Permission
 mode", and `W` `b` as "Where it runs and Chrome, before a session
 starts".
+
+**The controls fold by what fits** (`fitControls` in `session.js`), as
+T3 Code's footer does (`composerFooterLayout.ts`): the chips and Send
+stay on one line, each whole. A row too narrow for all their words
+first gives up the chips' chevrons, then the effort's word and the word
+"Fast" (its bolt stays), then the mode's name (its shape stays; its
+title and aria-label keep the name), then cuts the model's name with an
+ellipsis, at a word's end where one fits ("Opus 5.6 (1M context…"), as
+the box's hint is cut (`fitPlaceholder`); the picker's row cuts a name
+too long for it the same way (`cutAtWord`), and its title says the name
+whole. It is measured,
+not a breakpoint: the panel is as narrow as 360 px beside the thread
+and as wide as the window under it, and a long model name or a second
+Interrupt beside Queue takes the same room at any width. Rejected: a
+single "more" menu holding the folded controls, T3 Code's way
+(`CompactComposerControlsMenu`): `m` and `p` would then open a menu
+inside a menu at one width and a picker at another.
+
+**What a press shows, at once.** A press on a chip, on a menu's row or
+on the box's round buttons draws it one step further than the pointer
+over it, the same way (a fill goes toward the text's colour, an empty
+ground takes more of it), in both themes: Send's and Queue's press was a
+mix toward the page's well, paler than at rest in the light theme, and
+read as a control turned off. A choice in a menu shows on its chip at
+once, in the item's own words and shape, dim (`aria-busy`) as what is on
+its way, until slk draws the chip or its menus again or refuses
+(`showPick`, `unpick` in `session.js`); it is what the chip shows and
+nothing else, and nothing reads it. Each chip has its own: a refusal
+puts back the chip of the choice it refuses and leaves another chip's
+choice on its way (with one for the whole row, the refusal of a mode
+took a model's choice off its chip and left the refused mode there, dim,
+for good). The row's pieces are matched by their chip's option, old to
+new (`pieceOf`), not by their place in the row: by place, a piece taken
+out for its fresh drawing moved the next chip's piece into its place and
+that chip lost its own choice. A refusal's toast ends with what the
+option still is ("Mode is still Auto.", read from slk's own drawing of
+the menu), since a message sent while the chip showed the choice went by
+what slk had; a refusal that arrives with another thread's panel showing
+says slk's reason alone, since the menu there is that thread's and its
+mode is not the one the refusal is about. An
+interrupt on its way shows on the
+button (the dotted ring, dim, its title "Interrupting…"), in the empty
+box, which says "Interrupting…" where its hint was, and on the key line,
+which no longer names `x`: the line names only keys that act, and a
+second `x` or click sends nothing more; with words typed, when the box
+has no hint to say it, the foot row's left says "Interrupting…". It is
+waited for 10 s, as the page's other waits for slk are: a turn that goes
+on after the host took the interrupt would else leave `x` and both
+buttons dead for its rest. The end of that wait, and a failure slk
+reports, end only the interrupt they belong to: a late failure of an
+earlier one leaves a newer one's sign up. While a
+turn runs the key line's word for Enter in the box is "Queue", the word
+of the button's title, where it said "Send" for a press that queues.
+With an ask open and words typed
+the foot row's left says what Enter does with them, the key and the
+words of the key line's own hint and of the button's title ("↵ Deny with
+these words"): the button keeps Send's arrow, which alone does not say
+that the words deny.
 
 **No option key is a sidebar key.** A key that opens an option's menu
 is never one that acts on a thread in the sidebar (`slk.pinned.keys`:
@@ -15599,70 +15679,87 @@ and the sidebar's `n` (New thread) stay as they were.
 
 **The model and its effort are one control**, as in T3 Code's composer
 (its `ComposerControlsBar` gives the model picker the effort as a
-suffix of its trigger and a column of its popup). The button says the
-model and then the effort ("Model Opus 5.6 High"; Claude Code's own
-effort is not named), and its menu lists both side by side, Model then
-Effort, in the same layer: ← → (or h l) move between the lists, ↑ ↓ (or
-j k) inside one. A model chosen keeps the menu open and takes the
-keyboard to the effort, as T3 Code's does; an effort chosen closes it,
-where T3 Code's stays open until Esc: slk draws the chosen row again
-with its check, and a row drawn again under the keyboard holds the keys
-(the still rule), so the menu ends on the choice instead. The choice the
-thread already has sends nothing. Left out, since one provider with
-five models needs none of it: T3 Code's provider rail, search field,
-favourites, "New" badges and jump keys; and → does not choose the model
-it leaves, since the efforts are the same for every model here. The
-mode, place and Chrome menus are as they were, one list each.
+suffix of its trigger and a column of its popup). The chip says the
+model and then the effort, quieter ("Opus 5.6 High"; Claude Code's own
+effort is not named), and its picker lists both side by side, Model
+then Effort on a quieter ground behind a line, with the speed in a foot
+row under both ("Fast mode" below), in the same layer: ← → (or h l)
+move between the lists, ↑ ↓ (or j k) inside one. The thread's choice
+has a check at its row's end, in a place every row keeps, so a choice
+moves no name; no row says "chosen". A model chosen keeps the picker
+open and takes the keyboard to the effort, as T3 Code's does; an effort
+chosen closes it, where T3 Code's stays open until Esc: slk draws the
+chosen row again with its check, and a row drawn again under the
+keyboard holds the keys (the still rule), so the picker ends on the
+choice instead. The choice the thread already has sends nothing. Left
+out, since one provider with five models needs none of it: T3 Code's
+provider rail, favourites, "New" badges and jump keys; and → does not
+choose the model it leaves, since the efforts are the same for every
+model here. The mode's menu says under each mode what it does ("Asks
+before each edit and command."), each behind its own shape, as T3
+Code's access menu describes its own; the place and Chrome menus are
+one list each.
 
-**A menu leaves no piece of a word beside it** (`drawMenu` in
-`session.js`). It opens over its button, inside the box's left and right
-edges. The model's menu is as wide as the box wherever the box is wider
-than the menu's own 418 px, so it is one size in every state. A menu of
-one list keeps its own width unless one of its sides would run through a
-button of the box, the card or the options row, through "Next session",
-or through a line of the card's words (`cuttable`): that side then goes
-out to the box's edge, so the thing is covered whole. A side put at the
-box's edge lies 3 px past it: with the panel under the thread the
-thread's lines reach 2.5 px past the box, and a menu that ended at the
-box left a sliver of each line it covered. The box's hint is not drawn
-while a menu lies over the box: `fitPlaceholder` alone writes the hint,
-and writes none then. (The menu's code wrote it too; a draw of the
-panel or a change of the field's width under an open menu put the words
-back, and a menu that closed left them uncut.)
-
-**A menu ends above its button and cuts no box near its top.** Its
-bottom edge is 4 px above its button at every window size, so the
-options row it belongs to stays in view under it; it was put under the
-button, over the row, the path line and the key line, in a window with
-too little room above (960x520). It keeps 8 px from the window's top
-and starts 4 px under the thread's header where the header is over it,
-and a menu taller than that room scrolls inside itself, with the
-keyboard's row kept in view (`reveal`). In a window up to 560 px tall
-its rows are 28 px, not 32, and a list's heading has no space around
-it, so the model's three lists are whole between the header and the row
-at 960x520. Its top edge does not run through the thread's reply box or
-along it within 3 px, and it never starts inside the card: such a box
-is under the menu whole, 3 px past its edge, and the menu is the taller
-for it. Chrome's menu, of two rows, started under a stopped card's first
-line and left the card's border and "Stopped by you." over it, the rest
-of the card cut by its edge. The height a menu gains is under its last
-line (of the model's lists, under the last row of them), so every
-menu's heading starts at one place under its top edge. Rejected: the
-height above and under a single list's rows, half each, which put
-Chrome's heading 39 px under its menu's edge over a stopped card and
-70 px over a crashed one, where the Mode menu's is 17 px.
-Rejected: ending the menu below the reply box, inside the panel, which
-at 760x900 left a running session's model menu about 320 px for its
-345 px of rows, so that every open of it scrolled; a menu that keeps its
-height and lies away from its button, which shows a strip of the box
-between them; and a menu over the thread's header, which hid the
-thread's title in a short window. The `session-options` check looks at
-every picture it takes with a menu open (`cuts`, `lies`), at each of
-the row's menus over each kind of card at four window sizes, and at the
-thread's lines beside the model's menu in a short window (`slivers`).
-Not held: the transcript's lines and the thread's beside a menu narrower
-than the box or wider than it (1200 px), text typed in the box, and the
-top edge through a line of the thread or of the transcript.
+**A menu is a popover over its chip** (`drawMenu` in `session.js`,
+placed by `slk.placeLayer`), with its own edge and shadow, as T3
+Code's pickers are. Its bottom edge is 6 px above its chip at every
+window size, so the chip it belongs to stays in view under it. Its left
+edge is at the chip's where it then ends inside the box, else its right
+edge is at the box's; it is never wider than the box, so it never hangs
+off the panel. The model's picker has one size in every state, 552 px
+(T3 Code's picker's width), or the box's width in a box narrower than
+that, where it is flush with the box's two edges (the effort's column
+narrows with it, and the line beside the switch goes whole under it;
+at 520 px it stood 4 px inside the 524 px box of a 760 px window, with
+the box's round corner beside it); a menu of
+one list is as wide as its longest row. Where's menu and Chrome's have
+no heading over their list, since the chip right under the menu says
+the noun: without it the menu's top is clear of the card's buttons in a
+window of the usual height, where with it the menu's edge ran through
+"Start a new session". It keeps 8 px from the window's
+top and starts 4 px under the thread's header where the header is over
+it, and a menu taller than that room scrolls inside itself, with the
+keyboard's row kept in view (`reveal`). A list's heading stays in place
+over it (`position: sticky`). In the model's picker the speed's row
+keeps its height at the picker's foot and the two lists share the room
+over it, each scrolling on its own when it is longer than that: in a
+960x380 window the six efforts scroll and the five models, which fit, do
+not move. As one scroller, the picker took the headings off its top and
+cut the switch through its middle at its edge. An edge of a list that
+hides rows says so: a small arrow on a band of the list's ground, ▴
+under the heading or ▾ at the foot (`sayMore` marks the edges,
+`session.css` draws them), and a row brought into view stops short of
+it. The band takes the pointer: a click on an arrow shows the next row
+it hides and chooses nothing (`showHidden`), so no row under an arrow is
+chosen by a pointer (drawn over the rows and letting clicks through, the
+arrow down of the mode's menu chose Bypass permissions, the row under
+it), and the row it brings under the pointer is judged by the still time
+as any moved control. The system's scroll bar is no such sign: it shows only while the
+list moves, and a list that ends exactly at a row's edge shows nothing
+of the row under it (the effort list ended at "Extra high" with "Max"
+hidden). A fade alone shows as little there, since what it fades is the
+space between two rows; a scroll bar the page draws needs a height and
+a place set by script for each list. In a window up to 560 px tall
+its rows are 28 px, not 32, and a list's heading has less space around
+it, so the model's picker is whole between the header and its chip at
+960x520. The box's hint is not drawn while a menu lies over the box:
+`fitPlaceholder` alone writes the hint, and writes none then. (The
+menu's code wrote it too; a draw of the panel or a change of the
+field's width under an open menu put the words back, and a menu that
+closed left them uncut.)
+Dropped with the popover: the rules that a menu covers each button and
+each line of words near it whole or not at all, that its top edge runs
+through no box, and that it never starts inside the card. They were
+for a menu drawn as a flat piece of the panel, where a cut word read
+as a fault of the page; a popover with an edge and a shadow lies over
+what is under it, as every picker of T3 Code's does.
+Rejected: a menu under its chip, over the path line and the key line;
+a menu that keeps its height and lies away from its chip, which shows
+a strip of the box between them; and a menu over the thread's header,
+which hid the thread's title in a short window. The `session-options`
+check looks at every picture it takes with a menu open (`lies`,
+`hintUnder`), and at each of the panel's menus over each kind of card
+at four window sizes.
 
 **The values** are names from one fixed set per option: model
 `default` (no flag: Claude Code's own), `opus`, `sonnet`, `haiku`,
@@ -15722,11 +15819,19 @@ for). Claude Code has no command that lists models without a session.
 
 **Fast mode.** Claude Code's fast mode is the same model answering
 faster at a higher price per token, so it is off unless the reader turns
-it on for a thread, and the row says so in words when it is on: the
-model's button reads "Model Fable 5.2 High ⚡ Fast" (a bolt and the
-word, never a colour alone), and the model's menu has a third list,
-Speed, with Standard and Fast ("Faster answers, at a higher price per
-token."). It has no key of its own: `m` opens the menu it is in. It is
+it on for a thread, and the chip says so in words when it is on: the
+model's chip reads "Fable 5.2 High ⚡ Fast" (a bolt and the word, never
+a colour alone; a row too narrow keeps the bolt), and the model's
+picker has the speed in a foot row under its two lists, as T3 Code's
+has its own (`ComposerModelEffort.tsx`): the word Speed, Standard and
+Fast as one switch with a check before the chosen one, and what Fast
+costs beside it ("Faster answers, at a higher price."). That line is
+never broken in two: it is one line beside the switch, or one line
+under it where the picker has no room beside, and the room it asks for
+is one width whichever line it is (this one, or a model's "This model
+has no fast mode."), so the row is one height whatever is chosen. It
+has no key of its own: `m` opens the picker it is in, and → reaches it
+from the effort. It is
 one more name checked in the three places (`fast`: `off` or `on`), kept
 per thread as the model and the effort are (the thread's row in the
 cache; a thread with none is off, and config.toml has no key for it),
@@ -15746,9 +15851,9 @@ is not); the button then says what claude last said of it
 every init and result line, which is where a change shows): "Fast",
 "Fast paused" (its cooldown), "Fast unavailable" when it was asked for
 and claude says off, "Fast pending" until claude has answered. The
-model's menu keeps its Speed heading with that one row, which cannot be
-chosen and says "set at start" where "chosen" goes; under the last two
-a quiet line says why ("Claude Code did not turn it on.", "Claude Code
+model's picker says it in the speed's row, in words that cannot be
+chosen, with "set at start" after them; under the last two a quiet line
+says why ("Claude Code did not turn it on.", "Claude Code
 has not confirmed it yet."). A session at standard speed
 on a model with fast mode says "Standard" there and nothing on the
 button. A session set to a model without fast mode says off from its
@@ -15756,10 +15861,16 @@ next turn, and then names no speed. A continued session forgets what
 claude said of the run before.
 
 It is offered only for a model Claude Code lists with it
-(`models[].supportsFastMode`, kept beside the model's id as `fast`), so
-with no list yet there is no Speed list at all. Choosing a model without
-it turns it off, in what the thread keeps too, and the row says "Fast
-mode is off: Opus 5.6 has none." until the next choice; going back to a
+(`models[].supportsFastMode`, kept beside the model's id as `fast`).
+For a model without it, and with no list yet, the speed's row keeps its
+switch, drawn off (dim, Standard chosen with its check, no item of the
+menu, so no key and no click reaches it) beside "This model has no fast
+mode.": the row stays, so the picker is one size and a model chosen
+moves nothing in it. (The sentence alone, in a row named Speed, read as
+a control that failed to draw.) Choosing
+a model without it turns it off, in what the thread keeps too, and the
+box's foot row says "Fast mode is off: Opus 5.6 has none." until the
+next choice; going back to a
 model with it leaves it off. If the list stops naming the thread's model
 with it, the row shows no speed and the start is at standard speed. A
 start goes out only if the row still shows the speed, the model and the
@@ -15813,20 +15924,22 @@ turn's answer came from the new model (one real session, Claude Code
 2.1.355; the mode and the effort were not measured inside a turn). So
 the panel says nothing of when a change applies.
 
-**What the row shows** is what the session runs with, in words, never
-what was asked: the model from claude's init line and each turn's
+**What the row shows** is what the session runs with, in words, not
+what was asked (a choice shows on its chip, dim, only from the press
+until slk answers, and a refusal says what the option still is: "What a
+press shows, at once"): the model from claude's init line and each turn's
 `message.model` (a full name, `claude-opus-5-5`), the mode from the
 init, `system/status` lines and the host's confirmations, the effort
 from what the host started with or confirmed (claude's init does not
-name it to a host). Once the session stopped, the row says "Next
-session" and shows the thread's choice.
+name it to a host). Once the session stopped, the box's foot row says
+"Next session" at its left and the chips show the thread's choice.
 
 **A press, never by itself.** A choice acts only inside the reader's
 own act and only on a menu item that has held still for the press's
 still time (`slk.keyStill`), so a key or a click as the menu opens or
 as slk draws it again changed chooses nothing (and the page holds the
 keys when the keyboard's row is drawn again). The menus open only from
-the panel's keys or a click on the row, never from the box, where m, e
+the panel's keys or a click on a chip, never from the box, where m, e
 and p are text. Nothing chooses on a redraw, a restart or another
 thread's choice. The reader's own trusted event is enforced by the page
 (`slk.inAct`, the event's `isTrusted`). The server accepts a pick and a
@@ -15835,8 +15948,9 @@ Origin, the same boundary as sending a prompt to a session: it does not
 prove a keypress.
 
 **Where it runs** is set when a session starts, as T3 Code's
-"Current checkout" or "New worktree" is: while one runs, its button
-opens nothing, names the worktree ("Where Worktree slack-c1-…, set at
+"Current checkout" or "New worktree" is, and it sits under the box as
+T3 Code's does (`BranchToolbarEnvModeSelector`): while one runs, it
+opens nothing, names the worktree ("Worktree slack-c1-… set at
 start"), and the foot names the folder claude says it runs in (its init
 line's `cwd`). A new worktree is Claude Code's own `--worktree=<name>`,
 which makes a git worktree under `<folder>/.claude/worktrees/<name>`, or
@@ -16017,15 +16131,16 @@ it: "Claude Code acts without asking." (`sessionBypassWarning` in
 `internal/gui/sessionoptions.go`).
 
 **The mark** is the warning triangle, amber, wherever the mode is
-named: before its value on the Mode button, and in its row of the Mode
-menu, in the slot the other rows leave empty (the way the bolt marks
-Fast).
+named: before its value on the mode's chip, where another mode has its
+own shape, and in its row of the Mode menu, in the slot the other rows'
+shapes have.
 
 **The warning** is that sentence, amber, shown once for as long as
 the row's mode is Bypass permissions, where the reader acts
-(`sessionWarningHTML`): with its triangle in the card beside Start;
-while the session runs, in words alone after the mode in the options
-row, since the button beside it has the triangle. A stopped session
+(`sessionWarningHTML`), its triangle before its words: in the card
+beside Start; while the session runs, at the left of the box's foot
+row (the mode's chip in that row keeps its own triangle, the mode's
+shape, which is all a folded chip shows). A stopped session
 that ran in it has the warning for Continue alone, on a line of its
 own, the card's first at every width and height (it came after why the
 session stopped in a tall window and before it in a short one), starting
@@ -16035,11 +16150,11 @@ asking." (`sessionWarningLineHTML`), two parts that never wrap inside,
 so the line breaks after the colon or not at all; the same line carries
 the plain sentence when the reader chose the mode on that row. A
 session that comes back ("A session comes back when its thread is
-opened" above) is as one that runs: its row is its own, so the warning
-is after the mode there, and, when it waits Halted, with its triangle
+opened" above) is as one that runs: its chips are its own, so the
+warning is in the box's foot row there, and, when it waits Halted, with its triangle
 beside Continue, the card's one button (`sessionHaltedHTML`). The
 card's buttons, their
-warning, the options row and the path line stay on screen in a short
+warning, the box's foot row and the path line stay on screen in a short
 window ("In a short window", below). The `session-options` page check
 holds all of it on screen at 960x520 and 760x600.
 
@@ -16235,19 +16350,36 @@ opening the thread with its panel.
   panel and never start one (a session starts only from the panel's
   Start). A key or click on Start inside the still time starts nothing
   and says so.
-- **The box's button**, where T3 Code's composer has its own
-  (ComposerPrimaryActions.tsx: Stop in Send's place while a turn runs
-  and nothing is typed, "Queue message" or "Steer message" with text):
-  while the session works and the box is empty it is **Interrupt**
-  (`x`'s move, a square); with text typed while it works it is
-  **Queue** (slk writes the prompt to Claude Code's input at once, and
-  Claude Code takes it when its turn ends: it does not steer the turn,
-  so the word is not Steer), with a small Interrupt beside it; idle it
-  is **Send**, and **Deny** with an ask open. The states differ in words
-  and shape. When slk changes its meaning (a turn starts or ends, an ask
+- **The box's button**, where T3 Code's composer has its own and in
+  its form (ComposerPrimaryActions.tsx: one round button, 32 px, at the
+  foot row's right end, a shape in it and no word; Stop in Send's place
+  while a turn runs and nothing is typed, "Queue message" or "Steer
+  message" with text): while the session works and the box is empty it
+  is **Interrupt** (`x`'s move: a filled square, on the foreground's
+  fill where Send has the accent's; no red, the shape says it); with
+  text typed while it works it is **Queue** (a list with a plus; slk
+  writes the prompt to Claude Code's input at once, and Claude Code
+  takes it when its turn ends: it does not steer the turn, so the word
+  is not Steer), with a second Interrupt beside it, the same size and
+  round, outlined; idle it is **Send** (an arrow up), and **Deny** with
+  an ask open (Send's arrow: the words go to the question). With
+  nothing to send it is dim. The word is the button's aria-label, and
+  its title says the word and the key ("Send (↵)", "Queue: Claude Code
+  takes it when its turn ends (↵)", "Interrupt its turn (x)"), as the
+  key line does; no word and no key cap is drawn in it. An interrupt on
+  its way shows on the button at once: the page's dotted ring in the
+  square's place, the button dimmer, until the turn ends or slk refuses
+  it, and a second press of it sends nothing. The states differ in
+  shape and fill, never in colour alone. The hold's banner lies over
+  the bottom of the column the keys are in, which in the panel is the
+  box's foot row: a button it covered comes into sight when the hold
+  ends, so a click on it inside the still time after does nothing and
+  says the page moved (the page's own rule for what a layer uncovers;
+  Enter and `x` are not judged by the button's place). When slk changes
+  its meaning (a turn starts or ends, an ask
   opens or closes) it is a new button, so a click aimed at the old one
   within the still time sends nothing and interrupts nothing; typing
-  changes its word in place, at one width. Enter in the box sends (or
+  changes its shape in place, at one size. Enter in the box sends (or
   denies the ask) and never interrupts; an Enter within the still time
   of slk's change sends nothing and keeps the text. `x` interrupts only
   while a turn runs and only with the keys in the panel, not in the box.
@@ -16261,23 +16393,24 @@ opening the thread with its panel.
   One function sizes every box he writes in (`slk.fitToText`: the reply
   and message boxes, an edit, this one), each up to its own stylesheet's
   max-height, and each box calls it after every change of its text, his
-  or the page's, and of its width (this one's changes with the buttons
-  beside it), so no box keeps the height of text that is gone.
+  or the page's, and of its width, so no box keeps the height of text
+  that is gone. (This one's field is the box's width whatever its foot
+  row holds: a button that comes or goes there wraps no text anew.)
   `static.mjs` holds it: a line of a script that sets an element's
   height outside that function fails unless a row of `heightWriters`
   names it with why it is no fit of its own (the message box giving
-  its height back to its stylesheet, the option menu's height). Under
+  its height back to its stylesheet, the layer a box draws its text
+  on). Under
   the thread in a short window the panel has less room than 208 px: the
   box takes the whole lines the transcript has left and no more, so the
-  options row and the foot stay in the panel, and its text scrolls
+  box's foot row and the foot stay in the panel, and its text scrolls
   inside from there. Where the transcript has no line to give (a window
   520 px tall) the box is one line, as it was. The transcript stays at
   its end, or at the line the reader scrolled to, while the box changes
   height. After a change of his with the caret at the text's end, the
   box shows that end: the browser shows the caret before the page hears
-  of the change, and the first text in an empty box then changes the
-  button, which narrows the box and wraps the text to more lines (a
-  long prompt pasted into the empty box showed its middle). A box whose
+  of the change (a long prompt pasted into the empty box showed its
+  middle). A box whose
   text is scrolled out of view above it fades the top line of its text
   (`slk.textAbove`, a mask with no colour of its own, asked after each
   fit and each scroll), so a box that hides text never looks like one
@@ -16384,7 +16517,7 @@ opening the thread with its panel.
   on it again; which threads are hidden is the page's own and is
   forgotten on a reload.
 - **In a short window** (the panel under the thread, 960x520, 760x600)
-  what the reader acts on stays on screen: the box, the options row,
+  what the reader acts on stays on screen: the box with its foot row,
   the path line, and the card's buttons with their warning (`fit` in
   `session.js`, run at each draw and when the column, the box or the
   row changes size). The card of a stopped session first gives up
@@ -16393,8 +16526,9 @@ opening the thread with its panel.
   with an ellipsis where the row is too narrow, so a short card still
   says which card it is. Its parts keep the order of the tall card (the
   warning's line, why, a note, the buttons): fewer rows, never another
-  order. The box under such a card is not shown: it would say "The
-  session stopped" under a card that says why. If that is not enough
+  order. The box's field under such a card is not shown, nor the box's
+  edge: it would say "The session stopped" under a card that says why.
+  Its foot row stays, "Next session" and the chips. If that is not enough
   the panel takes the height it needs from the thread. The card before
   a first start is that one row at every height, "No session yet."
   beside Start: on two rows it had an empty band between them. An ask's
@@ -16426,19 +16560,14 @@ opening the thread with its panel.
   still shows half a line; moving the transcript to the nearest whole
   line, which lifts its end off the box; and taking lines off while he
   scrolls, where they would blink out under his hand.
-- **One left edge under the box**: the "Next session" label, the
-  buttons' words, the row's note, the warning line and the folder icon
-  start at the box's left edge (the row hangs 9 px left, the width of a
-  button's padding, so a button's ground reaches past the edge and its
-  word does not).
-- **The menus.** The model's menu has one size in every state (two
-  columns of 240 and 176 px; the Speed list under them); the other
-  menus are as wide as their longest row. A menu opens at its button's
-  left edge, never passes the box's right edge, and stays inside the
-  window: at 1200 the box is narrower than the model's menu, which then
-  ends at the box's right edge and starts left of the panel. A list in
-  which any row has a shape gives every row the slot for it, so the
-  rows' words start at one edge. The keyboard's row is drawn by the
+- **One left edge in the box and under it**: the box's text, what its
+  foot row says ("Next session", the row's note, the warning) and the
+  folder icon under the box start at one edge. The chips are at the
+  other end, with Send.
+- **The menus** ("A menu is a popover over its chip", above). The
+  model's picker has one size in every state; the other menus are as
+  wide as their longest row. A list in which any row has a shape gives
+  every row the slot for it, so the rows' words start at one edge. The keyboard's row is drawn by the
   page's one rule for the row the keys are on (the selection's fill and
   the mark's bar, `haskeys.css`), with no ring of its own.
 - **A hint on the key line is whole or gone.** The panel's hints go

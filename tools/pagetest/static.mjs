@@ -938,7 +938,6 @@ rule('no script makes a box scroll (an overflow of auto or scroll)', find(/\.ove
 {
   const heightWriters = [
     { file: 'box.js', line: "area.style.height = '';", why: "the message box showing a draft gives its height back to its stylesheet, whose one line is a draft's row" },
-    { file: 'session.js', sets: 'menu.style', why: "the session's option menu, as tall as the room between its button and what it must leave whole: a menu, no box he writes in" },
     { file: 'richview.js', sets: 'layer.style', why: "the layer a box draws its text on: no box he writes in, it takes the height slk.fitToText gave its textarea (2px more while the text ends in an open code block, for the well under the last row)" },
   ];
   const sets = /([\w.$[\]]+\.style)\.(?:height\s*=(?!=)|setProperty\(\s*['"`]height['"`])/;

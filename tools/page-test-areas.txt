@@ -35,6 +35,7 @@ haskeys
 [session] the Claude Code panel beside a pinned thread
 session
 session-composer
+session-chips
 box-contract
 typinghelp
 session-groups

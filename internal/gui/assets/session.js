@@ -83,25 +83,39 @@
   field.id = 'session-box';
   field.rows = 2; // its least height, T3 Code's composer's: two lines (fitField)
   field.setAttribute('aria-label', 'Tell Claude Code');
-  // The box's button, where T3 Code's composer has its own: Interrupt
-  // while the session works and the box is empty (x's move, its square
-  // shape); else the move Enter makes, Send, Queue while it works (Claude
-  // Code takes the prompt when its turn ends; it does not steer it), Deny
-  // with an ask open. When slk changes its meaning (a turn starts or
-  // ends, an ask opens or closes) it is a new button, so a press aimed
+  // The box's button, in its foot row's right end, drawn as T3 Code's
+  // composer draws its own: one round control, a shape and no word. An
+  // arrow sends (Enter's move); while the session works it queues, with
+  // the queue's shape (Claude Code takes the prompt when its turn ends;
+  // it does not steer it), and with the box empty it interrupts (x's
+  // move), the square on the foreground's fill. With an ask open the
+  // arrow denies it in his words. With nothing typed there is nothing to
+  // send, and it is dim (.sp-none). Its title says the word and the key,
+  // its aria-label the word. When slk changes its meaning (a turn starts
+  // or ends, an ask opens or closes) it is a new button, so a press aimed
   // at the old one, within the still time, does nothing; typing changes
-  // it in place, at one width, so Enter right after typing still sends.
-  // While it works with text typed, a small Interrupt sits beside it.
+  // it in place, in one place at one size, so Enter right after typing
+  // still sends. While it works with text typed, a second round control
+  // beside it interrupts.
   const primaries = {
-    send: { action: 'send-to-session', word: 'Send', key: '↵' },
+    send: { action: 'send-to-session', word: 'Send', key: '↵', shape: 'send' },
     // A session that comes back (no process runs it, nobody ended it):
     // his message starts it again, with what the row shows.
-    wake: { action: 'send-to-session', word: 'Send', key: '↵', title: 'Claude Code starts again and takes it' },
-    queue: { action: 'send-to-session', word: 'Queue', key: '↵', title: 'Claude Code takes it when its turn ends' },
-    deny: { action: 'answer-session', word: 'Deny', key: '↵' },
-    interrupt: { action: 'interrupt-session', word: 'Interrupt', key: 'x', title: 'Interrupt its turn' },
+    wake: { action: 'send-to-session', word: 'Send', key: '↵', shape: 'send', title: 'Send: Claude Code starts again and takes it' },
+    queue: { action: 'send-to-session', word: 'Queue', key: '↵', shape: 'queue', title: 'Queue: Claude Code takes it when its turn ends' },
+    deny: { action: 'answer-session', word: 'Deny', key: '↵', shape: 'send', title: 'Deny with these words' },
+    interrupt: { action: 'interrupt-session', word: 'Interrupt', key: 'x', shape: 'square', title: 'Interrupt its turn' },
   };
-  const squareShape = '<svg class="i sq" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>';
+  const shape = (inner, cls = 'i') => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`;
+  const shapes = {
+    send: shape('<path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25"/>'),
+    queue: shape('<path d="M2.75 4.5h10.5M2.75 8h5.5M2.75 11.5h3.5M11.5 8.25v5.5M8.75 11h5.5"/>'),
+    square: shape('<rect x="4" y="4" width="8" height="8" rx="1.5"/>', 'i sq'),
+    // An interrupt on its way: the dotted ring, the page's sign for what
+    // it does not know yet (pinned.go, ShapeDottedRing), in a .busy span,
+    // which is no part of what the control says (page.js, identity).
+    pending: `<span class="busy">${shape('<circle cx="8" cy="8" r="4.6" stroke-dasharray="1.4 2.7"/>')}</span>`,
+  };
   let sendBtn = make('button', 'sp-send');
   let primaryMode = '';
   let primarySlk = ''; // what of slk's the button's meaning came from
@@ -118,15 +132,41 @@
   intBtn.type = 'button';
   intBtn.dataset.action = 'interrupt-session';
   intBtn.title = 'Interrupt its turn (x)';
-  intBtn.setAttribute('aria-label', 'Interrupt its turn');
-  intBtn.innerHTML = squareShape;
-  intBtn.append('Interrupt');
+  intBtn.setAttribute('aria-label', 'Interrupt');
+  intBtn.innerHTML = shapes.square;
   intBtn.hidden = true;
-  const fieldRow = make('div', 'sp-boxrow');
-  fieldRow.append(field, intBtn, sendBtn);
+  // interrupting is the thread (boxKey) whose turn he interrupted, until
+  // that turn ends or the wait for it does (interruptWaitMs): its
+  // Interrupt shows the pending sign and takes no other press.
+  let interrupting = '';
+  const interruptWaitMs = 10000; // the wait for a turn he interrupted to end, as long as the page's other waits for slk (forms.js)
+  let interruptWait = 0; // that wait's timer
+  let interruptOn = null; // the interrupt on its way: what ends an earlier one ends nothing of it
+  // The box: the field, and under it in the same card its foot row, as
+  // T3 Code's composer has its footer. At the row's left what slk says of
+  // the session's options (saysSlot: "Next session", a warning, a line)
+  // and, while his words would deny an open ask, what Enter does with
+  // them (doesNote: the arrow alone does not say it), or, with words
+  // typed, that his interrupt is on its way (pendingNote: the box's hint,
+  // which says it in an empty box, is not there then); at its right the
+  // controls (ctlRow): slk's chips for the model and the mode (optsSlot),
+  // then the box's own buttons. Under the box, the foot (footSlot): the
+  // folder, and the chips for where it runs and Chrome.
+  const saysSlot = make('div', 'sp-says');
+  const doesNote = make('span', 'sp-does');
+  doesNote.append(slk.keyCap(primaries.deny.key), ` ${primaries.deny.title}`);
+  doesNote.hidden = true;
+  const pendingNote = make('span', 'sp-does');
+  pendingNote.hidden = true;
   const optsSlot = make('div', 'sp-opts');
-  const footSlot = make('p', 'sp-foot');
-  dock.append(cardSlot, fieldRow, optsSlot, footSlot);
+  const ctlRow = make('div', 'sp-ctls');
+  ctlRow.append(optsSlot, intBtn, sendBtn);
+  const boxFoot = make('div', 'sp-boxfoot');
+  boxFoot.append(saysSlot, doesNote, pendingNote, ctlRow);
+  const fieldRow = make('div', 'sp-boxrow');
+  fieldRow.append(field, boxFoot);
+  const footSlot = make('div', 'sp-foot');
+  dock.append(cardSlot, fieldRow, footSlot);
   panel.append(headSlot, talk, dock);
   document.getElementById('col-main').append(panel);
   slk.richView.attach(field, 'markdown');
@@ -232,7 +272,8 @@
     // Another thread than the last draw showed: the same thread's name
     // in another workspace is one (boxFor still names the last draw's).
     const fresh = shownFor !== k || boxFor !== boxKey();
-    const slots = [[headSlot, 'head'], [talk, 'talk'], [cardSlot, 'card'], [optsSlot, 'opts'], [footSlot, 'foot']];
+    const slots = [[headSlot, 'head'], [talk, 'talk'], [cardSlot, 'card'], [saysSlot, 'says'], [optsSlot, 'opts'], [footSlot, 'foot']];
+    for (const [chip, p] of [...onItsWay]) if (p.box !== boxKey() || p.drawn !== pickedFrom(chip)) unpick(chip);
     for (const [h, name] of slots) {
       const src = root.querySelector(`[data-slot="${name}"]`);
       const next = src ? [...src.cloneNode(true).children] : [];
@@ -240,7 +281,10 @@
         keepFolds(next);
         placeSent(next);
       }
-      slk.keyed(h, next);
+      // A piece of the options' slots is known by its chip (pieceOf), not
+      // by its place: one that goes (unpick) leaves the others their own
+      // elements, and so a choice on its way on another chip.
+      slk.keyed(h, next, h === optsSlot || h === footSlot ? pieceOf : undefined);
     }
     fitForms();
     fitWork();
@@ -273,12 +317,52 @@
     drawPrimary(true);
     if (fresh && shownFor) closeMenu();
     shownFor = k;
+    fitControls();
     fit();
     drawMenu();
     overdue();
   }
+  // fitControls keeps the box's controls on one line, each whole, in a
+  // box too narrow for all they say, as T3 Code's composer footer folds
+  // its own: a step at a time until they fit (session.css, data-tight).
+  // First the chips lose the chevron that says they open; then the
+  // model's chip says its name alone (its speed keeps the bolt); then the
+  // mode's chip keeps its shape alone; last the model's name is cut, at
+  // a word's end where it has one that fits, with an ellipsis, as the
+  // placeholder is (fitPlaceholder). What a chip no longer says is in
+  // its title, its aria-label and its menu. What the row says at its
+  // left takes a line of its own before any of that (session.css,
+  // .sp-boxfoot).
+  const tightest = 4;
+  // cutAtWord shows whole in el, which keeps one line: where it does not
+  // fit, cut at a word's end with an ellipsis; where not one word fits,
+  // whole, for the stylesheet's ellipsis to cut.
+  const cutAtWord = (el, whole) => {
+    if (el.textContent !== whole) el.textContent = whole;
+    const words = whole.split(' ');
+    for (let n = words.length - 1; n > 0 && el.scrollWidth > el.clientWidth; n--) el.textContent = `${words.slice(0, n).join(' ').replace(/[,;:.]$/, '')}…`;
+    if (el.scrollWidth > el.clientWidth) el.textContent = whole;
+  };
+  function fitControls() {
+    if (!ctlRow.clientWidth) return; // the panel is hidden: they fit when it shows
+    // The model's name whole again, as slk drew it: a cut of an earlier,
+    // narrower fit is not kept.
+    const name = optsSlot.querySelector('.sp-opt[data-option="model"]:not([aria-busy]) b');
+    const whole = root?.querySelector('[data-slot="opts"] .sp-opt[data-option="model"] b')?.textContent || '';
+    if (name && name.textContent !== whole) name.textContent = whole;
+    // The chips' own slot shrinks before the row overflows, its chips
+    // then lying over Send: it is asked too. Whole px: a width of half a
+    // pixel is no overflow.
+    const over = (el) => el.scrollWidth > el.clientWidth + 1;
+    for (let n = 0; n <= tightest; n++) {
+      ctlRow.dataset.tight = n;
+      if (!over(ctlRow) && !over(optsSlot)) break;
+    }
+    if (name && ctlRow.dataset.tight === String(tightest)) cutAtWord(name, whole);
+  }
+  new ResizeObserver(fitControls).observe(boxFoot);
   // fit keeps what the reader acts on in view when the panel is short
-  // (under the thread, in a short window): the box, the options row, the
+  // (under the thread, in a short window): the box with its controls, the
   // foot, and the card's buttons with what it says of them. A stopped or
   // not yet started session's card becomes one row, why it stopped at
   // the left of its buttons, without claude's stderr (.sp-short), and if
@@ -299,19 +383,22 @@
     panel.classList.toggle('sp-tight', talk.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) < lineHeight);
   }
   new ResizeObserver(fit).observe(document.getElementById('col-main'));
-  for (const el of [fieldRow, optsSlot]) new ResizeObserver(fit).observe(el);
+  for (const el of [fieldRow, footSlot]) new ResizeObserver(fit).observe(el);
   // The placeholder is one line whatever the field's width (session.css):
   // a placeholder never makes the box tall. Where the field is narrower
   // than slk's words it shows as many as fit, cut at a word's end, and an
   // ellipsis, measured in the field's own type (a textarea's placeholder
   // takes no text-overflow), and the field's title holds them whole. The
   // reply box cuts its placeholder the same way (box.js, fitPlaceholder).
-  // Under an open menu the box shows none (underMenu, set by drawMenu):
-  // the menu would cut its words. Nothing else writes the placeholder.
+  // Under an open menu the box shows none (underMenu, set by drawMenu).
+  // While his interrupt is on its way the box says so in slk's words'
+  // place (interruptingSays; drawPrimary writes it and takes it away).
+  // Nothing else writes the placeholder.
   const ruler = document.createElement('canvas').getContext('2d');
   let underMenu = false;
+  const interruptingSays = 'Interrupting…';
   function fitPlaceholder() {
-    const whole = root?.dataset.placeholder || '';
+    const whole = interrupting && interrupting === boxKey() ? interruptingSays : root?.dataset.placeholder || '';
     let shown = underMenu ? '' : whole;
     if (shown && field.clientWidth) {
       const cs = getComputedStyle(field);
@@ -685,24 +772,26 @@
   // ---------- The moves ----------
 
   // send posts an action on the thread the part was drawn for; a refusal
-  // or failure says why in a toast, and failed(), if given, runs then.
-  // heard(state, reason), if given, hears each word of slk's on it.
-  async function send(type, fields = {}, failed = null, heard = null) {
+  // or failure says why in a toast, with what still() says after it if
+  // given, and failed(), if given, runs then. heard(state, reason), if
+  // given, hears each word of slk's on it.
+  async function send(type, fields = {}, failed = null, heard = null, still = null) {
     const [channel, ts] = key().split('/');
     const id = newID();
+    const says = (why) => [why, still?.()].filter(Boolean).join(' ');
     const res = await slk.post({ type, id, team: root.dataset.team, channel, thread: ts, message: '', ...fields });
     if (res?.status === 202) {
       slk.track(id, (state, reason) => {
         heard?.(state, reason);
         if (state !== 'refused' && state !== 'failed') return;
-        slk.toast(reason, state);
+        slk.toast(says(reason), state);
         failed?.();
       });
       return true;
     }
     const why = res?.text || 'slk did not answer. Look at slk, then try again.';
     heard?.('failed', why);
-    slk.toast(why, 'failed');
+    slk.toast(says(why), 'failed');
     failed?.();
     return false;
   }
@@ -830,16 +919,34 @@
     }
     send('answer-session', { request: b.dataset.request, allow, text: '' });
   }
-  // interrupt is the key x: only while it works, and not as another
-  // thread's panel came or a turn began (primarySlkAt), which would stop
-  // a turn he has not seen.
+  // interrupt interrupts the turn, and says so at once on the control
+  // and in the box: the pending sign and "Interrupting…", until the turn
+  // ends, slk refuses, or the wait is over (a turn that went on after the
+  // host took the interrupt would leave x and the buttons dead for its
+  // rest). One on its way is not sent again, by x or by a press. Only
+  // while it works, and not as another thread's panel came or a turn
+  // began (primarySlkAt), which would stop a turn he has not seen: the
+  // key x presses no control, so this is its still time.
   function interrupt(t = stillAt()) {
-    if (!running() || root.dataset.state !== 'session-working') return;
+    if (!working() || interrupting) return;
     if (t - primarySlkAt.at < pressStillMs) {
       slk.toast(`The panel just changed. Look, then ${again('x')}.`, 'refused');
       return;
     }
-    send('interrupt-session');
+    const mine = (interruptOn = {});
+    const over = () => {
+      if (interruptOn !== mine) return;
+      clearTimeout(interruptWait);
+      interrupting = '';
+      drawPrimary(false);
+      slk.keyline();
+    };
+    interrupting = boxKey();
+    clearTimeout(interruptWait);
+    interruptWait = setTimeout(over, interruptWaitMs);
+    drawPrimary(false);
+    slk.keyline();
+    send('interrupt-session', {}, over);
   }
   // stop stops the session at once, with no question: only by a Stop
   // that has been still for the still time.
@@ -876,7 +983,7 @@
     // The row says what starts: it, too, must have held still, and the
     // start names what it shows, which slk starts with only if it is
     // still the thread's.
-    if ([...optsSlot.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
+    if ([...dock.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
       slk.toast(startChanged, 'refused');
       return;
     }
@@ -895,7 +1002,7 @@
       slk.toast(`The session just stopped. Look, then ${again('c')}.`, 'refused');
       return;
     }
-    if ([...optsSlot.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
+    if ([...dock.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
       slk.toast(continueChanged, 'refused');
       return;
     }
@@ -924,7 +1031,7 @@
     // shows: the row, too, must have held still, and the message names
     // what the part says it resumes with, as Continue does.
     const wakes = resumes();
-    if (wakes && [...optsSlot.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
+    if (wakes && [...dock.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
       slk.toast(`The options just changed. Look at them, then ${again('Enter')}.`, 'refused');
       return;
     }
@@ -1053,6 +1160,7 @@
   // when slk's state changed its meaning (bySlk), the same one when his
   // typing did.
   function drawPrimary(bySlk) {
+    if (interrupting && (interrupting !== boxKey() || !working())) interrupting = '';
     const mode = modeNow();
     const slkNow = `${running()} ${resumes()} ${root?.dataset.ask || ''} ${working()}`;
     // A change of the box's words inside a batch that also changed what
@@ -1074,29 +1182,50 @@
     }
     primarySlk = slkNow;
     sendBtn.disabled = !takes();
+    const beside = intBtn.hidden;
     intBtn.hidden = mode !== 'queue';
-    // Its words change only with its mode: a change of what a control
+    // Nothing typed: nothing to send, said by its look, on the same
+    // button (a class and no word, so it stays the control it was).
+    const none = mode !== 'interrupt' && !field.value.trim();
+    sendBtn.classList.toggle('sp-none', none);
+    doesNote.hidden = mode !== 'deny' || none;
+    pendingNote.textContent = interruptingSays;
+    pendingNote.hidden = mode !== 'queue' || !interrupting;
+    if (none) sendBtn.setAttribute('aria-disabled', 'true');
+    else sendBtn.removeAttribute('aria-disabled');
+    // What it says changes only with its mode: a change of what a control
     // says counts as a change for the press's still time.
-    if (mode === primaryMode) return;
-    primaryMode = mode;
-    const p = primaries[mode];
-    sendBtn.type = 'button';
-    sendBtn.dataset.action = p.action;
-    sendBtn.dataset.mode = mode;
-    if (mode === 'deny') sendBtn.dataset.request = root.dataset.ask;
-    else delete sendBtn.dataset.request;
-    sendBtn.title = p.title ? `${p.title} (${p.key})` : '';
-    sendBtn.setAttribute('aria-label', p.title || p.word);
-    sendBtn.replaceChildren();
-    if (mode === 'interrupt') sendBtn.insertAdjacentHTML('beforeend', squareShape);
-    sendBtn.append(`${p.word} `, slk.keyCap(p.key));
+    if (mode !== primaryMode) {
+      primaryMode = mode;
+      const p = primaries[mode];
+      sendBtn.type = 'button';
+      sendBtn.dataset.action = p.action;
+      sendBtn.dataset.mode = mode;
+      if (mode === 'deny') sendBtn.dataset.request = root.dataset.ask;
+      else delete sendBtn.dataset.request;
+      sendBtn.title = `${p.title || p.word} (${p.key})`;
+      sendBtn.setAttribute('aria-label', p.word);
+      sendBtn.removeAttribute('aria-busy');
+      sendBtn.innerHTML = shapes[p.shape];
+      slk.typingHelp?.caps(); // the key its title names, where Enter is a code block's
+    }
+    // An interrupt on its way shows on every Interrupt of the box.
+    for (const b of mode === 'interrupt' ? [sendBtn, intBtn] : [intBtn]) {
+      if ((b.getAttribute('aria-busy') === 'true') === !!interrupting) continue;
+      b.innerHTML = interrupting ? shapes.pending : shapes.square;
+      b.title = interrupting ? interruptingSays : 'Interrupt its turn (x)';
+      if (interrupting) b.setAttribute('aria-busy', 'true');
+      else b.removeAttribute('aria-busy');
+    }
+    if ((field.title === interruptingSays) !== !!interrupting) fitPlaceholder();
+    if (beside !== intBtn.hidden) fitControls();
   }
   // interruptPress is a press on Interrupt (the box's button, or the small
   // one beside it): only one that has held still, only while it works,
   // and not as another thread's panel came under it (primarySlkAt: the
   // button is the same one, the turn another thread's).
   function interruptPress(b, t) {
-    if (!working()) return;
+    if (!working() || interrupting) return;
     if (!slk.keyStill(b, t)) {
       slk.toast('The button just changed. Look, then click again.', 'refused');
       return;
@@ -1105,7 +1234,7 @@
       slk.toast('The panel just changed. Look, then click again.', 'refused');
       return;
     }
-    send('interrupt-session');
+    interrupt(t);
   }
   fieldRow.addEventListener('click', (e) => {
     const b = e.target.closest('.sp-send, .sp-int');
@@ -1237,7 +1366,8 @@
       }
       if (takes()) out.push({ keys: ['i'], label: 'Write', run: () => here() && slk.cursor(field) });
       if (workFold()) out.push({ keys: ['r'], label: 'Background work', run: () => here() && toggleWork() });
-      if (working()) out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
+      // The line names only keys that act: one interrupt is on its way.
+      if (working() && !interrupting) out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
       if (takes()) {
         out.push({ keys: ['X'], label: 'End session', run: () => here() && stop() });
         if (contBtn() && !running()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
@@ -1255,11 +1385,17 @@
       return out;
     },
   });
-  // In the box: Enter sends (or denies the open ask in his words).
+  // In the box: Enter sends, queues while a turn runs, or denies the
+  // open ask in his words: the word the box's button has for it.
+  const enterSays = () => {
+    const mode = modeNow();
+    if (mode === 'deny') return primaries.deny.title;
+    return mode === 'queue' || mode === 'interrupt' ? primaries.queue.word : primaries.send.word;
+  };
   slk.mode({
     active: () => document.activeElement === field,
     hints: () => [
-      { keys: ['↵'], label: root?.dataset.ask ? 'Deny with these words' : 'Send', run: () => submit() },
+      { keys: ['↵'], label: enterSays(), run: () => submit() },
       { keys: ['Shift+↵'], label: 'New line' },
       { keys: ['Esc'], label: 'Stop writing', run: () => field.blur() },
     ],
@@ -1295,22 +1431,36 @@
   let menuFor = ''; // the option whose menu is open
   let menuClosedAt = -Infinity; // when the menu last closed, a choice included
   const stillAfterMenu = 400; // ms: the press's still time (page.js, clickStill)
+  const menuGap = 6; // px between a chip and its open menu
   const menuKb = slk.rows('session options', () => [...menu.querySelectorAll('.sp-oi')], (i) => `${i.dataset.option} ${i.dataset.value}`, { wrap: true });
-  const optBtn = (o) => optsSlot.querySelector(`.sp-opt[data-option="${o}"]`);
+  const optBtn = (o) => dock.querySelector(`.sp-opt[data-option="${o}"]`);
   // menuOf is the option whose button and menu hold option: its own, or
   // the one slk drew it in (the effort is in the model's, as in T3
   // Code's composer). columns is the open menu's options, in order.
-  const menuOf = (o) => optsSlot.querySelector(`.sp-optmenu[data-option="${o}"]`)?.dataset.in || o;
+  const menuOf = (o) => dock.querySelector(`.sp-optmenu[data-option="${o}"]`)?.dataset.in || o;
   const columns = () => [...new Set([...menu.querySelectorAll('.sp-oi')].map((i) => i.dataset.option))];
-  const offeredNoun = (o) => optsSlot.querySelector(`.sp-optmenu[data-option="${o}"]`)?.getAttribute('aria-label') || '';
+  const offeredNoun = (o) => dock.querySelector(`.sp-optmenu[data-option="${o}"]`)?.getAttribute('aria-label') || '';
   // toColumn puts the keyboard on option's choice in the open menu.
-  // reveal brings the keyboard's row into view in a menu that scrolls (a
-  // window too short for it whole): a list's first row with its heading.
+  // reveal brings the keyboard's row into view in a list that scrolls (a
+  // window too short for the menu whole): the menu itself, or the row's
+  // own list of the model's picker (session.css), under the heading that
+  // stays in place (scroll-padding).
+  const wholeOf = new WeakMap(); // a picker row's name, whole, by the element that shows it
   const reveal = () => {
     const at = menuKb.el();
-    if (!at || menu.scrollHeight <= menu.clientHeight) return;
-    for (const el of [at, at.previousElementSibling]) if (el === at || el?.matches('.sp-ml')) slk.ownScroll(el, (e) => e.scrollIntoView({ block: 'nearest' }));
+    const list = at?.closest('.sp-mc') || menu;
+    if (at && list.scrollHeight > list.clientHeight) slk.ownScroll(at, (e) => e.scrollIntoView({ block: 'nearest' }));
+    sayMore();
   };
+  // sayMore marks the edges of each list that hide rows, above and below:
+  // session.css draws an arrow at each.
+  function sayMore() {
+    for (const list of [menu, ...menu.querySelectorAll('.sp-mc')]) {
+      const more = [list.scrollTop > 1 && 'above', list.scrollHeight - list.clientHeight - list.scrollTop > 1 && 'below'].filter(Boolean).join(' ');
+      if ((list.dataset.more || '') !== more) list.dataset.more = more;
+    }
+  }
+  menu.addEventListener('scroll', sayMore, { capture: true, passive: true }); // a scroll does not bubble: the lists' are heard on their way down
   const toColumn = (o) => {
     menuKb.set(menu.querySelector(`.sp-oi[data-option="${o}"][aria-checked="true"]`) || menu.querySelector(`.sp-oi[data-option="${o}"]`));
     reveal();
@@ -1345,41 +1495,26 @@
     menuFor = '';
     slk.keyline();
   }
-  // cuttable is what a menu's side may not cut, each as a box: the box's
-  // and the card's buttons, the row's other buttons with "Next session"
-  // (a menu of the row's second line lies over its first; a button of the
-  // row counts from its first word, since its ground hangs left of the
-  // box with nothing in it), and every line of the card's words.
-  function cuttable() {
-    const out = [...fieldRow.querySelectorAll('.sp-send, .sp-int'), ...cardSlot.querySelectorAll('.sp-btn'), ...optsSlot.querySelectorAll('.sp-next')].map((b) => b.getBoundingClientRect());
-    for (const o of optsSlot.querySelectorAll('.sp-opt:not([aria-expanded="true"])')) {
-      const r = o.getBoundingClientRect();
-      out.push({ left: o.firstElementChild.getBoundingClientRect().left, right: r.right, top: r.top, bottom: r.bottom });
-    }
-    const words = document.createRange();
-    for (const el of cardSlot.querySelectorAll('.sp-why > span, .sp-warn, .sp-cnote, .sp-stderr, .sp-lab, .sp-q, .sp-hint')) {
-      const clip = el.getBoundingClientRect();
-      words.selectNodeContents(el);
-      for (const r of words.getClientRects()) out.push({ left: Math.max(r.left, clip.left), right: Math.min(r.right, clip.right), top: r.top, bottom: r.bottom });
-    }
-    return out.filter((r) => r.right > r.left && r.bottom > r.top);
-  }
   // drawMenu draws the open menu from the items slk drew last; an item
   // drawn as before keeps its element, and so its still time.
   function drawMenu() {
     if (menu.hidden) return;
     const btn = optBtn(menuFor);
-    const srcs = [...optsSlot.querySelectorAll(`.sp-optmenu[data-option="${menuFor}"], .sp-optmenu[data-in="${menuFor}"]`)];
+    const srcs = [...dock.querySelectorAll(`.sp-optmenu[data-option="${menuFor}"], .sp-optmenu[data-in="${menuFor}"]`)];
     if (!btn || !srcs.length) return closeMenu();
+    // A list has its noun over it, but for the chip that says its noun
+    // itself (Where, Chrome: .sp-on): the menu opens right over the word.
     const list = (src) => {
+      const items = [...src.children].map((c) => c.cloneNode(true));
+      if (btn.querySelector('.sp-on')) return items;
       const lab = make('p', 'sp-ml');
       lab.dataset.key = `lab-${src.dataset.option}`;
       lab.textContent = src.getAttribute('aria-label') || '';
-      return [lab, ...[...src.children].map((c) => c.cloneNode(true))];
+      return [lab, ...items];
     };
-    // One option: its list. More (the model, its effort, and the speed
-    // when the model has fast mode): a list each, the first the menu's
-    // own; session.css puts the first two side by side and the rest under.
+    // One option: its list. More (the model, its effort and its speed): a
+    // list each, the first the menu's own; session.css puts the first two
+    // side by side and the speed under both, as T3 Code's model picker.
     const cols = srcs.length > 1;
     menu.classList.toggle('sp-cols', cols);
     if (!cols) slk.keyed(menu, list(srcs[0]));
@@ -1395,66 +1530,37 @@
     menu.setAttribute('aria-label', btn.title.replace(/ \(\w\)$/, ''));
     btn.setAttribute('aria-expanded', 'true');
     menuKb.mark();
-    // Over its button, ending 4 px above it (the row is the panel's
-    // last, and stays in view under its menu); 8 px inside the window
-    // and 4 px under the thread's header where that is over it, and a
-    // menu taller than that room scrolls inside itself. Its top
-    // edge cuts no box near its top, and lies along none within 3 px:
-    // the thread's reply box, and the card (a menu never starts inside
-    // the card). Such a box is under the
-    // menu whole, 3 px past its edge, and the menu is the taller for it:
-    // the height it gains is under its last line (of several lists, the
-    // last list's: session.css), so its heading starts where every
-    // menu's does. Its left edge is its
-    // button's, or the box's for a button whose ground hangs left of the
-    // box, and it does not pass the box's right edge where it has room.
-    // It is as wide as its rows, but leaves no piece of a button or of
-    // the card's words showing beside it: an edge that would cut one is
-    // the box's edge on that side instead, so the menu covers it whole.
-    // The box's edges are the card's while the box is not shown (a short
-    // window's stopped card, session.css).
-    // The model's menu, of several lists, is the box's width wherever
-    // the box is the wider, so it has one size whatever is behind it.
-    // A side put at the box's edge lies 3 px past it (past): the card's
-    // border is under it, and so are the ends of the thread's lines,
-    // which reach 2.5 px past the box when the panel is under the
-    // thread; then the other side, if it is at the box's edge, lies as
-    // far past it. The box has no hint while a menu lies over it: the
-    // menu's edge would cut its words.
-    menu.style.width = '';
-    menu.style.height = '';
-    menu.style.maxHeight = '';
+    // A popover over its chip, 6 px above it (slk.placeLayer): its left
+    // edge at the chip's where it then ends inside the box, else its
+    // right edge at the box's, so every menu too wide for that ends at
+    // one edge. It is at most as wide as the box, so it never hangs off
+    // the panel (session.css draws the model's picker in less width),
+    // and takes at most the room between the thread's header and its
+    // chip, scrolling inside itself when it is taller (a short window):
+    // it is whole or it scrolls, never off the window. The box has no
+    // hint while a menu lies over it.
     const a = btn.getBoundingClientRect();
-    const box = (fieldRow.getClientRects().length ? fieldRow : cardSlot).getBoundingClientRect();
-    const edge = { left: Math.max(8, box.left), right: Math.min(box.right, innerWidth - 8) };
-    const past = { left: Math.max(8, edge.left - 3), right: Math.min(edge.right + 3, innerWidth - 8) };
-    let left = Math.max(8, Math.min(Math.max(a.left, box.left), edge.right - menu.offsetWidth));
-    let right = left + menu.offsetWidth;
-    const bottom = a.top - 4;
-    const rows = menu.offsetHeight;
-    let top = bottom - rows;
-    const over = (el) => { const r = el.getBoundingClientRect(); return r.left < Math.max(right, past.right) && Math.min(left, past.left) < r.right ? r : null; };
-    const reply = over(document.getElementById('box-shell'));
-    const whole = reply ? [[reply.top, reply.bottom]] : [];
-    const card = cardSlot.querySelector('.sp-ask, .sp-stopped');
-    if (card) whole.unshift([card.getBoundingClientRect().top, card.getBoundingClientRect().bottom]);
-    for (const [from, to] of whole) if (from - 3 < top && top < to + 3) top = from - 3;
-    top = Math.max(8, (over(document.getElementById('head'))?.bottom ?? 0) + 4, top);
-    if (bottom - top < rows) menu.style.maxHeight = `${bottom - top}px`;
-    else if (bottom - top > rows) menu.style.height = `${bottom - top}px`;
-    if (cols && edge.right - edge.left > right - left) ({ left, right } = past);
-    for (const r of cuttable()) {
-      if (r.bottom <= top || r.top >= bottom) continue;
-      if (r.left < left && left < r.right) left = Math.min(left, past.left);
-      if (r.left < right && right < r.right) right = Math.max(right, past.right);
+    const head = document.getElementById('head').getBoundingClientRect();
+    const box = fieldRow.getBoundingClientRect();
+    menu.style.maxWidth = `${box.width}px`;
+    menu.style.maxHeight = `${Math.max(0, a.top - menuGap - Math.max(8, head.bottom < a.top ? head.bottom + 4 : 0))}px`;
+    const edge = box.right;
+    const fromChip = a.left + menu.offsetWidth <= edge;
+    const beside = fromChip ? btn : { getBoundingClientRect: () => ({ top: a.top, bottom: a.bottom, left: a.left, right: edge }) };
+    slk.placeLayer(menuLayer, { beside, side: 'over', align: fromChip ? 'left' : 'right', gap: menuGap });
+    // A name too long for its row of the picker is cut as the chip's is
+    // (cutAtWord), and the row's title says it whole.
+    for (const l of menu.querySelectorAll('.sp-mc .sp-oi > .sp-oil')) {
+      if (l.childElementCount) continue;
+      if (!wholeOf.has(l)) wholeOf.set(l, l.textContent);
+      cutAtWord(l, wholeOf.get(l));
+      if (l.textContent === wholeOf.get(l)) l.parentElement.removeAttribute('title');
+      else l.parentElement.title = wholeOf.get(l);
     }
-    if (right === past.right && Math.abs(left - edge.left) < 0.5) left = past.left;
-    if (left === past.left && Math.abs(right - edge.right) < 0.5) right = past.right;
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
-    if (right - left !== menu.offsetWidth) menu.style.width = `${right - left}px`;
+    sayMore();
+    const m = menu.getBoundingClientRect();
     const f = field.getBoundingClientRect();
-    underMenu = f.left < right && left < f.right && f.top < bottom && top < f.bottom;
+    underMenu = f.left < m.right && m.left < f.right && f.top < m.bottom && m.top < f.bottom;
     fitPlaceholder();
   }
   addEventListener('resize', () => drawMenu());
@@ -1466,7 +1572,8 @@
   // A choice in the menu's first column of several (a model) keeps the
   // menu open and takes the keyboard to the next (its effort), as T3
   // Code's picker does; every other choice closes it. The choice the
-  // thread already has sends nothing.
+  // thread already has sends nothing; any other shows on its chip at
+  // once (showPick).
   function choose(item, t = stillAt()) {
     const option = item?.dataset.option;
     if (!item || !slk.inAct() || menuOf(option) !== menuFor || !offered[option]?.includes(item.dataset.value)) return;
@@ -1477,7 +1584,78 @@
     const next = option === menuFor && columns()[1];
     if (next) toColumn(next);
     else closeMenu();
-    if (item.getAttribute('aria-checked') !== 'true') send('set-session-option', { option, value: item.dataset.value });
+    if (item.getAttribute('aria-checked') === 'true') return;
+    // A refusal that comes with another thread's panel showing is not of
+    // what the panel shows now: it puts back no chip there and says
+    // nothing of that thread's option.
+    const box = boxKey();
+    const chip = showPick(item);
+    send('set-session-option', { option, value: item.dataset.value }, () => {
+      if (boxKey() !== box) return;
+      unpick(chip);
+      draw();
+    }, null, () => (boxKey() === box ? stillSays(option) : ''));
+  }
+  // stillSays is what option still is, by slk's own drawing of its menu
+  // ("Mode is still Auto."): a refusal's toast ends with it, since the
+  // chip showed the choice from the press on and a message sent meanwhile
+  // went by what slk has.
+  const stillSays = (option) => {
+    const src = dock.querySelector(`.sp-optmenu[data-option="${option}"]`);
+    const at = src?.querySelector('.sp-oi[aria-checked="true"] .sp-oil')?.textContent.trim();
+    return at ? `${src.getAttribute('aria-label')} is still ${at}.` : '';
+  };
+  // A choice shows at once on its chip, in the item's own words and
+  // shape, dim (aria-busy) as what is on its way: slk's answer comes
+  // later, and a press that showed nothing would look lost. It is what
+  // the chip shows and nothing else: slk's next drawing of the chip or of
+  // its menus (pickedFrom), a refusal, or another thread takes it away
+  // (unpick: the piece of its slot the chip is in goes, what slk.keyed
+  // keeps or draws anew, and the draw puts slk's own in its place). Each
+  // chip has its own (onItsWay, by the chip's option): a refusal of a
+  // choice on one chip leaves another chip's choice on its way.
+  const onItsWay = new Map();
+  const pieceOf = (el) => el.querySelector('.sp-opt')?.dataset.option || '';
+  const pickedFrom = (chip) => root?.querySelector(`[data-slot] .sp-opt[data-option="${chip}"]`)?.parentElement.innerHTML || '';
+  function unpick(name) {
+    if (!onItsWay.delete(name)) return;
+    const chip = dock.querySelector(`.sp-opt[data-option="${name}"][aria-busy]`);
+    [...(chip?.closest('.sp-opts, .sp-foot')?.children || [])].find((c) => c.contains(chip))?.remove();
+  }
+  // showPick shows item's choice on its chip, and answers the chip's
+  // option ('' when nothing is shown).
+  function showPick(item) {
+    const option = item.dataset.option;
+    const chip = optBtn(menuOf(option));
+    const says = item.querySelector('.sp-oil');
+    if (!chip || !says) return '';
+    const shape = says.querySelector('.sp-ois')?.innerHTML || '';
+    if (option === chip.dataset.option) {
+      chip.querySelector('b').textContent = says.textContent;
+      const lead = chip.querySelector('.sp-ico, .sp-mark');
+      if (lead && shape) {
+        lead.innerHTML = shape;
+        lead.className = item.dataset.value === 'bypassPermissions' ? 'sp-mark' : 'sp-ico';
+      }
+    } else {
+      // An option in another's chip (the effort, the speed): its word
+      // after the name, where slk draws it; standard speed has none.
+      let also = chip.querySelector(`.sp-also[data-option="${option}"]`);
+      if (option === 'fast' && item.dataset.value !== 'on') also?.remove();
+      else {
+        if (!also) {
+          also = make('span', 'sp-also');
+          also.dataset.option = option;
+          chip.insertBefore(also, option === 'effort' ? chip.querySelector('.sp-also, .sp-opens') : chip.querySelector('.sp-opens'));
+        }
+        also.innerHTML = shape;
+        also.append(says.textContent);
+      }
+    }
+    chip.setAttribute('aria-busy', 'true');
+    onItsWay.set(chip.dataset.option, { box: boxKey(), drawn: pickedFrom(chip.dataset.option) });
+    fitControls();
+    return chip.dataset.option;
   }
   // moveRow moves the keyboard d rows in its column, round its ends;
   // moveColumn to the column d on, on that option's choice.
@@ -1492,7 +1670,27 @@
     const to = all[all.indexOf(menuKb.el()?.dataset.option) + d];
     if (to) toColumn(to);
   }
-  menu.addEventListener('click', (e) => choose(e.target.closest('.sp-oi'), e.timeStamp));
+  // A click on an arrow (session.css: its band takes the click, which
+  // comes here as a click on the list itself) shows the next row the
+  // arrow hides and chooses nothing: no row under an arrow is chosen by a
+  // pointer. The rows it moves are judged by the still time as any moved
+  // control is.
+  function showHidden(list, y) {
+    const box = list.getBoundingClientRect();
+    const tall = parseFloat(getComputedStyle(list).getPropertyValue('--sp-more'));
+    const under = list.querySelector(':scope > .sp-ml')?.getBoundingClientRect().bottom ?? box.top;
+    const rows = [...list.querySelectorAll(':scope > .sp-oi')];
+    const more = (list.dataset.more || '').split(' ');
+    let to = null;
+    if (more.includes('below') && y >= box.bottom - list.clientTop - tall) to = rows.find((r) => r.getBoundingClientRect().bottom > box.bottom - list.clientTop - tall);
+    else if (more.includes('above') && y >= under && y <= under + tall) to = rows.findLast((r) => r.getBoundingClientRect().top < under + tall);
+    if (to) slk.ownScroll(to, (e) => e.scrollIntoView({ block: 'nearest' }));
+    sayMore();
+  }
+  menu.addEventListener('click', (e) => {
+    if (e.target === menu || e.target.classList.contains('sp-mc')) showHidden(e.target, e.clientY);
+    else choose(e.target.closest('.sp-oi'), e.timeStamp);
+  });
   menu.addEventListener('mousedown', (e) => e.preventDefault());
   menu.addEventListener('mouseover', (e) => {
     const item = e.target.closest('.sp-oi');

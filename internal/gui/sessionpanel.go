@@ -196,6 +196,10 @@ var sessionShapes = map[string]string{
 	"hide":   `<path d="m6 3.5 4.5 4.5L6 12.5"/>`,
 	"end":    `<path d="M8 2.5v5M5 4.2a5 5 0 1 0 6 0"/>`,
 	"fast":   `<path d="M9.2 1.8 3.6 9h4l-.8 5.2L12.4 7h-4z"/>`,
+	"edits":  `<path d="M10.6 2.9 13.1 5.4 5.6 12.9l-3.1.6.6-3.1z"/><path d="M9 4.5 11.5 7"/>`,
+	"plan":   `<path d="M6.5 4.5h6.5M6.5 8h6.5M6.5 11.5h6.5M3.2 4.5h.1M3.2 8h.1M3.2 11.5h.1"/>`,
+	"auto":   `<path d="M8 2.2 12.8 4v3.9c0 2.8-2 4.9-4.8 5.9-2.8-1-4.8-3.1-4.8-5.9V4z"/><path d="m5.9 8 1.5 1.5 2.7-2.9"/>`,
+	"opens":  `<path d="m4.5 6.5 3.5 3.5 3.5-3.5"/>`,
 	// Work in the background that is no command and no agent
 	// (sessionwork.go): a monitor is a pulse, a task a box with a dot.
 	"monitor": `<path d="M1.8 8.5h2.6l1.7-4.3 3.2 7.6 1.6-3.3h3.3"/>`,
@@ -260,14 +264,7 @@ func renderSessionPanel(v SessionPanel) string {
 	case v.Stopped != nil:
 		b.WriteString(sessionStoppedHTML(*v.Stopped, sessionRowWarns(v))) // sessionoptions.go
 	}
-	b.WriteString(`</div>` + sessionOptionsHTML(v) + `<p class="sp-foot" data-slot="foot">` + sessionIcon("folder", "") + `<span class="sp-folder">` + esc(v.Folder) + `</span>`)
-	if v.Running && v.Started != "" {
-		b.WriteString(`<span class="sp-age">· ` + esc(v.Started) + `</span>`)
-	}
-	if v.HostNote != "" {
-		b.WriteString(`<span class="sp-host">· ` + esc(v.HostNote) + `</span>`)
-	}
-	b.WriteString(`</p></div>`)
+	b.WriteString(`</div>` + sessionOptionsHTML(v) + sessionFootHTML(v) + `</div>`) // sessionoptions.go
 	return b.String()
 }
 
@@ -425,7 +422,7 @@ func sessionHaltedHTML(h SessionHalted, rowWarns bool) string {
 	}
 	warning := ""
 	if rowWarns {
-		warning = sessionWarningHTML(true)
+		warning = sessionWarningHTML()
 	}
 	b.WriteString(sessionActsHTML(warning, `<button type="button" class="sp-btn sp-main" data-action="`+ActionContinueSession+`" data-key="c" title="Continue this session where it was lost (c)">Continue<kbd>c</kbd></button>`) + `</div>`)
 	return b.String()
@@ -469,7 +466,7 @@ func sessionStoppedHTML(s SessionStopped, rowWarns bool) string {
 	}
 	warning := ""
 	if rowWarns {
-		warning = sessionWarningHTML(true)
+		warning = sessionWarningHTML()
 	}
 	b.WriteString(sessionActsHTML(warning, `<button type="button" class="sp-btn sp-main" data-action="`+ActionStartSession+`" data-key="session">Start a new session<kbd>s</kbd></button>`) + `</div>`)
 	return b.String()

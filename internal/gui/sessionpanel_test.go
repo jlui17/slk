@@ -60,7 +60,7 @@ func TestRenderSessionPanel_Transcript(t *testing.T) {
 		`<p class="sp-turn">Turn ended, 42 s</p>`, `<pre class="sp-note">not json</pre>`,
 		`<span class="sp-verb">Thinking</span></p></div><div class="sp-card"`,
 		`<p class="sp-working"><svg class="i spin"`, `data-action="stop-session" data-key="X"`, `data-action="panel" data-key="s"`,
-		`<span class="sp-folder">/src/kiosk</span><span class="sp-age">· started 12 min ago</span>`,
+		`<span class="sp-folder" title="/src/kiosk">/src/kiosk</span><span class="sp-age">· started 12 min ago</span>`,
 	} {
 		if !strings.Contains(got, h) {
 			t.Errorf("the panel has no %s:\n%s", h, got)
@@ -77,7 +77,7 @@ func TestRenderSessionPanel_Transcript(t *testing.T) {
 func TestRenderSessionPanel_AskCard(t *testing.T) {
 	v := sessionPanelOf(pinned.StateAsks)
 	v.Ask = &SessionAsk{Request: "req-7", Tool: "Bash", Detail: "git push"}
-	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><p class="sp-foot"`)
+	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><div class="sp-foot"`)
 	for _, h := range []string{
 		`<div class="sp-ask" data-request="req-7"`, `May it run <b>Bash</b> <code>git push</code>?`,
 		`data-action="answer-session" data-allow="false" data-request="req-7">Deny<kbd>n</kbd>`,
@@ -97,15 +97,15 @@ func TestRenderSessionPanel_AskCard(t *testing.T) {
 func TestRenderSessionPanel_Stopped(t *testing.T) {
 	v := sessionPanelOf(pinned.StateStopped)
 	v.Stopped = &SessionStopped{Why: "Claude Code exited with code 3.", Stderr: []string{"fake: something broke", "fake: second line"}}
-	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><p class="sp-foot"`)
+	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><div class="sp-foot"`)
 	for _, h := range []string{"<span><b>Claude Code exited with code 3.</b></span></p>", ">fake: something broke\nfake: second line</pre>", `data-action="start-session" data-key="session">Start a new session<kbd>s</kbd>`} {
 		if !strings.Contains(card, h) {
 			t.Errorf("the card has no %s:\n%s", h, card)
 		}
 	}
 	// Its first line is why and nothing else, and its foot is the folder
-	// alone: the row under it is headed "Next session".
-	if got := renderSessionPanel(v); strings.Contains(got, "<kbd>s</kbd> starts") || strings.Contains(got, "sp-age") || !strings.Contains(got, `<span class="sp-folder">/src/kiosk</span></p>`) {
+	// alone: the box's row is headed "Next session".
+	if got := renderSessionPanel(v); strings.Contains(got, "<kbd>s</kbd> starts") || strings.Contains(got, "sp-age") || !strings.Contains(got, `<span class="sp-folder" title="/src/kiosk">/src/kiosk</span></span></div></div>`) {
 		t.Errorf("a stopped panel names its keys in its first line, or says when it started:\n%s", got)
 	}
 }
@@ -115,7 +115,7 @@ func TestRenderSessionPanel_Stopped(t *testing.T) {
 func TestRenderSessionPanel_StoppedSaysWhatContinueChanges(t *testing.T) {
 	v := sessionPanelOf(pinned.StateStopped)
 	v.Stopped = &SessionStopped{Why: "Stopped by you.", Continue: true, Notes: []string{"slk no longer offers its permission mode, so it continues with Ask first."}}
-	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><p class="sp-foot"`)
+	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><div class="sp-foot"`)
 	if h := `<p class="sp-cnote">slk no longer offers its permission mode, so it continues with Ask first.</p><div class="sp-acts">`; !strings.Contains(card, h) {
 		t.Errorf("the card has no %s:\n%s", h, card)
 	}

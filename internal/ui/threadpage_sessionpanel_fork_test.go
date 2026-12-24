@@ -691,14 +691,14 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 	all := sessionPageFixtures(t)
 	for name, want := range map[string][]string{
 		"working":       {`data-state="session-working"`, `class="sp-working"`, `data-action="stop-session"`},
-		"following":     {`data-state="following"`, "Worked for 12 s", `<span class="sp-on">Model</span> <b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `data-option="model" data-value="opus" aria-checked="true"`, `<span class="sp-on">Mode</span> <b>Auto</b>`, `data-value="high" aria-checked="true"`, `<span class="sp-age">· started 25 min ago</span>`, `title="Where is set at start"><span class="sp-on">Where</span> <b>In the folder</b></button><span class="sp-fix">set at start</span>`, `<span class="sp-on">Chrome</span> <b>Off</b></button></span></div>`},
+		"following":     {`data-state="following"`, "Worked for 12 s", `<b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`, `data-option="model" data-value="opus" aria-checked="true"`, `aria-label="Mode: Auto">`, `data-value="high" aria-checked="true"`, `<span class="sp-age">· started 25 min ago</span>`, `title="Where is set at start" aria-label="Where: In the folder"><span class="sp-on">Where</span> <b>In the folder</b></button></span>`, `<span class="sp-on">Chrome</span> <b>Off</b></button></span></span></div>`},
 		"long":          {`data-state="following"`},
 		"asks":          {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
 		"replaced":      {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
 		"crashed":       {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;"},
 		"ended":         {`data-state="stopped"`, `data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"`, `<span><b>Stopped by you.</b></span></p>`, `data-action="continue-session" data-key="c"`, `data-resumes="false"`},
-		"asleep":        {`Done. You asked: /follow-slack-thread <a href="https://kiosk.slack.com/archives/C12/p1796835120000100"`, "Worked for 12 s", `data-state="following"`, `data-running="false"`, `data-resumes="true"`, `data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"`, `title="Where is set at start"><span class="sp-on">Where</span> <b>In the folder</b></button><span class="sp-fix">set at start</span>`, `<span class="sp-on">Chrome</span> <b>On</b><kbd>b</kbd>`, `data-placeholder="Tell it what to do on this computer"`, `data-action="stop-session"`, `<div class="sp-card" data-slot="card"></div>`},
-		"asleep-bypass": {`data-resumes="true"`, `data-choice="opus/high/bypassPermissions/folder/on" data-continues="opus/high/bypassPermissions/folder/on"`, bypassMarkHTML, `</div><span class="sp-warn">Claude Code acts without asking.</span></span><span class="sp-og">`, `data-option="mode" data-value="bypassPermissions" aria-checked="true"`},
+		"asleep":        {`Done. You asked: /follow-slack-thread <a href="https://kiosk.slack.com/archives/C12/p1796835120000100"`, "Worked for 12 s", `data-state="following"`, `data-running="false"`, `data-resumes="true"`, `data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"`, `title="Where is set at start" aria-label="Where: In the folder"><span class="sp-on">Where</span> <b>In the folder</b></button></span>`, `<span class="sp-on">Chrome</span> <b>On</b>` + opensHTML + `</button>`, `data-placeholder="Tell it what to do on this computer"`, `data-action="stop-session"`, `<div class="sp-card" data-slot="card"></div>`},
+		"asleep-bypass": {`data-resumes="true"`, `data-choice="opus/high/bypassPermissions/folder/on" data-continues="opus/high/bypassPermissions/folder/on"`, bypassMarkHTML, `<div class="sp-says" data-slot="says"><span class="sp-warn"><svg`, bypassWarningHTML + `</div><div class="sp-opts" data-slot="opts">`, `data-option="mode" data-value="bypassPermissions" aria-checked="true"`},
 		"halted":        {`data-state="halted"`, `data-resumes="true"`, `<div class="sp-halted" role="group" aria-label="The session halted"><p class="sp-why"><svg`, "<span><b>slk lost the session in the middle of a turn.</b></span></p>", `<p class="sp-cnote">slk did not continue it by itself, because continue_after_restart is off in config.toml.</p>`, `Continue<kbd>c</kbd></button></div></div></div>`, `<p class="sp-lost sp-lost-waits">`, "slk lost the session here. What it did after this is not shown."},
 		"halted-asked": {`data-state="halted"`, "<b>slk lost the session while it waited for your answer to:</b> May it run Bash: git push origin fix-cache?</span></p>", `<p class="sp-cnote">The question is gone too. Continue, and it asks again if it still needs to.</p>`, `<p class="sp-lost sp-lost-waits">`, "slk lost the session here.",
 			// The to-do entry it left in progress is one still to do.
@@ -713,10 +713,10 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		"connecting":                 {`data-state="connecting"`, `data-running="false"`, `data-resumes="false"`, `data-connecting="true"`, `data-placeholder="Connecting to the claude host…"`, `<span class="st" data-tone="grey"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" stroke-dasharray="1.4 2.7"/></svg>Connecting</span>`},
 		"halted-host-stopped":        {`data-state="halted"`, `<p class="sp-cnote">slk did not continue it by itself, because you stopped the claude host.</p>`, `data-action="continue-session" data-key="c"`},
 		"resume-refused":             {`data-state="stopped"`, `<span><b>Claude Code no longer has this session, so it cannot continue.</b></span></p><p class="sp-cnote">Its file is gone, perhaps past its 30 days.</p>`, `data-action="start-session" data-key="session">Start a new session`, "Done. You asked: "},
-		"continued-bypass":           {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, bypassMarkHTML, `</div><span class="sp-warn">Claude Code acts without asking.</span></span><span class="sp-og">`},
-		"continued-bypass-not-taken": {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, `<p class="sp-turn">slk continued it in Auto, the mode it ran in. Bypass permissions runs only in a start or a continue you press.</p>`, `<span class="sp-on">Mode</span> <b>Auto</b>`},
+		"continued-bypass":           {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, bypassMarkHTML, `<div class="sp-says" data-slot="says"><span class="sp-warn"><svg`, bypassWarningHTML + `</div><div class="sp-opts" data-slot="opts">`},
+		"continued-bypass-not-taken": {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, `<p class="sp-turn">slk continued it in Auto, the mode it ran in. Bypass permissions runs only in a start or a continue you press.</p>`, `aria-label="Mode: Auto">`},
 		"reconnecting":               {`data-state="session-working"`, `<span class="sp-host">· Reconnecting to the claude host…</span>`},
-		"stopped":                    {`data-state="stopped"`, "<span><b>Stopped by you.</b></span></p>", `<span class="sp-folder">/work/project</span></p>`, `<span class="sp-next">Next session</span>`, `<span class="sp-on">Model</span> <b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`},
+		"stopped":                    {`data-state="stopped"`, "<span><b>Stopped by you.</b></span></p>", `<span class="sp-folder" title="/work/project">/work/project</span></span><span class="sp-places"><span class="sp-og">`, `<span class="sp-next">Next session</span>`, `<b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`},
 		"steps-running": {`data-state="session-working"`, `>Read 3 files and searched 1 time</span>`, `<span class="sp-verb">Tasks 1/4</span> <span class="sp-det" title="· Fix the stale entry"><span class="sp-w">·</span> <span class="sp-w">Fix</span> <span class="sp-w">the</span> <span class="sp-w">stale</span> <span class="sp-w">entry</span></span>`,
 			`<span class="sp-verb">Edited</span> <span class="sp-det" title="/work/project/internal/cache/cache.go"><span class="sp-w">internal/cache/cache.go</span></span>`,
 			`<span class="sp-verb">Running</span> <span class="sp-det" title="go test ./internal/cache/">go test ./internal/cache/</span></p></div><div class="sp-card"`, `<p class="sp-turn"><span>Working for <span class="sp-took" data-since="`},
@@ -728,19 +728,19 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 			`<span class="sp-verb">Allowed:</span> <span class="sp-det" title="run git push origin fix-cache">run git push origin fix-cache</span></p><details class="sp-call" data-fold="c14" data-opens="true"><summary class="sp-sum">`, `data-state="following"`, `</p></div><p class="sp-turn">Worked for 12 s</p><div class="sp-text">`},
 		"prestart":             {`data-prestart="true"`, `<div class="sp-talk" data-slot="talk"></div>`, "<span><b>No session yet.</b></span></p>", `data-action="start-session" data-key="session">Start`, `<span class="sp-next">Next session</span>`},
 		"reading":              {`data-prestart="true"`, "Reading this thread"},
-		"nochrome":             {`<span class="sp-on">Chrome</span> <b>Not available on this Mac</b><kbd>b</kbd>`, `data-fixed="true"`},
-		"worktree":             {`<span class="sp-on">Where</span> <b>Worktree slack-`, `data-fixed="true"`, `.claude/worktrees/slack-`},
-		"options":              {`title="Model and effort (m)"><span class="sp-on">Model</span> <b>Sonnet 5.5</b> <span class="sp-also" data-option="effort">Low</span>`, `data-option="model" data-value="sonnet" aria-checked="true"`, `data-option="effort" data-value="low" aria-checked="true"`, `data-option="mode" data-value="acceptEdits" aria-checked="true"`, `<div class="sp-optmenu" data-option="effort" data-in="model" aria-label="Effort" hidden>`, `<span class="sp-on">Mode</span> <b>Accept edits</b>`},
-		"named":                {`<span class="sp-on">Model</span> <b>Opus 5.6</b>`, `<span class="sp-oil">Default · Fable 5.2</span>`, `<span class="sp-oil">Sonnet 5.5</span>`, `<span class="sp-oil">Haiku 5.5</span>`, `<span class="sp-oil">Fable 5.2</span>`},
-		"unnamed":              {`<span class="sp-on">Model</span> <b>Opus</b>`, `<span class="sp-oil">Default</span>`, `<span class="sp-oil">Sonnet</span>`, `<span class="sp-oil">Haiku</span>`, `<span class="sp-oil">Fable</span>`},
-		"fast-off":             {`data-choice="fable/high/auto/folder/on"`, `title="Model, effort and speed (m)"><span class="sp-on">Model</span> <b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `<div class="sp-optmenu" data-option="fast" data-in="model" aria-label="Speed" hidden>`, `data-option="fast" data-value="off" aria-checked="true"><span class="sp-oil"><span class="sp-ois"></span>Standard</span>`, `Faster answers, at a higher price per token.`},
-		"fast-on":              {`data-choice="fable/high/auto/folder/on/fast"`, `<span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast"><svg class="i" viewBox="0 0 16 16" aria-hidden="true">`, `</svg>Fast</span><kbd>m</kbd>`, `data-option="fast" data-value="on" aria-checked="true"`},
-		"fast-running":         {`title="Model and effort (m)"><span class="sp-on">Model</span> <b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, `</svg>Fast</span><kbd>m</kbd>`, `data-option="model" data-value="fable" aria-checked="true"`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"><svg`, `</svg></span>Fast</span><span class="sp-fix">set at start</span></p>`},
-		"fast-paused":          {`</svg>Fast paused</span><kbd>m</kbd>`, `</svg></span>Fast paused</span><span class="sp-fix">set at start</span></p>`},
-		"fast-unavailable":     {`</svg>Fast unavailable</span><kbd>m</kbd>`, `</svg></span>Fast unavailable</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code did not turn it on.</span></p>`},
-		"fast-pending":         {`</svg>Fast pending</span><kbd>m</kbd>`, `</svg></span>Fast pending</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code has not confirmed it yet.</span></p>`},
-		"fast-standard":        {`<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span><kbd>m</kbd>`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"></span>Standard</span><span class="sp-fix">set at start</span></p>`},
-		"default-model":        {`data-choice="default/high/auto/folder/on"`, `<span class="sp-on">Model</span> <b>Default · Fable 5.2</b>`, `data-option="model" data-value="default" aria-checked="true"`, `data-option="fast" data-value="off" aria-checked="true"`},
+		"nochrome":             {`<span class="sp-on">Chrome</span> <b>Not available on this Mac</b></button>`, `data-fixed="true"`},
+		"worktree":             {`<b>Worktree slack-`, `data-fixed="true"`, `.claude/worktrees/slack-`},
+		"options":              {`title="Model and effort (m)" aria-label="Model: `, `<b>Sonnet 5.5</b> <span class="sp-also" data-option="effort">Low</span>`, `data-option="model" data-value="sonnet" aria-checked="true"`, `data-option="effort" data-value="low" aria-checked="true"`, `data-option="mode" data-value="acceptEdits" aria-checked="true"`, `<div class="sp-optmenu" data-option="effort" data-in="model" aria-label="Effort" hidden>`, `aria-label="Mode: Accept edits"`},
+		"named":                {`<b>Opus 5.6</b>`, `<span class="sp-oil">Default · Fable 5.2</span>`, `<span class="sp-oil">Sonnet 5.5</span>`, `<span class="sp-oil">Haiku 5.5</span>`, `<span class="sp-oil">Fable 5.2</span>`},
+		"unnamed":              {`<b>Opus</b>`, `<span class="sp-oil">Default</span>`, `<span class="sp-oil">Sonnet</span>`, `<span class="sp-oil">Haiku</span>`, `<span class="sp-oil">Fable</span>`},
+		"fast-off":             {`data-choice="fable/high/auto/folder/on"`, `title="Model, effort and speed (m)" aria-label="Model: `, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`, `<div class="sp-optmenu" data-option="fast" data-in="model" aria-label="Speed" hidden>`, `data-option="fast" data-value="off" aria-checked="true"><span class="sp-oil"><span class="sp-ois"></span>Standard</span>`, `Faster answers, at a higher price.`},
+		"fast-on":              {`data-choice="fable/high/auto/folder/on/fast"`, `<span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast"><svg class="i" viewBox="0 0 16 16" aria-hidden="true">`, `</svg>Fast</span>` + opensHTML + `</button>`, `data-option="fast" data-value="on" aria-checked="true"`},
+		"fast-running":         {`title="Model and effort (m)" aria-label="Model: `, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, `</svg>Fast</span>` + opensHTML + `</button>`, `data-option="model" data-value="fable" aria-checked="true"`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"><svg`, `</svg></span>Fast</span><span class="sp-fix">set at start</span></p>`},
+		"fast-paused":          {`</svg>Fast paused</span>` + opensHTML + `</button>`, `</svg></span>Fast paused</span><span class="sp-fix">set at start</span></p>`},
+		"fast-unavailable":     {`</svg>Fast unavailable</span>` + opensHTML + `</button>`, `</svg></span>Fast unavailable</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code did not turn it on.</span></p>`},
+		"fast-pending":         {`</svg>Fast pending</span>` + opensHTML + `</button>`, `</svg></span>Fast pending</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code has not confirmed it yet.</span></p>`},
+		"fast-standard":        {`<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"></span>Standard</span><span class="sp-fix">set at start</span></p>`},
+		"default-model":        {`data-choice="default/high/auto/folder/on"`, `<b>Default · Fable 5.2</b>`, `data-option="model" data-value="default" aria-checked="true"`, `data-option="fast" data-value="off" aria-checked="true"`},
 		"fast-went-off":        {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `title="Model and effort (m)"`},
 		"fast-went-off-bypass": {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `<div class="sp-press"><span class="sp-warn">`, bypassMarkHTML},
 		// Bypass permissions: chosen before Start and running, each with its
@@ -748,9 +748,9 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		// thread's own mode and the card saying what Continue resumes; the
 		// thread's next panel without any of it.
 		"bypass-picked":  {`data-prestart="true"`, `data-choice="fable/high/bypassPermissions/folder/on/fast"`, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, bypassMarkHTML, `<div class="sp-press"><span class="sp-warn">`, bypassWarningHTML + `<div class="sp-acts"><button type="button" class="sp-btn sp-main" data-action="start-session"`},
-		"bypass-running": {`data-running="true"`, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, bypassMarkHTML, `</div><span class="sp-warn">Claude Code acts without asking.</span></span><span class="sp-og">`, `<b>In the folder</b></button><span class="sp-fix">set at start</span>`, `<span class="sp-on">Chrome</span> <b>On</b></button></span></div>`},
-		"bypass-stored":  {`data-state="stopped"`, `data-action="continue-session"`, `data-choice="fable/high/auto/folder/on/fast" data-continues="fable/high/bypassPermissions/folder/on/fast"`, `<span class="sp-on">Mode</span> <b>Auto</b>`, `<div class="sp-stopped"><p class="sp-warn sp-warnline"><svg`, `</svg><span><span>Continue resumes it in Bypass permissions:</span> <span>Claude Code acts without asking.</span></span></p><p class="sp-why">`, `</b></span></p><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session"`, `<span class="sp-on">Chrome</span> <b>On</b><kbd>b</kbd>`},
-		"bypass-next":    {`data-prestart="true"`, `data-choice="fable/high/auto/folder/on/fast"`, `<span class="sp-on">Mode</span> <b>Auto</b>`},
+		"bypass-running": {`data-running="true"`, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, bypassMarkHTML, `<div class="sp-says" data-slot="says"><span class="sp-warn"><svg`, bypassWarningHTML + `</div><div class="sp-opts" data-slot="opts">`, `<span class="sp-on">Where</span> <b>In the folder</b></button></span>`, `<span class="sp-on">Chrome</span> <b>On</b></button></span></span></div>`},
+		"bypass-stored":  {`data-state="stopped"`, `data-action="continue-session"`, `data-choice="fable/high/auto/folder/on/fast" data-continues="fable/high/bypassPermissions/folder/on/fast"`, `aria-label="Mode: Auto">`, `<div class="sp-stopped"><p class="sp-warn sp-warnline"><svg`, `</svg><span><span>Continue resumes it in Bypass permissions:</span> <span>Claude Code acts without asking.</span></span></p><p class="sp-why">`, `</b></span></p><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session"`, `<span class="sp-on">Chrome</span> <b>On</b>` + opensHTML + `</button>`},
+		"bypass-next":    {`data-prestart="true"`, `data-choice="fable/high/auto/folder/on/fast"`, `aria-label="Mode: Auto">`},
 		"bypass-default": {`data-prestart="true"`, `/bypassPermissions/`, `<b>Bypass permissions</b>`, `data-option="mode" data-value="bypassPermissions" aria-checked="false"`},
 	} {
 		for _, w := range want {
@@ -761,9 +761,9 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 	}
 	// The warning shows once where a session runs, starts or continues in
 	// Bypass permissions (or where the row shows it from config.toml, and
-	// slk refuses the start), and nowhere else; the mark is on the button that
-	// names the mode, and with it the panel has one triangle outside its
-	// menus, not two. Chrome is on before, during and after that run.
+	// slk refuses the start), and nowhere else, its triangle before its
+	// words; the mark is on the chip that names the mode. Chrome is on
+	// before, during and after that run.
 	for name, fx := range all {
 		warns, marks := 0, 0
 		switch name {
@@ -778,12 +778,17 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		if strings.HasPrefix(name, "bypass-") && !strings.Contains(fx.session, `<span class="sp-on">Chrome</span> <b>On</b>`) {
 			t.Errorf("%s: Chrome is not On", name)
 		}
-		// A running session says "set at start" once in its row, and once
-		// more in its menu's Speed list when it has one.
+		// A running session says "set at start" as words only in its
+		// menu's Speed place, when its model has a fast mode (under its box
+		// the two it set then say so in their titles), and no chip that
+		// opens nothing has the chevron.
 		if strings.Contains(fx.session, `data-running="true"`) {
-			if got, want := strings.Count(fx.session, "set at start</span>"), 1+strings.Count(fx.session, `class="sp-oset"`); got != want {
+			if got, want := strings.Count(fx.session, "set at start</span>"), strings.Count(fx.session, `class="sp-oset"`); got != want {
 				t.Errorf("%s: \"set at start\" shows %d times, want %d", name, got, want)
 			}
+		}
+		if strings.Contains(fx.session, `</b></button>`) != strings.Contains(fx.session, `data-fixed="true"`) || strings.Count(fx.session, opensHTML) != strings.Count(fx.session, `aria-haspopup="menu"`) {
+			t.Errorf("%s: a chip that opens without the chevron, or one that opens nothing with it", name)
 		}
 	}
 	// Before the claude host answered the panel says nothing slk does not
@@ -816,12 +821,15 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 }
 
 // bypassWarningHTML is the warning's words, after its shape, in the card
-// before Start's button.
+// before Start's button and at the left of the box's foot row.
 const bypassWarningHTML = `</svg>Claude Code acts without asking.</span>`
 
-// bypassMarkHTML is the end of the Mode button that names Bypass
-// permissions: its mark, then the value.
-const bypassMarkHTML = `</svg></span><b>Bypass permissions</b><kbd>p</kbd>`
+// bypassMarkHTML is the end of the Mode chip that names Bypass
+// permissions: its mark, then the value, then the chevron.
+const bypassMarkHTML = `</svg></span><b>Bypass permissions</b>` + opensHTML + `</button>`
+
+// opensHTML is the chevron that ends a chip that opens a menu.
+const opensHTML = `<svg class="i sp-opens" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>`
 
 // between is the text of s after the first from, up to the next to.
 func between(s, from, to string) string {

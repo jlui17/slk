@@ -7,26 +7,26 @@ import (
 	"github.com/gammons/slk/internal/pinned"
 )
 
-// The session panel's composer row (docs/fork.md, "The session's
-// options"): under the box, the session's model, permission mode and
-// place, each a button with its key that opens its menu (session.js).
-// The effort has no button: it is in the model's, as in T3 Code's
-// composer, whose one control names the model and then its effort and
-// opens both lists side by side. The menus' items are drawn here,
-// hidden; the page shows them in a layer of its own. Every value names
-// itself in words.
+// The session panel's controls (docs/fork.md, "The session's options"),
+// as T3 Code's composer has its own: in the box's foot row a chip for
+// the model and one for the permission mode, and under the box, beside
+// the folder, one for where it runs and one for Chrome. Each opens its
+// menu (session.js). The effort has no chip: it is in the model's, as
+// in T3 Code's composer, whose one control names the model and then
+// its effort and opens both lists side by side. The menus' items are
+// drawn here, hidden; the page shows them in a layer of its own. Every
+// value names itself in words.
 
-// SessionOptionRow is one option of the row: its name, the noun shown,
-// its key in the panel, the word for the value shown (what the session
-// runs with, or what the next one starts with) and its menu.
+// SessionOptionRow is one option of the row: its name, its noun, its
+// key in the panel, the word for the value shown (what the session
+// runs with, or what the next one starts with), that value's name
+// (Name, which picks the chip's shape) and its menu.
 // Fixed says it cannot change now (where it runs, while it runs): no
-// menu and no key cap, and the row says "set at start" once, after the
-// first of them (Where, in every state that has one).
-// Note, on a fixed row, says why: for a row with a button, why it
-// cannot change, in its title (the row then keeps its key cap and says
-// no "set at start"); for a row In another's menu, why its value reads
-// so, in a quiet line under it.
-// Warn says the value shown is Bypass permissions: the button has the
+// menu, plain words, and its title says "set at start".
+// Note, on a fixed row, says why: for a row with a chip, why it cannot
+// change, in its title; for a row In another's menu, why its value
+// reads so, in a quiet line under it.
+// Warn says the value shown is Bypass permissions: the chip has the
 // warning triangle before the value, and the panel says what it means
 // where the reader acts (sessionWarningHTML).
 // In names the option whose button and menu hold this one (the effort
@@ -34,9 +34,11 @@ import (
 // its own, its choices are a list of that menu, and its value follows
 // that button's when Said. Fixed with In (the speed, while a session
 // runs on a model with fast mode), its list is one row that cannot be
-// chosen, the value and "set at start".
+// chosen, the value and "set at start": the menu is where he would go
+// to change it.
 type SessionOptionRow struct {
 	Option, Noun, Key, Value string
+	Name                     string
 	Choices                  []SessionOptionChoice
 	Fixed                    bool
 	Note                     string
@@ -74,17 +76,12 @@ func sessionRowWarns(v SessionPanel) bool {
 }
 
 // sessionWarningHTML is the panel's warning while the row's mode is
-// Bypass permissions: amber, and with shape the warning triangle before
-// the words. It sits where the reader acts, so it is on screen whenever
-// the button is: in the card beside Start (sessionActsHTML), with its
-// triangle; with no card, while the session runs, after the mode in the
-// row (sessionOptionsHTML), where the mode's button has the triangle.
-func sessionWarningHTML(shape bool) string {
-	icon := ""
-	if shape {
-		icon = pinnedIcon(string(pinned.ShapeTriangle), "")
-	}
-	return `<span class="sp-warn">` + icon + sessionBypassWarning + `</span>`
+// Bypass permissions: amber, the warning triangle before the words. It
+// sits where the reader acts, so it is on screen whenever the button is:
+// in the card beside Start (sessionActsHTML); with no card, while the
+// session runs, at the left of the box's foot row (sessionOptionsHTML).
+func sessionWarningHTML() string {
+	return `<span class="sp-warn">` + pinnedIcon(string(pinned.ShapeTriangle), "") + sessionBypassWarning + `</span>`
 }
 
 // sessionWarningLineHTML is a warning on a line of its own, a card's
@@ -110,108 +107,189 @@ func sessionActsHTML(warning, buttons string) string {
 	return `<div class="sp-press">` + warning + acts + `</div>`
 }
 
-// sessionOptionsHTML is the row: "Next session" while none runs, then
-// each option's button and its hidden menu, in two groups the row wraps
-// between, never inside: the model, the effort and the mode, then where
-// it runs, last. While a session runs in Bypass permissions the mode is
-// a group of its own with the warning (sessionWarningHTML), so the
-// warning stays beside the mode when the row wraps.
+// sessionOptionsHTML is what slk draws in the box's foot row, as T3
+// Code's composer has its controls there (docs/fork.md, "The session's
+// options"), in two slots. The first is what the row says, at its left:
+// the row's line (fast mode went off), "Next session" while none runs,
+// and the warning (sessionWarningHTML) while a session runs in Bypass
+// permissions.
+// The second is the controls, at its right before the box's button: the
+// model's chip (its effort and speed after the name) and the mode's,
+// each with its hidden menus. A chip says its value and, after it, that
+// it opens (a chevron): its noun and its key are in its title and its
+// aria-label, and the key line names the keys. Where it runs and Chrome
+// are the foot's (sessionFootHTML).
 func sessionOptionsHTML(v SessionPanel) string {
 	if len(v.Options) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString(`<div class="sp-opts" data-slot="opts">`)
+	b.WriteString(`<div class="sp-says" data-slot="says">`)
+	if v.OptionsNote != "" {
+		b.WriteString(`<span class="sp-onote" role="status">` + esc(v.OptionsNote) + `</span>`)
+	}
 	if v.OptionsNext {
 		b.WriteString(`<span class="sp-next">Next session</span>`)
 	}
 	// The warning is here only with no Start or Continue to sit beside.
-	warning := ""
 	if !v.Prestart && v.Stopped == nil && v.Halted == nil && sessionRowWarns(v) {
-		warning = sessionWarningHTML(false)
+		b.WriteString(sessionWarningHTML())
 	}
-	// The row says "set at start" once, after the first option that is
-	// set then: Where, while a session runs and for one that comes back.
-	// Chrome, set then too while a session runs, has no key cap and says
-	// so in its title.
-	set := false
-	b.WriteString(`<span class="sp-og">`)
+	b.WriteString(`</div><div class="sp-opts" data-slot="opts">`)
 	for _, r := range v.Options {
-		if r.In != "" {
-			continue // drawn with the option it is in
-		}
-		warns := r.Warn && warning != ""
-		if r.Option == "where" || warns {
-			b.WriteString(`</span><span class="sp-og">`)
-		}
-		if r.Fixed {
-			title, cap := r.Noun+" is set at start", ""
-			if r.Note != "" {
-				title, cap = r.Note+" ("+r.Key+")", `<kbd>`+esc(r.Key)+`</kbd>`
-			}
-			fmt.Fprintf(&b, `<button type="button" class="sp-opt" data-option="%s" data-key="%s" data-fixed="true" title="%s"><span class="sp-on">%s</span> <b>%s</b>%s</button>`,
-				esc(r.Option), esc(r.Key), esc(title), esc(r.Noun), esc(r.Value), cap)
-			if r.Note == "" && !set {
-				set = true
-				b.WriteString(`<span class="sp-fix">set at start</span>`)
-			}
+		if r.In != "" || sessionOptionOfPlace(r) {
 			continue
 		}
-		// The options in this one's button: the title names those its
-		// menu offers, and the button says each after the value ("Opus
-		// 5.6", then "High", then "Fast" with its bolt).
-		nouns, also := []string{r.Noun}, ""
-		for _, in := range v.Options {
-			if in.In != r.Option {
-				continue
-			}
-			if len(in.Choices) > 0 {
-				nouns = append(nouns, strings.ToLower(in.Noun))
-			}
-			if in.Said {
-				also += fmt.Sprintf(` <span class="sp-also" data-option="%s">%s%s</span>`, esc(in.Option), sessionOptionIcon(in.Option, "on"), esc(in.Value))
-			}
-		}
-		title := nouns[0]
-		if n := len(nouns); n > 1 {
-			title = strings.Join(nouns[:n-1], ", ") + " and " + nouns[n-1]
-		}
-		mark := ""
-		if r.Warn {
-			mark = `<span class="sp-mark">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `</span>`
-		}
-		fmt.Fprintf(&b, `<button type="button" class="sp-opt" data-option="%s" data-key="%s" aria-haspopup="menu" title="%s (%s)"><span class="sp-on">%s</span> %s<b>%s</b>%s<kbd>%s</kbd></button>`,
-			esc(r.Option), esc(r.Key), esc(title), esc(r.Key), esc(r.Noun), mark, esc(r.Value), also, esc(r.Key))
-		sessionOptionMenuHTML(&b, r)
-		for _, in := range v.Options {
-			if in.In == r.Option && (len(in.Choices) > 0 || in.Fixed) {
-				sessionOptionMenuHTML(&b, in)
-			}
-		}
-		if warns {
-			b.WriteString(warning)
-		}
-	}
-	b.WriteString(`</span>`)
-	if v.OptionsNote != "" {
-		b.WriteString(`<span class="sp-onote" role="status">` + esc(v.OptionsNote) + `</span>`)
+		b.WriteString(`<span class="sp-og">`)
+		sessionOptionChipHTML(&b, v, r)
+		b.WriteString(`</span>`)
 	}
 	b.WriteString(`</div>`)
 	return b.String()
 }
 
+// sessionOptionOfPlace says r is of the place the session runs in (where
+// it runs, Chrome): a chip of the foot, under the box, as T3 Code's
+// composer has its workspace under its card.
+func sessionOptionOfPlace(r SessionOptionRow) bool {
+	return r.Option == "where" || r.Option == "chrome"
+}
+
+// sessionFootHTML is the line under the box: the folder (whole in its
+// title, where the line cuts it), how long ago the session started and
+// the host's note, then the place's chips, in one group so that a line
+// too narrow for all of it puts them on a line of their own together.
+// Each of the two says its noun, quiet, before its value ("Where In the
+// folder", "Chrome Off"). While a session runs both are set: plain
+// words, each with "set at start" in its title.
+func sessionFootHTML(v SessionPanel) string {
+	var b strings.Builder
+	b.WriteString(`<div class="sp-foot" data-slot="foot"><span class="sp-in">` + sessionIcon("folder", "") + `<span class="sp-folder" title="` + esc(v.Folder) + `">` + esc(v.Folder) + `</span>`)
+	if v.Running && v.Started != "" {
+		b.WriteString(`<span class="sp-age">· ` + esc(v.Started) + `</span>`)
+	}
+	if v.HostNote != "" {
+		b.WriteString(`<span class="sp-host">· ` + esc(v.HostNote) + `</span>`)
+	}
+	b.WriteString(`</span>`)
+	var places strings.Builder
+	for _, r := range v.Options {
+		if !sessionOptionOfPlace(r) {
+			continue
+		}
+		places.WriteString(`<span class="sp-og">`)
+		sessionOptionChipHTML(&places, v, r)
+		places.WriteString(`</span>`)
+	}
+	if places.Len() > 0 {
+		b.WriteString(`<span class="sp-places">` + places.String() + `</span>`)
+	}
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+// sessionOptionChipHTML is r's chip and the hidden menus it opens: its
+// own and those of the options in it. Before the value, the shape that
+// says which control it is: Claude's mark on the model, the mode's own
+// (the warning triangle for Bypass permissions); the two of the place
+// (sessionOptionOfPlace) keep their noun, quiet, before the value. After
+// the value, each option in it that is Said ("Opus 5.6", then "High",
+// then "Fast" with its bolt), then the chevron that says it opens. A
+// fixed chip opens nothing and has no chevron: its title says why.
+func sessionOptionChipHTML(b *strings.Builder, v SessionPanel, r SessionOptionRow) {
+	lead := ""
+	switch {
+	case r.Option == "model":
+		lead = `<span class="sp-ico">` + pinnedIcon("claude", "") + `</span>`
+	case r.Warn:
+		lead = `<span class="sp-mark">` + sessionOptionIcon(r.Option, r.Name) + `</span>`
+	case sessionOptionIcon(r.Option, r.Name) != "":
+		lead = `<span class="sp-ico">` + sessionOptionIcon(r.Option, r.Name) + `</span>`
+	case sessionOptionOfPlace(r):
+		lead = `<span class="sp-on">` + esc(r.Noun) + `</span> `
+	}
+	// The options in this one's chip: the title names those its menu
+	// offers, and the label every value the chip says.
+	nouns, also, says := []string{r.Noun}, "", r.Value
+	for _, in := range v.Options {
+		if in.In != r.Option {
+			continue
+		}
+		if len(in.Choices) > 0 {
+			nouns = append(nouns, strings.ToLower(in.Noun))
+		}
+		if in.Said {
+			also += fmt.Sprintf(` <span class="sp-also" data-option="%s">%s%s</span>`, esc(in.Option), sessionOptionIcon(in.Option, "on"), esc(in.Value))
+			says += ", " + in.Value
+		}
+	}
+	label := r.Noun + ": " + says
+	if r.Fixed {
+		title := r.Noun + " is set at start"
+		if r.Note != "" {
+			title = r.Note + " (" + r.Key + ")"
+		}
+		fmt.Fprintf(b, `<button type="button" class="sp-opt" data-option="%s" data-key="%s" data-fixed="true" title="%s" aria-label="%s">%s<b>%s</b></button>`,
+			esc(r.Option), esc(r.Key), esc(title), esc(label), lead, esc(r.Value))
+		return
+	}
+	title := nouns[0]
+	if n := len(nouns); n > 1 {
+		title = strings.Join(nouns[:n-1], ", ") + " and " + nouns[n-1]
+	}
+	fmt.Fprintf(b, `<button type="button" class="sp-opt" data-option="%s" data-key="%s" aria-haspopup="menu" title="%s (%s)" aria-label="%s">%s<b>%s</b>%s%s</button>`,
+		esc(r.Option), esc(r.Key), esc(title), esc(r.Key), esc(label), lead, esc(r.Value), also, sessionIcon("opens", "sp-opens"))
+	sessionOptionMenuHTML(b, r)
+	speed := false
+	for _, in := range v.Options {
+		if in.In == r.Option && (len(in.Choices) > 0 || in.Fixed) {
+			sessionOptionMenuHTML(b, in)
+			speed = speed || in.Option == "fast"
+		}
+	}
+	// The model's menu has its speed's switch in every state, so it is
+	// one size whichever model is chosen: for a model without fast mode
+	// the switch is drawn off (sp-ox: no item of the menu, so no key and
+	// no click reaches it), Standard chosen, and the line beside it says
+	// why.
+	if r.Option == "model" && !speed {
+		b.WriteString(`<div class="sp-optmenu" data-option="fast" data-in="model" aria-label="Speed" hidden>` +
+			`<span class="sp-ox" role="menuitemradio" aria-checked="true" aria-disabled="true"><span class="sp-oil">Standard</span></span>` +
+			`<span class="sp-ox" role="menuitemradio" aria-checked="false" aria-disabled="true"><span class="sp-oil"><span class="sp-ois">` + sessionOptionIcon("fast", "on") + `</span>Fast</span></span>` +
+			`<p class="sp-oln">` + sessionNoFast + `</p></div>`)
+	}
+}
+
+// sessionNoFast is what the model's menu says beside its speed's
+// switch, drawn off, for a model Claude Code lists without fast mode.
+const sessionNoFast = "This model has no fast mode."
+
 // sessionOptionIcon is the shape that goes before a value's word, on
-// the button and in the menu: the bolt of fast mode, which costs more,
-// and the warning triangle of Bypass permissions, which asks nothing.
-// Neither shows by its word alone or by a colour.
+// the chip and in the menu: the bolt of fast mode, which costs more,
+// and each permission mode's own, the warning triangle for Bypass
+// permissions, which asks nothing. Neither of those two shows by its
+// word alone or by a colour.
 func sessionOptionIcon(option, name string) string {
 	switch {
 	case option == "fast" && name == "on":
 		return sessionIcon("fast", "")
 	case option == "mode" && name == "bypassPermissions":
 		return pinnedIcon(string(pinned.ShapeTriangle), "")
+	case option == "mode" && sessionModeShapes[name] != "":
+		return sessionIcon(sessionModeShapes[name], "")
 	}
 	return ""
+}
+
+// sessionModeShapes is the shape of each permission mode but Bypass
+// permissions; sessionModeNotes what each does, under its name in the
+// mode's menu.
+var sessionModeShapes = map[string]string{"default": "lock", "acceptEdits": "edits", "plan": "plan", "auto": "auto"}
+var sessionModeNotes = map[string]string{
+	"default":     "Asks before each edit and command.",
+	"acceptEdits": "Edits files without asking. Asks before commands.",
+	"plan":        "Reads and plans. Changes nothing.",
+	"auto":        "Claude Code's own check decides what to ask about.",
 }
 
 // sessionOptionMenuHTML is r's menu, hidden: the page draws it in its
@@ -252,9 +330,8 @@ func sessionOptionMenuHTML(b *strings.Builder, r SessionOptionRow) {
 			// What "On" alone does not say.
 			note = `<span class="sp-oin">Claude Code can use your browser for this session.</span>`
 		}
-		if r.Option == "fast" && c.Name == "on" {
-			// What the word alone does not say: it costs more.
-			note = `<span class="sp-oin">Faster answers, at a higher price per token.</span>`
+		if r.Option == "mode" && sessionModeNotes[c.Name] != "" {
+			note = `<span class="sp-oin">` + esc(sessionModeNotes[c.Name]) + `</span>`
 		}
 		if c.Warn {
 			note = `<span class="sp-oin">` + sessionBypassWarning + `</span>`
@@ -265,6 +342,12 @@ func sessionOptionMenuHTML(b *strings.Builder, r SessionOptionRow) {
 		}
 		fmt.Fprintf(b, `<button type="button" class="sp-oi" role="menuitemradio" data-option="%s" data-value="%s" aria-checked="%t"><span class="sp-oil">%s%s</span>%s</button>`,
 			esc(r.Option), esc(c.Name), c.Chosen, slot, esc(c.Label), note)
+	}
+	if r.Option == "fast" {
+		// What "Fast" alone does not say: it costs more. Its two choices
+		// are the halves of one switch (session.css), so the line is the
+		// list's, beside them, not inside one.
+		b.WriteString(`<p class="sp-oln">Faster answers, at a higher price.</p>`)
 	}
 	b.WriteString(`</div>`)
 }
@@ -285,11 +368,11 @@ func sessionPrestartHTML(v SessionPanel) string {
 		b.WriteString(`<p class="sp-why"><span><b>No session yet.</b></span></p>`)
 		warning := ""
 		if sessionRowWarns(v) {
-			warning = sessionWarningHTML(true)
+			warning = sessionWarningHTML()
 		}
 		b.WriteString(sessionActsHTML(warning, `<button type="button" class="sp-btn sp-main" data-action="`+ActionStartSession+`" data-key="session">Start<kbd>s</kbd></button>`) + `</div></div>`)
 		b.WriteString(sessionOptionsHTML(v))
 	}
-	b.WriteString(`<p class="sp-foot" data-slot="foot">` + sessionIcon("folder", "") + `<span class="sp-folder">` + esc(v.Folder) + `</span></p>`)
+	b.WriteString(sessionFootHTML(v))
 	return b.String()
 }

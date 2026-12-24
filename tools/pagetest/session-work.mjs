@@ -1034,9 +1034,11 @@ for (const w of [1440, 1100, 760]) {
   check(`${w} wide, the transcript at its end in six sessions: its top edge runs through no line of text, and leaves no foot of a box whose lines are gone`, edges[w].every((e) => e.atEnd && e.sliced.length === 0 && e.feet.length === 0), edges[w]);
 }
 // A window height at which the edge would run through a line: the
-// first of a few, so the rows below do not hang on one layout.
+// first of a few, so the rows below do not hang on one layout. (From
+// 860: with the composer's controls in its box the transcript is
+// taller, and from 898 to 958 its edge lies between two blocks.)
 await show('work-ended');
-for (let h = 900; h < 940; h += 2) {
+for (let h = 860; h < 940; h += 2) {
   await sized(760, h);
   d = await work();
   if (d.sliced.length || d.gone.length) break;
