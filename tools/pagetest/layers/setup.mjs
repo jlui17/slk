@@ -484,6 +484,11 @@ const closeAll = async () => {
     s.push('form');
     await sleep(50);
   }
+  // A pinned field the Esc above closed gave the keyboard back to its row,
+  // and the page refuses a key on that row for a while after ("The field
+  // just closed. Look, then press again.", pinned.js): the next opener's
+  // key comes once the page takes it, as a reader's does.
+  await until(() => js('!slk.pinnedList.quiet()'));
 };
 
 // Every field: no page key acts while it has the cursor.

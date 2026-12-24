@@ -1139,5 +1139,8 @@
     openMenu('snooze', row, anchor);
     return true;
   };
-  slk.pinnedList = { shown, reachable, active: () => inSide && shown(), enter, leave, snooze };
+  // quiet says a key on the row or header the field gave the keyboard
+  // back to is still refused (fieldBack): for tools/pagetest, which waits
+  // it out as a reader does.
+  slk.pinnedList = { shown, reachable, active: () => inSide && shown(), enter, leave, snooze, quiet: () => performance.now() - fieldBack.at < fieldStill };
 })();
