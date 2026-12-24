@@ -139,7 +139,7 @@ fine on the lanes'
 has "its result says so" "$out" 'pass (alone)'
 hasnt "and no line says a check was left out" "$out" 'left out, as'
 
-left_out='left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs them): apart. To run them: tools/page-test.sh --lanes 1 apart'
+left_out='left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs those in its list): apart. To run them: tools/page-test.sh --lanes 1 apart'
 for tier in --fast --per-commit '--area side'; do
   echo "a check that says it runs alone, in a list's run ($tier) outside a landing's gate"
   # shellcheck disable=SC2086 # --area and its name are two words
@@ -153,7 +153,7 @@ echo "the same in a run of every check (--all), which fails on two other checks"
 lanes_run --all
 is "the run fails, on the checks that failed" "$rc" 1
 hasnt "it did not run" "$ran" 'apart'
-has "one line names each such check and says how to run them" "$out" 'left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs them): apart, crowded, loud, noisy. To run them: tools/page-test.sh --lanes 1 apart crowded loud noisy'
+has "one line names each such check and says how to run them" "$out" 'left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs those in its list): apart, crowded, loud, noisy. To run them: tools/page-test.sh --lanes 1 apart crowded loud noisy'
 is "the last line counts those two" "$(printf '%s\n' "$out" | tail -1 | sed -n 's/.*; \([0-9]* failed\), .*/\1/p')" '2 failed'
 echo "and in a list's run that holds no other check (--area still)"
 lanes_run --area still

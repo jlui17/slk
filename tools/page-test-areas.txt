@@ -112,6 +112,7 @@ tables
 [hold-press] the hold, the gate and the press rules: where his keys go, what a press acts on, the still rule, layers and questions
 static
 pointer
+pointer-cost
 picture-pointer
 choice
 chosen

@@ -7505,8 +7505,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     between press and release, after an image load shifts the list,
     after a script scroll (nothing), after the reader's wheel scroll
     (acts) and after a key of his in the frame slk moved the control
-    (nothing), and the Drafts question at 1100 and 760 wide too. Its cost (`pointer.mjs` prints
-    it): with nothing changing it measures nothing; on a stream of
+    (nothing), and the Drafts question at 1100 and 760 wide too. Its cost (`pointer-cost.mjs` prints
+    it, and `pointer.mjs` holds its counts that no clock decides): with nothing changing it measures nothing; on a stream of
     1,000 messages with ten arriving it measures at most once an
     arrival, 3 to 6 ms each on average and 7.5 ms at the slowest seen,
     as it walks only the controls outside messages and in the messages
@@ -7516,7 +7516,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     31st when the bar moves in a frame after the scroll's, 3 to 6 ms
     each on average and 11.1 ms at the slowest seen. Those are headless
     Chrome's figures on the development Mac, with 1 to 5 other checks
-    running beside it; `pointer.mjs` bounds the mean of each at 8 ms,
+    running beside it; `pointer-cost.mjs` bounds the mean of each at 8 ms,
     the slowest measure of each under 3 times its gesture's median and
     under that median + 8 ms (the gesture tried up to 4 times, as a
     stall of the machine's lands on one), and each measure of the
@@ -7536,7 +7536,50 @@ The frame (`index.html`, `page.css`, `page.js`):
     (16.7 ms); the 12 ms spike they catch put the slowest measure at
     15.3 to 18.7 ms, past a frame in 14 of 24 tries. Nobody has compared
     a quiet machine with a loaded one cleanly: those runs were never
-    quiet, and the least loaded had the slowest measure. Rejected: measuring only
+    quiet, and the least loaded had the slowest measure. The cost is
+    held in two checks, by what a busy machine breaks. `pointer.mjs`,
+    in every landing's gate, holds what no clock decides: nothing
+    measured while nothing changes, every measure of the ten arrivals
+    and of the wheel scroll in the check's log, and each measure of
+    the wheel's asked by a cause the check heard. Those held in every
+    run named here. `pointer-cost.mjs` makes the same gestures and
+    holds the rest, and a landing's gate does not run it (it is not in
+    the per-commit tier, the default gate's list; it says
+    `// page-test: alone` and runs by name,
+    `tools/page-test.sh --lanes 1 pointer-cost`): the mean and the
+    slowest against the median, which are wall time, and on a busy
+    machine wall time cannot tell a measure the machine stalled from a
+    guard that is slow; at most one measure an arrival (11 measures
+    for 10 arrivals in two tries of four, in the run on a quiet slot
+    below); and at most one a frame (two in a frame in two tries of
+    four, in the run beside a landing's gate). Beside a landing's
+    gate one measure in about sixty of a wheel scroll took 70 to
+    110 ms on a median of 12 to 17 ms, in each of the four tries, and
+    the row failed. Measured and rejected:
+    keeping those in the gate, alone on a quiet slot. One run on a quiet
+    slot (3 other checks held one), the machine busy outside the page
+    checks, failed both timed rows: the slowest measure was 66 to
+    324 ms on medians of 17 to 21 ms in eight tries of eight, 26 of
+    289 measures were over 3 times their gesture's median (one in
+    eleven, near the rate of the fault the bound was chosen to catch,
+    12 ms in every 8th measure), and two tries made 11 measures for 10
+    arrivals; the mean held in every try (2.6 to 7.4 references, 12
+    allowed). The same rows, then inside `pointer.mjs`, passed on the lanes
+    beside 5 other checks half an hour before (slowest 2.2 times the
+    median): what decides is what the whole machine does
+    in that minute, which a slot for page checks does not hold. The
+    bound is each gesture's slowest measure against the same gesture's
+    median, so both are taken in the same moment already, and that
+    does not help: a busy machine slows one measure, not all of them.
+    What brings the check back into the gate is a clock that a stalled
+    thread does not add to (the thread's CPU time), not built here.
+    Rejected: marking `pointer.mjs` itself alone, which takes the
+    still rule's own rows out of every list's run outside a landing.
+    Not tried, each for a reason seen without a run: a reference pass
+    timed beside each measure (the machine's stall lands on single
+    measures, and would land on the reference beside one as seldom);
+    counting how many measures are slow in place of the slowest (it
+    lets through a cost hidden in one measure of a gesture). Rejected: measuring only
     where parts and late arrivals are applied; telling a move from the
     pointer resting (the old guard's test: a page that moved under a
     pointer the reader had just moved there went through). It misses what moves with no part: the emoji picker's grid
@@ -11691,6 +11734,10 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   its presses to a few ms, so a run that splits the checks into
   streams runs it alone, never beside another check, and a list's run
   runs it only in a landing's gate ("Running the page checks at once").
+  `pointer-cost`, which times single measures of the click guard in
+  wall time, says the same line and is not in the per-commit tier, the
+  default gate's list: run it by name ("A click acts only on what the
+  reader aimed at" says why).
   Each check serves
   the page's real assets from `internal/gui/assets` through a stub
   that plays slk (`lib.mjs`: the parts, their versions on the event
@@ -11991,7 +12038,8 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   `tools/pagetest` and the page's files as each run starts, and a check
   that passed alone after they changed (a builder mended it while the
   run went on) is reported as that, and writes no timing row. A check that
-  needs a quiet machine says `// page-test: alone` (still-clock) and
+  needs a quiet machine says `// page-test: alone` (still-clock, and
+  pointer-cost, which the per-commit tier leaves out) and
   runs only in that tail. A list's run (`--fast`, `--area`,
   `--per-commit`, `--all`) runs such a check only in a landing's gate:
   any other leaves it out, with a line that names it and says how to

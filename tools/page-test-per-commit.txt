@@ -120,3 +120,15 @@ session-work
 # mark-prompts, menus-outside, own-jump-cause, placement, press-after-answer,
 # press-double, press-into, question-stays,
 # questions-lost, rows, still-anchor, still-scrollers, targets, toasts.
+#
+# pointer-cost is not in this list, so the default landing gate does not
+# run it.
+# It holds what a busy machine breaks of what the click guard costs: the
+# slowest of the guard's measures against their median and their mean,
+# which are wall time, and wall time cannot tell a measure the machine
+# stalled from a guard that is slow; and at most one measure per arrival
+# and per frame, each of which failed in a run on a busy machine. A clock
+# a stalled thread does not add to (the thread's CPU time) would bring
+# it back. pointer, in this list, holds the rest: nothing measured while
+# nothing changes, and every measure asked by a cause. Run pointer-cost
+# by name: tools/page-test.sh --lanes 1 pointer-cost.

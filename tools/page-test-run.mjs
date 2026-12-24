@@ -368,6 +368,6 @@ if (once.length) {
   for (const t of once) for (const l of t.rows.length ? t.rows : ['(no FAIL line: see its log)']) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
   console.log(`to run them again alone, each on a quiet slot: tools/page-test.sh --failed-again ${once.map((t) => t.name).join(' ')}`);
 }
-if (leftOut.length) console.log(`\nleft out, as each runs alone on a quiet slot (a landing's gate runs them): ${leftOut.join(', ')}. To run them: tools/page-test.sh --lanes 1 ${leftOut.join(' ')}`);
+if (leftOut.length) console.log(`\nleft out, as each runs alone on a quiet slot (a landing's gate runs those in its list): ${leftOut.join(', ')}. To run them: tools/page-test.sh --lanes 1 ${leftOut.join(' ')}`);
 console.log(`\n${checks.length} checks in ${secs(performance.now() - t0)} s (parallel part ${secs(parallelMs)} s on ${Math.min(lanes, parallel.length)} lanes, serial tail ${tail.length} checks; ${secs([...results.values(), ...alones.values()].reduce((k, r) => k + r.waited, 0))} s of the checks' waits for a slot, left out of their times); ${real.length + once.length} failed, ${rows} timing rows passed alone. Logs and tallies (run.txt): ${shots}`);
 process.exitCode = real.length + once.length ? 1 : 0;
