@@ -62,26 +62,82 @@ func shortReadTimeout(t *testing.T, d time.Duration) {
 // TestQuietSocketStaysUp pins that a healthy socket on a quiet
 // workspace stays up: Slack sends nothing after hello for longer than
 // the read deadline, and the keepalive's answered pings keep the
-// socket open across several deadlines.
+// socket open across several deadlines. A try in which the test process
+// itself stalled longer than a deadline less the longest ping wait (a
+// loaded machine) could lose the socket whatever the keepalive does, so
+// such a try runs again, 3 tries at most; a socket lost with no such
+// stall fails at once.
 func TestQuietSocketStaysUp(t *testing.T) {
 	const timeout = 400 * time.Millisecond
 	shortReadTimeout(t, timeout)
+	excuse := timeout - (timeout/4 + timeout/6) // pingWait's longest
+	for try := 1; ; try++ {
+		lost, stall, pings := quietSocketTry(t, timeout)
+		if lost == 0 {
+			if pings < 4 {
+				t.Errorf("server got %d pings in 4 deadlines, want at least 4", pings)
+			}
+			return
+		}
+		if stall < excuse || try == 3 {
+			t.Fatalf("quiet socket ended after %v, want it up across 4 deadlines of %v (server got %d pings; try %d, the test process stalled %v at most)",
+				lost.Round(time.Millisecond), timeout, pings, try, stall.Round(time.Millisecond))
+		}
+		t.Logf("try %d: the socket ended after %v while the test process stalled %v (over %v): again", try, lost.Round(time.Millisecond), stall.Round(time.Millisecond), excuse)
+	}
+}
+
+// quietSocketTry opens a socket on a quiet server and keeps it 4
+// deadlines: when it ended (0: it stayed up), the test process's
+// longest stall meanwhile, and the pings the server got.
+func quietSocketTry(t *testing.T, timeout time.Duration) (lost, stall time.Duration, pings int32) {
+	t.Helper()
 	srv := newQuietServer(t, -1)
 	c := &Client{wsBaseURL: "ws://" + srv.Listener.Addr().String()}
+	longest := stallWatch()
 	start := time.Now()
 	if err := c.StartWebSocket(&mockEventHandler{}); err != nil {
 		t.Fatalf("connect: %v", err)
 	}
-	defer func() { _ = c.StopWebSocket(); <-c.WsDone() }()
-
 	select {
 	case <-c.WsDone():
-		t.Fatalf("quiet socket ended after %v, want it up across 4 deadlines of %v (server got %d pings)",
-			time.Since(start).Round(time.Millisecond), timeout, srv.pings.Load())
+		lost = time.Since(start)
 	case <-time.After(4 * timeout):
 	}
-	if got := srv.pings.Load(); got < 4 {
-		t.Errorf("server got %d pings in 4 deadlines, want at least 4", got)
+	stall = longest()
+	_ = c.StopWebSocket()
+	<-c.WsDone()
+	return lost, stall, srv.pings.Load()
+}
+
+// stallWatch measures how long the test process stalls: the longest gap
+// between the wakes of a goroutine that sleeps 5 ms at a time, from now
+// until the returned func is called, the gap still open then included
+// (the stall a socket's end came out of, before the goroutine woke).
+func stallWatch() (longest func() time.Duration) {
+	asked := make(chan chan time.Duration)
+	go func() {
+		var worst time.Duration
+		last := time.Now()
+		for {
+			var answer chan time.Duration
+			select {
+			case answer = <-asked:
+			case <-time.After(5 * time.Millisecond):
+			}
+			now := time.Now()
+			worst = max(worst, now.Sub(last))
+			last = now
+			if answer != nil {
+				answer <- worst
+				return
+			}
+		}
+	}()
+	return func() time.Duration {
+		answer := make(chan time.Duration)
+		asked <- answer
+		return <-answer
 	}
 }
 
