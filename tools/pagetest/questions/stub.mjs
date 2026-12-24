@@ -139,7 +139,7 @@ const housekeeping = new Set(['look', 'draft', 'jump-list', 'complete-list', 'fo
 // P1.5: whether the page shows the t3 look's Slack view, as setup found it.
 export const t3Slack = { on: false };
 
-export async function setup(name) {
+export async function setup(name, { quietThroughout = false } = {}) {
   const log = fs.createWriteStream(path.join(shots, `${name}-posts.jsonl`));
   let cell = '';
   const s = await stub({
@@ -233,7 +233,7 @@ export async function setup(name) {
     },
   });
   s.answered = 0;
-  const page = await browser({ width: 1440, height: 900 });
+  const page = await browser({ width: 1440, height: 900, quietThroughout });
   await page.open(s.url);
   const { js } = page;
   const h = { s, page, js, width: 1440, height: 900 };

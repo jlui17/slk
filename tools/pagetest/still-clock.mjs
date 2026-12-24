@@ -60,14 +60,14 @@ import { done, windowAway, deadlineIn } from './lib.mjs';
 import os from 'node:os';
 
 deadlineIn(+(process.env.SC_DEADLINE || 1_500_000));
-const h = await setup('still-clock');
+const h = await setup('still-clock', { quietThroughout: true });
 const { js, page } = h;
 const REPS = +(process.env.SC_REPS || 2);
 const SWEEP = +(process.env.SC_SWEEP || 20);
 // OVER: the largest over-hold seen (151 ms, 20 tries, 06:23 Dec 15), and
 // one slow frame of the checks' Chrome (87 ms) more. PENDING: the largest
 // pending seen (166.1 ms, in 572 changes of this compare and its probe),
-// and the same frame more.
+// and the same frame more; its row comes over 3 minutes in (quietThroughout).
 const OVER = +(process.env.SC_OVER || 240);
 const PENDING = +(process.env.SC_PENDING || 255);
 // PENDING_LANES: the bound on the lanes, beside other checks, where a

@@ -18,10 +18,12 @@
 # the order asked (a landing's gate first: tools/land.sh; a check on a
 # quiet slot after those behind it while a landing holds more than 3),
 # so runs from every checkout share one cap. A check on a quiet slot
-# waits first in line for 3 others at most, 5 minutes at most: then it
-# runs beside those still held, and the lanes mark it NOT QUIET. In a
-# landing's gate a check that says "// page-test: alone" and fails on
-# such a slot runs once more, on a slot it waits for however long, and
+# waits first in line for 3 others at most, 1 minute at most: then it
+# runs beside those still held, and the lanes mark it NOT QUIET. It keeps
+# others out for its first 3 minutes: the lanes mark one that more than
+# 3 ran beside later NOT QUIET THROUGHOUT. In a
+# landing's gate the lanes run a check that failed on such a slot once
+# more, on a slot it waits for however long and that stays quiet, and
 # that run is its result. A check
 # that cannot write the slots folder fails; it never runs without one.
 #
@@ -40,7 +42,7 @@
 # On the lanes a check that fails is not run again, outside a landing's
 # gate: it fails the run, and a line says how to run it again alone. A
 # second run holds a quiet slot, which holds the machine to 4 checks at
-# a time for as long as it runs, and with many builders at once most
+# a time for its first 3 minutes, and with many builders at once most
 # runs fail on purpose (a test written before its fix), where a second
 # run says nothing. --failed-again asks for it: a row that fails on the
 # lanes and passes alone is then a timing row, counted and not a failure

@@ -18,7 +18,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { take, status, MACHINE_MAX, QUIET_OTHERS, TAKING_MS } from './slots.mjs';
+import { take, status, isQuietNow, MACHINE_MAX, QUIET_OTHERS, TAKING_MS } from './slots.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const names = (dir, sub) => fs.readdirSync(path.join(dir, sub));
@@ -419,6 +419,41 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   for (const s of [plain, q]) s?.release?.();
 }
 
+// ---------- a quiet slot keeps the others out for QUIET_HOLD_MS ----------
+{
+  const HOLD = 1200;
+  const dir = folder('quiet-holds-so-long');
+  const max = QUIET_OTHERS + 4;
+  const others = [];
+  for (let i = 0; i < QUIET_OTHERS; i++) others.push(await take({ dir, max }));
+  const quiet = await take({ dir, max, quiet: true, quietHoldMs: HOLD });
+  const took = Date.now();
+  const nowQuiet = [isQuietNow(others[0]), isQuietNow(quiet)];
+  const behind = Array.from({ length: 4 }, () => take({ dir, max }));
+  const keeps = !(await settles(Promise.race(behind), HOLD - 400)) && status(dir).held.filter((h) => h.keepsOut).length === 1;
+  const b = await got(Promise.all(behind.slice(0, 3)));
+  const after = Date.now() - took;
+  check(`a quiet slot keeps the others out for its first ${HOLD} ms here (QUIET_HOLD_MS), and then they take slots up to the cap of ${max} while its check runs on: status says it keeps nobody out then, and the next waiter waits at the cap`, keeps && !!b && after >= HOLD && !status(dir).held.some((h) => h.keepsOut) && status(dir).held.length === max && !(await settles(behind[3], 500)), { keeps, after, status: status(dir) });
+  check('isQuietNow, by which still-clock holds its stamp to 255 ms or to 640: yes on a quiet slot while it keeps the others out, no once it lets them in, and no on a slot that is not quiet', same([...nowQuiet, isQuietNow(quiet)], [false, true, false]), { plain: nowQuiet[0], quiet: nowQuiet[1], after: isQuietNow(quiet) });
+  for (const s of [...others, quiet, ...(b || [])]) s.release();
+  (await got(behind[3]))?.release?.();
+}
+{
+  const dir = folder('quiet-holds-throughout');
+  const max = QUIET_OTHERS + 4;
+  const others = [];
+  for (let i = 0; i < QUIET_OTHERS; i++) others.push(await take({ dir, max }));
+  const quiet = await take({ dir, max, quiet: true, quietHoldMs: Infinity });
+  const behind = take({ dir, max });
+  // An older copy's quiet slot is this one's text too: it says no time.
+  const text = JSON.parse(fs.readFileSync(path.join(dir, 'held', names(dir, 'held').find((n) => n.endsWith('.quiet'))), 'utf8'));
+  check('one told to keep them out while it runs (quietHoldMs: Infinity) does, and its text names no time, as the text of one that an older copy took', !(await settles(behind, 1500)) && !('quietUntil' in text), { text, status: status(dir) });
+  check('isQuietNow is yes for as long as that one runs', isQuietNow(quiet), { quietUntil: quiet.quietUntil });
+  quiet.release();
+  check('and the waiter takes its slot once that one comes back', !!(await got(behind)), status(dir));
+  for (const s of [...others, await got(behind)]) s?.release?.();
+}
+
 // ---------- a quiet waiter holds the others up for QUIET_WAIT_MS at most ----------
 {
   const WAIT = 800;
@@ -433,6 +468,7 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   const q = await got(quiet);
   const after = Date.now() - asked;
   check(`a quiet waiter that has been first in line for its whole wait (here ${WAIT} ms) with ${QUIET_OTHERS + 1} long checks holding slots takes its own beside them, and answers that ${QUIET_OTHERS + 1} others held one: until then it and the waiter behind it wait`, waits && !!q && q.others === QUIET_OTHERS + 1 && after >= WAIT, { waits, others: q && q.others, after, status: status(dir) });
+  check('and isQuietNow is no on it', !!q && !isQuietNow(q), q && { others: q.others });
   check(`while it holds that slot the waiter behind it takes none, with ${max - QUIET_OTHERS - 2} free`, !(await settles(behind, 700)), status(dir));
   q?.release?.();
   const b = await got(behind);
@@ -611,8 +647,11 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   const body = lib.slice(lib.indexOf('export async function browser('));
   const [takes, starts] = [body.indexOf('await take('), body.indexOf('spawn(bin')];
   check("lib.mjs's browser() takes its slot before it starts Chrome, and no other line starts one", takes > 0 && takes < starts && lib.split('spawn(').length === 2, { takes, starts });
-  check('it asks for a quiet slot when PAGE_TEST_QUIET is 1 or wait, and to wait for it however long when it is wait (the second run a landing gives a check that failed alone on a slot that was not quiet: page-test-run.mjs)',
-    body.includes("const quiet = ['1', 'wait'].includes(process.env.PAGE_TEST_QUIET);") && body.includes("await take({ quiet, ...(process.env.PAGE_TEST_QUIET === 'wait' && { quietWaitMs: Infinity }),") && fs.readFileSync(new URL('../page-test-run.mjs', import.meta.url), 'utf8').includes("PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : ''"), body.split('\n').filter((l) => l.includes('PAGE_TEST_QUIET')));
+  check('it asks for a quiet slot when PAGE_TEST_QUIET is 1 or wait, and to wait for it however long and keep the others out while it runs when it is wait (the second run a landing gives a check that failed alone on a slot that was not quiet: page-test-run.mjs)',
+    body.includes("const quiet = ['1', 'wait'].includes(process.env.PAGE_TEST_QUIET);") && body.includes("const waits = process.env.PAGE_TEST_QUIET === 'wait';") && body.includes('await take({ quiet, ...(waits && { quietWaitMs: Infinity }), ...((waits || quietThroughout) && { quietHoldMs: Infinity }),') && fs.readFileSync(new URL('../page-test-run.mjs', import.meta.url), 'utf8').includes("PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : ''"), body.split('\n').filter((l) => l.includes('PAGE_TEST_QUIET') || l.includes('take(')));
+  check('a check asks isQuietNow whether its slot is quiet (page.quietSlot)', body.includes('get quietSlot() { return isQuietNow(slot); }'), body.split('\n').filter((l) => l.includes('quietSlot')));
+  check('and its log says how long its quiet slot keeps the others out, which tools/perf.sh quiet-loss reads', body.includes('if (quiet) console.log(`INFO slot: keeps the others out ${slot.quietUntil === Infinity ? \'while it runs\' : `for ${QUIET_HOLD_MS / 1000} s`}`);'), 'lib.mjs');
+  check("still-clock, whose 255 ms row holds only on a quiet slot and comes after more than QUIET_HOLD_MS, has its slot kept quiet while it runs", fs.readFileSync(new URL('./still-clock.mjs', import.meta.url), 'utf8').includes("await setup('still-clock', { quietThroughout: true })") && fs.readFileSync(new URL('./questions/stub.mjs', import.meta.url), 'utf8').includes('await browser({ width: 1440, height: 900, quietThroughout })'), 'still-clock.mjs, questions/stub.mjs');
 }
 
 for (const t of takers) t.kill('SIGKILL'); // one still running, after a row that failed

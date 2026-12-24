@@ -13335,7 +13335,7 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   beyond the cap, for one check, so two stalled at once take two; a
   waiter's look to its write took at most 25 ms in 600 takes at a load
   of 10 to 13. The cap is not a ceiling without this either: a quiet
-  waiter whose 5 minutes ran out takes its slot with up to 15 others
+  waiter whose minute ran out takes its slot with up to 15 others
   held, and a waiter passing it at that moment makes 17. It counts that
   waiter, but not as a quiet
   one, which would hold a landing to 3 slots for as long as a quiet
@@ -13348,15 +13348,12 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   (`press-commit` runs 58 minutes, `commit-keeps` 41) kept a landing's
   quiet check first in line for 7 minutes with 13 slots empty and 28
   checks waiting, until one of the three was ended by hand. A quiet
-  waiter that is first holds up everyone behind it for 5 minutes at
+  waiter that is first holds up everyone behind it for a minute at
   most (`QUIET_WAIT_MS`): once it has been first that long, and not
   passed, it takes its slot beside the checks still held and says how
-  many they are, and nobody takes a slot beside it then, as beside any
-  quiet slot. 89% of the 198 checks with a time on this machine run
-  under 5 minutes, so what is held by then is the long checks, which a
-  longer wait would not see end; the wait of those behind it is 5
-  minutes and the quiet check's own time, where it was the longest
-  check's. Left out: letting the waiters behind it take slots while 3
+  many they are, and nobody takes a slot beside it for its first 3
+  minutes, as beside any quiet slot (`QUIET_HOLD_MS`; the numbers are
+  under "Timing rows"). Left out: letting the waiters behind it take slots while 3
   or fewer are held (it lets nobody through: the quiet waiter takes its
   own at that count); letting them pass while more than 3 are held, as
   behind a landing (short checks keep coming, and the quiet waiter, a
@@ -13427,7 +13424,7 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   run. Any other run reports the check as failed, runs it no more, and
   says in a line how to run it again alone. That is the default because
   a second run holds a quiet slot, which holds the machine to 4 checks
-  at a time for as long as the check runs (a hold walk runs 7 minutes),
+  at a time for its first 3 minutes,
   and with about twenty builders at once most runs fail on purpose (a
   test written before its fix), where a second run says nothing: read
   every 15 s for ten minutes, the slots had a quiet one held 66% of the
@@ -13460,7 +13457,9 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   compare holds each stamp both ways against Chrome's presentationTime.
   On the lanes its pending row allows a stamp 640 ms, the over-hold its
   press rows accept; the 255 ms bound runs only on a quiet slot, so
-  only on the rerun after the lanes failed.
+  only on the rerun after the lanes failed. That row comes more than 3
+  minutes in, so still-clock's quiet slot keeps the others out while it
+  runs (`quietThroughout`), the one check that asks for it.
   It had passed in all 19 of its runs from 21 to 23 December, five of
   them before the slots' queue, at load 18 to 25 with no cap on
   others. Left out: making it short. Its 8 minutes are 36 tries or
@@ -13471,31 +13470,53 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   holds. An alone run waits at the head of the queue
   of slots for a quiet one: until 3 other checks at most hold a slot
   (`QUIET_OTHERS`, a first number, not measured), and nobody takes one
-  above that while it runs. One that has been first in line for 5
-  minutes with more held takes its slot beside them (the queue of
+  above that for its first 3 minutes. One that has been first in line
+  for a minute with more held takes its slot beside them (the queue of
   slots, above): the runner's line for it says NOT QUIET and how many
-  held a slot, and if it fails its result says so and a line says to
+  held a slot. One that more than 3 hold a slot beside later says NOT
+  QUIET THROUGHOUT and how many: once its 3 minutes are over anyone
+  may, and before that another run's quiet check whose own minute is
+  over. If either fails its result says so and a line says to
   run it again alone, as the failure may be the machine's; the run
-  fails all the same. In a landing's gate a check that says it runs
-  alone and failed on such a slot runs once more, told to wait for a
-  quiet slot however long (`PAGE_TEST_QUIET=wait`), and that run is
-  its result: a landing that fails for the machine's reason costs an
-  hour in the landing line, and such a check has no other second run.
+  fails all the same. In a landing's gate a check that failed alone on
+  such a slot runs once more, told to wait for a quiet slot however
+  long and to keep it quiet while it runs (`PAGE_TEST_QUIET=wait`), and
+  that run is its result: its second run for a check that says it runs
+  alone, its third for one that failed on the lanes first, and its line
+  says which and why. A landing that fails for the machine's reason
+  costs an hour in the landing line, and this run costs minutes, only
+  after two failures or a lone one that was not quiet.
   Its rows that failed and then passed are named, as no failure of the
-  run; a failure on a quiet slot stands at once. That second wait
+  run; a failure on a quiet slot stands at once. That last wait
   holds up the checks behind it until 3 or fewer are held, and ends as
-  any wait for a slot does, in an error after 30 minutes. A check that
-  failed on the lanes and again alone on such a slot gets no third
-  run: beside 4 to 6 long checks it ran far quieter than on the lanes,
-  and a third run of a long walk would hold the queue for its length.
+  any wait for a slot does, in an error after 30 minutes.
   While a landing's checks hold more than 3
   slots the checks behind it take theirs and it waits for the landing
   (the queue of slots, above). So a row that fails alone too was not
-  crowded out by the checks that take slots, and many runs failing at
-  once slow every run. Each timing row is written to
+  crowded out by the checks that take slots, unless its line says NOT
+  QUIET, and many runs failing at once slow every run. The minute and
+  the 3 minutes are from the logs of 46 landings' gates (23 December
+  21:15 to 24 December 13:28), whose wait was 5 minutes and whose quiet
+  slots kept the others out while they ran: 32 second runs waited 64
+  minutes for their slots and ran 65, and while one held its slot 4.0
+  slots were held and 10.0 checks waited, with the CPU 89% idle, where
+  12.7 were held and 1.5 waited otherwise. A wait of a minute takes 42
+  of the 64 minutes away, and 3 minutes of quiet 28 of the 65: 20 of
+  those are one run of layers-mods, and 5 of the runs that passed ran
+  longer than 3 minutes. 6 of the 32 took their slot beside more than 3
+  after the 5 minutes, and 5 of those passed. Of 3,039 checks on those
+  gates' lanes 14 failed there and passed on the second run, so this is
+  the most a quiet slot can have saved; 9 of the 14 had waited more than
+  a minute and 5 ran more than 3, which is why one that now fails beside
+  more gets the third run. What it gives up: a fault that shows only on
+  a quiet machine can hide in a second run beside more checks. A
+  checkout whose `slots.mjs` is older waits for its quiet moment as
+  before and waits behind any quiet slot for as long as that runs, so
+  the gain is whole once every checkout has this copy. Each timing row is written to
   `timing-rows.jsonl` in the slots folder with the slots others held as
   its check started and as it failed, the checks waiting, the
-  page-check Chromes on the machine and the load: the data to set the
+  page-check Chromes on the machine, the load, and whether the run that
+  passed was quiet throughout (`passedQuiet`): the data to set the
   cap and `QUIET_OTHERS` from.
 - **Measured and left out**: Chrome's flags against background
   throttling (`--disable-renderer-backgrounding` and the timer ones):

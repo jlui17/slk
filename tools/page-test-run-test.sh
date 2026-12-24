@@ -37,16 +37,30 @@ const name = path.basename(process.argv[1], '.mjs');
 const told = process.env.PAGE_TEST_QUIET;
 fs.appendFileSync(process.env.RUNS, `${name} ${told === '1' ? 'on a quiet slot' : told === 'wait' ? 'on a quiet slot, however long the wait' : 'on the lanes'}\n`);
 const run = fs.readFileSync(process.env.RUNS, 'utf8').split('\n').filter((l) => l.startsWith(`${name} `)).length;
-const fails = (['flaky', 'fixed'].includes(name) && run === 1) || (name === 'crowded' && told !== 'wait') || ['noisy', 'loud'].includes(name);
+const fails = (['flaky', 'fixed'].includes(name) && run === 1) || (['crowded', 'long', 'joined'].includes(name) && told !== 'wait') || ['noisy', 'loud', 'stuck'].includes(name);
 if (['crowded', 'noisy', 'loud'].includes(name)) console.log(`INFO slot: waited 300.2 s for a quiet slot, ${told === 'wait' || name === 'loud' ? 2 : 5} others held`);
+// long, joined and stuck hold a slot with 6 others held, until the runner
+// has looked (every second): long's keeps nobody out any more (its
+// quietUntil is past) and has 6 beside its second run too; the others'
+// still keeps them out, so the 6 are quiet waiters whose own wait ran out,
+// and none is left at the run that waits however long.
+if (['long', 'joined', 'stuck'].includes(name) && told) {
+  const held = path.join(process.env.HOME, '.cache/slk-sandbox/page-test-slots/held');
+  fs.mkdirSync(held, { recursive: true });
+  const slots = [`${process.pid}-00000000.quiet`, ...Array.from({ length: name !== 'long' && told === 'wait' ? 0 : 6 }, (_, i) => `${process.ppid}-0000000${i + 1}`)].map((f) => path.join(held, f));
+  for (const [i, f] of slots.entries()) fs.writeFileSync(f, JSON.stringify(i ? { pid: process.ppid } : { pid: process.pid, ...(told === '1' && { quietUntil: Date.now() + (name === 'long' ? 0 : 180_000) }) }));
+  console.log('INFO slot: waited 0.1 s for a quiet slot, 2 others held');
+  await new Promise((r) => setTimeout(r, 2500));
+  for (const f of slots) fs.rmSync(f);
+}
 if (name === 'fixed' && run === 1) fs.writeFileSync(path.join(path.dirname(process.argv[1]), 'fixed-shared.mjs'), '// mended\n');
 console.log('PASS  the page opens');
 if (fails) console.log(`FAIL  ${name}: the row that failed on the lanes  {"after":502}`);
 console.log(`1 passed, ${fails ? 1 : 0} failed`);
 process.exit(fails ? 1 : 0);
 EOF
-for n in flaky fixed; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
-for n in apart crowded noisy loud; do { echo '// page-test: alone' && cat "$tmp/tools/pagetest/fine.mjs"; } >"$tmp/tools/pagetest/$n.mjs"; done
+for n in flaky fixed joined stuck; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
+for n in apart crowded noisy loud long; do { echo '// page-test: alone' && cat "$tmp/tools/pagetest/fine.mjs"; } >"$tmp/tools/pagetest/$n.mjs"; done
 printf 'fine\napart\n' >"$tmp/tools/page-test-fast.txt"
 printf 'fine\napart\n' >"$tmp/tools/page-test-per-commit.txt"
 printf '[side] the side\nfine\napart\n[still] the still clock\napart\n' >"$tmp/tools/page-test-areas.txt"
@@ -149,12 +163,12 @@ for tier in --fast --per-commit '--area side'; do
   has "one line names it and says how to run it" "$out" "$left_out"
   hasnt "and the table has no row of it" "$out" 'apart   '
 done
-echo "the same in a run of every check (--all), which fails on two other checks"
+echo "the same in a run of every check (--all), which fails on the four other checks that fail"
 lanes_run --all
 is "the run fails, on the checks that failed" "$rc" 1
 hasnt "it did not run" "$ran" 'apart'
-has "one line names each such check and says how to run them" "$out" 'left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs those in its list): apart, crowded, loud, noisy. To run them: tools/page-test.sh --lanes 1 apart crowded loud noisy'
-is "the last line counts those two" "$(printf '%s\n' "$out" | tail -1 | sed -n 's/.*; \([0-9]* failed\), .*/\1/p')" '2 failed'
+has "one line names each such check and says how to run them" "$out" 'left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs those in its list): apart, crowded, long, loud, noisy. To run them: tools/page-test.sh --lanes 1 apart crowded long loud noisy'
+is "the last line counts those four" "$(printf '%s\n' "$out" | tail -1 | sed -n 's/.*; \([0-9]* failed\), .*/\1/p')" '4 failed'
 echo "and in a list's run that holds no other check (--area still)"
 lanes_run --area still
 is "the run passes, with nothing run" "$rc$ran" 0
@@ -168,7 +182,46 @@ fine on the lanes'
 has "its line says the slot was not quiet" "$out" 'NOT QUIET: 5 others held a slot'
 hasnt "and names no second run" "$out" 'runs once more'
 has "its result says so" "$out" 'FAIL (alone, not quiet)'
-has "and a line says to run it again alone" "$out" 'failed beside more than 3 others, as no quiet slot came in 5 minutes first in line, which may be the machine'"'"'s doing: crowded. To run them again alone: tools/page-test.sh --lanes 1 crowded'
+has "and a line says to run it again alone" "$out" 'failed beside more than 3 others, as no quiet slot came in 60 s first in line, or as more took one while it ran, which may be the machine'"'"'s doing: crowded. To run them again alone: tools/page-test.sh --lanes 1 crowded'
+echo "a check that fails alone after its quiet slot let the others in: more than 3 then held one"
+lanes_run long fine
+is "the run fails" "$rc" 1
+has "its line says how many came, and that they were 2 as it started" "$out" '(2 others held a slot, 3 at most; NOT QUIET THROUGHOUT: 6 others held one while it ran; waited 0.1 s'
+has "its result says so" "$out" 'FAIL (alone, not quiet)'
+has "and a line says to run it again alone" "$out" "which may be the machine's doing: long."
+echo "in a landing's gate, the same: it runs once more on a slot that keeps the others out throughout"
+PAGE_TEST_LANDING=1 lanes_run long fine
+is "the run passes" "$rc" 0
+is "it ran once more, told to wait for a quiet slot however long" "$ran" 'fine on the lanes
+long on a quiet slot
+long on a quiet slot, however long the wait'
+has "its first line says a second run follows" "$out" 'while it ran; it runs once more'
+is "and the second run, beside as many, says so of itself too" "$(printf '%s\n' "$out" | grep -c 'NOT QUIET THROUGHOUT: 6 others')" 2
+has "its line says which run it is and why" "$out" 'alone again (second run, as its first failed not quiet; 2 others held a slot'
+
+echo "a check that fails alone on a slot that still kept others out, beside 6 all the same: quiet waiters whose own wait ran out"
+lanes_run --failed-again joined fine
+is "the run fails, and outside a landing's gate runs it no third time" "$rc $(printf '%s\n' "$ran" | grep -c joined)" '1 2'
+has "its line says how many" "$out" 'NOT QUIET THROUGHOUT: 6 others held one while it ran; waited'
+has "its result says so" "$out" 'FAIL in parallel, alone not quiet'
+has "and a line says to run it again alone" "$out" "which may be the machine's doing: joined."
+echo "in a landing's gate, the same: a third run, on a slot it waits for however long"
+PAGE_TEST_LANDING=1 lanes_run joined fine
+is "the run passes" "$rc" 0
+is "it ran a third time, told to wait for a quiet slot however long" "$ran" 'fine on the lanes
+joined on a quiet slot
+joined on a quiet slot, however long the wait
+joined on the lanes'
+has "its line says it is the third run and why" "$out" 'alone again (third run, as its second failed not quiet; 2 others held a slot'
+has "its result says so" "$out" 'pass alone, failed in parallel: timing (third run)'
+has "and the row that failed the second time is named" "$out" 'failed alone on a slot that was not quiet, passed on a quiet one: 1 rows in 1 checks
+  joined: FAIL  joined: the row that failed on the lanes'
+is "its timing row says it passed on a quiet slot" "$(tail -1 "$rows" | sed -n 's/.*"check":"\([a-z]*\)".*"passedQuiet":\([a-z]*\).*/\1 \2/p')" 'joined true'
+echo "in a landing's gate, one that fails the third time too"
+PAGE_TEST_LANDING=1 lanes_run stuck fine
+is "the run fails, after three runs and no more" "$rc $(printf '%s\n' "$ran" | grep -c stuck)" '1 3'
+has "its result says so" "$out" 'FAIL in parallel and alone (third run)'
+hasnt "and nothing says the machine may have done it" "$out" 'may be the machine'
 echo "a check that runs alone on a quiet slot"
 lanes_run apart fine
 hasnt "nothing says its slot was not quiet" "$out" 'quiet slot came'

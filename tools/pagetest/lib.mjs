@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { take, QUIET_OTHERS } from './slots.mjs';
+import { take, isQuietNow, QUIET_HOLD_MS } from './slots.mjs';
 import { wholeKnown } from './whole/known.mjs';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
@@ -584,9 +584,12 @@ deadlineIn(DEADLINE_MS);
 // asked (PAGE_TEST_QUIET=1: the runner's alone runs, and a landing's
 // second run of a failed check; PAGE_TEST_QUIET=wait: one it waits for
 // however long, where the first is taken as things are after
-// QUIET_WAIT_MS first in line), and says how long it waited; the time
+// QUIET_WAIT_MS first in line), and says how long it waited. A quiet slot
+// keeps other checks out for QUIET_HOLD_MS; that second run's does while
+// it runs, and so does that of a check that passes quietThroughout, whose
+// quiet rows come later than that. The time
 // waited is not the check's, so the deadline starts again from there.
-export async function browser({ width = 760, height = 900, flags = [], loopbackNames = [] } = {}) {
+export async function browser({ width = 760, height = 900, flags = [], loopbackNames = [], quietThroughout = false } = {}) {
   const bin = chromePath();
   if (!bin) throw new Error('no Chrome found: install Google Chrome, or set CHROME to a Chrome or Chromium binary');
   const resolves = flags.find((f) => /^--(host-rules|host-resolver-rules|proxy-)/.test(f));
@@ -597,8 +600,10 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   if (notLoopback !== undefined) throw new Error(`${JSON.stringify(notLoopback)} is not a loopback name (one label and .localhost): browser() resolves no other`);
   clearTimeout(deadline);
   const quiet = ['1', 'wait'].includes(process.env.PAGE_TEST_QUIET);
-  const slot = await take({ quiet, ...(process.env.PAGE_TEST_QUIET === 'wait' && { quietWaitMs: Infinity }), what: `${path.basename(process.argv[1] || '')} of ${path.resolve(here, '../..')}` });
+  const waits = process.env.PAGE_TEST_QUIET === 'wait';
+  const slot = await take({ quiet, ...(waits && { quietWaitMs: Infinity }), ...((waits || quietThroughout) && { quietHoldMs: Infinity }), what: `${path.basename(process.argv[1] || '')} of ${path.resolve(here, '../..')}` });
   console.log(`INFO slot: waited ${(slot.waitedMs / 1000).toFixed(1)} s for a ${quiet ? 'quiet ' : ''}slot, ${slot.others} others held`);
+  if (quiet) console.log(`INFO slot: keeps the others out ${slot.quietUntil === Infinity ? 'while it runs' : `for ${QUIET_HOLD_MS / 1000} s`}`);
   deadlineIn(deadlineMs);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-chrome-'));
   const chrome = spawn(bin, [
@@ -632,8 +637,8 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     } catch {}
   }
   if (!port) throw new Error(`Chrome (${bin}) did not start`);
-  // quietSlot: whether it runs on a quiet slot, QUIET_OTHERS others at most.
-  const b = { consoleLines: [], quietSlot: quiet && slot.others <= QUIET_OTHERS };
+  // quietSlot: whether it runs on a quiet slot now (slots.mjs).
+  const b = { consoleLines: [], get quietSlot() { return isQuietNow(slot); } };
   // The clipboard of this Chrome's page is the stand-in's (clipboardStandIn):
   // its text and whether a write is denied are kept here, so they outlast
   // each document, and the page asks for them.

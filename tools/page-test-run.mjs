@@ -23,7 +23,7 @@
 // other run a check that failed in the parallel part is not run again:
 // it fails the run, and a line says how to run it again alone. That is
 // the default because a second run holds a quiet slot, which holds the
-// machine to QUIET_OTHERS + 1 checks at a time for as long as it runs,
+// machine to QUIET_OTHERS + 1 checks at a time for QUIET_HOLD_MS,
 // and with many builders at once most runs fail on purpose (a test
 // written before its fix), where a second run says nothing: some run's
 // second run nearly always held the quiet slot (docs/fork.md, "Running
@@ -40,11 +40,15 @@
 // is not this runner's to keep), and an alone run waits there for a
 // quiet slot, with QUIET_OTHERS other checks at most. One that was
 // first in line for QUIET_WAIT_MS with more than that held takes its
-// slot beside them (slots.mjs): its line says NOT QUIET, and if it fails
+// slot beside them (slots.mjs): its line says NOT QUIET. More can hold one
+// while it runs: its slot keeps the others out for QUIET_HOLD_MS only,
+// and never another run's quiet waiter whose own wait ran out. Its line
+// then says NOT QUIET THROUGHOUT and how many held one. If either fails
 // its result says so and a line says to run it again alone, as the
-// failure may be the machine's. In a landing's gate a check that says
-// it runs alone and failed on such a slot runs once more, told to wait
-// for a quiet slot however long (PAGE_TEST_QUIET=wait), and that run is
+// failure may be the machine's. In a landing's gate an alone run that
+// failed on such a slot, a check's first or its second after the lanes,
+// is followed by one more, told to wait for a quiet slot however long
+// and to keep it quiet (PAGE_TEST_QUIET=wait), and that run is
 // its result: a landing that fails for the machine's reason costs an
 // hour in the landing line. Its rows that failed and then passed are
 // named, as no failure of the run. A failure on a quiet slot stands. A
@@ -168,7 +172,15 @@ function run(name, part, wait = false) {
     // and its line says how many held a slot as it took its own.
     const child = spawn(process.execPath, [`${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_SHOTS: folder, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
     running.set(child.pid, child);
+    // The most slots others held at once while it held its own, read
+    // every second.
+    let cameIn = 0;
+    const look = part === 'alone' && setInterval(() => {
+      const { held } = slots();
+      if (held.some((h) => h.pid === child.pid)) cameIn = Math.max(cameIn, held.length - 1);
+    }, 1000);
     child.on('exit', (code, signal) => {
+      clearInterval(look);
       running.delete(child.pid);
       fs.closeSync(log);
       const lines = fs.readFileSync(`${folder}.log`, 'utf8').split('\n');
@@ -184,11 +196,14 @@ function run(name, part, wait = false) {
       };
       r.ok = r.code === 0 && !r.fail;
       // An alone run whose slot was not quiet: it waited QUIET_WAIT_MS
-      // first in line and took one beside more than QUIET_OTHERS.
-      r.notQuiet = part === 'alone' && !!slot && Number(slot[2]) > QUIET_OTHERS;
-      // In a landing's gate such a failure of a check that says it runs
-      // alone is not its result: it runs once more (the serial tail).
-      r.onceMore = !r.ok && r.notQuiet && landing && alone.has(name) && !wait;
+      // first in line and took one beside more than QUIET_OTHERS, or
+      // more than that held one while it ran.
+      const crowdedStart = part === 'alone' && !!slot && Number(slot[2]) > QUIET_OTHERS;
+      const crowdedLater = cameIn > Math.max(QUIET_OTHERS, crowdedStart ? Number(slot[2]) : 0);
+      r.notQuiet = crowdedStart || crowdedLater;
+      // In a landing's gate such a failure is not the check's result: it
+      // runs once more (the serial tail).
+      r.onceMore = !r.ok && r.notQuiet && landing && !wait;
       // What the machine held when a check that will run again failed on
       // the lanes, for its rows if they turn out to be timing rows: the slots others held as
       // it took its own and as it ended, the checks then waiting, the
@@ -197,7 +212,7 @@ function run(name, part, wait = false) {
         const now = slots();
         r.machine = { othersAtStart: slot ? Number(slot[2]) : null, othersAtEnd: now.held.length, waitingAtEnd: now.waiting.length, chromesAtEnd: pageChromes(), load: os.loadavg().map((n) => Math.round(n * 100) / 100), cpus: os.cpus().length };
       }
-      const beside = slot && (part === 'alone' || waited >= 1000) ? ` (${part === 'alone' ? `${r.notQuiet ? 'NOT QUIET: ' : ''}${slot[2]} others held a slot, ${QUIET_OTHERS} at most${r.notQuiet ? ' on a quiet one' : ''}; ${r.onceMore ? 'it runs once more, on a quiet slot however long the wait; ' : ''}` : ''}waited ${secs(waited)} s for its slot)` : '';
+      const beside = slot && (part === 'alone' || waited >= 1000) ? ` (${part === 'alone' ? `${wait ? `${alone.has(name) ? 'second run, as its first' : 'third run, as its second'} failed not quiet; ` : ''}${crowdedStart ? 'NOT QUIET: ' : ''}${slot[2]} others held a slot, ${QUIET_OTHERS} at most${crowdedStart ? ' on a quiet one' : ''}; ${crowdedLater ? `NOT QUIET THROUGHOUT: ${cameIn} others held one while it ran; ` : ''}${r.onceMore ? 'it runs once more, on a quiet slot however long the wait; ' : ''}` : ''}waited ${secs(waited)} s for its slot)` : '';
       console.log(`${r.ok ? 'pass' : stopping ? 'stop' : 'FAIL'}  ${name.padEnd(32)} ${String(r.pass).padStart(4)}/${r.fail}  ${String(secs(r.ms)).padStart(6)} s  ${part}${wait ? ' again' : ''}${beside}${r.ok ? '' : `  (${folder}.log)`}`);
       resolve(r);
     });
@@ -286,7 +301,7 @@ for (const n of tail) {
   alones.set(n, await run(n, 'alone'));
 }
 // The runs that failed on a slot that was not quiet, of the checks that
-// then ran once more: that second run is the check's result.
+// then ran once more: that last run is the check's result.
 const notQuiet = new Map();
 for (const n of tail) {
   if (stopping) break;
@@ -324,8 +339,9 @@ for (const n of checks) {
     const aloneRows = new Set(a.fails.map(rowName));
     const rows = p.fails.filter((l) => !aloneRows.has(rowName(l)));
     if (rows.length) (a.read === p.read ? timing : changed).push({ name: n, rows });
-    if (a.read === p.read) for (const l of rows) fs.appendFileSync(TIMING_ROWS, JSON.stringify({ at: new Date().toISOString(), check: n, row: rowName(l), lanes: Math.min(lanes, parallel.length), ...p.machine }) + '\n');
+    if (a.read === p.read) for (const l of rows) fs.appendFileSync(TIMING_ROWS, JSON.stringify({ at: new Date().toISOString(), check: n, row: rowName(l), lanes: Math.min(lanes, parallel.length), ...p.machine, passedQuiet: !a.notQuiet }) + '\n');
   }
+  if (p && notQuiet.has(n)) status += ' (third run)';
   const r = a && !p ? a : p;
   table.push([n, status, `${r.pass}/${r.fail}`, secs(r.ms), a && p ? secs(a.ms) : '']);
 }
@@ -360,7 +376,7 @@ if (real.length) {
   console.log(`\nfailed alone too:`);
   for (const t of real) for (const l of t.rows.length ? t.rows : ['(no FAIL line: see its log)']) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
   const crowded = real.map((t) => t.name).filter((n) => alones.get(n).notQuiet);
-  if (crowded.length) console.log(`failed beside more than ${QUIET_OTHERS} others, as no quiet slot came in ${QUIET_WAIT_MS / 60_000} minutes first in line, which may be the machine's doing: ${crowded.join(', ')}. To run them again alone: tools/page-test.sh --lanes 1 ${crowded.join(' ')}`);
+  if (crowded.length) console.log(`failed beside more than ${QUIET_OTHERS} others, as no quiet slot came in ${QUIET_WAIT_MS / 1000} s first in line, or as more took one while it ran, which may be the machine's doing: ${crowded.join(', ')}. To run them again alone: tools/page-test.sh --lanes 1 ${crowded.join(' ')}`);
 }
 if (once.length) {
   console.log(`\nfailed in the parallel part, and not run again:`);

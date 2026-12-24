@@ -180,13 +180,18 @@ echo "the waits behind a quiet slot"
 # to h:01:00, 50 s of it behind still-clock; tables waited after it.
 t=$r/tmp && mkdir -p "$t/page-test-run-a"
 h=$(date -v-1H +%Y%m%d%H)
-log() { echo "INFO slot: waited $3 s for a $4slot, 3 others held" >"$t/page-test-run-a/$1.log"; touch -t "$h$2" "$t/page-test-run-a/$1.log"; touch -m -t "$h$5" "$t/page-test-run-a/$1.log"; }
+# left kept the others out for its first 30 s of h:10:00 to h:11:40, and
+# after waited h:10:00 to h:11:00, 30 s of it behind left.
+log() { echo "INFO slot: waited $3 s for a $4slot, 3 others held${6:-}" >"$t/page-test-run-a/$1.log"; touch -t "$h$2" "$t/page-test-run-a/$1.log"; touch -m -t "$h$5" "$t/page-test-run-a/$1.log"; }
 log still-clock.alone 00.00 10 'quiet ' 01.40
 log late 00.00 60 '' 02.00
 log tables 01.40 5 '' 01.50
+log left.alone 10.00 0 'quiet ' 11.40 $'\nINFO slot: keeps the others out for 30 s'
+log after 10.00 60 '' 11.50
 out=$(TMPDIR=$t "$r/tools/perf.sh" quiet-loss 2>&1)
-has "the total" "$out" "3 page checks' logs; seconds checks waited for a slot while a quiet one was held: 50"
-has "by the check that held it" "$out" '50 s waited behind still-clock (1 quiet runs, 90 s held)'
+has "the total" "$out" "5 page checks' logs; seconds checks waited for a slot while a quiet one kept them out: 80"
+has "by the check that held it" "$out" '50 s waited behind still-clock (1 quiet runs, 90 s keeping others out)'
+has "and for one that let them in while it ran, only until then" "$out" '30 s waited behind left (1 quiet runs, 30 s keeping others out)'
 
 if [ "$failed" -gt 0 ]; then
   echo "perf-test: $failed of $checks checks FAILED"

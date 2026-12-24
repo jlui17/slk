@@ -17,9 +17,10 @@
 //   choosing/<id>                 a waiter picking its number
 //
 // A held slot's text is a line of JSON: pid, since, what, and "landing":
-// true when a landing's check holds it. The names stay as they are: a
-// copy of this file in another checkout reads them, and one from before
-// the landing field reads past it.
+// true when a landing's check holds it; a quiet slot's says "quietUntil",
+// the time it keeps the others out until (below). The names stay as they
+// are: a copy of this file in another checkout reads them, and one from
+// before a field reads past it.
 //
 // Only the waiter with the lowest ticket takes a slot, and only while
 // fewer than the cap are held, so no two count the held slots at once
@@ -71,6 +72,14 @@
 // outlasted its wait. A waiter that runs an older copy waits for its
 // quiet moment however long that takes.
 //
+// A quiet slot keeps the others out for its first QUIET_HOLD_MS, not for
+// as long as its check runs: after that they take slots up to the cap,
+// and the runner says of the run how many came (NOT QUIET THROUGHOUT:
+// tools/page-test-run.mjs). One told to wait for its quiet moment however
+// long (PAGE_TEST_QUIET=wait) keeps them out while it holds its slot, and
+// so does one that an older copy took: neither's text says quietUntil. A
+// waiter that runs an older copy waits for a quiet slot to come back.
+//
 // A quiet waiter holds up the waiters behind it only while their ending
 // could bring its quiet moment. While a landing's checks hold more than
 // QUIET_OTHERS slots it can have none, whatever the others do, so a
@@ -118,11 +127,11 @@ export const MACHINE_MAX = 16;
 // first number, not measured: TIMING_ROWS is the data to set it from.
 export const QUIET_OTHERS = 3;
 // How long a quiet waiter that is first holds the others up for its
-// quiet moment before it takes a slot beside those still held. Of the
-// 198 checks with a time on this machine (page-test-times.json) 89% run
-// for less, so what is held by then is the long checks, which a longer
-// wait would not see end.
-export const QUIET_WAIT_MS = 5 * 60_000;
+// quiet moment before it takes a slot beside those still held, and how
+// long its slot then keeps the others out. Measured (docs/fork.md,
+// "Timing rows").
+export const QUIET_WAIT_MS = 60_000;
+export const QUIET_HOLD_MS = 3 * 60_000;
 // Every row that failed on the runner's lanes and passed alone, a line
 // each (tools/page-test-run.mjs writes them).
 export const TIMING_ROWS = path.join(DIR, 'timing-rows.jsonl');
@@ -185,6 +194,12 @@ const noteOf = (file) => {
 // held slots (landingCrowds): no quiet moment can come until they end.
 const isPassable = (ticket) => isQuiet(ticket) && !isLanding(ticket);
 const landingCrowds = (dir, held) => held.filter((name) => noteOf(path.join(dir, 'held', name)).landing === true).length > QUIET_OTHERS;
+// keepsOut says whether a held slot is a quiet one that still keeps the
+// others out: for good where its text says no time.
+const keepsOut = (dir, name) => isQuiet(name) && Date.now() < (noteOf(path.join(dir, 'held', name)).quietUntil ?? Infinity);
+// isQuietNow says whether slot, as take answered it, is quiet now: taken
+// beside QUIET_OTHERS others at most, and keeping the rest out still.
+export const isQuietNow = (slot) => slot.others <= QUIET_OTHERS && Date.now() < slot.quietUntil;
 // The files this process has under a slots folder: they go when it exits.
 const mine = new Set();
 const drop = (...files) => {
@@ -196,19 +211,21 @@ const drop = (...files) => {
 process.on('exit', () => drop(...mine));
 
 // take waits for a slot and holds it until release() or the end of the
-// process. quiet asks for a quiet one (QUIET_OTHERS), and quietWaitMs is
-// how long it holds the others up for it. landing is whether
+// process. quiet asks for a quiet one (QUIET_OTHERS), quietWaitMs is
+// how long it holds the others up for it, and quietHoldMs how long it
+// then keeps them out. landing is whether
 // a landing's gate runs the process, and takingMs how long after its
 // ticket a landing's counts a waiter as taking a slot (TAKING_MS). what
-// says what the process runs, for status. It answers how long it waited and how many others held a
-// slot when it took its own: more than QUIET_OTHERS for a quiet one
-// that waited its whole wait. It throws when it cannot write DIR: a
+// says what the process runs, for status. It answers how long it waited, how many others held a
+// slot when it took its own (more than QUIET_OTHERS for a quiet one
+// that waited its whole wait), and until when it keeps the others out
+// (quietUntil: 0 for one that is not quiet). It throws when it cannot write DIR: a
 // check never runs without a slot.
-export async function take({ dir = DIR, max = MACHINE_MAX, quiet = false, quietWaitMs = QUIET_WAIT_MS, takingMs = TAKING_MS, landing = process.env.PAGE_TEST_LANDING === '1', what = '' } = {}) {
+export async function take({ dir = DIR, max = MACHINE_MAX, quiet = false, quietWaitMs = QUIET_WAIT_MS, quietHoldMs = QUIET_HOLD_MS, takingMs = TAKING_MS, landing = process.env.PAGE_TEST_LANDING === '1', what = '' } = {}) {
   const id = `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   const mark = quiet ? '.quiet' : '';
   const since = Date.now();
-  const note = (at) => JSON.stringify({ pid: process.pid, since: at, what, ...(landing && { landing }) });
+  const note = (at, more = {}) => JSON.stringify({ pid: process.pid, since: at, what, ...(landing && { landing }), ...more });
   const choosing = path.join(dir, 'choosing', id);
   const held = path.join(dir, 'held', id + mark);
   let ticket = '';
@@ -240,11 +257,13 @@ export async function take({ dir = DIR, max = MACHINE_MAX, quiet = false, quietW
         holdsUpSince = holdsUp ? holdsUpSince || Date.now() : 0;
         if (!ahead.length || (!quiet && ahead.every(isPassable) && landingCrowds(dir, others))) {
           const taking = landing && performance.now() - ticketAt < takingMs && !queue.every(isLanding) ? 1 : 0;
-          const quietMoment = quiet ? others.length <= QUIET_OTHERS || (holdsUp && Date.now() - holdsUpSince >= quietWaitMs) : !others.some(isQuiet) || others.length + taking <= QUIET_OTHERS;
+          const quietMoment = quiet ? others.length <= QUIET_OTHERS || (holdsUp && Date.now() - holdsUpSince >= quietWaitMs) : !others.some((name) => keepsOut(dir, name)) || others.length + taking <= QUIET_OTHERS;
           if (others.length + taking < max && quietMoment) {
-            write(held, note(Date.now()));
+            const now = Date.now();
+            const quietUntil = quiet ? now + quietHoldMs : 0;
+            write(held, note(now, quiet && quietHoldMs !== Infinity ? { quietUntil } : {}));
             drop(ticket);
-            return { waitedMs: Date.now() - since, others: others.length, release: () => drop(held) };
+            return { waitedMs: now - since, others: others.length, quietUntil, release: () => drop(held) };
           }
         }
       }
@@ -264,7 +283,7 @@ export function status(dir = DIR) {
   const crowded = landingCrowds(dir, live(dir, 'held'));
   const read = (sub) => live(dir, sub).sort().map((name) => {
     const note = noteOf(path.join(dir, sub, name));
-    return { pid: pidOf(name), quiet: isQuiet(name), landing: sub === 'queue' ? isLanding(name) : note.landing === true, ...(sub === 'queue' && { passed: crowded && isPassable(name) }), since: note.since, what: note.what || '' };
+    return { pid: pidOf(name), quiet: isQuiet(name), landing: sub === 'queue' ? isLanding(name) : note.landing === true, ...(sub === 'queue' ? { passed: crowded && isPassable(name) } : { keepsOut: keepsOut(dir, name) }), since: note.since, what: note.what || '' };
   });
   return { held: read('held').sort((a, b) => a.since - b.since), waiting: read('queue') };
 }
@@ -278,7 +297,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const landings = s.held.filter((h) => h.landing).length;
   const row = (x) => `  pid ${String(x.pid).padEnd(6)} ${x.since ? `${Math.round((Date.now() - x.since) / 1000)} s`.padStart(6) : '     ?'}  ${x.quiet ? 'quiet  ' : ''}${x.passed ? 'passed  ' : ''}${x.landing ? "a landing's  " : ''}${x.what}`;
   const beside = s.held.length - 1;
-  console.log(`${s.held.length} of ${MACHINE_MAX} slots held${s.held.some((h) => h.quiet) ? ` (a quiet one is held: nobody takes a slot beyond ${QUIET_OTHERS} others beside it${beside > QUIET_OTHERS ? `; it has ${beside}, having waited ${QUIET_WAIT_MS / 60_000} minutes first in line for fewer` : ''})` : ''}${landings ? `, ${landings} by a landing` : ''}, ${s.waiting.length} waiting (${DIR})`);
+  console.log(`${s.held.length} of ${MACHINE_MAX} slots held${s.held.some((h) => h.keepsOut) ? ` (a quiet one is held: nobody takes a slot beyond ${QUIET_OTHERS} others beside it${beside > QUIET_OTHERS ? `; it has ${beside}, having waited its time first in line for fewer` : ''})` : ''}${landings ? `, ${landings} by a landing` : ''}, ${s.waiting.length} waiting (${DIR})`);
   if (s.waiting.some((w) => w.passed)) console.log(`a landing holds more than ${QUIET_OTHERS} slots, so no quiet slot can come: each quiet waiter marked passed waits for the landing, and the waiters behind it that are not quiet take their slots`);
   if (s.held.length) console.log(`held, and for how long:\n${s.held.map(row).join('\n')}`);
   if (s.waiting.length) console.log(`waiting, next first, and for how long:\n${s.waiting.map(row).join('\n')}`);

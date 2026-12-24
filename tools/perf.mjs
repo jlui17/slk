@@ -222,7 +222,9 @@ if (measure === 'gate') {
 }
 if (measure === 'quiet-loss') {
   // Each log is made as its check starts, says how long it waited for a
-  // slot and whether a quiet one, and is last written as it ends. Checks
+  // slot and whether a quiet one, and for how long that keeps the others
+  // out (with no number, for as long as it runs), and is last written as
+  // it ends. Checks
   // run without the runner (node NAME.mjs, the behaviour tests) leave no
   // log here, so the waits are a floor.
   const since = Date.now() - 24 * 3600_000;
@@ -232,10 +234,12 @@ if (measure === 'quiet-loss') {
     if (fs.statSync(dir).mtimeMs < since) continue;
     for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.log'))) {
       const st = fs.statSync(path.join(dir, f));
-      const slot = fs.readFileSync(path.join(dir, f), 'utf8').match(/^INFO slot: waited ([\d.]+) s for a (quiet )?slot/m);
+      const text = fs.readFileSync(path.join(dir, f), 'utf8');
+      const slot = text.match(/^INFO slot: waited ([\d.]+) s for a (quiet )?slot/m);
       if (st.birthtimeMs < since || !slot) continue;
       const took = st.birthtimeMs + Number(slot[1]) * 1000;
-      runs.push({ name: f.replace(/(\.alone)?(\.quiet)?\.log$/, ''), quiet: !!slot[2], waited: [st.birthtimeMs, took], held: [took, st.mtimeMs] });
+      const keepsOut = Number(text.match(/^INFO slot: keeps the others out for ([\d.]+) s$/m)?.[1] ?? Infinity) * 1000;
+      runs.push({ name: f.replace(/(\.alone)?(\.quiet)?\.log$/, ''), quiet: !!slot[2], waited: [st.birthtimeMs, took], held: [took, Math.min(st.mtimeMs, took + keepsOut)] });
     }
   }
   // behind is the seconds the others waited inside [a, b].
@@ -252,8 +256,8 @@ if (measure === 'quiet-loss') {
     else spans.push([a, b]);
   }
   const rows = [...by].sort((p, q) => q[1].behind - p[1].behind);
-  say(`perf: quiet-loss, the last 24 hours: ${runs.length} page checks' logs; seconds checks waited for a slot while a quiet one was held: ${Math.round(spans.reduce((k, x) => k + behind(x), 0))}`);
-  for (const [name, t] of rows) say(`  ${String(Math.round(t.behind)).padStart(7)} s waited behind ${name} (${t.n} quiet runs, ${Math.round(t.held)} s held)`);
+  say(`perf: quiet-loss, the last 24 hours: ${runs.length} page checks' logs; seconds checks waited for a slot while a quiet one kept them out: ${Math.round(spans.reduce((k, x) => k + behind(x), 0))}`);
+  for (const [name, t] of rows) say(`  ${String(Math.round(t.behind)).padStart(7)} s waited behind ${name} (${t.n} quiet runs, ${Math.round(t.held)} s keeping others out)`);
   process.exit(0);
 }
 if (m.heavy && !heavy) die(`${measure} is heavy (a list takes from minutes to an hour a run): ask for it with --heavy`);
