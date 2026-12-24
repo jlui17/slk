@@ -43,7 +43,13 @@
 // first in line for QUIET_WAIT_MS with more than that held takes its
 // slot beside them (slots.mjs): its line says NOT QUIET, and if it fails
 // its result says so and a line says to run it again alone, as the
-// failure may be the machine's. A check's time
+// failure may be the machine's. In a landing's gate a check that says
+// it runs alone and failed on such a slot runs once more, told to wait
+// for a quiet slot however long (PAGE_TEST_QUIET=wait), and that run is
+// its result: a landing that fails for the machine's reason costs an
+// hour in the landing line. Its rows that failed and then passed are
+// named, as no failure of the run. A failure on a quiet slot stands. A
+// check's time
 // here leaves out its wait for a slot. Every row that failed on the
 // lanes and passed alone is written to TIMING_ROWS with the slots held
 // and the load when its check failed, when both runs read the same files
@@ -149,17 +155,19 @@ function readBy() {
   return h.digest('hex');
 }
 
-function run(name, part) {
+// run runs one check: on the lanes (part 'parallel') or alone, on a quiet
+// slot (part 'alone'), which it waits for however long when wait says so.
+function run(name, part, wait = false) {
   return new Promise((resolve) => {
     const read = readBy();
-    const folder = path.join(shots, part === 'alone' ? `${name}.alone` : name);
+    const folder = path.join(shots, part === 'alone' ? `${name}.alone${wait ? '.quiet' : ''}` : name);
     fs.mkdirSync(folder, { recursive: true });
     const log = fs.openSync(`${folder}.log`, 'w');
     const start = performance.now();
     // An alone run is alone among this run's checks; other runs' checks
     // may run beside it, QUIET_OTHERS at most (it waits for a quiet slot),
     // and its line says how many held a slot as it took its own.
-    const child = spawn(process.execPath, [`${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_SHOTS: folder, PAGE_TEST_QUIET: part === 'alone' ? '1' : '' }, stdio: ['ignore', log, log] });
+    const child = spawn(process.execPath, [`${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_SHOTS: folder, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
     running.set(child.pid, child);
     child.on('exit', (code, signal) => {
       running.delete(child.pid);
@@ -179,6 +187,9 @@ function run(name, part) {
       // An alone run whose slot was not quiet: it waited QUIET_WAIT_MS
       // first in line and took one beside more than QUIET_OTHERS.
       r.notQuiet = part === 'alone' && !!slot && Number(slot[2]) > QUIET_OTHERS;
+      // In a landing's gate such a failure of a check that says it runs
+      // alone is not its result: it runs once more (the serial tail).
+      r.onceMore = !r.ok && r.notQuiet && landing && alone.has(name) && !wait;
       // What the machine held when a check that will run again failed on
       // the lanes, for its rows if they turn out to be timing rows: the slots others held as
       // it took its own and as it ended, the checks then waiting, the
@@ -187,8 +198,8 @@ function run(name, part) {
         const now = slots();
         r.machine = { othersAtStart: slot ? Number(slot[2]) : null, othersAtEnd: now.held.length, waitingAtEnd: now.waiting.length, chromesAtEnd: pageChromes(), load: os.loadavg().map((n) => Math.round(n * 100) / 100), cpus: os.cpus().length };
       }
-      const beside = slot && (part === 'alone' || waited >= 1000) ? ` (${part === 'alone' ? `${r.notQuiet ? 'NOT QUIET: ' : ''}${slot[2]} others held a slot, ${QUIET_OTHERS} at most${r.notQuiet ? ' on a quiet one' : ''}; ` : ''}waited ${secs(waited)} s for its slot)` : '';
-      console.log(`${r.ok ? 'pass' : stopping ? 'stop' : 'FAIL'}  ${name.padEnd(32)} ${String(r.pass).padStart(4)}/${r.fail}  ${String(secs(r.ms)).padStart(6)} s  ${part}${beside}${r.ok ? '' : `  (${folder}.log)`}`);
+      const beside = slot && (part === 'alone' || waited >= 1000) ? ` (${part === 'alone' ? `${r.notQuiet ? 'NOT QUIET: ' : ''}${slot[2]} others held a slot, ${QUIET_OTHERS} at most${r.notQuiet ? ' on a quiet one' : ''}; ${r.onceMore ? 'it runs once more, on a quiet slot however long the wait; ' : ''}` : ''}waited ${secs(waited)} s for its slot)` : '';
+      console.log(`${r.ok ? 'pass' : stopping ? 'stop' : 'FAIL'}  ${name.padEnd(32)} ${String(r.pass).padStart(4)}/${r.fail}  ${String(secs(r.ms)).padStart(6)} s  ${part}${wait ? ' again' : ''}${beside}${r.ok ? '' : `  (${folder}.log)`}`);
       resolve(r);
     });
   });
@@ -275,6 +286,15 @@ for (const n of tail) {
   if (stopping) break;
   alones.set(n, await run(n, 'alone'));
 }
+// The runs that failed on a slot that was not quiet, of the checks that
+// then ran once more: that second run is the check's result.
+const notQuiet = new Map();
+for (const n of tail) {
+  if (stopping) break;
+  if (!alones.get(n).onceMore) continue;
+  notQuiet.set(n, alones.get(n));
+  alones.set(n, await run(n, 'alone', true));
+}
 if (stopping) await new Promise(() => {}); // stop() exits
 
 // ---------- the table ----------
@@ -294,7 +314,7 @@ for (const n of checks) {
   const p = results.get(n);
   const a = alones.get(n);
   let status;
-  if (alone.has(n)) status = a.ok ? 'pass (alone)' : a.notQuiet ? 'FAIL (alone, not quiet)' : 'FAIL (alone)';
+  if (alone.has(n)) status = a.ok ? (notQuiet.has(n) ? 'pass on a quiet slot, failed not quiet' : 'pass (alone)') : a.notQuiet ? 'FAIL (alone, not quiet)' : 'FAIL (alone)';
   else if (p.ok) status = 'pass';
   else if (!a) status = 'FAIL in parallel, not run again';
   else if (a.ok) status = a.read === p.read ? 'pass alone, failed in parallel: timing' : 'pass alone on changed files, failed in parallel';
@@ -328,6 +348,14 @@ if (timing.length) {
 if (changed.length) {
   console.log(`\nfailed in the parallel part, passed alone after files the check reads changed (tools/pagetest or the page's; not timing rows, none written): ${changed.reduce((k, t) => k + t.rows.length, 0)} rows in ${changed.length} checks`);
   for (const t of changed) for (const l of t.rows) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
+}
+const quietPassed = [...notQuiet].filter(([n]) => alones.get(n).ok).map(([n, first]) => {
+  const still = new Set(alones.get(n).fails.map(rowName));
+  return { name: n, rows: first.fails.filter((l) => !still.has(rowName(l))) };
+});
+if (quietPassed.length) {
+  console.log(`\nfailed alone on a slot that was not quiet, passed on a quiet one: ${quietPassed.reduce((k, t) => k + t.rows.length, 0)} rows in ${quietPassed.length} checks`);
+  for (const t of quietPassed) for (const l of t.rows.length ? t.rows : ['(no FAIL line: see its log)']) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
 }
 if (real.length) {
   console.log(`\nfailed alone too:`);

@@ -11739,7 +11739,19 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   slots, above): the runner's line for it says NOT QUIET and how many
   held a slot, and if it fails its result says so and a line says to
   run it again alone, as the failure may be the machine's; the run
-  fails all the same. While a landing's checks hold more than 3
+  fails all the same. In a landing's gate a check that says it runs
+  alone and failed on such a slot runs once more, told to wait for a
+  quiet slot however long (`PAGE_TEST_QUIET=wait`), and that run is
+  its result: a landing that fails for the machine's reason costs an
+  hour in the landing line, and still-clock has no other second run.
+  Its rows that failed and then passed are named, as no failure of the
+  run; a failure on a quiet slot stands at once. That second wait
+  holds up the checks behind it until 3 or fewer are held, and ends as
+  any wait for a slot does, in an error after 30 minutes. A check that
+  failed on the lanes and again alone on such a slot gets no third
+  run: beside 4 to 6 long checks it ran far quieter than on the lanes,
+  and a third run of a long walk would hold the queue for its length.
+  While a landing's checks hold more than 3
   slots the checks behind it take theirs and it waits for the landing
   (the queue of slots, above). So a row that fails alone too was not
   crowded out by the checks that take slots, and many runs failing at

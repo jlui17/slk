@@ -6,11 +6,13 @@
 # run only, fixed fails its first run only and a file under
 # tools/pagetest changes before its second (as when a builder mends the
 # check while the run goes on), fine passes, apart passes and says it
-# runs alone, crowded says it runs alone, fails, and says its quiet slot
-# had 5 others beside it (as lib.mjs says of a slot taken after the
-# quiet wait). Each stand-in writes its name and whether it was told to
-# take a quiet slot (PAGE_TEST_QUIET, as the runner tells an alone run)
-# to RUNS. The lists beside the copy (fast, per-commit, the area side)
+# runs alone. Three more say they run alone and fail: crowded and noisy
+# say their quiet slot had 5 others beside it (as lib.mjs says of a slot
+# taken after the quiet wait), and on a slot they were told to wait for
+# however long, with 2 beside it, crowded passes and noisy fails again;
+# loud fails with 2 beside it. Each stand-in writes its name and what
+# slot it was told to take (PAGE_TEST_QUIET, as the runner tells an
+# alone run) to RUNS. The lists beside the copy (fast, per-commit, the area side)
 # each hold fine and apart; the area still holds apart alone. HOME is
 # the temp folder, so the rows go to a
 # timing-rows.jsonl of its own. Needs node: no Chrome, and the stand-ins
@@ -32,10 +34,11 @@ cat >"$tmp/tools/pagetest/fine.mjs" <<'EOF'
 import fs from 'node:fs';
 import path from 'node:path';
 const name = path.basename(process.argv[1], '.mjs');
-fs.appendFileSync(process.env.RUNS, `${name} ${process.env.PAGE_TEST_QUIET === '1' ? 'on a quiet slot' : 'on the lanes'}\n`);
+const told = process.env.PAGE_TEST_QUIET;
+fs.appendFileSync(process.env.RUNS, `${name} ${told === '1' ? 'on a quiet slot' : told === 'wait' ? 'on a quiet slot, however long the wait' : 'on the lanes'}\n`);
 const run = fs.readFileSync(process.env.RUNS, 'utf8').split('\n').filter((l) => l.startsWith(`${name} `)).length;
-const fails = (['flaky', 'fixed'].includes(name) && run === 1) || name === 'crowded';
-if (name === 'crowded') console.log('INFO slot: waited 300.2 s for a quiet slot, 5 others held');
+const fails = (['flaky', 'fixed'].includes(name) && run === 1) || (name === 'crowded' && told !== 'wait') || ['noisy', 'loud'].includes(name);
+if (['crowded', 'noisy', 'loud'].includes(name)) console.log(`INFO slot: waited 300.2 s for a quiet slot, ${told === 'wait' || name === 'loud' ? 2 : 5} others held`);
 if (name === 'fixed' && run === 1) fs.writeFileSync(path.join(path.dirname(process.argv[1]), 'fixed-shared.mjs'), '// mended\n');
 console.log('PASS  the page opens');
 if (fails) console.log(`FAIL  ${name}: the row that failed on the lanes  {"after":502}`);
@@ -43,7 +46,7 @@ console.log(`1 passed, ${fails ? 1 : 0} failed`);
 process.exit(fails ? 1 : 0);
 EOF
 for n in flaky fixed; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
-for n in apart crowded; do { echo '// page-test: alone' && cat "$tmp/tools/pagetest/fine.mjs"; } >"$tmp/tools/pagetest/$n.mjs"; done
+for n in apart crowded noisy loud; do { echo '// page-test: alone' && cat "$tmp/tools/pagetest/fine.mjs"; } >"$tmp/tools/pagetest/$n.mjs"; done
 printf 'fine\napart\n' >"$tmp/tools/page-test-fast.txt"
 printf 'fine\napart\n' >"$tmp/tools/page-test-per-commit.txt"
 printf '[side] the side\nfine\napart\n[still] the still clock\napart\n' >"$tmp/tools/page-test-areas.txt"
@@ -150,7 +153,7 @@ echo "the same in a run of every check (--all), which fails on two other checks"
 lanes_run --all
 is "the run fails, on the checks that failed" "$rc" 1
 hasnt "it did not run" "$ran" 'apart'
-has "one line names each such check and says how to run them" "$out" 'left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs them): apart, crowded. To run them: tools/page-test.sh --lanes 1 apart crowded'
+has "one line names each such check and says how to run them" "$out" 'left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs them): apart, crowded, loud, noisy. To run them: tools/page-test.sh --lanes 1 apart crowded loud noisy'
 is "the last line counts those two" "$(printf '%s\n' "$out" | tail -1 | sed -n 's/.*; \([0-9]* failed\), .*/\1/p')" '2 failed'
 echo "and in a list's run that holds no other check (--area still)"
 lanes_run --area still
@@ -160,12 +163,44 @@ has "one line names it and says how to run it" "$out" "$left_out"
 echo "a check that fails alone on a slot that was not quiet: more than 3 others held one"
 lanes_run crowded fine
 is "the run fails" "$rc" 1
+is "it ran once" "$ran" 'crowded on a quiet slot
+fine on the lanes'
 has "its line says the slot was not quiet" "$out" 'NOT QUIET: 5 others held a slot'
+hasnt "and names no second run" "$out" 'runs once more'
 has "its result says so" "$out" 'FAIL (alone, not quiet)'
 has "and a line says to run it again alone" "$out" 'failed beside more than 3 others, as no quiet slot came in 5 minutes first in line, which may be the machine'"'"'s doing: crowded. To run them again alone: tools/page-test.sh --lanes 1 crowded'
 echo "a check that runs alone on a quiet slot"
 lanes_run apart fine
 hasnt "nothing says its slot was not quiet" "$out" 'quiet slot came'
+
+echo "in a landing's gate, a check that says it runs alone and fails on a slot that was not quiet, then passes on a quiet one"
+PAGE_TEST_LANDING=1 lanes_run crowded fine
+is "the run passes" "$rc" 0
+is "it ran once more, told to wait for a quiet slot however long" "$ran" 'crowded on a quiet slot
+crowded on a quiet slot, however long the wait
+fine on the lanes'
+has "the line that says NOT QUIET says a second run follows" "$out" 'NOT QUIET: 5 others held a slot, 3 at most on a quiet one; it runs once more, on a quiet slot however long the wait'
+has "its result says both" "$out" 'pass on a quiet slot, failed not quiet'
+has "and the row that failed is named, as no failure of the run" "$out" 'failed alone on a slot that was not quiet, passed on a quiet one: 1 rows in 1 checks
+  crowded: FAIL  crowded: the row that failed on the lanes'
+is "the last line counts no failure" "$(printf '%s\n' "$out" | tail -1 | sed -n 's/.*; \([0-9]* failed\), .*/\1/p')" '0 failed'
+is "the run's tally of it is the second run's" "$(grep '^crowded ' "$(printf '%s\n' "$out" | sed -n 's/.*Logs and tallies (run.txt): //p')/run.txt")" 'crowded 1/0'
+
+echo "in a landing's gate, one that fails on the quiet slot too"
+PAGE_TEST_LANDING=1 lanes_run noisy fine
+is "the run fails" "$rc" 1
+is "it ran once more" "$ran" 'fine on the lanes
+noisy on a quiet slot
+noisy on a quiet slot, however long the wait'
+has "its result is a failure alone" "$out" 'FAIL (alone)  '
+hasnt "and nothing says the machine may have done it" "$out" 'may be the machine'
+
+echo "in a landing's gate, one that fails on a quiet slot"
+PAGE_TEST_LANDING=1 lanes_run loud fine
+is "the run fails" "$rc" 1
+is "it ran once: a failure on a quiet slot stands" "$ran" 'fine on the lanes
+loud on a quiet slot'
+has "its result is a failure alone" "$out" 'FAIL (alone)  '
 
 echo "a check that says it runs alone, in a list's run in a landing's gate"
 PAGE_TEST_LANDING=1 lanes_run --fast

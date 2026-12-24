@@ -19,7 +19,10 @@
 # quiet slot after those behind it while a landing holds more than 3),
 # so runs from every checkout share one cap. A check on a quiet slot
 # waits first in line for 3 others at most, 5 minutes at most: then it
-# runs beside those still held, and the lanes mark it NOT QUIET. A check
+# runs beside those still held, and the lanes mark it NOT QUIET. In a
+# landing's gate a check that says "// page-test: alone" and fails on
+# such a slot runs once more, on a slot it waits for however long, and
+# that run is its result. A check
 # that cannot write the slots folder fails; it never runs without one.
 #
 #   node tools/pagetest/slots.mjs status   who holds a slot, who waits

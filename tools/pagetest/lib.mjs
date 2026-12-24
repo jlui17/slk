@@ -549,7 +549,9 @@ deadlineIn(DEADLINE_MS);
 // resolves at APP_PORT, whatever the host. It waits
 // first for one of the machine's slots (slots.mjs), a quiet one when
 // asked (PAGE_TEST_QUIET=1: the runner's alone runs, and a landing's
-// second run of a failed check), and says how long it waited; the time
+// second run of a failed check; PAGE_TEST_QUIET=wait: one it waits for
+// however long, where the first is taken as things are after
+// QUIET_WAIT_MS first in line), and says how long it waited; the time
 // waited is not the check's, so the deadline starts again from there.
 export async function browser({ width = 760, height = 900, flags = [], loopbackNames = [] } = {}) {
   const bin = chromePath();
@@ -561,8 +563,8 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   const notLoopback = loopbackNames.find((name) => typeof name !== 'string' || !/^[a-z0-9-]+\.localhost$/.test(name));
   if (notLoopback !== undefined) throw new Error(`${JSON.stringify(notLoopback)} is not a loopback name (one label and .localhost): browser() resolves no other`);
   clearTimeout(deadline);
-  const quiet = process.env.PAGE_TEST_QUIET === '1';
-  const slot = await take({ quiet, what: `${path.basename(process.argv[1] || '')} of ${path.resolve(here, '../..')}` });
+  const quiet = ['1', 'wait'].includes(process.env.PAGE_TEST_QUIET);
+  const slot = await take({ quiet, ...(process.env.PAGE_TEST_QUIET === 'wait' && { quietWaitMs: Infinity }), what: `${path.basename(process.argv[1] || '')} of ${path.resolve(here, '../..')}` });
   console.log(`INFO slot: waited ${(slot.waitedMs / 1000).toFixed(1)} s for a ${quiet ? 'quiet ' : ''}slot, ${slot.others} others held`);
   deadlineIn(deadlineMs);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-chrome-'));

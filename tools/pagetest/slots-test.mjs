@@ -447,6 +447,18 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   for (const s of [...landing, passes]) s?.release?.();
   (await got(quiet))?.release?.();
 }
+{
+  const dir = folder('quiet-waits-however-long');
+  const max = MACHINE_MAX;
+  const long = [];
+  for (let i = 0; i < QUIET_OTHERS + 1; i++) long.push(await take({ dir, max }));
+  const quiet = take({ dir, max, quiet: true, landing: true, quietWaitMs: Infinity });
+  const waits = !(await settles(quiet, 1500));
+  long.pop().release();
+  const q = await got(quiet);
+  check(`a quiet waiter told to wait however long (quietWaitMs: Infinity) takes no slot beside ${QUIET_OTHERS + 1} others, and takes its own once ${QUIET_OTHERS} are left`, waits && !!q && q.others === QUIET_OTHERS, { waits, others: q && q.others, status: status(dir) });
+  for (const s of [...long, q]) s?.release?.();
+}
 
 // ---------- beside a waiter that runs the copy from before ----------
 // A checkout that has not taken the change runs the copy of slots.mjs it
@@ -577,6 +589,8 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   const body = lib.slice(lib.indexOf('export async function browser('));
   const [takes, starts] = [body.indexOf('await take('), body.indexOf('spawn(bin')];
   check("lib.mjs's browser() takes its slot before it starts Chrome, and no other line starts one", takes > 0 && takes < starts && lib.split('spawn(').length === 2, { takes, starts });
+  check('it asks for a quiet slot when PAGE_TEST_QUIET is 1 or wait, and to wait for it however long when it is wait (the second run a landing gives a check that failed alone on a slot that was not quiet: page-test-run.mjs)',
+    body.includes("const quiet = ['1', 'wait'].includes(process.env.PAGE_TEST_QUIET);") && body.includes("await take({ quiet, ...(process.env.PAGE_TEST_QUIET === 'wait' && { quietWaitMs: Infinity }),") && fs.readFileSync(new URL('../page-test-run.mjs', import.meta.url), 'utf8').includes("PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : ''"), body.split('\n').filter((l) => l.includes('PAGE_TEST_QUIET')));
 }
 
 for (const t of takers) t.kill('SIGKILL'); // one still running, after a row that failed
