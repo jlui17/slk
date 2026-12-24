@@ -689,9 +689,7 @@ const lands = (id) => {
 }
 {
   await reset();
-  await js('(setTimeout(() => location.reload(), 0), 0)');
-  await sleep(30);
-  await until(() => js('typeof slk !== "undefined" && !!slk.chosen()'), 4000);
+  await page.reload();
   await page.key('j', { inQuiet: true });
   const h = await held();
   const said = await note();

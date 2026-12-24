@@ -138,14 +138,14 @@ async function fresh() {
     state.outcomes = state.outcomes.map(([id, st, why]) => [id, st === 'pending' ? 'done' : st, why]);
     s.push('outcomes');
     await caughtUp();
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await page.reload();
+    await page.seen();
   }
   try {
     await reset({ thread: true, w: 1440 });
   } catch {
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await page.reload();
+    await page.seen();
     await reset({ thread: true, w: 1440 });
   }
   await page.endHold();

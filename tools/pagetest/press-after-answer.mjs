@@ -51,8 +51,8 @@ async function cell(l, rep) {
     asked = null;
     state.extra = {};
     await page.size(W, H);
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await page.reload();
+    await page.seen();
     state.drop = new Set();
     await reset({ thread: true, w: W });
     for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();

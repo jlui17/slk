@@ -25,10 +25,10 @@ for (const n of ['head', 'thread', 'box', 'outcomes', 'list', 'channel-head', 'c
 const slk = await stub({ part, versions, parts: Object.keys(versions), streams, action: (b, res) => { res.statusCode = 202; res.end(); } });
 
 const tab = await browser({ width: 1440, height: 900 });
-const { cdp, js, size, asReader, scriptErrors } = tab;
+const { js, size, asReader, scriptErrors } = tab;
 await size(1440, 900);
-await cdp('Page.navigate', { url: slk.url });
-await sleep(1000);
+await tab.open(slk.url);
+await tab.seen();
 const { look } = await lookOf(tab);
 
 // boxes is where each slot of the frame is drawn: its left edge and

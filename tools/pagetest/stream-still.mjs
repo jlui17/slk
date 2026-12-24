@@ -236,8 +236,8 @@ async function enterState(st) {
   }
   if (!reloads) await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: monitor });
   reloads++;
-  await page.cdp('Page.reload', {});
-  await sleep(1500);
+  await page.reload();
+  await page.seen();
   await reset({ thread: true, w: 1440 });
   await caughtUp(5000);
 }

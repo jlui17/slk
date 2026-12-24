@@ -152,8 +152,8 @@ const changes = {
 // press), the channel at its newest; then where slk's change brings the
 // mention: made once and undone at once, so it is never still there.
 async function fresh(change) {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(REC);
   await page.asReader(toBottom);
@@ -417,8 +417,8 @@ cells.held = async (r) => {
 // the bottom, then his scroll to the bottom, and a click 150 ms after its
 // scroll event acts.
 async function his(r, scroll, wait = 150) {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(REC);
   await page.asReader(toBottom);
@@ -538,8 +538,8 @@ const inBox = {
 // before his pointer comes to rest): a control a script focuses holds his
 // keys (the page's hold).
 async function notHis(r, put, { prep, settle = 300 } = {}) {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(REC);
   await page.asReader(toBottom);
@@ -801,8 +801,8 @@ const acts = new Set(['his-key', 'his-drag', 'his-drag-late']);
 // record to judge it by, it came there now, and the click does nothing
 // and says why.
 cells['no-record'] = async (r) => {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(REC);
   await page.asReader(toBottom);
@@ -868,8 +868,8 @@ cells['no-record'] = async (r) => {
 // after it does nothing and says why, and a click once clickWaits says 0
 // acts.
 cells['his-j'] = async (r) => {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(REC);
   await page.asReader(toBottom);
@@ -912,8 +912,8 @@ cells['his-j'] = async (r) => {
 const selectedAt = (xy) => js(`document.elementFromPoint(${xy[0]}, ${xy[1]})?.closest('article.msg')?.classList.contains('sel') || false`);
 
 cells['measure-takes-own'] = async (r) => {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(REC);
   await page.asReader(toBottom);
@@ -980,8 +980,8 @@ const TRACE = (xy) => `(() => {
 // mention's message is short again: from the short layout, the link's
 // place against the mention's message's top.
 async function tall(by) {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(REC);
   await page.asReader(toBottom);
@@ -1096,8 +1096,8 @@ let pictures = 0;
 let pictureShift = null; // how far the header moves what lies below the picture
 async function pictureSetup(above = 200) {
   const name = `so${++pictures}`;
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(REC);
   await page.asReader(toBottom);
@@ -1298,8 +1298,8 @@ for (const [name, W, at] of [['wheel-then-move-300', 300, linkNear], ['wheel-far
 // seen it scroll.
 const VS = '.vstream';
 async function drafts() {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true, view: 'drafts' });
   await js(REC);
   if (!(await untilFast("document.querySelectorAll('.vin .vrow').length >= 20", 3000))) throw new Error('the Drafts view did not open');
@@ -1439,8 +1439,8 @@ cells['hover-same-frame'] = async (r) => {
 // again once the section is out of the window: never in view since.
 cells['pinned-after-wheel'] = async (r) => {
   try {
-    await page.cdp('Page.reload', {});
-    await sleep(1200);
+    await page.reload();
+    await page.seen();
     await h.reset({ width: 1440, thread: true });
     await js(REC);
     await page.asReader(toBottom);
@@ -1580,8 +1580,8 @@ for (const [name, ms] of [['wheel-then-timer', 395], ['wheel-timer-same-frame', 
   cells[name] = async (r) => {
     try {
       const W = 300;
-      await page.cdp('Page.reload', {});
-      await sleep(1200);
+      await page.reload();
+      await page.seen();
       await h.reset({ width: 1440, thread: true });
       await js(REC);
       await page.asReader(toBottom);

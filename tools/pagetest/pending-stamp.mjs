@@ -28,7 +28,7 @@
 // as staged, fails it as the test missed its moment.
 // Both run under element timing and again with no 'element' entries (the
 // frames clock): paint-held holds either. Invented content.
-import { check, done, deadlineIn, sleep } from './lib.mjs';
+import { check, done, deadlineIn } from './lib.mjs';
 import { reset, caughtUp } from './holdwalk/table.mjs';
 import { page, js, state, s, until } from './layers/setup.mjs';
 import { paintHeld } from './paint/held.mjs';
@@ -71,8 +71,8 @@ const TOASTS = `(() => {
 })()`;
 
 async function scrollCell() {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await reset({ thread: true, w: 1440 });
   await page.endHold();
   state.extra = { channel: fillers };

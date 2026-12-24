@@ -74,8 +74,8 @@ const forget = () => cdp('Network.clearBrowserCookies');
 const scriptErrors = () => tab.scriptErrors();
 async function load() {
   state.outcomes = [];
-  await cdp('Page.navigate', { url: slk.url });
-  await sleep(1200);
+  await tab.open(slk.url);
+  await tab.seen();
   // A reload after slk moved opens held (page.js keeps the counter of his
   // last choice for the tab): he goes on.
   await tab.endHold();
@@ -130,8 +130,8 @@ check('... a reload keeps the slk look', (await root()).look === 'slk', await ro
 // slk's page server takes a free port each time slk starts: the choice
 // is kept for the host, not the port.
 const elsewhere = await stub({ part, parts: ALL });
-await cdp('Page.navigate', { url: elsewhere.url });
-await sleep(1200);
+await tab.open(elsewhere.url);
+await tab.seen();
 check('... and so does the page slk serves on another port after a restart', (await root()).look === 'slk' && elsewhere.url.split('/')[2] !== slk.url.split('/')[2], [await root(), elsewhere.url]);
 await load();
 await key('e', { ctrl: true });

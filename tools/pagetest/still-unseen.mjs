@@ -61,8 +61,8 @@ const reset = () => js("(Object.assign(window.__su, { toasts: [], scrolls: [] })
 // fresh: a new page (the still records of the time before would hold a
 // press), the channel at its newest, the mention marked.
 async function fresh() {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(REC);
   await page.asReader(toBottom);

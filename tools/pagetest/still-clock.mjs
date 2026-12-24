@@ -182,12 +182,12 @@ const STAGE = `(() => {
 const inBox = (b, x, y) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
 const missed = (why) => new Error(`the test missed its moment: ${why}`);
 
-// fresh reloads the page, once it is drawn (a busy machine takes more
-// than the 1.2 s below), and brings the mention to the middle of the
-// stream, still for a second.
+// fresh reloads the page, once it is drawn and seen (a busy machine
+// takes more than the 1.2 s it slept), and brings the mention to the
+// middle of the stream, still for a second.
 async function fresh() {
   await page.reload();
-  await sleep(1200);
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(STAGE);
   await page.asReader(`(() => { const s = document.querySelector('#chan-stream'); const b = s.getBoundingClientRect(); s.scrollTop += ${MENTION}.getBoundingClientRect().top - (b.top + b.height / 2); })()`);

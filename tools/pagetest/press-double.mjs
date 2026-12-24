@@ -120,8 +120,8 @@ const initSource = `(() => {
   }).observe(document, { childList: true, subtree: true });
 })()`;
 await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: initSource });
-await page.cdp('Page.reload', {});
-await sleep(1500);
+await page.reload();
+await page.seen();
 
 const toastSpy = () => js(`(() => { window.__toasts = []; window.__ev = []; window.__landed = 0; if (!window.__toastSpy) { window.__toastSpy = 1; const t = slk.toast; slk.toast = (x, k) => (window.__toasts.push(String(x)), t.call(slk, x, k)); } return 0; })()`);
 const center = (q) => js(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(q)})) { const r = e.getBoundingClientRect(); if (!r.width || !r.height || r.top < 60 || r.bottom > innerHeight - 60) continue; const x = Math.round(r.left + Math.min(r.width / 2, 30)), y = Math.round(r.top + r.height / 2); const at = document.elementFromPoint(x, y); if (at && (e.contains(at) || at === e)) return [x, y]; } return null; })()`);
@@ -189,12 +189,12 @@ async function fresh(t) {
   await closeOtherTabs();
   state.extra = { channel: ORIGINAL };
   Object.assign(state, { list: null, parts: {}, threadsView: null, jumpRows: null, view: '', slow: null });
-  await page.cdp('Page.reload', {});
-  await sleep(1500);
+  await page.reload();
+  await page.seen();
   state.drop = new Set();
   try { await reset({ thread: true, w: W }); } catch (e) {
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await page.reload();
+    await page.seen();
     await reset({ thread: true, w: W });
   }
   s.push('channel', 'list', 'workspaces', 'view-threads');
@@ -402,8 +402,8 @@ async function question(l, ans, rep) {
     state.extra = {};
     await page.size(W, H);
     await closeOtherTabs();
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await page.reload();
+    await page.seen();
     state.drop = new Set();
     await reset({ thread: true, w: W });
     for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();

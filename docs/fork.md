@@ -9847,6 +9847,33 @@ One composer: the page's boxes are slk's boxes
   cursor (`movedCaret`, `compose.movedOffset`). A write made for one
   conversation lands there even when slk has switched since. A reload or
   a closed pane writes what slk has not taken on a `keepalive` request.
+  While the page is leaving, a write still waiting behind an unanswered
+  one is not posted: the leaving write carries the rest, after the write
+  on its way. A write slk refuses then is undone as always, so the
+  leaving write starts from what slk's box holds; one with no answer
+  stays, since the browser ends that wait for a write that may have
+  arrived. Before, the waiting write was left to the page that was
+  going, which posted it or not by the order in which the browser ended
+  the first request and ran `pagehide`. The leaving write travels on a
+  request of its own and can reach slk before the write it follows:
+  slk keeps a leaving write that names one it has not seen
+  (`draftAck.early`) and takes it when that one comes; a later write
+  from the page takes its place. Only the leaving write is kept: the
+  others go one after another and cannot overtake, and one that names a
+  write slk does not know (slk restarted under the page) must be taken
+  and not applied, for the ack to have the page write its text again.
+  A leaving write kept this way while slk holds the box back is not put
+  aside for the hold's end until the write it follows comes. The page
+  is leaving (`slk.leaving`, stream.js) from
+  `beforeunload` or `pagehide`. A page that stayed after a
+  `beforeunload` (a link handed to another program, a download) is back
+  to writing when it is still here 2 s later, at a key or typing, and
+  at `pageshow`: the writes that waited go, and one with no answer is
+  written again. No event says a page stayed, hence the timer; a
+  shorter one only posts a waiting write from a page slow to go, as
+  before this rule. A page that goes with no `beforeunload` is leaving
+  only once `pagehide` runs: a waiting write whose turn came before
+  that is posted as before.
 - **A send goes only when slk's box holds exactly the text sent**
   (`pageCompose`): the page writes its last change and sends after it.
 - **Completion uses slk's own lists.** `@`, `#` and `:` (two letters
@@ -12484,9 +12511,16 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   `Page.navigate` while 15 other checks held slots. After 30 s `drawn`
   throws what the page still waits for. `PAGE_TEST_SLOW_START=1500`
   answers each page's first pull that much later, and a check that
-  waits for a time fails under it. Rejected: longer sleeps, which only
-  move the load at which the check fails and cost every run their
-  length.
+  waits for a time fails under it. `static.mjs` refuses a
+  `Page.navigate`, `Page.reload` or `location.reload` in a check but
+  in the files its `rawLoads` lists with their reasons (an address
+  that must not load, a cell that acts before the first paint), and a
+  sleep after one of those. A sleep right after `open` or `reload`
+  comes after the first draw, and stands for something the check does
+  not name: 25 files have one (`sleepsAfterLoad` counts them by file),
+  each owed a wait for the thing itself, and no file gains one.
+  Rejected: longer sleeps, which only move the load at which the check
+  fails and cost every run their length.
 - **A hold never comes back by itself**: with `PAGE_TEST_HOLD_REPEAT=1`,
   `lib.mjs` notes the act of his (a key, a press, or a key run as his,
   `asReader`) that raised each hold, and after `endHold` does that act

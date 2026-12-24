@@ -54,7 +54,7 @@ const pageURL = slk.url;
 
 // ---------- headless Chrome over the DevTools protocol ----------
 const tab = await browser({ width: 1440, height: 900 });
-const { cdp, js, type, mouse, shot, size, consoleLines } = tab;
+const { js, type, mouse, shot, size, consoleLines } = tab;
 const key = async (k, o) => { await tab.key(k, o); await settle(); };
 const click = async (sel) => { await tab.click(sel, { scroll: true }); await settle(); };
 async function settle() { await sleep(200); }
@@ -70,8 +70,8 @@ function answer(id, st, why = '') { state.outcomes.push([id, st, why]); push('ou
 async function scene(name) { state.scene = name; push(...ALL); await sleep(400); }
 
 await size(1440, 900);
-await cdp('Page.navigate', { url: pageURL });
-await sleep(1200);
+await tab.open(pageURL);
+await tab.seen();
 
 // ---------- 1440: list, channel and thread ----------
 const cols = () => js(`(() => { const d = (id) => getComputedStyle(document.getElementById(id)).display; return { list: document.getElementById('list').offsetWidth, chan: d('col-chan'), main: d('col-main') }; })()`);

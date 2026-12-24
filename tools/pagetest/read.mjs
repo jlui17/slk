@@ -63,8 +63,8 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.__skew = 0;
   moved(PerformanceElementTiming.prototype, 'presentationTime', () => window.__noPresentation);
 }` });
 await size(1440, 440);
-await cdp('Page.navigate', { url: slk.url });
-await sleep(1500);
+await tab.open(slk.url);
+await tab.seen();
 // Each of the page's markers (whenShown): its number and its times, as the
 // page reads them; and the marker live when the banner was last drawn.
 await js(`(() => { window.__marked = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.identifier.startsWith('shown-')) window.__marked.push({ n: +e.identifier.slice(6), presentation: e.presentationTime, render: e.renderTime }); }).observe({ type: 'element', buffered: true }); new MutationObserver(() => { window.__bannerMark = +[...document.documentElement.querySelectorAll(':scope > .shown-mark')].at(-1)?.getAttribute('elementtiming').slice(6); }).observe(document.getElementById('held'), { childList: true }); })()`);
@@ -324,8 +324,9 @@ check(`${fullW}, on your own reply: the full key line gives Mark unread up first
 
 // ---------- the page going away ----------
 n = looks().length;
-await cdp('Page.navigate', { url: 'about:blank' });
-await sleep(800);
+await tab.open('about:blank');
+// The page that went says so as it goes: its report is on its way.
+for (let i = 0; i < 100 && looks().length <= n; i++) await sleep(20);
 check('a page that goes away says nobody is looking', looks().length > n && seen() === '', looks().slice(n));
 
 const errors = tab.scriptErrors();

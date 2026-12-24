@@ -1394,9 +1394,7 @@ async function walkCells(walked, least) {
           ok = {};
         }
         await caughtUp();
-        await page.cdp('Page.reload', {});
-        await sleep(300);
-        await until(() => js('typeof slk !== "undefined" && !!slk.chosen()').catch(() => false), 5000);
+        await page.reload();
         await sleep(500);
         causes.push(c.reload === 'a new slk' ? 'restart' : 'reload');
       }

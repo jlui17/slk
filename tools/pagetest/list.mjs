@@ -74,7 +74,7 @@ const pageURL = slk.url;
 
 // ---------- headless Chrome over the DevTools protocol ----------
 const tab = await browser({ width: 760, height: 900 });
-const { cdp, js, type, mouse, shot, size, consoleLines } = tab;
+const { js, type, mouse, shot, size, consoleLines } = tab;
 const key = tab.key;
 const click = (sel) => tab.click(sel);
 const sel = () => js(`(() => { const s = [...document.querySelectorAll('.msg.sel')]; return { ids: s.map((e) => e.id), act: s.map((e) => e.classList.contains('act')), bar: s.map((e) => [...e.querySelectorAll(':scope > .acts button')].map((b) => b.dataset.action)) }; })()`);
@@ -87,8 +87,8 @@ async function settle() { await sleep(250); }
 
 
 await size(760, 900);
-await cdp('Page.navigate', { url: pageURL });
-await sleep(1000);
+await tab.open(pageURL);
+await tab.seen();
 
 // ---------- the list ----------
 const L = () => js(`(() => {
@@ -114,8 +114,8 @@ const L = () => js(`(() => {
 })()`);
 
 await size(760, 900);
-await cdp('Page.navigate', { url: pageURL });
-await sleep(1000);
+await tab.open(pageURL);
+await tab.seen();
 
 // P1.5: under 900 px the t3 look's Slack view shows the pinned sidebar
 // and one column, the keyboard's (spec 8; picker.mjs and pinned.mjs check

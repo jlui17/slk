@@ -153,8 +153,62 @@ func TestPageDraft_LateWritesAreNotTaken(t *testing.T) {
 	}
 }
 
+// The write a page makes as it leaves follows the write that was on its
+// way (After), on a request of its own: slk's box holds the whole text
+// whichever of the two reaches slk first.
+func TestPageDraft_ALeavingWriteBeforeTheWriteItFollows(t *testing.T) {
+	onItsWay := gui.Draft{Page: testPage, Seq: 1, Base: "", Text: "first part", Typed: true}
+	leaving := gui.Draft{Page: testPage, Seq: 3, After: 1, Base: "first part", Text: "first part second part", Gone: true}
+	deliver := func(app *App, w gui.Draft) {
+		app.Update(threadPageActionMsg{act: gui.Action{Type: gui.ActionDraft, ID: "d", Target: gui.Target{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.0"}, Args: &w}})
+	}
+	for name, order := range map[string][]gui.Draft{
+		"the write on its way first": {onItsWay, leaving},
+		"the leaving write first":    {leaving, onItsWay},
+	} {
+		app, _, pageURL := pageApp(t, nil)
+		for _, w := range order {
+			deliver(app, w)
+		}
+		if v := app.threadCompose.Value(); v != "first part second part" {
+			t.Errorf("%s: slk's box holds %q, want the whole text", name, v)
+		}
+		if page := pageThread(t, pageURL); !strings.Contains(page, `data-acks="page-a:3:3"`) {
+			t.Errorf("%s: the acks do not say both were taken and applied:\n%s", name, page)
+		}
+	}
+	// One whose write never comes waits, and gives way to the page's
+	// next write from what slk's box holds.
+	app, _, _ := pageApp(t, nil)
+	deliver(app, leaving)
+	if v := app.threadCompose.Value(); v != "" {
+		t.Fatalf("slk's box holds %q before the write the leaving one follows came", v)
+	}
+	deliver(app, gui.Draft{Page: testPage, Seq: 4, Base: "", Text: "typed again"})
+	if v := app.threadCompose.Value(); v != "typed again" {
+		t.Errorf("slk's box holds %q, want the page's next write", v)
+	}
+	deliver(app, onItsWay)
+	if v := app.threadCompose.Value(); v != "typed again" {
+		t.Errorf("a write older than the last taken changed slk's box to %q", v)
+	}
+}
+
 // While slk hands its box to something that writes it back (a file
 // being sent, an external editor), the part says so and writes wait.
+// slk forgets where a page's writes stand (a restart, 16 other boxes
+// written since) while the page lives on. Its next write follows one slk
+// no longer knows: slk takes it without applying it, and the ack tells
+// the page to write its text again.
+func TestPageDraft_AWriteAfterSlkForgotThePage(t *testing.T) {
+	app, _, pageURL := pageApp(t, nil)
+	w := gui.Draft{Page: testPage, Seq: 6, After: 5, Base: "one", Text: "one two"}
+	app.Update(threadPageActionMsg{act: gui.Action{Type: gui.ActionDraft, ID: "d", Target: gui.Target{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.0"}, Args: &w}})
+	if page := pageThread(t, pageURL); !strings.Contains(page, `data-acks="page-a:6:0"`) {
+		t.Errorf("the acks do not say the write was taken and not applied:\n%s", page)
+	}
+}
+
 func TestPageDraft_HoldsWhileTheBoxIsBusy(t *testing.T) {
 	for name, busy := range map[string]func(*App, bool){
 		"uploading":       func(app *App, on bool) { app.threadCompose.SetUploading(on) },

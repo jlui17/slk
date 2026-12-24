@@ -49,10 +49,17 @@ type pageDrafts struct {
 type draftAck struct {
 	key core.DraftKey
 	gui.DraftAck
+	// early is a leaving write (Gone) that came before the write it
+	// follows (its After is past Taken): it travels on a request of its
+	// own and may reach slk first. It is taken when that write has come,
+	// and gives way to any newer write taken meanwhile. Any other write
+	// that names one slk has not seen is taken and not applied, so the
+	// ack has the page write its text again (slk forgot the page).
+	early *gui.Draft
 }
 
 // ack is page's entry for key, made when it first writes there.
-func (d *pageDrafts) ack(page string, key core.DraftKey) *gui.DraftAck {
+func (d *pageDrafts) ack(page string, key core.DraftKey) *draftAck {
 	i := slices.IndexFunc(d.acks, func(a draftAck) bool { return a.Page == page && a.key == key })
 	a := draftAck{key: key, DraftAck: gui.DraftAck{Page: page}}
 	if i >= 0 {
@@ -62,7 +69,7 @@ func (d *pageDrafts) ack(page string, key core.DraftKey) *gui.DraftAck {
 		d.acks = slices.Delete(d.acks, 0, 1)
 	}
 	d.acks = append(d.acks, a)
-	return &d.acks[len(d.acks)-1].DraftAck
+	return &d.acks[len(d.acks)-1]
 }
 
 // acksFor is where every page's writes into key's box stand, for its
@@ -97,6 +104,27 @@ func (a *App) pageDraft(act gui.Action) (tea.Cmd, pageOutcome) {
 	if w.Seq <= ack.Taken {
 		return nil, pageOutcome{} // a write slk took already
 	}
+	if w.Gone && w.After > ack.Taken {
+		if ack.early == nil || w.Seq > ack.early.Seq {
+			early := *w
+			ack.early = &early
+		}
+		return nil, pageOutcome{}
+	}
+	a.takePageDraft(key, ack, w)
+	if early := ack.early; early != nil && early.After <= ack.Taken {
+		ack.early = nil
+		if early.Seq > ack.Taken {
+			a.takePageDraft(key, ack, early)
+		}
+	}
+	return nil, pageOutcome{}
+}
+
+// takePageDraft takes w, the next write of ack's page into key's box,
+// and applies it when it was made from the last write slk applied.
+func (a *App) takePageDraft(key core.DraftKey, ack *draftAck, w *gui.Draft) {
+	d := &a.threadPage.drafts
 	ack.Taken = w.Seq
 	d.gen++
 	if a.pageDraftHold(key) != "" && w.Gone {
@@ -106,7 +134,7 @@ func (a *App) pageDraft(act gui.Action) (tea.Cmd, pageOutcome) {
 		d.held[key] = *w
 	}
 	if (w.After != 0 && w.After != ack.Applied) || a.pageDraftHold(key) != "" {
-		return nil, pageOutcome{}
+		return
 	}
 	now, _ := a.pageDraftText(key)
 	text := w.Text
@@ -123,7 +151,6 @@ func (a *App) pageDraft(act gui.Action) (tea.Cmd, pageOutcome) {
 	if w.Typed && text != now && key.TeamID == a.activeTeamID {
 		a.typingOut.MaybeSend(key.ChannelID)
 	}
-	return nil, pageOutcome{}
 }
 
 // applyHeldDrafts writes into slk's box what a page that went away

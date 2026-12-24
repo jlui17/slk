@@ -49,8 +49,8 @@ const rows = [];
 for (let rep = 1; rep <= REPS; rep++) {
   const r = { rep };
   try {
-    await page.cdp('Page.reload', {});
-    await sleep(1200);
+    await page.reload();
+    await page.seen();
     await h.reset({ width: 1440, thread: true });
     await js(REC);
     await page.asReader(toBottom);

@@ -77,8 +77,40 @@
   // slk stopped: the draft writes on their way and the one pagehide makes
   // (box.js) must still go, or the last thing typed is lost.
   let leaving = false;
-  addEventListener('beforeunload', () => (leaving = true));
-  addEventListener('pageshow', () => (leaving = false));
+  // A beforeunload does not always end in the page going (a link the
+  // browser hands to another program, a download). The page stayed when
+  // it is still here staysAfter ms later, when the reader types or
+  // presses a key, and when it shows again. A longer staysAfter only
+  // delays the writes of a page that stayed, which box.js holds while
+  // the page is leaving; a shorter one gives a page that is slow to go
+  // back to writing as if it stayed, which pagehide then marks again.
+  const staysAfter = 2000;
+  let stays = 0;
+  const onStayed = [];
+  const stayed = () => {
+    clearTimeout(stays);
+    if (!leaving) return;
+    leaving = false;
+    for (const resume of onStayed.splice(0)) resume();
+  };
+  addEventListener('beforeunload', () => {
+    leaving = true;
+    clearTimeout(stays);
+    stays = setTimeout(stayed, staysAfter);
+  });
+  // A page can go with no beforeunload, and after typing cleared the
+  // mark: pagehide sets it too.
+  addEventListener('pagehide', () => {
+    clearTimeout(stays);
+    leaving = true;
+  });
+  addEventListener('pageshow', stayed);
+  addEventListener('input', stayed, true);
+  addEventListener('keydown', stayed, true);
+  slk.leaving = () => leaving;
+  // stayed settles once the page is not leaving: at once, or when a page
+  // that was leaving stayed. It never settles for a page that goes.
+  slk.stayed = () => (leaving ? new Promise((resume) => onStayed.push(resume)) : Promise.resolve());
 
   // streamDown says whether slk.post may not send now: the stream is down.
   // slk.post still lets through the writes the page makes as it goes away.

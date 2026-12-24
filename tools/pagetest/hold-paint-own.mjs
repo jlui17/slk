@@ -207,8 +207,8 @@ const draftIn = (selector) => {
 // page keeps for that conversation (box.js, stashed) would stand in for
 // slk's saved draft.
 const reload = async () => {
-  await page.cdp('Page.reload', {});
-  await sleep(1500);
+  await page.reload();
+  await page.seen();
 };
 // rowCell runs one cell of a row (mode: own, miss, missPinned, beyond,
 // none, press; draft: his own answer, which also shows another

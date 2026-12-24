@@ -12,15 +12,40 @@ import { stub, browser, check, done, sleep, esc } from './lib.mjs';
 const state = { team: 'T1', channel: 'C1', ts: '1.0', outcomes: [], hold: '' };
 const slots = { 'C1/1.0': '' };
 const acks = {};
-let draftDelay = 0;
+// held: while an array, slk answers no draft write (slk slow to answer):
+// each waits there in the order it came, until answerHeld answers them,
+// in that order or the one it is given. draftAnswer is how slk answers a
+// draft write: '' takes it, 'busy' refuses it with 503 as a full queue
+// does (internal/gui/actions.go), 'none' ends the request with no answer,
+// 'lost' answers 202 and takes nothing (slk stopped with the write in
+// its queue).
+let held = null;
+let draftAnswer = '';
+function answerHeld(order = (h) => h) {
+  const h = held;
+  held = null;
+  for (const answer of order(h)) answer();
+}
 const taken = []; // every draft write in the order slk took it
 
 // takeDraft is pageDraft, with MergeText's case for equal texts.
 function takeDraft(b) {
   const key = `${b.channel}/${b.thread}`;
-  const a = ((acks[key] ||= {})[b.page] ||= { taken: 0, applied: 0 });
-  taken.push({ seq: b.seq, after: b.after, base: b.base, text: b.text, ackBefore: { ...a } });
+  const a = ((acks[key] ||= {})[b.page] ||= { taken: 0, applied: 0, early: null });
+  taken.push({ seq: b.seq, after: b.after, base: b.base, text: b.text, gone: !!b.gone, ackBefore: { taken: a.taken, applied: a.applied } });
   if (b.seq <= a.taken) return;
+  if (b.gone && b.after > a.taken) {
+    if (!a.early || b.seq > a.early.seq) a.early = b;
+    return;
+  }
+  takeNext(key, a, b);
+  const early = a.early;
+  if (early && early.after <= a.taken) {
+    a.early = null;
+    if (early.seq > a.taken) takeNext(key, a, early);
+  }
+}
+function takeNext(key, a, b) {
   a.taken = b.seq;
   if (b.after && b.after !== a.applied) return;
   const now = slots[key] ?? '';
@@ -44,12 +69,23 @@ const slk = await stub({
   parts: ['head', 'thread', 'box', 'outcomes'],
   action: (b, res) => {
     if (b.type === 'draft') {
-      setTimeout(() => {
+      const answer = () => {
+        if (draftAnswer === 'none') return res.destroy();
+        if (draftAnswer === 'lost') {
+          res.statusCode = 202;
+          return res.end();
+        }
+        if (draftAnswer === 'busy') {
+          res.statusCode = 503;
+          return res.end('slk is busy. Try again in a moment.');
+        }
         takeDraft(b);
         res.statusCode = 202;
         res.end();
         slk.push('box');
-      }, draftDelay);
+      };
+      if (held) held.push(answer);
+      else setTimeout(answer);
       return;
     }
     res.statusCode = 202;
@@ -63,8 +99,8 @@ const boxValue = () => js('box.value');
 // drafts is the draft writes the page posted from index from on.
 const drafts = (from) => posts.slice(from).filter((p) => p.type === 'draft');
 
-await cdp('Page.navigate', { url: slk.url });
-await sleep(1000);
+await tab.open(slk.url);
+await tab.seen();
 
 // ---------- 1. a slash command that fails on Slack ----------
 // slk: pageSlash empties its box and the outcome is pending; then
@@ -113,25 +149,134 @@ async function slashFails(order) {
 await slashFails('box first');
 await slashFails('one batch');
 
-// ---------- 2. a reload while a write is on its way ----------
-// A write in flight (slk slow to answer it) and a reload right after more
-// typing: the keepalive write follows one slk has not taken.
-await js('box.value = ""; box.dispatchEvent(new Event("input"))');
-slots['C1/1.0'] = '';
-push('box');
-await sleep(600);
-await tab.endHold(); // slk's change above, if it moved the keys
-await tab.asReader('box.focus()');
-draftDelay = 400;
-taken.length = 0;
+// ---------- 2. a page that leaves while a write is on its way ----------
+// slk is slow to answer a write, more is typed, and the page reloads
+// before the answer: the first write is on its way, the next waits behind
+// it in the page (box.js, draftChain) and is not posted, and the write
+// the page makes as it leaves carries the rest. slk answers only once
+// the page is drawn again, so that order holds however busy the machine
+// is; the leaving write travels on a request of its own, so slk gets the
+// two in either order.
+const whole = 'first part second part';
+const posted = (from) => drafts(from).map((p) => ({ seq: p.seq, after: p.after, base: p.base, text: p.text, gone: !!p.gone }));
+// empty puts the box and slk's slot back to nothing, the cursor in the box.
+async function empty() {
+  await js('box.value = ""; box.dispatchEvent(new Event("input"))');
+  slots[key()] = '';
+  push('box');
+  await sleep(600);
+  await tab.endHold(); // slk's change above, if it moved the keys
+  await tab.asReader('box.focus()');
+}
+// watch has the page list its draft posts and count the answers it has
+// handled (slk.posted, a task after the answer's own handlers), so a row
+// goes on only once the page saw an answer.
+const watch = () => js(`(window.__drafts = { posts: [], answered: 0 }, window.__watched ||= (slk.posted((a, res) => { if (a.type !== 'draft') return; window.__drafts.posts.push({ seq: a.seq, after: a.after, gone: !!a.gone }); res.then(() => setTimeout(() => window.__drafts.answered++)); }), 1), 0)`);
+const answered = async (n) => { for (let i = 0; i < 250 && (await js('window.__drafts.answered')) < n; i++) await sleep(20); };
+const heldAre = async (n) => { for (let i = 0; i < 150 && held.length < n; i++) await sleep(20); };
+const slotIs = async (text, tries = 150) => { for (let i = 0; i < tries && slots[key()] !== text; i++) await sleep(20); };
+const leave = (name) => js(`(dispatchEvent(new Event(${JSON.stringify(name)})), 0)`);
+
+async function leaveMidWrite(order) {
+  await empty();
+  held = [];
+  taken.length = 0;
+  const from = posts.length;
+  await type('first part');
+  await sleep(350); // past writeEvery: the next write is made at once, behind the first
+  await type(' second part');
+  await sleep(20);
+  await tab.reload();
+  await heldAre(2);
+  answerHeld(order);
+  await slotIs(whole);
+  return posted(from);
+}
+let left = await leaveMidWrite();
+check('a reload while a write is on its way keeps everything typed in slk\'s box', slots[key()] === whole, { slot: slots[key()], taken });
+check('... in two writes: the one on its way, and one as the page goes that follows it from its text', left.length === 2 && left[0].text === 'first part' && !left[0].gone && left[1].gone && left[1].after === left[0].seq && left[1].base === 'first part' && left[1].text === whole, left);
+left = await leaveMidWrite((h) => h.toReversed());
+check('... and slk keeps everything when the write the page made as it left reaches it first', slots[key()] === whole && taken.length === 2 && taken[0].gone && !taken[1].gone, { slot: slots[key()], taken });
+
+// A write slk refuses as the page leaves (503: its queue is full) never
+// reached its box: the leaving write carries its text, from what slk's
+// box holds.
+await empty();
+await watch();
+held = [];
+let from = posts.length;
+await type('refused, kept');
+await heldAre(1);
+await leave('beforeunload');
+draftAnswer = 'busy';
+answerHeld();
+draftAnswer = '';
+await answered(1);
+await tab.reload();
+await slotIs('refused, kept');
+check('a write slk refused as the page was leaving reaches slk\'s box as the page goes', slots[key()] === 'refused, kept', { slot: slots[key()], writes: posted(from) });
+
+// A beforeunload does not always end in the page going (a link the
+// browser hands to another program, a download). A page that stayed ends
+// where it would have with no beforeunload, with nothing typed since: a
+// write that waited goes, and one that got no answer is written again.
+await empty();
+from = posts.length;
+await js(`(box.value = 'waited, went', box.dispatchEvent(new Event('input')), dispatchEvent(new Event('beforeunload')), 0)`);
+await slotIs('waited, went', 300);
+check('a page that was about to leave and stayed posts the write that waited, with nothing typed since', slots[key()] === 'waited, went', { slot: slots[key()], writes: posted(from) });
+
+// The browser sends a request whose connection broke once more by itself:
+// slk answers none of them until the page saw there was no answer, so the
+// text can only come from a write the page made again.
+await empty();
+await watch();
+held = [];
+from = posts.length;
+await type('no answer, kept');
+await heldAre(1);
+await leave('beforeunload');
+draftAnswer = 'none';
+answerHeld();
+await answered(1);
+draftAnswer = '';
+await slotIs('no answer, kept', 400);
+left = posted(from);
+check('... and writes again the write that got no answer, with nothing typed since', slots[key()] === 'no answer, kept' && left.at(-1).seq > left[0].seq, { slot: slots[key()], writes: left });
+
+// A pagehide with no beforeunload before it marks the page as leaving
+// too: the write that waits is not posted, the leaving write carries it.
+// The page is still here (the event is the check's), so it can say what
+// it posted once it saw slk's answers.
+await empty();
+await watch();
+held = [];
 await type('first part');
-await sleep(350); // the timer's write waits on the first in the chain
+await sleep(350);
 await type(' second part');
-await sleep(20);
-await cdp('Page.reload');
-await sleep(1500);
-draftDelay = 0;
-check('a reload while a write is on its way keeps everything typed in slk\'s box', slots['C1/1.0'] === 'first part second part', { slot: slots['C1/1.0'], taken });
+await heldAre(1);
+await leave('pagehide');
+await heldAre(2);
+answerHeld();
+await answered(2);
+const gone = await js('window.__drafts.posts');
+await slotIs(whole);
+check('a pagehide with no beforeunload: the write that waited is not posted, and the leaving write carries it', gone.length === 2 && !gone[0].gone && gone[1].gone && gone[1].after === gone[0].seq && slots[key()] === whole, { slot: slots[key()], gone });
+await tab.reload();
+await tab.seen();
+
+// The page outlives slk (slk gui restarts under it): a write slk queued
+// and never took stays pending in the page, and what is typed next
+// follows a write slk does not know. slk takes that one without applying
+// it, and its ack has the page write its text again.
+await empty();
+draftAnswer = 'lost';
+await type('first part');
+await sleep(350);
+draftAnswer = '';
+await type(' second part');
+await slotIs(whole, 300);
+check('a write that follows one slk never took is taken, and the page writes its text again', slots[key()] === whole, { slot: slots[key()], acks: acks[key()] });
 
 // ---------- 3. which writes say the user typed ----------
 // Only a write of what the user typed tells slk to say "typing". A key
@@ -152,8 +297,8 @@ async function typeThenWait(text) {
   return mark;
 }
 let mark = await typeThenWait('ab');
-await cdp('Page.reload');
-await sleep(1500);
+await tab.reload();
+await tab.seen();
 let ws = drafts(mark);
 check('typing writes say so: the first key\'s write is typed', ws[0]?.text === 'a' && ws[0].typed === true, ws);
 check('the write a reload makes is not typing', ws.length === 2 && ws[1].text === 'ab' && !ws[1].typed, ws);
@@ -179,8 +324,8 @@ mark = posts.length;
 await type(', and the page');
 await sleep(600);
 const during = drafts(mark).length;
-await cdp('Page.reload');
-await sleep(1500);
+await tab.reload();
+await tab.seen();
 ws = drafts(mark);
 check('a box slk holds back writes nothing while the page is open', during === 0, ws);
 check('a reload hands slk what was typed in a box slk holds back, marked gone', ws.length === 1 && ws[0].text === 'in slk, and the page' && ws[0].base === 'in slk' && ws[0].gone === true, ws);
@@ -255,6 +400,17 @@ push('box', 'outcomes');
 await sleep(500);
 b = await js('({ value: box.value })');
 check('a box slk drew before it took the send, in the commit before the send\'s: the sent text is not put back', b.value === '', b);
+
+// ---------- 8. a page that was about to leave and stayed ----------
+// A beforeunload does not always end in the page going (a link the
+// browser hands to another program, a download). No write is posted
+// while the page is leaving (box.js): one typed after it stayed is.
+await reset();
+await js('(dispatchEvent(new Event("beforeunload")), 0)');
+mark = posts.length;
+await type('still here');
+for (let i = 0; i < 150 && slots[key()] !== 'still here'; i++) await sleep(20);
+check('a page that was about to leave and stayed writes what is typed next', slots[key()] === 'still here', { slot: slots[key()], writes: drafts(mark) });
 
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);

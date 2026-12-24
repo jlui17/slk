@@ -140,8 +140,14 @@ async function fresh(cell) {
   state.outcomes = state.outcomes.map(([id, st, why]) => [id, st === 'pending' ? 'done' : st, why]);
   s.push('outcomes');
   await aFrame();
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  // A test browser that draws no frame after the reload fails this cell
+  // and not the cells after it.
+  try {
+    await page.reload();
+    await page.seen();
+  } catch (e) {
+    bad.push([cell, `${e.message} (the test browser)`]);
+  }
   if (!(await aFrame())) bad.push([cell, 'no frame in 10 s after the reload (the test browser)']);
   await reset({ thread: true, w: 1440 });
   await page.endHold();

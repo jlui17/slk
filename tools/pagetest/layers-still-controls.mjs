@@ -36,8 +36,8 @@ const closeOtherTabs = async () => {
 async function fresh(w) {
   await page.size(w, 900);
   await closeOtherTabs();
-  await page.cdp('Page.reload', {});
-  await sleep(1500);
+  await page.reload();
+  await page.seen();
   await reset({ thread: true, w });
   await page.endHold();
   await js('(window.__toasts = [], window.__toastOwn || (window.__toastOwn = slk.toast, slk.toast = (...a) => (window.__toasts.push(String(a[0])), window.__toastOwn(...a))), 0)');

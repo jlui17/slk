@@ -162,12 +162,7 @@ async function reset({ thread = true, w = 1440 } = {}) {
 // code that moves his keys with the window is the same in both looks.
 export const slkLook = (on) => js(on ? "(document.cookie = 'slk.page.look=slk; path=/', 0)" : "(document.cookie = 'slk.page.look=; path=/; max-age=0', 0)");
 
-export async function reload() {
-  await js('(window.__before = 1, 0)');
-  await page.cdp('Page.reload', {});
-  const up = await until(() => js('!window.__before && typeof slk !== "undefined" && !!slk.chosen()').catch(() => false), 5000);
-  if (!up) throw new Error('the page did not load again');
-}
+export const reload = () => page.reload();
 
 // ---------- Rows: the ways the reader puts his keys somewhere ----------
 

@@ -225,8 +225,8 @@ async function fresh(c = {}) {
   for (const k of [...held.keys()]) release(k);
   await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
   await page.size(W, H);
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   state.drop = new Set();
   shown = { n: ++N, ...c };
   await reset({ thread: true, w: W });

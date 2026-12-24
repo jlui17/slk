@@ -141,7 +141,7 @@ const pageURL = slk.url;
 
 // ---------- headless Chrome over the DevTools protocol ----------
 const tab = await browser({ width: 760, height: 900 });
-const { cdp, js, type, mouse, shot, size, consoleLines } = tab;
+const { js, type, mouse, shot, size, consoleLines } = tab;
 const key = tab.key;
 const click = (sel) => tab.click(sel);
 async function typeKeys(s) { for (const c of s) await key(c); }
@@ -159,8 +159,8 @@ async function settle(ms = 300) { await sleep(ms); }
 const lastPost = () => posts.at(-1)?.body;
 
 await size(760, 900);
-await cdp('Page.navigate', { url: pageURL });
-await sleep(1000);
+await tab.open(pageURL);
+await tab.seen();
 
 // ---------- the bar and the key line ----------
 await click('#m-2\\.0 .body p');

@@ -274,8 +274,8 @@ async function altEnter() {
 }
 
 await size(760, 900);
-await cdp('Page.navigate', { url: slk.url });
-await sleep(1200);
+await tab.open(slk.url);
+await tab.seen();
 try {
   await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
 } catch {

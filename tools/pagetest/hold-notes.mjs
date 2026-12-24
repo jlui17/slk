@@ -101,9 +101,7 @@ const notForForm = new Set(['a form opened']);
 // reload loads the page again in its tab, as the reader's reload does,
 // and waits for its first paint.
 const reload = async () => {
-  await page.cdp('Page.reload', {});
-  await sleep(300);
-  await until(() => js('typeof slk !== "undefined" && !!slk.chosen()').catch(() => false), 5000);
+  await page.reload();
   await sleep(150);
 };
 

@@ -133,8 +133,8 @@ const lineStarts = async (want, atLeast) => {
 const lastPost = () => posts.at(-1)?.body;
 
 await size(760, 900);
-await cdp('Page.navigate', { url: pageURL });
-await sleep(1000);
+await tab.open(pageURL);
+await tab.seen();
 
 // ---------- 760, no thread: the channel alone ----------
 let L = await layout();
@@ -519,8 +519,7 @@ const ends = () => js(`Object.fromEntries(['channel', 'thread'].map((c) => { con
 const selectedIn = (c) => js(`document.querySelector('#${c} .msg.sel')?.id || ''`);
 const noneSelected = {};
 for (const keys of ['g g', 'G']) {
-  await cdp('Page.navigate', { url: pageURL });
-  await sleep(1000);
+  await tab.open(pageURL);
   const got = { atFirst: (await sel()).ids };
   const olderBefore = posts.filter((x) => x.body.type === 'older').length;
   for (const c of ['channel', 'thread']) {

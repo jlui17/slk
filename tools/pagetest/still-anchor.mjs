@@ -67,8 +67,8 @@ const view = () => js("(() => { const l = document.getElementById('list').getBou
 
 async function cell(r, kind, ms) {
   const order = [...Array(60).keys()];
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(TOASTS);
   state.listRows = rows(order);
@@ -138,8 +138,8 @@ async function cell(r, kind, ms) {
 // The list with 60 more rows (extra in among them, after the 40th),
 // scrolled into their middle.
 async function listUp(extra = '') {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(TOASTS);
   const order = [...Array(60).keys()];
@@ -280,8 +280,8 @@ async function unstuckWhole(r) {
 // ms after does nothing and says why.
 const FIELD = '#list .lfilter';
 async function pinnedUnstuckFilter(r) {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   await js(TOASTS);
   state.listRows = rows([...Array(60).keys()]);
@@ -318,8 +318,8 @@ async function pinnedUnstuckFilter(r) {
 // each scroll, and the pass (movedWithScroll, counted through a wrapper of
 // the test's) says his scroll moved every box with it.
 async function streamPass(r) {
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   await h.reset({ width: 1440, thread: true });
   const xy = await centreOf('#chan-stream');
   await ev('mouseMoved', xy, { button: 'none' });

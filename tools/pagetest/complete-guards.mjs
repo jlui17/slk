@@ -86,7 +86,7 @@ const sent = () => posts.filter((p) => p.type !== 'draft' && p.type !== 'complet
 
 // ---------- headless Chrome over the DevTools protocol ----------
 const tab = await browser({ width: 1440, height: 900 });
-const { cdp, js, type, shot, size } = tab;
+const { js, type, shot, size } = tab;
 const key = tab.key;
 const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
 const list = () => js(`(() => { const p = document.querySelector('.complete'); return { open: !p.hidden, lab: p.querySelector('.lab').textContent, rows: [...p.querySelectorAll('.row')].map((r) => [...r.children].map((c) => c.textContent.trim()).filter(Boolean).join(' ')), at: [...p.querySelectorAll('.row')].findIndex((r) => r.classList.contains('at')), none: p.querySelector('.none')?.textContent || '' }; })()`);
@@ -99,8 +99,8 @@ const typeKeys = async (s) => {
 };
 
 await size(1440, 900);
-await cdp('Page.navigate', { url: slk.url });
-await sleep(1000);
+await tab.open(slk.url);
+await tab.seen();
 
 // setBox puts v in the reply box with the caret at caret, as the reader
 // would.

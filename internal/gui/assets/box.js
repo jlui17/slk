@@ -53,7 +53,8 @@ const writeEvery = 300;
 // holds; base the text of slk's box that text was made from; after the
 // seq of the write whose text base is (0: base came from the box part);
 // seq the last write's number; pending the writes slk has not said it
-// took, { seq, base, after }; also the "Also send to" tick; typed that
+// took, { seq, base, after, sent } (sent: its post was made; before
+// that it waits in draftChain); also the "Also send to" tick; typed that
 // the user typed since the last write, which tells Slack the user is
 // typing (a write on leaving the box, or of text a send gave back, does
 // not).
@@ -73,12 +74,25 @@ function draftWrite(r) {
   r.typed = false;
   r.base = r.text;
   r.after = w.seq;
-  const sent = draftChain.then(() => slk.post(body));
+  // Once the page is leaving (stream.js) the browser ends its requests:
+  // a write whose turn comes then waits. When the page goes, the write
+  // pagehide makes carries its text (box, below); when it stayed, the
+  // write goes then.
+  const sent = draftChain.then(async () => {
+    await slk.stayed();
+    w.sent = true;
+    return slk.post(body);
+  });
   draftChain = sent;
   // A write that never reached slk's queue is written again, with every
-  // write after it, which slk will not take either.
+  // write after it, which slk will not take either. One with no answer
+  // as the page leaves may be on its way all the same (the browser ended
+  // the wait for its answer): it stays, and is written again only when
+  // the page stayed.
   sent.then((res) => {
-    if (res?.status !== 202) draftUndo(r, w);
+    if (res?.status === 202) return;
+    if (res === null && slk.leaving()) slk.stayed().then(() => draftUndo(r, w));
+    else draftUndo(r, w);
   });
 }
 
@@ -591,13 +605,18 @@ function makeBox(dock, o) {
   sendButton.addEventListener('click', () => send());
   // A page that goes away (a reload, a closed pane) writes what slk has
   // not taken yet, on a request the browser finishes after the page is
-  // gone. A box slk holds back takes it when the hold ends.
+  // gone. A box slk holds back takes it when the hold ends. A write
+  // still waiting in draftChain behind one slk has not answered is not
+  // posted (draftWrite): what it carried goes here, from the text that
+  // write started from, after the write that is on its way.
   addEventListener('pagehide', () => {
     for (const r of [cur, ...stashed.values()]) {
-      if (!r || r.text === r.base) continue;
+      if (!r) continue;
+      const from = r.pending.find((w) => !w.sent) || r;
+      if (r.text === from.base) continue;
       slk.post({
         type: 'draft', id: newID(), team: r.to.team, channel: r.to.channel, thread: r.to.ts,
-        page: draftPage, seq: r.seq + 1, after: r.after, base: r.base, text: r.text, gone: true,
+        page: draftPage, seq: r.seq + 1, after: from.after, base: from.base, text: r.text, gone: true,
       }, { keepalive: true });
     }
   });

@@ -37,8 +37,8 @@ await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     document.addEventListener(ty, (e) => window.__heard.push([ty, e.pointerType || '', e.pointerId ?? null]));
   }
 })()` });
-await page.cdp('Page.reload', {});
-await sleep(1500);
+await page.reload();
+await page.seen();
 
 const here = () => js(`(() => { const a = document.activeElement; const t = slk.top(); const b = document.getElementById('held'); return JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), top: t?.name || '', drawn: !!t?.el?.(), inTop: !!t?.el?.()?.contains(a), on: !a || a === document.body ? 'body' : a.tagName + (a.id ? '#' + a.id : ''), held: slk.holding(), banner: b && !b.hidden ? b.dataset.text.replace(/\\n/g, ' / ').slice(0, 140) : '', selected: [...document.querySelectorAll('.msg.sel')].map((m) => m.id).join(',') }); })()`).then(JSON.parse);
 const center = (q) => js(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(q)})) { const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue; const x = Math.round(r.left + Math.min(r.width / 2, 40)), y = Math.round(r.top + Math.min(r.height / 2, 8)); const at = document.elementFromPoint(x, y); if (at && (e.contains(at) || at.contains(e))) return [x, y]; } return null; })()`);
@@ -142,8 +142,8 @@ async function fresh() {
   await closeOtherTabs();
   if (dirty) {
     dirty = false;
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await page.reload();
+    await page.seen();
   }
   await reset({ thread: true, w: W });
   await page.endHold();

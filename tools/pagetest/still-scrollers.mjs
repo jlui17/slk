@@ -155,8 +155,8 @@ function content() {
 
 async function fresh() {
   await page.size(W, 900);
-  await page.cdp('Page.reload', {});
-  await sleep(1200);
+  await page.reload();
+  await page.seen();
   content();
   await reset({ thread: true, w: W });
   s.push('channel', 'thread', 'list');

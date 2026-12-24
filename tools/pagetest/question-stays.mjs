@@ -82,8 +82,8 @@ async function fresh(asked) {
   await page.size(W, H);
   state.extra = { channel: channel({ asked }), thread: '' };
   state.parts = {};
-  await page.cdp('Page.reload', {});
-  await sleep(1500);
+  await page.reload();
+  await page.seen();
   state.drop = new Set();
   await reset({ thread: false, w: W });
   s.push('channel');
@@ -143,8 +143,8 @@ for (const [cname, go] of Object.entries({
     await page.size(W, H);
     state.extra = { channel: channel({ asked: 20, card: 18 }), thread: '' };
     state.parts = {};
-    await page.cdp('Page.reload', {});
-    await sleep(1500);
+    await page.reload();
+    await page.seen();
     state.drop = new Set();
     await reset({ thread: false, w: W });
     s.push('channel');

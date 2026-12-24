@@ -46,9 +46,7 @@ await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
     addEventListener('keydown', (e) => e.isTrusted && ch.keys.push(e.timeStamp), true);
   })()`,
 });
-await page.cdp('Page.reload', {});
-await sleep(300);
-await until(() => js('typeof slk !== "undefined" && !!slk.chosen()').catch(() => false), 5000);
+await page.reload();
 await recordSent();
 await sleep(150);
 // goShown is when the Go on now in the key line painted, or null.

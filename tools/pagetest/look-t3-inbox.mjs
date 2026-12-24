@@ -52,8 +52,8 @@ const { cdp, js, size, shot } = tab;
 const settle = () => sleep(250);
 const system = (theme) => cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
 async function load() {
-  await cdp('Page.navigate', { url: s.url });
-  await sleep(1200);
+  await tab.open(s.url);
+  await tab.seen();
   // A reload after slk moved opens held (page.js keeps the counter of his
   // last choice for the tab): he goes on.
   await tab.endHold();

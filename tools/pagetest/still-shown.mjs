@@ -446,9 +446,7 @@ const burstRows = async (tag) => {
     source: `Object.defineProperty(PerformanceObserver, 'supportedEntryTypes', { value: Object.freeze(PerformanceObserver.supportedEntryTypes.filter((t) => t !== 'element')) });
       new MutationObserver((l) => { if (l.some((m) => [...m.addedNodes].some((n) => n.classList?.contains('shown-mark')))) window.__marked = true; }).observe(document, { childList: true, subtree: true });`,
   });
-  await page.cdp('Page.reload', {});
-  await sleep(300);
-  await until(() => js('typeof slk !== "undefined" && !!slk.chosen()').catch(() => false), 5000);
+  await page.reload();
   await sleep(150);
   const rows = [];
   for (let i = 0; i < 4 * N; i++) {

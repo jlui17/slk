@@ -120,7 +120,7 @@ const offer = () => js(`(() => { const o = document.querySelector('.copy-offer')
 // The reader's Chrome: the page has his focus, and Chrome's default
 // permissions.
 await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
-await cdp('Page.navigate', { url: slk.url });
+await tab.open(slk.url);
 await until(async () => (await js(`!!document.querySelector('${q('1.0')}')`)));
 
 // quiet waits until the page confirms nothing: the same words said again
@@ -224,7 +224,7 @@ check('... with the write allowed again, a click on the offer copies the text an
 check('no script errors', tab.scriptErrors().length === 0, tab.scriptErrors());
 
 // A page that is no secure context has no clipboard, in Chrome and here.
-await cdp('Page.navigate', { url: 'data:text/html,<p>plain</p>' });
+await tab.open('data:text/html,<p>plain</p>');
 await until(() => js(`document.body?.textContent === 'plain'`).catch(() => false));
 const plain = await js('[isSecureContext, typeof navigator.clipboard]');
 check('(a page that is not a secure context has no navigator.clipboard, as in Chrome)', plain.join() === 'false,undefined', plain);
