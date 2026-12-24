@@ -784,6 +784,7 @@ type seamMark struct {
 func openThreadForMark(a *App) {
 	a.threadPanel.SetThread(messages.MessageItem{TS: "P1", Text: "parent"}, nil, "C1", "P1")
 	a.threadVisible = true
+	openThreadOnScreen(a) // fork: a fetch marks the thread only while its pane is drawn
 }
 
 func TestSeam_ThreadRepliesMarkThreadRead(t *testing.T) {

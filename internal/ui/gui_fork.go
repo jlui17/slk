@@ -60,6 +60,29 @@ func (a *App) SetGUI(token string, port int, host string, open bool) {
 	a.terminalFocused = false
 }
 
+// withoutGUIStacking is the frame f for contentPanesDrawn in slk gui:
+// both panes have a width in it. slk gui's terminal is one nobody looks
+// at, sized 160x48, and with the workspace rail or a wide sidebar its
+// layout has no room for the open thread beside the conversation and
+// draws only the pane slk's focus is on. What that layout hides is not
+// hidden from anyone: the page draws both columns. So an arrival in
+// either is staged as one in a drawn pane is, and slk's focus moving
+// between them is no return (enterPanesDrawnAgain).
+//
+// It decides staging alone. Nothing is sent on it: with no terminal
+// focus the one sender is sendPageSeenMarks, which asks the page's look
+// for each pane, so a column the page does not show, or shows scrolled
+// up, keeps its staged mark and its dot. A view drawn in the
+// conversation's place still hides it (withoutCoveredPanes, which runs
+// after this). A slk in a terminal keeps its layout's rule, with a page
+// open or not.
+func (a *App) withoutGUIStacking(f panelLayoutFrame) panelLayoutFrame {
+	if a.gui.on {
+		f.MsgWidth, f.ThreadWidth = max(f.MsgWidth, 1), max(f.ThreadWidth, 1)
+	}
+	return f
+}
+
 // SetRunningGUI lets `w` open the running slk gui's page instead of this
 // slk's own.
 func (a *App) SetRunningGUI(app RunningGUI) { a.gui.app = app }

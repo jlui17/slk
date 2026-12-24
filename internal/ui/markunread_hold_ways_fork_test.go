@@ -43,7 +43,8 @@ func TestComingBackToAConversationMarkedUnreadEndsTheHold(t *testing.T) {
 		away, back func(t *testing.T, app *App)
 	}{
 		{"ctrl+a out of the Activity view", toActivity, func(t *testing.T, app *App) {
-			app.Update(keyMod('a', tea.ModCtrl))
+			_, cmd := app.Update(keyMod('a', tea.ModCtrl))
+			feed(t, app, cmd, 0) // the return's own mark, staged by enterPanesDrawnAgain, goes out on its tick
 		}},
 		{"the page's ctrl+a out of the Activity view", toActivity, func(t *testing.T, app *App) {
 			update(app, pageAct(t, app, gui.Action{Type: gui.ActionToggleActivity, ID: "t1", Target: gui.Target{TeamID: "T1"}, Args: &gui.ToggleActivity{}}))

@@ -561,8 +561,12 @@ var reduceAgentThread reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		// it was unviewed were held by flushPendingMarks' viewedness gate,
 		// so the refocus is the read event: schedule the same debounced
 		// flush an arrival gets. The gate holds them again if the user
-		// flicks away inside the debounce window.
+		// flicks away inside the debounce window. They were staged
+		// unseen, as the marks the focus catch-up finds were: one whose
+		// pane is not drawn now (a thread fetched behind the
+		// conversation while the tab was away) is dropped, as there.
 		if m.Viewed {
+			a.dropMarksForHiddenPanes()
 			return a.scheduleMarkFlush(), true
 		}
 		return nil, true

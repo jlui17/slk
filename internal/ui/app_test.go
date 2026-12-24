@@ -3272,6 +3272,7 @@ func threadPanelOnR1R2(t *testing.T) *App {
 			{TS: "R2", UserID: "U1", Text: "r2"},
 		}, "C1", "P1")
 	app.threadVisible = true
+	openThreadOnScreen(app) // fork: a fetch marks the thread only while its pane is drawn
 	app.threadPanel.SetLastReadTS("R1")
 	return app
 }

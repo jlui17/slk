@@ -1236,7 +1236,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	a.threadPage.updateAt = a.now() // fork: threadpage_commit_fork.go
 	a.gui.notePageStep(msg)         // fork: gui_fork.go
 	msg = a.sendStep(msg)           // fork: sendstep_fork.go
+	hidden := a.hiddenPanes()       // fork: hidden_pane_marks_fork.go
 	m, cmd := a.update(msg)
+	// fork: a pane drawn again is entered, hidden_pane_marks_fork.go
+	cmd = a.enterPanesDrawnAgain(hidden, cmd)
 	cmd = a.sendOwed(cmd)         // fork: sends_landed_fork.go
 	cmd = a.pinnedOwed(cmd)       // fork: pinnedthreads_moves_fork.go
 	cmd = a.pageAnswers(msg, cmd) // fork: threadpage_closelater_fork.go
@@ -1336,6 +1339,7 @@ func (a *App) frameInto(l *panelLayout) panelLayoutFrame {
 func (a *App) contentPanesDrawn() (channel, thread bool) {
 	var scratch panelLayout
 	f := a.frameInto(&scratch)
+	f = a.withoutCoveredPanes(f) // fork: every view drawn in a pane's place, hidden_pane_marks_fork.go
 	// An app's Home tab fills the messages region: messages arriving in
 	// the conversation behind it are not on screen, so they must stay
 	// unread exactly as if the pane were hidden by a stacked layout.
@@ -3075,7 +3079,7 @@ func (a *App) openSelectedThreadCmd(debounce bool) tea.Cmd {
 	// clear its unread flag in the threads-view list and the sidebar
 	// badge. This is presentation-only — it does not call Slack's
 	// conversations.mark or advance the parent channel's last_read_ts.
-	a.markThreadReadLocally(sum.ChannelID, sum.ThreadTS)
+	a.markOpenedThreadReadLocally(sum.ChannelID, sum.ThreadTS)
 	threads := a.threads
 	chID, threadTS := sum.ChannelID, sum.ThreadTS
 	tChID := ids.ChannelID(chID)
@@ -3241,6 +3245,7 @@ func (a *App) flushPendingMarks() tea.Cmd {
 		// the HerdrTabViewMsg arm schedules their flush on return.
 		return nil
 	}
+	a.dropMarksBehindTheReadCursor() // fork: hidden_pane_marks_fork.go
 	var cmds []tea.Cmd
 	if pc := a.pendingChannelMark; pc.ts != "" {
 		a.pendingChannelMark = pendingChannelMarkState{}

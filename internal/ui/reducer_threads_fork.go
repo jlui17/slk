@@ -26,9 +26,44 @@ func (a *App) markFetchedThreadRead(channelID, threadTS string, replies []messag
 		a.recordThreadMark(channelID, threadTS, latestTS)
 		return a.schedulePageMarkFlush()
 	}
+	if a.threadOffScreenAtTheTerminal() {
+		return nil // marked when its pane is next drawn: enterPanesDrawnAgain, hidden_pane_marks_fork.go
+	}
+	// The fetched replies are the newest there are: a mark staged for
+	// this thread from the pane as it was (a reply's, a return's from
+	// cached replies) is behind this one, and sent after it would move
+	// Slack's cursor back.
+	if pt := a.pendingThreadMark; pt.channelID == channelID && pt.threadTS == threadTS && pt.ts <= newestMarkableReplyTS(replies) {
+		a.pendingThreadMark = pendingThreadMarkState{}
+	}
 	cmd := a.markOpenThreadRead(channelID, threadTS, replies)
 	a.markAgentThreadRead(a.activeTeamID, channelID, threadTS)
 	return cmd
+}
+
+// threadOffScreenAtTheTerminal says the reader is at the terminal (its
+// focus, slk's herdr tab viewed) and the open thread's pane is not drawn
+// there: full screen or the stacked layout has another pane on screen, or
+// a picture is drawn in its place. With the reader elsewhere the thread
+// counts as opened for whoever looks next, as before: a page draws the
+// thread whatever the terminal's layout does.
+func (a *App) threadOffScreenAtTheTerminal() bool {
+	if !a.PaneViewed() || !a.terminalFocused {
+		return false
+	}
+	_, drawn := a.contentPanesDrawn()
+	return !drawn
+}
+
+// markOpenedThreadReadLocally is markThreadReadLocally for the thread the
+// Threads list has just opened (openSelectedThreadCmd), ahead of the mark
+// its fetch sends. A thread opened off screen gets no such mark until
+// its pane is drawn, so its row stays unread until then.
+func (a *App) markOpenedThreadReadLocally(channelID, threadTS string) {
+	if a.threadOffScreenAtTheTerminal() {
+		return
+	}
+	a.markThreadReadLocally(channelID, threadTS)
 }
 
 // closeGoneThread closes the open thread when its fetch said Slack has

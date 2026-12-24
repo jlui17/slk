@@ -11,6 +11,7 @@ import (
 	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/gui"
 	"github.com/gammons/slk/internal/ids"
+	"github.com/gammons/slk/internal/ui/messages"
 )
 
 // The page's features where they meet: a draft the page's box writes and
@@ -198,12 +199,20 @@ func TestPagePairs_ActivityReadAndLooksStayApart(t *testing.T) {
 	}
 	wantMarks(t, calls)
 
-	app.Update(ChannelSelectedMsg{ID: "C1", Name: "general", Type: "channel", KeepFocus: true})
+	// What arrived under Activity staged nothing (withoutCoveredPanes).
+	// Entering the conversation, its cache fresh, marks it read to its
+	// newest (9.0), as slk's entry does; the look then marks what arrives.
+	fns := channelFuncsForTest(app)
+	fns.ReadCache = func(ids.ChannelID) []messages.MessageItem {
+		return append(channelMessages(), messages.MessageItem{TS: "9.0", UserID: "U2", UserName: "Nadia", Text: "one more"})
+	}
+	fns.SyncedAt = func(ids.ChannelID) int64 { return time.Now().Unix() }
+	setChannelFuncsForTest(app, fns)
+	_, entry := app.Update(ChannelSelectedMsg{ID: "C1", Name: "general", Type: "channel", KeepFocus: true})
+	feed(t, app, entry, 0)
 	app.Update(threadPageNoopMsg{})
-	*calls = (*calls)[:0]
+	wantMarks(t, calls, "ch:C1/9.0")
 	report(t, app, look("p1", "C1/"))
 	arriveSeen(t, app, "10.0", false)
-	// Entering marks the conversation read to its newest (9.0), as slk's
-	// entry does; the look then marks what arrives.
 	wantMarks(t, calls, "ch:C1/9.0", "ch:C1/10.0")
 }

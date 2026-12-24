@@ -43,6 +43,8 @@ type appFork struct {
 
 	lastView viewMemo
 
+	selections conversationSelections // hidden_pane_marks_fork.go
+
 	cacheStaleBefore map[string]time.Time
 	fetchedEmpty     fetchedEmpty // fetchedempty_fork.go
 

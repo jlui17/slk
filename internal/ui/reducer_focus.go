@@ -69,7 +69,8 @@ var reduceFocus reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 
 // dropMarksForHiddenPanes discards staged marks whose pane is not drawn
 // now, and re-reads read state so the unread dot shows. Only the
-// FocusMsg catch-up calls it: its marks may have been staged while
+// FocusMsg catch-up calls it (fork: and the herdr tab's, viewed again,
+// agentthread.go): its marks may have been staged while
 // blurred, unseen, and the layout can change before the user returns
 // (a resize stacking the panes). The debounce tick is not gated: its
 // marks were staged for arrivals the user saw, and hiding the pane

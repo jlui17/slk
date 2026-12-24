@@ -956,7 +956,9 @@ internal/ui/app.go	hook	func App.FocusPrev	.focusPeerWhileZoomed
 internal/ui/app.go	hook	func App.Init	.listenPlanSpin		
 internal/ui/app.go	hook	func App.Init	paintTick		
 internal/ui/app.go	hook	func App.SetUserNames	usernames.Store		
+internal/ui/app.go	hook	func App.Update	.enterPanesDrawnAgain	a pane that was not drawn before the update and is drawn after it is entered, as the Slack app marks a conversation read when the reader comes back to it: a mark is staged at the newest message the pane holds, past the stored read cursor, and goes out by the rule an arrival's does; upstream marks nothing on the way back and the conversation stays unread until the next arrival seen there	TestAReturnToTheConversationMarksWhatArrivedUnderneath
 internal/ui/app.go	hook	func App.Update	.followThreadPage		
+internal/ui/app.go	hook	func App.Update	.hiddenPanes	which of the conversation and the open thread is not drawn before the update, for enterPanesDrawnAgain after it: a local of Update, so slk keeps no record of it	TestAReturnToTheConversationMarksWhatArrivedUnderneath
 internal/ui/app.go	hook	func App.Update	.keepCursorInInsertBox	a click that opens or closes a thread, or one on the other pane, moves the focus while he types: the cursor follows to the box his keys go to, where they were dropped until he pressed Esc	TestClickOpensAThreadWhileHeTypes_TheCursorGoesToTheThreadsBox
 internal/ui/app.go	hook	func App.Update	.keepFocusOffHiddenMessages		
 internal/ui/app.go	hook	func App.Update	.notePageStep		
@@ -972,10 +974,12 @@ internal/ui/app.go	hook	func App.applyThreadMarkUnread	.markAgentThreadUnread
 internal/ui/app.go	hook	func App.beginEditOfSelected	.editOpened		
 internal/ui/app.go	hook	func App.beginEditOfSelected	messages.EditBoxSource		
 internal/ui/app.go	hook	func App.closeModal	HerdrNone		
+internal/ui/app.go	hook	func App.contentPanesDrawn	.withoutCoveredPanes	a read mark is staged and sent only for a pane that is drawn: the conversation is not drawn under the Threads, Drafts or Activity view, and neither it nor the open thread under a picture opened full screen; upstream takes only what the layout hides and an app's Home, and marks an arrival under the others read after the wait, unseen	TestArrivalUnderAnotherViewStaysUnread
 internal/ui/app.go	hook	func App.copyMessageText	messages.DropZeroWidthSpaces		
 internal/ui/app.go	hook	func App.finalizeSixelView	.publishSixelFrame		
 internal/ui/app.go	hook	func App.flushPendingMarks	.PaneViewed		
 internal/ui/app.go	hook	func App.flushPendingMarks	.channelsHere	a mark as read goes to the workspace slk shows when the mark is flushed, on the update loop, where the call used to ask cmd/slk's router when it ran	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
+internal/ui/app.go	hook	func App.flushPendingMarks	.dropMarksBehindTheReadCursor	a staged mark behind the read cursor slk has stored is not sent, where upstream sends every staged mark: a mark staged before its pane was covered is not advanced by what arrives underneath, and sent after he read further on another client it moves Slack's cursor back	TestAStagedMarkBehindTheStoredCursorIsNotSent
 internal/ui/app.go	hook	func App.flushPendingMarks	.threadsHere	the same for the mark of a thread	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
 internal/ui/app.go	hook	func App.handleDown	.Batch		
 internal/ui/app.go	hook	func App.handleDown	.loadMoreThreadsCmd		
@@ -984,7 +988,7 @@ internal/ui/app.go	hook	func App.handleGoToBottom	.loadMoreThreadsCmd
 internal/ui/app.go	hook	func App.handleKey	.paneSwitchKeyHook		
 internal/ui/app.go	hook	func App.maybeFetchOlderHistory	paintTick		
 internal/ui/app.go	hook	func App.openQuitConfirm	.noteQuitPrompt		
-internal/ui/app.go	hook	func App.openSelectedThreadCmd	.markThreadReadLocally		
+internal/ui/app.go	hook	func App.openSelectedThreadCmd	.markOpenedThreadReadLocally	the Threads row of a thread the list opens turns read ahead of the mark its fetch sends (markThreadReadLocally), but not for a thread opened off screen at the terminal, which gets no mark until its pane is drawn: its row stays unread until then	TestAThreadFetchedOffScreenIsMarkedWhenItsPaneIsDrawn
 internal/ui/app.go	hook	func App.openSelectedThreadCmd	.setThreadPanel		
 internal/ui/app.go	hook	func App.openThreadPanel	.setThreadPanel		
 internal/ui/app.go	hook	func App.previewFetchCmd	.fetch		
@@ -1122,6 +1126,7 @@ internal/ui/app_test.go	inplace	func TestThreadMarkedRemoteMsg_SelfEchoHoldsPane
 internal/ui/app_test.go	inplace	func TestThreadMarkedRemoteMsg_SelfReplyDoesNotReFlagUnread			
 internal/ui/app_test.go	inplace	func TestUserExternalMsgFlagsPickerEntry			
 internal/ui/app_test.go	inplace	func TestUserResolvedMsg_RefreshesMentionPicker			
+internal/ui/app_test.go	inplace	func threadPanelOnR1R2		the fixture's App is sized wide enough to draw the thread (upstream's openThreadOnScreen, one added line): the fork's fetch marks a thread read only while its pane is drawn, and an unsized App stacks it behind the conversation	TestAThreadFetchedOffScreenIsMarkedWhenItsPaneIsDrawn
 internal/ui/app_test.go	removed		func TestApp_NewThreadReplyTriggersDirtyMsg		
 internal/ui/app_test.go	removed		func TestApp_ThreadsListLoadedUpdatesUnreadBadge		
 internal/ui/app_test.go	removed		func TestApp_WorkspaceReadyTriggersThreadsListFetch		
@@ -1998,6 +2003,7 @@ internal/ui/reducer_threads.go	decl		func App.loadMoreThreadsCmd
 internal/ui/reducer_threads_test.go	inplace	func TestThreadMarkedLocalMsg_FailureLeavesFlagAlone			
 internal/ui/reducer_threads_test.go	inplace	func TestThreadMarkedLocalMsg_SuccessAppliesCursor			
 internal/ui/reducer_threads_test.go	inplace	func TestThreadRepliesLoaded_BackfillsParentTimestampFromCache			
+internal/ui/reducer_threads_test.go	inplace	func TestThreadRepliesLoaded_ReturnsMarkCmd		the fixture's App is sized wide enough to draw the thread (upstream's openThreadOnScreen, one added line): the fork's fetch marks a thread read only while its pane is drawn, and an unsized App stacks it behind the conversation	TestAThreadFetchedOffScreenIsMarkedWhenItsPaneIsDrawn
 internal/ui/reducer_threads_test.go	removed		func TestApp_WorkspaceReadyAndActivationBothEnsureSubscriptions		
 internal/ui/reducer_threads_test.go	decl		func TestApp_ThreadsBadgeFollowsSlack		
 internal/ui/reducer_threads_test.go	decl		func TestApp_ThreadsViewLoadsTheNextPageNearTheEnd		
@@ -2036,6 +2042,7 @@ internal/ui/seams_test.go	hook	func TestSeam_SaveThreadWritesMarkdown	usernames.
 internal/ui/seams_test.go	inplace	func TestSaveThread_CmdDoesNotShareNameMaps			
 internal/ui/seams_test.go	inplace	func TestSeam_SaveThreadWritesMarkdown			
 internal/ui/seams_test.go	inplace	func editDraft			
+internal/ui/seams_test.go	inplace	func openThreadForMark		the fixture's App is sized wide enough to draw the thread (upstream's openThreadOnScreen, one added line): the fork's fetch marks a thread read only while its pane is drawn, and an unsized App stacks it behind the conversation	TestAThreadFetchedOffScreenIsMarkedWhenItsPaneIsDrawn
 internal/ui/service_defaults.go	inplace	var noopAppHomeService			
 internal/ui/sidebar/model.go	hook	func Model.rebuildFilter	.keepUnvisited	a conversation slk opened without switching to it stays in the list until it has been the one on screen, where the read-state filter hid a new direct message at once (unvisited_fork.go)	TestKeepUntilVisited
 internal/ui/sidebar/model.go	member	type Model	unvisited	the conversations slk opened without switching to them and that have not been on screen since (unvisited_fork.go)	TestPageOpenDirectMessage_BusyLandingShowsItsRow
@@ -2272,6 +2279,7 @@ internal/ui/thread/unread_landmark_test.go	inplace	func TestUnreadLandmark_Rende
 internal/ui/thread_breadcrumb_test.go	hook	func TestThreadBreadcrumb_EnterNamesTheSidebarChannel	screen x2		
 internal/ui/thread_breadcrumb_test.go	inplace	func TestThreadBreadcrumb_EnterNamesTheSidebarChannel			
 internal/ui/thread_breadcrumb_test.go	inplace	func TestThreadBreadcrumb_ThreadsViewUsesSummaryChannelType			
+internal/ui/thread_mark_once_test.go	inplace	func TestThreadOpen_MarksOnceAtFetchedNewestReply		the fixture's App is sized wide enough to draw the thread (upstream's openThreadOnScreen, one added line): the fork's fetch marks a thread read only while its pane is drawn, and an unsized App stacks it behind the conversation	TestAThreadFetchedOffScreenIsMarkedWhenItsPaneIsDrawn
 internal/ui/thread_mark_once_test.go	inplace	func markOnceApp			
 internal/ui/thread_parent_jump_test.go	inplace	func TestThreadParentJump_BackJumpFromTheChannelPane			
 internal/ui/thread_parent_jump_test.go	inplace	func TestThreadParentJump_BackJumpReturnsToThread			

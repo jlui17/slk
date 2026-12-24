@@ -101,6 +101,7 @@ func TestThreadOpen_MarksOnceAtFetchedNewestReply(t *testing.T) {
 			return a.openThreadPanel(messages.MessageItem{TS: markOnceParent}, "C1", markOnceParent)
 		}},
 		{"j/k debounce settling", func(a *App) tea.Cmd {
+			openThreadOnScreen(a) // fork: beside the list; a fetch marks the thread only while its pane is drawn
 			a.threadVisible = true
 			a.threadPanel.SetThread(messages.MessageItem{TS: markOnceParent}, nil, "C1", markOnceParent)
 			a.lastOpenedChannelID, a.lastOpenedThreadTS = "C1", markOnceParent

@@ -105,6 +105,7 @@ func TestApp_ThreadsBadgeFollowsSlack(t *testing.T) {
 	}
 
 	app.view = ViewThreads
+	app.width, app.height = 200, 30 // wide enough to draw the thread beside the list: an open off screen leaves the row unread
 	app.threadsView.SetSummaries([]core.ThreadSummary{{ChannelID: "C1", ThreadTS: "1.0", ParentTS: "1.0", LastReplyTS: "2.0", Unread: true}})
 	app.openSelectedThreadCmd(false)
 	if got := app.sidebar.ThreadsUnreadCount(); got != 4 {
@@ -132,6 +133,7 @@ func TestThreadRepliesLoaded_AppliesBoundaryRecordedByTheFetch(t *testing.T) {
 		},
 	}))
 	app.threadVisible = true
+	openThreadOnScreen(app) // fork: a fetch marks the thread only while its pane is drawn
 	app.threadPanel.SetThread(messages.MessageItem{TS: "P1"}, nil, "C1", "P1")
 	app.applyThreadUnreadBoundary("C1", "P1")
 
@@ -297,6 +299,7 @@ func TestThreadRepliesLoaded_ReturnsMarkCmd(t *testing.T) {
 		},
 	}))
 	app.threadVisible = true
+	openThreadOnScreen(app) // fork: a fetch marks the thread only while its pane is drawn
 	app.threadPanel.SetThread(messages.MessageItem{TS: "P1"}, nil, "C1", "P1")
 
 	_, cmd := app.Update(ThreadRepliesLoadedMsg{

@@ -513,6 +513,7 @@ func reduceChannelSelected(a *App, m ChannelSelectedMsg) (tea.Cmd, bool) {
 	a.cancelEdit()
 	// Picking a channel always exits the Threads view.
 	a.view = ViewChannels
+	a.selections++ // fork: this update's entry is the selection's, hidden_pane_marks_fork.go
 	a.sidebar.ClearActiveView()
 	a.lastOpenedChannelID = ""
 	a.lastOpenedThreadTS = ""

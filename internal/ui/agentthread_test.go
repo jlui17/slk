@@ -419,6 +419,7 @@ func TestAgentThreadReopenMarksRead(t *testing.T) {
 	a, calls, _ := newAgentTestApp(t)
 	openAgentThread(a, "<@UBOT> hi")
 	a.noteAgentThreadReply("", "C1", messages.MessageItem{TS: "101.0", ThreadTS: "100.0", UserID: "UBOT", Text: "x"})
+	openThreadOnScreen(a) // a fetch marks the thread only while its pane is drawn
 	*calls = nil
 
 	// Re-opening the thread lands ThreadRepliesLoadedMsg, whose mark-read
@@ -598,6 +599,7 @@ func TestAgentThreadOpenClearsUnreadWhenFetchFails(t *testing.T) {
 	}})
 	a.CloseThread()
 	a.lastOpenedChannelID, a.lastOpenedThreadTS = "", ""
+	a.width, a.height = 200, 30 // wide enough to draw the thread beside the list: an open off screen is no read
 	*calls = nil
 
 	// Opening the thread is the read: the sidebar must clear with the

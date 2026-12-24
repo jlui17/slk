@@ -11111,6 +11111,102 @@ Reading on the page, and mark unread (`threadpage_look_fork.go`,
   the browser says. A look counts for the conversation only while slk
   shows it: not while slk shows Threads, Activity, Drafts, an app's
   Home or its search in its place (`TestPagePairs_ALookInAViewMarksNothing`).
+  The terminal's focus counts only for a pane that is drawn, too: an
+  arrival in the active conversation while Threads, Activity or Drafts
+  is drawn in its place stages no mark and shows its dot at once, and so
+  does one under a picture opened full screen, which is drawn in place
+  of the conversation and of the open thread (`withoutCoveredPanes`,
+  one hook in upstream's `contentPanesDrawn`, which took only a pane the
+  layout hides and an app's Home;
+  `TestArrivalUnderAnotherViewStaysUnread`,
+  `TestReplyInTheOpenThreadUnderAnotherView`). Before, the terminal
+  marked such an arrival read after the wait, unseen. The open thread
+  stays drawn beside those views, and a reply there is marked as
+  before. A mark staged with no focus is dropped when the focus returns
+  to a view (`TestCatchUpFlushSkipsAConversationUnderAnotherView`), and
+  one staged for an arrival seen in the conversation still goes out when
+  a view comes up inside the wait.
+  A return is an entry: a pane that was not drawn before an update and
+  is drawn after it, the same conversation or thread in it, is marked
+  read up to the newest message it holds, as the Slack app marks a
+  conversation when the reader comes back to it (`enterPanesDrawnAgain`,
+  two hooks in `App.Update`: ctrl+a back from Activity, in the terminal
+  or on the page, Esc on a picture, and a pane the layout brings back in
+  front). The mark is staged in the arrival's slot and goes out by the
+  arrival's rule, the terminal's focus or a page's look, and only when
+  the pane's newest message is past the stored read cursor, so a way
+  back with nothing new sends nothing
+  (`TestAReturnToTheConversationMarksWhatArrivedUnderneath`,
+  `TestAReturnsMarkWaitsForSomeoneToSee`,
+  `TestAReturnMarksOnlyWhatIsNew`). What was hidden is read before the
+  update and compared after, 21 ns an update and 37 ns with a pane
+  hidden, no allocation. A conversation selected in the update is
+  entered by its selection alone, whose fetch marks it at Slack's newest
+  message, and the way back stages nothing beside it:
+  `reduceChannelSelected` counts its selections, the one thing slk keeps
+  for this, and a count that moved in the update says a selection ran,
+  whatever message carried it (a key's answer held as
+  `terminalCausedMsg` while a page reads, a page command's as
+  `pageCausedMsg`, the page's click on a row inside its own action;
+  `TestASelectionFromAViewIsNotAlsoAReturn`). Told by the message's
+  type, those three staged a second mark from the cache the selection
+  drew, sent after the fetch's: a step back when the cache was behind
+  Slack. An app's Messages tab is entered by `markAppMessagesRead`, as
+  before.
+  A way back that ends no mark unread's hold (Esc on a picture, a pane
+  the layout brings back) stages nothing for what is held: the return
+  stages through `recordChannelMark` and `recordThreadMark`, which the
+  hold guards (`TestAWayBackThatEndsNoHoldMarksNothingHeldUnread`). The
+  hold's own endings (ctrl+a back, the page's toggle, a jump, the
+  window's focus) end it first, and the return then marks as an entry
+  does.
+  A staged mark behind the stored read cursor is not sent
+  (`dropMarksBehindTheReadCursor`, one hook in `flushPendingMarks`, the
+  one place staged marks go out): a mark staged before its pane was
+  covered is not advanced by what arrives underneath, and sent after he
+  read further on another client it moved Slack's cursor back
+  (`TestAStagedMarkBehindTheStoredCursorIsNotSent`). slk's herdr tab
+  viewed again is a catch-up as the focus's return is, and drops a mark
+  staged while the tab was away for a pane not drawn now
+  (`TestViewingTheTabAgainMarksOnlyWhatIsDrawn`).
+  A thread fetched while its pane is not drawn at the terminal (the
+  Threads view too narrow for the list and the thread, full screen on
+  the conversation and a reconnect's fetch) is not marked read, and the
+  list's open leaves its row unread; its pane drawn again is its entry
+  (`markFetchedThreadRead`, `markOpenedThreadReadLocally`,
+  `TestAThreadFetchedOffScreenIsMarkedWhenItsPaneIsDrawn`). Before, the
+  fetch marked it read with only the list on screen. A fetch's mark
+  takes the place of one staged for the same thread from older replies,
+  which sent after it would move Slack's cursor back
+  (`TestAFetchedThreadsMarkTakesThePlaceOfTheReturns`). With no focus at
+  the terminal the fetch stages as before, for a page's look: a page
+  draws the thread whatever the terminal's layout does.
+  In slk gui the layout of its own terminal hides no pane
+  (`withoutGUIStacking`, in the fork's `withoutCoveredPanes`). slk gui
+  sizes that terminal 160x48 and nobody looks at it; with the workspace
+  rail, or a sidebar of 40, its layout has no room for the open thread
+  beside the conversation and draws only the pane slk's focus is on, so
+  an arrival in the other pane staged nothing and stayed unread though
+  the page showed both columns and he looked at them
+  (`TestSlkGUIMarksAnArrivalInThePaneItsLayoutStacksBehind`). There both
+  panes count as drawn for staging, an arrival in either is staged with
+  its dot as a drawn pane's is, and slk's focus moving between them is
+  no return; a view drawn in the conversation's place still hides it
+  (`TestSlkGUIsLayoutHidesNoPaneButAViewDoes`). Sending is as it was:
+  with no terminal focus the one sender is `sendPageSeenMarks`, which
+  asks the page's look for each pane, so a column the page does not
+  show, or shows scrolled up, keeps its staged mark and its dot until
+  he looks at its newest message
+  (`TestAPageShowingOneColumnMarksOnlyThatColumn`). A look report stages
+  nothing and is no entry (`TestALookThatEndsAndBeginsAgainMarksNothing`,
+  `TestAFirstLookMarksNothingSlkDidNotStage`). A slk in a terminal with
+  a page also open keeps its layout's rule
+  (`TestATerminalSlkWithAPageKeepsItsLayoutsRule`). Rejected: taking the
+  page's look as what is drawn everywhere (`pageSees` in the arrival,
+  the catch-up and the return). It made a look that begins an entry, so
+  a message marked unread, or a conversation restored unread at start,
+  was marked when his look ended and began again, and only in the
+  column the unseen layout stacked behind.
   Typing in either box is input, so it counts. No report means nobody is looking, and with no page,
   or none looked at, slk does what it did before
   (`TestPageLook_NoLookWaitsForFocus`; the focus tests in
@@ -11175,7 +11271,8 @@ Reading on the page, and mark unread (`threadpage_look_fork.go`,
 - **The page marks nothing itself.** No scroll, selection or timer of the
   page marks anything: a look only lets slk send marks its own rule
   staged, for messages that arrived in the conversation and thread slk
-  shows while its layout draws them. A crafted report (anyone with the
+  shows while its layout draws them (in slk gui, whatever its layout
+  draws: nobody looks at that terminal). A crafted report (anyone with the
   page's URL and its origin) can at worst do what the terminal's focus
   does: mark read the messages that arrive in the conversation and the
   thread slk shows, while slk's tab is viewed. It cannot reach another
