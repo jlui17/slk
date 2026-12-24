@@ -44,6 +44,10 @@ const (
 	// many short lines costs far more than its bytes: past the budget, a
 	// table ends, and its further lines are text.
 	maxCells = 20000
+	// longCell is how many characters a table cell may show and still be
+	// short. A short cell keeps to one line; a longer one is marked
+	// md-long, and the page wraps it between words.
+	longCell = 30
 	// maxLinkBytes is how much of the output link addresses may take, so
 	// one long address used many times cannot make the page huge; links
 	// past it render as their text.
@@ -94,6 +98,7 @@ type walk struct {
 	links       []bool // the open links, outermost first: drawn as a link?
 	linkBytes   int
 	highlighted int
+	cell        int // where the open table cell's content starts in the output
 	copyButtons int
 }
 
@@ -289,10 +294,16 @@ func (r *walk) node(w bufWriter, src []byte, n ast.Node, entering bool) ast.Walk
 			tag = "th"
 		}
 		if entering {
-			w.WriteString("<" + tag + alignClass(n.Alignment) + ">")
-		} else {
-			w.WriteString("</" + tag + ">")
+			r.cell = w.Len()
+			return ast.WalkContinue
 		}
+		// The cell's start tag is written once its text is, which says
+		// whether it is long.
+		inner := append([]byte(nil), w.Bytes()[r.cell:]...)
+		w.Truncate(r.cell)
+		w.WriteString("<" + tag + cellClass(n.Alignment, shownChars(inner) > longCell) + ">")
+		w.Write(inner)
+		w.WriteString("</" + tag + ">")
 	}
 	// Any other kind renders only its children.
 	return ast.WalkContinue
@@ -378,14 +389,46 @@ func isBidi(c rune) bool {
 	return c == 0x061c || c == 0x200e || c == 0x200f || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)
 }
 
-func alignClass(a east.Alignment) string {
+// cellClass is a table cell's class attribute: how its column is
+// aligned, and md-long on a long cell.
+func cellClass(a east.Alignment, long bool) string {
+	var names []string
 	switch a {
 	case east.AlignRight:
-		return ` class="md-r"`
+		names = append(names, "md-r")
 	case east.AlignCenter:
-		return ` class="md-c"`
+		names = append(names, "md-c")
 	}
-	return ""
+	if long {
+		names = append(names, "md-long")
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return ` class="` + strings.Join(names, " ") + `"`
+}
+
+// shownChars is how many characters the reader sees of html the renderer
+// wrote: a tag is none of them, an entity is one.
+func shownChars(html []byte) int {
+	n := 0
+	var until rune // what ends the tag or entity being passed over
+	for _, c := range string(html) {
+		switch {
+		case until != 0:
+			if c == until {
+				until = 0
+			}
+		case c == '<':
+			until = '>'
+		case c == '&':
+			until = ';'
+			n++
+		default:
+			n++
+		}
+	}
+	return n
 }
 
 // inTightItem says p is a paragraph of a tight list's item, drawn without

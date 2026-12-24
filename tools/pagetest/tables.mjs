@@ -14,8 +14,12 @@
 // CLEAR to a line at its side; the rows of one line are one height, with
 // a code chip or without; the chip's text sits on its row's baseline;
 // the table is as far from the blocks above and below it as a code block
-// is from a paragraph; and nothing leaves the column. Both tables are
-// slk's own rendering of invented text (fixture/tables,
+// is from a paragraph; and nothing leaves the column. In the transcript
+// no cell's text is cut: a short cell is on one line, a long one (the
+// renderer marks it) wraps between words into lines of near equal
+// length and is never squeezed narrow, a table still too wide scrolls
+// sideways inside its own box, and the panel never scrolls sideways.
+// The tables are slk's own rendering of invented text (fixture/tables,
 // TestTablesFixture). Run on lib.mjs's stub and headless Chrome.
 //
 //   node tools/pagetest/tables.mjs   (tools/page-test.sh runs every check)
@@ -26,6 +30,14 @@ import { lookOf, stub, browser, check, done, sleep, fixture } from './lib.mjs';
 // px: the side padding of the panel's code block (.md-code pre), and of
 // a message's table cell and its Block Kit input (.input).
 const CLEAR = 10;
+// CAP is the widest a cell of the transcript's table may be, in px: a
+// word longer than it breaks inside its cell (session-markdown.css).
+const CAP = 384;
+// NINE_LINES is how many lines the highest row of the fixture's table of
+// nine columns may take: its one long cell holds 33 characters, three
+// past the most a short cell shows, and a long cell is never narrower
+// than about that many.
+const NINE_LINES = 2;
 
 const read = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
@@ -38,7 +50,8 @@ const REPLIES = /<div class="sp-text">[\s\S]*(?=<\/div><div class="sp-card" data
 const reply = read('tables', 'reply.html'), markdown = read('session', 'markdown', 'session.html');
 const session = markdown.replace(REPLIES, reply);
 if (session === markdown) throw new Error(`the reply with the table did not go into the session: nothing of the Markdown fixture's session is ${REPLIES}`);
-const ROWS = reply.match(/<tbody>[\s\S]*<\/tbody>/)[0].split('<tr>').length - 1;
+// The body rows of the reply's first table, which the rows below measure.
+const ROWS = reply.match(/<tbody>[\s\S]*?<\/tbody>/)[0].split('<tr>').length - 1;
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
   head: () => quiet('head'),
@@ -153,9 +166,62 @@ for (const w of [1440, 760]) {
 
     check(at + 'the table is as far under the paragraph above it and over the list below it as a code block is under a paragraph', near(m.gaps.above, m.gaps.code) && near(m.gaps.below, m.gaps.code), m.gaps);
 
-    const wraps = cells.some((c) => c.lines > 1), scrollsInside = m.scrolls[0] > m.scrolls[1] && m.scrolls[2] === 'auto';
-    check(at + 'nothing leaves the column: the table ends inside it, and neither the column nor the window scrolls sideways' + (w === 760 ? (place.name === 'message' ? '; the long cell wraps' : '; the table scrolls sideways inside itself') : ''),
-      m.past <= 0.5 && m.column[0] <= m.column[1] + 1 && m.window[0] <= m.window[1] && (w !== 760 || (place.name === 'message' ? wraps : scrollsInside)), { past: m.past, column: m.column, window: m.window, scrolls: m.scrolls, wraps });
+    const wraps = cells.some((c) => c.lines > 1);
+    check(at + 'nothing leaves the column: the table ends inside it, and neither the column nor the window scrolls sideways' + (w === 760 ? '; the long cell wraps' : ''),
+      m.past <= 0.5 && m.column[0] <= m.column[1] + 1 && m.window[0] <= m.window[1] && (w !== 760 || wraps), { past: m.past, column: m.column, window: m.window, scrolls: m.scrolls, wraps });
+  }
+  if (look === 't3') {
+    // The reply's three tables: the one measured above, the one of nine
+    // columns and the one with the long word. A cell's lines are its
+    // text's; a row's are its own height, so a row that is mostly blank
+    // counts as high as it is.
+    const fit = await js(`(() => {
+      const r1 = (n) => Math.round(n * 10) / 10;
+      const rect = (e) => e.getBoundingClientRect();
+      const px = (e, what) => parseFloat(getComputedStyle(e)[what]);
+      const panel = document.getElementById('session'), talk = panel.querySelector('.sp-scroll');
+      const tables = [...panel.querySelectorAll('.sp-text .md-table')].map((box) => {
+        const table = box.querySelector('table');
+        const cells = [...table.querySelectorAll('th, td')].map((c) => {
+          const glyphs = document.createRange();
+          glyphs.selectNodeContents(c);
+          // How wide each line of the cell's text is, top to bottom.
+          const lineWidths = [];
+          for (const g of glyphs.getClientRects()) {
+            const line = Math.round((g.top - rect(glyphs).top) / px(c, 'lineHeight'));
+            lineWidths[line] = [Math.min(g.left, lineWidths[line]?.[0] ?? g.left), Math.max(g.right, lineWidths[line]?.[1] ?? g.right)];
+          }
+          return {
+            text: c.textContent.slice(0, 20), long: c.classList.contains('md-long'), right: rect(glyphs).right, lineWidths: lineWidths.map((l) => r1(l[1] - l[0])),
+            lines: Math.max(1, Math.round(rect(glyphs).height / px(c, 'lineHeight'))), width: rect(c).width - px(c, 'paddingLeft') - px(c, 'paddingRight'),
+          };
+        });
+        const rowLines = [...table.rows].map((r) => r1((rect(r).height - px(r.cells[0], 'paddingTop') - px(r.cells[0], 'paddingBottom') - px(r.cells[0], 'borderBottomWidth')) / px(r.cells[0], 'lineHeight')));
+        return {
+          columns: table.rows[0].cells.length, textPastTheBox: r1(Math.max(...cells.map((c) => c.right)) - rect(box).right), scrolls: [box.scrollWidth, box.clientWidth, getComputedStyle(box).overflowX],
+          width: r1(rect(table).width), rowLines, long: cells.filter((c) => c.long).map((c) => c.text), wrappedShort: cells.filter((c) => !c.long && c.lines > 1).map((c) => c.text),
+          twoLines: cells.filter((c) => c.long && c.lineWidths.length === 2).map((c) => c.lineWidths),
+          wrapped: cells.filter((c) => c.lines > 1).length, widestCell: r1(Math.max(...cells.map((c) => c.width))),
+        };
+      });
+      return { tables, panel: [panel.scrollWidth, panel.clientWidth], transcript: [talk.scrollWidth, talk.clientWidth], window: [document.documentElement.scrollWidth, innerWidth] };
+    })()`);
+    const [long, nine, word] = fit.tables;
+    const whole = (t) => t.textPastTheBox <= 0.5 && t.scrolls[0] <= t.scrolls[1];
+    check(`transcript at ${w}: no cell's text is cut: the table with the long cell wraps it and ends inside the panel, with no sideways scroll, and so does the table with a word longer than a cell may be wide (${CAP} px), which breaks inside its cell`,
+      fit.tables.length === 3 && whole(long) && long.wrapped >= 1 && whole(word) && word.wrapped >= 1 && word.widestCell <= CAP + 0.5, { long, word });
+    const marked = fit.tables.map((t) => t.long.join(' | '));
+    check(`transcript at ${w}: a short cell beside a long one is on one line, a header too: the cells marked long are the sentence with the link, the sentence at the far end of the nine columns and the one long word, and every other cell is on one line`,
+      marked.join('; ') === 'see the site plan be; the nightly batch ov; kiosk_receipts_night' && fit.tables.every((t) => !t.wrappedShort.length), { marked, wrappedShort: fit.tables.map((t) => t.wrappedShort) });
+    check(`transcript at ${w}: no row of the table of nine columns is higher than ${NINE_LINES} lines: its far sentence wraps, in a cell no narrower than a long cell may be`,
+      nine?.columns === 9 && nine.wrapped >= 1 && Math.max(...nine.rowLines) <= NINE_LINES + 0.1, nine);
+    const twoLines = fit.tables.flatMap((t) => t.twoLines);
+    check(`transcript at ${w}: a long cell that wraps to two lines has no line shorter than a third of the other: no word stands alone on its second line`,
+      twoLines.length === 3 && twoLines.every((l) => Math.min(...l) >= Math.max(...l) / 3), twoLines);
+    check(`transcript at ${w}: the table of nine columns is wider than the panel, and it scrolls sideways inside its own box`,
+      nine?.columns === 9 && nine.scrolls[0] > nine.scrolls[1] && nine.scrolls[2] === 'auto', nine);
+    check(`transcript at ${w}: the panel does not scroll sideways, and neither does its transcript or the window`,
+      fit.panel[0] <= fit.panel[1] && fit.transcript[0] <= fit.transcript[1] && fit.window[0] <= fit.window[1], { panel: fit.panel, transcript: fit.transcript, window: fit.window });
   }
   await js(`(document.querySelector('#session .sp-scroll')?.scrollTo(0, 0), document.querySelector('#thread .msg .body table').scrollIntoView({ block: 'center' }), true)`);
   await page.shot(`tables-${w}.png`);

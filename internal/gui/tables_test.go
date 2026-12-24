@@ -13,10 +13,12 @@ import (
 // a Slack message's table block in a thread, and a Markdown table of a
 // Claude Code session's reply. Each has a bold header row, a code chip
 // alone in a cell of its first column and one inside a sentence, a link,
-// and one cell too long for a narrow column (it wraps in the message at
-// 760, and the reply's table scrolls). Every other row stays one line
-// when the long cell takes room from its column: its first cell is one
-// word, or shorter than the column's longest word.
+// and one cell too long for a narrow column (it wraps). Every other row
+// stays one line when the long cell takes room from its column: its
+// first cell is one word, or shorter than the column's longest word. The
+// reply has two more tables: one of nine columns, wider than the panel
+// even with every cell wrapped, and one with a word longer than a cell
+// may be wide.
 //
 //	tools/go.sh test ./internal/gui -run TestTablesFixture -args -write-fixtures
 func TestTablesFixture(t *testing.T) {
@@ -57,5 +59,18 @@ func TestTablesFixture(t *testing.T) {
 
 The sign goes up on Friday.
 
-` + "```\nkiosk reset --dock pier-9\n```"}))
+` + "```\nkiosk reset --dock pier-9\n```" + `
+
+Every kiosk this week:
+
+| Kiosk | Started | Region | Rentals | Returns | Duration | Receipts | Operator | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Dockside | yesterday | northeast | 1,204 | 1,187 | 42 min | printed | Mei-Lin Castell | the nightly batch over every dock |
+| Lakeside | Tuesday | southwest | 986 | 990 | 38 min | emailed | Rowan Ashby | two bikes came back unlocked |
+
+The job's name is one word:
+
+| Key | Value |
+|---|---|
+| job | ` + "`kiosk_receipts_nightly_batch_report_for_the_dockside_and_harbor_loop_kiosks`" + ` |`}))
 }

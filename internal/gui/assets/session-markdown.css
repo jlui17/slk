@@ -60,15 +60,23 @@
 [data-look="t3"] #session .sp-text .d-hunk { color: var(--ink-muted); }
 [data-look="t3"] #session .sp-text .d-meta { color: var(--ink-bold); font-weight: 600; }
 
-/* A table scrolls sideways inside itself. */
+/* No text of a table is cut: a long cell wraps, and a table still wider
+   than the panel scrolls sideways inside itself. */
 [data-look="t3"] #session .sp-text .md-table { margin: 8px 0; overflow-x: auto; }
 [data-look="t3"] #session .sp-text table { border-collapse: collapse; font: 400 13px/19px var(--body-face); }
-/* A cell keeps to one line: a narrow panel scrolls a wide table rather
-   than break its words. Its one line is the line under it, as in T3
-   Code: page.css gives a Slack message's cell a line on every side, and
+/* A short cell keeps to one line. A cell's one line is the line under
+   it: page.css gives a Slack message's cell a line on every side, and
    one at the side of an outer column, which has no padding there, would
    touch its text. */
 [data-look="t3"] #session .sp-text :is(th, td) { padding: 5px 10px; border: 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
+/* A long cell (the renderer marks it, past markdownhtml's longCell
+   characters) wraps between words. Its least width is about that many
+   characters of this text, so a table of many columns cannot squeeze it
+   to a word a line; its most is 384 px, and a word wider than that
+   breaks inside it. Its lines are of near equal length, so no word
+   stands alone on the last one. */
+[data-look="t3"] #session .sp-text :is(th, td).md-long { min-width: 184px; max-width: 384px; white-space: normal; overflow-wrap: break-word; text-wrap: balance; }
+[data-look="t3"] #session .sp-text .md-long code { overflow-wrap: break-word; }
 [data-look="t3"] #session .sp-text :is(th, td):first-child { padding-left: 0; }
 [data-look="t3"] #session .sp-text :is(th, td):last-child { padding-right: 0; }
 [data-look="t3"] #session .sp-text th { font-weight: 600; color: var(--ink-bold); border-bottom-color: var(--line-strong); }

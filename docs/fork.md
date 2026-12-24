@@ -16463,8 +16463,18 @@ WebAssembly Markdown parser and highlighter) renders nothing there.
   `hl-f` function, `hl-o` operator); `session-markdown.css` colours
   them from the page's variables, so a theme file colours them too. A
   `diff` block's lines are marked by kind: `+` on the blue wash, `-` on
-  the amber wash, each keeping its sign. Blocks and tables scroll
-  sideways inside themselves.
+  the amber wash, each keeping its sign. A block scrolls sideways
+  inside itself. In a table a short cell, a head cell too, keeps to one
+  line, and a long one wraps between words: the renderer marks a cell
+  that shows more than `longCell` characters `md-long`, and the
+  stylesheet keeps such a cell from 184 px (about that many characters)
+  to 384 px wide, a word wider than that breaking inside it, and
+  balances its lines so no word stands alone on the last. A table
+  still wider than the panel scrolls sideways inside itself: no text is
+  cut, and the panel never scrolls sideways. Rejected: wrapping every
+  cell as far as its words allow, as T3 Code does, which drew a table
+  of nine columns with rows six lines high and mostly blank, and a
+  two-word name on two lines beside a long cell.
 - **Caps.** 1 MB of text (the rest is cut, and a line says so; the
   transcript keeps 20,000 characters an item anyway); quotes and lists
   nest as elements 12 deep, and a line opens at most 64 markers (the
@@ -16499,7 +16509,8 @@ construct rendered from the fake claude's `write markdown`, hostile
 marks as text, a link's click and the still rule on a new one, wide
 blocks scroll inside, the transcript stays at its end); `tables.mjs`
 (a table's lines, padding, row heights and the room around it, beside a
-Slack message's table);
+Slack message's table; at 1440 and 760 no cell's text is cut, a short
+cell is on one line and no row of nine columns is over two lines);
 `no-wasm.mjs` (the page in a Chrome with V8's `--jitless`, which leaves
 no `WebAssembly`); a `static.mjs` row fails on any asset that names
 WebAssembly.

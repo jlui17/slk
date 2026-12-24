@@ -18,12 +18,14 @@ var allowed = map[string]map[string][]string{
 	"p": {"class": {"md-raw", "md-cut"}}, "h1": {}, "h2": {}, "h3": {}, "h4": {}, "h5": {}, "h6": {},
 	"strong": {}, "em": {}, "del": {}, "code": {}, "pre": {}, "blockquote": {}, "ul": {}, "ol": {"start": {""}},
 	"li": {"class": {"md-task"}}, "hr": {}, "br": {}, "table": {}, "thead": {}, "tbody": {}, "tr": {},
-	"th": {"class": {"md-r", "md-c"}}, "td": {"class": {"md-r", "md-c"}},
+	"th": {"class": cellClasses}, "td": {"class": cellClasses},
 	"div":    {"class": {"md-code", "md-table"}},
 	"span":   {"class": {"md-lang", "md-img", "md-imgw", "md-box", "md-box md-done", "hl-c", "hl-k", "hl-s", "hl-n", "hl-f", "hl-o", "d-add", "d-del", "d-hunk", "d-meta", "d-ctx"}, "role": {"img"}, "aria-label": {"Done", "Not done"}},
 	"a":      {"href": {""}, "target": {"_blank"}, "rel": {"noopener noreferrer"}, "title": {""}},
 	"button": {"type": {"button"}, "class": {"md-copy"}, "title": {"Copy the code"}},
 }
+
+var cellClasses = []string{"md-r", "md-c", "md-long", "md-r md-long", "md-c md-long"}
 
 var void = map[string]bool{"hr": true, "br": true}
 
@@ -156,6 +158,37 @@ code</code></pre>` + copyButton + `</div>`},
 		if err := wellFormed(got); err != nil {
 			t.Errorf("%q: %v\n%s", c.in, err, got)
 		}
+	}
+}
+
+// A table cell that shows more than longCell characters is marked
+// md-long, a head cell as a body cell, beside its column's alignment.
+// What counts is what the reader sees: a link's address, the marks of
+// bold and code, and an entity's spelling are not characters of the cell.
+func TestRender_LongCellIsMarked(t *testing.T) {
+	short := strings.Repeat("a", longCell)
+	long := short + "a"
+	for _, c := range []struct{ name, cell, want string }{
+		{"as many characters as a short cell may show", short, "<td>"},
+		{"one more", long, `<td class="md-long">`},
+		{"words", "the nightly batch over every dock", `<td class="md-long">`},
+		{"a link's address is not counted", "[" + short + "](https://example.com/an-address-longer-than-a-cell)", "<td>"},
+		{"a link's text is", "[" + long + "](https://example.com)", `<td class="md-long">`},
+		{"bold and code marks are not counted", "**" + short[:20] + "**`" + short[:10] + "`", "<td>"},
+		{"an entity is one character", short[:29] + "&amp;", "<td>"},
+		{"an escaped pipe is one character", short[:29] + `\|`, "<td>"},
+		{"a letter of several bytes is one character", strings.Repeat("é", longCell), "<td>"},
+	} {
+		got := Render("| h |\n|---|\n| " + c.cell + " |")
+		if !strings.Contains(got, "<tbody><tr>"+c.want) {
+			t.Errorf("%s: the cell is not %s in %s", c.name, c.want, got)
+		}
+	}
+	got := Render("| " + long + " | " + short + " | " + long + " |\n|---|--:|:-:|\n| a | " + long + " | b |")
+	want := `<thead><tr><th class="md-long">` + long + `</th><th class="md-r">` + short + `</th><th class="md-c md-long">` + long + `</th></tr></thead>` +
+		`<tbody><tr><td>a</td><td class="md-r md-long">` + long + `</td><td class="md-c">b</td></tr></tbody>`
+	if !strings.Contains(got, want) {
+		t.Errorf("head and aligned cells:\n got %s\nwant %s", got, want)
 	}
 }
 
