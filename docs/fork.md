@@ -10727,7 +10727,7 @@ Threads, Activity and Drafts on the page (`threadpage_views_fork.go`,
   view has no other keys in slk. A press on a row's button for a key
   (an item's Mark read, a draft's Delete) brings the keyboard to the
   view first, wherever it was, as a press on the row does
-  (`slk.columns.go`): the question holds only while the keyboard is in
+  (the `go` of `slk.columns`): the question holds only while the keyboard is in
   the view. The page's own rule brings it there at the mouse's release
   only from the list or another column with the cursor on no control;
   from the pinned sidebar, or with the cursor in the thread's reply
