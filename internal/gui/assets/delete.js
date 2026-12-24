@@ -34,7 +34,8 @@
 
   slk.action({
     name: 'delete',
-    label: 'Delete',
+    label: 'Delete message…', // it asks first: its name ends in "…", as Slack's does
+    hint: 'Delete',
     key: 'D',
     order: 50,
     group: 'On the selected message',

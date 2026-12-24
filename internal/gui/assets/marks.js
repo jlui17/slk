@@ -2,7 +2,7 @@
 // message, or the list's row while the keyboard is in the list; ' (or `)
 // then a letter jumps to a mark, and '' goes back to where the last jump
 // left. As in slk, ' opens the marks list (unless slk's show_jump_overlay
-// is off, when it waits for the letter alone), and "Marks…" in the ⋯
+// is off, when it waits for the letter alone), and "Show marks…" in the ⋯
 // menu always opens it: a letter or Enter jumps, Backspace deletes. The
 // marks are slk's own, one store with the terminal's: a lowercase mark
 // lasts until slk quits (unless persist_all keeps it), an uppercase one
@@ -274,12 +274,12 @@
     recheck();
   }));
 
-  slk.key('m', startMark, { label: 'Mark the selected message, or the list’s conversation', group });
+  slk.key('m', startMark, { label: 'Set a mark…', group }); // it waits for the letter: one more answer
   slk.key(["'", '`'], () => {
     if (marks.jumpList) return openList();
     waiting = { kind: 'jump' };
     slk.keyline();
-  }, { label: 'Jump to a mark: the marks list, then a letter', group });
+  }, { label: 'Jump to a mark…', group });
 
   // ---------- The marks list ----------
 

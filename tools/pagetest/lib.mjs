@@ -857,10 +857,27 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   };
   // key presses k, a key name or one character; a capital is shifted.
   // repeat holds it down for that many of the keyboard's auto-repeats
-  // before it comes up.
+  // before it comes up. Enter or Space on a question's answer waits
+  // first, as a reader who looks at the question before he answers it,
+  // until the page would take it (ask.js: the answer's button still for
+  // the still time); unseen sends it at once, and a press with a time
+  // of its own (at) at that time.
   b.key = async (k, { shift = false, ctrl = false, meta = false, alt = false, repeat = 0, unseen = false, inQuiet = false, at = null } = {}) => {
     if (!unseen) await b.seen({ inQuiet });
     else await late();
+    if (!unseen && at == null && (k === 'Enter' || k === ' ') && !ctrl && !meta && !alt) {
+      const answer = await b.js(`(() => {
+        const a = document.activeElement;
+        if (typeof slk === 'undefined' || !slk.ask?.current()?.answers.some((x) => x.button === a)) return null;
+        const r = a.getBoundingClientRect();
+        return [r.left + r.width / 2, r.top + r.height / 2];
+      })()`);
+      if (answer) await b.untilClickActs(answer);
+    }
+    // An Enter after the one that ran a row of the list of actions waits
+    // as well, as a reader who looks at what the row opened, until the
+    // page would take it (page.js, slk.enterWaits).
+    if (!unseen && at == null && k === 'Enter') for (let left; (left = await b.js("(typeof slk !== 'undefined' && slk.enterWaits?.()) || 0")); ) await sleep(left + 1);
     const when = await stamp(at);
     let [code, vk, text] = KEYS[k] || [/^\d$/.test(k) ? `Digit${k}` : `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0), k];
     if (ctrl || meta || (alt && k.length === 1 && k !== ' ')) text = '';

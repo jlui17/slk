@@ -652,6 +652,12 @@
   const oMoved = () => {
     if (here() && !inField() && oSays() !== oSaid) slk.keyline();
   };
+  // The list of actions names what o turns, where the key line says
+  // "Open" or "Fold" alone (slk.runnable).
+  const oTurns = () => {
+    const d = foldOfO();
+    return d?.matches('.sp-workend') ? 'the background end' : d?.matches('.sp-byslk') ? 'the message slk sent' : d?.matches('.sp-call') ? 'the tool call' : 'the tool calls';
+  };
   // What the session runs in the background (sessionwork.go): its line at
   // the transcript's end is a fold when it counts more than one task, and
   // when its one task's name and start time do not both fit the line.
@@ -780,12 +786,24 @@
     }
     seeEnd();
   };
-  const toggleWork = () => {
+  // workInView says the list of what runs is open with its line in
+  // view: r folds it then, and opens it or brings it into view
+  // otherwise. The key line's word for r says which (hints), so a scroll
+  // that takes the open list out of view, or back, draws the line again.
+  const workInView = () => {
     const d = workFold();
-    if (!d) return;
+    if (!d?.open) return false;
     const line = d.querySelector('summary').getBoundingClientRect();
     const view = talk.getBoundingClientRect();
-    turnWork(d, !(d.open && line.top >= view.top && line.bottom <= view.bottom), true);
+    return line.top >= view.top && line.bottom <= view.bottom;
+  };
+  let workSaid = false; // what the key line last said of it
+  talk.addEventListener('scroll', () => {
+    if (workInView() !== workSaid) slk.keyline();
+  }, { passive: true });
+  const toggleWork = () => {
+    const d = workFold();
+    if (d) turnWork(d, !workInView(), true);
   };
   talk.addEventListener('click', (e) => {
     const d = e.target.closest?.('details:is(.sp-workfold, .sp-workend, .sp-byslk) > summary')?.parentElement;
@@ -1456,12 +1474,24 @@
   });
   // A click outside the panel, or the cursor going into another field,
   // takes the keyboard out. The open menu's search field is the panel's
-  // own: the menu closes with the keyboard still in the panel.
+  // own: the menu closes with the keyboard still in the panel. A click
+  // on a row of the list of actions is none: the row it ran put the
+  // keyboard here, as its Enter does (palette.js). A field a layer has
+  // (Jump's) takes nothing, so the layer closes back onto the panel,
+  // until his request from it may move slk's place (Jump's Enter): the
+  // keyboard then goes with him, as from Slack's list (list.js).
+  const inLayerField = () => {
+    const a = document.activeElement;
+    return inField() && slk.layers.some((l) => l.open() && l.el?.()?.contains(a));
+  };
   document.addEventListener('click', (e) => {
-    if (inPanel && !panel.contains(e.target) && !menu.contains(e.target) && !e.target.closest('#keyline, .toast')) leave();
+    if (inPanel && !panel.contains(e.target) && !menu.contains(e.target) && !e.target.closest('#keyline, .toast, .palette-shade')) leave();
   });
   document.addEventListener('focusin', (e) => {
-    if (inPanel && inField() && e.target !== field && !menu.contains(e.target)) leave();
+    if (inPanel && inField() && e.target !== field && !menu.contains(e.target) && !inLayerField()) leave();
+  });
+  slk.posted((action) => {
+    if (inPanel && inLayerField() && slk.movesPlace(action)) leave();
   });
 
   // ---------- Keys ----------
@@ -1472,6 +1502,8 @@
   // thread: a deny pressed just as the card went must not open the
   // picker.
   const step = 64; // px a j or k scrolls the transcript
+  const toPage = ['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.prevThread, keys.nextThread, keys.undo];
+  slk.letsThrough.push(() => (inPanel ? toPage : null));
   document.addEventListener('keydown', (e) => {
     if (!inPanel || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || inField() || slk.top()) return;
     // The panel went with his keys in it (slk drew no session for the
@@ -1510,7 +1542,7 @@
     else if (optionKeys[k]) fn = () => openMenu(optionKeys[k]);
     else if (k === 'Escape') fn = back;
     // keys.undo goes on to the notice's Undo (pinned.js), which takes it only while a notice with Undo shows.
-    else if (['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.prevThread, keys.nextThread, keys.undo].includes(k)) return;
+    else if (toPage.includes(k)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     fn?.();
@@ -1518,7 +1550,7 @@
   }, true);
 
   // While the keyboard is in the panel, the key line names its keys.
-  const here = () => inPanel && reachable() && !slk.top();
+  const here = () => slk.keyboardIn('session', inPanel) && reachable() && !slk.top();
   slk.mode({
     group: 'Claude Code panel',
     active: () => here() && !inField(),
@@ -1531,7 +1563,7 @@
       { keys: ['y', 'n'], label: 'Allow or deny what it asks' },
       { keys: ['x'], label: 'Interrupt its turn' },
       { keys: ['X'], label: 'End the session' },
-      { keys: [keys.session], label: 'Hide the panel, or start a session' },
+      { keys: [keys.session], label: 'Hide the panel or start a session' },
       { keys: ['c'], label: 'Continue a session that stopped' },
       { keys: ['m'], label: 'Model, effort and speed' },
       { keys: ['p'], label: 'Permission mode' },
@@ -1543,17 +1575,26 @@
     // before a key that acts on the session.
     hints: () => {
       oSaid = oSays();
-      const o = oSaid ? [{ keys: ['o'], label: oSaid, run: () => here() && foldInView() }] : [];
+      const o = oSaid ? [{ keys: ['o'], label: oSaid, inActions: `${oSaid} ${oTurns()}`, run: () => here() && foldInView() }] : [];
+      // The thread's own s hides the same panel (threadstate.js): the
+      // list of actions names the two once, in the thread's words.
+      const hide = { keys: [keys.session], label: 'Hide', inActions: 'Hide Claude Code session', same: `session ${key()}`, run: () => here() && toggle(key()) };
       if (connecting()) {
-        return [...o, { keys: ['j', 'k'], label: 'Scroll' }, { keys: [keys.session], label: 'Hide', run: () => here() && toggle(key()) }, { keys: ['Esc'], label: 'Back to the thread', run: back }];
+        return [...o, { keys: ['j', 'k'], label: 'Scroll' }, hide, { keys: ['Esc'], label: 'Back to the thread', run: back }];
       }
       const out = [];
       if (askBtn(true)) {
-        out.push({ keys: ['y'], label: 'Allow', run: () => here() && answer(true) });
-        out.push({ keys: ['n'], label: 'Deny', run: () => here() && answer(false) });
+        // same names the request: a row of the list of actions drawn
+        // for one question answers no other (palette.js).
+        const request = askBtn(true).dataset.request;
+        out.push({ keys: ['y'], label: 'Allow', same: `allow ${request}`, run: () => here() && answer(true) });
+        out.push({ keys: ['n'], label: 'Deny', same: `deny ${request}`, run: () => here() && answer(false) });
       }
       if (takes()) out.push({ keys: ['i'], label: 'Write', run: () => here() && slk.cursor(field) });
-      if (workFold()) out.push({ keys: ['r'], label: 'Background work', run: () => here() && toggleWork() });
+      if (workFold()) {
+        workSaid = workInView();
+        out.push({ keys: ['r'], label: `${workSaid ? 'Fold' : 'Show'} background work`, run: () => here() && toggleWork() });
+      }
       // The line names only keys that act: one interrupt is on its way.
       if (working() && !interrupting) out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
       if (takes()) {
@@ -1562,7 +1603,7 @@
         // While it runs W and b change nothing (set at start); for one
         // that comes back, W alone.
         out.push(running() ? { keys: ['m', 'p'], label: 'Model, mode' } : { keys: ['m', 'p', 'b'], label: 'Model, mode, Chrome' });
-        out.push({ keys: [keys.session], label: 'Hide', run: () => here() && toggle(key()) });
+        out.push(hide);
       } else {
         if (contBtn()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
         out.push({ keys: [keys.session], label: hasSession() ? 'Start a new session' : 'Start', run: () => here() && start() });
@@ -1780,6 +1821,16 @@
     if (searchable()) slk.cursor(menu); // where the page would put it in the field (page.js, placeIn)
     slk.keyline();
   }
+  // Each option's menu is a row of the list of actions (slk.runnable):
+  // the key line names the options' keys together ("m p Model, mode")
+  // with nothing to run, and a row opens the menu its key opens. An
+  // option that is set (Where and Chrome while a session runs) has no
+  // row: its key only says so. While slk is connecting to the session
+  // no option opens, and none has a row.
+  const optionRows = { model: 'Choose the model and effort…', mode: 'Choose the permission mode…', where: 'Choose where it runs…', chrome: 'Choose the Chrome setting…' };
+  slk.more((place) => (place !== 'session' ? [] : Object.entries(optionKeys)
+    .filter(([, o]) => !connecting() && optBtn(menuOf(o)) && !optBtn(menuOf(o)).dataset.fixed)
+    .map(([k, o]) => ({ label: optionRows[o], keys: [k], run: () => here() && openMenu(o) }))));
   function closeMenu() {
     if (menu.hidden) return;
     menuClosedAt = performance.now();
@@ -2118,6 +2169,6 @@
     go: () => toEnd(),
     takesG: () => inPanel && reachable() && !inField() && !slk.top(),
   };
-  slk.session = { end, reachable, active: () => inPanel && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k),
+  slk.session = { end, shows, reachable, active: () => slk.keyboardIn('session', inPanel) && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k),
     working: () => drawn() && root.dataset.state === 'session-working', quiet: () => performance.now() - menuClosedAt < stillAfterMenu };
 })();

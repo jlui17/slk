@@ -746,13 +746,23 @@ ownAdd.call(window, 'pointermove', (e) => {
 for (const type of [...actTypes, ...focusTypes]) ownAdd.call(window, type, actEnded);
 
 const actionRuns = new WeakMap(); // an action of slk.actions -> its run (slk.runAction)
+let keyboardCol = document.getElementById('thread'); // slk.col
+let supposed = null; // the place slk.supposeKeys asks about, while it asks
 const slk = {
   parts: new Map(), // name -> { apply, seen }
   actions: [],
   keys: [],
   modes: [],
+  mores: [],
   layers: [],
   marks: [],
+  // letsThrough holds, for each part that takes the plain keys ahead
+  // of the page (the sidebar, the Claude Code panel, the New thread
+  // picker's preview, the Inbox), a function that gives the keys the
+  // part leaves to the page while the keyboard is in it, and null while
+  // it is not: the list of actions shows a row of Everywhere its key
+  // only where pressing the key there runs it (slk.runnable).
+  letsThrough: [],
 
   // Two of the three layout choices: a second column shows from
   // besideFrom (the frame is .wide), and under it a thread takes the
@@ -780,7 +790,9 @@ const slk = {
   // that needs a message applies to no null. Actions that apply show as
   // buttons on the selected and the hovered message, if they have an
   // icon, and in the key line. Its run is kept apart (actionRuns): only
-  // slk.runAction runs it, on the message it acts on then.
+  // slk.runAction runs it, on the message it acts on then. at:
+  // 'everywhere' says it does the same wherever the keyboard is: the list
+  // of actions names it once (slk.runnable).
   action(a) {
     // Taken off the action itself, which keeps its getters (a hint that
     // changes with the message).
@@ -792,9 +804,22 @@ const slk = {
 
   // key registers a key of the page's own: keys like ['j', 'ArrowDown'],
   // or a chord 'g g'; fn runs when no field has the cursor. help, if
-  // given, is { label, group } for All keys.
+  // given, is { label, group } for All keys, and for the list of actions
+  // (slk.runnable) applies(), when the key does nothing in some states,
+  // at: 'everywhere', when it does the same wherever the keyboard is,
+  // and inActions, its words there when they are not the label's. A
+  // getter in help stays one, as an action's does (Ctrl+B's label).
   key(keys, fn, help = {}) {
-    this.keys.push({ keys: [].concat(keys), fn, ...help });
+    this.keys.push(Object.defineProperties({ keys: [].concat(keys), fn }, Object.getOwnPropertyDescriptors(help)));
+  },
+
+  // more registers what else can run in a place, beyond its keys on the
+  // key line: fn(place) is its rows there, [{ label, run, keys, same }], for a
+  // place of slk.columns.places() or 'everywhere'. A menu's items, a
+  // button with no key of its own. The list of actions shows them
+  // (slk.runnable).
+  more(fn) {
+    this.mores.push(fn);
   },
 
   // mode registers a state with keys of its own, { active(), hints(),
@@ -864,8 +889,17 @@ const slk = {
 
   // col is the messages the keyboard is in: the thread's (#thread) or,
   // when slk shows a conversation, the channel's (#channel, channel.js).
-  // j, k, Enter and i act there. Only select.js moves it.
-  col: document.getElementById('thread'),
+  // j, k, Enter and i act there. Only select.js moves it. While
+  // slk.supposeKeys asks about a column of messages, it is that column.
+  get col() {
+    if (!supposed) return keyboardCol;
+    // The panel's keys are over the thread, the preview's over the
+    // conversation (session.js and picker.js, enter).
+    return supposed.nodeType ? supposed : supposed === 'session' ? thread : supposed === 'preview' ? channel : keyboardCol;
+  },
+  set col(el) {
+    keyboardCol = el;
+  },
 
   // where is the column msg is in, or the keyboard's with no msg:
   // 'channel' or 'thread'.
@@ -1077,17 +1111,29 @@ const slk = {
     // the side lists beside it make it narrower than the window.
     const line = hints.parentElement;
     line.style.setProperty('--line-w', `${line.clientWidth}px`);
+    // over-layer says a layer is open over the page: what the line's end
+    // offers only where no layer is open is gone then (palette.css).
+    line.classList.toggle('over-layer', !!slk.top());
     line.classList.remove('tight');
     if (holding) return heldLine();
     if (opening && choice.chosen()?.waiting) return openingLine();
     const mode = currentMode();
     const now = saidOnce(currentHints());
-    const els = now.map(hintElement);
-    hints.replaceChildren(...els);
     const kept = (slk.top() || mode?.keepsEsc) && now.at(-1)?.keys.includes('Esc') ? 1 : 0;
     const some = now.some((h) => h.stays);
     const over = () => hints.scrollWidth > hints.clientWidth;
-    for (let i = now.length - 1 - kept; i >= 0 && over(); i--) if (some ? !now[i].stays : i > 0) els[i].remove();
+    // no-offer says the line has no room for the hints that never go
+    // whole beside its end: the end then gives up what it can spare
+    // first (palette.css, the offer of the list of actions), and the
+    // hints are fitted again. All keys goes after it, and only for
+    // hints that stay (.tight).
+    for (const noOffer of [false, true]) {
+      line.classList.toggle('no-offer', noOffer);
+      const els = now.map(hintElement);
+      hints.replaceChildren(...els);
+      for (let i = now.length - 1 - kept; i >= 0 && over(); i--) if (some ? !now[i].stays : i > 0) els[i].remove();
+      if (!over()) break;
+    }
     line.classList.toggle('tight', some && over());
   },
 };
@@ -3388,7 +3434,7 @@ const layerKinds = {
   'pinned-snooze': 'snooze menu', 'pinned-row': 'thread menu', 'pinned-sessions': 'sessions list', 'pinned-groups': 'thread group menu', 'pinned-group': 'group menu',
   'new-message': 'New message picker', presence: 'presence menu', profile: 'profile card', react: 'emoji picker', shortcuts: 'shortcuts menu',
   viewer: 'image viewer', workspaces: 'workspaces menu', 'pinned-field': 'group name field', 'session-option': 'Claude Code option menu',
-  'pinned-rename': 'title field',
+  'pinned-rename': 'title field', palette: 'list of actions',
 };
 slk.layerKinds = layerKinds;
 // layerNoun is the noun of the layer of a place's part ('layer form'),
@@ -5214,7 +5260,7 @@ function actsOnParts(l) {
 const outsidePress = {
   more: 'closes it', react: 'closes it', commands: 'closes it', workspaces: 'closes it', presence: 'closes it',
   'pinned-snooze': 'closes it', 'pinned-row': 'closes it', 'pinned-sessions': 'closes it', 'pinned-groups': 'closes it', 'pinned-group': 'closes it',
-  forward: 'closes it', jump: 'closes it', 'new-message': 'closes it', profile: 'closes it', shortcuts: 'closes it',
+  forward: 'closes it', jump: 'closes it', palette: 'closes it', 'new-message': 'closes it', profile: 'closes it', shortcuts: 'closes it',
   'all-keys': 'closes it', 'marks-wait': 'closes it', 'marks-list': 'closes it', viewer: 'closes it', 'pinned-field': 'closes it', 'session-option': 'closes it',
   delete: 'closes it and acts', 'load-images': 'closes it and acts', 'remove-preview': 'closes it and acts',
   hide: 'closes it and acts', join: 'closes it and acts', confirm: 'closes it and acts', 'forward-ask': 'closes it and acts',
@@ -6337,6 +6383,26 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   e.stopImmediatePropagation();
 }, true);
+// Enter runs a row of the list of actions (palette.js), and what the row
+// opened takes Enter too: a menu chooses its first row, a picker opens
+// its first thread, a message box sends the draft that waited in it. An
+// Enter within clickStill of the one that ran the row was typed with it
+// (Enter pressed twice), before the reader saw what opened: it does
+// nothing, here, ahead of every layer and field, and a note says to
+// press again. slk.rowRan(label, at) is the list saying it ran the row
+// label on the event of time at; slk.enterWaits() is how many ms an
+// Enter is still refused for (the checks' reader waits them out).
+let rowRan = { label: '', at: -Infinity };
+slk.rowRan = (label, at) => {
+  rowRan = { label, at };
+};
+slk.enterWaits = () => Math.max(0, clickStill - (performance.now() - rowRan.at));
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.timeStamp - rowRan.at >= clickStill) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  slk.toast(`“${rowRan.label}” just ran. Look, then press Enter again.`, 'refused');
+}, true);
 // Enter or Space with Ctrl, Alt or Shift is no press of a row, a button,
 // a select's choice or a question's answer, and Enter with any of them
 // nor Cmd does what Enter does in a one-line field. In a box, Shift+Enter
@@ -6527,16 +6593,138 @@ for (const type of ['focusin', 'focusout']) {
   document.addEventListener(type, () => queueMicrotask(() => slk.keyline()));
 }
 
+// ---------- What can run now ----------
+
+// supposeKeys answers fn as if the keyboard were in place, one of
+// slk.columns.places(), with the page as it is: while fn runs, slk.col
+// and every part's own "the keyboard is here" (slk.keyboardIn) answer for
+// that place. Nothing moves. It is how slk.runnable asks the key line's
+// sources what they offer in a part the keyboard is not in.
+slk.supposeKeys = (place, fn) => {
+  supposed = place;
+  try {
+    return fn();
+  } finally {
+    supposed = null;
+  }
+};
+// keyboardIn says whether the keyboard is in the side part named place,
+// which a part knows by a flag of its own (really), or is supposed
+// there.
+slk.keyboardIn = (place, really) => (supposed ? supposed === place : really);
+
+// keysThatMove only move the keyboard: its row, or it between the parts.
+const keysThatMove = new Set(['j', 'k', 'h', 'l', 'g g', 'G', '↑', '↓', '←', '→', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Esc', 'Escape']);
+
+// runnable is everything the reader can run with what the page shows
+// now, for the list of actions (palette.js): [{ place, name, rows: [{
+// label, keys, run, id }] }]; id is the action's name, for a row that
+// comes from slk.action (the other sources name nothing yet); name is
+// the part's, as the key line starts with it there (haskeys.js). The part
+// the keyboard is in comes first, then every other part that shows,
+// left to right (slk.columns.places), then 'everywhere': the keys with
+// Ctrl or Alt, which no part keeps from the page, and what says at:
+// 'everywhere'. A part's rows are what the key line's own sources
+// offer with the keyboard there: its mode's hints that have a run, or,
+// in messages no mode has, the actions that apply to the message
+// selected there and the page's plain keys; then what slk.more adds.
+// Left out: a row whose keys only move (keysThatMove), since choosing
+// any row of a part moves the keyboard there; in a part, a row under
+// 'everywhere' met again (by its label or its key line hint, or by
+// keys with Ctrl or Alt); a label met again in its part; a part with
+// no row. One thing done to one thing is one row: an action or a hint
+// may say what it does to what (same: 'settle C12/17…'), and of the
+// rows that say the same, the keyboard's part keeps its own, else the
+// column that shows the thing does (the thread's Settle, not the
+// sidebar's on the open thread's row). The sidebar's name ends with the
+// title of the thread its rows act on, when that is not the open one
+// ("Sidebar · Van rota"). A row's label is the source's, or its inActions
+// (a text, or a function that gives one) where the list's words differ
+// from the key line's or All keys': the key line's short hint spelled
+// out ("Hide" is "Hide Claude Code session"), a key that goes between
+// two states named for what it does now (All keys' "Show or hide the
+// sidebar" is "Hide the sidebar" while it shows), "…" at the end of a
+// hint that needs one more answer before it acts. A row's run acts where the
+// keyboard is when it is called: palette.js moves it to the row's place
+// first (slk.columns.go), and asks again there.
+slk.runnable = () => {
+  const row = (out, label, keys, run, id = '', same = '') => {
+    if (run && !out.some((r) => r.label === label) && !(keys.length && keys.every((k) => keysThatMove.has(k)))) out.push({ label, keys, run, id, same });
+  };
+  const said = (x) => (typeof x.inActions === 'function' ? x.inActions() : x.inActions) || x.label;
+  const chord = (keys) => keys.length > 0 && keys.every((k) => /^(Ctrl|Alt)\+/.test(k));
+  const everywhere = [];
+  const shared = new Set();
+  for (const a of slk.actions) {
+    if (a.at !== 'everywhere' || !a.applies(null)) continue;
+    row(everywhere, said(a), [a.keyLabel || a.key], () => slk.runAction(a), a.name);
+    shared.add(a.hint);
+  }
+  for (const k of slk.keys) if (k.label && (k.at === 'everywhere' || chord(k.keys)) && (k.applies?.() ?? true)) row(everywhere, said(k), k.keys, k.fn);
+  for (const more of slk.mores) for (const r of more('everywhere')) row(everywhere, said(r), r.keys || [], r.run);
+  for (const r of everywhere) shared.add(r.label);
+  const here = slk.columns.at();
+  // A key shows on a row of Everywhere only where pressing it runs the
+  // row: with Ctrl or Alt, or in a part that leaves it to the page.
+  const through = slk.letsThrough.map((given) => given()).find(Boolean);
+  if (through) for (const r of everywhere) r.keys = r.keys.filter((k) => /^(Ctrl|Alt)\+/.test(k) || through.includes(k));
+  const rowsAt = (place) => {
+    const out = [];
+    const add = (label, keys, run, id, same) => shared.has(label) || chord(keys) || row(out, label, keys, run, id, same);
+    const mode = slk.modes.find((m) => m.active());
+    if (mode) {
+      for (const h of mode.hints()) add(said(h), h.keys, h.run, '', h.same);
+    } else {
+      const msg = slk.target.message?.() || null;
+      const line = (a) => a.line ?? a.order;
+      for (const a of slk.actions.filter((x) => x.at !== 'everywhere' && x.applies(msg)).sort((x, y) => line(x) - line(y))) add(said(a), [a.keyLabel || a.key], () => slk.runAction(a), a.name, a.same?.());
+      for (const k of slk.keys) if (k.label && k.at !== 'everywhere' && (k.applies?.() ?? true)) add(said(k), k.keys, k.fn);
+    }
+    for (const more of slk.mores) for (const r of more(place)) add(said(r), r.keys || [], r.run, '', r.same);
+    return out;
+  };
+  // A part whose rows act on a row of its own that is not the open one
+  // is named with it: the sidebar's thread, the channel list's
+  // conversation.
+  const about = { pinned: slk.pinnedList?.about(), list: slk.list?.about() };
+  const parts = slk.columns.places().map((place) => ({
+    place,
+    name: slk.partName(place) + (about[place] ? ` · ${about[place]}` : ''),
+    rows: place === here ? rowsAt(place) : slk.supposeKeys(place, () => rowsAt(place)),
+  }));
+  parts.sort((x, y) => (y.place === here) - (x.place === here));
+  const twins = new Map(); // what a row does to what -> the rows that say so
+  for (const p of parts) for (const r of p.rows) if (r.same) twins.set(r.same, [...(twins.get(r.same) || []), { p, r }]);
+  for (const said of twins.values()) {
+    const keep = said.find(({ p }) => p.place === here) || said.find(({ p }) => p.place.nodeType) || said[0];
+    for (const { p, r } of said) if (r !== keep.r) p.rows.splice(p.rows.indexOf(r), 1);
+  }
+  parts.push({ place: 'everywhere', name: 'Everywhere', rows: everywhere });
+  return parts.filter((p) => p.rows.length);
+};
+
 // ---------- Layout ----------
 
 // The channel list's slot and the second column's take no space until a
 // part fills them (page.css). Ctrl+B hides the list, as in slk.
 const frameEl = document.getElementById('frame');
 const list = document.getElementById('list');
+// Ctrl+B is named for the part it acts on now, in All keys and in the
+// list of actions: the sidebar of threads or the channel list.
+const ctrlBActsOn = () => (slk.sidebarOnCtrlB?.() ? 'sidebar' : 'channel list');
 slk.key('Ctrl+B', () => {
   if (slk.toggleSidebar?.()) return; // the pinned sidebar, in the t3 look's thread view (resize.js)
   if (list.childElementCount) frameEl.classList.toggle('list-hidden');
-}, { label: 'Show or hide the list; in the thread view, the pinned sidebar', group: 'Move' });
+  // The keyboard leaves a list that hides, by the key and by its row in
+  // the list of actions alike.
+  if (frameEl.classList.contains('list-hidden')) slk.list?.leave();
+}, {
+  get label() {
+    return `Show or hide the ${ctrlBActsOn()}`;
+  },
+  inActions: () => `${(slk.sidebarOnCtrlB?.() ? slk.sidebarClosed() : frameEl.classList.contains('list-hidden')) ? 'Show' : 'Hide'} the ${ctrlBActsOn()}`,
+  group: 'Move',
+});
 addEventListener('resize', () => slk.keyline());
 // The sidebar's edge is the line's start: a drag of it, its keys and its
 // closing change the line's room as a resize of the window does

@@ -118,7 +118,9 @@ check('the header names the channel, whose thread it is, and the count', m.head_
 // P1.5: beside the pinned sidebar n opens New thread from anywhere; the
 // key line names it after a message's own keys (picker.js).
 const withNew = (line, before) => [...line.slice(0, line.indexOf(before)), 'n New thread', ...line.slice(line.indexOf(before))];
-check('at rest the key line offers j k Move then i Reply, and : Commands last', JSON.stringify(await keyline()) === JSON.stringify(side ? ['jk Move', 'i Reply', 'n New thread', 'hl Columns', ': Commands'] : ['jk Move', 'i Reply', ': Commands']), await keyline());
+// "Ctrl+K Actions" and "? All keys" end the line at every width: at 760
+// beside the sidebar the hints after the fourth give way to them.
+check('at rest the key line offers j k Move then i Reply, and : Commands last while it has room', side ? await lineStarts(['jk Move', 'i Reply', 'n New thread', 'hl Columns', ': Commands'], 4) : JSON.stringify(await keyline()) === JSON.stringify(['jk Move', 'i Reply', ': Commands']), await keyline());
 check('nothing is selected at first', (await sel()).ids.length === 0, await sel());
 await shot('760-rest.png');
 await tab.key('/');
@@ -185,7 +187,7 @@ check('i puts the cursor in the box', b.focused, b);
 s = await sel();
 check('while writing, the selection keeps its fill and loses its bar', s.ids[0] === 'm-2.0' && !s.act[0], s);
 const writingLine = ['↵ Send', 'Shift+↵ New line', 'Esc Stop writing', '@ Mention', ': Emoji', 'Alt+↵ Send to channel too'];
-check('writing: the key line offers Send, New line, Stop writing, Mention, Emoji', side ? await lineStarts(writingLine, 5) : JSON.stringify(await keyline()) === JSON.stringify(writingLine.slice(0, fits(5))), await keyline());
+check('writing: the key line offers Send, New line, Stop writing, then Mention and Emoji while it has room', side ? await lineStarts(writingLine, 3) : JSON.stringify(await keyline()) === JSON.stringify(writingLine.slice(0, fits(5))), await keyline());
 await type('Looks good to me');
 await key('j');
 await key('k');

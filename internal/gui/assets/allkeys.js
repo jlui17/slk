@@ -143,7 +143,7 @@
   }
   const toggle = () => (shade.hidden ? open() : close());
 
-  slk.key('?', toggle);
+  slk.key('?', toggle, { label: 'Show all keys', at: 'everywhere' }); // no group: the sheet does not list itself
   const layer = slk.layer({
     name: 'all-keys', label: 'All keys',
     rank: slk.rank.sheet,

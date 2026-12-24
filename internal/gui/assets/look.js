@@ -94,7 +94,7 @@
   // hears it).
   const shown = new MutationObserver(report);
   document.addEventListener('DOMContentLoaded', () => {
-    shades = [...document.querySelectorAll('.jump-shade, .marks-shade, .forward-shade, .people-shade, .app-shade, .allkeys, .viewer')];
+    shades = [...document.querySelectorAll('.jump-shade, .palette-shade, .marks-shade, .forward-shade, .people-shade, .app-shade, .allkeys, .viewer')];
     for (const el of shades) shown.observe(el, { attributes: true, attributeFilter: ['hidden'] });
     // P1.5: a narrow window shows the keyboard's column, named by the
     // frame's data-room (picker.js), which changes after a batch of parts.

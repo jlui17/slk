@@ -396,6 +396,17 @@ await settle();
 check('... and Ctrl+P opens Jump', await js(`!document.querySelector('.jump-shade').hidden`));
 await key('Escape');
 await settle();
+// The key line's "Ctrl+K Actions" is offered there, and the key does it
+// (in the field Ctrl+K moves up, and the line does not offer it).
+await tab.asReader(`document.activeElement.blur()`);
+const offer = await js(`[...document.querySelectorAll('#keyline-right > button')].filter((b) => b.getClientRects().length).map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`);
+await key('k', { ctrl: true });
+await settle();
+const actions = { offer, top: await js(`slk.top()?.name || ''`), focused: (await S()).focused };
+check('... and Ctrl+K, which the key line offers there ("Ctrl+K Actions"), opens the list of actions', offer.includes('Ctrl+K Actions') && actions.top === 'palette' && !actions.focused, actions);
+if (actions.top) await key('Escape');
+await tab.asReader(`document.activeElement.blur()`);
+await settle();
 check('... and both leave search open', (await S()).open, await S());
 await key('Escape');
 await settle();

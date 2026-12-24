@@ -2,6 +2,9 @@
    one line of it; a click copies it, or selects it whole for ⌘C. */
 .keyline .copy-offer { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--amber); }
 .keyline .copy-offer[hidden] { display: none; }
+/* In a narrow line the offer's text gives way to the buttons at the
+   line's end, which stay whole (the title keeps the text). */
+.keyline .right:has(> .copy-offer:not([hidden])) { flex: 0 1 auto; min-width: 0; }
 .keyline .copy-offer-why { flex: none; }
 .keyline .copy-offer-text {
   min-width: 0; max-width: 40ch; max-height: 18px; padding: 1px 6px; overflow: hidden; text-overflow: ellipsis; white-space: pre;

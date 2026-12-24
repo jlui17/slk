@@ -185,7 +185,7 @@ function go(p) {
   slk.picker?.leave();
   slk.focusColumn(p);
 }
-slk.columns = { step, go, at: keyboardPlace };
+slk.columns = { places, step, go, at: keyboardPlace };
 
 for (const [name, key, arrow, d, order] of [['column-left', 'h', 'ArrowLeft', -1, 95], ['column-right', 'l', 'ArrowRight', 1, 96]]) {
   slk.action({

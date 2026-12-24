@@ -228,7 +228,7 @@ await openMenu('#chan-head');
 await settle();
 let items = await menuItems();
 check('⋯ opens the conversation\'s menu, each command with its key', JSON.stringify(items) === JSON.stringify([
-  'Unstar this conversation', 'Copy the huddle link H', 'Select a message to hide its author :suppress (off)', 'Hidden people… :suppressed', 'Marks… :marks', 'Pins p', 'Bookmarks B', 'Reload connections Ctrl+R',
+  'Unstar this conversation', 'Copy the huddle link H', 'Select a message to hide its author :suppress (off)', 'Show hidden people… :suppressed', 'Show marks… :marks', 'Pins p', 'Bookmarks B', 'Reload connections Ctrl+R',
 ]), items);
 check('while it is open the key line names its keys', JSON.stringify(await keyline()) === JSON.stringify(['↑↓ Move', '↵ Run', 'Esc Close']), await keyline());
 await shot('commands-760-menu.png');
@@ -250,7 +250,7 @@ check('... and the link slk gave is on the clipboard', (await clipboard.read()) 
 await tab.key('G');
 await openMenu('#chan-head');
 await settle();
-check('with their message selected the menu offers to hide its author', (await menuItems()).includes('Hide Rowan Ashby’s messages… :suppress'), await menuItems());
+check('with their message selected the menu offers to hide its author', (await menuItems()).includes("Hide Rowan Ashby's messages… :suppress"), await menuItems());
 await clickItem('Hide Rowan');
 await settle();
 const ask = await js(`(() => { const a = document.querySelector('#c-13\\\\.0 .ask-hide'); return a && [...a.querySelectorAll('.txt b, .btn')].map((e) => e.textContent.trim().replace(/\\s+/g, ' ')); })()`);
@@ -273,7 +273,7 @@ check('2 hides the author everywhere, naming the message', has(last(), { type: '
 check("slk's words show in a toast", (await confirms(tab, 'Hiding Rowan Ashby everywhere.')) && !(await noteOf('#col-chan')).text, { said: await confirmed(tab), note: await noteOf('#col-chan') });
 
 await openMenu('#chan-head');
-await clickItem('Hidden people');
+await clickItem('Show hidden people');
 await settle();
 check('Hidden people asks slk for its list', has(last(), { type: 'hidden-list', team: 'T1' }), last());
 state.hidden = [['U2', '', 'Rowan Ashby (U2)', 'everywhere']];
@@ -297,6 +297,11 @@ const n = posted().length;
 await tab.key('S');
 await settle();
 check('S in the conversation says to open a thread, as slk does, and asks nothing', posted().length === n && (await noteOf('#col-chan')).text === 'Open a thread first.', await noteOf('#col-chan'));
+// The list of actions has the key's row only where it saves: in the
+// thread (palette.js lists what slk.runnable() gives).
+const saveRows = () => js(`slk.runnable().flatMap((p) => p.rows.filter((r) => r.label === 'Save thread as a file').map((r) => r.keys.join()))`);
+let saves = await saveRows();
+check('... and there the list of actions has no "Save thread as a file" row, which could only say the same', saves.length === 0, saves);
 await tab.click('#col-chan textarea');
 await tab.key('H');
 await tab.key(':');
@@ -320,8 +325,8 @@ await openMenu('#head');
 await settle();
 items = await menuItems();
 check("⋯ in the thread opens the thread's menu, with slk's thread commands", JSON.stringify(items) === JSON.stringify([
-  'Mark as agent thread :agent', 'Name the tab from this thread :retitle', 'Save the thread as a file S', 'Copy the huddle link H',
-  'Select a message to hide its author :suppress (off)', 'Hidden people… :suppressed', 'Marks… :marks', 'Reload connections Ctrl+R',
+  'Mark as agent thread :agent', 'Name tab from this thread :retitle', 'Save thread as a file S', 'Copy the huddle link H',
+  'Select a message to hide its author :suppress (off)', 'Show hidden people… :suppressed', 'Show marks… :marks', 'Reload connections Ctrl+R',
 ]), items);
 await shot('commands-1440-thread-menu.png');
 // A command's name in the code face sits on its label's baseline: each
@@ -349,6 +354,8 @@ state.answers['command agent'] = ['done', 'Unmarked agent thread.'];
 await tab.key('Enter');
 await settle();
 check('... and the unmark says the menu showed it marked', has(last(), { type: 'command', name: 'agent', marked: true }), last());
+saves = await saveRows();
+check('with the keyboard in the thread the list of actions has the "Save thread as a file" row, once, with its key S', JSON.stringify(saves) === JSON.stringify(['S']), saves);
 await tab.key('S');
 await settle();
 await settle();
@@ -401,7 +408,7 @@ await settle();
 await openMenu('#head');
 await settle();
 items = await menuItems();
-check('with slk in no herdr pane the thread menu leaves out Mark as agent thread and Name the tab from this thread', items[0] === 'Save the thread as a file S' && !items.some((i) => i.includes(':agent') || i.includes(':retitle')), items);
+check('with slk in no herdr pane the thread menu leaves out Mark as agent thread and Name tab from this thread', items[0] === 'Save thread as a file S' && !items.some((i) => i.includes(':agent') || i.includes(':retitle')), items);
 await tab.key('Escape');
 state.herdr = true;
 slk.push('commands');

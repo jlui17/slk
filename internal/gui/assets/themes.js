@@ -479,5 +479,5 @@
   // switched: the page takes the kept choice again when it comes back.
   addEventListener('focus', (e) => e.target === window && apply());
 
-  slk.key('Ctrl+Y', nextTheme, { label: 'Next theme: light, dark, your theme files', group: 'Look' });
+  slk.key('Ctrl+Y', nextTheme, { label: 'Switch to the next theme', group: 'Look' });
 })();

@@ -149,7 +149,7 @@ if (t3) check('in the pinned sidebar, Enter, Space, j, k, e, f, w, [ and ] held 
 // The pinned lists: the sidebar just above, its menus in the walk over
 // every layer; the slk look draws none of them.
 const pinnedLists = ['pinned', 'pinned snooze', 'pinned row menu', 'pinned sessions', 'pinned groups', 'pinned group menu', 'session options'];
-const listHeldIn = { 'pinned snooze': 'pinned-snooze', 'pinned row menu': 'pinned-row', 'pinned sessions': 'pinned-sessions', 'pinned groups': 'pinned-groups', 'pinned group menu': 'pinned-group', 'session options': 'session-option', forward: 'forward', jump: 'jump', commands: 'commands', more: 'more', marks: 'marks-list', emoji: 'react', 'new-message': 'new-message', shortcuts: 'shortcuts', presence: 'presence', workspaces: 'workspaces', pins: 'pins.mjs', complete: 'complete.mjs' };
+const listHeldIn = { 'pinned snooze': 'pinned-snooze', 'pinned row menu': 'pinned-row', 'pinned sessions': 'pinned-sessions', 'pinned groups': 'pinned-groups', 'pinned group menu': 'pinned-group', 'session options': 'session-option', forward: 'forward', jump: 'jump', palette: 'palette', commands: 'commands', more: 'more', marks: 'marks-list', emoji: 'react', 'new-message': 'new-message', shortcuts: 'shortcuts', presence: 'presence', workspaces: 'workspaces', pins: 'pins.mjs', complete: 'complete.mjs' };
 const unheld = rowLists.filter((n) => !(pinnedLists.includes(n) && (!t3 || n === 'pinned')) && !(n.startsWith('view ') ? viewsHeld.includes(n.slice(5)) : listHeldIn[n] && (listHeldIn[n].endsWith('.mjs') || layers.some((L) => L.name === listHeldIn[n]))));
 check('every list the page registers (slk.rows) is held in a check', !unheld.length, { unheld, rowLists });
 await closeAll();

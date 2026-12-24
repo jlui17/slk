@@ -178,6 +178,7 @@ export const fieldRows = [
   { name: 'the emoji picker (r) on a channel message', layer: 'react', deps: ['chan', 'conv', 'about'], about: 'c-5.0', enter: async () => { await sel('c-5.0'); await press('r'); await until(() => isOpen('react')); } },
   { name: 'the forward picker (F) on a channel message', layer: 'forward', deps: ['chan', 'conv', 'about'], about: 'c-5.0', enter: async () => { await sel('c-5.0'); await press('F'); await until(() => isOpen('forward')); await until(inField); } },
   { name: "Jump's field (Ctrl+P)", layer: 'jump', deps: [], enter: async () => { await press('Ctrl+P'); await until(() => isOpen('jump')); } },
+  { name: "the list of actions' field (Ctrl+K)", layer: 'palette', deps: [], enter: async () => { await blur(); await press('Ctrl+K'); await until(() => isOpen('palette')); } },
   { name: "the New message picker's field (Ctrl+N)", layer: 'new-message', deps: [], enter: async () => { await blur(); await press('Ctrl+N'); await until(() => isOpen('new-message')); } },
   { name: 'the command line (:)', layer: 'command-line', deps: [], enter: async () => { await sel('c-5.0'); await press(':'); } },
   { name: "the channel list's filter (/ in the list)", layer: 'list-filter', deps: [], enter: async () => { await blur(); await page.asReader('slk.list.enter()'); await press('/'); } },
@@ -386,12 +387,13 @@ async function cellOf(row, [lastName, last], change, { onHeld } = {}) {
       // the width's move, which is his.
       const at = JSON.parse(await js('slk.keyboardAt()'))[1].part;
       const off = ['list', 'thread', 'channel'].includes(at) && at !== ground && !change.width;
-      // The command line acts on every ground part, the list of marks on
-      // the part it was opened from: ending the first hold, whose banner
-      // named what is under it now, approved them (page.js, startHold's
-      // actsOnParts), so its close holds again only when his keys come
-      // back to another column than he put them in.
-      const seenUnder = ['command-line', 'marks-list'].includes(row.layer) && held;
+      // The command line and the list of actions act on every ground
+      // part, the list of marks on the part it was opened from: ending
+      // the first hold, whose banner named what is under it now, approved
+      // them (page.js, startHold's actsOnParts), so its close holds again
+      // only when his keys come back to another column than he put them
+      // in.
+      const seenUnder = ['command-line', 'marks-list', 'palette'].includes(row.layer) && held;
       const under = off || (!seenUnder && ((ground === 'thread' && change.affects.includes('thread')) || (ground === 'channel' && change.affects.some((a) => ['conv', 'view', 'cover'].includes(a)))));
       const b = await page.banner();
       const again = (await js('slk.holds()')) > h1;

@@ -148,8 +148,10 @@ check('the header names the channel with its topic; the title is the channel (or
 let cb = await chanBoxState();
 check('the channel box: "Message #kiosk-app", no "Also send to"', !cb.hidden && cb.placeholder === 'Message #kiosk-app' && cb.also === 'none', cb);
 check('opens at the newest message', await js(`(() => { const s = document.getElementById('chan-stream'); return s.scrollTop + s.clientHeight >= s.scrollHeight - 4; })()`), null);
-// P1.5: beside the pinned sidebar n New thread follows i Write.
-check('at rest the key line offers j k Move then i Write, / Search here, and : Commands last', side ? await lineStarts(['jk Move', 'i Write', 'n New thread', 'hl Columns', '/ Search here', ': Commands'], 5) : JSON.stringify(await keyline()) === JSON.stringify(['jk Move', 'i Write', '/ Search here', ': Commands']), await keyline());
+// P1.5: beside the pinned sidebar n New thread follows i Write. "Ctrl+K
+// Actions" and "? All keys" end the line at every width, and at 760
+// beside the sidebar the hints after the fourth give way to them.
+check('at rest the key line offers j k Move then i Write, then / Search here and : Commands last while it has room', side ? await lineStarts(['jk Move', 'i Write', 'n New thread', 'hl Columns', '/ Search here', ': Commands'], 4) : JSON.stringify(await keyline()) === JSON.stringify(['jk Move', 'i Write', '/ Search here', ': Commands']), await keyline());
 const newLine = await js(`(() => { const n = document.getElementById('c-new'); return n && n.nextElementSibling.id; })()`);
 check('the New line stands before the first unread message', newLine === 'c-20.0', newLine);
 const shows = (sel) => js(`(() => { const a = document.querySelector(${JSON.stringify(sel)}); return a.offsetHeight >= 20 && !!a.placeholder; })()`);
@@ -199,7 +201,10 @@ await settle();
 await key('i');
 cb = await chanBoxState();
 check('i puts the cursor in the channel box', cb.focused, cb);
-check('writing: Send, New line, Stop writing, Mention, Emoji', JSON.stringify(await keyline()) === JSON.stringify(['↵ Send', 'Shift+↵ New line', 'Esc Stop writing', '@ Mention', ': Emoji']), await keyline());
+// The line's end leaves room for four of them at 760 beside the sidebar.
+const writing = ['↵ Send', 'Shift+↵ New line', 'Esc Stop writing', '@ Mention', ': Emoji'];
+const wrote = await keyline();
+check('writing: Send, New line, Stop writing, then Mention and Emoji while the line has room', wrote.length >= 3 && JSON.stringify(wrote) === JSON.stringify(writing.slice(0, wrote.length)), wrote);
 // On a button of the box Enter presses that button (box.js): it is not
 // the selected message's Enter, which opens its thread.
 const openThreads = () => posts.filter((x) => x.body.type === 'open-thread').length;
@@ -310,7 +315,9 @@ check('its header goes back with "‹ #kiosk-app" and has no ✕', L.where !== '
 const held760 = { line: await keyline(), banner: await tab.banner() };
 check('a thread slk opens over the channel at 760 holds the next key, and its banner says slk moved', held760.line.join(' ') === 'Esc Go on' && held760.banner?.cause === 'moved', held760);
 await tab.endHold();
-check('the key line offers q Close thread', (await keyline()).includes('q Close thread'), await keyline());
+// At 760 the line's end leaves q Close thread no room: the list of
+// actions has it then.
+check('q Close thread is offered: on the key line where it has room, else in the list of actions', (await keyline()).includes('q Close thread') || await js("slk.runnable().some((p) => p.rows.some((r) => r.label === 'Close thread'))"), await keyline());
 await key('k');
 s = await sel();
 check('the keyboard went to the thread: k selects its newest message', s.ids.includes('m-10.4') && s.act[s.ids.indexOf('m-10.4')], s);

@@ -546,8 +546,20 @@ for (const width of [1440, 1100, 760]) {
   await sleep(200);
   cols[`pick mid ${width}`] = await shown();
 }
+// The middle list leaves the page its plain keys, and the preview takes
+// all but a few (h, l, ?, Tab, n): the list of actions shows a row of
+// Everywhere its key only where pressing the key runs the row.
+const everyKeys = () => js("Object.fromEntries(slk.runnable().at(-1).rows.map((r) => [r.label, r.keys.join()]))");
+const keysMid = await everyKeys();
 await page.key('l');
 await sleep(100);
+const keysPreview = await everyKeys();
+from = s.posts.length;
+await page.key('a');
+await sleep(200);
+check('with the keyboard in the preview a pressed there does nothing, and the list of actions shows no a on Go to next unread conversation, which has it in the middle list; a key with Ctrl stays',
+  (await where()).preview && posted(from, 'walk-unread').length === 0 && keysMid['Go to next unread conversation'] === 'a' && keysPreview['Go to next unread conversation'] === '' && keysPreview['Jump to a conversation…'] === 'Ctrl+P',
+  { preview: (await where()).preview, posts: posted(from).map((p) => p.type), mid: keysMid['Go to next unread conversation'], keysPreview });
 for (const width of [1100, 760]) {
   await page.size(width, 900);
   await sleep(200);

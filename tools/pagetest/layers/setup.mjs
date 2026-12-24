@@ -349,6 +349,7 @@ const layers = [
   // put the keys on the first of them, which holds them (page.js).
   { name: 'forward', own: [], open: async () => { await sel(`m-${P}`); await press('F'); await until(() => js("!!document.querySelector('.forward-shade .jump-row')")); await blur(); } },
   { name: 'jump', own: [], open: async () => { await sel(`m-${P}`); await press('Ctrl+P'); await until(() => js("!!document.querySelector('.jump-shade .jump-row')")); await blur(); } },
+  { name: 'palette', own: [], open: async () => { await sel(`m-${P}`); await press('Ctrl+K'); await until(() => js("!!document.querySelector('.palette-shade .jump-row')")); await blur(); } },
   { name: 'all-keys', own: ['?', '/'], open: async () => { await sel(`m-${P}`); await press('?'); } },
   { name: 'viewer', own: ['h', 'l', 'q', 'd'], open: async () => { await sel(`m-${R}`); await press('v'); } },
   // m and ' wait for a letter, and a letter in the marks list jumps.
@@ -497,6 +498,7 @@ const fields = [
   { name: 'the thread box', focus: () => page.asReader("document.getElementById('box').focus()") },
   { name: 'the channel box', focus: () => page.asReader("document.querySelector('#col-chan textarea').focus()") },
   { name: "Jump's field", focus: async () => { await press('Ctrl+P'); await until(() => isOpen('jump')); } },
+  { name: "the list of actions' field", focus: async () => { await press('Ctrl+K'); await until(() => isOpen('palette')); } },
   { name: "the forward picker's field", focus: async () => { await sel(`m-${P}`); await press('F'); await until(() => isOpen('forward')); await page.asReader("document.querySelector('.forward-shade input').focus()"); } },
   { name: "the emoji picker's field", focus: async () => { await sel(`m-${P}`); await press('r'); } },
   { name: "the New message picker's field", focus: async () => { await blur(); await press('Ctrl+N'); await until(() => isOpen('new-message')); } },

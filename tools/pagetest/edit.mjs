@@ -4,7 +4,7 @@
 // invented.
 //
 //   node tools/pagetest/edit.mjs   (tools/page-test.sh runs every check)
-import { lookOf, stub, browser, check, done, sleep, esc } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc } from './lib.mjs';
 
 // ---------- the stub slk ----------
 // drawn is a text as slk draws a message's text; REACTS what stands under
@@ -187,14 +187,14 @@ await mouse(5, 5, false);
 await settle();
 let s = await sel();
 check('your own message: Reply, Edit, Delete in its bar', q(s.bar[0]) === q(['react', 'reply', 'edit', 'delete', 'copy', 'more']), s);
-// The t3 look's line has room for one more hint at 760.
-// Beside the pinned sidebar (the t3 look, lib.mjs's stub serving a day
-// of pinned threads) the line is the sidebar's width narrower: it shows
-// the first hints that fit, at least through D Delete.
+// "Ctrl+K Actions" and "? All keys" end the line at every width and the
+// hints give way to them from the last one backward: at 760 the line
+// shows the first hints that fit, in their order, at least through E
+// Edit. D Delete, which has no room beside the pinned sidebar there, is
+// in the list of actions and on the message's bar.
 const ownLine = ['jk Move', 'r React', 'i Reply', 'M More', 'E Edit', 'D Delete', 'U Mark unread', 'Y Copy link', 'K Profile'];
 const ownGot = await keyline();
-const besideSidebar = (await js("document.getElementById('pinned').offsetWidth")) > 0;
-check('... and E Edit, D Delete in the key line', besideSidebar ? ownGot.length >= 6 && q(ownGot) === q(ownLine.slice(0, ownGot.length)) : q(ownGot) === q(ownLine.slice(0, { slk: 8, t3: 9 }[(await lookOf(tab)).look])), ownGot);
+check('... and the key line names the first hints that fit, in their order, at least through E Edit', ownGot.length >= 5 && q(ownGot) === q(ownLine.slice(0, ownGot.length)), ownGot);
 await shot('760-own-selected.png');
 // On a button of the reply box the box has the keys (page.js): D, E, r,
 // U, j and k are not the selected message's there, though it is his own

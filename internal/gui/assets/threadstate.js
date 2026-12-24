@@ -212,15 +212,17 @@
     && !slk.pinnedList?.active() && !slk.list?.active();
 
   // The keys: each runs the move its header control shows now, on the
-  // thread drawn now.
+  // thread drawn now. label is All keys' line for the key, which names
+  // both things it does; the sidebar's key of the same letter is that
+  // line too (pinned.js).
   for (const m of [
     { keyName: 'settle', order: 21, views: ['thread'], when: pinned, label: 'Settle or un-settle' },
-    { keyName: 'snooze', order: 22, views: ['thread'], when: pinned, label: 'Snooze or wake' },
+    { keyName: 'snooze', order: 22, views: ['thread'], when: pinned, label: 'Snooze… or wake' },
     { keyName: 'pin', order: 23, views: ['thread', 'slack'], when: () => true, label: 'Pin or unpin' },
     // Follow with Claude Code, or show or hide its panel (the chip). With
     // [claude_code] not set the header's button has no key and s does
     // nothing.
-    { keyName: 'session', order: 20, views: ['thread'], when: pinned, label: 'Claude Code' },
+    { keyName: 'session', order: 20, views: ['thread'], when: pinned, label: 'Show or hide the Claude Code session' },
   ]) {
     const { keyName } = m;
     slk.action({
@@ -228,9 +230,23 @@
       key: keys[keyName],
       order: m.order,
       group: 'Pinned threads',
-      get label() {
-        return control(keyName)?.getAttribute('aria-label') || m.label;
+      // The key line's word is the control's. The chip of a session that
+      // runs shows or hides its panel (session.js, toggle): slk names it
+      // "Claude Code session" (threadstate.go, followHTML), and the hint
+      // says which it does.
+      get hint() {
+        const words = control(keyName)?.getAttribute('aria-label') || m.label;
+        return words === 'Claude Code session' ? `${slk.session?.shows() ? 'Hide' : 'Show'} Claude Code session` : words;
       },
+      label: m.label,
+      // The list of actions names what the key does now. Snooze asks
+      // for a time first (move): its name there ends in "…".
+      inActions() {
+        return control(keyName)?.dataset.action === 'snooze' ? `${this.hint}…` : this.hint;
+      },
+      // The sidebar's key for the open thread's row does the same to
+      // the same thread (pinned.js): the list of actions names it once.
+      same: () => `${keyName} ${open()}`,
       applies: () => inThread(m.views) && m.when() && !!control(keyName),
       run: () => {
         const el = control(keyName);

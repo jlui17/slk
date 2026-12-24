@@ -404,7 +404,7 @@ await page.key('Escape');
 await page.key('?');
 await settle();
 const allKeys = await js("document.querySelector('.allkeys .groups').textContent");
-check('All keys lists every move', ['Next unread conversation', 'Previous unread conversation', 'Previous conversation with a mention', 'Back', 'Forward', 'Open or leave Activity', 'Open a pasted Slack link', 'Switch workspace'].every((x) => allKeys.includes(x)), allKeys);
+check('All keys lists every move', ['Go to next unread conversation', 'Go to previous unread conversation', 'Go to previous mention', 'Go back', 'Go forward', 'Open or leave Activity', 'Open a pasted Slack link', 'Switch workspace'].every((x) => allKeys.includes(x)), allKeys);
 await page.key('Escape');
 
 // With one workspace nothing new shows, and 1-9 ask nothing.

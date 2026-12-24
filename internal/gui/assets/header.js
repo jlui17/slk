@@ -212,15 +212,15 @@
       // the menu leaves them out, and typed (cmdline.js) they still go to
       // slk, which says why.
       out.push({ label: e.agent ? 'Unmark agent thread' : 'Mark as agent thread', said: ':agent', unlisted: !e.herdr, run: () => command(col, 'agent', e) });
-      out.push({ label: 'Name the tab from this thread', said: ':retitle', unlisted: !e.herdr, run: () => command(col, 'retitle') });
-      out.push({ label: 'Save the thread as a file', key: 'S', run: () => command(col, 'save-thread') });
+      out.push({ label: 'Name tab from this thread', said: ':retitle', unlisted: !e.herdr, run: () => command(col, 'retitle') });
+      out.push({ label: 'Save thread as a file', key: 'S', run: () => command(col, 'save-thread') });
     }
     out.push({ label: 'Copy the huddle link', key: 'H', run: () => command(col, 'huddle') });
     const msg = slk.col === cols[col].stream ? slk.target.message() : null;
-    if (msg && !msg.own && !msg.pending) out.push({ label: `Hide ${author(msg)}’s messages…`, said: ':suppress', run: () => askHide(col, msg) });
+    if (msg && !msg.own && !msg.pending) out.push({ label: `Hide ${author(msg)}'s messages…`, said: ':suppress', run: () => askHide(col, msg) });
     else out.push({ label: msg?.own ? "You can't hide your own messages" : 'Select a message to hide its author', said: ':suppress', off: true });
-    out.push({ label: 'Hidden people…', said: ':suppressed', keep: true, run: () => openMenu(col, 'hidden') });
-    if (slk.marksList) out.push({ label: 'Marks…', said: ':marks', run: () => slk.marksList.open() });
+    out.push({ label: 'Show hidden people…', said: ':suppressed', keep: true, run: () => openMenu(col, 'hidden') });
+    if (slk.marksList) out.push({ label: 'Show marks…', said: ':marks', run: () => slk.marksList.open() });
     for (const rows of slk.headerRows || []) out.push(...rows(col)); // other scripts' rows (pins.js)
     out.push({ label: 'Reload connections', key: 'Ctrl+R', run: () => command(col, 'reload') });
     return out;
@@ -408,12 +408,30 @@
   // ---------- Keys ----------
 
   slk.headerMenu = { col: () => colOf(slk.col), items: (col) => (entry(col) ? items(col) : []), run: runItem }; // cmdline.js runs :agent and the rest
+  // The ⋯ menu of a column's header, for the list of actions
+  // (slk.runnable): each item that can run and has no key of its own
+  // (the keys are below), then the menu itself.
+  slk.more((place) => {
+    const col = place.nodeType ? colOf(place) : '';
+    if (!col || !entry(col) || !menuBtns[col].getClientRects().length) return [];
+    return [
+      ...items(col).filter((it) => !it.off && !it.unlisted && !it.key).map((it) => ({ label: it.label, run: () => runItem(it) })),
+      { label: "Open slk's commands…", run: () => openMenu(col, 'commands') },
+    ];
+  });
   // slk's keys for its commands: H in the column the keyboard is in (the
   // thread's conversation in the thread, as in slk), S in the thread.
-  slk.key('H', () => command(colOf(slk.col), 'huddle'), { label: 'Copy the huddle link', group });
+  // With no commands for the column (slk has drawn none yet) H and S do
+  // nothing, and the list of actions leaves them out (applies).
+  const has = () => !!entry(colOf(slk.col));
+  slk.key('H', () => command(colOf(slk.col), 'huddle'), { label: 'Copy the huddle link', group, applies: has });
+  // S outside a thread says to open one: the list of actions has its row
+  // in the thread only, where it saves.
   slk.key('S', () => {
     if (colOf(slk.col) === 'thread') command('thread', 'save-thread');
     else tell('channel', 'Open a thread first.', 'refused');
-  }, { label: 'Save the thread as a file', group });
-  slk.key('Ctrl+R', () => command(entry(colOf(slk.col)) ? colOf(slk.col) : 'thread', 'reload'), { label: 'Reload connections', group });
+  }, { label: 'Save thread as a file', group, applies: () => has() && colOf(slk.col) === 'thread' });
+  // Before slk has named a conversation's commands the key sends nothing:
+  // the list of actions has no row for it then.
+  slk.key('Ctrl+R', () => command(entry(colOf(slk.col)) ? colOf(slk.col) : 'thread', 'reload'), { label: 'Reload connections', group, applies: () => has() || !!entry('thread') });
 })();

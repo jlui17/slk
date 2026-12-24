@@ -319,8 +319,10 @@ await click(`${mid(ids.reply)} .body p`);
 await shot(`${fullW}-mark-unread-keyline.png`);
 const kl760 = await keyline();
 // Either look's type fills the line at 760 (the t3 look's since round 4
-// added M More) and Mark unread, the last, gives way.
-check(`${fullW}, on your own reply: the full key line gives Mark unread up first, after Edit and Delete (All keys keeps it)`, !kl760.includes('U Mark unread') && kl760.includes('D Delete'), kl760);
+// added M More) and Mark unread, the last, gives way; where the line's
+// fixed end ("Ctrl+K Actions", "? All keys") leaves no room for it,
+// Delete gives way after it.
+check(`${fullW}, on your own reply: the full key line gives Mark unread up before Edit (All keys and the list of actions keep it)`, !kl760.includes('U Mark unread') && kl760.includes('E Edit'), kl760);
 
 // ---------- the page going away ----------
 n = looks().length;

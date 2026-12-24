@@ -1,0 +1,28 @@
+/* Actions (palette.js): Jump's panel and rows (jump.css) over a shade
+   of its own class, no taller than eleven rows, so its end shows over
+   the key line in a short window too; palette.js cuts the list where
+   its last row in view shows half. A row ends with its keys. */
+.palette-shade { position: fixed; inset: 0; z-index: 20; background: rgba(22, 17, 14, 0.6); }
+.palette-shade[hidden] { display: none; }
+.palette-shade .jump-panel { max-height: min(460px, calc(100% - 150px)); }
+/* In the slk look the panel starts under the list's "Jump to…" box,
+   which a narrow window has it reach: its top edge cuts through no
+   control of the page. */
+:root:not([data-look="t3"]) .palette-shade .jump-panel { top: 88px; }
+.palette-shade .jump-row .end { gap: 4px; }
+/* A part's name may end with a thread's title ("Sidebar · Van rota"):
+   in a row it has 45% of it at most, as T3 Code's second text has.
+   palette.js ends one too long at a word's end (cut); the ellipsis
+   here is for a single word longer than its place. */
+.palette-shade .jump-rows .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-shade .jump-row .sec { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+/* Nothing found: the line is centred with 40px above and below, as T3
+   Code's is. */
+.palette-shade .jump-panel .jump-rows .none { padding: 40px 16px; text-align: center; }
+/* While the list is open the key line names its keys only: ? is a
+   letter in its field, and Ctrl+K closes it. */
+.keyline.palette-open .right > button { display: none; }
+/* Over a layer Ctrl+K does nothing, so the line does not offer it. Nor
+   does a line too narrow for its first hint beside it (page.js, keyline). */
+.keyline.over-layer .right > .actions-offer,
+.keyline.no-offer .right > .actions-offer { display: none; }

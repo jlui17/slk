@@ -122,6 +122,14 @@ await page.key('j');
 check('j moves through the pins and on into the bookmarks', (await at()) === 'Kiosk runbook', await at());
 await page.key('k');
 check('k moves back into the pins', (await at()) === 'Refund Desk', await at());
+// The key line's "Ctrl+K Actions" is offered over the view, and the key
+// does it: it is not the view's k.
+const offer = await js("[...document.querySelectorAll('#keyline-right > button')].filter((b) => b.getClientRects().length).map((b) => b.textContent.replace(/\\s+/g, ' ').trim())");
+await page.key('k', { ctrl: true });
+const actions = { offer, top: await js("slk.top()?.name || ''"), at: await at() };
+check('Ctrl+K, which the key line offers over the view ("Ctrl+K Actions"), opens the list of actions and moves no row', offer.includes('Ctrl+K Actions') && actions.top === 'palette' && actions.at === 'Refund Desk', actions);
+if (actions.top) await page.key('Escape');
+check('... and Esc closes it with the view open and the keyboard on the same row', await covered() && !(await js("slk.top()?.name || ''")) && (await at()) === actions.at, await at());
 await page.key('Tab');
 check('Tab moves to the other list', (await at()) === 'Kiosk runbook', await at());
 await page.key('G');

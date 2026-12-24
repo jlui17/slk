@@ -101,8 +101,8 @@ const held = () => js(`(() => {
 })()`);
 // The key line while something is held: the name of the part with the
 // keys, as on every key line (haskeys.js), then Esc Cancel alone, then
-// All keys.
-const onlyEsc = (h) => !!h.part && h.keys === `${h.part} Esc Cancel ? All keys`;
+// the line's fixed end (Ctrl+K Actions, ? All keys).
+const onlyEsc = (h) => !!h.part && h.keys === `${h.part} Esc Cancel Ctrl+K Actions ? All keys`;
 const [boxHeld, boxTarget] = ['1px dashed -1px -1px -1px -1px', '2px solid -1px -1px -1px -1px'];
 const idle = (h) => !h.lifted && !h.line && !h.on && !h.chip && h.cursor !== 'grabbing' && h.cursor !== 'no-drop';
 const posted = (from, type) => s.posts.slice(from).filter((p) => !type || p.type === type);
@@ -170,7 +170,7 @@ const rest = async () => {
   check('with the pointer over the sidebar the chip is 8 px past the sidebar\'s right edge with its top level with the pointer, so it covers nothing of the list, and it is whole where a drop has somewhere to go',
     to[0] + 12 < mid.side[2] + 8 && mid.chipBox[0] === mid.side[2] + 8 && mid.chipBox[1] === to[1] && mid.chipOpacity === '1', { to, side: mid.side, chip: mid.chipBox, opacity: mid.chipOpacity });
   const after = (await held()).keys;
-  check('while a row is held the key line keeps the name of the part with the keys and names one key after it, Esc Cancel, beside All keys: "Esc Sidebar" is gone from its right end; after the release it is the line it was',
+  check('while a row is held the key line keeps the name of the part with the keys and names one key after it, Esc Cancel, before the fixed end of the line: "Esc Sidebar" is gone from its right end; after the release it is the line it was',
     onlyEsc(mid) && mid.part === part && /Esc Sidebar/.test(rested) && after === rested, { rested, part, held: mid.keys, after });
   const sent = posted(from);
   const place = sent.find((p) => p.type === 'place-thread');

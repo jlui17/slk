@@ -67,6 +67,10 @@
     if (updated.hidden !== hide) updated.hidden = hide;
   };
   for (const on of ['focusin', 'focusout']) document.addEventListener(on, showUpdated);
+  // The notice's button is a row of the list of actions (slk.runnable)
+  // while slk is up as another build, also where the notice is hidden
+  // under the field he types in, as the list's own field may be.
+  slk.more((place) => (place === 'everywhere' && !down && build !== loaded ? [{ label: 'Reload the page', run: () => location.reload() }] : []));
   addEventListener('resize', () => {
     box = null;
     showUpdated();

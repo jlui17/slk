@@ -272,7 +272,7 @@
   // works wherever the browser passes it, unnamed. The key line names
   // Jump in the list's keys (list.js), as the design has it; at rest it
   // names only what acts on the conversation.
-  slk.key('Ctrl+P', open, { label: 'Jump to a conversation', group: 'Move' });
+  slk.key('Ctrl+P', open, { label: 'Jump to a conversation…', group: 'Move' });
   slk.key('Ctrl+T', open);
   // The panel's keys are its field's; with the cursor out of the field,
   // no key reaches what is under it.

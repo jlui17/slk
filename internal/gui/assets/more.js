@@ -535,7 +535,8 @@
   });
   slk.action({
     name: 'more',
-    label: 'More',
+    label: 'More for this message…',
+    hint: 'More',
     key: 'M',
     order: 80,
     // In the key line it comes right after Reply: it reaches every action
@@ -550,19 +551,16 @@
   // key registers a key of slk's that acts on the selected message
   // without the menu. It does nothing while the keyboard is in the list.
   function key(keys, label, fn) {
-    slk.key(keys, () => {
-      const msg = slk.target.message();
-      if (!usable(msg) || slk.list?.active()) return;
-      fn(msg);
-    }, { label, group });
+    const applies = () => usable(slk.target.message()) && !slk.list?.active();
+    slk.key(keys, () => applies() && fn(slk.target.message()), { label, group, applies });
   }
   key('y', 'Copy text', copyText);
   key('C', 'Copy link', copyLink);
-  key('c', 'Copy a code block or URL', (msg) => withInfo(msg, pieces, 'c'));
-  key('O', 'Open a link in a new herdr tab', (msg) => withInfo(msg, (m, got) => herdr(m, got, 'tab'), 'O'));
-  // page.js leaves every key with Alt to the browser; Alt+O is caught
-  // here, and registered only for All keys.
-  key('Alt+O', 'Open a link in a herdr pane to the right', () => {});
+  key('c', 'Copy code block or URL', (msg) => withInfo(msg, pieces, 'c'));
+  key('O', 'Open link in herdr tab', (msg) => withInfo(msg, (m, got) => herdr(m, got, 'tab'), 'O'));
+  // page.js leaves every key with Alt to the browser: Alt+O is caught
+  // here, and registered for All keys and the list of actions.
+  key('Alt+O', 'Open link in herdr pane', (msg) => withInfo(msg, (m, got) => herdr(m, got, 'pane'), 'Alt+O'));
   document.addEventListener('keydown', (e) => {
     if (slk.top() || e.isComposing || e.defaultPrevented || inField() || !e.altKey || e.ctrlKey || e.metaKey || e.code !== 'KeyO') return;
     const msg = slk.target.message();
@@ -570,9 +568,9 @@
     e.preventDefault();
     withInfo(msg, (m, got) => herdr(m, got, 'pane'), 'Alt+O');
   });
-  key('L', 'Who reacted', (msg) => withInfo(msg, (m, got) => got.reacted.length && openWith(m, got, 'reacted'), 'L'));
-  key('F', 'Forward', (msg) => slk.forward.open(msg));
-  key('x', 'Remove a link preview', (msg) => withInfo(msg, previews, 'x'));
+  key('L', 'Show who reacted', (msg) => withInfo(msg, (m, got) => got.reacted.length && openWith(m, got, 'reacted'), 'L'));
+  key('F', 'Forward…', (msg) => slk.forward.open(msg));
+  key('x', 'Remove a link preview…', (msg) => withInfo(msg, previews, 'x')); // it asks which, or whether, first
 
   // ---------- Removing a link preview: the question ----------
 

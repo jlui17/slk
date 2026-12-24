@@ -128,6 +128,9 @@
     slk.keyline();
   }
   (slk.ownViews ||= {}).inbox = show;
+  // It has a row in the channel list and no key: the list of actions
+  // opens it from anywhere (slk.runnable).
+  slk.more((place) => (place === 'everywhere' && root && !shown ? [{ label: 'Open the Inbox', run: show }] : []));
 
   function close() {
     if (shown) slk.cover(null);
@@ -198,6 +201,8 @@
   // The Inbox's keys, ahead of the page's while the keyboard is here.
   // The conversation under it keeps none of its keys: the columns' (h,
   // l), All keys and Jump work over it, as over search.
+  const toPage = ['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', 'a', 'A'];
+  slk.letsThrough.push(() => (here() ? toPage : null));
   let chord = false;
   slk.chordDrops.push(() => (chord = false));
   document.addEventListener('keydown', (e) => {
@@ -223,7 +228,7 @@
     else if (k === 'Enter') fn = () => row && open(row);
     else if (k === 'e') fn = () => row?.hasAttribute('data-waits') && done(row);
     else if (k === 'Escape') fn = close;
-    else if (['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', 'a', 'A'].includes(k)) return;
+    else if (toPage.includes(k)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     fn?.();

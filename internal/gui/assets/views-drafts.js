@@ -12,7 +12,10 @@
   keys: [
     {
       key: 'd',
-      label: 'Delete draft',
+      // It asks first: All keys and the list of actions say so with "…".
+      label: 'Delete draft…',
+      hint: () => 'Delete draft',
+      inActions: 'Delete draft…',
       icon: '<path d="M2.8 4.4h10.4M6.3 4.4V2.8h3.4v1.6M4.3 4.4l.6 8.8h6.2l.6-8.8"/>',
       applies: (row) => !!row && !row.classList.contains('deleting'),
       run: (row, v) => v.ask(row, {

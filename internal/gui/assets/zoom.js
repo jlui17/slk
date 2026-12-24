@@ -63,7 +63,9 @@
   // t, in the key line beside q while a thread is open.
   slk.action({
     name: 'zoom-thread',
-    label: 'Full screen, or back to the columns',
+    get label() {
+      return zoomed ? 'Leave full screen' : 'Show thread full screen';
+    },
     get hint() {
       return zoomed ? 'Leave full screen' : 'Full screen';
     },

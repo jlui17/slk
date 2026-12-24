@@ -222,7 +222,7 @@
   const herdr = (kind) => data?.dataset[kind] === 'true';
   document.addEventListener('keydown', (e) => {
     if (!here() || e.defaultPrevented || e.isComposing || e.metaKey || slk.top()) return;
-    if (e.key === '?' || (e.ctrlKey && ['t', 'p'].includes(e.key.toLowerCase()))) return; // All keys and Jump work over it
+    if (e.key === '?' || (e.ctrlKey && ['t', 'p', 'k'].includes(e.key.toLowerCase()))) return; // All keys, Jump and the list of actions work over it
     e.preventDefault();
     e.stopImmediatePropagation();
     const first = chord;
@@ -292,8 +292,8 @@
   });
 
   // p and B from either column, as in slk's normal mode.
-  slk.key('p', () => open('pins'), { label: 'Pins of the conversation', group: 'Pins and bookmarks' });
-  slk.key('B', () => open('bookmarks'), { label: 'Bookmarks of the conversation', group: 'Pins and bookmarks' });
+  slk.key('p', () => open('pins'), { label: 'Show pins', group: 'Pins and bookmarks' });
+  slk.key('B', () => open('bookmarks'), { label: 'Show bookmarks', group: 'Pins and bookmarks' });
   // And two rows in the conversation header's ⋯ menu (header.js).
   slk.pins = { open }; // :pins and :bookmarks (cmdline.js)
   (slk.headerRows ||= []).push((col) => (col === 'channel'
@@ -319,7 +319,7 @@
         ...(lists.querySelector('.plist[data-state="failed"]') ? [{ keys: ['r'], label: 'Try again', run: retry }] : []),
         { keys: ['Esc'], label: 'Back', run: close },
         ...(all().length ? [{ keys: ['Tab'], label: 'Other list' }, { keys: ['/'], label: 'Filter', run: () => slk.cursor(input) }] : []),
-        ...(r && r.dataset.key && herdr('tab') ? [{ keys: ['O'], label: 'New herdr tab', run: () => go(r, 'tab') }] : []),
+        ...(r && r.dataset.key && herdr('tab') ? [{ keys: ['O'], label: 'Open in herdr tab', run: () => go(r, 'tab') }] : []),
       ];
     },
   });

@@ -35,6 +35,10 @@
     thread: { el: one('#col-main > .colbody'), head: one('#col-main > .colbody > .head'), word: () => 'Thread' },
   };
 
+  // slk.partName names a place of columns.js as the key line names it:
+  // the list of actions heads each part's rows with it (slk.runnable).
+  slk.partName = (place) => (grounds[typeof place === 'string' ? place : place?.id] || grounds.thread).word();
+
   // ground is the ground part the keys are in. A control with the cursor
   // is in its part, whichever place the keyboard was last moved to.
   function ground() {

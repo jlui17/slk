@@ -63,12 +63,12 @@
   }
   slk.move = move;
 
-  slk.key('a', () => move('walk-unread', { step: 1 }), { label: 'Next unread conversation', group: 'Move' });
-  slk.key('A', () => move('walk-unread', { step: -1 }), { label: 'Previous unread conversation', group: 'Move' });
-  slk.key('Z', () => move('walk-mentions', { step: -1 }), { label: 'Previous conversation with a mention', group: 'Move' });
-  slk.key('Ctrl+H', () => move('walk-history', { step: -1 }), { label: 'Back', group: 'Move' });
-  slk.key('Ctrl+L', () => move('walk-history', { step: 1 }), { label: 'Forward', group: 'Move' });
-  slk.key('Ctrl+A', () => move('toggle-activity'), { label: 'Open or leave Activity', group: 'Move' });
+  slk.key('a', () => move('walk-unread', { step: 1 }), { label: 'Go to next unread conversation', group: 'Move', at: 'everywhere' });
+  slk.key('A', () => move('walk-unread', { step: -1 }), { label: 'Go to previous unread conversation', group: 'Move', at: 'everywhere' });
+  slk.key('Z', () => move('walk-mentions', { step: -1 }), { label: 'Go to previous mention', group: 'Move', at: 'everywhere' });
+  slk.key('Ctrl+H', () => move('walk-history', { step: -1 }), { label: 'Go back', group: 'Move' });
+  slk.key('Ctrl+L', () => move('walk-history', { step: 1 }), { label: 'Go forward', group: 'Move' });
+  slk.key('Ctrl+A', () => move('toggle-activity'), { label: 'Open or leave Activity', inActions: () => (slk.viewKey?.().startsWith('activity ') ? 'Leave Activity' : 'Open Activity'), group: 'Move' });
 
   // ---------- A pasted link in Jump ----------
 
@@ -149,7 +149,7 @@
   slk.key('P', () => {
     viaP = true;
     slk.jump?.open();
-  }, { label: 'Open a pasted Slack link', group: 'Move' });
+  }, { label: 'Open a pasted Slack link…', group: 'Move', at: 'everywhere' });
   // While a link shows, the key line says what Enter does: ahead of
   // Jump's own hints, which are active as long as Jump is open.
   slk.modes.unshift({

@@ -142,8 +142,8 @@ const cases = {
     mark: '.cmd-menu .cmd-item.at',
     open: async () => {
       await page.asReader("document.querySelector('#chan-head .cmd-more').click()");
-      await until(() => js("[...document.querySelectorAll('.cmd-menu .cmd-item')].some((b) => b.textContent.startsWith('Hidden people'))"));
-      await page.asReader("[...document.querySelectorAll('.cmd-menu .cmd-item')].find((b) => b.textContent.startsWith('Hidden people')).click()");
+      await until(() => js("[...document.querySelectorAll('.cmd-menu .cmd-item')].some((b) => b.textContent.startsWith('Show hidden people'))"));
+      await page.asReader("[...document.querySelectorAll('.cmd-menu .cmd-item')].find((b) => b.textContent.startsWith('Show hidden people')).click()");
       s.push('hidden');
     },
     // The menu's row is the rule: who, and where ('' for everywhere).
@@ -293,7 +293,10 @@ const cases = {
   },
 };
 // Lists nothing draws again while they are open, with the reason.
-const once = { more: 'More draws its rows once per open and per view: no part redraws them while it is open' };
+const once = {
+  more: 'More draws its rows once per open and per view: no part redraws them while it is open',
+  palette: 'the list of actions asks what can run once, as it opens, and draws its rows again only for what the reader types: no part redraws them while it is open',
+};
 
 // enterPinned shows the sidebar and puts the keyboard on its first thread.
 async function enterPinned() {

@@ -389,7 +389,7 @@
       const out = rows().length ? [{ keys: ['j', 'k'], label: 'Move' }] : [];
       if (row) out.push({ keys: ['↵'], label: 'Open', run: () => rowNow(row) && open(rowNow(row)) });
       for (const k of shown.def.keys || []) {
-        if (k.applies(row)) out.push({ keys: [k.key], label: k.hint?.(row) || k.label, run: () => rowNow(row) && k.applies(rowNow(row)) && k.run(rowNow(row), helpers) });
+        if (k.applies(row)) out.push({ keys: [k.key], label: k.hint?.(row) || k.label, inActions: k.inActions, run: () => rowNow(row) && k.applies(rowNow(row)) && k.run(rowNow(row), helpers) });
       }
       out.push(...actionHints(slk.actions.filter((a) => (a.inList || a.name === 'close-thread') && a.applies(null))));
       return out;
@@ -413,6 +413,11 @@
     sayList('failed', res?.text || 'slk did not answer. Look at slk, then try again.');
   };
   const listSlot = () => document.getElementById('list');
+  // Threads and Drafts have a row in the channel list and no key: the
+  // list of actions opens them from anywhere (slk.runnable).
+  slk.more((place) => (place !== 'everywhere' ? [] : [['threads', 'Open Threads'], ['drafts', 'Open Drafts']].map(([name, label]) => ({
+    label, run: () => slk.openView(name, (state, reason) => reason && slk.toast(reason, state)),
+  }))));
 
   // The keyboard's place in the frame is named for the view (columns.js).
   slk.viewTitle = () => (shown ? vhead.querySelector('.head-in')?.dataset.title : '');

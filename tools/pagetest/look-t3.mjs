@@ -148,7 +148,7 @@ await tab.asReader(`document.activeElement.blur()`);
 
 await key('?');
 const look = await js(`[...[...document.querySelectorAll('.allkeys section')].find((s) => s.querySelector('h3').textContent === 'Look')?.querySelectorAll('.row') || []].map((r) => r.querySelector('.keys').textContent.replace(/\\s+/g, '') + ' ' + r.querySelector('.what').textContent)`);
-check('All keys lists both keys under Look', JSON.stringify(look) === JSON.stringify(['Ctrl+E Switch look: T3 or slk', 'Ctrl+Y Next theme: light, dark, your theme files']), look);
+check('All keys lists both keys under Look', JSON.stringify(look) === JSON.stringify(['Ctrl+E Switch look', 'Ctrl+Y Switch to the next theme']), look);
 await key('Escape');
 
 // A browser that refuses storage: the page works the same, for the visit.

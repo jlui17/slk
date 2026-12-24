@@ -358,16 +358,22 @@
 
   // ---------- The keyboard in the sidebar ----------
 
+  // landing is the row the keyboard comes in on with no row asked for:
+  // the open thread's, else the row it was on, else the first thread.
+  const landing = () => rowByKey(root.dataset.open) || kb.el() || threadRows()[0] || stops()[0];
+  // here says the keyboard is in the sidebar, or is supposed there (the
+  // list of actions asking what it offers, slk.runnable).
+  const here = () => slk.keyboardIn('pinned', inSide) && shown();
+
   // enter moves the keyboard into the sidebar: onto the row of key, else
-  // the open thread's row, else the row it was on, else the first
-  // thread. Inside the reader's act, or with since (slk.may).
+  // where it lands. Inside the reader's act, or with since (slk.may).
   function enter(key = '', since = null) {
     if (!reachable() || !slk.may(since)) return false;
     inSide = true;
     slk.list?.leave();
     frameEl.classList.add('pinned-keys');
     const all = stops();
-    const want = rowByKey(key) || all.find((s) => stopKey(s) === key) || rowByKey(root.dataset.open) || kb.el() || threadRows()[0] || all[0];
+    const want = rowByKey(key) || all.find((s) => stopKey(s) === key) || landing();
     if (want) {
       kb.set(want, since);
       reveal(want);
@@ -967,6 +973,11 @@
     hideToast();
   });
 
+  // showMore shows Settled's next chunk, from its "Show more" button sm.
+  function showMore(sm) {
+    chunksShown = Number(sm.dataset.chunk) + 1;
+    applyOwn();
+  }
   slot.addEventListener('click', (e) => {
     const own = e.target.closest('.pn-act');
     if (own) return pressAct(own);
@@ -980,11 +991,7 @@
       return;
     }
     const sm = e.target.closest('.pn-showmore');
-    if (sm) {
-      chunksShown = Number(sm.dataset.chunk) + 1;
-      applyOwn();
-      return;
-    }
+    if (sm) return showMore(sm);
     const el = e.target.closest('.pn-stop');
     if (!el) return;
     enter(stopKey(el));
@@ -993,12 +1000,24 @@
   });
 
   // A click elsewhere, or the cursor going into a field, takes the
-  // keyboard out of the sidebar.
+  // keyboard out of the sidebar. A click on a row of the list of actions
+  // is none: the row it ran put the keyboard here, as its Enter does
+  // (palette.js). A field a layer has (Jump's) takes
+  // nothing, so the layer closes back onto the sidebar's row, until his
+  // request from it may move slk's place (Jump's Enter): the keyboard
+  // then goes with him, as from Slack's list (list.js).
+  const inLayerField = () => {
+    const a = document.activeElement;
+    return inField() && slk.layers.some((l) => l.open() && l.el?.()?.contains(a));
+  };
   document.addEventListener('click', (e) => {
-    if (inSide && !slot.contains(e.target) && !e.target.closest('.pn-menu, #toasts, #keyline')) leave();
+    if (inSide && !slot.contains(e.target) && !e.target.closest('.pn-menu, #toasts, #keyline, .palette-shade')) leave();
   });
   document.addEventListener('focusin', () => {
-    if (inField()) leave();
+    if (inField() && !inLayerField()) leave();
+  });
+  slk.posted((action) => {
+    if (inLayerField() && slk.movesPlace(action)) leave();
   });
 
   // ---------- Keys ----------
@@ -1007,23 +1026,29 @@
   // keyboard is but a field or a layer: only an Undo still for the still
   // time, so u pressed as the toast shows, or as another takes its
   // place, undoes nothing (slk.keyStill).
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== keys.undo || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || e.defaultPrevented || inField() || slk.top()) return;
-    const b = toastEl.hidden ? null : toastEl.querySelector('.pn-undo');
-    if (!visible(b)) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (!slk.keyStill(b, e.timeStamp)) {
+  const undoShown = () => (!toastEl.hidden && visible(toastEl.querySelector('.pn-undo')) ? toastEl.querySelector('.pn-undo') : null);
+  function undoKey(t) {
+    if (!slk.keyStill(undoShown(), t)) {
       slk.toast(`The notice just changed. Read it, then press ${keys.undo} again.`, 'refused');
       return;
     }
     undo(toastEl);
     hideToast();
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== keys.undo || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || e.defaultPrevented || inField() || slk.top()) return;
+    if (!undoShown()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    undoKey(e.timeStamp);
   }, true);
+  // In the list of actions too, while the notice shows (slk.runnable).
+  slk.more((place) => (place === 'everywhere' && undoShown() ? [{ keys: [keys.undo], label: 'Undo the move', run: () => undoKey(window.event?.timeStamp ?? performance.now()) }] : []));
 
   // The sidebar's keys, ahead of the page's while the keyboard is here.
   // The messages keep none of theirs: h and l (the columns), ?, n (New
   // thread), Tab and the Ctrl keys go on to the page.
+  const toPage = ['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.newThread];
   let chord = false;
   slk.chordDrops.push(() => (chord = false));
   document.addEventListener('keydown', (e) => {
@@ -1061,15 +1086,17 @@
     else if (k === keys.prevThread) fn = () => stepThread(-1, true);
     else if (k === keys.nextThread) fn = () => stepThread(1, true);
     else if (k === 'Escape') fn = back;
-    else if (['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.newThread].includes(k)) return;
+    else if (toPage.includes(k)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     fn?.();
     slk.keyline();
   }, true);
+  // u, while a notice has Undo, is taken before the sidebar's keys (above).
+  slk.letsThrough.push(() => (inSide ? [...toPage, keys.undo] : null));
 
   // [ and ] from the thread view: the previous or next pinned thread.
-  for (const [name, key, d, label] of [['pinned-previous', keys.prevThread, -1, 'Previous pinned thread'], ['pinned-next', keys.nextThread, 1, 'Next pinned thread']]) {
+  for (const [name, key, d, label] of [['pinned-previous', keys.prevThread, -1, 'Go to previous pinned thread'], ['pinned-next', keys.nextThread, 1, 'Go to next pinned thread']]) {
     slk.action({
       name,
       label,
@@ -1086,42 +1113,69 @@
   // clicked: the same row, still here, with nothing open over it.
   const rowNow = (el) => (inSide && !slk.top() && kb.el() === el && el.isConnected ? el : null);
 
+  // kbRow is the keyboard's row, or the one it would come in on (the
+  // list of actions asking from another part, slk.runnable).
+  const kbRow = () => (inSide ? kb.el() : landing());
+  // about is the title of the thread the sidebar's keys act on, when it
+  // is not the open one: the list of actions names it beside "Sidebar".
+  const about = () => {
+    const el = root && kbRow();
+    return el?.classList?.contains('pn-row') && el.dataset.key !== root.dataset.open ? el.querySelector('.ttl')?.textContent || '' : '';
+  };
+  // What the sidebar has no key for: a thread's "…" menu, and Settled's
+  // "Show more", for the list of actions (slk.runnable).
+  slk.more((place) => {
+    if (place !== 'pinned') return [];
+    const out = [];
+    const el = kbRow();
+    if (el?.classList.contains('pn-row') && el.querySelector('.pn-more')) out.push({ label: 'More for this thread…', same: `more ${el.dataset.key}`, run: () => rowNow(el) && openMenu('row', el, 'more') });
+    const sm = [...slot.querySelectorAll('.pn-showmore')].find(visible);
+    if (sm) out.push({ label: sm.textContent.trim(), run: () => sm.isConnected && showMore(sm) });
+    return out;
+  });
+
   // While the keyboard is in the sidebar, the key line names its keys.
   slk.mode({
     group: 'Pinned threads',
-    active: () => inSide && shown(),
+    active: here,
+    // All keys has the lines of e, w, f and s from the thread's keys of
+    // the same letters (threadstate.js), which do here what they do there.
     all: () => [
       { keys: ['j', 'k'], label: 'Move' },
-      { keys: ['↵'], label: 'Open, or fold a shelf or a group' },
-      { keys: [keys.settle], label: 'Settle or un-settle' },
-      { keys: [keys.snooze], label: 'Snooze or wake' },
-      { keys: [keys.pin], label: 'Unpin' },
+      { keys: ['↵'], label: 'Open a thread or fold a shelf or group' },
       { keys: [keys.undo], label: 'Undo the move its notice names, while it shows' },
-      { keys: [keys.session], label: 'Open with its Claude Code session' },
-      { keys: [keys.group], label: "A thread's group, or a group's menu" },
+      { keys: [keys.group], label: "Group a thread… or open a group's menu…" },
       { keys: [keys.prevThread, keys.nextThread], label: 'Previous, next thread' },
       { keys: ['Esc'], label: 'Back to the thread' },
     ],
     hints: () => {
-      const el = kb.el();
+      const el = kbRow();
       const out = [{ keys: ['j', 'k'], label: 'Move' }];
       if (el?.classList.contains('pn-shead') || el?.classList.contains('pn-ghead')) {
         out.push({ keys: ['↵'], label: el.getAttribute('aria-expanded') === 'true' ? 'Fold' : 'Unfold', run: () => rowNow(el) && press(el) });
-        if (el.classList.contains('pn-ghead')) out.push({ keys: [keys.group], label: 'Group menu', run: () => rowNow(el) && groupKey(el) });
+        if (el.classList.contains('pn-ghead')) out.push({ keys: [keys.group], label: 'Open group menu…', run: () => rowNow(el) && groupKey(el) });
       } else if (el?.classList.contains('pn-row')) {
-        out.push({ keys: ['↵'], label: 'Open', run: () => rowNow(el) && press(el) });
+        // same says what a key does to which thread: the thread's own
+        // key does it to the open one (threadstate.js), and the list of
+        // actions names the two once (slk.runnable).
+        const k = el.dataset.key;
+        out.push({ keys: ['↵'], label: 'Open', same: `open ${k}`, run: () => rowNow(el) && press(el) });
         const settle = menuAction(el, 'settle-thread') ? 'Settle' : 'Un-settle';
-        out.push({ keys: [keys.settle], label: settle, run: () => rowNow(el) && settleKey(el) });
-        out.push({ keys: [keys.snooze], label: menuAction(el, 'wake-thread') ? 'Wake' : 'Snooze', run: () => rowNow(el) && snoozeKey(el) });
-        out.push({ keys: [keys.pin], label: 'Unpin', run: () => rowNow(el) && unpinKey(el) });
-        if (hasSession(el)) out.push({ keys: [keys.session], label: 'Open with session', run: () => rowNow(el) && sessionKey(el) });
-        out.push({ keys: [keys.group], label: 'Group', run: () => rowNow(el) && groupKey(el) });
+        out.push({ keys: [keys.settle], label: settle, same: `settle ${k}`, run: () => rowNow(el) && settleKey(el) });
+        out.push({ keys: [keys.snooze], ...(menuAction(el, 'wake-thread') ? { label: 'Wake' } : { label: 'Snooze', inActions: 'Snooze…' }), same: `snooze ${k}`, run: () => rowNow(el) && snoozeKey(el) });
+        out.push({ keys: [keys.pin], label: 'Unpin', same: `pin ${k}`, run: () => rowNow(el) && unpinKey(el) });
+        // s opens the thread with its panel showing, as the thread's own
+        // s does while the panel is hidden. On the open thread's row
+        // while the panel shows, that is what Enter does.
+        const sessionShows = k === root.dataset.open && slk.session?.shows();
+        if (hasSession(el)) out.push({ keys: [keys.session], label: 'Open with session', same: `${sessionShows ? 'open' : 'session'} ${k}`, run: () => rowNow(el) && sessionKey(el) });
+        out.push({ keys: [keys.group], label: 'Group', inActions: 'Group…', same: `group ${k}`, run: () => rowNow(el) && groupKey(el) });
       } else if (el?.dataset.nav === 'sessions') {
-        out.push({ keys: ['↵'], label: 'Sessions', run: () => rowNow(el) && press(el) });
+        out.push({ keys: ['↵'], label: 'Show sessions…', run: () => rowNow(el) && press(el) });
       } else if (el) {
         out.push({ keys: ['↵'], label: 'Open', run: () => rowNow(el) && press(el) });
       }
-      out.push({ keys: [keys.newThread], label: 'New thread' }); // P1.5: the picker (picker.js)
+      out.push({ keys: [keys.newThread], label: 'New thread', run: () => slk.pinned.newThread?.() }); // P1.5: the picker (picker.js)
       out.push({ keys: ['Esc'], label: 'Back to the thread', run: back });
       return out;
     },
@@ -1142,5 +1196,5 @@
   // quiet says a key on the row or header the field gave the keyboard
   // back to is still refused (fieldBack): for tools/pagetest, which waits
   // it out as a reader does.
-  slk.pinnedList = { shown, reachable, active: () => inSide && shown(), enter, leave, snooze, quiet: () => performance.now() - fieldBack.at < fieldStill };
+  slk.pinnedList = { shown, reachable, active: here, enter, leave, snooze, about, quiet: () => performance.now() - fieldBack.at < fieldStill };
 })();

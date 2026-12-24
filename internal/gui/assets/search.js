@@ -262,7 +262,7 @@
   const here = () => isOpen() && !inField() && !slk.list?.active() && !slk.pinnedList?.active() && slk.col === channel;
   document.addEventListener('keydown', (e) => {
     if (!here() || e.defaultPrevented || e.isComposing || e.metaKey || slk.top()) return;
-    if (e.key === '?' || (e.ctrlKey && ['t', 'p'].includes(e.key.toLowerCase()))) return; // All keys and Jump work over it
+    if (e.key === '?' || (e.ctrlKey && ['t', 'p', 'k'].includes(e.key.toLowerCase()))) return; // All keys, Jump and the list of actions work over it
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.key === 'Escape') return close();

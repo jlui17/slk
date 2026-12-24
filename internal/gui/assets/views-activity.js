@@ -21,8 +21,8 @@
     },
     {
       key: 'u',
-      label: 'Unread only or all',
-      hint: () => (document.querySelector('.vin .vw[data-unread-only]') ? 'Show all' : 'Unread only'),
+      label: 'Show unread only or all',
+      hint: () => (document.querySelector('.vin .vw[data-unread-only]') ? 'Show all' : 'Show unread only'),
       applies: () => true,
       run: (row, v) => v.send('activity-unread-only', { on: !document.querySelector('.vin .vw[data-unread-only]') }),
     },

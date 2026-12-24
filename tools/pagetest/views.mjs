@@ -82,6 +82,17 @@ const q = (sel) => page.js(`!!document.querySelector(${JSON.stringify(sel)})`);
 const text = (sel) => page.js(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
 const visible = (sel) => page.js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0; })()`);
 const keyline = () => page.js("document.getElementById('hints').textContent");
+// At 760 the line ends with "Ctrl+K Actions" and "? All keys" and has
+// no room for all of a view's hints: a row about a later hint reads the
+// line where it has room (1270), and comes back.
+const roomyLine = async () => {
+  await page.size(1270, 900);
+  await settle();
+  const k = await keyline();
+  await page.size(760, 900);
+  await settle();
+  return k;
+};
 const selected = () => page.js("document.querySelector('.vin .vrow.at')?.dataset.key || ''");
 const lastPost = () => s.posts.at(-1) || {};
 const settle = () => sleep(250);
@@ -241,14 +252,15 @@ check('in Activity, j selects the first item', await selected() === 'k1');
 const firstBar = await page.js("(() => { const b = document.querySelector('.vrow.at > .vacts').getBoundingClientRect(); const s = document.querySelector('.vstream').getBoundingClientRect(); return { bar: Math.round(b.top), stream: Math.round(s.top), h: Math.round(b.height) }; })()");
 check('the first item\'s buttons show whole, under the column\'s header', firstBar.h > 0 && firstBar.bar >= firstBar.stream, firstBar);
 await page.shot('views-activity-first-760.png');
-check('the key line names Mark read and Unread only', /Mark read/.test(await keyline()) && /Unread only/.test(await keyline()));
-check('... and not Mark unread, which is a message\'s U', !/Mark unread/.test(await keyline()), await keyline());
+const viewLine = await roomyLine();
+check('the key line names Mark read and, where it has room (1270), Show unread only', /Mark read/.test(await keyline()) && /Mark read/.test(viewLine) && /Show unread only/.test(viewLine), viewLine);
+check('... and not Mark unread, which is a message\'s U', !/Mark unread/.test(viewLine), viewLine);
 // All keys lists every key of every view, whatever the keyboard is on.
 await page.key('?');
 await settle();
 const allViews = await page.js(`[...[...document.querySelectorAll('.allkeys section')].find((s) => s.querySelector('h3').textContent === 'Threads, Activity and Drafts')?.querySelectorAll('.row') || []].map((r) => r.querySelector('.keys').textContent.replace(/\\s+/g, '') + ' ' + r.querySelector('.what').textContent)`);
 await page.key('Escape');
-check('All keys from Activity lists every view\'s keys: Move, Open, U, u, an app\'s m, Drafts\' d and Threads\' i', JSON.stringify(allViews) === JSON.stringify(['jk Move', '↵ Open', 'U Mark read or unread', 'u Unread only or all', "m The app's Home or Messages tab", 'd Delete draft', 'i Reply in the open thread']), allViews);
+check('All keys from Activity lists every view\'s keys: Move, Open, U, u, an app\'s m, Drafts\' d and Threads\' i', JSON.stringify(allViews) === JSON.stringify(['jk Move', '↵ Open', 'U Mark read or unread', 'u Show unread only or all', "m The app's Home or Messages tab", 'd Delete draft…', 'i Reply in the open thread']), allViews);
 const beforeU = s.posts.length;
 await page.key('U');
 await settle();
@@ -263,11 +275,11 @@ check('u asks slk for unread items only', lastPost().type === 'activity-unread-o
 state.unreadOnly = true;
 s.push('view-activity');
 await settle();
-const uHint = await keyline();
+const uHint = await roomyLine();
 const beforeAll = s.posts.length;
 await page.key('u');
 await settle();
-check('slk turns Unread only on by itself: the key line says Show all at once, and u asks slk for all', /Show all/.test(uHint) && !/Unread only/.test(uHint) && s.posts.length === beforeAll + 1 && lastPost().type === 'activity-unread-only' && lastPost().on === false, { uHint, sent: s.posts.slice(beforeAll) });
+check('slk turns Unread only on by itself: the key line says Show all at once, and u asks slk for all', /Show all/.test(uHint) && !/unread only/.test(uHint) && s.posts.length === beforeAll + 1 && lastPost().type === 'activity-unread-only' && lastPost().on === false, { uHint, sent: s.posts.slice(beforeAll) });
 state.unreadOnly = false;
 s.push('view-activity');
 await settle();
@@ -425,6 +437,17 @@ check('Threads again: a move near the end asks for more, and slk refuses', asked
 await page.key('j');
 await settle();
 check('... so the next move asks again', asked() === 2, asked());
+
+// ---------- the page's plain keys run in a view ----------
+// A view takes its own keys only (views.js), so a plain key of the
+// page's still runs with the keyboard in it, and the list of actions
+// shows that key on its row (slk.runnable).
+const everyKeys = await page.js("Object.fromEntries(slk.runnable().at(-1).rows.map((r) => [r.label, r.keys.join()]))");
+before = s.posts.length;
+await page.key('a');
+await settle();
+check('in Threads the rows of Everywhere keep their plain keys in the list of actions (a, :), and a pressed there asks slk for the next unread conversation',
+  everyKeys['Go to next unread conversation'] === 'a' && everyKeys["Open slk's command line"] === ':' && s.posts.slice(before).some((p) => p.type === 'walk-unread'), { everyKeys, posts: s.posts.slice(before).map((p) => p.type) });
 
 // ---------- a press on a row's button, with the keyboard elsewhere ----------
 // A draft's Delete button pressed while the keyboard is in the pinned

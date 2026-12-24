@@ -70,27 +70,42 @@
     }
     for (const el of listSlot.querySelectorAll('.kb')) el.classList.remove('kb');
     if (!inList) return;
-    const all = stops();
-    let el = all.find((s) => stopKey(s) === kbStop);
-    if (!el && kbStop.startsWith('r:')) {
-      // Its row was folded away or left the list: its section's header,
-      // as slk's sidebar falls back.
-      const row = listSlot.querySelector(`.lrow[data-id="${CSS.escape(kbStop.slice(2))}"]`);
-      el = row?.parentElement.querySelector(':scope > .lhead');
-    }
-    // With no row yet, the open conversation's, or the first. A row gone
-    // with its section is gone: the keyboard is on none until it moves.
-    if (!kbStop) el ||= listSlot.querySelector('.lrow[aria-current]') || all[0];
+    const el = stopOf(kbStop);
     if (!el) return;
     kbStop = stopKey(el);
     el.classList.add('kb');
     slk.ownScroll(el, (e) => e.scrollIntoView({ block: 'nearest' }));
   }
 
+  // stopOf is the header or row of key among what shows.
+  function stopOf(key) {
+    const all = stops();
+    let el = all.find((s) => stopKey(s) === key);
+    if (!el && key.startsWith('r:')) {
+      // Its row was folded away or left the list: its section's header,
+      // as slk's sidebar falls back.
+      const row = listSlot.querySelector(`.lrow[data-id="${CSS.escape(key.slice(2))}"]`);
+      el = row?.parentElement.querySelector(':scope > .lhead');
+    }
+    // With no row yet, the open conversation's, or the first. A row gone
+    // with its section is gone: the keyboard is on none until it moves.
+    if (!key) el ||= listSlot.querySelector('.lrow[aria-current]') || all[0];
+    return el;
+  }
+  // landing is the header or row the keyboard is on, or, while it has
+  // been on none yet, the one it lands on as it enters the list
+  // (enterList): the list's hints and the list of actions name that one
+  // before the keyboard is there.
+  const currentKey = () => {
+    const row = listSlot.querySelector('.lrow[aria-current]');
+    return row ? stopKey(row) : '';
+  };
+  const landing = () => stopOf(kbStop || currentKey());
+
   function enterList() {
     if (!listShown()) return;
     inList = true;
-    kbStop ||= listSlot.querySelector('.lrow[aria-current]') ? stopKey(listSlot.querySelector('.lrow[aria-current]')) : '';
+    kbStop ||= currentKey();
     slk.lands('list');
     slk.letGoOutside('list');
     frameEl.classList.add('list-keys');
@@ -183,12 +198,19 @@
   });
 
   slk.list = {
-    shown: listShown, active: () => inList && listShown(), enter: enterList, leave: leaveList,
+    shown: listShown, active: () => slk.keyboardIn('list', inList) && listShown(), enter: enterList, leave: leaveList,
     // For the filter (listfilter.js): move the keyboard's row, put it on
     // el, and open what it is on.
     move: moveList, at: (el) => { kbStop = stopKey(el); drawList(); }, open: enter,
     // stop is the row or header the keyboard is on (page.js, keyboardAt).
     stop: () => kbStop,
+    // about is the name of the conversation the list's keys act on, when
+    // it is not the open one: the list of actions names it beside
+    // "Channels" (slk.runnable).
+    about: () => {
+      const el = landing();
+      return el?.classList.contains('lrow') && !el.hasAttribute('aria-current') ? el.querySelector('.nm')?.textContent || '' : '';
+    },
   };
 
   // The list's own keys, ahead of every other key while the keyboard is in
@@ -199,12 +221,8 @@
   document.addEventListener('keydown', (e) => {
     if (!inList || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || inField() || slk.top()) return;
     const k = keyName(e);
-    if (k === 'Ctrl+B') {
-      // The frame hides the list (page.js, after this, in the same key);
-      // the keyboard leaves it now, as in slk, inside the key.
-      leaveList();
-      return;
-    }
+    // Ctrl+B goes on to the page, which hides the list and has the
+    // keyboard leave it, as in slk (page.js).
     if (!listShown()) {
       leaveList();
       return;
@@ -237,14 +255,16 @@
 
   // While the keyboard is in the list, the key line names the list's keys.
   slk.mode({
-    active: () => inList && listShown(),
+    active: () => slk.list.active(),
     hints: () => {
-      const el = stops().find((s) => stopKey(s) === kbStop);
+      const el = landing();
       const header = el?.classList.contains('lhead');
       const open = header ? (sectionFolded(el.parentElement) ? 'Open section' : 'Fold section') : 'Open';
       return [
         { keys: ['j', 'k'], label: 'Move' },
-        { keys: ['↵'], label: open, run: enter },
+        // same names the row: the list of actions runs Open only on
+        // the one it was drawn for (palette.js).
+        { keys: ['↵'], label: open, same: `list ${el ? stopKey(el) : ''}`, run: enter },
         { keys: ['l'], label: 'Columns', run: () => slk.columns.go(slk.columns.step(1)) },
         ...(slk.jump ? [slk.jump.hint()] : []),
         ...(slk.listFilter ? [slk.listFilter.hint()] : []),

@@ -305,7 +305,7 @@ await page.key('Escape');
 await sel(`m-${R}`);
 // The reader's own clicks (page.asReader).
 await page.asReader("document.querySelector('#head .cmd-more').click()");
-await page.asReader("[...document.querySelectorAll('.cmd-menu .cmd-item')].find((b) => b.textContent.startsWith('Marks'))?.click()");
+await page.asReader("[...document.querySelectorAll('.cmd-menu .cmd-item')].find((b) => b.textContent.startsWith('Show marks'))?.click()");
 await settle();
 check("the ⋯ menu's Marks row opens the list", await isOpen('marks-list') && !(await isOpen('commands')));
 // The mouse moves the keyboard's row, as in Jump: one row is lit.
@@ -318,7 +318,7 @@ await page.mouse(5, 5, false);
 await page.key('Escape');
 check('Esc closes the list', !(await isOpen('marks-list')));
 await page.key('?');
-check('All keys lists the marks keys in a group of their own', await js("[...document.querySelectorAll('.allkeys section')].some((g) => g.querySelector('h3').textContent === 'Marks' && /Mark the selected message/.test(g.textContent) && /Back to where the last jump left/.test(g.textContent))"));
+check('All keys lists the marks keys in a group of their own', await js("[...document.querySelectorAll('.allkeys section')].some((g) => g.querySelector('h3').textContent === 'Marks' && /Set a mark/.test(g.textContent) && /Back to where the last jump left/.test(g.textContent))"));
 await page.key('Escape');
 
 // ---------- ' with show_jump_overlay off ----------

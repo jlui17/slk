@@ -192,12 +192,13 @@
   });
   slk.action({
     name: 'command-line',
-    label: "slk's command line",
+    label: "Open slk's command line",
     hint: 'Commands',
     key: ':',
     order: 99,
     inList: true,
     group: "slk's commands",
+    at: 'everywhere',
     applies: () => true,
     run: start,
   });

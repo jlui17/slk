@@ -169,9 +169,11 @@
   const sidebarShows = () => t3() && !!frameEl.dataset.view && !!pinned.firstElementChild;
   // toggle is Ctrl+B in the thread view (page.js), T3 Code's key for its
   // sidebar: there the channel list it hides elsewhere does not show. It
-  // says whether it took the key.
+  // says whether it took the key; sidebarOnCtrlB, whether it would (the
+  // list of actions names the key for what it does now).
+  slk.sidebarOnCtrlB = () => sidebarShows() && frameEl.dataset.view === 'thread';
   slk.toggleSidebar = () => {
-    if (!sidebarShows() || frameEl.dataset.view !== 'thread') return false;
+    if (!slk.sidebarOnCtrlB()) return false;
     if (closed()) open();
     else close();
     return true;
@@ -287,17 +289,15 @@
 
   // ---------- Keys ----------
 
-  // stepSidebar moves the sidebar's edge by d: past the minimum it
-  // closes, and a closed sidebar opens at its default width.
+  // sidebarSteps says the sidebar's edge moves by d: a closed sidebar
+  // opens at its default width and has nothing to narrow, and under
+  // 900 px the sidebar keeps its one width: it only closes.
+  const sidebarSteps = (d) => sidebarShows() && (closed() ? d > 0 : !(d > 0 && innerWidth < 900));
+  // stepSidebar moves it: past the minimum it closes.
   function stepSidebar(d) {
-    if (!sidebarShows()) return;
-    if (closed()) {
-      if (d > 0) open();
-      return;
-    }
+    if (!sidebarSteps(d)) return;
+    if (closed()) return open();
     const w = widthOf(pinned);
-    // Under 900 px the sidebar keeps its one width: it only closes.
-    if (d > 0 && innerWidth < 900) return;
     if (d < 0 && w <= sidebar.min) return close();
     const next = Math.round(Math.min(Math.max(w + d, sidebar.min), sidebarMax()));
     applySidebar(next);
@@ -305,10 +305,13 @@
     tell();
     changed();
   }
-  // stepSession moves the panel's edge by d: left makes it wider.
+  // sessionSteps says the panel's edge moves: the panel shows, beside
+  // the thread.
+  const sessionSteps = () => t3() && !!sessionEl()?.getClientRects().length && innerWidth >= 1100;
+  // stepSession moves it by d: left makes it wider.
   function stepSession(d) {
-    const s = document.getElementById('session');
-    if (!t3() || !s?.getClientRects().length || innerWidth < 1100) return;
+    if (!sessionSteps()) return;
+    const s = sessionEl();
     const col = widthOf(s.parentElement);
     const next = Math.round(Math.min(Math.max(widthOf(s) - d, panel.min), Math.max(panel.min, col - panel.threadMin)));
     applySession(next);
@@ -316,15 +319,17 @@
     tell();
     changed();
   }
-  slk.key('Ctrl+,', () => stepSidebar(-step), { label: 'Sidebar narrower; at its narrowest, closed', group: 'Widths' });
-  slk.key('Ctrl+.', () => stepSidebar(step), { label: 'Sidebar wider; a closed one opens', group: 'Widths' });
-  slk.key('Ctrl+<', () => stepSession(-step), { label: 'Claude Code panel wider', group: 'Widths' });
-  slk.key('Ctrl+>', () => stepSession(step), { label: 'Claude Code panel narrower', group: 'Widths' });
+  // The list of actions has no row for a key that would do nothing now
+  // (applies), and names Ctrl+. for what it does to a closed sidebar.
+  slk.key('Ctrl+,', () => stepSidebar(-step), { label: 'Narrow the sidebar', group: 'Widths', applies: () => sidebarSteps(-step) });
+  slk.key('Ctrl+.', () => stepSidebar(step), { label: 'Widen the sidebar', group: 'Widths', applies: () => sidebarSteps(step), inActions: () => (closed() ? 'Show the sidebar' : '') });
+  slk.key('Ctrl+<', () => stepSession(-step), { label: 'Widen the Claude Code panel', group: 'Widths', applies: sessionSteps });
+  slk.key('Ctrl+>', () => stepSession(step), { label: 'Narrow the Claude Code panel', group: 'Widths', applies: sessionSteps });
   slk.key('Ctrl+=', () => {
     if (closed()) open();
     reset('sidebar');
     reset('session');
-  }, { label: 'Default widths: the sidebar and the Claude Code panel', group: 'Widths' });
+  }, { label: 'Reset the widths', group: 'Widths' });
 
   // Another tab of the page may have changed them: the page takes the
   // kept choice again when it comes back, as it does the look.

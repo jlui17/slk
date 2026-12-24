@@ -403,7 +403,7 @@ await view('thread');
 await inThread();
 
 // ---------- the key line names s ----------
-for (const [st, hint] of [['start', 's Follow with Claude Code'], ['following', 's Claude Code session'], ['stopped', 's Follow with Claude Code']]) {
+for (const [st, hint] of [['start', 's Follow with Claude Code'], ['following', 's Show Claude Code session'], ['stopped', 's Follow with Claude Code']]) {
   await show(st);
   await inThread();
   const d = await drawn();
@@ -512,7 +512,7 @@ await view('thread');
 await page.asReader("slk.pinnedList.enter('nav:sessions')");
 await sleep(150);
 let hints = (await drawn()).hints;
-check('the keyboard on the sessions line: the key line names "↵ Sessions"', hints.includes('↵ Sessions'), hints);
+check('the keyboard on the sessions line: the key line names "↵ Show sessions…"', hints.includes('↵ Show sessions…'), hints);
 await page.key('Enter');
 await sleep(250);
 for (const w of WIDTHS) {

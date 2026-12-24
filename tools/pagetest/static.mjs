@@ -772,7 +772,7 @@ check('every layer is named with a string where it registers, its name first, so
 // and the emoji picker are layers; nothing holds the next one to it).
 const overPage = {
   'allkeys.js: shade': ['all-keys'], 'forms.js: shade': ['form'], 'forward.js: shade': ['forward', 'forward-ask'], 'header.js: menu.el': ['commands'],
-  'jump.js: shade': ['jump'], 'marks.js: shade': ['marks-list'], 'people.js: shade': ['profile', 'new-message'],
+  'jump.js: shade': ['jump'], 'marks.js: shade': ['marks-list'], 'palette.js: shade': ['palette'], 'people.js: shade': ['profile', 'new-message'],
   'pinned.js: el': ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group'], 'pinned.js: fieldEl': ['pinned-field'],
   'pinnedtitle.js: box': ['pinned-rename'], 'presence.js: menu': ['presence'], 'session.js: menu': ['session-option'], 'shortcuts.js: shade': ['shortcuts'],
   'viewer.js: view': ['viewer'], 'workspaces.js: menu': ['workspaces'],
@@ -1410,6 +1410,7 @@ rule('a tap\'s click on the element at its point, its pointerdown put on a contr
     ['files.js', 'b.chips.replaceChildren(...kids);', "the box's attachment chips: the box's own, not a commit's"],
     ['forward.js', 'rowsEl.replaceChildren();', LAYER],
     ['jump.js', 'rowsEl.replaceChildren();', LAYER],
+    ['palette.js', 'rowsEl.replaceChildren();', LAYER],
     ['marks.js', 'rowsEl.replaceChildren(...rows);', LAYER],
     ['people.js', 'rowsEl.replaceChildren();', LAYER],
     ['inbox.js', 'list.replaceChildren();', FIRST],
@@ -2358,6 +2359,66 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   };
   walk(assets);
   rule('no file the page loads uses WebAssembly: none names WebAssembly, a .wasm file, instantiateStreaming or application/wasm', hits);
+}
+// The list of actions (palette.js) has no list of its own: it shows what
+// slk.runnable (page.js) reads from the registry the key line and All
+// keys are drawn from (a mode's hints, slk.action, slk.key, slk.more).
+// So what is registered there must be something it can run:
+//   a key-line hint (outside a mode's all(), which is All keys' text)
+//   has a run, unless its keys only move or type (keysOnly) or it is on
+//   the named list labelOnlyForNow, each with why; a named one gone
+//   fails as stale;
+//   no slk.key is registered with a function that does nothing;
+//   palette.js reads slk.runnable() and none of the registry's lists.
+{
+  const keysOnly = new Set(['j', 'k', 'h', 'l', '↑', '↓', '←', '→', 'Tab', 'Esc', 'Shift+↵', '⇧↵', 'a–z', 'A–Z']);
+  const inALayer = 'in a layer or a field, where the list of actions does not open';
+  const onAButton = "the browser's own Enter or Space on the message box's button that has the cursor: the list of actions takes the cursor from a button before it reads its rows (palette.js, open)";
+  const optionsTogether = "the Claude Code panel's options, whose keys the line names together: each option's menu is a row of its own (slk.more in session.js)";
+  const labelOnlyForNow = [
+    ['session.js', "'m', 'p'", optionsTogether],
+    ['session.js', "'m', 'p', 'b'", optionsTogether],
+    ['session.js', "'m', 'p', 'W', 'b'", optionsTogether],
+    ['cmdline.js', "'↵'", inALayer],
+    ['header.js', "'⌫'", inALayer],
+    ['header.js', "'↵'", inALayer],
+    ['listfilter.js', "'↵'", inALayer],
+    ['pinned.js', "'y'", inALayer],
+    ['pinned.js', "'n'", inALayer],
+    ['pinnedtitle.js', "'↵'", inALayer],
+    ['files.js', "'↵'", "the browser's own Enter on the file link that has the cursor"],
+    ['box.js', "'Space'", onAButton],
+    ['box.js', "'↵'", onAButton],
+    ['forms.js', "'↵'", inALayer],
+    ['edit.js', "'↵'", "the browser's own Enter on an edit's Save or Cancel that has the cursor, where no page key acts and the list of actions does not open (page.js)"],
+  ];
+  const bare = [];
+  for (const [f, lines] of scripts) {
+    if (!f.endsWith('.js')) continue;
+    let allEnds = null; // inside a mode's all(): the line that ends it
+    for (const l of lines) {
+      if (allEnds) {
+        if (allEnds.test(l)) allEnds = null;
+        continue;
+      }
+      const all = l.match(/^((\s*).*?)\ball: \(\) => (.*)$/);
+      if (all && /[[{]$/.test(all[3])) allEnds = new RegExp(`^${all[2]}[\\]}]`);
+      for (const m of (all ? all[1] : l).matchAll(/\{ keys: \[([^\]]*)\], label: [^{}]*\}/g)) {
+        if (/\brun\b/.test(m[0])) continue;
+        if (m[1].split(',').every((k) => keysOnly.has(k.trim().replace(/^'|'$/g, '')))) continue;
+        bare.push([f, m[1]]);
+      }
+    }
+  }
+  const named = (f, keys) => labelOnlyForNow.some(([lf, lk]) => lf === f && lk === keys);
+  const hits = {
+    unnamed: bare.filter(([f, keys]) => !named(f, keys)).map(([f, keys]) => `${f}: ${keys}`),
+    stale: labelOnlyForNow.filter(([lf, lk]) => !bare.some(([f, keys]) => f === lf && keys === lk)).map(([f, keys]) => `${f}: ${keys}`),
+  };
+  check(`every key-line hint has a run, so the list of actions can run it, but one whose keys only move or type, and the named ones (${labelOnlyForNow.length}: ${labelOnlyForNow.map(([f, keys, why]) => `${f} ${keys}, ${why}`).join('; ')})`, !hits.unnamed.length && !hits.stale.length, hits);
+  rule('no slk.key is registered with a function that does nothing: the list of actions runs what the key runs', find(/slk\.key\([^)]*\(\) => \{\}/));
+  const own = scripts.get('palette.js') || [];
+  check('palette.js has no list of its own: it reads slk.runnable() and none of slk.keys, slk.actions, slk.modes, slk.mores', own.some((l) => l.includes('slk.runnable()')) && !own.some((l) => /slk\.(keys|actions|modes|mores)\b/.test(l)), own.filter((l) => /slk\.(keys|actions|modes|mores)\b/.test(l)));
 }
 // A colour that carries meaning is blue against yellow or orange, never
 // red against green (CLAUDE.md). What carries meaning is a judgement, so

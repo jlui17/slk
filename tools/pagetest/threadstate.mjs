@@ -558,8 +558,8 @@ await inThread();
 await view('thread');
 // A toast from an earlier check may still sit in #keyline-right.
 const hint = await js(`(() => { const h = document.querySelector('#keyline .ts-esc'), r = document.getElementById('keyline-right');
-  return { shown: !!h && !h.hidden && h.getBoundingClientRect().width > 0, next: h?.nextElementSibling?.id, gap: Math.round(r.getBoundingClientRect().left - h.getBoundingClientRect().right), right: [...r.children].filter((c) => !c.classList.contains('toast')).map((c) => c.textContent).join('').replace(/\\s+/g, ' ').trim() }; })()`);
-check('the Esc hint shows in the key line while Esc goes to the sidebar, just before "? All keys", which ends the line as before', hint.shown && hint.next === 'keyline-right' && hint.gap > 0 && hint.right === '? All keys', hint);
+  return { shown: !!h && !h.hidden && h.getBoundingClientRect().width > 0, next: h?.nextElementSibling?.id, gap: Math.round(r.getBoundingClientRect().left - h.getBoundingClientRect().right), right: [...r.children].filter((c) => !c.hidden && !c.classList.contains('toast')).map((c) => c.textContent).join('').replace(/\\s+/g, ' ').trim() }; })()`);
+check('the Esc hint shows in the key line while Esc goes to the sidebar, just before "? All keys", which ends the line as before', hint.shown && hint.next === 'keyline-right' && hint.gap > 0 && hint.right.endsWith('? All keys'), hint);
 
 // ---------- no key reaches a column the view hides ----------
 // The thread view hides the channel and the channel list. With no thread

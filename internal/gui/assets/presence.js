@@ -384,7 +384,7 @@
   // Ctrl+S opens it from anywhere, as in slk, and closes it again; in a
   // message box too, where slk's Insert mode takes it only with
   // stay_in_insert_after_send on and the box empty.
-  slk.key('Ctrl+S', () => (menu.hidden ? open() : close()), { label: 'Your status and presence', group: "slk's commands" });
+  slk.key('Ctrl+S', () => (menu.hidden ? open() : close()), { label: 'Set status and presence…', group: "slk's commands" });
   for (const api of slk.boxes) {
     api.area.addEventListener('keydown', (e) => {
       if (e.isComposing || keyName(e) !== 'Ctrl+S' || e.metaKey || e.altKey || !data) return;

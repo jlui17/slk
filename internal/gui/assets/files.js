@@ -450,7 +450,8 @@
 
   slk.action({
     name: 'load-images',
-    label: 'Load images',
+    label: 'Load images…', // it asks first
+    hint: 'Load images',
     key: 'I',
     order: 74,
     group: 'On the selected message',

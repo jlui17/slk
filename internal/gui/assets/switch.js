@@ -79,6 +79,7 @@
     e.stopImmediatePropagation();
     show();
   };
-  // Listed in All keys; page.js hands the key to slk.switchKey.
-  slk.key('Alt+W', () => {}, { label: "Show slk's terminal full size (in herdr)", group: 'Move' });
+  // Listed in All keys and in the list of actions, which runs it; page.js
+  // hands the key to slk.switchKey.
+  slk.key('Alt+W', show, { label: "Show slk's terminal full size", group: 'Move' });
 })();

@@ -231,14 +231,14 @@ const id = (ts) => ts.replace('.', '\\.');
 // jid is id inside page code, where the backslash is itself escaped.
 const jid = (ts) => ts.replace('.', '\\\\.');
 const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
-// Beside the pinned sidebar (the t3 look, lib.mjs's stub serving a day
-// of pinned threads) the key line at 760 is the sidebar's width
-// narrower, and drops the hints it keeps last: a check that a hint is
-// offered reads the line where it has its room again (1100), and comes
-// back.
+// The key line ends with "Ctrl+K Actions" and "? All keys", and at 760
+// drops the hints it keeps last (more of them beside the pinned
+// sidebar): a check that a hint is
+// offered reads the line where it has its room again (1270, the widest
+// window with one column), and comes back.
 const roomyLine = async () => {
-  if (!(await js("document.getElementById('pinned').offsetWidth")) || (await js('innerWidth')) !== 760) return keyline();
-  await size(1100, 900);
+  if ((await js('innerWidth')) !== 760) return keyline();
+  await size(1270, 900);
   const k = await keyline();
   await size(760, 900);
   return k;

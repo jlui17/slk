@@ -62,7 +62,10 @@
 //     anywhere on the page while the question is the top layer (not while
 //     a field has the cursor), in its own case only, as the terminal
 //     binds it; Enter and Space answer only for the button
-//     that has the focus; Tab and the arrows move between its buttons and
+//     that has the focus, and only once that button has been still on
+//     screen for the still time (slk.keyStill): the Enter that opened a
+//     question, pressed twice, answers nothing, the question stays and a
+//     note says to press again; Tab and the arrows move between its buttons and
 //     stay in it; Esc and any other key dismiss it; a key with Ctrl, Alt
 //     or Cmd is not the question's, and Enter or Space with Ctrl, Alt or
 //     Shift on its button does nothing. The key line shows ↵ exactly for the
@@ -429,9 +432,16 @@
       slk.keyline();
       return;
     }
-    const a = (e.key === 'Enter' || e.key === ' ') && on >= 0
-      ? answerOf(q, all[on])
-      : q.answers.find((x) => x.key && x.key === e.key);
+    const onButton = (e.key === 'Enter' || e.key === ' ') && on >= 0;
+    const a = onButton ? answerOf(q, all[on]) : q.answers.find((x) => x.key && x.key === e.key);
+    // Enter or Space answers with the button that has the cursor only
+    // once that button has been still on screen as long as a click on it
+    // must be (page.js, slk.keyStill): the Enter that opened the question,
+    // pressed twice, answers nothing, and the question stays.
+    if (onButton && a && a !== q.dismiss && !slk.keyStill(all[on], e.timeStamp)) {
+      slk.toast('The question just opened. Look, then press again.', 'refused');
+      return;
+    }
     if (a && a !== q.dismiss) choose(q, a);
     else dismiss(q);
     slk.keyline();

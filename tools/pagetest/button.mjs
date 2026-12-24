@@ -171,7 +171,15 @@ check('Release notes opens its link in a new tab, as a link on the page, and sen
 // ---------- b: the keyboard on the buttons ----------
 await click(`#m-${P.replace('.', '\\.')} .body p`);
 await settle();
-check('b Respond is in the key line for a message with buttons', (await keyline()).includes('b Respond'), await keyline());
+// At 760 beside the sidebar the line has room for four hints before
+// "Ctrl+K Actions" and "? All keys", which end it at every width, and b
+// Respond gives way (the list of actions has it): the line names it
+// where it has the room.
+await size(1440, 900);
+await settle();
+check('b Respond is in the key line for a message with buttons, where the line has room for it (1440)', (await keyline()).includes('b Respond'), await keyline());
+await size(760, 900);
+await settle();
 await key('b');
 check('b puts the keyboard on the first button', (await focused()) === `m-${P}#0`, await focused());
 check('the key line names the buttons\' keys', JSON.stringify(await keyline()) === JSON.stringify(['Tab Next button', '↵ Press', 'Esc Leave the buttons']), await keyline());

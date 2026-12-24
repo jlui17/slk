@@ -321,7 +321,7 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   await sleep(500);
   await rest(await centre("document.getElementById('c-3.20').querySelector('.body p')"));
   await sleep(450);
-  const bar = await centre("document.getElementById('c-3.20').querySelector('.acts button[aria-label=\"React\"], .acts button[title=\"React\"]')");
+  const bar = await centre("document.getElementById('c-3.20').querySelector('.acts button[data-action=\"react\"]')");
   await rest(await centre("document.getElementById('c-3.10').querySelector('.body p')"));
   await sleep(450);
   const away = await js("!!document.getElementById('c-3.20').querySelector('.acts button')");

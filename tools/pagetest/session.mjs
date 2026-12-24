@@ -233,6 +233,32 @@ await page.key('Escape');
 d = await drawn();
 check('Esc moves it back to the thread', !d.keys && d.col === 'thread', d);
 
+// ---------- a layer's field takes the keyboard out of neither ----------
+// Jump (Ctrl+P) puts the cursor in a field of its own. Closed with Esc,
+// the keyboard is where it was, the panel or the sidebar's row, and
+// nothing holds.
+const jumpAndBack = async () => {
+  await page.key('p', { ctrl: true });
+  const opened = await until(() => js("slk.top()?.name === 'jump' && document.activeElement?.matches('.jump-panel input')"));
+  await page.key('Escape');
+  await sleep(200);
+  const held = await page.banner();
+  if (held) await page.endHold();
+  return { opened, held: held?.cause || '' };
+};
+await page.key('l');
+let back = await jumpAndBack();
+d = await drawn();
+check('Jump opened from the panel and closed with Esc leaves the keyboard in the panel, with no hold', back.opened && !back.held && d.keys, { ...back, keys: d.keys, hints: d.hints });
+await inThread();
+await page.key('h');
+const sideRow = () => js("slk.pinnedList.active() ? slk.rows.lists.find((l) => l.name === 'pinned').key() : ''");
+const rowWas = await sideRow();
+back = await jumpAndBack();
+const rowNow = await sideRow();
+check('Jump opened from a sidebar row and closed with Esc leaves the keyboard on that row, with no hold', back.opened && !back.held && !!rowWas && rowNow === rowWas, { ...back, rowWas, rowNow });
+await inThread();
+
 // ---------- the box ----------
 await page.key('l');
 await page.key('i');

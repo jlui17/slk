@@ -331,7 +331,7 @@
     e.stopImmediatePropagation();
     openWaiting();
   }, true);
-  slk.action({ name: 'form-waiting', label: 'Open the form', hint: 'Form', key: 'Ctrl+O', order: 0, applies: () => waiting, run: openWaiting });
+  slk.action({ name: 'form-waiting', label: 'Open the form', hint: 'Form', key: 'Ctrl+O', order: 0, at: 'everywhere', applies: () => waiting, run: openWaiting });
 
   slk.form = { shown: () => shown };
 })();

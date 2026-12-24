@@ -164,6 +164,10 @@
     fn();
   }, true);
 
+  // The menu opens from the list of actions where its button shows
+  // (slk.runnable).
+  slk.more((place) => (place === 'everywhere' && rows && document.querySelector('#list .ws-pick')?.getClientRects().length ? [{ label: 'Switch workspace…', run: open }] : []));
+
   // 1 to 9 switch from anywhere, as in slk; listed in All keys only with
   // more than one workspace.
   for (let i = 1; i <= 9; i++) {

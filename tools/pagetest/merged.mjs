@@ -258,7 +258,11 @@ check('... and the keyboard is back in the channel', (await where()) === 'channe
 await shot('760-list-channel.png');
 await size(1440, 900);
 await shot('1440-list-channel.png');
-check('1440 with no thread: h and l both go to the list, and the key line names them as one pair', onePair(await keyline()), await keyline());
+// The channel's line has twelve hints there, and at 1440 the last of them
+// give way to the two buttons at the line's end (page.js, slk.keyline):
+// the pair is read in a window with room for every hint.
+await size(2400, 900);
+check('with no thread, in a window with room for every hint: h and l both go to the list, and the key line names them as one pair', onePair(await keyline()), await keyline());
 
 check('no script errors', consoleLines.filter((l) => !l.includes('Failed to load resource')).length === 0, consoleLines);
 done();

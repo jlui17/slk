@@ -17,7 +17,8 @@
 
   slk.action({
     name: 'react',
-    label: 'React',
+    label: 'React…',
+    hint: 'React',
     key: 'r',
     order: 10,
     group: 'On the selected message',

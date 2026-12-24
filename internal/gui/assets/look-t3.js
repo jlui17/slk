@@ -43,5 +43,5 @@
   // switched: the page takes the kept choice again when it comes back.
   addEventListener('focus', (e) => e.target === window && apply());
 
-  slk.key('Ctrl+E', switchLook, { label: 'Switch look: T3 or slk', group: 'Look' });
+  slk.key('Ctrl+E', switchLook, { label: 'Switch look', inActions: () => `Switch to the ${root.dataset.look === 'slk' ? 'T3' : 'slk'} look`, group: 'Look' });
 })();

@@ -201,7 +201,7 @@ check("slk's own search shows in the bar", await until(async () => (await bar())
 await page.key('?');
 const all = await js("[...document.querySelectorAll('.allkeys section')].map((g) => g.querySelector('h3').textContent + ': ' + [...g.querySelectorAll('.row')].map((r) => r.textContent).join(' | '))");
 check('All keys lists the search keys', all.some((g) => g.startsWith('Search in the conversation') && g.includes('/') && g.includes('Older match') && g.includes('Tab')), all);
-check('All keys lists the pins keys', all.some((g) => g.startsWith('Pins and bookmarks') && g.includes('Pins of the conversation')), all);
+check('All keys lists the pins keys', all.some((g) => g.startsWith('Pins and bookmarks') && g.includes('Show pins')), all);
 await page.key('Escape');
 
 // ---------- widths ----------

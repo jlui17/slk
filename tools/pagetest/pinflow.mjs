@@ -186,7 +186,7 @@ const where = () => js(`(() => {
     undo: vis(document.querySelector('#pn-toast .pn-undo')),
     hints: [...document.querySelectorAll('#hints > *')].filter(vis).map((h) => h.textContent.replace(/\\s+/g, ' ').trim()),
     esc: vis(document.querySelector('#keyline .ts-esc')) && document.querySelector('#keyline .ts-esc').nextElementSibling?.id === 'keyline-right',
-    right: document.getElementById('keyline-right')?.textContent.trim() ?? '',
+    right: [...(document.getElementById('keyline-right')?.children ?? [])].filter((c) => !c.hidden).map((c) => c.textContent.trim()).join(' ').trim(),
   };
 })()`);
 const named = (w, word) => w.hints.some((h) => h.includes(word));
@@ -235,7 +235,10 @@ for (const width of [1440, 1100, 760]) {
   await page.size(width, 900);
   await reset();
   let w = await where();
-  check(`${width}: from the sidebar (no thread open), the key line names "n New thread"`, w.kb === 'sidebar' && w.drawn && named(w, 'New thread'), w);
+  // At 760 the sidebar's line has no room for it before "Ctrl+K Actions"
+  // and "? All keys", which end the line: the list of actions and All
+  // keys have it.
+  check(`${width}: from the sidebar (no thread open), the key line names "n New thread"${width > 760 ? '' : ' where it has room: the keyboard is in the sidebar'}`, w.kb === 'sidebar' && w.drawn && (width === 760 || named(w, 'New thread')), w);
   await shot(`0-sidebar-${width}`);
 
   let from = s.posts.length;
@@ -266,7 +269,12 @@ for (const width of [1440, 1100, 760]) {
   check(`${width}: Enter sends one pin of the thread, open`, pin.length === 1 && pin[0].open === true && `${pin[0].channel}/${pin[0].thread}` === OPEN, pin);
   check(`${width}: it lands in the thread view, the keyboard in the thread's column, which shows`, landed && w.view === 'thread' && w.kb === 'thread' && w.drawn, w);
   check(`${width}: the header and sentence are the thread just pinned's: "${TITLE}", Unpin among its controls, "1 new."`, w.title === TITLE && w.for === OPEN && w.controls.includes('unpin-thread') && !w.controls.includes('pin-thread') && w.sentence.startsWith('1 new.'), w);
-  check(`${width}: the key line names the open thread's keys (Settle, Snooze, Unpin), with "Esc Sidebar" just before "? All keys"`, named(w, 'Settle') && named(w, 'Snooze') && named(w, 'Unpin') && w.esc && w.right === '? All keys', w);
+  // The line ends with "Ctrl+K Actions" and "? All keys" at every width.
+  // At 760 it has no room for all three of the thread's keys: it keeps
+  // Settle and drops from its end what does not fit, as it drops any
+  // hint. The header's controls, the list of actions and All keys have
+  // them.
+  check(`${width}: the key line names the open thread's keys (Settle${width > 760 ? ', Snooze, Unpin' : ''}), with "Esc Sidebar" just before "Ctrl+K Actions" and "? All keys"`, named(w, 'Settle') && (width === 760 || (named(w, 'Snooze') && named(w, 'Unpin'))) && w.esc && w.right === 'Ctrl+K Actions ? All keys', w);
   // n New thread follows a message's own keys on the line (P1.5), so at
   // 760, with the thread's reply selected, it is cut for room; ? lists it.
   if (width > 760) check(`${width}: the same key line names "n New thread" beside "Esc Sidebar"`, named(w, 'New thread') && w.esc, w);

@@ -367,7 +367,8 @@ const still = (d) => d.tone === 'grey' && d.weight === '400' && !d.turns;
 // The two shapes: a tool call's line, a tool fold's header.
 const plain = (d, icon = TOOL) => still(d) && d.glyph === 'icon' && d.icon === icon && d.iconFirst;
 const opens = (d) => still(d) && d.glyph === 'chevron' && d.iconFirst && d.chevEnd;
-const hasR = (d) => d.hints.includes('r Background work');
+// r names what it does now: it shows the list, or folds one that is open and in view.
+const hasR = (d) => d.hints.some((h) => /^r (Show|Fold) background work$/.test(h));
 
 // ---------- nothing runs: no line ----------
 await show('following');
@@ -422,7 +423,7 @@ d = await work();
 const cutLine = d;
 check('a name too long for the line: the time goes and the name has the line to its end, cut there; nothing is wider than the panel',
   d.line === LINE + LONG && !d.age && d.cut && !d.wide && !d.fold.open, d);
-check('it opens, and keeps its shape: its icon where the short name\'s line has it, a chevron at the line\'s end, its words where the short name\'s start, the same gap above it, and "r Background work" in the key line',
+check('it opens, and keeps its shape: its icon where the short name\'s line has it, a chevron at the line\'s end, its words where the short name\'s start, the same gap above it, and "r Show background work" in the key line',
   opens(d) && d.glyphX === one.glyphX && d.wordsX === one.wordsX && d.gap === one.gap && hasR(d), { long: [d.glyph, d.glyphX, d.wordsX, d.gap], one: [one.glyphX, one.wordsX, one.gap], hints: d.hints });
 check('the cut name is on one line in the line\'s own face and ink, no bold and no code face in the line, its words a space apart as the line\'s own are; its title holds it whole',
   d.nameFace === d.saysFace && d.bold === 0 && d.spaces.own > 0 && d.spaces.gaps[1] < 0.75 && d.nameTitle === LONG, { faces: [d.nameFace, d.saysFace], bold: d.bold, spaces: d.spaces, title: d.nameTitle });
@@ -542,7 +543,7 @@ check('the run of calls that started them says two kinds and its other action, a
   && manyOpen.sums.at(-2) === 'Started 1 agent and read 1 file' && manyOpen.sumTitles.at(-2) === 'Started 1 agent, read 1 file', [manyOpen.sums, manyOpen.sumTitles]);
 await shots('many');
 d = await work();
-check('with the keys in the panel, the key line names "r Background work"', hasR(d), d.hints);
+check('with the keys in the panel, the key line names "r Show background work"', d.hints.includes('r Show background work'), d.hints);
 await page.key('o');
 await sleep(150);
 d = await work();
@@ -561,6 +562,7 @@ const rows = [
 ];
 check('r opens it: a row for each in the line\'s order (commands, agents, monitors), the oldest first in a kind, with its kind, what it is and when it started', d.fold.open && JSON.stringify(cells(d)) === JSON.stringify(rows), d.fold);
 check('opened at the transcript\'s end, the whole list is in view, and no row is wider than the panel', d.atEnd && d.fold.rowsInView && d.lineInView && !d.wide, d);
+check('with the list open and in view, the key line names "r Fold background work": the key says what it does now', d.hints.includes('r Fold background work'), d.hints);
 check('each row wears its kind\'s icon, so the list does not read as four commands: the commands\' rows the tool calls\' icon, the agent\'s Claude\'s mark, the monitor\'s a pulse, all in the rows\' one column of icons',
   JSON.stringify(d.fold.rows.map((r) => r.icon)) === JSON.stringify([TOOL, TOOL, CLAUDE, MONITOR]) && d.fold.rows.every((r) => r.x === d.fold.rows[0].x), d.fold.rows.map((r) => [r.cells[0], r.icon, r.x]));
 // A row is a tool call's line: one line, whatever its name's length.

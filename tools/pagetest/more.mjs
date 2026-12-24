@@ -508,7 +508,7 @@ check('... and says when it is done, in a toast', (await said('2.0', 'Preview re
 await key('?');
 await wait(300);
 const sheet = await js(`[...document.querySelectorAll('.allkeys')].map((e) => e.textContent).join(' ')`);
-check('All keys lists the message\'s keys', ['More', 'Copy text', 'Copy link', 'Copy a code block or URL', 'Open a link in a new herdr tab', 'Open a link in a herdr pane to the right', 'Who reacted', 'Forward', 'Remove a link preview'].every((l) => sheet.includes(l)), sheet);
+check('All keys lists the message\'s keys', ['More for this message…', 'Copy text', 'Copy link', 'Copy code block or URL', 'Open link in herdr tab', 'Open link in herdr pane', 'Show who reacted', 'Forward', 'Remove a link preview'].every((l) => sheet.includes(l)), sheet);
 await key('Escape');
 await wait();
 

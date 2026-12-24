@@ -31,7 +31,7 @@
 
   (slk.viewDefs ||= []).push({
     name: 'apphome',
-    keys: [{ key: 'm', label: TABS, hint: () => 'Messages', applies: () => !!homeTabs(), run: () => post('apphome-tab', homeTabs(), { tab: 'messages' }) }],
+    keys: [{ key: 'm', label: TABS, hint: () => 'Messages', inActions: "Show the app's Messages tab", applies: () => !!homeTabs(), run: () => post('apphome-tab', homeTabs(), { tab: 'messages' }) }],
     open(row, v) {
       const kind = row.dataset.kind;
       if (kind === 'needs-slack') return v.say('This control needs Slack.', 'blocked');
@@ -136,6 +136,7 @@
     name: 'app-home-tab',
     label: TABS,
     hint: 'Home',
+    inActions: "Show the app's Home tab",
     key: 'm',
     order: 1, // All keys lists it with the Home's m (views.js)
     applies: () => slk.col === channel && !slk.list?.active() && !slk.pinnedList?.active() && !!tabs.querySelector('.apptabs'),

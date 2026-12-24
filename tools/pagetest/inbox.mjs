@@ -144,6 +144,12 @@ await page.key('j');
 const k = await keys();
 const w = await waits();
 check('j selects the first row', await picked() === k[0], await picked());
+// The Inbox takes the plain keys ahead of the page and leaves it a few
+// (a and A among them): the list of actions shows a row of Everywhere
+// its key only where pressing the key runs the row.
+const everyKeys = await page.js("Object.fromEntries(slk.runnable().at(-1).rows.map((r) => [r.label, r.keys.join()]))");
+check('with the keyboard in the Inbox the list of actions shows a on Go to next unread conversation, which the Inbox leaves to the page, and no : on Open slk\'s command line, which does nothing there',
+  everyKeys['Go to next unread conversation'] === 'a' && everyKeys["Open slk's command line"] === '', everyKeys);
 const line = await keyline();
 check('the key line names Move, Open and Mark done', ['Move', 'Open', 'Mark done'].every((x) => line.includes(x)) && !line.includes('Next that waits'), line);
 await page.key('j');

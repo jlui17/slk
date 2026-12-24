@@ -9,6 +9,7 @@
 
 [sidebar] the pinned threads' sidebar, its rows, menus and toasts, the channel list and the Inbox
 pinned
+palette
 pinflow
 picker
 pinnedframe
@@ -33,6 +34,7 @@ moves
 haskeys
 
 [session] the Claude Code panel beside a pinned thread
+palette
 session
 session-composer
 session-chips
@@ -96,6 +98,7 @@ containers
 read
 views
 jump
+palette
 search
 searchhere
 stay-at-end

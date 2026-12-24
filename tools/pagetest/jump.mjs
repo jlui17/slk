@@ -303,8 +303,15 @@ check('a press beside the panel closes it', !(await J()).open, await J());
 for (let i = 0; i < 2 && !(await js("document.getElementById('list').getClientRects().length > 0")); i++) await key('h');
 await tab.click('#list .lrow[data-id="C2"]');
 await settle();
+// At 760 the line ends with "Ctrl+K Actions" and "? All keys" and has
+// no room for all of the list's hints: Jump is named where the line
+// has room for it (1270).
+await size(1270, 900);
+await settle();
 const kl = await keyline();
-check('in the list the key line names Jump after the list\'s own keys, by Ctrl+P', kl.includes('Ctrl+P Jump') && kl.indexOf('Ctrl+P Jump') > kl.indexOf('↵ Open') && !kl.some((h) => h.includes('Ctrl+T')), kl);
+check('in the list the key line names Jump after the list\'s own keys, by Ctrl+P, where it has room (1270)', kl.includes('Ctrl+P Jump') && kl.indexOf('Ctrl+P Jump') > kl.indexOf('↵ Open') && !kl.some((h) => h.includes('Ctrl+T')), kl);
+await size(760, 900);
+await settle();
 await key('Escape');
 await tab.asReader(`document.activeElement.blur()`);
 // Jump's field takes the cursor, not the keyboard out of the list: Jump

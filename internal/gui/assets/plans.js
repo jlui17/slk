@@ -208,6 +208,9 @@
     get hint() {
       return slk.target.message?.()?.el.querySelector(shutFold) ? 'Expand' : 'Collapse';
     },
+    inActions() {
+      return `${this.hint} folded parts`;
+    },
     key: 'z',
     order: 76,
     group: 'On the selected message',

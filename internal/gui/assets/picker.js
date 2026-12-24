@@ -84,6 +84,7 @@
   let wantKey = null; // the cursor's key the preview follows, null when not picking
   let rest = 0;
   let inPreview = false; // the keyboard is in the preview's column
+  const previewKeys = () => slk.keyboardIn('preview', inPreview); // or is supposed there (slk.runnable)
 
   slk.part('thread-preview', (html) => {
     part = html.firstElementChild || null;
@@ -279,6 +280,10 @@
   // Enter pins and opens, f pins and stays (or unpins), Esc cancels; in
   // the preview j and k scroll it. In plain Slack, f pins (or unpins) the
   // thread under the cursor.
+  // toPage is the plain keys the preview leaves to the page: the
+  // columns' (h, l), All keys, Tab and New thread.
+  const toPage = ['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.newThread];
+  slk.letsThrough.push(() => (slackLike() && inPreview ? toPage : null));
   addEventListener('keydown', (e) => {
     if (!slackLike() || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || e.defaultPrevented || inField() || slk.top()) return;
     if (slk.pinnedList?.active()) return;
@@ -293,7 +298,7 @@
       else if (k === 'Escape' && picking()) fn = cancel;
       else if (inPreview && (k === 'j' || k === 'ArrowDown')) fn = scrollPreview(1);
       else if (inPreview && (k === 'k' || k === 'ArrowUp')) fn = scrollPreview(-1);
-      else if (inPreview && !['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.newThread].includes(k)) fn = () => {};
+      else if (inPreview && !toPage.includes(k)) fn = () => {};
     }
     if (!fn) return;
     e.preventDefault();
@@ -318,7 +323,8 @@
   // it on), and from the channel list.
   slk.action({
     name: 'new-thread',
-    label: 'New thread',
+    label: 'Start a new thread…',
+    hint: 'New thread',
     key: keys.newThread,
     order: 98,
     // On the key line it follows a message's own keys (Delete's 50) and
@@ -327,6 +333,7 @@
     line: 55,
     inList: true,
     group: 'Pinned threads',
+    at: 'everywhere',
     applies: () => t3() && !!view() && !picking(),
     run: open,
   });
@@ -341,7 +348,7 @@
     },
     key: keys.pin,
     order: 16,
-    group: 'Pinned threads',
+    // No group: All keys has f's line from the thread's key (threadstate.js).
     icon: '<path d="M9.8 2.5 13.5 6.2l-2.1.8-2.6 2.6.3 3-1.4 1.4-2.3-2.3L3 14.1M5.4 11.7 3.1 9.4l1.4-1.4 3 .3 2.6-2.6z"/>',
     applies: (msg) => slackLike() && !!msg && msg.col === channel && !msg.pending,
     run: () => pin(false),
@@ -352,12 +359,12 @@
   slk.mode({
     ahead: true,
     group: 'New thread',
-    active: () => picking() && !slk.list?.active() && !slk.pinnedList?.active() && (slk.col === channel || inPreview),
+    active: () => picking() && !slk.list?.active() && !slk.pinnedList?.active() && (slk.col === channel || previewKeys()),
     all: () => [
-      { keys: ['j', 'k'], label: 'Move, or scroll the preview' },
+      { keys: ['j', 'k'], label: 'Move or scroll the preview' },
       { keys: ['h', 'l'], label: 'Columns' },
-      { keys: ['↵'], label: 'Pin and open, or Open' },
-      { keys: [keys.pin], label: 'Pin and stay, or Unpin' },
+      { keys: ['↵'], label: 'Pin and open' },
+      { keys: [keys.pin], label: 'Pin or unpin and stay' },
       { keys: ['/'], label: 'Search' },
       { keys: ['Ctrl+P'], label: 'Jump to a channel' },
       { keys: ['Esc'], label: 'Cancel' },
@@ -365,12 +372,12 @@
     hints: () => {
       const c = cursor();
       const on = pinnedNow(c);
-      const out = [{ keys: ['j', 'k'], label: inPreview ? 'Scroll' : 'Move' }, { keys: ['h', 'l'], label: 'Columns' }];
+      const out = [{ keys: ['j', 'k'], label: previewKeys() ? 'Scroll' : 'Move' }, { keys: ['h', 'l'], label: 'Columns' }];
       if (c?.thread) {
         out.push({ keys: ['↵'], label: on ? 'Open' : 'Pin and open', run: () => cursor()?.key === c.key && pin(true) });
         out.push({ keys: [keys.pin], label: on ? 'Unpin' : 'Pin and stay', run: () => cursor()?.key === c.key && pin(false) });
       }
-      if (!inPreview && !frameEl.classList.contains('has-view')) out.push({ keys: ['/'], label: 'Search' });
+      if (!previewKeys() && !frameEl.classList.contains('has-view')) out.push({ keys: ['/'], label: 'Search', run: () => slk.runAction(slk.actions.find((a) => a.name === 'search-here')) }); // searchhere.js
       if (slk.jump) out.push({ keys: ['Ctrl+P'], label: 'Jump to a channel', run: slk.jump.open });
       out.push({ keys: ['Esc'], label: 'Cancel', run: cancel });
       return out;
@@ -529,7 +536,7 @@
   // For the columns (columns.js): whether the preview is a place for h
   // and l, and moving the keyboard into it or out.
   slk.picker = {
-    place: () => picking() && !!side.firstElementChild, active: () => inPreview, enter: enterPreview, leave: leavePreview,
+    place: () => picking() && !!side.firstElementChild, active: previewKeys, enter: enterPreview, leave: leavePreview,
     hidesThread: picking, slackLike, escToSidebar,
   };
   // For Jump (jump.js): beside the pinned sidebar it lists pinned threads

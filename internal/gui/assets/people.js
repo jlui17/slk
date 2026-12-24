@@ -555,7 +555,7 @@
 
   // Ctrl+N, slk's key. The pencil at the right of the list's header opens
   // it too.
-  slk.key('Ctrl+N', openPicker, { label: 'New message', group: 'Move' });
+  slk.key('Ctrl+N', openPicker, { label: 'Start a new message…', group: 'Move' });
 
   const pencil = document.createElement('button');
   pencil.type = 'button';

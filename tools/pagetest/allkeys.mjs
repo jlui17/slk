@@ -93,7 +93,7 @@ a = await search('enter');
 check('a cap no key types is found by its name: enter finds the rows of ↵', a.rows.length > 3 && a.rows.every((r) => keysOf(r).some((k) => k.includes('↵')) || /enter/i.test(what(r))) && a.rows.some((r) => r.startsWith('↵ | ')), a);
 a = await search('r');
 check('one character is a key: r finds the rows of r, R and Ctrl+R, not every label with an r in it',
-  a.rows.length > 1 && a.rows.every((r) => keysOf(r).some((k) => /^(ctrl\+)?r$/i.test(k))) && a.rows.includes('r | React'), a);
+  a.rows.length > 1 && a.rows.every((r) => keysOf(r).some((k) => /^(ctrl\+)?r$/i.test(k))) && a.rows.includes('r | React…'), a);
 
 a = await search('/');
 check('/ typed with the cursor in the field is text: it finds the rows of the / key', a.cursor === 'field' && a.text === '/' && a.rows.length > 1 && a.rows.every((r) => keysOf(r).includes('/')), a);

@@ -157,11 +157,8 @@
     ],
   });
 
-  slk.key(['.'], () => {
-    const msg = slk.target.message();
-    if (!usable(msg) || slk.list?.active()) return;
-    open(msg);
-  }, { label: 'Message shortcuts', group: 'On the selected message' });
+  const applies = () => usable(slk.target.message()) && !slk.list?.active();
+  slk.key(['.'], () => applies() && open(slk.target.message()), { label: 'Open message shortcuts…', group: 'On the selected message', applies });
 
   slk.shortcuts = { open };
 })();

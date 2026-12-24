@@ -170,8 +170,10 @@ if (run('keyline')) {
   const pins = await js("document.documentElement.dataset.look === 't3' && frameEl.dataset.view === 'slack'");
   const first = pins ? ['jk Move', 'r React', '↵ Open thread', 'f Pin', 'i Write'] : ['jk Move', 'r React', '↵ Open thread', 'i Write'];
   check(`... the line keeps the most useful first (Move, React, Open thread,${pins ? ' Pin,' : ''} Write) and drops from its end`, first.every((t, i) => kl.line[i]?.t === t), kl.line.map((x) => x.t));
-  const lineEnd = () => js(`document.getElementById('keyline-right').textContent.replace(/\\s+/g, ' ').trim()`);
-  check('... and always ends with "? All keys"', (await lineEnd()) === '? All keys', await lineEnd());
+  // What shows at the line's right: "Ctrl+K Actions" (palette.js) and
+  // "? All keys" end it at every width, and the hints give way to them.
+  const lineEnd = () => js(`[...document.getElementById('keyline-right').children].filter((e) => !e.hidden).map((e) => e.textContent).join(' ').replace(/\\s+/g, ' ').trim()`);
+  check('... and always ends with "Ctrl+K Actions" and "? All keys"', (await lineEnd()) === 'Ctrl+K Actions ? All keys', await lineEnd());
   check('... with More next, ahead of the actions its menu lists', !kl.line[first.length] || kl.line[first.length].t === 'M More', kl.line.map((x) => x.t));
   await shot('760-keyline-own-selected.png');
   // Writing at 760: Esc stays; Mention and Emoji, which the box has
@@ -184,12 +186,12 @@ if (run('keyline')) {
   await key('?');
   const all = await js(`(() => { const p = document.querySelector('.allkeys'); if (!p || p.hidden) return null; return { groups: [...p.querySelectorAll('h3')].map((h) => h.textContent), rows: [...p.querySelectorAll('.row')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()) }; })()`);
   check('? opens All keys with its groups', all && all.groups.join() === "Move,Write,On the selected message,Image viewer,Thread,Threads, Activity and Drafts,Inbox,slk's commands,Marks,Pins and bookmarks,Search in the conversation,Look,Pinned threads,New thread,Claude Code panel,Widths", all);
-  const want = ['j ↓ Down', 'g g First', 'h l Move between columns', 'Ctrl+B Show or hide the list; in the thread view, the pinned sidebar', 'i Reply, Write', '↵ Choose, Send', 'Shift+↵ In a list or a quote: the next item or quoted line, New line', 'Esc Close, Stop writing', '@ Mention', ': Emoji', 'r React', '↵ Open thread, Put a message that was not sent back in the box', 'E Edit', 'D Delete, Dismiss a message that was not sent', 'b Respond', 'Ctrl+] q Close thread',
+  const want = ['j ↓ Down', 'g g First', 'h l Move between columns', 'Ctrl+B Show or hide the channel list', 'i Reply, Write', '↵ Choose, Send', 'Shift+↵ In a list or a quote: the next item or quoted line, New line', 'Esc Close, Stop writing', '@ Mention', ': Emoji', 'r React…', '↵ Open thread, Put a message that was not sent back in the box', 'E Edit', 'D Delete message…, Dismiss a message that was not sent', 'b Respond', 'Ctrl+] q Close thread',
     // Each round-3 feature's keys: files, the More menu, the headers, moving.
-    'Alt+↵ Send to channel too', '/ Commands, in an empty box', 'd Download', 'v View image', 'I Load images', '← → h l Previous, next', 'Esc Close, Stop writing',
-    'M More', 'y Copy text', 'C Y Copy link', 'c Copy a code block or URL', 'O Open a link in a new herdr tab', 'Alt+O Open a link in a herdr pane to the right', 'L Who reacted', 'F Forward', 'x Remove a link preview', 'U Mark unread',
-    ': slk\'s command line', 'H Copy the huddle link', 'S Save the thread as a file', 'Ctrl+R Reload connections',
-    'a Next unread conversation', 'A Previous unread conversation', 'Z Previous conversation with a mention', 'Ctrl+H Back', 'Ctrl+L Forward', 'Ctrl+A Open or leave Activity', 'P Open a pasted Slack link'];
+    'Alt+↵ Send to channel too', '/ Commands, in an empty box', 'd Download', 'v View image', 'I Load images…', '← → h l Previous, next', 'Esc Close, Stop writing',
+    'M More for this message…', 'y Copy text', 'C Y Copy link', 'c Copy code block or URL', 'O Open link in herdr tab', 'Alt+O Open link in herdr pane', 'L Show who reacted', 'F Forward…', 'x Remove a link preview…', 'U Mark unread',
+    ': Open slk\'s command line', 'H Copy the huddle link', 'S Save thread as a file', 'Ctrl+R Reload connections',
+    'a Go to next unread conversation', 'A Go to previous unread conversation', 'Z Go to previous mention', 'Ctrl+H Go back', 'Ctrl+L Go forward', 'Ctrl+A Open or leave Activity', 'P Open a pasted Slack link…'];
   check('... listing the keys the page registers', all && want.every((w) => all.rows.includes(w)), { missing: all && want.filter((w) => !all.rows.includes(w)), rows: all?.rows });
   check('... and the key line offers ↑↓ Scroll, / Search and Esc Close', (await keyline()).join() === '↑↓ Scroll,/ Search,Esc Close', await keyline());
   await shot('760-all-keys.png');
@@ -201,7 +203,7 @@ if (run('keyline')) {
   await key('?');
   await key('?');
   check('? closes it too', await js(`!document.querySelector('.allkeys') || document.querySelector('.allkeys').hidden`), null);
-  await click(`#keyline-right button`);
+  await click(`#keyline-right button:last-of-type`);
   check('a click on "? All keys" opens it', await js(`!!document.querySelector('.allkeys') && !document.querySelector('.allkeys').hidden`), null);
   await key('Escape');
   await click('#col-chan .dock textarea');
