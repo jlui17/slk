@@ -55,11 +55,22 @@
   const late = slk.late('more', { asks: ['message-more'] });
   slk.part('more', (html) => {
     const d = html.firstElementChild;
-    const w = d && waiting.get(d.dataset.id);
-    if (!w) return;
-    waiting.delete(d.dataset.id);
+    if (!d) return;
     const list = (cls) => [...d.querySelector(`ul.${cls}`).children];
+    const reacted = () => list('reacted').map((li) => ({ emoji: li.dataset.emoji, count: Number(li.dataset.count), names: [...li.children].map((i) => i.textContent) }));
+    const w = waiting.get(d.dataset.id);
+    if (!w) {
+      // slk sends its answer again when Slack says who a reactor is, one
+      // it had listed by id: the open menu made from that answer takes
+      // the names, its rows where they were.
+      if (at?.got?.id !== d.dataset.id) return;
+      at.got.reacted = reacted();
+      if (at.view === 'reacted') pop.querySelectorAll('.more-reacted').forEach((row, i) => row.replaceWith(reactedRow(at.got.reacted[i])));
+      return;
+    }
+    waiting.delete(d.dataset.id);
     w.resolve({
+      id: d.dataset.id,
       since: late.of(d.dataset.id),
       pieces: d.dataset.pieces,
       own: d.dataset.own === 'true',
@@ -67,7 +78,7 @@
       pane: d.dataset.pane === 'true',
       piece: list('pieces').map((li) => ({ code: li.dataset.kind === 'code', label: li.textContent, text: li.dataset.text, detail: li.dataset.detail })),
       links: list('links').map((li) => ({ url: li.dataset.url, where: li.textContent })),
-      reacted: list('reacted').map((li) => ({ emoji: li.dataset.emoji, count: Number(li.dataset.count), names: [...li.children].map((i) => i.textContent) })),
+      reacted: reacted(),
       previews: list('previews').map((li) => ({ id: Number(li.dataset.preview), url: li.dataset.url, label: li.textContent })),
     });
   });

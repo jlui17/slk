@@ -988,6 +988,7 @@ internal/ui/app.go	hook	func App.handleGoToBottom	.loadMoreThreadsCmd
 internal/ui/app.go	hook	func App.handleKey	.paneSwitchKeyHook		
 internal/ui/app.go	hook	func App.maybeFetchOlderHistory	paintTick		
 internal/ui/app.go	hook	func App.openQuitConfirm	.noteQuitPrompt		
+internal/ui/app.go	hook	func App.openReactionsView	.showReactors	L asks Slack who each reactor slk has no name for is, and keeps the reactions to draw the open list again when a name arrives; upstream lists such a person by her id for as long as slk runs	TestWhoReactedInTheTerminalAsksSlackForAReactorWithNoName
 internal/ui/app.go	hook	func App.openSelectedThreadCmd	.markOpenedThreadReadLocally	the Threads row of a thread the list opens turns read ahead of the mark its fetch sends (markThreadReadLocally), but not for a thread opened off screen at the terminal, which gets no mark until its pane is drawn: its row stays unread until then	TestAThreadFetchedOffScreenIsMarkedWhenItsPaneIsDrawn
 internal/ui/app.go	hook	func App.openSelectedThreadCmd	.setThreadPanel		
 internal/ui/app.go	hook	func App.openThreadPanel	.setThreadPanel		
@@ -2027,6 +2028,7 @@ internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.applyActiveC
 internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.closeAppHome		
 internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.dismissAppShortcuts		
 internal/ui/reducer_workspace.go	hook	func reduceWorkspaceSwitched	.setWorkspaceDomain		
+internal/ui/reducer_workspace.go	hook	var reduceWorkspace	.nameShownReactors	a name that arrives is drawn in L's open list, which upstream fills once when it opens	TestWhoReactedInTheTerminalAsksSlackForAReactorWithNoName
 internal/ui/reducer_workspace.go	hook	var reduceWorkspace	.noteAgentThreadUserResolved		
 internal/ui/reducer_workspace.go	hook	var reduceWorkspace	.shownDMResolved	a DM opened before slk had read its peer (a first run, a link on the command line) follows its row when the peer resolves: the name in its header, status bar, message box and windows, and for an app its tab row and m for its Home; upstream renames only the sidebar row	TestShownDM_TakesThePersonsNameWhenItResolves
 internal/ui/reducer_workspace.go	hook	var reduceWorkspace	usernames.NewStore		

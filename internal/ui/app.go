@@ -1659,6 +1659,7 @@ func (a *App) openReactionsView() tea.Cmd {
 	if len(reactions) == 0 {
 		return nil
 	}
+	a.showReactors(reactions) // fork: reactors_fork.go
 	a.reactionsView.Open(a.buildReactionGroups(reactions))
 	a.SetMode(ModeReactionsView)
 	return nil

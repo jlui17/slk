@@ -187,6 +187,7 @@ var reduceWorkspace reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 			a.threadPanel.PatchUserName(m.UserID, m.DisplayName)
 			a.threadsView.PatchUserName(m.UserID, m.DisplayName)
 			a.activityView.PatchUserName(m.UserID, m.DisplayName)
+			a.nameShownReactors() // fork: reactors_fork.go
 		}
 		if !handleSame {
 			if a.userHandles == nil {

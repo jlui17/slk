@@ -11647,6 +11647,29 @@ The message's More menu (`threadpage_more_fork.go`, `threadpage_copy_fork.go`,
   as `L`), and on your own message the previews `x` removes
   (`RemovablePreviews`). A copy of a piece names the list it chose from
   by a digest, and slk refuses it when the message changed since.
+- **Who reacted names everyone Slack names** (`reactors_fork.go`). slk
+  has a name for whoever it has shown a message of; someone who only
+  reacted was listed by her id, in `L`'s list and the page's, for as
+  long as slk ran. Asking who reacted now asks Slack who each such
+  person is (`askReactorNames`, `core.CallsIn.AskName`): each once
+  when the list is asked for, however many reactions she left, and
+  never when the list is drawn again, so the resolver sends thirty
+  reactors in its batch and their answers ask nothing. The open list
+  takes each name as it comes. In the terminal `L`'s list is drawn
+  again from the reactions it opened on, scrolled where it was
+  (`showReactors`, `nameShownReactors`, `reactionsview.SetGroups`; one
+  hook in `openReactionsView`, one where a name arrives). On the page
+  the more part keeps the reactions its answer was made from and is
+  fed again, under the same id, only when a name in it changed
+  (`morePart.nameReactors`); `more.js` gives the open menu made from
+  that answer the new names, its rows where they were. The list is
+  fed once per name that changes it, as a pane is drawn once per name:
+  thirty answers are thirty small feeds, not one.
+  `TestWhoReactedOnThePageAsksSlackForAReactorWithNoName`,
+  `TestWhoReactedAsksForEachReactorOnce`,
+  `TestWhoReactedInTheTerminalAsksSlackForAReactorWithNoName`,
+  `TestAskNameSendsManyPeopleInOneBatch`, and the page check
+  `tools/pagetest/more.mjs` hold it.
 - **Copy goes through slk's copy, then the browser's** (`copy`). Text
   is `y`'s (`copyMessageText`), the link `Y`'s (Slack's permalink, then
   the write), a piece `c`'s (`copyCopyable`). slk's copy reaches the

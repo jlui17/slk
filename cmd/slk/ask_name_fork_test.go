@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -42,6 +44,37 @@ func TestAskNameAsksSlackForAPerson(t *testing.T) {
 	}
 	if len(asked) != 1 || !slices.Equal(asked[0], []string{"U0DANA"}) {
 		t.Errorf("slk asked Slack for %v, want one question, for U0DANA alone", asked)
+	}
+}
+
+// Many people asked for at once (the thirty reactors of a message, in
+// who reacted) go to Slack in the resolver's batch, one request for
+// them all, however often each is asked for.
+func TestAskNameSendsManyPeopleInOneBatch(t *testing.T) {
+	var people []edge.User
+	var ids []string
+	for i := range 30 {
+		id := fmt.Sprintf("U0GUEST%02d", i+1)
+		ids = append(ids, id)
+		people = append(people, edgeUserRecord(id, fmt.Sprintf("guest%d", i+1), fmt.Sprintf("Guest %d", i+1), "", "T1", 1, false))
+	}
+	batcher := &fakeBatcher{res: people}
+	watch := newResolvedWatch(30, func(u ui.UserResolvedMsg) bool { return strings.HasPrefix(u.UserID, "U0GUEST") })
+	r := newUserResolver("T1", nil, newTestDB(t), nil, watch.send, batcher, nil)
+
+	for range 2 {
+		for _, id := range ids {
+			askName(r, id)
+		}
+	}
+	select {
+	case <-watch.done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the UI was not told the thirty names; slk asked Slack for %v", batcher.calls())
+	}
+	calls := batcher.calls()
+	if len(calls) != 1 || !slices.Equal(slices.Sorted(maps.Keys(calls[0])), ids) {
+		t.Errorf("slk asked Slack %d times, for %v; want one question, for the thirty", len(calls), calls)
 	}
 }
 

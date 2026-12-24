@@ -51,16 +51,15 @@ func (a *App) pageMessageMore(act gui.Action) (tea.Cmd, pageOutcome) {
 		name, chType, _ := a.channels.Lookup(pl.ChannelID)
 		m.Links = append(m.Links, gui.MoreLink{URL: l.URL, Where: channelDisplayName(name, chType)})
 	}
-	for _, g := range a.buildReactionGroups(msg.Reactions) {
-		m.Reactions = append(m.Reactions, gui.Reacted{Emoji: g.Emoji, Names: g.Users, Count: g.Count})
-	}
+	m.Reactions = a.pageReacted(msg.Reactions)
+	a.askReactorNames(msg.Reactions) // reactors_fork.go
 	if m.Own {
 		for _, p := range messages.RemovablePreviews(msg) {
 			m.Previews = append(m.Previews, gui.Preview{ID: p.AttachmentID, URL: p.URL, Label: p.Label()})
 		}
 	}
 	more := partOf[*morePart](&a.threadPage)
-	more.answer = m
+	more.answer, more.reactions, more.names = m, msg.Reactions, a.namesVersion()
 	more.gen++
 	return nil, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
 }
@@ -95,11 +94,21 @@ type morePart struct {
 	answer gui.More
 	gen    uint64 // moves with answer
 	fed    uint64 // the gen it last fed, plus one; 0: none
+	// reactions is who reacted on the answer's message when it was
+	// made, and names the version of slk's names the answer's
+	// Reactions were last drawn from: a reactor's name that arrives
+	// since is drawn in the same answer (nameReactors,
+	// reactors_fork.go), which the page that asked takes again.
+	reactions []messages.ReactionItem
+	names     uint64
 }
 
 func (m *morePart) forget() { m.fed = 0 }
 
 func (m *morePart) feed(a *App) {
+	if m.nameReactors(a) {
+		m.gen++
+	}
 	if m.fed == m.gen+1 {
 		return
 	}

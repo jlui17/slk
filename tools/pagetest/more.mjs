@@ -372,6 +372,14 @@ await shot('760-more-reacted.png');
   const overlap = await js(`[...document.querySelectorAll('#more-menu .more-reacted')].map((r) => { const g = document.createRange(); g.selectNodeContents(r.querySelector('.emoji')); const e = Math.max(...[...g.getClientRects()].map((x) => x.right)); return [r.querySelector('.emoji').textContent, Math.round(e - r.querySelector('.who-reacted').getBoundingClientRect().left), Math.round(e - r.getBoundingClientRect().right)]; }).filter(([, o, out]) => o > 0 || out > 0)`);
   check('... and an emoji shown by its name, :white_check_mark:, sits beside the names, not over them', !overlap.length, overlap);
   await shot('760-more-reacted-long.png');
+  // A reactor slk had no name for is listed by her id; slk sends its
+  // answer again, under the same id, once Slack says who she is.
+  const was = await top();
+  MORE['1.0'].reacted[29] = { emoji: 'white_check_mark', count: 3, names: ['Owen Pike', 'Ines Kato', 'Rafa Linde-Okoye'] };
+  push('more');
+  const last = async () => (await menu()).reacted[29];
+  await until(async () => (await last()).endsWith('Rafa Linde-Okoye'), 2000);
+  check('... and a name slk sends later, in the same answer, is drawn in the open list, scrolled where it was', (await menu()).open && (await last()).endsWith('Ines Kato, Rafa Linde-Okoye') && (await top()) === was, { last: await last(), was, now: await top() });
   MORE['1.0'].reacted = short;
 }
 await key('Escape');

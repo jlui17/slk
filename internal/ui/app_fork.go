@@ -30,6 +30,10 @@ type appFork struct {
 
 	agentSidebar agentSidebar
 
+	// reactorsShown is the reactions L's open list was made from
+	// (reactors_fork.go).
+	reactorsShown []messages.ReactionItem
+
 	// unreadHolds is what the user marked unread and has not entered
 	// again: see markunread_hold_fork.go.
 	unreadHolds unreadHolds
