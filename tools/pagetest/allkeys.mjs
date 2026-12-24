@@ -215,7 +215,8 @@ a = await A();
 check('a click on the key line\'s / Search puts the cursor in the field', !!hint && a.cursor === 'field', { hint, a });
 // His wheel with the pointer on the field scrolls the rows and not the
 // field (scrollers/table.mjs's reason for the sheet), so a click at once
-// after it is a click on the field.
+// after it is a click on the field. The rows' scroll comes when Chrome
+// gets to it, after the click on a busy machine, so the row waits for it.
 await page.key('Escape');
 const at = a.field && [a.field[0] + 60, a.field[1] + a.field[3] / 2];
 const mouse = (type) => page.cdp('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1, pointerType: 'mouse' });
@@ -225,7 +226,7 @@ if (at) {
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at[0], y: at[1], deltaX: 0, deltaY: 400, pointerType: 'mouse' });
   await mouse('mousePressed');
   await mouse('mouseReleased');
-  await sleep(100);
+  await until(async () => (await js("document.querySelector('.allkeys .panel').scrollTop")) === 400);
 }
 const wheeled = await A();
 check('his wheel with the pointer on the field scrolls the rows under it and leaves the field where it was, and a click at once after it puts the cursor in the field',
