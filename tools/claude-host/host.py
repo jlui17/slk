@@ -1468,7 +1468,8 @@ def serve(a):
     """Runs the host in folder a.dir until it idles out, the shutdown op,
     or a signal. A second host for the folder finds the lock held and
     exits at once."""
-    if not (os.path.isabs(a.claude) and os.access(a.claude, os.X_OK)):
+    # A file: a folder's x bit lets it be entered, so it passes X_OK too.
+    if not (os.path.isabs(a.claude) and os.path.isfile(a.claude) and os.access(a.claude, os.X_OK)):
         sys.exit("claude-host: %s is not an executable" % a.claude)
     os.makedirs(a.dir, mode=0o700, exist_ok=True)
     os.chmod(a.dir, 0o700)

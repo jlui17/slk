@@ -2656,5 +2656,34 @@ class HostTest(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("not an executable", p.stderr)
 
+    def test_the_host_refuses_a_folder_as_its_executable(self):
+        # A folder's x bit lets it be entered, so it passes the test for
+        # "may be executed": a host that took one would serve and start
+        # nothing.
+        p = subprocess.Popen([sys.executable, "-I", HOST, "--dir", self.hostdir + "3", "--claude", self.folder],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        try:
+            err = p.communicate(timeout=5)[1]
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
+            self.fail("the host took the folder %s as its executable and serves" % self.folder)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("not an executable", err)
+
+    def test_the_host_takes_a_link_to_its_executable(self):
+        # claude is often installed as a link to the program itself: what
+        # the name leads to is what must be a file.
+        self.host.send_signal(signal.SIGTERM)
+        self.host.wait(15)
+        link = os.path.join(self.dir, "claude-link")
+        os.symlink(FAKE, link)
+        self.host = self.start_host(link)
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(self.start(c)["ok"])
+        c.line(k, is_result)
+        self.assertIn("Done. You asked: hello there", texts(c, k))
+
 if __name__ == "__main__":
     unittest.main()
