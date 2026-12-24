@@ -301,7 +301,7 @@ func (a *App) pageUnhide(act gui.Action) (tea.Cmd, pageOutcome) {
 	}
 	a.threadPage.header.hiddenGen++
 	if err := a.suppression.Remove(a.activeTeamID, rules[i]); err != nil {
-		why := "slk could not remove the rule (see its log)."
+		why := "slk could not remove the rule: " + err.Error() + "."
 		switch {
 		case errors.Is(err, core.ErrSuppressRuleNotEditable):
 			why = "Remove this rule from config.toml by hand."

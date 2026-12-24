@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,6 +86,12 @@ func TestSuppressSavers_WaitForAnotherInstancesSave(t *testing.T) {
 			other.Unlock()
 			if !returned {
 				editErr = <-done
+			}
+			if errors.Is(editErr, errConfigLockBusy) {
+				// The machine was too slow for the other instance to let
+				// go inside the edit's wait. The edit refused and wrote
+				// nothing; done again, as the reader would, it saves.
+				editErr = tc.edit(path)
 			}
 			if editErr != nil {
 				t.Fatalf("edit: %v", editErr)

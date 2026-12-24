@@ -396,7 +396,7 @@ func handleSuppressedMode(a *App, msg tea.KeyMsg) tea.Cmd {
 	}
 	if err := a.suppression.Remove(a.activeTeamID, rules[res.Remove]); err != nil {
 		log.Printf("suppress: remove %+v: %v", rules[res.Remove], err)
-		note := "Could not remove the rule (see the log)"
+		note := "Could not remove the rule: " + err.Error() // fork: says why, as a failed hide does
 		switch {
 		case errors.Is(err, core.ErrSuppressRuleNotEditable):
 			note = "Remove this rule from config.toml by hand"

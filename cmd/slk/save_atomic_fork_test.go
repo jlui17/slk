@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,12 +29,11 @@ func TestConfigSavers_CreateTheConfigDirectory(t *testing.T) {
 	}
 }
 
-// A lock slk cannot take must not cancel the save. The write is atomic
-// either way, and a user whose filesystem refuses flock would otherwise
-// watch their theme silently stop persisting — while the update the
-// lock protects is only lost if a second instance saves at that exact
-// moment.
-func TestConfigSavers_SaveWhenTheLockCannotBeTaken(t *testing.T) {
+// A lock slk cannot take cancels the save, as a lock another instance
+// holds does: no saver reads or writes the config without it. The error
+// names the cause, so a user whose filesystem refuses flock is told why
+// the theme does not persist.
+func TestConfigSavers_RefuseWhenTheLockCannotBeTaken(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	// A directory where the sidecar goes: opening it fails, the same
 	// shape as a filesystem that refuses the lock.
@@ -41,15 +41,12 @@ func TestConfigSavers_SaveWhenTheLockCannotBeTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := saveGlobalTheme(path, "nord"); err != nil {
-		t.Fatalf("saveGlobalTheme: %v", err)
+	err := saveGlobalTheme(path, "nord")
+	if !errors.Is(err, errConfigLockFailed) || !strings.Contains(err.Error(), "is a directory") {
+		t.Errorf("saveGlobalTheme = %v; want errConfigLockFailed naming the cause", err)
 	}
-	cfg, err := config.Load(path)
-	if err != nil {
-		t.Fatalf("config.Load: %v", err)
-	}
-	if cfg.Appearance.Theme != "nord" {
-		t.Errorf("theme = %q; want nord", cfg.Appearance.Theme)
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("config.toml exists after the refusal (stat: %v); the save must write nothing", err)
 	}
 }
 

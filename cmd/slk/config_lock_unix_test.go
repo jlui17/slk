@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gammons/slk/internal/config"
 	"github.com/gammons/slk/internal/filelock"
 )
 
@@ -19,7 +18,7 @@ import (
 func TestLockConfig_ExcludesASecondHolder(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 
-	unlock, _, err := lockConfig(path)
+	unlock, err := lockConfig(path)
 	if err != nil {
 		t.Fatalf("lockConfig: %v", err)
 	}
@@ -48,46 +47,48 @@ func TestLockConfig_ExcludesASecondHolder(t *testing.T) {
 	contender.Unlock()
 }
 
-// A wedged holder must not freeze the UI. The theme and width savers
-// run on bubbletea's Update goroutine, so a save waits only briefly for
-// another instance before going ahead unlocked.
-func TestLockConfig_GivesUpOnAWedgedHolder(t *testing.T) {
+// A holder that stalls must not freeze the UI, and must not be written
+// past: the theme and width savers run on bubbletea's Update goroutine,
+// so a save waits only briefly for another instance, and then refuses
+// without reading or writing the file.
+func TestLockConfig_RefusesBehindAStalledHolder(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
+	const was = "[appearance]\ntheme = \"dark\"\n"
+	if err := os.WriteFile(path, []byte(was), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
-	wedged := filelock.New(path + ".lock")
-	held, err := wedged.TryLock()
+	stalled := filelock.New(path + ".lock")
+	held, err := stalled.TryLock()
 	if err != nil || !held {
 		t.Fatalf("setup: holder TryLock = (%v, %v)", held, err)
 	}
-	defer wedged.Unlock()
+	defer stalled.Unlock()
 
 	start := time.Now()
-	if err := saveGlobalTheme(path, "nord"); err != nil {
-		t.Fatalf("saveGlobalTheme: %v", err)
-	}
+	err = saveGlobalTheme(path, "nord")
 	waited := time.Since(start)
-
+	if !errors.Is(err, errConfigLockBusy) {
+		t.Errorf("saveGlobalTheme = %v; want errConfigLockBusy: the save must say it saved nothing", err)
+	}
 	if waited < configLockWait {
 		t.Errorf("save returned after %s, before the %s bound: it never waited for the holder", waited, configLockWait)
 	}
 	// Generous slack over the bound so a loaded machine doesn't fail a
 	// save that did give up on time.
 	if limit := 20 * configLockWait; waited > limit {
-		t.Errorf("save waited %s on a wedged holder; want it to give up within %s", waited, limit)
+		t.Errorf("save waited %s on a stalled holder; want it to give up within %s", waited, limit)
 	}
-	cfg, err := config.Load(path)
-	if err != nil {
-		t.Fatalf("config.Load: %v", err)
-	}
-	if cfg.Appearance.Theme != "nord" {
-		t.Errorf("theme = %q; want nord: the save gave up on the lock but must still write", cfg.Appearance.Theme)
+	if got := readTestConfig(t, path); got != was {
+		t.Errorf("the save wrote without the lock; the file reads:\n%s", got)
 	}
 }
 
-// Onboarding is the one config writer that must not fall back to an
-// unlocked write. Two unlocked appends pick the same slug and leave a
+// Onboarding refuses behind another instance's lock as every config
+// writer does. Two unlocked appends pick the same slug and leave a
 // config go-toml refuses to parse, which stops slk from starting at
-// all — worse than asking the user to retry.
+// all. Its error does not name the lock file: deleting that file while
+// an instance holds it would let a second one take "the" lock.
 func TestAppendWorkspaceConfigBlock_RefusesWhenAnotherInstanceHoldsTheLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 
@@ -102,8 +103,8 @@ func TestAppendWorkspaceConfigBlock_RefusesWhenAnotherInstanceHoldsTheLock(t *te
 	if err == nil {
 		t.Fatal("append wrote the block while another instance held the lock")
 	}
-	if !strings.Contains(err.Error(), path+".lock") {
-		t.Errorf("error %q does not name the lock file the user has to deal with", err)
+	if !errors.Is(err, errConfigLockBusy) || strings.Contains(err.Error(), ".lock") {
+		t.Errorf("error %q; want errConfigLockBusy, with no lock file for the user to delete", err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("config.toml exists after the refusal (stat: %v); the append must write nothing", err)

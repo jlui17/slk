@@ -104,7 +104,7 @@ func assignsTeamID(trimmed, teamID string) bool {
 // a textual line rewrite rather than a TOML re-marshal, so user comments
 // and field ordering survive the write.
 func saveWorkspaceVersionTS(configPath, tomlKey, teamID, teamName, versionTS string) error {
-	unlock, _, err := lockConfig(configPath)
+	unlock, err := lockConfigWithin(configPath, configLockWaitOffUI) // fork: config_lock.go, its goroutine blocks nothing
 	if err != nil {
 		return err
 	}

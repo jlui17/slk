@@ -11,7 +11,7 @@ import (
 // saveWorkspaceWidth rewrites or appends a sidebar_width entry in
 // [workspaces.<tomlKey>]. Mirrors saveWorkspaceTheme.
 func saveWorkspaceWidth(configPath, tomlKey, teamID, teamName string, width int) error {
-	unlock, _, err := lockConfig(configPath)
+	unlock, err := lockConfig(configPath)
 	if err != nil {
 		return err
 	}

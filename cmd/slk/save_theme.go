@@ -128,7 +128,7 @@ func sanitizeComment(s string) string {
 // Existing comments and ordering are preserved (textual rewrite, not
 // TOML re-marshal).
 func saveGlobalTheme(configPath, themeName string) error {
-	unlock, _, err := lockConfig(configPath)
+	unlock, err := lockConfig(configPath)
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func saveGlobalTheme(configPath, themeName string) error {
 // "..." line (currently we only create legacy-keyed blocks here, but
 // slug callers update an existing block).
 func saveWorkspaceTheme(configPath, tomlKey, teamID, teamName, themeName string) error {
-	unlock, _, err := lockConfig(configPath)
+	unlock, err := lockConfig(configPath)
 	if err != nil {
 		return err
 	}

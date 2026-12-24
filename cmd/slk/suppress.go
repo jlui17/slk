@@ -156,7 +156,7 @@ func readConfigLines(configPath string) ([]string, error) {
 // [workspaces.<tomlKey>] block gets one first (commented with its
 // name), so the other savers find it.
 func appendSuppressRule(configPath, tomlKey, teamID, teamName string, rule core.SuppressRule) error {
-	unlock, _, err := lockConfig(configPath) // fork: config_lock.go, shared with other slk processes
+	unlock, err := lockConfig(configPath) // fork: config_lock.go, shared with other slk processes
 	if err != nil {
 		return err
 	}
@@ -210,7 +210,7 @@ func appendSuppressRule(configPath, tomlKey, teamID, teamName string, rule core.
 // comments and blank lines in front of the next header belong to what
 // follows.
 func removeSuppressRule(configPath, tomlKey string, rule core.SuppressRule) (bool, error) {
-	unlock, _, err := lockConfig(configPath) // fork: config_lock.go, shared with other slk processes
+	unlock, err := lockConfig(configPath) // fork: config_lock.go, shared with other slk processes
 	if err != nil {
 		return false, err
 	}

@@ -10,8 +10,7 @@
 AGENTS.md	changed				
 Makefile	changed			go runs through tools/go.sh, since Santa kills the binaries a bare go builds, and make lint runs the golangci-lint version CI runs	TestMakefileLintVersionIsCIs
 README.md	changed				
-cmd/slk/add_workspace_config.go	hook	func appendWorkspaceConfigBlock	configLockPath		
-cmd/slk/add_workspace_config.go	hook	func appendWorkspaceConfigBlock	lockConfig		
+cmd/slk/add_workspace_config.go	hook	func appendWorkspaceConfigBlock	lockConfig	no saver reads or writes config.toml without the lock every slk instance shares; one that does not get it refuses	TestConfigSavers_AnotherInstanceStallsInsideItsSave
 cmd/slk/add_workspace_config.go	inplace	func appendWorkspaceConfigBlock			
 cmd/slk/app_home.go	deleted			upstream's App Home; the fork's is internal/ui/apphome, and both define apphome.Model (docs/fork.md, App Home: the fork's)	
 cmd/slk/app_home_test.go	deleted			tests upstream's App Home, which the fork deletes	
@@ -299,6 +298,7 @@ cmd/slk/main.go	hook	func run	sendReplyIn	a reply goes to the workspace its call
 cmd/slk/main.go	hook	func run	startControlSocketUnlessGUI		
 cmd/slk/main.go	hook	func run	startGUIPage		
 cmd/slk/main.go	hook	func run	startPinnedVersionPoll		
+cmd/slk/main.go	hook	func run	tellNotSaved x3	a theme or a sidebar width the config lock refused to save is said in the status bar, where the saver's error went to the log alone	TestNotSavedToast_SaysWhatWasNotSavedAndWhy
 cmd/slk/main.go	hook	func run	threadGone		
 cmd/slk/main.go	hook	func run	threadLastRead		
 cmd/slk/main.go	hook	func run	threadsViewerFor		
@@ -407,13 +407,14 @@ cmd/slk/rtm_handler.go	inplace	type rtmEventHandler
 cmd/slk/rtm_handler.go	removed		func rtmEventHandler.OnViewOpened		
 cmd/slk/rtm_handler.go	removed		func rtmEventHandler.OnViewUpdated		
 cmd/slk/rtm_view_opened_test.go	deleted			tests upstream's OnViewOpened modal path; the fork's single OnView path replaces it	
-cmd/slk/save_theme.go	hook	func saveGlobalTheme	lockConfig		
-cmd/slk/save_theme.go	hook	func saveWorkspaceTheme	lockConfig		
+cmd/slk/save_theme.go	hook	func saveGlobalTheme	lockConfig	no saver reads or writes config.toml without the lock every slk instance shares; one that does not get it refuses	TestConfigSavers_AnotherInstanceStallsInsideItsSave
+cmd/slk/save_theme.go	hook	func saveWorkspaceTheme	lockConfig	no saver reads or writes config.toml without the lock every slk instance shares; one that does not get it refuses	TestConfigSavers_AnotherInstanceStallsInsideItsSave
 cmd/slk/save_theme.go	inplace	func saveGlobalTheme			
 cmd/slk/save_theme.go	inplace	func saveWorkspaceTheme			
-cmd/slk/save_version_ts.go	hook	func saveWorkspaceVersionTS	lockConfig		
+cmd/slk/save_version_ts.go	hook	func saveWorkspaceVersionTS	configLockWaitOffUI	the version_ts refresh runs in its own goroutine, so it waits seconds for another instance's save where a saver on the UI's goroutine waits 250 ms	TestSaveWorkspaceVersionTS_WaitsForAnotherInstancesSave
+cmd/slk/save_version_ts.go	hook	func saveWorkspaceVersionTS	lockConfigWithin	the version_ts refresh runs in its own goroutine, so it waits seconds for another instance's save where a saver on the UI's goroutine waits 250 ms	TestSaveWorkspaceVersionTS_WaitsForAnotherInstancesSave
 cmd/slk/save_version_ts.go	inplace	func saveWorkspaceVersionTS			
-cmd/slk/save_width.go	hook	func saveWorkspaceWidth	lockConfig		
+cmd/slk/save_width.go	hook	func saveWorkspaceWidth	lockConfig	no saver reads or writes config.toml without the lock every slk instance shares; one that does not get it refuses	TestConfigSavers_AnotherInstanceStallsInsideItsSave
 cmd/slk/save_width.go	inplace	func saveWorkspaceWidth			
 cmd/slk/search_workspace_test.go	hook	func TestLookupUserCachedDoesNotMutateMap	usernames.FromMap		
 cmd/slk/search_workspace_test.go	hook	func TestLookupUserCachedDoesNotMutateMap	usernames.NewStore		
@@ -433,8 +434,8 @@ cmd/slk/starred_notifications_test.go	inplace	func TestStarredPeerBatchCancellat
 cmd/slk/starred_refresh_test.go	inplace	func TestReconcileStarredConversations_UncachedPeer			
 cmd/slk/starred_review_test.go	inplace	func TestStarredReconciliationConcurrentDMSweep			
 cmd/slk/starred_review_test.go	inplace	func TestStarredRecoveredPeerRetries			
-cmd/slk/suppress.go	hook	func appendSuppressRule	lockConfig		
-cmd/slk/suppress.go	hook	func removeSuppressRule	lockConfig		
+cmd/slk/suppress.go	hook	func appendSuppressRule	lockConfig	no saver reads or writes config.toml without the lock every slk instance shares; one that does not get it refuses	TestConfigSavers_AnotherInstanceStallsInsideItsSave
+cmd/slk/suppress.go	hook	func removeSuppressRule	lockConfig	no saver reads or writes config.toml without the lock every slk instance shares; one that does not get it refuses	TestConfigSavers_AnotherInstanceStallsInsideItsSave
 cmd/slk/suppress.go	inplace	func appendSuppressRule			
 cmd/slk/suppress.go	inplace	func removeSuppressRule			
 cmd/slk/thread_subscriptions.go	inplace	func rtmEventHandler.OnThreadSubscriptionChanged			
@@ -2049,6 +2050,7 @@ internal/ui/styles/styles.go	inplace	var MessageText
 internal/ui/styles/styles.go	inplace	var PresenceOnline			
 internal/ui/styles/themes.go	member	type ThemeColors	ThemeRoles		
 internal/ui/styles/themes_test.go	inplace	func TestBuiltinThemeCount			
+internal/ui/suppress.go	inplace	func handleSuppressedMode		a rule slk could not remove says why under the list (the saver's error, a refused config lock among them), where it said only to see the log	TestSuppressedListRemoveFailureSaysWhy
 internal/ui/testapp_test.go	member	type testAppCfg	threadSums		
 internal/ui/testapp_test.go	inplace	func TestNewTestApp_WithThreadsView			
 internal/ui/testapp_test.go	inplace	func withThreadsView			

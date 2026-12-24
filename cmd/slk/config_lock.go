@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/gammons/slk/internal/debuglog"
@@ -16,76 +19,114 @@ func configLockPath(configPath string) string {
 
 // lockConfig takes both locks guarding a read-modify-write cycle on
 // configPath — configWriteMu for this process, an advisory file lock
-// for every other slk instance — and returns the release for both plus
-// whether the file lock was actually taken.
+// for every other slk instance — and returns the release for both. It
+// refuses, with errConfigLockBusy or errConfigLockFailed, when it does
+// not hold the file lock: a saver neither reads nor writes without it.
 //
 // The whole cycle has to run under it, not just the write: each saver
 // rewrites the entire file from the copy it read, so two instances
 // interleaving read and write lose one another's update even though
-// writeConfigAtomic makes each write indivisible.
-//
-// A false held is the caller's decision to make. Overwriting one
-// setting is worth the risk of a lost update; appending a workspace
-// block is not, because two unlocked appends produce a config go-toml
-// refuses to parse at all.
+// writeConfigAtomic makes each write indivisible. A saver that went
+// ahead unlocked after its wait did exactly that when the holder
+// stalled between its read and its write, which a busy machine with
+// many slk panes makes happen: one of the two changes was gone, and
+// the saver had returned no error. Refusing costs the reader one
+// repeat of what he did, and he is told; a lost key costs him a
+// setting nobody told him about.
 //
 // The lock lives on a sidecar file rather than on config.toml, because
 // writeConfigAtomic renames a fresh file over the config: a lock taken
 // on config.toml would be left holding an inode no later writer opens.
-func lockConfig(configPath string) (unlock func(), held bool, err error) {
-	configWriteMu.Lock()
-	if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
-		configWriteMu.Unlock()
-		return nil, false, err
-	}
-	lock := filelock.New(configLockPath(configPath))
-	held = acquireConfigLock(lock)
-	return func() {
-		if held {
-			lock.Unlock()
-		}
-		configWriteMu.Unlock()
-	}, held, nil
+// The sidecar is never deleted, for the same reason: a holder keeps its
+// lock on the file it opened, and a new file under the name would let
+// a second instance hold "the" lock beside it. A holder that died left
+// nothing to delete: the lock belongs to its open file, and the OS
+// released it when the process ended (internal/filelock).
+func lockConfig(configPath string) (unlock func(), err error) {
+	return lockConfigWithin(configPath, configLockWait)
 }
 
-// configLockWait bounds how long a saver waits for another instance to
-// finish. The locked section is a single small read, rewrite and
-// rename, so a wait this long already means the holder is wedged (a
-// stopped process, a hung filesystem) rather than busy. Waiting longer
-// would freeze the TUI, since the theme and width savers run on
-// bubbletea's Update goroutine. A locked section that ever grows beyond
-// one file rewrite makes this value wrong.
+// lockConfigWithin is lockConfig with the wait chosen: at most
+// configLockWait on bubbletea's Update goroutine, longer only off it
+// (configLockWaitOffUI). It waits in rounds of configLockWait and lets
+// go of configWriteMu between them, yielding so a saver that queued on
+// it during the round takes it first: a saver on the Update goroutine
+// gets its own wait, and its own answer, while a long wait is still
+// going (TestLockConfigWithin_LetsAnotherSaverInBetweenRounds).
+func lockConfigWithin(configPath string, wait time.Duration) (unlock func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
+		return nil, err
+	}
+	lock := filelock.New(configLockPath(configPath))
+	deadline := time.Now().Add(wait)
+	for {
+		configWriteMu.Lock()
+		err := acquireConfigLock(lock, min(configLockWait, time.Until(deadline)))
+		if err == nil {
+			return func() {
+				lock.Unlock()
+				configWriteMu.Unlock()
+			}, nil
+		}
+		configWriteMu.Unlock()
+		if !errors.Is(err, errConfigLockBusy) {
+			return nil, err
+		}
+		if !time.Now().Before(deadline) {
+			debuglog.General("config lock held by another instance for %s, not saving", wait)
+			return nil, err
+		}
+		runtime.Gosched()
+	}
+}
+
+// errConfigLockBusy is lockConfig's refusal when another slk instance
+// held the lock for the whole wait. Its words reach the reader (a
+// suppress toast, notSavedToast).
+var errConfigLockBusy = errors.New("another slk is saving its settings")
+
+// errConfigLockFailed is lockConfig's refusal when the lock could not
+// be asked for at all: a filesystem with no flock, a config directory
+// that turned read-only. The error wrapping it names the cause.
+var errConfigLockFailed = errors.New("the settings file could not be locked")
+
+// configLockWait bounds how long a saver on bubbletea's Update
+// goroutine waits for another instance to finish: the theme, width and
+// suppress savers run there, and a longer wait freezes the TUI. The
+// locked section is a single small read, rewrite and rename, so a wait
+// this long means the holder stalled (a busy machine, a stopped
+// process, a hung filesystem), and the saver refuses. A locked section
+// that ever grows beyond one file rewrite makes this value wrong.
 //
 // It bounds one acquisition, not a saver's total wait: configWriteMu
 // queues this process's savers behind each other, so a theme save
-// landing while W workspaces boot behind a wedged holder waits for
-// their version_ts refreshes to time out first, roughly (W+1) times
-// this value.
+// landing while W workspaces boot behind a stalled holder waits for one
+// round of each of their version_ts refreshes first, roughly (W+1)
+// times this value.
 const configLockWait = 250 * time.Millisecond
 
-// acquireConfigLock takes lock, reporting whether it got it. It gives
-// up after configLockWait, and on any error.
-//
-// Neither outcome is a reason to refuse the save. The errors are
-// environmental — a filesystem with no flock, a config directory that
-// turned read-only — and none of them stop the atomic write that
-// follows. Saving unlocked risks a lost update only if a second
-// instance saves in the same instant; refusing means the user's theme
-// silently stops persisting, every time.
-func acquireConfigLock(lock *filelock.Lock) bool {
-	deadline := time.Now().Add(configLockWait)
+// configLockWaitOffUI is the wait of a saver that blocks nothing the
+// reader sees: the version_ts refresh, which runs in its own goroutine
+// once per workspace at launch, when every relaunched slk pane saves at
+// the same moment.
+const configLockWaitOffUI = 5 * time.Second
+
+// acquireConfigLock takes lock within wait, or says why it did not:
+// errConfigLockBusy when another instance held it throughout, an error
+// wrapping errConfigLockFailed when the lock call itself failed.
+func acquireConfigLock(lock *filelock.Lock, wait time.Duration) error {
+	deadline := time.Now().Add(wait)
 	for {
 		held, err := lock.TryLock()
 		if err != nil {
-			debuglog.General("config lock unavailable, saving unlocked: %v", err)
-			return false
+			debuglog.General("config lock unavailable, not saving: %v", err)
+			return fmt.Errorf("%w: %v", errConfigLockFailed, err)
 		}
 		if held {
-			return true
+			return nil
 		}
 		if time.Now().After(deadline) {
-			debuglog.General("config lock held by another instance for %s, saving unlocked", configLockWait)
-			return false
+			return errConfigLockBusy // lockConfigWithin logs it, once its whole wait is over
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

@@ -730,11 +730,13 @@ func run(startupLink *slackurl.Permalink) error {
 			// Persist.
 			if err := saveWorkspaceTheme(configPath, tomlKey, teamID, teamName, name); err != nil {
 				log.Printf("save workspace theme: %v", err)
+				tellNotSaved(p, "the theme", "Pick it again", err) // fork: config_not_saved.go
 			}
 		case themeswitcher.ScopeGlobal:
 			cfg.Appearance.Theme = name
 			if err := saveGlobalTheme(configPath, name); err != nil {
 				log.Printf("save global theme: %v", err)
+				tellNotSaved(p, "the theme", "Pick it again", err) // fork: config_not_saved.go
 			}
 		}
 	}
@@ -753,6 +755,7 @@ func run(startupLink *slackurl.Permalink) error {
 		tomlKey := workspacesStore.SaveSidebarWidth(teamID, width)
 		if err := saveWorkspaceWidth(configPath, tomlKey, teamID, teamName, width); err != nil {
 			log.Printf("save workspace sidebar width: %v", err)
+			tellNotSaved(p, "the sidebar width", "Resize it again", err) // fork: config_not_saved.go
 		}
 	}
 	app.SetSettingsService(core.NewSettingsService(saveTheme, saveSidebarWidth))

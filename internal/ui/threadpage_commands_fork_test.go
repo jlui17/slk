@@ -512,7 +512,7 @@ func TestPageHideAuthor_FailureSaysWhy(t *testing.T) {
 	if got := pageOutcomeOf(t, pageURL, "x2"); !strings.HasPrefix(got, "failed ") || len(got) <= len("failed ") {
 		t.Errorf("hide: %q", got)
 	}
-	if got := pageOutcomeOf(t, pageURL, "x3"); got != "failed slk could not remove the rule (see its log)." {
+	if got := pageOutcomeOf(t, pageURL, "x3"); got != "failed slk could not remove the rule: config.toml is read-only." {
 		t.Errorf("unhide: %q", got)
 	}
 	if got := f.hidden.set.Rules(); len(got) != 1 || got[0].AuthorID != "UBOT" {
