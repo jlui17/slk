@@ -10635,6 +10635,19 @@ Reading on the page, and mark unread (`threadpage_look_fork.go`,
   or none looked at, slk does what it did before
   (`TestPageLook_NoLookWaitsForFocus`; the focus tests in
   `reducer_focus_test.go` are unchanged).
+- **Focus that leaves inside the wait.** An arrival the terminal's focus
+  saw draws no dot, and its mark goes out 5 s later. When that tick
+  finds the focus gone (a blur) or slk's herdr tab hidden, no mark goes
+  out, and the conversation would look read while Slack holds it unread.
+  The tick goes to the page's flush (`flushWithoutFocus`, one hook in
+  `reduceFocus`): a page still looked at sends the mark, and otherwise
+  the mark stays staged and read state is re-read, so the dot shows in
+  the terminal's list and the page's until the focus is back
+  (`TestFocusLeavingInsideTheWaitShowsTheDot`). A page's own tick in
+  flight is left as it is, so the arrivals after it arm no second one
+  and the 5 s cap on marks holds
+  (`TestTheTerminalsTickLeavesThePagesTickAlone`). Upstream keeps the
+  mark staged and re-reads nothing.
 - **The page marks nothing itself.** No scroll, selection or timer of the
   page marks anything: a look only lets slk send marks its own rule
   staged, for messages that arrived in the conversation and thread slk

@@ -172,13 +172,19 @@ func (a *App) schedulePageMarkFlush() tea.Cmd {
 	return tea.Tick(d, func(time.Time) tea.Msg { return pageMarkFlushMsg{} })
 }
 
-// flushPageSeenMarks sends the staged marks a page someone is looking at
+// flushPageSeenMarks is the page's flush tick: it is spent, and sends
+// what a page still shows (sendPageSeenMarks).
+func (a *App) flushPageSeenMarks() tea.Cmd {
+	a.threadPage.looks.flushScheduled = false
+	return a.sendPageSeenMarks()
+}
+
+// sendPageSeenMarks sends the staged marks a page someone is looking at
 // still shows, through slk's own flush, and keeps the others staged for
 // the terminal's focus or the page's next look. A channel mark kept
 // re-reads read state, so the unread dot that a looked-at arrival did not
 // draw (reduceNewMessage) shows now.
-func (a *App) flushPageSeenMarks() tea.Cmd {
-	a.threadPage.looks.flushScheduled = false
+func (a *App) sendPageSeenMarks() tea.Cmd {
 	seesChannel, seesThread := a.pageSeesStaged()
 	keepChannel, keepThread := pendingChannelMarkState{}, pendingThreadMarkState{}
 	if !seesChannel {
@@ -199,4 +205,20 @@ func (a *App) flushPageSeenMarks() tea.Cmd {
 		a.pendingThreadMark = keepThread
 	}
 	return cmd
+}
+
+// flushWithoutFocus is the terminal's flush tick with nobody at the
+// terminal: its focus left, or slk's herdr tab stopped being the one
+// viewed, inside the wait. It does what the page's tick does when a look
+// ended inside the wait (sendPageSeenMarks): it sends the marks a page
+// someone is looking at still shows, and keeps the others staged with
+// the conversation's unread dot showing. A page's tick in flight stays
+// in flight (looks.flushScheduled is left alone), so the arrivals after
+// this arm no second one. ok is false while the terminal has focus in a
+// viewed tab, and the tick is the terminal's.
+func (a *App) flushWithoutFocus() (cmd tea.Cmd, ok bool) {
+	if a.terminalFocused && a.PaneViewed() {
+		return nil, false
+	}
+	return a.sendPageSeenMarks(), true
 }

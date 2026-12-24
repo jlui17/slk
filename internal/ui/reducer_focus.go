@@ -53,6 +53,9 @@ var reduceFocus reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 
 	case markFlushMsg:
 		a.markFlushScheduled = false
+		if cmd, ok := a.flushWithoutFocus(); ok { // fork: the dot shows, threadpage_look_fork.go
+			return cmd, true
+		}
 		if !a.terminalFocused {
 			// Blurred between scheduling and firing: keep the slots
 			// staged rather than dropping them. The FocusMsg arm
