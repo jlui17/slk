@@ -1425,9 +1425,13 @@ const rows = [
       const why = 'box-contract: this draw fails';
       const layerOf = `document.querySelector(${q(box.field)}).parentElement.querySelector(':scope > .rv-layer')`;
       await js(`(${layerOf}.insertBefore = () => { throw new Error(${q(why)}); }, 0)`);
+      // The frame that draw waits for comes 400 ms late, as on a busy
+      // machine: the row waits for the draw to fail, not for a time.
+      await js(`(() => { const frame = window.requestAnimationFrame; window.requestAnimationFrame = (fn) => setTimeout(() => frame.call(window, fn), 400); window.__frameAgain = () => { window.requestAnimationFrame = frame; delete window.__frameAgain; }; return 0; })()`);
       await page.type(' and');
       await page.type(' more');
-      await settle();
+      await until(async () => (await drawn(box))?.paints, 3000);
+      await js('(window.__frameAgain(), 0)');
       const m = await measure(box);
       const failed = await drawn(box);
       const shows = await js(`getComputedStyle(${layerOf}).visibility`);
