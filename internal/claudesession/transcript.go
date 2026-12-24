@@ -469,7 +469,10 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 			t.took(map[string]string{string(OptionModel): l.Message.Model})
 		}
 		if l.Error != "" {
-			t.add(Item{Kind: ItemError, Text: "Claude Code reported an error: " + l.Error, At: now})
+			t.add(Item{Kind: ItemError, Text: "Claude Code reported an error: " + errorWords(l.Error), At: now})
+			if own {
+				t.turnErr = l.Error
+			}
 		}
 		for _, b := range blocks(l.Message) {
 			switch b.Type {
@@ -507,7 +510,7 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 		if l.Subtype == "error_during_execution" && (l.TerminalReason == "" || l.TerminalReason == "aborted_tools") {
 			t.stoppedCalls()
 		}
-		if words := turnEnd(l); words != "" {
+		if words := turnEnd(l, t.turnErr); words != "" {
 			t.add(Item{Kind: ItemTurnEnd, Text: words, At: now})
 			t.Items[len(t.Items)-1].Span = t.turnSpan()
 		}
@@ -660,13 +663,55 @@ func (t *Transcript) stoppedCalls() {
 	}
 }
 
+// interruptedAfter starts the words of a turn that was interrupted.
+const interruptedAfter = "Interrupted after "
+
+// Interrupted says it is the end of a turn that was interrupted. The
+// result line does not say who interrupted it: the reader, or the host
+// by itself.
+func Interrupted(it Item) bool {
+	return it.Kind == ItemTurnEnd && strings.HasPrefix(it.Text, interruptedAfter)
+}
+
+// failedAfter starts the words of a turn that failed.
+const failedAfter = "Failed after "
+
+// TurnFailed says whether it is the end of a turn that failed: the panel
+// gives its line the failure's mark.
+func TurnFailed(it Item) bool {
+	return it.Kind == ItemTurnEnd && strings.HasPrefix(it.Text, failedAfter)
+}
+
+// TurnEndAfter is a turn's end worded for how long its last stretch of
+// work took, d, where the end's own words time the whole turn: how the
+// turn ended, and why it failed, stay as they are.
+func TurnEndAfter(it Item, d time.Duration) string {
+	switch {
+	case Interrupted(it):
+		return interruptedAfter + Took(d)
+	case TurnFailed(it):
+		_, why, _ := strings.Cut(it.Text, ": ")
+		if why == "" {
+			return failedAfter + Took(d)
+		}
+		return failedAfter + Took(d) + ": " + why
+	}
+	return "Worked for " + Took(d)
+}
+
 // turnEnd words a result line as T3 Code's turn footer does: "Worked
-// for 42 s", "Interrupted after 3 s", or a failed turn with claude's own
-// errors. A turn that ended well in under half a second did no work to
+// for 42 s", "Interrupted after 3 s", or a failed turn with why it
+// failed. A turn that ended well in under half a second did no work to
 // time, and has no words: a command Claude Code answers itself is one
 // (/context in a real session of 2.1.355: duration_ms 317, num_turns
 // 0), and "Worked for 0 s" said it worked.
-func turnEnd(l line) string {
+//
+// Why a turn failed is said in words, never in claude's code for it:
+// claude's own sentences when the result has them, else what the
+// result's kind means, else the error claude reported in the turn
+// (reported, its code), which is what ended it. One with none of these
+// says that it failed and no more.
+func turnEnd(l line, reported string) string {
 	secs := int((time.Duration(l.DurationMS) * time.Millisecond).Round(time.Second) / time.Second)
 	took := Took(time.Duration(secs) * time.Second)
 	switch {
@@ -676,13 +721,43 @@ func turnEnd(l line) string {
 		}
 		return "Worked for " + took
 	case l.Subtype == "error_during_execution":
-		return "Interrupted after " + took
+		return interruptedAfter + took
 	}
 	why := strings.Join(l.Errors, "; ")
-	if why == "" {
-		why = l.Subtype
+	switch {
+	case why != "":
+	case l.Subtype != "success":
+		why = errorWords(l.Subtype)
+	case reported != "":
+		why = errorWords(reported)
 	}
-	return cut("Failed after "+took+": "+why, maxText)
+	if why == "" {
+		return failedAfter + took
+	}
+	return cut(failedAfter+took+": "+why, maxText)
+}
+
+// errorWords says one of claude's codes for an error as a person would:
+// the error of an assistant line ("rate_limit") and the kind of a
+// result that failed ("error_max_turns"). A code it does not know is
+// said as its own words.
+func errorWords(code string) string {
+	if w, ok := errorSaid[code]; ok {
+		return w
+	}
+	return strings.ReplaceAll(strings.TrimPrefix(code, "error_"), "_", " ")
+}
+
+var errorSaid = map[string]string{
+	"rate_limit":                          "the rate limit was reached",
+	"authentication_failed":               "the sign-in failed",
+	"billing_error":                       "there is a billing problem",
+	"invalid_request":                     "the request was refused",
+	"server_error":                        "Claude's servers had an error",
+	"max_output_tokens":                   "the reply was too long",
+	"error_max_turns":                     "the turn limit was reached",
+	"error_max_budget_usd":                "the spending limit was reached",
+	"error_max_structured_output_retries": "it could not give the output it was asked for",
 }
 
 // toolLine is a tool call in one line: its name, and the one input field

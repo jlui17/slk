@@ -244,3 +244,25 @@ func TestPrompts_CountTheReadersPromptsPastWhatIsDropped(t *testing.T) {
 		t.Errorf("slk's own message counted as the reader's: %d, was %d", lost.Prompts, n)
 	}
 }
+
+// A turn's end says whether the turn failed: one claude ended with an
+// error, not one the reader interrupted and not one that ended well.
+func TestTurnFailed_IsTheEndOfATurnThatEndedWithAnError(t *testing.T) {
+	for _, c := range []struct {
+		l    line
+		want bool
+	}{
+		{line{Subtype: "error_max_turns", IsError: true, DurationMS: 61500, Errors: []string{"Reached the turn limit"}}, true},
+		{line{Subtype: "success", IsError: true, DurationMS: 1000}, true},
+		{line{Subtype: "success", DurationMS: 12000}, false},
+		{line{Subtype: "error_during_execution", DurationMS: 3000}, false},
+	} {
+		it := Item{Kind: ItemTurnEnd, Text: turnEnd(c.l, "")}
+		if got := TurnFailed(it); got != c.want {
+			t.Errorf("%q: failed %v, want %v", it.Text, got, c.want)
+		}
+	}
+	if TurnFailed(Item{Kind: ItemText, Text: "Failed after 1 s: x"}) {
+		t.Error("a text that starts with the words is a failed turn")
+	}
+}

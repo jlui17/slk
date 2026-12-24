@@ -1010,10 +1010,11 @@ await page.shot('session-crashed-1440.png');
 // Each state's keys, in the panel: the session's own acts first. A line
 // too narrow for every hint drops hints whole from its end, never a
 // hint's words alone. Before Scroll the line names o, "Open", while a
-// fold of the transcript is whole in its view (oOf, measured here).
+// fold of the transcript is whole in its view (oOf, measured here); a
+// running turn's line is no fold, its work is open under it.
 const line = () => js("[...document.querySelectorAll('#hints > *')].map((h) => ({ keys: [...h.querySelectorAll('kbd')].map((k) => k.textContent).join(' '), word: [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('') }))");
 const oOf = () => js(`(() => { const t = document.querySelector('#session .sp-scroll'); if (!t?.getClientRects().length) return ''; const v = t.getBoundingClientRect();
-  const d = [...t.querySelectorAll('details[data-fold] > summary')].filter((r) => { const b = r.getBoundingClientRect(); return r.checkVisibility() && b.top >= v.top && b.bottom <= v.bottom; }).at(-1)?.parentElement;
+  const d = [...t.querySelectorAll('details[data-fold]:not(.sp-turnfold[data-live]) > summary')].filter((r) => { const b = r.getBoundingClientRect(); return r.checkVisibility() && b.top >= v.top && b.bottom <= v.bottom; }).at(-1)?.parentElement;
   return !d ? '' : d.open ? 'Fold' : 'Open'; })()`);
 const START = ['m p W b', 'Model, mode, where, Chrome'], RUNS = [['X', 'End session'], ['m p', 'Model, mode'], ['s', 'Hide']], LAST = [['j k', 'Scroll'], ['Esc', 'Back to the thread']];
 const LINES = {

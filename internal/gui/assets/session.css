@@ -52,6 +52,13 @@
 [data-look="t3"] #session .st[data-tone="grey"] { color: var(--ink-muted); font-weight: 500; }
 [data-look="t3"] #session .spin { animation: sp-spin 1.2s linear infinite; transform-origin: 50% 50%; }
 @keyframes sp-spin { to { transform: rotate(360deg); } }
+/* With reduced motion set nothing in the panel moves by itself: the arc
+   stands still, as the sidebar's and the thread's state's do, a chevron
+   turns in one step (session-tools.css), and a turn's work folds in one
+   step (session.js). */
+@media (prefers-reduced-motion: reduce) {
+  [data-look="t3"] #session .spin { animation: none; }
+}
 [data-look="t3"] #session .sp-gap { flex: 1; }
 [data-look="t3"] #session .sp-ctl {
   flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px;
@@ -95,8 +102,48 @@
 }
 [data-look="t3"] #session .sp-tool svg.i { position: relative; top: 2px; }
 [data-look="t3"] #session .sp-failed { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--pn-amber); font-weight: 600; }
-[data-look="t3"] #session .sp-turn { display: flex; align-items: center; gap: 8px; margin: 10px auto; font: 400 12px/18px var(--label-face); color: var(--ink-muted); }
-[data-look="t3"] #session .sp-turn::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+[data-look="t3"] #session .sp-turn { display: flex; align-items: center; gap: 8px; margin: 0 auto; font: 400 12px/18px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] #session p.sp-turn::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+/* slk's word on the session ("40 lines while slk was away are not
+   shown."): the line's quiet words with no rule, which is the mark of a
+   line of work. */
+[data-look="t3"] #session .sp-info { margin: 0 auto; font: 400 12px/18px var(--label-face); color: var(--ink-muted); }
+/* A line of work is the fold of its stretch's work
+   (internal/gui/sessionturns.go): the line's words, the chevron every
+   line that opens has after its words, then the rule. The chevron shows
+   at rest too, as T3 Code's does: the shut line is all there is of the
+   work, where a call's shows under the pointer or the keys. A stretch
+   that runs is open and does not fold: no chevron, no hand. The fold
+   and the box of its work are plain blocks with no gap of their own, so
+   the lines' gaps run through them: an open fold's lines stand where
+   they would with no fold round them, and the next line of a stretch
+   that runs moves none.
+
+   The line's box is a call's (session-tools.css, .sp-sum): its words
+   and chevron, 4 px wider at the left and 6 px at the right, so the
+   focus ring has a call's shape and stops before the rule. The rule is
+   the fold's own ground, across the line's middle, and the line's box
+   covers it with the panel's ground to 5 px past its right edge, which
+   leaves the ring clear of the rule. */
+[data-look="t3"] #session .sp-turnfold { background: linear-gradient(var(--line), var(--line)) no-repeat 0 9px / 100% 1px; }
+[data-look="t3"] #session summary.sp-turn {
+  width: fit-content; max-width: calc(100% + 10px); box-sizing: border-box; margin: 0 -6px 0 -4px; padding: 0 6px 0 4px;
+  list-style: none; cursor: pointer; border-radius: 6px; background: var(--ground); box-shadow: 5px 0 0 var(--ground);
+}
+[data-look="t3"] #session summary.sp-turn::-webkit-details-marker { display: none; }
+[data-look="t3"] #session summary.sp-turn:hover { color: var(--ink-bold); }
+[data-look="t3"] #session summary.sp-turn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+[data-look="t3"] #session .sp-turnfold:is([data-live], [data-gone]) > summary { cursor: default; color: var(--ink-muted); }
+[data-look="t3"] #session .sp-turn > .sp-chev { flex: none; opacity: 1; }
+/* A failed turn's line: the failure's triangle and words (.sp-failed),
+   cut at the line's end, whole in the title. A shut line's count of the
+   calls that failed under it is the same mark, as on a row of calls. */
+[data-look="t3"] #session .sp-turn > .sp-failed { flex: 0 1 auto; min-width: 0; }
+[data-look="t3"] #session .sp-turn > .sp-failed > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A line with nothing under it is drawn gone once its stretch ended
+   (sessionturns.go): it shows only while the page still has it open,
+   as it folds the line away (session.js, foldTurn). */
+[data-look="t3"] #session .sp-turnfold[data-gone]:not([open]) { display: none; }
 [data-look="t3"] #session .sp-error { display: flex; align-items: baseline; gap: 7px; margin: 6px auto; font: 500 13px/20px var(--label-face); color: var(--pn-amber); }
 [data-look="t3"] #session .sp-error svg.i { position: relative; top: 2px; }
 /* Where slk lost the session: the place, in the quiet ink. Amber only

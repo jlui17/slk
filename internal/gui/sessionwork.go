@@ -3,7 +3,6 @@ package gui
 import (
 	"fmt"
 	"hash/fnv"
-	"strconv"
 	"strings"
 
 	"github.com/gammons/slk/internal/pinned"
@@ -48,8 +47,8 @@ import (
 type SessionWork struct {
 	Kind string // "command", "agent", "monitor" or "task"
 	What string // the command, or what the agent or the task does
-	// Started is its age ("started 12 min ago"), "" when it started while
-	// slk was away.
+	// Started is its age ("12 min ago"), "" when it started while slk was
+	// away.
 	Started string
 	// ID tells it from the other work across draws (Claude Code's task
 	// id): a row the reader opened stays open by it.
@@ -90,8 +89,11 @@ func sessionWorkKind(kind string) string {
 // line whole (session.js, fitForms), so no count is cut inside a clause:
 // the first two kinds and how many others, as a run's row says its
 // calls (sessionToolSummary), "3 commands, 2 agents and 4 others"; the
-// first kind and the others, "3 commands and 6 others"; the number
-// alone, "9". Each is shorter than the one before it (sessionShorter).
+// first kind and the others, "3 commands and 6 others"; how many in
+// all, "9 tasks", Claude Code's own word for whatever runs in the
+// background. Each is shorter than the one before it (sessionShorter).
+// Work of one kind is counted by that kind alone, "9 commands": the
+// line never says a bare number.
 //
 // The others are "others" here and "performed 4 other actions" in a
 // run's row: this line lists things, that one says acts, and each ends
@@ -117,9 +119,9 @@ func sessionWorkCount(work []SessionWork) (forms []string, whole string) {
 		forms = append(forms, parts[0]+", "+parts[1]+" and "+sessionPlural(len(work)-counts[0]-counts[1], "other"))
 	}
 	if len(parts) > 1 {
-		forms = append(forms, parts[0]+" and "+sessionPlural(len(work)-counts[0], "other"))
+		forms = append(forms, parts[0]+" and "+sessionPlural(len(work)-counts[0], "other"), sessionPlural(len(work), "task"))
 	}
-	return sessionShorter(append(forms, strconv.Itoa(len(work)))), whole
+	return sessionShorter(forms), whole
 }
 
 // sessionWorkRows is the work in the line's order: commands, agents,

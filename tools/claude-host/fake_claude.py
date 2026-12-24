@@ -589,7 +589,7 @@ def background_work_turn(started):
                summary='Monitor "Watch the deploy log" stream ended', wake="The deploy log ended with no error.")
     background("Agent", {"description": "Audit the <b>auth</b> module & its \"tokens\"", "prompt": "Audit internal/auth.", "run_in_background": True}, "local_agent", 1,
                summary="Two findings.", wake="The audit has two findings.")
-    text("Four things run in the background now.")
+    text("They run in the background now.")
     finish(started, result="background work")
 
 

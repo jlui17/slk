@@ -29,6 +29,9 @@ type turnTrack struct {
 	// that turn start.
 	turnSeen   int
 	turnUnseen bool
+	// turnErr is the last error claude reported in the turn that runs,
+	// in its own word ("rate_limit"); "" with none.
+	turnErr string
 }
 
 // turnKnown says an act or an event begins here: a turn it starts has
@@ -63,7 +66,7 @@ func (t *Transcript) turnState(s pinned.SessionState, now time.Time) {
 }
 
 func (t *Transcript) turnEnded() {
-	t.turnFrom, t.TurnSince = 0, time.Time{}
+	t.turnFrom, t.TurnSince, t.turnErr = 0, time.Time{}, ""
 	t.comingSaid() // partial.go: a text still coming is what was written of it
 }
 

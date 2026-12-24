@@ -43,7 +43,10 @@ import (
 // now (sessionNowHTML): the call at the end, in the present, or that it
 // thinks. Every line of a call has one height, so that line becomes the
 // finished call's in place and the next one comes under it: nothing
-// above the transcript's end moves as a turn goes on.
+// above the transcript's end moves as a turn goes on. It is the
+// transcript's last line, under the line of the background work
+// (sessionwork.go): the turn's end takes the last line away, and no
+// line that stays changes its place.
 //
 // Every fold names its key in data-fold, from the item's place in the
 // whole transcript (Earlier and its index), which a redraw keeps: the
@@ -58,7 +61,7 @@ type SessionTodo struct {
 // sessionItemsHTML is the transcript's items: tool calls in runs, every
 // other item as its line, each turn's line where the turn began
 // (sessionturns.go), and at the end what a running turn does now.
-func sessionItemsHTML(v SessionPanel) string {
+func sessionItemsHTML(v SessionPanel) (lines, now string) {
 	items := sessionAnswersFirst(v.Items)
 	// A turn runs: its last call, at the transcript's end, runs now (or
 	// waits on the ask).
@@ -71,12 +74,20 @@ func sessionItemsHTML(v SessionPanel) string {
 	}
 	tasks := sessionTasksOf(items)
 	asked, behind := sessionAskedAt(v, items)
-	above, under := sessionTurnsAt(v) // sessionturns.go
+	// The call at the end runs now. One that has failed is done: it has
+	// its line, with the failure on it.
+	runs := func(k int) bool {
+		it := items[k]
+		return live && k == len(items)-1 && it.Kind == SessionItemTool && !it.denied && it.Tool != sessionTasksTool && !it.Failed && !it.Stopped
+	}
+	said := sessionSaidByLine(v, items)                                                        // sessionturns.go
+	above, under, shut := sessionTurnsAt(v, items, said, len(items) > 0 && runs(len(items)-1)) // sessionturns.go
 	var b strings.Builder
-	now := ""
 	for i := 0; i < len(items); {
+		b.WriteString(shut[i])
 		b.WriteString(above[i])
 		switch {
+		case said[i]:
 		case i == lost:
 			b.WriteString(sessionLostHTML(items[i], v.Halted != nil))
 		case items[i].Kind == SessionItemWork:
@@ -89,9 +100,9 @@ func sessionItemsHTML(v SessionPanel) string {
 			b.WriteString(sessionItemHTML(items[i]))
 		default:
 			// A run ends where a turn's line stands above the next call,
-			// and at the turn's tasks row.
+			// where a turn's fold ends, and at the turn's tasks row.
 			j := i + 1
-			for j < len(items) && items[j].Kind == SessionItemTool && above[j] == "" {
+			for j < len(items) && items[j].Kind == SessionItemTool && above[j] == "" && shut[j] == "" {
 				j++
 			}
 			var run []SessionItem
@@ -114,8 +125,7 @@ func sessionItemsHTML(v SessionPanel) string {
 				case k >= asked && k < behind:
 					// It has not run: it waits on the open ask, or behind
 					// the call that does. The line at the end says so.
-				case live && k == len(items)-1:
-					// The call at the end runs now.
+				case runs(k):
 					now = sessionNowHTML(v, &items[k])
 				default:
 					run, ats = append(run, it), append(ats, v.Earlier+k)
@@ -127,19 +137,21 @@ func sessionItemsHTML(v SessionPanel) string {
 		b.WriteString(under[i])
 		i++
 	}
+	b.WriteString(shut[len(items)])
 	b.WriteString(above[len(items)])
 	if now == "" && live {
 		now = sessionNowHTML(v, nil)
 	}
-	return b.String() + now
+	return b.String(), now
 }
 
 // sessionAnswersFirst is items with each of the reader's answers before
 // the call it answered. The transcript has the answer after the call
 // that asked; the panel says "Allowed: run git push" above the run it
-// allowed. The call is the nearest one before the answer with its tool
-// and what it acts on that has no answer yet: a message's later calls,
-// which wait behind the one that asks, stand between the two. A call he
+// allowed. The call is the nearest one before the answer, in its turn,
+// with its tool and what it acts on that has no answer yet: a message's
+// later calls, which wait behind the one that asks, stand between the
+// two. A call he
 // denied did not run: his answer's line says so, and the call has no
 // line of its own.
 func sessionAnswersFirst(items []SessionItem) []SessionItem {
@@ -149,7 +161,7 @@ func sessionAnswersFirst(items []SessionItem) []SessionItem {
 		if a.Kind != SessionItemAnswer {
 			continue
 		}
-		for j := i - 1; j >= 0; j-- {
+		for j := i - 1; j >= 0 && !sessionTurnStart(out[j]); j-- {
 			c := out[j]
 			if c.Kind != SessionItemTool || c.Tool != a.Tool || c.Detail != a.Detail || sessionAnswered(out, j) {
 				continue
@@ -161,6 +173,13 @@ func sessionAnswersFirst(items []SessionItem) []SessionItem {
 		}
 	}
 	return out
+}
+
+// sessionTurnStart says a turn's calls end at it, looking back: the
+// reader's message, or the end of the turn before. An answer and an ask
+// look for their call no further.
+func sessionTurnStart(it SessionItem) bool {
+	return it.Kind == SessionItemYou || it.Kind == SessionItemTurn || it.Kind == SessionItemInfo
 }
 
 // sessionAnswered says the call at j stands under the reader's answer
@@ -181,7 +200,7 @@ func sessionAskedAt(v SessionPanel, items []SessionItem) (asked, behind int) {
 	if v.Ask == nil {
 		return len(items), len(items)
 	}
-	for k := len(items) - 1; k >= 0 && items[k].Kind != SessionItemYou && items[k].Kind != SessionItemTurn; k-- {
+	for k := len(items) - 1; k >= 0 && !sessionTurnStart(items[k]); k-- {
 		if it := items[k]; it.Kind != SessionItemTool || it.Tool != v.Ask.Tool || it.Detail != v.Ask.Detail || it.Failed || it.Stopped || sessionAnswered(items, k) {
 			continue
 		}
@@ -206,7 +225,7 @@ func sessionTasksOf(items []SessionItem) map[int]int {
 	first := -1
 	for i, it := range items {
 		switch {
-		case it.Kind == SessionItemYou || it.Kind == SessionItemTurn:
+		case it.Kind == SessionItemYou || it.Kind == SessionItemTurn || it.Kind == SessionItemInfo:
 			first = -1
 		case it.Kind == SessionItemTool && it.Tool == sessionTasksTool && it.Todos != nil:
 			if first < 0 {

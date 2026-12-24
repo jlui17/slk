@@ -10,7 +10,11 @@
    (page.css, .decor).
    It is drawn as what is raised over the page is in each look, opaque,
    with a 1 px edge and a small shadow; under the pointer its ground goes
-   a step toward the ink and its edge to full strength. With the cursor
+   a step toward the ink and its edge to full strength. In the t3 look
+   a card's ground is one shade from the page's, and lines of text run
+   under the pill, so its ground and edge are each a step toward the ink
+   there: it reads as a solid thing over the lines, not as a gap in
+   them. With the cursor
    on it, it has the ring each look gives a button (button.btn): the
    neutral bright in the slk look, the blue in the t3 look. */
 .to-end { position: relative; height: 0; display: flex; justify-content: center; }
@@ -23,6 +27,24 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
   font: 500 13px/1 var(--label-face); color: var(--ink-name);
 }
+/* While the button shows, the stream it stands over fades out above it,
+   so no line shows beside or behind the button: nothing of the stream
+   from --clear over its foot down, and an eased ramp over the 16 px
+   above that, eased as the dock's own fade is (page.css). --clear is
+   the button's top edge over the stream's foot (30 to 32 px on the
+   dock, 53 to 55 px on the typing line, by the look and the place) and
+   2 to 4 px of air. It is a mask, so whatever ground the place has
+   shows, and it changes no layout: nothing moves when it comes and goes
+   with the button. */
+.colbody:has(.dock .to-end:not([hidden])) > .stream, #session:has(.sp-dock > .to-end:not([hidden])) .sp-scroll {
+  --clear: 34px;
+  --fade-out: linear-gradient(to bottom, #000 calc(100% - var(--clear) - 16px),
+    rgb(0 0 0 / 0.9) calc(100% - var(--clear) - 12.8px), rgb(0 0 0 / 0.72) calc(100% - var(--clear) - 10.4px),
+    rgb(0 0 0 / 0.5) calc(100% - var(--clear) - 8px), rgb(0 0 0 / 0.28) calc(100% - var(--clear) - 5.6px),
+    rgb(0 0 0 / 0.1) calc(100% - var(--clear) - 3.2px), transparent calc(100% - var(--clear)));
+  -webkit-mask-image: var(--fade-out); mask-image: var(--fade-out);
+}
+.colbody:has(.dock > .live-line:not([hidden])) > .stream { --clear: 57px; }
 .dock:has(> .live-line:not([hidden])) .to-end { position: static; }
 .dock:has(> .live-line:not([hidden])) .to-end > button { bottom: calc(100% + 19px + 8px); }
 .to-end > button:hover { background: color-mix(in srgb, var(--ink-name) 14%, var(--raised)); border-color: var(--ink-muted); }
@@ -31,5 +53,6 @@
 .to-end kbd[hidden] { display: none; }
 /* No cap: the words keep the same room at each end. */
 .to-end > button:has(kbd[hidden]) { padding-right: 11px; }
-[data-look="t3"] .to-end > button { --raised: var(--card); height: 26px; border-radius: 13px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); font-size: 12.5px; }
+[data-look="t3"] .to-end > button { --raised: color-mix(in srgb, var(--ink-name) 9%, var(--card)); border-color: color-mix(in srgb, var(--ink-name) 30%, var(--card)); height: 26px; border-radius: 13px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); font-size: 12.5px; }
+[data-look="t3"] .to-end > button:hover { border-color: var(--ink-muted); }
 [data-look="t3"] .to-end > button:focus-visible { outline-color: var(--blue); }

@@ -24,8 +24,8 @@
 // The keyboard is in the panel or not, a state of the page's own as in
 // the pinned sidebar (pinned.js): l from the thread moves it here
 // (columns.js), h or Esc back. While it is here: j and k scroll, i (or
-// Enter) goes to the box, o opens or folds the newest fold in view (tool
-// calls, or a background end), r shows what it runs in the background or folds it
+// Enter) goes to the box, o opens or folds the line the keyboard is on,
+// or else the newest line in view that opens, r shows what it runs in the background or folds it
 // (sessionwork.go), x interrupts a turn, X stops the session, y
 // and n answer the open ask, s hides the panel or, once the session
 // stopped, starts a new one; c continues a stopped session slk can
@@ -272,19 +272,22 @@
     // Another thread than the last draw showed: the same thread's name
     // in another workspace is one (boxFor still names the last draw's).
     const fresh = shownFor !== k || boxFor !== boxKey();
+    let began = false; // his message began a turn in this draw
     const slots = [[headSlot, 'head'], [talk, 'talk'], [cardSlot, 'card'], [saysSlot, 'says'], [optsSlot, 'opts'], [footSlot, 'foot']];
     for (const [chip, p] of [...onItsWay]) if (p.box !== boxKey() || p.drawn !== pickedFrom(chip)) unpick(chip);
     for (const [h, name] of slots) {
       const src = root.querySelector(`[data-slot="${name}"]`);
       const next = src ? [...src.cloneNode(true).children] : [];
-      if (h === talk) {
-        keepFolds(next);
-        placeSent(next);
+      if (h !== talk) {
+        // A piece of the options' slots is known by its chip (pieceOf), not
+        // by its place: one that goes (unpick) leaves the others their own
+        // elements, and so a choice on its way on another chip.
+        slk.keyed(h, next, h === optsSlot || h === footSlot ? pieceOf : undefined);
+        continue;
       }
-      // A piece of the options' slots is known by its chip (pieceOf), not
-      // by its place: one that goes (unpick) leaves the others their own
-      // elements, and so a choice on its way on another chip.
-      slk.keyed(h, next, h === optsSlot || h === footSlot ? pieceOf : undefined);
+      began = keepFolds(next, fresh);
+      placeSent(next);
+      slk.keyed(h, next, turnKey, turnHolds);
     }
     fitForms();
     fitWork();
@@ -293,6 +296,7 @@
     countTurn();
     if (fresh || atEnd) toEnd();
     trimTop();
+    settleTurns(began);
     oMoved();
     // A stopped session's box takes nothing: s starts a new one. One that
     // comes back takes his message.
@@ -424,45 +428,220 @@
   // opened, by thread and key, and each draw opens them again before the
   // transcript keeps to its end. A run's row is open while a call's line
   // under it is: a line he opened stays in view when the next call folds
-  // it under a row with that call, and a row he shuts shuts its lines. o opens or folds the newest
-  // fold in view (foldOfO), and the key line names o while there is one:
-  // "Open", or "Fold" when it is open. What is in view changes with his
-  // scroll, a fold he turns, a draw and the panel's width, and oMoved
-  // draws the key line again when o's hint is no longer the one it shows.
+  // it under a row with that call, and a row he shuts shuts its lines.
+  // o opens or folds one line (foldOfO): the line the keyboard is on (its
+  // ring: a line he clicked or went to with Tab), or else the newest line
+  // in view that opens. The key line names o while there is one, by what
+  // o does to it: "Open", or "Fold" when it is open. Which line that is
+  // changes with his scroll, where the keyboard is, a fold he turns, a
+  // draw and the panel's width, and oMoved draws the key line again when
+  // o's hint is no longer the one it shows.
   const opened = new Set();
   const foldKey = (d) => `${key()} ${d.dataset.fold}`;
   talk.addEventListener('toggle', (e) => {
     if (!e.target.dataset?.fold) return;
+    if (e.target.matches('.sp-turnfold')) {
+      // One the browser opened (its find in the page): his, as a click is.
+      if (e.target.open && !bySlk(e.target) && !turns.has(foldKey(e.target))) turns.set(foldKey(e.target), 'open');
+      oMoved();
+      return;
+    }
     if (e.target.open) opened.add(foldKey(e.target));
     else opened.delete(foldKey(e.target));
     if (e.target.matches('.sp-group')) {
       if (e.target.open) fitCalls();
       else for (const c of e.target.querySelectorAll('details.sp-call[open]')) c.open = false;
     }
+    settleTurns();
     oMoved();
   }, true);
-  const keepFolds = (els) => {
+  const keepFolds = (els, fresh) => {
+    let began = false;
+    if (fresh) {
+      for (const d of [...folding.keys()]) stopFold(d);
+      for (const [k, st] of turns) if (st === 'held' || st === 'folding') turns.delete(k);
+    }
     for (const el of els) {
       for (const d of [el, ...el.querySelectorAll('details[data-fold]')]) {
         if (!d.dataset.fold) continue;
+        if (d.matches('.sp-turnfold')) {
+          if (keepTurn(d, fresh)) began = true;
+          continue;
+        }
         if (d.matches('.sp-group') && [...d.querySelectorAll('details.sp-call')].some((c) => opened.has(foldKey(c)))) opened.add(foldKey(d));
         d.open = opened.has(foldKey(d));
       }
     }
+    return began;
   };
+  // A line of work is the fold of its stretch's work (sessionturns.go):
+  // open while the stretch runs, where it does not fold, and shut once it
+  // ended, so an ended one reads as his message, the line and the reply. turns holds
+  // each fold he turned, by thread and key ('open', 'shut'), and each
+  // draw leaves them so. The fold's element and the box of its work stay
+  // through a draw (turnHolds), so what he has there (the keyboard, a
+  // selection, a line he opened) is still his when the turn ends.
+  //
+  // When a turn ends the page folds its work (settleTurns): over foldMs
+  // as a motion, the fold closing from its foot to where it ends shut
+  // (its line) as its work fades, so a reply that rides up reads as the
+  // fold it is; in one step with reduced motion set, and when the work
+  // is out of view. With the transcript at its end and taller than the
+  // panel the reply stays where it stood, and what is above comes down.
+  // Scrolled up, with the work above his view, the line at the view's
+  // top stays where it is (turnTo).
+  //
+  // A line with nothing under it goes when its stretch ends: slk draws
+  // its fold gone (data-gone, which shows only while open), and the page
+  // folds the line away by the same rules, the line fading as the fold
+  // closes to nothing. Nothing turns a gone line: no click, no o.
+  //
+  // The fold waits while he reads the work ('held'): a line of it he
+  // opened, the keyboard or a selection in it, or, scrolled up, the work
+  // in his view. It folds when he leaves (the line shut and the keyboard
+  // out, the selection gone, the work scrolled out of view, the
+  // transcript back at its end), and when his next message begins a
+  // turn. A turn that was interrupted stays open as slk draws it, and
+  // folds the same way when a newer turn begins.
+  const turns = new Map(); // a turn's fold, by thread and key -> 'open' | 'shut' | 'held' | 'folding'
+  const foldMs = 180;
+  const noMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const folding = new Map(); // a fold that closes now -> its animations
+  const bySlk = (d) => !!(d.dataset.live || d.dataset.stopped); // open as slk draws it
+  const turnKey = (el) => (el.matches('.sp-turnfold') ? el.dataset.fold : '');
+  const turnHolds = (el) => el.matches('.sp-turnfold, .sp-turnfold > summary, .sp-turnwork');
+  // keepTurn opens d, a fold slk drew, as the page has it, and says
+  // whether d is a turn his message just began.
+  const keepTurn = (d, fresh) => {
+    const k = foldKey(d);
+    const now = fresh ? null : talk.querySelector(`details.sp-turnfold[data-fold="${d.dataset.fold}"]`);
+    if (d.dataset.live) {
+      d.open = true;
+      return !fresh && !now && !!d.previousElementSibling?.matches('.sp-you');
+    }
+    if (now?.open && bySlk(now) && !bySlk(d)) turns.set(k, 'held'); // it ended, or a newer turn began, in this draw
+    const st = turns.get(k);
+    d.open = st ? st !== 'shut' : !!d.dataset.stopped;
+    return false;
+  };
+  const reading = (d) => {
+    const work = d.querySelector('.sp-turnwork');
+    const sel = getSelection();
+    if (work.querySelector('details[open]') || work.contains(document.activeElement) || (!sel.isCollapsed && sel.containsNode(work, true))) return true;
+    if (atEnd) return false;
+    const view = talk.getBoundingClientRect();
+    const box = work.getBoundingClientRect();
+    return box.bottom > view.top && box.top < view.bottom;
+  };
+  const settleTurns = (began = false) => {
+    for (const d of talk.querySelectorAll('details.sp-turnfold[open]')) {
+      if (turns.get(foldKey(d)) === 'held' && (began || !reading(d))) foldTurn(d);
+    }
+  };
+  const stopFold = (d) => {
+    for (const a of folding.get(d) || []) a.cancel();
+    folding.delete(d);
+  };
+  const foldTurn = (d) => {
+    const k = foldKey(d);
+    const work = d.querySelector('.sp-turnwork');
+    const view = talk.getBoundingClientRect();
+    const box = work.getBoundingClientRect();
+    if (noMotion.matches || box.bottom <= view.top || box.top >= view.bottom) {
+      turns.delete(k);
+      turnTo(d, false);
+      return;
+    }
+    // How much shorter the transcript is with the fold shut, measured
+    // shut and opened again before anything is drawn: the fold closes by
+    // that much, and what follows it comes to rest where it will stand.
+    // A gone fold is shorter by more than its own height (its line, and
+    // the gap that was between the line and what follows): its foot's
+    // margin takes the rest, over a height that stays 1 px, since a box
+    // with no height would let the gaps on its two sides fall into one.
+    const foot = () => [...talk.children].findLast((c) => c.checkVisibility()).getBoundingClientRect().bottom + talk.scrollTop;
+    const at = talk.scrollTop;
+    const open = foot();
+    d.open = false;
+    const less = open - foot();
+    d.open = true;
+    if (talk.scrollTop !== at) slk.ownScroll(talk, (t) => { t.scrollTop = at; });
+    turns.set(k, 'folding');
+    const how = { duration: foldMs, easing: 'ease-out', fill: 'forwards' };
+    const tall = d.getBoundingClientRect().height;
+    const rest = Math.max(tall - less, 1);
+    // The box of the work closes to nothing with the fold, and the gap
+    // over it with it, and it cuts what is under its own foot: nothing
+    // then reaches past the fold's foot, and the fold itself cuts
+    // nothing, so the ring of a line the keyboard is on, which stands
+    // 3 px out of the fold's top edge, is whole. A gone fold has no
+    // work: it cuts its own line as it closes over it.
+    const inner = work.getBoundingClientRect();
+    const gap = inner.top - work.previousElementSibling.getBoundingClientRect().bottom;
+    const cut = d.dataset.gone ? { overflowY: 'clip' } : {};
+    const moves = [
+      d.animate([{ height: `${tall}px`, marginBottom: '0px', ...cut }, { height: `${rest}px`, marginBottom: `${tall - less - rest}px`, ...cut }], how),
+      d.dataset.gone ? d.animate([{ opacity: 1 }, { opacity: 0 }], how)
+        : work.animate([{ opacity: 1, height: `${inner.height}px`, marginTop: '0px', overflowY: 'clip' }, { opacity: 0, height: '0px', marginTop: `${-gap}px`, overflowY: 'clip' }], how),
+    ];
+    folding.set(d, moves);
+    moves[0].finished.then(() => {
+      if (folding.get(d) !== moves) return;
+      turns.delete(k);
+      turnTo(d, false);
+    }, () => {});
+  };
+  // turnTo opens or shuts a turn's fold in one step.
+  const turnTo = (d, open) => {
+    const top = talk.getBoundingClientRect().top;
+    const mark = !atEnd && d.getBoundingClientRect().bottom <= top && [...talk.children].find((c) => c.getBoundingClientRect().bottom > top);
+    const was = mark && mark.getBoundingClientRect().top;
+    d.open = open;
+    stopFold(d);
+    if (mark) {
+      const by = mark.getBoundingClientRect().top - was;
+      if (by) slk.ownScroll(talk, (t) => { t.scrollTop += by; });
+    }
+    seeEnd();
+  };
+  // His click or o on a turn's line. Shut is how slk draws an ended
+  // turn's fold, but for one that was interrupted.
+  const turnFold = (d, open) => {
+    if (open || d.dataset.stopped) turns.set(foldKey(d), open ? 'open' : 'shut');
+    else turns.delete(foldKey(d));
+    turnTo(d, open);
+  };
+  talk.addEventListener('click', (e) => {
+    const d = e.target.closest?.('details.sp-turnfold > summary')?.parentElement;
+    if (!d) return;
+    e.preventDefault();
+    if (!d.dataset.live && !d.dataset.gone) turnFold(d, !d.open);
+  });
+  // A line that takes no press takes no keyboard: it is no Tab stop
+  // (sessionturns.go), and a click on it leaves the keyboard off it.
+  talk.addEventListener('focusin', (e) => {
+    if (e.target.matches('details.sp-turnfold:is([data-live], [data-gone]) > summary')) e.target.blur();
+    else oMoved();
+  });
+  talk.addEventListener('focusout', () => setTimeout(() => { // once the keyboard is where it goes
+    settleTurns();
+    oMoved();
+  }));
+  document.addEventListener('selectionchange', () => settleTurns());
   const foldOfO = () => {
     const t = talk.getBoundingClientRect();
-    const rows = [...talk.querySelectorAll('details[data-fold]:not(.sp-workfold):not(:is(.sp-workend, .sp-byslk):not([data-cut])):not(.sp-call:not([data-opens], [data-cut])) > summary')].filter((r) => {
+    const rows = [...talk.querySelectorAll('details[data-fold]:not(.sp-workfold):not(.sp-turnfold:is([data-live], [data-gone])):not(:is(.sp-workend, .sp-byslk):not([data-cut])):not(.sp-call:not([data-opens], [data-cut])) > summary')].filter((r) => {
       // A line under a shut row has a box where it would lie: it is not
       // in view (checkVisibility).
       const b = r.getBoundingClientRect();
       return r.checkVisibility() && b.height > 0 && b.top >= t.top && b.bottom <= t.bottom;
     });
-    return rows.at(-1)?.parentElement;
+    return (rows.includes(document.activeElement) ? document.activeElement : rows.at(-1))?.parentElement;
   };
   const foldInView = () => {
     const d = foldOfO();
     if (d?.matches('.sp-workend, .sp-byslk')) turnWork(d, !d.open);
+    else if (d?.matches('.sp-turnfold')) turnFold(d, !d.open);
     else if (d) d.open = !d.open;
   };
   const oSays = () => {
@@ -659,7 +838,10 @@
     let cut = 0;
     if (endInView() && talk.scrollTop > 0) {
       const top = talk.getBoundingClientRect().top;
-      const at = [...talk.children].find((c) => c.getBoundingClientRect().bottom > top);
+      const under = (c) => c.getBoundingClientRect().bottom > top;
+      let at = [...talk.children].find(under);
+      // The edge runs through an open turn's work: through one line of it.
+      if (at?.matches('.sp-turnfold[open]') && !under(at.firstElementChild)) at = [...at.lastElementChild.children].find(under) || at;
       // What is under a shut fold has a box where it would lie, and is
       // no line of the transcript's (checkVisibility).
       const within = at ? [at, ...at.querySelectorAll('*')].filter((e) => e.checkVisibility()) : [];
@@ -685,7 +867,7 @@
         above = Math.max(above, ...hit.map(([, b]) => top - b.top));
         edge = Math.max(...hit.map(([, b]) => b.bottom));
       }
-      if (above && above <= endSlack - fromEnd()) {
+      if (above && above <= endSlack - fromEnd() && !folding.size) { // a fold's motion goes through many places: the transcript rests where it ends
         slk.ownScroll(talk, (t) => { t.scrollTop -= above; });
         return trimTop(); // from where it rests now: the foot of a box may be left there
       }
@@ -701,7 +883,10 @@
     }
     talk.style.clipPath = cut ? `inset(${cut}px 0 0 0)` : '';
   };
-  talk.addEventListener('scroll', seeEnd, { passive: true });
+  talk.addEventListener('scroll', () => {
+    seeEnd();
+    settleTurns();
+  }, { passive: true });
   new ResizeObserver(() => {
     fitForms();
     fitWork();
@@ -1311,6 +1496,7 @@
     let fn = null;
     if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });
     else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });
+    else if (k === 'G') fn = toEnd; // as in a column: to the newest, where it follows again
     else if (k === 'i' || k === 'Enter') fn = () => !field.disabled && slk.cursor(field);
     else if (k === 'x') fn = () => interrupt(e.timeStamp);
     else if (k === 'o') fn = foldInView;
@@ -1337,8 +1523,9 @@
     active: () => here() && !inField(),
     all: () => [
       { keys: ['j', 'k'], label: 'Scroll' },
+      { keys: ['G'], label: 'Newest' }, // the columns' word for G
       { keys: ['i'], label: 'Write to Claude Code' },
-      { keys: ['o'], label: 'Open or fold the newest tool calls, background end or message of slk\'s in view' },
+      { keys: ['o'], label: 'Open or fold the newest line in view that opens' },
       { keys: ['r'], label: 'Open or fold what runs in the background' },
       { keys: ['y', 'n'], label: 'Allow or deny what it asks' },
       { keys: ['x'], label: 'Interrupt its turn' },
@@ -1741,6 +1928,49 @@
   // thread's session works on a turn, as x can interrupt (themes.js).
   // quiet says the panel's keys are still ignored after a menu's choice
   // or close (for tools/pagetest, which waits it out as a reader does).
-  slk.session = { reachable, active: () => inPanel && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k),
+  // The transcript has the thread's button to its end (toend.js, which
+  // asks here what it needs): it says how many lines came in or changed
+  // below since he left the end. A line is one as he reads the
+  // transcript: a text, a call, a row of calls, an answer, an end of
+  // background work, in the open or in a turn's open work; what a shut
+  // turn holds is under its line, and no line to read, and the failed
+  // call it keeps in sight is a copy of one. The lines that say what
+  // runs now and in the background are not the transcript's, and a
+  // message of his own is no news to him.
+  //
+  // slk draws a line again as it changes (a row of calls takes the next
+  // call, a text grows), so a line is seen as the words it had: seen
+  // holds each line he has seen, at the end or by scrolling down to its
+  // last line, with what it said then, for the session seenIn. A fold
+  // says what its line says: what it holds comes with the line. unseen
+  // holds the lines counted at the last draw: a line of an ended turn
+  // that is in neither is work he has just opened, which came in long
+  // ago and is no news.
+  let seenIn = '', seen = new Map(), unseen = new Set();
+  const said = (el) => (el.matches('details') ? el.firstElementChild : el).textContent;
+  const end = {
+    s: talk, one: 'line', many: 'lines',
+    put: (at) => dock.prepend(at),
+    count(shown) {
+      const now = shows() ? key() : '';
+      const all = now !== seenIn || (shown && atEnd); // another session opens at its end
+      const foot = talk.getBoundingClientRect().bottom;
+      const lines = [...talk.children].flatMap((e) => (e.matches('details.sp-turnfold') ? (e.open ? [...e.lastElementChild.children] : []) : e.matches('.sp-working, .sp-wants, .sp-work, .sp-workfold') ? [] : [e]));
+      const next = new Map(), news = new Set();
+      for (const l of lines) {
+        const says = said(l);
+        const opened = !seen.has(l) && !unseen.has(l) && !!l.parentElement.closest('details.sp-turnfold:not([data-live])');
+        if (all || opened || seen.get(l) === says || (shown && l.getBoundingClientRect().bottom <= foot)) next.set(l, says);
+        else if (!l.matches('.sp-you')) news.add(l);
+      }
+      seenIn = now;
+      seen = next;
+      unseen = news;
+      return news.size;
+    },
+    go: () => toEnd(),
+    takesG: () => inPanel && reachable() && !inField() && !slk.top(),
+  };
+  slk.session = { end, reachable, active: () => inPanel && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k),
     working: () => drawn() && root.dataset.state === 'session-working', quiet: () => performance.now() - menuClosedAt < stillAfterMenu };
 })();

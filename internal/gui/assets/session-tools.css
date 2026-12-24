@@ -31,6 +31,9 @@
 [data-look="t3"] #session .sp-sum:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 [data-look="t3"] #session .sp-sum > svg.i { flex: none; position: relative; top: 2px; }
 [data-look="t3"] #session .sp-chev { opacity: 0; transition: transform 0.12s; }
+@media (prefers-reduced-motion: reduce) {
+  [data-look="t3"] #session .sp-chev { transition: none; }
+}
 [data-look="t3"] #session summary:is(:hover, :focus-visible) > .sp-chev,
 [data-look="t3"] #session details[open] > summary > .sp-chev { opacity: 1; }
 @media (hover: none) { [data-look="t3"] #session .sp-chev { opacity: 1; } }
@@ -69,6 +72,12 @@
    on, what it acts on in the line's quiet ink. .sp-scroll in the
    selector, so its gaps outrank the transcript's "p has no margin". */
 [data-look="t3"] #session .sp-scroll .sp-working { display: flex; align-items: baseline; gap: 7px; min-width: 0; margin: 3px auto; font: 400 13px/20px var(--label-face); color: var(--ink-muted); }
+/* It is the transcript's last line, under the line of the background
+   work (session-work.css). A transcript with no such line ends with the
+   line's room, empty: the turn that starts or ends changes its last
+   line, and what is above stays where it is, the background line too,
+   also in a transcript that is at its end. */
+[data-look="t3"] #session .sp-scroll:not(:has(> :is(.sp-working, .sp-wants)))::after { content: ''; display: block; height: 20px; margin: 3px auto; }
 [data-look="t3"] #session .sp-working > svg.i { position: relative; top: 2px; color: var(--blue); }
 [data-look="t3"] #session .sp-working > .sp-verb { font-weight: 500; color: var(--blue); }
 

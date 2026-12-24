@@ -346,8 +346,14 @@ d = await drawn();
   await sleep(200);
   f = await fold();
   check('a message of slk\'s that fits its line: a click and o open nothing', !f.open && f.cut === '' && f.lines === 1, f);
+  // o turned the newest line in view that opens instead: the line of the
+  // work before slk lost the session, above the message.
   h = await hints();
-  check('a message of slk\'s that fits its line, and no other fold in view: the key line names no o', !h.some((x) => x.startsWith('o ')) && h.includes('j k Scroll'), h);
+  await page.key('o');
+  await sleep(200);
+  const folded = await hints();
+  check('a message of slk\'s that fits its line is not o\'s: o opened the line of the work above it, the newest line in view that opens, and the key line says "o Fold"; o again folds that line and the key line says "o Open"',
+    h.includes('o Fold') && h.includes('j k Scroll') && folded.includes('o Open') && !folded.includes('o Fold'), [h, folded]);
   await show('continued');
   await intoPanel();
   d = await drawn();
@@ -494,8 +500,8 @@ d = await drawn();
     d.disabled && d.sendOff === true && d.placeholder === 'Connecting to the claude host…' && c.says === 0 && !d.foot.includes('Connecting'), { placeholder: d.placeholder, says: c.says, foot: d.foot });
   check('connecting: nothing slk does not know is drawn: no line where it lost the session, no line that says it works, no card, no End session, no "Next session"',
     !d.talk.includes('slk lost') && !d.talk.includes('Working') && !d.cards.length && !d.end && !d.opts.includes('Next session'), { talk: d.talk.slice(-160), cards: d.cards, opts: d.opts });
-  check('connecting: the key line names only the keys that do something: Scroll, Hide and Back to the thread; the options show no key',
-    JSON.stringify(d.hints) === JSON.stringify(['j k Scroll', 's Hide', 'Esc Back to the thread']) && c.keys === 0, { hints: d.hints, keys: c.keys });
+  check('connecting: the key line names only the keys that do something: o for the line of the work slk kept, Scroll, Hide and Back to the thread; the options show no key',
+    JSON.stringify(d.hints) === JSON.stringify(['o Open', 'j k Scroll', 's Hide', 'Esc Back to the thread']) && c.keys === 0, { hints: d.hints, keys: c.keys });
 }
 await page.shot('comes-back-connecting.png');
 from = s.posts.length;

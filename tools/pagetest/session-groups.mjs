@@ -78,7 +78,7 @@ const early = { groups: await groups(), at: await talkAt(), running: await seen(
 await show('steps-running');
 await until(async () => (await groups())[0]?.words.startsWith('Read 3 files'));
 await sleep(150);
-const running = { groups: await groups(), at: await talkAt(), running: await seen('#session .sp-scroll > .sp-working'), todos: await seen('#session .sp-todos'), own: await seen('#session .sp-scroll > details.sp-call > summary') };
+const running = { groups: await groups(), at: await talkAt(), running: await seen('#session .sp-scroll > .sp-working'), todos: await seen('#session .sp-todos'), own: await seen('#session .sp-turnwork > details.sp-call > summary') };
 check('while it reads, the reads before the one running fold under "Read 2 files", and the last line says the one running', early.groups.length === 1 && early.groups[0].words === 'Read 2 files' && !early.groups[0].open
   && early.running.length === 1 && early.running[0] === 'Reading internal/cache/cache_test.go', early);
 check('as more calls come, the same fold (same key) counts on; the to-do update ends the run: it is the turn\'s tasks row, a line of its own under the fold with no list in view, the edit after it a line of its own; the last line says the command that runs, and the panel stays at its end',
@@ -103,7 +103,7 @@ const openLater = await groups();
 check('a run the reader opened stays open as slk draws it again with more calls in it', openEarly[0].open && openLater[0].key === openEarly[0].key && openLater[0].words === 'Read 3 files and searched 1 time' && openLater[0].open && (await talkAt()).atEnd, { openEarly, openLater });
 await page.shot('session-groups-1440-open-running.png');
 await page.endHold();
-await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]')) d.open = false; return true; })()`);
+await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]:not(.sp-turnfold)')) d.open = false; return true; })()`);
 
 // ---------- the ask: its card in the dock, its call out of the fold ----------
 await show('steps-asks');
@@ -120,6 +120,13 @@ check('an ask: its card shows in the dock, never in a fold, and the call it asks
 // ---------- the ended turn: folded runs, a failure through its fold ----------
 await show('steps');
 await shownTexts(3);
+// The turn ended: its work folds under its line (session-stream.mjs
+// holds that), and a click on the line opens it for what follows.
+const TURN = '#session details.sp-turnfold';
+const turnFolded = await until(() => js(`document.querySelector('${TURN}')?.open === false`), 1500);
+await page.click(`${TURN} > summary`);
+const turnOpened = await until(() => js(`document.querySelector('${TURN}').open`), 1500);
+check('the ended turn\'s work is folded under its line, and a click on the line opens it', turnFolded && turnOpened, { turnFolded, turnOpened });
 await sleep(150);
 const ended = await groups();
 const failure = await js(`(() => { const f = document.querySelector('#session details.sp-group .sp-sum .sp-failed'); return f && f.getClientRects().length ? { text: f.textContent.trim(), shape: !!f.querySelector('svg path') } : null; })()`);
@@ -128,7 +135,7 @@ check('the ended turn folds each run under two of its kinds and its other action
   && ended[0].words === 'Read 3 files and searched 1 time' && ended[0].calls === 4 && titles[0] === 'Read 3 files, searched 1 time'
   && /^Edited 1 file, ran 2 commands and performed 1 other action ?1 failed$/.test(ended[1].words) && ended[1].calls === 4 && titles[1] === 'Edited 1 file, ran 2 commands, used 1 other tool', { ended, titles });
 check('a failed call shows on its folded row: a triangle and "1 failed"', failure?.text === '1 failed' && failure.shape, failure);
-const tasks = await seen('#session .sp-scroll > details.sp-call > summary');
+const tasks = await seen('#session .sp-turnwork > details.sp-call > summary');
 check('the turn\'s tasks row is a line of its own between the two runs, "Tasks 4/4" as the last update left it, and no list shows until it is opened; the push he allowed is a line of its own too',
   JSON.stringify(tasks) === JSON.stringify(['Tasks 4/4', 'Ran git push origin fix-cache']) && (await seen('#session .sp-todos')).length === 0
   && (await js(`document.querySelectorAll('#session .sp-scroll .sp-todos').length`)) === 1, tasks);
@@ -180,7 +187,7 @@ await page.key('Escape');
 
 // ---------- the reader's own opening moves the rows below: a press there waits ----------
 await show('steps');
-await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]')) d.open = false; const t = document.querySelector('#session .sp-scroll'); t.scrollTop = 0; return true; })()`);
+await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]:not(.sp-turnfold)')) d.open = false; const t = document.querySelector('#session .sp-scroll'); t.scrollTop = 0; return true; })()`);
 await sleep(600);
 await js(`(() => { window.__gToasts = []; const own = slk.toast; slk.toast = function (t, k) { window.__gToasts.push(String(t)); return own.call(this, t, k); }; return true; })()`);
 const firstOpens = page.whenTrue("!!document.querySelector('#session details.sp-group')?.open");
@@ -198,7 +205,7 @@ await page.endHold();
 // The turn waits on its ask: the newest fold in view is its second run's row.
 await show('steps-asks');
 await page.endHold(); // slk drew another state under the reader's keys
-await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]')) d.open = false; const t = document.querySelector('#session .sp-scroll'); t.scrollTop = t.scrollHeight; return true; })()`);
+await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]:not(.sp-turnfold)')) d.open = false; const t = document.querySelector('#session .sp-scroll'); t.scrollTop = t.scrollHeight; return true; })()`);
 await page.asReader('(slk.session.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
 await page.key('l');
 await until(() => js('slk.session.active()'), 1000);

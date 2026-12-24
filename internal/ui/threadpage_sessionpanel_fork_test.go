@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +61,106 @@ func TestSessionPanelOf(t *testing.T) {
 	}
 }
 
+// A line is a stretch of work's: what the session did between one of
+// his messages and his next, or the turn's end. A turn he wrote into
+// while it ran has two stretches, each with its line under its message:
+// the first says the time between his two messages, the second the time
+// from his second message to the turn's end, and while the turn runs it
+// counts on from his second message. A turn of one stretch keeps the
+// time Claude Code gave.
+func TestSessionPanelOf_EachStretchOfWorkHasItsLineUnderHisMessage(t *testing.T) {
+	k := pinned.Key{Team: "T1", Channel: "C1", Thread: "1700000000.000100"}
+	base := gui.SessionPanel{TeamID: "T1", ChannelID: k.Channel, ThreadTS: k.Thread}
+	tr := claudesession.NewTranscript(sessionKey(k), "/work/project", "first", fixAgo(60*time.Second))
+	say := func(text string, ago time.Duration) {
+		tr.Apply(streamLine(t, k, map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}}), fixAgo(ago))
+	}
+	use := func(id, command string, ago time.Duration) {
+		tr.Apply(streamLine(t, k, map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "tool_use", "id": id, "name": "Bash", "input": map[string]any{"command": command}}}}}), fixAgo(ago))
+		tr.Apply(streamLine(t, k, map[string]any{"type": "user", "message": map[string]any{"content": []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": "ok"}}}}), fixAgo(ago))
+	}
+	say("Looking.", 59*time.Second)
+	use("toolu_a", "go vet", 58*time.Second)
+	say("Vetted.", 50*time.Second)
+	tr.Prompted("second", fixAgo(40*time.Second))
+	use("toolu_b", "go test", 30*time.Second)
+	say("Done.", 5*time.Second)
+	// [first] [Looking.] [go vet] [Vetted.] [second] [go test] [Done.]
+	v := sessionPanelOf(base, tr, fixNow)
+	want := []gui.SessionTurn{
+		{At: 0, Under: true, Text: "Worked for 20 s", End: 4},
+		{At: 4, Under: true, Text: "Working for", Took: "40 s", Since: fixAgo(40 * time.Second).Unix(), Now: fixNow.Unix(), End: 7, Live: true, Key: 4},
+	}
+	if !slices.Equal(v.Turns, want) {
+		t.Errorf("while the turn runs:\n%+v\nwant\n%+v", v.Turns, want)
+	}
+	tr.Apply(streamLine(t, k, map[string]any{"type": "result", "subtype": "success", "duration_ms": 60000}), fixNow)
+	v = sessionPanelOf(base, tr, fixNow)
+	want[1] = gui.SessionTurn{At: 4, Under: true, Text: "Worked for 40 s", End: 7, Key: 4}
+	if !slices.Equal(v.Turns, want) || v.Items[7].Text != "" {
+		t.Errorf("once it ended:\n%+v\nwant\n%+v\nits end's item %+v", v.Turns, want, v.Items[7])
+	}
+	// His next message, between turns, with nothing under it yet: the
+	// stretch that runs is under it.
+	tr.Prompted("third", fixNow)
+	v = sessionPanelOf(base, tr, fixNow)
+	if n := len(v.Turns); n != 3 || v.Turns[2] != (gui.SessionTurn{At: 8, Under: true, Text: "Working for", Took: "0 s", Since: fixNow.Unix(), Now: fixNow.Unix(), End: 9, Live: true, Key: 8}) {
+		t.Errorf("his next message: %+v", v.Turns)
+	}
+}
+
+// A line that says background work ended starts a stretch as his
+// message does: what the session did on it is under that line's own
+// line. Work whose end slk never saw says that it worked, with no time.
+func TestSessionPanelOf_ABackgroundEndStartsAStretchAndAnUnseenEndHasNoTime(t *testing.T) {
+	k := pinned.Key{Team: "T1", Channel: "C1", Thread: "1700000000.000100"}
+	base := gui.SessionPanel{TeamID: "T1", ChannelID: k.Channel, ThreadTS: k.Thread}
+	v := sessionPanelOf(base, workReplayed(t, "background-work", k, 50, 20*time.Minute), fixNow)
+	ends := 0
+	for i, it := range v.Items {
+		if it.Kind != gui.SessionItemWork {
+			continue
+		}
+		ends++
+		if !slices.ContainsFunc(v.Turns, func(turn gui.SessionTurn) bool { return turn.At == i && turn.Under && !turn.Live && turn.End > i }) {
+			t.Errorf("the background end at %d (%s) starts no stretch: %+v", i, it.Text, v.Turns)
+		}
+	}
+	if ends != 4 {
+		t.Fatalf("%d background ends in the fixture, want 4", ends)
+	}
+	// His second message came at once after his first: the first has a
+	// line with nothing under it, the second the turn's work.
+	if v.Turns[0].At != 0 || v.Turns[0].End != 1 || v.Turns[1].At != 1 || !v.Turns[1].Under || !strings.HasPrefix(v.Turns[1].Text, "Worked for ") {
+		t.Errorf("his two messages: %+v", v.Turns[:2])
+	}
+	// The session went away in the middle of a turn: no end was seen.
+	tr := replayed(t, "plain", k, 6)
+	crash := hostEvents(t, "crash", k)
+	tr.Apply(crash[len(crash)-1], fixNow)
+	v = sessionPanelOf(base, tr, fixNow)
+	if len(v.Turns) != 1 || v.Turns[0].Text != "Worked" || v.Turns[0].Live || v.Turns[0].Took != "" || !v.Turns[0].Under || v.Turns[0].End != len(v.Items) {
+		t.Errorf("a turn whose end slk never saw: %+v (%d items)", v.Turns, len(v.Items))
+	}
+}
+
+// slk restarted while a turn ran and took the session up again in it:
+// the work it kept and the work that comes are one stretch, under his
+// message, with one line that says no time (slk did not see when the
+// stretch it finds running began).
+func TestSessionPanelOf_ATurnTakenUpAfterARestartGoesOnUnderTheSameLine(t *testing.T) {
+	k := pinned.Key{Team: "T1", Channel: "C1", Thread: "1700000000.000100"}
+	base := gui.SessionPanel{TeamID: "T1", ChannelID: k.Channel, ThreadTS: k.Thread}
+	was := replayed(t, "plain", k, 6)
+	tr := claudesession.Restored(sessionKey(k), lostFixtureRecord(pinned.StateWorking), was.Items, fixNow)
+	tr.Adopted(claudesession.HostSession{Key: sessionKey(k), Run: tr.Run, N: tr.Seen, InTurn: true}, fixNow)
+	v := sessionPanelOf(base, tr, fixNow)
+	want := gui.SessionTurn{At: 0, Under: true, Text: "Working", End: len(v.Items), Live: true}
+	if len(v.Turns) != 1 || v.Turns[0] != want || len(v.Items) != 3 {
+		t.Errorf("a turn taken up after a restart: %+v, want %+v (%d items)", v.Turns, want, len(v.Items))
+	}
+}
+
 // The part draws each turn's line where the turn began: an ended turn's
 // under its prompt, with its words taken from where its end stands; the
 // running turn's with how long it has worked and the two times the page
@@ -74,12 +175,12 @@ func TestSessionPanelOf_ATurnsLineStandsWhereTheTurnBegan(t *testing.T) {
 		t.Errorf("an ended turn: %+v, its end %+v", v.Turns, v.Items[5])
 	}
 	v = sessionPanelOf(base, replayed(t, "plain", k, 6), fixNow)
-	want := gui.SessionTurn{At: 0, Under: true, Text: "Working for", Took: "25 min 0 s", Since: fixAgo(25 * time.Minute).Unix(), Now: fixNow.Unix()}
+	want := gui.SessionTurn{At: 0, Under: true, Text: "Working for", Took: "25 min 0 s", Since: fixAgo(25 * time.Minute).Unix(), Now: fixNow.Unix(), End: 3, Live: true}
 	if len(v.Turns) != 1 || v.Turns[0] != want {
 		t.Errorf("a running turn: %+v, want %+v", v.Turns, want)
 	}
 	v = sessionPanelOf(base, replayed(t, "replaced", k, 9), fixNow)
-	if len(v.Turns) != 1 || v.Turns[0] != (gui.SessionTurn{At: 0, Under: true, Text: "Working for 24 min 0 s"}) {
+	if len(v.Turns) != 1 || v.Turns[0] != (gui.SessionTurn{At: 0, Under: true, Text: "Working for 24 min 0 s", End: 3, Live: true}) {
 		t.Errorf("a turn that waits: %+v", v.Turns)
 	}
 	tr := claudesession.NewTranscript(sessionKey(k), "/work/project", "go", fixNow)
@@ -703,7 +804,8 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		"halted-asked": {`data-state="halted"`, "<b>slk lost the session while it waited for your answer to:</b> May it run Bash: git push origin fix-cache?</span></p>", `<p class="sp-cnote">The question is gone too. Continue, and it asks again if it still needs to.</p>`, `<p class="sp-lost sp-lost-waits">`, "slk lost the session here.",
 			// The to-do entry it left in progress is one still to do.
 			`<li data-status="pending"><span class="sp-todomark" role="img" aria-label="To do">`},
-		"halted-why": {`data-state="halted"`, `<p class="sp-cnote">slk did not continue it by itself, because the claude host already runs 8 sessions. Stop one first.</p>`},
+		// What slk kept of a turn whose end it never saw is folded under a line with no time.
+		"halted-why": {`data-state="halted"`, `<p class="sp-cnote">slk did not continue it by itself, because the claude host already runs 8 sessions. Stop one first.</p>`, `</p></div><details class="sp-turnfold" data-fold="t0"><summary class="sp-turn"><span>Worked</span><svg class="i sp-chev"`, `</details></div></details><p class="sp-lost sp-lost-waits">`},
 		"continued":  {`data-state="session-working"`, `data-running="true"`, `<details class="sp-you sp-byslk" data-fold="s4"><summary><span class="sp-by">slk sent this by itself:</span> <span class="sp-said">Continue where you left off.`, `<p class="sp-lost"><svg`, "slk lost the session here. What it did after this is not shown."},
 		"continued-work": {`data-state="session-working"`, `<span>slk lost the session here.</span></p><div class="sp-lostwork"><p>It ran this in the background, which the session that comes back cannot reach:</p><ul><li><b>Command</b> <code>npm run dev -- --port 5173</code></li><li><b>Agent</b> <span>Review the cache code</span></li></ul></div><details class="sp-you sp-byslk"`,
 			"slk saw these running in the background:\n- command: npm run dev -- --port 5173\n- agent: Review the cache code\nStart again what you still need."},
@@ -714,18 +816,18 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		"halted-host-stopped":        {`data-state="halted"`, `<p class="sp-cnote">slk did not continue it by itself, because you stopped the claude host.</p>`, `data-action="continue-session" data-key="c"`},
 		"resume-refused":             {`data-state="stopped"`, `<span><b>Claude Code no longer has this session, so it cannot continue.</b></span></p><p class="sp-cnote">Its file is gone, perhaps past its 30 days.</p>`, `data-action="start-session" data-key="session">Start a new session`, "Done. You asked: "},
 		"continued-bypass":           {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, bypassMarkHTML, `<div class="sp-says" data-slot="says"><span class="sp-warn"><svg`, bypassWarningHTML + `</div><div class="sp-opts" data-slot="opts">`},
-		"continued-bypass-not-taken": {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, `<p class="sp-turn">slk continued it in Auto, the mode it ran in. Bypass permissions runs only in a start or a continue you press.</p>`, `aria-label="Mode: Auto">`},
+		"continued-bypass-not-taken": {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, `<p class="sp-info">slk continued it in Auto, the mode it ran in. Bypass permissions runs only in a start or a continue you press.</p>`, `aria-label="Mode: Auto">`},
 		"reconnecting":               {`data-state="session-working"`, `<span class="sp-host">· Reconnecting to the claude host…</span>`},
 		"stopped":                    {`data-state="stopped"`, "<span><b>Stopped by you.</b></span></p>", `<span class="sp-folder" title="/work/project">/work/project</span></span><span class="sp-places"><span class="sp-og">`, `<span class="sp-next">Next session</span>`, `<b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`},
 		"steps-running": {`data-state="session-working"`, `>Read 3 files and searched 1 time</span>`, `<span class="sp-verb">Tasks 1/4</span> <span class="sp-det" title="· Fix the stale entry"><span class="sp-w">·</span> <span class="sp-w">Fix</span> <span class="sp-w">the</span> <span class="sp-w">stale</span> <span class="sp-w">entry</span></span>`,
 			`<span class="sp-verb">Edited</span> <span class="sp-det" title="/work/project/internal/cache/cache.go"><span class="sp-w">internal/cache/cache.go</span></span>`,
-			`<span class="sp-verb">Running</span> <span class="sp-det" title="go test ./internal/cache/">go test ./internal/cache/</span></p></div><div class="sp-card"`, `<p class="sp-turn"><span>Working for <span class="sp-took" data-since="`},
+			`<span class="sp-verb">Running</span> <span class="sp-det" title="go test ./internal/cache/">go test ./internal/cache/</span></p></div><div class="sp-card"`, `<details class="sp-turnfold" data-fold="t0" data-live="true" open><summary class="sp-turn" tabindex="-1"><span>Working for <span class="sp-took" data-since="`},
 		"steps-asks": {`data-state="session-waits"`, "May it run <b>Bash</b> <code>git push origin fix-cache</code>?"},
 		"steps": {`title="Read 3 files, searched 1 time"><span class="sp-counts" data-forms="[&#34;Read 3 files and searched 1 time&#34;,&#34;Performed 4 actions&#34;]">Read 3 files and searched 1 time</span></span>`,
 			`title="Edited 1 file, ran 2 commands, used 1 other tool"><span class="sp-counts" data-forms="[&#34;Edited 1 file, ran 2 commands and performed 1 other action&#34;,&#34;Edited 1 file and performed 3 other actions&#34;,&#34;Performed 4 actions&#34;]">Edited 1 file, ran 2 commands and performed 1 other action</span></span>`, "1 failed</span>",
 			`<span class="sp-verb">Tasks 4/4</span><svg class="i sp-chev"`,
 			// His answer stands before the call it allowed.
-			`<span class="sp-verb">Allowed:</span> <span class="sp-det" title="run git push origin fix-cache">run git push origin fix-cache</span></p><details class="sp-call" data-fold="c14" data-opens="true"><summary class="sp-sum">`, `data-state="following"`, `</p></div><p class="sp-turn">Worked for 12 s</p><div class="sp-text">`},
+			`<span class="sp-verb">Allowed:</span> <span class="sp-det" title="run git push origin fix-cache">run git push origin fix-cache</span></p><details class="sp-call" data-fold="c14" data-opens="true"><summary class="sp-sum">`, `data-state="following"`, `</p></div><details class="sp-turnfold" data-fold="t0"><summary class="sp-turn"><span>Worked for 12 s</span><span class="sp-failed"><svg`, `</svg>1 failed</span><svg class="i sp-chev"`, `</pre></div></details></div></details><div class="sp-text"><p>Pushed. The fix is on`},
 		"prestart":             {`data-prestart="true"`, `<div class="sp-talk" data-slot="talk"></div>`, "<span><b>No session yet.</b></span></p>", `data-action="start-session" data-key="session">Start`, `<span class="sp-next">Next session</span>`},
 		"reading":              {`data-prestart="true"`, "Reading this thread"},
 		"nochrome":             {`<span class="sp-on">Chrome</span> <b>Not available on this Mac</b></button>`, `data-fixed="true"`},

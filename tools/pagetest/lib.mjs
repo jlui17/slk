@@ -1035,11 +1035,13 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     if (!r) throw new Error('nothing matches ' + selector);
     await b.mouse(r[0], r[1], true, modifiers);
   };
-  b.shot = async (name) => {
+  // fading: the frame is of a motion stopped part way, in which text
+  // fades out or in: its contrast is not measured.
+  b.shot = async (name, { fading = false } = {}) => {
     const r = await b.cdp('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shots, name), Buffer.from(r.data, 'base64'));
     await wholeOrGone(b, name);
-    if (process.env.PAGE_TEST_CONTRAST) await contrast(b, name);
+    if (process.env.PAGE_TEST_CONTRAST && !fading) await contrast(b, name);
   };
   // size sets the viewport, then has the browser draw a frame, which is
   // when it tells the page of the new size. The 250 ms after it is a

@@ -185,7 +185,7 @@ var sessionItemKind = map[claudesession.ItemKind]gui.SessionItemKind{
 	claudesession.ItemError:   gui.SessionItemError,
 	claudesession.ItemNote:    gui.SessionItemNote,
 	claudesession.ItemAnswer:  gui.SessionItemAnswer,
-	claudesession.ItemInfo:    gui.SessionItemTurn,
+	claudesession.ItemInfo:    gui.SessionItemInfo,
 	claudesession.ItemLost:    gui.SessionItemLost,
 	claudesession.ItemWorkEnd: gui.SessionItemWork,
 }

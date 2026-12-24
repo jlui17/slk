@@ -329,7 +329,7 @@ func TestTranscript_ReadsWhatTheFakeDoesNotSay(t *testing.T) {
 	tr.Apply(lineEvent(t, map[string]any{"type": "stream_event", "event": "not an object"}), t0)
 	sameItems(t, items(tr), []shown{
 		{Kind: ItemPrompt, Text: "go"},
-		{Kind: ItemError, Text: "Claude Code reported an error: authentication_failed"},
+		{Kind: ItemError, Text: "Claude Code reported an error: the sign-in failed"},
 		{Kind: ItemTool, Tool: "slack send_message"},
 		{Kind: ItemTool, Tool: "Grep", Detail: "func main"},
 		{Kind: ItemTool, Tool: "Bash", Detail: "set -e …"},
@@ -397,20 +397,47 @@ func TestTranscript_ATurnThatDidNoWorkHasNoTurnLine(t *testing.T) {
 
 func TestTurnEnd_WordsATurnByHowItEnded(t *testing.T) {
 	for _, c := range []struct {
-		l    line
-		want string
+		l        line
+		reported string
+		want     string
 	}{
-		{line{Subtype: "success", DurationMS: 41600}, "Worked for 42 s"},
-		{line{Subtype: "success", DurationMS: 317}, ""},
-		{line{Subtype: "success", DurationMS: 540}, "Worked for 1 s"},
-		{line{Subtype: "error_during_execution", IsError: true, DurationMS: 2600}, "Interrupted after 3 s"},
-		{line{Subtype: "success", IsError: true, DurationMS: 1000}, "Failed after 1 s: success"},
-		{line{Subtype: "error_max_budget_usd", IsError: true}, "Failed after 0 s: error_max_budget_usd"},
+		{line{Subtype: "success", DurationMS: 41600}, "", "Worked for 42 s"},
+		{line{Subtype: "success", DurationMS: 317}, "", ""},
+		{line{Subtype: "success", DurationMS: 540}, "", "Worked for 1 s"},
+		{line{Subtype: "error_during_execution", IsError: true, DurationMS: 2600}, "", "Interrupted after 3 s"},
+		// A failed turn says why in words, never in claude's code for it:
+		// claude's own sentence when the result has one, else what the
+		// result's kind means, else the error claude reported in the turn.
+		{line{Subtype: "error_max_turns", IsError: true, Errors: []string{"Reached the turn limit"}}, "rate_limit", "Failed after 0 s: Reached the turn limit"},
+		{line{Subtype: "error_max_turns", IsError: true, DurationMS: 62000}, "rate_limit", "Failed after 1 min 2 s: the turn limit was reached"},
+		{line{Subtype: "error_max_budget_usd", IsError: true}, "", "Failed after 0 s: the spending limit was reached"},
+		{line{Subtype: "success", IsError: true, DurationMS: 1000}, "rate_limit", "Failed after 1 s: the rate limit was reached"},
+		{line{Subtype: "success", IsError: true, DurationMS: 1000}, "", "Failed after 1 s"},
+		{line{Subtype: "error_some_new_kind", IsError: true, DurationMS: 1000}, "", "Failed after 1 s: some new kind"},
 	} {
-		if got := turnEnd(c.l); got != c.want {
-			t.Errorf("%+v: %q, want %q", c.l, got, c.want)
+		if got := turnEnd(c.l, c.reported); got != c.want {
+			t.Errorf("%+v, reported %q: %q, want %q", c.l, c.reported, got, c.want)
 		}
 	}
+}
+
+// An error claude reports is said in words, and a turn that then ends
+// failed with no reason of its own has that error for its reason. The
+// next turn does not.
+func TestTranscript_AFailedTurnsReasonIsTheErrorClaudeReported(t *testing.T) {
+	tr := NewTranscript(fixtureKey, "/work/project", "go", t0)
+	failed := map[string]any{"type": "result", "subtype": "success", "is_error": true, "duration_ms": 2000}
+	tr.Apply(lineEvent(t, map[string]any{"type": "assistant", "error": "rate_limit", "message": map[string]any{"content": []any{}}}), t0)
+	tr.Apply(lineEvent(t, failed), t0)
+	tr.Prompted("again", t0)
+	tr.Apply(lineEvent(t, failed), t0)
+	sameItems(t, items(tr), []shown{
+		{Kind: ItemPrompt, Text: "go"},
+		{Kind: ItemError, Text: "Claude Code reported an error: the rate limit was reached"},
+		{Kind: ItemTurnEnd, Text: "Failed after 2 s: the rate limit was reached"},
+		{Kind: ItemPrompt, Text: "again"},
+		{Kind: ItemTurnEnd, Text: "Failed after 2 s"},
+	})
 }
 
 func TestTranscript_AnOpenAskHoldsWaitsForYouUntilItIsAnsweredOrClaudeExits(t *testing.T) {

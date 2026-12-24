@@ -1005,12 +1005,14 @@ const scrollWriters = [
   ['pinneddrag.js', 'if (by) slk.ownScroll(list, (l) => { l.scrollTop += by; });', "the pinned sidebar's list: a row held near its top or bottom edge scrolls it, a few pixels a frame"],
   ['picker.js', 'if (s) slk.ownScroll(s, (x) => { x.scrollTop = top; });', "the picker's preview: the place it had, given back when slk draws the same thread again"],
   ['richview.js', 'if (layer.scrollTop !== area.scrollTop) slk.ownScroll(layer, (l) => { l.scrollTop = area.scrollTop; });', "a box's drawn text (the layer over its textarea): where the textarea's own scroll is, which is his or the browser's"],
-  ['session.js', 'const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });', "the Claude Code panel's transcript: at its newest line while he has it there"],
+  ['session.js', 'const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });', "the Claude Code panel's transcript: at its newest line while he has it there, and at his G or his press on its button to the end"],
   ['session.js', 'slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd ? t.scrollHeight : top; });', "the Claude Code panel's transcript: at its newest line, or at the line he has it at, while the box under it changes height"],
   ['session.js', 'slk.ownScroll(field, (f) => { f.scrollTop = showEnd ? f.scrollHeight : inside; });', "the Claude Code panel's box: its own text where he has it, or its end after he wrote at the end, while the box changes height"],
   ['session.js', "if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });", "the Claude Code panel's transcript: his j"],
   ['session.js', "else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });", "the Claude Code panel's transcript: his k"],
   ['session.js', 'if (above() > 0) slk.ownScroll(talk, (t) => { t.scrollTop -= above(); });', "the Claude Code panel's transcript: his r, click or o on a line of background work, its first line at the view's top when what it opened is taller than the view"],
+  ['session.js', 'if (talk.scrollTop !== at) slk.ownScroll(talk, (t) => { t.scrollTop = at; });', "the Claude Code panel's transcript: where it was, after the page shut a turn's fold and opened it again to measure it, before anything is drawn"],
+  ['session.js', 'if (by) slk.ownScroll(talk, (t) => { t.scrollTop += by; });', "the Claude Code panel's transcript, scrolled above its end: by what a turn's fold above his view lost or gained, so the line at the view's top stays where it is"],
   ['session.js', 'slk.ownScroll(talk, (t) => { t.scrollTop -= above; });', "the Claude Code panel's transcript at its end: short of the end by the few pixels, within what still counts as its end, that make the line at its top edge whole (trimTop)"],
 ];
 const keepCallers = [
@@ -1873,11 +1875,11 @@ const clockChanges = {
   'read.mjs:147': 'the skew: a minute with no input',
   'read.mjs:151': 'the skew: a minute more',
   'read.mjs:181': 'the skew: a minute with no input, in each box',
-  'session-sent.mjs:278': 'the page\'s 30 s wait for slk\'s word on a sent message made 700 ms; its other timers run as asked',
-  'session-stream.mjs:376': 'Date set to the second slk drew the frame at, so the page\'s clock agrees with slk\'s and the turn\'s line counts on',
-  'session-stream.mjs:379': 'Date three seconds on',
-  'session-stream.mjs:381': 'Date a minute on',
-  'session-stream.mjs:383': 'Date given back',
+  'session-sent.mjs:288': 'the page\'s 30 s wait for slk\'s word on a sent message made 700 ms; its other timers run as asked',
+  'session-stream.mjs:1208': 'Date set to the second slk drew the frame at, so the page\'s clock agrees with slk\'s and the turn\'s line counts on',
+  'session-stream.mjs:1211': 'Date three seconds on',
+  'session-stream.mjs:1213': 'Date a minute on',
+  'session-stream.mjs:1215': 'Date given back',
 };
 const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 {

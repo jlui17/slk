@@ -144,6 +144,7 @@ const (
 	SessionItemNote   SessionItemKind = "note"   // a line of claude's that is no JSON
 	SessionItemAnswer SessionItemKind = "answer" // the reader's answer to an ask
 	SessionItemLost   SessionItemKind = "lost"   // where slk lost the session's process
+	SessionItemInfo   SessionItemKind = "info"   // slk's word on the session
 )
 
 // SessionAsk is the open ask: May it run Tool on Detail?
@@ -261,8 +262,10 @@ func renderSessionPanel(v SessionPanel) string {
 	if v.Earlier > 0 {
 		fmt.Fprintf(&b, `<p class="sp-earlier">%s not shown.</p>`, esc(sessionPlural(v.Earlier, "earlier line")))
 	}
-	b.WriteString(sessionItemsHTML(v))
+	lines, now := sessionItemsHTML(v)
+	b.WriteString(lines)
 	b.WriteString(sessionWorkHTML(v)) // sessionwork.go
+	b.WriteString(now)
 	b.WriteString(`</div><div class="sp-card" data-slot="card">`)
 	switch {
 	case v.Ask != nil:
@@ -303,6 +306,9 @@ func sessionItemHTML(it SessionItem) string {
 			return ""
 		}
 		return `<p class="sp-turn">` + esc(it.Text) + `</p>`
+	case SessionItemInfo:
+		// No rule: the rule is the mark of a line of work.
+		return `<p class="sp-info">` + esc(it.Text) + `</p>`
 	case SessionItemError:
 		return `<p class="sp-error">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `<span>` + esc(it.Text) + `</span></p>`
 	case SessionItemLost:

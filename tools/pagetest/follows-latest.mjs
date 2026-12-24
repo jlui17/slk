@@ -426,8 +426,11 @@ for (const r of rows) {
 // box (toBox), above the band a theme's picture stands in over the box
 // (toBand: the box's top margin) and above the typing line (toLive, null
 // with none), its middle from the box's (off), whether it is within the
-// box's sides, its top, and its middle to press; null where the page
-// draws none.
+// box's sides, its top, and its middle to press; and how the stream fades
+// out under it: whether the stream has a mask (fade), how far up from its
+// foot the mask leaves nothing of it (clear), how far above that it is
+// whole again (whole), and how far the button's top edge stands over its
+// foot (over). null where the page draws none.
 const button = (id) => js(`(() => {
   const body = document.getElementById('${id}').parentElement;
   const b = body.querySelector('.dock .to-end > button');
@@ -438,7 +441,10 @@ const button = (id) => js(`(() => {
   const br = box.getBoundingClientRect();
   const live = [...body.querySelectorAll('.live-line')].find((l) => l.getClientRects().length);
   const round = (v) => Math.round(v * 10) / 10;
+  const stream = body.querySelector('.stream'), mask = getComputedStyle(stream).maskImage;
+  const stops = [...mask.matchAll(/calc\\(100% - ([\\d.]+)px\\)/g)].map((m) => Number(m[1]));
   return {
+    fade: mask !== 'none', clear: /rgba\\(0, 0, 0, 0\\) calc\\(100% - [\\d.]+px\\)\\)$/.test(mask) ? stops.at(-1) : 0, whole: stops[0] ?? 0, over: round(stream.getBoundingClientRect().bottom - r.top),
     shown, words: shown ? b.querySelector('span').textContent : '', cap: shown && b.querySelector('kbd').getClientRects().length > 0,
     toBox: round(br.top - r.bottom), toBand: round(br.top - parseFloat(getComputedStyle(box).marginTop) - r.bottom), toLive: live ? round(live.getBoundingClientRect().top - r.bottom) : null,
     off: round((r.left + r.right) / 2 - (br.left + br.right) / 2), within: r.left >= br.left && r.right <= br.right,
@@ -458,6 +464,11 @@ const ring = (id, token) => js(`(() => {
 // (the box, or the typing line when that shows), centred on the box and
 // within its sides.
 const placed = (b) => !!b && b.shown && Math.abs((b.toLive ?? b.toBox) - 8) <= 0.5 && Math.abs(b.off) <= 1 && b.within;
+// faded: while the button shows, the stream fades out to the column's
+// ground above it, so no message shows beside or behind the button:
+// nothing of the stream from 2 to 4 px over the button's top edge down,
+// and a fade over the 16 px above that.
+const faded = (b) => !!b && b.shown && b.fade && b.clear - b.over >= 2 && b.clear - b.over <= 4 && b.whole - b.clear === 16;
 // reads is the first message wholly in view in a stream, and its top
 // against the stream's.
 const reads = (id) => js(`(() => {
@@ -483,7 +494,7 @@ for (const [m, w, h] of [['thread', 1440, 900], ['slack', 1440, 900], ['thread',
   await wheel(-800);
   const read0 = await reads('stream');
   let b = await button('stream');
-  check(`${at}, nothing new: no button`, !!b && !b.shown, b);
+  check(`${at}, nothing new: no button, and the stream does not fade out above the box's own fade`, !!b && !b.shown && !b.fade, b);
 
   st.replies = 1;
   push('thread');
@@ -494,6 +505,7 @@ for (const [m, w, h] of [['thread', 1440, 900], ['slack', 1440, 900], ['thread',
   await page.shot(`follows-latest-${w}-${m}-one-new.png`);
   check(`${at}: a reply moves nothing he reads`, top !== null && Math.abs(top - read0.top) < 1, { read0, top });
   check(`${at}: a reply: the button says "1 new reply" with G's cap, its bottom edge 8 px above the reply box, centred on the box`, placed(b) && b.words === '1 new reply' && b.cap, b);
+  check(`${at}: a reply: the stream fades out above the button, so no message shows beside or behind it`, faded(b), b);
 
   st.replies = 3;
   push('thread');
@@ -510,6 +522,7 @@ for (const [m, w, h] of [['thread', 1440, 900], ['slack', 1440, 900], ['thread',
   b = await button('stream');
   top = await topOf('stream', read0.id);
   check(`${at}: a reply edited longer and a reply of his own: still "3 new replies", nothing he reads moved, and the button's bottom edge is 8 px above the typing line`, placed(b) && b.words === '3 new replies' && b.toLive !== null && top !== null && Math.abs(top - read0.top) < 1, { b, read0, top });
+  check(`${at}: with the typing line the button stands higher, and the stream fades out above it there`, faded(b), b);
 
   await page.shot(`follows-latest-${w}-${m}-three-new.png`);
   // A press on the button: G in that column.
@@ -517,7 +530,7 @@ for (const [m, w, h] of [['thread', 1440, 900], ['slack', 1440, 900], ['thread',
   await settle();
   b = await button('stream');
   let gap = await gapOf('stream');
-  check(`${at}: a press on the button: the stream is at its end, its newest message selected, the button gone`, gap < 1 && !!b && !b.shown && (await selected()) === (await lastOf('thread')), { gap, b, selected: await selected() });
+  check(`${at}: a press on the button: the stream is at its end, its newest message selected, the button gone and the fade with it`, gap < 1 && !!b && !b.shown && !b.fade && (await selected()) === (await lastOf('thread')), { gap, b, selected: await selected() });
   st.replies = 4;
   st.ownReply = false;
   push('thread');
@@ -783,7 +796,7 @@ for (const w of [1440, 760]) {
   await settle();
   const live = await button('stream');
   console.log(`${at}: two replies: the button ${JSON.stringify(b)}, with the typing line ${JSON.stringify(live)}`);
-  check(`${at}: two replies: "2 new replies", 8 px above the reply box and centred on it; with the typing line, 8 px above that`, slkLook && placed(b) && b.toLive === null && b.words === '2 new replies' && placed(live) && live.toLive !== null, { slkLook, b, live });
+  check(`${at}: two replies: "2 new replies", 8 px above the reply box and centred on it; with the typing line, 8 px above that; the stream fades out above it at each`, slkLook && placed(b) && b.toLive === null && b.words === '2 new replies' && placed(live) && live.toLive !== null && faded(b) && faded(live), { slkLook, b, live });
   // The cursor on it (i, Shift+Tab): the slk look's ring for a button.
   await page.key('i');
   await page.key('Tab', { shift: true });

@@ -51,14 +51,15 @@ func TestSessionWorkHTML_OneTaskByNameMoreCountedByKind(t *testing.T) {
 	got := sessionWorkHTML(many)
 	if !strings.Contains(got, `<details class="sp-group sp-workfold" data-fold="work"><summary class="sp-sum sp-work">`+sessionIcon("tool", "")+
 		`<span class="sp-sumw" title="Running in the background: 2 commands, 1 agent, 1 monitor, 2 tasks">Running in the background: `+
-		`<span class="sp-counts" data-forms="[&#34;2 commands, 1 agent and 3 others&#34;,&#34;2 commands and 4 others&#34;,&#34;6&#34;]">2 commands, 1 agent and 3 others</span></span>`+chev+`</summary>`) {
+		`<span class="sp-counts" data-forms="[&#34;2 commands, 1 agent and 3 others&#34;,&#34;2 commands and 4 others&#34;,&#34;6 tasks&#34;]">2 commands, 1 agent and 3 others</span></span>`+chev+`</summary>`) {
 		t.Errorf("many: %s", got)
 	}
 	// The forms the page chooses from, the longest first: two kinds and
-	// the others, one kind and the others, the number alone. No form is
-	// there twice.
-	for work, want := range map[string]string{"agent,agent": "2 agents|2", "monitor,command": "1 command and 1 monitor|1 command and 1 other|2",
-		"task,agent,monitor": "1 agent, 1 monitor and 1 other|1 agent and 2 others|3"} {
+	// the others, one kind and the others, how many tasks. Work of one
+	// kind has its count by that kind alone: its noun is the kind's. No
+	// form is there twice, and none is a bare number.
+	for work, want := range map[string]string{"agent,agent": "2 agents", "monitor,command": "1 command and 1 monitor|1 command and 1 other|2 tasks",
+		"task,agent,monitor": "1 agent, 1 monitor and 1 other|1 agent and 2 others|3 tasks"} {
 		var ws []SessionWork
 		for _, kind := range strings.Split(work, ",") {
 			ws = append(ws, SessionWork{Kind: kind, What: "x"})
@@ -135,7 +136,7 @@ func TestSessionWorkEndHTML_HasTheLinesShapes(t *testing.T) {
 	}
 	panel := workPanel()
 	panel.Items = []SessionItem{{Kind: SessionItemText, Text: "a"}, {Kind: SessionItemWork, Text: "Background agent stopped", Detail: "b"}}
-	if got := sessionItemsHTML(panel); !strings.Contains(got, `<details class="sp-group sp-workend" data-fold="w1">`) {
+	if got, _ := sessionItemsHTML(panel); !strings.Contains(got, `<details class="sp-group sp-workend" data-fold="w1">`) {
 		t.Errorf("in the transcript: %s", got)
 	}
 }
@@ -197,5 +198,25 @@ func TestSessionWorkHTML_ARowIsAToolCallsLine(t *testing.T) {
 	}
 	if strings.Contains(got, "sp-callbody") || strings.Contains(got, "sp-whole") {
 		t.Errorf("a row says its name again under its line: %s", got)
+	}
+}
+
+// While a turn runs with work in the background, the line of what runs
+// now is the transcript's last, under the background line: the turn's
+// end takes the last line away, and the background line stays where it
+// stood.
+func TestSessionWorkHTML_TheLineOfWhatRunsNowIsUnderIt(t *testing.T) {
+	v := sessionPanelOf(pinned.StateWorking)
+	v.Work = []SessionWork{{Kind: "command", What: "make watch"}}
+	v.Items = []SessionItem{{Kind: SessionItemYou, Text: "a"}, {Kind: SessionItemText, Text: "On it."}, tool("Bash", "go test")}
+	got := turnTalk(v)
+	if !strings.Contains(got, `<div class="sp-text"><p>On it.</p></div><details class="sp-group sp-workfold" data-fold="work" data-one="true">`) ||
+		!strings.Contains(got, sessionChevron+`</summary></details><p class="sp-working">`) || !strings.HasSuffix(got, `<span class="sp-det" title="go test">go test</span></p></div>`) {
+		t.Errorf("the line of what runs now is not the last, under the background line:\n%s", got)
+	}
+	// With no call running it says that it thinks, in the same place.
+	v.Items = v.Items[:2]
+	if got := turnTalk(v); !strings.Contains(got, sessionChevron+`</summary></details><p class="sp-working">`) || !strings.HasSuffix(got, `<span class="sp-verb">Thinking</span></p></div>`) {
+		t.Errorf("the line that says it thinks is not the last, under the background line:\n%s", got)
 	}
 }

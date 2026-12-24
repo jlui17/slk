@@ -351,6 +351,14 @@ func TestSessionAnswer_TheWaitingLineIsTheAsksAndNoCallBehindItIsDone(t *testing
 	if talk := between(got, `data-slot="talk">`, `<div class="sp-card"`); !strings.Contains(got, wants("/a.go")) || strings.Contains(talk, "Edited") || strings.Contains(talk, "Wants to read") {
 		t.Errorf("an ask about a call that is not the last:\n%s", got)
 	}
+	// An answer looks for its call in its own turn, as the ask does: a
+	// call of the turn before with the same words is not the one.
+	v = sessionPanelOf(pinned.StateWorking)
+	v.Items = []SessionItem{tool("Edit", "/a.go"), {Kind: SessionItemTurn}, {Kind: SessionItemYou, Text: "again"}, answer, {Kind: SessionItemText, Text: "Done."}}
+	got = renderSessionPanel(v)
+	if at, call := strings.Index(got, allowed("/a.go")), strings.Index(got, callLine(pen, "Edited", "/a.go")); at < call || call < 0 {
+		t.Errorf("his answer stands before a call of the turn before (answer at %d, call at %d):\n%s", at, call, got)
+	}
 }
 
 // A call that ran when the reader interrupted the turn says "Stopped",
@@ -482,32 +490,32 @@ func TestSessionCalls_AFileIsNamedFromTheSessionsFolder(t *testing.T) {
 	}
 }
 
-// A turn's line stands where the turn began: under the prompt it
-// answers, or above its first item. A running turn's line has its time
-// in a part of its own, with when it started and when slk drew it, for
-// the page to count on from; one that ended or waits has words alone. A
-// turn's line above a call ends the run of calls before it.
-func TestSessionTurns_ALineStandsWhereItsTurnBegan(t *testing.T) {
+// A stretch's line stands where the stretch began: under the message
+// that started it, or above its first item. A running one's line has
+// its time in a part of its own, with when it started and when slk drew
+// it, for the page to count on from; one that ended or waits has words
+// alone. A line above a call ends the run of calls before it.
+func TestSessionTurns_ALineStandsWhereItsStretchBegan(t *testing.T) {
 	v := sessionPanelOf(pinned.StateWorking)
 	v.Items = []SessionItem{
 		{Kind: SessionItemYou, Text: "first"}, tool("Read", "/a.go"), {Kind: SessionItemTurn},
 		tool("Bash", "go test"), {Kind: SessionItemText, Text: "On it."},
 	}
-	v.Turns = []SessionTurn{{At: 0, Under: true, Text: "Worked for 12 s"}, {At: 3, Text: "Working for", Took: "5 s", Since: 1700000000, Now: 1700000005}}
+	v.Turns = []SessionTurn{{At: 0, Under: true, Text: "Worked for 12 s", End: 2}, {At: 3, Text: "Working for", Took: "5 s", Since: 1700000000, Now: 1700000005, End: 5, Live: true, Key: 3}}
 	got := between(renderSessionPanel(v), `data-slot="talk">`, `<div class="sp-card"`)
-	turn := `<p class="sp-turn"><span>Working for <span class="sp-took" data-since="1700000000" data-now="1700000005">5 s</span></span></p>`
-	if want := `<div class="sp-you"><p>first</p></div><p class="sp-turn">Worked for 12 s</p><details class="sp-call" data-fold="c1">`; !strings.HasPrefix(got, want) {
-		t.Errorf("the ended turn's line is not under its prompt:\n%s", got)
+	turn := `<summary class="sp-turn" tabindex="-1"><span>Working for <span class="sp-took" data-since="1700000000" data-now="1700000005">5 s</span></span></summary>`
+	if want := `<div class="sp-you"><p>first</p></div><details class="sp-turnfold" data-fold="t0"><summary class="sp-turn"><span>Worked for 12 s</span>` + sessionChevron + `</summary><div class="sp-turnwork"><details class="sp-call" data-fold="c1">`; !strings.HasPrefix(got, want) {
+		t.Errorf("the ended stretch's line is not under its prompt:\n%s", got)
 	}
-	if want := `</details>` + turn + `<details class="sp-call" data-fold="c3">`; !strings.Contains(got, want) || strings.Contains(got, "sp-group") {
-		t.Errorf("the running turn's line is not between the two calls, each its own line:\n%s", got)
+	if want := `</details></div></details><details class="sp-turnfold" data-fold="t3" data-live="true" open>` + turn + `<div class="sp-turnwork"><details class="sp-call" data-fold="c3">`; !strings.Contains(got, want) || strings.Contains(got, "sp-group") {
+		t.Errorf("the running stretch's line is not between the two calls, each its own line:\n%s", got)
 	}
 	if strings.Count(got, `class="sp-turn"`) != 2 {
-		t.Errorf("the turn's end, moved to where the turn began, still draws where it stood:\n%s", got)
+		t.Errorf("the turn's end, moved to where its stretch began, still draws where it stood:\n%s", got)
 	}
-	v.Items, v.Turns = v.Items[:1], []SessionTurn{{At: 1, Text: "Working for 10 s"}}
-	if got := between(renderSessionPanel(v), `data-slot="talk">`, `<div class="sp-card"`); !strings.HasPrefix(got, `<div class="sp-you"><p>first</p></div><p class="sp-turn">Working for 10 s</p>`) {
-		t.Errorf("a turn with no item yet has no line after the last item:\n%s", got)
+	v.Items, v.Turns = v.Items[:1], []SessionTurn{{At: 1, Text: "Working for 10 s", End: 1, Live: true, Key: 1}}
+	if got := between(renderSessionPanel(v), `data-slot="talk">`, `<div class="sp-card"`); !strings.HasPrefix(got, `<div class="sp-you"><p>first</p></div><details class="sp-turnfold" data-fold="t1" data-live="true" open><summary class="sp-turn" tabindex="-1"><span>Working for 10 s</span></summary><div class="sp-turnwork"></div></details>`) {
+		t.Errorf("a stretch with no item yet has no line after the last item:\n%s", got)
 	}
 }
 

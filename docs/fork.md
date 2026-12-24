@@ -9053,16 +9053,57 @@ The frame (`index.html`, `page.css`, `page.js`):
   the line's 19 px, and the check measures against the line itself).
   It is opaque, on the ground each look raises over the page, with a
   1 px edge and a small shadow, and with the cursor on it it has the
-  ring each look gives a button. It shows only when something came in:
+  ring each look gives a button. In the t3 look a card's ground is one
+  shade from the page's, and in the Claude Code panel lines of text run
+  under the button, so there its ground and its edge are each a step
+  toward the ink (9% and 30%): it reads as a solid thing over the
+  lines, where it read as a gap in them. While it shows, the stream
+  fades out above it (toend.css, a mask on the stream): nothing of the
+  stream from the button's top edge and 2 to 4 px of air down, and an
+  eased ramp over the 16 px above that, so no line shows beside or
+  behind the button, where a line cut by the box stood on both sides
+  of it and another ran behind its upper half. A mask changes no
+  layout: the stream has the same height and scroll, and nothing moves
+  when the fade comes and goes with the button. Rejected: a fade of
+  24 px from the stream's foot (the button stands from 4 to 32 px over
+  the foot, so a line still showed behind its upper half); a fade
+  whenever he is above the end (it is there for the button, and comes
+  and goes with it by one selector, with no state of its own); a
+  gradient of the ground's colour laid over the stream (it has to span
+  the stream from a holder as wide as the box, and to know each place's
+  ground). It shows only when something came in:
   shown whenever he is above the end, as T3 Code's "Scroll to end" is,
   its appearing would say nothing. Rejected: a holder on the stream's
   bottom edge with the button a fixed count above it, which sat inside
-  the messages and off the box's axis in the slk look. `follows-latest.mjs`
-  checks all of it: 18 changes with the reader at the end by his wheel
+  the messages and off the box's axis in the slk look.
+  The Claude Code panel's transcript has the same button, from the same
+  code: a place tells toend.js the stream it scrolls, what it calls what
+  comes in, how many came in, what a press does and when G is its key
+  (session.js, `slk.session.end`). There it says "2 new lines", stands
+  over the panel's box, and G in the panel puts the transcript at its
+  end. A line is one as he reads the transcript: a text, a call, a row
+  of calls, his answer to an ask, an end of background work. slk draws
+  a line again as it changes (a row takes the next call, the tasks row
+  moves on), so a line counts when it is new or says other words than
+  when he saw it, and a row that grew below him is one line. The turn's
+  line, the line that says what runs now, the background lines and his
+  own messages are not counted, nor what a shut turn holds, nor the
+  work of an ended turn he opens from above the end, which came in
+  long ago. Rejected
+  for the transcript: the column's count, the messages after the last
+  one he saw, which has nothing to count when a row of calls grows in
+  place. `session-stream.mjs` checks the panel's: no button at the end
+  or when only the line that says what runs now changes, the count and
+  its drop, the cap with the keys in the panel and out of it, its place,
+  that it is made and styled as the thread's, that it is solid, the
+  fade above it at 1440 and 760 and that the fade moves nothing, G and
+  the press.
+  `follows-latest.mjs` checks all of the columns': 18 changes with the reader at the end by his wheel
   in the thread view (the Claude Code panel beside the thread and under
   it) and the Slack view, three of them after each other way to the
   end; the button's count, cap, place (both looks, the typing line, a
-  theme's band, a taller box), ring and ways out in both columns; his
+  theme's band, a taller box), the fade above it (both looks, the
+  typing line), ring and ways out in both columns; his
   own message and edit; and a key typed in a tall box by a reader just
   above the end.
 - **What he reads stays where it is** when a stream's content grows or
@@ -17004,9 +17045,9 @@ end moves while it does.
   it after): "Allowed: run git push" takes the place of the line that
   asked, and the push runs under it. A call he denied has no line: his
   answer says what did not run. The call an answer belongs to is the
-  nearest one before it with its tool and what it acts on, not the item
-  before it: one message can make several calls, and the later ones
-  wait behind the one that asks.
+  nearest one before it in its turn with its tool and what it acts on,
+  not the item before it: one message can make several calls, and the
+  later ones wait behind the one that asks.
 - **The line that waits is the ask's own.** While an ask is open the
   transcript's last line says what the ask wants ("Wants to edit
   a.go"), worded from the ask and not from the transcript's last call,
@@ -17114,56 +17155,261 @@ rule).
 
 ### The session panel's turns (T3 Code's "Working for 12s")
 
-Each turn has one line, under the prompt that started it, as T3 Code
-has its "Working for 12s" header: "Working for 12 s" while it runs,
-counted on each second, standing still at how long it had worked while
-it waits on an ask (the header's word and the ask's card say that it
-waits; a third "Waits for you" in one view said nothing more), and
+Each of the reader's messages has one line of work under it, as T3 Code
+has its "Working for 12s" header: "Working for 12 s" while the work
+runs, counted on each second, standing still at how long it had worked
+while it waits on an ask (the header's word and the ask's card say that
+it waits; a third "Waits for you" in one view said nothing more), and
 at the same place once it ended "Worked for 12 s", "Interrupted after
-3 s" or "Failed after 1 min 2 s: …". The line is there from the turn's
-first moment, so the end of a turn adds no line and moves none.
+3 s" or "Failed after 1 min 2 s: …". The line is there from the first
+moment, so the end of the work adds no line.
 
+- **A line belongs to a stretch of work** (`sessionTurnsOf`,
+  threadpage_sessionitems_fork.go): what the session did between one of
+  his messages and his next, or the turn's end. A message he sends
+  while a turn runs ends the stretch above it and starts one, so no
+  message of his is followed by two lines, and none of the work stands
+  under no line. A line that says background work ended ("Background
+  command finished: …") starts a stretch as his message does: the turn
+  Claude Code starts for it stands under that line, and the line itself
+  is in no fold. Where slk lost the session a stretch ends too.
+- **What a line says once its stretch ended**: a turn of one stretch
+  says what Claude Code said of the turn ("Worked for 12 s", how it
+  ended and why); a stretch his next message ended says the time
+  between the two messages; a turn's last of several says the time
+  from his message to the turn's end, with how the turn ended
+  (`claudesession.TurnEndAfter`); one whose end slk never saw (its
+  process went, or slk was away) says "Worked" and no time.
 - **The transcript keeps where the turn began** (`claudesession`,
   turn.go): a turn runs while the session works or waits on an ask,
   from the act or event that set it working (the reader's prompt, or
   claude's first line of a turn it starts by itself) to its result. It
   keeps the turn's first item and when it started (`Turn`), and the
-  turn's end keeps how far back that item is (`Item.Span`). A prompt
-  sent while a turn runs starts no turn where it stands.
-- **The panel draws the line by those** (`sessionTurnsOf`,
-  sessionturns.go): under the turn's prompt, or above claude's first
-  line when the turn has no prompt. A turn slk did not see start (a
-  session taken up after a restart, a turn the host's replay tells of)
-  says "Working", with no time: the host's events carry no time of
-  their own, and a replay comes all at once when slk is back.
+  turn's end keeps how far back that item is (`Item.Span`). That is
+  how a line knows that the stretch under his message is in a turn
+  that began earlier, and where a turn with no message begins.
+- **A turn slk did not see start** (a session taken up after a
+  restart, a turn the host's replay tells of) says "Working", with no
+  time: the host's events carry no time of their own, and a replay
+  comes all at once when slk is back. It goes on under the line of the
+  stretch slk kept: his message still has one line.
+- **A turn that failed says why once, in words.** Its line has the
+  failure's mark, as a failed call has: a triangle and the words in
+  amber (`claudesession.TurnFailed`), cut at the line's end and whole
+  in its title. T3 Code writes it in red; here no meaning is on red,
+  and none on colour alone. The reason is claude's own sentences when
+  the result has them, else what the result's kind means, else the
+  error claude reported in the turn, each said as a person would
+  (`errorWords`: "the rate limit was reached", never `rate_limit`).
+  The line keeps its reason open and shut, so its width does not
+  change, and an error under it that says no more than that reason is
+  not drawn (`sessionSaidByLine`: the error's words after its colon
+  are the line's reason); an error that says anything else is drawn,
+  and so is every error while the turn runs, whose line gives no
+  reason yet. A failed stretch that is that one error is its line
+  alone, with no chevron.
+  No recorded real session has a failed turn; the shapes are Claude
+  Code's own types (an error's code on the assistant line, a result of
+  the kind "success" with `is_error`, or a kind such as
+  `error_max_turns`).
 - **The time has a space before its unit** ("12 s", "1 min 5 s"), as
   every age T3Slack writes has ("12 min", "18 h"), where T3 Code writes
   "12s": one spelling within the page.
 - **The page counts on, slk's clock ruling.** The line carries when the
-  turn started and when slk drew it (`data-since`, `data-now`, Unix
+  stretch started and when slk drew it (`data-since`, `data-now`, Unix
   seconds). session.js counts on from there each second and after each
   draw, in slk's words (`claudesession.Took`: "12 s", "1 min 5 s"),
   only for a line slk drew while the page's clock agreed with slk's to
   within 90 s: a page whose clock is elsewhere shows slk's own figure,
   which slk draws again at each of the session's lines. Go and the page
   both use whole seconds, so a draw does not step the figure back.
-- A turn that ended well in under half a second has no words: a
-  command Claude Code answers itself did no work to time (`/context` in
-  a session of 2.1.355 run for this: `duration_ms` 317, `num_turns` 0),
-  and "Worked for 0 s" said it had. The fake claude answers at once, so
-  it says its turn took 12 s longer than it did (`TURN_MS`), and its
-  recordings in `internal/claudesession/testdata` say the same.
+- A turn that ended well in under half a second did no work to time (a
+  command Claude Code answers itself: `/context` in a session of
+  2.1.355 run for this, `duration_ms` 317, `num_turns` 0), and "Worked
+  for 0 s" said it had: its line says "Worked". The fake claude answers
+  at once, so it says its turn took 12 s longer than it did
+  (`TURN_MS`), and its recordings in `internal/claudesession/testdata`
+  say the same.
+- **slk's own words on the session are no line of work**
+  (`SessionItemInfo`: "40 lines while slk was away are not shown."):
+  the line's quiet words with no rule. The rule is the mark of a line
+  of work.
 
-Measured and rejected: the time as a line after the turn's reply (it
-came only at the end, and a running turn said "Working" with no time),
-and a figure counted by the page alone from its own clock (a page on
-another machine, or one whose clock is off, would count a wrong time
-with nothing to say so).
+Limits: what comes outside a turn with nothing that started it (a
+background agent's lines between turns) has no line, and stands open.
+While slk waits for the host's word on a session it restored, the work
+it kept is folded under "Worked"; it opens again when the host says
+the session runs.
 
-Checks: `internal/claudesession`'s `TestTurn_*`; `internal/gui`'s
-`TestSessionTurns_*`; `session-stream.mjs` (the line's place and words
-in every frame, an ended and an interrupted turn, the count on a page
-whose clock is slk's and on one whose clock is not).
+Measured and rejected: one line for a whole turn (the work after his
+message in the middle of a turn then stood under no line and never
+folded, and with two messages the line counted under the first while
+the work came under the second); the time as a line after the turn's
+reply (it came only at the end, and a running turn said "Working" with
+no time); and a figure counted by the page alone from its own clock (a
+page on another machine, or one whose clock is off, would count a
+wrong time with nothing to say so).
+
+Checks: `internal/claudesession`'s `TestTurn_*` and
+`TestTranscript_AFailedTurnsReasonIsTheErrorClaudeReported`;
+`internal/ui`'s `TestSessionPanelOf_EachStretchOfWorkHasItsLineUnderHisMessage`
+and its neighbours; `internal/gui`'s `TestSessionTurns_*`;
+`session-stream.mjs` (the line's place and words in every frame, an
+ended, an interrupted and a failed turn, his message in the middle of
+a turn, the count on a page whose clock is slk's and on one whose
+clock is not).
+
+### A turn's work folds under its line (T3 Code's "Worked for 12s")
+
+When a stretch of work ends, all of it but its reply folds under its
+line, as T3 Code folds a finished turn under "Worked for 12s": the
+transcript then reads as his message, "Worked for 12 s" and the reply.
+A click on the line, or `o`, opens the work under it, every line where
+it stood while the work ran. A line with nothing under it goes.
+
+- **slk draws the fold** (`sessionTurnsAt`, `sessionTurnFoldHTML`,
+  sessionturns.go): the line is the `summary` of a `details` whose
+  body (`.sp-turnwork`) holds the stretch's lines. The text after its
+  last call is the reply and stays out, from the moment it arrives, so
+  the reply is one element while the work runs and after it (a text
+  that a call then follows goes into the fold, as a new element at the
+  same place: a selection in it is lost). The line that says what runs
+  now is the transcript's last line, after the reply, and the line of
+  what runs in the background is after that: both are outside the fold.
+- **Calls that failed under a shut line are a count on the line**:
+  "Worked for 12 s", then a triangle and "1 failed" in amber, then the
+  chevron, the mark a row of calls has for the same thing. The call is
+  in its own row when the line is open. A failed turn's line counts
+  none: it is the failure's amber already, and what failed is under it.
+- **While the stretch runs the fold is open and does not fold**
+  (`data-live`): its line has no chevron and takes no click. A line
+  that takes no press takes no keyboard: a running line and a line
+  drawn gone are no Tab stop (`tabindex="-1"`, which goes in the draw
+  that makes the line one that opens), and a click on one leaves the
+  keyboard off it (session.js), so the ring is never on a line while
+  the key line says `o` opens another. A turn he
+  interrupted is drawn open while it is the newest (`data-stopped`):
+  what it was doing when he stopped it is what he looks for. He can
+  fold it.
+- **An ended stretch's line shows its chevron at rest**, right after
+  what it says, as T3 Code's "Worked for 12s" line does: the shut line
+  is all there is of the work, so it says that it opens. A call's line
+  shows its chevron under the pointer, under the keys and while open.
+- **The line's box is a call's**: its words and chevron, 4 px wider at
+  the left and 6 px at the right, so the focus ring has one shape on
+  every line that opens and stops before the rule. The rule is the
+  fold's own ground across the line's middle, and the line's box
+  covers it with the panel's ground to 5 px past its right edge
+  (session.css).
+- **The page folds the work when the stretch ends** (`settleTurns`,
+  `foldTurn`, session.js). The fold's element and the box of its work
+  are kept through a draw (`slk.keyed`'s deep keys), so the page sees a
+  fold that was running and now is not, and closes it itself. slk's
+  HTML says only that the stretch ended.
+- **The fold is a motion.** The `details` closes from its foot over
+  180 ms while its work fades, to the height it has shut (its line,
+  18 px), which the page measures first by shutting and opening it
+  before anything is painted. What follows the fold rides up with it
+  and rests where the motion brought it. The box of the work closes to
+  nothing with the fold, the gap over it with it, and cuts what is
+  under its own foot; the fold itself cuts nothing. The ring of a line the keyboard is on stands
+  3 px out of the fold's top edge, and `overflow-y: clip` on the fold
+  cut the ring's top edge for the 180 ms. Rejected, both measured:
+  `overflow-clip-margin` on the fold (it does nothing when one axis
+  alone is clipped), and a `clip-path` in the clip's place (what it
+  hides still counts as the transcript's height, so at a tall
+  transcript's end the reply rode up 96 px in the motion and came
+  back). With
+  `prefers-reduced-motion: reduce`, and when the work is out of view,
+  it folds in one step.
+- **A line with nothing under it goes when its stretch ends.** A
+  reply that needed no work has the line "Working for 4 s" under his
+  message while it comes (the line is there from the first moment, so
+  no line comes in above a sentence he is reading). At the end slk
+  draws that fold gone (`data-gone`, shown only while open), and the
+  page folds the line away by the fold's own rules: the same 180 ms,
+  the line fading as the fold closes to nothing, one step with reduced
+  motion, waiting while it is in his view when he has scrolled up. The
+  reply rides up by the line's room, 26 px: the line's 18 px and 8 px
+  of gap that stood between it and the reply. The fold closes to 1 px
+  and its foot's margin takes the rest (to -9 px), because a box with
+  no height lets the gaps on its two sides fall into one, which put
+  the reply 8 px too high until the motion ended. A stretch with no
+  work whose turn failed or was interrupted keeps its line, with no
+  chevron: it says how the turn ended.
+- **In a transcript taller than the panel, at its end, the reply stays
+  where it stood**: the browser holds the transcript at its end as it
+  gets shorter, and what is above the fold comes down. Measured through
+  the motion the reply is within half a pixel of its place (the
+  scroll is whole pixels, the fold's height is not) and in it at rest.
+  The top trim's 4 px of slack does not scroll while a fold moves.
+  When the transcript is taller than the panel before the fold and
+  shorter after, the reply stays for as long as what is left is taller
+  than the panel and then rides up; no rule of its own holds it.
+- **The transcript ends with the room of the line that says what runs
+  now**, whether it has that line or not (session-tools.css): that
+  line goes when the turn ends, and at a tall transcript's end the
+  reply came down 23 px with it. It is the transcript's last line,
+  under the line of the background work (`sessionItemsHTML` hands it to
+  the panel apart from the lines, and the panel draws it after
+  `sessionWorkHTML`): the turn's end takes the last line away and puts
+  its room there, so the background line stays where it stood, at the
+  draw and at rest (0 px in a short transcript and at a tall one's
+  end). Rejected: that line above the background line, which read as
+  the turn and then what goes on beside it, and which the turn's end
+  moved up by the room (30 px) in the draw before the fold's motion.
+- **The fold waits while he reads the work.** It stays open at the
+  stretch's end while a line of the work is open, the keyboard or a
+  selection is in the work, or he has scrolled up and the work is in
+  his view. It folds when none of these holds any more (he shut the
+  line and the keyboard left, the selection went, he scrolled back to
+  the end), and when his next message begins a stretch. The pointer
+  resting over the work does not hold it: it rests somewhere all day.
+- **His message in the middle of a turn ends the stretch above it.**
+  As slk draws the message, the new stretch's line comes under it, so
+  the line that says what runs now stands lower by the line's room
+  (21 px under a bubble the page had drawn already, as it does under
+  any new line), and the work above the message folds as an ended
+  stretch does: in a transcript shorter than the panel his message and
+  what is under it ride up by what the fold lost (106 px in the check's
+  turn); at a tall transcript's end the line that says what runs now
+  stays where it stood and what is above comes down.
+- **Scrolled up, with the work above his view**, the fold shuts in one
+  step and the page scrolls the transcript by what the fold lost
+  (`turnTo`, through `slk.ownScroll`): the line at the top of his view
+  stays where it is.
+- **A fold he turned keeps his choice** (`turns`, by thread and fold):
+  one he opened stays open through every draw; an interrupted one he
+  folded stays folded.
+- **`o` turns one line** (`foldOfO`): the line the keyboard is on (its
+  ring: a line he clicked or went to with Tab), or else the newest line
+  in view that opens. The key line says what `o` does to that line,
+  "Open" or "Fold". A line that runs and a line that is going are not
+  `o`'s.
+
+Rejected: a failed call drawn a second time under the shut line (a
+failure was said twice, and `o` had to be routed round the copy); a
+line that comes only with the stretch's first piece of work (it would
+come in above a sentence he is reading in the middle of a reply); slk
+drawing an ended fold shut, with nothing done by the page (the reply
+jumps in one step, and a line he had open closes under him); boxes
+that keep their children's margins in (`display: flow-root` on the
+work), which would put a line up to 13 px from where it stood before
+(a line's margins no longer meet its neighbour's), where plain blocks
+leave an open fold's lines exactly where the flat transcript had them
+(session-stream.mjs compares each frame); the line's words as text
+straight in the `summary` (`slk.keyed` keeps a deep element's child
+elements, not its text: "Worked for 12 s" went blank).
+
+Checks: `internal/gui`'s `TestSessionTurnFold_*` (what is in the fold,
+what stays out, the count, the gone line); `session-stream.mjs` (the
+fold at the turn's end and by click and `o`, the key line's word for
+`o`, the motion at set times, reduced motion, a tall transcript at its
+end, one taller before and shorter after, each way the fold waits, his
+next message, his message in the middle of a turn, both scrolled-up
+cases, a turn with work in the background, and the line with nothing
+under it in each of those); `session-sent.mjs` (his own bubble as slk
+draws his message in the middle of a turn).
 
 ### The reader's message shows before slk has it
 
@@ -17182,13 +17428,15 @@ that draw; before, nothing showed for that long.
 
 - **slk's own draw takes its place.** The page's bubble is slk's
   markup and box, so the bubble slk draws stands at the same left, top,
-  width and height, and no line moves. slk counts the reader's prompts
+  width and height, and no line moves. (A message sent while a turn
+  works ends the stretch above it: that work folds as slk draws the
+  message, and the bubble is that much higher; see the fold.) slk counts the reader's prompts
   in the whole transcript (`Transcript.Prompts`, the part's
   `data-prompts`), and the page takes its own bubble away when that
   count has passed what it was at his press, or at slk's first draw
   after it said it took the message.
 - **Its place is the one it keeps.** It stands at the transcript's end
-  above the line that says what runs now and the background line. A
+  above the background line and the line that says what runs now. A
   prompt sent while a call runs is kept before that call in the
   transcript (`Transcript.Prompted`): the call is the last line while
   it runs, so the prompt does not move when the call is done.
@@ -17425,8 +17673,9 @@ the box**.
   of the kind it counts first. The words start at one x in every form,
   under the gap the turn's "Worked for" has above it.
 - **One task** is on the line by its name: "Running in the background:
-  npm run dev", with "started 11 min ago" at the line's right end. The
-  line does not count it. A task that is not a command has its kind
+  npm run dev", with "11 min ago" at the line's right end (the footer's
+  age without its "started": the name has that room). The line does
+  not count it. A task that is not a command has its kind
   before its name: "Running in the background: agent Write the cache
   tests" (likewise monitor, task).
 - **A name is in the line's own face and ink**, whatever its kind
@@ -17469,9 +17718,12 @@ the box**.
   (`sessionWorkCount`, in the line's `data-forms`), and the page says
   the first that fits the line whole (`fitForms`, as for a run's row):
   two kinds and the others; one kind and the
-  others, "3 commands and 6 others"; the number alone, "9", which is
-  what the panel beside the thread in a window 1100 wide holds. Only
-  the number can end in an ellipsis. Before, the line was cut where the
+  others, "3 commands and 6 others"; how many in all, "9 tasks" (Claude
+  Code's own word for whatever runs in the background), which is what
+  the panel beside the thread in a window 1100 wide holds. Work of one
+  kind is counted by that kind alone ("9 commands"). Only the last form
+  can end in an ellipsis. The shortest form was the bare number, and
+  "Running in the background: 64" did not say 64 of what. Before, the line was cut where the
   room ended, inside a clause ("22 commands, 14 …"); and before that it
   named every kind and wrapped to a second line in the narrowest panel,
   the one header of the transcript that did. The others are "others"
@@ -17644,8 +17896,8 @@ Not shown, and why:
   before.
 - **"Waiting" beside "Running".** T3 Code says it for work its own MCP
   tool marked as awaited; the stream has no such mark.
-- **Ticking seconds.** The age is in the footer's words ("started 11
-  min ago") and moves each minute.
+- **Ticking seconds.** The age is in the footer's words ("11 min ago")
+  and moves each minute.
 - **The word "command" before one command.** A command reads as one;
   an agent's, a monitor's or a task's name does not say what it is, so
   those have their kind before it.

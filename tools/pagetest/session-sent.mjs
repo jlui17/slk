@@ -4,6 +4,10 @@
 // runs now, his bubble an outline with the quiet ink and a dotted ring
 // at its left. slk's own draw of the message takes the bubble's place,
 // filled: the same box at the same place, and no line above it moves. A
+// message sent while the turn works ends the stretch of work above it
+// (sessionturns.go): as slk draws the message that work folds under its
+// line, the bubble that much higher, and the new stretch's line comes
+// under the bubble, above the line that says what runs now. A
 // message slk refuses, cannot send, or says nothing of in time keeps its
 // place and its box: the ring gives way, where it stood, to a triangle
 // and "Not sent" in amber, whose title holds slk's reason; nothing comes
@@ -179,7 +183,7 @@ for (const w of [1440, 1100, 760]) {
     real.mine?.text === TEXT && !real.mine.pending && !real.mine.mark && !real.mine.outline && real.mine.ink === 'bold' && same(real.mine.box, at.mine.box) && real.mine.lines === at.mine.lines && moved(at.lines.slice(0, -1), real.lines).length === 0
     && real.lines.filter((l) => l.kind === 'sp-you').length === 2, { was: at.mine?.box, is: real.mine?.box, moved: moved(at.lines.slice(0, -1), real.lines) });
   check(`${w} wide: under it the turn's line and "Thinking" are new lines, below everything that stood`,
-    real.lines.at(-2).kind === 'sp-turn' && real.lines.at(-2).words === 'Working for 0 s' && real.lines.at(-1).words === 'Thinking' && real.lines.length === at.lines.length + 2, real.lines.slice(-3));
+    real.lines.at(-2).kind === 'sp-turnfold' && real.lines.at(-2).words === 'Working for 0 s' && real.lines.at(-1).words === 'Thinking' && real.lines.length === at.lines.length + 2, real.lines.slice(-3));
 }
 check('at 760 the message is more than one line in its bubble: the measures above are of a bubble that wraps', (await mine()).lines >= 2, await mine());
 await sized(1440);
@@ -196,10 +200,16 @@ for (const [from, to, now] of [['stream-17', 'stream-queued', 'Running go test .
     { mine: at.mine, last: at.lines.slice(-2), moved: moved(before.slice(0, -1), at.lines), turning: at.turning });
   await settle(req, 'done');
   await show(to);
+  // His message ended the stretch above it: its work folds, over a moment.
+  await until(() => js(`document.querySelector('#session details.sp-turnfold')?.open === false`), 1500);
+  await sleep(150);
   const real = { lines: await lines(), mine: await mine() };
-  check(`slk draws it (${now}): slk's bubble where his own stood (${at.mine?.box.join(', ')}), and no line of the transcript moved, the line that says what runs now among them`,
-    real.mine?.text === TEXT && !real.mine.pending && same(real.mine.box, at.mine.box) && moved(at.lines.filter((l) => l.kind !== 'sp-pending'), real.lines.filter((l) => l.kind !== 'sp-you' || l.words !== TEXT)).length === 0
-    && same(real.lines.at(-1), at.lines.at(-1)), { was: at.mine?.box, is: real.mine?.box, lines: [at.lines.slice(-2), real.lines.slice(-2)] });
+  const took = Math.round((at.lines[1].height - real.lines[1]?.height) * 10) / 10, across = (m) => [m?.box[0], m?.box[2], m?.box[3]];
+  check(`slk draws it (${now}): his message ends the stretch of work above it, which folds under its line (${took} px shorter), and slk's bubble is his own that much higher, with the same left, width and height. Under it stands the new stretch's line, "Working for 0 s", and the line that says what runs now is the transcript's last still, 21 px under that line's top`,
+    real.mine?.text === TEXT && !real.mine.pending && same(across(real.mine), across(at.mine)) && took > 20 && Math.abs(at.mine.box[1] - real.mine.box[1] - took) <= 0.5
+    && real.lines.map((l) => l.kind).join() === 'sp-you,sp-turnfold,sp-you,sp-turnfold,sp-working' && real.lines[1].height === 18 && /^Worked for \d+ s/.test(real.lines[1].words) && real.lines[3].words === 'Working for 0 s'
+    && real.lines[4].words === now && real.lines[4].height === at.lines.at(-1).height && Math.abs(real.lines[4].top - real.lines[3].top - 21) <= 0.1,
+    { was: at.mine?.box, is: real.mine?.box, took, lines: [at.lines, real.lines] });
 }
 
 // ---------- slk's count of his prompts says the message is drawn ----------

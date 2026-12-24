@@ -373,39 +373,39 @@ func TestSessionWorkFixtures_ShowTheirStates(t *testing.T) {
 		return `</svg>Background command failed:</span> ` + workWhat(what) + chevron + `</summary></details>`
 	}
 	for name, want := range map[string][]string{
-		"work-one":          {`data-state="following"`, one, oneLine("", "npm run dev", "started 11 min ago")},
-		"work-onelong":      {one, oneLine("", workLongCommand, "started 11 min ago")},
-		"work-onelongword":  {one, oneLine("", workLongWord, "started 11 min ago")},
+		"work-one":          {`data-state="following"`, one, oneLine("", "npm run dev", "11 min ago")},
+		"work-onelong":      {one, oneLine("", workLongCommand, "11 min ago")},
+		"work-onelongword":  {one, oneLine("", workLongWord, "11 min ago")},
 		"work-onelongended": {`data-state="following"`, `<details class="sp-group sp-workend" data-fold="w`, ended("Background command finished", workLongCommand), "The dev server exited: code 0."},
 		"work-notime":       {`data-state="following"`, one, oneLine("", "npm run dev", "")},
 		"work-failed":       {`data-state="following"`, failedEnd, failedWords, failed("make deploy ENV=staging"), "The deploy failed: exit code 2."},
-		"work-working":      {`data-state="session-working"`, `class="sp-working"`, counts(toolIcon, "2 commands and 1 monitor", "2 commands, 1 monitor", "2 commands and 1 other", "3")},
-		"work-many": {`data-state="following"`, counts(toolIcon, "2 commands, 1 agent and 1 other", "2 commands, 1 agent, 1 monitor", "2 commands and 2 others", "4"), `<span class="sp-sumw" title="Ran 2 commands, started 1 monitor, started 1 agent"><span class="sp-counts" data-forms="[&#34;Ran 2 commands, started 1 agent and performed 1 other action&#34;,&#34;Ran 2 commands and performed 2 other actions&#34;,&#34;Performed 4 actions&#34;]">Ran 2 commands, started 1 agent and performed 1 other action</span></span>`,
+		"work-working":      {`data-state="session-working"`, `class="sp-working"`, counts(toolIcon, "2 commands and 1 monitor", "2 commands, 1 monitor", "2 commands and 1 other", "3 tasks")},
+		"work-many": {`data-state="following"`, counts(toolIcon, "2 commands, 1 agent and 1 other", "2 commands, 1 agent, 1 monitor", "2 commands and 2 others", "4 tasks"), `<span class="sp-sumw" title="Ran 2 commands, started 1 monitor, started 1 agent"><span class="sp-counts" data-forms="[&#34;Ran 2 commands, started 1 agent and performed 1 other action&#34;,&#34;Ran 2 commands and performed 2 other actions&#34;,&#34;Performed 4 actions&#34;]">Ran 2 commands, started 1 agent and performed 1 other action</span></span>`,
 			call("Bash", "npm run dev"), call("Agent", `Audit the <b>auth</b> module & its "tokens"`), call("Monitor", "tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR"),
-			row("Command", "npm run dev", "started 13 min ago") + row("Command", hostile, "started 11 min ago") +
-				row("Agent", `Audit the <b>auth</b> module & its "tokens"`, "started 7 min ago") + row("Monitor", "tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR", "started 9 min ago")},
-		"work-agents": {counts(claudeIcon, "2 agents", "2 agents", "2"), `>Started 2 agents</span>`, call("Agent", "Review the cache code") + chevron + `</summary>`, call("Agent", "Write the cache tests") + chevron + `</summary>`,
-			row("Agent", "Review the cache code", "started 17 min ago") + row("Agent", "Write the cache tests", "started 15 min ago")},
+			row("Command", "npm run dev", "13 min ago") + row("Command", hostile, "11 min ago") +
+				row("Agent", `Audit the <b>auth</b> module & its "tokens"`, "7 min ago") + row("Monitor", "tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR", "9 min ago")},
+		"work-agents": {counts(claudeIcon, "2 agents", "2 agents"), `>Started 2 agents</span>`, call("Agent", "Review the cache code") + chevron + `</summary>`, call("Agent", "Write the cache tests") + chevron + `</summary>`,
+			row("Agent", "Review the cache code", "17 min ago") + row("Agent", "Write the cache tests", "15 min ago")},
 		"work-agentfailed": {`>Started 2 agents</span></span><span class="sp-failed">`, call("Agent", "Review the cache code") + chevron + `</summary>`,
-			call("Agent", "Write the cache tests") + ` <span class="sp-failed">` + triangle + `failed</span>` + chevron + `</summary>`, one, oneLine("agent ", "Review the cache code", "started 17 min ago")},
-		"work-long": {counts(toolIcon, "3 commands, 2 agents and 4 others", "3 commands, 2 agents, 2 monitors, 2 tasks", "3 commands and 6 others", "9"), row("Command", "make watch", ""),
-			row("Agent", "Compare the three caching strategies in the design notes and say which one fits the kiosk's offline mode", "started 5 min ago"),
-			row("Monitor", "Watch the staging queue for stuck jobs", "started 4 min ago"),
-			row("Task", "Nightly search index rebuild", "started 3 min ago") + row("Task", "Export the March orders to the warehouse sheet", "started 2 min ago") + `</div></details>`},
-		"work-ages": {counts(toolIcon, "1 command, 1 agent and 2 others", "1 command, 1 agent, 1 monitor, 1 task", "1 command and 3 others", "4"),
-			row("Command", "npm run dev", "started 3 d ago") + row("Agent", "Index the photo archive", "started 5 h ago") +
-				row("Monitor", "Watch the staging queue for stuck jobs", "started 59 min ago") + row("Task", "Nightly search index rebuild", "started a moment ago")},
-		"work-counts": {counts(toolIcon, "22 commands, 14 agents and 28 others", "22 commands, 14 agents, 12 monitors, 16 tasks", "22 commands and 42 others", "64")},
-		"work-some":   {counts(toolIcon, "2 commands and 1 monitor", "2 commands, 1 monitor", "2 commands and 1 other", "3"), ended("Background agent finished", `Audit the <b>auth</b> module & its "tokens"`), "The audit has two findings."},
+			call("Agent", "Write the cache tests") + ` <span class="sp-failed">` + triangle + `failed</span>` + chevron + `</summary>`, one, oneLine("agent ", "Review the cache code", "17 min ago")},
+		"work-long": {counts(toolIcon, "3 commands, 2 agents and 4 others", "3 commands, 2 agents, 2 monitors, 2 tasks", "3 commands and 6 others", "9 tasks"), row("Command", "make watch", ""),
+			row("Agent", "Compare the three caching strategies in the design notes and say which one fits the kiosk's offline mode", "5 min ago"),
+			row("Monitor", "Watch the staging queue for stuck jobs", "4 min ago"),
+			row("Task", "Nightly search index rebuild", "3 min ago") + row("Task", "Export the March orders to the warehouse sheet", "2 min ago") + `</div></details>`},
+		"work-ages": {counts(toolIcon, "1 command, 1 agent and 2 others", "1 command, 1 agent, 1 monitor, 1 task", "1 command and 3 others", "4 tasks"),
+			row("Command", "npm run dev", "3 d ago") + row("Agent", "Index the photo archive", "5 h ago") +
+				row("Monitor", "Watch the staging queue for stuck jobs", "59 min ago") + row("Task", "Nightly search index rebuild", "a moment ago")},
+		"work-counts": {counts(toolIcon, "22 commands, 14 agents and 28 others", "22 commands, 14 agents, 12 monitors, 16 tasks", "22 commands and 42 others", "64 tasks")},
+		"work-some":   {counts(toolIcon, "2 commands and 1 monitor", "2 commands, 1 monitor", "2 commands and 1 other", "3 tasks"), ended("Background agent finished", `Audit the <b>auth</b> module & its "tokens"`), "The audit has two findings."},
 		"work-ended": {`data-state="following"`, failedEnd, failed(hostile), ended("Background monitor finished", "tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR"),
 			ended("Background command stopped", "npm run dev"), "I stopped the dev server."},
 		"work-failures": {`data-state="following"`, failedWords, claudeIcon + `<span class="sp-endw sp-failed">`, `</svg>Background agent failed:</span> ` + workWhat(`Audit the <b>auth</b> module & its "tokens"`), failed(hostile),
 			`</svg>Background monitor failed:</span> ` + workWhat("tail -n 200 -f /var/log/kiosk/deploy.log | grep --line-buffered ERROR"), "The monitor failed: the deploy log is gone.",
 			ended("Background command stopped", "npm run dev")},
-		"work-taskended":    {`data-state="following"`, ended("Background task finished", "Nightly search index rebuild"), "The search index is rebuilt.", one, oneLine("", "npm run dev", "started 11 min ago")},
+		"work-taskended":    {`data-state="following"`, ended("Background task finished", "Nightly search index rebuild"), "The search index is rebuilt.", one, oneLine("", "npm run dev", "11 min ago")},
 		"work-endthentools": {`data-state="following"`, ended("Background command finished", workLongCommand), "Now look at the cache", `>Read 3 files and searched 1 time</span>`},
 		"work-reconnected": {`data-state="following"`, ended("Background agent finished", "Review the cache code"),
-			one, oneLine("agent ", "Write the cache tests", "started 15 min ago")},
+			one, oneLine("agent ", "Write the cache tests", "15 min ago")},
 		"work-unknown": {`data-state="following"`, "40 lines while slk was away are not shown.", `<p class="sp-work" data-known="false"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/>`, says + `not known, slk missed lines</span></p>`},
 	} {
 		for _, w := range want {
@@ -449,7 +449,7 @@ func TestSessionWorkOf_AStoppedSessionShowsNone(t *testing.T) {
 	k := pinned.Key{Team: "T1", Channel: "C1", Thread: "1700000000.000100"}
 	base := gui.SessionPanel{TeamID: "T1", ChannelID: k.Channel, ThreadTS: k.Thread}
 	was := workReplayed(t, "agents", k, 15, 20*time.Minute)
-	if v := sessionPanelOf(base, was, fixNow); len(v.Work) != 2 || v.Work[0].ID == "" || v.Work[0] != (gui.SessionWork{ID: v.Work[0].ID, Kind: "agent", What: "Review the cache code", Started: "started 17 min ago"}) {
+	if v := sessionPanelOf(base, was, fixNow); len(v.Work) != 2 || v.Work[0].ID == "" || v.Work[0] != (gui.SessionWork{ID: v.Work[0].ID, Kind: "agent", What: "Review the cache code", Started: "17 min ago"}) {
 		t.Fatalf("running: %+v", v.Work)
 	}
 	tr := claudesession.Restored(sessionKey(k), claudesession.Record{State: was.State, ItemsRun: was.Run, ItemsN: was.Seen}, was.Items, fixNow)
