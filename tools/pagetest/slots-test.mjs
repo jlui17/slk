@@ -4,16 +4,19 @@
 // asked, a killed holder's slot comes back and a killed waiter's ticket
 // holds nobody up, a quiet taker waits for a quiet moment and keeps it,
 // a landing's taker goes ahead of the waiters and breaks none of those
-// rules, and a folder that cannot be written fails the taker instead of
-// letting it run. No Chrome and no page: it takes no slot of the
-// machine's.
+// rules, a quiet waiter that a landing's slots leave no quiet moment for
+// is passed by the waiters behind it until they do, a waiter that runs
+// the copy of slots.mjs from before that keeps every rule beside one
+// that runs this one, and a folder that cannot be written fails the
+// taker instead of letting it run. No Chrome and no page: it takes no
+// slot of the machine's.
 //
 //   node tools/pagetest/slots-test.mjs   (tools/page-test.sh runs every check)
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { take, status, QUIET_OTHERS } from './slots.mjs';
+import { take, status, MACHINE_MAX, QUIET_OTHERS } from './slots.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const names = (dir, sub) => fs.readdirSync(path.join(dir, sub));
@@ -22,10 +25,12 @@ const names = (dir, sub) => fs.readdirSync(path.join(dir, sub));
 // the cap max, writes its pid and how many slots it then saw held to
 // dir/log, holds for holdMs (or until it is killed), and gives it back.
 // It is a landing's when PAGE_TEST_LANDING=1 says so, and asks for a
-// quiet slot when PAGE_TEST_QUIET=1 does, as a check is and does.
+// quiet slot when PAGE_TEST_QUIET=1 does, as a check is and does. It
+// takes its slot with the copy of slots.mjs at copy, when given one.
 if (process.argv[2] === 'taker') {
-  const [dir, max, holdMs] = process.argv.slice(3);
-  const slot = await take({ dir, max: Number(max), quiet: process.env.PAGE_TEST_QUIET === '1', what: 'a stand-in taker' });
+  const [dir, max, holdMs, copy] = process.argv.slice(3);
+  const slots = copy ? await import(copy) : { take };
+  const slot = await slots.take({ dir, max: Number(max), quiet: process.env.PAGE_TEST_QUIET === '1', what: 'a stand-in taker' });
   fs.appendFileSync(path.join(dir, 'log'), `${process.pid} ${names(dir, 'held').length}\n`);
   await sleep(holdMs === 'forever' ? 2 ** 31 - 1 : Number(holdMs));
   slot.release();
@@ -45,8 +50,8 @@ const folder = (name) => {
   return dir;
 };
 const takers = [];
-const taker = (dir, max, holdMs, { landing = false, quiet = false } = {}) => {
-  const child = spawn(process.execPath, [self, 'taker', dir, String(max), String(holdMs)], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...(landing && { PAGE_TEST_LANDING: '1' }), ...(quiet && { PAGE_TEST_QUIET: '1' }) } });
+const taker = (dir, max, holdMs, { landing = false, quiet = false, copy = '' } = {}) => {
+  const child = spawn(process.execPath, [self, 'taker', dir, String(max), String(holdMs), ...(copy ? [copy] : [])], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...(landing && { PAGE_TEST_LANDING: '1' }), ...(quiet && { PAGE_TEST_QUIET: '1' }) } });
   child.ended = new Promise((r) => child.on('exit', (code, signal) => r(code ?? signal)));
   takers.push(child);
   return child;
@@ -66,6 +71,9 @@ const until = async (fn, ms = 10_000) => {
 // settles says whether promise p settled within ms.
 const settles = (p, ms) => Promise.race([p.then(() => true, () => true), sleep(ms).then(() => false)]);
 const empty = (dir) => ['choosing', 'queue', 'held'].every((sub) => !names(dir, sub).length);
+// got is the slot p answers with, or false when it has none by ms from
+// now.
+const got = async (p, ms = 3000) => (await settles(p, ms)) && (await p);
 
 // ---------- many takers at once ----------
 {
@@ -304,6 +312,176 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   check(`a landing's second run, asked for quiet with all ${max} slots held and ${WAITERS} waiters in line, is first in line: with ${QUIET_OTHERS} holders left and ${max - QUIET_OTHERS} slots free no waiter takes one, at ${QUIET_OTHERS - 1} it takes its own, and each waiter takes one after it`,
     first && waits && codes.every((c) => c === 0) && pids(dir)[0] === second.pid && log(dir).length === WAITERS + 1 && !names(dir, 'queue').length, { first, waits, codes, second: second.pid, log: log(dir), status: status(dir) });
   for (const h of holders) h.release();
+}
+
+// ---------- a quiet waiter with no quiet moment to come while a landing runs ----------
+{
+  const LANDING = 8;
+  const dir = folder('landing-holds-quiet-waits');
+  const max = MACHINE_MAX;
+  const landing = [];
+  for (let i = 0; i < LANDING; i++) landing.push(await take({ dir, max, landing: true }));
+  const quiet = take({ dir, max, quiet: true });
+  const plain = [await got(take({ dir, max }))];
+  check(`with a landing holding ${LANDING} of ${max} slots, a quiet waiter that is first of the others can have none whatever they do, and a waiter that asked after it takes one of the free slots`, !!plain[0] && !(await settles(quiet, 0)), status(dir));
+  check("status says which held slots are a landing's, and that the quiet waiter is passed", status(dir).held.filter((h) => h.landing).length === LANDING && status(dir).waiting[0]?.passed === true, status(dir));
+  for (let i = 0; i < max - LANDING - 1; i++) plain.push(await got(take({ dir, max })));
+  const order = [];
+  const over = ['first', 'second'].map((n) => take({ dir, max }).then((s) => (order.push(n), s)));
+  check(`the waiters that pass it take up to the cap of ${max} and no further`, plain.every(Boolean) && !(await settles(Promise.race(over), 700)) && status(dir).held.length === max, status(dir));
+  plain.pop()?.release?.();
+  const one = (await settles(over[0], 3000)) && !(await settles(over[1], 700));
+  plain.pop()?.release?.();
+  check('and in the order they asked: of two that wait on the cap, the first takes the first slot to come free and the second the next', one && (await settles(over[1], 3000)) && same(order, ['first', 'second']), { one, order, status: status(dir) });
+  if (order.length === 2) plain.push(...(await Promise.all(over)));
+  while (landing.length > QUIET_OTHERS + 1) landing.pop().release();
+  plain.push(await got(take({ dir, max })));
+  check(`with the landing down to ${QUIET_OTHERS + 1} slots it is still passed`, !!plain.at(-1) && !(await settles(quiet, 0)), status(dir));
+  landing.pop().release();
+  const late = take({ dir, max });
+  check(`with the landing at ${QUIET_OTHERS} it could be served once the others end, so it is passed no more: a waiter that asks now waits behind it with ${max - status(dir).held.length} slots free, and status says so`, !(await settles(Promise.race([quiet, late]), 700)) && status(dir).waiting[0]?.passed === false, status(dir));
+  for (const s of plain) s?.release?.();
+  const q = await got(quiet);
+  check(`and it takes its slot once those that passed it have ended, with ${QUIET_OTHERS} others beside it`, !!q && q.others === QUIET_OTHERS, q ? { others: q.others } : status(dir));
+  check(`while it holds it, the waiter behind it waits at ${QUIET_OTHERS} others beside the quiet one`, !(await settles(late, 700)), status(dir));
+  landing.pop().release();
+  const l = await got(late);
+  check(`and takes its slot once ${QUIET_OTHERS - 1} others are left`, !!l && l.others === QUIET_OTHERS, l ? { others: l.others } : status(dir));
+  for (const s of [...landing, q, l]) s?.release?.();
+}
+{
+  // An older copy of slots.mjs writes no word of a landing in a held
+  // slot's note, so its slots are nobody's landing here.
+  const dir = folder('held-by-an-older-copy');
+  const max = MACHINE_MAX;
+  const files = Array.from({ length: 8 }, (_, i) => path.join(dir, 'held', `${process.pid}-0000000${i}`));
+  for (const f of files) fs.writeFileSync(f, JSON.stringify({ pid: process.pid, since: Date.now(), what: 'held as an older copy writes it' }));
+  const quiet = take({ dir, max, quiet: true });
+  const behind = take({ dir, max });
+  check("a held slot whose note names no landing is not a landing's: with 8 such slots held the waiter behind a quiet one waits, as it did before waiters passed one", !(await settles(Promise.race([quiet, behind]), 700)) && status(dir).waiting[0]?.passed === false, status(dir));
+  for (const f of files) fs.rmSync(f);
+  for (const s of [await got(quiet), await got(behind)]) s?.release?.();
+}
+{
+  const dir = folder('landing-ahead-of-the-passers');
+  const max = QUIET_OTHERS + 3;
+  const landing = [];
+  for (let i = 0; i < QUIET_OTHERS + 1; i++) landing.push(await take({ dir, max, landing: true }));
+  const quiet = take({ dir, max, quiet: true });
+  const passed = [await got(take({ dir, max })), await got(take({ dir, max }))];
+  const order = [];
+  const waiter = take({ dir, max }).then((s) => (order.push('waiter'), s));
+  const another = take({ dir, max, landing: true }).then((s) => (order.push('landing'), s));
+  passed[0]?.release?.();
+  const waits = !(await settles(Promise.race([another, waiter]), 700));
+  passed[1]?.release?.();
+  const both = await settles(Promise.all([another, waiter]), 3000);
+  check("a landing's taker goes ahead of the waiters that pass a quiet one: with one slot free it takes none and neither does the waiter, which passes a quiet waiter and no landing's, and with two free it takes its slot and then the waiter does",
+    passed.every(Boolean) && waits && both && same(order, ['landing', 'waiter']) && status(dir).held.length === max && !(await settles(quiet, 0)), { passed: passed.map(Boolean), waits, both, order, status: status(dir) });
+  for (const s of [...landing, ...(both ? await Promise.all([another, waiter]) : [])]) s.release();
+  (await got(quiet))?.release?.();
+}
+{
+  const dir = folder('landing-holders-killed');
+  const max = MACHINE_MAX;
+  const holders = Array.from({ length: QUIET_OTHERS + 1 }, () => taker(dir, max, 'forever', { landing: true }));
+  await until(() => log(dir).length === holders.length);
+  const quiet = take({ dir, max, quiet: true });
+  const plain = await got(take({ dir, max }));
+  for (const h of holders) h.kill('SIGKILL');
+  const q = await got(quiet, 5000);
+  check(`a landing's holders that were killed hold no slot: a quiet waiter that was passed while ${holders.length} of them held one takes its slot within 5 s, beside the one waiter that passed it, and their files are gone`, !!plain && !!q && q.others === 1 && names(dir, 'held').length === 2, { passed: !!plain, quiet: q ? { others: q.others } : false, held: names(dir, 'held') });
+  for (const s of [plain, q]) s?.release?.();
+}
+
+// ---------- beside a waiter that runs the copy from before ----------
+// A checkout that has not taken the change runs the copy of slots.mjs it
+// has: BEFORE is the last commit whose copy let no waiter pass a quiet
+// one.
+{
+  const BEFORE = 'e28290249';
+  const older = path.join(tmp, 'older', 'slots.mjs');
+  fs.mkdirSync(path.dirname(older));
+  const shown = spawnSync('git', ['-C', path.dirname(self), 'show', `${BEFORE}:tools/pagetest/slots.mjs`], { encoding: 'utf8' });
+  fs.writeFileSync(older, shown.stdout);
+  check(`(git has the copy of slots.mjs at ${BEFORE}, and it differs from this one)`, shown.status === 0 && shown.stdout.includes('export async function take(') && shown.stdout !== fs.readFileSync(new URL('./slots.mjs', import.meta.url), 'utf8'), { status: shown.status, stderr: shown.stderr });
+  {
+    const dir = folder('older-waiters');
+    const max = MACHINE_MAX;
+    const landing = [];
+    for (let i = 0; i < 8; i++) landing.push(await take({ dir, max, landing: true }));
+    const quiet = taker(dir, max, 600, { quiet: true, copy: older });
+    await until(() => names(dir, 'queue').length === 1);
+    const passes = await got(take({ dir, max }));
+    const old = taker(dir, max, 'forever', { copy: older });
+    await until(() => names(dir, 'queue').length === 2);
+    let oldFirst = false;
+    const behind = take({ dir, max }).then((s) => ((oldFirst = names(dir, 'held').some((h) => h.startsWith(`${old.pid}-`))), s));
+    await sleep(700);
+    check("a quiet waiter that runs the older copy is passed like any other, a waiter of the older copy behind it waits as it always did, and so does a waiter of this copy that asked after that one: it passes a quiet waiter and no other", !!passes && !log(dir).length && !(await settles(behind, 0)) && names(dir, 'held').length === 9, { passed: !!passes, log: log(dir), status: status(dir) });
+    passes?.release?.();
+    while (landing.length > QUIET_OTHERS) landing.pop().release();
+    const quietTook = await until(() => pids(dir)[0] === quiet.pid, 3000);
+    for (const s of landing) s.release();
+    const b = await got(behind, 5000);
+    const codes = await ends([quiet], 5000);
+    check(`with the landing at ${QUIET_OTHERS} slots and nothing else held the older quiet waiter takes its slot, then the older waiter, then the one behind it`, quietTook && same(codes, [0]) && !!b && oldFirst && same(pids(dir), [quiet.pid, old.pid]), { quietTook, codes, oldFirst, log: log(dir), status: status(dir) });
+    b?.release?.();
+    old.kill('SIGKILL');
+  }
+  {
+    const dir = folder('older-cleans');
+    const holder = taker(dir, 1, 'forever', { landing: true });
+    await until(() => log(dir).length === 1);
+    const waiter = taker(dir, 1, 0, { copy: older });
+    await until(() => names(dir, 'queue').length === 1);
+    holder.kill('SIGKILL');
+    const [code] = await ends([waiter], 5000);
+    check("a waiter of the older copy reads a landing's held slot as a slot, and takes it within 5 s of its holder being killed", code === 0 && same(pids(dir), [holder.pid, waiter.pid]) && empty(dir), { code, log: log(dir), held: names(dir, 'held') });
+  }
+  {
+    // A landing holds LANES slots while quiet waiters of both copies
+    // ask, then a waiter of this copy, then plain waiters of both; then
+    // its LANES lanes of EACH takers go on beside them.
+    const [CAP, LANES, EACH, PLAIN, QUIET] = [8, 5, 3, 8, 2];
+    const dir = folder('older-and-this-at-once');
+    const isQuiet = (name) => name.endsWith('.quiet');
+    let [most, mostBesideQuiet, ended] = [0, 0, false];
+    const sampled = (async () => {
+      while (!ended) {
+        const held = names(dir, 'held');
+        most = Math.max(most, held.length);
+        if (held.some(isQuiet)) mostBesideQuiet = Math.max(mostBesideQuiet, held.length - 1);
+        await sleep(5);
+      }
+    })();
+    const first = [];
+    for (let i = 0; i < LANES; i++) first.push(await take({ dir, max: CAP, landing: true }));
+    const all = [];
+    for (const copy of [older, '']) for (let i = 0; i < QUIET; i++) all.push(taker(dir, CAP, 300, { quiet: true, copy }));
+    await until(() => names(dir, 'queue').filter(isQuiet).length === 2 * QUIET);
+    const passer = taker(dir, CAP, 300);
+    all.push(passer);
+    const passed = (await until(() => log(dir).length === 1)) && pids(dir)[0] === passer.pid && names(dir, 'queue').filter(isQuiet).length === 2 * QUIET;
+    for (let i = 0; i < PLAIN; i++) for (const copy of ['', older]) all.push(taker(dir, CAP, 300, { copy }));
+    const lanes = Array.from({ length: LANES }, async () => {
+      for (let i = 0; i < EACH; i++) {
+        const t = taker(dir, CAP, 500, { landing: true });
+        all.push(t);
+        await t.ended;
+      }
+    });
+    for (const s of first) s.release();
+    await Promise.all(lanes);
+    const codes = await ends(all, 60_000);
+    ended = true;
+    await sampled;
+    const total = LANES * EACH + 2 * QUIET + 1 + 2 * PLAIN;
+    console.log(`INFO beside a held quiet slot the folder, read every 5 ms, showed ${mostBesideQuiet} others at most`);
+    check(`${total} takers, half of the ${2 * PLAIN} plain and of the ${2 * QUIET} quiet ones on the older copy, beside a landing's ${LANES} lanes under a cap of ${CAP}: a waiter of this copy passed the ${2 * QUIET} quiet ones while the landing held ${LANES}, every taker got a slot and gave it back, never more than ${CAP} were held, and no quiet slot had more than ${QUIET_OTHERS + 1} others beside it`,
+      passed && codes.every((c) => c === 0) && log(dir).length === total && empty(dir) && most <= CAP && Math.max(...log(dir).map(([, n]) => n)) <= CAP && mostBesideQuiet <= QUIET_OTHERS + 1,
+      { passed, codes: codes.filter((c) => c !== 0), took: log(dir).length, sampledMost: most, mostBesideQuiet, left: ['choosing', 'queue', 'held'].map((sub) => names(dir, sub)) });
+  }
 }
 
 // ---------- only a landing asks to go first ----------

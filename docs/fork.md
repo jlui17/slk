@@ -11521,9 +11521,44 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   one, which would hold a landing to 3 slots for as long as a quiet
   waiter is first of the others (5 of 36 waiters were quiet when
   measured), so a quiet check that was taking its slot at that moment
-  can run with one more beside it. `node
-  tools/pagetest/slots.mjs status` prints who holds a slot and who
-  waits. A check that cannot write the folder fails and says so: it
+  can run with one more beside it. A quiet waiter (an alone run, under
+  "Timing rows") holds up the waiters behind it only while their ending
+  could bring its quiet moment: while a landing's checks hold more than
+  3 slots it can have none whatever the others do, so a waiter that is
+  not quiet and has only quiet waiters ahead, none of them a landing's,
+  takes a slot as if they were not there, up to the cap, in the order
+  those waiters asked and behind every ticket of a landing's. Once the
+  landing holds 3 or fewer nobody passes it, the slots drain and it
+  takes its own. Seen before this: a landing's gate on 8 lanes, a
+  worker's alone run first of the others, and 12 checks waiting five
+  minutes and more behind it with 8 of the 16 slots empty, for the 20
+  to 40 minutes the landing's lanes ran, one landing after another. A
+  held slot's note says whether a landing's check holds it (`"landing":
+  true` in its JSON); the files keep their names, which a checkout's
+  older copy of `slots.mjs` reads, and a slot such a copy wrote has no
+  such field and is not a landing's. A waiter that runs an older copy
+  passes nobody: it waits behind the quiet one as before, and the
+  waiters behind it wait with it, so a checkout gains from this once
+  the checkouts whose checks wait ahead of its own have it too
+  (`slots-test.mjs` runs waiters of the copy from before beside this
+  one). The quiet waiter and one waiter that passes it can take a slot
+  at the same moment, when the landing's fourth slot came back between
+  their two looks: that quiet check runs with one more beside it. Left
+  out: passing a quiet waiter whatever the landing holds (while slots
+  come free for the others it would never get its quiet moment); the
+  quiet waiter leaving the queue while a landing runs, which an older
+  copy behind it would follow too (back at the end of the queue it
+  waits for everyone who asked meanwhile and then holds them up as
+  before, and back at its old number it is one more ticket written
+  below a ticket already there); and a landing's check counting two
+  waiters as taking a slot, which closes that moment for the cap and
+  has every check of a landing wait for three free slots where two do,
+  for as long as a quiet waiter is first of the others: the cap holds
+  without it while a landing holds fewer than 12 slots, and its gate
+  runs 8 lanes. `node
+  tools/pagetest/slots.mjs status` prints who holds a slot, which of
+  them are a landing's, who waits and which quiet waiter is passed. A
+  check that cannot write the folder fails and says so: it
   never runs without a slot. A check's time in the runner's table, and
   its deadline, leave out its wait. The cap holds the checkouts whose
   `lib.mjs` takes a slot; a checkout from before this takes none, is
@@ -11553,7 +11588,9 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   runs only in that tail. An alone run waits at the head of the queue
   of slots for a quiet one: until 3 other checks at most hold a slot
   (`QUIET_OTHERS`, a first number, not measured), and nobody takes one
-  above that while it runs. So a row that fails alone too was not
+  above that while it runs. While a landing's checks hold more than 3
+  slots the checks behind it take theirs and it waits for the landing
+  (the queue of slots, above). So a row that fails alone too was not
   crowded out by the checks that take slots, and many runs failing at
   once slow every run. Each timing row is written to
   `timing-rows.jsonl` in the slots folder with the slots others held as

@@ -15,8 +15,9 @@
 #
 # However a check is started (here, on the lanes below, or node NAME.mjs),
 # its Chrome waits for one of the machine's 16 slots for page checks, in
-# the order asked (a landing's gate first: tools/land.sh), so runs from
-# every checkout share one cap. A check
+# the order asked (a landing's gate first: tools/land.sh; a check on a
+# quiet slot after those behind it while a landing holds more than 3),
+# so runs from every checkout share one cap. A check
 # that cannot write the slots folder fails; it never runs without one.
 #
 #   node tools/pagetest/slots.mjs status   who holds a slot, who waits
