@@ -10618,7 +10618,15 @@ slk's toasts (`threadpage_toasts_fork.go`, `internal/gui/toasts.go`, `toasts.js`
   takes through `App.update` as any message, wrapping what that answers
   with in turn. The chain ends at bubbletea's own messages (a sequence,
   exec) and after 10 s (`pageCauseLasts`), so a loop an action starts
-  (reload's connections) stops counting. A step whose message is a key,
+  (reload's connections) stops counting. The 10 s are asked when a
+  command is handed on and again when it answers
+  (`TestALateAnswerIsNoOnes`): an answer Slack kept back past them is
+  slk's own move, its commit names no one and its toast stays in the
+  terminal, though its command went out in time. Asked only at the
+  handing on, the first late answer still counted: the page opened a
+  conversation, Slack answered `conversations.history` 10.5 s later,
+  and the commit that showed the messages named the request. The
+  terminal's chain ends the same way. A step whose message is a key,
   a click or anything from Slack is the terminal's, and its toast stays
   in the terminal.
 - **Never twice.** No toast reaches the page for an action that was

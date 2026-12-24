@@ -58,13 +58,17 @@ func (a *App) reduceTerminalCaused(m terminalCausedMsg) tea.Cmd {
 }
 
 // terminalCausedBy is cmd with its message held as the cause's answer,
-// every command of a batch too, until pageCauseLasts has passed.
+// every command of a batch too, until pageCauseLasts has passed, asked
+// when cmd is handed on and again when it answers, as causedBy asks.
 func terminalCausedBy(cmd tea.Cmd, c terminalCause) tea.Cmd {
 	if cmd == nil || c.age() > pageCauseLasts || isTimer(cmd) {
 		return cmd
 	}
 	return func() tea.Msg {
 		msg := cmd()
+		if c.age() > pageCauseLasts {
+			return msg
+		}
 		if b, ok := msg.(tea.BatchMsg); ok {
 			out := make(tea.BatchMsg, len(b))
 			for i, each := range b {

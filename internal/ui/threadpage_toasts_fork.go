@@ -79,7 +79,10 @@ var teaPkg = reflect.TypeFor[tea.BatchMsg]().PkgPath()
 // causedBy is cmd with its message held as the cause's answer, every
 // command of a batch too, until pageCauseLasts has passed. A timer
 // (isTimer) ends the chain, as it ends the terminal's: what it leads to
-// comes later than any answer, and is no one's.
+// comes later than any answer, and is no one's. The time is asked when
+// cmd is handed on and again when it answers: an answer Slack kept back
+// past pageCauseLasts is no one's either, though its command went out
+// in time.
 func causedBy(cmd tea.Cmd, c pageCause) tea.Cmd {
 	if cmd == nil || time.Since(c.at) > pageCauseLasts || isTimer(cmd) {
 		return cmd
@@ -87,6 +90,9 @@ func causedBy(cmd tea.Cmd, c pageCause) tea.Cmd {
 	c.own = false
 	return func() tea.Msg {
 		msg := cmd()
+		if time.Since(c.at) > pageCauseLasts {
+			return msg
+		}
 		if b, ok := msg.(tea.BatchMsg); ok {
 			out := make(tea.BatchMsg, len(b))
 			for i, each := range b {
