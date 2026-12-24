@@ -439,54 +439,105 @@ if (run('states')) {
   await size(1440, 900);
 }
 
-// ---------- 6b. the bar over the line above a run's later message ----------
+// ---------- 6b. the bar and the text around its message ----------
 if (run('barcover')) {
-  // Two runs: three short messages, then three of full-width lines. On
-  // each message, selected, the bar covers no text of it or of the line
-  // above it.
+  // Two runs, three short messages and five of full-width lines, then
+  // another person's message. On each message, selected and under the
+  // pointer, the bar covers no text of another message (the line above,
+  // the message under it), and none of its own while one of its three
+  // places outside the text is free: the top corner, the bottom corner,
+  // under the message. With none free it stands inside its message: the
+  // long run's fourth message is one line that fills the column at each
+  // width (oneLine), between two messages of full lines.
   const msg = (ts, cont, name, text) => `<article class="msg${cont ? ' cont' : ''}" id="m-${ts}"><time class="time" title="Today at 9:${ts.slice(8, 10)} AM">9:${ts.slice(8, 10)}${cont ? '' : '<span class="ampm">AM</span>'}</time><div class="main">${cont ? '' : `<div class="who"><span class="name">${name}</span></div>`}<div class="body"><p>${text}</p></div></div></article>`;
   const long = 'Can you check whether the kiosk at Pier 9 still drops queued rentals after the update, and if it does, send me the log from the last offline window so I can compare it with the one from Dockside before Monday.';
   const runs = {
     short: [['1764925810.000100', 'Yes.'], ['1764925820.000100', 'On it.'], ['1764925830.000100', 'Done.']],
-    long: [['1764925840.000100', long], ['1764925850.000100', long + ' Then the same for the ferry terminal kiosks, which went offline twice on Saturday afternoon.'], ['1764925860.000100', long]],
+    long: [['1764925840.000100', long], ['1764925844.000100', long + ' Then the same for the ferry terminal kiosks, which went offline twice on Saturday afternoon.'], ['1764925848.000100', long], ['1764925852.000100', long], ['1764925856.000100', long]],
   };
-  const html = '<div class="msgs" data-team="T1" data-thread="C1/1764925800.000100"><div class="day" id="d-1764925800.000100">Today</div>'
+  const full = runs.long[3][0];
+  const html = (line) => '<div class="msgs" data-team="T1" data-thread="C1/1764925800.000100"><div class="day" id="d-1764925800.000100">Today</div>'
     + msg('1764925800.000100', false, 'Person Bravo', 'Does anyone know why the nightly export stopped writing the second file?')
     + runs.short.map(([ts, t], i) => msg(ts, i > 0, 'Person Echo', t)).join('')
-    + runs.long.map(([ts, t], i) => msg(ts, i > 0, 'Person Delta', t)).join('') + '</div>';
-  for (const w of [760, 1440]) {
+    + runs.long.map(([ts, t], i) => msg(ts, i > 0, 'Person Delta', ts === full ? line : t)).join('')
+    + msg('1764925859.000100', false, 'Person Bravo', 'Thanks, that is the one.') + '</div>';
+  // oneLine is short words that fill one line of the message full at the
+  // window's width and no more: as many as its line holds, measured in
+  // the message's own type.
+  const oneLine = () => js(`(() => {
+    const p = document.querySelector(${JSON.stringify(`${by('m', full)} .body p`)});
+    const cs = getComputedStyle(p);
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = [cs.fontStyle, cs.fontWeight, cs.fontSize, cs.fontFamily].join(' ');
+    ctx.letterSpacing = cs.letterSpacing;
+    const words = 'so it is on at the end of the day as we do it'.split(' ');
+    let line = words[0];
+    for (let i = 1; ctx.measureText(line + ' ' + words[i % words.length]).width < p.clientWidth - 6; i++) line += ' ' + words[i % words.length];
+    return line;
+  })()`);
+  // cover is where the bar of message ts stands (at), whose text that
+  // shows lies under it there (hits), and which of the three places
+  // outside the text hold none (free), in the order the page tries them.
+  const cover = (ts) => js(`(() => {
+    const el = document.getElementById(${JSON.stringify('m-' + ts)});
+    const b = el.querySelector(':scope > .acts');
+    if (!b) return { bar: null, hits: [], free: [] };
+    const hits = () => {
+      const bar = b.getBoundingClientRect();
+      const out = [];
+      for (const [who, node] of [['message', el], ['above', el.previousElementSibling], ['below', el.nextElementSibling]]) {
+        if (!node) continue;
+        const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (!n.data.trim() || n.parentElement.closest('.acts') || getComputedStyle(n.parentElement).visibility === 'hidden') continue;
+          range.selectNodeContents(n);
+          for (const r of range.getClientRects()) if (r.width > 0 && r.right > bar.left && r.left < bar.right && r.bottom > bar.top && r.top < bar.bottom) out.push([who, n.data.slice(0, 20), Math.round(r.left), Math.round(r.top)]);
+        }
+      }
+      return out;
+    };
+    const at = el.dataset.bar;
+    const found = hits();
+    const free = ['top', 'bottom', 'under'].filter((p) => { el.dataset.bar = p; return !hits().length; });
+    el.dataset.bar = at;
+    const bar = b.getBoundingClientRect();
+    return { bar: [bar.left, bar.top, bar.right, bar.bottom].map(Math.round), at, free, hits: found };
+  })()`);
+  const stood = new Set();
+  for (const w of [400, 760, 1440]) {
     await size(w, 900);
     await scene('thread');
-    state.over.thread = html;
+    state.over.thread = html(long);
     push('thread');
     await settle();
-    for (const [run, list] of Object.entries(runs)) {
-      for (const [ts] of list) {
-        await click(`${by('m', ts)} .body p`);
-        await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
-        await settle();
-        const cover = await js(`(() => {
-          const el = document.getElementById(${JSON.stringify('m-' + ts)});
-          const bar = el.querySelector(':scope > .acts')?.getBoundingClientRect();
-          if (!bar) return { bar: null, hits: [] };
-          const hits = [];
-          for (const [who, node] of [['message', el], ['above', el.previousElementSibling]]) {
-            const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-            const range = document.createRange();
-            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-              if (!n.data.trim() || n.parentElement.closest('.acts')) continue;
-              range.selectNodeContents(n);
-              for (const r of range.getClientRects()) if (r.width > 0 && r.right > bar.left && r.left < bar.right && r.bottom > bar.top && r.top < bar.bottom) hits.push([who, n.data.slice(0, 20), Math.round(r.left), Math.round(r.top)]);
-            }
+    state.over.thread = html(await oneLine());
+    push('thread');
+    await settle();
+    for (const how of ['selected', 'under the pointer']) {
+      for (const [run, list] of Object.entries(runs)) {
+        for (const [ts] of list) {
+          if (how === 'selected') {
+            await click(`${by('m', ts)} .body p`);
+            await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+          } else {
+            const [x, y] = await js(`(() => { const p = document.querySelector(${JSON.stringify(`${by('m', ts)} .body p`)}); p.scrollIntoView({ block: 'nearest' }); const r = p.getBoundingClientRect(); return [r.left + 20, r.top + 8]; })()`);
+            await tab.mouse(x + 3, y + 3, false);
+            await tab.mouse(x, y, false);
           }
-          return { bar: [bar.left, bar.top, bar.right, bar.bottom].map(Math.round), hits };
-        })()`);
-        check(`${w}, a run of ${run} messages, ${ts.slice(8, 10)} selected: the bar covers no text of the message or the line above`, cover.bar && cover.hits.length === 0, cover);
-        if (ts === list[1][0]) await shot(`${w}-bar-run-${run}.png`);
+          await settle();
+          const c = await cover(ts);
+          stood.add(c.at);
+          check(`${w}, a run of ${run} messages, ${ts.slice(8, 10)} ${how}: the bar covers no text of another message, and none of its own while its top corner, its bottom corner or the place under it is free`,
+            !!c.bar && c.hits.every(([who]) => who === 'message') && c.at === (c.free[0] || 'inside') && (c.at === 'inside' || !c.hits.length), c);
+          if (ts === list[1][0] || ts === full) await shot(`${w}-bar-run-${run}${ts === full ? '-one-full-line' : ''}${how === 'selected' ? '' : '-pointer'}.png`);
+        }
       }
     }
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await reload();
   }
+  check('the runs put the bar in each of its places: top, bottom, under and inside', ['top', 'bottom', 'under', 'inside'].every((p) => stood.has(p)), [...stood]);
   await size(1440, 900);
 }
 

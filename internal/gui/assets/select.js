@@ -158,32 +158,38 @@ const selection = {
   },
 };
 
-// placeBar puts a message's bar where it covers no text of the message
-// or of the line above it, and moves nothing: on the message's top right
-// corner, half above it, as Slack draws it; else on its bottom right
-// corner, half below; else just under it, over the gap and the top of
-// the next message. The place is the message's data-bar, so the bar
-// itself stays as drawn (selection keeps an unchanged bar).
+// placeBar puts a message's bar where it covers no text of the message,
+// of the line above it or of the message under it, and moves nothing: on
+// the message's top right corner, half above it, as Slack draws it; else
+// on its bottom right corner, over its last line and the gap under it;
+// else just under it, over the gap and the top of the next message.
+// Where each of those lies over text (a run of full lines by one
+// person, a narrow column), it stands inside the message, over the end
+// of the message's own last lines: never over another message's text.
+// The place is the message's data-bar, so the bar itself stays as drawn
+// (selection keeps an unchanged bar).
 function placeBar(el) {
   const b = el.querySelector(':scope > .acts');
   if (!b) return;
-  const text = [...textRects(el), ...textRects(el.previousElementSibling)];
-  for (const at of ['top', 'bottom', 'under']) {
+  const text = [el, el.previousElementSibling, el.nextElementSibling].flatMap(textRects);
+  for (const at of ['top', 'bottom', 'under', 'inside']) {
     el.dataset.bar = at;
     const r = b.getBoundingClientRect();
     if (!r.width || !text.some((t) => t.right > r.left && t.left < r.right && t.bottom > r.top && t.top < r.bottom)) return;
   }
 }
 
-// textRects is the boxes of node's text, line by line, and of its
-// images (an emoji, a picture): what a bar must not cover.
+// textRects is the boxes of node's text that shows, line by line, and
+// of its images (an emoji, a picture): what a bar must not cover. The
+// time of a run's later message shows only on the message the bar is on
+// (look-t3.css), so a neighbour's keeps no place clear.
 function textRects(node) {
   if (!node) return [];
   const out = [];
   const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    if (!n.data.trim() || n.parentElement.closest('.acts')) continue;
+    if (!n.data.trim() || n.parentElement.closest('.acts') || getComputedStyle(n.parentElement).visibility === 'hidden') continue;
     range.selectNodeContents(n);
     out.push(...range.getClientRects());
   }

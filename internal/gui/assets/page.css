@@ -473,8 +473,11 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
   background: var(--float); border: 1px solid var(--line-strong); border-radius: 8px; padding: 2px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
-.msg[data-bar="bottom"] > .acts { top: auto; bottom: -17px; }
+/* On the bottom corner the bar lies over the message's last line and
+   the gap of a run under it (--gap-run), short of the next message. */
+.msg[data-bar="bottom"] > .acts { top: auto; bottom: -6px; }
 .msg[data-bar="under"] > .acts { top: calc(100% + 2px); }
+.msg[data-bar="inside"] > .acts { top: auto; bottom: 0; }
 .msg.sel:not(.act):not(:hover) > .acts { display: none; }
 .acts button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; border-radius: 6px; color: var(--ink); }
 .acts button:hover { background: rgba(255, 246, 234, 0.1); color: var(--ink-bold); }

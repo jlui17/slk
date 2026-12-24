@@ -285,7 +285,7 @@
     right: 8px; top: -15px; gap: 1px; padding: 2px;
     background: var(--float); border: 1px solid var(--line-strong); border-radius: 9px; box-shadow: var(--pop-shadow);
   }
-  .msg[data-bar="bottom"] > .acts { top: auto; bottom: -15px; }
+  .msg[data-bar="bottom"] > .acts { top: auto; bottom: -10px; }
   .acts button { width: 28px; height: 26px; border-radius: 6px; color: var(--ink-muted); }
   .acts button:hover { background: var(--hover); color: var(--ink-name); }
   .acts [data-action="edit"]::before, .acts :not([data-action="edit"]) + [data-action="delete"]::before { background: var(--line-strong); }
