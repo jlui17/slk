@@ -82,6 +82,7 @@ func (a *App) dropMarksForHiddenPanes() {
 		dropped = true
 	}
 	if !threadDrawn && a.pendingThreadMark.ts != "" {
+		a.showUnsentThreadMarkUnread(a.pendingThreadMark) // fork: its Threads row, threadrow_unsent_fork.go
 		a.pendingThreadMark = pendingThreadMarkState{}
 		dropped = true
 	}

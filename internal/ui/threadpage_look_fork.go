@@ -124,14 +124,16 @@ func (a *App) pageSees(channelID, threadTS string) bool {
 }
 
 // arrivalSeen reports whether someone can see a message that arrives in
-// the conversation slk shows, so that its mark goes out after the
-// debounce and reduceNewMessage draws no unread dot meanwhile: the
-// terminal has focus a mark goes out on (in tmux a focus report has come,
-// scheduleMarkFlush; slk's herdr tab is the one viewed,
-// flushPendingMarks), or a page someone is looking at shows it. With
-// neither the mark waits, and the dot shows while it does.
-func (a *App) arrivalSeen(channelID string) bool {
-	return a.terminalFocused && a.autoMarkArmed() && a.PaneViewed() || a.pageSees(channelID, "")
+// the conversation slk shows (threadTS ""), or a reply that arrives in
+// the thread open in slk, so that its mark goes out after the debounce
+// and reduceNewMessage draws no unread dot, and leaves the thread's row
+// in Threads read, meanwhile: the terminal has focus a mark goes out on
+// (in tmux a focus report has come, scheduleMarkFlush; slk's herdr tab
+// is the one viewed, flushPendingMarks), or a page someone is looking at
+// shows it. With neither the mark waits, and the dot, or the row unread,
+// shows while it does.
+func (a *App) arrivalSeen(channelID, threadTS string) bool {
+	return a.terminalFocused && a.autoMarkArmed() && a.PaneViewed() || a.pageSees(channelID, threadTS)
 }
 
 // pageSeesStaged says which of slk's staged marks a page someone is
@@ -203,6 +205,7 @@ func (a *App) sendPageSeenMarks() tea.Cmd {
 	}
 	if keepThread.ts != "" {
 		a.pendingThreadMark = keepThread
+		a.showUnsentThreadMarkUnread(keepThread) // threadrow_unsent_fork.go
 	}
 	return cmd
 }

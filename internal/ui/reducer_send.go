@@ -434,7 +434,7 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 			debuglog.Cache("NewMessageMsg: channel=%s ts=%s decision=active_hidden_stay_unread",
 				m.ChannelID, m.Message.TS)
 			a.notifyReadStateChanged()
-		case a.arrivalSeen(m.ChannelID): // fork: a focus a mark goes out on, or a page looked at, threadpage_look_fork.go
+		case a.arrivalSeen(m.ChannelID, ""): // fork: a focus a mark goes out on, or a page looked at, threadpage_look_fork.go
 			// On screen AND the user can actually see it: stage a read-
 			// cursor advance. No notifyReadStateChanged, so this event
 			// triggers no sidebar repaint -- the has_unread=true the WS
@@ -459,7 +459,7 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 			a.recordChannelMark(m.ChannelID, m.Message.TS)
 			a.notifyReadStateChanged()
 		}
-	} else if threadReplySeen && a.terminalFocused {
+	} else if threadReplySeen && a.arrivalSeen(m.ChannelID, m.Message.ThreadTS) { // fork: as the channel arm, threadpage_look_fork.go
 		// On screen and visible: the thread mark staged above clears
 		// it before anything would repaint the dot, the same reason
 		// the channel arm skips the notification.
@@ -473,7 +473,7 @@ func reduceNewMessage(a *App, m NewMessageMsg) tea.Cmd {
 			m.ChannelID, m.Message.TS)
 	}
 	if isThreadReply {
-		a.applyThreadsReply(m.ChannelID, m.Message, threadReplySeen && a.terminalFocused)
+		a.applyThreadsReply(m.ChannelID, m.Message, threadReplySeen && a.arrivalSeen(m.ChannelID, m.Message.ThreadTS)) // fork: as the channel arm, threadpage_look_fork.go
 	}
 
 	return a.scheduleMarkFlush()

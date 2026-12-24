@@ -10988,6 +10988,34 @@ Reading on the page, and mark unread (`threadpage_look_fork.go`,
   and the 5 s cap on marks holds
   (`TestTheTerminalsTickLeavesThePagesTickAlone`). Upstream keeps the
   mark staged and re-reads nothing.
+- **The Threads row of a reply whose mark did not go out.** A reply
+  seen arriving in the open thread leaves the thread's row in Threads
+  read (`applyThreadsReply`), since its mark goes out after the wait.
+  When the mark does not go out, Slack holds the thread unread and the
+  row turns unread (`showUnsentThreadMarkUnread`,
+  `threadrow_unsent_fork.go`), in the two places the conversation's dot
+  re-reads read state: the mark is kept (the focus left inside the wait,
+  or a page's look ended), or it is dropped because its pane is not
+  drawn when the focus returns (`dropMarksForHiddenPanes`, one hook).
+  The row follows stored read state as the dot does, and slk remembers
+  nothing for it: the row turns unread when the mark is past the
+  thread's stored read cursor. A fetch with no focus stages a mark for a
+  thread already read that far, and that one leaves the row read. A row
+  whose newest reply is the user's own is left too, since his own reply
+  turns no row unread, and Slack's cursor is not stored past it
+  (`TestFocusLeavingInsideTheWaitTurnsTheThreadsRowUnread`). The Threads
+  badge is Slack's own count and is not touched. Seen means what it
+  means for the conversation's dot (`arrivalSeen`): the terminal's focus
+  where a mark goes out on it (inside tmux only once tmux has reported a
+  focus, outside tmux from the start; and only while slk's herdr tab is
+  the one viewed), or a page someone looks at that shows the thread. So
+  a reply that arrives where no mark goes out on the terminal's focus
+  (in tmux before any report, or with slk's herdr tab not the one
+  viewed) turns the row unread at once, and a reply a looked-at page
+  shows leaves the row read while the terminal has no focus
+  (`TestAReplyNobodyIsKnownToSeeTurnsTheThreadsRowUnread`). The rule
+  this replaces, the terminal's focus alone, was the fork's own:
+  upstream moves no Threads row when a reply arrives.
 - **The page marks nothing itself.** No scroll, selection or timer of the
   page marks anything: a look only lets slk send marks its own rule
   staged, for messages that arrived in the conversation and thread slk

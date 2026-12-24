@@ -1858,6 +1858,7 @@ internal/ui/reducer_channels.go	arm	func reduceChannelSelected	case syncedAt> 0&
 internal/ui/reducer_channels.go	inplace	func App.retargetActiveChannel		the message box names a direct message without a #, as the Slack app does, by the kind of the conversation that comes to the front: the one added line is a call into the fork's compose.Model.SetChannelType, which the check does not count as a hook since upstream's statusbar and messages have a method of that name	TestMessageBoxNamesADirectMessageWithoutAHash
 internal/ui/reducer_channels.go	inplace	func reduceChannelSelected			
 internal/ui/reducer_channels.go	inplace	var reduceChannels			
+internal/ui/reducer_focus.go	hook	func App.dropMarksForHiddenPanes	.showUnsentThreadMarkUnread	a thread mark dropped because its pane is not drawn when the focus returns turns the thread's Threads row unread when the mark is past the stored read cursor, as the drop re-reads read state for the dot; upstream has no live row to turn	TestFocusLeavingInsideTheWaitTurnsTheThreadsRowUnread
 internal/ui/reducer_focus.go	hook	var reduceFocus	.flushWithoutFocus	the flush tick that finds the terminal's focus gone, or slk's herdr tab hidden, shows the staged conversation's unread dot and lets a page still looked at send the mark; upstream keeps the mark staged and re-reads nothing, so the conversation looks read while Slack holds it unread	TestFocusLeavingInsideTheWaitShowsTheDot
 internal/ui/reducer_focus_test.go	inplace	func threadsDirtyCapture			
 internal/ui/reducer_focus_test.go	removed		func TestThreadReplyArrival_ArmsFlushAndThreadsDirty		
@@ -1938,6 +1939,7 @@ internal/ui/reducer_reactions.go	hook	var reduceReactions	.noteAgentThreadReacti
 internal/ui/reducer_reactions.go	inplace	var reduceReactions			
 internal/ui/reducer_send.go	hook	func reduceNewMessage	.AddIncomingReply		
 internal/ui/reducer_send.go	hook	func reduceNewMessage	.applyThreadsReply		
+internal/ui/reducer_send.go	hook	func reduceNewMessage	.arrivalSeen x2	a reply in the open thread leaves its Threads row read only while its mark can go out, by the channel arm's rule (the terminal's focus where a mark goes out on it, or a page looked at that shows the thread); that call replaces the fork's own rule, the terminal's focus alone, since upstream moves no Threads row on a reply; the other call only picks which debug-log line is written, where upstream picks it by the terminal's focus	TestAReplyNobodyIsKnownToSeeTurnsTheThreadsRowUnread
 internal/ui/reducer_send.go	hook	func reduceSendMessage	.messageServiceOf	a send goes to the workspace its message names, the one slk showed at Enter: bound on the update loop, where the call used to ask cmd/slk's router when it ran, after a switch could have named another	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/reducer_send.go	hook	func reduceSendMessage	convertForPlaceholder		
 internal/ui/reducer_send.go	hook	var reduceSend	.dropAgentThreadReply		
@@ -1949,7 +1951,7 @@ internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadActivity
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadDeleted		
 internal/ui/reducer_send.go	hook	var reduceSend	.noteAgentThreadReply		
 internal/ui/reducer_send.go	hook	var reduceSend	reduceEphemeral		
-internal/ui/reducer_send.go	arm	func reduceNewMessage	case a.arrivalSeen(m.ChannelID):	an arrival draws no unread dot only while its mark can go out: a page looked at counts as the terminal's focus does, and the terminal's focus counts only once tmux has reported one and while slk's herdr tab is viewed; upstream takes the assumed focus alone and the dot waits for another repaint	TestAnArrivalNobodySeesShowsItsDot
+internal/ui/reducer_send.go	arm	func reduceNewMessage	case a.arrivalSeen(m.ChannelID, ""):	an arrival draws no unread dot only while its mark can go out: a page looked at counts as the terminal's focus does, and the terminal's focus counts only once tmux has reported one and while slk's herdr tab is viewed; upstream takes the assumed focus alone and the dot waits for another repaint	TestAnArrivalNobodySeesShowsItsDot
 internal/ui/reducer_send.go	inplace	func reduceNewMessage			
 internal/ui/reducer_send.go	inplace	func reduceSendMessage			
 internal/ui/reducer_send.go	inplace	var reduceSend			
