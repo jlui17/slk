@@ -149,6 +149,13 @@ func (r *walk) node(w bufWriter, src []byte, n ast.Node, entering bool) ast.Walk
 			}
 			return ast.WalkContinue
 		}
+		// A list item's own paragraph carries md-item-p, which
+		// session-markdown.css spaces what follows by (docs/fork.md,
+		// "Sibling rules name the elements they follow").
+		if _, ok := n.Parent().(*ast.ListItem); ok && entering {
+			w.WriteString(`<p class="md-item-p">`)
+			return ast.WalkContinue
+		}
 		w.tag(entering, "p")
 	case *ast.TextBlock:
 		if !entering && n.NextSibling() != nil {

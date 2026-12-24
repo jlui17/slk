@@ -3,7 +3,7 @@
    between, its control drawn as a button is on a message. The main
    button has the amber edge; a danger button is amber beside a
    triangle. The Home and Messages tabs sit under the header. */
-.vw.home .hbody > * + * { margin-top: 10px; }
+.vw.home .hbody > :where(:not(:first-child)) { margin-top: 10px; }
 .vw.home .hblock { font: 400 15px/23px var(--body-face); color: var(--ink); overflow-wrap: anywhere; }
 /* A rich text block's lines and lists stand straight in the block, as
    they do in a message's body: none of the browser's margins above or

@@ -105,6 +105,7 @@ groups
 layers-given-back
 threadkey
 numbered-lists
+message-change-restyle
 tables
 zoom
 resize

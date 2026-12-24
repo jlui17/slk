@@ -84,7 +84,7 @@
 
   /* An app's form: T3's fields, the app's Submit the one main button. */
   .form-body { padding: 16px 18px 4px; font: 400 14px/22px var(--body-face); color: var(--ink); }
-  .form-body > * + * { margin-top: 14px; }
+  .form-body > :where(:not(:first-child)) { margin-top: 14px; }
   .form-body h3.fb { font: 600 14px/20px var(--label-face); }
   .form-body hr.fb { background: var(--line); }
   .ff { gap: 6px; }

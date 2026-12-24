@@ -139,7 +139,7 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 
 .body { overflow-wrap: break-word; }
 .body > * { margin: 0; }
-.body > * + * { margin-top: var(--gap-block); }
+.body > :where(:not(:first-child)) { margin-top: var(--gap-block); }
 .body.me > p { font-style: italic; }
 
 /* ---------- Inline marks ---------- */

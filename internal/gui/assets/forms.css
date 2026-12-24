@@ -19,7 +19,7 @@
 .form-title { margin: 0; min-width: 0; flex: 1; font: 600 17px/24px var(--label-face); color: var(--ink-name); overflow-wrap: anywhere; }
 .form-app { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/18px var(--label-face); color: var(--ink-muted); }
 .form-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 4px; font: 400 15px/23px var(--body-face); overflow-wrap: anywhere; }
-.form-body > * + * { margin-top: 16px; }
+.form-body > :where(:not(:first-child)) { margin-top: 16px; }
 .form-body p { margin: 0; }
 .form-body h3.fb { margin: 0; font: 600 15px/22px var(--label-face); color: var(--ink-name); }
 .form-body hr.fb { border: 0; height: 1px; background: var(--line); }

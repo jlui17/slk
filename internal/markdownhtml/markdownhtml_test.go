@@ -15,7 +15,7 @@ import (
 // allowed is every element the renderer writes and, for each, the
 // attributes it may carry and the values each may take ("" any).
 var allowed = map[string]map[string][]string{
-	"p": {"class": {"md-raw", "md-cut"}}, "h1": {}, "h2": {}, "h3": {}, "h4": {}, "h5": {}, "h6": {},
+	"p": {"class": {"md-raw", "md-cut", "md-item-p"}}, "h1": {}, "h2": {}, "h3": {}, "h4": {}, "h5": {}, "h6": {},
 	"strong": {}, "em": {}, "del": {}, "code": {}, "pre": {}, "blockquote": {}, "ul": {}, "ol": {"start": {""}},
 	"li": {"class": {"md-task"}}, "hr": {}, "br": {}, "table": {}, "thead": {}, "tbody": {}, "tr": {},
 	"th": {"class": cellClasses}, "td": {"class": cellClasses},
@@ -136,7 +136,8 @@ code</code></pre>` + copyButton + `</div>`},
 		{"1. a\n2. b", "<ol><li>a</li><li>b</li></ol>"},
 		{"3. a\n4. b", `<ol start="3"><li>a</li><li>b</li></ol>`},
 		{"- a\n  - b\n    - c", "<ul><li>a\n<ul><li>b\n<ul><li>c</li></ul></li></ul></li></ul>"},
-		{"- a\n\n- b", "<ul><li><p>a</p></li><li><p>b</p></li></ul>"},
+		{"- a\n\n- b", `<ul><li><p class="md-item-p">a</p></li><li><p class="md-item-p">b</p></li></ul>`},
+		{"- a\n\n  > q", `<li><p class="md-item-p">a</p><blockquote><p>q</p></blockquote></li>`},
 		{"- [ ] todo\n- [x] done", `<ul><li class="md-task"><span class="md-box" role="img" aria-label="Not done"></span>todo</li><li class="md-task"><span class="md-box md-done" role="img" aria-label="Done"></span>done</li></ul>`},
 		{"[site](https://example.com/a?b=1&c=2)", `<a href="https://example.com/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer" title="https://example.com/a?b=1&amp;c=2">site</a>`},
 		{"<https://example.com>", `<a href="https://example.com" target="_blank" rel="noopener noreferrer" title="https://example.com">https://example.com</a>`},
