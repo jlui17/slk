@@ -5,6 +5,12 @@
    triangle. The Home and Messages tabs sit under the header. */
 .vw.home .hbody > * + * { margin-top: 10px; }
 .vw.home .hblock { font: 400 15px/23px var(--body-face); color: var(--ink); overflow-wrap: anywhere; }
+/* A rich text block's lines and lists stand straight in the block, as
+   they do in a message's body: none of the browser's margins above or
+   below, and the message's gap between one and the next. The lists' own rules are the
+   message's (page.css, "Lists"). */
+.vw.home .hblock > :is(p, ul, ol) { margin-block: 0; }
+.vw.home .hblock > * + :is(p, ul, ol) { margin-top: var(--gap-block); }
 .vrow.hrow { display: flex; align-items: center; gap: 12px; padding: 10px 0 12px; border-bottom: 0; }
 .hrow .hbtn {
   display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px;

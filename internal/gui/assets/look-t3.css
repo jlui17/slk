@@ -203,9 +203,9 @@
   }
   .mention { font: 500 1em/1 var(--label-face); color: var(--blue); background: var(--blue-wash); border-radius: 5px; padding: 1px 4px; }
   .edited { font-size: 12px; }
-  .body ol > li::marker { font: 500 12.5px var(--label-face); }
-  .body ul, .body ol { padding-left: 1.25rem; }
-  .body li + li { margin-top: 0.25rem; }
+  :is(.body, .hblock) ol > li::marker { font: 500 12.5px var(--label-face); }
+  :is(.body, .hblock) :is(ul, ol) { padding-left: 1.25rem; }
+  :is(.body, .hblock) li + li { margin-top: 0.25rem; }
 
   blockquote { border-left: 2px solid color-mix(in srgb, var(--ink-muted) 45%, transparent); padding-left: 0.8rem; color: var(--ink-quote); }
   .code { background: var(--well); border: 1px solid var(--line); border-radius: 0.5rem; font: 400 13px/20px var(--code-face); color: var(--ink-name); }

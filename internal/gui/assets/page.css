@@ -173,20 +173,21 @@ code {
 .edited { font: 400 12.5px/1 var(--label-face); color: var(--ink-muted); margin-left: 4px; }
 img.emoji { width: 1.25em; height: 1.25em; vertical-align: -0.25em; }
 
-/* ---------- Lists ---------- */
-.body ul, .body ol { padding-left: 26px; }
+/* ---------- Lists: in a message's body and in a block of an app's
+   Home (apphome.css), one set of rules, so the two cannot drift ---------- */
+:is(.body, .hblock) :is(ul, ol) { padding-left: 26px; }
 .bk ul, .bk ol, .att ul, .att ol, .task ul, .task ol, li ul, li ol { margin: 0; }
-.body li { padding-left: 2px; }
-.body li + li { margin-top: 8px; }
-.body li > p { margin: 0; }
-.body ul > li::marker { color: var(--ink-muted); font-family: var(--label-face); }
-.body ol > li::marker {
+:is(.body, .hblock) li { padding-left: 2px; }
+:is(.body, .hblock) li + li { margin-top: 8px; }
+:is(.body, .hblock) li > p { margin: 0; }
+:is(.body, .hblock) ul > li::marker { color: var(--ink-muted); font-family: var(--label-face); }
+:is(.body, .hblock) ol > li::marker {
   color: var(--ink-muted);
   font: 600 13px var(--label-face);
   font-variant-numeric: tabular-nums;
 }
-.body .indent1 { margin-left: 26px; } .body .indent2 { margin-left: 52px; } .body .indent3 { margin-left: 78px; }
-.body .indent4 { margin-left: 104px; } .body .indent5 { margin-left: 130px; } .body .indent6 { margin-left: 156px; }
+:is(.body, .hblock) .indent1 { margin-left: 26px; } :is(.body, .hblock) .indent2 { margin-left: 52px; } :is(.body, .hblock) .indent3 { margin-left: 78px; }
+:is(.body, .hblock) .indent4 { margin-left: 104px; } :is(.body, .hblock) .indent5 { margin-left: 130px; } :is(.body, .hblock) .indent6 { margin-left: 156px; }
 
 /* ---------- Block quote ---------- */
 blockquote {

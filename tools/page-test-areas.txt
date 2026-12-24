@@ -67,6 +67,7 @@ react
 button
 button-answer
 apps
+home-lists
 more
 people
 copy

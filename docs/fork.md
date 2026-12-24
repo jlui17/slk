@@ -11647,7 +11647,11 @@ Apps on the page (`internal/gui/form.go`, `threadpage_forms_fork.go`,
   and Enter sends it; the same choice again sends nothing, as in the
   terminal. A link button opens through `openAppHomeLink`, as Enter.
   A form the app opens in answer opens on the page (`homeClick.page`,
-  the one hook in `openHomeModal`).
+  the one hook in `openHomeModal`). A rich text list in a Home is
+  spaced as in a message: the list rules of `page.css` name the Home's
+  block beside the message's body, so there is one set, and
+  `home-lists.mjs` measures the same list in both
+  (`fixture/home-lists`).
 - **Cost**: the form and shortcuts parts render only when their counters
   move; nothing loads before a page asks. The Home renders when the
   Home model's version moves, while slk shows it. A cursor move with a
