@@ -103,6 +103,19 @@ func TestThreadsView(t *testing.T) {
 	}
 }
 
+// A Threads row names a direct message, with a person, a group or an
+// app, without the "#" a channel's row takes.
+func TestThreadsView_DirectMessageRowTakesNoHash(t *testing.T) {
+	for _, chType := range []string{"dm", "group_dm", "app"} {
+		v := threadsViewOf()
+		v.Threads = v.Threads[2:]
+		v.Threads[0].ChannelType = chType
+		if got, _ := renderThreadsView(v); strings.Contains(got, `<span class="g" aria-hidden="true">#</span>`) {
+			t.Errorf("%s: the row names a direct message with a #:\n%s", chType, got)
+		}
+	}
+}
+
 // What the Threads view draws while it has no rows: loading, empty, and
 // Slack not answering, which keeps the rows slk had.
 func TestThreadsViewStates(t *testing.T) {

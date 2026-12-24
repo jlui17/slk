@@ -2559,6 +2559,7 @@ func (a *App) applyThreadBreadcrumb(channelID, channelType string) {
 		}
 	}
 	a.threadPanel.SetBreadcrumb(a.threadComposeChannelName(channelID), channelType)
+	a.threadCompose.SetChannelType(channelType) // fork: compose/model_fork.go
 }
 
 // openThreadPanel makes the thread panel visible for (channelID,

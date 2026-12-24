@@ -57,14 +57,37 @@ func esc(s string) string { return html.EscapeString(s) }
 
 // renderHead is the header part, one line: the thread's channel, whose
 // thread it is, and its reply count at the right. Its data-title is the
-// page's title.
+// page's title, its data-back what its back link goes back to.
 func renderHead(t Thread) string {
 	if t.ThreadTS == "" {
 		return `<div class="head-in" data-title="slk"><span class="chan">slk</span></div>`
 	}
 	channel := channelName(t)
-	return fmt.Sprintf(`<div class="head-in" data-title="%s"><span class="where">#%s</span><span class="chan">Thread from %s</span><span class="count">%s</span></div>`,
-		esc("Thread in #"+channel), esc(channel), esc(t.Parent.UserName), replyCount(len(t.Replies)))
+	// data-back is what the header's back link goes back to, for its
+	// tooltip.
+	back := "the channel"
+	if core.IsDirectMessage(t.ChannelType) {
+		back = "the direct message"
+	}
+	return fmt.Sprintf(`<div class="head-in" data-title="%s" data-back="%s"><span class="where">%s</span><span class="chan">Thread from %s</span><span class="count">%s</span></div>`,
+		esc(ThreadTitle(channel, t.ChannelType)), back, esc(threadWhere(channel, t.ChannelType)), esc(t.Parent.UserName), replyCount(len(t.Replies)))
+}
+
+// ThreadTitle is what the header calls a thread in the conversation
+// named channel, of kind chType: the page's title while the thread
+// shows.
+func ThreadTitle(channel, chType string) string {
+	return "Thread in " + threadWhere(channel, chType)
+}
+
+// threadWhere is how a thread's header names its conversation: a channel
+// with its "#", a direct message (core.IsDirectMessage) by its name
+// alone, as the channel column's header does.
+func threadWhere(channel, chType string) string {
+	if core.IsDirectMessage(chType) {
+		return channel
+	}
+	return "#" + channel
 }
 
 // channelName is the name of t's channel, or its ID when slk has no name

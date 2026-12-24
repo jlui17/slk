@@ -17,7 +17,7 @@ type Channel struct {
 	TeamID    string
 	ChannelID string
 	// Name and Topic are what slk's pane header shows; Type is
-	// "channel", "private", "dm" or "group_dm".
+	// "channel", "private", "dm", "group_dm" or "app".
 	Name  string
 	Topic string
 	Type  string
@@ -83,10 +83,6 @@ func (s *Store) SetChannel(c Channel) {
 	s.keep(emptied, head, msgs)
 }
 
-// directMessage reports whether a conversation of chType is with one
-// person or a group of people, which Slack names without a #.
-func directMessage(chType string) bool { return chType == "dm" || chType == "group_dm" }
-
 // renderChannelHead is the channel column's header, one line: the
 // conversation's name, then its topic in small grey, with the whole
 // topic as its tooltip, since the line cuts a long one. Its data-title
@@ -99,7 +95,7 @@ func renderChannelHead(c Channel) string {
 	if name == "" {
 		name = c.ChannelID
 	}
-	if directMessage(c.Type) {
+	if core.IsDirectMessage(c.Type) {
 		hash, title = "", name
 	}
 	topic := ""

@@ -104,14 +104,16 @@ const columns = {
     const title = (s.thread ? head : chanHead).firstElementChild?.dataset.title;
     document.title = title || 'slk';
     // The back link names where q goes back to: the view slk shows in the
-    // channel column (a thread opened from Threads), else the channel.
+    // channel column (a thread opened from Threads), else the channel,
+    // which its tooltip calls what slk's header does (data-back).
     const where = head.querySelector('.where');
     if (where) {
       where.dataset.channel ??= where.textContent;
       const view = slk.viewTitle?.();
       where.textContent = view || where.dataset.channel;
       where.setAttribute('role', 'button');
-      where.title = `Back to ${view || 'the channel'}   q`;
+      const back = view || head.firstElementChild.dataset.back;
+      where.title = back ? `Back to ${back}   q` : '';
     }
     if (s.thread) {
       const x = document.createElement('button');

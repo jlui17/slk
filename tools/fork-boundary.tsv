@@ -1010,6 +1010,7 @@ internal/ui/app.go	inplace	func App.SetUnreadService
 internal/ui/app.go	inplace	func App.SetUserNames			
 internal/ui/app.go	inplace	func App.Update			
 internal/ui/app.go	inplace	func App.View			
+internal/ui/app.go	inplace	func App.applyThreadBreadcrumb		the box of a thread in a direct message names it without a #, as the Slack app does, by the kind this function has just resolved for the header: the one added line is a call into the fork's compose.Model.SetChannelType, which the check does not count as a hook since upstream's statusbar and messages have a method of that name	TestThreadBoxNamesADirectMessageWithoutAHash
 internal/ui/app.go	inplace	func App.applyThreadMarkListState			
 internal/ui/app.go	inplace	func App.applyThreadMarkUnread			
 internal/ui/app.go	inplace	func App.beginDeleteOfSelected		the delete reads the workspace at the key that picks the message, beside the conversation, and sets it on DeleteMessageMsg; the message is made in the closure upstream passes to the prompt and taken an update after the confirming key, when a switch of workspace can have reached slk	TestDeleteNamesTheWorkspaceOfTheKeyThatPickedTheMessage
@@ -1251,6 +1252,7 @@ internal/ui/compose/draft_view_test.go	decl		func TestDraftViewCutsALongPlacehol
 internal/ui/compose/model.go	hook	func Model.DraftView	.box		
 internal/ui/compose/model.go	hook	func Model.DraftView	.frame		
 internal/ui/compose/model.go	hook	func Model.DraftView	.wrapWidth		
+internal/ui/compose/model.go	hook	func Model.DraftView	placeholderOf		
 internal/ui/compose/model.go	hook	func Model.MentionsForEdit	.ifMention		
 internal/ui/compose/model.go	hook	func Model.MentionsForEdit	textMentionsOf		
 internal/ui/compose/model.go	hook	func Model.SetWidth	.wrapWidth		
@@ -1259,10 +1261,14 @@ internal/ui/compose/model.go	hook	func Model.TranslateMentionsForSend	hideTextMe
 internal/ui/compose/model.go	hook	func Model.TranslateMentionsForSend	nameIsText		
 internal/ui/compose/model.go	hook	func Model.View	.box		
 internal/ui/compose/model.go	hook	func Model.View	.frame		
+internal/ui/compose/model.go	hook	func Model.defaultPlaceholder	placeholderOf		
 internal/ui/compose/model.go	hook	func Model.insertChannel	.picked		
 internal/ui/compose/model.go	hook	func Model.insertMention	.picked		
+internal/ui/compose/model.go	hook	func Model.renderBroadcastHint	.alsoSendWhere		
 internal/ui/compose/model.go	hook	func setTextareaColors	CursorBlinkSpeed		
+internal/ui/compose/model.go	member	type Model	channelType		
 internal/ui/compose/model.go	member	type Model	column		
+internal/ui/compose/model.go	member	type Model	draftChannelType		
 internal/ui/compose/model.go	member	type Model	draftColumn		
 internal/ui/compose/model.go	member	type Model	picks		
 internal/ui/compose/model.go	member	type draftViewEntry	column		
@@ -1270,6 +1276,8 @@ internal/ui/compose/model.go	inplace	func Model.DraftView
 internal/ui/compose/model.go	inplace	func Model.SetWidth			
 internal/ui/compose/model.go	inplace	func Model.TranslateMentionsForSend		a name inside a word, in code, in a link or in the label of a group's token is text, as in the Slack app: the loop's test of a name it found also asks nameIsText, and the test of where a name ends is endsName, which a fence that opens a block passes too, and the return puts back (show) each @ and # that hideTextMentions swapped out above the loop: those of code and links, and those right after a link. The loop stays upstream's, and what it writes moves the bytes after it, so code and links are found before the loop and put back after it	TestMentionInsideAWordIsText
 internal/ui/compose/model.go	inplace	func Model.View			
+internal/ui/compose/model.go	inplace	func Model.defaultPlaceholder		the box of a direct message reads Message and the name with no #, as the Slack app's does: the return is placeholderOf, which takes the conversation's kind too, where upstream's placeholderFor puts a # before every name	TestMessageBoxNamesADirectMessageWithoutAHash
+internal/ui/compose/model.go	inplace	func Model.renderBroadcastHint		in a thread of a direct message the line reads also send as direct message, as the Slack app's checkbox does: the words after "also send" come from alsoSendWhere, where upstream's line writes "to #" and the name for every conversation	TestThreadBoxAlsoSendNamesADirectMessageAsOne
 internal/ui/compose/preview.go	hook	func Model.PreviewBody	blockkit.RichTextToDrawnMrkdwn		
 internal/ui/compose/preview.go	inplace	func Model.PreviewBody			
 internal/ui/conversation_drafts_safety_test.go	inplace	func TestDraftSafety_SendTargetsCaptureChannel			
@@ -1826,6 +1834,7 @@ internal/ui/reducer_channels.go	hook	var reduceChannels	.selectionAsListed	a sel
 internal/ui/reducer_channels.go	hook	var reduceChannels	loadedLastRead		
 internal/ui/reducer_channels.go	hook	var reduceChannels	paintTick x2		
 internal/ui/reducer_channels.go	arm	func reduceChannelSelected	case syncedAt> 0&&age< cacheFreshThreshold&&a.syncedAfterWatermark(syncedAt)&&(len(cached)> 0|| a.fetchedEmptyLately(m.ID)):	a stamp is taken as fresh only after the reconnect watermark, and only with cached rows or this slk's own word that the conversation is empty (fetchedEmptyLately): otherwise the opening asks Slack, since the stamp cannot tell an empty conversation from one whose messages were not kept or not read	TestChannelOpen_SyncedWithNoCachedMessagesAsksSlack
+internal/ui/reducer_channels.go	inplace	func App.retargetActiveChannel		the message box names a direct message without a #, as the Slack app does, by the kind of the conversation that comes to the front: the one added line is a call into the fork's compose.Model.SetChannelType, which the check does not count as a hook since upstream's statusbar and messages have a method of that name	TestMessageBoxNamesADirectMessageWithoutAHash
 internal/ui/reducer_channels.go	inplace	func reduceChannelSelected			
 internal/ui/reducer_channels.go	inplace	var reduceChannels			
 internal/ui/reducer_focus_test.go	inplace	func threadsDirtyCapture			
@@ -2228,6 +2237,7 @@ internal/ui/threadsview/bench_test.go	inplace	func BenchmarkViewScroll
 internal/ui/threadsview/model.go	hook	func Model.PatchUserName	usernames.NewStore		
 internal/ui/threadsview/model.go	hook	func Model.SetSummaries	.replace		
 internal/ui/threadsview/model.go	hook	func Model.SetUserNames	usernames.Store		
+internal/ui/threadsview/model.go	hook	func Model.renderCard	conversationGlyph		
 internal/ui/threadsview/model.go	hook	func New	usernames.Store		
 internal/ui/threadsview/model.go	member	type Model	bodyHeight		
 internal/ui/threadsview/model.go	member	type Model	loading		

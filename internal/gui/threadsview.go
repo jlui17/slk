@@ -158,10 +158,10 @@ func conversationLabel(name, chType, known, id string) string {
 		name = id
 	}
 	shape := `<span class="g" aria-hidden="true">#</span>`
-	switch chType {
-	case "private":
+	switch {
+	case chType == "private":
 		shape = `<span class="g" role="img" aria-label="private channel">` + svgLock + `</span>`
-	case "dm", "group_dm":
+	case core.IsDirectMessage(chType):
 		shape = ""
 	}
 	return `<span class="conv">` + shape + `<span class="cn">` + esc(name) + `</span></span>`

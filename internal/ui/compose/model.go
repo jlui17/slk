@@ -62,6 +62,9 @@ type Model struct {
 	draftColumn textColumn // fork: model_fork.go
 	picks       int        // fork: model_fork.go
 
+	channelType      string // fork: model_fork.go
+	draftChannelType string // fork: model_fork.go
+
 	// Mention picker state
 	mentionPicker   mentionpicker.Model
 	mentionActive   bool
@@ -175,7 +178,7 @@ func (m *Model) dirty() { m.version++ }
 
 // defaultPlaceholder returns the default channel-aware placeholder text.
 func (m *Model) defaultPlaceholder() string {
-	return placeholderFor(m.channelName)
+	return placeholderOf(m.channelName, m.channelType) // fork: model_fork.go
 }
 
 func placeholderFor(channelName string) string {
@@ -557,7 +560,7 @@ func (m *Model) DraftView(teamID, channelID, threadTS, channelName string, width
 	entry := draftViewEntry{
 		text:        d.text,
 		chips:       chipKey(d.attachments),
-		placeholder: placeholderFor(channelName),
+		placeholder: placeholderOf(channelName, m.draftChannelType), // fork: model_fork.go
 		width:       width,
 		column:      m.draftColumn, // fork: model_fork.go
 	}
@@ -2152,7 +2155,7 @@ func (m Model) renderBroadcastHint(width int, innerBG color.Color) string {
 		Foreground(styles.Accent).
 		Background(innerBG).
 		Width(width).
-		Render(fmt.Sprintf("↪ also send to #%s  (ctrl+o to cancel)", m.channelName))
+		Render(fmt.Sprintf("↪ also send %s  (ctrl+o to cancel)", m.alsoSendWhere())) // fork: model_fork.go
 }
 
 // composeInnerWidth is the content width of a composer of the given

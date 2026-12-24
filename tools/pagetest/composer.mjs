@@ -13,6 +13,8 @@ import { stub, browser, check, done, sleep, esc } from './lib.mjs';
 // ---------- the stub slk ----------
 const state = {
   team: 'T1', channel: 'C1', ts: '1.0', chan: 'design-review', self: 'U2', hold: '',
+  // dm: the thread is in a direct message, which slk names without a #.
+  dm: false,
   msgs: [
     ['1.0', 'U1', 'Nadia Brook', '9:41', 'AM', '<p>The receipts screen still shows last week\'s totals. Can someone look?</p>'],
     ['2.0', 'U3', 'Owen Pike', '9:58', 'AM', '<p>I can take it after the standup.</p>'],
@@ -53,12 +55,13 @@ function msgHTML([ts, uid, who, t, ap, body], cont) {
   return `<article class="${cls}" id="m-${esc(ts)}">${when}<div class="main"><div class="who"><span class="name">${esc(who)}</span></div><div class="body">${body}</div></div></article>`;
 }
 const key = () => `${state.channel}/${state.ts}`;
+const where = () => (state.dm ? state.chan : `#${state.chan}`);
 const parts = {
-  head: () => `<div class="head-in" data-title="Thread in #${esc(state.chan)}"><span class="where">#${esc(state.chan)}</span><span class="chan">Thread from ${esc(state.msgs[0][2])}</span><span class="count">1 reply</span></div>`,
+  head: () => `<div class="head-in" data-title="Thread in ${esc(where())}"><span class="where">${esc(where())}</span><span class="chan">Thread from ${esc(state.msgs[0][2])}</span><span class="count">1 reply</span></div>`,
   thread: () => `<div class="msgs" data-team="${state.team}" data-thread="${esc(key())}"><div class="day" id="d-1.0">Today</div>` + state.msgs.map((m) => msgHTML(m, false)).join('') + '</div>',
   box() {
     const ack = Object.entries(acks[key()] || {}).map(([p, a]) => `${p}:${a.taken}:${a.applied}`).join(' ');
-    return `<div data-team="${state.team}" data-thread="${esc(key())}" data-draft="${esc(slots[key()] ?? '')}" data-hold="${esc(state.hold)}" data-acks="${esc(ack)}" data-blocked="" data-also="Also send to #${esc(state.chan)}"></div>`;
+    return `<div data-team="${state.team}" data-thread="${esc(key())}" data-draft="${esc(slots[key()] ?? '')}" data-hold="${esc(state.hold)}" data-acks="${esc(ack)}" data-blocked="" data-also="${esc(state.dm ? 'Also send as direct message' : `Also send to #${state.chan}`)}" data-also-key="${state.dm ? 'Send as direct message too' : 'Send to channel too'}"></div>`;
   },
   outcomes: () => '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>',
 };
@@ -366,6 +369,33 @@ if (long) state.outcomes.push([long.id, 'pending']);
 push('box', 'outcomes');
 faded = await fade();
 check('a send empties the box, and nothing fades', !!long && faded.len === 0 && faded.top === 0 && !faded.fades, { sent: !!long, faded });
+
+// ---------- a thread in a direct message ----------
+// slk names a direct message without a #, and says so in the header, in
+// the tick's words and in the key line's words for Alt+Enter; the page
+// shows each as slk wrote it. (The tab's title is the pinned list's
+// here, which slk words the same way: internal/ui holds that.)
+const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
+await tab.key('Escape');
+await size(1440, 900);
+await tab.key('i');
+await sleep(300);
+check('a channel\'s thread: the key line\'s Alt+↵ reads "Send to channel too"', (await keyline()).at(-1) === 'Alt+↵ Send to channel too', await keyline());
+await tab.key('Escape');
+await size(760, 900);
+Object.assign(state, { channel: 'D1', ts: '3.0', chan: 'Dana Whitlock', dm: true });
+push('head', 'thread', 'box');
+await sleep(400);
+await tab.endHold();
+const inDM = await js('({ where: document.querySelector("#head .where").textContent, tick: document.getElementById("broadcast").labels[0].textContent })');
+check('a direct message\'s thread: the header and the tick name it without a #', inDM.where === 'Dana Whitlock' && inDM.tick === 'Also send as direct message', inDM);
+await size(1440, 900);
+await tab.key('i');
+await sleep(300);
+check('... and the key line\'s Alt+↵ reads "Send as direct message too", as the tick beside the box says', (await keyline()).at(-1) === 'Alt+↵ Send as direct message too', await keyline());
+await shot('1440-composer-direct-message.png');
+await tab.key('Escape');
+await size(760, 900);
 
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);

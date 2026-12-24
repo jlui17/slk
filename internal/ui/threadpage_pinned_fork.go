@@ -166,7 +166,7 @@ func (a *App) pinnedThreadViewName(threads map[pinned.Key]pinned.Thread) string 
 		return t.Facts.Title
 	}
 	name, _ := a.pinnedChannel(a.threadPanel.ChannelID())
-	return "Thread in #" + name
+	return gui.ThreadTitle(name, a.threadPanel.ChannelType())
 }
 
 // pinnedRowOf is t's row, drawn in the group drawn (List for the list,

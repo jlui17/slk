@@ -840,7 +840,7 @@ func (m *Model) renderCard(s core.ThreadSummary, width int, selected bool) []str
 	}
 
 	// Header: <glyph><channel> · <author> · <relTime>  [• if unread]
-	glyph := channelGlyph(s.ChannelType)
+	glyph := conversationGlyph(s.ChannelType) // fork: model_fork.go
 	author := m.resolveUser(s.ParentUserID)
 	relTime := formatRelTime(s.ParentTS)
 	header := glyph + channelNameStyle().Render(s.ChannelName) + "  " + mutedStyle().Render("·") + "  " + author + "  " + mutedStyle().Render("· "+relTime)

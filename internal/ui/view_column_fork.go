@@ -64,6 +64,7 @@ func textColOf(inset, width int) int {
 func columnDraftView(c *compose.Model, teamID string, ch wintree.Channel, paneWidth int) string {
 	width, indent := columnBox(paneWidth)
 	c.SetDraftTextColumn(columnText(paneWidth, width))
+	c.SetDraftChannelType(ch.Type)
 	return indentRows(c.DraftView(teamID, ch.ID, "", ch.Name, width), indent, paneWidth)
 }
 

@@ -237,6 +237,19 @@ func TestBoxSaysWhereAlsoSendGoes(t *testing.T) {
 	}
 }
 
+// The box part carries the key line's words for Alt+Enter too, which
+// say in short what the checkbox says.
+func TestBoxSaysAltEnterInTheCheckboxsWords(t *testing.T) {
+	b := testBox()
+	if html, want := renderBox(b), `data-also-key="Send to channel too"`; !strings.Contains(html, want) {
+		t.Errorf("box lacks %s:\n%s", want, html)
+	}
+	b.DirectMessage = true
+	if html, want := renderBox(b), `data-also-key="Send as direct message too"`; !strings.Contains(html, want) {
+		t.Errorf("box lacks %s:\n%s", want, html)
+	}
+}
+
 // The header counts one reply as "1 reply".
 func TestHeaderCountsReplies(t *testing.T) {
 	for n, want := range map[int]string{0: "0 replies", 1: "1 reply", 2: "2 replies"} {

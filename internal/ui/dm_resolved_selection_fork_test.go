@@ -38,7 +38,7 @@ func TestSelection_TakesItsRowsNameAndKindWhenItLands(t *testing.T) {
 		if a.view != ViewChannels || svc.loads != 1 {
 			t.Errorf("view %v, Home read %d times; want the messages shown and the app's Home read once", a.view, svc.loads)
 		}
-		for _, want := range []string{"▣ Colony", "Home   Messages", "m home", "Message #Colony", "Your annotation was sent."} {
+		for _, want := range []string{"▣ Colony", "Home   Messages", "m home", "Message Colony...", "Your annotation was sent."} {
 			if !strings.Contains(out, want) {
 				t.Errorf("the conversation lacks %q:\n%s", want, out)
 			}
@@ -61,7 +61,7 @@ func TestSelection_TakesItsRowsNameAndKindWhenItLands(t *testing.T) {
 		if svc.loads != 0 || strings.Contains(out, "Home   Messages") {
 			t.Errorf("a person's DM read a Home %d times, or shows the tab row:\n%s", svc.loads, out)
 		}
-		for _, want := range []string{"● Dana", "Message #Dana", "Your annotation was sent."} {
+		for _, want := range []string{"● Dana", "Message Dana...", "Your annotation was sent."} {
 			if !strings.Contains(out, want) {
 				t.Errorf("the conversation lacks %q:\n%s", want, out)
 			}

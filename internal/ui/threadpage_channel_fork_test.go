@@ -136,13 +136,16 @@ func TestChannelPage_WShowsTheChannel(t *testing.T) {
 	}
 }
 
-// A direct message's box reads as Slack's does, with no #.
+// A direct message's box reads as Slack's does, with no #, and so does
+// its header: with a person, with a group and with an app.
 func TestChannelPage_DirectMessageBox(t *testing.T) {
-	app, _, pageURL := channelApp(t, nil)
-	showChannel(app, "Ines Okafor", "", "dm")
-	app.Update(threadPageNoopMsg{})
-	if page := channelPage(t, pageURL); !strings.Contains(page, `data-placeholder="Message Ines Okafor"`) || strings.Contains(page, `class="hash"`) {
-		t.Errorf("a direct message is named with a #:\n%s", page)
+	for _, chType := range []string{"dm", "group_dm", "app"} {
+		app, _, pageURL := channelApp(t, nil)
+		showChannel(app, "Ines Okafor", "", chType)
+		app.Update(threadPageNoopMsg{})
+		if page := channelPage(t, pageURL); !strings.Contains(page, `data-placeholder="Message Ines Okafor"`) || strings.Contains(page, `class="hash"`) {
+			t.Errorf("%s: a direct message is named with a #:\n%s", chType, page)
+		}
 	}
 }
 

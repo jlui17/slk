@@ -255,7 +255,7 @@ func (b *channelBoxPart) feed(a *App) {
 		TeamID:        fed.teamID,
 		ChannelID:     fed.channelID,
 		Name:          name,
-		DirectMessage: fed.chType == "dm" || fed.chType == "group_dm",
+		DirectMessage: core.IsDirectMessage(fed.chType),
 		Draft:         draft,
 		Hold:          a.pageDraftHold(key),
 		Acks:          a.threadPage.drafts.acksFor(key),

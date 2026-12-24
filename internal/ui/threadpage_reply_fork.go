@@ -191,7 +191,7 @@ func (b *boxPart) feed(a *App) {
 		// blocked reason that changes alone shows with the next of
 		// those, and slk refuses the send in any case.
 		Blocked:       a.sendBlockedReason(channelID),
-		DirectMessage: chType == "dm" || chType == "group_dm",
+		DirectMessage: core.IsDirectMessage(chType),
 		Files:         a.pageBoxFiles(&a.threadCompose, key),
 	})
 }

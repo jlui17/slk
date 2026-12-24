@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/gammons/slk/internal/core"
 	"github.com/gammons/slk/internal/slack/mrkdwn"
 	"github.com/gammons/slk/internal/ui/styles"
 )
@@ -58,6 +59,44 @@ func (m *Model) SetTextColumn(inset, width int) {
 // draws a box for another window than the one View draws.
 func (m *Model) SetDraftTextColumn(inset, width int) {
 	m.draftColumn = textColumn{inset, width}
+}
+
+// SetChannelType tells the box the kind of its conversation ("channel",
+// "private", "dm", "group_dm" or "app"), which decides how the
+// placeholder names it.
+func (m *Model) SetChannelType(chType string) {
+	if m.channelType != chType {
+		m.channelType = chType
+		if m.placeholderOverride == "" {
+			m.input.Placeholder = m.defaultPlaceholder()
+		}
+		m.dirty()
+	}
+}
+
+// SetDraftChannelType is SetChannelType for the next DraftView.
+func (m *Model) SetDraftChannelType(chType string) {
+	m.draftChannelType = chType
+}
+
+// placeholderOf is the placeholder of a conversation of kind chType, in
+// the Slack app's words: a direct message is named without the "#" a
+// channel's name takes.
+func placeholderOf(channelName, chType string) string {
+	if core.IsDirectMessage(chType) {
+		return "Message " + channelName + "... (i to insert)"
+	}
+	return placeholderFor(channelName)
+}
+
+// alsoSendWhere is where the box's reply goes too when "also send" is
+// on, in the Slack app's words: "to #" and the channel's name, and in a
+// thread of a direct message "as direct message".
+func (m Model) alsoSendWhere() string {
+	if core.IsDirectMessage(m.channelType) {
+		return "as direct message"
+	}
+	return "to #" + m.channelName
 }
 
 // wrapWidth is the width the text area wraps at in a box width cells

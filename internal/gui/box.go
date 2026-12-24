@@ -20,9 +20,9 @@ type Box struct {
 	// Blocked says why the conversation takes no message from the user,
 	// "" when it does.
 	Blocked string
-	// DirectMessage is a thread in a direct message, with one person or a
-	// group, where Slack's broadcast checkbox reads "Also send as direct
-	// message".
+	// DirectMessage is a thread in a direct message, with one person, a
+	// group or an app (core.IsDirectMessage), where Slack's broadcast
+	// checkbox reads "Also send as direct message".
 	DirectMessage bool
 	// Files is the files slk's box holds to send with the text.
 	Files BoxFiles
@@ -44,11 +44,13 @@ func renderBox(b Box) string {
 	if b.ThreadTS == "" {
 		return `<div data-thread=""></div>`
 	}
-	// The broadcast checkbox in Slack's words.
-	also := "Also send to #" + b.Channel
+	// The broadcast checkbox in Slack's words, and the key line's words
+	// for Alt+Enter, which sends with the checkbox ticked: the same in
+	// short.
+	also, alsoKey := "Also send to #"+b.Channel, "Send to channel too"
 	if b.DirectMessage {
-		also = "Also send as direct message"
+		also, alsoKey = "Also send as direct message", "Send as direct message too"
 	}
-	return fmt.Sprintf(`<div data-team="%s" data-thread="%s" %s data-blocked="%s" data-also="%s">%s</div>`,
-		esc(b.TeamID), esc(b.ChannelID+"/"+b.ThreadTS), draftData(b.Draft, b.Hold, b.Acks), esc(b.Blocked), esc(also), filesData(b.Files))
+	return fmt.Sprintf(`<div data-team="%s" data-thread="%s" %s data-blocked="%s" data-also="%s" data-also-key="%s">%s</div>`,
+		esc(b.TeamID), esc(b.ChannelID+"/"+b.ThreadTS), draftData(b.Draft, b.Hold, b.Acks), esc(b.Blocked), esc(also), esc(alsoKey), filesData(b.Files))
 }

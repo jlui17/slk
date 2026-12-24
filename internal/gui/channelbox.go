@@ -10,8 +10,8 @@ type ChannelBox struct {
 	ChannelID string
 	// Name is the conversation's name, for the box's placeholder.
 	Name string
-	// DirectMessage is a conversation with one person or a group, which
-	// Slack names without a #.
+	// DirectMessage is a conversation with one person, a group or an
+	// app (core.IsDirectMessage), which Slack names without a #.
 	DirectMessage bool
 	// Draft, Hold and Acks are as the reply box's (Box).
 	Draft string

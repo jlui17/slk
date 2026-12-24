@@ -141,6 +141,9 @@ function makeBox(dock, o) {
   const sendKey = sendButton.querySelector('kbd');
   const broadcast = dock.querySelector('.also input');
   const alsoLabel = dock.querySelector('.also span:not(.chk)');
+  // alsoKey is the key line's words for Alt+Enter, as slk wrote them for
+  // the conversation the box sends to: the tick's words in short.
+  let alsoKey = '';
   const boxNote = dock.querySelector('.note');
   if (!o.also) dock.querySelector('.also').style.display = 'none';
   const draftTag = document.createElement('span');
@@ -209,7 +212,7 @@ function makeBox(dock, o) {
       { keys: [':'], label: 'Emoji', run: () => slk.complete(area, 'emoji') },
       // slk's Alt+Enter: the reply goes to the channel too, the tick
       // left as it is. Not with files, which go to the thread only.
-      ...(o.also && !ext.files().length ? [{ keys: ['Alt+↵'], label: 'Send to channel too', run: () => send(true) }] : []),
+      ...(o.also && alsoKey && !ext.files().length ? [{ keys: ['Alt+↵'], label: alsoKey, run: () => send(true) }] : []),
     ],
   });
 
@@ -256,6 +259,7 @@ function makeBox(dock, o) {
     broadcast.checked = cur.also;
     fit();
     alsoLabel.textContent = state.also || '';
+    alsoKey = state.alsoKey || '';
     if (state.placeholder) {
       placeholderWords = state.placeholder;
       area.placeholder = state.placeholder;

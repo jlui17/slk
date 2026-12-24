@@ -30,6 +30,8 @@ const state = {
     ['10.4', 'U4', 'Tomás Varga', '8:58', 'AM', '<p>Then I think we can turn it on everywhere on Monday. Any objection?</p>'],
   ],
   draft: '', blocked: '',
+  // back is what slk says the thread header's link goes back to.
+  back: 'the channel',
   outcomes: [],
 };
 const versions = {};
@@ -49,7 +51,7 @@ const parts = {
   head() {
     if (!state.open) return '<div class="head-in" data-title="slk"><span class="chan">slk</span></div>';
     const n = state.threadMsgs.length - 1;
-    return `<div class="head-in" data-title="Thread in #${esc(state.chan)}"><span class="where">#${esc(state.chan)}</span><span class="chan">Thread from ${esc(state.threadMsgs[0][2])}</span><span class="count">${n} replies</span></div>`;
+    return `<div class="head-in" data-title="Thread in #${esc(state.chan)}" data-back="${esc(state.back)}"><span class="where">#${esc(state.chan)}</span><span class="chan">Thread from ${esc(state.threadMsgs[0][2])}</span><span class="count">${n} replies</span></div>`;
   },
   thread() {
     if (!state.open) return '<div class="msgs" data-team="" data-thread=""><p class="empty">No thread is open in slk. Open one and it shows here.</p></div>';
@@ -285,6 +287,16 @@ const said = await js(`({ head: document.querySelector('#col-main .head-note')?.
 // The close would have moved the keys; refused in place, it moved
 // nothing: nothing holds (page.js, chosen).
 check('a refused close says why under the thread\'s header, where q and the header act, and, slk\'s place as it was, holds nothing', said.head === 'slk is writing in the thread. Stop writing there first.' && said.kind === 'refused' && !(await js('slk.holding()')), said);
+// The link's tooltip says where q goes back to, in slk's words.
+const backTip = () => js(`document.querySelector('#head .where').title`);
+check('the back link\'s tooltip reads "Back to the channel   q"', (await backTip()) === 'Back to the channel   q', await backTip());
+state.back = 'the direct message';
+push('head');
+await settle();
+check('... and in a direct message\'s thread "Back to the direct message   q", as slk says', (await backTip()) === 'Back to the direct message   q', await backTip());
+state.back = 'the channel';
+push('head');
+await settle();
 await click('#head .where');
 await settle();
 check('a click on "‹ #kiosk-app" posts close-thread', lastPost()?.type === 'close-thread' && lastPost().id !== p.id, lastPost());

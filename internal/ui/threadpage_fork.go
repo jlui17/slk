@@ -469,8 +469,9 @@ type threadPageFed struct {
 	teamID    string
 	channelID string
 	threadTS  string
-	content   int64 // the panel's ContentVersion: a cursor move leaves it
-	day       int   // so "Today" and "Yesterday" move on at midnight
+	chType    string // the header names a direct message without a #
+	content   int64  // the panel's ContentVersion: a cursor move leaves it
+	day       int    // so "Today" and "Yesterday" move on at midnight
 }
 
 // threadPart feeds the thread's header and messages.
@@ -484,6 +485,7 @@ func (t *threadPart) feed(a *App) {
 		teamID:    a.activeTeamID,
 		channelID: a.threadPanel.ChannelID(),
 		threadTS:  a.threadPanel.ThreadTS(),
+		chType:    a.threadPanel.ChannelType(),
 		content:   a.threadPanel.ContentVersion(),
 		day:       a.threadPage.day,
 	}
@@ -502,6 +504,7 @@ func (t *threadPart) feed(a *App) {
 		TeamID:       fed.teamID,
 		ChannelID:    fed.channelID,
 		ThreadTS:     fed.threadTS,
+		ChannelType:  fed.chType,
 		Parent:       a.threadPanel.ParentMsg(),
 		Replies:      a.threadPanel.Replies(),
 		UserNames:    a.threadPanel.UserNames(),

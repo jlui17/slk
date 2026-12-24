@@ -18,8 +18,12 @@ type Thread struct {
 	TeamID    string
 	ChannelID string
 	ThreadTS  string
-	Parent    core.MessageItem
-	Replies   []core.MessageItem
+	// ChannelType is the kind of the thread's conversation ("channel",
+	// "private", "dm", "group_dm" or "app"), for how the header names
+	// it.
+	ChannelType string
+	Parent      core.MessageItem
+	Replies     []core.MessageItem
 	// UserNames, ChannelNames and UserGroups (ID to handle) resolve
 	// mentions by ID; EmojiCustoms is the workspace's custom emoji, name
 	// to image URL or "alias:<name>".

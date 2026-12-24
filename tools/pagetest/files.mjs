@@ -50,7 +50,7 @@ const ackData = (key) => Object.entries(acks[key] || {}).map(([p, a]) => `${p}:$
 const parts = {
   head: () => `<div class="head-in" data-title="Thread in #${state.chan}"><span class="where">#${state.chan}</span><span class="chan">Thread from Ines Okafor</span><span class="count">3 replies</span></div>`,
   thread: () => (state.loaded ? loaded : held),
-  box: () => `<div data-team="T1" data-thread="${THREAD}" data-draft="${esc(slots[THREAD])}" data-hold="" data-acks="${esc(ackData(THREAD))}" data-blocked="" data-also="Also send to #${state.chan}">${filesData(THREAD)}</div>`,
+  box: () => `<div data-team="T1" data-thread="${THREAD}" data-draft="${esc(slots[THREAD])}" data-hold="" data-acks="${esc(ackData(THREAD))}" data-blocked="" data-also="Also send to #${state.chan}" data-also-key="Send to channel too">${filesData(THREAD)}</div>`,
   'channel-head': () => `<div class="head-in" data-title="#${state.chan}"><span class="chan"><span class="hash">#</span>${state.chan}</span><span class="topic">Releases, bugs and field reports for the rental kiosk app</span></div>`,
   channel: () => `<div class="msgs" data-team="T1" data-thread="${CHAN}"><div class="day" id="cd-20.0">Today</div><article class="msg" id="c-20.0"><time class="time" title="Today at 9:02 AM">9:02<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Mei-Lin Castell</span></div><div class="body"><p>Can someone send the Harbor Loop photos from yesterday?</p></div></div></article></div>`,
   'channel-box': () => `<div data-team="T1" data-thread="${CHAN}" data-draft="${esc(slots[CHAN])}" data-hold="" data-acks="${esc(ackData(CHAN))}" data-blocked="" data-placeholder="Message #${state.chan}">${filesData(CHAN)}</div>`,

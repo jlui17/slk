@@ -20,6 +20,7 @@ import (
 	"github.com/gammons/slk/internal/ids"
 	"github.com/gammons/slk/internal/ui/mentionpicker"
 	"github.com/gammons/slk/internal/ui/messages"
+	"github.com/gammons/slk/internal/ui/sidebar"
 )
 
 // replyCall is one reply the fake ThreadService was asked to post.
@@ -574,20 +575,50 @@ func TestPageReply_AnswerWithoutAPlaceholderSettlesNothing(t *testing.T) {
 	}
 }
 
-// A thread in a direct message, one person or a group, tells the page so
-// its checkbox reads as Slack's does there.
+// A thread in a direct message, with one person, a group or an app, tells
+// the page so its checkbox reads as Slack's does there.
 func TestThreadPage_DirectMessageSaysSo(t *testing.T) {
 	for chType, want := range map[string]string{
 		"channel":  `data-also="Also send to #C1"`,
 		"private":  `data-also="Also send to #C1"`,
 		"dm":       `data-also="Also send as direct message"`,
 		"group_dm": `data-also="Also send as direct message"`,
+		"app":      `data-also="Also send as direct message"`,
 	} {
 		app, _, pageURL := pageApp(t, nil)
 		app.threadPanel.SetBreadcrumb("Nadia", chType)
 		app.Update(threadPageReaderMsg{}) // the page reloads
 		if page := pageThread(t, pageURL); !strings.Contains(page, want) {
 			t.Errorf("%s: header lacks %s:\n%s", chType, want, page[:min(len(page), 600)])
+		}
+	}
+}
+
+// The thread's header names its conversation as the channel column's
+// header does: a channel with its "#", a direct message, with a person,
+// a group or an app, by its name alone. The page's title says the same,
+// and so does the tab's title the pinned list carries for a thread that
+// is not pinned. The header also says what its back link goes back to.
+func TestThreadPage_HeaderNamesADirectMessageWithoutAHash(t *testing.T) {
+	for _, c := range []struct{ chType, name, where, back string }{
+		{"channel", "field-ops", "#field-ops", "the channel"},
+		{"private", "field-ops", "#field-ops", "the channel"},
+		{"dm", "Ines Okafor", "Ines Okafor", "the direct message"},
+		{"group_dm", "Ines Okafor, Tomas Reyes", "Ines Okafor, Tomas Reyes", "the direct message"},
+		{"app", "Tally", "Tally", "the direct message"},
+	} {
+		app, _, pageURL := pageApp(t, nil)
+		app.SetChannels([]sidebar.ChannelItem{{ID: "C1", Name: c.name, Type: c.chType}})
+		app.applyThreadBreadcrumb("C1", "")
+		app.Update(threadPageReaderMsg{}) // the page reloads
+		head := pageParts(t, pageURL, "head")
+		for _, want := range []string{`data-title="Thread in ` + c.where + `"`, `data-back="` + c.back + `"`, `<span class="where">` + c.where + `</span>`} {
+			if !strings.Contains(head, want) {
+				t.Errorf("%s: header lacks %s:\n%s", c.chType, want, head)
+			}
+		}
+		if got, want := app.pinnedThreadViewName(nil), "Thread in "+c.where; got != want {
+			t.Errorf("%s: the tab's title names the thread %q, want %q as its header does", c.chType, got, want)
 		}
 	}
 }
