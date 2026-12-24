@@ -3,6 +3,7 @@ package appshortcuts
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"unicode/utf8"
 
@@ -135,8 +136,13 @@ func (f *Form) setFocus(i int) tea.Cmd {
 
 // Update is the form for v, the app's update of f's view: an input v
 // still has, by block_id and action_id, keeps what was typed or chosen
-// in it, focus stays on it, and a submit in flight stays in flight.
+// in it, focus stays on it, and a submit in flight stays in flight. A v
+// that is the view f shows already is no update: f itself, with each
+// cursor where it is and what is said under its fields.
 func (f *Form) Update(v View) *Form {
+	if reflect.DeepEqual(v, f.view) {
+		return f
+	}
 	type inputID struct{ blockID, actionID string }
 	old := map[inputID]int{}
 	for j, o := range f.fields {

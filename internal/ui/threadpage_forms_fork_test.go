@@ -268,6 +268,25 @@ func TestPageForm_TheAppsUpdateShowsAndStalesAnOlderDraw(t *testing.T) {
 	}
 }
 
+// The view the page's form shows, sent again by its app, is the step he
+// is on drawn again: the form is the same one, under the same Gen, slk's
+// place does not move, and no commit carries the form.
+func TestPageForm_TheSameViewAgainMovesNothing(t *testing.T) {
+	a, _, pageURL := openPageAnnotateForm(t)
+	gen, place, v := formGen(t, pageURL), a.pagePlace(), a.threadPage.store.Version()
+	upd := capturedViewOpened(t, "")
+	upd.Updated = true
+	runAll(a, []tea.Msg{upd})
+	if formGen(t, pageURL) != gen || a.pagePlace() != place {
+		t.Errorf("gen %d, was %d; the place moved: %v", formGen(t, pageURL), gen, a.pagePlace() != place)
+	}
+	for _, c := range fetchCommits(t, pageURL, v).Commits {
+		if _, ok := c.Parts["form"]; ok {
+			t.Errorf("a commit carries the form: %+v", c)
+		}
+	}
+}
+
 // A form with a part slk cannot draw shows the terminal's fallback, and
 // "Open in Slack" closes it there and opens where it came from.
 func TestPageForm_AFormSlkCannotDrawOffersSlack(t *testing.T) {

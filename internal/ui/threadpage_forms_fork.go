@@ -166,8 +166,14 @@ func (a *App) pageFormView(m AppViewMsg) (tea.Cmd, bool) {
 			return nil, false
 		}
 		// Form.Update keeps what slk holds in each field the update keeps;
-		// the page keeps what is typed there by the same rule.
-		f.open.form = f.open.form.Update(v)
+		// the page keeps what is typed there by the same rule. The view
+		// the form shows, sent again, is the same form: no new draw, and
+		// slk's place, which the form is part of, stays where it is.
+		nf := f.open.form.Update(v)
+		if nf == f.open.form {
+			return nil, true
+		}
+		f.open.form = nf
 		f.gen++
 		return nil, true
 	}

@@ -474,6 +474,24 @@ func TestForm_PasteIntoSingleLineFlattens(t *testing.T) {
 	}
 }
 
+// The view the form shows, sent again, is no update: the form is the one
+// he is in, with the option under his cursor where he put it and what
+// slk said under a field still there.
+func TestForm_UpdateWithTheViewItShowsIsTheSameForm(t *testing.T) {
+	old := NewForm(capturedView(t))
+	old.Focus()
+	typeText(old, "kept")
+	press(old, "tab", "j")
+	old.SetSubmitError("", map[string]string{old.fields[0].block.BlockID: "Say more"})
+	nf := old.Update(capturedView(t))
+	if nf != old {
+		t.Fatalf("the same view made a new form")
+	}
+	if nf.fields[1].cursor != 1 || nf.fields[0].err != "Say more" {
+		t.Errorf("cursor %d, err %q", nf.fields[1].cursor, nf.fields[0].err)
+	}
+}
+
 // An updated view keeps what was typed and chosen in the inputs it
 // still has, and a submit in flight stays in flight.
 func TestForm_UpdateKeepsInput(t *testing.T) {
