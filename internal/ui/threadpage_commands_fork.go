@@ -243,7 +243,7 @@ func (p *threadPage) settleStar(msg tea.Msg) {
 	}
 	failed := ""
 	if m.Err != nil {
-		failed = fmt.Sprintf("Slack did not change the star (%v).", m.Err)
+		failed = fmt.Sprintf("Slack did not change the star (%s).", slackSaid(m.Err))
 	}
 	p.header.commandsGen++
 	p.settleOutcome(starKey(m.TeamID, m.ChannelID, m.Seq), failed)

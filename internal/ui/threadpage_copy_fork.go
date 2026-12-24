@@ -80,7 +80,7 @@ func (a *App) pageCopyLink(act gui.Action, msg messages.MessageItem) tea.Cmd {
 			return tea.BatchMsg{
 				func() tea.Msg { return statusbar.PermalinkCopyFailedMsg{} },
 				func() tea.Msg {
-					return pageCopiedMsg{key: key, failed: "Slack gave no link for this message (" + err.Error() + ")."}
+					return pageCopiedMsg{key: key, failed: "Slack gave no link for this message (" + slackSaid(err) + ")."}
 				},
 			}
 		}

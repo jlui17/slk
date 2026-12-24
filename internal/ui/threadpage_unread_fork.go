@@ -74,7 +74,7 @@ func (p *threadPage) settleMarkUnread(msg tea.Msg) {
 	}
 	failed := ""
 	if m.Err != nil {
-		failed = fmt.Sprintf("Slack did not mark it unread (%v).", m.Err)
+		failed = fmt.Sprintf("Slack did not mark it unread (%s).", slackSaid(m.Err))
 	}
 	p.settleOutcome(markUnreadKey(m.ChannelID, m.ThreadTS, m.BoundaryTS), failed)
 }

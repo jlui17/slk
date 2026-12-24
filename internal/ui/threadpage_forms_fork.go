@@ -339,7 +339,7 @@ func (p *threadPage) settleForm(msg tea.Msg) {
 		switch {
 		case m.err != nil:
 			open.SetSubmitError(m.err.Error(), nil)
-			p.settleOutcome(m.key, "Slack did not take the form ("+m.err.Error()+").")
+			p.settleOutcome(m.key, "Slack did not take the form ("+slackSaid(m.err)+").")
 		case m.result.Error != "" || len(m.result.FieldErrors) > 0:
 			open.SetSubmitError(m.result.Error, m.result.FieldErrors)
 			p.settleOutcome(m.key, "The app did not take the form. Look under its fields.")

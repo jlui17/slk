@@ -111,15 +111,20 @@ func (p *threadPage) settleReply(msg tea.Msg) {
 	case ThreadReplySentMsg:
 		p.settleOutcome(m.LocalTS, "")
 	case ThreadReplySendFailedMsg:
-		p.settleOutcome(m.LocalTS, pageFailure("reply", m.Reason))
+		p.settleOutcome(m.LocalTS, pageFailure("reply", m.Reason, m.Err))
 	}
 }
 
 // pageFailure is a failed post's reason as the page says it; what is
-// what was posted ("reply").
-func pageFailure(what, reason string) string {
+// what was posted ("reply"). reason is the failure's text as the
+// terminal's toast says it, and err the failure itself, nil when its
+// text is all slk has.
+func pageFailure(what, reason string, err error) string {
 	if isReadOnlySendError(reason) {
 		return readOnlyToast + "."
+	}
+	if err != nil {
+		reason = slackSaid(err)
 	}
 	return fmt.Sprintf("Slack did not take the %s (%s).", what, reason)
 }

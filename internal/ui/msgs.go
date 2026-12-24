@@ -217,6 +217,7 @@ type (
 		ThreadTS  string
 		LocalTS   string
 		Reason    string
+		Err       error // fork: as MessageSendFailedMsg.Err
 		// Broadcast mirrors SendThreadReplyMsg.Broadcast so the failure
 		// handler can also roll back the optimistic thread_broadcast
 		// row in the channel feed.
@@ -849,6 +850,7 @@ type MessageSendFailedMsg struct {
 	ChannelID string
 	LocalTS   string
 	Reason    string
+	Err       error // fork: the failure Reason is the text of, nil when Reason is all there is; the page says Slack's own words from it (slackSaid)
 }
 
 // EditMessageMsg is emitted when the user submits an edit. App.Update

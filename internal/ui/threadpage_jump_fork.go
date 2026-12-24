@@ -114,7 +114,7 @@ func (p *threadPage) settleJump(msg tea.Msg) {
 	case ChannelJoinFailedMsg:
 		why := "Slack did not let you join it."
 		if m.Err != nil {
-			why = "Slack did not let you join it (" + m.Err.Error() + ")."
+			why = "Slack did not let you join it (" + slackSaid(m.Err) + ")."
 		}
 		p.settleOutcome(joinKey(m.ID), why)
 	}

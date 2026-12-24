@@ -147,7 +147,7 @@ func (p *threadPage) settleActivityRead(msg tea.Msg) {
 	if m, ok := msg.(ActivityReadSetMsg); ok {
 		failed := ""
 		if m.Err != nil {
-			failed = "Slack did not mark it: " + m.Err.Error()
+			failed = "Slack did not mark it: " + slackSaid(m.Err)
 		}
 		p.settleOutcome(activityReadAwaits(m.TeamID, m.Key), failed)
 	}

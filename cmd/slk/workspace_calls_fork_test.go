@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/slack-go/slack"
 
 	"github.com/gammons/slk/internal/core/blocks"
 	"github.com/gammons/slk/internal/ui"
@@ -65,4 +66,29 @@ func TestOtherCallsInAWorkspaceThatIsGoneAnswerWithAnError(t *testing.T) {
 		t.Error("the mark of a thread answered a command, want none: the App takes one to mean a mark is on its way")
 	}
 	setCustomStatusIn(router, noProgram)("T1", "at lunch", ":bento:", 0) // says it in a toast once there is a program
+}
+
+// A send Slack refuses answers with the error itself beside its text:
+// the text carries the client's words before Slack's code ("sending
+// reply: channel_not_found"), and the page says Slack's code alone,
+// which it reads from the error (internal/ui's slackSaid).
+func TestAFailedSendCarriesItsError(t *testing.T) {
+	srv := newFakeSlack(t, map[string]string{"/api/chat.postMessage": `{"ok":false,"error":"channel_not_found"}`})
+	router := newWorkspaceRouter()
+	router.Add(&WorkspaceContext{TeamID: "T1", Client: newTestClient(t, srv.Server)})
+	slacks := func(err error) string {
+		var refused slack.SlackErrorResponse
+		if !errors.As(err, &refused) {
+			return ""
+		}
+		return refused.Err
+	}
+	sent, ok := sendIn(router, "")("T1", "C1", "hello").(ui.MessageSendFailedMsg)
+	if !ok || sent.Reason != "sending message: channel_not_found" || slacks(sent.Err) != "channel_not_found" {
+		t.Errorf("the send answered %+v, want the client's text and Slack's error", sent)
+	}
+	reply, ok := sendReplyIn(router, "")("T1", "C1", "1.0", "hello", false).(ui.ThreadReplySendFailedMsg)
+	if !ok || reply.Reason != "sending reply: channel_not_found" || slacks(reply.Err) != "channel_not_found" {
+		t.Errorf("the reply answered %+v, want the client's text and Slack's error", reply)
+	}
 }

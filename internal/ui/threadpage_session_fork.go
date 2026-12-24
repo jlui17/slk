@@ -290,7 +290,7 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	why := ""
 	switch {
 	case m.err != nil:
-		why = "Slack gave no link for this thread (" + m.err.Error() + "), so nothing was started."
+		why = "Slack gave no link for this thread (" + slackSaid(m.err) + "), so nothing was started."
 	case !linkNamesThread(m.link, m.key):
 		why = "Slack's link does not name this thread, so nothing was started."
 	case m.key.Team != a.activeTeamID:

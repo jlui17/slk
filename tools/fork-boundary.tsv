@@ -1750,6 +1750,7 @@ internal/ui/msgs.go	member	type ConnectionStateMsg	TeamID
 internal/ui/msgs.go	member	type DeleteMessageMsg	TeamID	the workspace the message was picked in, read at the key; the reducer binds the call to it	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/msgs.go	member	type EditMessageMsg	TeamID	the workspace Enter was pressed in, read at the key; the reducer binds the call to it	TestCallsNameTheWorkspaceHeIsIn
 internal/ui/msgs.go	member	type MarkUnreadMsg	TeamID	the workspace the message was picked in, read at the key; the reducer binds the call to it	TestCallsThatChangeSlackNameTheWorkspaceOfTheKey
+internal/ui/msgs.go	member	type MessageSendFailedMsg	Err	a failed send carries its error beside its text, so the page says Slack's own code in its sentence and not the client's words before it	TestAFailedSendCarriesItsError
 internal/ui/msgs.go	member	type MessagesLoadedMsg	KeepLastRead		
 internal/ui/msgs.go	member	type NewMessageMsg	TeamID		
 internal/ui/msgs.go	member	type OpenLinkMsg	InHerdr		
@@ -1760,6 +1761,7 @@ internal/ui/msgs.go	member	type SendThreadReplyMsg	TeamID	the workspace Enter wa
 internal/ui/msgs.go	member	type ThreadMarkedRemoteMsg	Read		
 internal/ui/msgs.go	member	type ThreadMarkedRemoteMsg	TeamID		
 internal/ui/msgs.go	member	type ThreadRepliesLoadedMsg	Gone		
+internal/ui/msgs.go	member	type ThreadReplySendFailedMsg	Err	a failed send carries its error beside its text, so the page says Slack's own code in its sentence and not the client's words before it	TestAFailedSendCarriesItsError
 internal/ui/msgs.go	member	type ThreadsListLoadedMsg	Cursor		
 internal/ui/msgs.go	member	type ThreadsListLoadedMsg	Err		
 internal/ui/msgs.go	member	type ThreadsListLoadedMsg	NextCursor		

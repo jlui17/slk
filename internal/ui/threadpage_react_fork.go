@@ -57,9 +57,9 @@ func (p *threadPage) settleReact(msg tea.Msg) {
 	failed := ""
 	switch {
 	case m.Err != nil && m.Remove:
-		failed = fmt.Sprintf("Slack did not take the reaction off (%v).", m.Err)
+		failed = fmt.Sprintf("Slack did not take the reaction off (%s).", slackSaid(m.Err))
 	case m.Err != nil:
-		failed = fmt.Sprintf("Slack did not take the reaction (%v).", m.Err)
+		failed = fmt.Sprintf("Slack did not take the reaction (%s).", slackSaid(m.Err))
 	}
 	p.settleOutcome(reactionKey(m.ChannelID, m.MessageTS, m.Emoji, m.Remove), failed)
 }

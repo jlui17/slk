@@ -75,7 +75,7 @@ func (p *threadPage) settlePress(msg tea.Msg) {
 	if m, ok := msg.(pagePressedMsg); ok {
 		failed := ""
 		if ans, ok := m.answer.(actionPressedMsg); ok && ans.err != nil {
-			failed = fmt.Sprintf("Slack did not take the press of %s (%v).", ans.label, ans.err)
+			failed = fmt.Sprintf("Slack did not take the press of %s (%s).", ans.label, slackSaid(ans.err))
 		}
 		p.settleOutcome(m.key, failed)
 	}

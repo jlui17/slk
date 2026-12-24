@@ -32,7 +32,7 @@ func (p *threadPage) settleDelete(msg tea.Msg) {
 	switch m := msg.(type) {
 	case MessageDeletedMsg:
 		if m.Err != nil {
-			p.settleMessage(gui.ActionDelete, m.ChannelID, m.TS, fmt.Sprintf("Slack did not delete the message (%s).", m.Err))
+			p.settleMessage(gui.ActionDelete, m.ChannelID, m.TS, fmt.Sprintf("Slack did not delete the message (%s).", slackSaid(m.Err)))
 		}
 	case WSMessageDeletedMsg:
 		p.settleMessage(gui.ActionDelete, m.ChannelID, m.TS, "")

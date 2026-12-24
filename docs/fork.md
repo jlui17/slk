@@ -8863,6 +8863,24 @@ Actions and their targets (`threadpage_actions_fork.go`, `internal/gui/actions.g
   (`blameStatusFailures`, `TestPageStatusFailureIsLaidAtTheChangeThatFailed`).
   A failure of the terminal's own change while one of the page's is
   pending can still be laid at the page's.
+- **A failed write's sentence says Slack's own words.** The sentence
+  names what was being done itself ("Slack did not take the reply
+  (channel_not_found)."), so the reason in it is `slackSaid(err)`: the
+  last error of the failure's chain, which is Slack's code when Slack
+  answered and the cause (a timeout, no network) when it did not. The
+  client's error puts its own words for what it was doing before that
+  ("sending reply: channel_not_found"), and the page said them too.
+  This holds for a message, a reply, an edit, a delete, a reaction,
+  files, a press, a form, a forward, a star, a mark as unread, a mark
+  in Activity, a draft's delete, a join, an opened conversation and a
+  link Slack was asked for (`TestPageSaysSlacksOwnWordsOfAFailedWrite`
+  and its `_ThroughThePage`). A failed send carries its error beside
+  its text for this (`MessageSendFailedMsg.Err`,
+  `TestAFailedSendCarriesItsError`, against the client itself). The
+  terminal's toasts are upstream's and keep the client's words ("Send
+  failed: sending reply: channel_not_found"); so does a sentence the
+  page takes from a toast's text, which is the one for a status change
+  ("Slack did not change your status (setting custom status: …).").
 - **No path or token in what slk says.** An outcome's reason and a toast
   kept for the page pass through `pageSafeText`, which puts "(a file on
   this machine)" for a path of two parts or more and "(a Slack token)"

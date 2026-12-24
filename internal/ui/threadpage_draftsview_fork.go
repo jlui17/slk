@@ -162,7 +162,7 @@ func (p *threadPage) settleDraftsDelete(msg tea.Msg) {
 	if m, ok := msg.(draftDeletedMsg); ok {
 		failed := ""
 		if m.err != nil {
-			failed = "Slack did not delete the draft: " + m.err.Error()
+			failed = "Slack did not delete the draft: " + slackSaid(m.err)
 		}
 		p.settleOutcome(draftDeleteAwaits(m.teamID, m.draft.ID), failed)
 	}

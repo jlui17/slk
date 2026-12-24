@@ -47,7 +47,7 @@ func sendIn(router *workspaceRouter, tsFormat string) core.MessageSendInFunc {
 		sent, err := postIn(router, teamID, chID, "", text, false, tsFormat)
 		if err != nil {
 			log.Printf("Warning: failed to send message: %v", err)
-			return ui.MessageSendFailedMsg{ChannelID: chID, Reason: err.Error()}
+			return ui.MessageSendFailedMsg{ChannelID: chID, Reason: err.Error(), Err: err}
 		}
 		return ui.MessageSentMsg{ChannelID: chID, Message: sent}
 	}
@@ -60,7 +60,7 @@ func sendReplyIn(router *workspaceRouter, tsFormat string) core.ThreadReplySendI
 		sent, err := postIn(router, teamID, chID, thread, text, broadcast, tsFormat)
 		if err != nil {
 			log.Printf("Warning: failed to send thread reply: %v", err)
-			return ui.ThreadReplySendFailedMsg{ChannelID: chID, ThreadTS: thread, Reason: err.Error()}
+			return ui.ThreadReplySendFailedMsg{ChannelID: chID, ThreadTS: thread, Reason: err.Error(), Err: err}
 		}
 		return ui.ThreadReplySentMsg{ChannelID: chID, ThreadTS: thread, Broadcast: broadcast, Message: sent}
 	}

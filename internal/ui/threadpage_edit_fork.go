@@ -107,7 +107,7 @@ func (p *threadPage) settleEdit(msg tea.Msg) {
 	}
 	failed := ""
 	if ans, ok := m.answer.(MessageEditedMsg); ok && ans.Err != nil {
-		failed = fmt.Sprintf("Slack did not take the edit (%s).", ans.Err)
+		failed = fmt.Sprintf("Slack did not take the edit (%s).", slackSaid(ans.Err))
 	}
 	p.settleOutcome(m.key, failed)
 }

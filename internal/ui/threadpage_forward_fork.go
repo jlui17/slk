@@ -77,7 +77,7 @@ func (a *App) forwardCmd(source forwardSource, destID, name, key string) tea.Cmd
 		defer cancel()
 		result, err := service.Forward(ctx, source.teamID, source.channelID, source.ts, source.threadTS, ids.ChannelID(destID))
 		if err != nil {
-			why := "Slack did not forward it (" + err.Error() + ")."
+			why := "Slack did not forward it (" + slackSaid(err) + ")."
 			return tea.BatchMsg{
 				func() tea.Msg { return ToastMsg{Text: "Failed to forward message: " + err.Error()} },
 				func() tea.Msg { return pageForwardedMsg{key: key, failed: why} },

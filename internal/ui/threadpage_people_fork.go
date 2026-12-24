@@ -360,7 +360,7 @@ func (a *App) pageConversationFailed(m NewMessageFailedMsg, awaits string) tea.C
 	if newMessageResultIsCurrent(a, m.RequestID) {
 		why = "Slack did not open the conversation."
 		if m.Err != nil {
-			why = "Slack did not open the conversation (" + strings.TrimSpace(m.Err.Error()) + ")."
+			why = "Slack did not open the conversation (" + strings.TrimSpace(slackSaid(m.Err)) + ")."
 		}
 	}
 	cmd, _ := reduceNewMessagePicker(a, m)

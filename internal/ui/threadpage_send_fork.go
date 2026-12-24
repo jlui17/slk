@@ -45,6 +45,6 @@ func (p *threadPage) settleSend(msg tea.Msg) {
 	case MessageSentMsg:
 		p.settleOutcome(m.LocalTS, "")
 	case MessageSendFailedMsg:
-		p.settleOutcome(m.LocalTS, pageFailure("message", m.Reason))
+		p.settleOutcome(m.LocalTS, pageFailure("message", m.Reason, m.Err))
 	}
 }

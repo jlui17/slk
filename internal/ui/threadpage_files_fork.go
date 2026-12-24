@@ -176,7 +176,7 @@ func (p *threadPage) settleUpload(msg tea.Msg) {
 		p.files.gen++
 		failed := ""
 		if m.Err != nil {
-			failed = "Slack did not take the files (" + withoutURLs(m.Err.Error()) + "). They are still in the box."
+			failed = "Slack did not take the files (" + withoutURLs(slackSaid(m.Err)) + "). They are still in the box."
 		}
 		p.settleOutcome(pageUploadAwaits, failed)
 	}
