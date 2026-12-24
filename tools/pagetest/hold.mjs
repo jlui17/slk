@@ -181,6 +181,20 @@ for (const width of [1440, 1100, 760]) {
   await walk(`at ${width}, typing in the reply box, slk shows another thread`, { width, box: 'reply', shot: `hold-keyline-${width}.png`, change: async () => { state.thread = '2.0'; return ['head', 'thread', 'box']; } });
 }
 
+// The banner names a thread by its first message's words, on one line: a
+// space stands where the message breaks a line (a <br>, the end of a
+// paragraph, of a list item, of a line of code) and where its text holds
+// a return, a newline, a tab or Unicode's line or paragraph separator.
+// No two words run together.
+{
+  const cell = 'typing in the reply box, slk shows another thread whose first message breaks its lines';
+  const body = '<p>One<br>two</p><ul><li>bolts</li><li>plugs</li></ul><div class="code"><pre><span class="l">up</span><span class="l">on</span></pre></div><p>a\rb\nc\td\u2028e\u2029f</p>';
+  const first = msg('m-2.0', 'Rafa Linde', '').replace('<p></p>', body);
+  await walk(cell, { box: 'reply', change: async () => { state.thread = '2.0'; state.override.thread = `<div class="msgs" data-team="T1" data-thread="C1/2.0">${first}</div>`; return ['head', 'thread', 'box']; } });
+  const said = heldLines[cell]?.during.banner.text || '';
+  check('the banner quotes a thread\'s first words with a space where a line broke: at a <br>, a list item, a line of code, and at \\r, \\n, a tab, U+2028 and U+2029', said.includes('“One two bolts plugs up on a b c d e f”'), said);
+}
+
 // A conversation switch and a workspace switch.
 await walk('typing in the channel box, slk shows another conversation', { box: 'channel', change: async () => { state.conv = 'C2'; state.thread = ''; return ['channel-head', 'channel', 'channel-box', 'head', 'thread', 'box']; } });
 await walk('typing in the reply box, slk shows another workspace', { box: 'reply', change: async () => { Object.assign(state, { team: 'T2', conv: 'C5' }); return ['list', 'channel-head', 'channel', 'channel-box', 'head', 'thread', 'box']; } });

@@ -3371,6 +3371,19 @@ const layerNoun = (part) => (part?.startsWith('layer ') ? kindOfLayer(part.slice
 const kindOfLayer = (name) => (slk.ask?.kinds?.has(name) ? 'question' : layerKinds[name] || `layer with no name (${name})`);
 // plain is untrusted text as a line: no newlines, no direction controls.
 const plain = (s) => (s || '').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+// wordsIn is el's text with a space where its lines break: at a <br> and
+// around a block (a paragraph, a list item, a quote, a line of a code
+// block), which textContent runs together ("the noteline two"). Inline
+// markup parts no word.
+const lineEnds = 'br, p, div, li, blockquote, pre, h3, span.l';
+function wordsIn(el) {
+  let out = '';
+  for (const n of el?.childNodes || []) {
+    if (n.nodeType === Node.TEXT_NODE) out += n.data;
+    else if (n.nodeType === Node.ELEMENT_NODE) out += n.matches(lineEnds) ? ` ${wordsIn(n)} ` : wordsIn(n);
+  }
+  return out;
+}
 // cutWords cuts s to n characters at most, at a word's end (inside a
 // word only when its first word is longer than that), with an ellipsis.
 const cutWords = (s, n = 40) => {
@@ -3400,7 +3413,7 @@ function messageNames(el) {
   const at = when.lastIndexOf(' at ');
   const day = at >= 0 ? when.slice(0, at) : when;
   const body = el.querySelector(':scope > .main > .body');
-  const words = plain([...(body?.children || [])].filter((c) => !c.matches('.reacts, .file, .files, .att, .edited, .unfurl')).map((c) => c.textContent).join(' '));
+  const words = plain([...(body?.children || [])].filter((c) => !c.matches('.reacts, .file, .files, .att, .edited, .unfurl')).map(wordsIn).join(' '));
   const stand = plain(body?.querySelector('.fname')?.textContent) || plain(body?.querySelector('.att')?.textContent);
   const ts = el.id.replace(/^[a-z]+-/, '');
   const date = /^\d+(\.\d+)?$/.test(ts) ? new Date(Number(ts) * 1000).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
@@ -3717,7 +3730,7 @@ function loadedRoots(me) {
     const who = plain(row.querySelector('.who .name, .by')?.textContent);
     if (!ts || who !== me.who) continue;
     const t = row.closest('.vw')?.dataset.team || '';
-    const words = plain(row.querySelector('.body')?.textContent.replace(row.querySelector('.by')?.textContent || '', ''));
+    const words = plain(wordsIn(row.querySelector('.body')).replace(row.querySelector('.by')?.textContent || '', ''));
     const name = plain(row.querySelector('.where .cn, .where')?.firstChild?.textContent);
     out.push({ key: `${t} ${row.dataset.channel}/${ts}`, pre: name ? `${name} › ` : '', who, ts, hm: '', words, quote: cutWords(words), none: !words, team: t, ws: workspaceName(t), conv: row.dataset.channel });
   }

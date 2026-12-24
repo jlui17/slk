@@ -7093,7 +7093,11 @@ The frame (`index.html`, `page.css`, `page.js`):
       words; a layer by its kind, its title and what it is about; each
       with more, from the record of names below, when another place
       reads the same; one slk has not named yet by its id), its quoted
-      words untrusted, stripped of newlines and direction controls,
+      words untrusted, on one line with a space where the message
+      breaks a line (a `<br>`, the end of a paragraph, of a list item
+      or of a line of code: `wordsIn`, where the element's own text ran
+      the two words together; and a newline, a tab or a line separator
+      in the text: `plain`), stripped of direction controls,
       cut at a word's end to 40 characters at most, never bold; where in it the keys are (in the reply box, on a
       message, on a row, in a field, a row in a message with that
       message when another reads like it); and, when other parts are still
