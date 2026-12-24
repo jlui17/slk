@@ -90,18 +90,22 @@ export async function serveFakeSlack({ key, cert, workspace, names, others = [],
     res.once('close', () => report('request', record));
     // Without TLS it answers only for the hosts a test named beside
     // Slack's: slk speaks to Slack over TLS alone.
-    if (!names.includes(host) || (!req.socket.encrypted && !others.includes(host))) return answer(res, 421, { ok: false, error: 'unknown_host' });
-    if (host === AVATAR_HOST && req.method === 'GET' && /^\/behavior\/[A-Z0-9]+\.png$/.test(url.pathname)) {
-      record.method = 'avatar';
+    const served = names.includes(host) && (req.socket.encrypted || others.includes(host));
+    const avatar = served && host === AVATAR_HOST && req.method === 'GET' && /^\/behavior\/[A-Z0-9]+\.png$/.test(url.pathname);
+    const api = url.pathname.match(/^\/api\/([A-Za-z0-9_.]+)$/);
+    const edge = url.pathname.match(/^\/cache\/([A-Z0-9]+)\/([a-z]+\/[A-Za-z]+)$/);
+    if (avatar) record.method = 'avatar';
+    else if (served && api && (host === 'slack.com' || host === `${workspace.team.domain}.slack.com`)) record.method = api[1];
+    else if (served && edge && host === 'edgeapi.slack.com' && edge[1] === workspace.team.id) record.method = `edge:${edge[2]}`;
+    // A request is told twice: here as asked, and above as a request
+    // once its answer has gone, which a test may hold back.
+    report('asked', { at: record.at, host, verb: record.verb, path: record.path, method: record.method, fields });
+    if (!served) return answer(res, 421, { ok: false, error: 'unknown_host' });
+    if (avatar) {
       record.known = true;
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': PIXEL.length });
       return res.end(PIXEL);
     }
-
-    const api = url.pathname.match(/^\/api\/([A-Za-z0-9_.]+)$/);
-    const edge = url.pathname.match(/^\/cache\/([A-Z0-9]+)\/([a-z]+\/[A-Za-z]+)$/);
-    if (api && (host === 'slack.com' || host === `${workspace.team.domain}.slack.com`)) record.method = api[1];
-    else if (edge && host === 'edgeapi.slack.com' && edge[1] === workspace.team.id) record.method = `edge:${edge[2]}`;
     const request = { method: record.method, host, verb: req.method, path: url.pathname, headers: req.headers };
     // A request that is no method call (a file's address) has no answer
     // of the fake's own: only a test's, by the host's name.
@@ -141,6 +145,7 @@ export async function serveFakeSlack({ key, cert, workspace, names, others = [],
     const url = new URL(req.url, `https://${host}`);
     const record = { at: Date.now(), host, verb: 'UPGRADE', path: url.pathname, method: 'socket', fields: Object.fromEntries(url.searchParams), known: host === 'wss-primary.slack.com' };
     record.badToken = !tokensAreTheRuns(req, record.fields) || dCookie(req) !== cookie;
+    report('asked', { at: record.at, host, verb: record.verb, path: record.path, method: record.method, fields: record.fields });
     // A test may refuse the socket: its answer's status is all that is sent.
     const refused = record.known && !record.badToken ? await ask('answer', 'socket', { method: 'socket', host, verb: 'UPGRADE', path: url.pathname }, record.fields) : undefined;
     if (refused) record.refused = refused.http?.status || 403;

@@ -101,6 +101,9 @@ behavior('message-acts/react-click-adds-or-takes-off', 'a click on a reaction so
 
 **What slk says to Slack, and what Slack says back.** `w.slack` records
 every request and every frame; the test scripts Slack's side.
+`w.slack.requests` and `w.slack.sent(method)` list a request once its answer
+has gone, so they do not show one whose answer the test holds back:
+`w.slack.asked(method)` lists every request slk made, answered or not.
 
 ```js
 behavior('slack-wire/gone-thread-closes', 'when Slack answers the open thread\'s replies with thread_not_found, the thread closes', async (t) => {

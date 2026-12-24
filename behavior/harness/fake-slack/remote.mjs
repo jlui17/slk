@@ -5,8 +5,12 @@
 // the Mac and its container needs no way out.
 //
 // connectFakeSlack answers
-//   requests           every request slk made, in the order answered
-//   sent(method)       the requests to one method
+//   requests           every request slk made that has its answer, in
+//                      the order answered: one whose answer the test
+//                      holds back is not here yet
+//   sent(method)       those of them to one method
+//   asked(method)      every request slk made to one method, answered or
+//                      not, in the order made; with no method, to any
 //   unknown()          the requests the fake had no answer for
 //   until(fn, what)    waits until fn() is truthy and answers it
 //   summary()          the methods asked for and how often
@@ -64,6 +68,7 @@ const HTTP = Symbol('a whole HTTP answer');
 export async function connectFakeSlack({ runArgs, start, breakFake }) {
   const child = tracked(spawn('docker', runArgs, { stdio: ['pipe', 'pipe', 'pipe'] }));
   const slack = { requests: [], frames: [], tlsErrors: [], openSockets: 0, mostSockets: 0, workspace: null, failures: [] };
+  const made = []; // every request as it arrived, answered or not (asked)
   let stderr = '';
   child.stderr.on('data', (d) => (stderr += d));
   child.stdin.on('error', () => {});
@@ -95,6 +100,7 @@ export async function connectFakeSlack({ runArgs, start, breakFake }) {
       if (m.error !== undefined) w.reject(new Error(`the fake Slack could not ${w.command}: ${m.error}`));
       else w.resolve(m.result);
     } else if (m.event === 'request') slack.requests.push(m.data);
+    else if (m.event === 'asked') made.push(m.data);
     else if (m.event === 'frame') slack.frames.push(m.data);
     else if (m.event === 'tlsError') slack.tlsErrors.push(m.data);
     else if (m.event === 'sockets') {
@@ -149,8 +155,18 @@ export async function connectFakeSlack({ runArgs, start, breakFake }) {
   await tell();
 
   slack.sent = (method) => slack.requests.filter((r) => r.method === method);
+  slack.asked = (method) => made.filter((r) => method === undefined || r.method === method);
   slack.unknown = () => slack.requests.filter((r) => !r.known);
-  slack.summary = () => summary(slack.requests);
+  // A request made and not answered is named too: it is what a test that
+  // holds an answer back, or a Slack that never answers, waits on.
+  slack.summary = () => {
+    const name = (r) => r.method || `${r.host}${r.path}`;
+    const open = new Map();
+    for (const r of made) open.set(name(r), (open.get(name(r)) || 0) + 1);
+    for (const r of slack.requests) open.set(name(r), open.get(name(r)) - 1);
+    const waiting = [...open].filter(([, n]) => n > 0).map(([what, n]) => (n > 1 ? `${what} x${n}` : what));
+    return summary(slack.requests) + (waiting.length ? `\nasked and not yet answered: ${waiting.join(', ')}` : '');
+  };
   slack.until = async (fn, what, timeout = 15_000) => {
     const end = Date.now() + timeout;
     for (;;) {
