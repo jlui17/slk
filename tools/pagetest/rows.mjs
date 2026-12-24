@@ -84,7 +84,7 @@ const parts = {
 const feeds = { 'emoji-list': 'emoji', 'people-list': 'people', 'jump-list': 'jump', 'forward-list': 'forward', 'complete-list': 'complete' };
 // What slk reads again for a list on its open.
 const reads = { 'pins-list': 'pins', 'marks-list': 'marks', 'hidden-list': 'hidden', 'shortcut-list': 'shortcuts' };
-const housekeeping = new Set([...Object.keys(feeds), 'look', 'draft', 'presence-open', 'shortcut-list', 'marks-list', 'pins-list', 'hidden-list']);
+const housekeeping = new Set([...Object.keys(feeds), 'look', 'draft', 'draft-preview', 'presence-open', 'shortcut-list', 'marks-list', 'pins-list', 'hidden-list']);
 
 const s = await stub({
   part: (n) => parts[n]?.(),
