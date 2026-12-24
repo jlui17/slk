@@ -351,6 +351,7 @@ type Model struct {
 	// exempt from staleness so the user doesn't lose track of it. nowFn
 	// is injectable for deterministic tests; defaults to time.Now.
 	staleThreshold time.Duration
+	unvisited      map[string]bool // fork: unvisited_fork.go
 	activeID       string
 	// deactivated is the set of user IDs whose DM and app rows are hidden.
 	// The App owns it: it is published whole and never written here, and
@@ -1913,6 +1914,7 @@ func (m *Model) rebuildFilter() {
 		}
 		m.filtered = append(m.filtered, i)
 	}
+	m.keepUnvisited(lower) // fork: unvisited_fork.go
 	m.sortFiltered(readState)
 }
 

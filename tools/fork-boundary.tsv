@@ -1993,6 +1993,8 @@ internal/ui/seams_test.go	inplace	func TestSaveThread_CmdDoesNotShareNameMaps
 internal/ui/seams_test.go	inplace	func TestSeam_SaveThreadWritesMarkdown			
 internal/ui/seams_test.go	inplace	func editDraft			
 internal/ui/service_defaults.go	inplace	var noopAppHomeService			
+internal/ui/sidebar/model.go	hook	func Model.rebuildFilter	.keepUnvisited	a conversation slk opened without switching to it stays in the list until it has been the one on screen, where the read-state filter hid a new direct message at once (unvisited_fork.go)	TestKeepUntilVisited
+internal/ui/sidebar/model.go	member	type Model	unvisited	the conversations slk opened without switching to them and that have not been on screen since (unvisited_fork.go)	TestPageOpenDirectMessage_BusyLandingShowsItsRow
 internal/ui/sidebar/model.go	inplace	func Model.pageBy			
 internal/ui/sidebar/scroll_follow_test.go	inplace	func TestPageUpAtTopJumpsToFirstRow			
 internal/ui/sixelpaint_thread_test.go	hook	func TestSetAvatarService_SixelAvatarsReachEveryPane	inThread x2		

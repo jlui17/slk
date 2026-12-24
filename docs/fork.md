@@ -10114,6 +10114,18 @@ People (`threadpage_people_fork.go`, `internal/gui/people.go`,
   terminal is busy is opened but not switched to, and the page says so;
   a `/msg`'s text then goes back to the box it was typed in
   (`abandonMsgPrefill`). A later open makes an earlier answer stale, as in the picker.
+- **A conversation opened but not switched to stays in the list until
+  he goes to it.** The list hides a direct message with no read state
+  unless it is the conversation on screen (`sidebar.IsStale`), and a
+  new one has none, so on a busy landing it was in neither the
+  terminal's list nor the page's, though slk said it opened it. The
+  list now keeps the row (`sidebar.KeepUntilVisited`,
+  `unvisited_fork.go`) until it has been the conversation on screen;
+  from then on the list's own rule holds, as after an open on a free
+  terminal. The set is in memory, so a restart forgets it. A name
+  filter and a deactivated person still hide the row.
+  `TestPageOpenDirectMessage_BusyLandingShowsItsRow`,
+  `TestKeepUntilVisited`.
 
 Rejected for people:
 
@@ -10128,6 +10140,10 @@ Rejected for people:
   everyone in it, so the page names them first.
 - **A letter key for New message.** Ctrl+N is slk's; where a browser
   keeps it, the pencil opens the picker.
+- **A last-read time written for a new direct message, so the list's
+  own rule shows it.** Read state is what Slack says he read; a time
+  slk made up would say he read a conversation he has not seen, and
+  would keep the row for the whole hide-inactive window.
 
 Threads, Activity and Drafts on the page (`threadpage_views_fork.go`,
 `threadpage_threadsview_fork.go`, `threadpage_activityview_fork.go`,

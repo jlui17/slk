@@ -332,6 +332,7 @@ func (a *App) pageConversationOpened(m NewMessageOpenedMsg, awaits string) tea.C
 		a.hydrateNewConversation(m.ChannelID, channelType, m.UserIDs)
 	}
 	if a.pageTerminalBusy(true) != "" {
+		a.sidebar.KeepUntilVisited(m.ChannelID) // a new one has no read state, and the list hides it
 		a.abandonMsgPrefill()
 		p.settleSaying(awaits, "Opened the conversation with "+a.deriveConversationName(channelType, m.UserIDs)+
 			". slk did not switch to it because you are busy in the terminal.")
