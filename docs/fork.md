@@ -10023,7 +10023,10 @@ Moving between conversations and workspaces (`threadpage_moves_fork.go`,
   refuses it ("That mention calls the channel #a, but slk knows it as
   #b. Nothing was joined.") unless that is still its own name for the
   channel, taken in `openChannelLink`'s order: the finder's, the
-  workspace's, the resolved name. A join asked with no name, for a
+  workspace's, the resolved name. A join that carries a name while slk
+  has none says so ("That mention calls the channel #a, but slk does
+  not know that channel's name yet. Nothing was joined."), where it
+  printed an empty name. A join asked with no name, for a
   channel slk has learned the name of since it drew the mention, is
   refused with "slk now knows this channel as #b. Ask again."
   (`gui.MentionNowKnown`); the page reads the name back from it, so its

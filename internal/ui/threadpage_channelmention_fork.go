@@ -54,6 +54,9 @@ func (a *App) pageOpenMentionedChannel(act gui.Action) (tea.Cmd, pageOutcome) {
 		if args.Name == "" {
 			return nil, refused(gui.MentionNowKnown(own))
 		}
+		if own == "" {
+			return nil, refused("That mention calls the channel #" + args.Name + ", but slk does not know that channel's name yet. Nothing was joined.")
+		}
 		return nil, refused("That mention calls the channel #" + args.Name + ", but slk knows it as #" + own + ". Nothing was joined.")
 	}
 	return a.pageOpenMention(id, name, false)
