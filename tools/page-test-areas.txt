@@ -101,6 +101,7 @@ searchhere
 stay-at-end
 follows-latest
 selected-whole
+typing-line
 scroll-more
 still-anchor
 still-scrollers

@@ -11738,7 +11738,12 @@ What is happening now, and slk's own commands, on the two headers
   above each column's box, the words slk's terminal draws there
   (`renderTypingLine`, and `ThreadBotStatuses` joined with " · " in the
   thread). The line lies over the fade the messages already have, so
-  it comes and goes without moving anything. The thread's line has only
+  it comes and goes without moving anything. Its ground is the page's,
+  whole and across the column: at their end the messages leave that
+  room empty, and scrolled up, where they reach down to the box, the
+  line covers them, so no text shows through its words
+  (`typing-line.mjs`). Its ground used to fade in from clear, and a
+  message's text was drawn under the words. The thread's line has only
   apps' statuses: slk records typing per conversation, not per thread
   (`events.go` drops Slack's `thread_ts`), and so does the terminal. Off
   when slk's typing is off. The feeder reads the tracker only when its

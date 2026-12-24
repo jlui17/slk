@@ -1,15 +1,18 @@
 /* What is happening now (live.js): one quiet line just above a column's
    box, over the fade the messages have there, so it never moves them.
-   Words, with a mark of three dots before them; no colour of its own. */
+   Words, with a mark of three dots before them; no colour of its own.
+   Its ground is the page's, whole, across the column: at their end the
+   messages leave that room empty, and scrolled up they reach down to
+   the box, where the line covers them, so no text shows through its
+   words. */
 .live-line {
   position: absolute; left: 0; right: 0; bottom: 100%; margin: 0; pointer-events: none;
-  font: 400 12.5px/18px var(--label-face); color: var(--ink-muted);
+  font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); background: var(--ground);
 }
 .live-line[hidden] { display: none; }
 .live-line > span {
   display: block; max-width: var(--content); margin: 0 auto;
   padding: 0 var(--pad) 1px calc(var(--pad) + var(--time-col));
-  background: linear-gradient(to bottom, transparent, var(--ground) 45%);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .live-line > span::before {
