@@ -36,6 +36,8 @@ type sessionPanelFed struct {
 	pins     uint64
 	starting bool
 	chrome   bool
+	// chromeKnown: the host has said whether it found it.
+	chromeKnown bool
 }
 
 // sessionPanelPart feeds the session part.
@@ -52,7 +54,7 @@ func (g *sessionPanelPart) feed(a *App) {
 	if open, ok := a.openThread(); ok {
 		key.ch, key.ts = open.Channel, open.Thread
 	}
-	key.pins, key.chrome = a.pinnedThreads.gen, a.follows.chrome
+	key.pins, key.chrome, key.chromeKnown = a.pinnedThreads.gen, a.follows.chrome, a.follows.chromeKnown
 	key.starting = a.follows.starting[pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts}]
 	if g.fed && key == g.key {
 		return
@@ -107,13 +109,13 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 		case v.Halted != nil:
 			v.Halted.Notes = notes
 		case v.Stopped != nil:
-			v.Stopped.Notes, v.Stopped.ContinueBypass = notes, with.Mode == claudesession.ModeBypass
+			v.Stopped.Notes, v.Stopped.ContinueBypass = append(notes, a.follows.chromeNote(k, with)...), with.Mode == claudesession.ModeBypass // threadpage_sessionchrome_fork.go
 		}
 	}
-	v.HostNote = a.follows.hostNote(v.Running || v.ComesBack)                                   // threadpage_sessionhost_fork.go
-	v.OptionsNote = a.follows.fastWentOff[k]                                                    // threadpage_sessionfast_fork.go
-	v = sessionOptionsPanel(v, t, a.follows.shownChoice(k), a.follows.chrome, a.follows.models) // threadpage_sessionoptions_fork.go
-	return a.follows.bypassToChoose(k, v)                                                       // threadpage_sessionbypass_fork.go
+	v.HostNote = a.follows.hostNote(v.Running || v.ComesBack)                                                          // threadpage_sessionhost_fork.go
+	v.OptionsNote = a.follows.fastWentOff[k]                                                                           // threadpage_sessionfast_fork.go
+	v = sessionOptionsPanel(v, t, a.follows.shownChoice(k), a.follows.chrome, a.follows.chromeKnown, a.follows.models) // threadpage_sessionoptions_fork.go
+	return a.follows.bypassToChoose(k, v)                                                                              // threadpage_sessionbypass_fork.go
 }
 
 // sessionPanelOf fills v with the transcript t at now.

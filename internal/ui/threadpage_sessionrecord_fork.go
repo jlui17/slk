@@ -418,10 +418,12 @@ func (f *follows) canContinue(k pinned.Key) bool {
 }
 
 // continueOptions is what the reader's Continue on k's stopped session,
-// or his message to one that comes back, runs with, as its row shows
-// them: the record's options (recordOptions), and Bypass permissions as
-// the mode when he chose that on its row, which the record holds only
-// once the session started in it (threadpage_sessionbypass_fork.go).
+// or his message to one that comes back, runs with: the record's options
+// (recordOptions), and Bypass permissions as the mode when he chose that
+// on its row, which the record holds only once the session started in it
+// (threadpage_sessionbypass_fork.go). Its row shows them, but for where
+// a new session runs and, beside a stopped session, the next new
+// session's Chrome (shownChoice): the card says where Continue differs.
 func (f *follows) continueOptions(k pinned.Key) (claudesession.Options, []string) {
 	opts, notes := f.recordOptions(k)
 	if f.bypassChosen(k) {

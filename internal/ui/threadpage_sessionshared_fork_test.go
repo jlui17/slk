@@ -369,7 +369,8 @@ func TestHostLost_AfterGivingUpSlkDialsOnAndContinueTakesARunningSessionUp(t *te
 func TestContinueSession_TheRecordsIDOnAPinnedThreadOnly(t *testing.T) {
 	app, fakes, store, k, pageURL := restoredApp(t, pinned.StateWorking, ranWith)
 	forged := "11111111-1111-4111-8111-111111111111"
-	followAct(t, app, pageURL, gui.ActionContinueSession, "c0", k, `"shown":"`+app.follows.shownChoice(k).String()+`","session_id":"`+forged+`","folder":"/etc","mode":"bypassPermissions"`)
+	with, _ := app.follows.continueOptions(k) // what the part says Continue resumes with
+	followAct(t, app, pageURL, gui.ActionContinueSession, "c0", k, `"shown":"`+with.String()+`","session_id":"`+forged+`","folder":"/etc","mode":"bypassPermissions"`)
 	if got := fakes.calls(); strings.Contains(got, forged) || strings.Contains(got, "/etc") || strings.Contains(got, "bypass") || !strings.Contains(got, store.recs[k].SessionID) {
 		t.Errorf("continue with forged fields asked %s", got)
 	}

@@ -155,7 +155,7 @@ func (a *App) sessionWelcomed(w claudesession.Welcome) tea.Cmd {
 	f.lostAt, f.gaveUp, f.hostStale, f.welcomed, f.welcomedOnce = time.Time{}, false, w.Stale, w.Sessions, true
 	a.modelsListed(w.Models) // threadpage_sessionmodels_fork.go
 	present := map[pinned.Key]bool{}
-	var cmds []tea.Cmd
+	cmds := []tea.Cmd{a.askAbout()} // threadpage_sessionoptions_fork.go
 	for _, s := range w.Sessions {
 		k, ok := keyOfSession(s.Key)
 		if !ok {
@@ -277,7 +277,9 @@ func (a *App) sessionsGone(present map[pinned.Key]bool) tea.Cmd {
 // slk's copy of it. The record takes the options the welcome names.
 // Whether or not slk takes it up, a session it did not hold already
 // withdraws the reader's choice of Bypass permissions for the thread,
-// which was not made beside it (threadpage_sessionbypass_fork.go).
+// which was not made beside it (threadpage_sessionbypass_fork.go), and
+// his choice of Chrome for its next new session
+// (threadpage_sessionchrome_fork.go).
 func (a *App) sessionJoined(k pinned.Key, s claudesession.HostSession) tea.Cmd {
 	f := &a.follows
 	t, r := f.byKey[k], f.records[k]
@@ -296,6 +298,7 @@ func (a *App) sessionJoined(k pinned.Key, s claudesession.HostSession) tea.Cmd {
 		f.bypassSpent(k) // threadpage_sessionbypass_fork.go
 		a.followChanged()
 	}
+	a.chromeSpent(k) // threadpage_sessionchrome_fork.go
 	if k.Team != a.activeTeamID || (s.Exit != nil && !ours) {
 		return nil
 	}

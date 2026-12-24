@@ -17015,7 +17015,8 @@ permission mode's checks: in Ask first every tool call asks the reader,
 but in Auto only Claude Code's own classifier stands between the
 followed thread's text (other people's words) and a message posted to
 Slack as the reader. To turn Chrome off for a thread, choose Chrome:
-Off in its panel before its session starts; for every thread, set
+Off in its panel before its session starts (on a thread that had a
+session, that is for the one start: below); for every thread, set
 `chrome = false` under `[claude_code]`.
 
 Chrome is on by default wherever the host finds the extension, for a
@@ -17023,6 +17024,93 @@ thread whose other options were kept before Chrome was an option too:
 the owner asked for sessions to start with Claude in Chrome. The row
 says "Chrome On" before Start, so the reader sees it before anything
 runs.
+
+What Auto asks about a browser call is Claude Code's to say (its docs,
+the Chrome and permission modes pages, read Dec 24): in Auto and Bypass
+permissions "Claude Code can run most browser actions without asking
+you"; in Auto, "when the classifier itself approves a browser call to a
+site, the extension can skip its own per-site check for that call", and
+the classifier blocks by default "browser actions that could send page
+content, cookies, or credentials off-origin". So in Auto the reader's
+browser is driven with no prompt wherever that classifier approves; the
+option adds the tools and changes nothing about what a mode asks.
+
+slk asks the host's `about` as it connects, at every welcome
+(`askAbout`), and again when the page reads a thread's options. It asked
+only at that read, which the page sends for a thread with no session:
+after a restart of slk, a thread whose options came from its stopped
+session's record said "Not available on this Mac" on a Mac that has it,
+and a new session started there got `--no-chrome`, until the panel of a
+thread with no session had been shown
+(`TestSessionOptions_ChromeIsKnownOnceTheHostWelcomes`). Rejected: the
+answer in the host's welcome, which a host started before the change
+does not send, so slk would ask anyway.
+
+**A new session starts with Chrome, whatever the one before it ran
+with** (`threadpage_sessionchrome_fork.go`). On a thread that had a
+session, a new one starts with the default (on where the host found the
+extension, unless `[claude_code]` says off), not with the stopped
+session's setting and not with the thread's kept row: the owner asked
+for every new session to start with Chrome, and neither of those says
+whether its "off" was his choice. A session started through the gap
+above ran without it, and the first choice of any option kept them all,
+Chrome's value of that moment with them (it still does on a thread with
+no session yet). His choice of Chrome in such a
+thread's row is for that start alone: slk holds it in memory
+(`follows.chromeNext`) and writes it nowhere but in the record of the
+session that starts with it, as what that session ran with. The thread's
+choice does not take a start's Chrome, and on a thread that had a session
+a choice of another option writes no Chrome setting with a new row
+(`keptChrome`), so the row slk reads back says the default, after a
+restart too. slk forgets the held choice once the host took a start or a
+continue of the thread's, when a session another slk started takes the
+thread, and when slk restarts; a start or a continue the host refused
+spends nothing, and the row still says what he chose. Continue resumes the
+session with the setting it ran with, and where that differs from the
+row its card says so: "Continue resumes it without Chrome, as it ran."
+The row of a session that comes back by itself is that session's own, as
+before, and a thread with no session yet starts with its kept choice, as
+before. Rejected: a kept "Chrome was his choice" mark beside the kept
+options, a column and a migration for a choice he makes again with one
+key, and one that lets an Off outlive the start it was chosen for.
+
+Until the host has answered `about` (`follows.chromeKnown`), nothing
+says whether this Mac has Claude in Chrome, and the row says "Checking…"
+where it said "Not available on this Mac". A start pressed then, or a
+choice of Chrome, is refused with a sentence that says slk is still
+asking, and asks again: it starts nothing without Chrome that an answer
+a moment later would have started with it
+(`TestSessionChrome_NothingStartsBeforeTheHostAnswered`). A read of a
+thread's options asks again too while the host has not said, which the
+page sends as it shows the panel of a thread with no session; the panel
+of a thread with a stopped session sends slk nothing as it opens, so its
+row says "Checking…" until one of those, a start pressed there, or the
+next connect. Rejected:
+holding the start until the answer, which is a second pending state of
+the Start button for a wait of well under a second.
+
+A new session still starts without Chrome, with no choice of the
+reader's against it, where the Mac has no extension file (the row says
+so), and where `[claude_code]` says off. A continue asks `about` itself,
+and continues without Chrome when that answer is an error.
+
+**Computer use is not offered.** The owner asked for sessions to start
+with computer use as well. Claude Code has no switch for it in a session
+a program starts. Its docs (the computer use page, read Dec 24): "In the
+CLI, computer use requires macOS 14 or later and an interactive
+session", and "Computer use isn't available in non-interactive mode with
+the `-p` flag". It is the built-in MCP server `computer-use`, turned on
+in an interactive session's `/mcp` menu, and `claude --help` (2.1.358)
+names no flag for it. Measured, with one session through a test host in
+an empty folder, in Auto with `--chrome`: the init line lists
+`claude-in-chrome` connected with
+its 20 tools, and no `computer-use` server and no tool of one; the
+session starts as any other. Its approvals would not reach the page
+either: each app is approved at a prompt in the terminal, and macOS
+grants Accessibility and Screen Recording to the terminal app. So the
+panel has no option for it, which could never read On. Sessions with
+computer use would have to run in a pseudo-terminal, not with `-p`: a
+different host from this one.
 
 A limit not known: the host's `--settings` names `deniedMcpServers`.
 Whether that list adds to or replaces a `deniedMcpServers` list in the

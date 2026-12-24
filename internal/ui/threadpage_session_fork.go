@@ -91,8 +91,12 @@ type follows struct {
 	choice map[pinned.Key]claudesession.Options
 	store  SessionOptionsStore
 	// chrome says the claude host found Claude in Chrome on this Mac, as
-	// it last said (about); false until it said so.
-	chrome bool
+	// it last said (about); chromeKnown that it has said, since slk
+	// started. chromeNext is the reader's choice of Chrome for a thread's
+	// next new session, held here alone (threadpage_sessionchrome_fork.go).
+	chrome      bool
+	chromeKnown bool
+	chromeNext  map[pinned.Key]string
 	// models is the models Claude Code last listed to a session, as the
 	// host last said (about, or its models event): the panel names each
 	// alias's model from it (threadpage_sessionmodels_fork.go).
@@ -229,6 +233,9 @@ func (a *App) pageStartSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	if why := f.startRefusal(k, act.Args); why != "" { // threadpage_sessionoptions_fork.go
 		return nil, refused(why)
 	}
+	if !f.chromeKnown {
+		return a.chromeAsked("nothing was started. Start again in a moment.") // threadpage_sessionchrome_fork.go
+	}
 	// The options its row showed (startRefusal checked them), taken before
 	// the start is under way: from then on a stopped session beside it
 	// cannot be continued, and the row would show the thread's own.
@@ -268,7 +275,7 @@ type sessionReplyMsg struct {
 	name   string
 	opts   claudesession.Options
 	all    map[pinned.Key]claudesession.Options
-	chrome bool // a read's: the host found Claude in Chrome on this Mac
+	chrome bool // a read's and an about's: the host found Claude in Chrome on this Mac
 	// models is a read's too: the models Claude Code last listed.
 	models claudesession.ModelList
 	// began is a reread's: each thread's count of choices when it began.
@@ -342,7 +349,11 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	}
 	// Bypass permissions was chosen for this session alone: the thread's
 	// choice keeps its mode (threadpage_sessionbypass_fork.go).
-	f.choice[m.key] = withoutBypass(m.opts, f.choiceOf(m.key))
+	// Nor does it take the start's Chrome, which on a thread that had a
+	// session is the default or his choice for this start alone
+	// (threadpage_sessionchrome_fork.go).
+	was := f.choiceOf(m.key)
+	f.choice[m.key] = withoutNextChrome(withoutBypass(m.opts, was), was)
 	f.bypassSpent(m.key)
 	a.followChanged()
 	host, key, argv, opts := f.host, sessionKey(m.key), slices.Clone(c.Argv), m.opts
@@ -514,6 +525,9 @@ func (a *App) sessionReplied(m sessionReplyMsg) tea.Cmd {
 		failed = "The claude host did not take it: " + strings.TrimSuffix(strings.TrimPrefix(m.err.Error(), "the claude host refused: "), ".") + "."
 	}
 	var cmd tea.Cmd
+	if m.err == nil && (m.op == "start" || m.op == "continue") {
+		a.chromeSpent(m.key) // threadpage_sessionchrome_fork.go
+	}
 	if t := a.follows.byKey[m.key]; t != nil && m.err != nil {
 		switch m.op {
 		case "start":

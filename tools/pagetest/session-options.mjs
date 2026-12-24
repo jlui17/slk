@@ -164,7 +164,7 @@ const headAt = () => js(`(() => { const m = document.querySelector('.sp-menu'), 
 // each of the menus opened over a card. short: in a window up to 560 px
 // tall, where a heading has less space around it (session.css).
 const heads = [];
-const OF_A_TOAST = ['session-options-running-W.png', 'session-options-chrome-not-available.png', 'session-options-running-b.png'];
+const OF_A_TOAST = ['session-options-running-W.png', 'session-options-chrome-not-available.png', 'session-options-chrome-checking.png', 'session-options-running-b.png'];
 const OF_THE_POINTER = ['session-prestart-start-hover.png'];
 const shoot = page.shot.bind(page);
 const toastGone = () => until(() => js("![...document.querySelectorAll('.toast')].some((t) => t.getClientRects().length)"), 6000);
@@ -1183,6 +1183,39 @@ await sleep(150);
 check('on a Mac without Claude in Chrome the row says "Chrome Not available on this Mac", and b opens nothing and says why',
   r.includes('Chrome Not available on this Mac') && !(await menu()).open && !posts(from).some((p) => p.type === 'set-session-option') && (await toasts()).includes('not set up on this Mac'), { r, toasts: await toasts() });
 await page.shot('session-options-chrome-not-available.png');
+// Before the claude host said whether this Mac has it, the row says slk
+// is checking, not that the Mac has none; b opens nothing and says so.
+await toastGone();
+await show('chrome-checking');
+r = await row();
+from = s.posts.length;
+await page.key('b');
+await sleep(150);
+check('before the claude host said whether this Mac has Claude in Chrome the row says "Chrome Checking…", and b opens nothing and says slk is asking',
+  r.includes('Chrome Checking…') && !(await menu()).open && !posts(from).some((p) => p.type === 'set-session-option') && (await toasts()).includes('slk is asking the claude host whether this Mac has Claude in Chrome.'), { r, toasts: await toasts() });
+await page.shot('session-options-chrome-checking.png');
+// A stopped session that ran without Chrome, on a Mac that has it: the
+// row is the next session's and says On, and the card says Continue
+// resumes the session as it ran. Each key sends what its words say.
+await show('ended-chrome-differs');
+await page.endHold();
+await intoPanel();
+r = await row();
+const resumes = await js("[...document.querySelectorAll('#session .sp-stopped .sp-cnote')].filter((e) => e.getClientRects().length).map((e) => e.textContent)");
+check('a stopped session that ran without Chrome: the row shows Next session with Chrome On, and the card says "Continue resumes it without Chrome, as it ran."',
+  r[0] === 'Next session' && r.includes('Chrome On') && JSON.stringify(resumes) === JSON.stringify(['Continue resumes it without Chrome, as it ran.']), { r, resumes });
+await page.shot('session-options-chrome-continue-differs.png');
+await until(() => js(`(() => { const b = ${contBtn}; return !!b && slk.keyStill(b, performance.now()); })()`));
+from = s.posts.length;
+await page.key('c');
+await sleep(250);
+sent = posts(from).filter((p) => p.type === 'continue-session');
+check('c continues it without Chrome, as the card said', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/off', sent);
+from = s.posts.length;
+await page.key('s');
+await sleep(250);
+sent = posts(from).filter((p) => p.type === 'start-session');
+check('s on that card starts a new session with Chrome, as the row said', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/on', sent);
 await show('following');
 await intoPanel();
 from = s.posts.length;

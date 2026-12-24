@@ -99,7 +99,7 @@ func (h fakeSessionHost) Resume(_ context.Context, key string, argv []string, fo
 func (h fakeSessionHost) About(context.Context) (bool, claudesession.ModelList, error) {
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()
-	return h.f.chrome, h.f.models, nil
+	return h.f.chrome, h.f.models, h.f.fail["about"]
 }
 func (h fakeSessionHost) Set(_ context.Context, key string, option claudesession.Option, name string) error {
 	return h.f.record("set", fmt.Sprintf("set %s %s %q", key, option, name))
@@ -164,6 +164,7 @@ func followApp(t *testing.T, hasHost, configured bool) (*App, *followFakes, pinn
 			c = testSessionConfig
 		}
 		app.SetSessionHost(fakeSessionHost{fakes}, c)
+		runPinned(app, app.askAbout()) // the host's answer as slk connects: this Mac has no Claude in Chrome
 	}
 	return app, fakes, k, pageURL, &now
 }

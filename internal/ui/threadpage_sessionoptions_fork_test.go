@@ -585,6 +585,33 @@ func TestSessionOptions_ConfigChromeOffWins(t *testing.T) {
 	}
 }
 
+// slk asks the host whether this Mac has Claude in Chrome as it connects,
+// not only when a panel with no session is shown. After a restart of slk
+// the options of a thread with a stopped session come from its record,
+// with no read of the page's: its row says Chrome On, as the session ran,
+// and a new session started beside it starts with Chrome.
+func TestSessionOptions_ChromeIsKnownOnceTheHostWelcomes(t *testing.T) {
+	app, fakes, _, k, pageURL := restoredApp(t, pinned.StateFollowing, ranWith)
+	fakes.chrome = true
+	welcome(app)
+	if _, read := app.follows.choice[k]; !read {
+		t.Fatal("the thread's options did not come from its record, so the page would read them")
+	}
+	row := map[string]gui.SessionOptionRow{}
+	for _, r := range panelOf(app, k).Options {
+		row[r.Option] = r
+	}
+	if r := row["chrome"]; r.Fixed || r.Value != "On" {
+		t.Errorf("the Chrome row after the welcome: %+v", r)
+	}
+	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != "done " {
+		t.Fatalf("the new session: %q", got)
+	}
+	if calls := hostCalls(fakes); len(calls) != 1 || !strings.HasPrefix(calls[0], "start ") || !strings.HasSuffix(calls[0], " chrome") {
+		t.Errorf("the new session beside one that ran with Chrome: %v", calls)
+	}
+}
+
 // A re-read whose read ran before the reader's newest choice, and whose
 // answer lands after it, leaves that choice: the row and a Start keep
 // what the reader chose (the checker's order).

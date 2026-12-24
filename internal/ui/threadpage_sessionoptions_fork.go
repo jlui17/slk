@@ -80,6 +80,9 @@ func (f *follows) shownChoice(k pinned.Key) claudesession.Options {
 	if f.canContinue(k) {
 		c, _ := f.continueOptions(k) // threadpage_sessionrecord_fork.go
 		c.Where = o.Where
+		if !f.comesBack(k) {
+			c.Chrome = f.nextChrome(k, o) // threadpage_sessionchrome_fork.go
+		}
 		if c.Mode == claudesession.ModeBypass && !f.bypassChosen(k) && !f.comesBack(k) { // threadpage_sessionbypass_fork.go, threadpage_sessionlost_fork.go
 			c.Mode = o.Mode
 		}
@@ -88,7 +91,8 @@ func (f *follows) shownChoice(k pinned.Key) claudesession.Options {
 	if f.bypassChosen(k) { // threadpage_sessionbypass_fork.go
 		o.Mode = claudesession.ModeBypass
 	}
-	return f.atOfferedSpeed(o) // threadpage_sessionfast_fork.go
+	o.Chrome = f.nextChrome(k, o) // threadpage_sessionchrome_fork.go
+	return f.atOfferedSpeed(o)    // threadpage_sessionfast_fork.go
 }
 
 // readChoice is thread k's kept choice, read off the update loop when a
@@ -142,8 +146,10 @@ func optionsRefusal(o claudesession.Options) string {
 // changes it, and the choice is kept once it did; else the choice is
 // kept for the thread's next session, and, while a stopped session can
 // be continued, in its record too: Continue runs with what the row shows.
-// Bypass permissions is set only before a session starts, and held, not
-// kept (chooseBypass, threadpage_sessionbypass_fork.go).
+// Two are held, not kept: Bypass permissions, set only before a session
+// starts (chooseBypass, threadpage_sessionbypass_fork.go), and Chrome on
+// a thread that had a session, which is the next new session's alone and
+// never Continue's (chooseNextChrome, threadpage_sessionchrome_fork.go).
 func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 	k := pinnedKeyOf(act.Target)
 	args := act.Args.(*gui.SessionOption)
@@ -164,8 +170,14 @@ func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 	if f.running(k) && opt == claudesession.OptionMode && name == claudesession.ModeBypass {
 		return nil, refused(bypassWhileRunning)
 	}
+	if opt == claudesession.OptionChrome && !f.chromeKnown {
+		return a.chromeAsked("nothing changed.") // threadpage_sessionchrome_fork.go
+	}
 	if opt == claudesession.OptionChrome && name == "on" && !f.chrome {
 		return nil, refused("Claude in Chrome is not set up on this Mac, so nothing changed.")
+	}
+	if opt == claudesession.OptionChrome && f.byKey[k] != nil && !f.comesBack(k) {
+		return a.chooseNextChrome(k, name) // threadpage_sessionchrome_fork.go
 	}
 	if why := f.fastRefusal(k, opt, name); why != "" { // threadpage_sessionfast_fork.go
 		return nil, refused(why)
@@ -217,11 +229,11 @@ func (a *App) keepChoice(id string, k pinned.Key, opt claudesession.Option, name
 	}
 	f.changes[k]++
 	a.followChanged()
-	store := f.store
+	store, chrome := f.store, f.keptChrome(k, opt, o) // threadpage_sessionchrome_fork.go
 	return func() tea.Msg {
 		var err error
 		if store != nil {
-			err = store.SaveSessionOption(k.Team, k.Channel, k.Thread, string(opt), o.Model, o.Effort, o.Mode, o.Where, o.Chrome, o.Fast)
+			err = store.SaveSessionOption(k.Team, k.Channel, k.Thread, string(opt), o.Model, o.Effort, o.Mode, o.Where, chrome, o.Fast)
 		}
 		return sessionReplyMsg{id: id, key: k, op: "keep", option: opt, name: name, opts: was, err: err}
 	}
@@ -276,7 +288,7 @@ func (a *App) sessionOptionReplied(m sessionReplyMsg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		f := &a.follows
-		f.chrome = m.chrome
+		f.chrome, f.chromeKnown = m.chrome, true
 		a.modelsListed(m.models) // threadpage_sessionmodels_fork.go
 		if _, known := f.choice[m.key]; !known {
 			if f.choice == nil {
@@ -289,6 +301,13 @@ func (a *App) sessionOptionReplied(m sessionReplyMsg) (tea.Cmd, bool) {
 		return nil, true
 	case m.op == "keep" && m.err != nil:
 		a.keepFailed(m)
+		return nil, true
+	case m.op == "about":
+		// An about that failed leaves what slk knew.
+		if f := &a.follows; m.err == nil && (!f.chromeKnown || f.chrome != m.chrome) {
+			f.chrome, f.chromeKnown = m.chrome, true
+			a.followChanged()
+		}
 		return nil, true
 	case m.op == "reread":
 		f, changed := &a.follows, false
@@ -312,7 +331,7 @@ func (a *App) sessionOptionReplied(m sessionReplyMsg) (tea.Cmd, bool) {
 // sessionOptionsPanel fills the composer row of v: the options the
 // session runs with, or with none running the thread's choice for its
 // next session; each with its menu, the thread's choice checked.
-func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice claudesession.Options, chrome bool, models claudesession.ModelList) gui.SessionPanel {
+func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice claudesession.Options, chrome, chromeKnown bool, models claudesession.ModelList) gui.SessionPanel {
 	// A session that comes back is this session still, not the next one:
 	// the row shows what it starts again with. So is one slk has not
 	// heard about from the claude host yet.
@@ -352,9 +371,9 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 			continue
 		}
 		// Chrome: what claude offers while it runs, set at start; with no
-		// extension on this Mac, not available.
+		// extension on this Mac, not available; before the host said, checking.
 		if row.opt == claudesession.OptionChrome {
-			if r, fixed := chromeRow(r, v.Running, t, chrome); fixed {
+			if r, fixed := chromeRow(r, v.Running, t, chrome, chromeKnown); fixed {
 				v.Options = append(v.Options, r)
 				continue
 			}
@@ -413,7 +432,7 @@ func (a *App) pageReadSessionOptions(act gui.Action) (tea.Cmd, pageOutcome) {
 		return nil, refused("Set [claude_code] in config.toml to follow threads.")
 	}
 	if _, known := f.choice[k]; known {
-		return nil, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
+		return a.askAboutAgain(), pageOutcome{Outcome: gui.Outcome{State: gui.Done}} // threadpage_sessionchrome_fork.go
 	}
 	// The host says first whether this Mac has Claude in Chrome: the
 	// default, with [claude_code] chrome unset, is on where it has.
@@ -432,6 +451,25 @@ func (a *App) pageReadSessionOptions(act gui.Action) (tea.Cmd, pageOutcome) {
 	}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: id}
 }
 
+// askAbout asks the host, as slk connects to it, whether this Mac has
+// Claude in Chrome. A read of a thread's options asks too, but the page
+// reads only a thread with no session: after a restart of slk a thread's
+// options come from its session's record, and without this its row said
+// Chrome was not available and a new session there started without it.
+// One line in sessionWelcomed.
+func (a *App) askAbout() tea.Cmd {
+	host := a.follows.host
+	if host == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), sessionHostTimeout)
+		defer cancel()
+		chrome, _, err := host.About(ctx)
+		return sessionReplyMsg{op: "about", chrome: chrome, err: err}
+	}
+}
+
 // sessionPrestart is the panel of the open pinned thread with no
 // session: once slk has read its options, the row of them and Start;
 // until then, says it reads them. None with [claude_code] not set, or a
@@ -447,7 +485,7 @@ func (a *App) sessionPrestart(v gui.SessionPanel) gui.SessionPanel {
 		return v
 	}
 	v.OptionsNote = a.follows.fastWentOff[k]
-	v = sessionOptionsPanel(v, nil, a.follows.shownChoice(k), a.follows.chrome, a.follows.models)
+	v = sessionOptionsPanel(v, nil, a.follows.shownChoice(k), a.follows.chrome, a.follows.chromeKnown, a.follows.models)
 	return a.follows.bypassToChoose(k, v) // threadpage_sessionbypass_fork.go
 }
 
@@ -504,9 +542,10 @@ func (a *App) sessionLateChoice(k pinned.Key, e claudesession.Event) tea.Cmd {
 
 // chromeRow is the Chrome row: while the session runs, what claude
 // offers (on only when its init lists the claude-in-chrome server);
-// with no Claude in Chrome on this Mac, not available. fixed says it has
-// no menu.
-func chromeRow(r gui.SessionOptionRow, running bool, t *claudesession.Transcript, available bool) (gui.SessionOptionRow, bool) {
+// before the host said whether this Mac has Claude in Chrome (known),
+// that slk is checking; with none on this Mac, not available. fixed says
+// it has no menu.
+func chromeRow(r gui.SessionOptionRow, running bool, t *claudesession.Transcript, available, known bool) (gui.SessionOptionRow, bool) {
 	switch {
 	case running:
 		r.Fixed = true
@@ -522,6 +561,9 @@ func chromeRow(r gui.SessionOptionRow, running bool, t *claudesession.Transcript
 		default:
 			r.Value = "On (" + t.Chrome + ")"
 		}
+		return r, true
+	case !known:
+		r.Fixed, r.Value, r.Note = true, "Checking…", "slk is asking the claude host whether this Mac has Claude in Chrome"
 		return r, true
 	case !available:
 		r.Fixed, r.Value, r.Note = true, "Not available on this Mac", "Claude in Chrome's extension is not set up on this Mac"

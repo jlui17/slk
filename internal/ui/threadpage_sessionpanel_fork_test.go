@@ -421,7 +421,7 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		case tr == nil:
 			base.Prestart, base.Folder, base.Placeholder = true, "/work/project", "Start the session to write to it"
 			base.OptionsNote = fixtureNote
-			store.SetSessionPanel(sessionOptionsPanel(base, nil, fixtureChoice, fixtureChrome, fixtureModels))
+			store.SetSessionPanel(sessionOptionsPanel(base, nil, fixtureChoice, fixtureChrome, fixtureChromeKnown, fixtureModels))
 		default:
 			// The fake claude names no model of Claude Code's: the session
 			// says the one the thread chose, as a real init line does.
@@ -433,7 +433,7 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			if v.Stopped != nil {
 				v.Stopped.Continue = cont
 			}
-			v = sessionOptionsPanel(v, tr, fixtureChoice, fixtureChrome, fixtureModels)
+			v = sessionOptionsPanel(v, tr, fixtureChoice, fixtureChrome, true, fixtureModels)
 			if cont || v.ComesBack {
 				v.Continues = v.Choice // Continue, or his message to one that comes back, resumes with what the row shows
 			}
@@ -614,6 +614,22 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			defer func() { fixtureChrome = true }()
 			return build(nil)
 		}(),
+		// The claude host has not said yet whether this Mac has it.
+		"chrome-checking": func() sessionPageFixture {
+			fixtureChromeKnown = false
+			defer func() { fixtureChromeKnown = true }()
+			return build(nil)
+		}(),
+		// A session that ran without Chrome, stopped by the reader, on a
+		// Mac that has it: a new one starts with Chrome, Continue resumes
+		// it as it ran (threadpage_sessionchrome_fork_test.go).
+		"ended-chrome-differs": func() sessionPageFixture {
+			ran := fixtureChoice
+			ran.Chrome = "off"
+			app, _, _, _, k, _ := stoppedApp(t, ran, nil)
+			app.modelsListed(fixtureModels)
+			return step(panelOf(app, k), app.followTranscript(k))
+		}(),
 		// Before any session listed Claude Code's models: the names alone.
 		"unnamed": func() sessionPageFixture {
 			named := fixtureModels
@@ -767,6 +783,10 @@ var fixtureChoice = claudesession.Options{Model: "opus", Effort: "high", Mode: "
 // "nochrome" state draws one that has not.
 var fixtureChrome = true
 
+// fixtureChromeKnown says the claude host answered that; the
+// "chrome-checking" state draws the row before it has.
+var fixtureChromeKnown = true
+
 // fixtureModels is the models Claude Code listed in the fixtures; the
 // "unnamed" state draws a panel before any session listed them.
 var fixtureModels = claudesession.ModelList{
@@ -830,6 +850,8 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 			`<span class="sp-verb">Allowed:</span> <span class="sp-det" title="run git push origin fix-cache">run git push origin fix-cache</span></p><details class="sp-call" data-fold="c14" data-opens="true"><summary class="sp-sum">`, `data-state="following"`, `</p></div><details class="sp-turnfold" data-fold="t0"><summary class="sp-turn"><span>Worked for 12 s</span><span class="sp-failed"><svg`, `</svg>1 failed</span><svg class="i sp-chev"`, `</pre></div></details></div></details><div class="sp-text"><p>Pushed. The fix is on`},
 		"prestart":             {`data-prestart="true"`, `<div class="sp-talk" data-slot="talk"></div>`, "<span><b>No session yet.</b></span></p>", `data-action="start-session" data-key="session">Start`, `<span class="sp-next">Next session</span>`},
 		"reading":              {`data-prestart="true"`, "Reading this thread"},
+		"chrome-checking":      {`<span class="sp-on">Chrome</span> <b>Checking…</b></button>`, `data-fixed="true"`, `title="slk is asking the claude host whether this Mac has Claude in Chrome (b)"`},
+		"ended-chrome-differs": {`data-state="stopped"`, `data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/off"`, `<p class="sp-cnote">Continue resumes it without Chrome, as it ran.</p>`, `<span class="sp-on">Chrome</span> <b>On</b>` + opensHTML + `</button>`, `data-action="continue-session" data-key="c"`},
 		"nochrome":             {`<span class="sp-on">Chrome</span> <b>Not available on this Mac</b></button>`, `data-fixed="true"`},
 		"worktree":             {`<b>Worktree slack-`, `data-fixed="true"`, `.claude/worktrees/slack-`},
 		"options":              {`title="Model and effort (m)" aria-label="Model: `, `<b>Sonnet 5.5</b> <span class="sp-also" data-option="effort">Low</span>`, `data-option="model" data-value="sonnet" aria-checked="true"`, `data-option="effort" data-value="low" aria-checked="true"`, `data-option="mode" data-value="acceptEdits" aria-checked="true"`, `<div class="sp-optmenu" data-option="effort" data-in="model" aria-label="Effort" hidden>`, `aria-label="Mode: Accept edits"`},
