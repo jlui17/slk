@@ -6,12 +6,15 @@
 // still time, so the press is refused once ("The page moved. Click
 // again."), sends nothing beyond the first answer, follows no link, and
 // holds nothing. Each of the 7 question layers, Enter on its answer that
-// sends (Tab puts the focus on it first). Known to fail, for still rule
-// B: where the press lands on a message or a gap (remove-preview, join,
-// confirm, apphome-confirm), nothing is sent and no toast says why. The
-// delete question, the Drafts question and hide acted on what came
-// under the pointer until still rule A dated every move at the frame
-// that shows it, his own key's act too; they are refused now.
+// sends (Tab puts the focus on it first). The refusal is counted by its
+// own toast: the answer's confirmation is a toast too (toasts.js), and
+// is his answer's, not the press's. Known to fail, for still rule B:
+// after delete, remove-preview, join and confirm the press lands on a
+// message and acts as a press on it: nothing is sent and no toast says
+// why. After hide, the Drafts question and an app's Home question the
+// press is refused: those acted on what came under the pointer until
+// still rule A dated every move at the frame that shows it, his own
+// key's act too.
 //
 // PA_REPS (3), PA_QUESTIONS (split by |), PA_DEADLINE.
 // Invented content, the stub of layers/setup.mjs, headless Chrome.
@@ -38,7 +41,8 @@ const initSource = `(() => {
 })()`;
 await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: initSource });
 
-const toastSpy = () => js(`(() => { window.__toasts = []; window.__ev = []; if (!window.__toastSpy) { window.__toastSpy = 1; const t = slk.toast; slk.toast = (x, k) => (window.__toasts.push(String(x)), t.call(slk, x, k)); } return 0; })()`);
+// A toast with no words shows nothing (toasts.js): it is not counted.
+const toastSpy = () => js(`(() => { window.__toasts = []; window.__ev = []; if (!window.__toastSpy) { window.__toastSpy = 1; const t = slk.toast; slk.toast = (x, k) => (String(x) && window.__toasts.push(String(x)), t.call(slk, x, k)); } return 0; })()`);
 const M = (type, xy) => page.cdp('Input.dispatchMouseEvent', { type, x: xy[0], y: xy[1], button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
 // The question's answer that sends: its first button that is not Cancel.
 const sendingAnswer = () => js(`(() => { const el = slk.top()?.el?.(); if (!el) return null; for (const b of el.querySelectorAll('button')) { if (slk.acting(b) !== b || b.disabled || /^cancel/i.test((b.textContent || '').trim())) continue; const r = b.getBoundingClientRect(); if (!r.width || !r.height) continue; const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const h = document.elementFromPoint(x, y); if (h && (b === h || b.contains(h))) return [x, y, (b.textContent || '').trim().slice(0, 30)]; } return null; })()`);
@@ -116,7 +120,7 @@ for (let rep = 0; rep < REPS; rep++) for (const ln of QUESTIONS) rows.push(await
 const ran = rows.filter((r) => !r.error);
 const line = (r) => [r.layer, r.label, `rep ${r.rep}`, `focused ${r.focused}`, `first ${r.first}`, `beyond the first answer ${JSON.stringify(r.beyond)}`, `tabs ${r.tabs}`, `held ${r.held}`, JSON.stringify(r.toasts), r.events];
 const followed = (r) => /link-click#\d+ followed/.test(r.events);
-const oneToast = (r) => !r.held && r.toasts.length === 1 && r.toasts[0] === MOVED;
+const oneToast = (r) => !r.held && r.toasts.filter((t) => t === MOVED).length === 1;
 const unsent = ran.filter((r) => !r.first);
 check(`Enter on each question's answer that sends sends it (${ran.length} of ${rows.length} ran)`, ran.length === rows.length && !unsent.length, unsent.map(line));
 const bad = ran.filter((r) => r.first && (r.beyond.length || r.tabs || followed(r) || !oneToast(r)));
