@@ -1278,6 +1278,15 @@ class Host:
             return bad
         cwd = folder
         if resume is not None:
+            # The session the key runs first: its claude is a running
+            # Claude Code that has the session, so resume_error would call
+            # it another process, and slk takes a session up on "already
+            # runs" where it shows that sentence as a refusal. Another
+            # session than the key's is answered by what holds for it.
+            with self.lock:
+                s = self.sessions.get(key)
+                if s is not None and s.sid == resume:
+                    return "a session already runs for %s" % key
             bad = resume_error(claude_config_dir(), resume)
             if bad:
                 return bad

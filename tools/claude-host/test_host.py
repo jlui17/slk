@@ -320,6 +320,53 @@ class HostTest(unittest.TestCase):
         self.assertEqual(rec["argv"], FIXED + ["--no-chrome", "--resume", self.SID])
         self.assertEqual(os.path.realpath(rec["cwd"]), os.path.realpath(tree))
 
+    def test_a_continue_of_the_session_the_key_runs_says_it_already_runs(self):
+        # slk showed the session stopped while the host ran it, or another
+        # slk continued it first. On "already runs" slk takes the running
+        # session up; the sentence about another Claude Code process, which
+        # the key's own claude would otherwise earn, reads as a refusal.
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi", session_id=self.SID)["ok"])
+        c.line(k, is_result)
+        r = c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID, first_message="Continue.")
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], "a session already runs for " + k)
+        # It still runs, and took no second prompt.
+        self.assertTrue(c.request("send", key=k, text="go on")["ok"])
+        c.line(k, is_result)
+        self.assertNotIn("Done. You asked: Continue.", texts(c, k))
+
+    def test_a_continue_of_another_session_than_the_key_runs_answers_for_that_session(self):
+        # "Already runs" before the look at Claude Code's files is for the
+        # session the key runs. A continue of another one is answered by
+        # what holds for that one, as with nothing running for the key.
+        c = self.conn()
+        k, other = "T1/C1/1700000000.000100", "T1/C1/1700000000.000200"
+        running = "1f8fad5b-d9cb-469f-a165-70867728950e"
+
+        def asked():
+            r = c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID, first_message="Continue.")
+            self.assertFalse(r["ok"])
+            return r["error"]
+
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi", session_id=running)["ok"])
+        c.line(k, is_result)
+        # It has no file.
+        self.assertIn("no longer has this session", asked())
+        # It runs under another key.
+        self.assertTrue(c.request("start", key=other, argv=["claude"], folder=self.folder, first_message="hi", session_id=self.SID)["ok"])
+        c.line(other, is_result)
+        self.assertIn("runs in another Claude Code process", asked())
+        # It stopped and its file is kept: only the key's own session is in its way.
+        self.assertTrue(c.request("stop", key=other)["ok"])
+        c.exit(other)
+        self.assertEqual(asked(), "a session already runs for " + k)
+        # The key's session took none of the three.
+        self.assertTrue(c.request("send", key=k, text="go on")["ok"])
+        c.line(k, is_result)
+        self.assertNotIn("Done. You asked: Continue.", texts(c, k))
+
     def test_continue_refusals(self):
         c = self.conn()
         k = "T1/C1/1700000000.000100"
