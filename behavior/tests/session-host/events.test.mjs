@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { behavior, stays, until } from '../../harness/behavior.mjs';
 import { world } from '../../harness/world.mjs';
-import { answered, asked, asks, connect, counts, exits, key, of, range, results, sessionId, start, startHost, talk, words } from './host.mjs';
+import { answered, asked, asks, connect, counts, exits, key, of, pieces, range, results, sessionId, start, startHost, talk, words } from './host.mjs';
 
 const prompts = (events, k) => of(events, k).filter((e) => e.prompt).map((e) => e.prompt);
 // A session's run id, as its newest started event names it.
@@ -152,6 +152,34 @@ behavior('session-host/kept-events-are-bounded-and-lost-is-counted', 'for a sess
   assert.equal('lost' in recent.replies[0].sessions[0], false, 'with nothing gone the entry has no lost');
 });
 
+behavior('session-host/reply-pieces-are-live-only', 'a piece of a message claude is still writing (a stream_event line, which claude writes because the host starts it with --include-partial-messages) is sent to every attached client as it comes, carries no count and is kept for no replay: the session\'s counted events count on as if no piece came between them, and a client that says hello afterwards gets every counted event and no piece', async (t) => {
+  const w = await world(t, { claude: true });
+  const host = await startHost(w);
+  const a = await connect(w, host);
+  const b = await connect(w, host);
+  assert.equal((await a.ask({ op: 'hello' })).ok, true);
+  assert.equal((await b.ask({ op: 'hello' })).ok, true);
+  assert.equal((await a.ask(start(w, 1, 'hello there'))).ok, true);
+
+  const written = (events) => pieces(events, key(1)).filter((e) => e.line.event.delta?.type === 'text_delta').map((e) => e.line.event.delta.text);
+  for (const [who, client] of [['the client that started the session', a], ['the other attached client', b]]) {
+    await client.until((events) => results(events, key(1)).length === 1, `the first turn's result on ${who}`);
+    assert.ok(written(client.events).length > 1, `${who} got the reply's text in pieces`);
+    assert.equal(written(client.events).join(''), words(client.events, key(1)).join(''), `on ${who}, the pieces together are the text of the whole lines`);
+    assert.deepEqual(pieces(client.events, key(1)).filter((e) => 'n' in e), [], `on ${who}, no piece carries a count`);
+    const mine = counts(client.events, key(1));
+    assert.deepEqual(mine, range(1, mine.length), `on ${who}, the counted events count on as if no piece came between them`);
+  }
+
+  const total = counts(a.events, key(1)).at(-1);
+  const late = await connect(w, host);
+  const welcome = await late.ask({ op: 'hello' });
+  assert.deepEqual(welcome.sessions.map((s) => [s.key, s.n, 'lost' in s]), [[key(1), total, false]], 'the welcome counts no piece and says nothing was lost');
+  await late.until((events) => counts(events, key(1)).at(-1) === total, 'the session\'s last counted event in the replay');
+  await stays(async () => pieces((await late.read()).events, key(1)).length === 0, 'no piece in the replay', 1000);
+  assert.deepEqual(counts(late.events, key(1)), range(1, total), 'the replay is every counted event, each once');
+});
+
 behavior('session-host/welcome-names-each-session-as-it-stands', 'the welcome holds the protocol number, the host\'s id, its code, stale, the models claude listed, the sessions a shutdown request ended (none here), and one entry per session: key, run, session id, folder, worktree, the options it runs with, when it started, and its last count; a running one also says whether it is in a turn and carries each open ask\'s line as claude wrote it, and an ended one carries its exit instead', async (t) => {
   const w = await world(t, { claude: true });
   const host = await startHost(w);
@@ -288,10 +316,16 @@ behavior('session-host/connection-that-reads-nothing-is-dropped', 'a client that
   assert.equal((await a.ask(start(w, 1, 'hello there'))).ok, true);
   await frozen.until((events) => results(events, key(1)).length === 1, 'the first turn\'s result on the connection that will stop reading');
   await frozen.pause();
+  const before = a.text.length;
 
-  // More events than a connection that reads nothing can hold.
+  // More than a connection that reads nothing can hold: the host asks
+  // the kernel to hold 1 MB for each. These 400 turns wrote 5.9 MB
+  // (2026-12-23), and the kernel of the test's container held 0.5 MB of
+  // them for the connection (44 kB with nothing asked).
   await a.say(range(1, 400).map((i) => JSON.stringify(send(key(1), `question ${i}`))).join('\n'));
   await a.until((events) => results(events, key(1)).length === 401, 'the result of the last of 401 turns, on the client that reads', 90_000);
+  const wrote = a.text.length - before;
+  assert.ok(wrote > 2 ** 20, `the session wrote ${wrote} bytes while one client read nothing, more than the 1 MB the host holds for it`);
   const total = counts(a.events, key(1)).at(-1);
   assert.deepEqual(counts(a.events, key(1)), range(1, total), 'the client that reads got every event');
 

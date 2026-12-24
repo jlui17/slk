@@ -2711,6 +2711,8 @@ each entry with a pane rebuilt from scratch:
 - `thread/viewmemo_fork_test.go` and `messages/focus_fork_test.go`.
 - `messages/wrap_rows_oracle_test.go`: the direct row fill against
   lipgloss.
+- `internal/gui/sessiontexts_test.go`: the texts of the page's session
+  part ("The session panel renders a text once").
 
 The pieces:
 
@@ -14479,7 +14481,12 @@ seen, from the items it kept in the cache. The host answers with a
 welcome naming every session it runs or ended in the last 30 min, then
 sends each one's events after that count, then live ones, so nothing
 is missed and nothing comes twice (slk also skips any event whose `n`
-it has). The host keeps a session's last 2,000 events or 8 MB; when
+it has). The one thing a replay does not hold is a piece of a message
+claude is still writing (a `stream_event` line, "A reply shows as it is
+written"): it goes to the slks attached as it comes, has no `n` and is
+not kept, so a slk that was away for the middle of a text gets none of
+its pieces and then the text's whole line. The host keeps a session's
+last 2,000 events or 8 MB, no piece among them; when
 more fell out, the panel says "N lines while slk was away are not
 shown." After a restart, a session the welcome names is taken up where
 it is (working, waiting for an answer with its ask open, or between
@@ -14523,7 +14530,15 @@ until the next options event; and a client that reads slowly but never
 stops is not dropped. A connection that reads nothing
 for 10 s while events wait for it (a frozen pane, a stalled relay) is
 dropped (`SO_SNDTIMEO`) and says hello again for what it missed; before,
-one stuck slk held up every session and every other slk. With no slk
+one stuck slk held up every session and every other slk. The host asks
+the kernel to hold 1 MB for each connection (`SO_SNDBUF`,
+`SEND_BUFFER`), so events wait for a connection only once that much of
+them is unread: a slk that stalls for a moment costs the others
+nothing. The cost is up to 1 MB of kernel memory for each attached slk
+that does not read. A unix socket's own 8 kB on macOS is about 22
+pieces of a real reply, a second of one ("A reply shows as it is
+written": a piece's event is about 374 bytes, and 19 come a second);
+1 MB is about 2,800, two and a half minutes. With no slk
 attached, the host interrupts a turn whose permission ask has waited
 30 min, so a session does not hold an ask forever; slk shows the
 host's note ("Interrupted: nobody answered for 30 min while slk was
@@ -14762,8 +14777,8 @@ and any short-flag cluster that holds `p` (`-cp`, `-pc`). Only
 config.toml or `SLK_CLAUDE_CODE_COMMAND` can name these, never the
 page, but the host holds the line by itself. Its own flags, `-p
 --input-format stream-json --output-format stream-json --verbose
---permission-mode <mode> --permission-prompts host
---permission-prompt-tool stdio` and the options' `--model` and
+--include-partial-messages --permission-mode <mode> --permission-prompts
+host --permission-prompt-tool stdio` and the options' `--model` and
 `--effort`, come first and the configured words after them, so a
 configured flag that takes a value, last in its words (`--name` alone),
 has none of the host's flags to take; claude then fails on the missing
@@ -17073,8 +17088,7 @@ took three lines in the narrowest panel.
 
 Not built, for want of a field the transcript does not keep: thinking
 (the stream's `thinking` blocks), a command's exit code (Bash's result
-carries only `is_error`), file reads' excerpts, text as it arrives
-(claude is not started with `--include-partial-messages`).
+carries only `is_error`), file reads' excerpts.
 
 Checks: `internal/gui`'s `TestSessionGroups_*` and `TestSessionCalls_*`,
 `internal/claudesession`'s `TestTranscript_ToolFacts*` and
@@ -17205,6 +17219,185 @@ slk's bubble at the same box at 1440, 1100 and 760, sent while a call
 runs and while the turn thinks, his oldest message leaving the panel, a
 refusal, a failure, slk refusing the request itself, no answer in time,
 the next message).
+
+### A reply shows as it is written (T3 Code's streaming text)
+
+The panel showed each text of a reply only once the text was whole: a
+long answer came all at once, after seconds of "Working". It now shows
+a reply as claude writes it, as T3 Code's agent thread does.
+
+**The host asks claude for the pieces.** Its fixed flags hold
+`--include-partial-messages`, for a start and for a continue. Claude
+then writes each block of a message twice: first in pieces, as
+`stream_event` lines (`message_start`, the block's
+`content_block_start`, a `content_block_delta` for every few characters
+of text), then whole, as the `assistant` line it always wrote, and only
+then the block's `content_block_stop`. The flag changes what claude
+writes and nothing it may do: the permission mode, the permission
+prompts and the settings are the words they were.
+
+**The host keeps no piece.** A `stream_event` line goes to the slks
+attached and gets no `n`: it is not in the session's last 2,000 events.
+A slk that comes back is given every whole line and no piece. Kept,
+the pieces of six long replies pushed 594 of the session's events out
+of what a returning slk was given.
+
+**The transcript grows one text** (`claudesession/partial.go`): the
+text that is still coming, `Item.Coming`, is one item in one place from
+its first piece to its whole line, which takes its place. A message he
+sends meanwhile stands after it. What ends a coming text with no whole
+line (its turn's end, the session's process gone, another text block
+starting) keeps it as what was written of it. Pieces are the session's
+own only: one that names an Agent call is not shown. A thought's pieces
+get no item. After slk lost and regained its connection to the host the
+open text stops growing, since pieces between may be missing, until its
+whole line. When the host no longer had some of the lines since, that
+whole line may be one of them, and when the host names another run the
+text is the old run's: in both the text ends as what was written of it,
+so the next text's whole line does not take its place. A coming text is never in the items slk keeps: after a
+restart the host gives the whole line.
+
+**The panel is drawn at most once in 50 ms while a text only grows**
+(`ui/threadpage_sessioncoming_fork.go`). The piece that starts a text
+draws at once; every later piece is in the transcript at once and
+drawn with the others that came meanwhile. Anything else the session
+does draws at once. The HTML marks the text (`<div class="sp-text"
+data-coming="true">`), drawn as the Markdown of what has come so far.
+
+Facts, from real sessions of Claude Code 2.1.357 through the host
+(`testdata/real-partial.jsonl` has their lines in their order, with
+invented text): pieces come about 19 a second and in bursts, up to ten
+within 10 ms; an interrupt in the middle of a text still brings the
+text's whole line, with exactly what was written, then the stops and a
+result whose `terminal_reason` is `aborted_streaming`; a claude given
+an option it does not know writes no line and exits with code 1 and
+`error: unknown option '…'` on stderr, which the stopped card shows, so
+a Claude Code from before the flag fails in the panel's words.
+
+Measured and rejected: one draw for every piece. A draw of the panel
+draws all 200 items it shows and took 20 ms on a transcript of tool
+calls and short texts, 190 ms on one of long Markdown texts. At a real
+reply's arrival times that was 38% of the app's loop on the first and
+12 s of drawing for a reply of 3 s on the second; merged it is 22 draws
+and 14%, and 13 draws and 70%. The fake writes 450 pieces at once: two
+draws where there were 450.
+
+Limits. A reply in pieces is about fifteen times the bytes of the same
+reply whole. The host holds 1 MB for a client before a send to it waits
+("slk takes its sessions up again"): a slk that stops reading holds the
+others once about two and a half minutes of streaming replies wait for
+it, for at most the 10 s after which the host drops it. Measured through a host
+with the fake: a client that reads nothing took 8,121 bytes (18 pieces
+of text) before the host waited on it with the socket's own 8 kB, and
+1,048,460 bytes (3,248 pieces, seven long replies) with 1 MB. That is
+macOS, where the host runs. Linux gives less than is asked: in the
+behaviour tests' container the host held 510,842 bytes for such a
+client, and 44,025 with nothing asked. A draw rendered every text's
+Markdown again, which made a transcript of long texts slow to draw; the
+next section ends that.
+Not known: what claude writes when the API fails in the middle of a
+message and it asks again. If it starts the message over in pieces, the
+first try's text stays above the second's.
+
+Checks: `tools/claude-host/test_host.py` (the whole argv, the fake's
+pieces, the replay with no piece, a stuck and a slow client, a claude
+that does not know the flag); `internal/claudesession`'s
+`TestComing_*`; `internal/gui`'s
+`TestRenderSessionPanel_ATextThatIsStillComing`; `internal/ui`'s
+`TestSessionPanelOf_ATextThatIsStillComing` and
+`TestClaudeEvent_ATextThatComesDrawsThePanelAtMostOnceAWhile`.
+
+### The session panel renders a text once
+
+The session part is drawn whole at every change, and each text in it is
+Markdown: to show one more piece of a reply, a draw rendered the
+Markdown of every text the panel shows, up to 200 of them. The store
+now keeps the HTML of each text of its last draw, by the text
+(`gui/sessiontexts.go`, `Store.sessionTexts`), and a draw renders a
+text only when the last draw did not show it. While a reply comes that
+is the one text that grows. Its whole line renders nothing when it says
+the text as it came.
+
+The rule is the one of "Render caches": a draw that takes texts from
+the last draw is the full build of the same panel, byte for byte.
+`TestSessionTexts_ADrawEqualsAFullBuild` draws a panel with every kind
+of item through one store, step by step (a text grows, its whole line
+takes its place or says another text, a text above changes, items leave
+above the texts, two texts say the same, the session asks and stops,
+another thread's session is drawn and then this one again), and
+compares each draw with `renderSessionPanel` of the same panel, which
+keeps nothing. With a key that drops part of the text it fails at
+eleven of its steps.
+
+What a text's HTML is made from, and where each is:
+
+- **The text** is the key. A text whose whole line says something else
+  is another key.
+- **That it is still coming** is not in the kept HTML: it is the
+  `data-coming` on the element around it.
+- **The time its highlighting had** (`maxHighlightTime`, 100 ms for a
+  text) is the one thing besides the text that changes the HTML, and it
+  cannot be a key. `markdownhtml.RenderInTime` says when it ran out, and
+  that render is drawn and not kept: every kept HTML is what its text
+  alone gives, and the text is rendered again at the next draw
+  (`TestSessionTexts_ARenderThatRanOutOfTimeIsNotKept`).
+- **The theme** is not in it: the HTML names classes (`hl-k`, `md-code`)
+  and the page's stylesheet colours them.
+- **The width** is not in it: the browser wraps the text.
+- **Emoji and names** are not in it: the text is claude's Markdown, not
+  Slack's mrkdwn, and the renderer resolves neither.
+- **The renderer's limits and chroma's lexers** are the build's. The
+  kept HTML lives in the process and is never stored.
+
+Size. It keeps the texts of the last draw and no other: a text leaves
+at the first draw that does not show it (it left the panel's 200 items,
+another thread is open, no session follows the thread;
+`TestSessionTexts_ATextTheDrawDoesNotShowLeaves`). So it holds at most
+the panel's 200 texts of at most 20,000 characters each, and no more
+HTML than the part itself. Opening another thread and coming back
+renders the texts again, as before.
+
+Measured as in the section above (a real reply's 60 pieces in 3.1 s,
+drawn at most once in 50 ms, on 200 shown items):
+
+| | Before | After |
+|---|---|---|
+| A draw, tool calls and short texts | 19.7 ms | 0.9 ms |
+| A draw, long Markdown texts | 188 ms | 1.2 ms |
+| Share of the app's loop, tool calls and short texts | 14% | 1% |
+| Share of the app's loop, long Markdown texts | 70% | 1% |
+| The last piece shows after, tool calls and short texts | 51 ms | 35 ms |
+| The last piece shows after, long Markdown texts | 394 ms | 36 ms |
+
+Rejected:
+
+- **Drawing less often instead.** A draw of long texts took 188 ms, and
+  the app takes no key while it draws, however rarely that is.
+- **Keeping texts until a size is reached** (the least recently drawn
+  leaves). A text that comes is another text at every draw, so a reply
+  of 20 kB drawn a hundred times would leave more than a megabyte of
+  its own beginnings behind; keeping what the last draw showed needs no
+  size and no order.
+- **One kept set for the package**, which the draw could reach with no
+  field on the item. Two stores would empty each other's, and a draw
+  would depend on state no caller sees. The store keeps its own and
+  gives each text its HTML before the draw (the `html` field of
+  `SessionItem`).
+- **Keeping a render that ran out of time.** It would be drawn part
+  plain until its text left the panel, where another draw highlights it.
+
+Limits. The text that comes is rendered whole at every draw, and that
+grows with it: 0.7 ms at 1,000 characters, 3 ms at 5,000, 13 ms at the
+20,000 a text is shown to, which at 20 draws a second is a quarter of
+the loop for the last part of a text that long. Rendering only the
+text's last block would end that and is not built. The first draw of a
+session renders every text, as before. The page is still sent the whole
+part at every draw; what that costs the browser is not measured here.
+
+Checks: `internal/gui`'s `TestSessionTexts_*` (the one render while a
+text comes, the equality with a full build, what leaves, a render out
+of time); `internal/markdownhtml`'s
+`TestRenderInTime_SaysWhenTheHighlightingRanOutOfTime`.
 
 ### What the session runs in the background (T3 Code's background work)
 

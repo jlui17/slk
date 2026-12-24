@@ -337,10 +337,15 @@ export const sessionId = (n) => `${String(n).padStart(8, '0')}-1111-4111-8111-11
 export const start = (w, n, first, more = {}) => ({ op: 'start', key: key(n), argv: ['claude'], folder: w.claude.folder, first_message: first, options: {}, session_id: sessionId(n), ...more });
 
 // The lines of one session on a connection's events: the ones the host
-// counts and keeps for a replay. The one line with a session's key and no
-// count names the models claude listed to it, which the host holds for
-// every session and says again in each welcome.
-export const of = (events, k) => events.filter((e) => e.key === k && !('models' in e));
+// counts and keeps for a replay. Two kinds of line have a session's key
+// and no count. One names the models claude listed to it, which the host
+// holds for every session and says again in each welcome. The other is a
+// piece of a message claude is still writing (pieces), which the host
+// sends as it comes and keeps for no replay.
+export const of = (events, k) => events.filter((e) => e.key === k && !('models' in e) && e.line?.type !== 'stream_event');
+// The pieces of a session's messages as claude wrote them: its
+// stream_event lines.
+export const pieces = (events, k) => events.filter((e) => e.key === k && e.line?.type === 'stream_event');
 // Whether a turn's result is among events (a session between turns).
 export const results = (events, k) => of(events, k).filter((e) => e.line?.type === 'result');
 // What the stand-in said in words, in order.

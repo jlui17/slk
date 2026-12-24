@@ -79,7 +79,7 @@ func (r *walk) codeBlock(n ast.Node, src []byte) string {
 // the block's and the text's budgets; the rest is plain.
 func (r *walk) highlight(code string, lexer chroma.Lexer) string {
 	n := min(len(code), maxHighlight, maxHighlightAll-r.highlighted)
-	if n <= 0 || time.Since(r.started) > maxHighlightTime {
+	if n <= 0 || r.outOfTime() {
 		return escape(code)
 	}
 	if n < len(code) {
@@ -106,11 +106,20 @@ func (r *walk) highlight(code string, lexer chroma.Lexer) string {
 			b.WriteString(escape(v))
 		}
 		done += len(v)
-		if time.Since(r.started) > maxHighlightTime {
+		if r.outOfTime() {
 			break
 		}
 	}
 	return b.String() + escape(head[done:]+rest)
+}
+
+// outOfTime says the text's time for highlighting is over, and keeps
+// that it was.
+func (r *walk) outOfTime() bool {
+	if time.Since(r.started) > maxHighlightTime {
+		r.late = true
+	}
+	return r.late
 }
 
 // tokenClass is the page's class for a token: comment, keyword, string,

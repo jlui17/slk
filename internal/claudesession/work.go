@@ -291,4 +291,11 @@ func (t *Transcript) missed(n int, now time.Time) {
 func (t *Transcript) Rejoined(s HostSession, now time.Time) {
 	t.replayTo = s.N
 	t.missed(s.Lost, now)
+	// partial.go: the host keeps no pieces of a text, and with lines lost
+	// the text's whole line may be one of them.
+	if s.Lost > 0 {
+		t.comingSaid()
+	} else {
+		t.comingMissed()
+	}
 }

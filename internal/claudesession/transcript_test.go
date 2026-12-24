@@ -318,15 +318,22 @@ func TestTranscript_ReadsWhatTheFakeDoesNotSay(t *testing.T) {
 			map[string]any{"type": "tool_use", "id": "b", "name": "Grep", "input": map[string]any{"pattern": "func main"}},
 			map[string]any{"type": "tool_use", "id": "c", "name": "Bash", "input": map[string]any{"command": "set -e\nmake"}},
 		}}}), t0)
+	// A text whose turn fails before its whole line: what came of it in
+	// pieces (partial.go) is kept.
+	tr.Apply(textStart(t), t0)
+	tr.Apply(textPiece(t, "Reached the"), t0)
 	tr.Apply(lineEvent(t, map[string]any{"type": "result", "subtype": "error_max_turns", "is_error": true, "duration_ms": 61500,
 		"errors": []string{"Reached the turn limit"}}), t0)
+	// A stream line slk reads nothing of changes nothing.
 	tr.Apply(lineEvent(t, map[string]any{"type": "stream_event", "event": map[string]any{}}), t0)
+	tr.Apply(lineEvent(t, map[string]any{"type": "stream_event", "event": "not an object"}), t0)
 	sameItems(t, items(tr), []shown{
 		{Kind: ItemPrompt, Text: "go"},
 		{Kind: ItemError, Text: "Claude Code reported an error: authentication_failed"},
 		{Kind: ItemTool, Tool: "slack send_message"},
 		{Kind: ItemTool, Tool: "Grep", Detail: "func main"},
 		{Kind: ItemTool, Tool: "Bash", Detail: "set -e …"},
+		{Kind: ItemText, Text: "Reached the"},
 		{Kind: ItemTurnEnd, Text: "Failed after 1 min 2 s: Reached the turn limit"},
 	})
 	if tr.State != pinned.StateFollowing {

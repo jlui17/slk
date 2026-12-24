@@ -115,6 +115,8 @@ type follows struct {
 	hostLink
 	// The sessions whose process is gone (threadpage_sessionlost_fork.go).
 	lostSessions
+	// The draw owed to the texts that grew (threadpage_sessioncoming_fork.go).
+	comingDraws
 }
 
 // followRow is one session in the sessions list.
@@ -368,6 +370,7 @@ func linkNamesThread(link string, k pinned.Key) bool {
 // the pinned threads' order and herdr's row.
 func (a *App) followChanged() {
 	a.follows.gen++
+	a.follows.grew = false // drawn with it (threadpage_sessioncoming_fork.go)
 	a.pinnedThreads.changed()
 	a.publishPinnedHerdr()
 }
@@ -574,9 +577,14 @@ func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	gen, prev := t.Gen, t.State
+	gen, prev, grown := t.Gen, t.State, t.Grown
 	t.Apply(e, a.now())
-	if t.Gen != gen {
+	var draw tea.Cmd
+	switch {
+	case t.Gen == gen:
+	case t.Gen-gen == t.Grown-grown:
+		draw = a.comingGrew() // threadpage_sessioncoming_fork.go
+	default:
 		a.sessionMoved(k, prev, e) // threadpage_unitstatus_fork.go
 		a.followChanged()
 	}
@@ -593,7 +601,7 @@ func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 	if e.Options != nil {
 		kept = tea.Batch(kept, a.sessionTook(k, eventNames(e)))
 	}
-	return tea.Batch(kept, a.sessionLateChoice(k, e)) // threadpage_sessionoptions_fork.go
+	return tea.Batch(draw, kept, a.sessionLateChoice(k, e)) // threadpage_sessionoptions_fork.go
 }
 
 // reduceFollow takes the sessions' messages (reduceThreadPage's last
@@ -621,6 +629,9 @@ func reduceFollow(a *App, msg tea.Msg) (tea.Cmd, bool) {
 		return a.sessionRecordsRead(m), true // threadpage_sessionrecord_fork.go
 	case continueKeptMsg:
 		return a.continueKept(m), true // threadpage_sessionlost_fork.go
+	case comingDrawMsg:
+		a.comingDraw() // threadpage_sessioncoming_fork.go
+		return nil, true
 	}
 	return nil, false
 }

@@ -390,3 +390,23 @@ func TestRender_HighlightIsCapped(t *testing.T) {
 		t.Error("lines past the cap are not shown")
 	}
 }
+
+// A render says whether the highlighting had its time. One that had is
+// what the text alone gives, so it can be kept for the text; one that
+// ran out shows all the code, plain from where the time ended, and says
+// so: the same text may render with more of it highlighted another time.
+func TestRenderInTime_SaysWhenTheHighlightingRanOutOfTime(t *testing.T) {
+	src := "Before.\n\n```go\nx := 1\n```\n\n```diff\n+a\n```"
+	out, inTime := RenderInTime(src)
+	if !inTime || out != Render(src) || !strings.Contains(out, `<span class="hl-o">:=</span>`) {
+		t.Errorf("in time %t, want true and Render's HTML with the code highlighted:\n%s", inTime, out)
+	}
+	late, inTime := renderSince(src, time.Now().Add(-time.Second))
+	if inTime || strings.Contains(late, `class="hl-`) || !strings.Contains(late, "x := 1") {
+		t.Errorf("a render that began a second ago: in time %t, want false and the code plain:\n%s", inTime, late)
+	}
+	// A text with nothing to highlight has no time to run out of.
+	if _, inTime := renderSince("No code here.", time.Now().Add(-time.Second)); !inTime {
+		t.Error("a text with no code says it ran out of time")
+	}
+}

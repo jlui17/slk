@@ -47,6 +47,10 @@ type Item struct {
 	Tool   string // ItemTool: the tool's name, "Bash", "Read", "slack send_message"
 	Detail string // ItemTool: what it acts on, one line
 	Failed bool   // ItemTool: its result was an error
+	// ItemText: a text that is still coming (partial.go): claude is
+	// writing it, and Text is what it has written so far. It is never
+	// kept (EncodeItems).
+	Coming bool `json:"-"`
 	// ItemTool: it ran when the reader interrupted the turn, and was
 	// stopped; it did not fail.
 	Stopped bool `json:",omitempty"`
@@ -162,6 +166,8 @@ type Transcript struct {
 	workTrack
 	// The turn that runs (turn.go).
 	turnTrack
+	// The text claude is writing (partial.go).
+	comingTrack
 }
 
 const (
@@ -405,6 +411,10 @@ type line struct {
 			FastModeState json.RawMessage `json:"fast_mode_state"`
 		} `json:"response"`
 	} `json:"response"` // control_response: the answer to the host's initialize
+	// stream_event: a piece of a message claude is writing (partial.go).
+	// Other lines have an event of another shape, which must not cost
+	// the line.
+	Event json.RawMessage `json:"event"`
 }
 
 type message struct {
@@ -464,7 +474,9 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 		for _, b := range blocks(l.Message) {
 			switch b.Type {
 			case "text":
-				if strings.TrimSpace(b.Text) != "" {
+				// The session's own takes the place of the text that
+				// was coming (partial.go).
+				if strings.TrimSpace(b.Text) != "" && !(own && t.cameWhole(b.Text)) {
 					t.add(Item{Kind: ItemText, Text: cut(b.Text, maxText), At: now})
 				}
 			case "tool_use":
@@ -515,6 +527,8 @@ func (t *Transcript) line(raw json.RawMessage, now time.Time) {
 		if l.Response != nil && l.Response.Response != nil {
 			t.saidFast(l.Response.Response.FastModeState)
 		}
+	case "stream_event":
+		t.piece(l, now) // partial.go
 	}
 }
 

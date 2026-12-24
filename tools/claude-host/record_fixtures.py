@@ -43,8 +43,10 @@ class Recorder:
         while True:
             e = json.loads(self.f.readline())
             # A scenario is one session's events, the numbered ones a replay
-            # gives again; what the host holds for every session (its models)
-            # is not one of them.
+            # gives again. Two kinds of event have no number and are not in
+            # it: what the host holds for every session (its models), and
+            # the pieces of a message claude is still writing (stream_event
+            # lines), which go to the clients attached and into no replay.
             if "reply" in e or "n" not in e:
                 continue
             self.events.append(e)

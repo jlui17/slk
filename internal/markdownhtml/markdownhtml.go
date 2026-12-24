@@ -61,6 +61,20 @@ var md = goldmark.New(
 
 // Render is src as HTML.
 func Render(src string) string {
+	html, _ := RenderInTime(src)
+	return html
+}
+
+// RenderInTime is src as HTML, and whether the highlighting had its
+// time. With true the HTML is what src alone gives; false says
+// maxHighlightTime ran out, so the same text may render with more of its
+// code highlighted another time.
+func RenderInTime(src string) (html string, inTime bool) {
+	return renderSince(src, time.Now())
+}
+
+// renderSince is a render that began at started.
+func renderSince(src string, started time.Time) (html string, inTime bool) {
 	cut := false
 	if len(src) > MaxInput {
 		src = src[:MaxInput]
@@ -71,14 +85,14 @@ func Render(src string) string {
 	}
 	src = strings.ToValidUTF8(src, "�")
 	src = prepare(src)
-	r := &walk{started: time.Now()}
+	r := &walk{started: started}
 	doc := md.Parser().Parse(text.NewReader([]byte(src)))
 	var b bytes.Buffer
 	r.render(&b, []byte(src), doc)
 	if cut {
 		b.WriteString(`<p class="md-cut">The rest of this text, past 1 MB, is not shown.</p>`)
 	}
-	return b.String()
+	return b.String(), !r.late
 }
 
 // nodeRenderer only registers the kinds walk draws; the parse and the
@@ -94,6 +108,7 @@ var htmlText = ghtml.DefaultWriter
 // walk renders one document, keeping the depth and the budgets.
 type walk struct {
 	started     time.Time
+	late        bool // the highlighting ran out of time (outOfTime)
 	depth       int
 	links       []bool // the open links, outermost first: drawn as a link?
 	linkBytes   int

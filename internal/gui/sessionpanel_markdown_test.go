@@ -49,3 +49,35 @@ func TestRenderSessionPanel_HostileMarkdown(t *testing.T) {
 		}
 	}
 }
+
+// A text that is still coming is drawn as every text is, the Markdown of
+// what has come so far, and says that it is coming: the page grows it in
+// place. Markdown cut in its middle (a mark not closed, a list's last
+// entry, a code block with no end) draws as what it is so far, and
+// hostile marks in it draw no element.
+func TestRenderSessionPanel_ATextThatIsStillComing(t *testing.T) {
+	v := sessionPanelOf(pinned.StateWorking)
+	v.Items = []SessionItem{
+		{Kind: SessionItemYou, Text: "go"},
+		{Kind: SessionItemText, Text: "A whole text."},
+		{Kind: SessionItemText, Coming: true, Text: "The build **passes** and *one\n\n- a list\n- of tw\n\n<script>alert(1)</script> [x](javascript:al\n\n```go\nfunc f() {"},
+	}
+	got := renderSessionPanel(v)
+	for _, h := range []string{
+		`<div class="sp-text"><p>A whole text.</p></div>`,
+		`<div class="sp-text" data-coming="true"><p>The build <strong>passes</strong> and *one</p><ul><li>a list</li><li>of tw</li></ul>`,
+		`<div class="md-code"><span class="md-lang">go</span><pre><code><span class="hl-k">func</span> <span class="hl-f">f</span>() {</code></pre>`,
+	} {
+		if !strings.Contains(got, h) {
+			t.Errorf("the panel has no %s:\n%s", h, got)
+		}
+	}
+	if n := strings.Count(got, "data-coming"); n != 1 {
+		t.Errorf("%d texts say they are coming, want 1", n)
+	}
+	for _, bad := range []string{"<script", `href="javascript`} {
+		if strings.Contains(got, bad) {
+			t.Errorf("the panel holds %s:\n%s", bad, got)
+		}
+	}
+}

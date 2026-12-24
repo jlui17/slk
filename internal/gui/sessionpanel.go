@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gammons/slk/internal/markdownhtml"
 	"github.com/gammons/slk/internal/pinned"
 )
 
@@ -95,6 +94,12 @@ type SessionItem struct {
 	Tool   string // SessionItemTool, SessionItemAnswer: the tool's name
 	Detail string // SessionItemTool, SessionItemAnswer: what it acts on
 	Failed bool   // SessionItemTool: its result was an error
+	// SessionItemText: a text that is still coming: claude is writing
+	// it, and Text is what it has written so far.
+	Coming bool
+	// html is a SessionItemText's Markdown as HTML, once the store has it
+	// (sessiontexts.go); nil, the draw renders the text.
+	html *string
 	// SessionItemTool: it ran when the reader interrupted the turn, and
 	// was stopped; it did not fail.
 	Stopped bool
@@ -180,7 +185,10 @@ type SessionHalted struct {
 // differs from the one held.
 func (s *Store) SetSessionPanel(v SessionPanel) {
 	emptied := s.since()
-	s.keep(emptied, s.render(partSession, "the Claude Code session", func() (string, map[string]imageRef) { return renderSessionPanel(v), nil }))
+	s.keep(emptied, s.render(partSession, "the Claude Code session", func() (string, map[string]imageRef) {
+		v.Items = s.sessionTexts.rendered(v.Items) // sessiontexts.go
+		return renderSessionPanel(v), nil
+	}))
 }
 
 // sessionShapes are the panel's own icons, beside pinnedShapes.
@@ -284,7 +292,11 @@ func sessionItemHTML(it SessionItem) string {
 	case SessionItemYou:
 		return `<div class="sp-you"><p>` + strings.ReplaceAll(esc(it.Text), "\n", "<br>") + `</p></div>`
 	case SessionItemText:
-		return `<div class="sp-text">` + markdownhtml.Render(it.Text) + `</div>`
+		// A text still coming is the Markdown of what has come so far.
+		if it.Coming {
+			return `<div class="sp-text" data-coming="true">` + it.markdown() + `</div>`
+		}
+		return `<div class="sp-text">` + it.markdown() + `</div>` // sessiontexts.go
 	case SessionItemTurn:
 		// A turn's end with no words is drawn where its turn began (Turns).
 		if it.Text == "" {

@@ -65,11 +65,14 @@
 #   later event, so none slips between them and the live ones, and each
 #   connection gets a session's events in the order of n. Each session
 #   keeps its last 2,000 events or 8 MB; an ended one's, and its exit,
-#   stay 30 min. lost counts the events after n that fell out. stale says
+#   stay 30 min. A line of type stream_event (a piece of a message claude
+#   is still writing) has no n and is not kept: the message's whole lines
+#   follow it. lost counts the events after n that fell out. stale says
 #   host.py changed on disk since this host started. stopped names each
 #   session a shutdown request ended (this host's or one before it), for
 #   which no session started since: its client was not attached to see
-#   the exit, or was. A client that reads
+#   the exit, or was. The host holds up to 1 MB of events for a client
+#   that does not read (SEND_BUFFER); past that, a client that reads
 #   nothing for 10 s while events wait for it is dropped.
 #   events, to every connection (n counts the session's own events, from 1)
 #     {key, seq, n, started: {folder, options, worktree, session_id, run}}   run names this run's n
@@ -85,7 +88,7 @@
 #     {key, seq, option_waiting: {option}}      a set's wait ended with no answer: not confirmed
 #     {key, seq, option_refused: {option, error}}  a late answer that refused it
 #     {key, seq, models: {<alias>: {id}}}       the models claude listed to this session
-#     {key, seq, line: <one JSON object claude wrote>}
+#     {key, seq, n, line: <one JSON object claude wrote>}   no n on a stream_event line
 #     {key, seq, text: <a line claude wrote that is not a JSON object>}
 #     {key, seq, exit: {code, signal, by_stop, by_host, by_request, reason, stderr: [last lines], output_held}}
 #                                               when claude's process is gone, whatever holds
@@ -160,8 +163,18 @@ ASK_WAIT = 1800.0
 # it, is dropped (it says hello again for what it missed): it must not
 # hold up the sessions or the other clients.
 SEND_WAIT = 10.0
+# How much the kernel holds for a client that has not read it yet, asked
+# for each connection: a send to a client waits (for SEND_WAIT, holding
+# the other clients' events behind it) only once this much is unread. A
+# unix socket's own is 8 kB on macOS, which a reply in pieces fills within
+# its first sentence, so a slk that stalled for a moment held the others;
+# 1 MB is minutes of such a reply. The cost is up to this much kernel
+# memory for each attached client that does not read.
+SEND_BUFFER = 1 << 20
 
-# The flags that make claude speak stream-json on stdin and stdout, in
+# The flags that make claude speak stream-json on stdin and stdout, each
+# message also in pieces as it writes it (--include-partial-messages:
+# stream_event lines, before the message's whole lines), in
 # the session's permission mode (auto unless the reader chose another),
 # with permission asks sent to this host (the Agent SDK's own way:
 # --permission-prompt-tool stdio).
@@ -171,6 +184,7 @@ def fixed_flags(mode):
         "--input-format", "stream-json",
         "--output-format", "stream-json",
         "--verbose",
+        "--include-partial-messages",
         "--permission-mode", MODES[mode],
         "--permission-prompts", "host",
         "--permission-prompt-tool", "stdio",
@@ -758,7 +772,11 @@ class Session:
             self.host.emit(self.key, {"text": raw.decode("utf-8", "replace")})
             return
         self.watch(obj)
-        self.host.emit(self.key, {"line": obj})
+        # A stream_event is a piece of a message claude is still writing:
+        # it goes to the slks attached and is not kept. The message's
+        # whole lines follow and are, so a long reply's hundreds of
+        # pieces push nothing out of what a slk that comes back is given.
+        self.host.emit(self.key, {"line": obj}, kept=obj.get("type") != "stream_event")
 
     def watch(self, obj):
         kind = obj.get("type")
@@ -963,6 +981,7 @@ class Host:
         self.ask_wait = ASK_WAIT
         self.ended_keep = ENDED_KEEP
         self.send_wait = SEND_WAIT
+        self.send_buffer = SEND_BUFFER
 
     def attach(self, client):
         """client gets events from now on (the caller holds the lock)."""
@@ -1150,7 +1169,8 @@ class Host:
         """Sends key's event to every slk and keeps it in key's buffer for
         a replay. Not kept: what the host holds for every session (its
         models), which a welcome names as it is now; a replay of an older
-        one would put that back."""
+        one would put that back; and the pieces of a message still being
+        written (Session.take)."""
         with self.send_lock:
             with self.lock:
                 self.seq += 1
@@ -1344,7 +1364,7 @@ class Host:
         return None
 
     def serve(self, conn):
-        client = Client(conn, self.send_wait)
+        client = Client(conn, self.send_wait, self.send_buffer)
         conn.settimeout(SECRET_WAIT)
         f = conn.makefile("rb")
         try:
@@ -1440,11 +1460,15 @@ class Host:
 
 
 class Client:
-    def __init__(self, conn, send_wait=SEND_WAIT):
+    def __init__(self, conn, send_wait=SEND_WAIT, send_buffer=SEND_BUFFER):
         self.conn = conn
         self.lock = threading.Lock()
         self.dead = False
         self.send_wait = send_wait
+        try:
+            conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, send_buffer)
+        except OSError:
+            pass  # the system's own size, then
         # A send that waits send_wait for the client to read fails: the
         # client is dropped (send), and nothing waits behind it.
         sec = int(send_wait)
@@ -1505,7 +1529,7 @@ def serve(a):
         os.umask(old)
     os.chmod(sock, 0o600)
     host = Host(a.claude, secret, a.dir, a.chrome_manifest)
-    host.ask_wait, host.ended_keep, host.send_wait = a.ask_wait, a.ended_keep, a.send_wait
+    host.ask_wait, host.ended_keep, host.send_wait, host.send_buffer = a.ask_wait, a.ended_keep, a.send_wait, a.send_buffer
     log("host", os.getpid(), "starts, code", CODE)
     server.listen()
 
@@ -1803,6 +1827,7 @@ def main():
     p.add_argument("--ask-wait", type=float, default=ASK_WAIT, help="seconds an ask waits with no client attached (tests)")
     p.add_argument("--ended-keep", type=float, default=ENDED_KEEP, help="seconds an ended session's events are kept (tests)")
     p.add_argument("--send-wait", type=float, default=SEND_WAIT, help="seconds a client may read nothing before it is dropped (tests)")
+    p.add_argument("--send-buffer", type=int, default=SEND_BUFFER, help="bytes the kernel holds for a client that has not read them (tests)")
     serve(p.parse_args())
 
 

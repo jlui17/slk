@@ -69,6 +69,24 @@
 # from the Agent SDK's reference (docs/fork.md, "What the session runs in
 # the background").
 #
+# With --include-partial-messages it writes each message in pieces first:
+# stream_event lines for the message's start, each block's start, the
+# block in pieces, the block's whole assistant line, the block's stop,
+# then the message's end. Without the flag it writes no stream_event line.
+# Captured, from two real sessions of Claude Code 2.1.357: a text block's
+# lines, their fields and their order (start, text_delta pieces, the whole
+# line, stop, then message_delta and message_stop), and the sizes of the
+# pieces. Assumed, in no capture: a tool call in pieces (its input as JSON
+# in input_json_delta pieces, as the Messages API streams one, and
+# "tool_use" as the message's stop reason) and an agent's messages in
+# pieces (stream_event lines that name the Agent call in
+# parent_tool_use_id). Captured and not written here: a message of two
+# blocks, a thought at index 0 (one thinking_delta, one signature_delta)
+# and its text at index 1; every message here holds one block. That one is
+# in internal/claudesession/testdata/real-partial.jsonl.
+# FAKE_BEFORE_PARTIAL=1 makes it a Claude Code from before the flag: it
+# refuses it as an option it does not know and exits 1.
+#
 # It exits 2 when the host's protocol flags are missing. With
 # FAKE_CLAUDE_RECORD=<file> it writes its argv, folder and what of its
 # environment matters there (the names only).
@@ -97,7 +115,10 @@ MODELS = [
     {"value": "fable", "resolvedModel": "claude-fable-5-2", "displayName": "Fable", "description": "Fable 5.2", "supportsFastMode": True},
 ]
 # What it runs with: None is no flag, Claude Code's default.
-opts = {"model": None, "effort": None, "mode": None, "chrome": None, "fast": False}
+opts = {"model": None, "effort": None, "mode": None, "chrome": None, "fast": False, "partial": False}
+# The sizes of the pieces a text comes in with --include-partial-messages:
+# those of one real reply's, over and over.
+PIECES = (12, 4, 7, 5, 17, 14, 14, 4, 3, 10, 1, 6, 5, 19, 17, 10, 12, 12)
 HOST_SETTINGS = {"deniedMcpServers": [{"serverName": "claude.ai Slack"}]}
 start_effort = [None]  # --effort, which a null effortLevel falls back to
 init_model = [os.environ.get("FAKE_RUNS")]  # the model id its init line names, when given
@@ -116,15 +137,45 @@ def uid():
     return str(uuid.uuid4())
 
 
+def pieces(s):
+    at = 0
+    while at < len(s):
+        size = PIECES[at % len(PIECES)]
+        yield s[at:at + size]
+        at += size
+
+
 def assistant(*content, parent=None, model=None):
     """A message of the session, or with parent (an Agent call's id) of
-    that agent, which runs on its own model."""
+    that agent, which runs on its own model. In pieces first when it was
+    started with --include-partial-messages: a text's as captured, a tool
+    call's and an agent's as assumed (the head of this file)."""
     counter[0] += 1
-    say({"type": "assistant", "message": {"id": "msg_fake_%d" % counter[0], "type": "message", "role": "assistant",
-                                          "model": model or "fake-" + (opts["model"] or "model"), "content": list(content),
-                                          "stop_reason": None,
-                                          "usage": {"input_tokens": 1, "output_tokens": 1}},
-         "parent_tool_use_id": parent, "uuid": uid(), "session_id": SESSION})
+    message = {"id": "msg_fake_%d" % counter[0], "type": "message", "role": "assistant",
+               "model": model or "fake-" + (opts["model"] or "model"), "content": list(content),
+               "stop_reason": None, "usage": {"input_tokens": 1, "output_tokens": 1}}
+    if not opts["partial"]:
+        say({"type": "assistant", "message": message, "parent_tool_use_id": parent, "uuid": uid(), "session_id": SESSION})
+        return
+
+    def stream(event):
+        say({"type": "stream_event", "event": event, "session_id": SESSION, "parent_tool_use_id": parent, "uuid": uid()})
+
+    stream({"type": "message_start", "message": dict(message, content=[])})
+    for i, block in enumerate(content):
+        if block["type"] == "text":
+            start, deltas = dict(block, text=""), [{"type": "text_delta", "text": p} for p in pieces(block["text"])]
+        else:
+            start, deltas = dict(block, input={}), [{"type": "input_json_delta", "partial_json": p} for p in pieces(json.dumps(block["input"]))]
+        stream({"type": "content_block_start", "index": i, "content_block": start})
+        for d in deltas:
+            stream({"type": "content_block_delta", "index": i, "delta": d})
+        # The block's whole line comes before its stop.
+        say({"type": "assistant", "message": dict(message, content=[block]), "parent_tool_use_id": parent, "uuid": uid(), "session_id": SESSION})
+        stream({"type": "content_block_stop", "index": i})
+    stream({"type": "message_delta", "delta": {"stop_reason": "tool_use" if content[-1]["type"] == "tool_use" else "end_turn", "stop_sequence": None},
+            "usage": {"output_tokens": 1}})
+    stream({"type": "message_stop"})
 
 
 def text(t):
@@ -621,6 +672,11 @@ def main():
     if "-p" not in argv:
         sys.stderr.write("fake: missing -p\n")
         sys.exit(2)
+    if "--include-partial-messages" in argv:
+        if os.environ.get("FAKE_BEFORE_PARTIAL") == "1":
+            sys.stderr.write("error: unknown option '--include-partial-messages'\n")
+            sys.exit(1)
+        opts["partial"] = True
     if flag(argv, "--permission-mode") not in CLI_MODES:
         sys.stderr.write("fake: argument %r is invalid for --permission-mode\n" % flag(argv, "--permission-mode"))
         sys.exit(2)

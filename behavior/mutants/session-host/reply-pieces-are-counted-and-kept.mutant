@@ -1,0 +1,7 @@
+breaks: a piece of a message claude is still writing is counted and kept as any other line, and comes again in a replay
+kills: session-host/reply-pieces-are-live-only | no piece carries a count
+file: tools/claude-host/host.py
+--- find
+        self.host.emit(self.key, {"line": obj}, kept=obj.get("type") != "stream_event")
+--- replace
+        self.host.emit(self.key, {"line": obj})

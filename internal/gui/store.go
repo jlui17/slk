@@ -37,6 +37,9 @@ type Store struct {
 	// jumpPins is the pinned part rendered last, whose rows Jump lists
 	// (jumppinned.go).
 	jumpPins PinnedSidebar
+	// sessionTexts is the HTML of the session part's texts as it was drawn
+	// last (sessiontexts.go). Only SetSessionPanel touches it.
+	sessionTexts sessionTexts
 	// fed is closed while the parts hold what the feeder fed: leave
 	// opens a new one as it empties them, and Fed closes it.
 	fed chan struct{}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/gammons/slk/internal/pinned"
@@ -100,8 +101,11 @@ type savedItems struct {
 const savedItemsV = 1
 
 // EncodeItems is items, and the work the session ran and the prompts
-// its transcript counted as of the last of them, as slk keeps them.
+// its transcript counted as of the last of them, as slk keeps them. A
+// text that is still coming (partial.go) is not kept: its whole line is
+// an event the host gives again.
 func EncodeItems(items []Item, work WorkState, prompts int) ([]byte, error) {
+	items = slices.DeleteFunc(slices.Clone(items), func(it Item) bool { return it.Coming })
 	return json.Marshal(savedItems{V: savedItemsV, Items: items, Work: work, Prompts: prompts})
 }
 
@@ -233,6 +237,7 @@ func (t *Transcript) Adopted(s HostSession, now time.Time) {
 	if t.Run != s.Run {
 		t.Run, t.Seen = s.Run, 0
 		t.workTrack = workTrack{} // a new process runs none of the old one's work
+		t.comingSaid()            // partial.go: and writes none of its open text
 	}
 	t.replayTo = s.N
 	t.missed(s.Lost, now) // work.go

@@ -64,6 +64,7 @@ func (t *Transcript) turnState(s pinned.SessionState, now time.Time) {
 
 func (t *Transcript) turnEnded() {
 	t.turnFrom, t.TurnSince = 0, time.Time{}
+	t.comingSaid() // partial.go: a text still coming is what was written of it
 }
 
 // turnSpan is how many items before the transcript's last item the

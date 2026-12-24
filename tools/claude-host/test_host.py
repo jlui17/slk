@@ -26,7 +26,13 @@ _spec.loader.exec_module(claude_host)
 # The host's own flags, as host.py spells them.
 SETTINGS = '{"deniedMcpServers":[{"serverName":"claude.ai Slack"}],"fastMode":false}'
 FAST_SETTINGS = '{"deniedMcpServers":[{"serverName":"claude.ai Slack"}],"fastMode":true}'
+# A host that holds 8 kB for a client that has not read it, as a unix
+# socket of macOS does by itself, where the host asks for 1 MB
+# (SEND_BUFFER): a test of what the host does while it waits on a client
+# starts it so, and the wait comes within a few lines.
+SMALL_BUFFER = ["--send-buffer", "8192"]
 FIXED = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+         "--include-partial-messages",
          "--permission-mode", "auto", "--permission-prompts", "host", "--permission-prompt-tool", "stdio",
          "--settings", SETTINGS]
 
@@ -40,13 +46,36 @@ def alive(pid):
 
 
 class Conn:
+    """A client of the host that reads all the time: a thread takes every
+    line the host sends as it comes, so the host never waits on a test's
+    client while the test looks elsewhere (it sends to each client in
+    turn, and one that reads nothing holds the others until the host
+    drops it). A test that means a client to read nothing uses a socket
+    of its own. events are the events until passed over, in the order
+    they came; what came after them waits in arrived."""
+
     def __init__(self, path, secret):
         self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.s.connect(path)
-        self.f = self.s.makefile("rb")
         self.s.sendall((json.dumps({"secret": secret}) + "\n").encode())
         self.next_id = 0
         self.events = []
+        self.arrived = []
+        self.ended = False  # the host closed the connection, or close did
+        self.came = threading.Condition()
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        try:
+            for raw in self.s.makefile("rb"):
+                with self.came:
+                    self.arrived.append(json.loads(raw))
+                    self.came.notify_all()
+        except (OSError, ValueError):
+            pass
+        with self.came:
+            self.ended = True
+            self.came.notify_all()
 
     def request(self, op, **kw):
         self.next_id += 1
@@ -59,17 +88,30 @@ class Conn:
             if match(e):
                 self.events.remove(e)
                 return e
-        self.s.settimeout(timeout)
         end = time.time() + timeout
-        while time.time() < end:
-            raw = self.f.readline()
-            if not raw:
-                raise AssertionError("the host closed the connection")
-            e = json.loads(raw)
-            if match(e):
-                return e
-            self.events.append(e)
-        raise AssertionError("timed out")
+        with self.came:
+            while True:
+                while self.arrived:
+                    e = self.arrived.pop(0)
+                    if match(e):
+                        return e
+                    self.events.append(e)
+                if self.ended:
+                    raise AssertionError("the host closed the connection")
+                if not self.came.wait(end - time.time()):
+                    raise AssertionError("timed out")
+
+    def rest(self, timeout=8.0):
+        """Everything the host still sends, once it has closed the
+        connection."""
+        end = time.time() + timeout
+        with self.came:
+            while not self.ended:
+                if not self.came.wait(end - time.time()):
+                    raise AssertionError("the host keeps the connection open")
+            self.events += self.arrived
+            self.arrived = []
+            return self.events
 
     def line(self, key, pred, timeout=8.0):
         return self.until(lambda e: e.get("key") == key and "line" in e and pred(e["line"]), timeout)["line"]
@@ -78,7 +120,11 @@ class Conn:
         return self.until(lambda e: e.get("key") == key and "exit" in e, timeout)["exit"]
 
     def close(self):
-        self.f.close()
+        # shutdown wakes the thread that reads; close alone would not.
+        try:
+            self.s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         self.s.close()
 
 
@@ -149,9 +195,11 @@ class HostTest(unittest.TestCase):
 
     def test_a_wrong_secret_gets_nothing(self):
         c = self.conn("0" * 64)
-        c.s.sendall(b'{"op":"start","id":1}\n')
-        c.s.settimeout(3)
-        self.assertEqual(c.f.readline(), b"")
+        try:
+            c.s.sendall(b'{"op":"start","id":1}\n')
+        except OSError:
+            pass  # the host has closed the connection already
+        self.assertEqual(c.rest(3), [])
 
     def test_a_session_runs_with_the_hosts_flags_and_no_secret(self):
         c = self.conn()
@@ -187,6 +235,7 @@ class HostTest(unittest.TestCase):
         with open(self.record) as f:
             rec = json.load(f)
         self.assertEqual(rec["argv"], ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                                       "--include-partial-messages",
                                        "--permission-mode", "acceptEdits", "--permission-prompts", "host",
                                        "--permission-prompt-tool", "stdio", "--settings", SETTINGS,
                                        "--model", "haiku", "--effort", "max",
@@ -651,7 +700,7 @@ class HostTest(unittest.TestCase):
         for bad in ("dontAsk", "manual", "bypass", "BypassPermissions", "--dangerously-skip-permissions"):
             self.assertEqual(claude_host.option_error("mode", bad), "the host offers no mode %s" % claude_host.said(bad))
             self.assertIsNotNone(claude_host.set_error("mode", bad))
-        self.assertEqual(claude_host.fixed_flags("bypassPermissions")[6:8], ["--permission-mode", "bypassPermissions"])
+        self.assertEqual(claude_host.fixed_flags("bypassPermissions")[7:9], ["--permission-mode", "bypassPermissions"])
 
     # ---------- Where it runs: the folder, or a new worktree ----------
 
@@ -1257,10 +1306,10 @@ class HostTest(unittest.TestCase):
 
     def slow_client(self, every=None):
         """A client that gets every event and reads one every `every`
-        seconds, or none: its socket holds about one of the stand-in's
-        lines, so the host's next send to it waits for it to read."""
+        seconds, or none: a host with SMALL_BUFFER holds a few of the
+        stand-in's lines for it, and its next send to it waits for it to
+        read."""
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
         s.connect(self.sock)
         s.sendall((json.dumps({"secret": self.secret}) + "\n" + json.dumps({"op": "hello", "id": 1, "since": {}}) + "\n").encode())
         done = threading.Event()
@@ -1292,7 +1341,7 @@ class HostTest(unittest.TestCase):
         # end waits for the delivery, however long: every line claude
         # wrote before it exited reaches the client that reads.
         claude, _ = self.claude_with_last_lines(30)
-        self.host_of(claude)
+        self.host_of(claude, extra=SMALL_BUFFER)
         c = self.conn()
         k = "T1/C1/1700000000.000100"
         self.slow_client(every=0.15)
@@ -1304,7 +1353,7 @@ class HostTest(unittest.TestCase):
         # The same with a client that reads nothing: the host drops it
         # after --send-wait, and the lines that waited behind it go out.
         claude, _ = self.claude_with_last_lines(5, size=10000)
-        self.host_of(claude, extra=("--send-wait", "3"))
+        self.host_of(claude, extra=["--send-wait", "3"] + SMALL_BUFFER)
         c = self.conn()
         k = "T1/C1/1700000000.000100"
         self.slow_client()
@@ -1317,7 +1366,7 @@ class HostTest(unittest.TestCase):
         # send, and no live event goes out before it is whole: claude's
         # last lines wait behind it, and reach the client that reads.
         claude, go = self.claude_with_last_lines(5, size=10000, backlog=300)
-        self.host_of(claude, extra=("--send-wait", "3"))
+        self.host_of(claude, extra=["--send-wait", "3"] + SMALL_BUFFER)
         c = self.conn()
         k = "T1/C1/1700000000.000100"
         self.assertTrue(self.start(c)["ok"])
@@ -2409,19 +2458,32 @@ class HostTest(unittest.TestCase):
         _, w = self.hello()
         self.assertEqual((w["sessions"][0]["options"]["mode"], w["sessions"][0]["options"]["model"]), ("plan", "sonnet"))
 
+    def silent_client(self):
+        """A slk that hangs without closing (a frozen pane): it says hello
+        and reads nothing."""
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(self.sock)
+        self.addCleanup(s.close)
+        s.sendall((json.dumps({"secret": self.secret}) + "\n" + json.dumps({"op": "hello", "id": 1, "since": {}}) + "\n").encode())
+        return s
+
+    def sent(self, c, k):
+        """About how many bytes of session k's events c was sent."""
+        return sum(len(json.dumps(e)) for e in c.events if e.get("key") == k)
+
     def test_a_client_that_reads_nothing_is_dropped_and_holds_up_nothing(self):
-        # One slk hangs without closing (a frozen pane): its socket fills.
+        # One slk hangs without closing: the host holds 1 MB for it
+        # (SEND_BUFFER), and ten long replies in pieces are more.
         self.restart_host(extra=["--send-wait", "1"])
         k = "T1/C1/1700000000.000100"
-        stuck = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        stuck.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
-        stuck.connect(self.sock)
-        stuck.sendall((json.dumps({"secret": self.secret}) + "\n" + json.dumps({"op": "hello", "id": 1, "since": {}}) + "\n").encode())
+        stuck = self.silent_client()
         b, _ = self.hello()
         self.start(b, first="write markdown")
-        for _ in range(6):
+        for _ in range(10):
             b.line(k, is_result, timeout=5)
             b.request("send", key=k, text="write markdown")
+        b.line(k, is_result, timeout=5)
+        self.assertGreater(self.sent(b, k), claude_host.SEND_BUFFER, "the session wrote less than the host holds for the stuck client")
         # A new slk is welcomed at once, and a stop reports its exit.
         t = time.time()
         self.hello()
@@ -2430,9 +2492,14 @@ class HostTest(unittest.TestCase):
         b.exit(k, timeout=5)
         # The stuck one was dropped: what it reads ends.
         stuck.settimeout(5)
-        while stuck.recv(65536):
-            pass
-        stuck.close()
+        got = 0
+        while True:
+            data = stuck.recv(65536)
+            if not data:
+                break
+            got += len(data)
+        if sys.platform == "darwin":  # Linux caps the size at its own limit
+            self.assertGreater(got, claude_host.SEND_BUFFER * 0.9, "the host held less for it than it asks the kernel for")
 
     def test_a_probe_does_not_hold_off_the_ask_timer(self):
         # tools/claude-host.sh status, or a bridge's, is no slk attached.
@@ -2521,7 +2588,7 @@ class HostTest(unittest.TestCase):
         c.events.clear()
         c.request("send", key=k, text="once")
         c.line(k, is_result)
-        ns = [e["n"] for e in c.events if e.get("key") == k]
+        ns = [e["seq"] for e in c.events if e.get("key") == k]  # a piece of a reply has no n
         self.assertEqual(len(ns), len(set(ns)), "an event came twice")
 
     def host_with_short_tasks(self):
@@ -2647,15 +2714,12 @@ class HostTest(unittest.TestCase):
                 counts["hellos"] += 1
                 want = {}
                 end = time.time() + random.uniform(0.05, 0.3)
-                c.s.settimeout(0.3)
+                c.events.clear()
                 while time.time() < end:
                     try:
-                        raw = c.f.readline()
-                    except OSError:
+                        e = c.until(lambda e: True, timeout=0.3)
+                    except AssertionError:
                         break
-                    if not raw:
-                        break
-                    e = json.loads(raw)
                     k = e.get("key")
                     if k is None or "n" not in e:
                         continue
@@ -2683,6 +2747,199 @@ class HostTest(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertGreater(counts["turns"], 10)
         self.assertGreater(counts["hellos"], 5)
+
+    # ---------- A reply as it is written (--include-partial-messages) ----------
+
+    def fake_says(self, flags, prompt="hello there", env=None):
+        """The fake started with flags and given one prompt: the lines it
+        wrote, what it wrote on stderr, and its exit code."""
+        p = subprocess.run([sys.executable, "-I", FAKE] + flags, cwd=self.folder, capture_output=True, text=True, timeout=30,
+                           input=json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n",
+                           env=dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(self.dir, "claude-config"), **(env or {})))
+        return [json.loads(l) for l in p.stdout.splitlines()], p.stderr, p.returncode
+
+    def written(self, lines):
+        """Checks the pieces among lines (claude's, in order) against the
+        whole lines: each block of the session's own is a start, its
+        pieces, then its whole line, then its stop, and a text's pieces
+        together are its whole text. Returns how many pieces of text
+        there were."""
+        pieces, open_text, count = None, None, 0
+        for l in lines:
+            if l.get("type") == "stream_event" and l["parent_tool_use_id"] is None:
+                e = l["event"]
+                if e["type"] == "content_block_start":
+                    self.assertIsNone(pieces, "a block started inside another")
+                    pieces, open_text = [], e["content_block"]["type"] == "text"
+                elif e["type"] == "content_block_delta" and e["delta"]["type"] == "text_delta":
+                    self.assertTrue(open_text, "a piece of text outside a text block")
+                    pieces.append(e["delta"]["text"])
+                    count += 1
+                elif e["type"] == "content_block_stop":
+                    self.assertEqual(pieces, "whole", "a block stopped before its whole line")
+                    pieces = None
+            elif l.get("type") == "assistant" and l["parent_tool_use_id"] is None:
+                self.assertIsNotNone(pieces, "a whole line with no block open")
+                block, = l["message"]["content"]
+                if block["type"] == "text":
+                    self.assertEqual("".join(pieces), block["text"])
+                pieces = "whole"
+        self.assertIsNone(pieces, "a block was left open")
+        return count
+
+    def test_the_fake_writes_a_text_in_pieces_as_captured_only_when_started_with_the_flag(self):
+        # As two real sessions of Claude Code 2.1.357 wrote a text
+        # (fake_claude.py's head says what was captured): without
+        # --include-partial-messages every block comes whole and no
+        # stream_event line is written.
+        without = [a for a in FIXED if a != "--include-partial-messages"]
+        lines, _, code = self.fake_says(without, "write markdown")
+        self.assertEqual(code, 0)
+        self.assertEqual([l for l in lines if l.get("type") == "stream_event"], [])
+        whole = [l for l in lines if l.get("type") != "stream_event"]
+        lines, _, code = self.fake_says(FIXED, "write markdown")
+        self.assertEqual(code, 0)
+        # The same lines as without it, with the pieces among them.
+        kinds = lambda ls: [(l["type"], l.get("subtype"), [b.get("text") for b in l.get("message", {}).get("content", [])]
+                             if l["type"] == "assistant" else None) for l in ls]
+        self.assertEqual(kinds([l for l in lines if l.get("type") != "stream_event"]), kinds(whole))
+        self.assertGreater(self.written(lines), 300, "a long reply comes in hundreds of pieces")
+        sizes = [len(l["event"]["delta"]["text"]) for l in lines if l.get("type") == "stream_event"
+                 and l["event"]["type"] == "content_block_delta" and l["event"]["delta"]["type"] == "text_delta"]
+        self.assertLessEqual(max(sizes), 19)
+        # A turn's stream_event lines in the captured order.
+        lines, _, _ = self.fake_says(FIXED, "say options")
+        self.assertEqual([l["event"]["type"] for l in lines if l.get("type") == "stream_event"][:2] +
+                         [l["event"]["type"] for l in lines if l.get("type") == "stream_event"][-3:],
+                         ["message_start", "content_block_start", "content_block_stop", "message_delta", "message_stop"])
+
+    def test_the_fake_writes_a_tool_call_and_an_agent_in_pieces_in_shapes_no_capture_shows(self):
+        # Assumed, not captured: a tool call comes in pieces of its input
+        # (input_json_delta), and an agent's lines name the agent's call.
+        # This holds what the fake writes, not what Claude Code does.
+        lines, _, _ = self.fake_says(FIXED, "two agents")
+        self.written(lines)
+        self.assertTrue([l for l in lines if l.get("type") == "stream_event" and l["event"].get("delta", {}).get("type") == "input_json_delta"])
+        self.assertTrue([l for l in lines if l.get("type") == "stream_event" and l["parent_tool_use_id"] is not None])
+
+    def test_a_reply_reaches_slk_as_it_is_written_and_then_whole(self):
+        k = "T1/C1/1700000000.000100"
+        c, _ = self.hello()
+        self.start(c, first="write markdown")
+        c.line(k, is_result)
+        events = [e for e in c.events if e.get("key") == k and "line" in e]
+        self.assertGreater(self.written([e["line"] for e in events]), 300)
+        # A piece has no n: it is not one of the session's kept events.
+        pieces = [e for e in events if e["line"].get("type") == "stream_event"]
+        self.assertEqual([e for e in pieces if "n" in e], [])
+        self.assertEqual([e["seq"] for e in events], sorted(e["seq"] for e in events))
+
+    def test_what_is_still_being_written_is_not_kept_for_a_replay(self):
+        # A long reply is hundreds of pieces: kept, they would push the
+        # session's whole lines out of its last 2,000 events. A slk that
+        # comes back is replayed every whole line and no piece.
+        k = "T1/C1/1700000000.000100"
+        c, _ = self.hello()
+        self.start(c, first="write markdown")
+        c.line(k, is_result)
+        for _ in range(5):
+            c.request("send", key=k, text="write markdown")
+            c.line(k, is_result)
+        live = [e for e in c.events if e.get("key") == k and "line" in e]
+        pieces = [e for e in live if e["line"].get("type") == "stream_event"]
+        self.assertGreater(len(pieces), claude_host.BUFFER_EVENTS, "the test needs more pieces than a buffer keeps events")
+        d, w = self.hello()
+        self.assertNotIn("lost", w["sessions"][0])
+        last = w["sessions"][0]["n"]
+        d.until(lambda e: e.get("key") == k and e.get("n") == last)
+        replay = [e for e in d.events if e.get("key") == k] + [{"n": last}]
+        self.assertEqual([e["n"] for e in replay], list(range(1, last + 1)), "every kept event, each once, from the first")
+        self.assertEqual([e for e in replay if e.get("line", {}).get("type") == "stream_event"], [])
+        self.assertEqual(len(texts(d, k)), 18, "the three whole texts of each of the six turns")
+        self.assertEqual(texts(d, k), texts(c, k))
+
+    def test_a_stuck_client_costs_a_reply_in_pieces_one_wait_and_no_piece(self):
+        # Replies in thousands of small events, with one slk that reads
+        # nothing: the host holds 1 MB of them for it (SEND_BUFFER), then
+        # waits on it once, for --send-wait, and drops it. The client
+        # that reads gets every piece, and the turns after that wait
+        # behind nothing.
+        self.restart_host(extra=["--send-wait", "1"])
+        k = "T1/C1/1700000000.000100"
+        stuck = self.silent_client()
+        b, _ = self.hello()
+        took = []
+        for i in range(13):
+            t = time.time()
+            if i == 0:
+                self.start(b, first="write markdown")
+            else:
+                b.request("send", key=k, text="write markdown")
+            b.line(k, is_result, timeout=10)
+            took.append(time.time() - t)
+            if i == 9:
+                self.assertGreater(self.sent(b, k), claude_host.SEND_BUFFER, "ten turns wrote less than the host holds for the stuck client")
+        self.assertGreater(self.written([e["line"] for e in b.events if e.get("key") == k and "line" in e]), 5000)
+        waited = [t for t in took[:10] if t >= 1]
+        self.assertEqual(len(waited), 1, "the turns that waited on the stuck client, of %s" % ["%.1f" % t for t in took])
+        self.assertLess(waited[0], 4, "the stuck client held the reply longer than its one wait")
+        self.assertLess(sum(took[10:]), 2, "the turns after the stuck client was dropped waited behind it")
+        stuck.settimeout(5)
+        while stuck.recv(65536):  # dropped: what it reads ends
+            pass
+
+    def test_a_client_that_reads_slowly_is_not_dropped_by_a_reply_in_pieces(self):
+        # The wait is for a client that reads nothing at all: one that
+        # takes a little from its socket every few milliseconds, slower
+        # than the pieces come, keeps its place and gets every one, and so
+        # does the other. (With SMALL_BUFFER the host waits on it within a
+        # few pieces.) It takes from the socket itself: a file over it
+        # takes 8 kB at once and then nothing for the 26 sleeps those
+        # lines last, and a sleep of 4 ms took 17 ms beside other checks
+        # (2026-12-23): half the send wait, and all of it on a busier run.
+        self.restart_host(extra=["--send-wait", "1"] + SMALL_BUFFER)
+        k = "T1/C1/1700000000.000100"
+        slow = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        slow.connect(self.sock)
+        self.addCleanup(slow.close)
+        slow.sendall((json.dumps({"secret": self.secret}) + "\n" + json.dumps({"op": "hello", "id": 1, "since": {}}) + "\n").encode())
+        got, done = [], threading.Event()
+
+        def drip():
+            held = b""
+            while not any(is_result(l) for l in got):
+                more = slow.recv(4096)
+                if not more:
+                    break
+                *whole, held = (held + more).split(b"\n")
+                events = [json.loads(raw) for raw in whole]
+                got.extend(e["line"] for e in events if e.get("key") == k and "line" in e)
+                time.sleep(0.004)
+            done.set()
+
+        threading.Thread(target=drip, daemon=True).start()
+        b, _ = self.hello()
+        self.start(b, first="write markdown")
+        b.line(k, is_result, timeout=20)
+        self.assertTrue(done.wait(20), "the slow client never got the turn's end")
+        self.assertTrue(got and is_result(got[-1]), "the host dropped the slow client")
+        fast = [e["line"] for e in b.events if e.get("key") == k and "line" in e]
+        self.assertGreater(self.written(fast), 300)
+        self.assertEqual(self.written(got), self.written(fast))
+
+    def test_a_claude_that_does_not_know_the_flag_ends_with_its_own_words(self):
+        # A Claude Code from before --include-partial-messages refuses it
+        # as it refuses any option it does not know, and the session's
+        # exit carries what it said: the panel shows the exit's code and
+        # these lines (internal/gui, SessionStopped).
+        self.restart_host(env={"FAKE_BEFORE_PARTIAL": "1"})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.assertTrue(self.start(c)["ok"])
+        e = c.exit(k)
+        self.assertEqual((e["code"], e["reason"], e["by_stop"]), (1, "exited with code 1", False))
+        self.assertEqual(e["stderr"], ["error: unknown option '--include-partial-messages'"])
+        self.assertEqual([ev for ev in c.events if ev.get("key") == k and "line" in ev], [], "it wrote no line")
 
     def test_a_claude_that_cannot_start_says_so(self):
         self.host.send_signal(signal.SIGTERM)
