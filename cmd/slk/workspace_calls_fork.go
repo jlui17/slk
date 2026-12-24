@@ -202,6 +202,7 @@ func callsIn(ctx context.Context, router *workspaceRouter, db *cache.DB, program
 		MarkRead:              markReadIn(ctx, router, db, program),
 		MarkUnread:            markUnreadIn(router, db),
 		MarkThread:            markThreadIn(router, db),
+		AskName:               askNameIn(router),
 	}
 }
 

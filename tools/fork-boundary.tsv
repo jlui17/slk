@@ -2073,6 +2073,7 @@ internal/ui/styles/styles.go	inplace	var MessageText
 internal/ui/styles/styles.go	inplace	var PresenceOnline			
 internal/ui/styles/themes.go	member	type ThemeColors	ThemeRoles		
 internal/ui/styles/themes_test.go	inplace	func TestBuiltinThemeCount			
+internal/ui/suppress.go	hook	func App.refreshSuppressList	.hiddenWho	a person hidden in one conversation whom slk has no name for is listed by the name her hide wrote in the rule's note, with her id; upstream reads the note only for a rule for everywhere and lists her by her bare id	TestHiddenListNamesAPersonSlkHasNoNameFor
 internal/ui/suppress.go	inplace	func handleSuppressedMode		a rule slk could not remove says why under the list (the saver's error, a refused config lock among them), where it said only to see the log	TestSuppressedListRemoveFailureSaysWhy
 internal/ui/testapp_test.go	member	type testAppCfg	threadSums		
 internal/ui/testapp_test.go	inplace	func TestNewTestApp_WithThreadsView			

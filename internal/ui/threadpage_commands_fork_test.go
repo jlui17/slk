@@ -467,10 +467,11 @@ func TestPageHideAuthor(t *testing.T) {
 		t.Errorf("the hidden part was fed before the page asked: %s", got)
 	}
 	pageRun(t, app, onWorkspace(gui.ActionHiddenList, "x4", "T1", &struct{}{}))
-	// In slk's words: with no profile cached, an author is their ID, or
-	// the rule's note and ID for a rule everywhere, as :suppressed says.
+	// In slk's words: with no profile cached, an author is the name
+	// the hide wrote in the rule's note, and their ID, as :suppressed
+	// says (hiddenWho).
 	if got := fetchPart(t, pageURL, "hidden"); got != `<div data-team="T1">`+
-		`<i data-author="UBOT" data-channel="C2" data-who="UBOT" data-where="in #kiosk-ops"></i>`+
+		`<i data-author="UBOT" data-channel="C2" data-who="Pilot (UBOT)" data-where="in #kiosk-ops"></i>`+
 		`<i data-author="U9" data-channel="" data-who="Nadia (U9)" data-where="everywhere"></i></div>` {
 		t.Errorf("hidden part %s", got)
 	}

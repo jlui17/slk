@@ -11249,7 +11249,32 @@ What is happening now, and slk's own commands, on the two headers
   focus to the column it names for that one call and puts it back
   (`withFocus`). Hiding asks `:suppress`'s question under the message
   (only here, or everywhere in the workspace); the rule and its note are
-  the ones that answer makes. None of these undoes anything typed in the
+  the ones that answer makes. The hide names its author as the list
+  does (`hideNames`): the name the message carries, which is slk's name
+  whenever slk has one; else the name an earlier hide of her wrote in
+  another conversation's rule, kept in the new note and said with her
+  id beside it ("Hiding Eli Marsh (U0ELI) in #kiosk-ops."); her id only
+  when there is no name anywhere, as in the 200 ms after a first
+  message from someone new, before Slack has answered who she is
+  (`TestPageHideNamesTheAuthorAsTheListDoes`). The list of hidden people names each
+  person and never by a bare id while a name is to be had (`hiddenWho`,
+  the page's list and `:suppressed`'s alike, one hook in
+  `refreshSuppressList`): slk's own name for her when it has one, else
+  the name the hide wrote in the rule's note with her id beside it
+  ("Dana Ito (U0DANA)"), and the id alone only for a rule whose note
+  holds no name. The note of a rule for one conversation is the name
+  and then the place ("Dana Ito in #kiosk-ops"), so the name is what
+  stands ahead of the last " in ". Upstream reads the note only for a
+  rule for everywhere, so a person hidden in one conversation whom slk
+  had no name for was listed by her id. The page asking for the list
+  also asks Slack for each person slk has no name for
+  (`askHiddenNames`, `core.CallsIn.AskName`, the resolver a message's
+  author goes through, once each), and the hidden part is keyed on the
+  version of slk's names too, so the name's arrival redraws the row
+  with slk's own name and no id
+  (`TestHiddenListNamesAPersonSlkHasNoNameFor`,
+  `TestAskNameAsksSlackForAPerson`). `:suppressed` in the terminal asks
+  for nobody and is drawn once when it opens, as upstream's is. None of these undoes anything typed in the
   terminal, so none is refused while it is busy. `saved/<id>` serves
   only the 8 newest files slk saved for the page, under random ids, so
   it names no path of the machine; a failed save says only the os

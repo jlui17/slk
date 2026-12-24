@@ -375,6 +375,7 @@ func (a *App) refreshSuppressList() []core.SuppressRule {
 		if who == r.AuthorID && r.Note != "" && r.ChannelID == "" {
 			who = r.Note + " (" + r.AuthorID + ")"
 		}
+		who = a.hiddenWho(r) // fork: hidden_who_fork.go
 		rows = append(rows, suppresslist.Row{Key: i, Who: who, Where: a.suppressPlace(r.ChannelID)})
 	}
 	a.suppressList.SetRows(rows)

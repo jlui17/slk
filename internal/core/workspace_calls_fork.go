@@ -109,4 +109,10 @@ type CallsIn struct {
 	MarkUnread func(teamID string, channelID ids.ChannelID, threadTS ids.ThreadTS, boundaryTS ids.MessageTS, unreadCount int) Msg
 	// MarkThread is ThreadService.Mark.
 	MarkThread func(teamID string, channelID ids.ChannelID, threadTS ids.ThreadTS, ts ids.MessageTS) Cmd
+	// AskName changes nothing at Slack: it asks teamID's workspace for
+	// the name of the author of messages authorID (MessageItem.UserID),
+	// which slk has no name for and shows no message of. The answer
+	// comes as a message's author's does (ui.UserResolvedMsg), and
+	// nothing comes when Slack has none. Upstream has no such call.
+	AskName func(teamID, authorID string)
 }

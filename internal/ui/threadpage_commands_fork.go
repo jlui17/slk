@@ -251,7 +251,8 @@ func (p *threadPage) settleStar(msg tea.Msg) {
 
 // pageHideAuthor is :suppress's question answered on the page for the
 // message the page names: cmdSuppress's checks on that message, then the
-// step its answer runs (addSuppression) with the rule the answer makes.
+// step its answer runs (addSuppression) with the rule the answer makes,
+// its author named as the list of hidden people names her (hideNames).
 func (a *App) pageHideAuthor(act gui.Action) (tea.Cmd, pageOutcome) {
 	msg, ok := a.pageMessage(act.Target)
 	switch {
@@ -262,21 +263,18 @@ func (a *App) pageHideAuthor(act gui.Action) (tea.Cmd, pageOutcome) {
 	case a.isOwnMessage(msg):
 		return nil, refused("You can't hide your own messages.")
 	}
-	name := msg.UserName
-	if name == "" {
-		name = a.userNameFor(msg.UserID)
-	}
+	name, who := a.hideNames(msg)
 	rule := core.SuppressRule{AuthorID: msg.UserID, ChannelID: act.ChannelID, Note: name + " " + a.suppressPlace(act.ChannelID)}
 	if act.Args.(*gui.HideAuthor).Everywhere {
 		rule = core.SuppressRule{AuthorID: msg.UserID, Note: name}
 	}
 	team := a.activeTeamID
-	cmd, said := a.toastOf(func() tea.Cmd { return a.addSuppression(SuppressAuthorMsg{TeamID: team, Rule: rule, Name: name}) })
+	cmd, said := a.toastOf(func() tea.Cmd { return a.addSuppression(SuppressAuthorMsg{TeamID: team, Rule: rule, Name: who}) })
 	a.threadPage.header.hiddenGen++
 	if !slices.ContainsFunc(a.suppression.Rules(team).Rules(), func(r core.SuppressRule) bool {
 		return r.AuthorID == rule.AuthorID && r.ChannelID == rule.ChannelID
 	}) {
-		return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Failed, Reason: couldNot("hide "+name, said)}}
+		return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Failed, Reason: couldNot("hide "+who, said)}}
 	}
 	return cmd, saying(said)
 }
@@ -286,6 +284,7 @@ func (a *App) pageHideAuthor(act gui.Action) (tea.Cmd, pageOutcome) {
 func (a *App) pageHiddenList(gui.Action) (tea.Cmd, pageOutcome) {
 	a.threadPage.header.hiddenWanted = true
 	a.threadPage.header.hiddenGen++
+	a.askHiddenNames()
 	return nil, pageOutcome{}
 }
 
@@ -317,15 +316,11 @@ func (a *App) pageUnhide(act gui.Action) (tea.Cmd, pageOutcome) {
 }
 
 // pageHidden is slk's hidden people for the active workspace, in
-// :suppressed's words (refreshSuppressList).
+// :suppressed's words (refreshSuppressList, hiddenWho).
 func (a *App) pageHidden() gui.Hidden {
 	h := gui.Hidden{TeamID: a.activeTeamID}
 	for _, r := range a.suppression.Rules(a.activeTeamID).Rules() {
-		who := a.userNameFor(r.AuthorID)
-		if who == r.AuthorID && r.Note != "" && r.ChannelID == "" {
-			who = r.Note + " (" + r.AuthorID + ")"
-		}
-		h.Rules = append(h.Rules, gui.HiddenRule{Who: who, Where: a.suppressPlace(r.ChannelID), Author: r.AuthorID, Channel: r.ChannelID})
+		h.Rules = append(h.Rules, gui.HiddenRule{Who: a.hiddenWho(r), Where: a.suppressPlace(r.ChannelID), Author: r.AuthorID, Channel: r.ChannelID})
 	}
 	return h
 }
@@ -393,15 +388,22 @@ type hiddenPart struct {
 	fed  bool
 	team string
 	gen  uint64
+	// names is the version of slk's names the list was drawn from: a
+	// name that arrives (askHiddenNames) replaces the note's.
+	names uint64
 }
 
 func (h *hiddenPart) forget() { h.fed = false }
 
 func (h *hiddenPart) feed(a *App) {
 	p := &a.threadPage
-	if !p.header.hiddenWanted || (h.fed && h.team == a.activeTeamID && h.gen == p.header.hiddenGen) {
+	var names uint64
+	if a.userNames != nil {
+		names = a.userNames.Version()
+	}
+	if !p.header.hiddenWanted || (h.fed && h.team == a.activeTeamID && h.gen == p.header.hiddenGen && h.names == names) {
 		return
 	}
-	h.fed, h.team, h.gen = true, a.activeTeamID, p.header.hiddenGen
+	h.fed, h.team, h.gen, h.names = true, a.activeTeamID, p.header.hiddenGen, names
 	p.store.SetHidden(a.pageHidden())
 }
