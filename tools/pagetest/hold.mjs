@@ -145,7 +145,9 @@ async function walk(name, { width = 1440, box = 'reply', from = {}, before, chan
   await sleep(500);
   const own = (p) => p.team === was.team && p.channel === was.conv && (p.thread || '') === was.thread;
   const posts = s.posts.slice(n0).filter((p) => !['look', 'jump-list', 'complete-list', 'people-list', 'forward-list', 'emoji-list'].includes(p.type));
-  const bad = posts.filter((p) => !(['reply', 'send', 'draft'].includes(p.type) && own(p) && 'abc jj'.startsWith(p.text || '') && (p.type === 'draft' || p.text === 'abc jj')));
+  // draft-preview asks slk to draw his words as they will show: like a
+  // draft, it may carry them half typed, and only to the box's own target.
+  const bad = posts.filter((p) => !(['reply', 'send', 'draft', 'draft-preview'].includes(p.type) && own(p) && 'abc jj'.startsWith(p.text || '') && (['draft', 'draft-preview'].includes(p.type) || p.text === 'abc jj')));
   const elsewhere = posts.filter((p) => (p.text || '').includes('j') && !own(p));
   const held = await js('slk.holding?.() || false');
   check(`${name}: no action, and no text typed after it reaches another target`, !bad.length && !elsewhere.length, { width, box, held, posts: posts.map((p) => `${p.type} ${p.team}/${p.channel}/${p.thread || ''} ${JSON.stringify(p.text ?? p.action ?? '')}`) });
