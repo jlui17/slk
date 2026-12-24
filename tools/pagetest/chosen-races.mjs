@@ -4,11 +4,11 @@
 // did not choose. Each sequence ends where his next key, his text or his
 // file would act, and nothing of his reaches what slk changed. Real keys,
 // presses and IME over the DevTools protocol. Invented content.
-import { check, page, reset, caughtUp, line } from './holdwalk/table.mjs';
+import { check, page, reset, caughtUp, line, reload, slkLook } from './holdwalk/table.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { state, s, js, until, sel, isOpen, openForm, showView } from './layers/setup.mjs';
+import { state, s, js, recordSent, until, sel, isOpen, openForm, showView } from './layers/setup.mjs';
 import { done, sleep, fixture, windowAway } from './lib.mjs';
 
 const held = () => js('slk.holding()');
@@ -55,7 +55,15 @@ async function slkMoves() {
 // takes the conversation's box; the window narrows below the width where
 // the thread sits beside it while the key is down, and the page moves the
 // keyboard to the thread. What he types next is not sent to the thread.
+// In the slk look (holdwalk/table.mjs, slkLook): the t3 look keeps the
+// conversation and its box on screen at that width, so no move of his
+// keys is due there, and what he types goes to the conversation's box,
+// where his cursor stays, whenever the width comes after the page has
+// judged his i.
 {
+  await slkLook(true);
+  await reload();
+  await recordSent();
   await reset({ w: 1440 });
   await sel('c-5.0');
   const n0 = (await sent()).length;
@@ -70,10 +78,13 @@ async function slkMoves() {
   await sleep(150);
   const got = { at, held: await held(), sent: (await sent()).slice(n0), thread: await boxText(), chan: await js(`document.querySelector('${chanBox}').value`) };
   check('i on a message of the conversation, and the window narrows while the key is down so the thread takes its place: his text and Enter send nothing to the thread',
-    !got.sent.includes('send') && !got.thread.includes('on my way'), got);
+    !got.sent.includes('send') && !got.sent.includes('reply') && !got.thread.includes('on my way'), got);
   await page.endHold();
   await reset({ w: 1100 });
   await reset({ w: 1440 });
+  await slkLook(false);
+  await reload();
+  await recordSent();
 }
 
 // ---------- A composition while held ----------

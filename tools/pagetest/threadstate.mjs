@@ -478,7 +478,15 @@ check('the state comes while he types: the box keeps the cursor and its text, th
 from = s.posts.length;
 await page.key('Enter');
 await sleep(300);
-check('Enter in the box still sends the reply, and nothing else', posted(from).length === 1 && !moves.includes(posted(from)[0].type), posted(from));
+// The box asks slk how its text will read (draft-preview, a read: box.js
+// asks as he types, and a send shown at once asks for words slk has not
+// drawn yet). An ask to the box's own thread with his words is no act;
+// one to another place, or with other words, fails the row.
+const [openCh, openTs] = OPEN.split('/');
+const toOpen = (p) => p.team === 'T1' && p.channel === openCh && p.thread === openTs;
+const entered = posted(from);
+const acts = entered.filter((p) => !(p.type === 'draft-preview' && toOpen(p) && p.text === 'exwf'));
+check('Enter in the box still sends the reply, and nothing else', acts.length === 1 && acts[0].type === 'reply' && toOpen(acts[0]) && acts[0].text === 'exwf', entered);
 await page.key('Escape');
 
 // ---------- a move's answer comes late ----------
