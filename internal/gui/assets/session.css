@@ -446,6 +446,8 @@
    so a choice moves no name. */
 [data-look="t3"] .sp-menu .sp-oi::after { content: ""; flex: none; width: 14px; margin-left: auto; text-align: right; color: var(--ink-name); }
 [data-look="t3"] .sp-menu .sp-oi[aria-checked="true"]::after { content: "✓"; }
+/* A choice on its way to slk: its check is dim, as its chip is. */
+[data-look="t3"] .sp-menu .sp-oi[aria-busy]::after, [data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-oi[aria-busy]::before { opacity: 0.64; }
 [data-look="t3"] .sp-menu .sp-oi:hover { background: var(--hover); }
 /* An item that says more under its name (a mode, a new worktree): the
    name and the check on its first line, the rest under the name. A grid,

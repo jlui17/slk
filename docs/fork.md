@@ -16504,12 +16504,23 @@ mix toward the page's well, paler than at rest in the light theme, and
 read as a control turned off. A choice in a menu shows on its chip at
 once, in the item's own words and shape, dim (`aria-busy`) as what is on
 its way, until slk draws the chip or its menus again or refuses
-(`showPick`, `unpick` in `session.js`); it is what the chip shows and
-nothing else, and nothing reads it. Each chip has its own: a refusal
+(`showPick`, `unpick` in `session.js`); it is what the chip and the open
+menu show and nothing else. Each chip has its own: a refusal
 puts back the chip of the choice it refuses and leaves another chip's
 choice on its way (with one for the whole row, the refusal of a mode
 took a model's choice off its chip and left the refused mode there, dim,
-for good). The row's pieces are matched by their chip's option, old to
+for good). The open menu shows the same choice (`markPicks`): from the press on the
+check is on the row chosen, dim, and off the row slk still marks, and a
+refusal puts it back. Before, the chip named the new model while the
+picker, still open over it, kept the check on the old one and the row
+pressed showed nothing. The rows are marked where they are, none drawn
+anew, so none starts its still time over. Enter on the row with the dim
+check sends nothing more, and Enter on the row slk still marks sends
+that choice, which takes the first one back. slk may take both and draw
+nothing new, its drawing being as it began: then its word that the
+second is done ends what is on its way, where the chip and the check
+would have stayed dim until slk next drew the chip.
+The row's pieces are matched by their chip's option, old to
 new (`pieceOf`), not by their place in the row: by place, a piece taken
 out for its fresh drawing moved the next chip's piece into its place and
 that chip lost its own choice. A refusal's toast ends with what the

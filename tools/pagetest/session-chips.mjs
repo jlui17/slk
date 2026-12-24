@@ -719,6 +719,137 @@ const fromAfar = (await toasts()).split(' | ').find((t) => t.includes('Not on th
 check('a refusal of a choice made on one thread that arrives with another thread\'s panel showing says slk\'s reason alone, not what that thread\'s mode is', elsewhere && fromAfar === 'Not on that thread (an invented refusal).', { elsewhere, fromAfar });
 await inTeam('T1', null);
 
+// ---------- A choice on its way shows in the picker too ----------
+// The check moves to the row chosen with the press, dim as the chip is,
+// and off the row slk still marks; a refusal puts it back, and slk's own
+// drawing of the choice is not dim.
+// checked is the rows of option that carry the check, each with whether
+// it is on its way and whether its check is dim.
+const checked = (option) => js(`[...document.querySelectorAll('.sp-menu .sp-oi[data-option="${option}"]')].filter((r) => r.getAttribute('aria-checked') === 'true').map((r) => r.querySelector('.sp-oil').textContent.trim() + (r.hasAttribute('aria-busy') ? ', on its way' : '') + (Number(getComputedStyle(r, '::after').opacity) < 1 ? ', dim' : ''))`);
+// asSonnet is the part slk draws once the session runs on Sonnet 5.5.
+const asSonnet = (html) => html.replace('aria-label="Model: Opus 5.6, High"', 'aria-label="Model: Sonnet 5.5, High"').replace('<b>Opus 5.6</b>', '<b>Sonnet 5.5</b>')
+  .replace('data-option="model" data-value="sonnet" aria-checked="false"', 'data-option="model" data-value="sonnet" aria-checked="true"').replace('data-option="model" data-value="opus" aria-checked="true"', 'data-option="model" data-value="opus" aria-checked="false"');
+const chooseSonnet = async () => {
+  await show('following');
+  await page.endHold();
+  await intoPanel();
+  await page.key('m');
+  await untilItemStill();
+  await page.key('j');
+  await untilItemStill();
+  from = s.posts.length;
+  // What the picker's rows say at the moment the chip first shows the
+  // choice, before the page paints either.
+  await js(`(() => { window.checkedWithChip = null; const chip = document.querySelector(${JSON.stringify(MODEL)});
+    const o = new MutationObserver(() => { if (chip.getAttribute('aria-busy') !== 'true') return; o.disconnect();
+      window.checkedWithChip = [...document.querySelectorAll('.sp-menu .sp-oi[data-option="model"][aria-checked="true"]')].map((r) => r.querySelector('.sp-oil').textContent.trim()); });
+    o.observe(chip, { attributes: true, attributeFilter: ['aria-busy'] }); return true; })()`);
+  await page.key('Enter');
+};
+// The key line's word from the rows before goes first: the pictures
+// taken here show what these presses said and nothing older.
+await js('(slk.untoast(), true)');
+const checkedBefore = await (async () => { await show('following'); await page.endHold(); await intoPanel(); await page.key('m'); await untilItemStill(); const c = await checked('model'); await closeMenu(); return c; })();
+await chooseSonnet();
+const withChip = await js('window.checkedWithChip');
+const modelPicked = { model: await checked('model'), effort: await checked('effort'), chip: await chipSays(MODEL), open: await menuOpen(), at: await js("document.querySelector('.sp-menu .sp-oi.at .sp-oil')?.textContent.trim()") };
+await sleep(200);
+sent = posts(from);
+await page.shot('session-chips-pick-check-on-its-way.png');
+check('a model chosen in the picker: with the press the check is on the row chosen, dim as its chip, and off the row slk still marks (the rows say so at the moment the chip first shows the choice); the picker stays open with the keyboard on the effort, whose check is as it was',
+  JSON.stringify(checkedBefore) === '["Opus 5.6"]' && JSON.stringify(withChip) === '["Sonnet 5.5"]' && JSON.stringify(modelPicked.model) === '["Sonnet 5.5, on its way, dim"]' && JSON.stringify(modelPicked.effort) === '["High"]' && modelPicked.chip.name === 'Sonnet 5.5' && modelPicked.chip.onItsWay
+    && modelPicked.open && modelPicked.at === 'High' && sent.length === 1 && sent[0].option === 'model' && sent[0].value === 'sonnet', { checkedBefore, withChip, modelPicked, sent: sent.map((p) => `${p.option} ${p.value}`) });
+state.outcomes.push([sent[0]?.id, 'refused', 'Not that model now (an invented refusal).']);
+s.push('outcomes');
+await until(async () => !(await chipSays(MODEL)).onItsWay);
+const refusedBack = { model: await checked('model'), chip: await chipSays(MODEL), open: await menuOpen() };
+await page.shot('session-chips-pick-check-refused.png');
+check('slk refuses that model: the check is back on the row slk marks, not dim, in the picker still open, and the chip says slk\'s model',
+  JSON.stringify(refusedBack.model) === '["Opus 5.6"]' && refusedBack.chip.name === 'Opus 5.6' && !refusedBack.chip.onItsWay && refusedBack.open, refusedBack);
+await closeMenu();
+await afterMenu();
+await chooseSonnet();
+state.session = asSonnet(FOLLOWING);
+s.push('session');
+await until(async () => !(await chipSays(MODEL)).onItsWay);
+const taken = { model: await checked('model'), chip: await chipSays(MODEL), open: await menuOpen() };
+check('slk draws the session on the model chosen: the check on its row is slk\'s own, not dim',
+  JSON.stringify(taken.model) === '["Sonnet 5.5"]' && taken.chip.name === 'Sonnet 5.5' && !taken.chip.onItsWay && taken.open, taken);
+await closeMenu();
+await afterMenu();
+state.session = null;
+// The rows act by the check they show. Enter on the row with the dim
+// check sends nothing more; Enter on the row slk still marks, which
+// shows no check now, sends that choice, and so takes the first back.
+await chooseSonnet();
+const firstFrom = from;
+await page.key('h');
+const onDim = await js("document.querySelector('.sp-menu .sp-oi.at .sp-oil')?.textContent.trim()");
+await untilItemStill();
+from = s.posts.length;
+await page.key('Enter');
+await sleep(150);
+const sentAgain = posts(from).map((p) => `${p.option} ${p.value}`);
+await page.key('h');
+await page.key('k');
+await untilItemStill();
+await page.key('Enter');
+await sleep(150);
+const takenBack = { sent: posts(from).map((p) => `${p.option} ${p.value}`), model: await checked('model'), chip: await chipSays(MODEL) };
+check('Enter again on the row with the dim check sends nothing more; Enter on the row slk still marks, Opus 5.6, sends it and the dim check and the chip go to it',
+  onDim === 'Sonnet 5.5' && !sentAgain.length && JSON.stringify(takenBack.sent) === '["model opus"]' && JSON.stringify(takenBack.model) === '["Opus 5.6, on its way, dim"]' && takenBack.chip.name === 'Opus 5.6' && takenBack.chip.onItsWay, { onDim, sentAgain, takenBack });
+// slk takes both, and its drawing ends as it began, on Opus 5.6: no new
+// drawing of the chip comes to end what is on its way, so slk's word
+// that the second is done ends it. Its word on the first alone ends
+// nothing: the second is still on its way.
+const [firstSent, secondSent] = posts(firstFrom);
+state.outcomes.push([firstSent?.id, 'done', '']);
+s.push('outcomes');
+await sleep(300);
+const firstDone = { model: await checked('model'), chip: await chipSays(MODEL) };
+state.outcomes.push([secondSent?.id, 'done', '']);
+s.push('outcomes');
+const settledBack = await until(async () => !(await chipSays(MODEL)).onItsWay);
+const bothDone = { model: await checked('model'), chip: await chipSays(MODEL) };
+check('slk takes both, the model chosen and then Opus 5.6 again, and draws nothing new: after its word on the first the check and the chip are still dim on Opus 5.6; after its word on the second they are on Opus 5.6 and not dim',
+  JSON.stringify(firstDone.model) === '["Opus 5.6, on its way, dim"]' && firstDone.chip.onItsWay && settledBack && JSON.stringify(bothDone.model) === '["Opus 5.6"]' && bothDone.chip.name === 'Opus 5.6' && !bothDone.chip.onItsWay,
+  { sent: [firstSent, secondSent].map((p) => p && `${p.option} ${p.value}`), firstDone, settledBack, bothDone });
+// slk draws the chip anew, which ends what was on its way, for the rows
+// after this one.
+state.session = asSonnet(FOLLOWING);
+s.push('session');
+await until(async () => !(await chipSays(MODEL)).onItsWay);
+await closeMenu();
+await afterMenu();
+state.session = null;
+// An effort closes the picker: the picker opened again while the choice
+// is on its way shows it the same.
+await show('following');
+await page.endHold();
+await intoPanel();
+await page.key('m');
+await untilItemStill();
+await page.key('ArrowRight');
+await page.key('j');
+await untilItemStill();
+from = s.posts.length;
+await page.key('Enter');
+await afterMenu();
+await page.key('m');
+await untilItemStill();
+const effortPicked = { effort: await checked('effort'), model: await checked('model'), chip: await chipSays(MODEL) };
+await page.shot('session-chips-pick-effort-on-its-way.png');
+sent = posts(from);
+state.outcomes.push([sent[0]?.id, 'refused', 'Not that effort (an invented refusal).']);
+s.push('outcomes');
+await until(async () => !(await chipSays(MODEL)).onItsWay);
+const effortBack = await checked('effort');
+await closeMenu();
+await afterMenu();
+check('an effort chosen closes the picker; opened again while the choice is on its way, the check is on the effort chosen, dim, and the model\'s is as it was; once slk refuses it the check is back on High',
+  sent.length === 1 && sent[0].option === 'effort' && sent[0].value === 'xhigh' && JSON.stringify(effortPicked.effort) === '["Extra high, on its way, dim"]' && JSON.stringify(effortPicked.model) === '["Opus 5.6"]' && effortPicked.chip.onItsWay && JSON.stringify(effortBack) === '["High"]',
+  { sent: sent.map((p) => `${p.option} ${p.value}`), effortPicked, effortBack });
+
 // ---------- An interrupt the turn outlives ----------
 // The wait for an interrupted turn to end has a bound, 10 s: after it x
 // and the button take a press again.
@@ -1015,8 +1146,10 @@ check('a click on the field\'s cap is its key: on / it puts the cursor in the fi
   !!byCap && byCap.cursor && !!capEsc && capEsc.value === '' && !capEsc.cursor && capEsc.onMenu && same(capEsc.models, MODELS) && (await menuOpen()), { byCap, capEsc });
 await closeMenu();
 
-// / with the keyboard on an effort: the keyboard goes to the session's
-// model, among the rows the field narrows.
+// / with the keyboard on an effort: the keyboard goes to the model with
+// the check, among the rows the field narrows. Here that is Haiku 5.5,
+// chosen by the click above and still on its way to slk (this page's slk
+// answers no choice), which has the check while it is (markPicks).
 await openPicker();
 await page.key('ArrowRight');
 await page.key('j');
@@ -1028,8 +1161,8 @@ const fromEffortTyped = await searchNow();
 await page.key('Escape');
 await page.key('Escape');
 await afterMenu();
-check('/ with the keyboard on an effort (Extra high) puts the cursor in the field and the keyboard on the session\'s model, Opus 5.6; "5.5" typed then leaves Sonnet 5.5 and Haiku 5.5 with the keyboard on the first',
-  onEffort?.at === 'Extra high' && !!fromEffort && fromEffort.cursor && fromEffort.at === 'Opus 5.6' && same(fromEffort.models, MODELS) && same(fromEffortTyped?.models, ['Sonnet 5.5', 'Haiku 5.5']) && fromEffortTyped.at === 'Sonnet 5.5' && !(await menuOpen()),
+check('/ with the keyboard on an effort (Extra high) puts the cursor in the field and the keyboard on the model with the check, Haiku 5.5, chosen before and on its way; "5.5" typed then leaves Sonnet 5.5 and Haiku 5.5 with the keyboard on the first',
+  onEffort?.at === 'Extra high' && !!fromEffort && fromEffort.cursor && fromEffort.at === 'Haiku 5.5' && same(fromEffort.models, MODELS) && same(fromEffortTyped?.models, ['Sonnet 5.5', 'Haiku 5.5']) && fromEffortTyped.at === 'Sonnet 5.5' && !(await menuOpen()),
   { onEffort, fromEffort, fromEffortTyped });
 
 // slk draws the rows anew while he is in the field: what he typed, its

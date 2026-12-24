@@ -1934,6 +1934,7 @@
     }
     menu.setAttribute('aria-label', btn.title.replace(/ \(\w\)$/, ''));
     btn.setAttribute('aria-expanded', 'true');
+    markPicks();
     menuKb.mark();
     // A search keeps the keyboard on a model while one is left: when slk
     // took its row away, it goes where what he typed puts it (landOn),
@@ -2006,11 +2007,23 @@
     // nothing of that thread's option.
     const box = boxKey();
     const chip = showPick(item);
-    send('set-session-option', { option, value: item.dataset.value }, () => {
+    markPicks();
+    const value = item.dataset.value;
+    send('set-session-option', { option, value }, () => {
       if (boxKey() !== box) return;
       unpick(chip);
       draw();
-    }, null, () => (boxKey() === box ? stillSays(option) : ''));
+    }, (state) => {
+      // slk took a choice its drawing shows already (one taken back
+      // before slk answered the first): no new drawing of the chip comes
+      // to end what is on its way, so slk's word that it is done does.
+      const picks = onItsWay.get(chip)?.picks;
+      if (state !== 'done' || boxKey() !== box || picks?.[option] !== value || !slkMarks(option, value)) return;
+      delete picks[option];
+      if (Object.keys(picks).length) return markPicks();
+      unpick(chip);
+      draw();
+    }, () => (boxKey() === box ? stillSays(option) : ''));
   }
   // stillSays is what option still is, by slk's own drawing of its menu
   // ("Mode is still Auto."): a refusal's toast ends with it, since the
@@ -2069,9 +2082,27 @@
       }
     }
     chip.setAttribute('aria-busy', 'true');
-    onItsWay.set(chip.dataset.option, { box: boxKey(), drawn: pickedFrom(chip.dataset.option) });
+    const before = onItsWay.get(chip.dataset.option);
+    onItsWay.set(chip.dataset.option, { box: boxKey(), drawn: pickedFrom(chip.dataset.option), picks: { ...(before?.box === boxKey() ? before.picks : null), [option]: item.dataset.value } });
     fitControls();
     return chip.dataset.option;
+  }
+  // slkMarks says slk's own drawing of option's menu marks value.
+  const slkMarks = (option, value) => dock.querySelector(`.sp-optmenu[data-option="${option}"] > .sp-oi[data-value="${CSS.escape(value)}"]`)?.getAttribute('aria-checked') === 'true';
+  // markPicks shows a choice on its way in the open menu as its chip
+  // shows it: the check is on the row chosen, dim (aria-busy), and off
+  // the row slk still marks, from the press on; a row with no choice on
+  // its way is checked as slk drew it, so a refusal puts the check back.
+  // It marks the rows where they are: no row is drawn anew for it, so
+  // none starts its still time over.
+  function markPicks() {
+    for (const row of menu.querySelectorAll('.sp-oi')) {
+      const { option, value } = row.dataset;
+      const picked = onItsWay.get(menuOf(option))?.picks[option];
+      const on = picked === undefined ? slkMarks(option, value) : picked === value;
+      row.setAttribute('aria-checked', String(on));
+      row.toggleAttribute('aria-busy', on && picked !== undefined);
+    }
   }
   // moveRow moves the keyboard d rows in its column, round its ends;
   // moveColumn to the column d on, on that option's choice.
