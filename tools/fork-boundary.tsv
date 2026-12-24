@@ -262,6 +262,7 @@ cmd/slk/main.go	hook	func run	.readState
 cmd/slk/main.go	hook	func run	appHomeService		
 cmd/slk/main.go	hook	func run	appShortcutService		
 cmd/slk/main.go	hook	func run	applyGUIConfig		
+cmd/slk/main.go	hook	func run	askThreadsPagePeople	a page of the Threads view hands the people its rows name, who started each thread and who replied last, to the user resolver, as a message's author is handed to it; nothing asked for them, and a row named someone slk had met in no conversation by id for as long as slk ran (threads_people_fork.go)	TestThreadsPageAsksSlackForThePeopleItNames
 cmd/slk/main.go	hook	func run	blockkit.ParseSent x2		
 cmd/slk/main.go	hook	func run	browserLauncher		
 cmd/slk/main.go	hook	func run	cache.PaneState		

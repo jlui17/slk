@@ -2490,6 +2490,18 @@ no `subscriptions.thread.getView` call.
   the loaded rows fetches the next (`fetch-threads-view-via-load-more`).
   While the view is open, a change Slack reports refetches the first
   page, at most once a second.
+- **A page's people are asked for.** A row names who started its thread
+  and who replied last, and either can be someone slk met in no
+  conversation it showed. Each page that loads hands those ids to the
+  workspace's user resolver (`askThreadsPagePeople`, one hook in the
+  list fetch), as a message's author is handed to it: the resolver asks
+  Slack only for those it has no fresh name for, once each, and for a
+  bot with no user through `bots.info`. Until the answer comes the row
+  shows the id, in the terminal and on the page alike, as a message
+  from an author slk has no name for does. The name's arrival is all it
+  takes for both to show it
+  (`TestThreadsPageAsksSlackForThePeopleItNames`,
+  `TestThreadsRowShowsANameThatArrives`).
 - **`thread_subscriptions` is only a cache of per-thread read cursors**,
   for the thread panel's `── new ──` line. `thread_marked` events,
   getView pages and the root of each replies fetch feed it.

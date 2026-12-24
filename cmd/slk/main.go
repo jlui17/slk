@@ -1492,8 +1492,8 @@ func run(startupLink *slackurl.Permalink) error {
 				if wctx == nil || wctx.Client == nil {
 					return nil
 				}
-				return fetchThreadsPage(context.Background(), threadsViewerFor(router, wctx), db, wctx.TeamID, cursor,
-					func(state slackclient.ThreadsAggregate) { wctx.ThreadsBadge.apply(wctx.TeamID, state, p.Send) })
+				return askThreadsPagePeople(wctx.UserResolver, fetchThreadsPage(context.Background(), threadsViewerFor(router, wctx), db, wctx.TeamID, cursor,
+					func(state slackclient.ThreadsAggregate) { wctx.ThreadsBadge.apply(wctx.TeamID, state, p.Send) }))
 			},
 			ThreadLastRead: func(channelID ids.ChannelID, threadTS ids.ThreadTS) string {
 				wctx := router.Active()
