@@ -59,6 +59,11 @@ export function chromeForThisFile({ width = 1400, height = 900 } = {}) {
 //   press(label, opts)   clicks the one button so labelled; opts.near is
 //                        text of the message it belongs to
 //   key(k, opts)         a key, as lib.mjs's browser() presses one
+//   fields()             the fields on screen a reader could type in
+//   pressField(label)    clicks the one field so labelled, which puts the
+//                        cursor in it
+//   type(text)           types text where the cursor is; refused when no
+//                        field holds it
 //   url()                the address shown
 //
 // Chrome runs on the Mac, and the way in may come from slk (a terminal's
@@ -101,6 +106,31 @@ export async function openPage(b, w, app) {
     await b.mouse(found[0].x, found[0].y, true);
   };
   page.key = (k, opts) => b.key(k, opts);
+  // fields is every field on screen a reader could type text in: its
+  // label (aria-label, then placeholder, then its <label>'s text, then
+  // title), the text it holds, its cursor (null without it; with it,
+  // where the selection starts and ends, the same number twice for a bare
+  // caret), where its middle is, and the text of the message it sits in.
+  page.fields = () =>
+    b.js(`[...document.querySelectorAll('textarea, input')].map((el) => {
+      if (el.tagName === 'INPUT' && !['text', 'search', 'email', 'url', 'tel', 'password', 'number'].includes(el.type)) return null;
+      const r = el.getBoundingClientRect();
+      const shown = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility !== 'hidden';
+      return shown ? { label: (el.getAttribute('aria-label') || el.placeholder || el.labels?.[0]?.innerText || el.title || '').trim(), text: el.value, cursor: document.activeElement === el ? [el.selectionStart, el.selectionEnd] : null, x: r.left + r.width / 2, y: r.top + r.height / 2, near: (el.closest('article')?.innerText || '').trim() } : null;
+    }).filter(Boolean)`);
+  page.pressField = async (label, { near = '' } = {}) => {
+    const found = (await page.fields()).filter((f) => f.label === label && f.near.includes(near));
+    if (found.length !== 1) throw new Error(`${found.length} fields labelled "${label}"${near ? ` in the message with "${near}"` : ''} are on screen, not one. Fields there: ${(await page.fields()).map((f) => JSON.stringify(f.label)).join(', ')}`);
+    await b.mouse(found[0].x, found[0].y, true);
+  };
+  // type is text as a reader types it, where the cursor is. With the
+  // cursor in no field the same characters would be keys to the page
+  // (page.key is those), so it is refused.
+  page.type = async (text) => {
+    const fields = await page.fields();
+    if (!fields.some((f) => f.cursor)) throw new Error(`no field holds the cursor, so "${text}" was not typed. Fields there: ${fields.map((f) => JSON.stringify(f.label)).join(', ') || 'none'}`);
+    await b.type(text);
+  };
   await b.open(app.wayIn);
   return page;
 }

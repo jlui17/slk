@@ -66,7 +66,10 @@ behavior('slack-wire/reload-reconnects-now', 'Ctrl+R closes the socket and dials
 
 **The page.** `w.gui()` runs `slk gui`; the file's one Chrome opens its way
 in. Find things by the text shown and by a control's role and label, never
-by class name or the page's own script.
+by class name or the page's own script. Text is typed where the cursor is:
+`await page.fields()` lists the fields on screen by label, each with the
+text it holds and its cursor, `await page.pressField(label)` clicks one, and
+`await page.type(text)` types (`harness/page.mjs` lists every call).
 
 ```js
 import { chromeForThisFile } from '../../harness/page.mjs';
