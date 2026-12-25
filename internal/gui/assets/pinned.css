@@ -174,9 +174,11 @@
   .pn-fresh { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font: 500 12px/1 var(--label-face); color: var(--ink); }
   .pn-fresh .i { width: 12px; height: 12px; }
   .pn-shelf.open .pn-fresh { display: none; }
-  /* An open shelf is at most min(236px, 30vh) and scrolls inside; a
-     folded one shows only the open thread's row. */
-  .pn-shelf.open .pn-srows { max-height: min(236px, 30vh); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  /* An open shelf is at most 236px, and at most 30vh less the Settings
+     row under the foot (settings.css: 44px with its margins), which
+     would else take its room from the list; it scrolls inside. A folded
+     one shows only the open thread's row. */
+  .pn-shelf.open .pn-srows { max-height: min(236px, calc(30vh - 44px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   .pn-shelf:not(.open) .pn-row:not([aria-current="true"]), .pn-shelf:not(.open) .pn-showmore { display: none; }
   .pn-showmore { display: block; width: 100%; margin: 2px 0 4px; padding: 4px 10px; border-radius: 8px; cursor: pointer; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
   .pn-showmore:hover { background: var(--sb-hover); color: var(--ink); }
