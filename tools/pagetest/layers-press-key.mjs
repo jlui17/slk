@@ -5,11 +5,14 @@
 // first.": never a question's answer, nothing in the ground, no hold.
 // Esc is the one key that does not wait: it cuts the press (its release
 // and its click land nothing, send nothing, select nothing) and closes
-// the top layer at its keydown.
+// the top layer at its keydown. One layer has a field Esc leaves before
+// it closes the layer, All keys' search field (allkeys.js): a press on
+// that field puts the cursor in it, so Esc with the button down cuts the
+// press and leaves the field, the sheet stays, and Esc again closes it.
 // Generated from the layers table: under every kind, a press on each
 // target outside it (a channel message, a reaction, a link, a channel
-// row in the list, the channel's box, the thread's commands control, the
-// list's Jump to…, the shade around a layer that has one) and on the
+// row in the list, the channel's box, the thread's commands control,
+// Jump to…, the shade around a layer that has one) and on the
 // layer itself, once with no key (what its
 // release does) and once with a key while the button is down. The keys
 // (y, n, Enter, Esc, Space and j, a letter the ground takes) take turns
@@ -67,7 +70,9 @@ const targets = {
   'a channel row in the list': at('#list .lrow:not([aria-current="true"]) .nm'),
   "the channel's box": at('#col-chan textarea'),
   "the thread's commands control": at('#head .cmd-more'),
-  "the list's Jump to…": at('#list .jump-to'),
+  // The list's own, or the sidebar's where the t3 look hides the list's
+  // (picker.css: the sidebar holds Jump, the list does not repeat it).
+  'Jump to…': at('#list .jump-to, #pinned .pn-nav[data-nav="jump"]'),
   // A layer over a shade (Jump, Forward, the viewer, every key): the
   // shade beside its panel, which covers the rest.
   'the shade around it': async () => {
@@ -185,25 +190,38 @@ const cell = async (l, tn, k) => {
   const tabs0 = (await page.tabs()).length;
   const n0 = s.posts.length;
   const before = await here();
+  // Whether the press is on All keys' search field, where the sheet has
+  // one.
+  const onSearch = l.name === 'all-keys' && (await js(`document.elementFromPoint(${xy[0]}, ${xy[1]})?.tagName === 'INPUT'`));
   await pressWith(xy, k);
   await sleep(250);
   await caughtUp();
   const after = await here();
   const sentNow = s.posts.slice(n0).filter((p) => !quiet.has(p.type));
-  const out = { before, after, sent: sentNow.map(post), tabs: (await page.tabs()).length - tabs0, yes: !!yesOf[l.name] && sentNow.some(yesOf[l.name]), toasts: await js('window.__toasts.slice()') };
+  const out = { before, after, onSearch, sent: sentNow.map(post), tabs: (await page.tabs()).length - tabs0, yes: !!yesOf[l.name] && sentNow.some(yesOf[l.name]), toasts: await js('window.__toasts.slice()') };
   if (out.sent.length || out.tabs) dirty = true;
+  // Esc left the search field and the sheet stayed: his second Esc.
+  if (onSearch && k === 'Esc') {
+    await page.key('Escape');
+    await sleep(250);
+    out.second = await here();
+  }
   await page.endHold();
   return out;
 };
 
 const bad = [];
+const searchCells = []; // Esc with the button down on All keys' search field
 const rows = [];
 const met = {}; // kind -> keys it met; target -> keys it met
 let n = 0;
 for (const [li, l] of allLayers.entries()) {
   if (only && !only.includes(l.name)) continue;
   for (const [ti, tn] of Object.keys(targets).entries()) {
-    const k = keyNames[(li + ti) % keyNames.length];
+    // All keys pressed on itself always meets Esc: where the sheet has a
+    // search field the press is on it, and Esc there has the one rule of
+    // its kind.
+    const k = l.name === 'all-keys' && tn === 'the layer itself' ? 'Esc' : keyNames[(li + ti) % keyNames.length];
     const r = { layer: l.name, target: tn, key: k };
     try {
       const release = await cell(l, tn, null);
@@ -212,13 +230,22 @@ for (const [li, l] of allLayers.entries()) {
       r.during = during.sent;
       const same = JSON.stringify(release.sent) === JSON.stringify(during.sent) && release.tabs === during.tabs && JSON.stringify(release.after.open) === JSON.stringify(during.after.open) && release.after.conv === during.after.conv;
       const toast = during.toasts.includes('Finish the click first.');
-      // A yes comes only from his press on the question's own yes, as
-      // its release gives it; a hold only where the release holds.
-      const ok = k === 'Esc'
-        ? JSON.stringify(during.sent) === JSON.stringify(closeOf[l.name] || []) && !during.tabs && !during.yes && !during.after.held && !during.toasts.length && during.after.conv === during.before.conv && during.after.selected === during.before.selected
-          && JSON.stringify(during.after.open) === JSON.stringify(during.before.open.filter((x) => x !== l.name))
-        : same && during.yes === release.yes && toast && during.after.held === release.after.held && (release.after.field === null || during.after.field === release.after.field);
-      if (!ok) bad.push({ ...r, same, yes: during.yes, toast, held: during.after.held, release: { ...release.after, sent: release.sent, tabs: release.tabs }, during: { ...during.after, sent: during.sent, tabs: during.tabs, toasts: during.toasts } });
+      const cut = JSON.stringify(during.sent) === JSON.stringify(closeOf[l.name] || []) && !during.tabs && !during.yes && !during.after.held && !during.toasts.length && during.after.conv === during.before.conv && during.after.selected === during.before.selected;
+      const closed = (now) => JSON.stringify(now.open) === JSON.stringify(during.before.open.filter((x) => x !== l.name));
+      const told = { ...r, same, yes: during.yes, toast, held: during.after.held, release: { ...release.after, sent: release.sent, tabs: release.tabs }, during: { ...during.after, sent: during.sent, tabs: during.tabs, toasts: during.toasts } };
+      if (k === 'Esc' && during.onSearch) {
+        // On the search field Esc leaves the field (the cursor is in no
+        // field after it) and the sheet stays; the second Esc closes it.
+        const left = JSON.stringify(during.after.open) === JSON.stringify(during.before.open) && during.after.field === null;
+        searchCells.push({ ...told, ok: cut && left && closed(during.second), second: during.second });
+      } else {
+        // A yes comes only from his press on the question's own yes, as
+        // its release gives it; a hold only where the release holds.
+        const ok = k === 'Esc'
+          ? cut && closed(during.after)
+          : same && during.yes === release.yes && toast && during.after.held === release.after.held && (release.after.field === null || during.after.field === release.after.field);
+        if (!ok) bad.push(told);
+      }
       (met[l.name] ||= new Set()).add(k);
       (met[tn] ||= new Set()).add(k);
       n++;
@@ -234,6 +261,7 @@ for (const [li, l] of allLayers.entries()) {
   }
 }
 check(`a key during a press that began with a layer open is dropped with "Finish the click first.", and the press lands as its release does: the same posts, tabs, layers, conversation, yes and hold as the same press with no key, nothing typed; Esc cuts the press and closes the layer: nothing sent but the layer's close (a form's), nothing opened, selected or held, and no toast (${n} cells over ${new Set(rows.filter((r) => !r.na && !r.error).map((r) => r.layer)).size} kinds)`, !bad.length && (only || n >= 120), bad.slice(0, 12));
+check(`Esc while the button is down on All keys' search field cuts the press and leaves the field, and the sheet stays open: nothing is sent or held and no toast shows; a second Esc closes the sheet (${searchCells.length} cells: none where All keys has no search field, and Esc closes it as it closes every layer)`, searchCells.every((c) => c.ok), searchCells.filter((c) => !c.ok));
 // The shade is under a few kinds only: the keys it met are listed.
 check('every target but the shade met every key across the kinds', only || Object.keys(targets).filter((t) => t !== 'the shade around it').every((t) => met[t]?.size === keyNames.length), Object.fromEntries(Object.keys(targets).map((t) => [t, [...(met[t] || [])]])));
 for (const r of rows.filter((x) => x.na)) console.log(`NA ${r.layer} | ${r.target} | ${r.na}`);
