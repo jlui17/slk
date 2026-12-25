@@ -182,6 +182,40 @@ for (const name of named.filter((n) => openers[n] && (!only || only.includes(n))
   }
 }
 
+// slk feeds the emoji picker's list again after every emoji-list, and
+// the picker draws that answer with the keyboard's emoji scrolled into
+// view. An answer that lands in the task of a scroll that took the
+// message out of view, before the frame that ends the picker, would
+// scroll the picker and its message back: the picker stayed open and
+// Enter reacted to a message the reader had scrolled away. The answer
+// is held here until the scroll, so the two come in one task.
+{
+  await h.reset({ width: 1440, thread: true });
+  await openers.react.open();
+  await sleep(600); // this open's own second answer has landed
+  await js(`(() => {
+    const real = window.fetch;
+    window.heldAnswers = 0;
+    window.fetch = async (url, opts) => {
+      if (!String(url).startsWith('emoji?q=')) return real(url, opts);
+      const data = await real(url, opts).then((r) => r.json());
+      await new Promise((r) => { window.letAnswerGo = r; window.heldAnswers++; });
+      return { ok: true, json: async () => data };
+    };
+    window.unheld = () => { window.fetch = real; };
+  })()`);
+  state.emojiGen++;
+  h.s.push('emoji');
+  const held = await h.until(() => js('window.heldAnswers === 1'));
+  await js(`(() => { const s = document.getElementById('${T}').closest('.stream'); s.scrollTop -= s.clientHeight * 1.5; window.letAnswerGo?.(); })()`);
+  const ended = await h.until(async () => !(await isOpen('react')), 3000);
+  await js('sent.length = 0; window.unheld()');
+  await h.press('Enter');
+  await sleep(230);
+  const sent = await sentFor(openers.react);
+  check('react / its list answered again in the task of a scroll that took its message out of view: the layer ends by itself and its keys send nothing', held && ended && !sent.length, { held, ended, sent });
+}
+
 // The panels name the message they act on.
 for (const name of ['shortcuts', 'forward']) {
   await h.reset({ width: 1440, thread: true });

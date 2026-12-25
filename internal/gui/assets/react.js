@@ -136,6 +136,13 @@
       if (!q.fresh() || !at || !res?.ok) return; // no list yet: the emoji part brings it
       const got = await res.json();
       if (!q.fresh() || !at) return;
+      // The answer may land in the task of a scroll or a pinch zoom that
+      // took the picker's message out of view, before the frame that ends
+      // the picker (target.js): it ends here. Drawn, this answer would
+      // scroll the keyboard's emoji into view and the message back with
+      // it, and the picker would stay open on a message he had left.
+      slk.target.settle();
+      if (!at) return;
       // slk taking its list again answers the same words: the keyboard
       // stays on its emoji, and the messages do not scroll under it.
       const again = q.text === at.q && at.emoji.length > 0;
