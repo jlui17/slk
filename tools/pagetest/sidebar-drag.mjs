@@ -379,7 +379,11 @@ for (const [name, was, now] of [
   await until(() => js("document.querySelector('#keyline .toast')?.hidden !== false"), 6000);
   await page.asReader(`slk.pinnedList.enter(${JSON.stringify(COPY)})`);
   await page.mouse(...(await grip(rowSel(COPY))));
-  await sleep(120);
+  // The buttons fade in (motion.css, --reveal), and a button counts as
+  // shown once its opacity is not 0: the fade starts at 0 and moves with
+  // the page's frames, so a read after a set time found none shown when
+  // the page had drawn no frame by then.
+  await until(async () => (await held()).buttons > 0);
   const bar = () => js(`getComputedStyle(document.querySelector(${JSON.stringify(rowSel(COPY))}), '::before').content`);
   // A row that shows its buttons hides its slot, or all of it but its
   // icon, and ends its first line before them (pinned.css); a row held
