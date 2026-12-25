@@ -96,18 +96,19 @@
   // at the old one, within the still time, does nothing; typing changes
   // it in place, in one place at one size, so Enter right after typing
   // still sends. While it works with text typed, a second round control
-  // beside it interrupts.
+  // beside it interrupts. A move with no key of its own here is made by
+  // the key that sends (enterkey.js).
   const primaries = {
-    send: { action: 'send-to-session', word: 'Send', key: '↵', shape: 'send' },
+    send: { action: 'send-to-session', word: 'Send', shape: 'send' },
     // A session that comes back (no process runs it, nobody ended it):
     // his message starts it again, with what the row shows.
-    wake: { action: 'send-to-session', word: 'Send', key: '↵', shape: 'send', title: 'Send: Claude Code starts again and takes it' },
+    wake: { action: 'send-to-session', word: 'Send', shape: 'send', title: 'Send: Claude Code starts again and takes it' },
     // No session yet, or a stopped one slk cannot continue: his message
     // starts one, as its first.
-    begin: { action: 'start-session', word: 'Send', key: '↵', shape: 'send', title: 'Send: Claude Code starts with it' },
-    starting: { action: 'start-session', word: 'Send', key: '↵', shape: 'send', title: 'Claude Code is starting: Send takes your next message once it runs' },
-    queue: { action: 'send-to-session', word: 'Queue', key: '↵', shape: 'queue', title: 'Queue: Claude Code takes it when its turn ends' },
-    deny: { action: 'answer-session', word: 'Deny', key: '↵', shape: 'send', title: 'Deny with these words' },
+    begin: { action: 'start-session', word: 'Send', shape: 'send', title: 'Send: Claude Code starts with it' },
+    starting: { action: 'start-session', word: 'Send', shape: 'send', title: 'Claude Code is starting: Send takes your next message once it runs' },
+    queue: { action: 'send-to-session', word: 'Queue', shape: 'queue', title: 'Queue: Claude Code takes it when its turn ends' },
+    deny: { action: 'answer-session', word: 'Deny', shape: 'send', title: 'Deny with these words' },
     interrupt: { action: 'interrupt-session', word: 'Interrupt', key: 'x', shape: 'square', title: 'Interrupt its turn' },
   };
   const shape = (inner, cls = 'i') => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`;
@@ -158,7 +159,9 @@
   // folder, and the chips for where it runs and Chrome.
   const saysSlot = make('div', 'sp-says');
   const doesNote = make('span', 'sp-does');
-  doesNote.append(slk.keyCap(primaries.deny.key), ` ${primaries.deny.title}`);
+  const doesKey = slk.keyCap(slk.enterKey.cap());
+  doesKey.className = 'sendkey'; // enterkey.js writes it again when the key that sends changes
+  doesNote.append(doesKey, ` ${primaries.deny.title}`);
   doesNote.hidden = true;
   const pendingNote = make('span', 'sp-does');
   pendingNote.hidden = true;
@@ -196,7 +199,7 @@
   const begins = () => drawn() && root.dataset.message === 'start';
   const takes = () => running() || wakes() || begins();
   // What the box says while a start of his is on its way (starting, below).
-  const startingSays = 'It is starting. Wait, then press Enter.';
+  const startingSays = () => `It is starting. Wait, then press ${slk.enterKey.word()}.`;
   // connecting says slk has not heard from the claude host whether the
   // session still runs: nothing in the panel but scrolling and hiding
   // does anything, and the key line names no other key.
@@ -432,13 +435,13 @@
   // Under an open menu the box shows none (underMenu, set by drawMenu).
   // While his interrupt is on its way the box says so in slk's words'
   // place (interruptingSays; drawPrimary writes it and takes it away).
-  // While a start of his is on its way it says that, and what Enter does
-  // then (startingSays). Nothing else writes the placeholder.
+  // While a start of his is on its way it says that, and what the key
+  // that sends does then (startingSays). Nothing else writes the placeholder.
   const ruler = document.createElement('canvas').getContext('2d');
   let underMenu = false;
   const interruptingSays = 'Interrupting…';
   function fitPlaceholder() {
-    const whole = interrupting && interrupting === boxKey() ? interruptingSays : starting() ? startingSays : root?.dataset.placeholder || '';
+    const whole = interrupting && interrupting === boxKey() ? interruptingSays : starting() ? startingSays() : root?.dataset.placeholder || '';
     let shown = underMenu ? '' : whole;
     if (shown && field.clientWidth) {
       const cs = getComputedStyle(field);
@@ -1392,7 +1395,7 @@
     // A start of his is on its way: there is no session yet for a second
     // message to go to. His words stay in the box.
     if (starting()) {
-      slk.toast(`Claude Code is starting. Wait for it, then ${again('Enter')}.`, 'refused');
+      slk.toast(`Claude Code is starting. Wait for it, then ${again(slk.enterKey.word())}.`, 'refused');
       return;
     }
     const ask = root.dataset.ask;
@@ -1403,7 +1406,7 @@
     // over another thread's words.
     const byKey = window.event?.type?.startsWith('key') && by === sendBtn;
     if (t - primarySlkAt.at < pressStillMs || (!byKey && !slk.keyStill(by, t))) {
-      slk.toast(ask ? `A question just came. Read it, then ${again('Enter')}.` : `The panel just changed. Look, then ${again('Enter')}.`, 'refused');
+      slk.toast(ask ? `A question just came. Read it, then ${again(slk.enterKey.word())}.` : `The panel just changed. Look, then ${again(slk.enterKey.word())}.`, 'refused');
       return;
     }
     // His message starts a session, or starts one again, with what the
@@ -1417,15 +1420,15 @@
       // slk said it could not read them: nothing reads them by itself, so
       // this Enter asks again, and says what happened.
       const why = unread.get(boxKey());
-      if (why === undefined) slk.toast(`slk is still reading this thread's options. Look, then ${again('Enter')}.`, 'refused');
+      if (why === undefined) slk.toast(`slk is still reading this thread's options. Look, then ${again(slk.enterKey.word())}.`, 'refused');
       else {
         readOptions();
-        slk.toast(`slk could not read this thread's options: ${why} It is asking again. Look, then ${again('Enter')}.`, 'refused');
+        slk.toast(`slk could not read this thread's options: ${why} It is asking again. Look, then ${again(slk.enterKey.word())}.`, 'refused');
       }
       return;
     }
     if ((first || resume) && !rowStill(t)) {
-      slk.toast(`The options just changed. Look at them, then ${again('Enter')}.`, 'refused');
+      slk.toast(`The options just changed. Look at them, then ${again(slk.enterKey.word())}.`, 'refused');
       return;
     }
     field.value = '';
@@ -1477,12 +1480,13 @@
     }
   }
 
-  // The box: Enter sends, Shift+Enter starts a new line, Esc leaves it
-  // with the keyboard in the panel.
+  // The box: Enter sends and Shift+Enter starts a new line, or Enter
+  // starts one too and ⌘ Enter sends, as he set it (enterkey.js); Esc
+  // leaves it with the keyboard in the panel.
   slk.writesTo(field, () => (shownFor ? `session ${root?.dataset.team || ''} ${shownFor}` : ''), { sends: true });
   field.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
-    if (slk.typingHelp.sends(e) && !e.altKey) {
+    if (slk.enterKey.sends(e)) {
       e.preventDefault();
       submit(e.timeStamp);
     } else if (e.key === 'Escape') {
@@ -1598,7 +1602,7 @@
       sendBtn.dataset.mode = mode;
       if (mode === 'deny') sendBtn.dataset.request = root.dataset.ask;
       else delete sendBtn.dataset.request;
-      sendBtn.title = `${p.title || p.word} (${p.key})`;
+      sendBtn.title = `${p.title || p.word} (${p.key || slk.enterKey.cap()})`;
       sendBtn.setAttribute('aria-label', p.word);
       sendBtn.removeAttribute('aria-busy');
       sendBtn.innerHTML = shapes[p.shape];
@@ -1614,6 +1618,12 @@
     }
     if ((field.title === interruptingSays) !== !!interrupting) fitPlaceholder();
     if (beside !== intBtn.hidden) fitControls();
+  }
+  // sendKey draws the button again with the key that sends as it is now
+  // (enterkey.js): the same button, its meaning unchanged.
+  function sendKey() {
+    primaryMode = '';
+    drawPrimary(false);
   }
   // interruptPress is a press on Interrupt (the box's button, or the small
   // one beside it): only one that has held still, only while it works,
@@ -1823,10 +1833,10 @@
       return out;
     },
   });
-  // In the box: Enter sends, queues while a turn runs, or denies the
-  // open ask in his words: the word the box's button has for it. Beside
-  // a stopped session whose card starts a new one with the same words,
-  // the line says which of the two Enter is.
+  // In the box: the key that sends does what the box's button says: it
+  // sends, queues while a turn runs, or denies the open ask in his
+  // words. Beside a stopped session whose card starts a new one with
+  // the same words, the line says which of the two that key is.
   const enterSays = () => {
     const mode = modeNow();
     if (mode === 'deny') return primaries.deny.title;
@@ -1841,8 +1851,7 @@
     // hint is the line's last, so a line too narrow for all of it keeps
     // Esc, the way out.
     hints: () => [
-      ...(starting() ? [] : [{ keys: ['↵'], label: enterSays(), run: () => submit() }]),
-      { keys: ['Shift+↵'], label: 'New line' },
+      ...slk.enterKey.hints(enterSays(), () => submit()).slice(starting() ? 1 : 0),
       { keys: ['Esc'], label: 'Stop writing', run: () => field.blur() },
       ...(followShown() ? [{ keys: ['Shift+Tab'], label: 'To Follow this thread' }] : []),
     ],
@@ -2390,6 +2399,8 @@
   // thread's session works on a turn, as x can interrupt (themes.js).
   // quiet says the panel's keys are still ignored after a menu's choice
   // or close (for tools/pagetest, which waits it out as a reader does).
+  // sendKey draws the box's button with the key that sends (enterkey.js).
+  //
   // The transcript has the thread's button to its end (toend.js, which
   // asks here what it needs): it says how many lines came in or changed
   // below since he left the end. A line is one as he reads the
@@ -2435,5 +2446,5 @@
   };
   slk.session = { end, shows, reachable, active: () => slk.keyboardIn('session', inPanel) && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k),
     starting: (k) => k === key() && starting(), // threadstate.js: the header's control says Starting
-    working: () => drawn() && root.dataset.state === 'session-working', quiet: () => performance.now() - menuClosedAt < stillAfterMenu };
+    working: () => drawn() && root.dataset.state === 'session-working', quiet: () => performance.now() - menuClosedAt < stillAfterMenu, sendKey };
 })();

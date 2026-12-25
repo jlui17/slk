@@ -71,6 +71,7 @@ complete-guards
 cmdline
 slash
 edit
+enter-key
 draftpreview
 files
 react

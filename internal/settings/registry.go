@@ -14,6 +14,14 @@ const (
 	PageLook         = "page.look"
 	TimestampFormat  = "appearance.timestamp_format"
 	SortDMsByRecency = "sidebar.sort_dms_by_recency"
+	PageComposeEnter = "page.compose_enter"
+)
+
+// PageComposeEnter's values: Enter sends what a message box holds, or
+// starts a new line in it.
+const (
+	ComposeEnterSends   = "send"
+	ComposeEnterNewLine = "newline"
 )
 
 // DefaultTheme is the theme of the page's own stylesheet: its colours in
@@ -24,6 +32,7 @@ const DefaultTheme = "default"
 const (
 	SectionAppearance = "Appearance"
 	SectionGeneral    = "General"
+	SectionMessages   = "Messages"
 )
 
 // Choice is one value a setting may be, and the words Settings shows
@@ -59,6 +68,14 @@ type Setting struct {
 	// of (settings.js, show). Every setting only the page has names
 	// one.
 	PageAttr string
+	// OnFailedRead is the value the page has for the setting when slk
+	// could not read what the reader chose, for a setting whose reset
+	// value would then act by surprise: slk serves the page with it
+	// (withSettings), and the page takes it from an answer that says
+	// `failed` (settings.js, refresh). A setting with none is what a
+	// reset gives as slk serves the page, and what the page shows
+	// already after that.
+	OnFailedRead string
 }
 
 // Registry is every setting, in the order Settings shows them.
@@ -95,6 +112,14 @@ var Registry = []Setting{
 		Help:    "The order of Direct Messages in the sidebar.",
 		Choices: []Choice{{"true", "Recent first"}, {"false", "A to Z"}},
 		Default: "true", Config: true,
+	},
+	{
+		Key: PageComposeEnter, Section: SectionMessages, Label: "When writing a message, Enter",
+		Help:    "Either way, Shift+Enter starts a new line, and ⌘+Enter or Ctrl+Enter sends, or chooses the row of an open list.",
+		Choices: []Choice{{ComposeEnterSends, "Sends the message"}, {ComposeEnterNewLine, "Starts a new line"}},
+		Default: ComposeEnterSends, PageAttr: "data-compose-enter",
+		// When slk cannot say what Enter does, Enter does not send.
+		OnFailedRead: ComposeEnterNewLine,
 	},
 }
 

@@ -491,6 +491,11 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 }
 .send.ready { border-color: var(--amber); color: var(--amber); }
 .send kbd { color: inherit; border-color: currentColor; }
+/* The cap of the key that sends, on a box's button, while a list is
+   open over the box: Enter chooses the list's row there (enterkey.js).
+   Named from the root and with its button, so it is dimmed on Save
+   too, whose cap each look's rule for a button holds at full strength. */
+:root button:is(.send, .btn) kbd.sendkey.off { opacity: 0.4; }
 /* Under the box or a message: why the last action went nowhere, amber
    with a mark and words; or why the box is off, plain with its own
    mark. One that wraps has lines of about one length (balance), so no

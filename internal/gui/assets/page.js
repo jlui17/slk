@@ -287,7 +287,9 @@ function typedOn(e) {
   }
   lostAt = null;
   if (!field) return false;
-  if ((typingKey(e) && (e.key !== 'Enter' || e.shiftKey)) || e.isComposing || e.key === 'Process') wasTyping = true;
+  // An Enter that starts a new line is typing: Shift+Enter, and a plain
+  // Enter in a message box where he set it to start one (enterkey.js).
+  if ((typingKey(e) && (e.key !== 'Enter' || e.shiftKey || slk.enterKey.startsLine(e))) || e.isComposing || e.key === 'Process') wasTyping = true;
   else if (['Enter', 'Escape', 'Tab'].includes(e.key)) wasTyping = false;
   return false;
 }
@@ -1064,7 +1066,7 @@ const slk = {
     if (sendTypes.has(action.type) && field && retargeted.has(field)) {
       retargeted.delete(field);
       const to = boxNow(field);
-      return Promise.resolve({ status: 0, text: `Not sent: this box now ${{ reply: 'replies', send: 'sends' }[action.type] || 'writes'} to ${to}. ${act?.kind === 'key' ? 'Press Enter again to send.' : 'Click Send again.'}` });
+      return Promise.resolve({ status: 0, text: `Not sent: this box now ${{ reply: 'replies', send: 'sends' }[action.type] || 'writes'} to ${to}. ${act?.kind === 'key' ? `Press ${slk.enterKey.word()} again to send.` : 'Click Send again.'}` });
     }
     const { team, channel, thread, message, mentioned } = action;
     const view = action.view || (action.type === 'jump' && channel === threadsViewID ? 'threads' : '');
@@ -5727,7 +5729,16 @@ const moves = (e) => moveKeys.has(e.key)
     // Enter in a text field acts (but a new line), Esc and Tab leave it.
     (!e.ctrlKey && !e.altKey && !['Enter', 'Escape', 'Tab'].includes(e.key))
     || ['Backspace', 'Delete'].includes(e.key)
-    || (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && document.activeElement.matches('textarea'))));
+    || (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && document.activeElement.matches('textarea'))
+    || startsLines(e)));
+// startsLines says the held key is a plain Enter that goes on starting
+// lines in a message box, where the reader set Enter to start one
+// (enterkey.js), and its first press started one: after a press that
+// chose a list's row it does nothing more.
+function startsLines(e) {
+  const el = document.activeElement;
+  return slk.enterKey.startsLine(e) && el.value[el.selectionStart - 1] === '\n';
+}
 addEventListener('keydown', (e) => {
   if (!e.repeat) {
     heldTyping = typing();
@@ -5743,7 +5754,9 @@ addEventListener('keydown', (e) => {
 // Enter within clickStill of the one that ran the row was typed with it
 // (Enter pressed twice), before the reader saw what opened: it does
 // nothing, here, ahead of every layer and field, and a note says to
-// press again. slk.rowRan(label, at) is the list saying it ran the row
+// press again: Enter, or in a message box the key that sends there as
+// he set it (enterkey.js), when that is the key he pressed.
+// slk.rowRan(label, at) is the list saying it ran the row
 // label on the event of time at; slk.enterWaits() is how many ms an
 // Enter is still refused for (the checks' reader waits them out).
 let rowRan = { label: '', at: -Infinity };
@@ -5755,7 +5768,8 @@ addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.timeStamp - rowRan.at >= clickStill) return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  slk.toast(`“${rowRan.label}” just ran. Look, then press Enter again.`, 'refused');
+  const key = slk.enterKey.inBox(document.activeElement) && slk.enterKey.sends(e) ? slk.enterKey.word() : 'Enter';
+  slk.toast(`“${rowRan.label}” just ran. Look, then press ${key} again.`, 'refused');
 }, true);
 // Enter or Space with Ctrl, Alt or Shift is no press of a row, a button,
 // a select's choice or a question's answer, and Enter with any of them

@@ -51,6 +51,7 @@ var settable = []string{
 	"page.look",
 	"appearance.timestamp_format",
 	"sidebar.sort_dms_by_recency",
+	"page.compose_enter",
 }
 
 func TestRegistry_HoldsExactlyTheSettableKeys(t *testing.T) {
@@ -77,7 +78,7 @@ func TestRegistry_EverySettingIsWhole(t *testing.T) {
 		if s.Label == "" || s.Help == "" || s.Default == "" {
 			t.Errorf("%s lacks a label, a help line or a default: %+v", s.Key, s)
 		}
-		if s.Section != SectionAppearance && s.Section != SectionGeneral {
+		if s.Section != SectionAppearance && s.Section != SectionGeneral && s.Section != SectionMessages {
 			t.Errorf("%s is in the section %q, which Settings does not show", s.Key, s.Section)
 		}
 		if strings.HasPrefix(s.Key, "page.") == s.Config {
@@ -100,6 +101,9 @@ func TestRegistry_EverySettingIsWhole(t *testing.T) {
 		}
 		if !slices.ContainsFunc(s.Choices, func(c Choice) bool { return c.Value == s.Default }) {
 			t.Errorf("%s: its default %q is none of its choices", s.Key, s.Default)
+		}
+		if s.OnFailedRead != "" && (s.PageAttr == "" || !slices.ContainsFunc(s.Choices, func(c Choice) bool { return c.Value == s.OnFailedRead })) {
+			t.Errorf("%s: its value for a read that failed, %q, is one of its choices, on a setting the page's root holds", s.Key, s.OnFailedRead)
 		}
 		for _, c := range s.Choices {
 			if c.Label == "" {

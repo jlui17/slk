@@ -12,6 +12,9 @@
 //   grows        it grows a line for each line typed, and as text wraps
 //   shrinks      it is at its resting height once its text is deleted
 //   after-send   it is at its resting height after a send (or closed)
+//   enter        Settings' "When writing a message, Enter" holds in it,
+//                and its send control and its hints name the key that
+//                sends under each value
 //   placeholder  a placeholder too long for one line never makes it tall
 //   refits       when its width changes it fits its text again
 //   survives     its text, caret and cursor are kept as its height changes
@@ -592,6 +595,23 @@ async function typeLinesSlowly(box, n) {
 // a failure to print.
 const firstOff = (seen) => seen.find((x) => !atEnd(x.streams)) || null;
 
+// What Enter does in a message box (page.compose_enter, enterkey.js): the
+// setting's key, and the action each box's send posts.
+const ENTER = 'page.compose_enter';
+const SENDS = { reply: 'reply', channel: 'send', edit: 'edit', session: 'send-to-session' };
+// sendKeys is the key that sends as the box names it: the cap on its send
+// control, or the key its title ends in where the control is a shape
+// with no cap (the Claude Code panel's), and its hints in the key line
+// for sending and for a new line.
+const sendKeys = (box) => js(`(() => {
+  const hints = [...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '));
+  return {
+    control: ((c) => c?.querySelector('kbd')?.textContent ?? (c?.title.match(/\\(([^()]+)\\)$/) || [])[1] ?? null)(document.querySelector(${q(box.send.sel)})),
+    sends: hints.find((h) => / (Send|Save)$/.test(h)) ?? null,
+    line: hints.find((h) => / New line$/.test(h)) ?? null,
+  };
+})()`);
+
 // narrower makes the window narrower until the box's width is another
 // than in wide, and answers the box there; null when no window did.
 async function narrower(box, wide) {
@@ -898,6 +918,67 @@ const rows = [
       const m = await measure(box);
       if (box.send.then === 'closes') return { ok: !!done && !m, detail: brief(m) };
       return { ok: !!done && !!m && m.value === '' && near(m.h, rest(box, m)) && m.focused, detail: { full: brief(full), sent: brief(m) } };
+    },
+  },
+  {
+    id: 'enter',
+    name: () => 'what Settings says Enter does when writing a message holds in the box: on "Sends the message" Enter sends and Shift+Enter starts a new line; on "Starts a new line" Enter starts a new line and ⌘ Enter or Ctrl+Enter sends; and its send control and its hints in the key line name the key that sends under each',
+    async run(box) {
+      const slk = slkOf(box);
+      const sc = scenes[box.name];
+      const word = box.send.then === 'closes' ? 'Save' : 'Send';
+      // sent says whether the box's send was posted since from, and plays
+      // slk's answer to it.
+      const sent = async (from) => {
+        await settle();
+        if (!slk.posts.slice(from).some((p) => p.type === SENDS[box.name])) return false;
+        await sc.sent(from);
+        staged = '';
+        return true;
+      };
+      const seen = {};
+      let ok = true;
+      try {
+        for (const value of ['send', 'newline']) {
+          const starts = value === 'newline';
+          // slk holds the value as the page opens: the box is brought up
+          // again under it.
+          if (starts) slk.settings[ENTER] = value;
+          else delete slk.settings[ENTER];
+          staged = '';
+          await fresh(box);
+          const names = await sendKeys(box);
+          const cap = starts ? '⌘+↵' : '↵';
+          const named = names.control === cap && names.sends === `${cap} ${word}` && names.line === `${starts ? '↵' : 'Shift+↵'} New line`;
+          let from = slk.posts.length;
+          await page.type('One');
+          await page.key('Enter', { shift: true });
+          await page.type('two');
+          const shift = !(await sent(from)) && (await measure(box))?.value === 'One\ntwo';
+          from = slk.posts.length;
+          await page.key('Enter');
+          const plainSent = await sent(from);
+          const got = { names, named, shift, plainSent };
+          if (!starts) ok &&= named && shift && plainSent;
+          else {
+            got.plainLine = !plainSent && (await measure(box))?.value === 'One\ntwo\n';
+            from = slk.posts.length;
+            await page.key('Enter', { meta: true });
+            got.metaSent = await sent(from);
+            await fresh(box);
+            await page.type('Three');
+            from = slk.posts.length;
+            await page.key('Enter', { ctrl: true });
+            got.ctrlSent = await sent(from);
+            ok &&= named && shift && got.plainLine && got.metaSent && got.ctrlSent;
+          }
+          seen[value] = got;
+        }
+      } finally {
+        delete slk.settings[ENTER];
+        staged = '';
+      }
+      return { ok, detail: seen };
     },
   },
   {

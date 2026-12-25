@@ -1,19 +1,20 @@
 // Editing your own message, in place, as the Slack app does. E on the
 // selected message, or Edit in its bar, asks slk for the text slk's own
 // edit box starts with (served in the edit part, for this edit only) and
-// turns the message into a box holding it. Enter saves, Shift+Enter
-// starts a new line, Esc cancels; an edit saved with no text asks whether
-// to delete the message (delete.js). One edit at a time: E on another of the
-// reader's messages meanwhile says so under it. The reply box keeps its
-// text meanwhile. A save shows at once: the box closes and the message
-// reads as saved, its new text as slk will draw it (slk.readsAs, with
-// its edited mark) and "Saving" where its time stands, as a reply being
-// sent says Sending, until Slack answers and slk draws the message with
-// the change (Slack's echo of it, as the terminal shows it). A refused or
-// failed save shows the message as it was, puts the box back with the
-// text typed, and says why under the message: "Not saved." and slk's
-// reason, or, when nothing says how the save ended, that it may have
-// been saved.
+// turns the message into a box holding it. Enter saves and Shift+Enter
+// starts a new line, or Enter starts one too and ⌘ Enter saves, as the
+// reader set it (enterkey.js); Esc cancels; an edit saved with no text
+// asks whether to delete the message (delete.js). One edit at a time: E
+// on another of the reader's messages meanwhile says so under it. The
+// reply box keeps its text meanwhile. A save shows at once: the box
+// closes and the message reads as saved, its new text as slk will draw it
+// (slk.readsAs, with its edited mark) and "Saving" where its time stands,
+// as a reply being sent says Sending, until Slack answers and slk draws
+// the message with the change (Slack's echo of it, as the terminal shows
+// it). A refused or failed save shows the message as it was, puts the box
+// back with the text typed, and says why under the message: "Not saved."
+// and slk's reason, or, when nothing says how the save ended, that it may
+// have been saved.
 (() => {
   // editor is the open edit: { msg, source }: its message (as slk.message
   // gives it, in the thread or the channel) and the text slk started it
@@ -119,7 +120,7 @@
   const form = document.createElement('div');
   form.className = 'editor';
   form.innerHTML = '<textarea rows="1" aria-label="Edit message"></textarea><div class="unsaved"></div>'
-    + '<div class="editor-btns"><button type="button" class="btn main save">Save <kbd>↵</kbd></button>'
+    + '<div class="editor-btns"><button type="button" class="btn main save">Save <kbd class="sendkey">↵</kbd></button>'
     + '<button type="button" class="btn cancel">Cancel <kbd>Esc</kbd></button></div>';
   const area = form.querySelector('textarea');
   slk.writesTo(area, () => (editor ? `edit ${editor.msg.id} ${editor.msg.place}` : ''));
@@ -169,11 +170,7 @@
   // Writing in the box: the key line names its keys.
   slk.mode({
     active: () => document.activeElement === area,
-    hints: () => [
-      { keys: ['↵'], label: 'Save', run: save },
-      { keys: ['Shift+↵'], label: 'New line' },
-      { keys: ['Esc'], label: 'Cancel', run: cancel },
-    ],
+    hints: () => [...slk.enterKey.hints('Save', save), { keys: ['Esc'], label: 'Cancel', run: cancel }],
   });
 
   // On Save or Cancel the line names what Enter does there, as a message
@@ -346,7 +343,7 @@
   // Cancel, which are in the edit as its text is.
   form.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
-    if (e.target === area && slk.typingHelp.sends(e) && !e.altKey) {
+    if (e.target === area && slk.enterKey.sends(e)) {
       e.preventDefault();
       save();
     } else if (e.key === 'Escape') {
@@ -402,6 +399,9 @@
         say(el, 'Editing', 'editing');
         const body = el.querySelector(':scope > .main > .body');
         if (body.nextElementSibling !== form) {
+          // Save's key, as it is now: off the page it was not kept
+          // (enterkey.js).
+          form.querySelector('kbd.sendkey').textContent = slk.enterKey.cap();
           body.after(form);
           fit();
         }

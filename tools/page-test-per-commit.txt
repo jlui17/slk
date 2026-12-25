@@ -57,6 +57,7 @@ layers-key-opener-press
 views
 chosen-races
 edit
+enter-key
 writes
 marks
 channel

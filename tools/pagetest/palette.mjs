@@ -1035,6 +1035,36 @@ for (const c of TWICE) {
   check(`... and Enter 450 ms after it is taken: it ${c.does}, once`, taken && sent() === 1, { sent: s.posts.slice(from).map((p) => p.type), notes: await js('window.__said') });
   if (await js('!!slk.top()')) await press('Escape');
 }
+// With Enter set to start a new line (Settings' "When writing a message,
+// Enter"; enterkey.js) ⌘ Enter sends from a message box, and the note
+// about one pressed too early names that key.
+{
+  const setEnter = async (v) => {
+    if (v === 'send') delete s.settings['page.compose_enter'];
+    else s.settings['page.compose_enter'] = v;
+    await js('slk.settings.refresh()');
+    await until(() => js(`document.documentElement.dataset.composeEnter === '${v}'`));
+  };
+  await setEnter('newline');
+  await stand('thread', { anew: true });
+  await drafted();
+  await hear();
+  l = await typed('reply');
+  from = s.posts.length;
+  const sent = () => s.posts.slice(from).filter((p) => p.type === 'reply').length;
+  const t0 = (await js('performance.now()')) + 50;
+  await page.key('Enter', { at: t0 });
+  const out = { row: l?.rows[0]?.k, opened: await until(() => js(boxHas('#box')), 2500) };
+  await page.key('Enter', { at: t0 + 120, meta: true, unseen: true });
+  await sleep(200);
+  Object.assign(out, { sent: sent(), said: (await js('window.__said')).filter((n) => / just ran\. /.test(n)), open: await js(boxHas('#box')) });
+  await page.key('Enter', { at: t0 + 450, meta: true, unseen: true });
+  const taken = await until(() => sent() === 1, 2500);
+  await sleep(150);
+  check('with Enter set to start a new line: Thread: Reply, then ⌘ Enter 120 ms after the Enter that ran it sends nothing, the draft stays in the reply box, and the note says “Reply” just ran, look, then press ⌘+Enter again, the key that sends there; ⌘ Enter 450 ms after it sends the draft, once',
+    out.row === 'Thread: Reply' && out.opened && !out.sent && out.open && JSON.stringify(out.said) === JSON.stringify(['“Reply” just ran. Look, then press ⌘+Enter again.']) && taken && sent() === 1, { out, taken, sent: sent() });
+  await setEnter('send');
+}
 
 // ---------- a row run by a click leaves the keyboard where Enter does ----------
 // The sidebar and the Claude Code panel give the keyboard up at a click

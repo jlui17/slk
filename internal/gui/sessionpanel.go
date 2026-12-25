@@ -456,7 +456,9 @@ func sessionAskHTML(a SessionAsk) string {
 	b.WriteString(`<p class="sp-q">May it run <b>` + esc(a.Tool) + `</b>` + sessionDetailHTML(a.Detail) + `?</p>`)
 	fmt.Fprintf(&b, `<div class="sp-acts"><button type="button" class="sp-btn" data-action="%s" data-allow="false" data-request="%s">Deny<kbd>n</kbd></button>`, ActionAnswerSession, esc(a.Request))
 	fmt.Fprintf(&b, `<button type="button" class="sp-btn sp-main" data-action="%s" data-allow="true" data-request="%s">Allow<kbd>y</kbd></button></div>`, ActionAnswerSession, esc(a.Request))
-	b.WriteString(`<p class="sp-hint">Or write in the box below: Enter denies it with your words.</p></div>`)
+	// The hint names no key: the box's own button names the key that
+	// denies, which is the reader's to set (enterkey.js).
+	b.WriteString(`<p class="sp-hint">Or write in the box below to deny it with your words.</p></div>`)
 	return b.String()
 }
 

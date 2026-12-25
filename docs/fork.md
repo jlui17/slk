@@ -9459,7 +9459,9 @@ Replying from the page (`threadpage_reply_fork.go`, `internal/gui/reply.go`, `bo
 
 - **The box.** It sits outside every part, so a swap of any part never
   touches it or its caret, at the bottom of the text
-  column. Enter sends, Shift+Enter starts a new line, a click on Send
+  column. Enter sends, Shift+Enter starts a new line (or Enter starts
+  one too and ⌘ Enter sends: "Settings: what Enter does in a message
+  box", below), a click on Send
   sends too, and "Also send to #channel" ("Also send as direct
   message" in a direct message, as Slack words it) is the broadcast
   flag. `i`
@@ -10053,7 +10055,8 @@ Editing and deleting your own message (`threadpage_edit_fork.go`,
 
 - **In place, as in the Slack app.** `E` on the page's selected message,
   or Edit in its bar, turns the message into a box with an amber EDITING
-  tag; Enter saves, Shift+Enter starts a new line, Esc cancels, and text
+  tag; Enter saves, Shift+Enter starts a new line (the key that saves
+  is the setting's, as in every message box), Esc cancels, and text
   saved unchanged sends nothing. Tab goes from the text to Save and
   Cancel, which are in the edit as its text is: Enter or Space presses
   the one the cursor is on, Esc cancels the edit, no key of the page's
@@ -17210,7 +17213,8 @@ opening the thread with its panel.
 - **Keys**, while the keyboard is in the panel (`l` from the thread, a
   click in it; `h` or Esc back): `j` `k` scroll, `i` or Enter the box,
   Enter sends (`send-to-session`) or, with an ask open, denies it with
-  the text (`answer-session`), `x` interrupts a turn, `X` stops the
+  the text (`answer-session`), or ⌘ Enter does where the reader set
+  Enter to start a new line, `x` interrupts a turn, `X` stops the
   session, `y` and `n` answer the ask, `s` hides the panel, `c`
   continues a stopped session. `n` in the panel is Deny only,
   never New thread. On the thread, `s` and the chip show or hide it;
@@ -20049,6 +20053,99 @@ keys), `internal/cache/settingoverrides_fork_test.go`,
 setting the check invents: on the root as the page opens, after another
 slk's change, and after Enter on its row).
 
+## Settings: what Enter does in a message box
+
+"When writing a message, Enter" (`page.compose_enter`; `enterkey.js`)
+is the Slack app's preference of the same words, and T3 Code's "Send
+shortcut": **Sends the message** (the default, what the page always
+did) or **Starts a new line**. It holds in every box a message is
+written in: the thread's reply box, the channel's message box, the box
+a message is edited in, the Claude Code panel's box. A one-line field
+(search, Jump, a title, the command line) is not one. The terminal's
+keys do not change.
+
+| Key | Sends the message | Starts a new line |
+|---|---|---|
+| Enter | sends | a new line, and never sends |
+| Shift+Enter | a new line | a new line |
+| ⌘ Enter, Ctrl+Enter | sends | sends |
+| Alt+Enter, alone or with ⌘ or Ctrl | as before: from the reply box, sends to the channel too; from the channel's box, sends | the same |
+
+- **One place decides.** Each box asks `slk.enterKey.sends(e)` whether a
+  key sends, and takes its key cap and its hints from the same script,
+  so no box differs from another and no hint names a key that does
+  something else: Send's and Save's caps, the title of the panel's
+  button (a shape with no cap) and the line in its box's foot that
+  says what the key denies, the key line, All keys (which lists every
+  key that sends). The key line's word is the button's: Send, Save,
+  and in the panel's box Queue while a turn runs and Deny with a
+  question open. The card of a session's question names no key; the
+  Deny button's title and that line do. A refusal that says to press
+  the key again names the key that sends (`slk.enterKey.word()`): the
+  send guard's "Not sent: … Press ⌘+Enter again to send.", the panel's
+  refusals, and the note about an Enter pressed too early after a row
+  of the list of actions, when the key pressed was one that sends from
+  a message box.
+- **What is sent does not change.** The key only decides whether the
+  box's own send runs: the same action, place and text.
+- **Enter keeps its earlier meanings.** With a list open (a name, a
+  channel, an emoji, a command) every Enter chooses its row, Ctrl+Enter
+  too, so none passes the list to send the box. While the list is open
+  the cap on the box's button is dimmed, at its width, since Enter does
+  not send there; All keys words that Enter "Choose, in an open list",
+  beside the Enter of a box with no list. A held Enter starts a
+  line with each repeat once its first press started one; a held
+  ⌘ Enter sends once. An Enter that starts a line is typing, as
+  Shift+Enter is: the keys typed on after slk closed the box do nothing
+  ("Keys typed on after his box closed").
+- **The page knows the value before it has read its settings.** The
+  setting names a root attribute (`PageAttr`, `data-compose-enter`), so
+  slk writes the value on the root element as it serves the page, and
+  a box reads it there: without it an Enter in the first moment after
+  a reload would send a message the reader meant to go on writing.
+- **When slk cannot say what Enter does, Enter does not send.** When
+  the cache does not answer, a setting reads as what a reset gives,
+  which here is "sends": someone who chose "Starts a new line" would
+  send a message with the Enter he meant a line by. The setting names
+  the value it has then (`OnFailedRead` in the registry: "newline"), on
+  both sides: slk serves the page with it (`withSettings`), and the
+  page takes it from an answer that says `failed` (`settings.js`,
+  `refresh`), whatever its root held, since he may have chosen "Starts
+  a new line" in another tab or another slk. The caps name the key
+  that sends, no message goes out by surprise, and a read slk can make
+  puts back what he chose. The outcome of a save carries no row the
+  cache did not give (`PageSettingJSON`), so a read that fails right
+  after a save does not show a reset's value over the one saved.
+- **A change takes hold at once.** The value is read from the root as
+  the key is pressed. `enterkey.js` watches the attribute and draws
+  the caps and the key line again when it changes, and touches no
+  box's text; `settings.js` knows nothing of it.
+
+Rejected: T3 Code's third value (⌘ Enter only for a message of several
+lines), which Slack does not have and nobody asked for; a key cap drawn
+by the stylesheet from the root's attribute (it cannot go stale, but
+the key would be in no element's text, for a reader of the page or a
+check).
+
+Checked by `tools/pagetest/enter-key.mjs` (each key in each box under
+each value, and under "Starts a new line" a plain Enter in every state
+a send could come from: a list open, an empty box, "Also send to"
+ticked, a file waiting, a send on its way (a reply that shows at once,
+and a reply with a file, which keeps the box read-only until slk
+answers: no key sends a second time), a held key,
+a session working, a question open, a stopped session his message
+starts anew or continues, a session's start on its way, before the
+settings are read, after a read slk could not make, under either
+value the page showed), the box
+contract's row `enter` (`tools/pagetest/box-contract.mjs`: both values
+in every box of its table, so a box the page gains is held to the
+setting too), `TestIndexCarriesEveryPageSetting` (the root holds
+the value as slk serves the page),
+`TestIndexSaysEnterStartsALineWhenTheCacheDidNotAnswer` and
+`TestASavesOutcomeCarriesNoRowTheCacheDidNotGive`; the refusals'
+words by `send-box-retargeted.mjs` and `palette.mjs`, and the Enter
+that is typing by `box-closed-while-typing.mjs`.
+
 ## Settings: the view on the page
 
 `,` on the page, or the Settings row at the foot of the t3 look's pinned
@@ -20056,7 +20153,7 @@ sidebar, opens one panel over the page (`settings.js`, `settings.css`,
 `look-t3-settings.css`; the row says it is open with `aria-expanded`,
 from the act that opens or closes the panel, and has no fill of its own
 behind it): every setting of the list above as one sheet,
-under its section's name (Appearance, General), with no list of
+under its section's name (Appearance, General, Messages), with no list of
 sections beside it. It replaced Ctrl+Y, which stepped through the
 themes one at a time.
 
@@ -20165,7 +20262,7 @@ it to the panel it opens).
   Chat's dark line colour sits too near its panel's fill, and Reset
   read there as plain text.
 - Past about twelve rows the sheet gets a list of its sections as a jump
-  list on the same sheet (not built: there are four rows).
+  list on the same sheet (not built: there are five rows).
 
 **The wire.** `GET <token>/settings` answers every setting as it is now
 (`PageSettings`: key, section, label, help, choices, value, source, the
@@ -20175,6 +20272,12 @@ themes, the two folders and the size a file may have. Both are computed as the r
 the page's stream: nothing in slk changes them on its own, and another
 slk's write shows when the page asks again, which it does after each of
 its own writes, when its window gets the focus and when Settings opens.
+An answer with `failed` lists what a reset gives, so the page says
+slk's sentence at the top of Settings and leaves its root as it is, for
+every setting the root holds, in its list too: a read slk could not
+make changes nothing the page does (`settings.js`, `refresh`), but
+that Enter starts a line then ("what Enter does in a message box",
+above: when slk cannot say what Enter does, Enter does not send).
 The writes are four of the page's requests, each checked in Go:
 `set-setting {key, value}` and `reset-setting {key}` against the list,
 `add-theme {file, text}` and `remove-theme {file}` against the theme

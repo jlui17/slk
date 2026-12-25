@@ -73,8 +73,10 @@ type PageSetting struct {
 	Restart bool   `json:"restart,omitempty"`
 	Started string `json:"started,omitempty"`
 	// Attr is the attribute of the page's root element that holds the
-	// value (settings.Setting, PageAttr).
-	Attr string `json:"attr,omitempty"`
+	// value (settings.Setting, PageAttr), and OnFailedRead the value the
+	// page has when slk could not read the settings (OnFailedRead).
+	Attr         string `json:"attr,omitempty"`
+	OnFailedRead string `json:"onFailedRead,omitempty"`
 	// Words is the value in a reader's words, where it is none of the
 	// choices: what a clock layout of config.toml shows.
 	Words string `json:"words,omitempty"`
@@ -108,13 +110,18 @@ func PageSettings(r *settings.Resolver) SettingsAnswer {
 // PageSettingJSON is the setting key as GET settings gives it now, for
 // the outcome of a write (Outcome.Made): the page shows what its write
 // changed of the row in the commit that settles the request. "" for a
-// key that is no setting.
+// key that is no setting, and when the cache did not answer: the row
+// would be what a reset gives, shown over the value the write just
+// saved. The page keeps what it shows and reads again.
 func PageSettingJSON(r *settings.Resolver, key string) string {
 	st, ok := settings.Find(key)
 	if !ok {
 		return ""
 	}
-	setting, _ := pageSetting(r, st)
+	setting, err := pageSetting(r, st)
+	if err != nil {
+		return ""
+	}
 	row, _ := json.Marshal(setting)
 	return string(row)
 }
@@ -129,7 +136,7 @@ func pageSetting(r *settings.Resolver, st settings.Setting) (PageSetting, error)
 	}
 	row := PageSetting{
 		Key: st.Key, Section: st.Section, Label: st.Label, Help: st.Help, Choices: choices,
-		Value: v.Value, Source: v.Source, Unavailable: v.Unavailable, Restart: st.Restart, Started: v.Started, Attr: st.PageAttr,
+		Value: v.Value, Source: v.Source, Unavailable: v.Unavailable, Restart: st.Restart, Started: v.Started, Attr: st.PageAttr, OnFailedRead: st.OnFailedRead,
 	}
 	if words := st.LabelOf(v.Value); len(st.Choices) > 0 && words != v.Value && !slices.ContainsFunc(st.Choices, func(c settings.Choice) bool { return c.Value == v.Value }) {
 		row.Words = words
@@ -241,6 +248,14 @@ var rootLook = []byte(`data-look="t3"`)
 // for a server with no settings, is where they go. The values are ones
 // the registry allows (a look's name, a theme's id), and are escaped
 // all the same.
+//
+// With a cache that does not answer a setting is what a reset gives,
+// unless it names another value for that (settings.Setting,
+// OnFailedRead). What Enter does in a message box does: a reset gives
+// "sends", and someone who chose "starts a new line" would send a
+// message with the Enter he meant a line by. When slk cannot say what
+// Enter does, the root says it starts a line: the key caps then name
+// the key that sends, and nothing goes out by surprise.
 func (s *Server) withSettings(page []byte) []byte {
 	resolver := s.resolver.Load()
 	if resolver == nil {
@@ -251,7 +266,10 @@ func (s *Server) withSettings(page []byte) []byte {
 		if st.PageAttr == "" {
 			continue
 		}
-		v, _ := resolver.Effective(st.Key) // with an error, what a reset gives
+		v, err := resolver.Effective(st.Key)
+		if err != nil && st.OnFailedRead != "" {
+			v.Value = st.OnFailedRead
+		}
 		attrs = append(attrs, st.PageAttr+`="`+esc(v.Value)+`"`)
 	}
 	return bytes.Replace(page, rootLook, []byte(strings.Join(attrs, " ")), 1)

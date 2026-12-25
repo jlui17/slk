@@ -1,7 +1,8 @@
 // The message boxes: the thread's reply box here, and the channel's
 // message box (channel.js), made by one function. A box sits outside
 // every part, so a swap never touches its text or caret. Enter sends and
-// Shift+Enter starts a new line. A send names the team, channel and
+// Shift+Enter starts a new line, or Enter starts one too and ⌘ Enter
+// sends, as the reader set it (enterkey.js). A send names the team, channel and
 // thread the page shows, and slk refuses it when it shows another by the
 // time it arrives; the page says why.
 //
@@ -302,9 +303,14 @@ function makeBox(dock, o) {
   slk.mode({
     group: 'Write',
     active: () => document.activeElement === area,
-    hints: () => [
-      { keys: ['↵'], label: 'Send', run: () => send() },
-      { keys: ['Shift+↵'], label: 'New line' },
+    hints: () => writing(false),
+    all: () => writing(true),
+  });
+  // writing is the box's keys: the key line's, or with all every key
+  // All keys lists.
+  function writing(all) {
+    return [
+      ...slk.enterKey.hints('Send', () => send(), all),
       // Esc before the two the box has buttons for: a narrow line drops
       // hints from its end.
       { keys: ['Esc'], label: 'Stop writing', run: () => area.blur() },
@@ -313,8 +319,8 @@ function makeBox(dock, o) {
       // slk's Alt+Enter: the reply goes to the channel too, the tick
       // left as it is. Not with files, which go to the thread only.
       ...(o.also && alsoKey && !ext.files().length ? [{ keys: ['Alt+↵'], label: alsoKey, run: () => send(true) }] : []),
-    ],
-  });
+    ];
+  }
 
   // On one of the box's buttons the line names what Enter does there, as
   // a form's does (forms.js); on the tick, Space. Tab from Send, the
@@ -1061,7 +1067,7 @@ function makeBox(dock, o) {
     shell.classList.toggle('on', !area.disabled && focused);
     shell.classList.toggle('draft', !area.disabled && !focused && (area.value !== '' || n > 0));
     sendButton.classList.toggle('ready', (area.value.trim() !== '' || n > 0) && !waiting);
-    // What Enter sends is said on Send: an upload cannot be taken back.
+    // What the key sends is said on Send: an upload cannot be taken back.
     const files = n === 1 ? '1 file' : `${n} files`;
     sendButton.firstChild.textContent = waiting ? 'Sending ' : !n ? 'Send ' : area.value.trim() ? `Send with ${files} ` : `Send ${files} `;
     sendKey.hidden = !!waiting;
@@ -1113,9 +1119,13 @@ function makeBox(dock, o) {
 
   area.addEventListener('keydown', (e) => {
     if (e.isComposing || e.defaultPrevented) return;
-    if (slk.typingHelp.sends(e)) {
+    // Alt+Enter sends as it always did, alone or with ⌘ or Ctrl, to the
+    // channel too from the reply box; any other Enter is the setting's
+    // (enterkey.js).
+    const alt = e.key === 'Enter' && e.altKey && !e.shiftKey;
+    if (alt || slk.enterKey.sends(e)) {
       e.preventDefault();
-      send(e.altKey && o.also);
+      send(alt && o.also);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       area.blur();

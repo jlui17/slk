@@ -351,6 +351,34 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   check('he sends his words with Enter, the session stops and its box closes, and he presses h within a second of his Enter: it acts, and nothing is said (his Enter ended what he typed there)',
     took < 1000 && posted(from).includes('send-to-session') && after.boxOff && !after.inPanel && !after.says, { took, after, sent: posted(from) });
 }
+{
+  // With Enter set to start a new line (Settings' "When writing a
+  // message, Enter"; enterkey.js) his Enter in the box is typing, as
+  // Shift+Enter is: it sent nothing and ended nothing.
+  const setEnter = async (v) => {
+    if (v === 'send') delete s.settings['page.compose_enter'];
+    else s.settings['page.compose_enter'] = v;
+    await js('slk.settings.refresh()');
+    await until(() => js(`document.documentElement.dataset.composeEnter === '${v}'`));
+  };
+  await setEnter('newline');
+  await following();
+  await inBox();
+  for (const ch of 'ok') await page.key(ch, { unseen: true });
+  const from = s.posts.length;
+  await page.key('Enter', { unseen: true });
+  const t0 = Date.now();
+  const line = (await now()).box;
+  closes();
+  await until(boxClosed, 900);
+  await page.key('h', { unseen: true });
+  const took = Date.now() - t0;
+  await sleep(150);
+  const after = await now();
+  check('with Enter set to start a new line, he types, presses Enter, which starts a line in the box and sends nothing, the session stops and its box closes, and he presses h within a second of his Enter: h does nothing (his keyboard stays in the panel), and the page says "The box closed while you were typing. Those keys did nothing."',
+    took < 1000 && line === 'ok\n' && !posted(from).length && after.boxOff && after.inPanel && after.says === WORDS, { took, line, after, sent: posted(from) });
+  await setEnter('send');
+}
 
 // ---------- It never starts from a key outside a field ----------
 {

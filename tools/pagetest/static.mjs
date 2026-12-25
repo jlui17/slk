@@ -1824,7 +1824,7 @@ const rawLoads = {
 // alone do not hold the paint's stamp (element timing stamps the marker
 // without them): a check holds the paint through paint/held.mjs.
 const clockChanges = {
-  'box-contract.mjs:1430': 'the page\'s frames come 400 ms late while a box\'s draw fails, as on a busy machine, and are given back once the row has waited',
+  'box-contract.mjs:1511': 'the page\'s frames come 400 ms late while a box\'s draw fails, as on a busy machine, and are given back once the row has waited',
   'paint/held.mjs:25': 'the page\'s paint held: its frames, with the stamp\'s marker hidden, for the checks that send an input before the paint',
   'paint/held.mjs:33': 'the paint given back: its frames run, the marker shown',
   'pointer.mjs:206': 'the held measures freed',

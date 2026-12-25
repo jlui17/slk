@@ -142,6 +142,36 @@ func TestIndexCarriesTheSettingsAndTheFirstView(t *testing.T) {
 	}
 }
 
+// The outcome of a save carries the setting's row only when the cache
+// gave it: a row it could not read would be what a reset gives, which
+// the page would show in place of the value it just saved.
+func TestASavesOutcomeCarriesNoRowTheCacheDidNotGive(t *testing.T) {
+	r, _ := settings.NewResolver(deadStore{}, nil)
+	if got := PageSettingJSON(r, settings.PageComposeEnter); got != "" {
+		t.Errorf("with a cache that does not answer the outcome carries %s, want no row", got)
+	}
+	if got := PageSettingJSON(testResolver(t, rowStore{settings.PageComposeEnter: settings.ComposeEnterNewLine}, nil), settings.PageComposeEnter); !strings.Contains(got, `"value":"newline"`) {
+		t.Errorf("with a cache that answers the outcome lacks the row as it is: %s", got)
+	}
+}
+
+// A cache that does not answer as slk serves the page says nothing of
+// what the reader chose for Enter: the root says Enter starts a new
+// line, under which no Enter sends a message for someone who chose that,
+// and every other setting is what a reset gives.
+func TestIndexSaysEnterStartsALineWhenTheCacheDidNotAnswer(t *testing.T) {
+	_, srv := serveTest(t, nil)
+	r, _ := settings.NewResolver(deadStore{}, nil)
+	srv.SetSettings(r)
+	_, body := get(t, srv.URL())
+	for _, want := range []string{` data-compose-enter="newline"`, ` data-look="t3"`} {
+		if !strings.Contains(body, want) {
+			at := strings.Index(body, "<html ")
+			t.Errorf("the root lacks%s: %.300s", want, body[max(at, 0):])
+		}
+	}
+}
+
 // The page's frame carries every setting the page's files read on its
 // root element, under the attribute the registry names for it, as it is
 // when the page is asked for, so the first paint has them.

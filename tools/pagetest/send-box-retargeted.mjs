@@ -104,6 +104,35 @@ for (const which of ['thread', 'channel']) {
   }
 }
 
+// ---------- With Enter set to start a new line, the note names the key that sends ----------
+// Settings' "When writing a message, Enter" on "Starts a new line"
+// (enterkey.js): ⌘ Enter sends, and the note says to press that again.
+{
+  const setEnter = async (v) => {
+    if (v === 'send') delete s.settings['page.compose_enter'];
+    else s.settings['page.compose_enter'] = v;
+    await js('slk.settings.refresh()');
+    await until(() => js(`document.documentElement.dataset.composeEnter === '${v}'`));
+  };
+  await reset();
+  await setEnter('newline');
+  await page.click(AREA.thread);
+  await page.type('on it');
+  const from = s.posts.length;
+  slkMoves.thread();
+  await settle();
+  await page.type('now');
+  await page.key('Enter', { meta: true });
+  await sleep(400);
+  const first = { box: await box('thread'), sent: sends(from) };
+  await page.key('Enter', { meta: true });
+  await sleep(400);
+  const second = { box: await box('thread'), sent: sends(from) };
+  check('with Enter set to start a new line, slk shows another thread while he types in the thread\'s box and he presses ⌘ Enter: nothing is sent, and the note says "Not sent: this box now replies to <where>. Press ⌘+Enter again to send.", the key that sends; ⌘ Enter again sends his text where the box writes now, once',
+    first.sent.length === 0 && /^Not sent: this box now replies to .+\. Press ⌘\+Enter again to send\.$/.test(first.box.note) && first.box.text === 'now' && second.sent.length === 1 && landsIn.thread(second.sent[0]) && second.sent[0].text === 'now' && !second.box.note, { first, second });
+  await setEnter('send');
+}
+
 // ---------- He looked: the cursor put in the box after slk's change ----------
 {
   await reset();

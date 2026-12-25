@@ -65,6 +65,7 @@
     const [team, where] = slk.place(col?.querySelector('.msgs')).split(' ');
     const [channel, thread] = (where || '/').split('/');
     at = { area, list, start, end: area.selectionStart, sticky, put, box, target: { team, channel, thread }, rows: [], q: null, said: '' };
+    slk.enterKey.listOver(area, true);
     lit();
     ask();
     search();
@@ -78,6 +79,7 @@
 
   function close() {
     if (!at) return;
+    slk.enterKey.listOver(at.area, false);
     at = null;
     lit();
     results.reset();
@@ -219,8 +221,9 @@
       ArrowDown: () => move(1),
       'Ctrl+n': () => move(1),
       Enter: () => pick(),
-      // Ctrl+Enter sends from a box (typinghelp.js, sends): with a list
-      // open it is the list's, as ⌘+Enter is.
+      // Ctrl+Enter sends from a box (enterkey.js, sends): with a list
+      // open it is the list's, as ⌘+Enter is, and no Enter passes an
+      // open list to send the box.
       'Ctrl+Enter': () => pick(),
       Tab: () => pick(),
       Escape: close,
@@ -316,17 +319,19 @@
   document.addEventListener('scroll', place, true);
 
   // While a list is open the key line names its keys. All keys lists
-  // them, and / for the command list, which has no hint of its own.
-  const hints = () => [
+  // them, and / for the command list, which has no hint of its own;
+  // there Enter says where it chooses, since it stands beside the Enter
+  // of a box with no list (enterkey.js).
+  const hints = (all = false) => [
     { keys: ['↑', '↓'], label: 'Move' },
-    { keys: ['↵'], label: 'Choose', run: () => pick() },
+    { keys: ['↵'], label: all ? 'Choose, in an open list' : 'Choose', run: () => pick() },
     { keys: ['Esc'], label: 'Close', run: close },
   ];
   slk.modes.unshift({
     group: 'Write',
     active: () => !!at && document.activeElement === at.area,
-    hints,
-    all: () => [...hints(), { keys: ['/'], label: 'Commands, in an empty box' }],
+    hints: () => hints(),
+    all: () => [...hints(true), { keys: ['/'], label: 'Commands, in an empty box' }],
   });
 
   // complete opens list in area from its button: the trigger goes in at

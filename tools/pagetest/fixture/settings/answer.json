@@ -89,6 +89,26 @@
       ],
       "value": "true",
       "source": "default"
+    },
+    {
+      "key": "page.compose_enter",
+      "section": "Messages",
+      "label": "When writing a message, Enter",
+      "help": "Either way, Shift+Enter starts a new line, and ⌘+Enter or Ctrl+Enter sends, or chooses the row of an open list.",
+      "choices": [
+        {
+          "value": "send",
+          "label": "Sends the message"
+        },
+        {
+          "value": "newline",
+          "label": "Starts a new line"
+        }
+      ],
+      "value": "send",
+      "source": "default",
+      "attr": "data-compose-enter",
+      "onFailedRead": "newline"
     }
   ]
 }

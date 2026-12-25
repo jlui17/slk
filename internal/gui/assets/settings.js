@@ -109,6 +109,15 @@
   // know that write: shown, it would put the older value back with no act
   // of his behind it. Such an answer is dropped, and the write reads again
   // once slk answered it (write).
+  //
+  // A read slk could not make (failed) lists what a reset gives, which
+  // is not what he chose. Put on the root, those values would change
+  // what the page does with no act of his. So a setting the root holds
+  // stays as the root has it, in the list too (a later change of
+  // another setting shows the whole list), under slk's sentence. One
+  // that names a value for a read that failed takes that (onFailedRead,
+  // internal/settings: when slk cannot say what Enter does, Enter does
+  // not send), until a read slk can make says what he chose.
   let writing = 0; // his writes on their way
   let wrote = 0; // his writes slk answered
   async function refresh() {
@@ -118,6 +127,7 @@
     if (!got || writing || at !== wrote) return;
     list = got.settings;
     failed = got.failed || '';
+    if (failed) for (const s of list) if (s.attr) s.value = s.onFailedRead ?? root.getAttribute(s.attr) ?? s.value;
     show();
     if (isOpen) draw();
   }

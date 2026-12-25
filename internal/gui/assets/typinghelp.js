@@ -51,12 +51,8 @@
 
   // enterStartsLine says a plain Enter starts a new line in a message box
   // (the setting page.compose_enter, which slk writes on the root element).
+  // Which key sends what the box holds is enterkey.js's to say (sends).
   const enterStartsLine = () => document.documentElement.dataset.composeEnter === 'newline';
-
-  // sends says the keydown e, in a message box, sends what the box holds:
-  // Enter, unless Shift makes it a new line or Enter is set to start one;
-  // ⌘+Enter and Ctrl+Enter always.
-  const sends = (e) => e.key === 'Enter' && !e.shiftKey && (e.metaKey || e.ctrlKey || !enterStartsLine());
 
   // writeText makes area's text into text as typing would: the one
   // stretch that differs is replaced through the browser's own insert, so
@@ -454,18 +450,20 @@
 
   // caps writes the key that sends on the button of the box that has the
   // cursor, and on the Claude Code panel's note of what that key does
-  // (.sp-does): ⌘+↵ where plain Enter is the block's.
+  // (.sp-does): ⌘+↵ where plain Enter is the block's. With Enter set to
+  // start a new line the cap is ⌘+↵ in every place (enterkey.js), and
+  // stays.
   function caps() {
     const h = here();
     for (const cap of document.querySelectorAll('.box .send kbd, .editor .save kbd, .sp-boxrow .sp-does kbd')) {
       const held = !!h?.held && cap.closest('.box, .editor, .sp-boxrow').contains(h.view.area);
       if (held && cap.textContent === '↵') cap.textContent = '⌘+↵';
-      else if (!held && cap.textContent === '⌘+↵') cap.textContent = '↵';
+      else if (!held && !enterStartsLine() && cap.textContent === '⌘+↵') cap.textContent = '↵';
     }
     // The Claude Code panel's send control has no cap: its title ends in
     // the key.
     const send = document.querySelector('.sp-boxrow .sp-send');
-    if (send?.title) send.title = send.title.replace(/\((?:⌘\+)?↵\)$/, h?.held && send.closest('.sp-boxrow').contains(h.view.area) ? '(⌘+↵)' : '(↵)');
+    if (send?.title && !enterStartsLine()) send.title = send.title.replace(/\((?:⌘\+)?↵\)$/, h?.held && send.closest('.sp-boxrow').contains(h.view.area) ? '(⌘+↵)' : '(↵)');
   }
   // place draws the key line and the cap again when the caret came into
   // another kind of place.
@@ -484,5 +482,5 @@
   document.addEventListener('focusin', place);
   document.addEventListener('focusout', () => queueMicrotask(place));
 
-  slk.typingHelp = { sends, keyEdit, pasteEdit, startsLine, caps };
+  slk.typingHelp = { keyEdit, pasteEdit, startsLine, caps };
 })();
