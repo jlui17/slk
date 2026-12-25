@@ -30,7 +30,7 @@ const mention = '<article class="msg" id="c-5.0"><time class="time" title="Today
 const ownPreview = '<article class="msg own" id="c-6.0"><time class="time" title="Today">11:58<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Sam Reyes</span></div><div class="body"><p>Release notes: <a href="https://notes.example/r12" target="_blank" rel="noopener noreferrer">notes.example/r12</a></p><div class="att"><b>Release 12</b><p>What changed in the kiosk app.</p></div></div></div></article>';
 const filler = (i) => `<article class="msg" id="c-3.${i}"><time class="time" title="Today">10:${String(i).padStart(2, '0')}<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Rafa Linde</span></div><div class="body"><p>Filler line ${i} about the dock schedule and the bike racks.</p></div></div></article>`;
 const WS = [['T1', 'Tidewater Bikes', 'TB'], ['T2', 'Harbor Loop Co-op', 'HL'], ['T3', 'Pier Nine', 'PN']];
-const draftRow = (i) => `<article class="vrow drow" data-key="Dr${i}" data-shown="s${i}"><div class="where"><span class="conv"><span class="cn">#kiosk-app</span></span><span class="when">${i}m</span></div><div class="body"><p>Draft ${i} about the pier signs and the rental kiosks.</p></div></article>`;
+const draftRow = (i) => `<article class="vrow drow" data-key="Dr${i}" data-shown="s${i}"><div class="where" role="button"><span class="conv"><span class="cn">#kiosk-app</span></span><span class="when">${i}m</span></div><div class="body"><p>Draft ${i} about the pier signs and the rental kiosks.</p></div></article>`;
 
 const defaults = () => ({
   thread: true, // slk shows the thread

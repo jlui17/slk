@@ -149,7 +149,7 @@ func TestPageSearch_ShowsTheResults(t *testing.T) {
 		t.Errorf("total %v count %v", got["total"], got["count"])
 	}
 	for _, want := range []string{
-		`<div class="hit" id="s-0" data-channel="C1" data-ts="1.0" data-thread="" data-name="kiosk-app"><div class="where"><b># kiosk-app</b>`,
+		`<div class="hit" id="s-0" data-channel="C1" data-ts="1.0" data-thread="" data-name="kiosk-app"><div class="where" role="button"><b># kiosk-app</b>`,
 		`<span class="name">Ines Okafor</span></div><div class="body"><p>Kiosks lose <mark>queued</mark> <mark>rentals</mark> when they are offline.</p>`,
 		`data-channel="C2" data-ts="1700000000.000100" data-thread="1699990000.000100" data-name="launch-checklist">`,
 		` · in a thread</div>`,

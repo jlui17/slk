@@ -39,8 +39,8 @@ function pinsHTML() {
     return out;
   };
   return `<div class="pins" data-team="T1" data-channel="C1" data-name="#kiosk-app" data-tab="true" data-pane="false">`
-    + list('pins', 'Pins', state.pins, (r, i) => `<div class="prow" data-i="${i}" data-key="${r.file ? '' : r.key}" data-href="${esc(r.link || '')}" data-fold="${esc(fold(r.who + ' ' + r.text))}"><div class="where">${r.file ? '<span class="tag">File</span>' : ''}${r.thread ? '<span class="tag">In a thread</span>' : ''}<span class="when">${r.day}</span></div><div class="who">${esc(r.who)}</div><div class="body"><p>${esc(r.text)}</p></div></div>`)
-    + list('bookmarks', 'Bookmarks', state.bookmarks, (r, i) => `<div class="prow" data-i="${i}" data-key="${esc(r.link)}" data-href="${r.app ? '' : esc(r.link)}"${r.app ? ' data-app' : ''} data-fold="${esc(fold(r.title + ' ' + r.site + ' ' + (r.folder || '')))}"><div class="where"><span class="conv"><span class="cn">${esc(r.site)}</span></span>${r.folder ? `<span class="tag">${esc(r.folder)}</span>` : ''}${r.app ? '<span class="tag">Opens in slk</span>' : ''}</div><div class="who">${esc(r.title)}</div></div>`)
+    + list('pins', 'Pins', state.pins, (r, i) => `<div class="prow" role="button" data-i="${i}" data-key="${r.file ? '' : r.key}" data-href="${esc(r.link || '')}" data-fold="${esc(fold(r.who + ' ' + r.text))}"><div class="where">${r.file ? '<span class="tag">File</span>' : ''}${r.thread ? '<span class="tag">In a thread</span>' : ''}<span class="when">${r.day}</span></div><div class="who">${esc(r.who)}</div><div class="body"><p>${esc(r.text)}</p></div></div>`)
+    + list('bookmarks', 'Bookmarks', state.bookmarks, (r, i) => `<div class="prow" role="button" data-i="${i}" data-key="${esc(r.link)}" data-href="${r.app ? '' : esc(r.link)}"${r.app ? ' data-app' : ''} data-fold="${esc(fold(r.title + ' ' + r.site + ' ' + (r.folder || '')))}"><div class="where"><span class="conv"><span class="cn">${esc(r.site)}</span></span>${r.folder ? `<span class="tag">${esc(r.folder)}</span>` : ''}${r.app ? '<span class="tag">Opens in slk</span>' : ''}</div><div class="who">${esc(r.title)}</div></div>`)
     + '</div>';
 }
 const parts = {
@@ -185,6 +185,19 @@ await until(async () => (await at()) !== '');
 await page.key('j');
 await page.key('Enter');
 check('a refusal shows in the view and it stays', await until(() => js("document.querySelector('.pins-note').textContent === 'That pin is no longer in the list. Open the pins again.'")) && await covered());
+// A row is a button to a screen reader, and to the pointer what it is
+// anywhere on the page (page.js, rowButton): a click on one with the
+// cursor in the filter takes the cursor out of the field, and the keys
+// after it are the view's.
+await page.key('/');
+const clicks = posts('pins-open').length;
+await page.click('.pins-in .plist[data-list="pins"] .prow[data-i="1"] .where');
+await until(() => posts('pins-open').length === clicks + 1);
+check('a click on a pin, the cursor in the filter, asks slk for that pin and takes the cursor out of the field',
+  posts('pins-open').at(-1)?.key === REPLY && !(await js("document.activeElement?.closest('.pins-filter')")) && (await at()) === 'Sam Reyes', { post: posts('pins-open').at(-1), at: await at() });
+await page.key('j');
+check('... and the next j moves the keyboard down a row and types nothing in the filter', (await at()) === 'Refund Desk' && (await js("document.querySelector('.pins-filter input').value")) === '', await at());
+await page.key('k');
 state.answer = ['done', ''];
 // Opening a pin moves the keys, but slk refused it in its own commit with
 // its place as it was: the keys stay in the view (page.js, settles).

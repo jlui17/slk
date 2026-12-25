@@ -11,6 +11,12 @@ import (
 // while slk does not show it, rendered in a file of its own: the
 // script's views.js shows whichever view part is not empty in place of
 // the conversation.
+//
+// A view's row takes a click anywhere, and holds links and buttons of
+// its own (a mention, a key's button), which the content of a button
+// cannot be: the line the row starts with (.where) is its button to a
+// screen reader, and an app's Home row has the button it draws. The
+// Inbox's rows and the search results are drawn the same way.
 
 // ActionOpenView shows a view in slk, as Enter on its row in slk's
 // sidebar does. The target names the workspace only.

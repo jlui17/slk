@@ -191,9 +191,11 @@
   // of text, so it hides whole lines. Its place is where those stand now,
   // so it steps down for a bar that opens under it and back when the bar
   // goes; never while the pointer is on it. It says whether a toast shows.
+  // A list's row that is a button to a screen reader (page.js, rowButton)
+  // is no control here either: a toast stands over it as over any row.
   let pressed = null; // the control his pointer pressed last, until a key
   addEventListener('pointerdown', (e) => {
-    pressed = stack.contains(e.target) ? pressed : e.target.closest?.('button, a, [role="button"]') || null;
+    pressed = stack.contains(e.target) ? pressed : e.target.closest?.(`button, a, [role="button"]:not(${rowButton})`) || null;
   }, true);
   addEventListener('keydown', () => {
     pressed = null;

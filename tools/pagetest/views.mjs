@@ -369,6 +369,19 @@ await page.shot('views-activity-1440.png');
 await page.click('.vin .vrow[data-key="k1"] .body .mention');
 await settle();
 check("a click on a mention in an item's text opens the item through slk", lastPost().type === 'activity-open' && lastPost().key === 'k1' && await selected() === 'k1', lastPost());
+// A row's first line is the row's button to a screen reader, and to the
+// pointer the text it is anywhere else on the page (page.js, rowButton):
+// a drag along it selects its words.
+{
+  const at = await page.js(`(() => { const b = document.querySelector('.vin .vrow[data-key="k1"] .where .what').getBoundingClientRect(); return [b.left + 2, b.right - 2, b.top + b.height / 2]; })()`);
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[2], button: 'left', clickCount: 1 });
+  for (const x of [(at[0] + at[1]) / 2, at[1]]) await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: at[2], button: 'left', buttons: 1 });
+  const dragged = (await page.js('getSelection().toString()')).trim();
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[1], y: at[2], button: 'left', clickCount: 1 });
+  await settle();
+  check("a drag along a row's first line selects its words", dragged.length > 3 && 'Mention in #kiosk-app'.includes(dragged), dragged);
+  await page.js('(getSelection().removeAllRanges(), 0)');
+}
 
 // ---------- Drafts ----------
 await page.size(760, 900);

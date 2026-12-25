@@ -193,7 +193,7 @@ func (r *renderer) activityRow(it ActivityRow) string {
 			who = "You"
 		}
 	}
-	b.WriteString(`<div class="where">` + activityShape(it.Kind))
+	b.WriteString(`<div class="where" role="button">` + activityShape(it.Kind))
 	if who != "" {
 		b.WriteString(`<span class="name">` + esc(who) + `</span>`)
 	}

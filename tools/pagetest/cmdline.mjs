@@ -27,8 +27,8 @@ const parts = {
   outcomes: () => '<div>' + outcomes.map(([id, st, why]) => `<i data-id="${id}" data-state="${st}">${why}</i>`).join('') + '</div>',
   channel: () => '<div class="msgs" data-team="T1" data-thread="C1/"></div>',
   pins: () => '<div class="pins" data-team="T1" data-channel="C1">'
-    + '<section class="plist" data-list="pins" data-state="ready"><div class="prows"><div class="prow" data-i="0" data-key="1.0" data-fold="kiosk"><div class="who">A pin</div></div></div></section>'
-    + '<section class="plist" data-list="bookmarks" data-state="ready"><div class="prows"><div class="prow" data-i="0" data-key="https://wiki.example/k" data-href="https://wiki.example/k" data-fold="wiki"><div class="who">A bookmark</div></div></div></section></div>',
+    + '<section class="plist" data-list="pins" data-state="ready"><div class="prows"><div class="prow" role="button" data-i="0" data-key="1.0" data-fold="kiosk"><div class="who">A pin</div></div></div></section>'
+    + '<section class="plist" data-list="bookmarks" data-state="ready"><div class="prows"><div class="prow" role="button" data-i="0" data-key="https://wiki.example/k" data-href="https://wiki.example/k" data-fold="wiki"><div class="who">A bookmark</div></div></div></section></div>',
   'command-line': () => '<div>' + Object.entries(table).map(([n, k]) => `<i data-name="${n}" data-kind="${k}"></i>`).join('') + '</div>',
   // The channel list (the fixture slk drew) and a second workspace, for
   // :ws at the end: no row before it has a list.

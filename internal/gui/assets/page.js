@@ -4459,13 +4459,20 @@ for (const type of ['click', 'auxclick', 'contextmenu']) {
 // bare line): each is its key, and a key leaves the cursor where it is.
 // Left to the browser, a middle or right press there took the cursor
 // out of the command line's or the list filter's field, which closed it.
+// A row of a list in a column (a search result, a pin, a view's row) is a
+// button to a screen reader, itself or by the line it starts with
+// (rowButton; tools/pagetest/static.mjs holds every such list to it), and
+// no control of this rule: it cannot take the cursor, so its press is
+// left to the browser, which takes the cursor out of a field at its
+// mousedown and selects the row's text on a drag.
+const rowButton = '.prow, .hit > *, .vrow > *';
 let pressedControl = null;
 addEventListener('mousedown', () => { pressedControl = null; }, true);
 addEventListener('mousedown', (e) => {
   if (e.defaultPrevented || inField(e.target)) return;
   if (e.target.closest?.('#keyline')) return e.preventDefault();
   if (e.button !== 0) return;
-  pressedControl = e.target.closest?.('button, summary, [role="button"]') || null;
+  pressedControl = e.target.closest?.(`button, summary, [role="button"]:not(${rowButton})`) || null;
   const outside = act?.emptyGround && actOfEvent.get(e) === act && !slk.layers.some((l) => l.open() && l.el?.()?.contains(e.target));
   if (pressedControl || outside) e.preventDefault();
 });

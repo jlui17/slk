@@ -42,10 +42,10 @@ func TestRenderAppHome(t *testing.T) {
 		`<button type="button" class="apptab" data-tab="home" aria-current="page">Home</button>`,
 		`<strong>4 kiosks</strong>`,
 		`<div class="vrow hrow" data-key="sort/order" data-block="sort" data-action="order" data-kind="select" data-drawn="d-order"><select class="hsel" aria-label="Sort by"><option value="new" selected>Newest first</option>`,
-		`data-kind="button" data-drawn="d-take"><span class="btn hbtn main">Take the next report</span>`,
-		`data-drawn="d-close-all" data-ask-title="Close 4 reports?" data-ask-text="The riders who sent them are told." data-ask-yes="Close them"><span class="btn hbtn warn">Close all</span>`,
-		`data-kind="link" data-drawn="d-map"><span class="btn hbtn">Station map <svg`,
-		`data-kind="needs-slack" data-drawn="d-when"><span class="btn hbtn" aria-disabled="true">datepicker</span><span class="hnote">needs Slack</span>`,
+		`data-kind="button" data-drawn="d-take"><span class="btn hbtn main" role="button">Take the next report</span>`,
+		`data-drawn="d-close-all" data-ask-title="Close 4 reports?" data-ask-text="The riders who sent them are told." data-ask-yes="Close them"><span class="btn hbtn warn" role="button">Close all</span>`,
+		`data-kind="link" data-drawn="d-map"><span class="btn hbtn" role="button">Station map <svg`,
+		`data-kind="needs-slack" data-drawn="d-when"><span class="btn hbtn" role="button" aria-disabled="true">datepicker</span><span class="hnote">needs Slack</span>`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Home lacks %q:\n%s", want, got)

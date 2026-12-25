@@ -217,7 +217,7 @@ func TestDraftsView(t *testing.T) {
 	got := renderDraftsView(draftsViewOf())
 	for _, want := range []string{
 		`<span class="count">4 drafts</span>`,
-		`<article class="vrow drow" data-key="Dr1" data-shown="s-Dr1"><div class="where"><span class="conv"><span class="cn">#kiosk-app</span></span><span class="when">5m</span></div>`,
+		`<article class="vrow drow" data-key="Dr1" data-shown="s-Dr1"><div class="where" role="button"><span class="conv"><span class="cn">#kiosk-app</span></span><span class="when">5m</span></div>`,
 		`<span class="tag">scheduled Dec 4 9:00 AM</span>`,
 		`<article class="vrow drow" data-key="Dr4" data-shown="s-Dr4" data-closed="1">`,
 		`&lt;b&gt;notes&lt;/b&gt; for the Friday review`,

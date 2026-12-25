@@ -2391,4 +2391,40 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   check('the rule fails on a script that asks slk.holding(), and passes one that asks slk.inAct()',
     names(['if (slk.holding()) return;']).length === 1 && names(['if (slk.inAct()) return;', 'const holding = 1;']).length === 0);
 }
+
+// ---------- a list's row is a button to a screen reader ----------
+// A row of a list in a column takes a click, and is no <button> as the
+// conversation list's rows are: it says so by role="button". The row
+// carries it where it holds no link, button or status of its own (a
+// button's content is only its name); else the line the row starts with
+// does, or the button the row draws. Each such list is a row here: the Go file
+// that draws it, what it draws, what every line of the file that opens
+// one matches, and the role as that line writes it. A list added here is
+// added to page.js's rowButton, which keeps the pointer's press on it as
+// it is on any other part of the row.
+{
+  const goDir = path.join(assets, '..');
+  const whereLine = [/<div class="where"/, '<div class="where" role="button">'];
+  const rowLists = [
+    ['pins.go', 'a pin or a bookmark', /<div class="prow"/, '<div class="prow" role="button" '],
+    ['search.go', 'the line a search result starts with', ...whereLine],
+    ['threadsview.go', 'the line a Threads row starts with', ...whereLine],
+    ['activityview.go', 'the line an Activity row starts with', ...whereLine],
+    ['draftsview.go', 'the line a Drafts row starts with', ...whereLine],
+    ['inbox.go', 'the line an Inbox row starts with', ...whereLine],
+    ['apphome.go', "the button of an app's Home row", /<span class="(?:btn hbtn|` \+ cls \+ `)"/, '" role="button"'],
+  ];
+  const noRole = (file, what, lines, opens, role) => {
+    const drawn = lines.flatMap((l, i) => (opens.test(l) ? [[l, i + 1]] : []));
+    if (!drawn.length) return [`internal/gui/${file}: no line draws ${what} as this rule knows it`];
+    return drawn.filter(([l]) => !l.includes(role)).map(([l, n]) => `internal/gui/${file}:${n}: ${what} is drawn with no role="button": ${l.trim().slice(0, 100)}`);
+  };
+  rule('a row of a list that takes a click is a button to a screen reader: its renderer writes role="button" on the row, or on the line the row starts with or the button it draws where the row holds a link, a button or a status of its own',
+    rowLists.flatMap(([file, what, opens, role]) => noRole(file, what, fs.existsSync(path.join(goDir, file)) ? fs.readFileSync(path.join(goDir, file), 'utf8').split('\n') : [], opens, role)));
+  const pin = rowLists[0];
+  check('the rule above fails on a row drawn with no role and on a renderer that draws no row, and passes a row drawn with its role',
+    noRole('x.go', 'a row', ['<div class="prow" data-i="%d">'], pin[2], pin[3]).length === 1 && noRole('x.go', 'a row', ['<p>'], pin[2], pin[3]).length === 1 && noRole('x.go', 'a row', ['<div class="prow" role="button" data-i="%d">'], pin[2], pin[3]).length === 0);
+  rule('every selector of a script that names role="button" leaves a list\'s row out (:not(${rowButton}), page.js): such a row cannot take the cursor, and its press is the browser\'s',
+    find(/\[role="button"\]/).filter((l) => !l.includes(':not(${rowButton})')));
+}
 done();

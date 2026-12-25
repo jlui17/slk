@@ -135,7 +135,9 @@ func (s *Server) searchMessages(w http.ResponseWriter, r *http.Request) {
 
 // renderSearch draws the results as the page's messages: each under a
 // line that says where and when it was, with the words that matched
-// marked.
+// marked. A result takes a click anywhere, and the page puts under it
+// why slk would not open it (a status, which the content of a button
+// cannot be): the line it starts with is its button to a screen reader.
 func renderSearch(hits []SearchHit, now time.Time, clock24 bool) string {
 	var b strings.Builder
 	b.WriteString(`<div class="hits">`)
@@ -151,7 +153,7 @@ func renderSearch(hits []SearchHit, now time.Time, clock24 bool) string {
 		hm, ampm := clock(core.MessageItem{TS: h.TS}, now.Location(), clock24)
 		fmt.Fprintf(&b, `<div class="hit" id="s-%d" data-channel="%s" data-ts="%s" data-thread="%s" data-name="%s">`,
 			i, esc(h.ChannelID), esc(h.TS), esc(h.ThreadTS), esc(h.ChannelName))
-		fmt.Fprintf(&b, `<div class="where"><b>%s</b>`, esc(place))
+		fmt.Fprintf(&b, `<div class="where" role="button"><b>%s</b>`, esc(place))
 		if when != "" {
 			fmt.Fprintf(&b, ` · %s`, esc(when))
 		}

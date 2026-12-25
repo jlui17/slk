@@ -98,7 +98,9 @@ func (s *Store) SetPins(p Pins) {
 // renderPins is the pins part: the two lists as the page lists them, the
 // pins first, as in slk's dialog. Every string from Slack is escaped, and
 // a link is kept only for linkscheme's schemes. data-fold is each row's
-// text as slk's filter matches it (text.Fold).
+// text as slk's filter matches it (text.Fold). A row takes a click
+// anywhere and holds no link or button of its own, so the whole of it is
+// a button to a screen reader, named by what it shows.
 func renderPins(p Pins) string {
 	if p.ChannelID == "" {
 		return ""
@@ -115,7 +117,7 @@ func renderPins(p Pins) string {
 					href = r.Link
 				}
 			}
-			fmt.Fprintf(&b, `<div class="prow" data-i="%d" data-key="%s" data-href="%s" data-fold="%s"><div class="where">`,
+			fmt.Fprintf(&b, `<div class="prow" role="button" data-i="%d" data-key="%s" data-href="%s" data-fold="%s"><div class="where">`,
 				i, esc(key), esc(href), esc(text.Fold(r.Author+" "+r.Text)))
 			if r.File {
 				b.WriteString(`<span class="tag">File</span>`)
@@ -133,7 +135,7 @@ func renderPins(p Pins) string {
 			if !r.InApp && linkscheme.HasPrefix(r.Link) {
 				href = r.Link
 			}
-			fmt.Fprintf(&b, `<div class="prow" data-i="%d" data-key="%s" data-href="%s"%s data-fold="%s"><div class="where"><span class="conv"><span class="cn">%s</span></span>`,
+			fmt.Fprintf(&b, `<div class="prow" role="button" data-i="%d" data-key="%s" data-href="%s"%s data-fold="%s"><div class="where"><span class="conv"><span class="cn">%s</span></span>`,
 				i, esc(r.Link), esc(href), inApp(r.InApp), esc(text.Fold(r.Title+" "+r.Site+" "+r.Folder)), esc(r.Site))
 			if r.Folder != "" {
 				fmt.Fprintf(&b, `<span class="tag">%s</span>`, esc(r.Folder))

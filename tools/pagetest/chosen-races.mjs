@@ -189,7 +189,7 @@ const presses = () => s.posts.filter((p) => p.type === 'apphome-press');
   await reset();
   await onTake();
   const n0 = presses().length;
-  state.apphome = home.replace('<div class="vrow hrow" data-key="acts/take"', '<div class="vrow hrow" data-key="acts/new" data-block="acts" data-action="new" data-kind="button" data-drawn="d-new"><span class="btn hbtn">New report</span></div><div class="vrow hrow" data-key="acts/take"');
+  state.apphome = home.replace('<div class="vrow hrow" data-key="acts/take"', '<div class="vrow hrow" data-key="acts/new" data-block="acts" data-action="new" data-kind="button" data-drawn="d-new"><span class="btn hbtn" role="button">New report</span></div><div class="vrow hrow" data-key="acts/take"');
   s.push('view-apphome');
   await caughtUp();
   await page.key('Enter');

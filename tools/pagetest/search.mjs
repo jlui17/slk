@@ -27,7 +27,7 @@ const hits = [
   ['C2', 'launch-checklist', false, 'Rowan Ashby', '11.5', '11.0', 'Thursday, December 3rd', '10:06', 'AM', ['Card ', ['rentals'], ' and pass scans both pass on rc1.']],
   ['D1', 'Mei-Lin Castell', true, 'Mei-Lin Castell', '12.0', '', 'Yesterday', '4:12', 'PM', ['Can you send me the weekend ', ['rentals'], ' numbers?']],
 ];
-const where = ([, name, dm, , , thread, day]) => `<div class="where"><b>${esc(dm ? 'Direct message with ' + name : '# ' + name)}</b> · ${esc(day)}${thread ? ' · in a thread' : ''}</div>`;
+const where = ([, name, dm, , , thread, day]) => `<div class="where" role="button"><b>${esc(dm ? 'Direct message with ' + name : '# ' + name)}</b> · ${esc(day)}${thread ? ' · in a thread' : ''}</div>`;
 const hitHTML = (h, i) => {
   const [ch, name, , who, ts, thread, , t, ap, runs] = h;
   const body = runs.map((r) => (Array.isArray(r) ? `<mark>${esc(r[0])}</mark>` : esc(r))).join('');

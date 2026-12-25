@@ -200,7 +200,7 @@ func (r *renderer) homeControl(c HomeControl) string {
 		}
 		b.WriteString(`</select>`)
 	case "needs-slack":
-		b.WriteString(`<span class="btn hbtn" aria-disabled="true">` + label + `</span><span class="hnote">needs Slack</span>`)
+		b.WriteString(`<span class="btn hbtn" role="button" aria-disabled="true">` + label + `</span><span class="hnote">needs Slack</span>`)
 	default:
 		cls := "btn hbtn"
 		switch c.Style {
@@ -209,7 +209,7 @@ func (r *renderer) homeControl(c HomeControl) string {
 		case "danger":
 			cls += " warn"
 		}
-		b.WriteString(`<span class="` + cls + `">` + label)
+		b.WriteString(`<span class="` + cls + `" role="button">` + label)
 		if kind == "link" {
 			b.WriteString(` <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5H3.5v9h9V10M9 3.5h3.5V7M12.5 3.5 7 9"/></svg>`)
 		}

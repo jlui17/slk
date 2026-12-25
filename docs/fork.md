@@ -6296,7 +6296,17 @@ The frame (`index.html`, `page.css`, `page.js`):
       "The page moved", and a press he releases off the control leaves
       the cursor where it was. The other way, the page's redraws waiting
       for the act's end, would have to reach every script that redraws
-      on a focus change. `static.mjs` also fails an opener that blurs a
+      on a focus change. A row of a list in a column that is a button
+      only to a screen reader (a search result, a pin, the first line of
+      a view's row: `role="button"` with no tabindex, named by
+      `rowButton` in `page.js`) is no such control: it cannot take the
+      cursor, so its press stays the browser's, which takes the cursor
+      out of a field at mousedown and selects the row's text on a drag
+      (`pins.mjs`, `views.mjs`). Held as a control, a click on a pin with
+      the cursor in the pins' filter left the cursor in the field and the
+      next j typed there, and a tabindex put the cursor and the browser's
+      focus ring on the row's first line.
+      `static.mjs` also fails an opener that blurs a
       field before it opens its layer. What slk's apply takes from under his
       keys lets go of them inside the apply (`letGo`), not in an
       observer's later microtask or at the browser's next frame: a layer

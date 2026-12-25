@@ -108,7 +108,7 @@ func (r *renderer) threadsRow(t core.ThreadSummary) string {
 		class += " unread"
 	}
 	fmt.Fprintf(&b, `<article class="%s" data-key="%s" data-channel="%s" data-thread="%s">`, class, esc(t.ChannelID+"/"+t.ThreadTS), esc(t.ChannelID), esc(t.ThreadTS))
-	b.WriteString(`<div class="where">` + conversationLabel(t.ChannelName, t.ChannelType, r.t.ChannelNames[t.ChannelID], t.ChannelID))
+	b.WriteString(`<div class="where" role="button">` + conversationLabel(t.ChannelName, t.ChannelType, r.t.ChannelNames[t.ChannelID], t.ChannelID))
 	if when := r.when(t.ParentTS); when != "" {
 		b.WriteString(`<span class="when">` + esc(when) + `</span>`)
 	}

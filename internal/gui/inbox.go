@@ -212,7 +212,7 @@ func (r *renderer) inboxRow(row InboxRow, waits bool) string {
 	}
 	fmt.Fprintf(&b, `<article class="vrow irow" data-key="%s" data-channel="%s" data-thread="%s" data-message="%s"%s>`,
 		esc(row.Key()), esc(row.ChannelID), esc(row.ThreadTS), esc(row.MessageTS), attrs)
-	b.WriteString(`<div class="where">`)
+	b.WriteString(`<div class="where" role="button">`)
 	shape := ListRow{Type: row.ConvType, Presence: row.Presence}
 	if row.ConvType == "group_dm" {
 		shape.People = strings.Count(row.Conv, ", ") + 1 // as the list counts a group (pageList)

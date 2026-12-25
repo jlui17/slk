@@ -65,11 +65,11 @@ const parts = {
   session: () => (state.session ? fx('session', 'long', 'session.html').replace(/data-team="[^"]*" data-thread="[^"]*"/, 'data-team="T1" data-thread="C1/100.0"') : ''),
   pins: () => (state.pins ? '<div class="pins" data-team="T1" data-channel="C1" data-name="#kiosk-app" data-tab="true" data-pane="false">'
     + `<section class="plist" data-list="pins" data-state="ready"><h3 class="phead">Pins <span class="pcount">${N}</span></h3><div class="prows">`
-    + Array.from({ length: N }, (_, i) => `<div class="prow" data-i="${i}" data-key="${100 + i}.0" data-href="" data-fold="pin ${i}"><div class="where"><span class="when">Dec 5</span></div><div class="who">${PEOPLE[i % 4]}</div><div class="body"><p>Pin ${i}: the runbook, section ${i}.</p></div></div>`).join('')
+    + Array.from({ length: N }, (_, i) => `<div class="prow" role="button" data-i="${i}" data-key="${100 + i}.0" data-href="" data-fold="pin ${i}"><div class="where"><span class="when">Dec 5</span></div><div class="who">${PEOPLE[i % 4]}</div><div class="body"><p>Pin ${i}: the runbook, section ${i}.</p></div></div>`).join('')
     + '</div></section><section class="plist" data-list="bookmarks" data-state="ready"><h3 class="phead">Bookmarks <span class="pcount">0</span></h3><div class="prows"></div></section></div>' : ''),
 };
 const all = Object.keys(parts);
-const hit = (i) => `<div class="hit" id="s-${i}" data-channel="C1" data-ts="${100 + i}.0" data-thread="" data-name="kiosk-app"><div class="where"><b># kiosk-app</b> · Thursday, December 3rd</div>${msg('h-', 100 + i, PEOPLE[i % 4], `The rentals queue, report ${i}.`)}</div>`;
+const hit = (i) => `<div class="hit" id="s-${i}" data-channel="C1" data-ts="${100 + i}.0" data-thread="" data-name="kiosk-app"><div class="where" role="button"><b># kiosk-app</b> · Thursday, December 3rd</div>${msg('h-', 100 + i, PEOPLE[i % 4], `The rentals queue, report ${i}.`)}</div>`;
 
 const s = await stub({
   part: (n) => parts[n]?.(),

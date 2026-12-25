@@ -17,7 +17,7 @@ const quiet = (name) => fx('threadstate', 'quiet', `${name}.html`);
 const HASH = '<span class="g" aria-hidden="true">#</span>';
 
 // ---------- what slk shows ----------
-const pin = (i, key, who, text) => `<div class="prow" data-i="${i}" data-key="${key}" data-href="" data-fold="${esc((who + ' ' + text).toLowerCase())}"><div class="where"><span class="when">Today</span></div><div class="who">${esc(who)}</div><div class="body"><p>${esc(text)}</p></div></div>`;
+const pin = (i, key, who, text) => `<div class="prow" role="button" data-i="${i}" data-key="${key}" data-href="" data-fold="${esc((who + ' ' + text).toLowerCase())}"><div class="where"><span class="when">Today</span></div><div class="who">${esc(who)}</div><div class="body"><p>${esc(text)}</p></div></div>`;
 const base = {
   workspaces: '<div class="wss">' + [['T1', 'Tidewater Bikes', 'TB'], ['T2', 'Harbor Loop Co-op', 'HL'], ['T3', 'Pier Nine', 'PN'], ['T4', 'Dock Four', 'DF']]
     .map(([id, name, ini], i) => `<button type="button" class="wsrow" tabindex="-1" data-team="${id}" data-key="${i + 1}"${id === 'T1' ? ' aria-current="true"' : ''}><span class="ini" aria-hidden="true">${ini}</span><span class="nm">${esc(name)}</span><kbd>${i + 1}</kbd></button>`).join('') + '</div>',

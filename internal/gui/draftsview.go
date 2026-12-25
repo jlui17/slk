@@ -86,7 +86,7 @@ func renderDraftsView(v DraftsView) string {
 		if !d.Openable {
 			closed = ` data-closed="1"`
 		}
-		fmt.Fprintf(&b, `<article class="vrow drow" data-key="%s" data-shown="%s"%s><div class="where"><span class="conv"><span class="cn">%s</span></span><span class="when">%s</span>`,
+		fmt.Fprintf(&b, `<article class="vrow drow" data-key="%s" data-shown="%s"%s><div class="where" role="button"><span class="conv"><span class="cn">%s</span></span><span class="when">%s</span>`,
 			esc(d.ID), esc(d.Shown), closed, esc(d.Where), esc(d.Age))
 		if d.Marker != "" {
 			b.WriteString(`<span class="tag">` + esc(d.Marker) + `</span>`)
