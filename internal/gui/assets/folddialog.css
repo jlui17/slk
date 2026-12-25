@@ -1,0 +1,84 @@
+/* The dialog of Folded messages (folddialog.js): Settings' panel, less
+   wide, its head with Cancel, a body of fields that scrolls and Save at
+   its foot. A condition is a tick, its words, and where it has them a
+   field; one that is not ticked reads in the muted ink. Under the
+   fields slk's count stands in a box, with a message's line as the rule
+   will draw it.
+
+   Colour rule: nothing here means anything by colour alone. What slk
+   refused is the page's one shape for it, "!" in an amber circle and
+   the reason in words (settings.css, .st-note), and its field has an
+   amber edge beside that line. */
+.fd-panel { top: 40px; width: min(580px, calc(100% - 32px)); max-height: calc(100% - 96px); }
+.fd-ttl { flex: 1; min-width: 0; }
+.fd-from { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.fd-from:empty { display: none; }
+.fd-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
+.fd-lab { margin: 16px 0 6px; font: 600 13px/18px var(--label-face); color: var(--ink-name); }
+.fd-lab:first-child { margin-top: 0; }
+.fd-cond { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-height: 32px; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); }
+.fd-cond > label { flex: none; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.fd-cond > label:has(:checked) { color: var(--ink-name); }
+.fd-cond input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+.fd-why { font-size: 12.5px; }
+.fd-panel input[type="text"] {
+  flex: 1 1 140px; min-width: 0; height: 28px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--sunk);
+  font: 400 13.5px/20px var(--label-face); color: var(--ink-name); caret-color: var(--amber);
+}
+.fd-panel input[type="text"]::placeholder { color: var(--ink-muted); opacity: 1; }
+.fd-panel input[type="text"]:focus { outline: 2px solid var(--ink-name); outline-offset: 0; border-color: transparent; }
+.fd-panel input[type="text"][aria-invalid="true"] { border-color: var(--amber); }
+.fd-panel input.fd-name { display: block; flex: none; width: min(260px, 100%); }
+/* The note that the rule needs a name stands beside the Name field, on
+   its row: it comes and goes without moving the field or anything under
+   it. */
+.fd-named { display: flex; align-items: center; gap: 10px; }
+.fd-named > .fd-needs { flex: 0 1 auto; min-width: 0; margin: 0; align-items: center; white-space: nowrap; }
+.fd-named > .fd-needs > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.fd-named > .fd-needs > .st-bang { margin-top: 0; }
+/* A choice is as wide as its words in bold whether it is chosen or not
+   (data-says, folddialog.js): the choice slk's rule brings, or he
+   presses, moves no other. */
+.fd-panel .st-seg button::after { content: attr(data-says); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+.fd-panel .st-seg button:focus-visible, .fd-more:focus-visible, .fd-cond input[type="checkbox"]:focus-visible, .fd-save:focus-visible { outline: 2px solid var(--ink-name); outline-offset: 1px; }
+/* Where: a channel's name may be 80 characters. Its choice is cut with
+   an ellipsis and says the whole name to the pointer; the other two
+   stay whole, each on one line, and the three stay inside the dialog. */
+.fd-where { display: flex; width: fit-content; max-width: 100%; box-sizing: border-box; }
+.fd-where button { flex: none; white-space: nowrap; }
+.fd-where button[data-where="channel"] { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fd-more { display: inline-flex; align-items: center; gap: 4px; height: 28px; margin-left: -3px; padding: 0 6px 0 2px; border-radius: 7px; font: 500 13px/20px var(--label-face); color: var(--ink-muted); cursor: pointer; }
+.fd-more:hover { color: var(--ink-name); }
+.fd-more > .i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.fd-more[aria-expanded="true"] > .i { transform: rotate(90deg); }
+.fd-rest[hidden] { display: none; }
+.fd-fields:disabled { opacity: .55; }
+
+/* slk's count, and the line as it will look. */
+/* Room for the count and a message's line, so Save stays where it is as
+   the count changes. */
+.fd-match { box-sizing: border-box; min-height: 66px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunk); font: 400 13px/19px var(--label-face); color: var(--ink); }
+.fd-count { margin: 0; }
+/* A rule slk would refuse: its reason stands where the count does, with
+   the page's mark for what it did not take. */
+.fd-count.fd-refused { display: flex; align-items: flex-start; gap: 7px; }
+.fd-count.fd-refused::before { content: '!'; flex: none; width: 15px; height: 15px; margin-top: 0.5px; border: 1.5px solid currentColor; border-radius: 50%; font: 700 10px/15px var(--label-face); text-align: center; color: var(--amber); }
+.fd-count b { font-weight: 600; color: var(--ink-name); }
+.fd-sample { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; white-space: nowrap; color: var(--ink-muted); }
+.fd-sample > .fm-who { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.fd-sample > .fm-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fd-sample > .time { flex: none; position: static; width: auto; visibility: visible; font: inherit; color: inherit; }
+.fd-sample > .i { flex: none; align-self: center; width: 14px; height: 14px; margin-right: -2px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+.fd-said { margin-top: 10px; }
+.fd-said[hidden] { display: none; }
+.fd-foot { flex: none; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+/* Save while it cannot be pressed: dimmed, and the pointer changes
+   nothing on it. */
+.fd-save[aria-disabled="true"] { opacity: .45; cursor: default; }
+.fd-save[aria-disabled="true"]:hover { border-color: var(--amber); }
+
+[data-look="t3"] {
+  .fd-match { background: var(--soft); }
+  .fd-panel input[type="text"] { background: var(--card); }
+  .fd-panel input[type="text"]:focus, .fd-panel .st-seg button:focus-visible, .fd-more:focus-visible, .fd-cond input[type="checkbox"]:focus-visible, .fd-save:focus-visible { outline-color: var(--blue); }
+}

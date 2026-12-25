@@ -52,6 +52,10 @@ type Thread struct {
 	// Statuses is what slk draws after an author's name, by user ID
 	// (status.go).
 	Statuses map[string]PersonStatus
+	// Folds is the reader's rules of Folded messages, by which a
+	// matched message's row is marked (foldrules.go). The zero value
+	// marks none.
+	Folds Folds
 }
 
 // The parts SetThread renders: the column's header, and the messages.

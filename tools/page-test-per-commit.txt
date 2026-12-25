@@ -100,6 +100,8 @@ draftpreview
 searchhere
 press-into-view
 fold
+foldrules
+foldrules-search
 containers
 groups
 layers-given-back

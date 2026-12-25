@@ -255,7 +255,7 @@ func TestT3Slack_NoAnswerInTimeIsExit5(t *testing.T) {
 	t.Cleanup(func() { t3slackAnswerWithin = within })
 	app := &fakeT3Slack{answer: func(gui.CLIRequest) (gui.CLIReply, bool) { return gui.CLIReply{}, false }}
 	stdout, stderr, exit := runT3Slack(t, app, gui.CLIPin, vanKeysLink)
-	want := gui.CLIName + " " + gui.CLIPin + ": " + gui.CLINoAnswerSays() + "\n"
+	want := gui.CLIName + " " + gui.CLIPin + ": " + gui.CLINoAnswerSays(command(t, gui.CLIPin)) + "\n"
 	if exit != gui.CLIExitNoAnswer || stderr != want || stdout != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q; want exit %d and %q", exit, stdout, stderr, gui.CLIExitNoAnswer, want)
 	}
@@ -421,7 +421,7 @@ func TestT3Slack_EveryCommandOfTheTableRuns(t *testing.T) {
 			t.Errorf("%s is in the help and does not run", c.Name)
 		}
 		for _, col := range c.Columns {
-			if t3slackFields[col] == nil {
+			if t3slackFields[col] == nil && t3slackRuleFields[col] == nil {
 				t.Errorf("%s: its help names the field %q, which no line prints", c.Name, col)
 			}
 		}

@@ -1,0 +1,130 @@
+/* Folded messages (foldrules.js): a message a rule folds is one quiet
+   line, a run of them one line that opens to theirs, and each opens in
+   place to the message. Quiet means the small print's colour: nothing
+   here means anything by colour alone. What is new is amber beside the
+   word "new", as the New line is. */
+
+/* ---------- A folded message and its line ---------- */
+/* The chevron stands left of the sender on every message a rule folds,
+   open or shut, and the row makes room for it. */
+.msg > .fm-turn, .msg > .fm-line { display: none; }
+.msg.fm-row, .msg.fm-run { padding-left: 20px; }
+.msg.fm-row > .fm-turn, .msg.fm-run > .fm-turn {
+  display: flex; align-items: center; justify-content: center;
+  position: absolute; left: -2px; top: 0; width: 20px; height: 22px;
+  color: var(--ink-muted); cursor: pointer;
+}
+/* Shut: the line and the time, on one row; the message is not drawn. */
+.msgs > .msg.fm-folded, .msgs > .msg.fm-run { display: flex; align-items: baseline; gap: 8px; }
+.msgs > .msg.fm-folded > .main { display: none; }
+.msg.fm-folded > .fm-line { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; white-space: nowrap; font: 400 14px/22px var(--label-face); color: var(--ink-muted); }
+.fm-line > .fm-who { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.fm-line > .fm-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.msgs > .msg.fm-folded > .time { order: 3; flex: none; visibility: visible; margin-left: 0; }
+/* Its bar is More alone, in the row, before the time: the shape of a
+   run's More (below). */
+.msg.fm-folded > .acts { position: static; order: 2; flex: none; align-self: center; margin: -4px 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--float); box-shadow: none; }
+.msg.fm-folded > .acts button { width: 24px; height: 18px; border-radius: 5px; color: var(--ink-muted); }
+.msg.fm-folded > .acts button:hover { background: none; color: var(--ink-name); }
+/* Opened, its bar stands where every message's does, on its top right
+   corner, but inside its sender's row and no taller than that row: the
+   row above it is a line that reaches the column's right edge, which a
+   bar half above the message would lie over (select.js, placeBar). */
+.msg.fm-row:not(.fm-folded)[data-bar="top"] > .acts { top: 0; padding: 0; }
+.msg.fm-row:not(.fm-folded)[data-bar="top"] > .acts button { height: 20px; }
+.msg.fm-inrun:not(.fm-folded)[data-bar="top"] > .acts { top: 2px; }
+
+/* ---------- A run's line ---------- */
+.msg.fm-run { font: 400 14px/22px var(--label-face); color: var(--ink-muted); white-space: nowrap; cursor: default; }
+.fm-run > .fm-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--ink); }
+.fm-run > .fm-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Its words stand on the line's baseline; the dot is centred beside them. */
+.fm-run > .fm-new { flex: none; display: inline-flex; align-items: baseline; gap: 5px; font-weight: 600; color: var(--amber); }
+.fm-run > .fm-new[hidden] { display: none; }
+.fm-new > .fm-dot { align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--amber-dot, var(--amber)); }
+.fm-run > .fm-span { flex: none; }
+.fm-run > .fm-more {
+  flex: none; align-self: center; display: none; align-items: center; justify-content: center;
+  width: 26px; height: 20px; margin: -4px 0; border: 1px solid var(--line-strong); border-radius: 6px;
+  background: var(--float); color: var(--ink-muted);
+}
+.fm-run:hover > .fm-more, .fm-run.sel.act > .fm-more, .fm-run > .fm-more[aria-expanded="true"] { display: inline-flex; }
+.fm-run > .fm-more:hover { color: var(--ink-name); }
+
+/* ---------- Inside a run ---------- */
+/* Folded away into the run's line: the row keeps its place in the
+   column and takes no room, so what measures the column's rows (page.js,
+   notePlace) still finds them in order. */
+.msgs > .msg.fm-in { height: 0; min-height: 0; margin: 0; padding: 0; overflow: hidden; visibility: hidden; }
+.msgs > .fm-in + .newline { display: none; } /* the New line inside a shut run: its line says how many are new */
+/* The run open: its messages' lines stand under it, set in from it,
+   beside a rule that joins them. */
+.msgs > .msg.fm-inrun { margin-top: 0; margin-left: 13px; padding: 2px 0 2px 30px; border-left: 1px solid var(--line); }
+.msg.fm-inrun > .fm-turn { left: 8px; top: 2px; }
+/* What it follows is named by .fm-run alone: with .msg beside it, every
+   message put in above the first had Chrome restyle each message of the
+   conversation (tools/pagetest/message-change-restyle.mjs). */
+.msgs > .fm-run + .msg.fm-inrun { margin-top: 2px; }
+
+/* ---------- A matched message that mentions the reader ---------- */
+.fm-kept { margin: 0 0 2px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.fm-kept > .i { width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
+.fm-kept > .fm-rule { color: var(--blue); cursor: pointer; }
+.fm-kept > .fm-rule:hover { text-decoration: underline; }
+
+/* ---------- The count in the column's header ---------- */
+/* Two parts in one outline: the count, and the button that shows them
+   all or folds them again. The count's part is filled while they all
+   show, and its words say so: the state is never the fill alone. */
+.fm-chip {
+  flex: none; align-self: center; display: inline-flex; align-items: stretch; margin-left: auto;
+  border: 1px solid var(--line-strong); border-radius: 8px;
+  font: 400 13px/18px var(--label-face); color: var(--ink-muted); white-space: nowrap;
+}
+.fm-chip > .fm-part { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 7px 0 0 7px; }
+.fm-part > .i { width: 14px; height: 14px; }
+.fm-chip.fm-shown > .fm-part { background: var(--sel); color: var(--ink-name); }
+/* One width for "Show" and "Fold": the button does not move under the
+   pointer that pressed it. */
+.fm-chip > .fm-all { box-sizing: border-box; min-width: 56px; padding: 4px 9px; border-left: 1px solid var(--line-strong); border-radius: 0 7px 7px 0; font-weight: 600; text-align: center; color: var(--blue); cursor: pointer; }
+.fm-chip > .fm-all:hover { background: var(--hover); }
+/* The header's own controls stand a fixed gap after it, the header's
+   gap: the room that is left over is all before the count. */
+.head .head-in > .fm-chip ~ .count, .head .head-in > .fm-chip ~ .x, .head .head-in > .fm-chip ~ .cmd-more, #head .head-in > .fm-chip ~ .ts-controls { margin-left: 0; }
+/* A title too long for the room beside the count: the reply count goes
+   first, whole (foldrules.js, fit). */
+.head-in.fm-tight > .count { display: none; }
+
+/* ---------- What More says of the rule ---------- */
+/* Over the menu's rows: which rule, and what it says, wrapped whole.
+   A rule parts the rule's rows from the message's own. */
+.more-says { padding: 6px 14px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); overflow-wrap: anywhere; }
+.more-says b { font-weight: 600; color: var(--ink-name); }
+.more-sep { height: 1px; margin: 4px 0; background: var(--line); }
+
+/* ---------- The toast of a change, with Undo ---------- */
+/* One of the page's toasts, in their stack and their look (toasts.css),
+   with Undo on the right as the pinned move's has it (pinned.css). */
+.fm-undo {
+  flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 9px;
+  border-radius: 6px; border: 1px solid var(--line-strong); cursor: pointer;
+  background: var(--card); font: 500 12.5px/20px var(--label-face); color: var(--ink-bold);
+}
+.fm-undo:hover { background: var(--hover); }
+.fm-undo[hidden] { display: none; }
+.fm-close {
+  position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; background: none; color: var(--ink-muted);
+}
+.fm-close:hover { background: var(--hover); color: var(--ink-bold); }
+.fm-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
+
+[data-look="t3"] {
+  .more-says { margin: 0 -4px 4px; padding: 6px 14px 8px; }
+  .more-sep { margin: 4px -4px; }
+  /* The line's row is the message's own first row there: one height. */
+  .msg.fm-folded > .fm-line, .msg.fm-run { font: 400 13px/22px var(--label-face); }
+  .msg.fm-row > .fm-turn, .msg.fm-run > .fm-turn { left: 0; }
+  .msg.fm-inrun > .fm-turn { left: 10px; }
+  .msgs > .msg.fm-inrun { margin-left: 13px; }
+}

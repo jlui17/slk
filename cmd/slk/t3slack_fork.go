@@ -32,6 +32,11 @@ var t3slackSkill string
 var t3slackRuns = map[string]func(t3slack, gui.CLICommand, t3slackInputs) int{
 	gui.CLIPin:     t3slack.pin,
 	gui.CLIThreads: t3slack.threads,
+	// Folded messages (t3slack_fold_fork.go).
+	gui.CLIFold:      t3slack.fold,
+	gui.CLIFoldRules: t3slack.foldRules,
+	gui.CLIFoldOff:   t3slack.foldTurn,
+	gui.CLIFoldOn:    t3slack.foldTurn,
 }
 
 // t3slackFields is each field a line may hold, by the name a command's
@@ -150,7 +155,7 @@ func (c t3slack) ask(cmd gui.CLICommand, req gui.CLIRequest) (gui.CLIReply, int)
 		c.say(cmd.Name, gui.CLINotRunningSays)
 		return r, gui.CLIExitNotRunning
 	case errors.Is(err, errT3SlackNoAnswer) || (err == nil && r.TimedOut):
-		c.say(cmd.Name, gui.CLINoAnswerSays())
+		c.say(cmd.Name, gui.CLINoAnswerSays(cmd))
 		return r, gui.CLIExitNoAnswer
 	case err != nil:
 		c.say(cmd.Name, gui.CLIBrokenSays)

@@ -241,9 +241,22 @@
         else viewSay('', `No messages in ${conversation()?.name || 'this conversation'} match “${asked}”.`);
       }
       draw();
+      reveal();
       markTerms();
     },
   });
+  // The match slk is on shows whole: a message one of his rules folds
+  // (foldrules.js) opens as the search comes to it, once, so z folds it
+  // again while the search stands.
+  let revealed = '';
+  function reveal() {
+    const on = shows() ? `${cur.place} ${cur.query} ${cur.ts}` : '';
+    if (on === revealed) return;
+    const el = on && document.getElementById(`c-${cur.ts}`);
+    if (on && !el) return;
+    revealed = on;
+    if (el) slk.foldrules.whole(el);
+  }
 
   // ---------- Keys ----------
   const inChannel = () => slk.col === channel && !slk.list?.active() && !slk.pinnedList?.active() && !frameEl.classList.contains('has-view');

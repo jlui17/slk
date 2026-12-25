@@ -225,8 +225,14 @@
         return [{ head: 'Remove which preview?' }, ...got.previews.map((p, i) => ({
           label: p.label, sub: p.label === p.url ? '' : p.url, key: i < 9 ? String(i + 1) : '', run: () => asker.ask(msg, p),
         }))];
+      case 'run':
+        return slk.foldrules.runMore(document.getElementById(at.run));
     }
+    // A message one of the reader's rules matches says which, and lists
+    // what to do about the rule, ahead of its own rows (foldrules.js).
+    const fold = slk.foldrules.more(msg);
     const out = [
+      ...(fold.says ? [{ says: fold.says }, ...fold.rows.map((r) => ({ ...r, rule: true }))] : []),
       { label: 'Copy text', key: 'y', run: () => copyText(msg) },
       { label: 'Copy link', key: 'Y', run: () => copyLink(msg) },
     ];
@@ -246,6 +252,7 @@
       if (a?.applies(msg)) out.push({ label: a.label, key: a.key, run: () => slk.runAction(a) });
     }
     out.push({ label: 'Message shortcuts…', key: '.', run: () => slk.shortcuts.open(msg) }); // shortcuts.js
+    out.push(...(fold.own || []));
     out.push({ label: 'Forward…', key: 'F', apart: true, run: () => slk.forward.open(msg) });
     if (got.own && n('previews')) out.push({ label: n('previews') === 1 ? 'Remove link preview…' : 'Remove a link preview…', key: 'x', apart: true, run: () => previews(msg, { ...got, since: null }) }); // the row's press is the act: it asks at once
     return out;
@@ -277,7 +284,7 @@
       pop.append(p);
       return;
     }
-    if (at.view !== 'main') {
+    if (at.view !== 'main' && at.view !== 'run') {
       const back = document.createElement('button');
       back.type = 'button';
       back.tabIndex = -1;
@@ -288,8 +295,16 @@
       pop.append(back);
     }
     let apart = false;
+    let ofRule = false;
     for (const r of rows()) {
       if (r.head) continue;
+      if (r.says) {
+        pop.append(r.says);
+        continue;
+      }
+      // A rule under the rule's rows parts them from the message's own.
+      if (ofRule && !r.rule) pop.append(Object.assign(document.createElement('div'), { className: 'more-sep' }));
+      ofRule = !!r.rule;
       if (r.reacted) {
         pop.append(reactedRow(r.reacted));
         continue;
@@ -408,7 +423,7 @@
       kb.el()?.click();
     } else if (k === 'Escape' || k === 'ArrowLeft' || k === 'h') {
       stop();
-      if (at.view !== 'main' && at.got) show('main');
+      if (at.view !== 'main' && at.view !== 'run' && at.got) show('main');
       else if (k === 'Escape') close();
     } else if (at.got && rowByKey(k)) {
       stop();
@@ -430,6 +445,12 @@
   // through every swap; it closes once its message is no longer the
   // target (target.js).
   function place(scroll = false) {
+    if (at.run) {
+      // Under its run's line, at the line's right edge.
+      const line = document.getElementById(at.run)?.getBoundingClientRect();
+      if (line) slk.placeLayer(menuLayer, { hang: line.bottom + 4, right: line.right, scroll });
+      return;
+    }
     const el = slk.find(at.msg)?.el;
     if (!el) return;
     const m = el.getBoundingClientRect();
@@ -437,18 +458,49 @@
       .map((e) => e?.getBoundingClientRect().bottom || 0);
     slk.placeLayer(menuLayer, { hang: Math.max(m.top + 14, ...under) + 4, right: m.right, scroll });
   }
-  slk.marks.push({ clear() {}, apply() { if (at) place(); } });
+  slk.marks.push({
+    clear() {},
+    apply() {
+      // A run's line that is gone (its rule off, its messages shown)
+      // takes its menu with it.
+      if (at?.run && !document.getElementById(at.run)) close();
+      else if (at) place();
+    },
+  });
   // After the frame has followed the new width (page.js's media queries).
   addEventListener('resize', () => requestAnimationFrame(() => at && place()));
 
   const menuLayer = slk.layer({ name: 'more', row: () => kb.el(), label: 'the More menu', rank: slk.rank.menu, open: () => !!at, el: () => pop, repeats: ['j', 'k'], target: () => at?.msg, close, place: () => place() });
+
+  // openRun opens the menu for a run's line of folded messages
+  // (foldrules.js), which is several messages and no message: it lists
+  // the rule's rows alone, and asks slk nothing.
+  function openRun(line) {
+    close();
+    if (!select(line)) return;
+    line.closest('.stream').append(pop);
+    at = { msg: null, run: line.id, got: {}, view: 'run', listed: false };
+    pop.dataset.of = line.id;
+    redrawSelection();
+    pop.hidden = false;
+    draw();
+    place();
+    slk.cursor(pop, null, { scroll: false });
+    slk.keyline();
+  }
+  for (const col of [thread, channel]) {
+    col.addEventListener('click', (e) => {
+      const b = e.target.closest('.fm-more');
+      if (b) (at?.run === b.parentElement.id ? close : openRun)(b.parentElement);
+    });
+  }
   menuLayer.mode = slk.mode({
     active: () => !!at,
     hints: () => [
       { keys: ['↑', '↓'], label: at.view === 'reacted' ? 'Scroll' : 'Move' },
       // Who reacted lists people, with nothing to choose.
       ...(at.view === 'reacted' ? [] : [{ keys: ['↵'], label: 'Choose', run: () => kb.el()?.click() }]),
-      { keys: ['Esc'], label: at.view === 'main' ? 'Close' : 'Back', run: () => (at.view === 'main' ? close() : show('main')) },
+      { keys: ['Esc'], label: at.view === 'main' || at.view === 'run' ? 'Close' : 'Back', run: () => (at.view === 'main' || at.view === 'run' ? close() : show('main')) },
     ],
   });
 
@@ -545,7 +597,20 @@
     group,
     icon: '<circle cx="3.5" cy="8" r=".9"/><circle cx="8" cy="8" r=".9"/><circle cx="12.5" cy="8" r=".9"/>',
     applies: usable,
-    run: (msg) => (at && at.msg.id === msg.id ? close() : open(msg)),
+    run: (msg) => (at?.msg?.id === msg.id ? close() : open(msg)),
+  });
+  slk.action({
+    name: 'more-of-run',
+    // All keys has one line for M: the label is the message's.
+    label: 'More for this message…',
+    inActions: () => 'More for these folded messages…',
+    hint: 'More',
+    key: 'M',
+    order: 80,
+    line: 25,
+    group,
+    applies: (msg) => !msg && !!slk.foldrules.runAt(),
+    run: () => openRun(slk.foldrules.runAt()),
   });
 
   // key registers a key of slk's that acts on the selected message

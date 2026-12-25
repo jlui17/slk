@@ -53,6 +53,12 @@ type renderer struct {
 	timeline bool
 
 	press *pressing // the message's buttons slk can press (press.go)
+
+	// fold is set in the parts whose messages fold (the thread, the
+	// channel), and mentionsReader while a message is drawn, once one of
+	// its mentions is the reader's (foldrules.go).
+	fold           *folding
+	mentionsReader bool
 }
 
 func esc(s string) string { return html.EscapeString(s) }
@@ -106,7 +112,7 @@ func channelName(t Thread) string {
 // the page can tell another thread from a change to this one, and the
 // page's actions can name it.
 func renderThread(t Thread) (string, map[string]imageRef) {
-	r := &renderer{t: t, images: map[string]imageRef{}, timeline: true}
+	r := &renderer{t: t, images: map[string]imageRef{}, timeline: true, fold: &folding{}}
 	var b strings.Builder
 	if t.ThreadTS == "" {
 		b.WriteString(`<div class="msgs" data-team="" data-thread=""><p class="empty">No thread is open in slk. Open one and it shows here.</p></div>`)
@@ -232,6 +238,17 @@ func (r *renderer) bodyText(m core.MessageItem, edited bool) string {
 func (r *renderer) message(m core.MessageItem, cont bool) string {
 	var b strings.Builder
 	r.press = pressingOf(m)
+	// The body and the attachments are drawn first: a rule of Folded
+	// messages reads the drawn text, and whether a mention in either is
+	// the reader's (foldrules.go).
+	r.mentionsReader = false
+	body := r.bodyText(m, m.ShowsEditedMark())
+	// What stands under the text: files, reactions, the thread's replies.
+	var under strings.Builder
+	for _, la := range m.LegacyAttachments {
+		under.WriteString(r.legacyAttachment(la))
+	}
+	fold, cont := r.foldRow(m, cont, body)
 	class := "msg"
 	if cont {
 		class += " cont"
@@ -262,7 +279,7 @@ func (r *renderer) message(m core.MessageItem, cont bool) string {
 	if r.timeline {
 		row = ` data-timeline-row-kind="message"`
 	}
-	fmt.Fprintf(&b, `<article class="%s" id="%s%s"%s>`, class, id, esc(m.TS), row)
+	fmt.Fprintf(&b, `<article class="%s" id="%s%s"%s%s>`, class, id, esc(m.TS), row, fold)
 	switch {
 	case pending: // the word stands where its time will
 		b.WriteString(sendingMark)
@@ -288,12 +305,7 @@ func (r *renderer) message(m core.MessageItem, cont bool) string {
 	} else {
 		b.WriteString(`<div class="body">`)
 	}
-	b.WriteString(r.bodyText(m, m.ShowsEditedMark()))
-	// What stands under the text: files, reactions, the thread's replies.
-	var under strings.Builder
-	for _, la := range m.LegacyAttachments {
-		under.WriteString(r.legacyAttachment(la))
-	}
+	b.WriteString(body)
 	for _, f := range m.Attachments {
 		under.WriteString(r.file(f))
 	}

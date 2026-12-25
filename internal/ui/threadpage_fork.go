@@ -55,9 +55,12 @@ type threadPage struct {
 	// slk's focus where it is while it lands (threadpage_links_fork.go):
 	// a move is that one while it is slk's pendingLinkNav.
 	linkNav *pendingLinkNav
-	header  pageHeader   // slk's commands on the headers (threadpage_commands_fork.go)
-	toasts  pageToasts   // slk's toasts about the page's actions (threadpage_toasts_fork.go)
-	cli     pageCLI      // the commands a shell sent (threadpage_cli_fork.go)
+	header  pageHeader // slk's commands on the headers (threadpage_commands_fork.go)
+	toasts  pageToasts // slk's toasts about the page's actions (threadpage_toasts_fork.go)
+	cli     pageCLI    // the commands a shell sent (threadpage_cli_fork.go)
+	// folds is the reader's rules of Folded messages
+	// (threadpage_foldrules_fork.go).
+	folds   pageFoldRules
 	inbox   pageInbox    // the Inbox (threadpage_inbox_fork.go)
 	pinned  pagePinned   // the pinned threads' sidebar (threadpage_pinned_fork.go)
 	preview pagePreviews // the draft preview's conversions (threadpage_draftpreview_fork.go)
@@ -130,6 +133,7 @@ var threadPageParts = []func() pagePart{
 	func() pagePart { return &workspacesPart{} },
 	func() pagePart { return &paneSwitchPart{} },
 	func() pagePart { return &marksPart{} },
+	func() pagePart { return &foldRulesPart{} },
 	func() pagePart { return &profilePart{} }, // threadpage_people_fork.go
 	func() pagePart { return &peoplePart{} },
 	func() pagePart { return &presencePart{} },
@@ -419,6 +423,8 @@ var reduceThreadPage reducerFunc = func(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	case cliReadMsg:
 		a.reduceCLIRead(m)
 		return nil, true
+	case cliFoldReadMsg:
+		return a.reduceCLIFoldRead(m), true // threadpage_clifold_fork.go
 	}
 	return reduceFollow(a, msg) // threadpage_session_fork.go
 }
@@ -482,6 +488,7 @@ type threadPageFed struct {
 	chType    string // the header names a direct message without a #
 	content   int64  // the panel's ContentVersion: a cursor move leaves it
 	day       int    // so "Today" and "Yesterday" move on at midnight
+	folds     uint64 // the rules of Folded messages: a change of them folds other rows
 }
 
 // threadPart feeds the thread's header and messages.
@@ -498,6 +505,7 @@ func (t *threadPart) feed(a *App) {
 		chType:    a.threadPanel.ChannelType(),
 		content:   a.threadPanel.ContentVersion(),
 		day:       a.threadPage.day,
+		folds:     a.threadPage.folds.gen,
 	}
 	if fed == t.fed {
 		return
@@ -527,5 +535,6 @@ func (t *threadPart) feed(a *App) {
 		SelfName:     a.userNameFor(a.currentUserID),
 		Images:       a.imageCtx.Policy,
 		Statuses:     a.pageStatuses(a.threadPanel.ParentMsg(), a.threadPanel.Replies()), // threadpage_status_fork.go
+		Folds:        a.pageFolds(),                                                      // threadpage_foldrules_fork.go
 	})
 }

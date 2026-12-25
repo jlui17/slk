@@ -61,6 +61,7 @@ type channelPageFed struct {
 	thread    string // the open thread and its newest reply: its last-reply time
 	today     int    // yyyymmdd: a day's change moves "Today" and the last-reply times
 	pinned    uint64 // the pinned threads' generation: their words on the replies line
+	folds     uint64 // the rules of Folded messages: a change of them folds other rows
 }
 
 // channelPart feeds the channel column's header and messages: the
@@ -82,6 +83,7 @@ func (c *channelPart) feed(a *App) {
 		channelID: a.activeChannelID,
 		pane:      pane,
 		today:     a.threadPage.day,
+		folds:     a.threadPage.folds.gen,
 	}
 	if fed.teamID != c.fed.teamID || fed.channelID != c.fed.channelID || fed.pane != c.fed.pane {
 		c.window = channelWindow
@@ -134,6 +136,7 @@ func (c *channelPart) feed(a *App) {
 		SelfName:     a.userNameFor(a.currentUserID),
 		Images:       a.imageCtx.Policy,
 		Statuses:     a.pageStatuses(core.MessageItem{}, window), // threadpage_status_fork.go
+		Folds:        a.pageFolds(),                              // threadpage_foldrules_fork.go
 	})
 }
 

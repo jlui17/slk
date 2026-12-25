@@ -176,9 +176,12 @@ for (const x of slk.settingList) {
   if (!sec) listed.push((sec = [x.section, []]));
   sec[1].push(x.key);
 }
-const lastRow = `row:${listed.at(-1)[1].at(-1)}`;
-check('its sections and their rows are the settings slk lists, in its order: Appearance with Mode, Theme and Look first',
-  same(s.sections, listed) && same(listed[0], ['Appearance', ['page.mode', 'page.theme', 'page.look']]), s.sections);
+// Under the settings stands the section of Folded messages (foldrules.mjs
+// holds it): its rules are no setting, and with none its one stop is New
+// rule, the last of the sheet.
+const lastRow = 'fold:new';
+check('its sections and their rows are the settings slk lists, in its order: Appearance with Mode, Theme and Look first; then Folded messages, which holds no setting',
+  same(s.sections, [...listed, ['Folded messages', []]]) && same(listed[0], ['Appearance', ['page.mode', 'page.theme', 'page.look']]), s.sections);
 check('the theme picker lists Built-in (Default, then the five palettes; no tile for a mode) over Custom, with none of his own yet',
   same(s.groups, ['Built-in', 'Custom']) && same(s.builtin, ['default', 't3-chat', 'grove', 'ocean', 'ember', 'iris']) && s.none === 'No custom themes yet.', [s.groups, s.builtin, s.none]);
 check('under Custom one line says what Add takes and names the folder slk saves it in', s.help === `Add takes one .json theme file. slk saves it in ${SAVED}.`, s.help);
@@ -211,7 +214,7 @@ s = await st();
 check('j past the last row of tiles reaches the next row, Look', s.at === 'row:page.look', s.at);
 check('... where the key line says what Enter does on a control of two values, Change, never the other value bare, and h and l are not offered', same(await line(), ['jk Move', '↵ Change', 'Esc Close']), await line());
 await key('G');
-check('G goes to the last row', (await st()).at === lastRow, (await st()).at);
+check('G goes to the last stop, New rule', (await st()).at === lastRow, (await st()).at);
 // The two g's come within the 600 ms the page allows between them: the
 // second is sent without the wait a key of this file has before it.
 await tab.key('g');

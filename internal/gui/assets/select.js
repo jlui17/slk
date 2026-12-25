@@ -21,14 +21,32 @@ const picked = new Map(); // column (a .stream-in) -> its selected message's ele
 // keyboard is in the view.
 const showing = (col) => !!col?.isConnected && col.closest('.col').getClientRects().length > 0;
 
+// stops is the rows of col the selection moves over: its messages, and
+// the lines of its runs of folded messages (foldrules.js), which are no
+// messages; a message folded away inside a run's line is no stop.
+const stops = (col) => [...col.querySelectorAll('article.msg:not(.fm-in), .fm-run')];
 function messageEls() {
-  return [...slk.col.querySelectorAll('article.msg')];
+  return stops(slk.col);
 }
 
-slk.selected = () => slk.message(picked.has(slk.col) && document.getElementById(picked.get(slk.col)));
-// pickedIn is the id of col's selected message, kept through a swap,
-// which takes the .sel class off for a moment (slk.marksOff).
-slk.pickedIn = (col) => picked.get(col) || '';
+// at is the id of the row col's selection is on: the selected row, or
+// the row that stands for it while Folded messages draws it elsewhere
+// (foldrules.js, stands): its run's line while the message is folded
+// away into one, the run's first message while a run's line is not
+// drawn. What is selected stays what his act selected.
+const at = (col) => {
+  const id = picked.get(col) || '';
+  return (id && slk.foldrules?.stands(id)) || id;
+};
+// selected is the selected message. With the selection on a run's line
+// there is none: no key of a message acts on several.
+slk.selected = () => {
+  const el = document.getElementById(at(slk.col));
+  return slk.message(el && el.matches('article.msg') && el);
+};
+// pickedIn is the id of the row col's selection is on, kept through a
+// swap, which takes the .sel class off for a moment (slk.marksOff).
+slk.pickedIn = (col) => at(col);
 
 function redrawSelection() {
   selection.clear();
@@ -39,6 +57,7 @@ function redrawSelection() {
 // reader's act or with since (slk.may); it says whether it did.
 function select(el, since = null) {
   if (!el || !slk.may(since)) return false;
+  slk.foldrules?.reveal(el); // one folded away inside a run's line shows first
   // d's file link on another message lets go, or Enter would download
   // the old message's file.
   const on = document.activeElement;
@@ -60,7 +79,7 @@ function select(el, since = null) {
 // that leaves any other way (selection.apply).
 slk.selectInPlaceOf = (el) => {
   const col = el?.closest('.stream-in');
-  if (!col || col !== slk.col || picked.get(col) !== el.id || inField()) return;
+  if (!col || col !== slk.col || at(col) !== el.id || inField()) return;
   const all = messageEls();
   const i = all.indexOf(el);
   if (select(all[i + 1] || all[i - 1])) return;
@@ -88,7 +107,7 @@ slk.toEnd = (s) => slk.ownScroll(s, (x) => { x.scrollTop = x.scrollHeight; });
 // newest selects col's newest message and puts the column at its end: G,
 // and a press on the column's new-messages button (toend.js).
 slk.newest = (col) => {
-  if (select([...col.querySelectorAll('article.msg')].at(-1))) slk.toEnd(col.closest('.stream'));
+  if (select(stops(col).at(-1))) slk.toEnd(col.closest('.stream'));
 };
 
 // move steps the selection by d messages, to the ends with ±Infinity.
@@ -100,7 +119,7 @@ slk.newest = (col) => {
 function move(d) {
   const all = messageEls();
   if (!all.length) return;
-  let i = all.findIndex((el) => el.id === picked.get(slk.col));
+  let i = all.findIndex((el) => el.id === at(slk.col));
   if (d === -Infinity) i = 0;
   else if (d === Infinity || i < 0) i = all.length - 1;
   else i = Math.max(0, Math.min(all.length - 1, i + d));
@@ -118,8 +137,10 @@ slk.key('G', () => move(Infinity), { label: 'Newest', group: 'Move' });
 // bar is the buttons of the actions that apply to a message: none on a
 // message slk is still sending.
 function bar(el) {
+  if (!el.matches('article.msg')) return null; // a run's line has its own More
   const msg = slk.message(el);
-  const acts = msg.pending ? [] : slk.actions.filter((a) => a.icon && a.applies(msg));
+  // A folded message's line has room for More alone, which lists the rest.
+  const acts = msg.pending ? [] : slk.actions.filter((a) => a.icon && a.applies(msg) && (a.name === 'more' || !el.matches('.fm-folded')));
   if (!acts.length) return null;
   const b = document.createElement('div');
   b.className = 'acts';
@@ -159,7 +180,8 @@ const selection = {
   },
   apply() {
     const bars = new Map(); // message -> its bar
-    for (const [col, id] of picked) {
+    for (const col of [...picked.keys()]) {
+      const id = at(col);
       const el = document.getElementById(id);
       if (!el || !col.contains(el)) {
         picked.delete(col);
@@ -174,7 +196,7 @@ const selection = {
     if (hovered && !hovered.isConnected) hovered = document.getElementById(hovered.id);
     const one = (t ? slk.find(t)?.el : null) || hovered;
     if (one) bars.set(one, bar(one));
-    else for (const id of picked.values()) bars.set(document.getElementById(id), bar(document.getElementById(id)));
+    else for (const col of picked.keys()) bars.set(document.getElementById(at(col)), bar(document.getElementById(at(col))));
     const had = barred;
     barred = new Set([...bars].filter(([, b]) => b).map(([el]) => el.id));
     for (const old of document.querySelectorAll('.msg > .acts')) {
@@ -235,8 +257,9 @@ addEventListener('resize', () => {
 });
 slk.marks.push(selection);
 
-// pressSelects is the message a press on target selects when it lands: a
-// click on a message selects it; a click on a link, a button or an
+// pressSelects is the row a press on target selects when it lands: a
+// click on a message, or on the line of a run of folded messages
+// (foldrules.js), selects it; a click on a link, a button or an
 // image's link does what it does, and dragging over text to copy it
 // selects nothing. A click lands it here, and a key while the button is
 // still down lands it first (page.js, keyEndsPress), so the two select
@@ -244,7 +267,7 @@ slk.marks.push(selection);
 slk.pressSelects = (target) => {
   if (!target?.closest || target.closest('a, button, input, textarea, label, .acts')) return null;
   if (getSelection().toString()) return null;
-  return target.closest('.stream-in article.msg');
+  return target.closest('.stream-in article.msg, .stream-in .fm-run');
 };
 for (const col of document.querySelectorAll('.stream-in')) {
   col.addEventListener('click', (e) => {

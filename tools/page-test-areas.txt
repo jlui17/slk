@@ -100,6 +100,8 @@ header-menu-place
 threadkey
 zoom
 fold
+foldrules
+foldrules-search
 containers
 read
 views

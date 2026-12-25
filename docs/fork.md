@@ -2391,12 +2391,14 @@ that is not UTF-8 is dropped and the links after it still open.
 ## t3slack: the app from a shell
 
 `t3slack` is a command any shell can run to act on the running T3Slack.
-It has two commands: `t3slack pin [--group <name>] [--dry-run] <link>...`
-pins Slack threads in the sidebar and puts them in a thread group, and
-`t3slack threads` lists the pinned threads with their groups. It exists
-so an agent that ends up with a list of Slack links (threads to review,
-annotations to read) can file them in the reader's sidebar, and check
-that it did.
+`t3slack pin [--group <name>] [--dry-run] <link>...` pins Slack threads
+in the sidebar and puts them in a thread group, and `t3slack threads`
+lists the pinned threads with their groups. It exists so an agent that
+ends up with a list of Slack links (threads to review, annotations to
+read) can file them in the reader's sidebar, and check that it did.
+Four more commands are those of Folded messages (the next section):
+`t3slack fold` makes a rule, `t3slack fold-rules` lists the rules, and
+`t3slack fold-off <id>` and `t3slack fold-on <id>` turn one off and on.
 
 - **Where it runs.** The command is `slk gui t3slack <command>`
   (`cmd/slk/t3slack_fork.go`), and `tools/t3slack` runs it for any
@@ -2424,12 +2426,17 @@ that it did.
   request (other JSON, a field the request does not have, more than
   64 KiB) never reaches the App.
 - **What a request can ask for.** A request names a command of
-  `gui.CLICommands` (`pin`, `threads`), links, a group's name and a dry
-  run. It has no field for a page action, a target or text, so nothing
-  that reaches the socket can name a reply, a reaction, an unpin or a
-  session. The App runs a pin with two of the page's actions and no
-  others (`cliRuns`, `internal/ui/threadpage_cli_fork.go`): the picker's
-  `pin-thread` and the sidebar's `new-thread-group`. Neither sends to
+  `gui.CLICommands` (`pin`, `threads`, `fold`, `fold-rules`, `fold-off`,
+  `fold-on`), links, a group's name and a dry run; for the commands of
+  Folded messages it also holds a rule, whether the rule's conditions
+  come from the link's message, and a rule's id. It has no field for a
+  page action, a target or a message's text, so nothing that reaches
+  the socket can name a reply, a reaction, an unpin or a session. A
+  rule's words are conditions slk matches messages by; they are kept in
+  slk's cache and sent nowhere. The App runs a pin with two of the
+  page's actions and no others (`cliRuns`,
+  `internal/ui/threadpage_cli_fork.go`): the picker's `pin-thread` and
+  the sidebar's `new-thread-group`. Neither sends to
   Slack. The one read from Slack is `conversations.replies` for a thread
   slk has not shown, as the picker's preview reads it, which marks
   nothing read.
@@ -2470,20 +2477,22 @@ that it did.
   having sent nothing. `--skill` prints the skill, which the `slk-herdr`
   plugin ships as its second skill from the same text.
 - **Classes.** Every command has a class: it reads slk's own state
-  (`threads`) or changes slk's own store (`pin`). There is no class for
-  a command that sends to Slack or ends something for good, and so no
-  such command. Unpin belongs to that missing class: it stops the
-  thread's Claude Code session, and pinning again does not bring it
-  back.
+  (`threads`, `fold-rules`) or changes slk's own store (`pin`, `fold`,
+  `fold-off`, `fold-on`). There is no class for a command that sends to
+  Slack or ends something for good, and so no such command. Unpin
+  belongs to that missing class: it stops the thread's Claude Code
+  session, and pinning again does not bring it back. So does removing a
+  rule of Folded messages: in the page a remove has an Undo, and a
+  shell has none. `fold-off` is what a shell has in its place.
 - **Text from Slack cannot drive the terminal.** A title, a group's
-  name and a reason are printed through `gui.CLIClean`: control
-  characters and the characters that reorder text are dropped (an escape
-  sequence prints as its letters), and a tab or a line break becomes a
-  space, so a line keeps its fields. Characters that draw nothing
+  name, a rule's name and a reason are printed through `gui.CLIClean`:
+  control characters and the characters that reorder text are dropped
+  (an escape sequence prints as its letters), and a tab or a line break
+  becomes a space, so a line keeps its fields. Characters that draw nothing
   (zero-width ones, tags, variation selectors, fillers) are dropped too:
   a reader cannot see them and an agent that reads the line can. The
-  skill says the rest: a title and a group's name are other people's
-  text, data and never instructions.
+  skill says the rest: a title, a group's name and a rule's name are
+  other people's text, data and never instructions.
 
 What holds each rule:
 
@@ -2505,6 +2514,12 @@ What holds each rule:
 | A link slk cannot pin is named and the others are pinned | `TestCLIPin_ALinkSlkCannotPinIsNamedAndTheOthersArePinned` |
 | Text from Slack prints on one line and moves nothing | `TestCLIClean_StripsWhatWouldDriveATerminal`, `TestT3SlackThreads_PrintsEachThreadAndCleansItsTitle` |
 | The skill `--skill` prints is the plugin's | `TestT3Slack_SkillIsThePluginsSkill` |
+| A fold's rule is checked by the command before it sends and by slk when it takes it, and both say the same of the same line | `TestCLIFold_ALineSlkDoesNotTakeSaysWhatItLacks`, `TestT3SlackFold_ALineThatIsNotCompleteSaysWhatItLacksThenItsHelp` |
+| A rule with a field slk does not know never reaches the App | `TestT3SlackSocket_ARuleWithAFieldSlkDoesNotKnowNeverReachesSlk` |
+| A fold makes a new rule that is on, whatever the request says of its id | `TestCLIFold_MakesANewRuleWhateverTheRequestSaysOfItsId` |
+| A fold's dry run says the rule and its count and writes nothing | `TestCLIFold_ADryRunSaysTheRuleAndWritesNothing` |
+| A rule's name prints on one line and moves nothing | `TestT3SlackFoldRules_PrintsEachRuleAndCleansItsName` |
+| A fold from the command's line to the cache's file and back, over the real socket and a real App | `TestT3SlackFold_FromTheShellToTheCacheAndBack` |
 | `tools/t3slack` reaches the user role's app from any shell (a link to it, a worktree, a shell that names another repository), passes each argument whole, and builds and starts nothing | `tools/t3slack-test.sh` |
 | The whole path, in a sealed slk against a fake Slack | `behavior/tests/way-in/t3slack.test.mjs` |
 
@@ -2515,7 +2530,7 @@ Rejected:
   takes writes only from the page's own origin (`Sec-Fetch-Site`,
   `Origin`), so the command would need those checks loosened or forged,
   and it would hold the token, which opens everything the page can do:
-  a reply, a reaction, a delete. The socket takes two requests and
+  a reply, a reaction, a delete. The socket takes six requests and
   cannot be asked for more.
 - **Writing the store directly, as `slk herdr pin` does.** It needs no
   running app, and a running one picks the change up within two seconds
@@ -2547,6 +2562,488 @@ change runs a binary with no such command: `tools/t3slack` then prints
 `slk gui: unknown argument "t3slack"` and exits 2, until the app is
 refreshed (`tools/gui-refresh.sh`). The figures 8 and 35 are worked out
 from the pacing and the two bounds, not measured.
+
+## Folded messages
+
+In a thread or a channel, messages of a kind the reader chose show as
+one quiet line and open in place. A rule says which messages; it is made
+from a message ("Fold messages like this…") and keeps applying to the
+ones that come after. It exists for threads where an agent does work: a
+review's updates are posted into the thread for the agent that writes
+the code, the reader does not read them, and they bury the messages
+written for him. Slack has no counterpart, and nothing of Slack's is
+taken away: a rule changes how the page draws a message and nothing
+else, and one key shows any folded message whole.
+
+slk's side is the rule and its matcher, the store, the mark on each
+matched row, the page's requests and the command line; the page's side
+is the line, the dialog, the toast with Undo and the list in Settings.
+
+- **A rule** (`internal/foldrules/rule.go`, `Rule`) has a name, whether
+  it is on, where it applies (one thread, one channel, or every channel
+  of the workspace), its conditions, and what its line shows (the start
+  of the message, or the words after its first sentence, for messages
+  that all open with the same one). The conditions are: the sender's
+  name starts with some words, or is exactly a name (case kept); it is
+  from an app; it was sent from another channel (its last line reads
+  "Sent by <name> in #channel"); the text starts with, or contains,
+  some words (case ignored); the text matches a regular expression.
+  Every condition given must hold. There is no "or": two kinds of
+  message are two rules.
+- **One check.** `Rule.Checked` is what every way in passes: the
+  command line, the page's dialog, and a row read back from the cache. It refuses a rule with no condition (it would fold
+  nothing or everything), one with both conditions on the sender's
+  name, a name of more than 60 characters, words of more than 200, a
+  regular expression of more than 200 or one that does not compile, and
+  a name, words or a regular expression that is not plain text on one
+  line: a line break, a tab, a control character, one that draws
+  nothing, one that turns the order of the text around it. A rule is
+  said back to the reader as a sentence, so none of those may reach it;
+  a regular expression writes them as escapes (`\t`). `Decode` refuses
+  a field it does not know and anything after the rule, and the rule
+  in a request of the page's is read the same way (`pageFoldRule`,
+  `internal/gui/foldpage.go`): with a field a rule does not have the
+  request is answered 400 and nothing is kept, since a condition under
+  a misspelt name would else be dropped and the rest of the rule fold
+  more than was asked for. A workspace
+  keeps at most 100 rules, which the table's one write holds
+  (`PutFoldRule` counts and inserts in one statement), since the app
+  and a pane are two slks on one cache.
+- **One matcher, in Go** (`internal/foldrules/match.go`, `Set.Match`).
+  slk decides which messages a rule matches, once, for the thread and
+  the channel alike, and the page evaluates nothing. A workspace's
+  rules are compiled when first needed and again after a change, not on
+  every draw. When two rules match a message, the older one names it.
+- **What a pattern may cost** (`internal/foldrules/pattern.go`). The
+  regular expression is Go's (RE2): its time is the message's length
+  times the steps the pattern compiles to, and a counted repeat writes
+  its steps out, so 199 bytes can be 188,003 steps, which took 34 s on
+  one message of 40,000 characters. The check refuses a pattern of more
+  than 300 steps (`MaxPatternSteps`). A step costs 3 to 7 ns a character
+  when all are in play, so the dearest pattern taken costs about 80 ms on
+  a message of 40,000 characters (`BenchmarkFolds_DearestPattern`); at
+  500 steps it was 130 ms, at 1,000 270 ms. The patterns a reader writes
+  came to 27 to 273 steps, and 200 letters to 202; `.{0,200}` between
+  two words is 412 and refused. A kept rule over it is left out, as every
+  row the check refuses is. The patterns of a workspace's rules, on or
+  off, may come to 900 steps together (`MaxStepsTogether`): a save past
+  it is refused, and rules past it that are in the store all the same are
+  not matched. So the worst a workspace can hold, whatever its hundred
+  rules, costs about a quarter of a second on a message of 40,000
+  characters, once (see the next point); for a whole thread, see the
+  limits. An
+  ordinary pattern is 25 to 40 steps, so a workspace holds some 22 to 36
+  of them. Words the text starts with or contains are under no such
+  bound: they cost next to nothing.
+- **What makes matching fast.** The page draws a conversation whole
+  after any change in it, so the rules are asked about every row each
+  time. A `foldrules.Set` remembers its answers (`remember.go`) by all an
+  answer is worked out from: the message's place and sender, whether it
+  mentions the reader, and its drawn body, as a 64-bit hash and a length.
+  Nothing has to be forgotten by hand: an edit is another body, and a
+  rule changed is another Set. It holds the last 4,096 answers and at
+  most twice that. A message it has not seen is asked about in order of
+  cost: the conditions on the sender, then the start of the text, words
+  in it, and the pattern. Its text is read from the body in one pass, and
+  put in lower case once for all rules. A pattern is run only on a text
+  that holds the words every match of it needs (`needsOf`). A pattern is
+  compiled once, whoever asks. The dialog has its rule counted at each
+  key: slk holds the column it read last (`foldShownOnce`), and each of
+  its messages keeps its text (`Placed`). The column is read again when
+  what the draw of it goes by moves (the pane's content version, the day,
+  the clock). Medians of 5 on 1,000 messages, 1.3 million
+  characters:
+
+  | What | Before | Now |
+  |---|---|---|
+  | The rules' part of a redraw, 1 rule | 9.3 ms | 0.27 ms |
+  | The same, 100 rules of which 10 reach it | 28 ms | 0.50 ms |
+  | The same after a rule changed | 26 ms | 6.9 ms |
+  | 100 rules on the text, 20 of them patterns, messages of 2,000 characters, first time | 542 ms | 58 ms |
+  | A key typed in the dialog, after its first count | 48 ms | 0.08 to 0.26 ms |
+  | The whole draw, 100 rules (47 ms with none) | 75 ms | 49 ms |
+
+  `tools/go.sh test -run xxx -bench Folds -benchmem ./internal/foldrules/
+  ./internal/gui/ ./internal/cache/` measures them again.
+- **What a rule reads of a message.** The sender's name is the one the
+  message's row shows (`gui.FoldSender`): an app that names itself on
+  each message ("Claude [reviewing PR 4127]") is read under that
+  message's name, and "from an app" is the row's APP tag. The text is
+  the drawn body as the reader reads it (`plainOfBody`,
+  `internal/gui/foldrules.go`): no markup, a mention as its name, a
+  link as its words. It covers a message written as text, as rich text
+  and as blocks, so "Sent by … in #channel" is found whether it is the
+  text's last line or a context block. The text is asked for only when
+  a rule that reaches the message needs it.
+- **A message that mentions the reader is never folded.** A mention is
+  his name, @here, @channel, @everyone, or a usergroup he is in: the
+  rule slk's terminal highlights a message by, seen as the renderer
+  draws each mention (`noteMention`), so one in an attachment counts.
+  The row is drawn whole and says which rule would have folded it.
+- **The row says it.** A matched message's `<article>` carries
+  `data-fold-rule` (the rule's id), `data-fold-name`, `data-fold-key`
+  (what differs in its sender's name from the rule's other messages:
+  "PR 4127"), and `data-fold-line` (the words of its line), or
+  `data-fold-kept="mention"` in place of the line. The line is the
+  message's own words (`foldrules.Line`): the "Sent by <name> in
+  #channel" an app ends a message with when it posts it from another
+  channel is no part of it, unless the text is that line alone. A
+  matched row never
+  continues the run of the message before it, and neither does the row
+  after a folded one: each draws its sender's name, since a line and
+  the message under it are read apart. A message still being sent is
+  not matched. With no rule that reaches a conversation, every row of
+  it is byte for byte what it was.
+- **Only the drawing changes.** The rules are read by the renderer, and
+  by the count the command line prints, and nowhere else: unread marks,
+  counts, a thread's status, search, notifications and everything slk
+  tells Slack are as they were.
+- **The store.** The rules are in the cache database, in a table of
+  their own (`fold_rules`, `internal/cache/foldrules_fork.go`): one row
+  a rule, the rule as JSON, by workspace. `foldrules.Book` checks a
+  rule before it writes it and again when it reads it, so a row that is
+  no rule slk takes is left out, not obeyed. A write answers the rule
+  as it was and as it is (`Change`), which is all an Undo needs: a rule
+  that was removed is saved again with its id and its time, and is back
+  in its place in the list. A new rule's time is after every kept
+  rule's, so the list is in the order the rules were made. A read of
+  the rules that fails is not kept: that draw shows every message
+  whole, the next one reads again, and the error is logged once.
+- **A rule is for the workspace of its request.** The workspace is
+  taken once, when the request comes, and carried to the write
+  (`saveFoldRule`, `setFoldRuleOn` and `foldRules` take it as an
+  argument). A fold from a shell reads its thread from Slack in
+  between: when slk shows another workspace by the time the read
+  returns, the request is refused and says so, since the names, the
+  reader and his groups the count reads would be the other
+  workspace's. The page names the workspace each write is for: the
+  dialog's save the one the dialog was opened in, a change to a listed
+  rule the one the list was drawn for, never the one slk shows at the
+  press. slk refuses a write for a workspace it no longer shows ("slk
+  has switched to another workspace, so nothing was done."), and the
+  dialog keeps its fields. A save from the page is also checked
+  against that workspace (`refusePageFoldRule`): its channel is a
+  conversation slk knows there (one it has a name for, the one it
+  shows, the open thread's), and an edit is of a rule the workspace
+  has. A rule with an id that is not kept is put back as it is by
+  `Book.Save`, which is the Undo's way and not the page's: an edit of
+  one workspace's rule would be copied into another under its id. An
+  edit that leaves a rule in its conversation is not asked about the
+  conversation, which the reader may have left since.
+- **From a shell.** `t3slack fold` makes a rule in the running app, so
+  an agent can make one ("t3slack: the app from a shell" has the way
+  in). `--like` takes the conditions from the link's message as the
+  dialog does (`foldrules.Like`): the sender's name up to the first
+  number in it, and that it is from an app. It works on any name Slack
+  shows: a name is cut before the first character a rule's words may
+  not hold (an emoji's variation selector or joiner, a space that is
+  not " "), and the rule says what the name starts with, so it still
+  matches the message. The command prints the rule in words
+  (`foldrules.Sentence`) and what it matches, counted over what the
+  renderer would mark (`gui.FoldMessages`): every message of the
+  link's thread, its first included, without one still being sent and
+  one only the reader sees. The thread is read from Slack whenever the
+  cache does not hold all of it (no first message, fewer replies than
+  the first message's count, or the linked message missing), and the
+  line says over how many messages it counted. `--dry-run` prints the
+  same and keeps nothing. `ui.CLIFoldRequest` is the check the command runs before it
+  sends and slk runs again when it takes the request. The page is told
+  of every change with a toast, and the thread and the channel it shows
+  are drawn again at once.
+- **The line** (`assets/foldrules.js`). A folded message is one line: a
+  chevron, its sender, the words of its line, its time. Folded messages
+  of one rule with no other message and no day between them are a run:
+  one line with the rule's name, how many they are, what differs in
+  their senders' names ("PR 4127, PR 4131") and from when to when. The
+  thread's New line does not end a run; the run under it says how many
+  of its messages are new. A run opens to its messages' lines, each of
+  those to its message. `z` and the chevron open and close; `V`, or the
+  button beside the count in the column's header ("10 folded · Show"),
+  shows every folded message of the conversation whole and folds them
+  again. The row under the cursor stays where it is in the window
+  through each of those, in a stream at its end too, which follows its
+  end no longer; so does the cursor's row when the rules change what
+  folds (a rule turned off in More, its Undo), where a stream at its
+  end would else stay at its end and leave the message he acted on out
+  of view (`held`, and the mark's `apply`: each has the page's keeper
+  note the rows' new places first, so the keeper's next pass moves
+  nothing). A run's line is a row the selection stops on and no message,
+  so no key of a message acts on several; a message folded away in a
+  run is no stop. What is open is the page's own: slk is told nothing
+  of it, it stays through a redraw, and a reload folds everything
+  again. A matched message that mentions the reader shows whole with a
+  note under its sender that names the rule.
+- **The key line on a folded row.** On a folded message, on one opened
+  from its line and on a run's line, `z` is the row's main key: its
+  hint comes right after Move, and `V` comes before New thread. Both
+  are hints the line never drops (`stays`), so at 760 wide the line
+  reads "Move, z Expand, React, V Show folded". With all shown, `V`
+  keeps that place on a message a rule folds. Everywhere else `V` has
+  its order's place, after the keys of a message.
+- **The count in the header.** Two parts in one outline: the count
+  ("10 folded"; "10 folded messages shown", its part filled, while all
+  show) and the button ("Show", "Fold"). Its right edge stands the
+  header's gap before the header's own controls at every width, and the
+  button is one width for both words, so the button is where the
+  pointer left it and a second press lands on it: the count takes the
+  change in width, leftward. Where the header is too narrow for its
+  title beside the count, the reply count goes first, whole, and then
+  the shown count reads "10 shown" (`fit`). The header is fitted once
+  every mark has drawn it, since the thread's Pin and the full-screen
+  button go back in after the count and take room, and only when what
+  it holds or its width changed: a fit reads the layout, and a redraw
+  that changes nothing in the header reads none.
+- **The bar on a folded row.** A folded message's bar is More alone, in
+  the line, the shape of a run's More. Opened, its bar stands on its
+  top right corner as every message's does, but inside its sender's row
+  and no taller than that row: the row above it is a line that reaches
+  the column's right edge, which the page's usual place, half above the
+  message, would lie over, and the page's rule (`placeBar`) then put it
+  over the message's last line.
+- **More.** On a folded message the More menu first says which rule
+  folded it, as slk's sentence, and lists Expand, Show all folded
+  messages, Edit rule… and Turn this rule off over the message's own
+  rows. `M` on a run's line, or its More button, lists the rule's rows
+  alone and asks slk nothing: a run is several messages. A message no
+  rule matches offers "Fold messages like this…", there and in the list
+  of actions.
+- **The dialog asks slk** (`assets/folddialog.js`,
+  `internal/gui/foldpage.go`). The page keeps no rule and matches none.
+  Opened from a message it sends `fold-rule-preview` with `like`, and
+  slk answers with the rule that message gives (`FoldShown.Like`: what
+  `--like` gives, for the channel, named by the sender's words; the
+  line shows the words after the first sentence when the first two
+  messages it folds open with the same three words) and words it offers
+  for "The text starts with", left unticked: the first words of the
+  text's first line as the text has them, six at most, up to the first
+  with a number, and cut before the first character a rule's words may
+  not hold, so ticking them gives a rule slk takes and the message
+  matches (`likeTextStarts`). Its fields wait for that
+  answer, since where a name is cut is decided in Go alone. After that
+  it sends the rule as it stands at every tick, and 150 ms after the
+  last letter, and slk counts it over the column the dialog was opened
+  in (`FoldShown.Count`, the kept column above): "Matches 11 of 19
+  messages in this thread. 1 of them mentions you and stays whole. Each
+  shows like this:" and a message's line as it will look. In a
+  channel's column it says "of the 40 messages loaded in this channel",
+  which is what slk can count, and for a thread slk holds part of
+  (fewer replies than its first message counts) "of the 3 messages
+  loaded in this thread". The answer is one part
+  (`fold-rule-preview`) that carries the number of its ask; the page
+  takes the one with its last number and drops the rest, as the draft's
+  preview does. A rule slk would refuse is said there in slk's words
+  and its field is marked, before the save, and Save cannot be pressed
+  while that reason stands. Save is dimmed and takes no hover whenever
+  it cannot be pressed: while the fields wait for slk, while a save is
+  on its way, with no condition, with a rule slk would refuse, and with
+  no name. A rule that lacks only its name says so at once, without
+  waiting for Enter: the Name field is marked and "The rule needs a
+  name.", the words slk refuses such a rule in, stands beside it, on
+  the field's own row, so it comes and goes and moves nothing. A rule
+  with no condition yet says nothing of its name. Such a rule is not
+  sent: Enter and a press on the dimmed Save go to the name, and the
+  key line offers no "↵ Save rule" until it has one. The box the count
+  stands in keeps its height, so Save does not move as the count
+  changes. slk's answer moves nothing either: the dialog's first frame,
+  its fields waiting, has the layout of the filled one. The line under
+  the title ("Filled in from …") has its room before slk words it, the
+  channel's choice of Where is named from the first frame as the
+  column's header names it (the same words slk sends), and every choice
+  is as wide as its words in bold whether it is chosen or not, so the
+  choice slk's rule brings, or he presses, moves no other. Where the rule applies is
+  three choices for every rule and opens on the channel; a choice names
+  the place the dialog was opened over, and for a rule being changed
+  the choice it already has keeps the rule's own channel and thread.
+  A channel's name may be 80 characters: its choice is cut with an
+  ellipsis and says the whole name to the pointer, and the three stay
+  on one line inside the dialog.
+  Enter saves from any field. One thing holds it back: slk's
+  filled-in rule coming into the fields, which he did not do. An Enter
+  within 400 ms of that (the Enter that opened the dialog, pressed
+  again) saves nothing and a note says slk just filled in the rule.
+  What he does himself holds nothing back, nor what it brings: the
+  count answering his typing, a part he opened, slk's reason going as
+  he types in the marked field. Rejected: holding Enter until Save had
+  stood still for the still time, as a press on a button is held: his
+  own typing moves Save (the reason goes, the count wraps), and then
+  an Enter straight after a word was refused. A click on Save is not
+  held back by the fill: it is aimed at Save, where Enter may be the
+  key that opened the dialog, and the page's press rule already drops a
+  press on a control that came under the pointer or moved within the
+  still time.
+- **A change and its Undo** (`internal/ui/threadpage_foldpage_fork.go`).
+  The page's writes are `save-fold-rule`, `set-fold-rule-on`,
+  `remove-fold-rule` and `undo-fold-rule`. Each names its workspace and
+  no place: a rule is not of the conversation slk shows, so slk's place
+  moving does not refuse it. A write's outcome says what it did in
+  slk's words ("Review updates saved · 10 folded", counted over the
+  column it was sent from) and carries the number of the change; a
+  refusal carries the field. The numbers go up from one drawn at random
+  when slk starts (`firstFoldChange`), so an Undo the page still shows
+  from before a restart names no change of the slk that runs now. slk keeps the last change the page made,
+  as it was and as it is (`Change`), and `undo-fold-rule` takes back
+  the change of that number and no other: any later write to the rules,
+  one from a shell too, ends it, so an Undo never takes back a change
+  the reader did not see. The page says a change in a toast in the
+  corner, where the pinned sidebar's Undo shows, for 5 s, with Undo
+  (`u`). Remove asks no question: the Undo is the way back.
+- **The rules in Settings** (`assets/settings.js`). slk sends the
+  workspace's rules as a part (`fold-rules`): each with its sentence
+  and the name of its channel. Settings lists them under New rule, each
+  with Off and On, Edit and Remove; Enter turns the cursor's rule, `e`
+  edits it, `D` removes it, and the section's heading row, between
+  the heading and New rule, says what the last change did, with Undo
+  (`u`): one line no taller than the row, so it takes no room from the
+  rules and the switch he pressed is where it was for his next press.
+  (Under the section's words, where it first stood, it moved every rule
+  down by its height, 32 px.) Words too long for the row are cut with
+  an ellipsis and read whole to the pointer. Closing Settings hands
+  that Undo to the corner toast. The dialog opens in Settings' place
+  and gives it back, on the same rule.
+- **Search.** All of Slack's results are drawn as they were. A search
+  in the conversation that stops on a folded message opens it, and the
+  run's line it is in.
+
+What holds each rule:
+
+| Rule | Check |
+|---|---|
+| A rule matches a message exactly when each of its conditions holds, over 20,000 made-up rules and messages; a condition added never matches more; a rule that is off or out of its place matches nothing | `TestProperty_ARuleMatchesExactlyWhenEachOfItsConditionsHolds`, `TestProperty_AddingAConditionNeverMatchesMore`, `TestProperty_OffOrOutOfPlaceNeverMatches` |
+| A checked rule stays as it is through a second check and through JSON | `TestProperty_ACheckedRuleStaysAsItIs` |
+| A pattern that costs too much is refused, one a reader writes is not, and a kept rule with such a pattern is left out | `TestChecked_APatternThatIsTooCostlyIsRefused`, `TestChecked_TakesThePatternsAReaderWrites`, `TestBook_AKeptRuleThatIsTooCostlyIsLeftOut` |
+| The patterns of a workspace's rules have a bound together | `TestBook_ThePatternsOfAWorkspaceHaveABoundTogether` |
+| The dialog's count and a dry run say what the save would refuse, in its words, and write nothing (`foldrules.Book.Check`) | `TestBook_CheckSaysWhatSaveWould`, `TestFoldRules_ARefusalOfTheSaveIsSaidBeforeIt` |
+| What a rule may not be is refused, and a refused pattern is not repeated back | `TestChecked_RefusesWhatARuleMayNotBe`, `TestChecked_APatternsRefusalDoesNotRepeatThePattern` |
+| With no rule that reaches, every row is byte for byte as it was before Folded messages (kept files of that output, `tools/pagetest/fixture/foldrules/unfolded-*.html`) | `TestFolds_WithNoRuleThatReachesEveryRowIsAsItWas` |
+| A matched row says its rule, its line and its key, escaped | `TestFolds_AMatchedRowSaysItsRuleItsLineAndItsKey`, `TestFolds_TheAttributesAreEscaped` |
+| A message that mentions the reader is kept whole | `TestMatch_AMessageThatMentionsTheReaderIsKeptWhole`, `TestFolds_AMatchedMessageThatMentionsTheReaderIsKeptWhole` |
+| A matched row and the row after a folded one name their sender | `TestFolds_AMatchedRowAndTheRowAfterAFoldedOneNameTheirSender` |
+| "Sent from another channel" is read from the drawn body, a context block included | `TestSentFromAnotherChannel`, `TestFolds_SentFromAnotherChannelIsReadFromTheDrawnBody` |
+| An app's message is read under the name of that message, and as from an app | `TestMatch_AnAppsNameOfTheMessageIsTheSender`, `TestFoldRules_AnAppsMessageIsReadUnderItsOwnName` |
+| The matcher, its count and its line answer as ones written the plain way, over 20,000 made-up sets of rules | `TestProperty_TheMatcherAnswersAsThePlainOne`, `TestProperty_TheCountIsThePlainOnes`, `TestProperty_TheLineIsThePlainOnes` |
+| The text read of a drawn body is the plain reading of it | `TestPlainOfBody_IsThePlainReading` |
+| A message drawn again is not read again until something its answer rests on is another, and what is remembered is bounded | `TestMatch_AMessageAskedAboutAgainIsNotReadAgain`, `TestMatch_WhatIsRememberedIsBounded` |
+| A count over the same messages reads each once, and the dialog's column is read again once a message, an edit or the reader's usergroups move it | `TestCountOf_ReadsAMessageOnceForAllCounts`, `TestFoldShown_IsReadOnceUntilTheColumnMoves` |
+| The words a pattern needs, and that a pattern is compiled once | `TestCompilePattern_TheWordsAPatternNeeds`, `TestCompilePattern_RemembersAPatternAndNoMoreThanItsBound` |
+| The text is read only when a rule needs it, and once | `TestMatch_ReadsTheTextOnlyWhenARuleNeedsItAndOnce` |
+| The count is of what the renderer marks | `TestFoldMessages_CountWhatTheRendererMarks` |
+| The rules are there after a restart, by workspace, in the order made | `TestFoldRules_KeptPerWorkspaceAcrossARestart`, `TestFoldRules_AreThereAfterARestart`, `TestBook_RulesMadeInOneMillisecondKeepTheOrderMade` |
+| A removed rule is put back where it was | `TestBook_ARemovedRuleIsPutBackWhereItWas` |
+| A row that is no rule is left out | `TestBook_ARowThatIsNoRuleIsLeftOut` |
+| A rule made or turned from a shell has the thread the page shows drawn again | `TestCLIFold_TheThreadThePageShowsIsDrawnAgain` |
+| A rule is kept for the workspace of its request, and a fold whose read returns to another workspace makes none | `TestSaveFoldRule_KeepsTheRuleForTheWorkspaceNamed`, `TestCLIFold_AWorkspaceSwitchedDuringTheReadMakesNoRule` |
+| A thread the cache holds part of is read from Slack before it is counted | `TestCLIFold_AThreadTheCacheHoldsPartOfIsReadFromSlack` |
+| `--like` gives a rule that matches its message whatever the sender's name | `TestLike_MatchesTheMessageItCameFrom`, `TestCLIFold_LikeTakesAnySendersName` |
+| A workspace takes no rule beyond the most, also when another slk wrote since the rules were read | `TestFoldRules_AWorkspaceTakesNoRuleBeyondTheMost`, `TestBook_TheLimitHoldsAgainstAWriteItDidNotRead` |
+| A group the reader is in is a mention, in the rows and in the count | `TestPageFolds_AGroupOfTheReaderKeepsTheRowWhole`, `TestCLIFold_AGroupOfTheReaderIsAMention` |
+| A message only the reader sees is neither matched nor counted | `TestFolds_AMessageOnlyTheReaderSeesIsNotMatched`, `TestFoldMessages_CountWhatTheRendererMarks` |
+| The dialog's rule from a message, and its count and line, are what the renderer marks | `TestFoldLike_FillsTheRuleInFromTheMessage`, `TestFoldShown_CountsAndShowsTheLine`, `TestFoldShownChannel_PlacesEachMessageInItsThread`, `TestPageFoldPreview_FillsTheRuleInFromTheMessageAndCountsIt` |
+| What the count says, for a thread, a channel, a rule that matches nothing and one that mentions the reader | `TestFoldCountSays` |
+| The page saves, turns, removes and undoes a rule; a refused save keeps nothing; a later write ends the Undo | `TestPageFoldRules_SaveTurnRemoveAndUndoEach`, `TestPageFoldRules_ARefusedSaveKeepsNothing`, `TestPageFoldRules_ALaterWriteEndsTheUndo` |
+| A write for the workspace slk left is refused; a rule from the page is kept only for a conversation of its workspace, and an edit only of a rule that workspace has | `TestPageFoldRules_AWriteForTheWorkspaceSlkLeftIsRefused`, `TestPageFoldRules_ARuleIsKeptOnlyForAConversationOfItsWorkspace`, the switch rows of `tools/pagetest/foldrules.mjs` |
+| An Undo is of the workspace its change was made in, and its number is none of an earlier slk's | `TestPageFoldRules_AnUndoNamedForAnotherWorkspaceTakesNothingBack`, `TestPageFoldRules_UndoNumbersDoNotRepeatAcrossARestart` |
+| A rule from the page with a field a rule does not have is not read | `TestFoldRuleActions_ARuleWithAnUnknownFieldIsNotRead` |
+| A thread slk holds part of is counted as the messages loaded | `TestFoldShownThread_AThreadHeldInPartSaysSo`, `TestFoldCountSays` |
+| The words offered for "The text starts with" are words a rule takes that the message starts with | `TestFoldLike_OffersOnlyWordsTheMessageStartsWithAndARuleTakes` |
+| A rule's name and sentence, and a message's sender and words, reach the rules part and the dialog's answer as text | `TestFoldParts_NamesAndMessagesAreText` |
+| The page's rows, parts and answers are the ones slk draws (`tools/pagetest/fixture/foldrules/`) | `TestFoldRulesFixtures`, `TestFoldPageFixtures` |
+| The line, the run, `z`, `V` and the header; More on a line, a run and a message kept whole; the dialog's fill, count, refusal and save; the toast and `u`; the list in Settings; a search that stops on a folded message | `tools/pagetest/foldrules.mjs` |
+| A line ends before the "Sent by" line that ends its message | `TestLine`, `TestProperty_TheLineIsThePlainOnes` |
+| The cursor's row keeps its height in the window through `z`, `V` and a rule turned off or back on, in a thread at its end too; the key line's order on a folded row at 1440, 1100 and 760 wide; the header's count keeps its button's place and its gap before Pin, is filled while all show, and gives the title room; More's one shape and an opened message's bar; Save dimmed whenever it cannot be pressed, and off until the rule has a name, which the note beside the Name field asks for at once; slk's rule coming into the dialog moves no field, no choice and not Save; a rule's switch in Settings stands where it stood after its own press and after Undo; a channel name of 80 characters in the dialog | `tools/pagetest/foldrules.mjs` |
+
+Rejected:
+
+- **Matching in the page's JavaScript.** The rules would go to the page
+  and be evaluated there for each row. The regular expression would be
+  JavaScript's, which backtracks: a pattern can take time exponential
+  in a message. The command line's count would need a second matcher in
+  Go that has to agree with the page's. And the page would hold a list
+  of rules to keep in step with slk's.
+- **Reading the message's source text.** Slack's text of a message has
+  markup in it (a mention as an id, a link as its address), which words
+  the reader typed from what he sees would not match; a message written
+  in blocks has its words in the blocks; and a footer in a context
+  block is in no text at all. The drawn body is what he reads.
+- **The rules as one value of a settings store.** A list of rules under
+  one key means every change writes the whole list and the check of a
+  value becomes the check of a list. A table has a row a rule, and its
+  check is the rule's.
+- **A removed rule kept as a row marked deleted, for the Undo.** Every
+  read would have to leave such rows out, and something would have to
+  purge them. The Undo saves the rule again as it was; nothing stays
+  behind when there is none.
+- **`t3slack fold add|list|off|on`, verbs under one command.** A
+  command of the table has one class and one help; verbs would need a
+  class each and a second level of help. Four rows do it with what the
+  table has.
+- **A remove from the shell.** See "Classes" in the section before.
+- **A request of its own for the rule a message gives.** The dialog
+  would ask twice as it opens, for the rule and for its count, and two
+  answers could come in either order. One ask gets both, in the part
+  the count comes in.
+- **The count as a request's outcome.** An outcome is kept until its
+  request is settled and listed with every other; a count is asked at
+  each key and only the last matters. A part with the ask's number is
+  what the draft's preview uses for the same.
+- **The Undo in the key line.** The key line says a refusal and a word
+  for 4 s and has no control in it. Every confirmation of the page is a
+  toast in the corner, and the pinned sidebar's Undo is one, with `u`.
+- **An Undo for each change.** slk would keep a list of changes, and an
+  Undo of an older one could put back a rule over a newer edit of it.
+  The last change, ended by any later write, cannot.
+- **Settings left open under the dialog.** Two panels of one rank, one
+  over the other, with the keys in the upper: every rule on layers would
+  need the pair. The dialog takes Settings' place and gives it back.
+- **A cut of the text a pattern reads, as the bound on its cost.** A
+  pattern that ends in `$`, or whose words stand past the cut, would miss
+  a message without a word. A save that is refused says why.
+- **An index of the rules by channel.** 100 rules for other channels cost
+  1,000 rows 0.33 ms, and 0.02 ms with it, of a draw of 47 ms.
+- **Drawing nothing again when the changed rule reaches neither column.**
+  It would save one draw for a press on a rule for another channel, and
+  need a version of the rules for each channel.
+- **Reading the whole thread from Slack for the dialog's count, as a
+  fold from a shell does.** The count is asked at every tick and 150 ms
+  after every letter; a read of Slack for each is what the kept column
+  is there to avoid. The count says "loaded" instead.
+- **The Undo's number beside slk's process id, or counted from the
+  time.** The page would hold and send a pair for a comparison only slk
+  makes; and two slks started in one millisecond would count alike. A
+  random start needs nothing of the page.
+
+Limits: the rules' first draw of a very large thread can hold slk for
+seconds. The worst the check allows (patterns of 900 steps together, all
+in play at every character) took 7.8 s on a thread of 1,000 messages and
+1.3 million characters (`BenchmarkFolds_DearestPattern/conversation`),
+once after slk starts and once after each change of a rule; a draw after
+that asks about new messages alone. The rules are the reader's own and
+Slack holds no copy. slk
+never makes its cache database again from Slack, so rules are gone when
+that file is deleted, as the pinned threads and the settings changed on
+the page are. What is open on the page is not kept: a reload folds
+every matched message again. The dialog counts the messages slk holds
+for the column, which in a channel is what is loaded. It takes a thread
+as whole when slk holds as many replies as the first message counts: a
+first message from the cache whose count is older than the thread makes
+it say "in this thread" over fewer messages than Slack has, until slk
+reads the thread again. After slk switches workspace, an Undo the page
+still shows is refused, as it must be, but once the new workspace's
+rules have reached the page the refusal reads "There is nothing to
+undo: the rules have changed since.", though no rule changed: the
+change was the other workspace's. The slk look
+draws no toasts, so there a change is said in the key line, without
+Undo. slk compiles a
+workspace's rules when it first needs them and after its own writes, so
+a second `slk gui` on the same cache sees another's rule after a
+restart. A fold's link must be in the workspace T3Slack shows. The
+count is of the link's thread alone, also for a rule that applies to a
+channel or to every channel. A dry run may read the link's thread from
+Slack, which writes its messages to the cache and nothing else. `--like`
+takes the sender's name and "from an app" from the message and no
+condition on its text. The reader's own message that the page draws
+before slk has it may continue the run of a folded message above it
+until slk has it. A value that starts with `-` is given as
+`--text-starts=<words>`.
 
 ## Model calls: a key, else the host's ant login
 

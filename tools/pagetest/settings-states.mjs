@@ -260,7 +260,7 @@ const states = [
   },
   {
     name: 'config', what: 'values from config.toml, one Settings has no choice for',
-    themes: none, rows: { 'appearance.timestamp_format': { value: '15:04:05', source: 'config', started: '15:04:05', words: '24-hour clock with seconds' }, 'sidebar.sort_dms_by_recency': { value: 'false', source: 'config' } }, keys: ['↵ Change', 'Esc Close'], end: true,
+    themes: none, rows: { 'appearance.timestamp_format': { value: '15:04:05', source: 'config', started: '15:04:05', words: '24-hour clock with seconds' }, 'sidebar.sort_dms_by_recency': { value: 'false', source: 'config' } }, keys: ['↵ Change', 'Esc Close'],
     reach: () => to('row:sidebar.sort_dms_by_recency'),
     there: async () => (await at()) === 'row:sidebar.sort_dms_by_recency' && (await textOf('.st-row.at .st-why')) === 'Set in config.toml. A choice here replaces it.' && (await textOf('.st-row[data-key="appearance.timestamp_format"] .st-why')) === 'Set in config.toml: 24-hour clock with seconds. A choice here replaces it.',
   },
@@ -288,14 +288,14 @@ const states = [
       && (await js("[...document.querySelectorAll('.st-cell .st-meta')].map((m) => m.closest('.st-cell').dataset.theme + ': ' + m.textContent).join()")) === 'default: Always dark',
   },
   {
-    name: 'sheet-end', what: 'the cursor on the sheet\'s last row',
-    themes: none, keys: ['↵ Change', 'Esc Close'], end: true,
-    reach: () => to('row:sidebar.sort_dms_by_recency'),
-    there: async () => (await at()) === 'row:sidebar.sort_dms_by_recency',
+    name: 'sheet-end', what: 'the cursor on the sheet\'s last stop: New rule of Folded messages, with no rule yet',
+    themes: none, keys: ['↵ New rule', 'Esc Close'], end: true,
+    reach: () => to('fold:new'),
+    there: async () => (await at()) === 'fold:new' && (await textOf('.st-fold-none')).startsWith('No rules yet.'),
   },
   {
     name: 'changed', what: 'a changed row under the cursor, with Changed and Reset and its key',
-    themes: none, settings: { 'sidebar.sort_dms_by_recency': 'false' }, keys: ['↵ Change', 'r Reset', 'Esc Close'], end: true,
+    themes: none, settings: { 'sidebar.sort_dms_by_recency': 'false' }, keys: ['↵ Change', 'r Reset', 'Esc Close'],
     reach: () => to('row:sidebar.sort_dms_by_recency'),
     there: async () => (await textOf('.st-row.at .st-changed')) === 'Changed' && (await textOf('.st-row.at .st-reset')) === 'Resetr',
   },

@@ -242,6 +242,9 @@ var sendWalkPageActionsLeftOut = map[string][]string{
 	"a setting of slk's, or a theme file in slk's own folder: nothing of it goes to Slack": {
 		"set-setting", "reset-setting", "add-theme", "remove-theme",
 	},
+	"a rule of Folded messages, which changes how this page draws a message: nothing of it goes to Slack": {
+		"save-fold-rule", "set-fold-rule-on", "remove-fold-rule", "undo-fold-rule", "fold-rule-preview",
+	},
 	"it reads, or moves what slk shows, or changes something that is no text of his": {
 		"activity-open", "activity-read", "activity-unread-only", "apphome-press", "apphome-tab", "auto-rename-thread",
 		"back-jump", "close-thread", "command", "copy", "copy-profile", "delete", "delete-mark", "dm-order",

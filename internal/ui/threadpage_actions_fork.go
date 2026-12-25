@@ -233,6 +233,14 @@ var pageActions = map[string]pageAction{
 	gui.ActionResetSetting: {do: (*App).pageResetSetting, targets: settingsTargets, anyCounter: settingsAreNoPlace},
 	gui.ActionAddTheme:     {do: (*App).pageAddTheme, targets: settingsTargets, anyCounter: settingsAreNoPlace},
 	gui.ActionRemoveTheme:  {do: (*App).pageRemoveTheme, targets: settingsTargets, anyCounter: settingsAreNoPlace},
+
+	// Folded messages (threadpage_foldpage_fork.go): the target names
+	// the workspace, and the rule its own channel and thread.
+	gui.ActionSaveFoldRule:    {do: (*App).pageSaveFoldRule, targets: workspaceTargets, anyCounter: foldRulesAreNoPlace},
+	gui.ActionSetFoldRuleOn:   {do: (*App).pageSetFoldRuleOn, targets: workspaceTargets, anyCounter: foldRulesAreNoPlace},
+	gui.ActionRemoveFoldRule:  {do: (*App).pageRemoveFoldRule, targets: workspaceTargets, anyCounter: foldRulesAreNoPlace},
+	gui.ActionUndoFoldRule:    {do: (*App).pageUndoFoldRule, targets: workspaceTargets, anyCounter: foldRulesAreNoPlace},
+	gui.ActionFoldRulePreview: {do: (*App).pageFoldRulePreview, targets: workspaceTargets, quiet: true, reads: true, anyCounter: foldRulesAreNoPlace},
 }
 
 // pageActionMoves says act, as the page sent it, may move slk's place:

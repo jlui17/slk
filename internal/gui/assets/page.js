@@ -2820,6 +2820,10 @@ const landings = {
   'pins-list': 'stays', 'pins-open': 'channel|thread', 'dm-order': 'stays', 'search-here': 'channel|thread', 'search-step': 'channel|thread',
   'form-submit': 'returns', 'form-close': 'returns', 'form-open-in-slack': 'returns', 'shortcut-list': 'stays', 'shortcut-run': 'channel|thread',
   'apphome-tab': 'channel', 'apphome-press': 'channel|thread', 'command-line': 'channel|thread', 'draft-preview': 'stays', look: 'stays',
+  // Folded messages (foldrules.js, folddialog.js): a rule changes how
+  // messages are drawn where he is; a rule saved closes the dialog it
+  // was saved from.
+  'save-fold-rule': 'returns', 'set-fold-rule-on': 'stays', 'remove-fold-rule': 'stays', 'undo-fold-rule': 'stays', 'fold-rule-preview': 'stays',
   // Pinned threads (pinned.js, picker.js, threadstate.js): an open of a
   // pinned thread, and a pin with open, open it in slk's thread panel; a
   // move in the sidebar, its Undo, a change of a thread group, the preview
@@ -3502,7 +3506,7 @@ const layerKinds = {
   'pinned-snooze': 'snooze menu', 'pinned-row': 'thread menu', 'pinned-sessions': 'sessions list', 'pinned-groups': 'thread group menu', 'pinned-group': 'group menu',
   'new-message': 'New message picker', presence: 'presence menu', profile: 'profile card', react: 'emoji picker', shortcuts: 'shortcuts menu',
   viewer: 'image viewer', workspaces: 'workspaces menu', 'pinned-field': 'group name field', 'session-option': 'Claude Code option menu',
-  'pinned-rename': 'title field', palette: 'list of actions', settings: 'Settings panel',
+  'pinned-rename': 'title field', palette: 'list of actions', settings: 'Settings panel', 'fold-rule': 'rule dialog',
 };
 slk.layerKinds = layerKinds;
 const kindOfLayer = (name) => (slk.ask?.kinds?.has(name) ? 'question' : layerKinds[name] || `layer with no name (${name})`);
@@ -4590,6 +4594,7 @@ const layerActs = {
   viewer: 'no ground part', // posts nothing: d downloads the file it shows from the page's own server
   'pinned-rename': 'no ground part', // rename-thread: the row's thread and what is typed (pageRenameThread)
   settings: 'no ground part', 'settings-remove': 'no ground part', // set-setting, reset-setting, add-theme, remove-theme: a setting's key or a theme file's name (pageSetSetting and the rest)
+  'fold-rule': 'no ground part', // save-fold-rule: the rule, which names its own channel and thread (pageSaveFoldRule checks the workspace); fold-rule-preview reads, and slk says when it no longer shows the column it names
 };
 // actsOnParts is the ground parts an act in layer l works on (layerActs):
 // none, the channel, its origin, or every ground part when it works on
@@ -4617,7 +4622,7 @@ const outsidePress = {
   'pinned-snooze': 'closes it', 'pinned-row': 'closes it', 'pinned-sessions': 'closes it', 'pinned-groups': 'closes it', 'pinned-group': 'closes it',
   forward: 'closes it', jump: 'closes it', palette: 'closes it', 'new-message': 'closes it', profile: 'closes it', shortcuts: 'closes it',
   'all-keys': 'closes it', 'marks-wait': 'closes it', 'marks-list': 'closes it', viewer: 'closes it', 'pinned-field': 'closes it', 'session-option': 'closes it',
-  settings: 'closes it',
+  settings: 'closes it', 'fold-rule': 'closes it',
   delete: 'closes it and acts', 'load-images': 'closes it and acts', 'remove-preview': 'closes it and acts',
   hide: 'closes it and acts', join: 'closes it and acts', confirm: 'closes it and acts', 'forward-ask': 'closes it and acts',
   'view-question': 'closes it and acts', 'apphome-confirm': 'closes it and acts',
@@ -5590,7 +5595,7 @@ const trackedUnder = new Map();
 // neverNamed is the types slk names no outcome for (quiet in pageActions,
 // internal/ui/threadpage_actions_fork.go; tools/pagetest/static.mjs holds
 // the list to Go's): a tracked one is never judged lost.
-const neverNamed = new Set(['draft', 'complete-list', 'inbox-fetch', 'preview-thread', 'hidden-list', 'presence-open', 'draft-preview']);
+const neverNamed = new Set(['draft', 'complete-list', 'inbox-fetch', 'preview-thread', 'hidden-list', 'presence-open', 'draft-preview', 'fold-rule-preview']);
 const lostWords = 'slk did not say how this ended. It may have gone through: check before you do it again.';
 const restartWords = 'slk started again before it said how this ended. It may have gone through: check before you do it again.';
 function settleLost(process) {

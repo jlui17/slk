@@ -402,6 +402,7 @@ func run(startupLink *slackurl.Permalink) error {
 	terminalOutput := imgpkg.NewFrameOutput(os.Stdout, sixelFrames)
 	imgpkg.KittyOutput = terminalOutput.SideChannel()
 	app.SetSixelFrameStore(sixelFrames)
+	wireFoldRules(app, db) // fork: foldrules_fork.go
 	app.SetClipboardAvailable(clipboardOK)
 	app.SetClipboardWriter(newClipboardWriter(runtime.GOOS, os.Getenv, writeMacOSClipboard))
 	desktop := core.DesktopServiceFuncs{

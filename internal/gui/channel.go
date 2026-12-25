@@ -52,6 +52,7 @@ type Channel struct {
 	SelfName     string
 	Images       *imgpkg.LoadPolicy
 	Statuses     map[string]PersonStatus
+	Folds        Folds
 }
 
 // ThreadNote is what slk knows of one thread beyond its reply count.
@@ -117,7 +118,8 @@ func renderChannel(c Channel) (string, map[string]imageRef) {
 		TeamID: c.TeamID, ChannelID: c.ChannelID,
 		UserNames: c.UserNames, ChannelNames: c.ChannelNames, UserGroups: c.UserGroups, EmojiCustoms: c.EmojiCustoms,
 		Now: c.Now, Clock24: c.Clock24, SelfID: c.SelfID, SelfName: c.SelfName, Images: c.Images, Statuses: c.Statuses,
-	}, images: map[string]imageRef{}, channel: &c}
+		Folds: c.Folds,
+	}, images: map[string]imageRef{}, channel: &c, fold: &folding{}}
 	var b strings.Builder
 	switch {
 	case c.Notice != "":

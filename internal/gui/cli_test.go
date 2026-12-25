@@ -71,14 +71,15 @@ func TestCLICommands_EveryRowHasAClassAndDescribesItsInputs(t *testing.T) {
 }
 
 // No command has a class that sends to Slack or ends something for
-// good: the two classes are all there are, and a pin is of slk's own
-// state.
+// good: the two classes are all there are, and a pin and a rule of
+// Folded messages are of slk's own state.
 func TestCLICommands_ChangeSlksOwnStateOrReadIt(t *testing.T) {
 	got := map[string]CLIClass{}
 	for _, c := range CLICommands {
 		got[c.Name] = c.Class
 	}
-	want := map[string]CLIClass{CLIPin: CLIOwnState, CLIThreads: CLIReads}
+	want := map[string]CLIClass{CLIPin: CLIOwnState, CLIThreads: CLIReads,
+		CLIFold: CLIOwnState, CLIFoldRules: CLIReads, CLIFoldOff: CLIOwnState, CLIFoldOn: CLIOwnState}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("the commands and their classes are %v; want %v", got, want)
 	}

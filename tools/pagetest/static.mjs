@@ -703,7 +703,7 @@ const overPage = {
   'allkeys.js: shade': ['all-keys'], 'forms.js: shade': ['form'], 'forward.js: shade': ['forward', 'forward-ask'], 'header.js: menu.el': ['commands'],
   'jump.js: shade': ['jump'], 'marks.js: shade': ['marks-list'], 'palette.js: shade': ['palette'], 'people.js: shade': ['profile', 'new-message'],
   'pinned.js: el': ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group'], 'pinned.js: fieldEl': ['pinned-field'],
-  'pinnedtitle.js: box': ['pinned-rename'], 'presence.js: menu': ['presence'], 'session.js: menu': ['session-option'], 'settings.js: shade': ['settings', 'settings-remove'], 'shortcuts.js: shade': ['shortcuts'],
+  'pinnedtitle.js: box': ['pinned-rename'], 'presence.js: menu': ['presence'], 'session.js: menu': ['session-option'], 'settings.js: shade': ['settings', 'settings-remove'], 'folddialog.js: shade': ['fold-rule'], 'shortcuts.js: shade': ['shortcuts'],
   'viewer.js: view': ['viewer'], 'workspaces.js: menu': ['workspaces'],
   'complete.js: pop': "no layer: a box's completion list is its field's own, open only while the box has the cursor, and closes as the cursor leaves the box or on a press outside it and the box",
   'page.js: toastStack': 'no layer: a toast takes no keys and goes by itself, or by its own close button',
@@ -927,6 +927,7 @@ const scrollWriters = [
   ['allkeys.js', "else if (e.key === 'End') slk.ownScroll(panel, (p) => { p.scrollTop = p.scrollHeight; });", 'the list of all keys: its own panel'],
   ['forms.js', "if (opening) slk.ownScroll(slot.querySelector('.form-body'), (b) => { b.scrollTop = 0; });", "an app's form: its own body"],
   ['forms.js', "slk.ownScroll(slot.querySelector('.form-body'), (b) => { b.scrollTop = 0; });", "an app's form: its own body"],
+  ['folddialog.js', "slk.ownScroll($('.fd-body'), (b) => { b.scrollTop = 0; });", 'the rule dialog: its own body, at its top as it opens'],
   ['pinned.js', 'if (list) slk.ownScroll(list, (l) => { l.scrollTop = listTop; });', "the pinned sidebar's list: the place it had, given back after slk draws it again"],
   ['pinned.js', 'if (shelf) slk.ownScroll(shelf, (l) => { l.scrollTop = shelfTop; });', "the pinned sidebar's open shelf: the same"],
   ['pinned.js', 'if (r.top < b.top) slk.ownScroll(box, (x) => { x.scrollTop -= b.top - r.top; });', "the pinned sidebar: the smallest scroll that shows the row the keyboard or an open went to"],
@@ -954,6 +955,8 @@ const keepCallers = [
   ['more.js', 'if (s) slk.keepScroll(s, s.scrollTop);', 'More closed: the top the browser pulled back into range is the page\'s'],
   ['react.js', 'if (stream && !host) slk.keepScroll(stream, stream.scrollTop);', 'the emoji picker closed: the same'],
   ['plans.js', 'if (s) slk.keepScroll(s, s.scrollTop + at.getBoundingClientRect().top - y);', "a fold turned (a click on a container's header, z): the header pressed, or the message z is on, stays where it stood, in a stream at its end too"],
+  ['foldrules.js', 'if (to?.getClientRects().length) slk.keepScroll(s, s.scrollTop + to.getBoundingClientRect().top - y);', "a folded message or a run of them turned (z, its chevron, V, the header's button): the row turned, or the row that stands for the cursor's now, stays where it stood, in a stream at its end too"],
+  ['foldrules.js', 'slk.keepScroll(s, s.scrollTop + el.getBoundingClientRect().top - y);', "the rules changed what folds (one turned off in More, its Undo): the row the cursor is on stays where it stood, in a stream at its end too"],
   ['threadstate.js', 'if (top < 12) slk.keepScroll(stream, stream.scrollTop + top - 12);', "a pinned thread opened at its newest message: the smallest scroll that shows its New line, only while the stream is at its end"],
   ['page.js', "slk.keepScroll(s, want === 'end' ? s.scrollHeight : want);", 'givePlacesBack: a batch of parts and marks ends with each stream where it was, or at its end, where the browser pulled it back into range in the middle of the batch'],
 ];
@@ -1194,13 +1197,14 @@ rule('a click a pointer made acts only when its own pointerdown was admitted at 
   ]);
 }
 // S2: a press selects only what the judge judged: the selection's rule
-// (select.js, slk.pressSelects) gives a stream message or nothing, and
-// its click listener selects only what that rule gives.
+// (select.js, slk.pressSelects) gives a row of a stream (a message, or
+// the line of a run of folded messages) or nothing, and its click
+// listener selects only what that rule gives.
 const psAt = lineOf(selectRaw, /^slk\.pressSelects = \(target\) => \{$/);
 const psEnd = selectRaw.findIndex((l, i) => i > psAt && l === '};');
 const psBody = psAt < 0 ? [] : selectRaw.slice(psAt + 1, psEnd).filter((l) => l.trim());
-rule("a press selects only a stream message, the one the still rule judges (select.js, slk.pressSelects returns target.closest('.stream-in article.msg') or null), and the stream's click listener selects only what slk.pressSelects gives", [
-  ...(psAt < 0 ? ['select.js: no slk.pressSelects'] : psBody.filter((l) => /return /.test(l) && !/return null;$/.test(l) && !/^\s+return target\.closest\('\.stream-in article\.msg'\);$/.test(l)).map((l) => `select.js: pressSelects ${l.trim()}`)),
+rule("a press selects only a row of a stream, the one the still rule judges (select.js, slk.pressSelects returns target.closest('.stream-in article.msg, .stream-in .fm-run') or null), and the stream's click listener selects only what slk.pressSelects gives", [
+  ...(psAt < 0 ? ['select.js: no slk.pressSelects'] : psBody.filter((l) => /return /.test(l) && !/return null;$/.test(l) && !/^\s+return target\.closest\('\.stream-in article\.msg, \.stream-in \.fm-run'\);$/.test(l)).map((l) => `select.js: pressSelects ${l.trim()}`)),
   ...(lineOf(selectRaw, /^\s+const el = slk\.pressSelects\(e\.target\);$/) < 0 ? ["select.js: the stream's click listener does not take its message from slk.pressSelects"] : []),
 ]);
 // S3: the identity a click is checked against covers what its handler

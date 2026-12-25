@@ -240,7 +240,7 @@ const VERBS = ['Allow', 'Choose', 'Close', 'Collapse', 'Continue', 'Copy', 'Dele
 const MENUS = ['More for this message…', 'More for this thread…', 'Open group menu…', 'Show sessions…', "Open slk's commands…", 'Switch workspace…', 'Show hidden people…', 'Show marks…',
   'React…', 'Snooze…', 'Group…', 'Forward…', 'Open message shortcuts…', 'Jump to a conversation…', 'Open a pasted Slack link…', 'Start a new message…', 'Start a new thread…', 'Set status and presence…',
   'Delete message…', 'Load images…', 'Delete draft…', 'Remove a link preview…', 'Set a mark…', 'Jump to a mark…',
-  'Choose the model and effort…', 'Choose the permission mode…', 'Choose where it runs…', 'Choose the Chrome setting…', 'Choose a theme…'];
+  'Choose the model and effort…', 'Choose the permission mode…', 'Choose where it runs…', 'Choose the Chrome setting…', 'Choose a theme…', 'Fold messages like this…'];
 const opensMenu = (label) => MENUS.includes(label) || /^Hide .+'s messages…$/.test(label);
 const notAction = (label) => {
   const words = label.replace(/…$/, '').split(' ');
@@ -1253,8 +1253,9 @@ const dead = [];
 const lost = [];
 // PICKS is the layers that are a menu or a picker: a list to choose
 // from before anything is done; a question (slk.ask) asks for one more
-// answer too. left is what each row left on top.
-const PICKS = ['more', 'react', 'forward', 'shortcuts', 'jump', 'new-message', 'presence', 'workspaces', 'commands', 'marks-list', 'pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'marks-wait', 'session-option'];
+// answer too, and so does the rule dialog, which folds nothing until
+// its Save. left is what each row left on top.
+const PICKS = ['more', 'react', 'forward', 'shortcuts', 'jump', 'new-message', 'presence', 'workspaces', 'commands', 'marks-list', 'pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'marks-wait', 'session-option', 'fold-rule'];
 // WAITS is the rows whose menu or question opens on slk's answer, which
 // this check's stub does not give: what the message's previews are
 // (more.mjs).

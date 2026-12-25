@@ -250,9 +250,9 @@ await asks('message-more', () => click(`#m-1\\.0 > .acts button[data-action="mor
 await menuAt('');
 let m = await menu();
 check('More on the bar asks slk what the menu offers, naming the message', sent('message-more').length === 1 && target(last('message-more'), '1.0'), posts);
-check('the menu lists every row of the message with its key (a thread\'s first message has no Mark unread, as in slk)', JSON.stringify(m.rows.map((r) => r[0] + ' ' + r[1])) === JSON.stringify([
+check('the menu lists every row of the message with its key (a thread\'s first message has no Mark unread, as in slk); "Fold messages like this…" has none (foldrules.mjs)', JSON.stringify(m.rows.map((r) => r[0] + ' ' + r[1])) === JSON.stringify([
   'Copy text y', 'Copy link Y', 'Copy a code block or URL… c', 'Open #launches in a new herdr tab O', 'Open #launches in a herdr pane to the right Alt+O',
-  'Who reacted L', 'Message shortcuts… .', 'Forward… F']), m.rows);
+  'Who reacted L', 'Message shortcuts… .', 'Fold messages like this… ', 'Forward… F']), m.rows);
 const cover = await js(`(() => { const p = document.getElementById('more-menu').getBoundingClientRect().top; const el = document.getElementById('m-1.0'); return { menu: Math.round(p), bar: Math.round(el.querySelector(':scope > .acts').getBoundingClientRect().bottom), name: Math.round(el.querySelector('.who').getBoundingClientRect().bottom) }; })()`);
 check('the menu opens under the bar and the author\'s name, covering neither', cover.menu >= cover.bar && cover.menu >= cover.name, cover);
 check('the herdr rows say what opens: a second slk', m.rows[3][3] === 'Starts a second slk there', m.rows[3]);

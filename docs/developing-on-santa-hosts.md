@@ -91,7 +91,12 @@ tools/run-docker.sh
 Builds a linux binary of this checkout (cached, rebuilt when sources change)
 and runs it with the TUI attached to your terminal. Your config and cached
 workspace tokens are seeded **once** from the host into a `slk-test-state`
-docker volume — never the live `cache.db`, which slk rebuilds from the API.
+docker volume — never the live `cache.db`: the volume's slk starts with an
+empty one and reads the messages, channels and people again from the API.
+What the reader made in slk and Slack holds no copy of (pinned threads and
+their groups, the settings changed on the page, the rules of Folded
+messages) is in no API, so it is not in the volume and slk cannot make it
+again.
 Only `anthropic_api_key`, `agent_status_judge_model` and
 `agent_status_judge_effort` are copied in again on every launch
 (`tools/sync-host-config.sh`), so a key rotated or changed in the host config

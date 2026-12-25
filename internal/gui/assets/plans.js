@@ -214,7 +214,8 @@
     key: 'z',
     order: 76,
     group: 'On the selected message',
-    applies: folds,
+    // z on a folded message opens and closes the message (foldrules.js).
+    applies: (msg) => folds(msg) && !slk.foldrules?.turns(msg),
     run: (msg) => turnAll(msg.el),
   });
 })();

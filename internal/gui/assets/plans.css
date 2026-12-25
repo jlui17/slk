@@ -2,15 +2,16 @@
    title, a long card's fold row and a container's header. It points
    right on a shut fold and down on an open one, in the colour of the
    words beside it, lighter until the pointer is on what turns the fold.
-   Its shape is the pinned list's chevron (pinned.go), 14 px ---------- */
-.plan.folds > h3::after, .cb.folds > .cb-head .cb-title::after, .fold-row::before {
+   Its shape is the pinned list's chevron (pinned.go), 14 px. A folded
+   message's line and a run's (foldrules.js) carry the same one ---------- */
+.plan.folds > h3::after, .cb.folds > .cb-head .cb-title::after, .fold-row::before, .fm-turn::before {
   content: ""; display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
   background: currentColor; opacity: 0.7; transform: rotate(90deg);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.plan.folds.shut > h3::after, .cb.folds.shut > .cb-head .cb-title::after, .att.shut + .fold-row::before { transform: none; }
-.plan.folds > h3:hover::after, .cb.folds > .cb-head:hover .cb-title::after, .fold-row:hover::before { opacity: 1; }
+.plan.folds.shut > h3::after, .cb.folds.shut > .cb-head .cb-title::after, .att.shut + .fold-row::before, .fm-turn[aria-expanded="false"]::before { transform: none; }
+.plan.folds > h3:hover::after, .cb.folds > .cb-head:hover .cb-title::after, .fold-row:hover::before, .fm-turn:hover::before { opacity: 1; }
 /* Its place: after a title's last word, and before a fold row's first. */
 .plan.folds > h3::after, .cb.folds > .cb-head .cb-title::after { margin-left: 6px; }
 .fold-row::before { margin-right: 6px; }

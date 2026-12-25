@@ -174,6 +174,7 @@ func angleAt(rest string) (string, bool) {
 func (r *renderer) token(inner string) string {
 	target, label, _ := strings.Cut(inner, "|")
 	label = slackUnescape.Replace(label)
+	r.noteMention(target) // foldrules.go
 	switch {
 	case strings.HasPrefix(target, "@"):
 		name := r.t.UserNames[target[1:]]

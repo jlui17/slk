@@ -82,6 +82,9 @@ type pageCLI struct {
 	kept int
 	// stepDue says a cliStepMsg is on its way.
 	stepDue bool
+	// folds is how many folds wait for the read of their link's thread
+	// (threadpage_clifold_fork.go).
+	folds int
 }
 
 // cliPin is one pin a shell asked for.
@@ -147,6 +150,12 @@ func (a *App) reduceCLIRequest(m CLIRequestMsg) tea.Cmd {
 		if r, ok := a.cliTakePin(m); !ok {
 			cliAnswer(m.Reply, r)
 		}
+	case gui.CLIFold:
+		return a.cliTakeFold(m) // threadpage_clifold_fork.go
+	case gui.CLIFoldRules:
+		cliAnswer(m.Reply, a.cliFoldRules())
+	case gui.CLIFoldOff, gui.CLIFoldOn:
+		cliAnswer(m.Reply, a.cliFoldTurn(m.Request))
 	case "":
 		cliAnswer(m.Reply, gui.CLIReply{Incomplete: gui.CLINoCommand})
 	default:

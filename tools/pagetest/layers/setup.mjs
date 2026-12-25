@@ -400,12 +400,24 @@ const layers = [
   // before a theme's file is deleted: D on the first custom theme's tile,
   // under the three lines of built-in ones, with the fixture's theme
   // files in slk's folders.
-  { name: 'settings', own: ['j', 'k', 'h', 'l', 'g', 'G', 'r', 'a', 'D'], open: async () => { await blur(); await press(','); } },
+  { name: 'settings', own: ['j', 'k', 'h', 'l', 'g', 'G', 'r', 'a', 'D', 'e', 'u'], open: async () => { await blur(); await press(','); } },
   // Home first: the cursor opens on the chosen theme, and a walk before
   // this one may have chosen another (the hold walk's Enter does).
   // over: the layer the question is asked in, open with it.
   { name: 'settings-remove', over: 'settings', own: ['y'], open: async () => { await showThemes(); await blur(); await press(','); for (const k of ['Home', 'j', 'j', 'j', 'D']) await press(k); } },
+  // The rule dialog of Folded messages (folddialog.js), from New rule in
+  // Settings: the cursor is in its first field, which every key types
+  // into.
+  { name: 'fold-rule', own: [], open: openRule },
 ].filter((l) => !l.t3 || t3);
+// openRule opens the rule dialog empty, from New rule in Settings.
+async function openRule() {
+  await blur();
+  await page.asReader("slk.settings.open('fold:')");
+  await until(() => isOpen('settings'));
+  await press('Enter');
+  await until(() => isOpen('fold-rule'));
+}
 // The layers only the t3 look can open: its pinned sidebar's menus and
 // the session panel's.
 const pinnedOnly = ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'pinned-field', 'pinned-rename', 'session-option'];
@@ -535,6 +547,7 @@ const fields = [
   { name: 'the command line', focus: async () => { await sel(`m-${P}`); await press(':'); } },
   { name: "the channel list's filter", focus: async () => { await blur(); await page.asReader('slk.list.enter()'); await press('/'); } },
   { name: "All keys' search field", focus: async () => { await sel(`m-${P}`); await press('?'); await until(() => isOpen('all-keys')); await press('/'); } },
+  { name: "the rule dialog's first field", focus: openRule },
   ...(t3 ? [{ name: "a pinned row's title field", focus: openRename }] : []),
   ...(t3 ? [{ name: "the model picker's search field", focus: async () => { await showSession(); await press('m'); await until(() => isOpen('session-option')); await press('/'); } }] : []),
   // A select takes no typed text (Space in it sends the choice).

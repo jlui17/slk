@@ -64,6 +64,9 @@ type CLICommand struct {
 	// Columns names the fields of each line it prints, in order.
 	Columns []string
 	Example string
+	// Check is the command that reads what this one changes or lists:
+	// what to run when no answer came in time.
+	Check string
 }
 
 // CLIHelpOption is -h and --help, which every level takes.
@@ -84,9 +87,9 @@ var CLITopOptions = []CLIInput{
 
 // CLIAbout is what the command changes, and what it needs.
 var CLIAbout = []string{
-	"It changes slk's own list of pinned threads and nothing else: nothing is",
-	"sent to Slack. T3Slack must be running; the command talks to it and starts",
-	"nothing.",
+	"It changes slk's own list of pinned threads and its own rules of Folded",
+	"messages, and nothing else: nothing is sent to Slack. T3Slack must be",
+	"running; the command talks to it and starts nothing.",
 }
 
 // The command's exit codes.
@@ -179,6 +182,7 @@ var CLICommands = []CLICommand{
 			},
 		},
 		Example: CLIGroupFlag + " reviews https://tidewater.slack.com/archives/C0KIOSK01/p1765400000000100",
+		Check:   CLIThreads,
 	},
 	{
 		Name:    CLIThreads,
@@ -192,7 +196,9 @@ var CLICommands = []CLICommand{
 			"state is one of: " + CLINeeds + " (it waits for you), " + CLIList + ", " + CLIWorking + ", " + CLISnoozed + ", " + CLISettled + ".",
 			"group is empty for a thread in no group.",
 		}},
+		Check: CLIThreads,
 	},
+	cliFold, cliFoldRules, cliFoldOff, cliFoldOn, // clifold.go
 }
 
 // The commands' names: a request's Op is one of them.

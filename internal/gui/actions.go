@@ -200,6 +200,13 @@ var actionArgs = map[string]func() any{
 	ActionResetSetting: func() any { return new(ResetSetting) },
 	ActionAddTheme:     func() any { return new(AddThemeFile) },
 	ActionRemoveTheme:  func() any { return new(RemoveThemeFile) },
+
+	// Folded messages (foldpage.go).
+	ActionSaveFoldRule:    func() any { return new(SaveFoldRule) },
+	ActionSetFoldRuleOn:   func() any { return new(SetFoldRuleOn) },
+	ActionRemoveFoldRule:  func() any { return new(RemoveFoldRule) },
+	ActionUndoFoldRule:    func() any { return new(UndoFoldRule) },
+	ActionFoldRulePreview: func() any { return new(FoldRulePreviewAsk) },
 }
 
 // postedAlone is every action the page posts with no act of the reader's
@@ -228,6 +235,7 @@ var postedAlone = map[string]string{
 	ActionEmojiList:       "an open emoji picker asks again when slk empties the emoji part (it let the list go, as on a reconnect)",
 	ActionStatusEmojiList: "the status's emoji picker asks again when slk empties the emoji part, as a message's picker does",
 	ActionPreviewThread:   "the picker's preview asks for the thread under its cursor once the cursor rests there for 150 ms",
+	ActionFoldRulePreview: "the dialog of Folded messages counts again a moment after the reader stops typing a condition's words",
 }
 
 // PostedAloneTypes is postedAlone's types, sorted, for the page's template.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/gammons/slk/internal/foldrules"
 	"github.com/gammons/slk/internal/slackurl"
 )
 
@@ -26,8 +27,14 @@ type CLIRequest struct {
 	Links []string `json:"links,omitempty"`
 	// Group is the thread group's name, "" for none.
 	Group string `json:"group,omitempty"`
-	// DryRun asks what a pin would do, and for no change.
+	// DryRun asks what a pin or a fold would do, and for no change.
 	DryRun bool `json:"dry_run,omitempty"`
+	// The fields of the commands of Folded messages (clifold.go): the
+	// rule a fold asks for, whether its conditions come from the message
+	// its link names, and the id of the rule fold-off and fold-on turn.
+	Rule   *foldrules.Rule `json:"rule,omitempty"`
+	Like   bool            `json:"like,omitempty"`
+	RuleID string          `json:"rule_id,omitempty"`
 }
 
 // CLIReply is slk's answer.
@@ -44,6 +51,10 @@ type CLIReply struct {
 	Threads []CLIThread `json:"threads,omitempty"`
 	// NotDone is each link slk did not do all of the request for, and why.
 	NotDone []CLINotDone `json:"not_done,omitempty"`
+	// Rules is one row per rule of Folded messages, and Count what a
+	// fold's rule matches where its link points (clifold.go).
+	Rules []CLIFoldRule `json:"rules,omitempty"`
+	Count *CLIFoldCount `json:"count,omitempty"`
 }
 
 // What happened to a thread a pin named (CLIThread.What).
@@ -126,11 +137,12 @@ const (
 	CLIBrokenSays     = "T3Slack did not give an answer t3slack can read, so what happened is not known."
 )
 
-// CLINoAnswerSays is what the command says when slk took the request and
-// did not finish it in time.
-func CLINoAnswerSays() string {
+// CLINoAnswerSays is what the command c says when slk took the request
+// and did not finish it in time: it names the command that reads what c
+// changes.
+func CLINoAnswerSays(c CLICommand) string {
 	return fmt.Sprintf("T3Slack did not answer in %d seconds. The change may still happen: check with `%s %s`.",
-		int(CLIAnswerWithin.Seconds()), CLIName, CLIThreads)
+		int(CLIAnswerWithin.Seconds()), CLIName, c.Check)
 }
 
 // CLIPinCounts is the last line of a pin's output: how many threads of

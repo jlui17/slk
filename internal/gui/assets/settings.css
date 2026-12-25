@@ -205,3 +205,25 @@
 .pn-settings:hover { background: var(--sb-hover); }
 .pn-settings svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-muted); }
 .pn-settings kbd { margin-left: auto; }
+
+/* ---------- Folded messages: the rules ---------- */
+/* A rule's row: its name over what it says, then Off and On, Edit and
+   Remove. One that is off reads in the muted ink beside its Off. Under
+   the section's words stands what the last change did, with Undo. */
+.st-fold-head { display: flex; align-items: center; gap: 10px; min-height: 28px; margin: 0 2px 4px; }
+.st-fold-head .st-h { flex: 1; margin: 0; }
+.st-fold-help { margin: 0 2px 8px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); overflow-wrap: anywhere; }
+.st-newrule { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--st-edge); border-radius: 7px; font: 500 12.5px/1 var(--label-face); color: var(--ink-name); }
+.st-newrule:hover { background: var(--hover); }
+.st-newrule.at { background: var(--keys-quiet); outline: 2px solid var(--ink-muted); outline-offset: 1px; }
+.st-fold-off .st-lab, .st-fold-off .st-help { color: var(--ink-muted); }
+.st-fold-off .st-lab { font-weight: 500; }
+/* What the last change did stands in the heading's row, between the
+   heading and New rule, on one line no taller than the row: it comes
+   and goes and moves no rule. */
+.st-fold-said { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0; font: 400 12.5px/18px var(--label-face); color: var(--ink); white-space: nowrap; }
+.st-fold-said > .st-fold-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.st-fold-said > .st-reset, .st-fold-said > .st-bang { flex: none; }
+.st-fold-said > .st-bang { margin-top: 0; }
+.st-fold-said[hidden] { display: none; }
+.st-fold-none { margin: 0; padding: 12px 14px; }

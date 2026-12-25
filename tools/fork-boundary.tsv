@@ -313,6 +313,7 @@ cmd/slk/main.go	hook	func run	uploadIn	the upload goes to the workspace its call
 cmd/slk/main.go	hook	func run	viewFetcherFor		
 cmd/slk/main.go	hook	func run	wireAgentTabLabeler		
 cmd/slk/main.go	hook	func run	wireClaudeHost		
+cmd/slk/main.go	hook	func run	wireFoldRules	the App is given the rules of Folded messages where it is given the cache, which keeps them: with no rules it folds nothing and a fold from a shell is refused (foldrules_fork.go)	TestWireFoldRules_TheAppKeepsRulesInTheCache
 cmd/slk/main.go	hook	func run	wireGUI		
 cmd/slk/main.go	hook	func run	wireHerdr		
 cmd/slk/main.go	hook	func run	wirePinnedAssists		

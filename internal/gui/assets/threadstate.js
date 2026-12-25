@@ -133,7 +133,12 @@
   };
   slk.marks.push(mark);
   // working says slk words the open thread as Working (themes.js).
-  slk.threadState = { working: () => drawn() && root.querySelector('[data-slot="sentence"]')?.dataset.kind === 'working' };
+  // newAt is the id of the open thread's first reply under the New line,
+  // or '' (foldrules.js counts a run's new messages from it).
+  slk.threadState = {
+    working: () => drawn() && root.querySelector('[data-slot="sentence"]')?.dataset.kind === 'working',
+    newAt: () => (drawn() && root.dataset.new ? `m-${root.dataset.new}` : ''),
+  };
 
   // newLine draws the New line above the first reply slk's pane draws
   // its own above, and the first time the thread shows it, while the
@@ -145,7 +150,7 @@
     if (!msg || !thread.contains(msg)) return;
     const line = make('div', 'newline ts-new');
     line.textContent = 'New';
-    msg.before(line);
+    (slk.foldrules?.over(msg) || msg).before(line); // above the line of the run it starts
     const want = `${k} ${ts}`;
     if (scrolledFor === want) return;
     scrolledFor = want;
