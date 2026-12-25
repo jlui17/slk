@@ -21,6 +21,34 @@ async function draws(tui, expected, what) {
   }
 }
 
+// A test's terminal is slk in tmux, which tells slk nothing of its focus
+// until the test does: a message that arrives in the conversation on
+// screen is then seen by nobody, slk sends no read mark for it, and the
+// channel list draws the conversation's unread dot at once. A freshly
+// started slk opens the conversation itself, which reads it, so its list
+// has no dot there: that one mark is all a running slk's frame may differ
+// by. (A running slk whose terminal has the focus draws no dot either,
+// but its mark goes out five seconds after the arrival, and then only the
+// running slk still draws the "new" line the arrivals came under.)
+const unread = (screen, name) => (sidebarPane(screen)?.rows || []).some((row) => row.includes(`# ${name} ●`));
+// readInTheList is a frame in which name is unread in the list, with the
+// dot taken off its row.
+function readInTheList(rows, name) {
+  assert.equal(rows.filter((row) => row.includes(`# ${name} ●`)).length, 1, `#${name} unread in the list, by the messages that came with nobody at the terminal`);
+  return rows.map((row) => row.replace(`# ${name} ●`, `# ${name}  `));
+}
+// dotGoesAtTheFocus holds the rest of the rule on the fresh slk: read in
+// the list by having opened the conversation, unread at once by a message
+// nobody sees, and read again once the terminal says it has the focus, as
+// one a reader comes back to does.
+async function dotGoesAtTheFocus(w, tui, name) {
+  assert.ok(!unread(await tui.screen(), name), `#${name}, which slk opened itself, is read in the list`);
+  await w.workspace.post(name, { from: 'cleo', text: 'One more, with nobody at the terminal.' });
+  await tui.until((s) => s.includes('One more, with nobody at the terminal.') && unread(s, name), `#${name} unread in the list at once, by a message that came while the terminal had not said it has the focus`);
+  await tui.type('\x1b[I');
+  await tui.until((s) => !unread(s, name), `#${name} read in the list once the terminal says it has the focus`);
+}
+
 // selected is the text of the message the cursor is on in the pane: the
 // row under the one that carries the message's whole date.
 const selected = (pane) => {
@@ -41,7 +69,7 @@ const floor = () => ({
   ],
 });
 
-behavior('tui-reading/channel-update-equals-a-fresh-draw', 'a conversation on screen that took a reaction, a first reply, a new message, a reaction on another message and another new message, the cursor then moved up two messages, is drawn row for row as a freshly started slk draws the same conversation with the cursor moved the same way', async (t) => {
+behavior('tui-reading/channel-update-equals-a-fresh-draw', 'a conversation on screen that took a reaction, a first reply, a new message, a reaction on another message and another new message, the cursor then moved up two messages, is drawn row for row as a freshly started slk draws the same conversation with the cursor moved the same way; the one mark the two differ by is the unread dot the running slk\'s list shows at once for what arrived with nobody at its terminal (the terminal had not said it has the focus), where the fresh slk read the conversation by opening it; a message that then comes to the fresh slk shows the dot at once too, and the dot goes once the terminal says it has the focus', async (t) => {
   const w = await world(t, { workspace: workspace(floor()) });
   const tui = await w.terminal();
   await ready(tui, 'Lunch is at one.');
@@ -62,7 +90,8 @@ behavior('tui-reading/channel-update-equals-a-fresh-draw', 'a conversation on sc
   await ready(fresh, 'All clear for the afternoon.');
   await fresh.keys('G');
   await fresh.keys('k', 'k');
-  await draws(fresh, running, 'the conversation after its updates, drawn as a freshly started slk draws it');
+  await draws(fresh, readInTheList(running, 'floor'), 'the conversation after its updates, drawn as a freshly started slk draws it');
+  await dotGoesAtTheFocus(w, fresh, 'floor');
 });
 
 const stock = () => ({
@@ -109,7 +138,7 @@ const yard = () => ({
   messages: Array.from({ length: 20 }, (_, i) => ({ from: i % 2 ? 'cleo' : 'ben', text: note(i + 1), ...(i === 15 ? { replies: [{ from: 'ben', text: 'Seen.' }, { from: 'cleo', text: 'Done.' }] } : {}) })),
 });
 
-behavior('tui-reading/opening-a-thread-restores-the-conversation', 'a thread opened and closed beside a conversation leaves it drawn row for row as before, the cursor on the same message; a reaction that came while the thread was open shows when the conversation widens; after a message that came while it was open the cursor is drawn on that newest message, where an arrival puts it, and acts on it; at the end the conversation is drawn as a freshly started slk draws it', async (t) => {
+behavior('tui-reading/opening-a-thread-restores-the-conversation', 'a thread opened and closed beside a conversation leaves it drawn row for row as before, the cursor on the same message; a reaction that came while the thread was open shows when the conversation widens; after a message that came while it was open the cursor is drawn on that newest message, where an arrival puts it, and acts on it; at the end the conversation is drawn as a freshly started slk draws it; the one mark the two differ by is the unread dot the running slk\'s list shows at once for what arrived with nobody at its terminal (the terminal had not said it has the focus), where the fresh slk read the conversation by opening it; a message that then comes to the fresh slk shows the dot at once too, and the dot goes once the terminal says it has the focus', async (t) => {
   const w = await world(t, { workspace: workspace(yard()) });
   const browser = await w.recorder('browser');
   const tui = await w.terminal({ env: { BROWSER: browser.path } });
@@ -154,7 +183,8 @@ behavior('tui-reading/opening-a-thread-restores-the-conversation', 'a thread ope
   await ready(fresh, 'Yard note 21,');
   await fresh.keys('G');
   await fresh.keys('k', 'k', 'k', 'k', 'k');
-  await draws(fresh, after, 'the conversation after the threads beside it, drawn as a freshly started slk draws it');
+  await draws(fresh, readInTheList(after, 'yard'), 'the conversation after the threads beside it, drawn as a freshly started slk draws it');
+  await dotGoesAtTheFocus(w, fresh, 'yard');
 });
 
 const wing = () => ['lobby', 'room-10', 'room-11', 'room-12', 'yard'].map((name) => ({ id: `C0${name.replace('-', '').toUpperCase()}`, name, messages: [{ from: 'cleo', text: `Nothing new in ${name}.` }] }));
