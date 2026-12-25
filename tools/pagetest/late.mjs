@@ -57,7 +57,7 @@ const parts = {
   'thread-preview': () => state.preview,
 };
 // later is slk's answer, lateMs after the ask: long enough for the
-// reader to go on first (a hold he ends waits 400 ms for his Esc). It
+// reader to go on first. It
 // counts from the end of the test's inputs under way when the request
 // came (the one that asked), as his next act can only come after that:
 // counted from the request, a loaded machine spent the 600 ms inside the
@@ -228,10 +228,6 @@ const closeAll = async () => {
   // A cell that failed before it opened the gate leaves its answer
   // unpushed: 10 s bounds the wait for that one.
   await Promise.race([Promise.allSettled([...unpushed]), sleep(10_000)]);
-  // A hold the last case left is ended first, as the reader would: its
-  // Esc waits for the note's grace, and the Escs below then close what
-  // is open.
-  await page.endHold();
   for (let i = 0; i < 4; i++) await page.key('Escape');
   await js('slk.cover(null)'); // the Inbox, search or pins, when the keyboard left it
   // His keys go back from the list, where a view's row he clicked left
@@ -250,11 +246,10 @@ const closeAll = async () => {
     s.push('edit', 'head', 'thread', 'box');
   }
   // An edit the page still shows ends as the reader ends it: Cancel,
-  // once he went on from the hold slk's changes above start.
+  // after a key of his own.
   if (await js("!!document.querySelector('.editor')?.isConnected")) {
     await sleep(150);
     await page.asReader('0');
-    await page.endHold();
     await page.asReader("document.querySelector('.editor .cancel').click()");
   }
   state.jumpRows = 0;
@@ -275,13 +270,10 @@ const closeAll = async () => {
   await js("(() => { const b = document.querySelector('#col-chan .dock textarea'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); document.activeElement?.blur?.(); })()");
   await sleep(150);
   // All this moved the keyboard's place with no act of the reader's: a key
-  // of his own (Shift) shows the hold it starts, and Esc ends it, as he
-  // would.
+  // of his own that does nothing else follows it there (page.js, W4).
   await page.asReader('0');
-  await page.endHold();
-  // While that hold stood, it stopped his acts, the sidebar's leave above
-  // too, and the Escs above can leave the keyboard there (Esc in the
-  // Slack view goes to the sidebar, picker.js): once more, now.
+  // The Escs above can leave the keyboard in the sidebar (Esc in the
+  // Slack view goes to the sidebar, picker.js): out of it once more, now.
   if (await js("frameEl.dataset.view !== 'slack' || slk.pinnedList.active()")) await page.asReader("(slk.pinnedList.leave(), slk.pinned.view('slack'))");
 };
 
@@ -357,7 +349,7 @@ const things = {
     // It comes in a commit of his press (slk ties the form to the press
     // that asked): with nothing done since, it is his answer, and the
     // keyboard is in it.
-    came: async () => (await isOpen('form')) && ((await js("!!document.activeElement?.closest('.form-shade')")) || (await js('slk.holding()'))),
+    came: async () => (await isOpen('form')) && (await js("!!document.activeElement?.closest('.form-shade')")),
     waits: async () => /Ctrl\+O/.test(await js("document.getElementById('keyline').textContent + [...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.title).join('')")),
     // Once he stopped waiting, slk opens the form all the same: it does
     // not open on the page (the toast offers it); his text and selection
@@ -424,7 +416,6 @@ const things = {
       state.thread = true;
       s.push('head', 'thread', 'box');
       await until(() => js("!!document.getElementById('box')?.getClientRects().length"));
-      await page.endHold(); // slk opened it on its own: the reader goes on
       await page.asReader("(slk.list?.leave(), slk.ownViews.inbox(), slk.focusColumn(document.getElementById('channel')))");
       await until(() => js("document.querySelectorAll('.ilist .irow').length > 3"));
       await page.key('g');
@@ -455,7 +446,7 @@ const things = {
   // shows one thing in the column, and the page says nothing of it.
   view: {
     ask: () => page.click('.lrow[data-view="activity"]', { scroll: false }),
-    came: async () => (await js("document.querySelector('.vin .vw')?.dataset.view || ''")) === 'activity' && !(await js('slk.holding()')),
+    came: async () => (await js("document.querySelector('.vin .vw')?.dataset.view || ''")) === 'activity',
     moves: true,
     shown: true,
     readers: {
@@ -470,10 +461,9 @@ const things = {
     ask: async () => {
       await things.form.ask();
       await until(() => isOpen('form'));
-      await page.endHold(); // the form came over his place: he goes on
       await page.key('Escape');
     },
-    came: async () => !(await isOpen('form')) && !(await js('slk.holding()')),
+    came: async () => !(await isOpen('form')),
     moves: true,
     shown: true,
     readers: {
@@ -488,12 +478,10 @@ const things = {
       state.thread = true;
       s.push('head', 'thread', 'box');
       await until(() => js("!!document.querySelector('#thread .msgs')?.dataset.thread"));
-      await page.endHold(); // slk opened it on its own: the reader goes on
       await page.asReader("slk.focusColumn(document.getElementById('thread'))");
-      await page.endHold(); // his keys arrive in it, which he has not approved: he goes on again
       await page.key('q');
     },
-    came: async () => !(await js("!!document.querySelector('#thread .msgs')?.dataset.thread")) && (await js('slk.col.id')) === 'channel' && !(await js('slk.holding()')),
+    came: async () => !(await js("!!document.querySelector('#thread .msgs')?.dataset.thread")) && (await js('slk.col.id')) === 'channel',
     moves: true,
     shown: true,
     readers: {
@@ -670,8 +658,8 @@ for (const [name, t] of Object.entries(things)) {
       open();
       await sleep(t.wait || 900);
       const came = await t.came();
-      const got = early ? { error: early } : { line, sent, came, held: await js('slk.holding()') };
-      check(`${name}, the reader having ${who} while slk answers: that does nothing, the key line says ${waitWord[name] || 'Opening…'}, and it comes`, !early && line[0] === (waitWord[name] || 'Opening…') && !sent.length && came && !got.held, got);
+      const got = early ? { error: early } : { line, sent, came };
+      check(`${name}, the reader having ${who} while slk answers: that does nothing, the key line says ${waitWord[name] || 'Opening…'}, and it comes`, !early && line[0] === (waitWord[name] || 'Opening…') && !sent.length && came, got);
       asked = await askAgain(t);
       if (missedAsk(name, who, asked)) continue;
       open = holdAnswer(who);
@@ -807,7 +795,6 @@ const showView = async (v) => {
   state.view = v;
   s.push('list', 'view-threads', 'view-activity', 'view-drafts', 'view-apphome');
   await until(() => js(`(document.querySelector('.vin .vw')?.dataset.view || '') === '${v}'`));
-  await page.endHold(); // slk showed it over where the keys were: he goes on
 };
 const intoView = () => page.asReader("(slk.list?.leave(), slk.focusColumn(document.getElementById('channel')))");
 const covers = {
@@ -839,9 +826,6 @@ const frameViews = {
       await until(() => js("!!document.querySelector('#thread article.msg')"));
     }
     await page.asReader("(slk.pinned.view('thread'), slk.focusColumn(document.getElementById('thread')))");
-    // A thread slk opened with no act of his holds his keys as they
-    // arrive in it, and he goes on.
-    await page.endHold();
     await enterPinned();
     await page.key('j');
   }],
@@ -916,9 +900,6 @@ for (const v of views.filter((x) => x in viewRow)) {
     await closeAll();
     await showView(v);
     await intoView();
-    // slk showed the view over where the keys were: that hold ends as
-    // the reader ends it.
-    await page.endHold();
     await page.key('g');
     await page.key('g');
     const rowAt = () => js("document.querySelector('.vin .at')?.dataset.key || ''");
@@ -940,8 +921,6 @@ for (const v of views.filter((x) => x in viewRow)) {
     const after = await where();
     const all = Object.values(came);
     if (who === 'did nothing') check(`the ${v} view's Enter (${asked.join(', ')}), the reader doing nothing: what it asks (${by.join(', ')}) comes`, by.length && all.every((c) => c === true), { came, after });
-    // Once he stopped waiting, what slk opens shows all the same and his
-    // next key is held.
     else check(`the ${v} view's Enter (${asked.join(', ')}), the reader having stopped waiting and ${who}: what it asks (${by.join(', ')}) does not come, and the cursor, the selection and the view's row stay`,
       !early && by.length && all.every((c) => c === false) && JSON.stringify(before) === JSON.stringify(after), early ? { error: early } : { came, before, after });
   }
@@ -977,8 +956,8 @@ await page.mouse(over[0], over[1]);
 await page.mouse(over[0] + 40, over[1] + 6);
 await until(() => isOpen('form'));
 await sleep(100);
-const hovered = { open: await isOpen('form'), inForm: await js("!!document.activeElement?.closest('.form-shade')"), held: await js('slk.holding()') };
-check('the form his press asked for comes after he moved the pointer: it is his, and the keyboard is in it', hovered.open && hovered.inForm && !hovered.held, hovered);
+const hovered = { open: await isOpen('form'), inForm: await js("!!document.activeElement?.closest('.form-shade')") };
+check('the form his press asked for comes after he moved the pointer: it is his, and the keyboard is in it', hovered.open && hovered.inForm, hovered);
 
 // A form that waited opens on its key, from the box too, and its close
 // gives the cursor back to the box with its text.

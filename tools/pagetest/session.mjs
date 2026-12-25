@@ -239,28 +239,25 @@ check('Esc moves it back to the thread', !d.keys && d.col === 'thread', d);
 
 // ---------- a layer's field takes the keyboard out of neither ----------
 // Jump (Ctrl+P) puts the cursor in a field of its own. Closed with Esc,
-// the keyboard is where it was, the panel or the sidebar's row, and
-// nothing holds.
+// the keyboard is where it was, the panel or the sidebar's row.
 const jumpAndBack = async () => {
   await page.key('p', { ctrl: true });
   const opened = await until(() => js("slk.top()?.name === 'jump' && document.activeElement?.matches('.jump-panel input')"));
   await page.key('Escape');
   await sleep(200);
-  const held = await page.banner();
-  if (held) await page.endHold();
-  return { opened, held: held?.cause || '' };
+  return { opened };
 };
 await page.key('l');
 let back = await jumpAndBack();
 d = await drawn();
-check('Jump opened from the panel and closed with Esc leaves the keyboard in the panel, with no hold', back.opened && !back.held && d.keys, { ...back, keys: d.keys, hints: d.hints });
+check('Jump opened from the panel and closed with Esc leaves the keyboard in the panel', back.opened && d.keys, { ...back, keys: d.keys, hints: d.hints });
 await inThread();
 await page.key('h');
 const sideRow = () => js("slk.pinnedList.active() ? slk.rows.lists.find((l) => l.name === 'pinned').key() : ''");
 const rowWas = await sideRow();
 back = await jumpAndBack();
 const rowNow = await sideRow();
-check('Jump opened from a sidebar row and closed with Esc leaves the keyboard on that row, with no hold', back.opened && !back.held && !!rowWas && rowNow === rowWas, { ...back, rowWas, rowNow });
+check('Jump opened from a sidebar row and closed with Esc leaves the keyboard on that row', back.opened && !!rowWas && rowNow === rowWas, { ...back, rowWas, rowNow });
 await inThread();
 
 // ---------- the box ----------
@@ -715,7 +712,6 @@ check('ended: c in the panel continues it (continue-session, the Target and the 
     check('a press on the way back about 150 ms after the new session\'s panel came does nothing: the panel is still the new session\'s',
       typeof at === 'number' && d.word?.text === 'New session' && d.talk === 'Back to the stopped session', { at, head: d.word, talk: d.talk, said: await toasts() });
     await sleep(600);
-    await page.endHold();
   }
   // The row of the list of actions that shows the stopped session again.
   await page.key('Escape');
@@ -1240,7 +1236,6 @@ for (const h of [900, 600]) {
         await sleep(200);
         state.thread = longThread().replaceAll('</div></div></article>', `</div>${PILL}</div></article>`);
         await show('following');
-        await page.endHold();
         await inThread();
         if ((await drawn()).shows) await page.key('s');
         await sleep(300);
@@ -1295,7 +1290,6 @@ for (const h of [900, 600]) {
         r.pd = await js(`window.__g.pd == null ? null : Math.round(window.__g.pd - ${grewAt})`);
         r.toasts = await js('window.__g.toasts.slice()');
         await sleep(600);
-        await page.endHold();
         await page.mouse(p.x, p.y, true);
         await sleep(300);
         r.late = await acted();
@@ -1328,7 +1322,6 @@ for (const d of [40, 160, 350]) {
     await sleep(200);
     state.thread = longThread().replaceAll('</div></div></article>', `</div>${PILL}</div></article>`);
     await show('following');
-    await page.endHold();
     await inThread();
     if (!(await drawn()).shows) await page.key('s');
     await sleep(300);
@@ -1377,7 +1370,6 @@ for (const d of [40, 160, 350]) {
     r.pd = await js(`window.__g.pd == null ? null : Math.round(window.__g.pd - ${grewAt})`);
     r.toasts = await js('window.__g.toasts.slice()');
     await sleep(600);
-    await page.endHold();
     await page.mouse(p.x, p.y, true);
     await sleep(300);
     r.late = posted(n0, 'react').length - r.soon;

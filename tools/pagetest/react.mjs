@@ -332,7 +332,6 @@ check('... and the page says nothing of slk moving: the key line is the thread\'
 state.msgs.push(gone);
 push('thread', 'head');
 await settle();
-await tab.endHold();
 
 // slk refusing the list says why in the picker.
 mode = 'refuse';
@@ -364,7 +363,6 @@ check('a message only the reader sees has no React', s.ids[0] === 'm-6.0' && !s.
 state.msgs.splice(-2, 2);
 push('thread', 'head');
 await settle();
-await tab.endHold(); // slk took the selected message away: he goes on
 await size(1440, 900);
 await click('#m-3\\.0 .body p');
 await key('r');

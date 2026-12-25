@@ -299,7 +299,6 @@ state.blocked = '';
 state.open = false;
 push('head', 'thread', 'box');
 await settle();
-await tab.endHold(); // slk closed the thread on its own: the reader goes on
 check('no thread open: the key line offers only : Commands (and n New thread and h l Columns beside the pinned sidebar) and nothing is selected', JSON.stringify(await keyline()) === JSON.stringify(side ? ['n New thread', 'hl Columns', ': Commands'] : [': Commands']) && (await sel()).ids.length === 0, { k: await keyline(), s: await sel() });
 state.open = true;
 push('head', 'thread', 'box');

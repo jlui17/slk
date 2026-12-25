@@ -94,7 +94,6 @@ const field = () => js(`(() => {
 })()`);
 const leaveAll = async () => {
   for (let i = 0; i < 3; i++) await page.key('Escape');
-  await page.endHold();
   await page.asReader("(slk.pinnedList.leave(), slk.list.leave(), slk.pinned.view('slack'), document.activeElement?.blur?.(), true)");
   await sleep(80);
 };
@@ -553,7 +552,6 @@ await show(groups);
 await leaveAll();
 const manyGroups = Array.from({ length: 22 }, (_, i) => `<span class="pn-gi" role="menuitem" data-group="${100 + i}" data-name="Project ${i + 1}" data-icon=""><span class="nm"><bdi>Project ${i + 1}</bdi></span></span>`).join('');
 await show(fx('groups.html').replace('<div class="pn-groups" hidden>', `<div class="pn-groups" hidden>${manyGroups}`));
-await page.endHold();
 await page.size(1440, 600);
 await page.asReader("slk.pinned.view('thread')");
 await enterAt(await js("document.querySelector('#pinned .pn-group[data-group=\"1\"] .pn-row').dataset.key"));
@@ -608,7 +606,6 @@ check('the groups that scroll end half way down a row, and the cut row fades as 
 await page.key('Escape');
 await page.size(1440, 900);
 await show(fx('groups.html'));
-await page.endHold();
 
 // ---------- a right-click on a group's header ----------
 // It opens the group's menu at the pointer, as a thread's row opens its
@@ -666,7 +663,6 @@ const pressAfter = async (pt, html, ms, drawnWhen = raisedNow) => {
   const toast = await js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')");
   const opened = posted(from, 'open-pinned-thread').map((p) => `${p.channel}/${p.thread}`);
   const foldsAfter = await js("[...document.querySelectorAll('#pinned .pn-group.folded')].length");
-  await page.endHold();
   return { ms, after, ...drawnAt, opened, toast, folded: foldsAfter !== folds };
 };
 const risen = fx('groups-risen.html');

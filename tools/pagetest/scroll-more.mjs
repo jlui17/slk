@@ -150,12 +150,8 @@ const showView = async (name) => {
   s.push(...all);
   await caughtUp();
   await until(() => js(`(document.querySelector('.vin .vw')?.dataset.view || '') === ${JSON.stringify(name)}`));
-  // slk showing a view moved the keys his pointer rested on: the hold
-  // stands until he goes on, and the page under it takes no wheel.
-  await page.endHold();
 };
 const closeCover = async () => {
-  await page.endHold();
   if (await js("document.getElementById('frame').classList.contains('covered')")) {
     // Esc goes back from the column the cover is in.
     if (!(await js("document.activeElement?.matches('input')"))) await page.asReader("slk.focusColumn(document.getElementById('channel'))");
@@ -182,7 +178,6 @@ const box = (name, field, into) => ({
     await until(() => js(`document.activeElement === document.querySelector(${JSON.stringify(field)})`));
     await page.type(Array.from({ length: N }, (_, i) => `Line ${i} of a long report from the pier.`).join('\n'));
     await until(async () => (await count(`${layerOf(field)} > .rv-ln`)) >= N);
-    await page.endHold();
   },
   leave: async () => {
     await page.asReader(`(() => { const f = document.querySelector(${JSON.stringify(field)}); f.focus(); f.select(); return document.execCommand('delete'); })()`);
@@ -231,11 +226,11 @@ const rows = [
   // scrolls itself; the model's picker scrolls its lists, and the menu
   // hears their scroll to say which edge hides rows (session.js, sayMore).
   { name: "the Claude Code panel's mode menu, in a short window", t3: true, host: '.sp-menu', rows: '.sp-menu .sp-oi', end: 'bottom', more: async () => false,
-    arrive: async () => { await page.size(1440, 260); await sleep(300); await page.endHold(); await toPanel(); await optionMenu('p', ':not(.sp-cols)'); },
+    arrive: async () => { await page.size(1440, 260); await sleep(300); await toPanel(); await optionMenu('p', ':not(.sp-cols)'); },
     leave: () => page.key('Escape') },
   { name: "the effort list of the Claude Code panel's model picker, in a short window", t3: true, host: '.sp-menu .sp-mc:nth-of-type(2)', hears: '.sp-menu', rows: '.sp-menu .sp-mc:nth-of-type(2) .sp-oi', end: 'bottom', more: async () => false,
     arrive: () => optionMenu('m', '.sp-cols'),
-    leave: async () => { await page.key('Escape'); await page.size(1440, 600); await sleep(300); await page.endHold(); } },
+    leave: async () => { await page.key('Escape'); await page.size(1440, 600); await sleep(300); } },
 ];
 
 // wheel scrolls host to its end with the wheel alone: the pointer comes

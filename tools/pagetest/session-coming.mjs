@@ -107,7 +107,6 @@ const show = async (name) => {
     return document.querySelector('#session .sp-scroll')?.textContent === want.textContent;
   })()`));
   await sleep(60);
-  await page.endHold(); // slk drew another state under the reader's keys
   return drawn;
 };
 // same says how the transcript's texts differ from a full build of the
@@ -158,7 +157,6 @@ const inPanel = async () => {
 const toEnd = () => js(`(() => { const t = document.querySelector('#session .sp-scroll'); t.scrollTop = t.scrollHeight; return true; })()`);
 const sized = async (w, h = 900) => {
   await page.size(w, h);
-  await page.endHold(); // a window made narrower holds the reader's next key
   await inPanel();
   await toEnd();
   await sleep(150);

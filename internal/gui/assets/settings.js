@@ -80,9 +80,9 @@
   // after is what a change of a setting takes beyond its attribute. A
   // look that changes takes things off the page (the slk look draws no
   // Claude Code panel), so what follows the page's parts is drawn again
-  // at once: inside his act when the change is his, where a panel that
-  // goes with his keys in it holds none. Left to the next commit, which
-  // the write's own answer is, it held his keys as slk's doing.
+  // at once: inside his act when the change is his, so a panel that
+  // goes with his keys in it goes by his act. Left to the next commit,
+  // which the write's own answer is, it would go as slk's doing.
   const after = {
     [lookKey]: () => {
       slk.themes.show(); // Default's appearance is the look's

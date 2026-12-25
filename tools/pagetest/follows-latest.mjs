@@ -249,7 +249,6 @@ const load = async (from = {}) => {
   if (!loaded) await page.open(s.url);
   loaded = true;
   await until(() => shown(KEY, count()));
-  await page.endHold();
   await still();
 };
 
@@ -277,7 +276,6 @@ const reaches = {
     st.other = false;
     s.push('thread', 'head', 'box', 'thread-state', 'session');
     await until(() => shown(KEY, count()));
-    await page.endHold();
     await inThread();
     await still(null, 6);
   },
@@ -287,7 +285,6 @@ const reaches = {
     st.other = true;
     s.push('thread', 'head', 'box', 'thread-state', 'session');
     await until(() => shown(OTHER, count()));
-    await page.endHold();
     await inThread();
     await still(null, 6);
   },
@@ -418,7 +415,6 @@ for (const r of rows) {
   const ok = !before.shown || (before.gap < 1 && after.gap < 1 && after.cut <= 0.5 && (after.newLine || !r.cause.includes('New line')));
   console.log(`${ok ? 'ok  ' : 'LEFT'} ${name}: gap ${before.gap} -> ${after.gap}, the last message's bottom past the stream's ${before.cut} -> ${after.cut}, stream ${before.height} -> ${after.height} px${before.shown ? '' : ' (thread not shown)'}`);
   check(`${name}: he stays at the end`, ok, { before, after });
-  if (await page.banner()) await page.endHold();
 }
 
 // ---------- Above the end: his place, and the new-messages button ----------
@@ -582,7 +578,6 @@ for (const [m, w, h] of [['thread', 1440, 900], ['slack', 1440, 900], ['thread',
   st.other = true;
   push('thread', 'head', 'box', 'thread-state', 'session');
   await until(() => shown(OTHER, count()));
-  await page.endHold();
   await settle();
   b = await button('stream');
   gap = await gapOf('stream');
@@ -707,7 +702,6 @@ for (const [m, w, h] of [['thread', 1440, 900], ['slack', 1440, 900], ['thread',
     await settle();
     const next = { gap: await gapOf('stream'), b: await button('stream') };
     check(`${at}: his wheel on down to the end: the button gone, and the next reply is followed with no button`, end.gap < 1 && !!end.b && !end.b.shown && next.gap < 1 && !!next.b && !next.b.shown, { end, next });
-    if (await page.banner()) await page.endHold();
   }
 }
 // A reader a little above the end, nearer to it than the reply box is
@@ -742,7 +736,6 @@ for (const [m, w, h] of [['thread', 1440, 900], ['slack', 1440, 900], ['thread',
     await page.key('Backspace');
     await page.key('Escape');
     await settle();
-    if (await page.banner()) await page.endHold();
   }
 }
 // By the keyboard alone: from the reply box (i) Shift+Tab puts the cursor
@@ -766,15 +759,14 @@ for (const [m, w, h] of [['thread', 1440, 900], ['slack', 1440, 900], ['thread',
     check(`${at}: with the cursor on it the button has the t3 look's ring for a button: 2 px of its blue`, blue.on && blue.same, blue);
     await page.key('Enter');
     await settle();
-    const pressed = { gap: await gapOf('stream'), b: await button('stream'), selected: (await selected()) === (await lastOf('thread')), banner: await page.banner() };
+    const pressed = { gap: await gapOf('stream'), b: await button('stream'), selected: (await selected()) === (await lastOf('thread')) };
     st.replies = 3;
     push('thread');
     await settle();
-    const next = { gap: await gapOf('stream'), b: await button('stream'), banner: await page.banner(), cursor: await js("document.activeElement?.tagName") };
-    console.log(`${at}: i, Shift+Tab: the cursor on the button ${on}; Enter: gap ${pressed.gap}, banner ${JSON.stringify(pressed.banner?.text ?? null)}; the next reply: gap ${next.gap}, banner ${JSON.stringify(next.banner?.text ?? null)}`);
-    check(`${at}: i, Shift+Tab onto the button, Enter: the thread is at its end, its newest reply selected, the button gone; the next reply is followed, and his keys are not held`,
-      on && pressed.gap < 1 && !!pressed.b && !pressed.b.shown && pressed.selected && !pressed.banner && next.gap < 1 && !!next.b && !next.b.shown && !next.banner, { on, pressed, next });
-    if (await page.banner()) await page.endHold();
+    const next = { gap: await gapOf('stream'), b: await button('stream'), cursor: await js("document.activeElement?.tagName") };
+    console.log(`${at}: i, Shift+Tab: the cursor on the button ${on}; Enter: gap ${pressed.gap}; the next reply: gap ${next.gap}`);
+    check(`${at}: i, Shift+Tab onto the button, Enter: the thread is at its end, its newest reply selected, the button gone; the next reply is followed`,
+      on && pressed.gap < 1 && !!pressed.b && !pressed.b.shown && pressed.selected && next.gap < 1 && !!next.b && !next.b.shown, { on, pressed, next });
   }
 }
 // The slk look (Ctrl+E), where the box stands right of the times' column,
@@ -808,7 +800,6 @@ for (const w of [1440, 760]) {
   await inThread();
   await page.key('e', { ctrl: true });
   await until(() => js("document.documentElement.dataset.look === 't3'"));
-  if (await page.banner()) await page.endHold();
 }
 {
   const at = "the button, 1440x900 thread view, a theme's picture on the reply box, 800 px above the end";
@@ -825,7 +816,6 @@ for (const w of [1440, 760]) {
     await pick('harbor-night');
     // The room the box keeps for the theme's picture (themes.js, keepRoom).
     const themed = await until(() => js("!!document.documentElement.style.getPropertyValue('--decor-room')"));
-    if (await page.banner()) await page.endHold();
     await wheelToEnd();
     await wheel(-800);
     st.replies = 2;
@@ -841,7 +831,6 @@ for (const w of [1440, 760]) {
       themed && !!b && b.shown && b.toBox - b.toBand > 0 && Math.abs(b.toBand - 8) <= 0.5 && Math.abs(b.off) <= 1 && b.within && placed(live) && live.toLive !== null, { themed, b, live });
     await pick('');
     await until(() => js("!document.documentElement.style.getPropertyValue('--decor-room')"));
-    if (await page.banner()) await page.endHold();
   }
 }
 // ---------- His own message ----------
@@ -887,7 +876,6 @@ for (const [col, id, box, type] of [['thread', 'stream', 'reply box', 'reply'], 
   const next = { gap: await gapOf(id), b: await button(id) };
   check(`${at}: his message, then the next one, each come in at the end with no button`, own.gap < 1 && !!own.b && !own.b.shown && next.gap < 1 && !!next.b && !next.b.shown, { own, next });
   await page.key('Escape');
-  if (await page.banner()) await page.endHold();
 }
 {
   const at = 'his own message, 1440x900 thread view, 800 px above the end';
@@ -934,7 +922,6 @@ for (const [col, id, box, type] of [['thread', 'stream', 'reply box', 'reply'], 
     }
     check(`${at}: he saves an edit of a message of his (E, more words, Enter): nothing he reads moves, the thread stays above its end, and there is no button`,
       !!got.before && got.before.selected === mine.id && got.open && got.saved && got.after.text > 150 && Math.abs(got.after.top - got.before.top) < 1 && got.after.gap > 700 && !!got.after.b && !got.after.b.shown, got);
-    if (await page.banner()) await page.endHold();
   }
 }
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

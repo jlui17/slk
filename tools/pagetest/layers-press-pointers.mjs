@@ -40,7 +40,7 @@ await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
 await page.reload();
 await page.seen();
 
-const here = () => js(`(() => { const a = document.activeElement; const t = slk.top(); const b = document.getElementById('held'); return JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), top: t?.name || '', drawn: !!t?.el?.(), inTop: !!t?.el?.()?.contains(a), on: !a || a === document.body ? 'body' : a.tagName + (a.id ? '#' + a.id : ''), held: slk.holding(), banner: b && !b.hidden ? b.dataset.text.replace(/\\n/g, ' / ').slice(0, 140) : '', selected: [...document.querySelectorAll('.msg.sel')].map((m) => m.id).join(',') }); })()`).then(JSON.parse);
+const here = () => js(`(() => { const a = document.activeElement; const t = slk.top(); return JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), top: t?.name || '', drawn: !!t?.el?.(), inTop: !!t?.el?.()?.contains(a), on: !a || a === document.body ? 'body' : a.tagName + (a.id ? '#' + a.id : ''), selected: [...document.querySelectorAll('.msg.sel')].map((m) => m.id).join(',') }); })()`).then(JSON.parse);
 const center = (q) => js(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(q)})) { const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue; const x = Math.round(r.left + Math.min(r.width / 2, 40)), y = Math.round(r.top + Math.min(r.height / 2, 8)); const at = document.elementFromPoint(x, y); if (at && (e.contains(at) || at.contains(e))) return [x, y]; } return null; })()`);
 // The middle of each control a point of which hits it: the top layer's,
 // else the key line's hints.
@@ -146,11 +146,10 @@ async function fresh() {
     await page.seen();
   }
   await reset({ thread: true, w: W });
-  await page.endHold();
   await js('(getSelection().removeAllRanges(), 0)');
   await js('(window.__toasts = [], window.__toastOwn || (window.__toastOwn = slk.toast, slk.toast = (...a) => (window.__toasts.push(String(a[0])), window.__toastOwn(...a))), 0)');
 }
-const bad = { held: [], posted: [], stranded: [], heard: [], toast: [], next: [], open: [], errors: [] };
+const bad = { posted: [], stranded: [], heard: [], toast: [], next: [], open: [], errors: [] };
 const rows = [];
 for (const l of under) {
   for (const [wn, way] of Object.entries(ways)) {
@@ -160,9 +159,7 @@ for (const l of under) {
       await l.open();
       await caughtUp();
       await sleep(150);
-      for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
       if (l.name !== 'no layer' && !(await isOpen(l.name))) throw new Error('did not open');
-      await js('slk.seenPaint() || 0');
       const c = { out: await center('#col-chan .stream-in article.msg .body p'), out2: await center('#col-main .stream-in article.msg .body p'), gap: await keylineGap(), controls: await controls() };
       c.tap = l.name === 'no layer' ? c.out2 : c.controls[0];
       if (!c.out || !c.out2 || !c.gap || !c.tap) throw new Error(`no point: ${JSON.stringify(c)}`);
@@ -182,7 +179,6 @@ for (const l of under) {
       r.sent = s.posts.slice(n0).filter((p) => !quiet.has(p.type)).map((p) => p.type);
       r.heard = heard.map(([t, pt, id]) => `${t}:${pt}:${id}`);
       if (s.posts.length > n0 || w.blurred) dirty = true;
-      if (after.held) bad.held.push([l.name, wn, after.banner]);
       if (r.sent.length) bad.posted.push([l.name, wn, r.sent]);
       if (after.top && after.drawn && !after.inTop) bad.stranded.push([l.name, wn, after.open, after.on]);
       const ids = downs(inn);
@@ -204,11 +200,10 @@ for (const l of under) {
       if (w.drag && after.selected !== before.selected) bad.open.push([l.name, wn, `selected ${before.selected} -> ${after.selected}`]);
       // His next key, once the press has ended: it acts (no toast saying
       // the click is still on).
-      for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
       await js('(window.__toasts = [], 0)');
       await keyJ();
       const k = await js('window.__toasts');
-      if (k.includes(finish) || (await js('slk.holding()'))) bad.next.push([l.name, wn, k, (await here()).banner]);
+      if (k.includes(finish)) bad.next.push([l.name, wn, k]);
     } catch (e) {
       r.error = String(e).slice(0, 200);
       bad.errors.push([l.name, wn, r.error]);
@@ -216,11 +211,9 @@ for (const l of under) {
     }
     rows.push(r);
     console.log('INFO', JSON.stringify(r));
-    await page.endHold();
   }
 }
 const ran = rows.filter((r) => !r.na && !r.error).length;
-check('no press of another pointer, a lost release or a drag holds', !bad.held.length, bad.held);
 check('nothing is posted', !bad.posted.length, bad.posted);
 check('a layer open and drawn has the cursor after every press', !bad.stranded.length, bad.stranded);
 check('a second pointer, and the release of a press that ended, reach no listener of the page\'s', !bad.heard.length, bad.heard);

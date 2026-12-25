@@ -244,7 +244,6 @@ const page = await browser({ width: 1440, height: 900 });
 const { js, cdp } = page;
 await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
 await page.open(s.url);
-await page.endHold();
 const until = async (fn, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
   return false;
@@ -396,7 +395,6 @@ async function reach(look) {
   }
   served = themesNow(more);
   await page.open(s.url);
-  await page.endHold();
   for (const v of views) {
     await at(v);
     for (const [i, k] of Object.keys(TARGETS[v]).entries()) {
@@ -415,7 +413,6 @@ async function reach(look) {
   state.session = '';
   served = themesNow();
   await page.open(s.url);
-  await page.endHold();
 }
 
 // The thread ending in an app's message with buttons (Approve, Hold), as
@@ -455,7 +452,6 @@ async function reserve(look) {
   state.thread = withApp;
   served = themesNow([...extra]);
   await page.open(s.url);
-  await page.endHold();
   for (const w of [800, 1440, 1600]) {
     await page.size(w, 900);
     for (const v of ['thread', 'slack']) {
@@ -475,7 +471,6 @@ async function reserve(look) {
             served = themesNow([...extra, { id: 'x-aim', name: 'Aim', appearance: 'dark', vars: { '--ground': '#202020' },
               css: `${H}::after{content:"";top:-64px;left:0;width:128px;height:64px;background-image:url(${MAGENTA});background-size:128px 64px;translate:${Math.round(a[0] - 64 - b[0])}px ${Math.round(a[1] + 32 - b[1])}px}` }]);
             await page.open(s.url);
-            await page.endHold();
             await view(v);
             await pick('x-aim');
             await js(`(() => { const st = document.getElementById('stream'); st.scrollTop = st.scrollHeight; })()`);
@@ -607,7 +602,6 @@ async function reserve(look) {
   state.thread = null;
   served = themesNow();
   await page.open(s.url);
-  await page.endHold();
 }
 
 // room: the box keeps clear above itself the height the chosen theme's
@@ -623,7 +617,6 @@ async function room(look) {
   state.thread = withApp;
   served = themesNow([...ROOMS.map((r) => r.theme), spriteMid]);
   await page.open(s.url);
-  await page.endHold();
   const ROOM = `(() => {
     const shell = document.getElementById('box-shell'), r = shell.getBoundingClientRect();
     return { room: parseFloat(getComputedStyle(shell).marginTop), band: document.querySelector('#box-shell .decor').getBoundingClientRect().height,
@@ -699,7 +692,6 @@ async function room(look) {
   state.thread = null;
   served = themesNow();
   await page.open(s.url);
-  await page.endHold();
 }
 
 for (const look of ['t3', 'slk']) {
@@ -824,7 +816,6 @@ for (const look of ['t3', 'slk']) {
   // The filter's caps, with the themes for them served (a reload).
   served = themesNow(extra);
   await page.open(s.url);
-  await page.endHold();
   await pick('x-pseudo');
   let sels = await js(`[...(document.adoptedStyleSheets[0]?.cssRules || [])].map((r) => r.selectorText || '').filter(Boolean)`);
   check(`${look}: a ::before after another pseudo-element of the host (::part(x), ::details-content, ::picker(select)) is refused`, sels.length > 0 && !sels.some((t) => /::(part|details-content|picker)/.test(t)), sels);
@@ -938,7 +929,6 @@ for (const look of ['t3', 'slk']) {
 // it, stays up, adopts no sheet, and takes the next theme.
 served = themesNow(CRASH.map(([what, css], i) => ({ id: `z-crash-${i}`, name: what, appearance: 'dark', vars: { '--ground': '#202020' }, css })));
 await page.open(s.url);
-await page.endHold();
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r('no answer'), ms))]);
 for (const [i, [what]] of CRASH.entries()) {
   await within(pick(`z-crash-${i}`), 10_000);

@@ -79,7 +79,6 @@ const show = async (name, ...more) => {
     return own === want.textContent;
   })()`));
   await sleep(120);
-  await page.endHold(); // slk drew another state under the reader's keys
 };
 // lines is the transcript's lines top to bottom, as session-stream.mjs
 // has them, each with its place from the transcript's first line; mine
@@ -155,7 +154,6 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const moved = (before, after) => before.filter((l, i) => !after[i] || after[i].top !== l.top || after[i].height !== l.height || after[i].words !== l.words);
 const sized = async (w) => {
   await page.size(w, 900);
-  await page.endHold(); // a window made narrower holds the reader's next key
   await sleep(150);
 };
 

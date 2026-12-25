@@ -80,8 +80,8 @@ const LIST_MORE = LIST.replace(MENTION_FROM, '<span class="nm">payments</span><s
 const FILLER = [1, 2, 3, 4].map((i) => art(`c-985.${i}`, 'Lee Park', `<p>Dock log ${i}: the morning count is in, nothing out of place at the gate or the racks.</p>`)).join('');
 
 // ---------- What the page shows ----------
-const here = () => js(`(() => { const a = document.activeElement; const t = slk.top(); const b = document.getElementById('held'); const sc = (q) => { const s = document.querySelector(q); return !s ? 'none' : s.scrollTop + s.clientHeight >= s.scrollHeight - 4 ? 'at its bottom' : 'up from its bottom'; }; const ofMsg = (el) => (el ? el.closest?.('article.msg')?.id || el.dataset?.of || '' : ''); return { open: slk.layers.filter((l) => l.open()).map((l) => l.name), of: Object.fromEntries(slk.layers.filter((l) => l.open()).map((l) => [l.name, ofMsg(l.el?.())])), top: t?.name || '', on: !a || a === document.body ? 'the body' : a.tagName + (a.id ? '#' + a.id : '') + (a.closest('#col-chan') ? ' (channel)' : a.closest('#col-main') ? ' (thread)' : ''), held: slk.holding(), cause: slk.holding() ? b?.dataset?.cause || '' : '', banner: slk.holding() && b ? b.textContent.replace(/\\s+/g, ' ').trim().slice(0, 200) : '', chan: document.querySelector('#col-chan article.msg.sel')?.id || '', main: document.querySelector('#col-main article.msg.sel')?.id || '', chanScroll: sc('#chan-stream'), pressOn: slk.pressOn?.() ?? null }; })()`);
-const startOf = async () => { const h = await here(); return JSON.stringify([h.open, h.top, h.on, h.chan, h.main, h.held, h.chanScroll]); };
+const here = () => js(`(() => { const a = document.activeElement; const t = slk.top(); const sc = (q) => { const s = document.querySelector(q); return !s ? 'none' : s.scrollTop + s.clientHeight >= s.scrollHeight - 4 ? 'at its bottom' : 'up from its bottom'; }; const ofMsg = (el) => (el ? el.closest?.('article.msg')?.id || el.dataset?.of || '' : ''); return { open: slk.layers.filter((l) => l.open()).map((l) => l.name), of: Object.fromEntries(slk.layers.filter((l) => l.open()).map((l) => [l.name, ofMsg(l.el?.())])), top: t?.name || '', on: !a || a === document.body ? 'the body' : a.tagName + (a.id ? '#' + a.id : '') + (a.closest('#col-chan') ? ' (channel)' : a.closest('#col-main') ? ' (thread)' : ''), chan: document.querySelector('#col-chan article.msg.sel')?.id || '', main: document.querySelector('#col-main article.msg.sel')?.id || '', chanScroll: sc('#chan-stream'), pressOn: slk.pressOn?.() ?? null }; })()`);
+const startOf = async () => { const h = await here(); return JSON.stringify([h.open, h.top, h.on, h.chan, h.main, h.chanScroll]); };
 const spy = () => js('(window.__toasts = [], window.__toastOwn || (window.__toastOwn = slk.toast, slk.toast = (...a) => (window.__toasts.push(String(a[0])), window.__toastOwn(...a))), 0)');
 // What a press at x, y acts on: the control there, or the stream message
 // its click selects (page.js, pressOn); its identity, its message and box.
@@ -129,7 +129,6 @@ const SETUPS = {
     state.extra = { ...base(), channel: FILLER };
     s.push('channel', { by: '' });
     await caughtUp();
-    for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
   }, after: async () => {
     const ok = await js("(() => { const s = document.querySelector('#chan-stream'); const ms = s.querySelectorAll('article.msg'); const h = ms[ms.length - 1]?.getBoundingClientRect().height || 0; const up = Math.ceil(h + 20); if (s.scrollHeight - s.clientHeight < up) return false; s.scrollTop = s.scrollHeight - s.clientHeight - up; return true; })()");
     if (!ok) throw new NA('the channel does not scroll by its last message');
@@ -214,13 +213,11 @@ async function fresh(l, setup, c, input) {
   await reset({ thread: true, w: W });
   s.push('thread', { by: '' });
   await caughtUp();
-  for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
   await sleep(450);
   if (SETUPS[setup].before) await SETUPS[setup].before(c);
   await l.open();
   await caughtUp();
   await sleep(150);
-  for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
   if (l.name !== 'no layer' && !(await isOpen(l.name))) throw new Error(`wrong start: ${l.name} did not open`);
   if (SETUPS[setup].after) {
     await SETUPS[setup].after(c);
@@ -233,9 +230,8 @@ async function fresh(l, setup, c, input) {
   // still wait below does not ask about (one Chrome puts a tap on beside
   // its point) is still short of it.
   if (input === 'finger') await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
-  const [, shown] = await js('Promise.all([slk.seenPaint?.(), new Promise((r) => requestAnimationFrame((t) => requestAnimationFrame(() => r(t))))])');
+  const shown = await js('new Promise((r) => requestAnimationFrame((t) => requestAnimationFrame(() => r(t))))');
   await sleep(450); // past the still time: what he presses has not just moved
-  if (await js('slk.holding()')) throw new Error('wrong start: a hold stands');
   const st = await startOf();
   const k = `${l.name} / ${setup}`;
   declared[k] ??= st;
@@ -400,9 +396,9 @@ const settings = [{ name: 'no layer', open: async () => {} }, ...layers].filter(
 // onlyCursorDiffers: the cell and its control agree in all but where the
 // cursor is after the release and after j.
 const onlyCursorDiffers = (r) => {
-  const k = (x) => x && JSON.stringify([x.open, x.held, x.chan, x.main]);
+  const k = (x) => x && JSON.stringify([x.open, x.chan, x.main]);
   const c = r.control;
-  return !COMMITS[r.commit]?.place && r.released.on !== c.released.on && k(r.released) === k(c.released) && JSON.stringify(r.sent) === JSON.stringify(c.sent) && r.tabs === c.tabs && JSON.stringify(r.toasts) === JSON.stringify(c.toasts) && !r.afterJ.held && !c.afterJ.held;
+  return !COMMITS[r.commit]?.place && r.released.on !== c.released.on && k(r.released) === k(c.released) && JSON.stringify(r.sent) === JSON.stringify(c.sent) && r.tabs === c.tabs && JSON.stringify(r.toasts) === JSON.stringify(c.toasts);
 };
 // A layer named (in PC_LAYERS or LAYER_KINDS) that the walks do not open
 // would run nothing.
@@ -444,8 +440,8 @@ for (const l of settings) {
   console.log(`INFO missed moments (a press Chrome put beside its point, tried again): ${missed.tries} tries over ${missed.cells} cells; the press after the frame that showed the setup's last move: at least ${[...new Set(margins.map((r) => r.input))].map((i) => `${low(i)} ms by ${i}`).join(', ')}`);
 }
 const ran =rows.filter((r) => r.control && !r.na && !r.error && r.control && !r.control.na && !r.control.error);
-const land = (x) => JSON.stringify(x && [x.on, x.open, x.held, x.chan, x.main]);
-// After j: the layers, the cursor and the hold, and in each column whether
+const land = (x) => JSON.stringify(x && [x.on, x.open, x.chan, x.main]);
+// After j: the layers and the cursor, and in each column whether
 // j moved the selection, kept it or left none, not which message it
 // reached: a commit that adds a message (at the channel's end, out of
 // view) changes the message j reaches from the same place. From the
@@ -453,7 +449,7 @@ const land = (x) => JSON.stringify(x && [x.on, x.open, x.held, x.chan, x.main]);
 // commit and reaches the commit's new message (c-990.0) with it: that
 // counts as kept, from there only.
 const moveOf = (x, from, last = '') => (x === from || (x === 'c-990.0' && from && from === last) ? 'kept' : x ? 'moved' : 'none');
-const landJ = (r) => JSON.stringify(r.afterJ && [r.afterJ.on, r.afterJ.open, r.afterJ.held, r.afterJ.cause, moveOf(r.afterJ.chan, r.released.chan, r.lastChan), moveOf(r.afterJ.main, r.released.main)]);
+const landJ = (r) => JSON.stringify(r.afterJ && [r.afterJ.on, r.afterJ.open, moveOf(r.afterJ.chan, r.released.chan, r.lastChan), moveOf(r.afterJ.main, r.released.main)]);
 const sameAsControl = (r) => land(r.released) === land(r.control.released) && landJ(r) === landJ(r.control) && JSON.stringify(r.sent) === JSON.stringify(r.control.sent) && r.tabs === r.control.tabs && JSON.stringify(r.toasts) === JSON.stringify(r.control.toasts);
 // What he pressed went: the pressed element is gone, or the element under
 // the point at the release (where the click lands) is another than the
@@ -482,7 +478,7 @@ const slid = (r) => !targetMoved(r) && r.up0.box.some((v, i) => Math.abs(v - r.d
 const layerTaken = (r) => !!COMMITS[r.commit]?.removes && r.layer !== 'no layer' && r.before.open.includes(r.layer) && !!r.before.of?.[r.layer] && r.before.of[r.layer] === r.down0.msg;
 const placeMoved = (r) => !!COMMITS[r.commit]?.place || layerTaken(r);
 const refused = (r) => r.toasts.includes(MOVED) && !r.sent.length && !r.tabs && r.released.chan === r.before.chan && r.released.main === r.before.main;
-const say = (r) => [r.layer, r.target, r.input, r.commit, `target ${JSON.stringify(r.down0)} -> ${JSON.stringify(r.up0)}${r.gone ? ' (gone)' : r.out ? ' (taken out and put back)' : ''}`, `released ${land(r.released)} ${r.released.cause} "${r.released.banner}"`, `after j ${land(r.afterJ)}`, `sent ${JSON.stringify(r.sent)} tabs ${r.tabs} toasts ${JSON.stringify(r.toasts)}`, `control: released ${land(r.control.released)} after j ${land(r.control.afterJ)} sent ${JSON.stringify(r.control.sent)} tabs ${r.control.tabs} toasts ${JSON.stringify(r.control.toasts)}`];
+const say = (r) => [r.layer, r.target, r.input, r.commit, `target ${JSON.stringify(r.down0)} -> ${JSON.stringify(r.up0)}${r.gone ? ' (gone)' : r.out ? ' (taken out and put back)' : ''}`, `released ${land(r.released)}`, `after j ${land(r.afterJ)}`, `sent ${JSON.stringify(r.sent)} tabs ${r.tabs} toasts ${JSON.stringify(r.toasts)}`, `control: released ${land(r.control.released)} after j ${land(r.control.afterJ)} sent ${JSON.stringify(r.control.sent)} tabs ${r.control.tabs} toasts ${JSON.stringify(r.control.toasts)}`];
 // A commit to another row of the list a layer lies over is judged as no
 // commit, whatever it drew; one to the row or message the layer was
 // opened for, apart (below).
@@ -545,11 +541,11 @@ const stays = ran.filter((r) => !openedFor(r) && r.layer !== 'no layer' && refus
 // it is compared with no press and no commit.
 const noPressOf = (r) => noPresses.get(`${r.layer} / ${COMMITS[r.commit]?.removes ? '' : r.commit}`);
 const asNoPress = (r) => { const n = noPressOf(r); return n && !n.na && !n.error && land(r.afterJ) === land(n.afterJ); };
-check(`a refused press under a layer that stays open leaves his keys as no press would: after j, the same layers, cursor, selections and hold as the same commit with no press (${stays.length} cells)`, stays.every(asNoPress), stays.filter((r) => !asNoPress(r)).map((r) => [...say(r), `no press: after j ${land(noPressOf(r)?.afterJ)} ${noPressOf(r)?.error || ''}`]));
+check(`a refused press under a layer that stays open leaves his keys as no press would: after j, the same layers, cursor and selections as the same commit with no press (${stays.length} cells)`, stays.every(asNoPress), stays.filter((r) => !asNoPress(r)).map((r) => [...say(r), `no press: after j ${land(noPressOf(r)?.afterJ)} ${noPressOf(r)?.error || ''}`]));
 const npBad = [...noPresses.values()].filter((n) => n.error);
 check('every no-press cell ran (the commit landed)', !npBad.length, npBad.map((n) => [n.layer, n.commit, n.error]));
 check('(listed for reading) the cells whose pressed element slid under the held button and stayed under the point (they act as the control does)', true, ran.filter(slid).map(say));
-check('(listed for reading) each cell', true, ran.map((r) => [r.layer, r.target, r.input, r.commit, targetMoved(r) ? 'target moved' : '', land(r.released), r.sent, r.tabs, r.toasts, r.released.held ? r.released.cause : '']));
+check('(listed for reading) each cell', true, ran.map((r) => [r.layer, r.target, r.input, r.commit, targetMoved(r) ? 'target moved' : '', land(r.released), r.sent, r.tabs, r.toasts]));
 
 // A generated check never skips in silence.
 const mayNotRun = [

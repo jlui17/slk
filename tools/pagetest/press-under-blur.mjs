@@ -66,7 +66,7 @@ const seen = () => js(`(() => { const p = window.__press || {}; const name = (el
 const at = (col, q) => js(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(`${col} article.msg ${q}`)})) { const r = e.getBoundingClientRect(); const x = Math.round(r.left + Math.min(12, r.width / 2)), y = Math.round(r.top + Math.min(8, r.height / 2)); if (r.width && y > 40 && y < innerHeight - 40 && e.contains(document.elementFromPoint(x, y))) return [x, y]; } return null; })()`);
 const reveal = (col, q) => js(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(`${col} article.msg ${q}`)})].find((x) => x.getBoundingClientRect().width); if (!e) return false; e.scrollIntoView({ block: 'center' }); return true; })()`);
 const tidy = async () => {
-  for (let i = 0; i < 3 && ((await js('slk.holding()')) || (await js('slk.layers.some((l) => l.open())'))); i++) { await page.endHold(); await page.key('Escape'); await sleep(150); }
+  for (let i = 0; i < 3 && (await js('slk.layers.some((l) => l.open())')); i++) { await page.key('Escape'); await sleep(150); }
 };
 
 // tap touches xy with one finger (down with up false), as a phone does.
@@ -109,7 +109,6 @@ for (const [sn, start] of Object.entries(starts)) {
         await reset({ thread: true });
         await start();
         await caughtUp();
-        await page.endHold();
         await page.type('one');
         for (const w of ['two', 'three']) {
           await page.key('Enter', { shift: true });
@@ -160,7 +159,6 @@ for (const [bn, q] of Object.entries(boxes)) {
   // The box's place and size with the cursor in it, given by a key.
   await reset({ thread: true });
   await caughtUp();
-  await page.endHold();
   await page.asReader(`(document.querySelector(${JSON.stringify(q)}).focus(), 0)`);
   await sleep(300);
   const withCursor = JSON.parse(await js(`JSON.stringify((() => { const r = document.querySelector(${JSON.stringify(q)}).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; })())`));
@@ -169,7 +167,6 @@ for (const [bn, q] of Object.entries(boxes)) {
     try {
       await reset({ thread: true });
       await caughtUp();
-      await page.endHold();
       await blur();
       await sleep(200);
       await toasts();
@@ -216,7 +213,6 @@ for (const way of [...Object.keys(BUTTONS), ...finger]) {
   try {
     await reset({ thread: true });
     await caughtUp();
-    await page.endHold();
     const xy = await at('#channel', '.body p');
     if (!xy) throw new Error('no message text shows');
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: xy[0], y: xy[1] });
@@ -246,7 +242,6 @@ const keyBad = [];
 {
   await reset({ thread: true });
   await caughtUp();
-  await page.endHold();
   await layers.find((l) => l.name === 'more').open();
   await caughtUp();
   const xy = await at('#thread', '.body p');
@@ -266,7 +261,7 @@ const keyBad = [];
   await page.key(' ');
   await sleep(200);
   const clicked = await js('window.__clicked');
-  if (clicked !== 1) keyBad.push(`Space on the reaction after the dropped Space and the page hidden clicked it ${clicked} times${await js('slk.holding()') ? `, under a hold: ${(await page.banner())?.text?.slice(0, 120)}` : ''}`);
+  if (clicked !== 1) keyBad.push(`Space on the reaction after the dropped Space and the page hidden clicked it ${clicked} times`);
 }
 check('a key dropped during a press, its keyup lost while the page was hidden, acts the next time it is pressed', !keyBad.length, keyBad);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

@@ -128,8 +128,7 @@ await settle();
 check('Enter on dismiss sends nothing', (await notice()) === null && posts.length === before, posts.length);
 // Enter is folded into Esc only on the dismissal: an app whose two
 // answers read the same still has Enter confirm on its OK, named apart.
-// slk draws the button again with the keyboard off it: a button that
-// changed under his keys would hold the next press.
+// slk draws the button again with the keyboard off it.
 await tab.asReader('document.activeElement.blur()');
 parts.thread = parts.thread.replace('data-confirm-dismiss="Not yet"', 'data-confirm-dismiss="Ship"');
 push('thread');

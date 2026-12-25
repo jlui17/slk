@@ -79,7 +79,6 @@ const show = async (name) => {
     return document.querySelector('#session .sp-scroll')?.textContent === want.textContent;
   })()`));
   await sleep(150);
-  await page.endHold(); // slk drew another session's state under the reader's keys
 };
 // work is what the page draws of the background work now. Its line is
 // what a reader sees of it, in the order he sees it: nothing the page
@@ -293,7 +292,6 @@ const toTop = () => js(`(() => { const t = document.querySelector('#session .sp-
 // and the transcript at its end.
 const sized = async (w, h = 900) => {
   await page.size(w, h);
-  await page.endHold(); // a window made narrower holds the reader's next key
   await inPanel();
   await toEnd();
   await sleep(150);
@@ -936,7 +934,6 @@ for (let w = 1100; w <= 1440; w += 20) {
   d = await work();
   said.push({ w, says: d.line.slice(LINE.length), ok: saidWhole(d) && !d.wide, over: d.saysOver });
 }
-await page.endHold();
 const longer = said.map((x) => COUNT_FORMS.indexOf(x.says));
 check('from 1100 to 1440 wide, every 20 px: the line says the first of its three forms that fits it whole, never a cut count, each of the three at some width, and a longer one as the room grows',
   said.every((x) => x.ok) && COUNT_FORMS.every((f) => said.some((x) => x.says === f)) && longer.every((n, i) => n >= 0 && (i === 0 || n <= longer[i - 1])), said);
@@ -956,7 +953,6 @@ await wide();
 await show('work-long');
 await page.size(760, 900);
 await sleep(250);
-await page.endHold(); // a window made narrower holds the reader's next key
 await turnsTo(true); // he opened the turn's line: the runs of calls that started the nine are in the transcript
 await toTop();
 await sleep(100);
@@ -999,7 +995,6 @@ d = await work();
 check('r with the list open and its line in view folds it', !d.fold.open, brief(d));
 // The narrowest panel: every row is still one line, and a cut one opens.
 await page.size(1100, 900);
-await page.endHold();
 await inPanel();
 await page.key('r');
 await until(async () => { const w = await work(); return w.fold?.open && w.lineInView; });
@@ -1038,13 +1033,11 @@ await until(async () => !(await work()).fold?.open);
 await page.key('r');
 await until(async () => (await work()).fold?.open);
 await page.size(760, 1500);
-await page.endHold();
 await inPanel();
 await toEnd();
 await sleep(150);
 await page.shot('session-work-760-long-open.png');
 await page.size(1440, 900);
-await page.endHold();
 await inPanel();
 await toEnd();
 await sleep(150);
@@ -1059,12 +1052,10 @@ for (let w = 1100; w <= 1440; w += 20) {
   d = await work();
   ran.push({ w, says: d.runs.at(-1)?.says, ok: d.runs.length === 2 && d.runs.every(runWhole) && !d.wide, over: d.runs.at(-1)?.over });
 }
-await page.endHold();
 const runForm = ran.map((x) => RUN_FORMS.indexOf(x.says));
 check('from 1100 to 1440 wide, every 20 px: the run\'s row says the first of its forms that fits it whole, never a cut clause, and a longer one as the room grows: the first kind and the other actions in the narrowest panel, the whole sentence at 1440',
   ran.every((x) => x.ok) && runForm.every((n, i) => n >= 0 && (i === 0 || n <= runForm[i - 1])) && runForm[0] === 1 && runForm.at(-1) === 0, ran);
 await page.size(1440, 900);
-await page.endHold();
 await inPanel();
 await toEnd();
 await sleep(150);
@@ -1114,7 +1105,6 @@ await sleep(150);
 d = await work();
 check('back at its end, the same line is gone again', d.atEnd && d.clipTop === trimmed.clipTop && JSON.stringify(d.gone) === JSON.stringify(trimmed.gone) && d.sliced.length === 0, { clipTop: [d.clipTop, trimmed.clipTop], gone: d.gone, sliced: d.sliced });
 await page.size(1440, 900);
-await page.endHold();
 await inPanel();
 await toEnd();
 await sleep(150);

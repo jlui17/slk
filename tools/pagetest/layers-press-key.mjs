@@ -2,7 +2,7 @@
 // overLayer): the press lands exactly as its release would, by the
 // layer's outsidePress row when it is outside, by the layer when it is
 // inside, and the key is dropped with the toast "Finish the click
-// first.": never a question's answer, nothing in the ground, no hold.
+// first.": never a question's answer, nothing in the ground.
 // Esc is the one key that does not wait: it cuts the press (its release
 // and its click land nothing, send nothing, select nothing) and closes
 // the top layer at its keydown. One layer has a field Esc leaves before
@@ -62,7 +62,7 @@ const inside = async () => {
   if (!xy) throw new NA('no point on the layer');
   return xy;
 };
-const hitAt = (xy) => js(`(() => { const e = document.elementFromPoint(${xy[0]}, ${xy[1]}); const t = slk.top(); return !e ? 'nothing' : t?.el?.()?.contains(e) ? 'the layer' : e.closest('#keyline, #held') ? 'the key line' : 'outside'; })()`);
+const hitAt = (xy) => js(`(() => { const e = document.elementFromPoint(${xy[0]}, ${xy[1]}); const t = slk.top(); return !e ? 'nothing' : t?.el?.()?.contains(e) ? 'the layer' : e.closest('#keyline') ? 'the key line' : 'outside'; })()`);
 const targets = {
   'a channel message': at('#col-chan .stream-in article.msg .body p'),
   'a reaction': at('#col-chan .stream-in article.msg .reacts .react'),
@@ -111,7 +111,7 @@ const pressWith = async (xy, k) => {
   await sleep(160);
   await mouse('mouseReleased', xy);
 };
-const here = () => js(`(() => { const a = document.activeElement; return JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), held: slk.holding(), on: !a || a === document.body ? 'body' : a.tagName + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0], selected: [...document.querySelectorAll('.msg.sel')].map((m) => m.id).join(','), conv: document.querySelector('#channel .msgs')?.dataset.thread || '', field: a?.value ?? null }); })()`).then(JSON.parse);
+const here = () => js(`(() => { const a = document.activeElement; return JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), on: !a || a === document.body ? 'body' : a.tagName + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0], selected: [...document.querySelectorAll('.msg.sel')].map((m) => m.id).join(','), conv: document.querySelector('#channel .msgs')?.dataset.thread || '', field: a?.value ?? null }); })()`).then(JSON.parse);
 const closeOtherTabs = async () => {
   const href = await js('location.href');
   let closed = 0;
@@ -153,7 +153,6 @@ async function fresh() {
     await page.seen();
     await reset({ thread: true, w: 1440 });
   }
-  await page.endHold();
   await settled();
 }
 // stillAt is the point of a target once it held still: he looks before
@@ -178,7 +177,6 @@ const cell = async (l, tn, k) => {
   await l.open();
   await caughtUp();
   await sleep(120);
-  for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
   if (!(await isOpen(l.name))) throw new NA('did not open');
   // His pointer comes to the target first: what it shows on hover is
   // drawn before he presses.
@@ -206,7 +204,6 @@ const cell = async (l, tn, k) => {
     await sleep(250);
     out.second = await here();
   }
-  await page.endHold();
   return out;
 };
 
@@ -230,9 +227,9 @@ for (const [li, l] of allLayers.entries()) {
       r.during = during.sent;
       const same = JSON.stringify(release.sent) === JSON.stringify(during.sent) && release.tabs === during.tabs && JSON.stringify(release.after.open) === JSON.stringify(during.after.open) && release.after.conv === during.after.conv;
       const toast = during.toasts.includes('Finish the click first.');
-      const cut = JSON.stringify(during.sent) === JSON.stringify(closeOf[l.name] || []) && !during.tabs && !during.yes && !during.after.held && !during.toasts.length && during.after.conv === during.before.conv && during.after.selected === during.before.selected;
+      const cut = JSON.stringify(during.sent) === JSON.stringify(closeOf[l.name] || []) && !during.tabs && !during.yes && !during.toasts.length && during.after.conv === during.before.conv && during.after.selected === during.before.selected;
       const closed = (now) => JSON.stringify(now.open) === JSON.stringify(during.before.open.filter((x) => x !== l.name));
-      const told = { ...r, same, yes: during.yes, toast, held: during.after.held, release: { ...release.after, sent: release.sent, tabs: release.tabs }, during: { ...during.after, sent: during.sent, tabs: during.tabs, toasts: during.toasts } };
+      const told = { ...r, same, yes: during.yes, toast, release: { ...release.after, sent: release.sent, tabs: release.tabs }, during: { ...during.after, sent: during.sent, tabs: during.tabs, toasts: during.toasts } };
       if (k === 'Esc' && during.onSearch) {
         // On the search field Esc leaves the field (the cursor is in no
         // field after it) and the sheet stays; the second Esc closes it.
@@ -240,10 +237,10 @@ for (const [li, l] of allLayers.entries()) {
         searchCells.push({ ...told, ok: cut && left && closed(during.second), second: during.second });
       } else {
         // A yes comes only from his press on the question's own yes, as
-        // its release gives it; a hold only where the release holds.
+        // its release gives it.
         const ok = k === 'Esc'
           ? cut && closed(during.after)
-          : same && during.yes === release.yes && toast && during.after.held === release.after.held && (release.after.field === null || during.after.field === release.after.field);
+          : same && during.yes === release.yes && toast && (release.after.field === null || during.after.field === release.after.field);
         if (!ok) bad.push(told);
       }
       (met[l.name] ||= new Set()).add(k);
@@ -260,8 +257,8 @@ for (const [li, l] of allLayers.entries()) {
     console.log('INFO', JSON.stringify(r));
   }
 }
-check(`a key during a press that began with a layer open is dropped with "Finish the click first.", and the press lands as its release does: the same posts, tabs, layers, conversation, yes and hold as the same press with no key, nothing typed; Esc cuts the press and closes the layer: nothing sent but the layer's close (a form's), nothing opened, selected or held, and no toast (${n} cells over ${new Set(rows.filter((r) => !r.na && !r.error).map((r) => r.layer)).size} kinds)`, !bad.length && (only || n >= 120), bad.slice(0, 12));
-check(`Esc while the button is down on All keys' search field cuts the press and leaves the field, and the sheet stays open: nothing is sent or held and no toast shows; a second Esc closes the sheet (${searchCells.length} cells: none where All keys has no search field, and Esc closes it as it closes every layer)`, searchCells.every((c) => c.ok), searchCells.filter((c) => !c.ok));
+check(`a key during a press that began with a layer open is dropped with "Finish the click first.", and the press lands as its release does: the same posts, tabs, layers, conversation and yes as the same press with no key, nothing typed; Esc cuts the press and closes the layer: nothing sent but the layer's close (a form's), nothing opened or selected, and no toast (${n} cells over ${new Set(rows.filter((r) => !r.na && !r.error).map((r) => r.layer)).size} kinds)`, !bad.length && (only || n >= 120), bad.slice(0, 12));
+check(`Esc while the button is down on All keys' search field cuts the press and leaves the field, and the sheet stays open: nothing is sent and no toast shows; a second Esc closes the sheet (${searchCells.length} cells: none where All keys has no search field, and Esc closes it as it closes every layer)`, searchCells.every((c) => c.ok), searchCells.filter((c) => !c.ok));
 // The shade is under a few kinds only: the keys it met are listed.
 check('every target but the shade met every key across the kinds', only || Object.keys(targets).filter((t) => t !== 'the shade around it').every((t) => met[t]?.size === keyNames.length), Object.fromEntries(Object.keys(targets).map((t) => [t, [...(met[t] || [])]])));
 for (const r of rows.filter((x) => x.na)) console.log(`NA ${r.layer} | ${r.target} | ${r.na}`);

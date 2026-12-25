@@ -161,13 +161,11 @@ for (const [what, held, made, text] of [
 {
   // (A toast's card leaves out the full stop its words end in.)
   const says = (text) => until(`document.body.innerText.includes(${JSON.stringify(text.replace(/\.$/, ''))})`);
-  await page.endHold();
   state.toasts.push([1, 'Saved to the shared folder.']);
   s.push('toasts', { by: '' });
   const first = await says('Saved to the shared folder.');
   restart(2, 'The lift is booked too.');
   await shows('The lift is booked too.');
-  await page.endHold();
   state.toasts.push([1, 'Slack did not answer.']);
   s.push('toasts', { by: '' });
   const again = await says('Slack did not answer.');
@@ -182,7 +180,6 @@ for (const [what, open, shade, rows, more, typed] of [
   ['the finder', async () => page.key('t', { ctrl: true }), '.jump-shade', `[...document.querySelectorAll('.jump-shade .jump-row')].map((b) => b.dataset.id)`, () => state.channels.push('van-returns'), 'returns'],
   ['the emoji picker', async () => (await page.click('#thread article.msg:last-of-type .text p'), await sleep(250), page.key('r')), '#emoji-picker', `[...document.querySelectorAll('#emoji-picker .grid button')].map((b) => b.title)`, () => (state.emoji.taxi = '🚕'), 'tax'],
 ]) {
-  await page.endHold();
   // His keys in the thread, the cursor nowhere, as he reads.
   await page.asReader("(document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)");
   await open();
@@ -192,9 +189,8 @@ for (const [what, open, shade, rows, more, typed] of [
   more();
   restart(2, `Sent while ${what} was open.`);
   await shows(`Sent while ${what} was open.`);
-  // The new slk's list comes, his keys held or not: the page asks by itself.
+  // The new slk's list comes: the page asks by itself.
   const again = await listed(3);
-  await page.endHold();
   await page.type(typed);
   const found = await listed(1);
   check(`${what} open while slk started again: it asks the new slk for its list, shows it, and what he types searches it`, first && again && found && asks.length === asked + 1, { first, again, found, asks: asks.slice(asked), rows: await js(rows), open: await js(`!document.querySelector(${JSON.stringify(shade)}).hidden`), cursor: await js(`document.activeElement?.id || document.activeElement?.tagName`), selected: await js(`[...document.querySelectorAll('.msg.sel')].map((m) => m.id)`), says: await js(`document.querySelector(${JSON.stringify(shade)}).querySelector('.jump-note, .none')?.textContent || ''`) });

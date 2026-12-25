@@ -199,7 +199,6 @@ async function fresh() {
   await reset({ thread: true, w: W });
   s.push('channel', 'thread');
   await caughtUp();
-  await page.endHold();
   if (!(await until(() => js(`!!document.querySelector(${JSON.stringify(controls["c-990's button"])})`), 3000))) throw new Error('c-990 has no button');
 }
 
@@ -287,7 +286,6 @@ async function run(c) {
       if (c.act !== 'Space') await mouse('mouseMoved', b);
       r.before = await sel();
       r.focused = await js(`document.activeElement === document.querySelector(${JSON.stringify(q)})`);
-      if (await js('slk.holding()')) throw new Error('held before the act');
       if (c.change !== 'none') await holdCommit(c.change);
       await toastSpy();
       await js('(window.__rh = [], 0)');
@@ -347,7 +345,6 @@ async function run(c) {
     } catch (e) {
       r.error = String(e).slice(0, 200);
     }
-    await page.endHold().catch(() => {});
     if (r.error || r.came) break;
     console.log('INFO the cell missed its moment', JSON.stringify(r));
   }
@@ -397,13 +394,13 @@ check(`refused: what he pressed was taken out, drawn again, put back or changed 
 // his keys on the field or the radio, the radio checked, no toast,
 // nothing sent.
 const clicked = ran.filter(([c]) => c.end === 'clicked');
-const clickedBad = clicked.filter(([c, r]) => r.end.held || r.end.toasts.length || r.end.sent.length || r.end.cursor !== c.at || (c.checked && r.checked !== true) || r.next.held || r.next.toasts.length);
+const clickedBad = clicked.filter(([c, r]) => r.end.held || r.end.toasts.length || r.end.sent.length || r.end.cursor !== c.at || (c.checked && r.checked !== true) || r.next.toasts.length);
 check(`clicked: slk's data under his press changed nothing he pressed: his click acts, his keys on what he pressed, no toast, nothing sent (${clicked.length})`, clicked.length === 2 && !clickedBad.length, clickedBad.map(line));
 // At the keyup: his Space's keyup refuses nothing (its keydown dismissed
 // or answered the question, or his window went away and back): what the
 // keydown sent, once, no toast, and j acts, whatever slk took out.
 const keyup = ran.filter(([c]) => c.end === 'at the keyup');
-const keyupBad = keyup.filter(([c, r]) => r.end.sent.join() !== c.sends || r.end.toasts.length || r.next.sent.length || r.next.toasts.length || r.end.held || r.next.held || r.next.sel !== 'c-991.0' || (c.ends && r.end.sel !== c.ends));
+const keyupBad = keyup.filter(([c, r]) => r.end.sent.join() !== c.sends || r.end.toasts.length || r.next.sent.length || r.next.toasts.length || r.next.sel !== 'c-991.0' || (c.ends && r.end.sel !== c.ends));
 check(`at the keyup: a Space whose keyup refuses nothing (its keydown dismissed or answered the question, or his window went away and back) sends what the keydown sent once, with no toast, and j acts, with the message taken out or not (${keyup.length})`, keyup.length === 6 && !keyupBad.length, keyupBad.map(line));
 check(`every cell met its moment within ${TRIES} tries`, rows.every(([, r]) => r.error || r.came), rows.filter(([, r]) => !r.error && !r.came).map(line));
 check(`no cell errors (${rows.filter(([, r]) => r.error).length} of ${rows.length})`, !rows.some(([, r]) => r.error), rows.filter(([, r]) => r.error).map(([c, r]) => [c.name, r.error]));

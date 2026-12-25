@@ -315,22 +315,18 @@ await show('working');
 bx = await boxHolds();
 check('slk draws the panel again (a turn ends, another begins): the box still holds what he typed', bx.shown && bx.value === WORDS, bx);
 await show('working', true);
-await page.endHold();
 bx = await boxHolds();
 check("another thread's panel shows: its box is its own, empty, with none of the first thread's words", bx.shown && bx.thread === OTHER && bx.value === '', bx);
 await setBox(THERE);
 await show('working');
-await page.endHold();
 bx = await boxHolds();
 check("back on the first thread: its box holds the words he typed there, not the other thread's", bx.shown && bx.thread === OPEN && bx.value === WORDS, bx);
 await show('working', true);
-await page.endHold();
 bx = await boxHolds();
 check('and on the other thread again: its box holds its own words', bx.shown && bx.thread === OTHER && bx.value === THERE, bx);
 await page.open(s.url);
 await page.asReader("slk.pinned.view('thread')");
 await show('working');
-await page.endHold();
 bx = await boxHolds();
 check('after a reload the box holds what he typed on that thread and did not send', bx.shown && bx.thread === OPEN && bx.value === WORDS, bx);
 
@@ -357,11 +353,9 @@ check('what he sent does not come back: the panel hidden and shown again, the bo
 // panel and back, and a reload, bring none of it back.
 const there = async () => {
   await show('working', true);
-  await page.endHold();
 };
 const here = async () => {
   await show('working');
-  await page.endHold();
 };
 const reload = async () => {
   await page.open(s.url);
@@ -508,8 +502,6 @@ const told = async ({ what, mineFirst, timesSet, arrivedAt, paintedAt, from, on,
     slk.toast = window.ownToast;
     return { pressAt: window.pressAt, toasts: window.pressToasts };
   })()`);
-  const held = !!(await page.banner());
-  if (held) await page.endHold();
   const bx = await boxHolds();
   // A click the page's still rule refuses stops at its pointerdown and
   // reaches no listener of the check's: its toast says the page judged
@@ -518,7 +510,7 @@ const told = async ({ what, mineFirst, timesSet, arrivedAt, paintedAt, from, on,
   const after = arrivedAt == null || seen.pressAt == null ? null : Math.round(seen.pressAt - arrivedAt);
   const r = {
     what, wordsInBoxAt: arrivedAt == null ? null : Math.round(arrivedAt), paintedAfterWords: arrivedAt == null || paintedAt == null ? null : Math.round(paintedAt - arrivedAt), pressAt: seen.pressAt == null ? null : Math.round(seen.pressAt), pressAfterWords: after, still: STILL,
-    refusedBy: seen.toasts.some((t) => /just (changed|came)/.test(t)) ? 'the panel' : seen.toasts.includes(MOVED) ? 'the still rule' : held ? 'the gate (a hold)' : '', toasts: seen.toasts, timesSet, mineFirst, under, bx, sent: posts(from),
+    refusedBy: seen.toasts.some((t) => /just (changed|came)/.test(t)) ? 'the panel' : seen.toasts.includes(MOVED) ? 'the still rule' : '', toasts: seen.toasts, timesSet, mineFirst, under, bx, sent: posts(from),
   };
   r.sinceShown = paintedAt == null || seen.pressAt == null ? null : Math.round(seen.pressAt - paintedAt);
   r.aimed = mineFirst && timesSet === 1 && r.sinceShown != null && r.sinceShown >= 0 && r.sinceShown < STILL;
@@ -600,7 +592,6 @@ const enterAsWordsArrive = async (late = 0) => {
   await watchPress(late);
   await show('working', true);
   const words = await wordsIn();
-  await page.endHold();
   await intoPanel();
   await page.key('i');
   from = s.posts.length;
@@ -624,7 +615,6 @@ check("the page paints another thread's kept words 450 ms late: an Enter 50 ms a
 // question: an Enter inside the still time denies nothing with them.
 {
   await show('working');
-  await page.endHold();
   const ASKED = 'Stop and show me the diff';
   from = await sendBox(ASKED);
   const went = await until(() => posts(from).length === 1);
@@ -640,7 +630,6 @@ check("the page paints another thread's kept words 450 ms late: an Enter 50 ms a
   const r = await told({ what: 'Enter', mineFirst: went, ...words, from, on: OPEN, words: ASKED });
   check('slk refuses his message in the commit that brings a question: the words are back under Deny, and an Enter less than the still time after denies nothing with them', r.ok && mode === 'deny', { mode, ...r });
   await show('working');
-  await page.endHold();
   await intoPanel();
   await setBox(LATE);
 }
@@ -652,7 +641,6 @@ check("the page paints another thread's kept words 450 ms late: an Enter 50 ms a
 const PINNED = await js("document.querySelector('#pinned .pn-row').dataset.key");
 const clickAsWordsArrive = async (what, sel) => {
   await show('working', PINNED);
-  await page.endHold();
   await intoPanel();
   await setBox(THERE);
   await here();
@@ -725,7 +713,6 @@ check("a click on End session less than the still time after another thread's pa
   await watchPress();
   await show('working', true);
   const words = await wordsIn();
-  await page.endHold();
   const focused = await focusEnd();
   from = s.posts.length;
   await page.key('Enter', { unseen: true, at: pressTime(words) });
@@ -748,7 +735,6 @@ for (const k of ['x', 'X']) {
   await watchPress();
   await show('working', true);
   const words = await wordsIn();
-  await page.endHold();
   await intoPanel();
   from = s.posts.length;
   await page.key(k, { unseen: true, at: pressTime(words) });
@@ -770,7 +756,6 @@ const shownWhen = (test) => js(`new Promise((done) => {
 })`);
 {
   await show('following');
-  await page.endHold();
   await intoPanel();
   await watchPress();
   const began = shownWhen("['queue', 'interrupt'].includes(document.querySelector('#session .sp-send')?.dataset.mode)");
@@ -783,7 +768,6 @@ const shownWhen = (test) => js(`new Promise((done) => {
   const r = await told({ what: 'x', mineFirst: true, timesSet: 1, arrivedAt: beganAt, paintedAt: beganAt, from, on: OPEN, words: LATE });
   check('x, with the keys in the panel, less than the still time after a turn began interrupts nothing', r.ok, r);
   await show('working');
-  await page.endHold();
 }
 
 // His move to a thread whose panel he hid: the panel stays hidden, and
@@ -824,7 +808,6 @@ const panelShows = () => js("!!document.getElementById('session').getClientRects
 // time starts as it shows.
 {
   await show('working');
-  await page.endHold();
   const WAIT = 'Wait, show me the plan first';
   from = await sendBox(WAIT);
   const went = await until(() => posts(from).length === 1);
@@ -853,7 +836,6 @@ const panelShows = () => js("!!document.getElementById('session').getClientRects
   const r = await told({ what: 'Enter', mineFirst: went && hid && stillHid, timesSet: 1, arrivedAt: shownAt, paintedAt: shownAt, from, on: OPEN, words: WAIT });
   check('the panel hidden when slk refuses his message in the commit that brings a question: s shows it, the words back under Deny, and an Enter less than the still time after denies nothing', r.ok && mode === 'deny', { mode, ...r });
   await show('working');
-  await page.endHold();
   await intoPanel();
   await setBox(LATE);
 }
@@ -913,7 +895,6 @@ const inTeam = async (team) => {
   // name one workspace, so shown under team's thread it is team's.
   const ok = await until(() => js(`document.querySelector('#thread > .msgs')?.dataset.team === ${JSON.stringify(team)} && !!document.getElementById('session').getClientRects().length`));
   await sleep(250);
-  await page.endHold();
   return ok;
 };
 const otherTeam = await inTeam('T2');
@@ -939,7 +920,6 @@ check("a thread of the same name in another workspace shows: its box has none of
   s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
   const cameAt = await came;
   const open = await js("!document.querySelector('.sp-menu').hidden");
-  await page.endHold();
   from = s.posts.length;
   await page.key('Enter', { unseen: true, at: cameAt == null ? null : cameAt + 50 });
   await sleep(300);

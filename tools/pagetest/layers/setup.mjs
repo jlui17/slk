@@ -309,10 +309,9 @@ const showView = async (view) => {
   s.push('view-apphome', 'view-drafts', 'view-activity', 'view-threads');
   if (view === 'inbox') await page.asReader('slk.ownViews.inbox()');
   await until(() => js(`(document.querySelector('.vin .vw')?.dataset.view || '') === '${view}'`));
-  // slk showing a view moves the keys the reader left under it: his own
-  // key (Shift) shows the hold and Esc ends it, as he would.
+  // slk showing a view moves the keys the reader left under it: a key of
+  // his own that does nothing else follows them there (page.js, W4).
   await page.asReader('0');
-  await page.endHold();
 };
 
 // The page's look and theme: no key over a layer switches them.
@@ -322,20 +321,6 @@ const t3 = (await js('document.documentElement.dataset.look')) === 't3';
 // Every key the page has: its own and its actions', first keys of a chord.
 const pageKeys = await js(`[...new Set([...slk.keys.flatMap((k) => k.keys), ...slk.actions.map((a) => a.key)]
   .filter(Boolean).map((k) => k.split(' ')[0]).filter((k) => k.length === 1 || /^Ctrl\\+.$/.test(k)))]`);
-
-// pressInView is his press on a row of the view slk showed over the
-// channel's column. Where he has not approved the view, the press holds
-// with his keys put in the view (page.js, holdUnapprovedPress): he ends
-// that hold, which approves the view, and presses again.
-const pressInView = async (selector) => {
-  try {
-    await page.click(selector, { scroll: true });
-  } catch (e) {
-    if (!/press refused at the start .*: a hold/.test(e.message)) throw e;
-    await page.endHold();
-    await page.click(selector, { scroll: true });
-  }
-};
 
 // Each layer: how it opens, and its own keys, which the walk leaves out
 // (they answer it, as Enter and Esc do).
@@ -348,8 +333,7 @@ const layers = [
   { name: 'hide', own: ['1', '2'], open: async () => { await sel(`m-${R}`); await page.click('#head .cmd-more'); await page.click('.cmd-menu .cmd-item[data-k=":suppress"]'); await landed(); } },
   // A menu's own keys: its rows' keys and its moves.
   // The menu opens saying "Asking slk…" and lists its rows on slk's
-  // answer: a key before that moves on from it, and the rows coming then
-  // hold the keys (page.js), so the reader waits for them.
+  // answer: the reader waits for them.
   { name: 'more', own: ['j', 'k', 'h', 'y', 'C', 'c', 'O', 'L', 'F', 'x', 'd', 'v', 'Y', '.'], open: async () => { await sel(`m-${P}`); await press('M'); await until(() => js("!!document.querySelector('#more-menu button kbd')")); } },
   { name: 'commands', own: ['j', 'k', 'H', 'S', 'Ctrl+R'], open: async () => { await sel(`m-${P}`); await page.click('#head .cmd-more'); } },
   { name: 'workspaces', own: ['j', 'k', '1', '2', '3'], open: async () => { await blur(); await page.click('#list .ws-pick'); } },
@@ -379,10 +363,8 @@ const layers = [
   { name: 'list-filter', own: [], open: async () => { await blur(); await page.asReader('slk.list.enter()'); await press('/'); } },
   // A view's questions: d on a draft, and an App Home button that asks
   // first. Any key answers them; y and Y say yes.
-  // The click also opens the draft, which moves the keys: slk refusing
-  // that (the hold walk refuses it) holds them until he goes on.
-  { name: 'view-question', own: ['y', 'Y'], open: async () => { await showView('drafts'); await pressInView('.vin .vrow[data-key="Dr1"] .body p'); await landed(); await page.endHold(); await blur(); await press('d'); } },
-  { name: 'apphome-confirm', own: ['y', 'Y'], open: async () => { await showView('apphome'); await page.asReader("slk.focusColumn(document.getElementById('channel'))"); await pressInView('.vin .hrow[data-key="acts/close-all"]'); await landed(); } },
+  { name: 'view-question', own: ['y', 'Y'], open: async () => { await showView('drafts'); await page.click('.vin .vrow[data-key="Dr1"] .body p', { scroll: true }); await landed(); await blur(); await press('d'); } },
+  { name: 'apphome-confirm', own: ['y', 'Y'], open: async () => { await showView('apphome'); await page.asReader("slk.focusColumn(document.getElementById('channel'))"); await page.click('.vin .hrow[data-key="acts/close-all"]', { scroll: true }); await landed(); } },
   // The pinned sidebar's menus (pinned.js), on its first thread: Snooze
   // until (w), and the row's "…", whose w, e and f are its items. The t3
   // look's only (pinnedOnly names them for the slk look's checks).
@@ -497,7 +479,6 @@ async function enterPinned() {
 // wherever the cursor is (page.js). Else the page is wedged, and the
 // cell fails, naming the open layers.
 const closeAll = async () => {
-  await page.endHold();
   const top = await js("slk.top() && !slk.top().el?.()?.contains(document.activeElement) ? slk.top().name : ''");
   if (top) {
     const was = await openLayers();
@@ -507,15 +488,12 @@ const closeAll = async () => {
     if (await isOpen(top)) throw new Error(`the page is wedged: ${JSON.stringify(was)} open, the cursor on ${on}, outside the ${top}, and Esc did not close it`);
   }
   for (let i = 0; i < 4 && (await openLayers()).length; i++) {
-    await page.endHold(); // a hold takes the Esc that would close the layer
     await blur();
     await page.key('Escape');
     // An app's form closes when slk says so, not on the key.
     if (await isOpen('form')) await until(async () => !(await isOpen('form')), 500);
   }
   await page.asReader('slk.list.active() && slk.list.leave()'); // the list filter's Esc leaves the keyboard there
-  // A hold (typing, then slk moved the field) ends as the reader ends it.
-  await page.endHold();
   if (state.view || (await js("frameEl.classList.contains('covered')"))) await showView('');
   // The frame's view back to its first, the Slack view.
   if (await js("frameEl.dataset.view !== 'slack' || slk.pinnedList.active()")) await page.asReader("(slk.pinnedList.leave(), slk.pinned.view('slack'))");
@@ -567,7 +545,7 @@ const fields = [
   ...(t3 ? [{ name: "a pinned row's title field", focus: openRename }] : []),
   ...(t3 ? [{ name: "the model picker's search field", focus: async () => { await showSession(); await press('m'); await until(() => isOpen('session-option')); await press('/'); } }] : []),
   // A select takes no typed text (Space in it sends the choice).
-  { name: "an App Home's select", text: false, focus: async () => { await showView('apphome'); await page.asReader("(slk.focusColumn(document.getElementById('channel')), document.querySelector('.vin .hrow select').focus())"); await page.endHold(); } },
+  { name: "an App Home's select", text: false, focus: async () => { await showView('apphome'); await page.asReader("(slk.focusColumn(document.getElementById('channel')), document.querySelector('.vin .hrow select').focus())"); } },
 ];
 
 const partNames = Object.keys(parts);

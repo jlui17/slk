@@ -147,15 +147,15 @@ check('outside a box Ctrl+R is still Reload connections', s.posts.some((x) => x.
 // nothing moved, and l takes him to the thread.
 await page.size(760, 900);
 await sleep(300);
-const held = () => js("({ holding: slk.holding(), words: /Keys held|on its own|The page's size changed/.test(document.body.innerText), inBox: document.activeElement?.id === 'box', channel: document.getElementById('col-chan').getClientRects().length > 0, thread: document.getElementById('col-main').getClientRects().length > 0 })");
+const now760 = () => js("({ words: /Keys held|on its own|The page's size changed/.test(document.body.innerText), inBox: document.activeElement?.id === 'box', channel: document.getElementById('col-chan').getClientRects().length > 0, thread: document.getElementById('col-main').getClientRects().length > 0 })");
 if ((await lookOf(page)).look === 't3') {
-  const h = await held();
-  check('at 760 px the channel his keys were in still shows, and nothing holds', !h.holding && h.channel && !h.thread, h);
+  const h = await now760();
+  check('at 760 px the channel his keys were in still shows', h.channel && !h.thread, h);
   await page.key('l');
 } else {
   await page.click('#box');
-  const h = await held();
-  check('at 760 px the thread shows in the channel\'s place, the page says nothing of it, and his click into the reply box puts the cursor there', !h.holding && !h.words && h.thread && h.inBox, h);
+  const h = await now760();
+  check('at 760 px the thread shows in the channel\'s place, the page says nothing of it, and his click into the reply box puts the cursor there', !h.words && h.thread && h.inBox, h);
 }
 await page.click('#box');
 await page.key('r', { ctrl: true });

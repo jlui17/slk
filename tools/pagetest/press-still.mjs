@@ -217,7 +217,6 @@ const TARGETS = {
 const pointOf = (q) => js(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e) return null; let r = e.getBoundingClientRect(); if (!r.width || r.top < 70 || r.bottom > innerHeight - 70) return null; if (e.matches('p')) { const g = document.createRange(); g.setStart(e.firstChild, 0); g.setEnd(e.firstChild, 9); r = g.getBoundingClientRect(); } return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`);
 const snap = async () => ({
   sel: await js("document.querySelector('#col-chan article.msg.sel')?.id || ''"),
-  held: await js('slk.holding()'),
   open: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)'),
 });
 async function fresh(c = {}) {
@@ -238,8 +237,6 @@ async function fresh(c = {}) {
   await until(() => held.has(`pa-${shown.n}`), 3000);
   if (!c.photoLate) release(`pa-${shown.n}`);
   for (const k of [...held.keys()]) if (k !== `pa-${shown.n}`) release(k);
-  await page.endHold();
-  await js('slk.seenPaint() || 0');
   await sleep(200);
 }
 // The stream at its bottom (the page keeps the newest), or X in the
@@ -325,7 +322,6 @@ async function cell(meta, run) {
   }
   await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
   console.log('INFO', JSON.stringify(r));
-  await page.endHold();
   return r;
 }
 const rows = { moved: [], still: [], menu: [], beside: [], ab: [] };
@@ -720,7 +716,7 @@ if (want.has('menu')) {
 
 // ---------- Checks ----------
 const ran = (list) => list.filter((r) => !r.na && !r.error);
-const said = (r) => [r.input, r.target, r.change || r.move, r.when ?? r.delay, `sel ${r.before?.sel}->${r.after?.sel}`, `sent ${JSON.stringify(r.sent)}`, `tabs ${r.tabs}`, `toasts ${JSON.stringify(r.toasts)}`, `held ${r.after?.held}`, `down ${JSON.stringify(r.aimDown)}`, `click ${JSON.stringify(r.aimClick)}`, (r.events || []).join(' ')];
+const said = (r) => [r.input, r.target, r.change || r.move, r.when ?? r.delay, `sel ${r.before?.sel}->${r.after?.sel}`, `sent ${JSON.stringify(r.sent)}`, `tabs ${r.tabs}`, `toasts ${JSON.stringify(r.toasts)}`, `down ${JSON.stringify(r.aimDown)}`, `click ${JSON.stringify(r.aimClick)}`, (r.events || []).join(' ')];
 if (want.has('moved')) {
   const m = ran(rows.moved);
   check(`(listed for reading) slk's change while the press is on or before its late click: each cell (${m.length} ran)`, true, m.map(said));
@@ -742,7 +738,6 @@ if (want.has('moved')) {
   const noClick = m.filter((r) => !r.aimClick);
   check(`a press that got no click sends nothing and opens nothing (${noClick.length} cells)`, noClick.every((r) => !r.sent.length && !r.tabs), noClick.filter((r) => r.sent.length || r.tabs).map(said));
   check('(listed for reading) a press that got no click: what it said', true, noClick.map(said));
-  check('no hold after slk\'s change during the press', m.every((r) => !r.after.held), m.filter((r) => r.after.held).map(said));
 }
 if (want.has('still')) {
   // A cell that missed its moment is judged by nothing below.

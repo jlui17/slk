@@ -54,17 +54,11 @@ const system = (theme) => cdp('Emulation.setEmulatedMedia', { features: [{ name:
 async function load() {
   await tab.open(s.url);
   await tab.seen();
-  // A reload after slk moved opens held (page.js keeps the counter of his
-  // last choice for the tab): he goes on.
-  await tab.endHold();
 }
 async function show(over) {
   Object.assign(state, over);
   s.push(...all);
   await sleep(400);
-  // slk changing the page under the reader holds his keys when it moved
-  // slk's place: he goes on.
-  await tab.endHold();
 }
 const visible = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0; })()`);
 // colour resolves a custom property to the colour the page draws it in.

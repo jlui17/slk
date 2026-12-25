@@ -325,7 +325,6 @@ const atOnce = async (sel, type) => {
   await show(day);
   await away();
   await sleep(600);
-  await page.endHold();
   await clearToasts();
   const b = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`);
   if (!b) return null;
@@ -339,7 +338,6 @@ const atOnce = async (sel, type) => {
   const acted = type ? posted(from, type).length === 1 : await js("!document.querySelector('.pn-menu[data-menu=\"row\"]')?.hidden");
   const out = { waits, acted, opened: posted(from, 'open-pinned-thread').length, toast: await toasts() };
   await page.key('Escape');
-  await page.endHold();
   await away();
   return out;
 };
@@ -354,7 +352,6 @@ check('hover a row and click its Settle at once: the still rule treats it as it 
 // the still rule said there, what lies there now, and what was sent.
 const moveUnder = async (key, html, ms, { first = false } = {}) => {
   await show(day);
-  await page.endHold();
   await away();
   await hover(key);
   const b = (await buttons(key))?.find((x) => x.act === 'settle-thread');
@@ -396,7 +393,6 @@ const moveUnder = async (key, html, ms, { first = false } = {}) => {
   await sleep(300);
   const after = Math.round((await js('window.__press')) - at);
   const out = { ms, after, waits, under, on, firstSent, sent: posted(from).map((p) => [p.type, keyOf(p)]), toast: await toasts() };
-  await page.endHold();
   return out;
 };
 
@@ -443,7 +439,6 @@ check('(b) a second click 600 ms after the row left settles the row that moved u
 // opened. menus-outside.mjs walks every menu so, the Claude Code panel
 // among its places.
 await show(day);
-await page.endHold();
 const rowMenuShows = () => js("!document.querySelector('.pn-menu[data-menu=\"row\"]').hidden");
 const outsideMenu = "!document.querySelector('.pn-menu[data-menu=\"row\"]').contains(at)";
 const pointOn = (selector) => js(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(selector)})) { const r = e.getBoundingClientRect(); if (!r.width) continue; const x = Math.round(r.left + Math.min(r.width / 2, 60)), y = Math.round(r.top + r.height / 2); const at = document.elementFromPoint(x, y); if (at && e.contains(at) && ${outsideMenu}) return [x, y]; } return null; })()`);
@@ -452,7 +447,7 @@ const elsewhere = [
   ['another row of the sidebar', () => pointOn(`#pinned .pn-row:not([data-key="${quiet}"])`)],
   ["the sidebar's empty space", () => emptyPoint('#pinned', '.pn-stop, button, #keyline')],
   ['a message in the Slack view', () => pointOn('#channel article.msg .body p, #thread article.msg .body p')],
-  ['empty ground outside the columns and the sidebar', () => emptyPoint('', '.col, #pinned, #keyline, #held, button, a, input, textarea, article.msg')],
+  ['empty ground outside the columns and the sidebar', () => emptyPoint('', '.col, #pinned, #keyline, button, a, input, textarea, article.msg')],
 ];
 const clickedElsewhere = [];
 for (const [name, find] of elsewhere) {
@@ -492,7 +487,6 @@ await away();
 // the Snooze button beside it: his next j or e is the thread's, not the
 // sidebar row's (e there settles a thread).
 await show(day);
-await page.endHold();
 await leaveAll();
 const anyMenu = () => js("[...document.querySelectorAll('.pn-menu')].filter((m) => !m.hidden).map((m) => m.dataset.menu).join(',')");
 const keysAfter = async (sel) => {
@@ -547,7 +541,6 @@ const rightClick = async (sel, modifiers = 0) => {
   return { at, ctx: await js('window.__ctx'), menu, sent: posted(from).map((p) => p.type), keysInSidebar: await js('slk.pinnedList.active()') };
 };
 await show(day);
-await page.endHold();
 await leaveAll();
 const rcRow = await rightClick(`${rowSel(quiet)} .ttl`);
 await shot('right-click-row-menu');

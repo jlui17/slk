@@ -276,7 +276,6 @@ const go = async (team, ts) => {
   state.ts = ts;
   push('head', 'thread', 'box');
   await landed();
-  await tab.endHold();
 };
 // fresh starts over: a page loaded anew on the first thread, with
 // nothing kept, slk's boxes empty and the threads as they began.
@@ -293,7 +292,6 @@ const fresh = async () => {
   for (const k of Object.keys(slots)) slots[k] = '';
   push('head', 'thread', 'box', 'outcomes');
   await landed();
-  await tab.endHold();
   await reset();
 };
 // sentOnce: the reply with this text reached slk once and made one
@@ -1190,7 +1188,7 @@ await part('a message that was not sent is the selected one: its buttons have ke
     await type('typed since');
     release();
     await sleep(200);
-    if (!replies(mark)[0]) throw new Error(`no reply was posted: ${q({ box: await boxNow(), held: await js('slk.holding()'), on: await js('document.activeElement?.id || document.activeElement?.tagName') })}`);
+    if (!replies(mark)[0]) throw new Error(`no reply was posted: ${q({ box: await boxNow(), on: await js('document.activeElement?.id || document.activeElement?.tagName') })}`);
     names(replies(mark)[0].id, 'refused', { why: EDITING });
     await landed();
     await sleep(400);
@@ -1218,14 +1216,14 @@ await part('a message that was not sent is the selected one: its buttons have ke
   b = await boxNow();
   check('j is back on it, and D lets it go: no message, the box as it was, nothing posted, no question about a delete',
     u.length === 0 && b.value === 'typed since' && acts(from).length === 0 && !(await js(`!!document.querySelector('.ask-delete')`)), { u, b, sent: acts(from) });
-  // The press is his: his keys go on to a message with it, and nothing
-  // holds them. keysAt is the message they are on, and any hold.
-  const keysAt = () => js(`(() => { const m = document.querySelector('#thread .msg.sel.act'); return { on: m?.id || '', holding: slk.holding(), banner: document.getElementById('held')?.hidden === false, focus: document.activeElement?.id || document.activeElement?.tagName }; })()`);
+  // The press is his: his keys go on to a message with it. keysAt is the
+  // message they are on.
+  const keysAt = () => js(`(() => { const m = document.querySelector('#thread .msg.sel.act'); return { on: m?.id || '', focus: document.activeElement?.id || document.activeElement?.tagName }; })()`);
   let at = await keysAt();
-  check('... and his keys are on the message over it, the last one left, with no hold and no notice', at.on === 'm-2.0' && !at.holding && !at.banner, at);
+  check('... and his keys are on the message over it, the last one left', at.on === 'm-2.0', at);
   await tab.key('k');
   at = await keysAt();
-  check('... where his next key acts: k moves to the message over that', at.on === 'm-1.0' && !at.holding && !at.banner, at);
+  check('... where his next key acts: k moves to the message over that', at.on === 'm-1.0', at);
   await tab.click('#box');
   await reset();
   // Two that were not sent: D on the first leaves his keys on the second,
@@ -1242,17 +1240,17 @@ await part('a message that was not sent is the selected one: its buttons have ke
   u = await unsent();
   k = await keysOf();
   at = await keysAt();
-  check('D on the first of two that were not sent leaves his keys on the second, in its place: no hold, and the key line still names ↵ and D',
-    /unsent/.test(firstOne) && u.length === 1 && u[0].words === 'Second of the two' && /unsent/.test(at.on) && at.on !== firstOne && !at.holding && !at.banner && k.sel && k.line.some((h) => /D\s*Dismiss/.test(h)), { firstOne, u, at, line: k.line });
+  check('D on the first of two that were not sent leaves his keys on the second, in its place, and the key line still names ↵ and D',
+    /unsent/.test(firstOne) && u.length === 1 && u[0].words === 'Second of the two' && /unsent/.test(at.on) && at.on !== firstOne && k.sel && k.line.some((h) => /D\s*Dismiss/.test(h)), { firstOne, u, at, line: k.line });
   // The pointer on Dismiss while his keys are on the message does the same.
   await tab.click(`${PAGE} button.dismiss`);
   await sleep(150);
   u = await unsent();
   at = await keysAt();
-  check('a click on Dismiss of the selected one, his keys on it, leaves them on the message over it, with no hold', u.length === 0 && at.on === 'm-2.0' && !at.holding && !at.banner, { u, at });
+  check('a click on Dismiss of the selected one, his keys on it, leaves them on the message over it', u.length === 0 && at.on === 'm-2.0', { u, at });
   await tab.key('k');
   at = await keysAt();
-  check('... and his next key acts there', at.on === 'm-1.0' && !at.holding && !at.banner, at);
+  check('... and his next key acts there', at.on === 'm-1.0', at);
   // The pointer on Dismiss while his keys are in the box: they stay in
   // the box, on a message he had selected too.
   await tab.click('#box');
@@ -1268,8 +1266,8 @@ await part('a message that was not sent is the selected one: its buttons have ke
   at = await keysAt();
   await type('!');
   b = await boxNow();
-  check('a click on Dismiss of the one he selected, his keys in the box, leaves them in the box: no hold, and his next key writes there',
-    /unsent/.test(picked) && u.length === 0 && at.focus === 'box' && !at.holding && !at.banner && b.focused && b.value === 'typed since!', { picked, u, at, b });
+  check('a click on Dismiss of the one he selected, his keys in the box, leaves them in the box, and his next key writes there',
+    /unsent/.test(picked) && u.length === 0 && at.focus === 'box' && b.focused && b.value === 'typed since!', { picked, u, at, b });
   await reset();
   await refusedSend('Keys for this one too');
   await tab.key('Escape');
@@ -1518,7 +1516,6 @@ await part('a browser that refuses its storage', async () => {
     const up = await js('typeof box !== "undefined" && !!document.querySelector("#thread .msg")');
     check('where sessionStorage throws, the page loads with its thread and its box, and no script of it stops', up && tab.scriptErrors().length === errs, tab.scriptErrors().slice(errs, errs + 2));
     if (!up) return;
-    await tab.endHold();
     answer = 'hold';
     taking = 'refuse';
     mark = posts.length;

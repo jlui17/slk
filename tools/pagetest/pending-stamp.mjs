@@ -73,7 +73,6 @@ async function scrollCell() {
   await page.reload();
   await page.seen();
   await reset({ thread: true, w: 1440 });
-  await page.endHold();
   state.extra = { channel: fillers };
   s.push('channel');
   if (!(await until(() => js("!!document.getElementById('c-139.0')"), 3000))) throw new Error('the fillers did not come in');

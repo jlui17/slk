@@ -418,7 +418,6 @@ await size(760, 900);
 Object.assign(state, { channel: 'D1', ts: '3.0', chan: 'Dana Whitlock', dm: true });
 push('head', 'thread', 'box');
 await sleep(400);
-await tab.endHold();
 const inDM = await js('({ where: document.querySelector("#head .where").textContent, tick: document.getElementById("broadcast").labels[0].textContent })');
 check('a direct message\'s thread: the header and the tick name it without a #', inDM.where === 'Dana Whitlock' && inDM.tick === 'Also send as direct message', inDM);
 await size(1440, 900);

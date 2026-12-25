@@ -165,7 +165,7 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   const second = { waited, waitsAtPress: await js(`slk.clickWaits(${aim.x}, ${aim.y})`), under: await emojiAt(), open: await js("!!slk.layers.find((l) => l.name === 'react')?.open()") };
   await press(aim);
   await sleep(200);
-  Object.assign(second, { toast: await toastNow(), held: await js('slk.holding()'), openAfter: await js("!!slk.layers.find((l) => l.name === 'react')?.open()"), sent: h.s.posts.slice(n2).map((p) => ({ type: p.type, emoji: p.emoji })) });
+  Object.assign(second, { toast: await toastNow(), openAfter: await js("!!slk.layers.find((l) => l.name === 'react')?.open()"), sent: h.s.posts.slice(n2).map((p) => ({ type: p.type, emoji: p.emoji })) });
   check('... and the next click, once it has held still 400 ms, reacts with the emoji now under it', JSON.stringify(posted(n1, 'react').map((p) => p.emoji)) === JSON.stringify([nowAt.replace(/^:|:$/g, '')]) || posted(n1, 'react').length === 1, { reacted: posted(n1, 'react'), nowAt, second });
   state.emojiGrid = false;
   state.drop.clear();
@@ -550,7 +550,7 @@ await h.reset({ width: 1440, thread: true });
   // Space on a control the browser clicks at the keyup is one act that
   // ends at that click (page.js, actEnded): a change of the control
   // between the keydown and the click refuses it with the key's words
-  // ("The page moved. Press again."), once, and starts no hold, whatever
+  // ("The page moved. Press again."), once, whatever
   // came between; with no change it presses once. Each cell forces its
   // order from outside, reading the page's act at the change; one whose
   // order did not come tries again, up to 4 times, and fails saying the
@@ -585,19 +585,16 @@ await h.reset({ width: 1440, thread: true });
   const runBackstop = () => js('(window.__holdKeyBackstop = false, window.__runKeyBackstop?.(), 0)');
   // onControl draws html, rests the pointer on the control and puts the
   // cursor on it, with the keyboard out of the list (whose Space folds a
-  // section); a cell before may have left his next input to hold (the
-  // page changed what his keys were on), which this focus ends.
+  // section).
   const onControl = async (html, sel) => {
     await probe(html);
     await rest(await centre(q(sel)));
     await page.asReader(`(slk.list.leave(), ${q(sel)}.focus())`);
-    if (await page.endHold()) await page.asReader(`${q(sel)}.focus()`);
     await clearToast();
-    return js(`document.activeElement === ${q(sel)} && !slk.holding()`);
+    return js(`document.activeElement === ${q(sel)}`);
   };
-  const outcome = async (sel) => ({ hits: await hits(), toast: await toastNow(), held: await js('slk.holding()'), checked: await js(`!!${q(sel)}.checked`) });
+  const outcome = async (sel) => ({ hits: await hits(), toast: await toastNow(), checked: await js(`!!${q(sel)}.checked`) });
   const leave = async () => {
-    await page.endHold();
     await page.asReader('document.activeElement.blur()');
   };
   // The steps between the keydown (its keypress with it) and the keyup;
@@ -667,7 +664,7 @@ await h.reset({ width: 1440, thread: true });
       then = { hits: await hits(), notice: await js("document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []") };
     }
     check(`Space on ${what} the page changed during the key (${order}): the click does nothing and says why once with the key's words${what === 'a button' ? '; his next Space presses what the button is now, once, and nothing else is said' : ''}`,
-      !!got && got.onIt && !got.hits.length && got.toast === SPACE && !got.held && !got.checked && (!then || (!then.notice.length && JSON.stringify(then.hits) === JSON.stringify(['delete:Delete']))),
+      !!got && got.onIt && !got.hits.length && got.toast === SPACE && !got.checked && (!then || (!then.notice.length && JSON.stringify(then.hits) === JSON.stringify(['delete:Delete']))),
       got ? { ...got, then, tries } : `the test missed its moment ${tries} of ${tries} tries`);
     await leave();
   }
@@ -685,7 +682,7 @@ await h.reset({ width: 1440, thread: true });
     await key('keyUp');
     await sleep(100);
     const out = { onIt, waits, ...(await outcome(button[2])) };
-    check(`Space on a button no one changed${repeats ? `, held with ${repeats} repeats,` : ''} presses it once, at once: no toast, no hold`, onIt && waits === 0 && JSON.stringify(out.hits) === JSON.stringify(['archive:Archive']) && !out.toast && !out.held, out);
+    check(`Space on a button no one changed${repeats ? `, held with ${repeats} repeats,` : ''} presses it once, at once: no toast`, onIt && waits === 0 && JSON.stringify(out.hits) === JSON.stringify(['archive:Archive']) && !out.toast, out);
     await leave();
   }
   // A check box and a radio button no one changed: Space checks it, once.
@@ -695,7 +692,7 @@ await h.reset({ width: 1440, thread: true });
     await key('keyUp');
     await sleep(100);
     const out = { onIt, ...(await outcome(sel)) };
-    check(`Space on ${what} no one changed checks it: no toast, no hold`, onIt && out.checked && !out.toast && !out.held, out);
+    check(`Space on ${what} no one changed checks it: no toast`, onIt && out.checked && !out.toast, out);
     await leave();
   }
 }

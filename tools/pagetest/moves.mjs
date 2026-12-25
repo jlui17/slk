@@ -246,9 +246,6 @@ await settle();
 p = mentionPosts().at(-1);
 check('Join sends the open with the join flag and the name the question showed', p.mentioned === 'C7' && p.join === true && p.name === 'launch-retro' && !(await Q()).shows, p);
 check("slk's refusal of the join shows under the message", await js("document.querySelector('#c-5\\\\.0 .note')?.textContent") === state.outcomes.at(-1)[2]);
-// A join moves the keys; its refusal, in its own commit with slk's place
-// as it was, moved nothing: nothing holds.
-check('... and, slk\'s place as it was, nothing holds', !(await js('slk.holding()')));
 await page.asReader('document.activeElement.blur()');
 // A mention slk could not name: the question says so; when slk has
 // learned the name since, it refuses the join and says the name, and the
@@ -260,15 +257,14 @@ const unnamed = await askText();
 await page.click('#c-5\\.1 .notice.ask-join .yes');
 await settle();
 const said = await js("document.querySelector('#c-5\\\\.1 .note')?.textContent || ''");
-const saidHeld = await js('slk.holding()');
 await page.click('#channel button.mention[data-channel="C8"]', { scroll: true });
 await settle();
 const named = await askText();
 await page.click('#c-5\\.1 .notice.ask-join .yes');
 await settle();
 p = mentionPosts().at(-1);
-check('a join slk refuses because it now knows the name says the name, holding nothing, and the next question names it and joins under it', unnamed === 'You are not in this channel, and slk does not know its name. Join it and open it?'
-  && said === 'slk now knows this channel as #field-notes. Ask again.' && !saidHeld && named === 'You are not in #field-notes. Join it and open it?' && p.mentioned === 'C8' && p.join && p.name === 'field-notes', { unnamed, said, saidHeld, named, p });
+check('a join slk refuses because it now knows the name says the name, and the next question names it and joins under it', unnamed === 'You are not in this channel, and slk does not know its name. Join it and open it?'
+  && said === 'slk now knows this channel as #field-notes. Ask again.' && named === 'You are not in #field-notes. Join it and open it?' && p.mentioned === 'C8' && p.join && p.name === 'field-notes', { unnamed, said, named, p });
 await page.asReader('document.activeElement.blur()');
 // A labelled mention of a channel slk has no name for: slk asks Slack
 // what it is called, the page says so while it waits, and the question
@@ -303,7 +299,7 @@ state.named('failed', "Slack did not tell slk that channel's name (channel_not_f
 await settle();
 const noName = await L();
 check('when Slack gives no name, slk\'s sentence shows under the message and nothing is asked', noName.note === "Slack did not tell slk that channel's name (channel_not_found). Nothing was joined." && noName.kind === 'failed' && !noName.ask
-  && !(await js('slk.holding()')), noName);
+ , noName);
 await page.asReader('document.activeElement.blur()');
 // Esc stops the page waiting for the open while slk still asks Slack:
 // the same mention clicked again sends nothing more and leaves the one
@@ -330,7 +326,6 @@ await settle();
 const keptAsk = await Q();
 const keptLabel = await js("document.querySelector('#c-5\\\\.0 .notice.ask-join')?.getAttribute('aria-label') || ''");
 const lateName = await L();
-const lateHeld = await js('slk.holding()');
 state.refuse = 'Slack did not let you join it (not_allowed).';
 await page.click('#c-5\\.0 .notice.ask-join .yes');
 await settle();
@@ -340,7 +335,6 @@ check('Slack\'s name for one mention, come after he opened the question on anoth
   && p.mentioned === 'C7' && p.join === true && p.name === 'launch-retro', { otherAsk, keptAsk, keptLabel, p });
 check('... and the first mention\'s message says nothing was asked, with no question under it and the waiting words gone',
   lateName.note === 'You went on before slk answered, so nothing was asked. Open the mention again to join it.' && !lateName.ask, lateName);
-check('... and nothing holds: the late answer moved nothing', !lateHeld);
 await page.asReader('document.activeElement.blur()');
 
 // ---------- the workspace switcher ----------
@@ -413,7 +407,6 @@ s.push('workspaces');
 await settle();
 w = await W();
 check('with one workspace the name is plain text again after the list draws', !w.pick || (s.push('list'), await settle(), !(await W()).pick), w);
-await page.endHold(); // the list drawn again under his keys, if it moved them
 before = s.posts.length;
 await page.key('2');
 await settle();

@@ -89,7 +89,6 @@ const fresh = async (look, view, width) => {
   await page.size(width, 900);
   await page.open(s.url);
   await until(() => js("!!document.querySelector('#thread article.msg') && !!document.querySelector('#pinned .pn-row')"));
-  await page.endHold();
   if ((await js('document.documentElement.dataset.look')) !== look) await page.key('e', { ctrl: true });
   if (look === 't3') await page.asReader(`slk.pinned.view(${JSON.stringify(view)})`);
   await page.asReader('(slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');

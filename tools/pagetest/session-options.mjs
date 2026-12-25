@@ -339,7 +339,7 @@ check('j then Enter, once the menu held still, sends set-session-option: the Tar
   sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'model' && sent[0].value === 'sonnet' && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === nowFor()
   && m.open && JSON.stringify(m.items.slice(4)) === JSON.stringify(EFFORTS({ high: '*<' })), { sent, m });
 // slk draws the row with the model the reader chose: the keyboard's
-// item (the effort) is as it was, so nothing holds the keys.
+// item (the effort) is as it was.
 const chosen = (html, option, from_, to) => html.replace(`data-option="${option}" data-value="${from_}" aria-checked="true"`, `data-option="${option}" data-value="${from_}" aria-checked="false"`)
   .replace(`data-option="${option}" data-value="${to}" aria-checked="false"`, `data-option="${option}" data-value="${to}" aria-checked="true"`);
 state.session = chosen(fx('stopped', 'session'), 'model', 'opus', 'sonnet');
@@ -347,7 +347,7 @@ s.push('session');
 await until(() => js("!!document.querySelector('.sp-menu .sp-oi[data-option=\"model\"][data-value=\"sonnet\"][aria-checked=\"true\"]')"));
 await sleep(150);
 m = await menu();
-check('slk drawing the model he chose as chosen holds no key: the menu stays, the keyboard on the effort', m.open && !(await js('!!slk.holding()')) && m.items[0] === 'opus' && m.items[1] === 'sonnet*' && m.items[6] === 'effort:high*<', m);
+check('slk drawing the model he chose as chosen: the menu stays, the keyboard on the effort', m.open && m.items[0] === 'opus' && m.items[1] === 'sonnet*' && m.items[6] === 'effort:high*<', m);
 await page.shot('session-options-model-chosen.png');
 from = s.posts.length;
 await page.key('k');
@@ -1599,7 +1599,6 @@ for (const [w, h] of [[1600, 900], [1440, 900], [1200, 900], [960, 520], [760, 9
     if (st === 'before a start') await before('prestart');
     else {
       await show(st);
-      await page.endHold();
       await intoPanel();
     }
     (got[st] ??= {})[`${w}x${h}`] = { line: await line(), o: await oOf() };
@@ -1648,7 +1647,6 @@ await page.size(1440, 900);
 // again; Esc from there goes to the sidebar. In the panel's box the
 // line's one Esc is "Stop writing".
 await show('following');
-await page.endHold();
 await intoPanel();
 const esc = [{ panel: await js('slk.session.active()'), right: await escRight(), line: (await line()).filter((x) => x.keys === 'Esc').map((x) => x.word) }];
 await page.shot('session-esc-1-panel.png');
@@ -1666,7 +1664,6 @@ check('Esc in the panel goes back to the thread, where the line shows "Esc Sideb
   && !esc[2].panel && esc[2].thread && esc[2].right && !esc[2].line.length && esc[3].sidebar, esc);
 // All keys names what m holds.
 await show('following');
-await page.endHold();
 await intoPanel();
 await page.key('?');
 await sleep(250);
@@ -1693,7 +1690,6 @@ r = await row();
 check('a running session reads as the model it said it runs on (claude-opus-5-6: Opus 5.6)', r[0] === 'Opus 5.6 High', r);
 await page.shot('session-options-model-named.png');
 await show('unnamed');
-await page.endHold();
 await toThread();
 await page.key('s');
 await until(() => js(rowDrawn));
@@ -1709,7 +1705,6 @@ await afterMenu();
 for (const w of [760, 1440]) {
   await page.size(w, 900);
   await show('stopped');
-  await page.endHold();
   await intoPanel();
   await page.key('m');
   const fit = await js(`(() => { const m = document.querySelector('.sp-menu').getBoundingClientRect(); return { inside: m.left >= 0 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight,
@@ -1758,9 +1753,6 @@ await page.key('Escape');
 await afterMenu();
 await page.shot('session-options-chrome-on.png');
 await show('nochrome');
-// The stopped session's panel went with the keys in it: the page holds
-// them (slk moved), and the reader ends the hold.
-await page.endHold();
 await toThread();
 await page.key('s');
 await until(() => js(rowDrawn));
@@ -1788,7 +1780,6 @@ await page.shot('session-options-chrome-checking.png');
 // message continue it with. The new session he may start in its place
 // has the thread's own choice, On. Each sends what its row says.
 await show('ended-chrome-differs');
-await page.endHold();
 await intoPanel();
 r = await row();
 fixed = await setAt();
@@ -1840,13 +1831,11 @@ await page.key('X', { unseen: true, at: after(await modelChosen, 20) });
 await sleep(200);
 const fastX = posts(from).filter((p) => p.type === 'stop-session');
 const openAfterX = (await menu()).open;
-await page.endHold();
 const pickerCloses = page.whenTrue(`!${menuIsOpen}`);
 await page.key('Escape');
 await page.key('X', { unseen: true, at: after(await pickerCloses, 20) });
 await sleep(200);
 const closedX = posts(from).filter((p) => p.type === 'stop-session');
-await page.endHold();
 await afterMenu();
 await page.key('X');
 await sleep(250);
@@ -1883,7 +1872,6 @@ for (const k of ['m', 'e', 'p', 'w', 'W']) {
 const prestartOf = async (name, session = null) => {
   if (await panelShows()) await page.asReader(`(slk.session.toggle(${JSON.stringify(OPEN)}), true)`);
   await show(name, session);
-  await page.endHold();
   await toThread();
   if (!(await panelShows())) await page.key('s');
   await until(() => js(rowDrawn));
@@ -1989,7 +1977,6 @@ if (await panelShows()) await page.asReader(`(slk.session.toggle(${JSON.stringif
 // opens with the keyboard on the session's model.
 for (const [fixtureName, word, why = ''] of [['fast-running', 'Fast'], ['fast-paused', 'Fast paused'], ['fast-unavailable', 'Fast unavailable', 'Claude Code did not turn it on.'], ['fast-pending', 'Fast pending', 'Claude Code has not confirmed it yet.'], ['fast-standard', '']]) {
   await show(fixtureName);
-  await page.endHold();
   await intoPanel();
   r = await row();
   fb = await fastBtn();
@@ -2040,7 +2027,6 @@ for (const w of [1440, 1200, 760]) {
       // session's own panel then shows as it starts.
       if (await prestartShows()) await page.asReader(`(slk.session.toggle(${JSON.stringify(OPEN)}), true)`);
       await show(state_);
-      await page.endHold();
       await intoPanel();
     } else await prestartOf(state_);
     const btn = await js(`[...document.querySelector('#session .sp-opt[data-option="model"]').childNodes].map((n) => n.textContent.trim()).filter(Boolean).join(' ')`);
@@ -2134,7 +2120,6 @@ for (const [w, h] of [[1440, 900], [1200, 900], [760, 900], [960, 520]]) {
     if (st === 'prestart') await prestartOf(st);
     else {
       await show(st);
-      await page.endHold();
       await intoPanel();
     }
     for (const k of st === 'asks' || st === 'crashed-bypass' ? ['m', 'p'] : ['m', 'p', 'W', 'b']) {
@@ -2157,7 +2142,6 @@ for (const [w, h] of [[1440, 900], [1200, 900], [760, 900], [960, 520]]) {
 check(`each of the panel's menus (m, p, W, b), before a session, beside one he stopped, over the card of one that crashed in Bypass permissions and can continue (m and p: the rest is set at start), of a crashed one and of an ask, at 1440, 1200, 760 and 960x520 (${overCard} menus): each is 6 px over its chip, inside the window and the panel, under the thread's header, and the box under it shows no hint`,
   overCard === 64 && !badly.length, { overCard, badly });
 check(`Where's and Chrome's menus in each of those that has them, at 1440, 1200 and 760 (${small} menus), lie clear of the buttons over the box: no menu's edge runs through one`, small === 18 && !cutButtons.length, { small, cutButtons });
-await page.endHold();
 await page.size(1440, 900);
 
 // ---------- The menu goes with the panel ----------

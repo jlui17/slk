@@ -106,9 +106,6 @@ async function fresh(row) {
   s.posts.length = 0;
   await page.open(s.url);
   await until(`!!document.querySelector('#col-chan article.msg') && !!slk.chosen()`);
-  // A page loaded again over a layer the last pass left open holds the
-  // keys: he goes on.
-  await page.endHold();
   await js(`(() => {
     window.framed = [];
     // A computed colour's parts: [r, g, b, alpha], each 0 to 1.
@@ -338,7 +335,7 @@ for (const row of presses.filter((r) => !only.length || only.includes(r.type))) 
   const fails = names.filter((n) => !got[n] && !owes.includes(n));
   const paid = names.filter((n) => got[n] && owes.includes(n));
   owed += owes.length;
-  check(`${row.type}, by ${row.way}: slk got it`, !!p, p ? '' : { posts: s.posts.map((q) => q.type), holds: await js('slk.holding()'), banner: await page.banner(), line: await js(`document.querySelector('.keyline').innerText.replace(/\\s+/g, ' ').slice(0, 160)`) });
+  check(`${row.type}, by ${row.way}: slk got it`, !!p, p ? '' : { posts: s.posts.map((q) => q.type), line: await js(`document.querySelector('.keyline').innerText.replace(/\\s+/g, ' ').slice(0, 160)`) });
   check(`${row.type}, by ${row.way}: ${names.filter((n) => !owes.includes(n)).join(', ')} hold`, !fails.length, { fails, got });
   if (owes.length) check(`${row.type}, by ${row.way}: what the table says it owes (${owes.join(', ')}) still fails; a name that passes comes off the row's owes`, !paid.length, { paid });
 }

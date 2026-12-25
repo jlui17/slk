@@ -745,10 +745,10 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   // touchStart, starts as the reader's does: he looks before he presses,
   // so it waits until the page would take it by the still rule
   // (slk.clickWaits at each point, asked again after the wait), and the
-  // page must then admit its pointerdown: a toast or a hold it raises
+  // page must then admit its pointerdown: a toast it raises
   // (page.js, refuse, admit) fails the cell with "press refused at the
-  // start", the press released again. A cell that wants a press refused or
-  // held at its start says why before it (b.refusedPress(why)): that press
+  // start", the press released again. A cell that wants a press refused
+  // at its start says why before it (b.refusedPress(why)): that press
   // is sent at once and judged by the cell. presses counts them for the
   // file's tally (done).
   //
@@ -896,9 +896,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   };
   // seen is what every input below waits for: a page behind another tab
   // (a click that opened a link) draws nothing, and the reader looks at
-  // it first, so it is brought to the front. The page holds no input for
-  // what it has painted, so there is nothing else to wait for (a check
-  // that still passes inQuiet says nothing by it).
+  // it first, so it is brought to the front.
   b.seen = async () => {
     if ((await b.js('document.visibilityState')) === 'hidden') await b.cdp('Page.bringToFront', {});
   };
@@ -909,8 +907,8 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   // until the page would take it (ask.js: the answer's button still for
   // the still time); unseen sends it at once, and a press with a time
   // of its own (at) at that time.
-  b.key = async (k, { shift = false, ctrl = false, meta = false, alt = false, repeat = 0, unseen = false, inQuiet = false, at = null } = {}) => {
-    if (!unseen) await b.seen({ inQuiet });
+  b.key = async (k, { shift = false, ctrl = false, meta = false, alt = false, repeat = 0, unseen = false, at = null } = {}) => {
+    if (!unseen) await b.seen();
     else await late();
     if (!unseen && at == null && (k === 'Enter' || k === ' ') && !ctrl && !meta && !alt) {
       const answer = await b.js(`(() => {
@@ -944,8 +942,8 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     await b.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...BLANK });
     if (up) await b.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...BLANK });
   };
-  b.type = async (text, { unseen = false, inQuiet = false } = {}) => {
-    if (!unseen) await b.seen({ inQuiet });
+  b.type = async (text, { unseen = false } = {}) => {
+    if (!unseen) await b.seen();
     await b.cdp('Input.insertText', { text });
     await b.ended();
   };
@@ -959,11 +957,11 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   // the keyboard's column only inside the reader's act (select.js), and
   // the act counts as one (page.js, slk.inAct and a token's acted). expr is an
   // expression (the page's policy allows no eval). Returns its value.
-  // A BLANK the page stops before it reaches the listener (a hold) runs
+  // A BLANK the page stops before it reaches the listener runs
   // nothing, and its listener goes with it: left armed, it would run the
   // next asReader's expr at a later BLANK of the test's own.
-  b.asReader = async (expr, { inQuiet = false } = {}) => {
-    await b.seen({ inQuiet });
+  b.asReader = async (expr) => {
+    await b.seen();
     await b.js(`(() => { window.__readerOut = undefined; window.__readerExpr = () => (${expr}
 ); window.__readerF = function f(e) { if (e.key !== ${JSON.stringify(BLANK.key)}) return; removeEventListener('keydown', f, true); e.stopImmediatePropagation(); e.preventDefault(); window.__readerOut = window.__readerExpr(); }; addEventListener('keydown', window.__readerF, true); })()`);
     await b.blankKey();
@@ -971,17 +969,10 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     await b.js("(removeEventListener('keydown', window.__readerF, true), 0)");
     return b.js('window.__readerOut');
   };
-  // The page holds no keys any more and draws no banner (page.js, "The
-  // keys go where the reader chose"). These three stay, answering that
-  // nothing is held, for the checks whose setup still calls them: banner
-  // (null), endHold (false: none stood) and holdSig ('').
-  b.banner = async () => null;
-  b.endHold = async () => false;
-  b.holdSig = async () => '';
   // layerRule, once a check turns it on (the walks do), checks the page's
   // rule for the cursor and the layers after every key and press the
-  // check sends and every hold it ends: with a layer open and no hold
-  // standing, the cursor is inside the top layer (page.js, cursorToTop);
+  // check sends: with a layer open, the cursor is inside the top layer
+  // (page.js, cursorToTop);
   // for a layer that says it draws nothing (drawsNothing), its key line
   // shows its prompt, and the cursor is in no other layer. A layer with
   // no el that does not say so breaks the rule. done fails the check on
@@ -1099,19 +1090,14 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     return firstPaintDue ? 'the first paint of what slk shows is still owed' + (document.visibilityState === 'hidden' ? ' (the page is hidden, and paints nothing)' : '') : 'frames';
   })()`;
   b.leaving = () => b.js('(window.__leaving = 1, 0)').catch(() => {});
-  // noHold answers, on the page just drawn, what the checks still ask of
-  // the hold the page no longer has: slk.holding() false, slk.holds() and
-  // slk.heldPainted() 0, no paint owed (slk.seenPaint() null) and no
-  // input kept back (slk.shownUntil() 0).
-  const noHold = () => b.js("typeof slk !== 'undefined' && (slk.holding ??= () => false, slk.holds ??= () => 0, slk.heldPainted ??= () => 0, slk.seenPaint ??= () => null, slk.shownUntil ??= () => 0, 0)").catch(() => {});
   b.drawn = async () => {
     const t0 = Date.now();
     for (;;) {
       const waits = await b.js(undrawn).catch(() => 'it has no document to ask yet');
-      if (!waits) return noHold();
+      if (!waits) return;
       if (waits === 'frames') {
         await b.js('new Promise((r) => { const t = setTimeout(r, 1000); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); })').catch(() => {});
-        return noHold();
+        return;
       }
       if (Date.now() - t0 > DRAWN_IN) throw new Error(`the page was not drawn in ${DRAWN_IN / 1000} s: ${waits}`);
       await sleep(20);
@@ -1575,7 +1561,7 @@ const layerBreaks = []; // the page's breaks of its rule for the cursor and the 
 // refused at their start.
 const presses = { sent: 0, waited: 0, named: new Map() };
 export function done() {
-  if (layerBreaks.length) check('with a layer open, the cursor is inside the top layer after every act and hold (page.js, cursorToTop)', false, layerBreaks.slice(0, 12));
+  if (layerBreaks.length) check('with a layer open, the cursor is inside the top layer after every act (page.js, cursorToTop)', false, layerBreaks.slice(0, 12));
   wholeDone();
   if (presses.sent) console.log(`INFO presses: ${presses.sent} sent, ${presses.waited} waited for the still time, named as refused at the start: ${JSON.stringify(Object.fromEntries(presses.named))}`);
   console.log(`${passes} passed, ${failures} failed`);

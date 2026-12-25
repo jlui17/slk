@@ -58,7 +58,7 @@
   document.getElementById('keyline-right').prepend(el);
 
   // fit cuts the words at a word's end when the line is too narrow for
-  // them all, as the banner's quotes are (the title keeps them whole).
+  // them all (the title keeps them whole).
   function fit() {
     const text = el.title;
     words.textContent = text;

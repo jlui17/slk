@@ -50,7 +50,6 @@ const stranger = () => {
   s.push('head', 'thread', 'box', { by: '' });
 };
 const back = async () => {
-  await page.endHold();
   Object.assign(state, { conv: 'C1', th: '' });
 };
 
@@ -309,7 +308,6 @@ const sends = async (type, { pending = false } = {}) => {
     s.push('head', 'thread', 'box', { by: '' });
     await caughtUp();
     await sleep(50);
-    await page.endHold();
   }
   s.ownSettings = false;
   check(`each of the ${nonMovers.length} types slk does not mark as moving, his request's commit moving slk's place counter and showing another thread: ${FINE}`, nonMovers.length > 30 && !kept.length, kept);

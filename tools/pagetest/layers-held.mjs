@@ -20,14 +20,11 @@ deadlineIn(900_000);
 // most. The keys that move go on moving while held.
 // settle has slk settle every action the walk sent, so the next
 // question on the same target opens (slk.ask: one answer at a time).
-// A layer an answer closes is slk moving the keys: the hold it starts
-// ends as the reader ends it, with Esc.
 const settle = async () => {
   state.outcomes = state.outcomes.map(([id, st, why]) => [id, st === 'pending' ? 'done' : st, why]);
   s.push('outcomes');
   await until(() => js(`(() => { const told = ${JSON.stringify(s.versions)}; return [...slk.parts].every(([n, p]) => !(n in told) || p.seen === told[n]); })()`), 4000);
   await sleep(30);
-  await page.endHold();
 };
 const hold = (k, repeat = 3) => (k.startsWith('Ctrl+') ? page.key(k.slice(5).toLowerCase(), { ctrl: true, repeat }) : page.key(k, { repeat }));
 const heldOver = [];

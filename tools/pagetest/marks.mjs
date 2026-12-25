@@ -140,12 +140,11 @@ state.dropReply = false;
 s.push('thread');
 await settle();
 
-// goOn ends a hold (page.js): when slk changed where the reader's keys go
-// with no act of his (here, the check's own scripts did), he goes on, as
-// the key line says, with Esc.
+// goOn is a key of his own that does nothing else: when slk changed where
+// the reader's keys go with no act of his (here, the check's own scripts
+// did), his keys follow there at his next act (page.js, W4).
 async function goOn() {
-  await page.asReader('0'); // a key of his own (Shift) shows the hold
-  await page.endHold();
+  await page.asReader('0');
 }
 
 // m's wait holds only while what it marks is still the selected message
@@ -258,9 +257,6 @@ await page.key('q');
 await settle();
 check("a refused jump says why in the list, which stays open", await isOpen('marks-list')
   && (await js("document.querySelector('.marks-shade .jump-note').textContent")) === 'Mark q is not set.' && lastPost().letter === 'q');
-// A jump moves the keys, but slk refused it in its own commit with its
-// place as it was: the keys stay where he chose (page.js, settles).
-check('... and, slk\'s place as it was, holds nothing', !(await js('slk.holding()')), null);
 
 await page.key('a');
 await settle();

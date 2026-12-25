@@ -74,29 +74,25 @@ const until = async (fn, ms = 3000) => {
   return false;
 };
 // following shows the thread followed again, the panel open, his keyboard
-// in the thread, nothing held.
+// in the thread.
 const following = async () => {
   state.name = 'following';
   state.unpinned = false;
   s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
   await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(OPEN)} && document.querySelector('#head .ts-controls')?.dataset.for === ${JSON.stringify(OPEN)}`));
   await sleep(300);
-  await page.endHold();
   await page.asReader(`(slk.session.unhide(${JSON.stringify(OPEN)}), slk.session.leave(), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)`);
   s.push('session');
   const shows = await until(() => js("document.getElementById('session').getClientRects().length > 0 && !!document.querySelector('#session [data-action=\"stop-session\"]')"));
   if (!shows) throw new Error('the panel of the followed thread does not show');
-  await page.endHold();
   await page.asReader('(slk.session.leave(), slk.focusColumn(thread), true)');
   await sleep(700);
 };
-// said is what the page says now about slk moving or his keys: the hold's
-// banner, and every toast.
+// said is what the page says now about slk moving or his keys: such
+// words anywhere on it, and every toast.
 const said = () => js(`(() => {
-  const held = document.getElementById('held');
   return {
-    held: typeof slk.holding === 'function' ? !!slk.holding() : false,
-    banner: held && !held.hidden ? held.textContent.replace(/\\s+/g, ' ').trim() : '',
+    words: document.body.innerText.match(/Keys held[^\\n]*|[^\\n]*on its own[^\\n]*/g) || [],
     toasts: [...document.querySelectorAll('.toast')].filter((t) => t.getClientRects().length).map((t) => t.textContent.trim()),
     keysInPanel: slk.session.active(),
     cursor: document.activeElement === document.body ? 'body' : document.activeElement.id || document.activeElement.className || document.activeElement.tagName,
@@ -172,11 +168,11 @@ for (const w of ways) {
   const end = await said();
   const typed = after.cursor === 'session-box' && end.cursor === 'session-box' && end.box === `${after.box}hk`;
   const acted = w.typesOn ? typed : !typed && (after.keysInPanel ? !afterKey.keysInPanel : afterKey.selected !== after.selected) && !!end.selected && (end.selected !== afterKey.selected || !afterKey.selected);
-  const brief = (x) => `${x.held ? 'HELD ' : ''}${x.banner ? `"${x.banner}" ` : ''}${x.toasts.length ? `toasts ${JSON.stringify(x.toasts)} ` : ''}cursor ${x.cursor}, ${x.keysInPanel ? 'keys in the panel' : 'keys in the thread'}`;
+  const brief = (x) => `${x.words.length ? `says ${JSON.stringify(x.words)} ` : ''}${x.toasts.length ? `toasts ${JSON.stringify(x.toasts)} ` : ''}cursor ${x.cursor}, ${x.keysInPanel ? 'keys in the panel' : 'keys in the thread'}`;
   console.log(`INFO ${w.name}: 120 ms after the press ${rightAfter}`);
   console.log(`INFO ${w.name}: before: ${brief(before)} | after slk's answer: ${brief(after)} | after his next key: ${brief(afterKey)} | after the one after: ${brief(end)}`);
-  check(`${w.name}: ${w.sends ? `it sends ${w.sends}, ` : 'it sends nothing, '}slk's answer comes, and the page says nothing of slk moving and holds no key: his next two keys ${w.typesOn ? 'are letters in the box, where his cursor still is' : 'act'}`,
-    JSON.stringify(sent) === JSON.stringify(w.sends ? [w.sends] : []) && !after.held && !after.banner && !afterKey.held && !afterKey.banner && !end.held && !end.banner
+  check(`${w.name}: ${w.sends ? `it sends ${w.sends}, ` : 'it sends nothing, '}slk's answer comes, and the page says nothing of slk moving: his next two keys ${w.typesOn ? 'are letters in the box, where his cursor still is' : 'act'}`,
+    JSON.stringify(sent) === JSON.stringify(w.sends ? [w.sends] : []) && !after.words.length && !afterKey.words.length && !end.words.length
     && ![...after.toasts, ...afterKey.toasts, ...end.toasts].some((t) => /slk moved|The page moved|Keys held/.test(t)) && acted,
     { sent, before, after, afterKey, end });
 }

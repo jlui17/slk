@@ -83,7 +83,6 @@ const show = async (name, over = {}) => {
   s.push('head', 'thread', 'box', 'pinned', 'thread-state');
   const want = (over.thread ?? fx(name, 'thread')).match(/data-thread="([^"]*)"/)?.[1] ?? '';
   const ok = await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(want)} && !!document.querySelector('#pinned .pn-row')`));
-  await page.endHold();
   await sleep(150);
   return ok;
 };

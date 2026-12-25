@@ -159,7 +159,7 @@
       end(q);
       // The page's size changed since the question last fitted: the
       // width closed it, as it closes one whose message a narrower page
-      // hides (page.js, W7), and his next key holds saying so.
+      // hides (page.js, W7).
       if (q.size !== size) slk.windowMoved();
     });
   }

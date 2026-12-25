@@ -256,7 +256,6 @@ async function fresh(name) {
   await reset({ thread: true, w: W });
   s.push('channel', 'thread', 'list', 'live');
   await caughtUp();
-  await page.endHold();
   if (VIEWS[name]) await showView(name);
   if (name === 'presence' || name === 'shortcuts') {
     if (name === 'shortcuts') { state.parts = { ...state.parts, shortcuts: () => SHORTCUTS }; s.push('shortcuts'); }
@@ -320,7 +319,7 @@ const WATCH = (x, y) => `(() => {
   window.__tgtObs.observe(document, { childList: true, subtree: true });
   return window.__tgt ? window.__tgt.tagName : '';
 })()`;
-const snap = () => js(`({ sel: document.querySelector('#col-chan article.msg.sel, #col-main article.msg.sel')?.id || '', row: document.querySelector('.vin .vrow.at')?.dataset.key || '', asking: !!document.querySelector('.vrow.asking'), layer: slk.top()?.name || '', held: slk.holding() })`);
+const snap = () => js(`({ sel: document.querySelector('#col-chan article.msg.sel, #col-main article.msg.sel')?.id || '', row: document.querySelector('.vin .vrow.at')?.dataset.key || '', asking: !!document.querySelector('.vrow.asking'), layer: slk.top()?.name || '' })`);
 async function pressCell(name, target, q, c) {
   const r = { stream: name, target, change: c ? c.name : 'none (the same press with no commit)' };
   try {
@@ -367,7 +366,6 @@ async function pressCell(name, target, q, c) {
   }
   await page.cdp('Page.bringToFront', {}).catch(() => {});
   console.log('INFO', JSON.stringify(r));
-  await page.endHold();
   return r;
 }
 const presses = [];

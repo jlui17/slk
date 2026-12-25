@@ -64,7 +64,6 @@ for (const m of MENUS) {
         await reset({ thread: true, w: 1440 });
         s.push('list', ...VIEWS);
         await caughtUp();
-        await page.endHold();
         await sel(m.msg);
         await page.click(m.button);
         await caughtUp();

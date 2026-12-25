@@ -2536,7 +2536,7 @@
     const item = e.target.closest('.sp-oi');
     if (item && slk.pointerMoved()) menuKb.set(item);
   });
-  const menuLayer = slk.layer({ name: 'session-option', label: "the session's option menu", rank: slk.rank.menu, open: () => !menu.hidden, el: () => menu, row: () => menuKb.el(), repeats: ['j', 'k'], close: closeMenu, origin: () => 'thread' });
+  const menuLayer = slk.layer({ name: 'session-option', label: "the session's option menu", rank: slk.rank.menu, open: () => !menu.hidden, el: () => menu, row: () => menuKb.el(), repeats: ['j', 'k'], close: closeMenu });
   menuLayer.mode = slk.mode({
     active: () => !menu.hidden,
     // In the search field the line names what each key does there: ← and

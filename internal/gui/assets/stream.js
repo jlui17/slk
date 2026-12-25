@@ -3,7 +3,7 @@
 // browser redials the stream by itself; when slk answers again the notice
 // goes, and what the page shows catches up (page.js, pull). The notice
 // sits over the page out of the layout, so it moves no control; a press
-// on it lands on it and does nothing, as on the hold's banner, and what it
+// on it lands on it and does nothing, and what it
 // hid is new to the pointer when it goes (page.js, measure). Its words are
 // short enough for one line in a 520 px window: on two it reaches below
 // the header, over the first row under it.

@@ -7,7 +7,7 @@
 // the cell puts one in); a pointercancel (a touch that scrolls). With no
 // layer open, More open and delete's question open. After each, the
 // press is over at once, and his next key acts as any key does: no
-// "Finish the click first.", no hold.
+// "Finish the click first.".
 // A press is also cut while his button is down (page.js, pressGone and
 // escapeCutsPress): by Escape, which does what Escape alone does (it
 // closes the top layer at its keydown); by another tab to the front (his
@@ -195,10 +195,9 @@ async function fresh() {
   }
   state.drop = new Set();
   await reset({ thread: true, w: W });
-  await page.endHold();
 }
 const rows = [];
-const bad = { on: [], stuck: [], held: [], errors: [], noEnd: [] };
+const bad = { on: [], stuck: [], errors: [], noEnd: [] };
 const ENDS = ['click', 'auxclick', 'contextmenu'];
 for (const st of settings) {
   for (const [cn, c] of Object.entries(cases)) {
@@ -209,9 +208,7 @@ for (const st of settings) {
       await st.open();
       await caughtUp();
       await sleep(150);
-      for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
       if (st.name !== 'no layer' && !(await isOpen(st.name))) throw new NA('did not open');
-      await js('slk.seenPaint() || 0');
       await toastSpy();
       const n0 = s.posts.length;
       await c.run(r);
@@ -229,17 +226,12 @@ for (const st of settings) {
       if (c.noClick?.(st.name) && (lastUp < 0 || r.events.some((t, i) => ENDS.includes(t) && i > lastUp))) bad.noEnd.push([st.name, cn, r.events]);
       if (s.posts.slice(n0).length || cn.includes('removes')) dirty = true;
       // His next key, at once: j.
-      r.heldBefore = await js('slk.holding()');
-      for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
       await js('window.__toasts = []');
       await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'j', code: 'KeyJ', windowsVirtualKeyCode: 74, text: 'j', unmodifiedText: 'j' });
       await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'j', code: 'KeyJ', windowsVirtualKeyCode: 74 });
       await sleep(250);
       r.toasts = await js('window.__toasts');
-      r.held = await js('slk.holding()');
-      r.banner = r.held ? String((await page.banner())?.text || '').split('\n')[0] : '';
       if (r.toasts.some((t) => t.includes('Finish the click first'))) bad.stuck.push([st.name, cn, r.toasts, r.events]);
-      if (r.held) bad.held.push([st.name, cn, r.banner, r.events]);
       await js("(document.getElementById('probe-frame')?.remove(), 0)");
     } catch (e) {
       if (e instanceof NA) r.na = e.message;
@@ -248,7 +240,6 @@ for (const st of settings) {
     rows.push(r);
     console.log('INFO', JSON.stringify(r));
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 2, y: 2, button: 'left', buttons: 0, clickCount: 1 }).catch(() => {});
-    await page.endHold();
   }
 }
 const ran = rows.filter((r) => !r.na && r.events);
@@ -271,7 +262,6 @@ check(`another tab to the front: the window's blur alone ends the press, before 
 const scripted = ran.filter((r) => r.case.startsWith("a script's"));
 check(`a script's blur and visibilitychange during a press are not his: the press goes on, and its release acts (the button's action is sent) (${scripted.length} cells)`, scripted.length === 1 && scripted.every((r) => r.onAfterScript === true && r.sent.length), scripted.map((r) => [r.layer, r.onAfterScript, r.sent]));
 check('his next key, at once, is no "Finish the click first."', !bad.stuck.length, bad.stuck);
-check('and holds nothing', !bad.held.length, bad.held);
 check('no cell errors', !bad.errors.length, bad.errors);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

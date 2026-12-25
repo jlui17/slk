@@ -58,9 +58,6 @@ await page.asReader("document.querySelector('#col-chan textarea').focus()");
 state.open = true;
 s.push('head', 'thread', 'box');
 await sleep(300);
-// slk opened the thread on its own, which moved its place: the keys hold,
-// and he goes on (back in the box).
-await page.endHold();
 await ctrlBracket();
 await sleep(200);
 check('in a field it does nothing', s.posts.length === 1, s.posts);

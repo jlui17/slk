@@ -165,7 +165,6 @@ await page.shot('views-threads-thread-1440.png');
 if ((await page.js('document.documentElement.dataset.look')) === 't3') {
   await page.size(1100, 900);
   await page.asReader("(slk.list?.leave(), slk.columns.go(document.getElementById('channel')))");
-  await page.endHold();
   const was = await selected();
   await page.key('j');
   const now = { row: await selected(), view: await visible('.vstream'), col: await page.js('slk.col.id'), hints: await keyline() };
@@ -192,9 +191,6 @@ for (const who of ['did nothing', 'pressed j', 'stopped waiting, then j']) {
   s.push(...all);
   await sleep(700);
   await page.asReader("(slk.list?.leave(), slk.focusColumn(document.getElementById('channel')))");
-  // The reset took away the thread the keys were in: that hold ends as
-  // the reader ends it.
-  await page.endHold();
   await page.key('g');
   await page.key('g');
   await page.key('Enter');
@@ -207,7 +203,6 @@ state.late = 0;
 check('a thread slk opens late for a row of Threads takes the keyboard while the reader waits for it, and not once he stopped waiting and went on',
   JSON.stringify(lateOpen) === JSON.stringify({ 'did nothing': { col: 'thread', thread: true, view: true }, 'pressed j': { col: 'thread', thread: true, view: true }, 'stopped waiting, then j': { col: 'channel', thread: true, view: true } }), lateOpen);
 // After his j the thread came as slk's own change: the reader goes on.
-await page.endHold();
 await page.key('q');
 await sleep(300);
 
@@ -237,7 +232,6 @@ state.refuse = busy;
 await page.click(`.vin .vrow[data-key="${threadKeys[2].join('/')}"] .who`);
 await sleep(400);
 check('a refusal says why under the view\'s header', await text('.vnote') === busy && await visible('.vnote'));
-await page.endHold(); // slk refusing his own open holds the keys until he goes on
 
 // ---------- choosing a view in the list ----------
 await page.size(760, 900);
@@ -340,7 +334,7 @@ if (f) await page.click(FILTER);
 await settle();
 check('a click on it asks slk for unread items only, as u does', JSON.stringify(unreadOnlyAsked(from)) === '[true]', s.posts.slice(from));
 f = await filter();
-check('with unread only on the button is pressed and shows a check, its title says a click shows all, and nothing holds', f?.pressed === 'true' && f.tick && f.text === 'Unread only u' && f.title === 'Showing unread only. Click to show all   u' && !await page.js('slk.holding()'), f);
+check('with unread only on the button is pressed and shows a check, and its title says a click shows all', f?.pressed === 'true' && f.tick && f.text === 'Unread only u' && f.title === 'Showing unread only. Click to show all   u', f);
 await page.mouse(400, 500);
 await page.shot('views-activity-unread-only-760.png');
 await page.size(760, 600);
@@ -429,7 +423,6 @@ check('a hidden draft ends its question, and Enter deletes nothing', !hiddenAsk 
 state.view = 'drafts';
 s.push(...all);
 await settle();
-await page.endHold(); // slk showed Drafts again: his Esc goes on
 await page.js(`document.querySelector('.vrow[data-key="Dr1"]').style.display = ''`);
 await page.key('l');
 for (let i = 0; i < 6 && await selected() !== 'Dr1'; i++) await page.key('k');
@@ -444,7 +437,6 @@ if (state.view !== 'drafts') {
   state.view = 'drafts';
   s.push(...all);
   await settle();
-  await page.endHold();
 }
 for (let i = 0; i < 6 && await selected() !== 'Dr1'; i++) await page.key('k');
 await page.key('d');
@@ -511,8 +503,7 @@ for (const from of Object.keys(elsewhere)) {
   state.thread = from === 'thread' || from === 'reply box' ? threadKeys[0] : null;
   s.push(...all);
   await sleep(400);
-  // slk showed Drafts, and the thread, on its own: his first key in the
-  // view, and his first into the thread, holds, and he ends that hold.
+  // slk showed Drafts, and the thread, on its own: his keys go there.
   const goThere = async () => {
     await page.asReader(toDrafts);
     if (from === 'pinned') await page.key('l');
@@ -521,11 +512,9 @@ for (const from of Object.keys(elsewhere)) {
     if (from === 'reply box') await page.asReader("slk.cursor(document.getElementById('box'))");
   };
   await page.asReader(toDrafts);
-  await page.endHold();
   if (from === 'pinned' && !(await page.js('!!slk.pinnedList?.reachable()'))) continue;
   await goThere();
-  if (await page.endHold()) await goThere();
-  const was = `${await placeNow()}${(await page.js('slk.holding()')) ? ', held' : ''}`;
+  const was = await placeNow();
   const n0 = s.posts.length;
   const row = await page.js(`(() => { const r = document.querySelector('.vin .vrow[data-key="Dr2"] .body').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`);
   await page.mouse(row[0], row[1]); // over the row, where its buttons show

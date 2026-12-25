@@ -7,8 +7,8 @@
 //   in its column, and the key goes into that box;
 // - down on a message's text or the header: his keys land in the column
 //   he pressed in, and the key acts there, never in the column he left;
-// - in none of them does the page hold (slk sent nothing), nothing he
-//   typed in his box is sent, and the release lands nothing more.
+// - in none of them is anything he typed in his box sent, and the
+//   release lands nothing more.
 // And every key that acts on a message, down on a message's text of the
 // other column, against a click there and the key (below).
 // And down on a button of the other column, whose mousedown the page
@@ -19,9 +19,9 @@
 // header, a button, a link): down and up while the button is down, held
 // over the whole press (a Cmd+click, a Shift+click), or down in the press
 // and up after its release. It is no act, so the press lands at its
-// release as a plain click there does, nothing holds, and a click on a
-// link is left to the browser as a plain one is; Cmd then c (the chord's
-// key is the act) holds nothing either. And a key he held
+// release as a plain click there does, and a click on a link is left to
+// the browser as a plain one is (Cmd then c, where the chord's key is the
+// act, is only run: it must raise no error). And a key he held
 // since before the press, repeating while the button is down: a repeat
 // ends nothing and cuts nothing, so the press lands at its release as a
 // plain click does (slk's keyboard follows the cursor into the box).
@@ -43,7 +43,6 @@ const posts = (n) => s.posts.slice(n).filter((p) => !quiet.includes(p.type)).map
 // What he typed in his box, sent: his key acted in the column he left.
 const sentHis = (n) => posts(n).filter((p) => /^(send|reply) /.test(p));
 const now = () => js(`JSON.stringify({
-  held: slk.holding(), banner: document.getElementById('held')?.hidden === false ? document.getElementById('held').textContent.replace(/\\s+/g, ' ').trim().slice(0, 120) : '',
   cursor: document.activeElement === document.getElementById('box') ? 'reply box' : document.activeElement === document.querySelector(${JSON.stringify(CHAN_BOX)}) ? 'channel box' : document.activeElement === document.body ? 'body' : document.activeElement?.tagName,
   col: slk.list?.active() ? 'list' : slk.col?.id || '',
   layers: slk.layers.filter((l) => l.open()).map((l) => l.name),
@@ -54,7 +53,7 @@ const now = () => js(`JSON.stringify({
 // in the window (the thread's root can sit above it).
 const center = (q) => js(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(q)})) { const r = e.getBoundingClientRect(); const x = Math.round(r.left + Math.min(20, r.width / 2)), y = Math.round(r.top + r.height / 2); if (r.width && y > 0 && y < innerHeight && e.contains(document.elementFromPoint(x, y))) return [x, y]; } return null; })()`);
 const starts = {
-  'channel box': { col: 'channel', other: 'thread', enter: async () => { await page.asReader("(slk.list?.active() && slk.list.leave(), slk.focusColumn(document.getElementById('channel')), 0)"); await page.endHold(); await page.click(CHAN_BOX); } },
+  'channel box': { col: 'channel', other: 'thread', enter: async () => { await page.asReader("(slk.list?.active() && slk.list.leave(), slk.focusColumn(document.getElementById('channel')), 0)"); await page.click(CHAN_BOX); } },
   'reply box': { col: 'thread', other: 'channel', enter: async () => { await sel(`m-${P}`); await page.key('i'); await until(() => js("document.activeElement?.id === 'box'"), 800); } },
 };
 const downs = {
@@ -74,7 +73,6 @@ async function begin(sn, typed, pick = '') {
   if (await js("document.getElementById('frame').classList.contains('thread-zoom')")) {
     await page.click('#head button.zoom');
     await sleep(150);
-    await page.endHold();
   }
   // Letting the selection go runs as his act (asReader), as sel does: run
   // by no act of his, the page would hold on it.
@@ -82,12 +80,10 @@ async function begin(sn, typed, pick = '') {
   else if (pick) await sel(pick);
   if (pick) {
     await caughtUp();
-    await page.endHold();
   }
   await starts[sn].enter();
   if (!(await js(`document.activeElement === document.querySelector(${JSON.stringify(sn === 'channel box' ? CHAN_BOX : '#box')})`))) throw new Error(`the start did not put the cursor in the ${sn}: ${JSON.stringify(await now())}`);
   await caughtUp();
-  await page.endHold();
   if (typed) await page.type('on it');
   await sleep(150);
 }
@@ -128,7 +124,6 @@ for (const [sn, st] of Object.entries(starts)) {
         const [k, up] = await pressKeyRelease(qs(st.other), key);
         cells++;
         const why = [];
-        if (k.held || up.held) why.push(`it holds: ${k.banner || up.banner}`);
         if (sentHis(n).length) why.push(`sent from his box: ${sentHis(n).join('; ')}`);
         if (up.col !== st.other) why.push(`slk's keyboard is in the ${up.col}, not the ${st.other} he pressed in`);
         // The release lands nothing more: what the key left stands.
@@ -151,7 +146,6 @@ for (const [sn, st] of Object.entries(starts)) {
       } catch (e) {
         bad.push([cell, String(e).slice(0, 200)]);
       }
-      await page.endHold();
     }
   }
 }
@@ -178,7 +172,6 @@ for (const [sn, st] of Object.entries(starts)) {
     const hisBox = sn === 'channel box' ? 'chanBox' : 'replyBox';
     const why = [];
     if (!drew) why.push('the page drew no commit of slk\'s while his button was down: the press spanned no redraw');
-    if (k.held || up.held) why.push(`it holds: ${k.banner || up.banner}`);
     if (k[hisBox] !== was[hisBox] + 'x') why.push(`the letter did not go into his box: ${JSON.stringify(k[hisBox])}`);
     if (k.cursor !== sn) why.push(`at the key the cursor is on ${k.cursor}`);
     if (!up.layers.length) why.push(`the button's click did not run at the release: ${JSON.stringify(up)}`);
@@ -187,7 +180,6 @@ for (const [sn, st] of Object.entries(starts)) {
   } catch (e) {
     buttonBad.push([sn, String(e).slice(0, 200)]);
   }
-  await page.endHold();
   await page.key('Escape');
 }
 check("a key while his button is down on a button of the other column is its own act in his box, and the button's click runs at the release", !buttonBad.length, buttonBad);
@@ -214,11 +206,10 @@ const inView = async (q) => {
 const actedOn = async (n) => JSON.stringify({
   posts: s.posts.slice(n).filter((p) => !quietTypes.includes(p.type)).map((p) => `${p.type} ${p.message || p.ts || ''}`),
   layers: await js("slk.layers.filter((l) => l.open()).map((l) => l.name + ' ' + (l.target?.()?.id || ''))"),
-  held: await js('slk.holding()'),
   sel: await js("[document.querySelector('#thread .msg.sel')?.id || '', document.querySelector('#channel .msg.sel')?.id || '', slk.col?.id || '']"),
 });
 const tidy = async () => {
-  for (let i = 0; i < 3 && ((await js('slk.holding()')) || (await js('slk.layers.some((l) => l.open())'))); i++) { await page.endHold(); await page.key('Escape'); await sleep(150); }
+  for (let i = 0; i < 3 && (await js('slk.layers.some((l) => l.open())')); i++) { await page.key('Escape'); await sleep(150); }
 };
 // Each start three times: with the other column's selection where the
 // start leaves it, on another message (the channel's on c-6.0, whose own
@@ -280,12 +271,10 @@ check(`every key that acts on a message, while his button is down on a message o
   const first = await js("document.querySelector('#channel article.msg')?.id || ''");
   await sel(first);
   await caughtUp();
-  await page.endHold();
   const place = () => js(`(() => { const s = document.getElementById('chan-stream'); const m = document.getElementById(${JSON.stringify(first)}); return { top: Math.round(m?.getBoundingClientRect().top ?? -1), newest: s.scrollTop + s.clientHeight >= s.scrollHeight - 4 }; })()`);
   const before = await place();
   await sel(`m-${P}`);
   await caughtUp();
-  await page.endHold();
   await page.key('t');
   await sleep(300);
   const zoomed = await js("document.getElementById('frame').classList.contains('thread-zoom')");
@@ -311,7 +300,7 @@ const cmdC = async () => {
 // held: x went down in his box before the press, and repeats while the
 // button is down; it comes up after the release.
 const heldX = { key: 'x', code: 'KeyX', windowsVirtualKeyCode: 88 };
-const landed = (o) => JSON.stringify({ held: o.held, cursor: o.cursor, col: o.col, layers: o.layers, replyBox: o.replyBox, chanBox: o.chanBox, selThread: o.selThread, selChan: o.selChan });
+const landed = (o) => JSON.stringify({ cursor: o.cursor, col: o.col, layers: o.layers, replyBox: o.replyBox, chanBox: o.chanBox, selThread: o.selThread, selChan: o.selChan });
 const targets = {
   ...downs,
   "a button of the other column": (o) => (o === 'thread' ? ['#head button.cmd-more'] : ['#channel [id="c-5.0"] .acts button[data-action="react"]']),
@@ -395,11 +384,10 @@ for (const [sn, st] of Object.entries(starts)) {
         const why = [];
         // On a Mac the browser takes a click with Ctrl down at its release
         // as the secondary click (the context menu's, as Slack's app does),
-        // not as a click: it holds nothing and sends nothing, and is no
-        // press to compare with a plain one.
+        // not as a click: it sends nothing, and is no press to compare
+        // with a plain one.
         const secondary = macCtrl && /^Ctrl (held|down in the press and up after)/.test(wn);
-        if (k.held || up.held) why.push(`it holds: ${k.banner || up.banner}`);
-        else if (secondary) { if (posts(n).length) why.push(`a Ctrl+click asks ${JSON.stringify(posts(n))}`); }
+        if (secondary) { if (posts(n).length) why.push(`a Ctrl+click asks ${JSON.stringify(posts(n))}`); }
         else if (wn !== 'Cmd then c' && (landed(up) !== landed(plain) || JSON.stringify(posts(n)) !== JSON.stringify(plainPosts))) why.push(`it lands ${landed(up)} and asks ${JSON.stringify(posts(n))}, where a plain click lands ${landed(plain)} and asks ${JSON.stringify(plainPosts)}`);
         if (dn.startsWith('a link') && wn !== 'Cmd then c' && !secondary && link !== plainLink) why.push(`the browser was left ${link} with the link, where a plain click left it ${plainLink}`);
         if (why.length) modBad.push([`${sn}, down on ${dn}, ${wn}`, ...why]);
@@ -423,8 +411,7 @@ for (const [sn, st] of Object.entries(starts)) {
         const why = [];
         const hisBox = sn === 'channel box' ? 'chanBox' : 'replyBox';
         const expect = { ...plain, [hisBox]: was[hisBox] + 'x' };
-        if (k.held || up.held) why.push(`it holds: ${k.banner || up.banner}`);
-        else if (landed(up) !== landed(expect) || JSON.stringify(posts(n)) !== JSON.stringify(plainPosts)) why.push(`it lands ${landed(up)} and asks ${JSON.stringify(posts(n))}, where a plain click after his x lands ${landed(expect)} and asks ${JSON.stringify(plainPosts)}`);
+        if (landed(up) !== landed(expect) || JSON.stringify(posts(n)) !== JSON.stringify(plainPosts)) why.push(`it lands ${landed(up)} and asks ${JSON.stringify(posts(n))}, where a plain click after his x lands ${landed(expect)} and asks ${JSON.stringify(plainPosts)}`);
         if (why.length) modBad.push([`${sn}, x held since before the press, down on ${dn}`, ...why]);
         await tidy();
       }
@@ -434,7 +421,7 @@ for (const [sn, st] of Object.entries(starts)) {
     await tidy();
   }
 }
-check(`a modifier alone is no act, whether it goes down and up in a press, is held over it (a Cmd+click, a Shift+click) or goes down in it and up after it: the press lands at its release as a plain click there does, and a link opens as the browser opens it; Cmd then c holds nothing; a key held since before the press repeats and ends nothing (${modCells} cells)`, !modBad.length && modCells === 142, modBad);
+check(`a modifier alone is no act, whether it goes down and up in a press, is held over it (a Cmd+click, a Shift+click) or goes down in it and up after it: the press lands at its release as a plain click there does, and a link opens as the browser opens it; a key held since before the press repeats and ends nothing (${modCells} cells)`, !modBad.length && modCells === 142, modBad);
 // No action on a message reaches slk naming no message: page.js's
 // onAMessage (static.mjs checks it against slk's handlers) refused in
 // slk.post, both posted directly and in every cell above.
@@ -471,10 +458,9 @@ const gone = await js(`slk.target(slk.message(document.getElementById(${JSON.str
 state.drop.add(held.id);
 s.push('thread');
 await caughtUp();
-// slk moved the thread: his next act holds, he ends that hold, and
-// posts in his act.
+// slk moved the thread: a key of his own follows it (page.js, W4), and
+// he posts in his act.
 await page.asReader('0');
-await page.endHold();
 const before4 = s.posts.length;
 const removed = [];
 for (const type of onAMessage) {
@@ -488,7 +474,6 @@ state.drop.delete(held.id);
 s.push('thread');
 await caughtUp();
 await page.asReader('0');
-await page.endHold();
 // The control: the message the page holds, named in its place, goes to
 // slk once for each of the types, posted in his act.
 const sent = [];

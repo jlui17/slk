@@ -29,9 +29,8 @@ export { check, page, reset, caughtUp, line };
 // (the page moved it between the aim and the press, as the emoji
 // picker's search scrolls the messages) is an aim miss, counted in
 // aimMisses, said, and pressed again, so a page that starts moving
-// things under his pointer shows as a rising count. A press the gate
-// stops (a hold) lands on nothing and is no miss, nor is one on the
-// element slk drew again in its place. target is a selector,
+// things under his pointer shows as a rising count. A press on the
+// element slk drew again in its place is no miss. target is a selector,
 // or { el, name, left } with el a page expression for the element and
 // left to press 12 px in from its left.
 export const aimMisses = [];
@@ -74,11 +73,8 @@ export async function aiming(fn) {
 }
 
 const housekeeping = new Set(['look', 'draft', 'jump-list', 'complete-list', 'forward-list', 'people-list', 'emoji-list', 'shortcut-list', 'message-more', 'marks-list', 'presence-open', 'pins-list', 'inbox-fetch', 'hidden-list']);
-const holding = () => js('slk.holding()');
 const inField = () => js("(() => { const a = document.activeElement; return !!a && a.matches('input, textarea, select, [contenteditable]') && !!a.getClientRects().length; })()");
 const line = () => js("[...document.getElementById('hints').children].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))");
-// banner is the hold's banner's text, or '' with none.
-const banner = () => js("document.getElementById('held')?.hidden === false ? document.getElementById('held').dataset.text : ''");
 // Each try reads the stub's versions anew: a post that comes late (a
 // draft saved after the last key) may move one meanwhile.
 // A snapshot (a reload, a page fallen behind) marks every part with its
@@ -100,7 +96,6 @@ s.push = (...names) => { for (const n of names) if (typeof n === 'string') pushe
 // reset puts the page back to a cell's start: no layer, edit, view or
 // hold, every message back, the boxes empty, the width and the thread.
 async function reset({ thread = true, w = 1440 } = {}) {
-  await page.endHold();
   if (w !== width) {
     width = w;
     await page.size(w, 900);
@@ -115,7 +110,6 @@ async function reset({ thread = true, w = 1440 } = {}) {
   // An edit open (its message back on screen now): its Esc cancels it.
   if (await js("!!document.querySelector('form.editor textarea')?.getClientRects().length")) {
     await js("document.querySelector('form.editor textarea').focus()");
-    await page.endHold();
     await page.key('Escape');
   }
   await closeAll();
@@ -126,14 +120,11 @@ async function reset({ thread = true, w = 1440 } = {}) {
   await blur();
   // The reset moved the keyboard with no act of the reader's, and slk
   // changed the columns by no one's request: he looks at each column
-  // with his own key (Shift), and Esc approves it where the keys hold
-  // (page.js, approved), as he would.
+  // with his own key.
   await page.asReader("(slk.list?.active() && slk.list.leave(), slk.focusColumn(document.getElementById('thread')), 0)");
-  await page.endHold();
   await focusChannel();
-  await page.endHold();
   // Each cell is a sitting of its own: the page's record of names
-  // (page.js, nameRecord) starts again with what he approved now.
+  // (page.js, nameRecord) starts again.
   await js('slk.names.forget()');
 }
 

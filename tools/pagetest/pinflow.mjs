@@ -190,9 +190,7 @@ const where = () => js(`(() => {
   };
 })()`);
 const named = (w, word) => w.hints.some((h) => h.includes(word));
-// showSlk is a commit of slk on its own (by no request of the page's):
-// one that moves slk's place holds the keys (page.js), and the reader's
-// Esc goes on (endHold), as the setups below do.
+// showSlk is a commit of slk on its own (by no request of the page's).
 const showSlk = () => s.push(...slkParts, 'channel');
 // reset puts slk back to no thread open, nothing pinned, and the page
 // in the thread view with the keyboard in the sidebar, the reader's act.
@@ -205,9 +203,7 @@ const reset = async () => {
   state.notice = 0;
   showSlk();
   await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === '' && !document.querySelector('#pinned .pn-row[data-key="${OPEN}"]')`));
-  await page.endHold();
   await page.asReader("(slk.list.leave(), slk.pinned.view('thread'), slk.pinnedList.enter(), slk.keyline(), true)");
-  await page.endHold();
   await sleep(250);
 };
 const shot = async (name) => {
@@ -308,7 +304,6 @@ for (const [width, how] of [[1440, 'f'], [1100, 'click'], [760, 'f']]) {
   state.open = true;
   showSlk();
   await until(async () => (await where()).for === OPEN);
-  await page.endHold();
   await page.asReader("(slk.pinnedList.leave(), slk.focusColumn(thread), slk.keyline(), true)");
   await sleep(200);
   let w = await where();
@@ -380,7 +375,6 @@ for (const width of [1440, 1100, 760]) {
   state.pinned = true;
   showSlk();
   await until(async () => (await where()).for === OPEN);
-  await page.endHold();
   await page.asReader("(slk.pinnedList.leave(), slk.pinned.view('slack'), slk.focusColumn(thread), slk.keyline(), true)");
   await sleep(250);
   const steps = [];
@@ -437,7 +431,6 @@ await reset();
 state.open = true;
 showSlk();
 await until(async () => (await where()).for === OPEN);
-await page.endHold();
 await page.asReader(`(slk.pinnedList.leave(), slk.pinned.view('slack'), slk.focusColumn(channel), select(document.getElementById('c-${TS}')), slk.keyline(), true)`);
 await sleep(250);
 w = { ...(await where()), ...(await cols()) };
@@ -530,7 +523,6 @@ for (const width of [1440, 1100, 760]) {
         state.notice = 0;
         showSlk();
         await until(async () => (await where()).for === OPEN);
-        await page.endHold();
         // The preview takes the keyboard once it is drawn: a second act.
         await page.asReader(`(slk.pinned.view(${JSON.stringify(v)}), ${col === 'preview' ? into.channel : into[col]}, slk.keyline(), true)`);
         if (v === 'pick') await until(async () => (await where()).pv !== null, 1000);
@@ -618,7 +610,6 @@ const soonThenLate = async (p, d, why, acted) => {
   // pd: when the press reached the window, if the page let it (null: refused).
   const soon = { sent, pd: await js('window.__a.pd == null ? null : Math.round(window.__a.pd - window.__a.at)'), acted: await acted(), toasts: await js('window.__a.toasts.slice()') };
   await sleep(600);
-  await page.endHold();
   await page.mouse(p.x, p.y, true);
   await sleep(300);
   return { soon, late: await acted() };
@@ -727,7 +718,6 @@ state.open = true;
 state.pinned = true;
 showSlk();
 await until(() => js(`!!document.querySelector('#head .ts-controls [data-action="snooze"]') && !!document.querySelector('#pinned .pn-row[data-key="${OPEN}"]') && !!document.querySelector('#compose:not([hidden]) textarea')`));
-await page.endHold();
 await sleep(400);
 const boxNow = () => js("(() => { const b = document.querySelector('#compose textarea'); const a = document.activeElement; return { value: b?.value ?? null, caret: a === b ? [b.selectionStart, b.selectionEnd] : null, menu: [...document.querySelectorAll('.pn-menu')].find((m) => !m.hidden)?.dataset.menu || '' }; })()");
 const headSnooze = [];
@@ -746,7 +736,6 @@ for (const keys of [['Enter'], ['Tab', 'Enter'], ['x']]) {
   await page.type('hello world');
   await page.asReader('(slk.caret(document.activeElement, 5, 5), true)');
   await sleep(100);
-  await page.endHold();
   await page.click('#head .ts-controls [data-action="snooze"]');
   await sleep(200);
   const opened = await boxNow();
@@ -759,7 +748,6 @@ for (const keys of [['Enter'], ['Tab', 'Enter'], ['x']]) {
   const after = await boxNow();
   headSnooze.push({ keys: keys.join('+'), opened: opened.menu, posts: posted(from).filter((p) => !draftAsk(p)).map((p) => p.type), ...after });
   for (let i = 0; i < 2; i++) await page.key('Escape');
-  await page.endHold();
   await sleep(150);
 }
 check('with a draft in the reply box and the caret in it, the header\'s Snooze then Enter (or Tab then Enter) posts the snooze and no reply, and a letter closes the menu and goes nowhere; the draft and its caret are kept each time',
@@ -767,16 +755,14 @@ check('with a draft in the reply box and the caret in it, the header\'s Snooze t
 
 // q in the thread view: the thread closes and his keys stay his. The
 // view draws no conversation, so they stay in the thread's column, where
-// the view says no thread is open, and nothing holds them.
+// the view says no thread is open.
 for (let i = 0; i < 3; i++) await page.key('Escape');
 state.open = true;
 state.pinned = true;
 state.notice = 0;
 showSlk();
 await until(async () => (await where()).for === OPEN);
-await page.endHold();
 await page.asReader("(slk.pinned.view('thread'), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), slk.keyline(), true)");
-await page.endHold();
 await sleep(200);
 {
   const from = s.posts.length;
@@ -784,9 +770,8 @@ await sleep(200);
   await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ''`));
   await sleep(300);
   const w = await where();
-  const held = await js("slk.holding() ? document.getElementById('held').textContent.replace(/\\s+/g, ' ').slice(0, 160) : ''");
-  check('q in the thread view closes the thread and holds no keys: they stay in the thread\'s column, where the view says no thread is open',
-    posted(from, 'close-thread').length === 1 && held === '' && w.view === 'thread' && w.kb === 'thread' && w.drawn, { held, view: w.view, kb: w.kb, drawn: w.drawn });
+  check('q in the thread view closes the thread, and his keys stay in the thread\'s column, where the view says no thread is open',
+    posted(from, 'close-thread').length === 1 && w.view === 'thread' && w.kb === 'thread' && w.drawn, { view: w.view, kb: w.kb, drawn: w.drawn });
 }
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

@@ -82,7 +82,6 @@ await page.asReader('slk.pinned?.view?.("thread"), true');
 await sleep(200);
 await page.asReader("(slk.pinnedList?.leave?.(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)");
 await sleep(200);
-await page.endHold();
 const before = s.posts.length;
 if (look === 't3') {
   await page.key('e'); // Settle the open pinned thread
@@ -114,7 +113,6 @@ if (look === 't3') {
   parts.session = () => read('session', 'crashed-continues', 'session.html');
   s.push('session');
   check('the stopped card with Continue shows at /', await until(() => js(`!!document.querySelector('#session [data-action="continue-session"]')`)));
-  await page.endHold(); // the card changed under his place in the panel
   // Continue names the options row it showed, so the row, drawn again
   // with the card, must have held still too.
   await until(() => js("[...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now()))"));

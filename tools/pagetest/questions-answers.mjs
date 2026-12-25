@@ -2,7 +2,7 @@
 // selected: each answer, by a click, by Enter or Space on its button and
 // by its letter, sends its action once and ends the question; Esc and
 // the dismiss button send nothing, and Space on the dismiss button, its
-// keyup 64 ms after its keydown, toasts and holds nothing. The key line names exactly what the
+// keyup 64 ms after its keydown, raises no toast. The key line names exactly what the
 // keys do, with the focus on each button; Tab stays inside the question,
 // and an act of his that lets go of the cursor leaves it back on the
 // button it was on (page.js, cursorToTop). Each question is shot at 1440 and 760. The questions
@@ -61,9 +61,9 @@ for (const kind of kinds) {
       const posted = h.since(n).filter((p) => isAnswer(p, sends));
       const gone = await h.gone(kind);
       const ok = a.dismiss ? !posted.length : posted.length === 1 && posted[0].type === a.sends;
-      const lateUp = way === 'Space' && a.dismiss ? { toasts: await h.js('window.__toasts'), held: await h.js('slk.holding()') } : null;
-      const quiet = !lateUp || (!lateUp.toasts.length && !lateUp.held);
-      check(`${kind}: ${way} on ${a.label} ${a.dismiss ? 'sends nothing' : `sends ${a.sends} once`} and ends the question${lateUp ? ', its keyup 64 ms later toasting and holding nothing' : ''}`, ok && gone && quiet, { posted, gone, ...lateUp });
+      const lateUp = way === 'Space' && a.dismiss ? { toasts: await h.js('window.__toasts') } : null;
+      const quiet = !lateUp || !lateUp.toasts.length;
+      check(`${kind}: ${way} on ${a.label} ${a.dismiss ? 'sends nothing' : `sends ${a.sends} once`} and ends the question${lateUp ? ', its keyup 64 ms later raising no toast' : ''}`, ok && gone && quiet, { posted, gone, ...lateUp });
     }
   }
 
@@ -323,8 +323,7 @@ if (kinds.includes('delete')) {
 // press on Join gives it the cursor at its click (as a press on any
 // control that is no field does), which turns its cap to ↵ after the
 // press began on it, and the click still acts. What each letter acts on
-// is part of the place: a question drawn again in place with its answers
-// swapped holds the keys.
+// is part of the place.
 if (kinds.includes('join')) {
   h.cell('join: press, then click');
   await h.reset(startOf(openers.join));
@@ -348,7 +347,6 @@ if (kinds.includes('delete')) {
   h.cell('delete: its answers swapped in place');
   await h.reset(startOf(openers.delete));
   await opened(h, 'delete');
-  await h.page.endHold();
   const n = h.posts();
   // A script draws the question again in place with the words of its two
   // answers swapped: y now sits on the button that says Keep. No code of
@@ -371,7 +369,6 @@ if (kinds.includes('delete')) {
   h.cell('delete: its letters swapped in place');
   await h.reset(startOf(openers.delete));
   await opened(h, 'delete');
-  await h.page.endHold();
   const n = h.posts();
   // A script draws the question again with the same answers in the same
   // places, and only their key caps swapped: y now sits on Keep. No code
@@ -396,7 +393,6 @@ if (kinds.includes('delete')) {
   h.cell('delete: a letter arrives later');
   await h.reset(startOf(openers.delete));
   await opened(h, 'delete');
-  await h.page.endHold();
   const n = h.posts();
   await h.js(`(() => {
     const b = document.createElement('button');

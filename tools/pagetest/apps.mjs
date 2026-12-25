@@ -197,7 +197,7 @@ check('slk refusing says why at the foot of the form, beside a mark', (await js(
 // Refused in its own commit with slk's place as it was, the Submit moved
 // nothing: the keys stay in the form, and the reason stays at its foot.
 await sleep(300);
-check('... and, slk\'s place as it was, holds nothing: the keyboard stays in the form', !(await js('slk.holding()')) && (await formOpen()) && (await js(`!!document.activeElement.closest('.form-shade')`)), { keys: await keyline(), focused: await focused() });
+check('... and, slk\'s place as it was, the keyboard stays in the form', (await formOpen()) && (await js(`!!document.activeElement.closest('.form-shade')`)), { keys: await keyline(), focused: await focused() });
 await size(1440, 900);
 await shot('1440-form-errors.png');
 await size(760, 900);
@@ -245,10 +245,8 @@ check('... and the panel goes when slk closes it', !(await formOpen()), null);
 const freshForm = async () => {
   showForm('');
   await until(async () => !(await formOpen()));
-  if (await js('slk.holding()')) await page.endHold();
   showForm(FORM);
   await until(formOpen);
-  await page.endHold();
 };
 const submitThen = async (between, by) => {
   await freshForm();
@@ -265,7 +263,7 @@ const submitThen = async (between, by) => {
   await sleep(300);
 };
 await submitThen(async () => {});
-check('errors in his Submit\'s own commit, with no act of his since, hold nothing and keep the keyboard in the form and his values', !(await js('slk.holding()')) && (await formOpen()) && (await js(`!!document.activeElement.closest('.form-shade')`)) && (await value('title')) === 'Card', { holding: await js('slk.holding()'), focused: await focused(), title: await value('title'), keys: await keyline() });
+check('errors in his Submit\'s own commit, with no act of his since, keep the keyboard in the form and his values', (await formOpen()) && (await js(`!!document.activeElement.closest('.form-shade')`)) && (await value('title')) === 'Card', { focused: await focused(), title: await value('title'), keys: await keyline() });
 await key('Tab');
 await page.type('x');
 check('... and his next keys go to the field', (await focused()) === 'title' && (await value('title')) === 'Cardx', [await focused(), await value('title')]);
@@ -292,12 +290,10 @@ check('errors in another request\'s commit, after his Submit, with the keyboard 
 check('... and keep his values, the cursor in the form', (await value('title')) === 'Card' && (await js(`!!document.activeElement.closest('.form-shade')`)), [await value('title'), await focused()]);
 showForm('');
 await until(async () => !(await formOpen()));
-if (await js('slk.holding()')) await page.endHold();
 
 // A form slk cannot draw.
 showForm(fx('apps', 'form-needs-slack.html'));
 await until(formOpen);
-await page.endHold(); // it came over the reader's place: he goes on first
 await key('Tab');
 check('a form slk cannot draw says so, with Open in Slack focused and no Submit', (await js(`document.querySelector('.form-needs').textContent`)).startsWith('This form needs Slack.') && (await focused()).includes('form-slack') && !(await js(`!!document.querySelector('.form-submit')`)), await focused());
 check('... and the key line names Enter for Open in Slack', JSON.stringify(await keyline()) === JSON.stringify(['↵ Open in Slack', 'Tab Next field', 'Esc Cancel']), await keyline());
@@ -327,20 +323,17 @@ check('a reload starts the form empty', (await value('title')) === '', await val
 // form from Fixit is open") goes when the form closes: it is no longer so.
 showForm('');
 await until(async () => !(await formOpen()));
-await page.endHold();
 showForm(FORM);
 await until(formOpen);
 const formSaid = await toastNow();
 showForm('');
 await until(async () => !(await formOpen()));
 check('the key line\'s word that a form slk opened is open goes when slk closes the form', formSaid.startsWith('A form from') && (await toastNow()) === '', { formSaid, after: await toastNow() });
-await page.endHold();
 
 // ---------- the message shortcuts ----------
 const P = '1764927660.000100';
 showForm('');
 await until(async () => !(await formOpen()));
-if (await js('slk.holding()')) await page.endHold(); // slk closed it on its own: he goes on
 const sel = (id) => page.asReader(`(() => { const el = document.getElementById(${JSON.stringify(id)}); slk.focusColumn?.(el.closest('.stream-in')); select(el); el.scrollIntoView({ block: 'center' }); document.activeElement?.blur?.(); slk.keyline(); })()`);
 const scOpen = () => js(`!document.querySelector('.sc-shade').hidden`);
 const scRows = () => js(`[...document.querySelectorAll('.sc-row')].map((r) => r.querySelector('.sc-name').textContent + ' · ' + r.querySelector('.sc-app').textContent + (r.classList.contains('at') ? ' *' : ''))`);
@@ -401,12 +394,10 @@ state.home = true;
 s.push('channel-head', 'channel', 'view-apphome', 'apptabs');
 await until(() => js(`!!document.querySelector('.vin .vw.home')`));
 // slk showed the Home of its own accord over the reader's place: he goes on.
-await page.endHold();
 const hrows = () => js(`[...document.querySelectorAll('.vin .hrow')].map((r) => r.dataset.key + (r.classList.contains('at') ? ' *' : ''))`);
 check('the Home shows in the channel column with its tabs, each control a row', (await js(`[document.querySelector('.vhead .chan').textContent, document.querySelector('.vhead .apptab[aria-current]').textContent]`)).join(' ') === 'Fixit Home'
   && JSON.stringify(await hrows()) === JSON.stringify(['sort/order', 'acts/take', 'acts/close-all', 'acts/map', 'acts/when']), await hrows());
 await page.asReader(`slk.focusColumn(document.getElementById('channel'))`);
-await page.endHold(); // his keys arrive in the Home, which he has not approved: he goes on again
 await key('j');
 await key('j');
 posts.length = 0;
@@ -457,7 +448,6 @@ await key('Escape');
 // The app draws the button under his keys back as it was: another
 // control there.
 await redraw(home);
-await page.endHold();
 await key('j');
 await key('j');
 const n4 = posts.length;
@@ -503,7 +493,6 @@ check('... and when the select changed in place since he opened it, nothing is s
   posts.length === nChanged && (await js(`document.querySelector('.vnote').textContent`)).startsWith('The page changed') && (await js(`document.querySelector('.hrow select').value`)) === 'new',
   { posts: posts.slice(nChanged), note: await js(`document.querySelector('.vnote').textContent`) });
 await js(`document.querySelector('.hrow select').setAttribute('aria-label', 'Sort by')`);
-await page.endHold();
 await page.asReader(`document.activeElement?.blur?.()`);
 await shot('1440-apphome.png');
 
@@ -536,11 +525,10 @@ await shot('760-apphome.png');
 // A form an app opens on a press on its Home comes in a later commit of
 // that press (pageAppHomePress, internal/ui): the press settles done when Slack takes the
 // click, and the form follows by the press's id. With no act of his
-// since, it is his press's answer: nothing holds and the keyboard is in
+// since, it is his press's answer: the keyboard is in
 // the form. After an act of his, it does not take his keys.
 await size(1440, 900);
 const homePress = async (between) => {
-  if (await js('slk.holding()')) await page.endHold();
   const n = posts.length;
   await click('.hrow[data-key="acts/take"] .hbtn');
   await sleep(150);
@@ -551,24 +539,22 @@ const homePress = async (between) => {
   await between();
   state.form = FORM;
   const c = s.push('form', { by: id });
-  await until(async () => (await formOpen()) || (await js('slk.holding()')), 1500);
+  await until(formOpen, 1500);
   await sleep(300);
   return { id, by: c.by };
 };
 const homeForm = await homePress(async () => {});
-check('a form in a later commit of his Home press, with no act of his since, holds nothing and takes the keyboard', homeForm.by === homeForm.id && (await formOpen()) && !(await js('slk.holding()')) && (await js(`!!document.activeElement.closest('.form-shade')`)), { by: homeForm.by, open: await formOpen(), holding: await js('slk.holding()'), focused: await focused(), keys: await keyline() });
+check('a form in a later commit of his Home press, with no act of his since, takes the keyboard', homeForm.by === homeForm.id && (await formOpen()) && (await js(`!!document.activeElement.closest('.form-shade')`)), { by: homeForm.by, open: await formOpen(), focused: await focused(), keys: await keyline() });
 showForm('');
 await until(async () => !(await formOpen()));
-if (await js('slk.holding()')) await page.endHold();
 await homePress(async () => {
   await page.asReader(`slk.focusColumn(document.getElementById('channel'))`);
   await key('j');
 });
-const formTook = (await formOpen()) && !(await js('slk.holding()'));
-check('a form in a later commit of his Home press, after he moved since, does not take his keys', !formTook, { open: await formOpen(), holding: await js('slk.holding()'), focused: await focused(), keys: await keyline() });
+const formTook = (await formOpen());
+check('a form in a later commit of his Home press, after he moved since, does not take his keys', !formTook, { open: await formOpen(), focused: await focused(), keys: await keyline() });
 showForm('');
 await until(async () => !(await formOpen()));
-if (await js('slk.holding()')) await page.endHold();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

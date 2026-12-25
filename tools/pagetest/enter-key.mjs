@@ -126,7 +126,6 @@ async function showSession(name) {
   const c = s.push('session');
   if (await js("frameEl.dataset.view !== 'thread'")) await page.asReader("slk.pinned.view('thread')");
   await until(() => js(`typeof version === 'number' && version >= ${c.version} && slk.session.reachable()`));
-  await page.endHold();
   await js('new Promise((done) => whenShown(done))');
   await sleep(450);
 }
@@ -134,7 +133,6 @@ async function hideSession() {
   state.parts = { ...(state.parts || {}), session: () => '' };
   s.push('session');
   await sleep(50);
-  await page.endHold();
 }
 
 const SOURCE = 'Release notes are up.'; // the text slk starts an edit with (layers/setup.mjs)
@@ -326,13 +324,11 @@ async function withAlsoWords() {
   s.push('box');
   await until(shown);
   state.parts = { ...state.parts, box: undefined };
-  await page.endHold();
 }
 async function withFiles(files) {
   state.parts = { ...(state.parts || {}), box: files ? () => boxPart(files) : undefined };
   s.push('box');
   await sleep(80);
-  await page.endHold();
 }
 
 // states runs, under value v, each state where Enter means something
@@ -756,7 +752,6 @@ for (const [v, label] of VALUES) {
   settingsHeld = [];
   await page.open(s.url);
   await until(() => js(`!!${AREA.thread} && !${AREA.thread}.closest('.dock').hidden`));
-  await page.endHold();
   await sleep(300);
   const unread = settingsHeld.length > 0 && (await js(`typeof slk.settings.value(${q(KEY)})`)) === 'undefined' && (await js('document.documentElement.dataset.composeEnter')) === v;
   await into('thread');

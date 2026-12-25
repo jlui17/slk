@@ -190,10 +190,6 @@ state.outcomes.push([p.id, 'refused', 'slk is editing a message. Finish or cance
 push('outcomes');
 await settle();
 check('a refusal shows under the channel message', (await js(`document.querySelector('#c-20\\\\.0 .main > .note')?.textContent || ''`)).startsWith('slk is editing'), null);
-// The request would have moved the keys; slk refusing it in its own
-// commit, slk's place as it was, moved nothing: nothing holds (page.js,
-// chosen).
-check('... and, slk\'s place as it was, holds nothing', !(await js('slk.holding()')), await keyline());
 await click('#c-10\\.0 .replies');
 await settle();
 p = lastPost();
@@ -285,7 +281,6 @@ state.chanMsgs.push(['23.0', 'U9', YOU, '9:30', 'AM', '<p>I am at Pier 9 now.</p
 state.runUntil = Math.floor(Date.now() / 1000) + 240;
 push('channel');
 await settle();
-await tab.endHold();
 await tab.asReader(`${box2}.focus()`);
 await type('The screen stays lit with the new build.');
 await key('Enter');
@@ -303,7 +298,6 @@ state.chanMsgs.length = before;
 state.outcomes.push([again.id, 'failed', 'Slack did not take the message (channel_not_found).']);
 push('channel', 'outcomes');
 await settle();
-await tab.endHold();
 await key('Escape');
 await js(`(() => { const a = ${box2}; a.value = ''; a.dispatchEvent(new Event('input')); })()`);
 check('the thread\'s reply box stays hidden with no thread', await js('compose.hidden'), null);
@@ -343,9 +337,7 @@ state.outcomes.push([p.id, 'refused', 'slk is writing in the thread. Stop writin
 push('outcomes');
 await settle();
 const said = await js(`({ head: document.querySelector('#col-main .head-note')?.textContent || '', kind: document.querySelector('#col-main .head-note')?.dataset.kind || '', keyline: document.getElementById('keyline').textContent })`);
-// The close would have moved the keys; refused in place, it moved
-// nothing: nothing holds (page.js, chosen).
-check('a refused close says why under the thread\'s header, where q and the header act, and, slk\'s place as it was, holds nothing', said.head === 'slk is writing in the thread. Stop writing there first.' && said.kind === 'refused' && !(await js('slk.holding()')), said);
+check('a refused close says why under the thread\'s header, where q and the header act', said.head === 'slk is writing in the thread. Stop writing there first.' && said.kind === 'refused', said);
 // The link's tooltip says where q goes back to, in slk's words.
 const backTip = () => js(`document.querySelector('#head .where').title`);
 check('the back link\'s tooltip reads "Back to the channel   q"', (await backTip()) === 'Back to the channel   q', await backTip());
@@ -384,12 +376,7 @@ check('the thread header has a ✕ and no channel name', L.x !== 'none' && L.whe
 // stays in the channel, which still shows; l takes it to the thread.
 s = await sel();
 check('a thread slk opens on its own leaves the keyboard in the channel', s.act[s.ids.indexOf('c-20.0')] === true, s);
-// It changed the thread the keys were beside: the reader goes on with Esc.
-await tab.endHold();
-// The thread is one he has not approved: his keys' arrival there holds
-// too, and he goes on again.
 await key('l');
-await tab.endHold();
 await key('k');
 s = await sel();
 check('the keyboard is in the thread; the channel keeps its selection without the bar', s.ids.includes('c-20.0') && !s.act[s.ids.indexOf('c-20.0')] && s.act[s.ids.indexOf('m-10.4')], s);
@@ -505,8 +492,7 @@ await drawn();
 shrink.to = await js(`document.getElementById('chan-stream').scrollTop`);
 check('the column shrinking under the reader at its newest message asks for no older ones', shrink.from > 400 && shrink.to < 200 && asked().length === shrink.before, { ...shrink, asked: asked() });
 // The same reader's view getting taller and a little shorter again in one
-// task, as it does when his keys are held from the box: the box closes
-// and the banner comes in. The browser pulls the scroll up into range,
+// task. The browser pulls the scroll up into range,
 // and the next frame sends that scroll's event before the page has put
 // the stream back at its newest message (a frame sends its scroll events
 // before it runs the observers). The stream is short of its newest then,

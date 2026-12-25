@@ -291,7 +291,6 @@ await settle();
 const edBack = await edBox();
 check('the window narrower with an edit open: its text wraps to more lines and the box is the height the text needs; wide again, the box is as it was',
   edWide.h === edWide.text && edThin.w < edWide.w && edThin.text > edWide.text && edThin.h === edThin.text && edBack.h === edWide.h && edBack.w === edWide.w, { edWide, edThin, edBack });
-await tab.endHold();
 e = await ed();
 check('... and the edit keeps its text and the cursor', e.open && e.value === `${source} Nice.\nSecond line.` && e.focused, e);
 
@@ -548,7 +547,7 @@ check('Delete there sends the delete and ends the edit', p?.type === 'delete' &&
 settleAction(p.id, 'refused', 'Slack did not delete the message.');
 await settle();
 await key('k');
-check('... and his keys stay on the messages: the next one moves the selection', !(await js('slk.holding()')) && (await sel()).ids[0] === 'm-2.0', await sel());
+check('... and his keys stay on the messages: the next one moves the selection', (await sel()).ids[0] === 'm-2.0', await sel());
 
 // A message in a run (no name line) gets the tag on a line of its own.
 await click('#m-6\\.5 .body p');
@@ -586,7 +585,6 @@ p = lastPost();
 settleAction(p.id, 'refused', 'slk is editing this message. Finish or cancel the edit there first.');
 await settle();
 check('a refused begin opens no box and says why', !(await ed()).open && (await noteOf('6.0')).startsWith('slk is editing this message'), await noteOf('6.0'));
-check('... and, slk\'s place as it was, holds nothing', !(await js('slk.holding()')), null);
 
 // ---------- a save nothing says the end of, and one pressed twice ----------
 const UNKNOWN_SAVE = "slk can't tell whether this was saved. Look at the message before you save it again.";
@@ -603,11 +601,8 @@ const openEdit = async (text) => {
 };
 const edits = (from) => posts.slice(from).filter((x) => x.body.type === 'edit');
 // closeEdit cancels the open edit as he would: the cursor in its box, Esc.
-// A box the page put back with no act of his holds his first press on it
-// (the keys go where he chose): he goes on, and presses again.
 const closeEdit = async () => {
   await click('.editor textarea');
-  if (await tab.endHold()) await click('.editor textarea');
   await key('Escape');
   await settle();
 };
@@ -655,7 +650,7 @@ e = await ed();
 check('slk never names it: once the wait has passed the box is back with the text, and the message says it may have been saved', e.open && e.value === 'a text slk never names' && (await savingOf('3.0')).says === '' && (await noteOf('3.0')).startsWith(UNKNOWN_SAVE) && edits(from).length === 1, { e, n: await noteOf('3.0'), sent: edits(from) });
 await js('(slk.unnamedWait = 30000, 0)');
 await closeEdit();
-check('the edit is closed again, with nothing held', !(await ed()).open && !(await js('slk.holding()')), await ed());
+check('the edit is closed again', !(await ed()).open, await ed());
 
 // ---------- delete ----------
 await click('#m-6\\.0 .body p');

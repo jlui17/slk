@@ -44,7 +44,6 @@ const system = (theme) => cdp('Emulation.setEmulatedMedia', { features: [{ name:
 async function load() {
   await tab.open(slk.url);
   await tab.seen();
-  await tab.endHold();
 }
 // take makes id the theme slk keeps and has the page read it, as a
 // choice made in another page shows here (settings.js).

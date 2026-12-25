@@ -62,7 +62,6 @@ const answers = {
   elsewhere: () => answers.gone().replace('data-thread="C1/1764927660.000100"', 'data-thread="C1/1764920000.000100"'),
 };
 const where = () => js(`(() => { const k = JSON.parse(slk.keyboardAt())[1]; const f = document.activeElement; return { part: k.part, at: k.at, focus: f === document.body ? 'body' : f.matches('button.press') ? f.closest('article').id + '#' + f.dataset.index : f.tagName, selected: document.querySelector('.msg.sel')?.id || '' }; })()`);
-const held = () => js('slk.holding()');
 const sign = (ts, i) => js(`(() => { const b = document.querySelector(${JSON.stringify(btn(ts, i))}); return b && { text: b.textContent, waiting: b.classList.contains('waiting'), aria: b.getAttribute('aria-disabled') }; })()`);
 const selected = () => js("document.querySelector('article.msg.sel')?.id || ''");
 // said is every word of a notice of slk moving that the page shows; quiet
@@ -74,8 +73,8 @@ const onMessage = (q, ts) => !q.said.length && q.where.part === 'thread' && q.wh
 const noteOf = (ts) => js(`(() => { const n = document.querySelector('${sel(ts).replace(/\\/g, '\\\\')} .note'); return n && n.dataset.kind + ': ' + n.textContent; })()`);
 
 // fresh puts the thread back as the fixture draws it, on a page opened as
-// a new tab opens it (nothing kept of the last one, so no hold for a
-// reload): no press, hold or note of the last row is left.
+// a new tab opens it (nothing kept of the last one): no press or note of
+// the last row is left.
 async function fresh() {
   parts.thread = asDrawn;
   state.outcomes = [];
@@ -119,7 +118,7 @@ async function pressed(by, answer, { after = 800, doneAt = 400, of = P, index = 
     outcome(id, 'done');
   }
   await sleep(400);
-  return { sent: posts.length - n, before, signBefore, held: await held(), banner: await tab.banner(), said: await said(), where: await where() };
+  return { sent: posts.length - n, before, signBefore, said: await said(), where: await where() };
 }
 
 await tab.open(slk.url);
@@ -166,32 +165,32 @@ for (const by of ['click', 'key']) {
   parts.thread = answers.changed();
   slk.push('thread');
   await sleep(300);
-  check('the app draws the message again: the word is gone, its button takes a press, and nothing holds', JSON.stringify(await sign(P, 0)) === JSON.stringify({ text: 'Take the hold off', waiting: false, aria: null }) && (await noteOf(P)) === null && !(await held()), [await sign(P, 0), await noteOf(P), await held()]);
+  check('the app draws the message again: the word is gone, and its button takes a press', JSON.stringify(await sign(P, 0)) === JSON.stringify({ text: 'Take the hold off', waiting: false, aria: null }) && (await noteOf(P)) === null, [await sign(P, 0), await noteOf(P)]);
 }
 
 // ---------- his own press, then the app's answer ----------
 for (const by of ['click', 'key']) {
   for (const answer of ['gone', 'changed']) {
     const r = await pressed(by, answer);
-    console.log(`${by}, ${answer}: ` + JSON.stringify({ before: r.before, held: r.held, banner: r.banner && { cause: r.banner.cause, head: r.banner.head, part: r.banner.part, target: r.banner.target }, where: r.where }));
-    check(`a press of Hold by ${by}, then the app's answer 800 ms later (${answer === 'gone' ? 'the buttons gone' : 'Hold drawn as another button'}): no hold, and his keys are on the message he pressed in`,
-      r.sent === 1 && r.before.focus === `m-${P}#0` && r.signBefore?.text === 'HoldSending' && !r.held && r.banner === null && r.where.part === 'thread' && r.where.selected === `m-${P}` && r.where.focus === 'body', r);
+    console.log(`${by}, ${answer}: ` + JSON.stringify({ before: r.before, said: r.said, where: r.where }));
+    check(`a press of Hold by ${by}, then the app's answer 800 ms later (${answer === 'gone' ? 'the buttons gone' : 'Hold drawn as another button'}): the page says nothing of slk moving, and his keys are on the message he pressed in`,
+      r.sent === 1 && r.before.focus === `m-${P}#0` && r.signBefore?.text === 'HoldSending' && !r.said.length && r.where.part === 'thread' && r.where.selected === `m-${P}` && r.where.focus === 'body', r);
   }
 }
 {
   // The app's answer before slk's word that Slack took the press.
   const r = await pressed('key', 'gone', { after: 300, doneAt: 500 });
-  check('the app\'s answer comes before slk says Slack took the press: no hold either, and his keys are on the message', !r.held && r.banner === null && r.where.selected === `m-${P}` && r.where.focus === 'body', r);
+  check('the app\'s answer comes before slk says Slack took the press: the page says nothing of slk moving either, and his keys are on the message', !r.said.length && r.where.selected === `m-${P}` && r.where.focus === 'body', r);
   // His next key acts there.
   await key('j');
-  check('... and his next key acts from it: j selects the message under it', (await where()).selected === `m-${L}` && !(await held()), await where());
+  check('... and his next key acts from it: j selects the message under it', (await where()).selected === `m-${L}`, await where());
 }
 {
   // An ephemeral goes once its button is pressed: the message he pressed
   // in is gone, and his keys are on the page's selection in its thread.
   const r = await pressed('click', 'dismissed', { of: E, index: 1 });
-  console.log('the ephemeral dismissed: ' + JSON.stringify({ before: r.before, held: r.held, where: r.where }));
-  check('a press of Do nothing, then the app takes its message away: no hold, and his keys are in the same thread', r.sent === 1 && !r.held && r.banner === null && r.where.part === 'thread' && r.where.focus === 'body' && r.where.selected !== `m-${E}`, r);
+  console.log('the ephemeral dismissed: ' + JSON.stringify({ before: r.before, said: r.said, where: r.where }));
+  check('a press of Do nothing, then the app takes its message away: the page says nothing of slk moving, and his keys are in the same thread', r.sent === 1 && !r.said.length && r.where.part === 'thread' && r.where.focus === 'body' && r.where.selected !== `m-${E}`, r);
 }
 
 // ---------- a press slk refuses ----------
@@ -204,7 +203,7 @@ for (const by of ['click', 'key']) {
   outcome(last().id, 'refused', 'The buttons on this message changed since the page drew them, so nothing was pressed. Look at them again.');
   await sleep(400);
   const w = await where();
-  check('a press slk refuses says why under the message, holds nothing, and leaves his keys on the button, which takes a press again', (await noteOf(P))?.startsWith('refused: The buttons on this message changed') && !(await held()) && w.focus === `m-${P}#0` && JSON.stringify(await sign(P, 0)) === JSON.stringify({ text: 'Hold', waiting: false, aria: null }) && !(await sign(P, 1)).waiting, [await noteOf(P), await held(), w, await sign(P, 0)]);
+  check('a press slk refuses says why under the message and leaves his keys on the button, which takes a press again', (await noteOf(P))?.startsWith('refused: The buttons on this message changed') && w.focus === `m-${P}#0` && JSON.stringify(await sign(P, 0)) === JSON.stringify({ text: 'Hold', waiting: false, aria: null }) && !(await sign(P, 1)).waiting, [await noteOf(P), w, await sign(P, 0)]);
 }
 
 // ---------- slk's word after the message was drawn again ----------
@@ -222,8 +221,7 @@ for (const by of ['click', 'key']) {
   await sleep(100);
   outcome(last().id, 'refused', 'The buttons on this message changed since the page drew them, so nothing was pressed. Look at them again.');
   await sleep(500);
-  check('the message is drawn again before slk has said anything of the press, and slk then refuses it: the refusal shows under the message', (await noteOf(P)) === 'refused: The buttons on this message changed since the page drew them, so nothing was pressed. Look at them again.', [await noteOf(P), await held()]);
-  if (await held()) await tab.endHold();
+  check('the message is drawn again before slk has said anything of the press, and slk then refuses it: the refusal shows under the message', (await noteOf(P)) === 'refused: The buttons on this message changed since the page drew them, so nothing was pressed. Look at them again.', [await noteOf(P)]);
 }
 {
   // The card draws itself again with the same buttons while slk waits for
@@ -238,12 +236,11 @@ for (const by of ['click', 'key']) {
   parts.thread = answers.ticked();
   slk.push('thread');
   await sleep(300);
-  const during = [await sign(P, 0), await held()];
-  check('the card is drawn again with the same buttons while slk waits for Slack: Hold still says Sending and takes no second press, and nothing holds', JSON.stringify(during) === JSON.stringify([{ text: 'HoldSending', waiting: true, aria: 'true' }, false]), during);
+  const during = await sign(P, 0);
+  check('the card is drawn again with the same buttons while slk waits for Slack: Hold still says Sending and takes no second press', JSON.stringify(during) === JSON.stringify({ text: 'HoldSending', waiting: true, aria: 'true' }), during);
   outcome(last().id, 'failed', 'Slack did not take the press of Hold (timeout).');
   await sleep(500);
   check('... and Slack\'s failure then shows under the message, with the word gone', (await noteOf(P)) === 'failed: Slack did not take the press of Hold (timeout).' && !(await sign(P, 0)).waiting, [await noteOf(P), await sign(P, 0)]);
-  if (await held()) await tab.endHold();
 }
 {
   // The same, and Slack takes the press: the word goes at slk's done, the
@@ -258,7 +255,7 @@ for (const by of ['click', 'key']) {
   await sleep(200);
   outcome(last().id, 'done');
   await sleep(300);
-  check('... and when Slack takes the press, the word goes at slk\'s done with no line: the card was drawn again since the press', JSON.stringify(await sign(P, 0)) === JSON.stringify({ text: 'Hold', waiting: false, aria: null }) && (await noteOf(P)) === null && !(await held()), [await sign(P, 0), await noteOf(P), await held()]);
+  check('... and when Slack takes the press, the word goes at slk\'s done with no line: the card was drawn again since the press', JSON.stringify(await sign(P, 0)) === JSON.stringify({ text: 'Hold', waiting: false, aria: null }) && (await noteOf(P)) === null, [await sign(P, 0), await noteOf(P)]);
 }
 
 // ---------- a second press once Slack took the first ----------
@@ -433,7 +430,7 @@ for (const by of ['click', 'key']) {
   check('9 s after the press, with no change of the message, Hold still says Sending', (await sign(P, 0)).text === 'HoldSending' && (await noteOf(P)) === null, [await sign(P, 0), await noteOf(P)]);
   await sleep(10300 - (Date.now() - t0));
   const w = await where();
-  check('10 s after it the word is gone, a quiet line under the message says Slack took the press and the app has not answered, nothing held and his keys still on Hold', JSON.stringify([await sign(P, 0), await sign(P, 1)]) === JSON.stringify([{ text: 'Hold', waiting: false, aria: null }, { text: 'Ship it', waiting: false, aria: null }]) && /^info: Slack took Hold\. .+ has not answered yet\.$/.test(await noteOf(P)) && !(await held()) && w.focus === `m-${P}#0`, [await sign(P, 0), await sign(P, 1), await noteOf(P), await held(), w]);
+  check('10 s after it the word is gone, a quiet line under the message says Slack took the press and the app has not answered, and his keys still on Hold', JSON.stringify([await sign(P, 0), await sign(P, 1)]) === JSON.stringify([{ text: 'Hold', waiting: false, aria: null }, { text: 'Ship it', waiting: false, aria: null }]) && /^info: Slack took Hold\. .+ has not answered yet\.$/.test(await noteOf(P)) && w.focus === `m-${P}#0`, [await sign(P, 0), await sign(P, 1), await noteOf(P), w]);
   parts.thread = answers.gone();
   slk.push('thread');
   await sleep(400);

@@ -226,7 +226,7 @@ rule('nothing outside choice names approved as a variable',
 // press runs early) and closeAct (when its end event came).
 const ended = block('page.js', /^function actEnded\(e\) \{$/);
 const endedLines = ended ? scripts.get('page.js').slice(ended[0], ended[1] + 1) : [];
-check('actEnded judges no place: no keyboardAt, choice.actEnds, land or admits in it', !!ended && !endedLines.some((l) => /keyboardAt\(|choice\.(actEnds|admits|groundOk|follows)\(|\bland\(/.test(l)), endedLines.filter((l) => /keyboardAt\(|choice\.|land\(/.test(l)));
+check('actEnded judges no place: no keyboardAt, choice.actEnds, land or admits in it', !!ended && !endedLines.some((l) => /keyboardAt\(|choice\.(actEnds|admits|follows)\(|\bland\(/.test(l)), endedLines.filter((l) => /keyboardAt\(|choice\.|land\(/.test(l)));
 const judge = block('page.js', /^function judgeEnd\(a\) \{$/);
 const inJudge = (h) => { const [f, n] = h.split(':'); return f === 'page.js' && judge && Number(n) - 1 >= judge[0] && Number(n) - 1 <= judge[1]; };
 rule('choice.actEnds is called only in judgeEnd', find(/choice\.actEnds\(/).filter((l) => !inJudge(l)));
@@ -383,7 +383,7 @@ rule('only slk.ask says slk.askedOn, with the question\'s since',
 const passive = {
   resize: 'lays the page out again',
   scroll: 'follows where a stream is; what it asks of slk is posted alone (look, older, newest); the click guard moves its boxes with his scroll',
-  wheel: 'the reader scrolling, which is no act: it counts his scrolls, and the click guard knows his scroll from a script\'s',
+  wheel: 'the reader scrolling, which is no act: the click guard knows his scroll from a script\'s',
   pointermove: 'the reader is here, for the last look',
   pointercancel: 'the browser took the pointer away: a row held in the pinned sidebar is let go (pinneddrag.js), and nothing is sent',
   load: 'an image that loaded may move controls: the click guard measures',
@@ -489,8 +489,8 @@ const declared = landBlock ? scripts.get('page.js').slice(landBlock[0], landBloc
 const landed = new Set([...declared.matchAll(/(?:'([a-z0-9-]+)'|\b([a-z]+)):\s*'(list|channel|thread|channel\|thread|here|returns|opens a layer|stays)'/g)].map((m) => m[1] || m[2]));
 check('every action slk takes from the page declares where it leaves his keys (landings), and landings names no other', wire.length > 70 && wire.every((t) => landed.has(t)) && [...landed].every((t) => wire.includes(t)),
   { missing: wire.filter((t) => !landed.has(t)), extra: [...landed].filter((t) => !wire.includes(t)), wire: wire.length });
-// The paint guard spares his key after his own request's commit only as
-// that request's type declares (page.js, groundMoves, paintGuardOf):
+// What his own request's commit may change of the ground is what that
+// request's type declares (page.js, groundMoves, rowOf):
 // every type whose landing is a ground part or 'here' has a row, no row
 // names a type landings does not, and each part's rule is one of four.
 const guardSrc = scripts.get('page.js').join('\n');
@@ -602,21 +602,9 @@ const kindsBlock = block('page.js', /^const layerKinds = \{$/);
 const kinds = new Set(kindsBlock ? [...scripts.get('page.js').slice(kindsBlock[0], kindsBlock[1] + 1).join('\n').matchAll(/(?:'([a-z-]+)'|\b([a-z]+)):\s*'/g)].map((m) => m[1] || m[2]) : []);
 const layerNames = [...scripts].flatMap(([f, lines]) => [...lines.join('\n').matchAll(/slk\.layer\(\{\s*name: '([a-z-]+)'/g)].map((m) => [f, m[1]]));
 check('every layer has a noun (layerKinds)', layerNames.length >= 15 && layerNames.every(([, n]) => kinds.has(n)), layerNames.filter(([, n]) => !kinds.has(n)));
-// layerActs (page.js) is the one source of the ground a layer's acts
-// work on: each row is a kind of layer or question that exists, with one
-// of its four values; a kind with no row rests on the default, every
-// ground part, and this check's line lists those kinds. The gate checks
-// that ground at the start of every press, drop and key in a layer,
-// before any listener runs (holdUnapprovedLayerAct).
-const actsBlock = block('page.js', /^const layerActs = \{$/);
-const actsText = actsBlock ? scripts.get('page.js').slice(actsBlock[0] + 1, actsBlock[1]).join('\n') : '';
-const actsEntries = [...actsText.matchAll(/(?:'([a-z-]+)'|\b([a-z]+)):\s*'([a-z ]+)'/g)].map((m) => [m[1] || m[2], m[3]]);
-const actsRows = new Set(actsEntries.map(([n]) => n));
+// Every kind of layer and question there is, as the scripts register
+// them.
 const allLayerKinds = [...new Set([...scripts].flatMap(([, lines]) => [...lines.join('\n').matchAll(/slk\.layer\(\{\s*name: '([a-z-]+)'|slk\.ask\.kind\('([a-z-]+)'/g)].map((m) => m[1] || m[2])))];
-const onDefault = allLayerKinds.filter((n) => !actsRows.has(n));
-check(`layerActs names only kinds of layer and question there are, each with one of its four values; on the default (every ground part): ${onDefault.join(', ') || 'none'}`,
-  allLayerKinds.length >= 25 && actsEntries.length >= 20 && actsEntries.every(([n, v]) => allLayerKinds.includes(n) && ['its origin', 'the channel', 'no ground part', 'every ground part'].includes(v)),
-  { extra: actsEntries.filter(([n]) => !allLayerKinds.includes(n)), values: actsEntries.filter(([, v]) => !['its origin', 'the channel', 'no ground part', 'every ground part'].includes(v)), kinds: allLayerKinds.length });
 const gateText = scripts.get('page.js').join('\n');
 // outsidePress (page.js) says, for every kind of layer and question there
 // is, what his press outside the top layer does, one of three; the
@@ -628,7 +616,7 @@ const outsideText = outsideBlock ? scripts.get('page.js').slice(outsideBlock[0] 
 const outsideEntries = [...outsideText.matchAll(/(?:'([a-z-]+)'|\b([a-z]+)):\s*'([a-z ]+)'/g)].map((m) => [m[1] || m[2], m[3]]);
 const outsideValues = ['closes it', 'closes it and acts', 'keeps the cursor'];
 check('outsidePress names every kind of layer and question once, each with one of its three outcomes, read by one listener and actEnded',
-  allLayerKinds.every((n) => outsideEntries.filter(([k]) => k === n).length === 1) && outsideEntries.length === allLayerKinds.length && outsideEntries.every(([, v]) => outsideValues.includes(v))
+  allLayerKinds.length >= 25 && allLayerKinds.every((n) => outsideEntries.filter(([k]) => k === n).length === 1) && outsideEntries.length === allLayerKinds.length && outsideEntries.every(([, v]) => outsideValues.includes(v))
   && (gateText.match(/outsidePress\[/g) || []).length === 2 && /^ {2}const does = outsidePress\[t\.name\];$/m.test(gateText),
   { missing: allLayerKinds.filter((n) => !outsideEntries.some(([k]) => k === n)), extra: outsideEntries.filter(([n, v]) => !allLayerKinds.includes(n) || !outsideValues.includes(v)) });
 // declaredBy reads the act (its declaration, where it started, the
@@ -695,7 +683,7 @@ for (const f of fs.readdirSync(assets).filter((x) => x.endsWith('.js')).sort()) 
   }
 }
 // A layer is named with a string where it registers, its name first:
-// the tables above (layerKinds, layerActs, outsidePress) are held to the
+// the tables above (layerKinds, outsidePress) are held to the
 // names read there, and a name put together as the script runs is read
 // by none of them (the sidebar's five menus were once `pinned-${name}`:
 // no row of outsidePress, so a press outside one closed nothing). The
@@ -1667,25 +1655,26 @@ const stillSleeps = {
   // have held still past the still time before slk moves it.
   'still-bless.mjs:63': 'the twin under the pointer long still before his 1 px move and the script\'s move',
   'still-unseen.mjs:177': 'the mention long still before the picture\'s header moves it',
+  'row-actions.mjs:327': 'the sidebar long still, the pointer resting off it, before the hover and the press in the same breath (the cell reads clickWaits)',
   // Owed to the still-time waits commit.
-  'choice.mjs:510': 'owed to the still-time waits commit',
-  'commit-keeps.mjs:342': 'owed to the still-time waits commit',
+  'choice.mjs:507': 'owed to the still-time waits commit',
+  'commit-keeps.mjs:341': 'owed to the still-time waits commit',
   'pointer.mjs:243': 'owed to the still-time waits commit',
   'pointer.mjs:323': 'owed to the still-time waits commit',
   'pointer.mjs:326': 'owed to the still-time waits commit',
   'pointer.mjs:503': 'owed to the still-time waits commit',
   'pointer.mjs:532': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
-  'pointer.mjs:733': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
-  'pointer.mjs:782': 'owed to the still-time waits commit',
-  'pointer.mjs:797': 'owed to the still-time waits commit',
-  'press-commit.mjs:142': 'owed to the still-time waits commit',
-  'press-commit.mjs:237': 'owed to the still-time waits commit',
-  'press-still.mjs:347': 'owed to the still-time waits commit',
-  'press-still.mjs:573': 'owed to the still-time waits commit',
-  'press-still.mjs:643': 'owed to the still-time waits commit',
-  'press-still.mjs:659': 'owed to the still-time waits commit',
-  'press-still.mjs:707': 'owed to the still-time waits commit',
-  'press-under-blur.mjs:254': 'owed to the still-time waits commit',
+  'pointer.mjs:730': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
+  'pointer.mjs:779': 'owed to the still-time waits commit',
+  'pointer.mjs:794': 'owed to the still-time waits commit',
+  'press-commit.mjs:141': 'owed to the still-time waits commit',
+  'press-commit.mjs:234': 'owed to the still-time waits commit',
+  'press-still.mjs:343': 'owed to the still-time waits commit',
+  'press-still.mjs:569': 'owed to the still-time waits commit',
+  'press-still.mjs:639': 'owed to the still-time waits commit',
+  'press-still.mjs:655': 'owed to the still-time waits commit',
+  'press-still.mjs:703': 'owed to the still-time waits commit',
+  'press-under-blur.mjs:249': 'owed to the still-time waits commit',
   'still-clock.mjs:195':'the mention long still in the middle of the stream before the cell\'s change moves it',
 };
 {
@@ -1841,10 +1830,10 @@ const rawLoads = {
 // alone do not hold the paint's stamp (element timing stamps the marker
 // without them): a check holds the paint through paint/held.mjs.
 const clockChanges = {
-  'feedback.mjs:408': 'the page\'s 10 s timers kept for the check to run (the bound on a wait), its other timers run',
-  'box-contract.mjs:1562': 'the page\'s frames come 400 ms late while a box\'s draw fails, as on a busy machine, and are given back once the row has waited',
-  'paint/held.mjs:25': 'the page\'s paint held: its frames, with the stamp\'s marker hidden, for the checks that send an input before the paint',
-  'paint/held.mjs:33': 'the paint given back: its frames run, the marker shown',
+  'feedback.mjs:405': 'the page\'s 10 s timers kept for the check to run (the bound on a wait), its other timers run',
+  'box-contract.mjs:1557': 'the page\'s frames come 400 ms late while a box\'s draw fails, as on a busy machine, and are given back once the row has waited',
+  'paint/held.mjs:24': 'the page\'s paint held: its frames, with the stamp\'s marker hidden, for the checks that send an input before the paint',
+  'paint/held.mjs:32': 'the paint given back: its frames run, the marker shown',
   'pointer.mjs:206': 'the held measures freed',
   'pointer.mjs:207': 'the page\'s measures held, its other frames run',
   'pointer.mjs:573':'the key act\'s 100 ms backstop kept until the keyup (holdBackstop), the page\'s other timers run',
@@ -1858,11 +1847,11 @@ const clockChanges = {
   'read.mjs:144': 'the skew: a minute with no input',
   'read.mjs:148': 'the skew: a minute more',
   'read.mjs:178': 'the skew: a minute with no input, in each box',
-  'session-sent.mjs:299': 'the page\'s 30 s wait for slk\'s word on a sent message made 700 ms; its other timers run as asked',
-  'session-stream.mjs:1208': 'Date set to the second slk drew the frame at, so the page\'s clock agrees with slk\'s and the turn\'s line counts on',
-  'session-stream.mjs:1211': 'Date three seconds on',
-  'session-stream.mjs:1213': 'Date a minute on',
-  'session-stream.mjs:1215': 'Date given back',
+  'session-sent.mjs:297': 'the page\'s 30 s wait for slk\'s word on a sent message made 700 ms; its other timers run as asked',
+  'session-stream.mjs:1204': 'Date set to the second slk drew the frame at, so the page\'s clock agrees with slk\'s and the turn\'s line counts on',
+  'session-stream.mjs:1207': 'Date three seconds on',
+  'session-stream.mjs:1209': 'Date a minute on',
+  'session-stream.mjs:1211': 'Date given back',
 };
 const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 {
@@ -2437,16 +2426,67 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 
 // The hold is gone from the page, and with it slk.holding, slk.holds,
 // slk.heldPainted, slk.seenPaint, slk.shownUntil, slk.holdMoved and
-// slk.chordDrops. lib.mjs still gives the page under test the first five
-// (noHold: the checks' setup steps ask them), so a script that read one
-// would throw in the app and pass every check: no script names one.
+// slk.chordDrops. A script that read one would throw where it reads it
+// (a branch made before the hold went may bring one in, on a path no
+// check walks): no script names one, a line inside a cut choke point
+// neither (the rule reads each script as written, raw).
 {
   const gone = /\bslk\.(?:holding|holds|heldPainted|seenPaint|shownUntil|holdMoved|chordDrops)\b/;
   const names = (lines) => lines.flatMap((l, i) => (gone.test(l) ? [i + 1] : []));
-  rule('no script of the page names a name the hold had (slk.holding, slk.holds, slk.heldPainted, slk.seenPaint, slk.shownUntil, slk.holdMoved, slk.chordDrops): lib.mjs gives the page under test the first five, so no other check would see one read',
-    [...scripts].flatMap(([f, lines]) => names(lines).map((n) => `${f}:${n}: ${lines[n - 1].trim()}`)));
+  rule('no script of the page names a name the hold had (slk.holding, slk.holds, slk.heldPainted, slk.seenPaint, slk.shownUntil, slk.holdMoved, slk.chordDrops)',
+    [...scripts.keys()].flatMap((f) => { const lines = raw(f); return names(lines).map((n) => `${f}:${n}: ${lines[n - 1].trim()}`); }));
   check('the rule fails on a script that asks slk.holding(), and passes one that asks slk.inAct()',
     names(['if (slk.holding()) return;']).length === 1 && names(['if (slk.inAct()) return;', 'const holding = 1;']).length === 0);
+}
+// What only the hold's gate read went after it: the ground a layer's
+// acts work on, the part a layer was opened on (with the origin a layer
+// could declare), his wheel turns as part of a place, the marks of a
+// layer closed or a width moved since he chose, and choice's handing out
+// of groundOk and closedOverNow, which only choice itself asks. No
+// script names one, for the same reason. gone is the one list of them:
+// how a line of a script names each (re), lines that do (bad), and lines
+// that name a record that stays and reads alike (ok). The rule reads
+// each script as written (raw), not as the cuts above left it: a line
+// inside a choke point names one as well as any other.
+{
+  const word = (n) => new RegExp(`\\b${n}\\b`);
+  // handedOut: choice hands n out again (a line of its returned object),
+  // or a script asks choice for it by any spelling.
+  const handedOut = (n) => new RegExp(`\\bchoice\\s*\\??\\.\\s*${n}\\b|\\bchoice\\s*(?:\\?\\.)?\\s*\\[\\s*['"\`]${n}['"\`]\\s*\\]|\\{[^}]*\\b${n}\\b[^}]*\\}\\s*=\\s*choice\\b|(?:^|[{,])\\s*${n}\\s*(?:[,:}]|$)`);
+  const gone = [
+    { name: 'layerActs', re: word('layerActs'), bad: ["const over = layerActs[l.name] || 'every ground part';"] },
+    { name: 'actsOnParts', re: word('actsOnParts'), bad: ['for (const p of actsOnParts(l)) parts.add(p);'] },
+    { name: 'originOf', re: word('originOf'), bad: ['if (originOf(slk.top())) 0;'] },
+    { name: 'originAtOpen', re: word('originAtOpen'), bad: ['const o = originAtOpen(l, null, depth);'] },
+    { name: 'originAt', re: word('originAt'), bad: ['originAt.set(l, part);'] },
+    { name: 'openerNow', re: word('openerNow'), bad: ['const el = openerNow(l);'] },
+    { name: 'pressedPart', re: word('pressedPart'), bad: ['const p = pressedPart(el, depth + 1);'] },
+    { name: 'dispatchedOn', re: word('dispatchedOn'), bad: ['dispatchedOn = this;'] },
+    { name: 'dispatchOver', re: word('dispatchOver'), bad: ['dispatchOver.port2.postMessage(0);'] },
+    { name: "a layer's origin", re: /\borigin\s*:\s*(?:async\b|function\b|\(|[\w$]+\s*=>)|\.origin\s*(?:\?\.)?\s*\(/, bad: ['close: () => closeMenu(), origin: () => menu.col });', 'const declared = l.origin?.();', 'const declared = l.origin();'], ok: ["if (theme.origin === 'folder') return;", 'return [t.id, t.origin, t.path];', 'return location.origin;'] },
+    { name: "a place's wheels", re: word('wheels'), bad: ['if (place.wheels !== was.wheels) return;', 'let wheels = 0;'], ok: ["addEventListener('wheel', measure, { passive: true });"] },
+    { name: "choice's closedLayer", re: /(?<![.\w$])closedLayer\b/, bad: ["let closedLayer = '';", 'if (closedOver === chosen) closedLayer = part;'], ok: ['a.closedLayer = true;', 'if (a.pressedIn && !a.closedLayer) return;'] },
+    { name: 'closedLayerNow', re: word('closedLayerNow'), bad: ['if (choice.closedLayerNow()) return;'] },
+    { name: 'widthMoved', re: word('widthMoved'), bad: ['widthMoved = { to: part, ground: approved.keysIn };'] },
+    { name: 'widthMovedNow', re: word('widthMovedNow'), bad: ['if (choice.widthMovedNow(part)) return;'] },
+    ...['groundOk', 'closedOverNow'].map((n) => ({
+      name: `choice.${n}`, re: handedOut(n),
+      bad: [`if (choice.${n}(place)) return;`, `if (choice?.${n}(place)) return;`, `if (choice['${n}'](place)) return;`, `const { ${n} } = choice;`, `    ${n},`, `    ${n}: ${n},`, `  return { chosen: () => chosen, ${n} };`],
+      ok: [`  const ${n} = (place) => !!chosen;`, `  const admits = (place) => isApproved(place) && !${n}(place) && ${n}(place);`],
+    })),
+  ];
+  const hit = (l) => gone.some((g) => g.re.test(l));
+  const scanned = (f) => raw(f);
+  const names = (lines) => lines.flatMap((l, i) => (hit(l) ? [i + 1] : []));
+  rule(`no script of the page names a record only the hold's gate read (${gone.map((g) => g.name).join(', ')})`,
+    [...scripts.keys()].flatMap((f) => { const lines = scanned(f); return names(lines).map((n) => `${f}:${n}: ${lines[n - 1].trim()}`); }));
+  const bad = gone.flatMap((g) => g.bad.map((l) => [g.name, l]));
+  const ok = gone.flatMap((g) => (g.ok || []).map((l) => [g.name, l]));
+  const missed = bad.filter(([, l]) => !hit(l));
+  const taken = ok.filter(([, l]) => hit(l));
+  const whole = scanned('page.js').filter(Boolean).length > scripts.get('page.js').filter(Boolean).length;
+  check(`the rule fails on a line that names each of them (${bad.length} lines, every name of the ${gone.length} at least once), passes ${ok.length} lines that name a record that stays (a theme's origin, the act's own closedLayer, choice's own groundOk and closedOverNow), and reads page.js as written, the lines of its cut choke points too`,
+    gone.every((g) => g.bad.length > 0) && !missed.length && !taken.length && whole, { missed, taken, whole });
 }
 
 // ---------- a list's row is a button to a screen reader ----------

@@ -242,7 +242,6 @@ const load = async (from = {}) => {
   await until(() => shown((threadHTML().match(/<article /g) || []).length));
   await until(async () => (await js(`document.getElementById(${JSON.stringify(LAST.stream)}).textContent.length`)) > 0);
   await sleep(120);
-  await page.endHold();
   await still();
 };
 // view puts the page in a view of the t3 look at a size, with the
@@ -263,7 +262,6 @@ const pick = async (id) => {
   await js("(dispatchEvent(new Event('focus')), 0)");
   await until(() => js(`!!document.documentElement.style.getPropertyValue('--decor-room') === ${!!id}`));
   await sleep(150);
-  if (await page.banner()) await page.endHold();
 };
 
 const only = process.env.SELECTED_ONLY ? new RegExp(process.env.SELECTED_ONLY) : null;
@@ -319,7 +317,6 @@ async function cell({ col, m, w, h, kind = 'one line', reach, theme = '', sessio
     await page.key('Escape');
     await still(id);
   }
-  if (await page.banner()) await page.endHold();
 }
 
 const SIZES = [[1440, 900], [1100, 900], [760, 900], [1440, 520]];

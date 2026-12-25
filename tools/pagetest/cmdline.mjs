@@ -289,7 +289,6 @@ for (const w of [1440, 760]) {
   const m = await wsMenu();
   check(`:ws typed in the conversation at ${w} px opens the workspace menu, whole in the window, under the list's header`, m.open && m.rows === 2 && m.inWindow && m.list && !m.toast.startsWith('The workspace menu'), m);
   await page.key('Escape');
-  await page.endHold();
 }
 await page.size(1440, 900);
 await sleep(200);

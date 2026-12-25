@@ -384,14 +384,12 @@ for (const appearance of ['light', 'dark']) {
       await tab.open(slk.url);
       // slk's first answer to the page's read of its settings.
       await until(() => js("slk.settings.value('page.look') !== undefined"), 10000);
-      await tab.endHold();
       await tab.mouse(5, 5); // the pointer rests on no tile
       await key(',');
       const opened = await until(shown);
       await S.reach();
       const there = opened && (await until(() => S.there(appearance)));
-      const held = await tab.banner();
-      check(`${name}: ${S.what}`, there && !held, { opened, there, held, at: await at() });
+      check(`${name}: ${S.what}`, there, { opened, there, at: await at() });
       if (!there) {
         await tab.shot(`settings-${S.name}-${appearance}-${width}-FAILED.png`);
         continue;

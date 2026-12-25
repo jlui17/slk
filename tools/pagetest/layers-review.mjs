@@ -70,7 +70,7 @@ for (const q of questions) {
   await frames();
   // The message aimed at is the nearest one with a time, scrolled only as
   // far as it takes to show it: a scroll that took the question off the
-  // screen would end it first, and, being no act of his, hold the keys.
+  // screen would end it first.
   const other = await js(`(() => { const a = document.getElementById(${JSON.stringify(id)}); const at = a.getBoundingClientRect().top; return [...a.closest('.stream-in').querySelectorAll('article.msg')].filter((m) => m !== a && m.querySelector('.time')).sort((m, n) => Math.abs(m.getBoundingClientRect().top - at) - Math.abs(n.getBoundingClientRect().top - at))[0]?.id; })()`);
   await js(`document.getElementById(${JSON.stringify(other)}).querySelector('.time').scrollIntoView({ block: 'nearest' })`);
   await frames();
@@ -167,9 +167,8 @@ await page.click('#list .ws-pick');
 await js('sent.length = 0');
 await page.key('i');
 const shut = !(await isOpen('workspaces'));
-// He clicks into the box: a cursor no act of his moved holds his next key.
+// He clicks into the box.
 await page.click('#box');
-await page.endHold();
 for (const c of 'Meet at 2') await page.key(c);
 check('the workspace menu closes on another key, and "Meet at 2" in the box is text', shut
   && (await js("document.getElementById('box').value")) === 'Meet at 2' && !(await js('sent.slice()')).length, { shut, box: await js("document.getElementById('box').value"), sent: await js('sent.slice()') });
@@ -267,9 +266,6 @@ for (const w of [1440, 760]) {
   await closeAll();
   await page.size(w, 900);
   await blur();
-  // At 760 the thread can take the column the keys were in: the reader
-  // goes on with Esc first (page.js, the hold).
-  await page.endHold();
   await press('?');
   await until(() => isOpen('all-keys'));
   const top = () => js("document.querySelector('.allkeys .panel').scrollTop");

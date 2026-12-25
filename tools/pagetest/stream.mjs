@@ -4,8 +4,7 @@
 // press on that control within the still time after it goes is refused; a key that acts while it shows sends slk nothing, and
 // nothing it held back reaches slk once slk is back; when slk answers at
 // the same address again the notice goes and the page catches up, from
-// the same slk (the stream broke) and from another (slk started again,
-// which holds his keys); an
+// the same slk (the stream broke) and from another (slk started again); an
 // address that answers as something else says so; the notice is one line,
 // clear of the window's sides and of the header's lower edge, in a wide
 // window and a narrow one.
@@ -15,7 +14,7 @@
 // build shows the notice, with its words and one button, Reload page,
 // where the notice that slk stopped sits and in its shape; the page never
 // reloads by itself and keeps working; what he wrote in a box stays, the
-// cursor with it; the notice is hidden while his keys are held, while he
+// cursor with it; the notice is hidden while he
 // types in a box under it and while slk is stopped; it is one line in a
 // narrow window, clear of the window's sides; Reload page loads the page
 // of the new build, and what he wrote in the reply box is there again.
@@ -125,7 +124,6 @@ await page.asReader('slk.pinned?.view?.("thread"), true');
 await sleep(200);
 await page.asReader("(slk.pinnedList?.leave?.(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)");
 await sleep(200);
-await page.endHold();
 check('while slk runs, no notice', (await notice()) === null, await notice());
 // A control of the page's own under where the notice shows, which the
 // reader's pointer rests on: the press rule counts it as any control.
@@ -235,21 +233,21 @@ const front = async (t) => {
   };
 };
 // The same slk answers again: the stream broke and slk never stopped. The
-// page has every commit of it, so it asks for nothing and holds no keys,
+// page has every commit of it, so it asks for nothing,
 // and the still rule alone keeps a press off the control the notice hid.
 const again = await slkLike(undefined, s.process);
 let fronted = await front(again);
 check('the same slk back: the notice goes', await until(async () => (await notice()) === null, 4000), await notice());
 await sleep(50);
-const waits = await js(`slk.holding() ? 'held' : slk.clickWaits(${under[0]}, ${under[1]})`);
+const waits = await js(`slk.clickWaits(${under[0]}, ${under[1]})`);
 check('the same slk back: the control the notice hid takes no press right after the notice goes: it is new to the pointer and a press on it waits', waits > 150, waits);
 check('the same slk back: the page shows the thread', await until(() => js(`!!document.querySelector('#thread > .msgs article')`), 2000));
 await sleep(1000);
 check('nothing held back reaches slk once it is back', actions(again, 'settle-thread').length === 0, again.posts.map((p) => p.type));
 
 // Another slk answers: slk started again. The page takes its snapshot
-// whatever the two commit numbers are (here both are 1), says nothing of
-// it, and holds no key.
+// whatever the two commit numbers are (here both are 1), and says nothing
+// of it.
 await fronted.quit();
 check('slk gone a second time: the notice shows', await until(async () => !!(await notice()), 2000), await notice());
 const s2 = await slkLike();
@@ -257,7 +255,7 @@ fronted = await front(s2);
 check('another slk back: the notice goes', await until(async () => (await notice()) === null, 4000), await notice());
 await js("(document.getElementById('under-notice').remove(), true)");
 check('another slk back: the page shows the thread again', await until(() => js(`!!document.querySelector('#thread > .msgs article')`), 2000));
-check('another slk back: the page says nothing of slk restarting, and no key is held', !(await js("/Keys held|slk restarted|on its own/.test(document.body.innerText)")), await js("document.getElementById('keyline').textContent"));
+check('another slk back: the page says nothing of slk restarting', !(await js("/Keys held|slk restarted|on its own/.test(document.body.innerText)")), await js("document.getElementById('keyline').textContent"));
 if (look === 't3') {
   await page.asReader("(document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)");
   await page.key('e');
@@ -269,23 +267,22 @@ check('slk back as the build the page loaded: no notice that it was updated', (a
 await js('(window.sameDocument = true)');
 // He writes in the reply box, and slk is replaced by another build under him.
 await sleep(400);
-const heldBefore = await page.endHold();
 await page.click('#box');
 await page.type('half a thought');
-const boxNow = () => js(`(() => { const b = document.getElementById('box'); return { value: b.value, active: document.activeElement?.id || document.activeElement?.tagName, disabled: b.disabled, readOnly: b.readOnly, shown: !!b.getClientRects().length, holding: slk.holding(), banner: document.getElementById('held')?.dataset.cause || '' }; })()`);
-check('he writes in the reply box', (await boxNow()).value === 'half a thought', { ...(await boxNow()), heldBefore });
+const boxNow = () => js(`(() => { const b = document.getElementById('box'); return { value: b.value, active: document.activeElement?.id || document.activeElement?.tagName, disabled: b.disabled, readOnly: b.readOnly, shown: !!b.getClientRects().length }; })()`);
+check('he writes in the reply box', (await boxNow()).value === 'half a thought', await boxNow());
 check('slk has it as a draft', await until(async () => drafted === 'half a thought', 3000), drafted);
 await fronted.quit();
 check('slk gone again: the notice that it stopped shows', await until(async () => !!(await notice()), 2000), await notice());
 const newBuild = 'fedcba9876543210';
 const s3 = await slkLike(newBuild);
 fronted = await front(s3);
-// slk restarted with his cursor in a box: the page says nothing of it
-// and holds no key. What he wrote stays, the cursor stays in the box, and
+// slk restarted with his cursor in a box: the page says nothing of it.
+// What he wrote stays, the cursor stays in the box, and
 // the notice that slk was updated shows.
 await until(() => js(`!!document.querySelector('#thread > .msgs article')`), 4000);
 check('slk restarted under his cursor: what he wrote is still in the box, and the cursor too', (await boxNow()).active === 'box' && (await boxNow()).value === 'half a thought', await boxNow());
-check('slk restarted under his cursor: the page says nothing of slk restarting, and no key is held', !(await js("/Keys held|slk restarted|on its own/.test(document.body.innerText)")), await boxNow());
+check('slk restarted under his cursor: the page says nothing of slk restarting', !(await js("/Keys held|slk restarted|on its own/.test(document.body.innerText)")), await boxNow());
 check('slk back as another build: the notice that it was updated shows', await until(async () => !!(await updated()), 4000), await updated());
 const up = await updated();
 check('it says slk was updated, and no more', up?.text === 'slk was updated.', up);
@@ -313,7 +310,6 @@ check('slk has what he wrote as a draft', await until(async () => drafted === 'h
 await sleep(1200);
 check('the page did not reload by itself', (await js('window.sameDocument === true')) === true);
 check('the notice stays', !!(await updated()));
-await page.endHold();
 await page.asReader("(document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)");
 await sleep(100);
 await page.shot(`page-updated-${look}.png`);
@@ -404,7 +400,7 @@ const reloadAt = back?.at || [0, 0];
 // The still time (400 ms) counts from when the page first measured it
 // there: what is left of it and what has passed since it showed make up
 // most of it or more.
-check('Reload page is new to the pointer as the notice shows: a press where it came waits the still time', back?.waits > 0 && back.waits + back.after >= 350, { back, held: await js('slk.holding()') });
+check('Reload page is new to the pointer as the notice shows: a press where it came waits the still time', back?.waits > 0 && back.waits + back.after >= 350, { back });
 check('once it has been still that long a press on Reload page acts', await until(async () => (await js(`slk.clickWaits(${reloadAt[0]}, ${reloadAt[1]})`)) === 0, 1000), await js(`slk.clickWaits(${reloadAt[0]}, ${reloadAt[1]})`));
 
 // slk stops while the notice shows: the notice that slk stopped has the
@@ -424,7 +420,6 @@ check('slk back: the notice that slk stopped goes', await until(async () => (awa
 check('slk back: the notice that it was updated returns', await until(async () => !!(await updated()), 4000), await updated());
 
 // Reload page loads the new build's page, and the reply box has his words.
-await page.endHold();
 const at = (await updated()).buttons[0].at;
 // (Not page.mouse, which asks the page a question after the press: this
 // press takes the page away.)

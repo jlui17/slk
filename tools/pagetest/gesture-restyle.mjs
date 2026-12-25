@@ -119,9 +119,7 @@ const turn = (n) => fs.readFileSync(fixture('session', `stream-${String(n).padSt
 state.session = turn(4);
 s.push('session');
 await h.caughtUp();
-await page.endHold();
 await page.asReader("(slk.pinned.view('thread'), 0)");
-await page.endHold();
 const panel = await h.until(() => js(`document.getElementById('frame').classList.contains('session-open')`), 5000);
 await gesture("a letter in the Claude Code panel's box", async (i) => { if (i === 0) await page.click('#session-box'); }, () => page.key('a'), PANEL_BOUND);
 await js(`document.getElementById('session-box').value = ''`);

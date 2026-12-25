@@ -114,7 +114,6 @@ async function slashFails(order) {
   slots['C1/1.0'] = '';
   push('box');
   await sleep(500);
-  await tab.endHold(); // slk's change above, if it moved the keys
   await tab.asReader('box.focus()');
   const cmd = '/remind me in 5 minutes';
   await type(cmd);
@@ -165,7 +164,6 @@ async function empty() {
   slots[key()] = '';
   push('box');
   await sleep(600);
-  await tab.endHold(); // slk's change above, if it moved the keys
   await tab.asReader('box.focus()');
 }
 // watch has the page list its draft posts and count the answers it has
@@ -288,7 +286,6 @@ async function typeThenWait(text) {
   slots[key()] = '';
   push('box');
   await sleep(600);
-  await tab.endHold(); // slk's change above, if it moved the keys
   await tab.asReader('box.focus()');
   const mark = posts.length;
   await type(text[0]);
@@ -318,7 +315,6 @@ slots[key()] = 'in slk';
 state.hold = 'slk is sending a file from this box. What you type here goes in when it is done.';
 push('thread', 'box');
 await sleep(800);
-await tab.endHold(); // slk's change above, if it moved the keys
 await tab.asReader('(box.focus(), box.setSelectionRange(box.value.length, box.value.length))');
 mark = posts.length;
 await type(', and the page');
@@ -337,7 +333,6 @@ async function reset() {
   slots[key()] = '';
   push('box');
   await sleep(300);
-  await tab.endHold(); // slk's change above, if it moved the keys
   await tab.asReader('(box.value = "", box.dispatchEvent(new Event("input")), box.focus())');
   await sleep(500);
 }

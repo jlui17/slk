@@ -55,7 +55,7 @@ const at = async (selector) => { const xy = await center(selector); if (!xy) thr
 // (slk.ask.kind's over: the theme file's question in Settings) has that
 // layer under it: a point in that layer, or on its shade over the ground
 // (outside the frame), is in the layer it is asked in, not on the ground.
-const hitAt = (xy) => js(`(() => { const e = document.elementFromPoint(${xy[0]}, ${xy[1]}); const t = slk.top(); return !e ? 'nothing' : t?.el?.()?.contains(e) ? 'the layer' : e.closest('#keyline, #held') ? 'the key line'
+const hitAt = (xy) => js(`(() => { const e = document.elementFromPoint(${xy[0]}, ${xy[1]}); const t = slk.top(); return !e ? 'nothing' : t?.el?.()?.contains(e) ? 'the layer' : e.closest('#keyline') ? 'the key line'
   : t?.over?.open() && (t.over.el?.()?.contains(e) || !frameEl.contains(e)) ? 'the layer it is asked in' : 'outside'; })()`);
 const keylineGap = () => js(`(() => { const k = document.getElementById('keyline'); const r = k.getBoundingClientRect(); for (let x = Math.round(r.right) - 4; x > r.left; x -= 6) { const e = document.elementFromPoint(x, Math.round(r.top + r.height / 2)); if (e && k.contains(e) && !e.closest('button, a, input, kbd, [role=button], .hint')) return [x, Math.round(r.top + r.height / 2)]; } return null; })()`);
 // clearOfLayer moves a point within 12 px of the top layer's box 12 px
@@ -95,7 +95,6 @@ async function pressWith(way, xy) {
   if (way === 'left') return page.mouse(xy[0], xy[1], true);
   await mouseAt('mouseMoved', xy, 'none', 0);
   await page.untilClickActs(xy);
-  await js('slk.seenPaint?.() || null');
   if (way === 'touch') {
     await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     await page.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: xy[0], y: xy[1] }] });
@@ -133,9 +132,6 @@ const newMessage = async () => {
   s.push('channel');
   await caughtUp();
   await sleep(250);
-  let ended = 0;
-  for (let i = 0; i < 3 && (await js('slk.holding()')); i++, ended++) await page.endHold();
-  return ended;
 };
 const changeChannel = async () => {
   state.conv = 'C2';
@@ -143,18 +139,11 @@ const changeChannel = async () => {
   s.push('channel-head', 'channel', 'channel-box', ...VIEWS, { by: '' });
   await caughtUp();
   await sleep(250);
-  let ended = 0;
-  for (let i = 0; i < 3 && (await js('slk.holding()')); i++, ended++) await page.endHold();
-  return ended;
 };
-// The ground parts each kind of layer is over (page.js, layerActs): every
-// ground part for a kind with no row.
-const actsTable = pageJS.match(/^const layerActs = \{\n([\s\S]*?)^\};/m)[1];
-const overEvery = (name) => { const m = actsTable.match(new RegExp(`(?:'${name}'|\\b${name}):\\s*'([a-z ]+)'`)); return !m || m[1] === 'every ground part'; };
 // The part a target's press lands in.
 const everyWay = new Set(["the channel's box", "the thread's reply box", 'the key line']);
 const partOf = { 'a channel message': 'channel', "the channel's box": 'channel', "the thread's title": 'thread', "the thread's reply box": 'thread', 'the channel list': 'list' };
-const here = () => js(`(() => { const a = document.activeElement; const t = slk.top(); const tg = t?.target?.(); const shown = document.getElementById('hints')?.textContent || ''; return JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), top: t?.name || '', drawn: !!t?.el?.(), nothing: !!t?.drawsNothing, prompt: !!t?.drawsNothing && !!t.mode?.active() && shown.includes(t.mode.hints()[0]?.label), target: tg ? String(tg.id || tg.ts || '') : '', inTop: !!t?.el?.()?.contains(a), on: !a || a === document.body ? 'the body' : a.tagName + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0], held: slk.holding(), cause: document.getElementById('held')?.dataset?.cause || '', said: document.body.innerText.match(/Keys held|on its own/g) || [], selected: document.querySelector('#col-chan article.msg.sel')?.id || '' }); })()`).then(JSON.parse);
+const here = () => js(`(() => { const a = document.activeElement; const t = slk.top(); const tg = t?.target?.(); const shown = document.getElementById('hints')?.textContent || ''; return JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), top: t?.name || '', drawn: !!t?.el?.(), nothing: !!t?.drawsNothing, prompt: !!t?.drawsNothing && !!t.mode?.active() && shown.includes(t.mode.hints()[0]?.label), target: tg ? String(tg.id || tg.ts || '') : '', inTop: !!t?.el?.()?.contains(a), on: !a || a === document.body ? 'the body' : a.tagName + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0], said: document.body.innerText.match(/Keys held|on its own/g) || [], selected: document.querySelector('#col-chan article.msg.sel')?.id || '' }); })()`).then(JSON.parse);
 const isField = (sel) => js(`document.activeElement === document.querySelector(${JSON.stringify(sel)})`);
 const fieldOf = async () => { for (const [tn, tg] of Object.entries(targets)) if (tg.field && (await isField(tg.field))) return tn; return ''; };
 // A cell that sent anything or opened a tab is followed by slk settling
@@ -176,7 +165,6 @@ async function fresh() {
   // No message is selected: a press that selects one selects it in every
   // cell, whatever the cell before it left selected.
   await page.asReader('(picked.clear(), redrawSelection(), 0)');
-  await page.endHold();
   // A right press selects the word under it, and the next press's click
   // then selects no message (pressSelects): each cell starts with none.
   await js('(getSelection().removeAllRanges(), 0)');
@@ -209,7 +197,6 @@ for (const [tn, tg] of Object.entries(targets)) {
       const m = await measure(before, n0, tabs0);
       ground[`${tn}|${way}`] = { sent: m.sent, tabs: m.tabs, field: m.field, selects: m.selects, opens: m.opens, refused: m.refused };
       if (tn === 'a channel message' && way === 'left') ground[`${tn}|${way}`].enter = await enterAfter();
-      await page.endHold();
     } catch (e) {
       ground[`${tn}|${way}`] = { na: String(e.message || e).slice(0, 120) };
     }
@@ -247,7 +234,7 @@ async function enterAfter() {
 const msgAt = (xy) => js(`document.elementFromPoint(${xy[0]}, ${xy[1]})?.closest('article.msg')?.id || ''`);
 
 const rows = [];
-const bad = { outcome: [], heard: [], keyline: [], refused: [], falseCause: [], heldDid: [], resize: [], nothing: [], rule: [], esc: [], nextKey: [], enterAfter: [], errors: [] };
+const bad = { outcome: [], heard: [], keyline: [], refused: [], falseCause: [], resize: [], nothing: [], rule: [], esc: [], nextKey: [], enterAfter: [], errors: [] };
 let enterCells = 0;
 // heard lists the press's events that reached a listener on the document,
 // under every layer (the page's own act listeners are on the window).
@@ -263,20 +250,18 @@ for (const [li, l] of layers.entries()) {
       const ways = tg.resize ? ['left'] : everyWay.has(tn) || (changed && partOf[tn] === 'channel') ? ['left', ...WAYS] : ['left', WAYS[(li + ti) % WAYS.length]];
       for (const way of ways) {
         const r = { layer: l.name, target: tn, changed, way };
-        // slk moved the channel: a change his keys must approve. A new
-        // message in #kiosk-app changes no part's target (page.js,
-        // partsNow), so after it nothing holds, as with nothing changed.
+        // slk moved the channel. A new message in #kiosk-app changes no
+        // part's target (page.js, partsNow).
         const slkMoved = changed && !keepsChannel.has(l.name);
         try {
           await fresh();
           await l.open();
           await caughtUp();
           await sleep(120);
-          for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
           if (!(await isOpen(l.name))) { r.na = 'did not open'; rows.push(r); continue; }
           if (changed) {
             r.change = keepsChannel.has(l.name) ? 'a new message in #kiosk-app' : 'slk moved to #launches';
-            r.firstHold = (await (keepsChannel.has(l.name) ? newMessage() : changeChannel())) > 0;
+            await (keepsChannel.has(l.name) ? newMessage() : changeChannel());
             if (!(await isOpen(l.name))) { r.na = 'slk\'s change closed it'; rows.push(r); continue; }
           }
           const before = await here();
@@ -302,13 +287,6 @@ for (const [li, l] of layers.entries()) {
             r.keysBefore = await js('JSON.stringify(slk.keysIn())');
             r.openedFor = await js(`(() => { const l = slk.layers.find((x) => x.open() && x.name === ${JSON.stringify(l.name)}); const el = l?.el?.(); return el ? el.closest?.('article.msg')?.id || el.dataset?.of || '' : ''; })()`);
             await listenUnder();
-            // After slk moved the channel, a press outside whose part is
-            // not approved holds at its start (judged below): it waits the
-            // still time, then goes as it is.
-            if (slkMoved) {
-              await page.untilClickActs(xy);
-              page.refusedPress('after slk moved the channel, a press outside may hold at its start');
-            }
             await pressWith(way, xy);
           }
           const m = await measure(before, n0, tabs0);
@@ -328,57 +306,11 @@ for (const [li, l] of layers.entries()) {
             if (m.sent.length || m.tabs) bad.resize.push([l.name, changed, 'sent', m.sent, m.tabs]);
             throw new CellDone();
           }
-          // A hold after the press: with nothing changed, none. After slk moved the channel, a press outside
-          // that only closes the layer never holds; one that closes it and
-          // acts holds only when the part it lands in is not approved: the
-          // hold names that part as it is now, never what was under the
-          // layer, the layer stays and nothing is sent, and once he ends
-          // it the same press closes the layer and acts. A hold he already
-          // ended with his keys in a layer over every part approved them
-          // all: no press holds after it.
-          if (after.held) {
-            const b = await page.banner();
-            // A click on the key line's hint that closes the layer is its
-            // key (Esc, or ↵ on the no button): it closes the layer
-            // and holds as Esc does below, only after slk moved the channel
-            // and naming it.
-            if (hit === 'the key line' && tg.hint && clicks(way)) {
-              if (!slkMoved || b?.part !== 'channel' || after.open.includes(l.name) || m.sent.length || m.tabs) bad.esc.push([l.name, tn, way, changed, 'its hint held', b?.text?.slice(0, 120), after.open]);
-              r.outcome = 'acts as its key, and holds as Esc does';
-              await page.endHold();
-              throw new CellDone();
-            }
-            const outsideHold = slkMoved && hit === 'outside' && outcome[l.name] === 'closes it and acts' && !(r.firstHold && overEvery(l.name));
-            // The hold names the channel's new target ("The channel under
-            // it is now #launches."), never what was there before; its
-            // cause may be "under" (the coordinator's ruling: it is the
-            // hold the first banner promised).
-            const named = outsideHold && !/was under/.test(b?.text || '') && / is now #launches/.test(b?.text || '') && JSON.stringify(after.open) === JSON.stringify(before.open) && !m.sent.length && !m.tabs;
-            if (!named) bad.falseCause.push([l.name, tn, way, changed, r.firstHold, after.cause, b?.text?.slice(0, 160)]);
-            else {
-              await page.endHold();
-              const n1 = s.posts.length;
-              const again = await tg.press();
-              const pressed = await msgAt(again);
-              const b2 = await here();
-              const tabs1 = (await page.tabs()).length;
-              await pressWith(way, again);
-              const m2 = await measure(b2, n1, tabs1);
-              r.again = { held: m2.after.held, open: m2.after.open, selects: m2.selects, field: m2.field };
-              // Ending it approved the channel: the same press, whichever the
-              // button, closes the layer and does what it does with no layer
-              // open, with no third hold.
-              const g2 = ground[`${tn}|${way}`];
-              if (m2.after.held || m2.after.open.includes(l.name) || (g2 && !g2.na && !actsAs(m2, g2, true, pressed, b2.selected))) bad.falseCause.push([l.name, tn, way, changed, 'pressed again after the hold', m2.after, { sent: m2.sent, tabs: m2.tabs, field: m2.field, selects: m2.selects, opens: m2.opens }, g2]);
-              r.outcome = 'held naming its part, then closes and acts';
-              throw new CellDone();
-            }
-          }
           const shut = !after.open.includes(l.name);
           // The key line is no outside: a press on it closes no layer and
           // takes no cursor, and a hint acts as its key (a press that ends
           // in a click).
-          if (!after.held && hit === 'the key line') {
+          if (hit === 'the key line') {
             let ok;
             if (tg.hint && clicks(way)) ok = l.name === 'form' || !after.open.includes(before.top);
             else ok = JSON.stringify(after.open) === JSON.stringify(before.open) && !m.sent.length && !m.tabs && (after.nothing ? after.on === before.on : after.inTop);
@@ -389,11 +321,11 @@ for (const [li, l] of layers.entries()) {
           // moved under it) closes no layer, sends nothing, and leaves the
           // cursor in the top layer. It meets no way of the outcome check
           // below, which then names the gap.
-          if (!after.held && hit === 'outside' && m.refused) {
+          if (hit === 'outside' && m.refused) {
             const ok = JSON.stringify(after.open) === JSON.stringify(before.open) && !m.sent.length && !m.tabs && (after.nothing ? after.on === before.on : after.inTop);
             r.outcome = ok ? 'refused, the cursor in the layer' : 'refused, not kept';
             if (!ok) bad.refused.push([l.name, tn, way, changed, before, after, m.sent, m.tabs, m.refused]);
-          } else if (!after.held && hit === 'outside') {
+          } else if (hit === 'outside') {
             const does = outcome[l.name];
             const g = ground[`${tn}|${way}`];
             let ok = true;
@@ -415,20 +347,9 @@ for (const [li, l] of layers.entries()) {
             const heard = does === 'closes it and acts' ? [] : await js('window.__heard.slice()');
             if (heard.length) bad.heard.push([l.name, tn, way, changed, does, heard]);
           }
-          if (after.held) {
-            // A held press does nothing, everywhere: once the hold ends, the
-            // same layers are open over the same target; and a layer that
-            // draws nothing has its prompt back on the key line and the
-            // cursor where it was.
-            await page.endHold();
-            const ended = await here();
-            if (JSON.stringify(ended.open) !== JSON.stringify(before.open) || ended.target !== before.target || m.sent.length || m.tabs) bad.heldDid.push([l.name, tn, way, changed, before, ended, m.sent, m.tabs]);
-            if (before.nothing && (!ended.prompt || ended.on !== before.on)) bad.nothing.push([l.name, tn, way, changed, before, ended]);
-            r.heldNothing = true;
-          }
           const settled = await here();
           if (settled.said.length) bad.falseCause.push([l.name, tn, way, changed, 'the page says slk moved', settled.said]);
-          if (settled.top && settled.drawn && !settled.inTop && !settled.held) bad.rule.push([l.name, tn, way, changed, settled]);
+          if (settled.top && settled.drawn && !settled.inTop) bad.rule.push([l.name, tn, way, changed, settled]);
           // With nothing changed, or only a new message, his next key
           // after the press has the page say nothing of slk moving (a
           // key of his own, which every layer lets by).
@@ -438,10 +359,10 @@ for (const [li, l] of layers.entries()) {
             const nk = await here();
             if (nk.said.length) bad.nextKey.push([l.name, tn, way, nk.said]);
           }
-          if (settled.top && settled.nothing && !settled.held && !settled.prompt) bad.nothing.push([l.name, tn, way, changed, before, settled]);
+          if (settled.top && settled.nothing && !settled.prompt) bad.nothing.push([l.name, tn, way, changed, before, settled]);
           // One Esc closes the top layer, and the page says nothing of
           // slk moving.
-          if (settled.top && !settled.held) {
+          if (settled.top) {
             const top = settled.top;
             await page.key('Escape');
             await sleep(150);
@@ -449,13 +370,6 @@ for (const [li, l] of layers.entries()) {
             const e = await here();
             if (top !== 'form' && e.open.includes(top)) bad.esc.push([l.name, tn, way, changed, 'still open', e]);
             if (e.said.length) bad.esc.push([l.name, tn, way, changed, 'the page says slk moved', e.said]);
-            // After slk moved the channel, his keys coming back there as the
-            // layer closes hold, naming it; nothing else holds.
-            if (e.held) {
-              const b = await page.banner();
-              if (!slkMoved || b?.part !== 'channel') bad.esc.push([l.name, tn, way, changed, 'held', b?.text?.slice(0, 120)]);
-              await page.endHold();
-            }
           }
           // His left press on another message closed the layer, by the
           // layer's row of outsidePress. One that closes it and acts: his
@@ -467,7 +381,7 @@ for (const [li, l] of layers.entries()) {
           // in the same column on the same place, so his next Enter acts as
           // with the layer never opened, and never on a message the layer
           // was opened for.
-          if (tn === 'a channel message' && way === 'left' && hit === 'outside' && shut && !after.held && !m.refused && !slkMoved) {
+          if (tn === 'a channel message' && way === 'left' && hit === 'outside' && shut && !m.refused && !slkMoved) {
             enterCells++;
             const selected = (await here()).selected;
             const keysAfter = await js('JSON.stringify(slk.keysIn())');
@@ -486,15 +400,14 @@ for (const [li, l] of layers.entries()) {
         }
         rows.push(r);
         console.log('INFO', JSON.stringify(r).slice(0, 400));
-        await page.endHold();
       }
     }
   }
 }
 // The title field's own cells (pinned-rename, in the t3 look). It is the
 // one layer that acts on no ground part and that a press outside closes
-// and acts on: a hold he ended in it approved nothing under it, so its
-// press outside acts at once, and the page says nothing of slk's move.
+// and acts on: its press outside acts at once, and the page says nothing
+// of slk's move.
 // Here, after slk moved to #launches and with a title typed in the field:
 //   another row of the channel list  the click replaces the conversation:
 //       the field closes, one open-conversation goes
@@ -509,15 +422,12 @@ if (rename && (!only || only.includes('pinned-rename'))) {
     await rename.open();
     await caughtUp();
     await sleep(120);
-    for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
     await page.type(TYPED);
     await changeChannel();
     return { open: await isOpen('pinned-rename'), typed: await typed() };
   };
   const click = async (xy) => {
     const n0 = s.posts.length;
-    await page.untilClickActs(xy);
-    page.refusedPress('after slk moved the channel, a press outside may hold at its start');
     await page.mouse(xy[0], xy[1], true);
     await sleep(200);
     await caughtUp();

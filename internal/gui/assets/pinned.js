@@ -276,7 +276,7 @@
   // and does not show. Its Undo, or u, takes back that notice's move;
   // a press or a key on it as it shows, or as another takes its place, is
   // refused for the still time (page.js), and what it covered counts as
-  // just uncovered when it goes, as for the hold's banner (measure).
+  // just uncovered when it goes (measure).
   const toastShows = 5000;
   const toastEl = make('div', 'pn-toast');
   toastEl.id = 'pn-toast';

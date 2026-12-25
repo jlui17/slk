@@ -16,7 +16,6 @@ import { check, page, reset, caughtUp } from './holdwalk/table.mjs';
 import { state, s, js, until, sel, showView } from './layers/setup.mjs';
 import { done, sleep } from './lib.mjs';
 
-const held = () => js('slk.holding()');
 // said is what the page says of slk moving; selIn is the message
 // selected in a column.
 const said = () => js("document.body.innerText.match(/Keys held|on its own/g) || []");
@@ -26,7 +25,6 @@ const settled = async () => {
   await caughtUp();
   await sleep(150);
   return {
-    held: await held(),
     waiting: await waiting(),
     same: (await js('slk.chosen()?.key || ""')) === (await js('slk.keyboardAt()')),
     col: await js("slk.col?.id || ''"),
@@ -65,7 +63,6 @@ const opensThread = (id) => {
 };
 const OTHER = 'C1/1796299000.000100';
 const back = async () => {
-  await page.endHold();
   Object.assign(state, { conv: 'C1', th: '' });
 };
 
@@ -82,7 +79,7 @@ const opensLink = async (w) => {
   const first = await settled();
   opensThread(id);
   const got = await settled();
-  check('a link to a parent in a conversation slk had not loaded: the switch settles it, and the thread opens in a later commit of the same request; nothing in between of his: nothing held, and the keys stay in the conversation, as slk keeps its focus', !first.held && !first.waiting && !got.held && got.same && got.col === 'channel' && got.thread === OTHER, { first, got });
+  check('a link to a parent in a conversation slk had not loaded: the switch settles it, and the thread opens in a later commit of the same request; nothing in between of his: the keys stay in the conversation, as slk keeps its focus', !first.waiting && got.same && got.col === 'channel' && got.thread === OTHER, { first, got });
   await back();
 }
 {
@@ -105,7 +102,7 @@ const opensLink = async (w) => {
   await settled();
   opensThread(id);
   const got = await settled();
-  check('... at 760, where the thread covers the conversation: nothing held, and the keys go to the thread, the column that shows', !got.held && got.same && got.col === 'thread' && got.thread === OTHER, got);
+  check('... at 760, where the thread covers the conversation: the keys go to the thread, the column that shows', got.same && got.col === 'thread' && got.thread === OTHER, got);
   await back();
 }
 
@@ -124,7 +121,7 @@ const pressesLink = async () => {
   await settled();
   opensThread(id);
   const got = await settled();
-  check('a link button on an app\'s Home: Slack takes the click, then the switch, then the thread, all of his press: nothing held, and the keys go to the thread, as slk\'s focus does', !got.held && !got.waiting && got.same && got.col === 'thread' && got.thread === OTHER, got);
+  check('a link button on an app\'s Home: Slack takes the click, then the switch, then the thread, all of his press: the keys go to the thread, as slk\'s focus does', !got.waiting && got.same && got.col === 'thread' && got.thread === OTHER, got);
   await back();
 }
 {
@@ -135,7 +132,7 @@ const pressesLink = async () => {
   await settled();
   settles(id);
   const got = await settled();
-  check('... the switch and the thread before Slack takes the click: the keys wait for the click, then nothing held, and the keys are in the thread', first.waiting === id && !got.held && !got.waiting && got.same && got.col === 'thread' && got.thread === OTHER, { first, got });
+  check('... the switch and the thread before Slack takes the click: the keys wait for the click, and then are in the thread', first.waiting === id && !got.waiting && got.same && got.col === 'thread' && got.thread === OTHER, { first, got });
   await back();
 }
 {

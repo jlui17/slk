@@ -102,7 +102,6 @@ await sleep(150);
 const openLater = await groups();
 check('a run the reader opened stays open as slk draws it again with more calls in it', openEarly[0].open && openLater[0].key === openEarly[0].key && openLater[0].words === 'Read 3 files and searched 1 time' && openLater[0].open && (await talkAt()).atEnd, { openEarly, openLater });
 await page.shot('session-groups-1440-open-running.png');
-await page.endHold();
 await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]:not(.sp-turnfold)')) d.open = false; return true; })()`);
 
 // ---------- the ask: its card in the dock, its call out of the fold ----------
@@ -199,12 +198,10 @@ await page.mouse(second.x, second.y, true);
 await until(() => js('window.__gToasts.length > 0'), 500);
 const moved = { waits: second.waits, toasts: await js('window.__gToasts.slice()'), open: (await groups())[1].open };
 check('a press on a row the reader\'s own opening of a fold just moved is refused, and the row stays folded', moved.waits > 0 && !moved.open && moved.toasts.includes('The page moved. Click again.'), moved);
-await page.endHold();
 
 // ---------- o turns what is in view, never a line under a shut row ----------
 // The turn waits on its ask: the newest fold in view is its second run's row.
 await show('steps-asks');
-await page.endHold(); // slk drew another state under the reader's keys
 await js(`(() => { for (const d of document.querySelectorAll('#session details[data-fold]:not(.sp-turnfold)')) d.open = false; const t = document.querySelector('#session .sp-scroll'); t.scrollTop = t.scrollHeight; return true; })()`);
 await page.asReader('(slk.session.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
 await page.key('l');

@@ -356,7 +356,7 @@ await shot('760-typing.png');
 // the list (Choose, Close) are the list's keys, pressed: a click on
 // Choose still picks.
 await size(1440, 900);
-const emptyGround = await js(`(() => { for (let y = innerHeight - 60; y > 20; y -= 16) for (let x = 6; x < innerWidth - 6; x += 16) { const at = document.elementFromPoint(x, y); if (at && !at.closest('.col, #keyline, #held, .complete, button, a, input, textarea, label, article.msg') && !slk.acting(at)) return [x, y]; } return null; })()`);
+const emptyGround = await js(`(() => { for (let y = innerHeight - 60; y > 20; y -= 16) for (let x = 6; x < innerWidth - 6; x += 16) { const at = document.elementFromPoint(x, y); if (at && !at.closest('.col, #keyline, .complete, button, a, input, textarea, label, article.msg') && !slk.acting(at)) return [x, y]; } return null; })()`);
 const pointOf = (selector) => js(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r?.width ? [Math.round(r.left + Math.min(r.width / 2, 60)), Math.round(r.top + r.height / 2)] : null; })()`);
 const openEmojiList = async () => {
   await tab.click('#box'); // the box shows its buttons while it has the cursor

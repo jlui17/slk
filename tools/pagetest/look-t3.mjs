@@ -82,9 +82,6 @@ async function load() {
   state.outcomes = [];
   await tab.open(slk.url);
   await tab.seen();
-  // A reload after slk moved opens held (page.js keeps the counter of his
-  // last choice for the tab): he goes on.
-  await tab.endHold();
 }
 async function scene(name, over = {}) {
   state.scene = name;
@@ -92,7 +89,6 @@ async function scene(name, over = {}) {
   slk.push(...ALL);
   await sleep(400);
   // A scene is slk changing the page under the reader: he goes on.
-  await tab.endHold();
 }
 
 // This file sets the look and the theme, whatever the run's.

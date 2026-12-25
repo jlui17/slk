@@ -250,8 +250,7 @@ check("K asks for the selected message's author", last('profile')?.user === '' &
 await page.key('K');
 check('K again closes the card', !(await C()).open);
 
-// Enter on a mention the cursor is on, which he put it on (a script's
-// focus is none of his: the page holds his next key, saying slk moved).
+// Enter on a mention the cursor is on, which he put it on.
 await page.asReader(`document.querySelector('#m-1\\\\.0 button.mention').focus()`);
 await page.key('Enter');
 await until(async () => (await C()).open);
@@ -266,7 +265,6 @@ state.card = '';
 s.push('profile');
 await until(async () => !(await C()).open);
 check('the card closes when slk drops it', !(await C()).open);
-await page.endHold(); // slk closing the card he was in holds the keys until he goes on
 
 // A button that cannot act is not drawn: none before slk's card came,
 // and no Open in Slack for a person slk has no link for. o and a click
@@ -411,7 +409,6 @@ state.open = 'refused';
 await page.key('Enter');
 await until(async () => (await P()).note.includes('Try again'));
 check("slk's refusal stays in the open picker", (await P()).open && (await P()).note === 'slk is still opening another conversation. Try again in a moment.', await P());
-await page.endHold(); // slk refusing his own switch holds the keys until he goes on
 state.open = 'busy';
 await page.key('Enter');
 await until(async () => !(await P()).open);

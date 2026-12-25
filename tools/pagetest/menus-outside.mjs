@@ -142,7 +142,7 @@ await js(`window.ptEmpty = (root, not) => {
   }
   return null;
 }`);
-const controls = 'button, a, input, textarea, select, label, summary, [role="button"], article.msg, #keyline, #held, .toast';
+const controls = 'button, a, input, textarea, select, label, summary, [role="button"], article.msg, #keyline, .toast';
 // The places outside, by name: where the click lands. slack: only while
 // the frame shows Slack (the channel and its list); panel: only beside
 // the Claude Code panel.
@@ -161,7 +161,7 @@ const places = [
 
 // What the reader has: the layers open, where his keys and his cursor
 // are, the selection, the view, and what was sent.
-const here = () => js(`(() => { const a = document.activeElement; return { open: slk.layers.filter((l) => l.open()).map((l) => l.name), keys: slk.keyboardAt(), on: !a || a === document.body ? 'the body' : a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0], field: !!a?.matches?.('input, textarea, select'), selected: [...document.querySelectorAll('article.msg.sel')].map((m) => m.id).join(' '), view: document.getElementById('frame').dataset.view, sent: sent.slice(), held: slk.holding() }; })()`);
+const here = () => js(`(() => { const a = document.activeElement; return { open: slk.layers.filter((l) => l.open()).map((l) => l.name), keys: slk.keyboardAt(), on: !a || a === document.body ? 'the body' : a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0], field: !!a?.matches?.('input, textarea, select'), selected: [...document.querySelectorAll('article.msg.sel')].map((m) => m.id).join(' '), view: document.getElementById('frame').dataset.view, sent: sent.slice() }; })()`);
 // opened opens name by way from a page with no layer open, and is what
 // the reader had just before the act that opened it.
 const opened = async (name, way) => {
@@ -172,7 +172,6 @@ const opened = async (name, way) => {
     await page.asReader("slk.pinned.view('thread')");
     await until(() => js('slk.session.reachable()'));
   }
-  await page.endHold();
   await way.prep?.();
   const before = await here();
   await way.open();
@@ -214,7 +213,6 @@ for (const name of menus) {
           ...(after.selected !== ground.selected ? [`selected ${after.selected || 'nothing'}`] : []),
           ...(after.view !== ground.view ? [`the view went to ${after.view}`] : []),
           ...(after.field && r.closed ? [`the cursor went into ${after.on}`] : []),
-          ...(after.held ? ['a hold'] : []),
         ];
       });
     }

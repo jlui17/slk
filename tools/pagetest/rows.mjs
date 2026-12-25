@@ -132,7 +132,6 @@ const showView = async (view) => {
   s.push('list', 'channel-head', 'channel', 'channel-box', `view-${view}`);
   await until(() => js(`!!document.querySelector('.vin .vw[data-view="${view}"] .vrow')`));
   // slk showed the view over where the keys were: he goes on.
-  await page.endHold();
   await page.asReader("(slk.list?.leave(), slk.focusColumn(document.getElementById('channel')), slk.keyline())");
 };
 const acting = (from) => s.posts.slice(from).filter((p) => !housekeeping.has(p.type));
@@ -290,7 +289,6 @@ const cases = {
       await until(() => js("!!document.querySelector('#session .sp-opts')"));
       await sleep(250);
       // slk showed another thread where the keys were: he goes on.
-      await page.endHold();
       await page.asReader('(slk.session.leave(), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
       await page.key('l');
       await page.key('m');
@@ -310,8 +308,6 @@ const cases = {
       s.push('head', 'thread', 'box', 'thread-state');
       await until(() => js("!!document.querySelector('#head .fm-part')?.getClientRects().length"));
       await sleep(250);
-      // slk showed a thread where the keys were: he goes on.
-      await page.endHold();
       await page.click('#head .fm-part');
     },
     part: 'fold-rules', row: '.fr', attr: 'data-id', pageAttr: 'data-rule',
@@ -369,12 +365,10 @@ const listOf = (got) => (Array.isArray(got) ? got : got.rows || got.emoji);
 const withList = (got, rows) => (Array.isArray(got) ? rows : got.rows ? { ...got, rows } : { ...got, emoji: rows });
 
 const closeAll = async () => {
-  await page.endHold(); // a hold takes the Esc that would close a layer
   for (let i = 0; i < 3; i++) {
     await page.key('Escape');
     await sleep(60);
   }
-  await page.endHold();
   await page.asReader("(document.activeElement?.blur?.(), slk.list?.leave(), document.querySelector('#col-chan textarea').value = '', frameEl.classList.contains('covered') && slk.cover(null))");
   // The frame's view back to its first, the Slack view.
   if (await js("frameEl.dataset.view !== 'slack' || slk.pinnedList.active()")) await page.asReader("(slk.pinnedList.leave(), slk.pinned.view('slack'))");
@@ -395,7 +389,6 @@ const closeAll = async () => {
   }
   await sleep(150);
   // slk taking the view away moved the keys: he goes on.
-  await page.endHold();
 };
 
 for (const [name, c] of Object.entries(cases)) {

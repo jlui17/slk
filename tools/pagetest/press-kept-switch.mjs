@@ -50,7 +50,6 @@ async function fresh() {
   await reload();
   await reset({ thread: true, w: W });
   await caughtUp();
-  for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
 }
 
 async function cell(cn, moved) {
@@ -85,7 +84,6 @@ async function cell(cn, moved) {
   } catch (e) {
     r.error = String(e).slice(0, 200);
   }
-  for (let i = 0; i < 3 && (await js('slk.holding()').catch(() => false)); i++) await page.endHold().catch(() => {});
   state.conv = 'C1';
   console.log('INFO', JSON.stringify(r));
   return r;

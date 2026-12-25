@@ -453,7 +453,6 @@ check('[ with no thread open opens the last row that shows: folded shelves\' row
 // A double-click on a row opens its thread once: the second click of
 // the pair sends no second open.
 await show('day.html');
-await page.endHold(); // the [ above asked slk for a thread: no hold of it stands under the clicks
 await leaveAll();
 // A row whose title is under the pointer there: the [ above scrolled the
 // list, and its first rows are behind the list's label.
@@ -469,7 +468,6 @@ await sleep(250);
 const dblOpens = posted(from, 'open-pinned-thread').length;
 await page.shot('pinned-double-click-1440.png');
 check('a double-click on a row sends open-pinned-thread once', dblOpens === 1, { dblOpens, posts: posted(from).map((p) => p.type), dbl });
-await page.endHold();
 await leaveAll();
 
 // ---------- the list's scroll ----------
@@ -665,10 +663,8 @@ const pressDuring = async (html) => {
 const other = await pressDuring(await retitled(0));
 check('slk drawing the sidebar during a press shows at once; a row it left as it was keeps the press, and the click opens that row\'s thread',
   other.shown && other.clicked.length === 1 && `${other.clicked[0].channel}/${other.clicked[0].thread}` === other.pressedKey, other);
-await page.endHold();
 const same = await pressDuring(await retitled(4, true));
 check('slk drawing the pressed row anew with another rank during the press: the click sends nothing', same.shown && same.clicked.length === 0, same);
-await page.endHold();
 
 // The still rule (page.js): the pointer rests on row 4, slk reverses the
 // rows, and a click soon after the new order shows is refused, as on
@@ -676,7 +672,6 @@ await page.endHold();
 // opens the row now under the pointer.
 const stillClick = async (ms) => {
   await show('day.html');
-  await page.endHold();
   const pt = await js("(() => { const r = [...document.querySelectorAll('#pinned .pn-list .pn-row')][4].getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + 10)]; })()");
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt[0], y: pt[1] });
   await sleep(600);
@@ -710,7 +705,6 @@ const stillClick = async (ms) => {
   const after = Math.round((await js('window.__press')) - at);
   const toast = await js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')");
   const opened = posted(from, 'open-pinned-thread').map((p) => `${p.channel}/${p.thread}`);
-  await page.endHold();
   return { ms, after, waits, under, opened, toast };
 };
 for (const ms of [30, 120]) {
@@ -727,7 +721,6 @@ check('a click 600 ms after the new order shows opens the row now under the poin
 // still time opens it.
 const lookClick = async (ms) => {
   await show('day.html');
-  await page.endHold();
   const pt = await js("(() => { const r = [...document.querySelectorAll('#pinned .pn-list .pn-row')][4].getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + 10)]; })()");
   const under = (await pageKeys())[4];
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt[0], y: pt[1] });
@@ -747,7 +740,6 @@ const lookClick = async (ms) => {
   const toast = await js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')");
   const opened = posted(from, 'open-pinned-thread').map((p) => `${p.channel}/${p.thread}`);
   const look = await js('document.documentElement.dataset.look');
-  await page.endHold();
   return { ms, after, hidden, look, under, opened, toast };
 };
 for (const ms of [100, 250]) {
@@ -761,8 +753,7 @@ check('Ctrl+E, Ctrl+E, and a click after the still time: it opens the row under 
 await leaveAll();
 await show('day.html');
 await page.asReader("(slk.pinned.view('slack'), true)");
-// The reader puts the cursor in the box (a focus outside his act would
-// be a move of the page's, which holds his keys).
+// The reader puts the cursor in the box.
 await page.asReader("(document.getElementById('box').focus(), true)");
 await page.type('the dock');
 await show('notice-row.html');

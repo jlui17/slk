@@ -250,7 +250,6 @@ const closeLayers = async () => {
     await page.key('Escape');
     await sleep(60);
   }
-  for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
 };
 
 let N = 0;
@@ -352,16 +351,11 @@ async function cell(meta, fn) {
   console.log('INFO', JSON.stringify(r).slice(0, 1500));
 }
 
-// His key or click that opens it; a key slk's new content held (the page
-// holds his first key after slk changed what is under it) is let go as he
-// would, with Esc, and pressed again.
+// His key or click that opens it.
 const opening = async (act, ok, what) => {
-  for (let i = 0; i < 3; i++) {
-    await act();
-    if (await until(async () => (await ok()) || (await js('slk.holding()')), 3000) && (await ok())) return;
-    for (let j = 0; j < 3 && (await js('slk.holding()')); j++) await page.endHold();
-  }
-  throw new Error(`${what} did not open (slk got ${JSON.stringify(s.posts.slice(-4).map((p) => p.type))}): ` + (await js('JSON.stringify({ sel: [...document.querySelectorAll(".msg.sel")].map((m) => m.id), top: slk.top()?.name || "", open: slk.layers.filter((l) => l.open()).map((l) => l.name), held: slk.holding(), banner: document.getElementById("held")?.textContent?.slice(0, 120) || "", toasts: [...document.querySelectorAll(".toast")].map((t) => t.textContent.slice(0, 80)), ae: document.activeElement?.id || document.activeElement?.tagName })')));
+  await act();
+  if (await until(ok, 3000)) return;
+  throw new Error(`${what} did not open (slk got ${JSON.stringify(s.posts.slice(-4).map((p) => p.type))}): ` + (await js('JSON.stringify({ sel: [...document.querySelectorAll(".msg.sel")].map((m) => m.id), top: slk.top()?.name || "", open: slk.layers.filter((l) => l.open()).map((l) => l.name), toasts: [...document.querySelectorAll(".toast")].map((t) => t.textContent.slice(0, 80)), ae: document.activeElement?.id || document.activeElement?.tagName })')));
 };
 const opens = {
   nothing: async () => {},
@@ -392,7 +386,6 @@ async function keepCell(r, col, w, open, growth, where, how = 'before placing') 
   const isSel = (x) => js(`!!document.getElementById(${JSON.stringify(x)})?.classList.contains('sel')`);
   const selectBy = async (x) => {
     for (let i = 0; i < 3; i++) {
-      for (let j = 0; j < 3 && (await js('slk.holding()')); j++) await page.endHold();
       await sel(x);
       if (await until(() => isSel(x), 1000)) return;
     }
@@ -408,9 +401,7 @@ async function keepCell(r, col, w, open, growth, where, how = 'before placing') 
     // Placed with nothing selected (a click), or with the message next to
     // the anchor selected by his click (j or k), so the place noted names
     // another message; then his selection of the anchor, which notes
-    // nothing. (A script's change of the selection would be slk moving
-    // his keys: his next key holds.)
-    for (let j = 0; j < 3 && (await js('slk.holding()')); j++) await page.endHold();
+    // nothing.
     if (how === 'j or k after placing') {
       // From the next message on the side that is in view: k from below
       // when the anchor is the oldest shown, else j from above.
@@ -427,7 +418,7 @@ async function keepCell(r, col, w, open, growth, where, how = 'before placing') 
       const xy = await js(`(() => { const t = document.getElementById(${JSON.stringify(anchor)}).querySelector('.body > p').getBoundingClientRect(); return [Math.round(t.left + 20), Math.round(t.top + 6)]; })()`);
       await click(xy);
     } else await press(r.key);
-    if (!(await until(() => isSel(anchor), 1500))) throw new Error(`his ${how} did not select the anchor: ${await js(`JSON.stringify({ col: slk.col?.className, colParent: slk.col?.closest('[id]')?.id, picked: [...picked].map(([c, i]) => [c.closest('[id]')?.id, i]), held: slk.holding(), sel: [...document.querySelectorAll('article.msg.sel')].map((m) => m.id), active: document.activeElement?.id || document.activeElement?.tagName })`)}`);
+    if (!(await until(() => isSel(anchor), 1500))) throw new Error(`his ${how} did not select the anchor: ${await js(`JSON.stringify({ col: slk.col?.className, colParent: slk.col?.closest('[id]')?.id, picked: [...picked].map(([c, i]) => [c.closest('[id]')?.id, i]), sel: [...document.querySelectorAll('article.msg.sel')].map((m) => m.id), active: document.activeElement?.id || document.activeElement?.tagName })`)}`);
     await frames(3);
     await sleep(120);
     // At the oldest shown the selection scrolls the message's scroll
@@ -549,7 +540,6 @@ async function ready(col, w, c, holdBack = []) {
   await sleep(150);
   const anchor = ids(col, n).mine(K);
   for (let i = 0; i < 3; i++) {
-    for (let j = 0; j < 3 && (await js('slk.holding()')); j++) await page.endHold();
     await sel(anchor);
     if (await until(() => js(`!!document.getElementById(${JSON.stringify(anchor)})?.classList.contains('sel')`), 1000)) break;
   }
@@ -967,7 +957,6 @@ for (const cw of COLS) {
     const read = await ready(col, w, { n, e: 'plain' });
     const above = ids(col, n).mine(K - 2);
     for (let i = 0; i < 3; i++) {
-      for (let j = 0; j < 3 && (await js('slk.holding()')); j++) await page.endHold();
       await sel(above);
       if (await until(() => js(`!!document.getElementById(${JSON.stringify(above)})?.classList.contains('sel')`), 1000)) break;
     }
@@ -1194,14 +1183,12 @@ async function cell(r, l, p) {
   const t = await toastMark();
   await l.open();
   await caughtUp();
-  for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
   const no = refusal(await toastsSince(t));
   if (no.length) throw new Error(`press refused: ${no.join(' | ')}`);
   if (!(await isOpen(l.name))) {
     r.na = 'did not open';
     return;
   }
-  await js('slk.seenPaint() || 0');
   await js('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(0))))');
   const u0 = await under(p);
   await sleep(600);
@@ -1216,7 +1203,6 @@ async function cell(r, l, p) {
   await js('window.__scStart()');
   await page.key('Escape');
   await caughtUp();
-  await js('slk.seenPaint() || 0');
   await js('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(0))))');
   const u2 = await under(p);
   await sleep(600);
@@ -1236,7 +1222,6 @@ for (const w of [1440]) {
     try {
       await page.size(w, 900);
       await reset({ thread: true, w });
-      await page.endHold();
       const p = await restPoint();
       if (!p) throw new Error('no link or reaction on screen');
       await cell(r, l, p);
@@ -1288,7 +1273,6 @@ for (const w of [1440]) {
       try {
         await page.size(w, 900);
         await reset({ thread: true, w });
-        await page.endHold();
         const ids = await js(`[...document.getElementById(${JSON.stringify(streamOf[name])}).querySelectorAll('article.msg')].map((m) => m.id)`);
         const i = ids.indexOf(targetOf[name]);
         if (i < 0) throw new Error(`no ${targetOf[name]} in ${streamOf[name]}`);
@@ -1296,11 +1280,9 @@ for (const w of [1440]) {
           for (const id of ids.slice(i + 1)) state.drop.add(id);
           s.push('channel', 'thread');
           await caughtUp();
-          for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
           await js(`(() => { const s = document.getElementById(${JSON.stringify(streamOf[name])}); s.scrollTop = s.scrollHeight; return 0; })()`);
         }
         r.newest = await js(`[...document.getElementById(${JSON.stringify(streamOf[name])}).querySelectorAll('article.msg')].at(-1)?.id`);
-        await js('slk.seenPaint() || 0');
         await js('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(0))))');
         await sleep(300);
         if (box) {
@@ -1380,15 +1362,12 @@ const reading = [];
 for (const w of [1440]) {
   await page.size(w, 900);
   await reset({ thread: true, w });
-  await page.endHold();
   await roomAbove();
   reading.push({ w, layer: '', ...(await grow()) });
   const l = layers.find((x) => x.name === 'delete');
   await l.open();
   await caughtUp();
-  for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
   if (await isOpen('delete')) {
-    await js('slk.seenPaint() || 0');
     reading.push({ w, layer: 'delete', ...(await grow()) });
     await page.key('Escape');
   }

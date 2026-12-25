@@ -255,7 +255,6 @@ await closeAll();
 
 // At 760, where the sheet has one column.
 await page.size(760, 900);
-await page.endHold();
 await open();
 await page.key('/');
 await type('reply');

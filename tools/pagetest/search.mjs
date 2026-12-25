@@ -213,14 +213,10 @@ await settle();
 s = await S();
 check('a refusal says why under that result, and the view stays', s.open && JSON.stringify(s.hitNotes) === JSON.stringify([busy]), s);
 await shot('760-search-refused.png');
-// Opening a result moves the keys, but slk refused it in its own commit
-// with its place as it was: the keys stay in the view (page.js, settles).
-check('... and, slk\'s place as it was, holds nothing', !(await tab.js('slk.holding()')), await keyline());
 answer = { status: 503, body: 'slk is busy. Try again in a moment.' };
 await key('Enter');
 await settle();
 check('a refused POST says why, in place of the last note', JSON.stringify((await S()).hitNotes) === JSON.stringify(['slk is busy. Try again in a moment.']), await S());
-await tab.endHold();
 answer = { status: 202, body: '' };
 await key('Enter');
 await settle();
@@ -244,7 +240,6 @@ state.outcomes.push([p.body.id, 'failed', 'You are not in #launch-retro, so slk 
 slk.push('outcomes');
 await settle();
 check('a failure says why under it', (await S()).hitNotes[0]?.startsWith('You are not in #launch-retro'), await S());
-await tab.endHold();
 
 // ---------- typing again, failures, no results ----------
 await type(' weekend');
@@ -427,22 +422,15 @@ Object.assign(state, { channel: 'C2', chan: 'launch-checklist', open: false });
 slk.push('channel-head', 'channel', 'channel-box', 'head', 'thread', 'box');
 await settle();
 check('slk showing another conversation ends the search, as the page follows slk', !(await S()).open && (await js(`document.querySelector('#chan-head .chan')?.textContent`)) === '#launch-checklist', await S());
-// It came after slk had answered the click (done), so it is slk's own
-// move: the keys hold until he goes on.
-await tab.endHold();
 await key('Escape');
 // Back to the thread in #kiosk-app for the rest.
 Object.assign(state, { channel: 'C1', chan: 'kiosk-app', open: true });
 slk.push('channel-head', 'channel', 'channel-box', 'head', 'thread', 'box');
 await settle();
-await tab.endHold();
 
 // ---------- All keys ----------
 await tab.click('#m-1\\.0 .body p');
-// slk closed the thread and opened it again without him: his click
-// arrives in a part he has not approved since, and the keys hold.
 await settle();
-await tab.endHold();
 await key('?');
 await settle();
 const all = await js(`[...document.querySelectorAll('.allkeys section')].find((s) => s.querySelector('h3').textContent === 'Move')?.textContent || ''`);
@@ -471,7 +459,6 @@ await key('Escape');
 // Shift+Tab switches the scope, as Tab does: the cursor stays in the
 // field, and his own key never reads as slk moving.
 const scope = () => js(`document.querySelector('#col-chan .sh-scope [aria-pressed="true"]')?.textContent || ''`);
-const held = () => js(`(() => { const el = document.getElementById('held'); return slk.holding() ? el.textContent.trim().replace(/\\s+/g, ' ').slice(0, 60) : ''; })()`);
 await key('f', { ctrl: true });
 await type('rentals');
 await key('Enter');
@@ -479,9 +466,8 @@ await settle();
 await key('Tab', { shift: true });
 await settle();
 s = await S();
-check('Shift+Tab in the field switches the scope, as Tab does: the cursor stays in the field and nothing holds', s.open && s.focused && (await scope()) === '#kiosk-app' && !(await held()), { focused: s.focused, scope: await scope(), held: await held() });
+check('Shift+Tab in the field switches the scope, as Tab does: the cursor stays in the field', s.open && s.focused && (await scope()) === '#kiosk-app', { focused: s.focused, scope: await scope() });
 await shot('1440-search-shift-tab.png');
-await tab.endHold();
 // The key line names Tab by the scope it goes to, and a click on the
 // hint is the key.
 check('in the conversation\'s scope the key line names Tab for all of Slack', JSON.stringify(await keyline()) === JSON.stringify(['↵ Search', 'Tab All of Slack', 'Esc Back']), await keyline());
@@ -499,17 +485,15 @@ if ((await scope()) === 'All of Slack') await key('Tab', { shift: true });
 if (!(await S()).focused) await tab.click('#col-chan .search-head input');
 await key('Tab', { shift: true });
 check('... and again switches it back', (await S()).focused && (await scope()) === 'All of Slack', { focused: (await S()).focused, scope: await scope() });
-await tab.endHold();
 await key('Escape');
 await settle();
 // With no conversation to search there is no scope to switch, and Tab
 // and Shift+Tab are the browser's: his Shift+Tab takes the cursor out of
 // the field to the control before it, the sidebar's where the list is
-// hidden, outside every column. That is his own move, and holds nothing.
+// hidden, outside every column. That is his own move.
 state.none = true;
 slk.push('channel-head', 'channel', 'channel-box');
 await settle();
-await tab.endHold(); // slk left the conversation on its own
 await key('f', { ctrl: true });
 await type('rentals');
 await key('Enter');
@@ -519,15 +503,13 @@ await shot('1440-search-no-conversation.png');
 await key('Tab', { shift: true });
 await settle();
 s = await S();
-const cursorAt = await js(`(() => { const a = document.activeElement; return a.closest('#held') ? 'banner' : a.closest('#list, #col-chan, #col-main') ? 'a column' : a === document.body ? 'body' : 'outside the columns'; })()`);
-check('with no conversation to search, his Shift+Tab takes the cursor out of the field and holds nothing', s.open && !s.focused && !(await held()) && cursorAt !== 'banner', { focused: s.focused, cursorAt, held: await held() });
+const cursorAt = await js(`(() => { const a = document.activeElement; return a.closest('#list, #col-chan, #col-main') ? 'a column' : a === document.body ? 'body' : 'outside the columns'; })()`);
+check('with no conversation to search, his Shift+Tab takes the cursor out of the field', s.open && !s.focused, { focused: s.focused, cursorAt });
 check('... and there the key line names no Tab: there is no other scope', JSON.stringify(noScope) === JSON.stringify(['↑↓ Move', '↵ Open the message', 'Esc Back']), noScope);
-await tab.endHold();
 if (cursorAt === 'outside the columns') {
   await key('ArrowDown');
   s = await S();
-  check("... and his next key is the search view's: the cursor is back in the field, and ↓ moved to the next result", s.focused && s.at === 's-1' && !(await held()), { focused: s.focused, at: s.at, held: await held() });
-  await tab.endHold();
+  check("... and his next key is the search view's: the cursor is back in the field, and ↓ moved to the next result", s.focused && s.at === 's-1', { focused: s.focused, at: s.at });
 }
 // After a real move the same: slk closes the thread on its own under the
 // same search, and the same Shift+Tab takes the cursor out of the field,
@@ -539,16 +521,13 @@ await settle();
 await key('Tab', { shift: true });
 await settle();
 s = await S();
-check('after slk moved on its own the same Shift+Tab takes the cursor out of the field, and the page says nothing of slk moving', s.open && !s.focused && !(await held()) && !(await js("/Keys held|on its own/.test(document.body.innerText)")), { focused: s.focused, held: await held() });
-await tab.endHold();
+check('after slk moved on its own the same Shift+Tab takes the cursor out of the field, and the page says nothing of slk moving', s.open && !s.focused && !(await js("/Keys held|on its own/.test(document.body.innerText)")), { focused: s.focused });
 await key('Escape');
 Object.assign(state, { none: false, open: true });
 slk.push('channel-head', 'channel', 'channel-box', 'head', 'thread', 'box');
 await settle();
-await tab.endHold();
 await tab.click('#m-1\\.0 .body p');
 await settle();
-await tab.endHold();
 
 const errs = tab.scriptErrors();
 check('the page threw nothing', errs.length === 0, errs);

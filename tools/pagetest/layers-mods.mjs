@@ -116,7 +116,7 @@ await closeAll();
 // ground (a selected message in each column, the channel list, a
 // message's Block Kit buttons), it leaves the open layers, the cursor and
 // its text, the selection, where his keys are (keysIn) and slk's keyboard
-// column (slk.col) as they were, holds nothing and sends nothing. Fn and
+// column (slk.col) as they were, and sends nothing. Fn and
 // AltGr are the ones a handler's own list of modifiers left out; NumLock,
 // ScrollLock, FnLock, Hyper, Super, OS, Symbol and SymbolLock the ones
 // modifierKeys left out.
@@ -141,7 +141,6 @@ const where = () => js(`JSON.stringify({
   selected: slk.selected?.()?.id || '',
   keysIn: choice.approved().keysIn || null,
   col: slk.col?.id || '',
-  holding: slk.holding(),
 })`);
 const grounds = [
   { name: 'a selected message in the thread', focus: () => sel(`m-${P}`) },
@@ -179,23 +178,22 @@ await closeAll();
 // Esc closes the layer on top wherever the cursor is (page.js, escTop):
 // over every layer, with the cursor taken to the body where the layer
 // does not hear it go (no listener of the page's own after the first
-// gets that blur, as when a hold stopped the press that moved it), one
-// Esc closes it, sends nothing and leaves no hold.
+// gets that blur), one
+// Esc closes it and sends nothing.
 const escLeft = [];
 for (const L of layers) {
   await closeAll();
   await L.open();
   await until(() => isOpen(L.name));
-  await page.endHold();
   await page.asReader("(() => { const stop = (e) => e.stopImmediatePropagation(); for (const t of ['blur', 'focusout']) addEventListener(t, stop, true); document.activeElement?.blur?.(); for (const t of ['blur', 'focusout']) removeEventListener(t, stop, true); })()");
   await js('sent.length = 0');
   await page.key('Escape');
   if (L.name === 'form') await until(async () => !(await isOpen('form')), 500);
   await sleep(150);
-  const after = await js('[slk.layers.filter((l) => l.open()).map((l) => l.name), slk.holding(), sent.filter((t) => !["form-close"].includes(t))]');
-  if (after[0].includes(L.name) || after[1] || after[2].length) escLeft.push({ layer: L.name, open: after[0], held: after[1], sent: after[2] });
+  const after = await js('[slk.layers.filter((l) => l.open()).map((l) => l.name), sent.filter((t) => !["form-close"].includes(t))]');
+  if (after[0].includes(L.name) || after[1].length) escLeft.push({ layer: L.name, open: after[0], sent: after[1] });
 }
-check(`with the cursor on the body, the layer not told, one Esc closes every layer (${layers.length}), sends nothing and holds nothing`, layers.length >= 25 && !escLeft.length, escLeft);
+check(`with the cursor on the body, the layer not told, one Esc closes every layer (${layers.length}) and sends nothing`, layers.length >= 25 && !escLeft.length, escLeft);
 await closeAll();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

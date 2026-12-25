@@ -300,9 +300,7 @@ export async function setup(name, { quietThroughout = false } = {}) {
   h.since = (n) => s.posts.slice(n).filter((p) => !housekeeping.has(p.type));
   h.blur = () => page.asReader('document.activeElement?.blur?.()');
   h.closeAll = async () => {
-    await page.endHold(); // a refusal or slk's change held the keys
     for (let i = 0; i < 6 && (await h.openLayers()).length; i++) {
-      await page.endHold(); // a hold takes the Esc that would close the layer
       await h.blur();
       await page.key('Escape');
       await sleep(20);
@@ -326,9 +324,6 @@ export async function setup(name, { quietThroughout = false } = {}) {
   h.caughtUp = (ms = 5000) => h.until(async () => !(await behind()).length, ms);
   h.reset = async ({ width = 1440, thread = true, view = '', under = false } = {}) => {
     await h.closeAll();
-    // A hold from the cell before (typing, then slk moved the field) ends
-    // as the reader ends it: Esc.
-    await page.endHold();
     // A key may have zoomed the thread (t) or hidden the list (Ctrl+B).
     await js("slk.cover?.(null); notes.clear(); window.asked = []; if (slk.zoomed?.()) document.querySelector('#head .zoom')?.click(); document.getElementById('frame').classList.remove('list-hidden')");
     // P1.5: in the t3 look's Slack view an Esc puts the keyboard in the
@@ -357,17 +352,13 @@ export async function setup(name, { quietThroughout = false } = {}) {
     await js("for (const t of document.querySelectorAll('#col-chan textarea, #box')) t.value = ''");
     await h.blur();
     // The reset moved the keyboard's place with no act of the reader's,
-    // and slk changed the columns by no one's request: he looks at each
-    // column with his own key (Shift), and Esc approves it where the keys
-    // hold (page.js, approved), as he would.
+    // and slk changed the columns by no one's request: a key of his own
+    // that does nothing else follows them there (page.js, W4).
     await page.asReader('0');
-    await page.endHold();
     if (thread) {
       await page.asReader("(slk.focusColumn(document.getElementById('thread')), 0)");
-      await page.endHold();
     }
     await page.asReader("(slk.focusColumn(document.getElementById('channel')), 0)");
-    await page.endHold();
     // A click of the cell before on a control in the list (the workspace
     // menu) put the keys in the list; the reader goes back to the messages
     // with l, as in slk.
@@ -423,7 +414,6 @@ export const openers = {
       // slk's answer.
       await h.until(() => h.s.posts.slice(n).some((p) => p.type === 'drafts-open'));
       await h.caughtUp();
-      await h.page.endHold();
       if (await h.js('!!slk.chosen()?.waiting')) await h.page.key('Escape');
       await h.blur();
       await h.press('d');

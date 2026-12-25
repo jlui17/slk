@@ -88,7 +88,6 @@ async function fresh(asked) {
   await reset({ thread: false, w: W });
   s.push('channel');
   await caughtUp();
-  await page.endHold();
   await sleep(200);
 }
 
@@ -149,7 +148,6 @@ for (const [cname, go] of Object.entries({
     await reset({ thread: false, w: W });
     s.push('channel');
     await caughtUp();
-    await page.endHold();
     await sel(id(20));
     await sleep(150);
     await page.asReader(`document.getElementById('${id(20)}').querySelector('button.press[data-confirm-title]').click()`);

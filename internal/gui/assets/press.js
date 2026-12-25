@@ -218,8 +218,8 @@
     // one it was on (slk.marksOn). With none drawn there, the button went:
     // when it is a button of the message he last pressed in, as drawn
     // when he pressed, and that press is no older than answerWithin, the
-    // page is told (slk.pressAnswered), and holds nothing if that press
-    // is still the last thing he did.
+    // page is told (slk.pressAnswered), and his keys stay his (page.js,
+    // W9) if that press is still the last thing he did.
     replaces(old) {
       if (!old.matches?.('button.press')) return null;
       const was = old.closest('article.msg');

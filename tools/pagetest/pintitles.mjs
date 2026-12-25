@@ -138,7 +138,6 @@ check('a row whose Auto rename slk is asking about says so in its state\'s slot:
 // A press on its way: the button goes down on the untitled row, the
 // title lands, the button comes up: the click opens that thread.
 await show('titles.html');
-await page.endHold();
 const ptOf = (k) => js(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(k))}).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + 10)]; })()`);
 let pt = await ptOf(untitled);
 let from = s.posts.length;
@@ -150,12 +149,10 @@ await sleep(300);
 const onItsWay = { shown: (await rowOf(untitled))?.text, opened: posted(from, 'open-pinned-thread').map((p) => `${p.channel}/${p.thread}`) };
 check('a title that lands while a press is on its way to the row: the click opens that row\'s thread',
   onItsWay.shown === 'Helmet stock sync between kiosks' && onItsWay.opened.join() === untitled, onItsWay);
-await page.endHold();
 
 // A resting pointer: the title lands under it, and the page says a
 // click there acts at once (nothing moved); one soon after opens it.
 await show('titles.html');
-await page.endHold();
 pt = await ptOf(untitled);
 await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt[0], y: pt[1] });
 await page.untilClickActs(pt);
@@ -181,7 +178,6 @@ await sleep(300);
 const resting = { waits, after: Math.round((await js('window.__press')) - at), opened: posted(from, 'open-pinned-thread').map((p) => `${p.channel}/${p.thread}`) };
 check('a title that lands under a resting pointer moves nothing: a click right after it (inside the still time) opens that row\'s thread',
   resting.waits === 0 && resting.after < 380 && resting.opened.join() === untitled, resting);
-await page.endHold();
 
 // ---------- the row's own buttons, applied in place ----------
 // A row applied in place keeps what the page drew on its buttons: their
@@ -211,7 +207,6 @@ const hoverRow = async (k) => {
 };
 await page.asReader("(slk.pinned.view('slack'), true)");
 await show('titles.html');
-await page.endHold();
 await hoverRow(untitled);
 await js(`(window.__acts = [...document.querySelectorAll(${JSON.stringify(rowSel(untitled) + ' .pn-act')})], 0)`);
 const actsBefore = await actsOf(untitled);
@@ -223,7 +218,6 @@ check('a title that lands on a hovered row keeps its own buttons, the same eleme
 // The snooze menu opened from the row's Snooze, then the title lands:
 // the menu stays open where it was, its button still says so.
 await show('titles.html');
-await page.endHold();
 await hoverRow(untitled);
 await page.click(rowSel(untitled) + ' .pn-act[data-act="snooze"]');
 await sleep(150);
@@ -240,7 +234,6 @@ await sleep(80);
 // The row menu opened from the "…", then the title lands: the "…" keeps
 // aria-expanded, and the menu shows the row's items.
 await show('titles.html');
-await page.endHold();
 await hoverRow(untitled);
 await page.click(rowSel(untitled) + ' .pn-more');
 await sleep(150);
@@ -294,7 +287,6 @@ const twins = (first) => edited('titles.html', twinA, `(a, doc) => {
 const twinsAB = await twins('A');
 const twinsBA = await twins('B');
 await showHTML(twinsAB, `document.querySelector(${JSON.stringify(rowSel(twinA) + ' .ttl')})?.textContent === 'deploy'`);
-await page.endHold();
 const twinPt = await ptOf(twinA);
 const identities = await js(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(twinA))}); const c = slk.acting(r.querySelector('.ttl')); return { acting: c === r ? 'the row' : c?.className, row: slk.identity(r) }; })()`);
 console.log('identity of a pinned row (slk.identity of what a press on its title acts on):', JSON.stringify(identities));
@@ -325,7 +317,6 @@ await sleep(300);
 const twinClick = { identities, waits: swapped.waits, after: Math.round((await js('window.__press')) - swapped.at), opened: posted(from, 'open-pinned-thread').map((p) => `${p.channel}/${p.thread}`), toast: await js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')") };
 check('two rows with the same root line and title swap places under a resting pointer: a click within the still time is refused and opens neither thread',
   identities.acting === 'the row' && identities.row.includes(twinA) && swapped.waits > 300 && twinClick.after < 380 && !twinClick.opened.length && /The page moved/.test(twinClick.toast), twinClick);
-await page.endHold();
 
 // ---------- thread groups ----------
 // The untitled row is a member of "Kiosk launch" and the open thread
@@ -339,7 +330,6 @@ const headerOf = (id) => js(`(() => { const h = document.querySelector('#pinned 
 const placesAll = () => js("[...document.querySelectorAll('#pinned .pn-row, #pinned .pn-ghead')].filter((r) => r.getClientRects().length).map((r) => { const b = r.getBoundingClientRect(); return [r.dataset.key, Math.round(b.top), Math.round(b.height)].join(' '); }).join('|')");
 await page.asReader("(slk.pinned.view('thread'), true)");
 await show(grouped);
-await page.endHold();
 await hoverRow(untitled);
 await js(`(window.__grow = document.querySelector(${JSON.stringify(rowSel(untitled))}), window.__gacts = [...document.querySelectorAll(${JSON.stringify(rowSel(untitled) + ' .pn-act')})], 0)`);
 const gBefore = { places: await placesAll(), acts: await actsOf(untitled) };
@@ -358,7 +348,6 @@ check('a title that lands on a member row of a group keeps its element in the gr
 
 // Folded: the open row stays, and its title lands in place.
 await show(grouped);
-await page.endHold();
 await page.asReader(`(slk.pinnedList.enter('group:1'), slk.keyline())`);
 await sleep(60);
 await page.key('Enter');
@@ -377,7 +366,6 @@ await sleep(120);
 // The grouped row's menu: the group's item beside the title items, each
 // with its own key; Rename… there renames that row's thread.
 await show(grouped);
-await page.endHold();
 await page.asReader("(slk.pinned.view('slack'), true)");
 await hoverRow(untitled);
 await page.click(rowSel(untitled) + ' .pn-more');
@@ -542,7 +530,6 @@ uncovered.opened = posted(from, 'open-pinned-thread').length;
 uncovered.toast = await js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')");
 check('a click on the title the field covered, right after Esc closed it, is refused (the still time) and sends nothing',
   uncovered.waits > 300 && !uncovered.opened && /The page moved/.test(uncovered.toast), uncovered);
-await page.endHold();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

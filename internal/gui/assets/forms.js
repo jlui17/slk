@@ -58,7 +58,7 @@
   // slk takes forms for, as the answer to its last, threadpage_forms_fork.go).
   const late = slk.late('form', { asks: (a) => ['press', 'apphome-press', 'shortcut-run'].includes(a.type) || ((a.type === 'send' || a.type === 'reply') && slk.movesPlace(a)) });
   // The form closes on slk's answer to the reader's Submit, Cancel or Open
-  // in Slack: his keys go where the close leaves them (page.js, the hold).
+  // in Slack: his keys go where the close leaves them (page.js, choice).
   const closing = slk.late('form close', { asks: ['form-submit', 'form-close', 'form-open-in-slack'] });
   const keyOf = (ff) => `${ff.dataset.block}\n${ff.dataset.action}`;
 
@@ -298,7 +298,7 @@
   const layer = slk.layer({ name: 'form', label: 'a form', rank: slk.rank.viewer + 1, open: () => !shade.hidden, el: () => panel });
   // The keys' place names the form by its view and the step as the
   // reader reads it, so the app drawing another step is another target,
-  // and the same step drawn again is not (page.js, partsNow); the banner
+  // and the same step drawn again is not (page.js, partsNow); the page
   // names it by its title and its app.
   layer.ident = () => (shown && slot.firstElementChild ? `${shown.team} ${shown.view} ${slk.reading(slot.firstElementChild)}` : '');
   layer.title = () => shown?.title || '';

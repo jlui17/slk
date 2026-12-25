@@ -227,18 +227,13 @@ push('outcomes');
 await settle();
 check('a refusal says why under the list', (await L()).note === 'slk is writing a message in the terminal. Send it or press Esc there first.', await L());
 await shot(`${W}-list-refused.png`);
-// The request would have moved the keys, but slk refused it in its own
-// commit with its place as it was: the keys stay in the list (page.js,
-// settles).
-check('... and, slk\'s place as it was, holds nothing', !(await tab.js('slk.holding()')), await keyline());
 answer = { status: 503, body: 'slk is busy. Try again in a moment.', delay: 0 };
 await key('Enter');
 await settle();
 check('a refused POST says why under the list', (await L()).note === 'slk is busy. Try again in a moment.', await L());
-// In place (slk's place as it was), a refusal holds nothing: the list
-// says why, and his next key acts (design version 3, W5).
-check('... and, in place, holds nothing', !(await tab.js('slk.holding()')) && (await keyline())[0] === 'jk Move', await keyline());
-await tab.endHold();
+// In place (slk's place as it was), the list says why, and the key line
+// is still the list's (design version 3, W5).
+check('... and, in place, the key line is still the list\'s', (await keyline())[0] === 'jk Move', await keyline());
 answer = { status: 202, body: '', delay: 0 };
 
 // A message's keys do nothing in the list: i does not write there.

@@ -213,10 +213,6 @@ await key('q');
 state.scene = 'nothread';
 push(...ALL);
 await sleep(500);
-// The close pushed here names no request of his (the stub answers his
-// q with nothing), so the page takes it as slk's own, which holds his
-// keys now that they were in the thread: he ends the hold.
-await tab.endHold();
 await settle();
 check('the thread closed: the channel is seen', seen() === C, lastLook());
 state.scene = 'thread';
@@ -239,7 +235,7 @@ await settle();
 // ---------- mark unread ----------
 await click(`${cid(ids.card)} .body p`);
 let b = await bar(cid(ids.card));
-check('Mark unread has no button on the bar (its place is the More menu the page lacks)', !b.includes('mark-unread') && b.length > 0, { bar: b, banner: await tab.banner() });
+check('Mark unread has no button on the bar (its place is the More menu the page lacks)', !b.includes('mark-unread') && b.length > 0, { bar: b });
 await shot('1440-mark-unread-keyline.png');
 const kl = await keyline();
 check('the key line names U Mark unread', kl.includes('U Mark unread'), kl);

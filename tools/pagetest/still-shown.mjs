@@ -167,7 +167,6 @@ const burstRows = async (tag) => {
     await sleep(200);
     const r = { waitMs, waits, since, sent, clicks: await js('window.__againClicks'), toast: await js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')") };
     await page.asReader("(document.getElementById('probe-again')?.remove(), 0)");
-    await page.endHold();
     return r;
   };
   let soon;

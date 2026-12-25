@@ -12,8 +12,7 @@
 // leaves nothing behind, and runs the held callbacks: the markers paint
 // and their stamps come at a frame after the release, later than the
 // change's own paint, on the side that holds more. It gives the page's
-// clock at the release. owed says whether a paint is owed now
-// (slk.seenPaint gives a promise while it is).
+// clock at the release.
 export function paintHeld(js) {
   return {
     hold: () => js(`(() => {
@@ -34,6 +33,5 @@ export function paintHeld(js) {
       for (const f of h.frames) requestAnimationFrame(f);
       return performance.now();
     })()`),
-    owed: () => js('!!slk.seenPaint()'),
   };
 }

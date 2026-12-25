@@ -14,7 +14,6 @@ import path from 'node:path';
 import { state, s, js, recordSent, until, sel, isOpen, openForm, showView } from './layers/setup.mjs';
 import { done, sleep, fixture, windowAway } from './lib.mjs';
 
-const held = () => js('slk.holding()');
 const sent = () => js('sent.slice()');
 // What reached slk as a send or a reply since n: its type, where, and
 // its text. (The page-side record above also counts one the page itself
@@ -57,7 +56,6 @@ async function slkMoves() {
   console.log('INFO window focus events (isTrusted)', JSON.stringify(got.focus));
   check('he types, goes to another window, slk shows another thread, he comes back and types on and presses Enter: the page says nothing until he sends; his Enter is not sent, the box says where it would go, and keeps what he typed on, without what he typed for the first thread',
     !got.before.length && !got.sent.length && /^Not sent: this box now replies to .+\. Press Enter again to send\.$/.test(got.note) && got.box.includes('look today') && !got.box.includes('Thanks'), got);
-  await page.endHold();
 }
 
 // ---------- The window narrows inside his key ----------
@@ -90,7 +88,6 @@ async function slkMoves() {
   const got = { at, said: await said(), sent: (await sent()).slice(n0), thread: await boxText(), chan: await js(`document.querySelector('${chanBox}').value`) };
   check('i on a message of the conversation, and the window narrows while the key is down so the thread takes its place: the page says nothing of it, and his text and Enter send nothing to the thread',
     !got.said.length && !got.sent.includes('send') && !got.sent.includes('reply') && !got.thread.includes('on my way'), got);
-  await page.endHold();
   await reset({ w: 1100 });
   await reset({ w: 1440 });
   await slkLook(false);
@@ -112,7 +109,7 @@ async function slkMoves() {
   await until(() => js('!slk.chosen()?.waiting'), 2000);
   await caughtUp();
   state.answer = null;
-  const landed = { held: await held(), thread: await js("!!document.querySelector('#thread article.msg')") };
+  const landed = { thread: await js("!!document.querySelector('#thread article.msg')") };
   state.thread = false;
   s.push('head', 'thread', 'box');
   await caughtUp();
@@ -126,7 +123,6 @@ async function slkMoves() {
   const got = { landed, before, inBox, after: await said(), sent: sends(n0) };
   check('he opens a thread and slk shows it, then slk closes it: the page says nothing; his next i opens the conversation\'s box, and his text and Enter are sent to the conversation, once',
     landed.thread && !got.before.length && !got.after.length && got.inBox && got.sent.length === 1 && got.sent[0] === 'send C1/ "ok"', got);
-  await page.endHold();
 }
 
 // ---------- A form after a refusal ----------
@@ -178,9 +174,8 @@ const presses = () => s.posts.filter((p) => p.type === 'apphome-press');
   await caughtUp();
   await page.key('Enter');
   await sleep(150);
-  const got = { at: await rowAt(), held: await held(), presses: presses().slice(n0) };
+  const got = { at: await rowAt(), presses: presses().slice(n0) };
   check('the app draws its Home again with the selected button saying another thing in its place: the page says nothing, and Enter presses the button as it is drawn now, once', !(await said()).length && got.at === 'acts/take' && got.presses.length === 1 && got.presses[0].action === 'take' && got.presses[0].view === 'VH1', got);
-  await page.endHold();
   state.apphome = '';
 }
 // A row the app adds above the selected button moves no selection: Enter
@@ -194,8 +189,8 @@ const presses = () => s.posts.filter((p) => p.type === 'apphome-press');
   await caughtUp();
   await page.key('Enter');
   await sleep(150);
-  const got = { at: await rowAt(), held: await held(), presses: presses().slice(n0).map((p) => p.action) };
-  check('the app adds a row above the selected button: the selection stays on it, and Enter presses it, nothing held', JSON.stringify(got.presses) === '["take"]' && !got.held, got);
+  const got = { at: await rowAt(), presses: presses().slice(n0).map((p) => p.action) };
+  check('the app adds a row above the selected button: the selection stays on it, and Enter presses it', JSON.stringify(got.presses) === '["take"]', got);
   state.apphome = '';
 }
 // Another app's Home with the same title, shown in its place: the page
@@ -210,7 +205,7 @@ const presses = () => s.posts.filter((p) => p.type === 'apphome-press');
   await caughtUp();
   await page.key('Enter');
   await sleep(150);
-  const got = { held: await held(), presses: presses().slice(n0), title: await js("document.querySelector('.vhead .head-in')?.dataset.title") };
+  const got = { presses: presses().slice(n0), title: await js("document.querySelector('.vhead .head-in')?.dataset.title") };
   check('slk shows another app\'s Home with the same title in its place: the page says nothing, and Enter presses the button his keys are on in the Home that is shown, naming that Home, never the one shown before', !(await said()).length && got.title === 'Fixit' && got.presses.length === 1 && got.presses[0].channel === 'D2' && got.presses[0].view === 'VH2', got);
   state.apphome = '';
 }

@@ -76,8 +76,8 @@
   // A view slk shows or stops showing in the column on the reader's ask (a
   // row of the list, a conversation, a workspace, a jump, an app's tab)
   // moves the place of his keys with it while he waits for it (page.js,
-  // the hold): his next key goes there. One slk shows on its own holds the
-  // next key.
+  // choice): his next key goes there. One slk shows on its own says
+  // nothing, and his next key acts where his keys are then (W4).
   const asked = slk.late('view', { asks: ['open-view', 'open-conversation', 'switch-workspace', 'open-direct-message', 'jump', 'jump-to-mark', 'back-jump', 'open-search-result', 'pins-open', 'apphome-tab'] });
   let over = '';
   slk.marks.push({

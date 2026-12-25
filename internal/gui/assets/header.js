@@ -351,7 +351,7 @@
   // While the menu is open it takes the keys: ↑ ↓ (or j k) move, ↵ runs,
   // Esc closes, and an item's own key runs it.
   // Its items act on the column whose header opened it (menu.col).
-  const menuLayer = slk.layer({ name: 'commands', row: () => kb.el(), label: 'the commands menu', rank: slk.rank.menu, open: () => !menu.el.hidden, el: () => menu.el, repeats: ['j', 'k'], close: () => closeMenu(), origin: () => menu.col });
+  const menuLayer = slk.layer({ name: 'commands', row: () => kb.el(), label: 'the commands menu', rank: slk.rank.menu, open: () => !menu.el.hidden, el: () => menu.el, repeats: ['j', 'k'], close: () => closeMenu() });
   addEventListener('keydown', (e) => {
     if (slk.top() !== menuLayer || e.isComposing || e.metaKey || e.altKey || inField()) return;
     const k = (e.ctrlKey ? 'Ctrl+' : '') + (e.ctrlKey && e.key.length === 1 ? e.key.toUpperCase() : e.key);

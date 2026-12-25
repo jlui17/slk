@@ -1,15 +1,14 @@
 // A press outside a layer with nothing changed: held down for 0, 40, 150
 // or 700 ms before its release, or with his key y or j going down and up
-// while the button is down. Every time: no hold, and the layer's
+// while the button is down. Every time: the layer's
 // outsidePress row (a menu closes and nothing else happens; a question
 // closes and the press acts where it lands: the message is selected, the
 // link opens its tab, the reaction is sent, the list's row opens its
 // conversation, the box takes the cursor). A key during the press is
 // dropped with "Finish the click first." and does nothing else (y is
-// More's Copy text and the question's Remove). His next key holds
-// nothing. Every press comes after the page painted slk's answer to his
-// key (no request in flight, the answer painted: caughtUp and page.seen,
-// the walks' wait). The family that waits then waits out the still time
+// More's Copy text and the question's Remove). Every press comes after
+// the page painted slk's answer to his key (no request in flight:
+// caughtUp, the walks' wait). The family that waits then waits out the still time
 // of what the pointer is on; the family that does not wait presses with
 // no further delay (a quick press, and one with his y during it). Each
 // cell runs twice.
@@ -44,9 +43,8 @@
 // row's outcome. A cell
 // fails, saying the test missed its moment, when what it measures is not
 // the state it is built for: the target's stream (read before the key
-// and at the press) did not do what its group says, a paint was still
-// owed at a press at once, or the still time was over at a press at once
-// on what moved.
+// and at the press) did not do what its group says, or the still time
+// was over at a press at once on what moved.
 //
 // Before, the cell opened the layer with the opener's select and key at
 // once, so a press at once came inside or outside the still time of the
@@ -107,16 +105,14 @@ const MOVED = 'The page moved. Click again.';
 // scrolls is each stream's scroll position, by id.
 const scrolls = () => js("Object.fromEntries([...document.querySelectorAll('.stream')].map((s) => [s.id, s.scrollTop]))");
 const groups = { 'nothing changed': 0, 'the question fit, its stream still': 0, 'its stream scrolled, pressed at once': 0, 'its stream scrolled, pressed after the wait': 0 };
-// held: the cells whose press the page held (none may be).
-let held = 0;
 // pointOn is a point of the first of q's elements the pointer reaches
 // outside the top layer, with its message and stream.
 const POINT_ON = "(q) => { for (const e of document.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue; const x = Math.round(r.left + Math.min(r.width / 2, 40)), y = Math.round(r.top + Math.min(r.height / 2, 8)); const h = document.elementFromPoint(x, y); if (h && (e.contains(h) || h.contains(e)) && !slk.top()?.el?.()?.contains(h)) return { xy: [x, y], msg: e.closest('article.msg')?.id || '', stream: e.closest('.stream')?.id || '' }; } return null; }";
 const pointOn = (q) => js(`(${POINT_ON})(${JSON.stringify(q)})`);
 // atPress reads, in one call so that a press at once follows it at
 // once: the point on q, whether layer ln is open, each stream's scroll
-// position, whether a paint is owed, and the still time left at the point.
-const atPress = async (q, ln) => JSON.parse(await js(`(() => { const at = (${POINT_ON})(${JSON.stringify(q)}); return JSON.stringify({ at, open: slk.layers.some((l) => l.name === ${JSON.stringify(ln)} && l.open()), scrolls: Object.fromEntries([...document.querySelectorAll('.stream')].map((s) => [s.id, s.scrollTop])), owed: !!slk.seenPaint(), left: at ? slk.clickWaits(at.xy[0], at.xy[1]) || 0 : 0 }); })()`));
+// position, and the still time left at the point.
+const atPress = async (q, ln) => JSON.parse(await js(`(() => { const at = (${POINT_ON})(${JSON.stringify(q)}); return JSON.stringify({ at, open: slk.layers.some((l) => l.name === ${JSON.stringify(ln)} && l.open()), scrolls: Object.fromEntries([...document.querySelectorAll('.stream')].map((s) => [s.id, s.scrollTop])), left: at ? slk.clickWaits(at.xy[0], at.xy[1]) || 0 : 0 }); })()`));
 const isOpen = (ln) => js(`slk.layers.some((l) => l.name === ${JSON.stringify(ln)} && l.open())`);
 const cursorIn = (ln) => js(`slk.layers.some((l) => l.name === ${JSON.stringify(ln)} && l.open()) && !!slk.top()?.el?.()?.contains(document.activeElement)`);
 const hookToasts = () => js('(window.__toasts = [], window.__toastOwn || (window.__toastOwn = slk.toast, slk.toast = (...a) => (window.__toasts.push(String(a[0])), window.__toastOwn(...a))), 0)');
@@ -137,7 +133,6 @@ async function fresh(cell) {
   }
   if (!(await aFrame())) bad.push([cell, 'no frame in 10 s after the reload (the test browser)']);
   await reset({ thread: true, w: 1440 });
-  await page.endHold();
 }
 const selected = (col) =>js(`document.querySelector('${col} article.msg.sel')?.id || ''`);
 const focused = (q) => js(`document.activeElement === document.querySelector(${JSON.stringify(q)})`);
@@ -206,14 +201,13 @@ for (let round = 0; round < 2; round++) {
         // At once: the answer painted, and on what moved the still time not
         // over yet.
         if (!way.waits) {
-          const { owed, left } = m;
-          if (owed || (group === 'its stream scrolled, pressed at once' && !left)) {
-            bad.push([cell, `the test missed its moment: ${owed ? 'a paint was still owed at the press' : 'the still time was over at the press (0 ms left)'}`]);
+          if (group === 'its stream scrolled, pressed at once' && !m.left) {
+            bad.push([cell, 'the test missed its moment: the still time was over at the press (0 ms left)']);
             continue;
           }
           // The lib's press waits out the still time unless told the press
           // is meant inside it.
-          if (left) page.refusedPress('a press at once on what the layer\'s opening moved');
+          if (m.left) page.refusedPress('a press at once on what the layer\'s opening moved');
         }
         await mouseAt('mousePressed', at.xy, 1);
         if (way.key) {
@@ -225,7 +219,7 @@ for (let round = 0; round < 2; round++) {
         await mouseAt('mouseReleased', at.xy, 0);
         await sleep(400);
         await caughtUp();
-        const r = JSON.parse(await js("JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), held: slk.holding(), banner: slk.holding() ? document.getElementById('held')?.dataset.text.slice(0, 140) : '', toasts: window.__toasts })"));
+        const r = JSON.parse(await js("JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), toasts: window.__toasts })"));
         let sent = s.posts.slice(n0).map((p) => p.type).filter((t) => !quiet.has(t));
         let tabs = (await page.tabs()).length - tabs0;
         let chanNow = await selected('#col-chan');
@@ -233,16 +227,6 @@ for (let round = 0; round < 2; round++) {
         let inField = tg.field ? await focused(tg.field) : false;
         cells++;
         const why = [];
-        if (r.held) {
-          // After the paint nothing holds.
-          held++;
-          groups[group]++;
-          why.push(`held: ${r.banner}`);
-          console.log('CELL', cell, `[${group}]`, why.join('; '));
-          bad.push([cell, ...why]);
-          await page.endHold();
-          continue;
-        }
         const toasts = r.toasts.filter((t) => !(way.key && t === 'Finish the click first.'));
         if (way.key && !r.toasts.includes('Finish the click first.')) why.push('his key during the press was not answered "Finish the click first."');
         let after = { tabs, sent, chanNow, threadNow, inField };
@@ -260,8 +244,7 @@ for (let round = 0; round < 2; round++) {
           await mouseAt('mouseReleased', at.xy, 0);
           await sleep(400);
           await caughtUp();
-          const r2 = JSON.parse(await js("JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), held: slk.holding(), toasts: window.__toasts })"));
-          if (r2.held) why.push('the press after the wait held');
+          const r2 = JSON.parse(await js("JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), toasts: window.__toasts })"));
           if (r2.toasts.length) why.push(`the press after the wait toasts ${JSON.stringify(r2.toasts)}`);
           if (r2.open.includes(ln)) why.push('the layer stayed open after the press after the wait');
           after = { tabs: (await page.tabs()).length - tabs1, sent: s.posts.slice(n1).map((p) => p.type).filter((t) => !quiet.has(t)), chanNow: await selected('#col-chan'), threadNow: await selected('#col-main'), inField: tg.field ? await focused(tg.field) : false };
@@ -279,9 +262,6 @@ for (let round = 0; round < 2; round++) {
           if (tg.acts === 'opens its tab' ? tabs !== 1 : tabs) why.push(`${tabs} tabs opened`);
           if (tg.acts === 'takes the cursor' && !inField) why.push('the box has no cursor');
         }
-        await page.blankKey();
-        await page.ended();
-        if (await js('slk.holding()')) why.push(`his next key held: ${await js("document.getElementById('held')?.dataset.text.slice(0, 140)")}`);
         groups[group]++;
         console.log('CELL', cell, `[${group}]`, why.length ? why.join('; ') : 'ok');
         if (why.length) bad.push([cell, ...why]);
@@ -290,7 +270,7 @@ for (let round = 0; round < 2; round++) {
   }
 }
 const want = 2 * Object.values(stands).flat().length * Object.keys(targets).length * ways.length;
-console.log('INFO groups', JSON.stringify(groups), 'held', held);
-check(`(listed for reading) the cells by group: ${Object.entries(groups).map(([g, n]) => `${g} ${n}`).join(', ')}; held: ${held}`, true);
-check(`a press outside a layer after the page painted slk's answer, released after 0 to 700 ms or with his y or j during it, after the still time or at once: never holds, does what its outsidePress row says every time (a key during it dropped with "Finish the click first."), and his next key holds nothing; where the layer's opening scrolled the target's stream, a press at once is refused with the toast, sends nothing and leaves the layer open, and the same press after the wait does the row's outcome (${cells} of ${want} cells)`, !bad.length && cells === want && held === 0, bad.slice(0, 16));
+console.log('INFO groups', JSON.stringify(groups));
+check(`(listed for reading) the cells by group: ${Object.entries(groups).map(([g, n]) => `${g} ${n}`).join(', ')}`, true);
+check(`a press outside a layer after the page painted slk's answer, released after 0 to 700 ms or with his y or j during it, after the still time or at once: does what its outsidePress row says every time (a key during it dropped with "Finish the click first."); where the layer's opening scrolled the target's stream, a press at once is refused with the toast, sends nothing and leaves the layer open, and the same press after the wait does the row's outcome (${cells} of ${want} cells)`, !bad.length && cells === want, bad.slice(0, 16));
 done();

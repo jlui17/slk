@@ -98,7 +98,6 @@ const show = async (name, html = null) => {
     return document.querySelector('#session .sp-scroll')?.textContent === want.textContent;
   })()`));
   await sleep(120);
-  await page.endHold(); // slk drew another state under the reader's keys
   return drawn;
 };
 const frame = (n) => `stream-${String(n).padStart(2, '0')}`;
@@ -181,7 +180,6 @@ const turnOpen = () => js(`${TURN}?.open === true`);
 const folded = (ms = 1500) => until(async () => !(await turnOpen()), ms);
 const sized = async (w, h = 900) => {
   await page.size(w, h);
-  await page.endHold(); // a window made narrower holds the reader's next key
   await inPanel();
   await toEnd();
   await sleep(150);
@@ -676,7 +674,7 @@ const tabStops = async () => {
     await page.key('Tab');
     const on = await js(`(() => {
       const e = document.activeElement, name = e.tagName.toLowerCase() + (e.className ? '.' + String(e.className).split(' ')[0] : '');
-      return [!!e.closest('#session .sp-scroll'), slk.holding() ? 'held' : e.matches('summary.sp-turn') ? 'turn: ' + e.textContent : e.matches('summary') ? 'row' : name];
+      return [!!e.closest('#session .sp-scroll'), e.matches('summary.sp-turn') ? 'turn: ' + e.textContent : e.matches('summary') ? 'row' : name];
     })()`);
     if (on[0]) stops.push(on[1]);
     else left = on[1];
@@ -1136,12 +1134,10 @@ await shot('1440-to-end');
 {
   // 760 wide, where the panel is narrow: the same button over the same fade.
   await page.size(760, 900);
-  await page.endHold();
   await sleep(250);
   const narrow = { pill: await pill(), fade: await fade() };
   await shot('760-to-end');
   await page.size(1440, 900);
-  await page.endHold();
   await inPanel();
   await sleep(250);
   check('760 wide: the button stands 8 px over the box on its middle, and the transcript fades out above it as at 1440', narrow.pill.shows && narrow.pill.says === '4 new lines' && narrow.pill.over === 8 && Math.abs(narrow.pill.mid) <= 0.5 && clearOf(narrow.fade), narrow);

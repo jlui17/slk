@@ -309,7 +309,7 @@ await untilUndoActs();
 from = s.posts.length;
 await page.key('u');
 await settle();
-check('... and holds no key after it: u takes the mark back, and the page holds nothing', posts('undo-thread-move', from).length === 1 && !(await page.js('slk.holding()')), { posts: s.posts.slice(from), held: await page.banner() });
+check('... and his next key acts: u takes the mark back', posts('undo-thread-move', from).length === 1, { posts: s.posts.slice(from) });
 // The second click of a double-click on the button marks nothing more:
 // slk would refuse it over a row the first click marked ("That row does
 // not wait for you…"), and the page would print that above the Inbox.
@@ -378,9 +378,6 @@ await page.key('g');
 await page.key('Enter');
 await sleep(400);
 check('a refused open says why at the top of the Inbox, which stays', await text('.ibox-note, .inote-top') === busy && await visible('.ibox') && lastPost().type === 'inbox-open', await text('.inote-top'));
-// The open would have moved the keys; refused in place, it moved
-// nothing: nothing holds (page.js, chosen).
-check('... and, slk\'s place as it was, holds nothing', !(await page.js('slk.holding()')), await page.js("document.getElementById('hints').textContent"));
 
 // The feed again when the activity count moves while the Inbox shows.
 from = s.posts.length;
@@ -411,8 +408,6 @@ check('once slk has opened it, the Inbox goes', !await visible('.ibox') && !awai
 state.thread = ['C1', '20.0'];
 s.push(...all);
 await sleep(400);
-// slk showed another thread on its own: the reader's Esc goes on there.
-await page.endHold();
 await page.size(1440, 900);
 const strip = await page.js("(() => { const s = document.querySelector('.agent-strip'); return s && !s.hidden && { state: s.querySelector('.agent-box').dataset.state, word: s.querySelector('.agent-state').textContent, name: s.querySelector('.agent-name')?.textContent, title: s.querySelector('.agent-title')?.textContent, buttons: [...s.querySelectorAll('button')].map((b) => b.textContent) }; })()");
 check('a thread whose agent waits shows the strip: its state, the agent, the title, and Reply only (no Approve or Deny)',
@@ -468,8 +463,6 @@ check('a thread with no agent has no strip', !await visible('.agent-strip'));
 state.thread = null;
 s.push(...all);
 await sleep(300);
-// slk changed the thread on its own: the reader's Esc goes on.
-await page.endHold();
 
 // ---------- a click on a row, and the empty Inbox ----------
 await page.size(1440, 900);

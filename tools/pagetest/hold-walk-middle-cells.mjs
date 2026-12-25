@@ -21,7 +21,6 @@ const drop = async (x, y) => {
   await page.ended();
 };
 
-const held = () => js('slk.holding()');
 const keysIn = () => js('JSON.stringify(slk.keysIn())');
 const posts = (n0, ...types) => s.posts.slice(n0).filter((p) => types.includes(p.type));
 const centre = (selector) => js(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
@@ -32,7 +31,6 @@ const inReplyBox = async () => {
   await reset({ thread: true });
   await sel(`m-${P}`);
   await page.click('#box');
-  await page.endHold();
 };
 const raw = (type, key, code, vk) => page.cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk });
 // startIn puts his cursor in box with slk's keyboard on the column of the
@@ -53,7 +51,6 @@ const startIn = async (box, at, opts = {}) => {
   await sleep(60);
   await js(`(document.querySelector(${JSON.stringify(box)}).focus(), 0)`);
   await page.blankKey();
-  await page.endHold();
 };
 
 // slk's commit between his press's pointerdown and its click ends his
@@ -112,7 +109,6 @@ const startIn = async (box, at, opts = {}) => {
   await reset({ thread: true });
   await sel('c-5.0');
   await page.click('#col-chan textarea');
-  await page.endHold();
   otherThread();
   await caughtUp();
   await sleep(450);
@@ -128,7 +124,6 @@ const startIn = async (box, at, opts = {}) => {
   await reset({ thread: true });
   await sel('c-5.0');
   await page.click('#col-chan textarea');
-  await page.endHold();
   const k0 = await keysIn();
   const n0 = s.posts.length;
   let r = await centre('[id="c-5.0"] button.react');
@@ -148,20 +143,19 @@ const startIn = async (box, at, opts = {}) => {
   await page.ended();
   await sleep(150);
   const got = {
-    onIt, sent: s.posts.slice(n0).filter((p) => !['look', 'draft'].includes(p.type)).map((p) => p.type), held: await held(), toast: await toast(),
+    onIt, sent: s.posts.slice(n0).filter((p) => !['look', 'draft'].includes(p.type)).map((p) => p.type), toast: await toast(),
     keysIn: (await keysIn()) === k0, inBox: await js("document.activeElement === document.querySelector('#col-chan textarea')"), picker: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)'),
   };
-  check('a press released off its control does nothing: no request, no layer, no hold, no toast, the cursor and keysIn where they were',
-    got.onIt && !got.sent.length && !got.held && !got.toast && got.keysIn && got.inBox && !got.picker.length, got);
+  check('a press released off its control does nothing: no request, no layer, no toast, the cursor and keysIn where they were',
+    got.onIt && !got.sent.length && !got.toast && got.keysIn && got.inBox && !got.picker.length, got);
 }
 
 // A second key in the same frame as the first: each is judged in turn
-// (the first's end before the second's start), and neither holds.
+// (the first's end before the second's start).
 {
   const twoKeys = async (sameFrame) => {
     await reset({ thread: true });
     await sel(`m-${P}`);
-    await page.endHold();
     const from = await js("document.querySelector('#thread .msg.sel, #thread .msg[aria-selected=\"true\"]')?.id || slk.keyboardAt()");
     if (sameFrame) {
       await page.cdp('Runtime.evaluate', { expression: 'void 0' });
@@ -172,11 +166,11 @@ const startIn = async (box, at, opts = {}) => {
       await page.key('k');
     }
     await sleep(150);
-    return { held: await held(), at: await js('slk.keyboardAt()'), from };
+    return { at: await js('slk.keyboardAt()'), from };
   };
   const apart = await twoKeys(false);
   const together = await twoKeys(true);
-  check('a second key in the same frame as the first: both act, as two keys apart do, and neither holds', !apart.held && !together.held && together.at === apart.at && apart.at !== apart.from, { apart: apart.held, together: together.held, same: together.at === apart.at });
+  check('a second key in the same frame as the first: both act, as two keys apart do', together.at === apart.at && apart.at !== apart.from, { apart, together });
 }
 
 // slk's commit after his key's last event and before its end is judged:
@@ -187,7 +181,6 @@ const startIn = async (box, at, opts = {}) => {
 {
   await reset({ thread: true });
   await sel(`m-${P}`);
-  await page.endHold();
   const busy = page.cdp('Runtime.evaluate', { expression: '(() => { const t = performance.now(); while (performance.now() - t < 400); })()' });
   await sleep(50);
   const keys = page.blankKey();
@@ -247,7 +240,6 @@ for (const [name, box, at, col, type, pointed] of [
 {
   await reset({ thread: true });
   await sel(`m-${P}`);
-  await page.endHold();
   await startIn('#box', 'c-5.0');
   const target = await js(`(() => { const m = [...document.querySelectorAll('#thread article.msg')].find((x) => x.id !== 'm-${P}') || document.getElementById('m-${P}'); return m.id; })()`);
   const r = await centre(`[id="${target}"] .body p`);
@@ -255,19 +247,19 @@ for (const [name, box, at, col, type, pointed] of [
   await page.mouse(r[0], r[1], true);
   await sleep(150);
   const n0 = s.posts.length;
-  const got = { aimed, selected: await js("document.querySelector('#thread .msg.sel, #thread article.msg[aria-selected=\"true\"]')?.id || ''"), col: await js('slk.col?.id'), held: await held() };
+  const got = { aimed, selected: await js("document.querySelector('#thread .msg.sel, #thread article.msg[aria-selected=\"true\"]')?.id || ''"), col: await js('slk.col?.id') };
   await page.key('Enter');
   await sleep(200);
   got.opened = posts(n0, 'open-thread').map((p) => `${p.channel}/${p.thread}/${p.message}`);
   check('a click on a thread message\'s text from the reply box (the cursor put there with a channel message selected) selects that message, and Enter opens no channel message\'s thread',
-    got.aimed === target && got.selected === target && got.col === 'thread' && !got.held && got.opened.every((o) => o.includes(P)), { target, ...got });
+    got.aimed === target && got.selected === target && got.col === 'thread' && got.opened.every((o) => o.includes(P)), { target, ...got });
 }
 
 // A press on a message's text that selects nothing: the browser lets go
 // of his box at its mousedown, and the press ends with the cursor on the
 // body. Held 150 ms (the box's blur moves the text, so it is released off
 // it) and dragged over the text to copy it, from the reply box with slk's
-// keyboard column either way: nothing holds, the keys are in the
+// keyboard column either way: the keys are in the
 // message's column, and a drag leaves its text selected.
 for (const [name, at, how] of [
   ['held 150 ms', `m-${P}`, 'held'],
@@ -286,23 +278,21 @@ for (const [name, at, how] of [
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r[2], y: r[1], button: 'left', clickCount: 1 });
   await page.ended();
   await sleep(150);
-  const got = { from, held: await held(), text: await js("getSelection().toString().length"), keysIn: JSON.parse(await keysIn())?.part, col: await js('slk.col?.id'), toast: await toast() };
-  check(`a press on a thread message's text ${name} from the reply box (slk's column the ${from}): nothing holds, his keys are in the thread${how === 'drag' ? ', and the text he dragged over is selected' : ''}`,
-    !got.held && got.keysIn === 'thread' && got.col === 'thread' && !/moved/.test(got.toast) && (how !== 'drag' || got.text > 0), got);
-  await page.endHold();
+  const got = { from, text: await js("getSelection().toString().length"), keysIn: JSON.parse(await keysIn())?.part, col: await js('slk.col?.id'), toast: await toast() };
+  check(`a press on a thread message's text ${name} from the reply box (slk's column the ${from}): his keys are in the thread${how === 'drag' ? ', and the text he dragged over is selected' : ''}`,
+    got.keysIn === 'thread' && got.col === 'thread' && !/moved/.test(got.toast) && (how !== 'drag' || got.text > 0), got);
 }
 
 // The key line's Esc hint, pressed from the reply box, is his Esc: his
-// keys go to slk's keyboard column, and nothing holds.
+// keys go to slk's keyboard column.
 for (const at of [`m-${P}`, 'c-5.0']) {
   await startIn('#box', at);
   const from = await js('slk.col?.id');
   const r = await js("(() => { const e = [...document.querySelectorAll('#keyline button')].find((b) => /Esc/.test(b.textContent)); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left + Math.min(b.width / 2, 40)), Math.round(b.top + b.height / 2)]; })()");
   await page.mouse(r[0], r[1], true);
   await sleep(150);
-  const got = { from, held: await held(), keysIn: JSON.parse(await keysIn())?.part, inBox: await js("document.activeElement === document.getElementById('box')") };
-  check(`the key line's Esc pressed from the reply box (slk's column the ${from}): his keys go to the ${from}, and nothing holds`, !got.held && !got.inBox && got.keysIn === from, got);
-  await page.endHold();
+  const got = { from, keysIn: JSON.parse(await keysIn())?.part, inBox: await js("document.activeElement === document.getElementById('box')") };
+  check(`the key line's Esc pressed from the reply box (slk's column the ${from}): his keys go to the ${from}`, !got.inBox && got.keysIn === from, got);
 }
 
 // write is his next write: i (unless a box has the cursor), text, Enter;
@@ -316,7 +306,6 @@ const write = async () => {
   await caughtUp();
   return posts(n0, 'send', 'reply').map((p) => `${p.channel}/${p.thread || ''}`);
 };
-const banner = async () => ((await page.banner())?.text || '').replace(/\n/g, ' / ');
 
 // slk's data while his button is down on what is no control (a thread
 // message's text, the thread's title), from the reply box, released 50
@@ -347,13 +336,13 @@ for (const [what, selector] of [["a thread message's text", `#thread [id="m-${P}
       await sleep(200);
       await caughtUp();
       const notice = (words) => words.filter((w) => !/^The page moved\./.test(w));
-      const got = { from, held: await held(), said: await said(), inBox: await js("document.activeElement === document.getElementById('box')") };
+      const got = { from, said: await said(), inBox: await js("document.activeElement === document.getElementById('box')") };
       got.wrote = await write();
       got.saidAfter = await said();
       got.note = await js("(() => { const n = slk.boxes.find((x) => x.area.id === 'box')?.note; return n && n.getClientRects().length ? n.textContent : ''; })()");
       if (change === 'the thread drawn again') {
         check(`slk's data while his button is down on ${what} (the thread drawn again, released after ${ms} ms), from the reply box: the page says nothing, and his write goes to the thread`,
-          from === 'thread' && !got.held && !got.said.length && got.wrote.length === 1 && got.wrote[0] === `C1/${P}`, got);
+          from === 'thread' && !got.said.length && got.wrote.length === 1 && got.wrote[0] === `C1/${P}`, got);
       } else if (got.inBox) {
         check(`slk's data while his button is down on ${what} (another thread put there, released after ${ms} ms), from the reply box, the cursor still in it: the page says nothing of slk's move, and his write is not sent the first time: the box says where it would go`,
           from === 'thread' && !notice(got.said).length && !got.wrote.length && /^Not sent: this box now replies to .+\. Press Enter again to send\.$/.test(got.note), got);
@@ -364,14 +353,13 @@ for (const [what, selector] of [["a thread message's text", `#thread [id="m-${P}
         check(`slk's data while his button is down on ${what} (another thread put there, released after ${ms} ms), from the reply box, the press having taken the cursor out of it: the page says nothing of slk's move, his i opens the box of the thread shown, and his write goes to that thread`,
           from === 'thread' && !notice(got.said).length && !notice(got.saidAfter).length && !got.note && got.wrote.length === 1 && got.wrote[0] === `C1/${OTHER}`, got);
       }
-      await page.endHold();
     }
   }
 }
 
 // slk's data while his button is down on a box, from a message selected
 // with no box (the cursor on the body), the data that column drawn again:
-// nothing he chose moved, so nothing holds, the release leaves the cursor
+// nothing he chose moved, so the release leaves the cursor
 // in the box he pressed and slk's keyboard in its column, and his write
 // goes there. The rest of the press is judged against where his keys were
 // when it started (the selected message), never against the box his own
@@ -396,20 +384,18 @@ for (const [sn, at] of [['a channel message', 'c-5.0'], ['a thread message', `m-
       await page.ended();
       await sleep(200);
       await caughtUp();
-      const got = { startOk, held: await held(), banner: await banner(), cursorInBox: await js(`document.activeElement === document.querySelector(${JSON.stringify(box)})`), col: await js("slk.col?.id || ''") };
-      if (got.held) await page.endHold();
+      const got = { startOk, cursorInBox: await js(`document.activeElement === document.querySelector(${JSON.stringify(box)})`), col: await js("slk.col?.id || ''") };
       got.wrote = await write();
-      check(`slk's data while his button is down on ${bn}, from ${sn} selected with no box (that column drawn again, released after ${ms} ms): nothing holds, the cursor is in the box, slk's keyboard is in its column, and his write goes there`,
-        startOk && !got.held && got.cursorInBox && got.col === col && got.wrote.length === 1 && got.wrote[0] === wrote, got);
-      await page.endHold();
+      check(`slk's data while his button is down on ${bn}, from ${sn} selected with no box (that column drawn again, released after ${ms} ms): the cursor is in the box, slk's keyboard is in its column, and his write goes there`,
+        startOk && got.cursorInBox && got.col === col && got.wrote.length === 1 && got.wrote[0] === wrote, got);
     }
   }
 }
 
 // A press on a column's title or its empty ground, from the box of the
 // other column while slk's keyboard column is the one he presses in or
-// not: his keys go to the column he pressed in, nothing holds, and his
-// write goes there.
+// not: his keys go to the column he pressed in, and his write goes
+// there.
 const groundOf = (id) => `(() => { const c = document.getElementById('${id}'); const s = c.closest('.stream') || c; const r = s.getBoundingClientRect(); return [Math.round(r.left + r.width * 0.9), Math.round(r.bottom - 6)]; })()`;
 const titleOf = (selector) => `(() => { const b = document.querySelector('${selector}').getBoundingClientRect(); return [Math.round(b.left + 10), Math.round(b.top + b.height / 2)]; })()`;
 for (const [what, find, start, box, at, place] of [
@@ -426,12 +412,10 @@ for (const [what, find, start, box, at, place] of [
   await page.mouse(r[0], r[1], true);
   await sleep(200);
   await caughtUp();
-  const got = { from, under, held: await held(), keysIn: JSON.parse(await keysIn())?.part, col: await js('slk.col?.id') };
-  if (got.held) await page.endHold();
+  const got = { from, under, keysIn: JSON.parse(await keysIn())?.part, col: await js('slk.col?.id') };
   got.wrote = await write();
-  check(`a press on ${what} from ${start} (slk's column the ${from}): nothing holds, and his write goes to the column he pressed in`,
-    !got.held && got.wrote.length === 1 && got.wrote[0] === place, got);
-  await page.endHold();
+  check(`a press on ${what} from ${start} (slk's column the ${from}): his write goes to the column he pressed in`,
+    got.wrote.length === 1 && got.wrote[0] === place, got);
 }
 
 // At 760 the page shows the thread alone. An act that selects a message
@@ -451,17 +435,14 @@ for (const [what, act] of [
   await reset({ thread: true, w: 760 });
   await sel('c-5.0');
   await caughtUp();
-  await page.endHold();
   const from = await js("[slk.col?.id, !!slk.col?.closest('#col-chan, #col-main')?.getClientRects().length, document.activeElement?.tagName]");
   await act();
   await sleep(200);
   await caughtUp();
-  const got = { from, held: await held(), col: await js('slk.col?.id'), shows: await js('!!slk.col?.closest("#col-chan, #col-main")?.getClientRects().length') };
-  if (got.held) await page.endHold();
+  const got = { from, col: await js('slk.col?.id'), shows: await js('!!slk.col?.closest("#col-chan, #col-main")?.getClientRects().length') };
   got.wrote = await write();
   check(`at 760, a channel message selected leaves slk's keyboard in the thread, and ${what} keeps his keys there, never in the hidden column, and his write goes there`,
-    from[0] === 'thread' && from[1] && from[2] === 'BODY' && !got.held && got.col === 'thread' && got.shows && got.wrote.length === 1 && got.wrote[0] === `C1/${P}`, got);
-  await page.endHold();
+    from[0] === 'thread' && from[1] && from[2] === 'BODY' && got.col === 'thread' && got.shows && got.wrote.length === 1 && got.wrote[0] === `C1/${P}`, got);
 }
 await slkLook(false);
 await reload();
@@ -479,14 +460,13 @@ for (const [box, at, col] of [['#box', 'c-5.0', 'thread'], ['#col-chan textarea'
   const before = await js('slk.col?.id');
   await page.click(box);
   await sleep(150);
-  const got = { before, after: await agreed(), held: await held() };
+  const got = { before, after: await agreed() };
   await page.key('Escape');
   await sleep(150);
   got.keysIn = JSON.parse(await keysIn())?.part;
   got.esc = await js('slk.col?.id');
   check(`a click into the ${col === 'thread' ? 'reply' : 'message'} box with a message of the other column selected puts slk's keyboard in the ${col}, and his Esc leaves his keys there`,
-    before !== col && got.after[0] === col && got.after[1] === col && !got.held && got.keysIn === col && got.esc === col, got);
-  await page.endHold();
+    before !== col && got.after[0] === col && got.after[1] === col && got.keysIn === col && got.esc === col, got);
 }
 {
   await reset({ thread: true });
@@ -494,10 +474,9 @@ for (const [box, at, col] of [['#box', 'c-5.0', 'thread'], ['#col-chan textarea'
   const r = await centre('#box');
   await drop(r[0], r[1]);
   await sleep(150);
-  const got = { after: await agreed(), held: await held() };
+  const got = { after: await agreed() };
   check('a drop into the reply box with slk\'s keyboard on the channel: when the box has the cursor, slk\'s keyboard is in the thread',
-    !got.held && (got.after[0] === '' || got.after[1] === 'thread'), got);
-  await page.endHold();
+    (got.after[0] === '' || got.after[1] === 'thread'), got);
 }
 {
   await startIn('#box', 'c-5.0');
@@ -507,31 +486,27 @@ for (const [box, at, col] of [['#box', 'c-5.0', 'thread'], ['#col-chan textarea'
   const opened = await js('slk.layers.filter((l) => l.open()).map((l) => l.name)');
   await page.key('Escape');
   await sleep(200);
-  const got = { from, opened, after: await agreed(), held: await held() };
+  const got = { from, opened, after: await agreed() };
   check('a layer opened from the reply box (the cursor put there with a channel message selected) that gives the cursor back to it when Esc closes it leaves slk\'s keyboard in the thread',
-    from[0] === 'thread' && from[1] === 'thread' && opened.length > 0 && got.after[0] === 'thread' && got.after[1] === 'thread' && !got.held, got);
-  await page.endHold();
+    from[0] === 'thread' && from[1] === 'thread' && opened.length > 0 && got.after[0] === 'thread' && got.after[1] === 'thread', got);
 }
 
 // A press on empty ground outside the columns (the channel list's) takes
-// the cursor nowhere: the box keeps it, and nothing holds.
+// the cursor nowhere: the box keeps it.
 {
   await reset({ thread: true });
   await sel('c-5.0');
   await page.click('#box');
-  await page.endHold();
   const r = await js("(() => { const c = document.getElementById('list'); if (!c?.getClientRects().length) return null; const b = c.getBoundingClientRect(); const x = Math.round(b.left + b.width * 0.5), y = Math.round(b.top + b.height * 0.8); const t = document.elementFromPoint(x, y); return t && !t.closest('button, a, input, textarea, select, label, summary, [role=\"button\"], .lrow') ? [x, y] : null; })()");
   const got = { point: r };
   if (r) {
     await page.mouse(r[0], r[1], true);
     await sleep(200);
     got.inBox = await js("document.activeElement === document.getElementById('box')");
-    got.held = await held();
     got.wrote = await write();
   }
-  check('a press on the channel list\'s empty ground from the reply box: the box keeps the cursor, nothing holds, and his write goes to the thread',
-    !!r && got.inBox && !got.held && got.wrote.length === 1 && got.wrote[0] === `C1/${P}`, got);
-  await page.endHold();
+  check('a press on the channel list\'s empty ground from the reply box: the box keeps the cursor, and his write goes to the thread',
+    !!r && got.inBox && got.wrote.length === 1 && got.wrote[0] === `C1/${P}`, got);
 }
 
 // In a column slk changed while his keys were in the other column's box,
@@ -547,7 +522,6 @@ for (const [box, at, what, change, col, name, target] of [
   await sel(at);
   await page.click(box);
   await caughtUp();
-  await page.endHold();
   change();
   await caughtUp();
   await sleep(200);
@@ -571,7 +545,6 @@ for (const [box, at, what, change, col, name, target] of [
   check(`slk changes ${what} while his keys are in ${box === '#box' ? 'the reply box' : 'the message box'}: the page says nothing, his first press on an author there opens the card, asked for what shows there now, and its Esc closes it`,
     !first.length && !firstPress.said.length && firstPress.open.includes('profile') && firstPress.asked.length === 1 && firstPress.asked[0] === target && !firstPress.afterEsc.said.length && !firstPress.afterEsc.open.length,
     { first, firstPress });
-  await page.endHold();
 }
 await reset();
 
@@ -579,7 +552,7 @@ await reset();
 // would: from a selected thread message he presses down on a channel
 // message's text, presses i and lets go. The press lands in the column he
 // pressed in, so i opens the channel's box there; the release lands nothing
-// more (the channel message is not selected), and nothing holds.
+// more (the channel message is not selected).
 {
   await reset({ thread: true });
   await sel(`m-${P}`);
@@ -593,14 +566,13 @@ await reset();
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 1 });
   await sleep(250);
   await caughtUp();
-  const got = { held: await held(), inBox: await js("document.activeElement === document.querySelector('#col-chan textarea')"), col: await js('slk.col?.id'), picked: await js("document.querySelector('#channel .msg.sel')?.id || ''"), pickedBefore };
+  const got = { inBox: await js("document.activeElement === document.querySelector('#col-chan textarea')"), col: await js('slk.col?.id'), picked: await js("document.querySelector('#channel .msg.sel')?.id || ''"), pickedBefore };
   check("i while his button is down on a channel message's text, from a selected thread message: i opens the channel's box, slk's keyboard is in the channel, and the release selects nothing",
-    !got.held && got.inBox && got.col === 'channel' && got.picked === pickedBefore, got);
-  await page.endHold();
+    got.inBox && got.col === 'channel' && got.picked === pickedBefore, got);
 }
 
-// A form slk opens over his box, with nothing else changed: he ends that
-// hold, and his Esc closes the form and holds nothing; the cursor is back
+// A form slk opens over his box, with nothing else changed: his Esc
+// closes the form; the cursor is back
 // in his box, and his keys are where he put them (gate 9 (b), its
 // simplest case).
 {
@@ -620,7 +592,6 @@ await reset();
     await reset({ thread: true });
     await enter();
     await caughtUp();
-    await page.endHold();
     const was = await keysIn();
     openForm();
     await until(() => js("slk.layers.some((l) => l.name === 'form' && l.open())"), 2000);
@@ -639,7 +610,6 @@ await reset();
     await sel(`m-${P}`);
     await page.key('i');
     await caughtUp();
-    await page.endHold();
     const was = await keysIn();
     openForm();
     await until(() => js("slk.layers.some((l) => l.name === 'form' && l.open())"), 2000);

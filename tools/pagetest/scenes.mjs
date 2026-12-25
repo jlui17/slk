@@ -69,13 +69,10 @@ const by = (prefix, ts) => `[id="${prefix}-${ts}"]`;
 const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
 const where = () => js(`document.getElementById('frame').classList.contains('list-keys') ? 'list' : slk.col.id`);
 function answer(id, st, why = '') { state.outcomes.push([id, st, why]); push('outcomes'); }
-// A scene is slk changing the page under the reader, which holds his keys
-// when it moved slk's place: he goes on, unless keep (the check looks at
-// the hold).
-async function scene(name, keep = false) { state.scene = name; state.over = {}; push(...ALL); await sleep(400); if (!keep) await tab.endHold(); }
-// A reload after slk moved opens held (page.js keeps the counter of his
-// last choice for the tab): he goes on.
-async function reload() { posts.length = 0; state.outcomes = []; state.edit = ''; await tab.open(pageURL); await tab.seen(); await tab.endHold(); }
+// A scene is slk changing the page under the reader.
+async function scene(name) { state.scene = name; state.over = {}; push(...ALL); await sleep(400); }
+// A reload (page.js keeps the counter of his last choice for the tab).
+async function reload() { posts.length = 0; state.outcomes = []; state.edit = ''; await tab.open(pageURL); await tab.seen(); }
 
 await size(1440, 900);
 await tab.open(pageURL);
@@ -210,9 +207,8 @@ if (run('keyline')) {
   await key('?');
   check('in a box, ? types a ?', (await js(`document.querySelector('#col-chan .dock textarea').value`)) === '?' && (await js(`!document.querySelector('.allkeys') || document.querySelector('.allkeys').hidden`)), null);
   await key('Escape');
-  // The close-thread refusal shows under the thread's header, whole. q
-  // moves the keys, but refused in place it moved nothing: nothing holds.
-  await scene('thread', true);
+  // The close-thread refusal shows under the thread's header, whole.
+  await scene('thread');
   // slk opened the thread over the box the reader left the keys in: the
   // page says nothing of it, and his q below is the thread's.
   check('760: slk\'s thread over the channel box says nothing of it', !/Keys held|slk moved|on its own/.test(await js('document.body.innerText')));
@@ -226,7 +222,6 @@ if (run('keyline')) {
   const right = await js(`(() => { const n = document.querySelector('#col-main .head-note'); const c = document.getElementById('col-main').getBoundingClientRect(); const r = n?.getBoundingClientRect(); return { text: n?.textContent || '', whole: !!r && r.width > 0 && r.right <= c.right && n.scrollWidth <= n.clientWidth + 1, keyline: document.getElementById('keyline').textContent }; })()`);
   check('760: a refusal of q shows whole under the thread\'s header, and, slk\'s place as it was, holds nothing', right.text.startsWith('slk is writing') && right.whole && !right.keyline.startsWith('Keys held'), right);
   await shot('760-keyline-refusal.png');
-  await tab.endHold();
   autoAnswer = true;
   await size(1440, 900);
   await reload();
@@ -350,14 +345,8 @@ if (run('states')) {
     await size(w, h);
     await scene('thread');
     // The bar over a run's later message (the line above it is long).
-    // A scene before this one had no thread: this one is new to him, and
-    // his click arriving in it holds the keys until he goes on.
     await click(`${by('m', ids.reply)} .body p`);
     await sleep(150);
-    if (await js('slk.holding()')) {
-      await tab.endHold();
-      await click(`${by('m', ids.reply)} .body p`);
-    }
     await shot(`${w}-bar-on-run.png`);
     // The picker on the newest reply, near the box, whole once slk has
     // fed the emoji list again after the page's first search drew it (slk
@@ -394,7 +383,6 @@ if (run('states')) {
     answer(posts.at(-1).id, 'failed', 'Slack did not open the thread (ratelimited).');
     // The open moves the keys: its failure holds them until he goes on.
     await sleep(200);
-    await tab.endHold();
     autoAnswer = true;
     await click(`${by('c', ids.own)} .body p`);
     await key('E');

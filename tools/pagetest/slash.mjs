@@ -10,7 +10,6 @@ import { state, s, js, until } from './layers/setup.mjs';
 import { done, sleep } from './lib.mjs';
 
 const CHAN_BOX = '#col-chan textarea';
-const held = () => js('slk.holding()');
 const waiting = () => js('slk.chosen()?.waiting || ""');
 const placeKey = () => js('slk.keyboardAt()');
 const shown = () => js("document.querySelector('#channel .msgs')?.dataset.thread || ''");
@@ -18,7 +17,7 @@ const boxText = (sel) => js(`document.querySelector('${sel}').value`);
 const settled = async () => {
   await caughtUp();
   await sleep(150);
-  return { held: await held(), waiting: await waiting(), same: (await js('slk.chosen()?.key || ""')) === (await placeKey()), shown: await shown() };
+  return { waiting: await waiting(), same: (await js('slk.chosen()?.key || ""')) === (await placeKey()), shown: await shown() };
 };
 // sending has the reader type text into the box sel and press Enter; slk
 // answers the send or reply with answer(b), and the id comes back.
@@ -51,7 +50,6 @@ const switches = (id) => {
   s.push('channel-head', 'channel', 'channel-box', 'outcomes', { by: id, place: s.place + 1 });
 };
 const back = async () => {
-  await page.endHold();
   Object.assign(state, { conv: 'C1', th: '' });
 };
 
@@ -74,7 +72,7 @@ const back = async () => {
   check('... and the line says Sending…', during.line.join(' ').includes('Sending…'), during.line);
   await until(async () => (await shown()) === 'C2/', 3000);
   const got = await settled();
-  check('/open lands in the send\'s own commit, moving slk\'s place: it is his, nothing held, and the keys act where it left them', !got.held && !got.waiting && got.same && got.shown === 'C2/', got);
+  check('/open lands in the send\'s own commit, moving slk\'s place: it is his, and the keys act where it left them', !got.waiting && got.same && got.shown === 'C2/', got);
   await back();
 }
 
@@ -89,7 +87,7 @@ const back = async () => {
   await until(async () => !(await waiting()), 2000);
   const got = await settled();
   const note = await js("document.querySelector('#col-chan .dock .box ~ .note:not(.fnote)').textContent");
-  check('/open #nowhere refused in its own commit, slk\'s place as it was: nothing held, the keys act where he was, and slk\'s reason shows under the box', !got.held && !got.waiting && got.same && (await placeKey()).includes('col-chan>textarea') && got.shown === 'C1/' && note === why, { ...got, note, id });
+  check('/open #nowhere refused in its own commit, slk\'s place as it was: the keys act where he was, and slk\'s reason shows under the box', !got.waiting && got.same && (await placeKey()).includes('col-chan>textarea') && got.shown === 'C1/' && note === why, { ...got, note, id });
   await back();
 }
 
@@ -103,7 +101,7 @@ const back = async () => {
   });
   const p = s.posts.find((b) => b.id === id);
   await caughtUp();
-  check(`"${text}" is no slash command to slk (parseSlashCommand): a plain send, nothing waits for it`, p?.text === text && !(await js('slk.movesPlace(' + JSON.stringify(p) + ')')) && !(await waiting()) && !(await held()), { p, waiting: await waiting() });
+  check(`"${text}" is no slash command to slk (parseSlashCommand): a plain send, nothing waits for it`, p?.text === text && !(await js('slk.movesPlace(' + JSON.stringify(p) + ')')) && !(await waiting()), { p, waiting: await waiting() });
   await back();
 }
 
@@ -120,7 +118,7 @@ const back = async () => {
   const ln = await line();
   await until(async () => (await shown()) === 'C2/', 3000);
   const got = await settled();
-  check('/open #launches in the thread\'s box: a reply slk runs as a command, the keys wait for it (Sending…), and it lands as his', p?.type === 'reply' && w === id && ln.join(' ').includes('Sending…') && !got.held && !got.waiting && got.same, { p, w, ln, ...got });
+  check('/open #launches in the thread\'s box: a reply slk runs as a command, the keys wait for it (Sending…), and it lands as his', p?.type === 'reply' && w === id && ln.join(' ').includes('Sending…') && !got.waiting && got.same, { p, w, ln, ...got });
   await back();
 }
 
@@ -144,7 +142,7 @@ const sentSince = (n) => s.posts.slice(n).filter((p) => !['draft', 'look', 'comp
   state.answer = null;
   const sent = sentSince(n0);
   const got = await settled();
-  check('slk\'s rule, the stub\'s default: /open settles in the commit of its switch; "hello" 150 ms after goes to C2, where the page shows him', sent.join('|') === 'send C1/ /open #launches|send C2/ hello' && !got.held && got.shown === 'C2/', { sent, ...got });
+  check('slk\'s rule, the stub\'s default: /open settles in the commit of its switch; "hello" 150 ms after goes to C2, where the page shows him', sent.join('|') === 'send C1/ /open #launches|send C2/ hello' && got.shown === 'C2/', { sent, ...got });
   await back();
 }
 // slk's split order, named (splitSettle): Slack's answer settles /open

@@ -82,7 +82,6 @@ const editNow = () => js(`(() => { const a = document.querySelector('.editor tex
 async function again() {
   await js('(sessionStorage.clear(), 0)');
   await page.reload();
-  await page.endHold();
 }
 // saveEdit opens the edit of his message, as slk serves it, and saves it
 // as text; it gives the save's request.
@@ -152,7 +151,6 @@ await applied(s.process);
 const after = { note: await noteUnder('m-3.0'), waits: await js('slk.chosen()?.waiting || ""') };
 check('slk started again before it opened the edit: the message says so under it', after.note === restartWords, after.note);
 check('his keys wait for it no longer', after.waits === '', after.waits);
-await page.endHold();
 await page.asReader("select(document.getElementById('m-3.0'))");
 await key('E');
 await sleep(100);
@@ -177,7 +175,6 @@ const lost = { box: await boxNow(), msgs: await unsentNow() };
 check('slk started again before it said how the reply ended: his message says No answer, never Not sent, and under his words that it may have gone through, in the words every sender gets',
   JSON.stringify(lost.msgs) === JSON.stringify([{ words: 'Shipping the copy fix today.', mark: 'No answer', why: unknownSend }]), lost.msgs);
 check('the box is as it was: his words are not put back by themselves, one Enter from a second message', !lost.box.readOnly && lost.box.value === '' && lost.box.send === 'Send' && lost.box.note === '', lost.box);
-await page.endHold();
 await page.click('#thread .unsent-msgs .putback');
 await sleep(450);
 if (!(await js('document.activeElement === box'))) await page.click('#box');
@@ -276,7 +273,6 @@ check('... and when slk says done the box is as after any reply, with one reply 
 // An emptied outcomes part says nothing about what slk keeps: the wait
 // goes on, and nothing says slk let go of the request.
 await page.reload();
-await page.endHold();
 await page.asReader("select(document.getElementById('m-3.0'))");
 await key('E');
 await sleep(100);

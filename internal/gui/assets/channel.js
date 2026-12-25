@@ -45,8 +45,8 @@ function chanTarget(msg) {
 // newest message (a question closing under the last one): the browser
 // pulls the scroll up to keep it in range, and a scroll up that ends at
 // the bottom is never the reader's. Nor does the column getting taller
-// and a little shorter again at once under that reader (the box closing
-// as a hold's banner comes in): the scroll the browser pulled up is then
+// and a little shorter again at once under that reader: the scroll the
+// browser pulled up is then
 // short of the bottom when its event comes, before the page has kept the
 // place (slk.heightDue). A column too short to scroll asks on a wheel up.
 function older() {

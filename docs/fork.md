@@ -6764,8 +6764,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     measured.
   - **A menu cannot be left out of the rule** (`static.mjs`). What a
     press outside a layer does is read from `outsidePress` by the
-    layer's name, and `static.mjs` holds that table, `layerKinds` and
-    `layerActs` to the names it reads in the source. So a layer is
+    layer's name, and `static.mjs` holds that table and `layerKinds`
+    to the names it reads in the source. So a layer is
     named with a string where it registers, its name first, and
     `static.mjs` fails one whose name it cannot read. Why: the
     sidebar's five menus (a row's "…", Snooze until, the sessions list,
@@ -7310,20 +7310,39 @@ The frame (`index.html`, `page.css`, `page.js`):
       (`markActed`): a key and each of its repeats, a press, a paste, a
       drop, a composition and each of its steps, text put in with no
       key.
-      *What the writers still keep, and no longer decide.* `choice`
+      *What the writers still keep, and what it decides.* `choice`
       also keeps what he approved, part by part (`approved`, with
       `approved.keysIn`, the ground focus he last put his keys in,
       which only `land` writes, from a declaration: each act's own,
       each request's in `landings`, and `groundMoves`, `namesPlace`,
       `slashMoves` and `threadsViewMoves` for what a request may
-      change), the ground parts a layer's acts work on (`layerActs`),
-      the part a layer was opened on (`originOf`, `originAt`,
-      `pressedPart`) and slk's count of moves of his keys
-      (`keysMovedBySlk`, `mayTake`). This bookkeeping fed the hold's
-      gate. It still stands in `page.js` and `static.mjs` still pins
-      its tables, but it decides nothing a reader sees: `choice.follows`
-      approves every part at his next act. It goes in a follow-up
-      change.
+      change) and slk's count of moves of his keys (`keysMovedBySlk`,
+      `mayTake`). It stops no key: `choice.follows` approves every
+      part the page shows. It decides three things. A reload puts his
+      keys back in the ground part `keysIn` names, when that part
+      still shows the same target (`firstPaint`). It says which writer
+      writes. `actEnds` (W1) writes only where the part his keys end
+      in is approved; where it is not, `judgeEnd` has the choice
+      follow and writes the end again, at that same end, unless the
+      act was refused. `moverCommit`, `terminalCommit`, `ownCommit`
+      and `pressAnswered` (W2, W3, W6, W9) write only when the gate
+      admitted just before their commit (`seen.admitted`, which asks
+      approval; W9 asks it of the place after as well). `windowMoves`
+      and `givenBack` (W7, W8) write only in a part he approved
+      (`mayTake`). A writer that writes nothing leaves `chosen` as it
+      was, and `choice.follows` takes the place at his next act. And
+      the record of names never lets go of a target he approved
+      (`keptNameKeys`), so the send guard's words name it as before.
+      What only the hold's gate read is gone: the ground parts a
+      layer's acts work on (`layerActs`, `actsOnParts`), the part a
+      layer was opened on (`originOf`, `originAtOpen`, `originAt`,
+      `openerNow`, `pressedPart`, `dispatchedOn`, `dispatchOver`, and
+      the `origin` a layer could declare), the count of his wheel
+      turns in a place (`wheels`), the marks of a layer closed or a
+      width moved since he chose (`closedLayer`, `widthMoved`, with
+      `closedLayerNow` and `widthMovedNow`), and `choice`'s handing
+      out of `groundOk` and `closedOverNow`, which only `choice`
+      asks. `static.mjs` fails a script that names one of them.
       *Every request names the counter.* Every request the page sends
       names `chosen.gen` as `place` (an upload as `place.process` and
       `place.n` in its query), and slk refuses one whose counter is not
@@ -7422,8 +7441,7 @@ The frame (`index.html`, `page.css`, `page.js`):
       takes any key; its line says so). A layer gives the cursor back
       on close to where it was before the layer opened
       (`giveFocusBack`), also when slk opens and closes it of its own
-      accord; a layer's origin is recorded once, as a part's name, as
-      it opens (`originAt`), so no redraw can empty it. Esc with a
+      accord. Esc with a
       layer on top and the cursor outside it still closes that layer
       (one rule by the layer stack, not each layer's listener on its
       own element). Every walk checks the rule after each key and press
@@ -7625,10 +7643,8 @@ The frame (`index.html`, `page.css`, `page.js`):
       action gives it a row (`rows`). `wire.mjs` holds its counter rule
       and its order to slk's, and counts the table's anyCounter and
       quiet fields a second way, so the stub's reader of the table
-      misses no row. The checks' own helpers of the hold are kept as
-      no-ops until the follow-up change takes their calls out
-      (`page.banner()`, `page.endHold()`, `page.holdSig()`), and
-      `b.seen` only brings a page behind another tab to the front.
+      misses no row. `b.seen` only brings a page behind another tab to
+      the front.
     Not covered: `moves` is the page tests' list until slk serves it
     with each update's author (the commits of one update applied as one,
     each saying which request made it): until then an apply that
@@ -10840,16 +10856,13 @@ Actions, one list of what can run (`palette.js`, `palette.css`,
   under a shade of its own (`.palette-shade`: Jump's shade stays Jump's
   alone, which a script that looks for it relies on).
   A press outside closes it (`outsidePress`). Its Enter acts on the
-  ground parts, so the hold judges it as an act on every ground part
-  (`layerActs`' default): slk showing another thread under the open list
-  holds Enter. The still rule is each action's own (the panel's Allow
+  ground parts as they are when he presses it: slk showing another
+  thread under the open list says nothing, and Enter acts on that
+  thread. The still rule is each action's own (the panel's Allow
   refuses a card that just changed, from the list as from `y`). The
   generated layer walks cover it through `layers/setup.mjs`, and the
-  hold walk through its field's row in `holdwalk/table.mjs`, beside
-  Jump's. Unlike Jump, whose act names only the conversation picked,
-  ending the hold that slk's change under it started approves what is
-  under it, so closing it then holds nothing more, as with the command
-  line.
+  walk of slk's moves through its field's row in `holdwalk/table.mjs`,
+  beside Jump's.
 - **The sidebar and the Claude Code panel keep the keyboard under a
   layer's field.** Both left on any cursor going into a field, so Jump
   or this list, closed with Esc, left the keyboard in neither. They now
@@ -20730,7 +20743,8 @@ things after slk answers, so:
   `lettersArriveLater`, which holds because Settings swallows every
   key it does not claim (`layers-keys` walks it), so the new `r` takes
   a key that did nothing. One that goes with another slk's change
-  holds his next key, as any place that changed under him.
+  says nothing: his next key does what that key does in the place as
+  it is then.
 - What a request of his changes is drawn in the commit that settles the
   request (`slk.track`), which the page counts as his: a removed
   theme's tile goes and the cursor takes the stop in its place; an

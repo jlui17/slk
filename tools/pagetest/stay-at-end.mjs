@@ -214,7 +214,6 @@ const load = async (from = {}) => {
   if (!loaded) await page.open(s.url);
   loaded = true;
   await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(KEY)} && !!document.querySelector('#pinned .pn-row') && document.querySelectorAll('#thread article.msg').length === ${(threadHTML().match(/<article /g) || []).length}`));
-  await page.endHold();
   await still();
 };
 

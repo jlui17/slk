@@ -9,7 +9,6 @@ import fs from 'node:fs';
 import { state, s, js, recordSent, until, sel, P, isOpen, openForm, openFormAsked } from './layers/setup.mjs';
 import { done, sleep, fixture, BLANK } from './lib.mjs';
 
-const held = () => js('slk.holding()');
 const OTHER = '1796299000.000100'; // the thread slk shows instead (layers/setup.mjs)
 const sent = () => js('sent.slice()');
 const chosenKey = () => js('slk.chosen()?.key || ""');
@@ -169,12 +168,11 @@ await sleep(250);
 const waiting = { line: await line(), waits: await js('slk.chosen()?.waiting || ""'), sent: (await sent()).slice(w0) };
 check('his own switch: a key before slk answers does nothing, and the line says "Opening…" with Esc', JSON.stringify(waiting.line) === JSON.stringify(['Opening…', 'Esc Stop waiting']) && !!waiting.waits && !waiting.sent.length, waiting);
 await page.key('Escape');
-check('... Esc stops waiting: the keys act where they are, nothing held', !(await js('slk.chosen()?.waiting || ""')) && !(await held()) && (await chosenKey()) === (await placeKey()), { chosen: await js('slk.chosen()'), held: await held() });
+check('... Esc stops waiting: the keys act where they are', !(await js('slk.chosen()?.waiting || ""')) && (await chosenKey()) === (await placeKey()), { chosen: await js('slk.chosen()') });
 state.answer = null;
 
 // His own switch, then typing: what he presses before slk answers does
-// nothing, and once slk shows the conversation the keys act there,
-// nothing held.
+// nothing, and once slk shows the conversation the keys act there.
 await reset();
 let switchId = '';
 state.answer = (b) => b.type === 'open-conversation' && (switchId = b.id, state.outcomes.push([b.id, 'pending']), s.push('outcomes'), true);
@@ -191,23 +189,23 @@ s.push('channel', 'channel-box', 'outcomes');
 await caughtUp();
 await until(() => js('!slk.chosen()?.waiting'), 1500);
 await page.key('j');
-const landed = { held: await held(), waits: await js('slk.chosen()?.waiting || ""'), before: stopWhileWaiting, after: await js('slk.list.stop()'), chosen: await chosenKey(), now: await placeKey() };
-check('his own switch, then keys: the one before slk answers does nothing, and once slk shows the conversation the next acts there, nothing held',
-  stopWhileWaiting === stopAtClick && !landed.held && !landed.waits && landed.after !== landed.before && landed.chosen === landed.now, { stopAtClick, ...landed });
+const landed = { waits: await js('slk.chosen()?.waiting || ""'), before: stopWhileWaiting, after: await js('slk.list.stop()'), chosen: await chosenKey(), now: await placeKey() };
+check('his own switch, then keys: the one before slk answers does nothing, and once slk shows the conversation the next acts there',
+  stopWhileWaiting === stopAtClick && !landed.waits && landed.after !== landed.before && landed.chosen === landed.now, { stopAtClick, ...landed });
 state.conv = 'C1';
 
 // slk refusing such a request in its own commit, slk's place as it was,
-// moved nothing: nothing holds, the keys act where he was, and slk's
+// moved nothing: the keys act where he was, and slk's
 // reason shows under the list. In a commit that moved slk's place, the
-// same: nothing holds, and slk's reason shows under the list.
+// same: slk's reason shows under the list.
 await reset();
 state.refuse = (t) => t === 'open-conversation';
 await page.click('#list .lrow[data-id="C2"]');
 await until(() => js('!slk.chosen()?.waiting'), 1500);
 await caughtUp();
 await sleep(200);
-check('his own switch that slk refuses, slk\'s place as it was: nothing holds, the keys act where he was, and slk\'s reason shows under the list',
-  !(await held()) && (await chosenKey()) === (await placeKey()) && (await js(`[...document.querySelectorAll('.ls-note')].map((n) => n.textContent).join('')`)) === 'The check refused it.', { held: await held(), line: await line(), note: await js(`[...document.querySelectorAll('.ls-note')].map((n) => n.textContent)`) });
+check('his own switch that slk refuses, slk\'s place as it was: the keys act where he was, and slk\'s reason shows under the list',
+  (await chosenKey()) === (await placeKey()) && (await js(`[...document.querySelectorAll('.ls-note')].map((n) => n.textContent).join('')`)) === 'The check refused it.', { line: await line(), note: await js(`[...document.querySelectorAll('.ls-note')].map((n) => n.textContent)`) });
 await reset();
 // The refusal's commit moves slk's place: the request named the counter
 // slk had, so its stale check (refusesStale) passes it, and the target
@@ -228,7 +226,7 @@ state.refuse = null;
 
 // slk letting go of its outcome (it keeps only its last ones) before it
 // said how the request ended, slk's place as it was: it moved nothing (a
-// move moves slk's counter), so nothing holds, and its sender says so
+// move moves slk's counter), and its sender says so
 // under the list, once (page.js, settleLost; the key line's toast is for
 // a request no sender follows).
 await reset();
@@ -243,15 +241,14 @@ s.push('outcomes');
 await until(() => js('!slk.chosen()?.waiting'), 1500);
 await sleep(200);
 {
-  const said = { held: await held(), note: await js(`[...document.querySelectorAll('.ls-note')].map((n) => n.textContent).join('')`), toast: await js("document.querySelector('#keyline .toast:not([hidden])')?.title || ''") };
-  check('his own switch whose outcome slk lets go of before it ended, slk\'s place as it was: nothing holds, the keys act where he was, and the list says once that slk did not say how it ended', !said.held && (await chosenKey()) === (await placeKey()) && said.note === 'slk did not say how this ended. It may have gone through: check before you do it again.' && !said.toast, said);
+  const said = { note: await js(`[...document.querySelectorAll('.ls-note')].map((n) => n.textContent).join('')`), toast: await js("document.querySelector('#keyline .toast:not([hidden])')?.title || ''") };
+  check('his own switch whose outcome slk lets go of before it ended, slk\'s place as it was: the keys act where he was, and the list says once that slk did not say how it ended', (await chosenKey()) === (await placeKey()) && said.note === 'slk did not say how this ended. It may have gone through: check before you do it again.' && !said.toast, said);
 }
 
-// ---------- Plain flows hold nothing ----------
+// ---------- Plain flows ----------
 
 // Typing in the box while messages arrive in its thread.
 await reset();
-const h0 = await js('slk.holds()');
 await page.click('#box');
 for (const ch of 'on it') {
   await page.type(ch);
@@ -261,11 +258,11 @@ for (const ch of 'on it') {
 }
 await caughtUp();
 await page.type('!');
-check('typing in the box while slk changes other parts holds nothing, and every letter lands', (await js('slk.holds()')) === h0 && (await js("document.getElementById('box').value")) === 'on it!', { holds: await js('slk.holds()'), value: await js("document.getElementById('box').value") });
+check('typing in the box while slk changes other parts: every letter lands', (await js("document.getElementById('box').value")) === 'on it!', { value: await js("document.getElementById('box').value") });
 
 // His own switch by Enter in the channel list, then keys at once: the
 // one before slk answers does nothing, and once slk shows the
-// conversation the next acts there, nothing held.
+// conversation the next acts there.
 await reset();
 let enterId = '';
 state.answer = (b) => b.type === 'open-conversation' && ((enterId = b.id), state.outcomes.push([b.id, 'pending']), s.push('outcomes'), true);
@@ -283,9 +280,9 @@ s.push('channel', 'channel-box', 'outcomes');
 await caughtUp();
 await until(() => js('!slk.chosen()?.waiting'), 1500);
 await page.key('j');
-const enterLanded = { from: enterFrom, waiting: enterWaiting, after: await js('slk.list.stop()'), held: await held(), chosen: await chosenKey(), now: await placeKey() };
-check('his own switch by Enter in the list, then keys: the one before slk answers does nothing, and once slk shows the conversation the next acts, nothing held',
-  enterFrom === 'r:C2' && enterWaiting === 'r:C2' && enterLanded.after !== 'r:C2' && !enterLanded.held && enterLanded.chosen === enterLanded.now, enterLanded);
+const enterLanded = { from: enterFrom, waiting: enterWaiting, after: await js('slk.list.stop()'), chosen: await chosenKey(), now: await placeKey() };
+check('his own switch by Enter in the list, then keys: the one before slk answers does nothing, and once slk shows the conversation the next acts',
+  enterFrom === 'r:C2' && enterWaiting === 'r:C2' && enterLanded.after !== 'r:C2' && enterLanded.chosen === enterLanded.now, enterLanded);
 state.conv = 'C1';
 
 // Tab through an app's form, typing in each field it reaches.
@@ -293,27 +290,17 @@ state.conv = 'C1';
   await reset();
   await openFormAsked();
   await page.click('#ff-0');
-  const h1 = await js('slk.holds()');
   const went = [];
   for (let i = 0; i < 4; i++) {
     await page.type('x');
     await page.key('Tab');
     went.push(await focusName());
   }
-  check('Tab through an app\'s form, typing in each field: nothing holds, and the cursor stays in the form', (await js('slk.holds()')) === h1 && !(await held()) && (await js("document.querySelector('.form-shade').contains(document.activeElement)")), { went, held: await held() });
+  check('Tab through an app\'s form, typing in each field: the cursor stays in the form', (await js("document.querySelector('.form-shade').contains(document.activeElement)")), { went });
   state.form = '';
   s.push('form');
   await caughtUp();
 }
-
-// A wheel turn and then a click on a message.
-await reset();
-await wheel(-200);
-await sleep(200);
-await page.click(`[id="m-${P}"] .body`, { scroll: true });
-await sleep(100);
-await page.key('j');
-check('a wheel turn, then a click on a message, then a key: nothing is held', (await js('slk.holds()')) === h0 || !(await held()), { held: await held() });
 
 // A double click selects a word.
 await reset();
@@ -326,18 +313,7 @@ for (const n of [1, 2]) {
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: n });
 }
 await sleep(100);
-await page.key('j');
-check('a double click selects a word, and the next key is not held', !(await held()) && (await js('getSelection().toString().trim().length')) > 0, { held: await held(), sel: await js('getSelection().toString()') });
-
-// Opening and closing a layer fast.
-await reset();
-await sel(`m-${P}`);
-for (let i = 0; i < 3; i++) {
-  await page.key('?');
-  await page.key('Escape');
-}
-await page.key('j');
-check('opening and closing All keys three times fast, then a key: nothing is held', !(await held()), { held: await held(), line: await line() });
+check('a double click selects a word', (await js('getSelection().toString().trim().length')) > 0, { sel: await js('getSelection().toString()') });
 
 // The completion list the box opens on ':' is the reader's own.
 await reset();
@@ -347,16 +323,14 @@ await page.key('s');
 await page.key('m');
 await sleep(300);
 await page.key('i');
-check('typing ":sm" opens the emoji list over the box, and typing on holds nothing', !(await held()) && (await js("document.getElementById('box').value")).startsWith(':smi'), { held: await held(), value: await js("document.getElementById('box').value") });
+check('typing ":sm" opens the emoji list over the box, and what he types on goes into the box', (await js("document.getElementById('box').value")).startsWith(':smi'), { value: await js("document.getElementById('box').value") });
 
 // ---------- A refusal slk answers with a question ----------
 // A click or Enter on a channel mention asks slk to open the channel;
 // slk refusing it because he is not in it is answered by the join
 // question (channelmention.js). That question, asked on the request's own
-// token in the apply of slk's answer, is where his act led: nothing
-// holds. Any other refusal of a request that moves the keys holds with
-// slk's reason, and so does one a question asked on no token of his
-// comes with.
+// token in the apply of slk's answer, is where his act led. Any
+// other refusal of a request that moves the keys shows slk's reason.
 const joinAsk = 'You are not in that channel. slk joins it only after you confirm.';
 // refuseOpen has slk answer the next open of a mention 150 ms later,
 // refused with reason; it resolves once slk has answered.
@@ -402,13 +376,13 @@ secondIn();
 await answered;
 await caughtUp();
 await sleep(100);
-check('Enter on a channel mention, a second Enter 50 ms later, then slk refuses it as he is not in the channel: the join question is open and unanswered, and nothing holds',
-  (await joinOpen()) && joins() === joins0 && !(await held()) && meanwhile[0] === 'Opening…' && (await chosenKey()) === (await placeKey()),
-  { open: await joinOpen(), joins: joins() - joins0, held: await held(), meanwhile, line: await line() });
+check('Enter on a channel mention, a second Enter 50 ms later, then slk refuses it as he is not in the channel: the join question is open and unanswered',
+  (await joinOpen()) && joins() === joins0 && meanwhile[0] === 'Opening…' && (await chosenKey()) === (await placeKey()),
+  { open: await joinOpen(), joins: joins() - joins0, meanwhile, line: await line() });
 await page.key('Escape');
 
 // A refusal answered with no question, in its own commit with slk's
-// place as it was: nothing moved, so nothing holds, and slk's reason
+// place as it was: nothing moved, and slk's reason
 // shows under the message. One whose commit moved slk's place does the
 // same.
 const noteSays = (t) => js(`[...document.querySelectorAll('.note')].some((n) => n.textContent.includes(${JSON.stringify(t)}))`);
@@ -419,8 +393,8 @@ await page.key('Enter');
 await answered;
 await caughtUp();
 await sleep(300);
-check('a refusal of a request that moves the keys, answered with no question, slk\'s place as it was: nothing holds, and slk\'s reason shows under the message',
-  !(await held()) && (await noteSays('Slack could not open it (channel_not_found).')) && (await chosenKey()) === (await placeKey()), { held: await held(), line: await line() });
+check('a refusal of a request that moves the keys, answered with no question, slk\'s place as it was: slk\'s reason shows under the message',
+  (await noteSays('Slack could not open it (channel_not_found).')) && (await chosenKey()) === (await placeKey()), { line: await line() });
 await reset();
 await onMention();
 answered = refuseOpen('Slack could not open it (channel_not_found).', null, { place: s.place + 1 });

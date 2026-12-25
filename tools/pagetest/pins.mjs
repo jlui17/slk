@@ -174,9 +174,6 @@ const e = posts('pins-open')[1];
 check('Enter, held too, asks slk once to open the pin, naming its row', posts('pins-open').length === 2 && e?.in === '' && e.list === 'pins' && e.index === 0 && e.key === PIN && e.channel === 'C1', { e, n: posts('pins-open').length });
 check('the view closes once slk opened it', await until(async () => !(await covered())));
 check('the page selects the pinned message', await until(() => js(`document.querySelector('.msg.sel')?.id === 'c-${PIN}'`)), await js("document.querySelector('.msg.sel')?.id"));
-// Enter still held as slk's answer lands: a repeat before the page
-// painted it holds the keys, and he goes on.
-await page.endHold();
 
 // ---------- a refusal ----------
 state.answer = ['refused', 'That pin is no longer in the list. Open the pins again.'];
@@ -199,9 +196,6 @@ await page.key('j');
 check('... and the next j moves the keyboard down a row and types nothing in the filter', (await at()) === 'Refund Desk' && (await js("document.querySelector('.pins-filter input').value")) === '', await at());
 await page.key('k');
 state.answer = ['done', ''];
-// Opening a pin moves the keys, but slk refused it in its own commit with
-// its place as it was: the keys stay in the view (page.js, settles).
-check('... and, slk\'s place as it was, holds nothing', !(await js('slk.holding()')), await keyline());
 
 // ---------- a file and a bookmark to the web open in a new tab ----------
 const tabs = (await page.tabs()).length;
@@ -241,10 +235,9 @@ check('Esc closes the view', await until(async () => !(await covered())));
 // ---------- no conversation: nothing opens ----------
 const asked = posts('pins-list').length;
 await js("document.getElementById('channel').replaceChildren(Object.assign(document.createElement('div'), { className: 'msgs' }))");
-// The conversation went with no act of his: his next key shows the hold,
-// and he goes on.
+// The conversation went with no act of his: a key of his own first, as
+// a reader who looks before he presses p.
 await page.asReader('0');
-await page.endHold();
 await page.key('p');
 await sleep(150);
 check('with no conversation shown, p says so and asks nothing', !(await covered()) && posts('pins-list').length === asked && (await js("document.querySelector('.move-note')?.textContent")).includes('Open a conversation'));
@@ -253,7 +246,6 @@ check('with no conversation shown, p says so and asks nothing', !(await covered(
 s.push('channel');
 await sleep(300);
 await page.asReader("slk.focusColumn(document.getElementById('channel'))");
-await page.endHold(); // the conversation came back with no act of his
 await page.key('B');
 await until(async () => (await at()) !== '');
 await page.key('j');
@@ -292,9 +284,7 @@ await until(async () => !(await covered()));
 state.thread = true;
 s.push('thread');
 await until(() => js("!!document.getElementById('m-9.1')"));
-await page.endHold(); // slk opened the thread on its own: the reader goes on
 await page.asReader("(() => { const el = document.getElementById('m-9.0'); slk.focusColumn(document.getElementById('thread')); select(el); slk.keyline(); })()");
-await page.endHold(); // his keys arrive in that thread, which he has not approved: he goes on again
 const fromThread = [];
 for (const k of ['p', 'B']) {
   await page.key(k);

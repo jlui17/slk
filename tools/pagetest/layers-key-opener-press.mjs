@@ -3,7 +3,7 @@
 // run inside his key, the made case: page.asReader), by his press on its
 // button, or by his key (More's M), then his Enter or his press on the
 // row his keys are on (both act on one row), with nothing changed. Each
-// sends its request once, nothing holds, and his keys end where the
+// sends its request once, and his keys end where the
 // other way leaves them. Before page.js gave the cursor up as such a
 // menu closes with nowhere to give it back (giveFocusBack), the press
 // left it on the hidden row, read as the ground column, and held "slk
@@ -38,7 +38,6 @@ for (const m of MENUS) {
       for (let rep = 0; rep < reps; rep++) {
         Object.assign(state, { team: 'T1', conv: 'C1', thread: true, th: '', view: '' });
         await reset({ thread: true, w: 1440 });
-        await page.endHold();
         await sel(m.msg);
         await opener(m);
         await caughtUp();
@@ -52,10 +51,9 @@ for (const m of MENUS) {
         }
         await sleep(400);
         await caughtUp();
-        const r = { menu: m.name, opener: on, way, rep, open, sent: s.posts.slice(n0).map((p) => p.type).filter((t) => t === m.type), held: await js('slk.holding()'), banner: ((await page.banner())?.text || '').replace(/\n/g, ' / ').slice(0, 160), keys: JSON.parse(await js('JSON.stringify(keyboardAt().focus)')) };
+        const r = { menu: m.name, opener: on, way, rep, open, sent: s.posts.slice(n0).map((p) => p.type).filter((t) => t === m.type), keys: JSON.parse(await js('JSON.stringify(keyboardAt().focus)')) };
         console.log('INFO', JSON.stringify(r));
         rows.push(r);
-        for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
         await page.key('Escape');
         // slk answers the act's request before the next act asks for the
         // same thing: the stub leaves one that moves nothing pending, and
@@ -85,7 +83,6 @@ async function answer(n0, type) {
   const open = async () => { await sel(m.msg); await press(m.key); await caughtUp(); await sleep(300); };
   Object.assign(state, { team: 'T1', conv: 'C1', thread: true, th: '', view: '' });
   await reset({ thread: true, w: 1440 });
-  await page.endHold();
   const n0 = s.posts.length;
   await open();
   const rest = await row();
@@ -101,16 +98,16 @@ async function answer(n0, type) {
   const at = await rowAt();
   if (at) await page.mouse(at[0], at[1], true);
   await sleep(300);
-  const during = { sent: copies() - c0, open: await js('slk.top()?.name || ""'), held: await js('slk.holding()') };
+  const during = { sent: copies() - c0, open: await js('slk.top()?.name || ""') };
   await answer(n0, 'copy');
   await sleep(200);
   const answered = await row();
   await page.key('Enter');
   await sleep(400);
   await caughtUp();
-  const after = { sent: copies() - c0, open: await js('slk.top()?.name || ""'), held: await js('slk.holding()') };
-  check("More's Copy text, pressed again while slk has not answered the first copy: the row carries the sign of that press, Enter and a press on it send nothing more and the menu stays; once slk answered, the sign is gone and Enter copies again and closes the menu; nothing holds",
-    rest && !rest.busy && first - s.posts.slice(0, n0).filter((p) => p.type === 'copy').length === 1 && waiting?.busy && waiting.arc && during.sent === 0 && during.open === 'more' && !during.held && answered && !answered.busy && after.sent === 1 && after.open !== 'more' && !after.held,
+  const after = { sent: copies() - c0, open: await js('slk.top()?.name || ""') };
+  check("More's Copy text, pressed again while slk has not answered the first copy: the row carries the sign of that press, Enter and a press on it send nothing more and the menu stays; once slk answered, the sign is gone and Enter copies again and closes the menu",
+    rest && !rest.busy && first - s.posts.slice(0, n0).filter((p) => p.type === 'copy').length === 1 && waiting?.busy && waiting.arc && during.sent === 0 && during.open === 'more' && answered && !answered.busy && after.sent === 1 && after.open !== 'more',
     { rest, first, waiting, during, answered, after });
   await page.key('Escape');
 }
@@ -120,7 +117,7 @@ for (const g of groups) {
   const keyRows = rs.filter((r) => r.way === 'Enter');
   const pressRows = rs.filter((r) => r.way !== 'Enter');
   const where = (r) => `${r.keys.part} ${r.keys.at}`;
-  check(`${g}: his Enter and his press on the row his keys are on each send once and hold nothing, and his keys end in the same place (${rs.length} acts)`,
-    rs.length === 2 * reps && rs.every((r) => r.open.length && r.sent.length === 1 && !r.held) && pressRows.every((r) => where(r) === where(keyRows[0])), rs);
+  check(`${g}: his Enter and his press on the row his keys are on each send once, and his keys end in the same place (${rs.length} acts)`,
+    rs.length === 2 * reps && rs.every((r) => r.open.length && r.sent.length === 1) && pressRows.every((r) => where(r) === where(keyRows[0])), rs);
 }
 done();

@@ -85,11 +85,6 @@ const until = async (fn, ms = 3000) => {
 };
 const posted = (from, type) => s.posts.slice(from).filter((p) => !type || p.type === type);
 const toastsSaid = () => js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')");
-// holdEnded ends a hold that stands, as the reader does, saying which.
-const holdEnded = async (where) => {
-  const b = await page.banner();
-  if (await page.endHold()) console.log(`INFO a hold stood ${where}: ${JSON.stringify(b)}`);
-};
 const clearSaid = () => js("(document.querySelectorAll('#keyline .toast').forEach((t) => (t.hidden = true)), 0)");
 const away = async () => {
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: 500 });
@@ -184,7 +179,6 @@ check('with the move\'s toast and a word of slk\'s showing, a confirmation is sa
 // Both are closed here, so the move's toast still shows for what follows.
 await js("(document.querySelector('#toasts .toast-card .toast-x').click(), slk.untoast(), 0)");
 
-await holdEnded('---------- Undo, by click and by key ');
 // ---------- Undo, by click and by key ----------
 let from = s.posts.length;
 if (t1?.undo) await page.click('#pn-toast .pn-undo');
@@ -193,7 +187,6 @@ const clicked = posted(from, 'undo-thread-move');
 const [rc, rt] = notice.ring.split('/');
 check('a click on Undo sends the undo of that notice\'s move, for its thread', clicked.length === 1 && clicked[0].move === notice.id && clicked[0].channel === rc && clicked[0].thread === rt, posted(from));
 
-await holdEnded("u from the thread's column, and from ");
 // u from the thread's column, and from the sidebar, while a toast shows.
 await show(day);
 await show(another(noticeRow, notice.id + 1, 'Settled'));
@@ -279,7 +272,6 @@ if (look === 't3') {
   await away();
 }
 
-await holdEnded('The cursor stays in the box through a');
 // The cursor stays in the box through a toast and its Undo.
 await asReaderIn("(document.getElementById('box').focus(), true)");
 await page.type('the dock');
@@ -294,7 +286,6 @@ check('a toast and a click on its Undo leave the cursor and the text in the box'
 await asReaderIn("(() => { const b = document.getElementById('box'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); b.blur(); return true; })()");
 await show(day);
 
-await holdEnded('---------- how long it stays --------');
 // ---------- how long it stays ----------
 await away();
 const t0 = Date.now();
@@ -318,7 +309,6 @@ const closed = !(await toast());
 check('a toast goes about 5 s after it shows; the pointer on it holds it, and it goes after the time it had left once the pointer leaves; its close button takes it away at once',
   stayed >= 4500 && stayed <= 6500 && stillThere && after >= 2000 && after <= 6000 && closed, { stayed, stillThere, after, closed });
 
-await holdEnded('---------- the still rule ----------');
 // ---------- the still rule ----------
 // undoPoint is where Undo shows on a toast (learned once, then gone).
 await show(day);
@@ -341,7 +331,6 @@ const coverAt = learned ? await js(`(() => {
 // presses there ms after the frame that shows its toast: what the still
 // rule said there, what was sent, and what the key line said.
 const arrive = async (html, ms, { first = null } = {}) => {
-  await page.endHold();
   await away();
   if (first) {
     await show(first);
@@ -375,7 +364,6 @@ const arrive = async (html, ms, { first = null } = {}) => {
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 1 });
   await sleep(250);
   const out = { ms, waits: drawn.waits, after: Math.round((await js('window.__press')) - drawn.at), sent: posted(from).map((p) => `${p.type} ${p.move ?? ''}`.trim()), said: await toastsSaid() };
-  await page.endHold();
   await show(day);
   return out;
 };
@@ -402,7 +390,6 @@ if (at) {
   // the message it covered counts as just uncovered.
   for (const ms of coverAt ? [30, 120] : []) {
     const at = coverAt;
-    await page.endHold();
     await away();
     await show(another(noticeRow, notice.id + 50 + ms, 'Settled'));
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] });
@@ -424,7 +411,6 @@ if (at) {
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 1 });
     await sleep(250);
     const r = { ms, under: gone.under, after: Math.round((await js('window.__press')) - gone.at), sent: posted(from).map((p) => p.type), sel: await js("slk.selected()?.id || ''"), selWas: sel, said: await toastsSaid() };
-    await page.endHold();
     check(`the toast goes from under the resting pointer: a click about ${ms} ms later does not reach the message it covered (refused, nothing sent or selected)`, r.under === 'msg' && r.after < 380 && !r.sent.length && r.sel === r.selWas && /The page moved/.test(r.said), r);
   }
   if (!coverAt) check('a message lies under the toast\'s box, for the rows on what it covers', false, learned?.box);
@@ -450,7 +436,6 @@ if (at) {
 // ---------- a notice without Undo ----------
 // (a failed Auto rename, say): its words and its close button, and u
 // does nothing for it.
-await holdEnded('before a notice without Undo');
 await show(day);
 await away();
 await asReaderIn('(slk.pinnedList.leave(), slk.focusColumn(thread), true)');
@@ -514,7 +499,6 @@ await page.key('Escape');
 await away();
 check('u with the group menu open, or with the group field open (typing u into it), undoes nothing while the toast with Undo shows',
   menuOpen && toastBehindMenu && menuU === 0 && fieldOpen && toastBehindField && fieldU.sent === 0 && fieldU.typed === 'u', { menuOpen, toastBehindMenu, menuU, fieldOpen, toastBehindField, fieldU });
-await page.endHold();
 await asReaderIn('(slk.pinnedList.leave(), document.activeElement?.blur?.(), true)');
 
 // ---------- with the notice that slk stopped ----------
@@ -546,7 +530,6 @@ await js("(() => { const n = document.getElementById('stream-down'); if (n) { n.
 await page.size(1440, 900);
 check('at 760 the notice that slk stopped (top middle), a refused copy\'s offer (the key line) and the toast (top right, under the headers) cover none of each other', both?.toastShows && both.apart, both);
 
-await holdEnded('---------- it hides nothing that matt');
 // ---------- it hides nothing that matters ----------
 const MATTERS = '#head button, .ts-row button, .ts-linerow button, #session button, #send, #compose .also, #stream-down, #chan-head button, .hold-banner, #pinned .pn-more, #pinned .pn-act';
 const covers = () => js(`(() => {
@@ -563,7 +546,6 @@ for (const [name, w, panel, view, part = day] of [['thread-view', 1440, '', 'thr
   await page.size(w, 900);
   await asReaderIn(`slk.pinned.view(${JSON.stringify(view)})`);
   await sleep(250);
-  await holdEnded(`before the ${name} shot`);
   await clearSaid();
   await show(part);
   await show(withNotice(part, { id: notice.id + 100 + layouts.length }));

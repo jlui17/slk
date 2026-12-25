@@ -90,7 +90,6 @@ async function load() {
   await tab.open(slk.url);
   // slk's first answer to the page's read of its settings.
   await until(() => js("slk.settings.value('page.look') !== undefined"), 10000);
-  await tab.endHold();
 }
 const system = (theme) => cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
 const root = () => js(`({ look: document.documentElement.dataset.look, theme: document.documentElement.dataset.theme, id: document.documentElement.dataset.themeId, mode: document.documentElement.dataset.themeMode, ground: getComputedStyle(document.documentElement).getPropertyValue('--ground').trim() })`);
@@ -386,7 +385,7 @@ await key('Home');
 await key('j');
 check('... so Enter on Default would choose it, and the key line says so', (await st()).at === 'theme:default' && (await line())[1] === '↵ Choose', [await st().then((x) => x.at), await line()]);
 // Another slk takes the saved value away: Reset goes from the cursor's
-// row, and its key r with it. Nothing is held and nothing is said of it:
+// row, and its key r with it. Nothing is said of it:
 // r resets nothing there now, and his next key acts where the cursor is.
 slk.settingRows = {};
 await js('slk.settings.refresh()');
@@ -612,16 +611,14 @@ check('... under the Custom hint, drawn as every line of what went wrong is: "!"
 // cursor on the last broken file.
 await tab.size(1440, 500);
 await key('G');
-if (await tab.endHold()) await key('G');
 for (let i = 0; i < 10 && !/^(broken|theme):/.test((await st())?.at || ''); i++) await key('k');
-const below = { at: (await st())?.at, hintAway: !(await inView('.st-grp-help')), said: (await st())?.said, held: await tab.banner() };
+const below = { at: (await st())?.at, hintAway: !(await inView('.st-grp-help')), said: (await st())?.said };
 const refusedWas = posts('add-theme').length;
 await pick(() => key('a'), sea);
 await until(async () => posts('add-theme').length > refusedWas && !!(await st())?.said && (await inView('.st-said')));
-check('a refused Add with its hint scrolled out of view brings what is said into view, whole', /^(broken|theme):/.test(below.at || '') && below.hintAway && !below.said && (await inView('.st-said')) && (await st())?.said === `!sea-glass.json was not added. ${state.addWhy}`, { below, inView: await inView('.st-said'), said: (await st())?.said, banner: await tab.banner() });
+check('a refused Add with its hint scrolled out of view brings what is said into view, whole', /^(broken|theme):/.test(below.at || '') && below.hintAway && !below.said && (await inView('.st-said')) && (await st())?.said === `!sea-glass.json was not added. ${state.addWhy}`, { below, inView: await inView('.st-said'), said: (await st())?.said });
 await tab.size(1440, 900);
 await key('j');
-if (await tab.endHold()) await key('j');
 s = await st();
 check('the refusal goes at his next key; the broken files stay', !s.said && s.broken.length === 4, s);
 state.addWhy = '';
@@ -681,7 +678,6 @@ await key('Enter');
 check('a write slk takes and does not answer shows the value he chose meanwhile', (await st()).rows['sidebar.sort_dms_by_recency'].value === 'A to Z' && posts('set-setting').at(-1)?.key === 'sidebar.sort_dms_by_recency', (await st()).rows['sidebar.sort_dms_by_recency']);
 slk.push('head', { process: 'another-slk' });
 await until(async () => !!(await st())?.rows['sidebar.sort_dms_by_recency'].refused, 3000);
-await tab.endHold();
 s = await st();
 check('when slk has started again the write settles: the row says slk restarted, and shows what slk kept', s?.rows['sidebar.sort_dms_by_recency'].refused === '!slk restarted before it answered. This is what it kept.' && s.rows['sidebar.sort_dms_by_recency'].value === 'Recent first', s?.rows['sidebar.sort_dms_by_recency']);
 state.silent = false;
@@ -707,7 +703,7 @@ await until(() => js('window.__reads > 0'));
 await tab.key('e', { ctrl: true });
 await sleep(1200);
 const looks = await js('window.__looks');
-check('an answer to a read that began before his change and arrives after it changes nothing: Ctrl+E twice ends in the look it began in, with no look shown in between but the other one', looks.length === 2 && looks[1] === lookWas && looks[0] !== lookWas && (await root()).look === lookWas && !(await js('slk.holding()')), { lookWas, looks, now: await root() });
+check('an answer to a read that began before his change and arrives after it changes nothing: Ctrl+E twice ends in the look it began in, with no look shown in between but the other one', looks.length === 2 && looks[1] === lookWas && looks[0] !== lookWas && (await root()).look === lookWas, { lookWas, looks, now: await root() });
 
 // ---------- what the page kept in cookies before Settings ----------
 // The look and the theme were two cookies once. slk carries them over as
@@ -752,7 +748,6 @@ check('a page whose themes.js arrives after its other files reads the settings o
 
 // ---------- a setting the page's files read, neither look nor theme ----------
 check('a setting slk lists with a root attribute is on the root as the page opens', (await ownAttr()) === 'two', await ownAttr());
-await tab.endHold();
 delete slk.settings[OWN];
 await js(`(dispatchEvent(new Event('focus')), 0)`);
 await until(async () => (await ownAttr()) === 'one');

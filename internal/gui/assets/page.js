@@ -375,7 +375,7 @@ function gate(e) {
   // end (pressDown: a tap's click comes after a busy touchend), is
   // dropped: the press lands as its release and click do (by the layer's
   // outsidePress row outside it, by the layer inside it), and the key
-  // answers no layer, acts nowhere and holds nothing. Its keyup goes with
+  // answers no layer and acts nowhere. Its keyup goes with
   // it. The toast that says so waits for the press's end: one while the
   // button is down would move the key line under his pointer.
   if (e.type === 'keydown' && act?.kind === 'press' && act.overLayer && (!act.released || pressDown) && !act.closed) {
@@ -938,9 +938,7 @@ const slk = {
   // once it is no longer the target (target.js), and while it is on top
   // only that message has its bar (select.js). lettersArriveLater says its
   // lettered controls arrive after it opened, and every key it does not
-  // claim does nothing (samePlace). origin, for a layer that knows the
-  // ground part it acts in better than its opener does (the commands
-  // menu, opened from a column's header), names that part.
+  // claim does nothing (samePlace).
   layer(l) {
     this.layers.push(l);
     return l;
@@ -2684,10 +2682,17 @@ const keptAim = (aim) => !aim?.el || !aim.el.isConnected || slk.identity(aim.el)
 // (choice), whose writers are the only code that writes them
 // (tools/pagetest/static.mjs; docs/fork.md, "The reader's choice names
 // slk's place counter"). What he approved (approved, keysIn, and the
-// tables landings, groundMoves, namesPlace and layerActs that feed them)
-// is still written by each writer, and decides nothing he sees: W4
-// approves every part the page shows at his next act. It goes in a
-// change of its own.
+// tables landings, groundMoves and namesPlace that feed them) stops no
+// key of his: W4 approves every part the page shows. It still decides
+// three things. Where a reload puts his keys back (firstPaint). Which
+// writer writes: W1 only where the part his keys end in is approved,
+// and where it is not the choice follows at that same end (judgeEnd:
+// W4, then W1 again) unless the act was refused; W2, W3, W6 and W9 only
+// when the gate admitted just before their commit (seen.admitted, which
+// asks approval; W9 asks it of the place after as well); W7 and W8 only
+// in a part he approved (mayTake). One that writes nothing leaves
+// chosen as it was, and W4 takes the place at his next act. And which
+// names the page keeps for the send guard's words (keptNameKeys).
 //
 //   W1 actEnds        his act the gate let act ends: where it left the keys;
 //                     a part his act itself made or changed (a layer, a
@@ -2879,7 +2884,7 @@ const landings = {
 
 // groundMoves gives, for each type whose landing is a ground part (landings),
 // what its commit may change of the ground, each part with one rule for
-// its target (paintGuardOf):
+// its target (rowOf):
 //   named      the target his request named: the conversation it names
 //              (the mentioned one for open-mentioned-channel, the view
 //              for open-view), the thread it names, closed when it names
@@ -2950,7 +2955,7 @@ const rowOf = (named) => (named.slash && slashMoves[named.type]) || (named.view 
 // request names where it goes: a row, a link, a mark, a workspace or a
 // tab he picked. Its commit approves the parts it lands him in
 // (namedLanding) even where slk had put them there before it, so his own
-// jump to where slk moved under a layer never holds as slk's. A send or
+// jump to where slk moved under a layer is never left as slk's move. A send or
 // a reply (a slash command's too) lands where he already is; the next
 // unread or mention, slk's history and its commands go where slk works
 // out. tools/pagetest/static.mjs fails on a groundMoves type with no
@@ -2999,20 +3004,16 @@ const choice = (() => {
   let chosen = null;
   let counter = null; // the counter of the last commit applied
   // approved: part -> the target he last approved for it. A part with
-  // no entry, or another target, is not approved: the gate holds when his
-  // keys arrive there. approved.keysIn is the ground focus he last put his
-  // keys in (groundOf): written only by land.
+  // no entry, or another target, is not approved: with his keys there
+  // the choice follows (W4), at the end of the act that put them there
+  // (judgeEnd) or at his next act (the gate). approved.keysIn is the
+  // ground focus he last put his keys in (groundOf): written only by
+  // land.
   let approved = Object.freeze({});
   // closedOver is the choice W2 wrote when his request closed a layer and
   // left his keys in a ground focus that is not the one he put them in:
   // what was under the layer changed while it was open.
   let closedOver = null;
-  // closedLayer is the layer that request closed, which the cause names.
-  let closedLayer = '';
-  // widthMoved: his window's width last moved his keys to the ground
-  // part to (W7), with keysIn as it was then (ground); it stands until
-  // keysIn is written again.
-  let widthMoved = null;
   const keep = () => {
     try {
       const { place } = chosen;
@@ -3084,7 +3085,6 @@ const choice = (() => {
   // closedOverNow: his request closed a layer over a ground that
   // changed, and he has not chosen since.
   const closedOverNow = () => !!chosen && closedOver === chosen;
-  const closedLayerNow = () => (closedOverNow() ? closedLayer : '');
   // landNow: a declaration of his act's, where his keys are now, in a
   // part whose target he approved.
   const landNow = (decl) => {
@@ -3099,9 +3099,6 @@ const choice = (() => {
     const g = back ? groundBack() : groundUnder();
     if (chosen && isApproved(g) && (back || !JSON.parse(approved.keysIn?.focus || '{}').field)) land(g, columnOfPart(g.focus.part));
   };
-  // widthMovedNow: his window's width moved his keys to part, and they
-  // have not been put in the ground since.
-  const widthMovedNow = (part) => !!widthMoved && widthMoved.ground === approved.keysIn && widthMoved.to === part;
   // mayTake asks, for W7 and W8, which take where his keys are now with
   // no act or commit of his: slk moved nothing since he chose, its place
   // counter or his keys (the count chosen noted), and he approved the
@@ -3126,10 +3123,6 @@ const choice = (() => {
     closed(place) {
       approve(Object.keys(approved).filter((p) => p.startsWith('layer ') && !place.parts[p]), place);
     },
-    groundOk,
-    closedOverNow,
-    closedLayerNow,
-    widthMovedNow,
     // admits is the gate's test: the counter of the last commit applied
     // is chosen's, the keys are where he chose, and the part they are in
     // shows what he approved there.
@@ -3148,9 +3141,9 @@ const choice = (() => {
     // fed: the place painted. A new tab approves every part it shows (the
     // page opening is his act) at the counter of the commit painted. A
     // reload keeps the tab's last counter and what he approved, so a part
-    // that changed since holds when his keys go there, and a counter that
-    // moved holds now; another slk process approved nothing of his. It
-    // answers what the tab kept, or null for a new tab.
+    // that changed since, or a counter that moved, is W4's to take at his
+    // next act; another slk process approved nothing of his. It answers
+    // what the tab kept, or null for a new tab.
     firstPaint(seen) {
       if (chosen) return false;
       const was = kept();
@@ -3163,7 +3156,7 @@ const choice = (() => {
         // The reload puts his keys back in the ground part he had put
         // them in, when it still shows the same target (what was selected
         // is not kept, so his next key acts on what the page shows now);
-        // a target that changed holds once.
+        // with a target that changed they stay where the page loaded them.
         const k = approved.keysIn;
         const back = k && k.part !== place.focus.part && place.parts[k.part] === k.target;
         if (back && k.part === 'list') slk.list?.enter();
@@ -3181,8 +3174,9 @@ const choice = (() => {
     // W1: his act the gate let act ends, and the keys are where it left
     // them; the counter stays. A part whose target his act made or changed
     // (a layer he opened, a cover) is his, and approved. If the part the
-    // keys end in shows a target he has not approved, nothing is written:
-    // the page holds (arrive).
+    // keys end in shows a target he has not approved, nothing is written
+    // here: judgeEnd, its one caller, has the choice follow (W4) and
+    // writes the end again, unless the act was refused.
     actEnds(a, place) {
       if (!a.admitted || !chosen) return false;
       if (a.from) approve(changedParts(a.from, place).filter((p) => place.parts[p]), place);
@@ -3239,7 +3233,6 @@ const choice = (() => {
       land(place, landings[sent.type] === 'here' ? sent.from : landings[sent.type] || '');
       write({ place, gen: seen.after, ...waits, sent: chosen.sent, at: chosen.at });
       if (Object.keys(seen.was.parts).some((p) => p.startsWith('layer ') && !place.parts[p]) && !groundOk(place)) closedOver = chosen;
-      if (closedOver === chosen) closedLayer = Object.keys(seen.was.parts).find((p) => p.startsWith('layer ') && !place.parts[p]) || '';
       return true;
     },
     // W3: a commit of a key in slk's terminal, with the counter before it
@@ -3336,7 +3329,6 @@ const choice = (() => {
     },
     windowMoves() {
       landUnder();
-      widthMoved = { to: groundUnder().focus.part, ground: approved.keysIn };
       if (!chosen) return false;
       const place = keyboardAt();
       const took = mayTake(place) && place.focus.part.startsWith('layer ') && place.focus.part === chosen.place.focus.part;
@@ -3390,9 +3382,6 @@ function keyboardAt(a = document.activeElement, { under = false } = {}) {
     sel: top || focus.field !== undefined ? '' : selectedAt(null, focus.col, document.body),
     letters: lettersOf(lettersFrom),
     lettersArriveLater: !!lettersFrom?.lettersArriveLater,
-    // The reader's wheel turns when this was taken: a layer that closed
-    // since then closed at his scroll (holdCause). No part of identity.
-    wheels,
   };
 }
 // For tools/pagetest: the place now.
@@ -3445,12 +3434,6 @@ function partOfField(a) {
   if (a.closest('#list')) return 'list';
   return '';
 }
-// wheels counts the reader's wheel turns: a place noted before one
-// (keyboardAt's wheels) tells what his own scroll closed.
-let wheels = 0;
-addEventListener('wheel', (e) => {
-  if (trusted(e)) wheels++;
-}, { capture: true, passive: true });
 // aboutKey names the message a layer is about, or ''.
 const aboutKey = (msg) => (msg ? `${msg.id} ${msg.place}` : '');
 // lettersOf names what each letter of a layer acts on: its cap -> the
@@ -3460,8 +3443,7 @@ const aboutKey = (msg) => (msg ? `${msg.id} ${msg.place}` : '');
 // letters on other answers, is another place (samePlace). A cap that
 // shows another key while its control has the cursor (a question's ↵)
 // is named by its data-letter, the key that acts on it wherever the
-// cursor is: the place a hold records is where ending it leaves the
-// cursor, before it is there.
+// cursor is.
 const lettersOf = (layer) => {
   const el = layer?.el?.();
   if (!el) return [];
@@ -3612,9 +3594,8 @@ const msgKey = (el) => `${shownIn(el.closest('.stream-in')?.id)} ${el.id}`;
 // the first that differs, about 120 characters), then the seconds with
 // the fraction of Slack's time stamp, which no two messages of one
 // conversation share. No position ("the 2nd of 3"): a position changes
-// as messages load. The banner (render) walks it against the place it
-// compares with and the rivals namesOf found: the other messages loaded
-// in that conversation, and what he approved.
+// as messages load. A name walks it against the rivals namesOf found:
+// the other messages loaded in that conversation, and what he approved.
 const ladderSteps = ['day', 'date', 'secs', 'words', 'frac'];
 const secsOf = (ts) => String(Math.floor(Number(ts) || 0) % 60).padStart(2, '0');
 function whenOf(n, on = {}) {
@@ -3672,10 +3653,10 @@ function alikeIn(root, n, pre = '', keyOf = msgKey) {
 // ---------- The record of names ----------
 //
 // nameRecord is every conversation, thread, view and form the page has
-// named in a banner, approved (approve), or met as a rival that reads the
+// named in a refusal to send (boxNow), approved (approve), or met as a rival that reads the
 // same (rivalsOf), each with the parts its name is built from, so that a
 // look-alike named after the first one's messages left the page is still
-// told from it. It also keeps every part's name line a banner showed, with
+// told from it. It also keeps every part's name line the page showed, with
 // the one target it named (lines), and every pair of that line and the
 // focus line under it, with the one target and focus they named (pairs).
 // A name is a function of its target's parts and the record (nameOfPart):
@@ -3737,7 +3718,7 @@ const nameRecord = (() => {
     has: (key) => entries.has(key),
     lineOwner: (line) => lines.get(line),
     pairOwner: (pair) => pairs.get(pair),
-    // shown records a line and its pair as the banner draws them.
+    // shown records a line and its pair as the page shows them.
     shown(line, key, pair, focusKey) {
       if (lines.get(line) === key && pairs.get(pair) === focusKey) return;
       lines.set(line, key);
@@ -3819,7 +3800,7 @@ const rungsOf = {
 };
 const wsIn = (p, on) => (on.ws && p.ws ? `${p.ws} › ` : '');
 // lineOf is the name line of a record entry's parts p at rungs on: the
-// banner's bold name with what stands beside it, as drawn.
+// bold name with what stands beside it, as drawn.
 function lineOf(kind, p, on) {
   switch (kind) {
     case 'thread': {
@@ -3922,7 +3903,7 @@ function loadedRoots(me) {
   return out;
 }
 // nameOfPart is the one function that finishes a part's name line (and
-// the only way one reaches the banner, tools/pagetest/static.mjs): the
+// the only way one reaches his eyes, tools/pagetest/static.mjs): the
 // name a conversation, a thread, a view or a form takes against its
 // rivals; when that line, or the pair of it and the focus line (focus,
 // with focusKey, what the focus names), is the record's for another
@@ -3978,11 +3959,11 @@ const focusKeyOf = (f) => {
 };
 const focusText = (f) => (f ? [f.pre, f.bold || '', f.quote ? `“${f.quote}”` : '', f.post || ''].filter(Boolean).join(' ') : '');
 
-// named keeps the names namesOf last gave each target, for the base a
-// banner compares with (holdBase).
+// named keeps the names namesOf last gave each target, for the record
+// of what he approved (slk.names.forget).
 const named = new Map();
 // convName names the conversation the channel column shows: #name, or
-// every person of a direct message (the banner wraps).
+// every person of a direct message.
 function convName(id) {
   const title = plain(document.querySelector('#chan-head .head-in')?.dataset.title);
   if (!title || title === 'slk' || title.replace(/^#/, '') === id) return `a conversation slk has not named yet (id ${id})`;
@@ -3994,8 +3975,7 @@ const workspaceName = (team) => plain(slk.workspaceName?.(team)) || `a workspace
 const teamOf = (t) => (t || '').split(' ')[t?.startsWith('view ') ? 2 : 1] || '';
 // namesOf names each part of place p and what its focus acts on, as the
 // page shows them now: { [part]: { kind, bold, quote }, focus: { pre,
-// bold, quote } }. a is what had the cursor when p was taken (the hold
-// takes it from where the hold began, not the banner).
+// bold, quote } }. a is what had the cursor when p was taken.
 function namesOf(p, a = document.activeElement) {
   const names = {};
   const chanTeam = teamOf(p.parts.channel);
@@ -4594,76 +4574,6 @@ function followCursor(el) {
 // columnShows says whether the page shows the column col (a .stream-in)
 // is in.
 const columnShows = (col) => !!col.closest('#col-chan, #col-main')?.getClientRects().length;
-// layerActs is, for each kind of layer, the ground parts its acts work
-// on: the parts slk's handler for what it posts reads (slk's channel,
-// thread or selection) or that its request names. 'its origin' is the
-// part it was opened on (originOf); 'the channel' is the channel column's
-// part; 'no ground part' is a layer whose request names only its own
-// thing, so it is judged only against the layer's own identity, as every
-// key and press in a layer is (choice.admits); 'every ground part' is the
-// default, for a kind with no row too (static.mjs lists those). Each row
-// names what the layer posts and the handler (internal/ui) that reads it.
-const layerActs = {
-  // A message's: what it posts names that message (onAMessage), which
-  // the handler finds where the page drew it (threadOrChannelTargets).
-  more: 'its origin', // message-more, copy, open-link-in, remove-preview: pageMessageMore and the rest
-  react: 'its origin', // react: pageReact
-  forward: 'its origin', 'forward-ask': 'its origin', // forward: pageForward
-  delete: 'its origin', // delete: pageDelete
-  'load-images': 'its origin', // load-images: pageLoadImages
-  'remove-preview': 'its origin', // remove-preview: pageRemovePreview
-  hide: 'its origin', // hide-author: pageHideAuthor
-  join: 'its origin', // open-mentioned-channel: pageOpenMentionedChannel
-  confirm: 'its origin', // press: pagePress
-  shortcuts: 'its origin', // shortcut-run: pageShortcutRun
-  'marks-wait': 'its origin', // set-mark (the message, pageSetMark), set-channel-mark, and jump-to-mark naming the selection it leaves (from: pageMarkJump)
-  'marks-list': 'its origin', // jump-to-mark naming the selection it leaves (from: pageMarkJump); delete-mark by letter
-  // A column's: the commands menu's command acts on the thread or the
-  // conversation its column shows (pageRunCommand's targets), star on the
-  // conversation (pageStar); the list filter's Enter opens the list's row.
-  commands: 'its origin',
-  'list-filter': 'its origin',
-  // The Claude Code panel's option menu: set-session-option names the
-  // thread the panel shows, which the handler checks is pinned
-  // (pageSetSessionOption); its origin is the thread's column.
-  'session-option': 'its origin',
-  // The command line's routes run the header item of the column under it
-  // (:agent, :retitle, :huddle), open views over the channel (:drafts,
-  // :activity) or post command-line (pageCommandLine).
-  'command-line': 'every ground part',
-  // A view's question: drafts-delete is refused unless slk shows the
-  // Drafts view with that row (pageDraftsDelete, refuseView); apphome-press
-  // unless slk shows that app's Home (pageAppHomePress, a.view). The
-  // Drafts question's yes also clears the reply box when the draft is the
-  // open thread's (drafts_list.go): the text cleared is the draft the
-  // question named, whatever the thread column shows.
-  'view-question': 'the channel',
-  'apphome-confirm': 'the channel',
-  // Its own: the request names only what was picked in the layer, and the
-  // handler reads no channel, thread or selection of slk's.
-  form: 'no ground part', // form-submit, form-close, form-open-in-slack: the view id and fields (pageOpenForm checks the team and view only)
-  jump: 'no ground part', // jump: the conversation picked (pageJump); slk being busy is refused (pageTerminalBusy)
-  'new-message': 'no ground part', // open-direct-message: the people picked (pageOpenDirectMessage)
-  profile: 'no ground part', // open-direct-message, copy-profile: the card's person
-  workspaces: 'no ground part', // switch-workspace: the workspace picked (pageSwitchWorkspace)
-  presence: 'no ground part', // presence, set-status: his own (pagePresence, pageSetStatus)
-  'all-keys': 'no ground part', // posts nothing: it scrolls and closes
-  viewer: 'no ground part', // posts nothing: d downloads the file it shows from the page's own server
-  'pinned-rename': 'no ground part', // rename-thread: the row's thread and what is typed (pageRenameThread)
-  settings: 'no ground part', 'settings-remove': 'no ground part', // set-setting, reset-setting, add-theme, remove-theme: a setting's key or a theme file's name (pageSetSetting and the rest)
-  'fold-rule': 'no ground part', // save-fold-rule: the rule, which names its own channel and thread (pageSaveFoldRule checks the workspace); fold-rule-preview reads, and slk says when it no longer shows the column it names
-  'fold-list': 'no ground part', 'fold-all': 'no ground part', // set-fold-rule-on, remove-fold-rule, undo-fold-rule: a rule's id or a change's number (pageSetFoldRuleOn and the rest check the workspace); showing a rule's messages posts nothing
-};
-// actsOnParts is the ground parts an act in layer l works on (layerActs):
-// none, the channel, its origin, or every ground part when it works on
-// them all, has no row, or its origin is one the page could not place.
-function actsOnParts(l) {
-  const over = layerActs[l.name] || 'every ground part';
-  if (over === 'no ground part') return [];
-  if (over === 'the channel') return ['channel'];
-  const o = over === 'its origin' ? originOf(l) : '*';
-  return groundPart(o) ? [o] : Object.keys(partsNow()).filter(groundPart);
-}
 // outsidePress is, for each kind of layer and question, what his press
 // outside the top layer does (the key line and its keys are not
 // outside: a hint is its key). One of three, and never that the
@@ -4733,37 +4643,6 @@ function cursorToTop() {
   if (slk.cursor(placeIn(t), null, { scroll: false }) && act) act.lands = lands;
   if (had) focusFrom.set(t, from);
 }
-// pressedPart is the ground part a press on el acts in: for one in an
-// open layer, the part that layer was opened on (originOf); else the
-// list, the thread, or the channel (the cover, when one is drawn over
-// it); '' for what is in no part (the key line, the margin).
-function pressedPart(el, depth = 0) {
-  const l = depth < 4 && [...openLayers()].reverse().find((x) => x.el?.()?.contains(el));
-  if (l) return originOf(l, depth);
-  const c = columnOf(el);
-  return c === 'channel' && partsNow().cover ? 'cover' : c;
-}
-// originOf is the ground part layer l was opened on, recorded once as a
-// part's name when it opened (originAt), so no redraw of what opened it
-// can change or empty it. Never empty: one the page cannot tell is '*',
-// every ground part, and a press in that layer acts only when he
-// approved them all.
-function originOf(l, depth = 0) {
-  return originAt.get(l) || originAtOpen(l, null, depth);
-}
-// originAtOpen is layer l's origin as it opens: the part it declares
-// (origin), else its message's, else that of what had the cursor when it
-// opened, else that of what opened it (opener, openerNow); else '*'.
-function originAtOpen(l, opener, depth = 0) {
-  const declared = l.origin?.();
-  if (groundPart(declared)) return declared;
-  const t = l.target?.();
-  for (const el of [t && slk.find(t)?.el, focusFrom.get(l), opener]) {
-    const p = el?.isConnected ? pressedPart(el, depth + 1) : '';
-    if (p && p !== '*') return p;
-  }
-  return '*';
-}
 function keysToColumn(c) {
   const col = document.getElementById(c);
   // A view over the channel's column (slk.overColumn) is that column's
@@ -4814,18 +4693,10 @@ addEventListener('pointerdown', (e) => {
 // that asked for it (since), and only while the reader has done nothing
 // after that request.
 const dispatchedInAct = []; // for each event the page is dispatching: was it dispatched inside an act
-// dispatchedOn is what the last event a script dispatched is on, until
-// the task it came in is over (a message channel's next task: what its
-// listeners opened, the page's observers see first).
-let dispatchedOn = null;
-const dispatchOver = new MessageChannel();
-dispatchOver.port1.onmessage = () => { dispatchedOn = null; };
 for (const [proto, name] of [[EventTarget.prototype, 'dispatchEvent'], [HTMLElement.prototype, 'click']]) {
   const own = proto[name];
   proto[name] = function (...args) {
     dispatchedInAct.push(slk.inAct());
-    dispatchedOn = this;
-    dispatchOver.port2.postMessage(0);
     try {
       return own.apply(this, args);
     } finally {
@@ -5122,14 +4993,6 @@ const focusFrom = (() => {
     },
   };
 })();
-// originAt is each open layer's origin part, taken once as it opens
-// (originAtOpen). Its opener (openerNow) is the first of the element a
-// script's click or event was on, his press's target, and where his keys
-// are (the cursor, else the list or slk's keyboard column) that is in a
-// ground part (the key line's All keys is in none, and the layer is then
-// his keys').
-const originAt = new Map();
-const openerNow = (l) => [dispatchedOn, act && !act.closed && act.admitted && act.pressedOn, document.activeElement !== document.body && document.activeElement, slk.list?.active() ? document.getElementById('list') : slk.col].find((x) => x?.nodeType === 1 && !l.el?.()?.contains(x) && columnOf(x)) || null;
 const lastIn = new Map(); // open layer -> the token of the reader's last act while it was on top
 for (const type of ['keydown', 'pointerdown']) {
   addEventListener(type, () => {
@@ -5151,14 +5014,12 @@ function giveFocusBack() {
     if (open && !focusFrom.has(l)) {
       const a = document.activeElement;
       focusFrom.set(l, a && a !== document.body && !l.el?.()?.contains(a) ? a : null);
-      originAt.set(l, originAtOpen(l, openerNow(l)));
     } else if (!open && focusFrom.has(l)) {
       // A layer his press outside closed is no give-back: the cursor is
       // where that press put it (nowhere, on a message's text).
       const back = act?.kind === 'press' && act.outsideOf === l ? null : focusFrom.get(l);
       const since = lastIn.get(l);
       focusFrom.delete(l);
-      originAt.delete(l);
       lastIn.delete(l);
       const a = document.activeElement;
       const lost = !a || a === document.body || !a.isConnected || !a.getClientRects().length;

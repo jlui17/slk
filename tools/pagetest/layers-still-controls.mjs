@@ -39,7 +39,6 @@ async function fresh(w) {
   await page.reload();
   await page.seen();
   await reset({ thread: true, w });
-  await page.endHold();
   await js('(window.__toasts = [], window.__toastOwn || (window.__toastOwn = slk.toast, slk.toast = (...a) => (window.__toasts.push(String(a[0])), window.__toastOwn(...a))), 0)');
 }
 // Every control the top layer draws whose middle hits it: its point and
@@ -69,7 +68,6 @@ for (const [name, k] of Object.entries(onMessage)) {
         await key(k);
         if (await until(() => isOpen(name), 800).catch(() => false)) return;
         for (let i = 0; i < 3 && (await js('slk.top()')); i++) await key('Escape');
-        await page.endHold();
       }
     },
   });
@@ -86,8 +84,6 @@ for (const w of [1440, 760]) {
         await fresh(w);
         await c.open();
         await caughtUp();
-        for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
-        await js('slk.seenPaint() || 0');
         if (!((await isOpen(c.name)) && (await js(`slk.top()?.name === ${JSON.stringify(c.name)}`)))) return false;
         const pts = (await controls()).map((ctl) => ctl.xy);
         if (pts.length && (await page.untilClickActs(...pts)).left) throw new Error('a control of the layer never stood still');
@@ -108,7 +104,6 @@ for (const w of [1440, 760]) {
         // A control that is where it was when the wait ended has not
         // moved for the still time: it is never refused.
         if (toasts.includes(moved) && before === ctl.box) bad.push([w, c.name, c.column, ctl.name, ctl.box]);
-        if (await js('slk.holding()')) { r.held = (r.held || 0) + 1; await page.endHold(); }
       }
       // Then a link and a reaction in each column's messages, under the
       // layer: a press outside it, refused or not as the same rule says.
@@ -125,7 +120,6 @@ for (const w of [1440, 760]) {
           (r.refused ||= []).push(`${gn} ${before === g.box ? 'still' : 'moved'}`);
           if (before === g.box) bad.push([w, c.name, c.column, gn, g.box]);
         }
-        if (await js('slk.holding()')) { r.held = (r.held || 0) + 1; await page.endHold(); }
       }
     } catch (e) {
       r.error = String(e).slice(0, 160);

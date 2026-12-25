@@ -154,7 +154,6 @@ await page.key('n');
 check('a step from a match slk left is refused, and says why in the bar', await until(async () => (await bar()).includes('moved on')), await bar());
 s.push('search-here');
 check('the bar shows where slk is', await until(async () => (await bar()).startsWith('“THE” 3 of 4')), await bar());
-await page.endHold(); // slk refusing his step holds the keys until he goes on
 
 // ---------- the thread column and the list ----------
 const before = posts('search-step').length;
@@ -183,7 +182,6 @@ state.refuse = 'slk has a prompt or picker open. Close it there first.';
 await page.key('Enter');
 check('a refusal says why in the view', await until(async () => (await viewNote()).includes('prompt or picker')) && await covered(), await viewNote());
 state.refuse = '';
-await page.endHold(); // slk refusing his search holds the keys until he goes on
 await page.key('Escape');
 
 // ---------- slk's own search, for another place ----------

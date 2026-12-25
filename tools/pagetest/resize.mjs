@@ -91,7 +91,6 @@ async function fresh(view = 'thread', w = 1440, { keep = false, session = true }
   await page.size(w, 900);
   await page.open(s.url);
   await until(() => js("!!document.querySelector('#thread article.msg') && !!document.querySelector('#pinned .pn-row')"));
-  await page.endHold();
   if (view) await page.asReader(`slk.pinned.view(${JSON.stringify(view)})`);
   await page.asReader('(slk.pinnedList.leave(), slk.session?.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
   if (session && view === 'thread') await until(() => js("frameEl.classList.contains('session-open')"));

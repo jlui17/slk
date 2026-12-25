@@ -82,7 +82,6 @@ const panelShows = () => js("!!document.getElementById('session').getClientRects
 const prestartOf = async (name) => {
   if (await panelShows()) await page.asReader(`(slk.session.toggle(${JSON.stringify(OPEN)}), true)`);
   await show(name);
-  await page.endHold();
   await toThread();
   if (!(await panelShows())) await page.key('s');
   await until(() => js(`!!document.querySelector('#session .sp-opts .sp-opt')`));
@@ -214,7 +213,6 @@ const FOLLOWING = fx('following', 'session');
 const asPlan = (html, label) => html.replace('aria-label="Mode: Auto"', `aria-label="Mode: ${label}"`).replace('<b>Auto</b>', `<b>${label}</b>`)
   .replace('data-option="mode" data-value="plan" aria-checked="false"', 'data-option="mode" data-value="plan" aria-checked="true"').replace('data-option="mode" data-value="auto" aria-checked="true"', 'data-option="mode" data-value="auto" aria-checked="false"');
 await show('following');
-await page.endHold();
 await intoPanel();
 await markChip(MODE);
 await page.key('p');
@@ -244,7 +242,6 @@ chip = await chipSays(MODE);
 check('slk draws the session in the mode chosen: the chip is slk\'s own, a new one, not dim', chip.name === plan && !chip.onItsWay && !chip.dim && chip.was === '', chip);
 // A choice slk refuses: the chip goes back to what slk drew.
 await closeMenu();
-await page.endHold();
 await intoPanel();
 await page.key('p');
 await untilItemStill();
@@ -265,7 +262,6 @@ check('a choice slk refuses: the chip showed it on its way, then says what slk d
 // leaves slk's chip there.
 const WHERE = '#session .sp-opt[data-option="where"]';
 await show('stopped');
-await page.endHold();
 await intoPanel();
 await page.key('W');
 await untilItemStill();
@@ -286,7 +282,6 @@ check('where it runs chosen on a stopped session: the chip under the box says th
 await closeMenu();
 // The effort, in the model's chip: its word after the name.
 await show('following');
-await page.endHold();
 await intoPanel();
 await page.key('m');
 await page.key('ArrowRight');
@@ -326,7 +321,6 @@ const does = () => js(`(() => { const d = document.querySelector('#session .sp-d
   return { says: [...d.childNodes].map((n) => n.textContent.trim()).join(' '), cap: d.querySelector('kbd')?.textContent || '', left: r.right <= c.left + 0.5, inBox: r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom && r.top >= f.bottom - 0.5, title,
     line: [...document.querySelectorAll('#hints > *')].map((h) => h.textContent.trim()) }; })()`);
 await show('asks');
-await page.endHold();
 await intoPanel();
 const asksEmpty = await does();
 await page.key('i');
@@ -355,7 +349,6 @@ const fold = () => js(`(() => { const row = document.querySelector('#session .sp
   return { step: Number(row.dataset.tight), chevrons: on('.sp-opens'), effort: on('.sp-also[data-option="effort"]'), mode: on('.sp-opt[data-option="mode"] b'), inside: all.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5) && all.slice(1).every((r, i) => r.left >= all[i].right - 0.5),
     name: row.querySelector('.sp-opt[data-option="model"] b').textContent, cut: (() => { const b = row.querySelector('.sp-opt[data-option="model"] b'); return b.scrollWidth > b.clientWidth; })() }; })()`);
 await show('bypass-running');
-await page.endHold();
 await intoPanel();
 const folds = [];
 for (let w = 520; w >= 360; w -= 8) {
@@ -372,7 +365,6 @@ check('a box that narrows folds its chips a step at a time, the chevrons first: 
 // word's end, with an ellipsis, as the box's hint is.
 const WHOLE = 'Opus 5.6 (1M context, research preview build)';
 await show('working', fx('working', 'session').replaceAll('Opus 5.6', WHOLE));
-await page.endHold();
 await intoPanel();
 await narrow(360);
 await sleep(200);
@@ -400,7 +392,6 @@ const lay = {};
 for (const [w, h] of [[1440, 900], [760, 900], [960, 600]]) {
   await page.size(w, h);
   await show('following');
-  await page.endHold();
   await intoPanel();
   await page.key('m');
   await until(menuOpen);
@@ -414,7 +405,6 @@ check('the model\'s picker in a box narrower than its 552 px (1440 and 760 wide)
 
 // A long model name in the picker's own row: cut as the chip's is.
 await show('following', FOLLOWING.replaceAll('Opus 5.6', WHOLE));
-await page.endHold();
 await intoPanel();
 await page.key('m');
 await until(menuOpen);
@@ -477,7 +467,6 @@ const overFolder = async (key) => {
   return o;
 };
 await show('stopped');
-await page.endHold();
 await intoPanel();
 await narrow(360);
 await sleep(200);
@@ -489,7 +478,6 @@ check('under a 360 px box the folder is on a line of its own over Where and Chro
 // The mode's menu in that short window: one list, the same way.
 await page.size(960, 380);
 await show('stopped');
-await page.endHold();
 await intoPanel();
 await page.key('p');
 await until(menuOpen);
@@ -519,7 +507,6 @@ await closeMenu();
 const keyLine = () => js("[...document.querySelectorAll('#hints > *')].map((h) => h.textContent.trim())");
 const notes = () => js("[...document.querySelectorAll('#session .sp-boxfoot .sp-does')].filter((d) => d.getClientRects().length).map((d) => d.textContent.trim())");
 await show('working');
-await page.endHold();
 await intoPanel();
 await page.key('i');
 const emptyLine = await keyLine();
@@ -542,7 +529,6 @@ await page.key('Escape');
 // An interrupt on its way with words typed: the box's hint is not there
 // to say it, so the left of the foot row does.
 await show('working');
-await page.endHold();
 await intoPanel();
 await until(() => js("(() => { const b = document.querySelector('#session .sp-send'); return !!b && slk.keyStill(b, performance.now()); })()"));
 from = s.posts.length;
@@ -588,7 +574,6 @@ const onArrow = async (sel, edge) => {
 const tookNothing = (a) => a.stood && a.moved && a.open && !a.sent.length;
 await page.size(960, 380);
 await show('stopped');
-await page.endHold();
 await intoPanel();
 await page.key('p');
 await until(menuOpen);
@@ -640,7 +625,6 @@ await page.size(1440, 900);
 // option still is.
 const toasts = () => js("[...document.querySelectorAll('.toast')].map((t) => t.title || t.textContent).join(' | ')");
 await show('following');
-await page.endHold();
 await intoPanel();
 await page.key('p');
 await untilItemStill();
@@ -677,7 +661,6 @@ check('a refusal ends with what the option still is, after slk\'s reason: "Mode 
 // The other order: the model's choice settles first, and the mode's
 // chip, the piece before it in the row, keeps its own.
 await show('following');
-await page.endHold();
 await intoPanel();
 await page.key('p');
 await untilItemStill();
@@ -714,7 +697,6 @@ const inTeam = async (team, session) => {
   s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
   const ok = await until(() => js(`document.querySelector('#thread > .msgs')?.dataset.team === ${JSON.stringify(team)} && !!document.querySelector('[data-of^="session ${team} "]')?.getClientRects().length`));
   await sleep(250);
-  await page.endHold();
   return ok;
 };
 const elsewhere = (await inTeam('T2', asPlan(FOLLOWING, 'Plan'))) && (await chipSays(MODE)).name === 'Plan';
@@ -737,7 +719,6 @@ const asSonnet = (html) => html.replace('aria-label="Model: Opus 5.6, High"', 'a
   .replace('data-option="model" data-value="sonnet" aria-checked="false"', 'data-option="model" data-value="sonnet" aria-checked="true"').replace('data-option="model" data-value="opus" aria-checked="true"', 'data-option="model" data-value="opus" aria-checked="false"');
 const chooseSonnet = async () => {
   await show('following');
-  await page.endHold();
   await intoPanel();
   await page.key('m');
   await untilItemStill();
@@ -755,7 +736,7 @@ const chooseSonnet = async () => {
 // The key line's word from the rows before goes first: the pictures
 // taken here show what these presses said and nothing older.
 await js('(slk.untoast(), true)');
-const checkedBefore = await (async () => { await show('following'); await page.endHold(); await intoPanel(); await page.key('m'); await untilItemStill(); const c = await checked('model'); await closeMenu(); return c; })();
+const checkedBefore = await (async () => { await show('following'); await intoPanel(); await page.key('m'); await untilItemStill(); const c = await checked('model'); await closeMenu(); return c; })();
 await chooseSonnet();
 const withChip = await js('window.checkedWithChip');
 const modelPicked = { model: await checked('model'), effort: await checked('effort'), chip: await chipSays(MODEL), open: await menuOpen(), at: await js("document.querySelector('.sp-menu .sp-oi.at .sp-oil')?.textContent.trim()") };
@@ -831,7 +812,6 @@ state.session = null;
 // An effort closes the picker: the picker opened again while the choice
 // is on its way shows it the same.
 await show('following');
-await page.endHold();
 await intoPanel();
 await page.key('m');
 await untilItemStill();
@@ -861,7 +841,6 @@ check('an effort chosen closes the picker; opened again while the choice is on i
 // and the button take a press again.
 const pendingNow = async () => ({ ...(await js("(() => { const b = document.querySelector('#session .sp-send'); return { busy: b.getAttribute('aria-busy') === 'true', title: b.title, box: document.getElementById('session-box').placeholder }; })()")), line: await keyLine() });
 await show('working');
-await page.endHold();
 await intoPanel();
 await until(() => js("(() => { const b = document.querySelector('#session .sp-send'); return !!b && slk.keyStill(b, performance.now()); })()"));
 from = s.posts.length;
@@ -923,7 +902,6 @@ const refusePick = async (from) => {
 };
 const openPicker = async (name = 'following') => {
   await show(name);
-  await page.endHold();
   await intoPanel();
   await sleep(450);
   await page.key('m');
@@ -1076,7 +1054,6 @@ await afterMenu();
 // Only his typing clears the still time. The picker that just opened is
 // one cause it does not clear: m, /, "son" and Enter, all inside 300 ms.
 await show('following');
-await page.endHold();
 await intoPanel();
 await sleep(450);
 const pickerOpens = page.whenTrue("(() => { const m = document.querySelector('.sp-menu'); return !!m && !m.hidden && m.getClientRects().length > 0; })()");
@@ -1109,7 +1086,6 @@ from = s.posts.length;
 await page.key('Enter', { unseen: true, at: anewAt + 100 });
 await sleep(150);
 const afterAnew = { sent: sentOptions(from), open: await menuOpen(), now: await searchNow() };
-await page.endHold();
 await untilItemStill();
 anew = drawnAnew('(second preview)');
 state.session = FOLLOWING.replaceAll('Sonnet 5.5', 'Sonnet 5.5 (second preview)');
@@ -1119,7 +1095,6 @@ await page.type('n', { unseen: true });
 await page.key('Enter', { unseen: true, at: anewAgainAt + 150 });
 await sleep(150);
 const afterTyped = { sent: sentOptions(from), open: await menuOpen(), now: await searchNow() };
-await page.endHold();
 await untilItemStill();
 await page.key('Enter');
 await sleep(200);
@@ -1199,7 +1174,6 @@ await sleep(150);
 const heldAfter = { now: await searchNow(), caret: await caret() };
 await page.shot('session-chips-search-rows-drawn-anew.png');
 state.session = null;
-await page.endHold();
 for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
 await afterMenu();
 check('slk drawing the models anew with "son" in the field and the caret before its n keeps the text, the cursor and the caret, the one model left (under its new name) and the keyboard on it',
@@ -1230,7 +1204,6 @@ await page.key('Enter', { unseen: true, at: lateAt + 405 });
 await sleep(200);
 const lateShownAt = await js(`slk.movedAt(document.querySelector('.sp-menu .sp-oi[data-option="model"][data-value="sonnet"]'))`);
 const late = { sent: sentOptions(from), open: await menuOpen(), now: await searchNow(), drawnToShown: Math.round(lateShownAt - lateAt), says: await lineSays() };
-await page.endHold();
 state.session = null;
 for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
 await afterMenu();
@@ -1255,7 +1228,6 @@ await hush();
 await page.key('Enter', { unseen: true, at: goneAt + 60 });
 await sleep(150);
 const afterGone = { now: await searchNow(), sent: sentOptions(from), says: await lineSays(), line: await keyLine() };
-await page.endHold();
 await untilItemStill();
 await page.key('Enter');
 await sleep(200);

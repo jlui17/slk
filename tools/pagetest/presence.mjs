@@ -204,13 +204,10 @@ check('Ctrl+S opens and closes the menu; another key closes it and sends nothing
 state.thread = true;
 s.push('head', 'thread', 'box');
 await until(() => js("!!document.getElementById('box').getClientRects().length"));
-await page.endHold(); // slk opened the thread on its own: the reader goes on
 for (const [name, sel] of [['the thread box', '#box'], ['the channel box', '#col-chan textarea']]) {
   const inBox = () => js(`document.activeElement === document.querySelector('${sel}')`);
   // The reader's click into the box, and his text (page.asReader).
   await page.asReader(`(() => { const a = document.querySelector('${sel}'); a.focus(); a.value = 'half a reply'; a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  // The thread is one he has not approved: his keys' arrival holds.
-  await page.endHold();
   const steps = [];
   for (const shut of ['Escape', 'Ctrl+S']) {
     await page.key('s', { ctrl: true });
@@ -229,7 +226,6 @@ for (const [name, sel] of [['the thread box', '#box'], ['the channel box', '#col
 state.thread = false;
 s.push('head', 'thread', 'box');
 await until(() => js("!document.getElementById('box').getClientRects().length"));
-await page.endHold(); // slk closed the thread the keys were in
 
 // A failure says Slack's reason in the menu, which stays open.
 await openMenu();
@@ -373,8 +369,6 @@ await closeMenu();
 // stands a control of its own at the window's foot, at its right edge and
 // in its corner, and opens the picker from each as the status form does.
 const pickerBy = async (where) => {
-  // Under a hold no act of his would open it (page.asReader).
-  if (await js('slk.holding()')) await page.endHold();
   const opened = await page.asReader(`(() => {
     const b = document.createElement('button');
     b.id = 'edge-control';
@@ -383,7 +377,7 @@ const pickerBy = async (where) => {
     slk.pickEmoji({ anchor: b, ask: (id) => slk.post({ type: 'status-emoji-list', id, team: 'T1' }), pick() {}, closed() {} });
     return true;
   })()`);
-  if (!opened || !(await until(() => js("!document.getElementById('emoji-picker').hidden && !!document.querySelector('#emoji-picker .grid button')")))) throw new Error(`the picker did not open from the check's control at ${where}: ${JSON.stringify({ opened, holding: await js('slk.holding()'), layers: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)') })}`);
+  if (!opened || !(await until(() => js("!document.getElementById('emoji-picker').hidden && !!document.querySelector('#emoji-picker .grid button')")))) throw new Error(`the picker did not open from the check's control at ${where}: ${JSON.stringify({ opened, layers: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)') })}`);
   await js('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(0))))');
   const at = await pickerAt('#edge-control');
   await page.key('Escape');

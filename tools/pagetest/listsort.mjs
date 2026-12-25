@@ -95,10 +95,6 @@ state.recent = true;
 s.push('outcomes', 'list');
 check('slk\'s answer turns the word', await until(async () => (await word()) === 'Recent'), await word());
 check('and the order', JSON.stringify(await order()) === '["Ines Okafor","Mei-Lin Castell","Dario Whitlock"]', await order());
-// The reader clicked again after his request, so slk's answer is no
-// longer his own: when it took the control his keys were on, the keys
-// hold (page.js, chosen) until his Esc.
-await page.endHold();
 
 await page.click('#list .lsort');
 check('the next click asks for the order by name', await until(() => posts().length === 2) && posts()[1].recent === false, posts());
@@ -108,9 +104,6 @@ check('slk\'s answer turns it back', await until(async () => (await word()) === 
 state.recent = true;
 s.push('list');
 check('an order changed in slk shows on the page', await until(async () => (await word()) === 'Recent'), await word());
-// slk drew the list again, the control the reader's keys were on with
-// it: the keys hold until his Esc (page.js, chosen).
-await page.endHold();
 
 // ---------- a refusal says why ----------
 state.answer = ['refused', 'slk shows another workspace now. Look at slk, then try again.'];

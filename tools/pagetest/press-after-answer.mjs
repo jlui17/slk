@@ -4,8 +4,8 @@
 // Enter, not a click, started the first act, so there is no multi-click:
 // what lies under the pointer came there by slk's answer, inside the
 // still time, so the press is refused once ("The page moved. Click
-// again."), sends nothing beyond the first answer, follows no link, and
-// holds nothing. Each of the 7 question layers, Enter on its answer that
+// again."), sends nothing beyond the first answer and follows no link.
+// Each of the 7 question layers, Enter on its answer that
 // sends (Tab puts the focus on it first). The refusal is counted by its
 // own toast: the answer's confirmation is a toast too (toasts.js), and
 // is his answer's, not the press's. One case is no refusal: the press
@@ -71,10 +71,8 @@ async function cell(l, rep, { rest = null, scout = false } = {}) {
     await page.seen();
     state.drop = new Set();
     await reset({ thread: true, w: W });
-    for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
     await l.open();
     await caughtUp();
-    for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
     await sleep(150);
     const a = await sendingAnswer();
     if (!a) throw new Error('no answer that sends on top');
@@ -122,7 +120,6 @@ async function cell(l, rep, { rest = null, scout = false } = {}) {
     await M('mouseReleased', xy);
     await sleep(700);
     r.toasts = await js('window.__toasts');
-    r.held = await js('slk.holding()');
     r.down = await js('window.__down');
     r.sel = (await js('slk.selected()?.el?.id')) || '';
     r.layers = await js('slk.layers.filter((x) => x.open()).map((x) => x.name)');
@@ -136,7 +133,6 @@ async function cell(l, rep, { rest = null, scout = false } = {}) {
     r.error = String(e).slice(0, 200);
   }
   state.answer = null;
-  await page.endHold().catch(() => {});
   console.log('INFO', JSON.stringify(r));
   return r;
 }
@@ -154,11 +150,11 @@ if (QUESTIONS.includes(CONTROL)) {
   if (scouted.found) for (let rep = 0; rep < REPS; rep++) rows.push(await cell(layers.find((x) => x.name === CONTROL), rep, { rest: scouted.found }));
 }
 const ran = rows.filter((r) => !r.error);
-const line = (r) => [r.layer + (r.rest ? ', the pointer over where a control of its message comes' : ''), r.label, `rep ${r.rep}`, `focused ${r.focused}`, `first ${r.first}`, `beyond the first answer ${JSON.stringify(r.beyond)}`, `tabs ${r.tabs}`, `held ${r.held}`, JSON.stringify(r.toasts), `about ${r.about || '-'}`, `landed in ${r.down?.msg || '-'}${r.down?.control ? ', on a control' : ''}`, `selected ${r.sel || '-'}`, `open ${JSON.stringify(r.layers)}`, r.events];
+const line = (r) => [r.layer + (r.rest ? ', the pointer over where a control of its message comes' : ''), r.label, `rep ${r.rep}`, `focused ${r.focused}`, `first ${r.first}`, `beyond the first answer ${JSON.stringify(r.beyond)}`, `tabs ${r.tabs}`, JSON.stringify(r.toasts), `about ${r.about || '-'}`, `landed in ${r.down?.msg || '-'}${r.down?.control ? ', on a control' : ''}`, `selected ${r.sel || '-'}`, `open ${JSON.stringify(r.layers)}`, r.events];
 const followed = (r) => /link-click#\d+ followed/.test(r.events);
 // quiet: the press sent nothing beyond his answer, opened no tab and no
-// layer, followed no link and held nothing.
-const quiet = (r) => !r.held && !r.beyond.length && !r.tabs && !followed(r) && !r.layers.length;
+// layer and followed no link.
+const quiet = (r) => !r.beyond.length && !r.tabs && !followed(r) && !r.layers.length;
 const refused = (r) => r.toasts.filter((t) => t === MOVED).length === 1;
 // onItsText: the press landed in the message the question was about, on
 // no control of it. selectsIt: the page took it as a press on that
@@ -169,7 +165,7 @@ const unsent = ran.filter((r) => !r.first);
 check(`Enter on each question's answer that sends sends it (${ran.length} of ${rows.length} ran)`, ran.length === rows.length && !unsent.length, unsent.map(line));
 const answered = ran.filter((r) => r.first);
 const bad = answered.filter((r) => !quiet(r) || !(onItsText(r) ? selectsIt(r) : refused(r)));
-check(`a press 80 ms after slk answered his Enter, on what came under the pointer, sends nothing beyond the first answer, opens nothing, follows no link and holds nothing: it is refused once with the one toast (${answered.filter((r) => !onItsText(r)).length} cells), but on the plain text of the very message the question was about, where it selects that message and does nothing else (${answered.filter(onItsText).length} cells)`, !bad.length, bad.map(line));
+check(`a press 80 ms after slk answered his Enter, on what came under the pointer, sends nothing beyond the first answer, opens nothing and follows no link: it is refused once with the one toast (${answered.filter((r) => !onItsText(r)).length} cells), but on the plain text of the very message the question was about, where it selects that message and does nothing else (${answered.filter(onItsText).length} cells)`, !bad.length, bad.map(line));
 // A control of that message is no text of it: one the question covered
 // is refused as any other control that came under the pointer.
 const onItsControl = answered.filter((r) => !!r.about && r.down?.msg === r.about && r.down.control);

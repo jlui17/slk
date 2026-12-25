@@ -114,10 +114,8 @@ const moved = (was, now, all) => Object.keys({ ...was, ...now }).filter((k) => (
 // a message is selected in each.
 const base = async () => {
   await closeAll();
-  await page.endHold();
   await sel(`m-${P}`);
   await sel('c-5.0');
-  await page.endHold();
 };
 // The thread view, with a Claude Code session beside the thread.
 const threadView = async () => {
@@ -126,12 +124,10 @@ const threadView = async () => {
   await page.asReader("slk.pinned.view('thread')");
   await until(() => js('slk.session.reachable()'));
 };
-// A view with the keys on its first row: the reader's j, once the hold
-// slk's move started has ended.
+// A view with the keys on its first row: the reader's j.
 const view = (name) => async () => {
   await showView(name);
   await page.asReader("slk.focusColumn(document.getElementById('channel'))");
-  await page.endHold();
   await press('j');
 };
 // The picker's preview: slk's answer for the thread under the cursor.
@@ -184,7 +180,6 @@ for (const g of ground) {
   await base();
   await g.go();
   await landed();
-  await page.endHold();
   await page.mouse(2, 2, false); // the pointer rests on no row
   await sleep(60);
   const w = await seen();
@@ -322,7 +317,6 @@ const walk = [
 ];
 for (const [where, go] of walk) {
   await go();
-  await page.endHold();
   await page.mouse(2, 2, false);
   await sleep(60);
   const off = moved(still, await js('keysRects(true)'), true);
@@ -336,7 +330,6 @@ if (t3) {
   const was = await js('keysRects(true)');
   for (const [where, go] of [['the sidebar', () => page.asReader('(slk.pinnedList.enter(), slk.keyline())')], ['the thread', () => page.asReader("slk.columns.go(document.getElementById('thread'))")], ['the Claude Code panel', () => page.asReader('slk.session.enter()')]]) {
     await go();
-    await page.endHold();
     await page.mouse(2, 2, false);
     await sleep(60);
     const off = moved(was, await js('keysRects(true)'), true);
@@ -363,7 +356,6 @@ for (const [width, named] of [[760, false], [899, false], [900, true]]) {
   await base();
   await sel(`m-${P}`);
   await landed();
-  await page.endHold();
   await sleep(150);
   const w = await seen();
   const part = await js("(() => { const p = document.getElementById('keys-part'); return { display: getComputedStyle(p).display, wide: p.getBoundingClientRect().width, text: p.textContent }; })()");
@@ -403,7 +395,6 @@ for (const th of themes) {
   for (const [where, go] of spots) {
     await base();
     await go();
-    await page.endHold();
     // themes.js takes a file's colours off whenever it applies the theme
     // again, so they go on last.
     await js(`(Object.entries(${JSON.stringify(th.vars)}).forEach(([k, v]) => document.documentElement.style.setProperty(k, v)), 0)`);

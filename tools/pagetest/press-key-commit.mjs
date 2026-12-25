@@ -112,7 +112,6 @@ async function fresh() {
   await reset({ thread: true, w: W });
   s.push('channel');
   await caughtUp();
-  await page.endHold();
 }
 
 async function cell(cn, kn, chn) {
@@ -120,7 +119,6 @@ async function cell(cn, kn, chn) {
   const r = { control: cn, key: kn, change: chn, kind: ch.kind };
   try {
     await fresh();
-    await js('slk.seenPaint?.() || 0');
     if (!(await js(`!!document.querySelector(${JSON.stringify(c.q)})`))) throw new Error('the control is not on the page');
     await page.asReader(`(slk.list.leave(), document.querySelector(${JSON.stringify(c.q)}).focus())`);
     r.focusBefore = await focusNow();
@@ -149,15 +147,12 @@ async function cell(cn, kn, chn) {
     await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode });
     await sleep(500);
     r.toasts = await js('window.__toasts');
-    r.held = await js('slk.holding()');
-    r.cause = r.held ? await js("document.getElementById('held')?.dataset?.cause || ''") : '';
     r.sent = s.posts.slice(n0).map((p) => p.type).filter((t) => !QUIET.includes(t));
     r.focusAfter = await focusNow();
     r.drawnAgain = await js(`(() => { const m = document.querySelector('#col-chan [id="c-990.0"]'); return !!m && !m.contains(document.activeElement) && ${JSON.stringify(r.focusBefore[0])} === 'c-990.0'; })()`);
   } catch (e) {
     r.error = String(e).slice(0, 200);
   }
-  await page.endHold();
   console.log('INFO', JSON.stringify(r));
   return r;
 }
@@ -166,7 +161,7 @@ const rows = [];
 for (const cn of CONTROLS) for (const kn of KEYS) for (const chn of CHANGES) rows.push(await cell(cn, kn, chn));
 
 const ran = rows.filter((r) => !r.error && r.applied);
-const line = (r) => [r.control, r.key, r.change, `sent ${JSON.stringify(r.sent)}`, `held ${r.held}${r.held ? ' (' + r.cause + ')' : ''}`, JSON.stringify(r.toasts), `focus ${r.focusBefore?.join(' ')} -> ${r.focusAfter?.join(' ')}`];
+const line = (r) => [r.control, r.key, r.change, `sent ${JSON.stringify(r.sent)}`, JSON.stringify(r.toasts), `focus ${r.focusBefore?.join(' ')} -> ${r.focusAfter?.join(' ')}`];
 const sends = (r) => JSON.stringify(r.sent) === JSON.stringify([controls[r.control].sends]);
 const refusals = (r) => r.toasts.filter((t) => t.startsWith('The page moved.')).length;
 check(`(listed for reading) every key press (${rows.length}, ${ran.length} ran with the commit applied before the keyup)`, true, rows.map((r) => (r.error ? [r.control, r.key, r.change, 'ERROR ' + r.error] : line(r))));
@@ -176,18 +171,18 @@ check("every cell starts with the reader's keys on c-990's control", !focused.le
 // Acts: with no change, or a change that moved neither his place nor his
 // control, Space and Enter send the control's request once and say nothing.
 const acts = ran.filter((r) => ['none', 'neither'].includes(r.kind));
-const actsBad = acts.filter((r) => !sends(r) || r.toasts.length || r.held);
-check(`a change that moved neither his place nor his control: the key acts, once, and nothing is said or held (${acts.length})`, acts.length && !actsBad.length, actsBad.map(line));
+const actsBad = acts.filter((r) => !sends(r) || r.toasts.length);
+check(`a change that moved neither his place nor his control: the key acts, once, and nothing is said (${acts.length})`, acts.length && !actsBad.length, actsBad.map(line));
 // Space, held or not: its press spans the commit.
 const space = ran.filter((r) => r.key.startsWith('Space'));
 const target = space.filter((r) => r.kind === 'target');
-const targetBad = target.filter((r) => r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED) || r.held);
-check(`Space, slk changed his control or drew its message again during the press: one toast "${MOVED}", nothing sent, no hold (${target.length})`, target.length && !targetBad.length, targetBad.map(line));
+const targetBad = target.filter((r) => r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED));
+check(`Space, slk changed his control or drew its message again during the press: one toast "${MOVED}", nothing sent (${target.length})`, target.length && !targetBad.length, targetBad.map(line));
 // His control's address changed: no control of its identity is drawn
 // again, and the cursor leaves it: refused once, as when slk changed the
 // control, and nothing else is said.
 const cursor = space.filter((r) => r.kind === 'cursor');
-const cursorBad = cursor.filter((r) => r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED) || r.held);
+const cursorBad = cursor.filter((r) => r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED));
 check(`Space, slk changed his control's address during the press, the cursor off it: one toast "${MOVED}", nothing sent (${cursor.length})`, cursor.length && !cursorBad.length, cursorBad.map(line));
 // slk moved his place during the press (it closed the thread, or moved
 // the channel): the page says nothing of that. Where his control is still
@@ -196,7 +191,7 @@ check(`Space, slk changed his control's address during the press, the cursor off
 // changed his control, the press is refused once.
 const place = space.filter((r) => ['place', 'both'].includes(r.kind));
 const kept = (r) => r.focusAfter?.[0] === r.focusBefore?.[0] && JSON.stringify(r.focusAfter?.[1]) === JSON.stringify(r.focusBefore?.[1]);
-const placeBad = place.filter((r) => r.held || (kept(r) ? !sends(r) || r.toasts.length : r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED)));
+const placeBad = place.filter((r) => (kept(r) ? !sends(r) || r.toasts.length : r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED)));
 check(`Space, slk moved his place during the press (alone or with his control): where his control stayed under the cursor it is pressed once and nothing is said; where the move took or changed it, one toast "${MOVED}" and nothing sent (${place.length}, ${place.filter(kept).length} with the control kept)`, place.length && place.some(kept) && place.some((r) => !kept(r)) && !placeBad.length, placeBad.map(line));
 // Enter acted at its keydown, before the commit: what came after is no
 // refusal of it.

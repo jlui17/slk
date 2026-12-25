@@ -17,9 +17,7 @@
 // the form, the draft preview), the test adds copies of the scroller's
 // last control after it, each with its own label, until they reach 400
 // px past the window, and the target is the first copy wholly past it.
-// Copies are no part slk drew: in the form the page holds his first
-// press there, and the cell presses once on the form's ground first and
-// ends that hold with Esc, as he would (approve in the row). The More
+// The More
 // menu and the emoji picker have no cell (their rows in the table say
 // why). Each gain cell opens its view as the stub's layers do, takes the
 // scroller and:
@@ -91,10 +89,6 @@ const untilFast = async (expr, ms) => {
   }
   return null;
 };
-const letGo = async () => {
-  for (let i = 0; i < 4 && (await js('slk.holding()')); i++) await page.endHold();
-};
-
 // In-page helpers: a box's name, the fixed and sticky boxes from el up
 // (el's own included), the scroller's part on screen (cut by every box
 // above it that clips), the controls it holds (slk.acting); the toasts.
@@ -161,7 +155,6 @@ async function fresh() {
   await reset({ thread: true, w: W });
   s.push('channel', 'thread', 'list');
   await caughtUp();
-  await letGo();
 }
 
 // open: the layer, as the stub opens it; dpreview: a text with links
@@ -181,12 +174,10 @@ async function open(pl) {
     await page.asReader("document.getElementById('box').focus()");
     await page.cdp('Input.insertText', { text: Array.from({ length: 12 }, (_, i) => `Line ${i + 1}: see https://example.com/pier/${i + 1} for the sign list.`).join('\n') });
     await sleep(300);
-    await letGo();
     await press('Ctrl+R');
-    if (!(await untilFast("document.querySelector('#compose .dpreview')?.getBoundingClientRect().height > 0", 3000))) throw new Error(`the draft preview did not show: ${JSON.stringify({ asked: s.posts.filter((p) => p.type === 'draft-preview').length, panels: await js("[...document.querySelectorAll('.dpreview')].map((d) => [d.closest('[id]')?.id, d.hidden, Math.round(d.getBoundingClientRect().height)])"), focus: await js('document.activeElement?.id || document.activeElement?.tagName'), holding: await js('slk.holding()') })}`);
+    if (!(await untilFast("document.querySelector('#compose .dpreview')?.getBoundingClientRect().height > 0", 3000))) throw new Error(`the draft preview did not show: ${JSON.stringify({ asked: s.posts.filter((p) => p.type === 'draft-preview').length, panels: await js("[...document.querySelectorAll('.dpreview')].map((d) => [d.closest('[id]')?.id, d.hidden, Math.round(d.getBoundingClientRect().height)])"), focus: await js('document.activeElement?.id || document.activeElement?.tagName') })}`);
   }
   await sleep(700);
-  await letGo();
 }
 
 // PAST: the target (window.__ssT), the scroller's first control wholly
@@ -214,7 +205,7 @@ async function bring(SC, r) {
   // list's foot, a stream's day line).
   const x = Math.round((g.b[0] + g.b[2]) / 2);
   const y = await js(`(() => { const sc = ${SC}, n = __ss.pins(sc).length; const ys = []; for (let y = ${g.v[1]} - 3; y > ${g.v[0]} + 1; y -= 2) ys.push(y); if (${up}) ys.reverse(); for (const y of ys) { const e = document.elementFromPoint(${x}, y); if (e && sc.contains(e) && __ss.pins(e).length === n && !e.closest('.day, .divider')) return y; } return null; })()`);
-  if (y == null) throw new Error(`no place in the target's column lands on the scroller: ${JSON.stringify(await js(`(() => { const sc = ${SC}, b = sc.getBoundingClientRect(); return { sc: [b.left, b.top, b.right, b.bottom].map(Math.round), at: [0.1, 0.3, 0.5, 0.7, 0.9].map((f) => { const y = Math.round(${g.v[0]} + f * (${g.v[1]} - ${g.v[0]})), e = document.elementFromPoint(${x}, y); return [y, __ss.name(e), !!e && sc.contains(e), e ? __ss.pins(e) : null]; }), top: slk.top()?.name || null, holding: !!slk.holding(), up: (() => { const out = []; for (let e = sc; e && e !== document.documentElement; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.pointerEvents !== 'auto' || cs.visibility !== 'visible' || e.inert || e.hidden || +cs.opacity < 1) out.push([__ss.name(e), cs.pointerEvents, cs.visibility, e.inert, e.hidden, cs.opacity]); } return out; })() }; })()`))}`);
+  if (y == null) throw new Error(`no place in the target's column lands on the scroller: ${JSON.stringify(await js(`(() => { const sc = ${SC}, b = sc.getBoundingClientRect(); return { sc: [b.left, b.top, b.right, b.bottom].map(Math.round), at: [0.1, 0.3, 0.5, 0.7, 0.9].map((f) => { const y = Math.round(${g.v[0]} + f * (${g.v[1]} - ${g.v[0]})), e = document.elementFromPoint(${x}, y); return [y, __ss.name(e), !!e && sc.contains(e), e ? __ss.pins(e) : null]; }), top: slk.top()?.name || null, up: (() => { const out = []; for (let e = sc; e && e !== document.documentElement; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.pointerEvents !== 'auto' || cs.visibility !== 'visible' || e.inert || e.hidden || +cs.opacity < 1) out.push([__ss.name(e), cs.pointerEvents, cs.visibility, e.inert, e.hidden, cs.opacity]); } return out; })() }; })()`))}`);
   const p = [x, y];
   r.p = p;
   await ev('mouseMoved', p);
@@ -232,7 +223,6 @@ async function click(p, r) {
   const k0 = await js('__ss.toasts.length');
   r.under = await js(`__ss.name(document.elementFromPoint(${p[0]}, ${p[1]}))`);
   r.top = await js("(() => { const t = slk.top(); return t ? [t.name, !!t.el?.()?.contains(__ssT)] : null; })()");
-  r.holding = await js('!!slk.holding()');
   page.refusedPress(`still-scrollers (${r.cell}): the cell judges its own press`);
   await ev('mousePressed', p, { button: 'left', buttons: 1, clickCount: 1 });
   await sleep(30);
@@ -245,7 +235,6 @@ async function click(p, r) {
   r.toasts = g.toasts.slice(k0);
   r.after = await js(`[slk.top()?.name || null, __ss.name(document.elementFromPoint(${p[0]}, ${p[1]})), document.getElementById('keyline')?.textContent.replace(/\\s+/g, ' ').trim().slice(0, 120)]`);
   r.out = r.refused && !r.hits ? 'refused' : r.hits && !r.refused ? 'acted' : r.refused ? 'both' : 'neither';
-  await letGo();
 }
 
 async function gain(cell, r) {
@@ -254,7 +243,7 @@ async function gain(cell, r) {
   await open(pl);
   const SC = `document.querySelector(${JSON.stringify(pl.sc)})`;
   const g = await js(`(() => { const sc = ${SC}; if (!sc || !sc.getClientRects().length) return null; return { pins: __ss.pins(sc), controls: __ss.controls(sc).length, scrolls: sc.scrollHeight > sc.clientHeight + 1 }; })()`);
-  if (!g) throw new Error(`no ${pl.sc} drawn: ${JSON.stringify(await js("({ top: slk.top()?.name || null, holding: !!slk.holding(), banner: document.getElementById('held')?.hidden === false ? document.getElementById('held').textContent.replace(/\\s+/g, ' ').trim().slice(0, 160) : null, keyline: document.getElementById('keyline')?.textContent.replace(/\\s+/g, ' ').trim().slice(0, 120), active: document.activeElement?.id || document.activeElement?.className || null })"))}, posts ${JSON.stringify(s.posts.slice(-6).map((p) => p.type))}`);
+  if (!g) throw new Error(`no ${pl.sc} drawn: ${JSON.stringify(await js("({ top: slk.top()?.name || null, keyline: document.getElementById('keyline')?.textContent.replace(/\\s+/g, ' ').trim().slice(0, 120), active: document.activeElement?.id || document.activeElement?.className || null })"))}, posts ${JSON.stringify(s.posts.slice(-6).map((p) => p.type))}`);
   r.pins = g.pins;
   if (!g.controls) throw new Error(`${pl.sc} holds no control`);
   if (pl.copies) {
@@ -275,24 +264,6 @@ async function gain(cell, r) {
       return n;
     })()`);
     await sleep(600);
-    // The copies changed what a layer shows, under his keys: the hold
-    // that starts is the test's, and he ends it, as he would.
-    await letGo();
-    // The copies are no part slk drew: in a layer on a part of slk's (the
-    // form) the page holds his first press there, the part showing what
-    // he has not approved (holdUnapprovedPress), and ending the hold
-    // approves it. So he presses once on the layer's ground first (no
-    // control there), and ends the hold if one comes (r.approve).
-    const q = await js(`(() => { const sc = ${SC}, v = __ss.vis(sc), b = sc.getBoundingClientRect(); for (let y = v.top + 3; y < v.bottom - 3; y += 4) for (let x = b.left + 2; x < b.left + 40; x += 4) { const e = document.elementFromPoint(x, y); if (e && sc.contains(e) && !slk.acting(e) && !e.closest('input, textarea, select, label')) return [Math.round(x), Math.round(y)]; } return null; })()`);
-    if (!q) throw new Error(`no ground in ${pl.sc} to press`);
-    page.refusedPress(`still-scrollers (${r.cell}): his press on the layer's ground, held when the copies are not approved`);
-    await ev('mouseMoved', q);
-    await ev('mousePressed', q, { button: 'left', buttons: 1, clickCount: 1 });
-    await ev('mouseReleased', q, { button: 'left', buttons: 0, clickCount: 1 });
-    await sleep(400);
-    r.approve = await js('!!slk.holding()');
-    await letGo();
-    if (!(await js(`!!${SC}?.getClientRects().length`))) throw new Error(`${pl.sc} closed at the press on its ground`);
   }
   if (!(await js(`${SC}.scrollHeight > ${SC}.clientHeight + 1`))) throw new Error(`${pl.sc} holds too little to scroll`);
   r.target = await js(PAST(SC, pl.kind));
@@ -371,7 +342,6 @@ for (let rep = 0; rep < REPS; rep++) {
       else await gain(cell, r);
     } catch (e) {
       r.error = String(e).slice(0, 1500);
-      await letGo().catch(() => {});
     }
     console.log('INFO', JSON.stringify(r));
     rows.push(r);

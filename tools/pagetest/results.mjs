@@ -200,7 +200,6 @@ const closeAll = async () => {
     await page.key('Escape');
     await sleep(60);
   }
-  await page.endHold();
   await page.asReader('document.activeElement?.blur?.()');
   await sleep(100);
 };
@@ -322,7 +321,6 @@ await sleep(200);
 none.then = reacts(from);
 check('emoji: the emoji the reader moved to, taken away by slk\'s next list, leaves the keyboard on no emoji: the page says nothing of slk moving, Enter reacts with nothing and the picker stays open; his next move lands on an emoji, and Enter reacts with that one', !none.at && none.open && !none.said.length && !none.reacts.length && none.moved === 'w-row' && JSON.stringify(none.then) === '["w-row"]', none);
 state.oneEmoji = false;
-await page.endHold();
 await closeAll();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

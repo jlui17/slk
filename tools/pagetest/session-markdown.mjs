@@ -223,7 +223,6 @@ await page.mouse(fresh.x, fresh.y, true);
 await until(() => js('window.__mdToasts.length > 0'), 500);
 const early = { waits: fresh.waits, toasts: await js('window.__mdToasts.slice()'), tabs: (await page.tabs()).length - tabs0 };
 check('a press on a link that just came opens nothing, and the page says it moved', early.waits > 0 && early.tabs === 0 && early.toasts.includes('The page moved. Click again.'), early);
-await page.endHold();
 const posts0 = s.posts.length;
 await page.click(`#session .sp-text:last-of-type a[title="https://example.com/design"]`);
 await until(async () => (await page.tabs()).length > tabs0, 2000);

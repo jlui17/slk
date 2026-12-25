@@ -349,10 +349,9 @@ const until = async (fn, ms = 4000) => {
   }
 };
 const settle = () => sleep(120);
-// calm waits for slk's last change to land and ends a hold it raised.
+// calm waits for slk's last change to land.
 async function calm() {
   await sleep(250);
-  if (await js('typeof slk !== "undefined" && slk.holding()')) await page.endHold();
 }
 const shown = (sel) => js(`!!document.querySelector(${q(sel)})?.getClientRects().length`);
 const posted = (slk, from, type) => until(() => slk.posts.slice(from).find((p) => p.type === type));
@@ -497,7 +496,6 @@ async function fresh(box) {
     if (staged === box.name) {
       try {
         for (let i = 0; i < 3 && (await js('slk.layers.filter((l) => l.open()).length')); i++) await page.key('Escape');
-        if (await js('slk.holding()')) await page.endHold();
         if (!(await shown(box.field)) && sc.back) await sc.back();
         if (!(await state(box))?.cursor) await page.click(box.field);
       } catch {
@@ -505,7 +503,6 @@ async function fresh(box) {
       }
     }
     if (staged !== box.name) {
-      if (await js('typeof slk !== "undefined" && slk.holding()').catch(() => false)) await page.endHold();
       await sc.open();
       await settle();
       staged = box.name;

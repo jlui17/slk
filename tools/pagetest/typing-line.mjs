@@ -61,7 +61,6 @@ const says = async (text) => {
   live = text;
   slk.push('live');
   await tab.seen();
-  await tab.endHold();
   await settle();
 };
 // at reads the thread's column: whether the line shows and where it

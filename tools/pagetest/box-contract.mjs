@@ -657,10 +657,9 @@ async function fullTo(box, lines) {
   return measure(box);
 }
 
-// calm waits for slk's last change to land and ends a hold it raised.
+// calm waits for slk's last change to land.
 async function calm() {
   await sleep(250);
-  if (await js('typeof slk !== "undefined" && slk.holding()')) await page.endHold();
 }
 
 // fresh brings box up empty with the cursor in it, at the base size: as
@@ -671,18 +670,14 @@ async function fresh(box, state = '') {
   if (staged === want) {
     try {
       for (let i = 0; i < 3 && (await layersOpen()).length; i++) await page.key('Escape');
-      if (await js('slk.holding()')) await page.endHold();
       if (!(await measure(box))?.focused) await page.click(box.field);
       await clear(box);
       await settle();
       const m = await measure(box);
-      if (m?.focused && m.value === '' && !(await layersOpen()).length && !(await js('slk.holding()'))) return m;
+      if (m?.focused && m.value === '' && !(await layersOpen()).length) return m;
     } catch {}
   }
   staged = '';
-  // A hold that stands is kept across a reload (page.js, keptHold), and
-  // under it no key of the scene's would act.
-  if (await js('typeof slk !== "undefined" && slk.holding()').catch(() => false)) await page.endHold();
   await resize(...BASE);
   await scenes[box.name].open(state || undefined);
   await settle();

@@ -47,7 +47,7 @@ const BUTTONS = '<div class="buttons"><button type="button" class="btn press" da
 // the dark one), so its light pictures are taken in the fixture's light
 // theme file, Paper Light, chosen as the reader's stored theme.
 const LIGHT_FILE = process.env.PAGE_TEST_LOOK === 'slk' && process.env.PAGE_TEST_THEME === 'light';
-const OTHER = OPEN.replace(/\d$/, (d) => String((Number(d) + 1) % 10)); // another thread, for the hold
+const OTHER = OPEN.replace(/\d$/, (d) => String((Number(d) + 1) % 10)); // another thread, for slk's moves
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
   // conversation: the conversation's messages are served too, so its
@@ -414,7 +414,7 @@ check('Enter with no row runs nothing, and the list stays', (await list())?.top 
 
 // ---------- Esc closes, the keyboard where it was ----------
 await press('Escape');
-check('Esc closes it: the keyboard is in the thread as before, and nothing holds', await isClosed() && await at() === 'thread' && !(await js('slk.holding()')), { at: await at() });
+check('Esc closes it: the keyboard is in the thread as before', await isClosed() && await at() === 'thread', { at: await at() });
 
 // ---------- Enter runs the row ----------
 from = s.posts.length;
@@ -487,7 +487,7 @@ check('... and while the panel shows, Hide Claude Code session is one row under 
 console.log(`INFO thread view, the keyboard in the sidebar: ${counts(l)}`);
 await shot('open-sidebar-1440');
 await press('Escape');
-check('Esc closes it onto the sidebar\'s row the keyboard was on, and nothing holds', await isClosed() && await js('slk.pinnedList.active()') && !!rowWas && await sideRow() === rowWas && !(await js('slk.holding()')), { rowWas, row: await sideRow() });
+check('Esc closes it onto the sidebar\'s row the keyboard was on', await isClosed() && await js('slk.pinnedList.active()') && !!rowWas && await sideRow() === rowWas, { rowWas, row: await sideRow() });
 // The sidebar's keyboard on another thread than the open one: its rows
 // act on that thread, so both parts keep theirs, and the Sidebar's name
 // says which thread.
@@ -604,7 +604,7 @@ check('Enter on Follow this thread starts the follow as a click on its button do
 await stand('session');
 await openList();
 await press('Escape');
-check('Esc closes it with the keyboard in the panel, and nothing holds', await isClosed() && await js('slk.session.active()') && !(await js('slk.holding()')));
+check('Esc closes it with the keyboard in the panel', await isClosed() && await js('slk.session.active()'));
 // While slk has not heard whether the session still runs (connecting),
 // the panel takes scrolling and hiding alone: an option's key opens
 // nothing, so it is no row, and hiding is the thread's one row.
@@ -954,10 +954,9 @@ await looked(`#pinned .pn-row[data-key=${JSON.stringify(OTHER)}]`);
 await press('Enter');
 await sleep(300);
 const sameNow = await groupSame();
-let ran = { rows: l.rows.map((r) => r.k), sameWas, sameNow, closed: await isClosed(), top: await js("slk.top()?.name || ''"), at: await at(), notes: await notes(), held: await page.banner(), posts: s.posts.slice(from) };
+let ran = { rows: l.rows.map((r) => r.k), sameWas, sameNow, closed: await isClosed(), top: await js("slk.top()?.name || ''"), at: await at(), notes: await notes(), posts: s.posts.slice(from) };
 check('the Sidebar\'s Group… drawn for one thread, and the sidebar\'s row now another thread\'s: Enter opens no group menu, the keyboard stays in the thread, and a note says the row is no longer offered there',
   ran.rows.join() === 'Sidebar: Group…' && sameWas === `group ${OPEN}` && sameNow === `group ${OTHER}` && ran.closed && !ran.top && ran.at === 'thread' && ran.notes.some((n) => offered.test(n)) && !ran.posts.length, ran);
-if (ran.held) await page.endHold();
 if (ran.top) await press('Escape');
 // Allow answers the question it was drawn beside: the session asks for
 // something else under the open list, and Enter answers nothing.
@@ -970,10 +969,9 @@ await until(() => js("document.querySelector('#session [data-request]')?.dataset
 await looked('#session .sp-ask [data-allow="true"]');
 await press('Enter');
 await sleep(300);
-ran = { rows: l.rows.map((r) => r.k), closed: await isClosed(), at: await at(), notes: await notes(), held: await page.banner(), posts: s.posts.slice(from) };
+ran = { rows: l.rows.map((r) => r.k), closed: await isClosed(), at: await at(), notes: await notes(), posts: s.posts.slice(from) };
 check('Allow drawn for one request, and the session asks for another under the open list: Enter answers nothing (no answer-session), the keyboard stays in the thread, and the note says so',
   ran.rows.join() === 'Claude Code: Allow' && ran.closed && ran.at === 'thread' && ran.notes.some((n) => offered.test(n)) && !ran.posts.length, ran);
-if (ran.held) await page.endHold();
 
 // ---------- Enter pressed twice acts once ----------
 // What a row opens takes Enter too: a message box sends the draft that
@@ -1099,7 +1097,7 @@ l = await typed('channels open');
 const landsOn = await js("document.querySelector('#list .lrow[aria-current]')?.dataset.id || ''");
 await press('Enter');
 await until(() => s.posts.slice(from).some((p) => p.type === 'open-conversation'), 1500);
-const firstOpen = { row: l?.rows[0]?.k, landsOn, held: await page.banner(), posts: s.posts.slice(from).map((p) => [p.type, p.channel]), at: await at(), notes: await notes() };
+const firstOpen = { row: l?.rows[0]?.k, landsOn, posts: s.posts.slice(from).map((p) => [p.type, p.channel]), at: await at(), notes: await notes() };
 check('Channels: Open, run before the channel list\'s keyboard was ever on a row: it opens the conversation the keyboard lands on (the open one), the keyboard is in the channel list, and no note says the row is no longer offered',
   firstOpen.row === 'Channels: Open' && !!landsOn && JSON.stringify(firstOpen.posts) === JSON.stringify([['open-conversation', landsOn]]) && firstOpen.at === 'list' && !firstOpen.notes.some((n) => offered.test(n)), firstOpen);
 
@@ -1205,7 +1203,7 @@ check('while a form waits, Open the form is a row of Everywhere with its key Ctr
 // The row he chose was Settle of the thread shown then. The list runs a
 // row only where it is still offered for the same thing (palette.js,
 // run), so his Enter settles neither thread and a note says the row is
-// no longer offered. Nothing is held, and his next key acts.
+// no longer offered. His next key acts.
 await stand();
 await openList();
 await page.type('settle');
@@ -1222,7 +1220,7 @@ await press('j');
 await sleep(150);
 movedUnder.selected = await js("slk.selected?.()?.id || ''");
 console.log('INFO slk showing another thread under the open list, Enter: ' + JSON.stringify(movedUnder));
-check('slk showing another thread under the open list: his Enter settles neither thread, the list closes and a note says the row is no longer offered there; nothing is held, and his next key j selects a message of the thread shown',
+check('slk showing another thread under the open list: his Enter settles neither thread, the list closes and a note says the row is no longer offered there; his next key j selects a message of the thread shown',
   movedUnder.closed && !movedUnder.posts.length && movedUnder.notes.some((n) => offered.test(n)) && !!movedUnder.selected, movedUnder);
 // slk shows the first thread again, so the page opened anew is where it
 // was left.

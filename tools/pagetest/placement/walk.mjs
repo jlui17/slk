@@ -245,8 +245,6 @@ export async function walk(sizes) {
     s.push('thread', 'box', 'commands');
     await until(() => js(`document.querySelector('#thread .msgs')?.dataset.thread === 'C1/${tsOf(v, 0)}'`));
     await frames();
-    // slk showing another thread under the keys holds them: he goes on.
-    await page.endHold();
   };
   // pick is the message at pos (newest, oldest on screen, middle) with the
   // thread at its newest, as it opens.

@@ -78,8 +78,6 @@ const show = async (name, pinned = null) => {
   s.push('head', 'thread', 'box', 'pinned', 'thread-state');
   const ok = await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(OPEN)} && document.querySelector('#head .ts-controls')?.dataset.for === ${JSON.stringify(OPEN)}
     && (document.querySelector('#pinned .pn')?.outerHTML.length > 0)`));
-  // A thread slk put under his keys holds them (page.js): his Esc goes on.
-  await page.endHold();
   await sleep(200);
   return ok;
 };
@@ -93,7 +91,6 @@ const showNone = async (name) => {
   const want = fx(name, 'pinned');
   const ok = await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') !== ${JSON.stringify(OPEN)} && !document.querySelector('#pinned .pn-row[aria-current="true"]')
     && document.querySelectorAll('#pinned .pn-row').length === ${(want.match(/class="pn-row pn-stop"/g) || []).length}`));
-  await page.endHold();
   await page.asReader("slk.pinned.view('slack')");
   await sleep(250);
   return ok;

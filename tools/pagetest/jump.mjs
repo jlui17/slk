@@ -220,14 +220,10 @@ slk.push('outcomes');
 await settle();
 j = await J();
 check('a refusal says why under the rows, and Jump stays open', j.open && j.note === busy, j);
-// A jump moves the keys; slk refusing it in its own commit, slk's place
-// as it was, moved nothing: nothing holds.
-check('... and, slk\'s place as it was, nothing holds', !(await js('slk.holding()')), await keyline());
 answer = { status: 503, body: 'slk is busy. Try again in a moment.' };
 await key('Enter');
 await settle();
 check('a refused POST says why', (await J()).note === 'slk is busy. Try again in a moment.', await J());
-await tab.endHold();
 answer = { status: 202, body: '' };
 await shot('760-switcher-refused.png');
 
@@ -243,7 +239,6 @@ state.outcomes.push([p.body.id, 'failed', 'Slack did not let you join it (restri
 slk.push('outcomes');
 await settle();
 check('a failed join says why', (await J()).note === 'Slack did not let you join it (restricted_action).', await J());
-check('... and, slk\'s place as it was, nothing holds', !(await js('slk.holding()')), await keyline());
 
 // ---------- nothing matches ----------
 // Jump opened anew: the failed join's reason goes with the Jump it was said in.
@@ -260,8 +255,8 @@ await shot('760-switcher-none.png');
 // opens Search with what was typed in its field.
 await key('f', { ctrl: true });
 await settle();
-const carried = await js(`(() => { const i = document.querySelector('#col-chan .search-head input'); return { search: !!i && i.getClientRects().length > 0, value: i?.value ?? null, focused: !!i && document.activeElement === i, holding: slk.holding() }; })()`);
-check('Ctrl+F in Jump closes it and opens Search with what was typed in its field, the cursor in it, and nothing holds', !(await J()).open && carried.search && carried.value === 'zz' && carried.focused && !carried.holding, { jump: (await J()).open, carried });
+const carried = await js(`(() => { const i = document.querySelector('#col-chan .search-head input'); return { search: !!i && i.getClientRects().length > 0, value: i?.value ?? null, focused: !!i && document.activeElement === i }; })()`);
+check('Ctrl+F in Jump closes it and opens Search with what was typed in its field, the cursor in it', !(await J()).open && carried.search && carried.value === 'zz' && carried.focused, { jump: (await J()).open, carried });
 check("... and the key line is Search's: Enter searches for it", (await keyline()).includes('↵ Search'), await keyline());
 await shot('760-switcher-to-search.png');
 await key('Escape'); // Search closes (before: Jump, which Ctrl+F had left open)
@@ -327,7 +322,7 @@ await key('p', { ctrl: true });
 await settle();
 await key('Escape');
 await settle();
-check('Jump opened from the list and closed with Esc leaves the keyboard in the list, and nothing holds', !(await J()).open && (await js('slk.list.active() && !slk.holding()')), await keyline());
+check('Jump opened from the list and closed with Esc leaves the keyboard in the list', !(await J()).open && (await js('slk.list.active()')), await keyline());
 // His Enter there goes to a conversation, and the keyboard with him.
 await key('p', { ctrl: true });
 await settle();
@@ -411,8 +406,8 @@ await key('Escape');
 
 // ---------- his switch by Ctrl+P, then keys at once ----------
 // Ctrl+P, a name, Enter: slk leaves the jump pending. What he types and
-// presses before slk answers does nothing; once slk answers, Jump closes
-// and nothing holds.
+// presses before slk answers does nothing; once slk answers, Jump
+// closes.
 await key('p', { ctrl: true });
 await settle();
 await type('field');
@@ -428,9 +423,9 @@ const meanwhile = { posts: posts.slice(n0).map((x) => x.body.type), value: (awai
 state.outcomes.push([p.body.id, 'done', '']);
 slk.push('outcomes');
 await settle();
-const after = { open: (await J()).open, held: await js('slk.holding()'), waiting: await js('slk.chosen()?.waiting || ""') };
-check('Ctrl+P, a name, Enter, then "ok" and Enter before slk answers: only the jump is sent, and once slk answers Jump closes and nothing holds',
-  JSON.stringify(meanwhile.posts) === '["jump"]' && meanwhile.value === 'field' && !after.open && !after.held && !after.waiting, { meanwhile, after });
+const after = { open: (await J()).open, waiting: await js('slk.chosen()?.waiting || ""') };
+check('Ctrl+P, a name, Enter, then "ok" and Enter before slk answers: only the jump is sent, and once slk answers Jump closes',
+  JSON.stringify(meanwhile.posts) === '["jump"]' && meanwhile.value === 'field' && !after.open && !after.waiting, { meanwhile, after });
 
 const errs = tab.scriptErrors();
 check('the page threw nothing', errs.length === 0, errs);

@@ -46,7 +46,7 @@
 // first click opened its tab and put his keys on the link, even when
 // that tab hid the page before the click's end was judged). Each cell
 // records what is selected, what is sent (with the message it names), the
-// tabs opened, the toasts, the hold, and the targets of every pointer
+// tabs opened, the toasts, and the targets of every pointer
 // event. A link's first click opens a tab, which hides the page some
 // 20 ms later, before the second press: when a busy machine hides it
 // only while the second press is down, the page ends that press with no
@@ -219,11 +219,9 @@ async function fresh(t) {
   }
   s.push('channel', 'list', 'workspaces', 'view-threads');
   await caughtUp();
-  await page.endHold();
   if (t.open) {
     await t.open();
     await caughtUp();
-    await page.endHold();
   }
 }
 async function one(tn, c, rep) {
@@ -232,7 +230,6 @@ async function one(tn, c, rep) {
   let heldPost = null;
   try {
     await fresh(t);
-    await js('slk.seenPaint?.() || 0');
     const xy = await center(t.q);
     if (!xy) throw new Error('the target is not on screen');
     r.top0 = await js(`Math.round(document.querySelector(${JSON.stringify(t.q)}).getBoundingClientRect().top)`);
@@ -357,7 +354,6 @@ async function one(tn, c, rep) {
   }
   state.respond = null;
   if (heldPost && !heldPost[1].writableEnded) heldPost[1].end();
-  await page.endHold();
   console.log('INFO', JSON.stringify(r));
   return r;
 }
@@ -408,7 +404,7 @@ check(`no cell errors (${rows.filter((r) => r.error).length} of ${rows.length})`
 // stub, state.answer) comes before the second pointerdown, between it
 // and its release, or after its click. The rule: the second press acts
 // on nothing that came under the pointer, and ends in exactly one result:
-// one toast and no hold, or a hold and no toast. What the first press did
+// one toast. What the first press did
 // is said beside it, once, where its answer has a confirmation
 // (CONFIRMS). (The checker's question double click, gate 9.)
 const QUESTIONS = env('DC_QUESTIONS', ['delete', 'remove-preview', 'join', 'confirm', 'hide', 'view-question', 'apphome-confirm']).filter((q) => q !== 'none');
@@ -439,10 +435,8 @@ async function question(l, ans, rep) {
     await page.seen();
     state.drop = new Set();
     await reset({ thread: true, w: W });
-    for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
     await l.open();
     await caughtUp();
-    for (let i = 0; i < 3 && (await js('slk.holding()')); i++) await page.endHold();
     await sleep(150);
     const a = await firstAnswer();
     if (!a) throw new Error('no answer button on top');
@@ -473,8 +467,6 @@ async function question(l, ans, rep) {
     if (ans.startsWith('after')) { await sleep(60); r.answered = await giveAnswer(); }
     await sleep(700);
     r.toasts = await js('window.__toasts');
-    r.held = await js('slk.holding()');
-    r.cause = r.held ? await js("document.getElementById('held')?.dataset?.cause || ''") : '';
     const posts = s.posts.slice(n0).filter((p) => !QQUIET.includes(p.type));
     r.beyond = posts.filter((p) => p.id !== asked?.id).map((p) => `${p.type} ${p.message || p.channel || p.ts || ''}`.trim());
     r.tabs = (await page.tabs()).length - tabs0;
@@ -485,7 +477,6 @@ async function question(l, ans, rep) {
     r.error = String(e).slice(0, 200);
   }
   state.answer = null;
-  await page.endHold().catch(() => {});
   console.log('INFO', JSON.stringify(r));
   return r;
 }
@@ -493,7 +484,7 @@ const qrows = [];
 const QREPS = +(process.env.DC_QREPS || Math.max(1, REPS - 1));
 for (let rep = 0; rep < QREPS; rep++) for (const ln of QUESTIONS) for (const ans of ANSWERS) qrows.push(await question(layers.find((x) => x.name === ln), ans, rep));
 const qran = qrows.filter((r) => !r.error);
-const qline = (r) => [r.layer, r.label, r.answer, `rep ${r.rep}`, `first ${r.first}`, `beyond the first answer ${JSON.stringify(r.beyond)}`, `tabs ${r.tabs}`, `held ${r.held}${r.held ? ' (' + r.cause + ')' : ''}`, JSON.stringify(r.toasts), r.events];
+const qline = (r) => [r.layer, r.label, r.answer, `rep ${r.rep}`, `first ${r.first}`, `beyond the first answer ${JSON.stringify(r.beyond)}`, `tabs ${r.tabs}`, JSON.stringify(r.toasts), r.events];
 // The second press is the later press of a multi-click, and lands off
 // the answer the first one pressed (the question closed under it): it is
 // refused once, with the toast, and a link under it is not followed.
@@ -503,10 +494,10 @@ const qline = (r) => [r.layer, r.label, r.answer, `rep ${r.rep}`, `first ${r.fir
 // here shows the refusal alone.
 const CONFIRMS = { 'remove-preview': 'Preview removed. It goes once Slack sends the message again.', hide: SLK_SAYS['hide-author'] };
 const toastsOf = (r) => [MOVED, ...(CONFIRMS[r.layer] ? [CONFIRMS[r.layer]] : [])];
-const oneToast = (r) => !r.held && JSON.stringify([...r.toasts].sort()) === JSON.stringify(toastsOf(r).sort());
+const oneToast = (r) => JSON.stringify([...r.toasts].sort()) === JSON.stringify(toastsOf(r).sort());
 const followed = (r) => /link-click#\d+ followed/.test(r.events);
 const qbad = qran.filter((r) => r.beyond.length || r.tabs || !oneToast(r) || followed(r));
-check(`a double click on a question's answer: the second press sends nothing beyond the first answer, opens nothing, follows no link, and is refused once with the one toast, no hold; what the first press did is confirmed once where its answer has a confirmation (Remove's "Preview removed. …", and slk's words for a hide), and nothing else is said (${qran.length} of ${qrows.length} ran)`, qran.length === qrows.length && !qbad.length, qbad.map(qline));
+check(`a double click on a question's answer: the second press sends nothing beyond the first answer, opens nothing, follows no link, and is refused once with the one toast; what the first press did is confirmed once where its answer has a confirmation (Remove's "Preview removed. …", and slk's words for a hide), and nothing else is said (${qran.length} of ${qrows.length} ran)`, qran.length === qrows.length && !qbad.length, qbad.map(qline));
 const onLinks = qran.filter((r) => /link-click/.test(r.events));
 check(`(listed for reading) the second presses whose click came on a link (${onLinks.length}, ${onLinks.filter(followed).length} followed)`, true, onLinks.map((r) => [r.layer, r.answer, `rep ${r.rep}`, (r.events.match(/link-click#\d+ \w+/g) || []).join(', ')]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

@@ -176,9 +176,6 @@ state.live.channel = '';
 slk.push('head', 'thread', 'box', 'live');
 await size(760, 900);
 await settle();
-// slk opened and closed the thread on its own, which moved its place:
-// the keys hold, and the reader goes on.
-await tab.endHold();
 const headBefore = await js(`document.querySelector('#chan-head').getBoundingClientRect().height`);
 state.commands = true;
 slk.push('commands');
@@ -318,9 +315,7 @@ await size(1440, 900);
 state.open = true;
 slk.push('head', 'thread', 'box', 'commands');
 await settle();
-await tab.endHold(); // it changed the thread beside the keys: the reader goes on
 await tab.key('l');
-await tab.endHold(); // his keys arrive in that thread, which he has not approved: he goes on again
 const tkids = await js(`[...document.querySelector('#head .head-in').children].map((e) => e.className)`);
 check("the thread's header has its menu before the close button", JSON.stringify(tkids) === JSON.stringify(['where', 'chan', 'count', 'zoom', 'cmd-btn cmd-more cmd-ctl', 'x']), tkids);
 await openMenu('#head');

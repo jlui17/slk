@@ -66,7 +66,7 @@ const s = await stub({
   part: (n) => parts[n]?.(),
   parts: Object.keys(parts),
   // A pin given a delay is answered late, by the outcomes part alone.
-  answersMovers: () => !!state.delay['pin-thread'] || state.held,
+  answersMovers: () => !!state.delay['pin-thread'],
   action(b, res) {
     res.statusCode = 202;
     res.end();
@@ -471,12 +471,12 @@ const failureSaid = () => js(`(() => { const t = document.querySelector('#keylin
 state.settleHeld();
 state.settleHeld = null;
 await until(failureSaid, 2000);
-const failed = { ...(await where()), said: await failureSaid(), waits: await js('!!slk.chosen()?.waiting'), held: await js('slk.holding()'), notice: await js("!!document.querySelector('#pn-toast .pn-undo')?.getClientRects().length") };
+const failed = { ...(await where()), said: await failureSaid(), waits: await js('!!slk.chosen()?.waiting'), notice: await js("!!document.querySelector('#pn-toast .pn-undo')?.getClientRects().length") };
 await page.key('k');
 await sleep(150);
 w = await where();
 check('pending, then failed: the keys come back and the failure is said',
-  failed.said && !failed.waits && !failed.held && !failed.notice && failed.view === 'pick' && failed.col === 'channel' && failed.sel === tss[3] && w.view === 'pick' && w.sel === tss[2], { failed, after: w });
+  failed.said && !failed.waits && !failed.notice && failed.view === 'pick' && failed.col === 'channel' && failed.sel === tss[3] && w.view === 'pick' && w.sel === tss[2], { failed, after: w });
 delete state.answer['pin-thread'];
 await reset();
 

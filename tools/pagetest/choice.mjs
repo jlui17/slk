@@ -14,11 +14,10 @@ import { check, page, reset, caughtUp, line, reload, slkLook, said, nextKey } fr
 import { state, s, js, until, sel, P } from './layers/setup.mjs';
 import { done, sleep, movedReason } from './lib.mjs';
 
-// Every action is taken, not refused at once (the hold walk's default).
+// Every action is taken, not refused at once (the stub's default).
 state.refuse = () => false;
 const OTHER = '1796299000.000100';
 const housekeeping = new Set(['look', 'draft', 'draft-preview']);
-const held = () => js('slk.holding()');
 // boxNote is what the reply box says under it (box.js: a send that was
 // not sent, and why).
 const boxNote = () => js("(() => { const n = slk.boxes.find((x) => x.area.id === 'box')?.note; return n && n.getClientRects().length ? n.textContent : ''; })()");
@@ -326,12 +325,11 @@ const lands = (id) => {
   await until(() => js('!!slk.chosen()?.waiting'), 2000);
   await caughtUp();
   state.answer = null;
-  const mid = { waiting: !!(await js('slk.chosen()?.waiting')), held: await held() };
+  const mid = { waiting: !!(await js('slk.chosen()?.waiting')) };
   lands(id);
   await settled();
-  const h = await held();
   const now = { chose: await js('slk.chosen()?.key'), at: await js('slk.keyboardAt()'), waiting: await js('slk.chosen()?.waiting') };
-  check('W2: his switch\'s pending commit moves slk\'s counter, and its landing moves it again: both his, nothing held, and the keys act in C2', mid.waiting && !mid.held && !h && !now.waiting && now.chose === now.at, { mid, held: h, now });
+  check('W2: his switch\'s pending commit moves slk\'s counter, and its landing moves it again: both his, and the keys act in C2', mid.waiting && !now.waiting && now.chose === now.at, { mid, now });
 }
 {
   await reset();
@@ -406,8 +404,7 @@ const lands = (id) => {
   s.push('channel', 'outcomes', { by: id });
   await settled();
   const after = await js('slk.keyboardAt()');
-  const h = await held();
-  check('W6: his reaction\'s own commit turns the button he pressed (slk\'s counter where it was): his, nothing held', before !== after && !h, { held: h, moved: before !== after });
+  check('W6: his reaction\'s own commit turns the button he pressed (slk\'s counter where it was): his', before !== after, { moved: before !== after });
   state.eyes = false;
   s.push('channel');
 }
@@ -625,7 +622,6 @@ for (const w of [1440, 760]) {
   s.push('channel-head', 'channel', 'channel-box', 'outcomes', { by: id });
   await caughtUp();
   await sleep(150);
-  const first = await held();
   await page.mouse(700, 300, false);
   await js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
   // A toast from before (the last width's refusal) is no word on this one.
@@ -651,7 +647,7 @@ for (const w of [1440, 760]) {
   await sleep(500);
   const sent = sentSince(n0);
   console.log(`INFO at ${w} px, after the link's second commit: i put the cursor in ${at}, sent ${JSON.stringify(sent)}`);
-  check(`at ${w} px: a click the guard refuses between the link's two commits ("${refused}"), then the second commit opens another thread: the page says nothing of slk moving, his i opens a box, and his message is sent from it once, where that box writes`, !first && /moved/.test(refused) && !before.length && sent.length === 1 && sent[0] === (at === 'box' ? `reply C1/${OTHER} "hello"` : 'send C2/ "hello"'), { first, refused, before, at, sent });
+  check(`at ${w} px: a click the guard refuses between the link's two commits ("${refused}"), then the second commit opens another thread: the page says nothing of slk moving, his i opens a box, and his message is sent from it once, where that box writes`, /moved/.test(refused) && !before.length && sent.length === 1 && sent[0] === (at === 'box' ? `reply C1/${OTHER} "hello"` : 'send C2/ "hello"'), { refused, before, at, sent });
   await page.mouse(5, 890, false);
 }
 await reset();
@@ -715,9 +711,8 @@ await reset();
   await sleep(800);
   const n0 = s.posts.length;
   await page.click('#box');
-  const h = await held();
   const sent = await finish(n0, 'on it');
-  check('a new page on an empty store: his choice waits for the first paint of what slk fills in, and his reply then goes to the thread', !early && !h && sent.some((x) => x.startsWith('reply')), { early, held: h, sent });
+  check('a new page on an empty store: his choice waits for the first paint of what slk fills in, and his reply then goes to the thread', !early && sent.some((x) => x.startsWith('reply')), { early, sent });
 }
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
