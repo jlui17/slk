@@ -191,7 +191,12 @@ area.
   and a request's `team` says whose token it carried. An event goes to its
   workspace's sockets alone, and a frame a test sends names its workspace:
   `w.slack.send(frame, w.workspaces[1])`. Which workspace slk shows first
-  is slk's rule (`default_workspace` in the test's `config`).
+  is slk's rule (`default_workspace` in the test's `config`). The two are
+  two organisations, not two teams of one Enterprise Grid: there slk asks
+  the edge API about a conversation under the team that owns it, with the
+  token of the workspace that shows it (`ChannelsInfo`,
+  `internal/slack/edge/cache.go`), and the fake refuses one workspace's
+  token in the other team's edge path as crossed, which fails the test.
 - **What happens later**: `w.workspace.post(channel, { from, text, thread })`
   and `react(…)` change what Slack holds and send the event; `w.slack.send(frame)`
   puts any frame on the socket.
