@@ -560,6 +560,12 @@ await view('thread');
 const hint = await js(`(() => { const h = document.querySelector('#keyline .ts-esc'), r = document.getElementById('keyline-right');
   return { shown: !!h && !h.hidden && h.getBoundingClientRect().width > 0, next: h?.nextElementSibling?.id, gap: Math.round(r.getBoundingClientRect().left - h.getBoundingClientRect().right), right: [...r.children].filter((c) => !c.hidden && !c.classList.contains('toast')).map((c) => c.textContent).join('').replace(/\\s+/g, ' ').trim() }; })()`);
 check('the Esc hint shows in the key line while Esc goes to the sidebar, just before "? All keys", which ends the line as before', hint.shown && hint.next === 'keyline-right' && hint.gap > 0 && hint.right.endsWith('? All keys'), hint);
+// All keys spells that key as the key line does: Esc, the page's one
+// spelling of it.
+await page.key('?');
+const escCap = await js(`[...document.querySelectorAll('.allkeys .row')].filter((r) => r.querySelector('.what').textContent.includes('Sidebar, on the open thread')).map((r) => [...r.querySelectorAll('kbd')].map((k) => k.textContent).join(' ') + ' | ' + r.querySelector('.what').textContent)`);
+check('All keys names the key that goes to the sidebar Esc, as the key line does, not Escape', escCap.length === 1 && escCap[0].startsWith('Esc | '), escCap);
+await page.key('Escape');
 
 // ---------- no key reaches a column the view hides ----------
 // The thread view hides the channel and the channel list. With no thread
