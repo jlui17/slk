@@ -548,6 +548,7 @@
     // dress gives the layer and the meter the textarea's type, colour and
     // place: its padding and border as their padding, its size as theirs.
     let dressed = '';
+    let dressedType = '';
     function dress() {
       const cs = getComputedStyle(area);
       const px = (v) => parseFloat(v) || 0;
@@ -558,7 +559,8 @@
         px(cs.borderBottomWidth) + px(cs.paddingBottom),
         REACH + px(cs.borderLeftWidth) + px(cs.paddingLeft),
       ].map((v) => `${v}px`).join(' ');
-      const now = [pad, area.offsetWidth, area.offsetHeight, cs.color, ...TYPE.map((p) => cs[p])].join('|');
+      const type = [devicePixelRatio, ...TYPE.map((p) => cs[p])].join('|');
+      const now = [pad, area.offsetWidth, area.offsetHeight, cs.color, type].join('|');
       if (now === dressed) return;
       dressed = now;
       for (const el of [layer, meter]) {
@@ -570,7 +572,9 @@
       short = Math.max(0, UNDER - px(cs.paddingBottom));
       room();
       layer.style.color = cs.color;
-      centred = false;
+      // Another width or height leaves what centre measured as it was.
+      if (type !== dressedType) centred = false;
+      dressedType = type;
     }
 
     // breaks answers the offsets at which a meter line (one text node,

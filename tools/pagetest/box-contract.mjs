@@ -41,7 +41,9 @@
 //                with its words, a code block still open has its well
 //                2 px under its last row, a mark is dimmer than the text;
 //                and laid out at its least height, as slk.fitToText
-//                measures it, the drawing reaches no further than the box
+//                measures it, the drawing reaches no further than the box;
+//                and where a fence and an emoji stand is measured once for
+//                the box's type, not again at each new width or height
 //   edge         with the cursor in it, its edge is in the colour that
 //                marks the part with the keys (haskeys.css)
 //   stream ...   every stream stays at its newest message while lines are
@@ -1475,6 +1477,55 @@ const rows = [
         return out;
       })()`);
       return { ok: !!m && m.drew > m.least + 20 && m.under <= 2, detail: m };
+    },
+  },
+  {
+    id: 'drawn centred',
+    name: () => 'the box measures how its type draws a fence and an emoji off-centre when its type changes, as a box made in that type does, and paints no canvas for it as it grows or its width changes',
+    async run(box) {
+      await fresh(box);
+      const at = (el) => `(() => { const l = ${el}.parentElement.querySelector(':scope > .rv-layer').style; return [l.getPropertyValue('--rv-fence-drop'), l.getPropertyValue('--rv-emoji-nudge')].join(' '); })()`;
+      const field = `document.querySelector(${q(box.field)})`;
+      // The page reads other canvases of one pixel (haskeys.js).
+      await js(`(() => {
+        if (window.__reads) return void (__reads.n = 0);
+        window.__reads = { n: 0 };
+        const read = CanvasRenderingContext2D.prototype.getImageData;
+        CanvasRenderingContext2D.prototype.getImageData = function (x, y, w, h, ...o) { if (w > 1) __reads.n++; return read.call(this, x, y, w, h, ...o); };
+        window.__type = new CSSStyleSheet();
+        document.adoptedStyleSheets.push(__type);
+      })()`);
+      const first = await js(at(field));
+      const wide = await fullTo(box, box.rests + 2);
+      staged = '';
+      const narrow = await narrower(box, wide);
+      await resize(...BASE);
+      await settle();
+      const read = await js('__reads.n');
+      await js(`(__type.replaceSync(${q(`${box.field} { font-size: 21px !important; line-height: 34px !important; }`)}), 0)`);
+      await page.key('w'); // a change of type alone draws nothing
+      await settle();
+      const large = await js(at(field));
+      const anew = await js(`(() => {
+        const from = ${field};
+        const cs = getComputedStyle(from);
+        const t = document.createElement('textarea');
+        for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontVariantNumeric', 'lineHeight', 'letterSpacing']) t.style[p] = cs[p];
+        t.style.width = '300px';
+        from.closest('.rv-wrap').after(t);
+        slk.richView.attach(t, ${q(box.marks || 'slack')});
+        const v = ${at('t')};
+        t.closest('.rv-wrap').remove();
+        return v;
+      })()`);
+      await js(`(__type.replaceSync(''), 0)`);
+      await page.key('w');
+      await settle();
+      const back = await js(at(field));
+      return {
+        ok: read === 0 && wide.h > high(wide, box.rests + 1) && first.length > 5 && large !== first && large === anew && back === first,
+        detail: { read, widths: [wide.w, narrow?.w], first, large, anew, back },
+      };
     },
   },
   {
