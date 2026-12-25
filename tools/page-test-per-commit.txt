@@ -31,6 +31,7 @@ pointer
 pointer-thread-time
 arrival-restyle
 gesture-restyle
+panel-spinner-walk
 picture-pointer
 choice
 press-key-commit

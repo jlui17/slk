@@ -37,6 +37,7 @@ haskeys
 [session] the Claude Code panel beside a pinned thread
 palette
 session
+panel-spinner-walk
 session-composer
 session-chips
 box-contract
