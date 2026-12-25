@@ -111,7 +111,7 @@ export const undriven = {
   'a scene with a Slack link, a channel mention and a form': ['open-slack-link', 'open-mentioned-channel', 'form-submit', 'form-close', 'form-open-in-slack'],
   'a scene with the header\'s controls and more than one workspace': ['star', 'switch-workspace', 'dm-order', 'walk-mentions', 'walk-history', 'back-jump'],
   'a scene with Settings open': ['set-setting', 'reset-setting', 'add-theme', 'remove-theme'],
-  'a scene with Folded messages (its dialog, and its rules in Settings)': ['save-fold-rule', 'set-fold-rule-on', 'remove-fold-rule', 'undo-fold-rule'],
+  'a scene with Folded messages (its dialog, and its lists of rules)': ['save-fold-rule', 'set-fold-rule-on', 'remove-fold-rule', 'move-fold-rule', 'undo-fold-rule'],
 };
 
 // noPress is every type no press of the reader's sends, and why: the

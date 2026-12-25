@@ -2614,7 +2614,10 @@ fold in the conversation on screen, and all rules.
   slk decides which messages a rule matches, once, for the thread and
   the channel alike, and the page evaluates nothing. A workspace's
   rules are compiled when first needed and again after a change, not on
-  every draw. When two rules match a message, the older one names it.
+  every draw. When two rules match a message, the first in the reader's
+  order names it (the order of `Book.Rules`, which the set is compiled
+  in): the older one, until he moves a rule. A move is a change of the
+  rules like any other: it makes another set, once.
 - **What a pattern may cost** (`internal/foldrules/pattern.go`). The
   regular expression is Go's (RE2): its time is the message's length
   times the steps the pattern compiles to, and a counted repeat writes
@@ -2716,6 +2719,37 @@ fold in the conversation on screen, and all rules.
   rule's, so the list is in the order the rules were made. A read of
   the rules that fails is not kept: that draw shows every message
   whole, the next one reads again, and the error is logged once.
+- **The reader's order.** The rules of a workspace stand in one order,
+  the reader's: the order they were made in until he moves one, and a
+  new rule last. Each row has a place (`place`, a column beside the
+  rule, 0 for a rule no move has placed), and the rules are read by
+  place, the unplaced after the placed, by the time made
+  (`ORDER BY place = 0, place, created_at, id`). A cache from before
+  the column gets it with every place 0, which is the order made, so
+  the migration writes no row. A move (`Book.Move`: a rule, and the
+  rule it then stands right before, none for last) writes the places 1
+  to n of the workspace's rules in one transaction
+  (`PlaceFoldRules`), which first takes the place from every rule of the
+  workspace: a rule the move does not name, one another slk made or
+  placed after this one read the rules, then has none and reads last.
+  So two slks on one cache read one order, and two that move rules at
+  once leave no two rules in one place. The place is not in the
+  rule's JSON: `Decode` refuses a field it does not know, so an slk
+  from before the place would leave such a rule out. A move names two
+  rules and never a number, so one made against rules the page has not
+  heard are changed still says what the reader saw: the rule goes
+  before the rule he dropped it on, or the move is refused where
+  either is gone ("The rule to put it before is gone, so nothing was
+  moved."). A move to where the rule stands writes nothing and is no
+  change to take back. `Change.Before` is the rule a moved or removed
+  rule stood before, which is what its Undo puts it back before
+  (`Book.Undo`); where that rule is gone since, it goes last. A
+  removed rule that is kept again and whose place cannot be written
+  is back after the rules he placed, and the Undo says so ("The rule
+  is back, but not where it stood: slk could not save its place.")
+  where a plain failure would say nothing changed.
+  `t3slack fold-rules` prints the rules in this order, and a rule made
+  from a shell goes last.
 - **A rule is for the workspace of its request.** The workspace is
   taken once, when the request comes, and carried to the write
   (`saveFoldRule`, `setFoldRuleOn` and `foldRules` take it as an
@@ -2901,7 +2935,7 @@ fold in the conversation on screen, and all rules.
   still time.
 - **A change and its Undo** (`internal/ui/threadpage_foldpage_fork.go`).
   The page's writes are `save-fold-rule`, `set-fold-rule-on`,
-  `remove-fold-rule` and `undo-fold-rule`. Each names its workspace and
+  `remove-fold-rule`, `move-fold-rule` and `undo-fold-rule`. Each names its workspace and
   no place: a rule is not of the conversation slk shows, so slk's place
   moving does not refuse it. A write's outcome says what it did in
   slk's words ("Review updates saved · 10 folded", counted over the
@@ -2942,9 +2976,10 @@ fold in the conversation on screen, and all rules.
   pressed twice, or a double press, takes back one change. After an
   Undo the row of each rule it changed back is ringed for a second
   (`.fm-back`, put on and taken off with no motion), and the cursor
-  stays where it is.
+  stays where it is. The Undo of a move changes the order alone and
+  rings no row.
 - **The rules part.** slk sends the workspace's rules as a part
-  (`fold-rules`), the oldest first: each with its sentence, what it
+  (`fold-rules`), in the reader's order: each with its sentence, what it
   matches in a few words (`foldrules.Short`: "sender is “Deploy
   notices” · from an app"), the name of its channel, the title of its
   thread where slk has one (a pinned thread's), and how far it reaches
@@ -2957,23 +2992,28 @@ fold in the conversation on screen, and all rules.
   "This rule is for #crane-ops, so it folds nothing in this thread."
   where its count would stand.
 - **The rules here** (`assets/foldlist.js`). A press on the count opens
-  a menu under it that lists the rules which fold in that conversation,
-  in the order they were made: a box with a check, the rule's name, how
-  many messages it folds there and how far it reaches. Two kinds of
-  change are in it, and each row keeps them apart. The row itself (a
-  press, or Enter) shows that rule's messages whole in this
-  conversation and folds them again; it lasts as `V` does, is the
-  page's own, and tells slk nothing. The row's button "Turn off rule"
-  (or `o`) changes the rule wherever it reaches, and says how far
-  before the press (its title, the key line: "o Turn off in
-  #dock-scheduler") and after it (the list's head, with Undo). A rule
-  that is off and would fold something here stands under "Turned off",
-  dimmed and with no box, where Enter, `o` and a press all turn it on.
-  While the list is open no row moves: a rule turned off stays in its
-  place and reads "Off · would fold 10", with "Turn on rule" where
-  "Turn off rule" was (the two are one width), so a second press in the
-  same spot is on the same rule; the next time the list opens it is
-  under "Turned off". A message that arrives changes the numbers where
+  a menu under it that lists, in one list and in the reader's order,
+  the rules which fold in that conversation and those that are off and
+  would: a box, the rule's name, how many messages it folds there and
+  how far it reaches. Two kinds of change are in it, and each row keeps
+  them apart. The box is the rule, wherever it reaches: checked, the
+  rule is on; empty, it is off, and its row reads "Off · would fold 10"
+  in quieter letters. A press on the row or its box, or Enter, turns
+  the rule off or on, and says how far that goes before the press (its
+  title, the key line: "↵ Turn off in #dock-scheduler") and after it
+  (the list's head, with Undo). Enter is then the same act here as in
+  all rules. The row's button "Show here" (or `o`) shows that rule's
+  messages whole in this conversation, and "Fold here" folds them
+  again; it lasts as `V` does, is the page's own, and tells slk
+  nothing. A rule that is on and shown here keeps its checked box and
+  reads "10 shown": the box says only whether the rule is on, and the
+  count's word says what this conversation shows. A rule that is off
+  has no such button, and its room is kept. A rule turned off or on
+  stays in its place: only a move changes the order, so a second press
+  in the same spot is on the same rule. `K` and `J` move the cursor's
+  rule up and down among his rules (with Shift, the arrows do), and so
+  does a drag of its row by its words; see "Moving a rule" below.
+  A message that arrives changes the numbers where
   they are. `e` or "Edit rule" opens the dialog, which comes back to
   the list with the cursor on that rule; `n` or "New rule…" opens it
   empty; "All rules…" opens all rules. Remove is only there. The list
@@ -2995,23 +3035,26 @@ fold in the conversation on screen, and all rules.
   count in the header the list hangs where the list under a count
   hangs. The cursor's row has the page's own mark, as More's and
   Settings' have (haskeys.css). Show and fold change the row and the
-  count on the press; off and on change them when slk answers. Enter
+  count on the press; off and on, and a move, change them when slk
+  answers. Enter
   on "All rules…" tells the page it ran a row (`slk.rowRan`), so an
   Enter typed with it does nothing in all rules, which opens with its
   cursor on a rule Enter turns off; Settings' row does the same, and
   so does More's "Folded in this thread…", whose list opens with its
-  cursor on a rule Enter shows or turns on. A row run with no event
+  cursor on a rule Enter turns off or on. A row run with no event
   has no time to tell, and `slk.rowRan` then records nothing. More
   than seven rules scroll under the heading, the next row
   half in view, and "New rule…" and "All rules…" stay below them.
 - **All rules** (`assets/foldall.js`). One dialog lists every rule of
-  the workspace, one line a rule, in groups by where each reaches:
-  every channel, then each channel by name, then each thread (its
-  channel and its title, "this thread", or the day it started where
-  slk has no title). A row is the name, what the rule matches (its
-  title is slk's sentence), Off and On, and on the cursor's row Edit
-  and Remove. Enter or `o` turns the cursor's rule off or on, `e`
-  edits it, `D` removes it with no question, `n` makes one, `/` goes to
+  the workspace, one line a rule, in one list in the reader's order,
+  the order the list of the rules here shows its own in. A row is the
+  name, what the rule matches (its title is slk's sentence), where it
+  reaches (every channel, its channel, or its channel and its thread:
+  the thread's title, or the day it started where slk has no title),
+  Off and On, and on the cursor's row Edit and Remove. Enter or `o`
+  turns the cursor's rule off or on, `e` edits it, `D` removes it with
+  no question, `n` makes one, a new rule standing last, `K` and `J`
+  move it up and down as in the list of the rules here, `/` goes to
   the field that finds a rule by its name, sender, words, channel or
   thread. What a change did is said in the dialog's head with Undo
   (`u`), a line that takes no room from the rules, so the switch he
@@ -3042,6 +3085,37 @@ fold in the conversation on screen, and all rules.
   took its place, and Enter turned that rule off. A press on the head's
   Undo leaves the keys in the list; they went to the find field, where
   the next `u` typed a letter.
+- **Moving a rule** (`assets/foldrules.js`, `moveRule`, `dragRules`;
+  `assets/dragrows.js`). Both lists move a rule the same two ways, and
+  each move is one `move-fold-rule`, said in the list's head ("Deploy
+  notices moved") with Undo. By keys: `K` up and `J` down, and with
+  Shift the up and down arrows; the cursor stays on the rule moved, the
+  row moves when slk answers, and at the first or the last row the key
+  does nothing and sends nothing. The pinned sidebar, whose rows are
+  dragged too, has no key that moves a row, so these are the lists'
+  own; no other key of the two lists was taken (`K` is the person's
+  card only in a thread's keys). By the mouse: a row is held by its
+  words (a press on one of its buttons is that button's; in the list
+  of the rules here the words are the row's own button, so a press
+  that moves less than 6 px is still that press and turns the rule),
+  and the drag is the sidebar's: `slk.dragRows` (`dragrows.js`) is the part every list he
+  drags rows of shares, taken out of `pinneddrag.js`, which is now one
+  of its three users. It owns the press that becomes a drag, the lifted
+  row, the chip with its name, the line where it would land, the
+  closed hand and the no-drop pointer, the scroll at the list's edges,
+  Esc and every other way a drag ends, the click after it that is
+  swallowed, and "The list changed. Drag again." when the rows change
+  under a held row. Their styles are `dragrows.css`, under no look's
+  name: the lists of rules are dragged in the slk look too, where the
+  line and the chip, the body's own children, had no style, stood under
+  the page and made it taller. A list says only which rows are dragged, where a
+  drop may go and what a drop does. A slot beside the row held has no
+  line and its release sends nothing. A list that shows some of the
+  rules (the rules here; all rules while the field's words find some)
+  moves a rule past the rows he sees it pass and no rule more
+  (`moveBefore`): going up it stands before the row it then stands
+  over, and going down before the rule that follows, among all the
+  rules, the row it then stands under.
 - **Settings** (`assets/settings.js`) has one row under Folded
   messages: how many rules there are and how many are on, and "All
   rules…", which opens all rules in Settings' place. All rules closes
@@ -3074,6 +3148,10 @@ What holds each rule:
 | The text is read only when a rule needs it, and once | `TestMatch_ReadsTheTextOnlyWhenARuleNeedsItAndOnce` |
 | The count is of what the renderer marks | `TestFoldMessages_CountWhatTheRendererMarks` |
 | The rules are there after a restart, by workspace, in the order made | `TestFoldRules_KeptPerWorkspaceAcrossARestart`, `TestFoldRules_AreThereAfterARestart`, `TestBook_RulesMadeInOneMillisecondKeepTheOrderMade` |
+| A cache from before the place keeps the order made; the reader's order is kept through a restart, a new rule last; two slks on one cache read one order, and two that move at once leave no two rules in one place | `TestFoldRules_ACacheFromBeforeThePlaceKeepsTheOrderMade`, `TestFoldRules_TheReadersOrderIsKept`, `TestFoldRules_TwoSlksReadOneOrder`, `TestFoldRules_TwoSlksMovingAtOnceLeaveNoTwoRulesInOnePlace` |
+| A move puts a rule before another or last; one to where it stands writes nothing, and one that names a rule not kept is refused; an Undo puts a moved or a removed rule back where it stood, and says so where the rule is back and its place could not be written | `TestBook_AMovePutsARuleBeforeAnotherOrLast`, `TestBook_AMoveToWhereTheRuleIsWritesNothingAndOneToNowhereIsRefused`, `TestBook_UndoPutsARuleBackWhereItStood`, `TestBook_UndoOfARemoveWritesNoPlaceWhereNoneWasGiven`, `TestBook_UndoOfARemoveThatCannotPlaceTheRuleSaysItIsBack` |
+| The first rule in his order names the fold | `TestBook_TheFirstRuleInHisOrderNamesTheFold` |
+| The page moves a rule and its Undo puts it back; `t3slack fold-rules` lists the rules in his order, one made from a shell last | `TestPageFoldRules_AMoveGivesARuleItsPlaceAndUndoPutsItBack`, `TestCLIFoldRules_ListsTheRulesInHisOrderAndANewOneLast` |
 | A removed rule is put back where it was | `TestBook_ARemovedRuleIsPutBackWhereItWas` |
 | A row that is no rule is left out | `TestBook_ARowThatIsNoRuleIsLeftOut` |
 | A rule made or turned from a shell has the thread the page shows drawn again | `TestCLIFold_TheThreadThePageShowsIsDrawnAgain` |
@@ -3099,8 +3177,8 @@ What holds each rule:
 | A rule's name and sentence, and a message's sender and words, reach the rules part and the dialog's answer as text | `TestFoldParts_NamesAndMessagesAreText` |
 | The page's rows, parts and answers are the ones slk draws (`tools/pagetest/fixture/foldrules/`, `fixture/foldlist/`) | `TestFoldRulesFixtures`, `TestFoldPageFixtures`, `TestFoldListFixtures`, `TestFoldListStory_ThreeRulesFoldAndOneWould` |
 | The line, the run, `z`, `V` and the header; More on a line, a run and a message kept whole; the dialog's fill, count, refusal and save; the toast and `u`; a rule turned, removed, edited and made in all rules; a search that stops on a folded message | `tools/pagetest/foldrules.mjs` |
-| The count's list: what a press on the count opens and where; a row shows and folds here and tells slk nothing; off and on say how far they reach, the row stays in its place and a second press lands on the same rule; two Undos; "0 folded"; a thread with no count; nine rules; long names at 1440 and 760, each cut written right after a letter, a reach that keeps twelve letters of its channel or goes; a message that arrives; the dialog's way back; the cursor's mark and the key line's name; a second press on a rule slk has not answered; `u` pressed twice; Enter pressed twice on "All rules…"; a press outside and Show at 760; a name that holds markup | `tools/pagetest/foldlist.mjs` |
-| All rules: the groups and rows; the field, who has the keys, nothing found, Tab to New rule and Close; off and on; remove twice and Undo twice; Edit, "Discard changes", a rule of another channel, a new rule; the row in Settings, and Enter pressed twice on it; no rules; one lit row under a pointer at rest and under one that moved, and the keys act on it; the row an Undo brought back, ringed; a press twice before slk answers, a refusal that keeps the Undo, an answer after the dialog closed; the toast's Undo as the control of one change; a long name in the head's line at 760; a name that holds markup; a press on the head's Undo | `tools/pagetest/foldall.mjs` |
+| The count's list: what a press on the count opens and where; one list with no heading, each row a checkbox, a rule that is off in its place among those that are on; Enter, a press on the row and one on its box turn the rule and say how far that reaches, the row stays in its place and a second press lands on the same rule; "Show here" and `o` show and fold here and tell slk nothing; `K`, `J` and Shift with the arrows move a rule, the first and the last do not, a slow slk, the order after the list opens again and the page loads again, a move slk refuses, the Undo of a move; a drag lifts a row, shows the line and the chip, drops with one move and turns nothing, a slot beside the row, Esc, a press on a button; two Undos; "0 folded"; a thread with no count; nine rules; long names at 1440 and 760, each cut written right after a letter, a reach that keeps twelve letters of its channel or goes; a message that arrives; the dialog's way back; the cursor's mark and the key line's name; a second press on a rule slk has not answered; `u` pressed twice; Enter pressed twice on "All rules…"; a press outside and Show at 760; a name that holds markup; Enter typed twice on the rule dialog's Save, and after a press on it; Shift with an arrow held; a rule carried out of the rows in view; a drag in the slk look | `tools/pagetest/foldlist.mjs` |
+| All rules: one list in his order with no heading, where each rule reaches on its row; a new rule last; `K`, `J` and Shift with the arrows move a rule, also among the rules the field finds; the Undo of a move, a slow slk, two moves slk refuses, the order after it opens again and the page loads again; a drag of a row; Enter typed twice on the rule dialog's Save, and Shift with an arrow held; the field, who has the keys, nothing found, Tab to New rule and Close; off and on; remove twice and Undo twice; Edit, "Discard changes", a rule of another channel, a new rule; the row in Settings, and Enter pressed twice on it; no rules; one lit row under a pointer at rest and under one that moved, and the keys act on it; the row an Undo brought back, ringed, and no row after the Undo of a move; a press twice before slk answers, a refusal that keeps the Undo, an answer after the dialog closed; the toast's Undo as the control of one change; a long name in the head's line at 760; a name that holds markup; a press on the head's Undo | `tools/pagetest/foldall.mjs` |
 | Each list keeps the keyboard on its rule through slk's rules drawn again, in another order and with a rule added; a rule slk takes away leaves the keyboard on no row, and Enter does nothing | `tools/pagetest/rows.mjs` (`fold-all`, `fold-list`) |
 | A click outside the count's list closes it and does nothing else, a second click on the count closes it, and Esc does | `tools/pagetest/menus-outside.mjs` (`fold-list`) |
 | A line ends before the "Sent by" line that ends its message | `TestLine`, `TestProperty_TheLineIsThePlainOnes` |
@@ -3108,6 +3186,35 @@ What holds each rule:
 
 Rejected:
 
+- **The list of the rules here in two groups, on and "Turned off".** It
+  was built so: a rule turned off went under a heading the next time
+  the list opened. With a box on every row the heading says nothing the
+  box does not, and a rule changed its row between two opens.
+- **The rules by name.** An order by name needs no store and no move,
+  and was the reader's first word; his second was an order of his own.
+  It also has no say in which rule names a message two rules match.
+- **All rules in groups by where each rule reaches.** A drag across
+  two groups would have to change a rule's reach or be refused, and the
+  list of the rules here would show an order all rules cannot show.
+  The reach is a column of the row instead, and the field still finds a
+  rule by its channel.
+- **A place between two neighbours' places (a fraction, or a time as
+  the pinned sidebar's `place_at`).** The sidebar's place shares a
+  scale with activity, which rules have none of. A hundred rules at
+  most are written 1 to n in one transaction, and no place ever needs
+  splitting.
+- **A move that names a place in numbers.** The page's list may be
+  older than slk's rules: the third place is another rule's after a
+  rule was removed from a shell. Two ids say what he saw.
+- **Keys of the sidebar's for a move.** The sidebar moves a row by the
+  mouse only, so there were none to take. `K` and `J` are the `k` and
+  `j` that move the cursor, with Shift, and Shift with an arrow is the
+  same for the arrows.
+- **A second drag written for the lists.** The sidebar's drag was one
+  script that knew its rows; its general part is now `dragrows.js`,
+  and `sidebar-drag.mjs` holds the sidebar's as before.
+- **A rule held by a handle at its row's edge.** One more control a
+  row, and the sidebar's rows have none.
 - **A corner toast for a change made in a list.** A toast never stands
   where a layer does (toasts.js hides one whose box meets an open
   layer's), and both lists reach the corner, so the toast and its Undo
@@ -14533,7 +14640,9 @@ terminal show no groups.
   whole width and give way to its "…" only while it shows, as a row's
   title does.
 - **A place given by hand** (`internal/pinned/place.go`,
-  `internal/ui/pinnedthreads_place_fork.go`, `pinneddrag.js`). The reader
+  `internal/ui/pinnedthreads_place_fork.go`, `pinneddrag.js`; the drag
+  itself is `dragrows.js`, which the lists of Folded messages' rules
+  share: see "Moving a rule" there). The reader
   drags a row of the list, or a group's header, to a slot between two
   rows; a row dropped on a group's header or between its rows joins the
   group, and one dropped outside leaves it. What is stored is one time,

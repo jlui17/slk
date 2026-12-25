@@ -31,7 +31,10 @@ const (
 	ActionSetFoldRuleOn = "set-fold-rule-on"
 	// ActionRemoveFoldRule forgets a rule.
 	ActionRemoveFoldRule = "remove-fold-rule"
-	// ActionUndoFoldRule takes back the last of those three, which the
+	// ActionMoveFoldRule gives a rule another place among the
+	// workspace's rules.
+	ActionMoveFoldRule = "move-fold-rule"
+	// ActionUndoFoldRule takes back the last of those four, which the
 	// outcome of that one numbered.
 	ActionUndoFoldRule = "undo-fold-rule"
 	// ActionFoldRulePreview asks what a rule would match in the column
@@ -90,6 +93,15 @@ type SetFoldRuleOn struct {
 // RemoveFoldRule is the rule to forget, by its id.
 type RemoveFoldRule struct {
 	RuleID string `json:"rule_id"`
+}
+
+// MoveFoldRule is the rule to move, by its id, and the rule it goes
+// right before, "" for the end of the list. The page names rules, not
+// places: of a list that shows some of the rules, it names the rule
+// that keeps the others where they are (foldrules.js, moveBefore).
+type MoveFoldRule struct {
+	RuleID string `json:"rule_id"`
+	Before string `json:"before"`
 }
 
 // UndoFoldRule is the change to take back, by the number its outcome
@@ -164,6 +176,9 @@ func FoldRuleTurned(name string, on bool, reach string) string {
 // FoldRuleRemoved is what the page says of a rule removed.
 func FoldRuleRemoved(name string) string { return name + " removed" }
 
+// FoldRuleMoved is what the page says of a rule moved.
+func FoldRuleMoved(name string) string { return name + " moved" }
+
 // FoldRuleUndone is the refusal of an Undo whose change is no longer
 // the last one.
 const FoldRuleUndone = "There is nothing to undo: the rules have changed since."
@@ -184,8 +199,8 @@ type FoldRuleRow struct {
 
 const partFoldRules = "fold-rules"
 
-// SetFoldRules renders the rules of the workspace team, the oldest
-// first, into the fold-rules part: the list of the rules here and all
+// SetFoldRules renders the rules of the workspace team, in the reader's
+// order (foldrules.Book.Rules), into the fold-rules part: the list of the rules here and all
 // rules list them, the dialog edits one from its row, and More reads a
 // rule's sentence from it.
 func (s *Store) SetFoldRules(team string, rows []FoldRuleRow) {

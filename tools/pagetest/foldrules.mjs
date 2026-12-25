@@ -505,12 +505,11 @@ const openAll = async () => {
 };
 
 await openAll();
-check('"Open all Folded messages rules" in the list of actions opens all rules, the cursor on its first rule', (await allShows()) && (await allAt()) === `rule:${DEPLOY}`, await allAt());
+check('"Open all Folded messages rules" in the list of actions opens all rules, the cursor on its first rule', (await allShows()) && (await allAt()) === `rule:${REVIEW}`, await allAt());
 got = await list();
-check('all rules lists each rule: its name, what it says as slk\'s sentence, and whether it is on; the rule of every channel first',
-  JSON.stringify(got) === JSON.stringify(['Deploy notices | The sender\'s name is exactly “Deploy notices” and it is from an app, in every channel. | Off', `Review updates | The ${SAYS.slice(4)} | On`]), got);
+check('all rules lists each rule: its name, what it says as slk\'s sentence, and whether it is on; in the order they were made, which is his until he moves one',
+  JSON.stringify(got) === JSON.stringify([`Review updates | The ${SAYS.slice(4)} | On`, 'Deploy notices | The sender\'s name is exactly “Deploy notices” and it is from an app, in every channel. | Off']), got);
 await page.shot('foldrules-all-1440.png');
-await page.key('j');
 line = await hints();
 check('on a rule the key line offers ↵ Turn off with how far that reaches, e Edit and D Remove', ['↵ Turn off in #dock-scheduler', 'e Edit', 'D Remove'].every((h) => line.includes(h)), line);
 // seg is where the rule's switch stands: the middle of Off and of On,
@@ -526,25 +525,25 @@ await page.key('Enter');
 await until(allSaid);
 stood.push(await seg());
 check('Enter on a rule turns it off: slk is told, the row says Off, the head says so and how far it reaches with Undo, and the cursor stays on the rule',
-  JSON.stringify(sent('set-fold-rule-on').at(-1)?.on) === 'false' && (await list())[1].endsWith('| Off') && (await allSaid()) === 'Review updates is off in #dock-schedulerUndou' && (await allAt()) === `rule:${REVIEW}`, [await list(), await allSaid(), await allAt()]);
+  JSON.stringify(sent('set-fold-rule-on').at(-1)?.on) === 'false' && (await list())[0].endsWith('| Off') && (await allSaid()) === 'Review updates is off in #dock-schedulerUndou' && (await allAt()) === `rule:${REVIEW}`, [await list(), await allSaid(), await allAt()]);
 check('the key line now offers u Undo', (await hints()).includes('u Undo'), await hints());
 await keyActs('.fa-head .fm-said-undo');
 await page.key('u');
-await until(async () => (await list())[1].endsWith('| On'));
+await until(async () => (await list())[0].endsWith('| On'));
 stood.push(await seg());
-check('u takes it back: the rule is on again', (await list())[1].endsWith('| On') && sent('undo-fold-rule').at(-1)?.change === 3, [await list(), sent('undo-fold-rule')]);
+check('u takes it back: the rule is on again', (await list())[0].endsWith('| On') && sent('undo-fold-rule').at(-1)?.change === 3, [await list(), sent('undo-fold-rule')]);
 check('the rule\'s switch stands where it stood after the press that turned it off, and after Undo: what says the change moves no rule and leaves the head its height',
   stood.every((at) => JSON.stringify(at) === JSON.stringify(stood[0])), stood);
 // The pointer: Off pressed, then On pressed where On stood before the
 // first press.
 await page.untilClickActs(stood[0].off);
 await page.mouse(...stood[0].off, true);
-await until(async () => (await list())[1].endsWith('| Off'));
+await until(async () => (await list())[0].endsWith('| Off'));
 await until(allSaid);
 await page.untilClickActs(stood[0].on);
 await page.mouse(...stood[0].on, true);
-await until(async () => (await list())[1].endsWith('| On'), 1500);
-check('a press on Off and then one where On stood before it: the second lands on On, and the rule is on again', (await list())[1].endsWith('| On') && JSON.stringify(await seg()) === JSON.stringify(stood[0]), [await list(), await seg(), stood[0]]);
+await until(async () => (await list())[0].endsWith('| On'), 1500);
+check('a press on Off and then one where On stood before it: the second lands on On, and the rule is on again', (await list())[0].endsWith('| On') && JSON.stringify(await seg()) === JSON.stringify(stood[0]), [await list(), await seg(), stood[0]]);
 await page.key('D');
 await until(async () => (await list()).length === 1);
 check('D removes the rule with no question: slk is told, the rule is gone from the list, the head says so with Undo, and the cursor is on the rule left',

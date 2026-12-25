@@ -239,6 +239,7 @@ var pageActions = map[string]pageAction{
 	gui.ActionSaveFoldRule:    {do: (*App).pageSaveFoldRule, targets: workspaceTargets, anyCounter: foldRulesAreNoPlace},
 	gui.ActionSetFoldRuleOn:   {do: (*App).pageSetFoldRuleOn, targets: workspaceTargets, anyCounter: foldRulesAreNoPlace},
 	gui.ActionRemoveFoldRule:  {do: (*App).pageRemoveFoldRule, targets: workspaceTargets, anyCounter: foldRulesAreNoPlace},
+	gui.ActionMoveFoldRule:    {do: (*App).pageMoveFoldRule, targets: workspaceTargets, anyCounter: foldRulesAreNoPlace},
 	gui.ActionUndoFoldRule:    {do: (*App).pageUndoFoldRule, targets: workspaceTargets, anyCounter: foldRulesAreNoPlace},
 	gui.ActionFoldRulePreview: {do: (*App).pageFoldRulePreview, targets: workspaceTargets, quiet: true, reads: true, anyCounter: foldRulesAreNoPlace},
 }

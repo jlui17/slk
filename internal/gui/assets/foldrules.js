@@ -487,8 +487,9 @@
 
   // ---------- The rules, and changing one ----------
 
-  // rules is the rules of the workspace slk shows, the oldest first, as
-  // slk last sent them: { id, name, on, conversation, thread (the title
+  // rules is the rules of the workspace slk shows, in the reader's
+  // order (the order they were made in, until he moves one), as slk
+  // last sent them: { id, name, on, conversation, thread (the title
   // slk has for the thread of a rule for one thread), reach (how far it
   // reaches, said after "in" and "for": "#dock-scheduler", "every
   // channel", "this thread"), short (what it matches in a few words),
@@ -682,9 +683,11 @@
     let live = false;
     const busy = new Set(); // the rules whose change slk has not answered
     // undid is the rules as they stood when an Undo was asked for that
-    // slk's rules do not show yet: each rule's id with what it said then.
+    // slk's rules do not show yet: each rule's id with what it said
+    // then, and their order.
     let undid = null;
     const stands = (r) => `${r.on} ${r.name} ${r.says}`;
+    const order = () => rules.list.map((r) => r.id).join();
     // names is every rule's name this line has seen: slk's words start
     // with the name of the rule they are about, also once it is removed.
     const names = new Set();
@@ -769,7 +772,7 @@
         if (t !== undefined && b && !slk.keyStill(b, t)) return void slk.toast('That line just changed. Read it, then press u again.', 'refused');
         did = null;
         draw();
-        undid = new Map(rules.list.map((r) => [r.id, stands(r)]));
+        undid = { stood: new Map(rules.list.map((r) => [r.id, stands(r)])), order: order() };
         write({ type: 'undo-fold-rule', change: n }, (text, before, why) => {
           if (why) undid = null;
           heard(text, before, why);
@@ -777,8 +780,9 @@
       },
       back(rowOf) {
         if (!undid) return;
-        const changed = rules.list.filter((r) => undid.get(r.id) !== stands(r));
-        if (!changed.length && rules.list.length === undid.size) return;
+        const changed = rules.list.filter((r) => undid.stood.get(r.id) !== stands(r));
+        // The Undo of a move changes the order alone, and rings no row.
+        if (!changed.length && order() === undid.order) return;
         undid = null;
         for (const r of changed) {
           const row = rowOf(r.id);
@@ -805,6 +809,76 @@
       if (e.target.closest('.fm-said-undo')) me.undo();
     });
     return me;
+  }
+
+  // ---------- Moving a rule ----------
+
+  // The rules have one order, the reader's, which both lists show
+  // (foldlist.js: those that fold here; foldall.js: all, or those the
+  // field finds). He moves a rule with K and J, or drags its row
+  // (dragrows.js). A move names two rules, never a place: the rule that
+  // moves, and the rule it then stands right before, "" for last
+  // (move-fold-rule). slk keeps the order and sends the rules again.
+
+  // moveBefore is that second rule, for the rule id going to the place
+  // to among the rules a list shows (ids, in the list's order: id is
+  // one of them, and to counts the others): the rule it then stands
+  // over when it goes up, and going down the rule that follows the one
+  // it then stands under in the whole order. So in a list that shows
+  // some of the rules it passes the rows he sees it pass and no rule
+  // more. null where it would stand where it stands.
+  function moveBefore(id, ids, to) {
+    const at = ids.indexOf(id);
+    const others = ids.filter((x) => x !== id);
+    if (at < 0 || to === at || to < 0 || to > others.length) return null;
+    if (to < at) return others[to];
+    const all = rules.list.map((r) => r.id).filter((x) => x !== id);
+    const under = all.indexOf(others[to - 1]);
+    return under < 0 ? null : all[under + 1] || '';
+  }
+  // moveRule moves the rule id to the place to among ids, and says how
+  // it went in the line of says (a sayer); false where there is nowhere
+  // to go.
+  function moveRule(says, id, ids, to) {
+    const before = moveBefore(id, ids, to);
+    if (before === null) return false;
+    says.write({ type: 'move-fold-rule', rule_id: id, before });
+    return true;
+  }
+  // dragRules has the rows of a list of rules dragged: list is the
+  // element that holds them and scrolls, rowsOf() its rows of rules as
+  // drawn (each names its rule in data-rule and its name in data-name),
+  // and says the list's sayer. A row is held by any part of it but a
+  // button that is not the row itself (press: the selector of what a
+  // press on is the row's own). The slot a release would take is
+  // between two rows, wherever in the list's width the pointer is; one
+  // beside the row held changes nothing, and has no line.
+  function dragRules({ root, list, rowsOf, says, press }) {
+    slk.dragRows({
+      root,
+      rowAt(e) {
+        const row = e.target.closest('[data-rule]');
+        if (!row || !list.contains(row) || rules.list.length < 2) return null;
+        const b = e.target.closest('button, input, a');
+        return b && !b.matches(press) ? null : row;
+      },
+      title: (row) => ruleOf(row.dataset.rule)?.name || '',
+      order: () => rowsOf().map((r) => r.dataset.rule).join('|'),
+      observe: [list, { childList: true }],
+      scroller: () => list,
+      targetAt(d, x, y) {
+        const box = list.getBoundingClientRect();
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+        const rows = rowsOf();
+        const at = rows.indexOf(d.el);
+        let i = rows.findIndex((r) => y < (r.getBoundingClientRect().top + r.getBoundingClientRect().bottom) / 2);
+        if (i < 0) i = rows.length;
+        if (at < 0 || i === at || i === at + 1) return null;
+        const beside = (rows[i] || rows[rows.length - 1]).getBoundingClientRect();
+        return { to: i > at ? i - 1 : i, y: rows[i] ? beside.top : beside.bottom, left: beside.left, right: beside.right };
+      },
+      drop: (d, t) => moveRule(says(), d.el.dataset.rule, rowsOf().map((r) => r.dataset.rule), t.to),
+    });
   }
 
   // ---------- What More says of a rule ----------
@@ -909,6 +983,10 @@
     // countAt is where the list hangs from; cut cuts a name to its room.
     countAt,
     cut,
+    // moveRule moves a rule among the rules a list shows, and dragRules
+    // has a list's rows dragged (the lists).
+    moveRule,
+    dragRules,
     more,
     runMore,
     runAt,

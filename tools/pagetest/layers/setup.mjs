@@ -403,10 +403,10 @@ const layers = [
   // The list of the rules that fold messages here (foldlist.js), which a
   // press on a header's count opens and no key does: with no rule it
   // offers New rule and All rules. Its own keys are its moves and its
-  // rows' keys.
-  { name: 'fold-list', own: ['j', 'k', 'o', 'e', 'n', 'V', 'u'], open: async () => { await sel(`m-${P}`); await page.asReader('slk.foldlist.open(slk.col)'); await until(() => isOpen('fold-list')); } },
+  // rows' keys; K and J move the cursor's rule.
+  { name: 'fold-list', own: ['j', 'k', 'o', 'e', 'n', 'V', 'u', 'K', 'J'], open: async () => { await sel(`m-${P}`); await page.asReader('slk.foldlist.open(slk.col)'); await until(() => isOpen('fold-list')); } },
   // All rules (foldall.js), from the list of actions.
-  { name: 'fold-all', own: ['j', 'k', 'o', 'e', 'D', 'n', 'u', '/'], open: async () => { await blur(); await page.asReader('slk.foldall.open()'); await until(() => isOpen('fold-all')); } },
+  { name: 'fold-all', own: ['j', 'k', 'o', 'e', 'D', 'n', 'u', '/', 'K', 'J'], open: async () => { await blur(); await page.asReader('slk.foldall.open()'); await until(() => isOpen('fold-all')); } },
 ].filter((l) => !l.t3 || t3);
 // openRule opens the rule dialog empty, from New rule in all rules.
 async function openRule() {

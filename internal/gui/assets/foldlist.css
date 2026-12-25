@@ -1,13 +1,12 @@
 /* The list of the rules that fold messages here (foldlist.js): a menu
-   under the count in a column's header, in More's look. A row is a box
-   with a check, the rule's name, what it does here and how far it
-   reaches, and at its right the room of its two buttons, which show on
-   the cursor's row.
+   under the count in a column's header, in More's look. A row is a
+   box, the rule's name, what it does here and how far it reaches, and
+   at its right the room of its two buttons, which show on the cursor's
+   row.
 
-   Colour rule: nothing here means anything by colour alone. A check
-   stands beside words that say the same ("18 folded", "18 shown"); a
-   rule that is off says "Off" or stands under "Turned off", dimmed and
-   with no box. */
+   Colour rule: nothing here means anything by colour alone. The box is
+   a shape: with a check the rule is on, empty it is off, and the row
+   of a rule that is off says "Off" too, in quieter letters. */
 .fl-pop {
   position: fixed; z-index: 15; box-sizing: border-box; width: 604px; max-width: calc(100vw - 16px); padding: 5px;
   background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
@@ -21,8 +20,6 @@
 .fl-head { display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 36px; padding: 4px 9px 5px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font: 600 12.5px/18px var(--label-face); color: var(--ink-name); white-space: nowrap; }
 .fl-head > .fl-title { flex: none; }
 .fl-head > .fm-said { margin-left: auto; }
-/* The lower heading, in the weight of the first. */
-.fl-off-head { height: auto; margin: 4px 0; padding-top: 9px; border-top: 1px solid var(--line); border-bottom: 0; }
 /* More rules than fit: the rows scroll under the heading, seven and a
    half rows of 32 px high so the next row is half in view, and "New rule…" and
    "All rules…" stay below them. */
@@ -49,12 +46,10 @@
 .fl-n { font: 400 12.5px/18px var(--label-face); color: var(--ink); }
 .fl-reach { margin-left: -5px; overflow: hidden; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
 .fl-reach[hidden] { display: none; }
-/* A box with a check: these messages are folded here. Empty: shown. A
-   rule that is off has none. */
+/* A box with a check: the rule is on. Empty: it is off. */
 .fl-box { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 15px; height: 15px; border: 1.5px solid var(--ink-muted); border-radius: 4px; color: transparent; }
 .fl-box.on { border-color: var(--primary, var(--blue)); background: var(--primary, var(--blue)); color: var(--on-primary, var(--well)); }
 .fl-box svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.fl-off .fl-box { border-color: transparent; }
 /* Every row keeps the room of its two buttons, so its words are cut the
    same with and without the cursor. */
 .fl-do { flex: none; display: inline-flex; gap: 6px; padding-right: 6px; visibility: hidden; }
@@ -64,9 +59,16 @@
   background: var(--card, transparent); font: 500 12px/1 var(--label-face); color: var(--ink-name); white-space: nowrap;
 }
 .fl-btn:hover, .fm-said-undo:hover { background: var(--hover); }
-/* "Turn off rule" and "Turn on rule" are one width, so the second
-   press lands where the first did. */
-.fl-onoff { justify-content: center; min-width: 92px; }
+/* "Show here" and "Fold here" are one width, so the second press
+   lands where the first did. A rule with nothing to show here has no
+   such button, and its room stays. */
+.fl-show { justify-content: center; min-width: 92px; }
+.fl-show:disabled { visibility: hidden; }
+/* A row held by the mouse stays in its place, dimmed, in a dashed box
+   (dragrows.js; the line and the chip are dragrows.css's). No row
+   offers its buttons meanwhile. */
+.fl-row.pn-lifted { opacity: 0.45; outline: 1px dashed var(--ink-muted); outline-offset: -1px; }
+html.pn-dragging .fl-row .fl-do { visibility: hidden; }
 /* A rule that is off: dimmed, in the muted ink that still reads on the
    cursor's ground. */
 .fl-off .fl-name, .fl-off .fl-n { font-weight: 400; color: var(--ink-muted); }

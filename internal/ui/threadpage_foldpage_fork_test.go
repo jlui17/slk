@@ -176,6 +176,78 @@ func TestPageFoldRules_SaveTurnRemoveAndUndoEach(t *testing.T) {
 	}
 }
 
+// ruleOrder is the ids of the rules part's rows, in its order.
+func ruleOrder(t *testing.T, pageURL string) string {
+	t.Helper()
+	var ids []string
+	for _, m := range regexp.MustCompile(`class="fr" data-id="([^"]*)"`).FindAllStringSubmatch(fetchPart(t, pageURL, "fold-rules"), -1) {
+		ids = append(ids, m[1])
+	}
+	return strings.Join(ids, " ")
+}
+
+// A move gives a rule its place among the workspace's rules: the rules
+// part lists them in that order, the outcome says the move and numbers
+// it, and Undo puts the rule back where it stood. Of two rules that
+// match one message, the first in that order names its fold. A move to
+// where the rule stands says nothing and numbers no change; one to
+// before a rule slk does not keep is refused and moves nothing. A rule
+// removed from an order he made comes back to its place.
+func TestPageFoldRules_AMoveGivesARuleItsPlaceAndUndoPutsItBack(t *testing.T) {
+	a, _, pageURL := foldPageApp(t)
+	foldPost(t, a, pageURL, "save-fold-rule", "s1", "T1", `,"rule":`+tillRule)
+	foldPost(t, a, pageURL, "save-fold-rule", "s2", "T1", `,"rule":{"name":"Owen","on":true,"where":"everywhere","sender_is":"Owen"}`)
+	foldPost(t, a, pageURL, "save-fold-rule", "s3", "T1", `,"rule":{"name":"First rounds","on":true,"where":"everywhere","text_contains":"Round 1"}`)
+	namedBy := func() string {
+		t.Helper()
+		m := regexp.MustCompile(`data-fold-name="([^"]*)"`).FindStringSubmatch(messageTag(t, pageParts(t, pageURL, "thread"), "m-2.0"))
+		if m == nil {
+			t.Fatal("the check 2.0 is not folded")
+		}
+		return m[1]
+	}
+	if got := ruleOrder(t, pageURL); got != "00000001 00000002 00000003" {
+		t.Fatalf("the rules part lists %q, want the order made", got)
+	}
+	if got := namedBy(); got != "Till checks" {
+		t.Fatalf("%q names the fold of 2.0, want the rule made first", got)
+	}
+
+	got := foldPost(t, a, pageURL, "move-fold-rule", "m1", "T1", `,"rule_id":"00000003","before":"00000001"`)
+	if !strings.Contains(got, `data-state="done"`) || !strings.Contains(got, `"said":"First rounds moved"`) || !strings.Contains(got, `"undo":4`) {
+		t.Fatalf("the move's outcome: %s", got)
+	}
+	if got := ruleOrder(t, pageURL); got != "00000003 00000001 00000002" {
+		t.Errorf("after the move the rules part lists %q, want the moved rule first", got)
+	}
+	if got := namedBy(); got != "First rounds" {
+		t.Errorf("after the move %q names the fold of 2.0, want the rule he put first", got)
+	}
+
+	got = foldPost(t, a, pageURL, "move-fold-rule", "m2", "T1", `,"rule_id":"00000003","before":"00000001"`)
+	if !strings.Contains(got, `data-state="done"`) || strings.Contains(got, `"said"`) || strings.Contains(got, `"undo"`) {
+		t.Errorf("a move to where the rule stands: %s, want done with nothing said and no change numbered", got)
+	}
+	got = foldPost(t, a, pageURL, "move-fold-rule", "m3", "T1", `,"rule_id":"00000002","before":"0000beef"`)
+	if !strings.Contains(got, `data-state="refused"`) || !strings.Contains(got, "nothing was moved") || ruleOrder(t, pageURL) != "00000003 00000001 00000002" {
+		t.Errorf("a move to before a rule slk does not keep: %s; the rules %q", got, ruleOrder(t, pageURL))
+	}
+
+	// A rule removed from the order he made, and Undo.
+	got = foldPost(t, a, pageURL, "remove-fold-rule", "r1", "T1", `,"rule_id":"00000001"`)
+	if !strings.Contains(got, `"undo":5`) || ruleOrder(t, pageURL) != "00000003 00000002" {
+		t.Fatalf("the removal: %s; the rules %q", got, ruleOrder(t, pageURL))
+	}
+	got = foldPost(t, a, pageURL, "undo-fold-rule", "u1", "T1", `,"change":5`)
+	if !strings.Contains(got, `data-state="done"`) || !strings.Contains(got, `"said":"First rounds moved"`) || !strings.Contains(got, `"undo":4`) || ruleOrder(t, pageURL) != "00000003 00000001 00000002" {
+		t.Errorf("the Undo of the removal: %s; the rules %q, want the rule back between the two and the move offered again", got, ruleOrder(t, pageURL))
+	}
+	got = foldPost(t, a, pageURL, "undo-fold-rule", "u2", "T1", `,"change":4`)
+	if !strings.Contains(got, `data-state="done"`) || ruleOrder(t, pageURL) != "00000001 00000002 00000003" || namedBy() != "Till checks" {
+		t.Errorf("the Undo of the move: %s; the rules %q; %q names the fold", got, ruleOrder(t, pageURL), namedBy())
+	}
+}
+
 // A save slk does not take says why and which field, and keeps nothing;
 // one that names a workspace slk does not show is refused before it
 // reaches the rules, so no rule is kept for either workspace.
@@ -202,6 +274,7 @@ func TestPageFoldRules_AChangeToARuleSlkNoLongerKeepsIsRefusedForItsID(t *testin
 	for id, c := range map[string][2]string{
 		"o1": {"set-fold-rule-on", `,"rule_id":"0000beef","on":false`},
 		"r1": {"remove-fold-rule", `,"rule_id":"0000beef"`},
+		"m1": {"move-fold-rule", `,"rule_id":"0000beef","before":""`},
 	} {
 		got := foldPost(t, a, pageURL, c[0], id, "T1", c[1])
 		if !strings.Contains(got, `data-state="refused"`) || !strings.Contains(got, `"field":"id"`) || !strings.Contains(got, "0000beef") {
@@ -246,6 +319,7 @@ func TestPageFoldRules_AWriteForTheWorkspaceSlkLeftIsRefused(t *testing.T) {
 		"w3": {"set-fold-rule-on", `,"rule_id":"00000001","on":false`},
 		"w4": {"remove-fold-rule", `,"rule_id":"00000001"`},
 		"w5": {"undo-fold-rule", `,"change":1`},
+		"w6": {"move-fold-rule", `,"rule_id":"00000001","before":""`},
 	} {
 		if got := foldPost(t, a, pageURL, c.typ, id, "T1", c.args); !strings.Contains(got, `data-state="refused"`) || !strings.Contains(got, foldSwitched) {
 			t.Errorf("%s for the workspace slk left: %s", c.typ, got)

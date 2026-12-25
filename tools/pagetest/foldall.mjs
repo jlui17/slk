@@ -1,6 +1,6 @@
 // All rules (foldall.js): one dialog that lists every rule of Folded
-// messages, in groups by where each reaches, and turns one off and on,
-// edits, removes and makes one. Settings has one row that opens it. The
+// messages in one list, in the reader's order, and turns one off and on,
+// edits, removes, moves and makes one. Settings has one row that opens it. The
 // rules are the 31 slk draws for the lists' story (internal/gui,
 // TestFoldListFixtures); foldlists/story.mjs is the stub's slk. Run on
 // lib.mjs's stub and headless Chrome; every person and message is
@@ -9,10 +9,12 @@
 //   node tools/pagetest/foldall.mjs   (tools/page-test.sh runs every check)
 import { browser, check, done, sleep } from './lib.mjs';
 import { story, REVIEW, HARBOR } from './foldlists/story.mjs';
+import { dragging } from './foldlists/drag.mjs';
 
 const { s, model, show, sent, hold, release, rename } = await story('all');
 const page = await browser({ width: 1440, height: 820 });
 const { js } = page;
+const { drag, held } = dragging(page);
 await page.open(s.url);
 
 const until = async (fn, ms = 6000) => {
@@ -29,8 +31,9 @@ const hints = () => js("[...document.querySelectorAll('#hints > *')].map((e) => 
 const top = () => js("slk.top()?.name || ''");
 const chip = () => js("document.querySelector('#head .fm-chip .fm-count')?.textContent || ''");
 // all is the dialog as it reads, null while it is closed: lines is each
-// heading ('== …') and each rule (its name, what it matches, Off or On);
-// at is the rule the cursor is on, and buttons what that row shows.
+// rule (its name, what it matches, Off or On) and any other line of the
+// list as its words; where is where each rule's row says it reaches; at
+// is the rule the cursor is on, and buttons what that row shows.
 const all = () => js(`(() => {
   const p = document.querySelector('.fa-shade');
   if (!p || p.hidden) return null;
@@ -41,8 +44,10 @@ const all = () => js(`(() => {
     title: p.querySelector('#fa-title').textContent,
     count: p.querySelector('.fa-count').textContent,
     said: vis(said) ? said.querySelector('.fm-said-words').textContent + (said.querySelector('.fm-said-undo') ? ' | ' + said.querySelector('.fm-said-undo').textContent : '') : '',
-    lines: [...p.querySelector('.fa-list').children].map((e) => (e.matches('.fa-grp') ? '== ' + [...e.children].map((c) => c.textContent).join(' ') : e.matches('.fa-none') ? e.textContent
+    lines: [...p.querySelector('.fa-list').children].map((e) => (!e.matches('.fa-row') ? e.textContent
       : [e.querySelector('.fa-name').textContent, e.querySelector('.fa-says').textContent, e.querySelector('.fa-sw [aria-pressed="true"]').textContent].join(' | '))),
+    where: [...p.querySelectorAll('.fa-list .fa-row')].map((e) => e.querySelector('.fa-where')?.textContent ?? null),
+    cols: [...p.querySelectorAll('.fa-cols > *')].map((e) => e.textContent).filter(Boolean).join(' | '),
     at: at?.querySelector('.fa-name').textContent || '',
     lit: [...p.querySelectorAll('.fa-list .fa-row')].filter((r) => getComputedStyle(r).backgroundColor !== 'rgba(0, 0, 0, 0)').length,
     shows: [...p.querySelectorAll('.fa-list .fa-row')].filter((r) => vis(r.querySelector('.fa-do button'))).length,
@@ -53,8 +58,10 @@ const all = () => js(`(() => {
   };
 })()`);
 const opens = () => until(async () => (await top()) === 'fold-all');
-const rules = (a) => a.lines.filter((x) => !x.startsWith('== '));
-const groups = (a) => a.lines.filter((x) => x.startsWith('== ')).map((x) => x.slice(3));
+const rules = (a) => a.lines;
+const names = (a) => a.lines.map((x) => x.split(' | ')[0]);
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+const moves = () => sent('move-fold-rule').map((p) => [p.rule_id, p.before]);
 const toast = () => js("(() => { const t = document.getElementById('fm-toast'); return t && !t.hidden && t.getClientRects().length ? t.querySelector('.t b').textContent + (t.querySelector('.fm-undo').hidden ? '' : ' | Undo') : ''; })()");
 const keyActs = (sel) => until(() => js(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); return !!b && slk.keyStill(b, performance.now()); })()`));
 const mid = (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`);
@@ -79,12 +86,14 @@ const dialog = () => js(`(() => {
   };
 })()`);
 // notes is the notes the page showed since it was last asked (the first
-// asking after a load starts the count).
+// asking after a load starts the count). They are kept on the window:
+// the harness wraps slk.toast too, at its first click, and whichever
+// wraps last is slk.toast.
 const notes = () => js(`(() => {
-  if (slk.toast.kept) return slk.toast.kept.splice(0).join(' | ');
+  if (window.__notes) return window.__notes.splice(0).join(' | ');
   const own = slk.toast;
-  slk.toast = (...a) => { slk.toast.kept.push(a[0]); return own(...a); };
-  slk.toast.kept = [];
+  window.__notes = [];
+  slk.toast = (...a) => { window.__notes.push(a[0]); return own(...a); };
   return '';
 })()`);
 // keysPart is the key line's name for the part the keys are in, and
@@ -107,12 +116,12 @@ await page.timedPresses();
 // the cursor's, which the keys act on.
 await page.asReader('slk.foldall.open()');
 await opens();
-await page.mouse(...(await mid(`${rowOf('Out of office replies')} .fa-name`)));
+await page.mouse(...(await mid(`${rowOf('Check results')} .fa-name`)));
 await sleep(200);
 a = await all();
 line = await hints();
 check('the pointer comes to rest on the third row with the cursor on the first: one row is lit and has Edit and Remove, the cursor\'s, and the key line speaks for it',
-  a.at === 'Calendar digests' && a.lit === 1 && a.shows === 1 && a.buttons === 'Edit | Remove' && line[0] === '↵ Turn off in every channel', [a.at, a.lit, a.shows, a.buttons, line]);
+  a.at === 'Review updates' && a.lit === 1 && a.shows === 1 && a.buttons === 'Edit | Remove' && line[0] === '↵ Turn off in #dock-scheduler', [a.at, a.lit, a.shows, a.buttons, line]);
 // The mouse moves on, to a rule of another reach: the cursor follows.
 await page.mouse(...(await mid(`${rowOf('Crane telemetry')} .fa-name`)));
 await until(async () => (await all()).at === 'Crane telemetry');
@@ -137,22 +146,24 @@ await opens();
 a = await all();
 check('"Open all Folded messages rules" in the list of actions opens all rules: its title, "Folded messages" beside it, and how many rules there are and how many are on',
   a?.title === 'All rulesFolded messages' && a.count === '31 rules · 28 on' && (await top()) === 'fold-all', a);
-check('the rules stand in groups by where they reach: every channel first, then each channel by its name, then each thread, named by its channel and its title, or the day it started where slk has no title',
-  JSON.stringify(groups(a).slice(0, 11)) === JSON.stringify(['Every channel', '#crane-ops', '#customs', '#deploys', '#dock-scheduler', '#gate-log', '#reefer-ops', '#tides', '#yard-ops',
-    'Thread #crane-ops › Crane 4: hoist brake', 'Thread #deploys › Planner database: nightly backups'])
-  && groups(a)[11] === 'Thread #dock-scheduler › Berth planner: move slot conflict checks to the server' && /^Thread #yard-ops › started \w+ \d+, 2025$/.test(groups(a)[12]) && groups(a).length === 13, groups(a));
-check('a row is the rule\'s name, what it matches in a few words, and Off or On; a group\'s rules are by name',
-  JSON.stringify(rules(a).slice(0, 5)) === JSON.stringify(['Calendar digests | sender is “Calendar” · from an app | On', 'Deploy notices | sender is “Deploy notices” · from an app | On',
-    'Out of office replies | text starts with “I am out of the office” | On', 'Standup reminders | sender is “Standup bot” · from an app | Off', 'Welcome notes | sender is “Welcome bot” · from an app | On']) && rules(a).length === 31, rules(a).slice(0, 5));
+check('the rules stand in one list with no heading between them, in the order he gave them, which is the order they were made in until he moves one: a rule that is off stands in its place among those that are on',
+  same(names(a).slice(0, 8), model.rules.slice(0, 8).map((r) => r.name)) && same(names(a).slice(0, 5), ['Review updates', 'Deploy notices', 'Check results', 'Standup reminders', 'Calendar digests'])
+  && same(names(a), model.rules.map((r) => r.name)) && rules(a).length === 31 && (await js("document.querySelectorAll('.fa-list > :not(.fa-row)').length")) === 0, rules(a).slice(0, 8));
+check('a row is the rule\'s name, what it matches in a few words, and Off or On',
+  same(rules(a).slice(0, 4), ['Review updates | sender starts with “Claude [reviewing” · from an app | On', 'Deploy notices | sender is “Deploy notices” · from an app | On',
+    'Check results | sender is “Check results” · from an app | On', 'Standup reminders | sender is “Standup bot” · from an app | Off']), rules(a).slice(0, 4));
+check('each row says where its rule reaches, under the heading "Where": every channel, its channel, or its channel and its thread, named by its title, or by the day it started where slk has no title',
+  a.cols === 'Rule | Folds a message when | Where' && same(a.where.slice(0, 4), ['#dock-scheduler', 'Every channel', '#dock-scheduler › Berth planner: move slot conflict checks to the server', 'Every channel']) && a.where[13] === '#crane-ops'
+  && same(a.where.slice(28, 30), ['#deploys › Planner database: nightly backups', '#crane-ops › Crane 4: hoist brake']) && /^#yard-ops › started \w+ \d+, 2025$/.test(a.where[30] || ''), [a.cols, a.where]);
 check('two rules of one sender differ early, in what is not cut',
   rules(a).includes('Customs holds | sender is “Customs feed” · text starts with “Holds today” · from an app | On') && rules(a).includes('Customs releases | sender is “Customs feed” · text starts with “Released” · from an app | On'), rules(a).filter((r) => r.startsWith('Customs')));
-check('the cursor is on the first rule, the one lit row, which shows Edit and Remove', a.at === 'Calendar digests' && a.lit === 1 && a.buttons === 'Edit | Remove', a);
+check('the cursor is on the first rule, the one lit row, which shows Edit and Remove', a.at === 'Review updates' && a.lit === 1 && a.buttons === 'Edit | Remove', a);
 got = { ...(await marked('.fa-list .fa-row.at')), want: await fillOf(), part: await keysPart() };
 check('the cursor\'s row has the page\'s own mark, the bar at its left over the fill, and the key line names the dialog by its title, whole: "All rules"', got.bar && got.fill === got.want && got.part.text === 'All rules' && got.part.whole, got);
 line = await hints();
-check('the key line: ↵ Turn off in every channel, e Edit, D Remove, n New rule, / Find, j k Move, Esc Close', line.join(' / ') === '↵ Turn off in every channel / e Edit / D Remove / n New rule / / Find / jk Move / Esc Close', line);
+check('the key line: ↵ Turn off in #dock-scheduler, e Edit, D Remove, K J Move rule, n New rule, / Find, j k Move, Esc Close', line.join(' / ') === '↵ Turn off in #dock-scheduler / e Edit / D Remove / KJ Move rule / n New rule / / Find / jk Move / Esc Close', line);
 got = await js(`(() => {
-  const r = document.querySelector('.fa-list .fa-row');
+  const r = document.querySelector(${JSON.stringify(rowOf('Calendar digests'))});
   return { name: r.querySelector('.fa-name').title, says: r.querySelector('.fa-says').title, panel: Math.round(document.querySelector('.fa-panel').getBoundingClientRect().width) };
 })()`);
 check('a name\'s title is the whole name, what it matches has slk\'s whole sentence for a title, and the dialog is 960 wide',
@@ -163,10 +174,10 @@ await page.mouse(5, 5);
 await page.mouse(...(await mid(`${rowOf('Out of office replies')} .fa-name`)));
 await until(async () => (await all()).at === 'Out of office replies');
 a = await all();
-check('the mouse on the third row takes the cursor there: one row is lit, and it shows Edit and Remove', a.at === 'Out of office replies' && a.lit === 1 && a.buttons === 'Edit | Remove', a);
+check('the mouse on the sixth row takes the cursor there: one row is lit, and it shows Edit and Remove', a.at === 'Out of office replies' && a.lit === 1 && a.buttons === 'Edit | Remove', a);
 await page.shot('foldall-hover-1440.png');
 await page.key('k');
-check('with the mouse at rest there, k still moves the cursor', (await all()).at === 'Deploy notices', (await all()).at);
+check('with the mouse at rest there, k still moves the cursor', (await all()).at === 'Calendar digests', (await all()).at);
 
 await to('Backup finished');
 line = await hints();
@@ -188,8 +199,8 @@ check('/ gives the keys to the field: it says so with its edge, no row is lit, a
 await page.type('deploy');
 a = await all();
 line = await hints();
-check('"deploy" finds rules by name, by sender and by channel: 6 of 31, in their groups, and the key line is ↵ To the list, Esc Clear',
-  a.count === '6 of 31' && JSON.stringify(rules(a).map((r) => r.split(' | ')[0])) === JSON.stringify(['Deploy notices', 'Build finished', 'Canary reports', 'Rollback alerts', 'Staging deploys', 'Backup finished'])
+check('"deploy" finds rules by name, by sender and by channel: 6 of 31, in his order, and the key line is ↵ To the list, Esc Clear',
+  a.count === '6 of 31' && JSON.stringify(rules(a).map((r) => r.split(' | ')[0])) === JSON.stringify(['Deploy notices', 'Staging deploys', 'Rollback alerts', 'Build finished', 'Canary reports', 'Backup finished'])
   && line.join(' / ') === '↵ To the list / Esc Clear', [a.count, rules(a), line]);
 got = await js(`[...document.querySelectorAll('.fa-head kbd')].map((k) => getComputedStyle(k).visibility).join()`);
 check('while the field has the keys the header shows no n and no Esc, and New rule and Close stand where they stood', got === 'hidden,hidden' && JSON.stringify(await headAt()) === JSON.stringify(headStood), [got, await headAt(), headStood]);
@@ -292,14 +303,14 @@ got = [await ringed(), await until(async () => (await ringed()) === '', 2500)];
 a = await all();
 check('the row Undo brought back is ringed for about a second, that row alone, and then is not; the cursor is not moved to it', got[0] === 'Hoist counters true' && got[1] && a.at === 'Wind holds', [got, a.at]);
 check('u brings the second one back where it stood, and the head names the removal before it, with Undo; the cursor stays on the rule it was on: nothing slk sends moves it to another',
-  a.at === 'Wind holds' && a.said === 'Crane telemetry removed | Undou' && JSON.stringify(rules(a).slice(5, 7).map((r) => r.split(' | ')[0])) === JSON.stringify(['Hoist counters', 'Wind holds']), [a.at, a.said, rules(a).slice(5, 8)]);
+  a.at === 'Wind holds' && a.said === 'Crane telemetry removed | Undou' && JSON.stringify(rules(a).slice(13, 15).map((r) => r.split(' | ')[0])) === JSON.stringify(['Hoist counters', 'Wind holds']), [a.at, a.said, rules(a).slice(13, 16)]);
 await page.shot('foldall-removed-undo-1440.png');
 await keyActs('.fa-head .fm-said-undo');
 await page.key('u');
 await until(async () => (await all()).count === '31 rules · 28 on');
 a = await all();
 check('a second u brings the first back too: every rule is as it was before the two removals, in its place, and the cursor is still on its rule',
-  a.at === 'Wind holds' && JSON.stringify(model.rules.map((r) => [r.id, r.on])) === before && JSON.stringify(rules(a).slice(5, 8).map((r) => r.split(' | ')[0])) === JSON.stringify(['Crane telemetry', 'Hoist counters', 'Wind holds']), [a.at, a.said, rules(a).slice(5, 8)]);
+  a.at === 'Wind holds' && JSON.stringify(model.rules.map((r) => [r.id, r.on])) === before && JSON.stringify(rules(a).slice(13, 16).map((r) => r.split(' | ')[0])) === JSON.stringify(['Crane telemetry', 'Hoist counters', 'Wind holds']), [a.at, a.said, rules(a).slice(13, 16)]);
 // A rule that folds in the thread behind: the thread follows.
 await page.key('/');
 await page.type('review');
@@ -375,16 +386,16 @@ await page.key('Enter');
 await opens();
 await until(async () => (await all())?.at === 'Tide table');
 a = await all();
-check('a new rule saved in the dialog: all rules comes back with the rule listed in its channel\'s group, the cursor on it, and the head says it was saved, with Undo',
-  sent('save-fold-rule').at(-1)?.rule.name === 'Tide table' && !sent('save-fold-rule').at(-1).rule.id && a?.at === 'Tide table' && a.count === '32 rules · 29 on' && a.said === 'Tide table saved · 0 folded | Undou', [sent('save-fold-rule').at(-1)?.rule, a?.at, a?.count, a?.said]);
+check('a new rule saved in the dialog: all rules comes back with the rule listed last, after every rule there was, the cursor on it, and the head says it was saved, with Undo',
+  sent('save-fold-rule').at(-1)?.rule.name === 'Tide table' && !sent('save-fold-rule').at(-1).rule.id && a?.at === 'Tide table' && names(a).at(-1) === 'Tide table' && a.count === '32 rules · 29 on' && a.said === 'Tide table saved · 0 folded | Undou', [sent('save-fold-rule').at(-1)?.rule, a?.at, a?.count, a?.said]);
 await keyActs('.fa-head .fm-said-undo');
 await page.key('u');
 await until(async () => (await all()).count === '31 rules · 28 on');
 a = await all();
-check('u takes the new rule back, and the cursor goes to the rule that takes its row\'s place', !rules(a).some((r) => r.startsWith('Tide table |')) && a.at === 'Gate closes', [a.count, a.at]);
+check('u takes the new rule back, and the cursor goes to the last rule: no row takes the place of the last one', !rules(a).some((r) => r.startsWith('Tide table |')) && a.at === 'Recount results', [a.count, a.at]);
 await page.key('Enter');
-await until(async () => (await all())?.said.startsWith('Gate closes is off'));
-check('Enter then acts on that row, not on the New rule button the press was on', (await top()) === 'fold-all' && sent('set-fold-rule-on').at(-1)?.rule_id === idOf('Gate closes'), [await top(), sent('set-fold-rule-on').at(-1)]);
+await until(async () => (await all())?.said.startsWith('Recount results is off'));
+check('Enter then acts on that row, not on the New rule button the press was on', (await top()) === 'fold-all' && sent('set-fold-rule-on').at(-1)?.rule_id === idOf('Recount results'), [await top(), sent('set-fold-rule-on').at(-1)]);
 await keyActs('.fa-head .fm-said-undo');
 await page.key('u');
 await until(async () => (await all()).count === '31 rules · 28 on');
@@ -404,10 +415,11 @@ await page.click('.fa-head .fm-said-undo');
 await until(async () => (await all()).count === '31 rules · 28 on');
 a = await all();
 got = await js("document.activeElement?.matches('.fa-q') ? 'the find field' : 'the list'");
-check('a press on Undo takes the new rule back as u does: the keys are in the list, not in the find field, and the cursor goes to the rule that takes its row\'s place',
-  !rules(a).some((r) => r.startsWith('Tide table |')) && a.at === 'Gate closes' && got === 'the list', [a.count, a.at, got]);
+check('a press on Undo takes the new rule back as u does: the keys are in the list, not in the find field, and the cursor goes to the last rule',
+  !rules(a).some((r) => r.startsWith('Tide table |')) && a.at === 'Recount results' && got === 'the list', [a.count, a.at, got]);
 
 // ---------- The keys act on the row under the mouse ----------
+await to('Gate opens');
 await page.mouse(5, 5);
 await page.mouse(...(await mid(`${rowOf('Gate closes')} .fa-name`)));
 await until(async () => (await all()).at === 'Gate closes');
@@ -552,12 +564,12 @@ await page.asReader('slk.foldall.open()');
 await opens();
 got = await js(`(() => {
   const r = document.querySelector('.fa-list .fa-row'), name = r.querySelector('.fa-name').getBoundingClientRect(), says = r.querySelector('.fa-says').getBoundingClientRect();
-  const p = document.querySelector('.fa-panel').getBoundingClientRect();
-  return { under: says.top >= name.bottom - 1 && Math.abs(says.left - name.left) <= 1, inside: p.left >= 0 && p.right <= innerWidth, cols: document.querySelector('.fa-cols').getClientRects().length };
+  const p = document.querySelector('.fa-panel').getBoundingClientRect(), w = r.querySelector('.fa-where'), wb = w?.getBoundingClientRect();
+  return { under: says.top >= name.bottom - 1 && Math.abs(says.left - name.left) <= 1, beside: !!w && wb.left >= name.right - 1 && wb.top < name.bottom && wb.bottom > name.top && w.scrollWidth <= w.clientWidth && wb.right <= r.querySelector('.fa-sw').getBoundingClientRect().left, inside: p.left >= 0 && p.right <= innerWidth, cols: document.querySelector('.fa-cols').getClientRects().length };
 })()`);
-check('at 760 wide what a rule matches stands under its name, the headings of the columns are gone, and the dialog is inside the window', got.under && got.inside && got.cols === 0, got);
+check('at 760 wide what a rule matches stands under its name, where it reaches stands whole beside its name, the headings of the columns are gone, and the dialog is inside the window', got.under && got.beside && got.inside && got.cols === 0, got);
 line = await hints();
-check('at 760 wide the key line keeps what Enter does and Esc Close', line[0] === '↵ Turn off in every channel' && line.at(-1) === 'Esc Close', line);
+check('at 760 wide the key line keeps what Enter does and Esc Close', line[0] === '↵ Turn off in #dock-scheduler' && line.at(-1) === 'Esc Close', line);
 await page.shot('foldall-list-760.png');
 await page.key('Escape');
 await page.size(1440, 820);
@@ -604,6 +616,169 @@ got = { ...got, turned: sent('set-fold-rule-on').length, notes: await notes() };
 check('slk.rowRan told no time refuses no Enter: Enter in all rules turns the cursor\'s rule off, and no note says a row just ran', got.turned === got.turns + 1 && got.notes === '', got);
 await page.key('Escape');
 
+// ---------- Moving a rule ----------
+show('all');
+await page.open(s.url);
+await until(() => js("!!document.querySelector('#thread article.msg')"));
+await sleep(200);
+await page.asReader('slk.foldall.open()');
+await opens();
+const [DEPLOY_N, CHECKS_N, STANDUP_N] = ['Deploy notices', 'Check results', 'Standup reminders'].map(idOf);
+let turns = sent('set-fold-rule-on').length;
+await to('Deploy notices');
+await page.key('J');
+await until(async () => names(await all())[2] === 'Deploy notices');
+a = await all();
+check('J moves the cursor\'s rule one row down: slk is told the rule and the rule it then stands before, in one request; the list shows the new order with the cursor still on the moved rule, the head says "Deploy notices moved" with Undo, and no rule is turned',
+  same(moves(), [[DEPLOY_N, STANDUP_N]]) && same(names(a).slice(0, 4), ['Review updates', 'Check results', 'Deploy notices', 'Standup reminders']) && a.at === 'Deploy notices' && a.said === 'Deploy notices moved | Undou'
+  && a.count === '31 rules · 28 on' && sent('set-fold-rule-on').length === turns, [moves(), names(a).slice(0, 4), a.at, a.said]);
+line = await hints();
+check('the key line then offers u Undo after what Enter does, and still K J Move rule', line[1] === 'u Undo' && line.includes('KJ Move rule'), line);
+await page.key('K');
+await until(async () => names(await all())[1] === 'Deploy notices');
+check('K moves it one row up again: slk is told the rule it then stands before', same(moves().at(-1), [DEPLOY_N, CHECKS_N]) && (await all()).at === 'Deploy notices', moves());
+await page.key('ArrowDown', { shift: true });
+await until(async () => names(await all())[2] === 'Deploy notices');
+await page.key('ArrowUp', { shift: true });
+await until(async () => names(await all())[1] === 'Deploy notices');
+check('Shift with the down and the up arrow moves the rule as J and K do', moves().length === 4 && same(names(await all()).slice(0, 3), ['Review updates', 'Deploy notices', 'Check results']) && (await top()) === 'fold-all', [moves(), await top()]);
+await page.key('k');
+await page.key('K');
+await sleep(200);
+check('K on the first rule moves nothing and sends nothing', moves().length === 4 && (await all()).at === 'Review updates' && names(await all())[0] === 'Review updates', [moves(), (await all()).at]);
+// While the field's words find some of the rules.
+await page.key('/');
+await page.type('crane');
+await page.key('Enter');
+await to('Brake test results');
+got = moves().length;
+await page.key('K');
+await until(async () => names(await all())[2] === 'Brake test results');
+a = await all();
+check('with "crane" in the field, K on the fourth rule found puts it before the third: slk is told that rule, the list still shows the four found, and the cursor is on the moved rule',
+  same(moves().slice(got), [[idOf('Brake test results'), idOf('Wind holds')]]) && same(names(a), ['Crane telemetry', 'Hoist counters', 'Brake test results', 'Wind holds']) && a.count === '4 of 31' && a.at === 'Brake test results', [moves().slice(got), names(a), a.count, a.at]);
+await page.key('J');
+await until(async () => names(await all())[3] === 'Brake test results');
+check('J then puts it after the rule it passed and before the rule that follows that one among all the rules: it passes the row he sees it pass and no rule more', same(moves().at(-1), [idOf('Brake test results'), idOf('Customs holds')]), moves().slice(got));
+await page.key('J');
+await sleep(200);
+check('J on the last rule found moves nothing and sends nothing', moves().length === got + 2, moves().slice(got));
+await page.key('/');
+await page.key('Escape');
+await page.key('Escape');
+a = await all();
+check('with the field cleared the rule stands where he put it among all the rules, right after the rule it passed, and the cursor is on it',
+  same(names(a).slice(13, 18), ['Crane telemetry', 'Hoist counters', 'Wind holds', 'Brake test results', 'Customs holds']) && a.at === 'Brake test results' && rules(a).length === 31, [names(a).slice(13, 18), a.at]);
+await keyActs('.fa-head .fm-said-undo');
+await page.key('u');
+await until(async () => names(await all())[15] === 'Brake test results');
+a = await all();
+check('u takes the last move back: the rule stands where it stood before it, the cursor still on it, and the head offers the move before that with Undo',
+  same(names(a).slice(13, 17), ['Crane telemetry', 'Hoist counters', 'Brake test results', 'Wind holds']) && a.at === 'Brake test results' && a.said === 'Brake test results moved | Undou', [names(a).slice(13, 17), a.at, a.said]);
+// A change that is not his, after the Undo of a move: the ring is for
+// the row an Undo brought back, and that Undo has shown already.
+model.rules.find((r) => r.name === 'Hoist counters').on = false;
+s.push('fold-rules', { by: '' });
+await until(async () => rules(await all())[14].endsWith('| Off'));
+got = [rules(await all())[14], await ringed()];
+check('after the Undo of a move a rule another slk turned off is not ringed as if the Undo had brought it back', got[0].endsWith('| Off') && got[1] === '', got);
+model.rules.find((r) => r.name === 'Hoist counters').on = true;
+s.push('fold-rules', { by: '' });
+await until(async () => rules(await all())[14].endsWith('| On'));
+// A slow slk: a second J on the same rule while the first is unanswered.
+got = moves().length;
+hold();
+await page.key('J');
+await page.key('J');
+await sleep(200);
+check('J asks slk, and the row moves when slk answers: until then the order stands, and a second J on the same rule asks nothing more', moves().length === got + 1 && names(await all())[15] === 'Brake test results', [moves().slice(got), names(await all()).slice(13, 17)]);
+release();
+await until(async () => names(await all())[16] === 'Brake test results');
+// The order after the dialog opens again, and after the page loads again.
+const mine = names(await all());
+await page.key('Escape');
+await until(async () => (await top()) === '');
+await page.asReader('slk.foldall.open()');
+await opens();
+got = [same(names(await all()), mine)];
+await page.open(s.url);
+await until(() => js("!!document.querySelector('#thread article.msg')"));
+await sleep(200);
+await page.asReader('slk.foldall.open()');
+await opens();
+got.push(same(names(await all()), mine), names(await all())[16]);
+check('the order he gave is the order all rules has when it opens again, and when the page loads again', same(got, [true, true, 'Brake test results']), [got, mine.slice(13, 18)]);
+// Two moves slk refuses: the rule is gone from slk's rules since the
+// list was drawn, and the rule to put it before is.
+const keptRules = model.rules.slice();
+model.rules = model.rules.filter((r) => r.id !== REVIEW);
+got = moves().length;
+await page.key('J');
+await until(async () => !!(await js("document.querySelector('.fa-head .fm-said-why')")));
+a = await all();
+check('a move of a rule slk no longer keeps is refused: the head says the rule by its name, "Review updates is already gone.", and no row moved', moves().length === got + 1 && a.said.startsWith('Review updates is already gone.') && same(names(a), mine), [moves().slice(got), a.said]);
+model.rules = keptRules.filter((r) => r.name !== 'Welcome notes');
+await to('Calendar digests');
+got = moves().length;
+await page.key('J');
+await until(async () => (await all()).said.startsWith('The rule to put'));
+a = await all();
+check('a move before a rule slk no longer keeps is refused: the head says "The rule to put it before is gone, so nothing was moved.", and no row moved',
+  same(moves().slice(got), [[idOf('Calendar digests'), '61070707']]) && a.said.startsWith('The rule to put it before is gone, so nothing was moved.') && same(names(a), mine), [moves().slice(got), a.said]);
+model.rules = keptRules;
+
+// A drag of a row.
+show('all');
+await page.open(s.url);
+await until(() => js("!!document.querySelector('#thread article.msg')"));
+await sleep(200);
+await page.asReader('slk.foldall.open()');
+await opens();
+turns = sent('set-fold-rule-on').length;
+const removes = sent('remove-fold-rule').length;
+got = moves().length;
+let [cb, sb] = [await box(rowOf('Check results')), await box(rowOf('Standup reminders'))];
+let grip = await mid(`${rowOf('Review updates')} .fa-name`);
+let midDrag = await drag(grip, [grip[0] + 30, Math.round((cb[3] + sb[1]) / 2)], { during: async () => { await page.shot('foldall-mid-drag-1440.png'); return held(); } });
+check('a row held by its words and moved is lifted: it stays in its place, a chip with the rule\'s name is up, a line shows between the two rows the drop would go between, the pointer is a closed hand, no row offers its buttons, and the key line names Esc Cancel alone',
+  midDrag.lifted === REVIEW && midDrag.chip === 'Review updates' && !!midDrag.line && midDrag.line[1] >= cb[3] - 3 && midDrag.line[3] <= sb[1] + 3 && midDrag.cursor === 'grabbing' && midDrag.buttons === 0 && midDrag.keys === 'Esc Cancel', { midDrag, cb, sb });
+await until(async () => names(await all())[2] === 'Review updates');
+a = await all();
+check('the release drops it there: one move is sent, naming the rule and the rule it then stands before; the list shows the new order, the head says "Review updates moved" with Undo, and the release turned no rule, removed none and opened no dialog',
+  same(moves().slice(got), [[REVIEW, STANDUP_N]]) && same(names(a).slice(0, 4), ['Deploy notices', 'Check results', 'Review updates', 'Standup reminders']) && a.said === 'Review updates moved | Undou'
+  && sent('set-fold-rule-on').length === turns && sent('remove-fold-rule').length === removes && (await dialog()) === null, [moves().slice(got), names(a).slice(0, 4), a.said]);
+await page.shot('foldall-after-drop-1440.png');
+got = await held();
+check('after the drop nothing of the drag is left: no row lifted, no line, no chip', !got.lifted && !got.line && !got.chip && got.cursor !== 'grabbing', got);
+// A slot beside the row held changes nothing.
+got = moves().length;
+grip = await mid(`${rowOf('Deploy notices')} .fa-name`);
+cb = await box(rowOf('Check results'));
+midDrag = await drag(grip, [grip[0] + 30, cb[1] + 6], { during: held });
+check('a row held over the slot it stands beside shows no line, and its release there sends nothing and turns no rule: the pointer says there is nowhere to go',
+  midDrag.lifted === DEPLOY_N && !midDrag.line && midDrag.cursor === 'no-drop' && moves().length === got && sent('set-fold-rule-on').length === turns, [midDrag, moves().slice(got)]);
+// Esc ends a drag.
+grip = await mid(`${rowOf('Deploy notices')} .fa-name`);
+sb = await box(rowOf('Standup reminders'));
+midDrag = await drag(grip, [grip[0] + 30, sb[3] - 4], { during: held, release: false });
+await page.key('Escape', { unseen: true });
+await sleep(120);
+const afterEsc = await held();
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: grip[0] + 30, y: sb[3] - 4, button: 'left', buttons: 0, clickCount: 1 });
+await page.ended();
+await sleep(150);
+check('Esc while a row is held ends the drag and leaves all rules open: nothing is sent at Esc or at the release after it, and no rule is turned',
+  !!midDrag.line && !afterEsc.lifted && !afterEsc.line && !afterEsc.chip && (await top()) === 'fold-all' && moves().length === got && sent('set-fold-rule-on').length === turns, [midDrag, afterEsc, await top(), moves().slice(got)]);
+// A press on a row's switch is the switch's: it holds no row.
+grip = await mid(`${rowOf('Deploy notices')} .fa-sw button:last-child`);
+midDrag = await drag(grip, [grip[0], grip[1] + 40], { during: held, release: false });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: grip[0], y: grip[1] + 40, button: 'left', buttons: 0, clickCount: 1 });
+await page.ended();
+await sleep(150);
+check('a press on a row\'s On that moves holds no row and moves no rule', !midDrag.lifted && !midDrag.chip && moves().length === got, midDrag);
+await page.key('Escape');
+await until(async () => (await top()) === '');
+
 // ---------- A long name in the head's line, at 760 ----------
 await page.size(760, 820);
 await load('long');
@@ -613,7 +788,8 @@ const LONG = 'Generator fuel level reports from the north yard';
 const headWas = [await box('.fa-new'), await box('.fa-close'), await box('.fa-head')];
 got = await js(`[...document.querySelectorAll('.fa-list .fa-name')].map((e) => [e.textContent, e.title, e.scrollWidth <= e.clientWidth])`);
 check('at 760 wide every name is written whole or cut to its room, a start of the name with the ellipsis right after a letter', got.length === 4 && got.every(([text, whole, fits]) => fits && cutRight(text, whole)), got);
-check('all rules opens on the rule for every channel, the one with the long name', (await js(`document.querySelector('.fa-list .fa-row.at .fa-name').title`)) === LONG, (await all()).at);
+await page.key('j');
+check('j puts the cursor on the rule for every channel, the one with the long name', (await js(`document.querySelector('.fa-list .fa-row.at .fa-name').title`)) === LONG, (await all()).at);
 await page.key('o');
 await until(async () => (await all()).said);
 got = await js(`(() => {
@@ -664,6 +840,48 @@ await page.key('Escape');
 await page.asReader("slk.settings.open('fold:')");
 await until(async () => (await top()) === 'settings');
 check('Settings then says "No rules yet" on its row', (await js("document.querySelector('.st-panel .st-fold-count')?.textContent")) === 'No rules yet');
+await page.key('Escape');
+
+// ---------- Enter pressed twice on the dialog's Save ----------
+// The dialog saves and all rules comes back with its cursor on the saved
+// rule, where Enter turns a rule off: an Enter typed with the one that
+// saved, or right after a press on Save, is no press on that rule.
+await load('all');
+await page.asReader('slk.foldall.open()');
+await opens();
+await page.key('e');
+await until(async () => (await dialog())?.count);
+await sleep(450);
+got = { saves: sent('save-fold-rule').length, turns: sent('set-fold-rule-on').length };
+await notes();
+let allBack = page.whenTrue("slk.top()?.name === 'fold-all'");
+await page.key('Enter', { unseen: true, at: (await js('performance.now()')) + 30 });
+let allBackAt = await allBack;
+await page.key('Enter', { unseen: true, at: allBackAt + 30 });
+await sleep(300);
+got = { back: allBackAt != null, saved: sent('save-fold-rule').length - got.saves, turned: sent('set-fold-rule-on').slice(got.turns).map((p) => [p.rule_id, p.on]), notes: await notes(), top: await top(), at: (await all())?.at };
+check('Enter on the dialog\'s Save and Enter again 30 ms after all rules came back save the rule once and turn no rule: a note says to look, then press Enter again',
+  got.back && got.saved === 1 && !got.turned.length && got.notes === '“Save rule” just ran. Look, then press Enter again.' && got.top === 'fold-all' && got.at === 'Review updates', got);
+await page.key('e');
+await until(async () => (await dialog())?.count);
+await sleep(450);
+got = { saves: sent('save-fold-rule').length, turns: sent('set-fold-rule-on').length };
+await notes();
+allBack = page.whenTrue("slk.top()?.name === 'fold-all'");
+await page.click('.fd-panel .fd-save');
+allBackAt = await allBack;
+await page.key('Enter', { unseen: true, at: allBackAt + 30 });
+await sleep(300);
+got = { back: allBackAt != null, saved: sent('save-fold-rule').length - got.saves, turned: sent('set-fold-rule-on').slice(got.turns).map((p) => [p.rule_id, p.on]), notes: await notes(), top: await top() };
+check('a press on Save and Enter 30 ms after all rules came back turn no rule either, and the same note says so',
+  got.back && got.saved === 1 && !got.turned.length && got.notes === '“Save rule” just ran. Look, then press Enter again.' && got.top === 'fold-all', got);
+
+// ---------- Shift with an arrow, held ----------
+got = moves().length;
+await page.key('ArrowDown', { shift: true, repeat: 8 });
+await until(async () => names(await all())[1] === 'Review updates');
+await sleep(500);
+check('Shift with the down arrow held down moves the rule one row, as J held does: one move is sent, whatever slk answers meanwhile', moves().length === got + 1 && names(await all())[1] === 'Review updates', [moves().slice(got), names(await all()).slice(0, 4)]);
 await page.key('Escape');
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

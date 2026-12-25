@@ -51,6 +51,28 @@ func (f *foldRows) PutFoldRule(ws, id string, _ int64, rule string, most int) (b
 	return true, nil
 }
 
+// PlaceFoldRules puts the rules named ids first, in that order, and
+// leaves the rest after them as they stood.
+func (f *foldRows) PlaceFoldRules(ws string, ids []string) error {
+	if f.fail != nil {
+		return f.fail
+	}
+	var placed []string
+	for _, id := range ids {
+		if slices.Contains(f.ids[ws], id) {
+			placed = append(placed, id)
+		}
+	}
+	for _, id := range f.ids[ws] {
+		if !slices.Contains(placed, id) {
+			placed = append(placed, id)
+		}
+	}
+	f.ids[ws] = placed
+	f.writes++
+	return nil
+}
+
 func (f *foldRows) DeleteFoldRule(ws, id string) error {
 	f.ids[ws] = slices.DeleteFunc(f.ids[ws], func(kept string) bool { return kept == id })
 	delete(f.rules, ws+"/"+id)
@@ -352,6 +374,39 @@ func TestCLIFold_AStoreThatFailsIsSaid(t *testing.T) {
 // The listing is every rule of the workspace slk shows, the oldest
 // first, and fold-off and fold-on turn one, telling the page only when
 // it changed.
+// The command line lists the rules in the reader's order, and a rule it
+// makes is last in it.
+func TestCLIFoldRules_ListsTheRulesInHisOrderAndANewOneLast(t *testing.T) {
+	a, _ := foldApp(t, newCLIService())
+	make := func(name string) {
+		t.Helper()
+		cliAsk(t, a, foldReq("", func(r *gui.CLIRequest) {
+			r.Rule.Name, r.Rule.Where, r.Rule.SenderIs = name, foldrules.WhereEverywhere, name
+		}))
+	}
+	listed := func() string {
+		t.Helper()
+		var names []string
+		for _, r := range cliAsk(t, a, gui.CLIRequest{Op: gui.CLIFoldRules}).Rules {
+			names = append(names, r.Name)
+		}
+		return strings.Join(names, ", ")
+	}
+	make("Deploy notices")
+	make("Calendar")
+	make("Review updates")
+	if _, err := a.moveFoldRule("T1", "00000003", "00000001"); err != nil {
+		t.Fatal(err)
+	}
+	if got := listed(); got != "Review updates, Deploy notices, Calendar" {
+		t.Fatalf("the listing is %q, want the order he gave", got)
+	}
+	make("Till checks")
+	if got := listed(); got != "Review updates, Deploy notices, Calendar, Till checks" {
+		t.Errorf("the listing is %q, want the rule made from the shell last", got)
+	}
+}
+
 func TestCLIFoldRules_ListsTheRulesAndTurnsOne(t *testing.T) {
 	a, rows := foldApp(t, newCLIService())
 	if got := cliAsk(t, a, gui.CLIRequest{Op: gui.CLIFoldRules}); len(got.Rules) != 0 || got.Failed != "" {

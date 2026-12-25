@@ -1,7 +1,7 @@
 /* All rules (foldall.js): Settings' panel, wider, one line a rule. Its
    head has what the last change did, New rule and Close; under it the
-   field that finds a rule and the count; then the rules in groups by
-   where they reach.
+   field that finds a rule and the count; then the rules in one list,
+   in his order.
 
    Colour rule: nothing here means anything by colour alone. Off and On
    are words in a switch, and a rule that is off has its name dimmed
@@ -29,13 +29,14 @@
 .fa-q::placeholder { color: var(--ink-muted); opacity: 1; }
 .fa-count { flex: none; font: 400 12.5px/18px var(--label-face); white-space: nowrap; }
 .fa-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px 10px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.fa-grp { display: flex; align-items: baseline; gap: 8px; padding: 12px 12px 4px; font: 400 12px/18px var(--label-face); color: var(--ink-muted); white-space: nowrap; }
-.fa-grp b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--ink); }
-/* A row: the name, what the rule matches, Off and On, then Edit and,
-   further off, Remove. */
-.fa-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) 84px 122px; column-gap: 14px; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; scroll-margin: 8px 0; }
-/* The first rule of a group brings its heading into view with it. */
-.fa-grp + .fa-row { scroll-margin-top: 34px; }
+/* A row: the name, what the rule matches, where it reaches, Off and
+   On, then Edit and, further off, Remove. */
+.fa-row { display: grid; grid-template-columns: 190px minmax(0, 1fr) 176px 84px 122px; column-gap: 14px; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; scroll-margin: 8px 0; }
+/* A row held by the mouse stays in its place, dimmed, in a dashed box
+   (dragrows.js; the line and the chip are dragrows.css's). No row
+   offers its buttons meanwhile. */
+.fa-row.pn-lifted { opacity: 0.45; outline: 1px dashed var(--ink-muted); outline-offset: -1px; }
+html.pn-dragging .fa-list .fa-row .fa-do { visibility: hidden; }
 .fa-cols { flex: none; min-height: 26px; margin: 0 8px; border-radius: 0; border-bottom: 1px solid var(--line); font: 500 11.5px/16px var(--label-face); color: var(--ink-muted); }
 .fa-cols span { font: inherit; color: inherit; }
 /* One row is lit, the cursor's, which alone shows Edit and Remove: the
@@ -49,7 +50,8 @@
 /* draw (foldall.js) writes the name cut to its room. */
 .fa-name { font: 500 13.5px/20px var(--label-face); color: var(--ink-name); white-space: nowrap; overflow: hidden; }
 .fa-off .fa-name { font-weight: 400; color: var(--ink-muted); }
-.fa-says { font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-says, .fa-where { font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-list .fa-where { color: var(--ink); }
 /* Off and On, as Settings draws the switch, in two equal halves. */
 .fa-sw { flex-wrap: nowrap; justify-self: start; }
 .fa-panel .fa-sw button { width: 38px; height: 22px; padding: 0; font-size: 12px; text-align: center; cursor: pointer; }
@@ -57,12 +59,14 @@
 .fa-do > button { cursor: pointer; }
 .fa-row.at .fa-do, .fa-finding .fa-row:hover .fa-do { visibility: visible; }
 .fa-none { margin: 0; padding: 14px 12px; font: 400 13px/19px var(--label-face); color: var(--ink-muted); }
-/* Narrow: what the rule matches goes under its name. */
+/* Narrow: where the rule reaches stands beside its name, and what it
+   matches goes under them. */
 @media (max-width: 900px) {
-  .fa-list .fa-row { grid-template-columns: minmax(0, 1fr) 84px 122px; padding-top: 5px; padding-bottom: 6px; }
+  .fa-list .fa-row { grid-template-columns: minmax(0, 1fr) minmax(0, max-content) 84px 122px; padding-top: 5px; padding-bottom: 6px; }
   .fa-list .fa-name { grid-column: 1; grid-row: 1; }
-  .fa-list .fa-says { grid-column: 1; grid-row: 2; }
-  .fa-list .fa-sw { grid-column: 2; grid-row: 1 / span 2; }
-  .fa-list .fa-do { grid-column: 3; grid-row: 1 / span 2; }
+  .fa-list .fa-where { grid-column: 2; grid-row: 1; max-width: 220px; }
+  .fa-list .fa-says { grid-column: 1 / span 2; grid-row: 2; }
+  .fa-list .fa-sw { grid-column: 3; grid-row: 1 / span 2; }
+  .fa-list .fa-do { grid-column: 4; grid-row: 1 / span 2; }
   .fa-cols { display: none; }
 }

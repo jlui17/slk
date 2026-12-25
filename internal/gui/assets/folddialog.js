@@ -316,7 +316,13 @@
   }
   // close closes it. did is what a save did, { text, undo, rule }:
   // opened from a list of rules, that list opens again and says it, its
-  // cursor on the rule; else the page's toast does.
+  // cursor on the rule; else the page's toast does. The list comes back
+  // with its cursor on a rule Enter turns off or on, when slk answers
+  // the save: an Enter within the still time of that was typed with the
+  // one that saved, or with the press on Save, before he saw the list,
+  // and is no press on the rule (page.js, slk.rowRan). The time told is
+  // the list's return and not the key's: slk may take longer to answer
+  // than the still time.
   function close(did) {
     if (!at) return;
     clearTimeout(timer);
@@ -326,6 +332,7 @@
     shade.hidden = true;
     if (shade.contains(document.activeElement)) document.activeElement.blur();
     slk.keyline();
+    if (back && did?.text) slk.rowRan('Save rule', performance.now());
     if (back) back.again(did?.text ? did : null, rule);
     else if (did?.text) slk.foldrules.said(did.text, did.undo);
   }

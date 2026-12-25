@@ -2,8 +2,9 @@
 // foldall.mjs): the lists' story as slk draws it (internal/gui,
 // TestFoldListFixtures), and each request answered as slk answers it
 // (threadpage_foldpage_fork.go): a rule it does not keep is refused, a
-// rule turned the way it stands is said again with no Undo. Every
-// person, channel and word is invented.
+// rule turned the way it stands is said again with no Undo, a rule moved
+// stands right before the rule the request names. Every person, channel
+// and word is invented.
 import fs from 'node:fs';
 import { stub, fixture, esc } from '../lib.mjs';
 
@@ -54,7 +55,7 @@ export async function story(scene = 'story') {
   const model = {
     team: HARBOR,
     scene: null, // the scene's row of SCENES
-    rules: [], // the workspace's rules, the oldest first
+    rules: [], // the workspace's rules, in the reader's order
     arrived: false, // one more review update has come in
     undo: [], // the changes an Undo takes back, the newest last: { n, was, said }
     changes: 0,
@@ -107,7 +108,7 @@ export async function story(scene = 'story') {
       settle('refused', `slk keeps no rule with the id "${b.rule_id}" here.`, { field: 'id' });
       s.push('outcomes', { by: b.id });
     };
-    if (/^(save|set|remove|undo)-fold-rule/.test(b.type) && b.team !== model.team) {
+    if (/^(save|set|remove|move|undo)-fold-rule/.test(b.type) && b.team !== model.team) {
       settle('refused', 'slk has switched to another workspace, so nothing was done.');
       return s.push('outcomes', { by: b.id });
     }
@@ -150,6 +151,22 @@ export async function story(scene = 'story') {
         if (at < 0) return gone();
         const [removed] = model.rules.splice(at, 1);
         return changed(`${removed.name} removed`);
+      }
+      case 'move-fold-rule': {
+        if (at < 0) return gone();
+        if (b.before !== '' && !model.rules.some((r) => r.id === b.before)) {
+          settle('refused', 'The rule to put it before is gone, so nothing was moved.');
+          return s.push('outcomes', { by: b.id });
+        }
+        // A move to where the rule stands says nothing and numbers no
+        // change.
+        if (b.before === b.rule_id || b.before === (model.rules[at + 1]?.id || '')) {
+          settle('done', '', {});
+          return s.push('outcomes', { by: b.id });
+        }
+        const [moved] = model.rules.splice(at, 1);
+        model.rules.splice(b.before === '' ? model.rules.length : model.rules.findIndex((r) => r.id === b.before), 0, moved);
+        return changed(`${moved.name} moved`);
       }
       case 'undo-fold-rule': {
         const last = model.undo.at(-1);

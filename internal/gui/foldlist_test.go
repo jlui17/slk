@@ -188,7 +188,7 @@ func TestFoldListFixtures(t *testing.T) {
 		html, _ := renderThread(thread)
 		return html
 	}
-	for _, key := range []string{"RDC_S", "DC_RS", "RDCS_", "DC_S", "R_", "_R"} {
+	for _, key := range []string{"RDC_S", "DC_RS", "RC_DS", "RDCS_", "DC_S", "R_", "_R"} {
 		checkFixture(t, dir, "thread-"+key+".html", drawn(story, foldListRulesOf(key)))
 	}
 	checkFixture(t, dir, "thread-none.html", drawn(story, nil))

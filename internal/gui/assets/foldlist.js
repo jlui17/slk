@@ -4,28 +4,32 @@
 // here…" in the list of actions open it under the count, or where the
 // count would stand. It has no key of its own.
 //
-//   A row is a rule that folds messages in the conversation: a box with
-//   a check, its name, how many messages it folds here and how far it
-//   reaches ("Review updates  18 folded · rule for #dock-scheduler").
-//   Two kinds of change are in it, and they reach differently:
+//   It is one list: a row is a rule that folds messages in the
+//   conversation, or would if it were on, in the order the reader gave
+//   his rules (foldrules.js): a box, its name, how many messages it
+//   folds here and how far it reaches ("Review updates  18 folded ·
+//   rule for #dock-scheduler"). Two kinds of change are in it, and they
+//   reach differently:
+//
+//   Off and on change the rule, wherever it reaches. That is the box:
+//   checked, the rule is on; empty, it is off, and its row says "Off ·
+//   would fold 18" in quieter letters. A press on the row or its box,
+//   or Enter, turns it off or on. How far that goes is said before the
+//   press (the key line, the row's title) and after it (the line in the
+//   list's head, with Undo and u). A rule turned off stays where it is.
 //
 //   Show and fold change only what this conversation looks like. That
-//   is the row: a press on it, or Enter, shows that rule's messages
-//   whole while the others stay folded ("18 shown", the box empty), and
-//   folds them again. It lasts as V's does and changes nothing in the
-//   rule (foldrules.js).
+//   is the row's button "Show here", or o: that rule's messages show
+//   whole while the others stay folded ("18 shown"; the box stays
+//   checked, the rule is on), and "Fold here" folds them again. It
+//   lasts as V's does and changes nothing in the rule (foldrules.js).
+//   A rule that is off has nothing to show.
 //
-//   Off and on change the rule, wherever it reaches. That is the row's
-//   button "Turn off rule", or o. How far that goes is said before the
-//   press (the key line, the button's title) and after it (the line in
-//   the list's head, with Undo and u).
-//
-//   A rule that is off and would fold something here is listed under
-//   "Turned off", dimmed and with no box, so it can be turned on where
-//   it was turned off: Enter, o and a press all turn it on. While the
-//   list is open no row moves: a rule turned off stays where it is and
-//   says "Off · would fold 18", and its button is "Turn on rule" in the
-//   same spot. The next time the list opens it is under "Turned off".
+//   K and J move the cursor's rule up and down among his rules (with
+//   Shift, the arrows do), and so does a drag of its row (dragrows.js):
+//   one change of the rules' order, said in the list's head with Undo.
+//   The list shows the rules that fold here, so a rule passes the rows
+//   he sees it pass (foldrules.js, moveBefore).
 //
 //   e, or "Edit rule", opens the rule's dialog (folddialog.js), which
 //   comes back to the list; n, or "New rule…", opens it empty; "All
@@ -37,7 +41,7 @@
 // reach is then whole, or cut inside the channel's name, or left out
 // with its dot when not even "rule for #" and twelve letters of the
 // channel fit: the name then has its room. The key line and the
-// button's title say the reach whole. Every row keeps the room of its
+// row's title say the reach whole. Every row keeps the room of its
 // two buttons, so the cursor changes no words.
 //
 // Its names stay inside it: every script shares one global scope.
@@ -73,7 +77,6 @@
   const headEl = make('div', 'fl-head');
   headEl.append(title, saidEl);
   const list = make('div', 'fl-list');
-  const offHead = make('div', 'fl-head fl-off-head', 'Turned off');
   const noneEl = make('p', 'fl-none', 'No rule folds messages here. To make one, open More on a message.');
   const newRow = button('fl-item');
   newRow.dataset.stop = 'new';
@@ -87,8 +90,9 @@
   document.body.append(pop);
 
   // at is the open list: the column it is for, its conversation, and the
-  // rules it lists, in the two blocks they stood in when it opened
-  // (upper: folding here; lower: off). null when closed.
+  // rules it lists (ids): those that fold here or would, and each stays
+  // listed while the list is open, whatever a change makes of it. null
+  // when closed.
   let at = null;
   const rows = new Map(); // rule id -> its row
   // said is the line of the list's head that says what a change did
@@ -99,7 +103,8 @@
   const ruleOf = (id) => slk.foldrules.rules().list.find((r) => r.id === id) || null;
   const hereOf = (id) => slk.foldrules.here(at.col).find((h) => h.id === id) || { id, n: 0, would: 0, shown: false };
   const headOf = (col) => (col === channel ? chanHead : head);
-  const stops = () => [...list.querySelectorAll('.fl-row'), newRow, allRow];
+  const ruleRows = () => [...list.querySelectorAll('.fl-row')];
+  const stops = () => [...ruleRows(), newRow, allRow];
   // kb is the keyboard's row, kept by its rule or its name (page.js).
   const kb = slk.rows('fold-list', stops, (el) => el.dataset.stop, { wrap: true });
 
@@ -116,63 +121,66 @@
     box.innerHTML = CHECK;
     main.append(box, make('span', 'fl-name'), make('span', 'fl-n'), make('span', 'fl-reach'));
     const acts = make('span', 'fl-do');
-    acts.append(button('fl-btn fl-edit', 'Edit rule'), button('fl-btn fl-onoff'));
+    acts.append(button('fl-btn fl-edit', 'Edit rule'), button('fl-btn fl-show'));
     row.append(main, acts);
     rows.set(id, row);
     return row;
   }
-  // word puts the rule r on its row, in the block it stands in: what it
-  // does here, and how far it reaches.
-  function word(row, r, block) {
+  // word puts the rule r on its row: whether it is on, what it does
+  // here, and how far it reaches.
+  function word(row, r) {
     const h = hereOf(r.id);
     row.classList.toggle('fl-off', !r.on);
     const main = row.firstElementChild;
     const [box, name, n, reach] = main.children;
-    attr(main, 'role', r.on ? 'menuitemcheckbox' : 'menuitem');
-    attr(main, 'aria-checked', r.on ? String(!h.shown) : null);
-    attr(main, 'title', r.on ? (h.shown ? 'Fold here' : 'Show here') : `Turn on in ${r.reach}`);
-    box.classList.toggle('on', r.on && !h.shown);
+    attr(main, 'role', 'menuitemcheckbox');
+    attr(main, 'aria-checked', String(r.on));
+    attr(main, 'title', `${r.on ? 'Turn off' : 'Turn on'} in ${r.reach}`);
+    box.classList.toggle('on', r.on);
     // fit writes the name and the reach, cut to their room.
     attr(name, 'data-whole', r.name);
     attr(name, 'title', r.name);
-    // Under "Turned off" the heading says it is off; a rule turned off
-    // just now still stands in the upper block, where "Off" is the only
-    // sign.
-    set(n, r.on ? `${h.n} ${h.shown ? 'shown' : 'folded'}` : `${block === 'upper' ? 'Off · ' : ''}would fold ${h.would}`);
+    set(n, r.on ? `${h.n} ${h.shown ? 'shown' : 'folded'}` : `Off · would fold ${h.would}`);
     attr(reach, 'data-whole', `· rule for ${r.reach}`);
     // A reach that names a channel may be cut inside the channel's name;
     // one that names none is short, and stays whole in the list at its
     // own width.
     main.classList.toggle('fl-short', r.rule.where !== 'channel');
-    const [edit, onoff] = row.lastElementChild.children;
+    const [edit, show] = row.lastElementChild.children;
     attr(edit, 'title', `Edit ${r.name}`);
-    set(onoff, r.on ? 'Turn off rule' : 'Turn on rule');
-    attr(onoff, 'title', `${r.on ? 'Turn off' : 'Turn on'} in ${r.reach}`);
+    // A rule that folds nothing here has nothing to show: its button
+    // is not there, and its room stays.
+    set(show, h.shown ? 'Fold here' : 'Show here');
+    attr(show, 'title', `${h.shown ? 'Fold' : 'Show'} the messages of ${r.name} in this conversation only`);
+    show.disabled = !shows(r.id);
   }
+  // shows says whether the rule id has messages here to show whole or
+  // fold again: it is on, and folds some.
+  const shows = (id) => !!ruleOf(id)?.on && hereOf(id).n > 0;
 
-  function draw() {
-    // A rule that came to fold here since the list opened joins the end
-    // of its block; one that is gone leaves it.
+  // listed takes in the rules that fold here now, or would: one that
+  // came to since the list opened joins it.
+  function listed() {
     for (const h of slk.foldrules.here(at.col)) {
       const r = ruleOf(h.id);
-      if (!r || at.upper.includes(h.id) || at.lower.includes(h.id)) continue;
-      if (r.on ? h.n : h.would) (r.on ? at.upper : at.lower).push(h.id);
+      if (r && (r.on ? h.n : h.would)) at.ids.add(h.id);
     }
-    at.upper = at.upper.filter(ruleOf);
-    at.lower = at.lower.filter(ruleOf);
+  }
+  function draw() {
+    listed();
+    // In the order of his rules; a rule that is gone leaves the list.
     const next = [];
-    for (const [block, ids] of [['upper', at.upper], ['lower', at.lower]]) {
-      if (block === 'lower' && ids.length) next.push(offHead);
-      for (const id of ids) {
-        word(rowOf(id), ruleOf(id), block);
-        next.push(rows.get(id));
-      }
+    for (const r of slk.foldrules.rules().list) {
+      if (!at.ids.has(r.id)) continue;
+      word(rowOf(r.id), r);
+      next.push(rows.get(r.id));
     }
     // In place: rows that stand where they stood are not touched.
     const same = next.length === list.children.length && next.every((el, i) => list.children[i] === el);
     if (!same) list.replaceChildren(...next);
     for (const id of [...rows.keys()]) if (!ruleOf(id)) rows.delete(id);
-    const none = !at.upper.length && !at.lower.length;
+    for (const id of [...at.ids]) if (!ruleOf(id)) at.ids.delete(id);
+    const none = !next.length;
     list.hidden = none;
     noneEl.hidden = !none;
     set(title, slk.foldrules.listTitle(at.col));
@@ -231,15 +239,8 @@
     const root = col.firstElementChild;
     if (!root?.matches('.msgs')) return;
     close();
-    at = { col, place: slk.place(root), upper: [], lower: [] };
-    // In the order of the rules, the oldest first: a rule stands where
-    // it stood the last time, whatever came in since.
-    const here = new Map(slk.foldrules.here(col).map((h) => [h.id, h]));
-    for (const r of slk.foldrules.rules().list) {
-      const h = here.get(r.id);
-      if (r.on && h?.n) at.upper.push(r.id);
-      else if (!r.on && h?.would) at.lower.push(r.id);
-    }
+    at = { col, place: slk.place(root), ids: new Set() };
+    drags();
     rows.clear();
     pop.hidden = false;
     said().open();
@@ -265,13 +266,18 @@
   }
   // sync brings the open list up to date with what the rules do here
   // now: a message that arrives changes the numbers where they are, and
-  // no row moves. A column that shows another conversation takes the
-  // list with it.
+  // no row moves. A move changes the rows' order: the list then scrolls
+  // to the cursor's row, which is the rule he carried, where more rules
+  // than it shows at once put that row out of view. A column that shows
+  // another conversation takes the list with it.
   function sync() {
     if (!at) return;
     const root = at.col.firstElementChild;
     if (!root?.matches('.msgs') || slk.place(root) !== at.place) return close();
+    const order = () => ruleRows().map((r) => r.dataset.rule).join('|');
+    const was = order();
     draw();
+    if (order() !== was) mark();
     place();
     said().back((id) => rows.get(id));
     slk.keyline();
@@ -282,13 +288,12 @@
 
   const turn = (id, on) => said().write({ type: 'set-fold-rule-on', rule_id: id, on });
   // act is Enter (at the time t of its key) and a press on the row el:
-  // a rule that is on shows its messages here or folds them again, one
-  // that is off is turned on. Enter on "All rules…" opens all rules with
-  // the cursor on a rule Enter turns off: an Enter typed with this one
-  // does nothing there (page.js, slk.rowRan).
+  // its rule is turned off, or on. Enter on "All rules…" opens all
+  // rules with the cursor on a rule Enter turns off: an Enter typed with
+  // this one does nothing there (page.js, slk.rowRan).
   function act(el, t) {
     const r = el?.dataset.rule && ruleOf(el.dataset.rule);
-    if (r) return r.on ? slk.foldrules.showRule(at.col, r.id) : turn(r.id, true);
+    if (r) return turn(r.id, !r.on);
     if (el === newRow) return leaveFor((back) => slk.folddialog.blank(back));
     if (el === allRow) {
       close();
@@ -296,7 +301,24 @@
       slk.foldall.open();
     }
   }
-  const onOff = (id) => ruleOf(id) && turn(id, !ruleOf(id).on);
+  // show is the row's button and o: the rule's messages show whole
+  // here, or fold again. It tells slk nothing.
+  const show = (id) => shows(id) && slk.foldrules.showRule(at.col, id);
+  // move takes the rule id by places up (-1) or down (1) among the
+  // rules the list shows.
+  function move(id, by) {
+    const ids = ruleRows().map((el) => el.dataset.rule);
+    return slk.foldrules.moveRule(said(), id, ids, ids.indexOf(id) + by);
+  }
+  // drags has the list's rows dragged, from the first time it opens
+  // (foldrules.js runs after this script). A row is held by its words
+  // too, which are its button.
+  let dragged = false;
+  function drags() {
+    if (dragged) return;
+    dragged = true;
+    slk.foldrules.dragRules({ root: pop, list, rowsOf: ruleRows, says: said, press: '.fl-main' });
+  }
   // leaveFor closes the list for the rule's dialog, which comes back to
   // it: open(back) opens the dialog.
   function leaveFor(openIt) {
@@ -316,7 +338,7 @@
     slk.cursor(pop, null, { scroll: false });
     const row = e.target.closest('.fl-row');
     if (e.target.closest('.fl-edit')) edit(row.dataset.rule);
-    else if (e.target.closest('.fl-onoff')) onOff(row.dataset.rule);
+    else if (e.target.closest('.fl-show')) show(row.dataset.rule);
     else if (e.target.closest('.fl-main')) act(row);
     else if (e.target.closest('.fl-item')) act(e.target.closest('.fl-item'));
   });
@@ -339,10 +361,13 @@
     if (slk.top() !== layer || e.isComposing || e.metaKey || inField()) return;
     const plain = !e.ctrlKey && !e.altKey;
     const id = kb.el()?.dataset.rule;
-    const step = plain ? { ArrowDown: 1, j: 1, Tab: e.shiftKey ? -1 : 1, ArrowUp: -1, k: -1 }[e.key] : undefined;
+    // K and J carry the cursor's rule up and down; with Shift, so do
+    // the arrows.
+    const carry = plain ? { J: 1, K: -1, ...(e.shiftKey ? { ArrowDown: 1, ArrowUp: -1 } : {}) }[e.key] : undefined;
+    const step = plain && carry === undefined ? { ArrowDown: 1, j: 1, Tab: e.shiftKey ? -1 : 1, ArrowUp: -1, k: -1 }[e.key] : undefined;
     const keys = {
       Enter: () => act(kb.el(), e.timeStamp),
-      o: () => id && onOff(id),
+      o: () => id && show(id),
       e: () => id && edit(id),
       n: () => act(newRow),
       V: () => folds() && slk.foldrules.showAll(at.col),
@@ -351,7 +376,12 @@
     };
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (step !== undefined) {
+    if (carry !== undefined) {
+      // A key held down carries the rule one row: the page lets an
+      // arrow's repeats through (they move a cursor), and each would be
+      // one more stored move as soon as slk answered the last.
+      if (id && !e.repeat) move(id, carry);
+    } else if (step !== undefined) {
       kb.move(step);
       mark();
       slk.keyline();
@@ -359,21 +389,22 @@
   }, true);
   layer.mode = slk.mode({
     active: () => !!at,
-    // The first hint is what Enter does on the cursor's row. Where o does
-    // the same (a rule that is off), Enter alone shows. V has the words
-    // it has in the thread's own key line.
+    // The first hint is what Enter does on the cursor's row. V has the
+    // words it has in the thread's own key line. While a row is held
+    // only Esc works (dragrows.js).
     hints: () => {
+      if (slk.dragRows.held()) return [{ keys: ['Esc'], label: 'Cancel' }];
       const el = kb.el();
       const r = el?.dataset.rule && ruleOf(el.dataset.rule);
       const out = [];
       const enter = () => act(kb.el());
-      if (r?.on) out.push({ keys: ['↵'], label: hereOf(r.id).shown ? 'Fold here' : 'Show here', run: enter });
-      else if (r) out.push({ keys: ['↵'], label: `Turn on in ${r.reach}`, run: enter });
+      if (r) out.push({ keys: ['↵'], label: `${r.on ? 'Turn off' : 'Turn on'} in ${r.reach}`, run: enter });
       else if (el) out.push({ keys: ['↵'], label: el === newRow ? 'New rule' : 'All rules', run: enter });
       if (said().offers()) out.push({ keys: ['u'], label: 'Undo', run: () => said().undo() });
-      if (r?.on) out.push({ keys: ['o'], label: `Turn off in ${r.reach}`, run: () => onOff(r.id) });
+      if (r && shows(r.id)) out.push({ keys: ['o'], label: hereOf(r.id).shown ? 'Fold here' : 'Show here', run: () => show(r.id) });
       if (folds()) out.push({ keys: ['V'], label: slk.foldrules.allShown(at.col) ? 'Fold shown' : 'Show folded', run: () => slk.foldrules.showAll(at.col) });
       if (r) out.push({ keys: ['e'], label: 'Edit rule', run: () => edit(r.id) });
+      if (r && ruleRows().length > 1) out.push({ keys: ['K', 'J'], label: 'Move rule' });
       out.push({ keys: ['j', 'k'], label: 'Move', dropFirst: true }, { keys: ['Esc'], label: 'Close', run: close });
       return out;
     },

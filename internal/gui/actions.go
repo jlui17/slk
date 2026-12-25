@@ -205,6 +205,7 @@ var actionArgs = map[string]func() any{
 	ActionSaveFoldRule:    func() any { return new(SaveFoldRule) },
 	ActionSetFoldRuleOn:   func() any { return new(SetFoldRuleOn) },
 	ActionRemoveFoldRule:  func() any { return new(RemoveFoldRule) },
+	ActionMoveFoldRule:    func() any { return new(MoveFoldRule) },
 	ActionUndoFoldRule:    func() any { return new(UndoFoldRule) },
 	ActionFoldRulePreview: func() any { return new(FoldRulePreviewAsk) },
 }

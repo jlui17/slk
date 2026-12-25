@@ -12,8 +12,8 @@ const WAITS = (...branches) => `; its fold into slk.placeLayer({ beside }) waits
 export const placers = [
   { file: 'toasts.js', sets: 'stack.style', none: "the stack of toasts (a confirmation's card, the notice of a pinned move): no layer, it takes no key and stands in the window's top right corner, under the heads and clear of a message's bar" },
   { file: 'pending.js', sets: 'a.style', none: "the pending sign's turning arc, laid on the middle of what it takes the place of inside the pressed thing (a glyph, a time, a label): part of the thing, no layer" },
-  { file: 'pinneddrag.js', sets: 'line.style', none: "a drag's line where the row would land: it follows the pointer" },
-  { file: 'pinneddrag.js', sets: 'chip.style', none: "a drag's chip: it follows the pointer" },
+  { file: 'dragrows.js', sets: 'line.style', none: "a drag's line where the row would land: it follows the pointer" },
+  { file: 'dragrows.js', sets: 'chip.style', none: "a drag's chip: it follows the pointer" },
   { file: 'pinnedtitle.js', sets: 'box.style', none: "the field that renames a pinned thread lies on the title it renames, in the row's own box: it takes no side of a control" },
   { file: 'richview.js', sets: 'copy.style', none: "a slanted word's leaned copy, laid on the letters it copies inside the drawing of a box's text: part of the text, no layer" },
   { file: 'richview.js', sets: 'base.style', none: "an empty inline block that reads where a row's baseline is, in a row made to be measured and taken away: it sets no place" },

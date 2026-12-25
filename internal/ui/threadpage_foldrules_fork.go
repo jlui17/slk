@@ -95,7 +95,7 @@ func (a *App) foldRulesChanged(team string) {
 // the one slk showed when the request came, taken once there and
 // carried to here, never the one slk shows when the write runs.
 
-// foldRules is the rules of the workspace team, the oldest first.
+// foldRules is the rules of the workspace team, in the reader's order.
 func (a *App) foldRules(team string) ([]foldrules.Rule, error) {
 	f := &a.threadPage.folds
 	if f.book == nil {
@@ -152,6 +152,33 @@ func (a *App) removeFoldRule(team, id string) (foldrules.Change, error) {
 		a.foldRulesChanged(team)
 	}
 	return change, err
+}
+
+// moveFoldRule puts the rule id of the workspace team right before the
+// rule before, or last with "" (foldrules.Book.Move).
+func (a *App) moveFoldRule(team, id, before string) (foldrules.Change, error) {
+	f := &a.threadPage.folds
+	if f.book == nil {
+		return foldrules.Change{}, &foldrules.Refusal{Why: foldRulesNotKept}
+	}
+	change, err := f.book.Move(team, id, before)
+	if err == nil && change.Moved {
+		a.foldRulesChanged(team)
+	}
+	return change, err
+}
+
+// undoFoldRule takes the change c of the workspace team back
+// (foldrules.Book.Undo). The rules count as changed whether it ended
+// well or not: an Undo that failed part way may have written.
+func (a *App) undoFoldRule(team string, c foldrules.Change) error {
+	f := &a.threadPage.folds
+	if f.book == nil {
+		return &foldrules.Refusal{Why: foldRulesNotKept}
+	}
+	err := f.book.Undo(team, c)
+	a.foldRulesChanged(team)
+	return err
 }
 
 // foldRuleSays is r in words (foldrules.Sentence), with its channel as

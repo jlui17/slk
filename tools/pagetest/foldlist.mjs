@@ -1,7 +1,10 @@
 // The list of the rules that fold messages here (foldlist.js): a press
-// on the count in a thread's header opens it under the count. A row
-// shows or folds its rule's messages in this thread alone; its button
-// turns the rule off or on wherever it reaches, and says how far. The
+// on the count in a thread's header opens it under the count. It is one
+// list in the order of his rules: a row's box says whether its rule is
+// on, a press on the row or Enter turns the rule off or on wherever it
+// reaches and says how far, its button "Show here" (o) shows or folds
+// the rule's messages in this thread alone, and K, J and a drag move
+// the rule among his rules. The
 // thread and the rules are the ones slk draws for the lists' story
 // (internal/gui, TestFoldListFixtures); foldlists/story.mjs is the
 // stub's slk. Run on lib.mjs's stub and headless Chrome; every person
@@ -10,6 +13,7 @@
 //   node tools/pagetest/foldlist.mjs   (tools/page-test.sh runs every check)
 import { browser, check, done, sleep } from './lib.mjs';
 import { story, REVIEW, DEPLOY, CHECKS, STANDUP, HARBOR } from './foldlists/story.mjs';
+import { dragging } from './foldlists/drag.mjs';
 
 const { s, model, show, sent, hold, release, rename } = await story('story');
 const page = await browser({ width: 1440, height: 820 });
@@ -38,9 +42,10 @@ const chip = () => js(`(() => {
   return { count: c.querySelector('.fm-count').textContent, word: all.hidden ? '' : all.textContent, title: part.title, wordTitle: all.title, open: part.getAttribute('aria-expanded'), tag: part.tagName };
 })()`);
 // list is the open list as it reads, null while it is closed: a row is
-// its box ('[x]' checked, '[ ]' empty, none for a rule that is off),
-// its name, what it does here and how far it reaches; at is the stop the
-// cursor is on and buttons what that row offers.
+// its box ('[x]' checked, '[ ]' empty), its name, what it does here and
+// how far it reaches, and anything else the list holds is '-- ' and its
+// words; at is the stop the cursor is on and buttons what that row
+// offers.
 const list = () => js(`(() => {
   const p = document.getElementById('fold-list');
   if (!p || p.hidden) return null;
@@ -49,11 +54,12 @@ const list = () => js(`(() => {
   return {
     title: p.querySelector('.fl-title').textContent,
     said: vis(said) ? said.querySelector('.fm-said-words').textContent + (said.querySelector('.fm-said-undo') ? ' | ' + said.querySelector('.fm-said-undo').textContent : '') : '',
-    rows: [...p.querySelector('.fl-list').children].map((e) => (e.matches('.fl-off-head') ? '-- ' + e.textContent
-      : [e.matches('.fl-off') ? '' : e.querySelector('.fl-box.on') ? '[x]' : '[ ]', e.querySelector('.fl-name').textContent, e.querySelector('.fl-n').textContent, vis(e.querySelector('.fl-reach')) ? e.querySelector('.fl-reach').textContent : ''].filter(Boolean).join(' '))),
+    rows: [...p.querySelector('.fl-list').children].map((e) => (!e.matches('.fl-row') ? '-- ' + e.textContent
+      : [e.querySelector('.fl-box.on') ? '[x]' : '[ ]', e.querySelector('.fl-name').textContent, e.querySelector('.fl-n').textContent, vis(e.querySelector('.fl-reach')) ? e.querySelector('.fl-reach').textContent : ''].filter(Boolean).join(' '))),
     at: p.querySelector('.at')?.dataset.stop || '',
     lit: p.querySelectorAll('.at').length,
     buttons: [...p.querySelectorAll('.fl-btn')].filter(vis).map((b) => b.textContent).join(' | '),
+    checked: [...p.querySelectorAll('.fl-row .fl-main')].map((b) => b.getAttribute('role') + ' ' + b.getAttribute('aria-checked')).join(' | '),
     none: vis(p.querySelector('.fl-none')) ? p.querySelector('.fl-none').textContent : '',
     items: [...p.querySelectorAll('.fl-item')].filter(vis).map((e) => e.textContent).join(' | '),
   };
@@ -77,13 +83,25 @@ const box = (sel) => js(`(() => { const r = document.querySelector(${JSON.string
 const row = (id) => `#fold-list .fl-row[data-rule="${id}"]`;
 const sel = (id) => page.asReader(`(() => { const el = document.getElementById(${JSON.stringify(id)}); slk.focusColumn?.(el.closest('.stream-in')); select(el); document.activeElement?.blur?.(); slk.keyline(); })()`);
 const ids = await js("[...document.querySelectorAll('#thread article.msg')].map((m) => m.id)");
+// The story's rows as the list reads them.
+const [R_ON, R_OFF] = ['[x] Review updates 10 folded · rule for #dock-scheduler', '[ ] Review updates Off · would fold 10 · rule for #dock-scheduler'];
+const [D_ON, C_ON] = ['[x] Deploy notices 2 folded · rule for every channel', '[x] Check results 3 folded · rule for this thread'];
+const [S_ON, S_OFF] = ['[x] Standup reminders 2 folded · rule for every channel', '[ ] Standup reminders Off · would fold 2 · rule for every channel'];
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// order is the rules of the list's rows, top to bottom, by their names'
+// first letters.
+const order = () => js("[...document.querySelectorAll('#fold-list .fl-row .fl-name')].map((e) => e.title[0]).join('')");
+const moves = () => sent('move-fold-rule').map((p) => [p.rule_id, p.before]);
+const { drag, held } = dragging(page);
 // notes is the notes the page showed since it was last asked (the first
-// asking after a load starts the count).
+// asking after a load starts the count). They are kept on the window:
+// the harness wraps slk.toast too, at its first click, and whichever
+// wraps last is slk.toast.
 const notes = () => js(`(() => {
-  if (slk.toast.kept) return slk.toast.kept.splice(0).join(' | ');
+  if (window.__notes) return window.__notes.splice(0).join(' | ');
   const own = slk.toast;
-  slk.toast = (...a) => { slk.toast.kept.push(a[0]); return own(...a); };
-  slk.toast.kept = [];
+  window.__notes = [];
+  slk.toast = (...a) => { window.__notes.push(a[0]); return own(...a); };
   return '';
 })()`);
 // keysPart is the key line's name for the part the keys are in, and
@@ -110,16 +128,16 @@ await sel(ids[1]);
 await page.click('#head .fm-part');
 await opens();
 let l = await list();
-check('a press on the count opens the list of the rules that fold here: each rule with a check, how many it folds and how far it reaches, then the rule that is off under "Turned off" with no box and what it would fold',
-  l?.title === 'Folded in this thread' && JSON.stringify(l.rows) === JSON.stringify([
-    '[x] Review updates 10 folded · rule for #dock-scheduler', '[x] Deploy notices 2 folded · rule for every channel', '[x] Check results 3 folded · rule for this thread',
-    '-- Turned off', 'Standup reminders would fold 2 · rule for every channel']), l);
+check('a press on the count opens the list of the rules that fold here, one list in the order of his rules: each rule that is on with a check, how many it folds and how far it reaches, and the rule that is off in its place with an empty box, "Off" and what it would fold',
+  l?.title === 'Folded in this thread' && same(l.rows, [R_ON, D_ON, C_ON, S_OFF]), l);
+check('the list has no "Turned off" heading and no second group: it holds rows of rules alone, and each is a checkbox that says whether its rule is on',
+  !l?.rows.some((r) => r.startsWith('--')) && !(await js("!!document.querySelector('#fold-list .fl-off-head')")) && l?.checked === 'menuitemcheckbox true | menuitemcheckbox true | menuitemcheckbox true | menuitemcheckbox false', l);
 check('under the rules are "New rule…" with n, and "All rules…"', l?.items === 'New rule…n | All rules…', l?.items);
-check('the cursor is on the first rule, the one lit row, which shows "Edit rule" and "Turn off rule"', l?.at === `rule:${REVIEW}` && l.lit === 1 && l.buttons === 'Edit rule | Turn off rule', l);
+check('the cursor is on the first rule, the one lit row, which shows "Edit rule" and "Show here"', l?.at === `rule:${REVIEW}` && l.lit === 1 && l.buttons === 'Edit rule | Show here', l);
 check('it is the page\'s top layer, and the count says its list is open', (await top()) === 'fold-list' && (await chip()).open === 'true', [await top(), await chip()]);
 let line = await hints();
-check('the key line says what Enter does here and how far o reaches: ↵ Show here, o Turn off in #dock-scheduler, V Show folded, e Edit rule, j k Move, Esc Close',
-  line.join(' / ') === '↵ Show here / o Turn off in #dock-scheduler / V Show folded / e Edit rule / jk Move / Esc Close', line);
+check('the key line says how far Enter reaches and what o does here: ↵ Turn off in #dock-scheduler, o Show here, V Show folded, e Edit rule, K J Move rule, j k Move, Esc Close',
+  line.join(' / ') === '↵ Turn off in #dock-scheduler / o Show here / V Show folded / e Edit rule / KJ Move rule / jk Move / Esc Close', line);
 got = await keysPart();
 check('the key line names the list by its own heading, whole: "Folded in this thread"', got.text === 'Folded in this thread' && got.whole, got);
 got = { ...(await marked('#fold-list .fl-row.at')), want: await fillOf() };
@@ -127,9 +145,9 @@ check('the cursor\'s row has the page\'s own mark: the bar at its left over the 
 got = { pop: await box('#fold-list'), chip: await box('#head .fm-chip') };
 const underCount = got.pop;
 check('the list stands under the count, its right edge at the count\'s', Math.abs(got.pop[2] - got.chip[2]) <= 1 && got.pop[1] >= got.chip[3] && got.pop[1] - got.chip[3] <= 8, got);
-got = await js(`[...document.querySelectorAll('#fold-list .fl-row')].map((r) => [r.querySelector('.fl-name').title, r.querySelector('.fl-onoff').title, r.querySelector('.fl-main').title].join(' | '))`);
-check('each name\'s title is the whole name, and each button\'s title says how far the change reaches before the press',
-  got[0] === 'Review updates | Turn off in #dock-scheduler | Show here' && got[3] === 'Standup reminders | Turn on in every channel | Turn on in every channel', got);
+got = await js(`[...document.querySelectorAll('#fold-list .fl-row')].map((r) => [r.querySelector('.fl-name').title, r.querySelector('.fl-main').title, r.querySelector('.fl-show').title].join(' | '))`);
+check('each name\'s title is the whole name, each row\'s title says how far its press reaches before the press, and the button\'s says it shows here only',
+  got[0] === 'Review updates | Turn off in #dock-scheduler | Show the messages of Review updates in this conversation only' && got[3].startsWith('Standup reminders | Turn on in every channel | '), got);
 await page.shot('foldlist-open-1440.png');
 
 // The cursor follows the mouse when the mouse moves, so one row is lit.
@@ -137,8 +155,8 @@ await page.mouse(...(await mid(`${row(DEPLOY)} .fl-name`)));
 await until(async () => (await list()).at === `rule:${DEPLOY}`);
 l = await list();
 line = await hints();
-check('the mouse on the second row takes the cursor there: that row alone is lit and has the buttons, and the key line says o Turn off in every channel',
-  l.at === `rule:${DEPLOY}` && l.lit === 1 && line.includes('o Turn off in every channel'), [l, line]);
+check('the mouse on the second row takes the cursor there: that row alone is lit and has the buttons, and the key line says ↵ Turn off in every channel',
+  l.at === `rule:${DEPLOY}` && l.lit === 1 && line.includes('↵ Turn off in every channel'), [l, line]);
 await page.shot('foldlist-hover-1440.png');
 await page.key('j');
 check('with the mouse at rest there, j still moves the cursor', (await list()).at === `rule:${CHECKS}`, (await list()).at);
@@ -168,19 +186,20 @@ check('k from the first rule goes round to "All rules…", which has the same ma
 await page.key('j');
 
 // ---------- Show and fold here ----------
-// slk takes no request from here to release(): what Enter and V do
-// here is done on the press, with nothing asked of slk.
+// slk takes no request from here to release(): what o and V do here is
+// done on the press, with nothing asked of slk.
 const before = await picked();
 hold();
-await page.key('Enter');
+await page.key('o');
 await until(async () => (await chip()).count !== '15 folded');
 l = await list();
 got = await chip();
 let now = await rows();
-check('Enter on a rule shows its messages whole here and leaves the list open: its box is empty and it reads "10 shown"', l?.rows[0] === '[ ] Review updates 10 shown · rule for #dock-scheduler' && l.at === `rule:${REVIEW}`, l);
+check('o on a rule shows its messages whole here and leaves the list open: it reads "10 shown", its box stays checked since the rule is on, and its button is "Fold here"',
+  l?.rows[0] === '[x] Review updates 10 shown · rule for #dock-scheduler' && l.at === `rule:${REVIEW}` && l.buttons === 'Edit rule | Fold here', l);
 check('the count says both, and its word is still Show', got.count === '5 folded · 10 shown' && got.word === 'Show', got);
 check('in the thread the review\'s updates are whole and the other rules\' messages are still folded', count(now, /^msg Claude \[reviewing/) === 11 && now.includes('run Check results | 2 messages') && count(now, /^line Deploy notices/) === 2, now);
-check('the key line\'s first hint is now ↵ Fold here', (await hints())[0] === '↵ Fold here', await hints());
+check('the key line now offers o Fold here, and Enter still turns the rule off', (await hints())[1] === 'o Fold here' && (await hints())[0] === '↵ Turn off in #dock-scheduler', await hints());
 check('showing a rule\'s messages here tells slk nothing: the row and the count changed on the press, while slk took no request', !s.posts.some((p) => /fold-rule/.test(p.type)), s.posts);
 release();
 await page.shot('foldlist-one-shown-1440.png');
@@ -206,46 +225,63 @@ await opens();
 await page.key('V');
 await until(async () => (await chip()).word === 'Fold');
 l = await list();
-check('V in the list shows every rule\'s messages: each row reads "shown" with an empty box, the list stays open, and the key line offers V Fold shown',
-  l?.rows.slice(0, 3).every((r) => r.startsWith('[ ]') && r.includes(' shown ')) && (await hints()).includes('V Fold shown'), [l, await hints()]);
+check('V in the list shows every rule\'s messages: each row of a rule that is on reads "shown" with its box still checked, the list stays open, and the key line offers V Fold shown',
+  l?.rows.slice(0, 3).every((r) => r.startsWith('[x]') && r.includes(' shown ')) && (await hints()).includes('V Fold shown'), [l, await hints()]);
 await page.key('V');
 await until(async () => (await chip()).word === 'Show');
-check('V again folds them', (await list())?.rows.slice(0, 3).every((r) => r.startsWith('[x]')), await list());
+check('V again folds them', same((await list())?.rows, [R_ON, D_ON, C_ON, S_OFF]), await list());
+// A press on the row's button does what o does.
+await page.click(`${row(REVIEW)} .fl-show`);
+await until(async () => (await chip()).count !== '15 folded');
+got = [(await list())?.rows[0], (await chip()).count, s.posts.filter((p) => /fold-rule/.test(p.type)).length];
+check('a press on "Show here" does what o does, and tells slk nothing', got[0] === '[x] Review updates 10 shown · rule for #dock-scheduler' && got[1] === '5 folded · 10 shown' && got[2] === 0, got);
+await page.untilClickActs(await mid(`${row(REVIEW)} .fl-show`));
+await page.click(`${row(REVIEW)} .fl-show`);
+await until(async () => (await chip()).count === '15 folded');
 
 // ---------- Off and on ----------
-const offAt = await box(`${row(REVIEW)} .fl-onoff`);
+const showAt = await box(`${row(REVIEW)} .fl-show`);
+await keyActs(`${row(REVIEW)} .fl-main`);
 hold();
-await page.key('o');
-await page.key('o');
+await page.key('Enter');
+await page.key('Enter');
 await sleep(200);
 l = await list();
-check('o asks slk, and the row changes when slk answers: until then it stands as it was, and a second o on the same rule asks nothing more',
-  sent('set-fold-rule-on').length === 1 && l.rows[0] === '[x] Review updates 10 folded · rule for #dock-scheduler' && l.said === '', [sent('set-fold-rule-on'), l]);
+check('Enter asks slk, and the row changes when slk answers: until then it stands as it was, and a second Enter on the same rule asks nothing more',
+  sent('set-fold-rule-on').length === 1 && l.rows[0] === R_ON && l.said === '', [sent('set-fold-rule-on'), l]);
 release();
 await until(async () => (await list())?.said);
 await sleep(150);
 l = await list();
-check('o turns the cursor\'s rule off: slk is told which rule, in the workspace the list was drawn for',
+check('Enter turns the cursor\'s rule off: slk is told which rule, in the workspace the list was drawn for, in one request',
   JSON.stringify(sent('set-fold-rule-on').map((p) => [p.team, p.rule_id, p.on])) === JSON.stringify([[HARBOR, REVIEW, false]]), sent('set-fold-rule-on'));
-check('the row has not moved: it is still first, with no box, and reads "Off · would fold 10"; the rule under "Turned off" has no "Off ·"',
-  JSON.stringify(l.rows) === JSON.stringify(['Review updates Off · would fold 10 · rule for #dock-scheduler', '[x] Deploy notices 2 folded · rule for every channel', '[x] Check results 3 folded · rule for this thread',
-    '-- Turned off', 'Standup reminders would fold 2 · rule for every channel']) && l.at === `rule:${REVIEW}`, l);
+check('the row has not moved: it is still first, its box empty, and reads "Off · would fold 10", as the rule that was off before does',
+  same(l.rows, [R_OFF, D_ON, C_ON, S_OFF]) && l.at === `rule:${REVIEW}`, l);
 check('the list\'s head says how far that went, with Undo: "Review updates is off in #dock-scheduler"', l.said === 'Review updates is off in #dock-scheduler | Undou', l.said);
-check('its button is "Turn on rule", where "Turn off rule" stood', l.buttons === 'Edit rule | Turn on rule' && JSON.stringify(await box(`${row(REVIEW)} .fl-onoff`)) === JSON.stringify(offAt), [l.buttons, offAt, await box(`${row(REVIEW)} .fl-onoff`)]);
+check('a rule that is off has nothing to show here: its row offers "Edit rule" alone, and the room of "Show here" stays where it was', l.buttons === 'Edit rule' && same(await box(`${row(REVIEW)} .fl-show`), showAt), [l.buttons, showAt, await box(`${row(REVIEW)} .fl-show`)]);
+got = s.posts.length;
+await page.key('o');
+await sleep(150);
+check('o on a rule that is off does nothing: nothing is sent, and the list stands as it was', s.posts.length === got && same((await list()).rows, [R_OFF, D_ON, C_ON, S_OFF]) && (await top()) === 'fold-list', [s.posts.slice(got), await list()]);
 check('the count is 5 folded', (await chip()).count === '5 folded', await chip());
 line = await hints();
-check('the key line: ↵ Turn on in #dock-scheduler first, then u Undo, and no o, which does the same as ↵', line[0] === '↵ Turn on in #dock-scheduler' && line[1] === 'u Undo' && !line.some((h) => h.startsWith('o ')), line);
+check('the key line: ↵ Turn on in #dock-scheduler first, then u Undo, and no o, which has nothing to show', line[0] === '↵ Turn on in #dock-scheduler' && line[1] === 'u Undo' && !line.some((h) => h.startsWith('o ')), line);
 check('no toast stands beside the list for it', (await toast()) === '', await toast());
 await page.shot('foldlist-turned-off-1440.png');
-// A second press in the same spot lands on "Turn on rule" of the same rule.
-await page.untilClickActs([(offAt[0] + offAt[2]) / 2, (offAt[1] + offAt[3]) / 2]);
-await page.mouse((offAt[0] + offAt[2]) / 2, (offAt[1] + offAt[3]) / 2, true);
+// A press on the row's box turns the same rule on again.
+const boxAt = await mid(`${row(REVIEW)} .fl-box`);
+await page.untilClickActs(boxAt);
+await page.mouse(...boxAt, true);
 await until(async () => (await list())?.said.startsWith('Review updates is on'));
 l = await list();
-check('a press where "Turn off rule" stood turns the same rule on again: the row has its check and "10 folded", and the head says "Review updates is on in #dock-scheduler"',
-  sent('set-fold-rule-on').at(-1)?.on === true && sent('set-fold-rule-on').at(-1).rule_id === REVIEW && l.rows[0] === '[x] Review updates 10 folded · rule for #dock-scheduler' && l.said === 'Review updates is on in #dock-scheduler | Undou', [sent('set-fold-rule-on').at(-1), l]);
-await page.key('o');
+check('a press on the box turns the same rule on again, in one request: the row has its check and "10 folded", and the head says "Review updates is on in #dock-scheduler"',
+  sent('set-fold-rule-on').length === 2 && sent('set-fold-rule-on').at(-1)?.on === true && sent('set-fold-rule-on').at(-1).rule_id === REVIEW && l.rows[0] === R_ON && l.said === 'Review updates is on in #dock-scheduler | Undou', [sent('set-fold-rule-on'), l]);
+// And a press on the row's words turns it off.
+const nameAt = await mid(`${row(REVIEW)} .fl-name`);
+await page.untilClickActs(nameAt);
+await page.mouse(...nameAt, true);
 await until(async () => (await list())?.said.startsWith('Review updates is off'));
+check('a press on the row\'s words turns the rule off', sent('set-fold-rule-on').length === 3 && sent('set-fold-rule-on').at(-1)?.on === false && (await list()).rows[0] === R_OFF, [sent('set-fold-rule-on'), await list()]);
 await keyActs('#fold-list .fm-said-undo');
 await notes();
 const undoWas = await js("[document.querySelector('#fold-list .fm-said-undo').dataset.change, slk.identity(document.querySelector('#fold-list .fm-said-undo'))]");
@@ -255,7 +291,7 @@ const nextUndoAt = await nextUndo;
 await until(async () => (await list())?.rows[0].startsWith('[x]'));
 l = await list();
 check('u takes the last change back and the head names the change before it, which the next u takes back: the rule is on, and the head says "is on" with Undo',
-  JSON.stringify(sent('undo-fold-rule').map((p) => p.change)) === '[3]' && l.rows[0].startsWith('[x] Review updates 10 folded') && l.said === 'Review updates is on in #dock-scheduler | Undou', [sent('undo-fold-rule'), l]);
+  JSON.stringify(sent('undo-fold-rule').map((p) => p.change)) === '[3]' && l.rows[0] === R_ON && l.said === 'Review updates is on in #dock-scheduler | Undou', [sent('undo-fold-rule'), l]);
 got = await js("[document.querySelector('#fold-list .fm-said-undo').dataset.change, slk.identity(document.querySelector('#fold-list .fm-said-undo'))]");
 check('the Undo that shows now carries the number of the change it takes back, so it is another control than the Undo before it', got[0] === '2' && undoWas[0] === '3' && got[1] !== undoWas[1], [undoWas, got]);
 await page.key('u', { unseen: true, at: nextUndoAt + 100 });
@@ -265,7 +301,7 @@ check('a second u 100 ms after the head changed takes nothing back: one change w
   JSON.stringify(sent('undo-fold-rule').map((p) => p.change)) === '[3]' && got === 'That line just changed. Read it, then press u again.', [sent('undo-fold-rule'), got]);
 await keyActs('#fold-list .fm-said-undo');
 await page.key('u');
-await until(async () => (await list())?.rows[0].startsWith('Review updates Off'));
+await until(async () => (await list())?.rows[0] === R_OFF);
 check('a second u takes that one back too: the rule is off again, as it was after the first change', JSON.stringify(sent('undo-fold-rule').map((p) => p.change)) === '[3,2]' && (await list()).said === 'Review updates is off in #dock-scheduler | Undou', [sent('undo-fold-rule'), await list()]);
 await page.key('Escape');
 await until(toast);
@@ -289,29 +325,27 @@ await page.shot('foldlist-more-1440.png');
 await page.click('#more-menu .more-row[data-k^="Folded in this thread"]');
 await opens();
 l = await list();
-check('that row opens the list, and the rule turned off is now under "Turned off", above the other, without "Off ·"',
-  JSON.stringify(l?.rows) === JSON.stringify(['[x] Deploy notices 2 folded · rule for every channel', '[x] Check results 3 folded · rule for this thread', '-- Turned off',
-    'Review updates would fold 10 · rule for #dock-scheduler', 'Standup reminders would fold 2 · rule for every channel']) && l.at === `rule:${DEPLOY}`, l);
+check('that row opens the list, and the rule turned off stands where it stood: first, its box empty, the order as it was, with the cursor on it',
+  same(l?.rows, [R_OFF, D_ON, C_ON, S_OFF]) && l.at === `rule:${REVIEW}`, l);
 await page.shot('foldlist-reopened-1440.png');
-await page.key('j');
-await page.key('j');
 line = await hints();
 check('on a rule that is off the key line reads ↵ Turn on in #dock-scheduler, with no o beside it', (await list()).at === `rule:${REVIEW}` && line[0] === '↵ Turn on in #dock-scheduler' && !line.some((h) => h.startsWith('o ')), line);
 await page.key('Enter');
-await until(async () => (await list())?.rows[3].startsWith('[x]'));
+await until(async () => (await list())?.rows[0].startsWith('[x]'));
 l = await list();
-check('Enter there turns the rule on where it stands: it stays under "Turned off" until the list opens again, with its check and what it folds',
-  sent('set-fold-rule-on').at(-1)?.on === true && l.rows[2] === '-- Turned off' && l.rows[3] === '[x] Review updates 10 folded · rule for #dock-scheduler' && (await chip()).count === '15 folded', [l, await chip()]);
+check('Enter there turns the rule on where it stands, with its check and what it folds',
+  sent('set-fold-rule-on').at(-1)?.on === true && same(l.rows, [R_ON, D_ON, C_ON, S_OFF]) && (await chip()).count === '15 folded', [l, await chip()]);
 await page.key('j');
-await page.key('o');
-await until(async () => (await list())?.rows[4].startsWith('[x]'));
-check('o on the other rule that is off turns it on too', sent('set-fold-rule-on').at(-1)?.rule_id === STANDUP && sent('set-fold-rule-on').at(-1).on === true && (await list()).rows[4] === '[x] Standup reminders 2 folded · rule for every channel' && (await chip()).count === '17 folded', [await list(), await chip()]);
+await page.key('j');
+await page.key('j');
+await page.key('Enter');
+await until(async () => (await list())?.rows[3].startsWith('[x]'));
+check('Enter on the other rule that is off turns it on too', sent('set-fold-rule-on').at(-1)?.rule_id === STANDUP && sent('set-fold-rule-on').at(-1).on === true && same((await list()).rows, [R_ON, D_ON, C_ON, S_ON]) && (await chip()).count === '17 folded', [await list(), await chip()]);
 await keyActs('#fold-list .fm-said-undo');
 await page.key('u');
 await until(async () => (await chip()).count === '15 folded');
 
 // ---------- A message arrives ----------
-await page.key('k');
 await page.key('k');
 const stood = await js(`[...document.querySelectorAll('#fold-list .fl-row')].map((r) => Math.round(r.getBoundingClientRect().top))`);
 model.arrived = true;
@@ -319,7 +353,7 @@ s.push('thread', { by: '' });
 await until(async () => (await chip()).count === '16 folded');
 l = await list();
 check('a review update that arrives while the list is open moves the numbers where they are: the count reads 16 folded and the row 11 folded; no row moved and the cursor stayed',
-  l?.rows[3] === '[x] Review updates 11 folded · rule for #dock-scheduler' && l.at === `rule:${CHECKS}`
+  l?.rows[0] === '[x] Review updates 11 folded · rule for #dock-scheduler' && l.at === `rule:${CHECKS}`
   && JSON.stringify(await js(`[...document.querySelectorAll('#fold-list .fl-row')].map((r) => Math.round(r.getBoundingClientRect().top))`)) === JSON.stringify(stood), [l, await chip(), stood]);
 await page.shot('foldlist-arrived-1440.png');
 model.arrived = false;
@@ -392,20 +426,161 @@ await opens();
 check('"List rules that fold here…" opens the list', (await list())?.title === 'Folded in this thread', await list());
 await page.key('Escape');
 
+// ---------- Moving a rule ----------
+await load('story');
+await page.click('#head .fm-part');
+await opens();
+await page.key('j');
+let sets = sent('set-fold-rule-on').length;
+await page.key('J');
+await until(async () => (await order()) === 'RCDS');
+l = await list();
+check('J moves the cursor\'s rule one row down: slk is told the rule and the rule it then stands before, in one request; the list shows the new order with the cursor still on the moved rule, and the head says "Deploy notices moved" with Undo',
+  same(moves(), [[DEPLOY, STANDUP]]) && (await order()) === 'RCDS' && l.at === `rule:${DEPLOY}` && l.said === 'Deploy notices moved | Undou', [moves(), await order(), l]);
+await page.key('K');
+await until(async () => (await order()) === 'RDCS');
+check('K moves it one row up again: slk is told the rule it then stands before', same(moves().at(-1), [DEPLOY, CHECKS]) && (await order()) === 'RDCS' && (await list()).at === `rule:${DEPLOY}`, [moves(), await order()]);
+await page.key('ArrowDown', { shift: true });
+await until(async () => (await order()) === 'RCDS');
+await page.key('ArrowUp', { shift: true });
+await until(async () => (await order()) === 'RDCS');
+check('Shift with the down and the up arrow moves the rule as J and K do, and the list stays open', moves().length === 4 && (await order()) === 'RDCS' && (await top()) === 'fold-list', [moves(), await order(), await top()]);
+await page.key('k');
+await page.key('K');
+await page.key('j');
+await page.key('j');
+await page.key('j');
+await page.key('J');
+await sleep(200);
+check('K on the first rule and J on the last move nothing and send nothing: the list stays open with its order', moves().length === 4 && (await order()) === 'RDCS' && (await list())?.at === `rule:${STANDUP}`, [moves(), await order(), await list()]);
+// A rule that is off, moved between two that are on.
+await page.key('K');
+await until(async () => (await order()) === 'RDSC');
+await page.key('K');
+await until(async () => (await order()) === 'RSDC');
+l = await list();
+check('a rule that is off, moved up twice, stands in the place he gave it between two rules that are on, its box empty', same(l.rows, [R_ON, S_OFF, D_ON, C_ON]) && l.at === `rule:${STANDUP}`, l);
+await page.shot('foldlist-off-in-middle-1440.png');
+await keyActs(`${row(STANDUP)} .fl-main`);
+await page.key('Enter');
+await until(async () => (await list())?.rows[1].startsWith('[x]'));
+check('Enter turns it on where it stands: no row moves', same((await list()).rows, [R_ON, S_ON, D_ON, C_ON]) && sent('set-fold-rule-on').length === sets + 1, await list());
+await page.shot('foldlist-after-enter-1440.png');
+await keyActs('#fold-list .fm-said-undo');
+await page.key('u');
+await until(async () => (await list())?.rows[1].startsWith('[ ]'));
+l = await list();
+check('u takes the turn back, and the head then offers the move before it with Undo', same(l.rows, [R_ON, S_OFF, D_ON, C_ON]) && l.said === 'Standup reminders moved | Undou', l);
+await keyActs('#fold-list .fm-said-undo');
+await page.key('u');
+await until(async () => (await order()) === 'RDSC');
+check('u takes the last move back: the rule stands where it stood before it', (await order()) === 'RDSC' && (await list()).said === 'Standup reminders moved | Undou', [await order(), await list()]);
+// A slow slk: a second J on the same rule while the first is unanswered.
+got = moves().length;
+hold();
+await page.key('J');
+await page.key('J');
+await sleep(200);
+check('J asks slk, and the row moves when slk answers: until then the order stands, and a second J on the same rule asks nothing more', moves().length === got + 1 && (await order()) === 'RDSC', [moves().slice(got), await order()]);
+release();
+await until(async () => (await order()) === 'RDCS');
+// The order after the list opens again, and after the page loads again.
+await page.key('K');
+await until(async () => (await order()) === 'RDSC');
+await page.key('Escape');
+await until(async () => !(await list()));
+await page.click('#head .fm-part');
+await opens();
+got = [await order()];
+await page.open(s.url);
+await until(() => js("!!document.querySelector('#thread article.msg')"));
+await sleep(200);
+await page.click('#head .fm-part');
+await opens();
+got.push(await order(), (await list()).rows[2]);
+check('the order he gave is the order the list has when it opens again, and when the page loads again', same(got, ['RDSC', 'RDSC', S_OFF]), got);
+// A move slk refuses: the rule is gone from slk's rules since the list was drawn.
+const keptRules = model.rules.slice();
+model.rules = model.rules.filter((r) => r.id !== REVIEW);
+got = moves().length;
+await page.key('J');
+await until(async () => (await list())?.said);
+l = await list();
+check('a move of a rule slk no longer keeps is refused: the head says the rule by its name, "Review updates is already gone.", and no row moved',
+  moves().length === got + 1 && l.said.startsWith('Review updates is already gone.') && (await order()) === 'RDSC', [moves().slice(got), l, await order()]);
+model.rules = keptRules;
+
+// A drag of a row.
+await load('story');
+await page.click('#head .fm-part');
+await opens();
+sets = sent('set-fold-rule-on').length;
+got = moves().length;
+const rowBox = async (id) => box(row(id));
+let [cb, sb] = [await rowBox(CHECKS), await rowBox(STANDUP)];
+let grip = await mid(`${row(REVIEW)} .fl-name`);
+let midDrag = await drag(grip, [grip[0] + 30, Math.round((cb[3] + sb[1]) / 2)], { during: held });
+check('a row held by its words and moved is lifted: it stays in its place, a chip with the rule\'s name is up, a line shows between the two rows the drop would go between, the pointer is a closed hand, no row offers its buttons, and the key line names Esc Cancel alone',
+  midDrag.lifted === REVIEW && midDrag.chip === 'Review updates' && !!midDrag.line && midDrag.line[1] >= cb[3] - 3 && midDrag.line[3] <= sb[1] + 3 && midDrag.cursor === 'grabbing' && midDrag.buttons === 0 && midDrag.keys === 'Esc Cancel', { midDrag, cb, sb });
+await until(async () => (await order()) === 'DCRS');
+l = await list();
+check('the release drops it there: one move is sent, naming the rule and the rule it then stands before; the list shows the new order, the head says "Review updates moved" with Undo, and the release turned no rule off',
+  same(moves().slice(got), [[REVIEW, STANDUP]]) && (await order()) === 'DCRS' && l.said === 'Review updates moved | Undou' && sent('set-fold-rule-on').length === sets && same(l.rows, [D_ON, C_ON, R_ON, S_OFF]), [moves().slice(got), l]);
+got = await held();
+check('after the drop nothing of the drag is left: no row lifted, no line, no chip', !got.lifted && !got.line && !got.chip && got.cursor !== 'grabbing', got);
+// Up, to the top.
+got = moves().length;
+grip = await mid(`${row(STANDUP)} .fl-name`);
+let db = await rowBox(DEPLOY);
+await drag(grip, [grip[0] + 30, db[1] + 4]);
+await until(async () => (await order()) === 'SDCR');
+check('a row dragged over the first row goes to the top: slk is told the rule it then stands before, the first', same(moves().slice(got), [[STANDUP, DEPLOY]]) && (await order()) === 'SDCR', [moves().slice(got), await order()]);
+// A slot beside the row held changes nothing.
+got = moves().length;
+grip = await mid(`${row(DEPLOY)} .fl-name`);
+cb = await rowBox(CHECKS);
+midDrag = await drag(grip, [grip[0] + 30, cb[1] + 6], { during: held });
+check('a row held over the slot it stands beside shows no line, and its release there sends nothing and turns no rule: the pointer says there is nowhere to go',
+  midDrag.lifted === DEPLOY && !midDrag.line && midDrag.cursor === 'no-drop' && moves().length === got && sent('set-fold-rule-on').length === sets && (await order()) === 'SDCR', [midDrag, moves().slice(got)]);
+// Esc ends a drag.
+grip = await mid(`${row(DEPLOY)} .fl-name`);
+sb = await rowBox(REVIEW);
+midDrag = await drag(grip, [grip[0] + 30, sb[3] - 4], { during: held, release: false });
+await page.key('Escape', { unseen: true });
+await sleep(120);
+const afterEsc = await held();
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: grip[0] + 30, y: sb[3] - 4, button: 'left', buttons: 0, clickCount: 1 });
+await page.ended();
+await sleep(150);
+check('Esc while a row is held ends the drag and leaves the list open: nothing is sent at Esc or at the release after it, and no rule is turned',
+  !!midDrag.line && !afterEsc.lifted && !afterEsc.line && !afterEsc.chip && (await top()) === 'fold-list' && moves().length === got && sent('set-fold-rule-on').length === sets && (await order()) === 'SDCR', [midDrag, afterEsc, await top(), moves().slice(got)]);
+// A press on a row's button is that button's: it holds no row.
+grip = await mid(`${row(DEPLOY)} .fl-edit`);
+midDrag = await drag(grip, [grip[0], grip[1] + 40], { during: held, release: false });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: grip[0], y: grip[1] + 40, button: 'left', buttons: 0, clickCount: 1 });
+await page.ended();
+await sleep(150);
+check('a press on "Edit rule" that moves holds no row', !midDrag.lifted && !midDrag.chip && moves().length === got, midDrag);
+if (await dialog()) {
+  await page.key('Escape');
+  await opens();
+}
+await page.key('Escape');
+
 // ---------- One rule, and its last rule turned off ----------
 await load('one');
 got = await chip();
 check('a thread one rule folds: the count is 10 folded', got?.count === '10 folded' && got.word === 'Show', got);
 await page.click('#head .fm-part');
 await opens();
-check('its list has the one rule and no "Turned off"', JSON.stringify((await list()).rows) === JSON.stringify(['[x] Review updates 10 folded · rule for #dock-scheduler']), await list());
+check('its list has the one rule', same((await list()).rows, [R_ON]) && !(await hints()).some((h) => h.endsWith('Move rule')), [await list(), await hints()]);
 await page.shot('foldlist-one-rule-1440.png');
-await page.key('o');
+await page.key('Enter');
 await until(async () => (await list())?.said);
 got = await chip();
 l = await list();
 check('with its last rule turned off the count stays, as "0 folded" with no word beside it, and the list is still open with the rule in place, off',
-  got?.count === '0 folded' && got.word === '' && JSON.stringify(l.rows) === JSON.stringify(['Review updates Off · would fold 10 · rule for #dock-scheduler']), [got, l]);
+  got?.count === '0 folded' && got.word === '' && same(l.rows, [R_OFF]), [got, l]);
 await page.shot('foldlist-last-off-1440.png');
 await page.key('Escape');
 await until(async () => !(await list()));
@@ -415,7 +590,7 @@ await page.shot('foldlist-only-off-1440.png');
 await page.click('#head .fm-part');
 await opens();
 l = await list();
-check('it opens the list, where the rule stands under "Turned off" and Enter turns it on again', JSON.stringify(l.rows) === JSON.stringify(['-- Turned off', 'Review updates would fold 10 · rule for #dock-scheduler']) && (await hints())[0] === '↵ Turn on in #dock-scheduler', [l, await hints()]);
+check('it opens the list, where the rule stands with its box empty and Enter turns it on again', same(l.rows, [R_OFF]) && (await hints())[0] === '↵ Turn on in #dock-scheduler', [l, await hints()]);
 await page.key('Enter');
 await until(async () => (await chip()).count === '10 folded');
 check('Enter does, and the count is 10 folded with Show again', (await chip()).word === 'Show', await chip());
@@ -502,7 +677,7 @@ for (const w of [1440, 760]) {
   const second = await words();
   check(`at ${w} wide the cursor on the short row changes no word of any row`, (await list()).at.startsWith('rule:') && JSON.stringify(second) === JSON.stringify(first), [first, second]);
   line = await hints();
-  check(`at ${w} wide the key line says the reach whole: o Turn off in #north-terminal-reefer-operations`, line.includes('o Turn off in #north-terminal-reefer-operations'), line);
+  check(`at ${w} wide the key line says the reach whole: ↵ Turn off in #north-terminal-reefer-operations`, line.includes('↵ Turn off in #north-terminal-reefer-operations'), line);
   got = await js(`[...document.querySelectorAll('#fold-list .fl-name')].map((e) => e.title)`);
   check(`at ${w} wide a cut name's title is the whole name`, got[0] === 'Reefer temperature alarms that cleared on their own' && got[3] === 'Shift handover summaries for the night crew', got);
   // The head's line with a long name: the name gives way, the rest and
@@ -510,7 +685,7 @@ for (const w of [1440, 760]) {
   const headWas = await box('#fold-list .fl-head');
   await page.key('k');
   await page.key('k');
-  await page.key('o');
+  await page.key('Enter');
   await until(async () => (await list())?.said);
   got = await js(`(() => {
     const said = document.querySelector('#fold-list .fm-said'), name = said.querySelector('.fm-said-name'), rest = said.querySelector('.fm-said-rest'), undo = said.querySelector('.fm-said-undo');
@@ -594,7 +769,7 @@ await until(() => js("!!document.querySelector('#thread article.msg')"));
 await sleep(200);
 await page.click('#head .fm-part');
 await opens();
-await page.key('o');
+await page.key('Enter');
 await until(async () => (await list())?.said);
 got = await js(`(() => {
   const p = document.getElementById('fold-list');
@@ -629,6 +804,104 @@ got = { ...got, rows: l?.rows, cursor: l?.at, turned: sent('set-fold-rule-on').l
 check('Enter on More\'s "Folded in this thread…" and Enter again 120 ms later open the list on the rule that is off and turn nothing on: a note says to look, then press Enter again',
   got.at === 'Folded in this thread…' && got.cursor === `rule:${REVIEW}` && got.turned === got.turns && got.notes === '“Folded in this thread” just ran. Look, then press Enter again.', got);
 await page.key('Escape');
+
+// ---------- Enter pressed twice on the dialog's Save ----------
+// The dialog saves and the list comes back with its cursor on the saved
+// rule, where Enter turns a rule off: an Enter typed with the one that
+// saved, or right after a press on Save, is no press on that rule.
+await load('story');
+await page.click('#head .fm-part');
+await opens();
+await page.key('e');
+await until(async () => (await dialog())?.count);
+await sleep(450);
+got = { saves: sent('save-fold-rule').length, turns: sent('set-fold-rule-on').length };
+await notes();
+let listBack = page.whenTrue("slk.top()?.name === 'fold-list'");
+await page.key('Enter', { unseen: true, at: (await js('performance.now()')) + 30 });
+let listBackAt = await listBack;
+await page.key('Enter', { unseen: true, at: listBackAt + 30 });
+await sleep(300);
+got = { back: listBackAt != null, saved: sent('save-fold-rule').length - got.saves, turned: sent('set-fold-rule-on').slice(got.turns).map((p) => [p.rule_id, p.on]), notes: await notes(), top: await top(), at: (await list())?.at };
+check('Enter on the dialog\'s Save and Enter again 30 ms after the list came back save the rule once and turn no rule: a note says to look, then press Enter again',
+  got.back && got.saved === 1 && !got.turned.length && got.notes === '“Save rule” just ran. Look, then press Enter again.' && got.top === 'fold-list' && got.at === `rule:${REVIEW}`, got);
+await page.key('e');
+await until(async () => (await dialog())?.count);
+await sleep(450);
+got = { saves: sent('save-fold-rule').length, turns: sent('set-fold-rule-on').length };
+await notes();
+listBack = page.whenTrue("slk.top()?.name === 'fold-list'");
+await page.click('.fd-panel .fd-save');
+listBackAt = await listBack;
+await page.key('Enter', { unseen: true, at: listBackAt + 30 });
+await sleep(300);
+got = { back: listBackAt != null, saved: sent('save-fold-rule').length - got.saves, turned: sent('set-fold-rule-on').slice(got.turns).map((p) => [p.rule_id, p.on]), notes: await notes(), top: await top() };
+check('a press on Save and Enter 30 ms after the list came back turn no rule either, and the same note says so',
+  got.back && got.saved === 1 && !got.turned.length && got.notes === '“Save rule” just ran. Look, then press Enter again.' && got.top === 'fold-list', got);
+await sleep(450);
+await page.key('Enter');
+await until(async () => (await list())?.said.startsWith('Review updates is off'));
+check('Enter after a look turns the rule off as ever', sent('set-fold-rule-on').at(-1)?.rule_id === REVIEW && sent('set-fold-rule-on').at(-1).on === false, sent('set-fold-rule-on').at(-1));
+await page.key('Escape');
+
+// ---------- Shift with an arrow, held ----------
+await load('story');
+await page.click('#head .fm-part');
+await opens();
+got = moves().length;
+await page.key('ArrowDown', { shift: true, repeat: 8 });
+await until(async () => (await order()) === 'DRCS');
+await sleep(500);
+check('Shift with the down arrow held down moves the rule one row, as J held does: one move is sent, whatever slk answers meanwhile', moves().length === got + 1 && (await order()) === 'DRCS', [moves().slice(got), await order()]);
+await page.key('Escape');
+
+// ---------- A rule carried out of the rows in view ----------
+await load('nine');
+await page.click('#head .fm-part');
+await opens();
+for (let i = 0; i < 6; i++) await page.key('j');
+// inView says whether the cursor's row stands whole inside the list's
+// own box, and which row of the list it is.
+const inView = () => js(`(() => {
+  const l = document.querySelector('#fold-list .fl-list').getBoundingClientRect(), at = document.querySelector('#fold-list .fl-row.at'), r = at.getBoundingClientRect();
+  return { nth: [...document.querySelectorAll('#fold-list .fl-row')].indexOf(at) + 1, whole: r.top >= l.top - 1 && r.bottom <= l.bottom + 1, row: [Math.round(r.top), Math.round(r.bottom)], list: [Math.round(l.top), Math.round(l.bottom)] };
+})()`);
+got = [await inView()];
+await page.key('J');
+await until(async () => (await inView()).nth === 8);
+await sleep(150);
+got.push(await inView());
+await page.key('J');
+await until(async () => (await inView()).nth === 9);
+await sleep(150);
+got.push(await inView());
+check('with nine rules, the seventh carried down twice with J stays in view: the list scrolls with the row the cursor is on, which is whole in it as the eighth and as the ninth', got[0].nth === 7 && got[0].whole && got[1].nth === 8 && got[1].whole && got[2].nth === 9 && got[2].whole, got);
+await page.key('Escape');
+
+// ---------- A drag in the slk look ----------
+// The line and the chip are the drag's own (dragrows.js), in either
+// look: this part runs in the slk look whatever the run's is.
+s.settings['page.look'] = 'slk';
+await load('story');
+await page.click('#head .fm-part');
+await opens();
+{
+  const [c, sd] = [await box(row(CHECKS)), await box(row(STANDUP))];
+  const at = await mid(`${row(REVIEW)} .fl-name`);
+  const to = [at[0] + 30, Math.round((c[3] + sd[1]) / 2)];
+  const laid = await drag(at, to, { during: () => js(`(() => {
+    const line = document.querySelector('.pn-dropline'), chip = document.querySelector('.pn-dragchip');
+    const b = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+    return { look: document.documentElement.dataset.look, line: getComputedStyle(line).position, chip: getComputedStyle(chip).position, lineAt: b(line), chipAt: b(chip), page: document.scrollingElement.scrollHeight, window: innerHeight, cursor: getComputedStyle(document.body).cursor };
+  })()`) });
+  check('in the slk look a held row has its line and its chip laid over the page as in the T3 look: both are fixed, the line between the two rows, the chip by the pointer, the pointer a closed hand, and the page is no taller than the window',
+    laid.look === 'slk' && laid.line === 'fixed' && laid.chip === 'fixed' && laid.lineAt[1] >= c[3] - 3 && laid.lineAt[3] <= sd[1] + 3 && laid.lineAt[3] - laid.lineAt[1] <= 3
+    && Math.abs(laid.chipAt[1] - to[1]) <= 40 && laid.chipAt[0] >= to[0] && laid.chipAt[0] - to[0] <= 40 && laid.page <= laid.window && laid.cursor === 'grabbing', { laid, to, c, sd });
+  await until(async () => (await order()) === 'DCRS');
+  check('and the release there moves the rule', (await order()) === 'DCRS', await order());
+}
+await page.key('Escape');
+delete s.settings['page.look'];
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

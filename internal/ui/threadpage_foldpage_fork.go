@@ -178,9 +178,27 @@ func (a *App) pageRemoveFoldRule(act gui.Action) (tea.Cmd, pageOutcome) {
 	return nil, foldOutcome(nil, made)
 }
 
+// pageMoveFoldRule gives a rule another place among the workspace's
+// rules. A move to where the rule stands changes nothing and says
+// nothing.
+func (a *App) pageMoveFoldRule(act gui.Action) (tea.Cmd, pageOutcome) {
+	args := act.Args.(*gui.MoveFoldRule)
+	change, err := a.moveFoldRule(act.TeamID, args.RuleID, args.Before)
+	if err != nil {
+		return nil, foldOutcome(err, gui.FoldRuleMade{})
+	}
+	var made gui.FoldRuleMade
+	if change.Moved {
+		made.Said = gui.FoldRuleMoved(change.Is.Name)
+		made.Undo = a.noteFoldChange(act.TeamID, change, made.Said)
+	}
+	return nil, foldOutcome(nil, made)
+}
+
 // pageUndoFoldRule takes back the page's last change to the rules: a
-// rule it made is removed, and one it changed, turned or removed is
-// kept again as it was. It is refused once the rules changed again
+// rule it made is removed, one it changed, turned or removed is kept
+// again as it was, and one it moved or removed stands where it stood
+// (foldrules.Book.Undo). It is refused once the rules changed again
 // otherwise (the command line, another workspace's change): the rule as
 // it was would overwrite the later change. The rules are then as the
 // page's change before that one left them, so that change is the one
@@ -192,13 +210,7 @@ func (a *App) pageUndoFoldRule(act gui.Action) (tea.Cmd, pageOutcome) {
 	if !ok || args.Change == 0 || last.n != args.Change || last.team != act.TeamID {
 		return nil, refused(gui.FoldRuleUndone)
 	}
-	var err error
-	if last.change.Was == nil {
-		_, err = a.removeFoldRule(last.team, last.change.Is.ID)
-	} else {
-		_, err = a.saveFoldRule(last.team, *last.change.Was)
-	}
-	if err != nil {
+	if err := a.undoFoldRule(last.team, last.change); err != nil {
 		return nil, foldOutcome(err, gui.FoldRuleMade{})
 	}
 	f := &a.threadPage.folds

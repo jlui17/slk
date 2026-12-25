@@ -2558,7 +2558,7 @@ function aimed(e, a) {
   return refuse(a);
 }
 // slk.pressDrags says the press whose button is down became a drag of
-// the row it pressed (pinneddrag.js): its release drops the row, and is
+// the row it pressed (dragrows.js): its release drops the row, and is
 // no click on it. So neither its mouseup nor the click the browser makes
 // of it is judged against what the press aimed at, whatever slk drew on
 // that row while it was held (its age, a new reply), and none says "The
@@ -2865,7 +2865,7 @@ const landings = {
   // Folded messages (foldrules.js, folddialog.js): a rule changes how
   // messages are drawn where he is; a rule saved closes the dialog it
   // was saved from.
-  'save-fold-rule': 'returns', 'set-fold-rule-on': 'stays', 'remove-fold-rule': 'stays', 'undo-fold-rule': 'stays', 'fold-rule-preview': 'stays',
+  'save-fold-rule': 'returns', 'set-fold-rule-on': 'stays', 'remove-fold-rule': 'stays', 'move-fold-rule': 'stays', 'undo-fold-rule': 'stays', 'fold-rule-preview': 'stays',
   // Pinned threads (pinned.js, picker.js, threadstate.js): an open of a
   // pinned thread, and a pin with open, open it in slk's thread panel; a
   // move in the sidebar, its Undo, a change of a thread group, the preview

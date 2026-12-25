@@ -4,15 +4,21 @@
 // row in Settings and "Open all Folded messages rules" in the list
 // of actions open it.
 //
-//   The rules stand in groups by where they reach: every channel first,
-//   then each channel, then each thread. A row is the rule's name, what
-//   it matches in a few words (its title is slk's whole sentence), Off
-//   and On, and on the cursor's row Edit and Remove.
+//   The rules stand in one list, in the order the reader gave them
+//   (foldrules.js): the order they were made in until he moves one, and
+//   the order the list of the rules that fold here shows its own in. A
+//   row is the rule's name, what it matches in a few words (its title
+//   is slk's whole sentence), where it reaches, Off and On, and on the
+//   cursor's row Edit and Remove.
 //
 //   j k move. Enter or o turns the cursor's rule off or on, e edits it
 //   in the rule's dialog (folddialog.js), which comes back here with the
 //   cursor on that rule, D removes it with no question, n makes a new
-//   rule, / goes to the field, Esc closes. What a change did is said in
+//   rule, / goes to the field, Esc closes. K and J move the cursor's
+//   rule up and down (with Shift, the arrows do), and so does a drag of
+//   its row (dragrows.js); while the field's words find some of the
+//   rules, a rule passes the rows he sees it pass (foldrules.js,
+//   moveBefore). What a change did is said in
 //   the dialog's head, with Undo (u), until the next change: after two
 //   rules removed, two Undos bring both back (foldrules.js, sayer). A
 //   rule Undo brings back stands where it stood, and the cursor stays on
@@ -67,7 +73,7 @@
     + '<div class="fa-find"><label class="fa-fbox"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25"/></svg>'
     + '<input type="text" class="fa-q" placeholder="Find a rule by its name, sender, channel or thread" aria-label="Find a rule" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>'
     + '<span class="fa-count" role="status"></span></div>'
-    + '<div class="fa-row fa-cols" aria-hidden="true"><span>Rule</span><span class="fa-says">Folds a message when</span><span></span><span></span></div>'
+    + '<div class="fa-row fa-cols" aria-hidden="true"><span>Rule</span><span class="fa-says">Folds a message when</span><span class="fa-where">Where</span><span></span><span></span></div>'
     + '<div class="fa-list"></div>';
   // It joins the page as it first opens, after the panel of Settings
   // whose look it shares (settings.css): Settings stays the page's first
@@ -108,26 +114,10 @@
   // started is the day the thread of the rule r began, for a thread slk
   // has no title for.
   const started = (r) => `started ${new Date(Number(r.rule.thread) * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
-  // grouped is the rules of rs in groups by where they reach: every
-  // channel, then each channel, then each thread; a group's rules by
-  // name.
-  function grouped(rs) {
-    const key = (r) => (r.rule.where === 'everywhere' ? '0' : r.rule.where === 'channel' ? `1${r.conversation}\n${r.rule.channel}` : `2${r.conversation}\n${r.rule.channel}\n${r.rule.thread}`);
-    const out = new Map();
-    for (const r of [...rs].sort((a, b) => key(a).localeCompare(key(b)) || a.name.localeCompare(b.name))) {
-      if (!out.has(key(r))) out.set(key(r), { rule: r, rules: [] });
-      out.get(key(r)).rules.push(r);
-    }
-    return [...out.values()];
-  }
-  function heading({ rule: r }) {
-    const h = make('div', 'fa-grp');
-    if (r.rule.where === 'everywhere') h.append(make('b', '', 'Every channel'));
-    else if (r.rule.where === 'channel') h.append(make('b', '', r.conversation));
-    else h.append(make('span', '', 'Thread'), make('b', '', `${r.conversation} › ${r.thread || (r.reach === 'this thread' ? 'this thread' : started(r))}`));
-    h.lastChild.title = h.lastChild.textContent;
-    return h;
-  }
+  // where is where the rule r reaches, as its row says it: every
+  // channel, its channel, or its channel and its thread.
+  const where = (r) => (r.rule.where === 'everywhere' ? 'Every channel' : r.rule.where === 'channel' ? r.conversation
+    : `${r.conversation} › ${r.thread || (r.reach === 'this thread' ? 'this thread' : started(r))}`);
   // rowOf is the row of the rule id, made once: its elements stay while
   // the dialog is open, so a press lands on what he aimed at.
   function rowOf(id) {
@@ -145,36 +135,36 @@
     }
     const acts = make('span', 'fa-do');
     acts.append(button('fl-btn fa-edit', 'Edit'), button('fl-btn fa-remove', 'Remove'));
-    row.append(make('span', 'fa-name'), make('span', 'fa-says'), seg, acts);
+    row.append(make('span', 'fa-name'), make('span', 'fa-says'), make('span', 'fa-where'), seg, acts);
     rows.set(id, row);
     return row;
   }
   function word(row, r) {
     row.classList.toggle('fa-off', !r.on);
-    const [name, says, seg] = row.children;
+    const [name, says, reach, seg] = row.children;
     // fit writes the name, cut to its room.
     attr(name, 'data-whole', r.name);
     attr(name, 'title', r.name);
     set(says, r.short);
     attr(says, 'title', r.says);
+    set(reach, where(r));
+    attr(reach, 'title', where(r));
     attr(seg, 'aria-label', `${r.name}: off or on`);
     for (const b of seg.children) attr(b, 'aria-pressed', String(!!b.dataset.on === r.on));
   }
 
   function draw() {
     const rs = found();
+    // In the order of his rules.
     const next = [];
-    for (const g of grouped(rs)) {
-      next.push(heading(g));
-      for (const r of g.rules) {
-        word(rowOf(r.id), r);
-        next.push(rows.get(r.id));
-      }
+    for (const r of rs) {
+      word(rowOf(r.id), r);
+      next.push(rows.get(r.id));
     }
     const q = field.value.trim();
     if (!rs.length) next.push(make('p', 'fa-none', all().length ? `No rule matches “${q}”.` : 'No rules yet. To make one, press New rule, or open More on a message and choose “Fold messages like this…”.'));
-    // In place: a row keeps its element; the headings between them are
-    // words alone.
+    // In place: a row keeps its element; the line that says there is
+    // none is words alone.
     const same = next.length === list.children.length && next.every((el, i) => (el.matches('.fa-row') ? list.children[i] === el : list.children[i].textContent === el.textContent && list.children[i].className === el.className));
     if (!same) list.replaceChildren(...next);
     for (const id of [...rows.keys()]) if (!ruleOf(id)) rows.delete(id);
@@ -219,6 +209,7 @@
     slk.settings?.close();
     slk.foldlist.close();
     at = { want: again?.rule || '', last: '', mine: false };
+    drags();
     field.value = '';
     rows.clear();
     if (!shade.isConnected) document.body.append(shade);
@@ -286,6 +277,21 @@
     at.mine = true;
     said().undo(t);
   };
+  // move takes the rule id by places up (-1) or down (1) among the
+  // rules the list shows.
+  function move(id, by) {
+    const ids = shownRows().map((el) => el.dataset.rule);
+    return slk.foldrules.moveRule(said(), id, ids, ids.indexOf(id) + by);
+  }
+  // drags has the list's rows dragged, from the first time it opens
+  // (foldrules.js runs after this script). A row is held by its words;
+  // a press on one of its buttons is that button's.
+  let dragged = false;
+  function drags() {
+    if (dragged) return;
+    dragged = true;
+    slk.foldrules.dragRules({ root: panel, list, rowsOf: shownRows, says: said, press: ':not(*)' });
+  }
   // leaveFor closes the dialog for the rule's dialog, which comes back
   // to it: openIt(back) opens that one.
   function leaveFor(openIt) {
@@ -381,7 +387,10 @@
     // On a button Tab brought the cursor to, Enter and Space press it.
     if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.fa-head button')) return;
     const id = kb.el()?.dataset.rule;
-    const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[e.key];
+    // K and J carry the cursor's rule up and down; with Shift, so do
+    // the arrows.
+    const carry = { J: 1, K: -1, ...(e.shiftKey ? { ArrowDown: 1, ArrowUp: -1 } : {}) }[e.key];
+    const step = carry === undefined ? { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[e.key] : undefined;
     const keys = {
       Enter: () => id && turn(id),
       o: () => id && turn(id),
@@ -392,7 +401,11 @@
       '/': () => all().length && slk.cursor(field, null, { scroll: false }),
       Escape: close,
     };
-    if (step !== undefined) {
+    if (carry !== undefined) {
+      stop();
+      // A key held down carries the rule one row (foldlist.js).
+      if (id && !e.repeat) move(id, carry);
+    } else if (step !== undefined) {
       stop();
       kb.move(step);
       mark();
@@ -404,14 +417,17 @@
   }, true);
   layer.mode = slk.mode({
     active: () => !!at,
-    // Where o does the same as Enter, Enter alone shows.
+    // Where o does the same as Enter, Enter alone shows. While a row is
+    // held only Esc works (dragrows.js).
     hints: () => {
+      if (slk.dragRows.held()) return [{ keys: ['Esc'], label: 'Cancel' }];
       if (finding()) return [...(found().length ? [{ keys: ['↵'], label: 'To the list', run: () => toList(null) }] : []), ...(field.value ? [{ keys: ['Esc'], label: 'Clear' }] : [])];
       const r = kb.el() && ruleOf(kb.el().dataset.rule);
       const out = [];
       if (r) out.push({ keys: ['↵'], label: `${r.on ? 'Turn off' : 'Turn on'} in ${r.reach}`, run: () => turn(r.id) });
       if (said().offers()) out.push({ keys: ['u'], label: 'Undo', run: () => undo() });
       if (r) out.push({ keys: ['e'], label: 'Edit', run: () => edit(r.id) }, { keys: ['D'], label: 'Remove', run: () => remove(r.id) });
+      if (r && shownRows().length > 1) out.push({ keys: ['K', 'J'], label: 'Move rule' });
       out.push({ keys: ['n'], label: 'New rule', run: newRule });
       if (all().length) out.push({ keys: ['/'], label: 'Find', run: () => slk.cursor(field, null, { scroll: false }) }, { keys: ['j', 'k'], label: 'Move', dropFirst: true });
       out.push({ keys: ['Esc'], label: 'Close', run: close });

@@ -13,7 +13,7 @@ import (
 
 // counterExempt is every row of pageActions that takes any counter, as
 // its anyCounter says why.
-var counterExempt = []string{gui.ActionAddTheme, gui.ActionCompleteList, gui.ActionDraft, gui.ActionDraftPreview, gui.ActionFoldRulePreview, gui.ActionRemoveFoldRule, gui.ActionRemoveTheme, gui.ActionResetSetting, gui.ActionSaveFoldRule, gui.ActionSetFoldRuleOn, gui.ActionSetSetting, gui.ActionShowPane, gui.ActionUndoFoldRule}
+var counterExempt = []string{gui.ActionAddTheme, gui.ActionCompleteList, gui.ActionDraft, gui.ActionDraftPreview, gui.ActionFoldRulePreview, gui.ActionMoveFoldRule, gui.ActionRemoveFoldRule, gui.ActionRemoveTheme, gui.ActionResetSetting, gui.ActionSaveFoldRule, gui.ActionSetFoldRuleOn, gui.ActionSetSetting, gui.ActionShowPane, gui.ActionUndoFoldRule}
 
 // Every action of the page's names slk's place counter, and slk refuses
 // one that names another (an old one, another slk's, or none) at its one

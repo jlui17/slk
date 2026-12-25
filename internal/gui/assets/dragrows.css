@@ -1,0 +1,24 @@
+/* What every list he drags rows of shows while a row is held
+   (dragrows.js: the pinned sidebar, the rules of Folded messages), in
+   either look: a chip with the row's title beside the pointer, and the
+   slot a drop would take as a blue line with a ring at its left end.
+   The pointer is a closed hand while a drop has somewhere to go; where
+   it has not, the pointer is the no-drop sign and the chip fades: no
+   state is told by colour alone. Both are laid over the page (fixed):
+   they are the body's own children, and would else stand under it and
+   make the page taller. A look that has no --card or --pop-shadow (the
+   slk look) gets the ground and the shadow its floating lists have. */
+.pn-dropline { position: fixed; z-index: 60; height: 2px; border-radius: 1px; background: var(--blue); pointer-events: none; }
+.pn-dropline::before {
+  content: ""; position: absolute; left: -5px; top: -3px; box-sizing: border-box; width: 8px; height: 8px;
+  border: 2px solid var(--blue); border-radius: 50%; background: var(--card, var(--float));
+}
+.pn-dragchip {
+  position: fixed; z-index: 61; box-sizing: border-box; max-width: 260px; padding: 4px 9px; pointer-events: none;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--pop-shadow, 0 12px 40px rgba(0, 0, 0, 0.45));
+  font: 500 13px/18px var(--label-face); color: var(--ink-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext;
+}
+html.pn-nodrop .pn-dragchip { opacity: 0.5; }
+.pn-dropline[hidden], .pn-dragchip[hidden] { display: none; }
+html.pn-dragging, html.pn-dragging * { cursor: grabbing !important; }
+html.pn-dragging.pn-nodrop, html.pn-dragging.pn-nodrop * { cursor: no-drop !important; }

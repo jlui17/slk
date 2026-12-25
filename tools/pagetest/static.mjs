@@ -385,7 +385,7 @@ const passive = {
   scroll: 'follows where a stream is; what it asks of slk is posted alone (look, older, newest); the click guard moves its boxes with his scroll',
   wheel: 'the reader scrolling, which is no act: the click guard knows his scroll from a script\'s',
   pointermove: 'the reader is here, for the last look',
-  pointercancel: 'the browser took the pointer away: a row held in the pinned sidebar is let go (pinneddrag.js), and nothing is sent',
+  pointercancel: 'the browser took the pointer away: a row held in a list he drags rows of (the pinned sidebar, the rules of Folded messages) is let go (dragrows.js), and nothing is sent',
   load: 'an image that loaded may move controls: the click guard measures',
   transitionend: 'a transition that ended may have moved controls: the click guard measures',
   animationend: 'an animation that ended may have moved controls: the click guard measures',
@@ -706,7 +706,7 @@ const overPage = {
   'viewer.js: view': ['viewer'], 'workspaces.js: menu': ['workspaces'],
   'complete.js: pop': "no layer: a box's completion list is its field's own, open only while the box has the cursor, and closes as the cursor leaves the box or on a press outside it and the box",
   'page.js: toastStack': 'no layer: a toast takes no keys and goes by itself, or by its own close button',
-  'pinneddrag.js: el': 'no layer: a drag\'s drop line and chip show only while the mouse button holds a row, take no press and no key, and go when the drag ends',
+  'dragrows.js: el': 'no layer: a drag\'s drop line and chip show only while the mouse button holds a row, take no press and no key, and go when the drag ends',
   'stream.js: notice': 'no layer: the line that says slk is not answering has no control and goes when slk answers',
 };
 const drawnOver = [...scripts].filter(([f]) => f.endsWith('.js')).flatMap(([f, lines]) => [...lines.join('\n').matchAll(/document\.body\.(?:append|prepend|appendChild)\(([\w.]+)/g)].map((m) => `${f}: ${m[1]}`));
@@ -935,7 +935,7 @@ const scrollWriters = [
   ['pinned.js', 'else if (r.bottom > b.bottom - pad) slk.ownScroll(box, (x) => { x.scrollTop += r.bottom - b.bottom + pad; });', 'the pinned sidebar: the same'],
   ['pinned.js', 'if (it === items[0]) slk.ownScroll(box, (x) => { x.scrollTop = 0; });', "a sidebar menu taller than the window, or its list of groups: its top, with its label, while the keyboard is on its first item"],
   ['pinned.js', 'else if (it === items.at(-1)) slk.ownScroll(box, (x) => { x.scrollTop = x.scrollHeight; });', 'a sidebar menu taller than the window, or its list of groups: its end, while the keyboard is on its last item'],
-  ['pinneddrag.js', 'if (by) slk.ownScroll(list, (l) => { l.scrollTop += by; });', "the pinned sidebar's list: a row held near its top or bottom edge scrolls it, a few pixels a frame"],
+  ['dragrows.js', 'if (by) slk.ownScroll(list, (l) => { l.scrollTop += by; });', "a list he drags rows of (the pinned sidebar's, the rules of Folded messages): a row held near its top or bottom edge scrolls it, a few pixels a frame"],
   ['picker.js', 'if (s) slk.ownScroll(s, (x) => { x.scrollTop = top; });', "the picker's preview: the place it had, given back when slk draws the same thread again"],
   ['richview.js', 'if (layer.scrollTop !== area.scrollTop) slk.ownScroll(layer, (l) => { l.scrollTop = area.scrollTop; });', "a box's drawn text (the layer over its textarea): where the textarea's own scroll is, which is his or the browser's"],
   ['session.js', 'const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = endAt(t); });', "the Claude Code panel's transcript: at its newest line while he has it there, and at his G or his press on its button to the end (endAt: at its top while his first message on its way is all it holds and fits)"],
@@ -1243,12 +1243,12 @@ rule("a late click off its aim is refused, unless its press only closed a layer 
 // of a press that became a drag is the drop, and is not judged.
 rule('a mouse release off the control or message its press aimed at (releasedOffAim), or with what it pressed gone or taken out and put back (detached on its aim), is refused at its mouseup (actEnded), unless the press became a drag (drags)', lineOf(pageRaw, /^\s+if \(a\.kind === 'press' && e\.type === 'mouseup' && a\.pointerType === 'mouse' && !a\.refused && !a\.landsNothing && !a\.drags && a\.aim\?\.on && \(a\.aim\.detached \|\| releasedOffAim\(a\)\)\) refuse\(a\);$/) < 0 ? ['page.js: no such refusal'] : []);
 // A drag's release is no click on the row it pressed: the click the
-// browser makes of it passes the gate unjudged (pinneddrag.js swallows
-// it), and pinneddrag.js says so when the drag starts.
-rule('the click of a press that became a drag is not judged against its aim (aimed), and pinneddrag.js marks the press when the drag starts (slk.pressDrags)', [
+// browser makes of it passes the gate unjudged (dragrows.js swallows
+// it), and dragrows.js says so when the drag starts.
+rule('the click of a press that became a drag is not judged against its aim (aimed), and dragrows.js marks the press when the drag starts (slk.pressDrags)', [
   ...(lineOf(pageRaw, /^\s+if \(a\.landsNothing \|\| a\.drags\) return true;$/) < 0 ? ['page.js: aimed judges the click of a press that became a drag'] : []),
   ...(lineOf(pageRaw, /^\s+if \(act\?\.kind === 'press' && !act\.released\) act\.drags = true;$/) < 0 ? ['page.js: slk.pressDrags does not mark the open press'] : []),
-  ...(lineOf(raw('pinneddrag.js'), /^\s+slk\.pressDrags\(\);$/) < 0 ? ['pinneddrag.js: start does not call slk.pressDrags'] : []),
+  ...(lineOf(raw('dragrows.js'), /^\s+slk\.pressDrags\(\);$/) < 0 ? ['dragrows.js: start does not call slk.pressDrags'] : []),
 ]);
 // S9: a finger lifted off its aim is refused at its pointerup, where it
 // lifted (the touch holds its pointerdown's element as the target), before
@@ -2262,6 +2262,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   const inALayer = 'in a layer or a field, where the list of actions does not open';
   const onAButton = "the browser's own Enter or Space on the message box's button that has the cursor: the list of actions takes the cursor from a button before it reads its rows (palette.js, open)";
   const optionsTogether = "the Claude Code panel's options, whose keys the line names together: each option's menu is a row of its own (slk.more in session.js)";
+  const moveARule = "the two keys that move the cursor's rule up and down in a list of Folded messages' rules, named together: one press on the hint could say neither way, and they work in a layer, where the list of actions does not open";
   const labelOnlyForNow = [
     ['session.js', "'m', 'p'", optionsTogether],
     ['session.js', "'m', 'p', 'b'", optionsTogether],
@@ -2278,6 +2279,8 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
     ['box.js', "'↵'", onAButton],
     ['forms.js', "'↵'", inALayer],
     ['edit.js', "'↵'", "the browser's own Enter on an edit's Save or Cancel that has the cursor, where no page key acts and the list of actions does not open (page.js)"],
+    ['foldlist.js', "'K', 'J'", moveARule],
+    ['foldall.js', "'K', 'J'", moveARule],
   ];
   const bare = [];
   for (const [f, lines] of scripts) {
