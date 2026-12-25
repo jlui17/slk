@@ -288,13 +288,13 @@ behavior('session-host/exit-says-why-with-last-stderr', 'when claude exits by it
 });
 
 // A claude that leaves a program running in its group and writes that
-// program's pid down. It exits by itself when its first message says
-// "leave now", and otherwise once its input ends.
+// program's pid down. It exits by itself at the line of its input that
+// says "leave now" (its first message, after however many requests the
+// host sends before it), and otherwise once its input ends.
 const LEAVES_A_PROGRAM = `#!/bin/sh
 sleep 987 </dev/null >/dev/null 2>&1 &
 echo $! >>"$0.left"
-case "$(head -n 2)" in *"leave now"*) exit 0 ;; esac
-cat >/dev/null
+while read -r line; do case "$line" in *"leave now"*) exit 0 ;; esac; done
 `;
 
 behavior('session-host/leftover-children-go-with-the-session', 'when claude exits, stopped or by itself, the host kills what is left of the session\'s group of programs', async (t) => {
