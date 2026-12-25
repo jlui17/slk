@@ -70,8 +70,10 @@ export async function asPage(w, app) {
   return async (name) => (await app.http({ path: `/part/${name}`, headers })).body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 }
 
-// A request that changes something at Slack, by its method's name.
-const WRITES = /post|update|delete|\.add|remove|mark|join|leave|\.set|\.open|\.close|invite|kick|archive|rename|upload|schedule|create/i;
+// A request that changes something at Slack, by its method's name. A
+// method that marks is one whose last word begins so (conversations.mark):
+// bookmarks.list, which slk asks as it starts, reads.
+const WRITES = /post|update|delete|\.add|remove|\.mark|join|leave|\.set|\.open|\.close|invite|kick|archive|rename|upload|schedule|create/i;
 
 // written is the methods slk asked Slack for since the request numbered
 // since that change something there.
