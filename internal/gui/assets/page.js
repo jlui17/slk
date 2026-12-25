@@ -1458,7 +1458,6 @@ function shownStamp() {
 // For a still rule a part keeps of its own (session.js: the box's button).
 slk.shownStamp = shownStamp;
 let controlSel = 'a[href], button, input, select, textarea, label, summary';
-let outsideMsgSel = '';
 // The stylesheet's own controls: every rule that gives the pointer cursor.
 // slk.controlRules lists, for tools/pagetest, each rule taken: its file
 // and its selectors.
@@ -1515,7 +1514,6 @@ function readControlRules() {
     } catch {}
   }
   controlSel = [controlSel, ...sels].join(', ');
-  outsideMsgSel = `:is(${controlSel}):not(article.msg *)`;
 }
 readControlRules();
 // afterPress runs fn once his press ends, or now when no button is down:
@@ -1707,6 +1705,33 @@ const isFresh = (el) => {
   for (let n = el; n; n = n.parentNode) if (fresh.has(n)) return true;
   return false;
 };
+// A block is what a long scroller is made of: a message of a stream, or a
+// line or a text of the Claude Code transcript, or one piece of the work
+// of a turn that is open there (the turn as one block would be searched
+// whole for as long as it runs; one that is shut shows its line alone, and
+// is one block). Blocks hold thousands of controls, most far off, so measure
+// looks into those in view alone. No block holds another.
+const blockSel = 'article.msg, .sp-scroll > :not(.sp-turnfold[open]), .sp-turnfold[open] > .sp-turnwork > *';
+// controlsOutside is every control that lies in none of blocks. It asks
+// for the controls of the page around them piece by piece: one query of
+// the whole page with the blocks left out still walks every element in
+// them.
+function controlsOutside(blocks) {
+  const skip = new Set(blocks);
+  const around = new Set(); // every element that holds a block
+  for (const b of blocks) for (let n = b.parentElement; n && !around.has(n); n = n.parentElement) around.add(n);
+  const out = [];
+  const take = (el) => {
+    for (const c of el.children) {
+      if (skip.has(c)) continue;
+      if (c.matches(controlSel)) out.push(c);
+      if (around.has(c)) take(c);
+      else out.push(...c.querySelectorAll(controlSel));
+    }
+  };
+  take(document.documentElement);
+  return out;
+}
 // scrolledByScript says whether a script scrolled what holds el in the
 // last clickStill ms, at t.
 const scrolledAt = (el) => {
@@ -1785,11 +1810,16 @@ function measure(t) {
     return !c || (b[2] > c[0] && b[0] < c[2] && b[3] > c[1] && b[1] < c[3]);
   };
   const seen = (el, b) => inView(b) && shows(el, b);
-  // The controls in view: those outside messages, and the messages in
-  // view with theirs (a stream holds thousands of controls, most far off).
+  // The controls in view: those outside every block (blockSel), and the
+  // blocks in view with theirs.
   const pins = new Map();
-  const els = [...document.querySelectorAll(outsideMsgSel)];
-  for (const m of document.querySelectorAll('article.msg')) if (inView(boxOf(m))) els.push(m, ...m.querySelectorAll(controlSel));
+  const blocks = document.querySelectorAll(blockSel);
+  const els = controlsOutside(blocks);
+  for (const b of blocks) {
+    if (!inView(boxOf(b))) continue;
+    if (isMsg(b) || b.matches(controlSel)) els.push(b);
+    els.push(...b.querySelectorAll(controlSel));
+  }
   for (const el of els) {
     const box = boxOf(el);
     if (!inView(box)) continue;

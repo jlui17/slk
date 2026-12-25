@@ -38,6 +38,7 @@ button
 button-answer
 still-bless
 still-unseen
+guard-long-transcript
 chosen
 still-wheel-keep
 questions-late

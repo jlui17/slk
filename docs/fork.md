@@ -7302,7 +7302,27 @@ The frame (`index.html`, `page.css`, `page.js`):
     1,000 messages with ten arriving it measures at most once an
     arrival, 3 to 6 ms each on average and 7.5 ms at the slowest seen,
     as it walks only the controls outside messages and in the messages
-    in view; a fast wheel scroll of 30 turns measures at most once a
+    in view, and since 2026-12-24 the Claude Code transcript's blocks
+    the same way (`blockSel`): with a transcript of 12,000 elements a
+    measure costs 1.2 to 1.6 times one with a short transcript, where it
+    cost 2.8 to 3.9 times, several times a letter typed. The
+    work of a turn that is open is blocks of its own, one a piece: as one
+    block a turn running with 9,400 elements was searched whole, 4.4 to
+    4.8 times the short transcript's measure, and is now 1.9 to 2.1
+    times. A turn that is shut is one block: with its pieces as blocks
+    too, each measure asked for the box of work the page does not show,
+    and 60 shut turns of 12 pieces cost 17 ms where they cost 12. One block in
+    view is still searched whole, and a text of 12,160 elements costs
+    10.4 ms a measure. A block
+    out of view is skipped with all it holds, which is right only while
+    no control lies above or below its block. `guard-long-transcript.mjs`
+    holds the times (under 2, and 3 for the long turn), that at every 43 px of four transcripts
+    with their folds open, in two window sizes, the guard measures what
+    one search of the whole page finds in view (what holds `blockSel`
+    and `controlsOutside` as they are written), that with the folds shut
+    whatever the guard leaves out is hidden, that a measure asks for no
+    box inside a shut turn out of view, and that no control of
+    any session fixture lies above or below its block; a fast wheel scroll of 30 turns measures at most once a
     frame, each measure asked by his scroll or by the action bar
     following the message under the pointer: 30 or 31 measures, the
     31st when the bar moves in a frame after the scroll's, 3 to 6 ms

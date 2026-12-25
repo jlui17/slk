@@ -67,6 +67,7 @@ const reach = (file, seen = new Set()) => {
 // lists (tree: with every folder below it), or none with the reason it
 // is no folder of the repository. One the script cannot place fails it.
 const placedByHand = {
+  "tools/pagetest/guard-long-transcript.mjs fixture('session')": { at: 'tools/pagetest/fixture/session', tree: true, why: 'it reads the session.html of every folder there' },
   'tools/pagetest/static.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
   'tools/pagetest/files.mjs downloads': { why: "the browser's downloads, in the check's own temp folder" },
   'tools/pagetest/chrome-leaves-no-folder.mjs tmp': { why: "the TMPDIR its check's Chrome ran in, a temp folder of its own" },
