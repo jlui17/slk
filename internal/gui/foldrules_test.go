@@ -76,9 +76,9 @@ func minute(prefix string, m int) string {
 	return prefix + unixTS(foldCorpusStart.Add(durationMinutes(m)))
 }
 
-// With no rule, with rules that are off, and with rules for another
-// place, every row of the thread and of the channel is what it is with
-// no Folded messages at all, to the byte, and the header too.
+// With no rule and with rules for another place, every row of the thread
+// and of the channel is what it is with no Folded messages at all, to
+// the byte, and the header too. (A rule that is off: the next test.)
 //
 // What it is with no Folded messages at all is a kept file: the corpus
 // as the renderer drew it before it knew of rules. A change to how any
@@ -96,7 +96,6 @@ func TestFolds_WithNoRuleThatReachesEveryRowIsAsItWas(t *testing.T) {
 		t.Fatal("with no rules a row carries a fold attribute")
 	}
 	for name, folds := range map[string]Folds{
-		"a rule that is off":            foldsOf(reviewRule(func(r *foldrules.Rule) { r.On = false })),
 		"a rule for another channel":    foldsOf(reviewRule(func(r *foldrules.Rule) { r.ChannelID = "C0YARD" })),
 		"a rule for another thread":     foldsOf(reviewRule(func(r *foldrules.Rule) { r.Where, r.ThreadTS = foldrules.WhereThread, "1765400000.000100" })),
 		"a rule slk does not take":      foldsOf(reviewRule(func(r *foldrules.Rule) { r.TextMatches = "(" })),
@@ -109,6 +108,45 @@ func TestFolds_WithNoRuleThatReachesEveryRowIsAsItWas(t *testing.T) {
 		if got, _ := renderChannel(channel); got != wantChannel {
 			t.Errorf("%s: the channel's rows changed", name)
 		}
+	}
+}
+
+// A rule that is off folds nothing: every row is drawn as with no rule.
+// A row it would fold names it, and that is the whole difference. A row
+// that mentions the reader, which it would show whole, does not, and a
+// row a rule that is on folds is that rule's.
+func TestFolds_ARowARuleThatIsOffWouldFoldNamesItAndIsOtherwiseAsItWas(t *testing.T) {
+	thread, _ := foldCorpus()
+	plain, _ := renderThread(thread)
+	thread.Folds = foldsOf(reviewRule(func(r *foldrules.Rule) { r.On = false }))
+	part, _ := renderThread(thread)
+	rows := rowsOf(part)
+
+	var would []string
+	for _, id := range rows.ids {
+		if got, ok := rows.fold(id, foldWouldAttr); ok {
+			if got != "3f9a1c2e" {
+				t.Errorf("row %s names %q as the rule that would fold it", id, got)
+			}
+			would = append(would, id)
+		}
+	}
+	want := []string{minute("m-", 8), minute("m-", 9), minute("m-", 10), minute("m-", 14), minute("m-", 20)}
+	if strings.Join(would, " ") != strings.Join(want, " ") {
+		t.Errorf("the rows the rule would fold are\n%v, want the ones it folds when on:\n%v", would, want)
+	}
+	if got := strings.ReplaceAll(part, ` data-fold-would="3f9a1c2e"`, ""); got != plain {
+		t.Error("with the rule off a row differs from itself with no rule by more than the rule's name")
+	}
+	if len(rows.folded()) != 0 {
+		t.Errorf("with the rule off the rows %v are folded", rows.folded())
+	}
+
+	// On, the rule's rows are its own and none says "would".
+	thread.Folds = foldsOf(reviewRule(nil), reviewRule(func(r *foldrules.Rule) { r.ID, r.On = "0ff00001", false }))
+	part, _ = renderThread(thread)
+	if strings.Contains(part, foldWouldAttr) {
+		t.Error("a row a rule that is on matches names a rule that is off too")
 	}
 }
 
@@ -440,16 +478,22 @@ func TestPlainOfBody(t *testing.T) {
 
 // The parts the page's checks of Folded messages draw
 // (tools/pagetest/foldrules.mjs): the story's thread with its rule and
-// without, its header and its New line.
+// turned off (each row names the rule that would fold it) and with no
+// rule, its header and its New line.
 //
 //	tools/go.sh test ./internal/gui -run TestFoldRulesFixtures -args -write-fixtures
 func TestFoldRulesFixtures(t *testing.T) {
 	thread, state := foldStory()
-	off, _ := renderThread(thread)
-	thread.Folds = Folds{Rules: foldrules.Compile([]foldrules.Rule{foldStoryRule()})}
+	none, _ := renderThread(thread)
+	rule := foldStoryRule()
+	thread.Folds = Folds{Rules: foldrules.Compile([]foldrules.Rule{rule})}
 	on, _ := renderThread(thread)
+	rule.On = false
+	thread.Folds = Folds{Rules: foldrules.Compile([]foldrules.Rule{rule})}
+	off, _ := renderThread(thread)
 	checkFixture(t, "foldrules", "thread.html", on)
 	checkFixture(t, "foldrules", "thread-off.html", off)
+	checkFixture(t, "foldrules", "thread-none.html", none)
 	checkFixture(t, "foldrules", "head.html", renderHead(thread))
 	checkFixture(t, "foldrules", "thread-state.html", renderThreadState(state))
 	_, channel := foldCorpus()

@@ -32,10 +32,15 @@ type pageFoldRules struct {
 	// readFailed is the workspace whose rules could not be read last:
 	// the failure is logged once, not on every draw.
 	readFailed string
-	// last is the page's last change to the rules, which its Undo takes
-	// back, and changes numbers them (threadpage_foldpage_fork.go). Any
-	// write of a rule after it, the command line's too, ends it.
-	last    foldChange
+	// undo is the page's changes to the rules that an Undo can still
+	// take back, the newest last, and changes numbers them
+	// (threadpage_foldpage_fork.go). It is in memory only. The newest
+	// is taken back first, and then the one before it is offered again:
+	// the rules are then as that change left them. A write of a rule
+	// that is none of these (the command line's, a change in another
+	// workspace) ends them all: the newest's gen is then no longer the
+	// rules'.
+	undo    []foldChange
 	changes uint64
 	// kept is the column the dialog's last count read
 	// (threadpage_foldkept_fork.go).
@@ -84,7 +89,6 @@ func (a *App) foldRulesChanged(team string) {
 	f := &a.threadPage.folds
 	delete(f.sets, team)
 	f.gen++
-	f.last = foldChange{}
 }
 
 // The rules are read and written for the workspace their caller names:

@@ -1,0 +1,86 @@
+/* The list of the rules that fold messages here (foldlist.js): a menu
+   under the count in a column's header, in More's look. A row is a box
+   with a check, the rule's name, what it does here and how far it
+   reaches, and at its right the room of its two buttons, which show on
+   the cursor's row.
+
+   Colour rule: nothing here means anything by colour alone. A check
+   stands beside words that say the same ("18 folded", "18 shown"); a
+   rule that is off says "Off" or stands under "Turned off", dimmed and
+   with no box. */
+.fl-pop {
+  position: fixed; z-index: 15; box-sizing: border-box; width: 604px; max-width: calc(100vw - 16px); padding: 5px;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  font-family: var(--label-face); outline: 0;
+}
+.fl-pop[hidden] { display: none; }
+.fl-pop button { text-align: left; cursor: pointer; }
+/* The heading, and beside it what the last change did, with Undo: the
+   line takes room nothing else has (foldrules.js, sayer), and the head
+   is one height with it and without, so no row moves when it comes. */
+.fl-head { display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 36px; padding: 4px 9px 5px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font: 600 12.5px/18px var(--label-face); color: var(--ink-name); white-space: nowrap; }
+.fl-head > .fl-title { flex: none; }
+.fl-head > .fm-said { margin-left: auto; }
+/* The lower heading, in the weight of the first. */
+.fl-off-head { height: auto; margin: 4px 0; padding-top: 9px; border-top: 1px solid var(--line); border-bottom: 0; }
+/* More rules than fit: the rows scroll under the heading, seven and a
+   half rows of 32 px high so the next row is half in view, and "New rule…" and
+   "All rules…" stay below them. */
+.fl-list { max-height: 240px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.fl-list[hidden], .fl-none[hidden] { display: none; }
+.fl-list.fl-more { box-shadow: inset 0 -10px 8px -9px var(--shade, rgba(0, 0, 0, 0.35)); }
+.fl-row { display: flex; align-items: center; min-height: 32px; border-radius: 8px; }
+.fl-row:hover, .fl-item:hover { background: var(--hover); }
+.fl-row.at, .fl-item.at { background: var(--sel); }
+/* A row's words: the box, the name, the count, the reach. The count is
+   never cut. The name is cut first: it gets what it needs up to 49% of
+   the row, which is about 55% of the room the three have. A reach that
+   names a channel gets what is left: fit (foldlist.js) leaves it out
+   where less than its least fits (.fl-noreach), and the name then has
+   the room. A reach that names no channel (.fl-short) is short: in the
+   list at its own width it stays whole and the name gives it the room.
+   In a window narrower than the list's width it is cut as the other
+   is, and so left out. fit writes the name and the reach cut to their
+   room, so neither draws an ellipsis itself. */
+.fl-main { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: 15px fit-content(49%) auto minmax(0, 1fr); column-gap: 9px; align-items: center; min-height: 32px; padding: 0 9px; white-space: nowrap; }
+.fl-main.fl-short { grid-template-columns: 15px minmax(0, auto) auto auto; justify-content: start; }
+.fl-main.fl-noreach { grid-template-columns: 15px minmax(0, auto) auto; justify-content: start; }
+.fl-name { overflow: hidden; font: 500 13.5px/20px var(--label-face); color: var(--ink-name); }
+.fl-n { font: 400 12.5px/18px var(--label-face); color: var(--ink); }
+.fl-reach { margin-left: -5px; overflow: hidden; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.fl-reach[hidden] { display: none; }
+/* A box with a check: these messages are folded here. Empty: shown. A
+   rule that is off has none. */
+.fl-box { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 15px; height: 15px; border: 1.5px solid var(--ink-muted); border-radius: 4px; color: transparent; }
+.fl-box.on { border-color: var(--primary, var(--blue)); background: var(--primary, var(--blue)); color: var(--on-primary, var(--well)); }
+.fl-box svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.fl-off .fl-box { border-color: transparent; }
+/* Every row keeps the room of its two buttons, so its words are cut the
+   same with and without the cursor. */
+.fl-do { flex: none; display: inline-flex; gap: 6px; padding-right: 6px; visibility: hidden; }
+.fl-row.at .fl-do { visibility: visible; }
+.fl-btn, .fm-said-undo {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 7px;
+  background: var(--card, transparent); font: 500 12px/1 var(--label-face); color: var(--ink-name); white-space: nowrap;
+}
+.fl-btn:hover, .fm-said-undo:hover { background: var(--hover); }
+/* "Turn off rule" and "Turn on rule" are one width, so the second
+   press lands where the first did. */
+.fl-onoff { justify-content: center; min-width: 92px; }
+/* A rule that is off: dimmed, in the muted ink that still reads on the
+   cursor's ground. */
+.fl-off .fl-name, .fl-off .fl-n { font-weight: 400; color: var(--ink-muted); }
+.fl-none { margin: 0; padding: 4px 9px 8px; font: 400 13px/19px var(--label-face); color: var(--ink-muted); }
+.fl-sep { height: 1px; margin: 4px 0; background: var(--line); }
+.fl-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 9px; border-radius: 8px; font: 400 13.5px/20px var(--label-face); color: var(--ink-name); }
+.fl-item > span { flex: 1; }
+
+/* A menu as every menu of the t3 look is: its card, its rows of 32 px,
+   the row under the pointer and the row the keys are on
+   (tools/pagetest/static.mjs, controlKinds). */
+[data-look="t3"] {
+  .fl-pop { background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--pop-shadow); }
+  .fl-row, .fl-item { border-radius: 8px; min-height: 32px; }
+  .fl-row:hover, .fl-item:hover { background: var(--hover); }
+  .fl-row.at, .fl-item.at { background: var(--sel); }
+}

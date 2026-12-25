@@ -336,7 +336,7 @@
       }
       b.append(text);
       if (r.key) b.append(slk.keyCap(r.key));
-      b.addEventListener('click', () => run(r));
+      b.addEventListener('click', (e) => run(r, e));
       pop.append(b);
     }
     // The keyboard starts on the view's first row: a menu just opened
@@ -382,10 +382,11 @@
   }
 
   // run closes the menu and does what row r does, unless it opens
-  // another view of the menu.
-  function run(r) {
+  // another view of the menu. The row gets the click that ran it (Enter
+  // clicks the cursor's row), and nothing when its letter ran it.
+  function run(r, click) {
     const view = at.view;
-    r.run();
+    r.run(click);
     if (at && at.view === view) close();
     slk.keyline();
   }

@@ -212,6 +212,79 @@ func Sentence(r Rule, conversation string) string {
 	return strings.ToUpper(says[:1]) + says[1:] + ", " + whereWords(r, conversation) + "."
 }
 
+// Short says what r matches in a few words, for a list of many rules:
+// `sender is “Customs feed” · text starts with “Holds today” · from an
+// app`. The sender is first, then what the text must be, then what most
+// rules share, so two rules that differ do so early in the line. It
+// says nothing of where r applies: a list groups its rules by that.
+func Short(r Rule) string {
+	var parts []string
+	if r.SenderStarts != "" {
+		parts = append(parts, "sender starts with “"+r.SenderStarts+"”")
+	}
+	if r.SenderIs != "" {
+		parts = append(parts, "sender is “"+r.SenderIs+"”")
+	}
+	if r.TextStarts != "" {
+		parts = append(parts, "text starts with “"+r.TextStarts+"”")
+	}
+	if r.TextContains != "" {
+		parts = append(parts, "text contains “"+r.TextContains+"”")
+	}
+	if r.TextMatches != "" {
+		parts = append(parts, "text matches “"+r.TextMatches+"”")
+	}
+	if r.FromApp {
+		parts = append(parts, "from an app")
+	}
+	if r.FromAnotherChannel {
+		parts = append(parts, "sent from another channel")
+	}
+	return strings.Join(parts, " · ")
+}
+
+// reachTitle is the most characters of a thread's title that Reach
+// shows.
+const reachTitle = 26
+
+// Reach says where r applies as the page says it after "in" and "for":
+// "#dock-scheduler", "every channel", "this thread", "the thread
+// “Planner database: nightly…”", "one thread of #deploys". conversation
+// is r's as slk names it. For a rule of one thread, here says the
+// reader has that thread open, and title is the title slk has for it,
+// "" for none: cut at a word, it names a thread that is not open.
+func Reach(r Rule, conversation, title string, here bool) string {
+	if conversation == "" {
+		conversation = r.ChannelID
+	}
+	switch {
+	case r.Where == WhereEverywhere:
+		return "every channel"
+	case r.Where != WhereThread:
+		return conversation
+	case here:
+		return "this thread"
+	case title != "":
+		return "the thread “" + cutAtWord(title, reachTitle) + "”"
+	}
+	return "one thread of " + conversation
+}
+
+// cutAtWord is s when it has at most most characters, else its words
+// that fit in most, then "…": the last word that does not fit goes
+// whole, and a first word longer than most is cut inside.
+func cutAtWord(s string, most int) string {
+	chars := []rune(s)
+	if len(chars) <= most {
+		return s
+	}
+	cut := string(chars[:most+1])
+	if at := strings.LastIndex(cut, " "); at > 0 {
+		return strings.TrimRight(cut[:at], " ") + "…"
+	}
+	return string(chars[:most]) + "…"
+}
+
 // whereWords says where r applies.
 func whereWords(r Rule, conversation string) string {
 	if conversation == "" {

@@ -103,6 +103,8 @@ press-into-view
 fold
 foldrules
 foldrules-search
+foldlist
+foldall
 containers
 groups
 layers-given-back

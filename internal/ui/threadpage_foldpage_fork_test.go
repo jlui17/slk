@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"testing"
@@ -118,7 +119,7 @@ func TestPageFoldRules_SaveTurnRemoveAndUndoEach(t *testing.T) {
 		t.Fatalf("rows folded before any rule: %q", got)
 	}
 	got := foldPost(t, a, pageURL, "save-fold-rule", "s1", "T1", `,"rule":`+tillRule)
-	if !strings.Contains(got, `data-state="done"`) || !strings.Contains(got, `"said":"Till checks saved · 2 folded"`) || !strings.Contains(got, `"undo":1`) {
+	if !strings.Contains(got, `data-state="done"`) || !strings.Contains(got, `"said":"Till checks saved · 2 folded"`) || !strings.Contains(got, `"undo":1`) || !strings.Contains(got, `"rule":"00000001"`) {
 		t.Fatalf("the save's outcome: %s", got)
 	}
 	if got := folded(t, pageURL); got != "2.0 3.0" {
@@ -131,7 +132,7 @@ func TestPageFoldRules_SaveTurnRemoveAndUndoEach(t *testing.T) {
 	}
 
 	got = foldPost(t, a, pageURL, "set-fold-rule-on", "o1", "T1", `,"rule_id":"00000001","on":false`)
-	if !strings.Contains(got, `"said":"Till checks is off"`) || !strings.Contains(got, `"undo":2`) || folded(t, pageURL) != "" {
+	if !strings.Contains(got, `"said":"Till checks is off in #C1"`) || !strings.Contains(got, `"undo":2`) || folded(t, pageURL) != "" {
 		t.Errorf("turned off: %s; folded %q", got, folded(t, pageURL))
 	}
 	if got := foldPost(t, a, pageURL, "undo-fold-rule", "u1", "T1", `,"change":1`); !strings.Contains(got, `data-state="refused"`) || !strings.Contains(got, "nothing to undo") {
@@ -190,6 +191,22 @@ func TestPageFoldRules_ARefusedSaveKeepsNothing(t *testing.T) {
 	}
 	if len(rows.rules) != 0 {
 		t.Errorf("a refused save kept a rule: %v", rows.rules)
+	}
+}
+
+// A turn or a removal of a rule slk no longer keeps is refused with the
+// field "id": the page then says the rule by the name it still shows
+// (assets/foldrules.js, sayer), where slk can only name the id.
+func TestPageFoldRules_AChangeToARuleSlkNoLongerKeepsIsRefusedForItsID(t *testing.T) {
+	a, _, pageURL := foldPageApp(t)
+	for id, c := range map[string][2]string{
+		"o1": {"set-fold-rule-on", `,"rule_id":"0000beef","on":false`},
+		"r1": {"remove-fold-rule", `,"rule_id":"0000beef"`},
+	} {
+		got := foldPost(t, a, pageURL, c[0], id, "T1", c[1])
+		if !strings.Contains(got, `data-state="refused"`) || !strings.Contains(got, `"field":"id"`) || !strings.Contains(got, "0000beef") {
+			t.Errorf("%s of a rule slk does not keep: %s", c[0], got)
+		}
 	}
 }
 
@@ -320,5 +337,187 @@ func TestPageFoldRules_UndoNumbersDoNotRepeatAcrossARestart(t *testing.T) {
 	}
 	if got := foldPost(t, a, pageURL, "undo-fold-rule", "u2", "T1", `,"change":`+now); !strings.Contains(got, `data-state="done"`) || len(rows.rules) != 0 {
 		t.Errorf("the Undo of this slk's change: %s; kept %v", got, rows.rules)
+	}
+}
+
+// Undo takes back more than the page's last change. After two rules are
+// removed one after the other, the first Undo brings back the second
+// and its outcome says the first removal again, with that change's
+// number; a second Undo, of that number, brings back the first. The
+// store then holds every rule as it was before the removals, the third
+// rule untouched, and nothing else. An Undo of the older change while
+// the newer one stands is refused, and a write that is none of the
+// page's (the command line's) ends every Undo kept.
+// A rule says how far it reaches, in the rules part and in what the
+// page says when it is turned off or on: its conversation, every
+// channel, and for a rule of one thread "this thread" while slk has
+// that thread open, and the thread by its place once it has not.
+func TestPageFoldRules_ARuleSaysHowFarItReaches(t *testing.T) {
+	a, _, pageURL := foldPageApp(t)
+	for i, where := range []string{`"where":"channel","channel":"C1"`, `"where":"everywhere"`, `"where":"thread","channel":"C1","thread":"1.0"`} {
+		rule := strings.Replace(tillRule, `"where":"channel","channel":"C1"`, where, 1)
+		rule = strings.Replace(rule, `"name":"Till checks"`, fmt.Sprintf(`"name":"Rule %d","text_contains":"word %d"`, i+1, i+1), 1)
+		if got := foldPost(t, a, pageURL, "save-fold-rule", fmt.Sprintf("s%d", i), "T1", `,"rule":`+rule); !strings.Contains(got, `data-state="done"`) {
+			t.Fatalf("save %d: %s", i+1, got)
+		}
+	}
+	list := fetchPart(t, pageURL, "fold-rules")
+	for _, want := range []string{`data-name="Rule 1" data-on="1" data-conversation="#C1" data-thread-title="" data-reach="#C1"`, `data-name="Rule 2" data-on="1" data-conversation="" data-thread-title="" data-reach="every channel"`, `data-name="Rule 3" data-on="1" data-conversation="#C1" data-thread-title="" data-reach="this thread"`} {
+		if !strings.Contains(list, want) {
+			t.Errorf("the rules part lacks %s:\n%s", want, list)
+		}
+	}
+	for id, want := range map[string]string{"00000001": "Rule 1 is off in #C1", "00000002": "Rule 2 is off in every channel", "00000003": "Rule 3 is off in this thread"} {
+		if got := foldPost(t, a, pageURL, "set-fold-rule-on", "o"+id, "T1", `,"rule_id":"`+id+`","on":false`); !strings.Contains(got, `"said":"`+want+`"`) {
+			t.Errorf("turning %s off says %s, want %q", id, got, want)
+		}
+	}
+	// With the thread closed, its rule is one of a thread slk does not
+	// show: the part is drawn again and names the thread by its place.
+	a.threadVisible = false
+	a.Update(threadPageNoopMsg{})
+	if list := fetchPart(t, pageURL, "fold-rules"); !strings.Contains(list, `data-name="Rule 3" data-conversation="#C1" data-thread-title="" data-reach="one thread of #C1"`) {
+		t.Errorf("with the thread closed the rules part does not name the thread by its place:\n%s", list)
+	}
+}
+
+func TestPageFoldRules_UndoTakesBackTwoRemovalsInOrder(t *testing.T) {
+	a, rows, pageURL := foldPageApp(t)
+	foldPost(t, a, pageURL, "save-fold-rule", "s1", "T1", `,"rule":`+tillRule)
+	foldPost(t, a, pageURL, "save-fold-rule", "s2", "T1", `,"rule":{"name":"Owen","on":true,"where":"everywhere","sender_is":"Owen"}`)
+	foldPost(t, a, pageURL, "save-fold-rule", "s3", "T1", `,"rule":{"name":"Nadia","on":true,"where":"thread","channel":"C1","thread":"1.0","sender_is":"Nadia"}`)
+	before := maps.Clone(rows.rules)
+	if len(before) != 3 {
+		t.Fatalf("three rules to start with: %v", before)
+	}
+
+	got := foldPost(t, a, pageURL, "remove-fold-rule", "r1", "T1", `,"rule_id":"00000001"`)
+	if !strings.Contains(got, `"said":"Till checks removed"`) || !strings.Contains(got, `"undo":4`) {
+		t.Fatalf("the first removal: %s", got)
+	}
+	got = foldPost(t, a, pageURL, "remove-fold-rule", "r2", "T1", `,"rule_id":"00000002"`)
+	if !strings.Contains(got, `"said":"Owen removed"`) || !strings.Contains(got, `"undo":5`) || len(rows.rules) != 1 {
+		t.Fatalf("the second removal: %s; kept %v", got, rows.rules)
+	}
+	if got := foldPost(t, a, pageURL, "undo-fold-rule", "u0", "T1", `,"change":4`); !strings.Contains(got, `data-state="refused"`) || len(rows.rules) != 1 {
+		t.Errorf("an Undo of the first removal while the second stands: %s; kept %v", got, rows.rules)
+	}
+
+	got = foldPost(t, a, pageURL, "undo-fold-rule", "u1", "T1", `,"change":5`)
+	if !strings.Contains(got, `data-state="done"`) || !strings.Contains(got, `"said":"Till checks removed"`) || !strings.Contains(got, `"undo":4`) {
+		t.Errorf("the Undo of the second removal says the first again, with its number: %s", got)
+	}
+	if rows.rules["T1/00000002"] != before["T1/00000002"] || len(rows.rules) != 2 {
+		t.Errorf("after the first Undo: %v, want the second rule back as it was", rows.rules)
+	}
+	got = foldPost(t, a, pageURL, "undo-fold-rule", "u2", "T1", `,"change":4`)
+	if !strings.Contains(got, `data-state="done"`) {
+		t.Errorf("the Undo of the first removal: %s", got)
+	}
+	if !maps.Equal(rows.rules, before) {
+		t.Errorf("after both Undos the store holds\n%v\nwant what it held before the removals\n%v", rows.rules, before)
+	}
+
+	// Two more removals, then a write from the command line: neither
+	// can be taken back.
+	foldPost(t, a, pageURL, "remove-fold-rule", "r3", "T1", `,"rule_id":"00000001"`)
+	got = foldPost(t, a, pageURL, "remove-fold-rule", "r4", "T1", `,"rule_id":"00000002"`)
+	n := strings.Index(got, `"undo":`)
+	if n < 0 {
+		t.Fatalf("the removal's outcome has no number: %s", got)
+	}
+	if _, err := a.setFoldRuleOn("T1", "00000003", false); err != nil {
+		t.Fatal(err)
+	}
+	kept := maps.Clone(rows.rules)
+	for _, change := range []string{`,"change":9`, `,"change":8`, `,"change":7`, `,"change":6`} {
+		if got := foldPost(t, a, pageURL, "undo-fold-rule", "u"+change, "T1", change); strings.Contains(got, `data-state="done"`) {
+			t.Errorf("an Undo (%s) after a write from the command line: %s", change, got)
+		}
+	}
+	if !maps.Equal(rows.rules, kept) {
+		t.Errorf("a refused Undo changed the store: %v, want %v", rows.rules, kept)
+	}
+}
+
+// The changes an Undo walks back through are the page's own, made one
+// after the other with no other write between. A change from the
+// command line between two of the page's ends the ones before it: the
+// Undo of the later one is done and offers nothing older, and the
+// earlier one, whose rule the command line changed since, cannot be
+// taken back.
+func TestPageFoldRules_AWriteBetweenTwoChangesEndsTheOlderUndo(t *testing.T) {
+	a, rows, pageURL := foldPageApp(t)
+	foldPost(t, a, pageURL, "save-fold-rule", "s1", "T1", `,"rule":`+tillRule)
+	if _, err := a.setFoldRuleOn("T1", "00000001", false); err != nil {
+		t.Fatal(err)
+	}
+	turnedOff := rows.rules["T1/00000001"]
+	got := foldPost(t, a, pageURL, "save-fold-rule", "s2", "T1", `,"rule":{"name":"Owen","on":true,"where":"everywhere","sender_is":"Owen"}`)
+	if !strings.Contains(got, `"undo":2`) || len(rows.rules) != 2 {
+		t.Fatalf("the page's second change: %s; kept %v", got, rows.rules)
+	}
+	got = foldPost(t, a, pageURL, "undo-fold-rule", "u2", "T1", `,"change":2`)
+	if !strings.Contains(got, `data-state="done"`) || strings.Contains(got, `"undo":`) || strings.Contains(got, "Till checks") {
+		t.Errorf("the Undo of the change after the command line's write offers an older one: %s", got)
+	}
+	if got := foldPost(t, a, pageURL, "undo-fold-rule", "u1", "T1", `,"change":1`); !strings.Contains(got, `data-state="refused"`) || !strings.Contains(got, "nothing to undo") {
+		t.Errorf("the Undo of the change before the command line's write: %s", got)
+	}
+	if len(rows.rules) != 1 || rows.rules["T1/00000001"] != turnedOff {
+		t.Errorf("the rules after both: %v, want the first rule as the command line left it (%s)", rows.rules, turnedOff)
+	}
+}
+
+// slk keeps the page's last 16 changes for Undo. After a save and 17
+// turns of the rule, 16 Undos are each done, the 17th is refused, and
+// the rule stands as the first turn left it.
+func TestPageFoldRules_UndoGoesBackSixteenChanges(t *testing.T) {
+	a, rows, pageURL := foldPageApp(t)
+	foldPost(t, a, pageURL, "save-fold-rule", "s1", "T1", `,"rule":`+tillRule)
+	var afterFirstTurn string
+	for i := range 17 {
+		got := foldPost(t, a, pageURL, "set-fold-rule-on", fmt.Sprintf("o%d", i), "T1", fmt.Sprintf(`,"rule_id":"00000001","on":%t`, i%2 == 1))
+		if !strings.Contains(got, fmt.Sprintf(`"undo":%d`, i+2)) {
+			t.Fatalf("turn %d: %s", i+1, got)
+		}
+		if i == 0 {
+			afterFirstTurn = rows.rules["T1/00000001"]
+		}
+	}
+	for n := 18; n > 2; n-- {
+		if got := foldPost(t, a, pageURL, "undo-fold-rule", fmt.Sprintf("u%d", n), "T1", fmt.Sprintf(`,"change":%d`, n)); !strings.Contains(got, `data-state="done"`) {
+			t.Fatalf("the Undo of change %d, one of the last 16: %s", n, got)
+		}
+	}
+	if got := foldPost(t, a, pageURL, "undo-fold-rule", "u2", "T1", `,"change":2`); !strings.Contains(got, `data-state="refused"`) || !strings.Contains(got, "nothing to undo") {
+		t.Errorf("the 17th Undo, of a change slk no longer keeps: %s", got)
+	}
+	if rows.rules["T1/00000001"] != afterFirstTurn {
+		t.Errorf("the rule after 16 Undos: %s, want it as the first turn left it: %s", rows.rules["T1/00000001"], afterFirstTurn)
+	}
+}
+
+// The changes an Undo walks back through are one workspace's. After a
+// change in T1 and one in T2, the Undo in T2 is done and offers nothing
+// of T1's, whose change stays.
+func TestPageFoldRules_AnUndoOffersNothingOfAnotherWorkspace(t *testing.T) {
+	a, rows, pageURL := foldPageApp(t)
+	foldPost(t, a, pageURL, "save-fold-rule", "s1", "T1", `,"rule":`+tillRule)
+	before := rows.rules["T1/00000001"]
+	switchedTo(a)
+	got := foldPost(t, a, pageURL, "save-fold-rule", "s2", "T2", `,"rule":{"name":"Owen","on":true,"where":"everywhere","sender_is":"Owen"}`)
+	if !strings.Contains(got, `data-state="done"`) || !strings.Contains(got, `"undo":2`) || len(rows.ids["T2"]) != 1 {
+		t.Fatalf("the change in T2: %s; kept %v", got, rows.rules)
+	}
+	got = foldPost(t, a, pageURL, "undo-fold-rule", "u2", "T2", `,"change":2`)
+	if !strings.Contains(got, `data-state="done"`) || strings.Contains(got, `"undo":`) || strings.Contains(got, "Till checks") {
+		t.Errorf("the Undo in T2 offers T1's change: %s", got)
+	}
+	if got := foldPost(t, a, pageURL, "undo-fold-rule", "u1", "T2", `,"change":1`); !strings.Contains(got, `data-state="refused"`) {
+		t.Errorf("the Undo of T1's change, asked in T2: %s", got)
+	}
+	if len(rows.rules) != 1 || rows.rules["T1/00000001"] != before {
+		t.Errorf("the rules after it: %v, want only T1's rule as it was (%s)", rows.rules, before)
 	}
 }

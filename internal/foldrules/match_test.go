@@ -137,6 +137,50 @@ func TestCompile_ARuleThatIsOffOrRefusedMatchesNothing(t *testing.T) {
 	}
 }
 
+// A rule that is off folds nothing, and Would names it for a message it
+// would fold: one it reaches and matches, which does not mention the
+// reader. A rule Checked refuses is never named.
+func TestWould_NamesTheFirstRuleThatIsOffAndWouldFoldTheMessage(t *testing.T) {
+	off := review()
+	off.ID, off.On = "0ff00001", false
+	apps := Rule{ID: "0ff00002", Name: "Apps", Where: WhereEverywhere, FromApp: true, Show: ShowStart}
+	refused := review()
+	refused.ID, refused.On, refused.TextMatches = "0ff00003", false, "("
+	s := Compile([]Rule{refused, off, apps})
+
+	if _, ok := s.Match(kiosk, reviewMessage()); ok {
+		t.Fatal("a rule that is off folded a message")
+	}
+	if r, ok := s.Would(kiosk, reviewMessage()); !ok || r.ID != "0ff00001" {
+		t.Errorf("in its channel the review update would be folded by %q (%v), want the first rule that is off", r.ID, ok)
+	}
+	yard := Place{ChannelID: "C0YARDOPS"}
+	if r, ok := s.Would(yard, reviewMessage()); !ok || r.ID != "0ff00002" {
+		t.Errorf("in another channel it would be folded by %q (%v), want the rule for every channel", r.ID, ok)
+	}
+	mention := reviewMessage()
+	mention.MentionsReader = true
+	if r, ok := s.Would(kiosk, mention); ok {
+		t.Errorf("a message that mentions the reader would be folded by %q, want none: it stays whole", r.ID)
+	}
+	person := Message{Sender: "Sam", Text: TextOf("looks right to me")}
+	if r, ok := s.Would(kiosk, person); ok {
+		t.Errorf("a person's message would be folded by %q, want none", r.ID)
+	}
+
+	if !s.OffReaches(kiosk) || !s.OffReaches(yard) || s.Reaches(kiosk) {
+		t.Error("the rules that are off do not reach the places they are for, or count as rules that are on")
+	}
+	only := Compile([]Rule{off})
+	if only.OffReaches(yard) {
+		t.Error("a rule that is off for one channel reaches another")
+	}
+	on := Compile([]Rule{review()})
+	if _, ok := on.Would(kiosk, reviewMessage()); ok || on.OffReaches(kiosk) {
+		t.Error("a rule that is on is named as one that is off")
+	}
+}
+
 func TestMatch_TheFirstRuleThatMatchesNamesTheMessage(t *testing.T) {
 	apps := Rule{Name: "Apps", On: true, Where: WhereEverywhere, FromApp: true, Show: ShowStart}
 	s := Compile([]Rule{review(), apps})
@@ -215,5 +259,40 @@ func TestCountOf_SaysHowManyMatchAndHowManyStayWhole(t *testing.T) {
 	}
 	if none := CountOf(r, msgs[:1]); none.Matches != 0 || none.Sample != nil {
 		t.Errorf("counted %+v over one person's message, want nothing", none)
+	}
+}
+
+// A draw asks Would about every message no rule folds, and the page
+// draws a conversation whole after any change in it: asked again about
+// a message whose text it has read (the same Source), Would answers the
+// same and reads no text.
+func TestWould_RemembersItsAnswerByTheSource(t *testing.T) {
+	off := Rule{ID: "0ff00001", Name: "Staging", Where: WhereEverywhere, TextContains: "to staging", Show: ShowStart}
+	s := Compile([]Rule{off})
+	read := 0
+	say := func(text string) Message {
+		return Message{Sender: "Sam", Source: text, Text: func() string { read++; return text }}
+	}
+	for _, c := range []struct {
+		text string
+		want bool
+	}{{"deployed to staging", true}, {"looks right to me", false}} {
+		read = 0
+		for _, time := range []string{"first", "second", "third"} {
+			if r, ok := s.Would(kiosk, say(c.text)); ok != c.want || (ok && r.ID != off.ID) {
+				t.Errorf("%q, asked the %s time: would be folded by %q (%v), want %v", c.text, time, r.ID, ok, c.want)
+			}
+		}
+		if read != 1 {
+			t.Errorf("%q: its text was read %d times over three asks, want once", c.text, read)
+		}
+	}
+	// With no Source nothing is remembered: the text is read each time.
+	read = 0
+	for range 2 {
+		s.Would(kiosk, Message{Sender: "Sam", Text: func() string { read++; return "deployed to staging" }})
+	}
+	if read != 2 {
+		t.Errorf("a message with no Source was read %d times over two asks, want twice", read)
 	}
 }

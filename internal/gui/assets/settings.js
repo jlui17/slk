@@ -354,8 +354,6 @@
     };
     key(el?.querySelector(':scope > .st-remove'), 'D');
     key(el?.matches('.st-fold') ? null : el?.closest('.st-row')?.querySelector('.st-reset'), 'r');
-    key(el?.querySelector('.st-fold-edit'), 'e');
-    key(el?.querySelector('.st-fold-remove'), 'D');
     if (el && scroll) {
       // The end of the broken files' list (its fold, and the line on the
       // files slk does not read) comes into view with a stop of the list
@@ -615,131 +613,37 @@
 
   // The rules of Folded messages (foldrules.js; docs/fork.md, "Folded
   // messages") are slk's, of the workspace it shows, and no setting:
-  // their section lists each with its name, what it says as slk's
-  // sentence, Off and On, Edit and Remove, under New rule. Enter turns
-  // the cursor's rule on or off, e edits it, D removes it, with no
-  // question: the line under the section's words says what was done,
-  // with Undo (u), until the next change. Closing Settings hands that
-  // Undo to the page's toast.
+  // their section has one row, which says how many there are and how
+  // many are on. Its button, and Enter on it, open All rules
+  // (foldall.js) in Settings' place, where every rule is listed, turned
+  // off and on, edited and removed.
   const foldRules = () => slk.foldrules.rules().list;
-  // foldSaid is what the last change did, { text, undo }, or why slk
-  // did not make it, { why }.
-  let foldSaid = null;
-  const foldOf = (el) => (el?.dataset.stop?.startsWith('fold:') ? el.dataset.stop.slice(5) : '');
+  const foldCount = () => {
+    const n = foldRules().length;
+    return n ? `${n} ${n === 1 ? 'rule' : 'rules'} · ${foldRules().filter((r) => r.on).length} on` : 'No rules yet';
+  };
   function foldSection() {
     const sec = make('section', 'st-sec st-folds');
     sec.dataset.section = 'Folded messages';
-    const grp = make('div', 'st-fold-head');
-    const add = stopOf(make('button', 'st-newrule', 'New rule'), 'fold:new', 'New rule');
-    add.type = 'button';
-    add.tabIndex = -1;
-    add.removeAttribute('role');
-    const said = make('p', 'st-fold-said');
-    said.setAttribute('role', 'status');
-    said.hidden = true;
-    grp.append(make('h3', 'st-h', 'Folded messages'), said, add);
     const card = make('div', 'st-card');
-    for (const r of foldRules()) {
-      const el = stopOf(make('div', 'st-row st-fold'), `fold:${r.id}`, r.name);
-      const line = make('div', 'st-line');
-      const what = make('div', 'st-what');
-      const lab = make('div', 'st-lab');
-      lab.append(make('span', '', r.name));
-      what.append(lab, make('p', 'st-help', r.says));
-      const ctl = make('div', 'st-ctl');
-      const seg = make('div', 'st-seg');
-      seg.setAttribute('role', 'group');
-      seg.setAttribute('aria-label', `${r.name}: off or on`);
-      for (const [on, label] of [['', 'Off'], ['1', 'On']]) {
-        const b = make('button', '', label);
-        b.type = 'button';
-        b.tabIndex = -1;
-        b.dataset.on = on;
-        seg.append(b);
-      }
-      const edit = make('button', 'st-reset st-fold-edit', 'Edit');
-      const remove = make('button', 'st-reset st-fold-remove', 'Remove');
-      for (const b of [edit, remove]) {
-        b.type = 'button';
-        b.tabIndex = -1;
-      }
-      ctl.append(seg, edit, remove);
-      line.append(what, ctl);
-      el.append(line);
-      card.append(el);
-    }
-    if (!foldRules().length) card.append(make('p', 'st-none st-fold-none', 'No rules yet. To make one, open More on a message and choose “Fold messages like this…”.'));
-    sec.append(grp, make('p', 'st-fold-help', 'A message that matches a rule shows as one line where it was sent. Nothing is removed: the line opens in place, search still finds the message, and a message that mentions you always shows whole. A folded message makes its thread unread like any other.'), card);
+    const el = stopOf(make('div', 'st-row st-fold'), 'fold:all', 'Rules');
+    const line = make('div', 'st-line');
+    const what = make('div', 'st-what');
+    const lab = make('div', 'st-lab');
+    lab.append(make('span', '', 'Rules'));
+    what.append(lab, make('p', 'st-help st-fold-count', foldCount()));
+    const ctl = make('div', 'st-ctl');
+    const all = make('button', 'st-reset st-allrules', 'All rules…');
+    all.type = 'button';
+    all.tabIndex = -1;
+    ctl.append(all);
+    line.append(what, ctl);
+    el.append(line);
+    card.append(el);
+    sec.append(make('h3', 'st-h', 'Folded messages'), make('p', 'st-fold-help', 'A message that matches a rule shows as one line where it was sent. Nothing is removed: the line opens in place, search still finds the message, and a message that mentions you always shows whole. A folded message makes its thread unread like any other.'), card);
     return sec;
   }
-  // foldSync puts each rule's state, and what the last change did, on
-  // the section, in place.
-  function foldSync() {
-    for (const r of foldRules()) {
-      const el = body.querySelector(`.st-fold[data-stop="fold:${CSS.escape(r.id)}"]`);
-      if (!el) continue;
-      el.classList.toggle('st-fold-off', !r.on);
-      for (const b of el.querySelectorAll('.st-seg button')) b.setAttribute('aria-pressed', String(!!b.dataset.on === r.on));
-    }
-    const said = body.querySelector('.st-fold-said');
-    if (!said) return;
-    const key = JSON.stringify(foldSaid);
-    if (said.dataset.of !== key) {
-      said.dataset.of = key;
-      said.classList.toggle('st-note', !!foldSaid?.why);
-      // One line, in the heading's row: words too long for it are cut
-      // with an ellipsis, and the pointer on them reads them whole.
-      const words = make('span', 'st-fold-words', foldSaid?.why || (foldSaid ? `${foldSaid.text}.` : ''));
-      words.title = words.textContent;
-      if (foldSaid?.why) said.replaceChildren(make('span', 'st-bang', '!'), words);
-      else if (foldSaid) {
-        const undo = make('button', 'st-reset st-fold-undo', 'Undo');
-        undo.type = 'button';
-        undo.tabIndex = -1;
-        undo.append(cap('u'));
-        said.replaceChildren(words, ...(foldSaid.undo ? [undo] : []));
-      }
-    }
-    said.hidden = !foldSaid;
-  }
-  // foldWrite changes a rule and says in the section's heading row how
-  // it went: there it takes no room from the rules, so the switch he
-  // pressed is where it was for his next press.
-  function foldWrite(fields) {
-    slk.cursor(panel, null, { scroll: false });
-    slk.foldrules.write(fields, (text, undo, why) => {
-      if (!isOpen) return void (why ? slk.toast(why, 'failed') : slk.foldrules.said(text, undo));
-      foldSaid = why ? { why } : { text, undo };
-      draw();
-    });
-  }
-  const foldSet = (id, on) => foldRules().find((r) => r.id === id)?.on !== on && foldWrite({ type: 'set-fold-rule-on', rule_id: id, on });
-  // foldUndo takes the last change back. t is the time of the key that
-  // asks: the Undo it names must have been still for the still time, as
-  // a press on it must (page.js, slk.keyStill), so a u pressed as a
-  // later change's line arrives undoes nothing.
-  const foldUndo = (t) => {
-    const n = foldSaid?.undo;
-    if (!n) return;
-    const b = body.querySelector('.st-fold-undo');
-    if (t !== undefined && b && !slk.keyStill(b, t)) return void slk.toast('That line just changed. Read it, then press u again.', 'refused');
-    foldSaid = null;
-    slk.cursor(panel, null, { scroll: false });
-    slk.foldrules.undo(n);
-    draw();
-  };
-  // A rule that goes takes the cursor's stop with it: the cursor goes to
-  // the rule that takes its place, else to the last of the section.
-  slk.foldrules.heard(() => {
-    if (!isOpen) return;
-    const was = kb.el();
-    const i = was && foldOf(was) ? stops().indexOf(was) : -1;
-    draw();
-    if (i < 0 || kb.el()) return;
-    const all = stops();
-    kb.set((all[i]?.classList.contains('st-fold') ? all[i] : all.findLast((el) => el.dataset.stop.startsWith('fold:'))) || null);
-    mark();
-  });
+  slk.foldrules.heard(() => isOpen && draw());
 
   const labelOf = (s, v) => s.choices.find((c) => c.value === v)?.label || v;
   const themeName = (id) => [...slk.themes.builtin(), ...slk.themes.custom()].find((t) => t.id === id)?.name || id;
@@ -828,13 +732,12 @@
   function draw() {
     const from = JSON.stringify([list.map((s) => [s.key, s.section, s.label, s.help, s.choices]), slk.themes.builtin().map((t) => [t.id, t.both]),
       slk.themes.custom().map((t) => [t.id, t.name, t.appearance, t.vars, t.origin, t.path, t.over, t.redGreen]), slk.themes.skipped(), slk.themes.saved(), slk.themes.folder(), allBroken, failed,
-      foldRules().map((r) => [r.id, r.name, r.says])]);
+      foldCount()]);
     if (from !== drawn) {
       drawn = from;
       build();
     }
     sync();
-    foldSync();
     mark(false);
   }
 
@@ -845,8 +748,8 @@
   const sayOpen = () => way.setAttribute('aria-expanded', String(isOpen));
 
   // open shows Settings, the cursor on the theme the page shows, or with
-  // at on the first stop whose name starts with it ('fold:': the rules
-  // of Folded messages).
+  // at on the first stop whose name starts with it ('fold:': the row of
+  // Folded messages).
   function open(at) {
     if (isOpen) return;
     // Rows that came after it opened would move his keys with no act of
@@ -879,26 +782,6 @@
     shade.hidden = true;
     if (shade.contains(document.activeElement)) document.activeElement.blur();
     slk.keyline();
-    if (away) return;
-    // The Undo of a rule's change goes on in the page's toast.
-    if (foldSaid?.undo) slk.foldrules.said(foldSaid.text, foldSaid.undo);
-    foldSaid = null;
-  }
-  // The dialog of a rule (folddialog.js) opens in Settings' place:
-  // makeWay closes Settings for it, keeping what the last change did, and
-  // comeBack opens it again on the stop named, with what the dialog did,
-  // { text, undo }, on the line under the section's words.
-  let away = false;
-  function makeWay() {
-    away = true;
-    close();
-    away = false;
-  }
-  function comeBack(stop, did) {
-    open(stop);
-    if (!isOpen || !did) return;
-    foldSaid = did;
-    draw();
   }
 
   // ---------- Themes: choose, add, remove ----------
@@ -1039,10 +922,11 @@
       draw();
       kb.set(stops().filter((x) => x.classList.contains('st-broken'))[brokenShown] || null);
       mark();
-    } else if (el.dataset.stop === 'fold:new') {
-      slk.folddialog.blank('fold:new');
-    } else if (foldOf(el)) {
-      foldSet(foldOf(el), !foldRules().find((r) => r.id === foldOf(el))?.on);
+    } else if (el.dataset.stop === 'fold:all') {
+      // All rules opens with the cursor on a rule Enter turns off: an
+      // Enter typed with this one does nothing there (page.js).
+      slk.rowRan('All rules', t);
+      slk.foldall.open(); // it closes Settings
     } else if (el.dataset.stop?.startsWith('row:')) {
       const s = setting(el.dataset.key);
       const next = nextOf(el);
@@ -1097,10 +981,7 @@
       const s = setting(keyOf(el));
       if (s && resettable(s)) reset(s.key);
     } else if (k === 'a' && keyOf(el) === themeKey) pickFile();
-    else if (k === 'D' && foldOf(el) && foldOf(el) !== 'new') foldWrite({ type: 'remove-fold-rule', rule_id: foldOf(el) });
     else if (k === 'D') askRemove(el);
-    else if (k === 'e' && foldOf(el) && foldOf(el) !== 'new') slk.folddialog.edit(foldOf(el), el.dataset.stop);
-    else if (k === 'u') foldUndo(e.timeStamp);
   }, true);
 
   body.addEventListener('click', (e) => {
@@ -1112,11 +993,7 @@
     }
     unsay();
     const seg = e.target.closest('.st-seg button');
-    if (e.target.closest('.st-fold-undo')) foldUndo();
-    else if (e.target.closest('.st-newrule')) act(stop, t);
-    else if (foldOf(stop) && seg) foldSet(foldOf(stop), !!seg.dataset.on);
-    else if (e.target.closest('.st-fold-edit')) slk.folddialog.edit(foldOf(stop), stop.dataset.stop);
-    else if (e.target.closest('.st-fold-remove')) foldWrite({ type: 'remove-fold-rule', rule_id: foldOf(stop) });
+    if (e.target.closest('.st-allrules')) act(stop, t);
     else if (e.target.closest('.st-remove')) askRemove(stop);
     else if (e.target.closest('.st-add')) pickFile();
     else if (e.target.closest('.st-reset')) reset(e.target.closest('.st-row').dataset.key);
@@ -1160,13 +1037,7 @@
       if (next) out.push({ keys: ['↵'], label: s.choices.length === 2 ? 'Change' : `Change to ${next.label}`, run: enter });
       if (s && resettable(s)) out.push({ keys: ['r'], label: 'Reset', run: () => reset(s.key) });
       if (el?.querySelector(':scope > .st-remove')) out.push({ keys: ['D'], label: 'Remove', run: () => askRemove(kb.el()) });
-      if (el?.dataset.stop === 'fold:new') out.push({ keys: ['↵'], label: 'New rule', run: enter });
-      else if (foldOf(el)) {
-        out.push({ keys: ['↵'], label: 'Change', run: enter },
-          { keys: ['e'], label: 'Edit', run: () => slk.folddialog.edit(foldOf(kb.el()), kb.el().dataset.stop) },
-          { keys: ['D'], label: 'Remove', run: () => foldWrite({ type: 'remove-fold-rule', rule_id: foldOf(kb.el()) }) });
-      }
-      if (foldSaid?.undo) out.push({ keys: ['u'], label: 'Undo', run: () => foldUndo() });
+      if (el?.dataset.stop === 'fold:all') out.push({ keys: ['↵'], label: 'All rules', run: enter });
       if (inThemes) out.push({ keys: ['a'], label: 'Add theme', run: pickFile });
       out.push({ keys: ['Esc'], label: 'Close', run: close });
       return out;
@@ -1251,5 +1122,5 @@
     });
   });
 
-  slk.settings = { open, close, set, value, refresh, makeWay, comeBack };
+  slk.settings = { open, close, set, value, refresh };
 })();

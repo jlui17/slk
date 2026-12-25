@@ -232,7 +232,7 @@ const typed = async (text) => {
 // five words at most, no colon and no semicolon, a straight apostrophe,
 // and ends with "…" only when it needs one more answer from the reader
 // before it acts: it opens a menu, a picker or a question.
-const VERBS = ['Allow', 'Choose', 'Close', 'Collapse', 'Continue', 'Copy', 'Delete', 'Deny', 'Download', 'Edit', 'End', 'Expand', 'Filter', 'Fold', 'Follow', 'Forward', 'Go', 'Group', 'Hide', 'Interrupt', 'Join', 'Jump', 'Leave', 'Load', 'Mark', 'Name', 'Narrow', 'Open', 'Order', 'Pin', 'React', 'Reload', 'Remove', 'Rename', 'Reply', 'Reset', 'Respond', 'Save', 'Search', 'Set', 'Settle', 'Show', 'Snooze', 'Star', 'Start', 'Switch', 'Trust', 'Try', 'Un-settle', 'Undo', 'Unfold', 'Unmark', 'Unpin', 'Unstar', 'View', 'Wake', 'Widen', 'Write'];
+const VERBS = ['Allow', 'Choose', 'Close', 'Collapse', 'Continue', 'Copy', 'Delete', 'Deny', 'Download', 'Edit', 'End', 'Expand', 'Filter', 'Fold', 'Follow', 'Forward', 'Go', 'Group', 'Hide', 'Interrupt', 'Join', 'Jump', 'Leave', 'List', 'Load', 'Mark', 'Name', 'Narrow', 'Open', 'Order', 'Pin', 'React', 'Reload', 'Remove', 'Rename', 'Reply', 'Reset', 'Respond', 'Save', 'Search', 'Set', 'Settle', 'Show', 'Snooze', 'Star', 'Start', 'Switch', 'Trust', 'Try', 'Un-settle', 'Undo', 'Unfold', 'Unmark', 'Unpin', 'Unstar', 'View', 'Wake', 'Widen', 'Write'];
 // MENUS is the rows that open a menu or a picker to choose from, or a
 // question, the only ones that end with "…" (the rows run at the end
 // are held to it by what they open: PICKS); "More" is the one word a label may start
@@ -240,7 +240,7 @@ const VERBS = ['Allow', 'Choose', 'Close', 'Collapse', 'Continue', 'Copy', 'Dele
 const MENUS = ['More for this message…', 'More for this thread…', 'Open group menu…', 'Show sessions…', "Open slk's commands…", 'Switch workspace…', 'Show hidden people…', 'Show marks…',
   'React…', 'Snooze…', 'Group…', 'Forward…', 'Open message shortcuts…', 'Jump to a conversation…', 'Open a pasted Slack link…', 'Start a new message…', 'Start a new thread…', 'Set status and presence…',
   'Delete message…', 'Load images…', 'Delete draft…', 'Remove a link preview…', 'Set a mark…', 'Jump to a mark…',
-  'Choose the model and effort…', 'Choose the permission mode…', 'Choose where it runs…', 'Choose the Chrome setting…', 'Choose a theme…', 'Fold messages like this…'];
+  'Choose the model and effort…', 'Choose the permission mode…', 'Choose where it runs…', 'Choose the Chrome setting…', 'Choose a theme…', 'Fold messages like this…', 'List rules that fold here…'];
 const opensMenu = (label) => MENUS.includes(label) || /^Hide .+'s messages…$/.test(label);
 const notAction = (label) => {
   const words = label.replace(/…$/, '').split(' ');
@@ -1313,7 +1313,7 @@ const lost = [];
 // from before anything is done; a question (slk.ask) asks for one more
 // answer too, and so does the rule dialog, which folds nothing until
 // its Save. left is what each row left on top.
-const PICKS = ['more', 'react', 'forward', 'shortcuts', 'jump', 'new-message', 'presence', 'workspaces', 'commands', 'marks-list', 'pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'marks-wait', 'session-option', 'fold-rule'];
+const PICKS = ['more', 'react', 'forward', 'shortcuts', 'jump', 'new-message', 'presence', 'workspaces', 'commands', 'marks-list', 'pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group', 'marks-wait', 'session-option', 'fold-rule', 'fold-list'];
 // WAITS is the rows whose menu or question opens on slk's answer, which
 // this check's stub does not give: what the message's previews are
 // (more.mjs).

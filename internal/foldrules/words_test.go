@@ -136,6 +136,46 @@ func TestSentence(t *testing.T) {
 	}
 }
 
+func TestReach(t *testing.T) {
+	thread := Rule{Where: WhereThread, ChannelID: "C0DEPLOYS", ThreadTS: "1765400000.000100"}
+	for _, c := range []struct {
+		rule                Rule
+		conversation, title string
+		here                bool
+		want                string
+	}{
+		{review(), "#kiosk-app", "", false, "#kiosk-app"},
+		{review(), "", "", false, "C0KIOSK01"},
+		{Rule{Where: WhereEverywhere}, "", "", false, "every channel"},
+		{thread, "#deploys", "Planner database: nightly backups", true, "this thread"},
+		{thread, "#deploys", "Planner database: nightly backups", false, "the thread “Planner database: nightly…”"},
+		{thread, "#deploys", "Nightly backups", false, "the thread “Nightly backups”"},
+		{thread, "#deploys", "Internationalisation-of-the-whole-planner", false, "the thread “Internationalisation-of-th…”"},
+		{thread, "#deploys", "", false, "one thread of #deploys"},
+	} {
+		if got := Reach(c.rule, c.conversation, c.title, c.here); got != c.want {
+			t.Errorf("Reach(%+v, %q, %q, %v) is %q, want %q", c.rule, c.conversation, c.title, c.here, got, c.want)
+		}
+	}
+}
+
+func TestShort(t *testing.T) {
+	for _, c := range []struct {
+		rule Rule
+		want string
+	}{
+		{review(), "sender starts with “Claude [reviewing” · from an app"},
+		{Rule{SenderIs: "Customs feed", TextStarts: "Holds today", FromApp: true}, "sender is “Customs feed” · text starts with “Holds today” · from an app"},
+		{Rule{TextContains: "gate pass", FromAnotherChannel: true}, "text contains “gate pass” · sent from another channel"},
+		{Rule{TextMatches: `^berth \d+`}, "text matches “^berth \\d+”"},
+		{Rule{}, ""},
+	} {
+		if got := Short(c.rule); got != c.want {
+			t.Errorf("Short(%+v) is %q, want %q", c.rule, got, c.want)
+		}
+	}
+}
+
 func TestWithLike_AddsTheMessagesConditionsToTheRules(t *testing.T) {
 	r := Rule{Name: "Review updates", TextContains: "round"}.WithLike("Claude [reviewing PR 4127]", true)
 	if r.SenderStarts != "Claude [reviewing" || !r.FromApp || r.TextContains != "round" || r.Name != "Review updates" {

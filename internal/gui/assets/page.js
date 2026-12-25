@@ -3509,6 +3509,7 @@ const layerKinds = {
   'new-message': 'New message picker', presence: 'presence menu', profile: 'profile card', react: 'emoji picker', shortcuts: 'shortcuts menu',
   viewer: 'image viewer', workspaces: 'workspaces menu', 'pinned-field': 'group name field', 'session-option': 'Claude Code option menu',
   'pinned-rename': 'title field', palette: 'list of actions', settings: 'Settings panel', 'fold-rule': 'rule dialog',
+  'fold-list': 'list of the rules here', 'fold-all': 'dialog of all rules',
 };
 slk.layerKinds = layerKinds;
 const kindOfLayer = (name) => (slk.ask?.kinds?.has(name) ? 'question' : layerKinds[name] || `layer with no name (${name})`);
@@ -4597,6 +4598,7 @@ const layerActs = {
   'pinned-rename': 'no ground part', // rename-thread: the row's thread and what is typed (pageRenameThread)
   settings: 'no ground part', 'settings-remove': 'no ground part', // set-setting, reset-setting, add-theme, remove-theme: a setting's key or a theme file's name (pageSetSetting and the rest)
   'fold-rule': 'no ground part', // save-fold-rule: the rule, which names its own channel and thread (pageSaveFoldRule checks the workspace); fold-rule-preview reads, and slk says when it no longer shows the column it names
+  'fold-list': 'no ground part', 'fold-all': 'no ground part', // set-fold-rule-on, remove-fold-rule, undo-fold-rule: a rule's id or a change's number (pageSetFoldRuleOn and the rest check the workspace); showing a rule's messages posts nothing
 };
 // actsOnParts is the ground parts an act in layer l works on (layerActs):
 // none, the channel, its origin, or every ground part when it works on
@@ -4624,7 +4626,7 @@ const outsidePress = {
   'pinned-snooze': 'closes it', 'pinned-row': 'closes it', 'pinned-sessions': 'closes it', 'pinned-groups': 'closes it', 'pinned-group': 'closes it',
   forward: 'closes it', jump: 'closes it', palette: 'closes it', 'new-message': 'closes it', profile: 'closes it', shortcuts: 'closes it',
   'all-keys': 'closes it', 'marks-wait': 'closes it', 'marks-list': 'closes it', viewer: 'closes it', 'pinned-field': 'closes it', 'session-option': 'closes it',
-  settings: 'closes it', 'fold-rule': 'closes it',
+  settings: 'closes it', 'fold-rule': 'closes it', 'fold-list': 'closes it', 'fold-all': 'closes it',
   delete: 'closes it and acts', 'load-images': 'closes it and acts', 'remove-preview': 'closes it and acts',
   hide: 'closes it and acts', join: 'closes it and acts', confirm: 'closes it and acts', 'forward-ask': 'closes it and acts',
   'view-question': 'closes it and acts', 'apphome-confirm': 'closes it and acts',
@@ -5758,10 +5760,12 @@ addEventListener('keydown', (e) => {
 // he set it (enterkey.js), when that is the key he pressed.
 // slk.rowRan(label, at) is the list saying it ran the row
 // label on the event of time at; slk.enterWaits() is how many ms an
-// Enter is still refused for (the checks' reader waits them out).
+// Enter is still refused for (the checks' reader waits them out). A row
+// run with no event has no time to tell: that is told nothing, where a
+// time that is no number would refuse every Enter until the next row.
 let rowRan = { label: '', at: -Infinity };
 slk.rowRan = (label, at) => {
-  rowRan = { label, at };
+  if (Number.isFinite(at)) rowRan = { label, at };
 };
 slk.enterWaits = () => Math.max(0, clickStill - (performance.now() - rowRan.at));
 addEventListener('keydown', (e) => {

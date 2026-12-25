@@ -109,6 +109,9 @@ const parts = {
   'view-activity': () => (state.view === 'activity' ? fs.readFileSync(fixture('views', 'view-activity.html'), 'utf8') : ''),
   'view-threads': () => (state.view === 'threads' ? state.threadsView || fs.readFileSync(fixture('views', 'view-threads.html'), 'utf8') : ''),
   inbox: () => fs.readFileSync(fixture('inbox', 'inbox.html'), 'utf8'),
+  // The rules of Folded messages, for a check whose thread has a
+  // message one of them folds (state.foldRules; menus-outside.mjs).
+  'fold-rules': () => state.foldRules || '<div class="frs" data-team="T1"></div>',
   // A day of pinned threads, or the one with Claude Code sessions while
   // the sessions list is walked.
   pinned: () => state.pinned || fs.readFileSync(fixture('pinned', 'day.html'), 'utf8'),
@@ -406,22 +409,29 @@ const layers = [
   // before a theme's file is deleted: D on the first custom theme's tile,
   // under the three lines of built-in ones, with the fixture's theme
   // files in slk's folders.
-  { name: 'settings', own: ['j', 'k', 'h', 'l', 'g', 'G', 'r', 'a', 'D', 'e', 'u'], open: async () => { await blur(); await press(','); } },
+  { name: 'settings', own: ['j', 'k', 'h', 'l', 'g', 'G', 'r', 'a', 'D'], open: async () => { await blur(); await press(','); } },
   // Home first: the cursor opens on the chosen theme, and a walk before
   // this one may have chosen another (the hold walk's Enter does).
   // over: the layer the question is asked in, open with it.
   { name: 'settings-remove', over: 'settings', own: ['y'], open: async () => { await showThemes(); await blur(); await press(','); for (const k of ['Home', 'j', 'j', 'j', 'D']) await press(k); } },
   // The rule dialog of Folded messages (folddialog.js), from New rule in
-  // Settings: the cursor is in its first field, which every key types
+  // all rules: the cursor is in its first field, which every key types
   // into.
   { name: 'fold-rule', own: [], open: openRule },
+  // The list of the rules that fold messages here (foldlist.js), which a
+  // press on a header's count opens and no key does: with no rule it
+  // offers New rule and All rules. Its own keys are its moves and its
+  // rows' keys.
+  { name: 'fold-list', own: ['j', 'k', 'o', 'e', 'n', 'V', 'u'], open: async () => { await sel(`m-${P}`); await page.asReader('slk.foldlist.open(slk.col)'); await until(() => isOpen('fold-list')); } },
+  // All rules (foldall.js), from the list of actions.
+  { name: 'fold-all', own: ['j', 'k', 'o', 'e', 'D', 'n', 'u', '/'], open: async () => { await blur(); await page.asReader('slk.foldall.open()'); await until(() => isOpen('fold-all')); } },
 ].filter((l) => !l.t3 || t3);
-// openRule opens the rule dialog empty, from New rule in Settings.
+// openRule opens the rule dialog empty, from New rule in all rules.
 async function openRule() {
   await blur();
-  await page.asReader("slk.settings.open('fold:')");
-  await until(() => isOpen('settings'));
-  await press('Enter');
+  await page.asReader('slk.foldall.open()');
+  await until(() => isOpen('fold-all'));
+  await press('n');
   await until(() => isOpen('fold-rule'));
 }
 // The layers only the t3 look can open: its pinned sidebar's menus and

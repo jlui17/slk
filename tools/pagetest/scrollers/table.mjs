@@ -16,6 +16,8 @@ export const scrollers = [
   { css: 'allkeys.css', rule: '.allkeys .panel', none: 'the list of all keys: its rows are text, and its one control, the search field, is in the sticky line at its top, which no scroll of it moves (allkeys.mjs: his wheel on the field, then a click at once)' },
   { css: 'draftpreview.css', rule: '.dpreview', cells: ['dpreview'] },
   { css: 'edit.css', rule: '.editor textarea', none: 'a text field: it holds no control' },
+  { css: 'foldall.css', rule: '.fa-list', none: "NOT COVERED by a cell: All rules holds controls (each rule's switch, Edit and Remove), which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet" },
+  { css: 'foldlist.css', rule: '.fl-list', none: "NOT COVERED by a cell: the list of the rules that fold messages here scrolls only with more than seven rules; its rows are buttons, which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet" },
   { css: 'forms.css', rule: '.form-body', cells: ['form'] },
   { css: 'jump.css', rule: '.jump-rows', cells: ['jump', 'forward', 'marks-list', 'new-message'] },
   { css: 'list.css', rule: '#list', cells: ['list'] },

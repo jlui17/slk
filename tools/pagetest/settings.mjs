@@ -96,7 +96,8 @@ const system = (theme) => cdp('Emulation.setEmulatedMedia', { features: [{ name:
 const root = () => js(`({ look: document.documentElement.dataset.look, theme: document.documentElement.dataset.theme, id: document.documentElement.dataset.themeId, mode: document.documentElement.dataset.themeMode, ground: getComputedStyle(document.documentElement).getPropertyValue('--ground').trim() })`);
 const toast = () => js(`(() => { const t = document.querySelector('.toast'); return t && !t.hidden ? t.title : ''; })()`);
 const line = () => js("[...document.getElementById('hints').children].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))");
-// st is Settings as it shows: null while closed.
+// st is Settings as it shows: null while closed. Its rows are the
+// settings' own: the row of Folded messages is no setting and has no key.
 const st = () => js(`(() => {
   const p = document.querySelector('.st-panel');
   if (!p || p.parentElement.hidden) return null;
@@ -109,8 +110,8 @@ const st = () => js(`(() => {
     title: p.querySelector('.st-title').textContent,
     at: p.querySelector('.at')?.dataset.stop ?? null,
     chosen: [...p.querySelectorAll('.st-tile[aria-pressed="true"]')].map((b) => b.parentElement.dataset.theme),
-    sections: [...p.querySelectorAll('.st-sec')].map((s) => [s.querySelector('.st-h').textContent, [...s.querySelectorAll('.st-row')].map((r) => r.dataset.key)]),
-    rows: Object.fromEntries([...p.querySelectorAll('.st-row')].map((r) => [r.dataset.key, {
+    sections: [...p.querySelectorAll('.st-sec')].map((s) => [s.querySelector('.st-h').textContent, [...s.querySelectorAll('.st-row[data-key]')].map((r) => r.dataset.key)]),
+    rows: Object.fromEntries([...p.querySelectorAll('.st-row[data-key]')].map((r) => [r.dataset.key, {
       changed: shown(r.querySelector('.st-changed')), reset: text(r.querySelector('.st-reset')),
       why: text(r.querySelector('.st-why')), gone: text(r.querySelector('.st-gone')), refused: text(r.querySelector('.st-refused')),
       value: r.querySelector('.st-seg button[aria-pressed="true"]')?.textContent ?? null,
@@ -176,10 +177,10 @@ for (const x of slk.settingList) {
   if (!sec) listed.push((sec = [x.section, []]));
   sec[1].push(x.key);
 }
-// Under the settings stands the section of Folded messages (foldrules.mjs
-// holds it): its rules are no setting, and with none its one stop is New
-// rule, the last of the sheet.
-const lastRow = 'fold:new';
+// Under the settings stands the section of Folded messages: its rules
+// are no setting, and its one stop is the row that opens all rules
+// (foldall.mjs holds it), the last of the sheet.
+const lastRow = 'fold:all';
 check('its sections and their rows are the settings slk lists, in its order: Appearance with Mode, Theme and Look first; then Folded messages, which holds no setting',
   same(s.sections, [...listed, ['Folded messages', []]]) && same(listed[0], ['Appearance', ['page.mode', 'page.theme', 'page.look']]), s.sections);
 check('the theme picker lists Built-in (Default, then the five palettes; no tile for a mode) over Custom, with none of his own yet',
@@ -214,7 +215,7 @@ s = await st();
 check('j past the last row of tiles reaches the next row, Look', s.at === 'row:page.look', s.at);
 check('... where the key line says what Enter does on a control of two values, Change, never the other value bare, and h and l are not offered', same(await line(), ['jk Move', '↵ Change', 'Esc Close']), await line());
 await key('G');
-check('G goes to the last stop, New rule', (await st()).at === lastRow, (await st()).at);
+check('G goes to the last stop, the row of Folded messages that opens all rules', (await st()).at === lastRow, (await st()).at);
 // The two g's come within the 600 ms the page allows between them: the
 // second is sent without the wait a key of this file has before it.
 await tab.key('g');

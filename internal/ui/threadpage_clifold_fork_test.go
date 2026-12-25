@@ -406,7 +406,7 @@ func TestCLIFoldRules_ListsTheRulesAndTurnsOne(t *testing.T) {
 
 // A rule from a shell folds the thread the page shows at once: its
 // rows are drawn again with the rule's marks, and a rule turned off
-// takes them away.
+// takes them away: its row then only names the rule that would fold it.
 func TestCLIFold_TheThreadThePageShowsIsDrawnAgain(t *testing.T) {
 	svc := newCLIService()
 	a, _, pageURL := pageApp(t, nil)
@@ -428,8 +428,12 @@ func TestCLIFold_TheThreadThePageShowsIsDrawnAgain(t *testing.T) {
 	}
 	cliAsk(t, a, gui.CLIRequest{Op: gui.CLIFoldOff, RuleID: "3f9a1c2e"})
 	a.Update(threadPageNoopMsg{})
-	if off := pageParts(t, pageURL, "thread"); strings.Contains(off, "data-fold") {
-		t.Error("with the rule off a row is still marked")
+	off := pageParts(t, pageURL, "thread")
+	if strings.Contains(off, "data-fold-rule") || strings.Contains(off, "data-fold-line") {
+		t.Error("with the rule off a row is still folded")
+	}
+	if !strings.Contains(off, `data-fold-would="3f9a1c2e"`) {
+		t.Errorf("with the rule off the row it would fold does not name it:\n%s", off)
 	}
 }
 

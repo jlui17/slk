@@ -40,6 +40,9 @@ const (
 	// foldKeptAttr says why a matched message is shown whole:
 	// foldrules.KeptMention.
 	foldKeptAttr = "data-fold-kept"
+	// foldWouldAttr names the rule that is off and would fold the row
+	// (foldrules.Set.Would), on a row no rule that is on matches.
+	foldWouldAttr = "data-fold-would"
 )
 
 // folding is where the renderer stands with the rules, in a part whose
@@ -116,11 +119,24 @@ func (r *renderer) foldRow(m core.MessageItem, cont bool, body string) (string, 
 	cont = cont && !f.afterFolded
 	f.afterFolded = false
 	place := r.foldPlace(m)
-	if !foldable(m) || !r.t.Folds.Rules.Reaches(place) {
+	rules := r.t.Folds.Rules
+	if !foldable(m) {
 		return "", cont
 	}
-	match, ok := r.t.Folds.Rules.Match(place, foldReading(m, body, r.mentionsReader))
+	reading := foldReading(m, body, r.mentionsReader)
+	var match foldrules.Match
+	ok := false
+	if rules.Reaches(place) {
+		match, ok = rules.Match(place, reading)
+	}
 	if !ok {
+		// A rule that is off would fold it: the row is drawn as with no
+		// rule, and names that rule for the list of the rules here.
+		if rules.OffReaches(place) {
+			if would, yes := rules.Would(place, reading); yes {
+				return ` ` + foldWouldAttr + `="` + esc(would.ID) + `"`, cont
+			}
+		}
 		return "", cont
 	}
 	attrs := ` ` + foldRuleAttr + `="` + esc(match.Rule.ID) + `" ` + foldNameAttr + `="` + esc(match.Rule.Name) + `"`

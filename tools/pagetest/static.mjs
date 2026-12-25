@@ -703,7 +703,7 @@ const overPage = {
   'allkeys.js: shade': ['all-keys'], 'forms.js: shade': ['form'], 'forward.js: shade': ['forward', 'forward-ask'], 'header.js: menu.el': ['commands'],
   'jump.js: shade': ['jump'], 'marks.js: shade': ['marks-list'], 'palette.js: shade': ['palette'], 'people.js: shade': ['profile', 'new-message'],
   'pinned.js: el': ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group'], 'pinned.js: fieldEl': ['pinned-field'],
-  'pinnedtitle.js: box': ['pinned-rename'], 'presence.js: menu': ['presence'], 'session.js: menu': ['session-option'], 'settings.js: shade': ['settings', 'settings-remove'], 'folddialog.js: shade': ['fold-rule'], 'shortcuts.js: shade': ['shortcuts'],
+  'pinnedtitle.js: box': ['pinned-rename'], 'presence.js: menu': ['presence'], 'session.js: menu': ['session-option'], 'settings.js: shade': ['settings', 'settings-remove'], 'folddialog.js: shade': ['fold-rule'], 'foldall.js: shade': ['fold-all'], 'foldlist.js: pop': ['fold-list'], 'shortcuts.js: shade': ['shortcuts'],
   'viewer.js: view': ['viewer'], 'workspaces.js: menu': ['workspaces'],
   'complete.js: pop': "no layer: a box's completion list is its field's own, open only while the box has the cursor, and closes as the cursor leaves the box or on a press outside it and the box",
   'page.js: toastStack': 'no layer: a toast takes no keys and goes by itself, or by its own close button',
@@ -748,6 +748,7 @@ check(`every layer has an el or says it draws nothing (drawsNothing), never both
     presence: { card: '.me-menu', row: '.me-row', hover: '.me-row:hover', at: '.me-row.at' },
     'pinned-snooze': { ...pinned, row: '.pn-menu .pn-si', hover: '.pn-menu .pn-si:hover' }, 'pinned-row': pinned, 'pinned-sessions': pinned, 'pinned-groups': pinned, 'pinned-group': pinned,
     'session-option': { card: '.sp-menu', row: '.sp-menu .sp-oi', hover: '.sp-menu .sp-oi:hover', at: '.sp-menu .sp-oi.at' },
+    'fold-list': { card: '.fl-pop', row: '.fl-row', hover: '.fl-row:hover', at: '.fl-row.at' },
   };
   const notMenus = {
     'command-line': 'a field in the key line; its list is names in a wrap, no rows',
@@ -928,6 +929,7 @@ const scrollWriters = [
   ['forms.js', "if (opening) slk.ownScroll(slot.querySelector('.form-body'), (b) => { b.scrollTop = 0; });", "an app's form: its own body"],
   ['forms.js', "slk.ownScroll(slot.querySelector('.form-body'), (b) => { b.scrollTop = 0; });", "an app's form: its own body"],
   ['folddialog.js', "slk.ownScroll($('.fd-body'), (b) => { b.scrollTop = 0; });", 'the rule dialog: its own body, at its top as it opens'],
+  ['foldall.js', 'const toTop = () => slk.ownScroll(list, (l) => { l.scrollTop = 0; });', 'All rules: its own list, at its top as it opens and when the words in its field change what it lists'],
   ['pinned.js', 'if (list) slk.ownScroll(list, (l) => { l.scrollTop = listTop; });', "the pinned sidebar's list: the place it had, given back after slk draws it again"],
   ['pinned.js', 'if (shelf) slk.ownScroll(shelf, (l) => { l.scrollTop = shelfTop; });', "the pinned sidebar's open shelf: the same"],
   ['pinned.js', 'if (r.top < b.top + pad) slk.ownScroll(box, (x) => { x.scrollTop -= b.top + pad - r.top; });', "the pinned sidebar: the smallest scroll that shows the row the keyboard or an open went to, clear of the fade at the list's edge"],
@@ -1339,6 +1341,8 @@ rule('a tap\'s click on the element at its point, its pointerdown put on a contr
     ['allkeys.js', /^list\.replaceChildren\(\.\.\.\[\.\.\.rows\(\)\]\.map\(/, LAYER],
     ['threadstate.js', 'if (was) was.replaceWith(controls);', "the pinned thread's controls in the thread's header, drawn again only when slk changed them: they hold no messages or rows"],
     ['settings.js', 'body.replaceChildren(...out);', LAYER],
+    ['foldall.js', 'if (!same) list.replaceChildren(...next);', LAYER],
+    ['foldlist.js', 'if (!same) list.replaceChildren(...next);', LAYER],
     ['page.js', 'container.replaceChildren(html);', 'a swap to another thread or conversation, or the first paint: none of the old messages stays'],
     ['cmdline.js', 'cands.replaceChildren();', LAYER],
     ['cmdline.js', /^cands\.replaceChildren\(\.\.\.\(c && c\.names\.length > 1 \? c\.names\.map\(/, LAYER],

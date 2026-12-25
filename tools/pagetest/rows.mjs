@@ -38,6 +38,9 @@ const base = {
   inbox: fx('inbox', 'inbox.html'),
   pinned: fx('pinned', 'day.html'),
   session: fx('session', 'following', 'session.html'),
+  // Four rules of Folded messages, three of which fold messages in the
+  // thread of fixture/foldlist (TestFoldListFixtures).
+  'fold-rules': fx('foldlist', 'rules-4.html'),
 };
 // The answers to a field's search, by the field's GET: four rows each.
 const names = ['launches', 'field-ops', 'kiosk-app', 'dock-four'];
@@ -48,17 +51,19 @@ const answers = {
   emoji: () => ({ used: 0, emoji: ['bike', 'coffee', 'zap', 'eyes'].map((n) => ({ name: n, react: n, html: `<b>${n}</b>` })) }),
   complete: () => ['Nadia Brook', 'Owen Pike', 'Rafa Linde', 'Ada Moss'].map((n) => ({ name: n, insert: `@${n} `, glyph: '@' })),
 };
-const state = { view: '', session: false, html: { ...base }, json: {}, gens: {}, outcomes: [] };
+const state = { view: '', session: false, folds: false, html: { ...base }, json: {}, gens: {}, outcomes: [] };
+// folded is the thread whose messages the rules fold, as slk draws it.
+const folded = (name) => fx('foldlist', `${name}.html`);
 const gen = (n) => `<i data-team="T1" data-box="channel" data-gen="${state.gens[n] || 0}" data-wait="300"></i>`;
 const parts = {
   list: () => (state.view ? fx('views', `list-${state.view === 'apphome' ? 'channel' : state.view}.html`) : merged('list.html')),
   'channel-head': () => (state.view ? '<div class="head-in" data-title="slk"><span class="chan">slk</span></div>' : merged('channel-head.html')),
   channel: () => (state.view ? `<div class="msgs" data-team="" data-thread=""><p class="empty">slk is showing ${state.view}.</p></div>` : merged('channel.html')),
   'channel-box': () => (state.view ? '<div data-thread=""></div>' : merged('channel-box.html')),
-  head: () => (state.session ? quiet('head') : merged('head.html')),
-  thread: () => (state.session ? quiet('thread') : merged('thread.html')),
-  box: () => (state.session ? quiet('box') : merged('box.html')),
-  'thread-state': () => (state.session ? fx('session', 'following', 'thread-state.html') : ''),
+  head: () => (state.folds ? folded('head') : state.session ? quiet('head') : merged('head.html')),
+  thread: () => (state.folds ? folded('thread-RDC_S') : state.session ? quiet('thread') : merged('thread.html')),
+  box: () => (state.folds ? `<div data-team="T0HARBOR" data-thread="${folded('thread-state').match(/data-thread="([^"]*)"/)[1]}" data-draft="" data-hold="" data-acks="" data-blocked="" data-also="Also send to #dock-scheduler"></div>` : state.session ? quiet('box') : merged('box.html')),
+  'thread-state': () => (state.folds ? folded('thread-state') : state.session ? fx('session', 'following', 'thread-state.html') : ''),
   session: () => (state.session ? state.html.session : ''),
   outcomes: () => '<div>' + state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('') + '</div>',
   commands: () => '<div data-workspace="Tidewater Bikes"><i data-col="channel" data-place="T1 C1/" data-where="in #kiosk-app"></i></div>',
@@ -68,6 +73,7 @@ const parts = {
   marks: () => state.html.marks,
   pins: () => state.html.pins,
   hidden: () => state.html.hidden,
+  'fold-rules': () => state.html['fold-rules'],
   inbox: () => state.html.inbox,
   pinned: () => state.html.pinned,
   'view-drafts': () => (state.view === 'drafts' ? state.html['view-drafts'] : ''),
@@ -291,6 +297,25 @@ const cases = {
     },
     part: 'session', row: '.sp-optmenu[data-option="model"] .sp-oi', attr: 'data-value', move: 'j',
   },
+  // The two lists of Folded messages' rules, whose rows are slk's rules
+  // (the fold-rules part). All rules (foldall.js) lists every one. The
+  // count's list (foldlist.js) lists those that fold in the thread slk
+  // shows, opened by a press on the header's count: a rule added to the
+  // part that folds nothing there adds no row to it.
+  'fold-all': { mark: '.fa-list .fa-row.at', open: () => page.asReader('slk.foldall.open()'), part: 'fold-rules', row: '.fr', attr: 'data-id', pageAttr: 'data-rule' },
+  'fold-list': {
+    mark: '.fl-list .fl-row.at',
+    open: async () => {
+      state.folds = true;
+      s.push('head', 'thread', 'box', 'thread-state');
+      await until(() => js("!!document.querySelector('#head .fm-part')?.getClientRects().length"));
+      await sleep(250);
+      // slk showed a thread where the keys were: he goes on.
+      await page.endHold();
+      await page.click('#head .fm-part');
+    },
+    part: 'fold-rules', row: '.fr', attr: 'data-id', pageAttr: 'data-rule',
+  },
 };
 // Lists nothing draws again while they are open, with the reason.
 const once = {
@@ -362,6 +387,11 @@ const closeAll = async () => {
     state.session = false;
     s.push('head', 'thread', 'box', 'thread-state', 'session');
     await until(() => js("!document.querySelector('#session .sp-opts')"));
+  }
+  if (state.folds) {
+    state.folds = false;
+    s.push('head', 'thread', 'box', 'thread-state');
+    await until(() => js("!document.querySelector('#head .fm-part')"));
   }
   await sleep(150);
   // slk taking the view away moved the keys: he goes on.

@@ -288,10 +288,10 @@ const states = [
       && (await js("[...document.querySelectorAll('.st-cell .st-meta')].map((m) => m.closest('.st-cell').dataset.theme + ': ' + m.textContent).join()")) === 'default: Always dark',
   },
   {
-    name: 'sheet-end', what: 'the cursor on the sheet\'s last stop: New rule of Folded messages, with no rule yet',
-    themes: none, keys: ['↵ New rule', 'Esc Close'], end: true,
-    reach: () => to('fold:new'),
-    there: async () => (await at()) === 'fold:new' && (await textOf('.st-fold-none')).startsWith('No rules yet.'),
+    name: 'sheet-end', what: 'the cursor on the sheet\'s last stop: the row of Folded messages that opens all rules, with no rule yet',
+    themes: none, keys: ['↵ All rules', 'Esc Close'], end: true,
+    reach: () => to('fold:all'),
+    there: async () => (await at()) === 'fold:all' && (await textOf('.st-fold-count')) === 'No rules yet' && (await textOf('.st-allrules')) === 'All rules…',
   },
   {
     name: 'changed', what: 'a changed row under the cursor, with Changed and Reset and its key',

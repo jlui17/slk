@@ -29,14 +29,20 @@ import (
 // foldRulesAreNoPlace is why a write of a rule takes any place counter.
 const foldRulesAreNoPlace = "a rule of Folded messages is its workspace's, which the target names and slk checks; slk's moves within the workspace do not change it"
 
-// foldChange is the last change the page made to the rules, which an
-// Undo takes back: its number, as the change's outcome gave it, and
-// the workspace it was made in.
+// foldChange is a change the page made to the rules, which an Undo
+// takes back: its number, as the change's outcome gave it, the
+// workspace it was made in, what the page said of it, and the rules'
+// gen once it was written.
 type foldChange struct {
 	n      uint64
 	team   string
 	change foldrules.Change
+	said   string
+	gen    uint64
 }
+
+// maxFoldUndo is the most changes slk keeps for Undo: the oldest goes.
+const maxFoldUndo = 16
 
 // firstFoldChange is the number before a starting slk's first change:
 // drawn at random, so the numbers of one slk are not those of the slk
@@ -45,13 +51,31 @@ type foldChange struct {
 // numbers the page's JavaScript holds exactly (under 2^53).
 func firstFoldChange() uint64 { return rand.Uint64N(1 << 52) }
 
-// noteFoldChange keeps c as the change an Undo takes back and numbers
-// it.
-func (a *App) noteFoldChange(team string, c foldrules.Change) uint64 {
+// noteFoldChange keeps c, which the page just wrote and said as said,
+// as the change an Undo takes back next, and numbers it. The changes
+// kept before it stay when c followed the newest of them with no other
+// write between, in the same workspace; else they are dropped.
+func (a *App) noteFoldChange(team string, c foldrules.Change, said string) uint64 {
 	f := &a.threadPage.folds
+	if n := len(f.undo); n > 0 && (f.undo[n-1].gen != f.gen-1 || f.undo[n-1].team != team) {
+		f.undo = nil
+	}
 	f.changes++
-	f.last = foldChange{n: f.changes, team: team, change: c}
+	f.undo = append(f.undo, foldChange{n: f.changes, team: team, change: c, said: said, gen: f.gen})
+	if len(f.undo) > maxFoldUndo {
+		f.undo = slices.Delete(f.undo, 0, len(f.undo)-maxFoldUndo)
+	}
 	return f.changes
+}
+
+// foldUndo is the change an Undo takes back now, when one stands: the
+// newest kept, while no rule was written since.
+func (a *App) foldUndo() (foldChange, bool) {
+	f := &a.threadPage.folds
+	if n := len(f.undo); n > 0 && f.undo[n-1].gen == f.gen {
+		return f.undo[n-1], true
+	}
+	return foldChange{}, false
 }
 
 // foldOutcome is where a write of a rule stands after err: done with
@@ -79,13 +103,13 @@ func (a *App) pageSaveFoldRule(act gui.Action) (tea.Cmd, pageOutcome) {
 	if err != nil {
 		return nil, foldOutcome(err, gui.FoldRuleMade{})
 	}
-	made := gui.FoldRuleMade{Undo: a.noteFoldChange(act.TeamID, change)}
 	folded, counted := 0, false
 	if shown, ok := a.foldShown(act.Target); ok && change.Is.On {
 		c := foldrules.CountOf(*change.Is, shown.Placed)
 		folded, counted = c.Matches-c.Mentions, true
 	}
-	made.Said = gui.FoldRuleSaved(change.Is.Name, folded, counted)
+	made := gui.FoldRuleMade{Said: gui.FoldRuleSaved(change.Is.Name, folded, counted), Rule: change.Is.ID}
+	made.Undo = a.noteFoldChange(act.TeamID, change, made.Said)
 	return nil, foldOutcome(nil, made)
 }
 
@@ -135,9 +159,9 @@ func (a *App) pageSetFoldRuleOn(act gui.Action) (tea.Cmd, pageOutcome) {
 	if err != nil {
 		return nil, foldOutcome(err, gui.FoldRuleMade{})
 	}
-	made := gui.FoldRuleMade{Said: gui.FoldRuleTurned(change.Is.Name, change.Is.On)}
+	made := gui.FoldRuleMade{Said: gui.FoldRuleTurned(change.Is.Name, change.Is.On, a.foldReach(act.TeamID, *change.Is))}
 	if change.Was.On != change.Is.On {
-		made.Undo = a.noteFoldChange(act.TeamID, change)
+		made.Undo = a.noteFoldChange(act.TeamID, change, made.Said)
 	}
 	return nil, foldOutcome(nil, made)
 }
@@ -149,18 +173,23 @@ func (a *App) pageRemoveFoldRule(act gui.Action) (tea.Cmd, pageOutcome) {
 	if err != nil {
 		return nil, foldOutcome(err, gui.FoldRuleMade{})
 	}
-	return nil, foldOutcome(nil, gui.FoldRuleMade{Said: gui.FoldRuleRemoved(change.Was.Name), Undo: a.noteFoldChange(act.TeamID, change)})
+	made := gui.FoldRuleMade{Said: gui.FoldRuleRemoved(change.Was.Name)}
+	made.Undo = a.noteFoldChange(act.TeamID, change, made.Said)
+	return nil, foldOutcome(nil, made)
 }
 
 // pageUndoFoldRule takes back the page's last change to the rules: a
 // rule it made is removed, and one it changed, turned or removed is
-// kept again as it was. It is refused once the rules changed again, by
-// the page or the command line: the rule as it was would overwrite the
-// later change.
+// kept again as it was. It is refused once the rules changed again
+// otherwise (the command line, another workspace's change): the rule as
+// it was would overwrite the later change. The rules are then as the
+// page's change before that one left them, so that change is the one
+// an Undo takes back next, and the outcome says it again with its
+// number: after two removals, two Undos bring both rules back.
 func (a *App) pageUndoFoldRule(act gui.Action) (tea.Cmd, pageOutcome) {
 	args := act.Args.(*gui.UndoFoldRule)
-	last := a.threadPage.folds.last
-	if args.Change == 0 || last.n != args.Change || last.team != act.TeamID {
+	last, ok := a.foldUndo()
+	if !ok || args.Change == 0 || last.n != args.Change || last.team != act.TeamID {
 		return nil, refused(gui.FoldRuleUndone)
 	}
 	var err error
@@ -169,7 +198,17 @@ func (a *App) pageUndoFoldRule(act gui.Action) (tea.Cmd, pageOutcome) {
 	} else {
 		_, err = a.saveFoldRule(last.team, *last.change.Was)
 	}
-	return nil, foldOutcome(err, gui.FoldRuleMade{})
+	if err != nil {
+		return nil, foldOutcome(err, gui.FoldRuleMade{})
+	}
+	f := &a.threadPage.folds
+	f.undo = f.undo[:len(f.undo)-1]
+	var made gui.FoldRuleMade
+	if n := len(f.undo); n > 0 {
+		f.undo[n-1].gen = f.gen
+		made = gui.FoldRuleMade{Said: f.undo[n-1].said, Undo: f.undo[n-1].n}
+	}
+	return nil, foldOutcome(nil, made)
 }
 
 // foldShown is the messages of the column t names that a rule may fold,
@@ -255,7 +294,7 @@ func (a *App) pageFoldRulePreview(act gui.Action) (tea.Cmd, pageOutcome) {
 		p.Says[0] = gui.FoldPreviewNoColumn
 	default:
 		c, sample := shown.Count(checked, act.MessageTS)
-		p.Says, p.Sample = gui.FoldCountSays(checked, c, shown, a.foldConversation(checked.ChannelID)), sample
+		p.Says, p.Sample = gui.FoldCountSays(checked, c, shown, a.foldReach(act.TeamID, checked)), sample
 	}
 	a.threadPage.store.SetFoldPreview(p)
 	return nil, pageOutcome{}
@@ -267,6 +306,8 @@ type foldRulesFed struct {
 	team  string
 	gen   uint64 // the rules' (pageFoldRules)
 	names int    // the channel names slk knows: a rule's sentence names its channel
+	pins  uint64 // the pinned threads' (pinnedThreads.gen): a rule for one thread is listed under that thread's title
+	open  string // the thread slk has open (foldOpenThread): a rule for it reaches "this thread"
 }
 
 // foldRulesPart feeds the rules of the workspace slk shows.
@@ -275,7 +316,7 @@ type foldRulesPart struct{ fed foldRulesFed }
 func (f *foldRulesPart) forget() { f.fed = foldRulesFed{} }
 
 func (f *foldRulesPart) feed(a *App) {
-	fed := foldRulesFed{fed: true, team: a.activeTeamID, gen: a.threadPage.folds.gen, names: len(a.channelNames)}
+	fed := foldRulesFed{fed: true, team: a.activeTeamID, gen: a.threadPage.folds.gen, names: len(a.channelNames), pins: a.pinnedThreads.gen, open: a.foldOpenThread()}
 	if fed == f.fed {
 		return
 	}
@@ -287,7 +328,39 @@ func (f *foldRulesPart) feed(a *App) {
 	}
 	rows := make([]gui.FoldRuleRow, len(rules))
 	for i, r := range rules {
-		rows[i] = gui.FoldRuleRow{Rule: r, Says: a.foldRuleSays(r), Conversation: a.foldConversation(r.ChannelID)}
+		rows[i] = gui.FoldRuleRow{Rule: r, Says: a.foldRuleSays(r), Conversation: a.foldConversation(r.ChannelID), Thread: a.foldThreadTitle(fed.team, r), Reach: a.foldReach(fed.team, r)}
 	}
 	a.threadPage.store.SetFoldRules(fed.team, rows)
+}
+
+// foldOpenThread names the thread slk has open, its channel and its
+// first message, "" for none.
+func (a *App) foldOpenThread() string {
+	if !a.threadVisible || a.threadPanel.IsEmpty() {
+		return ""
+	}
+	return a.threadPanel.ChannelID() + "/" + a.threadPanel.ThreadTS()
+}
+
+// foldReach is where r, a rule of the workspace team, applies as the
+// page says it (foldrules.Reach): a rule for the thread slk has open
+// reaches "this thread".
+func (a *App) foldReach(team string, r foldrules.Rule) string {
+	here := team == a.activeTeamID && a.foldOpenThread() == r.ChannelID+"/"+r.ThreadTS
+	return foldrules.Reach(r, a.foldConversation(r.ChannelID), a.foldThreadTitle(team, r), here)
+}
+
+// foldThreadTitle is the title slk has for the thread of r, a rule for
+// one thread: the pinned thread's, "" for a thread that is not pinned
+// (the page names the thread it shows by its own header) and for a rule
+// of a channel or of every channel.
+func (a *App) foldThreadTitle(team string, r foldrules.Rule) string {
+	if r.Where != foldrules.WhereThread {
+		return ""
+	}
+	t, ok := a.pinnedThread(pinned.Key{Team: team, Channel: r.ChannelID, Thread: r.ThreadTS})
+	if !ok {
+		return ""
+	}
+	return t.Facts.Title
 }

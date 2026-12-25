@@ -120,10 +120,18 @@ func TestFoldCountSays(t *testing.T) {
 			[2]string{"Matches 0 of 9 messages in this thread.", "Nothing changes here. The rule still applies to other threads in #dock-scheduler."}},
 		{"none, every channel", in("everywhere", "", ""), foldrules.Count{Of: 9}, thread,
 			[2]string{"Matches 0 of 9 messages in this thread.", "Nothing changes here. The rule still applies in every other channel and thread."}},
-		{"none, another channel's rule", in("channel", "C0YARD", ""), foldrules.Count{Of: 9}, thread,
-			[2]string{"Matches 0 of 9 messages in this thread.", "Nothing changes here. The rule applies in #dock-scheduler."}},
-		{"none, another thread's rule", in("thread", "C0DOCK", "7.0"), foldrules.Count{Of: 9}, thread,
-			[2]string{"Matches 0 of 9 messages in this thread.", "Nothing changes here. The rule applies in one thread of #dock-scheduler."}},
+		{"another channel's rule", in("channel", "C0YARD", ""), foldrules.Count{Of: 9}, thread,
+			[2]string{"This rule is for #dock-scheduler, so it folds nothing in this thread.", ""}},
+		{"another thread's rule", in("thread", "C0DOCK", "7.0"), foldrules.Count{Of: 9}, thread,
+			[2]string{"This rule is for #dock-scheduler, so it folds nothing in this thread.", ""}},
+		{"another channel's rule, over a channel's column", in("channel", "C0YARD", ""), foldrules.Count{Of: 40}, channel,
+			[2]string{"This rule is for #dock-scheduler, so it folds nothing in this channel.", ""}},
+		{"a thread's rule, over its channel's column, where the thread's first message stands", in("thread", "C0DOCK", "5.0"), foldrules.Count{Of: 40, Matches: 1, Sample: sample}, channel,
+			[2]string{"Matches 1 of the 40 messages loaded in this channel.", "It shows like this:"}},
+		{"a thread's rule, none in its channel's column", in("thread", "C0DOCK", "5.0"), foldrules.Count{Of: 40}, channel,
+			[2]string{"Matches 0 of the 40 messages loaded in this channel.", "Nothing changes here. The rule still applies to the replies in #dock-scheduler."}},
+		{"a thread's rule of another channel, over a channel's column", in("thread", "C0YARD", "5.0"), foldrules.Count{Of: 40}, channel,
+			[2]string{"This rule is for #dock-scheduler, so it folds nothing in this channel.", ""}},
 		{"a channel's column", in("channel", "C0DOCK", ""), foldrules.Count{Of: 40, Matches: 3, Sample: sample}, channel,
 			[2]string{"Matches 3 of the 40 messages loaded in this channel.", "Each shows like this:"}},
 		{"none in a channel's column", in("channel", "C0DOCK", ""), foldrules.Count{Of: 40}, channel,
@@ -149,7 +157,7 @@ func TestFoldPageFixtures(t *testing.T) {
 	shown, first := storyShown()
 	rule := foldStoryRule()
 	row := func(r foldrules.Rule, conversation string) FoldRuleRow {
-		return FoldRuleRow{Rule: r, Says: foldrules.Sentence(r, conversation), Conversation: conversation}
+		return FoldRuleRow{Rule: r, Says: foldrules.Sentence(r, conversation), Conversation: conversation, Reach: foldrules.Reach(r, conversation, "", false)}
 	}
 	deploys := foldrules.Rule{ID: "7b20d4a1", Created: 1765400000001, Name: "Deploy notices", Where: foldrules.WhereEverywhere, SenderIs: "Deploy notices", FromApp: true, Show: foldrules.ShowStart}
 	off := rule
@@ -260,10 +268,11 @@ func TestFoldLike_OffersOnlyWordsTheMessageStartsWithAndARuleTakes(t *testing.T)
 // are, come to the page as text: markup in them is not markup in the
 // rules part or in the dialog's answer.
 func TestFoldParts_NamesAndMessagesAreText(t *testing.T) {
-	rule := foldrules.Rule{ID: "3f9a1c2e", Name: `Deploys <b>&"loud"</b>`, On: true, Where: foldrules.WhereEverywhere, FromApp: true}
-	part := renderFoldRules("T0HARBOR", []FoldRuleRow{{Rule: rule, Says: "From <i>an app</i>.", Conversation: "#a<b>"}})
+	rule := foldrules.Rule{ID: "3f9a1c2e", Name: `Deploys <b>&"loud"</b>`, On: true, Where: foldrules.WhereEverywhere, FromApp: true, TextStarts: "<u>Out</u>"}
+	part := renderFoldRules("T0HARBOR", []FoldRuleRow{{Rule: rule, Says: "From <i>an app</i>.", Conversation: "#a<b>", Thread: "Gate <b>3</b>"}})
 	for _, want := range []string{
 		`data-name="Deploys &lt;b&gt;&amp;&#34;loud&#34;&lt;/b&gt;"`, `data-conversation="#a&lt;b&gt;"`, `>From &lt;i&gt;an app&lt;/i&gt;.</div>`,
+		`data-thread-title="Gate &lt;b&gt;3&lt;/b&gt;"`, `data-short="text starts with “&lt;u&gt;Out&lt;/u&gt;” · from an app"`,
 	} {
 		if !strings.Contains(part, want) {
 			t.Errorf("the rules part lacks %s:\n%s", want, part)

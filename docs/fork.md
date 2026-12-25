@@ -2577,7 +2577,8 @@ else, and one key shows any folded message whole.
 
 slk's side is the rule and its matcher, the store, the mark on each
 matched row, the page's requests and the command line; the page's side
-is the line, the dialog, the toast with Undo and the list in Settings.
+is the line, the dialog, the toast with Undo, the list of the rules that
+fold in the conversation on screen, and all rules.
 
 - **A rule** (`internal/foldrules/rule.go`, `Rule`) has a name, whether
   it is on, where it applies (one thread, one channel, or every channel
@@ -2693,7 +2694,13 @@ is the line, the dialog, the toast with Undo and the list in Settings.
   after a folded one: each draws its sender's name, since a line and
   the message under it are read apart. A message still being sent is
   not matched. With no rule that reaches a conversation, every row of
-  it is byte for byte what it was.
+  it is byte for byte what it was. A row that the first rule which is
+  off and reaches it would fold carries `data-fold-would`, that rule's
+  id, and is otherwise as with no rule (`Set.Would`): the page counts
+  those to say "would fold 2" of a rule that is off, and never for a
+  message that mentions the reader. The rules that are off are compiled
+  under a step budget of their own, so they take nothing from the ones
+  that fold.
 - **Only the drawing changes.** The rules are read by the renderer, and
   by the count the command line prints, and nowhere else: unread marks,
   counts, a thread's status, search, notifications and everything slk
@@ -2780,19 +2787,27 @@ is the line, the dialog, the toast with Undo and the list in Settings.
   reads "Move, z Expand, React, V Show folded". With all shown, `V`
   keeps that place on a message a rule folds. Everywhere else `V` has
   its order's place, after the keys of a message.
-- **The count in the header.** Two parts in one outline: the count
-  ("10 folded"; "10 folded messages shown", its part filled, while all
-  show) and the button ("Show", "Fold"). Its right edge stands the
-  header's gap before the header's own controls at every width, and the
-  button is one width for both words, so the button is where the
-  pointer left it and a second press lands on it: the count takes the
-  change in width, leftward. Where the header is too narrow for its
-  title beside the count, the reply count goes first, whole, and then
-  the shown count reads "10 shown" (`fit`). The header is fitted once
-  every mark has drawn it, since the thread's Pin and the full-screen
-  button go back in after the count and take room, and only when what
-  it holds or its width changed: a fit reads the layout, and a redraw
-  that changes nothing in the header reads none.
+- **The count in the header.** Two parts in one outline. The count
+  ("10 folded") is a button that opens the list of the rules that fold
+  here; the word beside it ("Show", "Fold") shows every folded message
+  whole, and folds them again once none is folded. With one rule's
+  messages shown from the list and the rest folded the count says both
+  ("5 folded · 10 shown") and the word is still "Show": one press shows
+  the rest ("15 folded messages shown", the count's part filled).
+  Where only rules that are off would fold something the count stays,
+  as "0 folded" with no word beside it, so the list where such a rule
+  is turned on again is one press away; a conversation no rule matches
+  has no count. Its right edge stands the header's gap before the
+  header's own controls at every width, and the word is one width for
+  both words, so it is where the pointer left it and a second press
+  lands on it: the count takes the change in width, leftward. Where the
+  header is too narrow for its title beside the count, the reply count
+  goes first, whole, and then the shown count reads "10 shown" (`fit`).
+  The header is fitted once every mark has drawn it, since the thread's
+  Pin and the full-screen button go back in after the count and take
+  room, and only when what it holds or its width changed: a fit reads
+  the layout, and a redraw that changes nothing in the header reads
+  none.
 - **The bar on a folded row.** A folded message's bar is More alone, in
   the line, the shape of a run's More. Opened, its bar stands on its
   top right corner as every message's does, but inside its sender's row
@@ -2806,7 +2821,12 @@ is the line, the dialog, the toast with Undo and the list in Settings.
   rows. `M` on a run's line, or its More button, lists the rule's rows
   alone and asks slk nothing: a run is several messages. A message no
   rule matches offers "Fold messages like this…", there and in the list
-  of actions.
+  of actions. Every message's More, and a run's, has "Folded in this
+  thread…" (in a channel's column, "in this channel"), which opens the
+  list of the rules that fold there: the way to it where the header has
+  no count. In the list of actions that row is "List rules that fold
+  here…", and "Open all Folded messages rules" opens all rules: a row
+  there starts with its verb and has five words at most.
 - **The dialog asks slk** (`assets/folddialog.js`,
   `internal/gui/foldpage.go`). The page keeps no rule and matches none.
   Opened from a message it sends `fold-rule-preview` with `like`, and
@@ -2888,26 +2908,144 @@ is the line, the dialog, the toast with Undo and the list in Settings.
   column it was sent from) and carries the number of the change; a
   refusal carries the field. The numbers go up from one drawn at random
   when slk starts (`firstFoldChange`), so an Undo the page still shows
-  from before a restart names no change of the slk that runs now. slk keeps the last change the page made,
-  as it was and as it is (`Change`), and `undo-fold-rule` takes back
-  the change of that number and no other: any later write to the rules,
-  one from a shell too, ends it, so an Undo never takes back a change
-  the reader did not see. The page says a change in a toast in the
-  corner, where the pinned sidebar's Undo shows, for 5 s, with Undo
-  (`u`). Remove asks no question: the Undo is the way back.
-- **The rules in Settings** (`assets/settings.js`). slk sends the
-  workspace's rules as a part (`fold-rules`): each with its sentence
-  and the name of its channel. Settings lists them under New rule, each
-  with Off and On, Edit and Remove; Enter turns the cursor's rule, `e`
-  edits it, `D` removes it, and the section's heading row, between
-  the heading and New rule, says what the last change did, with Undo
-  (`u`): one line no taller than the row, so it takes no room from the
-  rules and the switch he pressed is where it was for his next press.
-  (Under the section's words, where it first stood, it moved every rule
-  down by its height, 32 px.) Words too long for the row are cut with
-  an ellipsis and read whole to the pointer. Closing Settings hands
-  that Undo to the corner toast. The dialog opens in Settings' place
-  and gives it back, on the same rule.
+  from before a restart names no change of the slk that runs now. slk keeps the changes the page made,
+  each as it was and as it is (`Change`), the newest last and 16 at
+  most (`pageFoldRules.undo`, in the App's memory and nowhere else).
+  `undo-fold-rule` takes back the newest, when the request names its
+  number, and no other; its outcome then says the change before it
+  again, with that one's number, so after two rules removed two Undos
+  bring both back, the second removed first. The changes kept are
+  dropped by a restart of slk, by any write to the rules of this slk
+  that is not the page's own next change (one from a shell), and by a
+  change in another workspace; so an Undo never takes back a change the
+  reader did not see. A change that changes nothing (a rule turned the
+  way it stands) is done, says what stands and carries no number: it is
+  none to take back, and the changes kept stay. A save's outcome
+  names the rule it kept, which is where a list puts its cursor. The
+  page says a change in a toast in the corner, where the pinned
+  sidebar's Undo shows, for 5 s, with Undo (`u`); while one of the two
+  lists below is open, that list says it in its own head, and hands the
+  Undo to the toast as it closes. Remove asks no question: the Undo is
+  the way back. Undo is of the last change slk made: an answer that
+  changed nothing (a refusal, a rule that stood that way already) is
+  said, and the Undo that shows stays, for the change it names (its
+  title says which, where the words beside it are a later answer's).
+  A turn or a removal of a rule slk no longer keeps is refused for
+  the field `id`, in a sentence that names the id; no row shows an id,
+  so a list says the rule by the name its row still has ("Wind holds
+  is already gone."), and slk's sentence only where it has no name.
+  A rule whose change slk has not answered takes no other from a list:
+  a second press on it would be refused or do nothing at slk, and its
+  answer would stand over the first's. The Undo control carries the
+  number of its change (`data-change`), so the Undo of another change
+  is another control to the page's still rule (`slk.identity`): `u`
+  pressed twice, or a double press, takes back one change. After an
+  Undo the row of each rule it changed back is ringed for a second
+  (`.fm-back`, put on and taken off with no motion), and the cursor
+  stays where it is.
+- **The rules part.** slk sends the workspace's rules as a part
+  (`fold-rules`), the oldest first: each with its sentence, what it
+  matches in a few words (`foldrules.Short`: "sender is “Deploy
+  notices” · from an app"), the name of its channel, the title of its
+  thread where slk has one (a pinned thread's), and how far it reaches
+  in words (`foldrules.Reach`: "every channel", "#dock-scheduler",
+  "this thread" for the thread on screen, "the thread “Planner
+  database: nightly…”" for another, cut at a word). The page words
+  none of that itself. What slk says of a rule turned off or on ends
+  with the same reach ("Review updates is off in #dock-scheduler"), and
+  the dialog says of a rule that does not reach the column behind it
+  "This rule is for #crane-ops, so it folds nothing in this thread."
+  where its count would stand.
+- **The rules here** (`assets/foldlist.js`). A press on the count opens
+  a menu under it that lists the rules which fold in that conversation,
+  in the order they were made: a box with a check, the rule's name, how
+  many messages it folds there and how far it reaches. Two kinds of
+  change are in it, and each row keeps them apart. The row itself (a
+  press, or Enter) shows that rule's messages whole in this
+  conversation and folds them again; it lasts as `V` does, is the
+  page's own, and tells slk nothing. The row's button "Turn off rule"
+  (or `o`) changes the rule wherever it reaches, and says how far
+  before the press (its title, the key line: "o Turn off in
+  #dock-scheduler") and after it (the list's head, with Undo). A rule
+  that is off and would fold something here stands under "Turned off",
+  dimmed and with no box, where Enter, `o` and a press all turn it on.
+  While the list is open no row moves: a rule turned off stays in its
+  place and reads "Off · would fold 10", with "Turn on rule" where
+  "Turn off rule" was (the two are one width), so a second press in the
+  same spot is on the same rule; the next time the list opens it is
+  under "Turned off". A message that arrives changes the numbers where
+  they are. `e` or "Edit rule" opens the dialog, which comes back to
+  the list with the cursor on that rule; `n` or "New rule…" opens it
+  empty; "All rules…" opens all rules. Remove is only there. The list
+  has no key of its own (`Z` is slk's "previous channel with
+  mentions"); any key it has no use for closes it and does nothing
+  else, as in More. It is one width, 604 px, in every window that
+  has the room (620 px), and every row keeps the room of its two
+  buttons, so a row's words are cut the same with the cursor on it
+  and off it. What gives
+  way in a row, in this order: the count never is cut; the name is cut
+  first, at 49% of the row; the reach is then whole, or cut inside its
+  channel's name, or left out with its dot where not even "rule for #"
+  and twelve letters of the channel fit, and the name then has the
+  room (the key line and the button's title still say the reach
+  whole). A cut is written by the page, the ellipsis right after the
+  last letter that fits and never after a space (`slk.foldrules.cut`);
+  the line in the head that says a change cuts the rule's name the
+  same way and keeps what was done, where, and Undo whole. With no
+  count in the header the list hangs where the list under a count
+  hangs. The cursor's row has the page's own mark, as More's and
+  Settings' have (haskeys.css). Show and fold change the row and the
+  count on the press; off and on change them when slk answers. Enter
+  on "All rules…" tells the page it ran a row (`slk.rowRan`), so an
+  Enter typed with it does nothing in all rules, which opens with its
+  cursor on a rule Enter turns off; Settings' row does the same, and
+  so does More's "Folded in this thread…", whose list opens with its
+  cursor on a rule Enter shows or turns on. A row run with no event
+  has no time to tell, and `slk.rowRan` then records nothing. More
+  than seven rules scroll under the heading, the next row
+  half in view, and "New rule…" and "All rules…" stay below them.
+- **All rules** (`assets/foldall.js`). One dialog lists every rule of
+  the workspace, one line a rule, in groups by where each reaches:
+  every channel, then each channel by name, then each thread (its
+  channel and its title, "this thread", or the day it started where
+  slk has no title). A row is the name, what the rule matches (its
+  title is slk's sentence), Off and On, and on the cursor's row Edit
+  and Remove. Enter or `o` turns the cursor's rule off or on, `e`
+  edits it, `D` removes it with no question, `n` makes one, `/` goes to
+  the field that finds a rule by its name, sender, words, channel or
+  thread. What a change did is said in the dialog's head with Undo
+  (`u`), a line that takes no room from the rules, so the switch he
+  pressed is where it was for his next press. While the field has the
+  keys it has a blue edge, no row is lit, the key line offers only what
+  works there (Enter to the list, Esc to clear, and from an empty field
+  Esc to the list), and the key marks of Close, New rule and Undo are
+  hidden with their room kept, since Esc, `n` and `u` do something else
+  there. The mouse never takes the keys from the field: the row under
+  it shows Edit and Remove for a press. Otherwise one row is lit and
+  has buttons, the cursor's, which `Enter`, `o`, `e` and `D` act on:
+  the cursor follows the mouse, and a pointer that has not moved since
+  the page loaded lights nothing. Tab reaches New rule and Close
+  with nothing found too. The dialog opens in the lists' place and
+  comes back to the one it was opened from, its way out named for it
+  ("Back to all rules", "Back to the list") and "Discard changes" as
+  soon as a field differs from the rule as kept. A list says again
+  then what it said before, with its Undo. A rule that Undo brings back
+  stands where it stood and the cursor stays on the rule it is on:
+  nothing slk sends moves the cursor to another rule (page.js,
+  `slk.may`). A rule he takes away himself (D, a press on Remove, or an
+  Undo that takes a new rule back) takes the cursor to the row that
+  takes its place, and an Undo that brings a rule back to an empty list
+  puts the cursor on it. A rule slk takes away with no act of his (the
+  command line, another page) leaves the cursor on no row until his
+  next move, and Enter does nothing, as in every list that redraws
+  (`slk.rows`, `rows.mjs`): before, the cursor went to the rule that
+  took its place, and Enter turned that rule off. A press on the head's
+  Undo leaves the keys in the list; they went to the find field, where
+  the next `u` typed a letter.
+- **Settings** (`assets/settings.js`) has one row under Folded
+  messages: how many rules there are and how many are on, and "All
+  rules…", which opens all rules in Settings' place. All rules closes
+  to the page.
 - **Search.** All of Slack's results are drawn as they were. A search
   in the conversation that stops on a folded message opens it, and the
   run's line it is in.
@@ -2947,20 +3085,44 @@ What holds each rule:
 | A message only the reader sees is neither matched nor counted | `TestFolds_AMessageOnlyTheReaderSeesIsNotMatched`, `TestFoldMessages_CountWhatTheRendererMarks` |
 | The dialog's rule from a message, and its count and line, are what the renderer marks | `TestFoldLike_FillsTheRuleInFromTheMessage`, `TestFoldShown_CountsAndShowsTheLine`, `TestFoldShownChannel_PlacesEachMessageInItsThread`, `TestPageFoldPreview_FillsTheRuleInFromTheMessageAndCountsIt` |
 | What the count says, for a thread, a channel, a rule that matches nothing and one that mentions the reader | `TestFoldCountSays` |
-| The page saves, turns, removes and undoes a rule; a refused save keeps nothing; a later write ends the Undo | `TestPageFoldRules_SaveTurnRemoveAndUndoEach`, `TestPageFoldRules_ARefusedSaveKeepsNothing`, `TestPageFoldRules_ALaterWriteEndsTheUndo` |
+| The page saves, turns, removes and undoes a rule; a refused save keeps nothing; a later write ends the Undo; a turn or a removal of a rule slk no longer keeps is refused for the field `id` | `TestPageFoldRules_SaveTurnRemoveAndUndoEach`, `TestPageFoldRules_ARefusedSaveKeepsNothing`, `TestPageFoldRules_ALaterWriteEndsTheUndo`, `TestPageFoldRules_AChangeToARuleSlkNoLongerKeepsIsRefusedForItsID` |
+| The changes an Undo walks back through: a write between two of the page's ends the older; 16 at most; one workspace's | `TestPageFoldRules_AWriteBetweenTwoChangesEndsTheOlderUndo`, `TestPageFoldRules_UndoGoesBackSixteenChanges`, `TestPageFoldRules_AnUndoOffersNothingOfAnotherWorkspace` |
+| What a rule that is off would fold is remembered by the message's source, as a match is | `TestWould_RemembersItsAnswerByTheSource`, `BenchmarkFolds_RowsAgainOneTextRule` |
+| Two rules removed are brought back by two Undos, the second removed first, and nothing else of the store has changed | `TestPageFoldRules_UndoTakesBackTwoRemovalsInOrder` |
+| A rule says how far it reaches, in the rules part and in what slk says of it turned off | `TestReach`, `TestShort`, `TestPageFoldRules_ARuleSaysHowFarItReaches` |
+| A row a rule that is off would fold names that rule and is otherwise as with no rule; never a message that mentions the reader | `TestWould_NamesTheFirstRuleThatIsOffAndWouldFoldTheMessage`, `TestFolds_ARowARuleThatIsOffWouldFoldNamesItAndIsOtherwiseAsItWas` |
 | A write for the workspace slk left is refused; a rule from the page is kept only for a conversation of its workspace, and an edit only of a rule that workspace has | `TestPageFoldRules_AWriteForTheWorkspaceSlkLeftIsRefused`, `TestPageFoldRules_ARuleIsKeptOnlyForAConversationOfItsWorkspace`, the switch rows of `tools/pagetest/foldrules.mjs` |
 | An Undo is of the workspace its change was made in, and its number is none of an earlier slk's | `TestPageFoldRules_AnUndoNamedForAnotherWorkspaceTakesNothingBack`, `TestPageFoldRules_UndoNumbersDoNotRepeatAcrossARestart` |
 | A rule from the page with a field a rule does not have is not read | `TestFoldRuleActions_ARuleWithAnUnknownFieldIsNotRead` |
 | A thread slk holds part of is counted as the messages loaded | `TestFoldShownThread_AThreadHeldInPartSaysSo`, `TestFoldCountSays` |
 | The words offered for "The text starts with" are words a rule takes that the message starts with | `TestFoldLike_OffersOnlyWordsTheMessageStartsWithAndARuleTakes` |
 | A rule's name and sentence, and a message's sender and words, reach the rules part and the dialog's answer as text | `TestFoldParts_NamesAndMessagesAreText` |
-| The page's rows, parts and answers are the ones slk draws (`tools/pagetest/fixture/foldrules/`) | `TestFoldRulesFixtures`, `TestFoldPageFixtures` |
-| The line, the run, `z`, `V` and the header; More on a line, a run and a message kept whole; the dialog's fill, count, refusal and save; the toast and `u`; the list in Settings; a search that stops on a folded message | `tools/pagetest/foldrules.mjs` |
+| The page's rows, parts and answers are the ones slk draws (`tools/pagetest/fixture/foldrules/`, `fixture/foldlist/`) | `TestFoldRulesFixtures`, `TestFoldPageFixtures`, `TestFoldListFixtures`, `TestFoldListStory_ThreeRulesFoldAndOneWould` |
+| The line, the run, `z`, `V` and the header; More on a line, a run and a message kept whole; the dialog's fill, count, refusal and save; the toast and `u`; a rule turned, removed, edited and made in all rules; a search that stops on a folded message | `tools/pagetest/foldrules.mjs` |
+| The count's list: what a press on the count opens and where; a row shows and folds here and tells slk nothing; off and on say how far they reach, the row stays in its place and a second press lands on the same rule; two Undos; "0 folded"; a thread with no count; nine rules; long names at 1440 and 760, each cut written right after a letter, a reach that keeps twelve letters of its channel or goes; a message that arrives; the dialog's way back; the cursor's mark and the key line's name; a second press on a rule slk has not answered; `u` pressed twice; Enter pressed twice on "All rules…"; a press outside and Show at 760; a name that holds markup | `tools/pagetest/foldlist.mjs` |
+| All rules: the groups and rows; the field, who has the keys, nothing found, Tab to New rule and Close; off and on; remove twice and Undo twice; Edit, "Discard changes", a rule of another channel, a new rule; the row in Settings, and Enter pressed twice on it; no rules; one lit row under a pointer at rest and under one that moved, and the keys act on it; the row an Undo brought back, ringed; a press twice before slk answers, a refusal that keeps the Undo, an answer after the dialog closed; the toast's Undo as the control of one change; a long name in the head's line at 760; a name that holds markup; a press on the head's Undo | `tools/pagetest/foldall.mjs` |
+| Each list keeps the keyboard on its rule through slk's rules drawn again, in another order and with a rule added; a rule slk takes away leaves the keyboard on no row, and Enter does nothing | `tools/pagetest/rows.mjs` (`fold-all`, `fold-list`) |
+| A click outside the count's list closes it and does nothing else, a second click on the count closes it, and Esc does | `tools/pagetest/menus-outside.mjs` (`fold-list`) |
 | A line ends before the "Sent by" line that ends its message | `TestLine`, `TestProperty_TheLineIsThePlainOnes` |
-| The cursor's row keeps its height in the window through `z`, `V` and a rule turned off or back on, in a thread at its end too; the key line's order on a folded row at 1440, 1100 and 760 wide; the header's count keeps its button's place and its gap before Pin, is filled while all show, and gives the title room; More's one shape and an opened message's bar; Save dimmed whenever it cannot be pressed, and off until the rule has a name, which the note beside the Name field asks for at once; slk's rule coming into the dialog moves no field, no choice and not Save; a rule's switch in Settings stands where it stood after its own press and after Undo; a channel name of 80 characters in the dialog | `tools/pagetest/foldrules.mjs` |
+| The cursor's row keeps its height in the window through `z`, `V` and a rule turned off or back on, in a thread at its end too; the key line's order on a folded row at 1440, 1100 and 760 wide; the header's count keeps its button's place and its gap before Pin, is filled while all show, and gives the title room; More's one shape and an opened message's bar; Save dimmed whenever it cannot be pressed, and off until the rule has a name, which the note beside the Name field asks for at once; slk's rule coming into the dialog moves no field, no choice and not Save; a rule's switch in all rules stands where it stood after its own press and after Undo; a channel name of 80 characters in the dialog | `tools/pagetest/foldrules.mjs` |
 
 Rejected:
 
+- **A corner toast for a change made in a list.** A toast never stands
+  where a layer does (toasts.js hides one whose box meets an open
+  layer's), and both lists reach the corner, so the toast and its Undo
+  would be hidden for as long as the list is open. The list says the
+  change in its own head, where Settings said it before, and the toast
+  takes the Undo when the list closes.
+- **The cursor on the rule an Undo brings back.** The rule comes back in
+  slk's answer, after the key. The page moves the cursor on an answer
+  only with the token of the request it answers, which a part registers
+  and `tools/pagetest/late.mjs` walks (`slk.late`); without one the
+  cursor would move under a reader who went on. The cursor stays on its
+  rule, and the rule brought back stands where it stood.
+- **A letter for the count's list.** `Z` is slk's "previous channel with
+  mentions". The list opens by a press on the count, from More and from
+  the list of actions.
 - **Matching in the page's JavaScript.** The rules would go to the page
   and be evaluated there for each row. The regular expression would be
   JavaScript's, which backtracks: a pattern can take time exponential
@@ -2996,9 +3158,11 @@ Rejected:
 - **The Undo in the key line.** The key line says a refusal and a word
   for 4 s and has no control in it. Every confirmation of the page is a
   toast in the corner, and the pinned sidebar's Undo is one, with `u`.
-- **An Undo for each change.** slk would keep a list of changes, and an
-  Undo of an older one could put back a rule over a newer edit of it.
-  The last change, ended by any later write, cannot.
+- **An Undo of any one change, out of its order.** An Undo of an older
+  change while a newer one stands could put back a rule over a newer
+  edit of it. slk takes back the newest change only, then the one
+  before it, and drops them all at a write that is not the page's own
+  next change.
 - **Settings left open under the dialog.** Two panels of one rank, one
   over the other, with the keys in the upper: every rule on layers would
   need the pair. The dialog takes Settings' place and gives it back.
@@ -3024,7 +3188,14 @@ seconds. The worst the check allows (patterns of 900 steps together, all
 in play at every character) took 7.8 s on a thread of 1,000 messages and
 1.3 million characters (`BenchmarkFolds_DearestPattern/conversation`),
 once after slk starts and once after each change of a rule; a draw after
-that asks about new messages alone. The rules are the reader's own and
+that asks about new messages alone, of the rules that are on and of
+those that are off: what a rule that is off would fold is remembered as
+a match is (`Set.Would`). Before that, one rule on the text turned off
+cost each draw of 1,000 messages 6.5 ms and 3.2 MB where the same rule
+turned on cost 0.34 ms and 25 KB; it now costs 0.35 ms and 25 KB
+(`BenchmarkFolds_RowsAgainOneTextRule`). The rules that are off have a
+bound of steps of their own, so the first draw with both kinds at
+their bound takes up to twice as long. The rules are the reader's own and
 Slack holds no copy. slk
 never makes its cache database again from Slack, so rules are gone when
 that file is deleted, as the pinned threads and the settings changed on

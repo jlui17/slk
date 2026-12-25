@@ -137,6 +137,37 @@ func BenchmarkFolds_Rows(b *testing.B) {
 	}
 }
 
+// The rules' part of a draw after the first, with one rule on the text
+// (the dearest kind to ask about again: every message's text is read),
+// on and then off. A rule that is off folds nothing, and the draw asks
+// which messages it would fold (foldrules.Set.Would), for the list of
+// the rules here.
+func BenchmarkFolds_RowsAgainOneTextRule(b *testing.B) {
+	t := foldBenchThread()
+	msgs, bodies := foldBenchBodies(t)
+	rows := func(folds Folds, arrived int) {
+		r := &renderer{t: t, fold: &folding{}}
+		r.t.Folds = folds
+		for i, m := range msgs {
+			body := bodies[i]
+			if i == len(msgs)-1 {
+				body = fmt.Sprintf("<p>Message %d, just in.</p>", arrived)
+			}
+			r.foldRow(m, false, body)
+		}
+	}
+	for _, on := range []bool{true, false} {
+		b.Run(fmt.Sprintf("on=%t", on), func(b *testing.B) {
+			folds := Folds{Rules: foldrules.Compile([]foldrules.Rule{{ID: "00000001", Name: "Staging", On: on, Where: foldrules.WhereChannel, ChannelID: "C0DOCK", TextContains: "deployed to staging"}})}
+			rows(folds, 0)
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				rows(folds, i)
+			}
+		})
+	}
+}
+
 // What the count of the dialog and the command line costs: the thread
 // read as the rules read it, and one rule counted over it.
 func BenchmarkFolds_Count(b *testing.B) {

@@ -125,10 +125,14 @@ func (a *FoldRulePreviewAsk) UnmarshalJSON(body []byte) error {
 // outcome: what to say, and the number an Undo of it names (0 for a
 // write that changed nothing). A refused save names the field at fault
 // instead, "" when it is none of the dialog's.
+//
+// Rule is the id of the rule a save kept: the page puts its cursor on
+// that rule's row.
 type FoldRuleMade struct {
 	Said  string `json:"said,omitempty"`
 	Undo  uint64 `json:"undo,omitempty"`
 	Field string `json:"field,omitempty"`
+	Rule  string `json:"rule,omitempty"`
 }
 
 // FoldRuleMadeJSON is m as an outcome carries it.
@@ -147,12 +151,14 @@ func FoldRuleSaved(name string, folded int, shown bool) string {
 	return fmt.Sprintf("%s saved · %d folded", name, folded)
 }
 
-// What the page says of a rule turned off, turned on and removed.
-func FoldRuleTurned(name string, on bool) string {
+// FoldRuleTurned is what the page says of a rule turned on or off, with
+// how far that reaches (foldrules.Reach): "Review updates is off in
+// #dock-scheduler".
+func FoldRuleTurned(name string, on bool, reach string) string {
 	if on {
-		return name + " is on"
+		return name + " is on in " + reach
 	}
-	return name + " is off"
+	return name + " is off in " + reach
 }
 
 // FoldRuleRemoved is what the page says of a rule removed.
@@ -164,18 +170,24 @@ const FoldRuleUndone = "There is nothing to undo: the rules have changed since."
 
 // FoldRuleRow is one rule as the page lists it: the rule, what it says
 // as a sentence (foldrules.Sentence), and its conversation as slk names
-// it, "" for a rule on every channel.
+// it, "" for a rule on every channel. Thread is the title slk has for
+// the thread of a rule for one thread (a pinned thread's), "" when it
+// has none. Reach is where the rule applies as the page says it after
+// "in" and "for" (foldrules.Reach).
 type FoldRuleRow struct {
 	Rule         foldrules.Rule
 	Says         string
 	Conversation string
+	Thread       string
+	Reach        string
 }
 
 const partFoldRules = "fold-rules"
 
 // SetFoldRules renders the rules of the workspace team, the oldest
-// first, into the fold-rules part: Settings lists them, the dialog
-// edits one from its row, and More reads a rule's sentence from it.
+// first, into the fold-rules part: the list of the rules here and all
+// rules list them, the dialog edits one from its row, and More reads a
+// rule's sentence from it.
 func (s *Store) SetFoldRules(team string, rows []FoldRuleRow) {
 	emptied := s.since()
 	s.keep(emptied, s.render(partFoldRules, "the rules of Folded messages", func() (string, map[string]imageRef) { return renderFoldRules(team, rows), nil }))
@@ -195,8 +207,8 @@ func renderFoldRules(team string, rows []FoldRuleRow) string {
 		if row.Rule.On {
 			on = ` data-on="1"`
 		}
-		fmt.Fprintf(&b, `<div class="fr" data-id="%s" data-name="%s"%s data-conversation="%s" data-rule="%s">%s</div>`,
-			esc(row.Rule.ID), esc(row.Rule.Name), on, esc(row.Conversation), esc(string(data)), esc(row.Says))
+		fmt.Fprintf(&b, `<div class="fr" data-id="%s" data-name="%s"%s data-conversation="%s" data-thread-title="%s" data-reach="%s" data-short="%s" data-rule="%s">%s</div>`,
+			esc(row.Rule.ID), esc(row.Rule.Name), on, esc(row.Conversation), esc(row.Thread), esc(row.Reach), esc(foldrules.Short(row.Rule)), esc(string(data)), esc(row.Says))
 	}
 	b.WriteString(`</div>`)
 	return b.String()
@@ -444,8 +456,19 @@ type FoldPreview struct {
 
 // FoldCountSays is a count in words, the first the part the dialog
 // shows in bold. r is the rule counted, shown the column counted over
-// and conversation r's as slk names it.
-func FoldCountSays(r foldrules.Rule, c foldrules.Count, shown FoldShown, conversation string) [2]string {
+// and reach where r applies (foldrules.Reach). A rule that does not
+// reach the column has no count: the dialog says where it applies. A
+// thread's rule reaches its thread's column, and its channel's, where
+// the thread's first message stands.
+func FoldCountSays(r foldrules.Rule, c foldrules.Count, shown FoldShown, reach string) [2]string {
+	here := r.ChannelID == shown.ChannelID
+	if (r.Where == foldrules.WhereThread && !(here && (!shown.Thread || r.ThreadTS == shown.ThreadTS))) || (r.Where == foldrules.WhereChannel && !here) {
+		column := "this thread"
+		if !shown.Thread {
+			column = "this channel"
+		}
+		return [2]string{"This rule is for " + reach + ", so it folds nothing in " + column + ".", ""}
+	}
 	// A channel's column, and a thread slk holds part of, are counted as
 	// what is loaded: the whole is not read from Slack for a count, which
 	// the dialog asks for as he types.
@@ -460,22 +483,19 @@ func FoldCountSays(r foldrules.Rule, c foldrules.Count, shown FoldShown, convers
 	}
 	var rest []string
 	if c.Matches == 0 {
-		here := r.ChannelID == shown.ChannelID
 		switch {
-		case r.Where == foldrules.WhereThread && here && r.ThreadTS == shown.ThreadTS && shown.Partial:
+		case r.Where == foldrules.WhereThread && !shown.Thread:
+			rest = append(rest, "Nothing changes here. The rule still applies to the replies in "+reach+".")
+		case r.Where == foldrules.WhereThread && shown.Partial:
 			rest = append(rest, "Nothing changes in the messages loaded.")
-		case r.Where == foldrules.WhereThread && here && r.ThreadTS == shown.ThreadTS:
-			rest = append(rest, "Nothing would change.")
-		case r.Where == foldrules.WhereChannel && here && shown.Thread:
-			rest = append(rest, "Nothing changes here. The rule still applies to other threads in "+conversation+".")
-		case r.Where == foldrules.WhereChannel && here:
-			rest = append(rest, "Nothing changes here. The rule still applies to messages that come to "+conversation+".")
-		case r.Where == foldrules.WhereEverywhere:
-			rest = append(rest, "Nothing changes here. The rule still applies in every other channel and thread.")
 		case r.Where == foldrules.WhereThread:
-			rest = append(rest, "Nothing changes here. The rule applies in one thread of "+conversation+".")
+			rest = append(rest, "Nothing would change.")
+		case r.Where == foldrules.WhereChannel && shown.Thread:
+			rest = append(rest, "Nothing changes here. The rule still applies to other threads in "+reach+".")
+		case r.Where == foldrules.WhereChannel:
+			rest = append(rest, "Nothing changes here. The rule still applies to messages that come to "+reach+".")
 		default:
-			rest = append(rest, "Nothing changes here. The rule applies in "+conversation+".")
+			rest = append(rest, "Nothing changes here. The rule still applies in every other channel and thread.")
 		}
 	}
 	switch {

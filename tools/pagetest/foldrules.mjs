@@ -2,6 +2,8 @@
 // matches shows as one line, a run of them as one line that opens to
 // theirs, and each opens in place. The rows are the ones slk draws for
 // an invented thread with one rule (internal/gui, TestFoldRulesFixtures).
+// The rules are listed, turned off and on, edited and removed in all
+// rules (foldall.js; foldall.mjs holds the rest of it).
 // Run on lib.mjs's stub and headless Chrome; every person and message is
 // invented.
 //
@@ -30,12 +32,16 @@ const model = {
   channel: '#dock-scheduler', // the name of the story's channel as the answer says it
   outcomes: [], // id, state, reason, made
   changes: 0, // how many changes slk has made
-  last: null, // the change Undo takes back: { n, was, team }
+  undo: [], // the changes Undo takes back, the newest last: { n, was, team, said }
 };
 const folds = () => model.rules.some(([id, on]) => id === REVIEW && on);
+// reach is how far the rule id reaches, as slk's row of it says.
+const reach = (id) => drawn[id].html.match(/data-reach="([^"]*)"/)[1];
 const parts = {
   head: () => read('head'),
-  thread: () => read(folds() ? 'thread' : 'thread-off'),
+  // With the rule on its messages fold; turned off, each names the rule
+  // that would fold it; with no such rule the thread is as Slack sent it.
+  thread: () => read(folds() ? 'thread' : model.rules.some(([id]) => id === REVIEW) ? 'thread-off' : 'thread-none'),
   'thread-state': () => read('thread-state'),
   box: () => `<div data-team="T0HARBOR" data-thread="${OPEN}" data-draft="" data-hold="" data-acks="" data-blocked="" data-also="Also send to #dock-scheduler"></div>`,
   'fold-rules': () => `<div class="frs" data-team="${model.team}">${model.team === HARBOR ? model.rules.map(([id, on]) => withOn(drawn[id].html, on)).join('') : ''}</div>`,
@@ -45,8 +51,9 @@ const parts = {
 };
 // slkTakes answers a request as slk does (threadpage_foldpage_fork.go):
 // a change to the rules is kept, said in the outcome's made with the
-// number its Undo names, and shows in the thread and the rules part of
-// the same commit; the dialog's ask is answered in its part alone, with
+// number its Undo names (a save names the rule it kept too), and shows in
+// the thread and the rules part of the same commit; an Undo takes the
+// newest change back and says the one before it again, with its number; the dialog's ask is answered in its part alone, with
 // the ask's number, by the answer slk draws for such a rule. A change
 // that names another workspace than the one slk shows is refused before
 // it reaches the rules (workspaceTargets), and an Undo is of the
@@ -54,9 +61,9 @@ const parts = {
 function slkTakes(b) {
   const settle = (st, why = '', made = null) => model.outcomes.push([b.id, st, why, made]);
   const was = model.rules.map((r) => [...r]);
-  const changed = (said) => {
-    model.last = { n: ++model.changes, was, team: b.team };
-    settle('done', '', { said, undo: model.changes });
+  const changed = (said, rule) => {
+    model.undo.push({ n: ++model.changes, was, team: b.team, said });
+    settle('done', '', { said, undo: model.changes, ...(rule ? { rule } : {}) });
     s.push('thread', 'fold-rules', 'outcomes', { by: b.id });
   };
   const at = model.rules.findIndex(([id]) => id === b.rule_id);
@@ -83,22 +90,25 @@ function slkTakes(b) {
         return s.push('outcomes', { by: b.id });
       }
       if (!b.rule.id) model.rules.push([REVIEW, true]);
-      return changed(`${b.rule.name} saved${folds() ? ' · 10 folded' : ''}`);
+      return changed(`${b.rule.name} saved${folds() ? ' · 10 folded' : ''}`, b.rule.id || REVIEW);
     case 'set-fold-rule-on':
       model.rules[at][1] = b.on;
-      return changed(`${drawn[b.rule_id].name} is ${b.on ? 'on' : 'off'}`);
+      return changed(`${drawn[b.rule_id].name} is ${b.on ? 'on' : 'off'} in ${reach(b.rule_id)}`);
     case 'remove-fold-rule':
       model.rules.splice(at, 1);
       return changed(`${drawn[b.rule_id].name} removed`);
-    case 'undo-fold-rule':
-      if (b.change !== model.last?.n || b.team !== model.last.team) {
+    case 'undo-fold-rule': {
+      const last = model.undo.at(-1);
+      if (b.change !== last?.n || b.team !== last.team) {
         settle('refused', 'There is nothing to undo: the rules have changed since.');
         return s.push('outcomes', { by: b.id });
       }
-      model.rules = model.last.was;
-      model.last = null;
-      settle('done', '', {});
+      model.rules = last.was;
+      model.undo.pop();
+      const before = model.undo.at(-1);
+      settle('done', '', before ? { said: before.said, undo: before.n } : {});
       return s.push('thread', 'fold-rules', 'outcomes', { by: b.id });
+    }
   }
 }
 const s = await stub({
@@ -369,8 +379,9 @@ got = await rows();
 check('Turn this rule off, chosen there, tells slk to turn that rule off, and its messages show whole again',
   JSON.stringify(sent('set-fold-rule-on').map((p) => [p.team, p.rule_id, p.on])) === JSON.stringify([['T0HARBOR', REVIEW, false]]) && got.length === 19 && !got.some((r) => /^(run|line)/.test(r)), [sent('set-fold-rule-on'), got]);
 await until(toast);
-check('a toast says the rule is off and offers Undo', (await toast()) === 'Review updates is off | Undo', await toast());
-check('the header no longer counts folded messages', (await js("document.querySelector('#head .fm-chip')?.getClientRects().length || 0")) === 0);
+check('a toast says the rule is off, how far that reaches, and offers Undo', (await toast()) === 'Review updates is off in #dock-scheduler | Undo', await toast());
+got = await js("(() => { const c = document.querySelector('#head .fm-chip'); return c?.getClientRects().length ? [c.querySelector('.fm-count').textContent, c.querySelector('.fm-all').hidden] : null; })()");
+check('the header\'s count stays, as "0 folded" with no word beside it: the rule that is off would fold messages here, and the count opens the list where it is turned on again', JSON.stringify(got) === '["0 folded",true]', got);
 await keyActs('#fm-toast .fm-undo');
 await page.shot('foldrules-off-toast-1440.png');
 await page.key('u');
@@ -384,8 +395,8 @@ await page.key('k');
 await page.key('M');
 await menuOpens();
 m = await menu();
-check('M on a run\'s line opens a menu of the rule alone: what it says, Expand, Show all, Edit rule, Turn this rule off, and no row of a message',
-  JSON.stringify(m) === JSON.stringify([`says Folded by your rule Review updates: ${SAYS}`, 'Expand [z]', 'Show all folded messages in this thread [V]', 'Edit rule…', 'Turn this rule off']), m);
+check('M on a run\'s line opens a menu of the rule alone: what it says, Expand, Show all, Edit rule, Turn this rule off and the list of the rules that fold here, and no row of a message',
+  JSON.stringify(m) === JSON.stringify([`says Folded by your rule Review updates: ${SAYS}`, 'Expand [z]', 'Show all folded messages in this thread [V]', 'Edit rule…', 'Turn this rule off', 'Folded in this thread…']), m);
 check('it asked slk nothing about a message: a run is several', sent('message-more').length === 1, sent('message-more'));
 await page.shot('foldrules-more-run-1440.png');
 before = await cursor();
@@ -413,7 +424,7 @@ await page.key('Escape');
 check('Esc closes it and the cursor is still on the run\'s line', (await menu()) === null && (await picked()) === `fm-run-${r1}`, await picked());
 await page.click(`#fm-run-${r1.replace('.', '\\.')} > .fm-more`, { scroll: true });
 await menuOpens();
-check('the More button on the run\'s line opens the same menu', (await menu())?.length === 5, await menu());
+check('the More button on the run\'s line opens the same menu', (await menu())?.length === 6, await menu());
 await page.key('Escape');
 
 await sel(mention);
@@ -479,77 +490,80 @@ check('a channel name of 80 characters keeps the choices of Where inside the dia
 await page.key('Escape');
 model.channel = '#dock-scheduler';
 
-// ---------- The rules in Settings ----------
-// list is the rules as Settings lists them; stSaid the line that says
-// what the last change did; stAt the stop the cursor is on.
-const list = () => js(`[...document.querySelectorAll('.st-fold')].map((el) => [el.querySelector('.st-lab').textContent, el.querySelector('.st-help').textContent, el.querySelector('.st-seg [aria-pressed="true"]')?.textContent].join(' | '))`);
-const stSaid = () => js("(() => { const p = document.querySelector('.st-fold-said'); return p && !p.hidden && p.getClientRects().length ? p.textContent : ''; })()");
-const stAt = () => js("document.querySelector('.st-panel [data-stop].at')?.dataset.stop || ''");
-const settingsShows = () => js("slk.top()?.name === 'settings'");
+// ---------- The rules in all rules ----------
+// list is the rules as all rules lists them: each one's name, slk's
+// sentence of it (the title of what it matches) and Off or On; allSaid
+// the line of its head that says what the last change did; allAt the
+// row the cursor is on.
+const list = () => js(`[...document.querySelectorAll('.fa-list .fa-row')].map((el) => [el.querySelector('.fa-name').textContent, el.querySelector('.fa-says').title, el.querySelector('.fa-sw [aria-pressed="true"]')?.textContent].join(' | '))`);
+const allSaid = () => js("(() => { const p = document.querySelector('.fa-head .fm-said'); return p && !p.hidden && p.getClientRects().length ? p.textContent : ''; })()");
+const allAt = () => js("document.querySelector('.fa-list .fa-row.at')?.dataset.stop || ''");
+const allShows = () => js("slk.top()?.name === 'fold-all'");
+const openAll = async () => {
+  await page.asReader("slk.runnable().at(-1).rows.find((r) => r.label === 'Open all Folded messages rules').run()");
+  await until(allShows);
+};
 
-await page.asReader("slk.runnable().at(-1).rows.find((r) => r.label === 'Edit rules for Folded messages').run()");
-await until(settingsShows);
-check('"Edit rules for Folded messages" in the list of actions opens Settings on the rules: the cursor on New rule', (await settingsShows()) && (await stAt()) === 'fold:new', await stAt());
+await openAll();
+check('"Open all Folded messages rules" in the list of actions opens all rules, the cursor on its first rule', (await allShows()) && (await allAt()) === `rule:${DEPLOY}`, await allAt());
 got = await list();
-check('Settings lists each rule: its name, what it says as slk\'s sentence, and whether it is on',
-  JSON.stringify(got) === JSON.stringify([`Review updates | The ${SAYS.slice(4)} | On`, 'Deploy notices | The sender\'s name is exactly “Deploy notices” and it is from an app, in every channel. | Off']), got);
-await page.shot('foldrules-settings-1440.png');
+check('all rules lists each rule: its name, what it says as slk\'s sentence, and whether it is on; the rule of every channel first',
+  JSON.stringify(got) === JSON.stringify(['Deploy notices | The sender\'s name is exactly “Deploy notices” and it is from an app, in every channel. | Off', `Review updates | The ${SAYS.slice(4)} | On`]), got);
+await page.shot('foldrules-all-1440.png');
 await page.key('j');
 line = await hints();
-check('on a rule the key line offers ↵ Change, e Edit and D Remove', ['↵ Change', 'e Edit', 'D Remove'].every((h) => line.includes(h)), line);
+check('on a rule the key line offers ↵ Turn off with how far that reaches, e Edit and D Remove', ['↵ Turn off in #dock-scheduler', 'e Edit', 'D Remove'].every((h) => line.includes(h)), line);
 // seg is where the rule's switch stands: the middle of Off and of On,
-// and the heading's row over the list.
+// and the head over the list.
 const seg = () => js(`(() => {
   const mid = (b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; };
-  const [off, on] = document.querySelectorAll('.st-fold[data-stop="fold:${REVIEW}"] .st-seg button');
-  const head = document.querySelector('.st-fold-head').getBoundingClientRect();
+  const [off, on] = document.querySelectorAll('.fa-row[data-stop="rule:${REVIEW}"] .fa-sw button');
+  const head = document.querySelector('.fa-head').getBoundingClientRect();
   return { off: mid(off), on: mid(on), head: [Math.round(head.top), Math.round(head.height)] };
 })()`);
 const stood = [await seg()];
 await page.key('Enter');
-await until(stSaid);
+await until(allSaid);
 stood.push(await seg());
-check('Enter on a rule turns it off: slk is told, the row says Off, the heading\'s row says so with Undo, and the cursor stays on the rule',
-  JSON.stringify(sent('set-fold-rule-on').at(-1)?.on) === 'false' && (await list())[0].endsWith('| Off') && (await stSaid()) === 'Review updates is off.Undou' && (await stAt()) === `fold:${REVIEW}`
-  && (await js("!!document.querySelector('.st-fold-head > .st-fold-said')")), [await list(), await stSaid(), await stAt()]);
+check('Enter on a rule turns it off: slk is told, the row says Off, the head says so and how far it reaches with Undo, and the cursor stays on the rule',
+  JSON.stringify(sent('set-fold-rule-on').at(-1)?.on) === 'false' && (await list())[1].endsWith('| Off') && (await allSaid()) === 'Review updates is off in #dock-schedulerUndou' && (await allAt()) === `rule:${REVIEW}`, [await list(), await allSaid(), await allAt()]);
 check('the key line now offers u Undo', (await hints()).includes('u Undo'), await hints());
-await keyActs('.st-fold-undo');
+await keyActs('.fa-head .fm-said-undo');
 await page.key('u');
-await until(async () => (await list())[0].endsWith('| On'));
+await until(async () => (await list())[1].endsWith('| On'));
 stood.push(await seg());
-check('u takes it back: the rule is on again', (await list())[0].endsWith('| On') && sent('undo-fold-rule').at(-1)?.change === 3, [await list(), sent('undo-fold-rule')]);
-check('the rule\'s switch stands where it stood after the press that turned it off, and after Undo: what says the change moves no rule and leaves the heading\'s row its height',
+check('u takes it back: the rule is on again', (await list())[1].endsWith('| On') && sent('undo-fold-rule').at(-1)?.change === 3, [await list(), sent('undo-fold-rule')]);
+check('the rule\'s switch stands where it stood after the press that turned it off, and after Undo: what says the change moves no rule and leaves the head its height',
   stood.every((at) => JSON.stringify(at) === JSON.stringify(stood[0])), stood);
 // The pointer: Off pressed, then On pressed where On stood before the
 // first press.
 await page.untilClickActs(stood[0].off);
 await page.mouse(...stood[0].off, true);
-await until(async () => (await list())[0].endsWith('| Off'));
-await until(stSaid);
+await until(async () => (await list())[1].endsWith('| Off'));
+await until(allSaid);
 await page.untilClickActs(stood[0].on);
 await page.mouse(...stood[0].on, true);
-await until(async () => (await list())[0].endsWith('| On'), 1500);
-check('a press on Off and then one where On stood before it: the second lands on On, and the rule is on again', (await list())[0].endsWith('| On') && JSON.stringify(await seg()) === JSON.stringify(stood[0]), [await list(), await seg(), stood[0]]);
+await until(async () => (await list())[1].endsWith('| On'), 1500);
+check('a press on Off and then one where On stood before it: the second lands on On, and the rule is on again', (await list())[1].endsWith('| On') && JSON.stringify(await seg()) === JSON.stringify(stood[0]), [await list(), await seg(), stood[0]]);
 await page.key('D');
 await until(async () => (await list()).length === 1);
-check('D removes the rule with no question: slk is told, the rule is gone from the list, the heading\'s row says so with Undo, and the cursor is on the rule that took its place',
-  sent('remove-fold-rule').at(-1)?.rule_id === REVIEW && (await list()).length === 1 && (await stSaid()) === 'Review updates removed.Undou' && (await stAt()) === `fold:${DEPLOY}`, [await list(), await stSaid(), await stAt()]);
-await page.shot('foldrules-settings-removed-1440.png');
+check('D removes the rule with no question: slk is told, the rule is gone from the list, the head says so with Undo, and the cursor is on the rule left',
+  sent('remove-fold-rule').at(-1)?.rule_id === REVIEW && (await list()).length === 1 && (await allSaid()) === 'Review updates removedUndou' && (await allAt()) === `rule:${DEPLOY}`, [await list(), await allSaid(), await allAt()]);
+await page.shot('foldrules-all-removed-1440.png');
 await page.key('e');
 await counts('Matches 0 of');
 d = await dialog();
-check('e on a rule opens the dialog on it, over Settings\' place: "is exactly", its name, Every channel',
-  d?.title === 'Edit rule' && d.sender === 'true | is exactly | Deploy notices' && d.where === 'Every channel' && d.name === 'Deploy notices' && !(await settingsShows()), d);
+check('e on a rule opens the dialog on it, in the place of all rules: "is exactly", its name, Every channel',
+  d?.title === 'Edit rule' && d.sender === 'true | is exactly | Deploy notices' && d.where === 'Every channel' && d.name === 'Deploy notices' && !(await allShows()), d);
 await page.key('Escape');
-await until(settingsShows);
-check('Esc there goes back to Settings, the cursor on that rule', (await dialog()) === null && (await stAt()) === `fold:${DEPLOY}`, await stAt());
+await until(allShows);
+check('Esc there goes back to all rules, the cursor on that rule', (await dialog()) === null && (await allAt()) === `rule:${DEPLOY}`, await allAt());
 await page.key('e');
 await counts('Matches 0 of');
 await page.key('Enter');
-await until(settingsShows);
-check('Enter there saves the rule and goes back to Settings: slk gets the rule with its id, the heading\'s row says it was saved with Undo, and the cursor is on that rule',
-  sent('save-fold-rule').at(-1)?.rule.id === DEPLOY && (await dialog()) === null && (await stSaid()) === 'Deploy notices saved.Undou' && (await stAt()) === `fold:${DEPLOY}` && !(await toast()), [sent('save-fold-rule').at(-1)?.rule, await stSaid(), await stAt(), await toast()]);
-await page.key('k');
+await until(allShows);
+check('Enter there saves the rule and goes back to all rules: slk gets the rule with its id, the head says it was saved with Undo, and the cursor is on that rule',
+  sent('save-fold-rule').at(-1)?.rule.id === DEPLOY && (await dialog()) === null && (await allSaid()) === 'Deploy notices savedUndou' && (await allAt()) === `rule:${DEPLOY}` && !(await toast()), [sent('save-fold-rule').at(-1)?.rule, await allSaid(), await allAt(), await toast()]);
 // firstFrame is the choices of Where as the dialog first shows them,
 // before slk has answered: each with whether it is drawn off.
 await js(`(() => {
@@ -563,13 +577,13 @@ await js(`(() => {
   o.observe(document, { subtree: true, childList: true, attributes: true });
   return true;
 })()`);
-await page.key('Enter');
+await page.key('n');
 await counts('Tick a condition');
 got = await js('window.__firstFrame');
 check('the dialog\'s first frame, before slk answers, offers the channel by its name and the open thread: the channel is the chosen one, and no choice of Where is drawn off',
   got?.asking === 'Asking slk…' && got.where.join(' | ') === 'This thread | #dock-scheduler (chosen) | Every channel', got);
 d = await dialog();
-check('Enter on New rule opens the dialog empty: nothing ticked, this channel, nothing to save yet, and it says to tick a condition',
+check('n opens the dialog empty: nothing ticked, this channel, nothing to save yet, and it says to tick a condition',
   d?.title === 'New rule' && d.sender === 'false | starts with | ' && !d.app && d.where === '#dock-scheduler' && d.name === '' && !d.saves && d.count === 'Tick a condition to see what it matches here.', d);
 check('an untouched new rule says nothing of its name: no note, and the Name field is not marked', d.needs === '' && d.invalid === '', d);
 // nameAt is where the Name field and Save stand.
@@ -597,10 +611,10 @@ d = await dialog();
 check('and with the name taken out again the note and the mark are back and Save is off', d.needs === 'The rule needs a name.' && d.invalid === 'name' && !d.saves, d);
 await page.shot('foldrules-dialog-none-1440.png');
 await page.key('Escape');
-await until(settingsShows);
+await until(allShows);
 await page.key('Escape');
 await until(toast);
-check('closing Settings hands the last change\'s Undo to the page\'s toast', (await toast()) === 'Deploy notices saved | Undo' && !(await settingsShows()), await toast());
+check('closing all rules hands the last change\'s Undo to the page\'s toast', (await toast()) === 'Deploy notices saved | Undo' && !(await allShows()), await toast());
 got = await rows();
 check('with the rule removed the thread shows every message whole', got.length === 19 && !got.some((r) => /^(run|line)/.test(r)), got);
 
@@ -782,31 +796,31 @@ await showsWorkspace(HARBOR);
 // for. slk has switched and its rules part has not come yet: the list
 // is still HARBOR's, so each change is refused and nothing of PIER's
 // is touched.
-await page.asReader("slk.runnable().at(-1).rows.find((r) => r.label === 'Edit rules for Folded messages').run()");
-await until(settingsShows);
-await page.key('j');
+await openAll();
 await page.key('Enter');
 await until(async () => (await list())[0]?.endsWith('| On'));
-await keyActs('.st-fold-undo');
+await keyActs('.fa-head .fm-said-undo');
 const undoBefore = sent('undo-fold-rule').length;
 await showsWorkspace(PIER, false);
 keptBefore = JSON.stringify(model.rules);
 await page.key('u');
 await until(() => sent('undo-fold-rule').length > undoBefore);
-await until(async () => (await notes()).includes('switched'));
-check('in Settings, slk switched and the list still the old workspace\'s: u names that workspace, and slk takes nothing back',
-  sent('undo-fold-rule').at(-1)?.team === HARBOR && JSON.stringify(model.rules) === keptBefore && (await list())[0].endsWith('| On'), [sent('undo-fold-rule').at(-1), model.rules, await list()]);
+await until(async () => (await allSaid()).includes('switched'));
+check('in all rules, slk switched and the list still the old workspace\'s: u names that workspace, slk takes nothing back, and the head says it has switched',
+  sent('undo-fold-rule').at(-1)?.team === HARBOR && JSON.stringify(model.rules) === keptBefore && (await list())[0].endsWith('| On') && (await allSaid()) === '!slk has switched to another workspace, so nothing was done.', [sent('undo-fold-rule').at(-1), model.rules, await list(), await allSaid()]);
+const setBefore = sent('set-fold-rule-on').length;
 await page.key('Enter');
-await until(async () => (await stSaid()).includes('switched'));
-check('Enter on the rule there names that workspace too: slk turns nothing off and the line under the section says it has switched',
-  sent('set-fold-rule-on').at(-1)?.team === HARBOR && JSON.stringify(model.rules) === keptBefore && (await stSaid()) === '!slk has switched to another workspace, so nothing was done.' && (await list())[0].endsWith('| On'),
-  [sent('set-fold-rule-on').at(-1), await stSaid(), await list()]);
+await until(() => sent('set-fold-rule-on').length > setBefore);
+await sleep(200);
+check('Enter on the rule there names that workspace too: slk turns nothing off and the head still says it has switched',
+  sent('set-fold-rule-on').at(-1)?.team === HARBOR && JSON.stringify(model.rules) === keptBefore && (await allSaid()) === '!slk has switched to another workspace, so nothing was done.' && (await list())[0].endsWith('| On'),
+  [sent('set-fold-rule-on').at(-1), await allSaid(), await list()]);
 await page.key('D');
 await until(() => sent('remove-fold-rule').at(-1)?.rule_id === DEPLOY);
 await sleep(200);
 check('and D: slk removes nothing', sent('remove-fold-rule').at(-1)?.team === HARBOR && JSON.stringify(model.rules) === keptBefore && (await list()).length === 1, [sent('remove-fold-rule').at(-1), model.rules, await list()]);
 await showsWorkspace(PIER);
-check('once the new workspace\'s rules have come, Settings lists those: none', (await list()).length === 0 && (await js("document.querySelector('.st-fold-none')?.textContent || ''")).startsWith('No rules yet.'), await list());
+check('once the new workspace\'s rules have come, all rules lists those: none', (await list()).length === 0 && (await js("document.querySelector('.fa-none')?.textContent || ''")).startsWith('No rules yet.'), await list());
 await page.key('Escape');
 await showsWorkspace(HARBOR);
 
@@ -866,18 +880,16 @@ for (const w of [1440, 1100, 760]) {
 }
 // The header is fitted with all its controls in it. The thread's Pin
 // and the full-screen button go back in after the count at every
-// redraw, so a count that comes back (the rule removed in Settings, and
+// redraw, so a count that comes back (the rule removed in all rules, and
 // Undo) is put in a header that still lacks them: at 920 wide the title
 // and the reply count fit beside the count without them, and not with.
 await page.size(920, 1000);
 await sleep(300);
-await page.asReader("slk.runnable().at(-1).rows.find((r) => r.label === 'Edit rules for Folded messages').run()");
-await until(settingsShows);
-await page.key('j');
+await openAll();
 await page.key('j');
 await page.key('D');
 await until(async () => (await list()).length === 1);
-await keyActs('.st-fold-undo');
+await keyActs('.fa-head .fm-said-undo');
 await page.key('u');
 await until(async () => (await list()).length === 2);
 await until(async () => (await rows()).some((r) => r.startsWith('run')));

@@ -1,8 +1,8 @@
 // The dialog of Folded messages (docs/fork.md, "Folded messages"): it
 // makes a rule from a message ("Fold messages like this…" in the
 // message's More menu and in the list of actions), makes one from
-// nothing (New rule, in Settings) and changes one (Edit rule…, in More
-// and in Settings).
+// nothing (New rule, in the lists of rules: foldlist.js, foldall.js) and
+// changes one (Edit rule…, in More and in those lists).
 //
 // A rule is a name, conditions that must all hold, where it reaches and
 // what its line shows. The page keeps no rule and matches none: it asks
@@ -23,16 +23,23 @@
 // channel in Where as the column's header does, and every choice is as
 // wide as its words in bold, chosen or not.
 //
-// Where: the three choices are offered for every rule and the dialog
-// opens on the channel. A choice names the place the dialog was opened
-// over; for a rule being changed, the choice it already has keeps the
-// rule's own channel and thread.
+// Where: the three choices are offered and the dialog opens on the
+// channel. A choice names the place the dialog was opened over; for a
+// rule being changed, the choice it already has keeps the rule's own
+// channel and thread. A rule of another channel, changed from All
+// rules, is not offered "This thread": that would move it to the thread
+// behind the dialog. slk says in the count's place that such a rule
+// folds nothing here.
 //
 // Tab moves between the fields, Enter saves from any of them, Esc, the
-// Cancel in its head and a press outside it close it (page.js,
+// button in its head and a press outside it close it (page.js,
 // outsidePress). slk checks the rule as it saves it
 // and says in words what it does not take, under the fields. Opened
-// from Settings it goes back to Settings.
+// from a list of rules it goes back to that list, with the cursor on
+// the rule. The button in its head and Esc in the key line say what
+// leaving does: "Cancel", or "Back to the list" and "Back to all rules"
+// where it goes back to one, and "Discard changes" as soon as a field
+// differs from what the dialog opened with, at each letter.
 //
 // Its names stay inside it: every script shares one global scope.
 (() => {
@@ -50,7 +57,7 @@
   panel.setAttribute('aria-labelledby', 'fd-title');
   panel.tabIndex = -1;
   panel.innerHTML = '<div class="st-head"><div class="fd-ttl"><h2 class="st-title" id="fd-title"></h2><p class="fd-from"></p></div>'
-    + '<button type="button" class="st-close fd-cancel" tabindex="-1">Cancel <kbd>Esc</kbd></button></div>'
+    + '<button type="button" class="st-close fd-cancel" tabindex="-1"><span class="fd-leave">Cancel</span> <kbd>Esc</kbd></button></div>'
     + '<div class="st-body fd-body"><fieldset class="fd-fields">'
     + '<p class="fd-lab" id="fd-when">Fold a message into one line when all of these are true</p>'
     + '<div class="fd-cond"><label><input type="checkbox" name="sender"><span>The sender\'s name</span></label>'
@@ -105,9 +112,11 @@
   // of Where names: slk's, of place), own (for a rule being changed: its
   // own where, channel, thread and conversation), rule (its id, created
   // and on), sender ('starts' or 'is'), where, show, waits (the fields
-  // wait for slk's rule), saving, back (reopens Settings), filledAt (when
-  // slk's rule came into the fields, on the page's clock), needs (the
-  // Name field is marked because the rule lacks only its name) }.
+  // wait for slk's rule), saving, back (the list of rules it goes back
+  // to: { word, again(did, rule) }), opened (the rule as the dialog
+  // opened with it, shape), filledAt (when slk's rule came into the
+  // fields, on the page's clock), needs (the Name field is marked
+  // because the rule lacks only its name) }.
   let at = null;
   const fillStill = 400; // ms: the press's still time (page.js, clickStill)
 
@@ -132,6 +141,14 @@
     for (const [tick, text, key] of worded) rule[key] = words(tick, text);
     return rule;
   }
+  // shape is what of the rule as the dialog stands is his to change: the
+  // rule without the channel and thread a choice of Where names, which
+  // slk's answer brings.
+  const shape = () => JSON.stringify({ ...ruleNow(), channel: '', thread: '' });
+  // leaves says what leaving the dialog does, on its button and in the
+  // key line: it discards what he changed, or goes back to the list it
+  // was opened from.
+  const leaves = () => (at.opened !== undefined && shape() !== at.opened ? 'Discard changes' : at.back?.word || 'Cancel');
   const hasCondition = (r) => !!(r.sender_starts || r.sender_is || r.from_app || r.from_another_channel || r.text_starts || r.text_contains || r.text_matches);
   function ask(like = false) {
     clearTimeout(timer);
@@ -153,6 +170,7 @@
       at.waits = false;
       if (d.like) {
         fill(JSON.parse(d.like), d.textStarts, d.from);
+        at.opened = shape();
         at.filledAt = performance.now();
       }
     }
@@ -232,6 +250,10 @@
     const named = (where) => (at.own?.where === where ? at.own : at.bind);
     const thread = $('.fd-where [data-where="thread"]');
     says(thread, at.own?.where === 'thread' && at.own.thread !== at.bind.thread ? 'One thread' : 'This thread');
+    // A rule of another channel is not offered the thread behind the
+    // dialog: by the place it was opened over, which is there from its
+    // first frame.
+    thread.hidden = at.own?.where === 'channel' && at.own.channel !== at.place.channel;
     off(thread, !named('thread').thread);
     thread.title = named('thread').thread ? '' : 'No thread is open to make the rule for.';
     const chan = $('.fd-where [data-where="channel"]');
@@ -250,6 +272,8 @@
     else if (at.needs) field('name').removeAttribute('aria-invalid');
     at.needs = needs;
     saveBtn.toggleAttribute('aria-busy', !!at.saving);
+    const word = leaves();
+    if ($('.fd-leave').textContent !== word) $('.fd-leave').textContent = word;
     slk.keyline();
   }
   function say(why) {
@@ -264,8 +288,7 @@
   // with no message the column the keyboard is in.
   function show(mode, place, back) {
     if (at) return;
-    if (back) slk.settings.makeWay();
-    else slk.settings?.close();
+    slk.settings?.close();
     // Until slk answers, the choices of Where name the place itself: the
     // channel's choice reads by its name and can be pressed from the
     // first frame, where it stood dimmed as one that names no channel.
@@ -291,17 +314,19 @@
     if (place.thread) return document.querySelector('#head .head-in > .where')?.textContent || '';
     return document.querySelector('#chan-head .head-in')?.dataset.title || '';
   }
-  // close closes it. did is what a save did, { text, undo }: opened from
-  // Settings, Settings says it; else the page's toast does.
+  // close closes it. did is what a save did, { text, undo, rule }:
+  // opened from a list of rules, that list opens again and says it, its
+  // cursor on the rule; else the page's toast does.
   function close(did) {
     if (!at) return;
     clearTimeout(timer);
     const back = at.back;
+    const rule = did?.rule || at.rule?.id || '';
     at = null;
     shade.hidden = true;
     if (shade.contains(document.activeElement)) document.activeElement.blur();
     slk.keyline();
-    if (back) slk.settings.comeBack(back, did?.text ? did : null);
+    if (back) back.again(did?.text ? did : null, rule);
     else if (did?.text) slk.foldrules.said(did.text, did.undo);
   }
   // like opens the dialog on the rule msg gives, which slk fills in.
@@ -314,11 +339,13 @@
     ask(true);
   }
   // blank opens it empty: New rule. edit opens it on the rule id. back,
-  // from Settings, is the stop Settings opens on again.
+  // from a list of rules, is how it goes back there: its word for the
+  // way out, and again(did, rule), which opens the list again.
   function blank(back) {
     show('new', slk.target(), back);
     if (!at) return;
     fill({ where: 'channel', on: true });
+    at.opened = shape();
     sync();
     slk.cursor(field('sender-words'), null, { scroll: false });
     ask();
@@ -330,6 +357,7 @@
     if (!at) return;
     at.own = { where: kept.rule.where, channel: kept.rule.channel || '', thread: kept.rule.thread || '', conversation: kept.conversation };
     fill(kept.rule);
+    at.opened = shape();
     sync();
     slk.cursor(panel, null, { scroll: false });
     ask();
@@ -347,10 +375,10 @@
     mine.saving = true;
     say('');
     sync();
-    slk.foldrules.write({ type: 'save-fold-rule', team: mine.place.team, channel: mine.place.channel, thread: mine.place.thread, rule: ruleNow() }, (text, undo, why, fieldName) => {
+    slk.foldrules.write({ type: 'save-fold-rule', team: mine.place.team, channel: mine.place.channel, thread: mine.place.thread, rule: ruleNow() }, (text, undo, why, fieldName, rule) => {
       if (at !== mine) return void (text ? slk.foldrules.said(text, undo) : slk.toast(why, 'failed'));
       mine.saving = false;
-      if (text) return close({ text, undo });
+      if (text) return close({ text, undo, rule });
       if (fieldName) wrong(fieldName);
       say(why);
       sync();
@@ -365,7 +393,7 @@
     hints: () => [
       { keys: ['Tab'], label: 'Next field' },
       ...(saveBtn.hasAttribute('aria-disabled') ? [] : [{ keys: ['↵'], label: 'Save rule', run: save }]),
-      { keys: ['Esc'], label: 'Cancel', run: () => close() },
+      { keys: ['Esc'], label: leaves(), run: () => close() },
     ],
   });
   addEventListener('keydown', (e) => {

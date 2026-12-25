@@ -73,6 +73,11 @@ type Match struct {
 type Set struct {
 	rules   []*compiled
 	answers *answers
+	// off is the rules that are off, in the same order: they fold
+	// nothing, and Would says which of them would fold a message. would
+	// remembers its answers as answers does Match's.
+	off   []*compiled
+	would *answers
 }
 
 type compiled struct {
@@ -85,20 +90,26 @@ type compiled struct {
 // Compile is the rules of rs that are on, in rs's order, ready to
 // match. A rule Checked refuses is left out: a row a newer or an older
 // slk wrote is not obeyed. So is one whose pattern takes those before it
-// past MaxStepsTogether, which Book.Save lets no rule do.
+// past MaxStepsTogether, which Book.Save lets no rule do. The rules that
+// are off are kept beside them for Would, under the same bound of their
+// own.
 func Compile(rs []Rule) Set {
-	s := Set{answers: newAnswers()}
-	steps := 0
+	s := Set{answers: newAnswers(), would: newAnswers()}
+	steps, offSteps := 0, 0
 	for _, r := range rs {
 		r, err := r.Checked()
-		if err != nil || !r.On {
+		if err != nil {
 			continue
+		}
+		to, budget := &s.rules, &steps
+		if !r.On {
+			to, budget = &s.off, &offSteps
 		}
 		pattern, _ := compilePattern(r.TextMatches)
-		if steps += r.patternSteps(); steps > MaxStepsTogether && pattern != nil {
+		if *budget += r.patternSteps(); *budget > MaxStepsTogether && pattern != nil {
 			continue
 		}
-		s.rules = append(s.rules, &compiled{Rule: r, starts: strings.ToLower(r.TextStarts), contains: strings.ToLower(r.TextContains), pattern: pattern})
+		*to = append(*to, &compiled{Rule: r, starts: strings.ToLower(r.TextStarts), contains: strings.ToLower(r.TextContains), pattern: pattern})
 	}
 	return s
 }
@@ -135,6 +146,55 @@ func (s Set) Match(p Place, m Message) (Match, bool) {
 		return given.match, given.matched
 	}
 	return Match{}, false
+}
+
+// Would is the first rule of s that is off and would fold m at p if it
+// were on: it applies there, matches m, and m does not mention the
+// reader. It is asked of a message no rule that is on matches, so the
+// page can say what a rule that is off would fold where the reader is.
+// As Match, it reads the text only when a rule that is off applies at p
+// and takes m's sender, and remembers its answer by m's Source: a draw
+// after the first asks about new messages alone.
+func (s Set) Would(p Place, m Message) (Rule, bool) {
+	if m.MentionsReader {
+		return Rule{}, false
+	}
+	for i, r := range s.off {
+		if !r.reaches(p) || !r.sentAs(m) {
+			continue
+		}
+		if m.Source == "" {
+			return wouldBe(s.off[i:], p, m)
+		}
+		k := s.would.keyOf(p, m)
+		given, ok := s.would.get(k)
+		if !ok {
+			given.match.Rule, given.matched = wouldBe(s.off[i:], p, m)
+			s.would.keep(k, given)
+		}
+		return given.match.Rule, given.matched
+	}
+	return Rule{}, false
+}
+
+// wouldBe is the first of rules, which are off, that applies at p and
+// matches m.
+func wouldBe(rules []*compiled, p Place, m Message) (Rule, bool) {
+	text := reading{of: m.Text}
+	if r := first(rules, p, m, &text); r != nil {
+		return r.Rule, true
+	}
+	return Rule{}, false
+}
+
+// OffReaches reports whether any rule of s that is off applies at p.
+func (s Set) OffReaches(p Place) bool {
+	for _, r := range s.off {
+		if r.reaches(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // decide is the first of rules that applies at p and matches m, and what

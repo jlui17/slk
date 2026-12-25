@@ -22,6 +22,17 @@ import { P, page, js, s, state, until, isOpen, sel, press, landed, closeAll, ent
 deadlineIn(1_500_000);
 const only = process.env.MENU ? process.env.MENU.split(',') : null;
 
+// The thread has, from the start, one message a rule of Folded messages
+// folds, so its header has the count that the list of the rules there
+// opens from (fixture/foldlist: the rule "Deploy notices" and a message
+// it folds).
+const foldRule = fs.readFileSync(fixture('foldlist', 'rules-4.html'), 'utf8').match(/<div class="fr" data-id="7b20d4a1".*?<\/div>/)[0];
+const foldedMsg = fs.readFileSync(fixture('foldlist', 'thread-RDC_S.html'), 'utf8').match(/<article class="msg" id="m-1797259800\.000100".*?<\/article>/s)[0];
+state.foldRules = `<div class="frs" data-team="T1">${foldRule}</div>`;
+state.extra = { ...state.extra, thread: foldedMsg };
+s.push('thread', 'fold-rules');
+await until(() => js("!!document.querySelector('#head .fm-part')?.getClientRects().length"));
+
 // The menus the page has: its layers of rank menu not drawn in place.
 const menus = await js('slk.layers.filter((l) => l.rank === slk.rank.menu && !l.inPlace).map((l) => l.name)');
 
@@ -91,6 +102,9 @@ const ways = {
     // again."): he presses again.
     key: { prep: async () => { await enterPinned(); await press('T'); if (!(await until(() => isOpen('pinned-groups'), 500))) await press('T'); }, open: () => press('Enter') },
   },
+  // The list of the rules that fold messages in the thread (foldlist.js):
+  // a press on the header's count. No key opens it.
+  'fold-list': { mouse: { opener: '#head .fm-part', open: () => click('#head .fm-part') } },
   'session-option': {
     mouse: { panel: true, opener: '.sp-panel .sp-opt', open: () => click('.sp-panel .sp-opt') },
     key: { panel: true, prep: async () => { await page.asReader('slk.session.enter()'); await until(() => js('!slk.session.quiet()')); }, open: () => press('m') },

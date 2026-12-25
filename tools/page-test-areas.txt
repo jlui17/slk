@@ -103,6 +103,8 @@ zoom
 fold
 foldrules
 foldrules-search
+foldlist
+foldall
 containers
 read
 views
